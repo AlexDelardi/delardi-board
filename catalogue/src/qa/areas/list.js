@@ -412,7 +412,7 @@ module.exports = async (browser) => {
     await client(true);
     await page.goto(PAGE + "#/list?avail=all&sort=brand"); await counted(kept);
     ok(await count(page, ".cards .card") >= 60 && await count(page, ".card.out") === 0, "client grid by brand: a full first page", await count(page, ".cards .card"));
-    const seen = new Set(await page.$$eval(".cards a.card", (n) => n.map((x) => x.getAttribute("href"))));
+    const seen = new Set(await page.$$eval(".cards .card", (n) => n.map((x) => x.of)));   // a client's card is a button: whose it is stands beside it
     ok(seen.size === await count(page, ".cards .card"), "client grid by brand: no design twice");
     // the number of sold-out designs does not come: said, and asked again
     const noOut = async (route) => (route.request().postData() || "").includes('"availability":"out"') ? route.fulfill({ status: 500, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ error: "Busy." }) }) : route.fallback();
@@ -437,7 +437,7 @@ module.exports = async (browser) => {
     await page.goto(PAGE + "#/model/" + sold.model_id); await page.waitForSelector(".mp-top");
     await page.goto(PAGE + "#/"); await page.waitForSelector(`.card[href='#/model/${sold.model_id}']`);
     await client(true); await settle(page);
-    ok(await count(page, `.card[href='#/model/${sold.model_id}']`) === 0, "client start: a sold-out design opened before is not shown");
+    ok(await page.$$eval(".cards .card", (ns, id) => ns.length > 0 && !ns.some((n) => n.of === id), sold.model_id), "client start: a sold-out design opened before is not shown");
     ok(errors.length === 0, "client grid: no script errors", errors);
     await ctx.close();
   }

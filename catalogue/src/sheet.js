@@ -36,7 +36,7 @@ function openSheetOptions(lines) {
 // Printing stays for a desk computer (a mouse): there the print window works, and it is what the sheet always did.
 const sheetDesk = () => !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
 // The sheet is emptied when the panel closes, not on "afterprint": an iPad reports the print as over before it has drawn the preview.
-function sheetClosing() { sheetDrop(S.selSheet); S.selSheet = null; $("#print").innerHTML = ""; }
+function sheetClosing() { sheetDrop(S.selSheet); S.selSheet = null; printClear(); }
 const closeSheetOptions = leavePanel;
 function sheetCanShare(file) {
   try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { return false; }

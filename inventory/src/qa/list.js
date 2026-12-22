@@ -130,6 +130,13 @@ module.exports = async (run, browser) => {
       && norm(await page.textContent("#totals-box thead")) === "StatePiecesValue, so'm" && !/Under the filters/.test(await page.textContent("#totals-box")), rows.join());
     await page.keyboard.press("Escape"); await page.waitForSelector("#totals-box", { state: "detached" });
     check("totals: closed, the focus is on Totals again", await page.evaluate(() => document.activeElement.id === "totals-open"));
+    // other filters whose answer does not come: no number and no money of the ones before
+    const brand = await page.evaluate(() => S.facets.brands[0]);
+    mock.failWhen = (b) => b.action === "list";
+    await page.selectOption("#f-brand", brand); await page.waitForSelector("#rows .err-panel");
+    check("totals: a list that did not load leaves no old number and no way to the old money", /^…/.test(await page.textContent("#totals .tot")) && !/\d/.test(await page.textContent("#totals")) && await page.isDisabled("#totals-open"), await page.textContent("#totals"));
+    mock.failWhen = null;
+    await page.selectOption("#f-brand", ""); await settled(page);
     // click a card → that state only
     await page.click("#totals .tot[data-state=reserved]");
     await page.waitForFunction(() => S.filters.state === "reserved" && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 5);

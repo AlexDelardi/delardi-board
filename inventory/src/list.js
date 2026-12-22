@@ -69,9 +69,9 @@ function listFilters() {
 // The mode changed: an answer still on its way belongs to the other mode and is not drawn.
 function dropListAnswers() { listSeq++; }
 async function loadList(clamped) {
-  const seq = ++listSeq, key = listKey(), moved = stockMoves;
+  const seq = ++listSeq, key = listKey(), tKey = totalsKey(), moved = stockMoves;
   S.listBusy = true;
-  if (listOld()) { drawChips(); drawFilterFoot(); drawPagerCount(); }       // no old number while the answer is on its way
+  if (listOld()) { drawChips(); drawFilterFoot(); drawPagerCount(); drawTotals(S.list ? S.list.totals : []); }       // no old number while the answer is on its way
   try {
     const r = await api(act("list"), { filters: listFilters() });
     if (seq !== listSeq) return;                   // a newer request is on its way
@@ -83,7 +83,7 @@ async function loadList(clamped) {
       S.page = Math.max(1, Math.ceil(count / size));
       return loadList(true);
     }
-    r.key = key;
+    r.key = key; r.totalsKey = tKey;
     r.all = stockCount(r, moved === stockMoves);
     S.list = r; S.listError = null;
   } catch (e) {
@@ -96,6 +96,8 @@ async function loadList(clamped) {
 }
 // The filters that decide how many pieces there are: the page and the order do not.
 function listKey() { const f = listFilters(); delete f.page; delete f.sort; return JSON.stringify(f); }
+// The totals by state do not depend on the state that is chosen.
+function totalsKey() { const f = listFilters(); delete f.page; delete f.sort; delete f.states; return JSON.stringify(f); }
 // The list on screen answers other filters than the ones that are on: its number is not theirs.
 const listOld = () => !!S.list && S.list.key !== listKey();
 // How many pieces there are in all, for "4 of 60 pieces". Nothing is asked for it: an answer without a filter says it (its
@@ -251,15 +253,16 @@ function drawTotals(totals) {
   if (!box) return;
   const by = {};
   for (const t of totals || []) by[t.state] = t;
+  const old = !!S.list && S.list.totalsKey !== totalsKey();   // other filters are on and their answer is not here: no number of the ones before stands under them
   redrawKept(box, "data-state", () => {
     for (const s of stateOrder().filter((x) => by[x])) {
       const on = S.filters.state === s && !S.filters.multi.state.length, w = stateWord(s);
       box.append(el("button", { type: "button", class: "tot", "data-state": s, "aria-pressed": on ? "true" : "false",
-        onclick: () => { singleChosen("state", on ? "" : s); filtersChanged(); }, text: by[s].pieces + " " + w.charAt(0).toLowerCase() + w.slice(1) }));
+        onclick: () => { singleChosen("state", on ? "" : s); filtersChanged(); }, text: (old ? "…" : by[s].pieces) + " " + w.charAt(0).toLowerCase() + w.slice(1) }));
     }
     const unpriced = (totals || []).reduce((n, t) => n + Number(t.unpriced || 0), 0);
-    if (unpriced) box.append(el("span", { class: "sum-np", text: tr("{n} without price", { n: unpriced }) }));
-    if ((totals || []).length) box.append(el("button", { type: "button", class: "btn quiet", id: "totals-open", "aria-haspopup": "dialog", onclick: openTotals, text: tr("Totals") }));
+    if (unpriced && !old) box.append(el("span", { class: "sum-np", text: tr("{n} without price", { n: unpriced }) }));
+    if ((totals || []).length) box.append(el("button", { type: "button", class: "btn quiet", id: "totals-open", "aria-haspopup": "dialog", disabled: old ? true : null, onclick: openTotals, text: tr("Totals") }));
   });
 }
 // S.totals: the open dialog, so that the lock, the Training switch and another screen can close it (closePanels in app.js).

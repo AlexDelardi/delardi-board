@@ -109,3 +109,5 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }   /* a question is open
 .toast-x svg { width: 20px; height: 20px; }
 /* a locked page is blurred and cannot be used while the home page takes over (ui/hub.js) */
 #app.gated { filter: blur(3px); pointer-events: none; user-select: none; }
+input::placeholder { text-overflow: ellipsis; }
+input:placeholder-shown { text-overflow: ellipsis; }

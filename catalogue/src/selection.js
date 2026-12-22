@@ -39,6 +39,7 @@ Object.assign(RU, {
   "Selection cleared.": "Подборка очищена.",
   "PDF for the client": "PDF для клиента",
   "Copy as a message": "Скопировать сообщением",
+  "PDF with photos and prices": "PDF с фото и ценами",
   "Copy the link": "Скопировать ссылку",
   "Copied. Paste it into Telegram or WhatsApp.": "Скопировано. Вставьте в Telegram или WhatsApp.",
   "Link copied. It opens for anyone with a catalogue passcode.": "Ссылка скопирована. Она откроется у всех, у кого есть код доступа к каталогу.",
@@ -173,7 +174,7 @@ function selectionEntry() {
   const n = S.cart.length;
   return el("a", { href: "#/selection", class: "entry-sel" }, [el("div", { class: "k", text: tr("Selection") }),
     el("div", { class: "n", text: n ? trN("{n} pieces", n) : tr("Nothing chosen yet") }),
-    el("div", { class: "c", text: tr("PDF for the client") + " · " + tr("Copy as a message") })]);
+    el("div", { class: "c", text: S.client ? tr("PDF with photos and prices") : tr("PDF for the client") + " · " + tr("Copy as a message") })]);
 }
 
 /* ---------------------------------------------------------------- the data */
@@ -464,9 +465,12 @@ function logoBox(ratio) {
   return { h: Math.round(h * 10) / 10, w: Math.round(h * r * 10) / 10 };
 }
 const sheetNoPhoto = () => el("div", { class: "ps-ph none", text: tr("Photo coming soon") });
+// The sheet put away. While there is one, <html> says so and it prints alone (css/selection.css): a class, so that an older Safari prints it alone too.
+function printClear() { const host = $("#print"); if (host) host.innerHTML = ""; document.documentElement.classList.remove("sheet-on"); }
 function buildPrintSheet(lines, opts) {
   const host = $("#print");
   host.innerHTML = "";
+  document.documentElement.classList.add("sheet-on");
   const good = lines.filter((L) => !L.error && !L.loading);
   const brands = [...new Set(good.map((L) => L.brand))];
   const logos = brands.map((b) => (brandLogo(b) ? el("img", { src: brandLogo(b), alt: b, loading: "eager", decoding: "sync" }) : el("span", { text: b })));

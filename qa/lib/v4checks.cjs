@@ -1324,7 +1324,7 @@ async function catalogueScopeRow(page, exp) {
 // its elements) holds no brand, no reference, no number of pieces and no internal state; a stock word is one of the allowed.
 // exp.catalogue: { client: the page's content, stock: a stock word, secrets: the brands and references }
 const CLIENT_WORDS = ['In stock', 'In transit', 'To order', 'On request', 'В наличии', 'В пути', 'Под заказ', 'По запросу'];
-const INTERNAL = '(^|[^\\p{L}])(Damaged|Reserved|Booked out|Sold out|Not received|TBC|Повреждено|В резерве|Выдано|Нет в наличии|Уточняется)(?![\\p{L}])';
+const INTERNAL = '(^|[^\\p{L}])(Damaged|Reserved|Booked out|Sold out|Not received|TBC|Check|Повреждено|В резерве|Выдано|Нет в наличии|Уточняется|Проверить)(?![\\p{L}])';
 const PIECES = '(\\d+\\s+(in stock|in transit|to order|pcs)|\\d+\\s+(в наличии|в пути|под заказ|шт))';
 async function catalogueClientView(page, exp) {
   const c = Object.assign({ page: 'main', stock: '.stock', secrets: [] }, (exp && exp.catalogue) || {}), f = mk('catalogueClientView');
@@ -1338,6 +1338,7 @@ async function catalogueClientView(page, exp) {
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
       if (n.nodeType === 3) { if (n.data.trim()) said.push([n.parentElement, n.data]); } else for (const a of ['aria-label', 'alt', 'title', 'placeholder', 'value']) if (n.getAttribute(a)) said.push([n, n.getAttribute(a)]);
     }
+    for (const n of box.querySelectorAll('a[href*="#/model/"]')) o.push([V.desc(n), 'a link whose address carries the reference']);
     const inside = new RegExp(internal, 'iu'), count = new RegExp(pieces, 'iu');
     for (const [n, text] of said) {
       const t = plain(text), hit = c.secrets.find(s => t.includes(plain(s)));

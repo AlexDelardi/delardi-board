@@ -359,6 +359,8 @@ h1.page { margin: 0 0 8px; color: var(--navy-deep); font: 400 28px/1.25 var(--se
 body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 .toast-x svg { width: 20px; height: 20px; }
 #app.gated { filter: blur(3px); pointer-events: none; user-select: none; }
+input::placeholder { text-overflow: ellipsis; }
+input:placeholder-shown { text-overflow: ellipsis; }
 
 .hero { padding: 8px 0 0; }
 .hero h1 { margin: 0; color: var(--navy-deep); font: 400 28px/1.25 var(--serif); }
@@ -428,6 +430,7 @@ main > .cards + .section-h { margin-top: 32px; }
 @media (max-width: 359px) { .cards { grid-template-columns: minmax(0, 1fr); } }
 .card-wrap { position: relative; display: flex; min-width: 0; border-bottom: 1px solid var(--mist); }
 .card { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; padding: 24px 0; text-align: center; text-decoration: none; }
+button.card { width: 100%; padding-left: 0; padding-right: 0; background: transparent; border: 0; color: inherit; font: inherit; cursor: pointer; }
 .card .ph { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; margin: 0 48px; background: var(--white); }
 .card .ph span { color: var(--slate); font-size: 13px; }
 .card .ph.photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
@@ -658,7 +661,7 @@ main > .cards + .section-h { margin-top: 32px; }
 @page { size: A4; margin: 14mm 14mm 16mm; }
 @media print {
   html, body { background: #FFFFFF !important; }
-  body:has(#print:not(:empty)) > *:not(#print) { display: none !important; }
+  .sheet-on body > *:not(#print) { display: none !important; }
   body::before, body::after { display: none !important; }
   #print { display: block; color: #001A4A; font: 10.5pt/1.45 var(--sans); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .ps-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-bottom: 10pt; border-bottom: 1.2pt solid #001A4A; }
@@ -1287,7 +1290,7 @@ function lockDown() {
   S.session = null; store(SESSION_KEY, null);
   S.locked = true; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
-  { const pr = $("#print"); if (pr) pr.innerHTML = ""; }
+  printClear();
   hideToast();
   sheetDrop(S.selSheet);
   S.selSheet = null; S.cartData = {}; S.cartDisc = {};
@@ -3243,7 +3246,8 @@ function card(m) {
     return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (stateShown(c) === "out" ? " out" : ""), title: name });
   })) : null;
   const tbc = !S.client && m.missing_crucial && m.missing_crucial.length;
-  const link = el("a", { class: "card" + (out ? " out" : ""), href: "#/model/" + encodeURIComponent(m.model_id) }, [
+  const hash = "#/model/" + encodeURIComponent(m.model_id), cls = "card" + (out ? " out" : "");
+  const link = el(S.client ? "button" : "a", S.client ? { class: cls, type: "button", onclick: () => go(hash) } : { class: cls, href: hash }, [
     photoBox(m),
     el("div", { class: "b" }, [
       S.client ? null : el("div", { class: "cmeta" }, [el("span", { class: "brandname", text: m.brand }), " · ", el("span", { class: "ref", text: m.article })]),
@@ -3259,6 +3263,7 @@ function card(m) {
       ]),
     ]),
   ]);
+  link.of = m.model_id;
   return el("div", { class: "card-wrap" }, [link, cartCardButton(m)]);
 }
 const cardName = (m) => (S.client ? nameShown(modelTitle({ ...m, article: null }) || "", m, m.colours) || catName(m.category) : modelTitle(m));
@@ -3311,7 +3316,7 @@ function redrawList() { const y = window.scrollY; render(); window.scrollTo(0, y
 function listFocus() {
   const n = document.activeElement, main = $("#main");
   if (!n || !main || !main.contains(n) || !$(".listbar", main)) return null;
-  const key = (x) => { const w = x.closest(".card-wrap"); return x.id ? "#" + x.id : w ? $("a.card", w).getAttribute("href") + x.tagName : x.tagName + (x.getAttribute("aria-label") || x.textContent); };
+  const key = (x) => { const w = x.closest(".card-wrap"); return x.id ? "#" + x.id : w ? $(".card", w).of + x.className : x.tagName + (x.getAttribute("aria-label") || x.textContent); };
   const was = key(n), at = n.id === "q-list" ? [n.selectionStart, n.selectionEnd] : null, cards = n.id === "show-more" ? $(".cards", main).children.length : -1;
   return () => {
     const now = $("#main");
@@ -3888,6 +3893,7 @@ function valueNode(key, a) {
 }
 
 const BRAND_SPELT = [["Messika", "Мессика"], ["Fabio", "Fabio", "Фабио", "Фабио Коллекшн"], ["Palmiero", "Пальмиеро"], ["Stephen Webster", "Стивен Вебстер"], ["Chimento", "Кименто"],
+  ["Bulgari", "Bvlgari", "Булгари", "Бвлгари"], ["Hublot", "Хублот", "Убло"], ["Chronoswiss", "Хроносвисс"], ["Cyrus", "Сайрус", "Кирус"], ["Dinh Van", "Динь Ван", "Дин Ван"], ["Gerald Charles", "Джеральд Чарльз", "Жеральд Шарль"],
   ["Genius", "Джениус"], ["Leo Pizzo", "Лео Пиццо"], ["Akillis", "Акиллис"], ["Vhernier", "Верньер"], ["Franck Muller", "Франк Мюллер"], ["Girard-Perregaux", "Жирар-Перрего"]];
 const AN = "\\p{L}\\p{N}", GAP = "[^" + AN + "]{0,3}";
 function folded(t) {
@@ -3972,7 +3978,7 @@ function renderModel() {
   if (!M || (!M.data && !M.error)) return [el("div", { class: "mp-skel" }, [el("div", { class: "skel" }), el("div", { class: "skel" })])];
   if (M.error) return [backLink("#/"), M.gone ? el("div", { class: "empty" }, [el("div", { class: "serif", text: M.error })]) : loadFailed(M.error)];
   const { model: m, variants, expected, linked, reports } = M.data;
-  if (!variants.length) return [el("div", { class: "empty", text: tr("TBC") })];
+  if (!variants.length) return [backLink("#/"), el("div", { class: "empty", text: S.client ? tr("On request") : tr("TBC") })];
   const v = colourShown(variants, parseHash().params.get("v"));
   const A = attrsFor(variants, v, m);
   const may = (t) => forClient(t, m, variants);
@@ -4053,7 +4059,7 @@ function renderModel() {
   const facts = el("dl", { class: "facts" }, [
     S.client ? null : fact(tr("Brand"), null, [{ text: m.brand, href: listHash({ brands: [m.brand] }) }]),
     fact(tr("Collection"), collectionVal, m.collection && !S.client ? [{ text: collectionVal ? collectionVal.value : m.collection, href: listHash({ brands: [m.brand], collections: [m.collection] }) }] : null),
-    fact(tr("Category"), null, [{ text: catName(m.category), href: listHash({ category: m.category }) }, { text: typeName(m.retail_category), href: listHash({ types: [m.retail_category] }) }]),
+    fact(tr("Category"), null, [{ text: catName(m.category), href: listHash({ category: m.category }) }, { text: typeName(m.retail_category), href: listHash({ types: [m.retail_category] }) }].filter((x, i, all) => !i || x.text !== all[0].text)),
     S.client ? null : fact(tr("Model name and number"), { value: [modelName, v.variant_id].filter(Boolean).join(" · ") }),
     fact(tr("Material"), material, material && metalKeys.length ? [{ text: material.value, href: listHash({ category: m.category, metals: metalKeys }) }] : null),
     m.category === "watch"
@@ -4626,6 +4632,7 @@ Object.assign(RU, {
   "Selection cleared.": "Подборка очищена.",
   "PDF for the client": "PDF для клиента",
   "Copy as a message": "Скопировать сообщением",
+  "PDF with photos and prices": "PDF с фото и ценами",
   "Copy the link": "Скопировать ссылку",
   "Copied. Paste it into Telegram or WhatsApp.": "Скопировано. Вставьте в Telegram или WhatsApp.",
   "Link copied. It opens for anyone with a catalogue passcode.": "Ссылка скопирована. Она откроется у всех, у кого есть код доступа к каталогу.",
@@ -4745,7 +4752,7 @@ function selectionEntry() {
   const n = S.cart.length;
   return el("a", { href: "#/selection", class: "entry-sel" }, [el("div", { class: "k", text: tr("Selection") }),
     el("div", { class: "n", text: n ? trN("{n} pieces", n) : tr("Nothing chosen yet") }),
-    el("div", { class: "c", text: tr("PDF for the client") + " · " + tr("Copy as a message") })]);
+    el("div", { class: "c", text: S.client ? tr("PDF with photos and prices") : tr("PDF for the client") + " · " + tr("Copy as a message") })]);
 }
 
 function linkItems(params) {
@@ -5001,9 +5008,11 @@ function logoBox(ratio) {
   return { h: Math.round(h * 10) / 10, w: Math.round(h * r * 10) / 10 };
 }
 const sheetNoPhoto = () => el("div", { class: "ps-ph none", text: tr("Photo coming soon") });
+function printClear() { const host = $("#print"); if (host) host.innerHTML = ""; document.documentElement.classList.remove("sheet-on"); }
 function buildPrintSheet(lines, opts) {
   const host = $("#print");
   host.innerHTML = "";
+  document.documentElement.classList.add("sheet-on");
   const good = lines.filter((L) => !L.error && !L.loading);
   const brands = [...new Set(good.map((L) => L.brand))];
   const logos = brands.map((b) => (brandLogo(b) ? el("img", { src: brandLogo(b), alt: b, loading: "eager", decoding: "sync" }) : el("span", { text: b })));
@@ -5073,7 +5082,7 @@ function openSheetOptions(lines) {
   sheetPrepare(o);
 }
 const sheetDesk = () => !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
-function sheetClosing() { sheetDrop(S.selSheet); S.selSheet = null; $("#print").innerHTML = ""; }
+function sheetClosing() { sheetDrop(S.selSheet); S.selSheet = null; printClear(); }
 const closeSheetOptions = leavePanel;
 function sheetCanShare(file) {
   try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { return false; }

@@ -643,7 +643,7 @@ function lockDown() {
   S.session = null; store(SESSION_KEY, null);
   S.locked = true; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
-  { const pr = $("#print"); if (pr) pr.innerHTML = ""; }   // a sheet made and not yet closed must not print from the lock screen
+  printClear();   // a sheet made and not yet closed must not print from the lock screen
   hideToast();                                            // an error that was waiting to be closed
   sheetDrop(S.selSheet);                                  // a PDF made for the sheet, or still being made, goes with it
   S.selSheet = null; S.cartData = {}; S.cartDisc = {};   // the selection itself stays: it is references only, like "opened recently"

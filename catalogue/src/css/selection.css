@@ -81,7 +81,7 @@
 @media print {
   html, body { background: #FFFFFF !important; }
   /* the client's sheet prints alone, while it is made (sheet.js empties it when its panel closes); else the page prints (print.css) */
-  body:has(#print:not(:empty)) > *:not(#print) { display: none !important; }
+  .sheet-on body > *:not(#print) { display: none !important; }
   body::before, body::after { display: none !important; }
   #print { display: block; color: #001A4A; font: 10.5pt/1.45 var(--sans); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .ps-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-bottom: 10pt; border-bottom: 1.2pt solid #001A4A; }

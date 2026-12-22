@@ -215,7 +215,9 @@ function card(m) {
   })) : null;
   const tbc = !S.client && m.missing_crucial && m.missing_crucial.length;
   // brand, reference, what is still to complete: staff only. The word for stock only where it is not simply in stock.
-  const link = el("a", { class: "card" + (out ? " out" : ""), href: "#/model/" + encodeURIComponent(m.model_id) }, [
+  // for a client a button, not a link: a link's address carries the reference
+  const hash = "#/model/" + encodeURIComponent(m.model_id), cls = "card" + (out ? " out" : "");
+  const link = el(S.client ? "button" : "a", S.client ? { class: cls, type: "button", onclick: () => go(hash) } : { class: cls, href: hash }, [
     photoBox(m),
     el("div", { class: "b" }, [
       S.client ? null : el("div", { class: "cmeta" }, [el("span", { class: "brandname", text: m.brand }), " · ", el("span", { class: "ref", text: m.article })]),
@@ -231,6 +233,7 @@ function card(m) {
       ]),
     ]),
   ]);
+  link.of = m.model_id;   // whose card it is, for listFocus: not in the page's text or attributes
   // the pick button is a neighbour of the link, not inside it: a button within a link is neither valid nor reachable by keyboard
   return el("div", { class: "card-wrap" }, [link, cartCardButton(m)]);
 }
@@ -299,7 +302,7 @@ function redrawList() { const y = window.scrollY; render(); window.scrollTo(0, y
 function listFocus() {
   const n = document.activeElement, main = $("#main");
   if (!n || !main || !main.contains(n) || !$(".listbar", main)) return null;
-  const key = (x) => { const w = x.closest(".card-wrap"); return x.id ? "#" + x.id : w ? $("a.card", w).getAttribute("href") + x.tagName : x.tagName + (x.getAttribute("aria-label") || x.textContent); };
+  const key = (x) => { const w = x.closest(".card-wrap"); return x.id ? "#" + x.id : w ? $(".card", w).of + x.className : x.tagName + (x.getAttribute("aria-label") || x.textContent); };
   const was = key(n), at = n.id === "q-list" ? [n.selectionStart, n.selectionEnd] : null, cards = n.id === "show-more" ? $(".cards", main).children.length : -1;
   return () => {
     const now = $("#main");

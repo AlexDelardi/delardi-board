@@ -14,7 +14,7 @@ module.exports = async (browser) => {
     const { ctx, page, log, errors } = await open(browser);
     await unlock(page);
     const hc = (id) => ".card[href='#/model/" + id + "']";
-    const word = (id) => page.$eval(hc(id), (n) => (n.querySelector(".stock") || { textContent: "" }).textContent);   // a card simply in stock carries no word
+    const word = (id) => page.$$eval(".cards .card", (ns, id) => (ns.find((n) => n.of === id).querySelector(".stock") || { textContent: "" }).textContent, id);   // a card simply in stock carries no word
     const words = async () => { const o = []; for (const id of HD) o.push(await word(id)); return o.join(); };
     const memory = () => page.evaluate(() => JSON.stringify([S.list, S.recent, S.arrivals, S.model, S.cartData, S.sheetF]));
     const dom = () => page.evaluate(() => document.querySelector("#app").outerHTML + document.querySelector("#layer").innerHTML);
@@ -90,12 +90,12 @@ module.exports = async (browser) => {
     ok(await mp("HD0004") === "On request", "held: a design opened in client view", await page.textContent(".mp-stock"));
     ok(await chips() === "Yellow goldon request,White goldon request", "held: the colours in client view", await chips());
     ok(!WHY.test(await dom()), "held: nothing on the design page says why");
-    await page.goto(PAGE + "#/list?avail=all&q=Held"); await page.waitForSelector(hc("HD0001"));
+    await page.goto(PAGE + "#/list?avail=all&q=Held"); await page.waitForFunction(() => [...document.querySelectorAll(".cards .card")].some((x) => x.of === "HD0001"));
     ok(await words() === "On request,On request,On request,On request,,To order" && !WHY.test(await dom()), "held: the cards in client view", await words());
     await openFilters(page);
     ok(!(await dom()).includes("Held (") && await count(page, ".sheet .chip:has-text('On request')") === 0, "held: client view's filter does not offer the choice");
     await page.click(".sheet header .btn"); await settle(page);
-    await page.goto(PAGE + "#/list?avail=held"); await page.waitForSelector(hc("HD0001"));
+    await page.goto(PAGE + "#/list?avail=held"); await page.waitForFunction(() => [...document.querySelectorAll(".cards .card")].some((x) => x.of === "HD0001"));
     ok((await page.textContent("h1.page")) === "On request" && (await page.textContent(".pills .chip")).startsWith("On request") && !WHY.test(await dom()), "held: an address that names the choice reads On request", await page.textContent(".pills"));
     await openFilters(page);
     ok(await count(page, ".sheet .chip[aria-pressed=true]:has-text('On request')") === 1 && !WHY.test(await dom()), "held: and its chip in the sheet");

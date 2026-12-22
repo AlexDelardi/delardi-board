@@ -127,6 +127,14 @@ module.exports = async (browser) => {
     await show("HD0001"); const staff = found(await read()).map((x) => x.split(":")[0]);
     ok(["brand", "reference", "count", "reason", "internal"].every((k) => staff.includes(k)), "client facts: the same reading finds every kind on the staff's page", staff);
     await menuSwitch(page, "Show to a client");
+    // the cards of the start page and of the lists: nothing in their attributes either (a link's address would say the reference)
+    for (const h of ["#/", "#/list", "#/list?avail=all"]) {
+      await page.goto(PAGE + h); await page.waitForSelector("#main .cards .card");
+      const t = await page.evaluate(() => [...document.querySelectorAll("#main .cards, #main .cards *")].flatMap((n) => [...n.attributes].filter((a) => a.name !== "src" && a.name !== "class").map((a) => a.value)).join("\n"));
+      ok(!RULES.brand.test(t) && !RULES.reference.test(t) && !(await page.$('#main a[href*="#/model/"]')), "client facts: the cards on " + h + " carry no brand and no reference, in no attribute", (t.match(RULES.reference) || t.match(RULES.brand) || [""])[0]);
+    }
+    await page.click("#main .cards .card >> nth=0"); await page.waitForSelector(".mp-top");
+    ok(true, "client: a tap on a card opens the design");
     for (const l of ["en", "ru"]) {
       await page.evaluate((x) => setLang(x), l);
       for (const [name, id, word] of STATES) {
@@ -216,12 +224,13 @@ module.exports = async (browser) => {
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card"); await client(true);
     const names = await page.evaluate(() => {
       const m = { ...S.list.rows.find((x) => x.image_key) || S.list.rows[0], image_key: "x/1.webp" };
-      const look = (over) => { const w = card({ ...m, ...over }); return [w.querySelector(".nm").textContent, w.querySelector("img").alt, w.querySelector("button").getAttribute("aria-label")].join("|"); };
+      const look = (over) => { const w = card({ ...m, ...over }); return [w.querySelector(".nm").textContent, w.querySelector("img").alt, w.querySelector(".pick").getAttribute("aria-label")].join("|"); };
       return { branded: look({ model_name: m.brand + " Étoile " + m.article }), none: look({ model_name: null, collection: null }), bare: look({ model_name: null, collection: null, retail_category: null }), ref: look({ model_name: m.article, retail_category: null }), short: look({ model_name: "7B", article: "7B" }) };
     });
     ok(names.branded === "Étoile|Étoile|Add to selection: Étoile" && names.none === "Ring|Ring|Add to selection: Ring" && names.bare === "Jewellery|Jewellery|Add to selection: Jewellery" && names.ref === names.bare && names.short === names.none, "client cards: the name, the photo's words and the bookmark's say no brand and no reference", names);
 
     // the brand and the reference however they are written
+    ok(await page.evaluate(() => BRAND_LOGOS.every((b) => BRAND_SPELT.some(([x]) => partsOf(b).join(" ").startsWith(partsOf(x).join(" "))))), "every brand with a logo has its Russian spelling");
     const GP = { brand: "Girard-Perregaux", article: "81010-11", model_id: "81010-11", category: "watch", retail_category: "watch" };
     const as = (brand, article) => ({ brand, article, model_id: article, category: "jewellery", retail_category: "ring" });
     const SAID = [

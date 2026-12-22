@@ -252,6 +252,7 @@ function valueNode(key, a) {
    own ("Ingenius" is not Genius). No look-behind in the patterns: an older Safari would not open the page. */
 // The house brands in Russian letters, as a load or a colleague may write them; the first is what the brand's name begins with.
 const BRAND_SPELT = [["Messika", "Мессика"], ["Fabio", "Fabio", "Фабио", "Фабио Коллекшн"], ["Palmiero", "Пальмиеро"], ["Stephen Webster", "Стивен Вебстер"], ["Chimento", "Кименто"],
+  ["Bulgari", "Bvlgari", "Булгари", "Бвлгари"], ["Hublot", "Хублот", "Убло"], ["Chronoswiss", "Хроносвисс"], ["Cyrus", "Сайрус", "Кирус"], ["Dinh Van", "Динь Ван", "Дин Ван"], ["Gerald Charles", "Джеральд Чарльз", "Жеральд Шарль"],
   ["Genius", "Джениус"], ["Leo Pizzo", "Лео Пиццо"], ["Akillis", "Акиллис"], ["Vhernier", "Верньер"], ["Franck Muller", "Франк Мюллер"], ["Girard-Perregaux", "Жирар-Перрего"]];
 const AN = "\\p{L}\\p{N}", GAP = "[^" + AN + "]{0,3}";   // a letter or a digit; what may stand between two parts of a name
 // A text in small letters without its accents, and for each of its characters the place in the text it came from.
@@ -345,7 +346,7 @@ function renderModel() {
   if (!M || (!M.data && !M.error)) return [el("div", { class: "mp-skel" }, [el("div", { class: "skel" }), el("div", { class: "skel" })])];
   if (M.error) return [backLink("#/"), M.gone ? el("div", { class: "empty" }, [el("div", { class: "serif", text: M.error })]) : loadFailed(M.error)];
   const { model: m, variants, expected, linked, reports } = M.data;
-  if (!variants.length) return [el("div", { class: "empty", text: tr("TBC") })];
+  if (!variants.length) return [backLink("#/"), el("div", { class: "empty", text: S.client ? tr("On request") : tr("TBC") })];
   const v = colourShown(variants, parseHash().params.get("v"));
   const A = attrsFor(variants, v, m);
   const may = (t) => forClient(t, m, variants);
@@ -437,7 +438,7 @@ function renderModel() {
   const facts = el("dl", { class: "facts" }, [
     S.client ? null : fact(tr("Brand"), null, [{ text: m.brand, href: listHash({ brands: [m.brand] }) }]),
     fact(tr("Collection"), collectionVal, m.collection && !S.client ? [{ text: collectionVal ? collectionVal.value : m.collection, href: listHash({ brands: [m.brand], collections: [m.collection] }) }] : null),
-    fact(tr("Category"), null, [{ text: catName(m.category), href: listHash({ category: m.category }) }, { text: typeName(m.retail_category), href: listHash({ types: [m.retail_category] }) }]),
+    fact(tr("Category"), null, [{ text: catName(m.category), href: listHash({ category: m.category }) }, { text: typeName(m.retail_category), href: listHash({ types: [m.retail_category] }) }].filter((x, i, all) => !i || x.text !== all[0].text)),
     S.client ? null : fact(tr("Model name and number"), { value: [modelName, v.variant_id].filter(Boolean).join(" · ") }),
     fact(tr("Material"), material, material && metalKeys.length ? [{ text: material.value, href: listHash({ category: m.category, metals: metalKeys }) }] : null),
     m.category === "watch"
