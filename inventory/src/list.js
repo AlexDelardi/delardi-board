@@ -69,8 +69,9 @@ function listFilters() {
 // The mode changed: an answer still on its way belongs to the other mode and is not drawn.
 function dropListAnswers() { listSeq++; }
 async function loadList(clamped) {
-  const seq = ++listSeq;
+  const seq = ++listSeq, key = listKey(), moved = stockMoves;
   S.listBusy = true;
+  if (listOld()) { drawChips(); drawFilterFoot(); drawPagerCount(); }       // no old number while the answer is on its way
   try {
     const r = await api(act("list"), { filters: listFilters() });
     if (seq !== listSeq) return;                   // a newer request is on its way
@@ -82,7 +83,8 @@ async function loadList(clamped) {
       S.page = Math.max(1, Math.ceil(count / size));
       return loadList(true);
     }
-    r.all = stockCount(r);
+    r.key = key;
+    r.all = stockCount(r, moved === stockMoves);
     S.list = r; S.listError = null;
   } catch (e) {
     if (seq !== listSeq) return;
@@ -92,12 +94,19 @@ async function loadList(clamped) {
   S.listBusy = false;
   drawResults();
 }
+// The filters that decide how many pieces there are: the page and the order do not.
+function listKey() { const f = listFilters(); delete f.page; delete f.sort; return JSON.stringify(f); }
+// The list on screen answers other filters than the ones that are on: its number is not theirs.
+const listOld = () => !!S.list && S.list.key !== listKey();
 // How many pieces there are in all, for "4 of 60 pieces". Nothing is asked for it: an answer without a filter says it (its
-// totals count every state, also when State is chosen), and it is carried over to the answers that follow.
-function stockCount(r) {
+// totals count every state, also when State is chosen), and it is carried over to the answers that follow, until something
+// is changed from this page (stockMoved): then only an answer asked for after the change says it again (fresh).
+let stockMoves = 0;
+function stockMoved() { stockMoves++; if (S.list) S.list.all = undefined; }
+function stockCount(r, fresh) {
   const f = S.filters;
   if (f.q.trim() || f.brand || f.category || f.store || f.price_min !== null || f.price_max !== null || f.multi.brand.length || f.multi.store.length) return S.list ? S.list.all : undefined;
-  return (r.totals || []).reduce((n, t) => n + Number(t.pieces), 0);
+  return fresh ? (r.totals || []).reduce((n, t) => n + Number(t.pieces), 0) : undefined;
 }
 // A filter changed: back to page 1 and ask again.
 function filtersChanged() {
@@ -188,7 +197,10 @@ function drawResults() {
 }
 
 // When the piece arrived: the date of its arrival document; without one, the year its design last arrived, said to be an estimate.
+// A piece in transit has not arrived, whatever is on file about its design. (The export keeps the service's columns as they are.)
+const hasArrived = (p) => p.state !== "in_transit";
 function arrivedCell(p) {
+  if (!hasArrived(p)) return el("td", { class: "c-since", text: "—" });
   if (p.arrived) return el("td", { class: "c-since", text: fmtDate(p.arrived) });
   if (p.arrived_year) return el("td", { class: "c-since est", title: tr("Estimated: the year this design last arrived. This piece has no arrival document.") }, "≈ " + p.arrived_year, el("span", { class: "meta", text: tr("estimated") }));
   return el("td", { class: "c-since", text: "—" });
@@ -250,10 +262,13 @@ function drawTotals(totals) {
     if ((totals || []).length) box.append(el("button", { type: "button", class: "btn quiet", id: "totals-open", "aria-haspopup": "dialog", onclick: openTotals, text: tr("Totals") }));
   });
 }
+// S.totals: the open dialog, so that the lock, the Training switch and another screen can close it (closePanels in app.js).
+S.totals = null;
+function closeTotals() { if (S.totals) S.totals.close(false); }
 function openTotals() {
   const f = S.filters, rows = stateOrder().map((s) => (S.list.totals || []).find((t) => t.state === s)).filter(Boolean);
   const narrowed = !!(f.q || f.brand || f.category || f.store || f.price_min !== null || f.price_max !== null || f.multi.brand.length || f.multi.store.length);
-  kitDialog({ title: tr("Totals by state"), lang: LANG, body: el("div", { id: "totals-box" },
+  const d = S.totals = kitDialog({ title: tr("Totals by state"), lang: LANG, onClose: () => { if (S.totals === d) S.totals = null; }, body: el("div", { id: "totals-box" },
     el("table", { class: "tbl" },
       el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("State") }), el("th", { scope: "col", class: "r", text: tr("Pieces") }), el("th", { scope: "col", class: "r", text: tr("Value, so'm") }))),
       el("tbody", {}, rows.map((t) => el("tr", { "data-state": t.state },
@@ -262,6 +277,8 @@ function openTotals() {
     narrowed ? el("p", { class: "small", text: tr("Under the filters that are on, except State.") }) : null) });
 }
 
+const pagerCount = (L) => (!L ? "" : listOld() ? "…" : pl(Number(L.count), "piece"));
+function drawPagerCount() { const n = $("#pager .pg-count"); if (n) n.textContent = pagerCount(S.list); }
 function drawPager(L) {
   const box = $("#pager");
   if (!box) return;
@@ -272,7 +289,7 @@ function drawPager(L) {
   const page = Math.min(S.page, pages);
   const to = (n) => { S.page = n; loadList(); };
   box.append(
-    el("span", { class: "pg-count", text: L ? pl(count, "piece") : "" }),
+    el("span", { class: "pg-count", text: pagerCount(L) }),
     el("button", { type: "button", class: "btn", id: "pg-prev", disabled: page <= 1 || !L ? true : null, onclick: () => to(page - 1), text: tr("Previous") }),
     el("span", { class: "pg-n", "aria-live": "polite", text: tr("Page {n} of {m}", { n: page, m: pages }) }),
     el("button", { type: "button", class: "btn", id: "pg-next", disabled: page >= pages || !L ? true : null, onclick: () => to(page + 1), text: tr("Next") }));

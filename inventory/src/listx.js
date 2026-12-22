@@ -175,7 +175,10 @@ function drawChips() {
         } }, listIcon("x"))));
     }
     if (chips.length || narrowed) box.append(el("button", { type: "button", class: "btn quiet", id: "f-clear", onclick: clearFilters, text: tr("Clear all") }));
-    if (L && !S.listError) box.append(el("span", { class: "found-n", id: "found-n", text: narrowed && L.all !== undefined ? foundWord(Number(L.count), L.all) : pl(Number(L.count), "piece") }));
+    if (L && !S.listError) {
+      const n = Number(L.count);
+      box.append(el("span", { class: "found-n", id: "found-n", text: listOld() ? "…" : narrowed && L.all >= n ? foundWord(n, L.all) : pl(n, "piece") }));
+    }
   });
 }
 // A select whose column has several values chosen shows "Several (n)"; choosing a single value there drops the several.
@@ -364,12 +367,13 @@ function drawFilterPanel() {
 }
 // A price asks 300 ms after the last key, or when the field is left. What is not a number is marked and asks nothing.
 function priceField(field, id, key, label) {
-  const typed = S.fp.typed;
+  const fp = S.fp, typed = fp.typed;
   const input = el("input", { type: "text", inputmode: "numeric", id, class: "price", autocomplete: "off", "aria-describedby": id + "-err",
     value: key in typed ? typed[key] : S.filters[key] === null ? "" : fmtUZS(S.filters[key]) });
   const err = el("span", { class: "form-err", id: id + "-err", hidden: true, text: tr("Write a whole number.") });
   const apply = () => {
     clearTimeout(S.priceTimers[key]);
+    if (fp.typed !== typed) return;                // Clear all: the field that is taken away says once more that it changed
     const r = readAmount(input.value);
     markInvalid(input, r.invalid);
     err.hidden = !r.invalid;
@@ -385,7 +389,7 @@ function priceField(field, id, key, label) {
 function drawFilterFoot() {
   const b = $("#fl-show"), L = S.list;
   if (!b) return;
-  b.textContent = L && !S.listError ? tr("Show {n}", { n: pl(Number(L.count), "piece") }) : tr("Show the pieces");
+  b.textContent = L && !S.listError && !listOld() ? tr("Show {n}", { n: pl(Number(L.count), "piece") }) : tr("Show the pieces");
   for (const r of document.querySelectorAll("#fl-state .fp-row")) {
     const t = L && (L.totals || []).find((x) => x.state === r.dataset.value);
     r.querySelector(".fp-n").textContent = L ? String(t ? t.pieces : 0) : "";
