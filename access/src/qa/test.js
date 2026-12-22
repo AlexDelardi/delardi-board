@@ -211,6 +211,7 @@ async function shot(page, name, full) {
     await page.fill("#p-role", "Senior Sales Rep"); await page.fill("#p-rep", "Zz Nina N.");
     await page.click("#panel-save");
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Saved.");
+    await page.waitForFunction(() => /Senior Sales Rep/.test([...document.querySelectorAll(".person")].filter((n) => /Zz Nina New/.test(n.textContent)).map((n) => n.textContent).join()), null, { timeout: 3000 }).catch(() => 0);   // "Saved." comes before the fresh list is drawn; a list that never follows fails below
     const sent = callsOf("save_person").slice(-1)[0].person;
     check("panel: only the role, the rep name and Sells are sent", JSON.stringify(Object.keys(sent).sort()) === JSON.stringify(["person_id", "rep", "role", "sells"]) && sent.role === "Senior Sales Rep" && sent.sells === false);
     check("panel: saved, and the card behind follows", person("Zz Nina New").rep === "Zz Nina N." && /Senior Sales Rep/.test(await page.textContent('.person:has(.person-name:text-is("Zz Nina New"))')) && await page.isDisabled("#panel-save"));
