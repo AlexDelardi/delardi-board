@@ -416,7 +416,7 @@ async function shot(page, name, full) {
       check("late box, " + name + ": Help stays on top, the one usable layer", (await usable(page)) === "kit-dlg-wrap" && (await top(page, ".kit-dlg .btn")) === "itself", [await usable(page), await top(page, ".kit-dlg .btn")]);
       await page.tap(".kit-dlg .btn"); await page.waitForSelector(".kit-dlg", { state: "detached" });
       check("late box, " + name + ": Help closed, its button works", (await top(page, press)) === "itself", await top(page, press));
-      if (lost) check("late box, " + name + ": the focus is on its button", await page.evaluate((s) => document.activeElement === document.querySelector(s), press));
+      if (lost) check("late box, " + name + ": the focus is on its button", await page.waitForFunction((s) => document.activeElement === document.querySelector(s), press, { timeout: 1000 }).then(() => true, () => false));   // a frame after Help is gone (kitDlgAfter's timer)
       await page.tap(press); await page.waitForSelector("#" + id, { state: "detached" });
       check("late box, " + name + ": no script errors", errors.length === 0, errors);
       await ctx.close();

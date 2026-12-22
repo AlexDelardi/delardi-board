@@ -208,6 +208,11 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
   .kit-dlg-title { padding: 20px 16px 0; }
   .kit-dlg-body { padding: 0 16px; }
   .kit-dlg-actions { padding: 12px 16px 16px; }
+  /* the sheet's buttons are at the bottom, where a toast shows, and a tap on a toast presses what is under it: while a
+     dialog is open (kit-dlg-on on <html>, set by ui/layer.js) the toast is at the top, in the middle, as wide as its text.
+     !important: a tool's own place for it (an id in the selector, a style written on it) must not win here. */
+  .kit-dlg-on .toast { top: calc(12px + env(safe-area-inset-top, 0px)) !important; right: auto !important; bottom: auto !important; left: 50% !important; transform: translateX(-50%) !important;
+    width: max-content !important; max-width: calc(100% - 32px) !important; white-space: normal !important; overflow-wrap: break-word; }
 }
 .kit-calm { margin: 0; padding: 4px 0 8px; font: 15px/1.5 var(--sans); }
 /* the confirm (ui/confirm.js): Cancel left, the verb right; in the sheet the verb on top, full width, Cancel under it.

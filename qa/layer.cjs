@@ -68,6 +68,23 @@ const onTop = (page, sel = '.kit-dlg [data-kit-ok]') => page.evaluate((sel) => {
   return at === b || b.contains(at) ? 'button' : at ? at.id || at.className || at.tagName : null;
 }, sel);
 
+// Where the toast is, and what a tap in the middle of each of the dialog's buttons would hit if everything, the toast too,
+// took taps (it is inert under a dialog, and lets them through).
+const toastAt = (page) => page.evaluate(() => {
+  const t = document.querySelector('#toast'), r = t.getBoundingClientRect(), was = [...document.querySelectorAll('[inert]')], own = t.style.pointerEvents;
+  was.forEach(n => { n.inert = false; }); t.style.pointerEvents = 'auto';
+  const btns = [...document.querySelectorAll('.kit-dlg-actions button')].map(b => {
+    const q = b.getBoundingClientRect(), at = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+    return { hit: !!at && (at === b || b.contains(at)), over: r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom };
+  });
+  was.forEach(n => { n.inert = true; }); t.style.pointerEvents = own;
+  const cs = getComputedStyle(t);
+  return { box: [r.left, r.top, r.right, r.bottom].map(Math.round), w: innerWidth, h: innerHeight, btns, cut: t.scrollWidth > t.clientWidth + 1 || t.scrollHeight > t.clientHeight + 1,
+    look: [cs.backgroundColor, cs.color, cs.borderTopWidth, cs.opacity].join(' ') };
+});
+const toastOk = (a) => a.btns.length > 0 && a.btns.every(b => b.hit && !b.over) && a.box[0] >= 8 && a.box[2] <= a.w - 8 && a.box[1] >= 8 && a.box[1] <= 24 && a.box[3] < a.h / 2 && !a.cut &&
+  Math.abs(a.box[0] - (a.w - a.box[2])) <= 1;
+
 const GROUPS = {
   'a late modal': async (page) => {
     // a tool's own modal put into the page by an answer that came late, while a confirm is open
@@ -94,6 +111,15 @@ const GROUPS = {
     check('closed: what was put lower is back in its own place', await page.evaluate(() => [$('#m2'), $('#m3')].every(n => n.style.zIndex === '9999' && !n.inert) && $('#app').style.isolation === ''), await page.evaluate(() => [$('#m2').style.cssText, $('#app').style.cssText]));
     await page.evaluate(() => { for (const id of ['m2', 'm3', 't1']) $('#' + id).remove(); });
     check('the page is as it was', same(await shut(page), CALM), await shut(page));
+    // the tool's own change to what is shut stays: only what the kit wrote is taken back
+    await ask(); await late('m4', 'z-index: 9999'); await late('m5', 'z-index: 9999'); await late('m6', 'position:static', 'body', '');
+    const kits = await page.evaluate(async () => { const z = ['m4', 'm5', 'm6'].map(i => $('#' + i).style.zIndex + '/' + $('#' + i).style.isolation).join(); $('#m4').style.zIndex = '7'; $('#m5').style.zIndex = '500'; $('#m6').style.isolation = 'auto'; return z; });
+    await late('m7');                                        // the kit looks again: 500 is over the dialog and goes lower once more
+    const again = await page.evaluate(() => $('#m5').style.zIndex);
+    await page.evaluate(() => { $('#m6').style.isolation = 'auto'; }); await page.keyboard.press('Escape'); await tick(page);
+    const own = await page.evaluate(() => [$('#m4').style.zIndex, $('#m5').style.zIndex, $('#m6').style.isolation].join());
+    check('closed: a place the tool gave it meanwhile is kept', kits === '114/,114/,/isolate' && again === '114' && own === '7,500,auto', [kits, again, own]);
+    await page.evaluate(() => { for (const id of ['m4', 'm5', 'm6', 'm7']) $('#' + id).remove(); });
     // the cover of the sign-in (ui/hub.js) is over everything and is never shut: it takes the taps
     await ask(); await page.evaluate(async () => { const c = document.createElement('div'); c.id = 'hub-cover'; c.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#fff'; document.body.append(c); await new Promise(r => setTimeout(r, 5)); });
     check('the sign-in cover is over a dialog and takes the taps', await page.evaluate(() => { const r = $('[data-kit-ok]').getBoundingClientRect(); return !$('#hub-cover').inert && document.elementFromPoint(r.left + 5, r.top + 5) === $('#hub-cover'); }));
@@ -113,6 +139,47 @@ const GROUPS = {
       return out.join('');
     });
     check('it waits for the last dialog to close, runs once, after the caller has its answer', got === 'a||' + '|.a|answera', got);
+    const order = await page.evaluate(async () => {
+      const out = [], wait = () => new Promise(r => setTimeout(r, 20));
+      // the caller's caller has the answer too, before what waited: a tool asks inside a function of its own
+      const ask = async () => { const yes = await kitConfirm({ title: 'Zz', ok: 'Do it', lang: 'en' }); return yes; }, outer = async () => { const yes = await ask(); return yes; };
+      const c = outer().then(() => { out.push('answer'); });
+      kitDlgAfter(() => out.push('waited')); kitConfirmCancel(); await c; await wait(); return out.join();
+    });
+    check('and after everyone who waits for that answer', order === 'answer,waited', order);
+    const back = await page.evaluate(async () => {
+      const out = [], wait = () => new Promise(r => setTimeout(r, 20)), third = () => out.push('three' + (kitDlgOpen() ? ' under a dialog' : ''));
+      const d = kitDialog({ title: 'Zz', lang: 'en' });
+      kitDlgAfter(() => out.push('one')); kitDlgAfter(() => { out.push('two'); window.D2 = kitDialog({ title: 'Zz two', lang: 'en' }); }); kitDlgAfter(third);
+      d.close(); await wait(); out.push('|'); D2.close(); await wait(); out.push('|');
+      // asked again between the closing and its turn: drawn at once, and once
+      const e = kitDialog({ title: 'Zz', lang: 'en' }); kitDlgAfter(third); e.close(); kitDlgAfter(third); await wait();
+      return out.join();
+    });
+    check('one of them opens a dialog: the rest wait for that one; none runs twice', back === 'one,two,|,three,|,three', back);
+  },
+  'toast': async (page) => {
+    // the toast and the dialog's sheet on a phone: at the top while a dialog is open, wherever a tool puts it otherwise
+    const t = (css, text) => page.evaluate(([css, text]) => { let n = $('#toast'); if (!n) { n = document.createElement('div'); n.id = 'toast'; n.className = 'toast'; document.body.append(n); } n.style.cssText = css; n.textContent = text; }, [css || '', text || 'Zz saved.']);
+    const ask = (body) => page.evaluate((body) => { $('#open').focus(); kitConfirm({ title: 'Zz delete?', body, ok: 'Delete', danger: true, lang: 'en' }); }, body || 'Zz');
+    const LONG = 'Zz the list could not be read again, and what is on the screen may be old. '.repeat(3);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await t(); const before = await toastAt(page); await ask();
+    check('phone, a toast already up when the dialog opens: at the top, off the buttons', toastOk(await toastAt(page)), await toastAt(page));
+    await page.evaluate(() => { kitConfirmCancel(); kitDialog({ title: 'Zz two', lang: 'en' }); });
+    check('another dialog in its place: still there', toastOk(await toastAt(page)), await toastAt(page));
+    await page.keyboard.press('Escape');
+    check('closed: back in its own place', same((await toastAt(page)).box, before.box), [before, await toastAt(page)]);
+    await t('bottom: 90px', LONG); await ask();
+    check('a long one with a place written on it by the tool', toastOk(await toastAt(page)), await toastAt(page));
+    await page.setViewportSize({ width: 360, height: 480 }); await page.evaluate(() => kitConfirmCancel()); await ask('Zz text. '.repeat(200));
+    check('a low window, a dialog as high as it gets: over its title at most, never its buttons', toastOk(await toastAt(page)), await toastAt(page));
+    await page.evaluate(() => kitConfirmCancel()); await t(); await page.setViewportSize({ width: 721, height: 800 });
+    const wide = await toastAt(page); await ask();
+    check('from 721 px, where the dialog is in the middle, the toast stays where it is', same((await toastAt(page)).box, wide.box), [wide, await toastAt(page)]);
+    await page.evaluate(() => { kitConfirmCancel(); $('#toast').remove(); });
+    await page.evaluate(() => { kitDialog({ title: 'Zz', lang: 'en' }).el.remove(); }); await tick(page);
+    check('a dialog thrown out of the page without closing leaves nothing behind', await page.evaluate(() => document.documentElement.className) === '', await page.evaluate(() => document.documentElement.className));
   },
   'focus in': async (page) => {
     await open1(page);
@@ -419,6 +486,42 @@ async function tools(browser) {
   }
 }
 
+// The tools' own toast with an open confirm on a phone: one already up when it opens, one that comes while it is open, over a
+// tool's own panel (Tasks) and with the place the Catalogue writes on it beside its undo bar; afterwards it is back.
+const SAY = { en: ['Zz saved.', 'Zz the connection was lost while the list was read again; what is on the screen may be old.'], ru: ['Zz сохранено.', 'Zz связь прервалась, пока список читался снова; на экране могут быть старые данные.'] };
+async function toasts(browser, only, transform) {
+  const bad = {};
+  for (const [id, t] of Object.entries(T.TOOLS)) for (const lang of ['en', 'ru']) {
+    if (t.home || (only && id !== only)) continue;            // Home has no toast
+    const states = [t.states[0]].concat(id === 'tasks' ? t.states.filter(s => s.name === 'task') : id === 'crm' ? t.states.filter(s => s.name === 'client-overview') : []);
+    for (const st of states) {
+      const o = await T.open(browser, { tool: id, state: st, lang, w: 390, h: 844, transform }), page = o.page, wrong = [];
+      const say = (n) => page.evaluate((m) => toast(m, true), SAY[lang][n]), rest = () => page.waitForTimeout(260);
+      const ask = () => page.evaluate((ru) => { kitConfirm({ title: ru ? 'Zz удалить?' : 'Zz delete?', body: 'Zz', ok: ru ? 'Удалить' : 'Delete', danger: true, lang: ru ? 'ru' : 'en' }); }, lang === 'ru');
+      const look = async (what) => { const a = await toastAt(page); if (!toastOk(a) || !/ 1$/.test(a.look)) wrong.push({ what, a }); return a; };
+      for (const w of [390, 360]) {
+        await page.setViewportSize({ width: w, height: 844 }); await rest();
+        for (const bar of id === 'catalogue' ? [false, true] : [false]) {
+          if (bar) await page.evaluate(() => { kitUndo({ text: 'Zz removed.', undo: () => true, lang: 'en' }); });
+          await say(1); await rest();
+          const before = await toastAt(page);
+          await ask(); const at = await look(w + (bar ? ' beside the undo bar' : '') + ', already up');
+          if (at.look !== before.look) wrong.push({ what: w + ', another look', a: [before.look, at.look] });
+          await rest(); await look(w + ', a moment later');
+          await page.evaluate(() => kitConfirmCancel()); await rest();
+          const after = await toastAt(page); if (!same(after.box, before.box)) wrong.push({ what: w + ', not back', a: [before.box, after.box] });
+          await ask(); await say(0); await rest(); await look(w + ', comes while it is open');
+          await page.evaluate(() => kitConfirmCancel());
+        }
+      }
+      if (o.errors.length) wrong.push({ what: 'script errors', a: o.errors });
+      bad[id + ' ' + st.name + ' ' + lang] = wrong;
+      await o.close();
+    }
+  }
+  return bad;
+}
+
 const swap = (a, b) => (t) => { if (t.split(a).length !== 2) throw new Error('the edit expects "' + a + '" once'); return t.replace(a, () => b); };
 // fault, edit, group, the check that must fail. As in qa/v4-proof.cjs a copy proves something only through its own check:
 // every check of the group before it must pass, it must be the first to fail, and a crash (a step that did not run to the
@@ -471,7 +574,17 @@ const BROKEN = [
   ['what is shut keeps its place over the dialog', swap('kitLayerLower(hide);', ''), 'a late modal',
     'nothing the kit shuts is over the dialog: beside it, with a higher z-index'],
   ['the sign-in cover is shut like the rest', swap("c.id === 'hub-cover' || ", ''), 'a late modal',
-    'the sign-in cover is over a dialog and takes the taps']
+    'the sign-in cover is over a dialog and takes the taps'],
+  ['the old place is put back over the tool\'s own', swap('if (n.style[p] === set) ', ''), 'a late modal',
+    'closed: a place the tool gave it meanwhile is kept'],
+  ['what waited runs on under a dialog one of them opened', { 'ui/dialog.js': swap('while (kitDlgWait.length && !kitDlgCurrent)', 'for (let go = !kitDlgCurrent; go && kitDlgWait.length;)') }, 'after the dialog',
+    'one of them opens a dialog: the rest wait for that one; none runs twice'],
+  ['what waited does not wait for the caller\'s caller', { 'ui/dialog.js': swap('setTimeout(kitDlgWaited, 0)', 'queueMicrotask(kitDlgWaited)') }, 'after the dialog',
+    'and after everyone who waits for that answer'],
+  ['the toast stays at the bottom, over the sheet', swap("classList.toggle('kit-dlg-on'", "classList.toggle('zz'"), 'toast',
+    'phone, a toast already up when the dialog opens: at the top, off the buttons'],
+  ['a place the tool writes on the toast wins', { 'ui/kit.css': swap('bottom: auto !important;', 'bottom: auto;') }, 'toast',
+    'a long one with a place written on it by the tool']
 ];
 
 (async () => {
@@ -488,6 +601,13 @@ const BROKEN = [
   };
   for (const name of Object.keys(GROUPS)) if (name.includes(ONLY)) await runGroup(name);
   if ('built pages'.includes(ONLY)) await tools(browser).catch(e => check('built pages: ran to the end', false, e.message));
+  if ('built toasts'.includes(ONLY)) {
+    const all = await toasts(browser).catch(e => ({ 'ran to the end': [e.message] }));
+    for (const [name, wrong] of Object.entries(all)) check('toast over a confirm at 390 and 360, ' + name + ': at the top, inside the window, off the buttons, and back', !wrong.length, wrong);
+    // a changed copy of a built page: the class goes on under another name, so the tool's own place for the toast holds
+    const broken = await toasts(browser, 'crm', (h) => { if (!h.includes("'kit-dlg-on'")) throw new Error('no kit-dlg-on in the page'); return h.split("'kit-dlg-on'").join("'zz'"); }).catch(e => ({ crash: [], e: e.message }));
+    check('changed copy, the CRM without the class: every view fails', Object.keys(broken).length === 4 && Object.values(broken).every(w => w.some(x => /already up/.test(x.what))), broken);
+  }
   for (const [fault, edit, group, own] of BROKEN) {
     if (!group.includes(ONLY)) continue;
     quiet = [];

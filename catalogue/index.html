@@ -165,6 +165,8 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
   .kit-dlg-title { padding: 20px 16px 0; }
   .kit-dlg-body { padding: 0 16px; }
   .kit-dlg-actions { padding: 12px 16px 16px; }
+  .kit-dlg-on .toast { top: calc(12px + env(safe-area-inset-top, 0px)) !important; right: auto !important; bottom: auto !important; left: 50% !important; transform: translateX(-50%) !important;
+    width: max-content !important; max-width: calc(100% - 32px) !important; white-space: normal !important; overflow-wrap: break-word; }
 }
 .kit-calm { margin: 0; padding: 4px 0 8px; font: 15px/1.5 var(--sans); }
 .kit-confirm .kit-dlg-actions .btn { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
@@ -2162,14 +2164,17 @@ function kitLayerLower(hide) {
     if (z === null || n.matches('.toast')) continue;
     const cs = getComputedStyle(n), at = cs.position === 'static' ? NaN : parseInt(cs.zIndex, 10);
     if (at < z || (at !== at && cs.isolation === 'isolate')) continue;
-    if (!kitLayerLow.has(n)) kitLayerLow.set(n, [n.style.zIndex, n.style.isolation]);
-    if (at >= z) n.style.zIndex = z - 1; else n.style.isolation = 'isolate';
+    const low = kitLayerLow.get(n) || {}, p = at >= z ? 'zIndex' : 'isolation', set = at >= z ? String(z - 1) : 'isolate';
+    low[p] = [low[p] && n.style[p] === low[p][1] ? low[p][0] : n.style[p], set];
+    n.style[p] = set;
+    kitLayerLow.set(n, low);
   }
 }
 
 function kitLayerCover() {
   kitLayers = kitLayers.filter(l => l.el.isConnected);
   const top = kitLayers[kitLayers.length - 1], hide = new Map(), path = [];
+  document.documentElement.classList.toggle('kit-dlg-on', kitLayers.some(l => l.dialog));
   if (top) {
     let z = null;
     for (let n = top.el; n !== document.body && n.parentElement; n = n.parentElement) {
@@ -2188,9 +2193,9 @@ function kitLayerCover() {
     if (was === null) n.removeAttribute('aria-hidden'); else n.setAttribute('aria-hidden', was);
     kitLayerHid.delete(n);
   }
-  for (const [n, was] of Array.from(kitLayerLow)) {
+  for (const [n, low] of Array.from(kitLayerLow)) {
     if (hide.has(n)) continue;
-    n.style.zIndex = was[0]; n.style.isolation = was[1];
+    for (const [p, [was, set]] of Object.entries(low)) if (n.style[p] === set) n.style[p] = was;
     kitLayerLow.delete(n);
   }
   kitLayerLower(hide);
@@ -2315,14 +2320,14 @@ let kitDlgCount = 0;
 function kitDlgOpen() { return !!kitDlgCurrent; }
 
 function kitDlgAfter(fn) {
-  if (!kitDlgCurrent) { fn(); return; }
+  if (!kitDlgCurrent) { kitDlgWait = kitDlgWait.filter(f => f !== fn); fn(); return; }
   if (!kitDlgWait.includes(fn)) kitDlgWait.push(fn);
 }
 function kitDlgWaited() {
-  if (kitDlgCurrent) return;
-  const list = kitDlgWait;
-  kitDlgWait = [];
-  for (const fn of list) { try { fn(); } catch (err) { console.error('kitDlgAfter: the call failed', err); } }
+  while (kitDlgWait.length && !kitDlgCurrent) {
+    const fn = kitDlgWait.shift();
+    try { fn(); } catch (err) { console.error('kitDlgAfter: the call failed', err); }
+  }
 }
 
 function kitDialog(opts) {
@@ -2383,7 +2388,7 @@ function kitDialog(opts) {
     onClose: reason => {
       if (kitDlgCurrent === me) kitDlgCurrent = null;
       if (typeof o.onClose === 'function') { try { o.onClose(reason); } catch (err) { console.error('kitDialog: onClose failed', err); } }
-      if (kitDlgWait.length) queueMicrotask(kitDlgWaited);
+      if (kitDlgWait.length) setTimeout(kitDlgWaited, 0);
     }
   });
   if (early) layer.close(early[0], early[1]);

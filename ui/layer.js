@@ -31,7 +31,7 @@
 const KIT_LAYER_KEEP = '.kit-undo, .toast';
 let kitLayers = [];                    // the open ones, the topmost last
 const kitLayerHid = new Map();         // what the kit made inert: element → its aria-hidden before
-const kitLayerLow = new Map();         // what the kit put lower or closed in itself: element → its own style.zIndex, style.isolation
+const kitLayerLow = new Map();         // what the kit put lower or closed in itself: element → { zIndex, isolation }: [its own style before, what the kit wrote]
 let kitLayerWatch = null;              // sees what is put in or taken out beside the open layer; connected only while one is open
 
 function kitLayerFocusables(root) {
@@ -50,14 +50,16 @@ function kitLayerOpen() { return kitLayers.some(l => l.el.isConnected); }
 
 // What is shut stays under the open layer. hide: element → the z-index of the layer on that level of the page (null: none).
 // Something placed as high or higher goes just under it; what has no place of its own is closed in itself (isolation), so
-// that nothing inside it can rise above the layer. Put back when it is free again.
+// that nothing inside it can rise above the layer. Put back when it is free again, unless the tool has changed it since.
 function kitLayerLower(hide) {
   for (const [n, z] of hide) {
     if (z === null || n.matches('.toast')) continue;
     const cs = getComputedStyle(n), at = cs.position === 'static' ? NaN : parseInt(cs.zIndex, 10);
     if (at < z || (at !== at && cs.isolation === 'isolate')) continue;
-    if (!kitLayerLow.has(n)) kitLayerLow.set(n, [n.style.zIndex, n.style.isolation]);
-    if (at >= z) n.style.zIndex = z - 1; else n.style.isolation = 'isolate';
+    const low = kitLayerLow.get(n) || {}, p = at >= z ? 'zIndex' : 'isolation', set = at >= z ? String(z - 1) : 'isolate';
+    low[p] = [low[p] && n.style[p] === low[p][1] ? low[p][0] : n.style[p], set];
+    n.style[p] = set;
+    kitLayerLow.set(n, low);
   }
 }
 
@@ -69,6 +71,8 @@ function kitLayerLower(hide) {
 function kitLayerCover() {
   kitLayers = kitLayers.filter(l => l.el.isConnected);
   const top = kitLayers[kitLayers.length - 1], hide = new Map(), path = [];
+  // on a phone the toast goes to the top while a dialog is open (ui/kit.css). A class, not :has(): Safari knows that from 15.4
+  document.documentElement.classList.toggle('kit-dlg-on', kitLayers.some(l => l.dialog));
   if (top) {
     let z = null;
     for (let n = top.el; n !== document.body && n.parentElement; n = n.parentElement) {
@@ -87,9 +91,9 @@ function kitLayerCover() {
     if (was === null) n.removeAttribute('aria-hidden'); else n.setAttribute('aria-hidden', was);
     kitLayerHid.delete(n);
   }
-  for (const [n, was] of Array.from(kitLayerLow)) {
+  for (const [n, low] of Array.from(kitLayerLow)) {
     if (hide.has(n)) continue;
-    n.style.zIndex = was[0]; n.style.isolation = was[1];
+    for (const [p, [was, set]] of Object.entries(low)) if (n.style[p] === set) n.style[p] = was;
     kitLayerLow.delete(n);
   }
   kitLayerLower(hide);

@@ -12,7 +12,9 @@
 // 'action' (a button), 'escape', 'scrim', or 'page' (the page closed it: close(), or a second dialog replacing it).
 // An error thrown by onClose is reported with console.error; the dialog is closed all the same.
 // kitDlgAfter(fn): what a tool must not draw under an open dialog (a list under a confirm, redrawn by a late answer) waits
-// until no dialog is open: fn is called once then, after the caller of the dialog has its answer; at once when none is open.
+// until no dialog is open: fn is called once then; at once when none is open. It is called on a timer of its own, so all the
+// code that awaits the dialog's answer has it first and has done what it does at once (not what it asks of a server); when
+// that code, or one of the waiting calls, opens another dialog, what has not been called yet waits for that one too.
 let kitDlgCurrent = null;
 let kitDlgWait = [];
 let kitDlgCount = 0;
@@ -21,14 +23,15 @@ let kitDlgCount = 0;
 function kitDlgOpen() { return !!kitDlgCurrent; }
 
 function kitDlgAfter(fn) {
-  if (!kitDlgCurrent) { fn(); return; }
+  if (!kitDlgCurrent) { kitDlgWait = kitDlgWait.filter(f => f !== fn); fn(); return; }
   if (!kitDlgWait.includes(fn)) kitDlgWait.push(fn);
 }
 function kitDlgWaited() {
-  if (kitDlgCurrent) return;                               // another dialog has opened since: still waiting
-  const list = kitDlgWait;
-  kitDlgWait = [];
-  for (const fn of list) { try { fn(); } catch (err) { console.error('kitDlgAfter: the call failed', err); } }
+  // looked at before each: another dialog may have opened since, or by the call before; the rest is still waiting then
+  while (kitDlgWait.length && !kitDlgCurrent) {
+    const fn = kitDlgWait.shift();
+    try { fn(); } catch (err) { console.error('kitDlgAfter: the call failed', err); }
+  }
 }
 
 function kitDialog(opts) {
@@ -92,7 +95,7 @@ function kitDialog(opts) {
     onClose: reason => {
       if (kitDlgCurrent === me) kitDlgCurrent = null;
       if (typeof o.onClose === 'function') { try { o.onClose(reason); } catch (err) { console.error('kitDialog: onClose failed', err); } }
-      if (kitDlgWait.length) queueMicrotask(kitDlgWaited);
+      if (kitDlgWait.length) setTimeout(kitDlgWaited, 0);
     }
   });
   if (early) layer.close(early[0], early[1]);
