@@ -713,7 +713,11 @@ module.exports = async (run, browser) => {
     });
     await page.click("#toast .toast-x");
     check("toast: an error over an open panel is closed with its button, the panel stays", !(await shown()) && await page.evaluate(() => kitLayerOpen() && !!document.activeElement.closest("#zz-panel")), await page.evaluate(() => document.activeElement.outerHTML.slice(0, 80)));
-    await page.evaluate(() => { __zz.close(); toast("Zz failed.", true); });
+    await page.evaluate(() => { __zz.close(); toast("Zz failed.", true); kitConfirm({ title: "Zz?", ok: "Zz it", lang: "en" }); });
+    await page.waitForSelector(".kit-dlg");
+    check("toast: while a question is open the error stays but shows no button to tap", (await shown()) && await page.evaluate(() => getComputedStyle(document.querySelector("#toast .toast-x")).visibility === "hidden"));
+    await page.keyboard.press("Escape"); await page.waitForFunction(() => !document.querySelector(".kit-dlg"));
+    check("toast: the question answered, the error can be closed again", (await shown()) && await page.evaluate(() => getComputedStyle(document.querySelector("#toast .toast-x")).visibility === "visible"));
     // Training and the lock take an error away
     await page.click("#train-toggle"); await page.waitForFunction(() => S.training);
     check("toast: the Training switch takes an error of the other mode away", (await text()) !== "Zz failed." || !(await shown()));
