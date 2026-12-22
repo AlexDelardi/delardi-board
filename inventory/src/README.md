@@ -28,9 +28,10 @@ Each screen has its own files, so that work on one screen stays out of the other
 |---|---|---|---|
 | the shell and what several screens share | `app.js` | `css/base.css` | `qa/shell.js` |
 | the list, its filters, the export | `list.js`, `listx.js`, `export.js` | `css/list.css` | `qa/list.js` |
-| Review and Colibri | `review.js`, `diffs.js` | `css/review.css` | `qa/review.js` |
+| Review and Colibri differences | `review.js`, `diffs.js` | `css/review.css` | `qa/review.js` |
 | the piece page and Editor mode | `piece.js`, `more.js`, `editor.js`, `photos.js` | `css/piece.css` | `qa/piece.js`, `qa/editor.js` |
 | Import | `import.js` | `css/import.css` | `qa/import.js` |
+| any page on paper (A4) | — | `css/print.css` | `qa/v4-print.cjs` at the root |
 
 A Russian word stands in the file of the screen that shows it, and in `app.js` when several screens do. What the checks
 share (opening the page, a session, reading the bar and the list) is `qa/lib.js`.
@@ -39,8 +40,9 @@ share (opening the page, a session, reading the bar and the list) is `qa/lib.js`
 sold piece); `node qa/shots.js <folder> [states] [widths] [languages]` takes pictures of the built page in them.
 
 From the repository root, `node qa/kit.cjs` checks the page against the kit's
-palette rules and `python3 qa/check-builds.py` checks that the committed page
-matches its source.
+palette rules, `TOOLS=inventory node qa/v4-shell.cjs` the page in all its states
+and widths against the house look, `TOOLS=inventory node qa/v4-print.cjs` what it
+prints, and `python3 qa/check-builds.py` that the committed page matches its source.
 
 `qa/mock.js` is an in-memory `stock-api` that follows the contract: 60 invented
 pieces (`ZZ.00.xxxxx`, brands "Zz Atelier", "Zz Jeweller", "Zz Watchmaker")
@@ -61,17 +63,24 @@ not there yet is skipped):
 
 | File | What is in it |
 |---|---|
-| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`, `pl`), `el()`, `toast()` (gone after 3 seconds; an error stays until it is closed; yes / no questions are the kit's `kitConfirm`), `fmtDate` / `fmtUZS` / `fmtMoney`, `STATE_WORDS` and `stateTag(state)` (a word without a box; a lock or a truck only before Reserved and In transit), `errorPanel(title, text, retry)`, `setTabCount(name, label, n)`, `closePanels()` (the lock and the Training switch: whatever is open over the page goes), routes and `go()`, the header and tabs, the hand-over to the home page's sign-in, the lock and the idle lock (touch devices, 15 minutes), `openPiece(id)`, and the init block |
-| `list.js` | `#/pieces`: filters, totals by state, the table, the pager (`renderList(main)`) |
+| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`, `pl`), `el()`, `toast()` (gone after 3 seconds; an error stays until it is closed; yes / no questions are the kit's `kitConfirm`), `fmtDate` / `fmtUZS` / `fmtMoney`, `STATE_WORDS` and `stateTag(state)` (a word without a box; a lock or a truck only before Reserved and In transit), `errorPanel(title, text, retry)`, `setTabCount(name, label, n)`, `closePanels()` (the lock, the Training switch and another screen: whatever is open over the page goes), routes and `go()`, the header and tabs, the hand-over to the home page's sign-in, the lock and the idle lock (touch devices, 15 minutes), `openPiece(id)`, and the init block |
+| `list.js` | `#/pieces`: the row with the search and the filters, the pieces by state and the Totals window, the rows, the pager (`renderList(main)`) |
+| `listx.js` | the list's filters and sort: the More filters panel, the headings that sort, the checklist of a column (▾), the chips |
 | `piece.js` | the piece page and state changes: defines `renderPiecePage(main, id)` (the `#/piece/<id>` route), `showPiece(id)`, `pieceBack()` (its Back) and `closePiece()`, called on lock and when the page is left |
-| `review.js` | the review queue (Task 5): defines `renderReview(main)`; until then `#/review` shows a placeholder |
+| `more.js` | the piece page's tabs Colibri format and Origin & cost |
+| `editor.js` | Editor mode on the piece page: Status, Correct details, the manual corrections in History |
+| `photos.js` | the photos of the piece's colour: the strip everybody sees, and adding, Make main and Remove in Editor mode |
+| `review.js` | `#/review`, the review queue: `renderReview(main)`, `loadReviews()` (also the count on the tab) |
+| `diffs.js` | `#/colibri`, Colibri differences: `renderDiffs(main)`, the filters, the ticks, 100 lines a page, "Keep ours" and "Take Colibri's" |
 | `../../ui/xlsx.js` | the kit's workbook writer, `kitXlsx` (see `ui/README.md`) |
+| `import.js`, `../../ui/xlsxread.js` | `#/import`, and the kit's reader of a workbook |
 | `export.js` | the "Download .xlsx" button: asks `stock-api` for every piece matching the filters and saves `Delardi_stock_<date>.xlsx` (the Serial cell is empty for a piece without its serial yet) |
 
 ## Routes
 
 - `#/pieces` (the default; any unknown hash shows it): the list.
 - `#/review`: the open review items (answering one needs the manage right).
+- `#/colibri`: what Colibri says differently from Stock (manage right); see "Review and Colibri differences".
 - `#/import`: the upload file for new arrivals (manage right); see "The Import file".
 - `#/piece/<id>`: one piece's page (`id` is the piece's UUID, URL-encoded), also in Training. See "The piece page".
 
@@ -83,8 +92,10 @@ login's rights (contract: `api/README.md`):
 | Right | Opens |
 |---|---|
 | `view` (`can_view_stock`) | the list, the piece page, the review queue (read), the export. Without it: 403 at unlock. |
-| `manage` (`can_manage_stock`) | Reserve, Book out, Damaged, Back in stock, and answering review items |
+| `manage` (`can_manage_stock`) | Reserve, Book out, Damaged, Back in stock, Arrived, answering review items, Colibri differences, Import |
+| `edit` (`can_edit_stock` and `can_manage_stock`) | Editor mode on the piece page |
 | `crm` (`can_view_crm`) | a held piece's client **name**; without it the client reference |
+| `cost` | the money on the Origin & cost tab |
 
 Book out and Damaged need a note; Reserve and Back in stock take an optional one.
 A request that takes longer than 20 seconds is cut and the page says "The server
@@ -92,16 +103,23 @@ did not answer. Try again."; the busy form is released.
 
 ## The list
 
-- Filters (search, debounced 300 ms; state; brand; category; price from / to in
-  whole so'm) live in `S.filters` and `S.page` and nowhere else — not in the
-  URL, not in storage. A change goes back to page 1.
-- The totals strip has one card per state present in the answer's `totals`
-  (order: in stock, reserved, booked out, in transit, damaged, not received,
-  sold) with pieces, value in so'm and "N without price". Clicking a card sets
-  the state filter; clicking it again clears it.
-- Columns: Serial · Brand · Reference / Model · Size · State · Since · Price.
-  A row click or Enter calls `openPiece(piece_id)`, which goes to the piece's page.
-- A piece uploaded in transit without a serial shows "No serial yet" in the Serial column (its temporary `T-…` number is the tooltip, and a search for it still finds it).
+- **One row above the list:** the search (debounced 300 ms), Brand, Category and **More filters**. It scrolls away with the
+  page. More filters is a panel from the right: State and Brand (several of each), Category, Store in Training, Price from /
+  to in whole so'm, Sort by. What is chosen there holds at once; its button says how many pieces that shows and closes it.
+- Filters live in `S.filters` and `S.page` and nowhere else: not in the URL, not in storage. A change goes back to page 1.
+- **Chips** under the row: one a filter (and the sort), each with a button that takes it off, then "Clear all" and the number
+  found, "4 of 60 pieces". While the answer to a new filter is on its way the number reads "…", never the old one.
+- **The pieces by state** stand in one line without money (in stock, reserved, booked out, in transit, damaged, not received,
+  sold, and "N without price"). Each is a button that shows that state only; pressed again, all. **Totals** opens the values
+  in so'm, in a window that goes with the lock, the Training switch and another screen.
+- **Columns:** Piece (photo; the name, under it brand · reference) · Size · Serial · Store (Training only) · State · Arrived
+  (Since in Training) · Price. A heading sorts (again: the other way); ▾ at Piece, State and Store opens a checklist of the
+  column's values with their counts. An upright iPad leaves Arrived out (the piece page has it). To 720 px a row is three
+  lines without headings: the name; brand, reference, serial, size; state and price. On paper it stays a table.
+- **Arrived** is the date of the arrival document, or "≈ year, estimated" from the design's last arrival. A piece in transit has
+  not arrived: a dash, here and on its page. The export carries the service's columns as they are.
+- A row click, Enter or Space calls `openPiece(piece_id)`, which goes to the piece's page.
+- A piece uploaded in transit without a serial shows "No serial yet", its temporary `T-…` number under it (a search finds it).
 - 50 rows a page; "Page N of M" with Previous / Next.
 
 Every string has its Russian in `RU`; dates are `16 Nov 2026` / `16 ноя 2026`
@@ -111,10 +129,14 @@ in Tashkent time; money is `31 500 000 so'm` / `сум`.
 
 - Every place that names a piece opens its page with `openPiece(id)`: a list row, the serial in the import
   preview, a Review row, a Colibri differences row. The address becomes `#/piece/<id>`; there is no side panel.
-- Full width on every size inside the screen's 1200 px. From 1024 px two columns: the piece (photos, facts, hold,
-  actions, the Editor blocks) and, to the right, History, Open reviews, Sales and Who bought it; under 1024 px one
-  column. The header line has **Back** («Назад», 44 px), "Piece <serial>" and the Editor mode switch; then the title
-  (the page's `h1`), the state, the Editor band and the tabs Overview / Colibri format / Origin & cost.
+- Full width on every size inside the screen's 1200 px. The header line has **Back** («Назад», 44 px), "Piece <serial>" and the
+  Editor mode switch; then the title (the page's `h1`: the design's name, with brand and reference small under it), the
+  state and since when, the Editor band and the tabs Overview / Colibri format / Origin & cost.
+- **Overview** is two frames, side by side from 1024 px, one under the other below that: the piece (photos, the facts with
+  Arrived and First seen, hold, actions, the Editor blocks), and what happened to it (History, Open reviews, Sales, Who bought
+  it). The other two tabs have a frame for each section.
+- **A form** (Reserve, Book out, Arrived, the Editor's blocks) opens inside its frame on the `card` ground: one field in a row
+  up to 599 px, two from 600 px; the note, the errors and the buttons take the whole row.
 - **Back** returns to where the piece was opened from, through the browser's history, so the list comes back with
   its filters, its scroll and the focus on the row that was opened (the import, Review or Colibri screen as it was,
   the opener focused). The browser's or phone's Back does the same. Where it was opened from is kept in the piece
@@ -169,6 +191,13 @@ The Colibri template (columns A–AK) with our columns from AL. A row's **Ста
 - **A design the Catalogue does not have** is created from the row when "Категория" is filled, with the model name ("Название модели") and collection ("Коллекция") when given. Accepted words, English or Russian, any case: ring/кольцо, necklace/колье/подвеска/pendant, earrings/серьги, bracelet/браслет, cufflinks/запонки, watch/часы, strap/ремешок, clasp/застёжка. The design shows "New — details incomplete" in the Catalogue until someone with the catalogue right presses "Details complete". A new brand name is accepted, with a warning in the preview. A row with a serial and no category waits for Colibri as before; a row without a serial and without a category is an error. A Catalogue load keeps such a design, also after "Details complete". A row whose colour code differs from the one colour (with a code) of a design creates that colour.
 - **Arrival by a second upload.** A row in stock whose serial is on a piece in transit makes it arrive; a row with a new serial and the same "Поставка", brand, colour and size as a piece still without its serial gives that piece the serial and makes it arrive.
 - The preview and the summary count rows in transit, new designs, new colours, new brands and arrivals.
+- **The screen:** the title with "Download the template" and "Choose a file"; the rows that wait for their pieces, in a frame of
+  their own; the guide "How to fill the file", closed until it is opened; then the preview of the chosen file. The tables fold
+  into a block a row by the width of their frame: the file's rows at 600 px, the waiting rows and the guide's columns at 640 px.
+- **What happened is brought into sight** after a file, Load, Check now and Remove, under the pinned row.
+- **When a load fails.** "The file was not loaded." stands only over the service's own refusal (a 4xx with its sentence). A fault
+  of the service, no answer or an answer that is not the service's reads "Not clear whether the file was loaded.": the load may
+  have gone through; the same file chosen again shows "No change" on the pieces that were loaded.
 - **Load asks first** (a load is not taken back): "Load 21 rows?" / «Загрузить 21 строку?» (`pl(n, "row")`), the file
   name, and one row per count above 0 from the preview's summary, in this order: Will update / «Будет обновлено» (the
   summary card's words), New pieces, New designs, New colours, New brands, Marked to order, Taken off order, Waiting for
@@ -176,6 +205,26 @@ The Colibri template (columns A–AK) with our columns from AL. A row's **Ста
   in `update` too, so they show as a quiet line under Will update, "Of which: 3 arrive, 2 change price." / «Из них:
   3 поступают, 2 меняют цену.» (`importOfWhich`, `importConfirmParts`); **Load** / **Загрузить**. Cancel leaves the preview as it was; a second press while the
   question is open, or while the load is on its way, does nothing.
+
+## Review and Colibri differences
+
+- **Review.** One question a row: kind, piece, state, raised, and (manage right) its answers. An answer opens a form in the
+  same tinted block; Confirm sends it. A typed note belongs to its question: an answer tapped in another row does not lose
+  it. The table folds to 1099 px; on paper it is a table without the answers.
+- **Colibri differences.** A Colibri load never changes a piece we hold; what it says differently about price, size, barcode or
+  design waits here. A line leads with brand and reference. "Keep ours" (the same value is not raised again) or "Take
+  Colibri's" for one line, the ticked ones, or "All N".
+- **A decision is about the lines that were counted.** More than one line asks first, and the question names the brand and the
+  field that are chosen. "All N" collects the lines page by page and sends their ids, 2 000 at most (more: choose a brand or a
+  field), so a line that a load brings meanwhile is never decided unseen. While an answer is on its way nothing can be decided;
+  ticks stay when a page or a filter does not load.
+
+## On paper
+
+A page printed from the browser is A4: no bar, tabs, buttons or filters; the lists stay tables whatever the width of the window,
+with their heads on every sheet; the Training band prints. A window or a panel that is open over the page is not printed; the page is. A
+new control that is no `.btn` gets a line in `css/print.css`. A heading that is a button has `display: contents` there: Chromium
+leaves a button out of a head that it repeats.
 
 ## Arrived
 

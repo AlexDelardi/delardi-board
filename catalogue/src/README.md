@@ -14,12 +14,12 @@ python3 build.py        # writes ../index.html
 | File | What is in it |
 |---|---|
 | `template.html` | the page shell |
-| `css/` | the styles, joined in this order by `build.py`: `base.css` (colours, what every screen shares), `grid.css` (start screen, tiles, list, cards), `design.css` (the design page), `selection.css` (the selection and the printed sheet), `panels.css` (the filter, PDF and report panels, the reports page). A rule goes into the file of its screen; where two rules have the same weight, the later file wins |
+| `css/` | the styles, joined in this order by `build.py`: `base.css` (colours, what every screen shares), `grid.css` (start screen, tiles, list, cards), `design.css` (the design page), `selection.css` (the selection and the printed sheet), `panels.css` (the filter, PDF and report panels, the reports page), `print.css` (a page on paper). A rule goes into the file of its screen; where two rules have the same weight, the later file wins |
 | `app.js` | what every screen shares: the language, the session, the calls, the addresses and the filter behind them, the top bar |
 | `list.js` | the start screen, the tiles, the list and its cards |
-| `filters.js` | the filter panel |
+| `filters.js` | the filter panel, on the kit's panel controller (`openPanel` in `floor.js`): 560 px from the right, the whole screen on a phone; sort is in it |
 | `model.js` | the design page: photo gallery (v6), "In transit" with the pieces on their way (v8), colour switch, crucial facts, advisor block, specifications with TBC and marks, description, matching pieces, the owner's data block (part 3), the "new" mark |
-| `floor.js` | client view, report an error, the owner's review of reports (`#/reports`), the 15-minute idle lock on iPads and phones, the no-connection screen, the back button closing panels (part 4) |
+| `floor.js` | client view, the panels (`openPanel`, over `kitLayer`), report an error (a typed report asks before it is lost), the owner's review of reports (`#/reports`), the 15-minute idle lock on iPads and phones, the no-connection screen, the back button closing panels (part 4) |
 | `selection.js` | the selection: pick buttons, the page, the printed sheet, the message, the link |
 | `sheet.js` | the panel behind "Share as PDF": who it is for, prices or not, share, save, print |
 | `pdf.js` | the selection's sheet as a PDF file: drawn on A4 canvases, written out by hand (no library) |
@@ -33,7 +33,7 @@ Russian values (v10): attribute values written in English (metals, stones, finis
 Sub-categories, size filter, back button (v11, API v6 — 27 Oct 2026):
 - **Sub-category pages:** a category tile with more than one kind of piece (Jewellery, Accessories) opens a sub-page of its kinds — Rings, Necklaces, Earrings, Bracelets — at `#/cat/<category>`; a category with one kind (Watches) goes straight to the list. Counts come from the reference, so no extra call.
 - **Size filter:** once a category or a kind of piece is chosen, the filter sheet offers the sizes that kind has in stock, scoped per category (watches use case size instead). `cat_models.size_keys` holds each model's in-stock piece sizes (rebuilt in `cat_rebuild_facets`); the API (v6) filters on them; `cat_reference` carries the per-retail-category size facet.
-- **Back button:** the model page has a Back button that returns to the list exactly as it was — the same filters and the scroll position. The position is saved on the list as it is left and restored on return, so the browser's own Back behaves the same.
+- **The way back:** the design page has one link above it, **"Catalogue"** (`backLink` in `model.js`), that returns to the list exactly as it was — the same filters and the scroll position. Opened from another tool it reads "Back to client" or "Back to piece" instead (`ui/back.js`). The "Home ›" line (`crumbs()`) is on the other screens only. The position is saved on the list as it is left and restored on return, so the browser's own Back behaves the same.
 
 Price filter in full so'm (v12 — 29 Oct 2026): the price range filter now takes **full so'm** (the same units shown on the cards), not millions, and the input is a text field so grouped entry like `46 000 000` is accepted; a reversed from/to is corrected. Previously a field in millions plus a strict number input meant a normal full entry filtered everything out.
 
@@ -46,9 +46,10 @@ Refresh (24 Nov 2026) — retire, keep, add:
 - **Gone:** the dark theme (one light look in every tool); the "Retail category" way in (`#/types` now opens Category, whose sub-pages are the same kinds); dimmed tiles (a brand, kind or collection with nothing in stock has no tile; its sold-out models are still found by search and in a list set to "All"); filter options with 0 behind them, and any group left empty (a chosen option stays at 0 so it can be taken off).
 - **For the catalogue owner only** (`can_manage`): the "least complete first" sort and the "details still TBC" filter.
 - **The selection** (`selection.js`, `#/selection`): pieces ticked on the cards or on a model page (the colour on screen), shown side by side with what a client may see (material, stones, size, price; no stock counts, serials or TBC). From there: a branded sheet (the Delardi mark, the boutique's address, the brands' logos, who prepared it; an optional "prepared for" line and a prices switch, neither kept), the same list copied as a message, and a link for a colleague (`#/selection?p=<model>~<colour>`), which opens their list without touching one's own. The device keeps references only (`cat_cart`), at most 24.
+- **The selection's page** (slice 6.3): from 1024 px the list beside one frame with the number of pieces, the total and the buttons; narrower, the buttons, the list, the total. In client view a line shows no brand, no reference and no "Sold out", and Copy the link, Clear and the discount fields are not there.
 - **Remove and Clear, with Undo** (9 Dec 2026): "Remove" on a line and "Clear the selection" happen at once and show the kit's undo bar (`ui/undo.js` `kitUndo`) for 15 seconds, in place of the old toasts. Undo puts back the piece at its place with its discount, or every line of a cleared list with the discounts. The reverse (`cartRemoveAt`, `cartClear`) reads the selection as it is when Undo is pressed: a piece already back is not added twice, the old place is kept within the list's length, pieces added since a Clear stay after the old lines, and the list never passes 24 (Undo of a Remove into a full list says "The selection is full…" in the bar). The bar stays while moving inside the Catalogue and the page on screen is redrawn after Undo; it ends on Lock, when the sheet's panel opens and when a colleague's list is taken over. The ticks on the cards and on a model page are plain switches and keep their toast. A list opened by link has no Remove and no Clear. The checks move the page's clock (`page.clock`); the page has no switch for it.
-- **The sheet is a PDF file** (9 Dec 2026, `pdf.js`): printing did nothing on the iPads (Safari ignores a print call that does not come straight from the tap), so the page makes the file itself. Each A4 page is drawn on a canvas (1240 × 1754 px), kept as a JPEG and written into a PDF 1.4 by hand: no library, nothing loaded from outside; the text in it cannot be selected. The file is made when the panel opens and again when the name or the prices switch changes; the button reads "Preparing…" until it is ready, then "Share PDF" where the device can share a file (`navigator.canShare`: the iPad's share sheet, so Telegram or Files) and "Save PDF" elsewhere (the downloads). It is named `Delardi_Selection_<name>_<dd.mm.yyyy>.pdf`. Photos are fetched from the catalogue's storage (it must answer with CORS headers; a photo that does not come within 6 s gives way to the monogram; the monogram is on the sheet only). "Print" stays as a second button on a device with a mouse. The checks read what was drawn from `S.selSheet.pdfText`.
-- **Guideline v2:** the top bar and the menu are the kit's (`ui/shell.js` `kitHeader`): the switches are the selection, client view and hide amounts (in the menu at every width since the v4 look, below); the menu's sections are the start, Brands, Category, Collections, Selection and, for the owner, Error reports. Client view is the kit's client bar: the wordmark (no link), the name, the language and the way out only, no menu. 44 px to tap; no text under 11 px.
+- **The sheet is a PDF file** (9 Dec 2026, `pdf.js`): printing did nothing on the iPads (Safari ignores a print call that does not come straight from the tap), so the page makes the file itself. Each A4 page is drawn on a canvas (1240 × 1754 px), kept as a JPEG and written into a PDF 1.4 by hand: no library, nothing loaded from outside; the text in it cannot be selected. The file is made when the panel opens and again when the name or the prices switch changes; the button reads "Preparing…" until it is ready, then "Share PDF" where the device can share a file (`navigator.canShare`: the iPad's share sheet, so Telegram or Files) and "Save PDF" elsewhere (the downloads). It is named `Delardi_Selection_<name>_<dd.mm.yyyy>.pdf`. Photos are fetched from the catalogue's storage (it must answer with CORS headers; a photo that is missing or does not come within 6 s gives way to the words "Photo coming soon"). "Print" stays as a second button on a device with a mouse; the sheet then prints alone (`#print` in `css/selection.css`), and every other page prints as itself. The checks read what was drawn from `S.selSheet.pdfText`.
+- **Guideline v2:** the top bar and the menu are the kit's (`ui/shell.js` `kitHeader`): the switches are the selection, client view and hide amounts (in the menu at every width since the v4 look, below); the menu's sections are the start, Brands, Category, Collections and, for the owner, Error reports; the selection stands once, with its count, under "With a client". Client view is the kit's client bar: the wordmark (no link), the name, the language and the way out only, no menu. 44 px to tap; no text under 11 px.
 - **One list engine** (9 Dec 2026, owner's decision J): the list and its filter sheet run on the server's filter engine only (API `filter_version` 2: `filtersFromV2`, `listHashV2`, `v2List` in `app.js`, `openSheetV2` in `filters.js`). The older list, its sheet, its pills and its form of address are gone from the page.
   - **"In stock" is the boutique.** Availability is All, In stock (`avail=boutique`), In transit, To order, Sold out; a design that is only on its way is under In transit, not In stock. The tiles' "N in stock" (`cat_reference`: designs with a piece in the boutique) is the number of designs their list opens on. New arrivals on the start screen are the first eight of the list "See all" opens.
   - **Old addresses keep working.** A link or bookmark in the old form is translated when it is opened and the address is rewritten in the new form (`fromOldAddress`): `stock=in|transit|order|out|all` → `avail=boutique|transit|order|out|all`; `collection=<name>` → `coll=<brand>::<name>` for each brand that has it (among the brands named); `nostones=1` → `stonep=without_stones`; `size=<label>` → the server's size keys with that label and `cmin`/`cmax` → the case sizes on file within the range (both read from one `facets` call). `brand`, `category`, `type`, `gender`, `metal`, `stone`, `movement`, `q`, `pmin`, `pmax`, `incomplete` and `sort` are written as before. A part with no equivalent left (a size or collection that is no longer there) is named in a toast. Every link the page builds is in the new form.
@@ -63,7 +64,7 @@ The filter sheet keeps up with the person (slice 6.0, U1-3 — 20 Dec 2026): eve
 
 Held pieces (API v23 — 22 Dec 2026): a design whose only pieces are damaged, reserved or booked out is in the house but not offered, and no longer reads "Sold out".
 - **The word** comes from one place (`availOf`, `STOCK_WORD` in `app.js`), first match wins: In stock, In transit, To order, **Damaged / Повреждено**, **Reserved / В резерве**, **Booked out / Выдано**, Sold out. It stands on the card, the design page (with the number of pieces), a colour's chip and the selection. A held design is not dimmed, and a design opens on its held colour rather than on an empty one.
-- **In client view it is "On request" / «По запросу», never the reason.** The page does not ask for the reasons there (`held_reasons`, in `call`), drops them from what it keeps when client view comes on (`dropReasons`, `heldBoxes` in `floor.js`), and asks for them again when it goes off (`heldReasons`; until they come the word is "Held" / «Не в продаже»). What leaves for the client says "On request" too, whoever makes it: the PDF, the printed sheet and the copied message (`sheetMark` in `selection.js`).
+- **In client view it is "On request" / «По запросу», never the reason** (a sold-out design, colour or selection line that a client opens says the same: `stateShown` in `app.js`). The page does not ask for the reasons there (`held_reasons`, in `call`), drops them from what it keeps when client view comes on (`dropReasons`, `heldBoxes` in `floor.js`), and asks for them again when it goes off (`heldReasons`; until they come the word is "Held" / «Не в продаже»). What leaves for the client says "On request" too, whoever makes it: the PDF, the printed sheet and the copied message (`sheetMark` in `selection.js`).
 - **The filter** has one more choice for staff, "Held (damaged, reserved, booked out)" / «Не в продаже (повреждено, в резерве, выдано)» (`avail=held`), offered when there is something behind it. Sold out lists only what is really gone. In client view the choice is not offered; an address that names it reads "On request".
 - **With an older service** (no `capabilities.held_reasons`) the page says today's words, never sends the question, and ignores `avail=held`.
 
@@ -73,6 +74,16 @@ The house look (guideline v4 — 22 Dec 2026): the page carries `class="v4"` and
 - **A stock word** is `stockWord(state)`: slate, never boxed, a lock before Reserved and a truck before In transit; Damaged is in the alert red.
 - **A piece without a photo** reads "Photo coming soon". **Money** is so'm / сум everywhere, on paper too.
 - **A panel on a page** is the kit's `.frame`. The page has no width limit.
+- **The row above the grid** (search, Filters, Brand, Category, In stock / All, client view) scrolls away with the page. A search still waiting is applied before the filter panel opens. An order other than the usual one is named beside the count.
+- **On the design page** a missing or doubtful fact is a word, "TBC" or "Check", not a sign; in client view an empty fact is left out. Until a colour is chosen the price is "from" the lowest of the colours that stand as the one shown does; the colour chosen shows its own price. "from" stands only when the colour shown has a price itself.
+
+What a client reads (client view, slice 6.3). The rule: nothing names the brand, a reference, a reason or what is still to complete.
+- **The grid** leaves sold-out designs out and counts without them. A card has no brand line and no reference; the brands are still a way in.
+- **Texts** go through `forClient` and `nameShown` (`model.js`): a text that names the brand, a reference of the design or Colibri is not shown at all; a design's name only loses that part. Every new text on a client's screen goes through one of them.
+- **A colour without a name** reads "Colour 2" / «Цвет 2», never its code.
+- **Not offered:** the sort by reference, "Key details TBC", the counts on filter options, the reports (`#/reports` opens the start), the menu.
+
+On paper (A4, `css/print.css`): a page printed from the browser shows what is read, without the bar, the search, the switches and the buttons; three cards in a row; a design's photo beside its facts. The check is `node qa/v4-print.cjs` at the root; the client's own sheet is not this but the PDF above.
 
 `../app/` holds the home-screen manifest and icons (the brandbook monogram, white on navy). There is no service worker: nothing is kept for offline use.
 
@@ -91,10 +102,10 @@ prices, no real stock. It answers `filter_version` 2; `setV2(false)` makes it an
 "being updated" message. A group of checks opens old-form addresses and reads what the list is asked for. The checks run offline in Chromium through Playwright
 and cover:
 - the passcode gate
-- the start screen and the four ways in
+- the start screen and the three ways in
 - search
 - the list's sort, filters, pills and "show more"
-- greyed sold-out models and the TBC mark
+- sold-out models and the TBC mark
 - the eye button
 - opened recently
 - Russian
@@ -102,13 +113,12 @@ and cover:
 - the iPad-portrait and phone layouts: tap targets, and nothing scrolling sideways
 - the house look: an old dark choice ignored, square and flat, the house colours only, the whole width used, one tap to client view, notices and errors
 
-190 checks as of 9 November 2026. Besides the list above, they cover:
-- category tile illustrations (v14): the category and kind tiles render an image
+They also cover:
 - sub-category pages (v11): a category with several kinds opens its kinds; a single-kind category (Accessories) goes straight to the list
 - the watch movement split (v13): Watches open an All watches / Automatic / Quartz / Hand-wound sub-page, each movement tile filtering the list
 - the spec tidy (v13): a stoneless piece reads one "No stones" line, and a row that doesn't apply to the kind of piece (ring size on earrings) is dropped while applicable unknowns still read TBC
 - the size filter (v11): offered on a category/kind, scoped to it, in-stock sizes only, kept out of watches; reaches the API and shows as a pill
-- the Back button (v11): returns to the list with its filters and the scroll position restored
+- the way back (v11): returns to the list with its filters and the scroll position restored
 - in transit (v8): models whose pieces are shipped but not in Colibri yet say "In transit" rather than "Sold out", have their own filter (they are not under "In stock", which is the boutique), and the model page shows how many are on their way and when they were shipped (staff only)
 - the facts at the top of a model page opening their lists (collection, category, type, metal, each stone, movement, gender)
 - photos: the first photo on list cards, the gallery per colour with thumbnails, a colour without photos borrowing another colour's (marked)
@@ -120,8 +130,6 @@ and cover:
 - held pieces: the words per state and in Russian, the filter choice, the selection, PDF and message, client view (no reason asked for, kept or drawn), the view changing while an answer is on its way, and a service from before (`setHeld` in the mock)
 - the idle lock on an iPad, held across a closed page and not applied on a desk computer
 - opening without a connection
-
-Category tile illustrations (v14 — 9 Nov 2026): the menu tiles (category, kind of piece, watch movement) carry a generic navy-and-gold-on-cream illustration instead of the serif-word placeholder. The set lives in `catalogue/cat-tiles/` (one cohesive style, generic unbranded objects); `CAT_IMG` / `TYPE_IMG` / `MOVE_IMG` in `app.js` map each tile to its file, `tile()` renders it (square art, `object-fit: cover`), and a tile without a mapped image still falls back to the word. Brand tiles keep their logos; collection tiles keep the word.
 
 ## The API
 
