@@ -23,7 +23,7 @@ Object.assign(RU, {
   "{s} in stock · {t} models": "В наличии: {s} · моделей: {t}",
   "{s} in stock": "В наличии: {s}",
   "{n} to order": "{n} под заказ",
-  "Search in this list": "Поиск в этом списке",
+  "Search the list": "Поиск в списке",
   "{n} models": "Моделей: {n}",
   "Showing {a} of {n}": "Показано {a} из {n}",
   "Show more": "Показать ещё",
@@ -33,6 +33,8 @@ Object.assign(RU, {
   "Try fewer words, or take a filter off.": "Попробуйте меньше слов или снимите фильтр.",
   "Key details TBC": "Ключевые данные уточняются",
   "All brands": "Все бренды",
+  "Brand": "Бренд",
+  "{n} selected": "Выбрано: {n}",
   "Search: “{q}”": "Поиск: «{q}»",
   "price from {p}": "цена от {p}",
   "price to {p}": "цена до {p}",
@@ -69,16 +71,16 @@ function renderStart() {
     searchBox(""),
     entry,
   ];
-  if (S.recent && S.recent.rows && forView(S.recent.rows).length) {
-    out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("Opened recently") }),
-      el("button", { class: "linkbtn", type: "button", onclick: () => { store(RECENT_KEY, null); S.recent = null; render(); }, text: tr("Clear") })]));
-    out.push(el("div", { class: "cards", style: "margin-bottom:30px" }, forView(S.recent.rows).slice(0, 8).map(card)));
-  }
   // New arrivals are the head of the list; with the list off (filter_version 1) there is nothing to head
   if (v2on()) {
     out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("New arrivals") }), el("a", { href: listHash({ availability: "boutique" }), text: tr("See all") })]));
     if (!S.arrivals || !S.arrivals.rows) out.push(el("div", { class: "cards" }, Array.from({ length: 4 }, () => el("div", { class: "skel" }))));
     else out.push(el("div", { class: "cards" }, S.arrivals.rows.map(card)));
+  }
+  if (S.recent && S.recent.rows && forView(S.recent.rows).length) {
+    out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("Opened recently") }),
+      el("button", { class: "linkbtn", type: "button", onclick: () => { store(RECENT_KEY, null); S.recent = null; render(); }, text: tr("Clear") })]));
+    out.push(el("div", { class: "cards" }, forView(S.recent.rows).slice(0, 8).map(card)));
   }
   return out;
 }
@@ -90,25 +92,15 @@ const BRAND_LOGOS = ["Akillis", "Bulgari", "Chimento", "Chronoswiss", "Cyrus", "
   "Girard-Perregaux", "Hublot", "Leo Pizzo", "Messika", "Palmiero", "Stephen Webster", "Vhernier"];
 const logoSlug = (b) => b.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const brandLogo = (b) => (BRAND_LOGOS.includes(b) ? "brands/" + logoSlug(b) + ".png" : null);
-// v14 (9 Nov 2026): generic category-tile illustrations (navy+gold on cream,
-// one cohesive set) in catalogue/cat-tiles/. Keyed by category, kind of piece
-// and watch movement; a tile without one falls back to the serif word.
-const TILE_DIR = "cat-tiles/";
-const CAT_IMG = { watch: "cat-watches", jewellery: "cat-jewellery", accessory: "cat-accessories" };
-const TYPE_IMG = { ring: "type-ring", earrings: "type-earrings", necklace: "type-necklace", bracelet: "type-bracelet", cufflinks: "type-cufflinks", strap: "type-strap", clasp: "type-clasp", bracelet_element: "type-bracelet-element", watch: "cat-watches" };
-const MOVE_IMG = { automatic: "move-automatic", quartz: "move-quartz", manual: "move-manual" };
-const catImg = (k) => (CAT_IMG[k] ? TILE_DIR + CAT_IMG[k] + ".webp" : null);
-const typeImg = (k) => (TYPE_IMG[k] ? TILE_DIR + TYPE_IMG[k] + ".webp" : null);
-const moveImg = (k) => (MOVE_IMG[k] ? TILE_DIR + MOVE_IMG[k] + ".webp" : null);
+// A way in: the name and how much is behind it (the numbers for staff). A brand's tile shows its logo above the name, or
+// the name in the logo's place when there is none; every other tile is the word alone.
 function tile(href, name, meta, opts = {}) {
-  const art = opts.img
-    ? [el("img", { class: "catimg", src: opts.img, alt: opts.word || name, loading: "lazy" })]
-    : opts.logo
-    ? [el("img", { class: "logo", src: opts.logo, alt: opts.word || name, loading: "lazy" })]
-    : [el("div", { class: "word", text: opts.word || name })];
-  return el("a", { class: "tile" + (opts.dim ? " dim" : "") + (opts.logo ? " has-logo" : "") + (opts.img ? " has-img" : ""), href }, [
-    el("div", { class: "art" }, art),
-    el("div", { class: "body" }, [el("div", { class: "name", text: name }), S.client ? null : el("div", { class: "meta", text: meta })]),
+  const word = () => el("div", { class: "name", text: name }), count = S.client ? null : el("div", { class: "meta" }, meta.split(" · ").flatMap((x, i) => [i ? " · " : null, el("span", { text: x })]));
+  if (!opts.brand) return el("a", { class: "tile plain" + (opts.cls ? " " + opts.cls : ""), href }, [word(), count]);
+  const logo = brandLogo(name);
+  return el("a", { class: "tile" + (logo ? " has-logo" : ""), href }, [
+    el("div", { class: "art" }, [logo ? el("img", { class: "logo", src: logo, alt: "", loading: "lazy" }) : word()]),
+    logo || count ? el("div", { class: "body" }, [logo ? word() : null, count]) : null,
   ]);
 }
 const stockMeta = (s, t) => tr("{s} in stock · {t} models", { s, t });
@@ -137,7 +129,7 @@ function brandHref(b) {
 function renderBrands() {
   const brands = (S.ref && S.ref.brands) || [];
   return [...pageHead(tr("Brands"), null),
-    tilesOrNone(brands.filter(brandShown).map((b) => tile(brandHref(b), b.brand, brandMeta(b), { word: b.brand, logo: brandLogo(b.brand) })))];
+    tilesOrNone(brands.filter(brandShown).map((b) => tile(brandHref(b), b.brand, brandMeta(b), { brand: true })))];
 }
 function catCounts() {
   const by = {};
@@ -169,7 +161,7 @@ function renderCategories() {
   const by = catCounts();
   const href = (c) => (catOpensSub(c) ? "#/cat/" + encodeURIComponent(c) : listHash({ category: c }));
   return [...pageHead(tr("Category"), null),
-    tilesOrNone(CAT_ORDER.filter((c) => by[c] && by[c].in_stock > 0).map((c) => tile(href(c), catName(c), stockMeta(by[c].in_stock, by[c].models), { word: catName(c), img: catImg(c) })))];
+    tilesOrNone(CAT_ORDER.filter((c) => by[c] && by[c].in_stock > 0).map((c) => tile(href(c), catName(c), stockMeta(by[c].in_stock, by[c].models), { cls: "cat" })))];
 }
 // A category's sub-page: a tile per kind of piece (Rings, Necklaces…) — or, for
 // watches, a tile per movement (Automatic / Quartz / Hand-wound) with an "All
@@ -179,15 +171,15 @@ function renderCatSub(cat) {
   const head = [...pageHead(catName(cat), null, [{ text: tr("Category"), href: "#/categories" }])];
   if (cat === "watch") {
     const by = catCounts().watch || { models: 0, in_stock: 0 };
-    const tiles = (by.in_stock > 0 ? [tile(listHash({ category: "watch" }), tr("All watches"), stockMeta(by.in_stock, by.models), { word: tr("All watches"), img: catImg("watch") })] : [])
+    const tiles = (by.in_stock > 0 ? [tile(listHash({ category: "watch" }), tr("All watches"), stockMeta(by.in_stock, by.models), { cls: "cat" })] : [])
       .concat(watchMoves().filter((x) => x.in_stock > 0).map((x) => tile(listHash({ category: "watch", movements: [x.key] }),
-        nm(MOVEMENT_NAMES, x.key), stockMeta(x.in_stock, x.models), { word: nm(MOVEMENT_NAMES, x.key), img: moveImg(x.key) })));
+        nm(MOVEMENT_NAMES, x.key), stockMeta(x.in_stock, x.models), { cls: "cat" })));
     return [...head, tilesOrNone(tiles)];
   }
   const cats = (S.ref && S.ref.categories) || [];
   const rows = TYPE_ORDER.map((t) => cats.find((x) => x.category === cat && x.retail_category === t)).filter((x) => x && x.in_stock > 0);
   return [...head, tilesOrNone(rows.map((x) => tile(listHash({ category: cat, types: [x.retail_category] }),
-    typeName(x.retail_category, true), stockMeta(x.in_stock, x.models), { word: typeName(x.retail_category, true), img: typeImg(x.retail_category) })))];
+    typeName(x.retail_category, true), stockMeta(x.in_stock, x.models), { cls: "cat" })))];
 }
 function renderCollections(brandSel) {
   const all = ((S.ref && S.ref.collections) || []).filter((c) => c.in_stock > 0);
@@ -202,7 +194,7 @@ function renderCollections(brandSel) {
     if (brandSel && b !== brandSel) continue;
     const rows = all.filter((c) => c.brand === b).sort((x, y) => x.collection.localeCompare(y.collection));
     out.push(el("h2", { class: "group-h" }, [b, el("span", { class: "c", text: tr("{n} collections", { n: rows.length }) })]));
-    out.push(el("div", { class: "tiles" }, rows.map((c) => tile(listHash({ brands: [b], collections: [c.collection] }), c.collection, stockMeta(c.in_stock, c.models), { word: c.collection }))));
+    out.push(el("div", { class: "tiles" }, rows.map((c) => tile(listHash({ brands: [b], collections: [c.collection] }), c.collection, stockMeta(c.in_stock, c.models)))));
   }
   return out;
 }
@@ -217,28 +209,29 @@ function card(m) {
     const name = COLOUR_NAMES[code] ? COLOUR_NAMES[code][LANG === "ru" ? 1 : 0] : (c.colour_code || "");
     return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (availOf(c) === "out" ? " out" : ""), title: name });
   })) : null;
-  const tbc = m.missing_crucial && m.missing_crucial.length;
+  const tbc = !S.client && m.missing_crucial && m.missing_crucial.length;
+  // brand, reference, what is still to complete: staff only. The word for stock only where it is not simply in stock.
   const link = el("a", { class: "card" + (out ? " out" : ""), href: "#/model/" + encodeURIComponent(m.model_id) }, [
     photoBox(m),
-    tbc && !S.client ? el("span", { class: "flagmark", title: tr("Key details TBC"), text: tr("TBC") }) : null,
     el("div", { class: "b" }, [
+      S.client ? null : el("div", { class: "cmeta" }, [el("span", { class: "brandname", text: m.brand }), " · ", el("span", { class: "ref", text: m.article })]),
+      el("div", { class: "nm", text: cardName(m) }),
       newMark(m),
-      el("div", { class: "brandname", text: m.brand }),
-      el("div", { class: "nm", text: modelTitle(m) }),
-      el("div", { class: "mat", text: [modelSub(m), cardMaterial(m)].filter(Boolean).join(" · ") }),
-      el("div", { class: "ref", text: tr("Ref.") + " " + m.article }),
+      tbc ? el("div", { class: "flagmark", title: tr("Key details TBC"), text: tr("TBC") }) : null,
       dots,
       el("div", { class: "row" }, [
         avail === "order"
           ? el("span", { class: "price", "data-order-price": "1", text: orderPriceLine(m.order_price_min_uzs, m.order_price_max_uzs) })
-          : el("span", { class: "price", text: priceLine(m) }),
-        stockWord(avail),
+          : priceLine(m) ? el("span", { class: "price", text: priceLine(m) }) : null,
+        avail === "in" ? null : stockWord(avail),
       ]),
     ]),
   ]);
   // the pick button is a neighbour of the link, not inside it: a button within a link is neither valid nor reachable by keyboard
   return el("div", { class: "card-wrap" }, [link, cartCardButton(m)]);
 }
+// The name on a card. Where a design has neither a name nor a kind of its own, staff read its reference and a client its category.
+const cardName = (m) => (S.client && modelTitle(m) === m.article ? catName(m.category) : modelTitle(m));
 // A design the stock upload created is marked until its details are complete. Not in client view.
 function newMark(m) {
   return m && m.is_new && !S.client ? el("span", { class: "tag info newmark", text: tr("New — details incomplete") }) : null;
@@ -251,8 +244,8 @@ function cardMaterial(m) {
 }
 function photoBox(m) {
   const url = photoUrl(m.image_key);
-  if (!url) return el("div", { class: "ph" }, [el("span", { text: tr("Photo coming soon") })]);
-  return el("div", { class: "ph photo" }, [el("img", { src: url, alt: modelTitle(m), loading: "lazy", decoding: "async" })]);
+  if (!url) return el("div", { class: "ph none" }, [el("span", { text: tr("Photo coming soon") })]);
+  return el("div", { class: "ph photo" }, [el("img", { src: url, alt: cardName(m), loading: "lazy", decoding: "async" })]);
 }
 // In client view a sold-out design is not shown (guideline v4): what we have, expect, can order or hold is. Only a list of
 // everything ("All") holds sold-out designs. The service counts them with the rest, so the page asks for their number and
@@ -304,6 +297,25 @@ function focusSearch(at) {
   n.focus();
   try { n.setSelectionRange(at, at); } catch (err) { /* ignore */ }
 }
+// The row above the grid (guideline v4, "Catalogue scope row"). The keyboard goes through it as the eye does, so its parts
+// stand in the page in the order they are seen: on a phone the title and Filters, then the search, then the rest; wider,
+// the title, the search and the rest. Turning the device moves the parts and keeps what is typed and the cursor.
+const PHONE = window.matchMedia("(max-width: 599px)");
+const CHEVRON = ["M6 9.5l6 6 6-6"];
+function placeScope(bar) {
+  const p = bar._parts, phone = PHONE.matches;
+  placeKids(p.tools, [p.seg, ...p.keys, phone ? null : p.filters, p.picked, p.client].filter(Boolean));
+  placeKids(bar, phone ? [p.title, p.filters, p.search, p.tools] : [p.title, p.search, p.tools]);
+}
+PHONE.addEventListener("change", () => { const bar = $(".listbar"); if (bar && bar._parts) placeScope(bar); });
+// The filter panel, at one of its groups ("brand", "category") or from its top.
+const filtersAt = (group) => (typeof openFilters === "function" ? openFilters(group) : openSheetV2(S.list.f));
+// The sort is on its way into the filter panel at every width (it is there on a phone). Until then: at the end of the line
+// with the count. When the panel has it, this function, its one use in renderList and .sort-wide in grid.css go.
+function sortSelect(f, set) {
+  return el("select", { class: "btn hide-phone sort-wide", "aria-label": tr("Sort"), onchange: (e) => set({ sort: e.target.value }) },
+    sortsShown().map(([k, label]) => el("option", { value: k, selected: f.sort === k ? "selected" : null, text: tr(label) })));
+}
 function renderList() {
   const L = S.list || { f: emptyV2(), rows: null, ids: [], total: 0 };
   const f = L.f;
@@ -327,7 +339,7 @@ function renderList() {
   };
   // Search in place: the address follows without filling the history. What is typed while an answer is on its way stays.
   const typing = renderList._q, raw = renderList._raw;
-  const q = el("input", { type: "search", value: typing ? typing.text : raw && raw.trim() === f.q ? raw : f.q, placeholder: tr("Search in this list"), "aria-label": tr("Search in this list"), autocomplete: "off", enterkeyhint: "search",
+  const q = el("input", { type: "search", value: typing ? typing.text : raw && raw.trim() === f.q ? raw : f.q, placeholder: tr("Search the list"), "aria-label": tr("Search the list"), autocomplete: "off", enterkeyhint: "search",
     oninput: (e) => {
       clearTimeout(renderList._t);
       const n = e.target, mine = renderList._q = { text: n.value, at: n.selectionStart };
@@ -345,29 +357,32 @@ function renderList() {
     } });
   q.id = "q-list";
   const n = activeFilterCountV2(f);
-  const sort = el("select", { class: "btn hide-phone", "aria-label": tr("Sort"), onchange: (e) => set({ sort: e.target.value }) },
-    sortsShown().map(([k, label]) => el("option", { value: k, selected: f.sort === k ? "selected" : null, text: tr(label) })));
-  const seg = el("div", { class: "seg", role: "group", "aria-label": tr("Stock") }, [["all", "All"], ["boutique", "In stock"]].map(([k, label]) =>
+  const seg = el("div", { class: "seg", role: "group", "aria-label": tr("Stock") }, [["boutique", "In stock"], ["all", "All"]].map(([k, label]) =>
     el("button", { type: "button", "aria-pressed": f.availability === k ? "true" : "false", onclick: () => set({ availability: k }), text: tr(label) })));
-  const bar = el("div", { class: "listbar" }, [
-    el("div", { class: "search" }, [svg(ICON.search), q]),
-    seg,
-    el("button", { class: "btn", type: "button", onclick: () => openSheetV2(f) }, [svg(ICON.filter), tr("Filters"), n ? el("span", { class: "badge", text: String(n) }) : null]),
-    sort,
-    clientViewButton(),
-  ]);
+  const shortcut = (group, label) => el("button", { class: "scope-key", type: "button", "aria-haspopup": "dialog", onclick: () => filtersAt(group) }, [tr(label), svg(CHEVRON)]);
+  const bar = el("div", { class: "listbar" });
+  bar._parts = {
+    title: el("h1", { class: "page", text: title.replace(" · ", "\u00a0· ") }),   // a line never starts with the dot
+    search: el("div", { class: "search" }, [svg(ICON.search), q]),
+    filters: el("button", { class: "btn scope-filters", type: "button", onclick: () => filtersAt() }, [svg(ICON.filter), tr("Filters"), n ? el("span", { class: "badge", text: String(n) }) : null]),
+    tools: el("div", { class: "scope-tools" }), seg,
+    keys: [shortcut("brand", "Brand"), shortcut("category", "Category")],
+    picked: S.cart.length ? el("a", { class: "scope-sel", href: "#/selection", text: tr("{n} selected", { n: S.cart.length }) }) : null,
+    client: clientViewButton(),
+  };
+  placeScope(bar);
   const pills = el("div", { class: "pills" }, pillsForV2(f, set));
   const out = [
     xtBackButton(),
-    crumbs([{ text: tr("Home"), href: "#/" }, { text: title }]),
-    el("h1", { class: "page", text: title }),
+    // staff go to the start by the bar's name and the menu; the client's bar has no way there
+    S.client ? crumbs([{ text: tr("Home"), href: "#/" }, { text: title }]) : null,
     bar,
   ];
   if (L.error) { out.push(loadFailed(L.error)); return out; }
   const c = L.rows ? listCount(L) : { shown: 0, total: null }, fillError = hidesSold(L) && L.fillError;
   // client view: the sold-out designs' number, and enough designs to fill the first page
   if (L.rows && hidesSold(L) && !fillError && (c.total === null || c.shown < Math.min(PAGE, c.total))) setTimeout(() => { if (S.list === L && hidesSold(L)) fillForClient(L, PAGE); }, 0);
-  out.push(el("div", { class: "count-line" }, [el("span", { text: c.total === null ? "…" : tr("{n} models", { n: c.total }) }), pills]));
+  out.push(el("div", { class: "count-line" }, [el("span", { text: c.total === null ? "…" : tr("{n} models", { n: c.total }) }), pills, sortSelect(f, set)]));
   if (fillError) out.push(errorPanel(tr("Could not load this page."), fillError, () => { L.fillError = null; render(); }));
   if (!L.rows || (!c.shown && c.total !== 0 && !fillError)) { out.push(el("div", { class: "cards" }, Array.from({ length: 8 }, () => el("div", { class: "skel" })))); return out; }
   if (!c.shown && fillError) return out;
@@ -384,7 +399,7 @@ function renderList() {
       try { await loadMore(L, PAGE); } catch (e) { if (!S.locked) toast(e.message, true); }
       const y = window.scrollY; render(); window.scrollTo(0, y);
     } }, [tr("Show more")]);
-    out.push(el("div", { class: "more" }, [el("span", { class: "count-line", style: "margin:0 14px 0 0", text: tr("Showing {a} of {n}", { a: c.shown, n: c.total }) }), more]));
+    out.push(el("div", { class: "more" }, [el("span", { class: "count-line", text: tr("Showing {a} of {n}", { a: c.shown, n: c.total }) }), more]));
   }
   return out;
 }
@@ -425,6 +440,6 @@ function pillsForV2(o, set) {
   if (o.price_min_uzs) pill(tr("price from {p}", { p: fmtAmt(o.price_min_uzs) }), { price_min_uzs: null });
   if (o.price_max_uzs) pill(tr("price to {p}", { p: fmtAmt(o.price_max_uzs) }), { price_max_uzs: null });
   if (o.incomplete) pill(tr("Key details TBC"), { incomplete: false });
-  if (o.q) pill("“" + o.q + "”", { q: "" });
+  if (o.q) pill(LANG === "ru" ? "«" + o.q + "»" : "“" + o.q + "”", { q: "" });
   return p;
 }

@@ -119,7 +119,7 @@ module.exports = async (browser) => {
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
     ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), name + ": nothing scrolls sideways on the list");
     const cols = await page.evaluate(() => getComputedStyle(document.querySelector(".cards")).gridTemplateColumns.split(" ").length);
-    ok(cols === (name === "phone" ? 2 : 3), name + ": cards per row", cols);
+    ok(cols === 2, name + ": cards per row", cols);
     const small = await page.$$eval("header button, header a, .listbar button, .listbar select, .listbar input", (ns) => ns.filter((n) => n.offsetParent).filter((n) => n.getBoundingClientRect().height < 44).map((n) => n.className + ":" + Math.round(n.getBoundingClientRect().height)));
     ok(small.length === 0, name + ": tap targets at least 44px high", small);
     await openFilters(page);

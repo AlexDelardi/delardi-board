@@ -151,7 +151,7 @@ function cartCardButton(m) {
       else cartToggle(m.model_id, null);
       const y = window.scrollY; render(); window.scrollTo(0, y);
     },
-  }, [svg(on ? ["M5 12.5l4.5 4.5L19 7.5"] : ["M12 5v14", "M5 12h14"])]);
+  }, [svg("M6 3.5h12v17l-6-4.5-6 4.5z")]);   // a bookmark, filled when picked (css/grid.css .pick)
 }
 // On a model page: the colour on screen.
 function cartPageButton(m, v) {
