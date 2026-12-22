@@ -9,46 +9,9 @@ const HUB = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api";
 const ONLY = process.env.ONLY || "";
 let pass = 0, fail = 0;
 const check = (name, ok, detail) => { (ok ? pass++ : fail++); console.log((ok ? "PASS " : "FAIL ") + name + (!ok && detail !== undefined ? "  → " + (typeof detail === "string" ? detail : JSON.stringify(detail)) : "")); };
-// The tools map as hub-api answers it: each tool once, under its id (hub_tools); an old label is still accepted as input.
-const ALL = { registry: true, inventory: true, crm: true, catalogue: true, tasks: true, performance: true, access: true, crm_edit: true, catalogue_manage: true };
-const REP = Object.assign({}, ALL, { inventory: false, performance: false, access: false, crm_edit: false, catalogue_manage: false });
-const ID_OF = { sales: "registry", stock: "inventory", perf: "performance" };   // as tool_id() resolves an old label
+const { world, hub } = require("./lib/hub-mock.cjs");   // the stand-in for hub-api
 const TYPES = { ".html": "text/html", ".webp": "image/webp", ".svg": "image/svg+xml", ".js": "text/javascript", ".css": "text/css" };
 
-function world() {
-  return { codes: { boss: "Zz Tessa Boss", rep: "Zz Rita Rep" }, tools: { "Zz Tessa Boss": Object.assign({}, ALL), "Zz Rita Rep": Object.assign({}, REP) }, sessions: {}, calls: [], toolCalls: [],
-    hubDown: false, news: null, registry: null, seen: [], seenStatus: 200, seenFirstStatus: 0, seenDelay: 0, toolStatus: 401, toolDelay: 0, n: 0, touchStatus: 0, unread: 0, deviceBack: null };
-}
-function hub(w, body) {
-  w.calls.push(body);
-  const s = body.token ? w.sessions[body.token] : null;
-  if (body.action === "unlock") {
-    const name = w.codes[body.passcode];
-    if (body.passcode === "flood") return [429, { error: "Too many wrong passcodes. Try again in 15 minutes." }];
-    if (body.passcode === "pause") return [429, { error: "Sign-in is paused for 15 minutes. Try again later." }];
-    if (!name) return [401, { error: "That passcode is not right." }];
-    const token = "tok" + (++w.n) + "-" + "x".repeat(40);
-    w.sessions[token] = name;
-    const out = { token, name, expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: w.tools[name], notices_unread: w.unread };
-    if (w.deviceBack !== null) out.device = w.deviceBack;
-    if (w.registry) out.registry = w.registry;
-    if (w.news) out.news = w.news;
-    return [200, out];
-  }
-  if (body.action === "lock") { delete w.sessions[body.token]; return [200, { ok: true }]; }
-  if (body.action === "touch" && w.touchStatus) return [w.touchStatus, { error: "stand-in answer" }];   // the answer to force: 400, 403, 429, 500
-  if (!s || !w.tools[s]) return [401, { error: "Sign in to continue." }];
-  if (body.action === "me") return [200, Object.assign({ name: s, expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: w.tools[s], notices_unread: w.unread }, w.registry ? { registry: w.registry } : {})];
-  if (body.action === "seen") {
-    // the service's rule: ids is an array of at most 20 positive whole numbers
-    const ids = body.ids;
-    if (!Array.isArray(ids) || ids.length > 20 || !ids.every((n) => typeof n === "number" && Number.isSafeInteger(n) && n > 0)) return [400, { error: "ids must be a list of at most 20 positive whole numbers." }];
-    w.seen.push(ids); if (w.seenFirstStatus && w.seen.length === 1) return [w.seenFirstStatus, { error: "stand-in failure" }];
-    return w.seenStatus === 200 ? [200, { ok: true }] : [w.seenStatus, { error: "stand-in failure" }]; }
-  if (body.action === "open") return [200, { ok: true, allowed: !!w.tools[s][ID_OF[body.tool] || body.tool] }];
-  if (body.action === "touch") return [200, { ok: true }];
-  return [400, { error: "Unknown action" }];
-}
 async function open(browser, w, url, opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 800 }, locale: opts.locale || "en-GB", hasTouch: !!opts.touch, isMobile: !!opts.touch });
   const page = await ctx.newPage();
@@ -1279,6 +1242,42 @@ const dir = (id) => DIR[id] || id;
     check("gate: a valid session and no flag adds none", (await go(() => {})) === BASE + "?next=inventory");
   });
 
+  // The session is over while a question of the kit is open (6.2, GPT review P3): the cover takes the taps, the question
+  // goes as Cancel, and the tool was told first. → the names of the checks that failed, for the changed copy.
+  const endOver = async (edit) => {
+    const bad = [], ok = (name, yes, got) => { if (!yes) bad.push(name); if (!edit) check("ended over a question: " + name, yes, got); };
+    const w = world(), sd = seed(w, "rep");
+    const { ctx, page, errors } = await open(browser, w, "inventory/blank.html", { seed: sd, viewport: { width: 390, height: 844 }, touch: true });
+    await ctx.route(/[?&]next=/, (r) => r.fulfill({ status: 204, body: "" }));   // the page stays to be looked at
+    const text = (f) => fs.readFileSync(path.join(ROOT, f), "utf8"), hubJs = edit ? edit(text("ui/hub.js")) : text("ui/hub.js");
+    const regJs = text("ui/registry.js").replace("/*__KIT_REGISTRY__*/[]", text("ui/registry.json"));
+    await page.addStyleTag({ content: text("ui/kit.css") });
+    await page.addScriptTag({ content: [hubJs, regJs].concat(["ui/layer.js", "ui/dialog.js", "ui/confirm.js", "ui/undo.js", "ui/unsaved.js", "ui/shell.js"].map(text)).join("\n")
+      + "\nwindow.log = []; kitHubAdopt('stock', 'stock_session', { leaving: () => { log.push(kitDlgOpen() ? 'told while open' : 'told late'); } });" });
+    const r = await page.evaluate(async () => {
+      const said = kitConfirm({ title: "Zz cancel the sale?", ok: "Cancel it", danger: true, lang: "en" }).then((v) => { log.push("answer " + v); });
+      const b = document.querySelector("[data-kit-ok]").getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+      await new Promise((go) => setTimeout(go, 320));
+      kitHubEnd("stock", "", "ended");
+      const at = document.elementFromPoint(x, y), cover = document.getElementById("hub-cover");
+      const out = { open: !!document.querySelector(".kit-dlg"), top: at === cover, inert: cover.inert };
+      if (at) at.click();
+      await Promise.race([said, new Promise((go) => setTimeout(go, 50))]);
+      return Object.assign(out, { log: log.join() });
+    });
+    ok("the question is gone when the cover comes", !r.open, r);
+    ok("the cover is on top and takes the tap", r.top && !r.inert, r);
+    ok("the tool is told first (it sets its work aside), then the question goes as Cancel", r.log === "told while open,answer false", r);
+    ok("no script errors", errors.length === 0, errors);
+    await ctx.close();
+    return bad;
+  };
+  await run("ended over a question", async () => {
+    await endOver();
+    const bad = await endOver((t) => { const a = "  if (typeof kitMenuClose === 'function') kitMenuClose();\n"; if (t.split(a).length !== 2) throw new Error("the edit expects kitMenuClose once in ui/hub.js"); return t.replace(a, ""); });
+    check("changed copy, the question stays open under the cover: fails \"the question is gone when the cover comes\" first", bad[0] === "the question is gone when the cover comes", bad);
+  });
+
   await run("menu", async () => {
     // the list is the registry (ui/registry.json); the stand-in session has only the ids, and the bar is opened with an old label (sales)
     const REG = JSON.parse(fs.readFileSync(path.join(ROOT, "ui/registry.json"), "utf8"));
@@ -1286,7 +1285,7 @@ const dir = (id) => DIR[id] || id;
     const w = world();
     const { ctx, page } = await open(browser, w, "blank.html", { seed: seed(w, "rep") });
     // the Tools part of the kit's menu (ui/shell.js), as the bar of the tool id opens it; a greyed entry's name without its spoken "no access"
-    await page.addScriptTag({ content: ["ui/hub.js", null, "ui/dialog.js", "ui/shell.js"].map((f) => (f ? fs.readFileSync(path.join(ROOT, f), "utf8") : regJs)).join("\n")
+    await page.addScriptTag({ content: ["ui/hub.js", null, "ui/layer.js", "ui/dialog.js", "ui/shell.js"].map((f) => (f ? fs.readFileSync(path.join(ROOT, f), "utf8") : regJs)).join("\n")
       + "\nwindow.__menu = (id, lang) => { document.body.appendChild(kitHeader({ tool: id, lang })); kitShellOpen(); const out = [...document.querySelectorAll('#kit-menu [data-part=tools] li > *')].map((n) => n.tagName + ':' + n.firstChild.textContent + (n.getAttribute('aria-disabled') ? ':off' : '') + (n.getAttribute('aria-current') ? ':here' : '')).join('|'); kitMenuClose(); document.querySelector('header.kit-head').remove(); return out; };" });
     const off = { inventory: 1, performance: 1 };   // the rep's rights: stock and perf are false, access is false
     const want = (here) => REG.filter((t) => t.id !== "access").map((t) => (t.id === here ? "SPAN:" : off[t.id] ? "SPAN:" : "A:") + t.short.en + (t.id === here ? ":here" : off[t.id] ? ":off" : "")).join("|");

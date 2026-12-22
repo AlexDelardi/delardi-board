@@ -16,7 +16,7 @@ const PERSON = "Zz Alexandrina Montgomery-Zorn";
 
 async function open(browser, query, opts = {}) {
   const width = opts.width || 1280;
-  const ctx = await browser.newContext({ viewport: { width, height: opts.height || SIZES[width] || 800 }, deviceScaleFactor: 1, reducedMotion: "reduce", timezoneId: "Asia/Tashkent", locale: "en-GB" });
+  const ctx = await browser.newContext({ viewport: { width, height: opts.height || SIZES[width] || 800 }, deviceScaleFactor: 1, reducedMotion: "reduce", timezoneId: "Asia/Tashkent", locale: "en-GB", hasTouch: !!opts.touch });
   const page = await ctx.newPage();
   page.setDefaultTimeout(5000);
   const errors = [];
@@ -28,7 +28,7 @@ async function open(browser, query, opts = {}) {
     let rel = decodeURIComponent(new URL(u).pathname.slice("/delardi-board/".length));
     if (rel === "" || rel.endsWith("/")) rel += "index.html";
     const f = path.join(ROOT, rel);
-    if (f.startsWith(ROOT) && fs.existsSync(f) && fs.statSync(f).isFile()) return r.fulfill({ status: 200, contentType: TYPES[path.extname(f)] || "application/octet-stream", body: fs.readFileSync(f) });
+    if (f.startsWith(ROOT) && fs.existsSync(f) && fs.statSync(f).isFile()) return r.fulfill({ status: 200, contentType: TYPES[path.extname(f)] || "application/octet-stream", body: opts.edit && f.endsWith("shell.html") ? opts.edit(fs.readFileSync(f, "utf8")) : fs.readFileSync(f) });
     return r.fulfill({ status: 404, contentType: "text/html", body: "<!DOCTYPE html><title>gone</title><p>not here</p>" });
   });
   await page.goto(PAGE + (query ? "?" + query : ""));
@@ -354,8 +354,9 @@ async function main() {
       let parts = await barParts(page);
       const want = width <= 599 ? ["brand", "title", "lang"] : ["brand", "rule", "title", "lang"];
       check("signedout " + width + " " + lang + ": wordmark, title and language only", JSON.stringify(parts) === JSON.stringify(want), parts);
-      let g = await page.evaluate(() => ({ h: document.querySelector("header.kit-head").getBoundingClientRect().height, sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth, burger: !!document.querySelector(".kit-burger"), title: document.querySelector("header [data-part=title]").textContent }));
-      check("signedout " + width + " " + lang + ": 56 px, no burger, no sideways scroll", Math.round(g.h) === 56 && !g.burger && g.sw, g);
+      let g = await page.evaluate(() => ({ h: document.querySelector("header.kit-head").getBoundingClientRect().height, sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth, burger: !!document.querySelector(".kit-burger"), title: document.querySelector("header [data-part=title]").textContent,
+        links: document.querySelectorAll("header a, header [href]").length, alt: (document.querySelector("header [data-part=brand] img") || { alt: "" }).alt }));
+      check("signedout " + width + " " + lang + ": 56 px, no burger, the wordmark a plain image and no link at all in the bar, no sideways scroll", Math.round(g.h) === 56 && !g.burger && g.links === 0 && g.alt === "Delardi" && g.sw, g);
       let small = await sizes(page, "header.kit-head");
       check("signedout " + width + " " + lang + ": sizes", small.length === 0, small);
       await ctx.close();
@@ -526,6 +527,297 @@ async function main() {
     const r2 = await p2.evaluate(() => document.querySelector(".kit-dlg").getBoundingClientRect().width);
     check("dialog 721: centred again, 480 px", Math.abs(r2 - 480) < 1, r2);
     await c2.close();
+  });
+
+  // ---- the tab row and what stays pinned (kitPin; guideline v4, section 4)
+  const long = (page) => page.evaluate(() => { const m = document.querySelector("main"), a = m.querySelector("#zz-long") || document.createElement("div"); a.id = "zz-long"; a.innerHTML = Array.from({ length: 40 }, (_, i) => '<p style="margin:0 0 40px"><input id="zz-' + i + '" style="width:200px"></p>').join(""); m.append(a); });
+  const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))));
+  const at = (page, y) => page.evaluate((y) => { if (y !== undefined) window.scrollTo(0, y); const b = document.querySelector(".kit-head").getBoundingClientRect(), t = document.querySelector(".kit-tabs").getBoundingClientRect(); return { bar: Math.round(b.top), tabs: Math.round(t.top), h: t.height, y: scrollY, goes: document.documentElement.classList.contains("kit-bar-goes") }; }, y);
+  const stays = (g) => g.bar === 0 && g.tabs === 56, goes = (g) => g.bar === -56 && g.tabs === 0;
+  const manyTabs = (page, n) => page.evaluate((n) => { const nav = document.querySelector(".kit-tabs"); document.querySelectorAll(".zz-more").forEach((x) => x.remove()); for (let i = 0; i < n; i++) { const a = document.createElement("a"); a.className = "kit-tab zz-more"; a.href = "#/zz" + i; a.textContent = "Zz section " + i; nav.append(a); } }, n);
+
+  await group("pinning", async () => {
+    let { ctx, page, errors } = await open(browser, "lang=en", { width: 768, height: 526 });
+    await long(page);
+    let g = await at(page, 400);
+    check("pinned 768 x 526: bar and tabs take 19.96%, both stay", stays(g) && !g.goes && g.y === 400, g);
+    await page.setViewportSize({ width: 768, height: 525 }); await frames(page);
+    g = await at(page);
+    check("pinned 768 x 525: 20%, the bar goes and the tabs stay; the page keeps its place", goes(g) && g.goes && g.y === 400, g);
+    g = await at(page, 0);
+    check("pinned: at the top of the page the bar shows all the same", g.bar === 0 && g.tabs === 56, g);
+    await page.setViewportSize({ width: 768, height: 1024 }); await frames(page);
+    check("pinned: a higher window brings the bar back", stays(await at(page, 400)));
+    await page.setViewportSize({ width: 390, height: 844 }); await frames(page);
+    check("pinned: turned to a phone's width only the tabs stay", goes(await at(page, 400)));
+    await page.setViewportSize({ width: 1024, height: 760 }); await frames(page);
+    check("pinned: turned back, both stay", stays(await at(page, 400)));
+    // the tab row changes with no redraw: a second line (56 + 97 px) reaches 20% of 760
+    await manyTabs(page, 8); await frames(page);
+    g = await at(page);
+    check("pinned: a tab row that takes a second line lets the bar go", g.h > 90 && goes(g), g);
+    await manyTabs(page, 0); await frames(page);
+    check("pinned: back on one line the bar stays", stays(await at(page)));
+    // a band under the tabs does not count for the 20%, but does for the room above a focused field
+    const pad = () => page.evaluate(() => getComputedStyle(document.querySelector("#zz-3")).scrollMarginTop);
+    check("pinned: the room above a focused field is the pinned part and 8 px", (await pad()) === "113px", await pad());
+    await page.evaluate(() => { const b = document.createElement("div"); b.className = "band"; b.id = "zz-band"; b.style.height = "60px"; document.querySelector(".kit-top").append(b); }); await frames(page);
+    g = await at(page);
+    check("pinned: a band is pinned with the tabs, does not count for the 20%, counts for the room above a focused field", stays(g) && (await pad()) === "173px", [g, await pad()]);
+    await page.evaluate(() => document.querySelector("#zz-band").remove()); await frames(page);
+    check("pinned: no script error", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  await group("pinning redraw", async () => {
+    const { ctx, page } = await open(browser, "lang=en", { width: 768, height: 500 });
+    await long(page);
+    // the tools build the whole block again: replace .kit-top 200 times while scrolled
+    const r = await page.evaluate(async () => {
+      let made = 0, seen = 0, gone = 0, resizes = 0;
+      const RO = ResizeObserver.prototype, o = RO.observe, d = RO.disconnect, add = window.addEventListener;
+      RO.observe = function (n) { seen++; return o.call(this, n); }; RO.disconnect = function () { gone++; return d.call(this); };
+      window.addEventListener = function (t) { if (t === "resize") resizes++; return add.apply(this, arguments); };
+      window.scrollTo(0, 400);
+      const wrong = [], raf = () => new Promise((r) => requestAnimationFrame(r));
+      for (let i = 0; i < 200; i++) {
+        const old = document.querySelector(".kit-top"), top = document.createElement("div"), nav = old.querySelector(".kit-tabs").cloneNode(true);
+        top.className = "top kit-top";
+        top.append(kitHeader({ tool: "performance", lang: "en", person: "Zz", sections: [] }), nav);
+        old.replaceWith(top); made++;
+        const t = nav.getBoundingClientRect().top;                          // at once, before kitPin has run
+        if (i % 20 === 0) await raf(); else await null;
+        if (Math.abs(t) > 0.5 || Math.abs(nav.getBoundingClientRect().top) > 0.5 || scrollY !== 400) wrong.push([i, t, scrollY]);
+      }
+      return { made, seen, gone, resizes, wrong: wrong.slice(0, 3), left: document.querySelectorAll(".kit-top").length };
+    });
+    check("redraw: 200 new headers, the tabs never leave the top and the page never moves", r.wrong.length === 0 && r.left === 1, r);
+    check("redraw: one block is watched at a time and no second resize listener is added", r.seen === r.gone && r.seen <= 200 && r.resizes === 0, r);
+    await page.setViewportSize({ width: 768, height: 900 }); await frames(page);
+    check("redraw: the last header follows the window", stays(await at(page, 400)));
+    await ctx.close();
+    // a page without the block is left alone (the CRM, the Catalogue, Home)
+    const o2 = await open(browser, "lang=en", { width: 768, height: 400 });
+    const n = await o2.page.evaluate(async () => { document.querySelector(".kit-top").classList.remove("kit-top"); demo.render(); await new Promise((r) => setTimeout(r, 0)); return [document.documentElement.className, document.documentElement.style.length]; });
+    check("redraw: a page without .kit-top gets no class and no measures", n[0] === "" && n[1] === 0, n);
+    await o2.ctx.close();
+  });
+
+  await group("pinning keyboard", async () => {
+    // an iPad with its on-screen keyboard: the window's own height is made lower while a field has the focus (the worst
+    // case; Safari lowers only the visual viewport, which the kit does not read)
+    const { ctx, page } = await open(browser, "lang=en", { width: 1024, height: 768, touch: true });
+    await long(page);
+    await page.focus("#zz-5");
+    await page.setViewportSize({ width: 1024, height: 400 }); await frames(page);
+    let g = await at(page, 400);
+    check("keyboard: while typing a lower window does not take the bar away", stays(g), g);
+    await page.evaluate(() => { demo.render(); }); await frames(page);
+    check("keyboard: nor does a redraw while typing", stays(await at(page)));
+    await page.evaluate(() => { document.activeElement.blur(); demo.render(); }); await frames(page);
+    check("keyboard: nor a redraw after the field, while the keyboard is still closing", stays(await at(page)));
+    await page.setViewportSize({ width: 1024, height: 768 }); await frames(page);
+    check("keyboard: closed again, both stay", stays(await at(page)));
+    await page.setViewportSize({ width: 1024, height: 400 }); await frames(page);
+    check("keyboard: with no field in use a lower window counts", goes(await at(page)));
+    await page.focus("#zz-6"); await page.setViewportSize({ width: 768, height: 1024 }); await frames(page);
+    check("keyboard: turning the device counts, also while typing", stays(await at(page)));
+    await ctx.close();
+    const m = await open(browser, "lang=en", { width: 1024, height: 768 });
+    await long(m.page); await m.page.focus("#zz-5");
+    await m.page.setViewportSize({ width: 1024, height: 400 }); await frames(m.page);
+    check("keyboard: on a computer (no touch) a lower window counts at once, also while typing", goes(await at(m.page, 400)));
+    await m.ctx.close();
+  });
+
+  await group("pinning after the keyboard", async () => {
+    const wait = (page, ms) => page.waitForTimeout(ms);
+    let { ctx, page, errors } = await open(browser, "lang=en", { width: 1024, height: 768, touch: true });
+    await long(page);
+    await page.focus("#zz-5");
+    await page.setViewportSize({ width: 1024, height: 400 }); await frames(page); await at(page, 400);
+    // another field: still typing
+    await page.focus("#zz-6"); await wait(page, 800);
+    check("after a field: going to another field changes nothing", stays(await at(page)));
+    // the window really is lower: once the field is left, it counts after half a second, with no redraw and no resize
+    await page.evaluate(() => document.activeElement.blur()); await wait(page, 200);
+    check("after a field: not at once", stays(await at(page)));
+    await wait(page, 700);
+    let g = await at(page);
+    check("after a field: a window made lower meanwhile is measured half a second later", goes(g) && g.y === 400, g);
+    // the keyboard closes in steps: the bar must not go for a moment
+    await page.setViewportSize({ width: 1024, height: 768 }); await frames(page);
+    await page.focus("#zz-7"); await page.setViewportSize({ width: 1024, height: 380 }); await frames(page);
+    await page.evaluate(() => { window.__flips = 0; new MutationObserver(() => window.__flips++).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] }); document.activeElement.blur(); });
+    for (const h of [440, 480, 520, 768]) { await page.setViewportSize({ width: 1024, height: h }); await wait(page, 200); }
+    await wait(page, 700);
+    check("after a field: the keyboard closing in steps never moves the bar", stays(await at(page)) && (await page.evaluate(() => window.__flips)) === 0, await page.evaluate(() => window.__flips));
+    // the field goes with a redraw (no focusout in some browsers): the lower window is found all the same
+    await page.focus("#zz-8"); await page.setViewportSize({ width: 1024, height: 400 }); await frames(page);
+    await page.evaluate(() => { document.activeElement.remove(); demo.render(); }); await wait(page, 900);
+    check("after a field: a field that a redraw took away counts as left", goes(await at(page, 400)));
+    // one timer at a time, and none left when it is quiet
+    const t = await page.evaluate(async () => {
+      const live = new Set(), S = window.setTimeout, C = window.clearTimeout; let most = 0;
+      window.setTimeout = (f, ms) => { if (ms !== 500) return S(f, ms); const id = S(() => { live.delete(id); f(); }, ms); live.add(id); most = Math.max(most, live.size); return id; };
+      window.clearTimeout = (id) => { live.delete(id); C(id); };
+      for (let i = 10; i < 30; i++) { document.querySelector("#zz-" + i).focus({ preventScroll: true }); document.activeElement.blur(); }
+      await new Promise((r) => S(r, 800)); window.setTimeout = S; window.clearTimeout = C; return [most, live.size];
+    });
+    check("after a field: twenty fields, one timer at a time and none left", t[0] === 1 && t[1] === 0, t);
+    check("after a field: no script error", errors.length === 0, errors);
+    await ctx.close();
+    // two fingers: a window made lower while the page is zoomed in is measured when the zoom ends
+    ({ ctx, page, errors } = await open(browser, "lang=en", { width: 1024, height: 768, touch: true }));
+    await long(page); await at(page, 400);
+    const cdp = await ctx.newCDPSession(page), zoom = (f) => cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: f });
+    await zoom(2); await frames(page);
+    const z = await page.evaluate(() => visualViewport.scale);
+    await page.setViewportSize({ width: 1024, height: 400 }); await wait(page, 700);
+    const during = await page.evaluate(() => [visualViewport.scale, document.documentElement.classList.contains("kit-bar-goes")]);
+    await zoom(1); await wait(page, 900);
+    const after = await page.evaluate(() => [visualViewport.scale, document.documentElement.classList.contains("kit-bar-goes")]);
+    check("after a zoom: nothing changes while zoomed in, the lower window counts when the zoom ends", z === 2 && during[0] > 1 && !during[1] && after[0] === 1 && after[1], { z, during, after });
+    await ctx.close();
+  });
+
+  await group("pinning focus", async () => {
+    for (const [w, h] of [[390, 844], [768, 1024], [768, 500]]) {
+      const { ctx, page } = await open(browser, "lang=en", { width: w, height: h });
+      await long(page);
+      await page.evaluate(() => { window.scrollTo(0, 1500); });
+      const last = await page.evaluate(() => { const b = document.querySelector(".kit-tabs").getBoundingClientRect().bottom; const i = [...document.querySelectorAll("#zz-long input")].findIndex((x) => x.getBoundingClientRect().top > b + 60); document.querySelector("#zz-" + i).focus({ preventScroll: true }); return i; });
+      const bad = [];
+      for (let i = 1; i <= 6; i++) {
+        await page.keyboard.press("Shift+Tab");
+        const r = await page.evaluate(() => ({ id: document.activeElement.id, top: document.activeElement.getBoundingClientRect().top, under: Math.max(0, document.querySelector(".kit-tabs").getBoundingClientRect().bottom) }));
+        if (r.id !== "zz-" + (last - i) || r.top < r.under) bad.push(r);
+      }
+      check("focus " + w + " x " + h + ": going back with Shift+Tab no field hides under the pinned part", bad.length === 0, bad);
+      // a control in the pinned part itself: focus there must not move the page
+      const y = await page.evaluate(() => { window.scrollTo(0, 1200); document.querySelector("#tab-overview, .kit-tab").focus({ preventScroll: true }); return scrollY; });
+      await page.keyboard.press("Tab");
+      const f = await page.evaluate(() => [document.activeElement.className, scrollY]);
+      check("focus " + w + " x " + h + ": Tab from one pinned tab to the next does not move the page", f[0] === "kit-tab" && f[1] === y, [f, y]);
+      await ctx.close();
+    }
+  });
+
+  // The bar that has scrolled away comes back while it holds the keyboard focus. → the names of the checks that failed
+  const held = async (w, h, edit) => {
+    const bad = [], { ctx, page, errors } = await open(browser, "lang=en", { width: w, height: h, edit, touch: !edit });
+    const ok = (name, yes, got) => { if (!yes) bad.push(name); if (!edit) check("focus in the bar " + w + " x " + h + ": " + name, yes, got); };
+    await long(page);
+    const deep = 1400;
+    const here = () => page.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { what: a.getAttribute("data-part") || a.className || a.tagName, seen: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && !!t && a.contains(t), top: r.top, y: scrollY, bar: !!a.closest(".kit-head") }; });
+    const start = async () => { await page.evaluate((y) => { document.activeElement.blur(); window.scrollTo(0, y); document.querySelector(".kit-tab").focus({ preventScroll: true }); }, deep); await frames(page); };
+    await start();
+    ok("scrolled deep, the bar is away", goes(await at(page)), await at(page));
+    const back = [];
+    for (let i = 0; i < 6; i++) { await page.keyboard.press("Shift+Tab"); const r = await here(); if (!r.bar) break; back.push(r); if (r.what === "brand") break; }
+    ok("Shift+Tab from the first tab: each control of the bar is in view, the page does not move", back.length >= 2 && back[0].what === "burger" && back[back.length - 1].what === "brand" && back.every((r) => r.seen && r.y === deep), back);
+    const on = [];
+    for (let i = 0; i < 6; i++) { await page.keyboard.press("Tab"); const r = await here(); on.push(r); if (!r.bar) break; }
+    await frames(page);
+    ok("Tab forward: the same, and the bar goes again when the focus reaches the tabs", on.length === back.length && on.every((r) => r.seen && r.y === deep) && !on[on.length - 1].bar && goes(await at(page)) && (await here()).seen, [on, await at(page)]);
+    await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Enter"); await page.waitForSelector("#kit-menu"); await frames(page);
+    await page.keyboard.press("Escape"); await frames(page);
+    let r = await here();
+    ok("back from the menu the menu button is in view", r.what === "burger" && r.seen && r.y === deep, r);
+    await page.keyboard.press("Enter"); await page.focus('[data-kit-key="help"]'); await page.keyboard.press("Enter"); await page.waitForSelector(".kit-dlg"); await frames(page); await page.keyboard.press("Escape"); await frames(page);
+    r = await here();
+    ok("back from a dialog of the menu too", r.what === "burger" && r.seen && r.y === deep, r);
+    await page.evaluate(() => { document.querySelector(".kit-head .kit-burger").focus(); demo.render(); document.querySelector("#zz-20").focus(); }); await frames(page);
+    ok("the bar drawn again and the focus gone to the page: tabs only", goes(await at(page)), await at(page));
+    // the keyboard brought the bar, the pointer takes over: a press must not move what is under it
+    await start(); await page.keyboard.press("Shift+Tab");
+    await page.evaluate(() => { window.__hit = []; document.addEventListener("click", (e) => { __hit.push(e.target.closest("a, button") && e.target.closest("a, button").className); e.preventDefault(); e.stopPropagation(); }, true); });
+    const box = await page.evaluate(() => { const r = document.querySelectorAll(".kit-tab")[1].getBoundingClientRect(); return [r.left + r.width / 2, r.bottom - 6]; });
+    await page.mouse.move(box[0], box[1]); await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up(); await frames(page);
+    ok("a press on a tab while the bar is back lands on it; then the bar goes", (await page.evaluate(() => __hit.join())) === "kit-tab" && goes(await at(page)), [await page.evaluate(() => __hit), await at(page)]);
+    ok("no script error", errors.length === 0, errors);
+    await ctx.close();
+    return bad;
+  };
+  await group("pinning focus in the bar", async () => {
+    for (const [w, h] of [[360, 568], [390, 844], [768, 525]]) await held(w, h);
+    // a tap is not the keyboard: the bar half scrolled away stays where it is
+    const { ctx, page } = await open(browser, "lang=en", { width: 360, height: 568, touch: true });
+    await long(page); await at(page, 20);
+    await page.locator("header.kit-head .kit-burger").evaluate((n) => { const r = n.getBoundingClientRect(); window.__p = [r.left + 20, r.bottom - 8]; });
+    const p = await page.evaluate(() => __p);
+    await page.touchscreen.tap(p[0], p[1]); await page.waitForSelector("#kit-menu"); await frames(page);
+    await page.touchscreen.tap(10, 400); await page.waitForSelector("#kit-menu", { state: "detached" }); await frames(page);
+    const g = await at(page);
+    check("focus in the bar: a tap on the menu button and beside the menu moves neither the bar nor the page", g.bar === -20 && g.y === 20, g);
+    await ctx.close();
+    // changed copies: each must fail its own check, and that one first
+    const sw = (a, b) => (t) => { if (t.split(a).length !== 2) throw new Error("the edit expects once: " + a); return t.replace(a, () => b); };
+    for (const [fault, edit, own] of [
+      ["the bar does not come back for the keyboard", sw(".kit-bar-held .kit-top { top: 0; }", ""), "Shift+Tab from the first tab: each control of the bar is in view, the page does not move"],
+      ["the bar stays when the focus has left it", sw("  kitPinHeld(false);", ""), "Tab forward: the same, and the bar goes again when the focus reaches the tabs"],
+      ["the bar goes under the pointer", sw("if (kitPins.down) return;", ""), "a press on a tab while the bar is back lands on it; then the bar goes"]
+    ]) for (const [w, h] of [[360, 568], [768, 525]]) {
+      const bad = await held(w, h, edit).catch((e) => ["crashed: " + e.message]);
+      check("changed copy " + w + " x " + h + ", " + fault + ': fails "' + own + '" first', bad[0] === own, bad);
+    }
+  });
+
+  // A press that ends without a pointerup, and a modifier key on its own (6.2, GPT review P3).
+  await group("pinning focus, lost presses", async () => {
+    const { ctx, page, errors } = await open(browser, "lang=en", { width: 768, height: 525 });
+    await long(page);
+    const held = () => page.evaluate(() => document.documentElement.classList.contains("kit-bar-held"));
+    const start = async () => { await page.evaluate(() => { document.activeElement.blur(); window.scrollTo(0, 1400); document.querySelector(".kit-tab").focus({ preventScroll: true }); }); await frames(page); await page.keyboard.press("Shift+Tab"); await frames(page); return held(); };
+    const send = (type, target, init) => page.evaluate(([type, target, init]) => { (target === "window" ? window : document.body).dispatchEvent(new (type.startsWith("pointer") ? PointerEvent : type === "blur" ? FocusEvent : MouseEvent)(type, Object.assign({ bubbles: type !== "blur" }, init))); }, [type, target, init || {}]);
+    const away = async () => { await page.evaluate(() => document.querySelector("#zz-20").focus({ preventScroll: true })); await frames(page); };
+    for (const [name, press, end] of [
+      ["the right button", { button: 2 }, null],
+      ["the middle button", { button: 1 }, null],
+      ["a press that turned into the context menu", { button: 0 }, () => send("contextmenu", "body")],
+      ["a press the browser took over (pointercancel)", { button: 0 }, () => send("pointercancel", "body")],
+      ["a press let go outside the window (blur)", { button: 0 }, () => send("blur", "window")]
+    ]) {
+      const back = await start();
+      await send("pointerdown", "body", press); if (end) await end();
+      await away();
+      check("lost press: after " + name + " the bar goes with the focus", back && !(await held()), [back, await held()]);
+    }
+    let back = await start();
+    await send("pointerdown", "body", { button: 0 }); await page.keyboard.press("Tab"); await away();
+    check("lost press: a key ends it", back && !(await held()), [back, await held()]);
+    back = await start();
+    await send("pointerdown", "body", { button: 0 }); await away();
+    check("lost press: while the button is really down the bar stays", back && await held(), [back, await held()]);
+    await send("pointerup", "body", { button: 0 }); await frames(page);
+    check("lost press: and goes when it is let go", !(await held()));
+    // a modifier alone is not the keyboard: a tap put the focus in the bar, then Shift, Control, Alt or Meta is pressed
+    for (const key of ["Control", "Shift", "Alt", "Meta"]) {
+      await page.evaluate(() => { document.activeElement.blur(); window.scrollTo(0, 1400); }); await frames(page);
+      await send("pointerdown", "body", { button: 0 }); await send("pointerup", "body", { button: 0 });
+      await page.evaluate(() => document.querySelector(".kit-head .kit-burger").focus({ preventScroll: true })); await frames(page);
+      await page.keyboard.press(key); await frames(page);
+      check("a lone " + key + " does not bring the bar", !(await held()));
+    }
+    await page.keyboard.press("ArrowLeft"); await frames(page);
+    check("another key does", await held());
+    check("lost press: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  await group("tab row", async () => {
+    for (const [w, h, tab] of [[360, 568, 44], [390, 844, 44], [768, 1024, 48]]) {
+      const { ctx, page } = await open(browser, "lang=ru", { width: w, height: h });
+      await manyTabs(page, w < 600 ? 1 : 5);
+      const g = await page.evaluate(() => { const n = document.querySelector(".kit-tabs"), c = n.querySelector("[aria-current]"), s = getComputedStyle(c); const ts = [...n.querySelectorAll(".kit-tab")].map((t) => { const r = t.getBoundingClientRect(), k = document.createRange(); k.selectNodeContents(t); const q = k.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, w: r.width, h: r.height, off: Math.abs((q.left + q.right) / 2 - (r.left + r.right) / 2) }; });
+        return { h: n.getBoundingClientRect().height, rows: new Set(ts.map((t) => Math.round(t.t))).size, out: ts.filter((t) => t.l < 0 || t.r > innerWidth).length, small: ts.filter((t) => t.w < 44 || t.h < 44).length, th: ts[0].h, off: Math.max(...ts.map((t) => t.off)), sw: n.scrollWidth <= n.clientWidth, wrap: getComputedStyle(n).flexWrap, ox: getComputedStyle(n).overflowX, color: s.color, weight: s.fontWeight, line: s.borderBottomWidth + " " + s.borderBottomColor }; });
+      check("tab row " + w + ": two rows of " + tab + " px tabs, none off the screen, nothing scrolls sideways" + (w < 600 ? ", 90 px at most" : ""), g.rows === 2 && g.th === tab && g.out === 0 && g.sw && g.wrap === "wrap" && g.ox === "visible" && (w >= 600 || g.h <= 90), g);
+      check("tab row " + w + ": every tab at least 44 x 44, label centred, the current one navy bold on 2 px navy", g.small === 0 && g.off <= 1 && g.color === "rgb(8, 41, 102)" && Number(g.weight) >= 700 && g.line === "2px rgb(8, 41, 102)", g);
+      // a tool's own control at the end of the row: beside the tabs at the right, or whole on the next line at the right
+      const s = await page.evaluate(() => { const n = document.querySelector(".kit-tabs"), x = document.createElement("div"); x.className = "kit-tabs-side"; x.innerHTML = '<button class="btn" type="button">Zz one</button><button class="btn" type="button">Zz two</button>'; n.append(x); const r = x.getBoundingClientRect(), p = parseFloat(getComputedStyle(n).paddingRight), bs = [...x.children].map((b) => b.getBoundingClientRect()); const one = { gap: innerWidth - p - r.right, line: bs[0].top === bs[1].top, w: r.width }; document.querySelectorAll(".zz-more").forEach((z) => z.remove()); const r2 = x.getBoundingClientRect(); return { one, gap2: innerWidth - p - r2.right, w2: r2.width }; });
+      check("tab row " + w + ": a control of the tool stands at the right, whole, wherever the row breaks", Math.abs(s.one.gap) < 1 && Math.abs(s.gap2) < 1 && s.one.line && Math.abs(s.one.w - s.w2) < 1, s);
+      await ctx.close();
+    }
   });
 
   await browser.close();

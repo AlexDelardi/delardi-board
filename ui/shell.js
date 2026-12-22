@@ -1,6 +1,6 @@
-// Delardi UI kit: the one top bar and the one menu (kitHeader, kitMenuClose, kitNewsBody).
+// Delardi UI kit: the one top bar and the one menu (kitHeader, kitMenuClose, kitNewsBody), and what stays pinned (kitPin).
 // Needs ui/hub.js (kitHubCall, kitHubAllowed), ui/registry.js (kitTools, kitTool, kitToolName, kitToolHref),
-// ui/dialog.js (kitDialog), ui/confirm.js (kitConfirmCancel), ui/undo.js (kitUndoClear) and ui/unsaved.js (kitUnsavedAsk)
+// ui/layer.js (kitLayerClear), ui/dialog.js (kitDialog), ui/confirm.js (kitConfirmCancel), ui/undo.js (kitUndoClear) and ui/unsaved.js (kitUnsavedAsk)
 // in the same page; inlined after them. Functions only: nothing runs at load.
 // The build puts the wordmark in where __WORDMARK__ stands, as it does for the tool's own code; without it the bar
 // shows the word DELARDI.
@@ -109,6 +109,127 @@ function kitShellWordmark(alt) {
   return img;
 }
 
+// ---- what stays while the page scrolls (guideline v4, section 4) ----
+// The page puts the bar and its tab row in one .kit-top (ui/kit.css: sticky as a whole). To 599 px the bar always scrolls
+// away and the tabs stay; from 600 px both stay, unless the bar and the tabs take 20% of the window's height or more: then
+// the class kit-bar-goes on <html> lets the bar go too. kitPin measures and decides. It runs after every kitHeader (a
+// microtask later, when the tool has put its header in, and before anything is drawn), when the block changes size (a tab
+// row that takes a second line, a band) and when the window is resized or turned. The class and the measures sit on <html>, so a
+// header built again finds them there. A page without a .kit-top is left alone.
+// A band under the tabs (Training) does not count towards the 20% (the rule is about the bar and the tabs), but it is part
+// of what is pinned, so it does count for the room kept free above a focused control (--kit-pin-h).
+const kitPins = { on: false, queued: false, seen: null, top: null, w: 0, h: 0, timer: 0, zoomed: false, held: false, pointer: false, down: false, y: null };
+function kitPinSoon() {
+  if (kitPins.queued) return;
+  kitPins.queued = true;
+  queueMicrotask(() => { kitPins.queued = false; kitPin(); });
+}
+// The window's height for the rule. An on-screen keyboard must not count as a lower window. An iPad only shrinks the visual
+// viewport, which is not read here; where innerHeight itself shrinks, a lower height at the same width is taken from a
+// resize only, and on a touch screen not while a field has the focus (that is the keyboard). A greater height or another width
+// is always taken. A page zoomed in with two fingers keeps the last height.
+// What was not taken then is measured once more when it is over: half a second after the focus left the field or the zoom
+// ended (kitPinLater, one timer). Until then a lower height waits, so the bar does not jump while the keyboard closes; each
+// resize in that time starts the half second again, and the full height coming back ends the wait.
+function kitPinLater() {
+  clearTimeout(kitPins.timer);
+  kitPins.timer = setTimeout(() => { kitPins.timer = 0; kitPin(true); }, 500);
+}
+const kitPinField = n => !!n && navigator.maxTouchPoints > 0 && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName));
+function kitPinHeight(resized) {
+  const w = document.documentElement.clientWidth, h = window.innerHeight, vv = window.visualViewport;
+  const typing = kitPinField(document.activeElement);
+  const zoomed = !!vv && vv.scale > 1.01;
+  if (resized && kitPins.timer && !zoomed && w === kitPins.w) {
+    if (h < kitPins.h) kitPinLater();
+    else { clearTimeout(kitPins.timer); kitPins.timer = 0; }
+  }
+  // a field that a redraw took away sends no focusout: the lower height is looked at again all the same
+  if (!resized && !kitPins.timer && !typing && !zoomed && navigator.maxTouchPoints > 0 && w === kitPins.w && h < kitPins.h) kitPinLater();
+  if (!kitPins.h || (!zoomed && (w !== kitPins.w || h >= kitPins.h || (resized && !typing && !kitPins.timer)))) { kitPins.w = w; kitPins.h = h; }
+  return kitPins.h;
+}
+// A bar that has scrolled away comes back while it holds the keyboard focus (Shift+Tab from the tabs, back from the menu):
+// a focused control is always in view. The class kit-bar-held on <html> only moves the sticking point, so the page stays
+// where it was; the focus gone from the bar, it goes again. A tap or a click that puts the focus there does not bring it.
+// It stays while the menu or a dialog is open, which gives the focus back to the bar, and while a button of the mouse is
+// down: a press on the bar or the tabs must land on what was under it. Only the main button counts, and a press whose end
+// is never told (the context menu, a release outside the window, a gesture the browser took over) ends with the next sign
+// of that: a key, the context menu, pointercancel, the window losing the focus.
+function kitPinHeld(on) {
+  kitPins.held = on;
+  document.documentElement.classList.toggle('kit-bar-held', on);
+  if (!on) kitPin();                               // what is pinned is measured again
+  else if (kitPins.y !== null) window.scrollTo({ left: window.scrollX, top: kitPins.y, behavior: 'instant' });
+}
+function kitPinHold() {
+  const bar = kitPins.top && kitPins.top.querySelector('.kit-head');
+  const inBar = !!bar && bar.contains(document.activeElement);
+  if (inBar && !kitPins.pointer && !kitPins.held) kitPinHeld(true);
+  if (inBar || !kitPins.held) return;
+  if (kitPins.down) return;
+  if (kitShell.open || (typeof kitLayerOpen === 'function' && kitLayerOpen())) return;
+  kitPinHeld(false);
+}
+// Whether it may go is asked a moment later: a redraw or a closing menu takes the focus away and gives it back.
+function kitPinHoldSoon() { if (kitPins.held) setTimeout(kitPinHold, 0); }
+function kitPinHoldOn() {
+  const on = (name, f) => document.addEventListener(name, f, true);
+  const up = () => { kitPins.down = false; kitPinHoldSoon(); };
+  on('keydown', e => {
+    // a modifier on its own (Ctrl held for a click, a screenshot) is not the keyboard moving through the page
+    if (e.key === 'Control' || e.key === 'Shift' || e.key === 'Alt' || e.key === 'Meta') return;
+    kitPins.pointer = kitPins.down = false;
+    kitPinHold();
+    // Tab: the browser scrolls to the control before it says that the focus moved, so the place is noted for that moment
+    if (e.key === 'Tab') { kitPins.y = window.scrollY; setTimeout(() => { kitPins.y = null; }, 0); }
+  });
+  on('pointerdown', e => { kitPins.pointer = true; if (e.button === 0) kitPins.down = true; });
+  for (const name of ['pointerup', 'pointercancel', 'contextmenu']) on(name, up);
+  window.addEventListener('blur', e => { if (e.target === window) up(); });
+  on('focusin', e => { if (e.target.closest && e.target.closest('.kit-head')) kitPinHold(); else kitPinHoldSoon(); });
+  on('focusout', kitPinHoldSoon);
+}
+function kitPin(ev) {
+  const root = document.documentElement, top = document.querySelector('.kit-top');
+  if (!top && !kitPins.top) return;                // a page without the block
+  const bar = top && top.querySelector('.kit-head'), tabs = top && top.querySelector('.kit-tabs');
+  if (kitPins.top !== top) {                       // a header built again: the old one is let go
+    if (kitPins.seen) kitPins.seen.disconnect();
+    kitPins.top = top;
+    if (top && window.ResizeObserver) {
+      if (!kitPins.seen) kitPins.seen = new ResizeObserver(() => kitPin());
+      kitPins.seen.observe(top);
+    }
+  }
+  if (!top) {                                      // it was there and is gone (the page is locked)
+    root.classList.remove('kit-bar-goes');
+    ['--kit-bar-h', '--kit-pin-h'].forEach(p => root.style.removeProperty(p));
+  }
+  kitPinHoldSoon();
+  if (!bar || !tabs) return;
+  if (!kitPins.on) {
+    kitPins.on = true;
+    window.addEventListener('resize', kitPin);
+    kitPinHoldOn();
+    window.addEventListener('focusout', e => { if (kitPinField(e.target)) kitPinLater(); });
+    const vv = window.visualViewport;
+    if (vv) vv.addEventListener('resize', () => {
+      const was = kitPins.zoomed;
+      kitPins.zoomed = vv.scale > 1.01;
+      if (was && !kitPins.zoomed) kitPinLater();
+    });
+  }
+  const set = (name, v) => { if (root.style.getPropertyValue(name) !== v) root.style.setProperty(name, v); };
+  const winH = kitPinHeight(!!ev), barH = bar.getBoundingClientRect().height, tabsH = tabs.getBoundingClientRect().height;
+  if (!barH) return;                               // not drawn (a hidden page, print)
+  root.classList.toggle('kit-bar-goes', (barH + tabsH) / winH >= 0.2);
+  set('--kit-bar-h', barH + 'px');
+  if (kitPins.held) return;                        // measured when the bar has gone again
+  // what stays pinned, and 8 px of air: the block without the part its sticking point leaves above the window
+  set('--kit-pin-h', Math.round(top.getBoundingClientRect().height + Math.min(0, parseFloat(getComputedStyle(top).top) || 0) + 8) + 'px');
+}
+
 // kitHeader(opts) → header.kit-head. See ui/README.md ("The top bar and the menu").
 function kitHeader(opts) {
   const o = opts || {};
@@ -116,9 +237,12 @@ function kitHeader(opts) {
   const mode = o.mode === 'signedout' || o.mode === 'client' ? o.mode : 'normal';
   const head = kitShellEl('header', 'kit-head kit-bar' + (mode === 'client' ? ' kit-client' : ''));
   const part = (n, name) => { n.setAttribute('data-part', name); head.appendChild(n); return n; };
+  kitPinSoon();
+  // the page was drawn again: under an open panel or dialog it is shut again, once the tool has put everything in
+  if (typeof kitLayerOpen === 'function' && kitLayerOpen()) queueMicrotask(kitLayerCover);
 
   let brand;
-  if (mode === 'client') {
+  if (mode !== 'normal') {   // client view and signed out: a plain image, no link
     brand = kitShellEl('span', 'kit-brand');
     brand.appendChild(kitShellWordmark('Delardi'));
   } else {
@@ -250,8 +374,10 @@ function kitShellClose(refocus) {
   const b = kitShell.burger;
   if (b) {
     b.setAttribute('aria-expanded', 'false');
-    if (refocus && b.isConnected) b.focus();
+    // the page stays where it is: the bar comes to the focus (kitPinHold), and after a tap it is in reach as it was
+    if (refocus && b.isConnected) b.focus({ preventScroll: !!kitPins.top });
   }
+  kitPinHoldSoon();
 }
 
 // A tool calls this on lock: the menu closes and leaves the page, and so do the dialogs opened from it, a confirm and the
@@ -264,6 +390,8 @@ function kitMenuClose() {
   if (d && d.el.isConnected) d.close(false);
   // an open confirm (ui/confirm.js, when the page has it) goes as Cancel
   if (typeof kitConfirmCancel === 'function') kitConfirmCancel();
+  // the tool's own panels that are open on kitLayer (ui/layer.js) go without asking
+  if (typeof kitLayerClear === 'function') kitLayerClear();
   // the chance to undo ends with the session (ui/undo.js)
   if (typeof kitUndoClear === 'function') kitUndoClear();
 }
@@ -374,6 +502,24 @@ function kitShellFill() {
     // a link among them is a way out like a section: the menu closes as it goes
     Array.from(s.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
   }
+
+  // 4b. the switches that belong in the menu at every size (guideline v4, G15), each under its own heading
+  const groups = typeof o.menuSwitches === 'function' ? o.menuSwitches() : null;
+  (Array.isArray(groups) ? groups : []).forEach((g, gi) => {
+    const nodes = g && Array.isArray(g.nodes) ? g.nodes.filter(Boolean) : [];
+    if (!nodes.length) return;
+    const s = sec('switches', g.label);
+    const set = kitShellEl('span', 'kit-lang kit-p-lang');
+    set.setAttribute('role', 'group');
+    if (g.label) set.setAttribute('aria-label', g.label);
+    nodes.forEach((n, i) => {
+      if (!n.hasAttribute('data-kit-key')) n.setAttribute('data-kit-key', 'msw:' + gi + ':' + i);
+      set.appendChild(n);
+    });
+    // a link among them is a way out like the rest
+    Array.from(set.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
+    s.appendChild(set);
+  });
 
   // 5. language
   const ls = sec('lang', t.lang);

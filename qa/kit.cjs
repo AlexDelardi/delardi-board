@@ -54,7 +54,7 @@ ok(/:focus-visible\s*{[^}]*outline:\s*2px solid #082966[^}]*outline-offset:\s*2p
 for (const [, rule] of kc.matchAll(/(?:^|[}\s,])body\s*{([^}]*)}/g)) {
   for (const [, v] of rule.matchAll(/background(?:-color)?\s*:\s*([^;]+)/g)) ok(/^(#FFFFFF|var\(--(white|page)\))$/i.test(v.trim()), 'body background is white only: ' + v.trim());
 }
-const classes = ['kit-head', 'kit-brand', 'kit-rule', 'kit-tool', 'kit-spacer', 'kit-hbtn', 'kit-lang', 'kit-burger', 'kit-shell-menu', 'kit-shell-panel', 'kit-tabs', 'kit-tab',
+const classes = ['kit-head', 'kit-brand', 'kit-rule', 'kit-tool', 'kit-spacer', 'kit-hbtn', 'kit-lang', 'kit-burger', 'kit-shell-menu', 'kit-shell-panel', 'kit-tabs', 'kit-tab', 'kit-tabs-side', 'kit-top',
   'btn', 'primary', 'quiet', 'danger', 'big', 'lbl', 'title', 'h2', 'item', 'keynum', 'small', 'tbl', 'r',
   'tag', 'act', 'info', 'done', 'line', 'alert', 'band', 'panel-wrap', 'panel-scrim', 'panel',
   'modal-wrap', 'modal-scrim', 'modal', 'confirm', 'toast', 'err', 'notice', 'sr-only'];
@@ -62,7 +62,8 @@ for (const cl of classes) ok(new RegExp('\\.' + cl.replace('-', '\\-') + '(?![\\
 const rule = sel => { const m = kc.match(new RegExp('(?:^|})\\s*' + sel.replace(/[.\\[\\]]/g, '\\$&') + '\\s*{([^}]*)}')); return m ? m[1] : ''; };
 ok(/font:\s*normal 17px\/1\.35 var\(--serif\)/.test(rule('.item')), '.item is serif 17/1.35 normal weight');
 ok(/height:\s*18px/.test(kc.match(/\.kit-brand img[^{]*{([^}]*)}/)[1]), 'header wordmark is 18px high (vector wordmark, no tagline)');
-ok(/min-height:\s*48px/.test(rule('.kit-tab')) && /gap:\s*28px/.test(rule('.kit-tabs')), 'tabs 48px high, 28px gap');
+ok(/min-height:\s*48px/.test(rule('.kit-tab')) && /column-gap:\s*28px/.test(rule('.kit-tabs')), 'tabs 48px high, 28px gap');
+ok(/flex-wrap:\s*wrap/.test(rule('.kit-tabs')) && !/overflow-x/.test(rule('.kit-tabs')) && !/\.top\.phone/.test(kc), 'the tab row wraps; no sideways tab row is left in the kit');
 ok(/color:\s*var\(--white\)/.test(rule('.kit-staff')) && /font:\s*14px/.test(rule('.kit-staff')), '.kit-staff white 14px');
 ok(/font:\s*13px\/1\.45/.test(rule('.band')), '.band text is 13px');
 ok(/height:\s*48px/.test(rule('.tbl tbody tr')), 'table rows are 48px high (.tbl tbody tr)');
@@ -71,6 +72,16 @@ const z = sel => Number((rule(sel).match(/z-index:\s*(\d+)/) || [])[1]);
 ok(z('.toast') > z('.modal-wrap') && z('.modal-wrap') > z('.panel-wrap'), '.toast stacks above modals, and modals above panels');
 ok(/\[aria-current=["']?page["']?\]/.test(kc), 'aria-current page style');
 ok(/\[aria-invalid=["']?true["']?\]/.test(kc), 'aria-invalid style');
+// Fields (guideline v4, section 2): the border is seen, at least 3:1 on white; disabled stays mist, invalid alert; the focus
+// ring is the page's own.
+const contrast = hex => { const v = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(x => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 1.05 / (0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] + 0.05); };
+const hexOf = v => (/^#/.test(v) ? v.slice(1) : (kc.match(new RegExp('--' + v.slice(6, -1) + '\\s*:\\s*#([0-9a-fA-F]{6})')) || [])[1]);
+for (const s of ['input, select, textarea', '.kit-choice-sel']) {
+  const line = (rule(s).match(/border:\s*1px solid ([^;]+);/) || [])[1];
+  ok(line && hexOf(line).toUpperCase() === '5B6478' && contrast(hexOf(line)) >= 3, 'the border of ' + s + ' is slate, at least 3:1 on white: ' + line);
+}
+ok(/border-color:\s*var\(--mist\)/.test(rule('input:disabled, select:disabled, textarea:disabled')), 'a disabled field keeps the mist border');
+ok(/input\[aria-invalid="true"\][^{]*{[^}]*border-color:\s*var\(--alert\)/.test(kc), 'an invalid field keeps the alert border');
 ok(!exists('ui/tools.js'), 'ui/tools.js is gone (its one function was unused)');
 // The tool list: ui/registry.json is what hub_registry() returns (qa/registry-parity.sh compares them); the kit reads it.
 const REG = JSON.parse(read('ui/registry.json'));
@@ -98,7 +109,8 @@ function world(stored) {
   const store = {};
   if (stored !== undefined) store.delardi_session = JSON.stringify(stored);
   const box = {
-    document: { createElement: t => new El(t), addEventListener() {}, removeEventListener() {}, body: new El('body'), activeElement: null },
+    document: { createElement: t => new El(t), addEventListener() {}, removeEventListener() {}, querySelector: () => null, documentElement: new El('html'), body: new El('body'), activeElement: null },
+    queueMicrotask,
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
     window: { matchMedia: () => ({ matches: false }), addEventListener() {}, location: {} },
     location: { hash: '' }, fetch: () => Promise.reject(new Error('no network')), console,

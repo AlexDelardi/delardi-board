@@ -26,10 +26,7 @@ a { color: inherit; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ------------------------------------------------------------------ header */
-.top { position: sticky; top: 0; z-index: 40; background: var(--white); }
-.top .kit-tabs { overflow-x: auto; }
-.top .kit-tab { white-space: nowrap; }
-.top .kit-tab:focus-visible { outline-offset: -2px; }
+/* the pinned block (.kit-top), the tab row and its wrapping are the kit's (ui/kit.css) */
 
 /* ----------------------------------------------------------------- buttons */
 .btn { min-width: var(--tap); white-space: nowrap; }
@@ -59,7 +56,14 @@ main { padding: 24px 24px 96px; }
 .month-picker { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
 .month-picker .btn { min-height: var(--tap); min-width: var(--tap); padding: 0; font-size: 20px; line-height: 1; }
 .month-picker select { min-height: var(--tap); }
-.kit-tabs .kit-spacer { flex: 1 1 auto; }
+/* the iPad on its side: seven tabs in Russian, the Month/Year switch and the picker (Brands) stay on one line, so the bar
+   does not scroll away on that screen alone; every control keeps its 44 px */
+@media (min-width: 600px) and (max-width: 1151px) {
+  .kit-tabs { column-gap: 14px; }
+  .kit-tabs #brand-mode { margin-right: 0; }
+  .kit-tabs #brand-mode .btn { padding: 0 10px; }
+  .kit-tabs .month-picker select { padding-left: 8px; padding-right: 4px; }
+}
 /* headline: three figures */
 .hl-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .hl { display: flex; flex-direction: column; gap: 2px; padding: 16px; background: var(--card); min-width: 0; }
@@ -100,8 +104,7 @@ main { padding: 24px 24px 96px; }
 #yr-months td, #br-table td, #arr-table td { white-space: nowrap; }
 @media (max-width: 900px) {
   .chart-pair { grid-template-columns: 1fr; }
-  /* portrait: the tab row may take two lines, and the least-used columns step aside */
-  .kit-tabs { flex-wrap: wrap; row-gap: 0; }
+  /* portrait: the least-used columns step aside */
   #yr-months th:nth-child(8), #yr-months td:nth-child(8), #yr-months th:nth-child(9), #yr-months td:nth-child(9), #yr-months th:nth-child(10), #yr-months td:nth-child(10),
   #br-table th:nth-child(7), #br-table td:nth-child(7), #br-table th:nth-child(8), #br-table td:nth-child(8), #br-table th:nth-child(10), #br-table td:nth-child(10) { display: none; }
   #yr-months th, #yr-months td, #br-table th, #br-table td, #arr-table th, #arr-table td { padding-left: 4px; padding-right: 4px; font-size: 12px; }
@@ -339,7 +342,7 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 }
 
 /* ----------------------------------------------------------------- dialogs */
-.modal-wrap { padding: 24px; }                  /* stacking is the kit's: panel 100, modal 110, toast 120 */
+.modal-wrap { padding: 24px; }                  /* stacking is the kit's: panel 100, modal 110, dialog 115, toast 120 */
 .modal-scrim { position: fixed; }
 .modal { padding: 0; width: 640px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
 .modal:focus { outline: none; }
@@ -375,7 +378,7 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 @media (max-width: 599px) { .screen.in-season > .title { padding-right: 48px; min-height: 0; } .season-mark { top: 0; } }
 @media print { .season-mark { display: none; } }
 /* ------------------------------------------------------------ phone (up to 599 px)
-   The kit's slim bar; the tabs on one row that swipes sideways and stays pinned; the period picker
+   The kit's slim bar; the tabs stay pinned; the period picker
    under them, scrolling away with the page; tables keep their first column; charts are drawn at the phone's width. */
 .period-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 16px; border-bottom: 1px solid var(--mist); background: var(--white); }
 .period-bar .cur-switch { margin-right: 0; flex: 0 0 auto; }

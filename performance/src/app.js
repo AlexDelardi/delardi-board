@@ -349,7 +349,7 @@ function modal(id, title, body, foot, cls, ask) {
     const h = document.getElementById(id);
     if (!h) return;
     h.remove();
-    if (!kitDlgOpen()) kitDlgRefocus(opener, openerId);
+    if (!kitDlgOpen()) kitLayerRefocus(opener, openerId);
   };
   // ask (optional): the scrim, the close button and Escape ask it first (a Promise of true / false)
   const leave = () => { Promise.resolve(ask ? ask() : true).then((ok) => { if (ok) close(); }); };
@@ -515,7 +515,7 @@ function monthPicker() {
   const months = [];
   for (let m = S.span.last; m >= S.span.first; m = addMonths(m, -1)) months.push(m);
   const sel = el("select", { id: "month-select", "aria-label": tr("Month"), onchange: () => setMonth(sel.value) },
-    months.map((m) => el("option", { value: m, selected: m === S.month ? true : null, text: monthName(m, isPhone() && route().name === "brands") })));   // beside the period switch a phone has room for the short name
+    months.map((m) => el("option", { value: m, selected: m === S.month ? true : null, text: monthName(m, route().name === "brands") })));   // beside the Month/Year switch there is room for the short name only; the screen's title has it in full
   return el("div", { class: "month-picker" },
     el("button", { type: "button", class: "btn", id: "month-prev", "aria-label": tr("Previous month"), disabled: S.month <= S.span.first ? true : null,
       onclick: () => setMonth(addMonths(S.month, -1)), text: "‹" }),
@@ -524,8 +524,8 @@ function monthPicker() {
       onclick: () => setMonth(addMonths(S.month, 1)), text: "›" }));
 }
 // The kit's top bar and menu (ui/shell.js kitHeader), with the currency switch as the tool's own switch; the tabs sit
-// under it, and the menu repeats them as this tool's sections. On a phone the tabs stay on one row; the period picker
-// moves under them, outside the pinned part.
+// under it, and the menu repeats them as this tool's sections. The tab row wraps. On a phone the period picker
+// moves under the tabs, outside the pinned part.
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
 const isPhone = () => PHONE_MQ.matches;
 const TOOL_ID = "performance";
@@ -544,15 +544,13 @@ function renderHeader() {
     r === "year" || (r === "brands" && S.brandMode === "year") ? yearPicker() : r === "inputs" ? inMonthPicker() : monthPicker()];
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
     tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label })),
-    phone ? null : [el("span", { class: "kit-spacer" }), period]);
-  const top = el("div", { class: "top" + (phone ? " phone" : "") },
+    phone || !period.some(Boolean) ? null : el("div", { class: "kit-tabs-side" }, period));
+  const top = el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
       switches: () => [r === "inputs" || r === "my" || r === "managers" || r === "rules" ? null : curSwitch()].filter(Boolean),   // the inputs are always in so'm; "My performance" shows both; a manager's card has its own currency; the rules show no money
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     nav);
   const bar = phone && period.some(Boolean) ? el("div", { class: "period-bar", id: "period-bar" }, period) : null;
-  // on a phone the tab in use is brought into view in its row
-  if (phone) requestAnimationFrame(() => { const a = nav.querySelector('[aria-current="page"]'); if (a) nav.scrollLeft = Math.max(0, a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2); });
   return [top, bar].filter(Boolean);
 }
 // What every screen shows while the month is loading or could not be loaded. → true when the screen should stop there.

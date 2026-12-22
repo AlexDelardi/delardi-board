@@ -1,5 +1,6 @@
 // The proof that the v4 gate fails (wave 6, slice 6.1, task 6.1-4; guideline v4 section 8, "Proof").
-// At least one deliberately broken copy of the model page (qa/fixtures/v4/kit.html) for each counted check of the sweep
+// At least one deliberately broken copy of the model page (qa/fixtures/v4/kit.html; for what the kit draws, of
+// the kit's own file it loads: ui/kit.css, ui/shell.js, ui/fold.js) for each counted check of the sweep
 // (every check in qa/lib/v4checks.cjs CHECKS, the model page's fixture check and pageErrors), more where a check can
 // miss a fault in more than one way (the VIS-18 copies below are faults an outside review found passing). Each copy is made at run time
 // from kit.html by one small edit (a style put in, or one piece of its script changed) and served under the page's own
@@ -29,9 +30,13 @@ const VERBOSE = process.env.V4_VERBOSE === '1';
 const css = (text) => (html) => swap('</head>', '<style id="v4-proof">' + text + '</style>\n</head>')(html);
 const swap = (from, to) => (html) => {
   const n = html.split(from).length - 1;
-  if (n !== 1) throw new Error('the edit expects ' + JSON.stringify(from.slice(0, 60)) + ' once in kit.html; found ' + n);
+  if (n !== 1) throw new Error('the edit expects ' + JSON.stringify(from.slice(0, 60)) + ' once in the file it changes; found ' + n);
   return html.replace(from, () => to);
 };
+// The pinning is the kit's: its broken copies change ui/shell.js, served in place of the real one.
+// So are the frames, the tables, the matrix (ui/kit.css, "The v4 look") and the folding (ui/fold.js).
+const KITCSS = 'ui/kit.css', FOLD = 'ui/fold.js';
+const SHELL = 'ui/shell.js', RULE = '(barH + tabsH) / winH >= 0.2';
 const view = (w, h, st, lang) => ({ w, h, st, lang });
 const both = (w, h, st) => [view(w, h, st, 'en'), view(w, h, st, 'ru')];
 
@@ -69,14 +74,23 @@ const VARIANTS = [
       "'<div class=\"head\"><h1>' + (tab === 'overview' ? t.title : t[tab]) + '</h1><span class=\"seg\" role=\"group\" aria-label=\"' + t.currency + '\"><button class=\"btn\" type=\"button\">' + t.som + '</button><button class=\"btn\" type=\"button\" style=\"min-width:44px\">$</button></span>"),
     views: [view(360, 740, 'default', 'ru'), view(1280, 800, 'default', 'en')] },
   { check: 'phoneTabs', fault: 'on a phone the tab row scrolls away with the page',
-    edit: css('@media (max-width:599px){.kit-tabs{position:static}}'),
+    edit: css('@media (max-width:599px){.kit-top{position:static}}'),
     views: [view(360, 740, 'default', 'en'), view(390, 844, 'default', 'ru')] },
   { check: 'pinning', fault: 'the tablet rule uses a fixed height (500 px) instead of the measured 20%: at 768 × 525 the bar stays',
-    edit: swap('const barGoes = wide && (H + Tb) / innerHeight >= 0.2;', 'const barGoes = wide && innerHeight <= 500;'),
+    file: SHELL, edit: swap(RULE, 'winH <= 500'),
     views: both(768, 525, 'default') },
   { check: 'pinning', id: 'pinning (too early)', fault: 'the tablet rule lets the bar go at 10% of the height: at 768 × 526 the bar scrolls away although it should stay',
-    edit: swap('const barGoes = wide && (H + Tb) / innerHeight >= 0.2;', 'const barGoes = wide && (H + Tb) / innerHeight >= 0.1;'),
+    file: SHELL, edit: swap(RULE, '(barH + tabsH) / winH >= 0.1'),
     views: both(768, 526, 'default') },
+  { check: 'pinning', id: 'pinning (hidden focus)', fault: 'the bar that has scrolled away does not come back for the keyboard: Shift+Tab from the first tab goes out of sight',
+    file: KITCSS, edit: swap('.kit-bar-held .kit-top { top: 0; }', ''),
+    views: both(768, 525, 'default') },
+  { check: 'pinning', id: 'pinning (no way back)', fault: 'Shift+Tab from the first tab never reaches the bar that has scrolled away',
+    file: SHELL, edit: swap("  on('focusout', kitPinHoldSoon);", "  on('focusout', kitPinHoldSoon);\n  on('keydown', e => { if (e.key === 'Tab' && e.shiftKey && window.scrollY > 0 && e.target.closest('.kit-tabs')) e.preventDefault(); });"),
+    views: both(768, 525, 'default') },
+  { check: 'phoneTabs', id: 'phoneTabs (hidden focus)', fault: 'the same on a phone',
+    file: KITCSS, edit: swap('.kit-bar-held .kit-top { top: 0; }', ''),
+    views: both(360, 740, 'default') },
   { check: 'bottomBar', fault: 'the bottom bar is 93 px high (more than 80)',
     edit: css('.v4-bottom{padding-top:24px;padding-bottom:24px}'),
     views: [view(360, 740, 'default', 'en'), view(768, 1024, 'default', 'ru')] },
@@ -87,35 +101,56 @@ const VARIANTS = [
     edit: css('#f-split .note{font-size:10.5px}'),
     views: [view(390, 844, 'default', 'en'), view(1280, 800, 'tab-split', 'ru')] },
   { check: 'contrast', fault: 'every second row of the lines table is left white',
-    edit: css('html .tbl.ln tbody tr:nth-child(even){background:transparent}'),
+    file: KITCSS, edit: swap(':where(.v4) .tbl tbody tr:nth-child(even) { background: #EEF1F7; }', ':where(.v4) .tbl:not(.ln) tbody tr:nth-child(even) { background: #EEF1F7; }'),
     views: [view(360, 740, 'tab-lines', 'en'), view(1280, 800, 'default', 'ru')] },
-  { check: 'contrast', id: 'contrast (white frame)', fault: 'the Notes frame is drawn white on white (its border is white)',
-    edit: css('html #f-notes.frame{border-color:#fff}'),
+  { check: 'contrast', id: 'contrast (white frame)', fault: 'the frames are drawn white on white (their border is white)',
+    file: KITCSS, edit: swap('border: 1px solid #8FA8CC; border-top: 3px solid #082966; }', 'border: 1px solid #FFFFFF; border-top: 3px solid #082966; }'),
+    views: both(1280, 800, 'default') },
+  { check: 'contrast', id: 'contrast (one white frame)', fault: 'one frame of several, Notes, is drawn white on white',
+    edit: css('#f-notes{border-right-color:#FFFFFF;border-bottom-color:#FFFFFF;border-left-color:#FFFFFF}'),
     views: both(1280, 800, 'default') },
   { check: 'contrast', id: 'contrast (table head)', fault: 'the table heads are not filled with mist',
-    edit: css('html .tbl thead th{background:transparent}'),
+    file: KITCSS, edit: swap('padding: 12px; background: #D3DCE9; color: #001A4A;', 'padding: 12px; background: transparent; color: #001A4A;'),
     views: both(1280, 800, 'default') },
   { check: 'contrast', id: 'contrast (total rule)', fault: 'the total row has a 1 px mist rule instead of the 2 px navy rule',
-    edit: css('html .tbl tfoot th,html .tbl tfoot td,html .tbl tfoot tr{border-top:1px solid var(--mist)}'),
+    file: KITCSS, edit: swap('color: #001A4A; border-top: 2px solid #082966;', 'color: #001A4A; border-top: 1px solid #D3DCE9;'),
     views: both(1280, 800, 'default') },
   { check: 'matrix', fault: 'a cell without the right is not hatched (plain white)',
-    edit: css('html .tbl td.nr{background:none}'),
+    file: KITCSS, edit: swap(':where(.v4) .tbl td.nr, :where(.v4) .tbl-key .nr { background:', ':where(.v4) .tbl-key .nr { background:'),
     views: [view(390, 844, 'tab-matrix', 'ru'), view(1280, 800, 'default', 'en')] },
   { check: 'matrix', id: 'matrix (key hidden)', fault: 'the key under the matrix is hidden',
     edit: css('#mkey{display:none}'),
     views: both(1280, 800, 'default') },
-  { check: 'rowHeight', fault: 'the rows of the whole lines table are 40 px high',
-    edit: css('html .tbl.ln tbody tr{height:40px}html .tbl.ln tbody th[scope=row],html .tbl.ln tbody td{padding-top:8px;padding-bottom:8px;line-height:22px}'),
+  { check: 'rowHeight', fault: 'the rows of a whole table are 40 px high',
+    file: KITCSS, edit: (text) => swap('td { padding: 12px; border-bottom: 1px solid #D3DCE9;', 'td { padding: 8px 12px; line-height: 22px; border-bottom: 1px solid #D3DCE9;')(swap(':where(.v4) .tbl tbody tr { height: 48px; }', ':where(.v4) .tbl tbody tr { height: 40px; }')(text)),
     views: [view(1024, 768, 'tab-lines', 'en'), view(1280, 800, 'default', 'ru')] },
   { check: 'folded', fault: 'in the folded split, the target field sits 2 px lower than the share field',
     edit: css('.sp td:nth-of-type(2) input{position:relative;top:2px}'),
     views: [view(360, 740, 'default', 'en'), view(390, 844, 'tab-split', 'ru')] },
   { check: 'foldPoints', fault: 'the latest-entries table folds at 480 px of frame width instead of 520 (still whole at 500)',
-    edit: swap("foldCss('le', 520", "foldCss('le', 480"),
+    edit: swap("kitFold('le', 520", "kitFold('le', 480"),
     views: [view(390, 844, 'default', 'ru'), view(1280, 800, 'default', 'en')] },
   { check: 'foldPoints', id: 'foldPoints (clipped)', fault: 'the latest-entries table is at least 530 px wide, so it is clipped at the limit plus one (521 px; on the page itself its frame is wider)',
     edit: css('html .tbl.le{min-width:530px}'),
     views: both(1280, 800, 'default') },
+  { check: 'foldPoints', id: 'foldPoints (by the window)', fault: 'a table folds by the width of the window, not of its frame (whole in a narrow frame on a wide screen)',
+    file: FOLD, edit: swap("'@container kit-frame (max-width: '", "'@media (max-width: '"),
+    views: both(1280, 800, 'default') },
+  { check: 'matrix', id: 'matrix (words)', fault: 'in the folded block a cell without the right carries no words',
+    file: FOLD, edit: swap("t + ' td.nr .w { display: inline; font-size: 13px; }',", ''),
+    views: both(390, 844, 'tab-matrix') },
+  { check: 'matrix', id: 'matrix (column lines)', fault: 'the matrix has no column lines',
+    file: KITCSS, edit: swap(':where(.v4) .tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }', ''),
+    views: both(1280, 800, 'tab-matrix') },
+  { check: 'currency', id: 'currency (in the bar)', fault: 'the menu\'s Currency section is also drawn in the bar',
+    file: SHELL, edit: swap("const sw = typeof o.switches === 'function' ? o.switches() : null;\n  if (sw && sw.length) {\n    const box",
+      "const sw = typeof o.menuSwitches === 'function' ? [o.menuSwitches()[0].nodes.reduce((g, n) => { g.appendChild(n); return g; }, kitShellEl('span', 'kit-lang'))] : null;\n  if (sw && sw.length) {\n    const box"),
+    // a control in the bar that the staff bar does not have is also the bar check's finding
+    allowed: [{ check: 'bar', why: 'the bar holds a control it should not' }],
+    views: both(1280, 800, 'default') },
+  { check: 'menu', id: 'menu (switches after language)', fault: 'the Currency section stands under Language, not above it',
+    file: SHELL, edit: swap("  panel.replaceChildren.apply(panel, parts);", "  parts.sort((a, b) => (a.getAttribute('data-part') === 'switches' && b.getAttribute('data-part') === 'lang' ? 1 : 0) - (b.getAttribute('data-part') === 'switches' && a.getAttribute('data-part') === 'lang' ? 1 : 0));\n  panel.replaceChildren.apply(panel, parts);"),
+    views: both(1280, 800, 'menu') },
   { check: 'keyboard', id: 'keyboard (tab order)', fault: 'the tabs are reached by Tab in reverse order (positive tabindex, last tab first)',
     edit: swap('</body>', "<script>addEventListener('load',()=>{const t=[...document.querySelectorAll('.kit-tab')];t.forEach((x,i)=>x.tabIndex=t.length-i);});</script></body>"),
     views: both(1280, 800, 'default') },
@@ -140,7 +175,7 @@ const VARIANTS = [
       "'</p><p class=\"note\">' + t.note + '</p></section><section class=\"frame\" style=\"min-height:180px\"><p>' + t.notesText + '</p></section><div style=\"min-height:180px\"><p>' + t.notesText + '</p></div></div>';\n    // a table with a total"),
     views: both(1280, 800, 'default') },
   { check: 'phoneTabs', id: 'phoneTabs (split tab)', fault: 'on a phone the tab row scrolls away with the page (seen on the Split tab)',
-    edit: css('@media (max-width:599px){.kit-tabs{position:static}}'),
+    edit: css('@media (max-width:599px){.kit-top{position:static}}'),
     views: both(390, 844, 'tab-split') },
   { check: 'bottomBar', id: 'bottomBar (undo overlaps)', fault: 'the undo bar sits on the bottom bar (at the very bottom of the window)',
     edit: css('.kit-undo{bottom:0 !important}'),
@@ -168,18 +203,18 @@ async function main() {
   const UNKNOWN = ONLY.filter(n => !counted.includes(n));
   if (UNKNOWN.length) { console.error('v4-proof: unknown check name(s) in ONLY: ' + UNKNOWN.join(', ')); process.exit(1); }
   const fs = require('fs'), path = require('path');
-  const kit = fs.readFileSync(path.join(S.ROOT, S.KIT), 'utf8');
+  const text = (rel) => fs.readFileSync(path.join(S.ROOT, rel), 'utf8'), kit = text(S.KIT);
   const chosen = VARIANTS.filter(v => !ONLY.length || ONLY.includes(v.check));
 
   // the copies, made once (an edit that does not find its place is a failure of that copy)
-  const copies = [{ check: '(page as it is)', fault: 'no edit: every check passes in every view used below', html: kit, base: true,
+  const copies = [{ check: '(page as it is)', fault: 'no edit: every check passes in every view used below', file: S.KIT, html: kit, base: true,
     views: dedupe(chosen.flatMap(v => v.views)) }];
   const broken = [];
   for (const v of chosen) {
     try {
-      let html = v.edit(kit);
+      let html = v.edit(v.file ? text(v.file) : kit);
       if (v.extra) html = v.extra(html);
-      copies.push(Object.assign({}, v, { html }));
+      copies.push(Object.assign({ file: S.KIT }, v, { html }));
     } catch (e) { broken.push({ v, why: e.message }); }
   }
 
@@ -193,9 +228,9 @@ async function main() {
       const j = jobs.shift();
       if (!j) break;
       const c = copies[j.ci];
-      // one context per view, so the route serves this copy's text for the page's address
+      // one context per view, so the route serves this copy's text for the address of the file it changes
       const ctx = await S.newContext(browser);
-      await S.serveRepo(ctx, (rel) => (rel === S.KIT ? c.html : null));
+      await S.serveRepo(ctx, (rel) => (rel === c.file ? c.html : null));
       results[j.ci][j.vi] = await S.runView(ctx, { url: URL, w: j.vw.w, h: j.vw.h, st: S.state(j.vw.st), lang: j.vw.lang });
       await ctx.close();
     }

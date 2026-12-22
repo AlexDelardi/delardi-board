@@ -37,10 +37,36 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 .kit-lang .kit-hbtn[aria-pressed="true"], .kit-lang .kit-hbtn.on { background: var(--navy); border-color: var(--sky); font-weight: 700; }
 
 /* Tabs */
-.kit-tabs { display: flex; gap: 28px; padding: 0 24px; background: var(--white); border-bottom: 1px solid var(--mist); }
-.kit-tab { display: inline-flex; align-items: center; min-height: 48px; padding: 0; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--slate); font: 15px/1.5 var(--sans); cursor: pointer; text-decoration: none; }
+/* One row under the bar that wraps to a second one when it must; it never scrolls sideways. A tab is at least
+   44 x 44 px, never squeezed. A tool's own control goes at the end of the row in .kit-tabs-side: it stands at the right,
+   and when it does not fit beside the tabs it moves to the next line as a whole. */
+.kit-tabs { display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: 28px; row-gap: 0; padding: 0 24px; background: var(--white); border-bottom: 1px solid var(--mist); }
+.kit-tab { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; min-width: var(--tap); min-height: 48px; padding: 0; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--slate); font: 15px/1.5 var(--sans); white-space: nowrap; cursor: pointer; text-decoration: none; }
 .kit-tab:hover { color: var(--navy); }
+.kit-tab:focus-visible { outline-offset: -2px; }
 .kit-tab[aria-current="page"] { color: var(--navy); font-weight: 700; border-bottom-color: var(--navy); }
+.kit-tabs-side { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 12px; max-width: 100%; margin-left: auto; }
+/* The pinned block: .kit-top holds the bar, the tab row and, when the tool has one, a band under them. The block sticks as
+   a whole; what scrolls away is the bar, by a negative top of the bar's height. On a phone it always goes and the tabs
+   stay. From 600 px the bar stays too, unless the bar and the tabs take 20% of the window's height or more: then
+   ui/shell.js (kitPin) puts kit-bar-goes on the page. Only the sticking point changes, never the layout, so nothing
+   jumps. A control of the page's content that is reached by Tab is scrolled clear of the pinned part (measured by kitPin).
+   A scroll margin on those controls, not a scroll padding on the page: with a padding the browser also moves the page when
+   the focus goes to a control in the pinned part itself. */
+.kit-top ~ main :is(a, button, input, select, textarea, summary, [tabindex], [role="alert"]) { scroll-margin-top: var(--kit-pin-h, 0px); }
+.kit-top { position: sticky; top: 0; z-index: 40; background: var(--white); }
+.kit-bar-goes .kit-top { top: calc(-1 * var(--kit-bar-h, 56px)); }
+/* the bar comes back while it holds the keyboard focus (kitPinHold in ui/shell.js), over the page, which does not move */
+.kit-bar-held .kit-top { top: 0; }
+@media (max-width: 599px) {
+  .kit-tabs { column-gap: 20px; padding: 0 16px; }
+  .kit-tab { min-height: var(--tap); }
+  .kit-top { top: calc(-1 * var(--kit-bar-h, 56px)); }
+  .kit-top .band { padding: 6px 16px; line-height: 1.35; }
+  .kit-top .band .lbl { margin-right: 8px; }
+}
+/* a narrow phone: seven Russian tabs (Performance) must still take two rows, not three */
+@media (max-width: 389px) { .kit-tabs { column-gap: 12px; } }
 
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 0 16px; background: var(--white); color: var(--navy); border: 1px solid var(--navy); font: 700 15px/1.2 var(--sans); cursor: pointer; text-decoration: none; }
@@ -54,8 +80,8 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 .btn.big { min-height: 52px; padding: 0 24px; font-size: 17px; }
 .btn:disabled, .btn[aria-disabled="true"] { background: var(--card); color: var(--slate); border-color: var(--mist); cursor: not-allowed; text-decoration: none; }
 
-/* Fields */
-input, select, textarea { width: 100%; min-height: var(--tap); padding: 8px 12px; background: var(--white); color: var(--navy-deep); border: 1px solid var(--sky); font: 15px/1.5 var(--sans); }
+/* Fields: a slate border, 5.9:1 on white, so an empty field is seen (guideline v4, section 2; sky was 2.4:1) */
+input, select, textarea { width: 100%; min-height: var(--tap); padding: 8px 12px; background: var(--white); color: var(--navy-deep); border: 1px solid var(--slate); font: 15px/1.5 var(--sans); }
 textarea { min-height: 96px; resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--slate); }
 input:disabled, select:disabled, textarea:disabled { background: var(--card); color: var(--slate); border-color: var(--mist); }
@@ -107,22 +133,12 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 120; max-width: calc(100% - 32px); padding: 12px 16px; background: var(--navy-deep); color: var(--white); font: 15px/1.5 var(--sans); }
 .toast.err { background: var(--white); color: var(--alert); border: 1px solid var(--alert); }
 
-/* ---- phone header (up to 599 px; guideline v2 section 4) ----
-   A tool adds .phone to its .top on a phone: the navy row scrolls away and the tabs stay pinned on one row that swipes
-   sideways. The burger's lines and the menu's slide are the kit's bar and menu (below). */
+/* the menu button's lines and the menu's slide */
 .menu-bars, .menu-bars::before, .menu-bars::after { display: block; width: 20px; height: 2px; background: var(--white); }
 .menu-bars { position: relative; }
 .menu-bars::before, .menu-bars::after { content: ""; position: absolute; left: 0; }
 .menu-bars::before { top: -6px; } .menu-bars::after { top: 6px; }
 @keyframes head-panel-in { from { transform: translateX(100%); } to { transform: none; } }
-.top.phone { top: -56px; }
-.top.phone .kit-head { flex-wrap: nowrap; height: 56px; min-height: 56px; padding: 0 8px 0 16px; gap: 10px; }
-.top.phone .kit-tool { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.top.phone .kit-tabs { flex-wrap: nowrap; gap: 0; padding: 0 6px; overflow-x: auto; scrollbar-width: none; }
-.top.phone .kit-tabs::-webkit-scrollbar { display: none; }
-.top.phone .kit-tab { padding: 0 10px; min-width: var(--tap); justify-content: center; flex: 0 0 auto; }
-.top.phone .band { padding: 6px 16px; line-height: 1.35; }
-.top.phone .band .lbl { margin-right: 8px; }
 
 /* ---- the top bar, the menu and the dialog (ui/shell.js: kitHeader; ui/dialog.js: kitDialog) ----
    One navy row, 56 px, never wraps: names are cut with an ellipsis. Phone (to 599 px): wordmark, short name, burger.
@@ -179,7 +195,7 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-shell-panel .kit-p-close:focus-visible { outline-offset: 2px; }
 .kit-p-lock { width: 100%; }
 /* the dialog: centred, 480 px; a sheet from the bottom at 720 px and under */
-.kit-dlg-wrap { position: fixed; inset: 0; z-index: 110; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.kit-dlg-wrap { position: fixed; inset: 0; z-index: 115; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .kit-dlg-scrim { position: absolute; inset: 0; background: rgba(0, 26, 74, .4); }
 .kit-dlg { position: relative; display: flex; flex-direction: column; width: 480px; max-width: 100%; max-height: 100%; background: #FFFFFF; color: #001A4A; border: 1px solid #D3DCE9; border-top: 2px solid #082966; }
 .kit-dlg:focus { outline: none; }
@@ -192,6 +208,11 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
   .kit-dlg-title { padding: 20px 16px 0; }
   .kit-dlg-body { padding: 0 16px; }
   .kit-dlg-actions { padding: 12px 16px 16px; }
+  /* the sheet's buttons are at the bottom, where a toast shows, and a tap on a toast presses what is under it: while a
+     dialog is open (kit-dlg-on on <html>, set by ui/layer.js) the toast is at the top, in the middle, as wide as its text.
+     !important: a tool's own place for it (an id in the selector, a style written on it) must not win here. */
+  .kit-dlg-on .toast { top: calc(12px + env(safe-area-inset-top, 0px)) !important; right: auto !important; bottom: auto !important; left: 50% !important; transform: translateX(-50%) !important;
+    width: max-content !important; max-width: calc(100% - 32px) !important; white-space: normal !important; overflow-wrap: break-word; }
 }
 .kit-calm { margin: 0; padding: 4px 0 8px; font: 15px/1.5 var(--sans); }
 /* the confirm (ui/confirm.js): Cancel left, the verb right; in the sheet the verb on top, full width, Cancel under it.
@@ -213,7 +234,7 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
    a choice is made. Written out in full, as the buttons above, for the pages that take this part of the kit only. */
 .kit-choice { display: block; margin: 4px 0 12px; }
 .kit-choice-lbl { display: block; margin: 0 0 4px; color: #5B6478; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; overflow-wrap: anywhere; }
-.kit-choice-sel { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; background-color: #FFFFFF; color: #001A4A; border: 1px solid #8FA8CC; border-radius: 0; font: 15px/1.5 var(--sans); }
+.kit-choice-sel { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; background-color: #FFFFFF; color: #001A4A; border: 1px solid #5B6478; border-radius: 0; font: 15px/1.5 var(--sans); }
 .kit-choice-sel:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
 .kit-confirm .kit-dlg-actions .btn:disabled, .kit-confirm .kit-dlg-actions .btn:disabled:hover { background: #EEF1F7; color: #5B6478; border-color: #D3DCE9; cursor: not-allowed; }
 .kit-confirm-note { padding: 0 0 8px; color: #5B6478; font: 13px/1.45 var(--sans); }
@@ -244,3 +265,41 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 @media (prefers-reduced-motion: reduce) { .kit-undo-rule { transition: none; } }
 @media (max-width: 599px) { .kit-undo { left: 8px; right: 8px; padding-left: 12px; gap: 8px; } }
 /* ---- end of the slice the CRM and the Catalogue take (the bar, the menu, the dialog, the confirm, the changes list, the undo bar) ---- */
+
+/* ---- the v4 look: frames, tables, the matrix, the sums box (guideline v4, sections 2 and 4) ----
+   Off until a page sets class="v4" on <html>, in the tool's own step: every rule starts with :where(.v4), which also adds
+   no weight, so a tool's own column widths and paddings keep winning as they do over .tbl above. Written out in full, with
+   the colours as they are, so that the CRM and the Catalogue can take this part alone (ui/README.md, "The v4 look").
+   The folding of a table is ui/fold.js. */
+/* a frame: every area that stands beside another. It is also the box a folding table is measured against (its inner width). */
+:where(.v4) .frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
+:where(.v4) .frame > .h2:first-child, :where(.v4) .frame .phead { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #D3DCE9; }
+:where(.v4) .frame .phead .h2 { margin: 0; }
+@media (max-width: 599px) { :where(.v4) .frame { padding: 12px; } }
+/* a table: filled head, every second row of each body tinted, a navy rule over the total row */
+:where(.v4) .tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
+:where(.v4) .tbl thead th { padding: 12px; background: #D3DCE9; color: #001A4A; border-bottom: 1px solid #8FA8CC; text-align: left; vertical-align: bottom; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+:where(.v4) .tbl tbody tr { height: 48px; }
+:where(.v4) .tbl tbody th[scope="row"], :where(.v4) .tbl td { padding: 12px; border-bottom: 1px solid #D3DCE9; vertical-align: middle; }
+:where(.v4) .tbl tbody th[scope="row"] { color: #001A4A; text-align: left; font-weight: 400; }
+:where(.v4) .tbl tbody tr:nth-child(even) { background: #EEF1F7; }
+:where(.v4) .tbl tbody tr:hover { background: #D3DCE9; }
+:where(.v4) .tbl tfoot th, :where(.v4) .tbl tfoot td { padding: 12px; color: #001A4A; border-top: 2px solid #082966; border-bottom: 0; text-align: left; font-weight: 700; }
+:where(.v4) .tbl th.r, :where(.v4) .tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
+/* a matrix (people against tools or months): column lines; a cell that does not apply (.nr) is hatched and blank in the
+   table, and says so in the folded block (its .w); one reading for a screen reader (.sr-only). The key under it shows both. */
+:where(.v4) .tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }
+:where(.v4) .tbl-matrix tr > :first-child { border-left: 0; }
+:where(.v4) .tbl td.nr, :where(.v4) .tbl-key .nr { background: repeating-linear-gradient(135deg, #EEF1F7 0 6px, #D3DCE9 6px 7px); color: #5B6478; }
+:where(.v4) .tbl td.nr .w { display: none; }
+:where(.v4) .tbl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
+:where(.v4) .tbl-key > span { display: inline-flex; align-items: center; gap: 6px; }
+:where(.v4) .tbl-key .nr { flex: none; width: 28px; height: 16px; border: 1px solid #D3DCE9; }
+/* the sums box under a table whose rows add up to an estimate: one line per sum, the main one (.main) bold */
+:where(.v4) .sums { margin: 12px 0 0; padding: 4px 16px; background: #EEF1F7; border-top: 3px solid #082966; }
+:where(.v4) .sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D3DCE9; color: #5B6478; font: 15px/1.4 var(--sans); }
+:where(.v4) .sums > div:last-child { border-bottom: 0; }
+:where(.v4) .sums dt, :where(.v4) .sums dd { margin: 0; }
+:where(.v4) .sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
+:where(.v4) .sums > .main { color: #001A4A; font-weight: 700; }
+/* ---- end of the v4 look ---- */

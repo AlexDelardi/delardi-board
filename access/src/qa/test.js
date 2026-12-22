@@ -211,6 +211,7 @@ async function shot(page, name, full) {
     await page.fill("#p-role", "Senior Sales Rep"); await page.fill("#p-rep", "Zz Nina N.");
     await page.click("#panel-save");
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Saved.");
+    await page.waitForFunction(() => /Senior Sales Rep/.test([...document.querySelectorAll(".person")].filter((n) => /Zz Nina New/.test(n.textContent)).map((n) => n.textContent).join()), null, { timeout: 3000 }).catch(() => 0);   // "Saved." comes before the fresh list is drawn; a list that never follows fails below
     const sent = callsOf("save_person").slice(-1)[0].person;
     check("panel: only the role, the rep name and Sells are sent", JSON.stringify(Object.keys(sent).sort()) === JSON.stringify(["person_id", "rep", "role", "sells"]) && sent.role === "Senior Sales Rep" && sent.sells === false);
     check("panel: saved, and the card behind follows", person("Zz Nina New").rep === "Zz Nina N." && /Senior Sales Rep/.test(await page.textContent('.person:has(.person-name:text-is("Zz Nina New"))')) && await page.isDisabled("#panel-save"));
@@ -379,6 +380,50 @@ async function shot(page, name, full) {
   });
 
   // U1-4: one's own new passcode. The box closes only on purpose; a lost or unreadable answer is said, never retried.
+  // An answer that comes while a dialog of the kit is open (6.2, GPT review P1, P2), by touch.
+  await run("late passcode", async () => {
+    const top = (page, sel) => page.evaluate((sel) => {
+      const b = document.querySelector(sel); if (!b) return "not there";
+      const r = b.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return b.closest("[inert]") ? "inert" : at === b || b.contains(at) ? "itself" : at ? at.id || at.className || at.tagName : "nothing"; }, sel);
+    const usable = (page) => page.evaluate(() => [...document.querySelectorAll("body > .modal-wrap, body > .kit-dlg-wrap, body > .panel-wrap, body > #app")].filter((n) => !n.inert).map((n) => n.id || n.className).join());
+    const help = async (page) => { await page.tap(".kit-burger"); await page.waitForSelector("#kit-menu"); await page.tap('[data-kit-key="help"]'); await page.waitForSelector(".kit-dlg"); };
+    const issue = async (page, name) => { await openCard(page, name); mock.delay.new_passcode = 1500; await page.tap("#pass-new"); await yes(page); await page.waitForSelector(CF, { state: "detached" }); await page.tap("#panel-close"); };
+    for (const vp of [{ width: 390, height: 844 }, { width: 1024, height: 768 }]) for (const over of ["Help", "the menu"]) {
+      const L = "late own passcode over " + over + " " + vp.width + ": ";
+      const { ctx, page, errors } = await setup(browser, vp, { touch: true });
+      await issue(page, "Zz Tessa Boss");
+      if (over === "Help") await help(page); else { await page.tap(".kit-burger"); await page.waitForSelector("#kit-menu"); }
+      await page.waitForSelector("#code-dialog"); delete mock.delay.new_passcode;
+      await page.waitForTimeout(100);
+      check(L + "the box is on top and its button can be pressed", (await top(page, "#code-ok")) === "itself" && (await top(page, "#code-out")) === "itself", [await top(page, "#code-ok"), await top(page, "#code-out")]);
+      check(L + "it is the one usable layer: " + over + " is gone, the page stays shut", (await usable(page)) === "code-dialog" && !(await page.$(".kit-dlg, #kit-menu")), await usable(page));
+      await page.evaluate(() => renderAll());
+      check(L + "a redraw behind it does not free the page", (await usable(page)) === "code-dialog", await usable(page));
+      const code = await page.textContent("#code-out");
+      check(L + "the passcode can be read", /^[a-z]+\d{4}$/.test(code) && !(await gates(page)).length, code);
+      await page.tap("#code-ok", { timeout: 2000 }).catch(() => {});
+      await page.waitForTimeout(100);
+      check(L + "its button hands over to the sign-in", (await gates(page)).join() === "access" && !(await page.$("#code-dialog")), await gates(page));
+      check(L + "no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+    // the box for another person, and "the answer was lost" for one's own: under Help until it is closed, then usable
+    for (const [name, who, id, press, lost] of [["another's passcode", "Zz Lena Lead", "code-dialog", "#code-ok", null], ["own answer lost", "Zz Tessa Boss", "pass-unknown", "#pass-unknown-ok", "garble"]]) {
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { touch: true });
+      if (lost) mock.lost.new_passcode = lost;
+      await issue(page, who); await help(page);
+      await page.waitForSelector("#" + id, { state: "attached" }); delete mock.delay.new_passcode; await page.waitForTimeout(100);
+      check("late box, " + name + ": Help stays on top, the one usable layer", (await usable(page)) === "kit-dlg-wrap" && (await top(page, ".kit-dlg .btn")) === "itself", [await usable(page), await top(page, ".kit-dlg .btn")]);
+      await page.tap(".kit-dlg .btn"); await page.waitForSelector(".kit-dlg", { state: "detached" });
+      check("late box, " + name + ": Help closed, its button works", (await top(page, press)) === "itself", await top(page, press));
+      if (lost) check("late box, " + name + ": the focus is on its button", await page.waitForFunction((s) => document.activeElement === document.querySelector(s), press, { timeout: 1000 }).then(() => true, () => false));   // a frame after Help is gone (kitDlgAfter's timer)
+      await page.tap(press); await page.waitForSelector("#" + id, { state: "detached" });
+      check("late box, " + name + ": no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+  });
+
   await run("own passcode box", async () => {
     const OWN_CF = { en: "Your current passcode stops working at once and you are signed out everywhere. Note the new one before you close the next box.",
       ru: "Ваш текущий код сразу перестанет работать, и вы выйдете из системы везде. Запишите новый код, прежде чем закрыть следующее окно." };

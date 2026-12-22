@@ -1542,7 +1542,8 @@ function sinkProxy() {
     // an unknown piece, and an address that is no piece at all
     const missing = "00000000-0000-4000-8000-999999999999";
     await page.evaluate((m) => { location.hash = "#/piece/" + m; }, missing);
-    await page.waitForSelector("#pc-heading");
+    // #pc-heading is there while the answer is on its way too ("Piece", "Loading…"): the answer itself is waited for
+    await page.waitForFunction((m) => S.pc && S.pc.id === m && S.pc.missing && document.querySelector("#pc-heading"), missing);
     check("unknown: «This piece was not found.» with Back, nothing else", norm(await page.textContent("#pc-heading")) === "This piece was not found." && !!(await page.$("#piece-back"))
       && !(await page.$("#pc-facts")) && !(await page.$("#pc-editor-switch")) && !(await page.$("#piece-page [role=alert]")));
     check("unknown: the heading has the focus", await page.evaluate(() => document.activeElement === document.querySelector("#pc-heading")));
@@ -3882,7 +3883,18 @@ function sinkProxy() {
       check(L + ": the header is one navy row of 56 px with a menu button", !!(await page.$("header.kit-head .kit-burger")) && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56);
       check(L + ": the bar holds the wordmark, the short name and the burger only", (await barParts(page)) === "brand,title,burger" && (await barTitle(page)) === "Inventory", await barParts(page));
       check(L + ": tools, language and lock are not in the bar", !(await page.$(".kit-head .kit-lang")) && !(await page.$(".kit-head .kit-tool-wrap")) && !(await page.isVisible(".kit-head [data-part=lock]")));
-      check(L + ": the tabs and the Training switch are on one row", (await page.$eval(".kit-tabs", (n) => Math.round(n.getBoundingClientRect().height))) <= 50 && !!(await page.$(".kit-tabs #train-toggle")));
+      // the Training switch, 44 px, whole on the screen. Off: a row of its own right after the pinned block. On: the same row
+      // inside the pinned block, under the tabs, so that what is pinned says it. The band comes after the block in both.
+      const trainRow = () => page.evaluate(() => { const n = document.querySelector(".kit-tabs"), b = document.querySelector("#train-toggle"), r = b.getBoundingClientRect(), tb = document.querySelector("#train-band");
+        const ts = [...n.querySelectorAll(".kit-tab")].map((t) => t.getBoundingClientRect());
+        return { nav: Math.round(n.getBoundingClientRect().height), oneRow: ts.every((t) => t.top === ts[0].top && t.left >= 0 && t.right <= innerWidth && t.width >= 44 && t.height >= 44) && n.scrollWidth <= n.clientWidth && getComputedStyle(n).overflowX === "visible",
+          own: b.parentElement.id === "train-bar" && document.querySelectorAll("#train-toggle, #train-bar").length === 2 && (S.training
+            ? b.parentElement.previousElementSibling === n && !!tb && tb.previousElementSibling === n.closest(".kit-top")
+            : !b.closest(".kit-top") && !tb && b.parentElement.previousElementSibling === document.querySelector("#app > .kit-top")),
+          whole: r.height >= 44 && r.width >= 44 && r.left >= 0 && r.right <= innerWidth }; });
+      const trainOk = (g) => g.nav <= 46 && g.oneRow && g.own && g.whole;
+      let tg = await trainRow();
+      check(L + ": the tabs are one row, the Training switch has its own row under the pinned part", trainOk(tg), JSON.stringify(tg));
       check(L + ": Pieces does not scroll sideways", await noH());
       check(L + ": nothing on Pieces is cut off at the right", (await cut()).length === 0, (await cut()).join(" | "));
       check(L + ": everything to tap on Pieces is 44 px", (await small(TAPS)).length === 0, (await small(TAPS)).join());
@@ -3915,7 +3927,7 @@ function sinkProxy() {
       await page.fill("#f-q", ""); await settled(page);
       // pinned part
       const pin = await page.evaluate(() => { window.scrollTo(0, 500); const t = document.querySelector("#app > .top").getBoundingClientRect(); const o = [Math.round(Math.max(0, t.bottom)), window.innerHeight, window.scrollY, document.querySelector(".kit-head").getBoundingClientRect().bottom]; window.scrollTo(0, 0); return o; });
-      check(L + ": scrolled, only the tab row stays pinned", pin[2] > 0 && pin[0] >= 44 && pin[0] <= pin[1] * 0.15 && pin[3] <= 1, pin.join());
+      check(L + ": scrolled, only the tab row stays pinned", pin[2] > 0 && pin[0] >= 44 && pin[0] <= 46 && pin[3] <= 1, pin.join());
       // a piece
       await page.click("#rows tr.prow td.ref"); await page.waitForSelector("#pc-title");
       // one step, with its own lookup: the page is redrawn when the piece's details arrive, and a handle taken a moment earlier would be measured detached
@@ -3936,7 +3948,8 @@ function sinkProxy() {
       }
       // Russian, and Training (one more filter, one more column)
       await chooseLang(page, "ru"); await page.waitForTimeout(250);
-      check(L + " RU: the header is still one row of 56 px, the tabs one row", !(await page.$("#kit-menu")) && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56 && (await page.$eval(".kit-tabs", (n) => Math.round(n.getBoundingClientRect().height))) <= 50);
+      tg = await trainRow();
+      check(L + " RU: the header is still one row of 56 px, the tabs one row, the Training switch under them", !(await page.$("#kit-menu")) && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56 && trainOk(tg), JSON.stringify(tg));
       for (const [hash, name] of [["#/import", "Import"], ["#/review", "Review"], ["#/pieces", "Pieces"]]) {
         await page.evaluate((x) => { location.hash = x; }, hash); await page.waitForTimeout(350);
         check(L + " RU: " + name + " does not scroll sideways", await noH());
@@ -3945,12 +3958,36 @@ function sinkProxy() {
       }
       await settled(page);
       await shot(page, "p04-ru-pieces-" + w);
-      await page.click("#train-toggle"); await page.waitForSelector("#train-band"); await settled(page);
+      await page.focus("#train-toggle"); await page.keyboard.press("Enter"); await page.waitForSelector("#train-band"); await settled(page);
+      tg = await trainRow();
+      check(L + " RU Training: the pressed switch keeps its row, now in the pinned part under the tabs, the band after it, and the focus", trainOk(tg) && await page.evaluate(() => document.activeElement.id === "train-toggle" && document.activeElement.getAttribute("aria-pressed") === "true"), JSON.stringify(tg));
       check(L + " RU Training: Pieces does not scroll sideways, nothing cut off", await noH() && (await cut()).length === 0, (await cut()).join(" | "));
       check(L + " RU Training: everything to tap is 44 px", (await small(TAPS)).length === 0, (await small(TAPS)).join());
-      const pinT = await page.evaluate(() => { window.scrollTo(0, 500); const t = document.querySelector("#app > .top").getBoundingClientRect(); const o = [Math.round(Math.max(0, t.bottom)), window.innerHeight, window.scrollY]; window.scrollTo(0, 0); return o; });
-      check(L + " RU Training: the pinned part stays under 20% of the screen", pinT[2] > 0 && pinT[0] <= pinT[1] * 0.2, pinT.join());
+      const pinned = () => page.evaluate(() => { window.scrollTo(0, 500); const t = document.querySelector("#app > .top").getBoundingClientRect(), b = document.querySelector("#train-toggle"), r = b.getBoundingClientRect();
+        const o = { bottom: t.bottom, y: window.scrollY, pressed: b.getAttribute("aria-pressed"), top: r.top, end: r.bottom, h: r.height, hit: r.top >= 0 && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b, pin: parseFloat(document.documentElement.style.getPropertyValue("--kit-pin-h")) }; window.scrollTo(0, 0); return o; });
+      const pinOn = (p) => p.y > 0 && p.bottom <= 90 && p.pressed === "true" && p.top >= 44 && p.end <= p.bottom && p.h >= 44 && p.hit && Math.abs(p.pin - p.bottom - 8) <= 1;
+      let pinT = await pinned();
+      check(L + " RU Training: scrolled, the tabs and the pressed switch stay, within 90 px, and the room above a focused control follows", pinOn(pinT), JSON.stringify(pinT));
+      await chooseLang(page, "en"); await page.waitForTimeout(250);
+      pinT = await pinned();
+      check(L + " EN Training: the same", pinOn(pinT), JSON.stringify(pinT));
+      await chooseLang(page, "ru"); await page.waitForTimeout(250);
       await shot(page, "p05-ru-training-" + w);
+      await page.click("#train-toggle"); await page.waitForFunction(() => !S.training && !document.querySelector("#train-band")); await settled(page);
+      tg = await trainRow(); pinT = await pinned();
+      check(L + " RU: switched off, the switch is back in its row that scrolls away", tg.own && tg.whole && pinT.bottom <= 90 && pinT.end <= pinT.bottom && !pinT.hit, JSON.stringify([tg, pinT]));
+      // long tabs: counts of two and three digits. Two rows at most, and within 90 px pinned, in both languages
+      for (const lang of ["en", "ru"]) for (const [rv, df] of [[12, 34], [99, 100], [128, 999]]) {
+        await chooseLang(page, lang); await page.waitForTimeout(150);
+        const tabs = await page.evaluate(([rv, df]) => { S.reviewCount = rv; S.diffCount = df; redrawHeader(); const ts = [...document.querySelectorAll(".kit-tab")].map((t) => t.getBoundingClientRect());
+          return { text: document.querySelector(".kit-tabs").textContent, rows: new Set(ts.map((r) => Math.round(r.top))).size, in: ts.every((r) => r.left >= 0 && r.right <= innerWidth), last: ts.length }; }, [rv, df]);
+        const p = await pinned();
+        check(L + " " + lang.toUpperCase() + ": the tabs with counts of " + rv + " and " + df + " take two rows at most, 90 px pinned", tabs.last === 4 && tabs.text.includes("(" + rv + ")") && tabs.text.includes("(" + df + ")") && tabs.rows <= 2 && tabs.in && p.y > 0 && p.bottom <= 90, JSON.stringify([tabs, p.bottom]));
+      }
+      // with the same counts, Training on: only Pieces is left, so the switch under it always fits
+      await page.evaluate(() => document.querySelector("#train-toggle").click()); await page.waitForSelector("#train-band"); await settled(page);
+      const one = await page.$$eval(".kit-tab", (ns) => ns.length); pinT = await pinned();
+      check(L + " RU Training: Pieces is the only tab, whatever the counts were", one === 1 && pinOn(pinT), JSON.stringify([one, pinT]));
       check(L + ": no script errors", errors.length === 0, errors.join());
       await ctx.close();
     });
@@ -3962,6 +3999,7 @@ function sinkProxy() {
     await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(200);
     check("phone turned: the full bar comes back, the burger stays, one menu still open", (await barParts(page)) === "brand,rule,title,lock,burger" && (await barTitle(page)) === "Inventory Management" &&
       (await page.$$("#kit-menu")).length === 1, await barParts(page));
+    check("phone turned: the Training switch is back in the tab row, once", await page.evaluate(() => !!document.querySelector(".kit-tabs-side #train-toggle") && !document.querySelector("#train-bar") && document.querySelectorAll("#train-toggle").length === 1));
     check("phone turned: the list is still there", (await rowCount(page)) > 0);
     check("phone turned: no script errors", errors.length === 0, errors.join());
     await ctx.close();

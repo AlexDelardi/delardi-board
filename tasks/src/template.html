@@ -26,10 +26,7 @@ a { color: inherit; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ------------------------------------------------------------------ header */
-.top { position: sticky; top: 0; z-index: 40; background: var(--white); }
-.top .kit-tabs { overflow-x: auto; }
-.top .kit-tab { white-space: nowrap; }
-.top .kit-tab:focus-visible { outline-offset: -2px; }
+/* the pinned block (.kit-top), the tab row and its wrapping are the kit's (ui/kit.css) */
 
 /* ----------------------------------------------------------------- buttons */
 .btn { min-width: var(--tap); white-space: nowrap; }
@@ -48,8 +45,6 @@ main { padding: 24px 24px 96px; }
 /* The page is tinted and each task is a white card on it, so a task reads as one thing and the lists do not melt into
    the page. A card's left edge says what matters most about it: late, high priority, or neither. */
 body { background: var(--card); }
-.kit-tabs { background: var(--white); }
-.top .kit-tab { min-width: var(--tap); justify-content: center; }
 /* the seasonal mark keeps to its corner: the head's button stops short of it */
 .screen.in-season > .screen-head { padding-right: 150px; min-height: 48px; }
 @media (max-width: 599px) { .screen.in-season > .screen-head { padding-right: 0; } .screen.in-season > .screen-head .title { padding-right: 56px; } }
@@ -77,7 +72,6 @@ body { background: var(--card); }
 .seg .btn { min-height: var(--tap); padding: 0 14px; font-size: 13px; font-weight: 700; }
 .seg .btn + .btn { margin-left: -1px; }
 .seg .btn[aria-pressed="true"] { position: relative; background: var(--navy); border-color: var(--navy); color: #fff; }
-.kit-tabs .kit-spacer { flex: 1 1 auto; }
 .ribbon-switch { padding: 4px 0; }
 /* the Team screen */
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 0 0 16px; }
@@ -183,7 +177,7 @@ body:has(#task-panel) .toast { left: 16px; right: auto; transform: none; max-wid
 @media (max-width: 599px) { .screen.in-season > .title { padding-right: 48px; min-height: 0; } .season-mark { top: 0; } }
 @media print { .season-mark { display: none; } }
 /* ------------------------------------------------------------ phone (up to 599 px)
-   One slim navy row with a menu button; the tabs on one row that swipes sideways and stays pinned; the period picker
+   One slim navy row with a menu button; the tabs stay pinned; the period picker
    under them, scrolling away with the page; tables keep their first column; charts are drawn at the phone's width. */
 .period-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 16px; border-bottom: 1px solid var(--mist); background: var(--white); }
 .period-bar .cur-switch { margin-right: 0; flex: 0 0 auto; }

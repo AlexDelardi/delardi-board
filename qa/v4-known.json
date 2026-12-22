@@ -1,0 +1,222 @@
+{
+ "about": "Findings of qa/v4-shell.cjs in the content of today's tools, waiting for each tool's own step. Written by node qa/v4-shell.cjs --update-known. element: \"states sizes\" (* = every ordinary screen; sizes P to 599, S 600-720, T 721-899, L 900-1099, D 1100-1499, W from 1500; /en or /ru = in that language only). targets: then \" = width×height\", the smallest the control was drawn, in px; it fails when it gets more than 2 px smaller. done: true switches the tool to v4: its list must then be empty.",
+ "tools": {
+  "registry": {
+   "step": "V3",
+   "done": false,
+   "known": {
+    "boxScroll": {
+     "div#tk-body div.tk-scroll": "tickets LDW"
+    },
+    "spill": {
+     "table#tk-list tbody tr.tk-row td.tk-client>table#tk-list tbody tr.tk-row td.tk-client": "tickets PLDW",
+     "table#tk-list tbody tr.tk-row td.tk-items>table#tk-list tbody tr.tk-row td.tk-items": "tickets LDW"
+    },
+    "mixedFrame": {
+     "div#screen-receipt": "receipt LDW",
+     "section#screen-pay div.pay-layout": "pay LDW",
+     "section#screen-review div.rv-layout": "refused LDW"
+    },
+    "targets": {
+     "tbody tr.tk-row td.tk-numcell a.tk-no": "tickets PSTLDW = 73.5×17"
+    }
+   }
+  },
+  "inventory": {
+   "step": "V2",
+   "done": false,
+   "known": {
+    "boxScroll": {
+     "details#imp-guide div.table-wrap": "import P",
+     "section#screen-pieces div.tbl-wrap": "pieces,training P"
+    },
+    "mixedFrame": {
+     "section#piece-page div.pc-body div.pc-cols": "piece-edit LDW"
+    },
+    "targets": {
+     "input#df-all[checkbox]": "colibri STLDW = 20×20",
+     "input#imp-file[file]": "import PSTLDW = 26×44",
+     "tabs button#train-toggle": "* STLDW = 82.1×36",
+     "tbody#df-rows tr.drow td.dc input[checkbox]": "colibri PSTLDW = 20×20",
+     "tr#list-head th div.th-in button.th-filter": "pieces,training STLDW = 22×44",
+     "tr#list-head th div.th-in button.th-sort": "training STL = 35.7×44",
+     "tr#list-head th.r div.th-in button.th-sort": "training STL = 33.3×44"
+    }
+   }
+  },
+  "crm": {
+   "step": "V4a",
+   "done": false,
+   "known": {
+    "boxScroll": {
+     "div#cockpit-host div.ck-grid section.icard.ck-card div.tbl-scroll": "cockpit PSLD; cockpit T/ru",
+     "div#cockpit-host div.ck-grid section.icard.ck-card.ck-wide div.tbl-scroll": "cockpit PS; cockpit T/ru",
+     "div#quick-host div.qchips": "clients PS",
+     "div.ins-body div.ins-grid section.icard.bd-card div.tbl-scroll.stacked": "insights L; insights D/ru",
+     "div.ins-body div.ins-grid section.icard.wide div.tbl-scroll.stacked": "insights T; insights L/ru",
+     "div.ins-grid section.icard details.numbers div.tbl-scroll.stacked": "insights L/ru"
+    },
+    "spill": {
+     "div#list-host div.panel": "clients T; clients L/ru",
+     "div#list-host div.panel>div#list-host div.panel table.clients": "clients T; clients L/ru",
+     "section#drawer[tab=cleanup] div.card-tabs button.card-tab[tab=purchases]>section#drawer[tab=cleanup] div.card-tabs button.card-tab[tab=purchases]": "client-cleanup P/ru",
+     "table.heatgrid tfoot tr th>table.heatgrid tfoot tr th": "insights PS",
+     "table.heatgrid thead tr th>table.heatgrid thead tr th": "insights PS"
+    },
+    "targets": {
+     "div#card-panel section.drawer-section div.qchips.pchips button.qchip": "client-purchases TLDW = 60.8×28.9",
+     "div#card-panel section.drawer-section.dups button.btn.sm.subtle": "client-cleanup TLDW = 190.3×30.8",
+     "div#card-panel section.drawer-section.review div.actions button.btn.subtle[act=set-aside]": "client-cleanup TLDW = 97.8×36.3",
+     "div#ins-host div.ins-bar div.seg-ctl button~1": "insights TLDW = 132.6×33.5",
+     "div#ins-host div.ins-bar div.seg-ctl button~2": "insights TLDW = 175.3×33.5",
+     "div#quick-host div.qchips button.qchip": "clients TLDW = 91.5×28.9",
+     "div#toolbar button.btn.filters-toggle": "clients TLDW = 84.9×36",
+     "div#toolbar div.add-field button.btn.export-btn[act=export]": "clients TLDW = 114.4×36.3",
+     "div#toolbar div.add-field button.btn.primary.add-client[act=add-client]": "clients TLDW = 118.3×36.3",
+     "div#toolbar label.field.search input[search]": "clients TLDW = 215×36",
+     "div.ins-grid section.icard details.numbers summary": "insights TLDW = 115.6×18.8",
+     "section#drawer[tab=cleanup] div.card-tabs button.card-tab[tab=overview]": "client-cleanup P/ru = 43×48",
+     "section#drawer[tab=history] div.card-tabs button.card-tab[tab=overview]": "client-history P/ru = 43.5×48",
+     "section#drawer[tab=purchases] div.card-tabs button.card-tab[tab=overview]": "client-purchases P/ru = 43.3×48",
+     "section.icard div.bd-get div.bd-get-row button.btn[act=export-birthdays]": "insights TLDW = 126.8×36.3",
+     "section.icard div.cols div.plot button.col": "insights PSLD = 23.7×169",
+     "section.icard div.cols div.plot button.col.em": "insights PSLD = 23.7×169",
+     "select#bd-month": "insights TLDW = 251.7×34",
+     "tr th div.th-in button.th-filter": "clients TLDW = 15.5×20",
+     "tr th div.th-in button.th-sort": "clients TLDW = 56.9×20.5",
+     "tr th.col-abc div.th-in button.th-filter": "clients TLDW = 15.5×20",
+     "tr th.col-abc div.th-in button.th-sort": "clients TLDW = 38.9×20.5",
+     "tr th.col-contact.num div.th-in button.th-sort": "clients DW = 106.1×20.5",
+     "tr th.col-last.num div.th-in button.th-sort": "clients LDW = 112.9×20.5",
+     "tr th.col-life div.th-in button.th-filter": "clients TLDW = 15.5×20",
+     "tr th.col-life div.th-in button.th-sort": "clients TLDW = 77.8×20.5",
+     "tr th.col-owner div.th-in button.th-filter": "clients TLDW = 15.5×20",
+     "tr th.col-owner div.th-in button.th-sort": "clients TLDW = 58.3×20.5",
+     "tr th.col-seg div.th-in button.th-filter": "clients DW = 15.5×20",
+     "tr th.col-seg div.th-in button.th-sort": "clients DW = 71.2×20.5",
+     "tr th.col-sp.num.sorted div.th-in button.th-sort": "clients TLDW = 111.6×20.5",
+     "ul.lines.missed-list li div.actions.mact button.btn.sm": "client-purchases TLDW = 86.3×30.8",
+     "ul.lines.missed-list li div.actions.mact button.btn.sm.subtle": "client-purchases TLDW = 54×30.8"
+    },
+    "textSize": {
+     "div#toolbar button.btn.filters-toggle.m::after": "clients PS",
+     "div#toolbar button.btn.filters-toggle::after": "clients TLDW",
+     "li div.amt span.chip span.glyph": "client-purchases TLDW",
+     "tbody tr.soon td.w div.bd::before": "cockpit,insights PSTLDW",
+     "td.col-ref div.ref span.chip.dashed span.glyph": "clients TLDW",
+     "td.col-ref div.ref span.chip.dnc span.glyph": "clients TLDW"
+    }
+   }
+  },
+  "catalogue": {
+   "step": "V2",
+   "done": false,
+   "known": {
+    "mixedFrame": {
+     "main#main section.mp-top": "model,client-model TLDW"
+    },
+    "targets": {
+     "article.panel.rep div.rep-f span.rep-actions button.btn.sm": "reports PSTLDW = 92.5×34",
+     "article.panel.rep div.rep-f span.rep-actions button.btn.sm.primary": "reports PSTLDW = 57.9×34",
+     "div#layer div.sheet header button.btn": "filters PSTLDW = 68.2×40",
+     "div#sel-list div.sel-row div.sel-main a.nm": "selection PSTLDW = 222×21.3",
+     "div#sel-list div.sel-row div.sel-side button.btn.sm.sel-remove": "selection PSTLDW = 69.1×34",
+     "div.facet-groups div.grp div.chiprow button.chip": "filters PSTLDW = 58.4×36",
+     "div.facet-groups div.grp div.chiprow button.chip~1": "filters PSTLDW = 97.3×36",
+     "div.facet-groups div.grp div.chiprow button.chip~2": "filters PSTLDW = 75.5×36",
+     "div.facet-groups div.grp div.chiprow button.chip~3": "filters PSTLDW = 92.1×36",
+     "div.fact dd span.val a.fact-link": "model,client-model PSTLDW = 30.1×17",
+     "div.fact dd span.val a.fact-link~1": "model,client-model PSTLDW = 65.2×17",
+     "div.fact dd span.val a.fact-link~2": "model,client-model PSTLDW = 51.2×17",
+     "div.phone-only div.grp div.chiprow button.chip": "filters PS = 82.1×36",
+     "div.reports article.panel.rep div.rep-h a.rep-model": "reports PSTLDW = 186.2×25.5",
+     "div.scroll div.grp div.range input~1": "filters PSTLDW = 148.3×40",
+     "div.scroll div.grp div.range input~2": "filters PSTLDW = 148.3×40",
+     "div.sel-row div.sel-side label.sel-disc input": "selection PSTLDW = 64×36",
+     "div.sheet div.scroll div.grp label.check": "filters PSTLDW = 320×40",
+     "div.top div.client-band button.btn.sm": "client-start,client-list,client-model PSTLDW = 61.4×34",
+     "dl div.spec dd a": "model PSTLDW = 88.4×17",
+     "input#q-list[search]": "list,client-list PSTLDW = 278.6×40",
+     "input#sel-disc-all": "selection PSTLDW = 64×36",
+     "main#main button.mp-back": "model,client-model PSTLDW = 55.6×32.3",
+     "main#main details.panel.owner summary": "model PSTLDW = 302×25.5",
+     "main#main div.cards div.card-wrap button.pick": "start,list,model,client-start,client-list,client-model PSTLDW = 36×36",
+     "main#main div.chiprow a.chip": "collections PSTLDW = 80.8×36",
+     "main#main div.count-line div.pills button.chip": "list,client-list PSTLDW = 84.3×30",
+     "main#main div.hero p a.chip.reports-link": "start PSTLDW = 154.6×36",
+     "main#main div.listbar button.btn": "list,client-list PSTLDW = 117.6×40",
+     "main#main div.listbar div.seg button~1": "list,client-list PSTLDW = 43.9×38",
+     "main#main div.listbar div.seg button~2": "list,client-list PSTLDW = 78×38",
+     "main#main div.listbar select.btn.hide-phone": "list,client-list TLDW = 158×40",
+     "main#main div.more button.btn": "list,client-list PSTLDW = 104×40",
+     "main#main div.section-h a": "start,client-start PSTLDW = 40.8×27.5",
+     "main#main div.seg a.segbtn~1": "reports PSTLDW = 66.4×38",
+     "main#main div.seg a.segbtn~2": "reports PSTLDW = 66.5×38",
+     "main#main div.seg a.segbtn~3": "reports PSTLDW = 87.6×38",
+     "main#main div.sel-actions button.btn.primary": "selection PSTLDW = 165.3×40",
+     "main#main div.sel-actions button.btn~1": "selection PSTLDW = 179.9×40",
+     "main#main div.sel-actions button.btn~2": "selection PSTLDW = 138.3×40",
+     "main#main div.sel-actions button.btn~3": "selection PSTLDW = 156.4×40",
+     "main#main div.sel-actions button.linkbtn": "selection PSTLDW = 114.9×27.5",
+     "main#main form.bigsearch button.go": "start,client-start PSTLDW = 69.6×36",
+     "main#main nav.crumbs a": "brands,categories,collections,list,selection,reports,client-list PSTLDW = 36.4×19.5",
+     "main#main nav.crumbs a~1": "model,client-model PSTLDW = 36.4×19.5",
+     "main#main nav.crumbs a~2": "model,client-model PSTLDW = 42.8×19.5",
+     "main#main nav.crumbs a~3": "model,client-model PSTLDW = 33.6×19.5",
+     "section.mp-top div.mp-info div.mp-actions button.btn.pick-page": "model,client-model PSTLDW = 158.4×40",
+     "section.mp-top div.mp-info div.mp-actions button.btn.report-btn": "model PSTLDW = 151.8×40"
+    }
+   }
+  },
+  "tasks": {
+   "step": "V5",
+   "done": false,
+   "known": {}
+  },
+  "performance": {
+   "step": "V4b",
+   "done": false,
+   "known": {
+    "boxScroll": {
+     "article#mgr-card-N div.table-wrap": "managers ST/ru",
+     "section#screen-brands div.table-wrap~1": "brands P",
+     "section#screen-brands div.table-wrap~2": "brands P",
+     "section#screen-incentive div.table-wrap": "incentive LD",
+     "section#screen-month div.table-wrap": "month PS; month TL/ru",
+     "section#screen-year div.table-wrap": "year PSL"
+    },
+    "targets": {
+     "a#ws-to-month": "rules PSTLDW = 144.6×16",
+     "div#arr-chart-months svg g.bar": "brands PSLD = 24.6×162.5",
+     "div#trend-chart svg g.bar": "month PS = 22.7×132",
+     "div#trend-chart svg g.bar.cur": "month PS = 22.8×132",
+     "div#yr-chart-atv svg g.bar": "year PSLD = 24.6×162.5",
+     "div#yr-chart-cum svg g.bar": "year P = 24.6×162.5",
+     "div#yr-chart-net svg g.bar": "year P = 24.6×162.5",
+     "div#yr-chart-tickets svg g.bar": "year PSLD = 24.6×162.5",
+     "tbody tr td.r button.btn.tk-correct": "month STLDW = 66.1×36",
+     "tbody tr th a": "year PSTLDW = 27.2×15"
+    }
+   }
+  },
+  "access": {
+   "step": "V5",
+   "done": false,
+   "known": {
+    "boxScroll": {
+     "section#screen-devices div.table-wrap": "devices PST",
+     "section#screen-logins div.table-wrap~1": "logins PSTL"
+    },
+    "targets": {
+     "td span.dev-first span.dev-namebox button.btn.subtle.dev-edit": "devices PSTLDW = 44×24",
+     "td span.dev-first span.dev-namebox button.btn.subtle.dev-name": "devices PSTLDW = 25×24"
+    }
+   }
+  },
+  "home": {
+   "step": "V5",
+   "done": false,
+   "known": {}
+  }
+ }
+}

@@ -2,7 +2,7 @@
 #   ui/examples/shell.html    the top bar, menu and dialog (ui/shell.js, ui/dialog.js); checked by qa/shell.cjs
 #   ui/examples/actions.html  the confirm, the undo bar, unsaved typing (ui/confirm.js, undo.js, unsaved.js);
 #                             checked by qa/actions.cjs
-# The kit is inlined as the tools' builds do it (kit.css into the <style>; hub.js, registry.js, dialog.js,
+# The kit is inlined as the tools' builds do it (kit.css into the <style>; hub.js, registry.js, layer.js, dialog.js,
 # confirm.js, undo.js, unsaved.js, shell.js ahead of the page's own script) and the comments are taken out (ui/strip_comments.py).
 # Run from anywhere: python3 ui/build_examples.py
 #
@@ -156,8 +156,10 @@ DEMO = r'''
 '''
 
 SHELL_BODY = '''<div id="app">
+<div class="top kit-top">
 <header id="bar" class="kit-head"></header>
 <nav class="kit-tabs" id="tabs"></nav>
+</div>
 <main class="demo"><h1 class="title" id="demo-title"></h1><p id="demo-text"></p></main>
 </div>'''
 
@@ -360,7 +362,7 @@ ACTIONS = r'''
 '''
 
 # the kit, in the order every build inlines it
-KIT = ['hub.js', 'registry.js', 'dialog.js', 'confirm.js', 'undo.js', 'unsaved.js', 'back.js', 'shell.js']
+KIT = ['hub.js', 'registry.js', 'layer.js', 'dialog.js', 'confirm.js', 'undo.js', 'unsaved.js', 'back.js', 'shell.js']
 
 PAGES = {
     'shell.html': ('Delardi kit: bar, menu and dialog', SHELL_BODY, DEMO, KIT, ''),
