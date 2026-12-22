@@ -1,6 +1,8 @@
 // The tool assertion sets of guideline v4, section 8 (wave 6, slice 6.1, task 6.1-5; qa/lib/v4checks.cjs TOOL_SETS),
 // proved on small invented copies of the R15 screens under qa/fixtures/v4/. Live tools are not checked here: each set
-// is switched off until its own step (V2 to V5), and this suite gives the step flag explicitly, for the proof only.
+// is switched off until its own step (V2 to V5), and this suite gives the step flag explicitly, for the proof only. From
+// its step a tool's sets run on the real page in qa/v4-shell.cjs, which also proves, on changed copies, the assertions
+// that have no fixture here (the Catalogue's scope row and client view, Inventory's row groups).
 //  1. Every set refuses to run without the step flag, and with a flag before its step; it runs with its own step.
 //  2. The sets proved now pass on their fixtures, in English and Russian, on both sides of each width they name:
 //     Catalogue column counts, and the Access fold points (People and Rights 720, Devices 1000, Logins 900 and 520 on
@@ -26,9 +28,9 @@ const data = (set, id) => V4.TOOL_SETS[set].assertions.find(a => a.id === id).da
 const LOGINS = data('accessLogins', 'folds');
 
 // The fixtures, what they are expected to hold, the widths they are run at (both sides of each width the set names,
-// and a phone, a tablet and a desktop), and the broken copies: each breaks one assertion at the widths given.
+// and a phone, a tablet and a desktop), the assertions the fixture is for (only; none named: all), and the broken copies: each breaks one assertion at the widths given.
 const CASES = [
-  { set: 'catalogue', page: FIX + 'catalogue.html', exp: { catalogue: { grid: '.grid', item: '.grid > .card' } },
+  { set: 'catalogue', only: ['columns'], page: FIX + 'catalogue.html', exp: { catalogue: { grid: '.grid', item: '.grid > .card' } },
     widths: [360, 390, 599, 600, 768, 999, 1000, 1099, 1100, 1101, 1280, 1499, 1500, 1849, 1850, 1920],
     broken: [
       { assertion: 'columns', fault: '3 columns at 1100 (the 4-column rule starts at 1101)', edit: swap('@media (min-width:1100px)', '@media (min-width:1101px)'), widths: [1100] },
@@ -130,7 +132,7 @@ async function main() {
         await page.goto(S.BASE + j.c.page + (j.lang === 'ru' ? '?lang=ru' : ''));
         await page.waitForSelector('main *');
         // the step flag, given explicitly: this is the proof on a fixture, not a live tool
-        j.res = await V4.runToolSet(j.c.set, page, j.c.exp, { step: V4.TOOL_SETS[j.c.set].step, allowNotProved: true });
+        j.res = await V4.runToolSet(j.c.set, page, j.c.exp, { step: V4.TOOL_SETS[j.c.set].step, allowNotProved: true, only: j.c.only });
       } catch (e) { j.res = { findings: [{ check: j.c.set, selector: '-', detail: 'did not run to the end: ' + e.message.split('\n')[0] }], notProved: [] }; }
       j.errors = errors;
       await ctx.close();
@@ -201,7 +203,7 @@ async function main() {
       msgs.slice(0, 4).forEach(m => console.log('       ' + m));
     }
   }
-  console.log('v4-tools: ' + Object.keys(V4.TOOL_SETS).length + ' tool sets (' + CASES.length + ' with proved assertions), ' + total + ' views in ' + Math.round((Date.now() - t0) / 1000) + ' s');
+  console.log('v4-tools: ' + Object.keys(V4.TOOL_SETS).length + ' tool sets (' + CASES.length + ' with a fixture here), ' + total + ' views in ' + Math.round((Date.now() - t0) / 1000) + ' s');
   console.log(pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 }

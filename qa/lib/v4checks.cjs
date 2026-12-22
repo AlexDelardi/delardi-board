@@ -45,6 +45,7 @@ const DEFAULTS = {
   bottomBar: null,                        // { sel, rows: 1, maxH: 80 (or max), safeArea?, upTo?, tabCap? }
   undoShown: false,                       // the view shows the undo bar (it must be drawn, above the bottom bar)
   expect: { frames: 1, tables: 1 },       // at least this many frames and tables drawn (contrast, rowHeight, mixedFrame)
+  openBody: 'tbody.open',                 // a row opened with what belongs to it (Inventory, Review): its whole body on card (contrast)
   totalRow: null,                         // a total row inside tbody (selector), checked as a total, not striped
   totals: [],                             // tables (selectors) that must show a total row (contrast)
   currentTab: null,                       // href of the tab that must be marked current (and in the menu's "This tool"); false: none may be
@@ -746,7 +747,7 @@ async function textSize(page, exp) {
 }
 
 // 13. G21: frames have the sky border and the 3 px navy top rule; table heads are on mist; every second body row is on
-// card, counted inside each body (head and total not counted); a total row (tfoot, or exp.totalRow inside tbody) sits
+// card, counted inside each body (head and total not counted), and every row of an opened body (exp.openBody); a total row (tfoot, or exp.totalRow inside tbody) sits
 // over a 2 px navy rule. Fewer frames or tables drawn than exp.expect is a finding.
 // The fill is the one painted (VIS-18 F2): for each drawn cell the first ground found from the cell up to the table
 // (the cell's own, else its row's, its body's, the table's; none is white), so a cell painted white over a card row
@@ -791,8 +792,9 @@ async function contrast(page, exp) {
       const totals = Array.from(t.querySelectorAll(':scope > tfoot > tr')).concat(e.totalRow ? Array.from(t.querySelectorAll(':scope > tbody > tr')).filter(r => r.matches(e.totalRow)) : []);
       const isFolded = V.folded(t);
       for (const body of t.querySelectorAll(':scope > tbody')) {
+        const opened = body.matches(e.openBody);
         Array.from(body.children).filter(r => r.tagName === 'TR' && V.drawn(r) && !(e.totalRow && r.matches(e.totalRow))).forEach((r, i) => {
-          const want = i % 2 === 1 ? 'card' : 'white';
+          const want = opened || i % 2 === 1 ? 'card' : 'white';
           const ok = (bg) => (want === 'card' ? bg === C.card : clear(bg));
           const where = [];
           if (isFolded) { const bg = ground(r, t); if (!ok(bg)) where.push('the block on ' + bg); }
@@ -1252,7 +1254,8 @@ const CHECKS = { pageScroll, boxScroll, spill, mixedFrame, bar, tabs, menu, curr
 // that switches it on (section 9: V2 Catalogue and Inventory, V3 Cash Registry, V4a CRM, V4b Performance, V5 Tasks,
 // Access and Home). A set is switched off until its step: runToolSet refuses unless a step flag at or after the set's
 // step is given (opts.step, or the environment's V4_STEP), so it cannot run early by mistake. In this slice (V0) only
-// a proof on invented fixtures passes the flag (qa/v4-tools.cjs).
+// a proof on invented fixtures passes the flag (qa/v4-tools.cjs). From a tool's own step qa/v4-shell.cjs runs its sets on the
+// real page (v4tools.cjs `set`) and proves there, on changed copies, what no fixture proves.
 // Each assertion is data (the guideline's numbers, under `data`) and, once proved, a function (page, exp) → findings.
 // An assertion without a function is "not proved yet": it is proved and switched on in its own step.
 const STEPS = ['V0', 'V1', 'V2', 'V3', 'V4a', 'V4b', 'V5', 'V6'];
@@ -1291,6 +1294,88 @@ async function catalogueColumns(page, exp) {
   if (g.cols !== want) o.push(f(c.grid, g.cols + ' columns at ' + w + ' px; expected ' + want));
   if (g.tracks !== want) o.push(f(c.grid, 'the grid has ' + g.tracks + ' column tracks at ' + w + ' px; expected ' + want));
   return o;
+}
+
+// Catalogue scope row (section 2): under the bar and above the grid, in staff and client view: the search, the filters
+// and how many designs are in the selection; the way into client view for staff only, once. It scrolls away: only the bar
+// stays (section 4). exp.catalogue: { row, search, filters, picked, client, grid, view: 'staff' | 'client', selected }
+async function catalogueScopeRow(page, exp) {
+  const c = Object.assign({ grid: '.grid' }, (exp && exp.catalogue) || {}), f = mk('catalogueScopeRow');
+  await ensure(page);
+  const g = await page.evaluate((c) => {
+    const V = window.__v4, row = document.querySelector(c.row);
+    if (!row || !V.drawn(row)) return null;
+    const inRow = (s) => Array.from(document.querySelectorAll(s)).filter(V.drawn).map(n => row.contains(n)), r = row.getBoundingClientRect(), grid = document.querySelector(c.grid);
+    let stays = false; for (let n = row; n && n !== document.body; n = n.parentElement) if (/sticky|fixed/.test(getComputedStyle(n).position)) stays = true;
+    const picked = Array.from(row.querySelectorAll(c.picked)).filter(V.drawn).map(n => n.textContent);
+    return { search: inRow(c.search), filters: inRow(c.filters), client: inRow(c.client), picked, stays, above: !grid || r.bottom <= grid.getBoundingClientRect().top + 1 };
+  }, c);
+  if (!g) return [f(c.row, 'the scope row is not drawn')];
+  const o = [], once = (x) => x.length === 1 && x[0];
+  if (!g.above) o.push(f(c.row, 'the scope row is not above the grid'));
+  if (g.stays) o.push(f(c.row, 'the scope row stays while the page scrolls; only the bar stays'));
+  if (!once(g.search)) o.push(f(c.search, 'the search is not in the scope row, once'));
+  if (!once(g.filters)) o.push(f(c.filters, 'Filters is not in the scope row, once'));
+  if (g.picked.length !== 1 || !new RegExp('(^|\\D)' + c.selected + '(\\D|$)').test(g.picked[0])) o.push(f(c.picked, 'the selection count reads ' + JSON.stringify(g.picked) + '; expected ' + c.selected));
+  if (c.view === 'client' ? g.client.length : !once(g.client)) o.push(f(c.client, c.view === 'client' ? 'the way into client view is offered in client view' : 'the way into client view is not in the scope row, once'));
+  return o;
+}
+// Client view (section 3): what a client can read or hear on the page (the text, and the names, descriptions and hints of
+// its elements) holds no brand, no reference, no number of pieces and no internal state; a stock word is one of the allowed.
+// exp.catalogue: { client: the page's content, stock: a stock word, secrets: the brands and references }
+const CLIENT_WORDS = ['In stock', 'In transit', 'To order', 'On request', 'В наличии', 'В пути', 'Под заказ', 'По запросу'];
+const INTERNAL = '(^|[^\\p{L}])(Damaged|Reserved|Booked out|Sold out|Not received|TBC|Повреждено|В резерве|Выдано|Нет в наличии|Уточняется)(?![\\p{L}])';
+const PIECES = '(\\d+\\s+(in stock|in transit|to order|pcs)|\\d+\\s+(в наличии|в пути|под заказ|шт))';
+async function catalogueClientView(page, exp) {
+  const c = Object.assign({ page: 'main', stock: '.stock', secrets: [] }, (exp && exp.catalogue) || {}), f = mk('catalogueClientView');
+  if (!c.secrets.length) return [f('-', 'no brands and references given to look for')];
+  await ensure(page);
+  const out = await page.evaluate(([c, words, internal, pieces]) => {
+    const V = window.__v4, box = document.querySelector(c.page), o = [], plain = (s) => s.toLowerCase().replace(/[\s\u00a0]+/g, ' ');
+    if (!box || !V.drawn(box)) return [[c.page, 'the page is not drawn']];
+    const said = [];
+    const walk = document.createTreeWalker(box, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (n.nodeType === 3) { if (n.data.trim()) said.push([n.parentElement, n.data]); } else for (const a of ['aria-label', 'alt', 'title', 'placeholder', 'value']) if (n.getAttribute(a)) said.push([n, n.getAttribute(a)]);
+    }
+    const inside = new RegExp(internal, 'iu'), count = new RegExp(pieces, 'iu');
+    for (const [n, text] of said) {
+      const t = plain(text), hit = c.secrets.find(s => t.includes(plain(s)));
+      if (hit) o.push([V.desc(n), 'a client reads "' + text.trim().slice(0, 60) + '": ' + hit]);
+      else if (inside.test(text)) o.push([V.desc(n), 'a client reads the internal state "' + text.trim().slice(0, 60) + '"']);
+      else if (count.test(t)) o.push([V.desc(n), 'a client reads a number of pieces: "' + text.trim().slice(0, 60) + '"']);
+    }
+    for (const n of box.querySelectorAll(c.stock)) if (V.drawn(n) && !words.includes(n.textContent.trim())) o.push([V.desc(n), 'the stock word "' + n.textContent.trim() + '" is not one for a client']);
+    return o;
+  }, [c, CLIENT_WORDS, INTERNAL, PIECES]);
+  return out.map(([s, d]) => f(s, d));
+}
+// Inventory's rows (section 2, Inventory row): to 720 px three lines in these groups: the name; brand, reference, serial
+// and size; the state at the left with the price at the right. From 721 px a table with its head.
+// exp.inventory: { table, row, name, meta, state, price }
+const ROW_GROUPS_TO = 720;
+async function inventoryRowGroups(page, exp) {
+  const c = (exp && exp.inventory) || {}, f = mk('inventoryRowGroups');
+  await ensure(page);
+  const { w } = await widths(page);
+  const out = await page.evaluate(([c, folded]) => {
+    const V = window.__v4, t = document.querySelector(c.table), o = [];
+    if (!t || !V.drawn(t)) return [[c.table, 'the list is not drawn']];
+    const head = t.tHead && V.drawn(t.tHead), rows = Array.from(t.querySelectorAll(c.row)).filter(V.drawn);
+    if (!rows.length) return [[c.row, 'no rows']];
+    if (!folded) return head ? [] : [[c.table, 'no table head from 721 px']];
+    if (head) return [[c.table, 'still a table']];
+    const box = (r, s) => { const n = Array.from(r.querySelectorAll(s)).find(V.drawn); return n ? n.getBoundingClientRect() : null; };
+    for (const r of rows) {
+      const n = box(r, c.name), m = box(r, c.meta), s = box(r, c.state), p = box(r, c.price), all = r.getBoundingClientRect();
+      if (!n || !m || !s || !p) { o.push([V.desc(r), 'not drawn: ' + [!n && 'the name', !m && 'brand, reference, serial, size', !s && 'the state', !p && 'the price'].filter(Boolean).join(', ')]); continue; }
+      if (!(n.bottom <= m.top + 2 && m.bottom <= Math.min(s.top, p.top) + 2)) o.push([V.desc(r), 'the three groups are not one under the other']);
+      if (!(s.top < p.bottom && p.top < s.bottom && s.right <= p.left + 1)) o.push([V.desc(r), 'the state and the price are not on one line, the state first']);
+      if (all.right - p.right > 24) o.push([V.desc(r), 'the price does not end at the right of the row']);
+    }
+    return o.slice(0, 6);
+  }, [c, w <= ROW_GROUPS_TO]);
+  return out.map(([s, d]) => f(s, d));
 }
 
 // Access fold points (section 2, Folding table): fold points on the frame's inner width (the shared foldPoints check
@@ -1373,10 +1458,10 @@ const TOOL_SETS = {
     { id: 'accessBadge', text: 'Access badge (unread notices) only with the right to open Access', status: NOT_PROVED }] },
   catalogue: { title: 'Catalogue', step: 'V2', screens: ['catalogue', 'catalogue-design'], assertions: [
     { id: 'columns', text: 'Catalogue column counts: 2 below 1000; 3 from 1000; 4 from 1100; 5 from 1500; 6 from 1850', status: 'proved', data: { columns: CATALOGUE_COLUMNS }, run: catalogueColumns },
-    { id: 'scopeRow', text: 'Scope row under the bar in staff and client view (count, filters; Client view action for staff only)', status: NOT_PROVED },
-    { id: 'clientView', text: 'No brand, reference, piece count or internal state in client view (availability words of section 3 allowed)', status: NOT_PROVED, data: { allowed: ['In stock', 'In transit', 'To order'] } }] },
+    { id: 'scopeRow', text: 'Scope row under the bar in staff and client view (count, filters; Client view action for staff only)', status: 'proved', run: catalogueScopeRow },
+    { id: 'clientView', text: 'No brand, reference, piece count or internal state in client view (availability words of section 3 allowed)', status: 'proved', data: { allowed: CLIENT_WORDS }, run: catalogueClientView }] },
   inventory: { title: 'Inventory', step: 'V2', screens: ['inventory', 'inventory-review'], assertions: [
-    { id: 'phoneRowGroups', text: 'Inventory phone row groups', status: NOT_PROVED }] },
+    { id: 'phoneRowGroups', text: 'Inventory phone row groups: three lines to 720 px, a table from 721', status: 'proved', data: { upTo: ROW_GROUPS_TO }, run: inventoryRowGroups }] },
   cashRegistry: { title: 'Cash Registry', step: 'V3', screens: ['registry'], assertions: [
     { id: 'saleColumns', text: 'Sale columns: about 60/40 from 900 px; one column with the bottom bar to 899', status: NOT_PROVED, data: { twoFrom: 900 } },
     { id: 'mainAction', text: '52 px main action', status: NOT_PROVED, data: { height: 52 } },
