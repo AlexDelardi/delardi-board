@@ -635,11 +635,12 @@ module.exports = async (browser) => {
   {
     const { ctx, page, errors } = await open(browser);
     await unlock(page);
-    const gone = MODELS.find((m) => /^Q/.test(m.model_id) && !m.in_stock && !m.qty_transit && !m.colours && !m.to_order && m.image_key) || MODELS.find((m) => /^Q/.test(m.model_id) && !m.in_stock && !m.qty_transit && !m.to_order);
+    const gone = MODELS.find((m) => /^Q/.test(m.model_id) && !m.in_stock && !m.qty_transit && !m.to_order && !m.colours);
     await page.route("**/catalogue-photos/**", (r) => r.fulfill({ status: 200, contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64") }));
     const cart = [...MODELS.filter((m) => m.in_stock).slice(0, 2), gone, { model_id: "ZZ0001" }].map((m) => ({ m: m.model_id, v: null }));
     await page.evaluate((c) => localStorage.setItem("cat_cart", JSON.stringify(c)), cart);
     await page.goto(PAGE + "#/selection"); await page.reload(); await page.waitForFunction(() => document.querySelector(".sel-row .nm") && !document.querySelector(".sel-row .skel"));
+    await page.evaluate((id) => { S.cartData[id].data.photos = [{ path_thumb: "x/1.webp", path_full: "x/1.webp" }]; render(); }, gone.model_id);   // the sold-out design with a photo
     await page.fill("#sel-list .sel-row >> nth=0 >> .sel-disc input", "7.5");
     for (const l of ["en", "ru"]) {
       await page.evaluate((x) => setLang(x), l); await settle(page);
@@ -666,7 +667,7 @@ module.exports = async (browser) => {
         const wide = w >= 1024;
         ok(g.sw && !g.cut.length && !g.spill.length && !g.round && !g.small.length, `selection ${w}, ${l}: nothing sideways or spilled, no word cut in two, square, 44 px`, g);
         ok(g.kids === (wide ? "sel-list,sel-total" : "sel-actions,sel-list,sel-total") && g.beside === wide && g.order, `selection ${w}, ${l}: ${wide ? "the total and the buttons beside the list" : "the buttons, the list, the total"}`, g);
-        ok(g.rowFade === "1" && g.faded === (gone.image_key ? "IMG" : ""), `selection ${w}, ${l}: a sold-out line is at full strength, but its photo`, g);
+        ok(g.rowFade === "1" && g.faded === "IMG", `selection ${w}, ${l}: a sold-out line is at full strength, but its photo`, g);
       }
     }
     ok(await page.inputValue("#sel-list .sel-row >> nth=0 >> .sel-disc input") === "7.5" && (await page.textContent("#sel-off")).includes("−"), "selection: turning the device keeps the discount typed");

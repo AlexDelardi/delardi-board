@@ -433,17 +433,16 @@ async function copyText(text, done) {
 
 /* ------------------------------------------------------ the printed sheet */
 // Every picture on the sheet loaded and decoded, or given up on: a photo that will not come within a few seconds
-// (or at all) must not hold the sheet back, and gives way to the monogram.
+// (or at all) must not hold the sheet back, and gives way to the words the page uses for a missing photo.
 function sheetPictures(limit = 6000) {
   const decoded = (img) => (img.decode ? img.decode().catch(() => {}) : Promise.resolve());
   const loaded = (img) => (img.complete ? decoded(img) : new Promise((done) => {
     img.addEventListener("load", () => decoded(img).then(done), { once: true });
     img.addEventListener("error", done, { once: true });
   }));
-  // a photo that did not come gives way to the monogram, and the monogram is waited for in its turn
   const one = async (img) => {
     await loaded(img);
-    if (!img.naturalWidth && !img.classList.contains("mono")) { img.className = "mono"; img.src = MONO_NAVY; await loaded(img); }
+    if (!img.naturalWidth && img.closest(".ps-ph")) { img.closest(".ps-ph").replaceWith(sheetNoPhoto()); return; }
     // a brand logo is sized by its shape, so a long one-line name does not tower over a stacked mark
     if (img.naturalWidth && img.parentNode && img.parentNode.classList.contains("ps-logos")) {
       const box = logoBox(img.naturalWidth / img.naturalHeight);
@@ -462,6 +461,7 @@ function logoBox(ratio) {
   const h = Math.min(20, Math.max(9, Math.sqrt(768 / r)));
   return { h: Math.round(h * 10) / 10, w: Math.round(h * r * 10) / 10 };
 }
+const sheetNoPhoto = () => el("div", { class: "ps-ph none", text: tr("Photo coming soon") });
 function buildPrintSheet(lines, opts) {
   const host = $("#print");
   host.innerHTML = "";
@@ -483,7 +483,7 @@ function buildPrintSheet(lines, opts) {
       el("div", { class: "ps-meta" }, [el("span", { class: "ps-who", text: tr("Prepared for") + ": " + (opts.who || tr("Delardi client")) }), el("span", { text: today() })]),
     ]),
     el("div", { class: "ps-items" }, good.map((L, i) => el("div", { class: "ps-item" }, [
-      el("div", { class: "ps-ph" }, [L.photoBig || L.photo ? el("img", { src: L.photoBig || L.photo, alt: "", loading: "eager", decoding: "sync" }) : el("img", { class: "mono", src: MONO_NAVY, alt: "" })]),
+      L.photoBig || L.photo ? el("div", { class: "ps-ph" }, [el("img", { src: L.photoBig || L.photo, alt: "", loading: "eager", decoding: "sync" })]) : sheetNoPhoto(),
       el("div", { class: "ps-main" }, [
         el("div", { class: "ps-brand", text: L.brand }),
         el("div", { class: "ps-name", text: L.title }),
