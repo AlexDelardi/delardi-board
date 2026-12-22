@@ -19,7 +19,8 @@ module.exports = async (run, browser) => {
     check("page: a row click opens the piece's page, no side panel", await page.evaluate((id) => location.hash === "#/piece/" + id && !document.querySelector(".panel-wrap, .panel-scrim") && !document.querySelector("#rows"), first));
     const w = await page.$eval("#piece-page", (n) => [Math.round(n.getBoundingClientRect().width), document.querySelector("#main").clientWidth]);
     check("page: full width of the screen (1024 less the margins)", w[0] === w[1] - 48, String(w));
-    check("page: the title is Brand · Model", norm(await page.textContent("#pc-title")) === fp.brand + " · " + fp.model_name, norm(await page.textContent("#pc-title")));
+    check("page: the title is the design's name, brand · reference small under it", norm(await page.textContent("#pc-title")) === fp.model_name && norm(await page.textContent("#pc-sub")) === fp.brand + " · " + fp.article
+      && await page.$eval("#pc-sub", (n) => getComputedStyle(n).fontSize === "13px" && n.getBoundingClientRect().top >= document.querySelector("#pc-title").getBoundingClientRect().bottom - 1), norm(await page.textContent("#piece-page .pc-name")));
     check("page: the title is the page's h1, Palatino, not bold", await page.$eval("#pc-title", (n) => n.tagName === "H1" && /Palatino/.test(getComputedStyle(n).fontFamily) && Number(getComputedStyle(n).fontWeight) < 600));
     check("page: state tag and since date", await stateIn(page) === WORDS[fp.state] &&
       /^since \d{1,2} [A-Z][a-z]{2} 2026$/.test(norm(await page.textContent("#piece-page .pc-state .since"))), norm(await page.textContent("#piece-page .pc-state")));
@@ -28,10 +29,10 @@ module.exports = async (run, browser) => {
       facts.includes(fp.article) && facts.includes(money(fp.price_uzs) + " so'm"), facts);
     check("page: facts have collection, category word, metal, stones, first seen", /Collection\s*\S/.test(facts) && /Category\s*(Ring|Watch|Necklace|Earrings|Bracelet|Strap|Clasp|Bracelet element|Cufflinks)/.test(facts) &&
       /Metal\s*White gold/.test(facts) && /Stones/.test(facts) && /First seen\s*\d{1,2} [A-Z][a-z]{2} 2026/.test(facts), facts);
-    // unpriced piece shows a dash
+    // an unpriced piece
     const un = pieceOf("in_stock", (p) => p.price_uzs === null);
     await openId(page, un.piece_id);
-    check("page: an unpriced piece shows — for the price", /Price\s*—/.test(norm(await page.textContent("#pc-facts"))));
+    check("page: an unpriced piece says No price yet, as the list does", /Price\s*No price yet/.test(norm(await page.textContent("#pc-facts"))));
     // a sold piece: history newest first, ticket links, sales
     const sp = pieceOf("sold");
     await openId(page, sp.piece_id);
@@ -602,7 +603,7 @@ module.exports = async (run, browser) => {
     // opened from a sent link: the piece, and Back goes to the list
     let { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/piece/" + sp.piece_id });
     await page.waitForFunction((i) => typeof S !== "undefined" && S.pc && S.pc.d && S.pc.id === i, sp.piece_id);
-    check("link: #/piece/<id> opens that piece", norm(await page.textContent("#pc-title")) === sp.brand + " · " + sp.model_name);
+    check("link: #/piece/<id> opens that piece", norm(await page.textContent("#pc-title")) === sp.model_name && norm(await page.textContent("#pc-sub")) === sp.brand + " · " + sp.article);
     // 1280: two columns, the history to the right of the facts
     const cols = async () => page.evaluate(() => { const m = document.querySelector(".pc-main").getBoundingClientRect(), s = document.querySelector(".pc-side").getBoundingClientRect();
       return { side: s.left > m.right - 1 && Math.abs(s.top - m.top) < 2, below: s.top >= m.bottom - 1, m: Math.round(m.width), s: Math.round(s.width) }; });
@@ -889,7 +890,7 @@ module.exports = async (run, browser) => {
     await page.evaluate(() => setLang("ru"));
     await page.fill("#pf-serial", "");
     await page.click("#pf-submit");
-    check("arrived RU: the button and the refusal", (await page.textContent("#pf-err")).trim() === "Введите серийный номер." && /Поступило/.test(await page.textContent("#pc-form h3")));
+    check("arrived RU: the button and the refusal", (await page.textContent("#pf-err")).trim() === "Введите серийный номер." && /Поступило/.test(await page.textContent("#pc-form h2")));
     await page.evaluate(() => setLang("en"));
     await page.fill("#pf-serial", "ZZ.ARR.55555");
     await page.click("#pf-submit");
@@ -1069,6 +1070,94 @@ module.exports = async (run, browser) => {
     await page.waitForURL(tkHref);
     check("cross-tool: Leave follows the link with the mark", ((await markNow()) || {}).to === tkHref);
     check("cross-tool: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("piece page: Arrived on Overview", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 768, height: 1024 });
+    await settled(page);
+    check("arrived: an upright iPad's list has no arrival column, so the piece's page must say it", !(await page.isVisible("#rows tr.prow .c-since")));
+    const dated = pieceOf("in_stock", (p) => p.arrived), year = pieceOf("in_stock", (p) => !p.arrived && p.arrived_year), none = mock.pieces.find((p) => !p.arrived && !p.arrived_year);
+    const arrived = (word) => page.$$eval("#pc-facts .pc-fact", (ns, w) => ns.filter((n) => n.querySelector("dt").textContent === w).map((n) => n.querySelector("dd").textContent.replace(/[\s\u00a0\u202f]+/g, " ").trim()), word);
+    const day = (d) => page.evaluate((d) => fmtDate(d), d);
+    await openId(page, dated.piece_id);
+    check("arrived: the date of the arrival document", (await arrived("Arrived")).join("|") === norm(await day(dated.arrived)) && /^\d{1,2} [A-Z][a-z]{2} 20\d\d$/.test((await arrived("Arrived"))[0]), (await arrived("Arrived")).join("|"));
+    await openId(page, year.piece_id);
+    check("arrived: a year only is said to be an estimate, with what that means", (await arrived("Arrived")).join("|") === "≈ 2025, estimatedEstimated: the year this design last arrived. This piece has no arrival document.", (await arrived("Arrived")).join("|"));
+    await page.evaluate(() => setLang("ru"));
+    check("arrived RU: Поступило, оценка", (await arrived("Поступило")).join("|") === "≈ 2025, оценкаОценка: год последнего поступления этой модели. У изделия нет документа поступления.", (await arrived("Поступило")).join("|"));
+    await page.evaluate(() => setLang("en"));
+    await openId(page, none.piece_id);
+    check("arrived: nothing known is a dash", (await arrived("Arrived")).join("|") === "—", (await arrived("Arrived")).join("|"));
+    await toList(page);
+    await settled(page);
+    await trainOn(page);
+    await openId(page, trainId(1));
+    check("arrived: a training piece has none (nor in its list)", (await arrived("Arrived")).length === 0 && !!(await page.$("#pc-facts")));
+    check("arrived: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("piece page: the v4 look", async () => {
+    const NAVY = "rgb(8, 41, 102)", SKY = "rgb(143, 168, 204)";
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+    await settled(page);
+    // the edges, the ground and the padding of the two frames, and whether anything stands out of its frame
+    const frames = () => page.evaluate(() => { const one = (s) => { const n = document.querySelector(s), c = getComputedStyle(n), r = n.getBoundingClientRect();
+      return { look: [c.borderTopWidth, c.borderTopColor, c.borderRightWidth, c.borderRightColor, c.borderBottomWidth, c.borderBottomColor, c.borderLeftWidth, c.borderLeftColor, c.backgroundColor, c.paddingTop, c.paddingLeft].join("|"), out: [...n.querySelectorAll("*")].filter((k) => { const b = k.getBoundingClientRect(); return b.width > 1 && (b.left < r.left - 0.5 || b.right > r.right + 0.5); }).length }; };
+      const m = one(".pc-main"), s = one(".pc-side"); return { alike: m.look === s.look, look: m.look, out: m.out + s.out, page: document.documentElement.scrollWidth <= innerWidth }; });
+    const want = ["3px", NAVY, "1px", SKY, "1px", SKY, "1px", SKY, "rgb(255, 255, 255)"].join("|");
+    const good = (f) => f.alike && f.look.startsWith(want) && f.out === 0 && f.page;
+    // how many fields stand in each row of a form, and whether those of one row start level
+    const perRow = (sel) => page.evaluate((sel) => { const f = document.querySelector(sel), rows = {}; for (const n of f.querySelectorAll(":scope > .pf-field")) { const t = Math.round(n.lastElementChild.getBoundingClientRect().top); rows[t] = (rows[t] || 0) + 1; } 
+      const note = f.querySelector(":scope > .pf-field textarea"), foot = f.querySelector(".pc-form-foot").getBoundingClientRect().width;
+      return Object.values(rows).join() + (note && Math.abs(note.getBoundingClientRect().width - foot) > 1 ? " narrow note" : ""); }, sel);
+    const sizes = [[360, 740], [390, 844], [599, 900], [600, 900], [768, 1024], [1023, 768], [1024, 768], [1280, 900], [1850, 1000]];
+    const ps = pieceOf("in_stock"), sp = pieceOf("sold");
+    for (const l of ["en", "ru"]) {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.evaluate((l) => setLang(l), l);
+      const bad = [], fields = [];
+      const walk = async (name, forms) => { for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        const f = await frames();
+        if (!good(f)) bad.push(name + " " + width + " " + JSON.stringify(f));
+        for (const [sel, one, two] of forms || []) { const got = await perRow(sel); if (got !== (width < 600 ? one : two)) fields.push(name + " " + sel + " " + width + ": " + got); } } };
+      await openId(page, sp.piece_id); await walk("sold");
+      await openId(page, ps.piece_id); await walk("piece");
+      await page.click('#pc-actions [data-act="reserved"]'); await walk("reserve", [["#pc-form", "1,1,1", "2,1"]]);
+      await page.click("#pf-cancel"); await page.click("#pc-editor-switch"); await page.waitForSelector("#pe-colour:not([disabled])");
+      await page.selectOption("#pe-state", "reserved"); await page.waitForSelector("#pe-client");
+      // the status, the client and the date, the reason in a row of its own; then the eight details in pairs
+      await walk("editor", [["#pc-edit-state", "1,1,1,1", "2,1,1"], ["#pc-edit-fields", "1,1,1,1,1,1,1,1", "2,2,2,2"]]);
+      check("look " + l + ": the two parts of the page have the same frame at every width, also with a form open and in Editor mode, and nothing stands out of it", bad.length === 0, bad.slice(0, 3).join(" ; "));
+      check("look " + l + ": one field in a row on a phone, two from 600 px, level with each other; the note has its own row", fields.length === 0, fields.slice(0, 3).join(" ; "));
+      await page.selectOption("#pe-state", ""); await page.click("#pc-editor-switch");
+      // the tabs: one row on a phone, whichever is open
+      const tabs = [];
+      for (const width of [360, 390, 768]) for (const t of ["overview", "colibri", "origin"]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.click("#pc-tab-" + t);
+        await page.waitForSelector({ overview: "#pc-facts", colibri: "#pc-colibri", origin: "#pc-origin" }[t]);
+        // found and measured in one step: $$eval takes two, and an answer that comes between them redraws the page
+        const r = await page.evaluate(() => { const ns = [...document.querySelectorAll("#pc-tabs .pc-tab")], b = ns.map((n) => n.getBoundingClientRect()); return { row: b.length === 3 && b.every((x) => x.top === b[0].top), size: b.every((x) => x.width >= 44 && x.height >= 44), in: b.every((x) => x.left >= 0 && x.right <= innerWidth), cut: ns.some((n) => n.scrollWidth > n.clientWidth) }; });
+        if (!r.row || !r.size || !r.in || r.cut) tabs.push(width + " " + t + " " + JSON.stringify(r));
+      }
+      check("look " + l + ": the tabs stand in one row at 360, 390 and 768, each 44 px and whole", tabs.length === 0, tabs.join(" ; "));
+      await page.waitForSelector("#pc-origin");
+      check("look " + l + ": on the other tabs each section has the frame", (await page.$$eval(".pc-body > .frame > .h2", (ns) => ns.length)) >= 3);
+      await page.click("#pc-tab-overview");
+    }
+    // links to a ticket or a client: 44 px, and none lies over another
+    await openId(page, sp.piece_id);
+    for (const width of [360, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      const a = await page.evaluate(() => { const b = [...document.querySelectorAll("#pc-history a, #pc-sales a, #pc-buyers a")].map((n) => n.getBoundingClientRect());
+        return { n: b.length, small: b.filter((r) => r.width < 43.5 || r.height < 43.5).map((r) => r.width + "x" + r.height), over: b.filter((r, i) => b.some((q, k) => k > i && r.left < q.right && q.left < r.right && r.top < q.bottom - 0.5 && q.top < r.bottom - 0.5)).length }; });
+      check("look: the links to tickets and clients are 44 px targets, none over another (" + width + ")", a.n >= 8 && a.small.length === 0 && a.over === 0, JSON.stringify(a));
+    }
+    check("look: headings are Palatino, not bold", await page.$$eval("#piece-page h2", (ns) => ns.length >= 3 && ns.every((n) => { const c = getComputedStyle(n); return /Palatino/.test(c.fontFamily) && c.fontSize === "21px" && Number(c.fontWeight) < 600; })));
+    check("look: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 };

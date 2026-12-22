@@ -2,7 +2,9 @@
    The piece page (piece.js, more.js), its Editor mode (editor.js) and photos (photos.js)
    ========================================================================= */
 /* ---------------------------------------------------------- piece page (#/piece/<id>)
-   Full width on every size, inside .screen (1200 max); two columns from 1024 px. */
+   Full width on every size, inside .screen (1200 max). What is known about the piece stands in the kit's frames: on
+   Overview one for the piece and what can be done with it, one for what happened to it (side by side from 1024 px), on the
+   other tabs one for each section. A form opens inside its frame, on the card ground, so the two frames stay alike. */
 .piece-page { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .pc-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--mist); }
 .pc-head .lbl { margin: 0; min-width: 0; overflow-wrap: anywhere; flex: 1 1 auto; }
@@ -10,62 +12,99 @@
 .pc-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .pc-body > * { min-width: 0; }
 .pc-body .title { margin: 0; overflow-wrap: anywhere; }
+.pc-name p { margin: 4px 0 0; overflow-wrap: anywhere; }
 .piece-page h1:focus { outline: none; }        /* the heading takes the focus by script (opening, loading, not found), never by Tab */
-.pc-cols, .pc-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pc-state { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: -8px; }
+.pc-cols { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pc-col { display: flex; flex-direction: column; gap: 24px; }
 .pc-col > * { min-width: 0; }
 @media (min-width: 1024px) {
-  .pc-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 32px; align-items: start; }
+  .pc-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; }
 }
-.pc-state { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: -8px; }
-.pc-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; padding: 12px 0; border-top: 1px solid var(--mist); border-bottom: 1px solid var(--mist); }
-.pc-tabs { display: flex; flex-wrap: wrap; gap: 0; border-bottom: 1px solid var(--mist); }
-.pc-tab { min-height: var(--tap); padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--slate); font: 700 14px/1.2 var(--sans); cursor: pointer; }
-.pc-tab[aria-selected="true"] { color: var(--navy); border-bottom-color: var(--navy); }
-.pc-tab:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
-#pc-colibri dd, #pc-origin dd, #pc-cost dd { overflow-wrap: anywhere; }
-.pc-facts.one { grid-template-columns: minmax(0, 1fr); border: 0; padding: 0; }
+/* the tabs: words with a line under the open one; on a phone the last, longest one breaks inside itself, so they stay one row */
+.pc-tabs { display: flex; gap: 0 28px; border-bottom: 1px solid var(--mist); }
+.pc-tab { flex: 0 0 auto; min-width: var(--tap); min-height: 48px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--slate); font: 15px/1.35 var(--sans); cursor: pointer; }
+.pc-tab:hover { color: var(--navy); }
+.pc-tab[aria-selected="true"] { color: var(--navy); border-bottom-color: var(--navy); font-weight: 700; }
+.pc-tab:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+
+/* facts: a label over its value */
+.pc-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
+.pc-facts.one { grid-template-columns: minmax(0, 1fr); }
+@container kit-frame (min-width: 900px) { .pc-facts:not(.one) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .pc-fact { min-width: 0; }
 .pc-fact dt { margin: 0 0 2px; }
 .pc-fact dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.pc-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.pc-sec > .lbl { margin: 0; }
+.pc-est { display: block; margin-top: 2px; }
+
+/* a section: its heading over a rule, then what it holds */
+.pc-sec { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pc-sec p { margin: 0; }
+.pc-sec > .h2, .pc-buyers-h { margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--mist); }
+.pc-sec > .h2 .tag { vertical-align: middle; }
+.pc-buyers-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.pc-buyers-h .h2 { margin: 0; }
 .pc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pc-actions .btn { flex: 1 1 auto; }
-.pc-form { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--card); border: 1px solid var(--mist); }
-.pc-form > .lbl { margin: 0; color: var(--navy); }
-.pc-form .pf-field { display: block; }
+
+/* a form: one field in a row on a phone, two from 600 px; the message, the note, the errors and the buttons take the whole row */
+.pc-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: end; padding: 16px; background: var(--card); }
+.pc-form > .h2, .pc-form > p { margin: 0; }
+.pc-form .pf-field { display: block; min-width: 0; }
+@media (min-width: 600px) {
+  .pc-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pc-form > :not(.pf-field), .pc-form > .pf-field:has(textarea) { grid-column: 1 / -1; }
+}
+
 /* Editor mode (editor.js) */
-.pc-head #pc-editor-switch { margin-left: auto; min-height: var(--tap); }
+.pc-head #pc-editor-switch { margin-left: auto; }
 .pc-head #pc-editor-switch[aria-pressed="true"] { background: var(--navy); color: var(--white); }
-/* a phone: Back and the Editor switch share the first row, "Piece <serial>" goes under them */
-@media (max-width: 599px) { .pc-head #pc-label { order: 3; flex-basis: 100%; } .pc-head #pc-label:empty { display: none; } }
 .ed-band { margin: 0; padding: 10px 12px; background: var(--navy); color: var(--white); font-size: 13px; font-weight: 700; }
-/* Photos (photos.js) */
-.ph-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
-.ph-grid li { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 6px; background: var(--card); border: 1px solid var(--mist); }
-.ph-grid img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--mist); }
-.ph-tag { color: var(--navy); font-size: 12px; font-weight: 700; }
-.ph-acts { display: flex; flex-wrap: wrap; gap: 6px; }
-.ph-acts .btn { flex: 1 1 auto; padding: 0 8px; font-size: 13px; }
-.ph-add { align-self: flex-start; position: relative; }
-.ph-add:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
-/* the read-only photos on the piece page (photos.js): the main one larger, then the others; a tap opens the full picture */
-.phv { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 4px 0 0; }
-.phv a { display: block; background: var(--mist); }
-.phv a:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
-.phv img, .phv .thumb { display: block; width: 88px; height: 88px; object-fit: cover; background: var(--mist); }
-.phv .phv-main img, .phv .phv-one img { width: 200px; height: 200px; }
-.phv .thumb.none { display: flex; align-items: center; justify-content: center; text-align: center; color: var(--slate); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
 .pc-design { display: flex; flex-direction: column; gap: 8px; }
+.pc-design .lbl { margin: 0; }
 .pc-design-find { display: flex; gap: 8px; }
 .pc-design-find input { flex: 1 1 auto; min-width: 0; }
-.pc-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--mist); }
+.pc-opts-err { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+
+/* Photos (photos.js) */
+.ph-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.ph-grid li { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 8px; background: var(--card); }
+.ph-grid img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--mist); }
+.ph-tag { color: var(--navy-deep); font-size: 13px; font-weight: 700; }
+.ph-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.ph-acts .btn { flex: 1 1 auto; padding: 0 8px; font-size: 13px; white-space: normal; }
+.ph-add { align-self: flex-start; position: relative; }
+.ph-add input { min-height: 0; }
+.ph-add:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
+/* the read-only photos on the piece page (photos.js): the main one larger, then the others; a tap opens the full picture.
+   A photo has a line around it: most are on a white ground, as the frame is. */
+.phv { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.phv a { display: block; }
+.phv a:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.phv img, .phv .thumb { display: block; width: 88px; height: 88px; object-fit: cover; background: var(--mist); border: 1px solid var(--mist); }
+.phv .phv-main :is(img, .thumb), .phv .phv-one :is(img, .thumb) { width: 200px; height: 200px; }
+.phv .thumb.none { display: flex; align-items: center; justify-content: center; text-align: center; color: var(--slate); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+
+/* what happened to the piece: history, open reviews, sales, who bought it */
+.pc-list { list-style: none; margin: -12px 0 0; padding: 0; }
 .pc-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--mist); min-width: 0; }
+.pc-list li:last-child { border-bottom: 0; }
 .pc-ev .ev-when { color: var(--slate); font-size: 13px; flex: 0 0 100%; }
 .pc-ev .ev-move { color: var(--navy-deep); }
 .pc-ev .ev-note { flex: 0 0 100%; overflow-wrap: anywhere; }
-.pc-list a { color: var(--navy); font-weight: 700; overflow-wrap: anywhere; }
-.pc-buyers-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .pc-buyer .b-client { overflow-wrap: anywhere; }
-#pc-buyers-more { margin-top: 8px; min-height: 44px; }
-@media (max-width: 599px) { .pc-facts { grid-template-columns: minmax(0, 1fr); } }
+/* a link to a ticket or a client: its words in a 44 px target */
+.pc-list a { display: inline-flex; align-items: center; min-width: var(--tap); min-height: var(--tap); color: var(--navy); font-weight: 700; overflow-wrap: anywhere; }
+.pc-list li:is(.pc-sale, .pc-buyer) { padding: 6px 0 8px; }
+#pc-buyers-more { align-self: flex-start; margin-left: -8px; padding: 0 8px; }
+
+@media (max-width: 599px) {
+  /* Back and the Editor switch share the first row, "Piece <serial>" goes under them */
+  .pc-head #pc-label { order: 3; flex-basis: 100%; }
+  .pc-head #pc-label:empty { display: none; }
+  .pc-tabs { gap: 0 20px; }
+  .pc-tab:last-child { flex-shrink: 1; }
+  .pc-facts { grid-template-columns: minmax(0, 1fr); }
+  .pc-form { padding: 12px; }
+  .pc-form .pc-form-foot .btn { flex: 1 1 auto; }
+}

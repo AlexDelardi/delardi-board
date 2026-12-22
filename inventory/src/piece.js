@@ -31,7 +31,7 @@ Object.assign(RU, {
   "History": "История",
   "Open reviews": "Открытые проверки",
   "Sales": "Продажи",
-  "Raised {d}": "Поднято {d}",
+  "Raised {d}": "Выявлено {d}",
   "Ticket {n}": "Чек {n}",
   "Void": "Аннулирован",
   "Refund": "Возврат",
@@ -65,7 +65,7 @@ Object.assign(RU, {
   "The change was not saved.": "Изменение не сохранено.",
   "Could not open this piece.": "Не удалось открыть изделие.",
   "Missing from the stock export": "Нет в выгрузке остатков",
-  "Serial number reused": "Серийный номер повторно",
+  "Serial number reused": "Повторное использование серийного номера",
   "Sale conflicts with stock": "Продажа противоречит остаткам",
   "Overdue in transit": "Задерживается в пути",
   "Dropped from incoming": "Выпало из поступлений",
@@ -123,7 +123,7 @@ const REASON_WORDS = {
   refunded: ["Refunded", "Возврат"], reserved: ["Reserved", "В резерве"], released: ["Released", "Снят резерв"],
   booked_out: ["Booked out", "Выдано"], returned_from_loan: ["Returned", "Возвращено"], damaged: ["Damaged", "Повреждено"],
   repaired: ["Repaired", "Отремонтировано"], review_resolved: ["Review resolved", "Проверка закрыта"],
-  serial_reused: ["Serial reused", "Серийный номер повторно"],
+  serial_reused: ["Serial reused", "Повторное использование серийного номера"],
   transfer_sent: ["Sent to another store", "Отправлено в другой магазин"], transfer_received: ["Received", "Принято"],
   transfer_cancelled: ["Transfer cancelled", "Перемещение отменено"], training_set: ["Training set", "Учебный набор"],
 };
@@ -232,6 +232,14 @@ const otherStores = (p) => ((S.facets && S.facets.stores) || []).filter((x) => x
 function fact(label, value) {
   return el("div", { class: "pc-fact" }, el("dt", { class: "lbl", text: tr(label) }), el("dd", { text: blank(value) ? "—" : value }));
 }
+// Arrived, as the list says it (list.js, arrivedCell; an upright iPad's list has no such column): the date of the arrival
+// document, else the year the design last arrived, said to be an estimate, with what that means under it.
+function arrivedFact(p) {
+  if (p.arrived || !p.arrived_year) return fact("Arrived", p.arrived ? fmtDate(p.arrived) : null);
+  const f = fact("Arrived", "≈ " + p.arrived_year + ", " + tr("estimated"));
+  f.lastChild.append(el("span", { class: "small pc-est", text: tr("Estimated: the year this design last arrived. This piece has no arrival document.") }));
+  return f;
+}
 function heldBy(d) {
   const p = d.piece;
   if (!blank(d.client_name)) return d.client_name;
@@ -240,17 +248,17 @@ function heldBy(d) {
 function holdBlock(d) {
   const p = d.piece;
   if (p.state === "damaged") {
-    return el("section", { class: "pc-sec", id: "pc-hold" }, el("h3", { class: "lbl", text: tr("Damage") }),
+    return el("section", { class: "pc-sec", id: "pc-hold" }, el("h2", { class: "h2", text: tr("Damage") }),
       el("dl", { class: "pc-facts one" }, fact("Note", p.state_note)));
   }
   if (p.state === "in_transfer") {
-    return el("section", { class: "pc-sec", id: "pc-hold" }, el("h3", { class: "lbl", text: tr("Transfer") }),
+    return el("section", { class: "pc-sec", id: "pc-hold" }, el("h2", { class: "h2", text: tr("Transfer") }),
       el("dl", { class: "pc-facts one" }, fact("From", p.store), fact("To", p.to_store),
         blank(p.state_note) ? null : fact("Note", p.state_note)));
   }
   if (p.state !== "reserved" && p.state !== "booked_out") return null;
   const who = heldBy(d);
-  return el("section", { class: "pc-sec", id: "pc-hold" }, el("h3", { class: "lbl", text: tr("Hold") }),
+  return el("section", { class: "pc-sec", id: "pc-hold" }, el("h2", { class: "h2", text: tr("Hold") }),
     el("dl", { class: "pc-facts one" },
       fact("Client", who),
       blank(p.hold_until) ? null : fact("Until", fmtDate(p.hold_until)),
@@ -287,7 +295,7 @@ function saleItem(s) {
 // Catalogue. The API sends the list only to people with the CRM view right; everyone else gets the count.
 const BUYERS_SHOWN = 5;
 function buyersBlock(pc, d, p) {
-  const head = (extra) => el("div", { class: "pc-buyers-h" }, el("h3", { class: "lbl", text: tr("Who bought it") }), extra);
+  const head = (extra) => el("div", { class: "pc-buyers-h" }, el("h2", { class: "h2", text: tr("Who bought it") }), extra);
   if (!Array.isArray(d.buyers)) {
     const n = Number(d.buyers_count) || 0;
     if (!n) return null;
@@ -317,7 +325,7 @@ function buyersBlock(pc, d, p) {
     head(el("span", { class: "small", text: pcs ? tr(pcs === 1 ? "Sold once" : "Sold {n} times", { n: pcs }) + " · " + tr("this design, all colours") : "" })),
     all.length ? el("ul", { class: "pc-list", id: "pc-buyer-list" }, (open ? all : all.slice(0, BUYERS_SHOWN)).map(line))
       : el("p", { class: "small", text: tr("No recorded sales of this design yet.") }),
-    all.length > BUYERS_SHOWN ? el("button", { type: "button", class: "btn subtle", id: "pc-buyers-more",
+    all.length > BUYERS_SHOWN ? el("button", { type: "button", class: "btn quiet", id: "pc-buyers-more",
       onclick: () => { pc.buyersAll = !open; renderPiece(); },
       text: open ? tr("Show fewer") : tr("Show all {n}", { n: all.length }) }) : null);
 }
@@ -345,8 +353,10 @@ function renderPiece() {
   } else if (!d) {
     body.push(head(tr("Piece")), el("p", { class: "small", text: tr("Loading…") }));
   } else {
-    const title = [p.brand, p.model_name].filter((x) => !blank(x)).join(" · ") || p.serial || "—";
-    body.push(head(title, "pc-title"),
+    // the design's name; without one the brand leads, then the serial. Brand and reference stand small under it
+    const title = [p.model_name, p.brand, p.serial].find((x) => !blank(x)) || "—";
+    const sub = [p.brand, p.article].filter((x) => !blank(x) && x !== title).join(" · ");
+    body.push(el("div", { class: "pc-name" }, head(title, "pc-title"), sub ? el("p", { class: "small", id: "pc-sub", text: sub }) : null),
       el("div", { class: "pc-state" }, stateTag(p.state), el("span", { class: "since small", text: tr("since {d}", { d: fmtDate(p.state_since) }) })));
     if (pc.notice) body.push(errorPanel(tr("The change was not saved."), pc.notice, null, { id: "pc-notice" }));
     if (editing()) body.push(editorBand());                    // editor.js
@@ -360,7 +370,8 @@ function renderPiece() {
       fact("Serial", serialShown(p)), fact("Barcode", p.barcode), fact("Reference", p.article), fact("Collection", p.collection),
       fact("Colour", p.colour), fact("Size", p.size), fact("Category", categoryWord(p.category)),
       fact("Metal", keyWords(d.model && d.model.metal_keys)), fact("Stones", keyWords(d.model && d.model.stone_keys)),
-      fact("Price", fmtMoney(p.price_uzs)), S.training ? fact("Store", p.store) : fact("First seen", fmtDate(p.first_seen_at))));
+      fact("Price", blank(p.price_uzs) ? tr("No price yet") : fmtMoney(p.price_uzs)),
+      S.training ? fact("Store", p.store) : [arrivedFact(p), fact("First seen", fmtDate(p.first_seen_at))]));
     main.push(holdBlock(d));
     if (S.rights.manage && actionsFor(p.state).length) {
       if (pc.form) main.push(formBlock(pc, p));
@@ -374,23 +385,23 @@ function renderPiece() {
         el("button", { type: "button", class: "btn act", "data-act": "arrive", onclick: () => openForm("arrive"), text: tr("Arrived") })));
     }
     if (editing()) main.push(...editorBlocks(pc, d, p), photosBlock(pc, d, p));       // editor.js: Status by hand, Correct details; photos.js: Photos
-    side.push(el("section", { class: "pc-sec", id: hasManualChanges(d) ? "pc-changes" : null }, el("h3", { class: "lbl", text: tr("History") }),
+    side.push(el("section", { class: "pc-sec", id: hasManualChanges(d) ? "pc-changes" : null }, el("h2", { class: "h2", text: tr("History") }),
       el("ul", { class: "pc-list", id: "pc-history" }, historyNodes(d))));
     const open = (d.reviews || []).filter((r) => r.status === "open");
     if (open.length) {
-      side.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Open reviews") }),
+      side.push(el("section", { class: "pc-sec" }, el("h2", { class: "h2", text: tr("Open reviews") }),
         el("ul", { class: "pc-list", id: "pc-reviews" }, open.map((r) => el("li", { class: "pc-ev" },
           el("span", { text: tr(REVIEW_KIND[r.kind] || humanKey(r.kind)) }),
           el("span", { class: "small", text: tr("Raised {d}", { d: fmtDate(r.raised_at) }) }),
           !blank(r.note) ? el("span", { class: "small rv-note", text: r.note }) : null)))));
     }
     if ((d.sales || []).length) {
-      side.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Sales") }),
+      side.push(el("section", { class: "pc-sec" }, el("h2", { class: "h2", text: tr("Sales") }),
         el("ul", { class: "pc-list", id: "pc-sales" }, d.sales.map(saleItem))));
     }
     if (!S.training) { const b = buyersBlock(pc, d, p); if (b) side.push(b); }
     cols = el("div", { class: "pc-cols" },
-      el("div", { class: "pc-col pc-main" }, main.filter(Boolean)), el("div", { class: "pc-col pc-side" }, side));
+      el("div", { class: "frame pc-col pc-main" }, main.filter(Boolean)), el("div", { class: "frame pc-col pc-side" }, side));
     }
   }
   host.append(
@@ -444,7 +455,7 @@ function formBlock(pc, p) {
   const field = pfField;
   const noteLabel = st === "booked_out" ? "Who has it and why" : st === "damaged" ? "What is wrong" : "Note";
   const form = el("form", { class: "pc-form", id: "pc-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitForm(); } },
-    el("h3", { class: "lbl", text: tr(ACTION_LABEL[st]) }),
+    el("h2", { class: "h2", text: tr(ACTION_LABEL[st]) }),
     st === "transfer" ? field("pf-store", "Send to",
       el("select", { id: "pf-store", onchange: keep("store") }, otherStores(p).map((x) =>
         el("option", { value: x.code, selected: x.code === f.v.store ? true : null, text: x.name })))) : null,
@@ -464,7 +475,7 @@ function formBlock(pc, p) {
 function arriveBlock(pc, p) {
   const f = pc.form;
   const form = el("form", { class: "pc-form", id: "pc-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitForm(); } },
-    el("h3", { class: "lbl", text: tr("Arrived") }),
+    el("h2", { class: "h2", text: tr("Arrived") }),
     p.serial_pending
       ? el("label", { class: "pf-field", for: "pf-serial" }, el("span", { class: "lbl", text: tr("Serial number") }),
           el("input", { type: "text", id: "pf-serial", maxlength: "80", autocomplete: "off", spellcheck: "false", value: f.v.serial, "aria-required": "true",

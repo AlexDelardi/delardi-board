@@ -300,7 +300,7 @@ module.exports = async (run, browser) => {
     await page.waitForSelector("#pc-title");
     check("no model, no brand: the page title falls back to the serial", norm(await page.textContent("#pc-title")) === nothing.serial, norm(await page.textContent("#pc-title")));
     const facts = norm(await page.textContent("#pc-facts"));
-    check("no model: the empty facts show —, no 'null' or 'undefined' on screen", !/null|undefined/.test(await page.textContent("#piece-page")) && /Reference—/.test(facts) && /Price—/.test(facts), facts);
+    check("no model: the empty facts show —, no 'null' or 'undefined' on screen", !/null|undefined/.test(await page.textContent("#piece-page")) && /Reference—/.test(facts) && /PriceNo price yet/.test(facts), facts);
     check("no model: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });

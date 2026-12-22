@@ -80,7 +80,7 @@ const editing = () => !!S.editor && canEdit();
 /* ------------------------------------------------------------- the switch */
 // Switching the mode off with something typed asks first (ui/unsaved.js); on Leave the typing goes with it.
 function editorSwitch() {
-  return el("button", { type: "button", class: "btn subtle", id: "pc-editor-switch", "aria-pressed": S.editor ? "true" : "false",
+  return el("button", { type: "button", class: "btn", id: "pc-editor-switch", "aria-pressed": S.editor ? "true" : "false",
     onclick: async () => {
       const pc = S.pc;
       if (S.editor && editorDirty()) {
@@ -204,7 +204,7 @@ function statusBlock(pc, ed, p) {
     oninput: (ev) => { f.v.note = ev.target.value; markInvalid(ev.target, false); } });
   if (f.err && blank(f.v.note)) note.setAttribute("aria-invalid", "true");
   return el("form", { class: "pc-form", id: "pc-edit-state", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitEditState(); } },
-    el("h3", { class: "lbl", text: tr("Status") }),
+    el("h2", { class: "h2", text: tr("Status") }),
     pfField("pe-state", "New status", el("select", { id: "pe-state", onchange: (ev) => { f.state = ev.target.value; f.err = null; renderPiece(); const n = $("#pe-state"); if (n && !touchDevice()) n.focus(); } },
       [el("option", { value: "", selected: f.state ? null : true, text: tr("Choose…") })]
         .concat(ED_STATES.filter((s) => s !== p.state).map((s) => el("option", { value: s, selected: s === f.state ? true : null, text: stateWord(s) }))))),
@@ -297,7 +297,7 @@ function fieldsBlock(pc, ed, p) {
         el("option", { value: c.variant_id, selected: c.variant_id === fx.colour ? true : null, text: tr(c.colour_name_en || c.colour_code || c.variant_id) }))));
   const designs = ed.designs || [];
   return el("form", { class: "pc-form", id: "pc-edit-fields", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitEditFields(); } },
-    el("h3", { class: "lbl", text: tr("Correct details") }),
+    el("h2", { class: "h2", text: tr("Correct details") }),
     sold ? null : text("serial", { placeholder: p.serial_pending && !blank(p.serial) ? p.serial : null }),
     text("barcode"), text("size"),
     sold ? null : [text("price_uzs", { inputmode: "numeric" }), text("shipment"), date("shipped_on"), p.arrival_doc ? null : date("arrived_on")],
