@@ -44,6 +44,22 @@ module.exports = async (browser) => {
     ok(!/null|undefined/.test(await page.evaluate(() => document.querySelector("#print").textContent)), "the sheet has no stray null or undefined in its text");
     const boxes2 = await page.$$eval("#print .ps-ph", (ns) => ns.map((n) => n.querySelector("img") ? "photo" : n.textContent));
     ok(boxes2.join() === "photo,Photo coming soon,Photo coming soon" && await count(page, "#print .mono") === 0, "a piece with no photo, and one whose photo will not load, say so, without a monogram", boxes2);
+    // on paper: the house colours only (navy, slate, mist, card, white), square, no shadow
+    await page.emulateMedia({ media: "print" });
+    const paper = await page.evaluate(async () => {
+      S.cart.forEach((x) => { S.cartDisc[discKey(x)] = 10; }); buildPrintSheet(S.cart.concat({ m: "ZZ0001", v: null }).map(selLine), { who: "", prices: true }); await sheetPictures();
+      const house = ["rgb(0, 26, 74)", "rgb(8, 41, 102)", "rgb(91, 100, 120)", "rgb(211, 220, 233)", "rgb(238, 241, 247)", "rgb(255, 255, 255)"], odd = [];
+      for (const n of document.querySelectorAll("#print, #print *")) {
+        const c = getComputedStyle(n), used = [c.color];
+        if (c.backgroundColor !== "rgba(0, 0, 0, 0)") used.push(c.backgroundColor);
+        for (const k of ["Top", "Right", "Bottom", "Left"]) if (parseFloat(c["border" + k + "Width"])) used.push(c["border" + k + "Color"]);
+        for (const u of used) if (!house.includes(u)) odd.push(n.className + " " + u);
+        if (c.borderRadius !== "0px" || c.boxShadow !== "none") odd.push(n.className + " shape");
+      }
+      return { odd, was: document.querySelectorAll("#print .ps-was").length, total: document.querySelectorAll("#print .ps-net").length };
+    });
+    ok(!paper.odd.length && paper.was > 0 && paper.total === 1, "the printed sheet is in the house colours, square", paper);
+    await page.emulateMedia({ media: "screen" });
     ok(n > 0 && errors.length === 0, "the slow photo was waited for, without script errors", { n, errors });
     ok(await page.$$eval(".sel-sheet input", (xs) => xs.every((x) => !x.disabled)), "once it has gone to print the options open again");
     await ctx.close();
