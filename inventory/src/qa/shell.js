@@ -616,4 +616,21 @@ module.exports = async (run, browser) => {
     check("kit confirm: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
+
+  // ------------------------------------------------------------ the states of qa/states.js (pictures, the shared v4 checks)
+  await run("states", async () => {
+    const T = require("../../../qa/lib/v4tools.cjs"), lost = [];
+    const states = require("./states");
+    for (const state of states) {
+      try {
+        const o = await T.open(browser, { tool: "inventory", state, lang: "ru", w: 1024, h: 768 });
+        for (const sel of [].concat(state.here)) if (!(await o.page.isVisible(sel))) lost.push(state.name + ": " + sel + " is not drawn");
+        const tab = await o.page.evaluate(() => { const t = document.querySelector(".kit-tab[aria-current=page]"); return t && t.getAttribute("href"); });
+        if (tab !== state.tab) lost.push(state.name + ": the tab " + tab);
+        if (o.errors.length) lost.push(state.name + ": " + o.errors.join(" | "));
+        await o.close();
+      } catch (e) { lost.push(state.name + ": " + e.message.split("\n")[0]); }
+    }
+    check("states: every screen of qa/states.js is reached and drawn, with no script error", states.length > 20 && lost.length === 0, lost.join(" || "));
+  });
 };
