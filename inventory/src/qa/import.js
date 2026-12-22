@@ -23,7 +23,9 @@ module.exports = async (run, browser) => {
     await settled(page);
     await page.click("#tab-import");
     await page.waitForSelector("#imp-guide");
-    check("guide: open before any file is chosen", await page.$eval("#imp-guide", (d) => d.open === true));
+    check("guide: closed on arrival, its line a 44 px target", await page.$eval("#imp-guide", (d) => d.open === false && d.querySelector("summary").getBoundingClientRect().height >= 44));
+    await page.click("#imp-guide > summary");
+    check("guide: opens on a click", await page.$eval("#imp-guide", (d) => d.open === true));
     const steps = await page.$$eval("#imp-guide-steps > li", (ns) => ns.map((n) => n.textContent.replace(/\s+/g, " ").trim()));
     const guideRules = norm(await page.textContent("#imp-guide-rules"));
     const rules0 = guideRules;
@@ -47,7 +49,7 @@ module.exports = async (run, browser) => {
     await shot(page, "g01-import-guide");
     await page.setInputFiles("#imp-file", FX("upload_ok.xlsx"));
     await page.waitForSelector("#imp-rows");
-    check("guide: folded away once a file is previewed, still there to open", await page.$eval("#imp-guide", (d) => d.open === false));
+    check("guide: an open guide closes once a file is previewed, still there to open", await page.$eval("#imp-guide", (d) => d.open === false));
     await page.click("#imp-guide > summary");
     check("guide: opens again on a click, and the preview stays", await page.evaluate(() => document.querySelector("#imp-guide").open && !!document.querySelector("#imp-rows")));
     await chooseLang(page, "ru");
@@ -185,6 +187,7 @@ module.exports = async (run, browser) => {
     await yes(page);
     await page.waitForSelector("#imp-err");
     check("load failure: the error shows and the preview stays for another try", !!(await page.$("#imp-rows")) && !!(await page.$("#imp-apply")) && !(await page.$("#imp-done")));
+    check("load failure: the service answered with its refusal, so the file was not loaded", (await page.textContent("#imp-err .err-h")) === "The file was not loaded." && (await page.textContent("#imp-err .err-t")) === "Something went wrong on the server.", await page.textContent("#imp-err"));
     // Codex on #18: an answer for an earlier file never replaces the current one
     mock.delay.import = 900;
     await page.setInputFiles("#imp-file", FX("upload_errors.xlsx"));
@@ -222,6 +225,79 @@ module.exports = async (run, browser) => {
     const refused = mock.handle({ action: "import", token: tk, rows: [{ row: 2, colibri: {}, extra: {} }], apply: true });
     check("rights: the API refuses an import without the manage right", refused[0] === 403, JSON.stringify(refused));
     await t.ctx.close();
+  });
+
+  // A load that failed: "not loaded" only when the service itself said no; without its answer nobody knows.
+  await run("import: what a failed load says", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { hash: "#/import" });
+    await page.waitForSelector("#imp-file", { state: "attached" });
+    await page.setInputFiles("#imp-file", path.join(__dirname, "fixtures", "upload_ok.xlsx"));
+    await page.waitForSelector("#imp-apply");
+    // the next load gets this: "down" (no connection), "hang" (no answer in time), or [status, body]
+    const answer = (how) => page.evaluate((how) => { const real = window.__fetch || (window.__fetch = window.fetch);
+      window.fetch = async (u, o) => { if (!/"apply":true/.test(String(o && o.body))) return real(u, o);
+        if (how === "down") throw new TypeError("Failed to fetch");
+        if (how === "hang") return new Promise((_, no) => o.signal.addEventListener("abort", () => no(new DOMException("aborted", "AbortError"))));
+        return new Response(how[1], { status: how[0] }); };
+      window.__API_TIMEOUT_MS = how === "hang" ? 400 : undefined; }, how);
+    const said = async (how, lang) => {
+      await page.evaluate((l) => setLang(l), lang);
+      await answer(how);
+      await page.click("#imp-apply"); await yes(page);
+      await page.waitForFunction(() => !S.imp.busy && document.querySelector("#imp-err"));
+      const t = await page.evaluate(() => [document.querySelector("#imp-err .err-h").textContent, document.querySelector("#imp-err .err-t").textContent, !!document.querySelector("#imp-apply:not([disabled])"), document.querySelectorAll(".err-panel").length]);
+      return t;
+    };
+    const refusal = (n, error) => [n, JSON.stringify({ error })];
+    const EN = "If you choose the file again, the pieces already loaded show “No change”.", NOT = "The file was not loaded.", WHO = "Not clear whether the file was loaded.";
+    const cases = [
+      ["no connection", "down", WHO, "No connection. Check the Wi-Fi and try again. " + EN],
+      ["no answer in time", "hang", WHO, "The server did not answer. Try again. " + EN],
+      ["a gateway's 504, not the service's answer", [504, "upstream timed out"], WHO, "Request failed (504) " + EN],
+      ["an answer that cannot be read", [200, "<html>"], WHO, "The server did not answer. Try again. " + EN],
+      ["the service's fault", refusal(500, "Something went wrong on the server."), NOT, "Something went wrong on the server."],
+      ["rows that are in error by now", refusal(409, "The file has 2 row(s) with errors. Nothing was loaded: fix them and upload again."), NOT, "Rows with errors: 2. Stock has changed since the check: choose the file again."],
+      ["a design no longer clear", refusal(409, 'Row 7: the design the preview found cannot be told now ({"a": 1}). Nothing was loaded: upload again.'), NOT, "Row 7: its design is no longer clear. Stock has changed since the check: choose the file again."],
+      ["too many rows", refusal(413, "The file has more than 2 000 rows. Split it."), NOT, "The file has more than 2 000 rows. Split it."]];
+    for (const [name, how, head, text] of cases) {
+      const t = await said(how, "en");
+      check("failed load, " + name + ": " + (head === NOT ? "not loaded" : "not clear") + ", why, and Load still there", t[0] === head && t[1] === text && t[2] && t[3] === 1, JSON.stringify(t));
+      const ru = await said(how, "ru");
+      check("failed load RU, " + name, ru[0] === (head === NOT ? "Файл не загружен." : "Неясно, загрузился ли файл.") && /[а-яё]/i.test(ru[1]) && !/[a-z]/i.test(ru[1].replace("Wi-Fi", "")), JSON.stringify(ru));
+    }
+    check("failed load: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // The keyboard: Choose a file is reached by Tab and shows its ring; a step that redraws the page does not throw the focus away.
+  await run("import: the keyboard", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/import" });
+    await page.waitForSelector("#imp-file", { state: "attached" });
+    await page.waitForFunction(() => S.imp && S.imp.waiting === 0);
+    await page.focus("#imp-template");
+    await page.keyboard.press("Tab");
+    const at = await page.evaluate(() => { const f = document.querySelector("#imp-file"), l = document.querySelector("#imp-pick-label"), a = f.getBoundingClientRect(), b = l.getBoundingClientRect(), c = getComputedStyle(l);
+      return { on: document.activeElement === f, name: f.labels[0] === l, same: Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1 && a.height >= 44 && a.width >= 44, ring: c.outlineStyle + " " + c.outlineWidth }; });
+    check("keyboard: Tab from the template reaches Choose a file, as large as its button, with the ring on it", at.on && at.name && at.same && at.ring === "solid 2px", JSON.stringify(at));
+    const [byKey] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Space")]);
+    check("keyboard: Space opens the file box", !!byKey);
+    const [byTap] = await Promise.all([page.waitForEvent("filechooser"), page.click("#imp-pick-label")]);
+    await page.focus("#imp-file");
+    await byTap.setFiles(path.join(__dirname, "fixtures", "upload_ok.xlsx"));
+    await page.waitForSelector("#imp-apply");
+    check("keyboard: a tap opens it too, and after the check the focus is still on it", await page.evaluate(() => document.activeElement.id === "imp-file"));
+    await page.focus("#imp-apply");
+    await page.keyboard.press("Enter");
+    await yes(page);
+    await page.waitForSelector("#imp-waiting-rows");
+    check("keyboard: after a load, with its button gone, the focus is on Choose a file", await page.evaluate(() => document.activeElement.id === "imp-file"), await page.evaluate(() => document.activeElement.outerHTML.slice(0, 80)));
+    const order = await page.evaluate(() => ["#imp-done", "#imp-waiting", "#imp-guide"].map((s) => document.querySelector(s).getBoundingClientRect().top));
+    check("after a load: what happened, then the waiting rows, then the guide", order[0] < order[1] && order[1] < order[2], order.join());
+    await page.focus("#tab-import");
+    await page.evaluate(() => importRedraw());
+    check("keyboard: a redraw leaves the focus on the tab that had it", await page.evaluate(() => document.activeElement.id === "tab-import"));
+    check("keyboard: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
   });
 
   // a value the server leaves empty is the page's own dash in the import result, never the word "null"

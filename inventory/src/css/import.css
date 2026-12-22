@@ -19,7 +19,9 @@
 .imp-guide .tbl td:nth-child(4) { white-space: normal; overflow-wrap: anywhere; }
 
 /* the file box, the summary cards, the preview */
-#imp-file:focus-visible + *, #imp-pick-label:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
+.imp-pick { position: relative; display: inline-flex; }
+#imp-file { position: absolute; inset: 0; height: 100%; padding: 0; opacity: 0; pointer-events: none; }     /* a tap is the label's */
+#imp-file:focus-visible + .btn { outline: 2px solid var(--navy); outline-offset: 2px; }
 .imp-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: var(--card); border: 1px solid var(--card); }
 .imp-card .lbl { margin: 0; color: var(--slate); }
 .imp-card .tc-n { font-size: 20px; font-weight: 700; color: var(--navy-deep); font-variant-numeric: tabular-nums; }

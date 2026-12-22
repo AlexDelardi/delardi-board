@@ -37,7 +37,14 @@ Object.assign(RU, {
   "Waiting for their piece": "Ждут своего изделия",
   "Of which: {list}.": "Из них: {list}.",
   "The file was not checked.": "Файл не проверен.",
-  "The load is not confirmed.": "Загрузка не подтверждена.",
+  "The file was not loaded.": "Файл не загружен.",
+  "Not clear whether the file was loaded.": "Неясно, загрузился ли файл.",
+  "If you choose the file again, the pieces already loaded show “No change”.": "Если выбрать файл снова, уже загруженные изделия будут отмечены «Без изменений».",
+  // the service's refusals of a whole file, which it sends in English
+  "The file has more than 2 000 rows. Split it.": "В файле больше 2 000 строк. Разделите его на несколько.",
+  "The file has more than 500 to-order rows. Split it.": "В файле больше 500 строк «Под заказ» и «Снят с заказа». Разделите его на несколько.",
+  "Rows with errors: {n}. Stock has changed since the check: choose the file again.": "Строк с ошибками: {n}. Склад изменился после проверки: выберите файл снова.",
+  "Row {n}: its design is no longer clear. Stock has changed since the check: choose the file again.": "Строка {n}: её модель теперь не определить. Склад изменился после проверки: выберите файл снова.",
   "Could not check the waiting rows.": "Не удалось проверить ожидающие строки.",
   "Could not remove the row.": "Не удалось удалить строку.",
   "Rows with errors: {n}": "Строк с ошибками: {n}",
@@ -201,7 +208,7 @@ Object.assign(RU, {
   "Unknown value: leave the cell empty or write TBD. An empty cell changes nothing.": "Значение неизвестно: оставьте ячейку пустой или напишите TBD. Пустая ячейка ничего не меняет.",
   "If any row has an error, nothing is loaded from the file. Correct the rows marked as errors and choose the file again.": "Если хотя бы в одной строке ошибка, из файла не загружается ничего. Исправьте строки, отмеченные как ошибки, и выберите файл снова.",
   "Supplier, contract, invoice, dates, customs declaration, HS code and ИКПУ never overwrite a value already on file: they fill empty fields only, and a different value is shown as a warning.": "Поставщик, договор, инвойс, даты, ГТД, код ТН ВЭД и ИКПУ не заменяют уже записанное значение: заполняются только пустые поля, а расхождение показывается как предупреждение.",
-  "From Colibri's columns we also read four things. {price} ({pc}) sets the shelf price: the dollar price × 12 500, in so'm; on a piece already in Stock it replaces the price, and an empty cell leaves it as it is. {cc} ({ccc}) or {cn} ({cnc}) picks the colour when a piece is created. {size} ({sc}) and {bar} ({bc}) are taken when a piece is created.": "Из колонок Colibri мы также берём четыре значения. {price} ({pc}) задаёт цену на полке: цена в долларах × 12 500, в сумах; у изделия, которое уже есть в Stock, цена заменяется, пустая ячейка её не меняет. {cc} ({ccc}) или {cn} ({cnc}) определяет цвет при создании изделия. {size} ({sc}) и {bar} ({bc}) берутся при создании изделия.",
+  "From Colibri's columns we also read four things. {price} ({pc}) sets the shelf price: the dollar price × 12 500, in so'm; on a piece already in Stock it replaces the price, and an empty cell leaves it as it is. {cc} ({ccc}) or {cn} ({cnc}) picks the colour when a piece is created. {size} ({sc}) and {bar} ({bc}) are taken when a piece is created.": "Из столбцов Colibri мы также берём четыре значения. {price} ({pc}) задаёт цену на полке: цена в долларах × 12 500, в сумах; у изделия, которое уже есть на Складе, цена заменяется, пустая ячейка её не меняет. {cc} ({ccc}) или {cn} ({cnc}) определяет цвет при создании изделия. {size} ({sc}) и {bar} ({bc}) берутся при создании изделия.",
   "Pieces with the same supplier and invoice number go on one arrival document. HS code and ИКПУ are saved for the reference, so they apply to all its pieces.": "Изделия с одним поставщиком и номером инвойса попадают в один документ прихода. Код ТН ВЭД и ИКПУ сохраняются для артикула и действуют для всех его изделий.",
   "Column": "Столбец", "Heading in the file": "Заголовок в файле", "What to write": "Что писать", "Example": "Пример",
   "Customs commodity code (ТН ВЭД): 10 digits, no spaces or dots.": "Код ТН ВЭД: 10 цифр, без пробелов и точек.",
@@ -237,7 +244,7 @@ Object.assign(RU, {
   "The store that receives the piece.": "Магазин, который получает изделие.",
 });
 
-/* The guide: what to fill and how. Open until a file is previewed, then folded (a click opens it again).
+/* The guide: what to fill and how. Closed until someone opens it; a chosen file closes it again.
    One row per column of ours, in file order: [what to write, an example]. Examples are invented. */
 const GUIDE_COLS = {
   hs_code: ["Customs commodity code (ТН ВЭД): 10 digits, no spaces or dots.", "7113190000"],
@@ -269,7 +276,7 @@ const GUIDE_COLS = {
 function colLetter(i) { let s = ""; for (i += 1; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; }
 const colOf = (heading) => colLetter(UPLOAD_COLIBRI.indexOf(heading));
 function importGuide(im) {
-  const open = typeof im.guide === "boolean" ? im.guide : !im.res;
+  const open = im.guide === true;
   const first = colLetter(UPLOAD_COLIBRI.length), last = colLetter(UPLOAD_COLIBRI.length + UPLOAD_OURS.length - 1);
   const li = (text) => el("li", { text });
   return el("details", { class: "imp-guide", id: "imp-guide", open: open ? true : null,
@@ -308,10 +315,14 @@ function renderImport(main) {
     el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Upload file for new arrivals") }),
       el("div", { class: "aside" },
         el("button", { type: "button", class: "btn", id: "imp-template", onclick: downloadTemplate, text: tr("Download the template") }),
-        el("label", { class: "btn primary", id: "imp-pick-label", for: "imp-file", text: tr("Choose a file") }),
-        el("input", { type: "file", id: "imp-file", class: "visually-hidden", accept: ".xlsx", onchange: (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importFile(f); } }))),
-    el("p", { class: "small", id: "imp-help", text: tr("The Colibri upload template (columns A–AK, unchanged) with our columns added from AL. Unknown values: leave empty or write TBD.") }),
-    importGuide(im));
+        // the file box lies unseen over its label, as large as the button: the keyboard reaches it, and the label wears its ring
+        el("span", { class: "imp-pick" },
+          el("input", { type: "file", id: "imp-file", accept: ".xlsx", onchange: (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importFile(f); } }),
+          el("label", { class: "btn primary", id: "imp-pick-label", for: "imp-file", text: tr("Choose a file") })))),
+    el("p", { class: "small", id: "imp-help", text: tr("The Colibri upload template (columns A–AK, unchanged) with our columns added from AL. Unknown values: leave empty or write TBD.") }));
+  if (im.busy) sec.append(el("p", { class: "small", id: "imp-busy", role: "status", text: tr(im.busy) }));
+  if (im.err) sec.append(errorPanel(tr(im.errHead), im.err, null, { id: "imp-err" }));
+  if (im.done) sec.append(el("p", { class: "notice", role: "status", id: "imp-done", text: im.done }));
   if (im.waiting > 0 && !im.res) {
     const rows = im.waitingRows || [];
     sec.append(el("div", { class: "notice imp-waiting", id: "imp-waiting" },
@@ -326,13 +337,31 @@ function renderImport(main) {
           el("td", { text: [fmtDate(r.created_at), r.actor].filter((x) => !blank(x)).join(" · ") }),
           el("td", { class: "r" }, el("button", { type: "button", class: "btn imp-remove", onclick: () => importRemoveWaiting(r), text: tr("Remove") }))))))) : null));
   }
-  if (im.busy) sec.append(el("p", { class: "small", id: "imp-busy", role: "status", text: tr(im.busy) }));
-  if (im.err) sec.append(errorPanel(tr(im.errHead), im.err, null, { id: "imp-err" }));
-  if (im.done) sec.append(el("p", { class: "notice", role: "status", id: "imp-done", text: im.done }));
+  sec.append(importGuide(im));
   if (im.res) sec.append(...importPreview(im).filter(Boolean));   // append() would print a left-out part as "null"
   main.append(sec);
 }
-function importRedraw() { if (route().name === "import" && !S.locked) renderAll(); }
+// The page is drawn anew at every step: the control that had the focus gets it back, and one of this screen that is gone
+// or cannot be used now hands it to Choose a file, so the keyboard never starts again from the top.
+function importRedraw() {
+  if (route().name !== "import" || S.locked) return;
+  const a = document.activeElement, id = a && a.id, here = !!(a && a.closest("#screen-import"));
+  renderAll();
+  if (!id && !here) return;
+  const same = id ? document.getElementById(id) : null, n = same && !same.disabled ? same : here ? $("#imp-file") : null;
+  if (n) n.focus({ preventScroll: true });
+}
+// What a load that failed says. The service answered with its own sentence: it refused, and nothing was loaded. No answer,
+// or one that is not the service's (a gateway that gave up waiting): the load may have gone through.
+function importLoadFailed(e) {
+  if (e.status >= 400 && !blank(e.raw)) {
+    const rows = /^The file has (\d+) row\(s\) with errors\./.exec(e.raw), design = /^Row (\d+): the design the preview found/.exec(e.raw);
+    return { errHead: "The file was not loaded.", err: rows ? tr("Rows with errors: {n}. Stock has changed since the check: choose the file again.", { n: rows[1] })
+      : design ? tr("Row {n}: its design is no longer clear. Stock has changed since the check: choose the file again.", { n: design[1] }) : e.message };
+  }
+  return { errHead: "Not clear whether the file was loaded.", err: (e.status === undefined ? tr("The server did not answer. Try again.") : e.message) + " "
+    + tr("If you choose the file again, the pieces already loaded show “No change”.") };
+}
 
 async function importFile(file) {
   const im = S.imp;
@@ -411,7 +440,7 @@ async function importApply() {
     if (res.waiting > 0) importRefreshWaiting();   // which rows wait, for the list under the message
   } catch (e) {
     if (S.imp !== im || im.seq !== seq) return;
-    Object.assign(im, { busy: null, err: e.message, errHead: "The load is not confirmed." });   // no answer does not mean nothing was loaded
+    Object.assign(im, { busy: null }, importLoadFailed(e));
   }
   importRedraw();
 }
