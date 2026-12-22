@@ -74,9 +74,14 @@ function drawReviews() {
   const host = $("#rv-host");
   if (!host || S.locked) return;
   const rv = rvState();
+  host.setAttribute("data-draws", ++rvDraws);                    // lets the tests wait for a redraw
+  // The queue is asked for again when the tab opens and after every answer. When nothing on screen would change, it is left
+  // alone: rebuilding it would take the note's field from under the fingers (on an iPad the keyboard closes).
+  const a = rv.ans, now = JSON.stringify([rv.items, rv.err, a ? [a.id, a.resolution, a.err, a.busy] : null]);
+  if (rv.items && host.rvDrawn === now) return;
+  host.rvDrawn = now;
   const focus = focusMark(host);
   host.innerHTML = "";
-  host.setAttribute("data-draws", ++rvDraws);                    // lets the tests wait for a redraw
   if (rv.err && !rv.items) {
     host.append(errorPanel(tr("Could not load the reviews."), rv.err, loadReviews));
     return;

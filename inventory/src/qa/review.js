@@ -269,14 +269,15 @@ module.exports = async (run, browser) => {
     const d0 = mock.calls.filter((c) => c.action === "diff_decide").length;
     await t.page.click("#df-take-all");
     const tki = await cfInfo(t.page);
-    check("colibri: take all shown asks on the kit's confirm, Take Colibri's on a primary button, Cancel focused", tki.title === "Take Colibri's value on all 2 shown?" && tki.ok === "Take Colibri's" &&
+    check("colibri: take all shown asks on the kit's confirm, Take Colibri's on a primary button, Cancel focused", tki.title === "Take Colibri's: all 2?" && tki.text.includes("Price") && tki.ok === "Take Colibri's" &&
       tki.primary && tki.focus && tki.text.includes("The pieces change at once. Their history keeps the old values."), JSON.stringify(tki));
     check("colibri: take's list of changes: each line, ours → Colibri's", JSON.stringify(tki.rows) === JSON.stringify(shown.map((r) => r.map((x) => x.replace(/\s+/g, " ").trim()))), JSON.stringify([tki.rows, shown]));
     await no(t.page);
     check("colibri: Cancel sends nothing", mock.calls.filter((c) => c.action === "diff_decide").length === d0 && (await t.page.$$("#df-rows tr.drow")).length === 2);
+    check("colibri: the buttons for all carry the number they decide", (await t.page.textContent("#df-keep-all")) === "Keep ours: all 2" && (await t.page.textContent("#df-take-all")) === "Take Colibri's: all 2");
     await t.page.click("#df-keep-all");
-    await t.page.waitForFunction(() => /Keep our value on all 2 shown\?/.test(document.body.textContent));
-    check("colibri: all shown asks first, with the number", true);
+    await t.page.waitForFunction(() => /Keep ours: all 2\?/.test(document.querySelector(".kit-confirm").textContent));
+    check("colibri: all asks first, with the number", true);
     const kpi = await cfInfo(t.page);
     check("colibri: keep all shown, Keep ours on a primary button, plain (nothing on the piece changes)", kpi.ok === "Keep ours" && kpi.primary && kpi.focus && kpi.rows.length === 0 &&
       kpi.text.includes("Colibri will not raise these values again."), JSON.stringify(kpi));
@@ -324,6 +325,113 @@ module.exports = async (run, browser) => {
     check("colibri RU: answers in Russian", (await ph.page.textContent("#df-rows .df-keep")) === "Оставить наше" && (await ph.page.textContent("#df-rows .df-take")) === "Взять из Colibri");
     await ph.ctx.close();
     check("colibri phone: no script errors", ph.errors.length === 0, ph.errors.join(" | "));
+  });
+
+  // more than one page (the service cuts the list at 100 lines)
+  const manyDiffs = (n) => {
+    const have = mock.diffs.length, brands = ["Zz Jeweller", "Zz Atelier", "Zz Other"];
+    for (let k = have; k < n; k++) { const p = mock.pieces[k % 30];
+      mock.diffs.push({ diff_id: 1000 + k, piece_id: p.piece_id, brand: brands[k % 3], serial: "ZZ-" + String(k).padStart(5, "0"), article: "ZZ" + k, field: k % 4 ? "price" : "size",
+        ours: k % 4 ? "1000000" : "52", colibri: k % 4 ? "2000000" : "53", raised_at: "2026-11-20T10:00:00Z", status: "open" }); }
+  };
+  await run("colibri differences on several pages", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+    manyDiffs(240);
+    await page.reload();
+    await settled(page);
+    await page.click("#tab-colibri");
+    await page.waitForSelector("#df-pager");
+    const asks = () => mock.calls.filter((c) => c.action === "diffs"), decided = () => mock.calls.filter((c) => c.action === "diff_decide");
+    const serials = () => page.$$eval("#df-rows .serial", (ns) => ns.map((n) => n.textContent));
+    const onPage = (n) => page.waitForFunction((n) => { const p = document.querySelector("#df-pager .pg-n"); return p && !S.df.busy && p.textContent.startsWith("Page " + n + " "); }, n);
+    const p1 = await serials();
+    check("colibri pages: 100 lines, Page 1 of 3, 1–100 of 240, Previous off", p1.length === 100 && (await page.textContent("#df-pager .pg-n")) === "Page 1 of 3" && (await page.textContent("#df-pager .pg-count")) === "1–100 of 240" &&
+      await page.$eval("#df-prev", (b) => b.disabled) && !(await page.$eval("#df-next", (b) => b.disabled)));
+    check("colibri pages: the first page is asked for as before, without a page number", asks().every((c) => !("page" in c.filters)));
+    check("colibri pages: all says 240, not 100", (await page.textContent("#df-take-all")) === "Take Colibri's: all 240" && (await page.textContent("#df-count")) === "240 open");
+    await page.check("#df-rows input[data-diff]");
+    await page.click("#df-next"); await onPage(2);
+    const p2 = await serials();
+    check("colibri pages: Next asks for page 2 and shows other lines", asks().pop().filters.page === 2 && p2.length === 100 && !p2.some((s) => p1.includes(s)) && (await page.textContent("#df-pager .pg-count")) === "101–200 of 240");
+    check("colibri pages: it starts at the top, the heading focused, the ticks of the page before are gone", await page.evaluate(() => window.scrollY === 0 && document.activeElement.id === "df-title" && S.df.sel.size === 0 && !!document.querySelector("#df-take-all")));
+    // one line decided on page 2: page 2 stays, although the answer to a decision is always page 1
+    const id = await page.$eval("#df-rows tr.drow", (r) => Number(r.getAttribute("data-diff")));
+    await page.click("#df-rows .df-keep");
+    await page.waitForFunction((i) => !S.df.busy && !document.querySelector('#df-rows tr[data-diff="' + i + '"]'), id);
+    check("colibri pages: a line decided on page 2 leaves the person on page 2", (await page.textContent("#df-pager .pg-n")) === "Page 2 of 3" && (await page.textContent("#df-count")) === "239 open" && (await serials()).length === 100 && decided().pop().ids.join() === String(id));
+    // the whole of the last page decided: the page before it is the last now
+    await page.click("#df-next"); await onPage(3);
+    check("colibri pages: the last page has the rest, Next off", (await serials()).length === 39 && await page.$eval("#df-next", (b) => b.disabled));
+    await page.check("#df-all");
+    await page.click("#df-keep-sel"); await onPage(2);
+    check("colibri pages: the last page emptied, the page before it is shown", (await page.textContent("#df-pager .pg-n")) === "Page 2 of 2" && (await serials()).length === 100 && decided().pop().ids.length === 39);
+    // a filter starts at page 1; what "all" sends is the filter of the lines on screen
+    await page.selectOption("#df-field", "price"); await onPage(1);
+    const nPrice = mock.diffs.filter((d) => d.status === "open" && d.field === "price").length;
+    check("colibri pages: a filter goes to page 1", !("page" in asks().pop().filters) && nPrice > 100 && (await page.textContent("#df-keep-all")) === "Keep ours: all " + nPrice);
+    await page.click("#df-keep-all");
+    const k = await cfInfo(page);
+    check("colibri pages: the question says how many, the filter and that it is every page", k.title === "Keep ours: all " + nPrice + "?" && k.text.includes("Price") && k.text.includes("All pages, not only the lines on this one."), JSON.stringify(k));
+    await no(page);
+    const sizes = () => mock.diffs.filter((d) => d.status === "open" && d.field === "size").length, size0 = sizes();
+    mock.delay.diffs = 700;
+    await page.selectOption("#df-field", "size");
+    await page.click("#df-keep-all");
+    await yes(page);
+    await page.waitForFunction(() => !S.df.busy && S.df.data.total < 100);
+    const all = decided().pop();
+    delete mock.delay.diffs;
+    check("colibri pages: all pressed before a new filter's answer came decides the lines that were counted", all.filters.field === "price" && mock.diffs.every((d) => d.field !== "price" || d.status === "kept") && sizes() === size0, JSON.stringify(all));
+    await page.waitForTimeout(900);
+    check("colibri pages: the late answer to that filter changes nothing", await page.evaluate(() => S.df.data.open_by_field.price === undefined && document.querySelectorAll("#df-rows tr.drow").length === S.df.data.rows.length));
+    check("colibri pages: one page, no pager", !(await page.$("#df-pager")));
+    check("colibri pages: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("colibri differences, a page that does not come", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+    manyDiffs(150);
+    await page.reload();
+    await settled(page);
+    await page.click("#tab-colibri");
+    await page.waitForSelector("#df-pager");
+    await page.waitForTimeout(300);
+    mock.failNext = "diffs";
+    await page.click("#df-next");
+    await page.waitForSelector("#toast.err.show");
+    check("colibri pages: a page that does not come says so and leaves page 1", (await page.textContent("#df-pager .pg-n")) === "Page 1 of 2" && (await page.$$("#df-rows tr.drow")).length === 100 && await page.evaluate(() => S.df.page === 1));
+    mock.failNext = "diffs";
+    await page.selectOption("#df-field", "size");
+    await page.waitForFunction(() => !document.querySelector("#df-field").value);
+    check("colibri pages: nor does a filter: the select goes back to what the lines show", (await page.textContent("#df-keep-all")) === "Keep ours: all 150");
+    check("colibri pages (failure): no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // the queue is asked for again behind an open answer: typing, caret and field stay
+  await run("review queue: a redraw keeps the typing", async () => {
+    for (const touch of [false, true]) {
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { touch });
+      const L = touch ? "review typing (iPad)" : "review typing";
+      await settled(page);
+      await openReview(page);
+      await page.waitForTimeout(300);
+      await page.click('#rv-rows tr.rrow[data-review="3"] button[data-answer="damaged"]');
+      await page.click("#rv-note");
+      await page.keyboard.type("Zz clasp bent");
+      await page.keyboard.press("ArrowLeft");
+      await page.evaluate(() => { document.querySelector("#rv-note").dataset.mark = "1"; });
+      const again = () => page.evaluate(async () => { const h = document.querySelector("#rv-host"), n = h.getAttribute("data-draws"); await loadReviews(); return h.getAttribute("data-draws") !== n; });
+      await again();
+      check(L + ": the same queue again: the very same field, still focused", await page.evaluate(() => { const n = document.querySelector("#rv-note"); return n.dataset.mark === "1" && document.activeElement === n && n.value === "Zz clasp bent" && n.selectionStart === 12; }));
+      mock.reviews[0].status = "resolved";                             // closed on another device
+      await again();
+      check(L + ": another question went: this one is still open, its answer and typing kept", await page.evaluate(() => { const n = document.querySelector("#rv-note");
+        return document.querySelectorAll("#rv-rows tr.rrow").length === 4 && n.value === "Zz clasp bent" && document.querySelector('tr.rrow[data-review="3"] [data-answer="damaged"]').getAttribute("aria-pressed") === "true"; }));
+      if (!touch) check(L + ": and the caret where it was", await page.evaluate(() => { const n = document.querySelector("#rv-note"); return document.activeElement === n && n.selectionStart === 12; }));
+      check(L + ": no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
   });
 
   await run("review queue RU, lock, widths", async () => {
