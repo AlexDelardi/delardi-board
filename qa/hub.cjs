@@ -1242,6 +1242,42 @@ const dir = (id) => DIR[id] || id;
     check("gate: a valid session and no flag adds none", (await go(() => {})) === BASE + "?next=inventory");
   });
 
+  // The session is over while a question of the kit is open (6.2, GPT review P3): the cover takes the taps, the question
+  // goes as Cancel, and the tool was told first. → the names of the checks that failed, for the changed copy.
+  const endOver = async (edit) => {
+    const bad = [], ok = (name, yes, got) => { if (!yes) bad.push(name); if (!edit) check("ended over a question: " + name, yes, got); };
+    const w = world(), sd = seed(w, "rep");
+    const { ctx, page, errors } = await open(browser, w, "inventory/blank.html", { seed: sd, viewport: { width: 390, height: 844 }, touch: true });
+    await ctx.route(/[?&]next=/, (r) => r.fulfill({ status: 204, body: "" }));   // the page stays to be looked at
+    const text = (f) => fs.readFileSync(path.join(ROOT, f), "utf8"), hubJs = edit ? edit(text("ui/hub.js")) : text("ui/hub.js");
+    const regJs = text("ui/registry.js").replace("/*__KIT_REGISTRY__*/[]", text("ui/registry.json"));
+    await page.addStyleTag({ content: text("ui/kit.css") });
+    await page.addScriptTag({ content: [hubJs, regJs].concat(["ui/layer.js", "ui/dialog.js", "ui/confirm.js", "ui/undo.js", "ui/unsaved.js", "ui/shell.js"].map(text)).join("\n")
+      + "\nwindow.log = []; kitHubAdopt('stock', 'stock_session', { leaving: () => { log.push(kitDlgOpen() ? 'told while open' : 'told late'); } });" });
+    const r = await page.evaluate(async () => {
+      const said = kitConfirm({ title: "Zz cancel the sale?", ok: "Cancel it", danger: true, lang: "en" }).then((v) => { log.push("answer " + v); });
+      const b = document.querySelector("[data-kit-ok]").getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+      await new Promise((go) => setTimeout(go, 320));
+      kitHubEnd("stock", "", "ended");
+      const at = document.elementFromPoint(x, y), cover = document.getElementById("hub-cover");
+      const out = { open: !!document.querySelector(".kit-dlg"), top: at === cover, inert: cover.inert };
+      if (at) at.click();
+      await Promise.race([said, new Promise((go) => setTimeout(go, 50))]);
+      return Object.assign(out, { log: log.join() });
+    });
+    ok("the question is gone when the cover comes", !r.open, r);
+    ok("the cover is on top and takes the tap", r.top && !r.inert, r);
+    ok("the tool is told first (it sets its work aside), then the question goes as Cancel", r.log === "told while open,answer false", r);
+    ok("no script errors", errors.length === 0, errors);
+    await ctx.close();
+    return bad;
+  };
+  await run("ended over a question", async () => {
+    await endOver();
+    const bad = await endOver((t) => { const a = "  if (typeof kitMenuClose === 'function') kitMenuClose();\n"; if (t.split(a).length !== 2) throw new Error("the edit expects kitMenuClose once in ui/hub.js"); return t.replace(a, ""); });
+    check("changed copy, the question stays open under the cover: fails \"the question is gone when the cover comes\" first", bad[0] === "the question is gone when the cover comes", bad);
+  });
+
   await run("menu", async () => {
     // the list is the registry (ui/registry.json); the stand-in session has only the ids, and the bar is opened with an old label (sales)
     const REG = JSON.parse(fs.readFileSync(path.join(ROOT, "ui/registry.json"), "utf8"));

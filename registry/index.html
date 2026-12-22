@@ -176,7 +176,7 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-p-end { padding: 12px 16px 24px; border-bottom: 0; }
 .kit-shell-panel .kit-p-close:focus-visible { outline-offset: 2px; }
 .kit-p-lock { width: 100%; }
-.kit-dlg-wrap { position: fixed; inset: 0; z-index: 110; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.kit-dlg-wrap { position: fixed; inset: 0; z-index: 115; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .kit-dlg-scrim { position: absolute; inset: 0; background: rgba(0, 26, 74, .4); }
 .kit-dlg { position: relative; display: flex; flex-direction: column; width: 480px; max-width: 100%; max-height: 100%; background: #FFFFFF; color: #001A4A; border: 1px solid #D3DCE9; border-top: 2px solid #082966; }
 .kit-dlg:focus { outline: none; }
@@ -1326,6 +1326,7 @@ function kitHubHome(query) {
 }
 function kitHubCover() {
   if (document.getElementById('hub-cover')) return;
+  if (typeof kitMenuClose === 'function') kitMenuClose();
   const c = document.createElement('div');
   c.id = 'hub-cover';
   c.setAttribute('style', 'position:fixed;inset:0;z-index:2147483000;background:var(--bg,#EEF1F7);');
@@ -1453,6 +1454,7 @@ function kitToolHref(label, rest, base) {
 const KIT_LAYER_KEEP = '.kit-undo, .toast';
 let kitLayers = [];
 const kitLayerHid = new Map();
+const kitLayerLow = new Map();
 let kitLayerWatch = null;
 
 function kitLayerFocusables(root) {
@@ -1468,15 +1470,28 @@ function kitLayerStop(n, all) {
 
 function kitLayerOpen() { return kitLayers.some(l => l.el.isConnected); }
 
+function kitLayerLower(hide) {
+  for (const [n, z] of hide) {
+    if (z === null || n.matches('.toast')) continue;
+    const cs = getComputedStyle(n), at = cs.position === 'static' ? NaN : parseInt(cs.zIndex, 10);
+    if (at < z || (at !== at && cs.isolation === 'isolate')) continue;
+    if (!kitLayerLow.has(n)) kitLayerLow.set(n, [n.style.zIndex, n.style.isolation]);
+    if (at >= z) n.style.zIndex = z - 1; else n.style.isolation = 'isolate';
+  }
+}
+
 function kitLayerCover() {
   kitLayers = kitLayers.filter(l => l.el.isConnected);
-  const top = kitLayers[kitLayers.length - 1], hide = new Set(), path = [];
+  const top = kitLayers[kitLayers.length - 1], hide = new Map(), path = [];
   if (top) {
+    let z = null;
     for (let n = top.el; n !== document.body && n.parentElement; n = n.parentElement) {
       path.push(n.parentElement);
+      const own = parseInt(getComputedStyle(n).zIndex, 10);
+      if (own === own) z = own;
       for (const c of Array.from(n.parentElement.children)) {
-        if (c === n || c.tagName === 'SCRIPT' || c.tagName === 'STYLE' || c.tagName === 'TEMPLATE' || (top.keep && c.matches(top.keep))) continue;
-        hide.add(c);
+        if (c === n || c.id === 'hub-cover' || c.tagName === 'SCRIPT' || c.tagName === 'STYLE' || c.tagName === 'TEMPLATE' || (top.keep && c.matches(top.keep))) continue;
+        hide.set(c, z);
       }
     }
   }
@@ -1486,7 +1501,13 @@ function kitLayerCover() {
     if (was === null) n.removeAttribute('aria-hidden'); else n.setAttribute('aria-hidden', was);
     kitLayerHid.delete(n);
   }
-  for (const n of hide) {
+  for (const [n, was] of Array.from(kitLayerLow)) {
+    if (hide.has(n)) continue;
+    n.style.zIndex = was[0]; n.style.isolation = was[1];
+    kitLayerLow.delete(n);
+  }
+  kitLayerLower(hide);
+  for (const n of hide.keys()) {
     if (!kitLayerHid.has(n)) {
       if (n.inert) continue;
       kitLayerHid.set(n, n.getAttribute('aria-hidden'));
@@ -1602,8 +1623,20 @@ function kitLayerClear() {
 }
 
 let kitDlgCurrent = null;
+let kitDlgWait = [];
 let kitDlgCount = 0;
 function kitDlgOpen() { return !!kitDlgCurrent; }
+
+function kitDlgAfter(fn) {
+  if (!kitDlgCurrent) { fn(); return; }
+  if (!kitDlgWait.includes(fn)) kitDlgWait.push(fn);
+}
+function kitDlgWaited() {
+  if (kitDlgCurrent) return;
+  const list = kitDlgWait;
+  kitDlgWait = [];
+  for (const fn of list) { try { fn(); } catch (err) { console.error('kitDlgAfter: the call failed', err); } }
+}
 
 function kitDialog(opts) {
   const o = opts || {};
@@ -1663,6 +1696,7 @@ function kitDialog(opts) {
     onClose: reason => {
       if (kitDlgCurrent === me) kitDlgCurrent = null;
       if (typeof o.onClose === 'function') { try { o.onClose(reason); } catch (err) { console.error('kitDialog: onClose failed', err); } }
+      if (kitDlgWait.length) queueMicrotask(kitDlgWaited);
     }
   });
   if (early) layer.close(early[0], early[1]);
@@ -2343,13 +2377,16 @@ function kitPinHold() {
 function kitPinHoldSoon() { if (kitPins.held) setTimeout(kitPinHold, 0); }
 function kitPinHoldOn() {
   const on = (name, f) => document.addEventListener(name, f, true);
+  const up = () => { kitPins.down = false; kitPinHoldSoon(); };
   on('keydown', e => {
-    kitPins.pointer = false;
+    if (e.key === 'Control' || e.key === 'Shift' || e.key === 'Alt' || e.key === 'Meta') return;
+    kitPins.pointer = kitPins.down = false;
     kitPinHold();
     if (e.key === 'Tab') { kitPins.y = window.scrollY; setTimeout(() => { kitPins.y = null; }, 0); }
   });
-  on('pointerdown', () => { kitPins.pointer = kitPins.down = true; });
-  for (const name of ['pointerup', 'pointercancel']) on(name, () => { kitPins.down = false; kitPinHoldSoon(); });
+  on('pointerdown', e => { kitPins.pointer = true; if (e.button === 0) kitPins.down = true; });
+  for (const name of ['pointerup', 'pointercancel', 'contextmenu']) on(name, up);
+  window.addEventListener('blur', e => { if (e.target === window) up(); });
   on('focusin', e => { if (e.target.closest && e.target.closest('.kit-head')) kitPinHold(); else kitPinHoldSoon(); });
   on('focusout', kitPinHoldSoon);
 }
@@ -3376,23 +3413,27 @@ async function cancelDraft(d) {
   await loadDrafts();
   return true;
 }
+let draftsNote = "";
+function drawDrafts(loading) {
+  const list = S.drafts || [], note = draftsNote;
+  modal("drafts-panel", tr("Suspended sales"), el("div", { id: "drafts" },
+    note ? el("p", { class: "notice drafts-note", id: "drafts-note", role: "alert", text: note }) : null,
+    el("p", { class: "small drafts-hint", text: tr("Up to five sales can be suspended. Every iPad sees them all.") }),
+    loading && !list.length ? el("p", { class: "small", text: tr("Loading…") })
+      : list.length ? list.map((d) => el("div", { class: "draft", "data-draft": d.draft_id }, draftSummary(d),
+        draftHeld(d.draft_id) ? el("p", { class: "small draft-held", text: tr("Part of a sale with unknown status: check Tickets first.") })
+          : el("div", { class: "draft-act" },
+            el("button", { type: "button", class: "btn primary draft-resume", id: "draft-resume-" + d.draft_id, onclick: () => resumeDraft(d, true) }, tr("Resume")),
+            el("button", { type: "button", class: "btn draft-cancel", id: "draft-cancel-" + d.draft_id, onclick: async () => { if (await cancelDraft(d)) redrawDrafts(); } }, tr("Cancel it")))))
+        : el("p", { class: "small", text: tr("No sale is suspended.") })), null, "drafts");
+}
+function freshDrafts() { if ($("#drafts-panel")) drawDrafts(false); }
+function redrawDrafts() { kitDlgAfter(freshDrafts); }
 async function openDrafts(note) {
-  const render = (loading) => {
-    const list = S.drafts || [];
-    modal("drafts-panel", tr("Suspended sales"), el("div", { id: "drafts" },
-      note ? el("p", { class: "notice drafts-note", id: "drafts-note", role: "alert", text: note }) : null,
-      el("p", { class: "small drafts-hint", text: tr("Up to five sales can be suspended. Every iPad sees them all.") }),
-      loading && !list.length ? el("p", { class: "small", text: tr("Loading…") })
-        : list.length ? list.map((d) => el("div", { class: "draft", "data-draft": d.draft_id }, draftSummary(d),
-          draftHeld(d.draft_id) ? el("p", { class: "small draft-held", text: tr("Part of a sale with unknown status: check Tickets first.") })
-            : el("div", { class: "draft-act" },
-              el("button", { type: "button", class: "btn primary draft-resume", onclick: () => resumeDraft(d, true) }, tr("Resume")),
-              el("button", { type: "button", class: "btn draft-cancel", onclick: async () => { if (await cancelDraft(d)) render(false); } }, tr("Cancel it")))))
-          : el("p", { class: "small", text: tr("No sale is suspended.") })), null, "drafts");
-  };
-  render(true);
+  draftsNote = note || "";
+  drawDrafts(true);
   await loadDrafts();
-  if ($("#drafts-panel")) render(false);
+  redrawDrafts();
 }
 
 Object.assign(RU, {

@@ -763,6 +763,48 @@ async function main() {
     }
   });
 
+  // A press that ends without a pointerup, and a modifier key on its own (6.2, GPT review P3).
+  await group("pinning focus, lost presses", async () => {
+    const { ctx, page, errors } = await open(browser, "lang=en", { width: 768, height: 525 });
+    await long(page);
+    const held = () => page.evaluate(() => document.documentElement.classList.contains("kit-bar-held"));
+    const start = async () => { await page.evaluate(() => { document.activeElement.blur(); window.scrollTo(0, 1400); document.querySelector(".kit-tab").focus({ preventScroll: true }); }); await frames(page); await page.keyboard.press("Shift+Tab"); await frames(page); return held(); };
+    const send = (type, target, init) => page.evaluate(([type, target, init]) => { (target === "window" ? window : document.body).dispatchEvent(new (type.startsWith("pointer") ? PointerEvent : type === "blur" ? FocusEvent : MouseEvent)(type, Object.assign({ bubbles: type !== "blur" }, init))); }, [type, target, init || {}]);
+    const away = async () => { await page.evaluate(() => document.querySelector("#zz-20").focus({ preventScroll: true })); await frames(page); };
+    for (const [name, press, end] of [
+      ["the right button", { button: 2 }, null],
+      ["the middle button", { button: 1 }, null],
+      ["a press that turned into the context menu", { button: 0 }, () => send("contextmenu", "body")],
+      ["a press the browser took over (pointercancel)", { button: 0 }, () => send("pointercancel", "body")],
+      ["a press let go outside the window (blur)", { button: 0 }, () => send("blur", "window")]
+    ]) {
+      const back = await start();
+      await send("pointerdown", "body", press); if (end) await end();
+      await away();
+      check("lost press: after " + name + " the bar goes with the focus", back && !(await held()), [back, await held()]);
+    }
+    let back = await start();
+    await send("pointerdown", "body", { button: 0 }); await page.keyboard.press("Tab"); await away();
+    check("lost press: a key ends it", back && !(await held()), [back, await held()]);
+    back = await start();
+    await send("pointerdown", "body", { button: 0 }); await away();
+    check("lost press: while the button is really down the bar stays", back && await held(), [back, await held()]);
+    await send("pointerup", "body", { button: 0 }); await frames(page);
+    check("lost press: and goes when it is let go", !(await held()));
+    // a modifier alone is not the keyboard: a tap put the focus in the bar, then Shift, Control, Alt or Meta is pressed
+    for (const key of ["Control", "Shift", "Alt", "Meta"]) {
+      await page.evaluate(() => { document.activeElement.blur(); window.scrollTo(0, 1400); }); await frames(page);
+      await send("pointerdown", "body", { button: 0 }); await send("pointerup", "body", { button: 0 });
+      await page.evaluate(() => document.querySelector(".kit-head .kit-burger").focus({ preventScroll: true })); await frames(page);
+      await page.keyboard.press(key); await frames(page);
+      check("a lone " + key + " does not bring the bar", !(await held()));
+    }
+    await page.keyboard.press("ArrowLeft"); await frames(page);
+    check("another key does", await held());
+    check("lost press: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
   await group("tab row", async () => {
     for (const [w, h, tab] of [[360, 568, 44], [390, 844, 44], [768, 1024, 48]]) {
       const { ctx, page } = await open(browser, "lang=ru", { width: w, height: h });

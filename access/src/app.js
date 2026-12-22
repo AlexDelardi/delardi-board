@@ -779,6 +779,9 @@ function showCode(title, code, own) {
   const note = own ? "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again."
     : "Give it to them now. You can look it up again on their card.";
   const ok = el("button", { type: "button", class: "btn primary", id: "code-ok", onclick: () => { const h = $("#code-dialog"); if (h) h.remove(); }, text: tr(own ? "I have noted it. Back to sign-in" : "Close") });
+  // whatever of the kit is open (Help, the menu, a question) goes: this box must be read and closed now. It goes before the
+  // box is put in, so that the kit frees the page first and the page is shut again below, not freed under the box.
+  if (own) kitMenuClose();
   const { host } = modal("code-dialog", title, [codeBox(code, "code-out"), el("p", { class: "small", id: "code-note", text: tr(note) })], [ok], "confirm", own);
   if (!own) return;
   host.dataset.own = "1";
@@ -895,7 +898,7 @@ function passUnsure(p, own, msg) {
   const ok = el("button", { type: "button", class: "btn primary", id: "pass-unknown-ok", onclick: () => { const h = $("#pass-unknown"); if (h) h.remove(); }, text: tr("Close") });
   modal("pass-unknown", tr("New passcode for {name}", { name: p.name }),
     [el("p", { id: "pass-unknown-note", role: "alert", text: tr("The change may have gone through. Your old passcode may no longer work. If you cannot sign in, use the administrator recovery steps.") })], [ok], "confirm");
-  ok.focus();
+  kitDlgAfter(() => { if (ok.isConnected) ok.focus(); });   // under an open dialog of the kit it takes the focus when that closes
 }
 
 /* ------------------------------------------------------------------ rights

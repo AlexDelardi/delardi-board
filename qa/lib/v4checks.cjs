@@ -513,7 +513,7 @@ async function leaveBar(page, e) {
   await page.evaluate(async (barSel) => { const a = document.activeElement; if (!a || !a.closest(barSel)) return; a.blur(); await new Promise(r => setTimeout(r, 20)); }, e.bar);
 }
 // The bar that has scrolled away comes back while the keyboard is in it (WCAG 2.4.7): from the first tab, deep in the
-// page, Shift+Tab goes to the bar's last control, which must be in the window, with the page where it was. Nothing is
+// page, Shift+Tab must go to the bar's last control, which must be in the window, with the page where it was. Nothing is
 // said when the row cannot take the focus (a menu or a dialog is open over it). Called while the page is scrolled.
 async function barFocus(page, e) {
   const from = await page.evaluate(([rowSel, tabSel, barSel]) => {
@@ -527,7 +527,7 @@ async function barFocus(page, e) {
   await page.keyboard.press('Shift+Tab');
   const r = await page.evaluate((barSel) => { const a = document.activeElement, r = a.getBoundingClientRect(); return { in: !!a.closest(barSel), d: window.__v4.desc(a), top: r.top, bottom: r.bottom, y: scrollY, h: innerHeight }; }, e.bar);
   await page.evaluate(async () => { const w = window.__v4focus; document.activeElement.blur(); if (w && w !== document.body && w.isConnected) w.focus({ preventScroll: true }); await new Promise(r => setTimeout(r, 20)); });
-  if (!r.in) return null;
+  if (!r.in) return [r.d, 'has the focus after Shift+Tab from the first tab: the bar that has scrolled away cannot be reached'];
   if (r.top < -SLACK || r.bottom > r.h + SLACK) return [r.d, 'has the keyboard focus out of sight (top ' + r.top + ') while the bar is scrolled away'];
   return r.y !== from.y ? [r.d, 'the page moved from ' + from.y + ' to ' + r.y + ' when the focus went to the bar'] : null;
 }

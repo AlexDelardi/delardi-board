@@ -1542,7 +1542,8 @@ function sinkProxy() {
     // an unknown piece, and an address that is no piece at all
     const missing = "00000000-0000-4000-8000-999999999999";
     await page.evaluate((m) => { location.hash = "#/piece/" + m; }, missing);
-    await page.waitForSelector("#pc-heading");
+    // #pc-heading is there while the answer is on its way too ("Piece", "Loading…"): the answer itself is waited for
+    await page.waitForFunction((m) => S.pc && S.pc.id === m && S.pc.missing && document.querySelector("#pc-heading"), missing);
     check("unknown: «This piece was not found.» with Back, nothing else", norm(await page.textContent("#pc-heading")) === "This piece was not found." && !!(await page.$("#piece-back"))
       && !(await page.$("#pc-facts")) && !(await page.$("#pc-editor-switch")) && !(await page.$("#piece-page [role=alert]")));
     check("unknown: the heading has the focus", await page.evaluate(() => document.activeElement === document.querySelector("#pc-heading")));

@@ -11,11 +11,25 @@
 // false. With no actions given there is one primary "Close"; an empty list gives none. onClose(reason) says how it closed:
 // 'action' (a button), 'escape', 'scrim', or 'page' (the page closed it: close(), or a second dialog replacing it).
 // An error thrown by onClose is reported with console.error; the dialog is closed all the same.
+// kitDlgAfter(fn): what a tool must not draw under an open dialog (a list under a confirm, redrawn by a late answer) waits
+// until no dialog is open: fn is called once then, after the caller of the dialog has its answer; at once when none is open.
 let kitDlgCurrent = null;
+let kitDlgWait = [];
 let kitDlgCount = 0;
 // Whether a dialog is open: a tool that redraws its page while one is (a timed refresh, a language change) leaves the
 // page's inert and aria-hidden as the dialog set them.
 function kitDlgOpen() { return !!kitDlgCurrent; }
+
+function kitDlgAfter(fn) {
+  if (!kitDlgCurrent) { fn(); return; }
+  if (!kitDlgWait.includes(fn)) kitDlgWait.push(fn);
+}
+function kitDlgWaited() {
+  if (kitDlgCurrent) return;                               // another dialog has opened since: still waiting
+  const list = kitDlgWait;
+  kitDlgWait = [];
+  for (const fn of list) { try { fn(); } catch (err) { console.error('kitDlgAfter: the call failed', err); } }
+}
 
 function kitDialog(opts) {
   const o = opts || {};
@@ -78,6 +92,7 @@ function kitDialog(opts) {
     onClose: reason => {
       if (kitDlgCurrent === me) kitDlgCurrent = null;
       if (typeof o.onClose === 'function') { try { o.onClose(reason); } catch (err) { console.error('kitDialog: onClose failed', err); } }
+      if (kitDlgWait.length) queueMicrotask(kitDlgWaited);
     }
   });
   if (early) layer.close(early[0], early[1]);

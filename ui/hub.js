@@ -126,7 +126,7 @@ function kitHubActive() {
   });
 }
 // The session is over (the server said so, or the page has been idle too long): the tool is told it is leaving (the till
-// sets its sale aside), the page is covered, the shared session is dropped, and the page goes to the home page with the
+// sets its sale aside), the page is covered (an open question of the kit goes as Cancel first), the shared session is dropped, and the page goes to the home page with the
 // place it was at. token: when given, hub-api is also told to end that session (best effort; it may be over already).
 function kitHubEnd(tool, token, why) {
   if (kitHubLeaving) return;
@@ -175,9 +175,11 @@ function kitHubHome(query) {
   if (typeof kitBackKeep === 'function') kitBackKeep();
   location.replace('../' + (query ? '?' + query : ''));
 }
-// Nothing of the tool stays readable or usable while the page is on its way to the home page.
+// Nothing of the tool stays readable or usable while the page is on its way to the home page. What the kit has open (the
+// menu, its dialogs, a confirm) goes first, a question as Cancel: the cover, not a covered button, takes the taps.
 function kitHubCover() {
   if (document.getElementById('hub-cover')) return;
+  if (typeof kitMenuClose === 'function') kitMenuClose();
   const c = document.createElement('div');
   c.id = 'hub-cover';
   c.setAttribute('style', 'position:fixed;inset:0;z-index:2147483000;background:var(--bg,#EEF1F7);');

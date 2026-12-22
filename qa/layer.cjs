@@ -2,10 +2,12 @@
 // that loads the kit's own files, with a panel deep in the page as the tools draw theirs, the confirm (ui/confirm.js) over
 // it, the undo bar and the unsaved question. The kit's dialog, which stands on it, is checked by qa/shell.cjs and
 // qa/actions.cjs. Ends with changed copies of the script, each of which must fail the check named beside it.
+// The seven tools' built pages and Home are opened too (qa/lib/v4tools.cjs): nothing of theirs lies over an open confirm.
 // Run from anywhere:  node qa/layer.cjs   (ONLY="text" runs the groups whose name contains it)
 'use strict';
 const { chromium } = require('playwright');
 const S = require('./lib/v4sweep.cjs');
+const T = require('./lib/v4tools.cjs');
 const URL = S.BASE + 'zz-layer.html', FILE = 'ui/layer.js', ONLY = process.env.ONLY || '';
 const HTML = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>zz layer</title><link rel="stylesheet" href="ui/kit.css"></head><body>
 <header id="head"><button id="lock">Lock</button></header>
@@ -35,9 +37,11 @@ const check = (name, ok, got) => {
   if (ok) pass++; else fail++;
   console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  → ' + JSON.stringify(got)));
 };
+// edit: a changed copy of ui/layer.js, or { file: edit } for several of the kit's files
 async function open(browser, edit) {
+  const edits = typeof edit === 'function' ? { [FILE]: edit } : edit || {};
   const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 }, reducedMotion: 'reduce' });
-  await S.serveRepo(ctx, (rel, text) => (edit && rel === FILE ? edit(text) : null));
+  await S.serveRepo(ctx, (rel, text) => (edits[rel] ? edits[rel](text) : null));
   await ctx.route(URL, r => r.fulfill({ status: 200, contentType: 'text/html', body: HTML }));
   const page = await ctx.newPage();
   page.setDefaultTimeout(3000);
@@ -54,7 +58,62 @@ const CALM = { inert: 'inert-before', hidden: 'hidden-before' };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const tick = (page) => page.evaluate(() => new Promise(r => setTimeout(r, 20)));
 
+// What lies on top in the middle of the confirm's button: the button itself, or what a tap there would hit instead. A tap
+// goes through what is inert, so everything is made to take taps for the look.
+const onTop = (page, sel = '.kit-dlg [data-kit-ok]') => page.evaluate((sel) => {
+  const b = document.querySelector(sel), r = b.getBoundingClientRect(), was = [...document.querySelectorAll('[inert]')];
+  was.forEach(n => { n.inert = false; });
+  const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  was.forEach(n => { n.inert = true; });
+  return at === b || b.contains(at) ? 'button' : at ? at.id || at.className || at.tagName : null;
+}, sel);
+
 const GROUPS = {
+  'a late modal': async (page) => {
+    // a tool's own modal put into the page by an answer that came late, while a confirm is open
+    const late = (id, css, at, cls) => page.evaluate(async ([id, css, at, cls]) => {
+      const n = document.createElement('div'); n.id = id; n.className = cls; n.style.cssText = css;
+      n.innerHTML = '<div class="modal-scrim"></div><section class="modal" style="height:100%;width:100%"><button style="width:100%;height:100%" onclick="log.push(\'hit \' + this.parentNode.parentNode.id)">Zz</button></section>';
+      document.querySelector(at).append(n); await new Promise(r => setTimeout(r, 5));
+    }, [id, css || '', at || 'body', cls === undefined ? 'modal-wrap' : cls]);
+    const ask = () => page.evaluate(() => { $('#open').focus(); window.said = undefined; kitConfirm({ title: 'Zz delete?', ok: 'Delete', danger: true, lang: 'en' }).then(v => { said = v; }); });
+    await ask(); await late('m1');
+    check('a modal that comes under an open confirm lies under it', await onTop(page) === 'button', await onTop(page));
+    check('and is shut', (await shut(page)).inert.split(',').includes('m1'), await shut(page));
+    await page.click('[data-kit-cancel]'); await tick(page);
+    check('the confirm closed: the modal is free and takes the tap', await page.evaluate(() => said === false && !$('#m1').inert));
+    await page.mouse.click(500, 380);
+    check('its button works', (await page.evaluate(() => log.join())) === 'hit m1', await page.evaluate(() => log));
+    await page.evaluate(() => $('#m1').remove());
+    // whatever its place in the stacking order, and however deep in the page
+    await ask(); await late('m2', 'z-index: 9999'); await late('m3', 'z-index: 9999', '#main');
+    check('nothing the kit shuts is over the dialog: beside it, with a higher z-index', await onTop(page) === 'button', await onTop(page));
+    check('a toast alone stays over it', await page.evaluate(async () => { const n = document.createElement('div'); n.className = 'toast'; n.id = 't1'; document.body.append(n); await new Promise(r => setTimeout(r, 5));
+      const z = Number(getComputedStyle(n).zIndex); return z > Number(getComputedStyle($('.kit-dlg-wrap')).zIndex) && n.style.zIndex === ''; }));
+    await page.keyboard.press('Escape'); await tick(page);
+    check('closed: what was put lower is back in its own place', await page.evaluate(() => [$('#m2'), $('#m3')].every(n => n.style.zIndex === '9999' && !n.inert) && $('#app').style.isolation === ''), await page.evaluate(() => [$('#m2').style.cssText, $('#app').style.cssText]));
+    await page.evaluate(() => { for (const id of ['m2', 'm3', 't1']) $('#' + id).remove(); });
+    check('the page is as it was', same(await shut(page), CALM), await shut(page));
+    // the cover of the sign-in (ui/hub.js) is over everything and is never shut: it takes the taps
+    await ask(); await page.evaluate(async () => { const c = document.createElement('div'); c.id = 'hub-cover'; c.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#fff'; document.body.append(c); await new Promise(r => setTimeout(r, 5)); });
+    check('the sign-in cover is over a dialog and takes the taps', await page.evaluate(() => { const r = $('[data-kit-ok]').getBoundingClientRect(); return !$('#hub-cover').inert && document.elementFromPoint(r.left + 5, r.top + 5) === $('#hub-cover'); }));
+    await page.evaluate(() => { $('#hub-cover').remove(); kitConfirmCancel(); });
+  },
+  'after the dialog': async (page) => {
+    // kitDlgAfter: what must not be drawn while a dialog is open waits for it
+    const got = await page.evaluate(async () => {
+      const out = [], a = () => out.push('a'), wait = () => new Promise(r => setTimeout(r, 5));
+      kitDlgAfter(a); out.push('|');                                                   // none open: at once
+      kitDialog({ title: 'Zz', lang: 'en' }); kitDlgAfter(a); kitDlgAfter(a); await wait(); out.push('|');
+      const d = kitDialog({ title: 'Zz two', lang: 'en' }); await wait(); out.push('|');   // replaced by another: still waiting
+      d.close(); out.push('.'); await wait(); out.push('|');
+      const c = kitConfirm({ title: 'Zz', ok: 'Do it', lang: 'en' }); kitDlgAfter(a);
+      const next = c.then(() => { out.push('answer'); });                              // the caller's own code runs first
+      kitConfirmCancel(); await next; await wait();
+      return out.join('');
+    });
+    check('it waits for the last dialog to close, runs once, after the caller has its answer', got === 'a||' + '|.a|answera', got);
+  },
   'focus in': async (page) => {
     await open1(page);
     check('focus goes to the first control', await at(page) === 'p1', await at(page));
@@ -339,6 +398,27 @@ const GROUPS = {
   }
 };
 
+// The built pages: a modal that comes late, and things with a high z-index beside and inside the page, under an open confirm.
+async function tools(browser) {
+  for (const [id, t] of Object.entries(T.TOOLS)) {
+    const o = await T.open(browser, { tool: id, state: t.states[0], lang: 'en', w: 390, h: 844 }), page = o.page;
+    const z = await page.evaluate(async () => {
+      kitConfirm({ title: 'Zz delete?', ok: 'Delete', danger: true, lang: 'en' });
+      const full = 'position:fixed;inset:0;background:#fff;';
+      for (const [css, at] of [['', document.body], ['z-index:110;', document.body], ['z-index:9999;', document.body], ['z-index:9999;', document.querySelector('main')]]) {
+        const n = document.createElement('div'); n.className = 'modal-wrap'; n.style.cssText = full + css; n.textContent = 'Zz'; at.append(n);
+      }
+      await new Promise(r => setTimeout(r, 5));
+      const z = (n) => Number(getComputedStyle(n).zIndex), probe = document.createElement('div'); probe.className = 'toast'; document.body.append(probe);
+      const out = [z(document.querySelector('.kit-dlg-wrap')), z(document.querySelector('#toast') || probe)]; probe.remove(); return out;
+    });
+    check(id + ': nothing lies over an open confirm on the built page', await onTop(page) === 'button', await onTop(page));
+    if (id !== 'home') check(id + ': a toast does', z[1] > z[0], z);
+    check(id + ': no script errors', !o.errors.length, o.errors);
+    await o.close();
+  }
+}
+
 const swap = (a, b) => (t) => { if (t.split(a).length !== 2) throw new Error('the edit expects "' + a + '" once'); return t.replace(a, () => b); };
 // fault, edit, group, the check that must fail. As in qa/v4-proof.cjs a copy proves something only through its own check:
 // every check of the group before it must pass, it must be the first to fail, and a crash (a step that did not run to the
@@ -385,7 +465,13 @@ const BROKEN = [
   ['the box is no boundary for Shift+Tab', swap('|| !all.some(', '|| false && !all.some('), 'the box itself',
     'Shift+Tab from the box goes to the last control'],
   ['a hidden control counts as a stop', swap(" && getComputedStyle(n).visibility === 'visible'", ''), 'hidden controls',
-    'a hidden first field is passed over']
+    'a hidden first field is passed over'],
+  ['the dialog is no higher than a modal (110) and what is shut keeps its place', { 'ui/kit.css': swap('.kit-dlg-wrap { position: fixed; inset: 0; z-index: 115;', '.kit-dlg-wrap { position: fixed; inset: 0; z-index: 110;'), [FILE]: swap('kitLayerLower(hide);', '') }, 'a late modal',
+    'a modal that comes under an open confirm lies under it'],
+  ['what is shut keeps its place over the dialog', swap('kitLayerLower(hide);', ''), 'a late modal',
+    'nothing the kit shuts is over the dialog: beside it, with a higher z-index'],
+  ['the sign-in cover is shut like the rest', swap("c.id === 'hub-cover' || ", ''), 'a late modal',
+    'the sign-in cover is over a dialog and takes the taps']
 ];
 
 (async () => {
@@ -401,6 +487,7 @@ const BROKEN = [
     check(name + ': no script errors', !errors.length, errors);
   };
   for (const name of Object.keys(GROUPS)) if (name.includes(ONLY)) await runGroup(name);
+  if ('built pages'.includes(ONLY)) await tools(browser).catch(e => check('built pages: ran to the end', false, e.message));
   for (const [fault, edit, group, own] of BROKEN) {
     if (!group.includes(ONLY)) continue;
     quiet = [];

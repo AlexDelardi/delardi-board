@@ -654,21 +654,27 @@ async function cancelDraft(d) {
   return true;
 }
 // The list of suspended sales, read fresh each time it opens. note: a message above the list (the limit reached).
+let draftsNote = "";
+function drawDrafts(loading) {
+  const list = S.drafts || [], note = draftsNote;
+  modal("drafts-panel", tr("Suspended sales"), el("div", { id: "drafts" },
+    note ? el("p", { class: "notice drafts-note", id: "drafts-note", role: "alert", text: note }) : null,
+    el("p", { class: "small drafts-hint", text: tr("Up to five sales can be suspended. Every iPad sees them all.") }),
+    loading && !list.length ? el("p", { class: "small", text: tr("Loading…") })
+      : list.length ? list.map((d) => el("div", { class: "draft", "data-draft": d.draft_id }, draftSummary(d),
+        draftHeld(d.draft_id) ? el("p", { class: "small draft-held", text: tr("Part of a sale with unknown status: check Tickets first.") })
+          : el("div", { class: "draft-act" },
+            el("button", { type: "button", class: "btn primary draft-resume", id: "draft-resume-" + d.draft_id, onclick: () => resumeDraft(d, true) }, tr("Resume")),
+            el("button", { type: "button", class: "btn draft-cancel", id: "draft-cancel-" + d.draft_id, onclick: async () => { if (await cancelDraft(d)) redrawDrafts(); } }, tr("Cancel it")))))
+        : el("p", { class: "small", text: tr("No sale is suspended.") })), null, "drafts");
+}
+// A fresh list is drawn only while the panel is open (one the person closed stays closed), and never under an open
+// question: it waits until that is answered (ui/dialog.js: kitDlgAfter).
+function freshDrafts() { if ($("#drafts-panel")) drawDrafts(false); }
+function redrawDrafts() { kitDlgAfter(freshDrafts); }
 async function openDrafts(note) {
-  const render = (loading) => {
-    const list = S.drafts || [];
-    modal("drafts-panel", tr("Suspended sales"), el("div", { id: "drafts" },
-      note ? el("p", { class: "notice drafts-note", id: "drafts-note", role: "alert", text: note }) : null,
-      el("p", { class: "small drafts-hint", text: tr("Up to five sales can be suspended. Every iPad sees them all.") }),
-      loading && !list.length ? el("p", { class: "small", text: tr("Loading…") })
-        : list.length ? list.map((d) => el("div", { class: "draft", "data-draft": d.draft_id }, draftSummary(d),
-          draftHeld(d.draft_id) ? el("p", { class: "small draft-held", text: tr("Part of a sale with unknown status: check Tickets first.") })
-            : el("div", { class: "draft-act" },
-              el("button", { type: "button", class: "btn primary draft-resume", onclick: () => resumeDraft(d, true) }, tr("Resume")),
-              el("button", { type: "button", class: "btn draft-cancel", onclick: async () => { if (await cancelDraft(d)) render(false); } }, tr("Cancel it")))))
-          : el("p", { class: "small", text: tr("No sale is suspended.") })), null, "drafts");
-  };
-  render(true);
+  draftsNote = note || "";
+  drawDrafts(true);
   await loadDrafts();
-  if ($("#drafts-panel")) render(false);
+  redrawDrafts();
 }

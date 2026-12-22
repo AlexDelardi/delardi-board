@@ -153,7 +153,9 @@ function kitPinHeight(resized) {
 // a focused control is always in view. The class kit-bar-held on <html> only moves the sticking point, so the page stays
 // where it was; the focus gone from the bar, it goes again. A tap or a click that puts the focus there does not bring it.
 // It stays while the menu or a dialog is open, which gives the focus back to the bar, and while a button of the mouse is
-// down: a press on the bar or the tabs must land on what was under it.
+// down: a press on the bar or the tabs must land on what was under it. Only the main button counts, and a press whose end
+// is never told (the context menu, a release outside the window, a gesture the browser took over) ends with the next sign
+// of that: a key, the context menu, pointercancel, the window losing the focus.
 function kitPinHeld(on) {
   kitPins.held = on;
   document.documentElement.classList.toggle('kit-bar-held', on);
@@ -173,14 +175,18 @@ function kitPinHold() {
 function kitPinHoldSoon() { if (kitPins.held) setTimeout(kitPinHold, 0); }
 function kitPinHoldOn() {
   const on = (name, f) => document.addEventListener(name, f, true);
+  const up = () => { kitPins.down = false; kitPinHoldSoon(); };
   on('keydown', e => {
-    kitPins.pointer = false;
+    // a modifier on its own (Ctrl held for a click, a screenshot) is not the keyboard moving through the page
+    if (e.key === 'Control' || e.key === 'Shift' || e.key === 'Alt' || e.key === 'Meta') return;
+    kitPins.pointer = kitPins.down = false;
     kitPinHold();
     // Tab: the browser scrolls to the control before it says that the focus moved, so the place is noted for that moment
     if (e.key === 'Tab') { kitPins.y = window.scrollY; setTimeout(() => { kitPins.y = null; }, 0); }
   });
-  on('pointerdown', () => { kitPins.pointer = kitPins.down = true; });
-  for (const name of ['pointerup', 'pointercancel']) on(name, () => { kitPins.down = false; kitPinHoldSoon(); });
+  on('pointerdown', e => { kitPins.pointer = true; if (e.button === 0) kitPins.down = true; });
+  for (const name of ['pointerup', 'pointercancel', 'contextmenu']) on(name, up);
+  window.addEventListener('blur', e => { if (e.target === window) up(); });
   on('focusin', e => { if (e.target.closest && e.target.closest('.kit-head')) kitPinHold(); else kitPinHoldSoon(); });
   on('focusout', kitPinHoldSoon);
 }

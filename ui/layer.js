@@ -17,7 +17,9 @@
 // While it is open: focus is in it, Tab and Shift+Tab go round inside it, Escape leaves it, and everything beside it is
 // inert and aria-hidden. Layers nest (a confirm over a panel): only the topmost gets the keys and only it is free; when it
 // closes, the one under it is as it was. What is put into the page meanwhile (an undo bar by work that ends late) is shut
-// too, and focus that lands outside comes back. close() closes at once and never asks (after a save, on a lock); leave() asks
+// too, and focus that lands outside comes back. What is shut never lies over the open layer, whatever its z-index: a tap
+// goes through what is inert, so it would press a button nobody sees (kitLayerLower). Two things may lie over it: a toast
+// (text only) and the sign-in's cover (#hub-cover), which is never shut and takes the taps. close() closes at once and never asks (after a save, on a lock); leave() asks
 // first. reason: 'escape', 'scrim', 'page' or the tool's own word. An error thrown by onClose is reported with
 // console.error; the layer is closed all the same.
 // Afterwards focus goes back to the opener; when it cannot take it (the page was redrawn, the button is disabled), to the
@@ -29,6 +31,7 @@
 const KIT_LAYER_KEEP = '.kit-undo, .toast';
 let kitLayers = [];                    // the open ones, the topmost last
 const kitLayerHid = new Map();         // what the kit made inert: element → its aria-hidden before
+const kitLayerLow = new Map();         // what the kit put lower or closed in itself: element → its own style.zIndex, style.isolation
 let kitLayerWatch = null;              // sees what is put in or taken out beside the open layer; connected only while one is open
 
 function kitLayerFocusables(root) {
@@ -45,6 +48,19 @@ function kitLayerStop(n, all) {
 
 function kitLayerOpen() { return kitLayers.some(l => l.el.isConnected); }
 
+// What is shut stays under the open layer. hide: element → the z-index of the layer on that level of the page (null: none).
+// Something placed as high or higher goes just under it; what has no place of its own is closed in itself (isolation), so
+// that nothing inside it can rise above the layer. Put back when it is free again.
+function kitLayerLower(hide) {
+  for (const [n, z] of hide) {
+    if (z === null || n.matches('.toast')) continue;
+    const cs = getComputedStyle(n), at = cs.position === 'static' ? NaN : parseInt(cs.zIndex, 10);
+    if (at < z || (at !== at && cs.isolation === 'isolate')) continue;
+    if (!kitLayerLow.has(n)) kitLayerLow.set(n, [n.style.zIndex, n.style.isolation]);
+    if (at >= z) n.style.zIndex = z - 1; else n.style.isolation = 'isolate';
+  }
+}
+
 // The page beside the topmost layer inert and hidden from screen readers, the rest as it was. What was already inert is
 // left alone. Counted afresh whenever a layer opens or closes, in whatever order they do, when something is put in or taken
 // out beside the layer, when a bar is drawn (kitHeader) and at every key, because a tool's redraw may have freed or
@@ -52,13 +68,16 @@ function kitLayerOpen() { return kitLayers.some(l => l.el.isConnected); }
 // changed here does not call it again.
 function kitLayerCover() {
   kitLayers = kitLayers.filter(l => l.el.isConnected);
-  const top = kitLayers[kitLayers.length - 1], hide = new Set(), path = [];
+  const top = kitLayers[kitLayers.length - 1], hide = new Map(), path = [];
   if (top) {
+    let z = null;
     for (let n = top.el; n !== document.body && n.parentElement; n = n.parentElement) {
       path.push(n.parentElement);
+      const own = parseInt(getComputedStyle(n).zIndex, 10);
+      if (own === own) z = own;
       for (const c of Array.from(n.parentElement.children)) {
-        if (c === n || c.tagName === 'SCRIPT' || c.tagName === 'STYLE' || c.tagName === 'TEMPLATE' || (top.keep && c.matches(top.keep))) continue;
-        hide.add(c);
+        if (c === n || c.id === 'hub-cover' || c.tagName === 'SCRIPT' || c.tagName === 'STYLE' || c.tagName === 'TEMPLATE' || (top.keep && c.matches(top.keep))) continue;
+        hide.set(c, z);
       }
     }
   }
@@ -68,7 +87,13 @@ function kitLayerCover() {
     if (was === null) n.removeAttribute('aria-hidden'); else n.setAttribute('aria-hidden', was);
     kitLayerHid.delete(n);
   }
-  for (const n of hide) {
+  for (const [n, was] of Array.from(kitLayerLow)) {
+    if (hide.has(n)) continue;
+    n.style.zIndex = was[0]; n.style.isolation = was[1];
+    kitLayerLow.delete(n);
+  }
+  kitLayerLower(hide);
+  for (const n of hide.keys()) {
     // what it was before is noted once: a redraw may have freed the element since, and that is not how it was
     if (!kitLayerHid.has(n)) {
       if (n.inert) continue;

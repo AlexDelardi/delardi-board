@@ -206,6 +206,9 @@ async function shot(page, name) {
     try { await fn(); } catch (e) { check(name + " (ran to the end)", false, e.message.split("\n")[0]); }
   };
 
+  const draftOf = (id, serial) => ({ draft_id: id, mode: "training", created_by: "Zz Rep B.", created_at: "2026-11-15T09:05:00Z", client_id: null, walk_in: true,
+    seller: "Zz Rep B.", new_client: null, lines: [{ piece_id: mock.state.pieces.find((p) => p.serial === serial).piece_id, price_uzs: 245000000, discount_pct: 0, net_uzs: null, seller: null }] });
+
   // ----------------------------------------------------------------- login
   await run("login", async () => {
     const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 }, { login: false });
@@ -439,6 +442,31 @@ async function shot(page, name) {
     await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 1);
     check("refused session: the kept sale is offered again with the same line", (await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent)) === first && /sale in progress is kept: 1 piece/.test(await page.textContent("#toast")), await page.textContent("#toast"));
     check("refused session: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("session ended over a question", async () => {
+    // 6.2, GPT review P3: the session ends while the till's question is open. The sale is set aside, nothing is sent.
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hub: true, login: false, touch: true, hash: "#/sale" });
+    await page.waitForSelector("#lines");
+    await addLine(page, "2000000000031");
+    mock.state.drafts.push(draftOf(20, "ZZ.00.40001"));
+    await page.evaluate(() => loadDrafts());
+    await page.route((u) => /[?&]next=/.test(u.href), (r) => r.fulfill({ status: 204, body: "" }));   // the page stays to be looked at
+    for (const [name, sel, action] of [["Cancel it", "#drafts [data-draft='20'] .draft-cancel", "cancel_draft"], ["Resume", "#drafts [data-draft='20'] .draft-resume", null]]) {
+      await page.tap("#suspended"); await page.waitForSelector(sel); await page.waitForTimeout(150);
+      await page.tap(sel); await page.waitForSelector(CF); await page.waitForTimeout(350);
+      const p = await page.evaluate(() => { const r = document.querySelector("[data-kit-ok]").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+      const sent = mock.state.calls.length;
+      await page.evaluate(() => kitHubEnd(TOOL_ID, "", "ended"));
+      const top = await page.evaluate((p) => { const n = document.elementFromPoint(p[0], p[1]); return n && n.id; }, p);
+      await page.touchscreen.tap(p[0], p[1]); await page.waitForTimeout(150);
+      const k = await page.evaluate(() => [document.querySelectorAll(".kit-confirm").length, JSON.parse(sessionStorage.getItem("sales_kept_sale") || "{}"), S.sale.lines.length]);
+      check("ended over " + name + ": the cover takes the tap where the button was, the question is gone", top === "hub-cover" && k[0] === 0, [top, k[0]].join());
+      check("ended over " + name + ": nothing is sent, the sale on screen is set aside as it was", mock.state.calls.length === sent && mock.state.drafts.length === 1 && k[1].sale && k[1].sale.lines.length === 1 && !k[1].sale.draft_id && k[2] === 1, JSON.stringify([mock.state.calls.slice(sent).map((c) => c.action), k]));
+      // as if signed in again, for the next question
+      await page.evaluate((s) => { localStorage.setItem("delardi_session", s); kitHubLeaving = false; document.getElementById("hub-cover").remove(); document.getElementById("app").inert = false; document.querySelectorAll(".modal-wrap").forEach((n) => n.remove()); }, hubSession());
+    }
+    check("ended over a question: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
   await run("sale kept across the 30-minute cover", async () => {
@@ -1161,6 +1189,103 @@ async function shot(page, name) {
     const pay = norm(await page.textContent("#screen-pay .client-slot"));
     check("no crm access: the payment screen says so too", /No CRM access — Walk-in only/.test(pay) && !(await page.$("#find-client")), pay);
     check("no crm access: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------ an answer that comes while a question is open (6.2, GPT review P1)
+  // What a finger at this place meets, also when a tap would go through it (inert): the part really on top.
+  const topAt = (page, sel) => page.evaluate((sel) => {
+    const b = document.querySelector(sel); if (!b) return "not there";
+    const r = b.getBoundingClientRect(), was = [...document.querySelectorAll("[inert]")];
+    was.forEach((n) => { n.inert = false; });
+    const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    was.forEach((n) => { n.inert = true; });
+    return at === b || b.contains(at) ? "itself" : at ? at.id || at.className || at.tagName : "nothing";
+  }, sel);
+  // The layers that can be used at this moment: over the page and not inert.
+  const usable = (page) => page.evaluate(() => [...document.querySelectorAll("body > .modal-wrap, body > .kit-dlg-wrap, body > .panel-wrap, body > #addwrap")].filter((n) => !n.inert).map((n) => n.id || n.className).join());
+  // The next answers of this action wait for release().
+  const holdAction = async (page, action) => {
+    const held = []; let on = true;
+    await page.route(API, async (r) => {
+      let b = {}; try { b = JSON.parse(r.request().postData() || "{}"); } catch (e) { /* not JSON */ }
+      if (!on || b.action !== action) return r.fallback();
+      await new Promise((go) => held.push(go));
+      return r.fallback();
+    });
+    return { held, release: async () => { on = false; held.splice(0).forEach((go) => go()); await page.waitForTimeout(150); }, again: () => { on = true; } };
+  };
+  const helpByTouch = async (page) => { await page.tap(".kit-burger"); await page.waitForSelector("#kit-menu"); await page.tap('[data-kit-key="help"]'); await page.waitForSelector(".kit-dlg"); };
+  for (const vp of [{ width: 1024, height: 768 }, { width: 390, height: 844 }]) {
+    const L = "late list " + vp.width + ": ";
+    await run("late list " + vp.width, async () => {
+      const { ctx, page, errors } = await setup(browser, vp, { touch: true });
+      mock.state.drafts.push(draftOf(20, "ZZ.00.40001"));
+      await page.evaluate(() => loadDrafts());
+      const cancels = () => mock.state.calls.filter((c) => c.action === "cancel_draft").length;
+      const listed = () => page.$$eval("#drafts .draft", (ns) => ns.map((n) => n.getAttribute("data-draft")).join());
+      const hold = await holdAction(page, "drafts");
+      await page.tap("#suspended");
+      await page.waitForSelector("#drafts [data-draft='20']");                       // the list of the time before
+      mock.state.drafts.push(draftOf(21, "ZZ.00.20001"));                              // meanwhile on another iPad
+      await page.tap("#drafts [data-draft='20'] .draft-cancel");
+      await page.waitForSelector(CF); await page.waitForTimeout(350);
+      await hold.release();
+      check(L + "the fresh list comes: the question stays on top, its button is what a finger meets", (await topAt(page, CF + " [data-kit-ok]")) === "itself" && (await topAt(page, CF + " [data-kit-cancel]")) === "itself", await topAt(page, CF + " [data-kit-ok]"));
+      check(L + "the list is not drawn again under the question", (await listed()) === "20", await listed());
+      check(L + "one usable layer, the question", (await usable(page)) === "kit-dlg-wrap", await usable(page));
+      // tap where the list is seen beside the question: its ground closes the question as Cancel, nothing is sent
+      const p = await page.evaluate(() => { const m = document.querySelector("#drafts-panel .modal").getBoundingClientRect(), d = document.querySelector(".kit-dlg").getBoundingClientRect();
+        const y = Math.max(m.top + 20, 4); return d.top > y + 4 ? { x: m.left + m.width / 2, y } : { x: (m.left + d.left) / 2, y: m.top + m.height / 2 }; });
+      await page.touchscreen.tap(p.x, p.y);
+      await page.waitForSelector(CF, { state: "detached" });
+      await page.waitForFunction(() => document.querySelectorAll("#drafts .draft").length === 2);
+      check(L + "a tap where the list was sends nothing; the question gone, the fresh list is drawn", cancels() === 0 && mock.state.drafts.length === 2 && (await listed()) === "21,20", [cancels(), await listed()].join(" / "));
+      check(L + "one usable layer, the list", (await usable(page)) === "drafts-panel", await usable(page));
+      await page.tap("#drafts [data-draft='20'] .draft-cancel");
+      await page.waitForSelector(CF); await page.waitForTimeout(350); await page.tap(CF + " [data-kit-ok]");
+      await page.waitForFunction(() => document.querySelectorAll("#drafts .draft").length === 1);
+      check(L + "Cancel it works after that: that sale only", cancels() === 1 && mock.state.drafts.map((d) => d.draft_id).join() === "21", mock.state.drafts.map((d) => d.draft_id).join());
+      await page.tap("#drafts [data-draft='21'] .draft-resume");
+      await page.waitForFunction(() => S.sale.draft_id === 21);
+      check(L + "and Resume", !!(await page.waitForSelector("#lines .line").catch(() => null)) && !(await page.$("#drafts-panel")) && (await page.$$("#lines .line")).length === 1);
+      // closed by the person: no answer brings it back, neither the list's own nor the one after a cancelled sale
+      mock.state.drafts.push(draftOf(22, "ZZ.00.20002"));
+      await page.evaluate(() => loadDrafts());
+      hold.again();
+      await page.tap("#suspended"); await page.waitForSelector("#drafts [data-draft='22']");
+      await page.tap("#drafts-panel-close");
+      await hold.release();
+      check(L + "closed before its answer: not opened again", !(await page.$("#drafts-panel")));
+      await page.tap("#suspended"); await page.waitForSelector("#drafts [data-draft='22']"); await page.waitForTimeout(100);
+      hold.again();
+      await page.tap("#drafts [data-draft='22'] .draft-cancel");
+      await page.waitForSelector(CF); await page.waitForTimeout(350); await page.tap(CF + " [data-kit-ok]");
+      await page.waitForSelector(CF, { state: "detached" });
+      await page.tap("#drafts-panel-close");
+      await hold.release();
+      check(L + "closed while a sale is being cancelled: not opened again", !(await page.$("#drafts-panel")) && !mock.state.drafts.some((d) => d.draft_id === 22));
+      check(L + "no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
+  await run("late boxes", async () => {
+    // the till's other boxes that an answer opens, coming while Help is open: Help stays the one usable layer, then the box
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { touch: true });
+    await addLine(page, "2000000000031");
+    const late = async (name, id, press, open) => {
+      await helpByTouch(page);
+      await page.evaluate(open); await page.waitForSelector("#" + id, { state: "attached" }); await page.waitForTimeout(50);
+      check("late box, " + name + ": Help stays on top and is the one usable layer", (await topAt(page, ".kit-dlg .btn")) === "itself" && (await usable(page)) === "kit-dlg-wrap", await usable(page));
+      await page.tap(".kit-dlg .btn"); await page.waitForSelector(".kit-dlg", { state: "detached" });
+      check("late box, " + name + ": Help closed, the box is the one usable layer", (await usable(page)) === id && (await topAt(page, press)) === "itself", await usable(page));
+      await page.tap(press); await page.waitForSelector("#" + id, { state: "detached" });
+    };
+    await page.evaluate(() => { S.sale.new_client = { name: "Zz Late Person" }; });
+    await late("Already on file", "on-file", "#on-file-other", () => { openOnFile(["DLD-9001"]); });
+    await late("Close the case", "close-case", "#close-case .modal-foot .btn:not(.primary)", () => {
+      const c = { id: "zz-case", sale: S.sale, total: 1, mode: S.mode, at: new Date().toISOString() }; S.cases = [c]; closeCase(c); });
+    check("late box: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 
