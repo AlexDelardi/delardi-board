@@ -19,7 +19,10 @@ module.exports = async (browser) => {
     ok(!(await page.isVisible(".hero p:has-text('in stock')")), "client view hides the stock counts on the start screen");
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
     ok(await count(page, ".card .flagmark") === 0, "client view hides the TBC tags");
-    ok(!(await page.$$eval("select.btn option", (os) => os.map((o) => o.value))).includes("completeness"), "client view drops the completeness sort");
+    await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet .grp:has-text('Brands') .chip");
+    const sorts = await page.$$eval(".sheet [data-sort]", (ns) => ns.map((n) => n.dataset.sort));
+    ok(sorts.length === 5 && !sorts.includes("completeness"), "client view drops the completeness sort", sorts);
+    await page.keyboard.press("Escape"); await page.waitForSelector(".sheet", { state: "detached" });
     await page.goto(PAGE + "#/model/" + ring.model_id); await page.waitForSelector(".mp-top");
     ok(await count(page, ".tbc") === 0, "client view: no TBC on the model page");
     ok(await count(page, ".unv") === 0, "client view: no quality marks");

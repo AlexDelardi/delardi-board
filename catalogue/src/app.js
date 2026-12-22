@@ -543,7 +543,7 @@ function render() {
   const app = $("#app");
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";
-  if (S.locked || !kitDlgOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");   // an open kit dialog keeps it hidden
+  if (S.locked || !kitLayerOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");   // an open panel or kit dialog keeps it hidden
   app.appendChild(el("div", { class: "top" }, [renderHeader()]));   // the kit's bar, pinned
   document.documentElement.classList.toggle("client", !!S.client && !S.locked);
   const main = el("main", { id: "main" });

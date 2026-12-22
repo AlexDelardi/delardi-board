@@ -27,12 +27,17 @@ function openSheetOptions(lines) {
   S.selSheet = { who: "", prices: !S.hide, lines, busy: false, file: null, pdfText: null, pdfPages: 0, pdfPhotos: 0, failed: false, job: null, timer: null, pics: new Map(), urls: [] };
   // known before the first file is ready, for the line that says where the PDF goes; asked again of the real file
   try { S.selSheet.share = sheetCanShare(new File([""], "Delardi_Selection.pdf", { type: "application/pdf" })); } catch (e) { S.selSheet.share = false; }
-  layerOpened();
+  const o = S.selSheet, box = o.box = el("div", { class: "panel sheet sel-sheet", role: "dialog", "aria-modal": "true" });
   renderSheetOptions();
-  sheetPrepare(S.selSheet);
+  // under a mouse the cursor is in the name; on a touch screen the keyboard would come up over the button
+  openPanel(box, { focus: sheetDesk() ? "#sheet-who" : null, opener: ".sel-actions .btn.primary", closed: sheetClosing });
+  sheetPrepare(o);
 }
+// Printing stays for a desk computer (a mouse): there the print window works, and it is what the sheet always did.
+const sheetDesk = () => !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
 // The sheet is emptied when the panel closes, not on "afterprint": an iPad reports the print as over before it has drawn the preview.
-function closeSheetOptions() { sheetDrop(S.selSheet); S.selSheet = null; $("#layer").innerHTML = ""; $("#print").innerHTML = ""; layerClosed(); }
+function sheetClosing() { sheetDrop(S.selSheet); S.selSheet = null; $("#print").innerHTML = ""; }
+const closeSheetOptions = leavePanel;
 function sheetCanShare(file) {
   try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { return false; }
 }
@@ -70,7 +75,11 @@ function sheetPrepare(o) {
 function sheetButton(o) {
   const btn = $("#sheet-go"), hint = $("#sheet-hint");
   if (!btn || S.selSheet !== o) return;
-  btn.disabled = !o.file && !o.failed;
+  // a button that is switched off drops the focus: it is given back when the file is there ("Try again" by the keyboard)
+  const wait = !o.file && !o.failed;
+  if (wait && document.activeElement === btn) o.held = true;
+  btn.disabled = wait;
+  if (!wait && o.held) { o.held = false; if (document.activeElement === document.body) btn.focus(); }
   btn.setAttribute("aria-busy", !o.file && !o.failed ? "true" : "false");
   btn.textContent = o.failed ? tr("Try again") : !o.file ? tr("Preparing…") : tr(o.share ? "Share PDF" : "Save PDF");
   if (hint) hint.classList.toggle("err", o.failed);
@@ -116,20 +125,20 @@ function sheetDrop(o) {
   for (const pic of o.pics.values()) if (pic && pic.close) pic.close();
   o.pics.clear();
 }
+// Drawn once, and again only in another language (then the file is made again too): a page drawn again behind the panel
+// leaves the name, the cursor and the focus alone.
 function renderSheetOptions() {
-  const o = S.selSheet; const layer = $("#layer");
-  layer.innerHTML = "";
-  if (!o) return;
+  const o = S.selSheet;
+  if (!o || o.lang === LANG) return;
+  const again = !!o.lang; o.lang = LANG;
   // a change makes the file on hand out of date at once; the new one is made when the typing pauses
   const who = el("input", { type: "text", id: "sheet-who", maxlength: "80", autocomplete: "off", value: o.who, placeholder: tr("Client's name (optional, not kept)"), oninput: (e) => {
     const was = o.who.trim(); o.who = e.target.value;
     if (o.who.trim() === was) return;
     sheetStale(o); o.timer = setTimeout(() => sheetPrepare(o), 400);
   } });
-  // Printing stays for a desk computer (a mouse): there the print window works, and it is what the sheet always did.
-  const desk = !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
-  const panel = el("div", { class: "sheet sel-sheet", role: "dialog", "aria-modal": "true", "aria-label": tr("The sheet") }, [
-    el("header", {}, [el("h2", { text: tr("The sheet") }), el("button", { class: "btn", type: "button", onclick: closeSheetOptions, text: tr("Close") })]),
+  o.box.setAttribute("aria-label", tr("The sheet"));
+  o.box.replaceChildren(panelHead(tr("The sheet")),
     el("div", { class: "scroll" }, [
       el("div", { class: "grp" }, [el("label", { class: "lbl", for: "sheet-who", text: tr("Prepared for") }), who,
         el("p", { class: "sel-hint", id: "sheet-who-hint", text: tr("Left empty, the sheet says “{d}”.", { d: tr("Delardi client") }) })]),
@@ -137,8 +146,8 @@ function renderSheetOptions() {
       el("p", { class: "sel-hint", id: "sheet-hint", "aria-live": "polite" }),
     ]),
     el("footer", {}, [
-      el("button", { class: "btn", type: "button", onclick: closeSheetOptions, text: tr("Cancel") }),
-      desk ? el("button", { class: "btn", id: "sheet-print", type: "button", onclick: async (e) => {
+      el("button", { class: "btn", type: "button", onclick: leavePanel, text: tr("Cancel") }),
+      sheetDesk() ? el("button", { class: "btn", id: "sheet-print", type: "button", onclick: async (e) => {
         // The print window takes the page as it is at that instant, and a picture just put on the sheet has not arrived yet:
         // the sheet is built, its pictures are waited for, and only then does it go to print.
         const btn = e.currentTarget; if (btn.disabled) return;
@@ -150,12 +159,10 @@ function renderSheetOptions() {
         await sheetPictures();
         held.forEach((i) => { i.disabled = false; });
         btn.disabled = false; btn.textContent = tr("Print");
+        if (S.selSheet === o && document.activeElement === document.body) btn.focus();
         if (S.selSheet === o) window.print();
       }, text: tr("Print") }) : null,
       el("button", { class: "btn primary", id: "sheet-go", type: "button", disabled: "disabled", onclick: () => sheetHand(o), text: tr("Preparing…") }),
-    ]),
-  ]);
-  layer.append(el("div", { class: "sheet-scrim", onclick: closeSheetOptions }), panel);
-  sheetButton(o);
-  setTimeout(() => who.focus(), 60);
+    ]));
+  if (again) sheetPrepare(o); else sheetButton(o);
 }

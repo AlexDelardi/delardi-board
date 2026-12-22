@@ -124,7 +124,7 @@ module.exports = async (browser) => {
     ok(small.length === 0, name + ": tap targets at least 44px high", small);
     await openFilters(page);
     const sheet = await page.$eval(".sheet", (s) => s.getBoundingClientRect());
-    ok(name === "phone" ? sheet.width >= 389 : sheet.width <= 421, name + ": the filters sheet fits", sheet);
+    ok(name === "phone" ? sheet.width >= 389 : sheet.width === 560, name + ": the filters sheet fits", sheet);
     {
       const r = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock);
       await page.goto(PAGE + "#/model/" + r.model_id); await page.waitForSelector(".buyers .buyer");

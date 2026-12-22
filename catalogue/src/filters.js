@@ -1,6 +1,6 @@
 /* ===========================================================================
-   The filter panel of the list: the groups with their live counts, the price
-   range, the sort on a phone, "Clear all" and "Show N". The filters themselves
+   The filter panel of the list: the sort, the groups with their live counts, the
+   price range, "Clear all" and "Show N". It stands on openPanel (floor.js). The filters themselves
    (their address and what is asked of the service) are app.js.
    ========================================================================= */
 Object.assign(RU, {
@@ -16,14 +16,17 @@ Object.assign(RU, {
 const V2_GROUP_ORDER = ["availability", "category", "types", "sizes", "brands", "collections", "materials", "stone_presence", "stone_types", "movements", "case_diameters_mm", "genders"];
 const V2_GROUP_LABEL = { availability: "Stock", category: "Category", types: "Retail category", sizes: "Size", brands: "Brands", collections: "Collection", materials: "Metal", stone_presence: "Stones", stone_types: "Stone type", movements: "Movement", case_diameters_mm: "Case size, mm", genders: "Gender" };
 /* ------------------------------------------------------------ filter sheet */
-function closeSheet(silent, navHash) {
-  // closing is an edit too: the token goes up, so an answer still on its way is ignored
-  S.sheetSeq = (S.sheetSeq || 0) + 1; S.sheetState = null; S.sheetEls = null;
-  S.sheet = null; S.sheetF = null; clearTimeout(S.sheetT); $("#layer").innerHTML = "";
-  layerClosed(navHash);
-  if (!silent) { const b = $(".listbar .btn"); if (b) b.focus(); }
+// However the panel goes. Closing is an edit too: the token goes up, so an answer still on its way is ignored.
+function sheetClosed() {
+  S.sheetSeq = (S.sheetSeq || 0) + 1; S.sheetState = null; S.sheetEls = null; S.sheetAt = null;
+  S.sheet = null; S.sheetF = null; clearTimeout(S.sheetT);
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.sheet && !document.querySelector("#kit-menu")) closeSheet(); });
+// "Show N": the panel goes and the list opens on its filters; the focus is on Filters again when the list is drawn.
+function applySheet() {
+  const h = listHashV2(S.sheet);
+  S.panel.close(false, "page");
+  Promise.resolve(layerClosed(h)).then(() => { const b = $("#scope-filters"); if (b && !S.panel && document.activeElement === document.body) b.focus({ preventScroll: true }); });
+}
 
 function v2FacetLabel(key, value, meta) {
   if (key === "availability") return availName(value);
@@ -72,13 +75,27 @@ function v2Toggle(o, key, value) {
 // the first keystroke or tap of an edit until the count for that edit is in; after a failed or unreadable count it reads
 // "Could not count. Retry" and a tap asks again without applying.
 const SHEET_DELAY = 300;
-function openSheetV2(f) {
-  // busy from the first frame: a sheet closed by the back gesture may have left its last state ("error") behind
-  S.sheet = toV2(f); S.sheetF = null; S.sheetTotal = null; S.sheetTyped = {}; S.sheetState = "busy";
-  layerOpened(); renderSheetV2(); sheetEdited(true);
+// group: the part of the panel it opens at, "brand" or "category" (the shortcuts above the grid); none: from its top.
+const SHEET_GROUP = { brand: "brands", category: "category" };
+function openFilters(group) {
+  S.sheet = toV2(S.list.f); S.sheetF = null; S.sheetTotal = null; S.sheetTyped = {}; S.sheetState = "busy"; S.sheetAt = SHEET_GROUP[group] || null;
+  S.sheetBox = el("div", { class: "panel sheet", role: "dialog", "aria-modal": "true" });
+  renderSheetV2();
+  openPanel(S.sheetBox, { opener: "#scope-" + (SHEET_GROUP[group] ? group : "filters"), closed: sheetClosed });
+  sheetEdited(true);
+}
+// The groups come with the first count: the panel then goes to the one asked for, its chosen option (else its first) in
+// focus, unless the person has begun with something else meanwhile.
+function sheetGoTo(groups) {
+  const g = groups.get(S.sheetAt), box = S.sheetEls.scroll, act = document.activeElement;
+  S.sheetAt = null;
+  if (!g || !g.isConnected || box.scrollTop > 0 || (box.contains(act) && act !== box)) return;
+  (g.querySelector(".chip[aria-pressed=true]") || g.querySelector(".chip")).focus({ preventScroll: true });
+  box.scrollTop = g.offsetTop - box.offsetTop;
 }
 function sheetEdited(now) {
   if (!S.sheet) return;
+  if (!now) S.sheetAt = null;
   S.sheetSeq = (S.sheetSeq || 0) + 1; S.sheetState = "busy";
   clearTimeout(S.sheetT); S.sheetT = setTimeout(fetchFacets, now ? 0 : SHEET_DELAY);
   syncSheetV2();
@@ -122,17 +139,15 @@ function placeKids(parent, kids) {
 }
 function renderSheetV2() {
   const o = S.sheet;
-  const layer = $("#layer");
-  layer.innerHTML = ""; S.sheetEls = null;
   if (!o) return;
   const grp = (label, kids) => el("div", { class: "grp" }, [el("div", { class: "lbl", text: label }), kids]);
   const groups = [];
-  // Sort (phone only), first. Not a filter: it changes no count.
+  // Sort, first. Not a filter: it changes no count.
   const sortRow = el("div", { class: "chiprow" }, sortsShown().map(([k, l]) => {
-    const c = el("button", { class: "chip", type: "button", "aria-pressed": "false", onclick: () => { if (S.sheet) { S.sheet.sort = k; syncSheetV2(); } } }, [tr(l)]);
+    const c = el("button", { class: "chip", type: "button", "aria-pressed": "false", onclick: () => { if (S.sheet) { S.sheet.sort = k; S.sheetAt = null; syncSheetV2(); } } }, [tr(l)]);
     c.dataset.sort = k; return c;
   }));
-  groups.push(el("div", { class: "phone-only" }, [grp(tr("Sort"), sortRow)]));
+  groups.push(grp(tr("Sort"), sortRow));
   const facetHost = el("div", { class: "facet-groups" });
   facetHost._g = new Map();
   groups.push(facetHost);
@@ -157,17 +172,22 @@ function renderSheetV2() {
     if (S.sheetState === "error") { sheetEdited(true); return; }   // Retry: asks again, applies nothing
     if (S.sheetState !== "ready") return;                           // off while a count runs
     if (S.sheet.availChosen) chooseAvail(S.sheet.availability);
-    const h = listHashV2(S.sheet); closeSheet(true, h);
+    applySheet();
   } });
   const said = el("span", { class: "sr-only", role: "status", "aria-live": "polite" });   // the button's words, said politely
-  const sheet = el("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": tr("Filters") }, [
-    el("header", {}, [el("h2", { text: tr("Filters") }), el("button", { class: "btn", type: "button", onclick: () => closeSheet(), text: tr("Close") })]),
-    el("div", { class: "scroll" }, groups),
-    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: clearAll, text: tr("Clear all") }), goBtn, said]),
-  ]);
-  layer.append(el("div", { class: "sheet-scrim", onclick: () => closeSheet() }), sheet);
-  S.sheetEls = { sortRow, facetHost, tick, goBtn, said };
+  const scroll = el("div", { class: "scroll" }, groups);
+  S.sheetBox.setAttribute("aria-label", tr("Filters"));
+  S.sheetBox.replaceChildren(panelHead(tr("Filters")), scroll,
+    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: clearAll, text: tr("Clear all") }), goBtn, said]));
+  S.sheetEls = { sortRow, facetHost, tick, goBtn, said, scroll };
   syncSheetV2();
+}
+// How many designs "Show N" opens. The client's list of everything leaves the sold-out ones out (list.js forView): their
+// number comes with the same answer. The numbers on the options cannot be put right the same way, and are staff's only.
+function sheetCount(o) {
+  if (!S.client || o.availability !== "all") return S.sheetTotal;
+  const stock = ((S.sheetF && S.sheetF.facets) || []).find((f) => f.key === "availability"), out = stock && (stock.options || []).find((op) => op.value === "out");
+  return Math.max(0, S.sheetTotal - (out ? out.count : 0));
 }
 // Brings the open sheet up to date in place: the facet groups and their chips (kept by option, so a chip in focus stays),
 // the sort, the tick and the button. The price fields are left as typed.
@@ -184,7 +204,8 @@ function syncSheetV2() {
     if (!f || !f.applicable || !(f.options || []).length) continue;
     // An option with nothing behind it is not offered, and a group left with none goes with it.
     // A chosen option stays, even at 0, so it can be taken off.
-    const shown = f.options.filter((op) => op.count > 0 || v2IsSelected(o, key, op.value));
+    // Sold out is not the client's (app.js isAvail).
+    const shown = f.options.filter((op) => (op.count > 0 || v2IsSelected(o, key, op.value)) && !(S.client && key === "availability" && op.value === "out"));
     if (!shown.length) continue;
     let g = host._g.get(key);
     if (!g) {
@@ -197,7 +218,7 @@ function syncSheetV2() {
       let c = g._c.get(id);
       if (!c) {
         const value = op.value;
-        c = el("button", { class: "chip", type: "button", onclick: () => { if (!S.sheet) return; v2Toggle(S.sheet, key, value); sheetEdited(); } }, [v2FacetLabel(key, op.value, op.metadata), el("span", { class: "cnt" })]);
+        c = el("button", { class: "chip", type: "button", onclick: () => { if (!S.sheet) return; v2Toggle(S.sheet, key, value); sheetEdited(); } }, [el("span", {}), S.client ? null : el("span", { class: "cnt" })]);
         g._c.set(id, c);
       }
       const on = v2IsSelected(o, key, op.value);
@@ -205,15 +226,17 @@ function syncSheetV2() {
       if (op.disabled && !on) c.setAttribute("aria-disabled", "true"); else c.removeAttribute("aria-disabled");
       const label = v2FacetLabel(key, op.value, op.metadata);
       if (c.firstChild.textContent !== label) c.firstChild.textContent = label;
-      if (c.lastChild.textContent !== String(op.count)) c.lastChild.textContent = String(op.count);
+      const cnt = $(".cnt", c);
+      if (cnt && cnt.textContent !== String(op.count)) cnt.textContent = String(op.count);
       return c;
     }));
     want.push(g);
   }
   placeKids(host, want);
+  if (S.sheetAt && S.sheetState === "ready") sheetGoTo(host._g);
   const b = els.goBtn, st = S.sheetState || "busy";
   b.dataset.state = st;
-  const text = st === "busy" ? tr("Updating…") : st === "error" ? tr("Could not count. Retry") : tr("Show {n}", { n: S.sheetTotal });
+  const text = st === "busy" ? tr("Updating…") : st === "error" ? tr("Could not count. Retry") : tr("Show {n}", { n: sheetCount(o) });
   if (b.textContent !== text) b.textContent = text;
   if (els.said.textContent !== text) els.said.textContent = text;
   if (st === "busy") b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled");
