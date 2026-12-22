@@ -149,8 +149,8 @@ function pdfLayout(c, good, opts, art) {
     para(wrap(L.title || "", serif(13.5), mw, 2), serif(13.5), PDF_INK, 17, 13.5);
     if (L.kind) para([fit(L.kind, sans(9.5), mw)], sans(9.5), PDF_SLATE, 13.8, 9.5);
     para(wrap([L.material, L.stones, L.size ? L.sizeLabel + " " + L.size : null].filter(Boolean).join(" · "), sans(9.5), mw, 2), sans(9.5), PDF_INK, 13.8, 9.5);
-    // the reference, and beside it the mark of a design that is made to order
-    const mark = L.state === "order" ? say(tr("To order").toUpperCase()) : null, markW = mark ? width(mark, sans(7.5, 600), 0.3) + 10 : 0;
+    // the reference, and beside it the mark of a design that is made to order, or on request (held)
+    const mark = sheetMark(L) ? say(sheetMark(L).toUpperCase()) : null, markW = mark ? width(mark, sans(7.5, 600), 0.3) + 10 : 0;
     const ref = say(fit(tr("Ref.") + " " + L.ref, sans(8.5), mw - (mark ? markW + 8 : 0)));
     const refW = width(ref, sans(8.5));
     const th = rows.reduce((a, r) => a + r.lh, 0) + 13.5;

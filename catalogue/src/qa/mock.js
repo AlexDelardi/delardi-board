@@ -24,6 +24,46 @@ function facetsGate(body) {
   if (!HOLD.on) return Promise.resolve({ how: "ok" });
   return new Promise((go) => HOLD.waiting.push({ body, go }));
 }
+// Held pieces (22 Dec 2026). setHeld("new"): the invented HD designs are there and the service is the one that knows them
+// (capabilities.held_reasons; `held` on every row, the reasons only when asked). setHeld("old"): the same designs behind a
+// service from before, which says nothing of them. setHeld(false): neither. A service from before refuses held_reasons in the
+// filter calls (400), as catalogue-api's filter-v2.ts does with every key it does not know.
+let HELD = false;
+function setHeld(mode) {
+  HELD = mode || false;
+  for (let i = MODELS.length - 1; i >= 0; i--) if (MODELS[i].model_id.startsWith("HD")) MODELS.splice(i, 1);
+  if (HELD) MODELS.push(...heldModels());
+}
+function heldModels() {
+  const base = MODELS.find((m) => m.model_id === "ZZ0002");
+  const hd = (id, over) => {
+    const m = { ...base, model_id: id, article: id, model_name: "Held " + id, brand: "Aurelle", to_order: false, price_min_uzs: 30_000_000, price_max_uzs: 30_000_000,
+      latest_arrival_year: 2025, arrival_years: [2025], qty_damaged: 0, qty_reserved: 0, qty_booked_out: 0, ...over };
+    m.avail_rank = m.in_stock ? 0 : m.to_order ? 2 : 3;
+    m.list_price_min_uzs = m.price_min_uzs; m.list_price_max_uzs = m.price_max_uzs;
+    m._search = [m.model_id, m.brand, m.collection, m.model_name].join(" ").toLowerCase();
+    return m;
+  };
+  const c = (id, code, over) => ({ variant_id: id + "-" + code, colour_code: code, in_stock: false, qty_transit: 0, to_order: false, qty_damaged: 0, qty_reserved: 0, qty_booked_out: 0, ...over });
+  return [
+    hd("HD0001", { qty_damaged: 1 }), hd("HD0002", { qty_reserved: 2 }), hd("HD0003", { qty_booked_out: 1 }),
+    // two colours: nothing in yellow, one damaged and one reserved in white; the design opens on the white
+    hd("HD0004", { variant_count: 2, qty_damaged: 1, qty_reserved: 1, colours: [c("HD0004", "YG", {}), c("HD0004", "WG", { qty_damaged: 1, qty_reserved: 1 })] }),
+    // in stock in white, the yellow damaged; and a design to order with a damaged piece
+    hd("HD0005", { variant_count: 2, in_stock: true, qty_stock: 1, size_keys: ["54"], qty_damaged: 1, colours: [c("HD0005", "WG", { in_stock: true }), c("HD0005", "YG", { qty_damaged: 1 })] }),
+    hd("HD0006", { to_order: true, order_price_min_uzs: 9_000_000, order_price_max_uzs: 9_000_000, qty_damaged: 1 }),
+  ];
+}
+const HELD_QTY = ["qty_damaged", "qty_reserved", "qty_booked_out"];
+const heldNow = (m) => !m.in_stock && !(m.qty_transit > 0) && !m.to_order && HELD_QTY.some((k) => m[k] > 0);
+// one design or colour as the service sends it (catalogue-api heldOut)
+function heldOut(m, b) {
+  const o = { ...m };
+  for (const k of HELD_QTY) delete o[k];
+  if (HELD === "new") { o.held = heldNow(m); if (b && b.held_reasons === true) for (const k of HELD_QTY) o[k] = m[k] || 0; }
+  if (Array.isArray(m.colours)) o.colours = m.colours.map((c) => heldOut(c, b));
+  return o;
+}
 const BRANDS = ["Aurelle", "Castellane", "Montvert", "Orsino", "Valmont & Fils"];
 const COLLS = { Aurelle: ["Étoile", "Rivière"], Castellane: ["Nuit", "Soleil"], Montvert: ["Alpine", "Glacier"], Orsino: ["Corsa"], "Valmont & Fils": ["Héritage", "Atelier"] };
 const TYPES = [["jewellery", "ring"], ["jewellery", "earrings"], ["jewellery", "necklace"], ["jewellery", "bracelet"], ["watch", "watch"], ["accessory", "strap"]];
@@ -118,7 +158,7 @@ function reference() {
     // the database still sends run; the page no longer reads it
     run: { id: 1, run_at: "2026-10-24T06:27:59Z", source_built: "2026-10-23 Colibri Stock Report", counts: {} },
     photo_base: PHOTO_BASE, can_manage: true, open_reports: REPORTS.filter((r) => r.status === "open").length,
-    capabilities: { filter_version: V2 ? 2 : 1 },
+    capabilities: { filter_version: V2 ? 2 : 1, ...(HELD === "new" ? { held_reasons: true } : {}) },
   };
 }
 
@@ -127,14 +167,15 @@ function reference() {
    drive the UI (facet counts, chips, hydration, pills), not a copy of its logic. */
 const szKey = (s) => "sz_" + crypto.createHash("md5").update("ring|" + s).digest("hex");
 // "order" matches any marked design (with or without pieces); "out" is sold out and not marked.
-const availMatch = (m, a) => (a === "boutique" ? m.in_stock : a === "transit" ? !m.in_stock && m.qty_transit > 0 : a === "order" ? m.to_order : !m.in_stock && !m.qty_transit && !m.to_order);
+const availMatch = (m, a) => (a === "boutique" ? m.in_stock : a === "transit" ? !m.in_stock && m.qty_transit > 0 : a === "order" ? m.to_order
+  : a === "held" ? heldNow(m) : !m.in_stock && !m.qty_transit && !m.to_order && !(HELD === "new" && heldNow(m)));
 const presenceOf = (m) => ((m.stone_keys || []).length ? "with_stones" : m.category === "jewellery" ? "without_stones" : "unspecified");
 const sizesOf = (m) => (m.retail_category === "ring" ? (m.size_keys || []).map(szKey) : []);
 const caseOf = (m) => (m.category === "watch" ? (m.case_mm != null ? m.case_mm : "unspecified") : null);
 function normF(b) {
   const f = b.filters || {};
   const o = {
-    availability: ["all", "boutique", "transit", "order", "out"].includes(f.availability) ? f.availability : "all",
+    availability: ["all", "boutique", "transit", "order", "out", ...(HELD === "new" ? ["held"] : [])].includes(f.availability) ? f.availability : "all",
     category: ["watch", "jewellery", "accessory"].includes(f.category) ? f.category : null,
     types: arr(f.types), brands: arr(f.brands), collections: arr(f.collections).filter((c) => c && typeof c === "object"),
     materials: arr(f.materials), stone_types: arr(f.stone_types), movements: arr(f.movements),
@@ -219,7 +260,7 @@ function v2facets(b) {
   const sizeVals = []; const sseen = new Set();
   for (const m of MODELS) for (const s of sizesOf(m)) if (!sseen.has(s)) { sseen.add(s); sizeVals.push({ sz: s, label: (m.size_keys || [])[sizesOf(m).indexOf(s)] }); }
   const facets = [
-    group("availability", "single", true, ["all", "boutique", "transit", "order", "out"].map((v) => ({ value: v, selected: F.availability === v, match: (m) => v === "all" || availMatch(m, v) }))),
+    group("availability", "single", true, ["all", "boutique", "transit", "order", "out", ...(b.held_reasons === true || F.availability === "held" ? ["held"] : [])].map((v) => ({ value: v, selected: F.availability === v, match: (m) => v === "all" || availMatch(m, v) }))),
     group("category", "single", true, ["jewellery", "watch", "accessory"].map((v) => ({ value: v, selected: F.category === v, match: (m) => m.category === v }))),
     group("types", "multi", true, types.filter((t) => !F.category || TYPES.some(([cat, rc]) => rc === t && cat === F.category)).map((v) => ({ value: v, selected: F.types.includes(v), match: (m) => m.retail_category === v }))),
     group("sizes", "multi", jewelCtx, sizeVals.map((s) => ({ value: s.sz, selected: F.sizes.includes(s.sz), match: (m) => sizesOf(m).includes(s.sz), metadata: { kind: "ring_size", value: s.label, product_type: "ring", system: "unspecified", unit: null, provenance: ["boutique"] } }))),
@@ -235,7 +276,7 @@ function v2facets(b) {
   return { filter_version: 2, total: base(null).length, facets, adjustments: [], revision: "0".repeat(32), normalised_filters: F };
 }
 const arr = (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
-const strip = ({ _search, arrival_years, brand_raw, list_price_min_uzs, list_price_max_uzs, ...m }) => m;
+const strip = ({ _search, arrival_years, brand_raw, list_price_min_uzs, list_price_max_uzs, ...m }, b) => heldOut(m, b);
 function list(b) {
   let r = MODELS.slice();
   const brands = arr(b.brands); if (brands.length) r = r.filter((m) => brands.includes(m.brand));
@@ -269,7 +310,7 @@ function list(b) {
   }[s];
   r.sort(cmp);
   const limit = Math.min(200, b.limit || 60), offset = b.offset || 0;
-  return { total: r.length, offset, limit, rows: r.slice(offset, offset + limit).map(strip) };
+  return { total: r.length, offset, limit, rows: r.slice(offset, offset + limit).map((m) => strip(m, b)) };
 }
 const EXPECTED = {
   jewellery: [["subcategory", "identity"], ["gender", "identity"], ["collection", "identity"], ["model_name", "identity"], ["name_en", "identity"], ["extra", "floor"],
@@ -308,12 +349,13 @@ function model(b) {
     colour_name_ru: null, material: m.material, in_stock: c.in_stock, qty_stock: c.in_stock ? 1 : 0, price_uzs: m.price_min_uzs == null ? null : m.price_min_uzs + i * 1_000_000, arrival_years: m.arrival_years,
     description_ru: "Описание из Colibri.", description_en: null, found_online: i === 0, confidence: i === 0 ? "high" : null, sources: i === 0 ? ["https://www.example.com/piece"] : [],
     conflicts: null, notes: null, sort_order: i + 1,
+    ...(HELD === "new" ? heldOut({ in_stock: c.in_stock, qty_transit: m.qty_transit, to_order: c.to_order, ...Object.fromEntries(HELD_QTY.map((k) => [k, (m.colours ? c : m)[k]])) }, b) : {}),
     pieces: c.in_stock ? [{ serial: "SN" + m.model_id + i, size: m.retail_category === "ring" ? (m.size_keys[0] || "54") : null, price_uzs: m.price_min_uzs + i * 1_000_000 }] : [],
     qty_transit: m.qty_transit || 0,
     transit: m.qty_transit ? [1, 2].map((k) => ({ serial: "TR" + m.model_id + k, size: m.retail_category === "ring" ? "14" : null, shipment: "VES26-0641", shipped_on: "2026-10-14" })) : [],
     attributes: attrsOf(m, i === 0),
   }));
-  const linked = MODELS.filter((x) => x.brand === m.brand && x.collection === m.collection && x.model_id !== m.model_id).slice(0, 4).map((x) => ({ kind: "same_collection", ...strip(x) }));
+  const linked = MODELS.filter((x) => x.brand === m.brand && x.collection === m.collection && x.model_id !== m.model_id).slice(0, 4).map((x) => ({ kind: "same_collection", ...strip(x, b) }));
   const expected = EXPECTED[m.category].map(([key, section]) => ({ key, section, crucial: ["collection", "model_name", "metal", "case_material"].includes(key) }));
   const photos = m.image_key ? vs.slice(0, 2).flatMap((x, j) => [1, 2].map((o) => ({ variant_id: x.variant_id, ord: o, path_full: `${m.model_id}/${x.variant_id}/${o}-1200.webp`, path_thumb: `${m.model_id}/${x.variant_id}/${o}-400.webp`, width: 1200, height: 1200 }))) : [];
   // Who bought it: purchases for the first ring with colours (invented names), across its colours.
@@ -325,7 +367,7 @@ function model(b) {
     ...[5, 4, 3, 2, 1].map((k) => ({ id: k, sold_at: `2025-0${k}-01`, client_id: "CL-OLD-" + k, client_name: "Zz Older Client " + k, related_party: false, seller: "Seller B.", variant_id: vs[0].variant_id, size: null, serial: null, qty: 1, net_uzs: 20000000, ticket_id: null, ticket_no: null })),
   ] : [];
   const sold = floorLogin ? { buyers_count: buyers.filter((b) => !b.refund).reduce((n, b) => n + b.qty, 0) } : { buyers };
-  return [200, { model: strip(m), variants: vs, expected, linked, reports: [], photos, ...sold, photo_base: PHOTO_BASE }];
+  return [200, { model: strip(m, b), variants: vs, expected, linked, reports: [], photos, ...sold, photo_base: PHOTO_BASE }];
 }
 // The floor login ("5678") has no client access: it gets "Sold N times" only.
 let floorLogin = false;
@@ -344,6 +386,7 @@ function handle(b, log) {
   if (b.token === "n".repeat(64)) return [403, { error: "This account does not have access to the catalogue." }];
   if (b.token !== "t".repeat(64)) return [401, { error: "That session is not valid. Enter your passcode again." }];
   if (b.filter_version === 2 || b.action === "facets") {
+    if (b.held_reasons !== undefined && HELD !== "new") return [400, { error: "held_reasons" }];
     if (!V2) return [503, { error: "Something went wrong on the server." }];
     return [200, b.action === "facets" ? v2facets(b) : v2list(b)];
   }
@@ -374,4 +417,4 @@ function handle(b, log) {
   }
   return [400, { error: "Unknown action: " + b.action }];
 }
-module.exports = { handle, signIn, MODELS, setV2, setGone, holdFacets, facetsWaiting, releaseFacets, failFacets, facetsGate };
+module.exports = { handle, signIn, MODELS, setV2, setGone, setHeld, holdFacets, facetsWaiting, releaseFacets, failFacets, facetsGate };

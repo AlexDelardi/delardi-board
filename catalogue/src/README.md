@@ -55,6 +55,12 @@ Brand tiles for brands on their way (3 Dec 2026): a brand gets a tile when it ha
 
 The filter sheet keeps up with the person (slice 6.0, U1-3 — 20 Dec 2026): every edit (a chip, a price keystroke, the tick, Clear all, closing or opening the sheet) raises the request token at once, so a count still on its way is ignored whether it succeeded or failed, and the counts are asked again after one pause (300 ms) for every kind of edit. An answer updates the counts, the chips and the button in place: the price fields, the focus, the caret, the on-screen keyboard and the sheet's scroll are not rebuilt. The prices stay as typed, also after the field loses focus; the server's tidied filters update the chips, never the price fields. The button is off and reads "Updating…" / «Обновление…» from the first keystroke or tap of an edit until the count for that edit is in, then "Show N" ("Show 0" for a true zero). A failed or unreadable count reads "Could not count. Retry" / «Не удалось посчитать. Повторить»: a tap or Enter asks again and applies nothing. The checks hold, reorder, fail and spoil the mock's count answers (`holdFacets`, `releaseFacets`, `failFacets` in `qa/mock.js`) at iPad and phone widths.
 
+Held pieces (API v23 — 22 Dec 2026): a design whose only pieces are damaged, reserved or booked out is in the house but not offered, and no longer reads "Sold out".
+- **The word** comes from one place (`availOf`, `STOCK_WORD` in `app.js`), first match wins: In stock, In transit, To order, **Damaged / Повреждено**, **Reserved / Резерв**, **Booked out / Выдано**, Sold out. It stands on the card, the design page (with the number of pieces), a colour's chip and the selection. A held design is not dimmed, and a design opens on its held colour rather than on an empty one.
+- **In client view it is "On request" / «По запросу», never the reason.** The page does not ask for the reasons there (`held_reasons`, in `call`), drops them from what it keeps when client view comes on (`dropReasons`, `heldBoxes` in `floor.js`), and asks for them again when it goes off (`heldReasons`; until they come the word is "Held" / «Не в продаже»). What leaves for the client says "On request" too, whoever makes it: the PDF, the printed sheet and the copied message (`sheetMark` in `selection.js`).
+- **The filter** has one more choice for staff, "Held (damaged, reserved, booked out)" / «Не в продаже (повреждено, в резерве, выдано)» (`avail=held`), offered when there is something behind it. Sold out lists only what is really gone. In client view the choice is not offered; an address that names it reads "On request".
+- **With an older service** (no `capabilities.held_reasons`) the page says today's words, never sends the question, and ignores `avail=held`.
+
 `../app/` holds the home-screen manifest and icons (the brandbook monogram, white on navy). There is no service worker: nothing is kept for offline use.
 
 ## Checking it
@@ -95,6 +101,7 @@ and cover:
 - client view: what it hides, that it survives a reload, and that locking ends it
 - reporting an error and the owner's review
 - back closing panels
+- held pieces: the words per state and in Russian, the filter choice, the selection, PDF and message, client view (no reason asked for, kept or drawn), the view changing while an answer is on its way, and a service from before (`setHeld` in the mock)
 - the idle lock on an iPad, held across a closed page and not applied on a desk computer
 - opening without a connection
 
@@ -120,3 +127,12 @@ A design can be marked orderable in the database (`cat_models.to_order`, `cat_va
 - **Hidden designs** (2 Dec 2026, still v19): a design the to-order rows created, then taken off order, that never had a piece (`cat_models.hidden`) is not in the Catalogue: not in any list or count of either filter version, not in search or Sold out, not in the start screen's tiles; its model page answers 404 ("That model is not in the catalogue."). It stays in the database and comes back when marked to order again or when a piece arrives.
 - **Price filter and price sorts** (filter version 1, 2 Dec 2026, still v19) read `cat_models.list_price_min_uzs` / `list_price_max_uzs`: the order prices of a design that can only be ordered, the piece prices otherwise. A design to order is found and sorted by its order price, as in filter version 2.
 - **Page:** the Stock filter and its chips read All, In stock, In transit, To order, Sold out (URL `avail=order`). A card is "To order" when the design is marked and has nothing in stock or in transit; it shows the order price, or "Price on request", behind the same eye button as other prices. A marked colour with pieces keeps its usual view and adds the line "Can also be ordered" (with its sizes to order when set). Since 2 Dec 2026 the line shows on any colour with pieces (in stock or in transit) when some colour of the design is marked, and names the marked colours (with their sizes) when another colour than the one shown can be ordered.
+
+### v23 — held pieces (22 Dec 2026)
+
+Needs migration `20270102_cat_held_01_counts.sql`: run it before this version is deployed.
+
+- **`held`** (true or false) on every design and colour the service sends: `list` rows and their `colours`, and in `model` the design, its colours and the related designs. True when nothing is in stock, in transit or to order but a piece is damaged, reserved or booked out.
+- **Why** is for staff and never sent unasked. A request with `held_reasons: true` (exactly `true`) also gets `qty_damaged`, `qty_reserved` and `qty_booked_out` on the same rows, and in `facets` the option `held`. The service cannot know which view a screen is in, so the page asks only outside client view; any other caller gets no reason.
+- **Filter:** `stock = "held"` and `filters.availability = "held"`; `stock = "out"` leaves held designs out.
+- **`reference`** says `capabilities.held_reasons: true`: a page asks only a service that says so (filter version 2 refuses a key it does not know).

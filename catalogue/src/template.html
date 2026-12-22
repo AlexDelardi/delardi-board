@@ -47,6 +47,7 @@
   --focus:       #2E5490;
   --good:        #2F6F4F;
   --warning:     #A0701A;
+  --danger:      #8C2F2F;
   --sans:  "Evolventa","Segoe UI",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
   --serif: "Palatino Linotype","Book Antiqua",Palatino,"Times New Roman",Georgia,serif;
   color-scheme: light;
@@ -70,6 +71,7 @@
   --focus:       #8FA8CC;
   --good:        #4E9E72;
   --warning:     #D9A23C;
+  --danger:      #E58A7C;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -241,6 +243,12 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 .stock.transit::before { content: ""; width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid currentColor; box-sizing: border-box; }
 .stock.order { color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, transparent); }
 .stock.order::before { content: ""; width: 6px; height: 6px; border-radius: 50%; border: 1.5px dashed currentColor; box-sizing: border-box; }
+/* held pieces: the reason for staff; "On request" in client view */
+.stock.damaged { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.stock.reserved, .stock.booked, .stock.request { color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, transparent); }
+.stock.held { color: var(--ink-2); background: color-mix(in srgb, var(--ink-2) 12%, transparent); }
+.stock.damaged::before, .stock.reserved::before, .stock.booked::before, .stock.held::before { content: ""; width: 6px; height: 6px; border-radius: 1px; background: currentColor; }
+.stock.request::before { content: ""; width: 6px; height: 6px; border-radius: 50%; border: 1.5px dashed currentColor; box-sizing: border-box; }
 .mp-transit { color: var(--warning); }
 .mp-order { color: var(--gold); }
 .card.out .ph, .card.out .nm, .card.out .mat, .card.out .price { opacity: .5; }
@@ -376,9 +384,9 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 }
 
 /* ------------------------------------------------------------- the floor */
-.client-band { background: var(--gold); color: #1B1406;
+.client-band { background: var(--gold); color: #FFFFFF;
   display: flex; align-items: center; justify-content: center; gap: 14px; padding: 7px 16px; font-size: 13px; text-align: center; }
-.client-band .btn { height: 30px; background: rgba(255,255,255,.55); border-color: transparent; color: #1B1406; }
+.client-band .btn { height: 30px; background: transparent; border-color: #FFFFFF; color: #FFFFFF; }
 .btn.sm { height: 34px; padding: 0 12px; font-size: 12.5px; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
 .mp-actions { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; }

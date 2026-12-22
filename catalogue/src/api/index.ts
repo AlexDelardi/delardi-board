@@ -82,6 +82,14 @@ const FILTER_V2_ENABLED = Deno.env.get("CATALOGUE_FILTER_V2_ENABLED") === "true"
 // bookkeeping are removed; the service answers browsers only from our own pages (see the shared block). `import_load` and
 // `photo_upload` keep their one-time keys (scripts send no Origin header, so the origin rule lets them through).
 //
+// v23 — 22 Dec 2026. Held pieces. A design whose only pieces are damaged, reserved or booked out is not sold out: its
+// rows, colours and related designs carry `held: true` (nothing in stock, in transit or to order, but such a piece).
+// Why it is held is for staff only and never sent unasked: a request with `held_reasons: true` (the page's staff view)
+// also gets the counts qty_damaged, qty_reserved and qty_booked_out, and the facet option "held"; the client view does
+// not ask. stock = "held" and filters.availability = "held" list them; stock = "out" leaves them out. The reference
+// says capabilities.held_reasons, so a page asks only a service that knows the word (filter version 2 refuses unknown
+// keys). Needs the columns of migration 20270102_cat_held_01_counts.sql: run it before this version is deployed.
+//
 // The source lives in the repository at catalogue/src/api/index.ts and is kept
 // identical to the deployed function.
 
@@ -111,7 +119,7 @@ const MAX_PHOTO_BYTES = 2_000_000;
 const CATEGORIES = ["watch", "jewellery", "accessory"];
 const RETAIL = ["ring", "necklace", "earrings", "bracelet", "cufflinks", "watch", "strap", "clasp", "bracelet_element"];
 const GENDERS = ["women", "men", "unisex"];
-const STOCK = ["in", "out", "all", "transit", "order"];
+const STOCK = ["in", "out", "all", "transit", "order", "held"];
 const REPORT_STATUSES = ["open", "fixed", "rejected"];
 const METALS = ["white_gold", "yellow_gold", "rose_gold", "gold", "platinum", "silver", "steel", "titanium", "ceramic", "carbon", "aluminium", "rubber", "leather"];
 const STONES = ["diamond", "lab_diamond", "sapphire", "emerald", "ruby", "rubellite", "tsavorite", "tanzanite", "topaz", "amethyst", "pearl", "mother_of_pearl", "opal", "turquoise", "malachite", "lapis", "onyx", "agate", "crystal"];
@@ -130,11 +138,13 @@ const LIST_COLUMNS = [
   "gender", "material", "name_en", "name_ru", "in_stock", "qty_stock", "qty_transit", "price_min_uzs", "price_max_uzs",
   "latest_arrival_year", "variant_count", "completeness", "missing_crucial", "has_unconfirmed", "image_key",
   "metal_keys", "stone_keys", "movement", "case_mm", "is_new", "to_order", "order_price_min_uzs", "order_price_max_uzs",
+  "qty_damaged", "qty_reserved", "qty_booked_out",   // never sent as they are: heldOut()
 ].join(",");
 const VARIANT_COLUMNS = [
   "variant_id", "colour_code", "colour_name_en", "colour_name_ru", "material", "in_stock", "qty_stock", "qty_transit",
   "price_uzs", "arrival_years", "description_ru", "description_en", "found_online", "confidence", "sources",
   "conflicts", "notes", "sort_order", "to_order", "order_price_uzs", "order_sizes",
+  "qty_damaged", "qty_reserved", "qty_booked_out",   // never sent as they are: heldOut()
 ].join(",");
 
 class HttpErr extends Error {
@@ -319,6 +329,18 @@ async function requireManager(token: unknown): Promise<Session> {
   return s;
 }
 
+// --------------------------------------------------------------- held pieces
+// Every design and colour row leaves through here. `held`: nothing in stock, in transit or to order, but a piece that is
+// damaged, reserved or booked out. The reason (the three counts) only when the request asked for it.
+type Row = Record<string, unknown>;
+function heldOut(row: Row, reasons: boolean): Row {
+  const { qty_damaged, qty_reserved, qty_booked_out, ...rest } = row;
+  const n = [qty_damaged, qty_reserved, qty_booked_out].map((x) => Number(x) || 0);
+  const held = !row.in_stock && !(Number(row.qty_transit) > 0) && !row.to_order && n.some((x) => x > 0);
+  return { ...rest, held, ...(reasons ? { qty_damaged: n[0], qty_reserved: n[1], qty_booked_out: n[2] } : {}) };
+}
+const asksReasons = (body: Row) => body.held_reasons === true;
+
 // ------------------------------------------------------------------ the list
 function listFilters(body: Record<string, unknown>): string[] {
   // A design the to-order rows created, taken off order and never held, is not in the Catalogue (cat_models.hidden).
@@ -337,7 +359,9 @@ function listFilters(body: Record<string, unknown>): string[] {
   // v4 (26 Oct 2026): pieces shipped by the brand but not in Colibri yet count as available ("in transit").
   if (stock === "in") f.push("or=(in_stock.is.true,qty_transit.gt.0)");
   // v19: a design marked to order is not sold out.
-  if (stock === "out") f.push("in_stock=is.false", "qty_transit=eq.0", "to_order=is.false");
+  // v23: nor is one whose pieces are held; those are "held".
+  if (stock === "out") f.push("in_stock=is.false", "qty_transit=eq.0", "to_order=is.false", "qty_damaged=eq.0", "qty_reserved=eq.0", "qty_booked_out=eq.0");
+  if (stock === "held") f.push("in_stock=is.false", "qty_transit=eq.0", "to_order=is.false", "or=(qty_damaged.gt.0,qty_reserved.gt.0,qty_booked_out.gt.0)");
   if (stock === "order") f.push("to_order=is.true");
   if (stock === "transit") f.push("qty_transit=gt.0");
   if (body.incomplete === true) f.push("missing_crucial=neq.{}");
@@ -421,7 +445,7 @@ if (body.filter_version === 2 || action === "facets") {
       const { headers } = await db("cat_reports?status=eq.open&select=id&limit=1", {}, { Prefer: "count=exact" });
       openReports = Number((headers.get("content-range") ?? "/0").split("/")[1]) || 0;
     }
-    return { ...ref, capabilities: { filter_version: FILTER_V2_ENABLED ? 2 : 1 }, can_manage: s.canManage, open_reports: openReports,
+    return { ...ref, capabilities: { filter_version: FILTER_V2_ENABLED ? 2 : 1, held_reasons: true }, can_manage: s.canManage, open_reports: openReports,
       photo_base: `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/` };
   }
 
@@ -441,11 +465,11 @@ if (body.filter_version === 2 || action === "facets") {
     const colours: Record<string, unknown[]> = {};
     if (ids.length) {
       const vs = await select(
-        `cat_variants?model_id=in.${inList(ids)}&select=model_id,variant_id,colour_code,in_stock,qty_transit,to_order&order=sort_order`,
+        `cat_variants?model_id=in.${inList(ids)}&select=model_id,variant_id,colour_code,in_stock,qty_transit,to_order,qty_damaged,qty_reserved,qty_booked_out&order=sort_order`,
       );
-      for (const v of vs) (colours[v.model_id] ??= []).push({ variant_id: v.variant_id, colour_code: v.colour_code, in_stock: v.in_stock, qty_transit: v.qty_transit, to_order: v.to_order });
+      for (const { model_id, ...v } of vs) (colours[model_id] ??= []).push(heldOut(v, asksReasons(body)));
     }
-    return { total, offset, limit, rows: (rows as Record<string, unknown>[]).map((r) => ({ ...r, colours: colours[r.model_id as string] ?? null })) };
+    return { total, offset, limit, rows: (rows as Row[]).map((r) => ({ ...heldOut(r, asksReasons(body)), colours: colours[r.model_id as string] ?? null })) };
   }
 
   // One model page: the model, its colours with their pieces and attributes,
@@ -453,6 +477,7 @@ if (body.filter_version === 2 || action === "facets") {
   if (action === "model") {
     const s = await requireSession(body.token);
     const id = modelId(body.model_id);
+    const reasons = asksReasons(body);
     const models = await select(`cat_models?model_id=eq.${encodeURIComponent(id)}&hidden=is.false&select=${LIST_COLUMNS},arrival_years,brand_raw,updated_at`);
     const model = models?.[0];
     if (!model) throw new HttpErr(404, "That model is not in the catalogue.");   // also a hidden design
@@ -479,11 +504,11 @@ if (body.filter_version === 2 || action === "facets") {
       const lm = await select(`cat_models?model_id=in.${inList(links.map((l: { linked_model_id: string }) => l.linked_model_id))}&hidden=is.false&select=${LIST_COLUMNS}`);
       const byId = new Map(lm.map((m: { model_id: string }) => [m.model_id, m]));
       linked = links.filter((l: { linked_model_id: string }) => byId.has(l.linked_model_id))
-        .map((l: { linked_model_id: string; kind: string }) => ({ kind: l.kind, ...(byId.get(l.linked_model_id) as object) }));
+        .map((l: { linked_model_id: string; kind: string }) => ({ kind: l.kind, ...heldOut(byId.get(l.linked_model_id) as Row, reasons) }));
     }
     // deno-lint-ignore no-explicit-any
     const out: Record<string, any>[] = variants.map((v: { variant_id: string }) => ({
-      ...v,
+      ...heldOut(v, reasons),
       pieces: pieces.filter((p: { variant_id: string }) => p.variant_id === v.variant_id)
         .map(({ variant_id: _v, ...p }: Record<string, unknown>) => p),
       transit: incoming.filter((p: { variant_id: string; serial: string }) => p.variant_id === v.variant_id && !inStockSerials.has(p.serial))
@@ -505,7 +530,7 @@ if (body.filter_version === 2 || action === "facets") {
     // Names, prices and tickets only for people allowed to see clients; everyone else gets the count.
     const buyers = Array.isArray(bought) ? bought : [];
     const sold = s.canSeeClients ? { buyers } : { buyers_count: buyers.filter((b: { refund?: boolean }) => !b.refund).reduce((n: number, b: { qty?: number }) => n + (Number(b.qty) || 1), 0) };
-    return { model, variants: out, expected, linked, reports, photos, ...sold,
+    return { model: heldOut(model, reasons), variants: out, expected, linked, reports, photos, ...sold,
       photo_base: `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/` };
   }
 
