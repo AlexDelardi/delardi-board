@@ -1,9 +1,9 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. Right now one waits for its go-live, follow-up 5.5:
-`20270101_ops_w5_05_freeze_copy.sql` ("Sales: the purchase history is frozen", the last section below). The sections
-before it describe migrations that are live and in `archive/`.
+and the ones gone live since the baseline was last refreshed. Right now one waits for its go-live:
+`20270102_cat_held_01_counts.sql` ("Catalogue: held pieces", the last section below). The sections before it
+describe migrations that are live and in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
@@ -391,3 +391,38 @@ itself, and an update that changes any other column with them is refused for the
 write is refused, in replica mode as well; the link refuses; the switched-off functions are closed; the migration twice, the rollback back to the previous drift line,
 twice, and the migration again). The older tests seed the history through `db/tests/fixtures/frozen_history.sql`
 (the triggers off only around the seeding); the tests that run older rollbacks run this one first.
+
+## Catalogue: held pieces
+
+`20270102_cat_held_01_counts.sql`, waiting for its go-live. A design whose only piece is damaged, reserved or booked
+out read "Sold out" in the Catalogue, the same as a design that is gone, because the Catalogue counted a piece in
+stock and a piece in transit and nothing else. The migration gives each colour (`cat_variants`) and each design
+(`cat_models`) three more counts, `qty_damaged`, `qty_reserved` and `qty_booked_out`, and the list filter one more
+availability, `held`: nothing in the boutique, on its way or to order, but such a piece. `out` (Sold out) is from
+then on a design with no held piece either. Such a piece is still not offered: stock counts, prices, sizes, the order
+of the lists and hidden designs are as before.
+
+- `cat_refresh_stock` keeps the counts, from the trigger that already runs on every change of a piece. The two
+  before-insert triggers start them at 0 for a Catalogue load; `cat_apply_incoming` does not copy them with a design.
+- `cat_rebuild_facets_v2` gives the tag `held` to the colours that hold the piece. The step does not run it: it marks
+  the caches as due, and the next read of a Catalogue list rebuilds them once.
+- `cat_filter_v2` takes `held` as an availability, and offers it among the options only to a caller that says
+  `held_reasons: true` or has chosen it. The service and the page of before never say so and see the five options they
+  know.
+
+The step takes the register (`ops_pieces`) in EXCLUSIVE mode, then the Catalogue writers' advisory lock, then the two
+Catalogue tables, in the order of a Catalogue load; a lock that is not free in 5 seconds aborts it whole. No row is
+rewritten: only the colours and designs that hold such a piece are written, in the three new columns (`updated_at`
+stays). It can be run twice.
+
+**Go-live**, each step on the owner's yes: the database step, its verify query, the drift check and its record; the
+merge; **then deploy catalogue-api** (v23 selects the new columns, so it must not go before the database step). In
+between, everything works and says today's words, with one difference: a held design is no longer listed under the
+Sold out filter.
+
+**Undo**: first deploy the catalogue-api of before (v23 cannot read without the columns), then
+`db/rollback/cat_held_01_counts_rollback.sql`. The page may stay: with the older service it says today's words.
+
+Tests: `db/tests/cat_t7_held.sql` (counts, tags, lists and options through every state, a move, a delete, a hidden
+design, Training, a Catalogue load, the step twice, the rollback twice), `qa/catalogue-held.cjs` (the service),
+`catalogue/src/qa/test.js` (the words).

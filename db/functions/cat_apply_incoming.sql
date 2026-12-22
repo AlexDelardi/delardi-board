@@ -34,12 +34,14 @@ begin
           'price_min_uzs', null, 'price_max_uzs', null, 'variant_count', 1, 'arrival_years', '{}'::int[],
           'latest_arrival_year', null, 'updated_at', now(),
           'to_order', false, 'order_price_min_uzs', null, 'order_price_max_uzs', null, 'avail_rank', 3,
+          'qty_damaged', 0, 'qty_reserved', 0, 'qty_booked_out', 0,   -- the template's held pieces are not the copy's
           'gone_since', null, 'hidden', false))).*   -- the copy is a design that is shipping, whatever the template is
         from cat_models m where m.model_id = r.tmodel;
     end if;
     insert into cat_variants select (jsonb_populate_record(null::cat_variants, to_jsonb(v) || jsonb_build_object(
         'variant_id', r.variant_id, 'model_id', r.model_id, 'in_stock', false, 'qty_stock', 0, 'qty_in', 0, 'qty_sold', 0,
         'price_uzs', null, 'arrival_years', '{}'::int[], 'updated_at', now(),
+        'qty_damaged', 0, 'qty_reserved', 0, 'qty_booked_out', 0,
         'to_order', false, 'order_price_uzs', null, 'order_sizes', null, 'to_order_since', null, 'to_order_by', null))).*
       from cat_variants v where v.variant_id = r.clone_from;
     insert into cat_attributes(variant_id, key, value, value_num, flag, import_run)

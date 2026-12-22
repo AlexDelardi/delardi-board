@@ -218,7 +218,7 @@ function selLine(it) {
   if (!D || D.loading) return { it, loading: true };
   if (D.error || !D.data || !D.data.variants || !D.data.variants.length) return { it, error: (D && D.error) || tr("This piece is no longer in the catalogue."), again: !!D.again };
   const { model: m, variants, photos } = D.data;
-  const v = variants.find((x) => x.variant_id === it.v) || variants.find((x) => x.in_stock) || variants.find((x) => x.qty_transit > 0) || variants.find((x) => x.to_order) || variants[0];
+  const v = colourShown(variants, it.v);
   const A = attrsFor(variants, v, m);
   const code = (v.colour_code || "").toUpperCase();
   const pieces = v.pieces || [];
@@ -277,7 +277,9 @@ function selTotal(lines) {
   const sum = priced.reduce((a, L) => a + L.lo, 0), net = priced.reduce((a, L) => a + netOf(L), 0);
   return { sum, net, off: sum - net, from: priced.some((L) => L.lo !== L.hi) || priced.length < lines.filter((L) => !L.error && !L.loading).length, n: priced.length };
 }
-const STATE_WORD = { in: "In stock", transit: "In transit", order: "To order", out: "Sold out" };
+// The mark beside the reference on the sheet and in the message. Both go to the client, whoever makes them: a held piece
+// is "On request" there too, never the reason.
+const sheetMark = (L) => (L.state === "order" ? tr("To order") : ["in", "transit", "out"].includes(L.state) ? null : tr("On request"));
 const today = () => new Date().toLocaleDateString(LOC(), { day: "numeric", month: "long", year: "numeric" });
 
 /* ---------------------------------------------------------------- the page */
@@ -321,7 +323,7 @@ function renderSelection() {
           el("input", { type: "text", inputmode: "decimal", maxlength: "5", autocomplete: "off", placeholder: "0", "aria-label": tr("Discount on {t}, %", { t: L.title }),
             value: discOf(L) ? String(discOf(L)) : "",
             oninput: (e) => { const d = parseDisc(e.target.value); if (d) S.cartDisc[discKey(L.it)] = d; else delete S.cartDisc[discKey(L.it)]; selFigures(lines, showPrices); } })]) : null,
-        el("span", { class: "stock " + L.state, text: tr(STATE_WORD[L.state]) }),
+        el("span", { class: "stock " + L.state, text: tr(STOCK_WORD[L.state]) }),
         remove,
       ]),
     ]);
@@ -394,7 +396,7 @@ function selMessage(lines, showPrices) {
   good.forEach((L, i) => {
     out.push((i + 1) + ". " + L.brand + " · " + L.title);
     out.push("   " + [L.kind, L.material, L.stones, L.size ? L.sizeLabel + " " + L.size : null].filter(Boolean).join(" · "));
-    out.push("   " + tr("Ref.") + " " + L.ref + (L.state === "order" ? " · " + tr("To order") : "") + (showPrices ? " · " + selPrice(L, true) + (discOf(L) ? " − " + pctText(discOf(L)) + " = " + selNetPrice(L) : "") : ""));
+    out.push("   " + tr("Ref.") + " " + L.ref + (sheetMark(L) ? " · " + sheetMark(L) : "") + (showPrices ? " · " + selPrice(L, true) + (discOf(L) ? " − " + pctText(discOf(L)) + " = " + selNetPrice(L) : "") : ""));
   });
   const tot = selTotal(good);
   if (showPrices && tot.n && (tot.n > 1 || tot.off)) out.push("", tr(tot.from ? "Total, from" : "Total") + ": " + fmtAmt(tot.sum));
@@ -612,7 +614,7 @@ function buildPrintSheet(lines, opts) {
         el("div", { class: "ps-name", text: L.title }),
         el("div", { class: "ps-kind", text: L.kind }),
         el("div", { class: "ps-specs", text: [L.material, L.stones, L.size ? L.sizeLabel + " " + L.size : null].filter(Boolean).join(" · ") }),
-        el("div", { class: "ps-ref" }, [tr("Ref.") + " " + L.ref, L.state === "order" ? el("span", { class: "ps-order", text: tr("To order") }) : null]),
+        el("div", { class: "ps-ref" }, [tr("Ref.") + " " + L.ref, sheetMark(L) ? el("span", { class: "ps-order", text: sheetMark(L) }) : null]),
       ]),
       el("div", { class: "ps-side" }, [el("div", { class: "ps-no", text: String(i + 1) }), opts.prices ? el("div", { class: "ps-prices" }, [
         discOf(L) ? el("div", { class: "ps-was" }, [el("s", { text: selPrice(L, true) }), el("span", { text: " −" + pctText(discOf(L)) })]) : null,

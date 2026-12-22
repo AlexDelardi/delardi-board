@@ -38,6 +38,7 @@
   --focus:       #2E5490;
   --good:        #2F6F4F;
   --warning:     #A0701A;
+  --danger:      #8C2F2F;
   --sans:  "Evolventa","Segoe UI",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
   --serif: "Palatino Linotype","Book Antiqua",Palatino,"Times New Roman",Georgia,serif;
   color-scheme: light;
@@ -61,6 +62,7 @@
   --focus:       #8FA8CC;
   --good:        #4E9E72;
   --warning:     #D9A23C;
+  --danger:      #E58A7C;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -354,6 +356,11 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 .stock.transit::before { content: ""; width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid currentColor; box-sizing: border-box; }
 .stock.order { color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, transparent); }
 .stock.order::before { content: ""; width: 6px; height: 6px; border-radius: 50%; border: 1.5px dashed currentColor; box-sizing: border-box; }
+.stock.damaged { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.stock.reserved, .stock.booked, .stock.request { color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, transparent); }
+.stock.held { color: var(--ink-2); background: color-mix(in srgb, var(--ink-2) 12%, transparent); }
+.stock.damaged::before, .stock.reserved::before, .stock.booked::before, .stock.held::before { content: ""; width: 6px; height: 6px; border-radius: 1px; background: currentColor; }
+.stock.request::before { content: ""; width: 6px; height: 6px; border-radius: 50%; border: 1.5px dashed currentColor; box-sizing: border-box; }
 .mp-transit { color: var(--warning); }
 .mp-order { color: var(--gold); }
 .card.out .ph, .card.out .nm, .card.out .mat, .card.out .price { opacity: .5; }
@@ -485,9 +492,9 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
   .mp-skel { grid-template-columns: 1fr; }
 }
 
-.client-band { background: var(--gold); color: #1B1406;
+.client-band { background: var(--gold); color: #FFFFFF;
   display: flex; align-items: center; justify-content: center; gap: 14px; padding: 7px 16px; font-size: 13px; text-align: center; }
-.client-band .btn { height: 30px; background: rgba(255,255,255,.55); border-color: transparent; color: #1B1406; }
+.client-band .btn { height: 30px; background: transparent; border-color: #FFFFFF; color: #FFFFFF; }
 .btn.sm { height: 34px; padding: 0 12px; font-size: 12.5px; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
 .mp-actions { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; }
@@ -764,6 +771,11 @@ const RU = {
   "In transit": "В пути",
   "To order": "Под заказ",
   "to order": "под заказ",
+  "Damaged": "Повреждено",
+  "Reserved": "В резерве",
+  "Booked out": "Выдано",
+  "Held": "Не в продаже",
+  "On request": "По запросу",
   "Price on request": "Цена по запросу",
   "Recommended price {p}": "Рекомендованная цена {p}",
   "Sizes to order: {s}": "Размеры под заказ: {s}",
@@ -940,7 +952,20 @@ function fmtUZS(n) {
   return Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " UZS");
 }
 const fmtAmt = (n) => Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " UZS");
-const availOf = (m) => (m.in_stock ? "in" : m.qty_transit > 0 ? "transit" : m.to_order ? "order" : "out");
+const availOf = (m) => (m.in_stock ? "in" : m.qty_transit > 0 ? "transit" : m.to_order ? "order" : heldState(m) || "out");
+const STOCK_WORD = { in: "In stock", transit: "In transit", order: "To order", damaged: "Damaged", reserved: "Reserved", booked: "Booked out", held: "Held", request: "On request", out: "Sold out" };
+const HELD_COUNTS = [["qty_damaged", "damaged"], ["qty_reserved", "reserved"], ["qty_booked_out", "booked"]];
+const heldOn = () => !!(S.ref && S.ref.capabilities && S.ref.capabilities.held_reasons);
+const isHeld = (m) => !!m.held || HELD_COUNTS.some(([k]) => m[k] > 0);
+const heldState = (m) => (!isHeld(m) ? null : S.client ? "request" : (HELD_COUNTS.find(([k]) => m[k] > 0) || [null, "held"])[1]);
+const colourShown = (variants, want) => variants.find((x) => x.variant_id === want) || variants.find((x) => x.in_stock) || variants.find((x) => x.qty_transit > 0)
+  || variants.find((x) => x.to_order) || variants.find(isHeld) || variants[0];
+function dropReasons(x) {
+  if (!x || typeof x !== "object") return x;
+  for (const [k] of HELD_COUNTS) if (k in x) delete x[k];
+  for (const v of Object.values(x)) dropReasons(v);
+  return x;
+}
 function orderPriceLine(min, max) {
   if (S.hide) return "•••";
   if (!min && !max) return tr("Price on request");
@@ -966,6 +991,8 @@ function modelSub(m) {
 async function call(action, payload = {}) {
   const body = { action, ...payload };
   if (S.session) body.token = S.session.token;
+  const hasReasons = heldOn() && (action === "model" || action === "facets" || (action === "list" && !payload.filter_version));
+  if (hasReasons && !S.client) body.held_reasons = true;
   let res;
   try {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -982,6 +1009,8 @@ async function call(action, payload = {}) {
     err.status = res.status;
     throw err;
   }
+  if (S.client) return dropReasons(data);
+  if (hasReasons && !body.held_reasons && !S.locked) return call(action, payload);
   return data;
 }
 function setOffline(v) {
@@ -1001,9 +1030,10 @@ function parseHash() {
   return { view: parts[0] || "start", arg: parts[1] || null, params };
 }
 const AVAIL_KEY = "cat_avail";
-const AVAILS = ["all", "boutique", "transit", "order", "out"];
-function availPref() { try { const v = sessionStorage.getItem(AVAIL_KEY); return AVAILS.includes(v) ? v : null; } catch (e) { return null; } }
-function chooseAvail(v) { if (!AVAILS.includes(v)) return; try { sessionStorage.setItem(AVAIL_KEY, v); } catch (e) { } }
+const AVAILS = ["all", "boutique", "transit", "order", "out", "held"];
+const isAvail = (v) => AVAILS.includes(v) && (v !== "held" || heldOn());
+function availPref() { try { const v = sessionStorage.getItem(AVAIL_KEY); return isAvail(v) && !(v === "held" && S.client) ? v : null; } catch (e) { return null; } }
+function chooseAvail(v) { if (!isAvail(v)) return; try { sessionStorage.setItem(AVAIL_KEY, v); } catch (e) { } }
 const defaultAvail = (q) => (q ? "all" : availPref() || "boutique");
 function listHash(f) { return listHashV2(f); }
 
@@ -1376,14 +1406,13 @@ function renderCollections(brandSel) {
   return out;
 }
 
-const CARD_STOCK = { in: "In stock", transit: "In transit", order: "To order", out: "Sold out" };
 function card(m) {
   const avail = availOf(m);
   const out = avail === "out";
   const dots = (m.colours && m.colours.length > 1) ? el("div", { class: "dots", "aria-label": tr("Colours") }, m.colours.map((c) => {
     const code = (c.colour_code || "").toUpperCase();
     const name = COLOUR_NAMES[code] ? COLOUR_NAMES[code][LANG === "ru" ? 1 : 0] : (c.colour_code || "");
-    return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (c.in_stock || c.qty_transit > 0 || c.to_order ? "" : " out"), title: name });
+    return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (availOf(c) === "out" ? " out" : ""), title: name });
   })) : null;
   const tbc = m.missing_crucial && m.missing_crucial.length;
   const link = el("a", { class: "card" + (out ? " out" : ""), href: "#/model/" + encodeURIComponent(m.model_id) }, [
@@ -1400,7 +1429,7 @@ function card(m) {
         avail === "order"
           ? el("span", { class: "price", "data-order-price": "1", text: orderPriceLine(m.order_price_min_uzs, m.order_price_max_uzs) })
           : el("span", { class: "price", text: priceLine(m) }),
-        el("span", { class: "stock " + avail, text: tr(CARD_STOCK[avail]) }),
+        el("span", { class: "stock " + avail, text: tr(STOCK_WORD[avail]) }),
       ]),
     ]),
   ]);
@@ -1543,7 +1572,9 @@ function applyTheme() {
 }
 
 function v2on() { return !!(S.ref && S.ref.capabilities && S.ref.capabilities.filter_version === 2); }
-const AVAIL_NAMES = { all: ["All", "Все"], boutique: ["In stock", "В наличии"], transit: ["In transit", "В пути"], order: ["To order", "Под заказ"], out: ["Sold out", "Нет в наличии"] };
+const AVAIL_NAMES = { all: ["All", "Все"], boutique: ["In stock", "В наличии"], transit: ["In transit", "В пути"], order: ["To order", "Под заказ"], out: ["Sold out", "Нет в наличии"],
+  held: ["Held (damaged, reserved, booked out)", "Не в продаже (повреждено, в резерве, выдано)"] };
+const availName = (v) => (v === "held" && S.client ? tr("On request") : nmL(AVAIL_NAMES, v));
 const PRESENCE_NAMES = { with_stones: ["With stones", "С камнями"], without_stones: ["No stones", "Без камней"], unspecified: ["Unspecified", "Не указано"] };
 const nmL = (map, k) => (map[k] ? map[k][LANG === "ru" ? 1 : 0] : k);
 const V2_GROUP_ORDER = ["availability", "category", "types", "sizes", "brands", "collections", "materials", "stone_presence", "stone_types", "movements", "case_diameters_mm", "genders"];
@@ -1574,7 +1605,7 @@ function toV2(f) {
   o.incomplete = !!f.incomplete;
   o.price_min_uzs = f.price_min_uzs != null ? f.price_min_uzs : null;
   o.price_max_uzs = f.price_max_uzs != null ? f.price_max_uzs : null;
-  if (AVAILS.includes(f.availability)) o.availability = f.availability;
+  if (isAvail(f.availability)) o.availability = f.availability;
   o.availSet = f.availSet !== undefined ? !!f.availSet : f.availability !== undefined;
   if (["with_stones", "without_stones", "unspecified"].includes(f.stone_presence)) o.stone_presence = f.stone_presence;
   o.collections = (f.collections || []).map((c) => (c && typeof c === "object" ? { brand: c.brand, collection: c.collection }
@@ -1618,7 +1649,7 @@ function filtersFromV2(params) {
   o.sizes = params.getAll("size").filter((s) => SZ_RE.test(s));
   o.case_diameters_mm = params.getAll("case").map(Number).filter((n) => n >= 10 && n <= 70);
   o.case_unspecified = params.get("casex") === "1";
-  o.availSet = AVAILS.includes(params.get("avail"));
+  o.availSet = isAvail(params.get("avail"));
   o.availability = o.availSet ? params.get("avail") : defaultAvail(params.get("q"));
   o.stone_presence = ["with_stones", "without_stones", "unspecified"].includes(params.get("stonep")) ? params.get("stonep") : null;
   o.q = params.get("q") || "";
@@ -1679,6 +1710,7 @@ function listTitleV2(o) {
   if (o.availability === "boutique") return tr("Everything in stock");
   if (o.availability === "transit") return tr("In transit");
   if (o.availability === "order") return tr("To order");
+  if (o.availability === "held") return tr(S.client ? "On request" : "Held");
   return tr("Catalogue");
 }
 function pillsForV2(o, set) {
@@ -1689,7 +1721,7 @@ function pillsForV2(o, set) {
   o.types.forEach((t) => pill(typeName(t, true), { types: o.types.filter((x) => x !== t) }));
   o.collections.forEach((c) => pill(c.collection, { collections: o.collections.filter((x) => !(x.brand === c.brand && x.collection === c.collection)) }));
   o.genders.forEach((g) => pill(tr(GENDERS[g]), { genders: o.genders.filter((x) => x !== g) }));
-  if (o.availability !== "all") pill(nmL(AVAIL_NAMES, o.availability), { availability: "all" });
+  if (o.availability !== "all") pill(availName(o.availability), { availability: "all" });
   if (o.stone_presence) pill(nmL(PRESENCE_NAMES, o.stone_presence), { stone_presence: null });
   o.materials.forEach((x) => pill(nm(METAL_NAMES, x), { materials: o.materials.filter((y) => y !== x) }));
   o.stone_types.forEach((x) => pill(nm(STONE_NAMES, x), { stone_types: o.stone_types.filter((y) => y !== x) }));
@@ -1704,7 +1736,7 @@ function pillsForV2(o, set) {
   return p;
 }
 function v2FacetLabel(key, value, meta) {
-  if (key === "availability") return nmL(AVAIL_NAMES, value);
+  if (key === "availability") return availName(value);
   if (key === "stone_presence") return nmL(PRESENCE_NAMES, value);
   if (key === "category") return catName(value);
   if (key === "types") return typeName(value, true);
@@ -3701,15 +3733,13 @@ function valueNode(key, a) {
   return el("span", { class: "val" + (a.inherited ? " inh" : ""), title: a.inherited ? tr("Taken from another colour of this model") : null }, [withUnit(key, cap(ruA(a))), mark(a)]);
 }
 
-const CHIP_STOCK = { transit: "In transit", order: "To order", out: "Sold out" };
 function renderModel() {
   const M = S.model;
   if (!M || (!M.data && !M.error)) return [el("div", { class: "mp-skel" }, [el("div", { class: "skel" }), el("div", { class: "skel" })])];
   if (M.error) return [crumbs([{ text: tr("Home"), href: "#/" }]), el("div", { class: "empty" }, [el("div", { class: "serif", text: M.error }), S.offline ? retryButton() : null])];
   const { model: m, variants, expected, linked, reports } = M.data;
   if (!variants.length) return [el("div", { class: "empty", text: tr("TBC") })];
-  const want = parseHash().params.get("v");
-  const v = variants.find((x) => x.variant_id === want) || variants.find((x) => x.in_stock) || variants.find((x) => x.qty_transit > 0) || variants.find((x) => x.to_order) || variants[0];
+  const v = colourShown(variants, parseHash().params.get("v"));
   const A = attrsFor(variants, v, m);
   const val = (k) => (A[k] && A[k].value) || null;
 
@@ -3731,7 +3761,7 @@ function renderModel() {
       class: "chip mp-colour" + (availOf(x) === "out" ? " out" : ""), href: "#/model/" + encodeURIComponent(m.model_id) + "?v=" + encodeURIComponent(x.variant_id),
       "aria-pressed": x === v ? "true" : "false", "aria-current": x === v ? "true" : null,
       onclick: (e) => { e.preventDefault(); try { history.replaceState(history.state, "", e.currentTarget.getAttribute("href")); } catch (err) { } render(); },
-    }, [el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") }), colourName(x), x.in_stock ? null : el("span", { class: "cnt", text: tr(CHIP_STOCK[availOf(x)]).toLowerCase() })]);
+    }, [el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") }), colourName(x), x.in_stock ? null : el("span", { class: "cnt", text: tr(STOCK_WORD[availOf(x)]).toLowerCase() })]);
   })) : null;
 
   const material = (() => {
@@ -3798,6 +3828,10 @@ function renderModel() {
         ? (orderSizes ? ": " + tr("sizes {s}", { s: orderSizes }) : "")
         : ": " + marked.map((x) => colourName(x) + (x.order_sizes ? ", " + tr("sizes {s}", { s: String(x.order_sizes) }) : "")).join("; ")) })
     : null;
+  const rest = heldState(v) || "out";
+  const why = rest === "out" || S.client ? [] : HELD_COUNTS.filter(([k]) => v[k] > 0);
+  const heldLine = !why.length ? null : el("span", { text: why.length > 1 ? why.map(([k, st]) => tr(STOCK_WORD[st]) + ": " + v[k]).join(" · ")
+    : tr(v[why[0][0]] === 1 ? "{n} piece" : "{n} pieces", { n: v[why[0][0]] }) });
   const stock = v.in_stock
     ? el("div", { class: "mp-stock" }, [el("span", { class: "stock in", text: tr("In stock") }),
         S.client ? null : el("span", { text: tr(pieces.length === 1 ? "{n} piece" : "{n} pieces", { n: pieces.length || v.qty_stock }) }),
@@ -3807,7 +3841,7 @@ function renderModel() {
     : toOrder
     ? el("div", { class: "mp-stock" }, [el("span", { class: "stock order", text: tr("To order") }),
         orderSizes ? el("span", { class: "mp-order", text: tr("Sizes to order: {s}", { s: orderSizes }) }) : null])
-    : el("div", { class: "mp-stock" }, [el("span", { class: "stock out", text: tr("Sold out") }),
+    : el("div", { class: "mp-stock" }, [el("span", { class: "stock " + rest, text: tr(STOCK_WORD[rest]) }), heldLine,
         v.arrival_years && v.arrival_years.length && !S.client ? el("span", { text: tr("Arrived") + ": " + v.arrival_years.join(", ") }) : null]);
 
   const top = el("section", { class: "mp-top" }, [
@@ -4030,6 +4064,7 @@ function setClient(on) {
   const was = !!S.client;
   S.client = !!on;
   store(CLIENT_KEY, S.client ? "1" : null);
+  if (S.client) heldBoxes().forEach(dropReasons);
   if (S.client && !was) {
     S.histDepth = 0;
     try {
@@ -4041,6 +4076,30 @@ function setClient(on) {
   closeAllLayers();
   render();
   if (onGuard) { try { history.back(); } catch (e) { } }
+  if (!S.client && was) heldReasons();
+}
+const heldBoxes = () => [S.list, S.recent, S.arrivals, S.model, S.cartData, S.sheetF];
+async function heldReasons() {
+  if (!heldOn() || S.locked) return;
+  const sess = S.session, still = () => S.session === sess && !S.locked && !S.client;
+  const has = (m) => !!m && (isHeld(m) || (m.colours || []).some(isHeld));
+  const inData = (d) => !!d && (has(d.model) || (d.variants || []).some(isHeld) || (d.linked || []).some(has));
+  const rows = [S.list, S.recent, S.arrivals].flatMap((b) => (b && b.rows) || []).filter(has);
+  const ids = [...new Set(rows.map((m) => m.model_id))];
+  const asks = [];
+  for (let i = 0; i < ids.length; i += CARD_IDS_MAX) {
+    const part = ids.slice(i, i + CARD_IDS_MAX);
+    asks.push(call("list", { ids: part, limit: part.length, sort: "reference" }).then((d) => {
+      if (!still()) return;
+      for (const f of d.rows || []) for (const m of rows) if (m.model_id === f.model_id) Object.assign(m, f);
+    }));
+  }
+  const again = (box, id) => asks.push(call("model", { model_id: id }).then((d) => { if (still()) box.data = d; }));
+  if (S.model && inData(S.model.data)) again(S.model, S.model.id);
+  for (const [id, box] of Object.entries(S.cartData)) if (box && inData(box.data)) again(box, id);
+  if (!asks.length) return;
+  await Promise.allSettled(asks);
+  if (still()) cartRedraw();
 }
 const clientMark = () => (S.client && !S.locked ? { catClient: 1 } : null);
 function clientHold() {
@@ -4108,7 +4167,7 @@ function renderReport() {
   layer.innerHTML = "";
   if (!R) return;
   const { model: m } = S.model.data;
-  const v = S.model.data.variants.find((x) => x.variant_id === parseHash().params.get("v")) || S.model.data.variants.find((x) => x.in_stock) || S.model.data.variants[0];
+  const v = colourShown(S.model.data.variants, parseHash().params.get("v"));
   const select = el("select", { id: "rep-field", class: "field", onchange: (e) => { R.field = e.target.value; } },
     reportFields().map(([k, label]) => el("option", { value: k, selected: R.field === k ? "selected" : null, text: label })));
   const text = el("textarea", { id: "rep-msg", rows: "5", maxlength: "1000", placeholder: tr("Say what you saw, e.g. “the ring is 52, not 54” or “this is rose gold”."),
@@ -4418,7 +4477,7 @@ function selLine(it) {
   if (!D || D.loading) return { it, loading: true };
   if (D.error || !D.data || !D.data.variants || !D.data.variants.length) return { it, error: (D && D.error) || tr("This piece is no longer in the catalogue."), again: !!D.again };
   const { model: m, variants, photos } = D.data;
-  const v = variants.find((x) => x.variant_id === it.v) || variants.find((x) => x.in_stock) || variants.find((x) => x.qty_transit > 0) || variants.find((x) => x.to_order) || variants[0];
+  const v = colourShown(variants, it.v);
   const A = attrsFor(variants, v, m);
   const code = (v.colour_code || "").toUpperCase();
   const pieces = v.pieces || [];
@@ -4471,7 +4530,7 @@ function selTotal(lines) {
   const sum = priced.reduce((a, L) => a + L.lo, 0), net = priced.reduce((a, L) => a + netOf(L), 0);
   return { sum, net, off: sum - net, from: priced.some((L) => L.lo !== L.hi) || priced.length < lines.filter((L) => !L.error && !L.loading).length, n: priced.length };
 }
-const STATE_WORD = { in: "In stock", transit: "In transit", order: "To order", out: "Sold out" };
+const sheetMark = (L) => (L.state === "order" ? tr("To order") : ["in", "transit", "out"].includes(L.state) ? null : tr("On request"));
 const today = () => new Date().toLocaleDateString(LOC(), { day: "numeric", month: "long", year: "numeric" });
 
 function renderSelection() {
@@ -4514,7 +4573,7 @@ function renderSelection() {
           el("input", { type: "text", inputmode: "decimal", maxlength: "5", autocomplete: "off", placeholder: "0", "aria-label": tr("Discount on {t}, %", { t: L.title }),
             value: discOf(L) ? String(discOf(L)) : "",
             oninput: (e) => { const d = parseDisc(e.target.value); if (d) S.cartDisc[discKey(L.it)] = d; else delete S.cartDisc[discKey(L.it)]; selFigures(lines, showPrices); } })]) : null,
-        el("span", { class: "stock " + L.state, text: tr(STATE_WORD[L.state]) }),
+        el("span", { class: "stock " + L.state, text: tr(STOCK_WORD[L.state]) }),
         remove,
       ]),
     ]);
@@ -4581,7 +4640,7 @@ function selMessage(lines, showPrices) {
   good.forEach((L, i) => {
     out.push((i + 1) + ". " + L.brand + " · " + L.title);
     out.push("   " + [L.kind, L.material, L.stones, L.size ? L.sizeLabel + " " + L.size : null].filter(Boolean).join(" · "));
-    out.push("   " + tr("Ref.") + " " + L.ref + (L.state === "order" ? " · " + tr("To order") : "") + (showPrices ? " · " + selPrice(L, true) + (discOf(L) ? " − " + pctText(discOf(L)) + " = " + selNetPrice(L) : "") : ""));
+    out.push("   " + tr("Ref.") + " " + L.ref + (sheetMark(L) ? " · " + sheetMark(L) : "") + (showPrices ? " · " + selPrice(L, true) + (discOf(L) ? " − " + pctText(discOf(L)) + " = " + selNetPrice(L) : "") : ""));
   });
   const tot = selTotal(good);
   if (showPrices && tot.n && (tot.n > 1 || tot.off)) out.push("", tr(tot.from ? "Total, from" : "Total") + ": " + fmtAmt(tot.sum));
@@ -4767,7 +4826,7 @@ function buildPrintSheet(lines, opts) {
         el("div", { class: "ps-name", text: L.title }),
         el("div", { class: "ps-kind", text: L.kind }),
         el("div", { class: "ps-specs", text: [L.material, L.stones, L.size ? L.sizeLabel + " " + L.size : null].filter(Boolean).join(" · ") }),
-        el("div", { class: "ps-ref" }, [tr("Ref.") + " " + L.ref, L.state === "order" ? el("span", { class: "ps-order", text: tr("To order") }) : null]),
+        el("div", { class: "ps-ref" }, [tr("Ref.") + " " + L.ref, sheetMark(L) ? el("span", { class: "ps-order", text: sheetMark(L) }) : null]),
       ]),
       el("div", { class: "ps-side" }, [el("div", { class: "ps-no", text: String(i + 1) }), opts.prices ? el("div", { class: "ps-prices" }, [
         discOf(L) ? el("div", { class: "ps-was" }, [el("s", { text: selPrice(L, true) }), el("span", { text: " −" + pctText(discOf(L)) })]) : null,
@@ -4900,7 +4959,7 @@ function pdfLayout(c, good, opts, art) {
     para(wrap(L.title || "", serif(13.5), mw, 2), serif(13.5), PDF_INK, 17, 13.5);
     if (L.kind) para([fit(L.kind, sans(9.5), mw)], sans(9.5), PDF_SLATE, 13.8, 9.5);
     para(wrap([L.material, L.stones, L.size ? L.sizeLabel + " " + L.size : null].filter(Boolean).join(" · "), sans(9.5), mw, 2), sans(9.5), PDF_INK, 13.8, 9.5);
-    const mark = L.state === "order" ? say(tr("To order").toUpperCase()) : null, markW = mark ? width(mark, sans(7.5, 600), 0.3) + 10 : 0;
+    const mark = sheetMark(L) ? say(sheetMark(L).toUpperCase()) : null, markW = mark ? width(mark, sans(7.5, 600), 0.3) + 10 : 0;
     const ref = say(fit(tr("Ref.") + " " + L.ref, sans(8.5), mw - (mark ? markW + 8 : 0)));
     const refW = width(ref, sans(8.5));
     const th = rows.reduce((a, r) => a + r.lh, 0) + 13.5;

@@ -96,6 +96,11 @@ const RU = {
   "In transit": "В пути",
   "To order": "Под заказ",
   "to order": "под заказ",
+  "Damaged": "Повреждено",
+  "Reserved": "В резерве",
+  "Booked out": "Выдано",
+  "Held": "Не в продаже",
+  "On request": "По запросу",
   "Price on request": "Цена по запросу",
   "Recommended price {p}": "Рекомендованная цена {p}",
   "Sizes to order: {s}": "Размеры под заказ: {s}",
@@ -278,9 +283,29 @@ function fmtUZS(n) {
 }
 // Like fmtUZS but always shows the number (for filter pills), ignoring the hide-amounts toggle.
 const fmtAmt = (n) => Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " UZS");
-// What a design is on a card and in the page header: in stock, in transit, to order (marked, with nothing in stock or on its way) or sold out.
+// What a design is on a card and in the page header, first match wins: in stock, in transit, to order (marked, with nothing
+// in stock or on its way), held (its only pieces are damaged, reserved or booked out) or sold out.
 // The same fields come on a colour (variant), so the design page asks it of a colour too.
-const availOf = (m) => (m.in_stock ? "in" : m.qty_transit > 0 ? "transit" : m.to_order ? "order" : "out");
+const availOf = (m) => (m.in_stock ? "in" : m.qty_transit > 0 ? "transit" : m.to_order ? "order" : heldState(m) || "out");
+// The one word for each, on the card, the design page, a colour's chip and the selection.
+const STOCK_WORD = { in: "In stock", transit: "In transit", order: "To order", damaged: "Damaged", reserved: "Reserved", booked: "Booked out", held: "Held", request: "On request", out: "Sold out" };
+// Held pieces (22 Dec 2026). The service says `held`; why (the three counts) it says only to a page that asks, and the page
+// asks out of client view only (call). In client view a held design is "On request", whatever is known of it. "Held" is the
+// neutral word for staff while the reason is not there yet (client view just left). A service from before says neither: "Sold out".
+const HELD_COUNTS = [["qty_damaged", "damaged"], ["qty_reserved", "reserved"], ["qty_booked_out", "booked"]];
+const heldOn = () => !!(S.ref && S.ref.capabilities && S.ref.capabilities.held_reasons);
+const isHeld = (m) => !!m.held || HELD_COUNTS.some(([k]) => m[k] > 0);
+const heldState = (m) => (!isHeld(m) ? null : S.client ? "request" : (HELD_COUNTS.find(([k]) => m[k] > 0) || [null, "held"])[1]);
+// The colour a design opens on: the one asked for, else the first in stock, on its way, to order, held, or the first.
+const colourShown = (variants, want) => variants.find((x) => x.variant_id === want) || variants.find((x) => x.in_stock) || variants.find((x) => x.qty_transit > 0)
+  || variants.find((x) => x.to_order) || variants.find(isHeld) || variants[0];
+// Takes the reasons out of an answer, or of what the page keeps: client view holds none, not even in memory.
+function dropReasons(x) {
+  if (!x || typeof x !== "object") return x;
+  for (const [k] of HELD_COUNTS) if (k in x) delete x[k];
+  for (const v of Object.values(x)) dropReasons(v);
+  return x;
+}
 // A design to order shows its order price, or "Price on request" when it has none; the eye hides both like any price.
 function orderPriceLine(min, max) {
   if (S.hide) return "•••";
@@ -310,6 +335,9 @@ function modelSub(m) {
 async function call(action, payload = {}) {
   const body = { action, ...payload };
   if (S.session) body.token = S.session.token;
+  // why a piece is held: asked by staff's page only, and only of a service that knows the question
+  const hasReasons = heldOn() && (action === "model" || action === "facets" || (action === "list" && !payload.filter_version));
+  if (hasReasons && !S.client) body.held_reasons = true;
   let res;
   try {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -326,6 +354,9 @@ async function call(action, payload = {}) {
     err.status = res.status;
     throw err;
   }
+  // the view changed while the answer was on its way: client view takes no reason; staff's page asks again for it
+  if (S.client) return dropReasons(data);
+  if (hasReasons && !body.held_reasons && !S.locked) return call(action, payload);
   return data;
 }
 function setOffline(v) {
@@ -355,9 +386,11 @@ function parseHash() {
 // Catalogue opens on the floor. A choice the person makes (the All / In stock switch, the Stock chips, taking the
 // pill off) holds for the session; a search with text looks in everything, so a reference not in stock is found.
 const AVAIL_KEY = "cat_avail";
-const AVAILS = ["all", "boutique", "transit", "order", "out"];
-function availPref() { try { const v = sessionStorage.getItem(AVAIL_KEY); return AVAILS.includes(v) ? v : null; } catch (e) { return null; } }
-function chooseAvail(v) { if (!AVAILS.includes(v)) return; try { sessionStorage.setItem(AVAIL_KEY, v); } catch (e) { /* private mode: the default stays */ } }
+const AVAILS = ["all", "boutique", "transit", "order", "out", "held"];
+const isAvail = (v) => AVAILS.includes(v) && (v !== "held" || heldOn());   // "held": only with a service that knows it
+// a staff member's "Held" does not become the client's list
+function availPref() { try { const v = sessionStorage.getItem(AVAIL_KEY); return isAvail(v) && !(v === "held" && S.client) ? v : null; } catch (e) { return null; } }
+function chooseAvail(v) { if (!isAvail(v)) return; try { sessionStorage.setItem(AVAIL_KEY, v); } catch (e) { /* private mode: the default stays */ } }
 const defaultAvail = (q) => (q ? "all" : availPref() || "boutique");
 // Every list link the page builds: the address of a list, from a full filter object or the loose one a tile gives.
 function listHash(f) { return listHashV2(f); }
@@ -798,7 +831,6 @@ function renderCollections(brandSel) {
 }
 
 /* -------------------------------------------------------------------- list */
-const CARD_STOCK = { in: "In stock", transit: "In transit", order: "To order", out: "Sold out" };
 function card(m) {
   // v8 (26 Oct 2026): a model shipped by the brand but not in Colibri yet is "in transit", not sold out.
   const avail = availOf(m);
@@ -806,7 +838,7 @@ function card(m) {
   const dots = (m.colours && m.colours.length > 1) ? el("div", { class: "dots", "aria-label": tr("Colours") }, m.colours.map((c) => {
     const code = (c.colour_code || "").toUpperCase();
     const name = COLOUR_NAMES[code] ? COLOUR_NAMES[code][LANG === "ru" ? 1 : 0] : (c.colour_code || "");
-    return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (c.in_stock || c.qty_transit > 0 || c.to_order ? "" : " out"), title: name });
+    return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (availOf(c) === "out" ? " out" : ""), title: name });
   })) : null;
   const tbc = m.missing_crucial && m.missing_crucial.length;
   const link = el("a", { class: "card" + (out ? " out" : ""), href: "#/model/" + encodeURIComponent(m.model_id) }, [
@@ -823,7 +855,7 @@ function card(m) {
         avail === "order"
           ? el("span", { class: "price", "data-order-price": "1", text: orderPriceLine(m.order_price_min_uzs, m.order_price_max_uzs) })
           : el("span", { class: "price", text: priceLine(m) }),
-        el("span", { class: "stock " + avail, text: tr(CARD_STOCK[avail]) }),
+        el("span", { class: "stock " + avail, text: tr(STOCK_WORD[avail]) }),
       ]),
     ]),
   ]);
@@ -989,14 +1021,17 @@ function applyTheme() {
      * matching is variant-consistent, done on the server;
      * the filter sheet shows live counts from the `facets` action, ruled-out
        options greyed, groups that do not apply hidden;
-     * availability is all / boutique ("In stock") / transit / order / out, beside
+     * availability is all / boutique ("In stock") / transit / order / out / held
+       (offered to staff only; "On request" in client view), beside
        stone presence (with/without/unspecified), discrete case diameters and typed sizes.
    The filtered `list` returns matches as model ids only, so the cards are fetched
    through the plain `list` by ids (v2List).
    v2on() says whether the server has the engine on. When it has not, the list area says
    so (route, renderList) and the rest of the page works as usual. */
 function v2on() { return !!(S.ref && S.ref.capabilities && S.ref.capabilities.filter_version === 2); }
-const AVAIL_NAMES = { all: ["All", "Все"], boutique: ["In stock", "В наличии"], transit: ["In transit", "В пути"], order: ["To order", "Под заказ"], out: ["Sold out", "Нет в наличии"] };
+const AVAIL_NAMES = { all: ["All", "Все"], boutique: ["In stock", "В наличии"], transit: ["In transit", "В пути"], order: ["To order", "Под заказ"], out: ["Sold out", "Нет в наличии"],
+  held: ["Held (damaged, reserved, booked out)", "Не в продаже (повреждено, в резерве, выдано)"] };
+const availName = (v) => (v === "held" && S.client ? tr("On request") : nmL(AVAIL_NAMES, v));
 const PRESENCE_NAMES = { with_stones: ["With stones", "С камнями"], without_stones: ["No stones", "Без камней"], unspecified: ["Unspecified", "Не указано"] };
 const nmL = (map, k) => (map[k] ? map[k][LANG === "ru" ? 1 : 0] : k);
 const V2_GROUP_ORDER = ["availability", "category", "types", "sizes", "brands", "collections", "materials", "stone_presence", "stone_types", "movements", "case_diameters_mm", "genders"];
@@ -1029,7 +1064,7 @@ function toV2(f) {
   o.incomplete = !!f.incomplete;
   o.price_min_uzs = f.price_min_uzs != null ? f.price_min_uzs : null;
   o.price_max_uzs = f.price_max_uzs != null ? f.price_max_uzs : null;
-  if (AVAILS.includes(f.availability)) o.availability = f.availability;
+  if (isAvail(f.availability)) o.availability = f.availability;
   // named by the caller, or chosen: written in the address; else left to the default
   o.availSet = f.availSet !== undefined ? !!f.availSet : f.availability !== undefined;
   if (["with_stones", "without_stones", "unspecified"].includes(f.stone_presence)) o.stone_presence = f.stone_presence;
@@ -1074,7 +1109,7 @@ function filtersFromV2(params) {
   o.sizes = params.getAll("size").filter((s) => SZ_RE.test(s));
   o.case_diameters_mm = params.getAll("case").map(Number).filter((n) => n >= 10 && n <= 70);
   o.case_unspecified = params.get("casex") === "1";
-  o.availSet = AVAILS.includes(params.get("avail"));
+  o.availSet = isAvail(params.get("avail"));
   o.availability = o.availSet ? params.get("avail") : defaultAvail(params.get("q"));
   o.stone_presence = ["with_stones", "without_stones", "unspecified"].includes(params.get("stonep")) ? params.get("stonep") : null;
   o.q = params.get("q") || "";
@@ -1139,6 +1174,7 @@ function listTitleV2(o) {
   if (o.availability === "boutique") return tr("Everything in stock");
   if (o.availability === "transit") return tr("In transit");
   if (o.availability === "order") return tr("To order");
+  if (o.availability === "held") return tr(S.client ? "On request" : "Held");
   return tr("Catalogue");
 }
 function pillsForV2(o, set) {
@@ -1149,7 +1185,7 @@ function pillsForV2(o, set) {
   o.types.forEach((t) => pill(typeName(t, true), { types: o.types.filter((x) => x !== t) }));
   o.collections.forEach((c) => pill(c.collection, { collections: o.collections.filter((x) => !(x.brand === c.brand && x.collection === c.collection)) }));
   o.genders.forEach((g) => pill(tr(GENDERS[g]), { genders: o.genders.filter((x) => x !== g) }));
-  if (o.availability !== "all") pill(nmL(AVAIL_NAMES, o.availability), { availability: "all" });
+  if (o.availability !== "all") pill(availName(o.availability), { availability: "all" });
   if (o.stone_presence) pill(nmL(PRESENCE_NAMES, o.stone_presence), { stone_presence: null });
   o.materials.forEach((x) => pill(nm(METAL_NAMES, x), { materials: o.materials.filter((y) => y !== x) }));
   o.stone_types.forEach((x) => pill(nm(STONE_NAMES, x), { stone_types: o.stone_types.filter((y) => y !== x) }));
@@ -1164,7 +1200,7 @@ function pillsForV2(o, set) {
   return p;
 }
 function v2FacetLabel(key, value, meta) {
-  if (key === "availability") return nmL(AVAIL_NAMES, value);
+  if (key === "availability") return availName(value);
   if (key === "stone_presence") return nmL(PRESENCE_NAMES, value);
   if (key === "category") return catName(value);
   if (key === "types") return typeName(value, true);

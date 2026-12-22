@@ -68,6 +68,7 @@ function setClient(on) {
   const was = !!S.client;
   S.client = !!on;
   store(CLIENT_KEY, S.client ? "1" : null);
+  if (S.client) heldBoxes().forEach(dropReasons);
   if (S.client && !was) {
     S.histDepth = 0;   // the model page's Back button must not step back past the guard
     try {
@@ -79,6 +80,33 @@ function setClient(on) {
   closeAllLayers();
   render();
   if (onGuard) { try { history.back(); } catch (e) { /* ignore */ } }
+  if (!S.client && was) heldReasons();
+}
+// Everything the page keeps that may say why a piece is held.
+const heldBoxes = () => [S.list, S.recent, S.arrivals, S.model, S.cartData, S.sheetF];
+// Client view left: what was read, or cleared, in it has no reasons. They are asked for again, for the designs that are held;
+// until they come, and if they do not, the word is "Held".
+async function heldReasons() {
+  if (!heldOn() || S.locked) return;
+  const sess = S.session, still = () => S.session === sess && !S.locked && !S.client;
+  const has = (m) => !!m && (isHeld(m) || (m.colours || []).some(isHeld));
+  const inData = (d) => !!d && (has(d.model) || (d.variants || []).some(isHeld) || (d.linked || []).some(has));
+  const rows = [S.list, S.recent, S.arrivals].flatMap((b) => (b && b.rows) || []).filter(has);
+  const ids = [...new Set(rows.map((m) => m.model_id))];
+  const asks = [];
+  for (let i = 0; i < ids.length; i += CARD_IDS_MAX) {
+    const part = ids.slice(i, i + CARD_IDS_MAX);
+    asks.push(call("list", { ids: part, limit: part.length, sort: "reference" }).then((d) => {
+      if (!still()) return;
+      for (const f of d.rows || []) for (const m of rows) if (m.model_id === f.model_id) Object.assign(m, f);
+    }));
+  }
+  const again = (box, id) => asks.push(call("model", { model_id: id }).then((d) => { if (still()) box.data = d; }));
+  if (S.model && inData(S.model.data)) again(S.model, S.model.id);
+  for (const [id, box] of Object.entries(S.cartData)) if (box && inData(box.data)) again(box, id);
+  if (!asks.length) return;
+  await Promise.allSettled(asks);
+  if (still()) cartRedraw();
 }
 // A step of the history is client view's own when it was made in it.
 const clientMark = () => (S.client && !S.locked ? { catClient: 1 } : null);
@@ -157,7 +185,7 @@ function renderReport() {
   layer.innerHTML = "";
   if (!R) return;
   const { model: m } = S.model.data;
-  const v = S.model.data.variants.find((x) => x.variant_id === parseHash().params.get("v")) || S.model.data.variants.find((x) => x.in_stock) || S.model.data.variants[0];
+  const v = colourShown(S.model.data.variants, parseHash().params.get("v"));
   const select = el("select", { id: "rep-field", class: "field", onchange: (e) => { R.field = e.target.value; } },
     reportFields().map(([k, label]) => el("option", { value: k, selected: R.field === k ? "selected" : null, text: label })));
   const text = el("textarea", { id: "rep-msg", rows: "5", maxlength: "1000", placeholder: tr("Say what you saw, e.g. “the ring is 52, not 54” or “this is rose gold”."),
