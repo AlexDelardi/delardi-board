@@ -1,0 +1,105 @@
+/* ===========================================================================
+   Review (review.js) and Colibri differences (diffs.js)
+   ========================================================================= */
+/* both: the table stands on the page without a box of its own; the piece is a button, its name over its serial */
+.rv-wrap, .df-wrap { border: 0; overflow: visible; }
+.rv-piece { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-width: var(--tap); min-height: var(--tap); padding: 0; background: none; border: 0; text-align: left; font-weight: 400; }
+.rv-piece:hover .item { text-decoration: underline; }
+.rv-piece .small { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.rv-answers { display: flex; flex-wrap: wrap; gap: 8px; }
+.rv-answers .btn { padding: 0 12px; font-weight: 400; white-space: normal; }
+.rv-answers .btn[aria-pressed="true"] { background: var(--navy); color: var(--white); }
+.tbl :is(.since, .num) { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rv-empty { margin: 48px 0; text-align: center; color: var(--slate); font: normal 21px/1.4 var(--serif); }
+
+/* ------------------------------------------------------------------ review
+   White rows, so that the open question stands out: the card ground and a navy rule at its left. The cells keep their own
+   borders (separate), which is what lets that rule run down both rows of the open question. */
+.rv-title { margin: 0 0 4px; }
+.rv-title .n { margin-left: 4px; color: var(--slate); font: 15px/1.5 var(--sans); font-variant-numeric: tabular-nums; }
+.rv-lede { max-width: 72ch; margin: 0 0 16px; color: var(--slate); }
+.tbl.reviews { border-collapse: separate; border-spacing: 0; }
+.tbl.reviews tbody tr, .tbl.reviews tbody tr:hover { background: none; }
+.tbl.reviews tbody.open tr { background: var(--card); }
+.tbl.reviews tbody.open .rrow td { border-bottom: 0; }
+.tbl.reviews .rk { overflow-wrap: break-word; }
+.tbl.reviews .rk-word { color: var(--navy-deep); font-weight: 700; }
+.tbl.reviews .rv-note { display: block; margin-top: 2px; }
+.tbl.reviews .since { color: var(--slate); }
+.tbl.reviews .rv-formrow td { padding-top: 0; }
+.rv-form { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px solid var(--mist); }
+.rv-field { display: block; }
+.rv-field textarea { display: block; min-height: 72px; }
+@media (min-width: 1100px) {
+  .tbl.reviews tr > :first-child { border-left: 3px solid transparent; }
+  .tbl.reviews thead tr > :first-child { border-left-color: var(--mist); }
+  .tbl.reviews tbody.open tr > :first-child { border-left-color: var(--navy); }
+  .tbl.reviews .rk { width: 20%; }
+  .tbl.reviews .rp { width: 19%; }
+  .tbl.reviews .ra { width: 41%; }
+}
+/* below 1100 px a question is a block: what, which piece and when on top, the answers under them */
+@media (max-width: 1099px) {
+  .tbl.reviews, .tbl.reviews tbody, .tbl.reviews .rv-formrow, .tbl.reviews .rv-formrow td { display: block; }
+  .tbl.reviews thead { display: none; }
+  .rv-wrap { border-top: 1px solid var(--sky); }
+  .tbl.reviews tbody { border-bottom: 1px solid var(--mist); border-left: 3px solid transparent; }
+  .tbl.reviews tbody.open { border-left-color: var(--navy); }
+  .tbl.reviews tbody tr { height: auto; }
+  .tbl.reviews tbody tr > td { padding: 0; border: 0; }
+  .tbl.reviews .rrow { display: grid; grid-template: "rk rp since" auto "rk st since" 1fr "ra ra ra" auto / minmax(0, 1fr) minmax(0, 1fr) 140px; gap: 4px 16px; padding: 12px; }
+  .tbl.reviews .rk { grid-area: rk; }
+  .tbl.reviews .rp { grid-area: rp; }
+  .tbl.reviews .st { grid-area: st; }
+  .tbl.reviews .since { grid-area: since; }
+  .tbl.reviews .ra { grid-area: ra; margin-top: 4px; }
+  .tbl.reviews :is(.since, .ra)::before { content: attr(data-label); display: block; margin-bottom: 4px; color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; white-space: normal; }
+  .tbl.reviews tbody .rv-formrow > td { padding: 0 12px 12px; }
+}
+
+/* ----------------------------------------------------- Colibri differences
+   A filter bar, then one line per piece and field with both values side by side. */
+.df-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0 0 16px; }
+.df-bar .df-f { display: flex; flex-direction: column; gap: 4px; min-width: 180px; }
+.df-bar .df-count { display: flex; align-items: center; min-height: var(--tap); color: var(--slate); font-variant-numeric: tabular-nums; }
+.df-acts { display: flex; flex-wrap: wrap; gap: 12px; margin-left: auto; }
+@media (max-width: 1023px) { .df-acts { width: 100%; } }
+.df-wrap { container: kit-frame / inline-size; }        /* the room the table folds by (diffs.js, kitFold) */
+.df-tick { display: inline-flex; align-items: center; justify-content: center; width: var(--tap); height: var(--tap); cursor: pointer; }
+.df-allrow { display: none; align-items: center; gap: 12px; min-height: var(--tap); padding: 0 24px; background: var(--mist); color: var(--navy-deep); border-bottom: 1px solid var(--sky); cursor: pointer; }
+.df-allrow input { flex: none; }
+.tbl.diffs .dc { width: 52px; padding: 0 4px; }
+.tbl.diffs thead .dc { vertical-align: middle; }
+.tbl.diffs .df-fld { color: var(--navy-deep); font-weight: 700; }
+.tbl.diffs .dv { overflow-wrap: anywhere; }
+.tbl.diffs .col .dv-val { color: var(--navy-deep); font-weight: 700; }
+.df-wrap + .pager { border-top: 0; }
+@container kit-frame (max-width: 900px) {
+  .df-allrow { display: flex; }
+  table.tbl.diffs tbody tr { grid-template: "dc dp dp dp dp" auto "dc fld ours col since" auto "dc da da da da" auto / 44px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; }
+  table.tbl.diffs .dc { grid-area: dc; width: auto; padding: 0; }
+  table.tbl.diffs .dc::before { display: none; }
+  table.tbl.diffs th.dp { grid-area: dp; }
+  table.tbl.diffs .df-fld { grid-area: fld; }
+  table.tbl.diffs .ours { grid-area: ours; }
+  table.tbl.diffs .col { grid-area: col; }
+  table.tbl.diffs .since { grid-area: since; }
+  table.tbl.diffs td.da { grid-area: da; }
+}
+/* two halves, from the block's own edge: a barcode of 13 digits needs the whole half on a 360 px phone */
+@container kit-frame (max-width: 700px) {
+  table.tbl.diffs tbody tr { grid-template: "dc dp dp" auto "fld fld since" auto "ours ours col" auto "da da da" auto / 44px minmax(0, 1fr) calc(50% - 6px); gap: 8px 12px; }
+}
+
+/* phone (up to 599 px) */
+@media (max-width: 599px) {
+  .tbl.reviews .rrow { grid-template: "rk since" auto "rp rp" auto "st st" auto "ra ra" auto / minmax(0, 1fr) auto; gap: 4px 12px; }
+  .tbl.reviews .since::before { width: min-content; }
+  .rv-answers { display: grid; grid-template-columns: 1fr 1fr; }
+  .tbl.diffs .rv-answers { flex: 1; }
+  .rv-form .pc-form-foot .btn { flex: 1 1 0; }
+  .df-bar .df-f { flex: 1 1 140px; min-width: 0; }
+  .df-bar .df-count { flex: 1 1 100%; min-height: 0; }
+  .df-acts .btn { flex: 1 1 100%; }
+  #df-pager .pg-count { flex: 1 1 100%; text-align: center; }
+}

@@ -732,13 +732,14 @@ function handle(body) {
       session(body.token, "manage");
       const FIELDS = ["price", "size", "barcode", "design"];
       const filt = (v) => { const f = v || {}; if (f.field && !FIELDS.includes(f.field)) fail(400, "field must be one of " + FIELDS.join(", ") + "."); return { brand: f.brand || null, field: f.field || null }; };
+      const page = action === "diffs" ? Math.max(1, Number((body.filters || {}).page) || 1) : 1;        // diff_decide answers with page 1
       const list = (f) => {
         const open = diffs.filter((d) => d.status === "open");
         const rows = open.filter((d) => (!f.brand || d.brand === f.brand) && (!f.field || d.field === f.field))
           .sort((a, b) => cmp(a.brand, b.brand) || cmp(a.serial, b.serial) || cmp(a.field, b.field));
         const by = {}; open.forEach((d) => { by[d.field] = (by[d.field] || 0) + 1; });
-        return { total: rows.length, open_all: open.length, open_by_field: by, brands: [...new Set(open.map((d) => d.brand))].sort(), page: 1, per_page: 100,
-          rows: rows.slice(0, 100).map((d) => ({ diff_id: d.diff_id, piece_id: d.piece_id, brand: d.brand, serial: d.serial, article: d.article, field: d.field, ours: d.ours, colibri: d.colibri, raised_at: d.raised_at })) };
+        return { total: rows.length, open_all: open.length, open_by_field: by, brands: [...new Set(open.map((d) => d.brand))].sort(), page, per_page: 100,
+          rows: rows.slice((page - 1) * 100, page * 100).map((d) => ({ diff_id: d.diff_id, piece_id: d.piece_id, brand: d.brand, serial: d.serial, article: d.article, field: d.field, ours: d.ours, colibri: d.colibri, raised_at: d.raised_at })) };
       };
       if (action === "diffs") return [200, list(filt(body.filters))];
       if (typeof body.take !== "boolean") fail(400, "Say whether to keep ours or take Colibri's.");
