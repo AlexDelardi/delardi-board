@@ -1,6 +1,6 @@
 // The filter panel and what it asks the server.
 //   node qa/test.js filters
-const { ok, open, unlock, count, settle, openFilters, pickChip, lastF, setLangUI, PAGE, API, total, inStock, transitN, orderN, orderOnlyN, MODELS, setGone, holdFacets, facetsWaiting, releaseFacets, quiet, leaveClient } = require("../page");
+const { ok, open, unlock, count, said, settle, openFilters, pickChip, lastF, setLangUI, PAGE, API, total, inStock, transitN, orderN, orderOnlyN, MODELS, setGone, holdFacets, facetsWaiting, releaseFacets, quiet, leaveClient } = require("../page");
 
 module.exports = async (browser) => {
   // -------------------------------- the panel, the pills, Escape
@@ -434,8 +434,8 @@ module.exports = async (browser) => {
     ok(orq.filters.availability === "order", "v2: To order sends availability=order", orq.filters);
     ok(await count(page, ".cards .card") === orderN && (await page.textContent("h1.page")) === "To order", "v2: the list shows the marked designs under the title To order", await count(page, ".cards .card"));
     ok(await count(page, ".pills .chip:has-text('To order')") === 1, "v2: the choice shows as a pill");
-    ok((await page.textContent(".card[href='#/model/ZZ0001'] .stock.order")) === "To order" && (await page.textContent(".card[href='#/model/ZZ0001'] .price[data-order-price]")).includes("8 000 000") && (await page.textContent(".card[href='#/model/ZZ0002'] .price")) === "Price on request", "v2: the cards read To order with the order price or Price on request");
-    ok(await count(page, ".card[href='#/model/ZZ0003'] .stock") === 0 && (await page.textContent(".card[href='#/model/ZZ0003'] .price")).includes("20 000 000") && await count(page, ".card[href='#/model/ZZ0003'] .price[data-order-price]") === 0, "v2: a marked design with a piece shows In stock and the piece price, not the order price");
+    ok((await page.textContent(".card[href='#/model/ZZ0001'] .stock.order")) === "To order" && (await said(page, ".card[href='#/model/ZZ0001'] .price[data-order-price]")).includes("8 000 000") && (await page.textContent(".card[href='#/model/ZZ0002'] .price")) === "Price on request", "v2: the cards read To order with the order price or Price on request");
+    ok(await count(page, ".card[href='#/model/ZZ0003'] .stock") === 0 && (await said(page, ".card[href='#/model/ZZ0003'] .price")).includes("20 000 000") && await count(page, ".card[href='#/model/ZZ0003'] .price[data-order-price]") === 0, "v2: a marked design with a piece shows In stock and the piece price, not the order price");
     await page.goto(PAGE + "#/list?avail=out"); await page.waitForSelector(".cards .card");
     ok(await count(page, ".cards .card[href*='ZZ']") === 0 && await count(page, ".card.out") === Math.min(60, total - inStock - transitN - orderOnlyN), "v2: Sold out leaves the marked designs out", await count(page, ".cards .card"));
     await page.goto(PAGE + "#/list?avail=order"); await page.waitForSelector(".cards .card");

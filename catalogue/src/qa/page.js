@@ -63,6 +63,8 @@ const gates = (page) => page.evaluate(() => [...new Set(window.__gates || [])]);
 const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).length > 0);
 const gated = async (page) => (await gates(page)).length > 0;
 const count = (page, sel) => page.locator(sel).count();
+// What an element says, the spaces that keep a price on one line read as plain ones.
+const said = async (page, sel) => (await page.textContent(sel)).replace(/\u00a0/g, " ");
 const settle = (page) => page.waitForTimeout(150);
 // The filters the page last asked the list for: the filtered call (the calls by ids that follow only fetch its cards).
 // The filter sheet takes its groups from the server: it is ready when the first of them is drawn. A chip pressed in it
@@ -145,4 +147,4 @@ async function selCount(page) {
 const clientBar = (page) => page.isVisible("header.kit-head.kit-client [data-part=leave]");
 const leaveClient = (page) => page.click("header.kit-head [data-part=leave]");
 
-module.exports = { ...mock, ok, quiet, score, open, unlock, gates, handedOver, gated, count, settle, openFilters, pickChip, lastF, barParts, barTitle, barRow, barLook, setLangUI, openMenu, menuSwitch, selCount, clientBar, leaveClient, BUILT, PAGE, API, ROOT, total, inStock, transitN, shipped, orderN, orderOnlyN };
+module.exports = { ...mock, ok, quiet, score, open, unlock, gates, handedOver, gated, count, said, settle, openFilters, pickChip, lastF, barParts, barTitle, barRow, barLook, setLangUI, openMenu, menuSwitch, selCount, clientBar, leaveClient, BUILT, PAGE, API, ROOT, total, inStock, transitN, shipped, orderN, orderOnlyN };

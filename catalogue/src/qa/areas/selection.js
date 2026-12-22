@@ -1,6 +1,6 @@
 // The selection: the page, discounts, a list by link, undo, a phone.
 //   node qa/test.js selection
-const { openMenu, ok, open, unlock, handedOver, gated, count, settle, setLangUI, PAGE, API, total, shipped, setHeld, MODELS, menuSwitch, selCount, clientBar, leaveClient } = require("../page");
+const { openMenu, ok, open, unlock, handedOver, gated, count, said, settle, setLangUI, PAGE, API, total, shipped, setHeld, MODELS, menuSwitch, selCount, clientBar, leaveClient } = require("../page");
 
 module.exports = async (browser) => {
   // ------------------------------------------------------------ the selection
@@ -94,7 +94,7 @@ module.exports = async (browser) => {
     await page.goto(PAGE + "#/selection"); await page.reload(); await page.waitForSelector(".sel-row .nm"); await settle(page);
     const row = (id) => ".sel-row:has(a.nm[href='#/model/" + id + "'])";
     ok((await page.textContent(row("ZZ0001") + " .stock.order")) === "To order" && !(await page.getAttribute(row("ZZ0001"), "class")).includes("out"), "selection: a design to order reads To order and is not greyed");
-    ok((await page.textContent(row("ZZ0001") + " .price")).includes("8 000 000"), "selection: its order price", await page.textContent(row("ZZ0001") + " .price"));
+    ok((await said(page, row("ZZ0001") + " .price")).includes("8 000 000"), "selection: its order price", await page.textContent(row("ZZ0001") + " .price"));
     ok((await page.textContent(row("ZZ0002") + " .price")) === "Price on request", "selection: without an order price, Price on request");
     ok((await page.textContent(row(gone.model_id) + " .stock.out")) === "Sold out" && (await page.getAttribute(row(gone.model_id), "class")).includes("out"), "selection: an unmarked sold-out design still reads Sold out");
     await setLangUI(page, "ru"); await settle(page);
@@ -128,7 +128,7 @@ module.exports = async (browser) => {
     await page.click(".sel-sheet header .btn");
     await page.evaluate(() => localStorage.setItem("cat_cart", JSON.stringify([{ m: "ZZ0004", v: null }])));
     await page.reload(); await page.waitForSelector(".sel-row .nm"); await settle(page);
-    ok((await page.textContent(".sel-row .stock.order")) === "To order" && (await page.textContent(".sel-row .price")).includes("12 000 000"), "selection: with no colour chosen, the marked colour is used", await page.textContent(".sel-row"));
+    ok((await page.textContent(".sel-row .stock.order")) === "To order" && (await said(page, ".sel-row .price")).includes("12 000 000"), "selection: with no colour chosen, the marked colour is used", await page.textContent(".sel-row"));
     ok(errors.length === 0, "selection to order: no script errors", errors);
     await ctx.close();
   }

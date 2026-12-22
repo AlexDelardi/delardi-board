@@ -1,6 +1,6 @@
 // The design page: facts, colours, photos, who bought it, to order, the way back.
 //   node qa/test.js design
-const { ok, open, unlock, count, settle, lastF, setLangUI, PAGE, API, shipped, MODELS, quiet, menuSwitch } = require("../page");
+const { ok, open, unlock, count, said, settle, lastF, setLangUI, PAGE, API, shipped, MODELS, quiet, menuSwitch } = require("../page");
 
 module.exports = async (browser) => {
   // ------------------------------------ amounts, the design page
@@ -189,7 +189,7 @@ module.exports = async (browser) => {
     await page.goto(PAGE + "#/model/ZZ0001"); await page.waitForSelector(".mp-top");
     ok((await page.textContent(".mp-stock .stock.order")) === "To order" && await count(page, ".mp-stock .stock.out") === 0, "a marked colour without pieces says To order");
     ok((await page.textContent(".mp-order")).includes("Sizes to order: 50-60"), "the sizes to order", await page.textContent(".mp-order"));
-    ok(/^Recommended price .*8 000 000/.test(await page.textContent(".mp-price")), "its order price, as a recommended price", await page.textContent(".mp-price"));
+    ok(/^Recommended price .*8 000 000/.test(await said(page, ".mp-price")), "its order price, as a recommended price", await page.textContent(".mp-price"));
     await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(".mp-stock .stock.order")) === "Под заказ" && (await page.textContent(".mp-order")).includes("Размеры под заказ: 50-60"), "to order and its sizes in Russian", await page.textContent(".mp-order"));
     await setLangUI(page, "en"); await settle(page);
@@ -203,7 +203,7 @@ module.exports = async (browser) => {
     ok((await page.textContent(".mp-price")) === "•••", "the eye hides Price on request on the design page");
     await menuSwitch(page, "Show amounts");
     await page.goto(PAGE + "#/model/ZZ0003"); await page.waitForSelector(".mp-top");
-    ok(await page.isVisible(".mp-stock .stock.in") && await count(page, ".mp-stock .stock.order") === 0 && (await page.textContent(".mp-price")).includes("20 000 000"), "a marked colour with a piece keeps today's view and the piece price");
+    ok(await page.isVisible(".mp-stock .stock.in") && await count(page, ".mp-stock .stock.order") === 0 && (await said(page, ".mp-price")).includes("20 000 000"), "a marked colour with a piece keeps today's view and the piece price");
     ok((await page.textContent(".mp-order")) === "Can also be ordered: sizes 52-56", "plus the line Can also be ordered with the sizes", await page.textContent(".mp-order"));
     await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(".mp-order")) === "Также можно заказать: размеры 52-56", "the line in Russian", await page.textContent(".mp-order"));
@@ -231,7 +231,7 @@ module.exports = async (browser) => {
     ok(!(await page.getAttribute(".mp-price", "class")).includes("out"), "the order price is not greyed like a sold-out price", await page.getAttribute(".mp-price", "class"));
     await page.goto(PAGE + "#/model/ZZ0004"); await page.waitForSelector(".mp-top");
     ok((await page.textContent(".mp-colour >> nth=0")).includes("to order") && (await page.textContent(".mp-colour >> nth=1")).includes("sold out"), "colour chips: a marked colour reads to order, the other sold out", await page.textContent(".mp-colours"));
-    ok((await page.textContent(".mp-order")).includes("14-18") && (await page.textContent(".mp-price")).includes("12 000 000"), "the marked colour's own sizes and price");
+    ok((await page.textContent(".mp-order")).includes("14-18") && (await said(page, ".mp-price")).includes("12 000 000"), "the marked colour's own sizes and price");
     await page.click(".mp-colour >> nth=1"); await settle(page);
     ok(await count(page, ".mp-order") === 0 && await page.isVisible(".mp-stock .stock.out"), "the other colour is simply sold out");
     await setLangUI(page, "ru"); await settle(page);

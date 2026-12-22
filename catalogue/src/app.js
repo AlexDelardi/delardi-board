@@ -136,6 +136,9 @@ function tr(s, vars) {
   if (vars) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
   return out;
 }
+// One of a thing in English ("1 collection"). In Russian the number stands after the word («Коллекций: 1»), which fits any number.
+const ONE = { "{n} collections": "{n} collection", "{n} models": "{n} model", "{n} brands": "{n} brand", "{n} pieces": "{n} piece", "{s} in stock · {t} models": "{s} in stock · {t} model" };
+const trN = (s, n, vars) => tr(LANG === "en" && n === 1 && ONE[s] ? ONE[s] : s, { n, ...vars });
 const catName = (c) => (CATS[c] ? CATS[c][LANG] : c);
 const typeName = (t, plural) => (TYPES[t] ? TYPES[t][LANG][plural ? 1 : 0] : t);
 function setLang(l) {
@@ -237,8 +240,11 @@ const cap = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) :
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "") return null;
   if (S.hide) return "•••";
-  return Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " so'm");
+  return oneLine(fmtAmt(n));
 }
+// A price on the page is not broken inside its number or before so'm. What leaves the page (the message, the PDF, the
+// printed sheet) is written with fmtAmt alone, in the same characters as ever.
+const oneLine = (s) => String(s).replace(/(\d) (?=\d|so'm|сум)/g, "$1\u00a0");
 // Like fmtUZS but always shows the number (for filter pills), ignoring the hide-amounts toggle.
 const fmtAmt = (n) => Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " so'm");
 // What a design is on a card and in the page header, first match wins: in stock, in transit, to order (marked, with nothing

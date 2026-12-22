@@ -166,13 +166,13 @@ function cartPageButton(m, v) {
 // In the menu (app.js renderHeader): the way to the selection, with how many pieces are in it.
 function selectionMenuLink() {
   const n = S.cart.length;
-  return el("a", { class: "kit-hbtn sel-btn", href: "#/selection", title: tr("Selection"), "aria-label": tr("Selection") + (n ? ": " + tr("{n} pieces", { n }) : "") },
+  return el("a", { class: "kit-hbtn sel-btn", href: "#/selection", title: tr("Selection"), "aria-label": tr("Selection") + (n ? ": " + trN("{n} pieces", n) : "") },
     [svg(BAG), el("span", { text: tr("Selection") }), n ? el("span", { class: "sel-badge", text: String(n) }) : null]);
 }
 function selectionEntry() {
   const n = S.cart.length;
   return el("a", { href: "#/selection", class: "entry-sel" }, [el("div", { class: "k", text: tr("Selection") }),
-    el("div", { class: "n", text: n ? tr("{n} pieces", { n }) : tr("Nothing chosen yet") }),
+    el("div", { class: "n", text: n ? trN("{n} pieces", n) : tr("Nothing chosen yet") }),
     el("div", { class: "c", text: tr("PDF for the client") + " · " + tr("Copy as a message") })]);
 }
 
@@ -343,7 +343,7 @@ function renderSelection() {
         selFigures(lines, showPrices);
       } })]) : null;
   const total = el("section", { class: "frame sel-total" }, [
-    el("h2", { class: "h2", text: tr("{n} pieces", { n: items.length }) }),
+    el("h2", { class: "h2", text: trN("{n} pieces", items.length) }),
     allBox,
     el("div", { class: "sel-sums", id: "sel-sums" }, selSums(lines, showPrices)),
   ]);
@@ -385,13 +385,13 @@ SEL_WIDE.addEventListener("change", () => { const b = $(".sel-body"); if (b && b
 function selPriceKids(L, showPrices) {
   if (!showPrices) return [el("div", { class: "price", text: "•••" })];
   const d = discOf(L);
-  if (!d) return [el("div", { class: "price", text: selPrice(L, true) })];
-  return [el("div", { class: "was" }, [el("s", { text: selPrice(L, true) }), el("span", { class: "pct", text: "−" + pctText(d) })]), el("div", { class: "price", text: selNetPrice(L) })];
+  if (!d) return [el("div", { class: "price", text: oneLine(selPrice(L, true)) })];
+  return [el("div", { class: "was" }, [el("s", { text: oneLine(selPrice(L, true)) }), el("span", { class: "pct", text: "−" + pctText(d) })]), el("div", { class: "price", text: oneLine(selNetPrice(L)) })];
 }
 function selSums(lines, showPrices) {
   const tot = selTotal(lines);
   if (!tot.n) return [];
-  const line = (cls, label, value, id) => el("div", { class: "sum-line " + cls }, [el("span", { class: "lbl", text: label }), el("span", { class: "sum", id: id || null, text: showPrices ? value : "•••" })]);
+  const line = (cls, label, value, id) => el("div", { class: "sum-line " + cls }, [el("span", { class: "lbl", text: label }), el("span", { class: "sum", id: id || null, text: showPrices ? oneLine(value) : "•••" })]);
   if (!tot.off || !showPrices) return [line("net", tr(tot.from ? "Total, from" : "Total"), fmtAmt(tot.sum), "sel-sum")];
   return [line("gross", tr(tot.from ? "Total, from" : "Total"), fmtAmt(tot.sum), "sel-gross"), line("off", tr("Discount"), "− " + fmtAmt(tot.off), "sel-off"),
     line("net", tr(tot.from ? "With the discount, from" : "With the discount"), fmtAmt(tot.net), "sel-sum")];

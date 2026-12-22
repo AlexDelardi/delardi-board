@@ -1,7 +1,7 @@
 // The start screen, the tiles, the list and its cards, old addresses.
 //   node qa/test.js list
 const path = require("path");
-const { ok, open, unlock, count, settle, openFilters, pickChip, lastF, barTitle, setLangUI, PAGE, API, ROOT, total, inStock, transitN, orderN, orderOnlyN, MODELS, setV2, setGone, quiet, menuSwitch } = require("../page");
+const { ok, open, unlock, count, said, settle, openFilters, pickChip, lastF, barTitle, setLangUI, PAGE, API, ROOT, total, inStock, transitN, orderN, orderOnlyN, MODELS, setV2, setGone, quiet, menuSwitch } = require("../page");
 
 const sorts = (page) => page.$$eval(".sheet [data-sort]", (ns) => ns.map((n) => n.dataset.sort));
 
@@ -162,9 +162,9 @@ module.exports = async (browser) => {
     // the cards
     const zc = (id) => ".card[href='#/model/" + id + "']";
     ok((await page.textContent(zc("ZZ0001") + " .stock.order")) === "To order" && !(await page.getAttribute(zc("ZZ0001"), "class")).includes("out"), "a marked design with nothing in stock reads To order, not greyed");
-    ok(/^Recommended price .*8 000 000/.test(await page.textContent(zc("ZZ0001") + " .price[data-order-price]")), "its card shows the order price as a recommended price", await page.textContent(zc("ZZ0001") + " .price"));
+    ok(/^Recommended price .*8 000 000/.test(await said(page, zc("ZZ0001") + " .price[data-order-price]")), "its card shows the order price as a recommended price", await page.textContent(zc("ZZ0001") + " .price"));
     ok((await page.textContent(zc("ZZ0002") + " .price[data-order-price]")) === "Price on request", "without an order price the card says Price on request", await page.textContent(zc("ZZ0002") + " .price"));
-    ok(await count(page, zc("ZZ0003") + " .stock") === 0 && (await page.textContent(zc("ZZ0003") + " .price")).includes("20 000 000") && await count(page, zc("ZZ0003") + " .stock.order") === 0 && await count(page, zc("ZZ0003") + " .price[data-order-price]") === 0, "a marked design with a piece in stock shows no stock word, and the piece price");
+    ok(await count(page, zc("ZZ0003") + " .stock") === 0 && (await said(page, zc("ZZ0003") + " .price")).includes("20 000 000") && await count(page, zc("ZZ0003") + " .stock.order") === 0 && await count(page, zc("ZZ0003") + " .price[data-order-price]") === 0, "a marked design with a piece in stock shows no stock word, and the piece price");
     await menuSwitch(page, "Hide amounts");
     ok((await page.textContent(zc("ZZ0001") + " .price")) === "•••" && (await page.textContent(zc("ZZ0002") + " .price")) === "•••", "the eye hides the order price and Price on request");
     await menuSwitch(page, "Show amounts");
@@ -584,7 +584,7 @@ module.exports = async (browser) => {
     await ctx.close();
   }
 
-  // ------------------------------------------- the fix round (22 Dec 2026): counts and the focus
+  // ------------------------------------------- the fix round (22 Dec 2026): counts, the sort in words, the focus, the money
   {
     const { ctx, page, log, errors } = await open(browser);
     await unlock(page);
@@ -646,6 +646,29 @@ module.exports = async (browser) => {
     await page.click("#q-list"); await page.keyboard.type("duo"); await page.evaluate(() => document.activeElement.blur()); await page.waitForTimeout(700);
     ok(lastF(log).q === "duo" && await focus() === "BODY", "search: a field left at once is searched for, without the focus", [lastF(log).q, await focus()]);
 
+    // the sort that is on, in words beside the count, when it is not the usual one
+    const sorted = () => page.evaluate(() => { const n = document.querySelector(".count-line .sorted"); return n && n.textContent; });
+    for (const [l, words] of [["en", { newest: null, brand: "Brand A–Z", price_asc: "Price, low to high", price_desc: "Price, high to low", reference: "Reference", completeness: "Least complete first" }], ["ru", { newest: null, brand: "Бренд А–Я", price_asc: "Цена, по возрастанию", price_desc: "Цена, по убыванию", reference: "Артикул", completeness: "Сначала неполные" }]]) {
+      await page.evaluate((x) => setLang(x), l);
+      for (const [k, w] of Object.entries(words)) { await page.goto(PAGE + "#/list?sort=" + k); await page.waitForSelector(".cards .card"); ok(await sorted() === w, `the sort in words, ${l}: ${k}`, await sorted()); }
+      await page.goto(PAGE + "#/list?sort=price_asc"); await client(true); await page.waitForSelector(".cards .card");
+      ok(await sorted() === words.price_asc && await page.$eval(".count-line .sorted", (n) => { const s = getComputedStyle(n); return s.color === "rgb(91, 100, 120)" && s.fontSize === "13px"; }), `the sort in words, ${l}: in client view too, small and slate`, await sorted());
+      await client(false);
+    }
+    // one collection is not "1 collections"
+    const heads = async (l) => { await page.evaluate((x) => setLang(x), l); await page.goto(PAGE + "#/collections"); await settle(page); return page.$$eval(".group-h .c", (ns) => ns.map((n) => n.textContent).join()); };
+    const per = ["Aurelle", "Castellane", "Montvert", "Nordvik", "Orsino", "Valmont & Fils"].map((b) => new Set(MODELS.filter((m) => m.brand === b && m.in_stock && m.collection).map((m) => m.collection)).size).filter(Boolean);
+    ok(per.includes(1) && (await heads("ru")).split(",").sort().join() === per.map((n) => "Коллекций: " + n).sort().join(), "collections, Russian: the number after the word fits any number", await heads("ru"));
+    ok((await heads("en")).split(",").sort().join() === per.map((n) => n + (n === 1 ? " collection" : " collections")).sort().join(), "collections: 1 collection, 2 collections", await heads("en"));
+
+    // a price is never broken before so'm or inside its number
+    for (const l of ["en", "ru"]) {
+      await page.evaluate((x) => setLang(x), l);
+      const u = l === "ru" ? "сум" : "so'm", bad = () => page.evaluate((w) => { const t = document.querySelector("#main").textContent; return (t.match(new RegExp("\\d[^\\S\\u00a0]+(?:\\d{3}|" + w + ")", "g")) || []).concat(t.includes("\u00a0" + w) ? [] : ["no price"]); }, u);
+      await page.goto(PAGE + "#/list?pmin=6000000&pmax=90000000"); await page.waitForSelector(".cards .card"); ok(!(await bad()).length && (await page.textContent(".pills")).includes("6\u00a0000\u00a0000\u00a0" + u), `no price is broken in two, ${l}: the list and its pills`, await bad());
+      await page.goto(PAGE + "#/model/ZZ0001"); await page.waitForSelector(".mp-top"); ok(!(await bad()).length, `no price is broken in two, ${l}: a design`, await bad());
+      await page.evaluate(() => { S.cart = [{ m: "ZZ0001", v: null }, { m: "ZZ0003", v: null }]; S.cartDisc = { "ZZ0003~": 10 }; }); await page.goto(PAGE + "#/selection"); await page.waitForSelector(".sel-price s"); ok(!(await bad()).length, `no price is broken in two, ${l}: the selection`, await bad());
+    }
     ok(errors.length === 0, "list, the fix round: no script errors", errors);
     await ctx.close();
   }
