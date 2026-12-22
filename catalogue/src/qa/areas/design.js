@@ -162,6 +162,21 @@ module.exports = async (browser) => {
     await page.click(".spec .unv.conflict");
     ok(await page.isVisible("#toast.show") && (await text("#toast")).startsWith("The brand's page and Colibri differ"), "a tap on the mark says why");
 
+    // the layout: two columns from 900 px; no frame at the photo; everything 44 px to tap; nothing sideways
+    const look = () => page.evaluate(() => {
+      const cols = (s) => getComputedStyle(document.querySelector(s)).gridTemplateColumns.split(" ").length, edge = (n) => parseFloat(getComputedStyle(n).borderLeftWidth);
+      return { top: cols(".mp-top"), body: cols(".mp-body"), rels: cols(".rels"), edges: [...document.querySelectorAll(".mp-photo, .g-strip")].map(edge).join(),
+        flat: [...document.querySelectorAll(".mp-body > .col")].every((c) => [...c.children].every((n) => n.matches(".frame"))),
+        order: [...document.querySelectorAll(".mp-body .col:first-child h2")].map((n) => n.textContent).join(), folded: !document.querySelector("details.owner").open,
+        small: [...document.querySelectorAll("main a, main button, main summary")].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.width < 43.5 || b.height < 43.5); }).map((n) => n.className + ":" + n.textContent),
+        side: document.documentElement.scrollWidth - innerWidth };
+    });
+    for (const [w, top, body, rels] of [[360, 1, 1, 2], [390, 1, 1, 2], [768, 1, 1, 2], [900, 2, 1, 3], [1024, 2, 1, 3], [1280, 2, 2, 4], [1850, 2, 2, 4]]) for (const l of ["en", "ru"]) for (const id of [ring.model_id, "ZZ0001"]) {
+      await page.setViewportSize({ width: w, height: 900 }); await go(id); await page.evaluate((x) => setLang(x), l);
+      const g = await look();
+      ok(g.top === top && g.body === body && g.rels === rels && /^0(,0)*$/.test(g.edges) && g.flat && g.folded && !g.small.length && g.side <= 0, `the design page at ${w} ${l} ${id}`, g);
+      ok(g.order === (l === "ru" ? "Для консультанта,Описание" : "For the advisor,Description"), `the description under the advisor's block at ${w} ${l}`, g.order);
+    }
     quiet(errors, "the price, the marks, the layout");
     await ctx.close();
   }
