@@ -353,181 +353,237 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 
-.filters { display: grid; gap: 12px 12px; grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(120px, 1fr)) repeat(2, minmax(100px, 0.8fr)); align-items: end; margin-bottom: 16px; }
-.filters label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.filters .lbl { margin: 0; }
-.filters input, .filters select { width: 100%; min-width: 0; }
-.filters select { padding-right: 28px; text-overflow: ellipsis; }
-.filters input.price { text-align: right; font-variant-numeric: tabular-nums; }
-@media (max-width: 1100px) {
-  .filters { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .filters .f-q { grid-column: 1 / -1; }
-}
-@media (max-width: 900px) {
-  .filters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .filters .f-state, .filters .f-brand, .filters .f-cat { grid-column: span 2; }
-  .filters .f-min, .filters .f-max { grid-column: span 3; }
-}
+.lic { flex: none; display: inline-flex; }
+.lic svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+
+.ctl { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.ctl-q { position: relative; flex: 1 1 0; min-width: 0; }
+.ctl-q .lic { position: absolute; left: 12px; top: 12px; color: var(--slate); pointer-events: none; }
+.ctl-q input { padding-left: 40px; text-overflow: ellipsis; }
+.ctl select { flex: none; width: 200px; text-overflow: ellipsis; }
+.ctl .btn { flex: none; }
+
+#screen-pieces .found { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 16px; margin-bottom: 12px; }
+#export-btn { margin-left: auto; }
+.chips { display: flex; flex: 1 1 60%; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; min-height: 46px; }
+.chips .chip { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; min-height: 46px; padding-left: 12px; background: var(--card); color: var(--navy-deep); border: 1px solid var(--mist); }
+.chips .chip-t { min-width: 0; overflow-wrap: anywhere; }
+.chips .chip button { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap); height: var(--tap); padding: 0; background: transparent; color: var(--navy); border: 0; }
+.chips .chip button:hover { background: var(--mist); }
+.chips .found-n { color: var(--slate); font-size: 13px; font-variant-numeric: tabular-nums; }
+.chips .btn { padding: 0 8px; }
+
+#totals { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 0 20px; min-height: var(--tap); }
+.tot { display: inline-flex; align-items: center; min-width: var(--tap); min-height: var(--tap); padding: 2px 0 0; background: transparent; color: var(--navy); border: 0; border-bottom: 2px solid transparent; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tot:hover { border-bottom-color: var(--sky); }
+.tot[aria-pressed="true"] { font-weight: 700; border-bottom-color: var(--navy); }
+.sum-np { color: var(--slate); font-variant-numeric: tabular-nums; }
+#totals .btn.quiet { padding: 0 8px; margin-left: -8px; }
+#totals-box { padding: 12px 0 4px; }
+#totals-box .tbl :is(th, td) { padding: 8px; }
+#totals-box td.r { white-space: nowrap; }
+#totals-box > .small { margin: 12px 0 0; }
 
 .tbl.pieces thead th { padding-top: 0; padding-bottom: 0; vertical-align: middle; }
-.th-in { display: inline-flex; align-items: center; gap: 2px; }
+.th-in { display: inline-flex; align-items: center; }
 th.r .th-in { justify-content: flex-end; }
-.th-sort { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit;
+.th-sort { display: inline-flex; align-items: center; gap: 6px; min-width: var(--tap); min-height: var(--tap); background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit;
   text-transform: inherit; letter-spacing: inherit; cursor: pointer; white-space: normal; text-align: left; }
-.th-sort:hover, th.sorted .th-sort { color: var(--navy); }
-.th-sort .arr { opacity: .4; font-size: 11px; letter-spacing: 0; }
-th.sorted .th-sort .arr { opacity: 1; }
-.th-filter { flex: none; min-width: 28px; min-height: var(--tap); background: none; border: 1px solid transparent; padding: 0 4px; color: var(--slate); cursor: pointer; font-size: 12px; line-height: 1; }
-.th-filter:hover { border-color: var(--sky); color: var(--navy); }
+.th-sort:hover { text-decoration: underline; text-underline-offset: 4px; }
+.th-sort .arr { font-size: 12px; letter-spacing: 0; }
+.th-filter { flex: none; min-width: var(--tap); min-height: var(--tap); background: none; border: 1px solid transparent; padding: 0; margin-left: 4px; color: var(--navy-deep); cursor: pointer; font-size: 14px; line-height: 1; }
+.th-filter:hover { border-color: var(--navy); }
 .th-filter.on { background: var(--navy); color: var(--white); border-color: var(--navy); }
-.facet-pop { position: absolute; z-index: 65; width: 280px; max-width: calc(100vw - 16px); background: var(--white); border: 2px solid var(--navy); padding: 10px; display: flex; flex-direction: column; gap: 6px; }
-.facet-pop .fp-q { width: 100%; min-height: 36px; }
-.fp-list { display: flex; flex-direction: column; max-height: 264px; overflow-y: auto; }
+
+.facet-wrap { position: fixed; inset: 0; z-index: 100; }
+.facet-scrim { position: absolute; inset: 0; background: rgba(0, 26, 74, .4); }
+.facet-pop { position: absolute; width: 304px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow-y: auto; background: var(--white); border-top: 2px solid var(--navy); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.facet-pop:focus { outline: none; }
+.fp-list { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 132px; max-height: 264px; overflow-y: auto; }
 .fp-row { display: flex; align-items: center; gap: 10px; min-height: var(--tap); padding: 0 6px; cursor: pointer; }
+.fp-row[hidden] { display: none; }
 .fp-row:hover { background: var(--card); }
 .fp-row input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--navy); }
 .fp-row .fp-l { min-width: 0; overflow-wrap: anywhere; }
 .fp-row .fp-n { margin-left: auto; color: var(--slate); font-variant-numeric: tabular-nums; font-size: 13px; }
 .fp-all { border-bottom: 1px solid var(--mist); font-weight: 700; }
-.fp-actions { display: flex; gap: 8px; margin-top: 4px; }
-.fp-actions .btn { flex: 1 1 0; min-height: 40px; padding: 0 10px; }
+.fp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.fp-actions .btn { flex: 1 1 auto; min-width: 0; padding: 0 12px; white-space: normal; }
 .fp-msg { margin: 6px; }
-#f-clear-box:empty { display: none; }
-#screen-pieces .screen-head .aside { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 
-.filters.with-store { grid-template-columns: minmax(180px, 2fr) repeat(4, minmax(110px, 1fr)) repeat(2, minmax(96px, 0.8fr)); }
-@media (max-width: 1100px) { .filters.with-store { grid-template-columns: repeat(6, minmax(0, 1fr)); } .filters.with-store .f-q { grid-column: 1 / -1; } }
-@media (max-width: 900px) {
-  .filters.with-store .f-state, .filters.with-store .f-brand, .filters.with-store .f-cat, .filters.with-store .f-store, .filters.with-store .f-min, .filters.with-store .f-max { grid-column: span 3; }
-}
-.tbl.pieces td.store { white-space: normal; }
-@media (max-width: 900px) {
-  .screen.training .tbl.pieces th, .screen.training .tbl.pieces td { padding-left: 6px; padding-right: 6px; }
-  .screen.training .th-sort { gap: 2px; }
-  .screen.training th:not(.sorted) .th-sort .arr { display: none; }
-  .screen.training .tbl.pieces thead th { letter-spacing: .04em; }
-  .screen.training .tbl.pieces td.store { max-width: 8.5em; }
-  .screen.training .tbl.pieces td.brand { max-width: 7em; }
-  .screen.training .th-filter { min-width: 22px; padding: 0 2px; }
-}
+.fl-panel { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.fl-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 24px; border-bottom: 1px solid var(--mist); }
+.fl-head .h2 { margin: 0; }
+.fl-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap); height: var(--tap); padding: 0; background: transparent; color: var(--navy); border: 0; }
+.fl-x:hover { background: var(--card); }
+.fl-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px 24px; display: flex; flex-direction: column; gap: 24px; }
+.fl-sec { flex: none; min-width: 0; margin: 0; padding: 0; border: 0; }
+.fl-sec legend { padding: 0; }
+.fl-ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); margin: 0 -6px; }
+.fl-ticks.long { max-height: 264px; overflow-y: auto; }
+.fl-sec .fp-q { margin-bottom: 8px; }
+.fl-pair { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.fl-field { min-width: 0; }
+.fl-field input.price { text-align: right; font-variant-numeric: tabular-nums; }
+.fl-field .form-err { display: block; margin-top: 4px; }
+.fl-field .form-err[hidden] { display: none; }
+.fl-foot { flex: none; display: flex; flex-wrap: wrap; gap: 12px; padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--mist); }
+.fl-foot .primary { flex: 1 1 auto; }
 
-.tot {
-  display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; align-self: stretch; gap: 4px; min-height: var(--tap); min-width: 0;
-  padding: 12px 14px; background: var(--card); color: var(--navy); border: 1px solid var(--card); text-align: left;
-  outline: 2px solid transparent; outline-offset: -2px;
-}
-.tot:hover { border-color: var(--mist); }
-.tot[aria-pressed="true"] { outline: 2px solid var(--navy); outline-offset: -2px; background: var(--white); }
-.tot:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
-.tot .lbl { margin: 0; color: var(--slate); }
-.tot .t-n { font-size: 15px; color: var(--navy-deep); }
-.tot .t-v { font-size: 15px; font-weight: 700; color: var(--navy-deep); font-variant-numeric: tabular-nums; }
-.tot .t-amt { white-space: nowrap; }
-.tot .small { color: var(--slate); }
-
-.tbl.pieces { table-layout: auto; }
-.tbl.pieces th, .tbl.pieces td { padding: 10px 10px; }
-.tbl.pieces .serial, .tbl.pieces .since, .tbl.pieces td.r { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tbl.pieces td.since.est { color: var(--slate); }
-.tbl.pieces .thumb { display: inline-block; width: 32px; height: 32px; margin: -6px 8px -6px 0; vertical-align: middle; object-fit: cover; background: var(--mist); }
-.tbl.pieces td.ref { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
-.tbl.pieces .ref-a { color: var(--navy-deep); }
-.tbl.pieces .ref-m { display: block; color: var(--slate); margin-top: 2px; }
-.tbl.pieces td.brand { overflow-wrap: break-word; }
-.tbl.pieces td.st { white-space: nowrap; }
+#screen-pieces .tbl-wrap { border: 0; overflow: visible; }
+.tbl.pieces :is(th, td) { padding-left: 10px; padding-right: 10px; }
+.tbl.pieces .c-piece { width: 36%; }
+.tbl.pieces :is(td.c-since, td.c-price) { white-space: nowrap; }
+.tbl.pieces td.c-serial { min-width: 112px; overflow-wrap: anywhere; }
+.tbl.pieces :is(td.c-serial, td.c-size, td.c-since) { color: var(--slate); font-variant-numeric: tabular-nums; }
+.tbl.pieces td.c-state { white-space: nowrap; }
+.pcell { display: flex; align-items: center; gap: 12px; }
+.ptext { min-width: 0; }
+.pieces .meta { display: block; color: var(--slate); font: 13px/1.45 var(--sans); overflow-wrap: anywhere; }
+.pieces .meta > span { display: inline-block; max-width: 100%; }
+.pieces .meta.at-rows, .pieces .unit { display: none; }
+.pieces .noprice { color: var(--slate); }
+.pieces .thumb { flex: none; display: block; width: 44px; height: 44px; object-fit: contain; background: var(--white); }
+.pieces .thumb.none { background: var(--mist); }
 .tbl.pieces tbody tr.prow { cursor: pointer; }
 .tbl.pieces tbody tr.prow:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
-.tbl.pieces .empty td { padding: 32px 12px; text-align: center; color: var(--slate); }
+.tbl.pieces .empty td { padding: 48px 12px; text-align: center; color: var(--slate); }
+.tbl.pieces tr.empty:hover { background: none; }
+.pieces .empty p { margin: 0 0 12px; }
+
+@media (max-width: 1023px) {
+  .tbl.pieces :is(th, td) { padding-left: 6px; padding-right: 6px; }
+  .tbl.pieces thead th { letter-spacing: .04em; }
+  .th-filter { margin-left: 0; }
+}
 @media (max-width: 900px) {
-  .tbl.pieces th, .tbl.pieces td { padding: 10px 6px; font-size: 14px; }
-  .tbl.pieces thead th { font-size: 11px; letter-spacing: .06em; }
+  .ctl select { width: 152px; }
+  .tbl.pieces .c-since { display: none; }
 }
-
+@media (max-width: 720px) {
+  .ctl .btn { width: var(--tap); padding: 0; }
+  .more-word { display: none; }
+  .tbl.pieces, .tbl.pieces tbody { display: block; }
+  .tbl.pieces thead { display: none; }
+  .tbl.pieces { border-top: 1px solid var(--mist); }
+  .tbl.pieces tr.prow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; height: auto; min-height: 72px; padding: 12px; border-bottom: 1px solid var(--mist); }
+  .tbl.pieces tr.prow > td { display: none; padding: 0; border: 0; }
+  .tbl.pieces tr.prow > .c-piece { display: block; flex: 1 0 100%; width: auto; min-width: 0; }
+  .tbl.pieces tr.prow > .c-state { display: block; margin-left: 60px; }
+  .tbl.pieces tr.prow > .c-price { display: block; margin-left: auto; }
+  .training .tbl.pieces tr.prow > .c-state { margin-left: 0; }
+  .pieces .meta.at-table { display: none; }
+  .pieces .meta.at-rows { display: block; }
+  .pieces .unit { display: inline; }
+  .pcell { align-items: flex-start; }
+  .pieces .thumb { width: 48px; height: 48px; }
+  .tbl.pieces tr.empty, .tbl.pieces tr.empty td { display: block; height: auto; }
+}
 @media (max-width: 599px) {
-  .filters, .filters.with-store { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .filters .f-q { grid-column: 1 / -1; }
-  .filters .f-state, .filters .f-brand, .filters .f-cat, .filters .f-min, .filters .f-max,
-  .filters.with-store .f-state, .filters.with-store .f-brand, .filters.with-store .f-cat, .filters.with-store .f-store, .filters.with-store .f-min, .filters.with-store .f-max { grid-column: span 1; }
-  .filters:not(.with-store) .f-cat { grid-column: 1 / -1; }
-  .tot { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "lbl n" "lbl v" "s s"; align-items: center; gap: 0 12px; min-height: var(--tap); padding: 2px 12px; text-align: left; }
-  .tot .lbl { grid-area: lbl; }
-  .tot .t-n { grid-area: n; text-align: right; font-size: 13px; }
-  .tot .t-v { grid-area: v; text-align: right; }
-  .tot .small { grid-area: s; text-align: right; }
-  .tbl.pieces { min-width: 640px; }
-  .tbl.pieces th, .tbl.pieces td { font-size: 13px; }
-  .tbl.pieces th:first-child, .tbl.pieces td:first-child { position: sticky; left: 0; z-index: 1; background: var(--white); border-right: 1px solid var(--mist); }
-  .tbl.pieces tbody tr:nth-child(even) td:first-child { background: var(--card); }
-  .tbl.pieces thead th:first-child { background: var(--mist); }
-  .th-filter, .screen.training .th-filter { min-width: var(--tap); }
-  .th-sort { min-width: var(--tap); }
-  #screen-pieces .screen-head .aside { justify-content: stretch; }
-  #screen-pieces .screen-head .aside .btn { flex: 1 1 auto; }
+  .tbl.pieces tr.prow { padding: 12px 8px; }
+  .ctl select { display: none; }
+  #screen-pieces .found { align-items: center; }
+  .chips { flex-basis: 100%; }
+  #totals { display: contents; }
+  #export-btn { order: 1; }
+  #pager .pg-count { flex: 1 0 100%; text-align: center; }
+  .fl-head { padding-left: 16px; }
+  .fl-body { padding: 16px; }
+  .fl-foot { padding-left: 16px; padding-right: 16px; }
 }
 
-.tbl.reviews th, .tbl.reviews td { padding: 8px 10px; vertical-align: top; }
-.tbl.reviews td.rk { min-width: 0; overflow-wrap: break-word; }
-.tbl.reviews td.rk .rv-note { display: block; margin-top: 4px; color: var(--slate); font-weight: 400; }
-.tbl.reviews td.since { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tbl.reviews td.st { white-space: nowrap; }
-.tbl.reviews .rv-piece { display: block; width: 100%; height: auto; padding: 4px 0; text-align: left; text-decoration: none; font-weight: 400; }
-.tbl.reviews .rv-piece .serial { display: block; font-weight: 700; text-decoration: underline; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tbl.reviews .rv-piece .ref-m { display: block; color: var(--slate); margin-top: 2px; overflow-wrap: anywhere; }
-.rv-answers { display: flex; flex-wrap: wrap; gap: 6px; }
-.rv-answers .btn { padding: 0 10px; font-size: 13px; white-space: normal; line-height: 1.2; flex: 0 1 auto; }
+.rv-wrap, .df-wrap { border: 0; overflow: visible; }
+.rv-piece { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-width: var(--tap); min-height: var(--tap); padding: 0; background: none; border: 0; text-align: left; font-weight: 400; }
+.rv-piece:hover .item { text-decoration: underline; }
+.rv-piece .small { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.rv-answers { display: flex; flex-wrap: wrap; gap: 8px; }
+.rv-answers .btn { padding: 0 12px; font-weight: 400; white-space: normal; }
 .rv-answers .btn[aria-pressed="true"] { background: var(--navy); color: var(--white); }
-.tbl.reviews tr.rrow.open td { border-bottom-color: transparent; }
-.tbl.reviews tr.rv-formrow { height: auto; }
-.tbl.reviews tr.rv-formrow:hover { background: transparent; }
-.tbl.reviews tr.rv-formrow td { padding: 0 10px 12px; }
-.rv-form { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--card); border: 1px solid var(--mist); }
+.tbl :is(.since, .num) { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rv-empty { margin: 48px 0; text-align: center; color: var(--slate); font: normal 21px/1.4 var(--serif); }
+
+.rv-title { margin: 0 0 4px; }
+.rv-title .n { margin-left: 4px; color: var(--slate); font: 15px/1.5 var(--sans); font-variant-numeric: tabular-nums; }
+.rv-lede { max-width: 72ch; margin: 0 0 16px; color: var(--slate); }
+.tbl.reviews { border-collapse: separate; border-spacing: 0; }
+.tbl.reviews tbody tr, .tbl.reviews tbody tr:hover { background: none; }
+.tbl.reviews tbody.open tr { background: var(--card); }
+.tbl.reviews tbody.open .rrow td { border-bottom: 0; }
+.tbl.reviews .rk { overflow-wrap: break-word; }
+.tbl.reviews .rk-word { color: var(--navy-deep); font-weight: 700; }
+.tbl.reviews .rv-note { display: block; margin-top: 2px; }
+.tbl.reviews .since { color: var(--slate); }
+.tbl.reviews .rv-formrow td { padding-top: 0; }
+.rv-form { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px solid var(--mist); }
 .rv-field { display: block; }
-.rv-field textarea { width: 100%; }
+.rv-field textarea { display: block; min-height: 72px; }
+@media (min-width: 1100px) {
+  .tbl.reviews tr > :first-child { border-left: 3px solid transparent; }
+  .tbl.reviews thead tr > :first-child { border-left-color: var(--mist); }
+  .tbl.reviews tbody.open tr > :first-child { border-left-color: var(--navy); }
+  .tbl.reviews .rk { width: 20%; }
+  .tbl.reviews .rp { width: 19%; }
+  .tbl.reviews .ra { width: 41%; }
+}
+@media (max-width: 1099px) {
+  .tbl.reviews, .tbl.reviews tbody, .tbl.reviews .rv-formrow, .tbl.reviews .rv-formrow td { display: block; }
+  .tbl.reviews thead { display: none; }
+  .rv-wrap { border-top: 1px solid var(--sky); }
+  .tbl.reviews tbody { border-bottom: 1px solid var(--mist); border-left: 3px solid transparent; }
+  .tbl.reviews tbody.open { border-left-color: var(--navy); }
+  .tbl.reviews tbody tr { height: auto; }
+  .tbl.reviews tbody tr > td { padding: 0; border: 0; }
+  .tbl.reviews .rrow { display: grid; grid-template: "rk rp since" auto "rk st since" 1fr "ra ra ra" auto / minmax(0, 1fr) minmax(0, 1fr) 140px; gap: 4px 16px; padding: 12px; }
+  .tbl.reviews .rk { grid-area: rk; }
+  .tbl.reviews .rp { grid-area: rp; }
+  .tbl.reviews .st { grid-area: st; }
+  .tbl.reviews .since { grid-area: since; }
+  .tbl.reviews .ra { grid-area: ra; margin-top: 4px; }
+  .tbl.reviews :is(.since, .ra)::before { content: attr(data-label); display: block; margin-bottom: 4px; color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; white-space: normal; }
+  .tbl.reviews tbody .rv-formrow > td { padding: 0 12px 12px; }
+}
+
 .df-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0 0 16px; }
 .df-bar .df-f { display: flex; flex-direction: column; gap: 4px; min-width: 180px; }
-.df-bar .df-count { align-self: center; color: var(--slate); font-variant-numeric: tabular-nums; }
-.tbl.diffs th.dc, .tbl.diffs td.dc { width: 44px; text-align: center; }
-.tbl.diffs td.dc input, .tbl.diffs th.dc input { width: 20px; height: 20px; }
-.tbl.diffs td.df-fld { font-weight: 700; color: var(--navy-deep); white-space: nowrap; }
-.tbl.diffs td.dv { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.tbl.diffs td.dv .dv-lbl { display: none; }
-.tbl.diffs td.dv.col .dv-val { font-weight: 700; }
-.tbl.diffs td.da { white-space: nowrap; }
-.rv-empty { margin: 48px 0; text-align: center; color: var(--slate); font: normal 21px/1.4 var(--serif); }
-@media (max-width: 900px) {
-  .tbl.reviews th, .tbl.reviews td { padding: 8px 6px; font-size: 14px; }
-  .tbl.reviews thead th { font-size: 11px; letter-spacing: .06em; }
+.df-bar .df-count { display: flex; align-items: center; min-height: var(--tap); color: var(--slate); font-variant-numeric: tabular-nums; }
+.df-acts { display: flex; flex-wrap: wrap; gap: 12px; margin-left: auto; }
+@media (max-width: 1023px) { .df-acts { width: 100%; } }
+.df-wrap { container: kit-frame / inline-size; }
+.df-tick { display: inline-flex; align-items: center; justify-content: center; width: var(--tap); height: var(--tap); cursor: pointer; }
+.df-allrow { display: none; align-items: center; gap: 12px; min-height: var(--tap); padding: 0 24px; background: var(--mist); color: var(--navy-deep); border-bottom: 1px solid var(--sky); cursor: pointer; }
+.df-allrow input { flex: none; }
+.tbl.diffs .dc { width: 52px; padding: 0 4px; }
+.tbl.diffs thead .dc { vertical-align: middle; }
+.tbl.diffs .df-fld { color: var(--navy-deep); font-weight: 700; }
+.tbl.diffs .dv { overflow-wrap: anywhere; }
+.tbl.diffs .col .dv-val { color: var(--navy-deep); font-weight: 700; }
+.df-wrap + .pager { border-top: 0; }
+@container kit-frame (max-width: 900px) {
+  .df-allrow { display: flex; }
+  table.tbl.diffs tbody tr { grid-template: "dc dp dp dp dp" auto "dc fld ours col since" auto "dc da da da da" auto / 44px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; }
+  table.tbl.diffs .dc { grid-area: dc; width: auto; padding: 0; }
+  table.tbl.diffs .dc::before { display: none; }
+  table.tbl.diffs th.dp { grid-area: dp; }
+  table.tbl.diffs .df-fld { grid-area: fld; }
+  table.tbl.diffs .ours { grid-area: ours; }
+  table.tbl.diffs .col { grid-area: col; }
+  table.tbl.diffs .since { grid-area: since; }
+  table.tbl.diffs td.da { grid-area: da; }
+}
+@container kit-frame (max-width: 700px) {
+  table.tbl.diffs tbody tr { grid-template: "dc dp dp" auto "fld fld since" auto "ours ours col" auto "da da da" auto / 44px minmax(0, 1fr) calc(50% - 6px); gap: 8px 12px; }
 }
 
 @media (max-width: 599px) {
-  .tbl.reviews, .tbl.reviews tbody { display: block; }
-  .tbl.reviews thead { display: none; }
-  .tbl.reviews tr.rrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "rk st" "rp rp" "since since" "ra ra"; gap: 4px 12px; height: auto; padding: 12px; border-bottom: 1px solid var(--mist); }
-  .tbl.reviews tr.rrow td { padding: 0; border: 0; min-height: 0; }
-  .tbl.reviews td.rk { grid-area: rk; font-weight: 700; color: var(--navy-deep); }
-  .tbl.reviews td.rp { grid-area: rp; }
-  .tbl.reviews td.st { grid-area: st; }
-  .tbl.reviews td.since { grid-area: since; color: var(--slate); font-size: 13px; }
-  .tbl.reviews td.ra { grid-area: ra; padding-top: 4px; }
-  .tbl.diffs tr.drow { display: grid; grid-template-columns: var(--tap) minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "dc dp dp" "dc fld since" "dc ours col" "da da da"; gap: 6px 12px; height: auto; padding: 12px; border-bottom: 1px solid var(--mist); }
-  .tbl.diffs tr.drow td { padding: 0; border: 0; min-height: 0; width: auto; text-align: left; }
-  .tbl.diffs td.dc { grid-area: dc; display: flex; align-items: flex-start; justify-content: center; }
-  .tbl.diffs td.dc input { width: 24px; height: 24px; margin-top: 10px; }
-  .tbl.diffs td.dp { grid-area: dp; }
-  .tbl.diffs td.df-fld { grid-area: fld; }
-  .tbl.diffs td.since { grid-area: since; text-align: right; }
-  .tbl.diffs td.dv.ours { grid-area: ours; }
-  .tbl.diffs td.dv.col { grid-area: col; }
-  .tbl.diffs td.dv .dv-lbl { display: block; }
-  .tbl.diffs td.da { grid-area: da; padding-top: 4px; white-space: normal; }
-  .tbl.diffs td.da .rv-answers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tbl.reviews .rrow { grid-template: "rk since" auto "rp rp" auto "st st" auto "ra ra" auto / minmax(0, 1fr) auto; gap: 4px 12px; }
+  .tbl.reviews .since::before { width: min-content; }
+  .rv-answers { display: grid; grid-template-columns: 1fr 1fr; }
+  .tbl.diffs .rv-answers { flex: 1; }
+  .rv-form .pc-form-foot .btn { flex: 1 1 0; }
   .df-bar .df-f { flex: 1 1 140px; min-width: 0; }
-  .df-bar .btn { flex: 1 1 100%; }
-  .df-bar .kit-spacer { display: none; }
-  .tbl.reviews .rv-piece { min-height: var(--tap); }
-  .rv-answers .btn { flex: 1 1 auto; }
-  .tbl.reviews tr.rv-formrow, .tbl.reviews tr.rv-formrow td { display: block; }
-  .tbl.reviews tr.rv-formrow td { padding: 0 12px 12px; }
+  .df-bar .df-count { flex: 1 1 100%; min-height: 0; }
+  .df-acts .btn { flex: 1 1 100%; }
+  #df-pager .pg-count { flex: 1 1 100%; text-align: center; }
 }
 
 .piece-page { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -537,87 +593,171 @@ th.sorted .th-sort .arr { opacity: 1; }
 .pc-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .pc-body > * { min-width: 0; }
 .pc-body .title { margin: 0; overflow-wrap: anywhere; }
+.pc-name p { margin: 4px 0 0; overflow-wrap: anywhere; }
 .piece-page h1:focus { outline: none; }
-.pc-cols, .pc-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pc-state { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: -8px; }
+.pc-cols { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pc-col { display: flex; flex-direction: column; gap: 24px; }
 .pc-col > * { min-width: 0; }
 @media (min-width: 1024px) {
-  .pc-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 32px; align-items: start; }
+  .pc-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; }
 }
-.pc-state { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: -8px; }
-.pc-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; padding: 12px 0; border-top: 1px solid var(--mist); border-bottom: 1px solid var(--mist); }
-.pc-tabs { display: flex; flex-wrap: wrap; gap: 0; border-bottom: 1px solid var(--mist); }
-.pc-tab { min-height: var(--tap); padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--slate); font: 700 14px/1.2 var(--sans); cursor: pointer; }
-.pc-tab[aria-selected="true"] { color: var(--navy); border-bottom-color: var(--navy); }
-.pc-tab:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
-#pc-colibri dd, #pc-origin dd, #pc-cost dd { overflow-wrap: anywhere; }
-.pc-facts.one { grid-template-columns: minmax(0, 1fr); border: 0; padding: 0; }
+.pc-tabs { display: flex; gap: 0 28px; border-bottom: 1px solid var(--mist); }
+.pc-tab { flex: 0 0 auto; min-width: var(--tap); min-height: 48px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--slate); font: 15px/1.35 var(--sans); cursor: pointer; }
+.pc-tab:hover { color: var(--navy); }
+.pc-tab[aria-selected="true"] { color: var(--navy); border-bottom-color: var(--navy); font-weight: 700; }
+.pc-tab:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+
+.pc-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
+.pc-facts.one { grid-template-columns: minmax(0, 1fr); }
+@container kit-frame (min-width: 900px) { .pc-facts:not(.one) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .pc-fact { min-width: 0; }
 .pc-fact dt { margin: 0 0 2px; }
 .pc-fact dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.pc-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.pc-sec > .lbl { margin: 0; }
+.pc-est { display: block; margin-top: 2px; }
+
+.pc-sec { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pc-sec p { margin: 0; }
+.pc-sec > .h2, .pc-buyers-h { margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--mist); }
+.pc-sec > .h2 .tag { vertical-align: middle; }
+.pc-buyers-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.pc-buyers-h .h2 { margin: 0; }
 .pc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pc-actions .btn { flex: 1 1 auto; }
-.pc-form { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--card); border: 1px solid var(--mist); }
-.pc-form > .lbl { margin: 0; color: var(--navy); }
-.pc-form .pf-field { display: block; }
-.pc-head #pc-editor-switch { margin-left: auto; min-height: var(--tap); }
+
+.pc-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: end; padding: 16px; background: var(--card); }
+.pc-form > .h2, .pc-form > p { margin: 0; }
+.pc-form .pf-field { display: block; min-width: 0; }
+@media (min-width: 600px) {
+  .pc-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pc-form > :not(.pf-field), .pc-form > .pf-field:has(textarea) { grid-column: 1 / -1; }
+}
+
+.pc-head #pc-editor-switch { margin-left: auto; }
 .pc-head #pc-editor-switch[aria-pressed="true"] { background: var(--navy); color: var(--white); }
-@media (max-width: 599px) { .pc-head #pc-label { order: 3; flex-basis: 100%; } .pc-head #pc-label:empty { display: none; } }
 .ed-band { margin: 0; padding: 10px 12px; background: var(--navy); color: var(--white); font-size: 13px; font-weight: 700; }
-.ph-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
-.ph-grid li { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 6px; background: var(--card); border: 1px solid var(--mist); }
-.ph-grid img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--mist); }
-.ph-tag { color: var(--navy); font-size: 12px; font-weight: 700; }
-.ph-acts { display: flex; flex-wrap: wrap; gap: 6px; }
-.ph-acts .btn { flex: 1 1 auto; padding: 0 8px; font-size: 13px; }
-.ph-add { align-self: flex-start; position: relative; }
-.ph-add:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
-.phv { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 4px 0 0; }
-.phv a { display: block; background: var(--mist); }
-.phv a:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
-.phv img, .phv .thumb { display: block; width: 88px; height: 88px; object-fit: cover; background: var(--mist); }
-.phv .phv-main img, .phv .phv-one img { width: 200px; height: 200px; }
-.phv .thumb.none { display: flex; align-items: center; justify-content: center; text-align: center; color: var(--slate); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
 .pc-design { display: flex; flex-direction: column; gap: 8px; }
+.pc-design .lbl { margin: 0; }
 .pc-design-find { display: flex; gap: 8px; }
 .pc-design-find input { flex: 1 1 auto; min-width: 0; }
-.pc-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--mist); }
+.pc-opts-err { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+
+.ph-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.ph-grid li { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 8px; background: var(--card); }
+.ph-grid img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--mist); }
+.ph-tag { color: var(--navy-deep); font-size: 13px; font-weight: 700; }
+.ph-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.ph-acts .btn { flex: 1 1 auto; padding: 0 8px; font-size: 13px; white-space: normal; }
+.ph-add { align-self: flex-start; position: relative; }
+.ph-add input { min-height: 0; }
+.ph-add:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
+.phv { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.phv a { display: block; }
+.phv a:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.phv img, .phv .thumb { display: block; width: 88px; height: 88px; object-fit: cover; background: var(--mist); border: 1px solid var(--mist); }
+.phv .phv-main :is(img, .thumb), .phv .phv-one :is(img, .thumb) { width: 200px; height: 200px; }
+.phv .thumb.none { display: flex; align-items: center; justify-content: center; text-align: center; color: var(--slate); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+
+.pc-list { list-style: none; margin: -12px 0 0; padding: 0; }
 .pc-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--mist); min-width: 0; }
+.pc-list li:last-child { border-bottom: 0; }
 .pc-ev .ev-when { color: var(--slate); font-size: 13px; flex: 0 0 100%; }
 .pc-ev .ev-move { color: var(--navy-deep); }
 .pc-ev .ev-note { flex: 0 0 100%; overflow-wrap: anywhere; }
-.pc-list a { color: var(--navy); font-weight: 700; overflow-wrap: anywhere; }
-.pc-buyers-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .pc-buyer .b-client { overflow-wrap: anywhere; }
-#pc-buyers-more { margin-top: 8px; min-height: 44px; }
-@media (max-width: 599px) { .pc-facts { grid-template-columns: minmax(0, 1fr); } }
+.pc-list a { display: inline-flex; align-items: center; min-width: var(--tap); min-height: var(--tap); color: var(--navy); font-weight: 700; overflow-wrap: anywhere; }
+.pc-list li:is(.pc-sale, .pc-buyer) { padding: 6px 0 8px; }
+#pc-buyers-more { align-self: flex-start; margin-left: -8px; padding: 0 8px; }
 
-.imp-waiting p { margin: 0 0 8px; }
-.imp-waiting .table-wrap { overflow-x: auto; background: var(--white); margin-top: 8px; }
-.imp-waiting .tbl td { white-space: normal; overflow-wrap: anywhere; vertical-align: middle; }
-.imp-waiting .tbl td.mono { white-space: nowrap; }
+@media (max-width: 599px) {
+  .pc-head #pc-label { order: 3; flex-basis: 100%; }
+  .pc-head #pc-label:empty { display: none; }
+  .pc-tabs { gap: 0 20px; }
+  .pc-tab:last-child { flex-shrink: 1; }
+  .pc-facts { grid-template-columns: minmax(0, 1fr); }
+  .pc-form { padding: 12px; }
+  .pc-form .pc-form-foot .btn { flex: 1 1 auto; }
+}
 
-.imp-guide { margin: 16px 0 20px; border: 1px solid var(--mist); background: var(--white); }
-.imp-guide > summary { min-height: var(--tap); display: flex; align-items: center; padding: 0 16px; cursor: pointer; font-weight: 700; color: var(--navy); }
+#screen-import > * { margin-top: 0; margin-bottom: 16px; }
+
+.imp-pick { position: relative; display: inline-flex; }
+#imp-file { position: absolute; inset: 0; height: 100%; padding: 0; opacity: 0; pointer-events: none; }
+#imp-file:focus-visible + .btn { outline: 2px solid var(--navy); outline-offset: 2px; }
+
+.imp-waiting .phead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.imp-waiting .phead .h2 { flex: 1 1 260px; }
+.imp-waiting > p { margin: 0 0 12px; }
+.tbl.imp-wait :is(.item, th .small) { display: block; }
+.tbl.imp-wait :is(.iw-file, th .small) { overflow-wrap: anywhere; }
+.tbl.imp-wait thead th:first-child { width: 34%; }
+.tbl.imp-wait thead th:nth-child(2) { width: 26%; }
+.tbl.imp-wait td.act { text-align: right; }
+
+.imp-guide { padding-top: 0; padding-bottom: 0; }
+.imp-guide > summary { display: flex; align-items: center; gap: 12px; min-height: 52px; cursor: pointer; list-style: none; }
+.imp-guide > summary::-webkit-details-marker { display: none; }
+.imp-guide > summary .h2 { flex: 1; margin: 0; }
+.imp-guide > summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: -4px 6px 0 0; border: solid var(--navy); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.imp-guide[open] { padding-bottom: 20px; }
 .imp-guide[open] > summary { border-bottom: 1px solid var(--mist); }
-.imp-guide ol, .imp-guide ul { margin: 14px 16px 0 16px; padding-left: 22px; max-width: 86ch; }
-.imp-guide li { margin: 0 0 8px; line-height: 1.5; }
-.imp-guide .table-wrap { margin: 14px 16px 16px; overflow-x: auto; }
-.imp-guide .tbl td, .imp-guide .tbl th { white-space: normal; vertical-align: top; }
-.imp-guide .tbl td.mono { white-space: nowrap; }
-.imp-guide .tbl td:nth-child(4) { white-space: normal; overflow-wrap: anywhere; }
+.imp-guide[open] > summary::after { margin-top: 6px; transform: rotate(225deg); }
+.imp-guide :is(ol, ul) { max-width: 86ch; margin: 16px 0 0; padding-left: 22px; }
+.imp-guide li { margin: 0 0 8px; }
+.imp-guide .tbl { margin-top: 16px; }
+.tbl.imp-cols tbody tr > :is(th, td) { vertical-align: top; }
+.tbl.imp-cols .ic-col { color: var(--slate); }
+.tbl.imp-cols .ic-ex { width: 24%; color: var(--slate); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 
-#imp-file:focus-visible + *, #imp-pick-label:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
-.imp-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: var(--card); border: 1px solid var(--card); }
-.imp-card .lbl { margin: 0; color: var(--slate); }
-.imp-card .tc-n { font-size: 20px; font-weight: 700; color: var(--navy-deep); font-variant-numeric: tabular-nums; }
-.imp-card.bad { background: var(--white); border-color: var(--alert); }
-.imp-card.bad .tc-n { color: var(--alert); }
-.imp-actions { margin: 12px 0; }
-.tbl.imp td { vertical-align: top; padding: 8px 10px; }
-.tbl.imp .imp-res .imp-msg { display: block; margin-top: 4px; color: var(--slate); overflow-wrap: anywhere; }
-.tbl.imp tr.imp-error .imp-msg { color: var(--ink); }
+#imp-file-name { overflow-wrap: anywhere; }
+.imp-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.imp-card { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: 12px; background: var(--card); }
+.imp-card .lbl { margin: 0; }
+.imp-card.bad :is(.lbl, .tc-n) { color: var(--alert); }
+#imp-preview > .small { margin: 0 0 12px; }
+#imp-preview > .err-panel { margin: 16px 0; }
+#imp-preview > .notice { margin: 0 0 16px; }
+.imp-actions { margin: 0 0 16px; }
+.tbl.imp tbody tr > :is(th, td) { vertical-align: top; }
+.tbl.imp tbody tr:nth-child(even) .tag.info { background: var(--white); }
+.tbl.imp .imp-n { width: 1%; }
+.tbl.imp th.imp-p { width: 38%; }
+.tbl.imp td.imp-n { color: var(--slate); }
+.imp-piece { display: flex; flex-direction: column; align-items: flex-start; min-width: var(--tap); padding: 0; background: none; border: 0; text-align: left; }
+button.imp-piece { min-height: var(--tap); }
+button.imp-piece .item { text-decoration: underline; text-decoration-color: var(--sky); text-underline-offset: 3px; }
+button.imp-piece:hover .item { text-decoration-color: var(--navy); }
+.imp-piece .small { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.tbl.imp .imp-msg { display: block; margin-top: 4px; color: var(--slate); overflow-wrap: anywhere; }
+.tbl.imp tr.imp-error .imp-msg { color: var(--navy-deep); }
+
+@container kit-frame (max-width: 600px) {
+  .imp-summary { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .imp-card { flex-direction: row; align-items: center; gap: 12px; padding: 6px 12px; }
+  .imp-card .tc-n { font-size: 26px; }
+  .imp-actions .btn { width: 100%; }
+  table.tbl.imp tbody tr { grid-template: "p n" auto "res res" auto / minmax(0, 1fr) auto; gap: 8px 16px; }
+  table.tbl.imp th.imp-p { grid-area: p; width: auto; }
+  table.tbl.imp td.imp-n { grid-area: n; flex-direction: row; align-items: baseline; gap: 6px; width: auto; }
+  table.tbl.imp td.imp-res { grid-area: res; display: block; }
+}
+@container kit-frame (max-width: 640px) {
+  table.tbl.imp-wait tbody tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  table.tbl.imp-cols tbody tr { grid-template: "h c" auto "w w" auto "e e" auto / minmax(0, 1fr) auto; }
+  table.tbl.imp-cols th[scope="row"] { grid-area: h; }
+  table.tbl.imp-cols .ic-col { grid-area: c; flex-direction: row; align-items: baseline; gap: 6px; }
+  table.tbl.imp-cols .ic-what { grid-area: w; }
+  table.tbl.imp-cols .ic-ex { grid-area: e; width: auto; }
+}
+
+@media (max-width: 599px) {
+  #screen-import .aside { width: 100%; }
+  #screen-import .aside > * { flex: 1 1 auto; }
+  .imp-pick .btn { width: 100%; }
+  .imp-guide, .imp-guide[open] { padding-top: 0; }
+  .imp-guide { padding-bottom: 0; }
+  .imp-guide[open] { padding-bottom: 12px; }
+}
 
 </style>
 </head>
@@ -2820,22 +2960,33 @@ function seasonMarkEl(kind) {
 
 Object.assign(RU, {
   "Serial, reference, brand, model": "Серийный номер, артикул, бренд, модель",
-  "All states": "Все статусы",
   "All categories": "Все категории",
-  "Price from": "Цена от",
-  "Price to": "Цена до",
-  "Reference / Model": "Артикул / Модель",
+  "More filters": "Ещё фильтры",
   "Since": "С даты",
   "Estimated: the year this design last arrived. This piece has no arrival document.": "Оценка: год последнего поступления этой модели. У изделия нет документа поступления.",
+  "estimated": "оценка",
+  "No price yet": "Цены нет",
+  "temporary number {n}": "временный номер {n}",
   "{n} without price": "{n} без цены",
+  "Totals": "Итоги",
   "Totals by state": "Итоги по статусам",
+  "Value, so'm": "Сумма, сум",
+  "Under the filters that are on, except State.": "С учётом включённых фильтров, кроме статуса.",
   "Page {n} of {m}": "Страница {n} из {m}",
   "Previous": "Назад",
   "Next": "Далее",
   "No pieces match these filters.": "Нет изделий под эти фильтры.",
+  "Change the search or take a filter off.": "Измените поиск или снимите фильтр.",
+  "No pieces here yet.": "Изделий пока нет.",
   "Could not load the list.": "Не удалось загрузить список.",
-  "All stores": "Все магазины",
 });
+
+const LIST_ICON = {
+  search: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.5 12.5 17 17"/></svg>',
+  sliders: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/><path d="M7 3v4M13 8v4M9 13v4"/></svg>',
+  x: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>',
+};
+const listIcon = (name) => el("span", { class: "lic", "aria-hidden": "true", html: LIST_ICON[name] });
 
 const CATEGORY_RU = {
   ring: "Кольцо", watch: "Часы", necklace: "Колье", earrings: "Серьги", bracelet: "Браслет", strap: "Ремешок",
@@ -2876,6 +3027,7 @@ async function loadList(clamped) {
       S.page = Math.max(1, Math.ceil(count / size));
       return loadList(true);
     }
+    r.all = stockCount(r);
     S.list = r; S.listError = null;
   } catch (e) {
     if (seq !== listSeq) return;
@@ -2884,6 +3036,11 @@ async function loadList(clamped) {
   }
   S.listBusy = false;
   drawResults();
+}
+function stockCount(r) {
+  const f = S.filters;
+  if (f.q.trim() || f.brand || f.category || f.store || f.price_min !== null || f.price_max !== null || f.multi.brand.length || f.multi.store.length) return S.list ? S.list.all : undefined;
+  return (r.totals || []).reduce((n, t) => n + Number(t.pieces), 0);
 }
 function filtersChanged() {
   S.page = 1;
@@ -2895,51 +3052,25 @@ function renderList(main) {
   const f = S.filters;
   const facets = S.facets || { brands: [], categories: [] };
   const T = S.training;
-  const field = (cls, label, control) => el("label", { class: cls }, el("span", { class: "lbl", text: tr(label) }), control);
 
   const q = el("input", { type: "search", id: "f-q", value: f.q, maxlength: "80", autocomplete: "off", spellcheck: "false",
-    placeholder: tr("Serial, reference, brand, model"),
+    placeholder: tr("Serial, reference, brand, model"), "aria-label": tr("Search"),
     oninput: () => {
       clearTimeout(S.qTimer);
       S.qTimer = setTimeout(() => { if (q.value !== S.filters.q) { S.filters.q = q.value; filtersChanged(); } }, LIST_DEBOUNCE);
     } });
-  const opt = (value, text, cur) => el("option", { value, selected: value === cur ? true : null, text });
-  const state = el("select", { id: "f-state", onchange: () => { if (singleChosen("state", state.value)) filtersChanged(); } },
-    opt("", tr("All states"), f.state), stateOrder().map((s) => opt(s, stateWord(s), f.state)));
-  const store = T ? el("select", { id: "f-store", onchange: () => { if (singleChosen("store", store.value)) filtersChanged(); } },
-    opt("", tr("All stores"), f.store), (facets.stores || []).map((x) => opt(x.code, x.name, f.store))) : null;
-  const brand = el("select", { id: "f-brand", onchange: () => { if (singleChosen("brand", brand.value)) filtersChanged(); } },
-    opt("", tr("All brands"), f.brand), facets.brands.map((b) => opt(b, b, f.brand)));
-  const cat = el("select", { id: "f-cat", onchange: () => { S.filters.category = cat.value; filtersChanged(); } },
-    opt("", tr("All categories"), f.category), facets.categories.map((c) => opt(c, categoryWord(c), f.category)));
-  const price = (id, key) => {
-    const input = el("input", { type: "text", inputmode: "numeric", id, class: "price", autocomplete: "off",
-      value: f[key] === null ? "" : fmtUZS(f[key]) });
-    const apply = () => {
-      const r = readAmount(input.value);
-      markInvalid(input, r.invalid);
-      if (r.invalid || r.value === S.filters[key]) return;
-      S.filters[key] = r.value;
-      filtersChanged();
-    };
-    input.addEventListener("input", () => { clearTimeout(S.priceTimers[key]); S.priceTimers[key] = setTimeout(apply, LIST_DEBOUNCE); });
-    input.addEventListener("change", () => { clearTimeout(S.priceTimers[key]); apply(); });
-    return input;
-  };
+  const brand = el("select", { id: "f-brand", "aria-label": tr("Brand"), onchange: () => { if (singleChosen("brand", brand.value)) filtersChanged(); } },
+    selOption("", tr("All brands"), f.brand), facets.brands.map((b) => selOption(b, b, f.brand)));
 
   main.append(el("section", { class: "screen" + (T ? " training" : ""), id: "screen-pieces" },
-    el("div", { class: "screen-head" },
-      el("h1", { class: "sr-only", text: tr("Pieces") }),
-      el("div", { class: "aside" }, el("span", { id: "f-clear-box" }), T ? null : exportButton())),
-    el("div", { class: "filters" + (T ? " with-store" : ""), role: "search" },
-      field("f-q", "Search", q),
-      field("f-state", "State", state),
-      field("f-brand", "Brand", brand),
-      field("f-cat", "Category", cat),
-      T ? field("f-store", "Store", store) : null,
-      field("f-min", "Price from", price("f-min", "price_min")),
-      field("f-max", "Price to", price("f-max", "price_max"))),
-    el("div", { class: "totals", id: "totals", role: "group", "aria-label": tr("Totals by state") }),
+    el("h1", { class: "sr-only", text: tr("Pieces") }),
+    el("div", { class: "ctl", role: "search" },
+      el("div", { class: "ctl-q" }, listIcon("search"), q),
+      brand, categorySelect("f-cat"),
+      el("button", { type: "button", class: "btn", id: "f-more", "aria-haspopup": "dialog", "aria-label": tr("More filters"), onclick: openFilters },
+        listIcon("sliders"), el("span", { class: "more-word", text: tr("More filters") }))),
+    el("div", { class: "found" }, el("div", { class: "chips", id: "f-chips" }), T ? null : exportButton(),
+      el("div", { id: "totals", role: "group", "aria-label": tr("Totals by state") })),
     el("div", { class: "tbl-wrap" },
       el("table", { class: "tbl pieces" },
         el("thead", {}, el("tr", { id: "list-head" })),
@@ -2949,14 +3080,29 @@ function renderList(main) {
   drawListHead();
   syncMultiSelects();
   drawResults();
+  syncFilterPanel();
   loadList();
+}
+const selOption = (value, text, cur) => el("option", { value, selected: value === cur ? true : null, text });
+function categorySelect(id) {
+  const cat = el("select", { id, "aria-label": tr("Category"), onchange: () => { S.filters.category = cat.value; filtersChanged(); } },
+    selOption("", tr("All categories"), S.filters.category), ((S.facets || {}).categories || []).map((c) => selOption(c, categoryWord(c), S.filters.category)));
+  return cat;
 }
 
 function syncFilterControls() {
-  const s = $("#f-state");
-  if (s && s.value !== S.filters.state) s.value = S.filters.state;
+  for (const id of ["#f-cat", "#fl-cat"]) { const s = $(id); if (s && s.value !== S.filters.category) s.value = S.filters.category; }
   syncMultiSelects();
   drawListHead();
+  drawChips();
+}
+
+function redrawKept(box, key, draw) {
+  const a = document.activeElement, at = a && box.contains(a) ? a.getAttribute(key) || a.id : null;
+  box.innerHTML = "";
+  draw();
+  const n = at && [...box.querySelectorAll("button")].find((b) => (b.getAttribute(key) || b.id) === at);
+  if (n) n.focus({ preventScroll: true });
 }
 
 function drawResults() {
@@ -2964,26 +3110,26 @@ function drawResults() {
   if (!rows) return;
   const L = S.list;
   drawTotals(L ? L.totals : []);
+  drawChips();
+  drawFilterFoot();
   const a = document.activeElement, keep = a && rows.contains(a) ? a.getAttribute("data-piece") : null;
   rows.innerHTML = "";
-  if (S.listError) {
-    rows.append(el("tr", { class: "empty" }, el("td", { colspan: S.training ? "8" : "7" },
-      errorPanel(tr("Could not load the list."), S.listError, () => loadList()))));
-  } else if (!L) {
-    rows.append(el("tr", { class: "empty" }, el("td", { colspan: S.training ? "8" : "7", text: tr("Loading…") })));
-  } else if (!L.rows.length) {
-    rows.append(el("tr", { class: "empty" }, el("td", { colspan: S.training ? "8" : "7", text: tr("No pieces match these filters.") })));
-  } else {
-    for (const p of L.rows) rows.append(pieceRow(p));
-  }
+  const whole = (...kids) => rows.append(el("tr", { class: "empty" }, el("td", { colspan: String(listCols().length) }, ...kids)));
+  if (S.listError) whole(errorPanel(tr("Could not load the list."), S.listError, () => loadList()));
+  else if (!L) whole(tr("Loading…"));
+  else if (L.rows.length) for (const p of L.rows) rows.append(pieceRow(p));
+  else if (filtersOn()) {
+    whole(el("p", { class: "h2", text: tr("No pieces match these filters.") }), el("p", { text: tr("Change the search or take a filter off.") }),
+      el("button", { type: "button", class: "btn", id: "rows-clear", onclick: clearFilters, text: tr("Clear all") }));
+  } else whole(el("p", { class: "h2", text: tr("No pieces here yet.") }));
   if (keep) { const n = pieceOpener(keep); if (n) n.focus({ preventScroll: true }); }
   drawPager(L);
 }
 
 function arrivedCell(p) {
-  if (p.arrived) return el("td", { class: "since", text: fmtDate(p.arrived) });
-  if (p.arrived_year) return el("td", { class: "since est", title: tr("Estimated: the year this design last arrived. This piece has no arrival document.") }, "≈ " + p.arrived_year);
-  return el("td", { class: "since", text: "—" });
+  if (p.arrived) return el("td", { class: "c-since", text: fmtDate(p.arrived) });
+  if (p.arrived_year) return el("td", { class: "c-since est", title: tr("Estimated: the year this design last arrived. This piece has no arrival document.") }, "≈ " + p.arrived_year, el("span", { class: "meta", text: tr("estimated") }));
+  return el("td", { class: "c-since", text: "—" });
 }
 function rowThumb(p) {
   if (S.training) return null;
@@ -2992,42 +3138,57 @@ function rowThumb(p) {
   if (blank(p.thumb) || !base) return none();
   return el("img", { class: "thumb", src: base + p.thumb, loading: "lazy", alt: "", onerror: (e) => e.target.replaceWith(none()) });
 }
+const metaLine = (cls, bits) => el("div", { class: "meta " + cls }, bits.filter((x) => !blank(x)).map((x, i) => [i ? " · " : null, el("span", { text: x })]));
 function pieceRow(p) {
   const open = () => openPiece(p.piece_id);
-  return el("tr", { class: "prow", tabindex: "0", "data-id": p.piece_id, "data-piece": p.piece_id,
-    "aria-label": [p.serial, p.brand, p.article, p.model_name].filter((x) => !blank(x)).join(" · "),
+  const name = [p.model_name, p.brand, p.article].find((x) => !blank(x)) || "—";
+  const known = [p.brand, p.article].filter((x) => !blank(x) && x !== name);
+  const none = tr("No serial yet"), serial = blank(p.serial) ? "—" : p.serial;
+  const store = S.training ? (blank(p.store) ? "—" : p.store) + (blank(p.to_store) ? "" : " → " + p.to_store) : null;
+  const priced = !blank(p.price_uzs);
+  const said = [name].concat(known, p.serial_pending ? [none, tr("temporary number {n}", { n: p.serial })] : tr("Serial") + " " + serial,
+    blank(p.size) ? [] : tr("Size") + " " + p.size, store || [], stateWord(p.state), priced ? fmtMoney(p.price_uzs) : tr("No price yet"));
+  return el("tr", { class: "prow", tabindex: "0", "data-id": p.piece_id, "data-piece": p.piece_id, "aria-label": said.join(", "),
     onclick: open,
     onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } },
-    p.serial_pending ? el("td", { class: "serial", title: p.serial }, rowThumb(p), el("span", { class: "small", text: tr("No serial yet") }))
-      : el("td", { class: "serial" }, rowThumb(p), blank(p.serial) ? "—" : p.serial),
-    el("td", { class: "brand", text: blank(p.brand) ? "—" : p.brand }),
-    el("td", { class: "ref" },
-      el("span", { class: "ref-a", text: blank(p.article) ? "—" : p.article }),
-      blank(p.model_name) ? null : el("span", { class: "ref-m small", text: p.model_name })),
-    el("td", { class: "size", text: blank(p.size) ? "—" : p.size }),
-    S.training ? el("td", { class: "store", text: (blank(p.store) ? "—" : p.store) + (blank(p.to_store) ? "" : " → " + p.to_store) }) : null,
-    el("td", { class: "st" }, stateTag(p.state)),
-    S.training ? el("td", { class: "since", text: fmtDate(p.state_since) }) : arrivedCell(p),
-    el("td", { class: "r", text: fmtUZS(p.price_uzs) }));
+    el("td", { class: "c-piece" }, el("div", { class: "pcell" }, rowThumb(p), el("div", { class: "ptext" },
+      el("div", { class: "item", text: name }),
+      metaLine("at-table", known),
+      metaLine("at-rows", known.concat(p.serial_pending ? none + ", " + p.serial : p.serial, p.size, store))))),
+    el("td", { class: "c-size", text: blank(p.size) ? "—" : p.size }),
+    p.serial_pending ? el("td", { class: "c-serial" }, none, el("span", { class: "meta", text: p.serial })) : el("td", { class: "c-serial", text: serial }),
+    store === null ? null : el("td", { class: "c-store", text: store }),
+    el("td", { class: "c-state" }, stateTag(p.state)),
+    S.training ? el("td", { class: "c-since", text: fmtDate(p.state_since) }) : arrivedCell(p),
+    el("td", { class: "c-price r" }, priced ? [fmtUZS(p.price_uzs), el("span", { class: "unit", text: " " + tr("so'm") })] : el("span", { class: "noprice", text: tr("No price yet") })));
 }
 
 function drawTotals(totals) {
   const box = $("#totals");
   if (!box) return;
-  box.innerHTML = "";
   const by = {};
   for (const t of totals || []) by[t.state] = t;
-  for (const s of stateOrder()) {
-    const t = by[s];
-    if (!t) continue;
-    const on = S.filters.state === s && !S.filters.multi.state.length;
-    box.append(el("button", { type: "button", class: "tot", "data-state": s, "aria-pressed": on ? "true" : "false",
-      onclick: () => { singleChosen("state", on ? "" : s); filtersChanged(); } },
-      el("span", { class: "lbl", text: stateWord(s) }),
-      el("span", { class: "t-n", text: pl(Number(t.pieces), "piece") }),
-      el("span", { class: "t-v" }, el("span", { class: "t-amt", text: fmtUZS(t.value) }), " " + tr("so'm")),
-      Number(t.unpriced) > 0 ? el("span", { class: "small", text: tr("{n} without price", { n: t.unpriced }) }) : null));
-  }
+  redrawKept(box, "data-state", () => {
+    for (const s of stateOrder().filter((x) => by[x])) {
+      const on = S.filters.state === s && !S.filters.multi.state.length, w = stateWord(s);
+      box.append(el("button", { type: "button", class: "tot", "data-state": s, "aria-pressed": on ? "true" : "false",
+        onclick: () => { singleChosen("state", on ? "" : s); filtersChanged(); }, text: by[s].pieces + " " + w.charAt(0).toLowerCase() + w.slice(1) }));
+    }
+    const unpriced = (totals || []).reduce((n, t) => n + Number(t.unpriced || 0), 0);
+    if (unpriced) box.append(el("span", { class: "sum-np", text: tr("{n} without price", { n: unpriced }) }));
+    if ((totals || []).length) box.append(el("button", { type: "button", class: "btn quiet", id: "totals-open", "aria-haspopup": "dialog", onclick: openTotals, text: tr("Totals") }));
+  });
+}
+function openTotals() {
+  const f = S.filters, rows = stateOrder().map((s) => (S.list.totals || []).find((t) => t.state === s)).filter(Boolean);
+  const narrowed = !!(f.q || f.brand || f.category || f.store || f.price_min !== null || f.price_max !== null || f.multi.brand.length || f.multi.store.length);
+  kitDialog({ title: tr("Totals by state"), lang: LANG, body: el("div", { id: "totals-box" },
+    el("table", { class: "tbl" },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("State") }), el("th", { scope: "col", class: "r", text: tr("Pieces") }), el("th", { scope: "col", class: "r", text: tr("Value, so'm") }))),
+      el("tbody", {}, rows.map((t) => el("tr", { "data-state": t.state },
+        el("th", { scope: "row" }, stateTag(t.state), Number(t.unpriced) > 0 ? el("div", { class: "small", text: tr("{n} without price", { n: t.unpriced }) }) : null),
+        el("td", { class: "r", text: String(t.pieces) }), el("td", { class: "r", text: fmtUZS(t.value) }))))),
+    narrowed ? el("p", { class: "small", text: tr("Under the filters that are on, except State.") }) : null) });
 }
 
 function drawPager(L) {
@@ -3053,26 +3214,50 @@ Object.assign(RU, {
   "Select all": "Выбрать все",
   "Apply": "Применить",
   "Clear filter": "Сбросить фильтр",
-  "Clear filters": "Сбросить фильтры",
+  "Clear all": "Сбросить всё",
   "Search the values": "Поиск по значениям",
   "Loading the values…": "Загружаю значения…",
   "Could not load the values.": "Не удалось загрузить значения.",
   "No values under these filters.": "При этих фильтрах значений нет.",
   "Nothing matches.": "Ничего не найдено.",
+  "Price from": "Цена от",
+  "Price to": "Цена до",
+  "Take off: {x}": "Снять: {x}",
+  "{col}: {n} chosen": "{col}: выбрано {n}",
+  "Show {n}": "Показать {n}",
+  "Show the pieces": "Показать изделия",
+  "Write a whole number.": "Введите целое число.",
+  "Sort by": "Сортировка",
+  "Brand, then reference": "Бренд, затем артикул",
+  "{col}: A to Z": "{col}: от A до Z",
+  "{col}: Z to A": "{col}: от Z до A",
+  "{col}: newest first": "{col}: сначала новые",
+  "{col}: oldest first": "{col}: сначала старые",
+  "{col}: highest first": "{col}: по убыванию",
+  "{col}: lowest first": "{col}: по возрастанию",
+  "{col}: in stock first": "{col}: сначала в наличии",
+  "{col}: in stock last": "{col}: в наличии в конце",
 });
 
 const LIST_COLS = [
-  ["serial", "Serial", "", "asc", null],
-  ["brand", "Brand", "", "asc", "brand"],
-  ["article", "Reference / Model", "", "asc", null],
-  [null, "Size", "", null, null],
-  ["store", "Store", "", "asc", "store"],
-  ["state", "State", "", "asc", "state"],
-  ["since", "Since", "", "desc", null],
-  ["price", "Price", "r", "desc", null],
+  ["brand", "Piece", "c-piece", "asc", "brand", "Brand"],
+  [null, "Size", "c-size", null, null],
+  ["serial", "Serial", "c-serial", "asc", null],
+  ["store", "Store", "c-store", "asc", "store"],
+  ["state", "State", "c-state", "asc", "state"],
+  ["since", "Since", "c-since", "desc", null],
+  ["price", "Price, so'm", "c-price r", "desc", null],
 ];
+const sinceWord = () => (S.training ? "Since" : "Arrived");
 const listCols = () => LIST_COLS.filter((c) => S.training || c[0] !== "store")
-  .map((c) => c[0] === "since" && !S.training ? ["since", "Arrived", c[2], c[3], c[4]] : c);
+  .map((c) => c[0] === "since" ? ["since", sinceWord(), c[2], c[3], c[4]] : c);
+const colName = (c) => tr(c[5] || c[1]);
+const AZ = [["asc", "{col}: A to Z"], ["desc", "{col}: Z to A"]];
+const sortChoices = () => [["brand", "Brand", AZ], ["article", "Reference", AZ], ["serial", "Serial", AZ]].concat(S.training ? [["store", "Store", AZ]] : [],
+  [["state", "State", [["asc", "{col}: in stock first"], ["desc", "{col}: in stock last"]]],
+    ["since", sinceWord(), [["desc", "{col}: newest first"], ["asc", "{col}: oldest first"]]],
+    ["price", "Price", [["desc", "{col}: highest first"], ["asc", "{col}: lowest first"]]]])
+  .flatMap(([col, name, dirs]) => dirs.map(([dir, words]) => [col + "." + dir, tr(words, { col: tr(name) })]));
 const MULTI_KEYS = ["brand", "state", "store"];
 const blankMulti = () => ({ brand: [], state: [], store: [] });
 const blankFilters = () => ({ q: "", state: "", brand: "", category: "", store: "", price_min: null, price_max: null, sort: "", multi: blankMulti() });
@@ -3088,17 +3273,18 @@ function sortBy(col) {
   S.filters.sort = col + "." + (now.col === col ? (now.dir === "asc" ? "desc" : "asc") : def[3]);
   toolsChanged();
 }
-const anyFilterOn = () => {
+const filtersOn = () => {
   const f = S.filters;
-  return !!(f.q || f.state || f.brand || f.category || f.store || f.price_min !== null || f.price_max !== null || f.sort
-    || MULTI_KEYS.some((k) => f.multi[k].length));
+  return !!(f.q || f.state || f.brand || f.category || f.store || f.price_min !== null || f.price_max !== null || MULTI_KEYS.some((k) => f.multi[k].length));
 };
 function clearFilters() {
   clearTimeout(S.qTimer);
   S.filters = blankFilters();
   S.page = 1;
-  closeFacet(true);
+  for (const k of Object.keys(S.priceTimers)) clearTimeout(S.priceTimers[k]);
+  if (S.fp) S.fp.typed = {};
   renderAll();
+  if (S.fp) drawFilterPanel(); else { const b = $("#f-more"); if (b) b.focus({ preventScroll: true }); }
 }
 function listFiltersX(out) {
   const f = S.filters, m = f.multi;
@@ -3113,7 +3299,6 @@ function toolsChanged() {
   const key = a && a.closest && a.closest("table.pieces thead")
     ? (a.dataset.sort ? '.th-sort[data-sort="' + a.dataset.sort + '"]' : a.dataset.facet ? '.th-filter[data-facet="' + a.dataset.facet + '"]' : null) : null;
   S.page = 1;
-  drawListHead();
   syncFilterControls();
   if (key) { const b = document.querySelector("table.pieces thead " + key); if (b) b.focus(); }
   loadList();
@@ -3123,23 +3308,55 @@ function drawListHead() {
   if (!row) return;
   const { col: sc, dir } = sortState();
   row.innerHTML = "";
-  for (const [key, label, cls, , facet] of listCols()) {
-    const on = key !== null && sc === key, text = tr(label);
+  for (const c of listCols()) {
+    const [key, label, cls, , facet] = c, on = key !== null && sc === key, text = tr(label), name = colName(c);
     const filtered = !!(facet && (S.filters.multi[facet].length || S.filters[facet]));
-    row.append(el("th", { scope: "col", class: [cls, on ? "sorted" : ""].join(" ").trim() || null, "aria-sort": on ? (dir === "asc" ? "ascending" : "descending") : null },
+    row.append(el("th", { scope: "col", class: cls + (on ? " sorted" : ""), "aria-sort": on ? (dir === "asc" ? "ascending" : "descending") : null },
       key === null ? text : el("div", { class: "th-in" },
-        el("button", { type: "button", class: "th-sort", "data-sort": key, title: tr("Sort by {col}", { col: text }), onclick: () => sortBy(key) },
+        el("button", { type: "button", class: "th-sort", "data-sort": key, title: tr("Sort by {col}", { col: name }), onclick: () => sortBy(key) },
           text, el("span", { class: "arr", "aria-hidden": "true", text: on ? (dir === "asc" ? "↑" : "↓") : "↕" })),
-        facet ? el("button", { type: "button", class: "th-filter" + (filtered ? " on" : ""), "data-facet": facet, "aria-haspopup": "dialog",
-          "aria-expanded": S.facet && S.facet.col === facet ? "true" : "false", "aria-label": tr("Filter {col}", { col: text }), title: tr("Filter {col}", { col: text }),
-          onclick: (ev) => { ev.stopPropagation(); if (S.facet && S.facet.col === facet) closeFacet(); else openFacet(facet); } },
+        facet ? el("button", { type: "button", class: "th-filter" + (filtered ? " on" : ""), id: "th-f-" + facet, "data-facet": facet, "aria-haspopup": "dialog",
+          "aria-expanded": S.facet && S.facet.col === facet ? "true" : "false", "aria-label": tr("Filter {col}", { col: name }), title: tr("Filter {col}", { col: name }),
+          onclick: () => openFacet(facet) },
           el("span", { "aria-hidden": "true", text: "▾" })) : null)));
   }
-  const clear = $("#f-clear-box");
-  if (clear) {
-    clear.innerHTML = "";
-    if (anyFilterOn()) clear.append(el("button", { type: "button", class: "btn", id: "f-clear", onclick: clearFilters, text: tr("Clear filters") }));
+}
+
+const colValues = (k) => (S.filters.multi[k].length ? S.filters.multi[k] : S.filters[k] ? [S.filters[k]] : []);
+const colWords = { state: stateWord, brand: (v) => v, store: (v) => (((S.facets || {}).stores || []).find((x) => x.code === v) || { name: v }).name };
+function chipList() {
+  const f = S.filters, out = [], off = (k) => () => { S.filters[k] = ""; if (S.filters.multi[k]) S.filters.multi[k] = []; };
+  for (const [k, name] of [["state", "State"], ["brand", "Brand"], ["store", "Store"]]) {
+    const vs = colValues(k);
+    if (vs.length) out.push([k, vs.length <= 3 ? vs.map(colWords[k]).join(", ") : tr("{col}: {n} chosen", { col: tr(name), n: vs.length }), off(k)]);
+    if (k === "brand" && f.category) out.push(["category", categoryWord(f.category), off("category")]);
   }
+  const lo = f.price_min, hi = f.price_max;
+  if (lo !== null || hi !== null) {
+    out.push(["price", lo !== null && hi !== null ? tr("Price") + " " + fmtUZS(lo) + " – " + fmtMoney(hi) : lo !== null ? tr("Price from") + " " + fmtMoney(lo) : tr("Price to") + " " + fmtMoney(hi),
+      () => { S.filters.price_min = null; S.filters.price_max = null; }]);
+  }
+  if (f.sort) out.push(["sort", (sortChoices().find((x) => x[0] === f.sort) || [0, f.sort])[1], off("sort")]);
+  return out;
+}
+const foundWord = (n, all) => (LANG === "ru" ? n + " из " + all + " " + (all % 10 === 1 && all % 100 !== 11 ? "изделия" : "изделий") : n + " of " + pl(all, "piece"));
+function drawChips() {
+  const box = $("#f-chips"), L = S.list;
+  if (!box) return;
+  redrawKept(box, "data-chip", () => {
+    const chips = chipList(), narrowed = filtersOn();
+    for (const [key, text, off] of chips) {
+      box.append(el("span", { class: "chip" }, el("span", { class: "chip-t", text }),
+        el("button", { type: "button", "data-chip": key, "aria-label": tr("Take off: {x}", { x: text }), onclick: () => {
+          clearTimeout(S.priceTimers.price_min); clearTimeout(S.priceTimers.price_max);
+          off(); filtersChanged();
+          const next = $("#f-chips button") || $("#f-more");
+          if (next) next.focus({ preventScroll: true });
+        } }, listIcon("x"))));
+    }
+    if (chips.length || narrowed) box.append(el("button", { type: "button", class: "btn quiet", id: "f-clear", onclick: clearFilters, text: tr("Clear all") }));
+    if (L && !S.listError) box.append(el("span", { class: "found-n", id: "found-n", text: narrowed && L.all !== undefined ? foundWord(Number(L.count), L.all) : pl(Number(L.count), "piece") }));
+  });
 }
 function syncMultiSelects() {
   for (const k of MULTI_KEYS) {
@@ -3161,6 +3378,16 @@ function singleChosen(key, value) {
   return true;
 }
 
+const SENT_STATES = ["in_stock", "reserved", "booked_out", "in_transit", "in_transfer", "damaged", "not_received", "sold"];
+function columnChosen(col, chosen, all) {
+  const vals = all.filter((v) => chosen.has(v));
+  if (col === "state") vals.sort((a, b) => SENT_STATES.indexOf(a) - SENT_STATES.indexOf(b));
+  S.filters[col] = ""; S.filters.multi[col] = [];
+  if (vals.length && vals.length < all.length) {
+    if (vals.length === 1) S.filters[col] = vals[0]; else S.filters.multi[col] = vals;
+  }
+}
+
 function facetLabel(col, x) { return col === "state" ? stateWord(x.value) : col === "store" ? (x.label || x.value) : x.value; }
 function facetChosen(col, values) {
   const m = S.filters.multi[col], one = S.filters[col], all = values.map((x) => x.value);
@@ -3170,9 +3397,14 @@ function facetChosen(col, values) {
 let facetSeq = 0;
 async function openFacet(col) {
   closeFacet(true);
+  const scrim = el("div", { class: "facet-scrim" }), pop = el("div", { id: "facet-pop", class: "facet-pop", role: "dialog", "aria-modal": "true" });
   const f = { col, loading: true, error: null, values: [], chosen: new Set(), q: "", seq: ++facetSeq, training: S.training };
   S.facet = f;
+  document.body.append(el("div", { class: "facet-wrap" }, scrim, pop));
+  { const b = $("#th-f-" + col); if (b) b.setAttribute("aria-expanded", "true"); }
   renderFacet();
+  f.layer = kitLayer(pop.parentNode, { inside: pop, focus: pop, scrim, opener: $("#th-f-" + col), fallback: "#f-more",
+    onClose: () => { if (S.facet === f) S.facet = null; const b = $("#th-f-" + col); if (b) b.setAttribute("aria-expanded", "false"); } });
   try {
     const filters = listFilters();
     delete filters.page; delete filters.sort;
@@ -3186,30 +3418,17 @@ async function openFacet(col) {
   const first = $("#facet-pop input[type=search], #facet-pop input[type=checkbox]");
   if (first) first.focus();
 }
-function closeFacet(quiet) {
-  const f = S.facet;
-  S.facet = null;
-  const pop = $("#facet-pop");
-  if (pop) pop.remove();
-  document.querySelectorAll(".th-filter[aria-expanded=true]").forEach((b) => b.setAttribute("aria-expanded", "false"));
-  if (!quiet && f) { const b = document.querySelector('.th-filter[data-facet="' + f.col + '"]'); if (b) b.focus(); }
-}
+function closeFacet(quiet) { if (S.facet) S.facet.layer.close(!quiet); }
 function applyFacet(col, chosen, all) {
-  const vals = all.filter((v) => chosen.has(v));
-  S.filters[col] = ""; S.filters.multi[col] = [];
-  if (vals.length && vals.length < all.length) {
-    if (vals.length === 1) S.filters[col] = vals[0]; else S.filters.multi[col] = vals;
-  }
+  columnChosen(col, chosen, all);
   closeFacet();
   toolsChanged();
 }
 function renderFacet() {
-  const f = S.facet;
-  let pop = $("#facet-pop");
-  if (!f) { if (pop) pop.remove(); return; }
+  const f = S.facet, pop = $("#facet-pop");
+  if (!f || !pop) return;
   const def = LIST_COLS.find((c) => c[4] === f.col);
-  if (!pop) { pop = el("div", { id: "facet-pop", class: "facet-pop", role: "dialog" }); document.body.appendChild(pop); }
-  pop.setAttribute("aria-label", tr("Filter {col}", { col: tr(def[1]) }));
+  pop.setAttribute("aria-label", tr("Filter {col}", { col: colName(def) }));
   const redraw = () => {
     const a = document.activeElement, row = a && a.closest ? a.closest(".fp-row") : null;
     const key = !row ? null : row.classList.contains("fp-all") ? ".fp-all input" : '.fp-row[data-value="' + CSS.escape(row.dataset.value || "") + '"] input';
@@ -3234,7 +3453,7 @@ function renderFacet() {
         el("input", { type: "checkbox", checked: allOn ? true : null,
           onchange: (e) => { shown.forEach((x) => (e.target.checked ? f.chosen.add(x.value) : f.chosen.delete(x.value))); redraw(); } }),
         el("span", { text: tr("Select all") })),
-      el("div", { class: "fp-list", role: "group", "aria-label": tr(def[1]) },
+      el("div", { class: "fp-list", role: "group", "aria-label": colName(def) },
         shown.length ? shown.map((x) => el("label", { class: "fp-row", "data-value": x.value },
           el("input", { type: "checkbox", value: x.value, checked: f.chosen.has(x.value) ? true : null,
             onchange: (e) => { if (e.target.checked) f.chosen.add(x.value); else f.chosen.delete(x.value); redraw(); } }),
@@ -3247,24 +3466,100 @@ function renderFacet() {
         el("button", { type: "button", class: "btn", "data-act": "fp-clear",
           onclick: () => applyFacet(f.col, new Set(), f.values.map((x) => x.value)), text: tr("Clear filter") })));
   }
-  const btn = document.querySelector('.th-filter[data-facet="' + f.col + '"]');
-  if (btn) {
-    btn.setAttribute("aria-expanded", "true");
-    const r = btn.getBoundingClientRect(), w = 280;
-    pop.style.left = Math.max(8, Math.min(r.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - w - 8)) + "px";
-    pop.style.top = (r.bottom + window.scrollY + 4) + "px";
+  placeFacet();
+}
+function placeFacet() {
+  const f = S.facet, pop = $("#facet-pop");
+  if (!f || !pop) return;
+  const btn = $("#th-f-" + f.col), r = btn && btn.getClientRects().length ? btn.getBoundingClientRect() : null;
+  const w = pop.offsetWidth, h = pop.offsetHeight, W = document.documentElement.clientWidth, H = window.innerHeight;
+  pop.style.left = Math.max(8, Math.min(r ? r.left : (W - w) / 2, W - w - 8)) + "px";
+  pop.style.top = Math.max(8, Math.min(r ? r.bottom + 4 : (H - h) / 2, H - h - 8)) + "px";
+}
+window.addEventListener("resize", placeFacet);
+
+S.fp = null;
+function openFilters() {
+  if (S.fp) return;
+  const scrim = el("div", { class: "panel-scrim" }), box = el("div", { class: "panel fl-panel", role: "dialog", "aria-modal": "true", "aria-labelledby": "fl-title" });
+  const wrap = el("div", { class: "panel-wrap", id: "filters-panel" }, scrim, box);
+  const fp = S.fp = { typed: {}, chosen: {}, facets: null };
+  document.body.append(wrap);
+  drawFilterPanel();
+  fp.layer = kitLayer(wrap, { inside: box, scrim, opener: $("#f-more"), onClose: () => { if (S.fp === fp) S.fp = null; } });
+}
+function syncFilterPanel() { if (S.fp && S.fp.facets !== S.facets) drawFilterPanel(); }
+function drawFilterPanel() {
+  const fp = S.fp, box = $("#filters-panel .panel"), a = document.activeElement, at = a && box.contains(a) ? a.id : null;
+  const facets = fp.facets = S.facets;
+  for (const k of MULTI_KEYS) fp.chosen[k] = new Set(colValues(k));
+  const values = { state: stateOrder().map((s) => [s, stateWord(s)]), brand: ((facets || {}).brands || []).map((b) => [b, b]), store: ((facets || {}).stores || []).map((x) => [x.code, x.name]) };
+  const ticks = (col, label) => {
+    const list = el("div", { class: "fl-ticks" + (values[col].length > 16 ? " long" : "") }, values[col].map(([v, text]) => el("label", { class: "fp-row", "data-value": v },
+      el("input", { type: "checkbox", id: "fl-" + col + "-" + v, value: v, checked: fp.chosen[col].has(v) ? true : null, onchange: (e) => {
+        if (e.target.checked) fp.chosen[col].add(v); else fp.chosen[col].delete(v);
+        columnChosen(col, fp.chosen[col], values[col].map((x) => x[0]));
+        filtersChanged();
+      } }),
+      el("span", { class: "fp-l", text }), col === "state" ? el("span", { class: "fp-n" }) : null)));
+    return el("fieldset", { class: "fl-sec", id: "fl-" + col }, el("legend", { class: "lbl", text: tr(label) }),
+      values[col].length > 7 && col !== "state" ? el("input", { type: "search", class: "fp-q", placeholder: tr("Search the values"), "aria-label": tr("Search the values"), autocomplete: "off",
+        oninput: (e) => { const q = e.target.value.trim().toLowerCase(); for (const r of list.children) r.hidden = !!q && !r.textContent.toLowerCase().includes(q); } }) : null,
+      list);
+  };
+  const field = (label, control, more) => el("label", { class: "fl-field" }, el("span", { class: "lbl", text: tr(label) }), control, more || null);
+  const sort = el("select", { id: "fl-sort", onchange: () => { S.filters.sort = sort.value; filtersChanged(); } },
+    selOption("", tr("Brand, then reference"), S.filters.sort), sortChoices().map(([v, text]) => selOption(v, text, S.filters.sort)));
+  box.replaceChildren(
+    el("div", { class: "fl-head" }, el("h2", { class: "h2", id: "fl-title", text: tr("More filters") }),
+      el("button", { type: "button", class: "fl-x", id: "fl-x", "aria-label": tr("Close"), onclick: () => fp.layer.close() }, listIcon("x"))),
+    el("div", { class: "fl-body" },
+      ticks("state", "State"),
+      ticks("brand", "Brand"),
+      S.training ? ticks("store", "Store") : null,
+      field("Category", categorySelect("fl-cat")),
+      el("div", { class: "fl-pair" }, priceField(field, "f-min", "price_min", "Price from"), priceField(field, "f-max", "price_max", "Price to")),
+      field("Sort by", sort)),
+    el("div", { class: "fl-foot" },
+      el("button", { type: "button", class: "btn primary", id: "fl-show", onclick: showFiltered }),
+      el("button", { type: "button", class: "btn", id: "fl-clear", onclick: clearFilters, text: tr("Clear all") })));
+  drawFilterFoot();
+  const back = at && document.getElementById(at);
+  if (back) back.focus({ preventScroll: true });
+}
+function priceField(field, id, key, label) {
+  const typed = S.fp.typed;
+  const input = el("input", { type: "text", inputmode: "numeric", id, class: "price", autocomplete: "off", "aria-describedby": id + "-err",
+    value: key in typed ? typed[key] : S.filters[key] === null ? "" : fmtUZS(S.filters[key]) });
+  const err = el("span", { class: "form-err", id: id + "-err", hidden: true, text: tr("Write a whole number.") });
+  const apply = () => {
+    clearTimeout(S.priceTimers[key]);
+    const r = readAmount(input.value);
+    markInvalid(input, r.invalid);
+    err.hidden = !r.invalid;
+    if (r.invalid || r.value === S.filters[key]) return;
+    S.filters[key] = r.value;
+    filtersChanged();
+  };
+  input.addEventListener("input", () => { typed[key] = input.value; clearTimeout(S.priceTimers[key]); S.priceTimers[key] = setTimeout(apply, LIST_DEBOUNCE); });
+  input.addEventListener("change", apply);
+  return field(label, input, err);
+}
+function drawFilterFoot() {
+  const b = $("#fl-show"), L = S.list;
+  if (!b) return;
+  b.textContent = L && !S.listError ? tr("Show {n}", { n: pl(Number(L.count), "piece") }) : tr("Show the pieces");
+  for (const r of document.querySelectorAll("#fl-state .fp-row")) {
+    const t = L && (L.totals || []).find((x) => x.state === r.dataset.value);
+    r.querySelector(".fp-n").textContent = L ? String(t ? t.pieces : 0) : "";
   }
 }
-document.addEventListener("mousedown", (e) => {
-  if (!S.facet) return;
-  const pop = $("#facet-pop");
-  if ((pop && pop.contains(e.target)) || (e.target.closest && e.target.closest(".th-filter"))) return;
-  closeFacet(true);
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.facet && !document.querySelector("#kit-menu")) { e.preventDefault(); e.stopImmediatePropagation(); closeFacet(); }
-}, true);
-window.addEventListener("resize", () => { if (S.facet) closeFacet(true); });
+function showFiltered() {
+  for (const id of ["#f-min", "#f-max"]) $(id).dispatchEvent(new Event("change"));
+  const bad = $('#filters-panel [aria-invalid="true"]');
+  if (bad) { bad.focus(); return; }
+  S.fp.layer.close();
+}
 
 Object.assign(RU, {
   "Back": "Назад",
@@ -3288,7 +3583,7 @@ Object.assign(RU, {
   "History": "История",
   "Open reviews": "Открытые проверки",
   "Sales": "Продажи",
-  "Raised {d}": "Поднято {d}",
+  "Raised {d}": "Выявлено {d}",
   "Ticket {n}": "Чек {n}",
   "Void": "Аннулирован",
   "Refund": "Возврат",
@@ -3322,7 +3617,7 @@ Object.assign(RU, {
   "The change was not saved.": "Изменение не сохранено.",
   "Could not open this piece.": "Не удалось открыть изделие.",
   "Missing from the stock export": "Нет в выгрузке остатков",
-  "Serial number reused": "Серийный номер повторно",
+  "Serial number reused": "Повторное использование серийного номера",
   "Sale conflicts with stock": "Продажа противоречит остаткам",
   "Overdue in transit": "Задерживается в пути",
   "Dropped from incoming": "Выпало из поступлений",
@@ -3376,7 +3671,7 @@ const REASON_WORDS = {
   refunded: ["Refunded", "Возврат"], reserved: ["Reserved", "В резерве"], released: ["Released", "Снят резерв"],
   booked_out: ["Booked out", "Выдано"], returned_from_loan: ["Returned", "Возвращено"], damaged: ["Damaged", "Повреждено"],
   repaired: ["Repaired", "Отремонтировано"], review_resolved: ["Review resolved", "Проверка закрыта"],
-  serial_reused: ["Serial reused", "Серийный номер повторно"],
+  serial_reused: ["Serial reused", "Повторное использование серийного номера"],
   transfer_sent: ["Sent to another store", "Отправлено в другой магазин"], transfer_received: ["Received", "Принято"],
   transfer_cancelled: ["Transfer cancelled", "Перемещение отменено"], training_set: ["Training set", "Учебный набор"],
 };
@@ -3466,6 +3761,12 @@ const otherStores = (p) => ((S.facets && S.facets.stores) || []).filter((x) => x
 function fact(label, value) {
   return el("div", { class: "pc-fact" }, el("dt", { class: "lbl", text: tr(label) }), el("dd", { text: blank(value) ? "—" : value }));
 }
+function arrivedFact(p) {
+  if (p.arrived || !p.arrived_year) return fact("Arrived", p.arrived ? fmtDate(p.arrived) : null);
+  const f = fact("Arrived", "≈ " + p.arrived_year + ", " + tr("estimated"));
+  f.lastChild.append(el("span", { class: "small pc-est", text: tr("Estimated: the year this design last arrived. This piece has no arrival document.") }));
+  return f;
+}
 function heldBy(d) {
   const p = d.piece;
   if (!blank(d.client_name)) return d.client_name;
@@ -3474,17 +3775,17 @@ function heldBy(d) {
 function holdBlock(d) {
   const p = d.piece;
   if (p.state === "damaged") {
-    return el("section", { class: "pc-sec", id: "pc-hold" }, el("h3", { class: "lbl", text: tr("Damage") }),
+    return el("section", { class: "pc-sec", id: "pc-hold" }, el("h2", { class: "h2", text: tr("Damage") }),
       el("dl", { class: "pc-facts one" }, fact("Note", p.state_note)));
   }
   if (p.state === "in_transfer") {
-    return el("section", { class: "pc-sec", id: "pc-hold" }, el("h3", { class: "lbl", text: tr("Transfer") }),
+    return el("section", { class: "pc-sec", id: "pc-hold" }, el("h2", { class: "h2", text: tr("Transfer") }),
       el("dl", { class: "pc-facts one" }, fact("From", p.store), fact("To", p.to_store),
         blank(p.state_note) ? null : fact("Note", p.state_note)));
   }
   if (p.state !== "reserved" && p.state !== "booked_out") return null;
   const who = heldBy(d);
-  return el("section", { class: "pc-sec", id: "pc-hold" }, el("h3", { class: "lbl", text: tr("Hold") }),
+  return el("section", { class: "pc-sec", id: "pc-hold" }, el("h2", { class: "h2", text: tr("Hold") }),
     el("dl", { class: "pc-facts one" },
       fact("Client", who),
       blank(p.hold_until) ? null : fact("Until", fmtDate(p.hold_until)),
@@ -3518,7 +3819,7 @@ function saleItem(s) {
 
 const BUYERS_SHOWN = 5;
 function buyersBlock(pc, d, p) {
-  const head = (extra) => el("div", { class: "pc-buyers-h" }, el("h3", { class: "lbl", text: tr("Who bought it") }), extra);
+  const head = (extra) => el("div", { class: "pc-buyers-h" }, el("h2", { class: "h2", text: tr("Who bought it") }), extra);
   if (!Array.isArray(d.buyers)) {
     const n = Number(d.buyers_count) || 0;
     if (!n) return null;
@@ -3548,7 +3849,7 @@ function buyersBlock(pc, d, p) {
     head(el("span", { class: "small", text: pcs ? tr(pcs === 1 ? "Sold once" : "Sold {n} times", { n: pcs }) + " · " + tr("this design, all colours") : "" })),
     all.length ? el("ul", { class: "pc-list", id: "pc-buyer-list" }, (open ? all : all.slice(0, BUYERS_SHOWN)).map(line))
       : el("p", { class: "small", text: tr("No recorded sales of this design yet.") }),
-    all.length > BUYERS_SHOWN ? el("button", { type: "button", class: "btn subtle", id: "pc-buyers-more",
+    all.length > BUYERS_SHOWN ? el("button", { type: "button", class: "btn quiet", id: "pc-buyers-more",
       onclick: () => { pc.buyersAll = !open; renderPiece(); },
       text: open ? tr("Show fewer") : tr("Show all {n}", { n: all.length }) }) : null);
 }
@@ -3575,8 +3876,9 @@ function renderPiece() {
   } else if (!d) {
     body.push(head(tr("Piece")), el("p", { class: "small", text: tr("Loading…") }));
   } else {
-    const title = [p.brand, p.model_name].filter((x) => !blank(x)).join(" · ") || p.serial || "—";
-    body.push(head(title, "pc-title"),
+    const title = [p.model_name, p.brand, p.serial].find((x) => !blank(x)) || "—";
+    const sub = [p.brand, p.article].filter((x) => !blank(x) && x !== title).join(" · ");
+    body.push(el("div", { class: "pc-name" }, head(title, "pc-title"), sub ? el("p", { class: "small", id: "pc-sub", text: sub }) : null),
       el("div", { class: "pc-state" }, stateTag(p.state), el("span", { class: "since small", text: tr("since {d}", { d: fmtDate(p.state_since) }) })));
     if (pc.notice) body.push(errorPanel(tr("The change was not saved."), pc.notice, null, { id: "pc-notice" }));
     if (editing()) body.push(editorBand());
@@ -3589,7 +3891,8 @@ function renderPiece() {
       fact("Serial", serialShown(p)), fact("Barcode", p.barcode), fact("Reference", p.article), fact("Collection", p.collection),
       fact("Colour", p.colour), fact("Size", p.size), fact("Category", categoryWord(p.category)),
       fact("Metal", keyWords(d.model && d.model.metal_keys)), fact("Stones", keyWords(d.model && d.model.stone_keys)),
-      fact("Price", fmtMoney(p.price_uzs)), S.training ? fact("Store", p.store) : fact("First seen", fmtDate(p.first_seen_at))));
+      fact("Price", blank(p.price_uzs) ? tr("No price yet") : fmtMoney(p.price_uzs)),
+      S.training ? fact("Store", p.store) : [arrivedFact(p), fact("First seen", fmtDate(p.first_seen_at))]));
     main.push(holdBlock(d));
     if (S.rights.manage && actionsFor(p.state).length) {
       if (pc.form) main.push(formBlock(pc, p));
@@ -3603,23 +3906,23 @@ function renderPiece() {
         el("button", { type: "button", class: "btn act", "data-act": "arrive", onclick: () => openForm("arrive"), text: tr("Arrived") })));
     }
     if (editing()) main.push(...editorBlocks(pc, d, p), photosBlock(pc, d, p));
-    side.push(el("section", { class: "pc-sec", id: hasManualChanges(d) ? "pc-changes" : null }, el("h3", { class: "lbl", text: tr("History") }),
+    side.push(el("section", { class: "pc-sec", id: hasManualChanges(d) ? "pc-changes" : null }, el("h2", { class: "h2", text: tr("History") }),
       el("ul", { class: "pc-list", id: "pc-history" }, historyNodes(d))));
     const open = (d.reviews || []).filter((r) => r.status === "open");
     if (open.length) {
-      side.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Open reviews") }),
+      side.push(el("section", { class: "pc-sec" }, el("h2", { class: "h2", text: tr("Open reviews") }),
         el("ul", { class: "pc-list", id: "pc-reviews" }, open.map((r) => el("li", { class: "pc-ev" },
           el("span", { text: tr(REVIEW_KIND[r.kind] || humanKey(r.kind)) }),
           el("span", { class: "small", text: tr("Raised {d}", { d: fmtDate(r.raised_at) }) }),
           !blank(r.note) ? el("span", { class: "small rv-note", text: r.note }) : null)))));
     }
     if ((d.sales || []).length) {
-      side.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Sales") }),
+      side.push(el("section", { class: "pc-sec" }, el("h2", { class: "h2", text: tr("Sales") }),
         el("ul", { class: "pc-list", id: "pc-sales" }, d.sales.map(saleItem))));
     }
     if (!S.training) { const b = buyersBlock(pc, d, p); if (b) side.push(b); }
     cols = el("div", { class: "pc-cols" },
-      el("div", { class: "pc-col pc-main" }, main.filter(Boolean)), el("div", { class: "pc-col pc-side" }, side));
+      el("div", { class: "frame pc-col pc-main" }, main.filter(Boolean)), el("div", { class: "frame pc-col pc-side" }, side));
     }
   }
   host.append(
@@ -3667,7 +3970,7 @@ function formBlock(pc, p) {
   const field = pfField;
   const noteLabel = st === "booked_out" ? "Who has it and why" : st === "damaged" ? "What is wrong" : "Note";
   const form = el("form", { class: "pc-form", id: "pc-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitForm(); } },
-    el("h3", { class: "lbl", text: tr(ACTION_LABEL[st]) }),
+    el("h2", { class: "h2", text: tr(ACTION_LABEL[st]) }),
     st === "transfer" ? field("pf-store", "Send to",
       el("select", { id: "pf-store", onchange: keep("store") }, otherStores(p).map((x) =>
         el("option", { value: x.code, selected: x.code === f.v.store ? true : null, text: x.name })))) : null,
@@ -3686,7 +3989,7 @@ function formBlock(pc, p) {
 function arriveBlock(pc, p) {
   const f = pc.form;
   const form = el("form", { class: "pc-form", id: "pc-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitForm(); } },
-    el("h3", { class: "lbl", text: tr("Arrived") }),
+    el("h2", { class: "h2", text: tr("Arrived") }),
     p.serial_pending
       ? el("label", { class: "pf-field", for: "pf-serial" }, el("span", { class: "lbl", text: tr("Serial number") }),
           el("input", { type: "text", id: "pf-serial", maxlength: "80", autocomplete: "off", spellcheck: "false", value: f.v.serial, "aria-required": "true",
@@ -3896,7 +4199,7 @@ const canEdit = () => !!S.rights.edit && !S.training;
 const editing = () => !!S.editor && canEdit();
 
 function editorSwitch() {
-  return el("button", { type: "button", class: "btn subtle", id: "pc-editor-switch", "aria-pressed": S.editor ? "true" : "false",
+  return el("button", { type: "button", class: "btn", id: "pc-editor-switch", "aria-pressed": S.editor ? "true" : "false",
     onclick: async () => {
       const pc = S.pc;
       if (S.editor && editorDirty()) {
@@ -4009,7 +4312,7 @@ function statusBlock(pc, ed, p) {
     oninput: (ev) => { f.v.note = ev.target.value; markInvalid(ev.target, false); } });
   if (f.err && blank(f.v.note)) note.setAttribute("aria-invalid", "true");
   return el("form", { class: "pc-form", id: "pc-edit-state", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitEditState(); } },
-    el("h3", { class: "lbl", text: tr("Status") }),
+    el("h2", { class: "h2", text: tr("Status") }),
     pfField("pe-state", "New status", el("select", { id: "pe-state", onchange: (ev) => { f.state = ev.target.value; f.err = null; renderPiece(); const n = $("#pe-state"); if (n && !touchDevice()) n.focus(); } },
       [el("option", { value: "", selected: f.state ? null : true, text: tr("Choose…") })]
         .concat(ED_STATES.filter((s) => s !== p.state).map((s) => el("option", { value: s, selected: s === f.state ? true : null, text: stateWord(s) }))))),
@@ -4095,7 +4398,7 @@ function fieldsBlock(pc, ed, p) {
         el("option", { value: c.variant_id, selected: c.variant_id === fx.colour ? true : null, text: tr(c.colour_name_en || c.colour_code || c.variant_id) }))));
   const designs = ed.designs || [];
   return el("form", { class: "pc-form", id: "pc-edit-fields", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitEditFields(); } },
-    el("h3", { class: "lbl", text: tr("Correct details") }),
+    el("h2", { class: "h2", text: tr("Correct details") }),
     sold ? null : text("serial", { placeholder: p.serial_pending && !blank(p.serial) ? p.serial : null }),
     text("barcode"), text("size"),
     sold ? null : [text("price_uzs", { inputmode: "numeric" }), text("shipment"), date("shipped_on"), p.arrival_doc ? null : date("arrived_on")],
@@ -4402,7 +4705,7 @@ function photoItem(pc, ph, ed, x, main) {
 }
 function photosBlock(pc, d, p) {
   const ed = edState(pc), ph = phState(ed);
-  const head = [el("h3", { class: "lbl", text: tr("Photos") }),
+  const head = [el("h2", { class: "h2", text: tr("Photos") }),
     el("p", { class: "small", text: tr("Photos belong to the design's colour: they show for every piece of this colour, in Stock, the Catalogue and Sales.") }),
     el("p", { class: "small", text: tr("The main photo is the one the lists show for this design.") })];
   if (!p.model_id || !p.variant_id) return el("section", { class: "pc-sec", id: "pc-photos" }, head, el("p", { class: "small", text: tr("This piece has no design in the Catalogue.") }));
@@ -4567,36 +4870,36 @@ function moreBody(pc) {
 }
 function colibriBody(o) {
   const c = o.colibri;
-  if (!c || !c.data) return [el("p", { class: "small", id: "pc-colibri-none", text: tr("No Colibri record has been loaded for this piece yet.") })];
+  if (!c || !c.data) return [el("section", { class: "frame pc-sec" }, el("p", { class: "small", id: "pc-colibri-none", text: tr("No Colibri record has been loaded for this piece yet.") }))];
   const extra = Object.keys(c.data).filter((k) => !COLIBRI_COLUMNS.includes(k));
-  return [
+  return [el("section", { class: "frame pc-sec" },
     el("p", { class: "small", id: "pc-colibri-note", text: tr("Colibri data, as Colibri holds it. Read-only.") + (blank(c.source_file) ? "" : " " + tr("File: {f}", { f: c.source_file })) }),
-    el("dl", { class: "pc-facts", id: "pc-colibri" }, COLIBRI_COLUMNS.concat(extra).filter((k) => S.rights.cost || !COLIBRI_COST_COLUMNS.includes(k)).map((k) => moreFact(k, c.data[k], true)))];
+    el("dl", { class: "pc-facts", id: "pc-colibri" }, COLIBRI_COLUMNS.concat(extra).filter((k) => S.rights.cost || !COLIBRI_COST_COLUMNS.includes(k)).map((k) => moreFact(k, c.data[k], true))))];
 }
 function originBody(o, cost) {
   const r = o.receipt || {};
-  const out = [el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Arrival") }),
+  const out = [el("section", { class: "frame pc-sec" }, el("h2", { class: "h2", text: tr("Arrival") }),
     el("dl", { class: "pc-facts", id: "pc-origin" },
       moreFact("Supplier", r.supplier), moreFact("Contract", r.contract), moreFact("Supplier invoice", r.invoice_no),
       moreFact("Invoice date", blank(r.invoice_date) ? null : fmtDate(r.invoice_date)), moreFact("Currency", r.currency),
       moreFact("Arrival date", blank(r.arrival_date) ? null : fmtDate(r.arrival_date)), moreFact("Customs declaration", r.customs_decl),
       moreFact("HS code", o.hs_code), moreFact("ИКПУ", o.ikpu)))];
   const codes = o.codes || [];
-  out.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Codes") }),
+  out.push(el("section", { class: "frame pc-sec" }, el("h2", { class: "h2", text: tr("Codes") }),
     codes.length ? el("ul", { class: "pc-list", id: "pc-codes" }, codes.map((c) => el("li", { class: "pc-ev" },
       el("span", { class: "serial", text: c.code }), el("span", { class: "small", text: tr(CODE_KIND[c.kind] || humanKey(c.kind)) }),
       c.active ? null : el("span", { class: "tag done", text: tr("Retired") }))))
       : el("p", { class: "small", id: "pc-codes", text: tr("TBD") })));
   const det = o.details || {};
   if (Object.keys(det).length) {
-    out.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Item details") }),
+    out.push(el("section", { class: "frame pc-sec" }, el("h2", { class: "h2", text: tr("Item details") }),
       el("dl", { class: "pc-facts", id: "pc-details" }, Object.keys(DETAIL_LABEL).filter((k) => !blank(det[k])).map((k) => moreFact(DETAIL_LABEL[k], det[k])))));
   }
   if (S.rights.cost && cost) {
     const q = QUALITY_WORD[cost.match_quality] || "TBD";
     const margin = moneyOrTbd(cost.margin_uzs);
-    out.push(el("section", { class: "pc-sec" },
-      el("h3", { class: "lbl" }, tr("Cost") + " ", el("span", { class: "tag " + (cost.match_quality === "exact" ? "info" : "done"), id: "pc-cost-quality", text: tr(q) })),
+    out.push(el("section", { class: "frame pc-sec" },
+      el("h2", { class: "h2" }, tr("Cost") + " ", el("span", { class: "tag " + (cost.match_quality === "exact" ? "info" : "done"), id: "pc-cost-quality", text: tr(q) })),
       el("dl", { class: "pc-facts", id: "pc-cost" },
         moreFact("Invoice price", blank(cost.invoice_price) ? null : fmtAmount(cost.invoice_price) + (blank(cost.currency) ? "" : " " + cost.currency)),
         moreFact("Invoice value", moneyOrTbd(cost.invoice_uzs)), moreFact("VAT paid at customs", moneyOrTbd(cost.customs_vat_uzs)),
@@ -4611,7 +4914,7 @@ function originBody(o, cost) {
 
 Object.assign(RU, {
   "Kind": "Вид",
-  "Raised": "Поднято",
+  "Raised": "Дата выявления",
   "Answer": "Ответ",
   "Still in stock": "Есть в наличии",
   "Still in transit": "Всё ещё в пути",
@@ -4622,6 +4925,9 @@ Object.assign(RU, {
   "No open reviews.": "Открытых проверок нет.",
   "Could not load the reviews.": "Не удалось загрузить проверки.",
   "Answer: {a}": "Ответ: {a}",
+  "Things the stock check could not settle by itself.": "То, что сверка остатков не может решить сама.",
+  "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then confirm to close the review.":
+    "То, что сверка остатков не может решить сама. Выберите ответ, при необходимости добавьте заметку и подтвердите закрытие проверки.",
 });
 
 const REVIEW_ANSWERS = {
@@ -4634,6 +4940,12 @@ const REVIEW_ANSWERS = {
 const ANSWER_WORD = { sold: "Sold", damaged: "Damaged", booked_out: "Booked out", still_in_stock: "Still in stock", still_in_transit: "Still in transit", not_delivered: "Not delivered" };
 const kindWord = (k) => tr(REVIEW_KIND[k] || humanKey(k));
 const answerWord = (a) => tr(ANSWER_WORD[a] || humanKey(a));
+
+const TEMP_NO = /^T-\d{6,}$/;
+const serialSaid = (s) => (blank(s) ? "—" : serialShown({ serial: s, serial_pending: TEMP_NO.test(s) }));
+const serialSpan = (s) => el("span", { class: "serial" }, TEMP_NO.test(s) ? [tr("No serial yet") + " · ", el("span", { class: "num", text: s })] : serialSaid(s));
+const pieceButton = (id, name, small) => el("button", { type: "button", class: "rv-piece", "data-piece": id, onclick: () => openPiece(id) },
+  el("span", { class: "item", text: name }), " ", el("span", { class: "small" }, small));
 
 let rvSeq = 0, rvDraws = 0;
 function rvState() { return S.rv || (S.rv = { items: null, err: null, ans: null }); }
@@ -4662,7 +4974,6 @@ async function loadReviews() {
 
 function renderReview(main) {
   main.append(el("section", { class: "screen", id: "screen-review" },
-    el("h1", { class: "sr-only", text: tr("Review") }),
     el("div", { id: "rv-host" })));
   drawReviews();
   loadReviews();
@@ -4672,27 +4983,32 @@ function drawReviews() {
   const host = $("#rv-host");
   if (!host || S.locked) return;
   const rv = rvState();
+  host.setAttribute("data-draws", ++rvDraws);
+  const a = rv.ans, now = JSON.stringify([rv.items, rv.err, a ? [a.id, a.resolution, a.err, a.busy] : null]);
+  if (rv.items && host.rvDrawn === now) return;
+  host.rvDrawn = now;
   const focus = focusMark(host);
   host.innerHTML = "";
-  host.setAttribute("data-draws", ++rvDraws);
+  const n = (rv.items || []).length, manage = !!S.rights.manage;
+  host.append(el("h1", { class: "title rv-title" }, tr("Review"), n ? [" ", el("span", { class: "n", text: String(n) })] : null));
   if (rv.err && !rv.items) {
     host.append(errorPanel(tr("Could not load the reviews."), rv.err, loadReviews));
     return;
   }
   if (!rv.items) { host.append(el("p", { class: "loading-line", text: tr("Loading…") })); return; }
   if (!rv.items.length) { host.append(el("p", { class: "rv-empty", id: "rv-empty", text: tr("No open reviews.") })); return; }
-  const manage = !!S.rights.manage;
-  const body = el("tbody", { id: "rv-rows" });
-  for (const r of rv.items) {
-    body.append(reviewRow(r, manage, rv));
-    if (manage && rv.ans && rv.ans.id === r.review_id) body.append(answerForm(r, rv.ans));
-  }
-  host.append(el("div", { class: "tbl-wrap" }, el("table", { class: "tbl reviews", id: "rv-table" },
+  host.append(el("p", { class: "rv-lede", text: tr(manage ? "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then confirm to close the review."
+    : "Things the stock check could not settle by itself.") }));
+  const bodies = rv.items.map((r) => {
+    const open = manage && rv.ans && rv.ans.id === r.review_id;
+    return el("tbody", { class: open ? "open" : null }, reviewRow(r, manage, rv), open ? answerForm(r, rv.ans) : null);
+  });
+  host.append(el("div", { class: "tbl-wrap rv-wrap", id: "rv-rows" }, el("table", { class: "tbl reviews", id: "rv-table" },
     el("thead", {}, el("tr", {},
       el("th", { scope: "col", text: tr("Kind") }), el("th", { scope: "col", text: tr("Piece") }),
       el("th", { scope: "col", text: tr("State") }), el("th", { scope: "col", text: tr("Raised") }),
       manage ? el("th", { scope: "col", text: tr("Answer") }) : null)),
-    body)));
+    bodies)));
   restoreFocus(host, focus);
 }
 
@@ -4722,15 +5038,14 @@ function restoreFocus(host, m) {
 function reviewRow(r, manage, rv) {
   const p = r.piece || {};
   const a = rv.ans && rv.ans.id === r.review_id ? rv.ans : null;
-  const model = [p.brand, p.model_name].filter((x) => !blank(x)).join(" · ");
+  const name = [p.model_name, p.article, p.brand].find((x) => !blank(x)) || "—";
   return el("tr", { class: "rrow" + (a ? " open" : ""), "data-review": r.review_id },
     el("td", { class: "rk" }, el("span", { class: "rk-word", text: kindWord(r.kind) }),
       !blank(r.note) ? el("span", { class: "rv-note small", text: r.note }) : null),
-    el("td", { class: "rp" }, el("button", { type: "button", class: "btn quiet rv-piece", "data-piece": p.piece_id, onclick: () => openPiece(p.piece_id) },
-      el("span", { class: "serial", text: p.serial || "—" }), model ? el("span", { class: "ref-m small", text: model }) : null)),
+    el("td", { class: "rp" }, pieceButton(p.piece_id, name, [blank(p.brand) || p.brand === name ? null : p.brand + " · ", serialSpan(p.serial)])),
     el("td", { class: "st" }, stateTag(p.state)),
-    el("td", { class: "since", text: fmtDate(r.raised_at) }),
-    manage ? el("td", { class: "ra" }, el("div", { class: "rv-answers", role: "group" }, (REVIEW_ANSWERS[r.kind] || []).map((x) =>
+    el("td", { class: "since", "data-label": tr("Raised"), text: fmtDate(r.raised_at) }),
+    manage ? el("td", { class: "ra", "data-label": tr("Answer") }, el("div", { class: "rv-answers", role: "group" }, (REVIEW_ANSWERS[r.kind] || []).map((x) =>
       el("button", { type: "button", class: "btn rv-ans", "data-answer": x, "aria-pressed": a && a.resolution === x ? "true" : "false",
         disabled: a && a.busy ? true : null, onclick: () => pickAnswer(r.review_id, x), text: answerWord(x) })))) : null);
 }
@@ -4781,7 +5096,7 @@ async function confirmAnswer() {
   if (!item) return;
   const note = a.note.trim();
   const piece = item.piece || {};
-  const body = [kindWord(item.kind) + " · " + (piece.serial || ""), tr("Answer: {a}", { a: answerWord(a.resolution) })];
+  const body = [kindWord(item.kind) + " · " + serialSaid(piece.serial), tr("Answer: {a}", { a: answerWord(a.resolution) })];
   if (note) body.push(note);
   a.confirming = true;
   const ok = await kitConfirm({ title: tr("Close this review?"), body, ok: tr("Confirm"), cancel: tr("Cancel"), lang: LANG });
@@ -4822,10 +5137,12 @@ Object.assign(RU, {
   "All fields": "Все поля",
   "Keep ours": "Оставить наше",
   "Take Colibri's": "Взять из Colibri",
-  "Keep ours: all shown": "Оставить наше: все показанные",
-  "Take Colibri's: all shown": "Взять из Colibri: все показанные",
-  "Keep our value on all {n} shown?": "Оставить наше значение во всех {n} показанных?",
-  "Take Colibri's value on all {n} shown?": "Взять значение Colibri во всех {n} показанных?",
+  "Keep ours: all {n}": "Оставить наше: все {n}",
+  "Take Colibri's: all {n}": "Взять из Colibri: все {n}",
+  "Keep ours: all {n}?": "Оставить наше: все {n}?",
+  "Take Colibri's: all {n}?": "Взять из Colibri: все {n}?",
+  "All pages, not only the lines on this one.": "Все страницы, а не только строки на этой.",
+  "{a}–{b} of {n}": "{a}–{b} из {n}",
   "Take Colibri's value on {n} lines?": "Взять значение Colibri в {n} строках?",
   "The pieces change at once. Their history keeps the old values.": "Изделия изменятся сразу. Прежние значения останутся в истории.",
   "Colibri will not raise these values again.": "Colibri больше не поднимет эти значения.",
@@ -4836,47 +5153,68 @@ Object.assign(RU, {
   "Could not load the differences.": "Не удалось загрузить расхождения.",
   "{n} selected": "Выбрано: {n}",
   "Select line": "Выбрать строку",
-  "Select all shown": "Выбрать все показанные",
+  "Select all on this page": "Выбрать все на странице",
   "{n} open": "Открыто: {n}",
 });
 
+kitFold("diffs", 900);
 const DIFF_FIELD = { price: "Price", size: "Size", barcode: "Barcode", design: "Design" };
 const diffFieldWord = (f) => tr(DIFF_FIELD[f] || humanKey(f));
 const diffValue = (d, v) => (blank(v) ? "—" : d.field === "price" && /^\d+$/.test(String(v)) ? fmtUZS(Number(v)) : String(v));
 
 let dfSeq = 0, dfDraws = 0;
-function dfState() { return S.df || (S.df = { data: null, err: null, filters: { brand: "", field: "" }, sel: new Set(), busy: false }); }
+function dfState() { return S.df || (S.df = { data: null, err: null, filters: { brand: "", field: "" }, shown: {}, page: 1, sel: new Set(), busy: false }); }
 function dfFilters(df) { const f = {}; if (df.filters.brand) f.brand = df.filters.brand; if (df.filters.field) f.field = df.filters.field; return f; }
 function setDiffTab() { setTabCount("colibri", "Colibri", S.diffCount); }
-function dfTake(df, data) {
-  df.data = data; df.err = null; S.diffCount = data.open_all;
+const dfPages = (data) => Math.max(1, Math.ceil(data.total / (data.per_page || 100)));
+function dfTake(df, data, asked) {
+  df.data = data; df.shown = asked; df.err = null; S.diffCount = data.open_all;
+  df.page = Number(data.page) || 1;
   const shown = new Set(data.rows.map((r) => r.diff_id));
   df.sel = new Set([...df.sel].filter((id) => shown.has(id)));
   let reset = false;
   if (df.filters.brand && !data.brands.includes(df.filters.brand)) { df.filters.brand = ""; reset = true; }
   if (df.filters.field && !data.open_by_field[df.filters.field]) { df.filters.field = ""; reset = true; }
-  return reset && data.open_all > 0;
+  if (reset) { df.page = 1; return data.open_all > 0; }
+  if (df.page > dfPages(data)) { df.page = dfPages(data); return true; }
+  return false;
 }
+function dfAsk(filters, page) { return api("diffs", { filters: page > 1 ? Object.assign({ page }, filters) : filters }); }
 
-async function loadDiffs() {
+async function loadDiffs(asked) {
   if (S.locked || !S.rights.manage || S.training) return;
   const df = dfState();
-  const seq = ++dfSeq;
+  const seq = ++dfSeq, filters = dfFilters(df);
   try {
-    const data = await api("diffs", { filters: dfFilters(df) });
+    const data = await dfAsk(filters, df.page);
     if (S.locked || S.df !== df || seq !== dfSeq) return;
-    if (dfTake(df, data)) return loadDiffs();
+    if (dfTake(df, data, filters)) return loadDiffs(asked);
   } catch (e) {
     if (S.locked || S.df !== df || seq !== dfSeq) return;
     if (!df.data) df.err = e.message;
+    else {
+      df.filters = { brand: df.shown.brand || "", field: df.shown.field || "" };
+      df.page = Math.min(Number(df.data.page) || 1, dfPages(df.data));
+      if (asked === true) toast(e.message, true);
+    }
   }
   setDiffTab();
   drawDiffs();
 }
+async function dfTurn(page) {
+  const df = S.df;
+  if (!df || df.busy) return;
+  const was = df.data;
+  df.page = page; df.sel = new Set();
+  await loadDiffs(true);
+  if (S.df !== df || df.data === was || !$("#df-host")) return;
+  window.scrollTo(0, 0);
+  if (!touchDevice()) $("#df-title").focus({ preventScroll: true });
+}
 
 function renderDiffs(main) {
   main.append(el("section", { class: "screen", id: "screen-colibri" },
-    el("h1", { class: "sr-only", text: tr("Colibri differences") }),
+    el("h1", { class: "title", id: "df-title", tabindex: "-1", text: tr("Colibri differences") }),
     el("div", { id: "df-host" })));
   drawDiffs();
   loadDiffs();
@@ -4897,7 +5235,7 @@ function drawDiffs() {
   const d = df.data;
   if (!d.open_all) { host.append(el("p", { class: "rv-empty", id: "df-empty", text: tr("No differences. Colibri and Stock agree.") })); return; }
 
-  const pickFilter = (key) => (ev) => { df.filters[key] = ev.target.value; df.sel = new Set(); loadDiffs(); };
+  const pickFilter = (key) => (ev) => { df.filters[key] = ev.target.value; df.sel = new Set(); df.page = 1; loadDiffs(true); };
   const nSel = df.sel.size, off = df.busy ? true : null;
   host.append(el("div", { class: "df-bar" },
     el("label", { class: "df-f" }, el("span", { class: "lbl", text: tr("Brand") }),
@@ -4910,66 +5248,84 @@ function drawDiffs() {
         Object.keys(DIFF_FIELD).filter((f) => d.open_by_field[f]).map((f) =>
           el("option", { value: f, selected: df.filters.field === f ? true : null, text: diffFieldWord(f) + " (" + d.open_by_field[f] + ")" })))),
     el("span", { class: "df-count", id: "df-count", text: nSel ? tr("{n} selected", { n: nSel }) : tr("{n} open", { n: d.total }) }),
-    el("span", { class: "kit-spacer" }),
-    nSel
+    el("div", { class: "df-acts" }, nSel
       ? [el("button", { type: "button", class: "btn", id: "df-keep-sel", disabled: off, onclick: () => decideDiffs(false, { ids: [...df.sel] }), text: tr("Keep ours") }),
          el("button", { type: "button", class: "btn", id: "df-take-sel", disabled: off, onclick: () => decideDiffs(true, { ids: [...df.sel] }), text: tr("Take Colibri's") })]
-      : [el("button", { type: "button", class: "btn", id: "df-keep-all", disabled: off || !d.total, onclick: () => decideDiffs(false, { all: true }), text: tr("Keep ours: all shown") }),
-         el("button", { type: "button", class: "btn", id: "df-take-all", disabled: off || !d.total, onclick: () => decideDiffs(true, { all: true }), text: tr("Take Colibri's: all shown") })]));
+      : [el("button", { type: "button", class: "btn", id: "df-keep-all", disabled: off || !d.total, onclick: () => decideDiffs(false, { all: true }), text: tr("Keep ours: all {n}", { n: d.total }) }),
+         el("button", { type: "button", class: "btn", id: "df-take-all", disabled: off || !d.total, onclick: () => decideDiffs(true, { all: true }), text: tr("Take Colibri's: all {n}", { n: d.total }) })])));
 
   const allTicked = d.rows.length > 0 && d.rows.every((r) => df.sel.has(r.diff_id));
+  const tickAll = (id) => el("input", { type: "checkbox", id, checked: allTicked ? true : null, disabled: off, "aria-label": tr("Select all on this page"),
+    onchange: (ev) => { df.sel = ev.target.checked ? new Set(d.rows.map((r) => r.diff_id)) : new Set(); drawDiffs(); const n = $("#" + id); if (n && !touchDevice()) n.focus(); } });
+  const val = (r, v) => el("span", { class: "dv-val" + (r.field === "design" ? "" : " num"), text: diffValue(r, v) });
   const body = el("tbody", { id: "df-rows" });
   for (const r of d.rows) {
     const tick = (ev) => { if (ev.target.checked) df.sel.add(r.diff_id); else df.sel.delete(r.diff_id); drawDiffs(); const n = $('#df-rows input[data-diff="' + r.diff_id + '"]'); if (n && !touchDevice()) n.focus(); };
     body.append(el("tr", { class: "drow", "data-diff": r.diff_id },
-      el("td", { class: "dc" }, el("input", { type: "checkbox", "data-diff": r.diff_id, checked: df.sel.has(r.diff_id) ? true : null, disabled: off,
-        "aria-label": tr("Select line") + ": " + r.serial + " · " + diffFieldWord(r.field), onchange: tick })),
-      el("td", { class: "dp" }, el("button", { type: "button", class: "btn quiet rv-piece", "data-piece": r.piece_id, onclick: () => openPiece(r.piece_id) },
-        el("span", { class: "serial", text: r.serial || "—" }),
-        el("span", { class: "ref-m small", text: [r.brand, r.article].filter((x) => !blank(x)).join(" · ") }))),
-      el("td", { class: "df-fld", text: diffFieldWord(r.field) }),
-      el("td", { class: "dv ours" }, el("span", { class: "lbl dv-lbl", text: tr("Ours") }), el("span", { class: "dv-val", text: diffValue(r, r.ours) })),
-      el("td", { class: "dv col" }, el("span", { class: "lbl dv-lbl", text: tr("Colibri") }), el("span", { class: "dv-val", text: diffValue(r, r.colibri) })),
-      el("td", { class: "since", text: fmtDate(r.raised_at) }),
-      el("td", { class: "da" }, el("div", { class: "rv-answers", role: "group" },
+      el("td", { class: "dc" }, el("label", { class: "df-tick" }, el("input", { type: "checkbox", "data-diff": r.diff_id, checked: df.sel.has(r.diff_id) ? true : null, disabled: off,
+        "aria-label": tr("Select line") + ": " + serialSaid(r.serial) + " · " + diffFieldWord(r.field), onchange: tick }))),
+      el("th", { scope: "row", class: "dp" }, pieceButton(r.piece_id, [r.brand, r.article].filter((x) => !blank(x)).join(" · ") || "—", serialSpan(r.serial))),
+      el("td", { class: "df-fld", "data-label": tr("Field") }, el("span", { text: diffFieldWord(r.field) })),
+      el("td", { class: "dv ours", "data-label": tr("Ours") }, val(r, r.ours)),
+      el("td", { class: "dv col", "data-label": tr("Colibri") }, val(r, r.colibri)),
+      el("td", { class: "since", "data-label": tr("Load date") }, el("span", { text: fmtDate(r.raised_at) })),
+      el("td", { class: "da act" }, el("div", { class: "rv-answers", role: "group" },
         el("button", { type: "button", class: "btn df-keep", disabled: off, onclick: () => decideDiffs(false, { ids: [r.diff_id] }), text: tr("Keep ours") }),
         el("button", { type: "button", class: "btn df-take", disabled: off, onclick: () => decideDiffs(true, { ids: [r.diff_id] }), text: tr("Take Colibri's") })))));
   }
-  host.append(el("div", { class: "tbl-wrap" }, el("table", { class: "tbl reviews diffs", id: "df-table" },
-    el("thead", {}, el("tr", {},
-      el("th", { scope: "col", class: "dc" }, el("input", { type: "checkbox", id: "df-all", checked: allTicked ? true : null, disabled: off, "aria-label": tr("Select all shown"),
-        onchange: (ev) => { df.sel = ev.target.checked ? new Set(d.rows.map((r) => r.diff_id)) : new Set(); drawDiffs(); const n = $("#df-all"); if (n && !touchDevice()) n.focus(); } })),
-      el("th", { scope: "col", text: tr("Piece") }), el("th", { scope: "col", text: tr("Field") }),
-      el("th", { scope: "col", text: tr("Ours") }), el("th", { scope: "col", text: tr("Colibri") }),
-      el("th", { scope: "col", text: tr("Load date") }), el("th", { scope: "col", text: tr("Answer") }))),
-    body)));
+  host.append(el("div", { class: "tbl-wrap df-wrap" },
+    el("label", { class: "df-allrow" }, tickAll("df-all-blocks"), el("span", { text: tr("Select all on this page") })),
+    el("table", { class: "tbl diffs", id: "df-table" },
+      el("thead", {}, el("tr", {},
+        el("th", { scope: "col", class: "dc" }, el("label", { class: "df-tick" }, tickAll("df-all"))),
+        el("th", { scope: "col", text: tr("Piece") }), el("th", { scope: "col", text: tr("Field") }),
+        el("th", { scope: "col", text: tr("Ours") }), el("th", { scope: "col", text: tr("Colibri") }),
+        el("th", { scope: "col", text: tr("Load date") }), el("th", { scope: "col", text: tr("Answer") }))),
+      body)));
+  const pages = dfPages(d), size = d.per_page || 100, page = Math.min(Number(d.page) || 1, pages);
+  if (pages > 1) host.append(el("div", { class: "pager", id: "df-pager" },
+    el("span", { class: "pg-count", text: tr("{a}–{b} of {n}", { a: (page - 1) * size + 1, b: Math.min(page * size, d.total), n: d.total }) }),
+    el("button", { type: "button", class: "btn", id: "df-prev", disabled: page <= 1 || df.busy ? true : null, onclick: () => dfTurn(page - 1), text: tr("Previous") }),
+    el("span", { class: "pg-n", text: tr("Page {n} of {m}", { n: page, m: pages }) }),
+    el("button", { type: "button", class: "btn", id: "df-next", disabled: page >= pages || df.busy ? true : null, onclick: () => dfTurn(page + 1), text: tr("Next") })));
   if (keep) { const n = pieceOpener(keep); if (n) n.focus({ preventScroll: true }); }
 }
 
 async function decideDiffs(take, what) {
   const df = S.df;
   if (!df || !df.data || df.busy || S.locked) return;
-  const n = what.all ? df.data.total : what.ids.length;
+  const n = what.all ? df.data.total : what.ids.length, shown = df.shown;
   if (!n) return;
   if (what.all || (take && n > 1)) {
-    const title = what.all ? tr(take ? "Take Colibri's value on all {n} shown?" : "Keep our value on all {n} shown?", { n })
+    const title = what.all ? tr(take ? "Take Colibri's: all {n}?" : "Keep ours: all {n}?", { n })
       : tr("Take Colibri's value on {n} lines?", { n });
     const body = [take ? tr("The pieces change at once. Their history keeps the old values.") : tr("Colibri will not raise these values again.")];
+    if (what.all) {
+      const by = [shown.brand, shown.field ? diffFieldWord(shown.field) : null].filter(Boolean);
+      if (by.length) body.unshift(by.join(" · "));
+      if (n > df.data.rows.length) body.push(tr("All pages, not only the lines on this one."));
+    }
     const on = what.all ? df.data.rows : what.ids.map((id) => df.data.rows.find((r) => r.diff_id === id));
     const changes = take && on.length === n && n <= 10 && on.every(Boolean)
-      ? on.map((r) => ({ label: (r.serial || "—") + " · " + diffFieldWord(r.field), was: diffValue(r, r.ours), becomes: diffValue(r, r.colibri) })) : null;
+      ? on.map((r) => ({ label: serialSaid(r.serial) + " · " + diffFieldWord(r.field), was: diffValue(r, r.ours), becomes: diffValue(r, r.colibri) })) : null;
     const ok = await kitConfirm({ title, body, changes, ok: tr(take ? "Take Colibri's" : "Keep ours"), cancel: tr("Cancel"), lang: LANG });
-    if (!ok || S.locked || S.df !== df) return;
+    if (!ok || S.locked || S.df !== df || df.busy) return;
   }
+  const page = what.all ? 1 : Number(df.data.page) || 1;
+  dfSeq++;
+  df.filters = { brand: shown.brand || "", field: shown.field || "" }; df.page = page;
   df.busy = true; drawDiffs();
-  const req = what.all ? { take, filters: dfFilters(df) } : { take, ids: what.ids, shown: dfFilters(df) };
+  const req = what.all ? { take, filters: shown } : { take, ids: what.ids, shown };
   try {
     const r = await api("diff_decide", req);
     if (S.locked || S.df !== df) return;
+    const list = page > 1 ? await dfAsk(shown, page).catch(() => r.list) : r.list;
+    if (S.locked || S.df !== df) return;
     df.busy = false;
-    const again = dfTake(df, r.list);
-    setDiffTab(); drawDiffs();
-    if (again) loadDiffs();
+    const again = dfTake(df, list, shown);
+    setDiffTab();
+    if (again) await loadDiffs(); else drawDiffs();
+    if (S.locked || S.df !== df) return;
     toast(tr(take && r.taken ? "Updated from Colibri." : "Kept ours.") + (r.skipped ? " " + tr("{n} skipped: the piece has left stock.", { n: r.skipped }) : ""));
     if (!touchDevice() && $("#df-host")) { const next = $("#df-rows .df-keep") || $("#tab-colibri"); if (next) next.focus(); }
     if (take && r.taken) {
@@ -5356,7 +5712,13 @@ Object.assign(RU, {
   "Waiting for their piece": "Ждут своего изделия",
   "Of which: {list}.": "Из них: {list}.",
   "The file was not checked.": "Файл не проверен.",
-  "The load is not confirmed.": "Загрузка не подтверждена.",
+  "The file was not loaded.": "Файл не загружен.",
+  "Not clear whether the file was loaded.": "Неясно, загрузился ли файл.",
+  "If you choose the file again, the pieces already loaded show “No change”.": "Если выбрать файл снова, уже загруженные изделия будут отмечены «Без изменений».",
+  "The file has more than 2 000 rows. Split it.": "В файле больше 2 000 строк. Разделите его на несколько.",
+  "The file has more than 500 to-order rows. Split it.": "В файле больше 500 строк «Под заказ» и «Снят с заказа». Разделите его на несколько.",
+  "Rows with errors: {n}. Stock has changed since the check: choose the file again.": "Строк с ошибками: {n}. Склад изменился после проверки: выберите файл снова.",
+  "Row {n}: its design is no longer clear. Stock has changed since the check: choose the file again.": "Строка {n}: её модель теперь не определить. Склад изменился после проверки: выберите файл снова.",
   "Could not check the waiting rows.": "Не удалось проверить ожидающие строки.",
   "Could not remove the row.": "Не удалось удалить строку.",
   "Rows with errors: {n}": "Строк с ошибками: {n}",
@@ -5502,6 +5864,12 @@ function uploadRows(sheet) {
   return { rows, missing };
 }
 
+kitFold("imp", 600);
+kitFold("imp-wait", 640);
+kitFold("imp-cols", 640);
+const importPieceName = (r) => [r.brand, r.article].filter((x) => !blank(x)).join(" · ") || "—";
+const importMoney = (n) => fmtMoney(n).replace(/ /g, "\u00a0");
+const importSerial = (r) => el("span", { class: "serial" }, blank(r.serial) ? tr("Serial") + ": —" : r.serial);
 Object.assign(RU, {
   "How to fill the file": "Как заполнить файл",
   "Download the template and fill one row for each piece. Do not rename, move or delete the headings in row 1.": "Скачайте шаблон и заполните по одной строке на каждое изделие. Не переименовывайте, не переставляйте и не удаляйте заголовки в строке 1.",
@@ -5512,7 +5880,7 @@ Object.assign(RU, {
   "Unknown value: leave the cell empty or write TBD. An empty cell changes nothing.": "Значение неизвестно: оставьте ячейку пустой или напишите TBD. Пустая ячейка ничего не меняет.",
   "If any row has an error, nothing is loaded from the file. Correct the rows marked as errors and choose the file again.": "Если хотя бы в одной строке ошибка, из файла не загружается ничего. Исправьте строки, отмеченные как ошибки, и выберите файл снова.",
   "Supplier, contract, invoice, dates, customs declaration, HS code and ИКПУ never overwrite a value already on file: they fill empty fields only, and a different value is shown as a warning.": "Поставщик, договор, инвойс, даты, ГТД, код ТН ВЭД и ИКПУ не заменяют уже записанное значение: заполняются только пустые поля, а расхождение показывается как предупреждение.",
-  "From Colibri's columns we also read four things. {price} ({pc}) sets the shelf price: the dollar price × 12 500, in so'm; on a piece already in Stock it replaces the price, and an empty cell leaves it as it is. {cc} ({ccc}) or {cn} ({cnc}) picks the colour when a piece is created. {size} ({sc}) and {bar} ({bc}) are taken when a piece is created.": "Из колонок Colibri мы также берём четыре значения. {price} ({pc}) задаёт цену на полке: цена в долларах × 12 500, в сумах; у изделия, которое уже есть в Stock, цена заменяется, пустая ячейка её не меняет. {cc} ({ccc}) или {cn} ({cnc}) определяет цвет при создании изделия. {size} ({sc}) и {bar} ({bc}) берутся при создании изделия.",
+  "From Colibri's columns we also read four things. {price} ({pc}) sets the shelf price: the dollar price × 12 500, in so'm; on a piece already in Stock it replaces the price, and an empty cell leaves it as it is. {cc} ({ccc}) or {cn} ({cnc}) picks the colour when a piece is created. {size} ({sc}) and {bar} ({bc}) are taken when a piece is created.": "Из столбцов Colibri мы также берём четыре значения. {price} ({pc}) задаёт цену на полке: цена в долларах × 12 500, в сумах; у изделия, которое уже есть на Складе, цена заменяется, пустая ячейка её не меняет. {cc} ({ccc}) или {cn} ({cnc}) определяет цвет при создании изделия. {size} ({sc}) и {bar} ({bc}) берутся при создании изделия.",
   "Pieces with the same supplier and invoice number go on one arrival document. HS code and ИКПУ are saved for the reference, so they apply to all its pieces.": "Изделия с одним поставщиком и номером инвойса попадают в один документ прихода. Код ТН ВЭД и ИКПУ сохраняются для артикула и действуют для всех его изделий.",
   "Column": "Столбец", "Heading in the file": "Заголовок в файле", "What to write": "Что писать", "Example": "Пример",
   "Customs commodity code (ТН ВЭД): 10 digits, no spaces or dots.": "Код ТН ВЭД: 10 цифр, без пробелов и точек.",
@@ -5577,12 +5945,12 @@ const GUIDE_COLS = {
 function colLetter(i) { let s = ""; for (i += 1; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; }
 const colOf = (heading) => colLetter(UPLOAD_COLIBRI.indexOf(heading));
 function importGuide(im) {
-  const open = typeof im.guide === "boolean" ? im.guide : !im.res;
+  const open = im.guide === true;
   const first = colLetter(UPLOAD_COLIBRI.length), last = colLetter(UPLOAD_COLIBRI.length + UPLOAD_OURS.length - 1);
   const li = (text) => el("li", { text });
-  return el("details", { class: "imp-guide", id: "imp-guide", open: open ? true : null,
+  return el("details", { class: "frame imp-guide", id: "imp-guide", open: open ? true : null,
       ontoggle: (e) => { if (e.target.open !== open) im.guide = e.target.open; } },
-    el("summary", { text: tr("How to fill the file") }),
+    el("summary", null, el("span", { class: "h2", text: tr("How to fill the file") })),
     el("ol", { id: "imp-guide-steps" },
       li(tr("Download the template and fill one row for each piece. Do not rename, move or delete the headings in row 1.")),
       li(tr("Every row needs three cells: {h}. The serial number must be the one on the piece, and must not repeat within a brand. Only a piece in transit and a to-order row may leave it empty.", { h: UPLOAD_REQUIRED.join(", ") })),
@@ -5602,12 +5970,12 @@ function importGuide(im) {
       li(tr("From Colibri's columns we also read four things. {price} ({pc}) sets the shelf price: the dollar price × 12 500, in so'm; on a piece already in Stock it replaces the price, and an empty cell leaves it as it is. {cc} ({ccc}) or {cn} ({cnc}) picks the colour when a piece is created. {size} ({sc}) and {bar} ({bc}) are taken when a piece is created.", {
         price: "Цена продажи, долл", pc: colOf("Цена продажи, долл"), cc: "Код цвета", ccc: colOf("Код цвета"), cn: "Наименование цвета", cnc: colOf("Наименование цвета"),
         size: "Размер", sc: colOf("Размер"), bar: "Штрих Код", bc: colOf("Штрих Код") }))),
-    el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "imp-guide-cols" },
+    el("table", { class: "tbl imp-cols", id: "imp-guide-cols" },
       el("thead", null, el("tr", null, el("th", { scope: "col", text: tr("Column") }), el("th", { scope: "col", text: tr("Heading in the file") }),
         el("th", { scope: "col", text: tr("What to write") }), el("th", { scope: "col", text: tr("Example") }))),
       el("tbody", null, UPLOAD_OURS.map(([h, key], i) => el("tr", null,
-        el("td", { class: "mono", text: colLetter(UPLOAD_COLIBRI.length + i) }), el("td", { text: h }),
-        el("td", { text: tr(GUIDE_COLS[key][0]) }), el("td", { class: "mono", text: GUIDE_COLS[key][1] })))))));
+        el("td", { class: "ic-col", "data-label": tr("Column"), text: colLetter(UPLOAD_COLIBRI.length + i) }), el("th", { scope: "row", text: h }),
+        el("td", { class: "ic-what", "data-label": tr("What to write"), text: tr(GUIDE_COLS[key][0]) }), el("td", { class: "ic-ex", "data-label": tr("Example"), text: GUIDE_COLS[key][1] }))))));
 }
 
 function renderImport(main) {
@@ -5616,31 +5984,49 @@ function renderImport(main) {
     el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Upload file for new arrivals") }),
       el("div", { class: "aside" },
         el("button", { type: "button", class: "btn", id: "imp-template", onclick: downloadTemplate, text: tr("Download the template") }),
-        el("label", { class: "btn primary", id: "imp-pick-label", for: "imp-file", text: tr("Choose a file") }),
-        el("input", { type: "file", id: "imp-file", class: "visually-hidden", accept: ".xlsx", onchange: (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importFile(f); } }))),
-    el("p", { class: "small", id: "imp-help", text: tr("The Colibri upload template (columns A–AK, unchanged) with our columns added from AL. Unknown values: leave empty or write TBD.") }),
-    importGuide(im));
-  if (im.waiting > 0 && !im.res) {
-    const rows = im.waitingRows || [];
-    sec.append(el("div", { class: "notice imp-waiting", id: "imp-waiting" },
-      el("p", {}, el("strong", { text: tr("Rows from earlier files waiting for their pieces: {n}", { n: im.waiting }) }), " ",
-        el("button", { type: "button", class: "btn", id: "imp-check", onclick: importCheckPending, text: tr("Check now") })),
-      el("p", { class: "small", text: tr("A row waits until its piece is in Stock (it arrives from Colibri). Remove a row that was loaded by mistake.") }),
-      rows.length ? el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "imp-waiting-rows" },
-        el("thead", null, el("tr", null, ["Brand", "Serial", "Reference", "File", "Loaded"].map((h) => el("th", { scope: "col", text: tr(h) })), el("th", { scope: "col" }, el("span", { class: "sr-only", text: tr("Remove") })))),
-        el("tbody", null, rows.map((r) => el("tr", null,
-          el("td", { text: blank(r.brand) ? "—" : r.brand }), el("td", { class: "mono", text: blank(r.serial) ? "—" : r.serial }),
-          el("td", { class: "mono", text: blank(r.article) ? "—" : r.article }), el("td", { text: blank(r.file_name) ? "—" : r.file_name }),
-          el("td", { text: [fmtDate(r.created_at), r.actor].filter((x) => !blank(x)).join(" · ") }),
-          el("td", { class: "r" }, el("button", { type: "button", class: "btn imp-remove", onclick: () => importRemoveWaiting(r), text: tr("Remove") }))))))) : null));
-  }
+        el("span", { class: "imp-pick" },
+          el("input", { type: "file", id: "imp-file", accept: ".xlsx", onchange: (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importFile(f); } }),
+          el("label", { class: "btn primary", id: "imp-pick-label", for: "imp-file", text: tr("Choose a file") })))),
+    el("p", { class: "small", id: "imp-help", text: tr("The Colibri upload template (columns A–AK, unchanged) with our columns added from AL. Unknown values: leave empty or write TBD.") }));
   if (im.busy) sec.append(el("p", { class: "small", id: "imp-busy", role: "status", text: tr(im.busy) }));
   if (im.err) sec.append(errorPanel(tr(im.errHead), im.err, null, { id: "imp-err" }));
   if (im.done) sec.append(el("p", { class: "notice", role: "status", id: "imp-done", text: im.done }));
-  if (im.res) sec.append(...importPreview(im).filter(Boolean));
+  if (im.waiting > 0 && !im.res) {
+    const rows = im.waitingRows || [];
+    sec.append(el("section", { class: "frame imp-waiting", id: "imp-waiting", "aria-labelledby": "imp-waiting-h" },
+      el("div", { class: "phead" }, el("h2", { class: "h2", id: "imp-waiting-h", text: tr("Rows from earlier files waiting for their pieces: {n}", { n: im.waiting }) }),
+        el("button", { type: "button", class: "btn", id: "imp-check", onclick: importCheckPending, text: tr("Check now") })),
+      el("p", { class: "small", text: tr("A row waits until its piece is in Stock (it arrives from Colibri). Remove a row that was loaded by mistake.") }),
+      rows.length ? el("table", { class: "tbl imp-wait", id: "imp-waiting-rows" },
+        el("thead", null, el("tr", null, ["Piece", "File", "Loaded"].map((h) => el("th", { scope: "col", text: tr(h) })), el("th", { scope: "col" }, el("span", { class: "sr-only", text: tr("Remove") })))),
+        el("tbody", null, rows.map((r) => el("tr", null,
+          el("th", { scope: "row" }, el("span", { class: "item", text: importPieceName(r) }), el("span", { class: "small" }, importSerial(r))),
+          el("td", { class: "iw-file", "data-label": tr("File"), text: blank(r.file_name) ? "—" : r.file_name }),
+          el("td", { class: "iw-when", "data-label": tr("Loaded") }, el("span", null, el("span", { class: "num", text: fmtDate(r.created_at) }), blank(r.actor) ? null : " · " + r.actor)),
+          el("td", { class: "act" }, el("button", { type: "button", class: "btn imp-remove", onclick: () => importRemoveWaiting(r), text: tr("Remove"),
+            "aria-label": tr("Remove") + ": " + [importPieceName(r), r.serial].filter((x) => !blank(x)).join(" · ") })))))) : null));
+  }
+  sec.append(importGuide(im));
+  if (im.res) sec.append(importPreview(im));
   main.append(sec);
 }
-function importRedraw() { if (route().name === "import" && !S.locked) renderAll(); }
+function importRedraw() {
+  if (route().name !== "import" || S.locked) return;
+  const a = document.activeElement, id = a && a.id, here = !!(a && a.closest("#screen-import"));
+  renderAll();
+  if (!id && !here) return;
+  const same = id ? document.getElementById(id) : null, n = same && !same.disabled ? same : here ? $("#imp-file") : null;
+  if (n) n.focus({ preventScroll: true });
+}
+function importLoadFailed(e) {
+  if (e.status >= 400 && !blank(e.raw)) {
+    const rows = /^The file has (\d+) row\(s\) with errors\./.exec(e.raw), design = /^Row (\d+): the design the preview found/.exec(e.raw);
+    return { errHead: "The file was not loaded.", err: rows ? tr("Rows with errors: {n}. Stock has changed since the check: choose the file again.", { n: rows[1] })
+      : design ? tr("Row {n}: its design is no longer clear. Stock has changed since the check: choose the file again.", { n: design[1] }) : e.message };
+  }
+  return { errHead: "Not clear whether the file was loaded.", err: (e.status === undefined ? tr("The server did not answer. Try again.") : e.message) + " "
+    + tr("If you choose the file again, the pieces already loaded show “No change”.") };
+}
 
 async function importFile(file) {
   const im = S.imp;
@@ -5709,7 +6095,7 @@ async function importApply() {
     if (res.waiting > 0) importRefreshWaiting();
   } catch (e) {
     if (S.imp !== im || im.seq !== seq) return;
-    Object.assign(im, { busy: null, err: e.message, errHead: "The load is not confirmed." });
+    Object.assign(im, { busy: null }, importLoadFailed(e));
   }
   importRedraw();
 }
@@ -5805,17 +6191,17 @@ function importChangeWords(c) {
   if (c.hs_code) out.push(tr("HS code"));
   if (c.ikpu) out.push("ИКПУ");
   if (c.details > 0) out.push(tr("item details"));
-  return out.join(" · ");
+  return out.join("\u00a0· ");
 }
 function importPreview(im) {
   const s = im.res.summary;
   const card = (id, label, n, cls) => el("div", { class: "imp-card" + (cls ? " " + cls : ""), id: "imp-n-" + id },
-    el("span", { class: "lbl", text: tr(label) }), el("span", { class: "tc-n num", text: String(n) }));
+    el("span", { class: "lbl", text: tr(label) }), el("span", { class: "tc-n keynum", text: String(n) }));
   const nCreate = s.create || 0, toLoad = importToLoad(s);
   const rowText = (r) => {
     if (r.status === "error") return (r.errors || []).map((e) => (IMPORT_ERR[e.code] ? IMPORT_ERR[e.code](e) : e.code));
     const warn = (r.warnings || []).map((w) => (IMPORT_WARN[w.code] ? IMPORT_WARN[w.code](w) : w.code));
-    if (r.status === "order") return [blank(r.order_price_uzs) ? tr("Price on request") : tr("Order price {p}.", { p: fmtMoney(r.order_price_uzs) }),
+    if (r.status === "order") return [blank(r.order_price_uzs) ? tr("Price on request") : tr("Order price {p}.", { p: importMoney(r.order_price_uzs) }),
       blank(r.order_sizes) ? null : tr("Sizes to order: {s}", { s: r.order_sizes }),
       r.new_design ? tr("The design will be created in the Catalogue, not marked new.") : null,
       r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null];
@@ -5825,30 +6211,31 @@ function importPreview(im) {
       r.serial_pending ? tr("No serial number yet: it gets a temporary number until it arrives.") : null,
       r.new_design ? tr("The design will be created in the Catalogue, marked new.") : null,
       r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null,
-      blank(r.price_uzs) ? tr("No retail price in the file.") : tr("Retail price {p}.", { p: fmtUZS(r.price_uzs) })];
-    const priced = r.price ? [tr("Retail price {a} → {b}.", { a: blank(r.price.old) ? "—" : fmtUZS(r.price.old), b: fmtUZS(r.price.new) })] : [];
+      blank(r.price_uzs) ? tr("No retail price in the file.") : tr("Retail price {p}.", { p: importMoney(r.price_uzs) })];
+    const priced = r.price ? [tr("Retail price {a} → {b}.", { a: blank(r.price.old) ? "—" : fmtUZS(r.price.old).replace(/ /g, "\u00a0"), b: importMoney(r.price.new) })] : [];
     if (r.status === "same") return [tr("Already on file.")].concat(warn);
     return (r.arrives ? [tr("Arrived: the piece moves to In stock.")] : []).concat(priced, [importChangeWords(r.changes)], warn);
   };
   const STATUS = { create: ["New piece", "info"], update: ["Will update", "info"], same: ["No change", "done"], pending: ["Waiting for the piece", "line"], order: ["To order", "info"], order_off: ["Off order", "line"], error: ["Error", "alert"] };
-  return [
-    el("p", { class: "small", id: "imp-file-name", text: tr("File: {f}", { f: im.file }) }),
-    el("div", { class: "totals", id: "imp-summary" }, nCreate ? card("create", "New pieces", nCreate) : null, card("update", "Will update", s.update), card("same", "No change", s.same),
+  const piece = (r) => { const inside = [el("span", { class: "item", text: importPieceName(r) }), " ", el("span", { class: "small" }, importSerial(r))];
+    return r.piece_id ? el("button", { type: "button", class: "imp-piece", "data-piece": r.piece_id, onclick: () => openPiece(r.piece_id) }, inside) : el("span", { class: "imp-piece" }, inside); };
+  return el("section", { class: "frame", id: "imp-preview", "aria-labelledby": "imp-file-name" },
+    el("h2", { class: "h2", id: "imp-file-name", text: tr("File: {f}", { f: im.file }) }),
+    el("div", { class: "imp-summary", id: "imp-summary" }, nCreate ? card("create", "New pieces", nCreate) : null, card("update", "Will update", s.update), card("same", "No change", s.same),
       card("pending", "Waiting for the piece", s.pending), card("error", "Errors", s.error, s.error ? "bad" : "")),
     importSummaryLine(s) ? el("p", { class: "small", id: "imp-summary-line", text: importSummaryLine(s) }) : null,
     s.error ? errorPanel(tr("Rows with errors: {n}", { n: s.error }), tr("Fix the rows with errors and upload the file again. Nothing is loaded while a row is in error."), null, { id: "imp-blocked" })
       : toLoad === 0 ? el("p", { class: "notice", id: "imp-nothing", text: tr("Nothing to load: every row is already on file.") })
       : el("div", { class: "imp-actions" }, el("button", { type: "button", class: "btn primary", id: "imp-apply", disabled: im.busy ? true : null, onclick: importApply,
           text: tr("Load {n} rows", { n: toLoad }) })),
-    el("div", { class: "tbl-wrap" }, el("table", { class: "tbl imp", id: "imp-rows" },
-      el("thead", {}, el("tr", {}, [tr("Row"), tr("Serial"), tr("Brand"), tr("Reference"), tr("Result")].map((h) => el("th", { scope: "col", text: h })))),
+    el("table", { class: "tbl imp", id: "imp-rows" },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col", class: "imp-n", text: tr("Row") }), el("th", { scope: "col", class: "imp-p", text: tr("Piece") }), el("th", { scope: "col", text: tr("Result") }))),
       el("tbody", {}, im.res.rows.map((r) => el("tr", { class: "imp-" + r.status, "data-row": r.row },
-        el("td", { class: "num", text: String(r.row) }),
-        el("td", { class: "serial" }, r.piece_id ? el("button", { type: "button", class: "linklike", "data-piece": r.piece_id, onclick: () => openPiece(r.piece_id), text: r.serial || "—" }) : el("span", { text: r.serial || "—" })),
-        el("td", { text: r.brand || "—" }), el("td", { text: r.article || "—" }),
+        el("td", { class: "imp-n num", "data-label": tr("Row"), text: String(r.row) }),
+        el("th", { scope: "row", class: "imp-p" }, piece(r)),
         el("td", { class: "imp-res" }, el("span", { class: "tag " + STATUS[r.status][1], text: tr(STATUS[r.status][0]) }),
-          (r.status === "create" || r.status === "order") && r.new_design ? el("span", { class: "tag info imp-new-design", text: tr("New design") }) : null,
-          rowText(r).filter(Boolean).map((t) => el("span", { class: "imp-msg", text: t }))))))))];
+          (r.status === "create" || r.status === "order") && r.new_design ? [" ", el("span", { class: "tag info imp-new-design", text: tr("New design") })] : null,
+          rowText(r).filter(Boolean).map((t) => el("span", { class: "imp-msg", text: t }))))))));
 }
 
 function renderAll() {
