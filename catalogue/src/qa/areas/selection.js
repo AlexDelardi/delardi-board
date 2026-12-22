@@ -1,6 +1,6 @@
 // The selection: the page, discounts, a list by link, undo, a phone.
 //   node qa/test.js selection
-const { openMenu, ok, open, unlock, handedOver, gated, count, settle, setLangUI, PAGE, API, total, MODELS, menuSwitch, selCount, clientBar, leaveClient } = require("../page");
+const { openMenu, ok, open, unlock, handedOver, gated, count, settle, setLangUI, PAGE, API, total, shipped, setHeld, MODELS, menuSwitch, selCount, clientBar, leaveClient } = require("../page");
 
 module.exports = async (browser) => {
   // ------------------------------------------------------------ the selection
@@ -570,6 +570,66 @@ module.exports = async (browser) => {
     ok(await page.evaluate((want) => S.cart.map((x) => x.m).join() === want, P.join()) && (await page.textContent(".kit-undo")) === "Отменено.", "390: Undo by a tap puts the piece back", await page.textContent(".kit-undo"));
     ok(errors.length === 0, "390 undo: no script errors", errors);
     await ctx.close();
+  }
+  // client view of the selection: nothing of the staff's on the client's screen, in every state (the same reading as
+  // areas/client.js: the page's text and every attribute but a photo's address); the message and the PDF keep brand and reference
+  {
+    setHeld("new");
+    const { ctx, page, errors } = await open(browser);
+    await ctx.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+    await unlock(page);
+    const ring = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock), gone = MODELS.find((m) => /^Q/.test(m.model_id) && !m.in_stock && !m.qty_transit && !m.colours && !m.to_order);
+    const cart = [{ m: ring.model_id, v: ring.colours[0].variant_id }, ...[shipped.model_id, "ZZ0001", "ZZ0002", "ZZ0003", gone.model_id, "HD0001", "HD0002", "HD0003", "HD0004", "NOPE-1"].map((m) => ({ m, v: null }))];
+    const RULES = {
+      brand: new RegExp([...new Set(MODELS.map((m) => m.brand))].join("|"), "i"), reference: /\b(Q-?\d+|ZZ\d{4}|NV\d{4}|HD\d{4}|NOPE-1|SN\w+|TR[A-Z]+\d+)\b/,
+      reason: /damaged|reserved|booked out|sold out|повреждено|резерв|выдано|нет в наличии|не в продаже/i,
+      internal: /TBC|уточняется|colibri|\bref\b|арт\.|discount, %|скидка, %|passcode|код доступа|copy the link|скопировать ссылку|clear the|очистить|colleague|коллег|yours is|к моей подборке/i,
+    };
+    const read = () => page.evaluate(() => [...document.querySelectorAll("#app, #app *")].flatMap((n) => [...n.attributes].filter((a) => a.name !== "src" && a.name !== "class").map((a) => a.value)
+      .concat([...n.childNodes].filter((c) => c.nodeType === 3).map((c) => c.data))).concat(document.title, [...document.querySelectorAll("#toast, #layer, #print")].map((n) => n.textContent)).join("\n"));
+    const found = (t) => Object.entries(RULES).filter(([, re]) => re.test(t)).map(([k, re]) => k + ": " + t.match(re)[0]);
+    const loaded = (n) => page.waitForFunction((x) => document.querySelectorAll(".sel-row").length === x && !document.querySelector(".sel-row .skel"), n);
+    await page.evaluate((c) => localStorage.setItem("cat_cart", JSON.stringify(c)), cart);
+    await page.goto(PAGE + "#/selection"); await page.reload(); await loaded(cart.length);
+    const staff = found(await read()).map((x) => x.split(":")[0]);
+    ok(["brand", "reference", "reason", "internal"].every((k) => staff.includes(k)), "client selection: the same reading finds every kind on the staff's page", staff);
+    const figures = () => page.evaluate(() => [...document.querySelectorAll(".sel-price, #sel-sums")].map((n) => n.textContent).join("|"));
+    await page.fill("#sel-list .sel-row >> nth=0 >> .sel-disc input", "7.5");
+    const own = await figures();
+    const copied = async () => { await page.click(".sel-actions .btn >> nth=1"); await settle(page); return page.evaluate(() => navigator.clipboard.readText()).catch(() => null); };
+    const msg = await copied();
+    await menuSwitch(page, "Show to a client"); await loaded(cart.length);
+    ok(await figures() === own && own.includes("−7.5%"), "client selection: the prices, the discount and the total are the staff's own", [own, await figures()]);
+    if (msg !== null) ok(await copied() === msg && msg.includes(ring.brand) && msg.includes("Ref. " + ring.colours[0].variant_id), "client selection: the message is the same as the staff's, with the brand and the reference", msg);
+    await page.click(".sel-actions .btn.primary"); await page.waitForFunction(() => S.selSheet && S.selSheet.pdfText);
+    const pdf = await page.evaluate(() => S.selSheet.pdfText.join("|"));
+    ok(pdf.includes(ring.brand.toUpperCase()) && pdf.includes("Ref. " + ring.colours[0].variant_id), "client selection: the PDF keeps the brand and the reference", pdf);
+    await page.click(".sel-sheet header .btn"); await page.waitForTimeout(3300);   // the toast is gone
+    for (const l of ["en", "ru"]) {
+      await page.evaluate((x) => setLang(x), l); await loaded(cart.length);
+      ok(!found(await read()).length, `client selection, ${l}: no brand, reference, reason or internal word`, found(await read()));
+      ok(await count(page, ".sel-list a, .sel-list [href]") === 0 && await count(page, ".sel-remove") === cart.length, `client selection, ${l}: no address on a line; Remove stays`);
+      ok(await page.$$eval(".sel-row:not(.gone) .nm", (ns) => ns.every((n) => n.textContent.trim())), `client selection, ${l}: every line has a name`);
+      ok(await count(page, ".sel-row.out") === 1 && await count(page, ".sel-row.out .stock") === 0, `client selection, ${l}: a sold-out design carries no word`);
+    }
+    // a name and a collection that say the brand or a reference lose it, on the page only
+    const named = await page.evaluate(([id, ref]) => {
+      const d = S.cartData[id].data, v = d.variants.find((x) => x.variant_id === ref);
+      v.attributes.model_name = { value: d.model.brand + " — Étoile Йод " + ref, flag: "confirmed" }; d.model.collection = d.model.brand + " One"; render();
+      return { title: document.querySelector(".sel-row .nm").textContent, kind: document.querySelector(".sel-row .mat").textContent, own: selLine(S.cart[0]).title };
+    }, [ring.model_id, ring.colours[0].variant_id]);
+    ok(named.title === "Étoile Йод" && named.kind === "Кольцо" && named.own.startsWith(ring.brand) && !found(await read()).length, "client selection: a name that says the brand loses it on the page, not on the sheet", [named, found(await read())]);
+    // a line opens its design; a colleague's list and an empty one say nothing of the staff's either
+    await page.click(".sel-row .nm >> nth=1"); await page.waitForSelector(".mp-top");
+    ok((await page.evaluate(() => S.model.id)) === shipped.model_id, "client selection: a line opens its design");
+    await page.goto(PAGE + "#/selection?p=" + ring.model_id + "&p=NOPE-1"); await page.reload(); await loaded(2);
+    ok(!found(await read()).length && await count(page, ".sel-actions .btn") === 2, "client selection: a list that came by link, clean too", found(await read()));
+    await page.evaluate(() => { S.cart = []; cartSave(); location.hash = "#/selection"; }); await page.waitForSelector(".sel-empty");
+    ok(!found(await read()).length && await count(page, ".sel-empty .btn") === 1, "client selection: an empty one", found(await read()));
+    await leaveClient(page);
+    ok(errors.length === 0, "client selection: no script errors", errors);
+    await ctx.close();
+    setHeld(false);
   }
   // the selection on a phone and an iPad
   for (const [w, h] of [[390, 780], [820, 1180]]) {

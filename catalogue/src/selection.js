@@ -7,7 +7,10 @@
    as a link.
 
    What it shows is what a client may see: the piece, its material, stones,
-   size and price. No stock counts, no serial numbers, no TBC marks.
+   size and price. No stock counts, no serial numbers, no TBC marks. In client
+   view the page itself also leaves out the brand, the reference and "Sold out"
+   (guideline v4, section 3); the sheet and the message keep the brand and the
+   reference, whoever makes them.
 
    On the device it keeps model and colour references only, like "opened
    recently": never a name, a price or anything about the client. The "prepared
@@ -230,6 +233,7 @@ function selLine(it) {
     it, m, v,
     brand: m.brand,
     title: (A.model_name && A.model_name.value) || modelTitle(m),
+    variants,
     kind: [m.collection, typeName(m.retail_category)].filter(Boolean).join(" · "),
     ref: it.v ? v.variant_id : m.article,
     material: gold && it.v ? nm(METAL_NAMES, gold + "_gold") : cardMaterial(m),
@@ -242,6 +246,13 @@ function selLine(it) {
     photoBig: photo ? photoUrl(photo.path_full || photo.path_thumb) : null,
     href: "#/model/" + encodeURIComponent(m.model_id) + (it.v ? "?v=" + encodeURIComponent(it.v) : ""),
   };
+}
+// The same line as the page shows it. In client view a name loses the brand and the reference, and a text that carries them
+// is left out (model.js forClient, nameShown). The sheet and the message are made from selLine itself, not from this.
+function selShown(L) {
+  if (!S.client) return L;
+  const may = (t) => forClient(t, L.m, L.variants);
+  return { ...L, title: nameShown(L.title, L.m, L.variants), kind: [may(L.m.collection), typeName(L.m.retail_category)].filter(Boolean).join(" · "), material: may(L.material), stones: may(L.stones), size: may(L.size) };
 }
 // A discount per piece, typed on the selection. In memory only: gone at a lock, never on the device, never in a link.
 S.cartDisc = {};
@@ -279,10 +290,10 @@ function renderSelection() {
   const shared = fromLink.length > 0;
   const items = shared ? fromLink : S.cart;
   const head = [crumbs([{ text: tr("Home"), href: "#/" }, { text: tr("Selection") }]),
-    el("h1", { class: "page", text: shared ? tr("A colleague's selection") : tr("Your selection") })];
+    el("h1", { class: "page", text: shared && !S.client ? tr("A colleague's selection") : tr("Your selection") })];
   if (!items.length) {
     return [...head, el("div", { class: "empty sel-empty" }, [el("div", { class: "serif", text: tr("The selection is empty.") }),
-      el("div", { text: tr("Tick pieces on the cards or on a model page, and they gather here: to show side by side, to share as a PDF, or to send as a message.") }),
+      S.client ? null : el("div", { text: tr("Tick pieces on the cards or on a model page, and they gather here: to show side by side, to share as a PDF, or to send as a message.") }),
       el("p", {}, [el("a", { class: "btn primary", href: listHash({ availability: "boutique" }), text: tr("Browse the catalogue") })])])];
   }
   loadSelection(items);
@@ -290,30 +301,34 @@ function renderSelection() {
   const ready = lines.every((L) => !L.loading);
   const showPrices = !S.hide;
   const tot = selTotal(lines);
-  const row = (L) => {
+  // the way to the design: a link for staff; in client view a button, because the address is the reference
+  const opens = (cls, L, kids, label) => (S.client ? el("button", { class: cls, type: "button", "aria-label": label || null, onclick: () => go(L.href) }, kids) : el("a", { class: cls, href: L.href, "aria-label": label || null }, kids));
+  const row = (line, i) => {
+    const L = line.loading || line.error ? line : selShown(line);
     if (L.loading) return el("div", { class: "sel-row" }, [el("div", { class: "skel" })]);
     const remove = shared ? null : el("button", { class: "btn sel-remove", type: "button", "aria-label": tr("Remove") + (L.title ? ": " + L.title : ""),
       onclick: () => cartRemoveAt(cartIndex(L.it.m, L.it.v)) }, [tr("Remove")]);
     if (L.error) return el("div", { class: "sel-row gone" }, [el("div", { class: "sel-ph" }, []),
-      el("div", { class: "sel-main" }, [el("div", { class: "ref", text: tr("Ref.") + " " + (L.it.v || L.it.m) }), el("div", { class: "sel-note", text: L.error })]),
+      el("div", { class: "sel-main" }, [S.client ? null : el("div", { class: "ref", text: tr("Ref.") + " " + (L.it.v || L.it.m) }), el("div", { class: "sel-note", text: L.error })]),
       el("div", { class: "sel-side" }, [L.again ? el("button", { class: "btn sel-again", type: "button", onclick: selRetry }, [tr("Try again")]) : null, remove])]);
     const spec = (label, value) => (value ? el("div", { class: "sel-spec" }, [el("dt", { text: label }), el("dd", { text: value })]) : null);
     return el("div", { class: "sel-row" + (L.state === "out" ? " out" : "") }, [
-      el("a", { class: "sel-ph" + (L.photo ? " photo" : ""), href: L.href, "aria-label": L.title }, [L.photo ? el("img", { src: L.photo, alt: L.title, loading: "lazy" }) : tr("Photo coming soon")]),
+      opens("sel-ph" + (L.photo ? " photo" : ""), L, [L.photo ? el("img", { src: L.photo, alt: "", loading: "lazy" }) : tr("Photo coming soon")], L.title),
       el("div", { class: "sel-main" }, [
-        el("div", { class: "brandname", text: L.brand }),
-        el("a", { class: "nm", href: L.href, text: L.title }),
+        S.client ? null : el("div", { class: "brandname", text: L.brand }),
+        opens("nm", L, [L.title]),
         el("div", { class: "mat", text: L.kind }),
-        el("div", { class: "ref", text: tr("Ref.") + " " + L.ref }),
+        S.client ? null : el("div", { class: "ref", text: tr("Ref.") + " " + L.ref }),
         el("dl", { class: "sel-specs" }, [spec(tr("Material"), L.material), spec(tr("Stones"), L.stones), spec(L.sizeLabel, L.size)]),
       ]),
       el("div", { class: "sel-side" }, [
-        el("div", { class: "sel-price", "data-k": discKey(L.it) }, selPriceKids(L, showPrices)),
+        el("div", { class: "sel-price", "data-i": String(i) }, selPriceKids(L, showPrices)),
         showPrices && !S.client && L.lo != null ? el("label", { class: "sel-disc" }, [el("span", { text: tr("Discount, %") }),
           el("input", { type: "text", inputmode: "decimal", maxlength: "5", autocomplete: "off", placeholder: "0", "aria-label": tr("Discount on {t}, %", { t: L.title }),
             value: discOf(L) ? String(discOf(L)) : "",
             oninput: (e) => { const d = parseDisc(e.target.value); if (d) S.cartDisc[discKey(L.it)] = d; else delete S.cartDisc[discKey(L.it)]; selFigures(lines, showPrices); } })]) : null,
-        stockWord(L.state),
+        // the client is not told "Sold out": the faded photo is all that differs, as on the design page
+        S.client && L.state === "out" ? null : stockWord(L.state),
         remove,
       ]),
     ]);
@@ -338,11 +353,12 @@ function renderSelection() {
   const actions = el("div", { class: "sel-actions" }, [
     act(tr("PDF for the client"), ["M7 8V4h10v4", "M7 17H5v-7h14v7h-2", "M8 14h8v6H8z"], () => openSheetOptions(lines), "primary"),
     act(tr("Copy as a message"), ["M4 5h16v11H9l-5 4z"], () => copyText(selMessage(lines, showPrices), tr("Copied. Paste it into Telegram or WhatsApp."))),
-    act(tr("Copy the link"), ["M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1", "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"],
+    // the link opens with a passcode, and what follows it is the staff's: none of it is for the client's eyes
+    S.client ? null : act(tr("Copy the link"), ["M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1", "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"],
       () => copyText(location.href.split("#")[0] + selectionHash(items), tr("Link copied. It opens for anyone with a catalogue passcode."))),
     S.client ? null : el("button", { class: "btn", type: "button", onclick: () => setClient(true) }, [svg(ICON.person), tr("Show to a client")]),
     el("span", { class: "spacer" }),
-    shared ? el("button", { class: "btn", type: "button", onclick: () => {
+    S.client ? null : shared ? el("button", { class: "btn", type: "button", onclick: () => {
         // it becomes one's own list, at list prices: discounts typed on either list do not carry over
         // (and a piece taken out of the old list a moment ago has no place in this one: its Undo ends)
         kitUndoClear();
@@ -350,7 +366,7 @@ function renderSelection() {
       } }, [tr("Keep as my selection")])
       : el("button", { class: "linkbtn", type: "button", onclick: cartClear }, [tr("Clear the selection")]),
   ]);
-  const note = shared ? el("p", { class: "page-sub" }, [tr("This list came by link. Yours is untouched."), " ", el("a", { class: "sel-back", href: "#/selection", text: tr("Back to my selection") })]) : null;
+  const note = shared && !S.client ? el("p", { class: "page-sub" }, [tr("This list came by link. Yours is untouched."), " ", el("a", { class: "sel-back", href: "#/selection", text: tr("Back to my selection") })]) : null;
   return [...head, note, actions, el("div", { class: "sel-list", id: "sel-list" }, lines.map(row)), total];
 }
 
@@ -371,9 +387,9 @@ function selSums(lines, showPrices) {
 }
 // A discount is typed into a box that must keep the cursor, so the figures are redrawn in place, not the page.
 function selFigures(lines, showPrices) {
-  for (const L of lines) {
+  for (const [i, L] of lines.entries()) {
     if (L.loading || L.error) continue;
-    const host = [...document.querySelectorAll("#sel-list .sel-price")].find((n) => n.getAttribute("data-k") === discKey(L.it));
+    const host = $('#sel-list .sel-price[data-i="' + i + '"]');
     if (host) host.replaceChildren(...selPriceKids(L, showPrices));
   }
   const sums = $("#sel-sums"); if (sums) sums.replaceChildren(...selSums(lines, showPrices));
