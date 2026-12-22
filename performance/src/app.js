@@ -515,7 +515,7 @@ function monthPicker() {
   const months = [];
   for (let m = S.span.last; m >= S.span.first; m = addMonths(m, -1)) months.push(m);
   const sel = el("select", { id: "month-select", "aria-label": tr("Month"), onchange: () => setMonth(sel.value) },
-    months.map((m) => el("option", { value: m, selected: m === S.month ? true : null, text: monthName(m, isPhone() && route().name === "brands") })));   // beside the period switch a phone has room for the short name
+    months.map((m) => el("option", { value: m, selected: m === S.month ? true : null, text: monthName(m, route().name === "brands") })));   // beside the Month/Year switch there is room for the short name only; the screen's title has it in full
   return el("div", { class: "month-picker" },
     el("button", { type: "button", class: "btn", id: "month-prev", "aria-label": tr("Previous month"), disabled: S.month <= S.span.first ? true : null,
       onclick: () => setMonth(addMonths(S.month, -1)), text: "‹" }),

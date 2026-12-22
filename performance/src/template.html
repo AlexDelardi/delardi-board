@@ -56,6 +56,14 @@ main { padding: 24px 24px 96px; }
 .month-picker { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
 .month-picker .btn { min-height: var(--tap); min-width: var(--tap); padding: 0; font-size: 20px; line-height: 1; }
 .month-picker select { min-height: var(--tap); }
+/* the iPad on its side: seven tabs in Russian, the Month/Year switch and the picker (Brands) stay on one line, so the bar
+   does not scroll away on that screen alone; every control keeps its 44 px */
+@media (min-width: 600px) and (max-width: 1151px) {
+  .kit-tabs { column-gap: 14px; }
+  .kit-tabs #brand-mode { margin-right: 0; }
+  .kit-tabs #brand-mode .btn { padding: 0 10px; }
+  .kit-tabs .month-picker select { padding-left: 8px; padding-right: 4px; }
+}
 /* headline: three figures */
 .hl-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .hl { display: flex; flex-direction: column; gap: 2px; padding: 16px; background: var(--card); min-width: 0; }

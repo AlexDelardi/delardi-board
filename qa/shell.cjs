@@ -630,6 +630,57 @@ async function main() {
     await m.ctx.close();
   });
 
+  await group("pinning after the keyboard", async () => {
+    const wait = (page, ms) => page.waitForTimeout(ms);
+    let { ctx, page, errors } = await open(browser, "lang=en", { width: 1024, height: 768, touch: true });
+    await long(page);
+    await page.focus("#zz-5");
+    await page.setViewportSize({ width: 1024, height: 400 }); await frames(page); await at(page, 400);
+    // another field: still typing
+    await page.focus("#zz-6"); await wait(page, 800);
+    check("after a field: going to another field changes nothing", stays(await at(page)));
+    // the window really is lower: once the field is left, it counts after half a second, with no redraw and no resize
+    await page.evaluate(() => document.activeElement.blur()); await wait(page, 200);
+    check("after a field: not at once", stays(await at(page)));
+    await wait(page, 700);
+    let g = await at(page);
+    check("after a field: a window made lower meanwhile is measured half a second later", goes(g) && g.y === 400, g);
+    // the keyboard closes in steps: the bar must not go for a moment
+    await page.setViewportSize({ width: 1024, height: 768 }); await frames(page);
+    await page.focus("#zz-7"); await page.setViewportSize({ width: 1024, height: 380 }); await frames(page);
+    await page.evaluate(() => { window.__flips = 0; new MutationObserver(() => window.__flips++).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] }); document.activeElement.blur(); });
+    for (const h of [440, 480, 520, 768]) { await page.setViewportSize({ width: 1024, height: h }); await wait(page, 200); }
+    await wait(page, 700);
+    check("after a field: the keyboard closing in steps never moves the bar", stays(await at(page)) && (await page.evaluate(() => window.__flips)) === 0, await page.evaluate(() => window.__flips));
+    // the field goes with a redraw (no focusout in some browsers): the lower window is found all the same
+    await page.focus("#zz-8"); await page.setViewportSize({ width: 1024, height: 400 }); await frames(page);
+    await page.evaluate(() => { document.activeElement.remove(); demo.render(); }); await wait(page, 900);
+    check("after a field: a field that a redraw took away counts as left", goes(await at(page, 400)));
+    // one timer at a time, and none left when it is quiet
+    const t = await page.evaluate(async () => {
+      const live = new Set(), S = window.setTimeout, C = window.clearTimeout; let most = 0;
+      window.setTimeout = (f, ms) => { if (ms !== 500) return S(f, ms); const id = S(() => { live.delete(id); f(); }, ms); live.add(id); most = Math.max(most, live.size); return id; };
+      window.clearTimeout = (id) => { live.delete(id); C(id); };
+      for (let i = 10; i < 30; i++) { document.querySelector("#zz-" + i).focus({ preventScroll: true }); document.activeElement.blur(); }
+      await new Promise((r) => S(r, 800)); window.setTimeout = S; window.clearTimeout = C; return [most, live.size];
+    });
+    check("after a field: twenty fields, one timer at a time and none left", t[0] === 1 && t[1] === 0, t);
+    check("after a field: no script error", errors.length === 0, errors);
+    await ctx.close();
+    // two fingers: a window made lower while the page is zoomed in is measured when the zoom ends
+    ({ ctx, page, errors } = await open(browser, "lang=en", { width: 1024, height: 768, touch: true }));
+    await long(page); await at(page, 400);
+    const cdp = await ctx.newCDPSession(page), zoom = (f) => cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: f });
+    await zoom(2); await frames(page);
+    const z = await page.evaluate(() => visualViewport.scale);
+    await page.setViewportSize({ width: 1024, height: 400 }); await wait(page, 700);
+    const during = await page.evaluate(() => [visualViewport.scale, document.documentElement.classList.contains("kit-bar-goes")]);
+    await zoom(1); await wait(page, 900);
+    const after = await page.evaluate(() => [visualViewport.scale, document.documentElement.classList.contains("kit-bar-goes")]);
+    check("after a zoom: nothing changes while zoomed in, the lower window counts when the zoom ends", z === 2 && during[0] > 1 && !during[1] && after[0] === 1 && after[1], { z, during, after });
+    await ctx.close();
+  });
+
   await group("pinning focus", async () => {
     for (const [w, h] of [[390, 844], [768, 1024], [768, 500]]) {
       const { ctx, page } = await open(browser, "lang=en", { width: w, height: h });

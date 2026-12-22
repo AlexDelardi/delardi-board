@@ -399,31 +399,39 @@ const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function redrawHeader() {
   const h = document.querySelector("#app > .top");
   if (!h || S.locked) return;
-  for (const n of document.querySelectorAll("#app > #train-band")) n.remove();   // on a phone the band sits after the header
-  h.replaceWith(...[].concat(renderHeader()));
+  for (const n of document.querySelectorAll("#app > #train-bar, #app > #train-band")) n.remove();   // on a phone they sit after the header
+  keepToggle(() => h.replaceWith(...renderHeader()));
 }
 PHONE_MQ.addEventListener("change", () => redrawHeader());
+// The Training switch is built again with the header: when it had the focus, the new one gets it.
+function keepToggle(draw) {
+  const had = !!document.activeElement && document.activeElement.id === "train-toggle";
+  draw();
+  const b = had && $("#train-toggle");
+  if (b) b.focus({ preventScroll: true });
+}
 function renderHeader() {
   const r = route().name, phone = isPhone();
   const tabs = [["pieces", "Pieces", 0, true], ["review", "Review", S.reviewCount, !S.training],
     ["colibri", "Colibri", S.diffCount, S.rights.manage && !S.training], ["import", "Import", 0, S.rights.manage && !S.training]]
     .filter((t) => t[3]).map(([name, label, n]) => ({ name, href: "#/" + name, label: tr(label), count: n, current: r === name }));
-  // Training: a band under the tabs. On a phone it follows the header and scrolls away with the page — the pressed
-  // Training switch in the pinned tab row already says which mode this is.
+  // Training: a band under the tabs. On a phone the switch has a row of its own under the pinned tabs, with the band
+  // after it; both scroll away with the page.
   const band = S.training ? el("div", { class: "band training-band", id: "train-band", role: "note" },
     el("span", { class: "lbl", text: tr("TRAINING") }),
     el("span", { class: "tb-text", text: tr("made-up pieces in two made-up stores: nothing here touches real stock") }),
     S.rights.manage ? el("button", { type: "button", class: "btn", id: "train-reset", onclick: resetTraining, text: tr("Reset training data") }) : null) : null;
+  // not tr(): "Training" is also a ticket source word
+  const toggle = S.token ? el("button", { class: "btn train-toggle", type: "button", id: "train-toggle", "aria-pressed": S.training ? "true" : "false",
+    onclick: () => setTraining(!S.training), text: LANG === "ru" ? "Обучение" : "Training" }) : null;
   const top = el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),   // without the counts, which review.js and diffs.js keep up to date on the tabs only
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
       tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label + (t.count > 0 ? " (" + t.count + ")" : "") })),
-      // the Training switch sits at the end of the tab row (not tr(): "Training" is also a ticket source word)
-      S.token ? el("span", { class: "kit-tabs-side" }, el("button", { class: "btn train-toggle", type: "button", id: "train-toggle", "aria-pressed": S.training ? "true" : "false",
-        onclick: () => setTraining(!S.training), text: LANG === "ru" ? "Обучение" : "Training" })) : null),
+      toggle && !phone ? el("span", { class: "kit-tabs-side" }, toggle) : null),
     phone ? null : band);
-  return phone && band ? [top, band] : top;
+  return phone ? [top, toggle && el("div", { class: "train-bar", id: "train-bar" }, toggle), band].filter(Boolean) : [top];
 }
 
 /* ----------------------------------------------------------------- training
@@ -447,10 +455,10 @@ async function setTraining(on) {
   S.page = 1; S.list = null; S.listError = null; S.listBusy = false;
   if (typeof dropListAnswers === "function") dropListAnswers();
   S.facets = { brands: [], categories: [], stores: [] };
-  renderAll();                                     // the band and the empty list at once; the selects fill when the facets arrive
+  keepToggle(renderAll);                           // the band and the empty list at once; the selects fill when the facets arrive
   try { await loadFacets(); } catch (e) { return; }   // 401: the gate is up
   if (seq !== modeSeq || S.locked) return;
-  renderAll();
+  keepToggle(renderAll);
 }
 async function resetTraining() {
   if (!S.training || S.locked) return;
@@ -550,7 +558,7 @@ function renderAll() {
   if (!S.locked && !kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   if (r.name !== "piece" && S.pc) closePiece();              // the piece page was left
   const main = el("main", { id: "main" });
-  app.append(...[].concat(renderHeader()), main);
+  app.append(...renderHeader(), main);
   S.routeName = r.name;
   ROUTES[r.name](main, r.arg);
 }

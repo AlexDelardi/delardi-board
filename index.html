@@ -1435,17 +1435,27 @@ function kitShellWordmark(alt) {
   return img;
 }
 
-const kitPins = { on: false, queued: false, seen: null, top: null, w: 0, h: 0 };
+const kitPins = { on: false, queued: false, seen: null, top: null, w: 0, h: 0, timer: 0, zoomed: false };
 function kitPinSoon() {
   if (kitPins.queued) return;
   kitPins.queued = true;
   queueMicrotask(() => { kitPins.queued = false; kitPin(); });
 }
+function kitPinLater() {
+  clearTimeout(kitPins.timer);
+  kitPins.timer = setTimeout(() => { kitPins.timer = 0; kitPin(true); }, 500);
+}
+const kitPinField = n => !!n && navigator.maxTouchPoints > 0 && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName));
 function kitPinHeight(resized) {
-  const w = document.documentElement.clientWidth, h = window.innerHeight, a = document.activeElement, vv = window.visualViewport;
-  const typing = navigator.maxTouchPoints > 0 && !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  const w = document.documentElement.clientWidth, h = window.innerHeight, vv = window.visualViewport;
+  const typing = kitPinField(document.activeElement);
   const zoomed = !!vv && vv.scale > 1.01;
-  if (!kitPins.h || (!zoomed && (w !== kitPins.w || h >= kitPins.h || (resized && !typing)))) { kitPins.w = w; kitPins.h = h; }
+  if (resized && kitPins.timer && !zoomed && w === kitPins.w) {
+    if (h < kitPins.h) kitPinLater();
+    else { clearTimeout(kitPins.timer); kitPins.timer = 0; }
+  }
+  if (!resized && !kitPins.timer && !typing && !zoomed && navigator.maxTouchPoints > 0 && w === kitPins.w && h < kitPins.h) kitPinLater();
+  if (!kitPins.h || (!zoomed && (w !== kitPins.w || h >= kitPins.h || (resized && !typing && !kitPins.timer)))) { kitPins.w = w; kitPins.h = h; }
   return kitPins.h;
 }
 function kitPin(ev) {
@@ -1465,7 +1475,17 @@ function kitPin(ev) {
     ['--kit-bar-h', '--kit-pin-h'].forEach(p => root.style.removeProperty(p));
   }
   if (!bar || !tabs) return;
-  if (!kitPins.on) { kitPins.on = true; window.addEventListener('resize', kitPin); }
+  if (!kitPins.on) {
+    kitPins.on = true;
+    window.addEventListener('resize', kitPin);
+    window.addEventListener('focusout', e => { if (kitPinField(e.target)) kitPinLater(); });
+    const vv = window.visualViewport;
+    if (vv) vv.addEventListener('resize', () => {
+      const was = kitPins.zoomed;
+      kitPins.zoomed = vv.scale > 1.01;
+      if (was && !kitPins.zoomed) kitPinLater();
+    });
+  }
   const set = (name, v) => { if (root.style.getPropertyValue(name) !== v) root.style.setProperty(name, v); };
   const winH = kitPinHeight(!!ev), barH = bar.getBoundingClientRect().height, tabsH = tabs.getBoundingClientRect().height;
   if (!barH) return;

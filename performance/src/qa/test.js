@@ -1155,6 +1155,22 @@ async function shot(page, name, full) {
     await ctx.close();
   });
 
+  // Seven tabs, the Month/Year switch and the picker on one line, so the bar stays on Brands as on the other screens.
+  await run("brands: one line of tabs on an iPad on its side", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/brands", pass: "boss" });
+    for (const lang of ["en", "ru"]) {
+      await page.evaluate((l) => setLang(l), lang);
+      for (const w of [1024, 1112]) for (const mode of ["month", "year"]) {
+        await page.setViewportSize({ width: w, height: w === 1024 ? 768 : 834 });
+        await page.click('#brand-mode [data-mode="' + mode + '"]'); await page.waitForTimeout(100);
+        const g = await page.evaluate(() => { const n = document.querySelector(".kit-tabs"), cs = [...n.querySelectorAll(".kit-tab, button, select")]; scrollTo(0, 300);
+          const o = { h: n.getBoundingClientRect().height, tabs: n.querySelectorAll(".kit-tab").length, small: cs.filter((c) => { const r = c.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).length, goes: document.documentElement.classList.contains("kit-bar-goes") }; scrollTo(0, 0); return o; });
+        check("brands " + lang + " " + w + " " + mode + ": tabs, switch and picker on one line, 44 px each, the bar stays", g.h <= 54 && g.tabs === 7 && g.small === 0 && !g.goes, JSON.stringify(g));
+      }
+    }
+    check("brands one line: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
   await run("brands", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/brands" });
     await page.waitForSelector("#br-table");

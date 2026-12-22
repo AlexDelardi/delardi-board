@@ -118,7 +118,7 @@ function kitShellWordmark(alt) {
 // header built again finds them there. A page without a .kit-top is left alone.
 // A band under the tabs (Training) does not count towards the 20% (the rule is about the bar and the tabs), but it is part
 // of what is pinned, so it does count for the room kept free above a focused control (--kit-pin-h).
-const kitPins = { on: false, queued: false, seen: null, top: null, w: 0, h: 0 };
+const kitPins = { on: false, queued: false, seen: null, top: null, w: 0, h: 0, timer: 0, zoomed: false };
 function kitPinSoon() {
   if (kitPins.queued) return;
   kitPins.queued = true;
@@ -128,11 +128,25 @@ function kitPinSoon() {
 // viewport, which is not read here; where innerHeight itself shrinks, a lower height at the same width is taken from a
 // resize only, and on a touch screen not while a field has the focus (that is the keyboard). A greater height or another width
 // is always taken. A page zoomed in with two fingers keeps the last height.
+// What was not taken then is measured once more when it is over: half a second after the focus left the field or the zoom
+// ended (kitPinLater, one timer). Until then a lower height waits, so the bar does not jump while the keyboard closes; each
+// resize in that time starts the half second again, and the full height coming back ends the wait.
+function kitPinLater() {
+  clearTimeout(kitPins.timer);
+  kitPins.timer = setTimeout(() => { kitPins.timer = 0; kitPin(true); }, 500);
+}
+const kitPinField = n => !!n && navigator.maxTouchPoints > 0 && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName));
 function kitPinHeight(resized) {
-  const w = document.documentElement.clientWidth, h = window.innerHeight, a = document.activeElement, vv = window.visualViewport;
-  const typing = navigator.maxTouchPoints > 0 && !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  const w = document.documentElement.clientWidth, h = window.innerHeight, vv = window.visualViewport;
+  const typing = kitPinField(document.activeElement);
   const zoomed = !!vv && vv.scale > 1.01;
-  if (!kitPins.h || (!zoomed && (w !== kitPins.w || h >= kitPins.h || (resized && !typing)))) { kitPins.w = w; kitPins.h = h; }
+  if (resized && kitPins.timer && !zoomed && w === kitPins.w) {
+    if (h < kitPins.h) kitPinLater();
+    else { clearTimeout(kitPins.timer); kitPins.timer = 0; }
+  }
+  // a field that a redraw took away sends no focusout: the lower height is looked at again all the same
+  if (!resized && !kitPins.timer && !typing && !zoomed && navigator.maxTouchPoints > 0 && w === kitPins.w && h < kitPins.h) kitPinLater();
+  if (!kitPins.h || (!zoomed && (w !== kitPins.w || h >= kitPins.h || (resized && !typing && !kitPins.timer)))) { kitPins.w = w; kitPins.h = h; }
   return kitPins.h;
 }
 function kitPin(ev) {
@@ -152,7 +166,17 @@ function kitPin(ev) {
     ['--kit-bar-h', '--kit-pin-h'].forEach(p => root.style.removeProperty(p));
   }
   if (!bar || !tabs) return;
-  if (!kitPins.on) { kitPins.on = true; window.addEventListener('resize', kitPin); }
+  if (!kitPins.on) {
+    kitPins.on = true;
+    window.addEventListener('resize', kitPin);
+    window.addEventListener('focusout', e => { if (kitPinField(e.target)) kitPinLater(); });
+    const vv = window.visualViewport;
+    if (vv) vv.addEventListener('resize', () => {
+      const was = kitPins.zoomed;
+      kitPins.zoomed = vv.scale > 1.01;
+      if (was && !kitPins.zoomed) kitPinLater();
+    });
+  }
   const set = (name, v) => { if (root.style.getPropertyValue(name) !== v) root.style.setProperty(name, v); };
   const winH = kitPinHeight(!!ev), barH = bar.getBoundingClientRect().height, tabsH = tabs.getBoundingClientRect().height;
   if (!barH) return;                               // not drawn (a hidden page, print)

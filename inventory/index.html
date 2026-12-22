@@ -336,7 +336,7 @@ th.sorted .th-sort .arr { opacity: 1; }
 .imp-guide .tbl td:nth-child(4) { white-space: normal; overflow-wrap: anywhere; }
 
 .kit-tabs .train-toggle { min-height: 36px; padding: 0 14px; font-size: 13px; }
-.kit-tabs .train-toggle[aria-pressed="true"] { background: var(--navy); color: var(--white); border-color: var(--navy); }
+.btn.train-toggle[aria-pressed="true"] { background: var(--navy); color: var(--white); border-color: var(--navy); }
 .band.training-band { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--mist); }
 .band.training-band .tb-text { flex: 1 1 240px; min-width: 0; }
 .band.training-band .lbl { margin: 0; }
@@ -525,7 +525,8 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
   main { padding: 12px 16px 96px; }
   main, .screen, .screen > * { min-width: 0; }
   .title { font-size: 24px; }
-  .kit-tabs .train-toggle { min-height: var(--tap); padding: 0 8px; }
+  .train-bar { padding: 4px 16px; border-bottom: 1px solid var(--mist); background: var(--white); }
+  .train-bar .train-toggle { width: 100%; font-size: 13px; }
   #app > .band.training-band { padding: 8px 16px; gap: 6px 12px; }
   #app > .band.training-band .tb-text { flex: 1 1 100%; }
   #app > .band.training-band .btn { min-height: var(--tap); flex: 1 1 auto; }
@@ -916,10 +917,16 @@ const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function redrawHeader() {
   const h = document.querySelector("#app > .top");
   if (!h || S.locked) return;
-  for (const n of document.querySelectorAll("#app > #train-band")) n.remove();
-  h.replaceWith(...[].concat(renderHeader()));
+  for (const n of document.querySelectorAll("#app > #train-bar, #app > #train-band")) n.remove();
+  keepToggle(() => h.replaceWith(...renderHeader()));
 }
 PHONE_MQ.addEventListener("change", () => redrawHeader());
+function keepToggle(draw) {
+  const had = !!document.activeElement && document.activeElement.id === "train-toggle";
+  draw();
+  const b = had && $("#train-toggle");
+  if (b) b.focus({ preventScroll: true });
+}
 function renderHeader() {
   const r = route().name, phone = isPhone();
   const tabs = [["pieces", "Pieces", 0, true], ["review", "Review", S.reviewCount, !S.training],
@@ -929,15 +936,16 @@ function renderHeader() {
     el("span", { class: "lbl", text: tr("TRAINING") }),
     el("span", { class: "tb-text", text: tr("made-up pieces in two made-up stores: nothing here touches real stock") }),
     S.rights.manage ? el("button", { type: "button", class: "btn", id: "train-reset", onclick: resetTraining, text: tr("Reset training data") }) : null) : null;
+  const toggle = S.token ? el("button", { class: "btn train-toggle", type: "button", id: "train-toggle", "aria-pressed": S.training ? "true" : "false",
+    onclick: () => setTraining(!S.training), text: LANG === "ru" ? "Обучение" : "Training" }) : null;
   const top = el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
       tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label + (t.count > 0 ? " (" + t.count + ")" : "") })),
-      S.token ? el("span", { class: "kit-tabs-side" }, el("button", { class: "btn train-toggle", type: "button", id: "train-toggle", "aria-pressed": S.training ? "true" : "false",
-        onclick: () => setTraining(!S.training), text: LANG === "ru" ? "Обучение" : "Training" })) : null),
+      toggle && !phone ? el("span", { class: "kit-tabs-side" }, toggle) : null),
     phone ? null : band);
-  return phone && band ? [top, band] : top;
+  return phone ? [top, toggle && el("div", { class: "train-bar", id: "train-bar" }, toggle), band].filter(Boolean) : [top];
 }
 
 let modeSeq = 0;
@@ -958,10 +966,10 @@ async function setTraining(on) {
   S.page = 1; S.list = null; S.listError = null; S.listBusy = false;
   if (typeof dropListAnswers === "function") dropListAnswers();
   S.facets = { brands: [], categories: [], stores: [] };
-  renderAll();
+  keepToggle(renderAll);
   try { await loadFacets(); } catch (e) { return; }
   if (seq !== modeSeq || S.locked) return;
-  renderAll();
+  keepToggle(renderAll);
 }
 async function resetTraining() {
   if (!S.training || S.locked) return;
@@ -2111,17 +2119,27 @@ function kitShellWordmark(alt) {
   return img;
 }
 
-const kitPins = { on: false, queued: false, seen: null, top: null, w: 0, h: 0 };
+const kitPins = { on: false, queued: false, seen: null, top: null, w: 0, h: 0, timer: 0, zoomed: false };
 function kitPinSoon() {
   if (kitPins.queued) return;
   kitPins.queued = true;
   queueMicrotask(() => { kitPins.queued = false; kitPin(); });
 }
+function kitPinLater() {
+  clearTimeout(kitPins.timer);
+  kitPins.timer = setTimeout(() => { kitPins.timer = 0; kitPin(true); }, 500);
+}
+const kitPinField = n => !!n && navigator.maxTouchPoints > 0 && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName));
 function kitPinHeight(resized) {
-  const w = document.documentElement.clientWidth, h = window.innerHeight, a = document.activeElement, vv = window.visualViewport;
-  const typing = navigator.maxTouchPoints > 0 && !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  const w = document.documentElement.clientWidth, h = window.innerHeight, vv = window.visualViewport;
+  const typing = kitPinField(document.activeElement);
   const zoomed = !!vv && vv.scale > 1.01;
-  if (!kitPins.h || (!zoomed && (w !== kitPins.w || h >= kitPins.h || (resized && !typing)))) { kitPins.w = w; kitPins.h = h; }
+  if (resized && kitPins.timer && !zoomed && w === kitPins.w) {
+    if (h < kitPins.h) kitPinLater();
+    else { clearTimeout(kitPins.timer); kitPins.timer = 0; }
+  }
+  if (!resized && !kitPins.timer && !typing && !zoomed && navigator.maxTouchPoints > 0 && w === kitPins.w && h < kitPins.h) kitPinLater();
+  if (!kitPins.h || (!zoomed && (w !== kitPins.w || h >= kitPins.h || (resized && !typing && !kitPins.timer)))) { kitPins.w = w; kitPins.h = h; }
   return kitPins.h;
 }
 function kitPin(ev) {
@@ -2141,7 +2159,17 @@ function kitPin(ev) {
     ['--kit-bar-h', '--kit-pin-h'].forEach(p => root.style.removeProperty(p));
   }
   if (!bar || !tabs) return;
-  if (!kitPins.on) { kitPins.on = true; window.addEventListener('resize', kitPin); }
+  if (!kitPins.on) {
+    kitPins.on = true;
+    window.addEventListener('resize', kitPin);
+    window.addEventListener('focusout', e => { if (kitPinField(e.target)) kitPinLater(); });
+    const vv = window.visualViewport;
+    if (vv) vv.addEventListener('resize', () => {
+      const was = kitPins.zoomed;
+      kitPins.zoomed = vv.scale > 1.01;
+      if (was && !kitPins.zoomed) kitPinLater();
+    });
+  }
   const set = (name, v) => { if (root.style.getPropertyValue(name) !== v) root.style.setProperty(name, v); };
   const winH = kitPinHeight(!!ev), barH = bar.getBoundingClientRect().height, tabsH = tabs.getBoundingClientRect().height;
   if (!barH) return;
@@ -5619,7 +5647,7 @@ function renderAll() {
   if (!S.locked && !kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   if (r.name !== "piece" && S.pc) closePiece();
   const main = el("main", { id: "main" });
-  app.append(...[].concat(renderHeader()), main);
+  app.append(...renderHeader(), main);
   S.routeName = r.name;
   ROUTES[r.name](main, r.arg);
 }
