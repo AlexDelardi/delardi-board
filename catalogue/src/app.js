@@ -21,7 +21,6 @@
    The styles are in css/, one file per part.
    ========================================================================= */
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/catalogue-api";
-const MONO_NAVY = "__MONO_NAVY__";
 const SESSION_KEY = "cat_session";
 const RECENT_KEY = "cat_recent";          // model references only, never names or prices
 const HIDE_KEY = "cat_hide_amounts";
@@ -279,12 +278,6 @@ function priceLine(m) {
 // The name a model is known by on the floor: its model name, else its collection, else its type.
 function modelTitle(m) {
   return m.model_name || m.collection || typeName(m.retail_category) || m.article;
-}
-function modelSub(m) {
-  const bits = [];
-  if (m.collection && m.model_name && !String(m.model_name).toLowerCase().includes(String(m.collection).toLowerCase())) bits.push(m.collection);
-  bits.push(typeName(m.retail_category));
-  return bits.join(" · ");
 }
 
 /* --------------------------------------------------------------------- api */

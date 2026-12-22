@@ -55,9 +55,6 @@ main { padding: 24px 24px 96px; }
 .band.training-band .tb-text { flex: 1 1 240px; min-width: 0; }
 .band.training-band .lbl { margin: 0; }
 
-/* a row of cards, one figure each: the totals of the list, the result of an import */
-.totals { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; margin-bottom: 16px; }
-
 /* the box around a table */
 .tbl-wrap { border: 1px solid var(--mist); border-bottom: 0; background: var(--white); }
 
@@ -68,10 +65,8 @@ main { padding: 24px 24px 96px; }
 
 .loading-line { padding: 24px 0; color: var(--slate); }
 
-/* parts of a form: a hidden file box behind its label, a button that reads as a link, the message, the buttons */
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* parts of a form: a button that is a label, the message, the buttons */
 label.btn { display: inline-flex; align-items: center; cursor: pointer; }
-.linklike { background: none; border: 0; padding: 0; font: inherit; color: var(--navy); text-decoration: underline; cursor: pointer; }
 .pc-form-foot { display: flex; flex-wrap: wrap; gap: 8px; }
 .form-err { margin: 0; color: var(--alert); font-size: 13px; font-weight: 700; }
 .form-err[hidden] { display: none; }
@@ -112,7 +107,6 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }   /* a question is open
   #app > .band.training-band { padding: 8px 16px; gap: 6px 12px; }
   #app > .band.training-band .tb-text { flex: 1 1 100%; }
   #app > .band.training-band .btn { min-height: var(--tap); flex: 1 1 auto; }
-  .totals { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   /* a table that is too wide scrolls inside its own box */
   .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .pager { flex-wrap: wrap; justify-content: center; }

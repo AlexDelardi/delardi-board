@@ -26,9 +26,9 @@ assert js.count(MARK) == 1
 UI = HERE.parent.parent / 'ui'
 kit = lambda f: (UI / f).read_text(encoding='utf-8')
 js = js.replace(MARK, '\n'.join([kit('hub.js'), registry_js(), kit('layer.js'), kit('dialog.js'), kit('confirm.js'), kit('undo.js'), kit('unsaved.js'), kit('back.js'), kit('shell.js'), kit('season.js')]) + '\n' + '\n'.join((HERE / m).read_text(encoding='utf-8') for m in MODULES) + '\n' + MARK)
-# __WORDMARK__: the bar's wordmark (ui/shell.js), the vector master, DELARDI alone; the navy one and the monogram are for
+# __WORDMARK__: the bar's wordmark (ui/shell.js), the vector master, DELARDI alone; the navy one is for
 # the client's sheet (print and PDF)
-for tok, f in [('__WORDMARK_NAVY__', 'wordmark_navy.png'), ('__WORDMARK__', 'wordmark_white.svg'), ('__MONO_NAVY__', 'monogram_navy.png')]:
+for tok, f in [('__WORDMARK_NAVY__', 'wordmark_navy.png'), ('__WORDMARK__', 'wordmark_white.svg')]:
     js = js.replace(tok, uri(f))
 t = t.replace('__FAVICON__', uri('favicon.png'))
 # The kit's styles (ui/kit.css), whole and before the page's own: css/base.css says where. The v4 look in it is off until a
@@ -39,7 +39,7 @@ assert '<html lang="en" class="v4"' in t, 'template.html: the page must ask for 
 assert t.count('/*__KIT_CSS__*/') == 1
 t = t.replace('/*__KIT_CSS__*/', css)
 out = t.replace('__SCRIPT__', js)
-for tok in ['__WORDMARK__', '__WORDMARK_NAVY__', '__FAVICON__', '__MONO_NAVY__', '__SCRIPT__', '__KIT_CSS__', '__CSS__']:
+for tok in ['__WORDMARK__', '__WORDMARK_NAVY__', '__FAVICON__', '__SCRIPT__', '__KIT_CSS__', '__CSS__']:
     assert tok not in out, tok
 
 # the Christmas images for ui/season.js (ui/season_art.py)
