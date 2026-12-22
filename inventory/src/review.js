@@ -11,7 +11,7 @@
    ========================================================================= */
 Object.assign(RU, {
   "Kind": "Вид",
-  "Raised": "Поднято",
+  "Raised": "Дата выявления",
   "Answer": "Ответ",
   "Still in stock": "Есть в наличии",
   "Still in transit": "Всё ещё в пути",
@@ -22,6 +22,9 @@ Object.assign(RU, {
   "No open reviews.": "Открытых проверок нет.",
   "Could not load the reviews.": "Не удалось загрузить проверки.",
   "Answer: {a}": "Ответ: {a}",
+  "Things the stock check could not settle by itself.": "То, что сверка остатков не может решить сама.",
+  "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then confirm to close the review.":
+    "То, что сверка остатков не может решить сама. Выберите ответ, при необходимости добавьте заметку и подтвердите закрытие проверки.",
 });
 
 // kind → the answers ops_resolve_review allows for it
@@ -35,6 +38,15 @@ const REVIEW_ANSWERS = {
 const ANSWER_WORD = { sold: "Sold", damaged: "Damaged", booked_out: "Booked out", still_in_stock: "Still in stock", still_in_transit: "Still in transit", not_delivered: "Not delivered" };
 const kindWord = (k) => tr(REVIEW_KIND[k] || humanKey(k));          // REVIEW_KIND, humanKey: piece.js
 const answerWord = (a) => tr(ANSWER_WORD[a] || humanKey(a));
+
+// A piece that came without its serial carries a temporary number, T-000123 (piece.js serialShown). The service sends
+// no flag for it with a review or a difference, so here it is known by its look.
+const TEMP_NO = /^T-\d{6,}$/;
+const serialSaid = (s) => (blank(s) ? "—" : serialShown({ serial: s, serial_pending: TEMP_NO.test(s) }));
+const serialSpan = (s) => el("span", { class: "serial" }, TEMP_NO.test(s) ? [tr("No serial yet") + " · ", el("span", { class: "num", text: s })] : serialSaid(s));
+// The piece in a row: its name in the serif over a small line with the serial; the whole of it opens the piece's page.
+const pieceButton = (id, name, small) => el("button", { type: "button", class: "rv-piece", "data-piece": id, onclick: () => openPiece(id) },
+  el("span", { class: "item", text: name }), " ", el("span", { class: "small" }, small));
 
 let rvSeq = 0, rvDraws = 0;
 function rvState() { return S.rv || (S.rv = { items: null, err: null, ans: null }); }
@@ -64,7 +76,6 @@ async function loadReviews() {
 
 function renderReview(main) {
   main.append(el("section", { class: "screen", id: "screen-review" },
-    el("h1", { class: "sr-only", text: tr("Review") }),
     el("div", { id: "rv-host" })));
   drawReviews();
   loadReviews();
@@ -82,24 +93,27 @@ function drawReviews() {
   host.rvDrawn = now;
   const focus = focusMark(host);
   host.innerHTML = "";
+  const n = (rv.items || []).length, manage = !!S.rights.manage;
+  host.append(el("h1", { class: "title rv-title" }, tr("Review"), n ? [" ", el("span", { class: "n", text: String(n) })] : null));
   if (rv.err && !rv.items) {
     host.append(errorPanel(tr("Could not load the reviews."), rv.err, loadReviews));
     return;
   }
   if (!rv.items) { host.append(el("p", { class: "loading-line", text: tr("Loading…") })); return; }
   if (!rv.items.length) { host.append(el("p", { class: "rv-empty", id: "rv-empty", text: tr("No open reviews.") })); return; }
-  const manage = !!S.rights.manage;
-  const body = el("tbody", { id: "rv-rows" });
-  for (const r of rv.items) {
-    body.append(reviewRow(r, manage, rv));
-    if (manage && rv.ans && rv.ans.id === r.review_id) body.append(answerForm(r, rv.ans));
-  }
-  host.append(el("div", { class: "tbl-wrap" }, el("table", { class: "tbl reviews", id: "rv-table" },
+  host.append(el("p", { class: "rv-lede", text: tr(manage ? "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then confirm to close the review."
+    : "Things the stock check could not settle by itself.") }));
+  // one body per question, its answer form inside it: the open question is one tinted block, and no other row changes
+  const bodies = rv.items.map((r) => {
+    const open = manage && rv.ans && rv.ans.id === r.review_id;
+    return el("tbody", { class: open ? "open" : null }, reviewRow(r, manage, rv), open ? answerForm(r, rv.ans) : null);
+  });
+  host.append(el("div", { class: "tbl-wrap rv-wrap", id: "rv-rows" }, el("table", { class: "tbl reviews", id: "rv-table" },
     el("thead", {}, el("tr", {},
       el("th", { scope: "col", text: tr("Kind") }), el("th", { scope: "col", text: tr("Piece") }),
       el("th", { scope: "col", text: tr("State") }), el("th", { scope: "col", text: tr("Raised") }),
       manage ? el("th", { scope: "col", text: tr("Answer") }) : null)),
-    body)));
+    bodies)));
   restoreFocus(host, focus);
 }
 
@@ -132,15 +146,14 @@ function restoreFocus(host, m) {
 function reviewRow(r, manage, rv) {
   const p = r.piece || {};
   const a = rv.ans && rv.ans.id === r.review_id ? rv.ans : null;
-  const model = [p.brand, p.model_name].filter((x) => !blank(x)).join(" · ");
+  const name = [p.model_name, p.article, p.brand].find((x) => !blank(x)) || "—";
   return el("tr", { class: "rrow" + (a ? " open" : ""), "data-review": r.review_id },
     el("td", { class: "rk" }, el("span", { class: "rk-word", text: kindWord(r.kind) }),
       !blank(r.note) ? el("span", { class: "rv-note small", text: r.note }) : null),
-    el("td", { class: "rp" }, el("button", { type: "button", class: "btn quiet rv-piece", "data-piece": p.piece_id, onclick: () => openPiece(p.piece_id) },
-      el("span", { class: "serial", text: p.serial || "—" }), model ? el("span", { class: "ref-m small", text: model }) : null)),
+    el("td", { class: "rp" }, pieceButton(p.piece_id, name, [blank(p.brand) || p.brand === name ? null : p.brand + " · ", serialSpan(p.serial)])),
     el("td", { class: "st" }, stateTag(p.state)),
-    el("td", { class: "since", text: fmtDate(r.raised_at) }),
-    manage ? el("td", { class: "ra" }, el("div", { class: "rv-answers", role: "group" }, (REVIEW_ANSWERS[r.kind] || []).map((x) =>
+    el("td", { class: "since", "data-label": tr("Raised"), text: fmtDate(r.raised_at) }),
+    manage ? el("td", { class: "ra", "data-label": tr("Answer") }, el("div", { class: "rv-answers", role: "group" }, (REVIEW_ANSWERS[r.kind] || []).map((x) =>
       el("button", { type: "button", class: "btn rv-ans", "data-answer": x, "aria-pressed": a && a.resolution === x ? "true" : "false",
         disabled: a && a.busy ? true : null, onclick: () => pickAnswer(r.review_id, x), text: answerWord(x) })))) : null);
 }
@@ -193,7 +206,7 @@ async function confirmAnswer() {
   if (!item) return;
   const note = a.note.trim();
   const piece = item.piece || {};
-  const body = [kindWord(item.kind) + " · " + (piece.serial || ""), tr("Answer: {a}", { a: answerWord(a.resolution) })];
+  const body = [kindWord(item.kind) + " · " + serialSaid(piece.serial), tr("Answer: {a}", { a: answerWord(a.resolution) })];
   if (note) body.push(note);
   a.confirming = true;
   const ok = await kitConfirm({ title: tr("Close this review?"), body, ok: tr("Confirm"), cancel: tr("Cancel"), lang: LANG });

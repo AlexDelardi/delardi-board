@@ -38,6 +38,7 @@ Object.assign(RU, {
   "{n} open": "Открыто: {n}",
 });
 
+kitFold("diffs", 900);              // up to 900 px of room each line is a block (ui/fold.js); its places are in css/review.css
 const DIFF_FIELD = { price: "Price", size: "Size", barcode: "Barcode", design: "Design" };
 const diffFieldWord = (f) => tr(DIFF_FIELD[f] || humanKey(f));
 const diffValue = (d, v) => (blank(v) ? "—" : d.field === "price" && /^\d+$/.test(String(v)) ? fmtUZS(Number(v)) : String(v));
@@ -101,7 +102,7 @@ async function dfTurn(page) {
 
 function renderDiffs(main) {
   main.append(el("section", { class: "screen", id: "screen-colibri" },
-    el("h1", { class: "sr-only", id: "df-title", tabindex: "-1", text: tr("Colibri differences") }),
+    el("h1", { class: "title", id: "df-title", tabindex: "-1", text: tr("Colibri differences") }),
     el("div", { id: "df-host" })));
   drawDiffs();
   loadDiffs();
@@ -136,39 +137,42 @@ function drawDiffs() {
         Object.keys(DIFF_FIELD).filter((f) => d.open_by_field[f]).map((f) =>
           el("option", { value: f, selected: df.filters.field === f ? true : null, text: diffFieldWord(f) + " (" + d.open_by_field[f] + ")" })))),
     el("span", { class: "df-count", id: "df-count", text: nSel ? tr("{n} selected", { n: nSel }) : tr("{n} open", { n: d.total }) }),
-    el("span", { class: "kit-spacer" }),
-    nSel
+    el("div", { class: "df-acts" }, nSel
       ? [el("button", { type: "button", class: "btn", id: "df-keep-sel", disabled: off, onclick: () => decideDiffs(false, { ids: [...df.sel] }), text: tr("Keep ours") }),
          el("button", { type: "button", class: "btn", id: "df-take-sel", disabled: off, onclick: () => decideDiffs(true, { ids: [...df.sel] }), text: tr("Take Colibri's") })]
       : [el("button", { type: "button", class: "btn", id: "df-keep-all", disabled: off || !d.total, onclick: () => decideDiffs(false, { all: true }), text: tr("Keep ours: all {n}", { n: d.total }) }),
-         el("button", { type: "button", class: "btn", id: "df-take-all", disabled: off || !d.total, onclick: () => decideDiffs(true, { all: true }), text: tr("Take Colibri's: all {n}", { n: d.total }) })]));
+         el("button", { type: "button", class: "btn", id: "df-take-all", disabled: off || !d.total, onclick: () => decideDiffs(true, { all: true }), text: tr("Take Colibri's: all {n}", { n: d.total }) })])));
 
   const allTicked = d.rows.length > 0 && d.rows.every((r) => df.sel.has(r.diff_id));
+  // every line of the page at once: in the table's head, and over the blocks once the head is folded away
+  const tickAll = (id) => el("input", { type: "checkbox", id, checked: allTicked ? true : null, disabled: off, "aria-label": tr("Select all on this page"),
+    onchange: (ev) => { df.sel = ev.target.checked ? new Set(d.rows.map((r) => r.diff_id)) : new Set(); drawDiffs(); const n = $("#" + id); if (n && !touchDevice()) n.focus(); } });
+  const val = (r, v) => el("span", { class: "dv-val" + (r.field === "design" ? "" : " num"), text: diffValue(r, v) });
   const body = el("tbody", { id: "df-rows" });
   for (const r of d.rows) {
     const tick = (ev) => { if (ev.target.checked) df.sel.add(r.diff_id); else df.sel.delete(r.diff_id); drawDiffs(); const n = $('#df-rows input[data-diff="' + r.diff_id + '"]'); if (n && !touchDevice()) n.focus(); };
     body.append(el("tr", { class: "drow", "data-diff": r.diff_id },
-      el("td", { class: "dc" }, el("input", { type: "checkbox", "data-diff": r.diff_id, checked: df.sel.has(r.diff_id) ? true : null, disabled: off,
-        "aria-label": tr("Select line") + ": " + r.serial + " · " + diffFieldWord(r.field), onchange: tick })),
-      el("td", { class: "dp" }, el("button", { type: "button", class: "btn quiet rv-piece", "data-piece": r.piece_id, onclick: () => openPiece(r.piece_id) },
-        el("span", { class: "serial", text: r.serial || "—" }),
-        el("span", { class: "ref-m small", text: [r.brand, r.article].filter((x) => !blank(x)).join(" · ") }))),
-      el("td", { class: "df-fld", text: diffFieldWord(r.field) }),
-      el("td", { class: "dv ours" }, el("span", { class: "lbl dv-lbl", text: tr("Ours") }), el("span", { class: "dv-val", text: diffValue(r, r.ours) })),
-      el("td", { class: "dv col" }, el("span", { class: "lbl dv-lbl", text: tr("Colibri") }), el("span", { class: "dv-val", text: diffValue(r, r.colibri) })),
-      el("td", { class: "since", text: fmtDate(r.raised_at) }),
-      el("td", { class: "da" }, el("div", { class: "rv-answers", role: "group" },
+      el("td", { class: "dc" }, el("label", { class: "df-tick" }, el("input", { type: "checkbox", "data-diff": r.diff_id, checked: df.sel.has(r.diff_id) ? true : null, disabled: off,
+        "aria-label": tr("Select line") + ": " + serialSaid(r.serial) + " · " + diffFieldWord(r.field), onchange: tick }))),
+      // the service sends no model name here: the brand and the reference lead
+      el("th", { scope: "row", class: "dp" }, pieceButton(r.piece_id, [r.brand, r.article].filter((x) => !blank(x)).join(" · ") || "—", serialSpan(r.serial))),
+      el("td", { class: "df-fld", "data-label": tr("Field") }, el("span", { text: diffFieldWord(r.field) })),
+      el("td", { class: "dv ours", "data-label": tr("Ours") }, val(r, r.ours)),
+      el("td", { class: "dv col", "data-label": tr("Colibri") }, val(r, r.colibri)),
+      el("td", { class: "since", "data-label": tr("Load date") }, el("span", { text: fmtDate(r.raised_at) })),
+      el("td", { class: "da act" }, el("div", { class: "rv-answers", role: "group" },
         el("button", { type: "button", class: "btn df-keep", disabled: off, onclick: () => decideDiffs(false, { ids: [r.diff_id] }), text: tr("Keep ours") }),
         el("button", { type: "button", class: "btn df-take", disabled: off, onclick: () => decideDiffs(true, { ids: [r.diff_id] }), text: tr("Take Colibri's") })))));
   }
-  host.append(el("div", { class: "tbl-wrap" }, el("table", { class: "tbl reviews diffs", id: "df-table" },
-    el("thead", {}, el("tr", {},
-      el("th", { scope: "col", class: "dc" }, el("input", { type: "checkbox", id: "df-all", checked: allTicked ? true : null, disabled: off, "aria-label": tr("Select all on this page"),
-        onchange: (ev) => { df.sel = ev.target.checked ? new Set(d.rows.map((r) => r.diff_id)) : new Set(); drawDiffs(); const n = $("#df-all"); if (n && !touchDevice()) n.focus(); } })),
-      el("th", { scope: "col", text: tr("Piece") }), el("th", { scope: "col", text: tr("Field") }),
-      el("th", { scope: "col", text: tr("Ours") }), el("th", { scope: "col", text: tr("Colibri") }),
-      el("th", { scope: "col", text: tr("Load date") }), el("th", { scope: "col", text: tr("Answer") }))),
-    body)));
+  host.append(el("div", { class: "tbl-wrap df-wrap" },
+    el("label", { class: "df-allrow" }, tickAll("df-all-blocks"), el("span", { text: tr("Select all on this page") })),
+    el("table", { class: "tbl diffs", id: "df-table" },
+      el("thead", {}, el("tr", {},
+        el("th", { scope: "col", class: "dc" }, el("label", { class: "df-tick" }, tickAll("df-all"))),
+        el("th", { scope: "col", text: tr("Piece") }), el("th", { scope: "col", text: tr("Field") }),
+        el("th", { scope: "col", text: tr("Ours") }), el("th", { scope: "col", text: tr("Colibri") }),
+        el("th", { scope: "col", text: tr("Load date") }), el("th", { scope: "col", text: tr("Answer") }))),
+      body)));
   const pages = dfPages(d), size = d.per_page || 100, page = Math.min(Number(d.page) || 1, pages);
   if (pages > 1) host.append(el("div", { class: "pager", id: "df-pager" },
     el("span", { class: "pg-count", text: tr("{a}–{b} of {n}", { a: (page - 1) * size + 1, b: Math.min(page * size, d.total), n: d.total }) }),
@@ -197,7 +201,7 @@ async function decideDiffs(take, what) {
     // Taking Colibri's: each line, ours → Colibri's, when every line it touches is on the page (and not too many to read)
     const on = what.all ? df.data.rows : what.ids.map((id) => df.data.rows.find((r) => r.diff_id === id));
     const changes = take && on.length === n && n <= 10 && on.every(Boolean)
-      ? on.map((r) => ({ label: (r.serial || "—") + " · " + diffFieldWord(r.field), was: diffValue(r, r.ours), becomes: diffValue(r, r.colibri) })) : null;
+      ? on.map((r) => ({ label: serialSaid(r.serial) + " · " + diffFieldWord(r.field), was: diffValue(r, r.ours), becomes: diffValue(r, r.colibri) })) : null;
     const ok = await kitConfirm({ title, body, changes, ok: tr(take ? "Take Colibri's" : "Keep ours"), cancel: tr("Cancel"), lang: LANG });
     if (!ok || S.locked || S.df !== df || df.busy) return;
   }

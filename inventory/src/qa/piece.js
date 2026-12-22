@@ -661,8 +661,8 @@ module.exports = async (run, browser) => {
     await pieceOn(a);
     await page.click("#tab-review");
     await page.waitForSelector("#rv-rows .rv-piece");
-    const b = await page.$eval("#rv-rows tr.rrow:nth-child(2) .rv-piece", (n) => n.getAttribute("data-piece"));
-    await page.click("#rv-rows tr.rrow:nth-child(2) .rv-piece");
+    const b = await page.$eval("#rv-rows tbody:nth-of-type(2) .rv-piece", (n) => n.getAttribute("data-piece"));
+    await page.click("#rv-rows tbody:nth-of-type(2) .rv-piece");
     await pieceOn(b);
     await back(page);
     await page.waitForSelector("#rv-rows");
