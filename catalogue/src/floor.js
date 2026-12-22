@@ -1,8 +1,9 @@
 /* ===========================================================================
    Part 4 — the floor (24 Oct 2026)
-   * Client view: one tap turns the screen to the client. Stock counts, TBC,
-     the quality marks, the owner's block and "report an error" go; photos,
-     prices (unless the eye hides them), specifications and the story stay.
+   * Client view: one tap turns the screen to the client. On the design page the
+     brand, the reference, stock counts, TBC and the marks, why a piece is held,
+     the advisor's notes, "who bought it", the owner's block and "report an error"
+     go; photos, prices (unless the eye hides them), specifications and the story stay.
    * Report an error: from any model page, a field and a sentence. It lands in
      cat_reports; the catalogue owner reviews them at #/reports.
    * The idle lock: on an iPad or a phone the page hands over to the home page's sign-in

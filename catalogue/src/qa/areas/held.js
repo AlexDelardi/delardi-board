@@ -88,7 +88,7 @@ module.exports = async (browser) => {
     ok((await page.$$eval(".mp-stock > *", (n) => n.map((x) => x.textContent))).join("|") === "On request" && !WHY.test(await dom()), "held: the client sees On request alone, and no word or class says why", await page.textContent(".mp-stock"));
     const from = log.length;
     ok(await mp("HD0004") === "On request", "held: a design opened in client view", await page.textContent(".mp-stock"));
-    ok(await chips() === "Yellow goldsold out/out,White goldon request", "held: the colours in client view", await chips());
+    ok(await chips() === "Yellow gold/out,White goldon request", "held: the colours in client view", await chips());
     ok(!WHY.test(await dom()), "held: nothing on the design page says why");
     await page.goto(PAGE + "#/list?avail=all&q=Held"); await page.waitForSelector(hc("HD0001"));
     ok(await words() === "On request,On request,On request,On request,In stock,To order" && !WHY.test(await dom()), "held: the cards in client view", await words());
