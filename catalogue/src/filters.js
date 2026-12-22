@@ -80,6 +80,7 @@ const SHEET_DELAY = 300;
 // group: the part of the panel it opens at, "brand" or "category" (the shortcuts above the grid); none: from its top.
 const SHEET_GROUP = { brand: "brands", category: "category" };
 function openFilters(group) {
+  searchNow();   // a search still waiting goes first: the panel opens on it, and closing the panel keeps it
   S.sheet = toV2(S.list.f); S.sheetF = null; S.sheetTotal = null; S.sheetTyped = {}; S.sheetState = "busy"; S.sheetAt = SHEET_GROUP[group] || null;
   S.sheetBox = el("div", { class: "panel sheet", role: "dialog", "aria-modal": "true" });
   renderSheetV2();

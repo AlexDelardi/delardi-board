@@ -148,7 +148,7 @@ function cartCardButton(m) {
   const on = cartHasModel(m.model_id);
   return el("button", {
     class: "pick" + (on ? " on" : ""), type: "button", "aria-pressed": on ? "true" : "false",
-    title: tr(on ? "Remove from selection" : "Add to selection"), "aria-label": tr(on ? "Remove from selection" : "Add to selection") + ": " + modelTitle(m),
+    title: tr(on ? "Remove from selection" : "Add to selection"), "aria-label": tr(on ? "Remove from selection" : "Add to selection") + ": " + cardName(m),
     onclick: () => {
       if (on) { S.cart = S.cart.filter((x) => x.m !== m.model_id); dropDiscounts(m.model_id); cartSave(); toast(tr("Removed from the selection.")); }
       else cartToggle(m.model_id, null);
@@ -166,13 +166,13 @@ function cartPageButton(m, v) {
 // In the menu (app.js renderHeader): the way to the selection, with how many pieces are in it.
 function selectionMenuLink() {
   const n = S.cart.length;
-  return el("a", { class: "kit-hbtn sel-btn", href: "#/selection", title: tr("Selection"), "aria-label": tr("Selection") + (n ? ": " + tr("{n} pieces", { n }) : "") },
+  return el("a", { class: "kit-hbtn sel-btn", href: "#/selection", title: tr("Selection"), "aria-label": tr("Selection") + (n ? ": " + trN("{n} pieces", n) : "") },
     [svg(BAG), el("span", { text: tr("Selection") }), n ? el("span", { class: "sel-badge", text: String(n) }) : null]);
 }
 function selectionEntry() {
   const n = S.cart.length;
   return el("a", { href: "#/selection", class: "entry-sel" }, [el("div", { class: "k", text: tr("Selection") }),
-    el("div", { class: "n", text: n ? tr("{n} pieces", { n }) : tr("Nothing chosen yet") }),
+    el("div", { class: "n", text: n ? trN("{n} pieces", n) : tr("Nothing chosen yet") }),
     el("div", { class: "c", text: tr("PDF for the client") + " · " + tr("Copy as a message") })]);
 }
 
@@ -252,7 +252,7 @@ function selLine(it) {
 function selShown(L) {
   if (!S.client) return L;
   const may = (t) => forClient(t, L.m, L.variants);
-  return { ...L, title: nameShown(L.title, L.m, L.variants), kind: [may(L.m.collection), typeName(L.m.retail_category)].filter(Boolean).join(" · "), material: may(L.material), stones: may(L.stones), size: may(L.size) };
+  return { ...L, state: stateShown(L.v), title: nameShown(L.title, L.m, L.variants), kind: [may(L.m.collection), typeName(L.m.retail_category)].filter(Boolean).join(" · "), material: may(L.material), stones: may(L.stones), size: may(L.size) };
 }
 // A discount per piece, typed on the selection. In memory only: gone at a lock, never on the device, never in a link.
 S.cartDisc = {};
@@ -324,8 +324,7 @@ function renderSelection() {
       ]),
       el("div", { class: "sel-side" }, [
         el("div", { class: "sel-price", "data-i": String(i) }, selPriceKids(L, showPrices)),
-        // the client is not told "Sold out": the faded photo is all that differs, as on the design page
-        S.client && L.state === "out" ? null : stockWord(L.state),
+        stockWord(L.state),
         el("div", { class: "sel-ctl" }, [showPrices && !S.client && L.lo != null ? el("label", { class: "sel-disc" }, [el("span", { text: tr("Discount, %") }),
           el("input", { type: "text", inputmode: "decimal", maxlength: "5", autocomplete: "off", placeholder: "0", "aria-label": tr("Discount on {t}, %", { t: L.title }),
             value: discOf(L) ? String(discOf(L)) : "",
@@ -344,7 +343,7 @@ function renderSelection() {
         selFigures(lines, showPrices);
       } })]) : null;
   const total = el("section", { class: "frame sel-total" }, [
-    el("h2", { class: "h2", text: tr("{n} pieces", { n: items.length }) }),
+    el("h2", { class: "h2", text: trN("{n} pieces", items.length) }),
     allBox,
     el("div", { class: "sel-sums", id: "sel-sums" }, selSums(lines, showPrices)),
   ]);
@@ -375,7 +374,10 @@ function renderSelection() {
 const SEL_WIDE = window.matchMedia("(min-width: 1024px)");
 function selPlace(body) {
   const { actions, list, total } = body._parts;
-  if (SEL_WIDE.matches) { total.append(actions); body.replaceChildren(list, total); } else body.replaceChildren(actions, list, total);
+  // only the buttons change place: a discount being typed keeps its field, its cursor and the focus; so does a button that had it
+  const act = document.activeElement, had = actions.contains(act);
+  if (SEL_WIDE.matches) { placeKids(body, [list, total]); total.append(actions); } else placeKids(body, [actions, list, total]);
+  if (had && document.activeElement !== act) act.focus({ preventScroll: true });
 }
 SEL_WIDE.addEventListener("change", () => { const b = $(".sel-body"); if (b && b._parts) selPlace(b); });
 
@@ -383,13 +385,13 @@ SEL_WIDE.addEventListener("change", () => { const b = $(".sel-body"); if (b && b
 function selPriceKids(L, showPrices) {
   if (!showPrices) return [el("div", { class: "price", text: "•••" })];
   const d = discOf(L);
-  if (!d) return [el("div", { class: "price", text: selPrice(L, true) })];
-  return [el("div", { class: "was" }, [el("s", { text: selPrice(L, true) }), el("span", { class: "pct", text: "−" + pctText(d) })]), el("div", { class: "price", text: selNetPrice(L) })];
+  if (!d) return [el("div", { class: "price", text: oneLine(selPrice(L, true)) })];
+  return [el("div", { class: "was" }, [el("s", { text: oneLine(selPrice(L, true)) }), el("span", { class: "pct", text: "−" + pctText(d) })]), el("div", { class: "price", text: oneLine(selNetPrice(L)) })];
 }
 function selSums(lines, showPrices) {
   const tot = selTotal(lines);
   if (!tot.n) return [];
-  const line = (cls, label, value, id) => el("div", { class: "sum-line " + cls }, [el("span", { class: "lbl", text: label }), el("span", { class: "sum", id: id || null, text: showPrices ? value : "•••" })]);
+  const line = (cls, label, value, id) => el("div", { class: "sum-line " + cls }, [el("span", { class: "lbl", text: label }), el("span", { class: "sum", id: id || null, text: showPrices ? oneLine(value) : "•••" })]);
   if (!tot.off || !showPrices) return [line("net", tr(tot.from ? "Total, from" : "Total"), fmtAmt(tot.sum), "sel-sum")];
   return [line("gross", tr(tot.from ? "Total, from" : "Total"), fmtAmt(tot.sum), "sel-gross"), line("off", tr("Discount"), "− " + fmtAmt(tot.off), "sel-off"),
     line("net", tr(tot.from ? "With the discount, from" : "With the discount"), fmtAmt(tot.net), "sel-sum")];

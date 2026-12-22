@@ -65,9 +65,10 @@ const clientViewButton = () => (S.client ? null : clientOn("btn client-on"));
 // guard back off; after steps inside client view it stays as one more step at the same address, which Back passes.
 function setClient(on) {
   const was = !!S.client;
+  if (on && !was) { searchNow(); S.clientQ = new Set(); }   // what staff typed is searched for, and not shown to the client
   S.client = !!on;
   store(CLIENT_KEY, S.client ? "1" : null);
-  if (S.client) heldBoxes().forEach(dropReasons);
+  if (S.client) { heldBoxes().forEach(dropReasons); S.reports = null; }
   if (S.client && !was) {
     hideToast();   // a staff error waiting to be closed is not for the client
     S.histDepth = 0;   // the model page's Back button must not step back past the guard
@@ -78,7 +79,7 @@ function setClient(on) {
   }
   const onGuard = !S.client && was && !S.layerPushed && history.state && history.state.guard;
   closeAllLayers();
-  render();
+  if (S.client && parseHash().view === "reports") route(); else render();   // the owner's reports give way to the start page
   if (onGuard) { try { history.back(); } catch (e) { /* ignore */ } }
   if (!S.client && was) heldReasons();
 }
@@ -263,11 +264,16 @@ const panelHead = (title) => el("header", {}, [el("h2", { text: title }), el("bu
 
 /* ----------------------------------------------------- the owner's review */
 async function loadReports(status) {
+  if (S.client) { S.reports = null; return; }
   S.reports = { status, rows: null };
   render();
   try { const d = await call("reports_list", { status }); if (S.reports && S.reports.status === status) S.reports.rows = d.rows; }
   catch (e) { if (S.reports) S.reports.error = e.message; }
   render();
+}
+const closing = new Set();   // the reports whose answer is on its way
+function markClosing() {
+  for (const b of document.querySelectorAll(".rep-actions .btn")) { if (closing.has(b.closest(".rep").dataset.id)) b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled"); }
 }
 function renderReports() {
   const R = S.reports || { status: "open", rows: null };
@@ -277,19 +283,23 @@ function renderReports() {
   if (R.error) { out.push(errorPanel(tr("Could not load this page."), R.error, () => loadReports(R.status))); return out; }
   if (!R.rows) { out.push(el("div", { class: "skel", style: "height:160px;margin-top:16px" })); return out; }
   if (!R.rows.length) { out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("No reports here.") })])); return out; }
+  // one answer to a report at a time: a second tap, on this button or its neighbour, does nothing until the first is in
   const act = async (id, status) => {
+    if (closing.has(String(id))) return;
+    closing.add(String(id)); markClosing();
     try {
       await call("report_close", { id, status });
       if (S.ref) S.ref.open_reports = Math.max(0, (S.ref.open_reports || 0) + (status === "open" ? 1 : -1));
+      closing.delete(String(id));
       loadReports(R.status);
-    } catch (e) { toast(e.message, true); }
+    } catch (e) { closing.delete(String(id)); markClosing(); staffToast(e.message, true); }
   };
   // one frame per report: the design, what the report is about, the words, who and when, and what the owner can do with it
   out.push(el("div", { class: "reports" }, R.rows.map((r) => {
     const m = r.model || {};
     const field = r.field_key ? (ATTR[r.field_key] && ATTR[r.field_key].l ? tr(ATTR[r.field_key].l) : { price: tr("The price"), stock: tr("Stock or sizes"), photo: tr("The photo") }[r.field_key] || r.field_key) : tr("Something else");
     const when = new Date(r.created_at).toLocaleString(LOC(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-    return el("article", { class: "frame rep" }, [
+    return el("article", { class: "frame rep", "data-id": String(r.id) }, [
       el("div", { class: "rep-h" }, [
         el("a", { href: "#/model/" + encodeURIComponent(r.model_id) + (r.variant_id ? "?v=" + encodeURIComponent(r.variant_id) : ""), class: "rep-model" },
           [el("span", { class: "nm", text: m.model_name || m.collection || r.model_id }), el("span", { class: "ref", text: [m.brand, r.variant_id || r.model_id].filter(Boolean).join(" · ") })]),

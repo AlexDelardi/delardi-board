@@ -112,4 +112,26 @@ module.exports = async (browser) => {
     quiet(errors, T("all of it"));
     await ctx.close();
   }
+
+  // ------------------------------------ a double tap on a report's button counts once
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    const id = MODELS[0].model_id, sent = () => log.filter((x) => x.action === "report_close").length;
+    await page.evaluate(async (m) => { for (const t of ["one", "two", "three"]) await call("report_create", { model_id: m, variant_id: null, field_key: null, message: "Zz double " + t }); await loadRef(); }, id);
+    await page.goto(PAGE + "#/reports"); await page.waitForSelector(".rep");
+    for (const word of ["Fixed", "Not an error"]) {
+      const was = sent(), left = await page.evaluate(() => S.ref.open_reports);
+      await page.evaluate((w) => { const b = [...document.querySelectorAll(".rep")][0].querySelectorAll("button"); const n = [...b].find((x) => x.textContent === w); n.click(); n.click(); [...b].find((x) => x !== n).click(); }, word);
+      await page.waitForTimeout(300);
+      ok(sent() === was + 1 && await page.evaluate(() => S.ref.open_reports) === left - 1, `a double tap on ${word}: sent once, counted once`, [sent() - was, left, await page.evaluate(() => S.ref.open_reports)]);
+    }
+    // one that did not go can be pressed again
+    const fail = (route) => (JSON.parse(route.request().postData()).action === "report_close" ? route.fulfill({ status: 500, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ error: "Busy." }) }) : route.fallback());
+    await page.route(API, fail); await page.click(".rep button:has-text('Fixed') >> nth=0"); await page.waitForSelector("#toast.show.err"); await page.unroute(API, fail);
+    const was = sent(); await page.click(".rep button:has-text('Fixed') >> nth=0"); await page.waitForTimeout(300);
+    ok(sent() === was + 1, "a report that did not close can be closed again", sent() - was);
+    ok(errors.length === 0, "a double tap: no script errors", errors);
+    await ctx.close();
+  }
 };

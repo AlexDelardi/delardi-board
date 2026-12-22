@@ -94,6 +94,7 @@ const RU = {
   "Try again": "Повторить",
   "Could not load this page.": "Не удалось загрузить страницу.",
   "With a client": "С клиентом",
+  "Colour {n}": "Цвет {n}",
 };
 const CATS = {
   jewellery: { en: "Jewellery", ru: "Украшения" },
@@ -119,7 +120,9 @@ const SORTS = [["newest", "Newest arrivals"], ["brand", "Brand A–Z"], ["price_
 
 // "Least complete first" and "only models with details still TBC" are data clean-up tools: the catalogue owner's, not the floor's.
 const canManage = () => !!(S.session && S.session.can_manage) && !S.client;
-const sortsShown = () => SORTS.filter(([k]) => k !== "completeness" || canManage());
+const sortsShown = () => SORTS.filter(([k]) => (k !== "completeness" || canManage()) && !(k === "reference" && S.client));
+// The order an address or a tile asks for. A client is not shown references or what is incomplete: those two give the usual order there.
+const sortFor = (k) => (SORTS.some(([x]) => x === k) && !(S.client && (k === "reference" || k === "completeness")) ? k : "newest");
 
 function initialLang() {
   try { const v = localStorage.getItem(LANG_KEY); if (v === "en" || v === "ru") return v; } catch (e) { /* blocked */ }
@@ -132,6 +135,9 @@ function tr(s, vars) {
   if (vars) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
   return out;
 }
+// One of a thing in English ("1 collection"). In Russian the number stands after the word («Коллекций: 1»), which fits any number.
+const ONE = { "{n} collections": "{n} collection", "{n} models": "{n} model", "{n} brands": "{n} brand", "{n} pieces": "{n} piece", "{s} in stock · {t} models": "{s} in stock · {t} model" };
+const trN = (s, n, vars) => tr(LANG === "en" && n === 1 && ONE[s] ? ONE[s] : s, { n, ...vars });
 const catName = (c) => (CATS[c] ? CATS[c][LANG] : c);
 const typeName = (t, plural) => (TYPES[t] ? TYPES[t][LANG][plural ? 1 : 0] : t);
 function setLang(l) {
@@ -215,12 +221,15 @@ function toast(msg, isErr) {
   t.classList.add("show");
   clearTimeout(toast._t); if (!isErr) toast._t = setTimeout(hideToast, TOAST_MS);
 }
+// Emptied, not only faded out: nothing in it can take the focus, or be read by the next person.
 function hideToast() {
-  const t = $("#toast"), x = $(".toast-x", t);
+  const t = $("#toast");
   clearTimeout(toast._t);
   t.classList.remove("show");
-  if (x) x.remove();   // faded out, not taken out of the page: nothing in it may take the focus
+  t.replaceChildren();
 }
+// A notice for staff that comes when its answer does: by then the screen may be the client's.
+const staffToast = (msg, isErr) => { if (!S.client) toast(msg, isErr); };
 // The error panel (guideline v4): what failed, what is known about it, and a way on.
 function errorPanel(title, text, retry) {
   return el("div", { class: "err-panel", role: "alert" }, [el("p", { class: "err-h", text: title }), text && text !== title ? el("p", { class: "err-t", text }) : null,
@@ -230,8 +239,11 @@ const cap = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) :
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "") return null;
   if (S.hide) return "•••";
-  return Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " so'm");
+  return oneLine(fmtAmt(n));
 }
+// A price on the page is not broken inside its number or before so'm. What leaves the page (the message, the PDF, the
+// printed sheet) is written with fmtAmt alone, in the same characters as ever.
+const oneLine = (s) => String(s).replace(/(\d) (?=\d|so'm|сум)/g, "$1\u00a0");
 // Like fmtUZS but always shows the number (for filter pills), ignoring the hide-amounts toggle.
 const fmtAmt = (n) => Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " so'm");
 // What a design is on a card and in the page header, first match wins: in stock, in transit, to order (marked, with nothing
@@ -246,6 +258,9 @@ const STOCK_WORD = { in: "In stock", transit: "In transit", order: "To order", d
 const HELD_COUNTS = [["qty_damaged", "damaged"], ["qty_reserved", "reserved"], ["qty_booked_out", "booked"]];
 const heldOn = () => !!(S.ref && S.ref.capabilities && S.ref.capabilities.held_reasons);
 const isHeld = (m) => !!m.held || HELD_COUNTS.some(([k]) => m[k] > 0);
+// In client view a sold-out design or colour that is opened reads "On request" too, exactly as a held one: no price stands without a
+// word, and nothing tells the two apart (the grid leaves sold-out designs out altogether: list.js forView).
+const stateShown = (m) => { const a = availOf(m); return S.client && a === "out" ? "request" : a; };
 const heldState = (m) => (!isHeld(m) ? null : S.client ? "request" : (HELD_COUNTS.find(([k]) => m[k] > 0) || [null, "held"])[1]);
 // The word as it is shown: Reserved and In transit with an icon before it, the rest a word alone.
 const STOCK_ICON = { reserved: ICON.lock, transit: ICON.truck };
@@ -436,6 +451,10 @@ function goBack(fallbackHash) {
 // scroll the list, because the page no longer shows A.
 async function route() {
   if (S.locked) return render();
+  if (S.client && parseHash().view === "reports") {   // the error reports are the owner's: in client view their address is the start page
+    S.reports = null;
+    try { history.replaceState(history.state, "", "#/"); } catch (e) { /* render draws the start page all the same */ }
+  }
   const r = parseHash();
   const sess = S.session;
   const live = () => !S.locked && S.session === sess;
@@ -457,8 +476,8 @@ async function route() {
         if (!live() || location.hash !== at) return;
         o = t.o;
         if (!t.failed) { try { history.replaceState(history.state, "", listHashV2(o)); } catch (e) { /* ignore */ } }
-        else toast(tr("Could not read every filter of the old link. Open it again in a moment."));
-        if (t.lost.length) toast(tr("Not carried over from the old link: {x}", { x: t.lost.join(", ") }));
+        else staffToast(tr("Could not read every filter of the old link. Open it again in a moment."));
+        if (t.lost.length) staffToast(tr("Not carried over from the old link: {x}", { x: t.lost.join(", ") }));
       } else o = filtersFromV2(r.params);
       const key = JSON.stringify(v2Req(o));
       if (!S.list || S.list.key !== key) {
@@ -467,7 +486,7 @@ async function route() {
         try {
           const d = await v2List(o, 0, PAGE);
           if (!live() || S.list !== mine) return;
-          mine.rows = d.rows; mine.ids = d.ids; mine.total = d.total; mine.pref = d.pref;
+          mine.rows = d.rows; mine.ids = d.ids; mine.total = d.total; mine.pref = d.pref; mine.soldGone = d.soldGone;
         } catch (e) { if (live() && S.list === mine) mine.error = e.message; }
         if (!live() || S.list !== mine) return;
         mine.loading = false;
@@ -533,7 +552,7 @@ const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function render() {
   document.documentElement.lang = LANG;
   document.title = "Delardi " + toolName(true);
-  const app = $("#app");
+  const app = $("#app"), refocus = listFocus();
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";
   if (S.locked || !kitLayerOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");   // an open panel or kit dialog keeps it hidden
@@ -553,7 +572,7 @@ function render() {
   else if (r.view === "collections") main.append(...renderCollections(r.params.get("brand")));
   else if (r.view === "list") main.append(...renderList().filter(Boolean));
   else if (r.view === "model") main.append(...renderModel());
-  else if (r.view === "reports") main.append(...renderReports());
+  else if (r.view === "reports" && !S.client) main.append(...renderReports());
   else if (r.view === "selection") main.append(...renderSelection());
   else main.append(...renderStart());
   // the open sheet is brought up to date in place, never drawn again: its focus, caret, keyboard and scroll stay
@@ -562,6 +581,7 @@ function render() {
   if (S.report) renderReport();
   if (S.selSheet) renderSheetOptions();
   syncSticky();
+  if (refocus) refocus();
 }
 
 // The kit's top bar and menu (ui/shell.js kitHeader). The bar holds nothing of the tool's own (guideline v4, G15): the
@@ -624,7 +644,7 @@ function lockDown() {
   S.locked = true; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
   { const pr = $("#print"); if (pr) pr.innerHTML = ""; }   // a sheet made and not yet closed must not print from the lock screen
-  hideToast(); $("#toast").textContent = "";              // an error that was waiting to be closed
+  hideToast();                                            // an error that was waiting to be closed
   sheetDrop(S.selSheet);                                  // a PDF made for the sheet, or still being made, goes with it
   S.selSheet = null; S.cartData = {}; S.cartDisc = {};   // the selection itself stays: it is references only, like "opened recently"
   kitMenuClose();
@@ -675,7 +695,7 @@ function emptyV2() {
 function toV2(f) {
   const o = emptyV2();
   if (!f) return o;
-  o.q = f.q || ""; o.sort = SORTS.some(([k]) => k === f.sort) ? f.sort : "newest";
+  o.q = f.q || ""; o.sort = sortFor(f.sort);
   o.brands = (f.brands || []).slice();
   o.category = CATS[f.category] ? f.category : null;
   o.types = (f.types || []).filter((t) => TYPES[t]);
@@ -686,7 +706,7 @@ function toV2(f) {
   o.sizes = (f.sizes || []).filter((s) => SZ_RE.test(s));
   o.case_diameters_mm = (f.case_diameters_mm || []).map(Number).filter((n) => n >= 10 && n <= 70);
   o.case_unspecified = !!f.case_unspecified;
-  o.incomplete = !!f.incomplete;
+  o.incomplete = !!f.incomplete && !S.client;   // what is still to complete is the staff's
   o.price_min_uzs = f.price_min_uzs != null ? f.price_min_uzs : null;
   o.price_max_uzs = f.price_max_uzs != null ? f.price_max_uzs : null;
   if (isAvail(f.availability)) o.availability = f.availability;
@@ -742,8 +762,8 @@ function filtersFromV2(params) {
   o.price_min_uzs = num(params.get("pmin")); o.price_max_uzs = num(params.get("pmax"));
   // a reversed from/to is put right
   if (o.price_min_uzs && o.price_max_uzs && o.price_min_uzs > o.price_max_uzs) { const t = o.price_min_uzs; o.price_min_uzs = o.price_max_uzs; o.price_max_uzs = t; }
-  o.incomplete = params.get("incomplete") === "1";
-  o.sort = SORTS.some(([k]) => k === params.get("sort")) ? params.get("sort") : "newest";
+  o.incomplete = params.get("incomplete") === "1" && !S.client;
+  o.sort = sortFor(params.get("sort"));
   return o;
 }
 function v2FilterBody(o) {
@@ -782,7 +802,10 @@ async function v2List(o, offset, limit) {
   const answers = await Promise.all(batches.map((part) => call("list", { ids: part, limit: part.length, sort: "reference" })));
   for (const h of answers) for (const m of h.rows || []) by.set(m.model_id, m);
   const disp = ids.map((i) => by.get(i)).filter(Boolean);
-  return { rows: disp, ids, total: d.total || 0, pref };
+  // sold-out designs the filter still counts but that have left the Catalogue: no card came for them
+  const none = (r) => { const a = r.eligible_availability; return !!a && !a.boutique && !a.transit && !a.order; };
+  const soldGone = rows.filter((r) => !by.has(r.model_id) && none(r)).length;
+  return { rows: disp, ids, total: d.total || 0, pref, soldGone };
 }
 /* -------------------------------------------------------------------- init */
 (async function boot() {

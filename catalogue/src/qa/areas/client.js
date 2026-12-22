@@ -1,6 +1,6 @@
 // Client view.
 //   node qa/test.js client
-const { ok, open, unlock, count, settle, openMenu, PAGE, shipped, MODELS, setHeld, menuSwitch, clientBar, leaveClient } = require("../page");
+const { ok, open, unlock, count, settle, openMenu, PAGE, shipped, MODELS, setHeld, menuSwitch, clientBar, leaveClient, lastF, BUILT } = require("../page");
 
 module.exports = async (browser) => {
   // ------------------------------------------------- client view
@@ -21,7 +21,7 @@ module.exports = async (browser) => {
     ok(await count(page, ".card .flagmark") === 0, "client view hides the TBC tags");
     await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet .grp:has-text('Brands') .chip");
     const sorts = await page.$$eval(".sheet [data-sort]", (ns) => ns.map((n) => n.dataset.sort));
-    ok(sorts.length === 5 && !sorts.includes("completeness"), "client view drops the completeness sort", sorts);
+    ok(sorts.length === 4 && !sorts.includes("completeness") && !sorts.includes("reference"), "client view drops the sorts by completeness and by reference", sorts);
     await page.keyboard.press("Escape"); await page.waitForSelector(".sheet", { state: "detached" });
     await page.goto(PAGE + "#/model/" + ring.model_id); await page.waitForSelector(".mp-top");
     ok(await count(page, ".tbc") === 0, "client view: no TBC on the model page");
@@ -111,7 +111,7 @@ module.exports = async (browser) => {
     const ring = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock);
     const plain = MODELS.find((m) => m.in_stock && !m.image_key && m.category === "watch"), gone = MODELS.find((m) => /^Q/.test(m.model_id) && !m.in_stock && !m.qty_transit && !m.colours);
     const STATES = [["in stock, colours", ring.model_id, /In stock|В наличии/], ["no photo", plain.model_id, /In stock|В наличии/], ["to order", "ZZ0001", /To order|Под заказ/], ["in stock and to order", "ZZ0003", /In stock|В наличии/],
-      ["in transit", shipped.model_id, /In transit|В пути/], ["in transit, new", "NV0001", /In transit|В пути/], ["sold out", gone.model_id, null],
+      ["in transit", shipped.model_id, /In transit|В пути/], ["in transit, new", "NV0001", /In transit|В пути/], ["sold out", gone.model_id, /On request|По запросу/],
       ["damaged", "HD0001", /On request|По запросу/], ["reserved", "HD0002", /On request|По запросу/], ["booked out", "HD0003", /On request|По запросу/], ["held for two reasons", "HD0004", /On request|По запросу/]];
     const brands = [...new Set(MODELS.map((m) => m.brand))];
     const RULES = {
@@ -132,7 +132,7 @@ module.exports = async (browser) => {
       for (const [name, id, word] of STATES) {
         await show(id);
         ok(!found(await read()).length, `client facts: ${name}, ${l}: no brand, reference, count, reason or internal word`, found(await read()));
-        ok(word ? word.test(await page.textContent(".mp-stock .stock")) : await count(page, ".mp-stock") === 0, `client facts: ${name}, ${l}: its word`, await page.textContent(".mp-info"));
+        ok(word.test(await page.textContent(".mp-stock .stock")), `client facts: ${name}, ${l}: its word`, await page.textContent(".mp-info"));
         ok(await page.$$eval(".mp-colour .cnt", (ns) => ns.every((n) => /^(in transit|to order|on request|в пути|под заказ|по запросу)$/.test(n.textContent))), `client facts: ${name}, ${l}: the colours' words`);
         ok(await page.$$eval(".facts dd, .mp-title, .rel .nm", (ns) => ns.every((n) => n.textContent.trim() && n.textContent !== "—")) && await count(page, ".unv, .val.inh") === 0, `client facts: ${name}, ${l}: no empty fact or name, no mark`);
       }
@@ -162,6 +162,129 @@ module.exports = async (browser) => {
     await leaveClient(page); await show(ring.model_id);
     ok(await page.isVisible(".mp-info .brandname") && await page.isVisible(".mp-sub .ref"), "client view left: the brand and the reference are back");
     ok(errors.length === 0, "client facts: no script errors", errors);
+    await ctx.close();
+    setHeld(false);
+  }
+
+  // ------------------------------------------- the fix round (22 Dec 2026): the other screens, names, words, late notices
+  {
+    setHeld("new");
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    const ring = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock), gone = MODELS.find((m) => /^Q/.test(m.model_id) && !m.in_stock && !m.qty_transit && !m.colours);
+    const client = async (on) => { await page.evaluate((v) => setClient(v), on); await settle(page); };
+    const show = async (id) => { await page.goto(PAGE + "#/model/" + id); await page.waitForFunction((x) => S.model && S.model.id === x && S.model.data, id); await page.waitForSelector(".mp-top"); };
+    const hash = () => page.evaluate(() => location.hash), listed = () => log.filter((x) => x.action === "reports_list").length;
+
+    // the error reports are the owner's: client view goes to the start page, by its switch, by an address and by Back
+    await page.evaluate((id) => call("report_create", { model_id: id, variant_id: null, field_key: "price", message: "Zz wrong price" }), ring.model_id);
+    await page.goto(PAGE + "#/reports"); await page.waitForSelector(".rep");
+    const before = listed();
+    await client(true); await page.waitForSelector(".entry");
+    ok(await hash() === "#/" && await count(page, ".rep") === 0 && !(await page.textContent("#main")).includes("Zz wrong") && await page.evaluate(() => !S.reports), "client view turned on over the reports: the start page, and nothing of them kept", await hash());
+    await page.evaluate(() => { location.hash = "#/reports"; }); await settle(page);
+    ok(await hash() === "#/" && await count(page, ".entry") === 1, "client view: the reports' address opens the start page", await hash());
+    await page.evaluate(() => history.back()); await page.waitForTimeout(350);
+    ok(await clientBar(page) && await count(page, ".rep") === 0 && await count(page, ".seg") === 0, "client view: Back does not reach the reports either", await hash());
+    await page.goto(PAGE + "#/reports"); await page.reload(); await page.waitForSelector(".entry");
+    ok(await hash() === "#/" && listed() === before, "client view: no report was asked for", [await hash(), listed() - before]);
+    await client(false);
+    // a report closed as client view comes on asks for no list
+    await page.goto(PAGE + "#/reports"); await page.waitForSelector(".rep");
+    const asked = listed();
+    await page.evaluate(() => { const f = window.fetch; window.__fetch = f; window.fetch = async (...a) => { await new Promise((r) => setTimeout(r, 300)); return f(...a); }; });
+    await page.click(".rep button:has-text('Fixed')"); await client(true); await page.waitForTimeout(500);
+    ok(listed() === asked && await count(page, ".entry") === 1, "client view: a report closed late asks for nothing more", listed() - asked);
+    await page.evaluate(() => { window.fetch = window.__fetch; }); await client(false);
+
+    // a colour without a name of its own is numbered: never its code or its reference
+    await show(ring.model_id); await client(true);
+    const colours = async (l) => { await page.evaluate((x) => setLang(x), l); return page.evaluate(() => {
+      const d = S.model.data, [, b, c] = d.variants;
+      Object.assign(b, { colour_code: "411.NX", colour_name_en: null, colour_name_ru: null, to_order: true, order_sizes: "50-60" }); Object.assign(c, { colour_code: null, colour_name_en: d.model.brand + " Blue", colour_name_ru: null, to_order: true });
+      render();
+      const row = { ...d.model, colours: d.variants.map((v) => ({ ...v })) };
+      return { chips: [...document.querySelectorAll(".mp-colour > span:nth-child(2)")].map((n) => n.textContent).join(), order: document.querySelector(".mp-order").textContent, dots: [...card(row).querySelectorAll(".dot")].map((n) => n.title).join() }; }); };
+    let c = await colours("en");
+    ok(c.chips === "White gold,Colour 2,Colour 3" && c.order === "Can also be ordered: Colour 2, sizes 50-60; Colour 3" && c.dots === "White gold,Colour 2,Colour 3", "client colours: numbered where there is no name to show", c);
+    c = await colours("ru");
+    ok(c.chips === "Белое золото,Цвет 2,Цвет 3" && c.order.startsWith("Также можно заказать: Цвет 2, размеры 50-60") && c.dots === "Белое золото,Цвет 2,Цвет 3", "client colours, Russian", c);
+    await page.evaluate(() => setLang("en")); await client(false);
+    ok((await page.$$eval(".mp-colour > span:nth-child(2)", (ns) => ns.map((n) => n.textContent))).slice(0, 2).join() === "White gold,411.NX", "client colours: staff read the code as before");
+
+    // the name on a card, its photo and its bookmark
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card"); await client(true);
+    const names = await page.evaluate(() => {
+      const m = { ...S.list.rows.find((x) => x.image_key) || S.list.rows[0], image_key: "x/1.webp" };
+      const look = (over) => { const w = card({ ...m, ...over }); return [w.querySelector(".nm").textContent, w.querySelector("img").alt, w.querySelector("button").getAttribute("aria-label")].join("|"); };
+      return { branded: look({ model_name: m.brand + " Étoile " + m.article }), none: look({ model_name: null, collection: null }), bare: look({ model_name: null, collection: null, retail_category: null }), ref: look({ model_name: m.article, retail_category: null }), short: look({ model_name: "7B", article: "7B" }) };
+    });
+    ok(names.branded === "Étoile|Étoile|Add to selection: Étoile" && names.none === "Ring|Ring|Add to selection: Ring" && names.bare === "Jewellery|Jewellery|Add to selection: Jewellery" && names.ref === names.bare && names.short === names.none, "client cards: the name, the photo's words and the bookmark's say no brand and no reference", names);
+
+    // the brand and the reference however they are written
+    const GP = { brand: "Girard-Perregaux", article: "81010-11", model_id: "81010-11", category: "watch", retail_category: "watch" };
+    const as = (brand, article) => ({ brand, article, model_id: article, category: "jewellery", retail_category: "ring" });
+    const SAID = [
+      ...["Girard Perregaux Laureato", "GIRARD\u2011PERREGAUX Laureato", "Girard\u2013Perregaux Laureato", "Girard.Perregaux/Laureato", "GirardPerregaux Laureato", "Girard\u00a0Perregaux Laureato", "Жирар-Перрего Laureato", "жирар перрего Laureato", "Girard-Perregaux's Laureato", "Girard-Perregaux\u2019s Laureato",
+        "Laureato 81010 11", "Laureato 8101011", "Laureato 81010/11", "Laureato 81010.11", "Laureato 81010\u201111", "Laureato 81010-11-631", "81010-11-631-11A Laureato", "Laureato (81010-11)", "Laureato ref. 81010-11", "Laureato REF81010-11", "Laureato by Girard-Perregaux", "Laureato 81010"].map((t) => [GP, t, "Laureato"]),
+      [GP, "81010-11-631", "Watch"], [GP, "Girard-Perregaux", "Watch"], [GP, "Laureato 42 mm", "Laureato 42 mm"], [GP, "Laureato 1810105", "Laureato 1810105"],
+      [as("Étoile d'Or", "ED-12"), "ETOILE D'OR Lumière", "Lumière"], [as("Étoile d'Or", "ED-12"), "E\u0301toile d\u2019Or Lumière", "Lumière"], [as("Etoile", "ED-12"), "Étoiles Lumière", "Étoiles Lumière"],
+      [as("Messika", "12345-WG"), "Мессика Move", "Move"], [as("Messika", "12345-WG"), "Кольцо от Мессики", "Кольцо"], [as("Messika", "12345-WG"), "Move 12345 WG", "Move"], [as("Messika", "12345-WG"), "Move 12345wg", "Move"],
+      [as("Genius", "G-1000"), "Ingenius Loop", "Ingenius Loop"], [as("Genius", "G-1000"), "Geniuses Loop", "Geniuses Loop"], [as("Genius", "G-1000"), "Джениус Loop", "Loop"],
+      [as("Fabio Collection", "F-100"), "Fabio Roma", "Roma"], [as("Fabio Collection", "F-100"), "Фабио Рома", "Рома"], [as("Fabio Collection", "F-100"), "Фабиола", "Фабиола"], [as("Fabio Collection", "F-100"), "Fabiola", "Fabiola"],
+      ...[["Palmiero", "Пальмиеро"], ["Stephen Webster", "Стивен Вебстер"], ["Stephen Webster", "СТИВЕНА ВЕБСТЕРА"], ["Chimento", "Кименто"], ["Leo Pizzo", "Лео Пиццо"], ["Akillis", "Акиллис"], ["Vhernier", "Верньер"], ["Franck Muller", "Франк Мюллер"], ["Franck Muller", "Franck Müller"]].map(([b, r]) => [as(b, "X-1000"), r + " Aria", "Aria"]),
+    ];
+    const read = await page.evaluate((rows) => rows.map(([m, t]) => [nameShown(t, m, []), forClient(t, m, [])]), SAID);
+    const wrong = SAID.map(([m, t, want], i) => [t, want, ...read[i]]).filter(([t, want, name, text]) => name !== want || (text === null) !== (want !== t));
+    ok(!wrong.length, "client names: the brand and the reference in any spelling go whole, and no other word does", wrong);
+    ok(await page.evaluate((rows) => { S.client = false; const same = rows.every(([m, t]) => nameShown(t, m, []) === t && forClient(t, m, []) === t); S.client = true; return same; }, SAID), "client names: staff read every text as it is");
+    ok(!/\(\?<[=!]/.test(BUILT), "no look-behind in the page: an older Safari would not open it");
+
+    // the staff's own ways to look for a design
+    await client(false);
+    await page.goto(PAGE + "#/list?incomplete=1&avail=all&sort=completeness"); await page.waitForSelector(".cards .card");
+    ok((await page.textContent(".pills")).includes("Key details TBC"), "client list: (staff's list of what is still to complete)");
+    await client(true); await page.waitForSelector(".cards .card");
+    const f = lastF(log);
+    ok(!f.incomplete && f.sort === "newest" && !(await page.textContent("#main")).includes("TBC"), "client list: the filter for what is still to complete goes, and its sort", [f, await page.textContent(".count-line")]);
+    await client(false);
+    await page.goto(PAGE + "#/list?q=Q-0009"); await page.waitForSelector(".cards .card");
+    await client(true); await page.waitForSelector(".cards .card");
+    const seen = () => page.evaluate(() => [...document.querySelectorAll("#app, #app *")].flatMap((n) => [n.value, ...[...n.attributes].filter((a) => !["src", "href", "class"].includes(a.name)).map((a) => a.value), ...[...n.childNodes].filter((x) => x.nodeType === 3).map((x) => x.data)]).join("\n"));
+    ok(!/Q-?0009/.test(await seen()) && (await page.textContent("h1.page")) === "Search results" && await count(page, ".cards .card") === 1 && lastF(log).q === "Q-0009", "client list: what staff searched for is not said", [await page.textContent("h1.page"), await page.textContent(".pills")]);
+    await page.click("#q-list"); await page.keyboard.type("nuit"); await page.waitForTimeout(700);
+    ok(lastF(log).q === "nuit" && await page.inputValue("#q-list") === "nuit" && (await page.textContent(".pills")).includes("nuit"), "client list: what is typed in client view is shown", [lastF(log).q, await page.textContent(".pills")]);
+    await page.goto(PAGE + "#/"); await page.waitForSelector("#q-start");
+    for (const [l, w] of [["en", /reference|serial/i], ["ru", /артикул|серийн/i]]) { await page.evaluate((x) => setLang(x), l); ok(!w.test(await page.getAttribute("#q-start", "placeholder")), "client start: the search field names no reference, " + l, await page.getAttribute("#q-start", "placeholder")); }
+    await page.evaluate(() => setLang("en"));
+    await page.goto(PAGE + "#/collections"); await page.waitForSelector(".group-h");
+    ok(!/\d/.test(await page.textContent("#main")), "client collections: no numbers", await page.textContent(".chiprow"));
+    // a sort by reference is not the client's
+    await client(false); await page.goto(PAGE + "#/list?avail=all&sort=reference"); await page.waitForSelector(".cards .card");
+    ok(lastF(log).sort === "reference", "client sort: (staff's list by reference)");
+    await client(true); await page.waitForSelector(".cards .card");
+    ok(lastF(log).sort === "newest", "client sort: by reference becomes the default order", lastF(log).sort);
+    await page.click("#scope-filters"); await page.waitForSelector(".sheet .grp:has-text('Brands') .chip");
+    ok((await page.$$eval(".sheet [data-sort]", (ns) => ns.map((n) => n.dataset.sort + n.getAttribute("aria-pressed")))).join() === "newesttrue,brandfalse,price_ascfalse,price_descfalse", "client sort: Reference is not offered");
+    await page.keyboard.press("Escape"); await page.waitForSelector(".sheet", { state: "detached" }); await client(false);
+
+    // a staff notice that comes late is not for the client, and one that was there leaves no words behind
+    await show("NV0001"); await page.waitForSelector("#clear-new");
+    await page.evaluate(() => { const f2 = window.fetch; window.__fetch = f2; window.fetch = async (...a) => { await new Promise((r) => setTimeout(r, 300)); return f2(...a); }; });
+    await page.click("#clear-new"); await client(true); await page.waitForTimeout(600);
+    ok((await page.textContent("#toast")) === "" && await count(page, "#toast.show") === 0, "client view: a late 'Marked complete' is not shown", await page.textContent("#toast"));
+    await page.evaluate(() => { window.fetch = window.__fetch; }); await client(false);
+    MODELS.find((m) => m.model_id === "NV0001").is_new = true;
+    await page.evaluate(() => toast("Zz staff words")); await client(true);
+    ok((await page.textContent("#toast")) === "", "client view turned on: a notice that was up is emptied", await page.textContent("#toast"));
+
+    // sold out reads and looks exactly as a held design does
+    const look = () => page.evaluate(() => [document.querySelector(".mp-price").className, document.querySelector(".mp-stock").outerHTML, [...document.querySelectorAll(".mp-colour")].map((n) => n.className + n.textContent).join()].join("|"));
+    await show("HD0001"); const heldLook = await look(); await show(gone.model_id);
+    ok(await look() === heldLook, "client view: a sold-out design's price and word are a held one's", [heldLook, await look()]);
+    await show("HD0004");
+    ok((await page.$$eval(".mp-colour", (ns) => ns.map((n) => n.className + n.querySelector(".cnt").textContent))).join() === "chip mp-colouron request,chip mp-colouron request", "client view: nor can the two be told apart among the colours");
+    ok(errors.length === 0, "client view, the fix round: no script errors", errors);
     await ctx.close();
     setHeld(false);
   }

@@ -1,6 +1,6 @@
 // The selection: the page, discounts, a list by link, undo, a phone.
 //   node qa/test.js selection
-const { openMenu, ok, open, unlock, handedOver, gated, count, settle, setLangUI, PAGE, API, total, shipped, setHeld, MODELS, menuSwitch, selCount, clientBar, leaveClient } = require("../page");
+const { openMenu, ok, open, unlock, handedOver, gated, count, said, settle, setLangUI, PAGE, API, total, shipped, setHeld, MODELS, menuSwitch, selCount, clientBar, leaveClient } = require("../page");
 
 module.exports = async (browser) => {
   // ------------------------------------------------------------ the selection
@@ -94,7 +94,7 @@ module.exports = async (browser) => {
     await page.goto(PAGE + "#/selection"); await page.reload(); await page.waitForSelector(".sel-row .nm"); await settle(page);
     const row = (id) => ".sel-row:has(a.nm[href='#/model/" + id + "'])";
     ok((await page.textContent(row("ZZ0001") + " .stock.order")) === "To order" && !(await page.getAttribute(row("ZZ0001"), "class")).includes("out"), "selection: a design to order reads To order and is not greyed");
-    ok((await page.textContent(row("ZZ0001") + " .price")).includes("8 000 000"), "selection: its order price", await page.textContent(row("ZZ0001") + " .price"));
+    ok((await said(page, row("ZZ0001") + " .price")).includes("8 000 000"), "selection: its order price", await page.textContent(row("ZZ0001") + " .price"));
     ok((await page.textContent(row("ZZ0002") + " .price")) === "Price on request", "selection: without an order price, Price on request");
     ok((await page.textContent(row(gone.model_id) + " .stock.out")) === "Sold out" && (await page.getAttribute(row(gone.model_id), "class")).includes("out"), "selection: an unmarked sold-out design still reads Sold out");
     await setLangUI(page, "ru"); await settle(page);
@@ -128,7 +128,7 @@ module.exports = async (browser) => {
     await page.click(".sel-sheet header .btn");
     await page.evaluate(() => localStorage.setItem("cat_cart", JSON.stringify([{ m: "ZZ0004", v: null }])));
     await page.reload(); await page.waitForSelector(".sel-row .nm"); await settle(page);
-    ok((await page.textContent(".sel-row .stock.order")) === "To order" && (await page.textContent(".sel-row .price")).includes("12 000 000"), "selection: with no colour chosen, the marked colour is used", await page.textContent(".sel-row"));
+    ok((await page.textContent(".sel-row .stock.order")) === "To order" && (await said(page, ".sel-row .price")).includes("12 000 000"), "selection: with no colour chosen, the marked colour is used", await page.textContent(".sel-row"));
     ok(errors.length === 0, "selection to order: no script errors", errors);
     await ctx.close();
   }
@@ -610,7 +610,8 @@ module.exports = async (browser) => {
       ok(!found(await read()).length, `client selection, ${l}: no brand, reference, reason or internal word`, found(await read()));
       ok(await count(page, ".sel-list a, .sel-list [href]") === 0 && await count(page, ".sel-remove") === cart.length, `client selection, ${l}: no address on a line; Remove stays`);
       ok(await page.$$eval(".sel-row:not(.gone) .nm", (ns) => ns.every((n) => n.textContent.trim())), `client selection, ${l}: every line has a name`);
-      ok(await count(page, ".sel-row.out") === 1 && await count(page, ".sel-row.out .stock") === 0, `client selection, ${l}: a sold-out design carries no word`);
+      const words = await page.$$eval(".sel-row:not(.gone) .stock", (ns) => ns.map((n) => n.className + "|" + n.textContent)), held = "stock request|" + (l === "ru" ? "По запросу" : "On request");
+      ok(await count(page, ".sel-row.out") === 0 && words.length === 10 && words.slice(5).every((x) => x === held), `client selection, ${l}: a sold-out design says On request and looks as the held ones do`, words);
     }
     // a name and a collection that say the brand or a reference lose it, on the page only
     const named = await page.evaluate(([id, ref]) => {
@@ -692,6 +693,27 @@ module.exports = async (browser) => {
     const tiny2 = await page.$$eval("main *, header.kit-head *", (ns) => ns.filter((n) => n.children.length === 0 && n.textContent.trim() && n.getBoundingClientRect().width > 0 && parseFloat(getComputedStyle(n).fontSize) < 11).map((n) => n.textContent.trim().slice(0, 20)));
     ok(tiny2.length === 0, w + ": no text under 11 px on the list", tiny2);
     ok(errors.length === 0, w + ": no script errors", errors);
+    await ctx.close();
+  }
+
+  // turning the iPad across 1024 px while a discount is typed: the field, the cursor and the focus stay
+  {
+    const { ctx, page, errors } = await open(browser, { viewport: { width: 1180, height: 820 } });
+    await unlock(page);
+    await page.evaluate((c) => { S.cart = c; cartSave(); }, MODELS.filter((m) => m.in_stock).slice(0, 3).map((m) => ({ m: m.model_id, v: null })));
+    await page.goto(PAGE + "#/selection"); await page.waitForFunction(() => document.querySelectorAll(".sel-row .nm").length === 3);
+    for (const sel of ["#sel-list .sel-disc input", "#sel-disc-all"]) for (const [from, to] of [[1180, 820], [820, 1180]]) {
+      await page.setViewportSize({ width: from, height: 900 }); await settle(page);
+      await page.click(sel); await page.fill(sel, "15"); await page.evaluate((q) => { const n = document.querySelector(q); n.setSelectionRange(1, 1); window.__f = n; }, sel);
+      await page.setViewportSize({ width: to, height: 900 }); await settle(page);
+      const kept = await page.evaluate(() => [document.activeElement === window.__f, window.__f.selectionStart].join());
+      await page.keyboard.type("2");
+      ok(kept === "true,1" && await page.inputValue(sel) === "125", `turning the device ${from} to ${to}: ${sel} keeps the focus and the cursor`, [kept, await page.inputValue(sel)]);
+      await page.fill(sel, "");
+    }
+    await page.focus(".sel-actions .btn >> nth=1"); await page.evaluate(() => { window.__f = document.activeElement; }); await page.setViewportSize({ width: 820, height: 900 }); await settle(page);
+    ok(await page.evaluate(() => document.activeElement === window.__f), "turning the device: a button keeps the focus too");
+    ok(errors.length === 0, "turning the device: no script errors", errors);
     await ctx.close();
   }
 };

@@ -1,6 +1,6 @@
 // The design page: facts, colours, photos, who bought it, to order, the way back.
 //   node qa/test.js design
-const { ok, open, unlock, count, settle, lastF, setLangUI, PAGE, API, shipped, MODELS, quiet, menuSwitch } = require("../page");
+const { ok, open, unlock, count, said, settle, lastF, setLangUI, PAGE, API, shipped, MODELS, quiet, menuSwitch } = require("../page");
 
 module.exports = async (browser) => {
   // ------------------------------------ amounts, the design page
@@ -189,7 +189,7 @@ module.exports = async (browser) => {
     await page.goto(PAGE + "#/model/ZZ0001"); await page.waitForSelector(".mp-top");
     ok((await page.textContent(".mp-stock .stock.order")) === "To order" && await count(page, ".mp-stock .stock.out") === 0, "a marked colour without pieces says To order");
     ok((await page.textContent(".mp-order")).includes("Sizes to order: 50-60"), "the sizes to order", await page.textContent(".mp-order"));
-    ok(/^Recommended price .*8 000 000/.test(await page.textContent(".mp-price")), "its order price, as a recommended price", await page.textContent(".mp-price"));
+    ok(/^Recommended price .*8 000 000/.test(await said(page, ".mp-price")), "its order price, as a recommended price", await page.textContent(".mp-price"));
     await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(".mp-stock .stock.order")) === "Под заказ" && (await page.textContent(".mp-order")).includes("Размеры под заказ: 50-60"), "to order and its sizes in Russian", await page.textContent(".mp-order"));
     await setLangUI(page, "en"); await settle(page);
@@ -203,7 +203,7 @@ module.exports = async (browser) => {
     ok((await page.textContent(".mp-price")) === "•••", "the eye hides Price on request on the design page");
     await menuSwitch(page, "Show amounts");
     await page.goto(PAGE + "#/model/ZZ0003"); await page.waitForSelector(".mp-top");
-    ok(await page.isVisible(".mp-stock .stock.in") && await count(page, ".mp-stock .stock.order") === 0 && (await page.textContent(".mp-price")).includes("20 000 000"), "a marked colour with a piece keeps today's view and the piece price");
+    ok(await page.isVisible(".mp-stock .stock.in") && await count(page, ".mp-stock .stock.order") === 0 && (await said(page, ".mp-price")).includes("20 000 000"), "a marked colour with a piece keeps today's view and the piece price");
     ok((await page.textContent(".mp-order")) === "Can also be ordered: sizes 52-56", "plus the line Can also be ordered with the sizes", await page.textContent(".mp-order"));
     await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(".mp-order")) === "Также можно заказать: размеры 52-56", "the line in Russian", await page.textContent(".mp-order"));
@@ -231,7 +231,7 @@ module.exports = async (browser) => {
     ok(!(await page.getAttribute(".mp-price", "class")).includes("out"), "the order price is not greyed like a sold-out price", await page.getAttribute(".mp-price", "class"));
     await page.goto(PAGE + "#/model/ZZ0004"); await page.waitForSelector(".mp-top");
     ok((await page.textContent(".mp-colour >> nth=0")).includes("to order") && (await page.textContent(".mp-colour >> nth=1")).includes("sold out"), "colour chips: a marked colour reads to order, the other sold out", await page.textContent(".mp-colours"));
-    ok((await page.textContent(".mp-order")).includes("14-18") && (await page.textContent(".mp-price")).includes("12 000 000"), "the marked colour's own sizes and price");
+    ok((await page.textContent(".mp-order")).includes("14-18") && (await said(page, ".mp-price")).includes("12 000 000"), "the marked colour's own sizes and price");
     await page.click(".mp-colour >> nth=1"); await settle(page);
     ok(await count(page, ".mp-order") === 0 && await page.isVisible(".mp-stock .stock.out"), "the other colour is simply sold out");
     await setLangUI(page, "ru"); await settle(page);
@@ -402,6 +402,36 @@ module.exports = async (browser) => {
     mark = await page.evaluate(() => JSON.parse(sessionStorage.getItem("delardi_back")));
     ok(mark && mark.from === "catalogue" && mark.thing === "model" && mark.to === REG + "#/ticket/00000000-0000-4000-8000-000000000001", "the ticket's link writes the mark", mark);
     ok(errors.length === 0, "cross-tool Back: no script errors", errors);
+    await ctx.close();
+  }
+
+  // -------------------------------- the colour on screen without a price of its own keeps its own words
+  {
+    const { ctx, page, errors } = await open(browser);
+    await unlock(page);
+    const ring = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock);
+    await page.goto(PAGE + "#/model/" + ring.model_id); await page.waitForSelector(".mp-top");
+    const IN = (...p) => ({ in: 1, p }), T = (vp) => ({ t: 1, vp }), O = (op) => ({ o: 1, op }), OUT = (vp) => ({ vp });
+    // name, the colours, the price before a colour is chosen, then with each chosen
+    const CASES = [
+      ["both priced", [IN(31500000), IN(20000000)], ["from 20 000 000 so'm", "31 500 000 so'm", "20 000 000 so'm"]],
+      ["in stock, white without a price", [IN(null), IN(20000000)], ["", "", "20 000 000 so'm"]],
+      ["in transit, white without a price", [T(), T(20000000)], ["Price when it arrives", "Price when it arrives", "20 000 000 so'm"]],
+      ["to order, white without a price", [O(), O(12000000)], ["Price on request", "Price on request", "Recommended price 12 000 000 so'm"]],
+      ["to order, white with a price", [O(12000000), O()], ["Recommended price 12 000 000 so'm", "Recommended price 12 000 000 so'm", "Price on request"]],
+      ["sold out, two prices", [OUT(20000000), OUT(10000000)], ["from 10 000 000 so'm", "20 000 000 so'm", "10 000 000 so'm"]],
+      ["one of its sizes without a price", [IN(20000000, null)], ["20 000 000 so'm", "20 000 000 so'm"]],
+    ];
+    for (const [name, vs, want] of CASES) {
+      const got = await page.evaluate((list) => {
+        const d = S.model.data, base = window.__v || (window.__v = JSON.stringify(d.variants)), o = JSON.parse(base), id = d.model.model_id;
+        d.variants = list.map((x, i) => ({ ...o[i], in_stock: !!x.in, qty_transit: x.t || 0, transit: x.t ? [{ serial: "T", size: null, shipped_on: null }] : [], to_order: !!x.o, order_price_uzs: x.op || null, price_uzs: x.vp || null, pieces: (x.p || []).map((p, k) => ({ serial: "s" + k, size: String(50 + k), price_uzs: p })) }));
+        const at = (v) => { history.replaceState(history.state, "", "#/model/" + id + (v ? "?v=" + v : "")); render(); const p = document.querySelector(".mp-price"); return p ? p.textContent.replace(/\u00a0/g, " ") : ""; };
+        return [at(null), ...d.variants.map((v) => at(v.variant_id))];
+      }, vs);
+      ok(got.join("|") === want.join("|"), "price of the colour on screen: " + name, got);
+    }
+    ok(errors.length === 0, "price of the colour on screen: no script errors", errors);
     await ctx.close();
   }
 };

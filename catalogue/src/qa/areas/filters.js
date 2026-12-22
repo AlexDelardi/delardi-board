@@ -1,6 +1,6 @@
 // The filter panel and what it asks the server.
 //   node qa/test.js filters
-const { ok, open, unlock, count, settle, openFilters, pickChip, lastF, setLangUI, PAGE, API, total, inStock, transitN, orderN, orderOnlyN, MODELS, setGone, holdFacets, facetsWaiting, releaseFacets, quiet, leaveClient } = require("../page");
+const { ok, open, unlock, count, said, settle, openFilters, pickChip, lastF, setLangUI, PAGE, API, total, inStock, transitN, orderN, orderOnlyN, MODELS, setGone, holdFacets, facetsWaiting, releaseFacets, quiet, leaveClient } = require("../page");
 
 module.exports = async (browser) => {
   // -------------------------------- the panel, the pills, Escape
@@ -434,8 +434,8 @@ module.exports = async (browser) => {
     ok(orq.filters.availability === "order", "v2: To order sends availability=order", orq.filters);
     ok(await count(page, ".cards .card") === orderN && (await page.textContent("h1.page")) === "To order", "v2: the list shows the marked designs under the title To order", await count(page, ".cards .card"));
     ok(await count(page, ".pills .chip:has-text('To order')") === 1, "v2: the choice shows as a pill");
-    ok((await page.textContent(".card[href='#/model/ZZ0001'] .stock.order")) === "To order" && (await page.textContent(".card[href='#/model/ZZ0001'] .price[data-order-price]")).includes("8 000 000") && (await page.textContent(".card[href='#/model/ZZ0002'] .price")) === "Price on request", "v2: the cards read To order with the order price or Price on request");
-    ok(await count(page, ".card[href='#/model/ZZ0003'] .stock") === 0 && (await page.textContent(".card[href='#/model/ZZ0003'] .price")).includes("20 000 000") && await count(page, ".card[href='#/model/ZZ0003'] .price[data-order-price]") === 0, "v2: a marked design with a piece shows In stock and the piece price, not the order price");
+    ok((await page.textContent(".card[href='#/model/ZZ0001'] .stock.order")) === "To order" && (await said(page, ".card[href='#/model/ZZ0001'] .price[data-order-price]")).includes("8 000 000") && (await page.textContent(".card[href='#/model/ZZ0002'] .price")) === "Price on request", "v2: the cards read To order with the order price or Price on request");
+    ok(await count(page, ".card[href='#/model/ZZ0003'] .stock") === 0 && (await said(page, ".card[href='#/model/ZZ0003'] .price")).includes("20 000 000") && await count(page, ".card[href='#/model/ZZ0003'] .price[data-order-price]") === 0, "v2: a marked design with a piece shows In stock and the piece price, not the order price");
     await page.goto(PAGE + "#/list?avail=out"); await page.waitForSelector(".cards .card");
     ok(await count(page, ".cards .card[href*='ZZ']") === 0 && await count(page, ".card.out") === Math.min(60, total - inStock - transitN - orderOnlyN), "v2: Sold out leaves the marked designs out", await count(page, ".cards .card"));
     await page.goto(PAGE + "#/list?avail=order"); await page.waitForSelector(".cards .card");
@@ -611,6 +611,24 @@ module.exports = async (browser) => {
     }
     await leaveClient(page); await page.waitForSelector(".cards .card");
     quiet(errors, "the panel at a group");
+    await ctx.close();
+  }
+
+  // ------------------------------------------- a search still waiting is applied before the panel opens
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    for (const [way, close] of [["Escape", () => page.keyboard.press("Escape")], ["Close", () => page.click(".sheet header .btn")], ["Show N", () => page.click(".sheet footer .btn.primary")]]) {
+      await page.goto(PAGE + "#/list?avail=all&type=" + { Escape: "ring", Close: "watch", "Show N": "necklace" }[way]); await page.waitForSelector(".cards .card");
+      await page.click("#q-list"); await page.keyboard.type("uno"); await page.click("#scope-filters");
+      ok(await page.evaluate(() => !!S.sheet && S.sheet.q === "uno" && location.hash.includes("q=uno")), `a search still waiting, ${way}: the panel opens on it`, await page.evaluate(() => [S.sheet && S.sheet.q, location.hash]));
+      await page.waitForFunction(() => S.sheetState === "ready"); await page.waitForTimeout(500);
+      ok(await page.evaluate(() => !!document.activeElement.closest(".sheet")), `a search still waiting, ${way}: the focus stays in the panel`);
+      await close(); await page.waitForSelector(".sheet", { state: "detached" }); await page.waitForTimeout(500);
+      ok(lastF(log).q === "uno" && await page.inputValue("#q-list") === "uno" && page.url().includes("q=uno"), `a search still waiting, ${way}: it stays`, [lastF(log).q, page.url()]);
+      ok(await page.evaluate(() => document.activeElement.id) === "scope-filters", `a search still waiting, ${way}: the focus is on Filters`, await page.evaluate(() => document.activeElement.id || document.activeElement.tagName));
+    }
+    ok(errors.length === 0, "a search still waiting: no script errors", errors);
     await ctx.close();
   }
 };
