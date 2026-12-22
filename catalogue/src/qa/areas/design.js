@@ -16,7 +16,7 @@ module.exports = async (browser) => {
     const firstId = await page.$eval(".cards .card", (a) => decodeURIComponent(a.getAttribute("href").split("/").pop()));
     await page.click(".cards .card >> nth=0"); await page.waitForSelector(".mp-top");
     ok(log.at(-1).action === "model" && log.at(-1).model_id === firstId, "a card opens its model", log.at(-1));
-    ok(await page.isVisible(".crumbs a:has-text('Montvert')"), "the model page leads back to the brand");
+    ok(await count(page, ".crumbs") === 0 && await count(page, ".mp-back") === 1 && await page.isVisible(".facts a.fact-link:has-text('Montvert')"), "one way back, no trail; the brand opens its list from the facts");
     await page.goBack(); await page.waitForSelector(".cards .card");
     ok((await page.textContent("h1.page")) === "Montvert", "back returns to the list");
 
@@ -28,7 +28,7 @@ module.exports = async (browser) => {
     ok(await page.getAttribute(".mp-colour >> nth=0", "aria-pressed") === "true", "the first colour in stock is shown");
     ok((await page.textContent(".mp-price")).replace(/\D/g, "") === String(ring.price_min_uzs), "the price of that colour", await page.textContent(".mp-price"));
     ok((await page.textContent(".mp-stock")).includes(ring.size_keys[0]), "the sizes in stock", ring.size_keys);
-    ok((await count(page, ".facts .fact")) === 7, "seven crucial facts at the top");
+    ok((await count(page, ".facts .fact")) === 8, "eight crucial facts at the top (the brand among them)");
     ok((await page.textContent(".facts")).includes("White gold, 750 (18K)"), "material reads as metal and fineness", await page.textContent(".facts"));
     ok((await page.textContent(".facts")).includes("Diamonds, 0.55 ct"), "stones read with their weight");
     const links = await page.$$eval(".facts a.fact-link", (ns) => ns.map((n) => [n.textContent, n.getAttribute("href")]));
@@ -49,7 +49,7 @@ module.exports = async (browser) => {
     ok(await count(page, ".spec .unv.conflict") === 1, "a conflict has its own mark");
     ok(await count(page, ".spec .tbc") > 0, "missing details read TBC");
     ok(await page.isVisible("details.owner"), "the owner sees the data and sources block");
-    ok(await count(page, ".mp-body ~ .cards .card, .cards .card") > 0, "matching pieces are listed");
+    ok(await count(page, ".rels a.rel") > 0 && await count(page, ".rels .stock, .rels .pick") === 0, "matching pieces are listed");
     // who bought it
     ok(await page.isVisible(".buyers h2:has-text('Who bought it')"), "the item page has a 'Who bought it' block");
     ok((await page.textContent(".buyers .section-h .muted")).includes("Sold 8 times") && (await page.textContent(".buyers .section-h .muted")).includes("all colours"), "it counts pieces across all colours", await page.textContent(".buyers .section-h"));
@@ -121,6 +121,63 @@ module.exports = async (browser) => {
     ok((await page.textContent(".mp-stock")).includes("В пути"), "in transit in Russian");
     await setLangUI(page, "en"); await settle(page);
     quiet(errors, "the design page");
+    await ctx.close();
+  }
+
+  // -------------------------------- the price among the colours, the marks, the layout
+  {
+    const { ctx, page, errors } = await open(browser);
+    await unlock(page);
+    const text = (sel) => page.textContent(sel).then((t) => t.replace(/\u00a0/g, " ").trim());
+    const go = async (h) => { await page.goto(PAGE + "#/model/" + h); await page.waitForSelector(".mp-top"); };
+    const ring = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock), low = ring.price_min_uzs / 1e6;
+    await go(ring.model_id);
+    ok(await text(".mp-price") === `from ${low} 000 000 so'm`, "colours in stock at two prices: from the lower one", await text(".mp-price"));
+    await page.click(".mp-colour >> nth=1"); await settle(page);
+    ok(await text(".mp-price") === `${low + 1} 000 000 so'm`, "the colour chosen shows its own price", await text(".mp-price"));
+    ok(await page.evaluate(() => document.activeElement.matches(".mp-colour[aria-pressed=true]")), "the focus stays on the colour chosen");
+    await page.click(".mp-colour >> nth=0"); await settle(page);
+    ok(await text(".mp-price") === `${low} 000 000 so'm`, "back on the first colour: its own price, no from", await text(".mp-price"));
+    await page.click(".mp-colour >> nth=2"); await settle(page);
+    ok(await text(".mp-price") === `${low + 2} 000 000 so'm`, "a colour sold out shows its own price too", await text(".mp-price"));
+    await go(ring.model_id); await setLangUI(page, "ru"); await settle(page);
+    ok(await text(".mp-price") === `от ${low} 000 000 сум`, "from, in Russian", await text(".mp-price"));
+    await setLangUI(page, "en"); await settle(page);
+    await menuSwitch(page, "Hide amounts");
+    ok(await text(".mp-price") === "•••", "the eye hides a from price whole");
+    await menuSwitch(page, "Show amounts");
+    await go("ZZ0004");
+    ok(await text(".mp-price") === "Recommended price 12 000 000 so'm", "one colour to order, the other sold out: no from", await text(".mp-price"));
+    // a colour that cannot be had as the one shown can does not lower the price
+    const z = MODELS.find((m) => m.model_id === "ZZ0003"), keep = { colours: z.colours, variant_count: z.variant_count };
+    Object.assign(z, { variant_count: 2, colours: [{ variant_id: "ZZ0003-WG", colour_code: "WG", in_stock: true }, { variant_id: "ZZ0003-YG", colour_code: "YG", in_stock: false, to_order: true, order_price_uzs: 9_000_000 }] });
+    await go("ZZ0003"); await page.reload(); await page.waitForSelector(".mp-top");
+    ok(await text(".mp-price") === "20 000 000 so'm", "an order price of another colour is not a from price", await text(".mp-price"));
+    Object.assign(z, keep);
+
+    // the marks: a word, and why on a tap
+    await go(ring.model_id);
+    const marks = await page.$$eval(".spec .unv", (ns) => ns.map((n) => n.textContent + "|" + n.getAttribute("aria-label")));
+    ok(marks.join("; ") === "Check|Check: The brand's page and Colibri differ — check the piece; TBC|TBC: Not yet confirmed", "a mark is a word", marks);
+    await page.click(".spec .unv.conflict");
+    ok(await page.isVisible("#toast.show") && (await text("#toast")).startsWith("The brand's page and Colibri differ"), "a tap on the mark says why");
+
+    // the layout: two columns from 900 px; no frame at the photo; everything 44 px to tap; nothing sideways
+    const look = () => page.evaluate(() => {
+      const cols = (s) => getComputedStyle(document.querySelector(s)).gridTemplateColumns.split(" ").length, edge = (n) => parseFloat(getComputedStyle(n).borderLeftWidth);
+      return { top: cols(".mp-top"), body: cols(".mp-body"), rels: cols(".rels"), edges: [...document.querySelectorAll(".mp-photo, .g-strip")].map(edge).join(),
+        flat: [...document.querySelectorAll(".mp-body > .col")].every((c) => [...c.children].every((n) => n.matches(".frame"))),
+        order: [...document.querySelectorAll(".mp-body .col:first-child h2")].map((n) => n.textContent).join(), folded: !document.querySelector("details.owner").open,
+        small: [...document.querySelectorAll("main a, main button, main summary")].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.width < 43.5 || b.height < 43.5); }).map((n) => n.className + ":" + n.textContent),
+        side: document.documentElement.scrollWidth - innerWidth };
+    });
+    for (const [w, top, body, rels] of [[360, 1, 1, 2], [390, 1, 1, 2], [768, 1, 1, 2], [900, 2, 1, 3], [1024, 2, 1, 3], [1280, 2, 2, 4], [1850, 2, 2, 4]]) for (const l of ["en", "ru"]) for (const id of [ring.model_id, "ZZ0001"]) {
+      await page.setViewportSize({ width: w, height: 900 }); await go(id); await page.evaluate((x) => setLang(x), l);
+      const g = await look();
+      ok(g.top === top && g.body === body && g.rels === rels && /^0(,0)*$/.test(g.edges) && g.flat && g.folded && !g.small.length && g.side <= 0, `the design page at ${w} ${l} ${id}`, g);
+      ok(g.order === (l === "ru" ? "Для консультанта,Описание" : "For the advisor,Description"), `the description under the advisor's block at ${w} ${l}`, g.order);
+    }
+    quiet(errors, "the price, the marks, the layout");
     await ctx.close();
   }
 
@@ -291,10 +348,10 @@ module.exports = async (browser) => {
     ok((await page.textContent(".mp-back")).trim() === "Back to client", "after a refresh the way back is still there");
     // another colour of the same model stays on the same step
     // one step further inside the catalogue: the normal Back; back on the model: Back to client again
-    await page.click(".crumbs a >> nth=1"); await page.waitForSelector(".cards .card");
+    await page.click(".facts a.fact-link:has-text('" + ring.brand + "')"); await page.waitForSelector(".cards .card");
     ok(await count(page, "#xt-back") === 0, "a list opened from the model has no Back to client");
     await page.click(".cards .card >> nth=0"); await page.waitForSelector(".mp-top");
-    ok((await page.textContent(".mp-back")).trim() === "Back" && await count(page, ".mp-back.xt") === 0, "a model opened from that list has the normal Back");
+    ok((await page.textContent(".mp-back")).trim() === "Catalogue" && await count(page, ".mp-back.xt") === 0, "a model opened from that list has the normal Back");
     await page.click(".mp-back"); await page.waitForSelector(".cards .card");
     await page.goBack(); await page.waitForSelector(".mp-top");
     ok((await page.textContent(".mp-back")).trim() === "Back to client", "back on the model opened from the client: Back to client again");
@@ -326,14 +383,14 @@ module.exports = async (browser) => {
     ok(page.url() === OTHER + "#DLD-0003", "it returns to the page left");
     // no mark: a link, a bookmark, a typed address
     await arrive(MODEL, null); await page.waitForSelector(".mp-top");
-    ok((await page.textContent(".mp-back")).trim() === "Back" && await count(page, ".mp-back.xt") === 0, "opened with no mark: the normal Back");
+    ok((await page.textContent(".mp-back")).trim() === "Catalogue" && await count(page, ".mp-back.xt") === 0, "opened with no mark: the normal Back");
     await page.click(".mp-back"); await page.waitForSelector(".cards .card");
     ok(page.url().startsWith(PAGE + "#/list"), "the normal Back goes to the list", page.url());
     // a mark that does not fit this address is thrown away
     await page.goto(OTHER + "#DLD-0003");
     await page.evaluate(([to, wrong]) => { sessionStorage.setItem("delardi_back", JSON.stringify({ from: "crm", thing: "client", steps: 1, to: wrong, len: history.length + 1, at: Date.now() })); location.assign(to); }, [MODEL, PAGE + "#/model/zz-other"]);
     await page.waitForURL(MODEL); await page.waitForSelector(".mp-top");
-    ok((await page.textContent(".mp-back")).trim() === "Back" && await page.evaluate(() => sessionStorage.getItem("delardi_back")) === null, "a mark for another address: the normal Back, and the mark is gone");
+    ok((await page.textContent(".mp-back")).trim() === "Catalogue" && await page.evaluate(() => sessionStorage.getItem("delardi_back")) === null, "a mark for another address: the normal Back, and the mark is gone");
     // leaving: a buyer's client and ticket write the mark for the page they open
     await page.waitForSelector(".buyers .buyer");
     const len = await page.evaluate(() => history.length);

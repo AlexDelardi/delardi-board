@@ -1,6 +1,6 @@
 // Client view.
 //   node qa/test.js client
-const { ok, open, unlock, count, settle, openMenu, PAGE, shipped, MODELS, menuSwitch, clientBar, leaveClient } = require("../page");
+const { ok, open, unlock, count, settle, openMenu, PAGE, shipped, MODELS, setHeld, menuSwitch, clientBar, leaveClient } = require("../page");
 
 module.exports = async (browser) => {
   // ------------------------------------------------- client view
@@ -96,5 +96,70 @@ module.exports = async (browser) => {
     ok(seen3.every(inClient), "client Back ×3 after a reload: still client view", seen3);
     ok(errors.length === 0, "client Back: no script errors", errors);
     await ctx.close();
+  }
+
+  // ------------------------------------------- the design page in every state: nothing of the staff's on the client's screen
+  // Read: the text of the page and every attribute of every element in it, but the address of a photo (the service names
+  // the file by the design's reference; nothing on the screen shows it).
+  {
+    setHeld("new");
+    const { ctx, page, errors } = await open(browser);
+    await unlock(page);
+    const ring = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock);
+    const plain = MODELS.find((m) => m.in_stock && !m.image_key && m.category === "watch"), gone = MODELS.find((m) => /^Q/.test(m.model_id) && !m.in_stock && !m.qty_transit && !m.colours);
+    const STATES = [["in stock, colours", ring.model_id, /In stock|В наличии/], ["no photo", plain.model_id, /In stock|В наличии/], ["to order", "ZZ0001", /To order|Под заказ/], ["in stock and to order", "ZZ0003", /In stock|В наличии/],
+      ["in transit", shipped.model_id, /In transit|В пути/], ["in transit, new", "NV0001", /In transit|В пути/], ["sold out", gone.model_id, null],
+      ["damaged", "HD0001", /On request|По запросу/], ["reserved", "HD0002", /On request|По запросу/], ["booked out", "HD0003", /On request|По запросу/], ["held for two reasons", "HD0004", /On request|По запросу/]];
+    const brands = [...new Set(MODELS.map((m) => m.brand))];
+    const RULES = {
+      brand: new RegExp(brands.join("|"), "i"), reference: /\b(Q-?\d+|ZZ\d{4}|NV\d{4}|HD\d{4}|SN\w+|TR[A-Z]+\d+)\b/, count: /\b\d+ (pieces?|in transit)\b|\d+ (шт|в пути)/i,
+      reason: /damaged|reserved|booked out|sold out|повреждено|резерв|выдано|нет в наличии|не в продаже/i,
+      internal: /TBC|уточняется|not yet confirmed|check the piece|проверить|colibri|details on file|details incomplete|arrived|shipped|another colour|поступление|отправлено|заполнено|другого цвета|data and sources|данные и источники|who bought|кто купил|report an error|сообщить об ошибке|occasion|good to know|for the advisor|повод|полезно знать|для консультанта|article|\bref\b|арт\./i,
+    };
+    const read = () => page.evaluate(() => [...document.querySelectorAll("#app, #app *")].flatMap((n) => [...n.attributes].filter((a) => a.name !== "src" && a.name !== "class").map((a) => a.value)
+      .concat([...n.childNodes].filter((c) => c.nodeType === 3).map((c) => c.data))).concat(document.title, [...document.querySelectorAll("#toast, #layer, #print")].map((n) => n.textContent)).join("\n"));
+    const found = (t) => Object.entries(RULES).filter(([, re]) => re.test(t)).map(([k, re]) => k + ": " + t.match(re)[0]);
+    const show = async (id) => { await page.goto(PAGE + "#/model/" + id); await page.waitForFunction((x) => S.model && S.model.id === x && S.model.data, id); await page.waitForSelector(".mp-top"); };
+    // the reading is not blind: on the staff's page it finds every kind
+    await show("HD0001"); const staff = found(await read()).map((x) => x.split(":")[0]);
+    ok(["brand", "reference", "count", "reason", "internal"].every((k) => staff.includes(k)), "client facts: the same reading finds every kind on the staff's page", staff);
+    await menuSwitch(page, "Show to a client");
+    for (const l of ["en", "ru"]) {
+      await page.evaluate((x) => setLang(x), l);
+      for (const [name, id, word] of STATES) {
+        await show(id);
+        ok(!found(await read()).length, `client facts: ${name}, ${l}: no brand, reference, count, reason or internal word`, found(await read()));
+        ok(word ? word.test(await page.textContent(".mp-stock .stock")) : await count(page, ".mp-stock") === 0, `client facts: ${name}, ${l}: its word`, await page.textContent(".mp-info"));
+        ok(await page.$$eval(".mp-colour .cnt", (ns) => ns.every((n) => /^(in transit|to order|on request|в пути|под заказ|по запросу)$/.test(n.textContent))), `client facts: ${name}, ${l}: the colours' words`);
+        ok(await page.$$eval(".facts dd, .mp-title, .rel .nm", (ns) => ns.every((n) => n.textContent.trim() && n.textContent !== "—")) && await count(page, ".unv, .val.inh") === 0, `client facts: ${name}, ${l}: no empty fact or name, no mark`);
+      }
+      await show(ring.model_id);
+      for (let i = 0; i < 3; i++) { await page.click(`.mp-colour >> nth=${i}`); await settle(page); const f = found(await read()); ok(!f.length, `client facts: colour ${i + 1}, ${l}`, f); }
+    }
+    // a text on file that names the brand, a reference or Colibri is not shown; a name loses only that part, and keeps its accents
+    const named = await page.evaluate(([id, brand]) => {
+      const d = S.model.data, a = d.variants[0].attributes;
+      const put = (k, v, ru) => { a[k] = { value: v, flag: "confirmed", ...(ru ? { ru } : {}) }; };
+      put("motif_story_en", "A story told by " + brand + "."); put("motif_story_ru", "История от " + brand.toUpperCase() + "."); put("description_en", "Ring " + d.variants[0].variant_id + " in gold.");
+      put("setting", "pavé", "паве " + brand); put("model_name", brand + " — Étoile Йод"); for (const v of d.variants) v.description_ru = "Кольцо " + d.model.article;
+      history.replaceState(history.state, "", "#/model/" + id); render();
+      return { title: document.querySelector(".mp-title").textContent, advisor: !!document.querySelector(".advisor .story"), desc: !!document.querySelector(".desc") };
+    }, [ring.model_id, ring.brand]);
+    ok(named.title === "Étoile Йод" && !named.advisor && !named.desc && !found(await read()).length, "client facts: texts that name the brand or a reference", [named, found(await read())]);
+    await page.evaluate(() => setLang("en"));
+    ok(!found(await read()).length && await count(page, ".desc") === 0, "client facts: the same in English", found(await read()));
+    // the ways on from the page: a matching piece, and back to a list that is not the brand's
+    await show("HD0001");
+    ok(await count(page, ".rels .rel") > 0 && await count(page, ".rels a, .mp-colours a") === 0, "client view: matching pieces and colours carry no address");
+    const was = page.url(); await page.click(".rels .rel >> nth=0"); await page.waitForFunction((u) => location.href !== u && S.model && S.model.data, was); await page.waitForSelector(".mp-top");
+    ok(!found(await read()).length, "client view: a matching piece opens, clean too", found(await read()));
+    await page.goto(PAGE + "#/model/" + ring.model_id); await page.reload(); await page.waitForSelector(".mp-top");
+    await page.click(".mp-back"); await page.waitForSelector(".cards .card");
+    ok((await page.evaluate(() => location.hash)) === "#/list?type=ring" && !RULES.brand.test(await page.textContent("h1.page")), "client view: Catalogue opens the list of the same kind, not the brand's", page.url());
+    await leaveClient(page); await show(ring.model_id);
+    ok(await page.isVisible(".mp-info .brandname") && await page.isVisible(".mp-sub .ref"), "client view left: the brand and the reference are back");
+    ok(errors.length === 0, "client facts: no script errors", errors);
+    await ctx.close();
+    setHeld(false);
   }
 };
