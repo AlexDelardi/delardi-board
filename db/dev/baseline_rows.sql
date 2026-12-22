@@ -63,17 +63,6 @@ INSERT INTO public.cat_facet_revision (singleton, counter, rebuilt_at, unfiltere
 ALTER TABLE public.cat_facet_revision ENABLE TRIGGER ALL;
 
 --
--- Data for Name: crm_recompute_runs; Type: TABLE DATA; Schema: public; Owner: -
---
-
-ALTER TABLE public.crm_recompute_runs DISABLE TRIGGER ALL;
-
-INSERT INTO public.crm_recompute_runs (id, ran_at, as_of, trigger, clients, abc_changed, lifecycle_changed, segment_changed) VALUES (1, '2026-12-19 07:45:50.224234+00', '2026-12-19', 'daily', 0, 0, 0, 0);
-
-
-ALTER TABLE public.crm_recompute_runs ENABLE TRIGGER ALL;
-
---
 -- Data for Name: ops_stores; Type: TABLE DATA; Schema: public; Owner: -
 --
 
@@ -83,6 +72,17 @@ INSERT INTO public.ops_stores (store_id, code, name, address, active, opened_on)
 
 
 ALTER TABLE public.ops_stores ENABLE TRIGGER ALL;
+
+--
+-- Data for Name: crm_recompute_runs; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+ALTER TABLE public.crm_recompute_runs DISABLE TRIGGER ALL;
+
+INSERT INTO public.crm_recompute_runs (id, ran_at, as_of, trigger, clients, abc_changed, lifecycle_changed, segment_changed) VALUES (1, '2026-12-19 07:45:50.224234+00', '2026-12-19', 'daily', 0, 0, 0, 0);
+
+
+ALTER TABLE public.crm_recompute_runs ENABLE TRIGGER ALL;
 
 --
 -- Data for Name: pos_settings; Type: TABLE DATA; Schema: public; Owner: -
