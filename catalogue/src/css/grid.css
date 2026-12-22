@@ -1,0 +1,122 @@
+/* ----------------------------------------------------------------- start */
+.hero { padding: 8px 0 0; }
+.hero h1 { margin: 0; color: var(--navy-deep); font: 400 28px/1.25 var(--serif); }
+.hero p { margin: 4px 0 0; color: var(--slate); font-size: 15px; }
+.bigsearch { position: relative; margin: 16px 0 24px; }
+.bigsearch input { height: 52px; padding: 0 120px 0 48px; font-size: 17px; -webkit-appearance: none; }
+.bigsearch .ico { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--slate); width: 20px; height: 20px; pointer-events: none; }
+.bigsearch .go { position: absolute; right: 0; top: 0; height: 52px; }
+.entry { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 16px; margin-bottom: 32px; }
+.entry a {
+  display: block; min-width: 0; min-height: 124px; padding: 16px 20px; background: var(--white); border: 1px solid var(--mist);
+  text-decoration: none; overflow-wrap: anywhere;
+}
+.entry a:hover, .tile:hover { background: var(--card); border-color: var(--navy); }
+.entry .k { color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.entry .n { margin-top: 8px; color: var(--navy-deep); font: 400 21px/1.3 var(--serif); }
+.entry .c { color: var(--slate); font-size: 13px; margin-top: 4px; }
+main > .cards + .section-h { margin-top: 32px; }
+
+/* ----------------------------------------------------------------- tiles */
+/* square and white with a pale border: the word and what is behind it; a brand has its logo (or its name) above */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.tile { display: flex; flex-direction: column; min-width: 0; background: var(--white); border: 1px solid var(--mist); text-decoration: none; }
+.tile .art { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; padding: 0 12px; text-align: center; }
+.tile .art .name { font-size: 24px; }
+.tile .art img.logo { position: absolute; left: 14%; top: 24%; width: 72%; height: 52%; object-fit: contain; }
+.tile .body { padding: 0 16px 16px; text-align: center; }
+.tile.plain { justify-content: center; min-height: 112px; padding: 16px 20px; }
+.tile .name { max-width: 100%; color: var(--navy-deep); font: 400 21px/1.3 var(--serif); overflow-wrap: anywhere; }
+.tile .meta { margin-top: 4px; color: var(--slate); font-size: 13px; }
+.tile .meta span { white-space: nowrap; }   /* "5 to order" stays together */
+.group-h { color: var(--navy-deep); font: 400 21px/1.3 var(--serif); margin: 24px 0 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.group-h:first-child { margin-top: 4px; }
+.group-h .c { font-family: var(--sans); font-size: 13px; color: var(--slate); }
+
+/* ------------------------------------------------------------------ list */
+/* the row above the grid: it scrolls away, only the bar stays. One line from 1024 px (a long title stands above it), two on
+   a tablet held upright, three on a phone. list.js placeScope puts the parts in the page in the order they are seen: nothing is moved with CSS order. */
+.listbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; }
+.listbar h1.page { flex: 0 1 auto; min-width: 0; margin: 0; }
+.listbar .search { position: relative; flex: 1 1 260px; min-width: 0; }
+.listbar .search input { height: 44px; padding: 0 12px 0 40px; -webkit-appearance: none; }
+.listbar .search svg { position: absolute; left: 12px; top: 12px; width: 20px; height: 20px; color: var(--slate); pointer-events: none; }
+.scope-tools { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.scope-tools .client-on { margin-left: auto; font-weight: 400; }
+.scope-tools .seg > * { white-space: nowrap; }
+.scope-filters, .client-on { flex: none; white-space: nowrap; }
+.scope-sel, .scope-key { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--navy); font: 15px/1.2 var(--sans); white-space: nowrap; }
+.scope-sel { text-decoration: underline; text-underline-offset: 3px; }
+.scope-key { display: none; gap: 4px; padding: 0 4px; background: none; border: 0; }
+.scope-key:hover { text-decoration: underline; text-underline-offset: 3px; }
+.scope-key svg { width: 16px; height: 16px; }
+/* Client view, one tap above the grid; the words from 1100 px, the icon alone below */
+@media (max-width: 1099px) { .listbar .client-on span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .listbar .client-on { width: 44px; padding: 0; } }
+@media (max-width: 599px) { .listbar h1.page { flex: 1 1 0; } .listbar .search { flex: 1 0 100%; } .listbar .search input { font-size: 16px; }
+  .scope-tools { gap: 8px; } .scope-tools .seg > * { padding: 4px 12px; } }
+@media (min-width: 1024px) {
+  .listbar .search { flex: 1 1 160px; }
+  .listbar .search input { padding: 0 4px 0 36px; }
+  .listbar .search svg { left: 10px; }
+  .scope-tools { flex: none; flex-wrap: nowrap; }
+}
+@media (min-width: 1280px) { .scope-key { display: inline-flex; } }
+.count-line { font-size: 13px; color: var(--slate); margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; min-height: 44px; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ----------------------------------------------------------------- cards */
+/* guideline v4: 1 column under 360 px, 2 below 1000, then 3, 4 from 1100, 5 from 1500, 6 from 1850 */
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+@media (min-width: 1000px) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 24px; } }
+@media (min-width: 1500px) { .cards { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 1850px) { .cards { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 599px) { .cards { gap: 0 16px; } }
+@media (max-width: 359px) { .cards { grid-template-columns: minmax(0, 1fr); } }
+/* no box around a card: one pale line under it */
+.card-wrap { position: relative; display: flex; min-width: 0; border-bottom: 1px solid var(--mist); }
+.card { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; padding: 24px 0; text-align: center; text-decoration: none; }
+/* every photo box 4:3, the photo fitted inside */
+.card .ph { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; margin: 0 48px; background: var(--white); }
+.card .ph span { color: var(--slate); font-size: 13px; }
+.card .ph.photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }   /* out of the flow: a tall photo does not stretch its box */
+.card.out .ph.photo img { opacity: .55; }
+.card .b { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 12px; }
+.card .cmeta { max-width: 100%; color: var(--slate); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.card .ref { font-variant-numeric: tabular-nums; }
+.card .nm { max-width: 100%; color: var(--navy-deep); font: 400 21px/1.3 var(--serif); overflow-wrap: anywhere; }
+.card:hover .nm { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.card .flagmark { color: var(--slate); font-size: 13px; }
+.card .tag { align-self: center; max-width: 100%; white-space: normal; line-height: 1.4; }
+.card .dots { flex-wrap: wrap; justify-content: center; margin: 4px 0; }
+.card .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 12px; max-width: 100%; }
+.card .price { color: var(--slate); font-size: 15px; font-variant-numeric: tabular-nums; }
+.card .stock { font-size: 15px; }
+@media (min-width: 1100px) { .card .ph { margin: 0 24px; } }
+@media (max-width: 599px) {
+  .card { padding: 16px 0; }
+  .card .ph { margin: 0 8px; }
+  .card .nm { font-size: 17px; }
+  .card .price, .card .stock { font-size: 13px; }
+}
+.more { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; margin: 24px 0 8px; }
+.more .count-line { min-height: 0; margin: 0; }
+/* the bookmark at a card's top right corner: filled when the design is in the selection. White inside, so it reads on a dark photo */
+.pick { position: absolute; top: 12px; right: 0; z-index: 2; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; background: none; color: var(--navy); border: 0; }
+.pick svg { width: 24px; height: 24px; fill: var(--white); }
+.pick:hover svg { fill: var(--card); }
+.pick.on svg { fill: currentColor; }
+
+@media (max-width: 1099px) { .entry { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media (max-width: 599px) {
+  .hero h1 { font-size: 24px; }
+  .bigsearch { margin: 12px 0 16px; }
+  .bigsearch input { padding: 0 96px 0 44px; font-size: 16px; }
+  .bigsearch .ico { left: 12px; }
+  .entry { gap: 12px; margin-bottom: 24px; }
+  .entry a { padding: 12px; min-height: 108px; }
+  .tiles { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+  .tile .art .name, .tile .name { font-size: 17px; }
+  .tile .body { padding: 0 8px 12px; }
+  .tile.plain { min-height: 96px; padding: 12px; }
+}

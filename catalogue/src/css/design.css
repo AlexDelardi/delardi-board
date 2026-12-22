@@ -1,0 +1,123 @@
+/* ------------------------------------------------------------- the design page
+   The photo and the answers side by side from 900 px, both without a frame; under them the framed areas. */
+.mp-skel, .mp-top { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+
+/* the photos: white on white, no edge; on a wide screen no taller than the window leaves room for */
+.mp-gallery, .mp-photo { position: sticky; top: calc(var(--top-h, 56px) + 16px); }
+.g-strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; background: var(--white);
+  aspect-ratio: 1 / 1; max-height: min(720px, 72vh); width: 100%; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.g-strip::-webkit-scrollbar { display: none; }
+.g-strip img { flex: 0 0 100%; width: 100%; height: 100%; object-fit: contain; scroll-snap-align: center; }
+.g-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.g-thumb { width: 64px; height: 64px; padding: 4px; background: var(--white); border: 1px solid var(--mist); overflow: hidden; }
+.g-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.g-thumb[aria-current="true"] { padding: 3px; border: 2px solid var(--navy); }
+.g-note { margin-top: 8px; color: var(--slate); font-size: 13px; }
+.mp-photo { display: flex; align-items: center; justify-content: center; aspect-ratio: 1 / 1; max-height: min(720px, 72vh); width: 100%; background: var(--card); color: var(--slate); }
+
+/* the name, the colours, the price, the stock */
+.mp-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; }
+.mp-new .tag { align-self: center; white-space: normal; }
+.mp-info .brandname { color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.mp-title { margin: 4px 0; color: var(--navy-deep); font: 400 28px/1.25 var(--serif); overflow-wrap: anywhere; }
+.mp-sub { color: var(--slate); font-size: 13px; line-height: 1.45; }
+.mp-sub .ref { font-variant-numeric: tabular-nums; }
+.mp-colours { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.mp-colour .dot { width: 16px; height: 16px; }
+.mp-colour.out { border-style: dashed; border-color: var(--slate); }
+.mp-colour[aria-pressed="true"] { padding: 3px 11px; background: var(--white); color: var(--navy); border: 2px solid var(--navy); }
+.mp-colour[aria-pressed="true"] .cnt { color: var(--slate); }
+.mp-price { margin: 16px 0 4px; color: var(--navy-deep); font: 400 28px/1.25 var(--serif); font-variant-numeric: tabular-nums; }
+.mp-price.out { color: var(--slate); }
+.mp-stock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; color: var(--slate); font-size: 15px; }
+.mp-stock .stock { font-size: 15px; }
+
+/* the facts: a label over its value; a value that opens a list is 44 px to tap */
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin: 16px 0; padding: 16px 0; border-top: 1px solid var(--mist); border-bottom: 1px solid var(--mist); }
+.fact { min-width: 0; }
+.fact dt, .adv .lbl { margin: 0 0 4px; color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.fact dd { margin: 0; color: var(--navy-deep); font-size: 15px; overflow-wrap: anywhere; }
+.fact.linked dd { margin: -10px 0; }   /* the lines are 44 px, the row as tall as its neighbours */
+.fact-link { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--navy); text-decoration: underline; text-decoration-color: var(--sky); text-underline-offset: 3px; }
+.fact-link:hover { text-decoration-color: var(--navy); }
+.tbc { color: var(--slate); }
+/* not confirmed yet, or two sources that differ: a word after the value; a tap says why */
+.unv { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -12px 0 -12px 4px; padding: 0 8px; background: none; border: 0; color: var(--slate);
+  font: 13px/1.3 var(--sans); text-decoration: underline dotted; text-underline-offset: 3px; vertical-align: middle; }
+.unv.conflict { color: var(--navy); font-weight: 700; }
+.val.inh { border-bottom: 1px dotted var(--sky); }
+.mp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* for the advisor and the description beside the specifications; one column when there is only one of the two */
+.mp-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px 24px; align-items: start; margin: 24px 0 0; }
+.mp-body.one { grid-template-columns: minmax(0, 1fr); }
+.mp-body .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.advisor .story, .desc { max-width: 72ch; margin: 0; color: var(--navy-deep); font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.advisor .chiprow { margin: 12px 0 0; }
+.advisor .chip.static { padding: 6px 10px; font-size: 13px; }
+.adv { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--mist); font-size: 15px; overflow-wrap: anywhere; }
+.phead + .spec-grid { margin-top: -4px; }
+.spec-sec { break-inside: avoid; padding-bottom: 16px; }
+.spec-sec h3 { margin: 0; padding: 4px 0; color: var(--navy); font: 700 13px/1.3 var(--sans); }
+.spec-sec dl, .owner dl { margin: 0; }
+.spec { display: grid; align-items: baseline; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--mist); font-size: 15px; line-height: 1.4; }
+.spec dt { color: var(--slate); font-size: 13px; overflow-wrap: anywhere; }
+.spec dd { margin: 0; color: var(--navy-deep); overflow-wrap: anywhere; }
+.spec dd a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; margin: -12px 0; }   /* 44 px to tap, the row as tall as its neighbours */
+@container kit-frame (min-width: 640px) { .spec-grid { columns: 2; column-gap: 24px; } }
+
+/* who bought it */
+.buyers { margin-top: 24px; }
+.buyer-list { list-style: none; margin: 0; padding: 0; }
+.buyer { display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; align-items: start; gap: 0 16px; padding: 8px 0; border-top: 1px solid var(--mist); }
+.buyer:first-child { padding-top: 0; border-top: 0; }
+.buyer .b-main { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; min-height: 44px; }
+.buyer .b-main .tag { align-self: center; }
+.buyer .b-date { color: var(--slate); font-size: 13px; font-variant-numeric: tabular-nums; }
+.buyer .b-client { color: var(--navy-deep); font: 17px/1.35 var(--serif); overflow-wrap: anywhere; }
+.buyer .b-meta { grid-column: 1; overflow-wrap: anywhere; }
+.buyer .b-side { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: flex-end; font-size: 15px; text-align: right; }
+.buyer .b-price { display: inline-flex; align-items: center; min-height: 44px; font-variant-numeric: tabular-nums; }
+.buyer .b-ticket { color: var(--navy); font-size: 13px; }
+.buyer a.b-client, .buyer a.b-ticket { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; text-underline-offset: 3px; }
+.buyer.refund .b-price { color: var(--slate); }
+
+/* matching pieces: the photo, the name, the price */
+.rel-h { justify-content: flex-start; align-items: baseline; min-height: 0; margin: 24px 0 8px; }
+.rels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 24px; }
+.rel { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0 0 12px; background: var(--white); border: 0; border-bottom: 1px solid var(--mist); color: var(--navy-deep); text-align: center; text-decoration: none; }
+.rel:hover { border-bottom-color: var(--navy); }
+.rel .ph { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; max-height: 240px; width: 100%; margin-bottom: 4px; background: var(--card); color: var(--slate); font-size: 13px; }
+.rel .ph.photo { background: var(--white); }
+.rel .ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.rel .nm { font: 17px/1.35 var(--serif); overflow-wrap: anywhere; }
+.rel .pr { color: var(--slate); font-size: 15px; font-variant-numeric: tabular-nums; }
+
+/* the owner's block, folded */
+.owner { margin-top: 24px; }
+.owner summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 44px; padding-right: 32px; position: relative; cursor: pointer; list-style: none; }
+.owner summary::-webkit-details-marker { display: none; }
+.owner summary h2 { margin: 0; }
+.owner summary::after { content: ""; position: absolute; right: 8px; top: 50%; width: 8px; height: 8px; margin-top: -7px; border: solid var(--navy); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.owner[open] summary::after { margin-top: -2px; transform: rotate(-135deg); }
+.owner .spec { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.owner dl { margin-top: 8px; border-top: 1px solid var(--mist); }
+
+@media (max-width: 1099px) {
+  .mp-top { gap: 24px; }
+  .mp-body { grid-template-columns: minmax(0, 1fr); }
+  .rels { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+}
+@media (max-width: 899px) {
+  .mp-skel, .mp-top { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .mp-gallery, .mp-photo { position: static; }
+  .g-strip, .mp-photo { aspect-ratio: 4 / 3; max-height: none; }
+  .rels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 599px) {
+  .mp-title, .mp-price { font-size: 24px; }
+  .facts { grid-template-columns: minmax(0, 1fr); }
+  .mp-actions .btn { flex: 1 1 100%; }
+  .buyer { grid-template: none / minmax(0, 1fr); }
+  .buyer .b-side { grid-column: 1; grid-row: auto; flex-direction: row; justify-content: space-between; align-items: center; gap: 12px; text-align: left; }
+}

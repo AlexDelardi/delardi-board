@@ -7,13 +7,17 @@
    as a link.
 
    What it shows is what a client may see: the piece, its material, stones,
-   size and price. No stock counts, no serial numbers, no TBC marks.
+   size and price. No stock counts, no serial numbers, no TBC marks. In client
+   view the page itself also leaves out the brand, the reference and "Sold out"
+   (guideline v4, section 3); the sheet and the message keep the brand and the
+   reference, whoever makes them.
 
    On the device it keeps model and colour references only, like "opened
    recently": never a name, a price or anything about the client. The "prepared
    for" line on the sheet is typed at the moment of printing and kept nowhere.
    ========================================================================= */
 Object.assign(RU, {
+  "Could not load this piece.": "Не удалось загрузить это изделие.",
   "Selection": "Подборка",
   "Your selection": "Ваша подборка",
   "{n} pieces": "Изделий: {n}",
@@ -43,12 +47,8 @@ Object.assign(RU, {
   "This list came by link. Yours is untouched.": "Этот список открыт по ссылке. Ваша подборка не изменилась.",
   "Keep as my selection": "Сделать моей подборкой",
   "Back to my selection": "К моей подборке",
-  "The sheet": "Лист для клиента",
   "Prepared for": "Для кого",
-  "Client's name (optional, not kept)": "Имя клиента (необязательно, не сохраняется)",
   "Delardi client": "Клиент Delardi",
-  "Left empty, the sheet says “{d}”.": "Если оставить пустым, на листе будет «{d}».",
-  "Show prices": "Показывать цены",
   "Discount, %": "Скидка, %",
   "none": "нет",
   "Discount": "Скидка",
@@ -59,17 +59,9 @@ Object.assign(RU, {
   "With the discount, from": "Со скидкой, от",
   "Prices and the discount are indicative only and are confirmed at the boutique.": "Цены и скидка указаны ориентировочно и подтверждаются в бутике.",
   "Prices are indicative only and are confirmed at the boutique.": "Цены указаны ориентировочно и подтверждаются в бутике.",
-  "Preparing…": "Готовим…",
-  "Share PDF": "Поделиться PDF",
-  "Save PDF": "Сохранить PDF",
-  "Print": "Печать",
-  "The PDF can be sent straight to Telegram or saved to Files.": "PDF можно сразу отправить в Telegram или сохранить в „Файлы“.",
-  "The PDF is saved to your downloads.": "PDF сохранится в загрузках.",
-  "Could not prepare the PDF.": "Не удалось подготовить PDF.",
-  "Sharing did not work here. The PDF is saved to your downloads.": "Поделиться не удалось. PDF сохранён в загрузках.",
   "A selection for you": "Подборка для вас",
   "Prepared by {who}": "Подготовил(а): {who}",
-  "Prices in UZS, VAT included, as on {date}. Pieces are single items and may be sold in the meantime.":
+  "Prices in so'm, VAT included, as on {date}. Pieces are single items and may be sold in the meantime.":
     "Цены в сумах, с НДС, на {date}. Изделия в единственном экземпляре и могут быть проданы.",
   "Size": "Размер",
   "Sizes": "Размеры",
@@ -162,7 +154,7 @@ function cartCardButton(m) {
       else cartToggle(m.model_id, null);
       const y = window.scrollY; render(); window.scrollTo(0, y);
     },
-  }, [svg(on ? ["M5 12.5l4.5 4.5L19 7.5"] : ["M12 5v14", "M5 12h14"])]);
+  }, [svg("M6 3.5h12v17l-6-4.5-6 4.5z")]);   // a bookmark, filled when picked (css/grid.css .pick)
 }
 // On a model page: the colour on screen.
 function cartPageButton(m, v) {
@@ -171,10 +163,11 @@ function cartPageButton(m, v) {
     onclick: () => { cartToggle(m.model_id, v.variant_id); render(); } },
     [svg(on ? ["M5 12.5l4.5 4.5L19 7.5"] : BAG), tr(on ? "In the selection" : "Add to selection")]);
 }
-function selectionHeaderButton() {
+// In the menu (app.js renderHeader): the way to the selection, with how many pieces are in it.
+function selectionMenuLink() {
   const n = S.cart.length;
   return el("a", { class: "kit-hbtn sel-btn", href: "#/selection", title: tr("Selection"), "aria-label": tr("Selection") + (n ? ": " + tr("{n} pieces", { n }) : "") },
-    [svg(BAG), el("span", { class: "sw-lbl", text: tr("Selection") }), n ? el("span", { class: "sel-badge", text: String(n) }) : null]);
+    [svg(BAG), el("span", { text: tr("Selection") }), n ? el("span", { class: "sel-badge", text: String(n) }) : null]);
 }
 function selectionEntry() {
   const n = S.cart.length;
@@ -240,6 +233,7 @@ function selLine(it) {
     it, m, v,
     brand: m.brand,
     title: (A.model_name && A.model_name.value) || modelTitle(m),
+    variants,
     kind: [m.collection, typeName(m.retail_category)].filter(Boolean).join(" · "),
     ref: it.v ? v.variant_id : m.article,
     material: gold && it.v ? nm(METAL_NAMES, gold + "_gold") : cardMaterial(m),
@@ -252,6 +246,13 @@ function selLine(it) {
     photoBig: photo ? photoUrl(photo.path_full || photo.path_thumb) : null,
     href: "#/model/" + encodeURIComponent(m.model_id) + (it.v ? "?v=" + encodeURIComponent(it.v) : ""),
   };
+}
+// The same line as the page shows it. In client view a name loses the brand and the reference, and a text that carries them
+// is left out (model.js forClient, nameShown). The sheet and the message are made from selLine itself, not from this.
+function selShown(L) {
+  if (!S.client) return L;
+  const may = (t) => forClient(t, L.m, L.variants);
+  return { ...L, title: nameShown(L.title, L.m, L.variants), kind: [may(L.m.collection), typeName(L.m.retail_category)].filter(Boolean).join(" · "), material: may(L.material), stones: may(L.stones), size: may(L.size) };
 }
 // A discount per piece, typed on the selection. In memory only: gone at a lock, never on the device, never in a link.
 S.cartDisc = {};
@@ -289,10 +290,10 @@ function renderSelection() {
   const shared = fromLink.length > 0;
   const items = shared ? fromLink : S.cart;
   const head = [crumbs([{ text: tr("Home"), href: "#/" }, { text: tr("Selection") }]),
-    el("h1", { class: "page", text: shared ? tr("A colleague's selection") : tr("Your selection") })];
+    el("h1", { class: "page", text: shared && !S.client ? tr("A colleague's selection") : tr("Your selection") })];
   if (!items.length) {
     return [...head, el("div", { class: "empty sel-empty" }, [el("div", { class: "serif", text: tr("The selection is empty.") }),
-      el("div", { text: tr("Tick pieces on the cards or on a model page, and they gather here: to show side by side, to share as a PDF, or to send as a message.") }),
+      S.client ? null : el("div", { text: tr("Tick pieces on the cards or on a model page, and they gather here: to show side by side, to share as a PDF, or to send as a message.") }),
       el("p", {}, [el("a", { class: "btn primary", href: listHash({ availability: "boutique" }), text: tr("Browse the catalogue") })])])];
   }
   loadSelection(items);
@@ -300,31 +301,35 @@ function renderSelection() {
   const ready = lines.every((L) => !L.loading);
   const showPrices = !S.hide;
   const tot = selTotal(lines);
-  const row = (L) => {
+  // the way to the design: a link for staff; in client view a button, because the address is the reference
+  const opens = (cls, L, kids, label) => (S.client ? el("button", { class: cls, type: "button", "aria-label": label || null, onclick: () => go(L.href) }, kids) : el("a", { class: cls, href: L.href, "aria-label": label || null }, kids));
+  const row = (line, i) => {
+    const L = line.loading || line.error ? line : selShown(line);
     if (L.loading) return el("div", { class: "sel-row" }, [el("div", { class: "skel" })]);
-    const remove = shared ? null : el("button", { class: "btn sm sel-remove", type: "button", "aria-label": tr("Remove") + (L.title ? ": " + L.title : ""),
+    const remove = shared ? null : el("button", { class: "btn quiet sel-remove", type: "button", "aria-label": tr("Remove") + (L.title ? ": " + L.title : ""),
       onclick: () => cartRemoveAt(cartIndex(L.it.m, L.it.v)) }, [tr("Remove")]);
-    if (L.error) return el("div", { class: "sel-row gone" }, [el("div", { class: "sel-ph" }, [el("img", { src: mono(), alt: "" })]),
-      el("div", { class: "sel-main" }, [el("div", { class: "ref", text: tr("Ref.") + " " + (L.it.v || L.it.m) }), el("div", { class: "sel-note", text: L.error })]),
-      el("div", { class: "sel-side" }, [L.again ? el("button", { class: "btn sm sel-again", type: "button", onclick: selRetry }, [tr("Try again")]) : null, remove])]);
+    if (L.error) return el("div", { class: "sel-row gone" }, [el("div", { class: "sel-ph" }, []),
+      el("div", { class: "sel-main" }, [S.client ? null : el("div", { class: "ref", text: tr("Ref.") + " " + (L.it.v || L.it.m) }), el("div", { class: "sel-note", text: L.error })]),
+      el("div", { class: "sel-side" }, [L.again ? el("button", { class: "btn sel-again", type: "button", onclick: selRetry }, [tr("Try again")]) : null, remove])]);
     const spec = (label, value) => (value ? el("div", { class: "sel-spec" }, [el("dt", { text: label }), el("dd", { text: value })]) : null);
     return el("div", { class: "sel-row" + (L.state === "out" ? " out" : "") }, [
-      el("a", { class: "sel-ph" + (L.photo ? " photo" : ""), href: L.href, "aria-label": L.title }, [el("img", { src: L.photo || mono(), alt: L.photo ? L.title : "", loading: "lazy" })]),
+      opens("sel-ph" + (L.photo ? " photo" : ""), L, [L.photo ? el("img", { src: L.photo, alt: "", loading: "lazy",
+        // a photo that does not come reads as a missing one
+        onerror: (e) => { const box = e.target.parentNode; if (box) { box.classList.remove("photo"); box.textContent = tr("Photo coming soon"); } } }) : tr("Photo coming soon")], L.title),
       el("div", { class: "sel-main" }, [
-        el("div", { class: "brandname", text: L.brand }),
-        el("a", { class: "nm", href: L.href, text: L.title }),
+        S.client ? null : el("div", { class: "sel-meta" }, [el("span", { class: "brandname", text: L.brand }), " · ", el("span", { class: "ref", text: tr("Ref.") + " " + L.ref })]),
+        opens("nm", L, [L.title]),
         el("div", { class: "mat", text: L.kind }),
-        el("div", { class: "ref", text: tr("Ref.") + " " + L.ref }),
         el("dl", { class: "sel-specs" }, [spec(tr("Material"), L.material), spec(tr("Stones"), L.stones), spec(L.sizeLabel, L.size)]),
       ]),
       el("div", { class: "sel-side" }, [
-        el("div", { class: "sel-price", "data-k": discKey(L.it) }, selPriceKids(L, showPrices)),
-        showPrices && !S.client && L.lo != null ? el("label", { class: "sel-disc" }, [el("span", { text: tr("Discount, %") }),
+        el("div", { class: "sel-price", "data-i": String(i) }, selPriceKids(L, showPrices)),
+        // the client is not told "Sold out": the faded photo is all that differs, as on the design page
+        S.client && L.state === "out" ? null : stockWord(L.state),
+        el("div", { class: "sel-ctl" }, [showPrices && !S.client && L.lo != null ? el("label", { class: "sel-disc" }, [el("span", { text: tr("Discount, %") }),
           el("input", { type: "text", inputmode: "decimal", maxlength: "5", autocomplete: "off", placeholder: "0", "aria-label": tr("Discount on {t}, %", { t: L.title }),
             value: discOf(L) ? String(discOf(L)) : "",
-            oninput: (e) => { const d = parseDisc(e.target.value); if (d) S.cartDisc[discKey(L.it)] = d; else delete S.cartDisc[discKey(L.it)]; selFigures(lines, showPrices); } })]) : null,
-        el("span", { class: "stock " + L.state, text: tr(STOCK_WORD[L.state]) }),
-        remove,
+            oninput: (e) => { const d = parseDisc(e.target.value); if (d) S.cartDisc[discKey(L.it)] = d; else delete S.cartDisc[discKey(L.it)]; selFigures(lines, showPrices); } })]) : null, remove]),
       ]),
     ]);
   };
@@ -338,21 +343,20 @@ function renderSelection() {
         document.querySelectorAll("#sel-list .sel-disc input").forEach((inp) => { inp.value = d ? String(d) : ""; });
         selFigures(lines, showPrices);
       } })]) : null;
-  const total = el("div", { class: "sel-total" }, [
-    el("span", { class: "count-line", style: "margin:0", text: tr("{n} pieces", { n: items.length }) }),
+  const total = el("section", { class: "frame sel-total" }, [
+    el("h2", { class: "h2", text: tr("{n} pieces", { n: items.length }) }),
     allBox,
-    el("span", { class: "spacer" }),
     el("div", { class: "sel-sums", id: "sel-sums" }, selSums(lines, showPrices)),
   ]);
   const act = (label, icon, onclick, cls) => el("button", { class: "btn " + (cls || ""), type: "button", disabled: ready ? null : "disabled", onclick }, [icon ? svg(icon) : null, label]);
   const actions = el("div", { class: "sel-actions" }, [
     act(tr("PDF for the client"), ["M7 8V4h10v4", "M7 17H5v-7h14v7h-2", "M8 14h8v6H8z"], () => openSheetOptions(lines), "primary"),
     act(tr("Copy as a message"), ["M4 5h16v11H9l-5 4z"], () => copyText(selMessage(lines, showPrices), tr("Copied. Paste it into Telegram or WhatsApp."))),
-    act(tr("Copy the link"), ["M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1", "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"],
+    // the link opens with a passcode, and what follows it is the staff's: none of it is for the client's eyes
+    S.client ? null : act(tr("Copy the link"), ["M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1", "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"],
       () => copyText(location.href.split("#")[0] + selectionHash(items), tr("Link copied. It opens for anyone with a catalogue passcode."))),
-    S.client ? null : el("button", { class: "btn", type: "button", onclick: () => setClient(true) }, [svg(["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"]), tr("Show to a client")]),
-    el("span", { class: "spacer" }),
-    shared ? el("button", { class: "btn", type: "button", onclick: () => {
+    S.client ? null : el("button", { class: "btn", type: "button", onclick: () => setClient(true) }, [svg(ICON.person), tr("Show to a client")]),
+    S.client ? null : shared ? el("button", { class: "btn", type: "button", onclick: () => {
         // it becomes one's own list, at list prices: discounts typed on either list do not carry over
         // (and a piece taken out of the old list a moment ago has no place in this one: its Undo ends)
         kitUndoClear();
@@ -360,9 +364,20 @@ function renderSelection() {
       } }, [tr("Keep as my selection")])
       : el("button", { class: "linkbtn", type: "button", onclick: cartClear }, [tr("Clear the selection")]),
   ]);
-  const note = shared ? el("p", { class: "page-sub" }, [tr("This list came by link. Yours is untouched."), " ", el("a", { href: "#/selection", text: tr("Back to my selection") })]) : null;
-  return [...head, note, actions, el("div", { class: "sel-list", id: "sel-list" }, lines.map(row)), total];
+  const note = shared && !S.client ? el("p", { class: "page-sub" }, [tr("This list came by link. Yours is untouched."), " ", el("a", { class: "sel-back", href: "#/selection", text: tr("Back to my selection") })]) : null;
+  const body = el("div", { class: "sel-body" });
+  body._parts = { actions, total, list: el("div", { class: "frame sel-list", id: "sel-list" }, lines.map(row)) };
+  selPlace(body);
+  return [...head, note, body];
 }
+// From 1024 px the list stands beside one frame with the total and the buttons; narrower, the buttons come first, then the
+// list, then the total. The parts stand in the page in the order they are seen, so the keyboard goes through them so too.
+const SEL_WIDE = window.matchMedia("(min-width: 1024px)");
+function selPlace(body) {
+  const { actions, list, total } = body._parts;
+  if (SEL_WIDE.matches) { total.append(actions); body.replaceChildren(list, total); } else body.replaceChildren(actions, list, total);
+}
+SEL_WIDE.addEventListener("change", () => { const b = $(".sel-body"); if (b && b._parts) selPlace(b); });
 
 // A line's price: as it is, or the list price struck through, the percentage and what is left.
 function selPriceKids(L, showPrices) {
@@ -381,9 +396,9 @@ function selSums(lines, showPrices) {
 }
 // A discount is typed into a box that must keep the cursor, so the figures are redrawn in place, not the page.
 function selFigures(lines, showPrices) {
-  for (const L of lines) {
+  for (const [i, L] of lines.entries()) {
     if (L.loading || L.error) continue;
-    const host = [...document.querySelectorAll("#sel-list .sel-price")].find((n) => n.getAttribute("data-k") === discKey(L.it));
+    const host = $('#sel-list .sel-price[data-i="' + i + '"]');
     if (host) host.replaceChildren(...selPriceKids(L, showPrices));
   }
   const sums = $("#sel-sums"); if (sums) sums.replaceChildren(...selSums(lines, showPrices));
@@ -413,162 +428,21 @@ async function copyText(text, done) {
   ta.select();
   let okay = false; try { okay = document.execCommand("copy"); } catch (e) { okay = false; }
   ta.remove();
-  toast(okay ? done : tr("Could not copy. Select the text and copy it by hand."));
+  toast(okay ? done : tr("Could not copy. Select the text and copy it by hand."), !okay);
 }
 
-/* -------------------------------------------------------------- the sheet */
-// A small panel first: who it is for and whether prices show. Nothing typed here is kept.
-// The sheet leaves as a PDF file (pdf.js). The file is made as soon as the panel opens and again when an option
-// changes, because the share sheet only opens from a call made straight from the tap: at the tap the file must exist.
-function openSheetOptions(lines) {
-  kitUndoClear();   // the sheet is made of the list as it is now: an Undo still on offer would change the list behind it
-  S.selSheet = { who: "", prices: !S.hide, lines, busy: false, file: null, pdfText: null, pdfPages: 0, pdfPhotos: 0, failed: false, job: null, timer: null, pics: new Map(), urls: [] };
-  // known before the first file is ready, for the line that says where the PDF goes; asked again of the real file
-  try { S.selSheet.share = sheetCanShare(new File([""], "Delardi_Selection.pdf", { type: "application/pdf" })); } catch (e) { S.selSheet.share = false; }
-  layerOpened();
-  renderSheetOptions();
-  sheetPrepare(S.selSheet);
-}
-// The sheet is emptied when the panel closes, not on "afterprint": an iPad reports the print as over before it has drawn the preview.
-function closeSheetOptions() { sheetDrop(S.selSheet); S.selSheet = null; $("#layer").innerHTML = ""; $("#print").innerHTML = ""; layerClosed(); }
-function sheetCanShare(file) {
-  try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { return false; }
-}
-// Delardi_Selection_<who>_<dd.mm.yyyy>.pdf. Of the name only letters (Cyrillic too), digits, "-" and "_" stay, a space
-// becomes "_", 40 characters at most: a name that every phone and messenger takes. No name typed, no name in it.
-function sheetFileName(who) {
-  const d = new Date(), two = (n) => String(n).padStart(2, "0");
-  const safe = [...String(who || "").trim().replace(/\s+/g, "_").replace(/[^\p{L}\p{N}_-]/gu, "")].slice(0, 40).join("");
-  return "Delardi_Selection_" + (safe ? safe + "_" : "") + two(d.getDate()) + "." + two(d.getMonth() + 1) + "." + d.getFullYear() + ".pdf";
-}
-// The file on hand no longer says what the panel says: it is let go and the button waits. A making still under way is
-// stopped, and its answer is not taken even if it comes (o.job tells whose turn it is).
-function sheetStale(o) {
-  if (o.job) o.job.abort();
-  o.job = null; o.file = null; o.pdfText = null; o.failed = false;
-  clearTimeout(o.timer);
-  sheetButton(o);
-}
-function sheetPrepare(o) {
-  sheetStale(o);
-  const job = o.job = new AbortController();
-  const who = o.who.trim();
-  pdfSheet(o.lines, { who, prices: o.prices }, { signal: job.signal, pics: o.pics }).then((made) => {
-    if (S.selSheet !== o || o.job !== job) return;
-    o.file = new File([made.blob], sheetFileName(who), { type: "application/pdf" });
-    o.pdfText = made.text; o.pdfPages = made.pages; o.pdfPhotos = made.photos;
-    o.share = sheetCanShare(o.file);
-    sheetButton(o);
-  }).catch(() => {
-    if (S.selSheet !== o || o.job !== job) return;
-    o.failed = true; sheetButton(o);
-    toast(tr("Could not prepare the PDF."));
-  });
-}
-// The main button and the line under the options, as things stand: waiting, ready to share or to save, or to try again.
-function sheetButton(o) {
-  const btn = $("#sheet-go"), hint = $("#sheet-hint");
-  if (!btn || S.selSheet !== o) return;
-  btn.disabled = !o.file && !o.failed;
-  btn.setAttribute("aria-busy", !o.file && !o.failed ? "true" : "false");
-  btn.textContent = o.failed ? tr("Try again") : !o.file ? tr("Preparing…") : tr(o.share ? "Share PDF" : "Save PDF");
-  if (hint) hint.textContent = tr(o.share ? "The PDF can be sent straight to Telegram or saved to Files." : "The PDF is saved to your downloads.");
-}
-// Into the downloads, through a link to the file held in memory. The address is given back when the panel closes
-// (or a minute on): at once would be too soon for a browser still reading the file.
-function sheetSave(o) {
-  const url = URL.createObjectURL(o.file);
-  o.urls.push(url);
-  const a = el("a", { href: url, download: o.file.name, class: "sr-only" });
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => { URL.revokeObjectURL(url); o.urls = o.urls.filter((u) => u !== url); }, 60000);
-}
-// The tap on the main button. Nothing is awaited before navigator.share: Safari opens the share sheet only then.
-function sheetHand(o) {
-  if (o.failed) { sheetPrepare(o); return; }
-  if (!o.file) return;
-  if (!o.share) { sheetSave(o); return; }
-  // one share sheet at a time: a second tap before it shows would be refused by the browser and read as a failure
-  if (o.sharing) return;
-  const file = o.file;
-  let asked;
-  o.sharing = true;
-  try { asked = navigator.share({ files: [file], title: "Delardi · " + tr("A selection for you") }); } catch (e) { asked = Promise.reject(e); }
-  Promise.resolve(asked).then(() => { o.sharing = false; }, (e) => {
-    o.sharing = false;
-    // the person closed the share sheet, or one is already open: nothing went wrong
-    if (e && (e.name === "AbortError" || e.name === "InvalidStateError")) return;
-    if (S.selSheet !== o || o.file !== file) return;
-    sheetSave(o);
-    toast(tr("Sharing did not work here. The PDF is saved to your downloads."));
-  });
-}
-// The panel is going: whatever is being made stops, and what was held for it is given back.
-function sheetDrop(o) {
-  if (!o) return;
-  if (o.job) o.job.abort();
-  o.job = null; o.file = null;
-  clearTimeout(o.timer);
-  for (const u of o.urls) URL.revokeObjectURL(u);
-  o.urls = [];
-  for (const pic of o.pics.values()) if (pic && pic.close) pic.close();
-  o.pics.clear();
-}
-function renderSheetOptions() {
-  const o = S.selSheet; const layer = $("#layer");
-  layer.innerHTML = "";
-  if (!o) return;
-  // a change makes the file on hand out of date at once; the new one is made when the typing pauses
-  const who = el("input", { type: "text", id: "sheet-who", maxlength: "80", autocomplete: "off", value: o.who, placeholder: tr("Client's name (optional, not kept)"), oninput: (e) => {
-    const was = o.who.trim(); o.who = e.target.value;
-    if (o.who.trim() === was) return;
-    sheetStale(o); o.timer = setTimeout(() => sheetPrepare(o), 400);
-  } });
-  // Printing stays for a desk computer (a mouse): there the print window works, and it is what the sheet always did.
-  const desk = !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
-  const panel = el("div", { class: "sheet sel-sheet", role: "dialog", "aria-modal": "true", "aria-label": tr("The sheet") }, [
-    el("header", {}, [el("h2", { text: tr("The sheet") }), el("button", { class: "btn", type: "button", onclick: closeSheetOptions, text: tr("Close") })]),
-    el("div", { class: "scroll" }, [
-      el("div", { class: "grp" }, [el("label", { class: "lbl", for: "sheet-who", text: tr("Prepared for") }), who,
-        el("p", { class: "sel-hint", id: "sheet-who-hint", text: tr("Left empty, the sheet says “{d}”.", { d: tr("Delardi client") }) })]),
-      el("div", { class: "grp" }, [el("label", { class: "check" }, [el("input", { type: "checkbox", id: "sheet-prices", checked: o.prices ? "checked" : null, onchange: (e) => { o.prices = e.target.checked; sheetPrepare(o); } }), tr("Show prices")])]),
-      el("p", { class: "sel-hint", id: "sheet-hint", "aria-live": "polite" }),
-    ]),
-    el("footer", {}, [
-      el("button", { class: "btn", type: "button", onclick: closeSheetOptions, text: tr("Cancel") }),
-      desk ? el("button", { class: "btn", id: "sheet-print", type: "button", onclick: async (e) => {
-        // The print window takes the page as it is at that instant, and a picture just put on the sheet has not arrived yet:
-        // the sheet is built, its pictures are waited for, and only then does it go to print.
-        const btn = e.currentTarget; if (btn.disabled) return;
-        // what the sheet says is fixed here: the name and the prices switch are held until it has gone to print
-        const held = [...document.querySelectorAll(".sel-sheet input")];
-        held.forEach((i) => { i.disabled = true; });
-        btn.disabled = true; btn.textContent = tr("Preparing…");
-        buildPrintSheet(o.lines, { who: o.who.trim(), prices: o.prices });
-        await sheetPictures();
-        held.forEach((i) => { i.disabled = false; });
-        btn.disabled = false; btn.textContent = tr("Print");
-        if (S.selSheet === o) window.print();
-      }, text: tr("Print") }) : null,
-      el("button", { class: "btn primary", id: "sheet-go", type: "button", disabled: "disabled", onclick: () => sheetHand(o), text: tr("Preparing…") }),
-    ]),
-  ]);
-  layer.append(el("div", { class: "sheet-scrim", onclick: closeSheetOptions }), panel);
-  sheetButton(o);
-  setTimeout(() => who.focus(), 60);
-}
+/* ------------------------------------------------------ the printed sheet */
 // Every picture on the sheet loaded and decoded, or given up on: a photo that will not come within a few seconds
-// (or at all) must not hold the sheet back, and gives way to the monogram.
+// (or at all) must not hold the sheet back, and gives way to the words the page uses for a missing photo.
 function sheetPictures(limit = 6000) {
   const decoded = (img) => (img.decode ? img.decode().catch(() => {}) : Promise.resolve());
   const loaded = (img) => (img.complete ? decoded(img) : new Promise((done) => {
     img.addEventListener("load", () => decoded(img).then(done), { once: true });
     img.addEventListener("error", done, { once: true });
   }));
-  // a photo that did not come gives way to the monogram, and the monogram is waited for in its turn
   const one = async (img) => {
     await loaded(img);
-    if (!img.naturalWidth && !img.classList.contains("mono")) { img.className = "mono"; img.src = MONO_NAVY; await loaded(img); }
+    if (!img.naturalWidth && img.closest(".ps-ph")) { img.closest(".ps-ph").replaceWith(sheetNoPhoto()); return; }
     // a brand logo is sized by its shape, so a long one-line name does not tower over a stacked mark
     if (img.naturalWidth && img.parentNode && img.parentNode.classList.contains("ps-logos")) {
       const box = logoBox(img.naturalWidth / img.naturalHeight);
@@ -587,6 +461,7 @@ function logoBox(ratio) {
   const h = Math.min(20, Math.max(9, Math.sqrt(768 / r)));
   return { h: Math.round(h * 10) / 10, w: Math.round(h * r * 10) / 10 };
 }
+const sheetNoPhoto = () => el("div", { class: "ps-ph none", text: tr("Photo coming soon") });
 function buildPrintSheet(lines, opts) {
   const host = $("#print");
   host.innerHTML = "";
@@ -608,7 +483,7 @@ function buildPrintSheet(lines, opts) {
       el("div", { class: "ps-meta" }, [el("span", { class: "ps-who", text: tr("Prepared for") + ": " + (opts.who || tr("Delardi client")) }), el("span", { text: today() })]),
     ]),
     el("div", { class: "ps-items" }, good.map((L, i) => el("div", { class: "ps-item" }, [
-      el("div", { class: "ps-ph" }, [L.photoBig || L.photo ? el("img", { src: L.photoBig || L.photo, alt: "", loading: "eager", decoding: "sync" }) : el("img", { class: "mono", src: MONO_NAVY, alt: "" })]),
+      L.photoBig || L.photo ? el("div", { class: "ps-ph" }, [el("img", { src: L.photoBig || L.photo, alt: "", loading: "eager", decoding: "sync" })]) : sheetNoPhoto(),
       el("div", { class: "ps-main" }, [
         el("div", { class: "ps-brand", text: L.brand }),
         el("div", { class: "ps-name", text: L.title }),
@@ -629,7 +504,7 @@ function buildPrintSheet(lines, opts) {
       el("div", { class: "ps-small" }, [
         S.session && S.session.name ? el("span", { class: "ps-by", text: tr("Prepared by {who}", { who: S.session.name }) }) : null,
         opts.prices ? el("span", { class: "ps-indicative", text: tr(disc ? "Prices and the discount are indicative only and are confirmed at the boutique." : "Prices are indicative only and are confirmed at the boutique.") }) : null,
-        opts.prices ? el("span", { text: tr("Prices in UZS, VAT included, as on {date}. Pieces are single items and may be sold in the meantime.", { date: today() }) }) : null,
+        opts.prices ? el("span", { text: tr("Prices in so'm, VAT included, as on {date}. Pieces are single items and may be sold in the meantime.", { date: today() }) }) : null,
         good.some((L) => L.state === "order") ? el("span", { class: "ps-order-note", text: tr("Items marked To order are made to order and are not in the boutique.") }) : null,
       ]),
     ]),

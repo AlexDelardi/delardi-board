@@ -1,0 +1,113 @@
+/* ===========================================================================
+   Delardi Catalogue — what every screen shares
+   The look is the kit's (ui/kit.css, taken whole by build.py and placed before
+   this file): its colours, buttons, fields, tags, toast, frames. Here: the page
+   under the pinned bar, headings, chips and switches, the word for a stock
+   state, the empty and error states. A screen's own rules are in its own file.
+   ========================================================================= */
+/*__KIT_CSS__*/
+html, body { margin: 0; padding: 0; }
+body { overflow-x: hidden; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+a { color: inherit; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.serif { font-family: var(--serif); }
+.muted { color: var(--slate); font-size: 13px; }
+
+/* ------------------------------------------------------------------ header */
+/* the bar (ui/shell.js) stays pinned */
+.top { position: sticky; top: 0; z-index: 40; padding-top: env(safe-area-inset-top); background: var(--navy-deep); }
+/* the tool's switches in the menu: one under the other, the icon before the words */
+.kit-p-sec[data-part="switches"] .kit-p-lang { flex-direction: column; gap: 8px; }
+.kit-p-sec[data-part="switches"] .kit-hbtn { flex: none; justify-content: flex-start; border-left-width: 1px; font-weight: 400; }
+.kit-p-sec[data-part="switches"] .kit-hbtn svg { flex: none; width: 20px; height: 20px; }
+.sel-badge { margin-left: auto; min-width: 20px; padding: 0 6px; background: var(--white); color: var(--navy-deep); font: 700 12px/20px var(--sans); text-align: center; }
+
+/* ---------------------------------------------------------------- layout */
+main { padding: 16px 32px 80px; }
+@media (max-width: 1099px) { main { padding: 16px 24px 80px; } }
+@media (max-width: 599px) { main { padding: 12px 16px 72px; } }
+.spacer { flex: 1 1 auto; }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; margin: 0 -4px; color: var(--slate); font-size: 13px; }
+.crumbs > * { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }
+.crumbs .sep { padding: 0; }
+.crumbs a { justify-content: center; min-width: 44px; text-decoration: none; }
+.crumbs a:hover { color: var(--navy); text-decoration: underline; }
+.mp-back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 0 8px 0 0; background: none; border: 0; color: var(--navy); font: 15px/1.2 var(--sans); cursor: pointer; }
+.mp-back:hover { text-decoration: underline; }
+.mp-back svg { width: 20px; height: 20px; }
+h1.page { margin: 0 0 8px; color: var(--navy-deep); font: 400 28px/1.25 var(--serif); overflow-wrap: anywhere; }
+@media (max-width: 599px) { h1.page { font-size: 24px; } }
+.page-sub { margin: 0 0 16px; color: var(--slate); font-size: 15px; }
+.hair { height: 1px; margin: 8px 0 16px; background: var(--mist); border: 0; }
+.section-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin: 8px 0; }
+.section-h h2 { margin: 0; color: var(--navy-deep); font: 400 21px/1.3 var(--serif); }
+.section-h a, .linkbtn { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; padding: 0; background: none; border: 0; color: var(--navy); font: 15px/1.2 var(--sans); text-decoration: underline; text-underline-offset: 3px; }
+/* a frame's heading (the kit's .h2) with something beside it */
+.phead, .frame > .section-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.frame > .section-h { min-height: 0; margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid var(--mist); }
+/* the kit's .btn, plus: icons, a select drawn as a button, a count on it */
+.btn { max-width: 100%; }
+.btn svg { flex: none; width: 20px; height: 20px; }
+.btn .badge { min-width: 20px; padding: 0 6px; background: var(--navy); color: var(--white); font: 700 12px/20px var(--sans); text-align: center; }
+.btn.primary .badge { background: var(--white); color: var(--navy); }
+select.btn { width: auto; padding-right: 32px; -webkit-appearance: none; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--navy) 50%), linear-gradient(135deg, var(--navy) 50%, transparent 50%); background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+/* chips: a choice that can be on or off; .static is a word, not a control */
+.chiprow { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 4px 12px; background: var(--white); color: var(--navy); border: 1px solid var(--sky); font: 15px/1.25 var(--sans); text-align: left; text-decoration: none; }
+.chip:hover { background: var(--card); }
+.chip .cnt { color: var(--slate); font-size: 13px; }
+.chip .x { font-size: 18px; line-height: 1; }
+.chip[aria-pressed="true"] { background: var(--navy); color: var(--white); border-color: var(--navy); }
+.chip[aria-pressed="true"] .cnt { color: inherit; }
+.chip.static { min-height: 0; background: var(--card); border-color: var(--card); cursor: default; }
+/* two or three joined buttons, the chosen one filled */
+.seg { display: inline-flex; max-width: 100%; }
+.seg > * { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 4px 16px; background: var(--white); color: var(--navy); border: 1px solid var(--navy); font: 15px/1.2 var(--sans); text-align: center; text-decoration: none; }
+.seg > * + * { border-left-width: 0; }
+.seg > :hover { background: var(--card); }
+.seg > [aria-pressed="true"] { background: var(--navy); color: var(--white); font-weight: 700; }
+/* a stock state (app.js stockWord): a word, never a box; Reserved and In transit carry an icon, what is broken is in the alert colour */
+.stock { display: inline-flex; align-items: center; gap: 6px; color: var(--slate); font-size: 13px; }
+.stock > span { min-width: 0; }
+.stock-ic { flex: none; width: 20px; height: 20px; stroke-width: 1.5; }
+.stock.damaged { color: var(--alert); }
+/* the colours a design comes in: flat square marks */
+.dots { display: flex; gap: 4px; margin-top: 4px; }
+.dot { flex: none; width: 12px; height: 12px; border: 1px solid var(--slate); background: var(--card); }
+.dot.out { opacity: .35; }
+.dot.WG { background: #E1E4E8; }
+.dot.YG { background: #DDBB62; }
+.dot.PG, .dot.RG { background: #D9A48F; }
+.tag { align-self: flex-start; }
+.phone-only { display: none; }
+@media (max-width: 720px) { .hide-phone { display: none; } .phone-only { display: block; } }
+
+/* ------------------------------------------------- empty, loading, wrong */
+/* nothing here: one serif line, one sentence, the way on */
+.empty { padding: 48px 16px; color: var(--slate); text-align: center; }
+.empty .serif { margin-bottom: 8px; color: var(--navy-deep); font-size: 21px; line-height: 1.3; }
+.empty p { margin: 16px 0 0; }
+.skel { position: relative; height: 340px; overflow: hidden; background: var(--card); }
+.skel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .6), transparent); animation: sh 1.2s infinite; }
+@keyframes sh { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .skel::after { animation: none; } }
+/* something failed (app.js errorPanel): the alert rule on the left, what failed, what is known, the way on */
+.err-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 16px 0; padding: 8px 16px; background: var(--white); border-left: 2px solid var(--alert); text-align: left; }
+.err-panel p { margin: 0; max-width: 640px; overflow-wrap: anywhere; }
+.err-h { color: var(--navy-deep); font: 400 17px/1.35 var(--serif); }
+.err-t { color: var(--slate); }
+.err-panel .btn { margin-top: 4px; }
+/* no connection, over the page while it lasts */
+.netbar { padding: 12px 24px 12px 22px; background: var(--white); color: var(--navy-deep); border-left: 2px solid var(--alert); border-bottom: 1px solid var(--mist); font: 13px/1.45 var(--sans); }
+/* the kit's toast, shown and hidden here; an error stays until it is closed: its button is at the end of the box */
+.toast { width: max-content; max-width: min(480px, calc(100vw - 32px)); opacity: 0; transition: opacity .2s; pointer-events: none; overflow-wrap: anywhere; }
+.toast.show { opacity: 1; }
+.toast.err { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 16px; }
+.toast.err.show { pointer-events: auto; }
+.toast.err .toast-text { min-width: 0; padding: 8px 0; overflow-wrap: anywhere; }
+.toast-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-left: auto; padding: 0; background: transparent; border: 0; color: var(--alert); }
+.toast-x:hover { background: var(--card); }
+body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }   /* a question is open: only its own buttons answer */
+.toast-x svg { width: 20px; height: 20px; }
+/* a locked page is blurred and cannot be used while the home page takes over (ui/hub.js) */
+#app.gated { filter: blur(3px); pointer-events: none; user-select: none; }

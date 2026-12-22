@@ -14,7 +14,11 @@ js = (HERE / 'app.js').read_text(encoding='utf-8')
 # the tool list (ui/registry.json), inlined after hub.js
 sys.path.insert(0, str(HERE.parent.parent / 'ui'))
 from inline_registry import registry_js
-MODULES = ['model.js', 'floor.js', 'selection.js', 'pdf.js']
+MODULES = ['list.js', 'filters.js', 'model.js', 'floor.js', 'selection.js', 'sheet.js', 'pdf.js']
+# the styles, one file per part of the tool, in this order (a later file wins over an earlier one)
+STYLES = ['base.css', 'grid.css', 'design.css', 'selection.css', 'panels.css']
+assert t.count('/*__CSS__*/') == 1
+t = t.replace('/*__CSS__*/\n', '\n'.join((HERE / 'css' / s).read_text(encoding='utf-8') for s in STYLES))
 MARK = '/* -------------------------------------------------------------------- init */'
 assert js.count(MARK) == 1
 # the kit's sign-in, tool list, top bar, menu and dialog (ui/), as in every other tool: hub.js, registry,
@@ -22,29 +26,20 @@ assert js.count(MARK) == 1
 UI = HERE.parent.parent / 'ui'
 kit = lambda f: (UI / f).read_text(encoding='utf-8')
 js = js.replace(MARK, '\n'.join([kit('hub.js'), registry_js(), kit('layer.js'), kit('dialog.js'), kit('confirm.js'), kit('undo.js'), kit('unsaved.js'), kit('back.js'), kit('shell.js'), kit('season.js')]) + '\n' + '\n'.join((HERE / m).read_text(encoding='utf-8') for m in MODULES) + '\n' + MARK)
-# __WORDMARK__: the bar's wordmark (ui/shell.js), the vector master, DELARDI alone; the navy one is for the printed sheet
+# __WORDMARK__: the bar's wordmark (ui/shell.js), the vector master, DELARDI alone; the navy one and the monogram are for
+# the client's sheet (print and PDF)
 for tok, f in [('__WORDMARK_NAVY__', 'wordmark_navy.png'), ('__WORDMARK__', 'wordmark_white.svg'), ('__MONO_NAVY__', 'monogram_navy.png')]:
     js = js.replace(tok, uri(f))
-t = t.replace('__FAVICON__', uri('favicon.png')).replace('__MONO_NAVY__', uri('monogram_navy.png'))
-# The Catalogue keeps its own stylesheet; of ui/kit.css it takes the bar, the menu and the dialog, as the CRM does: the
-# "Header bar" block, the focus ring and burger lines the bar uses, and everything from the top bar's section to the kit's end marker.
+t = t.replace('__FAVICON__', uri('favicon.png'))
+# The kit's styles (ui/kit.css), whole and before the page's own: css/base.css says where. The v4 look in it is off until a
+# page asks for it (class="v4" on <html>, template.html).
 css = kit('kit.css')
-# the slice ends at the kit's end marker (ui/kit.css): what comes after it is not for this page
-KIT_END = '/* ---- end of the slice the CRM and the Catalogue take'
-assert css.count(KIT_END) == 1, 'ui/kit.css: the end marker of the CRM and Catalogue slice is missing'
-def between(a, b):
-    i = css.index(a)
-    return css[i:css.index(b, i)]
-bar_css = '\n'.join([
-    between('/* Header bar */', '/* Tabs */'),
-    '\n'.join(l for l in css.split('\n') if l.startswith(('.kit-head :focus-visible', 'main[tabindex="-1"]:focus', '.menu-bars', '@keyframes head-panel-in'))),
-    between('/* ---- the top bar, the menu and the dialog', KIT_END)])
-assert '.kit-bar {' in bar_css and '.kit-shell-menu' in bar_css and '.kit-dlg' in bar_css and '.menu-bars' in bar_css and '@keyframes head-panel-in' in bar_css
-assert '.kit-confirm' in bar_css and '.kit-change' in bar_css and '.kit-undo' in bar_css and KIT_END not in bar_css
-assert t.count('/*__KIT_BAR_CSS__*/') == 1
-t = t.replace('/*__KIT_BAR_CSS__*/', bar_css)
+assert '/* ---- the v4 look' in css and '/* ---- end of the v4 look ---- */' in css, 'ui/kit.css: the v4 look is missing'
+assert '<html lang="en" class="v4"' in t, 'template.html: the page must ask for the v4 look'
+assert t.count('/*__KIT_CSS__*/') == 1
+t = t.replace('/*__KIT_CSS__*/', css)
 out = t.replace('__SCRIPT__', js)
-for tok in ['__WORDMARK__', '__WORDMARK_NAVY__', '__FAVICON__', '__MONO_NAVY__', '__SCRIPT__', '__KIT_BAR_CSS__']:
+for tok in ['__WORDMARK__', '__WORDMARK_NAVY__', '__FAVICON__', '__MONO_NAVY__', '__SCRIPT__', '__KIT_CSS__', '__CSS__']:
     assert tok not in out, tok
 
 # the Christmas images for ui/season.js (ui/season_art.py)
