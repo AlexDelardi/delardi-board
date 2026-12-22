@@ -258,6 +258,12 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 :where(.v4) .sums dt, :where(.v4) .sums dd { margin: 0; }
 :where(.v4) .sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
 :where(.v4) .sums > .main { color: #001A4A; font-weight: 700; }
+@media print {
+  :where(.v4) :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
+  :where(.v4) .kit-top { position: static; }
+  :where(.v4) :is(.tbl tr, .sums) { break-inside: avoid; }
+  :where(.v4) :is(.title, .h2, .phead) { break-after: avoid; }
+}
 .demo-row { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 16px; }
 #app { padding-bottom: 96px; }
 .demo-list { margin: 0; padding: 0; list-style: none; }

@@ -261,6 +261,12 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 :where(.v4) .sums dt, :where(.v4) .sums dd { margin: 0; }
 :where(.v4) .sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
 :where(.v4) .sums > .main { color: #001A4A; font-weight: 700; }
+@media print {
+  :where(.v4) :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
+  :where(.v4) .kit-top { position: static; }
+  :where(.v4) :is(.tbl tr, .sums) { break-inside: avoid; }
+  :where(.v4) :is(.title, .h2, .phead) { break-after: avoid; }
+}
 
 body { overflow-x: hidden; -webkit-font-smoothing: antialiased; }
 html { -webkit-tap-highlight-color: transparent; }
@@ -301,8 +307,6 @@ main { padding: 24px 24px 96px; }
 .band.training-band .tb-text { flex: 1 1 240px; min-width: 0; }
 .band.training-band .lbl { margin: 0; }
 
-.totals { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; margin-bottom: 16px; }
-
 .tbl-wrap { border: 1px solid var(--mist); border-bottom: 0; background: var(--white); }
 
 .pager { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--mist); }
@@ -311,9 +315,7 @@ main { padding: 24px 24px 96px; }
 
 .loading-line { padding: 24px 0; color: var(--slate); }
 
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 label.btn { display: inline-flex; align-items: center; cursor: pointer; }
-.linklike { background: none; border: 0; padding: 0; font: inherit; color: var(--navy); text-decoration: underline; cursor: pointer; }
 .pc-form-foot { display: flex; flex-wrap: wrap; gap: 8px; }
 .form-err { margin: 0; color: var(--alert); font-size: 13px; font-weight: 700; }
 .form-err[hidden] { display: none; }
@@ -347,7 +349,6 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
   #app > .band.training-band { padding: 8px 16px; gap: 6px 12px; }
   #app > .band.training-band .tb-text { flex: 1 1 100%; }
   #app > .band.training-band .btn { min-height: var(--tap); flex: 1 1 auto; }
-  .totals { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .pager { flex-wrap: wrap; justify-content: center; }
 }
@@ -460,7 +461,7 @@ th.r .th-in { justify-content: flex-end; }
   .ctl select { width: 152px; }
   .tbl.pieces .c-since { display: none; }
 }
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {
   .ctl .btn { width: var(--tap); padding: 0; }
   .more-word { display: none; }
   .tbl.pieces, .tbl.pieces tbody { display: block; }
@@ -525,7 +526,7 @@ th.r .th-in { justify-content: flex-end; }
   .tbl.reviews .rp { width: 19%; }
   .tbl.reviews .ra { width: 41%; }
 }
-@media (max-width: 1099px) {
+@media screen and (max-width: 1099px) {
   .tbl.reviews, .tbl.reviews tbody, .tbl.reviews .rv-formrow, .tbl.reviews .rv-formrow td { display: block; }
   .tbl.reviews thead { display: none; }
   .rv-wrap { border-top: 1px solid var(--sky); }
@@ -757,6 +758,20 @@ button.imp-piece:hover .item { text-decoration-color: var(--navy); }
   .imp-guide, .imp-guide[open] { padding-top: 0; }
   .imp-guide { padding-bottom: 0; }
   .imp-guide[open] { padding-bottom: 12px; }
+}
+
+@page { size: A4; margin: 12mm; }
+@media print {
+  main { padding: 0; }
+  .train-bar, .ctl, .th-filter, .chips .chip button, .pc-tabs, .df-bar .df-f, .df-allrow, .rv-answers, .imp-pick, .imp-guide:not([open]) { display: none !important; }
+  .th-sort { display: contents; }
+  .tbl.pieces th:not(.sorted) .arr { display: none; }
+  #screen-pieces > h1.sr-only { position: static; width: auto; height: auto; margin: 0 0 12px; overflow: visible; clip: auto; font: normal 28px/1.25 var(--serif); color: var(--navy-deep); }
+  .chips .chip { min-height: 0; padding: 2px 8px; }
+  .tbl.reviews :is(.ra, th:nth-child(5), .rv-formrow), table.tbl.diffs .dc, table.tbl.diffs td.da { display: none; }
+  .ed-band { background: var(--white); color: var(--navy); border: 1px solid var(--navy); }
+  .pc-cols { display: flex; }
+  .pc-list li, .ph-grid li, .pc-fact { break-inside: avoid; }
 }
 
 </style>
