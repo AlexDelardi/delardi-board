@@ -687,6 +687,34 @@ module.exports = async (run, browser) => {
     }
   });
 
+  await run("words that do not break, a list that shows it scrolls", async () => {
+    const lines = (page, sel) => page.$$eval(sel, (ns) => ns.map((n) => { const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) for (const m of w.currentNode.data.matchAll(/\S+/g)) { const r = document.createRange(); r.setStart(w.currentNode, m.index); r.setEnd(w.currentNode, m.index + m[0].length); if (new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size > 1) out.push(m[0]); } return out.join(); }).filter(Boolean).join());
+    for (const price of [68000000, 1234567890]) {
+      const { ctx, page } = await setup(browser, { width: 360, height: 740 });
+      mock.pieces.filter((p) => p.state === "in_stock").forEach((p) => { p.price_uzs = price; });
+      await page.evaluate(() => setLang("ru")); await settled(page); await page.evaluate(() => loadList()); await settled(page);
+      await page.click("#totals-open"); await page.waitForSelector("#totals-box");
+      const cut = await lines(page, "#totals-box :is(thead th, td, .state)"), fit = await page.evaluate(() => { const b = document.querySelector("#totals-box").closest(".kit-dlg-body"), t = b.querySelector("table").getBoundingClientRect(), o = b.querySelector("#totals-box").getBoundingClientRect(); return b.scrollWidth <= b.clientWidth && t.right <= o.right + 1; });
+      check(`totals RU 360, ${price}: no heading, state or number breaks inside a word, the table inside its sheet`, !cut && fit, cut + " " + fit);
+      await shot(page, "totals-360-ru-" + price);
+      await ctx.close();
+    }
+    for (const lang of ["en", "ru"]) {
+      const { ctx, page } = await setup(browser, { width: 1024, height: 768 });
+      await page.evaluate((l) => setLang(l), lang); await settled(page);
+      await page.click("#th-f-state"); await page.waitForSelector("#facet-pop [data-act=fp-apply]");
+      const st = await page.evaluate(() => { const l = document.querySelector("#facet-pop .fp-list"), r = l.getBoundingClientRect(); return { n: l.children.length, seen: [...l.children].filter((x) => x.getBoundingClientRect().bottom <= r.bottom + 0.5).length, scrolls: l.scrollHeight > l.clientHeight }; });
+      check(`checklist ${lang}: the seven states are all seen`, st.n === 7 && st.seen === 7 && !st.scrolls, JSON.stringify(st));
+      await page.keyboard.press("Escape");
+      // more values than fit: a row is cut in half, so that it is plain that there is more
+      mock.pieces.forEach((p, i) => { p.brand = "Zz Brand " + String(i % 12).padStart(2, "0"); });
+      await page.click("#th-f-brand"); await page.waitForSelector("#facet-pop [data-act=fp-apply]");
+      const cut = await page.evaluate(() => { const l = document.querySelector("#facet-pop .fp-list"), r = l.getBoundingClientRect(); return [...l.children].some((x) => { const b = x.getBoundingClientRect(); return b.top < r.bottom - 10 && b.bottom > r.bottom + 10; }); });
+      check(`checklist ${lang}: a longer list shows a row cut at its end`, cut);
+      await ctx.close();
+    }
+  });
+
   await run("kitXlsx unit", async () => {
     const vm = require("vm");
     const src = fs.readFileSync(path.join(__dirname, "..", "..", "..", "ui", "xlsx.js"), "utf8");

@@ -83,7 +83,7 @@
 .phv a:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .phv img, .phv .thumb { display: block; width: 88px; height: 88px; object-fit: cover; background: var(--mist); border: 1px solid var(--mist); }
 .phv .phv-main :is(img, .thumb), .phv .phv-one :is(img, .thumb) { width: 200px; height: 200px; }
-.phv .thumb.none { display: flex; align-items: center; justify-content: center; text-align: center; color: var(--slate); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+.phv .thumb.none { display: flex; align-items: center; justify-content: center; text-align: center; color: var(--navy-deep); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
 
 /* what happened to the piece: history, open reviews, sales, who bought it */
 .pc-list { list-style: none; margin: -12px 0 0; padding: 0; }
