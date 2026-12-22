@@ -21,7 +21,7 @@ check('a pale --muted fails outright (it is no longer a known finding)', () => {
   assert.ok(r.failures.some(f => /^catalogue-muted-contrast: /.test(f) && !/known finding/.test(f)), JSON.stringify(r.failures));
 });
 check('gold on a brand name fails outright (it is no longer a known finding)', () => {
-  const r = evaluate(withPage(h => h.replace(/(\.card \.brandname[^{}]*\{[^}]*color:\s*)var\(--ink-2\)/, '$1var(--gold)')));
+  const r = evaluate(withPage(h => h.replace(/(\.brandname[^{}]*\{[^}]*color:\s*)var\(--[a-z0-9-]+\)/, '$1var(--gold)')));
   assert.ok(r.failures.some(f => /^catalogue-brand-gold-text: /.test(f) && !/known finding/.test(f)), JSON.stringify(r.failures));
 });
 console.log(pass + ' passed, ' + fail + ' failed');
