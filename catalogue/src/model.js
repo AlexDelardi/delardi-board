@@ -246,19 +246,87 @@ function valueNode(key, a) {
 }
 
 /* What a client may read. A text that names the brand, a reference of the design or Colibri is not shown at all (null);
-   a design's name only loses that part of it. For staff both leave the text as it is. */
-const MARKS = "[\\u0300-\\u036f]*";
-function staffWords(m, variants) {
-  const refs = [m.article, m.model_id, ...(variants || []).map((x) => x.variant_id)].filter((x) => x && String(x).length > 3);
-  const words = [...new Set([m.brand, "Colibri", ...refs].filter(Boolean).map((w) => String(w).normalize("NFD").replace(/[\u0300-\u036f]/g, "")))].sort((a, b) => b.length - a.length);
-  // with or without its accents, in any case, and only as a word of its own
-  const one = (w) => [...w].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + MARKS).join("");
-  return new RegExp("(?<![\\p{L}\\p{N}\\p{M}])(?:" + words.map(one).join("|") + ")(?![\\p{L}\\p{N}])", "giu");
+   a design's name only loses that part of it. For staff both leave the text as it is.
+   The brand and the reference are found however they are written: in any case, with or without accents, their parts
+   joined by a space, any hyphen, a dot, a slash or nothing, the brand also in Russian letters. Only as words of their
+   own ("Ingenius" is not Genius). No look-behind in the patterns: an older Safari would not open the page. */
+// The house brands in Russian letters, as a load or a colleague may write them; the first is what the brand's name begins with.
+const BRAND_SPELT = [["Messika", "Мессика"], ["Fabio", "Fabio", "Фабио", "Фабио Коллекшн"], ["Palmiero", "Пальмиеро"], ["Stephen Webster", "Стивен Вебстер"], ["Chimento", "Кименто"],
+  ["Genius", "Джениус"], ["Leo Pizzo", "Лео Пиццо"], ["Akillis", "Акиллис"], ["Vhernier", "Верньер"], ["Franck Muller", "Франк Мюллер"], ["Girard-Perregaux", "Жирар-Перрего"]];
+const AN = "\\p{L}\\p{N}", GAP = "[^" + AN + "]{0,3}";   // a letter or a digit; what may stand between two parts of a name
+// A text in small letters without its accents, and for each of its characters the place in the text it came from.
+function folded(t) {
+  let s = "", i = 0;
+  const at = [];
+  for (const ch of String(t)) {
+    for (const c of ch.normalize("NFD").toLowerCase()) if (!/[\p{M}\p{Cf}]/u.test(c)) { s += c; for (let k = 0; k < c.length; k++) at.push(i); }
+    i += ch.length;
+  }
+  at.push(i);
+  return { s, at };
 }
-const forClient = (t, m, variants) => (S.client && t && String(t).normalize("NFD").search(staffWords(m, variants)) >= 0 ? null : t);
+const partsOf = (w) => folded(w).s.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+// A Russian spelling in any case: Мессика, Мессики; Вебстер, Вебстера.
+const inCases = (w) => (/[бвгджзклмнпрстфхцчшщ]$/.test(w) ? w + "(?:а|у|ом|ем|е|ы|и)?" : /[а-я]а$/.test(w) ? w.slice(0, -1) + "(?:а|и|ы|е|у|ои)" : w);
+const refsOf = (m, variants) => [...new Set([m.article, m.model_id, ...(variants || []).map((x) => x.variant_id)].filter(Boolean).map(String))];
+function staffPatterns(m, variants) {
+  const out = [], brand = partsOf(m.brand || "").join(" ");
+  const names = [...(brand ? [brand] : []), "colibri", ...BRAND_SPELT.filter(([b]) => (brand + " ").startsWith(partsOf(b).join(" ") + " ")).flatMap((x) => x.slice(1))];
+  for (const w of names) out.push(new RegExp("(^|[^" + AN + "])(" + partsOf(w).map(inCases).join(GAP) + "(?:['’ʼ`´]s?)?)(?![" + AN + "])", "gu"));
+  const refs = new Set();
+  for (const r of refsOf(m, variants)) {
+    if (r.length > 3) refs.add(r);
+    for (const p of partsOf(r)) if (p.length > 4 && /\p{N}/u.test(p)) refs.add(p);   // "81010" says 81010-11
+  }
+  for (const r of refs) {
+    const parts = partsOf(r), all = parts.join("");
+    if (!all) continue;
+    // its characters, with a gap where its parts meet or a letter meets a digit, and in a long one a single sign anywhere
+    let p = "", n = 0;
+    const joins = new Set(parts.map((x) => (n += x.length)));
+    [...all].forEach((c, i) => {
+      const next = all[i + 1];
+      p += c + (next === undefined ? "" : joins.has(i + 1) || /\p{N}/u.test(c) !== /\p{N}/u.test(next) ? GAP : all.length > 5 ? "[^" + AN + "]?" : "");
+    });
+    const side = (c) => (/\p{N}/u.test(c) ? "\\p{N}" : AN);   // beside a digit a letter may stand: "REF81010", "81010A"
+    const re = new RegExp("(^|[^" + side(all[0]) + "])(" + p + ")(?![" + side(all[all.length - 1]) + "])", "gu");
+    re.ref = true;
+    out.push(re);
+  }
+  return out;
+}
+// Where the staff's words stand in a text: [from, to] pairs, each with what belongs to it and would be left as a scrap
+// (the rest of a longer reference, "ref." or "by" before it).
+function staffSpans(t, m, variants) {
+  const { s, at } = folded(t), found = [];
+  for (const re of staffPatterns(m, variants)) {
+    for (let hit; (hit = re.exec(s));) {
+      let from = hit.index + hit[1].length, to = from + hit[2].length;
+      if (re.ref) {
+        from -= (s.slice(0, from).match(/[\p{L}\p{N}]{1,4}$/u) || [""])[0].length;
+        to += s.slice(to).match(/^[\p{L}\p{N}]*(?:[-\u2010-\u2015\u2212._/]+(?:\p{L}*\p{N}[\p{L}\p{N}]*|\p{L}{1,3}(?![\p{L}\p{N}])))*/u)[0].length;
+      }
+      for (let lead; (lead = s.slice(0, from).match(/(?:^|[^\p{L}\p{N}])((?:by|from|ref|reference|art|article|от|арт|артикул|no|№)[\s.:№#]*)$/u));) from -= lead[1].length;
+      found.push([at[from], at[to]]);
+      re.lastIndex = Math.max(to, hit.index + 1);
+    }
+  }
+  found.sort((a, b) => a[0] - b[0]);
+  const out = [];
+  for (const [a, b] of found) { const last = out[out.length - 1]; if (last && a <= last[1]) last[1] = Math.max(last[1], b); else out.push([a, b]); }
+  return out;
+}
+const forClient = (t, m, variants) => (S.client && t && staffSpans(t, m, variants).length ? null : t);
 function nameShown(t, m, variants) {
-  if (forClient(t, m, variants) === t) return t;
-  return String(t).normalize("NFD").replace(staffWords(m, variants), " ").normalize("NFC").replace(/\s+/g, " ").replace(/^[\s·,–—-]+|[\s·,–—-]+$/g, "") || typeName(m.retail_category);
+  if (!S.client || !t) return t;
+  const text = String(t), own = partsOf(text).join(""), kind = () => typeName(m.retail_category) || catName(m.category);
+  if (refsOf(m, variants).some((r) => partsOf(r).join("") === own)) return kind();   // the reference itself, however short
+  const spans = staffSpans(text, m, variants);
+  if (!spans.length) return t;
+  let left = "", i = 0;
+  for (const [a, b] of spans) { left += text.slice(i, a) + " "; i = b; }
+  left = (left + text.slice(i)).replace(/[([{«“"]\s*[)\]}»”"]/g, " ").replace(/\s+/g, " ").replace(/([·,/|\u2010-\u2015-])(?: ?[·,/|\u2010-\u2015-])+/g, "$1").replace(/ ,/g, ",").replace(/^[\s·,;:./|\u2010-\u2015-]+|[\s·,;:/|\u2010-\u2015-]+$/g, "");
+  return /\p{L}/u.test(left) ? left : kind();
 }
 
 /* ---------------------------------------------------------------- the page */
@@ -286,14 +354,15 @@ function renderModel() {
   const collection = may(m.collection);
   const val = (k) => (A[k] && A[k].value) || null;
 
-  const title = nameShown(modelName || m.collection || typeName(m.retail_category), m, variants);
+  const title = nameShown(modelName || m.collection || typeName(m.retail_category) || catName(m.category), m, variants);
   const sub = [collection && !String(title).toLowerCase().includes(String(collection).toLowerCase()) ? collection : null, typeName(m.retail_category)].filter(Boolean).join(" · ");
   const pieces = v.pieces || [];
   const sizes = [...new Set(pieces.map((p) => p.size).filter(Boolean))];
 
   // ---- the price: until a colour is chosen, "from" the lowest when the prices differ among the colours that stand as the
-  // one shown does (in stock beside in stock, to order beside to order); the colour chosen shows its own
-  const stands = (x) => { const a = availOf(x); return ["in", "transit", "order", "out"].includes(a) ? a : "held"; };
+  // one shown does (in stock beside in stock, to order beside to order); the colour chosen shows its own. A colour shown
+  // without a price keeps its own words, or none: another colour's price is not its price
+  const stands = (x) => { const a = stateShown(x); return ["in", "transit", "order", "out"].includes(a) ? a : "held"; };
   const chosen = parseHash().params.get("v") === v.variant_id;
   const priced = chosen ? [v] : variants.filter((x) => stands(x) === stands(v));
   const pricesOf = (x) => {
@@ -310,12 +379,13 @@ function renderModel() {
   const colourName = (x) => {
     const code = (x.colour_code || "").toUpperCase();
     if (COLOUR_NAMES[code]) return COLOUR_NAMES[code][LANG === "ru" ? 1 : 0];
-    return (LANG === "ru" && x.colour_name_ru) || x.colour_name_en || x.colour_code || x.variant_id;
+    const own = (LANG === "ru" && x.colour_name_ru) || x.colour_name_en;
+    // a client reads no code and no reference: a colour without a name that can be shown has its number
+    return S.client ? may(own) || tr("Colour {n}", { n: variants.indexOf(x) + 1 }) : own || x.colour_code || x.variant_id;
   };
   const switcher = variants.length > 1 ? el("div", { class: "mp-colours", role: "group", "aria-label": tr("Colours") }, variants.map((x) => {
-    const code = (x.colour_code || "").toUpperCase(), state = availOf(x);
-    // the client is not told "Sold out" (guideline v4): the colour's dashed edge is all that differs
-    const word = state === "in" || (state === "out" && S.client) ? null : el("span", { class: "cnt", text: tr(STOCK_WORD[state]).toLowerCase() });
+    const code = (x.colour_code || "").toUpperCase(), state = stateShown(x);
+    const word = state === "in" ? null : el("span", { class: "cnt", text: tr(STOCK_WORD[state]).toLowerCase() });
     return el("button", { type: "button", class: "chip mp-colour" + (state === "out" ? " out" : ""), "aria-pressed": x === v ? "true" : "false",
       onclick: () => {
         try { history.replaceState(history.state, "", "#/model/" + encodeURIComponent(m.model_id) + "?v=" + encodeURIComponent(x.variant_id)); } catch (err) { /* ignore */ }
@@ -402,8 +472,9 @@ function renderModel() {
         ? (orderSizes ? ": " + tr("sizes {s}", { s: orderSizes }) : "")
         : ": " + marked.map((x) => colourName(x) + (x.order_sizes ? ", " + tr("sizes {s}", { s: String(x.order_sizes) }) : "")).join("; ")) })
     : null;
-  // Held (22 Dec 2026): how many pieces, and which is which when there is more than one reason. In client view the word only.
-  const rest = heldState(v) || "out";
+  // Held (22 Dec 2026): how many pieces, and which is which when there is more than one reason. In client view the word only,
+  // and the same one for a sold-out colour (app.js stateShown).
+  const rest = heldState(v) || stateShown(v);
   const why = rest === "out" || S.client ? [] : HELD_COUNTS.filter(([k]) => v[k] > 0);
   const heldLine = !why.length ? null : el("span", { text: why.length > 1 ? why.map(([k, st]) => tr(STOCK_WORD[st]) + ": " + v[k]).join(" · ")
     : tr(v[why[0][0]] === 1 ? "{n} piece" : "{n} pieces", { n: v[why[0][0]] }) });
@@ -416,7 +487,6 @@ function renderModel() {
     : toOrder
     ? el("div", { class: "mp-stock" }, [stockWord("order"),
         orderSizes ? el("span", { class: "mp-order", text: tr("Sizes to order: {s}", { s: orderSizes }) }) : null])
-    : rest === "out" && S.client ? null   // no word a client may read says it (guideline v4, section 3)
     : el("div", { class: "mp-stock" }, [stockWord(rest), heldLine,
         v.arrival_years && v.arrival_years.length && !S.client ? el("span", { text: tr("Arrived") + ": " + v.arrival_years.join(", ") }) : null]);
 
@@ -518,7 +588,7 @@ function renderModel() {
 // A matching piece: its photo, name and price. What else there is to say about it is one tap away.
 function relCard(x) {
   const hash = "#/model/" + encodeURIComponent(x.model_id);
-  const inside = [photoBox({ ...x, article: null }), el("span", { class: "nm", text: nameShown(modelTitle({ ...x, article: null }), x) }),
+  const inside = [photoBox({ ...x, article: null }), el("span", { class: "nm", text: S.client ? cardName(x) : modelTitle({ ...x, article: null }) }),
     el("span", { class: "pr", text: availOf(x) === "order" ? orderPriceLine(x.order_price_min_uzs, x.order_price_max_uzs) : priceLine(x) })];
   if (!S.client) return el("a", { class: "rel", href: hash }, inside);
   const img = $("img", inside[0]); if (img) img.alt = "";   // the name stands under it
@@ -629,7 +699,7 @@ async function clearNew(m, btn) {
     await call("clear_new", { model_id: m.model_id });
   } catch (e) {
     if (btn) btn.disabled = false;
-    toast(e.message, true);
+    staffToast(e.message, true);
     return;
   }
   // every copy of the model the page holds loses the mark
@@ -637,6 +707,6 @@ async function clearNew(m, btn) {
   off(m);
   if (S.model && S.model.data) off(S.model.data.model);
   for (const box of [S.list, S.recent, S.arrivals]) if (box && Array.isArray(box.rows)) box.rows.forEach(off);
-  toast(tr("Marked complete: {m}.", { m: m.article || m.model_id }));
+  staffToast(tr("Marked complete: {m}.", { m: m.article || m.model_id }));
   render();
 }

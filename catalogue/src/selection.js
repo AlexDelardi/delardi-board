@@ -148,7 +148,7 @@ function cartCardButton(m) {
   const on = cartHasModel(m.model_id);
   return el("button", {
     class: "pick" + (on ? " on" : ""), type: "button", "aria-pressed": on ? "true" : "false",
-    title: tr(on ? "Remove from selection" : "Add to selection"), "aria-label": tr(on ? "Remove from selection" : "Add to selection") + ": " + modelTitle(m),
+    title: tr(on ? "Remove from selection" : "Add to selection"), "aria-label": tr(on ? "Remove from selection" : "Add to selection") + ": " + cardName(m),
     onclick: () => {
       if (on) { S.cart = S.cart.filter((x) => x.m !== m.model_id); dropDiscounts(m.model_id); cartSave(); toast(tr("Removed from the selection.")); }
       else cartToggle(m.model_id, null);
@@ -252,7 +252,7 @@ function selLine(it) {
 function selShown(L) {
   if (!S.client) return L;
   const may = (t) => forClient(t, L.m, L.variants);
-  return { ...L, title: nameShown(L.title, L.m, L.variants), kind: [may(L.m.collection), typeName(L.m.retail_category)].filter(Boolean).join(" · "), material: may(L.material), stones: may(L.stones), size: may(L.size) };
+  return { ...L, state: stateShown(L.v), title: nameShown(L.title, L.m, L.variants), kind: [may(L.m.collection), typeName(L.m.retail_category)].filter(Boolean).join(" · "), material: may(L.material), stones: may(L.stones), size: may(L.size) };
 }
 // A discount per piece, typed on the selection. In memory only: gone at a lock, never on the device, never in a link.
 S.cartDisc = {};
@@ -324,8 +324,7 @@ function renderSelection() {
       ]),
       el("div", { class: "sel-side" }, [
         el("div", { class: "sel-price", "data-i": String(i) }, selPriceKids(L, showPrices)),
-        // the client is not told "Sold out": the faded photo is all that differs, as on the design page
-        S.client && L.state === "out" ? null : stockWord(L.state),
+        stockWord(L.state),
         el("div", { class: "sel-ctl" }, [showPrices && !S.client && L.lo != null ? el("label", { class: "sel-disc" }, [el("span", { text: tr("Discount, %") }),
           el("input", { type: "text", inputmode: "decimal", maxlength: "5", autocomplete: "off", placeholder: "0", "aria-label": tr("Discount on {t}, %", { t: L.title }),
             value: discOf(L) ? String(discOf(L)) : "",

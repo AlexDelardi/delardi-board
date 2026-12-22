@@ -11,7 +11,10 @@ Object.assign(RU, {
   "See every model": "Показать все модели",
   "Find a piece": "Найти изделие",
   "Search by reference, serial, name, collection, stone, metal…": "Поиск по артикулу, серийному номеру, названию, коллекции, камню, металлу…",
+  "Search by name, collection, stone, metal…": "Поиск по названию, коллекции, камню, металлу…",
   "Search": "Найти",
+  "Search results": "Результаты поиска",
+  "Search text": "Текст поиска",
   "{n} brands": "Брендов: {n}",
   "{n} collections": "Коллекций: {n}",
   "{n} categories": "Категорий: {n}",
@@ -42,10 +45,11 @@ Object.assign(RU, {
 
 /* ------------------------------------------------------------------- start */
 function searchBox(initial) {
-  const input = el("input", { type: "search", id: "q-start", value: initial || "", placeholder: tr("Search by reference, serial, name, collection, stone, metal…"), "aria-label": tr("Find a piece"), autocomplete: "off", enterkeyhint: "search" });
+  const input = el("input", { type: "search", id: "q-start", value: initial || "", placeholder: tr(S.client ? "Search by name, collection, stone, metal…" : "Search by reference, serial, name, collection, stone, metal…"), "aria-label": tr("Find a piece"), autocomplete: "off", enterkeyhint: "search" });
   const form = el("form", { class: "bigsearch", role: "search", onsubmit: (e) => {
     e.preventDefault();
     const q = input.value.trim();
+    if (S.client) S.clientQ.add(q);
     go(listHash({ q }));
   } }, [svg(ICON.search, "ico"), input, el("button", { class: "btn primary go", type: "submit", text: tr("Search") })]);
   return form;
@@ -187,13 +191,13 @@ function renderCollections(brandSel) {
   const chips = el("div", { class: "chiprow" }, [
     el("a", { class: "chip", href: "#/collections", "aria-pressed": brandSel ? "false" : "true", text: tr("All brands") }),
     ...brands.map((b) => el("a", { class: "chip", href: "#/collections?brand=" + encodeURIComponent(b), "aria-pressed": brandSel === b ? "true" : "false" },
-      [b, el("span", { class: "cnt", text: String(all.filter((c) => c.brand === b).length) })])),
+      [b, S.client ? null : el("span", { class: "cnt", text: String(all.filter((c) => c.brand === b).length) })])),
   ]);
   const out = [...pageHead(tr("Collections"), null), chips];
   for (const b of brands) {
     if (brandSel && b !== brandSel) continue;
     const rows = all.filter((c) => c.brand === b).sort((x, y) => x.collection.localeCompare(y.collection));
-    out.push(el("h2", { class: "group-h" }, [b, el("span", { class: "c", text: tr("{n} collections", { n: rows.length }) })]));
+    out.push(el("h2", { class: "group-h" }, [b, S.client ? null : el("span", { class: "c", text: tr("{n} collections", { n: rows.length }) })]));
     out.push(el("div", { class: "tiles" }, rows.map((c) => tile(listHash({ brands: [b], collections: [c.collection] }), c.collection, stockMeta(c.in_stock, c.models)))));
   }
   return out;
@@ -202,12 +206,12 @@ function renderCollections(brandSel) {
 /* -------------------------------------------------------------------- list */
 function card(m) {
   // v8 (26 Oct 2026): a model shipped by the brand but not in Colibri yet is "in transit", not sold out.
-  const avail = availOf(m);
+  const avail = stateShown(m);
   const out = avail === "out";
-  const dots = (m.colours && m.colours.length > 1) ? el("div", { class: "dots", "aria-label": tr("Colours") }, m.colours.map((c) => {
+  const dots = (m.colours && m.colours.length > 1) ? el("div", { class: "dots", "aria-label": tr("Colours") }, m.colours.map((c, i) => {
     const code = (c.colour_code || "").toUpperCase();
-    const name = COLOUR_NAMES[code] ? COLOUR_NAMES[code][LANG === "ru" ? 1 : 0] : (c.colour_code || "");
-    return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (availOf(c) === "out" ? " out" : ""), title: name });
+    const name = COLOUR_NAMES[code] ? COLOUR_NAMES[code][LANG === "ru" ? 1 : 0] : S.client ? tr("Colour {n}", { n: i + 1 }) : (c.colour_code || "");
+    return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (stateShown(c) === "out" ? " out" : ""), title: name });
   })) : null;
   const tbc = !S.client && m.missing_crucial && m.missing_crucial.length;
   // brand, reference, what is still to complete: staff only. The word for stock only where it is not simply in stock.
@@ -230,8 +234,9 @@ function card(m) {
   // the pick button is a neighbour of the link, not inside it: a button within a link is neither valid nor reachable by keyboard
   return el("div", { class: "card-wrap" }, [link, cartCardButton(m)]);
 }
-// The name on a card. Where a design has neither a name nor a kind of its own, staff read its reference and a client its category.
-const cardName = (m) => (S.client && modelTitle(m) === m.article ? catName(m.category) : modelTitle(m));
+// The name on a card, in its photo's words and its bookmark's. Where a design has neither a name nor a kind of its own, staff read
+// its reference and a client its category; a client's name says no brand and no reference (model.js nameShown).
+const cardName = (m) => (S.client ? nameShown(modelTitle({ ...m, article: null }) || "", m, m.colours) || catName(m.category) : modelTitle(m));
 // A design the stock upload created is marked until its details are complete. Not in client view.
 function newMark(m) {
   return m && m.is_new && !S.client ? el("span", { class: "tag info newmark", text: tr("New — details incomplete") }) : null;
@@ -305,15 +310,19 @@ function listFocus() {
     if (at) { try { to.setSelectionRange(...at); } catch (err) { /* ignore */ } }
   };
 }
-// The search typed above the grid, applied: 380 ms after the last key, or at once when something else needs it (the filter panel).
+// The search typed above the grid, applied: 380 ms after the last key, or at once when something else needs it (the filter panel, client view).
 function searchNow() {
   const mine = renderList._q;
   clearTimeout(renderList._t); renderList._q = null;
   if (!mine || parseHash().view !== "list" || S.locked || !S.list) return;
+  if (S.client) S.clientQ.add(mine.text.trim());
   renderList._raw = mine.text.trim() ? mine.text : "";   // a space at its end stays in the field: a next word may follow
   try { history.replaceState(history.state, "", listHash({ ...S.list.f, q: mine.text.trim() })); } catch (err) { /* ignore */ }
   route();   // draws the page at once, and again when the answer is there
 }
+// In client view a search made before it may be a reference: it stays on, and only what was typed in client view is shown.
+S.clientQ = new Set();
+const saysQ = (q) => !S.client || S.clientQ.has(q);
 // The row above the grid (guideline v4, "Catalogue scope row"). The keyboard goes through it as the eye does, so its parts
 // stand in the page in the order they are seen: on a phone the title and Filters, then the search, then the rest; wider,
 // the title, the search and the rest. Turning the device moves the parts and keeps what is typed and the cursor.
@@ -348,8 +357,8 @@ function renderList() {
     S.list.keepScroll = true; go(listHash({ ...f, ...patch }));
   };
   // Search in place: the address follows without filling the history. What is typed while an answer is on its way stays.
-  const typing = renderList._q, raw = renderList._raw;
-  const q = el("input", { type: "search", value: typing ? typing.text : raw && raw.trim() === f.q ? raw : f.q, placeholder: tr("Search the list"), "aria-label": tr("Search the list"), autocomplete: "off", enterkeyhint: "search",
+  const typing = renderList._q, raw = renderList._raw, asked = saysQ(f.q) ? f.q : "";
+  const q = el("input", { type: "search", value: typing ? typing.text : raw && raw.trim() === asked ? raw : asked, placeholder: tr("Search the list"), "aria-label": tr("Search the list"), autocomplete: "off", enterkeyhint: "search",
     oninput: (e) => {
       clearTimeout(renderList._t);
       renderList._q = { text: e.target.value };
@@ -416,7 +425,7 @@ function listTitleV2(o) {
   if (o.brands.length === 1 && !o.types.length && !o.category) return o.brands[0];
   if (o.types.length === 1) return (o.brands.length === 1 ? o.brands[0] + " · " : "") + typeName(o.types[0], true);
   if (o.category) return (o.brands.length === 1 ? o.brands[0] + " · " : "") + catName(o.category);
-  if (o.q) return tr("Search: “{q}”", { q: o.q });
+  if (o.q) return S.client ? tr("Search results") : tr("Search: “{q}”", { q: o.q });
   if (o.availability === "boutique") return tr("Everything in stock");
   if (o.availability === "transit") return tr("In transit");
   if (o.availability === "order") return tr("To order");
@@ -442,6 +451,6 @@ function pillsForV2(o, set) {
   if (o.price_min_uzs) pill(tr("price from {p}", { p: fmtAmt(o.price_min_uzs) }), { price_min_uzs: null });
   if (o.price_max_uzs) pill(tr("price to {p}", { p: fmtAmt(o.price_max_uzs) }), { price_max_uzs: null });
   if (o.incomplete) pill(tr("Key details TBC"), { incomplete: false });
-  if (o.q) pill(LANG === "ru" ? "«" + o.q + "»" : "“" + o.q + "”", { q: "" });
+  if (o.q) pill(!saysQ(o.q) ? tr("Search text") : LANG === "ru" ? "«" + o.q + "»" : "“" + o.q + "”", { q: "" });
   return p;
 }

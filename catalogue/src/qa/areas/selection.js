@@ -610,7 +610,8 @@ module.exports = async (browser) => {
       ok(!found(await read()).length, `client selection, ${l}: no brand, reference, reason or internal word`, found(await read()));
       ok(await count(page, ".sel-list a, .sel-list [href]") === 0 && await count(page, ".sel-remove") === cart.length, `client selection, ${l}: no address on a line; Remove stays`);
       ok(await page.$$eval(".sel-row:not(.gone) .nm", (ns) => ns.every((n) => n.textContent.trim())), `client selection, ${l}: every line has a name`);
-      ok(await count(page, ".sel-row.out") === 1 && await count(page, ".sel-row.out .stock") === 0, `client selection, ${l}: a sold-out design carries no word`);
+      const words = await page.$$eval(".sel-row:not(.gone) .stock", (ns) => ns.map((n) => n.className + "|" + n.textContent)), held = "stock request|" + (l === "ru" ? "По запросу" : "On request");
+      ok(await count(page, ".sel-row.out") === 0 && words.length === 10 && words.slice(5).every((x) => x === held), `client selection, ${l}: a sold-out design says On request and looks as the held ones do`, words);
     }
     // a name and a collection that say the brand or a reference lose it, on the page only
     const named = await page.evaluate(([id, ref]) => {
