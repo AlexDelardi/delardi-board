@@ -1,0 +1,369 @@
+/* ===========================================================================
+   The start screen, the ways in (brands, categories and their kinds, collections)
+   and the list: its cards, title, count and filter pills. What the list asks the
+   service for, and its address, are app.js; the filter panel is filters.js.
+   ========================================================================= */
+Object.assign(RU, {
+  // a design the stock upload created (cat_models.is_new), until the catalogue owner marks its details complete
+  "New — details incomplete": "Новая — данные не заполнены",
+  "Catalogue": "Каталог",
+  "Nothing in stock here.": "Здесь сейчас ничего нет в наличии.",
+  "See every model": "Показать все модели",
+  "Find a piece": "Найти изделие",
+  "Search by reference, serial, name, collection, stone, metal…": "Поиск по артикулу, серийному номеру, названию, коллекции, камню, металлу…",
+  "Search": "Найти",
+  "{n} brands": "Брендов: {n}",
+  "{n} collections": "Коллекций: {n}",
+  "{n} categories": "Категорий: {n}",
+  "All watches": "Все часы",
+  "Opened recently": "Недавно открытые",
+  "Clear": "Очистить",
+  "New arrivals": "Новые поступления",
+  "Everything in stock": "Всё в наличии",
+  "{s} in stock · {t} models": "В наличии: {s} · моделей: {t}",
+  "{s} in stock": "В наличии: {s}",
+  "{n} to order": "{n} под заказ",
+  "Search in this list": "Поиск в этом списке",
+  "{n} models": "Моделей: {n}",
+  "Showing {a} of {n}": "Показано {a} из {n}",
+  "Show more": "Показать ещё",
+  "The catalogue list is being updated.": "Список каталога обновляется.",
+  "Please try again in a few minutes, or tell the administrator.": "Попробуйте через несколько минут или сообщите администратору.",
+  "Nothing matches.": "Ничего не найдено.",
+  "Try fewer words, or take a filter off.": "Попробуйте меньше слов или снимите фильтр.",
+  "Key details TBC": "Ключевые данные уточняются",
+  "All brands": "Все бренды",
+  "Search: “{q}”": "Поиск: «{q}»",
+  "price from {p}": "цена от {p}",
+  "price to {p}": "цена до {p}",
+});
+
+/* ------------------------------------------------------------------- start */
+function searchBox(initial) {
+  const input = el("input", { type: "search", id: "q-start", value: initial || "", placeholder: tr("Search by reference, serial, name, collection, stone, metal…"), "aria-label": tr("Find a piece"), autocomplete: "off", enterkeyhint: "search" });
+  const form = el("form", { class: "bigsearch", role: "search", onsubmit: (e) => {
+    e.preventDefault();
+    const q = input.value.trim();
+    go(listHash({ q }));
+  } }, [svg(ICON.search, "ico"), input, el("button", { class: "go", type: "submit", text: tr("Search") })]);
+  return form;
+}
+function renderStartShell() {
+  return el("div", { class: "hero" }, [el("img", { class: "mono", src: mono(), alt: "" }), el("h1", { text: tr("Find a piece") })]);
+}
+function renderStart() {
+  const ref = S.ref || {};
+  const brands = ref.brands || [];
+  const inStock = brands.reduce((a, b) => a + b.in_stock, 0);
+  const collections = ref.collections || [];
+  const entry = el("div", { class: "entry" }, [
+    el("a", { href: "#/brands" }, [el("div", { class: "k", text: tr("Brands") }), el("div", { class: "n", text: tr("{n} brands", { n: brands.filter(brandShown).length }) }), el("div", { class: "c", text: brands.filter(brandShown).slice(0, 4).map((b) => b.brand).join(" · ") + (brands.filter(brandShown).length > 4 ? " …" : "") })]),
+    el("a", { href: "#/categories" }, [el("div", { class: "k", text: tr("Category") }), el("div", { class: "n", text: tr("{n} categories", { n: Object.values(catCounts()).filter((c) => c.in_stock > 0).length }) }), el("div", { class: "c", text: CAT_ORDER.filter((c) => (catCounts()[c] || {}).in_stock > 0).map(catName).join(" · ") })]),
+    el("a", { href: "#/collections" }, [el("div", { class: "k", text: tr("Collections") }), el("div", { class: "n", text: tr("{n} collections", { n: collections.filter((c) => c.in_stock > 0).length }) }), el("div", { class: "c", text: collections.filter((c) => c.in_stock).slice(0, 3).map((c) => c.collection).join(" · ") + " …" })]),
+    selectionEntry(),
+  ]);
+  const out = [
+    el("div", { class: "hero" }, [el("img", { class: "mono", src: mono(), alt: "" }), el("h1", { text: tr("Find a piece") }),
+      S.client ? null : el("p", { text: tr("{s} in stock · {t} models", { s: inStock, t: brands.reduce((a, b) => a + b.models, 0) }) }),
+      reportsLink() ? el("p", {}, [reportsLink()]) : null]),
+    searchBox(""),
+    entry,
+  ];
+  if (S.recent && S.recent.rows && S.recent.rows.length) {
+    out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("Opened recently") }),
+      el("button", { class: "linkbtn", type: "button", onclick: () => { store(RECENT_KEY, null); S.recent = null; render(); }, text: tr("Clear") })]));
+    out.push(el("div", { class: "cards", style: "margin-bottom:30px" }, S.recent.rows.slice(0, 8).map(card)));
+  }
+  // New arrivals are the head of the list; with the list off (filter_version 1) there is nothing to head
+  if (v2on()) {
+    out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("New arrivals") }), el("a", { href: listHash({ availability: "boutique" }), text: tr("See all") })]));
+    if (!S.arrivals || !S.arrivals.rows) out.push(el("div", { class: "cards" }, Array.from({ length: 4 }, () => el("div", { class: "skel" }))));
+    else out.push(el("div", { class: "cards" }, S.arrivals.rows.map(card)));
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------- tiles */
+// v9 (26 Oct 2026): brand logos, one-colour navy PNGs in catalogue/brands/ (light in the dark theme).
+// 3 Dec 2026: Akillis, Franck Muller and Vhernier, made the same way from the brands' own vector logos.
+const BRAND_LOGOS = ["Akillis", "Bulgari", "Chimento", "Chronoswiss", "Cyrus", "Dinh Van", "Fabio Collection", "Franck Muller", "Genius", "Gerald Charles",
+  "Girard-Perregaux", "Hublot", "Leo Pizzo", "Messika", "Palmiero", "Stephen Webster", "Vhernier"];
+const logoSlug = (b) => b.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const brandLogo = (b) => (BRAND_LOGOS.includes(b) ? "brands/" + logoSlug(b) + ".png" : null);
+// v14 (9 Nov 2026): generic category-tile illustrations (navy+gold on cream,
+// one cohesive set) in catalogue/cat-tiles/. Keyed by category, kind of piece
+// and watch movement; a tile without one falls back to the serif word.
+const TILE_DIR = "cat-tiles/";
+const CAT_IMG = { watch: "cat-watches", jewellery: "cat-jewellery", accessory: "cat-accessories" };
+const TYPE_IMG = { ring: "type-ring", earrings: "type-earrings", necklace: "type-necklace", bracelet: "type-bracelet", cufflinks: "type-cufflinks", strap: "type-strap", clasp: "type-clasp", bracelet_element: "type-bracelet-element", watch: "cat-watches" };
+const MOVE_IMG = { automatic: "move-automatic", quartz: "move-quartz", manual: "move-manual" };
+const catImg = (k) => (CAT_IMG[k] ? TILE_DIR + CAT_IMG[k] + ".webp" : null);
+const typeImg = (k) => (TYPE_IMG[k] ? TILE_DIR + TYPE_IMG[k] + ".webp" : null);
+const moveImg = (k) => (MOVE_IMG[k] ? TILE_DIR + MOVE_IMG[k] + ".webp" : null);
+function tile(href, name, meta, opts = {}) {
+  const art = opts.img
+    ? [el("img", { class: "catimg", src: opts.img, alt: opts.word || name, loading: "lazy" })]
+    : opts.logo
+    ? [el("img", { class: "logo", src: opts.logo, alt: opts.word || name, loading: "lazy" })]
+    : opts.word ? [el("div", { class: "word", text: opts.word })] : [el("img", { src: mono(), alt: "" })];
+  return el("a", { class: "tile" + (opts.dim ? " dim" : "") + (opts.logo ? " has-logo" : "") + (opts.img ? " has-img" : ""), href }, [
+    el("div", { class: "art" }, art),
+    el("div", { class: "body" }, [el("div", { class: "name", text: name }), S.client ? null : el("div", { class: "meta", text: meta })]),
+  ]);
+}
+const stockMeta = (s, t) => tr("{s} in stock · {t} models", { s, t });
+// A tile is a way in to what is on the floor: a brand, kind or collection with nothing in stock has none.
+// Its sold-out models are still found by search, and in a list set to "All".
+function tilesOrNone(tiles) {
+  return tiles.length ? el("div", { class: "tiles" }, tiles) : el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing in stock here.") }), el("p", {}, [el("a", { class: "btn", href: listHash({ availability: "all" }), text: tr("See every model") })])]);
+}
+// A brand is a way in as soon as the floor can talk about it (owner, 3 Dec 2026): it has pieces in the boutique, pieces
+// on their way, or designs that can be ordered. A new brand whose first order is still travelling gets its tile, so the
+// team can learn it before the goods arrive. in_transit and to_order count designs, as in_stock does (cat_reference).
+const brandShown = (b) => b.in_stock > 0 || b.in_transit > 0 || b.to_order > 0;
+function brandMeta(b) {
+  const parts = [tr("{s} in stock", { s: b.in_stock })];
+  if (b.in_transit > 0) parts.push(tr("{n} in transit", { n: b.in_transit }));
+  if (b.to_order > 0) parts.push(tr("{n} to order", { n: b.to_order }));
+  parts.push(tr("{n} models", { n: b.models }));
+  return parts.join(" · ");
+}
+// The tile opens the brand's list where there is something to see: the boutique's default, or, for a brand with nothing
+// in the boutique yet, its pieces in transit (else its designs to order) instead of an empty "In stock" list.
+function brandHref(b) {
+  if (b.in_stock > 0) return listHash({ brands: [b.brand] });
+  return listHash({ brands: [b.brand], availability: b.in_transit > 0 ? "transit" : "order" });
+}
+function renderBrands() {
+  const brands = (S.ref && S.ref.brands) || [];
+  return [...pageHead(tr("Brands"), null),
+    tilesOrNone(brands.filter(brandShown).map((b) => tile(brandHref(b), b.brand, brandMeta(b), { word: b.brand, logo: brandLogo(b.brand) })))];
+}
+function catCounts() {
+  const by = {};
+  for (const c of (S.ref && S.ref.categories) || []) {
+    const k = c.category; by[k] = by[k] || { models: 0, in_stock: 0 };
+    by[k].models += c.models; by[k].in_stock += c.in_stock;
+  }
+  return by;
+}
+// The retail categories that exist within a category (ring, necklace…), in order.
+function catTypes(c) {
+  const cats = (S.ref && S.ref.categories) || [];
+  return TYPE_ORDER.filter((t) => cats.some((x) => x.category === c && x.retail_category === t));
+}
+// Watches are one kind of piece, so they split by movement instead (v13). The
+// movement facet is global, but movement is only set on watches, so it is the
+// watch split. Shown in a fixed order, only those actually present.
+const MOVE_ORDER = ["automatic", "quartz", "manual"];
+function watchMoves() {
+  const mv = (S.ref && S.ref.movements) || [];
+  return MOVE_ORDER.map((k) => mv.find((x) => x.key === k)).filter(Boolean);
+}
+// A category opens a sub-page when it has more than one kind of piece, or — for
+// watches — more than one movement to split by.
+function catOpensSub(c) {
+  return catTypes(c).length > 1 || (c === "watch" && watchMoves().length >= 2);
+}
+function renderCategories() {
+  const by = catCounts();
+  const href = (c) => (catOpensSub(c) ? "#/cat/" + encodeURIComponent(c) : listHash({ category: c }));
+  return [...pageHead(tr("Category"), null),
+    tilesOrNone(CAT_ORDER.filter((c) => by[c] && by[c].in_stock > 0).map((c) => tile(href(c), catName(c), stockMeta(by[c].in_stock, by[c].models), { word: catName(c), img: catImg(c) })))];
+}
+// A category's sub-page: a tile per kind of piece (Rings, Necklaces…) — or, for
+// watches, a tile per movement (Automatic / Quartz / Hand-wound) with an "All
+// watches" tile first so the ones with no movement on file stay reachable.
+function renderCatSub(cat) {
+  if (!CATS[cat]) return renderCategories();
+  const head = [...pageHead(catName(cat), null, [{ text: tr("Category"), href: "#/categories" }])];
+  if (cat === "watch") {
+    const by = catCounts().watch || { models: 0, in_stock: 0 };
+    const tiles = (by.in_stock > 0 ? [tile(listHash({ category: "watch" }), tr("All watches"), stockMeta(by.in_stock, by.models), { word: tr("All watches"), img: catImg("watch") })] : [])
+      .concat(watchMoves().filter((x) => x.in_stock > 0).map((x) => tile(listHash({ category: "watch", movements: [x.key] }),
+        nm(MOVEMENT_NAMES, x.key), stockMeta(x.in_stock, x.models), { word: nm(MOVEMENT_NAMES, x.key), img: moveImg(x.key) })));
+    return [...head, tilesOrNone(tiles)];
+  }
+  const cats = (S.ref && S.ref.categories) || [];
+  const rows = TYPE_ORDER.map((t) => cats.find((x) => x.category === cat && x.retail_category === t)).filter((x) => x && x.in_stock > 0);
+  return [...head, tilesOrNone(rows.map((x) => tile(listHash({ category: cat, types: [x.retail_category] }),
+    typeName(x.retail_category, true), stockMeta(x.in_stock, x.models), { word: typeName(x.retail_category, true), img: typeImg(x.retail_category) })))];
+}
+function renderCollections(brandSel) {
+  const all = ((S.ref && S.ref.collections) || []).filter((c) => c.in_stock > 0);
+  const brands = [...new Set(all.map((c) => c.brand))];
+  const chips = el("div", { class: "chiprow" }, [
+    el("a", { class: "chip", href: "#/collections", "aria-pressed": brandSel ? "false" : "true", text: tr("All brands") }),
+    ...brands.map((b) => el("a", { class: "chip", href: "#/collections?brand=" + encodeURIComponent(b), "aria-pressed": brandSel === b ? "true" : "false" },
+      [b, el("span", { class: "cnt", text: String(all.filter((c) => c.brand === b).length) })])),
+  ]);
+  const out = [...pageHead(tr("Collections"), null), chips];
+  for (const b of brands) {
+    if (brandSel && b !== brandSel) continue;
+    const rows = all.filter((c) => c.brand === b).sort((x, y) => x.collection.localeCompare(y.collection));
+    out.push(el("h2", { class: "group-h" }, [b, el("span", { class: "c", text: tr("{n} collections", { n: rows.length }) })]));
+    out.push(el("div", { class: "tiles" }, rows.map((c) => tile(listHash({ brands: [b], collections: [c.collection] }), c.collection, stockMeta(c.in_stock, c.models), { word: c.collection }))));
+  }
+  return out;
+}
+
+/* -------------------------------------------------------------------- list */
+function card(m) {
+  // v8 (26 Oct 2026): a model shipped by the brand but not in Colibri yet is "in transit", not sold out.
+  const avail = availOf(m);
+  const out = avail === "out";
+  const dots = (m.colours && m.colours.length > 1) ? el("div", { class: "dots", "aria-label": tr("Colours") }, m.colours.map((c) => {
+    const code = (c.colour_code || "").toUpperCase();
+    const name = COLOUR_NAMES[code] ? COLOUR_NAMES[code][LANG === "ru" ? 1 : 0] : (c.colour_code || "");
+    return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (availOf(c) === "out" ? " out" : ""), title: name });
+  })) : null;
+  const tbc = m.missing_crucial && m.missing_crucial.length;
+  const link = el("a", { class: "card" + (out ? " out" : ""), href: "#/model/" + encodeURIComponent(m.model_id) }, [
+    photoBox(m),
+    tbc && !S.client ? el("span", { class: "flagmark", title: tr("Key details TBC"), text: tr("TBC") }) : null,
+    el("div", { class: "b" }, [
+      newMark(m),
+      el("div", { class: "brandname", text: m.brand }),
+      el("div", { class: "nm", text: modelTitle(m) }),
+      el("div", { class: "mat", text: [modelSub(m), cardMaterial(m)].filter(Boolean).join(" · ") }),
+      el("div", { class: "ref", text: tr("Ref.") + " " + m.article }),
+      dots,
+      el("div", { class: "row" }, [
+        avail === "order"
+          ? el("span", { class: "price", "data-order-price": "1", text: orderPriceLine(m.order_price_min_uzs, m.order_price_max_uzs) })
+          : el("span", { class: "price", text: priceLine(m) }),
+        el("span", { class: "stock " + avail, text: tr(STOCK_WORD[avail]) }),
+      ]),
+    ]),
+  ]);
+  // the pick button is a neighbour of the link, not inside it: a button within a link is neither valid nor reachable by keyboard
+  return el("div", { class: "card-wrap" }, [link, cartCardButton(m)]);
+}
+// A design the stock upload created is marked until its details are complete. Not in client view.
+function newMark(m) {
+  return m && m.is_new && !S.client ? el("span", { class: "tag info newmark", text: tr("New — details incomplete") }) : null;
+}
+// One short material for a card: the metals found for the model, else what Colibri says.
+function cardMaterial(m) {
+  const keys = (m.metal_keys || []).filter((k) => m.category === "accessory" || !["rubber", "leather"].includes(k));
+  if (keys.length) return keys.slice(0, 2).map((k, i) => (i ? nm(METAL_NAMES, k).toLowerCase() : nm(METAL_NAMES, k))).join(", ");
+  return cap(m.material);
+}
+function photoBox(m) {
+  const url = photoUrl(m.image_key);
+  if (!url) return el("div", { class: "ph" }, [el("img", { src: mono(), alt: "" }), el("span", { text: tr("Photo coming soon") })]);
+  return el("div", { class: "ph photo" }, [el("img", { src: url, alt: modelTitle(m), loading: "lazy", decoding: "async" })]);
+}
+function renderList() {
+  const L = S.list || { f: emptyV2(), rows: null, ids: [], total: 0 };
+  const f = L.f;
+  // The server's filter engine is off (filter_version 1): no list, and a plain word on what to do.
+  if (L.off) {
+    return [crumbs([{ text: tr("Home"), href: "#/" }, { text: tr("Catalogue") }]), el("h1", { class: "page", text: tr("Catalogue") }),
+      el("div", { class: "empty", id: "list-off", role: "status" }, [el("div", { class: "serif", text: tr("The catalogue list is being updated.") }),
+        el("div", { text: tr("Please try again in a few minutes, or tell the administrator.") })])];
+  }
+  const title = listTitleV2(f);
+  const set = (patch) => {
+    // a stock choice is the person's: it goes in the address and holds for the session
+    if ("availability" in patch) { patch = { ...patch, availSet: true }; chooseAvail(patch.availability); }
+    S.list.keepScroll = true; go(listHash({ ...f, ...patch }));
+  };
+  // Search in place: the address follows without filling the history.
+  const q = el("input", { type: "search", value: f.q, placeholder: tr("Search in this list"), "aria-label": tr("Search in this list"), autocomplete: "off", enterkeyhint: "search",
+    oninput: (e) => {
+      clearTimeout(renderList._t);
+      const v = e.target.value;
+      renderList._t = setTimeout(() => {
+        const h = listHash({ ...f, q: v.trim() });
+        try { history.replaceState(history.state, "", h); } catch (err) { /* ignore */ }
+        const pos = e.target.selectionStart;
+        route().then(() => { const n = $("#q-list"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) { /* ignore */ } } });
+      }, 380);
+    } });
+  q.id = "q-list";
+  const n = activeFilterCountV2(f);
+  const sort = el("select", { class: "btn hide-phone", "aria-label": tr("Sort"), onchange: (e) => set({ sort: e.target.value }) },
+    sortsShown().map(([k, label]) => el("option", { value: k, selected: f.sort === k ? "selected" : null, text: tr(label) })));
+  const seg = el("div", { class: "seg", role: "group", "aria-label": tr("Stock") }, [["all", "All"], ["boutique", "In stock"]].map(([k, label]) =>
+    el("button", { type: "button", "aria-pressed": f.availability === k ? "true" : "false", onclick: () => set({ availability: k }), text: tr(label) })));
+  const bar = el("div", { class: "listbar" }, [
+    el("div", { class: "search" }, [svg(ICON.search), q]),
+    seg,
+    el("button", { class: "btn", type: "button", onclick: () => openSheetV2(f) }, [svg(ICON.filter), tr("Filters"), n ? el("span", { class: "badge", text: String(n) }) : null]),
+    sort,
+  ]);
+  const pills = el("div", { class: "pills" }, pillsForV2(f, set));
+  const out = [
+    xtBackButton(),
+    crumbs([{ text: tr("Home"), href: "#/" }, { text: title }]),
+    el("h1", { class: "page", text: title }),
+    bar,
+  ];
+  if (L.error) { out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: L.error }), S.offline ? retryButton() : null])); return out; }
+  // What is still to load is counted in designs asked for (the ids), not in cards drawn: a design that left the
+  // Catalogue after the filter was built has no card, and is taken off the total in both lines rather than promised.
+  const asked = L.rows ? L.ids.length : 0;
+  const shownTotal = L.rows ? L.total - (asked - L.rows.length) : 0;
+  out.push(el("div", { class: "count-line" }, [L.rows ? el("span", { text: tr("{n} models", { n: shownTotal }) }) : el("span", { text: "…" }), pills]));
+  if (!L.rows) { out.push(el("div", { class: "cards" }, Array.from({ length: 8 }, () => el("div", { class: "skel" })))); return out; }
+  if (!L.rows.length) {
+    out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing matches.") }), el("div", { text: tr("Try fewer words, or take a filter off.") }),
+      n || f.q ? el("p", {}, [el("a", { class: "btn", href: listHash({ availability: f.availability, availSet: f.availSet }), text: tr("Clear all") })]) : null]));
+    return out;
+  }
+  out.push(el("div", { class: "cards" }, L.rows.map(card)));
+  if (asked < L.total) {
+    const more = el("button", { class: "btn", type: "button", onclick: async () => {
+      more.disabled = true; more.textContent = "…";
+      try {
+        const d = await v2List(f, L.ids.length, PAGE);
+        L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total; L.pref = Object.assign(L.pref || {}, d.pref);
+        if (!d.ids.length) L.total = L.ids.length;   // the server has no more: nothing is promised
+      } catch (e) { toast(e.message); }
+      const y = window.scrollY; render(); window.scrollTo(0, y);
+    } }, [tr("Show more")]);
+    out.push(el("div", { class: "more" }, [el("span", { class: "count-line", style: "margin:0 14px 0 0", text: tr("Showing {a} of {n}", { a: L.rows.length, n: shownTotal }) }), more]));
+  }
+  return out;
+}
+function activeFilterCountV2(o) {
+  return o.brands.length + (o.category ? 1 : 0) + o.types.length + o.collections.length + o.genders.length +
+    (o.availability !== "all" ? 1 : 0) + o.materials.length + (o.stone_presence ? 1 : 0) + o.stone_types.length +
+    o.movements.length + o.case_diameters_mm.length + (o.case_unspecified ? 1 : 0) + o.sizes.length +
+    (o.price_min_uzs ? 1 : 0) + (o.price_max_uzs ? 1 : 0) + (o.incomplete ? 1 : 0);
+}
+function listTitleV2(o) {
+  if (o.collections.length === 1) return o.collections[0].collection;
+  if (o.brands.length === 1 && !o.types.length && !o.category) return o.brands[0];
+  if (o.types.length === 1) return (o.brands.length === 1 ? o.brands[0] + " · " : "") + typeName(o.types[0], true);
+  if (o.category) return (o.brands.length === 1 ? o.brands[0] + " · " : "") + catName(o.category);
+  if (o.q) return tr("Search: “{q}”", { q: o.q });
+  if (o.availability === "boutique") return tr("Everything in stock");
+  if (o.availability === "transit") return tr("In transit");
+  if (o.availability === "order") return tr("To order");
+  if (o.availability === "held") return tr(S.client ? "On request" : "Held");
+  return tr("Catalogue");
+}
+function pillsForV2(o, set) {
+  const p = [];
+  const pill = (label, patch) => p.push(el("button", { class: "chip", type: "button", "aria-pressed": "true", onclick: () => set(patch) }, [label, el("span", { class: "x", "aria-hidden": "true", text: "×" })]));
+  o.brands.forEach((b) => pill(b, { brands: o.brands.filter((x) => x !== b), collections: o.collections.filter((c) => c.brand !== b) }));
+  if (o.category) pill(catName(o.category), { category: null });
+  o.types.forEach((t) => pill(typeName(t, true), { types: o.types.filter((x) => x !== t) }));
+  o.collections.forEach((c) => pill(c.collection, { collections: o.collections.filter((x) => !(x.brand === c.brand && x.collection === c.collection)) }));
+  o.genders.forEach((g) => pill(tr(GENDERS[g]), { genders: o.genders.filter((x) => x !== g) }));
+  if (o.availability !== "all") pill(availName(o.availability), { availability: "all" });
+  if (o.stone_presence) pill(nmL(PRESENCE_NAMES, o.stone_presence), { stone_presence: null });
+  o.materials.forEach((x) => pill(nm(METAL_NAMES, x), { materials: o.materials.filter((y) => y !== x) }));
+  o.stone_types.forEach((x) => pill(nm(STONE_NAMES, x), { stone_types: o.stone_types.filter((y) => y !== x) }));
+  o.movements.forEach((x) => pill(nm(MOVEMENT_NAMES, x), { movements: o.movements.filter((y) => y !== x) }));
+  o.case_diameters_mm.forEach((n) => pill(n + " " + (LANG === "ru" ? "мм" : "mm"), { case_diameters_mm: o.case_diameters_mm.filter((y) => y !== n) }));
+  if (o.case_unspecified) pill(tr("Case size, mm") + ": " + tr("Unspecified"), { case_unspecified: false });
+  o.sizes.forEach((s) => pill(tr("Size {s}", { s: sizeLabel(s) }), { sizes: o.sizes.filter((y) => y !== s) }));
+  if (o.price_min_uzs) pill(tr("price from {p}", { p: fmtAmt(o.price_min_uzs) }), { price_min_uzs: null });
+  if (o.price_max_uzs) pill(tr("price to {p}", { p: fmtAmt(o.price_max_uzs) }), { price_max_uzs: null });
+  if (o.incomplete) pill(tr("Key details TBC"), { incomplete: false });
+  if (o.q) pill("“" + o.q + "”", { q: "" });
+  return p;
+}

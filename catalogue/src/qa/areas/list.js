@@ -1,0 +1,433 @@
+// The start screen, the tiles, the list and its cards, old addresses.
+//   node qa/test.js list
+const path = require("path");
+const { ok, open, unlock, count, settle, openFilters, pickChip, lastF, barTitle, setLangUI, PAGE, API, ROOT, total, inStock, transitN, orderN, orderOnlyN, MODELS, setV2, quiet } = require("../page");
+
+module.exports = async (browser) => {
+  // ---- start, brands, categories, collections, search, the full list
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    // --------------------------------------------------------------- start
+    ok(await count(page, ".entry a") === 4 && await count(page, ".entry a[href='#/types']") === 0 && await count(page, ".entry a[href='#/selection']") === 1,
+      "the start screen offers brands, category, collections and the selection; Retail category is gone");
+    await page.waitForSelector(".cards .card");
+    ok(await count(page, ".cards .card") === 8, "eight new arrivals");
+    ok((await page.textContent(".hero p")).includes(String(inStock)), "the start screen counts the pieces in stock");
+    ok(await count(page, ".foot-note") === 0 && !/Data as of|23 October 2026/.test(await page.textContent("#app")), "no date of the last load on the start screen: stock and sales are live");
+
+    // -------------------------------------------------------------- brands
+    await page.click(".entry a[href='#/brands']"); await settle(page);
+    ok(await count(page, ".tile") === new Set(MODELS.filter((m) => m.in_stock || m.qty_transit > 0 || m.to_order).map((m) => m.brand)).size,
+      "one tile per brand with something in stock, in transit or to order");
+    // 3 Dec 2026: a new brand whose first order is on its way has a tile, counted and opening on its pieces in transit
+    const nv = await page.$eval(".tile:has-text('Nordvik')", (n) => [n.getAttribute("href"), n.querySelector(".meta").textContent]);
+    ok(/avail=transit/.test(nv[0]) && nv[1] === "0 in stock · 2 in transit · 2 models", "a brand with only pieces in transit gets a tile that opens on them", nv);
+    await page.click(".tile:has-text('Nordvik')"); await page.waitForSelector(".cards .card");
+    ok(lastF(log).availability === "transit" && await count(page, ".cards .card") === 2, "the new brand's tile lists its two designs in transit", lastF(log));
+    await page.goto(PAGE + "#/brands"); await settle(page);
+    const au = await page.$eval(".tile:has-text('Aurelle')", (n) => n.querySelector(".meta").textContent);
+    ok(/ · \d+ in transit · \d+ to order · \d+ models$/.test(au), "a brand's tile counts its designs in transit and to order beside those in stock", au);
+    ok(await count(page, ".tile.dim") === 0, "no dimmed tiles: a brand with nothing in stock has no tile");
+    await page.click(".tile:has-text('Aurelle')"); await page.waitForSelector(".cards .card");
+    ok((await page.textContent("h1.page")) === "Aurelle", "a brand tile opens that brand's list");
+    // F10: a list opened with no availability shows what is in the boutique, and "In stock" on the tile means the same
+    ok(lastF(log).availability === "boutique" && (await page.textContent(".count-line")).startsWith(MODELS.filter((m) => m.brand === "Aurelle" && m.in_stock).length + " models"), "the count matches the brand's pieces in the boutique", lastF(log));
+    ok(au.startsWith((await page.textContent(".count-line")).split(" ")[0] + " in stock"), "the tile's In stock count is the number of designs its list shows", [au, await page.textContent(".count-line")]);
+    ok(await count(page, ".pills .chip") === 2 && (await page.textContent(".pills")).includes("In stock"), "the brand shows as a pill, beside In stock");
+
+    // ---------------------------------------------------- categories, types
+    await page.goto(PAGE + "#/categories"); await settle(page);
+    ok(await count(page, ".tile") === 3, "three categories");
+    await page.goto(PAGE + "#/types"); await settle(page);
+    ok(await count(page, "h2.group-h") === 0 && (await page.textContent("h1.page")) === "Category", "the old Retail category address opens Category");
+    await page.goto(PAGE + "#/list?type=watch"); await page.waitForSelector(".cards .card");
+    ok(lastF(log).types && lastF(log).types[0] === "watch", "a type address filters on that type", lastF(log));
+
+    // --------------------------------------------------------- collections
+    await page.goto(PAGE + "#/collections"); await settle(page);
+    const allColl = await count(page, ".tile");
+    await page.click(".chiprow a:has-text('Orsino')"); await settle(page);
+    ok(await count(page, ".tile") === 1 && allColl > 1, "the brand chips narrow the collections", allColl);
+    await page.click(".tile:has-text('Corsa')"); await page.waitForSelector(".cards .card");
+    ok((await page.textContent("h1.page")) === "Corsa", "a collection tile opens that collection");
+    const req = lastF(log);
+    ok(req.collections[0].collection === "Corsa" && req.collections[0].brand === "Orsino" && req.brands[0] === "Orsino", "a collection is asked for with its brand", req);
+
+    // ------------------------------------------------------------- search
+    await page.goto(PAGE + "#/"); await settle(page);
+    await page.fill("#q-start", "glacier"); await page.press("#q-start", "Enter"); await page.waitForSelector("h1.page:has-text('glacier')"); await page.waitForSelector(".cards .card");
+    ok(lastF(log).q === "glacier", "the start search goes to the list", lastF(log));
+    ok((await page.textContent("h1.page")).includes("glacier"), "the list says what was searched");
+    await page.fill("#q-list", "glacier uno"); await page.waitForTimeout(700);
+    ok(lastF(log).q === "glacier uno", "the list search narrows in place", lastF(log));
+    ok((await page.evaluate(() => location.hash)).includes("q=glacier+uno"), "the address follows the search");
+    await page.fill("#q-list", "nothing-like-this"); await page.waitForTimeout(700);
+    ok(await page.isVisible(".empty"), "an empty result says so");
+
+    // ----------------------------------------------------- the full list
+    await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
+    ok(await count(page, ".cards .card") === 60, "the first 60 models");
+    await page.click(".more .btn"); await page.waitForFunction((n) => document.querySelectorAll(".cards .card").length === n, total);
+    ok(await count(page, ".cards .card") === total, "show more loads the rest");
+    ok(!(await page.isVisible(".more")), "nothing more to show at the end");
+    ok(await count(page, ".card.out") === total - inStock - transitN - orderOnlyN, "sold-out models are greyed, those to order are not");
+    ok(transitN > 0 && await count(page, ".card .stock.transit") === transitN, "models on their way say In transit, not Sold out", transitN);
+    ok(await count(page, ".card .dots") > 0, "models in several colours show their colours");
+    ok(await count(page, ".card .ph.photo img") === MODELS.filter((m) => m.image_key).length, "models with a photo show it on the card", await count(page, ".card .ph.photo img"));
+    ok(await count(page, ".card .ph:not(.photo)") === total - MODELS.filter((m) => m.image_key).length, "the rest keep the placeholder");
+    ok(await count(page, ".card .flagmark") === MODELS.filter((m) => m.missing_crucial.length).length, "incomplete models carry the mark");
+    const firstOut = await page.evaluate(() => [...document.querySelectorAll(".cards .card")].findIndex((c) => c.classList.contains("out")));
+    ok(firstOut === inStock + transitN + orderOnlyN, "newest first puts the pieces in stock first, then those in transit, then those to order", firstOut);
+
+    await page.click(".seg button:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("avail=boutique"));
+    await page.waitForFunction((n) => document.querySelectorAll(".cards .card").length === Math.min(60, n), inStock);
+    ok(await count(page, ".card.out") === 0 && await count(page, ".card .stock.transit") === 0, "In stock is what is in the boutique: the sold-out models and those in transit are left out");
+
+    await page.selectOption("select.btn", "price_asc"); await page.waitForFunction(() => location.hash.includes("sort=price_asc"));
+    await settle(page);
+    const prices = await page.$$eval(".card .price", (ns) => ns.map((n) => Number(n.textContent.replace(/[^0-9]/g, ""))));
+    ok(prices.every((p, i) => i === 0 || p >= prices[i - 1]), "price low to high is in order");
+    quiet(errors, "the lists");
+    await ctx.close();
+  }
+
+  // -------------------------- categories by kind and by movement
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    // ----------------------------------------- sub-category drill-down (1)
+    await page.goto(PAGE + "#/categories"); await settle(page);
+    ok(await count(page, ".tiles .tile .catimg") >= 3, "category tiles show an illustration", await count(page, ".tiles .tile .catimg"));
+    await page.click(".tile .name:text-is('Jewellery')"); await settle(page);
+    ok((await page.evaluate(() => location.hash)) === "#/cat/jewellery", "a category with several kinds opens a sub-page", await page.evaluate(() => location.hash));
+    ok(await count(page, ".tiles .tile .catimg") >= 4, "kind tiles show an illustration", await count(page, ".tiles .tile .catimg"));
+    ok(await count(page, ".tiles .tile") === 4, "the jewellery sub-page shows its kinds of piece", await count(page, ".tiles .tile"));
+    await page.click(".tile .name:text-is('Rings')"); await page.waitForSelector(".cards .card");
+    const dd = lastF(log);
+    ok(dd.category === "jewellery" && (dd.types || [])[0] === "ring", "a kind tile opens that list inside the category", dd);
+    // v13: Watches split by movement (Automatic / Quartz / Hand-wound), not by kind.
+    await page.goto(PAGE + "#/categories"); await settle(page);
+    await page.click(".tile .name:text-is('Watches')"); await settle(page);
+    ok((await page.evaluate(() => location.hash)) === "#/cat/watch", "Watches open a movement sub-page", await page.evaluate(() => location.hash));
+    const wt = await page.$$eval(".tiles .tile", (ns) => ns.map((n) => [n.querySelector(".name").textContent, n.getAttribute("href")]));
+    ok(wt[0][0] === "All watches" && wt[0][1] === "#/list?category=watch", "an All watches tile comes first", wt);
+    ok(wt.some(([t, h]) => t === "Automatic" && /movement=automatic/.test(h))
+       && wt.some(([t, h]) => t === "Quartz" && /movement=quartz/.test(h))
+       && wt.some(([t, h]) => t === "Hand-wound" && /movement=manual/.test(h)), "a tile per movement, each filtering the watch list", wt);
+    await page.click(".tile .name:text-is('Automatic')"); await page.waitForSelector(".cards .card");
+    ok(lastF(log).category === "watch" && (lastF(log).movements || [])[0] === "automatic", "a movement tile opens that filtered watch list", lastF(log));
+    // Accessories are one kind, so they still go straight to the list.
+    await page.goto(PAGE + "#/categories"); await settle(page);
+    await page.click(".tile .name:text-is('Accessories')"); await page.waitForSelector(".cards .card");
+    ok(lastF(log).category === "accessory" && !(await page.evaluate(() => location.hash)).includes("/cat/"), "a one-kind category goes straight to the list", lastF(log));
+    quiet(errors, "the kinds");
+    await ctx.close();
+  }
+
+  // ----------------------- in transit and to order, on the cards
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    await page.goto(PAGE + "#/list?avail=transit"); await page.waitForSelector(".cards .card");
+    ok(lastF(log).availability === "transit" && await count(page, ".cards .card") === transitN, "the In transit filter lists only them", lastF(log));
+
+    // v19: To order
+    await page.goto(PAGE + "#/list?avail=order"); await page.waitForSelector(".cards .card");
+    ok(lastF(log).availability === "order" && await count(page, ".cards .card") === orderN && orderN === 5, "the To order filter lists the marked designs", [lastF(log), await count(page, ".cards .card")]);
+    ok((await page.textContent("h1.page")) === "To order", "the To order list is titled To order", await page.textContent("h1.page"));
+    await openFilters(page);
+    ok(JSON.stringify(await page.$$eval(".sheet .grp:has-text('Stock') .chip", (ns) => ns.map((n) => n.firstChild.textContent.trim()))) === JSON.stringify(["All", "In stock", "In transit", "To order", "Sold out"]), "the Stock group: All, In stock, In transit, To order, Sold out", await page.$$eval(".sheet .grp:has-text('Stock') .chip", (ns) => ns.map((n) => n.firstChild.textContent.trim())));
+    ok(await page.getAttribute(".sheet .grp:has-text('Stock') .chip:has-text('To order')", "aria-pressed") === "true", "the address avail=order opens with To order chosen");
+    await pickChip(page, "Stock", "Sold out"); await page.click(".sheet footer .btn.primary");
+    await page.waitForFunction(() => location.hash.includes("avail=out")); await page.waitForSelector(".cards .card.out");
+    ok(lastF(log).availability === "out" && await count(page, ".cards .card[href*='ZZ']") === 0, "Sold out leaves the marked designs out", lastF(log));
+    ok(await count(page, ".card.out") === Math.min(60, total - inStock - transitN - orderOnlyN), "Sold out lists only the unmarked ones", await count(page, ".card.out"));
+    await openFilters(page);
+    await pickChip(page, "Stock", "To order"); await page.click(".sheet footer .btn.primary");
+    await page.waitForFunction(() => location.hash.includes("avail=order")); await page.waitForSelector(".cards .card");
+    ok(lastF(log).availability === "order", "the To order chip asks for availability order", lastF(log));
+    // F3: the price filter and price sorts read the order price of a design to order (no piece)
+    {
+      const ids = () => page.$$eval(".cards .card", (ns) => ns.map((n) => n.getAttribute("href").split("/").pop()));
+      await page.goto(PAGE + "#/list?avail=all&pmin=7500000&pmax=8500000"); await page.waitForSelector(".cards .card");
+      ok(lastF(log).price_min_uzs === 7500000 && (await ids()).includes("ZZ0001") && !(await ids()).includes("ZZ0002"), "a price range around its order price finds a design to order", [lastF(log), await ids()]);
+      await page.goto(PAGE + "#/list?avail=order&sort=price_asc"); await page.waitForSelector(".cards .card");
+      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0001", "ZZ0004", "ZZ0003", "ZZ0002", "ZZ0005"]), "price ascending places a design to order by its order price", await ids());
+      await page.goto(PAGE + "#/list?avail=order&sort=price_desc"); await page.waitForSelector(".cards .card");
+      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0003", "ZZ0004", "ZZ0001", "ZZ0002", "ZZ0005"]), "price descending likewise", await ids());
+    }
+    // the cards
+    const zc = (id) => ".card[href='#/model/" + id + "']";
+    ok((await page.textContent(zc("ZZ0001") + " .stock.order")) === "To order" && !(await page.getAttribute(zc("ZZ0001"), "class")).includes("out"), "a marked design with nothing in stock reads To order, not greyed");
+    ok(/^Recommended price .*8 000 000/.test(await page.textContent(zc("ZZ0001") + " .price[data-order-price]")), "its card shows the order price as a recommended price", await page.textContent(zc("ZZ0001") + " .price"));
+    ok((await page.textContent(zc("ZZ0002") + " .price[data-order-price]")) === "Price on request", "without an order price the card says Price on request", await page.textContent(zc("ZZ0002") + " .price"));
+    ok((await page.textContent(zc("ZZ0003") + " .stock.in")) === "In stock" && (await page.textContent(zc("ZZ0003") + " .price")).includes("20 000 000") && await count(page, zc("ZZ0003") + " .stock.order") === 0 && await count(page, zc("ZZ0003") + " .price[data-order-price]") === 0, "a marked design with a piece in stock shows In stock and the piece price");
+    await page.click("header.kit-head [data-part=switches] [aria-label='Hide amounts']");
+    ok((await page.textContent(zc("ZZ0001") + " .price")) === "•••" && (await page.textContent(zc("ZZ0002") + " .price")) === "•••", "the eye hides the order price and Price on request");
+    await page.click("header.kit-head [data-part=switches] [aria-label='Show amounts']");
+    await setLangUI(page, "ru"); await settle(page);
+    ok((await page.textContent(zc("ZZ0001") + " .stock.order")) === "Под заказ" && (await page.textContent(zc("ZZ0002") + " .price")) === "Цена по запросу", "the card in Russian", await page.textContent(zc("ZZ0002") + " .price"));
+    await page.click(".listbar .btn:has-text('Фильтры')"); await page.waitForSelector(".sheet .grp .chip .cnt");
+    ok(await count(page, ".sheet .grp .chip:has-text('Под заказ')") === 1, "the To order chip in Russian");
+    await page.click(".sheet header .btn >> nth=0"); await setLangUI(page, "en"); await settle(page);
+    quiet(errors, "in transit, to order");
+    await ctx.close();
+  }
+
+  // ---------------------------- back and scroll, opened recently
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    // ------------------------------------- back button + scroll (3)
+    await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
+    await page.click(".cards .card >> nth=0"); await page.waitForSelector(".mp-top");
+    ok(await page.isVisible(".mp-back"), "the model page has a Back button");
+    await page.click(".mp-back"); await page.waitForSelector(".cards .card");
+    ok((await page.evaluate(() => location.hash)).includes("brand=Aurelle"), "Back keeps the list's filters", await page.evaluate(() => location.hash));
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    await page.evaluate(() => window.scrollTo(0, 600)); await settle(page);
+    // a card in the third row: at 600 px it is clear of the pinned header, so the click itself does not scroll the page
+    // (the second row sits half under the header, and Playwright then scrolls before it clicks)
+    await page.click(".cards .card >> nth=10"); await page.waitForSelector(".mp-top");
+    await page.click(".mp-back"); await page.waitForSelector(".cards .card");
+    ok(await page.evaluate(() => window.scrollY) === 600, "Back restores the scroll position", await page.evaluate(() => window.scrollY));
+
+    await page.goto(PAGE + "#/model/NOPE"); await page.waitForSelector(".empty");   // an unknown model is not remembered
+    const firstId = MODELS.find((m) => m.brand === "Montvert" && m.in_stock).model_id;
+
+    await page.goto(PAGE + "#/model/" + firstId); await page.waitForSelector(".mp-top");   // the list keeps the last twelve opened, and the To order checks opened several
+    await page.goto(PAGE + "#/"); await page.waitForSelector(".section-h h2:has-text('Opened recently')");
+    const recent = await page.evaluate(() => JSON.parse(localStorage.getItem("cat_recent")));
+    ok(recent.includes(firstId) && recent.every((x) => typeof x === "string") && !recent.includes("NOPE"), "only references of models opened are kept", recent);
+    ok(await page.isVisible(".section-h h2:has-text('Opened recently')"), "the start screen shows what was opened");
+    quiet(errors, "back");
+    await ctx.close();
+  }
+
+  // ---------------------------------------- brand logos, Russian
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    // v9: brand logos
+    const logos = await page.evaluate(() => BRAND_LOGOS.map((b) => brandLogo(b)));
+    const fs = require("fs");
+    ok(logos.length === 17 && logos.every((l) => l && fs.existsSync(path.join(ROOT, l))), "every brand logo named in the page is in catalogue/brands", logos.filter((l) => !fs.existsSync(path.join(ROOT, l))));
+    ok(await page.evaluate(() => brandLogo("Aurelle") === null && brandLogo("Fabio Collection") === "brands/fabio-collection.png"), "a brand without a logo keeps its name");
+    // ------------------------------------------------------------ russian
+    await setLangUI(page, "ru"); await settle(page);
+    ok((await barTitle(page)) === "Каталог", "the page follows the language switch");
+    ok((await page.textContent(".entry a >> nth=0")).includes("Бренды"), "the start screen is in Russian");
+    await page.goto(PAGE + "#/cat/jewellery"); await settle(page);
+    ok(await page.isVisible(".tile:has-text('Кольца')"), "types are named in Russian");
+    await page.goto(PAGE + "#/list?type=ring"); await page.waitForSelector(".cards .card");
+    ok((await page.textContent(".card .stock")).match(/наличии|Нет/), "stock badges are in Russian");
+    await setLangUI(page, "en");
+    quiet(errors, "the lists in Russian");
+    await ctx.close();
+  }
+
+  // F10: the Catalogue opens on what is in the boutique (through the pill, a brand tile, the start search)
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
+    ok(lastF(log).availability === "boutique" && (await page.textContent("h1.page")) === "Everything in stock", "F10, by hand: opened with no filter, the list shows what is in the boutique", lastF(log));
+    ok(await page.getAttribute(".seg button:has-text('In stock')", "aria-pressed") === "true" && await count(page, ".pills .chip:has-text('In stock')") === 1, "F10, by hand: In stock shows as the active choice and as a pill");
+    ok(!(await page.evaluate(() => location.hash)).includes("avail="), "F10, by hand: the default is not written in the address", await page.evaluate(() => location.hash));
+    await page.click(".pills .chip:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("avail=all")); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
+    ok(!lastF(log).availability && await count(page, ".pills .chip") === 0, "F10, by hand: taking the pill off shows everything", lastF(log));
+    await page.goto(PAGE + "#/brands"); await settle(page); await page.click(".tile:has-text('Aurelle')"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
+    ok(!lastF(log).availability && lastF(log).brands[0] === "Aurelle", "F10, by hand: the choice holds for the session: a brand opened later shows everything", lastF(log));
+    await openFilters(page); await pickChip(page, "Stock", "To order"); await page.click(".sheet footer .btn.primary");
+    await page.waitForFunction(() => location.hash.includes("avail=order")); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
+    ok(lastF(log).availability === "order" && await count(page, ".cards .card") === orderN, "F10, by hand: a choice in the filters holds too", lastF(log));
+    await ctx.close();
+  }
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    // a search by reference looks in everything: a design that is not in stock is found
+    await page.goto(PAGE + "#/"); await settle(page);
+    await page.fill("#q-start", "ZZ0002"); await page.press("#q-start", "Enter"); await page.waitForSelector(".card[href='#/model/ZZ0002']");
+    ok(lastF(log).q === "ZZ0002" && !lastF(log).availability && await count(page, ".card[href='#/model/ZZ0002']") === 1, "F10, by hand: a search with text looks in everything", lastF(log));
+    await page.fill("#q-list", ""); await page.waitForTimeout(700); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
+    ok(lastF(log).availability === "boutique", "F10, by hand: the search cleared, the list is back to what is in the boutique", lastF(log));
+    // a deep link to a design that is not in stock still opens it
+    await page.goto(PAGE + "#/model/ZZ0002"); await page.waitForSelector(".mp-top");
+    ok((await page.textContent(".mp-stock .stock.order")) === "To order", "F10, by hand: a link to a design not in stock opens it");
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    await setLangUI(page, "ru"); await settle(page);
+    ok(await count(page, ".pills .chip:has-text('В наличии')") === 1, "F10, by hand: the pill in Russian");
+    await setLangUI(page, "en"); await settle(page);
+    ok(errors.length === 0, "F10, by hand: no script errors", errors);
+    await ctx.close();
+  }
+  // F10, through addresses and the sheet's Clear all
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    const v2l = () => log.filter((r) => r.filter_version === 2 && r.action === "list").at(-1);
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    ok(v2l().filters.availability === "boutique" && await count(page, ".pills .chip:has-text('In stock')") === 1
+       && await page.getAttribute(".listbar .seg button:has-text('In stock')", "aria-pressed") === "true", "F10 v2: opened with no filter, availability is boutique, shown as a pill", v2l());
+    await page.click(".pills .chip:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("avail=all")); await page.waitForFunction(() => !document.querySelector(".pills .chip")); await page.waitForSelector(".cards .card"); await page.waitForTimeout(300);
+    ok(!v2l().filters.availability && await count(page, ".pills .chip") === 0, "F10 v2: taking the pill off shows everything", v2l());
+    await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
+    ok(!v2l().filters.availability, "F10 v2: the choice holds for the session", v2l());
+    await page.evaluate(() => sessionStorage.removeItem("cat_avail"));
+    await page.goto(PAGE + "#/list?q=ZZ0002"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
+    ok(!v2l().filters.availability && await count(page, ".card[href='#/model/ZZ0002']") === 1, "F10 v2: a search with text looks in everything", v2l());
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet .grp:has-text('Brands') .chip");
+    await page.click(".sheet .grp:has-text('Stock') .chip:has-text('Sold out')"); await page.waitForTimeout(450);
+    await page.click(".sheet footer .btn.primary"); await page.waitForFunction(() => location.hash.includes("avail=out"));
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
+    ok(v2l().filters.availability === "out", "F10 v2: a choice in the filters holds for the session", v2l());
+    await page.evaluate(() => sessionStorage.removeItem("cat_avail"));
+    await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
+    await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet .grp:has-text('Brands') .chip");
+    await page.click(".sheet footer .btn:has-text('Clear all')"); await page.waitForTimeout(450);
+    ok(await page.getAttribute(".sheet .grp:has-text('Stock') .chip:has-text('In stock')", "aria-pressed") === "true"
+       && log.filter((r) => r.action === "facets").at(-1).filters.availability === "boutique", "F10 v2: Clear all counts what the list will open on (in the boutique)", log.filter((r) => r.action === "facets").at(-1));
+    await page.click(".sheet footer .btn.primary"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(300);
+    ok(v2l().filters.availability === "boutique" && !(v2l().filters.brands || []).length, "F10 v2: after Clear all the list is the default one", v2l());
+    ok(errors.length === 0, "F10 v2: no script errors", errors);
+    await ctx.close();
+  }
+
+  // ------------------------------------------------- old addresses: links and bookmarks from before the one list engine
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    const hash = () => page.evaluate(() => decodeURIComponent(location.hash));
+    const openOld = async (h) => { await page.goto(PAGE + "#/"); await settle(page); await page.goto(PAGE + h); await page.waitForSelector(".cards .card, .empty"); await page.waitForTimeout(200); };
+    await openOld("#/list?stock=in&brand=Aurelle");
+    ok(lastF(log).availability === "boutique" && lastF(log).brands[0] === "Aurelle", "old address: stock=in opens what is in the boutique", lastF(log));
+    ok((await hash()) === "#/list?brand=Aurelle&avail=boutique", "old address: the address is rewritten in the new form", await hash());
+    ok(await count(page, ".cards .card") === MODELS.filter((m) => m.brand === "Aurelle" && m.in_stock).length && await count(page, ".card .stock.transit") === 0
+       && await count(page, ".pills .chip:has-text('In stock')") === 1, "old address: In stock is the boutique only, shown as the pill", await count(page, ".cards .card"));
+    for (const [old, now] of [["transit", "transit"], ["order", "order"], ["out", "out"], ["all", undefined]]) {
+      await openOld("#/list?stock=" + old);
+      ok(lastF(log).availability === now && (await hash()) === "#/list?avail=" + old, "old address: stock=" + old + " becomes avail=" + old, [lastF(log), await hash()]);
+    }
+    await openOld("#/list?brand=Orsino&collection=Corsa");
+    ok(JSON.stringify(lastF(log).collections) === JSON.stringify([{ brand: "Orsino", collection: "Corsa" }]) && (await page.textContent("h1.page")) === "Corsa"
+       && (await hash()).includes("coll=Orsino::Corsa") && !(await hash()).includes("collection="), "old address: a collection by name is asked for with its brand", [lastF(log), await hash()]);
+    await openOld("#/list?collection=Corsa&stock=all");
+    ok(JSON.stringify(lastF(log).collections) === JSON.stringify([{ brand: "Orsino", collection: "Corsa" }]), "old address: a collection with no brand named finds its brand in the reference", lastF(log));
+    await openOld("#/list?category=jewellery&nostones=1");
+    ok(lastF(log).stone_presence === "without_stones" && (await hash()).includes("stonep=without_stones") && await count(page, ".pills .chip:has-text('No stones')") === 1, "old address: nostones=1 becomes No stones", [lastF(log), await hash()]);
+    await openOld("#/list?type=ring&size=54");
+    ok((lastF(log).sizes || []).length === 1 && /^sz_[a-f0-9]{32}$/.test(lastF(log).sizes[0]) && /size=sz_/.test(await hash()) && await count(page, ".pills .chip:has-text('Size 54')") === 1
+       && await count(page, ".cards .card") === MODELS.filter((m) => m.in_stock && (m.size_keys || []).includes("54")).length, "old address: a size by its label becomes the server's size key", [lastF(log), await hash()]);
+    const cases = [...new Set(MODELS.filter((m) => m.category === "watch" && m.case_mm >= 38 && m.case_mm <= 40).map((m) => m.case_mm))].sort((a, b) => a - b);
+    await openOld("#/list?category=watch&stock=all&cmin=38&cmax=40");
+    ok(cases.length > 1 && JSON.stringify(lastF(log).case_diameters_mm) === JSON.stringify(cases) && !/cmin|cmax/.test(await hash())
+       && await count(page, ".cards .card") === MODELS.filter((m) => m.category === "watch" && m.case_mm >= 38 && m.case_mm <= 40).length, "old address: a case range becomes the case sizes within it", [lastF(log), await hash()]);
+    await openOld("#/list?stock=all&type=ring&gender=women&metal=white_gold&stone=diamond&q=zed&pmin=7000000&pmax=30000000&incomplete=1&sort=price_asc");
+    {
+      const f = lastF(log);
+      ok(!f.availability && f.types[0] === "ring" && f.genders[0] === "women" && f.materials[0] === "white_gold" && f.stone_types[0] === "diamond" && f.q === "zed"
+         && f.price_min_uzs === 7000000 && f.price_max_uzs === 30000000 && f.incomplete === true && f.sort === "price_asc", "old address: type, gender, metal, stone, search, price, incomplete and sort carry over", f);
+    }
+    await openOld("#/list?category=watch&stock=all&movement=quartz");
+    ok(lastF(log).category === "watch" && lastF(log).movements[0] === "quartz", "old address: category and movement carry over", lastF(log));
+    await openOld("#/list?type=ring&size=99");
+    ok(!(lastF(log).sizes || []).length && (await page.textContent("#toast")) === "Not carried over from the old link: Size 99" && await count(page, ".cards .card") > 0,
+      "old address: a size that is no longer there is named, not dropped unseen", await page.textContent("#toast"));
+    // the question about sizes fails: that says nothing about the size, so the old address stays and is read again next time
+    {
+      const refuse = async (route) => { const b = JSON.parse(route.request().postData() || "{}"); if (b.action === "facets") return route.fulfill({ status: 503, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ error: "Busy." }) }); return route.fallback(); };
+      await page.route(API, refuse);
+      await page.goto(PAGE + "#/"); await page.goto(PAGE + "#/list?type=ring&size=54&stock=all"); await page.waitForSelector(".cards .card");
+      ok(page.url().includes("size=54") && page.url().includes("stock=all") && (await page.textContent("#toast")) === "Could not read every filter of the old link. Open it again in a moment.",
+        "old address: when the size lookup fails the address is kept and the page says so", { url: page.url(), toast: await page.textContent("#toast") });
+      await page.unroute(API, refuse);
+      await page.goto(PAGE + "#/"); await page.goto(PAGE + "#/list?type=ring&size=54&stock=all"); await page.waitForSelector(".cards .card");
+      await page.waitForFunction(() => !location.hash.includes("stock="));
+      ok(/[?&]size=sz_/.test(page.url()) && !page.url().includes("stock="), "old address: opened again, the size carries over and the address is rewritten", { url: page.url() });
+    }
+    ok(errors.length === 0, "old address: no script errors", errors);
+    await ctx.close();
+  }
+
+  // ------------------------------------------------- the server answers filter_version 1 (its setting is off)
+  {
+    setV2(false);
+    try {
+      const { ctx, page, log, errors } = await open(browser);
+      await unlock(page);
+      await page.waitForSelector(".entry a");
+      ok(await count(page, ".entry a") === 4 && await count(page, ".section-h h2:has-text('New arrivals')") === 0, "version 1: the start screen opens, without the head of the list");
+      await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector("#list-off");
+      ok((await page.textContent("#list-off")) === "The catalogue list is being updated.Please try again in a few minutes, or tell the administrator.", "version 1: the list area says the list is being updated", await page.textContent("#list-off"));
+      ok(await count(page, ".listbar") === 0 && await count(page, ".cards .card") === 0 && !log.some((b) => b.action === "list" || b.action === "facets"), "version 1: no list is asked for, and no other engine steps in", log.map((b) => b.action));
+      await setLangUI(page, "ru"); await settle(page);
+      ok((await page.textContent("#list-off")) === "Список каталога обновляется.Попробуйте через несколько минут или сообщите администратору.", "version 1: the message in Russian", await page.textContent("#list-off"));
+      await setLangUI(page, "en"); await settle(page);
+      await page.goto(PAGE + "#/"); await page.waitForSelector("#q-start");
+      await page.fill("#q-start", "glacier"); await page.press("#q-start", "Enter"); await page.waitForSelector("#list-off");
+      ok(await page.isVisible("#list-off"), "version 1: the start search lands on the same message");
+      await page.goto(PAGE + "#/brands"); await settle(page);
+      ok(await count(page, ".tile") > 0, "version 1: the brand tiles still show");
+      const ring = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock);
+      await page.goto(PAGE + "#/model/" + ring.model_id); await page.waitForSelector(".mp-top");
+      ok((await page.textContent(".mp-title")) === ring.model_name, "version 1: a model page opens");
+      await page.goto(PAGE + "#/"); await page.waitForSelector(".section-h h2:has-text('Opened recently')"); await page.waitForSelector(".cards .card");
+      ok(await count(page, ".cards .card") === 1, "version 1: opened recently still shows its card");
+      await page.goto(PAGE + "#/selection?p=" + ring.model_id); await page.waitForSelector(".sel-row");
+      ok(await count(page, ".sel-row") === 1, "version 1: the selection opens");
+      // the setting turned on while the page is open: the next list asks the reference again and loads
+      setV2(true);
+      await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
+      ok(await count(page, "#list-off") === 0 && lastF(log).brands[0] === "Aurelle", "version 1: once the server has the filters on, the list loads without a reload", lastF(log));
+      ok(errors.length === 0, "version 1: no script errors", errors);
+      await ctx.close();
+    } finally { setV2(true); }
+  }
+
+  // ------------------------------------------- owner-only tools, and tiles with nothing in stock
+  {
+    const { ctx, page } = await open(browser);
+    await unlock(page, "5678");
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    ok(!(await page.$$eval("select.btn option", (os) => os.map((o) => o.value))).includes("completeness"), "a floor login has no 'least complete first' sort");
+    await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet");
+    ok(await count(page, ".sheet label.check") === 0, "a floor login has no 'details still TBC' filter");
+    await page.keyboard.press("Escape");
+    const sold = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock);
+    await page.goto(PAGE + "#/model/" + sold.model_id); await page.waitForSelector(".mp-top");
+    ok((await page.textContent(".buyers .section-h")).includes("Sold 8 times"), "without client access: the count", await page.textContent(".buyers"));
+    ok(await count(page, ".buyer") === 0 && !(await page.textContent("main")).includes("Zz Test Client One"), "without client access: no names");
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open(browser);
+    await unlock(page);
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    ok((await page.$$eval("select.btn option", (os) => os.map((o) => o.value))).includes("completeness"), "the catalogue owner keeps the 'least complete first' sort");
+    await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet");
+    ok(await count(page, ".sheet label.check") === 1, "the catalogue owner keeps the 'details still TBC' filter");
+    // a reference where one brand, one kind and one collection have nothing in stock
+    await page.evaluate(() => {
+      S.ref.brands[0].in_stock = 0; S.ref.brands[0].in_transit = 0; S.ref.brands[0].to_order = 0;
+      const ring = S.ref.categories.find((c) => c.retail_category === "ring"); ring.in_stock = 0;
+      S.ref.collections[0].in_stock = 0;
+      closeAllLayers();
+    });
+    const nb = await page.evaluate(() => S.ref.brands.length), gone = await page.evaluate(() => S.ref.brands[0].brand);
+    await page.evaluate(() => { location.hash = "#/brands"; }); await settle(page);
+    ok(await count(page, ".tile") === nb - 1 && await count(page, `.tile:has-text('${gone}')`) === 0, "a brand with nothing in stock, in transit or to order has no tile");
+    await page.evaluate(() => { location.hash = "#/cat/jewellery"; }); await settle(page);
+    ok(await count(page, ".tile .name:text-is('Rings')") === 0 && await count(page, ".tile") > 0, "a kind of piece with nothing in stock has no tile");
+    const nc = await page.evaluate(() => S.ref.collections.length), ncIn = await page.evaluate(() => S.ref.collections.filter((c) => c.in_stock > 0).length);
+    await page.evaluate(() => { location.hash = "#/collections"; }); await settle(page);
+    ok(await count(page, ".tile") === ncIn && ncIn < nc, "a collection with nothing in stock has no tile");
+    await page.evaluate(() => { for (const b of S.ref.brands) { b.in_stock = 0; b.in_transit = 0; b.to_order = 0; } location.hash = "#/"; }); await settle(page);
+    await page.evaluate(() => { location.hash = "#/brands"; }); await settle(page);
+    ok(await count(page, ".tile") === 0 && (await page.textContent(".empty")).includes("Nothing in stock"), "with nothing in stock the screen says so, and offers every model");
+    await ctx.close();
+  }
+};

@@ -13,6 +13,31 @@
    the research was usually done on one colour of a model.
    ========================================================================= */
 Object.assign(RU, {
+  "Details complete": "Данные заполнены",
+  "Marked complete: {m}.": "Отмечено как заполненное: {m}.",
+  "Who bought it": "Кто купил",
+  "Sold once": "Продано 1 раз",
+  "Sold {n} times": "Продано {n} раз",
+  "all colours": "все цвета",
+  "Names are shown to people with access to clients.": "Имена видны тем, у кого есть доступ к клиентам.",
+  "{n} pcs": "{n} шт.",
+  "Unknown client": "Клиент не указан",
+  "Related party": "Связанное лицо",
+  "This colour": "Этот цвет",
+  "Return": "Возврат",
+  "Ticket {n}": "Чек {n}",
+  "No recorded sales yet.": "Продаж пока нет.",
+  "Show fewer": "Свернуть",
+  "Show all {n}": "Показать все {n}",
+  "to order": "под заказ",
+  "Sizes to order: {s}": "Размеры под заказ: {s}",
+  "Can also be ordered": "Также можно заказать",
+  "sizes {s}": "размеры {s}",
+  "Shipped {date}": "Отправлено {date}",
+  "Price when it arrives": "Цена после поступления",
+  "Back to list": "Назад к списку",
+  "Model name and number": "Модель и артикул",
+  "Back": "Назад",
   "Collection": "Коллекция",
   "Style": "Вид",
   "Gender": "Пол",
@@ -527,4 +552,29 @@ function buyersBlock(d, variants, v) {
       onclick: () => { S.buyersAll = open ? null : d.model.model_id; render(); },
       text: open ? tr("Show fewer") : tr("Show all {n}", { n: all.length }) }) : null,
   ]);
+}
+
+// The design page: the mark, and for the catalogue owner the button that takes it off (catalogue-api clear_new).
+function newBlock(m) {
+  const mk = newMark(m);
+  if (!mk) return null;
+  return el("div", { class: "mp-new" }, [mk,
+    canManage() ? el("button", { type: "button", class: "btn", id: "clear-new", onclick: (e) => clearNew(m, e.currentTarget), text: tr("Details complete") }) : null]);
+}
+async function clearNew(m, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    await call("clear_new", { model_id: m.model_id });
+  } catch (e) {
+    if (btn) btn.disabled = false;
+    toast(e.message);
+    return;
+  }
+  // every copy of the model the page holds loses the mark
+  const off = (x) => { if (x && x.model_id === m.model_id) x.is_new = false; };
+  off(m);
+  if (S.model && S.model.data) off(S.model.data.model);
+  for (const box of [S.list, S.recent, S.arrivals]) if (box && Array.isArray(box.rows)) box.rows.forEach(off);
+  toast(tr("Marked complete: {m}.", { m: m.article || m.model_id }));
+  render();
 }
