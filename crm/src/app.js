@@ -165,6 +165,13 @@ const RU = {
   "It was already saved.": "Уже было сохранено.",
   "Not saved for {id}: {why}": "Не сохранено для {id}: {why}",
   "the client's page was closed first.": "страницу клиента закрыли раньше.",
+  "the form was closed first.": "форму закрыли раньше.",
+  "Your earlier version was saved too.": "Ваш прежний вариант тоже сохранён.",
+  "The same note is there already. Save yours too?": "Такая заметка уже есть. Сохранить и вашу?",
+  "The same contact is there already. Save yours too?": "Такой контакт уже отмечен. Сохранить и ваш?",
+  "Save both": "Сохранить оба", "Keep one": "Оставить один", "Nothing was added.": "Ничего не добавлено.",
+  "Not saved yet: the record has changed meanwhile. Check it and save again.": "Ещё не сохранено: запись тем временем изменилась. Проверьте и сохраните ещё раз.",
+  "{what}: changed meanwhile, now “{value}”. Yours replaces it when you save.": "{what}: тем временем изменено, сейчас «{value}». При сохранении останется ваше.",
   "No answer for {id}: it may or may not be saved. Check the client's page.": "Нет ответа по {id}: возможно, сохранено, возможно, нет. Проверьте страницу клиента.",
   "This record was merged into {id}.": "Эта запись объединена с {id}.",
   "Open {id}": "Открыть {id}",
@@ -1016,24 +1023,27 @@ async function openCard(id, how) {
 }
 // Each opening of a client's page has its number (S.visit): an answer that belongs to an earlier one is never drawn,
 // and a save still under way for the client that was left switches nothing off on the next page.
-Object.assign(S, { visit: 0, cardSeq: 0, cardStale: false, unsure: null });
-function newVisit() { S.busy = false; S.cardStale = false; S.unsure = null; return ++S.visit; }
+Object.assign(S, { visit: 0, cardSeq: 0, cardStale: false, unsure: {} });
+function newVisit() { S.busy = false; S.cardStale = false; S.unsure = {}; return ++S.visit; }
 // The open client, read again. Reads are numbered as they are asked, and S.cardSeq is the number of what is on screen (a
 // save's answer takes the next one): a read asked before that is older, and is dropped, as is one that lands during a
-// save. True when what it brought was taken.
+// save. Gives what it brought to the open form (takeFresh), or null when it was dropped. A save without an answer
+// (S.unsure) is settled by a read asked after it only when it had no words: a second call the same day is a second call,
+// the same words typed again are the same note.
 let cardAsk = 0;
 async function readCard() {
   const id = S.cardId, visit = S.visit, n = ++cardAsk;
   const data = whole(await call("client", { id }));
-  if (S.locked || S.visit !== visit || S.cardId !== id || S.busy || n < S.cardSeq) return false;
+  if (S.locked || S.visit !== visit || S.cardId !== id || S.busy || n < S.cardSeq) return null;
   S.cardSeq = n; S.card = data; S.cardError = null;
-  if (!S.edit) S.unsure = null;
-  return true;
+  if (!S.edit) for (const [k, u] of Object.entries(S.unsure)) if (n > u.seq && u.sent.some((p) => blank(p.note))) delete S.unsure[k];
+  return takeFresh(data);
 }
-// The same behind the page as it stands: drawn at once, or, with a form open, when the form closes. During a save it waits.
+// The same behind the page as it stands: drawn at once, or, with a form open, when the form closes or holds something
+// newer now. During a save it waits.
 async function refreshCard() {
   if (S.busy) { S.cardStale = true; return; }
-  try { if (await readCard() && !S.edit) renderDrawer(); } catch (e) { /* the banner says why */ }
+  try { const got = await readCard(); if (got && (!S.edit || got.moved)) renderDrawer(); } catch (e) { /* the banner says why */ }
 }
 // An answer about a client that broke off on its way is no answer.
 function whole(data, part = "client") {
@@ -1096,68 +1106,205 @@ const FORMLESS = ["contact_remove", "date_remove", "missed_status", "telegram_re
 const lostAnswer = (e) => !e.status || e.status >= 500;
 const notSaved = (id, e) => (lostAnswer(e) && !e.unsent ? tr("No answer for {id}: it may or may not be saved. Check the client's page.", { id })
   : tr("Not saved for {id}: {why}", { id, why: e.message }));
+const unsent = (msg) => Object.assign(new Error(msg), { unsent: true });
+// The writes under way, by client, and the number of the newest read each may have outrun: what was read up to then may
+// lack what they saved. References and numbers only.
+const underWay = new Map(), outrun = new Map();
+function sendWrite(id, action, payload) {
+  const done = call(action, { id, ...payload }).then((data) => { outrun.set(id, cardAsk); return whole(data); })
+    .catch((e) => { if (lostAnswer(e)) outrun.set(id, cardAsk); throw e; });
+  const all = Promise.allSettled([underWay.get(id), done]).then(() => { if (underWay.get(id) === all) underWay.delete(id); });
+  underWay.set(id, all);
+  return done;
+}
+// payload: what is sent, or, for a form that is written whole, a function that gives it (its untouched fields may be
+// brought up to date first).
 async function act(action, payload, okMsg) {
   if (S.busy || !S.cardId) return;
   const id = S.cardId, visit = S.visit, session = S.session;
   const edit = FORMLESS.includes(action) || payload.state === "open" ? null : S.edit;
   const open = () => !!edit && S.visit === visit && S.edit === edit && !edit.dropped;      // its form is still there
-  const twice = SAVED_ALREADY[action], had = S.unsure || savedIds(S.card);
-  let data = null, err = null, msg = okMsg || tr("Saved.");
+  const gone = () => S.locked || S.session !== session;
+  const left = () => unsent(tr(S.visit === visit ? "the form was closed first." : "the client's page was closed first."));
+  // the same save before this one had no answer (S.unsure), or what the page knew before this first try
+  const twice = SAVED_ALREADY[action], again = twice && S.unsure[action];
+  const had = again || (twice && { ids: new Set(twice.list(S.card).map((x) => x.id)), sure: !!edit && S.cardSeq > edit.asked, sent: [] });
+  let data = null, err = null, msg = okMsg || tr("Saved."), sent = false, earlier = false;
   S.busy = true;
+  if (edit) { edit.saving = true; edit.caret = caretNow(); }
   if (edit || !S.edit) S.formError = null;           // the message of a form open beside it stays too
   renderDrawer();
   try {
-    // the save before this one had no answer: look first whether it is there after all
-    if (twice && S.unsure) {
+    if (again) {                                     // look first whether it is there after all
       const now = whole(await call("client", { id }));
-      if (S.locked || S.session !== session) return;
-      if (twice(now, payload, had)) { data = now; msg = tr("It was already saved."); }
-      else if (!open()) throw Object.assign(new Error(tr("the client's page was closed first.")), { unsent: true });
+      if (gone()) return;
+      const hit = savedAlready(action, now, payload, had);
+      if (hit && hit.sure) { data = now; msg = tr("It was already saved."); }
+      else {
+        if (!open()) throw left();
+        if (hit) {
+          const both = await askBoth(edit, action, hit.entry);
+          if (gone()) return;
+          if (!open()) throw left();
+          if (both) had.ids.add(hit.entry.id); else { data = now; msg = tr("Nothing was added."); }
+        }
+        earlier = !data && had.sent.some((p) => { const x = savedAlready(action, now, p, had); return x && x.sure; });
+      }
+    } else if (edit && edit.opened) {                // written whole: not over an earlier save it has not seen
+      await underWay.get(id);
+      if (gone()) return;
+      if (S.cardSeq <= (outrun.has(id) ? outrun.get(id) : -1)) {
+        const n = ++cardAsk, now = whole(await call("client", { id }));
+        if (gone()) return;
+        if (!open()) throw left();
+        S.card = now; S.cardSeq = n;
+        const clash = takeFresh(now).clash;
+        if (clash) throw unsent(tr("Not saved yet: the record has changed meanwhile. Check it and save again."));
+        if (edit.sent && EDIT_KEY[edit.kind](edit) === edit.orig) { data = now; msg = tr("It was already saved."); }
+      }
     }
-    if (!data) data = whole(await call(action, { id, ...payload }));
+    if (!data) {
+      if (edit && edit.opened) edit.sent = loadedCopy(edit, edit.opened);
+      sent = true;
+      data = await sendWrite(id, action, typeof payload === "function" ? payload() : payload);
+    }
   } catch (e) { err = e; }
-  if (S.locked || S.session !== session) return;     // locked meanwhile: nothing of the client comes back
+  if (edit) edit.saving = false;
+  if (gone()) return;                                // locked meanwhile: nothing of the client comes back
+  const lost = !!err && lostAnswer(err) && !err.unsent;
+  const early = earlier && !err ? tr("Your earlier version was saved too.") : "";
   // The client was left meanwhile: the page the person is on stays as it is, and a line says what became of the save.
   if (S.visit !== visit) {
     if (err) toastStay(notSaved(id, err));
     else { toast(action === "merge" ? msg : tr("Saved: {id}.", { id })); refreshBehind(); }
+    if (early) toastStay(id + ": " + early);
     if (S.cardId && [id, payload.keep, payload.drop].includes(S.cardId)) refreshCard();    // its page is open again
     return;
   }
   S.busy = false;
+  const asking = edit && S.edit === edit ? kitUnsavedAsking() : null;      // "Leave without saving?" is open over the form
   if (err) {
-    if (twice && lostAnswer(err) && !err.unsent) S.unsure = had;
+    if (twice && lost && sent) S.unsure[action] = { ...had, sent: had.sent.concat(payload), seq: cardAsk };
     // in its form; Restore on Details, beside its button; anything else in a line that stays
     if (open() || (action === "set_state" && !S.edit && S.cardTab === "cleanup")) Object.assign(S, { formError: err.message, formAt: refusedAt(edit, err), formNew: true });
     else toastStay(notSaved(id, err));
   } else {
-    S.card = data; S.cardSeq = ++cardAsk; S.unsure = null;
+    S.card = data; S.cardSeq = ++cardAsk;
+    if (twice) delete S.unsure[action];
     // After a merge the card is the kept record: its address changes once the
     // form's history step is gone.
     const newId = data.client.client_id !== id ? data.client.client_id : null;
     if (newId) S.cardId = newId;
     const fixUrl = () => { if (newId) { try { history.replaceState(history.state, "", baseUrl() + "#" + newId); } catch (e) { /* ignore */ } } };
-    if (open()) { if (kitUnsavedAsking()) kitConfirmCancel(); popOverlay("edit", fixUrl); S.edit = null; } else fixUrl();
+    if (edit && edit.line) toastStayOff(edit.line);
+    if (open()) { if (asking) kitConfirmCancel(); popOverlay("edit", fixUrl); S.edit = null; } else { fixUrl(); takeFresh(data); }
     toast(msg);
+    if (early) toastStay(early);
     refreshBehind();
   }
   renderDrawer();
+  if (err && open()) {
+    // its form is not on the tab that is shown, or a question covers it: said in a line as well
+    if (asking || !$("#drawer form.editor")) edit.line = toastStay(notSaved(id, err));
+    if (asking) asking.then((go) => { if (!go && open()) putCaret(edit.caret); });
+  }
   const h = $("#drawer-title");
   if (h && !S.edit) h.focus({ preventScroll: true });
   if (S.cardStale) { S.cardStale = false; refreshCard(); }
 }
-// Is it on the record after all? Only what was not there before the first try (had), with the same words, by the person
-// signed in; a contact also of the same day, kind and hand. An older identical one is never taken for it.
-const savedIds = (d) => ({ notes: ((d && d.events) || []).map((e) => e.id), contacts: ((d && d.contacts) || []).map((x) => x.id) });
+// Is it on the record after all? Only what is new since the first try (u.ids: what the page knew before it), with the same
+// words; a contact also of the same day, kind and hand. An older identical one is never taken for it, nor an active
+// colleague's. It is surely this one when what the page knew was read after the form was opened (u.sure: by the server's
+// own order, no clock) and it has words or is known to be the person's. Else the person is asked (entry): a login that is
+// switched off as a seller goes by a name the page cannot know.
 const savedText = (v, max) => String(v || "").trim().slice(0, max);
 const isMe = (name) => !blank(name) && [S.session && S.session.name, S.ref && S.ref.my_rep].includes(name);
+const isColleague = (name) => !isMe(name) && ((S.ref && S.ref.sales_reps) || []).some((r) => r.label === name && r.active);
 const SAVED_ALREADY = {
-  add_note: (d, p, had) => (d.events || []).some((e) => e.action === "note" && !had.notes.includes(e.id) && isMe(e.actor)
-    && savedText(e.note) === savedText(p.note, 1000)),
-  contact_add: (d, p, had) => (d.contacts || []).some((x) => !had.contacts.includes(x.id) && isMe(x.logged_by)
-    && String(x.contacted_on).slice(0, 10) === p.on && x.channel === p.channel && (p.by === "me" ? isMe(x.by) : x.by === p.by)
-    && savedText(x.note) === savedText(p.note, 500)),
+  add_note: { list: (d) => ((d && d.events) || []).filter((e) => e.action === "note"), by: (x) => x.actor,
+    same: (x, p) => savedText(x.note) === savedText(p.note, 1000) },
+  contact_add: { list: (d) => (d && d.contacts) || [], by: (x) => x.logged_by,
+    same: (x, p) => String(x.contacted_on).slice(0, 10) === p.on && x.channel === p.channel
+      && (p.by === "me" ? isMe(x.by) || x.by === x.logged_by : x.by === p.by) && savedText(x.note) === savedText(p.note, 500) },
 };
+function savedAlready(action, d, p, u) {
+  const how = SAVED_ALREADY[action];
+  const found = how.list(d).filter((x) => !u.ids.has(x.id) && how.same(x, p) && !isColleague(how.by(x)));
+  const mine = found.find((x) => u.sure && (!blank(p.note) || isMe(how.by(x))));
+  return mine ? { sure: true, entry: mine } : found.length ? { sure: false, entry: found[0] } : null;
+}
+// true: save this one as well; false: the one on the record is enough.
+async function askBoth(edit, action, x) {
+  edit.asks = true;                                  // Back waits for the answer (floor.js, holdBack)
+  const yes = await kitConfirm({ title: tr(action === "add_note" ? "The same note is there already. Save yours too?" : "The same contact is there already. Save yours too?"),
+    body: action === "add_note" ? tr("{by}, {d}", { by: who(x.actor) || "—", d: fmtDateTime(x.at) })
+      : tr("{d} · {how} · {by}", { d: fmtDate(x.contacted_on), how: channelLabel(x.channel), by: who(x.logged_by) || "—" }),
+    ok: tr("Save both"), cancel: tr("Keep one"), lang: LANG });
+  edit.asks = false;
+  return yes;
+}
+
+/* ---- a form that is written whole, and newer data under it ---- */
+// What such a form opens with, by its own keys: the groups of Personal data (personal.js), the contact preferences, one
+// field of the Details. edit.opened keeps it; a field that still holds it is untouched.
+const contactValues = (c) => ({ dnc: !!c.do_not_contact, note: c.contact_note || "", ref: c.referred_by || "" });
+const LOADED = {
+  contact: (e, d) => contactValues(d.client),
+  field: (e, d) => (e.field === "phone" ? {} : e.field === "dob" ? { text: isoToDmy(rawValue(d.client, "dob")) } : { value: rawValue(d.client, e.field) }),
+};
+const sameValue = (k, a, b) => {
+  const key = (v) => (Array.isArray(v) ? chosen(v) : typeof v === "boolean" ? String(v) : k === "wrist" ? typedText(v).replace(",", ".") : typedText(v));
+  return key(a) === key(b);
+};
+const copyOf = (v) => (Array.isArray(v) ? v.slice() : v);
+const loadedCopy = (e, keys) => Object.fromEntries(Object.keys(keys).map((k) => [k, copyOf(e[k])]));
+// Newer data came under the open form: a field nobody touched takes the new value; one that was changed here and there
+// keeps what was typed, and the form says what is on the record now (underNote), unless that is the person's own earlier try.
+function takeFresh(d) {
+  const e = S.edit, out = { moved: false, clash: false };
+  if (!e || !e.opened || !d) return out;
+  const now = LOADED[e.kind](e, d);
+  for (const k of Object.keys(e.opened)) {
+    if (sameValue(k, e.opened[k], now[k])) continue;
+    out.moved = true;
+    e.under = (e.under || []).filter((x) => x.k !== k);
+    if (sameValue(k, e[k], e.opened[k])) e[k] = copyOf(now[k]);
+    else if (!sameValue(k, e[k], now[k]) && !(e.sent && sameValue(k, e.sent[k], now[k]))) { out.clash = true; e.under.push({ k, v: copyOf(now[k]) }); }
+    e.opened[k] = copyOf(now[k]);
+  }
+  if (out.moved) {
+    if (e.kind === "field" && e.field === "dob") e.value = dmyToIso(e.text) || "";
+    e.orig = EDIT_KEY[e.kind]({ ...e.first, ...e.opened });
+  }
+  return out;
+}
+const UNDER = {
+  contact: (e, k, v) => [{ dnc: "Do not contact", note: "Contact note", ref: "Referred by" }[k], k === "dnc" ? tr(v ? "Yes" : "No") : v],
+  field: (e, k, v) => [FIELD_LABEL[e.field], e.field === "gender" ? fmtGender(v) : v],
+};
+function underNote(e) {
+  if (!e || !(e.under || []).length) return null;
+  return el("div", { class: "form-under", role: "status" }, e.under.map(({ k, v }) => {
+    const [what, value] = UNDER[e.kind](e, k, v), text = blank(value) ? "—" : String(value);
+    return el("p", { text: tr("{what}: changed meanwhile, now “{value}”. Yours replaces it when you save.", { what: tr(what), value: text.length > 300 ? text.slice(0, 300) + "…" : text }) });
+  }));
+}
+
+/* ---- the cursor in the open form, over a redraw and a save ---- */
+function caretNow() {
+  const a = document.activeElement;
+  if (!a || a.tagName === "BUTTON" || !a.closest || !a.closest("#drawer form.editor")) return null;
+  const at = { sel: a.id ? "#" + a.id : '[name="' + a.name + '"][value="' + a.value + '"]', s: null, e: null };
+  try { at.s = a.selectionStart; at.e = a.selectionEnd; } catch (x) { /* a field without a caret */ }
+  return at;
+}
+function putCaret(at) {
+  const n = at && $("#drawer form.editor " + at.sel);
+  if (!n || n.disabled) return null;
+  n.focus({ preventScroll: true });
+  if (at.s !== null) { try { n.setSelectionRange(at.s, at.e); } catch (x) { /* a field without a caret */ } }
+  return document.activeElement === n ? n : null;
+}
 // Which card tab each form lives on.
 const EDIT_TAB = { field: "cleanup", park: "cleanup", delete: "cleanup", merge: "cleanup", lookup: "cleanup",
   owner: "overview", contact: "overview", note: "history" };
@@ -1171,7 +1318,9 @@ function startEdit(edit, then) {
 }
 function startEditNow(edit) {
   if (!S.edit && S.cardId) pushOverlay("edit");
-  S.edit = edit; S.formError = null;
+  S.edit = edit; S.formError = null; edit.asked = cardAsk;
+  if (edit.kind === "field" && edit.field === "dob" && edit.text == null) edit.text = isoToDmy(edit.value);
+  if (LOADED[edit.kind]) { edit.first = { ...edit }; edit.opened = loadedCopy(edit, LOADED[edit.kind](edit, S.card)); }
   if (EDIT_KEY[edit.kind]) edit.orig = EDIT_KEY[edit.kind](edit);      // what it opened with: a change from it is unsaved typing (floor.js)
   // a note opens where the person is, on the Overview or on History; every other form has one tab
   const home = edit.kind === "note" && S.cardTab === "overview" ? "overview" : EDIT_TAB[edit.kind];
@@ -1179,6 +1328,8 @@ function startEditNow(edit) {
   renderDrawer();
   const first = $("#drawer .editor input:not([type=radio]), #drawer .editor textarea, #drawer .editor select, #drawer .editor input[type=radio]");
   if (first) first.focus();
+  // a note, a contact: the client as it is now, so that a save without an answer can be told from an older identical one
+  if (edit.kind === "note" || edit.kind === "logcontact") refreshCard();
 }
 // The form's own Cancel is the stated discard: it never asks (Guideline v4, G12).
 function cancelEdit() { S.edit = null; S.formError = null; popOverlay("edit"); renderDrawer(); }
@@ -1191,6 +1342,7 @@ function formError() {
 // The form again with what is wrong. at: the id of the field it is about, or the name of its group of choices.
 function formFail(msg, at) {
   Object.assign(S, { formError: msg, formAt: at || null, formNew: true });
+  if (S.edit) S.edit.caret = null;                   // where the cursor was belongs to an earlier Save
   renderDrawer();
 }
 // Which field of the open form a refusal of the service's (as it sent it) is about; null: about none, or no answer at all.
@@ -1232,16 +1384,21 @@ function placeError(d) {
     if (group) group.addEventListener("click", right, true);
   } else p.tabIndex = -1;
   if (!fresh) return;
-  to.focus({ preventScroll: true });
+  // about no field: the cursor goes back where it was when Save was pressed, else to the message
+  const at0 = S.edit && S.edit.caret, was = at0 && (!f || form.querySelector(at0.sel) === to) ? putCaret(at0) : null;
+  if (was) to = was; else to.focus({ preventScroll: true });
   const hidden = (x) => { const r = x.getBoundingClientRect(), t = document.elementFromPoint(r.left + 8, r.top + r.height / 2); return !t || !(x.contains(t) || t.contains(x)); };
   if (form.closest(".sheet") || hidden(p) || hidden(to)) p.scrollIntoView({ block: "center" });
 }
 function formButtons(saveLabel) {
-  return el("div", { class: "form-actions" }, [
+  const out = document.createDocumentFragment(), under = underNote(S.edit);
+  if (under) out.append(under);
+  out.append(el("div", { class: "form-actions" }, [
     el("button", { class: "btn primary", type: "submit", disabled: S.busy ? true : null,
       text: S.busy ? tr("Saving…") : saveLabel }),
     el("button", { class: "btn subtle", type: "button", onclick: cancelEdit, disabled: S.busy ? true : null, text: tr("Cancel") }),
-  ]);
+  ]));
+  return out;
 }
 function radio(name, value, checked, label, onpick, extra) {
   return el("label", { class: "opt" }, [
@@ -1419,7 +1576,7 @@ function fieldForm(c, field, flag, meta) {
     if (!e.source || (e.source === "value" && blank(e.value))) { formFail(tr(field === "phone" ? "Choose a value." : "Enter a value."), field === "phone" ? "fe-src" : "fe-other"); return; }
     if (field === "phone" && phoneTypedError(e)) { formFail(phoneTypedError(e), "fe-other"); return; }
     if (!e.basis) { formFail(tr("Say how you know."), "fe-basis"); return; }
-    act("resolve_field", { field, source: e.source, value: e.source === "value" ? e.value : null, basis: e.basis }, tr("Saved."));
+    act("resolve_field", () => ({ field, source: e.source, value: e.source === "value" ? e.value : null, basis: e.basis }), tr("Saved."));
   };
   return el("form", { class: "editor", onsubmit: submit }, [
     el("fieldset", {}, [el("legend", { text: tr(field === "phone" ? "Which number is the main one?" : FIELD_LABEL[field]) }), ...opts]),
@@ -1619,7 +1776,7 @@ function sectionContact(c) {
   const e = S.edit && S.edit.kind === "contact" ? S.edit : null;
   const kids = [el("h3", {}, [tr("Contact"),
     editable(c) && !e ? el("button", { class: "btn sm subtle aside-btn", type: "button", disabled: S.busy ? true : null,
-      onclick: () => startEdit({ kind: "contact", dnc: !!c.do_not_contact, note: c.contact_note || "", ref: c.referred_by || "" }), text: tr("Edit") }) : null])];
+      onclick: () => startEdit({ kind: "contact", ...contactValues(c) }), text: tr("Edit") }) : null])];
   if (!e || sheetMode()) {
     kids.push(el("dl", { class: "kv" }, [
       kv(tr("Do not contact"), c.do_not_contact ? tr("Yes") : tr("No"), c.do_not_contact ? dncChip() : null),
@@ -1633,7 +1790,7 @@ function sectionContact(c) {
 }
 function contactForm(c, e) {
   return el("form", { class: "editor", onsubmit: (ev) => { ev.preventDefault();
-    act("set_contact", { do_not_contact: e.dnc, contact_note: e.note, referred_by: e.ref }, tr("Saved.")); } }, [
+    act("set_contact", () => ({ do_not_contact: e.dnc, contact_note: e.note, referred_by: e.ref }), tr("Saved.")); } }, [
     el("label", { class: "opt check" }, [
       el("input", { type: "checkbox", id: "dnc", checked: e.dnc ? true : null, onchange: (ev) => { e.dnc = ev.target.checked; } }),
       el("span", { text: tr("The client has asked not to be contacted") })]),
@@ -1799,6 +1956,8 @@ function renderDrawer() {
   if (!S.cardTab) S.cardTab = defaultCardTab();
   // the page scrolls with the window: a redraw of the same tab keeps the place
   const keepScroll = d.dataset.tab === S.cardTab && d.dataset.id === S.cardId ? window.scrollY : null;
+  const caret = S.edit && S.edit === S.drawn ? caretNow() : null;      // the same form drawn again keeps the cursor
+  S.drawn = S.edit;
   d.style.minHeight = d.offsetHeight + "px";        // no jump while it is redrawn
   d.innerHTML = "";
   const back = el("button", { class: "btn card-back", type: "button", id: "card-back", onclick: cardBack },
@@ -1862,6 +2021,10 @@ function renderDrawer() {
   syncCardPage();
   d.style.minHeight = "";
   if (keepScroll !== null) window.scrollTo(0, keepScroll);
+  // while it is being saved the form takes no typing; its own buttons say so
+  const form = S.edit && S.edit.saving && d.querySelector("form.editor");
+  if (form) for (const n of form.children) if (!n.classList.contains("form-actions")) n.inert = true;
+  if (caret) putCaret(caret);
   placeError(d);
   const sheet = d.querySelector(".sheet");
   if (sheet) { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector("input:not([type=radio]):not([disabled]), textarea, select, input[type=radio], .close"); if (f) f.focus(); } }

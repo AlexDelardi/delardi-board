@@ -261,7 +261,7 @@ function holdBack(closing) {
   const cardGoes = m ? m[1] !== S.cardId : !!S.cardId;
   const edit = editTyped() && (closing.includes("edit") || closing.includes("card") || cardGoes);
   const add = addTyped() && closing.includes("add");
-  const asking = backAsking || !!kitUnsavedAsking();
+  const asking = backAsking || !!kitUnsavedAsking() || !!(S.edit && S.edit.asks);      // asks: "Save yours too?" (act)
   if (!edit && !add && !(asking && (closing.length || cardGoes))) return false;
   // an address typed into the bar adds a step of its own: the place is written over it rather than pushed after it
   const typed = history.length > histHere.len, went = { state: history.state, href: location.href };

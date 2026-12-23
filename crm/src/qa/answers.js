@@ -29,6 +29,7 @@ async function open(browser, size, opts) {
     await route.fulfill({ status, contentType: "application/json", headers: H, body: x.cut === "body" ? text.slice(0, 40) : text }).catch(() => {});
   });
   await settled(s.page);
+  await s.page.evaluate(() => { S.ctAll = true; });       // the whole timeline: after 19:00 UTC a contact of "today" (Tashkent) stands above a note of now
   return { ...s, st, calls };
 }
 const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; };
@@ -58,10 +59,11 @@ module.exports = async (run, browser) => {
     const { ctx, page, calls, errors } = await open(browser);
     await go(page, A);
     const before = await at(page);
-    await note(page, "Zz quick note");
+    await page.click("#drawer .add-note"); await page.fill("#note-text", "Zz quick note"); await sent(page, calls, "client", 2);
+    const reads = count(calls, "client"); await page.click(SAVE);
     await page.waitForFunction(() => !S.edit && !S.busy); await drawerIdle(page); await calm(page);
     const now = await at(page);
-    check(P + "one write, no read of the client before it", count(calls, "add_note") === 1 && count(calls, "client") === 1, JSON.stringify(calls.map((c) => c.action)));
+    check(P + "one write; the client is read when the form opens, not before the write", count(calls, "add_note") === 1 && count(calls, "client") === 2 && reads === 2, JSON.stringify(calls.map((c) => c.action)));
     check(P + "the form is closed, its history step gone, the client on screen", now.id === A && now.ov === "card" && now.hash === "#" + A && now.tab === before.tab && !now.edit, JSON.stringify(now));
     check(P + "Saved. is said, nothing stays", (await said(page)) === "Saved." && !(await page.$("#toast-stay")));
     check(P + "the note is on the page", (await page.textContent("#drawer .timeline")).includes("Zz quick note"));
@@ -442,7 +444,7 @@ module.exports = async (run, browser) => {
     await page.click(SAVE); await page.waitForFunction(() => !S.edit && !S.busy); await calm(page);
     check(P + "a contact of another kind neither", contactsOf(A, "Zz other kind") === 2, String(contactsOf(A, "Zz other kind")));
     // the look fails too
-    let down = true; st.on = (b) => (down && ["add_note", "client"].includes(b.action) ? { cut: b.action === "client" ? "before" : "after" } : null);
+    let down = true, tried = false; st.on = (b) => { if (b.action === "add_note" && down) { tried = true; return { cut: "after" }; } return down && tried && b.action === "client" ? { cut: "before" } : null; };
     await note(page, "Zz all down"); await page.waitForSelector("#drawer .form-err");
     const w = count(calls, "add_note");
     await page.click(SAVE); await page.waitForFunction(() => !S.busy); await calm(page);
@@ -451,8 +453,7 @@ module.exports = async (run, browser) => {
     check(P + "the third Save finds it", notesOf(A, "Zz all down") === 1 && (await said(page)) === "It was already saved.", notesOf(A, "Zz all down") + " " + (await said(page)));
     // a refusal is not a lost answer: no look first
     n = 0; st.on = (b) => (b.action === "add_note" && !n++ ? { answer: [409, { error: "Write the note first." }] } : null);
-    const r = count(calls, "client");
-    await note(page, "Zz refused once"); await page.waitForSelector("#drawer .form-err"); await page.click(SAVE); await page.waitForFunction(() => !S.edit && !S.busy);
+    await note(page, "Zz refused once"); await page.waitForSelector("#drawer .form-err"); const r = count(calls, "client"); await page.click(SAVE); await page.waitForFunction(() => !S.edit && !S.busy);
     check(P + "after a plain refusal Save writes at once", count(calls, "client") === r && notesOf(A, "Zz refused once") === 1);
     // cancelled after the lost answer, typed again
     n = 0; st.on = (b) => (b.action === "add_note" && !n++ ? { cut: "after" } : b.action === "client" && b.id === A && n === 1 && hush ? { cut: "before" } : null);
@@ -469,9 +470,10 @@ module.exports = async (run, browser) => {
     for (const [cut, want] of [["after", "Saved: " + A + "."], ["before", "Not saved for " + A + ": the client's page was closed first."]]) {
       await go(page, A);
       const g = gate(); let n = 0, m = 0;
-      st.on = (b) => (b.action === "add_note" && !n++ ? { cut } : b.action === "client" && b.id === A && !m++ ? { hold: g.p } : null);
-      const w = count(calls, "add_note"), r = count(calls, "client");
+      st.on = (b) => (b.action === "add_note" && !n++ ? { cut } : b.action === "client" && b.id === A && n && !m++ ? { hold: g.p } : null);
+      const w = count(calls, "add_note");
       await note(page, "Zz left, " + cut); await page.waitForSelector("#drawer .form-err");
+      const r = count(calls, "client");
       await page.click(SAVE); await sent(page, calls, "client", r + 1); await leave(page);
       const list = await at(page);
       g.open(); await calm(page);
@@ -630,13 +632,14 @@ module.exports = async (run, browser) => {
     await go(page, A);
     lose(st, "add_note", "after");
     await note(page, "Zz beside it"); await errAt(page);
+    const had = mock.CONTACTS.length;
     await page.click('#drawer [data-act="ct-remove"]'); await yes(page); await idle(page); await calm(page);
-    check(P + "the note's form and text stay", (await page.inputValue("#note-text")) === "Zz beside it" && !mock.CONTACTS.some((x) => x.id === 7002));
+    check(P + "the note's form and text stay", (await page.inputValue("#note-text")) === "Zz beside it" && mock.CONTACTS.length === had - 1);
     await page.click(SAVE); await idle(page); await calm(page);
     check(P + "Save again still looks first: one note", notesOf(A, "Zz beside it") === 1 && (await said(page)) === "It was already saved.", notesOf(A, "Zz beside it") + " " + (await said(page)));
     // an older quiet read, landing after the loss, does not settle it either (8)
     const g = gate(), s = gate(); let k = 0, m = 0;
-    st.on = (b) => (b.action === "client" && !k++ ? { hold: g.p } : b.action === "add_note" && !m++ ? { hold: s.p, cut: "after" } : null);
+    st.on = (b) => (b.action === "client" && !k++ ? { hold: g.p } : b.action === "add_note" && !m++ ? (mock.handle(b), { hold: s.p, answer: [500, { error: "Zz server." }] }) : null);
     await page.evaluate(() => { quietRefresh(); }); await page.waitForTimeout(60);
     // as if the read at the form's opening had not come: only the older one lands
     await page.evaluate(() => { window.__rc = refreshCard; refreshCard = () => {}; });
@@ -647,6 +650,15 @@ module.exports = async (run, browser) => {
     check(P + "an older read does not settle a lost save: it is looked for", notesOf(A, "Zz older read") === 1 && !!(await page.$(".kit-confirm")), String(notesOf(A, "Zz older read")));
     if (await page.$(".kit-confirm")) await page.click(".kit-confirm [data-kit-cancel]");
     await idle(page);
+    // the connection comes back, the page is read again: words typed again are the same note, a second call is a second call
+    const calls = () => mock.CONTACTS.filter((x) => x.client_id === A && x.channel === "whatsapp" && !x.note).length, before = calls();
+    for (const [action, fill] of [["add_note", (p) => note(p, "Zz back online")], ["contact_add", (p) => contact(p, "", "whatsapp")]]) {
+      lose(st, action, "after");
+      await fill(page); await errAt(page); await page.click("#drawer form.editor .btn.subtle"); await page.waitForFunction(() => !S.edit && !S.popping);
+      await page.evaluate(() => call("ping").catch(() => {})); await calm(page);
+      await fill(page); await idle(page); await calm(page);
+    }
+    check(P + "back online: the same words are one note, a second call is logged", notesOf(A, "Zz back online") === 1 && calls() === before + 2, notesOf(A, "Zz back online") + " " + (calls() - before));
     await ctx.close();
   });
   await run("answers: a changed text after a lost save", async () => {
@@ -812,7 +824,7 @@ module.exports = async (run, browser) => {
     st.on = (b) => (b.action === "telegram_reject" ? { answer: [409, { error: "Zz." }] } : null);
     for (let i = 0; i < 3; i++) { await page.evaluate(() => act("telegram_reject", { chat: 1 }, "x")); await page.waitForFunction(() => !S.busy); }
     check(P + "the same line is there once", (await page.$$("#toast-stay p")).length === 1, String((await page.$$("#toast-stay p")).length));
-    await page.evaluate(() => { for (const id of ["DLD-0003", "DLD-0004", "DLD-0005"]) toastStay(notSaved(id, Object.assign(new Error(tr("This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.")), { status: 409 }))); toast("Zz passing"); });
+    await page.evaluate(() => { for (const id of ["DLD-0003", "DLD-0004", "DLD-0005"]) toastStay(notSaved(id, Object.assign(new Error(tr("This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.")), { status: 409 }))); toast("Zz passing"); }); await calm(page);
     const r = await page.evaluate(() => { const b = (s) => { const n = document.querySelector(s); if (!n) return null; const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
       return { stay: b("#toast-stay"), back: b("#card-back"), bar: b("#drawer .drawer-foot"), toast: b("#toast"), w: innerWidth, h: innerHeight, sw: document.documentElement.scrollWidth }; });
     const off = (a, b) => !b || a[2] <= b[0] || a[0] >= b[2] || a[3] <= b[1] || a[1] >= b[3];

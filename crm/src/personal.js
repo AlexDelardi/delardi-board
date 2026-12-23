@@ -362,14 +362,21 @@ function daysUntil(d) {
 function soonText(n) {
   return n === 0 ? tr("today") : n === 1 ? tr("tomorrow") : n !== null && n <= 60 ? tr("in {n} days", { n }) : "";
 }
-function startPersonal(group, data) {
+// What a group's form opens with, and what lies under it when newer data comes (app.js, takeFresh).
+LOADED.personal = (e, data) => {
   const p = personalOf(data);
-  if (group === "sizes") startEdit({ kind: "personal", group, rings: (p.ring_sizes || []).map(Number), other: "", wrist: p.wrist_cm != null ? numText(p.wrist_cm) : "",
-    neck: p.necklace_cm != null ? String(p.necklace_cm) : "", note: p.sizes_note || "" });
-  else if (group === "prefs") startEdit({ kind: "personal", group, metals: (p.metals || []).slice(), stones: (p.stones || []).slice(), styles: (p.styles || []).slice(),
-    fav: p.fav_brands || "", dislikes: p.dislikes || "", note: p.prefs_note || "" });
-  else if (group === "address") startEdit({ kind: "personal", group, text: p.address || "" });
-  else startEdit({ kind: "personal", group, text: p.about || "" });
+  if (e.group === "sizes") return { rings: (p.ring_sizes || []).map(Number), wrist: p.wrist_cm != null ? numText(p.wrist_cm) : "",
+    neck: p.necklace_cm != null ? String(Number(p.necklace_cm)) : "", note: p.sizes_note || "" };
+  if (e.group === "prefs") return { metals: (p.metals || []).slice(), stones: (p.stones || []).slice(), styles: (p.styles || []).slice(),
+    fav: p.fav_brands || "", dislikes: p.dislikes || "", note: p.prefs_note || "" };
+  return { text: (e.group === "address" ? p.address : p.about) || "" };
+};
+UNDER.personal = (e, k, v) => (e.group === "sizes" ? { rings: ["Ring size", (v || []).map ? [].concat(v).map(numText).join(" · ") : v], wrist: ["Wrist, cm", v], neck: ["Necklace length", v], note: ["Note", v] }
+  : e.group === "prefs" ? { metals: ["Metal", pickLabels(METALS, v).join(", ")], stones: ["Stones", pickLabels(STONES, v).join(", ")], styles: ["Style", pickLabels(STYLES, v).join(", ")],
+    fav: ["Favourite brands and collections", v], dislikes: ["Dislikes", v], note: ["Note", v] }
+  : { text: [e.group === "address" ? "Address" : "About the client", v] })[k];
+function startPersonal(group, data) {
+  startEdit({ kind: "personal", group, ...(group === "sizes" ? { other: "" } : {}), ...LOADED.personal({ group }, data) });
 }
 function personalFormFor(c) {
   const e = S.edit;
@@ -389,16 +396,19 @@ function sizesForm(e) {
   const neck = el("select", { id: "ps-neck", onchange: (ev) => { e.neck = ev.target.value; } },
     [el("option", { value: "", text: "—" })].concat(neckOpts.map((n) => el("option", { value: String(n), text: tr("{n} cm", { n }) }))));
   neck.value = e.neck || "";
+  // Typed sizes, with a point or a comma for the half: "12,5 23" or "12.5, 23".
+  const read = () => {
+    const typed = String(e.other || "").match(/\d+(?:[.,]\d)?/g) || [];
+    return { rings: [...new Set(e.rings.concat(typed.map((x) => Number(x.replace(",", ".")))))].sort((a, b) => a - b),
+      wrist: blank(e.wrist) ? null : Number(String(e.wrist).replace(",", ".")) };
+  };
   const submit = (ev) => {
     ev.preventDefault();
-    // Typed sizes, with a point or a comma for the half: "12,5 23" or "12.5, 23".
-    const typed = String(e.other || "").match(/\d+(?:[.,]\d)?/g) || [];
-    const rings = [...new Set(e.rings.concat(typed.map((x) => Number(x.replace(",", ".")))))].sort((a, b) => a - b);
+    const { rings, wrist } = read();
     if (rings.some((r) => !Number.isFinite(r) || r < 12 || r > 25 || r * 2 !== Math.round(r * 2))) { formFail(tr("Ring sizes run from 12 to 25, in halves."), ringsAt(e)); return; }
     if (rings.length > 6) { formFail(tr("Choose up to six ring sizes."), ringsAt(e)); return; }
-    const wrist = blank(e.wrist) ? null : Number(String(e.wrist).replace(",", "."));
     if (wrist !== null && (!Number.isFinite(wrist) || wrist < 12 || wrist > 25)) { formFail(tr("A wrist is 12 to 25 cm."), "ps-wrist"); return; }
-    act("personal_set", { group: "sizes", values: { ring_sizes: rings, wrist_cm: wrist, necklace_cm: blank(e.neck) ? null : Number(e.neck), note: e.note } }, tr("Saved."));
+    act("personal_set", () => { const s = read(); return { group: "sizes", values: { ring_sizes: s.rings, wrist_cm: s.wrist, necklace_cm: blank(e.neck) ? null : Number(e.neck), note: e.note } }; }, tr("Saved."));
   };
   return el("form", { class: "editor p-form", "data-form": "sizes", onsubmit: submit }, [
     el("fieldset", { id: "ps-rings" }, [el("legend", { text: tr("Ring size — tap every size that fits") }),
@@ -427,7 +437,7 @@ function prefsForm(c, e) {
     oninput: (ev) => { e.fav = ev.target.value; } });
   const q = c.brand_preference_raw;
   return el("form", { class: "editor p-form", "data-form": "prefs", onsubmit: (ev) => { ev.preventDefault();
-    act("personal_set", { group: "prefs", values: { metals: e.metals, stones: e.stones, styles: e.styles, fav_brands: e.fav, dislikes: e.dislikes, note: e.note } }, tr("Saved.")); } }, [
+    act("personal_set", () => ({ group: "prefs", values: { metals: e.metals, stones: e.stones, styles: e.styles, fav_brands: e.fav, dislikes: e.dislikes, note: e.note } }), tr("Saved.")); } }, [
     group(tr("Metal"), "pp-metal", METALS, e.metals),
     group(tr("Stones"), "pp-stone", STONES, e.stones),
     group(tr("Style"), "pp-style", STYLES, e.styles),
@@ -446,7 +456,7 @@ function prefsForm(c, e) {
 function textForm(e) {
   const addr = e.group === "address";
   return el("form", { class: "editor p-form", "data-form": e.group, onsubmit: (ev) => { ev.preventDefault();
-    act("personal_set", { group: e.group, values: addr ? { address: e.text } : { about: e.text } }, tr("Saved.")); } }, [
+    act("personal_set", () => ({ group: e.group, values: addr ? { address: e.text } : { about: e.text } }), tr("Saved.")); } }, [
     el("label", { for: "pt-text", class: "lbl", text: tr(addr ? "Address" : "About the client") }),
     el("textarea", { id: "pt-text", rows: addr ? "3" : "6", maxlength: addr ? "500" : "2000", value: e.text || "",
       placeholder: tr(addr ? "For deliveries, gifts and invitations" : "What the team should know: family, interests, how they like to be served…"),

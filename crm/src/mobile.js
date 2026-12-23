@@ -187,12 +187,12 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
 
-// Everything the screen shows, fetched again; the open card too unless a form
-// is open on it.
+// Everything the screen shows, fetched again; the open card too (under an open
+// form: takeFresh in app.js).
 async function quietRefresh() {
   if (S.locked || !S.session) return;
   refreshBehind();
-  if (S.cardId && !S.edit && !S.busy) refreshCard();          // app.js: an answer older than a save is dropped there
+  if (S.cardId && !S.busy) refreshCard();          // app.js: an answer older than a save is dropped there
 }
 
 // No connection: the page says so, rather than passing old figures off as
