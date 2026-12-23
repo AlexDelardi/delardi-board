@@ -15,23 +15,30 @@ python3 build.py        # writes ../index.html
 `app.js`, and drops the modules in, in this order, just before the
 `/* ---- init */` marker in `app.js`:
 
-| File | What is in it |
-|---|---|
-| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`), `el()`, `toast()`, `modal()` (a sheet; yes / no questions are the kit's `kitConfirm`), routes and `go()`, the hand-over to the home page's sign-in, the idle lock, the header and the TRAINING band, and the init block at the end |
-| `sale.js` | the sale screen: search and scan, the lines, discounts, sellers, the total; suspended sales (Suspend, the "Suspended (n)" list, Resume, Cancel, the "another sale is suspended" pop-up) |
-| `pay.js` | the payment screen, the review before Post (`#/review`), posting, and the receipt |
-| `outcome.js` | the posting outcome (U1-1 step A): the frozen attempt, the three outcomes, Check Tickets and Compare, the hand-off and open cases |
-| `crmshim.js` | the CRM session (crm-api `unlock` with the same passcode) and the free names `crm/src/addclient.js` needs |
-| `../../crm/src/addclient.js` | the CRM's own add-client form, **unchanged** |
-| `client.js` | the client on a sale: the slot, the search and the client panel |
-| `tickets.js` | the ticket list, one ticket, its receipt, and void |
-| `admin.js` | `#/admin`: Training / Live, the go-live date, clearing test sales |
+| File | What is in it | Its styles | Its checks |
+|---|---|---|---|
+| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`), `el()`, `toast()`, `modal()`, `frame()`, `screenBox()`, `errorPanel()`, routes and `go()`, the hand-over to the home page's sign-in, the idle lock, the header and the TRAINING band, and the init block at the end | `css/base.css` | `qa/shell.js` |
+| `sale.js` | the sale screen: search and scan, the lines, discounts, sellers, Set total, the total | `css/sale.css` | `qa/sale.js` |
+| `drafts.js` | the suspended sales: Suspend, the "Suspended (n)" list, Resume, Cancel | `css/panels.css` | `qa/clients.js` |
+| `pay.js` | the payment screen, the review before Post (`#/review`), posting, and the receipt | `css/pay.css`, `css/receipt.css` (paper too) | `qa/pay.js` |
+| `outcome.js` | the posting outcome (U1-1 step A), the rules: the frozen attempt, the three outcomes, Check Tickets and Compare, the hand-off and open cases | – | `qa/outcome.js` |
+| `outcome-view.js` | the posting outcome, its words and its drawing: the box beside the total, the bands, the comparison | `css/outcome.css` | `qa/outcome.js` |
+| `crmshim.js` | the CRM session (crm-api `unlock` with the same passcode) and the free names `crm/src/addclient.js` needs | – | `qa/clients.js` |
+| `../../crm/src/addclient.js` | the CRM's own add-client form, **unchanged** | `css/panels.css` | `qa/clients.js` |
+| `slot.js` | the client on the sale: the slot on the sale and the payment | `css/sale.css` | `qa/clients.js` |
+| `client.js` | the search and the client panel, the new client held with the sale | `css/panels.css` | `qa/clients.js` |
+| `tickets.js` | the ticket list, one ticket, its receipt, and void | `css/tickets.css` | `qa/tickets.js` |
+| `admin.js` | `#/admin`: Training / Live, the go-live date, clearing test sales | `css/admin.css` | `qa/admin.js` |
+
+The words of a screen stand in its own file (`Object.assign(RU, …)`); the same English key in two files must have the same
+Russian, because the later file wins. The styles go in at the `/*__TOOL_CSS__*/` marker of `template.html`, after the kit, in
+the order of `STYLES` in `build.py` (base first); each file holds its own screen's rules, the narrow widths included.
 
 The shared UI kit is inlined too: `build.py` puts `ui/kit.css` where
-`template.html` has the `/*__KIT_CSS__*/` marker (the template keeps only the
-till's own layout rules). The kit's scripts come first in the list of modules
-(`ui/hub.js`, the tool list from `ui/registry.json`, `dialog.js`, `confirm.js`, `undo.js`,
-`unsaved.js`, `shell.js`, `season.js`), so they too land just before the init marker,
+`template.html` has the `/*__KIT_CSS__*/` marker. The page is on the v4 look
+(`class="v4"` on `<html>`): frames, tables and the folding table (`ui/fold.js`, `kitFold`) are the kit's. The kit's scripts come first in the list of modules
+(`ui/hub.js`, the tool list from `ui/registry.json`, `layer.js`, `dialog.js`, `confirm.js`, `undo.js`,
+`unsaved.js`, `back.js`, `shell.js`, `fold.js`, `season.js`), so they too land just before the init marker,
 after `app.js`'s own top-level code. `app.js` may call kit
 functions (`kitHeader`, `kitMenuClose`) only from functions
 that run at or after boot, never at its top level. There is
@@ -48,6 +55,13 @@ The brand marks (`brand/`) are substituted as data URIs.
 - **Idle lock:** on a touch device, 15 minutes without a touch sends the
   page to the home page's sign-in. The sale on screen is kept in the tab; the token is dropped.
 - **TRAINING** shows on every screen while the till is in training.
+- **What opens over the page** (the sheets of `modal()`: Suspended sales, Set the total, Already on file, Close the case;
+  the client panel; the new-client form) stands on the kit's one controller (`ui/layer.js`, `kitLayer`): the focus goes in,
+  stays in and comes back to what opened it, the page behind is inert, Escape and the scrim close it. Set the total asks
+  before a changed amount is thrown away. Lock closes all of them without asking. A sheet that a late answer opens under
+  Help or a question waits there until that is closed. `modal()` with the id of an open sheet draws it afresh in place;
+  close one with its `close()` or `closeModal(id)`, never by taking it out of the page.
+- **Notices** (`toast(text)`) go after 3 seconds. An error (`toast(text, true)`) stays until its ✕, the next notice or Lock.
 - **Leaving the till:** the Tools switcher and the wordmark ask "Leave the till?"
   («Уйти из кассы?») when the sale on screen has lines — Leave / Stay. With no
   lines they just go. While locked, `#app` is `inert`.
@@ -73,7 +87,7 @@ The brand marks (`brand/`) are substituted as data URIs.
   English. `serverText()` (`app.js`) gives the Russian sentence, with the serial,
   number, price or name kept; in English the sentence shows as sent. It is display
   only: `e.raw` stays as sent and decides Posted / Refused / Unknown. A new refusal
-  needs its Russian there: `qa/test.js` ("refusals …") reads every refusal from
+  needs its Russian there: `qa/outcome.js` ("refusals …") reads every refusal from
   `api/index.ts`, `db/functions/pos_*.sql` and `crm_client_add.sql` and fails when
   one has none.
 - **Tickets:** from 901 px a table that always fits its box (the names wrap, the net
@@ -260,8 +274,14 @@ The brand marks (`brand/`) are substituted as data URIs.
 ```
 cd registry/src
 python3 build.py && node qa/test.js
+node qa/test.js pay outcome            # one screen or several: shell, sale, pay, outcome, tickets, admin, clients
+ONLY="set total" node qa/test.js       # only the groups whose name holds these words
 SHOTS=/some/folder node qa/test.js     # also saves screenshots there
 ```
+
+Each screen's checks are in their own file (the table above); what they share is `qa/lib.js`. `qa/states.js` names the
+screens and panels that take a few steps to reach, on invented data; the v4 suite (`TOOLS=registry node qa/v4-shell.cjs`,
+from the repository root) goes through them at every width.
 
 `qa/mock.js` is an in-memory stand-in for `sales-api` that follows
 `api/README.md` (actions, shapes, 400/401/403/404/409 with `{error}`), and a
