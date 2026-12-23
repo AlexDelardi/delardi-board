@@ -25,7 +25,6 @@ const MAX_PAYMENTS = 10;
    English. Anything missing from the table simply shows in English. */
 const RU = {
   // shell
-  "Sales": "Продажи",
   "Leave the till?": "Уйти из кассы?",
   "The sale on screen will be lost.": "Продажа на экране будет потеряна.",
   "Leave": "Уйти",
@@ -36,8 +35,7 @@ const RU = {
   "Admin": "Управление",
   "The sale in progress is kept: {n}.": "Текущая продажа сохранена: {n}.",
   "TRAINING": "ОБУЧЕНИЕ",
-  "practice mode: nothing posted here is a real sale": "тренировочный режим: продажи здесь не настоящие",
-  "Loading the till…": "Загружаем кассу…",
+  "practice mode: nothing posted here is a real sale": "продажи здесь не настоящие",
   // server messages
   "This account does not have access to Sales.": "У этой учётной записи нет доступа к продажам.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
@@ -57,7 +55,6 @@ const RU = {
   "Request failed ({n})": "Ошибка запроса ({n})",
   // client slot (client.js)
   "Client": "Клиент",
-  "Walk-in": "Без карты клиента",
   // dialogs
   "Cancel": "Отмена",
   "Close": "Закрыть",
@@ -257,14 +254,12 @@ function readAmount(s) {
   if (!d) return { value: null, invalid: true };
   return { value: Number(d.length > 14 ? d.slice(0, 14) : d), invalid: false };   // numeric(14,0)
 }
-// The amount, or null when empty or invalid.
-function parseAmount(s) { const r = readAmount(s); return r.invalid ? null : r.value; }
 // A field whose text was not accepted is marked (red border, aria-invalid).
 function markInvalid(input, bad) {
   if (!input) return;
   if (bad) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
 }
-// Dates on screens: "16 Nov 2026" / "16 ноя 2026"; on receipts and exports: "16.11.2026".
+// Dates on screens: "16 Nov 2026" / "16 ноя 2026" (the receipt's own date comes with its text, from the service).
 // Always the boutique's day (Tashkent). Month names come from fixed lists, not from
 // Intl, whose Russian short months carry a trailing dot.
 const MONTHS = {
@@ -284,23 +279,53 @@ function fmtDate(iso) {
   if (!t) return "—";
   return t.d + " " + MONTHS[LANG === "ru" ? "ru" : "en"][t.m - 1] + " " + t.y;
 }
-function fmtDateNum(iso) {
-  const t = tashkentDay(iso);
-  if (!t) return "—";
-  return String(t.d).padStart(2, "0") + "." + String(t.m).padStart(2, "0") + "." + t.y;
-}
 // "14:05" in Tashkent time, so it agrees with fmtDate around midnight
 function fmtTime(iso) {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
-function toast(msg) {
+// A notice goes by itself after 3 seconds. An error (isErr) stays until it is closed (its button), until the next notice
+// takes its place, or until the page is locked.
+const TOAST_MS = 3000;
+function toast(msg, isErr) {
   const t = $("#toast");
-  t.textContent = msg;
+  t.replaceChildren(el("span", { class: "toast-text", text: msg }), ...(isErr ? [toastClose()] : []));
+  t.classList.toggle("err", !!isErr);
   t.classList.add("show");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove("show"), 4200);
+  if (!isErr) toast._t = setTimeout(hideToast, TOAST_MS);
+}
+function toastClose() {
+  let from = null;                                 // what had the focus before the button: it gets it back
+  return el("button", { type: "button", class: "toast-x", "aria-label": tr("Close"), onfocus: (e) => { from = e.relatedTarget; },
+    onclick: (e) => { const held = document.activeElement === e.currentTarget; hideToast(); if (held) kitLayerRefocus(from, from && from.id); } },
+    el("span", { "aria-hidden": "true", html: '<svg viewBox="0 0 20 20" width="20" height="20"><path d="m5 5 10 10M15 5 5 15"/></svg>' }));
+}
+function hideToast() {
+  const t = $("#toast"), x = $(".toast-x", t);
+  clearTimeout(toast._t);
+  t.classList.remove("show");
+  if (x) x.remove();                               // faded out, not taken out of the page: nothing in it may take the focus
+}
+/* The page of a screen (guideline v4): frames on white.
+   screenBox(id, wide, ...kids) is the <section> of a screen: wide (true) takes the whole window, 24 px at each side;
+   otherwise at most 1040 px. frame(title, opts, ...kids) is one frame in it: opts = { id, class, level (the heading's
+   tag, h2), aside (what stands at the right of the heading) }; no title: no heading.
+   errorPanel(title, text, extra) stands across the top of a screen: what failed, why, and what follows from it or the way
+   on (extra: nodes under the text, or { id, class, kids }). It is an alert: say it once, when it appears. */
+function screenBox(id, wide, ...kids) {
+  return el("section", { class: "screen" + (wide ? " wide" : ""), id }, kids);
+}
+function frame(title, opts, ...kids) {
+  const o = opts || {}, h = blank(title) ? null : el(o.level || "h2", { class: "h2", text: title });
+  return el("section", { class: "frame" + (o.class ? " " + o.class : ""), id: o.id },
+    h && o.aside ? el("div", { class: "phead" }, h, el("div", { class: "aside" }, o.aside)) : h, kids);
+}
+function errorPanel(title, text, extra) {
+  const o = extra && !Array.isArray(extra) && !(extra instanceof Node) ? extra : { kids: extra };
+  return el("div", { class: "err-panel" + (o.class ? " " + o.class : ""), role: "alert", id: o.id },
+    el("p", { class: "err-h", text: title }), blank(text) ? null : el("p", { class: "err-t", text }), o.kids);
 }
 function sstore(key, val) {
   try {
@@ -389,25 +414,58 @@ function syncMode(mode) {
 }
 
 /* ----------------------------------------------------------------- dialogs
-   modal(id, title, body, foot): a sheet over the page (not inside #app, so a
-   redraw of the page leaves it open). A yes / no question is the kit's kitConfirm()
-   (ui/confirm.js). */
+   modal(id, title, body, foot, cls, ask) → { host, close, leave }: a sheet over the page (not inside #app, so a
+   redraw of the page leaves it open). It stands on the kit's controller (ui/layer.js kitLayer): the focus goes in, stays
+   in, and goes back to what opened it; Escape, the scrim and its close button leave it. ask (optional) is asked first: a
+   Promise of true / false. close() never asks (after a save). Lock closes every sheet without asking.
+   Called again with the id of an open sheet, it draws that sheet afresh and keeps it (and the focus) where it was.
+   closeModal(id) closes one from elsewhere. Never take a sheet out of the page by hand: the kit would not know.
+   A yes / no question is the kit's kitConfirm() (ui/confirm.js). */
+const modals = new Map();                          // id → the open sheet
+function closeModal(id) { const m = modals.get(id); if (m) m.close(); }
+// Draws what stands inside host afresh; the control that had the focus gets it back (by its id, its data-id, or a radio button's name and value), with its
+// caret; when it is gone, box does (the sheet itself), so the keyboard is never left outside.
+function drawInside(host, draw, box) {
+  const at = document.activeElement, held = at && at !== host && host.contains(at);
+  const by = (k) => "[" + k + '="' + CSS.escape(at.getAttribute(k)) + '"]';
+  const sel = !held ? null : at.id ? "#" + CSS.escape(at.id) : at.hasAttribute("data-id") ? by("data-id") : at.type === "radio" ? by("name") + by("value") : null;
+  let caret = null;
+  if (held) { try { caret = at.selectionStart; } catch (e) { /* not a text field */ } }
+  draw();
+  if (!held || host.contains(document.activeElement)) return;
+  const n = sel && host.querySelector(sel);
+  if (n) n.focus();
+  if (!n || document.activeElement !== n) { const b = box ? box() : host; if (!b.hasAttribute("tabindex")) b.tabIndex = -1; b.focus(); }
+  else if (typeof caret === "number") { try { n.setSelectionRange(caret, caret); } catch (e) { /* ignore */ } }
+}
 function modal(id, title, body, foot, cls, ask) {
-  const old = document.getElementById(id);
-  if (old) old.remove();
-  const close = () => { const h = document.getElementById(id); if (h) h.remove(); };
-  // ask (optional): the scrim and the close button ask it first (a Promise of true / false)
-  const leave = () => { Promise.resolve(ask ? ask() : true).then((ok) => { if (ok) close(); }); };
-  const host = el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") },
-    el("div", { class: "modal-scrim", onclick: leave }),
-    el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title" },
-      el("div", { class: "modal-head" },
-        el("h3", { id: id + "-title", text: title }),
-        el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: leave, text: "×" })),
-      el("div", { class: "modal-body" }, body),
-      foot ? el("div", { class: "modal-foot" }, foot) : null));
-  document.body.appendChild(host);
-  return { host, close, leave };
+  const inside = [
+    el("div", { class: "modal-head" },
+      el("h3", { id: id + "-title", text: title }),
+      el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: () => closing(), text: "×" })),
+    el("div", { class: "modal-body" }, body),
+    foot ? el("div", { class: "modal-foot" }, foot) : null].filter(Boolean);
+  const closing = () => { const m = modals.get(id); if (m) m.leave(); };
+  const open = modals.get(id);
+  if (open && open.host.isConnected) {
+    open.ask = ask;
+    drawInside(open.box, () => open.box.replaceChildren(...inside));
+    return open;
+  }
+  const scrim = el("div", { class: "modal-scrim" });
+  const box = el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title" }, inside);
+  const m = { box, ask, host: el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") }, scrim, box) };
+  document.body.appendChild(m.host);
+  modals.set(id, m);
+  // The focus goes to the sheet itself: its title is read, and no keyboard opens on an iPad; a field that should have it is
+  // given it by the caller. A sheet that a late answer opens under an open question or Help waits there, shut, and takes
+  // its place on the controller once that is closed.
+  let layer = null;
+  const gone = () => { if (modals.get(id) === m) modals.delete(id); };
+  m.close = () => { if (layer) layer.close(); else { m.host.remove(); gone(); } };
+  m.leave = () => (layer ? layer.leave("page") : m.close());
+  kitDlgAfter(() => { if (m.host.isConnected) layer = kitLayer(m.host, { inside: box, focus: box, scrim, canClose: () => (m.ask ? m.ask() : true), onClose: gone }); });
+  return m;
 }
 
 /* ------------------------------------------------------------------ routes
@@ -546,13 +604,16 @@ function lockDown() {
   S.locked = true;
   S.search.open = false;
   payMenuOpen = false;                             // pay.js: the Card menu is shut after the unlock
-  // The kit's menu (ui/shell.js) is closed and taken out of the page before anything is redrawn.
+  // The kit's menu (ui/shell.js) is closed and taken out of the page before anything is redrawn, and with it, without
+  // asking, everything that is open on the kit's layer: the sheets, the client panel, the new-client form. They stand on
+  // <body>, outside the gated #app: nothing the seller typed or looked up stays on screen. The two after it drop what the
+  // panel and the form hold (S.cp, S.add, the search timer) when nothing of them was open.
   kitMenuClose();
-  // Client data lives in overlays on <body>, outside the gated #app: close them, so nothing the
-  // seller typed or looked up stays on screen.
-  if (typeof closeAddClient === "function") closeAddClient(true);
-  if (typeof closeClientPanel === "function") closeClientPanel();      // clears the search timer and S.cp
+  closeAddClient(true);
+  closeClientPanel();
+  modals.forEach((m) => m.close());                // one that still waited under an open question (modal)
   document.querySelectorAll("#addwrap, .modal-wrap, .panel-wrap").forEach((n) => n.remove());
+  hideToast(); $("#toast").textContent = "";       // an error stays until it is closed: it may name a client
   renderGate();
 }
 // The person pressed Lock: the hand-over to the home page carries no place (the idle lock and a 401 keep it).
@@ -590,6 +651,7 @@ async function loadReference() {
 }
 
 /* -------------------------------------------------------------------- init */
+let shownScreen = null;
 function renderAll() {
   const app = $("#app");
   document.documentElement.lang = LANG;
@@ -597,9 +659,13 @@ function renderAll() {
   if (S.locked && !S.ref) return;                  // nothing behind the gate before a passcode
   const r = route();
   app.innerHTML = "";
-  if (!S.locked && !kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
+  if (!S.locked && !kitLayerOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   const main = el("main", { id: "main" });
   app.append(renderHeader(), main);
+  // another screen starts at its top (a long sale left half-way down opened the review half-way down); back from a
+  // ticket the list stays where it was
+  if (shownScreen && shownScreen !== r.name && !(shownScreen === "ticket" && r.name === "tickets")) window.scrollTo(0, 0);
+  shownScreen = r.name;
   ROUTES[r.name](main, r.arg);
 }
 function restoreSession() {
@@ -636,6 +702,7 @@ function restoreSession() {
   // one toast: the kept sale, and a refused sale that waits behind it (takeRefused), so neither overwrites the other
   const said = [kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : "",
     S.refusedWaiting ? tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.") : ""].filter(Boolean);
+  const waits = S.refusedWaiting;
   S.refusedWaiting = false;
-  if (said.length) toast(said.join(" "));
+  if (said.length) toast(said.join(" "), waits);   // a sale that is not on screen: said until it is closed
 })();

@@ -26,6 +26,9 @@
 -- after this step, so that the structure can be compared with the line of that time
 \set held_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/cat_held_01_counts_rollback.sql`
 \set held_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270102_cat_held_01_counts.sql db/migrations/archive/20270102_cat_held_01_counts.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+-- and so is the one after it (20270103_crm_01_two_letter_names)
+\set names_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/crm_two_letter_names_rollback.sql`
+\set names_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270103_crm_01_two_letter_names.sql db/migrations/archive/20270103_crm_01_two_letter_names.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 \ir fixtures/frozen_history.sql
 select set_config('zz.drift_q', :'drift_q', true) as a, set_config('zz.drift_before', :'drift_before', true) as b \gset zz_
@@ -537,7 +540,9 @@ begin
   assert pg_temp.zz_drift() = current_setting('zz.drift_built'), 'refused: nothing changed';
 end $$;
 
--- ---- the rollback file (here inside the transaction, its own begin and commit left out), the later step undone first
+-- ---- the rollback file (here inside the transaction, its own begin and commit left out), the later steps undone first
+:names_rollback
+;
 :held_rollback
 ;
 :rollback_body
@@ -582,10 +587,12 @@ do $$ begin
   assert pg_temp.zz_drift() = pg_temp.zz_sorted(current_setting('zz.drift_before')), 'rollback twice: the same structure';
 end $$;
 
--- ---- the migration again (and the later step after it): the built database, the rows untouched, the freeze back
+-- ---- the migration again (and the later steps after it): the built database, the rows untouched, the freeze back
 :migration_body
 ;
 :held_body
+;
+:names_body
 ;
 do $$
 begin

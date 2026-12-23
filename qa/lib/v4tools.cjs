@@ -38,21 +38,6 @@ const click = (sel) => (page) => page.evaluate((s) => { const n = document.query
 const wait = (sel) => (page) => page.waitForSelector(sel);
 const steps = (...fns) => async (page, m) => { for (const f of fns) await f(page, m); };
 
-// the till: a sale of two pieces, walk-in, on to the payment, the review and a refused post
-const scan = (code) => async (page) => {
-  const n = await page.locator('#lines .line').count();
-  await page.fill('#q', code);
-  await page.press('#q', 'Enter');
-  await page.waitForFunction((n) => document.querySelectorAll('#lines .line').length === n + 1, n);
-};
-const sale = steps(scan('2000000000031'), scan('2000000000048'), async (page) => { await page.selectOption('#seller', 'Zz Rep A.'); await page.click('#walk-in'); });
-const pay = steps(sale, click('#to-pay'), wait('#screen-pay'), click('#add-cash'), wait('.pay-row input.amt'), async (page) => {
-  await page.fill('.pay-row input.amt', '276 500 000');
-  await page.dispatchEvent('.pay-row input.amt', 'change');
-});
-const review = steps(pay, async (page) => { await page.click('#to-review'); }, wait('#screen-review'));
-const refused = steps(review, async (page, m) => { m.sellBehind('ZZ.00.30001'); await page.click('#post'); }, wait('#post-outcome.refused'));
-
 // Each state: name; kind (page: a screen with the shell's own checks; panel: something open over the page, only what is
 // inside `scope` is listed; menu; client; signedout; default page); how to reach it (hash, query, local: entries put in
 // localStorage, pass: the mock's person, prep: a change to the mock first, act: steps on the page); tab: the kit tab that must be current
@@ -66,6 +51,19 @@ const menu = (over) => Object.assign({ name: 'menu', kind: 'menu', scope: '#kit-
 // A state of inventory/src/qa/states.js by its name, with what this suite adds to it.
 const INVENTORY = require(path.join(ROOT, 'inventory/src/qa/states.js'));
 const inv = (name, more) => { const s = INVENTORY.find(x => x.name === name); if (!s) throw new Error('inventory/src/qa/states.js has no state ' + name); return Object.assign({ few: true }, s, more); };
+// The till's states (registry/src/qa/states.js): these by their names, or all that no earlier call took.
+const TILL = require(path.join(ROOT, 'registry/src/qa/states.js')).slice();
+const till = (names) => (names || TILL.map(s => s.name)).map((n) => { const i = TILL.findIndex(s => s.name === n); if (i < 0) throw new Error('registry/src/qa/states.js has no state ' + n); return Object.assign({}, TILL.splice(i, 1)[0], tillSet(n)); });
+// What the till's own assertions look at in a state (cashRegistry in V4.TOOL_SETS): the main action; what the panel over the review is about.
+const TILL_MAIN = { pay: '#to-review', 'pay-card': '#to-review', 'pay-empty': '#to-review', review: '#post', 'review-long': '#post', refused: '#back, #back-foot', 'refused-price': '#back, #back-foot', 'refused-other': '#post',
+  unknown: '#oc-check', 'unknown-train': '#oc-check', 'unknown-checked': '#oc-check', 'unknown-found': '#oc-match', receipt: '#new-sale', 'receipt-posted': '#new-sale', 'receipt-training': '#new-sale' };
+const TILL_REFUSED = { refused: 'stock', 'refused-price': 'price', 'refused-other': 'other', unknown: 'unknown', 'unknown-train': 'unknown', 'unknown-checked': 'unknown', 'unknown-found': 'unknown' };
+const onSale = (n) => n === 'sale' || n.startsWith('sale-') || n === 'case-open';
+// The search's open list lies over the bar, as it should, so the frames and the bar are not measured under it.
+function tillSet(n) {
+  const main = onSale(n) ? '#to-pay' : TILL_MAIN[n], set = [onSale(n) && n !== 'sale-search' && 'saleColumns', main && 'mainAction', TILL_REFUSED[n] && 'refusedPanel'].filter(Boolean);
+  return set.length ? { set: set.map(a => 'cashRegistry.' + a), till: { main, refused: TILL_REFUSED[n], inSight: onSale(n) || ['stock', 'price'].includes(TILL_REFUSED[n]) } } : {};
+}
 // Colibri with more lines than one page holds (100)
 const manyDiffs = (m) => { for (let k = m.diffs.length; k < 130; k++) { const p = m.pieces[k % 30], price = k % 4 > 0;
   m.diffs.push({ diff_id: 1000 + k, piece_id: p.piece_id, brand: p.brand, serial: 'ZZ-' + String(k).padStart(5, '0'), article: 'ZZ' + k, field: price ? 'price' : 'size', ours: price ? '1000000' : '52', colibri: price ? '2000000' : '53', raised_at: '2026-11-10T10:00:00Z', status: 'open' }); } };
@@ -79,15 +77,14 @@ const TOOLS = {
     api: { 'sales-api': (m, b) => m.handle(b), 'crm-api': (m, b) => m.crmHandle(b) },
     seed: (m, pass) => ({ session: Object.assign(session('sales_session', m.signIn(pass), ['rights']), { sales_crm_session: JSON.stringify(m.crmSignIn(pass)) }) }),
     ready: () => typeof S !== 'undefined' && !S.locked && !!S.ref && !!document.querySelector('main [id^=screen-]') && !document.querySelector('main [aria-busy=true]'),
+    setExp: (st) => ({ cashRegistry: st.till }),
     states: [
-      { name: 'sale', here: '#lines .line', hash: '#/sale', tab: '#/sale', act: sale },
-      { name: 'pay', here: '#screen-pay .pay-row', hash: '#/sale', tab: '#/sale', act: pay },
-      { name: 'review', here: '#screen-review .rv-layout', hash: '#/sale', tab: '#/sale', act: review },
-      { name: 'refused', here: '#post-outcome.refused', hash: '#/sale', tab: '#/sale', act: refused },
-      { name: 'receipt', here: '#screen-receipt .receipt', hash: '#/receipt/30000000-0000-4000-8000-000000000003', tab: '#/sale', act: wait('#screen-receipt .receipt') },
-      { name: 'tickets', here: '.tk-scroll tbody tr, .tk-row', hash: '#/tickets', tab: '#/tickets', act: wait('.tk-scroll tbody tr, .tk-row') },
+      ...till(['sale', 'pay', 'review', 'refused']),
+      Object.assign({ name: 'receipt', here: '#screen-receipt .receipt', hash: '#/receipt/30000000-0000-4000-8000-000000000003', tab: '#/sale', act: wait('#screen-receipt .receipt') }, tillSet('receipt')),
+      { name: 'tickets', here: '#tk-list .tk-row', tables: 1, hash: '#/tickets', tab: '#/tickets', act: wait('#tk-list .tk-row') },
       { name: 'ticket', here: '#screen-ticket .tl-row', hash: '#/ticket/30000000-0000-4000-8000-000000000004', tab: '#/tickets', act: wait('#screen-ticket h1, #screen-ticket .title') },
       { name: 'admin', here: '#screen-admin > *', hash: '#/admin', tab: '#/admin', act: wait('#screen-admin') },
+      ...till(),
       menu({ here: '#screen-sale #q', hash: '#/sale' })] },
   inventory: { title: 'Inventory', step: 'V2', kitTabs: true, tabCount: '\\s*\\d+$', pass: 'demo',
     api: { 'stock-api': (m, b) => m.handle(b) },
@@ -260,8 +257,8 @@ async function open(browser, { tool: id, state, lang, w, h, transform, init }) {
         if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors, body: 'ok' });
         if (api) {
           const [status, data] = api(mock, JSON.parse(q.postData() || '{}'));
-          // the refused post is the one answer of 409 that a state asks for
-          if (status >= 400 && !(st.name === 'refused' && status === 409)) errors.push(u.slice(FN.length) + ' answers ' + status + ': ' + JSON.stringify(data));
+          // a refused post is the one answer of 409 that a state asks for
+          if (status >= 400 && !(st.refuses && status === 409)) errors.push(u.slice(FN.length) + ' answers ' + status + ': ' + JSON.stringify(data));
           return r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(data) });
         }
       }

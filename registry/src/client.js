@@ -16,18 +16,15 @@
    that, so the page never calls the CRM's client_add during a sale.
    ========================================================================= */
 Object.assign(RU, {
-  "Find client": "Найти клиента",
-  "Change client": "Сменить клиента",
   "Find a client": "Найти клиента",
   "Client for this sale": "Клиент для продажи",
   "Name, phone or DLD-…": "Имя, телефон или DLD-…",
-  "Type at least two characters.": "Введите хотя бы два символа.",
   "No client found for “{q}”.": "По запросу «{q}» клиентов нет.",
   "Loading the client…": "Загружаем клиента…",
   "Could not open this client: {e}": "Не удалось открыть клиента: {e}",
   "Owner": "Ответственный",
   "View in CRM ↗": "Открыть в базе ↗",
-  "Opens the client's card in the Client Instrument": "Открывает карточку клиента в клиентской базе",
+  "Opens the client's card in the CRM": "Открывает карточку клиента в клиентской базе",
   "Last purchase {d}": "Последняя покупка {d}",
   "No purchases on file.": "Покупок нет.",
   "Purchases": "Покупки",
@@ -40,83 +37,23 @@ Object.assign(RU, {
   "Child's birthday": "День рождения ребёнка",
   "Use this client": "Выбрать этого клиента",
   "+ New client": "+ Новый клиент",
-  "Client on this sale: {n}": "Клиент продажи: {n}",
   "The ticket for this purchase is not in the till.": "Чека этой покупки в кассе нет.",
   // wave 4.2b: the new client held with the sale
-  "New client": "Новый клиент",
-  "new": "новый",
-  "Saved in the CRM when the sale is posted.": "Сохранится в клиентской базе, когда продажа будет проведена.",
   "Saved in the CRM only when the sale is posted. Nothing is saved before that.":
     "Клиент сохранится в клиентской базе только при проведении продажи. До этого ничего не сохраняется.",
   "Use for this sale": "Указать в продаже",
-  "Edit": "Изменить",
-  "Edit the new client": "Изменить нового клиента",
   "New client on this sale: {n}. Saved in the CRM when the sale is posted.":
     "Новый клиент в продаже: {n}. Сохранится в клиентской базе при проведении продажи.",
-  "New client held: {n}. Saved when the sale is posted by someone who can add clients.":
-    "В продаже новый клиент: {n}. Он сохранится, когда продажу проведёт сотрудник, который может добавлять клиентов.",
-  "New client held: saved when the sale is posted by someone who can add clients.":
-    "В продаже новый клиент. Он сохранится, когда продажу проведёт сотрудник, который может добавлять клиентов.",
   "Opens the client's card in the CRM, in this tab. The sale stays here; use Back to return.":
     "Открывает карточку клиента в базе в этой вкладке. Продажа сохранится; вернитесь кнопкой «Назад».",
 });
 PL.purchase = { en: ["purchase", "purchases"], ru: ["покупка", "покупки", "покупок"] };
-// addclient.js gives RU "Walk-in" its own CRM meaning ("how we met"), so the
-// till's Walk-in button keeps its own wording here.
-const walkInText = () => (LANG === "ru" ? "Без карты клиента" : "Walk-in");
 const CLIENT_DATE_KINDS = { anniversary: "Wedding anniversary", partner_birthday: "Partner's birthday", child_birthday: "Child's birthday", other: "Other" };
 
-/* -------------------------------------------------------- the slot on a sale */
-// The client on the sale as words: a client on file, the held new client, Walk-in, or "—".
-function saleClientText(s) {
-  if (s.walk_in) return walkInText();
-  if (s.client_id) return s.client_name ? s.client_name + " · " + s.client_id : s.client_id;
-  if (s.new_client) return s.new_client.name + " · " + tr("New client");
-  if (s.held_new) return (s.held_new.name ? s.held_new.name + " · " : "") + tr("New client");
-  return "—";
-}
-function renderClientSlot(container) {
-  const s = S.sale;
-  const walk = el("button", { class: "btn", type: "button", id: "walk-in", "aria-pressed": s.walk_in ? "true" : "false",
-    onclick: () => setWalkIn(!s.walk_in) }, walkInText());
-  const nc = s.new_client;
-  const heldNew = !s.walk_in && !s.client_id && !nc ? s.held_new : null;
-  container.append(el("div", { class: "client-slot" },
-    el("span", { class: "lbl", text: tr("Client") + ":" }),
-    s.client_id ? el("span", { class: "client-chip", id: "client-chip" },
-      el("b", { text: s.client_name || s.client_id }), s.client_name ? el("span", { class: "cid", text: " · " + s.client_id }) : null) : null,
-    // wave 4.2b: the new client typed at the till, held until the sale is posted
-    nc ? el("span", { class: "client-chip new-client", id: "client-chip", title: tr("Saved in the CRM when the sale is posted.") },
-      el("b", { text: nc.name }), el("span", { class: "cid", text: " · " + tr("new") })) : null,
-    nc && canAdd() ? el("button", { class: "btn", type: "button", id: "edit-new-client", "aria-label": tr("Edit the new client"), onclick: editNewClient }, tr("Edit")) : null,
-    walk,
-    S.crm ? el("button", { class: "btn", type: "button", id: "find-client", onclick: openClientPanel }, tr(s.client_id || nc ? "Change client" : "Find client"))
-      : el("span", { class: "no-crm", text: tr("No CRM access — Walk-in only") }),
-    nc ? el("span", { class: "hint new-client-hint", id: "new-client-hint", text: tr("Saved in the CRM when the sale is posted.") }) : null,
-    // wave 4.2b: a resumed sale holding a new client this person cannot add; suspending again keeps it
-    heldNew ? el("span", { class: "hint new-client-hint", id: "held-new-client", text: heldNewText(heldNew) }) : null));
-}
-// The line for a held new client the person on the till cannot add.
-function heldNewText(h) {
-  return h.name ? tr("New client held: {n}. Saved when the sale is posted by someone who can add clients.", { n: h.name })
-    : tr("New client held: saved when the sale is posted by someone who can add clients.");
-}
-function setWalkIn(on) {
-  const s = S.sale;
-  s.walk_in = on;
-  if (on) { s.client_id = null; s.client_name = null; s.new_client = null; s.held_new = null; }
-  renderAll();
-}
-function useClient(id, name) {
-  const s = S.sale;
-  s.client_id = id; s.client_name = name || null; s.walk_in = false; s.new_client = null; s.held_new = null;
-  closeClientPanel();
-  renderAll();
-  toast(tr("Client on this sale: {n}", { n: name || id }));
-}
-
 /* ------------------------------------------------------------- the panel */
-let cpTimer = null;
+// It stands on the kit's controller (ui/layer.js), as the sheets of modal() do: cpLayer while it is open. Every way out
+// goes through closeClientPanel(); Escape and Lock close the layer, which clears S.cp and the search timer the same way.
+let cpTimer = null, cpLayer = null;
 function openClientPanel() {
   if (!S.crm) return;
   S.cp = { q: "", rows: null, busy: false, seq: 0, id: null, card: null, err: null, loading: false };
@@ -127,8 +64,9 @@ function openClientPanel() {
 function closeClientPanel() {
   clearTimeout(cpTimer);
   S.cp = null;
-  const h = $("#client-panel");
-  if (h) h.remove();
+  const l = cpLayer;
+  cpLayer = null;
+  if (l) l.close();
 }
 async function cpSearch(q) {
   const cp = S.cp;
@@ -168,8 +106,8 @@ async function openPurchaseTicket(line_id) {
     closeClientPanel();
     go("#/ticket/" + encodeURIComponent(r.ticket_id));
   } catch (e) {
-    if (e.status === 404) toast(tr("The ticket for this purchase is not in the till."));
-    else if (e.status !== 401) toast(e.message);
+    if (e.status === 404) toast(tr("The ticket for this purchase is not in the till."), true);
+    else if (e.status !== 401) toast(e.message, true);
   }
 }
 function clientCard(card) {
@@ -193,7 +131,7 @@ function clientCard(card) {
   const dates = card.important_dates || [];
   return el("div", { class: "client-card", id: "client-card" },
     el("div", { class: "cc-head" },
-      el("h3", { class: "cc-name" }, name, el("span", { class: "cid", text: " · " + id })),
+      el("h4", { class: "cc-name" }, name, el("span", { class: "sr-only", text: " · " }), el("span", { class: "cid", text: id })),
       crmLink(id)),
     el("div", { class: "cc-owner" }, el("span", { class: "k", text: tr("Owner") + ": " }), el("b", { text: blank(c.client_owner) ? "—" : who(c.client_owner) })),
     el("div", { class: "cc-facts" },
@@ -228,15 +166,13 @@ function crmLink(id) {
 function holdNewClient(force) {
   const e = S.add;
   if (!e || S.addBusy) return;
-  if (blank(e.name) || e.name.trim().length < 3) { S.addErr = tr("Write the client's name."); renderAddClient(); return; }
-  if (!blank(e.dobText) && !e.dob) { S.addErr = tr("Enter the date as dd.mm.yyyy, for example 14.03.1988."); renderAddClient(); return; }
-  if (!blank(e.phone) && String(e.phone).replace(/\D/g, "").length < 7) {
-    S.addErr = tr("Enter the phone number, for example +998 90 123 45 67."); renderAddClient(); return;
-  }
+  const bad = addCheck();
+  if (Object.keys(bad).length) { addShowBad(bad); return; }
   const nc = { name: e.name.trim(), phone: blank(e.phone) ? null : e.phone.trim(), gender: e.gender || null, dob: e.dob || null,
     dobText: e.dobText || "", owner: e.owner || null, how_met: e.how || null, note: blank(e.note) ? null : e.note.trim() };
   if (force === true || (S.sale.new_client && S.sale.new_client.force && S.sale.new_client.name === nc.name)) nc.force = true;
   const s = S.sale;
+  if (S.refusal && S.refusal.sale === s) S.refusal.clientTyped = true;       // what the server refused was the form before this
   s.new_client = nc; s.held_new = null; s.client_id = null; s.client_name = null; s.walk_in = false;
   closeAddClient(false, () => { closeClientPanel(); renderAll(); });
   toast(tr("New client on this sale: {n}. Saved in the CRM when the sale is posted.", { n: nc.name }));
@@ -249,16 +185,30 @@ function editNewClient() {
   if (!S.add) return;
   Object.assign(S.add, { name: nc.name || "", phone: nc.phone || "", gender: nc.gender || "", dobText: nc.dobText || "", dob: nc.dob || "",
     owner: nc.owner || S.add.owner, how: nc.how_met || "", note: nc.note || "" });
-  renderAddClient();
+  // the last post was refused for something in this form: it stands at its field
+  const last = S.refusal && S.refusal.sale === S.sale && !S.refusal.clientTyped ? addServerBad(S.refusal.text) : null;
+  if (last) addShowBad(last); else renderAddClient();
 }
 // The till's submit for the CRM's form (crm/src/addclient.js calls addSubmit by name), and the form's words for the till:
 // the button says the client goes on the sale, and the hint says when the record is saved.
 addSubmit = holdNewClient;
-const crmRenderAddClient = renderAddClient;
+const crmRenderAddClient = renderAddClient, crmCloseAddClient = closeAddClient;
+// The form on the kit's controller: what it draws afresh inside #addwrap stays one layer, and the control that had the focus
+// gets it back. Every close goes through closeAddClient; Lock and a tap of Escape that reaches the kit close the layer.
+let addLayer = null;
+closeAddClient = function (fromHistory, then) {
+  const l = addLayer;
+  addLayer = null;
+  if (l) l.close();
+  crmCloseAddClient(fromHistory, then);
+};
 renderAddClient = function () {
-  crmRenderAddClient();
+  if (!S.add) return;
+  const was = $("#addwrap");
+  if (was) drawInside(was, crmRenderAddClient, () => was.querySelector(".addbox")); else crmRenderAddClient();
   const box = $("#addwrap");
   if (!box) return;
+  if (!was) addLayer = kitLayer(box, { focus: "#add-name", canClose: () => !S.addBusy, onClose: () => { addLayer = null; crmCloseAddClient(true); } });
   const go = box.querySelector("form button[type=submit]");
   if (go && !S.addBusy) go.textContent = tr("Use for this sale");
   for (const p of box.querySelectorAll("p.hint")) {
@@ -272,11 +222,6 @@ renderAddClient = function () {
 function renderClientPanel() {
   const cp = S.cp;
   if (!cp || S.locked) return;
-  let host = $("#client-panel");
-  const focused = $("#client-q") === document.activeElement;
-  const pos = focused ? $("#client-q").selectionStart : null;
-  if (!host) { host = el("div", { id: "client-panel", class: "panel-wrap" }); document.body.appendChild(host); }
-  host.innerHTML = "";
   const q = el("input", { type: "search", id: "client-q", autocomplete: "off", spellcheck: "false", value: cp.q,
     placeholder: tr("Name, phone or DLD-…"), "aria-label": tr("Find a client"),
     oninput: (ev) => {
@@ -289,7 +234,7 @@ function renderClientPanel() {
   let results = null;
   if (cp.rows) {
     results = cp.rows.length
-      ? cp.rows.map((r) => el("button", { type: "button", class: "cl-row" + (r.client_id === cp.id ? " on" : ""), onclick: () => cpOpen(r.client_id) },
+      ? cp.rows.map((r) => el("button", { type: "button", class: "cl-row" + (r.client_id === cp.id ? " on" : ""), "data-id": r.client_id, onclick: () => cpOpen(r.client_id) },
           el("span", { class: "cl-name", text: blank(r.display_name) ? tr("Unnamed record") : r.display_name }),
           el("span", { class: "cl-meta" }, [r.client_id, blank(r.client_owner) ? null : who(r.client_owner),
             r.last_purchase_at ? tr("Last purchase {d}", { d: fmtDate(r.last_purchase_at) }) : null].filter(Boolean).join(" · "))))
@@ -301,7 +246,7 @@ function renderClientPanel() {
   if (cp.card) body.push(clientCard(cp.card));
   const box = el("section", { class: "panel cpbox", role: "dialog", "aria-modal": "true", "aria-labelledby": "cp-title" },
     el("div", { class: "cp-head" },
-      el("span", { id: "cp-title", class: "lbl", text: tr("Client for this sale") }),
+      el("h3", { id: "cp-title", text: tr("Client for this sale") }),
       el("button", { class: "btn subtle close", type: "button", id: "client-close", "aria-label": tr("Close"), onclick: closeClientPanel, text: "×" })),
     el("div", { class: "cp-body" },
       el("div", { class: "cp-search" }, q),
@@ -312,9 +257,13 @@ function renderClientPanel() {
       el("button", { type: "button", class: "btn subtle", id: "panel-walk-in", onclick: () => { closeClientPanel(); setWalkIn(true); } }, walkInText()),
       cp.card ? el("button", { type: "button", class: "btn primary cp-use", id: "use-client",
         onclick: () => useClient(cp.card.client.client_id, cardName(cp.card)) }, tr("Use this client")) : null));
-  host.append(el("div", { class: "panel-scrim", onclick: closeClientPanel }), box);
-  if (focused) { const n = $("#client-q"); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* ignore */ } }
+  const kids = [el("div", { class: "panel-scrim", onclick: closeClientPanel }), box];
+  let host = $("#client-panel");
+  if (host) { drawInside(host, () => host.replaceChildren(...kids), () => box); return; }
+  host = el("div", { id: "client-panel", class: "panel-wrap" }, kids);
+  document.body.appendChild(host);
+  // the focus goes to the panel itself, not to its first button; openClientPanel gives it to the search, except on a touch
+  // screen, where that would open the keyboard
+  box.tabIndex = -1;
+  cpLayer = kitLayer(host, { focus: box, onClose: () => { cpLayer = null; closeClientPanel(); } });
 }
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.cp && !S.add && !document.querySelector(".kit-confirm") && !document.querySelector("#kit-menu")) { e.preventDefault(); closeClientPanel(); }
-});

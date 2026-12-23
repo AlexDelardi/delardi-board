@@ -1800,7 +1800,30 @@ async function overviewSuite(browser) {
       && !owners.some((o) => /left/.test(o)), owners.join("|"));
     // the name is required
     await page.click("#addwrap button[type=submit]");
-    check("add: the name is asked for", (await page.textContent("#addwrap .form-err")).includes("Write the client's name."));
+    const wrong = (id) => page.evaluate((id) => { const n = document.querySelector("#add-" + id), e = document.querySelector("#add-" + id + "-err");
+      return { bad: n.getAttribute("aria-invalid"), by: n.getAttribute("aria-describedby"), text: e && e.textContent, under: !!e && n.nextElementSibling === e, at: document.activeElement.id }; }, id);
+    let w = await wrong("name");
+    check("add: the name is asked for, under its field, with the cursor in it", w.bad === "true" && w.by === "add-name-err" && w.under && w.at === "add-name" && w.text === "Write at least two letters of the name.", w);
+    // two letters are a name, figures and signs are not
+    const names = await page.evaluate(() => ["12", "—", "Я.", "123"].filter((n) => { S.add.name = n; return !addCheck().name; }).concat(["Ян", "Li", "O'B"].filter((n) => { S.add.name = n; return addCheck().name; })));
+    check("add: «Ян», Li and O'B are names; 12, a dash and «Я.» are not", names.length === 0, names);
+    // the phone and the date are told at their own fields; typing a field right takes its message away
+    await page.fill("#add-name", "Ян");
+    await page.fill("#add-phone", "+998");
+    await page.fill("#add-dob", "31.02.1990");
+    await page.click("#addwrap button[type=submit]");
+    const ph = await wrong("phone"), db = await wrong("dob");
+    w = await wrong("name");
+    check("add: phone and date each say what is wrong, the cursor in the first of them, the name's message gone", ph.under && db.under && ph.bad === "true" && db.bad === "true" && ph.at === "add-phone" && !w.bad && !w.text, [w, ph, db]);
+    check("add: nothing typed is lost", (await page.inputValue("#add-name")) === "Ян" && (await page.inputValue("#add-phone")) === "+998" && (await page.inputValue("#add-dob")) === "31.02.1990");
+    // the server's own refusal of the date stands at the date
+    await page.fill("#add-phone", "");
+    await page.fill("#add-dob", "01.01.2020");
+    await page.click("#addwrap button[type=submit]");
+    await page.waitForSelector("#add-dob-err");
+    const sd = await wrong("dob");
+    check("add: what the server refuses about the date stands at the date", sd.text === "That date of birth is outside the plausible range." && sd.at === "add-dob" && sd.bad === "true" && !(await page.$("#add-err")), sd);
+    await page.fill("#add-dob", "");
     // a number already on file is caught while it is typed
     await page.fill("#add-name", "Zz-Новый Клиент Тестовый");
     await page.fill("#add-phone", "+998 90 123 00 00");

@@ -571,6 +571,7 @@ async function call(action, payload = {}) {
     if (sessionGone) lockDown();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
+    err.raw = data.error;                          // the sentence as the service sent it (addclient.js)
     throw err;
   }
   return data;

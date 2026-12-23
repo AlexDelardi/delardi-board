@@ -81,8 +81,8 @@ node qa/test.js
 
 `qa/mock.js` is a stand-in for `crm-api` — invented clients, invented numbers, no
 real data — so the checks run offline, in Chromium through Playwright. They cover
-the list, the card, adding a client (the duplicate guard, what is sent, where the
-new record lands), downloading a list (the right, the count, the phone tick box,
+the list, the card, adding a client (the duplicate guard, what is wrong said at its
+field, a name of two letters, what is sent, where the new record lands), downloading a list (the right, the count, the phone tick box,
 do-not-contact kept and marked, the birthday month and its order), a viewer with
 no edit right, a sales rep who edits but cannot download, the Russian page and
 the phone layout, including tap targets and sideways scroll. The downloaded

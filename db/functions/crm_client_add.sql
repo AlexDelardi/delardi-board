@@ -21,7 +21,8 @@ declare
   v_id text;
   v_dups text[];
 begin
-  if v_name is null or char_length(v_name) < 3 then perform crm_fail('Write the client''s name.'); end if;
+  -- wave 6.4: a name has two letters at least, of any script («Ян», "Li"); figures and signs are none ("12", "—", «Я.»)
+  if v_name is null or v_name !~ '[[:alpha:]].*[[:alpha:]]' then perform crm_fail('Write the client''s name.'); end if;
   if char_length(v_name) > 120 then perform crm_fail('Keep the name under 120 characters.'); end if;
   if v_gender is not null and v_gender not in ('M', 'F') then perform crm_fail('Gender must be M or F.'); end if;
   if v_how is not null and char_length(v_how) > 80 then perform crm_fail('Keep how you met under 80 characters.'); end if;

@@ -1,0 +1,184 @@
+/* ===========================================================================
+   The sale (sale.js) and the client on it (slot.js, on the payment too)
+   ========================================================================= */
+/* two frames from 900 px, 3 to 2; to 899 one column and the bar under it (sale.js placeSale moves the parts) */
+#screen-sale .frame { container-type: normal; }   /* the search's list reaches out of its frame */
+#sale-body > .oc-band, #sale-body > .oc-notice { margin: 0 0 16px; }
+.sale-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.resumed { flex: 1 1 100%; margin: 0; padding: 8px 12px; font-size: 13px; background: var(--card); color: var(--navy); }
+
+/* search, and the seller of the sale beside it */
+.sale-find { position: relative; display: flex; align-items: flex-end; gap: 12px; }
+.sale-find .search { flex: 1 1 auto; min-width: 0; }
+.sale-find .field-stack { flex: 0 0 220px; min-width: 0; }
+.sale-find .field-stack select { width: 100%; }
+.q-box { position: relative; display: block; }
+.q-box input { font-size: 16px; padding-left: 40px; text-overflow: ellipsis; }
+.q-box .glass { position: absolute; left: 12px; top: 13px; width: 18px; height: 18px; color: var(--slate); pointer-events: none; }
+.sugg {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30;
+  background: var(--white); border: 1px solid var(--sky); border-top: 2px solid var(--navy);
+  padding: 0; max-height: min(480px, 70vh); overflow-y: auto;
+}
+.sugg .sg-note { padding: 10px 16px; border-top: 1px solid var(--mist); font-size: 13px; color: var(--slate); }
+.sg-head, .sg {
+  display: grid; grid-template-columns: minmax(0, 1fr) 150px 120px; gap: 12px; align-items: center;
+  width: 100%; padding: 12px 16px;
+}
+.sg-head { padding: 10px 16px; background: var(--mist); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--navy-deep); }
+.sg-head .r { text-align: right; }
+.sg { text-align: left; border: 0; border-top: 1px solid var(--mist); border-left: 3px solid transparent; background: none; font: inherit; color: inherit; min-height: 56px; }
+button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-color: var(--navy); }
+.sg .sg-st { min-width: 0; font-size: 13px; }
+.sg .sg-n { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.sg .sg-tx { display: flex; flex-direction: column; min-width: 0; }
+/* the state of a piece in words, as Inventory writes it */
+.state { display: inline-flex; align-items: center; gap: 6px; color: var(--slate); overflow-wrap: anywhere; }
+.state.held { color: var(--navy-deep); }
+.state.bad { color: var(--alert); }
+.state-ic { flex: none; width: 20px; height: 20px; }
+.state-ic svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+/* the design's photo beside a piece; an empty frame when there is none */
+.thumb { flex: none; width: 48px; height: 48px; border: 1px solid var(--mist); background: #fff; display: block; overflow: hidden; }
+.thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.thumb.none { background: var(--card); }
+.sg .sg-t { font: normal 17px/1.35 var(--serif); color: var(--navy); overflow-wrap: anywhere; }
+.sg .sg-s { font-size: 13px; color: var(--slate); overflow-wrap: anywhere; }
+.sg .sg-p { text-align: right; font-variant-numeric: tabular-nums; color: var(--navy-deep); }
+.sg.off { cursor: default; }
+.sg.off .sg-t, .sg.off .sg-p { color: var(--slate); }
+
+/* lines: the name, what is paid at its right, under them the seller, the discount and the list price */
+.lines { list-style: none; margin: 8px 0 0; padding: 0; }
+.lines > .empty { padding: 48px 12px; text-align: center; color: var(--slate); }
+.lines > .empty p { margin: 0; }
+.lines > .empty .h2 { margin: 0 0 4px; }
+.lines > .line {
+  display: grid; gap: 8px 12px; padding: 16px 0; border-top: 1px solid var(--mist);
+  grid-template-columns: 48px minmax(0, 1fr) auto var(--tap);
+  grid-template-areas: "thumb info net x" ". ctl list .";
+}
+.lines > .line:first-child { border-top: 0; }
+.lines .thumb { grid-area: thumb; }
+.l-info { grid-area: info; min-width: 0; }
+.l-title { font: normal 17px/1.35 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
+.l-meta, .l-spec { font-size: 13px; line-height: 1.45; color: var(--slate); overflow-wrap: anywhere; }
+.l-serial { font-variant-numeric: tabular-nums; }
+.l-spec:empty { display: none; }
+.l-net { grid-area: net; text-align: right; white-space: nowrap; font-size: 15px; line-height: 23px; color: var(--navy-deep); font-variant-numeric: tabular-nums; }
+.l-net.no-price { color: var(--slate); }
+.l-list { grid-area: list; align-self: end; text-align: right; white-space: nowrap; color: var(--slate); }
+.l-list[hidden] { display: none; }
+.l-list s { display: block; min-height: 34px; }
+.l-ctl { grid-area: ctl; min-width: 0; display: flex; align-items: flex-end; gap: 8px 12px; }
+.l-ctl .lbl { margin: 0 0 4px; }
+.l-seller { flex: 0 1 168px; min-width: 0; }   /* the room beside the longest price on a lying iPad: the fields of all lines stand level */
+.l-pct { flex: 0 0 88px; }
+.pct { position: relative; display: block; }
+.pct input { width: 100%; padding-right: 28px; text-align: right; font-variant-numeric: tabular-nums; }
+.pct::after { content: "%"; position: absolute; right: 12px; bottom: 11px; color: var(--slate); font-size: 15px; pointer-events: none; }
+.l-x { grid-area: x; align-self: start; margin-top: -10px; font-size: 19px; line-height: 1; color: var(--slate); padding: 0; }
+.l-x:hover { color: var(--alert); }
+.lines-tools { display: flex; justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--mist); }
+
+/* what a discount asks for: the 40% message, the reason above 10%. Under the lines, or in the right frame */
+.sale-asks > :not([hidden]) { margin: 12px 0 0; }
+.sale-asks .over40 { padding: 8px 12px; font-size: 13px; line-height: 1.45; }
+.reason-box[hidden] { display: none; }
+.reason-box textarea { display: block; min-height: 64px; }
+.reason-box .hint { font-size: 13px; line-height: 1.45; color: var(--slate); margin: 4px 0 0; }
+#screen-sale .why { margin: 0; font-size: 13px; line-height: 1.45; color: var(--slate); }
+#screen-sale .why:empty { display: none; }
+#set-total-box .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--slate); margin: 12px 0 4px; }
+#set-total-box .field input { font-size: 20px; text-align: right; font-variant-numeric: tabular-nums; min-height: var(--tap); }
+#set-total-box .hint { font-size: 13px; color: var(--slate); margin: 8px 0 0; line-height: 1.45; }
+.line > .l-err { grid-column: 2 / -1; }
+:is(#set-total-box, .line) .field-err { font-size: 13px; color: var(--alert); margin: 4px 0 0; }
+
+/* the client on the sale; on the payment too */
+.client-slot { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.client-slot > .lbl { margin: 0; }
+.client-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.client-acts .btn { padding: 0 12px; }
+.client-chip { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.client-chip + .client-acts { margin-left: 32px; gap: 0; }
+.client-chip + .client-acts .btn { padding: 0 8px; }   /* the quiet buttons' words start under the name */
+.client-ic { flex: none; width: 28px; height: 28px; color: var(--navy); }
+.client-ic svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.3; }
+.client-who { min-width: 0; }
+.client-who .item, .client-who .cid, .client-who .hint { display: block; }
+.client-who .cid { color: var(--slate); font: 13px/1.45 var(--sans); }
+.no-crm { font-size: 13px; color: var(--slate); padding: 4px 12px; border: 1px dashed var(--slate); }
+.new-client-hint { margin: 0; font-size: 13px; line-height: 1.45; color: var(--slate); }
+
+/* the summary, the total and the way on */
+.sale-side > .h2 { margin: 0 0 8px; padding-bottom: 8px; }
+.sale-side > .client-slot + .h2 { margin-top: 16px; }
+.sale-side > .h2 { border-bottom: 1px solid var(--mist); }
+.sale-sums { margin: 0; }
+.sale-sums > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
+.sale-sums dt { display: flex; align-items: center; color: var(--slate); }
+.sale-sums dd { margin: 0; color: var(--navy-deep); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sale-sums .btn { margin: -8px 0; padding: 0 12px; }
+.foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px 16px; background: var(--white); }
+.foot #to-pay { flex: 1 1 160px; max-width: 280px; }
+.sale-total { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; min-width: 0; }
+.sale-total .h2 { margin: 0; }
+.sale-total .keynum { white-space: nowrap; }
+.sale-total .keynum small { font: 13px/1.45 var(--sans); color: var(--slate); }
+
+@media (min-width: 900px) {
+  .sale-cols { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
+  /* pinned under the head; one taller than the window is pinned by its end: the total and Payment stay in sight */
+  .sale-side { position: sticky; top: min(calc(var(--kit-pin-h, 140px) + 16px), calc(100vh - var(--side-h, 0px) - 16px)); }
+  #screen-sale { margin-top: -8px; }
+  .sale-head { margin-bottom: 12px; }
+  .foot { position: sticky; bottom: 0; margin: 12px 0 -20px; padding-bottom: 20px; }
+  .sale-total, .foot .why { flex: 1 1 100%; }
+  body:has(#sale-foot) .toast { left: 30%; max-width: min(480px, calc(60vw - 32px)); }   /* a notice stands under the lines, not over the total and Payment */
+  .sale-total { padding-top: 12px; border-top: 1px solid var(--mist); }
+}
+/* 900 to 1279: the frame of the lines is narrow, a result's state stands under its name; also to 720 */
+@media (min-width: 900px) and (max-width: 1279px), (max-width: 720px) {
+  .sg-head, .sg { grid-template-columns: minmax(0, 1fr) auto; }
+  .sg-head span:nth-child(2) { display: none; }
+  .sg .sg-st { grid-column: 1; grid-row: 2; padding-left: 60px; margin-top: -8px; }   /* under the name, past the photo */
+  .sg .sg-p { grid-column: 2; grid-row: 1 / 3; }
+}
+@media (min-width: 900px) and (max-width: 1023px) {
+  .lines > .line { grid-template-areas: "thumb info net x" "ctl ctl list ."; }
+  .sale-find .field-stack { flex-basis: 160px; }
+}
+/* the bar at the bottom of the window, as wide as the window (base.css: also of a short page) */
+@media (max-width: 899px) {
+  #sale-body { margin-bottom: 16px; }
+  .foot { position: sticky; bottom: 0; z-index: 20; margin: auto -24px 0; padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--mist); flex-wrap: nowrap; }
+  #screen-sale.typing .foot { position: static; }   /* a touch screen's keyboard is open (sale.js saleTyping) */
+  .sale-total { flex: 1 1 auto; justify-content: flex-start; }
+  .foot #to-pay { flex: 0 0 auto; min-width: 180px; }
+  .sale-total .keynum { font-size: 26px; }
+  #sale-body > .why { margin: 12px 0 0; text-align: right; }
+  html:has(#screen-sale:not(.typing)) { scroll-padding-bottom: 156px; }   /* the keyboard never takes the focus under the bar; a box of two rows is shown by its first, so the bar and one row more */
+  body:has(#sale-foot) .toast { bottom: calc(128px + env(safe-area-inset-bottom, 0px)); }   /* a notice does not lie over Payment */
+}
+@media (max-width: 720px) {
+  .foot { margin-left: -12px; margin-right: -12px; padding-left: 16px; padding-right: 16px; }
+}
+/* phone (up to 599 px): the bar is two rows; the list price stands beside what is paid */
+@media (max-width: 599px) {
+  .sale-find { flex-direction: column; align-items: stretch; gap: 8px; }
+  .sale-find .field-stack { flex: none; flex-direction: row; align-items: center; gap: 12px; }
+  .sale-find .field-stack select { flex: 1 1 auto; min-width: 0; }
+  .lines > .line { grid-template-columns: 48px minmax(0, 1fr) var(--tap); grid-template-areas: "thumb info x" ". net net" "ctl ctl ctl"; }
+  .l-net, .l-list { grid-area: net; text-align: left; }
+  .l-list { justify-self: end; align-self: start; }
+  .l-list .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .l-list s { min-height: 0; font-size: 13px; line-height: 23px; }
+  .l-seller { flex: 1 1 auto; }
+  .line > .l-err { grid-column: 1 / -1; }
+  .l-pct { flex-basis: 96px; }
+  .foot { flex-wrap: wrap; }
+  .sale-total { flex: 1 1 100%; }
+  .foot #to-pay { flex: 1 1 auto; max-width: none; }
+  #sale-body > .why { text-align: left; }
+}

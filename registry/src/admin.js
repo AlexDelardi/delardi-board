@@ -59,9 +59,9 @@ function renderAdmin(main) {
   if (!S.rights.manage) { main.append(el("div", { class: "notice", text: tr("Your account cannot manage the till.") })); return; }
   const live = S.mode === "live";
   const goLive = S.ref && S.ref.go_live_date;
-  main.append(el("section", { class: "sheet", id: "screen-admin" },
-    el("div", { class: "sheet-head" }, el("h1", { text: tr("Admin") })),
-    el("div", { class: "admin-body" },
+  main.append(screenBox("screen-admin", false,
+    el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Admin") })),
+    frame(null, null,
       el("div", { class: "admin-sec" },
         el("h2", { class: "h2", text: tr("Till mode") }),
         el("div", { class: "seg", role: "group", "aria-label": tr("Till mode") },
@@ -106,7 +106,7 @@ async function switchMode(mode) {
     await loadDrafts();                // suspended sales are per mode
     renderAll();
     toast(tr(toLive ? "The till is Live." : "The till is in training."));
-  } catch (e) { if (e.status !== 401) toast(e.message); }
+  } catch (e) { if (e.status !== 401) toast(e.message, true); }
 }
 async function switchMainNo(main) {
   if ((main === "colibri") === colibriMain()) return;
@@ -122,7 +122,7 @@ async function switchMainNo(main) {
     await loadReference();
     renderAll();
     toast(tr(main === "colibri" ? "Colibri numbers are now the main ones." : "The till's numbers are now the main ones."));
-  } catch (e) { if (e.status !== 401) toast(e.message); }
+  } catch (e) { if (e.status !== 401) toast(e.message, true); }
 }
 async function clearTraining() {
   const yes = await kitConfirm({ title: tr("Clear every test sale?"), ok: tr("Clear them"), danger: true, lang: LANG,
@@ -132,5 +132,5 @@ async function clearTraining() {
     S.adminCleared = await api("clear_training");
     await loadDrafts();
     renderAll();
-  } catch (e) { if (e.status !== 401) toast(e.message); }
+  } catch (e) { if (e.status !== 401) toast(e.message, true); }
 }

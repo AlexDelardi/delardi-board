@@ -10,14 +10,10 @@ Object.assign(RU, {
   "Cash": "Наличные",
   "Card": "Карта",
   "Transfer": "Перевод",
-  "+ Cash": "+ Наличные",
-  "+ Card ▾": "+ Карта ▾",
-  "+ Transfer": "+ Перевод",
   "Card type": "Тип карты",
   "Amount": "Сумма",
   "Remove this payment": "Убрать этот платёж",
   "Paid": "Оплачено",
-  "Remaining": "Осталось",
   "Overpaid by {x}": "Переплата {x}",
   "Balanced": "Сходится",
   "Era receipt no. (optional)": "Номер чека Era (необязательно)",
@@ -25,7 +21,6 @@ Object.assign(RU, {
   "Colibri receipt no. (optional)": "Номер чека Colibri (необязательно)",
   "Type the Colibri receipt number.": "Введите номер чека Colibri.",
   "The number of this sale's receipt in Colibri. It ties the two records together.": "Номер чека этой продажи в Colibri. Он связывает две записи.",
-  "← Back": "← Назад",
   "Post sale": "Провести продажу",
   "Choose the seller.": "Выберите продавца.",
   "Choose a client or Walk-in.": "Выберите клиента или «Без карты клиента».",
@@ -36,8 +31,6 @@ Object.assign(RU, {
   "At most {n} payments.": "Не больше {n} платежей.",
   "Cash above {x} so'm:": "Наличными больше {x} сум:",
   "this payment should go by card.": "такую сумму лучше принять картой.",
-  "Sale posted": "Продажа проведена",
-  "Test sale posted": "Тестовая продажа проведена",
   "Loading the receipt…": "Загружаем чек…",
   "Could not load the receipt: {e}": "Не удалось загрузить чек: {e}",
   "Ticket {n} · total {t}": "Чек {n} · итого {t}",
@@ -45,24 +38,24 @@ Object.assign(RU, {
   "{n} on this sale": "{n} в продаже",
   "Add a payment": "Добавить оплату",
   "Card ▾": "Карта ▾",
-  "Summary": "Итог",
+  "Summary": "Состав продажи",
   "Left to pay": "Осталось оплатить",
   "Back to the sale": "Вернуться к продаже",
-  "Sale saved": "Продажа сохранена",
+  "Sale saved": "Продажа проведена",
   "Print receipt": "Печать чека",
   "Receipt language": "Язык чека",
   "Ticket {n} · {t}": "Чек {n} · {t}",
   "The pieces are now marked as sold.": "Изделия отмечены как проданные.",
-  "Training ticket — it will not appear in reports and is cleared before go-live.": "Тренировочный чек — в отчёты не попадёт и будет удалён перед запуском.",
+  "Training ticket — it will not appear in reports and is cleared before go-live.": "Тестовый чек — в отчёты не попадёт и будет удалён перед запуском.",
   // the review before Post (wave 4.2a)
   "Review →": "Проверить →",
   "Review the sale": "Проверьте продажу",
   "Check everything. Posting cannot be undone here: a mistake needs a void.": "Проверьте всё. Проведённую продажу здесь не отменить: ошибку исправляет аннулирование.",
   "List price": "Цена по прайсу",
-  "Net": "К оплате",
-  "Payments": "Оплаты",
+  "Net": "Нетто",
+  "Payments": "Оплата",
   "Change the payment": "Изменить оплату",
-  "Test sale: nothing real changes.": "Тестовая продажа: ничего реального не меняется.",
+  "Test sale: nothing real changes.": "Тестовая продажа: ничего настоящего не меняется.",
   // wave 4.2b: the new client, saved by the post
   "New client": "Новый клиент",
   "New client, saved in the CRM when you press Post sale.": "Новый клиент: сохранится в клиентской базе, когда вы нажмёте «Провести продажу».",
@@ -77,12 +70,6 @@ Object.assign(RU, {
   "New client {id} saved in the CRM.": "Новый клиент {id} сохранён в клиентской базе.",
   "Only someone who can add clients can post this sale with its new client. You can suspend it for them.":
     "Провести продажу с новым клиентом может только сотрудник, который может добавлять клиентов. Вы можете отложить её для него.",
-  "Your account cannot add clients. Choose a client on file, or Walk-in.":
-    "Ваша учётная запись не может добавлять клиентов. Выберите клиента из базы или «Без карты клиента».",
-  "Write the client's name.": "Напишите имя клиента.",
-  "That is not a phone number.": "Это не номер телефона.",
-  "That date of birth is outside the plausible range.": "Такая дата рождения невозможна.",
-  "Choose a current sales rep or the shared list.": "Выберите действующего продавца или общий список.",
 });
 const METHOD_LABEL = { cash: "Cash", card: "Card", transfer: "Transfer" };
 const CARD_LABEL = { uzcard: "Uzcard", humo: "Humo", visa: "Visa" };
@@ -121,7 +108,7 @@ function payBlocker() {
   return null;
 }
 function addPayment(method, card_type) {
-  if (S.sale.payments.length >= MAX_PAYMENTS) { toast(tr("At most {n} payments.", { n: MAX_PAYMENTS })); return; }
+  if (S.sale.payments.length >= MAX_PAYMENTS) { toast(tr("At most {n} payments.", { n: MAX_PAYMENTS }), true); return; }
   const rem = saleTotal() - paidTotal();
   S.sale.payments.push({ method, card_type: card_type || null, amount: rem > 0 ? rem : null });
   payMenuOpen = false;
@@ -172,7 +159,7 @@ function renderPayRow(p, i) {
       onclick: () => { S.sale.payments.splice(i, 1); renderAll(); } }, "✕"));
 }
 // Post (slice 6.0, U1-1 step A): the sale is frozen and kept in the tab, marked "sending", before the request goes; the
-// answer decides one of three outcomes, shown in the box beside the total (outcome.js). A second tap finds S.attempt set
+// answer decides one of three outcomes, shown across the top of the review (outcome-view.js). A second tap finds S.attempt set
 // (freezeAttempt runs before the first await), so nothing page-wide is needed to block it: after a hand-off the till
 // takes a new sale while the first request may still be on its way.
 async function postSale() {
@@ -264,12 +251,10 @@ function renderPay(main) {
       ["uzcard", "humo", "visa"].map((c) => el("button", { type: "button", class: "btn", "data-card": c,
         onclick: () => addPayment("card", c) }, CARD_LABEL[c]))) : null);
   const clientText = s.walk_in ? walkInText() : s.client_id ? (s.client_name || s.client_id) : s.new_client ? s.new_client.name + " · " + tr("New client") : s.held_new ? saleClientText(s) : "—";
-  main.append(el("section", { class: "sheet", id: "screen-pay" },
+  main.append(screenBox("screen-pay", false,
+    refusalBox(),
     el("div", { class: "pay-layout" },
-      el("div", { class: "pay-main" },
-        el("div", { class: "pay-title" },
-          el("h1", { class: "title", text: tr("Payment") }),
-          el("span", { class: "small", text: tr("{n} on this sale", { n: pl(s.lines.length, "piece") }) })),
+      frame(tr("Payment"), { class: "pay-main", level: "h1", aside: el("span", { class: "small", text: tr("{n} on this sale", { n: pl(s.lines.length, "piece") }) }) },
         who,
         el("div", { class: "pay-block" }, el("span", { class: "lbl", text: tr("Add a payment") }), add),
         el("ul", { class: "pay-rows", id: "pay-rows" }, s.payments.map(renderPayRow)),
@@ -278,24 +263,28 @@ function renderPay(main) {
           el("label", { class: "fiscal", for: "fiscal" }, el("span", { class: "lbl", text: tr("Era receipt no. (optional)") }), fiscal)),
         el("div", { class: "notice cash-notice", role: "note", hidden: true },
           el("b", { text: tr("Cash above {x} so'm:", { x: fmtUZS(cashNoticeAt()) }) }), " ", tr("this payment should go by card."))),
-      el("aside", { class: "pay-side", "aria-label": tr("Summary") },
-        el("span", { class: "lbl", text: tr("Summary") }),
+      frame(tr("Summary"), { class: "pay-side" },
         el("ul", { class: "ps-lines" }, s.lines.map((l) => el("li", { class: "ps-line" },
-          el("span", { text: [l.brand, pieceName(l)].filter(Boolean).join(" · ") }),
+          el("span", { text: [l.brand, pieceName(l)].filter(Boolean).join(" · ") },
+            l.seller && l.seller !== s.seller ? el("span", { class: "ps-seller", text: tr("Seller: {s}", { s: sellerName(l.seller) }) }) : null),
           el("span", { class: "money", text: fmtUZS(lineNet(l)) })))),
         el("div", { class: "ps-block" },
           el("div", { class: "ps-row" }, el("span", { text: tr("Client") }), el("b", { text: clientText })),
-          el("div", { class: "ps-row" }, el("span", { text: tr("Seller") }), el("b", { text: s.seller || "—" }))),
-        el("div", { class: "ps-block" },
-          el("span", { class: "lbl", text: tr("To pay") }),
-          el("div", { class: "keynum", id: "total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") })),
-          el("div", { class: "ps-sum", id: "pay-sum", "aria-live": "polite" })),
-        refusalBox(),
+          el("div", { class: "ps-row" }, el("span", { text: tr("Seller") }), el("b", { text: sellerName(s.seller) || "—" }))),
+        totalRow("To pay", saleTotal(), "total"),
+        el("div", { class: "ps-sum", id: "pay-sum", "aria-live": "polite" }),
         over40Note(),
-        el("span", { class: "why", id: "why" }),
-        el("button", { type: "button", class: "btn primary big", id: "to-review", disabled: true, onclick: () => { if (!payBlocker()) go("#/review"); } }, tr("Review →")),
-        el("button", { type: "button", class: "btn", id: "back", onclick: () => go("#/sale") }, tr("Back to the sale"))))));
+        el("div", { class: "ps-acts" },
+          el("span", { class: "why", id: "why" }),
+          el("button", { type: "button", class: "btn primary big", id: "to-review", disabled: true, onclick: () => { if (!payBlocker()) go("#/review"); } }, tr("Review →")),
+          el("button", { type: "button", class: "btn", id: "back", onclick: () => go("#/sale") }, tr("Back to the sale")))))));
   refreshPay();
+  outcomeInView();
+}
+// The total of the sale, its word at the left: the summary of the payment and of the review.
+function totalRow(label, n, id) {
+  return el("div", { class: "ps-total" }, el("span", { class: "h2", text: tr(label) }),
+    el("div", { class: "keynum", id: id || null }, fmtUZS(n), el("small", { text: tr("so'm") })));
 }
 
 /* ------------------------------------------------------------------ review
@@ -309,37 +298,59 @@ function refreshReview() {
   const w = $("#review-why");
   if (w) w.textContent = payBlocker() || "";     // the 40% rule has its own message (#over40) just above
 }
-// The sale as it will be (or was) posted: the lines table and the details under it. withClient false: the client is left
-// out (a manager without the Clients right looking at another person's frozen sale, U1-1 point 7).
-function reviewMain(s, withClient) {
+// The sale as it will be (or was) posted, in two frames. Left: the pieces, the discount reason, the payments, the seller
+// and the receipt numbers. o: { title, note, id, class, about }; about: the piece a refusal is about (outcome-view.js
+// refusalAbout), whose line then shows the price in Inventory beside the one in the sale, or that it is not in stock.
+kitFold("rv-lines", 520);                          // up to 520 px of room each piece is a block (ui/fold.js)
+function reviewSale(s, o) {
   const money = (n) => el("span", { class: "money", text: fmtUZS(n) });
   const head = el("tr", {}, [["Piece", ""], ["List price", "r"], ["Discount", "r"], ["Net", "r"]]
     .map(([h, c]) => el("th", { scope: "col", class: c || null, text: tr(h) })));
-  const rows = s.lines.map((l) => el("tr", { class: "rv-line" },
-    el("td", { class: "rv-piece" },
-      el("div", { class: "rv-t", text: [l.brand, pieceName(l)].filter(Boolean).join(" · ") }),
-      el("div", { class: "rv-s", text: [l.serial, l.seller ? tr("Seller: {s}", { s: l.seller }) : null].filter(Boolean).join(" · ") })),
-    el("td", { class: "r", "data-label": tr("List price") }, money(l.price_uzs)),
-    el("td", { class: "r rv-pct" + (Number(l.discount_pct) > 10 ? " high" : ""), "data-label": tr("Discount"),
-      text: Number(l.discount_pct) ? pctText(l.discount_pct) + "%" : "—" }),
-    el("td", { class: "r rv-net", "data-label": tr("Net") }, money(lineNet(l)))));
-  const kv = (k, v, id) => el("div", { class: "kv", id: id || null }, el("dt", { text: tr(k) }), el("dd", { text: v }));
-  const nc = s.new_client;
-  return [
-    el("table", { class: "tbl rv-lines", id: "review-lines", "aria-label": tr("Review the sale") }, el("thead", {}, head), el("tbody", {}, rows)),
-    needsReason(s) ? el("dl", { class: "tk-meta rv-reason" }, kv("Discount reason", (s.discount_reason || "").trim(), "review-reason")) : null,
+  const a = o.about;
+  const rows = s.lines.map((l) => {
+    const off = a && a.line === l ? a : null;
+    return el("tr", { class: "rv-line" + (off ? " rv-off" : "") },
+      el("th", { scope: "row", class: "rv-piece" },
+        el("div", { class: "rv-t", text: [l.brand, pieceName(l)].filter(Boolean).join(" · ") }),
+        el("div", { class: "rv-s", text: [l.serial, l.seller ? tr("Seller: {s}", { s: sellerName(l.seller) }) : null].filter(Boolean).join(" · ") }),
+        off && off.kind === "stock" ? el("div", { class: "rv-s rv-bad", text: tr("Not in stock") }) : null),
+      el("td", { class: "r", "data-label": tr("List price") }, off && off.kind === "price"
+        ? el("div", { class: "rv-pair" }, el("span", { class: "k", text: tr("In the sale") }), money(l.price_uzs),
+          el("span", { class: "k", text: tr("In Inventory") }), el("span", { class: "money rv-bad", text: fmtUZS(off.price) }))
+        : money(l.price_uzs)),
+      el("td", { class: "r rv-pct" + (Number(l.discount_pct) > 10 ? " high" : ""), "data-label": tr("Discount"),
+        text: Number(l.discount_pct) ? pctText(l.discount_pct) + "%" : "—" }),
+      el("td", { class: "r rv-net", "data-label": tr("Net") }, money(lineNet(l))));
+  });
+  return frame(o.title, { id: o.id, class: "rv-main" + (o.class ? " " + o.class : ""), level: "h1" },
+    o.note,
+    el("table", { class: "tbl rv-lines", id: "review-lines", "aria-label": o.title }, el("thead", {}, head), el("tbody", {}, rows)),
+    needsReason(s) ? el("dl", { class: "tk-meta rv-reason" }, reviewFact("Discount reason", (s.discount_reason || "").trim(), "review-reason")) : null,
+    el("div", {}, el("h2", { class: "h2", text: tr("Payments") }), reviewPays(s)),
     el("dl", { class: "tk-meta rv-meta" },
-      kv("Seller", s.seller || "—", "review-seller"),
-      withClient ? kv("Client", saleClientText(s), "review-client") : null,
-      // wave 4.2b: what will be saved in the CRM, and when (never in training)
-      withClient && nc && !blank(nc.phone) ? kv("Phone", nc.phone, "review-client-phone") : null,
-      blank(s.colibri_no) ? null : kv("Colibri receipt no.", s.colibri_no.trim()),
-      blank(s.fiscal_ref) ? null : kv("Era receipt no.", s.fiscal_ref.trim())),
-  ];
+      reviewFact("Seller", sellerName(s.seller) || "—", "review-seller"),
+      blank(s.colibri_no) ? null : reviewFact("Colibri receipt no.", s.colibri_no.trim()),
+      blank(s.fiscal_ref) ? null : reviewFact("Era receipt no.", s.fiscal_ref.trim())));
 }
+const reviewFact = (k, v, id) => el("div", { class: "kv", id: id || null }, el("dt", { text: tr(k) }), el("dd", { text: v }));
 function reviewPays(s) {
-  return el("ul", { class: "ps-lines", id: "review-pays" }, s.payments.map((p) => el("li", { class: "ps-row" },
+  return el("ul", { class: "ps-lines rv-pays", id: "review-pays" }, s.payments.map((p) => el("li", { class: "ps-row" },
     el("span", { text: tr(METHOD_LABEL[p.method]) + (p.card_type ? " · " + CARD_LABEL[p.card_type] : "") }), el("b", { text: fmtUZS(p.amount) }))));
+}
+// Right: the client, the total, and what can be done. withClient false: the client is left out (a manager without the
+// Clients right looking at another person's frozen sale, U1-1 point 7).
+const PERSON = '<svg viewBox="0 0 20 20" width="28" height="28" aria-hidden="true"><circle cx="10" cy="6.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M3 18c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
+function reviewSide(s, total, withClient, ...kids) {
+  const nc = s.new_client, fact = (k, v, id, cls) => el("div", { id }, el("dt", { class: "sr-only", text: tr(k) }), el("dd", { class: cls, text: v }));
+  return el("aside", { class: "frame pay-side rv-side", "aria-label": tr("Summary") },
+    withClient ? [el("h2", { class: "h2", text: tr("Client") }),
+      el("div", { class: "rv-client" }, el("span", { class: "rv-who", html: PERSON }), el("dl", {},
+        fact("Client", saleClientText(s), "review-client", "item"),
+        // wave 4.2b: what will be saved in the CRM, and when (never in training)
+        nc && !blank(nc.phone) ? fact("Phone", nc.phone, "review-client-phone", "small") : null))] : null,
+    kids[0],
+    totalRow("Total", total, "review-total"),
+    kids.slice(1));
 }
 function renderReview(main) {
   if (S.attempt) { renderFrozen(main); return; }   // a sale sent and not yet known: frozen (U1-1)
@@ -348,27 +359,30 @@ function renderReview(main) {
   if (!s.lines.length) { go("#/sale"); return; }
   if (payBlocker()) { go("#/pay"); return; }
   const nc = s.new_client;
-  main.append(el("section", { class: "sheet", id: "screen-review" },
-    el("div", { class: "sheet-head" }, el("h1", { text: tr("Review the sale") })),
-    el("p", { class: "rv-note small", text: tr("Check everything. Posting cannot be undone here: a mistake needs a void.") }),
-    S.mode === "training" ? el("p", { class: "tk-train-note", text: tr("Test sale: nothing real changes.") }) : null,
-    el("div", { class: "rv-layout" },
-      el("div", { class: "rv-main" },
-        reviewMain(s, true),
+  // a changed price or a piece no longer in stock: posting again would be refused again, so the only way on is back
+  const about = refusalAbout(), toSale = () => go("#/sale");
+  main.append(screenBox("screen-review", true,
+    refusalBox(),
+    el("div", { class: "rv-layout" + (about ? " rv-stuck" : "") },
+      reviewSale(s, { title: tr("Review the sale"), about, note: about ? null : [
+        el("p", { class: "rv-note small", text: tr("Check everything. Posting cannot be undone here: a mistake needs a void.") }),
+        S.mode === "training" ? el("p", { class: "tk-train-note", text: tr("Test sale: nothing real changes.") }) : null] }),
+      reviewSide(s, saleTotal(), true,
         nc ? el("p", { class: "notice rv-new-client", id: "review-new-client", role: "note",
           text: S.mode === "training" ? tr("Training: the new client is not saved in the CRM. The test ticket keeps the name only.")
-            : tr("New client, saved in the CRM when you press Post sale.") }) : null),
-      el("aside", { class: "pay-side rv-side", "aria-label": tr("Summary") },
-        el("span", { class: "lbl", text: tr("Total") }),
-        el("div", { class: "keynum", id: "review-total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") })),
-        el("div", { class: "ps-block" }, el("span", { class: "lbl", text: tr("Payments") }), reviewPays(s)),
-        refusalBox(),
-        over40Note(),
-        el("span", { class: "why", id: "review-why" }),
-        el("button", { type: "button", class: "btn primary big", id: "post", disabled: true, onclick: postSale }, tr("Post sale")),
-        el("button", { type: "button", class: "btn", id: "back", onclick: () => go("#/sale") }, tr("Back to the sale")),
-        el("button", { type: "button", class: "btn", id: "back-pay", onclick: () => go("#/pay") }, tr("Change the payment"))))));
+            : tr("New client, saved in the CRM when you press Post sale.") }) : null,
+        about ? null : over40Note(),
+        el("div", { class: "ps-acts" },
+          el("span", { class: "why", id: "review-why" }),
+          about ? el("button", { type: "button", class: "btn primary big", id: "back", onclick: toSale }, tr("Back to the sale")) : [
+            el("button", { type: "button", class: "btn primary big", id: "post", disabled: true, onclick: postSale }, tr("Post sale")),
+            el("button", { type: "button", class: "btn", id: "back", onclick: toSale }, tr("Back to the sale")),
+            el("button", { type: "button", class: "btn", id: "back-pay", onclick: () => go("#/pay") }, tr("Change the payment"))]))),
+    // up to 899 px the total and the only way on stay in reach at the bottom (css/pay.css shows one of the two)
+    about ? el("div", { class: "rv-foot" }, totalRow("Total", saleTotal()),
+      el("button", { type: "button", class: "btn primary big", id: "back-foot", onclick: toSale }, tr("Back to the sale"))) : null));
   refreshReview();
+  outcomeInView();
 }
 
 /* ----------------------------------------------------------------- receipt
@@ -405,7 +419,7 @@ function rcLangSwitch(id, onPick) {
     el("span", { class: "lbl", text: tr("Receipt language") }), b("en"), b("ru"));
 }
 async function renderReceipt(main, id) {
-  const wrap = el("div", { class: "receipt-wrap", id: "screen-receipt" }, el("p", { class: "loading", text: tr("Loading the receipt…") }));
+  const wrap = el("div", { class: "screen receipt-wrap", id: "screen-receipt" }, el("p", { class: "loading", text: tr("Loading the receipt…") }));
   main.append(wrap);
   let doc = null, failed = null;
   try { doc = await api("ticket", { ticket_id: id, lang: rcLangFor(id) }); } catch (e) { failed = e; }
@@ -432,9 +446,8 @@ async function renderReceipt(main, id) {
         el("div", { class: "rc-line rc-who", text: tr("Could not load the receipt: {e}", { e: failed ? failed.message : "" }) })));
   }
   wrap.append(
-    el("div", { class: "receipt-stage" }, card),
-    el("aside", { class: "saved-panel" },
-      el("span", { class: "lbl", text: tr("Posted") }),
+    el("div", { class: "frame receipt-stage" }, card),
+    el("aside", { class: "frame saved-panel" },
       el("h1", { class: "title", text: tr("Sale saved") }),
       el("p", { class: "saved-line", text: tr("Ticket {n} · {t}", { n: ticketNo, t: total === null ? "" : fmtUZS(total) + " " + tr("so'm") }).replace(/ · $/, "") +
         "." + (training ? "" : " " + tr("The pieces are now marked as sold.")) }),

@@ -314,7 +314,7 @@ let nextPrs = 1;
 // The server's own guard, in miniature: a number or a name already on file.
 function clientAdd(body, actor) {
   const name = String(body.name || "").trim();
-  if (name.length < 3) return [409, { error: "Write the client's name." }];
+  if (!/\p{L}[^]*\p{L}/u.test(name)) return [409, { error: "Write the client's name." }];
   const d = digitsOf(body.phone);
   if (body.phone && (d.length < 7 || d.length > 15)) return [409, { error: "That is not a phone number." }];
   if (body.dob && body.dob > "2008-12-31") return [409, { error: "That date of birth is outside the plausible range." }];
