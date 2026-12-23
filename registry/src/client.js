@@ -52,7 +52,9 @@ PL.purchase = { en: ["purchase", "purchases"], ru: ["покупка", "поку�
 const CLIENT_DATE_KINDS = { anniversary: "Wedding anniversary", partner_birthday: "Partner's birthday", child_birthday: "Child's birthday", other: "Other" };
 
 /* ------------------------------------------------------------- the panel */
-let cpTimer = null;
+// It stands on the kit's controller (ui/layer.js), as the sheets of modal() do: cpLayer while it is open. Every way out
+// goes through closeClientPanel(); Escape and Lock close the layer, which clears S.cp and the search timer the same way.
+let cpTimer = null, cpLayer = null;
 function openClientPanel() {
   if (!S.crm) return;
   S.cp = { q: "", rows: null, busy: false, seq: 0, id: null, card: null, err: null, loading: false };
@@ -63,8 +65,9 @@ function openClientPanel() {
 function closeClientPanel() {
   clearTimeout(cpTimer);
   S.cp = null;
-  const h = $("#client-panel");
-  if (h) h.remove();
+  const l = cpLayer;
+  cpLayer = null;
+  if (l) l.close();
 }
 async function cpSearch(q) {
   const cp = S.cp;
@@ -190,11 +193,23 @@ function editNewClient() {
 // The till's submit for the CRM's form (crm/src/addclient.js calls addSubmit by name), and the form's words for the till:
 // the button says the client goes on the sale, and the hint says when the record is saved.
 addSubmit = holdNewClient;
-const crmRenderAddClient = renderAddClient;
+const crmRenderAddClient = renderAddClient, crmCloseAddClient = closeAddClient;
+// The form on the kit's controller: what it draws afresh inside #addwrap stays one layer, and the control that had the focus
+// gets it back. Every close goes through closeAddClient; Lock and a tap of Escape that reaches the kit close the layer.
+let addLayer = null;
+closeAddClient = function (fromHistory, then) {
+  const l = addLayer;
+  addLayer = null;
+  if (l) l.close();
+  crmCloseAddClient(fromHistory, then);
+};
 renderAddClient = function () {
-  crmRenderAddClient();
+  if (!S.add) return;
+  const was = $("#addwrap");
+  if (was) drawInside(was, crmRenderAddClient, () => was.querySelector(".addbox")); else crmRenderAddClient();
   const box = $("#addwrap");
   if (!box) return;
+  if (!was) addLayer = kitLayer(box, { focus: "#add-name", canClose: () => !S.addBusy, onClose: () => { addLayer = null; crmCloseAddClient(true); } });
   const go = box.querySelector("form button[type=submit]");
   if (go && !S.addBusy) go.textContent = tr("Use for this sale");
   for (const p of box.querySelectorAll("p.hint")) {
@@ -208,11 +223,6 @@ renderAddClient = function () {
 function renderClientPanel() {
   const cp = S.cp;
   if (!cp || S.locked) return;
-  let host = $("#client-panel");
-  const focused = $("#client-q") === document.activeElement;
-  const pos = focused ? $("#client-q").selectionStart : null;
-  if (!host) { host = el("div", { id: "client-panel", class: "panel-wrap" }); document.body.appendChild(host); }
-  host.innerHTML = "";
   const q = el("input", { type: "search", id: "client-q", autocomplete: "off", spellcheck: "false", value: cp.q,
     placeholder: tr("Name, phone or DLD-…"), "aria-label": tr("Find a client"),
     oninput: (ev) => {
@@ -225,7 +235,7 @@ function renderClientPanel() {
   let results = null;
   if (cp.rows) {
     results = cp.rows.length
-      ? cp.rows.map((r) => el("button", { type: "button", class: "cl-row" + (r.client_id === cp.id ? " on" : ""), onclick: () => cpOpen(r.client_id) },
+      ? cp.rows.map((r) => el("button", { type: "button", class: "cl-row" + (r.client_id === cp.id ? " on" : ""), "data-id": r.client_id, onclick: () => cpOpen(r.client_id) },
           el("span", { class: "cl-name", text: blank(r.display_name) ? tr("Unnamed record") : r.display_name }),
           el("span", { class: "cl-meta" }, [r.client_id, blank(r.client_owner) ? null : who(r.client_owner),
             r.last_purchase_at ? tr("Last purchase {d}", { d: fmtDate(r.last_purchase_at) }) : null].filter(Boolean).join(" · "))))
@@ -248,9 +258,13 @@ function renderClientPanel() {
       el("button", { type: "button", class: "btn subtle", id: "panel-walk-in", onclick: () => { closeClientPanel(); setWalkIn(true); } }, walkInText()),
       cp.card ? el("button", { type: "button", class: "btn primary cp-use", id: "use-client",
         onclick: () => useClient(cp.card.client.client_id, cardName(cp.card)) }, tr("Use this client")) : null));
-  host.append(el("div", { class: "panel-scrim", onclick: closeClientPanel }), box);
-  if (focused) { const n = $("#client-q"); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* ignore */ } }
+  const kids = [el("div", { class: "panel-scrim", onclick: closeClientPanel }), box];
+  let host = $("#client-panel");
+  if (host) { drawInside(host, () => host.replaceChildren(...kids), () => box); return; }
+  host = el("div", { id: "client-panel", class: "panel-wrap" }, kids);
+  document.body.appendChild(host);
+  // the focus goes to the panel itself, not to its first button; openClientPanel gives it to the search, except on a touch
+  // screen, where that would open the keyboard
+  box.tabIndex = -1;
+  cpLayer = kitLayer(host, { focus: box, onClose: () => { cpLayer = null; closeClientPanel(); } });
 }
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.cp && !S.add && !document.querySelector(".kit-confirm") && !document.querySelector("#kit-menu")) { e.preventDefault(); closeClientPanel(); }
-});

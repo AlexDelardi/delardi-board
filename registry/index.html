@@ -1231,21 +1231,46 @@ function syncMode(mode) {
   redrawOutcome();
 }
 
+const modals = new Map();
+function closeModal(id) { const m = modals.get(id); if (m) m.close(); }
+function drawInside(host, draw, box) {
+  const at = document.activeElement, held = at && at !== host && host.contains(at);
+  const by = (k) => "[" + k + '="' + CSS.escape(at.getAttribute(k)) + '"]';
+  const sel = !held ? null : at.id ? "#" + CSS.escape(at.id) : at.hasAttribute("data-id") ? by("data-id") : at.type === "radio" ? by("name") + by("value") : null;
+  let caret = null;
+  if (held) { try { caret = at.selectionStart; } catch (e) { } }
+  draw();
+  if (!held || host.contains(document.activeElement)) return;
+  const n = sel && host.querySelector(sel);
+  if (n) n.focus();
+  if (!n || document.activeElement !== n) { const b = box ? box() : host; if (!b.hasAttribute("tabindex")) b.tabIndex = -1; b.focus(); }
+  else if (typeof caret === "number") { try { n.setSelectionRange(caret, caret); } catch (e) { } }
+}
 function modal(id, title, body, foot, cls, ask) {
-  const old = document.getElementById(id);
-  if (old) old.remove();
-  const close = () => { const h = document.getElementById(id); if (h) h.remove(); };
-  const leave = () => { Promise.resolve(ask ? ask() : true).then((ok) => { if (ok) close(); }); };
-  const host = el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") },
-    el("div", { class: "modal-scrim", onclick: leave }),
-    el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title" },
-      el("div", { class: "modal-head" },
-        el("h3", { id: id + "-title", text: title }),
-        el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: leave, text: "×" })),
-      el("div", { class: "modal-body" }, body),
-      foot ? el("div", { class: "modal-foot" }, foot) : null));
-  document.body.appendChild(host);
-  return { host, close, leave };
+  const inside = [
+    el("div", { class: "modal-head" },
+      el("h3", { id: id + "-title", text: title }),
+      el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: () => closing(), text: "×" })),
+    el("div", { class: "modal-body" }, body),
+    foot ? el("div", { class: "modal-foot" }, foot) : null].filter(Boolean);
+  const closing = () => { const m = modals.get(id); if (m) m.leave(); };
+  const open = modals.get(id);
+  if (open && open.host.isConnected) {
+    open.ask = ask;
+    drawInside(open.box, () => open.box.replaceChildren(...inside));
+    return open;
+  }
+  const scrim = el("div", { class: "modal-scrim" });
+  const box = el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title" }, inside);
+  const m = { box, ask, host: el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") }, scrim, box) };
+  document.body.appendChild(m.host);
+  modals.set(id, m);
+  let layer = null;
+  const gone = () => { if (modals.get(id) === m) modals.delete(id); };
+  m.close = () => { if (layer) layer.close(); else { m.host.remove(); gone(); } };
+  m.leave = () => (layer ? layer.leave("page") : m.close());
+  kitDlgAfter(() => { if (m.host.isConnected) layer = kitLayer(m.host, { inside: box, focus: box, scrim, canClose: () => (m.ask ? m.ask() : true), onClose: gone }); });
+  return m;
 }
 
 const ROUTES = {
@@ -1355,9 +1380,11 @@ function lockDown() {
   S.search.open = false;
   payMenuOpen = false;
   kitMenuClose();
-  if (typeof closeAddClient === "function") closeAddClient(true);
-  if (typeof closeClientPanel === "function") closeClientPanel();
+  closeAddClient(true);
+  closeClientPanel();
+  modals.forEach((m) => m.close());
   document.querySelectorAll("#addwrap, .modal-wrap, .panel-wrap").forEach((n) => n.remove());
+  hideToast(); $("#toast").textContent = "";
   renderGate();
 }
 function lockNow() { kitHubNoPlace(); lockDown(); toast(tr("Locked.")); }
@@ -3218,15 +3245,9 @@ function openSetTotal() {
     el("button", { type: "button", class: "btn", onclick: () => m.close() }, tr("Cancel")),
   ], "confirm", () => kitUnsavedAsk(LANG));
   const amount = (v) => String(v).replace(/\s/g, ""), was = amount(input.value);
-  setTotalSheet = { dirty: () => m.host.isConnected && amount(input.value) !== was, drop: () => m.close(), leave: () => m.leave() };
+  setTotalSheet = { dirty: () => m.host.isConnected && amount(input.value) !== was, drop: () => m.close() };
   setTimeout(() => { input.focus(); input.select(); }, 30);
 }
-document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || !setTotalSheet || !setTotalSheet.leave || !document.getElementById("set-total-box")) return;
-  if (document.querySelector(".kit-confirm") || document.querySelector("#kit-menu")) return;
-  e.preventDefault();
-  setTotalSheet.leave();
-});
 function pctText(n) {
   if (!n) return "";
   return String(Number(Number(n).toFixed(4)));
@@ -3648,8 +3669,7 @@ async function resumeDraft(d, ask) {
     const yes = await kitConfirm({ title: tr("Resume suspended sale #{n}?", { n: d.draft_id }), body: tr("The sale on screen will be cleared."), ok: tr("Resume"), lang: LANG });
     if (!yes) return;
   }
-  const h = document.getElementById("drafts-panel");
-  if (h) h.remove();
+  closeModal("drafts-panel");
   S.sale = draftToSale(d); S.lastPct = null;
   toast(tr("Suspended sale #{n} resumed.", { n: d.draft_id }));
   go("#/sale");
@@ -5332,7 +5352,7 @@ Object.assign(RU, {
 PL.purchase = { en: ["purchase", "purchases"], ru: ["покупка", "покупки", "покупок"] };
 const CLIENT_DATE_KINDS = { anniversary: "Wedding anniversary", partner_birthday: "Partner's birthday", child_birthday: "Child's birthday", other: "Other" };
 
-let cpTimer = null;
+let cpTimer = null, cpLayer = null;
 function openClientPanel() {
   if (!S.crm) return;
   S.cp = { q: "", rows: null, busy: false, seq: 0, id: null, card: null, err: null, loading: false };
@@ -5343,8 +5363,9 @@ function openClientPanel() {
 function closeClientPanel() {
   clearTimeout(cpTimer);
   S.cp = null;
-  const h = $("#client-panel");
-  if (h) h.remove();
+  const l = cpLayer;
+  cpLayer = null;
+  if (l) l.close();
 }
 async function cpSearch(q) {
   const cp = S.cp;
@@ -5462,11 +5483,21 @@ function editNewClient() {
   renderAddClient();
 }
 addSubmit = holdNewClient;
-const crmRenderAddClient = renderAddClient;
+const crmRenderAddClient = renderAddClient, crmCloseAddClient = closeAddClient;
+let addLayer = null;
+closeAddClient = function (fromHistory, then) {
+  const l = addLayer;
+  addLayer = null;
+  if (l) l.close();
+  crmCloseAddClient(fromHistory, then);
+};
 renderAddClient = function () {
-  crmRenderAddClient();
+  if (!S.add) return;
+  const was = $("#addwrap");
+  if (was) drawInside(was, crmRenderAddClient, () => was.querySelector(".addbox")); else crmRenderAddClient();
   const box = $("#addwrap");
   if (!box) return;
+  if (!was) addLayer = kitLayer(box, { focus: "#add-name", canClose: () => !S.addBusy, onClose: () => { addLayer = null; crmCloseAddClient(true); } });
   const go = box.querySelector("form button[type=submit]");
   if (go && !S.addBusy) go.textContent = tr("Use for this sale");
   for (const p of box.querySelectorAll("p.hint")) {
@@ -5480,11 +5511,6 @@ renderAddClient = function () {
 function renderClientPanel() {
   const cp = S.cp;
   if (!cp || S.locked) return;
-  let host = $("#client-panel");
-  const focused = $("#client-q") === document.activeElement;
-  const pos = focused ? $("#client-q").selectionStart : null;
-  if (!host) { host = el("div", { id: "client-panel", class: "panel-wrap" }); document.body.appendChild(host); }
-  host.innerHTML = "";
   const q = el("input", { type: "search", id: "client-q", autocomplete: "off", spellcheck: "false", value: cp.q,
     placeholder: tr("Name, phone or DLD-…"), "aria-label": tr("Find a client"),
     oninput: (ev) => {
@@ -5497,7 +5523,7 @@ function renderClientPanel() {
   let results = null;
   if (cp.rows) {
     results = cp.rows.length
-      ? cp.rows.map((r) => el("button", { type: "button", class: "cl-row" + (r.client_id === cp.id ? " on" : ""), onclick: () => cpOpen(r.client_id) },
+      ? cp.rows.map((r) => el("button", { type: "button", class: "cl-row" + (r.client_id === cp.id ? " on" : ""), "data-id": r.client_id, onclick: () => cpOpen(r.client_id) },
           el("span", { class: "cl-name", text: blank(r.display_name) ? tr("Unnamed record") : r.display_name }),
           el("span", { class: "cl-meta" }, [r.client_id, blank(r.client_owner) ? null : who(r.client_owner),
             r.last_purchase_at ? tr("Last purchase {d}", { d: fmtDate(r.last_purchase_at) }) : null].filter(Boolean).join(" · "))))
@@ -5520,12 +5546,14 @@ function renderClientPanel() {
       el("button", { type: "button", class: "btn subtle", id: "panel-walk-in", onclick: () => { closeClientPanel(); setWalkIn(true); } }, walkInText()),
       cp.card ? el("button", { type: "button", class: "btn primary cp-use", id: "use-client",
         onclick: () => useClient(cp.card.client.client_id, cardName(cp.card)) }, tr("Use this client")) : null));
-  host.append(el("div", { class: "panel-scrim", onclick: closeClientPanel }), box);
-  if (focused) { const n = $("#client-q"); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } }
+  const kids = [el("div", { class: "panel-scrim", onclick: closeClientPanel }), box];
+  let host = $("#client-panel");
+  if (host) { drawInside(host, () => host.replaceChildren(...kids), () => box); return; }
+  host = el("div", { id: "client-panel", class: "panel-wrap" }, kids);
+  document.body.appendChild(host);
+  box.tabIndex = -1;
+  cpLayer = kitLayer(host, { focus: box, onClose: () => { cpLayer = null; closeClientPanel(); } });
 }
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.cp && !S.add && !document.querySelector(".kit-confirm") && !document.querySelector("#kit-menu")) { e.preventDefault(); closeClientPanel(); }
-});
 
 Object.assign(RU, {
   "Search: ticket no., client, serial, article, brand": "Поиск: № чека, клиент, серийный номер, артикул, бренд",
@@ -5992,7 +6020,7 @@ function renderAll() {
   if (S.locked && !S.ref) return;
   const r = route();
   app.innerHTML = "";
-  if (!S.locked && !kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
+  if (!S.locked && !kitLayerOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   const main = el("main", { id: "main" });
   app.append(renderHeader(), main);
   ROUTES[r.name](main, r.arg);

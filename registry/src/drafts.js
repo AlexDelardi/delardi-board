@@ -143,8 +143,7 @@ async function resumeDraft(d, ask) {
     const yes = await kitConfirm({ title: tr("Resume suspended sale #{n}?", { n: d.draft_id }), body: tr("The sale on screen will be cleared."), ok: tr("Resume"), lang: LANG });
     if (!yes) return;
   }
-  const h = document.getElementById("drafts-panel");
-  if (h) h.remove();
+  closeModal("drafts-panel");
   S.sale = draftToSale(d); S.lastPct = null;
   toast(tr("Suspended sale #{n} resumed.", { n: d.draft_id }));
   go("#/sale");

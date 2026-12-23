@@ -1118,4 +1118,160 @@ module.exports = async (run, browser) => {
       });
     }
   }
+
+  // ------------------------------------------------------------ what opens over the page, on the kit's controller (ui/layer.js)
+  // Each one: what opens it (a selector: where the focus must be again after it), what it is, what the page then holds.
+  const PANELS = [
+    { name: "Suspended list", opener: "#suspended", el: "#drafts-panel", box: "#drafts-panel .modal", gone: () => !document.querySelector("#drafts-panel") },
+    { name: "Find client", opener: "#find-client", el: "#client-panel", box: "#client-panel .panel", gone: () => !document.querySelector("#client-panel") && S.cp === null },
+    { name: "Set the total", opener: "#set-total", el: "#set-total-box", box: "#set-total-box .modal", focus: "#set-total-in", gone: () => !document.querySelector("#set-total-box") },
+    { name: "New client", opener: "#new-client", el: "#addwrap", box: "#addwrap .addbox", focus: "#add-name", over: "#client-panel", gone: () => !document.querySelector("#addwrap") && S.add === null },
+  ];
+  const openPanel = async (page, p) => {
+    if (p.over) { await page.click("#find-client"); await page.waitForSelector(p.opener); }
+    await page.click(p.opener); await page.waitForSelector(p.box); await page.waitForTimeout(80);
+  };
+  for (const vp of [{ width: 1024, height: 768 }, { width: 390, height: 844 }]) {
+    await run("panels keep the keyboard " + vp.width, async () => {
+      const { ctx, page, errors } = await setup(browser, vp);
+      await addLine(page, "2000000000031");
+      for (const p of PANELS) {
+        const L = `${p.name} ${vp.width}: `;
+        await openPanel(page, p);
+        const inside = () => page.evaluate((sel) => !!document.activeElement && !!document.querySelector(sel) && document.querySelector(sel).contains(document.activeElement), p.box);
+        check(L + "the focus goes in", await inside() && (!p.focus || await page.$eval(p.focus, (n) => n === document.activeElement)), await page.evaluate(() => document.activeElement.outerHTML.slice(0, 120)));
+        check(L + "the page behind is inert, the panel is not", await page.evaluate(([el, over]) => document.querySelector("#app").inert === true && !document.querySelector(el).inert &&
+          (!over || document.querySelector(over).inert === true), [p.el, p.over || null]));
+        let out = 0;
+        for (const key of ["Tab", "Shift+Tab"]) for (let i = 0; i < 25; i++) { await page.keyboard.press(key); if (!(await inside())) out++; }
+        check(L + "50 times Tab, forwards and back, never leave it", out === 0, out);
+        await page.keyboard.press("Escape");
+        await page.waitForFunction((sel) => !document.querySelector(sel), p.el, { timeout: 2000 }).catch(() => {});
+        check(L + "Escape closes it and nothing under it", await page.evaluate(p.gone) && (!p.over || !!(await page.$(p.over))));
+        check(L + "the focus is back on what opened it", await page.$eval(p.opener, (n) => n === document.activeElement), await page.evaluate(() => document.activeElement.outerHTML.slice(0, 120)));
+        if (p.over) { await page.keyboard.press("Escape"); await page.waitForSelector(p.over, { state: "detached" }); }
+        check(L + "the page is usable again", await page.evaluate(() => { const a = document.querySelector("#app"); return a.inert === false && a.getAttribute("aria-hidden") !== "true" && !kitLayerOpen(); }));
+      }
+      check(`panels ${vp.width}: no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
+  await run("panels redrawn while open", async () => {
+    // a redraw of the page or of the panel leaves the panel open, the page behind shut and the focus where it was
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    await openClientPanel(page, "Соколова");
+    check("panels: typing in the search keeps the focus and the caret when the results come", await page.evaluate(() => document.activeElement.id === "client-q" && document.activeElement.selectionStart === document.activeElement.value.length));
+    await page.focus("#client-results .cl-row"); await page.keyboard.press("Enter"); await page.waitForSelector("#use-client");
+    check("panels: the client's row that was pressed still has the focus when the card is shown", await page.evaluate(() => document.activeElement.getAttribute("data-id") === "DLD-9001" && !!document.activeElement.closest("#client-panel")));
+    await page.evaluate(() => { setLang("ru"); renderAll(); });
+    check("panels: a page drawn again behind a panel stays shut", await page.evaluate(() => document.querySelector("#app").inert === true && !!document.querySelector("#client-panel") && !!document.activeElement.closest("#client-panel")));
+    await page.keyboard.press("Escape"); await page.waitForSelector("#client-panel", { state: "detached" });
+    check("panels: the page drawn meanwhile is usable, the focus on the button of the same name", await page.evaluate(() => document.querySelector("#app").inert === false && document.activeElement.id === "find-client"));
+    check("panels redrawn: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("panels: Set the total asks, Lock does not", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    for (const [how, leave] of [["Escape", () => page.keyboard.press("Escape")], ["the scrim", () => page.mouse.click(8, 400)], ["its close button", () => page.click("#set-total-box-close")]]) {
+      await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+      await page.waitForTimeout(80); await page.fill("#set-total-in", "31 000 000");
+      await leave(); await page.waitForSelector(CF);
+      check(`set total: ${how} asks before a typed total is thrown away`, /Leave without saving/.test(norm(await page.textContent(CF))));
+      await no(page);
+      check(`set total: ${how}, Stay keeps the sheet and the amount`, norm(await valOf(page, "#set-total-in")) === "31 000 000");
+      await leave(); await yes(page); await page.waitForSelector("#set-total-box", { state: "detached" });
+      check(`set total: ${how}, Leave closes it and the sale is as it was`, await page.evaluate(() => S.sale.lines[0].discount_pct === 0 && !kitLayerOpen()));
+    }
+    // Lock closes everything, one panel over another, without a question, and nothing of what was typed is left
+    await page.click("#find-client"); await page.waitForSelector("#new-client"); await page.click("#new-client");
+    await page.fill("#add-name", "Zz Typed Name");
+    await page.evaluate(() => { toast("Zz Typed Name failed", true); lockNow(); });
+    check("lock: the new-client form and the client panel go, without a question, and what they held", await page.evaluate(() =>
+      !document.querySelector("#addwrap, .panel-wrap, .modal-wrap, .kit-dlg-wrap") && S.add === null && S.cp === null && !kitLayerOpen()));
+    check("lock: an error that was still shown is gone", !/Zz Typed/.test(await page.evaluate(() => document.body.textContent.replace(/window\.[^]*/, ""))) && /Locked/.test(await page.textContent("#toast")));
+    check("lock: the page is shut", await page.evaluate(() => document.querySelector("#app").inert === true));
+    check("set total and lock: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("panels: Lock with typing in Set the total, and with a sheet that waits", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in"); await page.waitForTimeout(80); await page.fill("#set-total-in", "31 000 000");
+    await page.evaluate(() => lockDown());
+    check("lock: Set the total goes without a question", !(await page.$("#set-total-box")) && !(await page.$(CF)));
+    await login(page, "demo"); await page.waitForSelector("#lines .line");
+    // a question is open and a late answer has drawn a sheet under it: both go
+    await page.evaluate(() => { S.sale.new_client = { name: "Zz Late Person" }; kitConfirm({ title: "Zz question?", ok: "Zz yes", lang: "en" }); openOnFile(["DLD-9001"]); lockDown(); });
+    await page.waitForTimeout(100);
+    check("lock: a sheet that waited under a dialog goes with it", await page.evaluate(() => !document.querySelector("#on-file, .kit-dlg-wrap") && !kitLayerOpen() && modals.size === 0));
+    check("lock with typing: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------------------------ the notice at the bottom
+  await run("toast", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { clock: true });
+    const shown = () => page.$eval("#toast", (n) => n.classList.contains("show"));
+    await page.evaluate(() => toast("Zz notice"));
+    await page.clock.runFor(2900);
+    const at29 = await shown();
+    await page.clock.runFor(300);
+    check("toast: a notice goes by itself after 3 seconds", at29 && !(await shown()));
+    await page.evaluate(() => toast("Zz the server cannot answer now, and this sentence is long enough to take two lines on a phone", true));
+    await page.clock.runFor(60000);
+    const box = await page.$eval("#toast", (n) => { const r = n.getBoundingClientRect(), x = n.querySelector(".toast-x").getBoundingClientRect(); return { in: r.left >= 0 && r.right <= innerWidth, x: x.width >= 44 && x.height >= 44, bg: getComputedStyle(n).backgroundColor }; });
+    check("toast: an error stays until it is closed, inside the screen, its button 44 px", (await shown()) && box.in && box.x && box.bg === "rgb(255, 255, 255)", JSON.stringify(box));
+    await page.click("#toast .toast-x");
+    check("toast: its button closes it and is gone with it", !(await shown()) && !(await page.$("#toast .toast-x")));
+    await page.evaluate(() => { toast("Zz error", true); toast("Zz notice"); });
+    check("toast: a notice takes the place of an error and has no button", !(await page.$("#toast .toast-x")) && !(await page.$eval("#toast", (n) => n.classList.contains("err"))));
+    check("toast: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------------------------ the page of a screen, and the parts the screens are made of
+  await run("page widths and parts", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1850, height: 1000 });
+    await addLine(page, "2000000000031");
+    const width = (sel) => page.$eval(sel, (n) => { const r = n.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(innerWidth - r.right), w: Math.round(r.width) }; });
+    const sale = await width("#screen-sale");
+    check("widths: the sale takes the window, 24 px at each side", sale.left === 24 && sale.right === 24, JSON.stringify(sale));
+    await page.evaluate(() => { location.hash = "#/tickets"; }); await page.waitForSelector("#screen-tickets");
+    const tk = await width("#screen-tickets");
+    check("widths: Tickets too", tk.left === 24 && tk.right === 24, JSON.stringify(tk));
+    await page.evaluate(() => { location.hash = "#/admin"; }); await page.waitForSelector("#screen-admin");
+    check("widths: Admin at most 1040 px", (await width("#screen-admin")).w === 1040, JSON.stringify(await width("#screen-admin")));
+    const parts = await page.evaluate(() => {
+      const main = document.querySelector("main");
+      main.replaceChildren(errorPanel("Zz not posted", "Zz the reason", [el("p", { id: "zz-kept", text: "Zz stays" })]),
+        screenBox("zz-wide", true, frame("Zz title", { id: "zz-f", aside: el("button", { class: "btn", text: "Zz" }) }, el("p", { text: "x" })), frame(null, { class: "zz-plain" }, "y")));
+      const cs = (n) => getComputedStyle(n), f = document.querySelector("#zz-f"), e = document.querySelector(".err-panel");
+      return { top: cs(f).borderTopWidth + " " + cs(f).borderTopColor, side: cs(f).borderLeftColor, head: !!f.querySelector(".phead h2.h2") && !!f.querySelector(".phead .aside .btn"),
+        plain: !document.querySelector(".zz-plain .phead, .zz-plain h2"), gap: Math.round(document.querySelector(".zz-plain").getBoundingClientRect().top - f.getBoundingClientRect().bottom),
+        alert: e.getAttribute("role") === "alert" && cs(e).borderLeftColor === "rgb(140, 47, 47)" && !!e.querySelector("#zz-kept"), across: Math.round(e.getBoundingClientRect().width) === innerWidth - 48 };
+    });
+    check("parts: a frame is sky with a navy top rule, its title over a rule, the next one 16 px under it", parts.top === "3px rgb(8, 41, 102)" && parts.side === "rgb(143, 168, 204)" && parts.head && parts.plain && parts.gap === 16, JSON.stringify(parts));
+    check("parts: the error panel is an alert across the top, with what follows from it", parts.alert && parts.across, JSON.stringify(parts));
+    check("widths and parts: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------------------------ the states of qa/states.js (pictures, the shared v4 checks)
+  await run("states", async () => {
+    const T = require("../../../qa/lib/v4tools.cjs"), lost = [];
+    const states = require("./states");
+    for (const state of states) {
+      try {
+        const o = await T.open(browser, { tool: "registry", state, lang: "ru", w: 1024, h: 768 });
+        for (const sel of [].concat(state.here)) if (!(await o.page.isVisible(sel))) lost.push(state.name + ": " + sel + " is not drawn");
+        const tab = await o.page.evaluate(() => { const t = document.querySelector(".kit-tab[aria-current=page]"); return t && t.getAttribute("href"); });
+        if (tab !== state.tab) lost.push(state.name + ": the tab " + tab);
+        if (o.errors.length) lost.push(state.name + ": " + o.errors.join(" | "));
+        await o.close();
+      } catch (e) { lost.push(state.name + ": " + e.message.split("\n")[0]); }
+    }
+    check("states: every screen of qa/states.js is reached and drawn, with no script error", states.length > 30 && lost.length === 0, lost.join(" || "));
+  });
 };

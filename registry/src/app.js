@@ -424,25 +424,58 @@ function syncMode(mode) {
 }
 
 /* ----------------------------------------------------------------- dialogs
-   modal(id, title, body, foot): a sheet over the page (not inside #app, so a
-   redraw of the page leaves it open). A yes / no question is the kit's kitConfirm()
-   (ui/confirm.js). */
+   modal(id, title, body, foot, cls, ask) → { host, close, leave }: a sheet over the page (not inside #app, so a
+   redraw of the page leaves it open). It stands on the kit's controller (ui/layer.js kitLayer): the focus goes in, stays
+   in, and goes back to what opened it; Escape, the scrim and its close button leave it. ask (optional) is asked first: a
+   Promise of true / false. close() never asks (after a save). Lock closes every sheet without asking.
+   Called again with the id of an open sheet, it draws that sheet afresh and keeps it (and the focus) where it was.
+   closeModal(id) closes one from elsewhere. Never take a sheet out of the page by hand: the kit would not know.
+   A yes / no question is the kit's kitConfirm() (ui/confirm.js). */
+const modals = new Map();                          // id → the open sheet
+function closeModal(id) { const m = modals.get(id); if (m) m.close(); }
+// Draws what stands inside host afresh; the control that had the focus gets it back (by its id, its data-id, or a radio button's name and value), with its
+// caret; when it is gone, box does (the sheet itself), so the keyboard is never left outside.
+function drawInside(host, draw, box) {
+  const at = document.activeElement, held = at && at !== host && host.contains(at);
+  const by = (k) => "[" + k + '="' + CSS.escape(at.getAttribute(k)) + '"]';
+  const sel = !held ? null : at.id ? "#" + CSS.escape(at.id) : at.hasAttribute("data-id") ? by("data-id") : at.type === "radio" ? by("name") + by("value") : null;
+  let caret = null;
+  if (held) { try { caret = at.selectionStart; } catch (e) { /* not a text field */ } }
+  draw();
+  if (!held || host.contains(document.activeElement)) return;
+  const n = sel && host.querySelector(sel);
+  if (n) n.focus();
+  if (!n || document.activeElement !== n) { const b = box ? box() : host; if (!b.hasAttribute("tabindex")) b.tabIndex = -1; b.focus(); }
+  else if (typeof caret === "number") { try { n.setSelectionRange(caret, caret); } catch (e) { /* ignore */ } }
+}
 function modal(id, title, body, foot, cls, ask) {
-  const old = document.getElementById(id);
-  if (old) old.remove();
-  const close = () => { const h = document.getElementById(id); if (h) h.remove(); };
-  // ask (optional): the scrim and the close button ask it first (a Promise of true / false)
-  const leave = () => { Promise.resolve(ask ? ask() : true).then((ok) => { if (ok) close(); }); };
-  const host = el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") },
-    el("div", { class: "modal-scrim", onclick: leave }),
-    el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title" },
-      el("div", { class: "modal-head" },
-        el("h3", { id: id + "-title", text: title }),
-        el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: leave, text: "×" })),
-      el("div", { class: "modal-body" }, body),
-      foot ? el("div", { class: "modal-foot" }, foot) : null));
-  document.body.appendChild(host);
-  return { host, close, leave };
+  const inside = [
+    el("div", { class: "modal-head" },
+      el("h3", { id: id + "-title", text: title }),
+      el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: () => closing(), text: "×" })),
+    el("div", { class: "modal-body" }, body),
+    foot ? el("div", { class: "modal-foot" }, foot) : null].filter(Boolean);
+  const closing = () => { const m = modals.get(id); if (m) m.leave(); };
+  const open = modals.get(id);
+  if (open && open.host.isConnected) {
+    open.ask = ask;
+    drawInside(open.box, () => open.box.replaceChildren(...inside));
+    return open;
+  }
+  const scrim = el("div", { class: "modal-scrim" });
+  const box = el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title" }, inside);
+  const m = { box, ask, host: el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") }, scrim, box) };
+  document.body.appendChild(m.host);
+  modals.set(id, m);
+  // The focus goes to the sheet itself: its title is read, and no keyboard opens on an iPad; a field that should have it is
+  // given it by the caller. A sheet that a late answer opens under an open question or Help waits there, shut, and takes
+  // its place on the controller once that is closed.
+  let layer = null;
+  const gone = () => { if (modals.get(id) === m) modals.delete(id); };
+  m.close = () => { if (layer) layer.close(); else { m.host.remove(); gone(); } };
+  m.leave = () => (layer ? layer.leave("page") : m.close());
+  kitDlgAfter(() => { if (m.host.isConnected) layer = kitLayer(m.host, { inside: box, focus: box, scrim, canClose: () => (m.ask ? m.ask() : true), onClose: gone }); });
+  return m;
 }
 
 /* ------------------------------------------------------------------ routes
@@ -581,13 +614,16 @@ function lockDown() {
   S.locked = true;
   S.search.open = false;
   payMenuOpen = false;                             // pay.js: the Card menu is shut after the unlock
-  // The kit's menu (ui/shell.js) is closed and taken out of the page before anything is redrawn.
+  // The kit's menu (ui/shell.js) is closed and taken out of the page before anything is redrawn, and with it, without
+  // asking, everything that is open on the kit's layer: the sheets, the client panel, the new-client form. They stand on
+  // <body>, outside the gated #app: nothing the seller typed or looked up stays on screen. The two after it drop what the
+  // panel and the form hold (S.cp, S.add, the search timer) when nothing of them was open.
   kitMenuClose();
-  // Client data lives in overlays on <body>, outside the gated #app: close them, so nothing the
-  // seller typed or looked up stays on screen.
-  if (typeof closeAddClient === "function") closeAddClient(true);
-  if (typeof closeClientPanel === "function") closeClientPanel();      // clears the search timer and S.cp
+  closeAddClient(true);
+  closeClientPanel();
+  modals.forEach((m) => m.close());                // one that still waited under an open question (modal)
   document.querySelectorAll("#addwrap, .modal-wrap, .panel-wrap").forEach((n) => n.remove());
+  hideToast(); $("#toast").textContent = "";       // an error stays until it is closed: it may name a client
   renderGate();
 }
 // The person pressed Lock: the hand-over to the home page carries no place (the idle lock and a 401 keep it).
@@ -632,7 +668,7 @@ function renderAll() {
   if (S.locked && !S.ref) return;                  // nothing behind the gate before a passcode
   const r = route();
   app.innerHTML = "";
-  if (!S.locked && !kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
+  if (!S.locked && !kitLayerOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   const main = el("main", { id: "main" });
   app.append(renderHeader(), main);
   ROUTES[r.name](main, r.arg);

@@ -180,17 +180,9 @@ function openSetTotal() {
     el("button", { type: "button", class: "btn", onclick: () => m.close() }, tr("Cancel")),
   ], "confirm", () => kitUnsavedAsk(LANG));
   const amount = (v) => String(v).replace(/\s/g, ""), was = amount(input.value);
-  setTotalSheet = { dirty: () => m.host.isConnected && amount(input.value) !== was, drop: () => m.close(), leave: () => m.leave() };
+  setTotalSheet = { dirty: () => m.host.isConnected && amount(input.value) !== was, drop: () => m.close() };
   setTimeout(() => { input.focus(); input.select(); }, 30);
 }
-// Escape closes the Set the total sheet like its Close (asking first when the amount was changed), but not while a
-// question is open over it or the menu is.
-document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || !setTotalSheet || !setTotalSheet.leave || !document.getElementById("set-total-box")) return;
-  if (document.querySelector(".kit-confirm") || document.querySelector("#kit-menu")) return;
-  e.preventDefault();
-  setTotalSheet.leave();
-});
 function pctText(n) {
   if (!n) return "";
   return String(Number(Number(n).toFixed(4)));
