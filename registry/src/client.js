@@ -131,7 +131,7 @@ function clientCard(card) {
   const dates = card.important_dates || [];
   return el("div", { class: "client-card", id: "client-card" },
     el("div", { class: "cc-head" },
-      el("h4", { class: "cc-name" }, name, el("span", { class: "cid", text: " · " + id })),
+      el("h4", { class: "cc-name" }, name, el("span", { class: "sr-only", text: " · " }), el("span", { class: "cid", text: id })),
       crmLink(id)),
     el("div", { class: "cc-owner" }, el("span", { class: "k", text: tr("Owner") + ": " }), el("b", { text: blank(c.client_owner) ? "—" : who(c.client_owner) })),
     el("div", { class: "cc-facts" },

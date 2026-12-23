@@ -34,7 +34,7 @@
 .saved-panel .lbl { margin: 0; }
 .saved-panel .title { margin: 0; color: var(--navy); }
 .saved-panel .saved-line { margin: 0; }
-.saved-actions { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
+.saved-actions { display: flex; flex-direction: column; gap: 12px; }
 .saved-actions .btn { width: 100%; }
 
 .rc-lang { display: flex; align-items: center; gap: 8px; }

@@ -72,7 +72,7 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .l-list s { display: block; min-height: 34px; }
 .l-ctl { grid-area: ctl; min-width: 0; display: flex; align-items: flex-end; gap: 8px 12px; }
 .l-ctl .lbl { margin: 0 0 4px; }
-.l-seller { flex: 0 1 200px; min-width: 0; }
+.l-seller { flex: 0 1 168px; min-width: 0; }   /* the room beside the longest price on a lying iPad: the fields of all lines stand level */
 .l-pct { flex: 0 0 88px; }
 .pct { position: relative; display: block; }
 .pct input { width: 100%; padding-right: 28px; text-align: right; font-variant-numeric: tabular-nums; }

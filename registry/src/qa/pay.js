@@ -294,6 +294,9 @@ module.exports = async (run, browser) => {
     const meta = norm(await page.textContent(".tk-meta"));
     check("ticket: both numbers and what the Colibri export said", /Till ticket no\.\s*D-000002/.test(meta) && /Colibri receipt no\.\s*C-104240/.test(meta)
       && /Differs from Colibri: total: till 13 500 000, Colibri 13 600 000/.test(meta), meta);
+    check("ticket: a sum of that note never breaks over two lines", /till 13\u00a0500\u00a0000, Colibri 13\u00a0600\u00a0000/.test(await page.textContent(".tk-meta")));
+    const said = await page.evaluate(() => { const en = LANG; LANG = "ru"; const out = [colibriNote("pieces: till A 1, B 2, Colibri none; total: till 13 500 000, Colibri 0"), colibriNote("another note")]; LANG = en; return out; });
+    check("ticket: that note in Russian; an unknown one as written", norm(said[0]) === "изделия: касса A 1, B 2, Colibri нет; сумма: касса 13 500 000, Colibri 0" && said[1] === "another note", said.join(" | "));
     // Colibri numbers main
     await page.click('a[href="#/admin"]'); await page.waitForSelector("#screen-admin");
     await page.click("#main-colibri");
