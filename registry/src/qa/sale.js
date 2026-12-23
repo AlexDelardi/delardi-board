@@ -40,10 +40,11 @@ module.exports = async (run, browser) => {
     check("scan adds one: one line", (await page.$$("#lines .line")).length === 1);
     const title = norm(await lineText(page, 1, ".l-title"));
     const spec = norm(await lineText(page, 1, ".l-spec"));
-    check("scan adds one: brand and name", /Messika/.test(title) && /Move Uno/.test(title), title);
-    check("scan adds one: the spec line (metal, size, stones)", spec === "White gold, size 52, Diamonds", spec);
+    check("scan adds one: the name alone, then brand, article, serial and size", title === "Move Uno Pavé Ring" && norm(await lineText(page, 1, ".l-meta")) === "Messika · ZZ-MS-0301 · ZZ.00.30001 · size 52",
+      title + " / " + norm(await lineText(page, 1, ".l-meta")));
+    check("scan adds one: metal and stones on a line of their own", spec === "White gold, Diamonds", spec);
     check("scan adds one: serial", /ZZ\.00\.30001/.test(await lineText(page, 1, ".l-serial")));
-    check("scan adds one: price 31 500 000, Inventory's, shown and not typed (wave 4.2a)", norm(await lineText(page, 1, ".l-price-v")) === "31 500 000" &&
+    check("scan adds one: price 31 500 000, Inventory's, shown and not typed (wave 4.2a)", norm(await lineText(page, 1, ".l-net")) === "31 500 000 so'm" &&
       !(await page.$("#lines input.l-price")) && !(await page.$("#lines .l-price input")));
     check("scan adds one: the box is cleared for the next scan", (await valOf(page, "#q")) === "");
     // the same piece again is refused
@@ -93,26 +94,27 @@ module.exports = async (run, browser) => {
     await page.waitForSelector("#sugg .sg", { state: "detached" });
 
     // the restyled New sale screen (Task 3)
-    check("sale: title row has the Palatino title, seller select and Suspend", await page.evaluate(() => {
-      const h = document.querySelector(".sale-head");
-      const t = h && h.querySelector("h1.title");
-      return !!t && t.textContent.trim() === "New sale" && /Palatino/.test(getComputedStyle(t).fontFamily) &&
-        !!h.querySelector("select#seller") && !!h.querySelector("#suspend");
+    check("sale: title row has the Palatino title and the suspended sales", await page.evaluate(() => {
+      const h = document.querySelector(".sale-head"), t = h && h.querySelector("h1.title");
+      return !!t && t.textContent.trim() === "New sale" && /Palatino/.test(getComputedStyle(t).fontFamily) && !!h.querySelector("#suspended");
     }));
-    check("sale: bottom bar holds client, total and Payment", await page.evaluate(() => {
-      const f = document.querySelector(".foot");
-      return !!f && !!f.querySelector(".client-slot") && !!f.querySelector(".total .keynum") && !!f.querySelector("#to-pay") &&
-        getComputedStyle(f.querySelector(".total .keynum")).fontWeight !== "700";
+    check("sale: the lines' frame holds the search with the seller beside it; the right one the client, the summary, Suspend and Payment", await page.evaluate(() => {
+      const l = document.querySelector("#sale-lines.frame"), r = document.querySelector("#sale-side.frame"), has = (n, ...s) => !!n && s.every((x) => n.querySelector(x));
+      return has(l, "#q", "select#seller", "#lines") && has(r, ".client-slot", "#sum-n", "#sum-list", "#sum-disc", "#set-total", "#total.keynum", "#suspend", "#to-pay") &&
+        getComputedStyle(r.querySelector("#total")).fontWeight !== "700";
     }));
+    // the state of a piece: plain words, an icon for the two exceptions (guideline v4, "Stock state")
+    const marks = () => page.$$eval("#sugg .sg .state", (ns) => ns.map((n) => n.textContent.trim() + (n.querySelector("svg") ? "+icon" : "") + (getComputedStyle(n).borderTopWidth === "0px" ? "" : "+box")));
     await page.fill("#q", "Armillas");
     await page.waitForFunction(() => document.querySelectorAll("#sugg .sg").length === 3);
-    const tagInfo = await page.$$eval("#sugg .sg .tag", (ns) => ns.map((n) => n.className + ":" + n.textContent.trim()));
-    check("search: results show status tags", tagInfo.some((x) => /\bact\b.*:In stock/.test(x)) && tagInfo.some((x) => /\balert\b.*:Sold/.test(x)), tagInfo.join(" | "));
+    const m1 = await marks();
+    check("search: the states are plain words, no boxes", m1.includes("In stock") && m1.includes("Sold") && !(await page.$("#sugg .tag")), m1.join(" | "));
     await page.fill("#q", "Messika");
     await page.waitForFunction(() => /Glam/.test(document.querySelector("#sugg").textContent));
-    const tagInfo2 = await page.$$eval("#sugg .sg .tag", (ns) => ns.map((n) => n.className + ":" + n.textContent.trim()));
-    check("search: suspended sale is an info tag, other states a done tag",
-      tagInfo2.some((x) => /\binfo\b.*:in suspended sale #7/i.test(x)) && tagInfo2.some((x) => /\bdone\b.*:In transit/.test(x)), tagInfo2.join(" | "));
+    const m2 = await marks();
+    check("search: a suspended sale by its number, In transit with its icon", m2.includes("in suspended sale #7") && m2.includes("In transit+icon"), m2.join(" | "));
+    const res = await page.evaluate(() => { const was = LANG; const p = { state: "reserved", piece_id: "zz" }; const n = stateMark(p), out = [n.textContent, !!n.querySelector("svg")]; LANG = "ru"; out.push(stateMark(p).textContent); LANG = was; return out.join(); });
+    check("search: Reserved with a lock, «В резерве» as in Inventory", res === "Reserved,true,В резерве", res);
     await page.fill("#q", "");
     await page.waitForSelector("#sugg .sg", { state: "detached" });
 
@@ -141,9 +143,8 @@ module.exports = async (run, browser) => {
     check("discount: capped at 99.9999", (await valOf(page, "#lines .line:nth-child(2) input.l-disc")) === "99.9999",
       await valOf(page, "#lines .line:nth-child(2) input.l-disc"));
     // per-line seller
-    await page.click("#lines .line:nth-child(2) .l-seller");
     await page.selectOption("#lines .line:nth-child(2) select.l-seller-pick", "Zz Rep B.");
-    check("lines: a line can carry its own seller", /Zz Rep B\./.test(await lineText(page, 2, ".l-seller-box")));
+    check("lines: a line can carry its own seller", await page.evaluate(() => S.sale.lines[1].seller === "Zz Rep B." && !S.sale.lines[0].seller));
     // remove
     await page.click("#lines .line:nth-child(2) .l-x");
     await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 1);
@@ -303,8 +304,8 @@ module.exports = async (run, browser) => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { pass: "rep" });
     await addLine(page, "2000000000031");
     await addLine(page, "ZZ.00.20001");
-    check("guard: the line shows the Inventory price; there is nothing to type it in", norm(await lineText(page, 2, ".l-price-v")) === "18 400 000" &&
-      (await page.$$("#lines input")).length === 2 && /Inventory/.test(await page.getAttribute("#lines .line:nth-child(1) .l-price-v", "title")));
+    check("guard: the line shows the Inventory price; there is nothing to type it in", norm(await lineText(page, 2, ".l-net")) === "18 400 000 so'm" &&
+      (await page.$$("#lines input")).length === 2 && /Inventory/.test(await page.getAttribute("#lines .line:nth-child(1) .l-net", "title")));
     check("guard: at 0% no reason box and no 40% message", !(await page.isVisible("#discount-reason")) && !(await page.isVisible("#over40")));
     await discOn(page, 1, "15");
     check("guard: above 10% the reason box shows, Payment waits, the line under the total says why",
@@ -401,7 +402,7 @@ module.exports = async (run, browser) => {
     await page.click("#back"); await page.waitForSelector("#screen-sale");
     await page.click("#lines .line:nth-child(1) .l-x");
     await addLine(page, "ZZ.00.70001");
-    check("guard: a piece without a price says so and holds Payment back", norm(await lineText(page, 1, ".l-price-v")) === "no price" &&
+    check("guard: a piece without a price says so and holds Payment back", norm(await lineText(page, 1, ".l-net")) === "no price" &&
       (await page.$eval("#to-pay", (b) => b.disabled)) && /no price in Inventory/.test(await page.textContent("#sale-why")));
     check("guard (admin): no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -521,11 +522,11 @@ module.exports = async (run, browser) => {
         check(L + "three pieces, the discount on the first: the box is in sight", !s3, s3);
         if (w >= 600) check(L + "three pieces: the focus stays in the discount field", await page.$eval(D1, (n) => n === document.activeElement && n.value === "20"));
         if (w >= 600) check(L + "three pieces: the discount field is still in sight", !(await inSight(page, D1)), await inSight(page, D1));
-        // the bar never covers it, wherever the page is scrolled to (on a phone the bar is not pinned and scrolls with it)
-        if (w >= 600) {
+        // from 900 px it stands in the pinned right frame: in sight wherever the page is scrolled to (below, it is under the lines)
+        if (w >= 900) {
           const covered = [];
           for (let y = 0; y <= 1200; y += 100) { await page.evaluate((y) => scrollTo(0, y), y); const c = await inSight(page, "#discount-reason"); if (c) covered.push(y + ": " + c); }
-          check(L + "wherever the page is scrolled, the bar does not cover the box", covered.length === 0, covered.join(" | "));
+          check(L + "wherever the page is scrolled, the box stays in sight", covered.length === 0, covered.join(" | "));
         }
         // the same discount given to every line by the button draws the screen again: in sight as well
         await page.evaluate(() => { S.sale.lines.forEach((l) => { l.discount_pct = 0; }); renderAll(); S.lastPct = 20; scrollTo(0, 0); });
@@ -538,4 +539,120 @@ module.exports = async (run, browser) => {
       });
     }
   }
+
+  // ------------------------------------------------------------ the new look (slice 6.4, task B2)
+  const V4 = require("../../../qa/lib/v4checks.cjs");
+  const LONG = ["2000000000031", "2000000000048", "2000000000086", "ZZ.00.20001", "ZZ.00.20002"];
+  const at = (page, sel) => page.$eval(sel, (n) => { const r = n.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height }; });
+  await run("sale columns and bar", async () => {
+    for (const lang of ["en", "ru"]) for (const [w, h] of [[360, 640], [390, 844], [600, 900], [768, 1024], [899, 700], [900, 700], [1024, 768], [1280, 800], [1850, 1000]]) {
+      const L = `sale ${w} ${lang}: `, { ctx, page, errors } = await setup(browser, { width: w, height: h });
+      if (lang === "ru") await page.evaluate(() => { setLang("ru"); renderAll(); });
+      for (const c of LONG) await addLine(page, c);
+      await page.selectOption("#seller", "Zz Rep A.");
+      await discOn(page, 2, "5");
+      await page.evaluate(() => { document.activeElement.blur(); scrollTo(0, 0); });
+      const a = await at(page, "#sale-lines"), b = await at(page, "#sale-side");
+      if (w >= 900) {
+        check(L + "two frames beside each other, 3 to 2, 16 px apart", Math.abs(a.w / b.w - 1.5) < 0.01 && Math.round(b.l - a.r) === 16 && Math.abs(a.t - b.t) < 1, JSON.stringify([a, b]));
+        const lost = [];
+        for (let y = 0; y <= 1000; y += 200) { await page.evaluate((y) => scrollTo(0, y), y); for (const s of ["#total", "#to-pay", "#suspend"]) { const c = await inSight(page, s); if (c) lost.push(y + " " + s + " " + c); } }
+        check(L + "the total, Suspend and Payment stay in sight on a long sale", !lost.length, lost.join(" | "));
+      } else {
+        check(L + "one column", b.t >= a.b && Math.abs(a.w - b.w) < 1, JSON.stringify([a, b]));
+        const f = await V4.bottomBar(page, { main: "#sale-body", bottomBar: { sel: "#sale-foot", rows: w < 600 ? 2 : 1, maxH: 120, safeArea: true, upTo: 899 } });
+        const bar = await at(page, "#sale-foot");
+        check(L + "the bar is as wide as the window, at its bottom, at most 120 px, and hides neither the focus nor the last row", !f.length && bar.l === 0 && bar.w === w, JSON.stringify([f, bar]));
+        const g = await page.evaluate(() => ["#total", "#suspend", "#to-pay"].every((s) => document.querySelector("#sale-foot").contains(document.querySelector(s))) && !document.querySelector("#sale-foot #sale-why, #sale-foot .reason-box"));
+        check(L + "the bar holds the total, Suspend and Payment, nothing else", g);
+      }
+      check(L + "Payment is 52 px high", (await at(page, "#to-pay")).h === 52, JSON.stringify(await at(page, "#to-pay")));
+      const spill = await page.evaluate(() => [...document.querySelectorAll("#screen-sale .line *, #sale-side *, #sale-foot *")].filter((n) => n.getClientRects().length && !n.closest(".sr-only, svg, option") && n.scrollWidth > n.clientWidth + 1 && n.clientWidth > 0 && getComputedStyle(n).display !== "inline" && !(n.matches("select, .lbl"))).map((n) => n.className || n.tagName));
+      check(L + "nothing is cut, no sideways scroll", !spill.length && await noHScroll(page), spill.join());
+      check(L + "buttons at least 44 px, no script errors", !(await smallButtons(page)).length && !errors.length, (await smallButtons(page)).concat(errors).join());
+      await ctx.close();
+    }
+  });
+  await run("sale turned", async () => {
+    // an iPad turned while the reason is typed: the same box, the same words, the focus kept; 899 and 900 on either side
+    const { ctx, page, errors } = await setup(browser, { width: 1180, height: 820 }, { touch: true });
+    await addLine(page, "2000000000031");
+    await discOn(page, 1, "15");
+    await page.click("#discount-reason"); await page.keyboard.type("Zz half");
+    const where = () => page.evaluate(() => [document.activeElement.id, document.querySelector("#discount-reason").value, !!document.querySelector("#sale-side #reason-box"), !!document.querySelector("#sale-lines #reason-box"),
+      !!document.querySelector("#sale-side #to-pay"), document.querySelectorAll("#to-pay, #total, #suspend, #sale-why").length].join());
+    const land = await where();
+    await page.setViewportSize({ width: 820, height: 1180 }); await page.waitForTimeout(100);
+    const port = await where();
+    await page.setViewportSize({ width: 1180, height: 820 }); await page.waitForTimeout(100);
+    check("turned: the parts move, the focus and the words stay", land === "discount-reason,Zz half,true,false,true,4" && port === "discount-reason,Zz half,false,true,false,4" && (await where()) === land, [land, port, await where()].join(" | "));
+    check("turned: no script errors", !errors.length, errors.join());
+    await ctx.close();
+  });
+  await run("sale keyboard", async () => {
+    // a touch screen's keyboard: Chromium has none here, so the seen part of the window is made lower as an iPad does it
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { touch: true });
+    for (const c of LONG.slice(0, 3)) await addLine(page, c);
+    const kb = (h) => page.evaluate((h) => { const v = window.visualViewport; Object.defineProperty(v, "height", { configurable: true, get: () => h }); v.dispatchEvent(new Event("resize")); }, h);
+    const pos = () => page.$eval("#sale-foot", (n) => getComputedStyle(n).position);
+    await page.focus(D1);
+    check("keyboard: a field with the focus and no keyboard on screen (a scanner) keeps the bar", (await pos()) === "sticky");
+    const y0 = await page.evaluate(() => [scrollY, document.querySelector("#sale-lines").getBoundingClientRect().top].join());
+    await kb(500);
+    check("keyboard open: the bar is not pinned over the field, and nothing moves", (await pos()) === "static" && (await page.evaluate(() => [scrollY, document.querySelector("#sale-lines").getBoundingClientRect().top].join())) === y0);
+    await kb(844);
+    check("keyboard shut: the bar is back", (await pos()) === "sticky");
+    // where the window itself gets lower (some Android browsers)
+    await page.focus(D1);
+    await page.evaluate(() => { delete window.visualViewport.height; });
+    await page.setViewportSize({ width: 390, height: 480 }); await page.waitForTimeout(80);
+    check("keyboard that makes the window lower: the same", (await pos()) === "static" && (await page.$eval(D1, (n) => n === document.activeElement)));
+    await page.$eval(D1, (n) => n.blur());
+    check("keyboard: the typing over, the bar is back", (await pos()) === "sticky");
+    check("keyboard: no script errors", !errors.length, errors.join());
+    await ctx.close();
+  });
+  await run("sellers of the pieces", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    for (const c of LONG.slice(0, 3)) await addLine(page, c);
+    const shows = () => page.$$eval(".l-seller-pick", (ns) => ns.map((n) => n.selectedOptions[0].textContent).join(" | "));
+    const held = () => page.evaluate(() => S.sale.lines.map((l) => l.seller || "").join("|"));
+    check("sellers: none chosen for the sale yet, the pieces say so", (await shows()) === "Same as the sale | Same as the sale | Same as the sale", await shows());
+    await page.selectOption("#seller", "Zz Rep A.");
+    check("sellers: every piece shows the sale's seller, and the data stays empty", (await shows()) === "Zz Rep A. | Zz Rep A. | Zz Rep A." && (await held()) === "||", await shows());
+    await page.selectOption("#lines .line:nth-child(2) .l-seller-pick", "Zz Rep B.");
+    check("sellers: one piece differs; its list leads back", (await held()) === "|Zz Rep B.|" && await page.evaluate(() => document.querySelectorAll(".l-seller-pick")[1].options[0].textContent === "Same as the sale: Zz Rep A."));
+    const other = await page.$$eval("#seller option", (os) => os.map((o) => o.value).find((v) => v && !/Rep [AB]/.test(v)));
+    await page.selectOption("#seller", other);
+    check("sellers: the sale's seller changed: the others follow, that piece stays", (await shows()) === `${other} | Zz Rep B. | ${other}` && (await held()) === "|Zz Rep B.|", await shows());
+    await page.selectOption("#seller", "Zz Rep B.");
+    await page.selectOption("#seller", other);
+    check("sellers: the sale's seller was that piece's for a while: the piece keeps its own", (await held()) === "|Zz Rep B.|", await held());
+    mock.state.calls.length = 0;
+    await page.click("#suspend"); await page.waitForFunction(() => !S.sale.lines.length);
+    const sent = mock.state.calls.find((c) => c.action === "suspend");
+    check("sellers: only the piece that differs is sent with a seller", sent.sale.seller === other && sent.sale.lines.map((l) => l.seller || "").join("|") === "|Zz Rep B.|", JSON.stringify(sent.sale));
+    await page.click("#suspended"); await page.click(".draft-resume"); await page.waitForSelector(".resumed");
+    check("sellers: resumed as they were", (await held()) === "|Zz Rep B.|" && (await shows()) === `${other} | Zz Rep B. | ${other}`, await shows());
+    await page.selectOption("#lines .line:nth-child(2) .l-seller-pick", "");
+    check("sellers: back to the sale's", (await held()) === "||" && (await shows()) === `${other} | ${other} | ${other}`);
+    check("sellers: no script errors", !errors.length, errors.join());
+    await ctx.close();
+  });
+  await run("sale summary", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    const sum = async () => norm(await page.$eval("#sale-side", (n) => ["#sum-n", "#sum-list", "#sum-disc", "#total"].map((s) => (n.querySelector(s) || {}).textContent).join(" | ")));
+    check("summary: an empty sale has both frames, the client's two buttons and no figures", await page.isVisible("#sale-lines .empty") && await page.isVisible("#find-client") && await page.isVisible("#walk-in") && !(await page.$("#sum-n")));
+    await addLine(page, "2000000000031"); await addLine(page, "ZZ.00.20001");
+    check("summary: pieces, list price, no discount, total", (await sum()) === "2 | 49 900 000 | 0 | 49 900 000 so'm", await sum());
+    check("summary: without a discount no list price on the line", !(await page.isVisible("#lines .line:nth-child(1) .l-list")));
+    await page.focus(D1); await page.keyboard.type("5");
+    check("summary: follows the typing", (await sum()) === "2 | 49 900 000 | \u22121 575 000 | 48 325 000 so'm", await sum());
+    check("summary: the line shows what is paid and the list price struck through", norm(await lineText(page, 1, ".l-net")) === "29 925 000 so'm" && await page.isVisible("#lines .line:nth-child(1) .l-list") &&
+      norm(await lineText(page, 1, ".l-price-v")) === "31 500 000" && await page.$eval("#lines .line:nth-child(1) .l-list s", (n) => /line-through/.test(getComputedStyle(n).textDecorationLine)) && !(await page.isVisible("#lines .line:nth-child(2) .l-list")));
+    await addLine(page, "ZZ.00.70001");
+    check("summary: a piece without a price counts as a piece only", (await sum()) === "3 | 49 900 000 | \u22121 575 000 | 48 325 000 so'm", await sum());
+    check("summary: no script errors", !errors.length, errors.join());
+    await ctx.close();
+  });
 };

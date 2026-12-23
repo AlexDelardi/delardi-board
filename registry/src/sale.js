@@ -7,6 +7,7 @@
 Object.assign(RU, {
   "Scan or type: barcode, serial, article, name…": "Сканируйте или введите: штрихкод, серийный номер, артикул, название…",
   "Find a piece": "Найти изделие",
+  "Scan or find a piece": "Скан или поиск изделия",
   "Scan a barcode, or type at least two characters.": "Отсканируйте штрихкод или введите хотя бы два символа.",
   "Searching…": "Ищем…",
   "Nothing found for “{q}”.": "По запросу «{q}» ничего не найдено.",
@@ -15,7 +16,7 @@ Object.assign(RU, {
   "in suspended sale #{n}": "в отложенной продаже №{n}",
   "In stock": "В наличии",
   "In transit": "В пути",
-  "Reserved": "Зарезервировано",
+  "Reserved": "В резерве",
   "Booked out": "Выдано",
   "Damaged": "Повреждено",
   "Sold": "Продано",
@@ -28,13 +29,15 @@ Object.assign(RU, {
   "no price": "нет цены",
   "Seller": "Продавец",
   "Choose the seller…": "Выберите продавца…",
-  "seller": "продавец",
   "Seller: {s}": "Продавец: {s}",
   "Same as the sale": "Как у продажи",
+  "Same as the sale: {s}": "Как у продажи: {s}",
   "Seller for this piece": "Продавец этого изделия",
   "Price": "Цена",
   "Discount": "Скидка",
-  "list {p}": "по прайсу {p}",
+  "List price": "Цена по прайсу",
+  "Summary": "Итог",
+  "Pieces": "Изделия",
   "Remove {s}": "Убрать {s}",
   "Same % for all lines": "Одинаковый % для всех строк",
   "Set total": "Задать итог",
@@ -103,11 +106,12 @@ function pieceName(p) {
   if (m && c && m.toLowerCase().includes(c.toLowerCase())) return m;
   return [c, m].filter(Boolean).join(" ") || p.article || "";
 }
-// The short spec line: metals, size, stones — joined with ", ".
-function pieceSpec(p) {
+// The short spec line: metals, size, stones — joined with ", ". On a line of the sale the size stands in the line above it.
+const pieceSize = (p) => (blank(p.size) ? null : tr("size {s}", { s: p.size }));
+function pieceSpec(p, noSize) {
   return [
     ...(p.metal_keys || []).map((k) => keyName(METAL_NAMES, k)),
-    blank(p.size) ? null : tr("size {s}", { s: p.size }),
+    noSize ? null : pieceSize(p),
     ...(p.stone_keys || []).map((k) => keyName(STONE_NAMES, k)),
   ].filter(Boolean).join(", ");
 }
@@ -203,13 +207,16 @@ const stateWords = (p) => inSale(p) ? tr("Already in this sale")
   : p.held ? tr("in suspended sale #{n}", { n: p.held.draft_id })
   : tr(STATE_WORDS[p.state] || p.state);
 
-// The state as a kit tag: In stock navy, Suspended sale card, Sold alert, anything else mist.
-function stateTag(p) {
-  if (inSale(p)) return el("span", { class: "tag done", text: stateWords(p) });
-  if (p.held) return el("span", { class: "tag info", text: stateWords(p) });
-  if (p.state === "in_stock") return el("span", { class: "tag act", text: tr("In stock") });
-  if (p.state === "sold") return el("span", { class: "tag alert", text: tr("Sold") });
-  return el("span", { class: "tag done", text: stateWords(p) });
+// The state in words, never a box (guideline v4, "Stock state"; the same words and icons as Inventory): a lock before
+// Reserved, a truck before In transit, and what cannot be sold because of its condition in the alert colour.
+const STATE_ICON = {
+  reserved: '<svg viewBox="0 0 20 20"><path d="M4 9h12v8H4zM7 9V6.5a3 3 0 0 1 6 0V9"/></svg>',
+  in_transit: '<svg viewBox="0 0 20 20"><path d="M2 5h10v9H2zM12 8h3.5L18 11v3h-6"/><circle cx="5.5" cy="15" r="1.6"/><circle cx="14.5" cy="15" r="1.6"/></svg>',
+};
+function stateMark(p) {
+  const own = !inSale(p) && !p.held, icon = own && STATE_ICON[p.state];
+  return el("span", { class: "state" + (icon ? " held" : own && (p.state === "damaged" || p.state === "not_received") ? " bad" : "") },
+    icon ? el("span", { class: "state-ic", "aria-hidden": "true", html: icon }) : null, el("span", { text: stateWords(p) }));
 }
 
 /* ------------------------------------------------------------------ search */
@@ -268,7 +275,7 @@ function addPiece(p, fromScan) {
     piece_id: p.piece_id, serial: p.serial, barcode: p.barcode, brand: p.brand, article: p.article,
     collection: p.collection, model_name: p.model_name, colour: p.colour, size: p.size,
     metal_keys: p.metal_keys || [], stone_keys: p.stone_keys || [],
-    list_price: p.price_uzs, price_uzs: p.price_uzs, discount_pct: 0, net_uzs: null, image: p.image || null, seller: null, sellerOpen: false,
+    list_price: p.price_uzs, price_uzs: p.price_uzs, discount_pct: 0, net_uzs: null, image: p.image || null, seller: null,
   });
   searchSeq++;
   S.search = { q: "", pieces: null, open: false, busy: false };
@@ -292,7 +299,7 @@ function renderSugg() {
       el("span", { class: "sg-n" }, thumb(p.image), el("span", { class: "sg-tx" },
         el("span", { class: "sg-t" }, p.brand || "", el("span", { class: "dot", "aria-hidden": "true", text: " · " }), pieceName(p)),
         el("span", { class: "sg-s" }, [pieceSpec(p), p.serial].filter(Boolean).join(" · ")))),
-      el("span", { class: "sg-st" }, stateTag(p)),
+      el("span", { class: "sg-st" }, stateMark(p)),
       el("span", { class: "sg-p money", text: p.price_uzs === null || p.price_uzs === undefined ? (ok ? tr("no price") : "") : fmtUZS(p.price_uzs) }),
     ];
     box.append(ok
@@ -321,56 +328,93 @@ function sellerSelect() {
   sel.value = S.sale.seller || "";
   return el("label", { class: "field-stack" }, el("span", { class: "lbl", text: tr("Seller") }), sel);
 }
+// The figures of the summary: what the pieces cost by the price list, and what the discounts take off.
+const listTotal = () => S.sale.lines.reduce((t, l) => t + (l.price_uzs > 0 ? l.price_uzs : 0), 0);
+const discountTotal = () => { const d = listTotal() - saleTotal(); return d > 0 ? "\u2212" + fmtUZS(d) : "0"; };
 function refreshNumbers() {
   S.sale.lines.forEach((l, i) => {
-    const n = document.querySelector(`[data-net="${i}"]`);
-    if (n) n.lastChild.textContent = fmtUZS(lineNet(l));
+    const n = document.querySelector(`[data-net="${i}"]`), was = document.querySelector(`[data-list="${i}"]`);
+    if (n && l.price_uzs > 0) n.textContent = fmtUZS(lineNet(l));
+    if (was) was.hidden = !listShown(l);
   });
   const t = $("#total");
   if (t) t.firstChild.textContent = fmtUZS(saleTotal());
+  const d = $("#sum-disc");
+  if (d) d.textContent = discountTotal();
   // the reason box and the 40% message follow the discounts as they are typed (no redraw: the focus stays)
-  const rb = $("#reason-box"), came = !!rb && rb.hidden && needsReason();
+  const rb = $("#reason-box"), m40 = $("#over40");
+  const came = (!!rb && rb.hidden && needsReason()) || (!!m40 && m40.hidden && over40Blocked());
   if (rb) rb.hidden = !needsReason();
-  const m40 = $("#over40");
   if (m40) m40.hidden = !over40Blocked();
   const b = $("#to-pay");
   if (b) b.disabled = !saleReady();
   const w = $("#sale-why");
   if (w) w.textContent = saleBlocker() || "";
-  if (came) reasonInSight();
+  if (came) asksInSight();
 }
-/* The reason box stands at the top of the foot, so the bar pinned to the bottom of the window (from 600 px) cannot cover
-   it. When it appears it is brought into view without touching the focus. From 600 px the bar has just grown: the page
-   moves only when the discount field being typed in would be behind it. On a phone, where the foot scrolls with the sale,
-   the page moves to the box when the field being typed in stays in sight too; else only once the typing there is over.
-   reasonFor: the sale it was shown for, so that drawing the screen again moves nothing. */
+
+/* ------------------------------------------------- where the parts stand (guideline v4: two frames from 900 px)
+   From 900 px the right frame holds the client, the summary, what the discounts ask for (#sale-asks: the 40% message, the
+   reason box), why Payment waits, and the foot (total, Suspend, Payment). It is pinned under the head on a long sale; one
+   taller than the window is pinned by its end (css/sale.css, --side-h), and its foot never leaves the window.
+   To 899 px the foot is the bar at the bottom of the window; what the discounts ask for stands right under the lines,
+   and why Payment waits just above the bar. The same nodes move when the width passes 900 px (an iPad is turned). */
+const saleWide = window.matchMedia("(min-width: 900px)");
+function placeSale() {
+  const page = $("#screen-sale");
+  if (!page) return;
+  const wide = saleWide.matches, side = $("#sale-side"), foot = $("#sale-foot"), asks = $("#sale-asks"), why = $("#sale-why");
+  if (page.dataset.cols !== (wide ? "2" : "1")) {   // only when it changes: a node put in again loses the focus and closes a keyboard
+    const at = document.activeElement, held = at && (foot.contains(at) || asks.contains(at));
+    if (wide) { side.append(asks, foot); foot.insertBefore(why, $("#suspend")); }
+    else { $("#sale-lines").append(asks); $("#sale-body").append(why); page.append(foot); }
+    page.dataset.cols = wide ? "2" : "1";
+    if (held) at.focus({ preventScroll: true });
+  }
+  $("#q").placeholder = tr(window.innerWidth < 600 || (wide && window.innerWidth < 1280) ? "Scan or find a piece" : "Scan or type: barcode, serial, article, name…");
+  sideHeight();
+}
+const sideHeight = () => { const n = $("#sale-side"); if (n) n.style.setProperty("--side-h", n.offsetHeight + "px"); };
+const sideWatch = "ResizeObserver" in window ? new ResizeObserver(sideHeight) : null;
+window.addEventListener("resize", placeSale);
+/* The bar never covers the field being typed in: while a touch screen's keyboard is open it is not pinned (class typing)
+   and scrolls with the sale. Its place in the page stays the same, so nothing moves. kitPins.h is the window's height
+   without the keyboard (ui/shell.js kitPinHeight). A scanner or a keyboard of its own opens nothing, so the bar stays. */
+function saleTyping() {
+  const page = $("#screen-sale");
+  if (!page) return;
+  const at = document.activeElement, vv = window.visualViewport, h = vv ? Math.min(window.innerHeight, vv.height * vv.scale) : window.innerHeight;
+  page.classList.toggle("typing", kitPinField(at) && at.tagName !== "SELECT" && h < kitPins.h - 120);
+}
+["resize", "focusin", "focusout"].forEach((ev) => window.addEventListener(ev, saleTyping));
+if (window.visualViewport) window.visualViewport.addEventListener("resize", saleTyping);
+/* When the reason box or the 40% message appears it is brought into view, and the focus is not touched. The page moves
+   only as far as the field being typed in stays in sight. Where both do not fit (a long sale in one column) the page
+   stays, and goes to the box once the typing there is over.
+   reasonFor: the sale it was shown for, so that drawing the screen again moves nothing; empty again once no reason is needed. */
 let reasonFor = null;
-function reasonInSight() {
-  const foot = $("#screen-sale .foot");
-  if (!foot) return;
+function asksInSight() {
   reasonFor = S.sale;
-  if (getComputedStyle(foot).position === "sticky") {
-    const field = document.activeElement;
-    if (field && field.closest("#lines .line")) pageUpTo(field, foot.getBoundingClientRect().top);
-  } else setTimeout(() => {
-    const field = document.activeElement && document.activeElement.closest("#lines .line") ? document.activeElement : null;
-    const toBox = () => {
-      const rb = $("#reason-box"), vv = window.visualViewport;      // the window above a phone's keyboard
-      if (!rb || rb.hidden) return;
-      const end = vv ? vv.offsetTop + vv.height : window.innerHeight, now = document.activeElement;
-      if (now && now === field && rb.getBoundingClientRect().bottom - field.getBoundingClientRect().top > end - headEnd() - 16) return;
-      pageUpTo(rb, end);
-    };
-    toBox();
-    // typing over and no other field taken: the tap that ended it is done before the page moves
-    if (field) field.addEventListener("blur", () => setTimeout(() => { if (!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "")) toBox(); }, 250), { once: true });
-  }, 0);
+  const at = document.activeElement, field = at && at.closest("#lines .line") ? at : null;
+  sideHeight();
+  const bring = () => {
+    const wide = saleWide.matches, box = $(wide ? "#sale-side" : "#sale-asks"), top = headEnd();
+    if (!box || !$("#sale-asks").offsetHeight) return;
+    const r = box.getBoundingClientRect(), need = r.bottom - saleEnd(wide) + 8;
+    if (need <= 0) return;
+    const typed = field && document.activeElement === field ? field.getBoundingClientRect().top - top - 8 : Infinity;
+    if (!wide && need > typed) return;
+    window.scrollBy(0, Math.max(0, Math.min(need, typed, wide ? Infinity : r.top - top - 8)));
+  };
+  if (saleWide.matches) bring(); else setTimeout(bring, 0);
+  // typing over and no other field taken: the tap that ended it is done before the page moves
+  if (field) field.addEventListener("blur", () => setTimeout(() => { if (!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "")) bring(); }, 250), { once: true });
 }
 const headEnd = () => { const h = $("#app > .top"); return Math.max(0, h ? h.getBoundingClientRect().bottom : 0); };
-// Moves the page up until n ends above `end`, but never so far that n's top goes behind the pinned head.
-function pageUpTo(n, end) {
-  const r = n.getBoundingClientRect(), top = headEnd();
-  if (r.bottom > end - 8) window.scrollBy(0, Math.min(r.bottom - end + 8, r.top - top - 8));
+// Where what can be seen of the page ends: above a phone's keyboard, and above the bar while it is pinned.
+function saleEnd(wide) {
+  const vv = window.visualViewport, end = vv ? vv.offsetTop + vv.height : window.innerHeight, foot = $("#sale-foot");
+  return !wide && foot && getComputedStyle(foot).position === "sticky" ? Math.min(end, foot.getBoundingClientRect().top) : end;
 }
 /* Wave 4.2a. The price is the piece's Inventory price (the search's price_uzs), never typed: the database refuses any
    other. Above 10% (any line) the sale needs one reason; above 40% only a person with "Manage the till" (S.rights.manage)
@@ -413,9 +457,7 @@ function renderLine(l, i) {
   // the price is Inventory's and is shown, not typed (wave 4.2a); a discount text that is not accepted stays on
   // screen, marked, and holds the sale back (l.discBad)
   const noPrice = !(l.price_uzs > 0);
-  const price = el("div", { class: "l-price-v money" + (noPrice ? " no-price" : ""), "data-price": i,
-    title: tr("The price comes from Inventory and cannot be changed here."),
-    text: noPrice ? tr("no price") : fmtUZS(l.price_uzs) });
+  const fixed = tr("The price comes from Inventory and cannot be changed here.");
   const takePct = (input) => {
     const r = parsePct(input.value);
     l.discBad = r.invalid ? input.value : null;
@@ -434,37 +476,46 @@ function renderLine(l, i) {
       if (!r.invalid) ev.target.value = pctText(r.pct);
       refreshNumbers();
     } });
-  const sellerBox = el("span", { class: "l-seller-box" });
-  if (l.sellerOpen) {
-    const pick = el("select", { class: "l-seller-pick", "aria-label": tr("Seller for this piece"),
-      onchange: (ev) => { l.seller = ev.target.value || null; l.sellerOpen = false; renderAll(); } },
-    sellerOptions(l.seller, tr("Same as the sale")));
-    pick.value = l.seller || "";
-    sellerBox.append(pick);
-  } else {
-    sellerBox.append(el("button", { type: "button", class: "linkish l-seller",
-      onclick: () => { l.sellerOpen = true; renderAll(); } }, l.seller ? tr("Seller: {s}", { s: l.seller }) : tr("seller")));
-  }
+  const name = pieceName(l) || l.brand || l.serial;
+  const facts = [l.brand, l.article, l.serial, pieceSize(l)].filter((x) => !blank(x) && x !== name).map((x) => x.replace(/ /g, "\u00a0"));
+  const x = tr("Remove {s}", { s: l.serial });
   return el("li", { class: "line" },
-    el("div", { class: "l-info" }, thumb(l.image), el("div", { class: "l-tx" },
-      el("div", { class: "l-title" }, l.brand || "", el("span", { class: "dot", "aria-hidden": "true", text: "·" }), pieceName(l)),
-      el("div", { class: "l-spec", text: pieceSpec(l) }),
-      el("div", { class: "l-meta" }, el("span", { class: "l-serial", text: l.serial }), sellerBox))),
-    el("div", { class: "l-cell l-price" }, el("span", { text: tr("Price") }), price),
-    el("label", { class: "l-cell l-disc pct" }, el("span", { text: tr("Discount") }), disc),
-    el("div", { class: "l-net", "data-net": i }, el("span", { class: "eq", text: "=" }), fmtUZS(lineNet(l))),
-    el("button", { type: "button", class: "btn subtle l-x", "aria-label": tr("Remove {s}", { s: l.serial }), title: tr("Remove {s}", { s: l.serial }),
+    thumb(l.image),
+    el("div", { class: "l-info" },
+      el("div", { class: "l-title", text: name }),
+      el("div", { class: "l-meta" }, facts.map((f, k) => [k ? "\u00a0· " : null, f === l.serial ? el("span", { class: "l-serial", text: f }) : f])),
+      el("div", { class: "l-spec", text: pieceSpec(l, true) })),
+    el("div", { class: "l-net" + (noPrice ? " no-price" : ""), title: fixed },
+      el("span", { class: "money", "data-net": i, text: noPrice ? tr("no price") : fmtUZS(lineNet(l)) }), noPrice ? null : " " + tr("so'm")),
+    el("div", { class: "l-list", "data-list": i, hidden: listShown(l) ? null : true, title: fixed },
+      el("span", { class: "lbl", text: tr("List price") }),
+      el("s", {}, el("span", { class: "l-price-v money", text: noPrice ? tr("no price") : fmtUZS(l.price_uzs) }), " " + tr("so'm"))),
+    el("div", { class: "l-ctl" },
+      lineSeller(l),
+      el("label", { class: "l-pct" }, el("span", { class: "lbl", text: tr("Discount") }), el("span", { class: "pct" }, disc))),
+    el("button", { type: "button", class: "btn subtle l-x", "aria-label": x, title: x,
       onclick: () => { S.sale.lines.splice(i, 1); renderAll(); } }, "✕"));
+}
+// The list price stands beside what is paid only when a discount makes them differ.
+const listShown = (l) => l.price_uzs > 0 && lineNet(l) !== l.price_uzs;
+/* The seller of one piece. As long as nobody is chosen here it shows the sale's seller and l.seller stays empty, so a
+   change of the sale's seller follows; the first choice of the list goes back to that. */
+function lineSeller(l) {
+  const sel = el("select", { class: "l-seller-pick", "aria-label": tr("Seller for this piece") + " " + l.serial,
+    onchange: () => { l.seller = sel.value || null; draw(); } });
+  const draw = () => {
+    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("Same as the sale: {s}", { s }) : s || tr("Same as the sale"));
+    sel.replaceChildren(...opts.filter((o) => !o.value || o.value !== s || o.value === l.seller));
+    sel.value = l.seller || "";
+  };
+  draw();
+  return el("label", { class: "l-seller" }, el("span", { class: "lbl", text: tr("Seller") }), sel);
 }
 
 /* ------------------------------------ the two buttons of the suspended sales (drafts.js opens, sends and reads them) */
-function suspendTools() {
-  return [
-    el("button", { type: "button", class: "btn", id: "suspended", onclick: () => openDrafts() }, tr("Suspended ({n})", { n: (S.drafts || []).length })),
-    el("button", { type: "button", class: "btn", id: "suspend", disabled: S.sale.lines.length ? null : true,
-      title: tr("Sets this sale aside; its pieces are held for it until it is resumed or cancelled."), onclick: suspendSale }, tr("Suspend")),
-  ];
-}
+const suspendedTool = () => el("button", { type: "button", class: "btn", id: "suspended", onclick: () => openDrafts() }, tr("Suspended ({n})", { n: (S.drafts || []).length }));
+const suspendTool = () => el("button", { type: "button", class: "btn quiet", id: "suspend", disabled: S.sale.lines.length ? null : true,
+  title: tr("Sets this sale aside; its pieces are held for it until it is resumed or cancelled."), onclick: suspendSale }, tr("Suspend"));
 
 /* ------------------------------------------------------------------ screen */
 function renderSale(main) {
@@ -475,46 +526,52 @@ function renderSale(main) {
     return;
   }
   const s = S.sale;
+  const n = s.lines.length;
   const q = el("input", { type: "search", id: "q", autocomplete: "off", autocapitalize: "off", spellcheck: "false",
-    enterkeyhint: "search", placeholder: tr("Scan or type: barcode, serial, article, name…"), "aria-label": tr("Find a piece"),
-    oninput: onSearchInput, onkeydown: onSearchKey });
-  const sugg = el("div", { class: "sugg", id: "sugg", hidden: true });
-  const linesHead = s.lines.length ? el("div", { class: "lines-head", "aria-hidden": "true" },
-    el("span", { text: tr("Piece") }), el("span", { class: "r", text: tr("Price, so'm") }), el("span", { class: "r", text: tr("Discount") }),
-    el("span", { class: "r", text: tr("To pay") }), el("span")) : null;
-  const lines = el("ol", { class: "lines", id: "lines" },
-    s.lines.length ? s.lines.map(renderLine) : el("li", { class: "empty", text: tr("Scan or find the first piece.") }));
-  const foot = el("div", { class: "foot" }, s.lines.length ? reasonBox() : null);
-  renderClientSlot(foot);
-  foot.append(
-    el("div", { class: "total" },
-      el("div", { class: "t-l", text: tr("Total") }),
-      el("div", { class: "keynum", id: "total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") }))),
-    el("span", { class: "why", id: "sale-why", "aria-live": "polite", text: saleBlocker() || "" }),
-    el("button", { type: "button", class: "btn primary big", id: "to-pay", disabled: saleReady() ? null : true,
-      onclick: () => go("#/pay") }, tr("Payment →")));
-  main.append(el("section", { class: "sheet wide", id: "screen-sale" },
-    caseBand(),                                    // U1-1: handed-off sales with unknown status (Manage the till)
-    lostLine(),                                    // U1-1: a kept sale that could not be read at boot
-    el("div", { class: "sale-head" }, el("h1", { class: "title", text: tr("New sale") }),
-      el("div", { class: "aside" }, sellerSelect(), suspendTools())),
-    s.draft_id ? el("p", { class: "resumed", text: tr("Resumed suspended sale #{n}. Post it, or suspend it again.", { n: s.draft_id }) }) : null,
-    el("div", { class: "search" },
-      el("span", { class: "glass", "aria-hidden": "true", html: '<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="7.5" cy="7.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M11.6 11.6 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>' }),
-      q, sugg),
-    linesHead,
-    lines,
-    s.lines.length ? el("div", { class: "lines-tools" },
-      s.lines.length > 1 ? el("button", { type: "button", class: "btn", id: "same-pct",
-        title: S.lastPct ? tr("Gives every line {p}%", { p: pctText(S.lastPct) }) : tr("Type a discount on a line first."),
-        onclick: () => {
-          if (S.lastPct === null) { toast(tr("Type a discount on a line first.")); return; }
-          s.lines.forEach((l) => { l.discount_pct = S.lastPct; l.net_uzs = null; l.discBad = null; });
-          renderAll();
-        } }, tr("Same % for all lines")) : null,
-      el("button", { type: "button", class: "btn", id: "set-total", onclick: openSetTotal }, tr("Set total"))) : null,
-    s.lines.length ? over40Note(true) : null,
-    foot));
+    enterkeyhint: "search", "aria-label": tr("Find a piece"), oninput: onSearchInput, onkeydown: onSearchKey });
+  const samePct = n > 1 ? el("button", { type: "button", class: "btn quiet", id: "same-pct",
+    title: S.lastPct ? tr("Gives every line {p}%", { p: pctText(S.lastPct) }) : tr("Type a discount on a line first."),
+    onclick: () => {
+      if (S.lastPct === null) { toast(tr("Type a discount on a line first.")); return; }
+      s.lines.forEach((l) => { l.discount_pct = S.lastPct; l.net_uzs = null; l.discBad = null; });
+      reasonFor = null;                            // a reason still missing is brought into view again
+      renderAll();
+    } }, tr("Same % for all lines")) : null;
+  const lines = frame(null, { id: "sale-lines", class: "sale-lines" },
+    el("div", { class: "sale-find" },
+      el("div", { class: "search" }, el("span", { class: "q-box" },
+        el("span", { class: "glass", "aria-hidden": "true", html: '<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="7.5" cy="7.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M11.6 11.6 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>' }),
+        q), el("div", { class: "sugg", id: "sugg", hidden: true })),
+      sellerSelect()),
+    el("ol", { class: "lines", id: "lines" }, n ? s.lines.map(renderLine)
+      : el("li", { class: "empty" }, el("p", { class: "h2", text: tr("Scan or find the first piece.") }), el("p", { text: tr("Scan a barcode, or type at least two characters.") }))),
+    samePct ? el("div", { class: "lines-tools" }, samePct) : null);
+  const row = (k, id, v, tool) => el("div", {}, el("dt", {}, tr(k), tool), el("dd", { id, text: v }));
+  const side = frame(tr("Client"), { id: "sale-side", class: "sale-side" });
+  renderClientSlot(side, true);
+  if (n) side.append(el("h2", { class: "h2", text: tr("Summary") }), el("dl", { class: "sale-sums" },
+    row("Pieces", "sum-n", String(n)), row("List price", "sum-list", fmtUZS(listTotal())),
+    row("Discount", "sum-disc", discountTotal(), el("button", { type: "button", class: "btn quiet", id: "set-total", onclick: openSetTotal }, tr("Set total")))));
+  const page = screenBox("screen-sale", true,
+    el("div", { id: "sale-body" },
+      caseBand(),                                  // U1-1: handed-off sales with unknown status (Manage the till)
+      lostLine(),                                  // U1-1: a kept sale that could not be read at boot
+      el("div", { class: "screen-head sale-head" }, el("h1", { class: "title", text: tr("New sale") }), el("div", { class: "aside" }, suspendedTool()),
+        s.draft_id ? el("p", { class: "resumed", text: tr("Resumed suspended sale #{n}. Post it, or suspend it again.", { n: s.draft_id }) }) : null),
+      el("div", { class: "sale-cols" }, lines, side)),
+    // these three find their places in placeSale
+    el("div", { class: "sale-asks", id: "sale-asks" }, n ? [over40Note(true), reasonBox()] : null),
+    el("p", { class: "why", id: "sale-why", "aria-live": "polite", text: saleBlocker() || "" }),
+    el("div", { class: "foot", id: "sale-foot" },
+      el("div", { class: "sale-total" }, el("span", { class: "h2", text: tr("Total") }),
+        el("span", { class: "keynum", id: "total" }, fmtUZS(saleTotal()), el("small", { text: " " + tr("so'm") }))),
+      suspendTool(),
+      el("button", { type: "button", class: "btn primary big", id: "to-pay", disabled: saleReady() ? null : true, onclick: () => go("#/pay") }, tr("Payment →"))));
+  main.append(page);
+  placeSale();
+  if (sideWatch) { sideWatch.disconnect(); sideWatch.observe(side); }
+  saleTyping();
   renderSugg();
-  if (reasonFor !== s && reasonMissing()) reasonInSight();   // it appeared with this drawing (Same %, Set total, Resume)
+  if (!needsReason()) reasonFor = null;
+  else if (reasonFor !== s && reasonMissing()) asksInSight();   // it appeared with this drawing (Same %, Set total, Resume)
 }
