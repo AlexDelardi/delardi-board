@@ -25,7 +25,6 @@ if (unknown.length) { console.error("no such part: " + unknown.join(", ") + " (t
   await browser.close();
   if (!groups) { console.error("nothing to run: no group's name holds \"" + process.env.ONLY + "\""); process.exit(2); }
   const { pass, fail } = counts();
-  console.log(results.join("\n"));
-  console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
+  // written out before the end: through a pipe a long list is cut off by process.exit
+  process.stdout.write(`${results.join("\n")}\n\n${pass} passed, ${fail} failed\n`, () => process.exit(fail ? 1 : 0));
 })().catch((e) => { console.error(e); console.log(results.join("\n")); process.exit(2); });

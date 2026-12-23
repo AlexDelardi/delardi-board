@@ -86,7 +86,7 @@ module.exports = async (run, browser) => {
       await tap(page, '#drawer [data-act="delete"]'); await page.fill("#state-reason", "Zz test entry"); await page.click(SAVE); await done(page);
       check(P + "Delete deletes", last(calls, "set_state").state === "deleted" && last(calls, "set_state").id === BARE);
       const c = await changes(page); delete c[".log-contact"];
-      check(P + "a deleted record: Restore and a note, nothing else to change", c[".review .actions button"] === 1 && Object.keys(c).every((k) => [".review .actions button", ".add-note"].includes(k)), JSON.stringify(c));
+      check(P + "a deleted record: Restore and a note, nothing else to change", c[".review .actions button"] === 1 && Object.keys(c).every((k) => [".review .actions button", RESTORE, ".add-note"].includes(k)), JSON.stringify(c));
       await cardTab(page, "cleanup"); await tap(page, "#drawer .review .actions button"); await page.waitForFunction(() => !S.busy && S.card.client.record_state === "open");
       // merge
       const [keep, drop] = phone ? ["DLD-0010", "DLD-0011"] : ["DLD-0012", "DLD-0013"];

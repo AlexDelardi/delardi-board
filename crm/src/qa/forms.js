@@ -483,8 +483,10 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // the groups below write nothing to the stand-in: side by side
+  const quick = [];
   // an error leaves its field as soon as it no longer applies, also through the choice it depends on; till then it stays
-  for (const phone of [false, true]) await run("forms: an error that no longer applies" + (phone ? ", phone" : ""), async () => {
+  for (const phone of [false, true]) quick.push(() => run("forms: an error that no longer applies" + (phone ? ", phone" : ""), async () => {
     const P = "forms, an error that no longer applies" + (phone ? " on a phone, " : ", ");
     const { ctx, page, st, errors } = await open(browser, phone);
     const wrong = () => page.evaluate(() => [[...document.querySelectorAll("#drawer .form-err")].map((n) => n.textContent).join("|"), document.querySelectorAll("#drawer [aria-invalid], #drawer [aria-describedby=form-err]").length, S.formError || ""].join("/"));
@@ -515,10 +517,10 @@ module.exports = async (run, browser) => {
     await tap(page, "#drawer .when-row .qchip"); await gone("a contact in the future, Today pressed");
     check(P + "no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
-  });
+  }));
 
   // changed back never asks: what is left over does not count
-  await run("forms: changed back, left over", async () => {
+  quick.push(() => run("forms: changed back, left over", async () => {
     const P = "forms, changed back: ";
     const { ctx, page } = await open(browser);
     await go(page, A); await field("name")(page);
@@ -534,10 +536,10 @@ module.exports = async (run, browser) => {
     check(P + "a number typed, then Colibri's chosen again, is no change", !(await dirty(page)));
     await tap(page, "#card-back"); check(P + "nothing asks", await quiet(page));
     await ctx.close();
-  });
+  }));
 
   // refused while "Leave without saving?" is open: after Stay the cursor is where the error is
-  for (const phone of [false, true]) await run("forms: Stay, refused behind the question" + (phone ? ", phone" : ""), async () => {
+  for (const phone of [false, true]) quick.push(() => run("forms: Stay, refused behind the question" + (phone ? ", phone" : ""), async () => {
     const P = "forms, Stay with a refusal behind the question" + (phone ? " on a phone, " : ", ");
     const { ctx, page, st, errors } = await open(browser, phone);
     const cases = [["its field", FORMS.about.open, (p) => p.fill("#pt-text", "Zz"), "personal_set", "Keep it under 2,000 characters.", "#pt-text"],
@@ -560,10 +562,10 @@ module.exports = async (run, browser) => {
     }
     check(P + "no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
-  });
+  }));
 
   // a group of choices in error is marked for the eye; a choice made with the keyboard keeps the cursor on it
-  for (const phone of [false, true]) await run("forms: choices" + (phone ? ", phone" : ""), async () => {
+  for (const phone of [false, true]) quick.push(() => run("forms: choices" + (phone ? ", phone" : ""), async () => {
     const P = "forms, choices" + (phone ? " on a phone: " : ": ");
     const { ctx, page, errors } = await open(browser, phone);
     const line = (sel) => page.evaluate((s) => { const n = document.querySelector(s).closest("fieldset"), c = getComputedStyle(n), r = n.getBoundingClientRect(), g = parseFloat(c.outlineWidth) + parseFloat(c.outlineOffset);
@@ -586,6 +588,7 @@ module.exports = async (run, browser) => {
     check(P + "Yesterday and Today by the keyboard: the cursor stays on the button pressed", b1 === "Yesterday:true" && b2 === "Today:true", [b1, b2].join());
     check(P + "no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
-  });
+  }));
+  await lanes(4, quick);
 };
 Object.assign(module.exports, { open, go, tap });         // the same page for qa/rights.js
