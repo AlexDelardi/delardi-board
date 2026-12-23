@@ -31,6 +31,7 @@ const SEND_LIMIT_MS = 30000;                // no answer after this: status unkn
 const TICKET_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // S.attempt: { id, ref, state: "sending" | "unknown", why, status, at, account, label, mode, sale, lastPct, total, draft_id, sent }
 //   ref: the one-time reference it was sent under (attempt.js); none: sent the old way, and never asked about by reference
+//   from: the attempt this sale had come back from (comeback.js), whose copy it replaces, or null
 //   label: the sending account's seller label, when this page knows it (the CRM session's my_rep), else null
 // S.cases: open cases, each an attempt plus { handed_by, handed_at }
 // S.refusal: { text, more, sale, stored }: the last attempt's refusal, shown while that sale is on screen
@@ -81,7 +82,7 @@ function ownSellerLabel() {
 function freezeAttempt(sent) {
   const a = { id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10), ref: newPostRef(), state: "sending", why: null, status: null,
     at: new Date().toISOString(), account: S.name || "", label: ownSellerLabel(), mode: S.mode, sale: JSON.parse(JSON.stringify(S.sale)), lastPct: S.lastPct,
-    total: saleTotal(), draft_id: S.sale.draft_id || null, sent };
+    total: saleTotal(), draft_id: S.sale.draft_id || null, sent, from: S.back && S.back.sale === S.sale ? S.back.id : null };
   S.refusal = null; S.settled = S.settled.filter((n) => n.say !== "back");
   if (!storeJSON(ATTEMPT_KEY, a)) {
     storeJSON(ATTEMPT_KEY, null);
@@ -282,7 +283,12 @@ function takeRefused() {
     askPosted();
     return 0;
   }
-  saveBack();                                    // the list is shorter now, if there was no room before
+  if (!saveBack()) {                             // tried again, now that the list is shorter: no room at all, so it stays in the list
+    putBackRefused(before);
+    S.sale = newSale(); S.lastPct = null; S.refusal = null; dropBack();
+    S.settled.push({ say: "noroom" });
+    return 0;
+  }
   // proven not posted while somebody else was signed in (attempt.js): the sender is told so, on the review
   if (k.checked && ["sale", "pay"].includes(route().name)) go("#/review");
   return S.sale.lines.length;
@@ -302,11 +308,13 @@ function outcomeBoot(takeKept) {
   // a sale that came back (comeback.js) is newer than the frozen copy it came from, and older than any other: posted again
   const b = readBack();
   if (b && validAttempt(a) && a.id === b.id) { storeJSON(ATTEMPT_KEY, null); a = null; }
-  else if (validAttempt(a)) storeJSON(RETURNED_KEY, null);
+  else if (b && validAttempt(a)) { if (a.from === b.id) storeJSON(RETURNED_KEY, null); else parkBack(b); }
   if (!validAttempt(a) || seenAlready(a)) {
     if (!validAttempt(a) && storedRaw(ATTEMPT_KEY) !== null) { S.lostAttempt = true; storeJSON(ATTEMPT_KEY, null); }
     else if (a) storeJSON(ATTEMPT_KEY, null);
-    const n = (b && !a && takeBack(b)) || takeRefused();
+    const own = b && !a ? takeBack(b) : null;
+    if (own !== null) return own;
+    const n = takeRefused();
     return S.attempt ? 0 : n || takeKept();   // the sale taken back is asked about first: nothing may come on screen beside it
   }
   if (a.state !== "unknown") { a.state = "unknown"; a.why = "reloaded"; storeJSON(ATTEMPT_KEY, a); }

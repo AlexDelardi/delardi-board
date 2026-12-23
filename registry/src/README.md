@@ -24,6 +24,7 @@ python3 build.py        # writes ../index.html
 | `outcome.js` | the posting outcome (U1-1 step A), the rules: the frozen attempt, the three outcomes, Check Tickets and Compare, the hand-off and open cases | – | `qa/outcome.js` |
 | `outcome-view.js` | the posting outcome, its words and its drawing: the panel across the top, the bands, the comparison | `css/outcome.css` | `qa/outcome.js` |
 | `attempt.js` | the one-time reference of a post (step B): `post_once`, the question `post_check` and its repeats, the fallback to a service of before (its words: `outcome-view.js`) | `css/outcome.css` | `qa/attempt.js` |
+| `comeback.js` | the sale that came back, not posted: its editable copy in the tab, across a reload and a sign-in | | `qa/attempt.js` ("back: …") |
 | `crmshim.js` | the CRM session (crm-api `unlock` with the same passcode) and the free names `crm/src/addclient.js` needs | – | `qa/clients.js` |
 | `../../crm/src/addclient.js` | the CRM's own add-client form, **unchanged** | `css/panels.css` | `qa/clients.js` |
 | `slot.js` | the client on the sale: the slot on the sale and the payment | `css/sale.css` | `qa/clients.js` |
@@ -168,8 +169,13 @@ The brand marks (`brand/`) are substituted as data URIs.
   - **Not posted**: the sale comes back, editable; the seller presses Post, with a new reference. It comes up only for the
     account that sent it, with the post right, in the mode it was sent in; otherwise it waits in the tab for them
     (`sales_refused_sale`). After a 401 the whole attempt waits there, and the server is asked before it is given back.
-  - **A reload right after the answer** loses nothing: the tab's copy goes three seconds after the person was told
-    (`dropLater`), and until then the page asks again and says the same.
+  - **The sale that came back survives a reload** (`comeback.js`, UX-04): from then on the tab keeps it as it stands
+    (`sales_returned_sale`), written with every change, with what the server refused. A reload gives back the latest edits,
+    and a sold piece or a changed price still allows only "Back to the sale". The copy is written before the frozen one goes;
+    if the tab cannot write it, the frozen one stays and the person is told. It goes when the sale is posted again, suspended,
+    replaced or left with "Leave". With its last piece taken off it still keeps the client and the payments. Loaded again while it
+    is being suspended, the till looks into the suspended sales first (`stillSuspending`). At a sign-in it is for the account that sent it, in its mode; for anyone else it moves to
+    the waiting ones (`sales_refused_sale`). A sale never sent is not kept: a reload clears it, as before.
   - **Someone in Tickets or Settings** when the answer comes stays there (a void reason may be half typed): a notice says it,
     and one sentence stands on the sale screen (`elsewhere`).
   - **A sale begun in one mode is posted in the other only after a question** (`made_in`, `pay.js` `otherModeOk`): a practice

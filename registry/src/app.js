@@ -705,9 +705,9 @@ function restoreSession() {
   renderAll();
   renderGate();
   // one toast: the kept sale, and a refused sale that waits behind it (takeRefused), so neither overwrites the other
-  const said = [kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : "",
+  const said = [backWarning() || (kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : ""),
     S.refusedWaiting ? tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.") : ""].filter(Boolean);
   const waits = S.refusedWaiting;
   S.refusedWaiting = false;
-  if (said.length) toast(said.join(" "), waits);   // a sale that is not on screen: said until it is closed
+  if (said.length) toast(said.join(" "), waits || !!backWarning());   // a sale that is not on screen: said until it is closed
 })();

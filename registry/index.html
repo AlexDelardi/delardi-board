@@ -3749,6 +3749,7 @@ async function suspendSale() {
   if (suspending || !s.lines.length) return;
   const sale = suspendBody(s);
   suspending = true;
+  if (S.back) { S.back.suspending = true; saveBack(); }
   try {
     const r = await api("suspend", { sale, expect_mode: S.mode });
     S.sale = newSale(); S.lastPct = null;
@@ -3757,6 +3758,7 @@ async function suspendSale() {
     await loadDrafts();
     go("#/sale");
   } catch (e) {
+    if (e.status && S.back && S.back.suspending) { S.back.suspending = undefined; saveBack(); }
     if (LIMIT_RE.test(e.raw || "")) openDrafts(tr("Five sales are already suspended. Resume or cancel one of them first."));
     else if (e.status !== 401) toast(e.message, true);
   } finally { suspending = false; }
@@ -4328,7 +4330,7 @@ function ownSellerLabel() {
 function freezeAttempt(sent) {
   const a = { id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10), ref: newPostRef(), state: "sending", why: null, status: null,
     at: new Date().toISOString(), account: S.name || "", label: ownSellerLabel(), mode: S.mode, sale: JSON.parse(JSON.stringify(S.sale)), lastPct: S.lastPct,
-    total: saleTotal(), draft_id: S.sale.draft_id || null, sent };
+    total: saleTotal(), draft_id: S.sale.draft_id || null, sent, from: S.back && S.back.sale === S.sale ? S.back.id : null };
   S.refusal = null; S.settled = S.settled.filter((n) => n.say !== "back");
   if (!storeJSON(ATTEMPT_KEY, a)) {
     storeJSON(ATTEMPT_KEY, null);
@@ -4498,7 +4500,12 @@ function takeRefused() {
     askPosted();
     return 0;
   }
-  saveBack();
+  if (!saveBack()) {
+    putBackRefused(before);
+    S.sale = newSale(); S.lastPct = null; S.refusal = null; dropBack();
+    S.settled.push({ say: "noroom" });
+    return 0;
+  }
   if (k.checked && ["sale", "pay"].includes(route().name)) go("#/review");
   return S.sale.lines.length;
 }
@@ -4512,11 +4519,13 @@ function outcomeBoot(takeKept) {
   let a = readJSON(ATTEMPT_KEY);
   const b = readBack();
   if (b && validAttempt(a) && a.id === b.id) { storeJSON(ATTEMPT_KEY, null); a = null; }
-  else if (validAttempt(a)) storeJSON(RETURNED_KEY, null);
+  else if (b && validAttempt(a)) { if (a.from === b.id) storeJSON(RETURNED_KEY, null); else parkBack(b); }
   if (!validAttempt(a) || seenAlready(a)) {
     if (!validAttempt(a) && storedRaw(ATTEMPT_KEY) !== null) { S.lostAttempt = true; storeJSON(ATTEMPT_KEY, null); }
     else if (a) storeJSON(ATTEMPT_KEY, null);
-    const n = (b && !a && takeBack(b)) || takeRefused();
+    const own = b && !a ? takeBack(b) : null;
+    if (own !== null) return own;
+    const n = takeRefused();
     return S.attempt ? 0 : n || takeKept();
   }
   if (a.state !== "unknown") { a.state = "unknown"; a.why = "reloaded"; storeJSON(ATTEMPT_KEY, a); }
@@ -5140,6 +5149,8 @@ function settledText(n) {
   return n.say === "other" ? tr("The frozen sale was posted by the person who sent it: {name}.", v)
     : n.say === "posted" ? tr("The sale was posted: {no}.", v)
     : n.say === "back" ? tr("The sale was not posted. It is back under New sale.")
+    : n.say === "nokeep" ? tr("This tab cannot keep the latest changes to this sale. Do not reload or close the page before the sale is posted or suspended.")
+    : n.say === "noroom" ? tr("A sale that was not posted is kept in this tab, but it cannot be put back now: the browser has no room for it. Reload the page to try again.")
     : n.say === "void" ? tr("The sale was posted as {no} and has been voided since. It is not put back.", v)
     : n.say === "cleared" ? tr("The sale was posted as {no}, and that test ticket has been cleared since. It is not put back.", v)
     : n.mode && n.own ? tr("Checked: this sale was not posted. It is kept in this tab. When the till is in {mode} again, reload the page and it comes back.", v)
@@ -5386,7 +5397,7 @@ function backOnReview() {
   const note = { say: "back" };
   S.settled.push(note);
   redrawOutcome();
-  toast(settledText(note), true);
+  toast([settledText(note), backWarning()].filter(Boolean).join(" "), true);
 }
 function settlePosted(a, r) {
   if (r.status === "posted" && elsewhere()) { S.lastPosted = r; settled(a, { say: "posted", no: shownNo(r) }); }
@@ -5424,6 +5435,8 @@ function notPosted(a) {
 Object.assign(RU, {
   "This tab cannot keep the latest changes to this sale. Do not reload or close the page before the sale is posted or suspended.":
     "Вкладка не может сохранить последние изменения этой продажи. Не перезагружайте и не закрывайте страницу, пока продажа не проведена или не отложена.",
+  "A sale that was not posted is kept in this tab, but it cannot be put back now: the browser has no room for it. Reload the page to try again.":
+    "Непроведённая продажа сохранена в этой вкладке, но вернуть её сейчас нельзя: браузеру не хватает места. Перезагрузите страницу, чтобы попробовать снова.",
 });
 const RETURNED_KEY = "sales_returned_sale";
 S.back = null;
@@ -5446,28 +5459,36 @@ function saveBack() {
   const b = S.back;
   if (!b) return false;
   if (S.sale !== b.sale) { dropBack(); return false; }
-  if (!S.sale.lines.length) { storeJSON(RETURNED_KEY, null); dropFrozenOf(b.id); b.written = null; return true; }
+  const s = S.sale;
+  if (!s.lines.length && !s.payments.length && !s.client_id && !s.new_client && !s.held_new && !s.walk_in) { dropBack(); return false; }
+  if (!s.lines.length) b.emptied = true;
+  else if (b.emptied) { b.emptied = false; b.mode = s.made_in || b.mode; }
   const r = currentRefusal();
-  const k = { id: b.id, account: b.account, mode: b.mode, at: b.at, sale: S.sale, lastPct: S.lastPct,
+  const k = { id: b.id, account: b.account, mode: b.mode, at: b.at, sale: s, lastPct: S.lastPct, suspending: b.suspending,
     refusal: r && { text: r.text, more: r.more, checked: r.checked, stored: r.stored, clientTyped: r.clientTyped } };
   const t = JSON.stringify(k);
   if (t === b.written) return true;
   const other = b.written === null ? readBack() : null;
-  if ((!other || other.id === b.id || sameName(other.account, b.account) || parkBack(other)) && storeJSON(RETURNED_KEY, k)) {
+  if ((!other || other.id === b.id || parkBack(other)) && storeJSON(RETURNED_KEY, k)) {
     b.written = t; b.warned = false;
+    S.settled = S.settled.filter((n) => n.say !== "nokeep");
     dropFrozenOf(b.id);
     return true;
   }
   if (!b.warned) {
     b.warned = true;
-    toast(tr("This tab cannot keep the latest changes to this sale. Do not reload or close the page before the sale is posted or suspended."), true);
+    S.settled = S.settled.filter((n) => n.say !== "nokeep").concat({ say: "nokeep" });
+    redrawOutcome();
+    toast(backWarning(), true);
   }
   return false;
 }
+const backWarning = () => (S.back && S.back.warned ? settledText({ say: "nokeep" }) : "");
 function dropBack() {
   const b = S.back;
   S.back = null;
   if (!b) return;
+  S.settled = S.settled.filter((n) => n.say !== "nokeep");
   storeJSON(RETURNED_KEY, null);
   dropFrozenOf(b.id);
 }
@@ -5480,13 +5501,36 @@ function takeBack(k) {
   const own = sameName(k.account, S.name) && S.rights.post;
   if (own && k.mode === S.mode) {
     comeBack(k, k.refusal);
+    if (k.suspending) stillSuspending(k.id);
+    const list = readRefused();
+    if (list.some((x) => x.id === k.id)) { const rest = list.filter((x) => x.id !== k.id); storeJSON(REFUSED_KEY, rest.length ? rest : null); }
     sstore(KEPT_KEY, null);
     S.refusedWaiting = readRefused().some((x) => sameName(x.account, S.name) && (x.mode === S.mode || hasRef(x)));
     return S.sale.lines.length;
   }
-  if (parkBack(k)) S.settled.push({ say: "kept", name: k.account, own, mode: k.mode === S.mode ? null : k.mode });
-  return 0;
+  S.settled.push(parkBack(k) ? { say: "kept", name: k.account, own, mode: k.mode === S.mode ? null : k.mode } : { say: "noroom" });
+  return null;
 }
+async function stillSuspending(id) {
+  const list = await loadDrafts(), b = S.back;
+  if (!b || b.id !== id || S.sale !== b.sale || S.locked) return;
+  b.suspending = undefined;
+  const mine = S.sale.lines.map((l) => l.piece_id).sort().join();
+  const d = list.find((x) => x.draft_id !== S.sale.draft_id && x.lines.map((l) => l.piece_id).sort().join() === mine);
+  if (!d) { saveBack(); return; }
+  S.sale = newSale(); S.lastPct = null; S.refusal = null;
+  dropBack();
+  go("#/sale");
+  toast(tr("Sale suspended as #{n}.", { n: d.draft_id }));
+}
+window.addEventListener("pageshow", (e) => {
+  const b = S.back;
+  if (!e.persisted || !b || b.written === null || S.sale !== b.sale) return;
+  const k = readBack();
+  if (k && k.id === b.id) comeBack(k, k.refusal);
+  else { S.back = null; S.sale = newSale(); S.lastPct = null; S.refusal = null; }
+  if (!S.locked) renderAll();
+});
 ["input", "change", "click", "pagehide"].forEach((ev) => window.addEventListener(ev, saveBack));
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveBack(); });
 
@@ -6675,11 +6719,11 @@ function restoreSession() {
   if (S.locked) $("#app").innerHTML = "";
   renderAll();
   renderGate();
-  const said = [kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : "",
+  const said = [backWarning() || (kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : ""),
     S.refusedWaiting ? tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.") : ""].filter(Boolean);
   const waits = S.refusedWaiting;
   S.refusedWaiting = false;
-  if (said.length) toast(said.join(" "), waits);
+  if (said.length) toast(said.join(" "), waits || !!backWarning());
 })();
 </script>
 </body>

@@ -79,6 +79,7 @@ async function suspendSale() {
   if (suspending || !s.lines.length) return;
   const sale = suspendBody(s);
   suspending = true;
+  if (S.back) { S.back.suspending = true; saveBack(); }   // comeback.js: a reload before the answer finds out
   try {
     const r = await api("suspend", { sale, expect_mode: S.mode });
     S.sale = newSale(); S.lastPct = null;
@@ -87,6 +88,8 @@ async function suspendSale() {
     await loadDrafts();
     go("#/sale");
   } catch (e) {
+    // refused: it is not suspended. No answer (the connection, a reload): not known, and the mark stays
+    if (e.status && S.back && S.back.suspending) { S.back.suspending = undefined; saveBack(); }
     if (LIMIT_RE.test(e.raw || "")) openDrafts(tr("Five sales are already suspended. Resume or cancel one of them first."));
     else if (e.status !== 401) toast(e.message, true);
   } finally { suspending = false; }

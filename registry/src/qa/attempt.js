@@ -434,14 +434,107 @@ module.exports = async (run, browser) => {
     // the piece taken off: the refusal is over, also after a reload, and an empty sale is nothing to keep
     await s.page.click("#back");
     await s.page.click(".l-x");
-    check(N + "the last piece taken off: nothing is kept", (await backIn(s.page)) === null);
+    check(N + "the piece taken off: the refusal is over", (await backIn(s.page)).refusal === null);
     await addLine(s.page, "2000000000031");
     await s.page.reload();
     await s.page.waitForSelector("#screen-sale .line");
     check(N + "added again: kept again, without the old refusal", (await s.page.evaluate(() => S.sale.lines.length === 1 && S.refusal === null)));
     await end(N, s, 0);
   });
-  await run("back: suspended, or left with Leave", async () => {
+  await run("back: the only piece taken off", async () => {
+    const s = await start({ mode: "training" }), N = "back emptied: ";
+    mock.sellBehind("ZZ.00.30001");
+    await s.page.click("#post");
+    await back(s.page);
+    await s.page.click("#back");
+    await s.page.click(".l-x");
+    const rest = () => s.page.evaluate(() => [S.sale.lines.length, S.sale.walk_in, S.sale.payments.length, S.sale.seller].join());
+    await s.page.reload();
+    await s.page.waitForSelector("#screen-sale #q");
+    check(N + "loaded again: the client, the payment and the seller stay", (await rest()) === "0,true,1,Zz Rep A.", await rest());
+    await s.page.evaluate(() => lockDown());
+    await login(s.page, "demo");
+    await s.page.waitForFunction(() => !S.locked && S.ref);
+    check(N + "a lock and the same account: they stay too", (await rest()) === "0,true,1,Zz Rep A.", await rest());
+    // the till is Live now: what is put on it is a live sale, and is kept as one
+    mock.switchModeBehind("live");
+    await s.page.evaluate(() => api("ping"));
+    await s.page.waitForFunction(() => S.mode === "live");
+    await addLine(s.page, "2000000000048");
+    check(N + "begun again in Live: kept as a live sale", (await backIn(s.page)).mode === "live" && (await s.page.evaluate(() => S.sale.made_in)) === "live");
+    await s.page.reload();
+    await s.page.waitForSelector("#screen-sale .line");
+    check(N + "and there after a reload", (await rest()).startsWith("1,true,1"));
+    await end(N, s, 0);
+  });
+  for (const done of [true, false]) await run("back: loaded again while it is being suspended, " + (done ? "suspended" : "not"), async () => {
+    const s = await start({ mode: "live", plan: { post_once: "lost" } }), N = `back suspending ${done}: `;
+    await s.page.click("#post");
+    await back(s.page);
+    await s.page.click("#back");
+    await s.page.route(API, async (r) => {
+      const b = JSON.parse(r.request().postData() || "{}");
+      if (b.action !== "suspend") return r.fallback();
+      if (done) mock.handle(b);                                  // done, and the page goes before the answer
+      N_HELD.push(r);
+    });
+    const N_HELD = [];
+    await s.page.click("#suspend");
+    for (let k = 0; !N_HELD.length && k < 200; k++) await s.page.waitForTimeout(5);
+    await s.page.reload();
+    await s.page.waitForFunction(() => !S.locked && S.ref && Array.isArray(S.drafts));
+    await s.page.waitForFunction((d) => (d ? S.sale.lines.length === 0 : S.sale.lines.length === 1 && S.back && !S.back.suspending), done);
+    check(N + (done ? "it is in the suspended sales, not on screen as well" : "it is still on screen"),
+      (await s.page.evaluate(() => S.drafts.length)) === (done ? 1 : 0) && ((await backIn(s.page)) === null) === done);
+    await end(N, s, 0);
+  });
+  await run("back: two copies of one sale in the tab", async () => {
+    const s = await start({ mode: "training", plan: { post_once: "lost" } }), N = "back twice: ";
+    await s.page.click("#post");
+    await back(s.page);
+    await s.page.evaluate(() => { const k = JSON.parse(sessionStorage.getItem("sales_returned_sale")); sessionStorage.setItem("sales_refused_sale", JSON.stringify([{ id: k.id, account: k.account, mode: k.mode, sale: k.sale, lastPct: null, text: "", checked: true, at: k.at }])); });
+    await s.page.reload();
+    await back(s.page);
+    check(N + "the older copy goes when the sale is put back", (await refusedIn(s.page)) === null);
+    s.w.plan.post_once = "pass";
+    await s.page.click("#post");
+    await receipt(s.page);
+    await s.page.clock.fastForward(3100);
+    await s.page.click("#new-sale");
+    await s.page.reload();
+    await s.page.waitForSelector("#screen-sale #q");
+    check(N + "posted: nothing of it comes back", (await s.page.evaluate(() => S.sale.lines.length)) === 0);
+    await end(N, s, 1);
+  });
+  await run("back: no room at a sign-in", async () => {
+    const s = await start({ mode: "live", plan: { post_once: "lost" } }), N = "back no room, sign-in: ";
+    await s.page.click("#post");
+    await back(s.page);
+    await s.page.evaluate(() => lockDown());
+    await login(s.page, "rep");
+    await s.page.waitForFunction(() => !S.locked && S.ref);
+    await s.page.evaluate(() => lockDown());
+    await s.page.addInitScript(() => { const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === "sales_returned_sale" && !window.__room) throw new Error("QuotaExceededError"); return o.call(this, k, v); }; });
+    await login(s.page, "demo");
+    await s.page.waitForFunction(() => !S.locked && S.ref);
+    await s.page.evaluate(() => { location.hash = "#/sale"; });
+    check(N + "it stays in the list, and that is said", (await refusedIn(s.page)).length === 1 && (await s.page.evaluate(() => S.sale.lines.length)) === 0 && /cannot be put back now: the browser has no room/.test(await settledText(s.page)));
+    await end(N, s, 0);
+  });
+  await run("back: the page before, from the browser's history", async () => {
+    const s = await start({ mode: "live", plan: { post_once: "lost" } }), N = "back history: ";
+    await s.page.click("#post");
+    await back(s.page);
+    const shown = () => s.page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await s.page.evaluate(() => { const k = JSON.parse(sessionStorage.getItem("sales_returned_sale")); k.sale.lines[0].discount_pct = 5; sessionStorage.setItem("sales_returned_sale", JSON.stringify(k)); });
+    await shown();
+    check(N + "a newer copy in the tab is taken", (await saleOn(s.page)) === "ZZ.00.30001:5/31500000", await saleOn(s.page));
+    await s.page.evaluate(() => sessionStorage.removeItem("sales_returned_sale"));
+    await shown();
+    check(N + "a copy that is gone is not written again", (await s.page.evaluate(() => S.sale.lines.length)) === 0 && (await backIn(s.page)) === null);
+    await end(N, s, 0);
+  });
+  await run("back: suspended", async () => {
     const s = await start({ mode: "live", plan: { post_once: "lost" } }), N = "back over: ";
     await s.page.click("#post");
     await back(s.page);

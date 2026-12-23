@@ -357,6 +357,8 @@ function settledText(n) {
   return n.say === "other" ? tr("The frozen sale was posted by the person who sent it: {name}.", v)
     : n.say === "posted" ? tr("The sale was posted: {no}.", v)
     : n.say === "back" ? tr("The sale was not posted. It is back under New sale.")
+    : n.say === "nokeep" ? tr("This tab cannot keep the latest changes to this sale. Do not reload or close the page before the sale is posted or suspended.")
+    : n.say === "noroom" ? tr("A sale that was not posted is kept in this tab, but it cannot be put back now: the browser has no room for it. Reload the page to try again.")
     : n.say === "void" ? tr("The sale was posted as {no} and has been voided since. It is not put back.", v)
     : n.say === "cleared" ? tr("The sale was posted as {no}, and that test ticket has been cleared since. It is not put back.", v)
     : n.mode && n.own ? tr("Checked: this sale was not posted. It is kept in this tab. When the till is in {mode} again, reload the page and it comes back.", v)

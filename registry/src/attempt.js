@@ -8,7 +8,8 @@
      reference nobody used, so a request that arrives later is refused: that is what makes "not posted" a fact. So the
      till asks only once the answer to the post is lost, never while it is still awaited.
    - Posted: the receipt opens, if the mode and the total are the frozen sale's. Not posted: the sale comes back, editable,
-     to the account that sent it, in the mode it was sent in; the seller presses Post, the till never does.
+     to the account that sent it, in the mode it was sent in, and the tab keeps it from then on (comeback.js); the seller
+     presses Post, the till never does.
    - A service of before the reference says "Unknown action" and has posted nothing: the reference is taken off the kept
      copy, THAT is saved, and only then the sale goes the old way (pay.js postSale). The order matters: a sale sent
      without a reference but kept with one would be asked about later, and called "not posted" although it was.
@@ -166,7 +167,7 @@ function backOnReview() {
   const note = { say: "back" };
   S.settled.push(note);
   redrawOutcome();
-  toast(settledText(note), true);
+  toast([settledText(note), backWarning()].filter(Boolean).join(" "), true);
 }
 function settlePosted(a, r) {
   if (r.status === "posted" && elsewhere()) { S.lastPosted = r; settled(a, { say: "posted", no: shownNo(r) }); }
