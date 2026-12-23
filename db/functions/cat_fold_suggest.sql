@@ -69,7 +69,7 @@ begin
   -- with everything else on their cards
   select array_agg(distinct f.fold_id) into v_folds from cat_fold_members f where f.model_id = any(v_with) and f.fold_id is not null;
   select array_agg(f.model_id order by f.model_id) into v_with from cat_fold_members f
-   where f.model_id = any(v_with) or f.fold_id = any(v_folds);
+   where f.model_id is distinct from v_me and (f.model_id = any(v_with) or f.fold_id = any(v_folds));
   if cardinality(v_folds) > 1 then v_why := v_why || 'two_folds'::text; end if;
 
   select v_row || jsonb_agg(jsonb_build_object('fold', f.fold_id, 'colours', r->'colours', 'strap', r->'strap', 'name', nullif(lower(btrim(r->>'name')), ''),

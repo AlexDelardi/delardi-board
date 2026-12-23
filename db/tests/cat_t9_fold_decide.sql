@@ -254,6 +254,24 @@ begin
   assert pg_temp.st('AZ9403R') = 'alone' and pg_temp.st('AZ9404R') = 'alone', 'two rose golds of two designs do not stay together';
   perform cat_fold_decide('AZ9404B', null, 'undo', 'Alex');
   assert pg_temp.fold('AZ9404B') = pg_temp.fold('AZ9403R') and pg_temp.fold('AZ9404B') = pg_temp.fold('AZ9404R') and pg_temp.fold('AZ9404B') is not null, 'and undo puts them back';
+
+  -- ---- the review of the pull request
+  -- one that is on a card already is not compared with itself
+  perform pg_temp.mk('AZ9501B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9501R', 'Palmiero', 'ring', 'PG');
+  perform cat_fold_assign('AZ9501B'), cat_fold_assign('AZ9501R');
+  v := cat_fold_suggest(cat_fold_row('AZ9501B'));
+  assert v->>'result' = 'joins' and v->'with' = '["AZ9501R"]' and (v->>'fold_id')::bigint = pg_temp.fold('AZ9501B'), format('itself: %s', v);
+  -- an answer carried by a merge takes the one that stays off its card; undone, the card is back
+  perform pg_temp.mk('1A99002B15130', 'Chimento', 'ring', 'WG'), pg_temp.mk('1A99002B11130', 'Chimento', 'ring', 'YG');
+  perform cat_fold_assign('1A99002B15130'), cat_fold_assign('1A99002B11130');
+  assert pg_temp.fold('1A99002B15130') = pg_temp.fold('1A99002B11130'), 'two golds';
+  perform pg_temp.mk('1A99002B15140', 'Chimento', 'ring', 'WG');
+  update cat_models set in_stock = true where model_id = '1A99002B15130'; update cat_variants set arrival_years = '{2026}' where model_id like '1A99002B1%';
+  perform cat_fold_decide('1A99002B15140', null, 'apart', 'Alex');
+  perform cat_merge_sizes(); perform cat_fold_fill('Chimento');
+  assert pg_temp.st('1A99002B15130') = 'apart' and pg_temp.st('1A99002B11130') = 'alone', 'the answer came along';
+  perform cat_fold_decide('1A99002B15130', null, 'undo', 'Alex');
+  assert pg_temp.fold('1A99002B15130') = pg_temp.fold('1A99002B11130') and pg_temp.fold('1A99002B15130') is not null, 'the card is back';
 end $$;
 select 'cat_t9 fold decide ok';
 rollback;

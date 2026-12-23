@@ -22,7 +22,7 @@ begin
   select * into v from cat_fold_members f where f.model_id = v_to;
   if v.decided_by is not null or old.state not in ('joined', 'apart') then return null; end if;
   insert into cat_fold_log(actor, model_id, answer, was) values (old.decided_by, v_to, case old.state when 'apart' then 'apart' else 'join' end,
-    jsonb_build_object('rows', jsonb_build_array(to_jsonb(v)), 'folds', coalesce((select jsonb_agg(to_jsonb(d)) from cat_folds d where d.fold_id = v.fold_id), '[]'::jsonb), 'carried_from', old.model_id));
+    jsonb_build_object('rows', (select jsonb_agg(to_jsonb(f)) from cat_fold_members f where f.model_id = v_to or f.fold_id = v.fold_id), 'folds', coalesce((select jsonb_agg(to_jsonb(d)) from cat_folds d where d.fold_id = v.fold_id), '[]'::jsonb), 'carried_from', old.model_id));
   update cat_fold_members f set fold_id = old.fold_id, state = old.state, suggested = '{}', reasons = '{}', decided_by = old.decided_by, decided_at = old.decided_at
    where f.model_id = v_to;
   return null;
