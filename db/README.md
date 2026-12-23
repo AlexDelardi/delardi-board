@@ -1,7 +1,8 @@
 # The database
 
-Everything here describes one Supabase database, schema `public`: 106 tables, 14 views, 297 functions,
-48 sequences and 50 triggers (counted on the database the repository builds). This folder holds its structure as it is
+Everything here describes one Supabase database, schema `public`: 109 tables, 14 views, 307 functions,
+50 sequences and 52 triggers (counted on the database the repository builds, with the one migration gone live
+since the last refresh). This folder holds its structure as it is
 now, the way a change reaches it, and the checks that keep this folder and production equal. **No data and no
 keys**: backups hold client data and never go into this repository.
 
@@ -12,7 +13,7 @@ keys**: backups hold client data and never go into this repository.
 | `schema.sql` | The structure as it is now, in one file: tables, views, functions, sequences, triggers, indexes and who may use what. Read it to see the database. It is written by a script, never by hand. |
 | `schema.version` | One line: the name of the last migration `schema.sql` contains. |
 | `functions/` | The current text of every function, one file each. A function is read and changed here (`functions/README.md`). |
-| `migrations/` | The migrations newer than `schema.sql`: changes being prepared or gone live since the last refresh. Today there is none. |
+| `migrations/` | The migrations newer than `schema.sql`: changes being prepared or gone live since the last refresh. None waits today; `20270105_cat_fold_01_level.sql` (Catalogue: one card per design, step 1) is live and leaves with the next refresh (`migrations/README.md`). |
 | `migrations/archive/` | The migrations `schema.sql` already contains, kept for the record, with the history of November and December 2026 in its `README.md`. Nothing runs them any more, and none is ever edited: `MANIFEST` there records each file's sha256, and a test fails when a file no longer matches. |
 | `rollback/` | An emergency undo for a migration, where one was written. |
 | `checks/` | Read-only queries that compare production with this repository: `drift.sql`, the answer this repository gives (`drift.expected`), the answer production gave when it was last read, with the date (`drift.production`), and two helpers that find what differs. Also `sales_compare.sql`: where the CRM's copy of the sales and the reading from the tickets differ (`migrations/README.md`, "Sales side by side"), `people_links.sql`: whether the person links beside the seller and owner names still match the names (`migrations/README.md`, "People: one list"), and `reg_parity.sql`. |
