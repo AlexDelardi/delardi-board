@@ -15,6 +15,9 @@
      manager discards the test sale instead.
    - Hand off unresolved sale (Manage the till; once "Not found in Tickets", UX-03 F6) moves the frozen sale to a
      read-only open case (CASES_KEY) and frees the till. A case is never posted again; a manager closes it with a reason.
+   Step B (wave 6, slice 6.4, attempt.js): a sale now goes under a one-time reference (S.attempt.ref), and when its answer
+   is lost the till asks the server about that reference by itself. What stands here still serves the sales without one: a
+   sale frozen before the change, an open case, a service of before the change, and a service that cannot answer.
    Everything is kept in this tab only: a closed tab or another device cannot remind anyone (README).
    Only the rules are here. The words and what is drawn from them are outcome-view.js.
    ========================================================================= */
@@ -26,7 +29,8 @@ const CASES_KEY = "sales_open_cases";       // sessionStorage, this tab only: th
 const REFUSED_KEY = "sales_refused_sale";
 const SEND_LIMIT_MS = 30000;                // no answer after this: status unknown
 const TICKET_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// S.attempt: { id, state: "sending" | "unknown", why, status, at, account, label, mode, sale, lastPct, total, draft_id, sent }
+// S.attempt: { id, ref, state: "sending" | "unknown", why, status, at, account, label, mode, sale, lastPct, total, draft_id, sent }
+//   ref: the one-time reference it was sent under (attempt.js); none: sent the old way, and never asked about by reference
 //   label: the sending account's seller label, when this page knows it (the CRM session's my_rep), else null
 // S.cases: open cases, each an attempt plus { handed_by, handed_at }
 // S.refusal: { text, more, sale, stored }: the last attempt's refusal, shown while that sale is on screen
@@ -75,7 +79,7 @@ function ownSellerLabel() {
 /* ------------------------------------------------------------- the attempt */
 // Point 1: the copy is kept and marked "sending" before anything is sent. null when the tab cannot keep it.
 function freezeAttempt(sent) {
-  const a = { id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10), state: "sending", why: null, status: null,
+  const a = { id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10), ref: newPostRef(), state: "sending", why: null, status: null,
     at: new Date().toISOString(), account: S.name || "", label: ownSellerLabel(), mode: S.mode, sale: JSON.parse(JSON.stringify(S.sale)), lastPct: S.lastPct,
     total: saleTotal(), draft_id: S.sale.draft_id || null, sent };
   S.refusal = null;
@@ -91,18 +95,25 @@ function freezeAttempt(sent) {
   renderAll();
   return a;
 }
-// The attempt is over (posted, refused, matched, discarded or handed off).
-function endAttempt() {
-  storeJSON(ATTEMPT_KEY, null);
+// The attempt is over (posted, refused, matched, discarded or handed off). keep: the tab's copy goes a moment later
+// (attempt.js dropLater).
+function endAttempt(keep) {
+  if (!keep) storeJSON(ATTEMPT_KEY, null);
   S.attempt = null; S.check = null; S.checking = null; S.draftNote = null;
   checkSeq++;
+  askOver();                                  // attempt.js: no more questions about it
 }
 // Posted: only a readable answer with a well-formed ticket id, the same mode and the same total.
 function attemptAnswered(a, r) {
   const ok = !!r && typeof r === "object" && typeof r.ticket_id === "string" && TICKET_ID_RE.test(r.ticket_id) &&
     r.mode === a.mode && Number(r.total) === a.total;
   if (!ok) { attemptUnknown(a.id, r && typeof r === "object" && r.ticket_id ? "mismatch" : "unreadable"); return; }
-  endAttempt();
+  attemptPosted(a, r);
+}
+// Proven posted as r: the frozen sale is over and its receipt opens.
+function attemptPosted(a, r) {
+  endAttempt(hasRef(a));
+  if (hasRef(a)) dropLater(a, r.ticket_id);
   S.lastPosted = r;
   if (a.draft_id) loadDrafts();               // a resumed suspended sale is gone once posted
   go("#/receipt/" + encodeURIComponent(r.ticket_id));
@@ -114,14 +125,13 @@ function attemptRefused(a, e) {
   // kept-sale slot (which any account signing in next would take) and never on screen behind the lock (UX-03 F2). That
   // account gets it back after signing in, editable, if it may still make sales in the same mode (takeRefused).
   // Each refused sale is added to the tab's list (UX-03 F9): one for another account, or one already waiting, stays.
+  // Sent under a reference, it is kept whole: the network can send one request twice, and the other copy may have been
+  // posted, so the server is asked about the reference before the sale is given back (takeRefused, attempt.js).
   if (S.locked) {
-    const before = storedRaw(REFUSED_KEY);
-    const list = readRefused().concat([{ account: a.account, mode: a.mode, sale: a.sale, lastPct: a.lastPct === undefined ? null : a.lastPct,
-      text: refusalText(e), at: new Date().toISOString() }]);
-    if (!storeJSON(REFUSED_KEY, list)) {      // the tab cannot keep it: the attempt stays (status unknown after sign-in)
-      putBackRefused(before);                 // and the sales already kept stay as they were
-      return;
-    }
+    const kept = hasRef(a) ? Object.assign({}, a, { state: "unknown", why: "session", status: null, text: refusalText(e) })
+      : { account: a.account, mode: a.mode, sale: a.sale, lastPct: a.lastPct === undefined ? null : a.lastPct,
+        text: refusalText(e), at: new Date().toISOString() };
+    if (!keepRefused(kept)) return;           // the tab cannot keep it: the attempt stays (status unknown after sign-in)
     endAttempt();
     S.sale = newSale(); S.lastPct = null; S.refusal = null;
     return;
@@ -140,6 +150,7 @@ function attemptUnknown(id, why, status) {
   a.state = "unknown"; a.why = why; a.status = status || null;
   storeJSON(ATTEMPT_KEY, a);                  // kept in memory as well: the sale stays frozen on this page either way
   redrawOutcome();
+  askPosted();                                // attempt.js: the till asks the server, for a sale with a reference only
 }
 function faultKind(e) {
   const n = e && e.status;
@@ -163,6 +174,7 @@ const POST_REFUSALS = [
   /^That date of birth is outside the plausible range\.$/, /^Keep (the name|how you met|the note) under \d+ characters\.$/,
   /^Gender must be M or F\.$/, /^No sales rep with that name\.$/, /^Choose a current sales rep or the shared list\.$/, /^Already on file: /,
   /^no lines/, /^piece listed twice$/, /^piece .+ is twice in the sale$/, /^choose a client or walk-in/, /^choose a seller$/,
+  /^choose a seller: .+ is not a current sales rep$/, /^The new client's details are not readable\. Fill in the form again\.$/,
   /^seller .* is not a current sales rep$/, /^discount (must be|of .+ must be)/, /^price (must be positive|of .+ must be)/,
   /^Colibri receipt number is (too long|needed)$/, /^Colibri receipt .+ is already (on sale .+|in the register, loaded from Colibri)$/,
   /^suspended sale \d+ (no longer exists|belongs to the other mode|not found)$/, /^piece not found$/, /^piece .+ is not in stock$/,
@@ -187,7 +199,8 @@ function refusalText(e) {
 
 /* ------------------------------------------------------- boot, history, ownership */
 const validRefused = (k) => !!(k && typeof k === "object" && typeof k.account === "string" && k.account.trim() !== "" && k.sale && typeof k.sale === "object" &&
-  Array.isArray(k.sale.lines) && Array.isArray(k.sale.payments) && (k.mode === "live" || k.mode === "training"));
+  Array.isArray(k.sale.lines) && Array.isArray(k.sale.payments) && (k.mode === "live" || k.mode === "training") &&
+  (k.ref === undefined || (hasRef(k) && validAttempt(k))));   // with a reference: whole, so that it can be asked about
 // The tab's refused sales, readable ones only, oldest first. An earlier till kept one sale as a single entry: read as a list.
 function readRefused() {
   const v = readJSON(REFUSED_KEY);
@@ -197,17 +210,39 @@ function readRefused() {
 function putBackRefused(raw) {
   try { if (raw === null) sessionStorage.removeItem(REFUSED_KEY); else sessionStorage.setItem(REFUSED_KEY, raw); } catch (e) { /* as it is */ }
 }
+// One more sale for its account; the same one twice (the tab died between two writes) stays once. false: the tab cannot
+// keep it, and the sales already kept stay as they were.
+function keepRefused(k) {
+  if (!validRefused(k)) return false;
+  const before = storedRaw(REFUSED_KEY);
+  if (storeJSON(REFUSED_KEY, readRefused().filter((x) => !k.id || x.id !== k.id).concat([k]))) return true;
+  putBackRefused(before);
+  return false;
+}
 // The sales a 401 refused while the page locked (attemptRefused): one back on screen, editable, with the refusal, only for
 // the verified account that sent it, with the post right as read at this sign-in, in the same mode. Anyone else's stay in
 // the tab for them, unseen. Only the entry restored leaves the list; if the tab cannot write the list without it, nothing
 // is taken and every entry stays. The same account refused twice in one mode: the older comes back first and the box
 // says another is waiting; that one comes back at a later sign-in, never over a sale kept on screen at the lock (it
 // waits, and boot's toast says so). An entry that cannot be read is dropped alone. Returns the number of pieces put back.
+// An entry with a reference is not given back here: it is the frozen sale again (S.attempt), in either mode, and the server
+// is asked about it first.
 // The sale kept for the sign-in trip will come back (the same test as app.js takeKeptSale): readable, with lines, same mode.
 function keptComesBack() {
   let k = null;
   try { k = JSON.parse(sstore(KEPT_KEY) || "null"); } catch (e) { k = null; }
   return !!(k && k.sale && Array.isArray(k.sale.lines) && k.mode === S.mode);
+}
+// A sale coming back, with the client fields as this account may hold them now (the Clients right may have been taken
+// away), as draftToSale.
+function saleForNow(sale) {
+  const s = Object.assign(newSale(), sale);
+  if (!S.rights.crm) s.client_name = null;
+  if (s.new_client && !mayHoldNew()) {
+    s.held_new = { name: S.rights.crm ? s.new_client.name || null : null };
+    s.new_client = null;
+  }
+  return s;
 }
 function takeRefused() {
   const raw = storedRaw(REFUSED_KEY);
@@ -217,7 +252,7 @@ function takeRefused() {
   if (!Array.isArray(all) || all.length !== list.length) {   // unreadable entries, or the earlier single form: tidied
     if (!storeJSON(REFUSED_KEY, list.length ? list : null)) putBackRefused(raw);
   }
-  const mine = (k) => sameName(k.account, S.name) && k.mode === S.mode;
+  const mine = (k) => sameName(k.account, S.name) && (k.mode === S.mode || hasRef(k));
   const i = S.rights.post ? list.findIndex(mine) : -1;
   if (i < 0) return 0;
   const k = list[i];
@@ -229,23 +264,29 @@ function takeRefused() {
   const more = rest.some(mine);
   const left = rest.map((x) => (mine(x) ? Object.assign({}, x, { waiting: true }) : x));
   const before = storedRaw(REFUSED_KEY);
+  const next = more ? "Another sale refused when the session ended is kept in this tab for this account. It comes back at the next sign-in." : "";
+  const again = hasRef(k) ? Object.assign({}, k, { state: "unknown", more: next }) : null;
+  if (again) {
+    delete again.text; delete again.waiting;
+    if (!storeJSON(ATTEMPT_KEY, again)) { storeJSON(ATTEMPT_KEY, null); return 0; }   // it stays in the list
+  }
   if (!storeJSON(REFUSED_KEY, left.length ? left : null)) {   // not let go by the tab: it would come back a second time
     putBackRefused(before);
+    if (again) storeJSON(ATTEMPT_KEY, null);
     return 0;
   }
-  const s = Object.assign(newSale(), k.sale);
-  // the client fields as this account may hold them now (the Clients right may have been taken away), as draftToSale
-  if (!S.rights.crm) s.client_name = null;
-  if (s.new_client && !mayHoldNew()) {
-    s.held_new = { name: S.rights.crm ? s.new_client.name || null : null };
-    s.new_client = null;
-  }
   sstore(KEPT_KEY, null);                        // a sale kept for the sign-in trip (maybe another account's) never comes back over it
-  S.sale = s;
+  if (again) {
+    S.attempt = again; S.sale = newSale(); S.lastPct = null;
+    askPosted();
+    return 0;
+  }
+  S.sale = saleForNow(k.sale);
   S.lastPct = k.lastPct === undefined ? null : k.lastPct;
   const text = k.text ? String(k.text) : "";
-  const next = more ? "Another sale refused when the session ended is kept in this tab for this account. It comes back at the next sign-in." : "";
-  if (text || next) S.refusal = { text, more: next, sale: S.sale };
+  if (text || next) S.refusal = { text, more: next, sale: S.sale, checked: !!k.checked };
+  // proven not posted while somebody else was signed in (attempt.js): the sender is told so, on the review
+  if (k.checked && ["sale", "pay"].includes(route().name)) go("#/review");
   return S.sale.lines.length;
 }
 // After a sign-in or a reload: the attempt and the cases come back from the tab. One still "sending" lost its answer
@@ -260,14 +301,17 @@ function outcomeBoot(takeKept) {
     storeJSON(CASES_KEY, S.cases.length ? S.cases : null);
   }
   const a = readJSON(ATTEMPT_KEY);
-  if (!validAttempt(a)) {
-    if (storedRaw(ATTEMPT_KEY) !== null) { S.lostAttempt = true; storeJSON(ATTEMPT_KEY, null); }
-    return takeRefused() || takeKept();
+  if (!validAttempt(a) || seenAlready(a)) {
+    if (!validAttempt(a) && storedRaw(ATTEMPT_KEY) !== null) { S.lostAttempt = true; storeJSON(ATTEMPT_KEY, null); }
+    else if (a) storeJSON(ATTEMPT_KEY, null);
+    const n = takeRefused();
+    return S.attempt ? 0 : n || takeKept();   // the sale taken back is asked about first: nothing may come on screen beside it
   }
   if (a.state !== "unknown") { a.state = "unknown"; a.why = "reloaded"; storeJSON(ATTEMPT_KEY, a); }
   S.attempt = a;
   sstore(KEPT_KEY, null);
   S.sale = newSale(); S.lastPct = null;
+  askPosted();                                // by whoever is signed in now (attempt.js); a sale without a reference: nothing
   return 0;
 }
 // A page brought back from the browser's history keeps its memory: the tab's copy follows it, and one that was sending
@@ -284,7 +328,7 @@ window.addEventListener("pageshow", (e) => {
   }
   const stored = readJSON(CASES_KEY);
   if (Array.isArray(stored)) for (const c of stored.filter(validAttempt)) if (!S.cases.some((x) => x.id === c.id)) S.cases.push(c);
-  if (!S.locked) renderAll();
+  if (!S.locked) { renderAll(); askPosted(); }
 });
 // Closing or reloading the tab while a sale is sending or its status is unknown: the browser asks first (the attempt is
 // kept in this tab only). Not through kitUnsaved: its Back guard would ask "Leave without saving?" on the frozen review,

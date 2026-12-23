@@ -410,6 +410,9 @@ async function api(action, body) {
     err.raw = data.error || "";            // the server's sentence as sent, before any translation
     throw err;
   }
+  // The mode in these two answers is the ticket's, not the till's now (attempt.js): a test ticket found while the till is
+  // Live must not put the page back into training.
+  if (action === "post_once" || action === "post_check") return data;
   if (data && (data.mode === "training" || data.mode === "live")) syncMode(data.mode);
   return data;
 }

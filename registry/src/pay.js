@@ -193,8 +193,11 @@ async function postSale() {
   else if (s.new_client) sale.new_client = newClientBody(s.new_client);   // wave 4.2b: made in the CRM by the post
   const a = freezeAttempt(sale);
   if (!a) return;                       // the tab could not keep it: said in the box, nothing sent
-  postingId = a.id;
   const token = S.token;
+  // Sent under its one-time reference (attempt.js), which settles it or asks about it. true only when the service is of
+  // before the reference and posted nothing: the reference is off the kept copy, and the sale goes the old way below.
+  if (!(await postOnce(a, token))) return;
+  postingId = a.id;
   const timer = setTimeout(() => attemptUnknown(a.id, "timeout"), SEND_LIMIT_MS);
   let r = null, fault = null, answered = false;
   try { r = await api("post", { sale, expect_mode: a.mode }); answered = true; } catch (e) { fault = e; }
