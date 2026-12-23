@@ -2999,30 +2999,8 @@ Object.assign(RU, {
   "Suspend": "Отложить",
   "Sets this sale aside; its pieces are held for it until it is resumed or cancelled.":
     "Откладывает продажу; изделия держатся за ней, пока её не продолжат или не отменят.",
-  "Suspended sales": "Отложенные продажи",
-  "No sale is suspended.": "Отложенных продаж нет.",
-  "Resume": "Продолжить",
-  "Cancel it": "Отменить её",
-  "Sale suspended as #{n}.": "Продажа отложена под №{n}.",
-  "Suspended sale #{n}": "Отложенная продажа №{n}",
   "{who}, {when}": "{who}, {when}",
-  "no seller yet": "продавец не выбран",
-  "no client yet": "клиент не выбран",
-  "Resume suspended sale #{n}?": "Продолжить отложенную продажу №{n}?",
-  "The sale on screen will be cleared.": "Продажа на экране будет очищена.",
-  "Cancel suspended sale #{n}?": "Отменить отложенную продажу №{n}?",
-  "Its pieces are released and nothing of it is kept.": "Её изделия освобождаются, от неё ничего не остаётся.",
-  "Cancel the suspended sale": "Отменить отложенную продажу",
   "Keep it": "Оставить",
-  "Suspended sale #{n} cancelled.": "Отложенная продажа №{n} отменена.",
-  "Suspended sale #{n} resumed.": "Отложенная продажа №{n} продолжена.",
-  "Five sales are already suspended. Resume or cancel one of them first.":
-    "Уже отложено пять продаж. Сначала продолжите или отмените одну из них.",
-  "Up to five sales can be suspended. Every iPad sees them all.": "Можно отложить до пяти продаж. Их видно на каждом iPad.",
-  "Suspended by {who}, {when}": "Отложил(а) {who}, {when}",
-  "Client: {c}": "Клиент: {c}",
-  "New client: {n}": "Новый клиент: {n}",
-  "Total {x} so'm": "Итого {x} сум",
   "Show the pieces": "Показать изделия",
   "Resumed suspended sale #{n}. Post it, or suspend it again.": "Продолжена отложенная продажа №{n}. Проведите её или снова отложите.",
 });
@@ -3365,6 +3343,14 @@ function renderLine(l, i) {
       onclick: () => { S.sale.lines.splice(i, 1); renderAll(); } }, "✕"));
 }
 
+function suspendTools() {
+  return [
+    el("button", { type: "button", class: "btn", id: "suspended", onclick: () => openDrafts() }, tr("Suspended ({n})", { n: (S.drafts || []).length })),
+    el("button", { type: "button", class: "btn", id: "suspend", disabled: S.sale.lines.length ? null : true,
+      title: tr("Sets this sale aside; its pieces are held for it until it is resumed or cancelled."), onclick: suspendSale }, tr("Suspend")),
+  ];
+}
+
 function renderSale(main) {
   if (S.attempt) { go("#/review"); return; }
   if (!S.rights.post) {
@@ -3416,6 +3402,31 @@ function renderSale(main) {
   if (reasonFor !== s && reasonMissing()) reasonInSight();
 }
 
+Object.assign(RU, {
+  "Suspended sales": "Отложенные продажи",
+  "No sale is suspended.": "Отложенных продаж нет.",
+  "Resume": "Продолжить",
+  "Cancel it": "Отменить её",
+  "Sale suspended as #{n}.": "Продажа отложена под №{n}.",
+  "Suspended sale #{n}": "Отложенная продажа №{n}",
+  "no seller yet": "продавец не выбран",
+  "no client yet": "клиент не выбран",
+  "Resume suspended sale #{n}?": "Продолжить отложенную продажу №{n}?",
+  "The sale on screen will be cleared.": "Продажа на экране будет очищена.",
+  "Cancel suspended sale #{n}?": "Отменить отложенную продажу №{n}?",
+  "Its pieces are released and nothing of it is kept.": "Её изделия освобождаются, от неё ничего не остаётся.",
+  "Cancel the suspended sale": "Отменить отложенную продажу",
+  "Suspended sale #{n} cancelled.": "Отложенная продажа №{n} отменена.",
+  "Suspended sale #{n} resumed.": "Отложенная продажа №{n} продолжена.",
+  "Five sales are already suspended. Resume or cancel one of them first.":
+    "Уже отложено пять продаж. Сначала продолжите или отмените одну из них.",
+  "Up to five sales can be suspended. Every iPad sees them all.": "Можно отложить до пяти продаж. Их видно на каждом iPad.",
+  "Suspended by {who}, {when}": "Отложил(а) {who}, {when}",
+  "Client: {c}": "Клиент: {c}",
+  "New client: {n}": "Новый клиент: {n}",
+  "Total {x} so'm": "Итого {x} сум",
+});
+
 S.drafts = null;
 async function loadDrafts() {
   if (!S.rights.post || !S.token) { S.drafts = []; refreshSuspended(); return S.drafts; }
@@ -3429,13 +3440,6 @@ async function loadDrafts() {
 function refreshSuspended() {
   const b = $("#suspended");
   if (b) b.textContent = tr("Suspended ({n})", { n: (S.drafts || []).length });
-}
-function suspendTools() {
-  return [
-    el("button", { type: "button", class: "btn", id: "suspended", onclick: () => openDrafts() }, tr("Suspended ({n})", { n: (S.drafts || []).length })),
-    el("button", { type: "button", class: "btn", id: "suspend", disabled: S.sale.lines.length ? null : true,
-      title: tr("Sets this sale aside; its pieces are held for it until it is resumed or cancelled."), onclick: suspendSale }, tr("Suspend")),
-  ];
 }
 const LIMIT_RE = /^Five sales are already suspended|another sale is suspended/;
 function suspendBody(s) {
@@ -5116,50 +5120,18 @@ function addClientButton(compact) {
 Object.assign(RU, {
   "Find client": "Найти клиента",
   "Change client": "Сменить клиента",
-  "Find a client": "Найти клиента",
-  "Client for this sale": "Клиент для продажи",
-  "Name, phone or DLD-…": "Имя, телефон или DLD-…",
-  "Type at least two characters.": "Введите хотя бы два символа.",
-  "No client found for “{q}”.": "По запросу «{q}» клиентов нет.",
-  "Loading the client…": "Загружаем клиента…",
-  "Could not open this client: {e}": "Не удалось открыть клиента: {e}",
-  "Owner": "Ответственный",
-  "View in CRM ↗": "Открыть в базе ↗",
-  "Opens the client's card in the Client Instrument": "Открывает карточку клиента в клиентской базе",
-  "Last purchase {d}": "Последняя покупка {d}",
-  "No purchases on file.": "Покупок нет.",
-  "Purchases": "Покупки",
-  "Opens the ticket": "Открывает чек",
-  "Notes": "Заметки",
-  "About the client": "О клиенте",
-  "Important dates": "Важные даты",
-  "Wedding anniversary": "Годовщина свадьбы",
-  "Partner's birthday": "День рождения партнёра",
-  "Child's birthday": "День рождения ребёнка",
-  "Use this client": "Выбрать этого клиента",
-  "+ New client": "+ Новый клиент",
   "Client on this sale: {n}": "Клиент продажи: {n}",
-  "The ticket for this purchase is not in the till.": "Чека этой покупки в кассе нет.",
   "New client": "Новый клиент",
   "new": "новый",
   "Saved in the CRM when the sale is posted.": "Сохранится в клиентской базе, когда продажа будет проведена.",
-  "Saved in the CRM only when the sale is posted. Nothing is saved before that.":
-    "Клиент сохранится в клиентской базе только при проведении продажи. До этого ничего не сохраняется.",
-  "Use for this sale": "Указать в продаже",
   "Edit": "Изменить",
   "Edit the new client": "Изменить нового клиента",
-  "New client on this sale: {n}. Saved in the CRM when the sale is posted.":
-    "Новый клиент в продаже: {n}. Сохранится в клиентской базе при проведении продажи.",
   "New client held: {n}. Saved when the sale is posted by someone who can add clients.":
     "В продаже новый клиент: {n}. Он сохранится, когда продажу проведёт сотрудник, который может добавлять клиентов.",
   "New client held: saved when the sale is posted by someone who can add clients.":
     "В продаже новый клиент. Он сохранится, когда продажу проведёт сотрудник, который может добавлять клиентов.",
-  "Opens the client's card in the CRM, in this tab. The sale stays here; use Back to return.":
-    "Открывает карточку клиента в базе в этой вкладке. Продажа сохранится; вернитесь кнопкой «Назад».",
 });
-PL.purchase = { en: ["purchase", "purchases"], ru: ["покупка", "покупки", "покупок"] };
 const walkInText = () => (LANG === "ru" ? "Без карты клиента" : "Walk-in");
-const CLIENT_DATE_KINDS = { anniversary: "Wedding anniversary", partner_birthday: "Partner's birthday", child_birthday: "Child's birthday", other: "Other" };
 
 function saleClientText(s) {
   if (s.walk_in) return walkInText();
@@ -5204,6 +5176,41 @@ function useClient(id, name) {
   renderAll();
   toast(tr("Client on this sale: {n}", { n: name || id }));
 }
+
+Object.assign(RU, {
+  "Find a client": "Найти клиента",
+  "Client for this sale": "Клиент для продажи",
+  "Name, phone or DLD-…": "Имя, телефон или DLD-…",
+  "Type at least two characters.": "Введите хотя бы два символа.",
+  "No client found for “{q}”.": "По запросу «{q}» клиентов нет.",
+  "Loading the client…": "Загружаем клиента…",
+  "Could not open this client: {e}": "Не удалось открыть клиента: {e}",
+  "Owner": "Ответственный",
+  "View in CRM ↗": "Открыть в базе ↗",
+  "Opens the client's card in the Client Instrument": "Открывает карточку клиента в клиентской базе",
+  "Last purchase {d}": "Последняя покупка {d}",
+  "No purchases on file.": "Покупок нет.",
+  "Purchases": "Покупки",
+  "Opens the ticket": "Открывает чек",
+  "Notes": "Заметки",
+  "About the client": "О клиенте",
+  "Important dates": "Важные даты",
+  "Wedding anniversary": "Годовщина свадьбы",
+  "Partner's birthday": "День рождения партнёра",
+  "Child's birthday": "День рождения ребёнка",
+  "Use this client": "Выбрать этого клиента",
+  "+ New client": "+ Новый клиент",
+  "The ticket for this purchase is not in the till.": "Чека этой покупки в кассе нет.",
+  "Saved in the CRM only when the sale is posted. Nothing is saved before that.":
+    "Клиент сохранится в клиентской базе только при проведении продажи. До этого ничего не сохраняется.",
+  "Use for this sale": "Указать в продаже",
+  "New client on this sale: {n}. Saved in the CRM when the sale is posted.":
+    "Новый клиент в продаже: {n}. Сохранится в клиентской базе при проведении продажи.",
+  "Opens the client's card in the CRM, in this tab. The sale stays here; use Back to return.":
+    "Открывает карточку клиента в базе в этой вкладке. Продажа сохранится; вернитесь кнопкой «Назад».",
+});
+PL.purchase = { en: ["purchase", "purchases"], ru: ["покупка", "покупки", "покупок"] };
+const CLIENT_DATE_KINDS = { anniversary: "Wedding anniversary", partner_birthday: "Partner's birthday", child_birthday: "Child's birthday", other: "Other" };
 
 let cpTimer = null;
 function openClientPanel() {
