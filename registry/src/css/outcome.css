@@ -20,13 +20,12 @@
 /* the bands over Tickets and over the sale: a panel of their own, the navy rule on the left (nothing has failed) */
 .oc-band { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; padding: 16px 20px; border: 1px solid var(--mist); border-left: 2px solid var(--navy); }
 .oc-band[hidden] { display: none; }
-.sheet > .oc-band { margin: 16px 24px; }
 .oc-band .lbl { display: block; margin: 0; color: var(--navy); }
 .oc-band p { margin: 0; }
 .oc-band .oc-what { font-weight: 700; overflow-wrap: anywhere; }
+.oc-case > .oc-acts, .oc-case > .btn { margin-top: 8px; }
 .oc-case { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--mist); }
 .oc-notice { margin: 0 0 16px; }
-.sheet > .oc-notice { margin: 24px; }
 .oc-compare { display: flex; flex-direction: column; gap: 8px; }
 .oc-compare p { margin: 0; }
 .oc-compare > .h2 { margin-bottom: 4px; }

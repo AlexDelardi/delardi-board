@@ -10,14 +10,10 @@ Object.assign(RU, {
   "Cash": "Наличные",
   "Card": "Карта",
   "Transfer": "Перевод",
-  "+ Cash": "+ Наличные",
-  "+ Card ▾": "+ Карта ▾",
-  "+ Transfer": "+ Перевод",
   "Card type": "Тип карты",
   "Amount": "Сумма",
   "Remove this payment": "Убрать этот платёж",
   "Paid": "Оплачено",
-  "Remaining": "Осталось",
   "Overpaid by {x}": "Переплата {x}",
   "Balanced": "Сходится",
   "Era receipt no. (optional)": "Номер чека Era (необязательно)",
@@ -25,7 +21,6 @@ Object.assign(RU, {
   "Colibri receipt no. (optional)": "Номер чека Colibri (необязательно)",
   "Type the Colibri receipt number.": "Введите номер чека Colibri.",
   "The number of this sale's receipt in Colibri. It ties the two records together.": "Номер чека этой продажи в Colibri. Он связывает две записи.",
-  "← Back": "← Назад",
   "Post sale": "Провести продажу",
   "Choose the seller.": "Выберите продавца.",
   "Choose a client or Walk-in.": "Выберите клиента или «Без карты клиента».",
@@ -36,8 +31,6 @@ Object.assign(RU, {
   "At most {n} payments.": "Не больше {n} платежей.",
   "Cash above {x} so'm:": "Наличными больше {x} сум:",
   "this payment should go by card.": "такую сумму лучше принять картой.",
-  "Sale posted": "Продажа проведена",
-  "Test sale posted": "Тестовая продажа проведена",
   "Loading the receipt…": "Загружаем чек…",
   "Could not load the receipt: {e}": "Не удалось загрузить чек: {e}",
   "Ticket {n} · total {t}": "Чек {n} · итого {t}",
@@ -55,12 +48,12 @@ Object.assign(RU, {
   "It was begun in Live, and the till is in Training now. A test sale does not count.": "Продажа начата в боевом режиме, а касса сейчас в режиме обучения. Учебная продажа не учитывается.",
   "Post a test sale": "Провести учебную",
   "Do not post": "Не проводить",
-  "Sale saved": "Продажа сохранена",
+  "Sale saved": "Продажа проведена",
   "Print receipt": "Печать чека",
   "Receipt language": "Язык чека",
   "Ticket {n} · {t}": "Чек {n} · {t}",
   "The pieces are now marked as sold.": "Изделия отмечены как проданные.",
-  "Training ticket — it will not appear in reports and is cleared before go-live.": "Тренировочный чек — в отчёты не попадёт и будет удалён перед запуском.",
+  "Training ticket — it will not appear in reports and is cleared before go-live.": "Тестовый чек — в отчёты не попадёт и будет удалён перед запуском.",
   // the review before Post (wave 4.2a)
   "Review →": "Проверить →",
   "Review the sale": "Проверьте продажу",
@@ -69,7 +62,7 @@ Object.assign(RU, {
   "Net": "Нетто",
   "Payments": "Оплата",
   "Change the payment": "Изменить оплату",
-  "Test sale: nothing real changes.": "Тестовая продажа: ничего реального не меняется.",
+  "Test sale: nothing real changes.": "Тестовая продажа: ничего настоящего не меняется.",
   // wave 4.2b: the new client, saved by the post
   "New client": "Новый клиент",
   "New client, saved in the CRM when you press Post sale.": "Новый клиент: сохранится в клиентской базе, когда вы нажмёте «Провести продажу».",
@@ -84,12 +77,6 @@ Object.assign(RU, {
   "New client {id} saved in the CRM.": "Новый клиент {id} сохранён в клиентской базе.",
   "Only someone who can add clients can post this sale with its new client. You can suspend it for them.":
     "Провести продажу с новым клиентом может только сотрудник, который может добавлять клиентов. Вы можете отложить её для него.",
-  "Your account cannot add clients. Choose a client on file, or Walk-in.":
-    "Ваша учётная запись не может добавлять клиентов. Выберите клиента из базы или «Без карты клиента».",
-  "Write the client's name.": "Напишите имя клиента.",
-  "That is not a phone number.": "Это не номер телефона.",
-  "That date of birth is outside the plausible range.": "Такая дата рождения невозможна.",
-  "Choose a current sales rep or the shared list.": "Выберите действующего продавца или общий список.",
 });
 const METHOD_LABEL = { cash: "Cash", card: "Card", transfer: "Transfer" };
 const CARD_LABEL = { uzcard: "Uzcard", humo: "Humo", visa: "Visa" };
@@ -481,7 +468,6 @@ async function renderReceipt(main, id) {
   wrap.append(
     el("div", { class: "frame receipt-stage" }, card),
     el("aside", { class: "frame saved-panel" },
-      el("span", { class: "lbl", text: tr("Posted") }),
       el("h1", { class: "title", text: tr("Sale saved") }),
       el("p", { class: "saved-line", text: tr("Ticket {n} · {t}", { n: ticketNo, t: total === null ? "" : fmtUZS(total) + " " + tr("so'm") }).replace(/ · $/, "") +
         "." + (training ? "" : " " + tr("The pieces are now marked as sold.")) }),

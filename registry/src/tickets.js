@@ -153,6 +153,13 @@ function renderTickets(main) {
 }
 // The state of a ticket (its row, or the ticket itself): a tag only for what stands out (void, a test sale, a difference
 // from Colibri); "Posted" is plain text.
+// What the database wrote when it compared the ticket with the Colibri export (db/functions/pos_check_colibri.sql, in
+// English): in the language on screen, each sum kept on one line.
+function colibriNote(note) {
+  const text = LANG !== "ru" ? note : note.replace(/(^|; )(pieces|total): till (.*?), Colibri (?=\S)/g, (m, at, what, ours) =>
+    at + (what === "total" ? "сумма" : "изделия") + ": касса " + ours + ", Colibri ").replace(/(касса|Colibri) none(?=[,;]|$)/g, "$1 нет");
+  return text.replace(/(\d) (?=\d{3}(?!\d))/g, "$1\u00a0");
+}
 function tkStatus(t) {
   return [t.status === "void" ? el("span", { class: "tag alert", text: tr("VOIDED") })
     : t.source === "training" ? el("span", { class: "tag info", text: tr("Training") }) : el("span", { class: "tk-posted", text: tr("Posted") }),
@@ -223,16 +230,8 @@ function ticketClient(t, text) {
   if (blank(text) || blank(t.client_id) || !S.rights.crm || typeof kitHubAllowed !== "function" || !kitHubAllowed("crm")) return text;
   const href = kitToolHref("crm", "#" + encodeURIComponent(t.client_id));
   if (!href) return text;
-  return kitBackLink(el("a", { class: "tk-client-link", href, title: tr("Opens the client's card in the Client Instrument") }, text),
+  return kitBackLink(el("a", { class: "tk-client-link", href, title: tr("Opens the client's card in the CRM") }, text),
     { from: TOOL_ID, thing: "ticket", lang: () => LANG, before: beforeLeave });
-}
-// The comparison (outcome-view.js) in its frame here: up to 560 px of room each point is a block, the two values under
-// their headings.
-kitFold("oc-cmp", 560);
-function foldingCompare(subj, doc) {
-  const box = compareTable(subj, doc), heads = [...box.querySelectorAll("thead th")].map((h) => h.textContent);
-  for (const tr of box.querySelectorAll("tbody tr")) [...tr.cells].forEach((c, i) => { if (heads[i]) c.setAttribute("data-label", heads[i]); else if (i) c.classList.add("act"); });
-  return box;
 }
 async function renderTicket(main, id) {
   // wave 4.2b (backlog 17): the post right alone opens a ticket too (the CRM's "Ticket" button points here)
@@ -325,7 +324,7 @@ function drawTicket(wrap, doc, ui) {
     kv("Discount reason", t.discount_reason, true),        // typed for a discount above 10% (wave 4.2a); not on the receipt
     S.rights.crm ? kv("Note", t.note, true) : null,         // wave 4.2b: a note can name a client: Clients right only (the service leaves it out too)
     t.colibri_check ? kv("Colibri export", t.colibri_check === "matched" ? tr("Same pieces and total as in Colibri")
-      : tr("Differs from Colibri") + (t.colibri_note ? ": " + t.colibri_note : ""), true) : null,
+      : tr("Differs from Colibri") + (t.colibri_note ? ": " + colibriNote(t.colibri_note) : ""), true) : null,
     voided ? kv("Void reason", t.void_reason, true) : null,
     voided ? kv("Voided by", [t.voided_by ? who(t.voided_by) : null, t.voided_at ? tkWhen(t.voided_at) : null].filter(Boolean).join(", "), true) : null);
   const voidForm = !ui.voidOpen ? null : el("form", { class: "void-form", id: "void-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitVoid(); } },
@@ -358,7 +357,7 @@ function drawTicket(wrap, doc, ui) {
         mine ? null : el("p", { class: "ro-note", text: tr("From Colibri — read-only.") }),
         voidForm,
         actions.length ? el("div", { class: "tk-actions" }, actions) : null)),
-    subj && ui.compare ? frame(tr("Compare with this sale"), { class: "tk-compare" }, foldingCompare(subj, doc)) : null,
+    subj && ui.compare ? compareTable(subj, doc) : null,
     ui.receipt && t.receipt_text ? el("section", { class: "frame tk-receipt", "aria-label": tr("Receipt") },
       el("article", { class: "receipt", "aria-label": shownNo(t) },
         el("div", { class: "rc-mast" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi" })),

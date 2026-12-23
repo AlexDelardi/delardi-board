@@ -1,6 +1,6 @@
 /* ===========================================================================
    Suspended sales: what a sale is suspended as, the list, Resume and Cancel. The two buttons on the sale screen are
-   sale.js's (suspendTools).
+   sale.js's (suspendTool, suspendedTool).
    ========================================================================= */
 Object.assign(RU, {
   "Suspended sales": "Отложенные продажи",

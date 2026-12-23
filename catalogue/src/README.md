@@ -80,6 +80,7 @@ The house look (guideline v4 — 22 Dec 2026): the page carries `class="v4"` and
 What a client reads (client view, slice 6.3). The rule: nothing names the brand, a reference, a reason or what is still to complete.
 - **The address bar** counts too. An address that would say a reference, a search the staff typed or a staff filter stands there as `#/c/<n>`, the n-th address kept for the tab (`shownHash`, `realHash` in `app.js`; `parseHash` reads the real one, and so does the rest of the page). Client view left, the real address is back. An address from another tab opens the start page.
 - **Back** walks through the steps made in client view: they are written to the history by hand, marked (`go`), because a step the browser makes itself cannot be told from one before client view, and was held.
+- **A card is a framed tile** (Alex, 23 Dec 2026: white tiles on a white page ran into one another): a sky line round it, the photo on white, the words on the pale fill. Matching pieces on the design page look the same.
 - **The grid** leaves sold-out designs out and counts without them. A card has no brand line and no reference; the brands are still a way in.
 - **Texts** go through `forClient` and `nameShown` (`model.js`): a text that names the brand, a reference of the design or Colibri is not shown at all; a design's name only loses that part. Every new text on a client's screen goes through one of them.
 - **How a brand or a reference is recognised in a text:** in any case, with or without accents, with a space, hyphen, dot, slash

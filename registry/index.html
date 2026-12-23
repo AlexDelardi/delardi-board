@@ -272,7 +272,7 @@ body { overflow-x: hidden; -webkit-font-smoothing: antialiased; }
 html { -webkit-tap-highlight-color: transparent; }
 button { font: inherit; color: inherit; cursor: pointer; }
 a { color: inherit; }
-.num, .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.money { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .band.training-band { padding-top: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--mist); font-weight: 700; }
 
@@ -290,26 +290,18 @@ a { color: inherit; }
 
 main { padding: 24px 24px 120px; }
 .screen { max-width: 1040px; margin: 0 auto; }
-.screen.wide, .sheet.wide { max-width: none; }
+.screen.wide { max-width: none; }
 .screen > * + .frame { margin-top: 16px; }
 .screen-head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; margin: 0 0 16px; }
 .screen-head .title { margin: 0; }
 .screen-head .aside, .phead .aside { margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .frame .phead { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
-.sheet { max-width: 1040px; margin: 0 auto; background: var(--white); border: 1px solid var(--sky); border-top: 3px solid var(--navy); }
 .err-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 0 16px; padding: 16px 20px; background: var(--white); border: 1px solid var(--mist); border-left: 2px solid var(--alert); text-align: left; }
 .err-panel p { margin: 0; overflow-wrap: anywhere; }
 .err-panel .err-h { color: var(--navy-deep); font: normal 21px/1.3 var(--serif); }
 .err-panel .err-t { color: var(--alert); }
-.sheet-head {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px;
-  padding: 16px 24px; border-bottom: 1px solid var(--mist);
-}
-.sheet-head h1 { margin: 0; font: normal 28px/1.25 var(--serif); color: var(--navy-deep); }
-.sheet-head .aside { margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 select { padding-right: 28px; }
 select.unset { color: var(--slate); }
-.needs { border-color: var(--navy); border-width: 2px; }
 
 .field-stack { display: flex; flex-direction: column; gap: 4px; }
 .field-stack .lbl { margin: 0; }
@@ -341,9 +333,9 @@ main > .notice { max-width: 640px; margin: 24px auto; }
 .modal-body p { margin: 0; line-height: 1.5; }
 .modal-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--mist); }
 
-.toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
+.toast { width: max-content; max-width: min(480px, calc(100vw - 32px)); opacity: 0; pointer-events: none; transition: opacity .18s; }
 .toast.show { opacity: 1; }
-.toast.err { display: flex; align-items: center; gap: 4px; width: max-content; max-width: min(480px, calc(100vw - 32px)); padding: 4px 4px 4px 16px; }
+.toast.err { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 16px; }
 .toast.err.show { pointer-events: auto; }
 .toast.err .toast-text { padding: 8px 0; min-width: 0; overflow-wrap: anywhere; }
 .toast-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap); height: var(--tap); margin-left: auto; padding: 0; background: transparent; border: 0; color: var(--alert); }
@@ -352,15 +344,18 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 .toast-x svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .loading { padding: 48px 24px; text-align: center; color: var(--slate); }
 
+@media (max-width: 899px) {
+  #app:has(#sale-foot, .rv-foot) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+  main:has(#sale-foot, .rv-foot) { flex: 1; display: flex; flex-direction: column; padding-bottom: 0; }
+  main > .screen:has(#sale-foot, .rv-foot) { flex: 1; width: 100%; display: flex; flex-direction: column; }
+}
 @media (max-width: 720px) {
   .modal-wrap { padding: 0; align-items: flex-end; }
   .modal, .modal.confirm, .confirm .modal { width: 100%; max-height: 92vh; }
   main { padding: 12px 12px 120px; }
   .err-panel { padding: 12px 16px; }
-  .sheet-head { padding-left: 16px; padding-right: 16px; }
   .tk-meta { padding-left: 16px; padding-right: 16px; }
   .total .keynum { font-size: 28px; }
-  .hide-sm { display: none !important; }
 }
 @media (max-width: 599px) {
   .title { font-size: 24px; }
@@ -434,7 +429,7 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .l-list s { display: block; min-height: 34px; }
 .l-ctl { grid-area: ctl; min-width: 0; display: flex; align-items: flex-end; gap: 8px 12px; }
 .l-ctl .lbl { margin: 0 0 4px; }
-.l-seller { flex: 0 1 200px; min-width: 0; }
+.l-seller { flex: 0 1 168px; min-width: 0; }
 .l-pct { flex: 0 0 88px; }
 .pct { position: relative; display: block; }
 .pct input { width: 100%; padding-right: 28px; text-align: right; font-variant-numeric: tabular-nums; }
@@ -492,6 +487,7 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
   .sale-head { margin-bottom: 12px; }
   .foot { position: sticky; bottom: 0; margin: 12px 0 -20px; padding-bottom: 20px; }
   .sale-total, .foot .why { flex: 1 1 100%; }
+  body:has(#sale-foot) .toast { left: 30%; max-width: min(480px, calc(60vw - 32px)); }
   .sale-total { padding-top: 12px; border-top: 1px solid var(--mist); }
 }
 @media (min-width: 900px) and (max-width: 1279px), (max-width: 720px) {
@@ -505,14 +501,14 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
   .sale-find .field-stack { flex-basis: 160px; }
 }
 @media (max-width: 899px) {
-  #screen-sale { margin-bottom: -120px; }
-  .foot { position: sticky; bottom: 0; z-index: 20; margin: 16px -24px 0; padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--mist); flex-wrap: nowrap; }
+  #sale-body { margin-bottom: 16px; }
+  .foot { position: sticky; bottom: 0; z-index: 20; margin: auto -24px 0; padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--mist); flex-wrap: nowrap; }
   #screen-sale.typing .foot { position: static; }
   .sale-total { flex: 1 1 auto; justify-content: flex-start; }
   .foot #to-pay { flex: 0 0 auto; min-width: 180px; }
   .sale-total .keynum { font-size: 26px; }
   #sale-body > .why { margin: 12px 0 0; text-align: right; }
-  #screen-sale :is(.sale-cols, .sale-head) :is(button, input, select, textarea) { scroll-margin-bottom: 128px; }
+  html:has(#screen-sale:not(.typing)) { scroll-padding-bottom: 156px; }
   body:has(#sale-foot) .toast { bottom: calc(128px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (max-width: 720px) {
@@ -538,7 +534,9 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .pay-layout, .rv-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 .pay-main, .rv-main { display: flex; flex-direction: column; gap: 16px; }
 .frame.pay-main > .phead, .frame.rv-main > .h2:first-child, .frame.pay-side > .h2:first-child { margin-bottom: 0; }
-.pay-who { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; padding: 12px 16px; background: var(--card); }
+.pay-who { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-start; padding: 12px 16px; background: var(--card); }
+.pay-who > :first-child { flex: 0 1 192px; min-width: 0; }
+.pay-who select { width: 100%; min-width: 0; }
 .pay-block { display: flex; flex-direction: column; gap: 8px; }
 .pay-rows { list-style: none; margin: 0; padding: 0; }
 .pay-rows:empty { display: none; }
@@ -609,9 +607,6 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
   .rv-foot { position: sticky; bottom: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: auto -24px 0; padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--white); border-top: 1px solid var(--mist); }
   .rv-foot .ps-total { flex: 1 1 auto; justify-content: flex-start; border: 0; padding: 0; }
   .rv-foot .keynum { font-size: 26px; }
-  #app:has(.rv-foot) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
-  main:has(.rv-foot) { flex: 1; display: flex; flex-direction: column; padding-bottom: 0; }
-  main > .screen:has(.rv-foot) { flex: 1; width: 100%; display: flex; flex-direction: column; }
   .rv-stuck { margin-bottom: 16px; }
 }
 @media (max-width: 720px) {
@@ -620,6 +615,9 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 }
 @media (max-width: 599px) {
   .pay-layout, .rv-layout { gap: 12px; }
+  .pay-who > * { flex: 1 1 100%; }
+  .pay-who > :first-child { flex: 1 1 100%; }
+  .pay-who .client-acts .btn { flex: 1 1 auto; padding: 0 8px; }
   .rv-foot { padding-left: 16px; padding-right: 16px; }
   .rv-foot .ps-total, .rv-foot .btn { flex: 1 1 100%; }
 }
@@ -645,13 +643,12 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .oc-no { white-space: nowrap; }
 .oc-band { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; padding: 16px 20px; border: 1px solid var(--mist); border-left: 2px solid var(--navy); }
 .oc-band[hidden] { display: none; }
-.sheet > .oc-band { margin: 16px 24px; }
 .oc-band .lbl { display: block; margin: 0; color: var(--navy); }
 .oc-band p { margin: 0; }
 .oc-band .oc-what { font-weight: 700; overflow-wrap: anywhere; }
+.oc-case > .oc-acts, .oc-case > .btn { margin-top: 8px; }
 .oc-case { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--mist); }
 .oc-notice { margin: 0 0 16px; }
-.sheet > .oc-notice { margin: 24px; }
 .oc-compare { display: flex; flex-direction: column; gap: 8px; }
 .oc-compare p { margin: 0; }
 .oc-compare > .h2 { margin-bottom: 4px; }
@@ -699,7 +696,7 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .saved-panel .lbl { margin: 0; }
 .saved-panel .title { margin: 0; color: var(--navy); }
 .saved-panel .saved-line { margin: 0; }
-.saved-actions { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
+.saved-actions { display: flex; flex-direction: column; gap: 12px; }
 .saved-actions .btn { width: 100%; }
 
 .rc-lang { display: flex; align-items: center; gap: 8px; }
@@ -832,14 +829,15 @@ a.tk-no:has(+ .tk-no2) { align-items: flex-end; }
 .void-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--mist); display: flex; flex-direction: column; gap: 8px; }
 .void-form :is(.lbl, .small) { margin: 0; }
 .tk-receipt > .receipt-actions { justify-content: center; }
-#screen-ticket .oc-compare { margin: 0; }
 #screen-ticket .oc-cmp :is(th, td) { padding: 12px 8px; vertical-align: top; }
 @container kit-frame (max-width: 560px) {
   #screen-ticket .oc-cmp tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #screen-ticket .oc-cmp tbody :is(th, td) { padding: 0; border: 0; }
 }
 
+@page till-list { size: A4; margin: 12mm; }
 @media print {
+  body:has(#screen-tickets), body:has(#screen-ticket):not(:has(.tk-receipt)) { page: till-list; }
   .tk-filters, .tk-pager, #check-band { display: none !important; }
   .tk-asked { display: block; }
   a.tk-no { min-height: 0; }
@@ -847,7 +845,7 @@ a.tk-no:has(+ .tk-no2) { align-items: flex-end; }
   #screen-ticket .tk-receipt { max-width: 560px; margin: 0 auto 24px; padding: 0 24px; border: 0; }
   #screen-ticket:not(:has(> .tk-receipt)) > :is(.screen-head, .tk-status) { display: flex !important; }
   #screen-ticket:not(:has(> .tk-receipt)) > .tk-two { display: grid !important; }
-  #screen-ticket:not(:has(> .tk-receipt)) > :is(.tk-train-note, .era-reminder, .tk-compare) { display: block !important; }
+  #screen-ticket:not(:has(> .tk-receipt)) > :is(.tk-train-note, .era-reminder, .oc-compare) { display: block !important; }
   .tk-actions, .void-form { display: none; }
   .tl-row, .tl-pay, .tk-sold .total { break-inside: avoid; }
 }
@@ -886,7 +884,7 @@ a.tk-no:has(+ .tk-no2) { align-items: flex-end; }
 .client-card { display: flex; flex-direction: column; gap: 12px; }
 .cc-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .cc-name { margin: 0; font: normal 24px/1.3 var(--serif); color: var(--navy); min-width: 0; overflow-wrap: anywhere; }
-.cc-name .cid { color: var(--slate); font: 13px/1.45 var(--sans); }
+.cc-name .cid { display: block; color: var(--slate); font: 13px/1.45 var(--sans); }
 .cc-crm { display: inline-flex; align-items: center; min-height: var(--tap); text-decoration: underline; text-underline-offset: 3px; font-size: 13px; color: var(--navy); }
 .cc-owner { font-size: 13px; color: var(--slate); }
 .cc-owner b { font-weight: 400; color: var(--slate); }
@@ -912,7 +910,7 @@ a.tk-no:has(+ .tk-no2) { align-items: flex-end; }
 .add-scrim { position: fixed; inset: 0; background: rgba(0, 26, 74, .4); }
 .addbox { position: relative; width: min(560px, 100%); max-height: calc(100vh - 48px); overflow-y: auto;
   background: var(--white); border: 1px solid var(--mist); border-top: 2px solid var(--navy); }
-.addbox .sheet-head { position: sticky; top: 0; background: var(--white); z-index: 1; padding: 8px 8px 8px 24px; }
+.addbox .sheet-head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; border-bottom: 1px solid var(--mist); position: sticky; top: 0; background: var(--white); z-index: 1; padding: 8px 8px 8px 24px; }
 .addbox .sheet-head h3 { flex: 1; min-width: 0; margin: 0; font: normal 21px/1.3 var(--serif); }
 .editor { padding: 12px 24px 24px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; }
 .editor fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
@@ -977,7 +975,6 @@ const MAX_LINES = 50;
 const MAX_PAYMENTS = 10;
 
 const RU = {
-  "Sales": "Продажи",
   "Leave the till?": "Уйти из кассы?",
   "The sale on screen will be lost.": "Продажа на экране будет потеряна.",
   "Leave": "Уйти",
@@ -988,8 +985,7 @@ const RU = {
   "Admin": "Управление",
   "The sale in progress is kept: {n}.": "Текущая продажа сохранена: {n}.",
   "TRAINING": "ОБУЧЕНИЕ",
-  "practice mode: nothing posted here is a real sale": "тренировочный режим: продажи здесь не настоящие",
-  "Loading the till…": "Загружаем кассу…",
+  "practice mode: nothing posted here is a real sale": "продажи здесь не настоящие",
   "This account does not have access to Sales.": "У этой учётной записи нет доступа к продажам.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.",
@@ -1007,7 +1003,6 @@ const RU = {
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "Request failed ({n})": "Ошибка запроса ({n})",
   "Client": "Клиент",
-  "Walk-in": "Без карты клиента",
   "Cancel": "Отмена",
   "Close": "Закрыть",
 };
@@ -1180,7 +1175,6 @@ function readAmount(s) {
   if (!d) return { value: null, invalid: true };
   return { value: Number(d.length > 14 ? d.slice(0, 14) : d), invalid: false };
 }
-function parseAmount(s) { const r = readAmount(s); return r.invalid ? null : r.value; }
 function markInvalid(input, bad) {
   if (!input) return;
   if (bad) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
@@ -1201,11 +1195,6 @@ function fmtDate(iso) {
   const t = tashkentDay(iso);
   if (!t) return "—";
   return t.d + " " + MONTHS[LANG === "ru" ? "ru" : "en"][t.m - 1] + " " + t.y;
-}
-function fmtDateNum(iso) {
-  const t = tashkentDay(iso);
-  if (!t) return "—";
-  return String(t.d).padStart(2, "0") + "." + String(t.m).padStart(2, "0") + "." + t.y;
 }
 function fmtTime(iso) {
   const d = new Date(iso);
@@ -3197,7 +3186,6 @@ Object.assign(RU, {
   "Same as the sale": "Как у продажи",
   "Same as the sale: {s}": "Как у продажи: {s}",
   "Seller for this piece": "Продавец этого изделия",
-  "Price": "Цена",
   "Discount": "Скидка",
   "List price": "Цена по прайсу",
   "Summary": "Состав продажи",
@@ -3205,7 +3193,7 @@ Object.assign(RU, {
   "Remove {s}": "Убрать {s}",
   "Same % for all lines": "Одинаковый % для всех строк",
   "Set total": "Задать итог",
-  "Set the total": "Задать итоговую сумму",
+  "Set the total": "Задать итог",
   "Prices add up to {p} so'm.": "Сумма цен: {p} сум.",
   "Total to pay, so'm": "Итого к оплате, сум",
   "Every line gets the same discount. The last line takes the rounding, so the total is exactly what you type.": "Все строки получают одинаковую скидку. Округление уходит в последнюю строку, поэтому итог точно совпадает с введённым.",
@@ -3213,15 +3201,13 @@ Object.assign(RU, {
   "Type the total.": "Введите итоговую сумму.",
   "The total cannot be above the prices ({p}).": "Итог не может быть больше суммы цен ({p}).",
   "That total is too low for these prices.": "Этот итог слишком мал для таких цен.",
-  "Every piece needs a price first.": "Сначала укажите цену каждого изделия.",
-  "No photo": "Нет фото",
   "Gives every line {p}%": "Ставит {p}% во всех строках",
   "Type a discount on a line first.": "Сначала введите скидку в одной из строк.",
   "A discount can be at most 99.9999%.": "Скидка — не больше 99,9999%.",
   "Scan or find the first piece.": "Отсканируйте или найдите первое изделие.",
   "A sale can hold at most {n} pieces.": "В продаже может быть не больше {n} изделий.",
   "Total": "Итого",
-  "Payment →": "К оплате →",
+  "Payment →": "Оплата →",
   "Every piece needs a price.": "У каждого изделия должна быть цена.",
   "The price comes from Inventory and cannot be changed here.": "Цена берётся со Склада, здесь её изменить нельзя.",
   "This piece has no price in Inventory. It cannot be sold until it has one.": "У этого изделия нет цены на Складе. Его нельзя продать, пока цены нет.",
@@ -3236,9 +3222,6 @@ Object.assign(RU, {
   "Suspend": "Отложить",
   "Sets this sale aside; its pieces are held for it until it is resumed or cancelled.":
     "Откладывает продажу; изделия держатся за ней, пока её не продолжат или не отменят.",
-  "{who}, {when}": "{who}, {when}",
-  "Keep it": "Оставить",
-  "Show the pieces": "Показать изделия",
   "Resumed suspended sale #{n}. Post it, or suspend it again.": "Продолжена отложенная продажа №{n}. Проведите её или снова отложите.",
 });
 
@@ -3860,14 +3843,10 @@ Object.assign(RU, {
   "Cash": "Наличные",
   "Card": "Карта",
   "Transfer": "Перевод",
-  "+ Cash": "+ Наличные",
-  "+ Card ▾": "+ Карта ▾",
-  "+ Transfer": "+ Перевод",
   "Card type": "Тип карты",
   "Amount": "Сумма",
   "Remove this payment": "Убрать этот платёж",
   "Paid": "Оплачено",
-  "Remaining": "Осталось",
   "Overpaid by {x}": "Переплата {x}",
   "Balanced": "Сходится",
   "Era receipt no. (optional)": "Номер чека Era (необязательно)",
@@ -3875,7 +3854,6 @@ Object.assign(RU, {
   "Colibri receipt no. (optional)": "Номер чека Colibri (необязательно)",
   "Type the Colibri receipt number.": "Введите номер чека Colibri.",
   "The number of this sale's receipt in Colibri. It ties the two records together.": "Номер чека этой продажи в Colibri. Он связывает две записи.",
-  "← Back": "← Назад",
   "Post sale": "Провести продажу",
   "Choose the seller.": "Выберите продавца.",
   "Choose a client or Walk-in.": "Выберите клиента или «Без карты клиента».",
@@ -3886,8 +3864,6 @@ Object.assign(RU, {
   "At most {n} payments.": "Не больше {n} платежей.",
   "Cash above {x} so'm:": "Наличными больше {x} сум:",
   "this payment should go by card.": "такую сумму лучше принять картой.",
-  "Sale posted": "Продажа проведена",
-  "Test sale posted": "Тестовая продажа проведена",
   "Loading the receipt…": "Загружаем чек…",
   "Could not load the receipt: {e}": "Не удалось загрузить чек: {e}",
   "Ticket {n} · total {t}": "Чек {n} · итого {t}",
@@ -3905,12 +3881,12 @@ Object.assign(RU, {
   "It was begun in Live, and the till is in Training now. A test sale does not count.": "Продажа начата в боевом режиме, а касса сейчас в режиме обучения. Учебная продажа не учитывается.",
   "Post a test sale": "Провести учебную",
   "Do not post": "Не проводить",
-  "Sale saved": "Продажа сохранена",
+  "Sale saved": "Продажа проведена",
   "Print receipt": "Печать чека",
   "Receipt language": "Язык чека",
   "Ticket {n} · {t}": "Чек {n} · {t}",
   "The pieces are now marked as sold.": "Изделия отмечены как проданные.",
-  "Training ticket — it will not appear in reports and is cleared before go-live.": "Тренировочный чек — в отчёты не попадёт и будет удалён перед запуском.",
+  "Training ticket — it will not appear in reports and is cleared before go-live.": "Тестовый чек — в отчёты не попадёт и будет удалён перед запуском.",
   "Review →": "Проверить →",
   "Review the sale": "Проверьте продажу",
   "Check everything. Posting cannot be undone here: a mistake needs a void.": "Проверьте всё. Проведённую продажу здесь не отменить: ошибку исправляет аннулирование.",
@@ -3918,7 +3894,7 @@ Object.assign(RU, {
   "Net": "Нетто",
   "Payments": "Оплата",
   "Change the payment": "Изменить оплату",
-  "Test sale: nothing real changes.": "Тестовая продажа: ничего реального не меняется.",
+  "Test sale: nothing real changes.": "Тестовая продажа: ничего настоящего не меняется.",
   "New client": "Новый клиент",
   "New client, saved in the CRM when you press Post sale.": "Новый клиент: сохранится в клиентской базе, когда вы нажмёте «Провести продажу».",
   "Training: the new client is not saved in the CRM. The test ticket keeps the name only.":
@@ -3932,12 +3908,6 @@ Object.assign(RU, {
   "New client {id} saved in the CRM.": "Новый клиент {id} сохранён в клиентской базе.",
   "Only someone who can add clients can post this sale with its new client. You can suspend it for them.":
     "Провести продажу с новым клиентом может только сотрудник, который может добавлять клиентов. Вы можете отложить её для него.",
-  "Your account cannot add clients. Choose a client on file, or Walk-in.":
-    "Ваша учётная запись не может добавлять клиентов. Выберите клиента из базы или «Без карты клиента».",
-  "Write the client's name.": "Напишите имя клиента.",
-  "That is not a phone number.": "Это не номер телефона.",
-  "That date of birth is outside the plausible range.": "Такая дата рождения невозможна.",
-  "Choose a current sales rep or the shared list.": "Выберите действующего продавца или общий список.",
 });
 const METHOD_LABEL = { cash: "Cash", card: "Card", transfer: "Transfer" };
 const CARD_LABEL = { uzcard: "Uzcard", humo: "Humo", visa: "Visa" };
@@ -4286,7 +4256,6 @@ async function renderReceipt(main, id) {
   wrap.append(
     el("div", { class: "frame receipt-stage" }, card),
     el("aside", { class: "frame saved-panel" },
-      el("span", { class: "lbl", text: tr("Posted") }),
       el("h1", { class: "title", text: tr("Sale saved") }),
       el("p", { class: "saved-line", text: tr("Ticket {n} · {t}", { n: ticketNo, t: total === null ? "" : fmtUZS(total) + " " + tr("so'm") }).replace(/ · $/, "") +
         "." + (training ? "" : " " + tr("The pieces are now marked as sold.")) }),
@@ -4937,7 +4906,7 @@ Object.assign(RU, {
     "Продажа с неизвестным статусом хранится в этой вкладке. Если закрыть вкладку, она пропадёт: проверьте Чеки, прежде чем вводить её снова.",
   "Load the receipt again": "Загрузить чек ещё раз",
   "Entered by {name}: this page cannot confirm that this is {account}. Another cashier may have sold the same piece, so this ticket is not taken as this sale.":
-    "Внёс(ла) {name}: страница не может подтвердить, что это {account}. Это изделие мог продать другой кассир, поэтому этот чек не принимается за эту продажу.",
+    "Провёл(а) {name}: страница не может подтвердить, что это {account}. Это изделие мог продать другой кассир, поэтому этот чек не принимается за эту продажу.",
   "Operator unverified": "Кассир не подтверждён",
   "Client not shown (no Clients right)": "Клиент не показан (нет права на клиентов)",
   "Suspended sale #{n} is still on file and agrees with this sale in pieces, prices, discounts, sellers and client.":
@@ -5226,7 +5195,7 @@ function redrawOutcome() {
   const cb = $("#case-band");
   if (cb) cb.replaceWith(caseBand());
 }
-kitFold("oc-cmp", 520);
+kitFold("oc-cmp", 560);
 function compareTable(subj, doc) {
   const rows = compareRows(subj, doc), diffs = rows.filter((r) => !r.same).length, unv = rows.find((r) => r.unverified);
   const cell = (label, text) => el("td", { "data-label": label, text });
@@ -5870,13 +5839,12 @@ Object.assign(RU, {
   "Find a client": "Найти клиента",
   "Client for this sale": "Клиент для продажи",
   "Name, phone or DLD-…": "Имя, телефон или DLD-…",
-  "Type at least two characters.": "Введите хотя бы два символа.",
   "No client found for “{q}”.": "По запросу «{q}» клиентов нет.",
   "Loading the client…": "Загружаем клиента…",
   "Could not open this client: {e}": "Не удалось открыть клиента: {e}",
   "Owner": "Ответственный",
   "View in CRM ↗": "Открыть в базе ↗",
-  "Opens the client's card in the Client Instrument": "Открывает карточку клиента в клиентской базе",
+  "Opens the client's card in the CRM": "Открывает карточку клиента в клиентской базе",
   "Last purchase {d}": "Последняя покупка {d}",
   "No purchases on file.": "Покупок нет.",
   "Purchases": "Покупки",
@@ -5979,7 +5947,7 @@ function clientCard(card) {
   const dates = card.important_dates || [];
   return el("div", { class: "client-card", id: "client-card" },
     el("div", { class: "cc-head" },
-      el("h4", { class: "cc-name" }, name, el("span", { class: "cid", text: " · " + id })),
+      el("h4", { class: "cc-name" }, name, el("span", { class: "sr-only", text: " · " }), el("span", { class: "cid", text: id })),
       crmLink(id)),
     el("div", { class: "cc-owner" }, el("span", { class: "k", text: tr("Owner") + ": " }), el("b", { text: blank(c.client_owner) ? "—" : who(c.client_owner) })),
     el("div", { class: "cc-facts" },
@@ -6243,6 +6211,11 @@ function renderTickets(main) {
   renderTkList();
   loadTickets();
 }
+function colibriNote(note) {
+  const text = LANG !== "ru" ? note : note.replace(/(^|; )(pieces|total): till (.*?), Colibri (?=\S)/g, (m, at, what, ours) =>
+    at + (what === "total" ? "сумма" : "изделия") + ": касса " + ours + ", Colibri ").replace(/(касса|Colibri) none(?=[,;]|$)/g, "$1 нет");
+  return text.replace(/(\d) (?=\d{3}(?!\d))/g, "$1\u00a0");
+}
 function tkStatus(t) {
   return [t.status === "void" ? el("span", { class: "tag alert", text: tr("VOIDED") })
     : t.source === "training" ? el("span", { class: "tag info", text: tr("Training") }) : el("span", { class: "tk-posted", text: tr("Posted") }),
@@ -6303,14 +6276,8 @@ function ticketClient(t, text) {
   if (blank(text) || blank(t.client_id) || !S.rights.crm || typeof kitHubAllowed !== "function" || !kitHubAllowed("crm")) return text;
   const href = kitToolHref("crm", "#" + encodeURIComponent(t.client_id));
   if (!href) return text;
-  return kitBackLink(el("a", { class: "tk-client-link", href, title: tr("Opens the client's card in the Client Instrument") }, text),
+  return kitBackLink(el("a", { class: "tk-client-link", href, title: tr("Opens the client's card in the CRM") }, text),
     { from: TOOL_ID, thing: "ticket", lang: () => LANG, before: beforeLeave });
-}
-kitFold("oc-cmp", 560);
-function foldingCompare(subj, doc) {
-  const box = compareTable(subj, doc), heads = [...box.querySelectorAll("thead th")].map((h) => h.textContent);
-  for (const tr of box.querySelectorAll("tbody tr")) [...tr.cells].forEach((c, i) => { if (heads[i]) c.setAttribute("data-label", heads[i]); else if (i) c.classList.add("act"); });
-  return box;
 }
 async function renderTicket(main, id) {
   if (!S.rights.view && !S.rights.post) { main.append(el("div", { class: "notice", text: tr("Your account cannot look up sales.") })); return; }
@@ -6397,7 +6364,7 @@ function drawTicket(wrap, doc, ui) {
     kv("Discount reason", t.discount_reason, true),
     S.rights.crm ? kv("Note", t.note, true) : null,
     t.colibri_check ? kv("Colibri export", t.colibri_check === "matched" ? tr("Same pieces and total as in Colibri")
-      : tr("Differs from Colibri") + (t.colibri_note ? ": " + t.colibri_note : ""), true) : null,
+      : tr("Differs from Colibri") + (t.colibri_note ? ": " + colibriNote(t.colibri_note) : ""), true) : null,
     voided ? kv("Void reason", t.void_reason, true) : null,
     voided ? kv("Voided by", [t.voided_by ? who(t.voided_by) : null, t.voided_at ? tkWhen(t.voided_at) : null].filter(Boolean).join(", "), true) : null);
   const voidForm = !ui.voidOpen ? null : el("form", { class: "void-form", id: "void-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitVoid(); } },
@@ -6428,7 +6395,7 @@ function drawTicket(wrap, doc, ui) {
         mine ? null : el("p", { class: "ro-note", text: tr("From Colibri — read-only.") }),
         voidForm,
         actions.length ? el("div", { class: "tk-actions" }, actions) : null)),
-    subj && ui.compare ? frame(tr("Compare with this sale"), { class: "tk-compare" }, foldingCompare(subj, doc)) : null,
+    subj && ui.compare ? compareTable(subj, doc) : null,
     ui.receipt && t.receipt_text ? el("section", { class: "frame tk-receipt", "aria-label": tr("Receipt") },
       el("article", { class: "receipt", "aria-label": shownNo(t) },
         el("div", { class: "rc-mast" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi" })),

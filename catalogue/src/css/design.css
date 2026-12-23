@@ -84,11 +84,11 @@
 /* matching pieces: the photo, the name, the price */
 .rel-h { justify-content: flex-start; align-items: baseline; min-height: 0; margin: 24px 0 8px; }
 .rels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 24px; }
-.rel { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0 0 12px; background: var(--white); border: 0; border-bottom: 1px solid var(--mist); color: var(--navy-deep); text-align: center; text-decoration: none; }
-.rel:hover { border-bottom-color: var(--navy); }
-.rel .ph { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; max-height: 240px; width: 100%; margin-bottom: 4px; background: var(--card); color: var(--slate); font-size: 13px; }
-.rel .ph.photo { background: var(--white); }
+.rel { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0 0 12px; background: var(--card); border: 1px solid var(--sky); color: var(--navy-deep); text-align: center; text-decoration: none; }
+.rel:hover { border-color: var(--navy); }
+.rel .ph { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; max-height: 240px; width: 100%; margin-bottom: 4px; background: var(--white); border-bottom: 1px solid var(--mist); color: var(--slate); font-size: 13px; }
 .rel .ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.rel .nm, .rel .pr { padding: 0 8px; }
 .rel .nm { font: 17px/1.35 var(--serif); overflow-wrap: anywhere; }
 .rel .pr { color: var(--slate); font-size: 15px; font-variant-numeric: tabular-nums; }
 

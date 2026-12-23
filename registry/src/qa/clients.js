@@ -183,6 +183,8 @@ module.exports = async (run, browser) => {
       for (const bad of ["", "   ", "12", "123", "—", "Я.", "Я 5", "- -"]) {
         await page.fill("#add-name", bad);
         await send();
+        // a busy machine can read the page before the press has been handled; a press that did nothing still fails below
+        await page.waitForFunction(() => document.querySelector("#add-name").getAttribute("aria-invalid") === "true" && document.activeElement.id === "add-name", null, { timeout: 3000 }).catch(() => {});
         x = await look();
         if (!(x.name.bad && x.name.text === NAME && x.at === "add-name" && x.name.value === bad)) no.push(bad);
       }

@@ -691,6 +691,22 @@ module.exports = {
   serviceBefore(on) { st.before = !!on; },
   // a post under a reference that is still running: post_check says so until the function returned here is called
   begin(body) { const ref = String(body.post_ref).toLowerCase(); st.running.add(ref); return () => { st.running.delete(ref); return handle(body); }; },
+  // tickets with long names and numbers, to see that nothing is cut
+  longTickets() {
+    const base = st.tickets.find((x) => x.ticket.ticket_no === "D-000002");
+    const add = (n, o, line) => st.tickets.push({ ...base, ...(o.client_name !== undefined ? { client_name: o.client_name } : {}),
+      ticket: { ...base.ticket, ticket_id: "30000000-0000-4000-8000-0000000001" + String(n).padStart(2, "0"), ...o.ticket }, lines: [{ ...base.lines[0], ...line }] });
+    add(1, { client_name: "Zz Вымышленная-Длиннофамильная Александра-Виктория Константиновна", ticket: { ticket_no: "D-000101", colibri_no: "C-104901", seller: "Zz Продавец Длинноимённый В." } },
+      { brand_raw: "Invented Maison", item_name: "Grand Heritage Perpetual Calendar Skeleton Tourbillon Piece", net: 1245600000 });
+    add(2, { client_name: "ZzНеразрывноеВымышленноеИмяБезЕдиногоПробелаВСередине", ticket: { ticket_no: "D-000102", colibri_no: null, colibri_check: null, status: "void" } },
+      { brand_raw: "Invented Maison", item_name: "Unbrokenpiecenamewithoutasinglespaceinthemiddleofit", net: 24600000 });
+    add(3, { client_name: "Zz Invented Buyer With A Rather Long Family Name", ticket: { ticket_no: "C-104902", source: "colibri", colibri_no: null, colibri_check: null } },
+      { kind: "refund", brand_raw: "Pomellato", item_name: "Nudo Ring", net: 24600000 });
+    // 120-character names, a Colibri number of 40 characters as the main one and as the other one
+    const n120 = (s) => s.repeat(20).slice(0, 120), no40 = "C-" + "1049010000".repeat(4).slice(0, 38);
+    add(4, { client_name: n120("Zz Вымышленная Длиннофамильная "), ticket: { ticket_no: "D-000104", colibri_no: no40, colibri_check: "differs" } }, { brand_raw: "", item_name: n120("Grand Heritage Calendar "), net: 1245600000 });
+    add(5, { client_name: n120("ZzНеразрывноеИмя"), ticket: { ticket_no: "D-000105", colibri_no: no40, display_no: no40, colibri_check: null } }, { kind: "refund", brand_raw: "", item_name: n120("Unbrokenname"), net: 1245600000 });
+  },
   // the manager switches the till on another device
   switchModeBehind(mode) { st.mode = mode; if (mode === "live" && !st.go_live_date) st.go_live_date = tkDate(0); },
 };

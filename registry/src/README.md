@@ -17,7 +17,7 @@ python3 build.py        # writes ../index.html
 
 | File | What is in it | Its styles | Its checks |
 |---|---|---|---|
-| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`), `el()`, `toast()`, `modal()`, `frame()`, `screenBox()`, `errorPanel()`, routes and `go()`, the hand-over to the home page's sign-in, the idle lock, the header and the TRAINING band, and the init block at the end | `css/base.css` | `qa/shell.js` |
+| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`), `el()`, `toast()`, `modal()`, `frame()`, `screenBox()`, `errorPanel()`, routes and `go()`, the hand-over to the home page's sign-in, the idle lock, the header and the Training band, and the init block at the end | `css/base.css` | `qa/shell.js` |
 | `sale.js` | the sale screen: search and scan, the lines, discounts, sellers, Set total, the total | `css/sale.css` | `qa/sale.js` |
 | `drafts.js` | the suspended sales: Suspend, the "Suspended (n)" list, Resume, Cancel | `css/panels.css` | `qa/clients.js` |
 | `pay.js` | the payment screen, the review before Post (`#/review`), posting, and the receipt | `css/pay.css`, `css/receipt.css` (paper too) | `qa/pay.js` |
@@ -32,7 +32,7 @@ python3 build.py        # writes ../index.html
 | `admin.js` | `#/admin`: Training / Live, the go-live date, clearing test sales | `css/admin.css` | `qa/admin.js` |
 
 The words of a screen stand in its own file (`Object.assign(RU, …)`); the same English key in two files must have the same
-Russian, because the later file wins. The styles go in at the `/*__TOOL_CSS__*/` marker of `template.html`, after the kit, in
+Russian, because the later file wins (`qa/shell.js`, "one word"). The styles go in at the `/*__TOOL_CSS__*/` marker of `template.html`, after the kit, in
 the order of `STYLES` in `build.py` (base first); each file holds its own screen's rules, the narrow widths included.
 
 The shared UI kit is inlined too: `build.py` puts `ui/kit.css` where
@@ -45,7 +45,7 @@ functions (`kitHeader`, `kitMenuClose`) only from functions
 that run at or after boot, never at its top level. There is
 no theme: one light look, no dark mode, no `data-theme`. Dates on screen come
 from `fmtDate` (`16 Nov 2026`, RU `16 ноя 2026`) and `fmtTime` (`14:05`),
-both in Tashkent time; receipts and exports use `fmtDateNum` (`16.11.2026`).
+both in Tashkent time; the date on a receipt (`16.11.2026`) comes with its text from the service.
 
 The brand marks (`brand/`) are substituted as data URIs.
 
@@ -55,15 +55,22 @@ The brand marks (`brand/`) are substituted as data URIs.
   when the tab closes. A 401 on any call sends the page to the home page's sign-in.
 - **Idle lock:** on a touch device, 15 minutes without a touch sends the
   page to the home page's sign-in. The sale on screen is kept in the tab; the token is dropped.
-- **TRAINING** shows on every screen while the till is in training.
+- **Training** shows on every screen while the till is in training: a band under the tabs.
+- **The sale's two frames.** From 900 px the lines stand on the left (about 60%) and the client, the summary, what a discount
+  asks for, the total, Suspend and Payment in a frame on the right, pinned under the tabs. To 899 px it is one column, and the
+  total, Suspend and Payment are a bar at the bottom of the window (two rows and at most 120 px on a phone); while a touch
+  keyboard is open the bar is not pinned, so it never covers the field being typed in. The same nodes move when an iPad is
+  turned (`placeSale` in `sale.js`), so nothing typed is lost.
+- **One main action a screen**, 52 px high: Payment, Review, Post sale, New sale; Back to the sale after a refusal for the
+  price or the stock, Check Tickets when the status is unknown.
 - **What opens over the page** (the sheets of `modal()`: Suspended sales, Set the total, Already on file, Close the case;
   the client panel; the new-client form) stands on the kit's one controller (`ui/layer.js`, `kitLayer`): the focus goes in,
   stays in and comes back to what opened it, the page behind is inert, Escape and the scrim close it. Set the total asks
   before a changed amount is thrown away. Lock closes all of them without asking. A sheet that a late answer opens under
   Help or a question waits there until that is closed. `modal()` with the id of an open sheet draws it afresh in place;
   close one with its `close()` or `closeModal(id)`, never by taking it out of the page.
-- **Notices** (`toast(text)`) go after 3 seconds. An error (`toast(text, true)`) stays until its ✕, the next notice or Lock.
-- **Leaving the till:** the Tools switcher and the wordmark ask "Leave the till?"
+- **Notices** (`toast(text)`) go after 3 seconds; on the sale they stand clear of the total and Payment. An error (`toast(text, true)`) stays until its ✕, the next notice or Lock.
+- **Leaving the till:** a tool in the menu and the wordmark ask "Leave the till?"
   («Уйти из кассы?») when the sale on screen has lines — Leave / Stay. With no
   lines they just go. While locked, `#app` is `inert`.
 - **Routes:** `#/sale`, `#/pay`, `#/review`, `#/receipt/<ticket_id>`, `#/tickets`,
@@ -91,8 +98,8 @@ The brand marks (`brand/`) are substituted as data URIs.
   needs its Russian there: `qa/outcome.js` ("refusals …") reads every refusal from
   `api/index.ts`, `db/functions/pos_*.sql` and `crm_client_add.sql` and fails when
   one has none.
-- **Tickets:** from 901 px a table that always fits its box (the names wrap, the net
-  stays whole); up to 900 px each ticket is folded. Search (a login without the CRM view right cannot search by client name: the service asks `pos_ticket_find` with `p_match_client` false, and the search hint omits "client"), a date range (last 30 days, Tashkent, by default),
+- **Tickets:** with more than 900 px of room in its frame a table that always fits (the names wrap, the net
+  stays whole); with less each ticket is folded into a block (`kitFold`), so also on an iPad held upright. Search (a login without the CRM view right cannot search by client name: the service asks `pos_ticket_find` with `p_match_client` false, and the search hint omits "client"), a date range (last 30 days, Tashkent, by default),
   seller, source and status, with the count and net total. Colibri tickets are
   read-only; refund lines show negative. Sales from this till show their
   receipt, and a login with the void right can void a posted one, with a
@@ -118,11 +125,14 @@ The brand marks (`brand/`) are substituted as data URIs.
   database refuses any other price, so a price changed in Inventory while the
   piece is on the sale is refused at Post with "The price of piece … is … so'm in
   Inventory. Remove the piece and add it again."
-- **A discount above 10%** (any line, strictly above) opens one box at the
-  top of the foot (client, total, Payment), "Why is the discount above 10%?", so the
-  bar pinned to the bottom of the window cannot cover it; when it appears it is
+- **On paper:** from the receipt (after a sale, and shown again on its ticket) only the receipt, on the printer's own paper
+  and margins: no page rule reaches it, so it prints on A4 and on a roll of 80 mm as it always did. The Tickets list and a
+  ticket without its receipt are an A4 sheet with margins of their own (`@page till-list` in `css/tickets.css`).
+  `qa/v4-print.cjs` checks both.
+- **A discount above 10%** (any line, strictly above) opens one box, "Why is the discount above 10%?":
+  in the right frame from 900 px, right under the lines to 899; when it appears it is
   brought into view and the focus stays in the discount field. One reason for the whole sale (at most
-  500 characters). Payment waits for it, and the line under the total says so.
+  500 characters). Payment waits for it, and a line beside it says so.
   The reason is kept with a suspended sale, sent with the post, shown on the
   ticket ("Discount reason") and never printed on the receipt. A live sale with
   a line above 10% leaves one notice for the administrator in Access.
@@ -199,7 +209,7 @@ The brand marks (`brand/`) are substituted as data URIs.
     the receipt again"; nothing is sent again). *Refused*: one of the refusals the
     till knows for a post (`POST_REFUSALS`: sales-api's own checks and the
     `pos_post_sale` / `crm_client_add` texts, as 400 / 403 / 409, and a lost
-    session as 401); the box repeats it and says this attempt was not posted; the
+    session as 401); the panel says "Not posted. No payment was recorded.", why, and what stays on the sale; the
     sale is editable again (the duplicate-client choice and the price message as
     before). A 401 locks the page: the refused sale is then kept apart in the tab
     (`sales_refused_sale`), bound to the account that sent it, and comes back,
@@ -314,7 +324,9 @@ SHOTS=/some/folder node qa/test.js     # also saves screenshots there
 
 Each screen's checks are in their own file (the table above); what they share is `qa/lib.js`. `qa/states.js` names the
 screens and panels that take a few steps to reach, on invented data; the v4 suite (`TOOLS=registry node qa/v4-shell.cjs`,
-from the repository root) goes through them at every width.
+from the repository root) goes through them at every width, with the till's own assertions (`cashRegistry` in
+`qa/lib/v4checks.cjs`: the two frames and the bar, the one main action, the panel after a refused or unknown post), and
+`TOOLS=registry node qa/v4-print.cjs` prints the receipt, Tickets and a ticket.
 
 `qa/mock.js` is an in-memory stand-in for `sales-api` that follows
 `api/README.md` (actions, shapes, 400/401/403/404/409 with `{error}`), and a

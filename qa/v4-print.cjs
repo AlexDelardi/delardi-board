@@ -8,6 +8,11 @@
 //             window are not printed
 //   heads     a table has its head, one word per column, repeated on every sheet; folded, each value has its label; a row
 //             is not cut in two by the end of a sheet
+// The till's receipt (RECEIPT: after a sale, and printed again from its ticket) is another thing: a slip with the brand's
+// dark head on it, on whatever paper the printer holds. A page rule would move it on that paper, so the till's margins
+// are a named page (till-list) for the Tickets list and a ticket only, and the receipt is left out of the rule about
+// margins on purpose. For it: no page rule reaches it, nothing but the receipt is on the paper, its head and its Training
+// band may be dark, and nothing is cut at A4 and on a roll of 80 mm (2 mm kept free at each side).
 // Then changed copies, each of which must fail its own check and no other.
 // Not seen here: Safari's own print (an iPad), and a printer's own margins.
 // Run from anywhere:  node qa/v4-print.cjs     TOOLS=inventory one tool; V4_JOBS=n (default 4); PDF=<folder> keeps the PDFs.
@@ -18,8 +23,10 @@ const V4 = require('./lib/v4checks.cjs'), T = require('./lib/v4tools.cjs');
 
 const PRINT = {
   catalogue: ['start', 'brands', 'list', 'model', 'model-held', 'selection', 'reports', 'client-list', 'client-model'],
-  inventory: ['pieces', 'pieces-totals', 'review', 'review-answer', 'colibri', 'piece', 'piece-edit', 'import-errors', 'import-waiting', 'training']
+  inventory: ['pieces', 'pieces-totals', 'review', 'review-answer', 'colibri', 'piece', 'piece-edit', 'import-errors', 'import-waiting', 'training'],
+  registry: ['tickets', 'tickets-long', 'ticket', 'ticket-long', 'ticket-voided', 'ticket-compare', 'receipt', 'receipt-posted', 'receipt-training', 'ticket-receipt']
 };
+const RECEIPT = { of: ['receipt', 'receipt-posted', 'receipt-training', 'ticket-receipt'], sel: '.receipt', dark: '.rc-mast, .rc-train', roll: 76 };
 // what must be on the paper, where it is not what the state must show on the screen: a window over the page, or an answer
 // being given, is not printed
 const PAPER = { 'pieces-totals': ['#rows tr.prow'], 'review-answer': ['#rv-rows tr.rrow.open'] };
@@ -30,31 +37,45 @@ const known = JSON.parse(fs.readFileSync(path.join(__dirname, 'v4-known.json'), 
 const only = (process.env.TOOLS || '').split(',').filter(Boolean), JOBS = Math.max(1, Number(process.env.V4_JOBS) || 4), PDF = process.env.PDF;
 
 async function onPaper(o) {
-  const out = { content: [], cut: [], ink: [], heads: [] }, page = o.page, add = (k, list) => list.forEach(f => out[k].push(f.selector + ': ' + f.detail));
+  const out = { content: [], cut: [], ink: [], heads: [] }, page = o.page, slip = o.tool === T.TOOLS.registry && RECEIPT.of.includes(o.state.name) ? RECEIPT : null, add = (k, list) => list.forEach(f => out[k].push(f.selector + ': ' + f.detail));
   // the browser's own PDF first, from the window as it stands
   const pdf = await page.pdf({ format: 'A4', preferCSSPageSize: true, printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } });
   const text = pdf.toString('latin1'), sheets = (text.match(/\/Type\s*\/Page\b/g) || []).length, box = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/.exec(text);
   if (!sheets || !box || Math.abs(box[1] - 595) > 2 || Math.abs(box[2] - 842) > 2) out.content.push('the PDF: ' + sheets + ' sheets of ' + (box ? box[1] + ' × ' + box[2] : '?') + ' pt; expected upright A4');
   await page.emulateMedia({ media: 'print' });
-  const margin = await page.evaluate(() => {
+  // the margins of the page this screen is printed on: a named page (the till), else the one rule of the whole tool
+  const margin = await page.evaluate((slip) => {
     const px = (v) => { const m = /^([\d.]+)(mm|cm|in|px|pt)$/.exec(v || ''); return m ? m[1] * { mm: 96 / 25.4, cm: 96 / 2.54, in: 96, px: 1, pt: 96 / 72 }[m[2]] : null; };
-    let at = null;
-    for (const s of document.styleSheets) for (const r of s.cssRules) if (r instanceof CSSPageRule && !r.selectorText) at = [px(r.style.marginLeft), px(r.style.marginRight)];
+    const name = getComputedStyle(document.body).page, rules = [];
+    for (const s of document.styleSheets) for (const r of s.cssRules) if (r instanceof CSSPageRule) rules.push(r);
+    if (slip) {
+      const n = Array.from(document.querySelectorAll('html, body, body *')).find(n => (n.contains(document.querySelector(slip)) || n.closest(slip)) && getComputedStyle(n).page !== 'auto');
+      return rules.some(r => !r.selectorText) ? 'a page rule for the whole tool' : n ? 'the page "' + getComputedStyle(n).page + '"' : null;
+    }
+    const r = rules.filter(r => (name && name !== 'auto' ? r.selectorText === name : !r.selectorText)).pop(), at = r && [px(r.style.marginLeft), px(r.style.marginRight)];
     return at && at.every(x => x !== null) ? at : null;
-  });
-  if (!margin) out.content.push('the page gives no @page margins');
-  await page.setViewportSize({ width: Math.floor(A4 - (margin ? margin[0] + margin[1] : 20 * MM)), height: 1000 });
+  }, slip && slip.sel);
+  if (slip ? margin : !margin) out.content.push(slip ? margin + ' reaches the receipt; its paper is the printer\'s' : 'the page gives no @page margins');
+  await page.setViewportSize({ width: Math.floor(A4 - (margin && !slip ? margin[0] + margin[1] : 20 * MM)), height: 1000 });
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
   await V4.ensure(page);
   const gone = await page.evaluate((sels) => sels.filter(s => !Array.from(document.querySelectorAll(s)).some(window.__v4.drawn)), PAPER[o.state.name] || o.state.here.filter(s => !s.startsWith('.kit-head')));
   gone.forEach(s => out.content.push(s + ': not on the paper'));
   for (const c of ['pageScroll', 'boxScroll', 'spill']) add('cut', await V4.CHECKS[c](page, { spillOuter: true }));
-  const more = await page.evaluate((MAX) => {
+  if (slip) {
+    const beside = await page.evaluate((sel) => Array.from(document.querySelectorAll('body *')).filter(n => window.__v4.drawn(n) && !n.closest(sel) && Array.from(n.childNodes).some(t => t.nodeType === 3 && t.data.trim())).map(window.__v4.desc), slip.sel);
+    if (beside.length) out.content.push(beside.slice(0, 3).join(', ') + ': on the paper beside the receipt');
+    const a4 = page.viewportSize();
+    await page.setViewportSize({ width: Math.floor(slip.roll * MM), height: 1000 });
+    for (const c of ['pageScroll', 'boxScroll', 'spill']) add('cut', (await V4.CHECKS[c](page, { spillOuter: true })).map(f => Object.assign(f, { detail: f.detail + ' (80 mm)' })));
+    await page.setViewportSize(a4);
+  }
+  const more = await page.evaluate(([MAX, dark]) => {
     const V = window.__v4, ink = [], heads = [], words = (n) => n.textContent.replace(/\s+/g, ' ').trim();
     for (const n of document.querySelectorAll('body *')) {
       if (!V.drawn(n)) continue;
       const cs = getComputedStyle(n), r = n.getBoundingClientRect(), m = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(cs.backgroundColor);
-      if (m && m[4] !== '0' && (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 < 0.4 && r.width * r.height > MAX) ink.push(V.desc(n) + ': a dark ground of ' + Math.round(r.width) + ' × ' + Math.round(r.height) + ' px');
+      if (m && m[4] !== '0' && (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 < 0.4 && r.width * r.height > MAX && !(dark && n.closest(dark))) ink.push(V.desc(n) + ': a dark ground of ' + Math.round(r.width) + ' × ' + Math.round(r.height) + ' px');
       else if (n.matches('.kit-head, .kit-tabs, .btn')) ink.push(V.desc(n) + ': a control on paper');
       if (cs.position === 'fixed' && r.right > 0 && r.bottom > 0) ink.push(V.desc(n) + ': fixed to the window, so on every sheet over the text');
     }
@@ -77,7 +98,7 @@ async function onPaper(o) {
       if (cut) heads.push(V.desc(cut) + ': a row may be cut in two by the end of a sheet');
     }
     return { ink: ink.slice(0, 8), heads: heads.slice(0, 8) };
-  }, DARK_MAX);
+  }, [DARK_MAX, slip && slip.dark]);
   out.ink.push(...more.ink); out.heads.push(...more.heads);
   o.errors.forEach(e => out.content.push(e));
   return { out, pdf, sheets };
@@ -96,6 +117,12 @@ const PROOF = [
   { fault: 'headings that are buttons, lost from the second sheet on', tool: 'inventory', state: 'pieces', fails: ['heads'], edit: css('@media print{.th-sort{display:inline-flex!important}}') },
   { fault: 'rows cut in two', tool: 'inventory', state: 'review', fails: ['heads'], edit: css('@media print{.tbl tr{break-inside:auto!important}}') },
   { fault: 'an empty sheet, as the Catalogue printed until slice 6.3', tool: 'catalogue', state: 'list', fails: ['content'], edit: css('@media print{body>*:not(#print){display:none!important}}') },
+  { fault: 'a margin for the whole till, which moves the receipt', tool: 'registry', state: 'receipt-posted', fails: ['content'], edit: css('@page{margin:20mm}') },
+  { fault: 'the margins of a ticket on its receipt too', tool: 'registry', state: 'ticket-receipt', fails: ['content'], edit: css('@media print{body{page:till-list!important}}') },
+  { fault: 'the panel beside the receipt printed with it', tool: 'registry', state: 'receipt-posted', fails: ['content'], edit: css('@media print{.saved-panel{display:block!important}}') },
+  { fault: 'a receipt wider than the roll', tool: 'registry', state: 'receipt', fails: ['cut'], edit: css('@media print{.receipt{min-width:340px!important}}') },
+  { fault: 'the Tickets list with the margins of nobody', tool: 'registry', state: 'tickets', fails: ['content'], edit: css('@media print{body{page:auto!important}}') },
+  { fault: 'a dark head on the Tickets list', tool: 'registry', state: 'tickets', fails: ['ink'], edit: css('@media print{.tk-asked{background:#001A4A!important}}') },
   { fault: 'a page laid on its side', tool: 'inventory', state: 'piece', fails: ['content'], edit: css('@page{size:A4 landscape}') }
 ];
 

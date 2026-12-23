@@ -25,7 +25,6 @@ const MAX_PAYMENTS = 10;
    English. Anything missing from the table simply shows in English. */
 const RU = {
   // shell
-  "Sales": "Продажи",
   "Leave the till?": "Уйти из кассы?",
   "The sale on screen will be lost.": "Продажа на экране будет потеряна.",
   "Leave": "Уйти",
@@ -36,8 +35,7 @@ const RU = {
   "Admin": "Управление",
   "The sale in progress is kept: {n}.": "Текущая продажа сохранена: {n}.",
   "TRAINING": "ОБУЧЕНИЕ",
-  "practice mode: nothing posted here is a real sale": "тренировочный режим: продажи здесь не настоящие",
-  "Loading the till…": "Загружаем кассу…",
+  "practice mode: nothing posted here is a real sale": "продажи здесь не настоящие",
   // server messages
   "This account does not have access to Sales.": "У этой учётной записи нет доступа к продажам.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
@@ -57,7 +55,6 @@ const RU = {
   "Request failed ({n})": "Ошибка запроса ({n})",
   // client slot (client.js)
   "Client": "Клиент",
-  "Walk-in": "Без карты клиента",
   // dialogs
   "Cancel": "Отмена",
   "Close": "Закрыть",
@@ -257,14 +254,12 @@ function readAmount(s) {
   if (!d) return { value: null, invalid: true };
   return { value: Number(d.length > 14 ? d.slice(0, 14) : d), invalid: false };   // numeric(14,0)
 }
-// The amount, or null when empty or invalid.
-function parseAmount(s) { const r = readAmount(s); return r.invalid ? null : r.value; }
 // A field whose text was not accepted is marked (red border, aria-invalid).
 function markInvalid(input, bad) {
   if (!input) return;
   if (bad) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
 }
-// Dates on screens: "16 Nov 2026" / "16 ноя 2026"; on receipts and exports: "16.11.2026".
+// Dates on screens: "16 Nov 2026" / "16 ноя 2026" (the receipt's own date comes with its text, from the service).
 // Always the boutique's day (Tashkent). Month names come from fixed lists, not from
 // Intl, whose Russian short months carry a trailing dot.
 const MONTHS = {
@@ -283,11 +278,6 @@ function fmtDate(iso) {
   const t = tashkentDay(iso);
   if (!t) return "—";
   return t.d + " " + MONTHS[LANG === "ru" ? "ru" : "en"][t.m - 1] + " " + t.y;
-}
-function fmtDateNum(iso) {
-  const t = tashkentDay(iso);
-  if (!t) return "—";
-  return String(t.d).padStart(2, "0") + "." + String(t.m).padStart(2, "0") + "." + t.y;
 }
 // "14:05" in Tashkent time, so it agrees with fmtDate around midnight
 function fmtTime(iso) {
@@ -318,7 +308,7 @@ function hideToast() {
   t.classList.remove("show");
   if (x) x.remove();                               // faded out, not taken out of the page: nothing in it may take the focus
 }
-/* The page of a screen (guideline v4): frames on white. The screens still drawn as one .sheet look like one frame.
+/* The page of a screen (guideline v4): frames on white.
    screenBox(id, wide, ...kids) is the <section> of a screen: wide (true) takes the whole window, 24 px at each side;
    otherwise at most 1040 px. frame(title, opts, ...kids) is one frame in it: opts = { id, class, level (the heading's
    tag, h2), aside (what stands at the right of the heading) }; no title: no heading.

@@ -3,20 +3,8 @@
  "tools": {
   "registry": {
    "step": "V3",
-   "done": false,
-   "known": {
-    "spill": {
-     "table#tk-list tbody tr.tk-row td.tk-client>table#tk-list tbody tr.tk-row td.tk-client": "tickets P"
-    },
-    "mixedFrame": {
-     "div#screen-receipt": "receipt LDW",
-     "section#screen-pay div.pay-layout": "pay LDW",
-     "section#screen-review div.rv-layout": "refused LDW"
-    },
-    "targets": {
-     "tbody tr.tk-row td.tk-numcell a.tk-no": "tickets PSTLDW = 73.5×17"
-    }
-   }
+   "done": true,
+   "known": {}
   },
   "inventory": {
    "step": "V2",

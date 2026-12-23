@@ -33,7 +33,6 @@ Object.assign(RU, {
   "Same as the sale": "Как у продажи",
   "Same as the sale: {s}": "Как у продажи: {s}",
   "Seller for this piece": "Продавец этого изделия",
-  "Price": "Цена",
   "Discount": "Скидка",
   "List price": "Цена по прайсу",
   "Summary": "Состав продажи",
@@ -41,7 +40,7 @@ Object.assign(RU, {
   "Remove {s}": "Убрать {s}",
   "Same % for all lines": "Одинаковый % для всех строк",
   "Set total": "Задать итог",
-  "Set the total": "Задать итоговую сумму",
+  "Set the total": "Задать итог",
   "Prices add up to {p} so'm.": "Сумма цен: {p} сум.",
   "Total to pay, so'm": "Итого к оплате, сум",
   "Every line gets the same discount. The last line takes the rounding, so the total is exactly what you type.": "Все строки получают одинаковую скидку. Округление уходит в последнюю строку, поэтому итог точно совпадает с введённым.",
@@ -49,15 +48,13 @@ Object.assign(RU, {
   "Type the total.": "Введите итоговую сумму.",
   "The total cannot be above the prices ({p}).": "Итог не может быть больше суммы цен ({p}).",
   "That total is too low for these prices.": "Этот итог слишком мал для таких цен.",
-  "Every piece needs a price first.": "Сначала укажите цену каждого изделия.",
-  "No photo": "Нет фото",
   "Gives every line {p}%": "Ставит {p}% во всех строках",
   "Type a discount on a line first.": "Сначала введите скидку в одной из строк.",
   "A discount can be at most 99.9999%.": "Скидка — не больше 99,9999%.",
   "Scan or find the first piece.": "Отсканируйте или найдите первое изделие.",
   "A sale can hold at most {n} pieces.": "В продаже может быть не больше {n} изделий.",
   "Total": "Итого",
-  "Payment →": "К оплате →",
+  "Payment →": "Оплата →",
   "Every piece needs a price.": "У каждого изделия должна быть цена.",
   // wave 4.2a: the price from Inventory, the reason above 10%, the administrator above 40%
   "The price comes from Inventory and cannot be changed here.": "Цена берётся со Склада, здесь её изменить нельзя.",
@@ -74,9 +71,6 @@ Object.assign(RU, {
   "Suspend": "Отложить",
   "Sets this sale aside; its pieces are held for it until it is resumed or cancelled.":
     "Откладывает продажу; изделия держатся за ней, пока её не продолжат или не отменят.",
-  "{who}, {when}": "{who}, {when}",
-  "Keep it": "Оставить",
-  "Show the pieces": "Показать изделия",
   "Resumed suspended sale #{n}. Post it, or suspend it again.": "Продолжена отложенная продажа №{n}. Проведите её или снова отложите.",
 });
 

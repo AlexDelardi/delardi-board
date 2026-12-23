@@ -1454,6 +1454,96 @@ async function accessPeoplePicker(page, exp) {
   return o;
 }
 
+// Cash Registry, the sale (section 4): from 900 px two frames side by side, the lines about 60% and the client, the summary
+// and the total 40%, with the total, Suspend and Payment inside the right one; to 899 one column over the bottom bar, two
+// rows of at most 120 px and the device's safe area (the shared bottomBar check, with the focus walked through the sale).
+// exp.cashRegistry: { body, lines, side, foot, main (the main action of the state), inSight, panel, refused }
+const SALE_TWO_FROM = 900, SALE_LEFT = [0.57, 0.63];
+const till = (exp) => Object.assign({ body: '#sale-body', lines: '#sale-lines', side: '#sale-side', foot: '#sale-foot', screen: '#screen-review', layout: '.rv-layout', panel: '#post-outcome' }, (exp && exp.cashRegistry) || {});
+async function tillSaleColumns(page, exp) {
+  const c = till(exp), f = mk('saleColumns');
+  await ensure(page);
+  const { w } = await widths(page), two = w >= SALE_TWO_FROM;
+  const out = await page.evaluate(([c, two, [lo, hi], w]) => {
+    const V = window.__v4, q = (s) => document.querySelector(s), l = q(c.lines), s = q(c.side), foot = q(c.foot), o = [];
+    for (const [n, k] of [[l, c.lines], [s, c.side]]) if (!V.drawn(n)) return [[k, 'not drawn']]; else if (!n.matches('.frame')) o.push([k, 'is not a frame']);
+    if (!V.drawn(foot)) return o.concat([[c.foot, 'the total, Suspend and Payment are not drawn']]);
+    const a = l.getBoundingClientRect(), b = s.getBoundingClientRect(), share = a.width / (a.width + b.width);
+    if (two) {
+      if (!(b.left >= a.right && a.top < b.bottom && b.top < a.bottom)) o.push([c.side, 'not beside the lines at ' + w + ' px (two frames from 900)']);
+      else if (share < lo || share > hi) o.push([c.lines, 'takes ' + Math.round(share * 100) + '% of the two frames at ' + w + ' px; expected about 60%']);
+      if (!s.contains(foot)) o.push([c.foot, 'the total and Payment are not in the right frame at ' + w + ' px']);
+    } else {
+      if (b.top < a.bottom) o.push([c.side, 'not under the lines at ' + w + ' px (one column to 899)']);
+      if (s.contains(foot)) o.push([c.foot, 'the total and Payment are in the frame at ' + w + ' px; they are the bottom bar to 899']);
+    }
+    return o;
+  }, [c, two, SALE_LEFT, w]);
+  const o = out.map(([s, d]) => f(s, d));
+  if (two || out.length) return o;
+  return o.concat((await bottomBar(page, Object.assign({}, exp, { main: c.body, undoShown: false, bottomBar: { sel: c.foot, rows: 2, maxH: 120, safeArea: true, upTo: SALE_TWO_FROM - 1 } })))
+    .map(x => Object.assign(x, { check: 'saleColumns' })));
+}
+// The till's one main action (section 3): a primary button of 52 px, the only primary button of the page, and the one the
+// state is about; inSight: it is in the window before anybody scrolls (the sale, and Back to the sale after a refusal).
+const MAIN_ACTION = 52;
+async function tillMainAction(page, exp) {
+  const c = till(exp), f = mk('mainAction');
+  if (!c.main) return [f('exp.cashRegistry.main', 'the state does not say which button is its main action')];
+  await ensure(page);
+  const out = await page.evaluate(([c, H]) => {
+    const V = window.__v4, y = scrollY, o = [], all = Array.from(document.querySelectorAll('main .btn.primary')).filter(V.drawn), m = all.find(n => n.matches(c.main));
+    if (!m) return [[c.main, 'the main action is not drawn as a primary button']];
+    all.filter(n => n !== m).forEach(n => o.push([V.desc(n), 'a second primary button beside the main action']));
+    const h = Math.round(m.getBoundingClientRect().height * 100) / 100;
+    if (Math.abs(h - H) > 0.5) o.push([V.desc(m), 'the main action is ' + h + ' px high; expected ' + H]);
+    if (c.inSight) {
+      window.scrollTo(0, 0);
+      const r = m.getBoundingClientRect();
+      if (r.bottom > innerHeight + 0.5 || r.top < V.pinnedTop('.kit-tabs', '.kit-head') - 0.5) o.push([V.desc(m), 'out of sight at the top of the page (' + Math.round(r.top) + '..' + Math.round(r.bottom) + ' of ' + innerHeight + ')']);
+      window.scrollTo(0, y);
+    }
+    return o;
+  }, [c, MAIN_ACTION]);
+  return out.map(([s, d]) => f(s, d));
+}
+// What stands across the top of the review after a post that did not go through (section 7, "The refused post"), in the
+// words of the guideline, and what can be done then. exp.cashRegistry.refused:
+//   price   the piece's price changed: only Back to the sale; the line shows the price in the sale and in Inventory
+//   stock   a piece no longer in stock: only Back to the sale
+//   other   any other refusal: Post, Back to the sale and Change the payment stay
+//   unknown not a refusal: its own words, never "not posted", and no way to post, change or suspend the sale
+const REFUSED_TITLE = { en: 'Not posted. No payment was recorded.', ru: 'Не проведено. Оплата не записана.' };
+const UNKNOWN_TITLE = { en: 'Sale status unknown.', ru: 'Статус продажи неизвестен.' };
+async function tillRefusedPanel(page, exp) {
+  const c = till(exp), f = mk('refusedPanel');
+  if (!['price', 'stock', 'other', 'unknown'].includes(c.refused)) return [f('exp.cashRegistry.refused', 'the state does not say what the panel is about')];
+  await ensure(page);
+  const out = await page.evaluate(([c, titles]) => {
+    const V = window.__v4, o = [], words = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : ''), ru = document.documentElement.lang === 'ru';
+    const s = document.querySelector(c.screen), p = s && s.querySelector(c.panel), l = s && s.querySelector(c.layout);
+    if (!V.drawn(p) || !V.drawn(l)) return [[c.panel, 'the panel or the sale under it is not drawn']];
+    const a = p.getBoundingClientRect(), b = l.getBoundingClientRect(), text = words(p.querySelector('.err-t'));
+    if (p.getAttribute('role') !== 'alert') o.push([c.panel, 'is not an alert']);
+    if (words(p.querySelector('.err-h')) !== titles[ru ? 'ru' : 'en']) o.push([c.panel, 'says "' + words(p.querySelector('.err-h')) + '"; expected "' + titles[ru ? 'ru' : 'en'] + '"']);
+    if (!text || (ru && !/[а-яё]/i.test(text))) o.push([c.panel, 'gives no reason in the language of the page: "' + text + '"']);
+    if (Math.abs(a.left - b.left) > 1 || Math.abs(a.right - b.right) > 1 || a.bottom > b.top) o.push([c.panel, 'does not stand across the top of the sale']);
+    const btns = Array.from(s.querySelectorAll('button')).filter(V.drawn).map(n => n.id), has = (id) => btns.includes(id);
+    if (c.refused === 'unknown') {
+      const bad = ['post', 'back', 'back-pay', 'back-foot'].filter(has);
+      if (bad.length) o.push([c.panel, 'a sale with unknown status offers ' + bad.join(', ')]);
+      if (/Not posted|Не проведено/.test(words(p))) o.push([c.panel, 'says that the sale was not posted; nobody knows that yet']);
+      return o;
+    }
+    if (!words(p.querySelector('.oc-still'))) o.push([c.panel, 'does not say what stays on the sale']);
+    const got = btns.join(' ');
+    if (c.refused === 'other' ? got !== 'post back back-pay' : got !== 'back' && got !== 'back-foot') o.push([c.panel, 'offers "' + got + '"; expected ' + (c.refused === 'other' ? 'Post, Back to the sale, Change the payment' : 'Back to the sale alone')]);
+    if (c.refused === 'price') { const n = Array.from(s.querySelectorAll('.rv-pair .money')).filter(V.drawn).map(words); if (n.length !== 2 || n[0] === n[1]) o.push(['.rv-pair', 'the line does not show the price in the sale and in Inventory (' + n.join(' / ') + ')']); }
+    return o;
+  }, [c, c.refused === 'unknown' ? UNKNOWN_TITLE : REFUSED_TITLE]);
+  return out.map(([s, d]) => f(s, d));
+}
+
 const TOOL_SETS = {
   home: { title: 'Home', step: 'V5', screens: ['home'], assertions: [
     { id: 'tiles', text: 'Home tile counts and picture ratios', status: NOT_PROVED, data: { ratio: [[0, '5:2'], [900, '4:1'], [1100, '5:2']], namesWrapTo: 2 } },
@@ -1465,9 +1555,9 @@ const TOOL_SETS = {
   inventory: { title: 'Inventory', step: 'V2', screens: ['inventory', 'inventory-review'], assertions: [
     { id: 'phoneRowGroups', text: 'Inventory phone row groups: three lines to 720 px, a table from 721', status: 'proved', data: { upTo: ROW_GROUPS_TO }, run: inventoryRowGroups }] },
   cashRegistry: { title: 'Cash Registry', step: 'V3', screens: ['registry'], assertions: [
-    { id: 'saleColumns', text: 'Sale columns: about 60/40 from 900 px; one column with the bottom bar to 899', status: NOT_PROVED, data: { twoFrom: 900 } },
-    { id: 'mainAction', text: '52 px main action', status: NOT_PROVED, data: { height: 52 } },
-    { id: 'refusedPanel', text: 'Refused-post panel text', status: NOT_PROVED }] },
+    { id: 'saleColumns', text: 'Sale columns: about 60/40 from 900 px; one column with the bottom bar to 899', status: 'proved', data: { twoFrom: SALE_TWO_FROM, bar: { rows: 2, maxH: 120 } }, run: tillSaleColumns },
+    { id: 'mainAction', text: '52 px main action', status: 'proved', data: { height: MAIN_ACTION }, run: tillMainAction },
+    { id: 'refusedPanel', text: 'Refused-post panel text, and what can be done after each kind of refusal', status: 'proved', data: { title: REFUSED_TITLE }, run: tillRefusedPanel }] },
   crm: { title: 'CRM', step: 'V4a', screens: ['crm', 'crm-list'], assertions: [
     { id: 'columns', text: 'CRM client page column counts: one to 720, two from 721, three from 1024', status: NOT_PROVED, data: { columns: [[0, 1], [721, 2], [1024, 3]] } },
     { id: 'bottomBar', text: 'Bottom bar to 720', status: NOT_PROVED, data: { upTo: 720 } }] },

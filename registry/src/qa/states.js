@@ -50,8 +50,12 @@ const lostPost = (check) => async (page) => {
   });
 };
 const two = steps(scan('2000000000031'), scan('2000000000048'));
-const disc = (v) => async (page) => { const i = page.locator('#lines .line input').first(); await i.fill(v); await i.dispatchEvent('change'); };
+// a discount typed and the field left; the till moves the page to what it asks for 250 ms after that (sale.js asksInSight)
+const disc = (v) => async (page) => { const i = page.locator('#lines .line input').first(); await i.fill(v); await i.dispatchEvent('change'); await i.blur(); await page.waitForTimeout(320); };
 const post = click('#post');
+const typed = (sel, v) => async (page) => { await page.fill(sel, v); };
+const goTo = (hash) => (page) => page.evaluate((h) => { location.hash = h; }, hash);
+const longSale = steps(scan('2000000000086'), scan('2000000000031'), async (page) => { await page.selectOption('#seller', 'Shared (store)'); });
 const unknown = steps(failPost('500'), review, post, wait('#post-outcome.unknown'));
 const checked = steps(unknown, wait('#oc-check'), click('#oc-check'), wait('#check-band #oc-verdict'), wait('.tk-row, .tk-pad'));
 const draftA = steps(two, async (p) => { await p.selectOption('#seller', 'Zz Rep A.'); }, click('#suspend'), wait('#lines .empty'), scan('2000000000086'), async (p) => { await p.click('#walk-in'); }, click('#suspend'), wait('#lines .empty'));
@@ -72,6 +76,7 @@ module.exports = [
   S('sale-lines', '#lines .line', two),
   S('sale-live', '#lines .line', sale, { prep: live }),
   S('sale-long', '#lines .line', steps(scan('2000000000086'), scan('2000000000079'), scan('2000000000031'), async (p) => { await p.click('#lines .line .l-seller'); await p.selectOption('.l-seller-pick', 'Shared (store)'); })),
+  S('sale-seller', '.l-seller-pick:has(option[value="Zz Rep B."]:checked)', steps(sale, async (p) => { await p.locator('.l-seller-pick').first().selectOption('Zz Rep B.'); })),
   S('sale-search', '#sugg .sg', steps(async (p) => { await p.fill('#q', 'mes'); }, wait('#sugg .sg'))),
   S('sale-reason', '#reason-box:not([hidden])', steps(sale, disc('15'))),
   S('sale-over40', '#over40:not([hidden])', steps(sale, disc('45')), { pass: 'rep' }),
@@ -87,10 +92,13 @@ module.exports = [
   P('p-client-card', '#client-panel .panel', steps(findClient, click('.cl-row'), wait('#use-client'))),
   P('p-newclient', '#addwrap .addbox', newForm),
   P('p-newclient-err', '#addwrap .addbox', steps(newForm, async (p) => { await p.fill('#add-name', 'Я'); await p.click('#addwrap button[type=submit]'); }, wait('#addwrap .form-err'))),
+  P('p-onfile', '#on-file .modal', steps(newForm, typed('#add-name', 'Zz Соколова Мария Андреевна'), click('#addwrap button[type=submit]'), wait('#client-chip.new-client'), async (p) => { await p.selectOption('#seller', 'Zz Rep A.'); }, click('#to-pay'), wait('#add-cash'), click('#add-cash'), wait('.pay-row input.amt'), click('#to-review'), wait('#post:not([disabled])'), post, wait('#on-file .modal')), { here: ['#screen-review', '#on-file .on-file-use'], prep: live, refuses: true }),
   // the payment and the outcome of a post
   S('pay-card', '#screen-pay .card-menu', steps(pay, click('#add-card'), wait('.card-menu'))),
   S('pay-empty', '#screen-pay', steps(sale, click('#to-pay'), wait('#screen-pay'))),
   S('refused-price', '#post-outcome.refused', steps(review, async (p, m) => { m.repriceBehind('ZZ.00.30001', 33000000); await p.click('#post'); }, wait('#post-outcome.refused')), { prep: live, refuses: true }),
+  S('refused-other', '#post-outcome.refused', steps(pay, typed('#colibri-no', 'C-104240'), click('#to-review'), wait('#post:not([disabled])'), post, wait('#post-outcome.refused')), { prep: live, refuses: true }),
+  S('review-long', '#screen-review .rv-layout', steps(longSale, async (p) => { await p.click('#walk-in'); }, click('#to-pay'), wait('#add-cash'), click('#add-cash'), wait('.pay-row input.amt'), typed('#colibri-no', 'C-' + '1049010000'.repeat(4).slice(0, 38)), click('#to-review'), wait('#screen-review .rv-layout'))),
   S('sending', '#post-outcome.sending', steps(failPost('hang'), review, post, wait('#post-outcome.sending')), { prep: live }),
   S('unknown', '#post-outcome.unknown', unknown, { prep: live }),
   S('unknown-train', '#post-outcome.unknown', unknown),
@@ -101,10 +109,18 @@ module.exports = [
   S('ref-not-posted', '#post-outcome.refused', steps(lostPost('pass'), review, post, wait('#post-outcome.refused')), { prep: live }),
   S('checking', '#check-band', checked, { prep: live, tab: '#/tickets' }),
   S('case-open', '#case-band', steps(checked, click('#oc-back'), wait('#oc-handoff'), click('#oc-handoff'), wait('.kit-confirm .btn.primary, .kit-confirm .btn.danger'), async (p) => { await p.waitForTimeout(500); await p.click('.kit-confirm .btn.primary, .kit-confirm .btn.danger'); }, wait('#case-band .oc-case')), { prep: live }),
+  P('p-closecase', '#close-case .modal', steps(checked, click('#oc-back'), wait('#oc-handoff'), click('#oc-handoff'), wait('.kit-confirm .btn.primary, .kit-confirm .btn.danger'), async (p) => { await p.waitForTimeout(500); await p.click('.kit-confirm .btn.primary, .kit-confirm .btn.danger'); }, wait('#case-close'), click('#case-close'), wait('#close-case .modal')), { prep: live }),
   // the receipt, a ticket, Admin
   S('receipt-posted', '#screen-receipt .receipt', steps(review, post, wait('#screen-receipt .receipt')), { prep: live }),
   S('receipt-training', '#screen-receipt .receipt', steps(review, post, wait('#screen-receipt .receipt'))),
   S('ticket-void', '.void-form', steps(wait('#screen-ticket'), wait('#void'), click('#void'), wait('.void-form')), { hash: '#/ticket/30000000-0000-4000-8000-000000000003', tab: '#/tickets' }),
+  S('ticket-voided', '#era-reminder', steps(wait('#void'), click('#void'), typed('#void-reason', 'Zz test'), click('#void-go'), wait('.kit-dlg .btn.danger'), async (p) => { await p.waitForTimeout(500); await p.click('.kit-dlg .btn.danger'); }, wait('#era-reminder')), { hash: '#/ticket/30000000-0000-4000-8000-000000000003', tab: '#/tickets' }),
+  Object.assign(S('p-void', ['#screen-ticket', '.kit-dlg .btn.danger'], steps(wait('#void'), click('#void'), typed('#void-reason', 'Zz test'), click('#void-go'), wait('.kit-dlg .btn.danger')), { hash: '#/ticket/30000000-0000-4000-8000-000000000003', tab: '#/tickets' }), { kind: 'panel', scope: '.kit-dlg' }),
+  S('ticket-receipt', '#screen-ticket .tk-receipt .receipt', steps(wait('#show-receipt'), click('#show-receipt'), wait('.tk-receipt .receipt')), { hash: '#/ticket/30000000-0000-4000-8000-000000000004', tab: '#/tickets' }),
+  S('ticket-compare', '#oc-compare .oc-cmp', steps(checked, goTo('#/ticket/30000000-0000-4000-8000-000000000003'), wait('#compare'), click('#compare'), wait('#oc-compare')), { prep: live, tab: '#/tickets' }),
+  // names of 120 characters, a Colibri number of 40
+  S('tickets-long', '#tk-list .tk-row', wait('#tk-list .tk-row'), { hash: '#/tickets', tab: '#/tickets', prep: (m) => m.longTickets() }),
+  S('ticket-long', '#screen-ticket .tl-row', wait('#screen-ticket .tl-row'), { hash: '#/ticket/30000000-0000-4000-8000-000000000104', tab: '#/tickets', prep: (m) => m.longTickets() }),
   S('ticket-colibri', '#screen-ticket .tl-row', wait('#screen-ticket .tl-row'), { hash: '#/ticket/30000000-0000-4000-8000-000000000001', tab: '#/tickets' }),
   S('admin-live', '#screen-admin', wait('#screen-admin'), { hash: '#/admin', tab: '#/admin', prep: live }),
 ];
