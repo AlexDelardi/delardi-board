@@ -82,7 +82,7 @@ function freezeAttempt(sent) {
   const a = { id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10), ref: newPostRef(), state: "sending", why: null, status: null,
     at: new Date().toISOString(), account: S.name || "", label: ownSellerLabel(), mode: S.mode, sale: JSON.parse(JSON.stringify(S.sale)), lastPct: S.lastPct,
     total: saleTotal(), draft_id: S.sale.draft_id || null, sent };
-  S.refusal = null;
+  S.refusal = null; S.settled = S.settled.filter((n) => n.say !== "back");
   if (!storeJSON(ATTEMPT_KEY, a)) {
     storeJSON(ATTEMPT_KEY, null);
     S.refusal = { text: tr("This tab could not keep a copy of the sale, so it was not sent. Nothing was posted."), sale: S.sale, stored: false };
@@ -136,11 +136,13 @@ function attemptRefused(a, e) {
     S.sale = newSale(); S.lastPct = null; S.refusal = null;
     return;
   }
-  endAttempt();
+  endAttempt(hasRef(a));
+  if (hasRef(a)) dropLater(a, null);          // a reload right after: the till asks, and the sale comes back
   S.sale = Object.assign(newSale(), a.sale);
   S.lastPct = a.lastPct === undefined ? null : a.lastPct;
   S.refusal = { text: refusalText(e), sale: S.sale };
-  if (route().name === "review") renderAll(); else go("#/review");
+  backOnReview();                             // attempt.js: the review, or a notice for someone in Tickets or Settings
+  if (elsewhere()) return;
   const refs = /^Already on file: /.test(e.raw || "") ? (e.raw.match(/\b(?:DLD|PRS)-\d{3,}\b/g) || []) : [];
   if (refs.length && S.sale.new_client) openOnFile(refs);
 }

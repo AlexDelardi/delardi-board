@@ -25,7 +25,8 @@ const NOT_POSTED = "Checked: this sale was not posted. You can post it again.";
 //   no: why there is no answer yet: null (first question) | "running" | "connection" | "server" | "unreadable" | "mismatch"
 //   (the server names a ticket that is not this sale) | "right" (this account may not ask) | "keep" (not posted, but the tab
 //   cannot keep the sale for its account)
-// S.settled: what became of a frozen sale that left the screen: { say: "other" | "void" | "cleared" | "kept", … }, until closed
+// S.settled: what became of a frozen sale that left the screen: { say: "other" | "void" | "cleared" | "kept", … }, until closed;
+//   and "posted" | "back" when the answer came while the person was elsewhere in the till (elsewhere())
 S.ask = null; S.settled = [];
 let askSeq = 0, askTimer = 0;
 
@@ -60,8 +61,10 @@ async function postOnce(a, token) {
   }
   if (code === 400 && said === SAID_OLD_SERVICE) return withoutRef(a);
   if (code === 409 && said === SAID_CLOSED) { notPosted(a); return false; }
-  if ((code === 400 || code === 409) && said && said !== SAID_OTHER_SALE) { attemptRefused(a, fault); return false; }
-  if (code === 403 && said) { a.said = said; answerLost(a, "forbidden", code); return false; }   // said once it is known not to be posted
+  // 409: said only for a sale the server has closed. A 400 is a refusal when the till knows the sentence (sales-api's own
+  // checks, before the database); any other, and a 403, is said once the server's word is there that nothing was posted.
+  if (said && ((code === 409 && said !== SAID_OTHER_SALE) || (code === 400 && knownRefusal(fault)))) { attemptRefused(a, fault); return false; }
+  if (said && (code === 400 || code === 403)) { a.said = said; answerLost(a, code === 403 ? "forbidden" : "unexpected", code); return false; }
   answerLost(a, pageLeaving ? "reloaded" : code === 403 ? "unexpected" : faultKind(fault), code);
   return false;
 }
@@ -79,7 +82,7 @@ function withoutRef(a) {
   S.sale = Object.assign(newSale(), a.sale);
   S.lastPct = a.lastPct === undefined ? null : a.lastPct;
   S.refusal = { text: tr("This tab could not keep a copy of the sale, so it was not sent. Nothing was posted."), sale: S.sale, stored: false };
-  if (route().name === "review") renderAll(); else go("#/review");
+  backOnReview();
   return false;
 }
 
@@ -121,7 +124,7 @@ window.addEventListener("online", () => { if (!S.ask || S.ask.no !== "mismatch")
 const askStuck = (a) => !!S.ask && S.ask.id === a.id && S.ask.state === "stopped" && ["server", "unreadable", "mismatch"].includes(S.ask.no);
 
 /* ----------------------------------------------------------- the answers */
-// The answer "posted" can come while a reload is already on its way: the page would clear the sale, open the receipt and
+// The answer can come while a reload is already on its way: the page would clear the sale, open the receipt and
 // be gone, and the next one would show an empty till, with a ticket nobody was told about. So the tab's copy goes only a
 // moment after the person was told; loaded again before that, the till asks again and says the same, unless the address is
 // that very receipt (told: its ticket).
@@ -149,8 +152,20 @@ function readPosted(a, r) {
     (r.status !== "cleared" && !(typeof r.ticket_id === "string" && TICKET_ID_RE.test(r.ticket_id)))) return "unreadable";
   return r.mode === a.mode && Number(r.total) === a.total ? "same" : "mismatch";
 }
+// Tickets, Settings: something may be typed there (a void reason), so an answer never changes the screen: a notice says it,
+// and one sentence stands on the sale screen.
+const elsewhere = () => !["sale", "pay", "review", "receipt"].includes(route().name);
+// A sale not posted is on screen again (S.sale, S.refusal are set): the review shows it.
+function backOnReview() {
+  if (!elsewhere()) { if (route().name === "review") renderAll(); else go("#/review"); return; }
+  const note = { say: "back" };
+  S.settled.push(note);
+  redrawOutcome();
+  toast(settledText(note), true);
+}
 function settlePosted(a, r) {
-  if (r.status === "posted") attemptPosted(a, r);
+  if (r.status === "posted" && elsewhere()) { S.lastPosted = r; settled(a, { say: "posted", no: shownNo(r) }); }
+  else if (r.status === "posted") attemptPosted(a, r);
   else settled(a, { say: r.status, no: shownNo(r) });            // voided or cleared since: said, and the sale does not come back
 }
 // The frozen sale is over and nothing of it comes on screen: one sentence says what became of it, on the sale screen, and
@@ -171,12 +186,14 @@ function settled(a, note) {
 // left to ask. A test sale never comes up on a Live till.
 function notPosted(a) {
   const text = a.said || NOT_POSTED;                             // a.said: why the server refused one copy (a missing right)
-  if (sameName(a.account, S.name) && S.rights.post && S.mode === a.mode) {
-    endAttempt();
+  const own = sameName(a.account, S.name) && S.rights.post;
+  if (own && S.mode === a.mode) {
+    endAttempt(true);
+    dropLater(a, null);                                          // a reload already on its way: the till asks again, and says the same
     S.sale = saleForNow(a.sale);
     S.lastPct = a.lastPct === undefined ? null : a.lastPct;
     S.refusal = { text, more: a.more || "", sale: S.sale, checked: !a.said };
-    if (route().name === "review") renderAll(); else go("#/review");
+    backOnReview();
     return;
   }
   if (!keepRefused({ id: a.id, account: a.account, mode: a.mode, sale: a.sale, lastPct: a.lastPct === undefined ? null : a.lastPct, text, checked: true, at: new Date().toISOString() })) {
@@ -185,5 +202,5 @@ function notPosted(a) {
     redrawAsk();
     return;
   }
-  settled(a, { say: "kept", name: a.account, mode: a.mode === S.mode ? null : a.mode });
+  settled(a, { say: "kept", name: a.account, own, mode: a.mode === S.mode ? null : a.mode });
 }

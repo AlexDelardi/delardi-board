@@ -48,6 +48,13 @@ Object.assign(RU, {
   "Summary": "Состав продажи",
   "Left to pay": "Осталось оплатить",
   "Back to the sale": "Вернуться к продаже",
+  "Post this as a real sale?": "Провести как настоящую продажу?",
+  "It was begun in Training, and the till is Live now.": "Продажа начата в режиме обучения, а касса сейчас в боевом режиме.",
+  "Post a real sale": "Провести настоящую",
+  "Post this as a test sale?": "Провести как учебную продажу?",
+  "It was begun in Live, and the till is in Training now. A test sale does not count.": "Продажа начата в боевом режиме, а касса сейчас в режиме обучения. Учебная продажа не учитывается.",
+  "Post a test sale": "Провести учебную",
+  "Do not post": "Не проводить",
   "Sale saved": "Продажа сохранена",
   "Print receipt": "Печать чека",
   "Receipt language": "Язык чека",
@@ -175,8 +182,19 @@ function renderPayRow(p, i) {
 // answer decides one of three outcomes, shown across the top of the review (outcome-view.js). A second tap finds S.attempt set
 // (freezeAttempt runs before the first await), so nothing page-wide is needed to block it: after a hand-off the till
 // takes a new sale while the first request may still be on its way.
+// A sale begun in one mode is never posted in the other without a word: a practice sale would become a real one.
+async function otherModeOk() {
+  const s = S.sale, now = S.mode;
+  if (!s.made_in || s.made_in === now) return true;
+  const ok = await kitConfirm(now === "live"
+    ? { title: tr("Post this as a real sale?"), body: tr("It was begun in Training, and the till is Live now."), ok: tr("Post a real sale"), cancel: tr("Do not post"), lang: LANG }
+    : { title: tr("Post this as a test sale?"), body: tr("It was begun in Live, and the till is in Training now. A test sale does not count."), ok: tr("Post a test sale"), cancel: tr("Do not post"), lang: LANG });
+  if (!ok || S.sale !== s || S.mode !== now || S.locked) return false;   // changed while the question stood: Post again
+  s.made_in = now;
+  return true;
+}
 async function postSale() {
-  if (S.attempt || postBlocker()) return;
+  if (S.attempt || postBlocker() || !(await otherModeOk()) || S.attempt || postBlocker()) return;
   const s = S.sale;
   const sale = {
     seller: s.seller,

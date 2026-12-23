@@ -167,6 +167,10 @@ Object.assign(RU, {
     "Проверено: продажа не проведена. Её отправил(а) {name}. Она сохранена в этой вкладке и вернётся, когда {name} войдёт здесь.",
   "Checked: the sale sent by {name} was not posted. It is kept in this tab and comes back when {name} signs in here while the till is in {mode}.":
     "Проверено: продажа не проведена. Её отправил(а) {name}. Она сохранена в этой вкладке и вернётся, когда {name} войдёт здесь, а касса будет в режиме «{mode}».",
+  "Checked: this sale was not posted. It is kept in this tab. When the till is in {mode} again, reload the page and it comes back.":
+    "Проверено: эта продажа не проведена. Она сохранена в этой вкладке. Когда касса снова будет в режиме «{mode}», обновите страницу, и продажа вернётся.",
+  "The sale was posted: {no}.": "Продажа проведена: {no}.",
+  "The sale was not posted. It is back under New sale.": "Продажа не проведена. Она снова открыта во вкладке «Новая продажа».",
   "A sale kept in this tab could not be read. If a sale was being sent, check Tickets before entering it again.":
     "Продажу, сохранённую в этой вкладке, не удалось прочитать. Если продажа отправлялась, проверьте Чеки, прежде чем вводить её снова.",
 });
@@ -350,8 +354,11 @@ function redrawAsk() {
 function settledText(n) {
   const v = { name: who(n.name) || "—", no: n.no || "", mode: n.mode ? modeName(n.mode) : "" };
   return n.say === "other" ? tr("The frozen sale was posted by the person who sent it: {name}.", v)
+    : n.say === "posted" ? tr("The sale was posted: {no}.", v)
+    : n.say === "back" ? tr("The sale was not posted. It is back under New sale.")
     : n.say === "void" ? tr("The sale was posted as {no} and has been voided since. It is not put back.", v)
     : n.say === "cleared" ? tr("The sale was posted as {no}, and that test ticket has been cleared since. It is not put back.", v)
+    : n.mode && n.own ? tr("Checked: this sale was not posted. It is kept in this tab. When the till is in {mode} again, reload the page and it comes back.", v)
     : n.mode ? tr("Checked: the sale sent by {name} was not posted. It is kept in this tab and comes back when {name} signs in here while the till is in {mode}.", v)
     : tr("Checked: the sale sent by {name} was not posted. It is kept in this tab and comes back when {name} signs in here.", v);
 }

@@ -3413,6 +3413,7 @@ function closeSugg() {
 function addPiece(p, fromScan) {
   if (inSale(p)) { toast(tr("Already in this sale.")); return; }
   if (S.sale.lines.length >= MAX_LINES) { toast(tr("A sale can hold at most {n} pieces.", { n: MAX_LINES }), true); return; }
+  if (!S.sale.lines.length) S.sale.made_in = S.mode;
   S.sale.lines.push({
     piece_id: p.piece_id, serial: p.serial, barcode: p.barcode, brand: p.brand, article: p.article,
     collection: p.collection, model_name: p.model_name, colour: p.colour, size: p.size,
@@ -3897,6 +3898,13 @@ Object.assign(RU, {
   "Summary": "Состав продажи",
   "Left to pay": "Осталось оплатить",
   "Back to the sale": "Вернуться к продаже",
+  "Post this as a real sale?": "Провести как настоящую продажу?",
+  "It was begun in Training, and the till is Live now.": "Продажа начата в режиме обучения, а касса сейчас в боевом режиме.",
+  "Post a real sale": "Провести настоящую",
+  "Post this as a test sale?": "Провести как учебную продажу?",
+  "It was begun in Live, and the till is in Training now. A test sale does not count.": "Продажа начата в боевом режиме, а касса сейчас в режиме обучения. Учебная продажа не учитывается.",
+  "Post a test sale": "Провести учебную",
+  "Do not post": "Не проводить",
   "Sale saved": "Продажа сохранена",
   "Print receipt": "Печать чека",
   "Receipt language": "Язык чека",
@@ -4011,8 +4019,18 @@ function renderPayRow(p, i) {
     el("button", { type: "button", class: "btn subtle p-x", "aria-label": tr("Remove this payment"), title: tr("Remove this payment"),
       onclick: () => { S.sale.payments.splice(i, 1); renderAll(); } }, "✕"));
 }
+async function otherModeOk() {
+  const s = S.sale, now = S.mode;
+  if (!s.made_in || s.made_in === now) return true;
+  const ok = await kitConfirm(now === "live"
+    ? { title: tr("Post this as a real sale?"), body: tr("It was begun in Training, and the till is Live now."), ok: tr("Post a real sale"), cancel: tr("Do not post"), lang: LANG }
+    : { title: tr("Post this as a test sale?"), body: tr("It was begun in Live, and the till is in Training now. A test sale does not count."), ok: tr("Post a test sale"), cancel: tr("Do not post"), lang: LANG });
+  if (!ok || S.sale !== s || S.mode !== now || S.locked) return false;
+  s.made_in = now;
+  return true;
+}
 async function postSale() {
-  if (S.attempt || postBlocker()) return;
+  if (S.attempt || postBlocker() || !(await otherModeOk()) || S.attempt || postBlocker()) return;
   const s = S.sale;
   const sale = {
     seller: s.seller,
@@ -4322,7 +4340,7 @@ function freezeAttempt(sent) {
   const a = { id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10), ref: newPostRef(), state: "sending", why: null, status: null,
     at: new Date().toISOString(), account: S.name || "", label: ownSellerLabel(), mode: S.mode, sale: JSON.parse(JSON.stringify(S.sale)), lastPct: S.lastPct,
     total: saleTotal(), draft_id: S.sale.draft_id || null, sent };
-  S.refusal = null;
+  S.refusal = null; S.settled = S.settled.filter((n) => n.say !== "back");
   if (!storeJSON(ATTEMPT_KEY, a)) {
     storeJSON(ATTEMPT_KEY, null);
     S.refusal = { text: tr("This tab could not keep a copy of the sale, so it was not sent. Nothing was posted."), sale: S.sale, stored: false };
@@ -4365,11 +4383,13 @@ function attemptRefused(a, e) {
     S.sale = newSale(); S.lastPct = null; S.refusal = null;
     return;
   }
-  endAttempt();
+  endAttempt(hasRef(a));
+  if (hasRef(a)) dropLater(a, null);
   S.sale = Object.assign(newSale(), a.sale);
   S.lastPct = a.lastPct === undefined ? null : a.lastPct;
   S.refusal = { text: refusalText(e), sale: S.sale };
-  if (route().name === "review") renderAll(); else go("#/review");
+  backOnReview();
+  if (elsewhere()) return;
   const refs = /^Already on file: /.test(e.raw || "") ? (e.raw.match(/\b(?:DLD|PRS)-\d{3,}\b/g) || []) : [];
   if (refs.length && S.sale.new_client) openOnFile(refs);
 }
@@ -4963,6 +4983,10 @@ Object.assign(RU, {
     "Проверено: продажа не проведена. Её отправил(а) {name}. Она сохранена в этой вкладке и вернётся, когда {name} войдёт здесь.",
   "Checked: the sale sent by {name} was not posted. It is kept in this tab and comes back when {name} signs in here while the till is in {mode}.":
     "Проверено: продажа не проведена. Её отправил(а) {name}. Она сохранена в этой вкладке и вернётся, когда {name} войдёт здесь, а касса будет в режиме «{mode}».",
+  "Checked: this sale was not posted. It is kept in this tab. When the till is in {mode} again, reload the page and it comes back.":
+    "Проверено: эта продажа не проведена. Она сохранена в этой вкладке. Когда касса снова будет в режиме «{mode}», обновите страницу, и продажа вернётся.",
+  "The sale was posted: {no}.": "Продажа проведена: {no}.",
+  "The sale was not posted. It is back under New sale.": "Продажа не проведена. Она снова открыта во вкладке «Новая продажа».",
   "A sale kept in this tab could not be read. If a sale was being sent, check Tickets before entering it again.":
     "Продажу, сохранённую в этой вкладке, не удалось прочитать. Если продажа отправлялась, проверьте Чеки, прежде чем вводить её снова.",
 });
@@ -5125,8 +5149,11 @@ function redrawAsk() {
 function settledText(n) {
   const v = { name: who(n.name) || "—", no: n.no || "", mode: n.mode ? modeName(n.mode) : "" };
   return n.say === "other" ? tr("The frozen sale was posted by the person who sent it: {name}.", v)
+    : n.say === "posted" ? tr("The sale was posted: {no}.", v)
+    : n.say === "back" ? tr("The sale was not posted. It is back under New sale.")
     : n.say === "void" ? tr("The sale was posted as {no} and has been voided since. It is not put back.", v)
     : n.say === "cleared" ? tr("The sale was posted as {no}, and that test ticket has been cleared since. It is not put back.", v)
+    : n.mode && n.own ? tr("Checked: this sale was not posted. It is kept in this tab. When the till is in {mode} again, reload the page and it comes back.", v)
     : n.mode ? tr("Checked: the sale sent by {name} was not posted. It is kept in this tab and comes back when {name} signs in here while the till is in {mode}.", v)
     : tr("Checked: the sale sent by {name} was not posted. It is kept in this tab and comes back when {name} signs in here.", v);
 }
@@ -5285,8 +5312,8 @@ async function postOnce(a, token) {
   }
   if (code === 400 && said === SAID_OLD_SERVICE) return withoutRef(a);
   if (code === 409 && said === SAID_CLOSED) { notPosted(a); return false; }
-  if ((code === 400 || code === 409) && said && said !== SAID_OTHER_SALE) { attemptRefused(a, fault); return false; }
-  if (code === 403 && said) { a.said = said; answerLost(a, "forbidden", code); return false; }
+  if (said && ((code === 409 && said !== SAID_OTHER_SALE) || (code === 400 && knownRefusal(fault)))) { attemptRefused(a, fault); return false; }
+  if (said && (code === 400 || code === 403)) { a.said = said; answerLost(a, code === 403 ? "forbidden" : "unexpected", code); return false; }
   answerLost(a, pageLeaving ? "reloaded" : code === 403 ? "unexpected" : faultKind(fault), code);
   return false;
 }
@@ -5303,7 +5330,7 @@ function withoutRef(a) {
   S.sale = Object.assign(newSale(), a.sale);
   S.lastPct = a.lastPct === undefined ? null : a.lastPct;
   S.refusal = { text: tr("This tab could not keep a copy of the sale, so it was not sent. Nothing was posted."), sale: S.sale, stored: false };
-  if (route().name === "review") renderAll(); else go("#/review");
+  backOnReview();
   return false;
 }
 
@@ -5361,8 +5388,17 @@ function readPosted(a, r) {
     (r.status !== "cleared" && !(typeof r.ticket_id === "string" && TICKET_ID_RE.test(r.ticket_id)))) return "unreadable";
   return r.mode === a.mode && Number(r.total) === a.total ? "same" : "mismatch";
 }
+const elsewhere = () => !["sale", "pay", "review", "receipt"].includes(route().name);
+function backOnReview() {
+  if (!elsewhere()) { if (route().name === "review") renderAll(); else go("#/review"); return; }
+  const note = { say: "back" };
+  S.settled.push(note);
+  redrawOutcome();
+  toast(settledText(note), true);
+}
 function settlePosted(a, r) {
-  if (r.status === "posted") attemptPosted(a, r);
+  if (r.status === "posted" && elsewhere()) { S.lastPosted = r; settled(a, { say: "posted", no: shownNo(r) }); }
+  else if (r.status === "posted") attemptPosted(a, r);
   else settled(a, { say: r.status, no: shownNo(r) });
 }
 function settled(a, note) {
@@ -5378,12 +5414,14 @@ function settled(a, note) {
 }
 function notPosted(a) {
   const text = a.said || NOT_POSTED;
-  if (sameName(a.account, S.name) && S.rights.post && S.mode === a.mode) {
-    endAttempt();
+  const own = sameName(a.account, S.name) && S.rights.post;
+  if (own && S.mode === a.mode) {
+    endAttempt(true);
+    dropLater(a, null);
     S.sale = saleForNow(a.sale);
     S.lastPct = a.lastPct === undefined ? null : a.lastPct;
     S.refusal = { text, more: a.more || "", sale: S.sale, checked: !a.said };
-    if (route().name === "review") renderAll(); else go("#/review");
+    backOnReview();
     return;
   }
   if (!keepRefused({ id: a.id, account: a.account, mode: a.mode, sale: a.sale, lastPct: a.lastPct === undefined ? null : a.lastPct, text, checked: true, at: new Date().toISOString() })) {
@@ -5392,7 +5430,7 @@ function notPosted(a) {
     redrawAsk();
     return;
   }
-  settled(a, { say: "kept", name: a.account, mode: a.mode === S.mode ? null : a.mode });
+  settled(a, { say: "kept", name: a.account, own, mode: a.mode === S.mode ? null : a.mode });
 }
 
 const CRM_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-api";

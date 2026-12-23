@@ -267,6 +267,7 @@ module.exports = async (run, browser) => {
       ["a 200 with another total", (b) => ({ status: 200, body: { state: "posted", post_ref: b.post_ref, status: "posted", ticket_id: "10000000-0000-4000-8000-000000000001", ticket_no: "D-000009", mode: "live", total: 1 } })],
       ["a 408", { status: 408, body: "" }], ["a 500", { status: 500, body: { error: "Something went wrong on the server." } }], ["a 502 page", { status: 502, body: "Bad gateway" }],
       ["a 409 without a sentence", { status: 409, body: "" }], ["a 400 without a sentence", { status: 400, body: "" }], ["a 403", { status: 403, body: { error: "Your account cannot make sales." } }],
+      ["a 400 the till does not know", { status: 400, body: { error: "Body must be JSON." } }],
       ["belongs to another sale", { status: 409, body: { error: "This posting reference belongs to another sale." } }]];
     for (const [name, a] of ODD) for (const posted of [true, false]) {
       const s = await start({ mode: "live" });
@@ -274,7 +275,7 @@ module.exports = async (run, browser) => {
       await s.page.click("#post");
       if (posted) await receipt(s.page); else await back(s.page);
       const t = posted ? "" : await outcomeText(s.page);
-      check(`ref ${name}, ${posted ? "" : "not "}posted: the server is asked, and its word stands`, s.w.sent("post_check").length === 1 && (posted || (name === "a 403" ? /Your account cannot make sales\./.test(t) : t.includes(EN.back))), t);
+      check(`ref ${name}, ${posted ? "" : "not "}posted: the server is asked, and its word stands`, s.w.sent("post_check").length === 1 && (posted || (name === "a 403" ? /Your account cannot make sales\./ : / the till does not know/.test(name) ? /Body must be JSON\./ : /Checked: this sale was not posted\. You can post it again\./).test(t)), t);
       check(`ref ${name}: the ticket is the stand-in's`, !posted || (await s.page.evaluate(() => S.lastPosted.ticket_id)) === lastTicket().ticket.ticket_id);
       await end(`ref ${name}, ${posted ? "" : "not "}posted`, s, posted ? 1 : 0);
     }
@@ -358,6 +359,31 @@ module.exports = async (run, browser) => {
     await receipt(s.page);
     check("ref told: and nothing is asked any more", s.w.sent("post_check").length === 1);
     await end("ref told", s, 2);
+  });
+  for (const how of ["asked", "refused"]) await run("ref not posted, then loaded again at once, " + how, async () => {
+    const s = await start({ mode: "live", plan: how === "asked" ? { post_once: "lost" } : {} });
+    if (how === "refused") mock.sellBehind("ZZ.00.30001");
+    await s.page.click("#post");
+    await back(s.page);
+    await s.page.reload();
+    await back(s.page);
+    check(`ref not posted, ${how}: loaded again, the sale is there and not posted`, (await s.page.evaluate(() => S.sale.lines.length + "/" + S.sale.payments.length)) === "1/1" && (await outcomeText(s.page)).includes(EN.back));
+    await s.page.clock.fastForward(3100);
+    check(`ref not posted, ${how}: then the copy goes`, (await attemptIn(s.page)) === null && (await s.page.evaluate(() => S.sale.lines.length)) === 1);
+    // posted again within the moment: the copy in the tab is the new press's, and the old timer leaves it alone
+    if (how === "asked") {
+      await s.page.click("#post");
+      await back(s.page);
+      s.w.plan.post_once = "hold";
+      await s.page.click("#post");
+      await s.page.waitForSelector("#post-outcome.sending");
+      const ref = s.w.sent("post_once").pop().ref;
+      await s.page.clock.fastForward(3100);
+      check("ref not posted: the next press keeps its own copy", (await attemptIn(s.page)).ref === ref);
+      await s.w.release();
+      await receipt(s.page);
+    }
+    await end("ref not posted, loaded again, " + how, s, how === "asked" ? 1 : 0);
   });
   await run("ref a new sale right after the receipt", async () => {
     const s = await start({ plan: { post_check: "lost" } });
@@ -492,7 +518,7 @@ module.exports = async (run, browser) => {
     s.w.plan.post_check = "pass";
     await s.page.evaluate(() => askPosted());
     const t = await settledText(s.page), word = from === "live" ? "Live" : "Training";
-    check(`ref ${from} to ${to}: not posted, kept for its own mode, not on this screen`, t.endsWith(`comes back when Till Manager signs in here while the till is in ${word}.`) && (await s.page.evaluate(() => S.sale.lines.length)) === 0, t);
+    check(`ref ${from} to ${to}: not posted, kept for its own mode, not on this screen`, t === `Checked: this sale was not posted. It is kept in this tab. When the till is in ${word} again, reload the page and it comes back.` && (await s.page.evaluate(() => S.sale.lines.length)) === 0, t);
     await s.page.reload();
     await s.page.waitForSelector("#screen-sale #q");
     check(`ref ${from} to ${to}: a sign-in in ${to} does not bring it up`, (await s.page.evaluate(() => S.sale.lines.length)) === 0 && (await refusedIn(s.page)).length === 1);
@@ -547,6 +573,7 @@ module.exports = async (run, browser) => {
     await login(s.page, "demo");
     await back(s.page);
     check("ref two of a 401: the older comes back, and it says another waits", /Another sale refused when the session ended is kept in this tab/.test(await outcomeText(s.page)) && (await refusedIn(s.page)).length === 1, await outcomeText(s.page));
+    await s.page.clock.fastForward(3100);                        // the first one has been seen
     await s.page.evaluate(() => { S.sale = newSale(); lockDown(); });
     await handedOver(s.page);
     await login(s.page, "demo");
@@ -626,6 +653,29 @@ module.exports = async (run, browser) => {
     await s.page.evaluate(() => { location.hash = "#/sale"; });
     check("ref in Tickets: and it stands on the sale screen too", /voided since/.test(await settledText(s.page)));
     await end("ref in Tickets", s, 1);
+  });
+  for (const what of ["posted", "not posted", "refused"]) await run("ref a void reason being typed when the answer comes, " + what, async () => {
+    const s = await start({ mode: "live", plan: { post_once: "hold", post_check: "lost" } });
+    await s.page.click("#post");
+    await s.page.waitForSelector("#post-outcome.sending");
+    if (what === "not posted") { await s.page.clock.fastForward(31000); await unsure(s.page); }
+    await s.page.evaluate(() => { location.hash = "#/tickets"; });
+    await s.page.click("#screen-tickets tr.tk-row");
+    await s.page.click("#void");
+    await s.page.fill("#void-reason", "Wrong card type");
+    const at = await s.page.evaluate(() => location.hash);
+    if (what === "refused") mock.sellBehind("ZZ.00.30001");
+    if (what === "not posted") { s.w.plan.post_check = "pass"; await s.page.evaluate(() => { askPosted(); }); } else await s.w.release();
+    await s.page.waitForFunction(() => document.querySelector("#toast").classList.contains("show"));
+    const t = norm(await s.page.textContent("#toast"));
+    check(`ref typing, ${what}: a notice says it, the reason stays`, (what === "posted" ? /The sale was posted: D-\d+\./ : /The sale was not posted\. It is back under New sale\./).test(t) &&
+      (await s.page.inputValue("#void-reason")) === "Wrong card type" && (await s.page.evaluate(() => location.hash)) === at && at.startsWith("#/ticket"), t);
+    await s.page.evaluate(() => { go("#/sale"); });
+    await settledText(s.page);
+    check(`ref typing, ${what}: the sale screen says it and holds ${what === "posted" ? "nothing" : "the sale"}`, (await s.page.evaluate(() => S.sale.lines.length)) === (what === "posted" ? 0 : 1));
+    if (what !== "posted") { await s.page.evaluate(() => { go("#/review"); }); await back(s.page); }
+    if (what === "not posted") await s.w.release();              // the first request arrives late: refused
+    await end("ref typing, " + what, s, what === "posted" ? 1 : 0);
   });
   await run("ref a resumed suspended sale", async () => {
     const s = await setup(browser, IPAD, { mode: "live", clock: true });
