@@ -106,7 +106,7 @@ async function switchMode(mode) {
     await loadDrafts();                // suspended sales are per mode
     renderAll();
     toast(tr(toLive ? "The till is Live." : "The till is in training."));
-  } catch (e) { if (e.status !== 401) toast(e.message); }
+  } catch (e) { if (e.status !== 401) toast(e.message, true); }
 }
 async function switchMainNo(main) {
   if ((main === "colibri") === colibriMain()) return;
@@ -122,7 +122,7 @@ async function switchMainNo(main) {
     await loadReference();
     renderAll();
     toast(tr(main === "colibri" ? "Colibri numbers are now the main ones." : "The till's numbers are now the main ones."));
-  } catch (e) { if (e.status !== 401) toast(e.message); }
+  } catch (e) { if (e.status !== 401) toast(e.message, true); }
 }
 async function clearTraining() {
   const yes = await kitConfirm({ title: tr("Clear every test sale?"), ok: tr("Clear them"), danger: true, lang: LANG,
@@ -132,5 +132,5 @@ async function clearTraining() {
     S.adminCleared = await api("clear_training");
     await loadDrafts();
     renderAll();
-  } catch (e) { if (e.status !== 401) toast(e.message); }
+  } catch (e) { if (e.status !== 401) toast(e.message, true); }
 }

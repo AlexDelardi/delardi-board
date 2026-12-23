@@ -295,12 +295,47 @@ function fmtTime(iso) {
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
-function toast(msg) {
+// A notice goes by itself after 3 seconds. An error (isErr) stays until it is closed (its button), until the next notice
+// takes its place, or until the page is locked.
+const TOAST_MS = 3000;
+function toast(msg, isErr) {
   const t = $("#toast");
-  t.textContent = msg;
+  t.replaceChildren(el("span", { class: "toast-text", text: msg }), ...(isErr ? [toastClose()] : []));
+  t.classList.toggle("err", !!isErr);
   t.classList.add("show");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove("show"), 4200);
+  if (!isErr) toast._t = setTimeout(hideToast, TOAST_MS);
+}
+function toastClose() {
+  let from = null;                                 // what had the focus before the button: it gets it back
+  return el("button", { type: "button", class: "toast-x", "aria-label": tr("Close"), onfocus: (e) => { from = e.relatedTarget; },
+    onclick: (e) => { const held = document.activeElement === e.currentTarget; hideToast(); if (held) kitLayerRefocus(from, from && from.id); } },
+    el("span", { "aria-hidden": "true", html: '<svg viewBox="0 0 20 20" width="20" height="20"><path d="m5 5 10 10M15 5 5 15"/></svg>' }));
+}
+function hideToast() {
+  const t = $("#toast"), x = $(".toast-x", t);
+  clearTimeout(toast._t);
+  t.classList.remove("show");
+  if (x) x.remove();                               // faded out, not taken out of the page: nothing in it may take the focus
+}
+/* The page of a screen (guideline v4): frames on white. The screens still drawn as one .sheet look like one frame.
+   screenBox(id, wide, ...kids) is the <section> of a screen: wide (true) takes the whole window, 24 px at each side;
+   otherwise at most 1040 px. frame(title, opts, ...kids) is one frame in it: opts = { id, class, level (the heading's
+   tag, h2), aside (what stands at the right of the heading) }; no title: no heading.
+   errorPanel(title, text, extra) stands across the top of a screen: what failed, why, and what follows from it or the way
+   on (extra: nodes under the text, or { id, class, kids }). It is an alert: say it once, when it appears. */
+function screenBox(id, wide, ...kids) {
+  return el("section", { class: "screen" + (wide ? " wide" : ""), id }, kids);
+}
+function frame(title, opts, ...kids) {
+  const o = opts || {}, h = blank(title) ? null : el(o.level || "h2", { class: "h2", text: title });
+  return el("section", { class: "frame" + (o.class ? " " + o.class : ""), id: o.id },
+    h && o.aside ? el("div", { class: "phead" }, h, el("div", { class: "aside" }, o.aside)) : h, kids);
+}
+function errorPanel(title, text, extra) {
+  const o = extra && !Array.isArray(extra) && !(extra instanceof Node) ? extra : { kids: extra };
+  return el("div", { class: "err-panel" + (o.class ? " " + o.class : ""), role: "alert", id: o.id },
+    el("p", { class: "err-h", text: title }), blank(text) ? null : el("p", { class: "err-t", text }), o.kids);
 }
 function sstore(key, val) {
   try {
@@ -636,6 +671,7 @@ function restoreSession() {
   // one toast: the kept sale, and a refused sale that waits behind it (takeRefused), so neither overwrites the other
   const said = [kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : "",
     S.refusedWaiting ? tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.") : ""].filter(Boolean);
+  const waits = S.refusedWaiting;
   S.refusedWaiting = false;
-  if (said.length) toast(said.join(" "));
+  if (said.length) toast(said.join(" "), waits);   // a sale that is not on screen: said until it is closed
 })();

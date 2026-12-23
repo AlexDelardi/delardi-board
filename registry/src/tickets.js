@@ -132,7 +132,7 @@ function renderTickets(main) {
     onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); clearTimeout(tkTimer); tkSet({ q: ev.target.value }); } } });
   const date = (id, label, key) => el("label", { class: "tk-date-f" }, el("span", { text: tr(label) }),
     el("input", { type: "date", id, value: f[key], onchange: (ev) => tkSet({ [key]: ev.target.value }) }));
-  main.append(el("section", { class: "sheet", id: "screen-tickets" },
+  main.append(el("section", { class: "sheet wide", id: "screen-tickets" },
     el("div", { class: "sheet-head" }, el("h1", { text: tr("Tickets") })),
     checkBand(),                                   // U1-1: the sale with unknown status being checked, and Back to it
     el("div", { class: "tk-filters" },
@@ -345,7 +345,7 @@ function drawTicket(wrap, doc, ui) {
             const fresh = await api("ticket", { ticket_id: t.ticket_id, lang: code });
             if (!wrap.isConnected) return;
             Object.assign(doc, fresh); redraw();
-          } catch (e) { if (e.status !== 401) toast(e.message); }
+          } catch (e) { if (e.status !== 401) toast(e.message, true); }
         }),
         el("button", { type: "button", class: "btn", onclick: () => window.print() }, tr("Print")))) : null,
   ].filter(Boolean));

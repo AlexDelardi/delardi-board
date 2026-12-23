@@ -87,7 +87,7 @@ async function suspendSale() {
     go("#/sale");
   } catch (e) {
     if (LIMIT_RE.test(e.raw || "")) openDrafts(tr("Five sales are already suspended. Resume or cancel one of them first."));
-    else if (e.status !== 401) toast(e.message);
+    else if (e.status !== 401) toast(e.message, true);
   } finally { suspending = false; }
 }
 // The client of a suspended sale in words: the name (with the Clients right), the reference, the new client or Walk-in.
@@ -137,7 +137,7 @@ function draftToSale(d) {
   return s;
 }
 async function resumeDraft(d, ask) {
-  if (draftHeld(d.draft_id) || S.attempt) { toast(tr("Part of a sale with unknown status: check Tickets first.")); return; }   // U1-1 point 6
+  if (draftHeld(d.draft_id) || S.attempt) { toast(tr("Part of a sale with unknown status: check Tickets first."), true); return; }   // U1-1 point 6
   const s = S.sale;
   if (ask && s.lines.length && s.draft_id !== d.draft_id) {
     const yes = await kitConfirm({ title: tr("Resume suspended sale #{n}?", { n: d.draft_id }), body: tr("The sale on screen will be cleared."), ok: tr("Resume"), lang: LANG });
@@ -154,7 +154,7 @@ async function resumeDraft(d, ask) {
   }
 }
 async function cancelDraft(d) {
-  if (draftHeld(d.draft_id)) { toast(tr("Part of a sale with unknown status: check Tickets first.")); return false; }   // kept with the case
+  if (draftHeld(d.draft_id)) { toast(tr("Part of a sale with unknown status: check Tickets first."), true); return false; }   // kept with the case
   const yes = await kitConfirm({ title: tr("Cancel suspended sale #{n}?", { n: d.draft_id }), body: tr("Its pieces are released and nothing of it is kept."),
     ok: tr("Cancel the suspended sale"), danger: true, lang: LANG });
   if (!yes) return false;
@@ -162,7 +162,7 @@ async function cancelDraft(d) {
     await api("cancel_draft", { draft_id: d.draft_id });
     if (S.sale.draft_id === d.draft_id) S.sale.draft_id = null;
     toast(tr("Suspended sale #{n} cancelled.", { n: d.draft_id }));
-  } catch (e) { if (e.status !== 401) toast(e.message); }
+  } catch (e) { if (e.status !== 401) toast(e.message, true); }
   await loadDrafts();
   return true;
 }

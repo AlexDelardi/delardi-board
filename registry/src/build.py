@@ -27,7 +27,7 @@ t = t.replace('/*__TOOL_CSS__*/', '\n'.join((HERE / 'css' / f).read_text(encodin
 # the tool list (ui/registry.json) goes in as ui/registry.js, after hub.js
 sys.path.insert(0, str(KIT))
 from inline_registry import registry_js
-MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/layer.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/season.js', 'sale.js', 'drafts.js', 'pay.js', 'outcome.js', 'outcome-view.js', 'crmshim.js', '../../crm/src/addclient.js', 'slot.js', 'client.js', 'tickets.js', 'admin.js']
+MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/layer.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/fold.js', '../../ui/season.js', 'sale.js', 'drafts.js', 'pay.js', 'outcome.js', 'outcome-view.js', 'crmshim.js', '../../crm/src/addclient.js', 'slot.js', 'client.js', 'tickets.js', 'admin.js']
 parts = []
 for m in MODULES:
     if m == '../../ui/registry.js':

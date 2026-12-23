@@ -121,7 +121,7 @@ function payBlocker() {
   return null;
 }
 function addPayment(method, card_type) {
-  if (S.sale.payments.length >= MAX_PAYMENTS) { toast(tr("At most {n} payments.", { n: MAX_PAYMENTS })); return; }
+  if (S.sale.payments.length >= MAX_PAYMENTS) { toast(tr("At most {n} payments.", { n: MAX_PAYMENTS }), true); return; }
   const rem = saleTotal() - paidTotal();
   S.sale.payments.push({ method, card_type: card_type || null, amount: rem > 0 ? rem : null });
   payMenuOpen = false;
@@ -348,7 +348,7 @@ function renderReview(main) {
   if (!s.lines.length) { go("#/sale"); return; }
   if (payBlocker()) { go("#/pay"); return; }
   const nc = s.new_client;
-  main.append(el("section", { class: "sheet", id: "screen-review" },
+  main.append(el("section", { class: "sheet wide", id: "screen-review" },
     el("div", { class: "sheet-head" }, el("h1", { text: tr("Review the sale") })),
     el("p", { class: "rv-note small", text: tr("Check everything. Posting cannot be undone here: a mistake needs a void.") }),
     S.mode === "training" ? el("p", { class: "tk-train-note", text: tr("Test sale: nothing real changes.") }) : null,

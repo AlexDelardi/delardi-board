@@ -47,11 +47,11 @@ module.exports = async (run, browser) => {
     check("tickets: the count and total line", /4 tickets/.test(sum) && /69 500 000/.test(sum), sum);
     const refund = norm(await page.textContent("#screen-tickets tr.tk-row:has(.tk-no:text-is('C-104230')) .tk-net"));
     check("tickets: a refund shows negative", refund === "-9 800 000", refund);
-    check("tickets: table with card header and tags", await page.evaluate(() => {
+    check("tickets: table with a filled mist header and tags", await page.evaluate(() => {
       const t = document.querySelector("#screen-tickets table.tbl");
       const th = t && t.querySelector("thead th");
       const sold = t && t.querySelector("tr.tk-row .tag.act");
-      return !!th && getComputedStyle(th).backgroundColor === "rgb(238, 241, 247)" && !!sold && /posted/i.test(sold.textContent);
+      return !!th && getComputedStyle(th).backgroundColor === "rgb(211, 220, 233)" && !!sold && /posted/i.test(sold.textContent);
     }));
     const d0 = norm(await page.textContent("#screen-tickets tr.tk-row >> nth=0 >> .tk-date"));
     check("tickets: dates read like 15 Nov 2026 14:05", /^\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d\d:\d\d$/.test(d0) && !/\d\.\d\d\.\d{4}/.test(d0), d0);

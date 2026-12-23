@@ -89,7 +89,7 @@ async function call(action, payload = {}) {
   if (!res.ok) {
     if (res.status === 401) {
       crmDrop();
-      toast(tr("The CRM session has ended. Lock the till and sign in again to search clients."));
+      toast(tr("The CRM session has ended. Lock the till and sign in again to search clients."), true);
       if (typeof closeClientPanel === "function") closeClientPanel();
       renderAll();
     }

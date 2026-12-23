@@ -165,13 +165,13 @@ function refusalBox() {
 function renderFrozen(main) {
   const a = S.attempt, mine = ownsAttempt(a);
   if (!mine && !S.rights.manage) {
-    main.append(el("section", { class: "sheet", id: "screen-review" },
+    main.append(el("section", { class: "sheet wide", id: "screen-review" },
       el("div", { class: "notice oc-notice", id: "unknown-notice", role: "status" },
         el("b", { text: tr("A sale by {name} has an unknown status.", { name: who(a.account) || "—" }) }), " ",
         tr("A new sale can start once someone with Manage the till has checked Tickets or handed it off."))));
     return;
   }
-  main.append(el("section", { class: "sheet", id: "screen-review" },
+  main.append(el("section", { class: "sheet wide", id: "screen-review" },
     el("div", { class: "sheet-head" }, el("h1", { text: mine ? tr("Review the sale") : tr("A sale by {name}", { name: who(a.account) }) })),
     el("p", { class: "rv-note small", text: mine ? tr("This sale was sent and cannot be changed until its outcome is known.")
       : tr("The sale as it was sent, read-only. It is not posted again from here.") }),

@@ -150,7 +150,7 @@ let setTotalSheet = null;
 const setTotalDirty = () => !S.locked && !!setTotalSheet && setTotalSheet.dirty();
 function openSetTotal() {
   const s = S.sale;
-  if (s.lines.some((l) => !(l.price_uzs > 0))) { toast(tr("This piece has no price in Inventory. It cannot be sold until it has one.")); return; }
+  if (s.lines.some((l) => !(l.price_uzs > 0))) { toast(tr("This piece has no price in Inventory. It cannot be sold until it has one."), true); return; }
   const sum = s.lines.reduce((a, l) => a + l.price_uzs, 0);
   const input = el("input", { type: "text", id: "set-total-in", inputmode: "numeric", autocomplete: "off", "aria-label": tr("Total to pay, so'm"),
     value: fmtUZS(saleTotal()), onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); apply(); } } });
@@ -232,7 +232,7 @@ async function runSearch(q) {
     renderSugg();
     return S.search.pieces;
   } catch (e) {
-    if (seq === searchSeq) { S.search.busy = false; if (e.status !== 401) toast(e.message); }
+    if (seq === searchSeq) { S.search.busy = false; if (e.status !== 401) toast(e.message, true); }
     return null;
   }
 }
@@ -271,7 +271,7 @@ function closeSugg() {
 }
 function addPiece(p, fromScan) {
   if (inSale(p)) { toast(tr("Already in this sale.")); return; }
-  if (S.sale.lines.length >= MAX_LINES) { toast(tr("A sale can hold at most {n} pieces.", { n: MAX_LINES })); return; }
+  if (S.sale.lines.length >= MAX_LINES) { toast(tr("A sale can hold at most {n} pieces.", { n: MAX_LINES }), true); return; }
   S.sale.lines.push({
     piece_id: p.piece_id, serial: p.serial, barcode: p.barcode, brand: p.brand, article: p.article,
     collection: p.collection, model_name: p.model_name, colour: p.colour, size: p.size,
@@ -491,7 +491,7 @@ function renderSale(main) {
     el("span", { class: "why", id: "sale-why", "aria-live": "polite", text: saleBlocker() || "" }),
     el("button", { type: "button", class: "btn primary big", id: "to-pay", disabled: saleReady() ? null : true,
       onclick: () => go("#/pay") }, tr("Payment →")));
-  main.append(el("section", { class: "sheet", id: "screen-sale" },
+  main.append(el("section", { class: "sheet wide", id: "screen-sale" },
     caseBand(),                                    // U1-1: handed-off sales with unknown status (Manage the till)
     lostLine(),                                    // U1-1: a kept sale that could not be read at boot
     el("div", { class: "sale-head" }, el("h1", { class: "title", text: tr("New sale") }),

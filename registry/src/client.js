@@ -104,8 +104,8 @@ async function openPurchaseTicket(line_id) {
     closeClientPanel();
     go("#/ticket/" + encodeURIComponent(r.ticket_id));
   } catch (e) {
-    if (e.status === 404) toast(tr("The ticket for this purchase is not in the till."));
-    else if (e.status !== 401) toast(e.message);
+    if (e.status === 404) toast(tr("The ticket for this purchase is not in the till."), true);
+    else if (e.status !== 401) toast(e.message, true);
   }
 }
 function clientCard(card) {
