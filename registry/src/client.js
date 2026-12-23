@@ -132,7 +132,7 @@ function clientCard(card) {
   const dates = card.important_dates || [];
   return el("div", { class: "client-card", id: "client-card" },
     el("div", { class: "cc-head" },
-      el("h3", { class: "cc-name" }, name, el("span", { class: "cid", text: " · " + id })),
+      el("h4", { class: "cc-name" }, name, el("span", { class: "cid", text: " · " + id })),
       crmLink(id)),
     el("div", { class: "cc-owner" }, el("span", { class: "k", text: tr("Owner") + ": " }), el("b", { text: blank(c.client_owner) ? "—" : who(c.client_owner) })),
     el("div", { class: "cc-facts" },
@@ -167,15 +167,13 @@ function crmLink(id) {
 function holdNewClient(force) {
   const e = S.add;
   if (!e || S.addBusy) return;
-  if (blank(e.name) || e.name.trim().length < 3) { S.addErr = tr("Write the client's name."); renderAddClient(); return; }
-  if (!blank(e.dobText) && !e.dob) { S.addErr = tr("Enter the date as dd.mm.yyyy, for example 14.03.1988."); renderAddClient(); return; }
-  if (!blank(e.phone) && String(e.phone).replace(/\D/g, "").length < 7) {
-    S.addErr = tr("Enter the phone number, for example +998 90 123 45 67."); renderAddClient(); return;
-  }
+  const bad = addCheck();
+  if (Object.keys(bad).length) { addShowBad(bad); return; }
   const nc = { name: e.name.trim(), phone: blank(e.phone) ? null : e.phone.trim(), gender: e.gender || null, dob: e.dob || null,
     dobText: e.dobText || "", owner: e.owner || null, how_met: e.how || null, note: blank(e.note) ? null : e.note.trim() };
   if (force === true || (S.sale.new_client && S.sale.new_client.force && S.sale.new_client.name === nc.name)) nc.force = true;
   const s = S.sale;
+  if (S.refusal && S.refusal.sale === s) S.refusal.clientTyped = true;       // what the server refused was the form before this
   s.new_client = nc; s.held_new = null; s.client_id = null; s.client_name = null; s.walk_in = false;
   closeAddClient(false, () => { closeClientPanel(); renderAll(); });
   toast(tr("New client on this sale: {n}. Saved in the CRM when the sale is posted.", { n: nc.name }));
@@ -188,7 +186,9 @@ function editNewClient() {
   if (!S.add) return;
   Object.assign(S.add, { name: nc.name || "", phone: nc.phone || "", gender: nc.gender || "", dobText: nc.dobText || "", dob: nc.dob || "",
     owner: nc.owner || S.add.owner, how: nc.how_met || "", note: nc.note || "" });
-  renderAddClient();
+  // the last post was refused for something in this form: it stands at its field
+  const last = S.refusal && S.refusal.sale === S.sale && !S.refusal.clientTyped ? addServerBad(S.refusal.text) : null;
+  if (last) addShowBad(last); else renderAddClient();
 }
 // The till's submit for the CRM's form (crm/src/addclient.js calls addSubmit by name), and the form's words for the till:
 // the button says the client goes on the sale, and the hint says when the record is saved.
@@ -247,7 +247,7 @@ function renderClientPanel() {
   if (cp.card) body.push(clientCard(cp.card));
   const box = el("section", { class: "panel cpbox", role: "dialog", "aria-modal": "true", "aria-labelledby": "cp-title" },
     el("div", { class: "cp-head" },
-      el("span", { id: "cp-title", class: "lbl", text: tr("Client for this sale") }),
+      el("h3", { id: "cp-title", text: tr("Client for this sale") }),
       el("button", { class: "btn subtle close", type: "button", id: "client-close", "aria-label": tr("Close"), onclick: closeClientPanel, text: "×" })),
     el("div", { class: "cp-body" },
       el("div", { class: "cp-search" }, q),

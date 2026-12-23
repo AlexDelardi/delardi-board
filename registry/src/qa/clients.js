@@ -148,6 +148,122 @@ module.exports = async (run, browser) => {
     check("add client: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
+  // Two letters are a name; what is wrong stands under its field; nothing typed is lost (wave 6, slice 6.4)
+  await run("new client errors", async () => {
+    for (const lang of ["en", "ru"]) for (const [w, h] of [[390, 844], [1024, 768]]) {
+      const at = `new client errors ${lang} ${w}: `, ru = lang === "ru";
+      const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { mode: "live" });
+      await page.evaluate((l) => setLang(l), lang);
+      await addLine(page, "2000000000031");
+      await openClientPanel(page);
+      await page.click("#new-client");
+      await page.waitForSelector("#add-name");
+      const look = () => page.evaluate(() => {
+        const box = document.querySelector("#addwrap .addbox").getBoundingClientRect(), head = document.querySelector("#addwrap .sheet-head").getBoundingClientRect();
+        const seen = (n) => { const r = n.getBoundingClientRect(); return r.top >= head.bottom - 1 && r.bottom <= Math.min(box.bottom, innerHeight) + 1; };
+        const f = (id) => { const n = document.getElementById("add-" + id), e = document.getElementById("add-" + id + "-err");
+          return { bad: n.getAttribute("aria-invalid") === "true", by: n.getAttribute("aria-describedby"), text: e ? e.textContent : null,
+            under: !!e && n.nextElementSibling === e, seen: seen(n) && (!e || seen(e)), value: n.value }; };
+        return { name: f("name"), phone: f("phone"), dob: f("dob"), at: document.activeElement.id, note: document.querySelector("#add-note").value, how: S.add.how, gender: S.add.gender };
+      });
+      const NAME = ru ? "Напишите имя: не меньше двух букв." : "Write at least two letters of the name.";
+      const send = () => page.click("#addwrap form button[type=submit]");
+      await page.fill("#add-phone", "+998 90 1");
+      await page.fill("#add-dob", "31.02.1990");
+      await page.fill("#add-note", "Zz note");
+      await page.check('#addwrap input[name="add-g"][value="F"]');
+      await page.check('#addwrap input[name="add-how"][value="Event"]');
+      await send();
+      let x = await look();
+      check(at + "each wrong field has its own message under it, marked and tied to it", [x.name, x.phone, x.dob].every((f) => f.bad && f.text && f.under) &&
+        x.name.by === "add-name-err" && x.phone.by === "add-phone-err" && x.dob.by === "add-dob-err" && x.name.text === NAME, JSON.stringify(x));
+      check(at + "the cursor is in the first wrong field, in sight with its message", x.at === "add-name" && x.name.seen, JSON.stringify(x));
+      check(at + "nothing typed is lost", x.phone.value === "+998 90 1" && x.dob.value === "31.02.1990" && x.note === "Zz note" && x.how === "Event" && x.gender === "F", JSON.stringify(x));
+      const no = [];
+      for (const bad of ["", "   ", "12", "123", "—", "Я.", "Я 5", "- -"]) {
+        await page.fill("#add-name", bad);
+        await send();
+        x = await look();
+        if (!(x.name.bad && x.name.text === NAME && x.at === "add-name" && x.name.value === bad)) no.push(bad);
+      }
+      check(at + "figures, a dash, one letter and a full stop are no name", no.length === 0, JSON.stringify(no));
+      const yes = await page.evaluate(() => ["Ян", "Li", "O'B", "Ў.Қ.", "李明", "Zz Ян Ли"].filter((n) => { S.add.name = n; return !!addCheck().name; }));
+      check(at + "two letters of any script are a name", yes.length === 0, JSON.stringify(yes));
+      await page.fill("#add-name", "Ян");
+      x = await look();
+      check(at + "typing it right takes the message away, the others stay, the cursor stays", !x.name.bad && !x.name.by && !x.name.text && x.phone.bad && x.dob.bad && x.at === "add-name", JSON.stringify(x));
+      await send();
+      x = await look();
+      check(at + "the next wrong field is next", x.at === "add-phone" && x.phone.seen && x.dob.bad, JSON.stringify(x));
+      await page.fill("#add-phone", "+998 90 321 00 11");
+      await send();
+      x = await look();
+      check(at + "then the date", x.at === "add-dob" && x.dob.seen && !x.phone.bad, JSON.stringify(x));
+      await page.fill("#add-dob", "28.02.1990");
+      await send();
+      await page.waitForSelector("#addwrap", { state: "detached" });
+      check(at + "«Ян» is on the sale with all that was typed", await page.evaluate(() => { const n = S.sale.new_client; return n.name === "Ян" && n.dob === "1990-02-28" && n.gender === "F" && n.how_met === "Event" && n.note === "Zz note"; }));
+      check(at + "no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+  });
+
+  // «Ян» through the whole way: held, suspended, resumed, posted; in training and live
+  await run("two letters all the way", async () => {
+    for (const mode of ["training", "live"]) {
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode });
+      await page.evaluate(() => setLang("ru"));
+      await addLine(page, "2000000000031");
+      await holdNew(page, "Ян");
+      await page.selectOption("#seller", "Zz Rep A.");
+      await page.click("#suspend");
+      await page.waitForSelector("#lines .empty");
+      await page.click("#suspended");
+      await page.waitForSelector(".draft-resume");
+      check(`two letters ${mode}: the suspended sale names «Ян»`, /Ян/.test(await page.textContent("#drafts .draft-client")));
+      await page.click(".draft-resume");
+      await page.waitForSelector(".resumed");
+      await toPay(page, { walkIn: false });
+      await addPay(page, "cash", "31 500 000");
+      await post(page);
+      await page.waitForSelector("#screen-receipt .receipt");
+      const sent = mock.state.calls.filter((c) => c.action === "post").pop();
+      check(`two letters ${mode}: posted with «Ян»`, sent.sale.new_client.name === "Ян" && sent.sale.draft_id > 0 && mock.crm.made.length === (mode === "live" ? 1 : 0), JSON.stringify(sent.sale));
+      check(`two letters ${mode}: no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+  });
+
+  // What the server refused in the form is at its field when the form is opened again
+  await run("new client refused", async () => {
+    const { ctx, page } = await setup(browser, { width: 1024, height: 768 }, { mode: "live" });
+    await addLine(page, "2000000000031");
+    await holdNew(page, "Zz Refused One", "+998 90 555 66 77");
+    await page.evaluate(() => { S.sale.new_client.name = "123"; });           // a form held before the rule of two letters
+    await toPay(page, { walkIn: false });
+    await addPay(page, "cash", "31 500 000");
+    await post(page);
+    await page.waitForSelector("#post-outcome.refused");
+    check("new client refused: the server's own sentence is a known refusal, the sale is back", await page.evaluate(() => !S.attempt && S.refusal.text === "Write the client's name." && S.sale.new_client.name === "123"));
+    await page.evaluate(() => go("#/sale"));
+    await page.waitForSelector("#edit-new-client");
+    await page.click("#edit-new-client");
+    await page.waitForSelector("#add-name-err");
+    check("new client refused: the form opens with it at the name, the cursor there, the rest as typed", await page.evaluate(() => document.activeElement.id === "add-name" &&
+      document.querySelector("#add-name").getAttribute("aria-invalid") === "true" && document.querySelector("#add-phone").value === "+998 90 555 66 77" &&
+      document.querySelector("#add-name-err").textContent === "Write at least two letters of the name."));
+    const map = await page.evaluate(() => [["That is not a phone number.", "phone"], ["That date of birth is outside the plausible range.", "dob"], ["Choose a current sales rep or the shared list.", "owner"], ["choose a seller", null]]
+      .filter(([t, f]) => { const b = addServerBad(t); return (b ? Object.keys(b)[0] : null) !== f; }));
+    check("new client refused: phone, date and owner go to their fields, the rest to none", map.length === 0, JSON.stringify(map));
+    await page.fill("#add-name", "Li");
+    await page.click("#addwrap form button[type=submit]");
+    await page.waitForSelector("#addwrap", { state: "detached" });
+    await page.click("#edit-new-client");
+    await page.waitForSelector("#add-name");
+    check("new client refused: put right, it is not said again", !(await page.$("#addwrap .form-err")));
+    await ctx.close();
+  });
+
   await run("new client on post", async () => {
     let { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { mode: "live" });
     await addLine(page, "2000000000031");

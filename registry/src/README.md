@@ -26,7 +26,7 @@ python3 build.py        # writes ../index.html
 | `crmshim.js` | the CRM session (crm-api `unlock` with the same passcode) and the free names `crm/src/addclient.js` needs | – | `qa/clients.js` |
 | `../../crm/src/addclient.js` | the CRM's own add-client form, **unchanged** | `css/panels.css` | `qa/clients.js` |
 | `slot.js` | the client on the sale: the slot on the sale and the payment | `css/sale.css` | `qa/clients.js` |
-| `client.js` | the search and the client panel, the new client held with the sale | `css/panels.css` | `qa/clients.js` |
+| `client.js` | the search and the client panel, the new client held with the sale (its checks are the form's own, `addCheck`: a name of two letters, each error under its field; what the server refused at Post stands at its field when the form is opened again) | `css/panels.css` | `qa/clients.js` |
 | `tickets.js` | the ticket list, one ticket, its receipt, and void | `css/tickets.css` | `qa/tickets.js` |
 | `admin.js` | `#/admin`: Training / Live, the go-live date, clearing test sales | `css/admin.css` | `qa/admin.js` |
 

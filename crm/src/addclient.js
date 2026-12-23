@@ -9,6 +9,9 @@
      says whose record it is and offers to open it instead of making a second.
    - The server checks again, by number and by name, and refuses unless the
      page says plainly that this is a different person.
+   - What is wrong stands under its own field, and the cursor goes into the
+     first one. The name needs two letters of any script («Ян», "Li"), as in
+     the database (crm_client_add).
    - A record added here is a prospect with a PRS reference until a first
      purchase is recorded. (The clean-up that used to follow was retired on
      24 Nov 2026.)
@@ -36,6 +39,7 @@ Object.assign(RU, {
   "Gender must be M or F.": "Пол — М или Ж.",
   "Keep how you met under 80 characters.": "«Как познакомились» — не длиннее 80 символов.",
   "That is not a date.": "Это не дата.",
+  "Write at least two letters of the name.": "Напишите имя: не меньше двух букв.",
   "Give the date of birth as YYYY-MM-DD.": "Дата рождения — в формате ГГГГ-ММ-ДД.",
   "Already on file": "Уже есть в базе",
   "Open {id}": "Открыть {id}",
@@ -53,14 +57,15 @@ Object.assign(RU, {
 /* ------------------------------------------------------------- the choices */
 const HOW_MET = [["Walk-in", "Walk-in"], ["Referral", "Referral"], ["Instagram", "Instagram"],
   ["Telegram", "Telegram"], ["Event", "Event"], ["Other", "Other"]];
-Object.assign(S, { add: null, addBusy: false, addErr: null, addDup: null, addLook: 0 });
+// addErr: what went wrong with the form as a whole; addBad: { field: what is wrong in it }, in English.
+Object.assign(S, { add: null, addBusy: false, addErr: null, addBad: {}, addDup: null, addLook: 0 });
 const canAdd = () => canEdit();
 
 function openAddClient() {
   if (!canAdd() || S.add) return;
   const mine = S.ref && S.ref.my_rep;
   S.add = { name: "", phone: "", gender: "", dobText: "", dob: "", owner: mine || SHARED, ownerWas: mine || SHARED, how: "", note: "", force: false };
-  S.addErr = null; S.addDup = null;
+  S.addErr = null; S.addBad = {}; S.addDup = null;
   pushOverlay("add");
   renderAddClient();
   const f = $("#add-name");
@@ -70,7 +75,7 @@ function openAddClient() {
 function closeAddAsk(then) { askThen(() => closeAddClient(false, then)); }
 function closeAddClient(fromHistory, then) {
   if (!S.add) { if (then) then(); return; }
-  S.add = null; S.addErr = null; S.addDup = null; S.addBusy = false;
+  S.add = null; S.addErr = null; S.addBad = {}; S.addDup = null; S.addBusy = false;
   const host = $("#addwrap");
   if (host) host.remove();
   if (!fromHistory) popOverlay("add", then); else if (then) then();
@@ -104,15 +109,60 @@ function addOwnerOptions() {
   out.push([SHARED, tr(SHARED)]);
   return out;
 }
+/* ------------------------------------------------------ what is wrong, and where */
+const ADD_NAME = "Write at least two letters of the name.";
+const ADD_FIELDS = ["name", "phone", "dob", "owner"];     // in the form's order; each one's control is #add-<field>
+// What the form itself sees is wrong: { field: sentence }, empty when it may be sent.
+function addCheck() {
+  const e = S.add, bad = {};
+  if (!/\p{L}[^]*\p{L}/u.test(String(e.name || ""))) bad.name = ADD_NAME;
+  if (!blank(e.phone) && String(e.phone).replace(/\D/g, "").length < 7) bad.phone = "Enter the phone number, for example +998 90 123 45 67.";
+  if (!blank(e.dobText) && !e.dob) bad.dob = "Enter the date as dd.mm.yyyy, for example 14.03.1988.";
+  return bad;
+}
+// A refusal of the server's (as it sent it) that is about one field: { field: sentence }, or null when it is about none.
+const ADD_SERVER = { name: /^(Write the client's|Keep the) name/, phone: /phone number/, dob: /not a date|date of birth/, owner: /current sales rep or/ };
+function addServerBad(raw) {
+  const f = ADD_FIELDS.find((x) => ADD_SERVER[x].test(raw || ""));
+  return f ? { [f]: /^Write/.test(raw) ? ADD_NAME : raw } : null;
+}
+// The form again with what is wrong: the cursor in the first field that is (nothing typed is touched), or on the message
+// when it is about no field, and that place in sight.
+function addShowBad(bad, err) {
+  S.addBad = bad || {}; S.addErr = err || null;
+  renderAddClient();
+  const field = ADD_FIELDS.find((f) => S.addBad[f]);
+  const n = $(field ? "#add-" + field : "#add-err");
+  if (!n) return;
+  n.focus({ preventScroll: true });
+  if (field) n.scrollIntoView({ block: "center" });
+  else { const box = n.closest(".addbox"); box.scrollTop = box.scrollHeight; }      // the message and the buttons that answer it are the form's end
+}
+// Typing puts a field right: its message goes at once, without the form being drawn again under the cursor.
+function addTidy(field) {
+  if (!S.addBad[field] || addCheck()[field]) return;
+  delete S.addBad[field];
+  const n = $("#add-" + field);
+  n.nextElementSibling.remove();
+  n.removeAttribute("aria-invalid");
+  n.removeAttribute("aria-describedby");
+}
+// A field and, under it, what is wrong in it.
+function addField(field, n) {
+  const id = "add-" + field;
+  n.id = id;
+  if (!S.addBad[field]) return [n];
+  n.setAttribute("aria-invalid", "true");
+  n.setAttribute("aria-describedby", id + "-err");
+  return [n, el("p", { class: "form-err", id: id + "-err", text: tr(S.addBad[field]) })];
+}
+
 async function addSubmit(force) {
   const e = S.add;
   if (!e || S.addBusy) return;
-  if (blank(e.name) || e.name.trim().length < 3) { S.addErr = tr("Write the client's name."); renderAddClient(); return; }
-  if (!blank(e.dobText) && !e.dob) { S.addErr = tr("Enter the date as dd.mm.yyyy, for example 14.03.1988."); renderAddClient(); return; }
-  if (!blank(e.phone) && String(e.phone).replace(/\D/g, "").length < 7) {
-    S.addErr = tr("Enter the phone number, for example +998 90 123 45 67."); renderAddClient(); return;
-  }
-  S.addBusy = true; S.addErr = null;
+  const bad = addCheck();
+  if (Object.keys(bad).length) { addShowBad(bad); return; }
+  S.addBusy = true; S.addErr = null; S.addBad = {};
   renderAddClient();
   try {
     const data = await call("client_add", {
@@ -130,12 +180,13 @@ async function addSubmit(force) {
     });
     toast(tr("Client added. Fill in the rest on the card."));
   } catch (x) {
+    if (S.add !== e) return;                         // locked meanwhile: the form is gone
     S.addBusy = false;
-    S.addErr = x.message;
     // The server says which records already hold this number or name.
     const refs = String(x.message || "").match(/\b(?:DLD|PRS)-\d{3,4}\b/g);
     S.add.onFile = refs && refs.length ? refs : null;
-    renderAddClient();
+    const about = refs ? null : addServerBad(x.raw);
+    addShowBad(about, about ? null : refs ? tr("Already on file") + ": " + refs.join(", ") : x.message);
   }
 }
 function renderAddClient() {
@@ -146,11 +197,12 @@ function renderAddClient() {
     document.body.appendChild(host);
   }
   const e = S.add;
-  const keep = $("#add-name") === document.activeElement ? "add-name" : $("#add-phone") === document.activeElement ? "add-phone"
-    : $("#add-note") === document.activeElement ? "add-note" : $("#add-dob") === document.activeElement ? "add-dob" : null;
-  const pos = keep ? ($("#" + keep).selectionStart ?? null) : null;
+  const at = document.activeElement;
+  const keep = !host.contains(at) ? null : at.id ? "#" + CSS.escape(at.id) : at.type === "radio" ? `[name="${at.name}"][value="${at.value}"]` : null;
+  const pos = keep && at.tagName === "INPUT" ? at.selectionStart : null;
+  const was = host.querySelector(".addbox"), down = was ? was.scrollTop : 0;
   host.innerHTML = "";
-  const owner = el("select", { id: "add-owner", onchange: (ev) => { e.owner = ev.target.value; } },
+  const owner = el("select", { onchange: (ev) => { e.owner = ev.target.value; addTidy("owner"); } },
     addOwnerOptions().map(([v, t]) => el("option", { value: v, text: t })));
   owner.value = e.owner;
   const dup = [];
@@ -171,23 +223,23 @@ function renderAddClient() {
     ]),
     el("form", { class: "editor add-form", onsubmit: (ev) => { ev.preventDefault(); addSubmit(false); } }, [
       el("label", { for: "add-name", class: "lbl", text: tr("Name") }),
-      el("input", { type: "text", id: "add-name", maxlength: "120", value: e.name, autocomplete: "off",
+      ...addField("name", el("input", { type: "text", maxlength: "120", value: e.name, autocomplete: "off",
         placeholder: tr("Surname, name and patronymic as the client gives it"),
-        oninput: (ev) => { e.name = ev.target.value; } }),
+        oninput: (ev) => { e.name = ev.target.value; addTidy("name"); } })),
       el("label", { for: "add-phone", class: "lbl", text: tr("Phone number") }),
-      el("input", { type: "tel", id: "add-phone", inputmode: "tel", maxlength: "24", value: e.phone, autocomplete: "off",
+      ...addField("phone", el("input", { type: "tel", inputmode: "tel", maxlength: "24", value: e.phone, autocomplete: "off",
         placeholder: "+998 90 123 45 67",
-        oninput: (ev) => { e.phone = ev.target.value; clearTimeout(addTimer); addTimer = setTimeout(addLookup, 450); } }),
+        oninput: (ev) => { e.phone = ev.target.value; addTidy("phone"); clearTimeout(addTimer); addTimer = setTimeout(addLookup, 450); } })),
       ...dup,
       el("fieldset", { class: "opt-grid" }, [el("legend", { text: tr("Who they are") }),
         radio("add-g", "F", e.gender === "F", tr("Female"), (v) => { e.gender = v; }),
         radio("add-g", "M", e.gender === "M", tr("Male"), (v) => { e.gender = v; })]),
       el("label", { for: "add-dob", class: "lbl", text: tr("Date of birth") }),
-      el("input", { type: "text", id: "add-dob", inputmode: "numeric", autocomplete: "off", maxlength: "10",
+      ...addField("dob", el("input", { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: "10",
         placeholder: tr("dd.mm.yyyy"), value: e.dobText,
         oninput: (ev) => { const t = maskDmy(ev.target.value); if (t !== ev.target.value) ev.target.value = t;
-          e.dobText = t; e.dob = dmyToIso(t) || ""; } }),
-      el("label", { for: "add-owner", class: "lbl", text: tr("Owner") }), owner,
+          e.dobText = t; e.dob = dmyToIso(t) || ""; addTidy("dob"); } })),
+      el("label", { for: "add-owner", class: "lbl", text: tr("Owner") }), ...addField("owner", owner),
       el("fieldset", { class: "opt-grid" }, [el("legend", { text: tr("How we met") }),
         ...HOW_MET.map(([v, l]) => radio("add-how", v, e.how === v, tr(l), (x) => { e.how = x; }))]),
       el("label", { for: "add-note", class: "lbl", text: tr("Note (optional)") }),
@@ -195,7 +247,7 @@ function renderAddClient() {
         placeholder: tr("E.g. came in with a friend, looking for a gift"),
         oninput: (ev) => { e.note = ev.target.value; } }),
       el("p", { class: "hint", text: tr("A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.") }),
-      S.addErr ? el("p", { class: "form-err", role: "alert", text: S.addErr }) : null,
+      S.addErr ? el("p", { class: "form-err", id: "add-err", role: "alert", tabindex: "-1", text: S.addErr }) : null,
       e.onFile ? el("div", { class: "actions" }, [
         ...e.onFile.map((id) => el("button", { type: "button", class: "btn sm subtle", "data-open": id,
           onclick: () => closeAddAsk(() => openCard(id)), text: tr("Open {id}", { id }) })),
@@ -203,7 +255,7 @@ function renderAddClient() {
           onclick: () => addSubmit(true), text: tr("This is a different person — add anyway") }),
       ]) : null,
       el("div", { class: "form-actions" }, [
-        el("button", { class: "btn primary", type: "submit", disabled: S.addBusy ? true : null,
+        el("button", { class: "btn primary", id: "add-ok", type: "submit", disabled: S.addBusy ? true : null,
           text: S.addBusy ? tr("Saving…") : tr("Add client") }),
         el("button", { class: "btn subtle", type: "button", disabled: S.addBusy ? true : null,
           onclick: () => closeAddClient(), text: tr("Cancel") }),
@@ -211,7 +263,9 @@ function renderAddClient() {
     ]),
   ]);
   host.append(el("div", { class: "add-scrim", onclick: () => { if (!S.addBusy) closeAddAsk(); } }), box);
-  if (keep) { const n = $("#" + keep); if (n) { n.focus(); if (pos !== null) { try { n.setSelectionRange(pos, pos); } catch (x) { /* ignore */ } } } }
+  box.scrollTop = down;
+  const again = keep && host.querySelector(keep);
+  if (again) { again.focus({ preventScroll: true }); if (pos !== null) { try { again.setSelectionRange(pos, pos); } catch (x) { /* ignore */ } } }
 }
 // Escape closes the form before anything else on the page sees the key.
 document.addEventListener("keydown", (e) => {
