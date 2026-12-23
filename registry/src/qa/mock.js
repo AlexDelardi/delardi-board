@@ -256,7 +256,7 @@ function post(sale, actor, rights) {
   let newId = null, clientRaw = null;
   if (nc) {
     const name = nc.name.trim();
-    if (name.length < 3) return err(409, "Write the client's name.");
+    if (!/\p{L}[^]*\p{L}/u.test(name)) return err(409, "Write the client's name.");
     const digits = String(nc.phone || "").replace(/\D/g, "");
     if (nc.phone && digits.length < 7) return err(409, "That is not a phone number.");
     if (!nc.force) {
@@ -619,7 +619,7 @@ function crmHandle(body) {
   if (a === "client_add") {
     if (!u.can_edit) return err(403, "Your account can view client records but not change them.");
     const name = String(body.name || "").trim();
-    if (name.length < 3) return err(400, "Write the client's name.");
+    if (!/\p{L}[^]*\p{L}/u.test(name)) return err(400, "Write the client's name.");
     if (!body.force) {
       const key = (x) => String(x || "").toLowerCase().split(/\s+/).sort().join(" ");
       const hits = crm.clients.filter((c) => key(crmDisplay(c)) === key(name)).map((c) => c.client_id);

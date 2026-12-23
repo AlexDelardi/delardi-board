@@ -2,7 +2,7 @@
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
 and the ones gone live since the baseline was last refreshed. Right now one waits for its go-live:
-`20270102_cat_held_01_counts.sql` ("Catalogue: held pieces", the last section below). The sections before it
+`20270103_crm_two_letter_names.sql` ("Clients: a name of two letters", the last section below). The sections before it
 describe migrations that are live and in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
@@ -426,3 +426,17 @@ Sold out filter.
 Tests: `db/tests/cat_t7_held.sql` (counts, tags, lists and options through every state, a move, a delete, a hidden
 design, Training, a Catalogue load, the step twice, the rollback twice), `qa/catalogue-held.cjs` (the service),
 `catalogue/src/qa/test.js` (the words).
+
+## Clients: a name of two letters (wave 6, slice 6.4)
+
+`20270103_crm_two_letter_names.sql`, **not live yet**. `crm_client_add` (the CRM's "Add a client", and a new client of a
+till sale when it is posted) wanted three characters: it refused «Ян» and "Li" and took "123". Now a name needs two
+letters of any script; figures and signs are not letters. One function changes, by one condition. Its sentence stays
+"Write the client's name.", word for word, because the till knows a refusal by its sentence. No row is touched: records
+on file keep their names, and a suspended sale keeps the form it holds and posts as before; only one that holds figures
+for a name (three characters without two letters) is refused at Post, with that sentence, until the name is put right.
+
+The step first checks that the database tells letters of any script from signs, and stops with nothing changed if not.
+Test: `db/tests/crm_t5_two_letter_names.sql`. Undo: `db/rollback/crm_two_letter_names_rollback.sql`, after the pages of
+before are back. Go-live: this step, the drift check and its record, then the merge (the other way round, «Ян» would be
+refused at Post). The older pages work with the new function. No service is deployed.

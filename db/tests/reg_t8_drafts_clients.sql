@@ -175,7 +175,7 @@ begin
             || jsonb_build_object('new_client', nc), 'Zz Poster'), 'Your account cannot add clients.');
   -- the CRM's own checks, with its sentences
   perform pg_temp.t8_refused(format('select pos_post_sale(%L::jsonb, %L)', pg_temp.t8_sale(p[2], 2000000)
-            || jsonb_build_object('new_client', jsonb_build_object('name', 'Zz')), 'Zz Clerk'), 'Write the client''s name.');
+            || jsonb_build_object('new_client', jsonb_build_object('name', 'Z.')), 'Zz Clerk'), 'Write the client''s name.');
   perform pg_temp.t8_refused(format('select pos_post_sale(%L::jsonb, %L)', pg_temp.t8_sale(p[2], 2000000)
             || jsonb_build_object('new_client', jsonb_build_object('name', '   ')), 'Zz Clerk'), 'Write the client''s name.');
   perform pg_temp.t8_refused(format('select pos_post_sale(%L::jsonb, %L)', pg_temp.t8_sale(p[2], 2000000)
