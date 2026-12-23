@@ -47,7 +47,7 @@ const RU = {
   "Your account cannot void sales.": "Ваша учётная запись не может аннулировать продажи.",
   "Your account cannot manage the till.": "Ваша учётная запись не может управлять кассой.",
   "Your account cannot attach clients — use Walk-in.": "Ваша учётная запись не может указывать клиента — выберите «Без карты клиента».",
-  "the till was switched to live — reload": "Касса переключена в рабочий режим — страница обновлена, проверьте продажу.",
+  "the till was switched to live — reload": "Касса переключена в боевой режим — страница обновлена, проверьте продажу.",
   "the till was switched to training — reload": "Касса переключена в режим обучения — страница обновлена, проверьте продажу.",
   "Reload the page: it did not say which mode it shows.": "Обновите страницу: она не сообщила, в каком режиме работает.",
   "No sale with that reference.": "Продажи с таким номером нет.",
@@ -142,7 +142,7 @@ Object.assign(RU, {
   "That is not a valid client reference.": "Это не номер клиента.",
   "No record with that reference.": "Записи с таким номером нет.",
 });
-const BAD_REQUEST_RU = "Касса отправила неверные данные{1}. Обновите страницу и попробуйте ещё раз.";
+const BAD_REQUEST_RU = "Касса отправила неверные данные{1}. Сообщите администратору.";
 // what a request holds, by the service's own name for it (only the ones a person knows by a word)
 const SENT_WORDS = { price_uzs: "цена", discount_pct: "скидка", net_uzs: "сумма строки", amount: "сумма платежа", payments: "оплата", "a payment": "оплата",
   sale: "продажа", "a line": "строка продажи", walk_in: "клиент", new_client: "новый клиент", from: "дата", to: "дата", page: "страница списка", source: "источник",

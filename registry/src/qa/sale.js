@@ -508,9 +508,18 @@ module.exports = async (run, browser) => {
         await page.evaluate(() => scrollTo(0, 0));
         await page.click(D1);
         await page.keyboard.type("20");
+        if (w < 600) {   // a phone: the page never leaves the field being typed in; the box comes once the typing is over
+          const y0 = await page.evaluate(() => scrollY);
+          check(L + "three pieces: the discount field stays in sight while it is typed in", !(await inSight(page, D1)), await inSight(page, D1));
+          await page.keyboard.type(".5"); await page.waitForTimeout(80);
+          check(L + "three pieces: typing on moves nothing", (await page.evaluate(() => scrollY)) === y0 && (await valOf(page, D1)) === "20.5");
+          await page.keyboard.press("Backspace"); await page.keyboard.press("Backspace");
+          check(L + "three pieces: the focus stays in the field", await page.$eval(D1, (n) => n === document.activeElement && n.value === "20"));
+          await page.$eval(D1, (n) => n.blur()); await page.waitForTimeout(320);
+        }
         const s3 = await inSight(page, "#discount-reason");
         check(L + "three pieces, the discount on the first: the box is in sight", !s3, s3);
-        check(L + "three pieces: the focus stays in the discount field", await page.$eval(D1, (n) => n === document.activeElement && n.value === "20"));
+        if (w >= 600) check(L + "three pieces: the focus stays in the discount field", await page.$eval(D1, (n) => n === document.activeElement && n.value === "20"));
         if (w >= 600) check(L + "three pieces: the discount field is still in sight", !(await inSight(page, D1)), await inSight(page, D1));
         // the bar never covers it, wherever the page is scrolled to (on a phone the bar is not pinned and scrolls with it)
         if (w >= 600) {

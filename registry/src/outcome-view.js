@@ -155,7 +155,7 @@ function refusalBox() {
   if (!r || r.sale !== S.sale) return null;
   return el("div", { class: "outcome refused", id: "post-outcome", role: "alert" },
     el("span", { class: "lbl", text: tr("Not posted") }),
-    el("p", { class: "oc-main", text: serverText(r.text) }),
+    el("p", { class: "oc-main", text: [serverText(r.text), r.more ? tr(r.more) : ""].filter(Boolean).join(" ") }),
     r.stored === false ? null : el("p", { class: "small", text: tr("This attempt was not posted. The sale can be changed and posted again.") }));
 }
 

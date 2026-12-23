@@ -25,7 +25,7 @@ a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
 .tk-date span { white-space: nowrap; }
 /* as a table every name wraps inside its column, so the list is never wider than its box and the net is whole */
 @media (min-width: 901px) {
-  .tk-list td.tk-items, .tk-list td.tk-client, .tk-list td.tk-seller { overflow-wrap: anywhere; }
+  .tk-list td.tk-items, .tk-list td.tk-client, .tk-list td.tk-seller, .tk-no2 { overflow-wrap: anywhere; }
   .tk-list thead th { padding-left: 8px; padding-right: 8px; }          /* over the text of its column */
   .tk-list thead th:first-child { padding-left: 24px; }
   .tk-list thead th:last-child { padding-right: 24px; }

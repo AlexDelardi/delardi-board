@@ -712,7 +712,7 @@ a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
 .tk-date, .tk-seller, .tk-src { color: var(--slate); }
 .tk-date span { white-space: nowrap; }
 @media (min-width: 901px) {
-  .tk-list td.tk-items, .tk-list td.tk-client, .tk-list td.tk-seller { overflow-wrap: anywhere; }
+  .tk-list td.tk-items, .tk-list td.tk-client, .tk-list td.tk-seller, .tk-no2 { overflow-wrap: anywhere; }
   .tk-list thead th { padding-left: 8px; padding-right: 8px; }
   .tk-list thead th:first-child { padding-left: 24px; }
   .tk-list thead th:last-child { padding-right: 24px; }
@@ -912,7 +912,7 @@ const RU = {
   "Your account cannot void sales.": "Ваша учётная запись не может аннулировать продажи.",
   "Your account cannot manage the till.": "Ваша учётная запись не может управлять кассой.",
   "Your account cannot attach clients — use Walk-in.": "Ваша учётная запись не может указывать клиента — выберите «Без карты клиента».",
-  "the till was switched to live — reload": "Касса переключена в рабочий режим — страница обновлена, проверьте продажу.",
+  "the till was switched to live — reload": "Касса переключена в боевой режим — страница обновлена, проверьте продажу.",
   "the till was switched to training — reload": "Касса переключена в режим обучения — страница обновлена, проверьте продажу.",
   "Reload the page: it did not say which mode it shows.": "Обновите страницу: она не сообщила, в каком режиме работает.",
   "No sale with that reference.": "Продажи с таким номером нет.",
@@ -997,7 +997,7 @@ Object.assign(RU, {
   "That is not a valid client reference.": "Это не номер клиента.",
   "No record with that reference.": "Записи с таким номером нет.",
 });
-const BAD_REQUEST_RU = "Касса отправила неверные данные{1}. Обновите страницу и попробуйте ещё раз.";
+const BAD_REQUEST_RU = "Касса отправила неверные данные{1}. Сообщите администратору.";
 const SENT_WORDS = { price_uzs: "цена", discount_pct: "скидка", net_uzs: "сумма строки", amount: "сумма платежа", payments: "оплата", "a payment": "оплата",
   sale: "продажа", "a line": "строка продажи", walk_in: "клиент", new_client: "новый клиент", from: "дата", to: "дата", page: "страница списка", source: "источник",
   status: "статус", mode: "режим кассы", expect_mode: "режим кассы", "main number": "основная нумерация",
@@ -3400,12 +3400,21 @@ function reasonInSight() {
     const field = document.activeElement;
     if (field && field.closest("#lines .line")) pageUpTo(field, foot.getBoundingClientRect().top);
   } else setTimeout(() => {
-    const rb = $("#reason-box"), vv = window.visualViewport;
-    if (rb && !rb.hidden) pageUpTo(rb, vv ? vv.offsetTop + vv.height : window.innerHeight);
+    const field = document.activeElement && document.activeElement.closest("#lines .line") ? document.activeElement : null;
+    const toBox = () => {
+      const rb = $("#reason-box"), vv = window.visualViewport;
+      if (!rb || rb.hidden) return;
+      const end = vv ? vv.offsetTop + vv.height : window.innerHeight, now = document.activeElement;
+      if (now && now === field && rb.getBoundingClientRect().bottom - field.getBoundingClientRect().top > end - headEnd() - 16) return;
+      pageUpTo(rb, end);
+    };
+    toBox();
+    if (field) field.addEventListener("blur", () => setTimeout(() => { if (!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "")) toBox(); }, 250), { once: true });
   }, 0);
 }
+const headEnd = () => { const h = $("#app > .top"); return Math.max(0, h ? h.getBoundingClientRect().bottom : 0); };
 function pageUpTo(n, end) {
-  const r = n.getBoundingClientRect(), head = $("#app > .top"), top = Math.max(0, head ? head.getBoundingClientRect().bottom : 0);
+  const r = n.getBoundingClientRect(), top = headEnd();
   if (r.bottom > end - 8) window.scrollBy(0, Math.min(r.bottom - end + 8, r.top - top - 8));
 }
 const REASON_ABOVE = 10, ADMIN_ABOVE = 40, MAX_REASON = 500;
@@ -4304,9 +4313,9 @@ function takeRefused() {
   sstore(KEPT_KEY, null);
   S.sale = s;
   S.lastPct = k.lastPct === undefined ? null : k.lastPct;
-  const text = [k.text ? String(k.text) : "",
-    more ? tr("Another sale refused when the session ended is kept in this tab for this account. It comes back at the next sign-in.") : ""].filter(Boolean).join(" ");
-  if (text) S.refusal = { text, sale: S.sale };
+  const text = k.text ? String(k.text) : "";
+  const next = more ? "Another sale refused when the session ended is kept in this tab for this account. It comes back at the next sign-in." : "";
+  if (text || next) S.refusal = { text, more: next, sale: S.sale };
   return S.sale.lines.length;
 }
 function outcomeBoot(takeKept) {
@@ -4763,7 +4772,7 @@ function refusalBox() {
   if (!r || r.sale !== S.sale) return null;
   return el("div", { class: "outcome refused", id: "post-outcome", role: "alert" },
     el("span", { class: "lbl", text: tr("Not posted") }),
-    el("p", { class: "oc-main", text: serverText(r.text) }),
+    el("p", { class: "oc-main", text: [serverText(r.text), r.more ? tr(r.more) : ""].filter(Boolean).join(" ") }),
     r.stored === false ? null : el("p", { class: "small", text: tr("This attempt was not posted. The sale can be changed and posted again.") }));
 }
 
