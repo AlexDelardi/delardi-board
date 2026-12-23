@@ -22,7 +22,7 @@ do $$
 begin
   assert not exists (select 1 from information_schema.columns where table_schema = 'public'
                         and column_name in ('actor_id', 'who_id', 'author_id', 'done_by_id', 'created_by_id', 'entered_by_id', 'voided_by_id')
-                        and table_name <> 'pos_post_refs'),   -- a later table (wave 6, slice 6.4) made with its own link: not this step's
+                        and table_name not in ('pos_post_refs', 'cat_fold_log')),   -- a later table (wave 6, slice 6.4) made with its own link: not this step's
          'rollback: the link columns are gone';
   assert to_regprocedure('public.acc_fill_actor_links()') is null, 'rollback: the trigger function is gone';
 end $$;
