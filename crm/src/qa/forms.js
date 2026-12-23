@@ -13,7 +13,7 @@ const cardOf = (id) => mock.handle({ action: "client", id, token: TOKEN() });
 // the writes the stand-in does not know: answered with the record as it is
 const PLAIN = ["set_contact", "date_add", "telegram_reject", "missed_status"];
 
-// The page with a hand on the service's answers: st.on(body) gives nothing (answered as usual), { hold: promise } or { answer: [status, data] }.
+// The page with a hand on the service's answers: st.on(body) gives nothing (answered as usual), { hold: promise }, { late: promise } or { answer: [status, data] }.
 async function open(browser, phone, ru, pass) {
   const s = await setup(browser, phone ? PHONE : DESK, { ...(phone ? { touch: true } : {}), ...(pass ? { pass } : {}) });
   s.page.setDefaultTimeout(6000);
@@ -25,6 +25,7 @@ async function open(browser, phone, ru, pass) {
     calls.push(body);
     const x = (st.on && st.on(body)) || {};
     if (x.cut) return route.abort();
+    if (x.late) await x.late;                        // it reaches the service only then
     const [status, data] = x.answer || (PLAIN.includes(body.action) ? cardOf(body.id) : mock.handle(body));
     if (x.hold) await x.hold;
     await route.fulfill({ status, contentType: "application/json", headers: H, body: JSON.stringify(data) }).catch(() => {});
@@ -319,7 +320,7 @@ module.exports = async (run, browser) => {
     check(P + "a name with two letters is saved", calls.filter((c) => c.action === "resolve_field").length === 1 && /[Z]z L/.test(await page.textContent("#drawer-title")));
     await field("name")(page); await fillName(page, "Ян"); await page.click(SAVE); await page.waitForFunction(() => !S.edit && !S.busy);
     check(P + "two letters are enough", (await page.textContent("#drawer-title")) === "Ян");
-    // the language switched with a message on: the message follows, beside its field
+    // the page drawn again with a message on (a quiet refresh does it): the message stays beside its field
     await field("name")(page); await fillName(page, "12"); await page.click(SAVE); await page.waitForSelector("#drawer .form-err");
     await page.evaluate(() => { if (S.cardId) renderDrawer(); });
     check(P + "drawn again: the message is still beside its field", (await page.getAttribute("#fe-other", "aria-invalid")) === "true" && (await page.$$("#drawer .form-err")).length === 1);
@@ -419,6 +420,171 @@ module.exports = async (run, browser) => {
       await tap(page, "#drawer " + sel); if (await asked(page)) await yes(page); await calm(page);
       check(P + name + ": Leave opens it", !!(await page.$(name === "Add note" ? "#note-text" : "#ct-on")));
     }
+    await ctx.close();
+  });
+
+  // the page drawn again while the person types: a late answer about the form before, something removed beside the form
+  const caret = (page) => page.evaluate(() => { const a = document.activeElement; let s = null; try { s = [a.selectionStart, a.selectionEnd]; } catch (e) { /* no caret */ } return JSON.stringify([a.id || a.tagName, a.value, s]); });
+  for (const phone of [false, true]) await run("forms: drawn again under the cursor" + (phone ? ", phone" : ""), async () => {
+    const P = "forms, drawn again under the cursor" + (phone ? " on a phone: " : ": ");
+    const { ctx, page, st, calls, errors } = await open(browser, phone);
+    let free = null;
+    const slow = (answer, how = "hold") => { st.on = (b) => (b.action === "personal_set" ? { [how]: new Promise((r) => { free = r; }), answer } : null); };
+    // typed at sel, part of it chosen; then the answer comes, and the next key goes where the cursor was
+    const lands = async (name, sel, redrawn) => {
+      await page.waitForSelector(sel); await page.fill(sel, "DLD-0777");
+      await page.evaluate((s) => { const n = document.querySelector(s); n.focus(); n.setSelectionRange(2, 5); n.wasHere = true; }, sel);
+      const was = await caret(page), n = calls.length; free();
+      await page.waitForFunction(() => !!document.querySelector("#toast.show, #toast-stay")); if (redrawn) await page.waitForFunction((s) => !document.querySelector(s).wasHere, sel);
+      for (let i = 0; i < 20 && calls.length === n; i++) await page.waitForTimeout(10);
+      await page.waitForFunction(() => document.querySelector("#list-host").getAttribute("aria-busy") !== "true"); await calm(page);
+      const now = await caret(page); await page.keyboard.type("9");
+      check(P + name + ": the cursor, the selection and the words stay", now === was && (await page.inputValue(sel)) === "DL9777", JSON.stringify([was, now, await page.inputValue(sel)]));
+      await page.evaluate(() => { const x = document.querySelector("#toast-stay"); if (x) x.remove(); document.querySelector("#toast").classList.remove("show"); });
+    };
+    const sent = async (opens, sel, words) => { await reset(page); await go(page, A); await opens(page); await page.fill(sel, words); await page.click(SAVE); await page.waitForFunction(() => S.busy); };
+    for (const answer of [null, [409, { error: "Keep it under 2,000 characters." }]]) {
+      const how = answer ? ", the refusal of the form before it" : ", the answer about the form before it";
+      for (const [name, opens, sel] of [["a note", (p) => p.evaluate(() => addNoteFromFoot()), "#note-text"], ["a contact", log, "#ct-note"]]) {
+        slow(answer); await sent(FORMS.about.open, "#pt-text", "Zz " + name + how); await opens(page); await yes(page); await lands(name + how, sel, true);
+      }
+      slow(answer); await sent(FORMS.about.open, "#pt-text", "Zz the list" + how); await tap(page, "#card-back"); await yes(page); await page.waitForFunction(() => !S.cardId && !S.popping);
+      await page.evaluate(() => openAddClient()); await lands("Add a client" + how, "#add-note"); await page.evaluate(() => closeAddClient()); await calm(page);
+    }
+    // left, and open again before the save is answered: the sizes on the page change under the form
+    slow(null, "late"); await sent(FORMS.sizes.open, "#ps-wrist", phone ? "18" : "19"); await page.evaluate((id) => { openCard(id); }, B); await yes(page); await page.waitForFunction((id) => S.card && S.card.client.client_id === id, B);
+    await go(page, A); await FORMS.sizes.open(page); await lands("the same client open again, its record newer now", "#ps-note", true);
+    check(P + "and the field nobody touched has the new value", (await page.inputValue("#ps-wrist")) === (phone ? "18" : "19"));
+    st.on = null;
+    if (!phone) for (const [what, act] of [["a date", "dt-remove"], ["a contact", "ct-remove"]]) for (const ok of [true, false]) {
+      await reset(page); await go(page, A); await cardTab(page, "overview");
+      if (act === "ct-remove" && !(await page.$('#drawer [data-act="ct-remove"]'))) { await log(page); await page.check('input[name="ct-ch"][value="call"]'); await page.click(SAVE); await page.waitForFunction(() => !S.edit && !S.busy && !S.popping); }
+      await FORMS.about.open(page); await page.fill("#pt-text", "Zz half typed"); await page.evaluate(() => document.querySelector("#pt-text").setSelectionRange(3, 7));
+      const was = await caret(page), n = calls.length;
+      st.on = ok ? null : (b) => (/_remove$/.test(b.action) ? { answer: [409, { error: "Zz no." }] } : null);
+      await page.click(`#drawer [data-act="${act}"]`); await yes(page);
+      for (let i = 0; i < 100 && !calls.slice(n).some((c) => /_remove$/.test(c.action)); i++) await page.waitForTimeout(10);
+      await page.waitForFunction(() => !S.busy); await calm(page);
+      check(P + what + " removed beside the open form" + (ok ? "" : ", refused") + ": the cursor goes back to where the person was typing", (await caret(page)) === was, JSON.stringify([was, await caret(page)]));
+      st.on = null;
+    }
+    // a long panel, scrolled: it stays where it was, and so does a long text in its box
+    if (phone) {
+      await page.setViewportSize({ width: 390, height: 460 });
+      await reset(page); await go(page, A); await FORMS.prefs.open(page); await page.focus("#pp-note");
+      const y = await page.evaluate(() => { const b = document.querySelector("#drawer .sheet-body"); b.scrollTop = 9999; const at = b.scrollTop; renderDrawer(); return [at, document.querySelector("#drawer .sheet-body").scrollTop]; });
+      check(P + "a scrolled panel stays where it was", y[0] > 50 && y[0] === y[1], JSON.stringify(y));
+      await page.setViewportSize(PHONE);
+    }
+    await reset(page); await go(page, A); await FORMS.about.open(page); await page.fill("#pt-text", "Zz line\n".repeat(60));
+    const t = await page.evaluate(() => { const n = document.querySelector("#pt-text"); n.setSelectionRange(400, 400); n.scrollTop = 300; const at = n.scrollTop; renderDrawer(); return [at, document.querySelector("#pt-text").scrollTop]; });
+    check(P + "a long text stays scrolled where it was", t[0] > 50 && t[0] === t[1], JSON.stringify(t));
+    check(P + "no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // an error leaves its field as soon as it no longer applies, also through the choice it depends on; till then it stays
+  for (const phone of [false, true]) await run("forms: an error that no longer applies" + (phone ? ", phone" : ""), async () => {
+    const P = "forms, an error that no longer applies" + (phone ? " on a phone, " : ", ");
+    const { ctx, page, st, errors } = await open(browser, phone);
+    const wrong = () => page.evaluate(() => [[...document.querySelectorAll("#drawer .form-err")].map((n) => n.textContent).join("|"), document.querySelectorAll("#drawer [aria-invalid], #drawer [aria-describedby=form-err]").length, S.formError || ""].join("/"));
+    const kept = async (name, words) => { const w = await wrong(); check(P + name + ": it stays while it applies", w.startsWith(words + "/") && w.endsWith("/" + words), w); };
+    const gone = async (name) => { const w = await wrong(); await page.evaluate(() => renderDrawer()); check(P + name + ": it goes", w === "/0/" && (await wrong()) === "/0/", w); };
+    const save = async () => { await page.click(SAVE); await page.waitForSelector("#drawer .form-err"); await calm(page); };
+    const chip = (n, on) => page.evaluate(([k, o]) => { const c = [...document.querySelectorAll("#drawer .qchip.ring")].filter((x) => (x.getAttribute("aria-pressed") === "true") !== o); for (const x of c.slice(0, k)) x.click(); }, [n, on]);
+    await go(page, A);
+    await FORMS.date.open(page); await page.check('input[name="pd-kind"][value="other"]'); await save();
+    await page.fill("#pd-date", "01.02"); await kept("the date's name, the day typed", "Name the date.");
+    await page.check('input[name="pd-kind"][value="anniversary"]'); await gone("the date's name, another kind chosen");
+    await page.fill("#pd-date", "31.02"); await save(); await page.check('input[name="pd-kind"][value="child_birthday"]'); await kept("not a real day, another kind chosen", "That is not a real date.");
+    await cancel(page); await calm(page);
+    await field("phone")(page); await page.check('input[name="fe-src"][value="value"]'); await page.fill("#fe-other", "12"); await save();
+    await page.check('input[name="fe-basis"][value="client"]'); await kept("a short phone number, how it is known chosen", "Enter the phone number, for example +998 90 123 45 67.");
+    await page.check('input[name="fe-src"][value="colibri"]'); await gone("a short phone number, Colibri's chosen");
+    await page.check('input[name="fe-src"][value="value"]'); await page.fill("#fe-other", "+998 90 123 99 99");
+    st.on = (b) => (b.action === "resolve_field" ? { answer: [409, { error: "That is not a phone number." }] } : null);
+    await save(); await page.check('input[name="fe-basis"][value="delardi"]'); await kept("a refused phone number, how it is known chosen", "That is not a phone number.");
+    await page.check('input[name="fe-src"][value="colibri"]'); await gone("a refused phone number, Colibri's chosen"); st.on = null;
+    await cancel(page); await calm(page);
+    await FORMS.sizes.open(page); await chip(20, false); await chip(6, true); await page.fill("#ps-other", "20 21"); await save();
+    await chip(1, false); await kept("too many ring sizes, one of two taken off", "Choose up to six ring sizes.");
+    await chip(1, false); await gone("too many ring sizes, the second taken off");
+    await page.fill("#ps-other", "99"); await save(); await chip(1, false); await kept("a ring size that is none, another taken off", "Ring sizes run from 12 to 25, in halves.");
+    await cancel(page); await calm(page);
+    await log(page); await page.fill("#ct-on", "01.01.2099"); await save(); await page.check('input[name="ct-ch"][value="call"]'); await kept("a contact in the future, how chosen", "A contact cannot be in the future.");
+    await tap(page, "#drawer .when-row .qchip"); await gone("a contact in the future, Today pressed");
+    check(P + "no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // changed back never asks: what is left over does not count
+  await run("forms: changed back, left over", async () => {
+    const P = "forms, changed back: ";
+    const { ctx, page } = await open(browser);
+    await go(page, A); await field("name")(page);
+    const name = await page.inputValue("#fe-other"); await page.fill("#fe-other", name + " ");
+    check(P + "a space after the name is no change", !(await dirty(page)));
+    await page.fill("#fe-other", name + " Zz"); check(P + "a word after it is", await dirty(page));
+    await cancel(page); await calm(page);
+    // the phone form opens on Colibri's number where nothing was settled yet
+    await page.evaluate(() => { S.card.client.phone_confirmed = null; S.card.client.phone_flag = "gap"; renderDrawer(); });
+    await field("phone")(page); check(P + "the phone form opens on Colibri's number", await page.isChecked('input[name="fe-src"][value="colibri"]'));
+    await page.check('input[name="fe-src"][value="value"]'); check(P + "Something else chosen is a change", await dirty(page));
+    await page.fill("#fe-other", "+998 90 123"); await page.check('input[name="fe-src"][value="colibri"]');
+    check(P + "a number typed, then Colibri's chosen again, is no change", !(await dirty(page)));
+    await tap(page, "#card-back"); check(P + "nothing asks", await quiet(page));
+    await ctx.close();
+  });
+
+  // refused while "Leave without saving?" is open: after Stay the cursor is where the error is
+  for (const phone of [false, true]) await run("forms: Stay, refused behind the question" + (phone ? ", phone" : ""), async () => {
+    const P = "forms, Stay with a refusal behind the question" + (phone ? " on a phone, " : ", ");
+    const { ctx, page, st, errors } = await open(browser, phone);
+    const cases = [["its field", FORMS.about.open, (p) => p.fill("#pt-text", "Zz"), "personal_set", "Keep it under 2,000 characters.", "#pt-text"],
+      ["a field that did not have the cursor", FORMS.contact.open, async (p) => { await p.fill("#referred-by", "Zz"); await p.fill("#contact-note", "Zz"); }, "set_contact", 'Keep "referred by" under 120 characters.', "#referred-by"],
+      ["a group of choices", field("name"), (p) => fillName(p, "Zz Li"), "resolve_field", "Say how the value was confirmed.", 'input[name="fe-basis"]'],
+      ["no field", FORMS.contact.open, (p) => p.fill("#contact-note", "Zz"), "set_contact", "Nothing has changed.", null]];
+    for (const [name, opens, fill, action, en, sel] of cases) for (const [way, how] of [["the page's Back", (p) => tap(p, "#card-back")], ["the browser's Back", (p) => p.goBack().catch(() => {})]]) for (const enter of [false, true]) {
+      let free = null;
+      st.on = (b) => (b.action === action ? { hold: new Promise((r) => { free = r; }), answer: [409, { error: en }] } : null);
+      await page.evaluate(() => { const n = document.querySelector("#toast-stay"); if (n) n.remove(); });
+      await reset(page); await go(page, A); await opens(page); await page.waitForSelector("#drawer form.editor"); await fill(page);
+      if (enter && name === "its field") continue;          // Enter is a new line there
+      if (enter) { await page.focus("#drawer form.editor input[type=text]"); await page.keyboard.press("Enter"); } else await page.click(SAVE);
+      await page.waitForFunction(() => S.busy); await how(page); await page.waitForSelector(".kit-confirm");
+      free(); await page.waitForFunction(() => !S.busy); await calm(page);
+      const under = await page.evaluate(() => !!document.activeElement.closest(".kit-confirm"));
+      await no(page); await calm(page);
+      const s = sel ? await seen(page, sel) : await above(page);
+      check(P + name + ", " + way + (enter ? ", saved by Enter" : "") + ": the cursor is there, the question kept it till then", under && (sel ? beside(s, en) : noField(s, en)), JSON.stringify([under, s]));
+    }
+    check(P + "no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // a group of choices in error is marked for the eye; a choice made with the keyboard keeps the cursor on it
+  for (const phone of [false, true]) await run("forms: choices" + (phone ? ", phone" : ""), async () => {
+    const P = "forms, choices" + (phone ? " on a phone: " : ": ");
+    const { ctx, page, errors } = await open(browser, phone);
+    const line = (sel) => page.evaluate((s) => { const n = document.querySelector(s).closest("fieldset"), c = getComputedStyle(n), r = n.getBoundingClientRect(), g = parseFloat(c.outlineWidth) + parseFloat(c.outlineOffset);
+      return { style: c.outlineStyle, color: c.outlineColor, in: r.left - g >= 0 && r.right + g <= innerWidth  }; }, sel);
+    await go(page, A);
+    for (const [name, opens, sel] of [["the date's kind", FORMS.date.open, 'input[name="pd-kind"]'], ["how a contact was made", log, 'input[name="ct-ch"]'], ["how do you know", async (p) => { await field("name")(p); await p.fill("#fe-other", "Zz Li"); }, 'input[name="fe-basis"]'],
+      ["the ring sizes", async (p) => { await FORMS.sizes.open(p); await p.evaluate(() => { for (const c of [...document.querySelectorAll("#drawer .qchip.ring[aria-pressed=false]")].slice(0, 7)) c.click(); }); }, ".qchip.ring"]]) {
+      await opens(page); await page.waitForSelector("#drawer " + sel);
+      const before = await line("#drawer " + sel); await page.click(SAVE); await page.waitForSelector("#drawer .form-err"); const l = await line("#drawer " + sel);
+      check(P + name + ", in error: a line in the muted red around it, whole on the screen", before.style === "none" && l.style === "solid" && l.color === "rgb(140, 47, 47)" && l.in, JSON.stringify(l));
+      await cancel(page); await calm(page);
+    }
+    const on = () => page.evaluate(() => { const a = document.activeElement; return a.type === "radio" ? a.value + ":" + a.checked : a.textContent + ":" + a.getAttribute("aria-pressed"); });
+    await FORMS.date.open(page); await page.focus('input[name="pd-kind"]'); await page.keyboard.press("Space"); await calm(page);
+    const a1 = await on(); await page.keyboard.press("ArrowDown"); await calm(page); const a2 = await on(); await page.keyboard.press("ArrowDown"); await calm(page); const a3 = await on();
+    check(P + "the date's kind by the keyboard: the cursor goes with the choice", [a1, a2, a3].join() === "anniversary:true,partner_birthday:true,child_birthday:true", [a1, a2, a3].join());
+    await cancel(page); await calm(page); await log(page); await page.waitForSelector("#ct-on");
+    await page.focus("#ct-on"); await page.keyboard.press("Tab"); await page.keyboard.press("Tab"); await page.keyboard.press("Space"); await calm(page); const b1 = await on();
+    await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Enter"); await calm(page); const b2 = await on();
+    check(P + "Yesterday and Today by the keyboard: the cursor stays on the button pressed", b1 === "Yesterday:true" && b2 === "Today:true", [b1, b2].join());
+    check(P + "no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 };
