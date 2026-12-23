@@ -1,0 +1,338 @@
+/* ===========================================================================
+   The posting outcome: its words and its drawing. The rules (what is frozen, sent, known, refused, searched, compared,
+   handed off and closed) are outcome.js; nothing here decides anything. What the rest of the till calls:
+   - refusalBox(): why the last attempt was not posted (payment and review); null when there is nothing to say;
+   - renderFrozen(main): the review of a sale whose outcome is not known; outcomeBox(a): its box, #post-outcome;
+   - checkBand() over Tickets (#check-band), caseBand() and lostLine() over the sale (#case-band, #oc-lost);
+   - compareTable(subj, doc): a ticket beside the sale; summaryLine(a): what a check found, for the hand-off's question;
+   - redrawOutcome(): draws again whichever of them is on screen. It finds them by those ids, the box inside #screen-review.
+   ========================================================================= */
+Object.assign(RU, {
+  "Sending": "Отправка",
+  "Sending the sale… Do not post it again and do not close this page.": "Отправляем продажу… Не проводите её повторно и не закрывайте страницу.",
+  "Sale status unknown.": "Статус продажи неизвестен.",
+  "Do not post it again until Tickets has been checked.": "Не проводите продажу повторно, пока не проверите Чеки.",
+  "Not posted": "Не проведено",
+  "This attempt was not posted. The sale can be changed and posted again.": "Эта попытка не проведена. Продажу можно изменить и провести снова.",
+  "This tab could not keep a copy of the sale, so it was not sent. Nothing was posted.":
+    "Вкладка не смогла сохранить копию продажи, поэтому она не отправлена. Ничего не проведено.",
+  "No answer came within 30 seconds.": "Ответа не было 30 секунд.",
+  "The connection was lost before an answer came.": "Связь прервалась до ответа.",
+  "The server answered with an error ({n}).": "Сервер ответил ошибкой ({n}).",
+  "The server took too long to answer ({n}).": "Сервер не успел ответить ({n}).",
+  "The till did not recognise the answer ({n}).": "Касса не распознала ответ ({n}).",
+  "The answer could not be read.": "Ответ не удалось прочитать.",
+  "The answer did not match this sale.": "Ответ не соответствует этой продаже.",
+  "The page was reloaded or locked while the sale was being sent.": "Страница была обновлена или заблокирована во время отправки продажи.",
+  "Sent by {name}, {when}.": "Отправил(а) {name}, {when}.",
+  "Handed off by {name}, {when}.": "Передал(а) {name}, {when}.",
+  "Check Tickets": "Проверить Чеки",
+  "Check Tickets again": "Проверить Чеки ещё раз",
+  "Retry": "Повторить",
+  "Hand off unresolved sale": "Передать нерешённую продажу",
+  "Discard this test sale": "Удалить эту тестовую продажу",
+  "Switch back to {mode} to check": "Вернуть режим «{mode}», чтобы проверить",
+  "The till is now in {now}; this sale was sent in {then}. It can be checked only in {then}.":
+    "Касса сейчас в режиме «{now}», а продажа отправлена в режиме «{then}». Проверить её можно только в режиме «{then}».",
+  "Your account cannot look up sales. Ask a manager to check Tickets.": "Ваша учётная запись не может просматривать продажи. Попросите управляющего проверить Чеки.",
+  "This sale was sent and cannot be changed until its outcome is known.": "Продажа отправлена, и её нельзя изменить, пока неизвестен результат.",
+  "A sale by {name}": "Продажа: {name}",
+  "The sale as it was sent, read-only. It is not posted again from here.": "Продажа в том виде, в каком была отправлена, только просмотр. Отсюда она повторно не проводится.",
+  "A sale by {name} has an unknown status.": "Статус продажи, которую отправил(а) {name}, неизвестен.",
+  "A new sale can start once someone with Manage the till has checked Tickets or handed it off.":
+    "Новую продажу можно начать, когда сотрудник с правом управления кассой проверит Чеки или передаст её.",
+  "Checking Tickets…": "Проверяем Чеки…",
+  "The check could not finish: {e}": "Проверка не завершилась: {e}",
+  "The list of tickets could not be read.": "Список чеков не удалось прочитать.",
+  "The list of tickets changed while it was read.": "Список чеков изменился во время чтения.",
+  "Ticket {no} could not be read.": "Чек {no} не удалось прочитать.",
+  "{n} read since {d}; {m} with the same total.": "Прочитано {n} начиная с {d}; с той же суммой: {m}.",
+  "No ticket agrees with this sale.": "Ни один чек не совпадает с этой продажей.",
+  "One ticket agrees with this sale: {no}.": "С этой продажей совпадает один чек: {no}.",
+  "{n} agree with this sale, so the till cannot tell which one it is.": "С этой продажей совпадают {n}, поэтому касса не может определить, какой из них её.",
+  "agrees": "совпадает",
+  "differs": "расходится",
+  "This is the sale: {no}": "Это та продажа: {no}",
+  "Is {no} this sale?": "{no} — это та продажа?",
+  "The ticket agrees with this sale in every point. The till reads it once more, then clears this sale and shows that receipt.":
+    "Чек совпадает с этой продажей во всём. Касса прочитает его ещё раз, затем очистит продажу и покажет этот чек.",
+  "Nothing is posted again.": "Повторно ничего не проводится.",
+  "Yes, this is the sale": "Да, это та продажа",
+  "Ticket {no} could not be read again: {e}": "Чек {no} не удалось прочитать повторно: {e}",
+  "Ticket {no} has been voided. It cannot be this sale.": "Чек {no} аннулирован. Это не может быть та продажа.",
+  "Ticket {no} is not a till sale of the same mode.": "Чек {no} — не продажа этой кассы в том же режиме.",
+  "Ticket {no} no longer agrees with this sale.": "Чек {no} больше не совпадает с этой продажей.",
+  "Pieces": "Изделия",
+  "Suspended sale #{n} could not be read: {e}": "Отложенную продажу №{n} не удалось прочитать: {e}",
+  "Suspended sale #{n} is no longer on file. That does not prove this sale was posted.":
+    "Отложенной продажи №{n} больше нет. Это не доказывает, что продажа проведена.",
+  "Suspended sale #{n} is on file but differs from this sale. That does not prove anything about this sale.":
+    "Отложенная продажа №{n} есть, но отличается от этой продажи. Это ничего не доказывает.",
+  "Suspended sale #{n} belongs to {mode}: it can be read only in that mode.": "Отложенная продажа №{n} относится к режиму «{mode}»: прочитать её можно только в этом режиме.",
+  "Suspended sale #{n} is kept with this sale; it is not re-created or cancelled.": "Отложенная продажа №{n} хранится с этой продажей; она не создаётся заново и не отменяется.",
+  "Hand off this unresolved sale?": "Передать эту нерешённую продажу?",
+  "The sale moves to an open case with unknown status, kept in this tab, and the till is free for a new sale. The case is never posted again.":
+    "Продажа переходит в открытый случай с неизвестным статусом (хранится в этой вкладке), и касса свободна для новой продажи. Случай повторно не проводится.",
+  "Hand off the case": "Передать случай",
+  "This tab could not keep the case, so the sale stays here.": "Вкладка не смогла сохранить случай, поэтому продажа остаётся здесь.",
+  "Discard this test sale?": "Удалить эту тестовую продажу?",
+  "The till is freed for a new sale. Nothing is sent again; a test ticket, if one was made, stays in Tickets.":
+    "Касса освобождается для новой продажи. Повторно ничего не отправляется; тестовый чек, если он появился, остаётся в Чеках.",
+  "Checking": "Проверка",
+  "{pieces} · total {x} so'm": "{pieces} · итого {x} сум",
+  "Back to the sale": "Вернуться к продаже",
+  "Compare with this sale": "Сравнить с этой продажей",
+  "Hide the comparison": "Скрыть сравнение",
+  "This sale": "Эта продажа",
+  "This ticket": "Этот чек",
+  "Differs": "Расходится",
+  "Agrees with the sale in every point.": "Совпадает с продажей во всём.",
+  "Differs from the sale in {n}.": "Расходится с продажей: {n}.",
+  "Close the case": "Закрыть случай",
+  "Close the case?": "Закрыть случай?",
+  "Why is it closed?": "Почему случай закрывается?",
+  "Found in Tickets": "Найдена в Чеках",
+  "The sale never happened, the client left": "Продажи не было, клиент ушёл",
+  "Other": "Другое",
+  "Choose why the case is closed.": "Выберите, почему случай закрывается.",
+  "Closing takes the case off this till. Nothing is posted, and nothing changes in Tickets.":
+    "Закрытие убирает случай с этой кассы. Ничего не проводится, и в Чеках ничего не меняется.",
+  "Case closed: {r}.": "Случай закрыт: {r}.",
+  "Test sale.": "Тестовая продажа.",
+  "Sent in {mode}: it can be checked only in that mode.": "Отправлена в режиме «{mode}»: проверить можно только в этом режиме.",
+  "Piece {s} is not in stock. It may have been sold by the unknown sale or by another sale. Check Tickets.":
+    "Изделия {s} нет в наличии. Возможно, его продала продажа с неизвестным статусом или другая продажа. Проверьте Чеки.",
+  "Part of a sale with unknown status: check Tickets first.": "Входит в продажу с неизвестным статусом: сначала проверьте Чеки.",
+  "Leave the review?": "Уйти с проверки?",
+  "This sale's status is unknown. It stays frozen and comes back under New sale.": "Статус этой продажи неизвестен. Она остаётся замороженной и вернётся во вкладке «Новая продажа».",
+  "A sale with unknown status is kept in this tab. If the tab is closed it is lost: check Tickets before entering it again.":
+    "Продажа с неизвестным статусом хранится в этой вкладке. Если закрыть вкладку, она пропадёт: проверьте Чеки, прежде чем вводить её снова.",
+  "Load the receipt again": "Загрузить чек ещё раз",
+  // review fixes
+  // UX-03
+  "Entered by {name}: this page cannot confirm that this is {account}. Another cashier may have sold the same piece, so this ticket is not taken as this sale.":
+    "Внёс(ла) {name}: страница не может подтвердить, что это {account}. Это изделие мог продать другой кассир, поэтому этот чек не принимается за эту продажу.",
+  "Operator unverified": "Кассир не подтверждён",
+  "Client not shown (no Clients right)": "Клиент не показан (нет права на клиентов)",
+  "Suspended sale #{n} is still on file and agrees with this sale in pieces, prices, discounts, sellers and client.":
+    "Отложенная продажа №{n} на месте и совпадает с этой продажей по изделиям, ценам, скидкам, продавцам и клиенту.",
+  "Differs in: {what}.": "Расходится: {what}.",
+  "the pieces": "изделия", "the prices": "цены", "the discount": "скидка", "the sellers": "продавцы", "the client": "клиент",
+  "Suspended sale #{n} is still on file and agrees with this sale in {what}.": "Отложенная продажа №{n} на месте и совпадает с этой продажей по {what}.",
+  "Suspended sale #{n} is still on file.": "Отложенная продажа №{n} на месте.",
+  "Could not be compared: {what}.": "Не удалось сравнить: {what}.",
+  "Another sale refused when the session ended is kept in this tab for this account. It comes back at the next sign-in.":
+    "Ещё одна продажа, отклонённая при окончании сеанса, сохранена в этой вкладке для этой учётной записи. Она вернётся при следующем входе.",
+  "Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.":
+    "Ещё одна продажа, отклонённая при окончании сеанса, по-прежнему сохранена в этой вкладке. Она вернётся при входе, когда на экране нет другой продажи.",
+  "This account cannot read suspended sales.": "Эта учётная запись не может открывать отложенные продажи.",
+  "A sale kept in this tab could not be read. If a sale was being sent, check Tickets before entering it again.":
+    "Продажу, сохранённую в этой вкладке, не удалось прочитать. Если продажа отправлялась, проверьте Чеки, прежде чем вводить её снова.",
+});
+PL.unknownSale = { en: ["sale with unknown status", "sales with unknown status"],
+  ru: ["продажа с неизвестным статусом", "продажи с неизвестным статусом", "продаж с неизвестным статусом"] };
+PL.difference = { en: ["point", "points"], ru: ["пункт", "пункта", "пунктов"] };
+PL.tkRead = { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] };
+
+/* -------------------------------------------------------------- small parts */
+const ocStamp = (iso) => fmtDate(iso) + " " + fmtTime(iso);
+function ocBtn(id, text, onclick, cls) { return el("button", { type: "button", class: "btn" + (cls ? " " + cls : ""), id, onclick }, text); }
+const WHY = {
+  timeout: "No answer came within 30 seconds.",
+  connection: "The connection was lost before an answer came.",
+  late: "The server took too long to answer ({n}).",
+  server: "The server answered with an error ({n}).",
+  unexpected: "The till did not recognise the answer ({n}).",
+  unreadable: "The answer could not be read.",
+  mismatch: "The answer did not match this sale.",
+  reloaded: "The page was reloaded or locked while the sale was being sent.",
+};
+const whyText = (a) => (WHY[a.why] ? tr(WHY[a.why], { n: a.status || "" }) : "");
+
+/* ------------------------------------------------------------- not posted */
+function refusalBox() {
+  const r = S.refusal;
+  if (!r || r.sale !== S.sale) return null;
+  return el("div", { class: "outcome refused", id: "post-outcome", role: "alert" },
+    el("span", { class: "lbl", text: tr("Not posted") }),
+    el("p", { class: "oc-main", text: serverText(r.text) }),
+    r.stored === false ? null : el("p", { class: "small", text: tr("This attempt was not posted. The sale can be changed and posted again.") }));
+}
+
+/* ------------------------------------------------------- the frozen review */
+// The owner: the frozen sale with the box. Another account with Manage the till: the reconciliation view (read-only,
+// the client only with the Clients right). Anyone else: one line, and no sale can start.
+function renderFrozen(main) {
+  const a = S.attempt, mine = ownsAttempt(a);
+  if (!mine && !S.rights.manage) {
+    main.append(el("section", { class: "sheet", id: "screen-review" },
+      el("div", { class: "notice oc-notice", id: "unknown-notice", role: "status" },
+        el("b", { text: tr("A sale by {name} has an unknown status.", { name: who(a.account) || "—" }) }), " ",
+        tr("A new sale can start once someone with Manage the till has checked Tickets or handed it off."))));
+    return;
+  }
+  main.append(el("section", { class: "sheet", id: "screen-review" },
+    el("div", { class: "sheet-head" }, el("h1", { text: mine ? tr("Review the sale") : tr("A sale by {name}", { name: who(a.account) }) })),
+    el("p", { class: "rv-note small", text: mine ? tr("This sale was sent and cannot be changed until its outcome is known.")
+      : tr("The sale as it was sent, read-only. It is not posted again from here.") }),
+    a.mode === "training" ? el("p", { class: "tk-train-note", text: tr("Test sale: nothing real changes.") }) : null,
+    el("div", { class: "rv-layout" },
+      // the client only with the Clients right as it is now, for the owner too (UX-03 F4: rights are read afresh at sign-in)
+      el("div", { class: "rv-main frozen", id: "frozen-sale" }, reviewMain(a.sale, !!S.rights.crm)),
+      el("aside", { class: "pay-side rv-side", "aria-label": tr("Summary") },
+        el("span", { class: "lbl", text: tr("Total") }),
+        el("div", { class: "keynum", id: "review-total" }, fmtUZS(a.total), el("small", { text: tr("so'm") })),
+        el("div", { class: "ps-block" }, el("span", { class: "lbl", text: tr("Payments") }), reviewPays(a.sale)),
+        outcomeBox(a)))));
+}
+// The box beside the total: "sending", then "status unknown" with what can be done, by whom.
+function outcomeBox(a) {
+  if (a.state === "sending") {
+    return el("div", { class: "outcome sending", id: "post-outcome", role: "status", "aria-live": "polite" },
+      el("span", { class: "lbl", text: tr("Sending") }),
+      el("p", { class: "oc-main", text: tr("Sending the sale… Do not post it again and do not close this page.") }));
+  }
+  const mine = ownsAttempt(a), live = a.mode === "live", sameMode = S.mode === a.mode;
+  const box = el("div", { class: "outcome unknown", id: "post-outcome", role: "alert" },
+    el("p", { class: "oc-main" }, el("b", { text: tr("Sale status unknown.") }), " ", tr("Do not post it again until Tickets has been checked.")),
+    el("p", { class: "small oc-why", text: [whyText(a), tr("Sent by {name}, {when}.", { name: who(a.account) || "—", when: ocStamp(a.at) })].filter(Boolean).join(" ") }),
+    draftLine(a),
+    sameMode && live ? checkLine(a) : null);
+  const acts = [];
+  if (!sameMode) {
+    box.append(el("p", { class: "oc-note", id: "oc-mode", text: tr("The till is now in {now}; this sale was sent in {then}. It can be checked only in {then}.",
+      { now: modeName(S.mode), then: modeName(a.mode) }) }));
+    if (S.rights.manage) acts.push(ocBtn("oc-switch", tr("Switch back to {mode} to check", { mode: modeName(a.mode) }), () => switchMode(a.mode)));
+  } else {
+    const one = live && mine ? agreeing(a) : [];
+    if (S.rights.view) acts.push(ocBtn("oc-check", tr("Check Tickets"), () => checkTickets(a), one.length === 1 ? "" : "primary"));
+    else box.append(el("p", { class: "oc-note", id: "oc-noview", text: tr("Your account cannot look up sales. Ask a manager to check Tickets.") }));
+    if (one.length === 1) acts.push(ocBtn("oc-match", tr("This is the sale: {no}", { no: one[0].no }), confirmMatch, "primary"));
+    if (!live && S.rights.manage) acts.push(ocBtn("oc-discard", tr("Discard this test sale"), discardTest));
+  }
+  if (S.rights.manage && (!sameMode || (live && checkFinished(a)))) acts.push(ocBtn("oc-handoff", tr("Hand off unresolved sale"), handOff));
+  if (acts.length) box.append(el("div", { class: "oc-acts" }, acts));
+  return box;
+}
+function draftLine(subj) {
+  if (!subj.draft_id) return null;
+  const n = S.draftNote && S.draftNote.id === subj.id ? S.draftNote : null;
+  return el("p", { class: "small oc-draft" + (n && n.failed ? " form-err" : ""), id: "oc-draft",
+    text: n ? n.text : tr("Suspended sale #{n} is kept with this sale; it is not re-created or cancelled.", { n: subj.draft_id }) });
+}
+// What the till's own search found, for the box, the Tickets band and the case band.
+function checkLine(subj) {
+  const c = S.check && S.check.id === subj.id ? S.check : null;
+  if (!c) return null;
+  const wrap = el("div", { class: "oc-check", id: "oc-check-" + (subj === S.attempt ? "attempt" : subj.id), "aria-live": "polite" });
+  if (c.state === "running") { wrap.append(el("p", { class: "small", text: tr("Checking Tickets…") })); return wrap; }
+  if (c.state === "failed") {
+    wrap.append(el("p", { class: "form-err oc-failed", text: tr("The check could not finish: {e}", { e: c.err }) }),
+      ocBtn("oc-retry", tr("Retry"), () => runCheck(subj)));
+    return wrap;
+  }
+  const agree = c.results.filter((r) => r.agrees);
+  wrap.append(el("p", { class: "small", text: tr("{n} read since {d}; {m} with the same total.", { n: pl(c.seen, "tkRead"), d: fmtDate(c.from + "T12:00:00+05:00"), m: c.results.length }) }));
+  if (c.results.length) wrap.append(el("ul", { class: "oc-cands" }, c.results.map((r) => el("li", {},
+    el("a", { class: "oc-no", href: "#/ticket/" + encodeURIComponent(r.ticket_id), text: r.no }), " ",
+    el("span", { class: "tag " + (r.agrees ? "act" : "done"), text: tr(r.agrees ? "agrees" : r.unverified ? "Operator unverified" : "differs") })))));
+  wrap.append(el("p", { class: "oc-verdict" + (agree.length === 1 && !c.note ? "" : " form-err"), id: "oc-verdict" },
+    ...withNo(verdictText(c), agree.length === 1 ? agree[0].no : null)));
+  if (c.note) wrap.append(el("p", { class: "form-err", id: "oc-note", text: c.note }));
+  return wrap;
+}
+// The search's verdict in words (the box, the band, and the hand-off's confirm).
+function verdictText(c) {
+  const agree = c.results.filter((r) => r.agrees);
+  return agree.length === 0 ? tr("No ticket agrees with this sale.") : agree.length === 1 ? tr("One ticket agrees with this sale: {no}.", { no: agree[0].no })
+    : tr("{n} agree with this sale, so the till cannot tell which one it is.", { n: pl(agree.length, "tkRead") });
+}
+// A text with a ticket number in it, the number kept on one line (UX-03 screenshot c: "D-" and "000003" broke apart).
+function withNo(text, no) {
+  const i = no ? text.indexOf(no) : -1;
+  if (i < 0) return [text];
+  return [text.slice(0, i), el("span", { class: "oc-no", text: no }), text.slice(i + no.length)];
+}
+// The check's summary as a confirm line, every ticket number in it kept on one line (UX-03 screenshot c, in the confirm too).
+function summaryLine(a) {
+  const text = checkSummary(a);
+  if (!text) return null;
+  const c = S.check && S.check.id === a.id ? S.check : null;
+  let parts = [text];
+  for (const r of (c && c.results) || []) {
+    if (!r.no) continue;
+    parts = parts.flatMap((x) => (typeof x === "string" ? withNo(x, r.no) : [x]));
+  }
+  return el("p", { class: "kit-calm" }, ...parts);
+}
+// What the check of this attempt found, for the hand-off's confirm (UX-03 F6): the button is the same whatever it found.
+function checkSummary(a) {
+  if (S.mode !== a.mode) return tr("The till is now in {now}; this sale was sent in {then}. It can be checked only in {then}.", { now: modeName(S.mode), then: modeName(a.mode) });
+  const c = S.check && S.check.id === a.id ? S.check : null;
+  if (!c) return null;
+  if (c.state === "running") return tr("Checking Tickets…");
+  if (c.state === "failed") return tr("The check could not finish: {e}", { e: c.err });
+  return [verdictText(c), c.note].filter(Boolean).join(" ");
+}
+// Redraw the parts that show an attempt or a case, wherever they are on screen.
+function redrawOutcome() {
+  const box = $("#post-outcome");
+  if (box && S.attempt && box.closest("#screen-review")) box.replaceWith(outcomeBox(S.attempt));
+  const band = $("#check-band");
+  if (band) band.replaceWith(checkBand());
+  const cb = $("#case-band");
+  if (cb) cb.replaceWith(caseBand());
+}
+/* ------------------------------------------------- a ticket beside the sale */
+// "Compare with this sale" on a ticket: the frozen sale beside it, every difference marked.
+function compareTable(subj, doc) {
+  const rows = compareRows(subj, doc), diffs = rows.filter((r) => !r.same).length, unv = rows.find((r) => r.unverified);
+  return el("div", { class: "oc-compare", id: "oc-compare" },
+    el("p", { class: diffs ? "form-err" : "ok-line", id: "oc-compare-verdict",
+      text: diffs ? tr("Differs from the sale in {n}.", { n: pl(diffs, "difference") }) : tr("Agrees with the sale in every point.") }),
+    unv ? el("p", { class: "small oc-op-note", id: "oc-op-note", text: tr("Entered by {name}: this page cannot confirm that this is {account}. Another cashier may have sold the same piece, so this ticket is not taken as this sale.",
+      { name: unv.ticket, account: unv.sale }) }) : null,
+    el("div", { class: "tk-scroll" }, el("table", { class: "tbl oc-cmp", "aria-label": tr("Compare with this sale") },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col" }), el("th", { scope: "col", text: tr("This sale") }), el("th", { scope: "col", text: tr("This ticket") }), el("th", { scope: "col" }))),
+      el("tbody", {}, rows.map((r) => el("tr", { class: r.same ? "" : "diff", "data-key": r.key },
+        el("th", { scope: "row", text: r.label }), el("td", { text: r.sale }), el("td", { text: r.ticket }),
+        el("td", {}, r.same ? null : el("span", { class: "tag alert", text: tr(r.unverified ? "Operator unverified" : "Differs") }))))))));
+}
+// The band over the Tickets list while one is being checked: the pieces and the total, the search's result, Back.
+function checkBand() {
+  const subj = checkingSubject();
+  if (!subj) return el("div", { id: "check-band", hidden: true });
+  return el("div", { class: "band oc-band", id: "check-band", role: "status" },
+    el("span", { class: "lbl", text: tr("Checking") }),
+    el("span", { class: "oc-what", text: tr("{pieces} · total {x} so'm", { pieces: piecesText(subj.sale), x: fmtUZS(subj.total) }) }),
+    subj.mode === "live" ? checkLine(subj) : null,
+    el("div", { class: "oc-acts" }, ocBtn("oc-back", tr("Back to the sale"), () => backToSubject(subj))));
+}
+
+/* --------------------------------------------- a kept sale that was not read */
+// The line on the till after a kept sale could not be read at boot, until it is closed.
+function lostLine() {
+  if (!S.lostAttempt) return null;
+  return el("div", { class: "notice oc-notice", id: "oc-lost", role: "alert" },
+    el("p", { text: tr("A sale kept in this tab could not be read. If a sale was being sent, check Tickets before entering it again.") }),
+    ocBtn("oc-lost-ok", tr("Close"), () => { S.lostAttempt = false; const n = $("#oc-lost"); if (n) n.remove(); }));
+}
+
+/* ------------------------------------------------------------- open cases */
+// On the till for anyone with Manage the till: "1 sale with unknown status", with Check Tickets again and Close the case.
+function caseBand() {
+  if (!S.rights.manage || !S.cases.length) return el("div", { id: "case-band", hidden: true });
+  return el("section", { class: "band oc-band case-band", id: "case-band", role: "status" },
+    el("span", { class: "lbl", text: pl(S.cases.length, "unknownSale") }),
+    S.cases.map((c) => el("div", { class: "oc-case", "data-case": c.id },
+      el("p", { class: "oc-what", text: tr("{pieces} · total {x} so'm", { pieces: piecesText(c.sale), x: fmtUZS(c.total) }) }),
+      el("p", { class: "small", text: [tr("Sent by {name}, {when}.", { name: who(c.account) || "—", when: ocStamp(c.at) }),
+        tr("Handed off by {name}, {when}.", { name: who(c.handed_by) || "—", when: ocStamp(c.handed_at) }), c.mode === "training" ? tr("Test sale.") : null].filter(Boolean).join(" ") }),
+      c.draft_id ? el("p", { class: "small", text: S.draftNote && S.draftNote.id === c.id ? S.draftNote.text
+        : tr("Suspended sale #{n} is kept with this sale; it is not re-created or cancelled.", { n: c.draft_id }) }) : null,
+      c.mode === "live" && S.mode === "live" ? checkLine(c) : null,
+      S.mode !== c.mode ? el("p", { class: "small", text: tr("Sent in {mode}: it can be checked only in that mode.", { mode: modeName(c.mode) }) }) : null,
+      el("div", { class: "oc-acts" },
+        S.rights.view && S.mode === c.mode ? ocBtn("case-check", tr("Check Tickets again"), () => checkTickets(c)) : null,
+        c.draft_id && S.mode !== c.mode ? null : ocBtn("case-close", tr("Close the case"), () => closeCase(c))))));
+}
