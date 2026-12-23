@@ -1,7 +1,7 @@
 // The CRM's checks, the forms on the client's page (6.5a, A3): typed text is asked about on every way out of every form,
 // and what is wrong stands beside its field, with the cursor there.
 // Run by qa/test.js: node qa/test.js forms
-const { mock, check, setup, settled, drawerIdle, cardTab, norm, gates, yes, no, cfInfo } = require("./lib");
+const { mock, check, setup, settled, drawerIdle, cardTab, norm, gates, no, cfInfo } = require("./lib");
 
 const DESK = { width: 1280, height: 800 }, PHONE = { width: 390, height: 844 };
 const A = "DLD-0001", B = "DLD-0004";
@@ -39,9 +39,36 @@ const tap = (page, sel) => page.evaluate((s) => { const n = document.querySelect
 const dirty = (page) => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
 const here = (page) => page.evaluate(() => ({ url: location.href, len: history.length, depth: (history.state && history.state.depth) || 0, ov: S.ov.join(), card: S.cardId, tab: S.cardTab, view: S.view, edit: S.edit && S.edit.kind }));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// The page's own moment to finish: two frames and whatever was put off to the next turn, and the history at rest.
+const calm = async (page) => { await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))))); await page.waitForFunction(() => !S.popping); };
+// Leave. The kit's confirm takes no click in its first 300 ms (tested in the kit's own suite): its clock is moved past that.
+async function yes(page) {
+  await page.waitForSelector(".kit-confirm [data-kit-ok]");
+  await page.evaluate(() => { const now = performance.now.bind(performance); performance.now = () => now() + 400; });
+  await page.click(".kit-confirm [data-kit-ok]"); await page.waitForSelector(".kit-confirm", { state: "detached" });
+}
 const asked = async (page) => { if (!(await page.waitForSelector(".kit-confirm", { timeout: 700 }).catch(() => null))) return null; return cfInfo(page); };
 const isQ = (q) => !!q && q.n === 1 && q.title === Q.en && q.focus;
-const quiet = async (page) => { await page.waitForTimeout(120); return !(await page.$(".kit-confirm")); };
+const quiet = async (page) => { await calm(page); return !(await page.$(".kit-confirm")); };
+// Waits until the page is where the way leads; false when it does not get there, or a question stands in the way.
+async function arrives(page, went) {
+  for (let i = 0; i < 60; i++) { await calm(page); if (went(await here(page))) return quiet(page); await page.waitForTimeout(25); }
+  return false;
+}
+// The pages of one size are used again by the next group (nothing below leaves anything on them but the list): a group that
+// failed takes its page with it. from: where this group's calls and errors begin.
+const spare = [];
+async function withPage(browser, phone, ru, fn) {
+  const i = spare.findIndex((x) => x.phone === phone), p = i < 0 ? { phone, ...(await open(browser, phone)) } : spare.splice(i, 1)[0];
+  p.st.on = null;
+  await reset(p.page);
+  await p.page.evaluate((l) => { if (LANG !== l) setLang(l); }, ru ? "ru" : "en"); await settled(p.page);
+  const c = p.calls.length, e = p.errors.length;
+  try { await fn({ ...p, calls: { get list() { return p.calls.slice(c); } }, errors: { get list() { return p.errors.slice(e); } } }); spare.push(p); }
+  catch (x) { await p.ctx.close().catch(() => {}); throw x; }
+}
+// Several groups side by side, each on its own page; none of them writes to the stand-in.
+const lanes = (n, jobs) => Promise.all(Array.from({ length: n }, async () => { while (jobs.length) await jobs.shift()(); }));
 // Back to the list, whatever is open; the browser is on All clients
 async function reset(page) {
   if (await page.$(".kit-confirm")) await no(page);
@@ -82,7 +109,6 @@ const FORMS = {
 // every way out: how, and what is true once it was taken (null: it leaves the page, so only the question and Stay are tried)
 const menu = async (page, key) => { await tap(page, "header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu"); await tap(page, `#kit-menu [data-kit-key${key}]`); };
 const ways = (form, phone) => [
-  ["Cancel", (p) => tap(p, "#drawer form.editor .form-actions .btn.subtle"), (s) => s.card === A && s.ov === "card"],
   ["Escape", (p) => p.keyboard.press("Escape"), (s) => s.card === A && s.ov === "card"],
   ["another tab", (p) => tap(p, '#drawer .card-tab[data-tab="purchases"]'), (s) => s.card === A && s.tab === "purchases" && s.ov === "card"],
   ["another client", (p) => p.evaluate((id) => { openCard(id); }, B), (s) => s.card === B],
@@ -97,10 +123,17 @@ const ways = (form, phone) => [
     : [["a view tab", (p) => tap(p, '.view-tab[data-view="cockpit"]'), (s) => s.view === "cockpit" && !s.card]]),
   ...(form === "how do you know" ? [] : [["a link on the page", (p) => tap(p, '#drawer [data-act="all-purchases"]'), (s) => s.card === A && s.tab === "purchases" && s.ov === "card"]]),
 ];
-async function waysOut(browser, name, phone) {
+const cancel = (page) => tap(page, "#drawer form.editor .form-actions .btn.subtle");
+const waysOut = (browser, name, phone) => withPage(browser, phone, false, async ({ page, calls, errors }) => {
   const F = FORMS[name], P = "forms, " + name + (phone ? " on a phone: " : ": ");
-  const { ctx, page, calls, errors } = await open(browser, phone);
-  const start = async () => { await reset(page); await go(page, A); await F.open(page); await page.waitForSelector("#drawer " + F.there); };
+  const there = () => page.waitForSelector("#drawer " + F.there);
+  // the form freshly open on A; the page is taken back to the list only when it is somewhere else
+  const start = async () => {
+    const s = await here(page);
+    if (s.card !== A || s.ov !== "card" || s.edit || s.view !== "clients") { await reset(page); await go(page, A); }
+    await F.open(page); await there();
+  };
+  const closed = (s) => s.card === A && s.ov === "card" && !s.edit;
   await start();
   check(P + "opened and not changed is not unsaved", !(await dirty(page)));
   await F.change(page);
@@ -108,38 +141,42 @@ async function waysOut(browser, name, phone) {
   if (F.back) {
     await F.back(page);
     check(P + "changed back is not unsaved", !(await dirty(page)));
-    await tap(page, "#drawer form.editor .form-actions .btn.subtle");
-    check(P + "changed back: Cancel closes at once", (await quiet(page)) && !(await page.evaluate(() => S.edit)));
-    await page.waitForFunction(() => !S.popping);
-  }
+    await cancel(page);
+    check(P + "changed back: Cancel closes at once", await arrives(page, closed));
+    await start();
+  } else { await cancel(page); await arrives(page, closed); await start(); }
+  await cancel(page);
+  check(P + "Cancel, not changed: goes at once", await arrives(page, closed), JSON.stringify(await here(page)));
+  await start(); await F.change(page); await cancel(page);
+  check(P + "Cancel, changed: the stated discard, it does not ask and drops it", (await arrives(page, closed)) && !(await dirty(page)) && !(await page.$("#drawer " + F.there)), JSON.stringify(await here(page)));
   for (const [what, x] of F.also || []) {
     await start(); await x.change(page);
     check(P + what + " alone, changed, is unsaved", await dirty(page));
     if (x.back) { await x.back(page); check(P + what + ", changed back, is not", !(await dirty(page))); }
+    await cancel(page); await arrives(page, closed);
   }
   for (const [way, how, went] of ways(name, phone)) {
     if (went) {
       await start(); await how(page);
-      const calmed = await quiet(page); await page.waitForFunction(() => !S.popping);
-      check(P + way + ", not changed: goes at once", calmed && went(await here(page)), JSON.stringify(await here(page)));
+      check(P + way + ", not changed: goes at once", await arrives(page, went), JSON.stringify(await here(page)));
     }
-    await start(); await F.change(page);
+    // the ways that leave the page end with Stay: the form is still open, changed, for the next one
+    if (!(await page.$("#drawer " + F.there))) { await start(); await F.change(page); }
     const at = await here(page), typed = await F.value(page);
     await how(page);
     const q = await asked(page);
     check(P + way + ", changed: asks once, with the kit's question", isQ(q), JSON.stringify(q));
-    if (!q) continue;
-    await no(page); await page.waitForTimeout(120);
+    if (!q) { await reset(page); continue; }
+    await no(page); await calm(page);
     check(P + way + ": Stay keeps the form, what was changed and the place", (await F.value(page)) === typed && same(await here(page), at) && (await dirty(page)) && !(await gates(page)).length, JSON.stringify([at, await here(page)]));
     if (!went) continue;
-    await how(page); if (!(await asked(page))) { check(P + way + ": asks again after Stay", false); continue; }
-    await yes(page); await page.waitForTimeout(120); await page.waitForFunction(() => !S.popping);
-    check(P + way + ": Leave goes there and drops it", went(await here(page)) && !(await dirty(page)) && !(await page.$(".kit-confirm")) && !(await page.$("#drawer " + F.there)), JSON.stringify(await here(page)));
+    await how(page); if (!(await asked(page))) { check(P + way + ": asks again after Stay", false); await reset(page); continue; }
+    await yes(page);
+    check(P + way + ": Leave goes there and drops it", (await arrives(page, went)) && !(await dirty(page)) && !(await page.$("#drawer " + F.there)), JSON.stringify(await here(page)));
   }
-  check(P + "nothing was saved by any of it", !calls.some((c) => ["personal_set", "date_add", "set_contact", "assign_owner", "resolve_field"].includes(c.action)));
-  check(P + "no console errors", errors.length === 0, errors.join(" | "));
-  await ctx.close();
-}
+  check(P + "nothing was saved by any of it", !calls.list.some((c) => ["personal_set", "date_add", "set_contact", "assign_owner", "resolve_field"].includes(c.action)));
+  check(P + "no console errors", errors.list.length === 0, errors.list.join(" | "));
+});
 
 // ------------------------------------------------------------------------------------------------ what is wrong, and where
 // What the message near a field looks like to the person: its words, the field it belongs to, the cursor, the place.
@@ -225,45 +262,49 @@ const NOWHERE = [
   ["the server failed", FORMS.about.open, (p) => p.fill("#pt-text", "Zz"), "personal_set", "Something went wrong on the server.", 500],
   ["look up, the server failed", lookup, (p) => p.fill("#lookup-ref", "DLD-0999"), "peek", "Something went wrong on the server.", 500],
 ];
-async function errorsAt(browser, phone, ru, part) {
+const value = (page, sel) => page.evaluate((q) => { const n = document.querySelector(q); return n && "value" in n ? n.value : null; }, sel);
+const errorsAt = (browser, phone, ru, part) => withPage(browser, phone, ru, async ({ page, st, calls, errors }) => {
   const P = "forms, wrong " + (phone ? "390 " : "1280 ") + (ru ? "RU" : "EN") + ", ";
-  const { ctx, page, st, calls, errors } = await open(browser, phone, ru);
+  // the client open with no form on it: left as it is by Cancel, or opened afresh
+  const onA = async () => { st.on = null; if (await page.$("#drawer form.editor")) { await cancel(page); await calm(page); } const s = await here(page); if (s.card !== A || s.ov !== "card" || s.edit) { await reset(page); await go(page, A); } };
   const word = (en) => page.evaluate((s) => tr(s), en);
   if (part === "page") for (const [name, opens, spoil, sel, en, rus] of WRONG) {
-    await reset(page); await go(page, A); await opens(page); await page.waitForSelector("#drawer form.editor"); await spoil(page);
-    const before = calls.length, typed = await page.inputValue(sel).catch(() => null);
-    await page.click(SAVE); await page.waitForTimeout(60);
+    await onA(); await opens(page); await page.waitForSelector("#drawer form.editor"); await spoil(page);
+    const writes = () => calls.list.filter((c) => !["client", "clients", "reference", "stats"].includes(c.action)).length;
+    const before = writes(), typed = await value(page, sel);
+    await page.click(SAVE); await calm(page);
     const s = await seen(page, sel);
     check(P + name + ": the message is under its field, the cursor in it, both in sight", beside(s, ru ? rus : en), JSON.stringify(s));
-    check(P + name + ": nothing is sent, what was typed stays", calls.length === before && (await page.inputValue(sel).catch(() => null)) === typed);
+    check(P + name + ": nothing is sent, what was typed stays", writes() === before && (await value(page, sel)) === typed);
   }
   else {
     for (const [name, opens, fill, action, en, sel] of REFUSED) {
-      await reset(page); await go(page, A); st.on = null; await opens(page); await page.waitForSelector("#drawer form.editor"); await fill(page);
+      await onA(); await opens(page); await page.waitForSelector("#drawer form.editor"); await fill(page);
       st.on = (b) => (b.action === action ? { answer: [409, { error: en }] } : null);
       await page.click(SAVE); if (action === "merge") await yes(page);
-      await page.waitForSelector("#drawer .form-err"); await page.waitForTimeout(60);
+      await page.waitForSelector("#drawer .form-err"); await calm(page);
       const s = await seen(page, sel), words = await word(en);
       check(P + "refused, " + name + ": the message is under its field, the cursor in it, both in sight", beside(s, words) && (!ru || /[а-яё]/i.test(words)), JSON.stringify(s));
     }
     for (const [name, opens, fill, action, en, code] of NOWHERE) {
-      await reset(page); await go(page, A); st.on = null; await opens(page); await page.waitForSelector("#drawer form.editor"); await fill(page);
+      await onA(); await opens(page); await page.waitForSelector("#drawer form.editor"); await fill(page);
       st.on = (b) => (b.action === action ? { answer: [code || 409, { error: en }] } : null);
-      await page.click(SAVE); await page.waitForSelector("#drawer .form-err"); await page.waitForTimeout(60);
+      await page.click(SAVE); await page.waitForSelector("#drawer .form-err"); await calm(page);
       const s = await above(page);
       check(P + "refused, " + name + ": about no field, so above the buttons, in sight, with the focus", noField(s, await word(en)), JSON.stringify(s));
     }
   }
-  check(P + (part === "page" ? "seen by the page" : "refused") + ": no console errors", errors.length === 0, errors.join(" | "));
-  await ctx.close();
-}
+  check(P + (part === "page" ? "seen by the page" : "refused") + ": no console errors", errors.list.length === 0, errors.list.join(" | "));
+});
 
 module.exports = async (run, browser) => {
-  for (const phone of [false, true]) for (const name of Object.keys(FORMS)) await run("forms: ways out, " + name + (phone ? ", phone" : ", desktop"), () => waysOut(browser, name, phone));
-
-  for (const phone of [false, true]) for (const ru of [false, true]) for (const part of ["page", "refused"]) {
-    await run("forms: wrong, " + part + (phone ? " 390" : " 1280") + (ru ? " RU" : " EN"), () => errorsAt(browser, phone, ru, part));
+  const jobs = [];
+  for (const name of Object.keys(FORMS)) for (const phone of [false, true]) jobs.push(() => run("forms: ways out, " + name + (phone ? ", phone" : ", desktop"), () => waysOut(browser, name, phone)));
+  for (const part of ["page", "refused"]) for (const ru of [false, true]) for (const phone of [false, true]) {
+    jobs.push(() => run("forms: wrong, " + part + (phone ? " 390" : " 1280") + (ru ? " RU" : " EN"), () => errorsAt(browser, phone, ru, part)));
   }
+  await lanes(4, jobs);
+  await Promise.all(spare.splice(0).map((p) => p.ctx.close()));
 
   // after a message: typing puts it away, the next try starts clean, a redraw does not take the cursor
   await run("forms: after a message", async () => {
@@ -283,14 +324,14 @@ module.exports = async (run, browser) => {
     await page.evaluate(() => { if (S.cardId) renderDrawer(); });
     check(P + "drawn again: the message is still beside its field", (await page.getAttribute("#fe-other", "aria-invalid")) === "true" && (await page.$$("#drawer .form-err")).length === 1);
     // a second Enter after a message on a phone's panel does not press ×: the form is still there
-    await page.focus("#fe-other"); await page.keyboard.press("Enter"); await page.waitForTimeout(80); await page.keyboard.press("Enter"); await page.waitForTimeout(80);
+    await page.focus("#fe-other"); await page.keyboard.press("Enter"); await calm(page); await page.keyboard.press("Enter"); await calm(page);
     check(P + "Enter twice keeps the form and what was typed", (await page.inputValue("#fe-other")) === "12");
     // a second field wrong after the first: one message, at the new place
     await page.fill("#fe-other", "Zz Two"); await page.evaluate(() => { S.edit.basis = ""; });
-    await page.click(SAVE); await page.waitForTimeout(60);
+    await page.click(SAVE); await calm(page);
     check(P + "the next message stands at its own field, alone", beside(await seen(page, 'input[name="fe-basis"]'), "Say how you know."), JSON.stringify(await seen(page, 'input[name="fe-basis"]')));
     // another form opened after it starts clean
-    await tap(page, "#drawer form.editor .form-actions .btn.subtle"); if (await asked(page)) await yes(page); await page.waitForFunction(() => !S.edit && !S.popping);
+    await cancel(page); await page.waitForFunction(() => !S.edit && !S.popping);
     await field("gender")(page);
     check(P + "another form starts clean", !(await page.$("#drawer .form-err, #drawer [aria-invalid]")));
     // Restore on Details has no form: its message stays beside it
@@ -303,7 +344,7 @@ module.exports = async (run, browser) => {
     st.on = (b) => (b.action === "set_contact" ? { answer: [409, { error: "Nothing has changed." }] } : null);
     await go(page, A); await FORMS.contact.open(page); await page.waitForSelector("#contact-note");
     await page.focus("#contact-note"); await page.keyboard.press("Enter"); await page.waitForSelector("#drawer .form-err");
-    await page.keyboard.press("Enter"); await page.waitForTimeout(120);
+    await page.keyboard.press("Enter"); await calm(page);
     check(P + "a second Enter does not close the panel", !!(await page.$("#drawer .sheet #contact-note")) && !!(await page.$("#drawer .form-err")));
     await ctx.close();
   });
@@ -330,7 +371,7 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
-  // the save is on its way: the ways inside the page do not ask about it; what became of it is said
+  // the save is on its way and may still be refused: every way out asks; what became of it is said
   await run("forms: while a save is on its way", async () => {
     const P = "forms, a save on its way: ";
     const { ctx, page, st, calls, errors } = await open(browser);
@@ -343,20 +384,21 @@ module.exports = async (run, browser) => {
       ["another client", (p) => p.evaluate((id) => { openCard(id); }, B), (s) => s.card === B], ["the page's Back", (p) => tap(p, "#card-back"), (s) => !s.card && !s.ov],
       ["the browser's Back", (p) => p.goBack().catch(() => {}), (s) => s.card === A && s.ov === "card" && !s.edit]]) {
       slow(); await reset(page); await go(page, A); await send("Zz slow, " + way);
-      await how(page);
-      check(P + way + ": goes at once", (await quiet(page)) && went(await here(page)), JSON.stringify(await here(page)));
-      if (await page.$(".kit-confirm")) await yes(page);
+      await how(page); let q = await asked(page);
+      check(P + way + ": asks", isQ(q), JSON.stringify(q));
+      if (q) { await no(page); check(P + way + ": Stay keeps the form", (await page.inputValue("#pt-text")) === "Zz slow, " + way); await how(page); q = await asked(page); if (q) await yes(page); }
+      check(P + way + ": Leave goes there", await arrives(page, went), JSON.stringify(await here(page)));
       const at = await here(page);
-      free(); await page.waitForFunction(() => /Saved/.test((document.querySelector("#toast.show") || {}).textContent || "")).catch(() => {}); await page.waitForTimeout(100);
+      free(); await page.waitForFunction(() => /Saved/.test((document.querySelector("#toast.show") || {}).textContent || "")).catch(() => {}); await calm(page);
       check(P + way + ": the save is said and stored, the place does not move", /^Saved/.test(await said()) && same(await here(page), at)
         && cardOf(A)[1].personal.about === "Zz slow, " + way, JSON.stringify([await said(), at, await here(page)]));
       await page.evaluate(() => document.querySelector("#toast").classList.remove("show"));
     }
     slow([409, { error: "Keep it under 2,000 characters." }]); await reset(page); await go(page, A); await send("Zz refused later");
-    await tap(page, '#drawer .card-tab[data-tab="history"]'); await quiet(page); free();
+    await tap(page, '#drawer .card-tab[data-tab="history"]'); if (await asked(page)) await yes(page); await calm(page); free();
     await page.waitForSelector("#toast-stay").catch(() => {});
     check(P + "refused after the form was left: said in a line that stays", norm(await page.textContent("#toast-stay p").catch(() => "")) === "Not saved for " + A + ": Keep it under 2,000 characters.");
-    // a way out of the page itself still asks: the save could be cut off there
+    // a way out of the page itself asks as well: the save could be cut off there
     slow(); await reset(page); await go(page, A); await send("Zz slow, the wordmark");
     await tap(page, "header.kit-head .kit-brand");
     const q = await asked(page); check(P + "the wordmark leaves the page, so it still asks", isQ(q)); if (q) await no(page);
@@ -374,7 +416,7 @@ module.exports = async (run, browser) => {
       await tap(page, "#drawer " + sel); const q = await asked(page); if (q) await no(page);
       await page.evaluate(() => renderDrawer());
       check(P + name + ": Stay keeps the form on its tab, also when the page is drawn again", isQ(q) && (await page.inputValue("#fe-other").catch(() => null)) === "Zz typed" && (await page.evaluate(() => S.cardTab)) === "cleanup");
-      await tap(page, "#drawer " + sel); if (await asked(page)) await yes(page); await page.waitForTimeout(100);
+      await tap(page, "#drawer " + sel); if (await asked(page)) await yes(page); await calm(page);
       check(P + name + ": Leave opens it", !!(await page.$(name === "Add note" ? "#note-text" : "#ct-on")));
     }
     await ctx.close();
