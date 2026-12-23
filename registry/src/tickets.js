@@ -142,7 +142,7 @@ function renderTickets(main) {
     frame(null, { class: "tk-frame" }, el("div", { class: "tk-filters" },
       el("div", { class: "tk-q" }, q),
       date("tk-from", "From", "from"), date("tk-to", "To", "to"),
-      sel("tk-seller", tr("Seller"), f.seller, [opt("", tr("All sellers"), f.seller), ...((S.ref && S.ref.sellers) || []).map((x) => opt(x, x, f.seller))], "seller"),
+      sel("tk-seller", tr("Seller"), f.seller, [opt("", tr("All sellers"), f.seller), ...((S.ref && S.ref.sellers) || []).map((x) => opt(x, sellerName(x), f.seller))], "seller"),
       sel("tk-source", tr("Source"), f.source, [opt("", tr("All sources")), opt("colibri", tr("Colibri")), opt("delardi", tr("This till")),
         S.mode === "training" ? opt("training", tr("Test sales (training)")) : null].filter(Boolean), "source"),
       sel("tk-status", tr("Status"), f.status, [opt("", tr("Any status")), opt("posted", tr("Posted")), opt("void", tr("Void"))], "status")),
@@ -182,7 +182,7 @@ function tkListParts(tk) {
   sumParts.push(" · ", el("span", { class: "money", text: tr("net {x} so'm", { x: fmtUZS(d.net_total) }) }));
   if (tk.busy) sumParts.push(" · ", el("span", { class: "small", text: tr("Searching…") }));
   // what was asked for, in words: on paper only, where the fields are not printed
-  const f = tk.f, asked = [(f.from ? fmtDate(f.from) : "…") + " – " + (f.to ? fmtDate(f.to) : "…"), blank(f.q) ? null : "«" + f.q.trim() + "»", f.seller,
+  const f = tk.f, asked = [(f.from ? fmtDate(f.from) : "…") + " – " + (f.to ? fmtDate(f.to) : "…"), blank(f.q) ? null : "«" + f.q.trim() + "»", sellerName(f.seller),
     f.source ? tr(f.source === "training" ? "Test sales (training)" : SOURCE_LABEL[f.source]) : null, f.status ? tr(f.status === "void" ? "Void" : "Posted") : null];
   const out = [el("p", { class: "tk-asked", text: asked.filter((x) => !blank(x)).join(" · ") }), el("div", { class: "tk-sum", id: "tk-sum", "aria-live": "polite" }, ...sumParts)];
   if (!d.rows.length) return out.concat(el("p", { class: "h2 tk-pad", text: tr("No ticket matches.") }));
@@ -198,7 +198,7 @@ function tkListParts(tk) {
         td(1, el("span", { text: fmtDate(r.sold_at) }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
         td(2, r.items || "—"),
         td(3, r.client_name || (r.walk_in ? walkInText() : r.client_id || "—")),
-        td(4, r.seller || "—"),
+        td(4, sellerName(r.seller) || "—"),
         td(5, tr(SOURCE_LABEL[r.source] || r.source)),
         td(6, el("div", { class: "tk-tags" }, tkStatus(r))),
         td(7, el("span", { class: "money", text: fmtUZS(r.net) })));
@@ -267,7 +267,7 @@ function drawTicket(wrap, doc, ui) {
       el("div", { class: "tl-info" },
         el("div", { class: "tl-title" }, [l.brand_raw, l.item_name].filter(Boolean).join(" · ") || l.article || "—",
           refund ? el("span", { class: "tag line", text: tr("Refund") }) : null),
-        el("div", { class: "tl-meta" }, [l.serial_raw, l.article, l.size ? tr("size {s}", { s: l.size }) : null, l.seller ? tr("Seller: {s}", { s: l.seller }) : null]
+        el("div", { class: "tl-meta" }, [l.serial_raw, l.article, l.size ? tr("size {s}", { s: l.size }) : null, l.seller ? tr("Seller: {s}", { s: sellerName(l.seller) }) : null]
           .filter(Boolean).join(" · "))),
       el("div", { class: "tl-price money" }, fmtUZS(sign(l.price_current)),
         Number(l.discount_pct) ? el("small", { text: " −" + pctText(l.discount_pct) + "%" }) : null),
@@ -315,7 +315,7 @@ function drawTicket(wrap, doc, ui) {
   const facts = el("dl", { class: "tk-meta" },
     kv("Date", tkWhen(t.sold_at, t.source)),
     kv("Source", tr(SOURCE_LABEL[t.source] || t.source)),
-    kv("Seller", t.seller),
+    kv("Seller", sellerName(t.seller)),
     kv("Entered by", t.entered_by ? who(t.entered_by) : null),
     kv("Client", ticketClient(t, client), true),
     t.source === "delardi" || t.source === "training" ? kv("Till ticket no.", t.ticket_no) : null,

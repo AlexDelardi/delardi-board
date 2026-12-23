@@ -584,6 +584,7 @@ module.exports = async (run, browser) => {
     await page.click("#compare");
     await page.waitForSelector("#oc-compare");
     let keys = await page.$$eval("#oc-compare tr.diff", (rs) => rs.map((r) => r.getAttribute("data-key")).join());
+    check("u1 compare: a ticket that differs: the sale is never called posted (VIS-21 F1)", (await page.$eval('#oc-compare tr[data-key="status"]', (r) => [...r.querySelectorAll("td")].map((c) => c.textContent.trim()).join("|"))) === "Status unknown|Posted|" && await page.evaluate(() => { const was = LANG; LANG = "ru"; const t = tr("Status unknown"); LANG = was; return t; }) === "Статус неизвестен");
     check("u1 compare: same pieces, other payments: only the payments are marked", keys === "payments" && /Differs from the sale in 1 point\./.test(await page.textContent("#oc-compare")), keys);
     await page.evaluate((id) => { location.hash = "#/ticket/" + id; }, tid(77));
     await page.waitForFunction(() => /D-000077/.test(document.querySelector("#screen-ticket h1") ? document.querySelector("#screen-ticket h1").textContent : ""));
@@ -1003,6 +1004,7 @@ module.exports = async (run, browser) => {
     await page.waitForSelector("#compare");
     await page.click("#compare");
     await page.waitForSelector("#oc-compare");
+    check("u1 label: a ticket that agrees: the sale is still of unknown status, only the ticket is posted", (await page.$eval('#oc-compare tr[data-key="status"]', (r) => [...r.querySelectorAll("td")].map((c) => c.textContent.trim()).join("|"))) === "Status unknown|Posted|");
     check("u1 label: Compare shows no difference for the operator", (await page.$$("#oc-compare tr.diff")).length === 0 && !(await page.$("#oc-op-note")));
     check("u1 label: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();

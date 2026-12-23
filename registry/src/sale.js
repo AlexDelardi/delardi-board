@@ -39,6 +39,9 @@ Object.assign(RU, {
   "Pieces": "Изделия",
   "Remove {s}": "Убрать {s}",
   "Same % for all lines": "Одинаковый % для всех строк",
+  "{p}% for all lines": "{p}% для всех строк",
+  "Write a number from 0 to 99.9999, at most four digits after the point.": "Напишите число от 0 до 99,9999, не больше четырёх знаков после запятой.",
+  "Correct the discount of {s}.": "Исправьте скидку на {s}.",
   "Set total": "Задать итог",
   "Set the total": "Задать итог",
   "Prices add up to {p} so'm.": "Сумма цен: {p} сум.",
@@ -308,11 +311,13 @@ document.addEventListener("pointerdown", (ev) => {
 }, true);
 
 /* ------------------------------------------------------------------- lines */
+// The store's shared list is a seller too: its name in the language on screen, the value as the server knows it.
+const sellerName = (s) => (isShared(s) ? tr(SHARED) : s);
 function sellerOptions(current, emptyLabel) {
   const list = (S.ref && S.ref.sellers) || [];
   const opts = [el("option", { value: "", text: emptyLabel })];
-  for (const s of list) opts.push(el("option", { value: s, text: s, selected: s === current ? true : null }));
-  if (current && !list.includes(current)) opts.push(el("option", { value: current, text: current, selected: true }));
+  for (const s of list) opts.push(el("option", { value: s, text: sellerName(s), selected: s === current ? true : null }));
+  if (current && !list.includes(current)) opts.push(el("option", { value: current, text: sellerName(current), selected: true }));
   return opts;
 }
 // The sale's seller: chosen once per sale, starts empty.
@@ -325,6 +330,9 @@ function sellerSelect() {
 }
 // The figures of the summary: what the pieces cost by the price list, and what the discounts take off.
 const listTotal = () => S.sale.lines.reduce((t, l) => t + (l.price_uzs > 0 ? l.price_uzs : 0), 0);
+// The button says which discount it gives: the last one typed that could be read.
+const samePctText = () => (S.lastPct === null ? tr("Same % for all lines") : tr("{p}% for all lines", { p: pctText(S.lastPct) || "0" }));
+const samePctTitle = () => (S.lastPct === null ? tr("Type a discount on a line first.") : tr("Gives every line {p}%", { p: pctText(S.lastPct) || "0" }));
 const discountTotal = () => { const d = listTotal() - saleTotal(); return d > 0 ? "\u2212" + fmtUZS(d) : "0"; };
 function refreshNumbers() {
   S.sale.lines.forEach((l, i) => {
@@ -336,6 +344,8 @@ function refreshNumbers() {
   if (t) t.firstChild.textContent = fmtUZS(saleTotal());
   const d = $("#sum-disc");
   if (d) d.textContent = discountTotal();
+  const same = $("#same-pct");
+  if (same) { same.textContent = samePctText(); same.title = samePctTitle(); }
   // the reason box and the 40% message follow the discounts as they are typed (no redraw: the focus stays)
   const rb = $("#reason-box"), m40 = $("#over40");
   const came = (!!rb && rb.hidden && needsReason()) || (!!m40 && m40.hidden && over40Blocked());
@@ -424,7 +434,8 @@ function saleBlocker() {
   const s = S.sale;
   if (!s.lines.length) return null;
   if (s.lines.some((l) => !(l.price_uzs > 0))) return tr("This piece has no price in Inventory. It cannot be sold until it has one.");
-  if (s.lines.some((l) => l.discBad)) return null;
+  const bad = s.lines.find((l) => l.discBad);
+  if (bad) return tr("Correct the discount of {s}.", { s: bad.serial });
   if (reasonMissing()) return tr("Write why the discount is above 10%.");
   return null;
 }
@@ -453,17 +464,20 @@ function renderLine(l, i) {
   // screen, marked, and holds the sale back (l.discBad)
   const noPrice = !(l.price_uzs > 0);
   const fixed = tr("The price comes from Inventory and cannot be changed here.");
+  const wrong = el("p", { class: "field-err l-err", id: "disc-err-" + i, hidden: l.discBad ? null : true, text: tr("Write a number from 0 to 99.9999, at most four digits after the point.") });
   const takePct = (input) => {
     const r = parsePct(input.value);
     l.discBad = r.invalid ? input.value : null;
     l.net_uzs = null;
     markInvalid(input, r.invalid);
+    if (r.invalid) input.setAttribute("aria-describedby", wrong.id); else input.removeAttribute("aria-describedby");
+    wrong.hidden = !r.invalid;
     if (!r.invalid) { l.discount_pct = r.pct; S.lastPct = r.pct; }
     return r;
   };
   const disc = el("input", { type: "text", class: "l-disc", inputmode: "decimal", autocomplete: "off", placeholder: "0",
     value: l.discBad ? l.discBad : pctText(l.discount_pct), "aria-label": tr("Discount") + " " + l.serial,
-    "aria-invalid": l.discBad ? "true" : null,
+    "aria-invalid": l.discBad ? "true" : null, "aria-describedby": l.discBad ? wrong.id : null,
     oninput: (ev) => { takePct(ev.target); refreshNumbers(); },
     onchange: (ev) => {
       const r = takePct(ev.target);
@@ -488,6 +502,7 @@ function renderLine(l, i) {
     el("div", { class: "l-ctl" },
       lineSeller(l),
       el("label", { class: "l-pct" }, el("span", { class: "lbl", text: tr("Discount") }), el("span", { class: "pct" }, disc))),
+    wrong,
     el("button", { type: "button", class: "btn subtle l-x", "aria-label": x, title: x,
       onclick: () => { S.sale.lines.splice(i, 1); renderAll(); } }, "✕"));
 }
@@ -499,7 +514,7 @@ function lineSeller(l) {
   const sel = el("select", { class: "l-seller-pick", "aria-label": tr("Seller for this piece") + " " + l.serial,
     onchange: () => { l.seller = sel.value || null; draw(); } });
   const draw = () => {
-    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("Same as the sale: {s}", { s }) : s || tr("Same as the sale"));
+    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("Same as the sale: {s}", { s: sellerName(s) }) : sellerName(s) || tr("Same as the sale"));
     sel.replaceChildren(...opts.filter((o) => !o.value || o.value !== s || o.value === l.seller));
     sel.value = l.seller || "";
   };
@@ -524,14 +539,16 @@ function renderSale(main) {
   const n = s.lines.length;
   const q = el("input", { type: "search", id: "q", autocomplete: "off", autocapitalize: "off", spellcheck: "false",
     enterkeyhint: "search", "aria-label": tr("Find a piece"), oninput: onSearchInput, onkeydown: onSearchKey });
-  const samePct = n > 1 ? el("button", { type: "button", class: "btn quiet", id: "same-pct",
-    title: S.lastPct ? tr("Gives every line {p}%", { p: pctText(S.lastPct) }) : tr("Type a discount on a line first."),
+  const samePct = n > 1 ? el("button", { type: "button", class: "btn quiet", id: "same-pct", title: samePctTitle(),
     onclick: () => {
+      // a discount that cannot be read is corrected first: it is never replaced by an earlier one (VIS-21 F2)
+      const bad = s.lines.findIndex((l) => l.discBad);
+      if (bad >= 0) { const f = document.querySelectorAll("#lines .l-disc")[bad]; f.focus(); f.select(); return; }
       if (S.lastPct === null) { toast(tr("Type a discount on a line first.")); return; }
       s.lines.forEach((l) => { l.discount_pct = S.lastPct; l.net_uzs = null; l.discBad = null; });
       reasonFor = null;                            // a reason still missing is brought into view again
       renderAll();
-    } }, tr("Same % for all lines")) : null;
+    } }, samePctText()) : null;
   const lines = frame(null, { id: "sale-lines", class: "sale-lines" },
     el("div", { class: "sale-find" },
       el("div", { class: "search" }, el("span", { class: "q-box" },

@@ -15,6 +15,7 @@ Object.assign(RU, {
   "Sending": "Отправка",
   "Sending the sale… Do not post it again and do not close this page.": "Отправляем продажу… Не проводите её повторно и не закрывайте страницу.",
   "Sale status unknown.": "Статус продажи неизвестен.",
+  "Status unknown": "Статус неизвестен",
   "Do not post it again until Tickets has been checked.": "Не проводите продажу повторно, пока не проверите Чеки.",
   "Not posted. No payment was recorded.": "Не проведено. Оплата не записана.",
   "The sale can be changed and posted again.": "Продажу можно изменить и провести снова.",

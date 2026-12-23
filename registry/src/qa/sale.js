@@ -128,6 +128,18 @@ module.exports = async (run, browser) => {
       await valOf(page, "#lines .line:nth-child(2) input.l-disc"));
     check("discount: the total is the sum of nets", /47 405 000/.test(norm(await page.textContent("#total"))), norm(await page.textContent("#total")));
     // rounding as the database does: half away from zero, whole so'm (the price is Inventory's: the discount makes the half)
+    check("discount: the button says which discount it gives", norm(await page.textContent("#same-pct")) === "5% for all lines", await page.textContent("#same-pct"));
+    // a discount that cannot be read: its own sentence, tied to the field, and nothing of an earlier one is taken for it (VIS-21 F2)
+    await page.fill("#lines .line:nth-child(2) input.l-disc", "7x");
+    await page.keyboard.press("Tab");
+    const sum0 = await page.textContent("#total");
+    await page.click("#same-pct");
+    const kept = await page.evaluate(() => { const n = document.querySelectorAll("#lines .l-disc")[1], e = document.getElementById(n.getAttribute("aria-describedby"));
+      return { v: n.value, at: document.activeElement === n, bad: n.getAttribute("aria-invalid"), says: e && !e.hidden ? e.textContent : "", first: document.querySelectorAll("#lines .l-err:not([hidden])").length, why: document.querySelector("#sale-why").textContent }; });
+    check("discount: one that cannot be read stays, is said under its line, and the button leads to it", kept.v === "7x" && kept.at && kept.bad === "true" && /at most four digits after the point/.test(kept.says) && kept.first === 1 &&
+      /^Correct the discount of /.test(kept.why) && (await page.textContent("#total")) === sum0 && await page.isDisabled("#to-pay"), JSON.stringify(kept));
+    await page.fill("#lines .line:nth-child(2) input.l-disc", "5");
+    check("discount: corrected, the sentence goes", await page.evaluate(() => !document.querySelector("#lines .l-err:not([hidden])") && !document.querySelectorAll("#lines .l-disc")[1].hasAttribute("aria-describedby")) && await page.isEnabled("#to-pay"));
     await page.fill("#lines .line:nth-child(1) input.l-disc", "12.3457");
     const want = mock.netOf(31500000, "12.3457");       // 27 611 104.5 -> 27 611 105
     check("discount: rounding matches the server (half away from zero)", norm(await lineText(page, 1, ".l-net")).includes("27 611 105") && want === 27611105,
@@ -636,6 +648,14 @@ module.exports = async (run, browser) => {
     check("sellers: resumed as they were", (await held()) === "|Zz Rep B.|" && (await shows()) === `${other} | Zz Rep B. | ${other}`, await shows());
     await page.selectOption("#lines .line:nth-child(2) .l-seller-pick", "");
     check("sellers: back to the sale's", (await held()) === "||" && (await shows()) === `${other} | ${other} | ${other}`);
+    // the store's shared list in Russian, everywhere on screen; the value stays the server's (VIS-21 F4). F3: the payment names the piece's own seller
+    await page.selectOption("#lines .line:nth-child(2) .l-seller-pick", "Zz Rep B.");
+    await page.evaluate(() => setLang("ru"));
+    const ruAll = await page.evaluate(() => [...document.querySelectorAll("#seller option, .l-seller-pick option")].map((o) => o.textContent).join(" | "));
+    check("sellers: the shared list has its Russian name, its value is unchanged", /Общий список \(бутик\)/.test(ruAll) && !/Shared/.test(ruAll) && await page.evaluate(() => S.sale.seller === "Shared (store)" && document.querySelector("#seller").value === "Shared (store)"), ruAll);
+    await toPay(page, { seller: null });
+    const ps = await page.$$eval(".ps-line", (ns) => ns.map((n) => (n.querySelector(".ps-seller") || {}).textContent || "").join("|"));
+    check("sellers: the payment says it beside the one piece that differs", ps === "|Продавец: Zz Rep B.|" && /Общий список \(бутик\)/.test(await page.textContent(".pay-side")) && !/Shared/.test(await page.textContent("#screen-pay")), ps);
     check("sellers: no script errors", !errors.length, errors.join());
     await ctx.close();
   });

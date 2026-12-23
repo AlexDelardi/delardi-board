@@ -286,11 +286,12 @@ function renderPay(main) {
           el("b", { text: tr("Cash above {x} so'm:", { x: fmtUZS(cashNoticeAt()) }) }), " ", tr("this payment should go by card."))),
       frame(tr("Summary"), { class: "pay-side" },
         el("ul", { class: "ps-lines" }, s.lines.map((l) => el("li", { class: "ps-line" },
-          el("span", { text: [l.brand, pieceName(l)].filter(Boolean).join(" · ") }),
+          el("span", { text: [l.brand, pieceName(l)].filter(Boolean).join(" · ") },
+            l.seller && l.seller !== s.seller ? el("span", { class: "ps-seller", text: tr("Seller: {s}", { s: sellerName(l.seller) }) }) : null),
           el("span", { class: "money", text: fmtUZS(lineNet(l)) })))),
         el("div", { class: "ps-block" },
           el("div", { class: "ps-row" }, el("span", { text: tr("Client") }), el("b", { text: clientText })),
-          el("div", { class: "ps-row" }, el("span", { text: tr("Seller") }), el("b", { text: s.seller || "—" }))),
+          el("div", { class: "ps-row" }, el("span", { text: tr("Seller") }), el("b", { text: sellerName(s.seller) || "—" }))),
         totalRow("To pay", saleTotal(), "total"),
         el("div", { class: "ps-sum", id: "pay-sum", "aria-live": "polite" }),
         over40Note(),
@@ -332,7 +333,7 @@ function reviewSale(s, o) {
     return el("tr", { class: "rv-line" + (off ? " rv-off" : "") },
       el("th", { scope: "row", class: "rv-piece" },
         el("div", { class: "rv-t", text: [l.brand, pieceName(l)].filter(Boolean).join(" · ") }),
-        el("div", { class: "rv-s", text: [l.serial, l.seller ? tr("Seller: {s}", { s: l.seller }) : null].filter(Boolean).join(" · ") }),
+        el("div", { class: "rv-s", text: [l.serial, l.seller ? tr("Seller: {s}", { s: sellerName(l.seller) }) : null].filter(Boolean).join(" · ") }),
         off && off.kind === "stock" ? el("div", { class: "rv-s rv-bad", text: tr("Not in stock") }) : null),
       el("td", { class: "r", "data-label": tr("List price") }, off && off.kind === "price"
         ? el("div", { class: "rv-pair" }, el("span", { class: "k", text: tr("In the sale") }), money(l.price_uzs),
@@ -348,7 +349,7 @@ function reviewSale(s, o) {
     needsReason(s) ? el("dl", { class: "tk-meta rv-reason" }, reviewFact("Discount reason", (s.discount_reason || "").trim(), "review-reason")) : null,
     el("div", {}, el("h2", { class: "h2", text: tr("Payments") }), reviewPays(s)),
     el("dl", { class: "tk-meta rv-meta" },
-      reviewFact("Seller", s.seller || "—", "review-seller"),
+      reviewFact("Seller", sellerName(s.seller) || "—", "review-seller"),
       blank(s.colibri_no) ? null : reviewFact("Colibri receipt no.", s.colibri_no.trim()),
       blank(s.fiscal_ref) ? null : reviewFact("Era receipt no.", s.fiscal_ref.trim())));
 }
