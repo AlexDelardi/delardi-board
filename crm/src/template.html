@@ -92,12 +92,6 @@ a { color: inherit; }
 }
 /* v14: three tiles are the day's work; the other three fold in beside them. */
 .scoreboard.more-open { grid-template-columns: repeat(6, minmax(0,1fr)) auto; }
-.stat.tiles-more {
-  display: flex; align-items: center; justify-content: center; gap: 6px; width: auto;
-  padding: 11px 14px; color: var(--ink-2); font-size: 12.5px; white-space: nowrap;
-}
-.stat.tiles-more:hover { background: var(--surface-2); color: var(--ink); }
-.stat.tiles-more .tm-chev { font-size: 15px; line-height: 1; opacity: .7; }
 .stat {
   background: var(--surface); padding: 11px 16px 13px; min-width: 0;
   border: 0; text-align: left; font: inherit; color: inherit; display: block; width: 100%;
@@ -295,7 +289,6 @@ table.compare { width: 100%; border-collapse: collapse; font-size: 13.5px; table
 table.compare th { text-align: left; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: 0 8px 7px; }
 table.compare td { padding: 9px 8px; border-top: 1px solid var(--grid); vertical-align: top; overflow-wrap: anywhere; }
 table.compare td.f { color: var(--ink-2); font-weight: 600; width: 22%; }
-table.compare .st-inline { display: none; }
 table.compare td.st { width: 28%; }
 table.compare tr.diff td:not(.f):not(.st) { font-weight: 600; }
 .note { font-size: 12px; color: var(--muted); margin: 8px 0 0; line-height: 1.45; }
@@ -363,14 +356,6 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 
 /* ---------------------------------------------------------------- progress */
 .progress { padding: 14px 22px 0; }
-.progress-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 7px; font-size: 12.5px; color: var(--ink-2); }
-.progress-title { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
-.progress-text b { color: var(--ink); font-weight: 600; }
-.progress-bar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--warning) 22%, var(--surface)); border: 1px solid var(--border); }
-.progress-bar.skel { background: var(--surface-2); }
-.progress-bar .seg { display: block; height: 100%; }
-.progress-bar .seg.done { background: var(--good); }
-.progress-bar .seg.aside { background: var(--muted); }
 
 /* ------------------------------------------------------------ review forms */
 .review-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
@@ -378,7 +363,6 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
   margin: 0; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600;
 }
 .drawer-section.review { padding: 13px 14px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); }
-.meta-line { margin: -6px 0 10px; font-size: 12.5px; color: var(--ink-2); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .banner {
@@ -408,7 +392,6 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 .form-err { margin: 0; color: var(--critical); font-size: 13px; font-weight: 500; }
 .form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 .editor-row > td { padding-top: 0 !important; border-top: 0 !important; }
-.confirmed-row > td { padding-top: 0 !important; border-top: 0 !important; font-size: 13px; }
 table.compare td.st .by, table.compare .st-inline .by { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
 table.compare td.st .btn, table.compare .st-inline .btn { margin-top: 6px; display: flex; }
 .inline-btn { margin-top: 5px; }
@@ -429,8 +412,6 @@ table.compare td.st .btn, table.compare .st-inline .btn { margin-top: 6px; displ
 .tg-quote q { font-style: italic; color: var(--ink-2); }
 .dup-card .tg-quote { margin-top: 6px; font-size: 12.5px; }
 .tg-sugg > .hint { font-size: 13px; color: var(--ink-2); margin: 0 0 10px; line-height: 1.45; }
-.tg-sugg .confirm-row { align-items: center; }
-.tg-sugg .confirm-row > span { font-size: 13px; font-weight: 600; }
 .missed-list li.done .l1, .missed-list li.done .item { color: var(--muted); }
 .missed-list .item { -webkit-line-clamp: 4; }
 .missed-list .mmeta { grid-column: 1 / -1; font-size: 12px; }
@@ -855,7 +836,6 @@ body.offline .top { top: var(--net); }
 body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
 
 /* step 5: tables as cards on a phone; the refresh's Apply bar */
-.imp-bar { grid-column: 1 / -1; }
 @media (max-width: 720px) {
   .tbl-scroll.stacked { overflow: visible; }
   table.stack { display: block; width: 100%; min-width: 0 !important; }
@@ -877,11 +857,6 @@ body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
   .scoreboard .stat { min-width: 0; }
   .scoreboard > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
   table.heatgrid thead th:first-child { color: transparent; }   /* the A / B / C chips say it; "Class" collided with the next heading */
-  .imp-bar { position: sticky; bottom: 0; z-index: 5; margin: 0 -13px; padding: 10px 13px calc(10px + env(safe-area-inset-bottom));
-    background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -6px 18px rgba(0,26,74,.08); }
-  .imp-bar .actions { margin-top: 0; }
-  .imp-bar .actions .btn { flex: 1 1 auto; justify-content: center; }
-  .imp-bar .confirm-row { margin-top: 0; }
 }
 /* on a phone a message rises above the card's pinned foot */
 @media (max-width: 720px) { body:has(#drawer.open) .toast { bottom: calc(80px + env(safe-area-inset-bottom)); } }
@@ -925,8 +900,6 @@ body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
   /* Status moves under the field name, so three columns fit a phone. */
   table.compare th.st, table.compare td.st { display: none; }
   table.compare td.f { width: 38%; }
-  table.compare .st-inline { display: block; margin-top: 5px; }
-  table.compare .st-inline .chip { white-space: normal; overflow-wrap: normal; word-break: normal; }
   table.compare td.f { overflow-wrap: normal; }
   table.compare th { white-space: normal; overflow-wrap: normal; text-transform: none; letter-spacing: 0; }   /* "Questionnaire" must not break mid-word */
   .toolbar .filters .field.reset { grid-column: 1 / -1; }
@@ -1108,7 +1081,6 @@ th.sorted .th-sort .arr { opacity: 1; }
 }
 
 /* =========================== v13: downloading a list as a sheet (export.js) */
-.toolbar .field-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .btn.export-btn { white-space: nowrap; }
 .find .btn.export-btn { flex: none; }
 .expbox { width: min(460px, 100%); }

@@ -40,7 +40,6 @@ Object.assign(RU, {
   "Lower spend": "Меньше",
   "Higher spend": "Больше",
   "Show the numbers": "Показать цифры",
-  "Spend": "Сумма",
   "Class {c}, {l}": "Класс {c}, {l}",
   "Priority lists": "Приоритетные списки",
   "Segments in the order the playbook works them. Who calls, and how soon.": "Сегменты в порядке работы по плейбуку: кто звонит и в какой срок.",
@@ -156,8 +155,6 @@ Object.assign(RU, {
   "Recalculated": "Пересчитано",
   "Priority win-back list": "Приоритетный список возврата",
   "Retail re-cut: ABC is now calculated without the related parties.": "Пересчёт по рознице: ABC теперь считается без связанных лиц.",
-  "Bought 2+ brands": "Покупали 2+ бренда",
-  "Bought {n}": "Покупок: {n}",
   // segment names the workbook uses
   "New high-value": "Новый, высокая ценность",
   "Needs attention": "Требует внимания",

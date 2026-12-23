@@ -23,8 +23,6 @@ Object.assign(RU, {
   "Added by the team": "Добавлен командой",
   "Added by the team: a prospect until Colibri brings a purchase.": "Добавлен командой: потенциальный клиент, пока Colibri не покажет покупку.",
   "added by the team": "добавлены командой",
-  "Entered by the team": "Введено командой",
-  "Identity — Colibri against what the team typed": "Личные данные — Colibri и то, что ввела команда",
   "typed in by the team": "введено командой",
   "Surname, name and patronymic as the client gives it": "Фамилия, имя и отчество — как говорит клиент",
   "Phone number": "Номер телефона",

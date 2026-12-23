@@ -51,7 +51,6 @@ Object.assign(RU, {
   "At a glance": "Коротко",
   "Last visit": "Последний визит",
   "+{n} more": "ещё {n}",
-  "{n} visits": "визитов: {n}",
   "Brands bought": "Купленные бренды",
   "Birthday": "День рождения",
   "today": "сегодня",
@@ -59,7 +58,6 @@ Object.assign(RU, {
   "in {n} days": "через {n} дн.",
   "not confirmed": "не подтверждён",
   "not on file": "нет данных",
-  "Latest notes": "Последние заметки",
   "No notes yet.": "Заметок пока нет.",
   "No purchases on record.": "Покупок нет.",
   "A prospect: filled in the questionnaire, no purchase in Colibri yet.": "Потенциальный клиент: заполнил анкету, покупок в Colibri пока нет.",
@@ -69,7 +67,6 @@ Object.assign(RU, {
   "All": "Все",
   "Show purchases of": "Показать покупки",
   "Add note": "Добавить заметку",
-  "What the client said, asked for or was offered…": "Что клиент сказал, спросил или что ему предложили…",
   "Search a client": "Найти клиента",
 });
 Object.assign(PL, {

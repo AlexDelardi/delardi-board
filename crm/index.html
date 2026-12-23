@@ -81,12 +81,6 @@ a { color: inherit; }
   gap: 1px; background: var(--border); border-top: 1px solid var(--border);
 }
 .scoreboard.more-open { grid-template-columns: repeat(6, minmax(0,1fr)) auto; }
-.stat.tiles-more {
-  display: flex; align-items: center; justify-content: center; gap: 6px; width: auto;
-  padding: 11px 14px; color: var(--ink-2); font-size: 12.5px; white-space: nowrap;
-}
-.stat.tiles-more:hover { background: var(--surface-2); color: var(--ink); }
-.stat.tiles-more .tm-chev { font-size: 15px; line-height: 1; opacity: .7; }
 .stat {
   background: var(--surface); padding: 11px 16px 13px; min-width: 0;
   border: 0; text-align: left; font: inherit; color: inherit; display: block; width: 100%;
@@ -266,7 +260,6 @@ table.compare { width: 100%; border-collapse: collapse; font-size: 13.5px; table
 table.compare th { text-align: left; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: 0 8px 7px; }
 table.compare td { padding: 9px 8px; border-top: 1px solid var(--grid); vertical-align: top; overflow-wrap: anywhere; }
 table.compare td.f { color: var(--ink-2); font-weight: 600; width: 22%; }
-table.compare .st-inline { display: none; }
 table.compare td.st { width: 28%; }
 table.compare tr.diff td:not(.f):not(.st) { font-weight: 600; }
 .note { font-size: 12px; color: var(--muted); margin: 8px 0 0; line-height: 1.45; }
@@ -328,21 +321,12 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 .lang button:hover { color: var(--header-ink); }
 
 .progress { padding: 14px 22px 0; }
-.progress-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 7px; font-size: 12.5px; color: var(--ink-2); }
-.progress-title { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
-.progress-text b { color: var(--ink); font-weight: 600; }
-.progress-bar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--warning) 22%, var(--surface)); border: 1px solid var(--border); }
-.progress-bar.skel { background: var(--surface-2); }
-.progress-bar .seg { display: block; height: 100%; }
-.progress-bar .seg.done { background: var(--good); }
-.progress-bar .seg.aside { background: var(--muted); }
 
 .review-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
 .drawer-section .review-head h3 {
   margin: 0; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600;
 }
 .drawer-section.review { padding: 13px 14px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); }
-.meta-line { margin: -6px 0 10px; font-size: 12.5px; color: var(--ink-2); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .banner {
@@ -372,7 +356,6 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 .form-err { margin: 0; color: var(--critical); font-size: 13px; font-weight: 500; }
 .form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 .editor-row > td { padding-top: 0 !important; border-top: 0 !important; }
-.confirmed-row > td { padding-top: 0 !important; border-top: 0 !important; font-size: 13px; }
 table.compare td.st .by, table.compare .st-inline .by { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
 table.compare td.st .btn, table.compare .st-inline .btn { margin-top: 6px; display: flex; }
 .inline-btn { margin-top: 5px; }
@@ -392,8 +375,6 @@ table.compare td.st .btn, table.compare .st-inline .btn { margin-top: 6px; displ
 .tg-quote q { font-style: italic; color: var(--ink-2); }
 .dup-card .tg-quote { margin-top: 6px; font-size: 12.5px; }
 .tg-sugg > .hint { font-size: 13px; color: var(--ink-2); margin: 0 0 10px; line-height: 1.45; }
-.tg-sugg .confirm-row { align-items: center; }
-.tg-sugg .confirm-row > span { font-size: 13px; font-weight: 600; }
 .missed-list li.done .l1, .missed-list li.done .item { color: var(--muted); }
 .missed-list .item { -webkit-line-clamp: 4; }
 .missed-list .mmeta { grid-column: 1 / -1; font-size: 12px; }
@@ -793,7 +774,6 @@ body.offline .net-banner {
 body.offline .top { top: var(--net); }
 body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
 
-.imp-bar { grid-column: 1 / -1; }
 @media (max-width: 720px) {
   .tbl-scroll.stacked { overflow: visible; }
   table.stack { display: block; width: 100%; min-width: 0 !important; }
@@ -813,11 +793,6 @@ body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
   .scoreboard .stat { min-width: 0; }
   .scoreboard > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
   table.heatgrid thead th:first-child { color: transparent; }
-  .imp-bar { position: sticky; bottom: 0; z-index: 5; margin: 0 -13px; padding: 10px 13px calc(10px + env(safe-area-inset-bottom));
-    background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -6px 18px rgba(0,26,74,.08); }
-  .imp-bar .actions { margin-top: 0; }
-  .imp-bar .actions .btn { flex: 1 1 auto; justify-content: center; }
-  .imp-bar .confirm-row { margin-top: 0; }
 }
 @media (max-width: 720px) { body:has(#drawer.open) .toast { bottom: calc(80px + env(safe-area-inset-bottom)); } }
 
@@ -856,8 +831,6 @@ body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
   dl.kv { grid-template-columns: 1fr 1fr; }
   table.compare th.st, table.compare td.st { display: none; }
   table.compare td.f { width: 38%; }
-  table.compare .st-inline { display: block; margin-top: 5px; }
-  table.compare .st-inline .chip { white-space: normal; overflow-wrap: normal; word-break: normal; }
   table.compare td.f { overflow-wrap: normal; }
   table.compare th { white-space: normal; overflow-wrap: normal; text-transform: none; letter-spacing: 0; }
   .toolbar .filters .field.reset { grid-column: 1 / -1; }
@@ -1029,7 +1002,6 @@ th.sorted .th-sort .arr { opacity: 1; }
   .find .btn.add-client { min-width: 44px; padding: 0 12px; font-size: 20px; line-height: 1; }
 }
 
-.toolbar .field-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .btn.export-btn { white-space: nowrap; }
 .find .btn.export-btn { flex: none; }
 .expbox { width: min(460px, 100%); }
@@ -1466,9 +1438,7 @@ const LANG_KEY = "delardi_lang";
 const PAGE = 50;
 
 const RU = {
-  "Client Instrument": "Клиентская база",
-  "CRM spring clean": "Генеральная уборка базы", "CRM": "CRM", "Client records": "Клиентская база",
-  "Weekly board": "Еженедельная доска",
+  "CRM": "CRM", "Client records": "Клиентская база",
   "Language": "Язык",
   "Lock": "Заблокировать",
   "Locked.": "Заблокировано.",
@@ -1512,7 +1482,6 @@ const RU = {
   "Needs a decision": "Нужно решение",
   "Needs confirming": "Нужно подтвердить",
   "Set aside": "Отложено",
-  "Done": "Готово",
   "Clean": "Совпадает",
   "Checked": "Проверено",
   "Deleted": "Удалено",
@@ -1520,26 +1489,13 @@ const RU = {
   "Retail clients": "Розничные клиенты",
   "Owner has left": "Ответственный ушёл",
   "Shared (store)": "Общий список (бутик)",
-  "fields where the sources differ": "полей, где источники расходятся",
-  "{n} where the sources differ": "{n} — источники расходятся",
-  "{n} from one source only": "{n} — только из одного источника",
-  "waiting on the client or a check": "ждут клиента или проверки",
-  "{checked} checked · {clean} matched": "{checked} проверено · {clean} совпало",
-  "{spend} lifetime · {n} related excluded": "{spend} за всё время · без {n} связанных",
   "{spend} · lapsed and dormant": "{spend} · ушедшие и спящие",
   "{spend} of retail spend": "{spend} розничных продаж",
   "Retail clients on the shared win-back list, worked by the whole team": "Розничные клиенты в общем списке на возврат — с ними работает вся команда",
   "Retail clients whose owner is no longer an assignable sales rep": "Розничные клиенты, чей ответственный больше не работает",
   "Click to filter the list": "Нажмите, чтобы отфильтровать список",
   "Click to clear this filter": "Нажмите, чтобы снять фильтр",
-  "Clean-up progress": "Прогресс уборки",
-  "{done} of {total} records done": "Готово {done} из {total} записей",
-  "{n} set aside": "{n} отложено",
-  "{n} to go": "осталось {n}",
-  "{n} worked on this week": "{n} за эту неделю",
   "Search": "Поиск",
-  "Name or reference": "Имя или номер",
-  "Search by name or client reference": "Поиск по имени или номеру клиента",
   "Filters": "Фильтры",
   "Filters ({n})": "Фильтры ({n})",
   "Status": "Статус",
@@ -1578,18 +1534,11 @@ const RU = {
   "No records match these filters.": "Нет записей по этим фильтрам.",
   "Clear filters": "Сбросить фильтры",
   "Clear all": "Сбросить всё",
-  "3 more": "Ещё 3",
-  "Fewer": "Свернуть",
-  "Show the other figures": "Показать остальные показатели",
-  "Show fewer figures": "Показать меньше показателей",
   "Filters in force": "Включённые фильтры",
   "Try again": "Повторить",
   "← Previous": "← Назад",
   "Next →": "Далее →",
   "Page {n} of {m}": "Страница {n} из {m}",
-  "Colibri + questionnaire": "Colibri + анкета",
-  "Colibri only": "Только Colibri",
-  "Questionnaire only": "Только анкета",
   "Related": "Связанное лицо",
   "Prospect": "Потенциальный",
   "Do not contact": "Не беспокоить",
@@ -1598,7 +1547,6 @@ const RU = {
   "Last {d}": "Последняя {d}",
   "Open {id}": "Открыть {id}",
   "Unnamed record": "Без имени",
-  "{n} differ": "{n} расходится",
   "{n} to confirm": "{n} подтвердить",
   "into {id}": "в {id}",
   "owner: {o}": "ответственный: {o}",
@@ -1608,18 +1556,10 @@ const RU = {
   "Loading the record…": "Загружаем запись…",
   "Related party": "Связанное лицо",
   "Review": "Проверка",
-  "Everything on file matches across both sources.": "Всё, что есть в обоих источниках, совпадает.",
-  "Every field is settled.": "Все поля решены.",
-  "Accept single-source values ({n})": "Принять значения из одного источника ({n})",
-  "Takes each value held by only one source as it is. You can change any of them afterwards.":
-    "Каждое значение, которое есть только в одном источнике, будет принято как есть. Потом любое можно изменить.",
-  "Mark as checked": "Отметить как проверенную",
-  "Settle the fields where the sources differ first.": "Сначала решите поля, где источники расходятся.",
   "Set aside…": "Отложить…",
   "Delete…": "Удалить…",
   "Reopen": "Вернуть в работу",
   "Restore": "Восстановить",
-  "Checked by {by}, {d}": "Проверено: {by}, {d}",
   "Set aside by {by}, {d}": "Отложено: {by}, {d}",
   "Deleted by {by}, {d}": "Удалено: {by}, {d}",
   "Reason": "Причина",
@@ -1631,11 +1571,8 @@ const RU = {
   "Save": "Сохранить",
   "Saving…": "Сохраняем…",
   "Saved.": "Сохранено.",
-  "Confirm": "Подтвердить",
   "This record was merged into {id}.": "Эта запись объединена с {id}.",
   "Open {id}": "Открыть {id}",
-  "Identity — Colibri against the questionnaire": "Личные данные — Colibri и анкета",
-  "Field": "Поле",
   "Questionnaire": "Анкета",
   "Name": "Имя",
   "Phone": "Телефон",
@@ -1655,7 +1592,6 @@ const RU = {
   "Decide": "Решить",
   "Add": "Добавить",
   "Change": "Изменить",
-  "Which value is right?": "Какое значение верное?",
   "From Colibri": "Из Colibri",
   "From the questionnaire": "Из анкеты",
   "Something else": "Другое",
@@ -1668,15 +1604,8 @@ const RU = {
   "Choose a value.": "Выберите значение.",
   "Say how you know.": "Укажите, откуда известно.",
   "Back to the automatic comparison": "Вернуть автоматическое сравнение",
-  "{n} field needs a decision": "{n} поле требует решения",
-  "{n} fields need a decision": "{n} полей требуют решения",
-  "{n} field needs confirming": "{n} поле нужно подтвердить",
-  "{n} fields need confirming": "{n} полей нужно подтвердить",
   "{by}, {d}": "{by}, {d}",
   "Possible duplicate": "Возможный дубликат",
-  "Same phone number as this record. Check whether they are one person.": "Тот же номер телефона, что и у этой записи. Проверьте, один ли это человек.",
-  "Same person — merge…": "Один человек — объединить…",
-  "Different people": "Разные люди",
   "Merge with another record…": "Объединить с другой записью…",
   "Reference of the other record": "Номер другой записи",
   "Look up": "Найти",
@@ -1823,16 +1752,6 @@ function setLang(l) {
   if (S.cardId) renderDrawer();
 }
 
-const FLAG = {
-  agreed:   { label: "Match",                    glyph: "✓", tone: "good" },
-  gap:      { label: "One source only",          shape: "half", tone: "warning" },
-  conflict: { label: "Sources differ",           glyph: "◆", tone: "serious" },
-  none:     { label: "Not on file",              glyph: "–", tone: "" },
-  client:   { label: "Confirmed by client",      glyph: "✓", tone: "good" },
-  delardi:  { label: "Confirmed by Delardi",     glyph: "✓", tone: "good" },
-  manual:   { label: "Entered by hand",          glyph: "✎", tone: "good" },
-  rule:     { label: "Accepted from one source", glyph: "≈", tone: "good" },
-};
 const HUMAN_FLAGS = ["client", "delardi", "manual", "rule"];
 const STATUS = {
   decision:  { label: "Needs a decision", glyph: "◆", tone: "serious" },
@@ -1933,7 +1852,6 @@ function fmtDateTime(iso) {
   return d.toLocaleDateString(LOC(), { day: "numeric", month: "short", year: "numeric" }) + ", " +
     d.toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit" });
 }
-const fmtTime = (iso) => new Date(iso).toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit" });
 const fmtGender = (g) => g === "M" ? tr("Male") : g === "F" ? tr("Female") : (blank(g) ? "—" : g);
 const trv = (v) => blank(v) ? "—" : tr(String(v));
 const who = (v) => {
@@ -2118,8 +2036,6 @@ function ownerTile(st, f, locked) {
     subTitle: locked ? "" : fullUZS(shared ? shared.spend : 0) + " — " + tr("Retail clients on the shared win-back list, worked by the whole team"),
     pressed, onclick });
 }
-const MORE_TILES_KEY = "crm_tiles_more";
-function moreTilesOpen() { return pref(MORE_TILES_KEY) === "1"; }
 function renderScoreboard() {
   const host = $("#scoreboard");
   if (!host) return;
@@ -2569,8 +2485,6 @@ function stateForm(c) {
   ]);
 }
 
-function flagChip(flag) { return chip(FLAG[flag] || FLAG.none); }
-const spanAll = () => (window.matchMedia("(max-width: 720px)").matches ? "3" : "4");
 function fieldValues(c, field) {
   if (field === "name") return [c.name_colibri, c.name_marketing];
   if (field === "gender") return [c.gender_colibri ? fmtGender(c.gender_colibri) : "", c.gender_marketing ? fmtGender(c.gender_marketing) : ""];
@@ -2618,9 +2532,6 @@ function dmyToIso(t) {
 function isoToDmy(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
   return m ? `${m[3]}.${m[2]}.${m[1]}` : "";
-}
-function fieldEditor(c, field, flag, meta) {
-  return el("tr", { class: "editor-row" }, [el("td", { colspan: spanAll() }, [fieldForm(c, field, flag, meta)])]);
 }
 function fieldForm(c, field, flag, meta) {
   const e = S.edit;
@@ -4782,7 +4693,6 @@ Object.assign(RU, {
   "Lower spend": "Меньше",
   "Higher spend": "Больше",
   "Show the numbers": "Показать цифры",
-  "Spend": "Сумма",
   "Class {c}, {l}": "Класс {c}, {l}",
   "Priority lists": "Приоритетные списки",
   "Segments in the order the playbook works them. Who calls, and how soon.": "Сегменты в порядке работы по плейбуку: кто звонит и в какой срок.",
@@ -4898,8 +4808,6 @@ Object.assign(RU, {
   "Recalculated": "Пересчитано",
   "Priority win-back list": "Приоритетный список возврата",
   "Retail re-cut: ABC is now calculated without the related parties.": "Пересчёт по рознице: ABC теперь считается без связанных лиц.",
-  "Bought 2+ brands": "Покупали 2+ бренда",
-  "Bought {n}": "Покупок: {n}",
   "New high-value": "Новый, высокая ценность",
   "Needs attention": "Требует внимания",
   "At risk - high value": "Под угрозой, высокая ценность",
@@ -5574,7 +5482,6 @@ const CK_KINDS = { birthday: "Birthday", anniversary: "Anniversary", partner_bir
 const CK_STAGES = { two_days: "Thank-you", two_weeks: "Check-in", two_months: "Next idea" };
 let ckSeq = 0;
 function ckForget() { ckSeq++; S.ck = null; }
-function ckIsOwn() { return !!(S.ref && S.ref.my_rep); }
 async function loadCockpit(rep) {
   const seq = ++ckSeq;
   S.ck = { loading: true, rep: rep || (S.ck && S.ck.rep) || null, doc: S.ck && S.ck.doc && !rep ? S.ck.doc : null };
@@ -5772,7 +5679,6 @@ Object.assign(RU, {
   "At a glance": "Коротко",
   "Last visit": "Последний визит",
   "+{n} more": "ещё {n}",
-  "{n} visits": "визитов: {n}",
   "Brands bought": "Купленные бренды",
   "Birthday": "День рождения",
   "today": "сегодня",
@@ -5780,7 +5686,6 @@ Object.assign(RU, {
   "in {n} days": "через {n} дн.",
   "not confirmed": "не подтверждён",
   "not on file": "нет данных",
-  "Latest notes": "Последние заметки",
   "No notes yet.": "Заметок пока нет.",
   "No purchases on record.": "Покупок нет.",
   "A prospect: filled in the questionnaire, no purchase in Colibri yet.": "Потенциальный клиент: заполнил анкету, покупок в Colibri пока нет.",
@@ -5790,7 +5695,6 @@ Object.assign(RU, {
   "All": "Все",
   "Show purchases of": "Показать покупки",
   "Add note": "Добавить заметку",
-  "What the client said, asked for or was offered…": "Что клиент сказал, спросил или что ему предложили…",
   "Search a client": "Найти клиента",
 });
 Object.assign(PL, {
@@ -6346,7 +6250,6 @@ Object.assign(RU, {
   "Back": "Назад",
   "{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.":
     "{drop} будет закрыта, а её покупки перейдут в {keep}. Здесь это отменить нельзя.",
-  "Decide the names above first.": "Сначала решите по именам выше.",
   "No connection — what you see may be out of date.": "Нет связи — данные могут быть устаревшими.",
   "No connection. Check the Wi-Fi or mobile data and try again.": "Нет связи. Проверьте Wi-Fi или мобильный интернет и попробуйте ещё раз.",
   "Connection is back.": "Связь восстановлена.",
@@ -6522,15 +6425,10 @@ Object.assign(RU, {
   "telegram leads": "лиды из Telegram",
   "Missed requests": "Упущенные запросы",
   "missed requests": "упущенные запросы",
-  "Colibri + questionnaire + Telegram": "Colibri + анкета + Telegram",
-  "Colibri + Telegram": "Colibri + Telegram",
-  "Questionnaire + Telegram": "Анкета + Telegram",
   "Telegram only": "Только Telegram",
-  "{n} Telegram leads outside the clean-up": "лидов из Telegram вне проверки: {n}",
   "Telegram": "Telegram",
   "In Telegram": "Есть в Telegram",
   "Client last wrote {d}": "Клиент писал {d}",
-  "chat last active {d}": "последнее сообщение в чате {d}",
   "{n} open": "открытых: {n}",
   "Show": "Показать",
   "A lead from the boutique's Telegram: in neither Colibri nor the questionnaire yet.": "Лид из Telegram бутика: пока нет ни в Colibri, ни в анкете.",
@@ -6578,7 +6476,6 @@ Object.assign(RU, {
   "Not in the questionnaire.": "Нет в анкете.",
   "Brand we don't carry": "Бренда нет в ассортименте",
   "Each lead is counted once: those who bought first, the rest by when they last wrote.": "Каждый лид учтён один раз: сначала покупавшие, остальные — по дате последнего сообщения.",
-  "A Telegram lead, outside the identity review. If it is someone already in the file, merge it with their record; if it is not a client, delete it.": "Лид из Telegram, вне проверки данных. Если это клиент из базы — объедините с его записью; если не клиент — удалите.",
   "The boutique's Telegram has a chat that may be this client. Link it only if you are sure: the chat's details and requests then join this record.": "В Telegram бутика есть чат, который может принадлежать этому клиенту. Связывайте, только если уверены: данные чата и запросы перейдут в эту запись.",
   "Same phone number as this record.": "Тот же номер телефона, что у этой записи.",
   "Same phone number as this record and as {ids}.": "Тот же номер телефона, что у этой записи и у {ids}.",
@@ -6610,7 +6507,6 @@ Object.assign(RU, {
   "Closed": "Закрыт",
   "Close": "Закрыть",
   "{status} by {by}, {d}": "{status}: {by}, {d}",
-  "No missed requests.": "Упущенных запросов нет.",
   "Linked to a Telegram chat by phone number.": "Связан с чатом Telegram по номеру телефона.",
   "Telegram chat confirmed as this client.": "Чат Telegram подтверждён как этот клиент.",
   "Suggested Telegram chat: not this client.": "Предложенный чат Telegram: не этот клиент.",
@@ -6650,8 +6546,6 @@ Object.assign(RU, {
   "Year": "Год",
   "Brand": "Бренд",
   "Telegram chats to confirm": "Чаты Telegram на подтверждение",
-  "A chat in the boutique's Telegram may be this client. Link it, or say it is not.": "Чат в Telegram бутика может принадлежать этому клиенту. Свяжите его или отметьте, что это не он.",
-  "Neither Colibri, the questionnaire nor Telegram has a number.": "Номера нет ни в Colibri, ни в анкете, ни в Telegram.",
   "This Telegram chat was not suggested for this record.": "Этот чат Telegram не предлагался для этой записи.",
   "This Telegram chat is already linked to a record.": "Этот чат Telegram уже связан с записью.",
   "No such Telegram chat.": "Такого чата Telegram нет.",
@@ -6909,7 +6803,6 @@ Object.assign(RU, {
   "questionnaire": "анкета",
   "Telegram chat": "чат Telegram",
   "Check this number: it looks like several run together.": "Проверьте номер: похоже, несколько номеров слиты в один.",
-  "From Telegram": "Из Telegram",
   "From Telegram: ": "Из Telegram: ",
   "from Telegram": "из Telegram",
   "The phone number, e.g. +998 90 123 45 67": "Номер, например +998 90 123 45 67",
@@ -6921,10 +6814,8 @@ Object.assign(RU, {
   "{n} have a phone number. Days are counted to today; the summary is as of {d}.": "У {n} есть номер телефона. Дни считаются до сегодня; сводка на {d}.",
   "Name, reference or phone": "Имя, номер карты или телефон",
   "Search by name, client reference or phone number": "Поиск по имени, номеру клиента или телефону",
-  "Contact log": "Контакты с клиентом",
   "Last contact": "Последний контакт",
   "none logged yet": "пока не отмечен",
-  "No contact logged yet.": "Контактов пока нет.",
   "Log a contact": "Отметить контакт",
   "Log contact": "Отметить контакт",
   "Visit": "Визит",
@@ -6962,8 +6853,6 @@ Object.assign(RU, {
   "Important dates": "Важные даты",
   "Address": "Адрес",
   "About the client": "О клиенте",
-  "Not recorded yet.": "Пока не записано.",
-  "No dates yet.": "Дат пока нет.",
   "Add a date": "Добавить дату",
   "Ring size": "Размер кольца",
   "Wrist": "Запястье",
@@ -7021,8 +6910,6 @@ Object.assign(RU, {
   "Choose up to six ring sizes.": "Не больше шести размеров кольца.",
   "Ring sizes run from 12 to 25, in halves.": "Размеры колец — от 12 до 25, с шагом 0,5.",
   "A wrist is 12 to 25 cm.": "Запястье — от 12 до 25 см.",
-  "Coming up": "Скоро",
-  "{what} · {when}": "{what} · {when}",
   "Personal data — {group} updated": "Личные данные — изменено: {group}",
   "sizes": "размеры",
   "preferences": "предпочтения",
@@ -7115,15 +7002,6 @@ function phoneActions(p) {
     el("a", { class: "btn sm subtle", href: "https://wa.me/" + p.digits, target: "_blank", rel: "noopener",
       "aria-label": tr("Write to {p} in WhatsApp", { p: shown }) }, ["WhatsApp"]),
   ]);
-}
-function phoneCells(c) {
-  const col = colibriPhones(c).map(fmtPhone).filter(Boolean);
-  const mkt = fmtPhone(c.phone_marketing);
-  if (!col.length && !mkt) {
-    const tg = fmtPhone(c.phone_telegram);
-    return [el("td", { colspan: "2", class: tg ? null : "muted", text: tg ? tr("From Telegram: ") + tg : tr("No number on file") })];
-  }
-  return [el("td", { class: "ph-cell", text: col.length ? col.join(", ") : "—" }), el("td", { class: "ph-cell", text: mkt || "—" })];
 }
 function phonePreset(c, flag) {
   if (flag === "conflict") return "";
@@ -8175,8 +8053,6 @@ Object.assign(RU, {
   "Added by the team": "Добавлен командой",
   "Added by the team: a prospect until Colibri brings a purchase.": "Добавлен командой: потенциальный клиент, пока Colibri не покажет покупку.",
   "added by the team": "добавлены командой",
-  "Entered by the team": "Введено командой",
-  "Identity — Colibri against what the team typed": "Личные данные — Colibri и то, что ввела команда",
   "typed in by the team": "введено командой",
   "Surname, name and patronymic as the client gives it": "Фамилия, имя и отчество — как говорит клиент",
   "Phone number": "Номер телефона",

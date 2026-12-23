@@ -24,7 +24,6 @@ Object.assign(RU, {
   "questionnaire": "анкета",
   "Telegram chat": "чат Telegram",
   "Check this number: it looks like several run together.": "Проверьте номер: похоже, несколько номеров слиты в один.",
-  "From Telegram": "Из Telegram",
   "From Telegram: ": "Из Telegram: ",
   "from Telegram": "из Telegram",
   "The phone number, e.g. +998 90 123 45 67": "Номер, например +998 90 123 45 67",
@@ -37,10 +36,8 @@ Object.assign(RU, {
   "Name, reference or phone": "Имя, номер карты или телефон",
   "Search by name, client reference or phone number": "Поиск по имени, номеру клиента или телефону",
   // contact log
-  "Contact log": "Контакты с клиентом",
   "Last contact": "Последний контакт",
   "none logged yet": "пока не отмечен",
-  "No contact logged yet.": "Контактов пока нет.",
   "Log a contact": "Отметить контакт",
   "Log contact": "Отметить контакт",
   "Visit": "Визит",
@@ -79,8 +76,6 @@ Object.assign(RU, {
   "Important dates": "Важные даты",
   "Address": "Адрес",
   "About the client": "О клиенте",
-  "Not recorded yet.": "Пока не записано.",
-  "No dates yet.": "Дат пока нет.",
   "Add a date": "Добавить дату",
   "Ring size": "Размер кольца",
   "Wrist": "Запястье",
@@ -138,8 +133,6 @@ Object.assign(RU, {
   "Choose up to six ring sizes.": "Не больше шести размеров кольца.",
   "Ring sizes run from 12 to 25, in halves.": "Размеры колец — от 12 до 25, с шагом 0,5.",
   "A wrist is 12 to 25 cm.": "Запястье — от 12 до 25 см.",
-  "Coming up": "Скоро",
-  "{what} · {when}": "{what} · {when}",
   "Personal data — {group} updated": "Личные данные — изменено: {group}",
   "sizes": "размеры",
   "preferences": "предпочтения",
@@ -240,15 +233,6 @@ function phoneActions(p) {
   ]);
 }
 // The clean-up table: each source's number in its own column.
-function phoneCells(c) {
-  const col = colibriPhones(c).map(fmtPhone).filter(Boolean);
-  const mkt = fmtPhone(c.phone_marketing);
-  if (!col.length && !mkt) {
-    const tg = fmtPhone(c.phone_telegram);
-    return [el("td", { colspan: "2", class: tg ? null : "muted", text: tg ? tr("From Telegram: ") + tg : tr("No number on file") })];
-  }
-  return [el("td", { class: "ph-cell", text: col.length ? col.join(", ") : "—" }), el("td", { class: "ph-cell", text: mkt || "—" })];
-}
 // Which source a phone form starts on.
 function phonePreset(c, flag) {
   if (flag === "conflict") return "";

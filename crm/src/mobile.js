@@ -25,7 +25,6 @@ Object.assign(RU, {
   "{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.":
     "{drop} будет закрыта, а её покупки перейдут в {keep}. Здесь это отменить нельзя.",
   // step 5
-  "Decide the names above first.": "Сначала решите по именам выше.",
   // step 6
   "No connection — what you see may be out of date.": "Нет связи — данные могут быть устаревшими.",
   "No connection. Check the Wi-Fi or mobile data and try again.": "Нет связи. Проверьте Wi-Fi или мобильный интернет и попробуйте ещё раз.",

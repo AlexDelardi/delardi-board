@@ -46,7 +46,6 @@ const CK_STAGES = { two_days: "Thank-you", two_weeks: "Check-in", two_months: "N
 let ckSeq = 0;
 // Locking drops whatever is still on its way: the next person must never be shown the last one's cockpit.
 function ckForget() { ckSeq++; S.ck = null; }
-function ckIsOwn() { return !!(S.ref && S.ref.my_rep); }
 async function loadCockpit(rep) {
   const seq = ++ckSeq;
   S.ck = { loading: true, rep: rep || (S.ck && S.ck.rep) || null, doc: S.ck && S.ck.doc && !rep ? S.ck.doc : null };

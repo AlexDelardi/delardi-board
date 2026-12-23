@@ -23,9 +23,7 @@ const PAGE = 50;
    English. Anything missing from the table simply shows in English. */
 const RU = {
   // header, landing
-  "Client Instrument": "Клиентская база",
-  "CRM spring clean": "Генеральная уборка базы", "CRM": "CRM", "Client records": "Клиентская база",
-  "Weekly board": "Еженедельная доска",
+  "CRM": "CRM", "Client records": "Клиентская база",
   "Language": "Язык",
   "Lock": "Заблокировать",
   "Locked.": "Заблокировано.",
@@ -71,7 +69,6 @@ const RU = {
   "Needs a decision": "Нужно решение",
   "Needs confirming": "Нужно подтвердить",
   "Set aside": "Отложено",
-  "Done": "Готово",
   "Clean": "Совпадает",
   "Checked": "Проверено",
   "Deleted": "Удалено",
@@ -79,27 +76,14 @@ const RU = {
   "Retail clients": "Розничные клиенты",
   "Owner has left": "Ответственный ушёл",
   "Shared (store)": "Общий список (бутик)",
-  "fields where the sources differ": "полей, где источники расходятся",
-  "{n} where the sources differ": "{n} — источники расходятся",
-  "{n} from one source only": "{n} — только из одного источника",
-  "waiting on the client or a check": "ждут клиента или проверки",
-  "{checked} checked · {clean} matched": "{checked} проверено · {clean} совпало",
-  "{spend} lifetime · {n} related excluded": "{spend} за всё время · без {n} связанных",
   "{spend} · lapsed and dormant": "{spend} · ушедшие и спящие",
   "{spend} of retail spend": "{spend} розничных продаж",
   "Retail clients on the shared win-back list, worked by the whole team": "Розничные клиенты в общем списке на возврат — с ними работает вся команда",
   "Retail clients whose owner is no longer an assignable sales rep": "Розничные клиенты, чей ответственный больше не работает",
   "Click to filter the list": "Нажмите, чтобы отфильтровать список",
   "Click to clear this filter": "Нажмите, чтобы снять фильтр",
-  "Clean-up progress": "Прогресс уборки",
-  "{done} of {total} records done": "Готово {done} из {total} записей",
-  "{n} set aside": "{n} отложено",
-  "{n} to go": "осталось {n}",
-  "{n} worked on this week": "{n} за эту неделю",
   // toolbar
   "Search": "Поиск",
-  "Name or reference": "Имя или номер",
-  "Search by name or client reference": "Поиск по имени или номеру клиента",
   "Filters": "Фильтры",
   "Filters ({n})": "Фильтры ({n})",
   "Status": "Статус",
@@ -139,18 +123,11 @@ const RU = {
   "No records match these filters.": "Нет записей по этим фильтрам.",
   "Clear filters": "Сбросить фильтры",
   "Clear all": "Сбросить всё",
-  "3 more": "Ещё 3",
-  "Fewer": "Свернуть",
-  "Show the other figures": "Показать остальные показатели",
-  "Show fewer figures": "Показать меньше показателей",
   "Filters in force": "Включённые фильтры",
   "Try again": "Повторить",
   "← Previous": "← Назад",
   "Next →": "Далее →",
   "Page {n} of {m}": "Страница {n} из {m}",
-  "Colibri + questionnaire": "Colibri + анкета",
-  "Colibri only": "Только Colibri",
-  "Questionnaire only": "Только анкета",
   "Related": "Связанное лицо",
   "Prospect": "Потенциальный",
   "Do not contact": "Не беспокоить",
@@ -159,7 +136,6 @@ const RU = {
   "Last {d}": "Последняя {d}",
   "Open {id}": "Открыть {id}",
   "Unnamed record": "Без имени",
-  "{n} differ": "{n} расходится",
   "{n} to confirm": "{n} подтвердить",
   "into {id}": "в {id}",
   "owner: {o}": "ответственный: {o}",
@@ -170,18 +146,10 @@ const RU = {
   "Loading the record…": "Загружаем запись…",
   "Related party": "Связанное лицо",
   "Review": "Проверка",
-  "Everything on file matches across both sources.": "Всё, что есть в обоих источниках, совпадает.",
-  "Every field is settled.": "Все поля решены.",
-  "Accept single-source values ({n})": "Принять значения из одного источника ({n})",
-  "Takes each value held by only one source as it is. You can change any of them afterwards.":
-    "Каждое значение, которое есть только в одном источнике, будет принято как есть. Потом любое можно изменить.",
-  "Mark as checked": "Отметить как проверенную",
-  "Settle the fields where the sources differ first.": "Сначала решите поля, где источники расходятся.",
   "Set aside…": "Отложить…",
   "Delete…": "Удалить…",
   "Reopen": "Вернуть в работу",
   "Restore": "Восстановить",
-  "Checked by {by}, {d}": "Проверено: {by}, {d}",
   "Set aside by {by}, {d}": "Отложено: {by}, {d}",
   "Deleted by {by}, {d}": "Удалено: {by}, {d}",
   "Reason": "Причина",
@@ -193,12 +161,9 @@ const RU = {
   "Save": "Сохранить",
   "Saving…": "Сохраняем…",
   "Saved.": "Сохранено.",
-  "Confirm": "Подтвердить",
   "This record was merged into {id}.": "Эта запись объединена с {id}.",
   "Open {id}": "Открыть {id}",
   // identity
-  "Identity — Colibri against the questionnaire": "Личные данные — Colibri и анкета",
-  "Field": "Поле",
   "Questionnaire": "Анкета",
   "Name": "Имя",
   "Phone": "Телефон",
@@ -218,7 +183,6 @@ const RU = {
   "Decide": "Решить",
   "Add": "Добавить",
   "Change": "Изменить",
-  "Which value is right?": "Какое значение верное?",
   "From Colibri": "Из Colibri",
   "From the questionnaire": "Из анкеты",
   "Something else": "Другое",
@@ -231,16 +195,9 @@ const RU = {
   "Choose a value.": "Выберите значение.",
   "Say how you know.": "Укажите, откуда известно.",
   "Back to the automatic comparison": "Вернуть автоматическое сравнение",
-  "{n} field needs a decision": "{n} поле требует решения",
-  "{n} fields need a decision": "{n} полей требуют решения",
-  "{n} field needs confirming": "{n} поле нужно подтвердить",
-  "{n} fields need confirming": "{n} полей нужно подтвердить",
   "{by}, {d}": "{by}, {d}",
   // duplicates, merge
   "Possible duplicate": "Возможный дубликат",
-  "Same phone number as this record. Check whether they are one person.": "Тот же номер телефона, что и у этой записи. Проверьте, один ли это человек.",
-  "Same person — merge…": "Один человек — объединить…",
-  "Different people": "Разные люди",
   "Merge with another record…": "Объединить с другой записью…",
   "Reference of the other record": "Номер другой записи",
   "Look up": "Найти",
@@ -396,16 +353,6 @@ function setLang(l) {
 
 /* --------------------------------------------------------------- vocabulary */
 // How each identity field compares across Colibri and the questionnaire.
-const FLAG = {
-  agreed:   { label: "Match",                    glyph: "✓", tone: "good" },
-  gap:      { label: "One source only",          shape: "half", tone: "warning" },
-  conflict: { label: "Sources differ",           glyph: "◆", tone: "serious" },
-  none:     { label: "Not on file",              glyph: "–", tone: "" },
-  client:   { label: "Confirmed by client",      glyph: "✓", tone: "good" },
-  delardi:  { label: "Confirmed by Delardi",     glyph: "✓", tone: "good" },
-  manual:   { label: "Entered by hand",          glyph: "✎", tone: "good" },
-  rule:     { label: "Accepted from one source", glyph: "≈", tone: "good" },
-};
 const HUMAN_FLAGS = ["client", "delardi", "manual", "rule"];
 // One status per record, as the API reports it.
 const STATUS = {
@@ -514,7 +461,6 @@ function fmtDateTime(iso) {
   return d.toLocaleDateString(LOC(), { day: "numeric", month: "short", year: "numeric" }) + ", " +
     d.toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit" });
 }
-const fmtTime = (iso) => new Date(iso).toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit" });
 const fmtGender = (g) => g === "M" ? tr("Male") : g === "F" ? tr("Female") : (blank(g) ? "—" : g);
 const trv = (v) => blank(v) ? "—" : tr(String(v));   // data values that may have a translation
 // Owners, sales reps and whoever made a change: labels translate, names don't.
@@ -720,8 +666,6 @@ function ownerTile(st, f, locked) {
 // v14: three tiles do the day's work — what needs deciding, what needs
 // confirming, what is done. The other three are reference, not a task, and
 // fold away behind a toggle that each device remembers.
-const MORE_TILES_KEY = "crm_tiles_more";
-function moreTilesOpen() { return pref(MORE_TILES_KEY) === "1"; }
 function renderScoreboard() {
   const host = $("#scoreboard");
   if (!host) return;
@@ -1224,10 +1168,8 @@ function stateForm(c) {
 }
 
 /* ---------------------------------------------------------- card: identity */
-function flagChip(flag) { return chip(FLAG[flag] || FLAG.none); }
 // On a phone the status column folds under the field name, so rows that span
 // the table span three columns, not four.
-const spanAll = () => (window.matchMedia("(max-width: 720px)").matches ? "3" : "4");
 function fieldValues(c, field) {
   if (field === "name") return [c.name_colibri, c.name_marketing];
   if (field === "gender") return [c.gender_colibri ? fmtGender(c.gender_colibri) : "", c.gender_marketing ? fmtGender(c.gender_marketing) : ""];
@@ -1277,9 +1219,6 @@ function dmyToIso(t) {
 function isoToDmy(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
   return m ? `${m[3]}.${m[2]}.${m[1]}` : "";
-}
-function fieldEditor(c, field, flag, meta) {
-  return el("tr", { class: "editor-row" }, [el("td", { colspan: spanAll() }, [fieldForm(c, field, flag, meta)])]);
 }
 function fieldForm(c, field, flag, meta) {
   const e = S.edit;
