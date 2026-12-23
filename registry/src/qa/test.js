@@ -4245,6 +4245,22 @@ async function shot(page, name) {
     });
   }
 
+  await run("u1 two refused sales, Russian", async () => {
+    // the refusal is kept as sent; with the second sentence joined to it, both are still in Russian on the Russian till
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "repnocrm" });
+    const t = await page.evaluate(() => {
+      setLang("ru");
+      const ent = (serial) => ({ account: S.name, mode: S.mode, lastPct: null, text: "Your session has expired. Enter your passcode again.",
+        sale: Object.assign(newSale(), { lines: [{ piece_id: serial, serial, price_uzs: 1 }], payments: [] }) });
+      sessionStorage.setItem("sales_refused_sale", JSON.stringify([ent("B1"), ent("B2")]));
+      takeRefused();
+      return refusalBox().querySelector(".oc-main").textContent;
+    });
+    check("u1 two refused sales, Russian: no English in the box", /[а-я]/.test(t) && !/[A-Za-z]/.test(t) && /Ещё одна/.test(t), t);
+    check("u1 two refused sales, Russian: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   await run("u1 refused sales kept as a list", async () => {
     // F9: takeRefused takes only the entry it restores; a write that fails leaves every entry; an unreadable entry is
     // dropped alone; the old single-entry form is still read; the same account refused twice in a mode keeps both
@@ -4275,7 +4291,7 @@ async function shot(page, name) {
       // [4] the same account and mode refused twice: the older comes back first, and the box says another is waiting
       S.sale = newSale();
       sessionStorage.setItem(K, JSON.stringify([ent(S.name, "B4"), ent(S.name, "B5")]));
-      out.push([takeRefused(), S.sale.lines[0].serial, sers(), /Another sale refused/.test(S.refusal.text)]);
+      out.push([takeRefused(), S.sale.lines[0].serial, sers(), /Another sale refused/.test(refusalBox().textContent)]);
       // [5] the waiting one does not come back over a sale kept on screen at the lock; it stays, and is said to wait
       S.sale = newSale();
       sessionStorage.setItem("sales_kept_sale", JSON.stringify({ mode: S.mode, sale: { lines: [{ serial: "ON-SCREEN" }], payments: [] }, lastPct: null }));
@@ -4652,9 +4668,18 @@ async function shot(page, name) {
         await page.evaluate(() => scrollTo(0, 0));
         await page.click(D1);
         await page.keyboard.type("20");
+        if (w < 600) {   // a phone: the page never leaves the field being typed in; the box comes once the typing is over
+          const y0 = await page.evaluate(() => scrollY);
+          check(L + "three pieces: the discount field stays in sight while it is typed in", !(await inSight(page, D1)), await inSight(page, D1));
+          await page.keyboard.type(".5"); await page.waitForTimeout(80);
+          check(L + "three pieces: typing on moves nothing", (await page.evaluate(() => scrollY)) === y0 && (await valOf(page, D1)) === "20.5");
+          await page.keyboard.press("Backspace"); await page.keyboard.press("Backspace");
+          check(L + "three pieces: the focus stays in the field", await page.$eval(D1, (n) => n === document.activeElement && n.value === "20"));
+          await page.$eval(D1, (n) => n.blur()); await page.waitForTimeout(320);
+        }
         const s3 = await inSight(page, "#discount-reason");
         check(L + "three pieces, the discount on the first: the box is in sight", !s3, s3);
-        check(L + "three pieces: the focus stays in the discount field", await page.$eval(D1, (n) => n === document.activeElement && n.value === "20"));
+        if (w >= 600) check(L + "three pieces: the focus stays in the discount field", await page.$eval(D1, (n) => n === document.activeElement && n.value === "20"));
         if (w >= 600) check(L + "three pieces: the discount field is still in sight", !(await inSight(page, D1)), await inSight(page, D1));
         // the bar never covers it, wherever the page is scrolled to (on a phone the bar is not pinned and scrolls with it)
         if (w >= 600) {

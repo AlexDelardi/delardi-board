@@ -373,7 +373,7 @@ function refreshNumbers() {
 /* The reason box stands at the top of the foot, so the bar pinned to the bottom of the window (from 600 px) cannot cover
    it. When it appears it is brought into view without touching the focus. From 600 px the bar has just grown: the page
    moves only when the discount field being typed in would be behind it. On a phone, where the foot scrolls with the sale,
-   the page moves to the box, once the browser has done its own scrolling to the field after the key.
+   the page moves to the box when the field being typed in stays in sight too; else only once the typing there is over.
    reasonFor: the sale it was shown for, so that drawing the screen again moves nothing. */
 let reasonFor = null;
 function reasonInSight() {
@@ -384,13 +384,23 @@ function reasonInSight() {
     const field = document.activeElement;
     if (field && field.closest("#lines .line")) pageUpTo(field, foot.getBoundingClientRect().top);
   } else setTimeout(() => {
-    const rb = $("#reason-box"), vv = window.visualViewport;      // the window above a phone's keyboard
-    if (rb && !rb.hidden) pageUpTo(rb, vv ? vv.offsetTop + vv.height : window.innerHeight);
+    const field = document.activeElement && document.activeElement.closest("#lines .line") ? document.activeElement : null;
+    const toBox = () => {
+      const rb = $("#reason-box"), vv = window.visualViewport;      // the window above a phone's keyboard
+      if (!rb || rb.hidden) return;
+      const end = vv ? vv.offsetTop + vv.height : window.innerHeight, now = document.activeElement;
+      if (now && now === field && rb.getBoundingClientRect().bottom - field.getBoundingClientRect().top > end - headEnd() - 16) return;
+      pageUpTo(rb, end);
+    };
+    toBox();
+    // typing over and no other field taken: the tap that ended it is done before the page moves
+    if (field) field.addEventListener("blur", () => setTimeout(() => { if (!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "")) toBox(); }, 250), { once: true });
   }, 0);
 }
+const headEnd = () => { const h = $("#app > .top"); return Math.max(0, h ? h.getBoundingClientRect().bottom : 0); };
 // Moves the page up until n ends above `end`, but never so far that n's top goes behind the pinned head.
 function pageUpTo(n, end) {
-  const r = n.getBoundingClientRect(), head = $("#app > .top"), top = Math.max(0, head ? head.getBoundingClientRect().bottom : 0);
+  const r = n.getBoundingClientRect(), top = headEnd();
   if (r.bottom > end - 8) window.scrollBy(0, Math.min(r.bottom - end + 8, r.top - top - 8));
 }
 /* Wave 4.2a. The price is the piece's Inventory price (the search's price_uzs), never typed: the database refuses any
