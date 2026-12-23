@@ -1,11 +1,11 @@
 /* ===========================================================================
    The payment and the review before Post (pay.js)
    ========================================================================= */
+/* two frames, about 60/40, from 900 px; one column below */
+.pay-layout, .rv-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.pay-main, .rv-main { display: flex; flex-direction: column; gap: 16px; }
+.frame.pay-main > .phead, .frame.rv-main > .h2:first-child, .frame.pay-side > .h2:first-child { margin-bottom: 0; }   /* the gap of the column does it */
 /* payment */
-.pay-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
-.pay-main { padding: 24px; display: flex; flex-direction: column; gap: 16px; min-width: 0; border-right: 1px solid var(--mist); }
-.pay-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; }
-.pay-title .title { margin: 0; color: var(--navy); }
 .pay-who { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; padding: 12px 16px; background: var(--card); }
 .pay-block { display: flex; flex-direction: column; gap: 8px; }
 .pay-rows { list-style: none; margin: 0; padding: 0; }
@@ -22,72 +22,77 @@
 .card-menu { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px; border: 1px solid var(--mist); background: var(--white); }
 .cash-notice b { margin-right: 4px; }
 .pay-refs { display: flex; flex-wrap: wrap; gap: 16px 24px; }
-.fiscal { display: flex; flex-direction: column; gap: 4px; max-width: 320px; flex: 1 1 220px; }
+.fiscal { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; max-width: 320px; flex: 1 1 220px; }   /* a label of two lines leaves the fields level */
 .fiscal .lbl { margin: 0; }
-.pay-side { background: var(--card); padding: 24px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.p-x { font-size: 19px; line-height: 1; color: var(--slate); padding: 0; }
+.p-x:hover { color: var(--alert); }
+
+/* the right frame of both: facts, the total, what can be done */
+.pay-side { display: flex; flex-direction: column; gap: 16px; }
 .ps-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 .ps-line, .ps-row { display: flex; justify-content: space-between; gap: 12px; }
 .ps-line > span:first-child, .ps-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .ps-line .money, .ps-row b { color: var(--navy-deep); font-variant-numeric: tabular-nums; text-align: right; }
+.ps-row b { min-width: 0; overflow-wrap: anywhere; }
 .ps-line .money { white-space: nowrap; }
 .ps-block { border-top: 1px solid var(--mist); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
-.ps-block .lbl { margin: 0; }
-.pay-side .keynum { font-size: 34px; color: var(--navy); white-space: nowrap; }
-.pay-side .keynum small { font: 13px/1.45 var(--sans); color: var(--slate); margin-left: 4px; }
-.ps-sum { display: flex; flex-direction: column; gap: 4px; }
+.ps-total { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; border-top: 1px solid var(--mist); padding-top: 16px; }
+.ps-total .h2 { margin: 0; }
+.ps-total .keynum { white-space: nowrap; }
+.ps-total .keynum small { font: 13px/1.45 var(--sans); color: var(--slate); margin-left: 4px; }
+.ps-sum { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .ps-ok { color: var(--navy); font-weight: 700; }
 .ps-ok.short { color: var(--slate); font-weight: 400; }   /* Overpaid by …: a plain fact, not an alarm */
-.pay-side .why { font-size: 13px; color: var(--slate); margin-top: auto; min-height: 0; }
-.pay-side .btn.big { width: 100%; }
-.pay-side #back { width: 100%; }
-.p-x { font-size: 19px; line-height: 1; color: var(--slate); padding: 0; }
-.p-x:hover { color: var(--alert); }
+.pay-side .over40 { margin: 0; }
+.ps-acts { display: flex; flex-direction: column; gap: 12px; }
+.ps-acts .why { font-size: 13px; color: var(--slate); }
+.ps-acts .why:empty { display: none; }
+.ps-acts .btn { width: 100%; }
 
 /* the review before Post (wave 4.2a) */
-.rv-note { padding: 0 24px; margin: 0 0 12px; }
-#screen-review > .tk-train-note { margin: 0 24px 12px; }
-.rv-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; border-top: 1px solid var(--mist); }
-.rv-main { padding: 16px 24px 24px; min-width: 0; display: flex; flex-direction: column; gap: 16px; border-right: 1px solid var(--mist); }
-.rv-lines { width: 100%; border-collapse: collapse; }
-.rv-lines th { font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); text-align: left; padding: 0 8px 8px 0; border-bottom: 1px solid var(--mist); }
-.rv-lines th.r, .rv-lines td.r { text-align: right; }
-.rv-lines td { padding: 12px 8px 12px 0; border-bottom: 1px solid var(--mist); vertical-align: top; font-variant-numeric: tabular-nums; }
-.rv-lines td:last-child, .rv-lines th:last-child { padding-right: 0; }
-.rv-t { font: normal 17px/1.35 var(--serif); color: var(--navy); overflow-wrap: anywhere; }
-.rv-s { font-size: 13px; color: var(--slate); overflow-wrap: anywhere; }
+.rv-note { margin: 0; }
+.rv-main > .tk-train-note { margin: 0; }
+.rv-main .tk-meta { padding: 0; }
+.rv-main div > .h2 { margin: 8px 0 0; }
+.rv-t { font: normal 17px/1.35 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
+.rv-s { font: 13px/1.45 var(--sans); color: var(--slate); overflow-wrap: anywhere; }
 .rv-pct.high { font-weight: 700; color: var(--navy-deep); }
 .rv-net { font-weight: 700; color: var(--navy-deep); white-space: nowrap; }
-.rv-main .tk-meta { padding: 0; }
+.rv-pair { display: inline-flex; flex-direction: column; }                        /* the price in the sale and the one in Inventory */
+.rv-pair .k { font: 13px/1.45 var(--sans); color: var(--slate); }
+.rv-bad { color: var(--alert); }
+.rv-pays { gap: 0; font-size: 15px; }
+.rv-pays .ps-row { padding: 12px 0; border-bottom: 1px solid var(--mist); }
 #review-reason { grid-column: 1 / -1; }
 #review-reason dd { white-space: pre-wrap; overflow-wrap: anywhere; }
-.rv-side .over40 { margin: 0; }
-.rv-side #back, .rv-side #back-pay { width: 100%; }
-.rv-new-client { margin: 12px 0 0; }
+.rv-client { display: flex; align-items: flex-start; gap: 12px; }
+.rv-client dl, .rv-client dd { margin: 0; min-width: 0; }
+.rv-who { flex: none; color: var(--navy); line-height: 0; }
+.rv-new-client { margin: 0; }
+.rv-foot { display: none; }
 .on-file-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .on-file-list .btn { min-height: 44px; }
 
-/* ---------------------------------------------------- narrower: portrait iPad */
-@media (max-width: 900px) {
+@media (max-width: 899px) {
   .pay-layout, .rv-layout { grid-template-columns: minmax(0, 1fr); }
-  .pay-main, .rv-main { border-right: 0; }
+  /* the only way on after such a refusal: the total and Back to the sale stay at the bottom, also of a short page */
+  .rv-stuck .ps-total, .rv-stuck .ps-acts { display: none; }
+  .rv-foot { position: sticky; bottom: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: auto -24px 0; padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--white); border-top: 1px solid var(--mist); }
+  .rv-foot .ps-total { flex: 1 1 auto; justify-content: flex-start; border: 0; padding: 0; }
+  .rv-foot .keynum { font-size: 26px; }
+  #app:has(.rv-foot) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+  main:has(.rv-foot) { flex: 1; display: flex; flex-direction: column; padding-bottom: 0; }
+  main > .screen:has(.rv-foot) { flex: 1; width: 100%; display: flex; flex-direction: column; }
+  .rv-stuck { margin-bottom: 16px; }
 }
 @media (max-width: 720px) {
-  .pay-main, .pay-side { padding: 16px; }
   .pay-row { grid-template-columns: 96px minmax(0, 1fr) var(--tap); }
+  .rv-foot { margin-left: -12px; margin-right: -12px; }
 }
-/* phone (up to 599 px) */
 @media (max-width: 599px) {
-  .rv-note { padding: 0 16px; }
-  #screen-review > .tk-train-note { margin: 0 16px 12px; }
-  .rv-main { padding: 12px 16px 16px; }
-  /* the review's lines as cards: the piece on top, then list price, discount and net side by side */
-  .rv-lines thead { display: none; }
-  .rv-lines, .rv-lines tbody { display: block; }
-  .rv-lines tbody tr { height: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; padding: 12px 0; border-bottom: 1px solid var(--mist); }
-  .rv-lines td { border: 0; padding: 0; }
-  .rv-lines td.rv-piece { grid-column: 1 / -1; }
-  .rv-lines td.r { text-align: left; }
-  .rv-lines td.r::before { content: attr(data-label); display: block; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); }
+  .pay-layout, .rv-layout { gap: 12px; }
+  .rv-foot { padding-left: 16px; padding-right: 16px; }
+  .rv-foot .ps-total, .rv-foot .btn { flex: 1 1 100%; }
 }
 @media (max-width: 480px) {
   .pay-row { grid-template-columns: minmax(0, 1fr) var(--tap); }

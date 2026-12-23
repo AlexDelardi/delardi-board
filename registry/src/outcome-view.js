@@ -2,7 +2,9 @@
    The posting outcome: its words and its drawing. The rules (what is frozen, sent, known, refused, searched, compared,
    handed off and closed) are outcome.js; nothing here decides anything. What the rest of the till calls:
    - refusalBox(): why the last attempt was not posted (payment and review); null when there is nothing to say;
-   - renderFrozen(main): the review of a sale whose outcome is not known; outcomeBox(a): its box, #post-outcome;
+   - refusalAbout(): the piece that refusal is about, while posting the sale as it stands would be refused again;
+   - renderFrozen(main): the review of a sale whose outcome is not known; outcomeBox(a): its panel, #post-outcome;
+   - outcomeInView(): brings a panel not seen before into view (both stand across the top of the screen);
    - checkBand() over Tickets (#check-band), caseBand() and lostLine() over the sale (#case-band, #oc-lost);
    - compareTable(subj, doc): a ticket beside the sale; summaryLine(a): what a check found, for the hand-off's question;
    - redrawOutcome(): draws again whichever of them is on screen. It finds them by those ids, the box inside #screen-review.
@@ -12,8 +14,13 @@ Object.assign(RU, {
   "Sending the sale… Do not post it again and do not close this page.": "Отправляем продажу… Не проводите её повторно и не закрывайте страницу.",
   "Sale status unknown.": "Статус продажи неизвестен.",
   "Do not post it again until Tickets has been checked.": "Не проводите продажу повторно, пока не проверите Чеки.",
-  "Not posted": "Не проведено",
-  "This attempt was not posted. The sale can be changed and posted again.": "Эта попытка не проведена. Продажу можно изменить и провести снова.",
+  "Not posted. Nothing was charged.": "Не проведено. Оплата не списана.",
+  "The sale can be changed and posted again.": "Продажу можно изменить и провести снова.",
+  "Go back to the sale and remove this piece.": "Вернитесь к продаже и уберите это изделие.",
+  "Still on the sale: {what}.": "Осталось в продаже: {what}.",
+  "In the sale": "В продаже",
+  "In Inventory": "На Складе",
+  "Not in stock": "Нет в наличии",
   "This tab could not keep a copy of the sale, so it was not sent. Nothing was posted.":
     "Вкладка не смогла сохранить копию продажи, поэтому она не отправлена. Ничего не проведено.",
   "No answer came within 30 seconds.": "Ответа не было 30 секунд.",
@@ -150,69 +157,109 @@ const WHY = {
 const whyText = (a) => (WHY[a.why] ? tr(WHY[a.why], { n: a.status || "" }) : "");
 
 /* ------------------------------------------------------------- not posted */
-function refusalBox() {
+// What a refusal says of one piece, read once, when it is first drawn: { kind: "price", line, price (in Inventory) } or
+// { kind: "stock", line }; null for any other refusal. The sentence is the server's, as sent, or the till's own for a piece
+// of an open case (outcome.js refusalText), kept in the language it was made in.
+const CASE_PIECE = "Piece {s} is not in stock. It may have been sold by the unknown sale or by another sale. Check Tickets.";
+const refusedPieces = new WeakMap();               // S.refusal → what it says of one piece
+function refusedPiece(r) {
+  if (refusedPieces.has(r)) return refusedPieces.get(r);
+  const text = String(r.text || ""), of = (serial) => r.sale.lines.find((l) => l.serial === serial);
+  const price = /^The price of piece (.+) is ([\d\s]+) so'm in Inventory\./.exec(text), stock = /^piece (.+) is not in stock$/.exec(text);
+  const own = price || stock ? null : r.sale.lines.find((l) => [CASE_PIECE, RU[CASE_PIECE]].some((x) => x.replace("{s}", l.serial) === text));
+  const line = price ? of(price[1]) : stock ? of(stock[1]) : own;
+  const what = !line ? null : price ? { kind: "price", line, price: Number(price[2].replace(/\D/g, "")) } : { kind: "stock", line, own: !!own };
+  refusedPieces.set(r, what);
+  return what;
+}
+// The refusal of the sale on screen; null when there is none, or when the piece it is about has been taken off the sale
+// (it may have been added again, with the price it has now): then it says nothing about this sale any more.
+function currentRefusal() {
   const r = S.refusal;
   if (!r || r.sale !== S.sale) return null;
-  return el("div", { class: "outcome refused", id: "post-outcome", role: "alert" },
-    el("span", { class: "lbl", text: tr("Not posted") }),
-    el("p", { class: "oc-main", text: [serverText(r.text), r.more ? tr(r.more) : ""].filter(Boolean).join(" ") }),
-    r.stored === false ? null : el("p", { class: "small", text: tr("This attempt was not posted. The sale can be changed and posted again.") }));
+  const p = refusedPiece(r);
+  return p && !S.sale.lines.includes(p.line) ? null : r;
+}
+// The piece that makes the server refuse this sale as it stands; the review then offers only the way back to the sale.
+function refusalAbout() {
+  const r = currentRefusal();
+  return r ? refusedPiece(r) : null;
+}
+const wholeSums = (t) => t.replace(/(\d) (?=\d{3}(?!\d))/g, "$1\u00a0");       // a sum never breaks over two lines
+function refusalBox() {
+  const r = currentRefusal();
+  if (!r) return null;
+  const s = r.sale, p = refusedPiece(r), client = s.walk_in ? "—" : saleClientText(s);
+  const text = p && p.own ? tr(CASE_PIECE, { s: p.line.serial }) : serverText(r.text);
+  return errorPanel(tr("Not posted. Nothing was charged."), wholeSums([text, r.more ? tr(r.more) : ""].filter(Boolean).join(" ")),
+    { id: "post-outcome", class: "refused", kids: [
+      p && p.kind === "stock" ? el("p", { class: "oc-next", text: tr("Go back to the sale and remove this piece.") }) : null,
+      el("p", { class: "oc-still", text: tr("Still on the sale: {what}.", { what: [client === "—" ? null : client, pl(s.lines.length, "piece")].filter(Boolean).join(", ") }) }),
+      p || r.stored === false ? null : el("p", { class: "small", text: tr("The sale can be changed and posted again.") })] });
+}
+// A panel not seen before is brought into view: on a phone Post stands far below it. The control that was pressed is gone,
+// so the keyboard goes to the panel. Drawn again (a payment added, a check that ends), nothing moves; the frozen review is
+// opened at its panel every time (always: back from Tickets, the page may stand anywhere).
+let outcomeSeen = null;
+function outcomeInView(always) {
+  const box = $("#post-outcome"), key = S.attempt ? S.attempt.id + S.attempt.state : S.refusal;
+  if (!box || S.locked || (outcomeSeen === key && !always)) return;
+  outcomeSeen = key;
+  box.tabIndex = -1;
+  if (!kitLayerOpen() && (!document.activeElement || document.activeElement === document.body)) box.focus({ preventScroll: true });
+  box.scrollIntoView({ block: "nearest" });
 }
 
 /* ------------------------------------------------------- the frozen review */
-// The owner: the frozen sale with the box. Another account with Manage the till: the reconciliation view (read-only,
+// The owner: the frozen sale with the panel. Another account with Manage the till: the reconciliation view (read-only,
 // the client only with the Clients right). Anyone else: one line, and no sale can start.
 function renderFrozen(main) {
   const a = S.attempt, mine = ownsAttempt(a);
   if (!mine && !S.rights.manage) {
-    main.append(el("section", { class: "sheet wide", id: "screen-review" },
-      el("div", { class: "notice oc-notice", id: "unknown-notice", role: "status" },
+    main.append(screenBox("screen-review", true,
+      el("div", { class: "frame", id: "unknown-notice", role: "status" },
         el("b", { text: tr("A sale by {name} has an unknown status.", { name: who(a.account) || "—" }) }), " ",
         tr("A new sale can start once someone with Manage the till has checked Tickets or handed it off."))));
     return;
   }
-  main.append(el("section", { class: "sheet wide", id: "screen-review" },
-    el("div", { class: "sheet-head" }, el("h1", { text: mine ? tr("Review the sale") : tr("A sale by {name}", { name: who(a.account) }) })),
-    el("p", { class: "rv-note small", text: mine ? tr("This sale was sent and cannot be changed until its outcome is known.")
-      : tr("The sale as it was sent, read-only. It is not posted again from here.") }),
-    a.mode === "training" ? el("p", { class: "tk-train-note", text: tr("Test sale: nothing real changes.") }) : null,
+  main.append(screenBox("screen-review", true,
+    outcomeBox(a),
     el("div", { class: "rv-layout" },
+      reviewSale(a.sale, { id: "frozen-sale", class: "frozen", title: mine ? tr("Review the sale") : tr("A sale by {name}", { name: who(a.account) }), note: [
+        el("p", { class: "rv-note small", text: mine ? tr("This sale was sent and cannot be changed until its outcome is known.")
+          : tr("The sale as it was sent, read-only. It is not posted again from here.") }),
+        a.mode === "training" ? el("p", { class: "tk-train-note", text: tr("Test sale: nothing real changes.") }) : null] }),
       // the client only with the Clients right as it is now, for the owner too (UX-03 F4: rights are read afresh at sign-in)
-      el("div", { class: "rv-main frozen", id: "frozen-sale" }, reviewMain(a.sale, !!S.rights.crm)),
-      el("aside", { class: "pay-side rv-side", "aria-label": tr("Summary") },
-        el("span", { class: "lbl", text: tr("Total") }),
-        el("div", { class: "keynum", id: "review-total" }, fmtUZS(a.total), el("small", { text: tr("so'm") })),
-        el("div", { class: "ps-block" }, el("span", { class: "lbl", text: tr("Payments") }), reviewPays(a.sale)),
-        outcomeBox(a)))));
+      reviewSide(a.sale, a.total, !!S.rights.crm))));
+  outcomeInView(true);
 }
-// The box beside the total: "sending", then "status unknown" with what can be done, by whom.
+// The panel across the top: "sending", then "status unknown" with what can be done, by whom.
 function outcomeBox(a) {
   if (a.state === "sending") {
-    return el("div", { class: "outcome sending", id: "post-outcome", role: "status", "aria-live": "polite" },
-      el("span", { class: "lbl", text: tr("Sending") }),
-      el("p", { class: "oc-main", text: tr("Sending the sale… Do not post it again and do not close this page.") }));
+    return el("div", { class: "sending", id: "post-outcome", role: "status", "aria-live": "polite" },
+      el("p", { class: "err-h", text: tr("Sending") }),
+      el("p", { text: tr("Sending the sale… Do not post it again and do not close this page.") }));
   }
   const mine = ownsAttempt(a), live = a.mode === "live", sameMode = S.mode === a.mode;
-  const box = el("div", { class: "outcome unknown", id: "post-outcome", role: "alert" },
-    el("p", { class: "oc-main" }, el("b", { text: tr("Sale status unknown.") }), " ", tr("Do not post it again until Tickets has been checked.")),
+  const kids = [
     el("p", { class: "small oc-why", text: [whyText(a), tr("Sent by {name}, {when}.", { name: who(a.account) || "—", when: ocStamp(a.at) })].filter(Boolean).join(" ") }),
     draftLine(a),
-    sameMode && live ? checkLine(a) : null);
+    sameMode && live ? checkLine(a) : null];
   const acts = [];
   if (!sameMode) {
-    box.append(el("p", { class: "oc-note", id: "oc-mode", text: tr("The till is now in {now}; this sale was sent in {then}. It can be checked only in {then}.",
+    kids.push(el("p", { class: "oc-note", id: "oc-mode", text: tr("The till is now in {now}; this sale was sent in {then}. It can be checked only in {then}.",
       { now: modeName(S.mode), then: modeName(a.mode) }) }));
     if (S.rights.manage) acts.push(ocBtn("oc-switch", tr("Switch back to {mode} to check", { mode: modeName(a.mode) }), () => switchMode(a.mode)));
   } else {
     const one = live && mine ? agreeing(a) : [];
-    if (S.rights.view) acts.push(ocBtn("oc-check", tr("Check Tickets"), () => checkTickets(a), one.length === 1 ? "" : "primary"));
-    else box.append(el("p", { class: "oc-note", id: "oc-noview", text: tr("Your account cannot look up sales. Ask a manager to check Tickets.") }));
-    if (one.length === 1) acts.push(ocBtn("oc-match", tr("This is the sale: {no}", { no: one[0].no }), confirmMatch, "primary"));
+    if (S.rights.view) acts.push(ocBtn("oc-check", tr("Check Tickets"), () => checkTickets(a), one.length === 1 ? "" : "primary big"));
+    else kids.push(el("p", { class: "oc-note", id: "oc-noview", text: tr("Your account cannot look up sales. Ask a manager to check Tickets.") }));
+    if (one.length === 1) acts.push(ocBtn("oc-match", tr("This is the sale: {no}", { no: one[0].no }), confirmMatch, "primary big"));
     if (!live && S.rights.manage) acts.push(ocBtn("oc-discard", tr("Discard this test sale"), discardTest));
   }
   if (S.rights.manage && (!sameMode || (live && checkFinished(a)))) acts.push(ocBtn("oc-handoff", tr("Hand off unresolved sale"), handOff));
-  if (acts.length) box.append(el("div", { class: "oc-acts" }, acts));
-  return box;
+  if (acts.length) kids.push(el("div", { class: "oc-acts" }, acts));
+  return errorPanel(tr("Sale status unknown."), tr("Do not post it again until Tickets has been checked."), { id: "post-outcome", class: "unknown", kids });
 }
 function draftLine(subj) {
   if (!subj.draft_id) return null;
@@ -220,7 +267,7 @@ function draftLine(subj) {
   return el("p", { class: "small oc-draft" + (n && n.failed ? " form-err" : ""), id: "oc-draft",
     text: n ? n.text : tr("Suspended sale #{n} is kept with this sale; it is not re-created or cancelled.", { n: subj.draft_id }) });
 }
-// What the till's own search found, for the box, the Tickets band and the case band.
+// What the till's own search found, for the panel, the Tickets band and the case band.
 function checkLine(subj) {
   const c = S.check && S.check.id === subj.id ? S.check : null;
   if (!c) return null;
@@ -277,26 +324,28 @@ function checkSummary(a) {
 // Redraw the parts that show an attempt or a case, wherever they are on screen.
 function redrawOutcome() {
   const box = $("#post-outcome");
-  if (box && S.attempt && box.closest("#screen-review")) box.replaceWith(outcomeBox(S.attempt));
+  if (box && S.attempt && box.closest("#screen-review")) { box.replaceWith(outcomeBox(S.attempt)); outcomeInView(); }
   const band = $("#check-band");
   if (band) band.replaceWith(checkBand());
   const cb = $("#case-band");
   if (cb) cb.replaceWith(caseBand());
 }
 /* ------------------------------------------------- a ticket beside the sale */
-// "Compare with this sale" on a ticket: the frozen sale beside it, every difference marked.
+// "Compare with this sale" on a ticket: the frozen sale beside it, every difference marked. A frame of its own.
+kitFold("oc-cmp", 520);                            // up to 520 px of room each point is a block (ui/fold.js)
 function compareTable(subj, doc) {
   const rows = compareRows(subj, doc), diffs = rows.filter((r) => !r.same).length, unv = rows.find((r) => r.unverified);
-  return el("div", { class: "oc-compare", id: "oc-compare" },
+  const cell = (label, text) => el("td", { "data-label": label, text });
+  return frame(tr("Compare with this sale"), { class: "oc-compare", id: "oc-compare" },
     el("p", { class: diffs ? "form-err" : "ok-line", id: "oc-compare-verdict",
       text: diffs ? tr("Differs from the sale in {n}.", { n: pl(diffs, "difference") }) : tr("Agrees with the sale in every point.") }),
     unv ? el("p", { class: "small oc-op-note", id: "oc-op-note", text: tr("Entered by {name}: this page cannot confirm that this is {account}. Another cashier may have sold the same piece, so this ticket is not taken as this sale.",
       { name: unv.ticket, account: unv.sale }) }) : null,
-    el("div", { class: "tk-scroll" }, el("table", { class: "tbl oc-cmp", "aria-label": tr("Compare with this sale") },
+    el("table", { class: "tbl oc-cmp", "aria-label": tr("Compare with this sale") },
       el("thead", {}, el("tr", {}, el("th", { scope: "col" }), el("th", { scope: "col", text: tr("This sale") }), el("th", { scope: "col", text: tr("This ticket") }), el("th", { scope: "col" }))),
       el("tbody", {}, rows.map((r) => el("tr", { class: r.same ? "" : "diff", "data-key": r.key },
-        el("th", { scope: "row", text: r.label }), el("td", { text: r.sale }), el("td", { text: r.ticket }),
-        el("td", {}, r.same ? null : el("span", { class: "tag alert", text: tr(r.unverified ? "Operator unverified" : "Differs") }))))))));
+        el("th", { scope: "row", text: r.label }), cell(tr("This sale"), r.sale), cell(tr("This ticket"), r.ticket),
+        el("td", { class: "act" }, r.same ? null : el("span", { class: "tag alert", text: tr(r.unverified ? "Operator unverified" : "Differs") })))))));
 }
 // The band over the Tickets list while one is being checked: the pieces and the total, the search's result, Back.
 function checkBand() {

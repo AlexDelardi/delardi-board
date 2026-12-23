@@ -1,38 +1,42 @@
 /* ===========================================================================
-   The posting outcome (outcome-view.js): the box beside the total, the bands, the comparison
+   The posting outcome (outcome-view.js): the panel across the top, the bands, the comparison
    ========================================================================= */
-/* U1-1: the posting outcome. One box beside the total: sending (card), status unknown and refused (the muted red, for an
-   error only), square, in the kit's colours. The open-case band and the checking band are the kit's .band. */
-.outcome { padding: 12px 16px; border: 1px solid var(--mist); background: var(--white); color: var(--navy); display: flex; flex-direction: column; gap: 8px; }
-.outcome .lbl { margin: 0; }
-.outcome p { margin: 0; }
-.outcome .oc-main { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
-.outcome.sending { background: var(--card); }
-.outcome.unknown, .outcome.refused { border: 2px solid var(--alert); }
-.outcome.unknown .lbl, .outcome.refused .lbl, .outcome.unknown .oc-main b { color: var(--alert); }
-.outcome .oc-note { font-size: 13px; font-weight: 700; color: var(--navy-deep); }
-.oc-acts { display: flex; flex-direction: column; gap: 8px; }
-.oc-acts .btn { width: 100%; }
+/* U1-1: the posting outcome, one panel across the top of the review: refused and status unknown are the till's error panel
+   (base.css .err-panel); sending stands in the same place, on card, and is no error. */
+#post-outcome.sending { margin: 0 0 16px; padding: 16px 20px; background: var(--card); border: 1px solid var(--mist); border-left: 2px solid var(--navy); color: var(--navy-deep); }
+#post-outcome.sending p { margin: 0; }
+#post-outcome.sending .err-h { margin-bottom: 8px; font: normal 21px/1.3 var(--serif); }
+#post-outcome:focus { outline: none; }             /* the keyboard is put here, it is not a control */
+#post-outcome .oc-still, #post-outcome .oc-next { color: var(--navy-deep); }
+#post-outcome .oc-note { font-size: 13px; font-weight: 700; color: var(--navy-deep); }
+.oc-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.err-panel .oc-acts { align-items: center; margin-top: 4px; }
 .oc-check p { margin: 0 0 4px; }
 .oc-cands { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
 .oc-cands a { color: var(--navy); font-weight: 700; display: inline-block; min-height: var(--tap); line-height: var(--tap); }
 .oc-verdict { font-size: 13px; font-weight: 700; color: var(--navy); }
 .oc-verdict.form-err { color: var(--alert); }
 .oc-no { white-space: nowrap; }                    /* a ticket number keeps to one line (UX-03: "D-000003" broke at the hyphen) */
-.oc-band { display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--mist); }
-.oc-band .lbl { display: block; color: var(--alert); }
+/* the bands over Tickets and over the sale: a panel of their own, the navy rule on the left (nothing has failed) */
+.oc-band { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; padding: 16px 20px; border: 1px solid var(--mist); border-left: 2px solid var(--navy); }
+.oc-band[hidden] { display: none; }
+.sheet > .oc-band { margin: 16px 24px; }
+.oc-band .lbl { display: block; margin: 0; color: var(--navy); }
 .oc-band p { margin: 0; }
 .oc-band .oc-what { font-weight: 700; overflow-wrap: anywhere; }
-.oc-band .oc-acts { flex-direction: row; flex-wrap: wrap; }
-.oc-band .oc-acts .btn { width: auto; }
 .oc-case { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--mist); }
-.oc-notice { margin: 24px; }
-.oc-compare { margin: 0 24px 24px; display: flex; flex-direction: column; gap: 8px; }
+.oc-notice { margin: 0 0 16px; }
+.sheet > .oc-notice { margin: 24px; }
+.oc-compare { display: flex; flex-direction: column; gap: 8px; }
 .oc-compare p { margin: 0; }
-.oc-cmp { width: 100%; border-collapse: collapse; font-size: 13px; }
-.oc-cmp th, .oc-cmp td { text-align: left; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--mist); vertical-align: top; overflow-wrap: anywhere; }
-.oc-cmp thead th { font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); }
-.oc-cmp tr.diff th, .oc-cmp tr.diff td { color: var(--alert); font-weight: 700; }
+.oc-compare > .h2 { margin-bottom: 4px; }
+.oc-cmp td { overflow-wrap: anywhere; }
+.oc-cmp th[scope="row"] { overflow-wrap: break-word; }     /* the point is one word: it keeps its room */
+.oc-cmp tr.diff :is(th, td) { color: var(--alert); font-weight: 700; }
 .oc-reasons { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .oc-reasons .opt { display: flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 4px 12px; border: 1px solid var(--mist); cursor: pointer; }
 .oc-reasons .opt input { width: 20px; height: 20px; min-height: 20px; margin: 0; accent-color: var(--navy); }
+@media (max-width: 599px) {
+  #post-outcome.sending, .oc-band { padding: 12px 16px; }
+  .oc-acts .btn { flex: 1 1 100%; }
+}

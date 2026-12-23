@@ -125,8 +125,8 @@ module.exports = async (run, browser) => {
     await post(page);
     await waitOutcome(page, /not in stock/);
     const t = await outcomeText(page);
-    check("409 shown: the box beside the total names the piece and says this attempt was not posted (U1-1: not a toast)",
-      /^Not posted piece ZZ\.00\.30001 is not in stock This attempt was not posted\./.test(t) && !/not in stock/.test(await page.textContent("#toast")), t);
+    check("409 shown: the panel names the piece and says nothing was posted or charged (U1-1: not a toast)",
+      /^Not posted\. Nothing was charged\. piece ZZ\.00\.30001 is not in stock Go back to the sale and remove this piece\. Still on the sale: 1 piece\.$/.test(t) && !/not in stock/.test(await page.textContent("#toast")), t);
     check("409 shown: still on the review screen", !!(await page.$("#screen-review")) && /#\/review/.test(page.url()));
     check("409 shown: the sale is kept", (await page.$$("#review-pays li")).length === 1 && (await page.evaluate(() => S.sale.payments.length)) === 1);
     check("409: no script errors", errors.length === 0, errors.join(" | "));
@@ -142,15 +142,146 @@ module.exports = async (run, browser) => {
     await page.waitForSelector("#post-outcome.refused");
     await page.clock.fastForward(11000);
     const t = await outcomeText(page);
-    check("u1 refused: the refusal is still beside the total after 10 s, saying this attempt was not posted",
-      /piece ZZ\.00\.30001 is not in stock/.test(t) && /This attempt was not posted\./.test(t) && !!(await page.$("#review-total + .ps-block + #post-outcome")), t);
+    check("u1 refused: the refusal still stands across the top after 10 s, saying nothing was posted or charged",
+      /piece ZZ\.00\.30001 is not in stock/.test(t) && /^Not posted\. Nothing was charged\./.test(t) && !!(await page.$("#screen-review > #post-outcome.err-panel[role=alert]:first-child")), t);
     check("u1 refused: not in a toast", !(await page.$eval("#toast", (n) => n.classList.contains("show") && /not in stock/.test(n.textContent))));
     check("u1 refused: the sale is editable again, nothing kept as sent", (await page.evaluate(() => S.sale.lines.length)) === 1 &&
-      !!(await page.$("#back")) && !!(await page.$("#post")) && (await attemptIn(page)) === null);
+      !!(await page.$("#back")) && !(await page.$("#post")) && !(await page.$("#back-pay")) && (await attemptIn(page)) === null);
     check("u1 refused: one post request", tap.n === 1, String(tap.n));
     check("u1 refused: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
+
+  // wave 6.4, B3: the refusal across the top. A changed price or a piece no longer in stock leaves only the way back to the
+  // sale (posting again would be refused again); every other refusal keeps Post and Change the payment.
+  const refuseWith = (page, error) => page.route(API, async (r) => {
+    const b = JSON.parse(r.request().postData() || "{}");
+    return b.action === "post" ? r.fulfill({ status: 409, contentType: "application/json", headers: CORS, body: JSON.stringify({ error }) }) : r.fallback();
+  });
+  const waysOn = (page) => page.$$eval("#screen-review .ps-acts .btn", (ns) => ns.map((n) => n.id + (n.matches(".primary") ? "*" : "")).join());
+  const inSight = (page, sel) => page.$eval(sel, (n) => { const r = n.getBoundingClientRect(), top = document.querySelector(".kit-top").getBoundingClientRect().bottom;
+    return r.height > 0 && r.top >= top - 1 && r.bottom <= innerHeight + 1; });
+  for (const lang of ["en", "ru"]) {
+    await run("u1 refused price, only back " + lang, async () => {
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live" });
+      if (lang === "ru") await page.evaluate(() => setLang("ru"));
+      await readyToPost(page);
+      mock.repriceBehind("ZZ.00.30001", 33000000);
+      await page.click("#post");
+      await page.waitForSelector("#post-outcome.refused");
+      const L = "u1 refused price (" + lang + "): ", t = await outcomeText(page);
+      check(L + "what happened, what did not, why and what stays", lang === "ru"
+        ? /^Не проведено\. Оплата не списана\. Цена изделия ZZ\.00\.30001 на Складе — 33 000 000 сум\. .* Осталось в продаже: 1 изделие\.$/.test(t)
+        : /^Not posted\. Nothing was charged\. The price of piece ZZ\.00\.30001 is 33 000 000 so'm in Inventory\. .* Still on the sale: 1 piece\.$/.test(t), t);
+      check(L + "the only way on is Back to the sale, 52 px", (await waysOn(page)) === "back*" && !(await page.$("#post")) && !(await page.$("#back-pay")) &&
+        await page.$eval("#back", (n) => n.getBoundingClientRect().height === 52), await waysOn(page));
+      const pair = norm(await page.innerText("#review-lines .rv-off .rv-pair"));
+      check(L + "the line shows both prices, the one in Inventory in the muted red", pair === (lang === "ru" ? "В продаже 31 500 000 На Складе 33 000 000" : "In the sale 31 500 000 In Inventory 33 000 000") &&
+        await page.$eval("#review-lines .rv-pair .rv-bad", (n) => /33\s000\s000/.test(n.textContent) && getComputedStyle(n).color === "rgb(140, 47, 47)"), pair);
+      check(L + "the sum in the sentence does not break over two lines", /33\u00a0000\u00a0000/.test(await page.textContent("#post-outcome .err-t")));
+      check(L + "from 900 px no bar at the bottom", !(await page.isVisible(".rv-foot")));
+      for (const [w, h] of [[899, 1000], [768, 1024], [390, 844], [360, 568]]) {
+        await page.setViewportSize({ width: w, height: h });
+        const f = await page.$eval(".rv-foot", (n) => { const r = n.getBoundingClientRect(); return [r.bottom, r.height, innerHeight]; });
+        check(L + w + ": the total and Back to the sale stay at the bottom, at most 120 px, once", Math.abs(f[0] - f[2]) < 1 && f[1] <= 120 && !(await page.isVisible("#back")) &&
+          await page.isVisible("#back-foot") && /31 500 000/.test(norm(await page.textContent(".rv-foot"))) && await noHScroll(page), JSON.stringify(f));
+        await page.evaluate(() => scrollTo(0, 1e6));
+        check(L + w + ": the last frame clears the bar", await page.evaluate(() => document.querySelector(".rv-side").getBoundingClientRect().bottom <= document.querySelector(".rv-foot").getBoundingClientRect().top + 0.5));
+      }
+      await page.click("#back-foot");
+      await page.waitForSelector("#screen-sale");
+      // the piece taken off and added again has the price it has now: the refusal says nothing about this sale any more
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await page.click("#lines .line:nth-child(1) .l-x");
+      await addLine(page, "2000000000031");
+      await page.click("#to-pay");
+      await page.waitForSelector("#screen-pay");
+      check(L + "after the piece was added again no panel stands over the payment", !(await page.$("#post-outcome")));
+      await page.fill(".pay-row input.amt", "33 000 000");
+      await page.dispatchEvent(".pay-row input.amt", "change");
+      await toReview(page);
+      check(L + "and Post is back", !(await page.$("#post-outcome")) && (await waysOn(page)) === "post*,back,back-pay");
+      await page.click("#post");
+      await page.waitForSelector("#screen-receipt .receipt");
+      check(L + "it is posted at the new price; no script errors", lastTicket().lines[0].net === 33000000 && errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
+  await run("u1 refused, not in stock and others", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live" });
+    await addLine(page, "2000000000048"); await addLine(page, "2000000000031");
+    await toPay(page); await addPay(page, "cash", "276 500 000"); await toReview(page);
+    mock.sellBehind("ZZ.00.30001");
+    await page.click("#post");
+    await page.waitForSelector("#post-outcome.refused");
+    check("u1 not in stock: only Back to the sale; the piece is marked, the other is not", (await waysOn(page)) === "back*" &&
+      (await page.$$eval("#review-lines .rv-off", (rs) => rs.map((r) => r.textContent).join())).includes("ZZ.00.30001") && (await page.$$("#review-lines .rv-off")).length === 1 &&
+      /Not in stock/.test(await page.textContent("#review-lines .rv-off")) && /Still on the sale: 2 pieces\./.test(await outcomeText(page)), await outcomeText(page));
+    await page.click("#back"); await page.waitForSelector("#screen-sale");
+    await page.evaluate(() => { const i = S.sale.lines.findIndex((l) => l.serial === "ZZ.00.30001"); document.querySelectorAll("#lines .line .l-x")[i].click(); });
+    await page.click("#to-pay"); await page.waitForSelector("#screen-pay");
+    await page.fill(".pay-row input.amt", "245 000 000"); await page.dispatchEvent(".pay-row input.amt", "change");
+    await toReview(page);
+    check("u1 not in stock: without that piece the sale can be posted", !(await page.$("#post-outcome")) && (await waysOn(page)) === "post*,back,back-pay");
+    // other refusals can be put right somewhere else: Post stays
+    for (const [say, ru] of [["Colibri receipt C-1 is already on sale D-000002", /Чек Colibri C-1/], ["piece ZZ.00.40001 is in suspended sale 7", /отложенной продаже №7/],
+      ["Piece ZZ.00.40001 has no price in Inventory. It cannot be sold until it has one.", /нет цены на Складе/]]) {
+      await refuseWith(page, say);
+      await page.click("#post");
+      await page.waitForFunction((s) => S.refusal && S.refusal.text === s && document.querySelector("#post-outcome.refused"), say);
+      const en = await outcomeText(page);
+      await page.evaluate(() => setLang("ru"));
+      const t = await outcomeText(page);
+      check(`u1 refused "${say}": Post and Change the payment stay, in both languages`, (await waysOn(page)) === "post*,back,back-pay" && !(await page.$(".rv-foot")) && en.includes(say) &&
+        /The sale can be changed and posted again\./.test(en) && ru.test(t) && /Продажу можно изменить и провести снова\./.test(t), t);
+      await page.evaluate(() => setLang("en"));
+    }
+    check("u1 refused, others: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("u1 outcome in sight on a phone", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { mode: "live" });
+    const tap = await postTap(page, (b, n) => (n === 1 ? { status: 409, body: JSON.stringify({ error: "Colibri receipt C-1 is already on sale D-000002" }) } : "hold"));
+    await readyToPost(page);
+    await page.click("#post");                       // Post stands under the whole sale: the page is scrolled down
+    await page.waitForSelector("#post-outcome.refused");
+    check("u1 phone: the refusal is in sight, under the tabs, and has the keyboard", await inSight(page, "#post-outcome") && await page.evaluate(() => document.activeElement.id === "post-outcome"));
+    await page.click("#post");
+    await page.waitForSelector("#post-outcome.sending");
+    check("u1 phone: so is Sending, with no Post on the screen", await inSight(page, "#post-outcome") && !(await page.$("#post")));
+    await tap.release("lost");
+    await unknownNow(page);
+    check("u1 phone: and Status unknown", await inSight(page, "#post-outcome .err-h") && await inSight(page, "#oc-check"));
+    await runCheckUI(page);
+    await page.evaluate(() => scrollTo(0, 1e6));
+    await page.click("#oc-back");
+    await unknownNow(page);
+    check("u1 phone: back from Tickets the panel's title is in sight again", await inSight(page, "#post-outcome .err-h"));
+    check("u1 phone: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  for (const lang of ["en", "ru"]) {
+    await run("u1 unknown at every width " + lang, async () => {
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live" });
+      await postTap(page, "abort");
+      if (lang === "ru") await page.evaluate(() => setLang("ru"));
+      await readyToPost(page);
+      await page.click("#post");
+      await unknownNow(page);
+      check(`u1 unknown (${lang}): Check Tickets is the main button, 52 px`, await page.$eval("#oc-check", (n) => n.matches(".btn.primary") && n.getBoundingClientRect().height === 52));
+      await runCheckUI(page);
+      await page.click("#oc-back");
+      await unknownNow(page);
+      for (const [w, h] of [[360, 740], [390, 844], [768, 1024], [899, 1000], [900, 1000], [1024, 768], [1850, 1000]]) {
+        await page.setViewportSize({ width: w, height: h });
+        const seen = await page.evaluate(() => [...document.querySelectorAll("#screen-review button, #screen-review a, #screen-review input, #screen-review select")].filter((n) => n.getClientRects().length).map((n) => n.id).join());
+        check(`u1 unknown (${lang}) ${w}: after a check that found nothing only Check Tickets and the hand-off; no Post, Suspend or edit`, seen === "oc-check,oc-handoff" && await noHScroll(page) &&
+          await page.$eval("#screen-review", (s) => s.firstElementChild.id === "post-outcome" && s.firstElementChild.getBoundingClientRect().width >= s.getBoundingClientRect().width - 1), seen);
+      }
+      check(`u1 unknown (${lang}): no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
 
   await run("u1 pending at 31 s", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { clock: true, mode: "live" });
@@ -214,7 +345,7 @@ module.exports = async (run, browser) => {
     const t = await outcomeText(page);
     check("u1 reload: a sale still sending comes back as status unknown", t.includes(UNKNOWN_EN) && /reloaded or locked/.test(t), t);
     check("u1 reload: the frozen sale is shown, with no Post", /ZZ\.00\.30001/.test(await page.textContent("#frozen-sale")) && !(await page.$("#post")));
-    await page.dblclick("#post-outcome .oc-main");
+    await page.dblclick("#post-outcome .err-t");
     await tap.release("answer");          // the first attempt commits after the reload: its answer has nowhere to go
     await page.waitForTimeout(300);
     check("u1 reload: the late answer changes nothing on the reloaded page", !!(await page.$("#post-outcome.unknown")) && !(await page.$("#screen-receipt")));
@@ -507,8 +638,8 @@ module.exports = async (run, browser) => {
     await page.click("#post");
     await page.waitForSelector("#post-outcome.refused");
     const t = await outcomeText(page);
-    check("u1 refused (403): the box repeats the refusal and says this attempt was not posted; the sale is editable again",
-      /Your account cannot make sales\./.test(t) && /This attempt was not posted\./.test(t) && (await attemptIn(page)) === null && !!(await page.$("#back")) && tap.n === 1, t);
+    check("u1 refused (403): the panel repeats the refusal and says nothing was posted; the sale is editable again and Post stays",
+      /Your account cannot make sales\./.test(t) && /^Not posted\. Nothing was charged\./.test(t) && /The sale can be changed and posted again\./.test(t) && !!(await page.$("#post")) && (await attemptIn(page)) === null && !!(await page.$("#back")) && tap.n === 1, t);
     check("u1 refused (403): no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -842,6 +973,8 @@ module.exports = async (run, browser) => {
     await page.waitForSelector("#post-outcome.refused");
     check("u1 neutral: refused, never saying which sale took the piece",
       /Piece ZZ\.00\.30001 is not in stock\. It may have been sold by the unknown sale or by another sale\. Check Tickets\./.test(await outcomeText(page)), await outcomeText(page));
+    check("u1 neutral: only Back to the sale, and the sentence follows the language", (await waysOn(page)) === "back*" &&
+      await page.evaluate(() => { setLang("ru"); const r = document.querySelector("#post-outcome").textContent; setLang("en"); return /Изделия ZZ\.00\.\d+ нет в наличии\. Возможно/.test(r); }) && (await waysOn(page)) === "back*");
     check("u1 neutral: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -1300,7 +1433,7 @@ module.exports = async (run, browser) => {
         sale: Object.assign(newSale(), { lines: [{ piece_id: serial, serial, price_uzs: 1 }], payments: [] }) });
       sessionStorage.setItem("sales_refused_sale", JSON.stringify([ent("B1"), ent("B2")]));
       takeRefused();
-      return refusalBox().querySelector(".oc-main").textContent;
+      return refusalBox().querySelector(".err-t").textContent;
     });
     check("u1 two refused sales, Russian: no English in the box", /[а-я]/.test(t) && !/[A-Za-z]/.test(t) && /Ещё одна/.test(t), t);
     check("u1 two refused sales, Russian: no script errors", errors.length === 0, errors.join(" | "));
@@ -1548,7 +1681,7 @@ module.exports = async (run, browser) => {
     await toPay(page); await addPay(page, "cash", "31500000"); await toReview(page);
     mock.state.pieces.find((p) => p.serial === "ZZ.00.30001").price_uzs = 33000000;
     await page.click("#post");
-    await waitOutcome(page, /33 000 000/);
+    await waitOutcome(page, /33\s000\s000/);
     const t = await outcomeText(page);
     check("refusals ru: a changed price is said in Russian, with the piece and the price", t.includes("Цена изделия ZZ.00.30001 на Складе — 33 000 000 сум. Уберите изделие и добавьте его снова.") && !/Inventory|Remove/.test(t), t);
     await page.evaluate(() => setLang("en"));
