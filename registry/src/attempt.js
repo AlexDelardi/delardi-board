@@ -79,9 +79,7 @@ function withoutRef(a) {
   delete bare.ref;
   if (storeJSON(ATTEMPT_KEY, bare)) { delete a.ref; return true; }
   endAttempt();                                                  // the tab cannot keep it: nothing is sent
-  S.sale = Object.assign(newSale(), a.sale);
-  S.lastPct = a.lastPct === undefined ? null : a.lastPct;
-  S.refusal = { text: tr("This tab could not keep a copy of the sale, so it was not sent. Nothing was posted."), sale: S.sale, stored: false };
+  comeBack(a, { text: tr("This tab could not keep a copy of the sale, so it was not sent. Nothing was posted."), stored: false });
   backOnReview();
   return false;
 }
@@ -155,6 +153,13 @@ function readPosted(a, r) {
 // Tickets, Settings: something may be typed there (a void reason), so an answer never changes the screen: a notice says it,
 // and one sentence stands on the sale screen.
 const elsewhere = () => !["sale", "pay", "review", "receipt"].includes(route().name);
+// The frozen sale is the one on screen again: its editable copy is written first (comeback.js), then the frozen one goes. If
+// that copy cannot be written, the frozen one stays with what was refused: loaded again, the till asks, and says the same.
+function givenBack(a, refusal) {
+  const kept = comeBack(a, refusal), stays = !kept && hasRef(a);
+  endAttempt(stays);
+  if (stays) storeJSON(ATTEMPT_KEY, Object.assign({}, a, { state: "unknown", said: refusal.checked ? undefined : refusal.text }));
+}
 // A sale not posted is on screen again (S.sale, S.refusal are set): the review shows it.
 function backOnReview() {
   if (!elsewhere()) { if (route().name === "review") renderAll(); else go("#/review"); return; }
@@ -188,11 +193,7 @@ function notPosted(a) {
   const text = a.said || NOT_POSTED;                             // a.said: why the server refused one copy (a missing right)
   const own = sameName(a.account, S.name) && S.rights.post;
   if (own && S.mode === a.mode) {
-    endAttempt(true);
-    dropLater(a, null);                                          // a reload already on its way: the till asks again, and says the same
-    S.sale = saleForNow(a.sale);
-    S.lastPct = a.lastPct === undefined ? null : a.lastPct;
-    S.refusal = { text, more: a.more || "", sale: S.sale, checked: !a.said };
+    givenBack(a, { text, more: a.more || "", checked: !a.said });
     backOnReview();
     return;
   }

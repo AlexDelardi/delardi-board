@@ -360,30 +360,148 @@ module.exports = async (run, browser) => {
     check("ref told: and nothing is asked any more", s.w.sent("post_check").length === 1);
     await end("ref told", s, 2);
   });
-  for (const how of ["asked", "refused"]) await run("ref not posted, then loaded again at once, " + how, async () => {
-    const s = await start({ mode: "live", plan: how === "asked" ? { post_once: "lost" } : {} });
+  /* ------------------------------------------------ the sale that came back survives a reload (comeback.js; UX-04 F1-F3) */
+  const backIn = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem("sales_returned_sale") || "null"));
+  const saleOn = (page) => page.evaluate(() => S.sale.lines.map((l) => l.serial + ":" + l.discount_pct).join() + "/" + S.sale.payments.map((p) => p.amount).join());
+  const disc = async (page, v) => { await page.click("#back"); await page.waitForSelector("#screen-sale .l-disc"); await page.fill(".l-disc", v); };
+  const STOCK = /piece ZZ\.00\.30001 is not in stock/i, SALE = "ZZ.00.30001:0/31500000";
+  for (const how of ["asked", "refused"]) for (const wait of [0, 4000, 30000]) await run(`back: not posted (${how}), loaded again after ${wait / 1000} s`, async () => {
+    const s = await start({ mode: "live", plan: how === "asked" ? { post_once: "lost" } : {} }), N = `back ${how} ${wait}: `;
     if (how === "refused") mock.sellBehind("ZZ.00.30001");
     await s.page.click("#post");
     await back(s.page);
-    await s.page.reload();
-    await back(s.page);
-    check(`ref not posted, ${how}: loaded again, the sale is there and not posted`, (await s.page.evaluate(() => S.sale.lines.length + "/" + S.sale.payments.length)) === "1/1" && (await outcomeText(s.page)).includes(EN.back));
-    await s.page.clock.fastForward(3100);
-    check(`ref not posted, ${how}: then the copy goes`, (await attemptIn(s.page)) === null && (await s.page.evaluate(() => S.sale.lines.length)) === 1);
-    // posted again within the moment: the copy in the tab is the new press's, and the old timer leaves it alone
-    if (how === "asked") {
-      await s.page.click("#post");
+    check(N + "its copy is in the tab, the frozen one is gone", (await backIn(s.page)).sale.lines.length === 1 && (await attemptIn(s.page)) === null);
+    if (wait) await s.page.clock.fastForward(wait);
+    const asked = s.w.sent("post_check").length;
+    for (const n of [1, 2]) {
+      await s.page.reload();
       await back(s.page);
+      const t = await outcomeText(s.page);
+      check(N + `reload ${n}: the same sale, the same words`, (await saleOn(s.page)) === SALE && (how === "asked" ? t.includes(EN.back) : STOCK.test(t) && !t.includes(EN.back)), t);
+      check(N + `reload ${n}: Post only where it can help`, !!(await s.page.$("#post")) === (how === "asked") && !!(await s.page.$("#back")));
+    }
+    check(N + "nothing is asked again", s.w.sent("post_check").length === asked);
+    // posted again: the copy in the tab is the new press's, and the older one is gone
+    if (how === "asked") {
       s.w.plan.post_once = "hold";
       await s.page.click("#post");
       await s.page.waitForSelector("#post-outcome.sending");
       const ref = s.w.sent("post_once").pop().ref;
       await s.page.clock.fastForward(3100);
-      check("ref not posted: the next press keeps its own copy", (await attemptIn(s.page)).ref === ref);
+      check(N + "the next press keeps its own copy, alone", (await attemptIn(s.page)).ref === ref && (await backIn(s.page)) === null);
       await s.w.release();
       await receipt(s.page);
+      await s.page.clock.fastForward(3100);
+      await s.page.click("#new-sale");
+      await s.page.reload();
+      await s.page.waitForSelector("#screen-sale #q");
+      check(N + "posted: it does not come back", (await s.page.evaluate(() => S.sale.lines.length)) === 0);
     }
-    await end("ref not posted, loaded again, " + how, s, how === "asked" ? 1 : 0);
+    await end(N, s, how === "asked" ? 1 : 0);
+  });
+  for (const wait of [0, 4000]) await run(`back: changed after ${wait / 1000} s, then loaded again`, async () => {
+    const s = await start({ mode: "live", plan: { post_once: "lost" } }), N = `back changed ${wait}: `;
+    await s.page.click("#post");
+    await back(s.page);
+    if (wait) await s.page.clock.fastForward(wait);
+    await disc(s.page, "6");                                     // typed, the field not left
+    await s.page.reload();
+    await s.page.waitForSelector("#screen-sale .l-disc");
+    check(N + "the discount typed is there", (await saleOn(s.page)) === "ZZ.00.30001:6/31500000" && (await s.page.inputValue(".l-disc")) === "6", await saleOn(s.page));
+    await s.page.evaluate(() => { location.hash = "#/review"; });
+    await s.page.waitForSelector("#screen-pay #pay-rows");
+    check(N + "the payment no longer fits, so there is no review", (await s.page.isDisabled("#to-review")) && /Overpaid/.test(await s.page.textContent("#why")));
+    await s.page.reload();
+    await s.page.waitForSelector("#screen-pay #pay-rows");
+    await s.page.fill(".pay-row input.amt", "29610000");
+    await s.page.reload();
+    await s.page.waitForSelector("#screen-pay #pay-rows");
+    check(N + "a corrected payment is there too", (await saleOn(s.page)) === "ZZ.00.30001:6/29610000" && !(await s.page.isDisabled("#to-review")), await saleOn(s.page));
+    await disc(s.page, "7x");
+    await s.page.reload();
+    await s.page.waitForSelector("#screen-sale .l-disc");
+    check(N + "a discount that cannot be read stays, marked, and holds the sale", (await s.page.inputValue(".l-disc")) === "7x" && (await s.page.isVisible(".l-err")) && (await s.page.isDisabled("#to-pay")));
+    await end(N, s, 0);
+  });
+  await run("back: a changed price, loaded again", async () => {
+    const s = await start({ mode: "live", plan: { post_once: { status: 409, body: { error: "The price of piece ZZ.00.30001 is 33 000 000 so'm in Inventory. Remove it and add it again." } } } }), N = "back price: ";
+    await s.page.click("#post");
+    await back(s.page);
+    const was = await outcomeText(s.page);
+    await s.page.reload();
+    await back(s.page);
+    check(N + "the same refusal, both prices, no Post", (await outcomeText(s.page)) === was && /33 000 000/.test(norm(await s.page.textContent("#review-lines"))) && !(await s.page.$("#post")), was);
+    // the piece taken off: the refusal is over, also after a reload, and an empty sale is nothing to keep
+    await s.page.click("#back");
+    await s.page.click(".l-x");
+    check(N + "the last piece taken off: nothing is kept", (await backIn(s.page)) === null);
+    await addLine(s.page, "2000000000031");
+    await s.page.reload();
+    await s.page.waitForSelector("#screen-sale .line");
+    check(N + "added again: kept again, without the old refusal", (await s.page.evaluate(() => S.sale.lines.length === 1 && S.refusal === null)));
+    await end(N, s, 0);
+  });
+  await run("back: suspended, or left with Leave", async () => {
+    const s = await start({ mode: "live", plan: { post_once: "lost" } }), N = "back over: ";
+    await s.page.click("#post");
+    await back(s.page);
+    await s.page.click("#back");
+    await s.page.click("#suspend");
+    await s.page.waitForFunction(() => !S.sale.lines.length);
+    check(N + "suspended: the copy goes", (await backIn(s.page)) === null && (await attemptIn(s.page)) === null);
+    await end(N, s, 0);
+  });
+  await run("back: the answer came in Tickets, then loaded again", async () => {
+    const s = await start({ mode: "live", plan: { post_once: "cut", post_check: "lost" } }), N = "back tickets: ";
+    s.w.plan.post_once = "lost";
+    await s.page.click("#post");
+    await unsure(s.page);
+    await s.page.evaluate(() => { location.hash = "#/tickets"; });
+    await s.page.waitForSelector("#screen-tickets");
+    s.w.plan.post_check = "pass";
+    await s.page.evaluate(() => askPosted());
+    await s.page.waitForFunction(() => S.attempt === null);
+    await s.page.reload();
+    await s.page.waitForSelector("#screen-tickets");
+    check(N + "still in Tickets, the sale is there and said", (await saleOn(s.page)) === SALE && /The sale in progress is kept: 1 piece/.test(norm(await s.page.textContent("#toast"))));
+    await s.page.evaluate(() => { location.hash = "#/review"; });
+    await back(s.page);
+    check(N + "the review says it was not posted", (await outcomeText(s.page)).includes(EN.back));
+    await end(N, s, 0);
+  });
+  await run("back: a lock, another seller, then its own", async () => {
+    const s = await start({ mode: "live" }), N = "back account: ";
+    mock.sellBehind("ZZ.00.30001");
+    await s.page.click("#post");
+    await back(s.page);
+    await s.page.evaluate(() => lockDown());
+    await login(s.page, "rep");
+    await s.page.waitForFunction(() => !S.locked && S.ref);
+    check(N + "another seller: an empty till and one sentence", (await s.page.evaluate(() => S.sale.lines.length)) === 0 && (await backIn(s.page)) === null && (await refusedIn(s.page)).length === 1);
+    check(N + "the sentence names whose sale waits", (await settledText(s.page)) === EN.kept, await settledText(s.page));
+    await s.page.evaluate(() => lockDown());
+    await login(s.page, "demo");
+    await s.page.waitForFunction(() => !S.locked && S.ref);
+    await s.page.evaluate(() => { location.hash = "#/review"; });
+    await back(s.page);
+    check(N + "its own account: the sale, the refusal, no Post", (await saleOn(s.page)) === SALE && STOCK.test(await outcomeText(s.page)) && !(await s.page.$("#post")));
+    await s.page.reload();
+    await back(s.page);
+    check(N + "and again after a reload", (await saleOn(s.page)) === SALE && STOCK.test(await outcomeText(s.page)) && (await refusedIn(s.page)) === null);
+    await end(N, s, 0);
+  });
+  for (const how of ["asked", "refused"]) await run("back: the tab cannot keep the copy, " + how, async () => {
+    const s = await start({ mode: "live", plan: how === "asked" ? { post_once: "lost" } : {} }), N = `back no room ${how}: `;
+    if (how === "refused") mock.sellBehind("ZZ.00.30001");
+    await s.page.evaluate(() => { const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === "sales_returned_sale") throw new Error("QuotaExceededError"); return o.call(this, k, v); }; });
+    await s.page.click("#post");
+    await back(s.page);
+    check(N + "said, and the frozen copy stays", /This tab cannot keep the latest changes to this sale\./.test(await s.page.textContent("#toast")) && !!(await attemptIn(s.page)));
+    await s.page.reload();                                       // room again: asked, and back with the same words
+    await back(s.page);
+    check(N + "loaded again: the sale is back", (await saleOn(s.page)) === SALE && (how === "asked" ? (await outcomeText(s.page)).includes(EN.back) : STOCK.test(await outcomeText(s.page)) && !(await s.page.$("#post"))), await outcomeText(s.page));
+    check(N + "and kept as any other", !!(await backIn(s.page)) && (await attemptIn(s.page)) === null);
+    await end(N, s, 0);
   });
   await run("ref a new sale right after the receipt", async () => {
     const s = await start({ plan: { post_check: "lost" } });

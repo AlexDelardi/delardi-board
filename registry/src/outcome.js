@@ -136,11 +136,7 @@ function attemptRefused(a, e) {
     S.sale = newSale(); S.lastPct = null; S.refusal = null;
     return;
   }
-  endAttempt(hasRef(a));
-  if (hasRef(a)) dropLater(a, null);          // a reload right after: the till asks, and the sale comes back
-  S.sale = Object.assign(newSale(), a.sale);
-  S.lastPct = a.lastPct === undefined ? null : a.lastPct;
-  S.refusal = { text: refusalText(e), sale: S.sale };
+  givenBack(a, { text: refusalText(e) });     // attempt.js: kept in the tab as it stands from now on (comeback.js)
   backOnReview();                             // attempt.js: the review, or a notice for someone in Tickets or Settings
   if (elsewhere()) return;
   const refs = /^Already on file: /.test(e.raw || "") ? (e.raw.match(/\b(?:DLD|PRS)-\d{3,}\b/g) || []) : [];
@@ -272,9 +268,12 @@ function takeRefused() {
     delete again.text; delete again.waiting;
     if (!storeJSON(ATTEMPT_KEY, again)) { storeJSON(ATTEMPT_KEY, null); return 0; }   // it stays in the list
   }
+  const text = k.text ? String(k.text) : "";
+  if (!again) comeBack(k, text || next ? { text, more: next, checked: !!k.checked } : null);   // its copy first (comeback.js)
   if (!storeJSON(REFUSED_KEY, left.length ? left : null)) {   // not let go by the tab: it would come back a second time
     putBackRefused(before);
     if (again) storeJSON(ATTEMPT_KEY, null);
+    else { S.sale = newSale(); S.lastPct = null; S.refusal = null; dropBack(); }
     return 0;
   }
   sstore(KEPT_KEY, null);                        // a sale kept for the sign-in trip (maybe another account's) never comes back over it
@@ -283,10 +282,7 @@ function takeRefused() {
     askPosted();
     return 0;
   }
-  S.sale = saleForNow(k.sale);
-  S.lastPct = k.lastPct === undefined ? null : k.lastPct;
-  const text = k.text ? String(k.text) : "";
-  if (text || next) S.refusal = { text, more: next, sale: S.sale, checked: !!k.checked };
+  saveBack();                                    // the list is shorter now, if there was no room before
   // proven not posted while somebody else was signed in (attempt.js): the sender is told so, on the review
   if (k.checked && ["sale", "pay"].includes(route().name)) go("#/review");
   return S.sale.lines.length;
@@ -302,11 +298,15 @@ function outcomeBoot(takeKept) {
     S.lostAttempt = true;
     storeJSON(CASES_KEY, S.cases.length ? S.cases : null);
   }
-  const a = readJSON(ATTEMPT_KEY);
+  let a = readJSON(ATTEMPT_KEY);
+  // a sale that came back (comeback.js) is newer than the frozen copy it came from, and older than any other: posted again
+  const b = readBack();
+  if (b && validAttempt(a) && a.id === b.id) { storeJSON(ATTEMPT_KEY, null); a = null; }
+  else if (validAttempt(a)) storeJSON(RETURNED_KEY, null);
   if (!validAttempt(a) || seenAlready(a)) {
     if (!validAttempt(a) && storedRaw(ATTEMPT_KEY) !== null) { S.lostAttempt = true; storeJSON(ATTEMPT_KEY, null); }
     else if (a) storeJSON(ATTEMPT_KEY, null);
-    const n = takeRefused();
+    const n = (b && !a && takeBack(b)) || takeRefused();
     return S.attempt ? 0 : n || takeKept();   // the sale taken back is asked about first: nothing may come on screen beside it
   }
   if (a.state !== "unknown") { a.state = "unknown"; a.why = "reloaded"; storeJSON(ATTEMPT_KEY, a); }
@@ -323,7 +323,7 @@ window.addEventListener("pageshow", (e) => {
   if (!e.persisted) return;
   pageLeaving = false;
   const a = S.attempt || readJSON(ATTEMPT_KEY);
-  if (validAttempt(a)) {
+  if (validAttempt(a) && !(S.back && S.back.id === a.id)) {
     if (a.state === "sending" && postingId !== a.id) { a.state = "unknown"; a.why = "reloaded"; }
     S.attempt = a; S.sale = newSale();
     storeJSON(ATTEMPT_KEY, a);

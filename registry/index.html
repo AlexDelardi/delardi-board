@@ -1403,7 +1403,7 @@ function beforeLeave(href) {
     body: tr("A sale with unknown status is kept in this tab. If the tab is closed it is lost: check Tickets before entering it again.") })
     .then((ok) => { if (!ok) return false; ocLeaveConfirmed(); return go(); });
   return kitConfirm({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG })
-    .then((ok) => (ok ? go() : false));
+    .then((ok) => { if (!ok) return false; dropBack(); return go(); });
 }
 const TOOL_ID = "registry";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
@@ -1428,6 +1428,7 @@ function renderHeader() {
 
 const KEPT_KEY = "sales_kept_sale";
 function keepSale() {
+  if (S.back && saveBack()) { sstore(KEPT_KEY, null); return; }
   if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client && !S.sale.held_new) return;
   sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, sale: S.sale, lastPct: S.lastPct }));
 }
@@ -3751,6 +3752,7 @@ async function suspendSale() {
   try {
     const r = await api("suspend", { sale, expect_mode: S.mode });
     S.sale = newSale(); S.lastPct = null;
+    saveBack();
     toast(tr("Sale suspended as #{n}.", { n: r.draft_id }));
     await loadDrafts();
     go("#/sale");
@@ -3826,7 +3828,7 @@ async function cancelDraft(d) {
   if (!yes) return false;
   try {
     await api("cancel_draft", { draft_id: d.draft_id });
-    if (S.sale.draft_id === d.draft_id) S.sale.draft_id = null;
+    if (S.sale.draft_id === d.draft_id) { S.sale.draft_id = null; saveBack(); }
     toast(tr("Suspended sale #{n} cancelled.", { n: d.draft_id }));
   } catch (e) { if (e.status !== 401) toast(e.message, true); }
   await loadDrafts();
@@ -4370,11 +4372,7 @@ function attemptRefused(a, e) {
     S.sale = newSale(); S.lastPct = null; S.refusal = null;
     return;
   }
-  endAttempt(hasRef(a));
-  if (hasRef(a)) dropLater(a, null);
-  S.sale = Object.assign(newSale(), a.sale);
-  S.lastPct = a.lastPct === undefined ? null : a.lastPct;
-  S.refusal = { text: refusalText(e), sale: S.sale };
+  givenBack(a, { text: refusalText(e) });
   backOnReview();
   if (elsewhere()) return;
   const refs = /^Already on file: /.test(e.raw || "") ? (e.raw.match(/\b(?:DLD|PRS)-\d{3,}\b/g) || []) : [];
@@ -4486,9 +4484,12 @@ function takeRefused() {
     delete again.text; delete again.waiting;
     if (!storeJSON(ATTEMPT_KEY, again)) { storeJSON(ATTEMPT_KEY, null); return 0; }
   }
+  const text = k.text ? String(k.text) : "";
+  if (!again) comeBack(k, text || next ? { text, more: next, checked: !!k.checked } : null);
   if (!storeJSON(REFUSED_KEY, left.length ? left : null)) {
     putBackRefused(before);
     if (again) storeJSON(ATTEMPT_KEY, null);
+    else { S.sale = newSale(); S.lastPct = null; S.refusal = null; dropBack(); }
     return 0;
   }
   sstore(KEPT_KEY, null);
@@ -4497,10 +4498,7 @@ function takeRefused() {
     askPosted();
     return 0;
   }
-  S.sale = saleForNow(k.sale);
-  S.lastPct = k.lastPct === undefined ? null : k.lastPct;
-  const text = k.text ? String(k.text) : "";
-  if (text || next) S.refusal = { text, more: next, sale: S.sale, checked: !!k.checked };
+  saveBack();
   if (k.checked && ["sale", "pay"].includes(route().name)) go("#/review");
   return S.sale.lines.length;
 }
@@ -4511,11 +4509,14 @@ function outcomeBoot(takeKept) {
     S.lostAttempt = true;
     storeJSON(CASES_KEY, S.cases.length ? S.cases : null);
   }
-  const a = readJSON(ATTEMPT_KEY);
+  let a = readJSON(ATTEMPT_KEY);
+  const b = readBack();
+  if (b && validAttempt(a) && a.id === b.id) { storeJSON(ATTEMPT_KEY, null); a = null; }
+  else if (validAttempt(a)) storeJSON(RETURNED_KEY, null);
   if (!validAttempt(a) || seenAlready(a)) {
     if (!validAttempt(a) && storedRaw(ATTEMPT_KEY) !== null) { S.lostAttempt = true; storeJSON(ATTEMPT_KEY, null); }
     else if (a) storeJSON(ATTEMPT_KEY, null);
-    const n = takeRefused();
+    const n = (b && !a && takeBack(b)) || takeRefused();
     return S.attempt ? 0 : n || takeKept();
   }
   if (a.state !== "unknown") { a.state = "unknown"; a.why = "reloaded"; storeJSON(ATTEMPT_KEY, a); }
@@ -4530,7 +4531,7 @@ window.addEventListener("pageshow", (e) => {
   if (!e.persisted) return;
   pageLeaving = false;
   const a = S.attempt || readJSON(ATTEMPT_KEY);
-  if (validAttempt(a)) {
+  if (validAttempt(a) && !(S.back && S.back.id === a.id)) {
     if (a.state === "sending" && postingId !== a.id) { a.state = "unknown"; a.why = "reloaded"; }
     S.attempt = a; S.sale = newSale();
     storeJSON(ATTEMPT_KEY, a);
@@ -5315,9 +5316,7 @@ function withoutRef(a) {
   delete bare.ref;
   if (storeJSON(ATTEMPT_KEY, bare)) { delete a.ref; return true; }
   endAttempt();
-  S.sale = Object.assign(newSale(), a.sale);
-  S.lastPct = a.lastPct === undefined ? null : a.lastPct;
-  S.refusal = { text: tr("This tab could not keep a copy of the sale, so it was not sent. Nothing was posted."), sale: S.sale, stored: false };
+  comeBack(a, { text: tr("This tab could not keep a copy of the sale, so it was not sent. Nothing was posted."), stored: false });
   backOnReview();
   return false;
 }
@@ -5377,6 +5376,11 @@ function readPosted(a, r) {
   return r.mode === a.mode && Number(r.total) === a.total ? "same" : "mismatch";
 }
 const elsewhere = () => !["sale", "pay", "review", "receipt"].includes(route().name);
+function givenBack(a, refusal) {
+  const kept = comeBack(a, refusal), stays = !kept && hasRef(a);
+  endAttempt(stays);
+  if (stays) storeJSON(ATTEMPT_KEY, Object.assign({}, a, { state: "unknown", said: refusal.checked ? undefined : refusal.text }));
+}
 function backOnReview() {
   if (!elsewhere()) { if (route().name === "review") renderAll(); else go("#/review"); return; }
   const note = { say: "back" };
@@ -5404,11 +5408,7 @@ function notPosted(a) {
   const text = a.said || NOT_POSTED;
   const own = sameName(a.account, S.name) && S.rights.post;
   if (own && S.mode === a.mode) {
-    endAttempt(true);
-    dropLater(a, null);
-    S.sale = saleForNow(a.sale);
-    S.lastPct = a.lastPct === undefined ? null : a.lastPct;
-    S.refusal = { text, more: a.more || "", sale: S.sale, checked: !a.said };
+    givenBack(a, { text, more: a.more || "", checked: !a.said });
     backOnReview();
     return;
   }
@@ -5420,6 +5420,75 @@ function notPosted(a) {
   }
   settled(a, { say: "kept", name: a.account, own, mode: a.mode === S.mode ? null : a.mode });
 }
+
+Object.assign(RU, {
+  "This tab cannot keep the latest changes to this sale. Do not reload or close the page before the sale is posted or suspended.":
+    "Вкладка не может сохранить последние изменения этой продажи. Не перезагружайте и не закрывайте страницу, пока продажа не проведена или не отложена.",
+});
+const RETURNED_KEY = "sales_returned_sale";
+S.back = null;
+
+const validBack = (k) => !!(k && typeof k.id === "string" && k.id) && validRefused(k);
+function readBack() { const k = readJSON(RETURNED_KEY); return validBack(k) ? k : null; }
+
+function comeBack(k, refusal) {
+  S.sale = saleForNow(k.sale);
+  S.lastPct = k.lastPct === undefined ? null : k.lastPct;
+  S.refusal = refusal ? Object.assign({}, refusal, { sale: S.sale }) : null;
+  S.back = { id: k.id || newPostRef(), account: k.account, mode: k.mode, at: k.at || new Date().toISOString(), sale: S.sale, written: null, warned: false };
+  return saveBack();
+}
+function dropFrozenOf(id) {
+  const a = readJSON(ATTEMPT_KEY);
+  if (a && a.id === id && !(S.attempt && S.attempt.id === id)) storeJSON(ATTEMPT_KEY, null);
+}
+function saveBack() {
+  const b = S.back;
+  if (!b) return false;
+  if (S.sale !== b.sale) { dropBack(); return false; }
+  if (!S.sale.lines.length) { storeJSON(RETURNED_KEY, null); dropFrozenOf(b.id); b.written = null; return true; }
+  const r = currentRefusal();
+  const k = { id: b.id, account: b.account, mode: b.mode, at: b.at, sale: S.sale, lastPct: S.lastPct,
+    refusal: r && { text: r.text, more: r.more, checked: r.checked, stored: r.stored, clientTyped: r.clientTyped } };
+  const t = JSON.stringify(k);
+  if (t === b.written) return true;
+  const other = b.written === null ? readBack() : null;
+  if ((!other || other.id === b.id || sameName(other.account, b.account) || parkBack(other)) && storeJSON(RETURNED_KEY, k)) {
+    b.written = t; b.warned = false;
+    dropFrozenOf(b.id);
+    return true;
+  }
+  if (!b.warned) {
+    b.warned = true;
+    toast(tr("This tab cannot keep the latest changes to this sale. Do not reload or close the page before the sale is posted or suspended."), true);
+  }
+  return false;
+}
+function dropBack() {
+  const b = S.back;
+  S.back = null;
+  if (!b) return;
+  storeJSON(RETURNED_KEY, null);
+  dropFrozenOf(b.id);
+}
+function parkBack(k) {
+  const r = k.refusal || {};
+  if (!keepRefused({ id: k.id, account: k.account, mode: k.mode, sale: k.sale, lastPct: k.lastPct, text: r.text || "", checked: !!r.checked, at: k.at })) return false;
+  return storeJSON(RETURNED_KEY, null);
+}
+function takeBack(k) {
+  const own = sameName(k.account, S.name) && S.rights.post;
+  if (own && k.mode === S.mode) {
+    comeBack(k, k.refusal);
+    sstore(KEPT_KEY, null);
+    S.refusedWaiting = readRefused().some((x) => sameName(x.account, S.name) && (x.mode === S.mode || hasRef(x)));
+    return S.sale.lines.length;
+  }
+  if (parkBack(k)) S.settled.push({ say: "kept", name: k.account, own, mode: k.mode === S.mode ? null : k.mode });
+  return 0;
+}
+["input", "change", "click", "pagehide"].forEach((ev) => window.addEventListener(ev, saveBack));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveBack(); });
 
 const CRM_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-api";
 const CRM_KEY = "sales_crm_session";
@@ -6577,6 +6646,7 @@ function renderAll() {
   if (shownScreen && shownScreen !== r.name && !(shownScreen === "ticket" && r.name === "tickets")) window.scrollTo(0, 0);
   shownScreen = r.name;
   ROUTES[r.name](main, r.arg);
+  saveBack();
 }
 function restoreSession() {
   const adopted = kitHubAdopt(TOOL_ID, SESSION_KEY, { crmKey: CRM_KEY, idleKey: ACTIVE_KEY, active: activeNow, leaving: keepSale });
