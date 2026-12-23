@@ -57,7 +57,7 @@ Object.assign(RU, {
   "Receipt": "Чек",
   "Hide the receipt": "Скрыть чек",
   "Why is this sale being voided?": "Почему продажа аннулируется?",
-  "Void this sale": "Аннулировать продажу",
+  "Void this sale": "Аннулировать",
   "Write the reason for the void.": "Напишите причину аннулирования.",
   "Void {no}?": "Аннулировать {no}?",
   "Its pieces go back in stock and the client's purchase is taken off the CRM record.":
@@ -71,6 +71,8 @@ Object.assign(RU, {
   "seller": "продавец",
 });
 PL.ticket = { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] };
+// "Void" is the state in RU ("Аннулирован": the list's filter, the comparison), so the button that voids has its own word.
+const voidVerb = () => (LANG === "ru" ? "Аннулировать" : "Void");
 const SOURCE_LABEL = { colibri: "Colibri", delardi: "This till", training: "Training" };
 const ours = (t) => t.source === "delardi" || t.source === "training";
 const tkToday = (back) => new Date(Date.now() + 5 * 3600e3 - (back || 0) * 86400e3).toISOString().slice(0, 10);   // Tashkent
@@ -176,7 +178,7 @@ function renderTkList() {
       return el("tr", { class: "tk-row" + (r.status === "void" ? " is-void" : ""), onclick: (ev) => { if (!ev.target.closest("a")) location.hash = href; } },
         el("td", { class: "tk-numcell" }, el("a", { class: "tk-no", href, text: shownNo(r) }), otherNo(r),
           r.colibri_check === "differs" ? el("span", { class: "tag alert tk-diff", text: tr("Differs from Colibri") }) : null),
-        el("td", { class: "tk-date", text: tkWhen(r.sold_at, r.source) }),
+        el("td", { class: "tk-date" }, el("span", { text: fmtDate(r.sold_at) }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
         el("td", { class: "tk-items", text: r.items || "—" }),
         el("td", { class: "tk-client", text: r.client_name || (r.walk_in ? walkInText() : r.client_id || "—") }),
         el("td", { class: "tk-seller", text: r.seller || "—" }),
@@ -267,7 +269,7 @@ function drawTicket(wrap, doc, ui) {
   // UX-03 screenshot a: from a ticket opened while checking, straight back to the sale being checked
   if (subj) actions.push(el("button", { type: "button", class: "btn", id: "tk-back-sale", onclick: () => backToSubject(subj) }, tr("Back to the sale")));
   if (canVoid && !ui.voidOpen) actions.push(el("button", { type: "button", class: "btn danger", id: "void",
-    onclick: () => { ui.voidOpen = true; ui.err = null; redraw(); const r = $("#void-reason"); if (r) r.focus(); } }, tr("Void")));
+    onclick: () => { ui.voidOpen = true; ui.err = null; redraw(); const r = $("#void-reason"); if (r) r.focus(); } }, voidVerb()));
   const submitVoid = async () => {
     const reason = ui.reason.trim();
     if (!reason) { ui.err = tr("Write the reason for the void."); redraw(); return; }

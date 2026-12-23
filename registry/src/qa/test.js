@@ -4245,6 +4245,22 @@ async function shot(page, name) {
     });
   }
 
+  await run("u1 two refused sales, Russian", async () => {
+    // the refusal is kept as sent; with the second sentence joined to it, both are still in Russian on the Russian till
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "repnocrm" });
+    const t = await page.evaluate(() => {
+      setLang("ru");
+      const ent = (serial) => ({ account: S.name, mode: S.mode, lastPct: null, text: "Your session has expired. Enter your passcode again.",
+        sale: Object.assign(newSale(), { lines: [{ piece_id: serial, serial, price_uzs: 1 }], payments: [] }) });
+      sessionStorage.setItem("sales_refused_sale", JSON.stringify([ent("B1"), ent("B2")]));
+      takeRefused();
+      return refusalBox().querySelector(".oc-main").textContent;
+    });
+    check("u1 two refused sales, Russian: no English in the box", /[а-я]/.test(t) && !/[A-Za-z]/.test(t) && /Ещё одна/.test(t), t);
+    check("u1 two refused sales, Russian: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   await run("u1 refused sales kept as a list", async () => {
     // F9: takeRefused takes only the entry it restores; a write that fails leaves every entry; an unreadable entry is
     // dropped alone; the old single-entry form is still read; the same account refused twice in a mode keeps both
@@ -4275,7 +4291,7 @@ async function shot(page, name) {
       // [4] the same account and mode refused twice: the older comes back first, and the box says another is waiting
       S.sale = newSale();
       sessionStorage.setItem(K, JSON.stringify([ent(S.name, "B4"), ent(S.name, "B5")]));
-      out.push([takeRefused(), S.sale.lines[0].serial, sers(), /Another sale refused/.test(S.refusal.text)]);
+      out.push([takeRefused(), S.sale.lines[0].serial, sers(), /Another sale refused/.test(refusalBox().textContent)]);
       // [5] the waiting one does not come back over a sale kept on screen at the lock; it stays, and is said to wait
       S.sale = newSale();
       sessionStorage.setItem("sales_kept_sale", JSON.stringify({ mode: S.mode, sale: { lines: [{ serial: "ON-SCREEN" }], payments: [] }, lastPct: null }));
@@ -4545,6 +4561,292 @@ async function shot(page, name) {
         await ctx.close();
       });
     }
+  }
+
+  // ---------------------------------------------- wave 6, slice 6.4, part A: five faults of the live till
+  // F1: every column of Tickets is whole in its box, at every width the table is drawn as a table, and the page and the
+  // box have no sideways scroll. The rows carry a long client, a long piece, a long seller, a refund and every tag.
+  const longTickets = () => {
+    const base = mock.state.tickets.find((x) => x.ticket.ticket_no === "D-000002");
+    const add = (n, o, line) => mock.state.tickets.push({ ...base, ...(o.client_name !== undefined ? { client_name: o.client_name } : {}),
+      ticket: { ...base.ticket, ticket_id: "30000000-0000-4000-8000-0000000001" + String(n).padStart(2, "0"), ...o.ticket }, lines: [{ ...base.lines[0], ...line }] });
+    add(1, { client_name: "Zz Вымышленная-Длиннофамильная Александра-Виктория Константиновна", ticket: { ticket_no: "D-000101", colibri_no: "C-104901", seller: "Zz Продавец Длинноимённый В." } },
+      { brand_raw: "Invented Maison", item_name: "Grand Heritage Perpetual Calendar Skeleton Tourbillon Piece", net: 1245600000 });
+    add(2, { client_name: "ZzНеразрывноеВымышленноеИмяБезЕдиногоПробелаВСередине", ticket: { ticket_no: "D-000102", colibri_no: null, colibri_check: null, status: "void" } },
+      { brand_raw: "Invented Maison", item_name: "Unbrokenpiecenamewithoutasinglespaceinthemiddleofit", net: 24600000 });
+    add(3, { client_name: "Zz Invented Buyer With A Rather Long Family Name", ticket: { ticket_no: "C-104902", source: "colibri", colibri_no: null, colibri_check: null } },
+      { kind: "refund", brand_raw: "Pomellato", item_name: "Nudo Ring", net: 24600000 });
+  };
+  // What is wrong with the list as drawn now: cells whose text is not whole inside their own cell and the box.
+  const tkFaults = (page) => page.evaluate(() => {
+    const out = [], box = document.querySelector("#tk-body .tk-scroll"), b = box.getBoundingClientRect(), w = innerWidth;
+    if (document.documentElement.scrollWidth > w + 1) out.push(w + ": the page scrolls sideways");
+    if (box.scrollWidth > box.clientWidth) out.push(`${w}: the box scrolls sideways by ${box.scrollWidth - box.clientWidth}`);
+    for (const c of box.querySelectorAll("th, td")) {
+      if (c.offsetParent === null) continue;
+      const r = document.createRange(); r.selectNodeContents(c);
+      const t = r.getBoundingClientRect(), d = c.getBoundingClientRect(), name = c.className.replace(/tk-h |money| r\b/g, "").trim();
+      if (!t.width) { out.push(`${w}: ${c.tagName} ${name} is empty`); continue; }
+      if (t.right > Math.min(b.right, d.right) + 1 || t.left < Math.max(b.left, d.left) - 1) out.push(`${w}: ${c.tagName} ${name} "${c.textContent.slice(0, 20)}" is cut`);
+      if (/tk-net/.test(name) && c.tagName === "TD" && r.getClientRects().length > 1) out.push(`${w}: the net is on two lines`);
+    }
+    return [...new Set(out)];
+  });
+  for (const lang of ["en", "ru"]) {
+    await run(`tickets fit ${lang}`, async () => {
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live" });
+      longTickets();
+      await page.evaluate((l) => { setLang(l); location.hash = "#/tickets"; }, lang);
+      await page.waitForFunction(() => document.querySelectorAll("#tk-list tr.tk-row").length === 7);
+      const nets = (await page.$$eval("#tk-list td.tk-net", (ns) => ns.map((n) => n.textContent))).map(norm);
+      check(`tickets fit ${lang}: the refund and the large sale are listed`, nets.includes("-24 600 000") && nets.includes("1 245 600 000"), nets.join());
+      const bad = [];
+      for (let w = 901; w < 1875; w += 25) {
+        await page.setViewportSize({ width: Math.min(w, 1850), height: 800 });
+        const heads = await page.$$eval("#tk-list thead th", (ns) => ns.filter((n) => n.offsetParent !== null).length);
+        if (heads !== 8) bad.push(`${w}: ${heads} columns`);
+        bad.push(...await tkFaults(page));
+      }
+      check(`tickets fit ${lang}: 901 to 1850 px: eight columns, each text whole, no sideways scroll`, bad.length === 0, bad.slice(0, 6).join(" | ") + " (" + bad.length + ")");
+      // up to 900 px the rows are folded as before: no head, the net at the right of the number, on one line
+      const folded = [];
+      for (const w of [360, 390, 599, 600, 768, 900]) {
+        await page.setViewportSize({ width: w, height: 800 });
+        folded.push(...await page.evaluate(() => { const out = [], w = innerWidth;
+          if (document.querySelector("#tk-list thead").offsetParent !== null) out.push(w + ": a table head");
+          if (document.documentElement.scrollWidth > w + 1 || document.querySelector(".tk-scroll").scrollWidth > document.querySelector(".tk-scroll").clientWidth) out.push(w + ": sideways scroll");
+          for (const r of document.querySelectorAll("#tk-list tr.tk-row")) {
+            const n = r.querySelector(".tk-net").getBoundingClientRect(), no = r.querySelector(".tk-numcell").getBoundingClientRect();
+            if (n.right > w || n.left < no.left || Math.abs(n.top - no.top) > 12) out.push(w + ": the net is not at the right of the number");
+          }
+          return out; }));
+      }
+      check(`tickets fit ${lang}: up to 900 px folded, the net beside the number`, folded.length === 0, folded.slice(0, 6).join(" | "));
+      check(`tickets fit ${lang}: no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
+
+  // F2: the reason box is in sight the moment the till asks for it, and stays clear of the bottom bar.
+  // Every corner and the middle of the box is what a finger there would touch, inside the window.
+  const inSight = async (page, sel) => { await page.waitForTimeout(60); return page.$eval(sel, (n) => {
+    const r = n.getBoundingClientRect();
+    if (r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) return `off the screen: ${Math.round(r.top)} to ${Math.round(r.bottom)} of ${innerHeight}`;
+    for (const [x, y] of [[r.left + 3, r.top + 3], [r.right - 3, r.top + 3], [r.left + 3, r.bottom - 3], [r.right - 3, r.bottom - 3], [(r.left + r.right) / 2, (r.top + r.bottom) / 2]]) {
+      const h = document.elementFromPoint(x, y);
+      if (h !== n && !n.contains(h)) return "covered by " + (h && (h.id || h.className || h.tagName));
+    }
+    return "";
+  }); };
+  const D1 = "#lines .line:nth-child(1) input.l-disc";
+  for (const [w, h] of [[768, 1024], [1024, 768], [1180, 820], [390, 844]]) {
+    for (const lang of ["en", "ru"]) {
+      await run(`reason in sight ${w} ${lang}`, async () => {
+        const L = `reason in sight ${w} ${lang}: `;
+        const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { touch: w < 1180 });
+        if (lang === "ru") await page.evaluate(() => setLang("ru"));
+        await addLine(page, "2000000000031");
+        await page.click(D1);
+        await page.keyboard.type("15");
+        const s1 = await inSight(page, "#discount-reason"), s2 = await inSight(page, "#reason-box .lbl");
+        check(L + "one piece: the box and its question are in sight as soon as 15% is typed", !s1 && !s2, s1 + " / " + s2);
+        check(L + "the focus and what was typed stay in the discount field", await page.$eval(D1, (n) => n === document.activeElement && n.value === "15"));
+        check(L + "the discount field is still in sight", !(await inSight(page, D1)), await inSight(page, D1));
+        await page.keyboard.type(".5");
+        check(L + "typing goes on in the same field", (await valOf(page, D1)) === "15.5" && await page.evaluate(() => S.sale.lines[0].discount_pct === 15.5));
+        await page.click("#discount-reason");
+        await page.keyboard.type("Zz regular client");
+        check(L + "the reason typed: Payment opens", !(await page.$eval("#to-pay", (b) => b.disabled)));
+        await page.fill(D1, "5");
+        check(L + "10% or less: the box goes", !(await page.isVisible("#reason-box")));
+        await page.fill(D1, "12");
+        check(L + "above 10% again: the box is back in sight with the same words", !(await inSight(page, "#discount-reason")) && (await valOf(page, "#discount-reason")) === "Zz regular client", await inSight(page, "#discount-reason"));
+        // several pieces, the discount on the first
+        await page.fill(D1, ""); await page.dispatchEvent(D1, "change");
+        await page.evaluate(() => { S.sale.discount_reason = ""; });
+        for (const c of ["ZZ.00.20001", "ZZ.00.80001"]) await addLine(page, c);
+        await page.evaluate(() => scrollTo(0, 0));
+        await page.click(D1);
+        await page.keyboard.type("20");
+        if (w < 600) {   // a phone: the page never leaves the field being typed in; the box comes once the typing is over
+          const y0 = await page.evaluate(() => scrollY);
+          check(L + "three pieces: the discount field stays in sight while it is typed in", !(await inSight(page, D1)), await inSight(page, D1));
+          await page.keyboard.type(".5"); await page.waitForTimeout(80);
+          check(L + "three pieces: typing on moves nothing", (await page.evaluate(() => scrollY)) === y0 && (await valOf(page, D1)) === "20.5");
+          await page.keyboard.press("Backspace"); await page.keyboard.press("Backspace");
+          check(L + "three pieces: the focus stays in the field", await page.$eval(D1, (n) => n === document.activeElement && n.value === "20"));
+          await page.$eval(D1, (n) => n.blur()); await page.waitForTimeout(320);
+        }
+        const s3 = await inSight(page, "#discount-reason");
+        check(L + "three pieces, the discount on the first: the box is in sight", !s3, s3);
+        if (w >= 600) check(L + "three pieces: the focus stays in the discount field", await page.$eval(D1, (n) => n === document.activeElement && n.value === "20"));
+        if (w >= 600) check(L + "three pieces: the discount field is still in sight", !(await inSight(page, D1)), await inSight(page, D1));
+        // the bar never covers it, wherever the page is scrolled to (on a phone the bar is not pinned and scrolls with it)
+        if (w >= 600) {
+          const covered = [];
+          for (let y = 0; y <= 1200; y += 100) { await page.evaluate((y) => scrollTo(0, y), y); const c = await inSight(page, "#discount-reason"); if (c) covered.push(y + ": " + c); }
+          check(L + "wherever the page is scrolled, the bar does not cover the box", covered.length === 0, covered.join(" | "));
+        }
+        // the same discount given to every line by the button draws the screen again: in sight as well
+        await page.evaluate(() => { S.sale.lines.forEach((l) => { l.discount_pct = 0; }); renderAll(); S.lastPct = 20; scrollTo(0, 0); });
+        await page.click("#same-pct");
+        check(L + "Same % for all lines: the box is in sight", !(await inSight(page, "#discount-reason")), await inSight(page, "#discount-reason"));
+        check(L + "no sideways scroll", await noHScroll(page));
+        check(L + "buttons at least 44 px", (await smallButtons(page)).length === 0, (await smallButtons(page)).join(", "));
+        check(L + "no script errors", errors.length === 0, errors.join(" | "));
+        await ctx.close();
+      });
+    }
+  }
+
+  // F3: every sentence the server can refuse with has a Russian one. The list is read from the sources themselves: what
+  // sales-api answers with (api/index.ts), what the pos_* functions, crm_client_add and the two they call raise
+  // (db/functions), and the patterns of POST_REFUSALS, so a refusal added there without its Russian fails here.
+  const REPO = path.join(__dirname, "..", "..", "..");
+  const SAMPLE = { serial: "ZZ.00.30001", v_held: "7", v_cno: "104233", v_other: "D-000002", v_draft: "8", p_draft: "8", v_client: "DLD-9001", v_mode: "live",
+    price: "33 000 000", v_paid: "31500000", v_total: "33000000", id: "30000000-0000-4000-8000-000000000001", seller: "Zz Rep B." };
+  function knownRefusalSentences() {
+    const out = new Map(), missing = [];      // sentence → the values it must keep
+    const add = (s, keep) => out.set(s, (keep || []).filter(Boolean));
+    const argSample = (a) => /serial/.test(a) ? SAMPLE.serial : /p_label/.test(a) ? SAMPLE.seller : /pos_fmt_uzs/.test(a) ? SAMPLE.price : /v_label/.test(a) ? SAMPLE.seller : /^p_(ticket|line)$/.test(a) ? SAMPLE.id : SAMPLE[a];
+    // the literal's % in turn (%% is one %)
+    const fill = (lit, args, where) => {
+      const keep = []; let i = 0;
+      const s = lit.replace(/''/g, "'").replace(/%%|%s?/g, (m) => {
+        if (m === "%%") return "%";
+        const a = (args[i++] || "").trim(), v = argSample(a);
+        if (v === undefined) { missing.push(where + ": " + lit + " [" + a + "]"); return "?"; }
+        if (!/^p_(ticket|line)$/.test(a) && a !== "v_mode") keep.push(v);
+        return v;
+      });
+      add(s, keep);
+    };
+    const dir = path.join(REPO, "db", "functions");
+    const files = fs.readdirSync(dir).filter((f) => /^pos_.*\.sql$/.test(f)).concat("crm_client_add.sql", "acc_seller_pick.sql", "ops_apply_ticket_line.sql");
+    for (const f of files) {
+      const sql = fs.readFileSync(path.join(dir, f), "utf8").replace(/^\s*--.*$/gm, "");
+      for (const m of sql.matchAll(/raise exception\s+'((?:[^']|'')*)'\s*(?:,([\s\S]*?))?;/gi)) {
+        if (m[1] === "%") continue;                              // passes on a sentence made elsewhere (read there)
+        if (/replace\(k, '_', ' '\)/.test(m[2] || "")) { for (const k of ["name", "phone", "gender", "dob", "owner", "how met", "note"]) add(m[1].replace(/''/g, "'").replace("%", k)); continue; }
+        fill(m[1], (m[2] || "").split(/,(?![^(]*\))/), f);
+      }
+      for (const m of sql.matchAll(/crm_fail\('((?:[^']|'')*)'\s*(\|\|)?/g)) if (!m[2]) add(m[1].replace(/''/g, "'"));
+      for (const m of sql.matchAll(/acc_seller_pick\([^,()]+,\s*(?:format\()?'((?:[^']|'')*)'(?:,\s*([\w.()]+?)\))?\)/g)) fill(m[1], [m[2] || ""], f);
+    }
+    const dups = "DLD-9001, PRS-0002";
+    add(`Already on file: ${dups}. Open that record, or say it is a different person.`, dups.split(", "));
+    add(`Already on file: ${dups}. Choose that client for this sale, or say it is a different person.`, dups.split(", "));
+    const ts = fs.readFileSync(path.join(__dirname, "..", "api", "index.ts"), "utf8");
+    const consts = {};
+    for (const m of ts.matchAll(/^const (\w+) = ("(?:[^"\\]|\\.)*"|\d+);/gm)) consts[m[1]] = JSON.parse(m[2]);
+    const used = (fns) => [...ts.matchAll(new RegExp(`\\b(?:${fns})\\([^;\\n]*?"([a-z_ ]+)"\\)`, "g"))].map((m) => m[1]);
+    const values = { field: { number: used("num"), "true or false": used("bool"), "a date": used("dateOrNull"), "an object": used("obj"), "one of": used("enumOrNull") } };
+    const tpl = (s) => {
+      if (/\$\{field\}/.test(s)) { const k = Object.keys(values.field).find((k) => s.includes(k)); return values.field[k].map((v) => s.replace("${field}", v).replace(/\$\{allowed[^}]*\}/, "live, training")); }
+      if (/\$\{what\}/.test(s)) return used(/reference/.test(s) ? "uuid" : "posInt").map((v) => s.replace("${what}", v));
+      if (/\$\{k\.replace/.test(s)) return ["name", "phone", "gender", "dob", "owner", "how met", "note"].map((v) => s.replace(/\$\{k\.replace\("_", " "\)\}/, v));
+      return [s.replace(/\$\{(\w+)\}/g, (m, n) => (n in consts ? consts[n] : n === "draftId" ? "8" : n === "action" ? "zz_action" : (missing.push("index.ts: " + s), "?")))];
+    };
+    for (const m of ts.matchAll(/new HttpErr\(4\d\d, (?:"((?:[^"\\]|\\.)*)"|`([^`]*)`)/g)) tpl(m[1] !== undefined ? m[1] : m[2]).forEach((s) => add(s));
+    for (const m of ts.matchAll(/json\(\{ error: "([^"]+)" \}/g)) add(m[1]);
+    for (const [k, v] of Object.entries(consts)) if (/^(MSG_|NO_ACCESS|OPEN_FROM_PAGE)/.test(k)) add(v);
+    for (const m of ts.match(/const NEED_MESSAGES[\s\S]*?\n\};/)[0].matchAll(/: "([^"]+)"/g)) add(m[1]);
+    add("Something went wrong on the server.");
+    // in POST_REFUSALS for a service or a database of before, or for this suite's stand-in: no source has them now
+    add("Enter your passcode again."); add("payments must be a list."); add("new_client must be text.");
+    add("piece ZZ.00.30001 is twice in the sale", ["ZZ.00.30001"]); add("seller Zz Rep B. is not a current sales rep", ["Zz Rep B."]); add("No sales rep with that name.");
+    add("discount of ZZ.00.30001 must be between 0 and 99.9999", ["ZZ.00.30001"]); add("price of ZZ.00.30001 must be a whole positive number", ["ZZ.00.30001"]);
+    add("unknown payment method cheque"); add("card payments need a card type"); add("a payment must be a whole positive amount");
+    // crm-api, for the search and the card of a client
+    add("This account does not have access to the CRM."); add("Your account can view client records but not change them."); add("That is not a valid client reference."); add("No record with that reference.");
+    return { list: [...out], missing };
+  }
+  await run("refusals in Russian", async () => {
+    const { list, missing } = knownRefusalSentences();
+    check("refusals: every value in the sources' sentences has a sample here", missing.length === 0, missing.join(" | "));
+    // the reading itself: a sentence of each source is in the list, so an empty list cannot pass
+    const has = (s) => list.some(([x]) => x === s);
+    check("refusals: the list holds the sources' sentences", list.length > 90 && has("piece ZZ.00.30001 is not in stock") && has("piece ZZ.00.30001 is in suspended sale 7") && has("That is not a phone number.") &&
+      has("The price of piece ZZ.00.30001 is 33 000 000 so'm in Inventory. Remove the piece and add it again.") && has("choose a seller: Zz Rep B. is not a current sales rep") &&
+      has("Colibri receipt 104233 is already on sale D-000002") && has("A sale can hold at most 50 pieces.") && has("price_uzs must be a number.") && has("That is not a valid piece reference.") &&
+      has("Only the administrator can post a discount above 40%. Suspend the sale, or lower the discount."), list.length + ": " + list.map(([s]) => s).join(" | "));
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live" });
+    const uncovered = await page.evaluate((all) => POST_REFUSALS.concat(SESSION_REFUSALS).filter((re) => !all.some((s) => re.test(s))).map(String), list.map(([s]) => s));
+    check("refusals: every pattern of POST_REFUSALS has a sentence in the list", uncovered.length === 0, uncovered.join(" | "));
+    const said = (l) => page.evaluate(([l, all]) => { setLang(l); return all.map((s) => serverText(s)); }, [l, list.map(([s]) => s)]);
+    const ru = await said("ru"), en = await said("en");
+    const latin = (t, keep) => keep.reduce((x, k) => x.split(k).join(""), t).replace(/Colibri|CRM|Delardi/g, "").match(/[A-Za-z]+/g);
+    const bad = list.map(([s, keep], i) => [s, ru[i], keep]).filter(([s, t, keep]) => t === s || !/[а-яё]/i.test(t) || latin(t, keep) || /[{}]|undefined|null/.test(t));
+    check("refusals: every one of them is in Russian on the Russian till", bad.length === 0, bad.length + ": " + bad.map(([s, t]) => s + " → " + t).join(" | "));
+    const lost = list.map(([s, keep], i) => [s, ru[i], keep]).filter(([, t, keep]) => keep.some((k) => !t.includes(k) && !t.includes(fmtN(k))));
+    check("refusals: the serial, number, price or name in it is kept", lost.length === 0, lost.map(([s, t]) => s + " → " + t).join(" | "));
+    check("refusals: in English as the server sent them", list.every(([s], i) => en[i] === s || s.startsWith("the till was switched")), list.filter(([s], i) => en[i] !== s).map(([s]) => s).join(" | "));
+    // what decides the outcome is the sentence as sent
+    const got = await page.evaluate(async () => { setLang("ru"); try { await api("cancel_draft", { draft_id: 99 }); } catch (e) { return { m: e.message, raw: e.raw, st: e.status, known: knownRefusal(e) }; } });
+    check("refusals: e.raw stays exactly as sent, and decides", got && got.raw === "suspended sale 99 not found" && got.known === true && got.m === "Отложенная продажа №99 не найдена.", JSON.stringify(got));
+    check("refusals: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("refusals on the Russian screens", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live" });
+    await page.evaluate(() => setLang("ru"));
+    await addLine(page, "2000000000031");
+    // Suspend refused: the toast
+    mock.state.pieces.find((p) => p.serial === "ZZ.00.30001").held = { draft_id: 7 };
+    await page.click("#suspend");
+    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("show"));
+    check("refusals ru: Suspend says in Russian which sale holds the piece", norm(await page.textContent("#toast")) === "Изделие ZZ.00.30001 уже в отложенной продаже №7.", await page.textContent("#toast"));
+    delete mock.state.pieces.find((p) => p.serial === "ZZ.00.30001").held;
+    // Post refused: the box, and the same box after the language is changed
+    await toPay(page); await addPay(page, "cash", "31500000"); await toReview(page);
+    mock.state.pieces.find((p) => p.serial === "ZZ.00.30001").price_uzs = 33000000;
+    await page.click("#post");
+    await waitOutcome(page, /33 000 000/);
+    const t = await outcomeText(page);
+    check("refusals ru: a changed price is said in Russian, with the piece and the price", t.includes("Цена изделия ZZ.00.30001 на Складе — 33 000 000 сум. Уберите изделие и добавьте его снова.") && !/Inventory|Remove/.test(t), t);
+    await page.evaluate(() => setLang("en"));
+    check("refusals: the box follows the language", /The price of piece ZZ\.00\.30001 is 33 000 000 so'm in Inventory\./.test(await outcomeText(page)), await outcomeText(page));
+    await page.evaluate(() => setLang("ru"));
+    check("refusals: and back", /Цена изделия ZZ\.00\.30001 на Складе/.test(await outcomeText(page)), await outcomeText(page));
+    check("refusals ru: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // F4: the verb on the button, the state on the ticket
+  await run("void in Russian", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live" });
+    await page.evaluate(() => { setLang("ru"); location.hash = "#/tickets"; });
+    await page.waitForSelector("#tk-status");
+    check("void ru: the filter names the state", norm(await page.textContent("#tk-status option[value=void]")) === "Аннулирован");
+    await page.evaluate(() => { location.hash = "#/ticket/30000000-0000-4000-8000-000000000003"; });
+    await page.waitForSelector("#void");
+    check("void ru: the button is the verb", norm(await page.textContent("#void")) === "Аннулировать", await page.textContent("#void"));
+    await page.click("#void"); await page.fill("#void-reason", "Zz проверка."); await page.click("#void-go");
+    const c = await cfInfo(page);
+    check("void ru: the last button of the confirm is the verb", c.ok === "Аннулировать" && c.title === "Аннулировать D-000001?", JSON.stringify(c));
+    await yes(page);
+    await page.waitForSelector("#era-reminder");
+    check("void ru: the ticket then says the state", norm(await page.textContent("#screen-ticket .tk-status")) === "АННУЛИРОВАН" && !(await page.$("#void")));
+    check("void ru: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // F5: a new client on the sale: one button edits the form, the other changes the client
+  for (const lang of ["en", "ru"]) {
+    await run(`new client buttons ${lang}`, async () => {
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+      await page.evaluate((l) => { setLang(l); S.sale.new_client = { name: "Zz Новикова Елена", phone: null, gender: null, dob: null, dobText: "", owner: null, how_met: null, note: null }; renderAll(); }, lang);
+      const t = async (sel) => norm(await page.textContent(sel));
+      const edit = await t("#edit-new-client"), change = await t("#find-client");
+      check(`new client ${lang}: two buttons, two words`, edit !== change && edit === (lang === "ru" ? "Изменить" : "Edit") && change === (lang === "ru" ? "Сменить клиента" : "Change client"), edit + " / " + change);
+      await page.click("#edit-new-client");
+      check(`new client ${lang}: the first opens the form as typed`, (await valOf(page, "#add-name")) === "Zz Новикова Елена" && !(await page.$("#client-panel")));
+      await page.evaluate(() => closeAddClient(true));
+      await page.click("#find-client");
+      check(`new client ${lang}: the second opens the search for another client`, !!(await page.$("#client-panel")) && !(await page.$("#add-name")));
+      check(`new client ${lang}: no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
   }
 
   await browser.close();

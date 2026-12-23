@@ -69,7 +69,15 @@ The brand marks (`brand/`) are substituted as data URIs.
   Cancel (Cancel asks first). Resume puts it back, keeping its `draft_id`.
   When Suspend or Post is refused with "another sale is suspended", a pop-up
   offers to resume or cancel that sale.
-- **Tickets:** search (a login without the CRM view right cannot search by client name: the service asks `pos_ticket_find` with `p_match_client` false, and the search hint omits "client"), a date range (last 30 days, Tashkent, by default),
+- **Refusals in the screen's language:** the service and the database refuse in
+  English. `serverText()` (`app.js`) gives the Russian sentence, with the serial,
+  number, price or name kept; in English the sentence shows as sent. It is display
+  only: `e.raw` stays as sent and decides Posted / Refused / Unknown. A new refusal
+  needs its Russian there: `qa/test.js` ("refusals …") reads every refusal from
+  `api/index.ts`, `db/functions/pos_*.sql` and `crm_client_add.sql` and fails when
+  one has none.
+- **Tickets:** from 901 px a table that always fits its box (the names wrap, the net
+  stays whole); up to 900 px each ticket is folded. Search (a login without the CRM view right cannot search by client name: the service asks `pos_ticket_find` with `p_match_client` false, and the search hint omits "client"), a date range (last 30 days, Tashkent, by default),
   seller, source and status, with the count and net total. Colibri tickets are
   read-only; refund lines show negative. Sales from this till show their
   receipt, and a login with the void right can void a posted one, with a
@@ -95,8 +103,10 @@ The brand marks (`brand/`) are substituted as data URIs.
   database refuses any other price, so a price changed in Inventory while the
   piece is on the sale is refused at Post with "The price of piece … is … so'm in
   Inventory. Remove the piece and add it again."
-- **A discount above 10%** (any line, strictly above) opens one box under the
-  lines, "Why is the discount above 10%?", one reason for the whole sale (at most
+- **A discount above 10%** (any line, strictly above) opens one box at the
+  top of the foot (client, total, Payment), "Why is the discount above 10%?", so the
+  bar pinned to the bottom of the window cannot cover it; when it appears it is
+  brought into view and the focus stays in the discount field. One reason for the whole sale (at most
   500 characters). Payment waits for it, and the line under the total says so.
   The reason is kept with a suspended sale, sent with the post, shown on the
   ticket ("Discount reason") and never printed on the receipt. A live sale with

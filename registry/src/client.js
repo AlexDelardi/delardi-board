@@ -17,7 +17,7 @@
    ========================================================================= */
 Object.assign(RU, {
   "Find client": "Найти клиента",
-  "Change": "Изменить",
+  "Change client": "Сменить клиента",
   "Find a client": "Найти клиента",
   "Client for this sale": "Клиент для продажи",
   "Name, phone or DLD-…": "Имя, телефон или DLD-…",
@@ -90,7 +90,7 @@ function renderClientSlot(container) {
       el("b", { text: nc.name }), el("span", { class: "cid", text: " · " + tr("new") })) : null,
     nc && canAdd() ? el("button", { class: "btn", type: "button", id: "edit-new-client", "aria-label": tr("Edit the new client"), onclick: editNewClient }, tr("Edit")) : null,
     walk,
-    S.crm ? el("button", { class: "btn", type: "button", id: "find-client", onclick: openClientPanel }, tr(s.client_id || nc ? "Change" : "Find client"))
+    S.crm ? el("button", { class: "btn", type: "button", id: "find-client", onclick: openClientPanel }, tr(s.client_id || nc ? "Change client" : "Find client"))
       : el("span", { class: "no-crm", text: tr("No CRM access — Walk-in only") }),
     nc ? el("span", { class: "hint new-client-hint", id: "new-client-hint", text: tr("Saved in the CRM when the sale is posted.") }) : null,
     // wave 4.2b: a resumed sale holding a new client this person cannot add; suspending again keeps it

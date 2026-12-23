@@ -93,7 +93,7 @@ async function call(action, payload = {}) {
       if (typeof closeClientPanel === "function") closeClientPanel();
       renderAll();
     }
-    const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
+    const err = new Error(data.error ? serverText(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     throw err;
   }

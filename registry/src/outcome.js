@@ -154,7 +154,7 @@ const TICKET_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 // S.attempt: { id, state: "sending" | "unknown", why, status, at, account, label, mode, sale, lastPct, total, draft_id, sent }
 //   label: the sending account's seller label, when this page knows it (the CRM session's my_rep), else null
 // S.cases: open cases, each an attempt plus { handed_by, handed_at }
-// S.refusal: { text, sale, stored }: the last attempt's refusal, shown while that sale is on screen
+// S.refusal: { text, more, sale, stored }: the last attempt's refusal, shown while that sale is on screen
 // S.check: the till's own search for one attempt or case: { id, state: "running" | "failed" | "done", err, seen, results, note }
 // S.checking: the id of the attempt or case the Tickets screen is checking; S.draftNote: { id, text } (point 6)
 S.attempt = null; S.cases = []; S.refusal = null; S.check = null; S.checking = null; S.draftNote = null;
@@ -320,14 +320,14 @@ function refusalText(e) {
   const m = /^piece (.+) is not in stock$/.exec(e.raw || "");
   if (m && S.cases.some((c) => c.sale.lines.some((l) => l.serial === m[1])))
     return tr("Piece {s} is not in stock. It may have been sold by the unknown sale or by another sale. Check Tickets.", { s: m[1] });
-  return e.message;
+  return e.raw || e.message;                  // as sent; refusalBox puts it in the language on screen (app.js serverText)
 }
 function refusalBox() {
   const r = S.refusal;
   if (!r || r.sale !== S.sale) return null;
   return el("div", { class: "outcome refused", id: "post-outcome", role: "alert" },
     el("span", { class: "lbl", text: tr("Not posted") }),
-    el("p", { class: "oc-main", text: r.text }),
+    el("p", { class: "oc-main", text: [serverText(r.text), r.more ? tr(r.more) : ""].filter(Boolean).join(" ") }),
     r.stored === false ? null : el("p", { class: "small", text: tr("This attempt was not posted. The sale can be changed and posted again.") }));
 }
 
@@ -389,9 +389,9 @@ function takeRefused() {
   sstore(KEPT_KEY, null);                        // a sale kept for the sign-in trip (maybe another account's) never comes back over it
   S.sale = s;
   S.lastPct = k.lastPct === undefined ? null : k.lastPct;
-  const text = [k.text ? String(k.text) : "",
-    more ? tr("Another sale refused when the session ended is kept in this tab for this account. It comes back at the next sign-in.") : ""].filter(Boolean).join(" ");
-  if (text) S.refusal = { text, sale: S.sale };
+  const text = k.text ? String(k.text) : "";
+  const next = more ? "Another sale refused when the session ended is kept in this tab for this account. It comes back at the next sign-in." : "";
+  if (text || next) S.refusal = { text, more: next, sale: S.sale };
   return S.sale.lines.length;
 }
 // After a sign-in or a reload: the attempt and the cases come back from the tab. One still "sending" lost its answer
