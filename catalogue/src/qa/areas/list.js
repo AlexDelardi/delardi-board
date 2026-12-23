@@ -453,12 +453,13 @@ module.exports = async (browser) => {
     await page.evaluate((ids) => { S.cart = ids.map((m) => ({ m, v: null })); cartSave(); }, MODELS.slice(0, 2).map((m) => m.model_id));
     const grid = () => page.evaluate(() => {
       const cards = [...document.querySelectorAll(".cards .card")].map((n) => n.getBoundingClientRect()), top = cards[0].top;
-      const boxes = [...document.querySelectorAll(".card .ph")].map((n) => { const r = n.getBoundingClientRect(); return Math.round(r.height) + "/" + (r.width / r.height).toFixed(2); });
+      const boxes = [...document.querySelectorAll(".card .ph")].map((n) => { const r = n.getBoundingClientRect(); return [r.height, r.width / r.height]; });
+      const hs = boxes.map((x) => x[0]), even = Math.max(...hs) - Math.min(...hs) < 1 && boxes.every((x) => Math.abs(x[1] - 4 / 3) < 0.01);   // the columns share a fraction of a pixel
       const bar = document.querySelector(".listbar"), parts = [...bar.querySelectorAll("h1, input, button, a")].filter((n) => n.getClientRects().length), rs = parts.map((n) => n.getBoundingClientRect());
       const mid = (r) => (r.top + r.bottom) / 2;
       let eye = true;
       rs.forEach((r, i) => { if (!i) return; const p = rs[i - 1]; if (Math.abs(mid(r) - mid(p)) < 20 ? r.left < p.left : r.top < p.top) eye = false; });
-      return { cols: cards.filter((r) => Math.abs(r.top - top) < 4).length, boxes: [...new Set(boxes)], tall: [...document.querySelectorAll(".card .ph img")].filter((n) => n.complete && n.naturalHeight > n.naturalWidth).length, rows: new Set(rs.map((r) => Math.round(mid(r) / 20))).size, eye,
+      return { cols: cards.filter((r) => Math.abs(r.top - top) < 4).length, even, tall: [...document.querySelectorAll(".card .ph img")].filter((n) => n.complete && n.naturalHeight > n.naturalWidth).length, rows: new Set(rs.map((r) => Math.round(mid(r) / 20))).size, eye,
         order: getComputedStyle(bar).order + [...bar.querySelectorAll("*")].map((n) => getComputedStyle(n).order).join(""),
         small: parts.filter((n) => n.tagName !== "H1" && (n.offsetWidth < 44 || n.offsetHeight < 44)).map((n) => n.className), keys: parts.filter((n) => n.matches(".scope-key")).length,
         cut: parts.filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => n.className || n.id), sw: document.documentElement.scrollWidth <= innerWidth, first: parts.slice(0, 3).map((n) => n.id || n.className).join() };
@@ -470,7 +471,7 @@ module.exports = async (browser) => {
       for (const [w, cols, rows] of [[340, 1], [360, 2, 3], [390, 2, 3], [599, 2, 3], [600, 2, 2], [768, 2, 2], [999, 2], [1000, 3], [1024, 3, 1], [1099, 3, 1], [1100, 4, 1], [1280, 4, 1], [1499, 4, 1], [1500, 5, 1], [1849, 5, 1], [1850, 6, 1]]) {
         await page.setViewportSize({ width: w, height: 900 }); await settle(page);
         const g = await grid();
-        ok(g.cols === cols && g.boxes.length === 1 && g.boxes[0].endsWith("/1.33") && g.tall > 0 && g.sw, `grid ${lang} ${w}: ${cols} columns, every photo box 4:3 and equal`, g);
+        ok(g.cols === cols && g.even && g.tall > 0 && g.sw, `grid ${lang} ${w}: ${cols} columns, every photo box 4:3 and equal`, g);
         ok((!rows || g.rows === rows) && g.eye && !/[^0]/.test(g.order) && !g.small.length && !g.cut.length && g.keys === (w >= 1280 ? 2 : 0) && g.first.startsWith(w < 600 ? "page,scope-filters,q-list" : "page,q-list,"), `row above the grid ${lang} ${w}: in the order it is read, 44 px, nothing cut` + (rows ? ", lines: " + rows : ""), g);
       }
       for (const [w, h] of [[360, 568], [768, 1024], [1280, 800]]) {
@@ -504,8 +505,13 @@ module.exports = async (browser) => {
     ok(c.text.startsWith("cmeta,nm") && c.nm === "21pxrgb(0, 26, 74)" && c.price === "15pxrgb(91, 100, 120)" && c.word === "Sold out" && c.img === "0.55" && !c.faded && c.border === "0px" && c.align === "center", "a sold-out card: the photo alone is faded, the words are at full strength", c);
     await page.goto(PAGE + "#/list?avail=all"); await page.waitForFunction(() => document.querySelectorAll(".cards .card:not(.out)").length > 10);
     ok((await page.$$eval(".card .stock", (n) => n.map((x) => x.textContent))).every((t) => t !== "In stock"), "no card says In stock");
+    ok(await page.$$eval(".card-wrap", (ns) => ns.length > 10 && ns.every((n) => { const c = getComputedStyle(n), ph = getComputedStyle(n.querySelector(".ph"));
+      return ["Top", "Right", "Bottom", "Left"].every((k) => c["border" + k + "Width"] === "1px" && c["border" + k + "Color"] === "rgb(143, 168, 204)") && c.backgroundColor === "rgb(238, 241, 247)" && ph.backgroundColor === "rgb(255, 255, 255)"; })),
+      "every card is a framed tile: a sky line on four sides, the photo on white, the words on the pale fill");
+    ok(await page.$$eval(".card-wrap", (ns) => { const rs = ns.map((n) => n.getBoundingClientRect()); return rs.every((a, i) => rs.every((b, j) => i === j || a.right + 11 < b.left || b.right + 11 < a.left || a.bottom + 11 < b.top || b.bottom + 11 < a.top)); }),
+      "the tiles stand apart: at least 12 px between any two");
     const b = await page.evaluate(() => { const p = [...document.querySelectorAll(".pick")], look = (n) => { const r = n.getBoundingClientRect(), c2 = n.parentElement.getBoundingClientRect(); return [r.width, r.height, Math.round(c2.right - r.right), getComputedStyle(n.querySelector("svg")).fill]; }; return [look(p.find((n) => n.matches(".on"))), look(p.find((n) => !n.matches(".on")))]; });
-    ok(JSON.stringify(b) === '[[44,44,0,"rgb(8, 41, 102)"],[44,44,0,"rgb(255, 255, 255)"]]', "the bookmark: 44 px at the right edge, filled when picked", b);
+    ok(JSON.stringify(b) === '[[44,44,5,"rgb(8, 41, 102)"],[44,44,5,"rgb(255, 255, 255)"]]', "the bookmark: 44 px in the tile's right corner, filled when picked", b);
     // client view: a card shows no brand, no reference, no internal word
     await page.evaluate(() => setClient(true)); await settle(page);
     const brands = [...new Set(MODELS.map((m) => m.brand))], refs = MODELS.map((m) => m.article);
