@@ -528,7 +528,7 @@ module.exports = async (run, browser) => {
     mock.state.calls.length = 0;
     await post(page);
     await waitOutcome(page, /switched to live/);
-    const first = mock.state.calls.find((c) => c.action === "post");
+    const first = mock.state.calls.find((c) => c.action === "post_once");
     check("stale mode: the post carries the mode the screen shows", first && first.expect_mode === "training", JSON.stringify(first));
     check("stale mode: refused, nothing posted", mock.state.tickets.length === n0);
     check("stale mode: the message is shown in the box", /the till was switched to live — reload/.test(await outcomeText(page)), await outcomeText(page));
@@ -538,8 +538,16 @@ module.exports = async (run, browser) => {
     check("stale mode: still on the review screen, sale kept", !!(await page.$("#screen-review")) && (await page.evaluate(() => S.sale.payments.length)) === 1);
     mock.state.calls.length = 0;
     await post(page);
+    const ask = page.locator("dialog[open], .kit-layer, [role=dialog], [role=alertdialog]").filter({ hasText: "Post this as a real sale?" }).last();
+    await ask.waitFor();
+    check("stale mode: a sale begun in Training is not posted Live without a word", /begun in Training, and the till is Live now/.test(await ask.textContent()) && !mock.state.calls.some((c) => c.action === "post_once"));
+    await ask.getByRole("button", { name: "Do not post" }).click();
+    check("stale mode: Do not post leaves the sale on the review", !!(await page.$("#screen-review")) && !mock.state.calls.some((c) => c.action === "post_once") && (await page.evaluate(() => S.sale.lines.length)) === 1);
+    await post(page);
+    await page.waitForTimeout(350);                              // the kit's guard against a double tap (ui/confirm.js)
+    await page.getByRole("button", { name: "Post a real sale" }).click();
     await page.waitForSelector("#screen-receipt .receipt");
-    const again = mock.state.calls.find((c) => c.action === "post");
+    const again = mock.state.calls.find((c) => c.action === "post_once");
     check("stale mode: posting again (now knowingly Live) goes through as D-", /D-000003/.test(await page.textContent("#screen-receipt")) &&
       again && again.expect_mode === "live", JSON.stringify(again && again.expect_mode));
     check("stale mode: no script errors", errors.length === 0, errors.join(" | "));

@@ -303,6 +303,88 @@ function sessionChecks(s, js) {
       [st, d] = await w.post({ token: TOKEN, action: "ping" });
       check(n + "ping says crm_edit", st === 200 && d.rights.crm_edit === false && d.rights.crm === true, [st, d]);
 
+      // Wave 6, slice 6.4: post_once posts under the page's one-time reference with the checks of post; post_check asks about it.
+      const REF = "0a1b2c3d-0000-4000-8000-00000000abcd", TID = "00000000-0000-4000-8000-0000000000f1";
+      const fromDb = { state: "posted", post_ref: REF, repeated: false, status: "posted", ticket_id: TID, ticket_no: "D-000001", display_no: "D-000001", colibri_no: null,
+        mode: "live", total: 1000, cash_notice: false, new_client_id: null };
+      const once = () => w.reqs.filter((q) => q.p === "rpc/pos_post_once"), checks = () => w.reqs.filter((q) => q.p === "rpc/pos_post_check");
+      const reaches = () => w.reqs.some((q) => /^rpc\/pos_/.test(q.p));
+      w = world(js); w.answers["rpc/pos_post_once"] = Object.assign({ digest: "zz", client_name: "Zz Name" }, fromDb);
+      [st, d] = await w.post({ token: TOKEN, action: "post_once", post_ref: REF.toUpperCase(), expect_mode: "live", sale: sale(0, null), p_actor: "Zz Other", actor: "Zz Other", name: "Zz Other" });
+      check(n + "post_once: posts under the reference, the actor from the session whatever the body says, never through pos_post_sale",
+        st === 200 && once().length === 1 && once()[0].body.p_ref === REF && once()[0].body.p_actor === "Zz Person" && Object.keys(once()[0].body).sort().join() === "p,p_actor,p_ref"
+          && !("post_ref" in once()[0].body.p) && posted().length === 0, [st, d, once().map((q) => q.body)]);
+      check(n + "post_once: the answer holds the named fields only", JSON.stringify(d) === JSON.stringify(fromDb), d);
+      w = world(js); w.answers["rpc/pos_post_once"] = Object.assign({}, fromDb, { repeated: true, status: "void" });
+      [st, d] = await w.post({ token: TOKEN, action: "post_once", post_ref: REF, expect_mode: "live", sale: sale(0, null) });
+      check(n + "post_once asked again: repeated, with the ticket's state now", st === 200 && d.repeated === true && d.status === "void" && d.ticket_no === "D-000001", [st, d]);
+      for (const [bad, what] of [[undefined, "missing"], [null, "null"], ["", "empty"], ["zz", "malformed"], [REF + "0", "too long"], [REF.slice(0, 35), "too short"], [5, "a number"], [[REF], "a list"]]) {
+        for (const action of ["post_once", "post_check"]) {
+          w = world(js);
+          [st, d] = await w.post({ token: TOKEN, action, post_ref: bad, expect_mode: "live", sale: sale(0, null) });
+          check(n + action + " with a reference that is " + what + ": 400, the database is not asked", st === 400 && /not a valid posting reference/.test(d.error) && !reaches(), [st, d]);
+        }
+      }
+      // every sale that post refuses or passes on, post_once refuses or passes on in the same words and with the same content
+      const cases = [["no sale", {}, null], ["no pieces", { sale: { lines: [] } }, null], ["no mode", { sale: sale(0, null), expect_mode: undefined }, null], ["a wrong mode", { sale: sale(0, null), expect_mode: "zz" }, null],
+        ["above 40% without Manage the till", { sale: sale(41, "Zz why") }, { can_manage_till: false }], ["above 40% with it", { sale: sale(41, " Zz why ") }, null], ["above 10% with no reason", { sale: sale(11, " ") }, null],
+        ["a client without the Clients right", { sale: Object.assign(sale(0, null), { walk_in: false, client_id: "DLD-0001" }) }, { can_view_crm: false }], ["a new client without the edit right", { sale: withNew() }, { can_edit_crm: false }],
+        ["a new client", { sale: withNew() }, null], ["a bad payment list", { sale: Object.assign(sale(0, null), { payments: "zz" }) }, null], ["a suspended sale", { sale: Object.assign(sale(0, null), { draft_id: 7, extra: "zz" }) }, null],
+        ["no post right", { sale: sale(0, null) }, { can_post_sales: false }]];
+      for (const [what, extra, user] of cases) {
+        const got = [];
+        for (const action of ["post", "post_once"]) {
+          w = world(js); w.user = user; w.answers["rpc/pos_post_once"] = fromDb; w.answers["rpc/pos_post_sale"] = { ticket_no: "D-000001" };
+          [st, d] = await w.post(Object.assign({ token: TOKEN, action, post_ref: REF, expect_mode: "live" }, extra));
+          const q = w.reqs.find((x) => /^rpc\/pos_/.test(x.p));
+          got.push(JSON.stringify([st, d.error, q && q.body.p]));
+        }
+        check(n + "post and post_once treat alike: " + what, got[0] === got[1], got);
+      }
+      w = world(js); w.answers["rpc/pos_post_once"] = { state: "refused", post_ref: REF, message: "piece ZZ.1 is not in stock" };
+      [st, d] = await w.post({ token: TOKEN, action: "post_once", post_ref: REF, expect_mode: "live", sale: sale(0, null) });
+      check(n + "post_once refused by the sale's checks: 409 with the sentence word for word, as post", st === 409 && JSON.stringify(d) === JSON.stringify({ error: "piece ZZ.1 is not in stock" }), [st, d]);
+      w = world(js); w.errors = { "rpc/pos_post_once": { code: "P0001", message: "This attempt was closed as not posted. Post the sale again." } };
+      [st, d] = await w.post({ token: TOKEN, action: "post_once", post_ref: REF, expect_mode: "live", sale: sale(0, null) });
+      check(n + "post_once under a closed reference: 409 with the sentence", st === 409 && /closed as not posted/.test(d.error), [st, d]);
+      for (const code of ["57014", "55P03", "22004"]) for (const fn of ["post_once", "post_check"]) {
+        w = world(js); w.errors = { ["rpc/pos_" + fn]: { code, message: "Zz private detail" } };
+        [st, d] = await w.post({ token: TOKEN, action: fn, post_ref: REF, expect_mode: "live", sale: sale(0, null) });
+        check(n + fn + " when the database fails (" + code + "): 500, no state, no detail", st === 500 && !("state" in d) && !/private/.test(JSON.stringify(d)), [st, d]);
+      }
+      for (const answer of [null, {}, { state: "zz" }, { ticket_no: "D-000001" }]) for (const fn of ["post_once", "post_check"]) {
+        w = world(js); w.answers["rpc/pos_" + fn] = answer;
+        [st, d] = await w.post({ token: TOKEN, action: fn, post_ref: REF, expect_mode: "live", sale: sale(0, null) });
+        check(n + fn + " with an answer it does not know (" + JSON.stringify(answer) + "): 500, never a state", st === 500 && !("state" in d), [st, d]);
+      }
+      w = world(js); w.answers["rpc/pos_post_sale"] = { ticket_id: TID, ticket_no: "D-000001", zz: 1 };
+      [st, d] = await w.post({ token: TOKEN, action: "post", post_ref: REF, expect_mode: "live", sale: sale(0, null) });
+      check(n + "post for a page of before: pos_post_sale as today, its answer as it is, a reference is not looked at",
+        st === 200 && d.zz === 1 && posted().length === 1 && Object.keys(posted()[0].body).sort().join() === "p,p_actor" && !("post_ref" in posted()[0].body.p) && once().length === 0, [st, d]);
+
+      const theirs = { state: "posted", mine: false, ticket_id: TID, ticket_no: "D-000001", display_no: "D-000001", mode: "live", total: 1000, status: "posted" };
+      for (const [what, user, manage] of [["post right only", { can_manage_till: false }, false], ["Manage the till only", { can_post_sales: false }, true], ["both", null, true]]) {
+        w = world(js); w.user = user; w.answers["rpc/pos_post_check"] = Object.assign({}, theirs, { mine: true, digest: "zz" });
+        [st, d] = await w.post({ token: TOKEN, action: "post_check", post_ref: REF, p_manage: !manage, manage: !manage, p_actor: "Zz Other" });
+        const c = checks()[0];
+        check(n + "post_check with " + what + ": the person and Manage the till (" + manage + ") from the session, whatever the body says",
+          st === 200 && c && c.body.p_actor === "Zz Person" && c.body.p_manage === manage && c.body.p_ref === REF && Object.keys(c.body).length === 3, [st, d, c && c.body]);
+        check(n + "post_check with " + what + ", the own attempt: the named fields only", JSON.stringify(d) === JSON.stringify(Object.assign({}, theirs, { mine: true })), d);
+        // someone else's: even if the database sent the ticket
+        w = world(js); w.user = user; w.answers["rpc/pos_post_check"] = theirs;
+        [st, d] = await w.post({ token: TOKEN, action: "post_check", post_ref: REF, p_manage: true, mine: true });
+        check(n + "post_check with " + what + ", another person's sale: " + (manage ? "with the ticket" : "no number, no total"),
+          st === 200 && JSON.stringify(d) === JSON.stringify(manage ? theirs : { state: "posted", mine: false }), [st, d]);
+      }
+      w = world(js); w.user = { can_post_sales: false, can_manage_till: false };
+      [st, d] = await w.post({ token: TOKEN, action: "post_check", post_ref: REF });
+      check(n + "post_check with neither right: 403, the database is not asked", st === 403 && /cannot make sales/.test(d.error) && checks().length === 0, [st, d]);
+      for (const state of ["running", "not_posted"]) {
+        w = world(js); w.answers["rpc/pos_post_check"] = { state, ticket_no: "D-000001" };
+        [st, d] = await w.post({ token: TOKEN, action: "post_check", post_ref: REF });
+        check(n + "post_check " + state + ": a normal answer with the state alone", st === 200 && JSON.stringify(d) === JSON.stringify({ state }), [st, d]);
+      }
+
       // The list of suspended sales: pos_drafts_view, told the CRM view right as read now; without it no name, no form.
       const drow = { draft_id: 1, created_by: "Zz Person", client_id: "DLD-0001", client_name: "Zz Name", new_client: { name: "Zz Form" }, has_new_client: true, lines: [] };
       for (const crm of [false, true]) {

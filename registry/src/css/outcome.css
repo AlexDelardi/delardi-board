@@ -39,3 +39,6 @@
   #post-outcome.sending, .oc-band { padding: 12px 16px; }
   .oc-acts .btn { flex: 1 1 100%; }
 }
+/* step B: the till asks the server, and what became of a frozen sale that left the screen */
+#post-outcome.sending .oc-why { margin-top: 8px; }
+#oc-settled p { margin: 0 0 8px; }

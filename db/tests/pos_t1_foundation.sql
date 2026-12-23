@@ -98,7 +98,7 @@ begin
   assert not has_function_privilege('anon', 'pos_set_mode(text,text)', 'execute')
      and not has_function_privilege('authenticated', 'pos_set_mode(text,text)', 'execute'), 'no execute on pos_set_mode';
   assert (select bool_and(relrowsecurity) from pg_class where relnamespace = 'public'::regnamespace and relname like 'pos\_%' and relkind = 'r'), 'RLS on';
-  assert (select count(*) from pg_class where relnamespace = 'public'::regnamespace and relname like 'pos\_%' and relkind = 'r') = 4, 'four pos tables';
+  assert (select count(*) from pg_class where relnamespace = 'public'::regnamespace and relname like 'pos\_%' and relkind = 'r') = 5, 'five pos tables (the fifth is pos_post_refs, wave 6 slice 6.4)';
 end $$;
 select 'pos_t1 ok' as result;
 rollback;

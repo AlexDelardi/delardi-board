@@ -198,7 +198,7 @@ module.exports = async (run, browser) => {
     mock.state.calls.length = 0;
     await post(page);
     await page.waitForSelector("#screen-receipt .receipt");
-    const sent = mock.state.calls.find((c) => c.action === "post");
+    const sent = mock.state.calls.find((c) => c.action === "post_once");
     const rc = norm(await page.textContent("#screen-receipt"));
     check("post: the receipt shows T-000001", /T-000001/.test(rc), rc);
     check("post: the receipt says TRAINING", /TRAINING/.test(rc), rc);
@@ -301,7 +301,7 @@ module.exports = async (run, browser) => {
     mock.state.calls.length = 0;
     await post(page);
     await page.waitForSelector("#new-sale");
-    const sent = mock.state.calls.find((c) => c.action === "post");
+    const sent = mock.state.calls.find((c) => c.action === "post_once");
     check("set total: the sale posts at the typed total, with the exact line totals sent",
       !!sent && sent.sale.lines.reduce((a, l) => a + (l.net_uzs || mock.netOf(l.price_uzs, String(l.discount_pct))), 0) === 46999999 && sent.sale.lines.some((l) => l.net_uzs > 0),
       JSON.stringify(sent && sent.sale.lines));
@@ -376,7 +376,7 @@ module.exports = async (run, browser) => {
     mock.state.calls.length = 0;
     await post(page);
     await page.waitForSelector("#screen-receipt .receipt");
-    const sent = mock.state.calls.find((c) => c.action === "post");
+    const sent = mock.state.calls.find((c) => c.action === "post_once");
     check("guard: the post carries the reason once, the Inventory prices and the draft", !!sent && sent.sale.discount_reason === "Zz birthday of a regular client" &&
       sent.sale.lines.every((l, i) => l.price_uzs === [31500000, 18400000][i]) && sent.sale.draft_id > 0, JSON.stringify(sent && sent.sale));
     check("guard: the reason is not on the receipt", !/birthday/.test(await page.textContent("#screen-receipt")));

@@ -665,6 +665,8 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
   #post-outcome.sending, .oc-band { padding: 12px 16px; }
   .oc-acts .btn { flex: 1 1 100%; }
 }
+#post-outcome.sending .oc-why { margin-top: 8px; }
+#oc-settled p { margin: 0 0 8px; }
 
 .receipt-wrap { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
 .receipt-wrap > .frame { margin-top: 0; }
@@ -1295,6 +1297,7 @@ async function api(action, body) {
     err.raw = data.error || "";
     throw err;
   }
+  if (action === "post_once" || action === "post_check") return data;
   if (data && (data.mode === "training" || data.mode === "live")) syncMode(data.mode);
   return data;
 }
@@ -1400,7 +1403,7 @@ function beforeLeave(href) {
     body: tr("A sale with unknown status is kept in this tab. If the tab is closed it is lost: check Tickets before entering it again.") })
     .then((ok) => { if (!ok) return false; ocLeaveConfirmed(); return go(); });
   return kitConfirm({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG })
-    .then((ok) => (ok ? go() : false));
+    .then((ok) => { if (!ok) return false; dropBack(); return go(); });
 }
 const TOOL_ID = "registry";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
@@ -1425,6 +1428,7 @@ function renderHeader() {
 
 const KEPT_KEY = "sales_kept_sale";
 function keepSale() {
+  if (S.back) { saveBack(); if (S.back) { sstore(KEPT_KEY, null); return; } }
   if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client && !S.sale.held_new) return;
   sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, sale: S.sale, lastPct: S.lastPct }));
 }
@@ -3399,6 +3403,7 @@ function closeSugg() {
 function addPiece(p, fromScan) {
   if (inSale(p)) { toast(tr("Already in this sale.")); return; }
   if (S.sale.lines.length >= MAX_LINES) { toast(tr("A sale can hold at most {n} pieces.", { n: MAX_LINES }), true); return; }
+  if (!S.sale.lines.length) S.sale.made_in = S.mode;
   S.sale.lines.push({
     piece_id: p.piece_id, serial: p.serial, barcode: p.barcode, brand: p.brand, article: p.article,
     collection: p.collection, model_name: p.model_name, colour: p.colour, size: p.size,
@@ -3744,13 +3749,16 @@ async function suspendSale() {
   if (suspending || !s.lines.length) return;
   const sale = suspendBody(s);
   suspending = true;
+  if (S.back) { S.back.suspending = true; saveBack(); }
   try {
     const r = await api("suspend", { sale, expect_mode: S.mode });
     S.sale = newSale(); S.lastPct = null;
+    saveBack();
     toast(tr("Sale suspended as #{n}.", { n: r.draft_id }));
     await loadDrafts();
     go("#/sale");
   } catch (e) {
+    if (e.status && S.back && S.back.suspending) { S.back.suspending = undefined; saveBack(); }
     if (LIMIT_RE.test(e.raw || "")) openDrafts(tr("Five sales are already suspended. Resume or cancel one of them first."));
     else if (e.status !== 401) toast(e.message, true);
   } finally { suspending = false; }
@@ -3822,7 +3830,7 @@ async function cancelDraft(d) {
   if (!yes) return false;
   try {
     await api("cancel_draft", { draft_id: d.draft_id });
-    if (S.sale.draft_id === d.draft_id) S.sale.draft_id = null;
+    if (S.sale.draft_id === d.draft_id) { S.sale.draft_id = null; saveBack(); }
     toast(tr("Suspended sale #{n} cancelled.", { n: d.draft_id }));
   } catch (e) { if (e.status !== 401) toast(e.message, true); }
   await loadDrafts();
@@ -3887,6 +3895,13 @@ Object.assign(RU, {
   "Summary": "Состав продажи",
   "Left to pay": "Осталось оплатить",
   "Back to the sale": "Вернуться к продаже",
+  "Post this as a real sale?": "Провести как настоящую продажу?",
+  "It was begun in Training, and the till is Live now.": "Продажа начата в режиме обучения, а касса сейчас в боевом режиме.",
+  "Post a real sale": "Провести настоящую",
+  "Post this as a test sale?": "Провести как учебную продажу?",
+  "It was begun in Live, and the till is in Training now. A test sale does not count.": "Продажа начата в боевом режиме, а касса сейчас в режиме обучения. Учебная продажа не учитывается.",
+  "Post a test sale": "Провести учебную",
+  "Do not post": "Не проводить",
   "Sale saved": "Продажа проведена",
   "Print receipt": "Печать чека",
   "Receipt language": "Язык чека",
@@ -3995,8 +4010,18 @@ function renderPayRow(p, i) {
     el("button", { type: "button", class: "btn subtle p-x", "aria-label": tr("Remove this payment"), title: tr("Remove this payment"),
       onclick: () => { S.sale.payments.splice(i, 1); renderAll(); } }, "✕"));
 }
+async function otherModeOk() {
+  const s = S.sale, now = S.mode;
+  if (!s.made_in || s.made_in === now) return true;
+  const ok = await kitConfirm(now === "live"
+    ? { title: tr("Post this as a real sale?"), body: tr("It was begun in Training, and the till is Live now."), ok: tr("Post a real sale"), cancel: tr("Do not post"), lang: LANG }
+    : { title: tr("Post this as a test sale?"), body: tr("It was begun in Live, and the till is in Training now. A test sale does not count."), ok: tr("Post a test sale"), cancel: tr("Do not post"), lang: LANG });
+  if (!ok || S.sale !== s || S.mode !== now || S.locked) return false;
+  s.made_in = now;
+  return true;
+}
 async function postSale() {
-  if (S.attempt || postBlocker()) return;
+  if (S.attempt || postBlocker() || !(await otherModeOk()) || S.attempt || postBlocker()) return;
   const s = S.sale;
   const sale = {
     seller: s.seller,
@@ -4012,8 +4037,9 @@ async function postSale() {
   else if (s.new_client) sale.new_client = newClientBody(s.new_client);
   const a = freezeAttempt(sale);
   if (!a) return;
-  postingId = a.id;
   const token = S.token;
+  if (!(await postOnce(a, token))) return;
+  postingId = a.id;
   const timer = setTimeout(() => attemptUnknown(a.id, "timeout"), SEND_LIMIT_MS);
   let r = null, fault = null, answered = false;
   try { r = await api("post", { sale, expect_mode: a.mode }); answered = true; } catch (e) { fault = e; }
@@ -4302,10 +4328,10 @@ function ownSellerLabel() {
 }
 
 function freezeAttempt(sent) {
-  const a = { id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10), state: "sending", why: null, status: null,
+  const a = { id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10), ref: newPostRef(), state: "sending", why: null, status: null,
     at: new Date().toISOString(), account: S.name || "", label: ownSellerLabel(), mode: S.mode, sale: JSON.parse(JSON.stringify(S.sale)), lastPct: S.lastPct,
-    total: saleTotal(), draft_id: S.sale.draft_id || null, sent };
-  S.refusal = null;
+    total: saleTotal(), draft_id: S.sale.draft_id || null, sent, from: S.back && S.back.sale === S.sale ? S.back.id : null };
+  S.refusal = null; S.settled = S.settled.filter((n) => n.say !== "back");
   if (!storeJSON(ATTEMPT_KEY, a)) {
     storeJSON(ATTEMPT_KEY, null);
     S.refusal = { text: tr("This tab could not keep a copy of the sale, so it was not sent. Nothing was posted."), sale: S.sale, stored: false };
@@ -4318,16 +4344,21 @@ function freezeAttempt(sent) {
   renderAll();
   return a;
 }
-function endAttempt() {
-  storeJSON(ATTEMPT_KEY, null);
+function endAttempt(keep) {
+  if (!keep) storeJSON(ATTEMPT_KEY, null);
   S.attempt = null; S.check = null; S.checking = null; S.draftNote = null;
   checkSeq++;
+  askOver();
 }
 function attemptAnswered(a, r) {
   const ok = !!r && typeof r === "object" && typeof r.ticket_id === "string" && TICKET_ID_RE.test(r.ticket_id) &&
     r.mode === a.mode && Number(r.total) === a.total;
   if (!ok) { attemptUnknown(a.id, r && typeof r === "object" && r.ticket_id ? "mismatch" : "unreadable"); return; }
-  endAttempt();
+  attemptPosted(a, r);
+}
+function attemptPosted(a, r) {
+  endAttempt(hasRef(a));
+  if (hasRef(a)) dropLater(a, r.ticket_id);
   S.lastPosted = r;
   if (a.draft_id) loadDrafts();
   go("#/receipt/" + encodeURIComponent(r.ticket_id));
@@ -4335,22 +4366,17 @@ function attemptAnswered(a, r) {
 }
 function attemptRefused(a, e) {
   if (S.locked) {
-    const before = storedRaw(REFUSED_KEY);
-    const list = readRefused().concat([{ account: a.account, mode: a.mode, sale: a.sale, lastPct: a.lastPct === undefined ? null : a.lastPct,
-      text: refusalText(e), at: new Date().toISOString() }]);
-    if (!storeJSON(REFUSED_KEY, list)) {
-      putBackRefused(before);
-      return;
-    }
+    const kept = hasRef(a) ? Object.assign({}, a, { state: "unknown", why: "session", status: null, text: refusalText(e) })
+      : { account: a.account, mode: a.mode, sale: a.sale, lastPct: a.lastPct === undefined ? null : a.lastPct,
+        text: refusalText(e), at: new Date().toISOString() };
+    if (!keepRefused(kept)) return;
     endAttempt();
     S.sale = newSale(); S.lastPct = null; S.refusal = null;
     return;
   }
-  endAttempt();
-  S.sale = Object.assign(newSale(), a.sale);
-  S.lastPct = a.lastPct === undefined ? null : a.lastPct;
-  S.refusal = { text: refusalText(e), sale: S.sale };
-  if (route().name === "review") renderAll(); else go("#/review");
+  givenBack(a, { text: refusalText(e) });
+  backOnReview();
+  if (elsewhere()) return;
   const refs = /^Already on file: /.test(e.raw || "") ? (e.raw.match(/\b(?:DLD|PRS)-\d{3,}\b/g) || []) : [];
   if (refs.length && S.sale.new_client) openOnFile(refs);
 }
@@ -4360,6 +4386,7 @@ function attemptUnknown(id, why, status) {
   a.state = "unknown"; a.why = why; a.status = status || null;
   storeJSON(ATTEMPT_KEY, a);
   redrawOutcome();
+  askPosted();
 }
 function faultKind(e) {
   const n = e && e.status;
@@ -4380,6 +4407,7 @@ const POST_REFUSALS = [
   /^That date of birth is outside the plausible range\.$/, /^Keep (the name|how you met|the note) under \d+ characters\.$/,
   /^Gender must be M or F\.$/, /^No sales rep with that name\.$/, /^Choose a current sales rep or the shared list\.$/, /^Already on file: /,
   /^no lines/, /^piece listed twice$/, /^piece .+ is twice in the sale$/, /^choose a client or walk-in/, /^choose a seller$/,
+  /^choose a seller: .+ is not a current sales rep$/, /^The new client's details are not readable\. Fill in the form again\.$/,
   /^seller .* is not a current sales rep$/, /^discount (must be|of .+ must be)/, /^price (must be positive|of .+ must be)/,
   /^Colibri receipt number is (too long|needed)$/, /^Colibri receipt .+ is already (on sale .+|in the register, loaded from Colibri)$/,
   /^suspended sale \d+ (no longer exists|belongs to the other mode|not found)$/, /^piece not found$/, /^piece .+ is not in stock$/,
@@ -4402,7 +4430,8 @@ function refusalText(e) {
 }
 
 const validRefused = (k) => !!(k && typeof k === "object" && typeof k.account === "string" && k.account.trim() !== "" && k.sale && typeof k.sale === "object" &&
-  Array.isArray(k.sale.lines) && Array.isArray(k.sale.payments) && (k.mode === "live" || k.mode === "training"));
+  Array.isArray(k.sale.lines) && Array.isArray(k.sale.payments) && (k.mode === "live" || k.mode === "training") &&
+  (k.ref === undefined || (hasRef(k) && validAttempt(k))));
 function readRefused() {
   const v = readJSON(REFUSED_KEY);
   return (Array.isArray(v) ? v : v ? [v] : []).filter(validRefused);
@@ -4410,10 +4439,26 @@ function readRefused() {
 function putBackRefused(raw) {
   try { if (raw === null) sessionStorage.removeItem(REFUSED_KEY); else sessionStorage.setItem(REFUSED_KEY, raw); } catch (e) { }
 }
+function keepRefused(k) {
+  if (!validRefused(k)) return false;
+  const before = storedRaw(REFUSED_KEY);
+  if (storeJSON(REFUSED_KEY, readRefused().filter((x) => !k.id || x.id !== k.id).concat([k]))) return true;
+  putBackRefused(before);
+  return false;
+}
 function keptComesBack() {
   let k = null;
   try { k = JSON.parse(sstore(KEPT_KEY) || "null"); } catch (e) { k = null; }
   return !!(k && k.sale && Array.isArray(k.sale.lines) && k.mode === S.mode);
+}
+function saleForNow(sale) {
+  const s = Object.assign(newSale(), sale);
+  if (!S.rights.crm) s.client_name = null;
+  if (s.new_client && !mayHoldNew()) {
+    s.held_new = { name: S.rights.crm ? s.new_client.name || null : null };
+    s.new_client = null;
+  }
+  return s;
 }
 function takeRefused() {
   const raw = storedRaw(REFUSED_KEY);
@@ -4423,7 +4468,7 @@ function takeRefused() {
   if (!Array.isArray(all) || all.length !== list.length) {
     if (!storeJSON(REFUSED_KEY, list.length ? list : null)) putBackRefused(raw);
   }
-  const mine = (k) => sameName(k.account, S.name) && k.mode === S.mode;
+  const mine = (k) => sameName(k.account, S.name) && (k.mode === S.mode || hasRef(k));
   const i = S.rights.post ? list.findIndex(mine) : -1;
   if (i < 0) return 0;
   const k = list[i];
@@ -4435,22 +4480,33 @@ function takeRefused() {
   const more = rest.some(mine);
   const left = rest.map((x) => (mine(x) ? Object.assign({}, x, { waiting: true }) : x));
   const before = storedRaw(REFUSED_KEY);
+  const next = more ? "Another sale refused when the session ended is kept in this tab for this account. It comes back at the next sign-in." : "";
+  const again = hasRef(k) ? Object.assign({}, k, { state: "unknown", more: next }) : null;
+  if (again) {
+    delete again.text; delete again.waiting;
+    if (!storeJSON(ATTEMPT_KEY, again)) { storeJSON(ATTEMPT_KEY, null); return 0; }
+  }
+  const text = k.text ? String(k.text) : "";
+  if (!again) comeBack(k, text || next ? { text, more: next, checked: !!k.checked } : null);
   if (!storeJSON(REFUSED_KEY, left.length ? left : null)) {
     putBackRefused(before);
+    if (again) storeJSON(ATTEMPT_KEY, null);
+    else { S.sale = newSale(); S.lastPct = null; S.refusal = null; dropBack(); }
     return 0;
   }
-  const s = Object.assign(newSale(), k.sale);
-  if (!S.rights.crm) s.client_name = null;
-  if (s.new_client && !mayHoldNew()) {
-    s.held_new = { name: S.rights.crm ? s.new_client.name || null : null };
-    s.new_client = null;
-  }
   sstore(KEPT_KEY, null);
-  S.sale = s;
-  S.lastPct = k.lastPct === undefined ? null : k.lastPct;
-  const text = k.text ? String(k.text) : "";
-  const next = more ? "Another sale refused when the session ended is kept in this tab for this account. It comes back at the next sign-in." : "";
-  if (text || next) S.refusal = { text, more: next, sale: S.sale };
+  if (again) {
+    S.attempt = again; S.sale = newSale(); S.lastPct = null;
+    askPosted();
+    return 0;
+  }
+  if (!saveBack()) {
+    putBackRefused(before);
+    S.sale = newSale(); S.lastPct = null; S.refusal = null; dropBack();
+    S.settled.push({ say: "noroom" });
+    return 0;
+  }
+  if (k.checked && ["sale", "pay"].includes(route().name)) go("#/review");
   return S.sale.lines.length;
 }
 function outcomeBoot(takeKept) {
@@ -4460,15 +4516,23 @@ function outcomeBoot(takeKept) {
     S.lostAttempt = true;
     storeJSON(CASES_KEY, S.cases.length ? S.cases : null);
   }
-  const a = readJSON(ATTEMPT_KEY);
-  if (!validAttempt(a)) {
-    if (storedRaw(ATTEMPT_KEY) !== null) { S.lostAttempt = true; storeJSON(ATTEMPT_KEY, null); }
-    return takeRefused() || takeKept();
+  let a = readJSON(ATTEMPT_KEY);
+  const b = readBack();
+  if (b && validAttempt(a) && a.id === b.id) { storeJSON(ATTEMPT_KEY, null); a = null; }
+  else if (b && validAttempt(a)) { if (a.from === b.id) storeJSON(RETURNED_KEY, null); else parkBack(b); }
+  if (!validAttempt(a) || seenAlready(a)) {
+    if (!validAttempt(a) && storedRaw(ATTEMPT_KEY) !== null) { S.lostAttempt = true; storeJSON(ATTEMPT_KEY, null); }
+    else if (a) storeJSON(ATTEMPT_KEY, null);
+    const own = b && !a ? takeBack(b) : null;
+    if (own !== null) return own;
+    const n = takeRefused();
+    return S.attempt ? 0 : n || takeKept();
   }
   if (a.state !== "unknown") { a.state = "unknown"; a.why = "reloaded"; storeJSON(ATTEMPT_KEY, a); }
   S.attempt = a;
   sstore(KEPT_KEY, null);
   S.sale = newSale(); S.lastPct = null;
+  askPosted();
   return 0;
 }
 window.addEventListener("pageshow", (e) => {
@@ -4476,14 +4540,14 @@ window.addEventListener("pageshow", (e) => {
   if (!e.persisted) return;
   pageLeaving = false;
   const a = S.attempt || readJSON(ATTEMPT_KEY);
-  if (validAttempt(a)) {
+  if (validAttempt(a) && !(S.back && S.back.id === a.id)) {
     if (a.state === "sending" && postingId !== a.id) { a.state = "unknown"; a.why = "reloaded"; }
     S.attempt = a; S.sale = newSale();
     storeJSON(ATTEMPT_KEY, a);
   }
   const stored = readJSON(CASES_KEY);
   if (Array.isArray(stored)) for (const c of stored.filter(validAttempt)) if (!S.cases.some((x) => x.id === c.id)) S.cases.push(c);
-  if (!S.locked) renderAll();
+  if (!S.locked) { renderAll(); askPosted(); }
 });
 let ocLeaving = false, ocLeavingTimer = 0;
 function ocLeaveConfirmed() {
@@ -4886,6 +4950,41 @@ Object.assign(RU, {
   "Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.":
     "Ещё одна продажа, отклонённая при окончании сеанса, по-прежнему сохранена в этой вкладке. Она вернётся при входе, когда на экране нет другой продажи.",
   "This account cannot read suspended sales.": "Эта учётная запись не может открывать отложенные продажи.",
+  "Checking whether the sale was posted…": "Проверяем, проведена ли продажа…",
+  "The sale stays frozen until the answer comes. Do not enter it again and do not close this page.":
+    "Продажа заморожена, пока не придёт ответ. Не вводите её снова и не закрывайте страницу.",
+  "It is not known yet whether this sale was posted.": "Пока неизвестно, проведена ли эта продажа.",
+  "The till asks again by itself in a few seconds. Do not enter the sale again.": "Через несколько секунд касса спросит ещё раз сама. Не вводите продажу снова.",
+  "The till asks again when the connection returns, or press Check again. Do not enter the sale again.":
+    "Касса спросит ещё раз, когда появится связь, или нажмите «Проверить ещё раз». Не вводите продажу снова.",
+  "Check again": "Проверить ещё раз",
+  "The server is still working on this sale.": "Сервер ещё обрабатывает эту продажу.",
+  "The till could not reach the server.": "Касса не смогла связаться с сервером.",
+  "The server could not say whether the sale was posted ({n}).": "Сервер не смог ответить, проведена ли продажа ({n}).",
+  "The server's answer could not be read.": "Ответ сервера не удалось прочитать.",
+  "The server found a ticket with another total or mode, so the till does not take it for this sale.":
+    "Сервер нашёл чек с другой суммой или в другом режиме, поэтому касса не принимает его за эту продажу.",
+  "Your account cannot check this sale. Someone who can make sales or manage the till has to sign in here.":
+    "Ваша учётная запись не может проверить эту продажу. Здесь должен войти сотрудник, который может проводить продажи или управлять кассой.",
+  "The sale was not posted, but this tab could not keep it for {name}, so it stays here.":
+    "Продажа не проведена, но вкладка не смогла сохранить её для сотрудника {name}, поэтому она остаётся здесь.",
+  "Someone with Manage the till can look in Tickets or hand this sale off.": "Сотрудник с правом управления кассой может посмотреть Чеки или передать эту продажу.",
+  "The session had ended when the sale was sent.": "Сеанс закончился до отправки продажи.",
+  "The server did not accept the sale from this account.": "Сервер не принял продажу от этой учётной записи.",
+  "Checked: this sale was not posted. You can post it again.": "Проверено: эта продажа не проведена. Её можно провести снова.",
+  "This attempt was closed as not posted. Post the sale again.": "Эта попытка закрыта: продажа не проведена. Проведите продажу снова.",
+  "This posting reference belongs to another sale.": "Этот номер отправки относится к другой продаже.",
+  "The frozen sale was posted by the person who sent it: {name}.": "Замороженная продажа проведена. Её отправил(а) {name}.",
+  "The sale was posted as {no} and has been voided since. It is not put back.": "Продажа была проведена, чек {no}, а потом аннулирована. На экран она не возвращается.",
+  "The sale was posted as {no}, and that test ticket has been cleared since. It is not put back.": "Продажа была проведена, чек {no}, а потом этот тестовый чек удалён. На экран она не возвращается.",
+  "Checked: the sale sent by {name} was not posted. It is kept in this tab and comes back when {name} signs in here.":
+    "Проверено: продажа не проведена. Её отправил(а) {name}. Она сохранена в этой вкладке и вернётся, когда {name} войдёт здесь.",
+  "Checked: the sale sent by {name} was not posted. It is kept in this tab and comes back when {name} signs in here while the till is in {mode}.":
+    "Проверено: продажа не проведена. Её отправил(а) {name}. Она сохранена в этой вкладке и вернётся, когда {name} войдёт здесь, а касса будет в режиме «{mode}».",
+  "Checked: this sale was not posted. It is kept in this tab. When the till is in {mode} again, reload the page and it comes back.":
+    "Проверено: эта продажа не проведена. Она сохранена в этой вкладке. Когда касса снова будет в режиме «{mode}», обновите страницу, и продажа вернётся.",
+  "The sale was posted: {no}.": "Продажа проведена: {no}.",
+  "The sale was not posted. It is back under New sale.": "Продажа не проведена. Она снова открыта во вкладке «Новая продажа».",
   "A sale kept in this tab could not be read. If a sale was being sent, check Tickets before entering it again.":
     "Продажу, сохранённую в этой вкладке, не удалось прочитать. Если продажа отправлялась, проверьте Чеки, прежде чем вводить её снова.",
 });
@@ -4905,6 +5004,8 @@ const WHY = {
   unreadable: "The answer could not be read.",
   mismatch: "The answer did not match this sale.",
   reloaded: "The page was reloaded or locked while the sale was being sent.",
+  session: "The session had ended when the sale was sent.",
+  forbidden: "The server did not accept the sale from this account.",
 };
 const whyText = (a) => (WHY[a.why] ? tr(WHY[a.why], { n: a.status || "" }) : "");
 
@@ -4940,7 +5041,7 @@ function refusalBox() {
     { id: "post-outcome", class: "refused", kids: [
       p && p.kind === "stock" ? el("p", { class: "oc-next", text: tr("Go back to the sale and remove this piece.") }) : null,
       el("p", { class: "oc-still", text: tr("Still on the sale: {what}.", { what: [client === "—" ? null : client, pl(s.lines.length, "piece")].filter(Boolean).join(", ") }) }),
-      p || r.stored === false ? null : el("p", { class: "small", text: tr("The sale can be changed and posted again.") })] });
+      p || r.stored === false || r.checked ? null : el("p", { class: "small", text: tr("The sale can be changed and posted again.") })] });
 }
 let outcomeSeen = null;
 function outcomeInView(always) {
@@ -4954,6 +5055,11 @@ function outcomeInView(always) {
 
 function renderFrozen(main) {
   const a = S.attempt, mine = ownsAttempt(a);
+  if (!mine && !S.rights.manage && hasRef(a)) {
+    main.append(screenBox("screen-review", true, outcomeBox(a)));
+    outcomeInView(true);
+    return;
+  }
   if (!mine && !S.rights.manage) {
     main.append(screenBox("screen-review", true,
       el("div", { class: "frame", id: "unknown-notice", role: "status" },
@@ -4978,7 +5084,9 @@ function outcomeBox(a) {
       el("p", { text: tr("Sending the sale… Do not post it again and do not close this page.") }));
   }
   const mine = ownsAttempt(a), live = a.mode === "live", sameMode = S.mode === a.mode;
+  if (hasRef(a) && !(askStuck(a) && (mine || S.rights.manage))) return askBox(a);
   const kids = [
+    hasRef(a) ? el("p", { class: "oc-note", id: "oc-asked", text: askNoText(a) }) : null,
     el("p", { class: "small oc-why", text: [whyText(a), tr("Sent by {name}, {when}.", { name: who(a.account) || "—", when: ocStamp(a.at) })].filter(Boolean).join(" ") }),
     draftLine(a),
     sameMode && live ? checkLine(a) : null];
@@ -4995,8 +5103,65 @@ function outcomeBox(a) {
     if (!live && S.rights.manage) acts.push(ocBtn("oc-discard", tr("Discard this test sale"), discardTest));
   }
   if (S.rights.manage && (!sameMode || (live && checkFinished(a)))) acts.push(ocBtn("oc-handoff", tr("Hand off unresolved sale"), handOff));
+  if (hasRef(a)) acts.push(askAgainBtn());
   if (acts.length) kids.push(el("div", { class: "oc-acts" }, acts));
   return errorPanel(tr("Sale status unknown."), tr("Do not post it again until Tickets has been checked."), { id: "post-outcome", class: "unknown", kids });
+}
+const ASK_NO = {
+  running: "The server is still working on this sale.",
+  connection: "The till could not reach the server.",
+  server: "The server could not say whether the sale was posted ({n}).",
+  unreadable: "The server's answer could not be read.",
+  mismatch: "The server found a ticket with another total or mode, so the till does not take it for this sale.",
+  right: "Your account cannot check this sale. Someone who can make sales or manage the till has to sign in here.",
+  keep: "The sale was not posted, but this tab could not keep it for {name}, so it stays here.",
+};
+const askNoText = (a) => (S.ask && ASK_NO[S.ask.no] ? tr(ASK_NO[S.ask.no], { n: S.ask.status || "", name: who(a.account) || "—" }) : "");
+const askAgainBtn = () => ocBtn("oc-ask", tr("Check again"), () => askPosted(), askStuck(S.attempt) ? "" : "primary big");
+function askBox(a) {
+  const q = S.ask && S.ask.id === a.id ? S.ask : { state: "asking", no: null };
+  const sent = [whyText(a), tr("Sent by {name}, {when}.", { name: who(a.account) || "—", when: ocStamp(a.at) })].filter(Boolean).join(" ");
+  if (!q.no) {
+    return el("div", { class: "sending asking", id: "post-outcome", role: "status", "aria-live": "polite" },
+      el("p", { class: "err-h", text: tr("Checking whether the sale was posted…") }),
+      el("p", { text: tr("The sale stays frozen until the answer comes. Do not enter it again and do not close this page.") }),
+      el("p", { class: "small oc-why", text: sent }));
+  }
+  const line = q.state === "asking" ? "Checking whether the sale was posted…" : q.state === "waiting" ? "The till asks again by itself in a few seconds. Do not enter the sale again."
+    : q.no === "right" || q.no === "keep" ? null : "The till asks again when the connection returns, or press Check again. Do not enter the sale again.";
+  return errorPanel(tr(q.no === "keep" ? "Not posted. No payment was recorded." : "It is not known yet whether this sale was posted."), askNoText(a), { id: "post-outcome", class: "unknown asking", kids: [
+    line ? el("p", { class: "oc-next", id: "oc-asks", text: tr(line) }) : null,
+    askStuck(a) ? el("p", { class: "oc-next", id: "oc-manager", text: tr("Someone with Manage the till can look in Tickets or hand this sale off.") }) : null,
+    el("p", { class: "small oc-why", text: sent }),
+    q.state === "asking" || q.no === "right" ? null : el("div", { class: "oc-acts" }, askAgainBtn())] });
+}
+function redrawAsk() {
+  const box = $("#post-outcome"), held = !!box && box.contains(document.activeElement);
+  redrawOutcome();
+  if (!held) return;
+  const to = $("#oc-ask") || $("#post-outcome");
+  if (!to) return;
+  if (to.id !== "oc-ask") to.tabIndex = -1;
+  to.focus({ preventScroll: true });
+}
+function settledText(n) {
+  const v = { name: who(n.name) || "—", no: n.no || "", mode: n.mode ? modeName(n.mode) : "" };
+  return n.say === "other" ? tr("The frozen sale was posted by the person who sent it: {name}.", v)
+    : n.say === "posted" ? tr("The sale was posted: {no}.", v)
+    : n.say === "back" ? tr("The sale was not posted. It is back under New sale.")
+    : n.say === "nokeep" ? tr("This tab cannot keep the latest changes to this sale. Do not reload or close the page before the sale is posted or suspended.")
+    : n.say === "noroom" ? tr("A sale that was not posted is kept in this tab, but it cannot be put back now: the browser has no room for it. Reload the page to try again.")
+    : n.say === "void" ? tr("The sale was posted as {no} and has been voided since. It is not put back.", v)
+    : n.say === "cleared" ? tr("The sale was posted as {no}, and that test ticket has been cleared since. It is not put back.", v)
+    : n.mode && n.own ? tr("Checked: this sale was not posted. It is kept in this tab. When the till is in {mode} again, reload the page and it comes back.", v)
+    : n.mode ? tr("Checked: the sale sent by {name} was not posted. It is kept in this tab and comes back when {name} signs in here while the till is in {mode}.", v)
+    : tr("Checked: the sale sent by {name} was not posted. It is kept in this tab and comes back when {name} signs in here.", v);
+}
+function settledNotes() {
+  if (!S.settled.length) return null;
+  const box = el("div", { class: "notice oc-notice", id: "oc-settled", role: "status" }, S.settled.map((n) => el("p", {}, ...withNo(settledText(n), n.no))),
+    ocBtn("oc-settled-ok", tr("Close"), () => { S.settled = []; box.remove(); }));
+  return box;
 }
 function draftLine(subj) {
   if (!subj.draft_id) return null;
@@ -5087,10 +5252,12 @@ function checkBand() {
 }
 
 function lostLine() {
-  if (!S.lostAttempt) return null;
-  return el("div", { class: "notice oc-notice", id: "oc-lost", role: "alert" },
+  const notes = settledNotes();
+  if (!S.lostAttempt) return notes;
+  const lost = el("div", { class: "notice oc-notice", id: "oc-lost", role: "alert" },
     el("p", { text: tr("A sale kept in this tab could not be read. If a sale was being sent, check Tickets before entering it again.") }),
     ocBtn("oc-lost-ok", tr("Close"), () => { S.lostAttempt = false; const n = $("#oc-lost"); if (n) n.remove(); }));
+  return notes ? el("div", {}, lost, notes) : lost;
 }
 
 function caseBand() {
@@ -5109,6 +5276,263 @@ function caseBand() {
         S.rights.view && S.mode === c.mode ? ocBtn("case-check", tr("Check Tickets again"), () => checkTickets(c)) : null,
         c.draft_id && S.mode !== c.mode ? null : ocBtn("case-close", tr("Close the case"), () => closeCase(c))))));
 }
+
+const ASK_AGAIN_MS = [2000, 5000, 10000];
+const SAID_OLD_SERVICE = "Unknown action: post_once";
+const SAID_CLOSED = "This attempt was closed as not posted. Post the sale again.";
+const SAID_OTHER_SALE = "This posting reference belongs to another sale.";
+const NOT_POSTED = "Checked: this sale was not posted. You can post it again.";
+S.ask = null; S.settled = [];
+let askSeq = 0, askTimer = 0;
+
+const hasRef = (a) => !!a && typeof a.ref === "string" && TICKET_ID_RE.test(a.ref);
+function newPostRef() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  return [...b].map((x, i) => ([4, 6, 8, 10].includes(i) ? "-" : "") + x.toString(16).padStart(2, "0")).join("");
+}
+
+async function postOnce(a, token) {
+  postingId = a.id;
+  const timer = setTimeout(() => attemptUnknown(a.id, "timeout"), SEND_LIMIT_MS);
+  let r = null, fault = null;
+  try { r = await api("post_once", { post_ref: a.ref, expect_mode: a.mode, sale: a.sent }); } catch (e) { fault = e; }
+  clearTimeout(timer);
+  if (postingId === a.id) postingId = null;
+  if (!S.attempt || S.attempt.id !== a.id) return false;
+  const code = fault ? fault.status : 0, said = fault && typeof fault.raw === "string" ? fault.raw : "";
+  if (code === 401 && S.locked && S.token === null && sameName(a.account, S.name)) { attemptRefused(a, fault); return false; }
+  if (S.locked) return false;
+  if (S.token !== token) { answerLost(a, "unexpected", code); return false; }
+  if (!fault) {
+    const kind = String((r && r.post_ref) || "").toLowerCase() === a.ref.toLowerCase() ? readPosted(a, r) : "unreadable";
+    if (kind === "same") settlePosted(a, r); else answerLost(a, kind);
+    return false;
+  }
+  if (code === 400 && said === SAID_OLD_SERVICE) return withoutRef(a);
+  if (code === 409 && said === SAID_CLOSED) { notPosted(a); return false; }
+  if (said && ((code === 409 && said !== SAID_OTHER_SALE) || (code === 400 && knownRefusal(fault)))) { attemptRefused(a, fault); return false; }
+  if (said && (code === 400 || code === 403)) { a.said = said; answerLost(a, code === 403 ? "forbidden" : "unexpected", code); return false; }
+  answerLost(a, pageLeaving ? "reloaded" : code === 403 ? "unexpected" : faultKind(fault), code);
+  return false;
+}
+function answerLost(a, why, status) {
+  if (a.state === "sending") attemptUnknown(a.id, why, status);
+  else { storeJSON(ATTEMPT_KEY, a); askPosted(); }
+}
+function withoutRef(a) {
+  if (a.state !== "sending") { notPosted(a); return false; }
+  const bare = Object.assign({}, a);
+  delete bare.ref;
+  if (storeJSON(ATTEMPT_KEY, bare)) { delete a.ref; return true; }
+  endAttempt();
+  comeBack(a, { text: tr("This tab could not keep a copy of the sale, so it was not sent. Nothing was posted."), stored: false });
+  backOnReview();
+  return false;
+}
+
+function askOver() { clearTimeout(askTimer); askSeq++; S.ask = null; }
+async function askPosted(tries) {
+  const a = S.attempt, n = tries || 0;
+  if (!hasRef(a) || a.state === "sending" || S.locked || pageLeaving) return;
+  clearTimeout(askTimer);
+  const seq = ++askSeq, token = S.token, last = S.ask && S.ask.id === a.id ? S.ask : null;
+  const show = (state, no, status) => { S.ask = { id: a.id, state, no: no || null, status: status || null }; redrawAsk(); };
+  if (!S.rights.post && !S.rights.manage) { show("stopped", "right"); return; }
+  show("asking", last && last.no, last && last.status);
+  let r = null, fault = null, limit = 0;
+  try {
+    r = await Promise.race([api("post_check", { post_ref: a.ref }), new Promise((ok, no) => { limit = setTimeout(() => no({ status: 0 }), SEND_LIMIT_MS); })]);
+  } catch (e) { fault = e; }
+  clearTimeout(limit);
+  if (seq !== askSeq || !S.attempt || S.attempt.id !== a.id || S.locked) return;
+  if (S.token !== token) { askPosted(); return; }
+  let no = null;
+  if (fault) no = fault.status ? "server" : "connection";
+  else if (r && r.state === "not_posted") { notPosted(a); return; }
+  else if (r && r.state === "running") no = "running";
+  else if (r && r.state === "posted" && r.mine === false && r.ticket_no === undefined && r.total === undefined) { settled(a, { say: "other", name: a.account }); return; }
+  else {
+    no = readPosted(a, r);
+    if (no === "same") { settlePosted(a, r); return; }
+  }
+  if (no === "mismatch" || n >= ASK_AGAIN_MS.length) { show("stopped", no, fault && fault.status); return; }
+  show("waiting", no, fault && fault.status);
+  askTimer = setTimeout(() => askPosted(n + 1), ASK_AGAIN_MS[n]);
+}
+window.addEventListener("online", () => { if (!S.ask || S.ask.no !== "mismatch") askPosted(); });
+const askStuck = (a) => !!S.ask && S.ask.id === a.id && S.ask.state === "stopped" && ["server", "unreadable", "mismatch"].includes(S.ask.no);
+
+const TOLD_MS = 3000;
+let toldId = null, toldTimer = 0;
+function dropLater(a, ticket) {
+  dropTold();
+  toldId = a.id;
+  storeJSON(ATTEMPT_KEY, Object.assign({}, a, { told: ticket }));
+  toldTimer = setTimeout(dropTold, TOLD_MS);
+}
+function dropTold() {
+  clearTimeout(toldTimer);
+  const k = toldId ? readJSON(ATTEMPT_KEY) : null;
+  if (k && k.id === toldId && !(S.attempt && S.attempt.id === toldId)) storeJSON(ATTEMPT_KEY, null);
+  toldId = null;
+}
+const seenAlready = (a) => !!a && !!a.told && route().name === "receipt" && route().arg === a.told;
+window.addEventListener("hashchange", (e) => { if (/#\/receipt\//.test(e.oldURL)) dropTold(); });
+function readPosted(a, r) {
+  if (!r || typeof r !== "object" || r.state !== "posted" || !["posted", "void", "cleared"].includes(r.status) || blank(r.ticket_no) ||
+    (r.mode !== "live" && r.mode !== "training") || blank(r.total) || !Number.isFinite(Number(r.total)) ||
+    (r.status !== "cleared" && !(typeof r.ticket_id === "string" && TICKET_ID_RE.test(r.ticket_id)))) return "unreadable";
+  return r.mode === a.mode && Number(r.total) === a.total ? "same" : "mismatch";
+}
+const elsewhere = () => !["sale", "pay", "review", "receipt"].includes(route().name);
+function givenBack(a, refusal) {
+  const kept = comeBack(a, refusal), stays = !kept && hasRef(a);
+  endAttempt(stays);
+  if (stays) storeJSON(ATTEMPT_KEY, Object.assign({}, a, { state: "unknown", said: refusal.checked ? undefined : refusal.text }));
+}
+function backOnReview() {
+  if (!elsewhere()) { if (route().name === "review") renderAll(); else go("#/review"); return; }
+  const note = { say: "back" };
+  S.settled.push(note);
+  redrawOutcome();
+  toast([settledText(note), backWarning()].filter(Boolean).join(" "), true);
+}
+function settlePosted(a, r) {
+  if (r.status === "posted" && elsewhere()) { S.lastPosted = r; settled(a, { say: "posted", no: shownNo(r) }); }
+  else if (r.status === "posted") attemptPosted(a, r);
+  else settled(a, { say: r.status, no: shownNo(r) });
+}
+function settled(a, note) {
+  const waits = note.say === "kept";
+  endAttempt(!waits);
+  if (!waits) dropLater(a, null);
+  S.sale = newSale(); S.lastPct = null; S.refusal = null;
+  S.settled.push(note);
+  if (a.draft_id) loadDrafts();
+  if (["sale", "pay", "review"].includes(route().name)) { go("#/sale"); return; }
+  redrawOutcome();
+  toast(settledText(note), true);
+}
+function notPosted(a) {
+  const text = a.said || NOT_POSTED;
+  const own = sameName(a.account, S.name) && S.rights.post;
+  if (own && S.mode === a.mode) {
+    givenBack(a, { text, more: a.more || "", checked: !a.said });
+    backOnReview();
+    return;
+  }
+  if (!keepRefused({ id: a.id, account: a.account, mode: a.mode, sale: a.sale, lastPct: a.lastPct === undefined ? null : a.lastPct, text, checked: true, at: new Date().toISOString() })) {
+    clearTimeout(askTimer);
+    S.ask = { id: a.id, state: "stopped", no: "keep", status: null };
+    redrawAsk();
+    return;
+  }
+  settled(a, { say: "kept", name: a.account, own, mode: a.mode === S.mode ? null : a.mode });
+}
+
+Object.assign(RU, {
+  "This tab cannot keep the latest changes to this sale. Do not reload or close the page before the sale is posted or suspended.":
+    "Вкладка не может сохранить последние изменения этой продажи. Не перезагружайте и не закрывайте страницу, пока продажа не проведена или не отложена.",
+  "A sale that was not posted is kept in this tab, but it cannot be put back now: the browser has no room for it. Reload the page to try again.":
+    "Непроведённая продажа сохранена в этой вкладке, но вернуть её сейчас нельзя: браузеру не хватает места. Перезагрузите страницу, чтобы попробовать снова.",
+});
+const RETURNED_KEY = "sales_returned_sale";
+S.back = null;
+
+const validBack = (k) => !!(k && typeof k.id === "string" && k.id) && validRefused(k);
+function readBack() { const k = readJSON(RETURNED_KEY); return validBack(k) ? k : null; }
+
+function comeBack(k, refusal) {
+  S.sale = saleForNow(k.sale);
+  S.lastPct = k.lastPct === undefined ? null : k.lastPct;
+  S.refusal = refusal ? Object.assign({}, refusal, { sale: S.sale }) : null;
+  S.back = { id: k.id || newPostRef(), account: k.account, mode: k.mode, at: k.at || new Date().toISOString(), sale: S.sale, written: null, warned: false };
+  return saveBack();
+}
+function dropFrozenOf(id) {
+  const a = readJSON(ATTEMPT_KEY);
+  if (a && a.id === id && !(S.attempt && S.attempt.id === id)) storeJSON(ATTEMPT_KEY, null);
+}
+function saveBack() {
+  const b = S.back;
+  if (!b) return false;
+  if (S.sale !== b.sale) { dropBack(); return false; }
+  const s = S.sale;
+  if (!s.lines.length && !s.payments.length && !s.client_id && !s.new_client && !s.held_new && !s.walk_in) { dropBack(); return false; }
+  if (!s.lines.length) b.emptied = true;
+  else if (b.emptied) { b.emptied = false; b.mode = s.made_in || b.mode; }
+  const r = currentRefusal();
+  const k = { id: b.id, account: b.account, mode: b.mode, at: b.at, sale: s, lastPct: S.lastPct, suspending: b.suspending,
+    refusal: r && { text: r.text, more: r.more, checked: r.checked, stored: r.stored, clientTyped: r.clientTyped } };
+  const t = JSON.stringify(k);
+  if (t === b.written) return true;
+  const other = b.written === null ? readBack() : null;
+  if ((!other || other.id === b.id || parkBack(other)) && storeJSON(RETURNED_KEY, k)) {
+    b.written = t; b.warned = false;
+    S.settled = S.settled.filter((n) => n.say !== "nokeep");
+    dropFrozenOf(b.id);
+    return true;
+  }
+  if (!b.warned) {
+    b.warned = true;
+    S.settled = S.settled.filter((n) => n.say !== "nokeep").concat({ say: "nokeep" });
+    redrawOutcome();
+    toast(backWarning(), true);
+  }
+  return false;
+}
+const backWarning = () => (S.back && S.back.warned ? settledText({ say: "nokeep" }) : "");
+function dropBack() {
+  const b = S.back;
+  S.back = null;
+  if (!b) return;
+  S.settled = S.settled.filter((n) => n.say !== "nokeep");
+  storeJSON(RETURNED_KEY, null);
+  dropFrozenOf(b.id);
+}
+function parkBack(k) {
+  const r = k.refusal || {};
+  if (!keepRefused({ id: k.id, account: k.account, mode: k.mode, sale: k.sale, lastPct: k.lastPct, text: r.text || "", checked: !!r.checked, at: k.at })) return false;
+  return storeJSON(RETURNED_KEY, null);
+}
+function takeBack(k) {
+  const own = sameName(k.account, S.name) && S.rights.post;
+  if (own && k.mode === S.mode) {
+    comeBack(k, k.refusal);
+    if (k.suspending) stillSuspending(k.id);
+    const list = readRefused();
+    if (list.some((x) => x.id === k.id)) { const rest = list.filter((x) => x.id !== k.id); storeJSON(REFUSED_KEY, rest.length ? rest : null); }
+    sstore(KEPT_KEY, null);
+    S.refusedWaiting = readRefused().some((x) => sameName(x.account, S.name) && (x.mode === S.mode || hasRef(x)));
+    return S.sale.lines.length;
+  }
+  S.settled.push(parkBack(k) ? { say: "kept", name: k.account, own, mode: k.mode === S.mode ? null : k.mode } : { say: "noroom" });
+  return null;
+}
+async function stillSuspending(id) {
+  const list = await loadDrafts(), b = S.back;
+  if (!b || b.id !== id || S.sale !== b.sale || S.locked) return;
+  b.suspending = undefined;
+  const mine = S.sale.lines.map((l) => l.piece_id).sort().join();
+  const d = list.find((x) => x.draft_id !== S.sale.draft_id && x.lines.map((l) => l.piece_id).sort().join() === mine);
+  if (!d) { saveBack(); return; }
+  S.sale = newSale(); S.lastPct = null; S.refusal = null;
+  dropBack();
+  go("#/sale");
+  toast(tr("Sale suspended as #{n}.", { n: d.draft_id }));
+}
+window.addEventListener("pageshow", (e) => {
+  const b = S.back;
+  if (!e.persisted || !b || b.written === null || S.sale !== b.sale) return;
+  const k = readBack();
+  if (k && k.id === b.id) comeBack(k, k.refusal);
+  else { S.back = null; S.sale = newSale(); S.lastPct = null; S.refusal = null; }
+  if (!S.locked) renderAll();
+});
+["input", "change", "click", "pagehide"].forEach((ev) => window.addEventListener(ev, saveBack));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveBack(); });
 
 const CRM_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-api";
 const CRM_KEY = "sales_crm_session";
@@ -6266,6 +6690,7 @@ function renderAll() {
   if (shownScreen && shownScreen !== r.name && !(shownScreen === "ticket" && r.name === "tickets")) window.scrollTo(0, 0);
   shownScreen = r.name;
   ROUTES[r.name](main, r.arg);
+  saveBack();
 }
 function restoreSession() {
   const adopted = kitHubAdopt(TOOL_ID, SESSION_KEY, { crmKey: CRM_KEY, idleKey: ACTIVE_KEY, active: activeNow, leaving: keepSale });
@@ -6294,11 +6719,11 @@ function restoreSession() {
   if (S.locked) $("#app").innerHTML = "";
   renderAll();
   renderGate();
-  const said = [kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : "",
+  const said = [backWarning() || (kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : ""),
     S.refusedWaiting ? tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.") : ""].filter(Boolean);
   const waits = S.refusedWaiting;
   S.refusedWaiting = false;
-  if (said.length) toast(said.join(" "), waits);
+  if (said.length) toast(said.join(" "), waits || !!backWarning());
 })();
 </script>
 </body>

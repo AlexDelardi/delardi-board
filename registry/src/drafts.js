@@ -79,13 +79,17 @@ async function suspendSale() {
   if (suspending || !s.lines.length) return;
   const sale = suspendBody(s);
   suspending = true;
+  if (S.back) { S.back.suspending = true; saveBack(); }   // comeback.js: a reload before the answer finds out
   try {
     const r = await api("suspend", { sale, expect_mode: S.mode });
     S.sale = newSale(); S.lastPct = null;
+    saveBack();                                    // comeback.js: its copy goes at once
     toast(tr("Sale suspended as #{n}.", { n: r.draft_id }));
     await loadDrafts();
     go("#/sale");
   } catch (e) {
+    // refused: it is not suspended. No answer (the connection, a reload): not known, and the mark stays
+    if (e.status && S.back && S.back.suspending) { S.back.suspending = undefined; saveBack(); }
     if (LIMIT_RE.test(e.raw || "")) openDrafts(tr("Five sales are already suspended. Resume or cancel one of them first."));
     else if (e.status !== 401) toast(e.message, true);
   } finally { suspending = false; }
@@ -160,7 +164,7 @@ async function cancelDraft(d) {
   if (!yes) return false;
   try {
     await api("cancel_draft", { draft_id: d.draft_id });
-    if (S.sale.draft_id === d.draft_id) S.sale.draft_id = null;
+    if (S.sale.draft_id === d.draft_id) { S.sale.draft_id = null; saveBack(); }
     toast(tr("Suspended sale #{n} cancelled.", { n: d.draft_id }));
   } catch (e) { if (e.status !== 401) toast(e.message, true); }
   await loadDrafts();

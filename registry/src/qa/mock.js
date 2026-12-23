@@ -6,6 +6,9 @@
 // handle(body) -> [status, json], exactly the statuses the README lists:
 // 400 malformed, 401 no/unknown token or wrong passcode, 403 no right,
 // 404 unknown ticket, 409 the database refused (message verbatim).
+// post_once / post_check (wave 6, slice 6.4) are here as the service and the database answer them; serviceBefore(true)
+// makes this the service of before them, which knows neither. A request that arrives late or twice is the same body given
+// to handle() later, or again; begin(body) is a post that is still running.
 
 const PASSCODES = {
   demo: { name: "Till Manager", rights: { view: true, post: true, void: true, manage: true, crm: true, crm_edit: true } },
@@ -126,6 +129,7 @@ function reset() {
   st = {
     mode: "training", go_live_date: null, main_no: "till", pieces, sessions: new Map(), tickets: seedTickets(pieces), seq: { training: 0, live: 2 },
     calls: [], nextTicket: 1, drafts: [], nextDraft: 8, notices: [],
+    before: false, refs: new Map(), running: new Set(),       // refs: pos_post_refs, reference → { state, actor, digest, answer }
   };
   crmReset();
 }
@@ -160,6 +164,7 @@ function session(body, need) {
   if (need === "post" && !s.rights.post) return err(403, "Your account cannot make sales.");
   if (need === "view" && !s.rights.view) return err(403, "Your account cannot look up sales.");
   if (need === "view|post" && !s.rights.view && !s.rights.post) return err(403, "Your account cannot look up sales.");
+  if (need === "post|manage" && !s.rights.post && !s.rights.manage) return err(403, "Your account cannot make sales.");
   if (need === "manage" && !s.rights.manage) return err(403, "Your account cannot manage the till.");
   if (need === "void" && !s.rights.void) return err(403, "Your account cannot void sales.");
   return null;
@@ -403,6 +408,41 @@ function saleGuard(body, u) {
   if (body.expect_mode !== st.mode) return err(409, "the till was switched to " + st.mode + " — reload");
   return null;
 }
+// pos_post_once: the reference first, then the sale. A refusal of the database (409) closes the reference; one of the
+// service's own checks (400, 403) comes before the database and leaves none.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const badRef = (v) => (typeof v === "string" && UUID.test(v) ? null : err(400, "That is not a valid posting reference."));
+const statusNow = (r) => { const t = st.tickets.find((x) => x.ticket.ticket_id === r.answer.ticket_id); return t ? t.ticket.status : "cleared"; };
+function postOnce(body, u) {
+  const bad = badRef(body.post_ref);
+  if (bad) return bad;
+  const ref = body.post_ref.toLowerCase(), guard = saleGuard(body, u), digest = JSON.stringify([body.expect_mode, body.sale]);
+  if (guard && guard[0] !== 409) return guard;
+  const r = st.refs.get(ref);
+  if (r) {
+    if (r.state === "closed") return err(409, "This attempt was closed as not posted. Post the sale again.");
+    if (r.digest !== digest || r.actor !== u.name) return err(409, "This posting reference belongs to another sale.");
+    return [200, { ...r.answer, state: "posted", post_ref: ref, repeated: true, status: statusNow(r) }];
+  }
+  const [status, data] = guard || post(body.sale, u.name, u.rights);
+  if (status === 409) st.refs.set(ref, { state: "closed", actor: u.name });
+  if (status !== 200) return [status, data];
+  st.refs.set(ref, { state: "posted", actor: u.name, digest, answer: data });
+  return [200, { ...data, state: "posted", post_ref: ref, repeated: false, status: "posted" }];
+}
+// pos_post_check: asking closes a reference nobody used.
+function postCheck(body, u) {
+  const bad = badRef(body.post_ref);
+  if (bad) return bad;
+  const ref = body.post_ref.toLowerCase();
+  if (st.running.has(ref)) return [200, { state: "running" }];
+  if (!st.refs.has(ref)) st.refs.set(ref, { state: "closed", actor: u.name });
+  const r = st.refs.get(ref), mine = r.actor === u.name;
+  if (r.state === "closed") return [200, { state: "not_posted" }];
+  if (!mine && !u.rights.manage) return [200, { state: "posted", mine }];
+  const status = statusNow(r), a = r.answer;
+  return [200, { state: "posted", mine, ticket_id: status === "cleared" ? null : a.ticket_id, ticket_no: a.ticket_no, display_no: a.display_no, mode: a.mode, total: a.total, status }];
+}
 // The Russian receipt pos_receipt_text(ticket, 'ru') prints, made from the English one.
 function receiptRu(text) {
   const words = [[/^TRAINING — NOT A SALE$/, "УЧЕБНЫЙ ЧЕК — НЕ ПРОДАЖА"], [/^Tashkent, 1 Example Street$/, "Ташкент, ул. Примерная, 1"],
@@ -425,10 +465,11 @@ function handle(body) {
   if (!body || typeof body !== "object") return err(400, "Body must be a JSON object.");
   const a = body.action;
   if (a === "health") return [200, { ok: true }];
-  const need = { search: "post", post: "post", suspend: "post", drafts: "post", cancel_draft: "post",
+  if (st.before && (a === "post_once" || a === "post_check")) return err(400, "Unknown action: " + a);
+  const need = { search: "post", post: "post", post_once: "post", post_check: "post|manage", suspend: "post", drafts: "post", cancel_draft: "post",
     tickets: "view", ticket: "view|post", ticket_by_line: "view|post", void: "void", set_mode: "manage", set_main_no: "manage", clear_training: "manage",
     ping: null, reference: null }[a];
-  if (need === undefined) return err(400, "Unknown action.");
+  if (need === undefined) return err(400, "Unknown action: " + a);
   const bad = session(body, need);
   if (bad) return bad;
   const u = st.sessions.get(body.token);
@@ -440,6 +481,8 @@ function handle(body) {
       if (body.q !== undefined && typeof body.q !== "string") return err(400, "q must be text.");
       return [200, { mode: st.mode, pieces: search(body.q) }];
     case "post": return saleGuard(body, u) || post(body.sale, u.name, u.rights);
+    case "post_once": return postOnce(body, u);
+    case "post_check": return postCheck(body, u);
     case "drafts": return [200, { mode: st.mode, drafts: st.drafts.filter((d) => d.mode === st.mode).sort((a, b) => b.draft_id - a.draft_id)
       .map((d) => {
         const lines = d.lines.map((l) => { const p = st.pieces.find((x) => x.piece_id === l.piece_id);
@@ -644,6 +687,10 @@ module.exports = {
   sellBehind(serial) { const p = st.pieces.find((x) => x.serial === serial); p.state = "sold"; },
   // the piece is repriced in Inventory while it is on a sale
   repriceBehind(serial, price) { const p = st.pieces.find((x) => x.serial === serial); p.price_uzs = price; },
+  // the service of before the posting reference (wave 6, slice 6.4): it knows neither post_once nor post_check
+  serviceBefore(on) { st.before = !!on; },
+  // a post under a reference that is still running: post_check says so until the function returned here is called
+  begin(body) { const ref = String(body.post_ref).toLowerCase(); st.running.add(ref); return () => { st.running.delete(ref); return handle(body); }; },
   // tickets with long names and numbers, to see that nothing is cut
   longTickets() {
     const base = st.tickets.find((x) => x.ticket.ticket_no === "D-000002");

@@ -48,6 +48,7 @@ function recordGates(html) {
 async function setup(browser, viewport, opts = {}) {
   mock.reset();
   if (opts.mode === "live") mock.switchModeBehind("live");
+  if (opts.service === "before") mock.serviceBefore(true);     // sales-api of before the posting reference (step A)
   const ctx = await browser.newContext({ viewport, locale: "en-GB",
     ...(opts.touch ? { hasTouch: true, isMobile: true } : {}) });
   const page = await ctx.newPage();
@@ -231,7 +232,10 @@ const CORS = { "Access-Control-Allow-Origin": "*" };
 // Every post request passes here first. how(body, n) (may be async) says what happens to the n-th one: "pass" (the
 // stand-in answers), "hold" (kept until tap.release), "abort" (the connection is cut, nothing posted), "commit-abort"
 // (the stand-in posts it, then the answer is lost), or { status, body } (that raw answer, nothing posted).
+// These are the checks of step A, the plain "post": the service is of before the posting reference, and the till falls back
+// to it (qa/attempt.js has the checks of post_once).
 async function postTap(page, how) {
+  mock.serviceBefore(true);
   const tap = { n: 0, held: [] };
   await page.route(API, async (r) => {
     const req = r.request();

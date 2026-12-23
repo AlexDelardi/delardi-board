@@ -27,13 +27,26 @@ const review = steps(pay, async (page) => { await page.click('#to-review'); }, w
 const refused = steps(review, async (page, m) => { m.sellBehind('ZZ.00.30001'); await page.click('#post'); }, wait('#post-outcome.refused'));
 
 const live = (m) => m.switchModeBehind('live');
+const answer = (r, status, body) => r.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+// step A: a sale sent without a posting reference, to the service of before it
 const failPost = (how) => async (page, m) => {
   await page.route('**/functions/v1/sales-api', async (r) => {
     const b = JSON.parse(r.request().postData() || '{}');
+    if (b.action === 'post_once') return answer(r, 400, { error: 'Unknown action: post_once' });
     if (b.action !== 'post') return r.fallback();
     if (how === 'hang') return;                                   // never answered
     if (how === 'posted500') m.handle(b);
-    return r.fulfill({ status: 500, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"error":"boom"}' });
+    return answer(r, 500, { error: 'boom' });
+  });
+};
+// with a posting reference: the post is lost, and the question about it is answered, hangs or is lost
+const lostPost = (check) => async (page) => {
+  await page.route('**/functions/v1/sales-api', async (r) => {
+    const b = JSON.parse(r.request().postData() || '{}');
+    if (b.action === 'post_once') return answer(r, 500, { error: 'boom' });
+    if (b.action !== 'post_check' || check === 'pass') return r.fallback();
+    if (check === 'hang') return;                                 // never answered
+    return answer(r, 500, { error: 'boom' });
   });
 };
 const two = steps(scan('2000000000031'), scan('2000000000048'));
@@ -93,6 +106,9 @@ module.exports = [
   S('unknown-train', '#post-outcome.unknown', unknown),
   S('unknown-checked', '#oc-handoff', steps(checked, click('#oc-back'), wait('#oc-handoff')), { prep: live }),
   S('unknown-found', '#oc-match', steps(failPost('posted500'), review, post, wait('#oc-check'), click('#oc-check'), wait('#check-band #oc-verdict'), click('#oc-back'), wait('#post-outcome')), { prep: live }),
+  S('ref-asking', '#post-outcome.asking', steps(lostPost('hang'), review, post, wait('#post-outcome.asking')), { prep: live }),
+  S('ref-unsure', '#post-outcome.unknown.asking', steps(lostPost('500'), review, post, wait('#post-outcome.unknown.asking #oc-ask')), { prep: live }),
+  S('ref-not-posted', '#post-outcome.refused', steps(lostPost('pass'), review, post, wait('#post-outcome.refused')), { prep: live }),
   S('checking', '#check-band', checked, { prep: live, tab: '#/tickets' }),
   S('case-open', '#case-band', steps(checked, click('#oc-back'), wait('#oc-handoff'), click('#oc-handoff'), wait('.kit-confirm .btn.primary, .kit-confirm .btn.danger'), async (p) => { await p.waitForTimeout(500); await p.click('.kit-confirm .btn.primary, .kit-confirm .btn.danger'); }, wait('#case-band .oc-case')), { prep: live }),
   P('p-closecase', '#close-case .modal', steps(checked, click('#oc-back'), wait('#oc-handoff'), click('#oc-handoff'), wait('.kit-confirm .btn.primary, .kit-confirm .btn.danger'), async (p) => { await p.waitForTimeout(500); await p.click('.kit-confirm .btn.primary, .kit-confirm .btn.danger'); }, wait('#case-close'), click('#case-close'), wait('#close-case .modal')), { prep: live }),

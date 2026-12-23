@@ -400,6 +400,9 @@ async function api(action, body) {
     err.raw = data.error || "";            // the server's sentence as sent, before any translation
     throw err;
   }
+  // The mode in these two answers is the ticket's, not the till's now (attempt.js): a test ticket found while the till is
+  // Live must not put the page back into training.
+  if (action === "post_once" || action === "post_check") return data;
   if (data && (data.mode === "training" || data.mode === "live")) syncMode(data.mode);
   return data;
 }
@@ -538,7 +541,7 @@ function beforeLeave(href) {
     body: tr("A sale with unknown status is kept in this tab. If the tab is closed it is lost: check Tickets before entering it again.") })
     .then((ok) => { if (!ok) return false; ocLeaveConfirmed(); return go(); });
   return kitConfirm({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG })
-    .then((ok) => (ok ? go() : false));
+    .then((ok) => { if (!ok) return false; dropBack(); return go(); });
 }
 // The kit's top bar and menu (ui/shell.js kitHeader); the tabs and the TRAINING band sit under it, in the same sticky
 // block. The menu repeats the tabs as this tool's sections. What stays pinned is the kit's rule (.kit-top in
@@ -571,6 +574,9 @@ function renderHeader() {
    (or any way back to the till in this tab) brings the sale back. */
 const KEPT_KEY = "sales_kept_sale";       // sessionStorage: this tab only, gone when it closes
 function keepSale() {
+  // a sale that came back is kept for its account (comeback.js). When the tab cannot write its latest changes, the copy
+  // before them stays and the person has been told: never here, where the next seller to sign in would get it
+  if (S.back) { saveBack(); if (S.back) { sstore(KEPT_KEY, null); return; } }
   if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client && !S.sale.held_new) return;
   sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, sale: S.sale, lastPct: S.lastPct }));
 }
@@ -667,6 +673,7 @@ function renderAll() {
   if (shownScreen && shownScreen !== r.name && !(shownScreen === "ticket" && r.name === "tickets")) window.scrollTo(0, 0);
   shownScreen = r.name;
   ROUTES[r.name](main, r.arg);
+  saveBack();                                      // comeback.js
 }
 function restoreSession() {
   // the home page's sign-in, taken as this tool's own (ui/hub.js). With the hub on and no shared session the page is
@@ -700,9 +707,9 @@ function restoreSession() {
   renderAll();
   renderGate();
   // one toast: the kept sale, and a refused sale that waits behind it (takeRefused), so neither overwrites the other
-  const said = [kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : "",
+  const said = [backWarning() || (kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : ""),
     S.refusedWaiting ? tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.") : ""].filter(Boolean);
   const waits = S.refusedWaiting;
   S.refusedWaiting = false;
-  if (said.length) toast(said.join(" "), waits);   // a sale that is not on screen: said until it is closed
+  if (said.length) toast(said.join(" "), waits || !!backWarning());   // a sale that is not on screen: said until it is closed
 })();

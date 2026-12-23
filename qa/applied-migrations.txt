@@ -4,3 +4,4 @@
 # What reads this list: qa/public-check.py (a listed or archived migration is never edited, so it is exempt from
 # the private-word check) and db/dev/refresh_baseline.sh.
 20270103_crm_01_two_letter_names.sql
+20270104_reg_01_post_refs.sql

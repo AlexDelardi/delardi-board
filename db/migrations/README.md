@@ -2,7 +2,8 @@
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
 and the ones gone live since the baseline was last refreshed. Right now none waits;
-`20270103_crm_01_two_letter_names.sql` is live and leaves with the next refresh ("Clients: a name of two letters", the last section below). The sections before it
+`20270103_crm_01_two_letter_names.sql` ("Clients: a name of two letters") and `20270104_reg_01_post_refs.sql` ("Cash
+Registry: one reference per posting attempt") are live and leave with the next refresh. These are the last two sections below. The sections before them
 describe migrations that are live and in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
@@ -394,7 +395,7 @@ twice, and the migration again). The older tests seed the history through `db/te
 
 ## Catalogue: held pieces
 
-`20270102_cat_held_01_counts.sql`, waiting for its go-live. A design whose only piece is damaged, reserved or booked
+`archive/20270102_cat_held_01_counts.sql`, live since 22 Dec 2026. A design whose only piece is damaged, reserved or booked
 out read "Sold out" in the Catalogue, the same as a design that is gone, because the Catalogue counted a piece in
 stock and a piece in transit and nothing else. The migration gives each colour (`cat_variants`) and each design
 (`cat_models`) three more counts, `qty_damaged`, `qty_reserved` and `qty_booked_out`, and the list filter one more
@@ -440,3 +441,29 @@ The step first checks that the database tells letters of any script from signs, 
 Test: `db/tests/crm_t5_two_letter_names.sql`. Undo: `db/rollback/crm_two_letter_names_rollback.sql`, after the pages of
 before are back. Go-live: this step, the drift check and its record, then the merge (the other way round, «Ян» would be
 refused at Post). The older pages work with the new function. No service is deployed.
+
+## Cash Registry: one reference per posting attempt (wave 6, slice 6.4, part C)
+
+`20270104_reg_01_post_refs.sql`, live since 23 Dec 2026. When the connection drops while a sale is being posted, the till
+cannot know whether the sale exists. From this step it sends a one-time number with each press of Post and can ask
+about it. New objects only; nothing that exists changes, and nobody uses them until sales-api is deployed.
+
+- `pos_post_refs` (table): one row per attempt, posted or closed, who, a fingerprint of the sale, the ticket and the
+  answer the till was given (references, mode, total). No client's name or phone. Closed to the outside roles like
+  `pos_drafts`; the person link is filled as in the other logs, and `db/checks/people_links.sql` counts it (the check
+  reads the new table, so on production it is run after this step).
+- `pos_post_once(sale, reference, person)`: posts through `pos_post_sale`, which is unchanged. The same reference again
+  gives the first ticket back; with another sale or another person it is refused.
+- `pos_post_check(reference, person, may manage the till)`: posted, not posted, or still running (it waits 3 seconds
+  at most). "Not posted" closes the reference, so a late request with it is refused.
+- **A refused sale closes its reference too.** It was planned to leave no trace. But one request can reach the
+  service twice: if the copy that is answered was refused and the cause then went away, the other copy, arriving late,
+  would post a sale the till had already called not posted (a second ticket in training). So `pos_post_once` answers
+  a refusal instead of raising it, and the service turns it into the usual `409`.
+- **The rows are kept for good.** A row deleted would turn a real sale into "not posted".
+
+Test: `db/tests/pos_t11_post_refs.sql` (with second sessions, in a scratch copy of the test database). Undo:
+`db/rollback/reg_01_post_refs_rollback.sql`: drops the two functions, keeps the table, and only after the previous
+sales-api is back. Go-live: this step when nobody is selling (the links hold `ops_tickets` against writing for a
+moment), the drift check and its record, the merge, then `deploy/deploy.py sales-api`. Each state in between works: the
+old page and service never use the new objects, and the new page falls back to `post` while the service is the old one.

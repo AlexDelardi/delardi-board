@@ -5,7 +5,9 @@
    - refusalAbout(): the piece that refusal is about, while posting the sale as it stands would be refused again;
    - renderFrozen(main): the review of a sale whose outcome is not known; outcomeBox(a): its panel, #post-outcome;
    - outcomeInView(): brings a panel not seen before into view (both stand across the top of the screen);
-   - checkBand() over Tickets (#check-band), caseBand() and lostLine() over the sale (#case-band, #oc-lost);
+   - askBox(a): the panel of a sale sent under a reference while the till asks the server about it (attempt.js);
+   - checkBand() over Tickets (#check-band), caseBand() and lostLine() over the sale (#case-band, #oc-lost, and #oc-settled:
+     what became of a frozen sale that left the screen);
    - compareTable(subj, doc): a ticket beside the sale; summaryLine(a): what a check found, for the hand-off's question;
    - redrawOutcome(): draws again whichever of them is on screen. It finds them by those ids, the box inside #screen-review.
    ========================================================================= */
@@ -134,6 +136,42 @@ Object.assign(RU, {
   "Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.":
     "Ещё одна продажа, отклонённая при окончании сеанса, по-прежнему сохранена в этой вкладке. Она вернётся при входе, когда на экране нет другой продажи.",
   "This account cannot read suspended sales.": "Эта учётная запись не может открывать отложенные продажи.",
+  // step B: the till asks the server by itself (attempt.js)
+  "Checking whether the sale was posted…": "Проверяем, проведена ли продажа…",
+  "The sale stays frozen until the answer comes. Do not enter it again and do not close this page.":
+    "Продажа заморожена, пока не придёт ответ. Не вводите её снова и не закрывайте страницу.",
+  "It is not known yet whether this sale was posted.": "Пока неизвестно, проведена ли эта продажа.",
+  "The till asks again by itself in a few seconds. Do not enter the sale again.": "Через несколько секунд касса спросит ещё раз сама. Не вводите продажу снова.",
+  "The till asks again when the connection returns, or press Check again. Do not enter the sale again.":
+    "Касса спросит ещё раз, когда появится связь, или нажмите «Проверить ещё раз». Не вводите продажу снова.",
+  "Check again": "Проверить ещё раз",
+  "The server is still working on this sale.": "Сервер ещё обрабатывает эту продажу.",
+  "The till could not reach the server.": "Касса не смогла связаться с сервером.",
+  "The server could not say whether the sale was posted ({n}).": "Сервер не смог ответить, проведена ли продажа ({n}).",
+  "The server's answer could not be read.": "Ответ сервера не удалось прочитать.",
+  "The server found a ticket with another total or mode, so the till does not take it for this sale.":
+    "Сервер нашёл чек с другой суммой или в другом режиме, поэтому касса не принимает его за эту продажу.",
+  "Your account cannot check this sale. Someone who can make sales or manage the till has to sign in here.":
+    "Ваша учётная запись не может проверить эту продажу. Здесь должен войти сотрудник, который может проводить продажи или управлять кассой.",
+  "The sale was not posted, but this tab could not keep it for {name}, so it stays here.":
+    "Продажа не проведена, но вкладка не смогла сохранить её для сотрудника {name}, поэтому она остаётся здесь.",
+  "Someone with Manage the till can look in Tickets or hand this sale off.": "Сотрудник с правом управления кассой может посмотреть Чеки или передать эту продажу.",
+  "The session had ended when the sale was sent.": "Сеанс закончился до отправки продажи.",
+  "The server did not accept the sale from this account.": "Сервер не принял продажу от этой учётной записи.",
+  "Checked: this sale was not posted. You can post it again.": "Проверено: эта продажа не проведена. Её можно провести снова.",
+  "This attempt was closed as not posted. Post the sale again.": "Эта попытка закрыта: продажа не проведена. Проведите продажу снова.",
+  "This posting reference belongs to another sale.": "Этот номер отправки относится к другой продаже.",
+  "The frozen sale was posted by the person who sent it: {name}.": "Замороженная продажа проведена. Её отправил(а) {name}.",
+  "The sale was posted as {no} and has been voided since. It is not put back.": "Продажа была проведена, чек {no}, а потом аннулирована. На экран она не возвращается.",
+  "The sale was posted as {no}, and that test ticket has been cleared since. It is not put back.": "Продажа была проведена, чек {no}, а потом этот тестовый чек удалён. На экран она не возвращается.",
+  "Checked: the sale sent by {name} was not posted. It is kept in this tab and comes back when {name} signs in here.":
+    "Проверено: продажа не проведена. Её отправил(а) {name}. Она сохранена в этой вкладке и вернётся, когда {name} войдёт здесь.",
+  "Checked: the sale sent by {name} was not posted. It is kept in this tab and comes back when {name} signs in here while the till is in {mode}.":
+    "Проверено: продажа не проведена. Её отправил(а) {name}. Она сохранена в этой вкладке и вернётся, когда {name} войдёт здесь, а касса будет в режиме «{mode}».",
+  "Checked: this sale was not posted. It is kept in this tab. When the till is in {mode} again, reload the page and it comes back.":
+    "Проверено: эта продажа не проведена. Она сохранена в этой вкладке. Когда касса снова будет в режиме «{mode}», обновите страницу, и продажа вернётся.",
+  "The sale was posted: {no}.": "Продажа проведена: {no}.",
+  "The sale was not posted. It is back under New sale.": "Продажа не проведена. Она снова открыта во вкладке «Новая продажа».",
   "A sale kept in this tab could not be read. If a sale was being sent, check Tickets before entering it again.":
     "Продажу, сохранённую в этой вкладке, не удалось прочитать. Если продажа отправлялась, проверьте Чеки, прежде чем вводить её снова.",
 });
@@ -154,6 +192,8 @@ const WHY = {
   unreadable: "The answer could not be read.",
   mismatch: "The answer did not match this sale.",
   reloaded: "The page was reloaded or locked while the sale was being sent.",
+  session: "The session had ended when the sale was sent.",
+  forbidden: "The server did not accept the sale from this account.",
 };
 const whyText = (a) => (WHY[a.why] ? tr(WHY[a.why], { n: a.status || "" }) : "");
 
@@ -196,7 +236,7 @@ function refusalBox() {
     { id: "post-outcome", class: "refused", kids: [
       p && p.kind === "stock" ? el("p", { class: "oc-next", text: tr("Go back to the sale and remove this piece.") }) : null,
       el("p", { class: "oc-still", text: tr("Still on the sale: {what}.", { what: [client === "—" ? null : client, pl(s.lines.length, "piece")].filter(Boolean).join(", ") }) }),
-      p || r.stored === false ? null : el("p", { class: "small", text: tr("The sale can be changed and posted again.") })] });
+      p || r.stored === false || r.checked ? null : el("p", { class: "small", text: tr("The sale can be changed and posted again.") })] });
 }
 // A panel not seen before is brought into view: on a phone Post stands far below it. The control that was pressed is gone,
 // so the keyboard goes to the panel. Drawn again (a payment added, a check that ends), nothing moves; the frozen review is
@@ -216,6 +256,11 @@ function outcomeInView(always) {
 // the client only with the Clients right). Anyone else: one line, and no sale can start.
 function renderFrozen(main) {
   const a = S.attempt, mine = ownsAttempt(a);
+  if (!mine && !S.rights.manage && hasRef(a)) {      // the till settles it for whoever is signed in; nothing of the sale is shown
+    main.append(screenBox("screen-review", true, outcomeBox(a)));
+    outcomeInView(true);
+    return;
+  }
   if (!mine && !S.rights.manage) {
     main.append(screenBox("screen-review", true,
       el("div", { class: "frame", id: "unknown-notice", role: "status" },
@@ -242,7 +287,9 @@ function outcomeBox(a) {
       el("p", { text: tr("Sending the sale… Do not post it again and do not close this page.") }));
   }
   const mine = ownsAttempt(a), live = a.mode === "live", sameMode = S.mode === a.mode;
+  if (hasRef(a) && !(askStuck(a) && (mine || S.rights.manage))) return askBox(a);
   const kids = [
+    hasRef(a) ? el("p", { class: "oc-note", id: "oc-asked", text: askNoText(a) }) : null,
     el("p", { class: "small oc-why", text: [whyText(a), tr("Sent by {name}, {when}.", { name: who(a.account) || "—", when: ocStamp(a.at) })].filter(Boolean).join(" ") }),
     draftLine(a),
     sameMode && live ? checkLine(a) : null];
@@ -259,8 +306,70 @@ function outcomeBox(a) {
     if (!live && S.rights.manage) acts.push(ocBtn("oc-discard", tr("Discard this test sale"), discardTest));
   }
   if (S.rights.manage && (!sameMode || (live && checkFinished(a)))) acts.push(ocBtn("oc-handoff", tr("Hand off unresolved sale"), handOff));
+  if (hasRef(a)) acts.push(askAgainBtn());
   if (acts.length) kids.push(el("div", { class: "oc-acts" }, acts));
   return errorPanel(tr("Sale status unknown."), tr("Do not post it again until Tickets has been checked."), { id: "post-outcome", class: "unknown", kids });
+}
+/* ------------------------------------ the till asks the server (attempt.js) */
+const ASK_NO = {
+  running: "The server is still working on this sale.",
+  connection: "The till could not reach the server.",
+  server: "The server could not say whether the sale was posted ({n}).",
+  unreadable: "The server's answer could not be read.",
+  mismatch: "The server found a ticket with another total or mode, so the till does not take it for this sale.",
+  right: "Your account cannot check this sale. Someone who can make sales or manage the till has to sign in here.",
+  keep: "The sale was not posted, but this tab could not keep it for {name}, so it stays here.",
+};
+const askNoText = (a) => (S.ask && ASK_NO[S.ask.no] ? tr(ASK_NO[S.ask.no], { n: S.ask.status || "", name: who(a.account) || "—" }) : "");
+const askAgainBtn = () => ocBtn("oc-ask", tr("Check again"), () => askPosted(), askStuck(S.attempt) ? "" : "primary big");
+// While the till asks: on card, no error, until a question has gone without an answer; then it says honestly that it does
+// not know yet, why, and when it asks again. Nothing of the sale itself is in it: anyone signed in may see it.
+function askBox(a) {
+  const q = S.ask && S.ask.id === a.id ? S.ask : { state: "asking", no: null };
+  const sent = [whyText(a), tr("Sent by {name}, {when}.", { name: who(a.account) || "—", when: ocStamp(a.at) })].filter(Boolean).join(" ");
+  if (!q.no) {
+    return el("div", { class: "sending asking", id: "post-outcome", role: "status", "aria-live": "polite" },
+      el("p", { class: "err-h", text: tr("Checking whether the sale was posted…") }),
+      el("p", { text: tr("The sale stays frozen until the answer comes. Do not enter it again and do not close this page.") }),
+      el("p", { class: "small oc-why", text: sent }));
+  }
+  const line = q.state === "asking" ? "Checking whether the sale was posted…" : q.state === "waiting" ? "The till asks again by itself in a few seconds. Do not enter the sale again."
+    : q.no === "right" || q.no === "keep" ? null : "The till asks again when the connection returns, or press Check again. Do not enter the sale again.";
+  return errorPanel(tr(q.no === "keep" ? "Not posted. No payment was recorded." : "It is not known yet whether this sale was posted."), askNoText(a), { id: "post-outcome", class: "unknown asking", kids: [
+    line ? el("p", { class: "oc-next", id: "oc-asks", text: tr(line) }) : null,
+    askStuck(a) ? el("p", { class: "oc-next", id: "oc-manager", text: tr("Someone with Manage the till can look in Tickets or hand this sale off.") }) : null,
+    el("p", { class: "small oc-why", text: sent }),
+    q.state === "asking" || q.no === "right" ? null : el("div", { class: "oc-acts" }, askAgainBtn())] });
+}
+// The panel drawn again after a question or an answer; the keyboard stays in it when it was there.
+function redrawAsk() {
+  const box = $("#post-outcome"), held = !!box && box.contains(document.activeElement);
+  redrawOutcome();
+  if (!held) return;
+  const to = $("#oc-ask") || $("#post-outcome");
+  if (!to) return;
+  if (to.id !== "oc-ask") to.tabIndex = -1;
+  to.focus({ preventScroll: true });
+}
+// What became of a frozen sale that left the screen (attempt.js settled): one sentence each.
+function settledText(n) {
+  const v = { name: who(n.name) || "—", no: n.no || "", mode: n.mode ? modeName(n.mode) : "" };
+  return n.say === "other" ? tr("The frozen sale was posted by the person who sent it: {name}.", v)
+    : n.say === "posted" ? tr("The sale was posted: {no}.", v)
+    : n.say === "back" ? tr("The sale was not posted. It is back under New sale.")
+    : n.say === "nokeep" ? tr("This tab cannot keep the latest changes to this sale. Do not reload or close the page before the sale is posted or suspended.")
+    : n.say === "noroom" ? tr("A sale that was not posted is kept in this tab, but it cannot be put back now: the browser has no room for it. Reload the page to try again.")
+    : n.say === "void" ? tr("The sale was posted as {no} and has been voided since. It is not put back.", v)
+    : n.say === "cleared" ? tr("The sale was posted as {no}, and that test ticket has been cleared since. It is not put back.", v)
+    : n.mode && n.own ? tr("Checked: this sale was not posted. It is kept in this tab. When the till is in {mode} again, reload the page and it comes back.", v)
+    : n.mode ? tr("Checked: the sale sent by {name} was not posted. It is kept in this tab and comes back when {name} signs in here while the till is in {mode}.", v)
+    : tr("Checked: the sale sent by {name} was not posted. It is kept in this tab and comes back when {name} signs in here.", v);
+}
+function settledNotes() {
+  if (!S.settled.length) return null;
+  const box = el("div", { class: "notice oc-notice", id: "oc-settled", role: "status" }, S.settled.map((n) => el("p", {}, ...withNo(settledText(n), n.no))),
+    ocBtn("oc-settled-ok", tr("Close"), () => { S.settled = []; box.remove(); }));
+  return box;
 }
 function draftLine(subj) {
   if (!subj.draft_id) return null;
@@ -362,10 +471,12 @@ function checkBand() {
 /* --------------------------------------------- a kept sale that was not read */
 // The line on the till after a kept sale could not be read at boot, until it is closed.
 function lostLine() {
-  if (!S.lostAttempt) return null;
-  return el("div", { class: "notice oc-notice", id: "oc-lost", role: "alert" },
+  const notes = settledNotes();
+  if (!S.lostAttempt) return notes;
+  const lost = el("div", { class: "notice oc-notice", id: "oc-lost", role: "alert" },
     el("p", { text: tr("A sale kept in this tab could not be read. If a sale was being sent, check Tickets before entering it again.") }),
     ocBtn("oc-lost-ok", tr("Close"), () => { S.lostAttempt = false; const n = $("#oc-lost"); if (n) n.remove(); }));
+  return notes ? el("div", {}, lost, notes) : lost;
 }
 
 /* ------------------------------------------------------------- open cases */
