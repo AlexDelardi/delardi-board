@@ -237,5 +237,14 @@ module.exports = async (run, browser) => {
     check("sort: with the column back its heading shows the same order", (await page.getAttribute('table.clients th:has([data-sort="abc"])', "aria-sort")) === "ascending");
     check("sort: no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
+    // the cards of a phone and of an iPad held upright have no headings at all
+    for (const [w, h] of [[390, 844], [768, 1024], [834, 1112], [1024, 1366]]) {
+      const t = await setup(browser, { width: w, height: h }, { touch: true }); await settled(t.page);
+      const r = await t.page.evaluate(() => { if (isPhone()) openNav("filters");
+        return { heads: [...document.querySelectorAll("table.clients thead th")].filter((n) => n.getClientRects().length).length, sort: [...document.querySelectorAll((isPhone() ? "#nav" : "#toolbar") + ' select[data-key="sort"] option')].map((o) => o.value) }; });
+      const lack = Object.keys(COLS).flatMap((c) => [c + ".asc", c + ".desc"]).filter((k) => !r.sort.includes(k));
+      check("sort: no headings at " + w + " upright, so all four columns are offered both ways", r.heads === 0 && !lack.length, r.heads + " " + lack.join());
+      await t.ctx.close();
+    }
   });
 };

@@ -420,6 +420,11 @@ function handle(body) {
     else { c.client_owner = c.assigned_owner = body.owner; c.assigned_by = actor; }
     return [200, card(body.id)];
   }
+  if (a === "set_contact") {
+    if (!editor) return [403, { error: "Your account can view client records but not change them." }];
+    Object.assign(find(body.id), { do_not_contact: !!body.do_not_contact, contact_note: body.contact_note || null, referred_by: body.referred_by || null });
+    return [200, card(body.id)];
+  }
   // v13: the export right is its own. The tester holds it; the rep who can edit
   // does not, which is how two of the floor reps stand on the real system.
   const canExport = body.token === TOKEN;
