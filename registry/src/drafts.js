@@ -102,16 +102,17 @@ const draftTotal = (d) => d.lines.reduce((t, l) => t + (lineNet(l) || 0), 0);
 function draftSummary(d) {
   const stamp = isNaN(new Date(d.created_at)) ? "" : fmtDate(d.created_at) + " " + fmtTime(d.created_at);
   return [
-    el("div", { class: "draft-t" }, el("b", { text: tr("Suspended sale #{n}", { n: d.draft_id }) }),
-      el("span", { class: "small draft-who", text: " · " + tr("Suspended by {who}, {when}", { who: who(d.created_by), when: stamp }) })),
+    el("div", { class: "draft-t" }, el("h4", { text: tr("Suspended sale #{n}", { n: d.draft_id }) }),
+      el("span", { class: "small draft-who", text: tr("Suspended by {who}, {when}", { who: who(d.created_by), when: stamp }) })),
     el("div", { class: "draft-m" },
       el("span", { class: "draft-client", text: tr("Client: {c}", { c: draftClient(d) }) }),
-      el("span", { class: "draft-n", text: pl(d.lines.length, "piece") }),
-      el("b", { class: "draft-total money", text: tr("Total {x} so'm", { x: fmtUZS(draftTotal(d)) }) })),
+      el("span", { class: "draft-s", text: d.seller ? tr("Seller: {s}", { s: d.seller }) : tr("no seller yet") })),
     el("ul", { class: "draft-lines" }, d.lines.map((l) => el("li", {},
-      el("span", {}, [l.brand, l.model_name].filter(Boolean).join(" · ") + " · " + l.serial),
+      el("span", { class: "draft-piece" }, el("span", { class: "item", text: l.model_name || l.brand || l.serial }),
+        el("span", { class: "small", text: [l.model_name ? l.brand : null, l.model_name || l.brand ? l.serial : null].filter(Boolean).join(" · ") })),
       el("span", { class: "money", text: l.price_uzs ? fmtUZS(lineNet(l)) : tr("no price") })))),
-    el("div", { class: "draft-s small", text: d.seller ? tr("Seller: {s}", { s: d.seller }) : tr("no seller yet") }),
+    el("div", { class: "draft-sum" }, el("span", { class: "draft-n", text: pl(d.lines.length, "piece") }),
+      el("b", { class: "draft-total money", text: tr("Total {x} so'm", { x: fmtUZS(draftTotal(d)) }) })),
   ];
 }
 function draftToSale(d) {
