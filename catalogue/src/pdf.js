@@ -19,7 +19,7 @@ const PDF_PT = { w: 595, h: 842 };              // A4 upright, in points: the pa
 const PDF_PX = { w: 1240, h: 1754 };            // the same page at about 150 dots to the inch
 const PDF_INK = "#001A4A", PDF_SLATE = "#5B6478", PDF_MIST = "#D3DCE9", PDF_CARD = "#EEF1F7";
 
-// The page's own pictures (the wordmark, the monogram, the brand logos): data URLs and files beside the page,
+// The page's own pictures (the wordmark, the brand logos): data URLs and files beside the page,
 // so drawing them never closes the canvas to reading. One that did not load is asked for again next time.
 const PDF_OWN = {};
 function pdfOwn(src) {
@@ -47,7 +47,7 @@ async function pdfPhoto(url, signal) {
   if (!data) return null;
   return new Promise((done) => { const img = new Image(); img.onload = () => done(img.naturalWidth ? img : null); img.onerror = () => done(null); img.src = data; });
 }
-// Every photo fetched, or given up on after a few seconds: a slow or missing one gives way to the monogram.
+// Every photo fetched, or given up on after a few seconds: a slow or missing one gives way to words.
 // `pics` (address → picture, or null) is the panel's: typing a name must not fetch the photos again.
 async function pdfPhotos(urls, pics, signal, limit = 6000) {
   const need = [...new Set(urls)].filter((u) => !pics.has(u));
@@ -157,15 +157,17 @@ function pdfLayout(c, good, opts, art) {
     const H = Math.max(BOX, th) + 16;
     const pic = art.pics.get(art.urlOf(L)) || null;
     if (pic) photos++;
+    // no photo, or one that did not come: the words the page uses for it, on the card tint
+    const none = wrap(tr("Photo coming soon"), sans(8), BOX - 12, 3);
+    if (!pic) say(none.join(" "));
     blocks.push({ h: H, draw: (ctx, y, plain) => {
       const py = y + (H - BOX) / 2, shown = plain ? null : pic;
       if (shown) {
         const k = Math.min(BOX / shown.width, BOX / shown.height), pw = shown.width * k, ph = shown.height * k;
         ctx.drawImage(shown, X0 + (BOX - pw) / 2, py + (BOX - ph) / 2, pw, ph);
       } else {
-        // no photo, or one that did not come: the monogram on the card tint
         ctx.fillStyle = PDF_CARD; ctx.fillRect(X0, py, BOX, BOX);
-        if (art.mono) { const mh = 26 * art.mono.naturalHeight / art.mono.naturalWidth; ctx.globalAlpha = 0.3; ctx.drawImage(art.mono, X0 + (BOX - 26) / 2, py + (BOX - mh) / 2, 26, mh); ctx.globalAlpha = 1; }
+        none.forEach((s, j) => T(ctx, s, X0 + BOX / 2, base(py + (BOX - none.length * 11) / 2 + j * 11, 11, 8), sans(8), PDF_SLATE, "center"));
       }
       let ty = y + (H - th) / 2;
       for (const r of rows) { T(ctx, r.s, x, base(ty, r.lh, r.size), r.font, r.color, "left", r.sp); ty += r.lh; }
@@ -230,7 +232,7 @@ function pdfLayout(c, good, opts, art) {
   };
   if (S.session && S.session.name) fine(tr("Prepared by {who}", { who: S.session.name }), 9, 400, PDF_INK);
   if (opts.prices) fine(tr(disc ? "Prices and the discount are indicative only and are confirmed at the boutique." : "Prices are indicative only and are confirmed at the boutique."), 9, 600, PDF_INK);
-  if (opts.prices) fine(tr("Prices in UZS, VAT included, as on {date}. Pieces are single items and may be sold in the meantime.", { date: today() }), 8, 400, PDF_SLATE);
+  if (opts.prices) fine(tr("Prices in so'm, VAT included, as on {date}. Pieces are single items and may be sold in the meantime.", { date: today() }), 8, 400, PDF_SLATE);
   if (good.some((L) => L.state === "order")) fine(tr("Items marked To order are made to order and are not in the boutique."), 8, 600, PDF_INK);
   const smallH = small.length ? 8 + small.reduce((a, l) => a + l.lh + (l.gap || 0), 0) : 0;
   if (logosH || smallH) blocks.push({ h: 18 + logosH + smallH, draw: (ctx, y, plain) => {
@@ -323,7 +325,7 @@ async function pdfSheet(lines, opts, env) {
   // the small photo is plenty for its 78-point box, and comes quicker over the boutique's Wi-Fi
   const urlOf = (L) => L.photo || L.photoBig || null;
   const brands = [...new Set(good.map((L) => L.brand))];
-  const [mark, mono, logos] = await Promise.all([pdfOwn(WORDMARK_NAVY), pdfOwn(MONO_NAVY), Promise.all(brands.map((b) => pdfOwn(brandLogo(b)))),
+  const [mark, logos] = await Promise.all([pdfOwn(WORDMARK_NAVY), Promise.all(brands.map((b) => pdfOwn(brandLogo(b)))),
     pdfPhotos(good.map(urlOf).filter(Boolean), pics, signal)]);
   live();
   let cv = pdfCanvas();
@@ -334,13 +336,13 @@ async function pdfSheet(lines, opts, env) {
   try {
     const c = cv.getContext("2d");
     if (!c) throw new Error("This browser cannot draw the sheet.");
-    plan = pdfLayout(c, good, opts, { mark, mono, logos, pics, urlOf });
+    plan = pdfLayout(c, good, opts, { mark, logos, pics, urlOf });
     for (let i = 0; i < plan.pages; i++) {
       let jpeg;
       try { plan.draw(cv.getContext("2d"), i, false); jpeg = await pdfJpeg(cv); }
       catch (e) {
-        // Should a picture close the canvas to reading after all, the page is drawn again on a fresh canvas with
-        // monograms and brand names only, rather than no file at all.
+        // Should a picture close the canvas to reading after all, the page is drawn again on a fresh canvas without
+        // photos and logos, rather than no file at all.
         free(); cv = pdfCanvas(); plain = true;
         plan.draw(cv.getContext("2d"), i, true); jpeg = await pdfJpeg(cv);
       }

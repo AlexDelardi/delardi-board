@@ -1,0 +1,21 @@
+/* ----------------------------------------------------------------- on paper */
+/* A page printed from the browser (A4, the margins of @page in selection.css). The kit takes out the bar, the buttons and
+   what lies over the page (ui/kit.css, the v4 look); here the Catalogue's own controls, and its photos at a paper size.
+   The client's sheet is not this: it prints alone (selection.css). */
+@media print {
+  #app.gated, #net, .top, .bigsearch, .listbar .search, .scope-tools, .pick, .seg, .linkbtn, .g-thumbs, .mp-back, .sel-actions, .sel-disc, .reports-link { display: none !important; }
+  main { padding: 0; }
+  .crumbs { margin: 0; }
+  /* what the list is narrowed to stays, as words in a box; no navy fill */
+  .chip[aria-pressed="true"] { background: var(--white); color: var(--navy); }
+  .chip .x { display: none; }
+  .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; }
+  .card-wrap, .tile, .rel, .rep, .sel-row, .buyer, .fact, .spec { break-inside: avoid; }
+  .card { padding: 12px 0; }
+  .card .ph { margin: 0 8px; }
+  .card .nm { font-size: 17px; }
+  .section-h, .group-h { break-after: avoid; }
+  .mp-top { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 24px; }
+  .mp-gallery, .mp-photo, .sel-total { position: static; }
+  .rels { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

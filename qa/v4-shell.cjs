@@ -9,7 +9,7 @@
 //   Compared with qa/v4-known.json: the content (boxScroll, spill, mixedFrame, targets, textSize). A finding that is not
 //     listed fails, and so does a listed control that got smaller; in a full run an entry that no longer occurs fails too.
 //     Once a tool is "done" there (or V4_STEP names its step or a later one) its list must be empty, its exceptions end,
-//     and contrast and rowHeight run on it as well.
+//     and contrast, rowHeight and the tool's own assertions (V4.TOOL_SETS, in the states that name them) run on it as well.
 // After the sweep the suite proves on changed copies that it can fail.
 // Run from anywhere:  node qa/v4-shell.cjs                 everything (qa/run-all.sh runs this)
 //                     node qa/v4-shell.cjs --fast          the 8 main sizes (or V4_FAST=1); stale entries are not checked
@@ -74,6 +74,7 @@ function report(views, ctx, r) {
       if (!VERBOSE && s.first.length > 6) console.log('       … and ' + (s.first.length - 6) + ' more');
     }
   }
+  r.unrun.forEach(x => console.log('FAIL ' + x + ': the tool is on v4, and no state in qa/lib/v4tools.cjs runs this assertion of its set'));
   r.stale.slice(0, VERBOSE ? 1e9 : 20).forEach(s => console.log('FAIL stale ' + s.tool + ': ' + s.id + ' — ' + s.why));
   if (!VERBOSE && r.stale.length > 20) console.log('FAIL stale: … and ' + (r.stale.length - 20) + ' more');
   r.lapsed.forEach(p => console.log('FAIL ' + (p.task === 'open' ? 'open question' : 'pending until ' + p.task) + ' ' + p.tool + ' ' + p.check + ': "' + p.why + '" is no longer found. Take the entry out of qa/lib/v4shell.cjs'));
@@ -106,7 +107,7 @@ const PROOF = [
     after: (page) => page.evaluate((s) => { document.querySelector('#kit-menu .kit-p-item[aria-current]').removeAttribute('aria-current'); document.querySelector(s).setAttribute('aria-current', 'page'); }, tool('tasks')) },
   { fault: 'the wordmark of a tool leads elsewhere', tool: 'registry', state: 'tickets', sizes: [[1280, 800]], fails: ['bar'], after: (page) => page.evaluate(() => document.querySelector('.kit-head a.kit-brand').setAttribute('href', './')) },
   { fault: 'the wordmark of Home leads elsewhere', tool: 'home', state: 'tiles', sizes: [[1280, 800]], fails: ['bar'], after: (page) => page.evaluate(() => document.querySelector('.kit-head a.kit-brand').setAttribute('href', '../')) },
-  { fault: 'the wordmark is a link in client view', tool: 'catalogue', state: 'client-list', sizes: [[1280, 800]], fails: ['bar'], transform: swap("brand = kitShellEl('span', 'kit-brand');", "brand = kitShellEl('a', 'kit-brand'); brand.href = '../';") },
+  { fault: 'the wordmark is a link in client view', tool: 'catalogue', state: 'client-start', sizes: [[1280, 800]], fails: ['bar'], transform: swap("brand = kitShellEl('span', 'kit-brand');", "brand = kitShellEl('a', 'kit-brand'); brand.href = '../';") },
   { fault: 'a tab marked current on the page of a piece', tool: 'inventory', state: 'piece', sizes: [[1280, 800]], fails: ['tabs'], after: (page) => page.evaluate(() => document.querySelector('.kit-tab').setAttribute('aria-current', 'page')) },
   { fault: 'a control on the known list drawn smaller', tool: 'registry', state: 'tickets', sizes: [[360, 740], [1280, 800]], fails: ['targets'], transform: css('a.tk-no{display:inline-block!important;width:9px!important;height:9px!important;min-height:0!important;padding:0!important;overflow:hidden;text-overflow:ellipsis}') },
   { fault: 'a tab with a short word drawn 20 px wide', tool: 'performance', state: 'my', sizes: [[1280, 800]], fails: ['tabs'], transform: css('#tab-year{width:20px!important;min-width:0!important;overflow:hidden;text-overflow:ellipsis}') },
@@ -115,7 +116,24 @@ const PROOF = [
   { fault: 'the bar taken out', tool: 'crm', state: 'clients', sizes: [[1280, 800]], fails: ['bar', 'keyboard'], says: 'no bar', after: (page) => page.evaluate(() => document.querySelector('header.kit-head').remove()) },
   { fault: 'an extra button in the bar', tool: 'tasks', state: 'my', sizes: [[360, 740], [1280, 800]], fails: ['bar'],
     transform: swap("part(lock, 'lock');", "part(lock, 'lock'); part(kitShellEl('button', 'kit-hbtn', 'Extra'), 'extra');") },
-  { fault: 'a fourth button beside the three the Catalogue may keep', tool: 'catalogue', state: 'brands', sizes: [[1280, 800]], fails: ['bar'], transform: swap('clientButton(), amountsButton()]', 'clientButton(), amountsButton(), amountsButton()]') },
+  { fault: 'a button of its own in the bar of a tool on v4', tool: 'catalogue', state: 'brands', sizes: [[1280, 800]], fails: ['bar'], transform: swap('menuSwitches: () => [{ label: tr("With a client")', 'switches: () => [amountsButton()], menuSwitches: () => [{ label: tr("With a client")') },
+  { fault: 'a second button beside the one the CRM may keep', tool: 'crm', state: 'clients', sizes: [[1280, 800]], fails: ['bar'], transform: swap('switches: () => (on ? [discreetBtn("kit-hbtn")] : [])', 'switches: () => (on ? [discreetBtn("kit-hbtn"), discreetBtn("kit-hbtn")] : [])') },
+  { fault: 'the menu of the Catalogue has lost "With a client"', tool: 'catalogue', state: 'menu', sizes: [[390, 844], [1280, 800]], fails: ['menu'], transform: swap('menuSwitches: () => [{ label: tr("With a client"), nodes: [selectionMenuLink(), clientMenuButton(), amountsButton()] }]', 'menuSwitches: () => []') },
+  // the tools on v4: the look, and their own assertions
+  { fault: 'one frame drawn white on white', tool: 'catalogue', state: 'model', sizes: [[390, 844], [1280, 800]], fails: ['contrast'], transform: css('main .frame:first-of-type{border-left-color:#fff!important;border-right-color:#fff!important}') },
+  { fault: 'every row of the pieces white', tool: 'inventory', state: 'pieces', sizes: [[390, 844], [1280, 800]], fails: ['contrast'], transform: css('.tbl.pieces tbody tr{background:#fff!important}') },
+  { fault: 'an opened question left white', tool: 'inventory', state: 'review-answer', sizes: [[390, 844], [1280, 800]], fails: ['contrast'], transform: css('.tbl.reviews tbody.open tr{background:#fff!important}') },
+  { fault: 'the rows of Colibri 40 px high', tool: 'inventory', state: 'colibri', sizes: [[1280, 800]], fails: ['rowHeight'], transform: css('.tbl.diffs tbody tr{height:40px!important}.tbl.diffs tbody :is(td,th){padding-top:0!important;padding-bottom:0!important;line-height:14px!important}.tbl.diffs .item,.tbl.diffs .small{line-height:14px!important}') },
+  { fault: 'a side of the photo framed beside the flat facts of a design', tool: 'catalogue', state: 'model', sizes: [[1280, 800]], fails: ['mixedFrame'], transform: css('.mp-top>:first-child{border:1px solid #8FA8CC}') },
+  { fault: 'four columns of cards at 1500 px', tool: 'catalogue', state: 'list', sizes: [[1500, 800]], fails: ['toolSet'], transform: css('@media (min-width:1500px) and (max-width:1849px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))!important}}') },
+  { fault: 'the row above the grid stays while the page scrolls', tool: 'catalogue', state: 'list', sizes: [[1280, 800]], fails: ['toolSet'], transform: css('.listbar{position:sticky;top:56px}') },
+  { fault: 'the number of selected designs gone from the row above the grid', tool: 'catalogue', state: 'list', sizes: [[390, 844]], fails: ['toolSet'], transform: css('.scope-sel{display:none!important}') },
+  { fault: 'a client reads a brand', tool: 'catalogue', state: 'client-model', sizes: [[390, 844]], fails: ['toolSet'], after: (page) => page.evaluate(() => { document.querySelector('.mp-title').append(' Aurelle'); }) },
+  { fault: 'a client hears a reference (the name of a picture)', tool: 'catalogue', state: 'client-selection', sizes: [[1280, 800]], fails: ['toolSet'], after: (page, m) => page.evaluate((ref) => { document.querySelector('.sel-ph').setAttribute('aria-label', 'Zz ' + ref); }, m.MODELS[0].article) },
+  { fault: 'a client reads why a piece is held', tool: 'catalogue', state: 'client-model-held', sizes: [[1280, 800]], fails: ['toolSet'], after: (page) => page.evaluate(() => { document.querySelector('.mp-stock .stock').lastChild.textContent = 'В резерве'; }) },
+  { fault: 'a client reads how many pieces there are', tool: 'catalogue', state: 'client-model', sizes: [[1280, 800]], fails: ['toolSet'], after: (page) => page.evaluate(() => { document.querySelector('.mp-stock').append('2 в наличии'); }) },
+  { fault: 'on a phone the price of a piece stands before its state', tool: 'inventory', state: 'pieces', sizes: [[390, 844]], fails: ['toolSet'], transform: css('.tbl.pieces tr.prow{flex-direction:row-reverse}') },
+  { fault: 'three-line rows still at 721 px', tool: 'inventory', state: 'pieces', sizes: [[721, 1024]], fails: ['toolSet'], transform: css('.tbl.pieces thead{display:none}') },
   { fault: 'control: the tab row as it is (nothing pending)', tool: 'tasks', state: 'my', sizes: [[360, 740], [1024, 768]], fails: [], nothingPending: true },
   { fault: 'a tab row that swipes sideways (nothing pending)', tool: 'tasks', state: 'my', sizes: [[360, 740], [1024, 768]], fails: ['tabs'], nothingPending: true,
     transform: css('.kit-tabs{flex-wrap:nowrap!important;overflow-x:auto!important}') },
@@ -162,12 +180,20 @@ async function proof(browser, ctx) {
   say(done.stale.length === 1 && content(done) > 0, 'a tool marked done with a list that is not empty', 'fails');
   const gone = judged(ids, { full: true, pending: [{ tool: 'access', check: 'bar', match: /never/, why: 'x', task: '6.x' }] });
   say(gone.lapsed.length === 1, 'a pending fault that no longer occurs', 'fails until its entry is taken out');
-  // the pending and found entries cover what was seen and no more: the same words at another size, language or box fail
-  const alone = (tool, st, w, lang, check, selector, detail) => L.judge([{ tool, state: st, lang, w, h: 800, checks: { [check]: [{ check, selector, detail }] } }], ctx, {}).stats[tool][check].failed;
+  // the pending and found entries cover what was seen and no more: the same words at another size, language or box fail.
+  // The lists are empty today, so two entries are made up for it, on tools that wait for their step.
+  const waiting = [
+    { tool: 'crm', check: 'keyboard', match: /Tab order 0,,1,2,3,4;/, sizes: (w) => w === 600, at: 'clients S/ru', full: true, task: 'V4a', why: 'zz one stop too many' },
+    { tool: 'registry', check: 'pageScroll', match: /page is (\d+) px wide/, max: 725, sizes: (w) => w >= 600 && w <= 721, at: 'tickets S', full: true, task: 'V3', why: 'zz a wide table' }];
+  const alone = (tool, st, w, lang, check, selector, detail) => L.judge([{ tool, state: st, lang, w, h: 800, checks: { [check]: [{ check, selector, detail }] } }], ctx, { pending: waiting }).stats[tool][check].failed;
   const stop = 'Tab order 0,,1,2,3,4; expected 0,1,2,3,4,5', wide = (px) => 'page is ' + px + ' px wide in a 600 px window';
-  say(!alone('catalogue', 'start', 600, 'ru', 'keyboard', 'bar', stop) && [['start', 1280, 'ru', stop], ['start', 600, 'en', stop], ['brands', 600, 'ru', stop], ['start', 600, 'ru', 'Tab order 1,0,2; expected 0,1,2']].every(([st, w, l, d]) => alone('catalogue', st, w, l, 'keyboard', 'bar', d)),
+  say(!alone('crm', 'clients', 600, 'ru', 'keyboard', 'bar', stop) && [['clients', 1280, 'ru', stop], ['clients', 600, 'en', stop], ['insights', 600, 'ru', stop], ['clients', 600, 'ru', 'Tab order 1,0,2; expected 0,1,2']].every(([st, w, l, d]) => alone('crm', st, w, l, 'keyboard', 'bar', d)),
     'a found fault at another size, in the other language, in another state, or another fault of the same check', 'fails keyboard');
-  say(!alone('inventory', 'pieces', 600, 'ru', 'pageScroll', 'html', wide(725)) && alone('inventory', 'pieces', 600, 'ru', 'pageScroll', 'html', wide(726)), 'the Inventory page wider than the widest seen', 'fails pageScroll');
+  say(!alone('registry', 'tickets', 600, 'ru', 'pageScroll', 'html', wide(725)) && alone('registry', 'tickets', 600, 'ru', 'pageScroll', 'html', wide(726)), 'a page wider than the widest seen', 'fails pageScroll');
+  // an entry ends with its tool's step, and a tool on v4 has every assertion of its set run by some state
+  const over = L.judge([{ tool: 'crm', state: 'clients', lang: 'ru', w: 600, h: 800, checks: { keyboard: [{ check: 'keyboard', selector: 'bar', detail: stop }] } }], Object.assign({}, ctx, { step: 'V4a' }), { pending: waiting });
+  say(over.stats.crm.keyboard.failed === 1 && over.lapsed.length === 0, 'a found fault still there once the step of its tool is on', 'fails');
+  say(L.unrun('crm', Object.assign({}, ctx, { step: 'V4a' })).length > 0 && !L.unrun('crm', ctx).length && !['catalogue', 'inventory'].flatMap(t => L.unrun(t, ctx)).length, 'a tool on v4 whose own assertions no state runs', 'fails; the Catalogue and Inventory run all of theirs');
   // a signed-out tool that does not hand over: it stays open on its old session, or nothing covers it on the way out
   for (const [fault, transform, says] of [
     ['a signed-out tool that opens with its old session', swap('if (!h) { kitHubCover(); kitHubHome(kitHubNext(tool)); return false; }', 'if (!h) return false;'), /does not go to the home page/],

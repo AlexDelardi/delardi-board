@@ -1,0 +1,21 @@
+/* ===========================================================================
+   On paper (A4). The kit takes out the bar, the tabs, the buttons and what lies
+   over the page (ui/kit.css, the v4 look); here this tool's own controls. The
+   lists stay tables with their heads, whatever the width of the sheet.
+   ========================================================================= */
+@page { size: A4; margin: 12mm; }
+@media print {
+  main { padding: 0; }
+  .train-bar, .ctl, .th-filter, .chips .chip button, .pc-tabs, .df-bar .df-f, .df-allrow, .rv-answers, .imp-pick, .imp-guide:not([open]) { display: none !important; }
+  /* Chromium leaves a button out of a head it repeats on the next sheet, so the heading is only its words; of the arrows
+     the one that says something */
+  .th-sort { display: contents; }
+  .tbl.pieces th:not(.sorted) .arr { display: none; }
+  #screen-pieces > h1.sr-only { position: static; width: auto; height: auto; margin: 0 0 12px; overflow: visible; clip: auto; font: normal 28px/1.25 var(--serif); color: var(--navy-deep); }
+  .chips .chip { min-height: 0; padding: 2px 8px; }
+  /* the answers and the ticks are for the screen */
+  .tbl.reviews :is(.ra, th:nth-child(5), .rv-formrow), table.tbl.diffs .dc, table.tbl.diffs td.da { display: none; }
+  .ed-band { background: var(--white); color: var(--navy); border: 1px solid var(--navy); }
+  .pc-cols { display: flex; }
+  .pc-list li, .ph-grid li, .pc-fact { break-inside: avoid; }
+}

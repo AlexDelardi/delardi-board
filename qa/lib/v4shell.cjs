@@ -14,15 +14,24 @@ const SHELL = ['state', 'signedOut', 'pageErrors', 'pageScroll', 'bar', 'menu', 
 // contrast and rowHeight describe the v4 look (frames, filled heads, tinted 48 px rows), which no tool has before its
 // step: listing them now would only list every table there is. They run on a tool once its step is on, and must be clean.
 const CONTENT = ['boxScroll', 'spill', 'mixedFrame', 'targets', 'textSize'];
-const LOOK = ['contrast', 'rowHeight'];
+// toolSet: the tool's own assertions (V4.TOOL_SETS), in the states that name them (v4tools.cjs `set`).
+const LOOK = ['contrast', 'rowHeight', 'toolSet'];
+const SETS = { registry: ['cashRegistry'], inventory: ['inventory'], crm: ['crm'], catalogue: ['catalogue'], tasks: ['tasks'], performance: ['performance'], home: ['home'],
+  access: ['accessPeople', 'accessDevices', 'accessNotices', 'accessLogins'] };
+// The assertions of a tool that is on v4 and that no state of it runs: each is a failure, so a step cannot pass half-checked.
+const unrun = (tool, ctx) => (!isOn(tool, ctx) ? [] : SETS[tool].flatMap(s => V4.TOOL_SETS[s].assertions.map(a => s + '.' + a.id)).filter(x => !T.TOOLS[tool].states.some(st => (st.set || []).includes(x))));
+async function toolSets(o, exp) {
+  const by = {}, out = [];
+  for (const x of o.state.set || []) { const [s, id] = x.split('.'); (by[s] = by[s] || []).push(id); }
+  for (const [s, only] of Object.entries(by)) out.push(...(await V4.runToolSet(s, o.page, Object.assign({}, exp, T.TOOLS[o.tool.id].setExp(o.state, o.mock)), { step: o.tool.step, only })).findings);
+  return out;
+}
 const SIZE_CLASSES = [['P', 0], ['S', 600], ['T', 721], ['L', 900], ['D', 1100], ['W', 1500]];   // the guideline's 599, 720, 899, 1099 and the wide screens
 const sizeClass = (w) => SIZE_CLASSES.reduce((c, [k, from]) => (w >= from ? k : c), 'P');
 
 // ---- exceptions: what a tool's bar still holds beyond section 5, exactly, until its own step takes it out ----
 // holds: the controls of that part by name (English or Russian), in order. Anything else in the bar still fails.
 const EXCEPTIONS = [
-  { tool: 'catalogue', part: 'switches', ends: 'V2', from: 600, why: 'Selection, Show to a client and Hide amounts',
-    holds: ['^(Selection|Подборка)(: .*)?$', '^(Show to a client|Показать клиенту)$', '^(Hide|Show) amounts$|^(Скрыть|Показать) цены$'] },
   { tool: 'crm', part: 'switches', ends: 'V4a', from: 600, why: 'Hide amounts', holds: ['^(Hide|Show) amounts$|^(Скрыть|Показать) суммы$'] },
   { tool: 'performance', part: 'switches', ends: 'V4b', from: 600, states: ['month', 'year', 'brands', 'incentive', 'menu'], why: 'UZS | USD', holds: ['^UZS$', '^USD$'] },
   { tool: 'home', part: 'rule', ends: 'V5', from: 600, why: 'the rule before the title (section 5: Home shows the wordmark only)' },
@@ -40,13 +49,9 @@ const PENDING = [];
 
 // ---- found by this suite, NOT a fault a task of the slice is there to fix: kept apart and printed loudly. task: the tool's own step that
 // ends it (the entry stops counting once that step is on), or 'open' while it waits for a decision. The same rules hold:
-// exact, and an entry whose fault is gone fails. max: the most the first group of match may say. ----
-const FOUND = [
-  { tool: 'inventory', check: 'pageScroll', match: /page is (\d+) px wide/, max: 725, sizes: (w) => w >= 600 && w <= 721, at: 'pieces,training,colibri,menu S; pieces,menu T/ru; review S/ru', full: true,
-    task: 'V2', why: 'between 600 and 721 px the tables of Pieces, Review, Colibri and Training are wider than the page, so their right side is cut off (the list is rebuilt in V2)' },
-  { tool: 'catalogue', check: 'keyboard', match: /Tab order 0,,1,2,3,4;/, sizes: (w) => w === 600, at: 'start S/ru', full: true,
-    task: 'V2', why: 'in Russian at 600 px the three extra buttons squeeze the name «Каталог» in the bar to no width at all, yet Tab still stops on it (it is cut short to about 665 px); it ends when V2 takes the buttons out' }
-];
+// exact, and an entry whose fault is gone fails. max: the most the first group of match may say. Empty since slice 6.3 (V2). An entry:
+// { tool, check, match, max?, sizes: (w) => ..., at: 'states classes', full?, task: 'V5' | 'open', why }. ----
+const FOUND = [];
 const ended = (p, ctx) => stepNo(p.task) >= 0 && isOn(p.tool, ctx);
 // Does the entry cover this finding of this view?
 function covers(p, v, check, text) {
@@ -119,7 +124,8 @@ function expFor(tool, st, lang, w, ctx) {
   const base = !staff ? st.kind : V4.barList(t.home ? 'home' : 'staff', w);
   // Performance's own screens that show money hold the switch; the others have none (today, and in the menu from V4b)
   const money = tool === 'performance' && EXCEPTIONS.find(x => x.tool === 'performance').states.includes(st.name);
-  const switches = on ? money : w <= 599 && EXCEPTIONS.some(x => x.tool === tool && x.part === 'switches' && (!x.states || x.states.includes(st.name)));
+  // the Catalogue's selection, client view and hide amounts are in the menu at every size, under "With a client"
+  const switches = on ? money || (tool === 'catalogue' && staff) : w <= 599 && EXCEPTIONS.some(x => x.tool === tool && x.part === 'switches' && (!x.states || x.states.includes(st.name)));
   const here = t.menuHere ? t.menuHere.length > 0 : true;
   const kitTabs = t.kitTabs || (tool === 'crm' && on);
   return {
@@ -135,15 +141,18 @@ function expFor(tool, st, lang, w, ctx) {
     currentTab: st.tab === null ? false : st.tab || null,
     currency: !money ? { mode: 'none' } : on ? { mode: 'menu-only' } : { mode: 'where-today', where: w <= 599 ? '#kit-menu' : '.kit-head' },
     lengthen: 'main', spillOuter: true,
-    expect: on && st.kind === 'page' ? { frames: 1, tables: st.tables || 0 } : { frames: 0, tables: 0 }
+    expect: on ? { frames: st.frames !== undefined ? st.frames : st.kind === 'page' ? 1 : 0, tables: st.tables || 0 } : { frames: 0, tables: 0 }
   };
 }
 
 // ---- which checks run in which view ----
 const main = new Set(S.MAIN.map(([w, h]) => w + 'x' + h));
+// The sizes of a state marked `few` (v4tools.cjs): the main ones, both sides of 599 and 720, and the widest.
+const FEW = S.MAIN.concat([599, 600, 720, 1850].map(w => [w, S.height(w)]));
+const sizesOf = (st, sizes) => sizes.filter(([w, h]) => (!st.few || FEW.some(x => x[0] === w && x[1] === h)) && (!st.from || w >= st.from));
 function planFor(tool, st, w, h, ctx) {
   const t = T.TOOLS[tool], kitTabs = t.kitTabs || (tool === 'crm' && isOn(tool, ctx));
-  const content = CONTENT.concat(isOn(tool, ctx) ? LOOK : []), shell = ['pageScroll', 'bar'];
+  const content = CONTENT.concat(isOn(tool, ctx) ? LOOK.filter(c => c !== 'toolSet' || st.set) : []), shell = ['pageScroll', 'bar'];
   if (st.kind === 'menu') return shell.concat(['menu', 'currency'], content, ['keyboard']);
   if (st.kind === 'panel') return shell.concat(content);
   if (st.kind !== 'page') return shell.concat(['currency'], content);
@@ -167,7 +176,7 @@ async function checkView(o, w, h, lang, ctx) {
   for (const name of planFor(tool, st, w, h, ctx)) {
     if (ctx.only && ctx.only.length && !ctx.only.includes(name)) continue;
     let list;
-    try { list = await V4.CHECKS[name](o.page, exp); } catch (e) { list = [{ check: name, selector: '-', detail: 'did not run to the end: ' + e.message.split('\n')[0], broken: true }]; }
+    try { list = name === 'toolSet' ? await toolSets(o, exp) : await V4.CHECKS[name](o.page, exp); } catch (e) { list = [{ check: name, selector: '-', detail: 'did not run to the end: ' + e.message.split('\n')[0], broken: true }]; }
     out[name] = out[name] || [];
     for (const f of list) {
       if (SHELL.includes(name) || f.broken) { add(name, f); continue; }
@@ -201,7 +210,7 @@ async function runJobs(browser, jobs, ctx) {
         let o = null, i = 0;
         try {
           o = await T.open(browser, { tool: j.tool, state: j.state, lang: j.lang, w: sizes[0][0], h: sizes[0][1], transform: j.transform, init: init(j.state) });
-          if (j.after) await j.after(o.page);
+          if (j.after) await j.after(o.page, o.mock);
           for (; i < sizes.length; i++) {
             const [w, h] = sizes[i];
             if (i) await T.resize(o, w, h);
@@ -244,7 +253,7 @@ async function runSignedOut(browser, ctx, opts) {
 }
 function allJobs(sizes, tools) {
   const out = [];
-  for (const [id, t] of Object.entries(T.TOOLS)) if (!tools.length || tools.includes(id)) for (const state of t.states) for (const lang of ['en', 'ru']) out.push({ tool: id, state, lang, sizes });
+  for (const [id, t] of Object.entries(T.TOOLS)) if (!tools.length || tools.includes(id)) for (const state of t.states) for (const lang of ['en', 'ru']) out.push({ tool: id, state, lang, sizes: sizesOf(state, sizes) });
   return out;
 }
 
@@ -341,10 +350,11 @@ function judge(views, ctx, opts) {
     else if (opts.full) for (const id of lists[t]) if (!found[t].has(id)) stale.push({ tool: t, id: id.split('|').join('  '), why: 'no longer occurs: take it out (--update-known)' });
   }
   const lapsed = pend.filter(p => tools.includes(p.tool) && !p.hits && !ended(p, ctx) && (opts.full || (opts.fast && !p.full)));
-  let passes = 0, fails = stale.length + lapsed.length, known = 0;
+  const missing = opts.full || opts.fast ? tools.flatMap(t => unrun(t, ctx)) : [];
+  let passes = 0, fails = stale.length + lapsed.length + missing.length, known = 0;
   for (const t of tools) for (const s of Object.values(stats[t])) { passes += s.views - s.failed; fails += s.failed; }
   for (const t of tools) for (const k of Object.values((ctx.known.tools[t] || {}).known || {})) known += Object.keys(k).length;
-  return { full: !!opts.full, stats, stale, pending: pend, lapsed, passes, fails, known, found };
+  return { full: !!opts.full, stats, stale, unrun: missing, pending: pend, lapsed, passes, fails, known, found };
 }
 
-module.exports = { SHELL, CONTENT, LOOK, SIZE_CLASSES, sizeClass, EXCEPTIONS, PENDING, FOUND, NAMER, keyOf, wordsOf, stepOf, isOn, expFor, planFor, checkView, runJobs, runSignedOut, allJobs, expand, compact, smallest, idsOf, judge, TOOLS: T.TOOLS };
+module.exports = { SHELL, CONTENT, LOOK, SIZE_CLASSES, sizeClass, unrun, EXCEPTIONS, PENDING, FOUND, FEW, NAMER, keyOf, wordsOf, stepOf, isOn, expFor, planFor, checkView, runJobs, runSignedOut, allJobs, expand, compact, smallest, idsOf, judge, TOOLS: T.TOOLS };

@@ -49,7 +49,7 @@ function evaluate(read) {
   const gold = (catalogue.match(/--gold:\s*#([0-9a-f]{6})/i) || [])[1] || 'none';
   const goldRules = [...catalogue.matchAll(/([^{}]*\.brandname[^{}]*)\{[^}]*color:\s*var\(--gold\)/g)]
     .map(m => m[1].trim()).sort();
-  ok(!goldRules.some(s => /\.card \.brandname/.test(s)), 'Brand names do not use gold for text', 'catalogue-brand-gold-text',
+  ok(!goldRules.length, 'Brand names do not use gold for text', 'catalogue-brand-gold-text',
     '--gold (light theme) #' + gold.toUpperCase() + ' is the text colour of ' + goldRules.join(', '),
     'catalogue: brand names are set in --gold #' + gold.toUpperCase() + ' (rules: ' + goldRules.join(', ') + ')');
 

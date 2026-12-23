@@ -218,8 +218,8 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 /* the confirm (ui/confirm.js): Cancel left, the verb right; in the sheet the verb on top, full width, Cancel under it.
    A long verb wraps inside its button. */
 .kit-confirm .kit-dlg-actions .btn { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
-/* the confirm's buttons as the kit's .btn, .btn.primary and .btn.danger, also in a page with its own buttons (the CRM and
-   the Catalogue take this part of the kit only) */
+/* the confirm's buttons as the kit's .btn, .btn.primary and .btn.danger, also in a page with its own buttons (the CRM
+   takes this part of the kit only) */
 .kit-confirm .kit-dlg-actions .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; background: #FFFFFF; color: #082966; border: 1px solid #082966; font: 700 15px/1.2 var(--sans); cursor: pointer; opacity: 1; }
 .kit-confirm .kit-dlg-actions .btn:hover { background: #EEF1F7; }
 .kit-confirm .kit-dlg-actions .btn.primary { background: #082966; color: #FFFFFF; border-color: #082966; }
@@ -264,12 +264,13 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-undo-said { min-height: 60px; padding: 8px 16px; }
 @media (prefers-reduced-motion: reduce) { .kit-undo-rule { transition: none; } }
 @media (max-width: 599px) { .kit-undo { left: 8px; right: 8px; padding-left: 12px; gap: 8px; } }
-/* ---- end of the slice the CRM and the Catalogue take (the bar, the menu, the dialog, the confirm, the changes list, the undo bar) ---- */
+/* ---- end of the slice the CRM and the Catalogue take (the bar, the menu, the dialog, the confirm, the changes list, the undo bar);
+   the Catalogue takes the whole kit since slice 6.3: the words above stay, crm/src/build.py looks for them ---- */
 
 /* ---- the v4 look: frames, tables, the matrix, the sums box (guideline v4, sections 2 and 4) ----
    Off until a page sets class="v4" on <html>, in the tool's own step: every rule starts with :where(.v4), which also adds
    no weight, so a tool's own column widths and paddings keep winning as they do over .tbl above. Written out in full, with
-   the colours as they are, so that the CRM and the Catalogue can take this part alone (ui/README.md, "The v4 look").
+   the colours as they are, so that the CRM can take this part alone (ui/README.md, "The v4 look").
    The folding of a table is ui/fold.js. */
 /* a frame: every area that stands beside another. It is also the box a folding table is measured against (its inner width). */
 :where(.v4) .frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
@@ -302,4 +303,13 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 :where(.v4) .sums dt, :where(.v4) .sums dd { margin: 0; }
 :where(.v4) .sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
 :where(.v4) .sums > .main { color: #001A4A; font-weight: 700; }
+/* on paper (A4; qa/v4-print.cjs): what is read, without the bar, the tabs, the buttons and whatever lies over the page. A
+   table row stays whole, a table repeats its head on every sheet (a browser does it for a drawn thead). A tool adds its own
+   margins and the parts of its own that are controls (css/print.css). */
+@media print {
+  :where(.v4) :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
+  :where(.v4) .kit-top { position: static; }   /* a band in it (Training) is read on paper too */
+  :where(.v4) :is(.tbl tr, .sums) { break-inside: avoid; }
+  :where(.v4) :is(.title, .h2, .phead) { break-after: avoid; }
+}
 /* ---- end of the v4 look ---- */

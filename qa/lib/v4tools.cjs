@@ -56,9 +56,22 @@ const refused = steps(review, async (page, m) => { m.sellBehind('ZZ.00.30001'); 
 // Each state: name; kind (page: a screen with the shell's own checks; panel: something open over the page, only what is
 // inside `scope` is listed; menu; client; signedout; default page); how to reach it (hash, query, local: entries put in
 // localStorage, pass: the mock's person, prep: a change to the mock first, act: steps on the page); tab: the kit tab that must be current
-// (null: none may be); noRight: the tools this person may not open; here: what only this state draws, one selector or
-// several, all of which must be drawn (with the scope, for a panel or the menu) before and after the checks at every size.
+// (null: none may be); noRight: the tools this person may not open; frames, tables: at least this many `.frame` and `.tbl`
+// are drawn once the tool is on v4 (a screen: one frame and no table unless said); few: opened at the main sizes and four
+// more only (v4shell.cjs FEW), for a screen made of parts that another state takes through every size; from: only at this
+// width and wider; here: what only this state draws, one selector or
+// several, all of which must be drawn (with the scope, for a panel or the menu) before and after the checks at every size; set: the tool's own
+// assertions this state shows (v4checks.cjs TOOL_SETS, 'set.assertion'), run once the tool is on v4, with the tool's setExp.
 const menu = (over) => Object.assign({ name: 'menu', kind: 'menu', scope: '#kit-menu', act: steps(click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) }, over || {});
+// A state of inventory/src/qa/states.js by its name, with what this suite adds to it.
+const INVENTORY = require(path.join(ROOT, 'inventory/src/qa/states.js'));
+const inv = (name, more) => { const s = INVENTORY.find(x => x.name === name); if (!s) throw new Error('inventory/src/qa/states.js has no state ' + name); return Object.assign({ few: true }, s, more); };
+// Colibri with more lines than one page holds (100)
+const manyDiffs = (m) => { for (let k = m.diffs.length; k < 130; k++) { const p = m.pieces[k % 30], price = k % 4 > 0;
+  m.diffs.push({ diff_id: 1000 + k, piece_id: p.piece_id, brand: p.brand, serial: 'ZZ-' + String(k).padStart(5, '0'), article: 'ZZ' + k, field: price ? 'price' : 'size', ours: price ? '1000000' : '52', colibri: price ? '2000000' : '53', raised_at: '2026-11-10T10:00:00Z', status: 'open' }); } };
+// the Catalogue: the page of a design picked from the mock, and a selection of the first three
+const design = (pred, colour) => (m) => { const x = m.MODELS.find(pred); if (!x) throw new Error('the mock has no such design'); return '#/model/' + encodeURIComponent(x.model_id) + (colour ? '?v=' + encodeURIComponent(x.model_id + '-' + colour) : ''); };
+const onDesign = (name, pred, more) => Object.assign({ name, few: true, here: 'main .mp-top .mp-info', hash: design(pred), act: wait('.mp-gallery, .mp-photo, .g-strip') }, more);
 const tabbed = (screens) => Object.entries(screens).map(([n, here]) => ({ name: n, here, hash: '#/' + n, tab: '#/' + n }));
 
 const TOOLS = {
@@ -76,18 +89,30 @@ const TOOLS = {
       { name: 'ticket', here: '#screen-ticket .tl-row', hash: '#/ticket/30000000-0000-4000-8000-000000000004', tab: '#/tickets', act: wait('#screen-ticket h1, #screen-ticket .title') },
       { name: 'admin', here: '#screen-admin > *', hash: '#/admin', tab: '#/admin', act: wait('#screen-admin') },
       menu({ here: '#screen-sale #q', hash: '#/sale' })] },
-  inventory: { title: 'Inventory', step: 'V2', kitTabs: true, tabCount: '\\s*\\(\\d+\\)$', pass: 'demo',
+  inventory: { title: 'Inventory', step: 'V2', kitTabs: true, tabCount: '\\s*\\d+$', pass: 'demo',
     api: { 'stock-api': (m, b) => m.handle(b) },
     seed: (m, pass) => ({ session: session('stock_session', m.signIn(pass), ['rights']) }),
     ready: () => typeof S !== 'undefined' && !S.locked && !S.listBusy && S.reviewCount !== null && !!document.querySelector('main > *') && !document.querySelector('main [aria-busy=true]'),
+    setExp: () => ({ inventory: { table: '.tbl.pieces', row: 'tr.prow', name: '.c-piece .item', meta: '.meta.at-rows', state: '.c-state', price: '.c-price' } }),
     states: [
-      { name: 'pieces', here: '#rows tr.prow', hash: '#/pieces', tab: '#/pieces', act: wait('#rows tr.prow') },
-      { name: 'review', here: '#rv-rows tr', hash: '#/review', tab: '#/review', act: wait('#screen-review') },
-      { name: 'colibri', here: '#df-rows tr', hash: '#/colibri', tab: '#/colibri' },
+      { name: 'pieces', here: '#rows tr.prow', set: ['inventory.phoneRowGroups'], frames: 0, tables: 1, hash: '#/pieces', tab: '#/pieces', act: wait('#rows tr.prow') },
+      { name: 'review', here: '#rv-rows tr', frames: 0, tables: 1, hash: '#/review', tab: '#/review', act: wait('#screen-review') },
+      { name: 'colibri', here: '#df-rows tr', frames: 0, tables: 1, hash: '#/colibri', tab: '#/colibri' },
       { name: 'import', here: '#screen-import #imp-guide', hash: '#/import', tab: '#/import' },
       { name: 'piece', here: '#piece-page .pc-body', hash: '#/pieces', tab: null, act: steps(wait('#rows tr.prow'), click('#rows tr.prow'), wait('#piece-page')) },
       { name: 'piece-edit', here: ['#piece-page .pc-body', '#pc-editor-band'], hash: '#/pieces', tab: null, act: steps(wait('#rows tr.prow'), click('#rows tr.prow'), wait('#pc-editor-switch'), click('#pc-editor-switch'), wait('#pc-editor-band')) },
-      { name: 'training', here: ['#train-band', '#rows tr.prow'], hash: '#/pieces', tab: '#/pieces', act: steps(wait('#rows tr.prow'), click('#train-toggle'), wait('#train-band'), wait('#rows tr.prow')) },
+      { name: 'training', here: ['#train-band', '#rows tr.prow'], frames: 0, tables: 1, hash: '#/pieces', tab: '#/pieces', act: steps(wait('#rows tr.prow'), click('#train-toggle'), wait('#train-band'), wait('#rows tr.prow')) },
+      // the pieces list with something open over it
+      inv('pieces-more', { kind: 'panel', scope: '#filters-panel' }),
+      inv('pieces-totals', { kind: 'panel', scope: '.kit-dlg', tables: 1 }),
+      inv('pieces-checklist', { kind: 'panel', scope: '#facet-pop', from: 721 }),   // to 720 px there are no column heads: State is in More filters
+      inv('review-answer', { frames: 0, tables: 1 }),
+      { name: 'colibri-page-2', few: true, here: ['#df-rows tr', '#df-pager'], frames: 0, tables: 1, hash: '#/colibri', tab: '#/colibri', prep: manyDiffs,
+        act: steps(wait('#df-pager'), click('#df-next'), (page) => page.waitForFunction(() => !S.df.busy && /2/.test((document.querySelector('#df-pager .pg-n') || {}).textContent || ''))) },
+      inv('piece-reserve'), inv('piece-arrive'), inv('piece-edit-typed'), inv('piece-no-serial'), inv('piece-sold'), inv('piece-colibri'), inv('piece-origin'),
+      { name: 'import-guide', few: true, here: '#imp-guide[open] #imp-guide-cols', tables: 1, hash: '#/import', tab: '#/import', act: steps(wait('#imp-guide'), click('#imp-guide > summary'), wait('#imp-guide[open] #imp-guide-cols')) },
+      inv('import-new', { tables: 1 }), inv('import-errors', { tables: 1 }), inv('import-refused'), inv('import-waiting', { tables: 1 }),
+      inv('training-piece'),
       menu({ here: '#rows tr.prow', hash: '#/pieces' })] },
   crm: { title: 'CRM', step: 'V4a', kitTabs: false, pass: 'demo', settleMs: 140,   // it sets its pinned heights 120 ms after a resize
     menuHere: ['./', './?view=cockpit', './?view=insights'],
@@ -103,23 +128,37 @@ const TOOLS = {
         wait('#drawer .card-tab[data-tab=' + t + '][aria-selected=true]')) })))
       .concat([menu({ here: '#list-host [data-id]', act: steps(wait('#list-host[aria-busy="false"] [data-id]'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) })]) },
   catalogue: { title: 'Catalogue', step: 'V2', kitTabs: false, pass: '1234',
-    menuHere: ['#/', '#/brands', '#/categories', '#/collections', '#/selection', '#/reports'],
+    menuHere: ['#/', '#/brands', '#/categories', '#/collections', '#/reports'],   // the selection stands under "With a client", with its count
     api: { 'catalogue-api': (m, b) => m.handle(b, []) },
     seed: (m, pass) => ({ local: { cat_session: JSON.stringify(m.signIn(pass)), cat_cart: JSON.stringify(m.MODELS.slice(0, 3).map(x => ({ m: x.model_id, v: null }))) } }),
     ready: () => typeof S !== 'undefined' && !S.locked && !!document.querySelector('main > *') && !document.querySelector('main [aria-busy=true]'),
+    setExp: (st, m) => ({ catalogue: { grid: '.cards', item: '.cards .card', row: '.listbar', search: '#q-list', filters: '#scope-filters', picked: '.scope-sel', client: 'main .client-on',
+      view: st.kind === 'client' ? 'client' : 'staff', selected: 3, secrets: Array.from(new Set(m.MODELS.flatMap(x => [x.brand, x.article].concat(x.brand_raw || [])))).filter(Boolean) } }),
     states: [
-      { name: 'start', here: 'main .cards a.card', hash: '#/' },
-      { name: 'brands', here: 'main a.tile:not(.has-img)', hash: '#/brands' },
-      { name: 'categories', here: 'main a.tile.has-img', hash: '#/categories' },
-      { name: 'collections', here: ['main .chiprow a.chip', 'main a.tile'], hash: '#/collections' },
-      { name: 'list', here: ['main .listbar', 'main a.card'], hash: '#/list', act: wait('main a.card') },
+      { name: 'start', here: 'main .cards a.card', frames: 0, hash: '#/' },
+      { name: 'brands', here: 'main a.tile:not(.cat)', frames: 0, hash: '#/brands' },
+      { name: 'categories', here: 'main a.tile.cat', frames: 0, hash: '#/categories' },
+      { name: 'kinds', few: true, here: 'main a.tile.cat', frames: 0, hash: '#/cat/jewellery' },
+      { name: 'collections', here: ['main .chiprow a.chip', 'main a.tile'], frames: 0, hash: '#/collections' },
+      { name: 'list', here: ['main .listbar', 'main a.card'], set: ['catalogue.columns', 'catalogue.scopeRow'], frames: 0, hash: '#/list', act: wait('main a.card') },
       { name: 'model', here: 'main .mp-top .mp-info', hash: (m) => '#/model/' + encodeURIComponent(m.MODELS[0].model_id), act: wait('.mp-gallery, .mp-photo, .g-strip') },
+      onDesign('model-photos', x => !!x.image_key, { here: ['main .mp-top .mp-info', '.mp-gallery .g-thumbs .g-thumb'] }),
+      onDesign('model-order', x => x.to_order && !x.in_stock && !(x.qty_transit > 0)),
+      onDesign('model-transit', x => !x.in_stock && x.qty_transit > 0),
+      onDesign('model-out', x => !x.in_stock && !(x.qty_transit > 0) && !x.to_order),
+      onDesign('model-held', x => x.model_id === 'HD0002', { prep: (m) => m.setHeld('new') }),
       { name: 'selection', here: 'main .sel-row .nm', hash: '#/selection', act: wait('.sel-row .nm') },
       { name: 'reports', here: 'main .rep', hash: '#/reports', prep: (m) => m.handle({ token: m.signIn('1234').token, action: 'report_create', model_id: m.MODELS[0].model_id, message: 'Zz the size is wrong' }, []), act: wait('.rep, .report, main li, main .row') },
       { name: 'filters', here: ['main a.card', '.sheet .grp .chip .cnt'], kind: 'panel', scope: '.sheet', hash: '#/list', act: steps(wait('main a.card'), async (page) => { await page.click('.listbar .btn:has-text("Filters"), .listbar .btn:has-text("Фильтры")'); }, wait('.sheet .grp .chip .cnt')) },
-      { name: 'client-start', here: ['.kit-head.kit-client', 'main .cards a.card'], kind: 'client', hash: '#/', local: { cat_client: '1' } },
-      { name: 'client-list', here: ['.kit-head.kit-client', 'main a.card'], kind: 'client', hash: '#/list', local: { cat_client: '1' }, act: wait('main a.card') },
-      { name: 'client-model', here: ['.kit-head.kit-client', 'main .mp-top .mp-info'], kind: 'client', hash: (m) => '#/model/' + encodeURIComponent(m.MODELS[0].model_id), local: { cat_client: '1' }, act: wait('.mp-gallery, .mp-photo, .g-strip') },
+      { name: 'sheet', few: true, here: ['main .sel-row .nm', '.sel-sheet #sheet-go:not([disabled])'], kind: 'panel', scope: '.sel-sheet', hash: '#/selection',
+        act: steps(wait('.sel-row .nm'), wait('.sel-actions .btn.primary:not([disabled])'), click('.sel-actions .btn.primary'), wait('.sel-sheet #sheet-go:not([disabled])')) },
+      { name: 'report', few: true, here: ['main .mp-top .mp-info', '.report #rep-msg'], kind: 'panel', scope: '.report', hash: design(() => true), act: steps(wait('#report-btn'), click('#report-btn'), wait('.report #rep-msg')) },
+      { name: 'client-start', here: ['.kit-head.kit-client', 'main .cards .card'], kind: 'client', hash: '#/', local: { cat_client: '1' } },
+      { name: 'client-list', here: ['.kit-head.kit-client', 'main .card'], set: ['catalogue.columns', 'catalogue.scopeRow', 'catalogue.clientView'], kind: 'client', hash: '#/list', local: { cat_client: '1' }, act: wait('main .card') },
+      { name: 'client-model', set: ['catalogue.clientView'], here: ['.kit-head.kit-client', 'main .mp-top .mp-info'], kind: 'client', hash: (m) => '#/model/' + encodeURIComponent(m.MODELS[0].model_id), local: { cat_client: '1' }, act: wait('.mp-gallery, .mp-photo, .g-strip') },
+      { name: 'client-selection', set: ['catalogue.clientView'], few: true, here: ['.kit-head.kit-client', 'main .sel-row .nm'], kind: 'client', hash: '#/selection', local: { cat_client: '1' }, act: wait('.sel-row .nm') },
+      { name: 'client-model-held', set: ['catalogue.clientView'], few: true, here: ['.kit-head.kit-client', 'main .mp-top .mp-info'], kind: 'client', prep: (m) => m.setHeld('new'), hash: design(x => x.model_id === 'HD0002'), local: { cat_client: '1' }, act: wait('.mp-gallery, .mp-photo, .g-strip') },
+      { name: 'selection-empty', few: true, here: 'main .sel-empty', frames: 0, hash: '#/selection', local: { cat_cart: '[]' }, act: wait('.sel-empty') },
       menu({ here: 'main .cards a.card', hash: '#/' })] },
   tasks: { title: 'Tasks', step: 'V5', kitTabs: true, tabCount: '\\s*\\d+$', pass: 'demo',
     api: { 'tasks-api': (m, b) => m.handle(b) },
@@ -229,7 +268,7 @@ async function open(browser, { tool: id, state, lang, w, h, transform, init }) {
       // the site's own pictures (brand marks, cards) from the repository; photos kept elsewhere are a made-up pixel
       const pic = path.join(ROOT, decodeURIComponent(new URL(u).pathname).replace('/delardi-board/', ''));
       if (u.startsWith(SITE) && TYPES[path.extname(pic)] && pic.startsWith(ROOT + path.sep) && fs.existsSync(pic)) return r.fulfill({ status: 200, contentType: TYPES[path.extname(pic)], body: fs.readFileSync(pic) });
-      if (q.resourceType() === 'image' && PHOTOS.some(p => u.startsWith(p))) return r.fulfill({ status: 200, contentType: 'image/gif', body: PIXEL });
+      if (/^(image|fetch)$/.test(q.resourceType()) && PHOTOS.some(p => u.startsWith(p))) return r.fulfill({ status: 200, contentType: 'image/gif', headers: { 'Access-Control-Allow-Origin': '*' }, body: PIXEL });   // (the client's PDF fetches them)
       errors.push('asks for ' + u);
       return r.abort();
     });

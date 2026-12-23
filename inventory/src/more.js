@@ -14,20 +14,9 @@ Object.assign(RU, {
   "Origin": "Происхождение",
   "TBD": "TBD",
   "Colibri data, as Colibri holds it. Read-only.": "Данные Colibri в том виде, как они хранятся в Colibri. Только чтение.",
-  "File: {f}": "Файл: {f}",
   "No Colibri record has been loaded for this piece yet.": "Запись Colibri для этого изделия ещё не загружена.",
   "Could not load this.": "Не удалось загрузить.",
-  "Try again": "Повторить",
   "Arrival": "Приход",
-  "Supplier": "Поставщик",
-  "Contract": "Договор",
-  "Supplier invoice": "Инвойс поставщика",
-  "Invoice date": "Дата инвойса",
-  "Currency": "Валюта",
-  "Arrival date": "Дата прихода",
-  "Customs declaration": "Таможенная декларация",
-  "HS code": "Код ТН ВЭД",
-  "ИКПУ": "ИКПУ",
   "Codes": "Коды",
   "Colibri barcode": "Штрихкод Colibri",
   "Era barcode": "Штрихкод Era",
@@ -48,6 +37,7 @@ Object.assign(RU, {
   "Shelf price": "Цена на полке",
   "Price without VAT ({p}%)": "Цена без НДС ({p}%)",
   "Estimated margin": "Оценочная маржа",
+  "Item details": "Данные изделия",
 });
 
 // The Colibri item columns: the upload template (A–AK) in its order, with the columns only the
@@ -115,29 +105,28 @@ function moreBody(pc) {
   const m = pc.more;
   if (!m || m.busy) return [el("p", { class: "small", text: tr("Loading…") })];
   if (m.err) {
-    return [el("p", { class: "notice", role: "alert", id: "pc-more-err", text: tr("Could not load this.") + " " + m.err }),
-      el("div", {}, el("button", { type: "button", class: "btn", id: "pc-more-retry", onclick: () => { pc.more = null; loadMore(); renderPiece(); }, text: tr("Try again") }))];
+    return [errorPanel(tr("Could not load this."), m.err, () => { pc.more = null; loadMore(); renderPiece(); }, { id: "pc-more-err", retryId: "pc-more-retry" })];
   }
   return pc.tab === "colibri" ? colibriBody(m.d) : originBody(m.d, m.cost);
 }
 function colibriBody(o) {
   const c = o.colibri;
-  if (!c || !c.data) return [el("p", { class: "small", id: "pc-colibri-none", text: tr("No Colibri record has been loaded for this piece yet.") })];
+  if (!c || !c.data) return [el("section", { class: "frame pc-sec" }, el("p", { class: "small", id: "pc-colibri-none", text: tr("No Colibri record has been loaded for this piece yet.") }))];
   const extra = Object.keys(c.data).filter((k) => !COLIBRI_COLUMNS.includes(k));
-  return [
+  return [el("section", { class: "frame pc-sec" },
     el("p", { class: "small", id: "pc-colibri-note", text: tr("Colibri data, as Colibri holds it. Read-only.") + (blank(c.source_file) ? "" : " " + tr("File: {f}", { f: c.source_file })) }),
-    el("dl", { class: "pc-facts", id: "pc-colibri" }, COLIBRI_COLUMNS.concat(extra).filter((k) => S.rights.cost || !COLIBRI_COST_COLUMNS.includes(k)).map((k) => moreFact(k, c.data[k], true)))];
+    el("dl", { class: "pc-facts", id: "pc-colibri" }, COLIBRI_COLUMNS.concat(extra).filter((k) => S.rights.cost || !COLIBRI_COST_COLUMNS.includes(k)).map((k) => moreFact(k, c.data[k], true))))];
 }
 function originBody(o, cost) {
   const r = o.receipt || {};
-  const out = [el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Arrival") }),
+  const out = [el("section", { class: "frame pc-sec" }, el("h2", { class: "h2", text: tr("Arrival") }),
     el("dl", { class: "pc-facts", id: "pc-origin" },
       moreFact("Supplier", r.supplier), moreFact("Contract", r.contract), moreFact("Supplier invoice", r.invoice_no),
       moreFact("Invoice date", blank(r.invoice_date) ? null : fmtDate(r.invoice_date)), moreFact("Currency", r.currency),
       moreFact("Arrival date", blank(r.arrival_date) ? null : fmtDate(r.arrival_date)), moreFact("Customs declaration", r.customs_decl),
       moreFact("HS code", o.hs_code), moreFact("ИКПУ", o.ikpu)))];
   const codes = o.codes || [];
-  out.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Codes") }),
+  out.push(el("section", { class: "frame pc-sec" }, el("h2", { class: "h2", text: tr("Codes") }),
     codes.length ? el("ul", { class: "pc-list", id: "pc-codes" }, codes.map((c) => el("li", { class: "pc-ev" },
       el("span", { class: "serial", text: c.code }), el("span", { class: "small", text: tr(CODE_KIND[c.kind] || humanKey(c.kind)) }),
       c.active ? null : el("span", { class: "tag done", text: tr("Retired") }))))
@@ -145,14 +134,14 @@ function originBody(o, cost) {
   // what our own columns of the upload file say about the piece (import.js)
   const det = o.details || {};
   if (Object.keys(det).length) {
-    out.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Item details") }),
+    out.push(el("section", { class: "frame pc-sec" }, el("h2", { class: "h2", text: tr("Item details") }),
       el("dl", { class: "pc-facts", id: "pc-details" }, Object.keys(DETAIL_LABEL).filter((k) => !blank(det[k])).map((k) => moreFact(DETAIL_LABEL[k], det[k])))));
   }
   if (S.rights.cost && cost) {
     const q = QUALITY_WORD[cost.match_quality] || "TBD";
     const margin = moneyOrTbd(cost.margin_uzs);
-    out.push(el("section", { class: "pc-sec" },
-      el("h3", { class: "lbl" }, tr("Cost") + " ", el("span", { class: "tag " + (cost.match_quality === "exact" ? "info" : "done"), id: "pc-cost-quality", text: tr(q) })),
+    out.push(el("section", { class: "frame pc-sec" },
+      el("h2", { class: "h2" }, tr("Cost") + " ", el("span", { class: "tag " + (cost.match_quality === "exact" ? "info" : "done"), id: "pc-cost-quality", text: tr(q) })),
       el("dl", { class: "pc-facts", id: "pc-cost" },
         moreFact("Invoice price", blank(cost.invoice_price) ? null : fmtAmount(cost.invoice_price) + (blank(cost.currency) ? "" : " " + cost.currency)),
         moreFact("Invoice value", moneyOrTbd(cost.invoice_uzs)), moreFact("VAT paid at customs", moneyOrTbd(cost.customs_vat_uzs)),

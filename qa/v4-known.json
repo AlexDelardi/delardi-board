@@ -24,25 +24,8 @@
   },
   "inventory": {
    "step": "V2",
-   "done": false,
-   "known": {
-    "boxScroll": {
-     "details#imp-guide div.table-wrap": "import P",
-     "section#screen-pieces div.tbl-wrap": "pieces,training P"
-    },
-    "mixedFrame": {
-     "section#piece-page div.pc-body div.pc-cols": "piece-edit LDW"
-    },
-    "targets": {
-     "input#df-all[checkbox]": "colibri STLDW = 20×20",
-     "input#imp-file[file]": "import PSTLDW = 26×44",
-     "tabs button#train-toggle": "* STLDW = 82.1×36",
-     "tbody#df-rows tr.drow td.dc input[checkbox]": "colibri PSTLDW = 20×20",
-     "tr#list-head th div.th-in button.th-filter": "pieces,training STLDW = 22×44",
-     "tr#list-head th div.th-in button.th-sort": "training STL = 35.7×44",
-     "tr#list-head th.r div.th-in button.th-sort": "training STL = 33.3×44"
-    }
-   }
+   "done": true,
+   "known": {}
   },
   "crm": {
    "step": "V4a",
@@ -110,63 +93,8 @@
   },
   "catalogue": {
    "step": "V2",
-   "done": false,
-   "known": {
-    "mixedFrame": {
-     "main#main section.mp-top": "model,client-model TLDW"
-    },
-    "targets": {
-     "article.panel.rep div.rep-f span.rep-actions button.btn.sm": "reports PSTLDW = 92.5×34",
-     "article.panel.rep div.rep-f span.rep-actions button.btn.sm.primary": "reports PSTLDW = 57.9×34",
-     "div#layer div.sheet header button.btn": "filters PSTLDW = 68.2×40",
-     "div#sel-list div.sel-row div.sel-main a.nm": "selection PSTLDW = 222×21.3",
-     "div#sel-list div.sel-row div.sel-side button.btn.sm.sel-remove": "selection PSTLDW = 69.1×34",
-     "div.facet-groups div.grp div.chiprow button.chip": "filters PSTLDW = 58.4×36",
-     "div.facet-groups div.grp div.chiprow button.chip~1": "filters PSTLDW = 97.3×36",
-     "div.facet-groups div.grp div.chiprow button.chip~2": "filters PSTLDW = 75.5×36",
-     "div.facet-groups div.grp div.chiprow button.chip~3": "filters PSTLDW = 92.1×36",
-     "div.fact dd span.val a.fact-link": "model,client-model PSTLDW = 30.1×17",
-     "div.fact dd span.val a.fact-link~1": "model,client-model PSTLDW = 65.2×17",
-     "div.fact dd span.val a.fact-link~2": "model,client-model PSTLDW = 51.2×17",
-     "div.phone-only div.grp div.chiprow button.chip": "filters PS = 82.1×36",
-     "div.reports article.panel.rep div.rep-h a.rep-model": "reports PSTLDW = 186.2×25.5",
-     "div.scroll div.grp div.range input~1": "filters PSTLDW = 148.3×40",
-     "div.scroll div.grp div.range input~2": "filters PSTLDW = 148.3×40",
-     "div.sel-row div.sel-side label.sel-disc input": "selection PSTLDW = 64×36",
-     "div.sheet div.scroll div.grp label.check": "filters PSTLDW = 320×40",
-     "div.top div.client-band button.btn.sm": "client-start,client-list,client-model PSTLDW = 61.4×34",
-     "dl div.spec dd a": "model PSTLDW = 88.4×17",
-     "input#q-list[search]": "list,client-list PSTLDW = 278.6×40",
-     "input#sel-disc-all": "selection PSTLDW = 64×36",
-     "main#main button.mp-back": "model,client-model PSTLDW = 55.6×32.3",
-     "main#main details.panel.owner summary": "model PSTLDW = 302×25.5",
-     "main#main div.cards div.card-wrap button.pick": "start,list,model,client-start,client-list,client-model PSTLDW = 36×36",
-     "main#main div.chiprow a.chip": "collections PSTLDW = 80.8×36",
-     "main#main div.count-line div.pills button.chip": "list,client-list PSTLDW = 84.3×30",
-     "main#main div.hero p a.chip.reports-link": "start PSTLDW = 154.6×36",
-     "main#main div.listbar button.btn": "list,client-list PSTLDW = 117.6×40",
-     "main#main div.listbar div.seg button~1": "list,client-list PSTLDW = 43.9×38",
-     "main#main div.listbar div.seg button~2": "list,client-list PSTLDW = 78×38",
-     "main#main div.listbar select.btn.hide-phone": "list,client-list TLDW = 158×40",
-     "main#main div.more button.btn": "list,client-list PSTLDW = 104×40",
-     "main#main div.section-h a": "start,client-start PSTLDW = 40.8×27.5",
-     "main#main div.seg a.segbtn~1": "reports PSTLDW = 66.4×38",
-     "main#main div.seg a.segbtn~2": "reports PSTLDW = 66.5×38",
-     "main#main div.seg a.segbtn~3": "reports PSTLDW = 87.6×38",
-     "main#main div.sel-actions button.btn.primary": "selection PSTLDW = 165.3×40",
-     "main#main div.sel-actions button.btn~1": "selection PSTLDW = 179.9×40",
-     "main#main div.sel-actions button.btn~2": "selection PSTLDW = 138.3×40",
-     "main#main div.sel-actions button.btn~3": "selection PSTLDW = 156.4×40",
-     "main#main div.sel-actions button.linkbtn": "selection PSTLDW = 114.9×27.5",
-     "main#main form.bigsearch button.go": "start,client-start PSTLDW = 69.6×36",
-     "main#main nav.crumbs a": "brands,categories,collections,list,selection,reports,client-list PSTLDW = 36.4×19.5",
-     "main#main nav.crumbs a~1": "model,client-model PSTLDW = 36.4×19.5",
-     "main#main nav.crumbs a~2": "model,client-model PSTLDW = 42.8×19.5",
-     "main#main nav.crumbs a~3": "model,client-model PSTLDW = 33.6×19.5",
-     "section.mp-top div.mp-info div.mp-actions button.btn.pick-page": "model,client-model PSTLDW = 158.4×40",
-     "section.mp-top div.mp-info div.mp-actions button.btn.report-btn": "model PSTLDW = 151.8×40"
-    }
-   }
+   "done": true,
+   "known": {}
   },
   "tasks": {
    "step": "V5",

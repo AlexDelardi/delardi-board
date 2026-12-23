@@ -1,0 +1,38 @@
+/* ---------------------------------------------------------------- panels */
+/* the filters, the client's sheet, an error report: the kit's panel from the right (560 px, the whole screen on a phone;
+   floor.js openPanel), with a head and a foot that stay and the middle that scrolls */
+.sheet { display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 0; overflow: hidden; }
+.sheet:focus { outline: none; }
+.sheet header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--mist); }
+.sheet header h2 { min-width: 0; margin: 0; color: var(--navy-deep); font: 400 21px/1.3 var(--serif); overflow-wrap: anywhere; }
+.sheet .scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px 24px; -webkit-overflow-scrolling: touch; }
+.sheet .grp { padding-top: 20px; }   /* padding, not margin: a group the panel opens at keeps its air (filters.js sheetGoTo) */
+.sheet .grp > .lbl { margin-bottom: 8px; }
+.sheet .grp .chiprow { margin: 0; }
+.sheet .range { display: flex; gap: 8px; align-items: center; }
+.sheet .err { margin: 4px 0 0; color: var(--alert); font-size: 13px; }
+.sheet .err:empty { display: none; }
+.sheet .page-sub { margin: 16px 0 0; }
+.sheet footer { display: flex; flex: none; gap: 12px; padding: 16px 24px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--mist); }
+.sheet footer .btn { flex: 1; min-width: 0; padding: 4px 8px; text-align: center; }
+.check { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; }
+.check input { flex: none; width: 20px; height: 20px; }
+/* 16 px in a field: an iPad does not zoom in on it */
+.sheet input[type="text"], .sheet select, .sheet textarea { font-size: 16px; }
+.sheet textarea { display: block; min-height: 144px; }
+@media (max-width: 599px) { .sheet header, .sheet footer { padding-left: 16px; padding-right: 16px; } .sheet .scroll { padding: 0 16px 16px; } }
+
+/* --------------------------------------------------- the reports' page */
+.reports-link { margin-top: 12px; }
+.reports { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 16px; margin-top: 16px; }
+.rep { display: flex; flex-direction: column; }
+.rep-h { margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--mist); }
+.rep-model { display: flex; flex-direction: column; justify-content: center; min-height: 44px; text-decoration: none; overflow-wrap: anywhere; }
+.rep-model .nm { color: var(--navy-deep); font: 400 17px/1.35 var(--serif); }
+.rep-model:hover .nm { text-decoration: underline; text-underline-offset: 3px; }
+.rep-model .ref { color: var(--slate); font-size: 13px; }
+.rep-msg { margin: 0 0 16px; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rep-f { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: auto; }
+.rep-by { color: var(--slate); font-size: 13px; }
+.rep-actions { display: flex; gap: 12px; }
+@media (max-width: 599px) { .rep-actions { flex: 1 0 100%; } .rep-actions .btn { flex: 1; } }

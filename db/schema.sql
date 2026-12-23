@@ -914,12 +914,14 @@ begin
           'price_min_uzs', null, 'price_max_uzs', null, 'variant_count', 1, 'arrival_years', '{}'::int[],
           'latest_arrival_year', null, 'updated_at', now(),
           'to_order', false, 'order_price_min_uzs', null, 'order_price_max_uzs', null, 'avail_rank', 3,
+          'qty_damaged', 0, 'qty_reserved', 0, 'qty_booked_out', 0,   -- the template's held pieces are not the copy's
           'gone_since', null, 'hidden', false))).*   -- the copy is a design that is shipping, whatever the template is
         from cat_models m where m.model_id = r.tmodel;
     end if;
     insert into cat_variants select (jsonb_populate_record(null::cat_variants, to_jsonb(v) || jsonb_build_object(
         'variant_id', r.variant_id, 'model_id', r.model_id, 'in_stock', false, 'qty_stock', 0, 'qty_in', 0, 'qty_sold', 0,
         'price_uzs', null, 'arrival_years', '{}'::int[], 'updated_at', now(),
+        'qty_damaged', 0, 'qty_reserved', 0, 'qty_booked_out', 0,
         'to_order', false, 'order_price_uzs', null, 'order_sizes', null, 'to_order_since', null, 'to_order_by', null))).*
       from cat_variants v where v.variant_id = r.clone_from;
     insert into cat_attributes(variant_id, key, value, value_num, flag, import_run)
@@ -1158,18 +1160,24 @@ facet_rows as (
   select g.key,g.mode,
     case when g.key in ('movements','case_diameters_mm') then (r.f->>'category' is null or r.f->>'category'='watch') and (jsonb_array_length(r.f->'types')=0 or r.f->'types' @> '["watch"]'::jsonb)
       when g.key='sizes' then r.f->>'category' is null or r.f->>'category'='jewellery' else true end applicable,
+    -- "held" is offered only to a caller that asks for it (held_reasons: the staff's page), or when it is the choice made
     coalesce((select jsonb_agg(jsonb_build_object('value',ct.value,'count',ct.n,
       'selected',coalesce(case when ct.key='case_diameters_mm' and ct.value='"unspecified"'::jsonb then (r.f->>'case_unspecified')::boolean
         when jsonb_typeof(r.f->ct.key)='array' then r.f->ct.key @> jsonb_build_array(ct.value) else r.f->ct.key=ct.value end,false),
       'disabled',ct.n=0 and not coalesce(case when ct.key='case_diameters_mm' and ct.value='"unspecified"'::jsonb then (r.f->>'case_unspecified')::boolean
         when jsonb_typeof(r.f->ct.key)='array' then r.f->ct.key @> jsonb_build_array(ct.value) else r.f->ct.key=ct.value end,false),
       'metadata',case when ct.key='sizes' then (select sc.size_meta || jsonb_build_object('provenance',(select jsonb_agg(distinct n.origin) from normalised n where n.size_key=sc.size_key)) from size_catalog sc where to_jsonb(sc.size_key)=ct.value limit 1) end) order by ct.value)
-      from counts ct where ct.key=g.key),'[]'::jsonb) options
+      from counts ct where ct.key=g.key
+        and (ct.key<>'availability' or ct.value<>'"held"'::jsonb or r.f->'availability'='"held"'::jsonb or coalesce(p_request->>'held_reasons','')='true')),'[]'::jsonb) options
   from groups g cross join request r
 ),
 revision as (select md5(coalesce((select max(id)::text from public.cat_import_runs),'0')||':'||counter::text) id from public.cat_facet_revision where singleton)
 select case when p_request->>'action'='facets' and r.f='{"category":null,"types":[],"brands":[],"collections":[],"availability":"all","materials":[],"stone_types":[],"stone_presence":null,"movements":[],"case_diameters_mm":[],"case_unspecified":false,"sizes":[],"genders":[],"price_min_uzs":null,"price_max_uzs":null,"q":"","incomplete":false}'::jsonb and (select unfiltered_facets is not null from public.cat_facet_revision where singleton) then jsonb_build_object('filter_version',2,'normalised_filters',r.f,'adjustments',r.adjustments,'revision',revision.id,
-  'total',(select total_models from public.cat_facet_revision where singleton),'facets',(select unfiltered_facets from public.cat_facet_revision where singleton)) else jsonb_build_object('filter_version',2,'normalised_filters',r.f,'adjustments',r.adjustments,'revision',revision.id,'total',(select count(distinct model_id) from matched)) ||
+  'total',(select total_models from public.cat_facet_revision where singleton),'facets',(select case when coalesce(p_request->>'held_reasons','')='true' then fr.unfiltered_facets else (
+    select jsonb_agg(case when g.x->>'key'='availability' then jsonb_set(g.x,'{options}',
+        (select coalesce(jsonb_agg(o.x order by o.n),'[]'::jsonb) from jsonb_array_elements(g.x->'options') with ordinality o(x,n) where o.x->'value'<>'"held"'::jsonb))
+      else g.x end order by g.n) from jsonb_array_elements(fr.unfiltered_facets) with ordinality g(x,n)) end
+    from public.cat_facet_revision fr where fr.singleton)) else jsonb_build_object('filter_version',2,'normalised_filters',r.f,'adjustments',r.adjustments,'revision',revision.id,'total',(select count(distinct model_id) from matched)) ||
 case when p_request->>'action'='facets' then jsonb_build_object('facets',(select jsonb_agg(to_jsonb(facet_rows) order by key) from facet_rows))
 else jsonb_build_object('limit',(p_request->>'limit')::int,'offset',(p_request->>'offset')::int,'rows',coalesce((
   select jsonb_agg(
@@ -1525,6 +1533,10 @@ begin
   new.to_order := coalesce(new.to_order, false);
   new.avail_rank := coalesce(new.avail_rank, public.cat_avail_rank(new.in_stock, new.qty_transit, new.to_order));
   new.hidden := coalesce(new.hidden, false);
+  -- a Catalogue load's rows do not carry the held counts; cat_refresh_stock counts them from the piece register
+  new.qty_damaged := coalesce(new.qty_damaged, 0);
+  new.qty_reserved := coalesce(new.qty_reserved, 0);
+  new.qty_booked_out := coalesce(new.qty_booked_out, 0);
   return new;
 end $$;
 
@@ -1914,12 +1926,13 @@ normalised as materialized (
 
   delete from public.cat_filter_candidates_v2 where true;
   with variant_facts as materialized (
-  select v.variant_id,v.model_id,v.sort_order,case when v.to_order then v.order_price_uzs else v.price_uzs end price_uzs,f.materials,f.stone_types,f.stone_presence,f.case_mm,f.movement,f.spec_size_key,f.spec_size_meta,v.to_order
+  select v.variant_id,v.model_id,v.sort_order,case when v.to_order then v.order_price_uzs else v.price_uzs end price_uzs,f.materials,f.stone_types,f.stone_presence,f.case_mm,f.movement,f.spec_size_key,f.spec_size_meta,v.to_order,
+    v.qty_damaged+v.qty_reserved+v.qty_booked_out>0 has_held
   from public.cat_variants v left join public.cat_variant_facets f using(variant_id)
   union all
   select null,m.model_id,null,null,
     array(select jsonb_array_elements_text(o.materials)),array(select jsonb_array_elements_text(o.stones)),
-    o.stone_presence_v2,o.case_mm_v2,o.movement_v2,o.size_key,o.size_meta,false
+    o.stone_presence_v2,o.case_mm_v2,o.movement_v2,o.size_key,o.size_meta,false,false
   from public.cat_models m join pg_temp._cat_facet_stage_v2 o using(model_id)
   where o.variant_id is null and not exists(select 1 from public.cat_variants v where v.model_id=m.model_id)
 ),
@@ -1938,7 +1951,7 @@ pieces as materialized (
     and not exists(select 1 from public.cat_live_incoming i where i.variant_id=v.variant_id and not exists(select 1 from public.cat_live_pieces p where p.serial=i.serial))
 ),
 normalised as materialized (
-  select v.model_id,v.variant_id,v.sort_order,p.origin,p.serial,p.price,p.size_key,p.size_meta,coalesce(v.to_order,false) to_order,
+  select v.model_id,v.variant_id,v.sort_order,p.origin,p.serial,p.price,p.size_key,p.size_meta,coalesce(v.to_order,false) to_order,coalesce(v.has_held,false) has_held,
     to_jsonb(coalesce(v.materials,'{}'::text[])) materials,to_jsonb(coalesce(v.stone_types,'{}'::text[])) stones,
     coalesce(v.stone_presence,'unspecified') stone_presence_v2,v.case_mm case_mm_v2,v.movement movement_v2
   from variant_facts v join pieces p on p.model_id=v.model_id and p.variant_id is not distinct from v.variant_id
@@ -1950,7 +1963,12 @@ facts as materialized (
       'genders',case when m.gender is null then '[]'::jsonb else jsonb_build_array(m.gender) end,
       'availability',jsonb_build_array('all') || case when n.origin<>'historical' then jsonb_build_array(n.origin) else '[]'::jsonb end ||
         case when n.to_order then '["order"]'::jsonb else '[]'::jsonb end ||
-        case when not m.to_order and m.model_id not in(select pp.model_id from pieces pp where pp.origin<>'historical') then '["out"]'::jsonb else '[]'::jsonb end,
+        -- nothing in the boutique, on its way or to order: "held" on the colours whose pieces are here but not offered
+        -- (damaged, reserved, booked out), "out" only when the design has no such piece at all
+        case when m.to_order or m.model_id in(select pp.model_id from pieces pp where pp.origin<>'historical') then '[]'::jsonb
+          when n.has_held then '["held"]'::jsonb
+          when m.model_id in(select vh.model_id from variant_facts vh where vh.has_held) then '[]'::jsonb
+          else '["out"]'::jsonb end,
       'materials',n.materials,'stone_types',n.stones,
       'stone_presence',jsonb_build_array(n.stone_presence_v2),
       'movements',case when n.movement_v2 is null then '[]'::jsonb else jsonb_build_array(n.movement_v2) end,
@@ -2227,23 +2245,34 @@ begin
   -- One refresh at a time: two sales of the same colour committed side by side would each count the other's piece
   -- as still in stock. Waiting here means the counts below are read after the other change is committed.
   perform pg_advisory_xact_lock(hashtext('cat_refresh_stock'));
-  update cat_variants v set qty_stock = c.s, in_stock = c.s > 0, qty_transit = c.t
+  -- Held: a piece that is here but not offered (damaged, reserved, booked out) is counted by its reason, beside the
+  -- stock and never in it, so the Catalogue can say the reason to staff instead of "Sold out".
+  update cat_variants v set qty_stock = c.s, in_stock = c.s > 0, qty_transit = c.t,
+         qty_damaged = c.hd, qty_reserved = c.hr, qty_booked_out = c.hb
     from (select t.variant_id,
                  (count(*) filter (where o.state = 'in_stock'))::int s,
-                 (count(*) filter (where o.state = 'in_transit'))::int t
+                 (count(*) filter (where o.state = 'in_transit'))::int t,
+                 (count(*) filter (where o.state = 'damaged'))::int hd,
+                 (count(*) filter (where o.state = 'reserved'))::int hr,
+                 (count(*) filter (where o.state = 'booked_out'))::int hb
             from cat_variants t left join ops_pieces o on o.variant_id = t.variant_id
            where p_models is null or t.model_id = any(p_models)
            group by t.variant_id) c
    where v.variant_id = c.variant_id
-     and (v.qty_stock, v.in_stock, v.qty_transit) is distinct from (c.s, c.s > 0, c.t);
+     and (v.qty_stock, v.in_stock, v.qty_transit, v.qty_damaged, v.qty_reserved, v.qty_booked_out)
+         is distinct from (c.s, c.s > 0, c.t, c.hd, c.hr, c.hb);
 
   update cat_models m
      set qty_stock = x.s, in_stock = x.s > 0, qty_transit = x.t,
+         qty_damaged = x.hd, qty_reserved = x.hr, qty_booked_out = x.hb,
          price_min_uzs = coalesce(x.pmin, m.price_min_uzs), price_max_uzs = coalesce(x.pmax, m.price_max_uzs),   -- nothing in stock: the last known price stays
          size_keys = x.sizes
     from (select m2.model_id,
                  coalesce((select sum(v.qty_stock) from cat_variants v where v.model_id = m2.model_id), 0)::int s,
                  coalesce((select sum(v.qty_transit) from cat_variants v where v.model_id = m2.model_id), 0)::int t,
+                 coalesce((select sum(v.qty_damaged) from cat_variants v where v.model_id = m2.model_id), 0)::int hd,
+                 coalesce((select sum(v.qty_reserved) from cat_variants v where v.model_id = m2.model_id), 0)::int hr,
+                 coalesce((select sum(v.qty_booked_out) from cat_variants v where v.model_id = m2.model_id), 0)::int hb,
                  l.pmin, l.pmax, coalesce(l.sizes, '{}') sizes
             from cat_models m2
             left join lateral (
@@ -2252,8 +2281,8 @@ begin
                 from cat_live_pieces p join cat_variants v using (variant_id) where v.model_id = m2.model_id) l on true
            where p_models is null or m2.model_id = any(p_models)) x
    where m.model_id = x.model_id
-     and (m.qty_stock, m.in_stock, m.qty_transit, m.price_min_uzs, m.price_max_uzs, m.size_keys)
-         is distinct from (x.s, x.s > 0, x.t, coalesce(x.pmin, m.price_min_uzs), coalesce(x.pmax, m.price_max_uzs), x.sizes);
+     and (m.qty_stock, m.in_stock, m.qty_transit, m.qty_damaged, m.qty_reserved, m.qty_booked_out, m.price_min_uzs, m.price_max_uzs, m.size_keys)
+         is distinct from (x.s, x.s > 0, x.t, x.hd, x.hr, x.hb, coalesce(x.pmin, m.price_min_uzs), coalesce(x.pmax, m.price_max_uzs), x.sizes);
   get diagnostics n = row_count;
   -- the rank (0 in stock, 1 in transit, 2 to order, 3 otherwise) follows the counts
   update cat_models m set avail_rank = cat_avail_rank(m.in_stock, m.qty_transit, m.to_order)
@@ -2424,6 +2453,10 @@ CREATE FUNCTION public.cat_variants_to_order_default() RETURNS trigger
     AS $$
 begin
   new.to_order := coalesce(new.to_order, false);
+  -- a Catalogue load's rows do not carry the held counts; cat_refresh_stock counts them from the piece register
+  new.qty_damaged := coalesce(new.qty_damaged, 0);
+  new.qty_reserved := coalesce(new.qty_reserved, 0);
+  new.qty_booked_out := coalesce(new.qty_booked_out, 0);
   return new;
 end $$;
 
@@ -13415,6 +13448,9 @@ CREATE TABLE public.cat_models (
     list_price_max_uzs bigint,
     hidden boolean DEFAULT false NOT NULL,
     gone_since timestamp with time zone,
+    qty_damaged integer DEFAULT 0 NOT NULL,
+    qty_reserved integer DEFAULT 0 NOT NULL,
+    qty_booked_out integer DEFAULT 0 NOT NULL,
     CONSTRAINT cat_models_category_check CHECK ((category = ANY (ARRAY['watch'::text, 'jewellery'::text, 'accessory'::text]))),
     CONSTRAINT cat_models_gender_check CHECK ((gender = ANY (ARRAY['women'::text, 'men'::text, 'unisex'::text])))
 );
@@ -13481,6 +13517,27 @@ COMMENT ON COLUMN public.cat_models.hidden IS 'Not shown in the Catalogue: made 
 --
 
 COMMENT ON COLUMN public.cat_models.gone_since IS 'When a Catalogue load first found that Colibri no longer sends this design; null while Colibri sends it. A gone design is hidden, not deleted, and comes back when Colibri sends it again.';
+
+
+--
+-- Name: COLUMN cat_models.qty_damaged; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.cat_models.qty_damaged IS 'The sum of its colours'' qty_damaged. For staff only: catalogue-api sends it only when asked for the reasons.';
+
+
+--
+-- Name: COLUMN cat_models.qty_reserved; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.cat_models.qty_reserved IS 'The sum of its colours'' qty_reserved. For staff only: catalogue-api sends it only when asked for the reasons.';
+
+
+--
+-- Name: COLUMN cat_models.qty_booked_out; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.cat_models.qty_booked_out IS 'The sum of its colours'' qty_booked_out. For staff only: catalogue-api sends it only when asked for the reasons.';
 
 
 --
@@ -13738,6 +13795,9 @@ CREATE TABLE public.cat_variants (
     order_sizes text,
     to_order_since timestamp with time zone,
     to_order_by text,
+    qty_damaged integer DEFAULT 0 NOT NULL,
+    qty_reserved integer DEFAULT 0 NOT NULL,
+    qty_booked_out integer DEFAULT 0 NOT NULL,
     CONSTRAINT cat_variants_confidence_check CHECK ((confidence = ANY (ARRAY['high'::text, 'medium'::text, 'low'::text])))
 );
 
@@ -13761,6 +13821,27 @@ COMMENT ON COLUMN public.cat_variants.order_price_uzs IS 'The to-order row''s re
 --
 
 COMMENT ON COLUMN public.cat_variants.order_sizes IS 'The to-order row''s Размер cell (free text): sizes to order.';
+
+
+--
+-- Name: COLUMN cat_variants.qty_damaged; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.cat_variants.qty_damaged IS 'Pieces of this colour marked damaged. Held: here, not offered, never part of qty_stock. Kept by cat_refresh_stock.';
+
+
+--
+-- Name: COLUMN cat_variants.qty_reserved; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.cat_variants.qty_reserved IS 'Pieces of this colour that are reserved. Held: not offered, never part of qty_stock. Kept by cat_refresh_stock.';
+
+
+--
+-- Name: COLUMN cat_variants.qty_booked_out; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.cat_variants.qty_booked_out IS 'Pieces of this colour that are booked out (on approval or loan). Held: not offered, never part of qty_stock. Kept by cat_refresh_stock.';
 
 
 --

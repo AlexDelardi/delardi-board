@@ -126,7 +126,7 @@ let pieces, events, reviews, sessions, calls, nextReview, diffs;
 let tPieces, tEvents;   // training (stk_train_*)
 const TRAIN_STORES = [{ code: "TRN-A", name: "Training store A" }, { code: "TRN-B", name: "Training store B" }];
 const storeName = (code) => (TRAIN_STORES.find((x) => x.code === code) || {}).name || null;
-let failNext = null;
+let failNext = null, failWhen = null;      // failWhen: a function of the request; true: that call fails, as often as it is asked
 let imported, waitingRows;   // import: pieces already loaded from a file, rows waiting for their piece   // an action name: its next call answers 500 once
 let refundSales = {};
 let tempSerial = 0;   // ops_temp_serial_seq
@@ -198,7 +198,7 @@ function reset() {
   // five open items, one of each kind (the last two on pieces that are in transit)
   const kinds = ["missing_from_export", "serial_reused", "ticket_conflict", "overdue_in_transit", "dropped_from_incoming"];
   reviews = [0, 5, 12, 40, 41].map((pi, k) => ({ review_id: k + 1, piece_id: pieces[pi].piece_id, kind: kinds[k],
-    raised_at: iso(30 + k, 9), status: "open", resolution: null, resolved_by: null, resolved_at: null, note: k === 1 ? "Seen twice in the export" : k === 2 ? "Ticket D-000777 line 1: sold 03.11.2026, but the piece is still in the stock export" : null }));
+    raised_at: iso(30 + k, 9), status: "open", resolution: null, resolved_by: null, resolved_at: null, note: k === 1 ? "serial was sold or not received before" : k === 2 ? "ticket D-000777 line 1 sold this piece but is missing from the sales export" : null }));
   // what the last Colibri load said differently about pieces we hold (ops_colibri_diffs): five open lines, two on one piece
   diffs = [[2, "price", (p) => String(p.price_uzs), (p) => String(p.price_uzs + 500000)], [2, "size", (p) => p.size || "52", () => "53"],
            [7, "price", (p) => String(p.price_uzs), (p) => String(p.price_uzs - 250000)], [9, "design", (p) => p.article + "-WG", (p) => p.article + "-YG"],
@@ -218,7 +218,7 @@ function reset() {
   nextReview = 6;
   sessions = {};
   calls = [];
-  failNext = null;
+  failNext = null; failWhen = null;
   imported = new Set(); waitingRows = new Map(); tempSerial = 0; orderMarks = new Map();
   photoSeed();
   trainSeed();
@@ -545,6 +545,7 @@ function handle(body) {
   try {
     if (!body || typeof body !== "object" || Array.isArray(body)) fail(400, "Body must be a JSON object.");
     const action = str(body.action, 40);
+    if (failWhen && failWhen(body)) return [500, { error: "Something went wrong on the server." }];
     if (failNext && failNext === action) { failNext = null; return [500, { error: "Something went wrong on the server." }]; }
     if (action === "health") return [200, { ok: true }];
     if (/^train_/.test(action || "")) return [200, trainHandle(action, body)];
@@ -732,13 +733,14 @@ function handle(body) {
       session(body.token, "manage");
       const FIELDS = ["price", "size", "barcode", "design"];
       const filt = (v) => { const f = v || {}; if (f.field && !FIELDS.includes(f.field)) fail(400, "field must be one of " + FIELDS.join(", ") + "."); return { brand: f.brand || null, field: f.field || null }; };
+      const page = action === "diffs" ? Math.max(1, Number((body.filters || {}).page) || 1) : 1;        // diff_decide answers with page 1
       const list = (f) => {
         const open = diffs.filter((d) => d.status === "open");
         const rows = open.filter((d) => (!f.brand || d.brand === f.brand) && (!f.field || d.field === f.field))
           .sort((a, b) => cmp(a.brand, b.brand) || cmp(a.serial, b.serial) || cmp(a.field, b.field));
         const by = {}; open.forEach((d) => { by[d.field] = (by[d.field] || 0) + 1; });
-        return { total: rows.length, open_all: open.length, open_by_field: by, brands: [...new Set(open.map((d) => d.brand))].sort(), page: 1, per_page: 100,
-          rows: rows.slice(0, 100).map((d) => ({ diff_id: d.diff_id, piece_id: d.piece_id, brand: d.brand, serial: d.serial, article: d.article, field: d.field, ours: d.ours, colibri: d.colibri, raised_at: d.raised_at })) };
+        return { total: rows.length, open_all: open.length, open_by_field: by, brands: [...new Set(open.map((d) => d.brand))].sort(), page, per_page: 100,
+          rows: rows.slice((page - 1) * 100, page * 100).map((d) => ({ diff_id: d.diff_id, piece_id: d.piece_id, brand: d.brand, serial: d.serial, article: d.article, field: d.field, ours: d.ours, colibri: d.colibri, raised_at: d.raised_at })) };
       };
       if (action === "diffs") return [200, list(filt(body.filters))];
       if (typeof body.take !== "boolean") fail(400, "Say whether to keep ours or take Colibri's.");
@@ -969,6 +971,7 @@ module.exports = {
   // test helper: the colour of a design gets photos until it has n
   fillPhotos(model, variant, n) { while (photoGroup(model, variant).length < n) photoAddRow(model, variant, "Seed"); },
   get failNext() { return failNext; }, set failNext(v) { failNext = v; },
+  get failWhen() { return failWhen; }, set failWhen(v) { failWhen = v; },
   // test helper: the piece is sold behind the page's back (a till sale)
   sellNow(id) {
     const p = pieces.find((x) => x.piece_id === id);
