@@ -147,13 +147,20 @@ The brand marks (`brand/`) are substituted as data URIs.
     403, "belongs to another sale"): the sale stays frozen and the till sends `post_check`, again after 2, 5 and 10 s,
     when the connection returns, and on "Check again". Never while the answer is still awaited: asking closes the reference.
   - **"Not posted" is said only** for the exact state `not_posted`, for a 409 of `post_once` with a sentence (except "belongs
-    to another sale") and for a 400 of `post_once` with a sentence. Any error of `post_check` is no answer.
+    to another sale") and for a 400 of `post_once` that the till knows (`knownRefusal`); any other 400 is asked about first.
+    Any error of `post_check` is no answer.
   - **Posted**: the mode and the total must be the frozen sale's, then the receipt opens. Voided or cleared since: said, the
     sale does not come back. Another total or mode: it stays frozen and says so. The mode in both answers is the ticket's, so
     `api()` does not take it for the till's.
   - **Not posted**: the sale comes back, editable; the seller presses Post, with a new reference. It comes up only for the
     account that sent it, with the post right, in the mode it was sent in; otherwise it waits in the tab for them
     (`sales_refused_sale`). After a 401 the whole attempt waits there, and the server is asked before it is given back.
+  - **A reload right after the answer** loses nothing: the tab's copy goes three seconds after the person was told
+    (`dropLater`), and until then the page asks again and says the same.
+  - **Someone in Tickets or Settings** when the answer comes stays there (a void reason may be half typed): a notice says it,
+    and one sentence stands on the sale screen (`elsewhere`).
+  - **A sale begun in one mode is posted in the other only after a question** (`made_in`, `pay.js` `otherModeOk`): a practice
+    sale never becomes a real one without a word.
   - **Somebody else signed in**: anyone with the post right or Manage the till settles it. They see one sentence, posted or
     not posted; the number and the receipt only with Manage the till.
   - **A service of before** answers `Unknown action: post_once` and has posted nothing. The reference is taken off the kept
