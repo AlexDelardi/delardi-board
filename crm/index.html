@@ -1004,7 +1004,8 @@ th.sorted .th-sort .arr { opacity: 1; }
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.28); }
 .addbox .sheet-head { position: sticky; top: 0; background: var(--surface); z-index: 1; }
 .addbox .editor { border: 0; background: transparent; }
-.addbox [aria-invalid="true"] { border-color: var(--critical); }
+.addbox [aria-invalid="true"], .drawer .editor [aria-invalid="true"] { border-color: var(--critical); }
+.editor fieldset.opt-grid > .form-err { grid-column: 1 / -1; }
 .add-dup { font-size: 13px; background: color-mix(in srgb, var(--warning) 10%, var(--surface));
   border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: 8px; padding: 8px 10px;
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
@@ -1822,7 +1823,7 @@ const S = {
   card: null, cardId: null, cardError: null, lastFocus: null,
   edit: null,
   busy: false,
-  formError: null,
+  formError: null, formAt: null, formNew: false,
   view: "clients",
   ins: null, insBasis: "retail", insLoading: false, insError: null,
 };
@@ -2239,6 +2240,7 @@ function renderRow(r) {
         r.related_party ? chip({ glyph: "◇", tone: "" }, tr("Related"), "dashed") : null,
         r.record_type === "prospect" ? chip({ glyph: "○", tone: "" }, tr("Prospect")) : null,
         r.do_not_contact ? dncChip() : null,
+        ...foldedBits(r),
       ]),
     ]),
     el("td", { class: "col-review" }, [statusChip(r)]),
@@ -2326,7 +2328,7 @@ async function openCard(id, how) {
   if (S.locked) return;
   if (how !== "none" && id === S.cardId && editTyped()) return;
   if (how !== "none" && S.cardId && id !== S.cardId && editTyped()) {
-    if (!(await kitUnsavedAsk(LANG)) || S.locked) return;
+    if (!(await askLeave()) || S.locked) return;
     await dropTyping();
     if (S.locked || id === S.cardId) return;
   }
@@ -2435,8 +2437,10 @@ async function act(action, payload, okMsg) {
       if (twice(now, payload, had)) { data = now; msg = tr("It was already saved."); }
       else if (!open()) throw Object.assign(new Error(tr("the client's page was closed first.")), { unsent: true });
     }
+    if (edit) edit.saving = true;
     if (!data) data = whole(await call(action, { id, ...payload }));
   } catch (e) { err = e; }
+  if (edit) edit.saving = false;
   if (S.locked || S.session !== session) return;
   if (S.visit !== visit) {
     if (err) toastStay(notSaved(id, err));
@@ -2447,7 +2451,7 @@ async function act(action, payload, okMsg) {
   S.busy = false;
   if (err) {
     if (twice && lostAnswer(err) && !err.unsent) S.unsure = had;
-    if (open() || (action === "set_state" && !S.edit && S.cardTab === "cleanup")) S.formError = err.message;
+    if (open() || (action === "set_state" && !S.edit && S.cardTab === "cleanup")) Object.assign(S, { formError: err.message, formAt: refusedAt(edit, err), formNew: true });
     else toastStay(notSaved(id, err));
   } else {
     S.card = data; S.cardSeq = ++cardAsk; S.unsure = null;
@@ -2475,14 +2479,15 @@ const SAVED_ALREADY = {
 };
 const EDIT_TAB = { field: "cleanup", park: "cleanup", delete: "cleanup", merge: "cleanup", lookup: "cleanup",
   owner: "overview", contact: "overview", note: "history" };
-function startEdit(edit) {
-  if (!editTyped()) { startEditNow(edit); return; }
-  kitUnsavedAsk(LANG).then((ok) => { if (ok && !S.locked && S.cardId) startEditNow(edit); });
+function startEdit(edit, then) {
+  const go = () => { startEditNow(edit); if (then) then(); };
+  if (!editTyped()) { go(); return; }
+  askLeave().then((ok) => { if (ok && !S.locked && S.cardId) go(); });
 }
 function startEditNow(edit) {
   if (!S.edit && S.cardId) pushOverlay("edit");
   S.edit = edit; S.formError = null;
-  if (edit.kind === "field") edit.orig = fieldKey(edit);
+  if (EDIT_KEY[edit.kind]) edit.orig = EDIT_KEY[edit.kind](edit);
   const home = edit.kind === "note" && S.cardTab === "overview" ? "overview" : EDIT_TAB[edit.kind];
   if (home && S.cardTab !== home) S.cardTab = home;
   renderDrawer();
@@ -2490,15 +2495,61 @@ function startEditNow(edit) {
   if (first) first.focus();
 }
 function cancelEdit() { S.edit = null; S.formError = null; popOverlay("edit"); renderDrawer(); }
+const ASK_ON_CANCEL = ["field", "owner", "contact", "personal", "impdate"];
 function closeEditAsk() { askThen(() => { if (S.edit) cancelEdit(); }); }
+function cancelPressed() { if (S.edit && ASK_ON_CANCEL.includes(S.edit.kind)) closeEditAsk(); else cancelEdit(); }
 function formError() {
   return S.formError ? el("p", { class: "form-err", role: "alert", text: S.formError }) : null;
+}
+function formFail(msg, at) {
+  Object.assign(S, { formError: msg, formAt: at || null, formNew: true });
+  renderDrawer();
+}
+const REFUSED_AT = {
+  field: [[/^Say how the value/, "fe-basis"], [/^A name must|^Gender must|date of birth|phone number|no value to|no number on file|where the value/, (e) => (e.field === "phone" && e.source !== "value" ? "fe-src" : "fe-other")]],
+  park: [[/\breason\b/, "state-reason"]], delete: [[/\breason\b/, "state-reason"]], merge: [[/\breason\b/, "merge-reason"]],
+  lookup: [[/./, "lookup-ref"]], note: [[/\bnote\b/, "note-text"]],
+  owner: [[/\breason\b/, "owner-reason"], [/already the owner|sales rep/, "owner-new"]],
+  contact: [[/contact note/, "contact-note"], [/referred by/, "referred-by"]],
+};
+function refusedAt(e, err) {
+  if (!e || !err.raw || lostAnswer(err)) return null;
+  const hit = (REFUSED_AT[e.kind] || []).find(([re]) => re.test(err.raw));
+  return hit ? (typeof hit[1] === "function" ? hit[1](e) : hit[1]) : null;
+}
+function placeError(d) {
+  const fresh = S.formNew, p = d.querySelector("form.editor .form-err");
+  S.formNew = false;
+  if (!p) return;
+  const form = p.closest("form"), at = S.formAt;
+  const n = at ? form.querySelector("#" + at + ', [name="' + at + '"]') : null;
+  const group = n && (n.tagName === "FIELDSET" || n.type === "radio" || n.type === "checkbox") ? n.closest("fieldset") : null, f = group || n;
+  let to = p;
+  if (f) {
+    to = group ? group.querySelector("input:checked, [aria-pressed=true]") || group.querySelector("input, button") : n;
+    p.id = "form-err"; p.removeAttribute("role");
+    if (group) group.append(p); else (n.closest(".when-row, .opt.other") || n).after(p);
+    if (to.type === "radio") group.setAttribute("role", "radiogroup");
+    f.setAttribute("aria-invalid", "true");
+    for (const x of new Set([f, to])) x.setAttribute("aria-describedby", p.id);
+    const right = (ev) => {
+      if (ev.type === "click" && !ev.target.closest("button, input")) return;
+      S.formError = null; p.remove(); f.removeAttribute("aria-invalid");
+      for (const x of [f, to]) x.removeAttribute("aria-describedby");
+    };
+    f.addEventListener("input", right);
+    if (group) group.addEventListener("click", right, true);
+  } else p.tabIndex = -1;
+  if (!fresh) return;
+  to.focus({ preventScroll: true });
+  const hidden = (x) => { const r = x.getBoundingClientRect(), t = document.elementFromPoint(r.left + 8, r.top + r.height / 2); return !t || !(x.contains(t) || t.contains(x)); };
+  if (form.closest(".sheet") || hidden(p) || hidden(to)) p.scrollIntoView({ block: "center" });
 }
 function formButtons(saveLabel) {
   return el("div", { class: "form-actions" }, [
     el("button", { class: "btn primary", type: "submit", disabled: S.busy ? true : null,
       text: S.busy ? tr("Saving…") : saveLabel }),
-    el("button", { class: "btn subtle", type: "button", onclick: cancelEdit, disabled: S.busy ? true : null, text: tr("Cancel") }),
+    el("button", { class: "btn subtle", type: "button", onclick: cancelPressed, disabled: S.busy ? true : null, text: tr("Cancel") }),
   ]);
 }
 function radio(name, value, checked, label, onpick, extra) {
@@ -2657,10 +2708,11 @@ function fieldForm(c, field, flag, meta) {
   ];
   const submit = (ev) => {
     ev.preventDefault();
-    if (field === "dob" && e.source === "value" && !blank(e.text) && !e.value) { S.formError = tr("Enter the date as dd.mm.yyyy, for example 14.03.1988."); renderDrawer(); return; }
-    if (!e.source || (e.source === "value" && blank(e.value))) { S.formError = tr(field === "phone" ? "Choose a value." : "Enter a value."); renderDrawer(); return; }
-    if (field === "phone" && phoneTypedError(e)) { S.formError = phoneTypedError(e); renderDrawer(); return; }
-    if (!e.basis) { S.formError = tr("Say how you know."); renderDrawer(); return; }
+    if (field === "dob" && e.source === "value" && !blank(e.text) && !e.value) { formFail(tr("Enter the date as dd.mm.yyyy, for example 14.03.1988."), "fe-other"); return; }
+    if (field === "name" && !/\p{L}[^]*\p{L}/u.test(String(e.value || ""))) { formFail(tr(ADD_NAME), "fe-other"); return; }
+    if (!e.source || (e.source === "value" && blank(e.value))) { formFail(tr(field === "phone" ? "Choose a value." : "Enter a value."), field === "phone" ? "fe-src" : "fe-other"); return; }
+    if (field === "phone" && phoneTypedError(e)) { formFail(phoneTypedError(e), "fe-other"); return; }
+    if (!e.basis) { formFail(tr("Say how you know."), "fe-basis"); return; }
     act("resolve_field", { field, source: e.source, value: e.source === "value" ? e.value : null, basis: e.basis }, tr("Saved."));
   };
   return el("form", { class: "editor", onsubmit: submit }, [
@@ -2762,13 +2814,13 @@ function lookupForm(c, e) {
     let r = null, err = null;
     try {
       r = whole(await call("peek", { id: ref }), "record");
-      if (r.record.client_id === c.client_id) throw new Error(tr("Choose two different records."));
+      if (r.record.client_id === c.client_id) throw Object.assign(new Error(tr("Choose two different records.")), { status: 409, raw: "Choose two different records." });
     } catch (x) { err = x; }
     if (S.locked || S.visit !== visit || S.edit !== e || e.looking !== ref) return;
     e.looking = null;
     if (e.ref !== ref) return;
-    if (err) S.formError = err.message;
-    else S.edit = { kind: "merge", other: r.record.client_id, peek: r.record, keep: "", reason: "", looked: true };
+    if (err) { formFail(err.message, refusedAt(e, err)); return; }
+    S.edit = { kind: "merge", other: r.record.client_id, peek: r.record, keep: "", reason: "", looked: true };
     renderDrawer();
   } }, [
     el("label", { for: "lookup-ref", class: "lbl", text: tr("Reference of the other record") }), input,
@@ -2796,7 +2848,7 @@ function ownerEditor(c) {
   const reason = el("input", { type: "text", id: "owner-reason", maxlength: "300", value: e.reason || "",
     oninput: (ev) => { e.reason = ev.target.value; } });
   return el("form", { class: "editor", onsubmit: (ev) => { ev.preventDefault();
-    if (!e.owner) { S.formError = tr("Choose a current sales rep or the shared list."); renderDrawer(); return; }
+    if (!e.owner) { formFail(tr("Choose a current sales rep or the shared list."), "owner-new"); return; }
     act("assign_owner", { owner: e.owner, reason: e.reason }, tr("Saved.")); } }, [
     el("label", { for: "owner-new", class: "lbl", text: tr("New owner") }), sel,
     el("label", { for: "owner-reason", class: "lbl", text: tr("Why? (optional)") }), reason,
@@ -3085,6 +3137,7 @@ function renderDrawer() {
   syncCardPage();
   d.style.minHeight = "";
   if (keepScroll !== null) window.scrollTo(0, keepScroll);
+  placeError(d);
   const sheet = d.querySelector(".sheet");
   if (sheet) { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector("input:not([type=radio]):not([disabled]), textarea, select, input[type=radio], .close"); if (f) f.focus(); } }
   else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("header.kit-head, .top"))) {
@@ -5910,14 +5963,20 @@ function openFromHash() {
   S.cardFrom = null;
 }
 
-function fieldKey(e) {
-  const shown = e.field === "dob" ? (e.text != null ? e.text : isoToDmy(e.value)) : (e.value || "");
-  return JSON.stringify([e.field === "phone" ? e.source || "" : "", shown]);
-}
+const typedText = (v) => String(v == null ? "" : v).replace(/\r\n?/g, "\n").trim();
+const chosen = (list) => list.map(String).sort().join();
+const EDIT_KEY = {
+  field: (e) => JSON.stringify([e.field === "phone" ? e.source || "" : "", e.field === "dob" ? (e.text != null ? e.text : isoToDmy(e.value)) : (e.value || ""), e.basis || ""]),
+  owner: (e) => JSON.stringify([e.owner || "", typedText(e.reason)]),
+  contact: (e) => JSON.stringify([!!e.dnc, typedText(e.note), typedText(e.ref)]),
+  impdate: (e) => JSON.stringify([e.dkind || "", typedText(e.label), e.text || ""]),
+  personal: (e) => JSON.stringify(e.group === "sizes" ? [chosen(e.rings), typedText(e.other), typedText(e.wrist), blank(e.neck) ? "" : Number(e.neck), typedText(e.note)]
+    : e.group === "prefs" ? [chosen(e.metals), chosen(e.stones), chosen(e.styles), typedText(e.fav), typedText(e.dislikes), typedText(e.note)] : [typedText(e.text)]),
+};
 function editTyped() {
   const e = S.edit;
   if (S.locked || !e || e.dropped || !S.cardId) return false;
-  if (e.kind === "field") return e.orig !== undefined && fieldKey(e) !== e.orig;
+  if (EDIT_KEY[e.kind]) return e.orig !== undefined && EDIT_KEY[e.kind](e) !== e.orig;
   if (e.kind === "park" || e.kind === "delete") return !blank(e.reason);
   if (e.kind === "note") return !blank(e.note);
   if (e.kind === "logcontact") return !blank(e.note) || !!e.channel || (e.by || "me") !== "me" || (e.textWas !== undefined && e.text !== e.textWas);
@@ -5943,9 +6002,11 @@ function dropTyping() {
     renderDrawer();
   });
 }
+const beingSaved = () => !!(S.edit && S.edit.saving);
+const askLeave = () => (beingSaved() ? Promise.resolve(true) : kitUnsavedAsk(LANG));
 function askThen(go) {
   if (!typingDirty()) { go(); return; }
-  kitUnsavedAsk(LANG).then((ok) => { if (ok && !S.locked) dropTyping().then(go); });
+  askLeave().then((ok) => { if (ok && !S.locked) dropTyping().then(go); });
 }
 let histHere = null, backAsking = false;
 function noteHere() { histHere = { state: history.state, href: location.href, len: history.length }; }
@@ -5959,6 +6020,7 @@ function holdBack(closing) {
   const add = addTyped() && closing.includes("add");
   const asking = backAsking || !!kitUnsavedAsking();
   if (!edit && !add && !(asking && (closing.length || cardGoes))) return false;
+  if (edit && !add && !asking && beingSaved()) { forgetTyping(true); return false; }
   const typed = history.length > histHere.len, went = { state: history.state, href: location.href };
   try {
     if (typed) history.replaceState(histHere.state, "", histHere.href);
@@ -6220,7 +6282,7 @@ function defaultCardTab() {
 function setCardTab(t, focus) {
   if (S.cardTab === t) return;
   if (editTyped() && S.edit.kind !== "note") {
-    kitUnsavedAsk(LANG).then((ok) => { if (ok && !S.locked && S.cardId) setCardTabNow(t, focus); });
+    askLeave().then((ok) => { if (ok && !S.locked && S.cardId) setCardTabNow(t, focus); });
     return;
   }
   setCardTabNow(t, focus);
@@ -6254,11 +6316,11 @@ function cardTabs(data) {
   }));
 }
 function addNoteFromFoot() {
-  if (S.cardTab !== "overview" && S.cardTab !== "history") S.cardTab = "history";
-  startEdit({ kind: "note", note: "" });
-  if (S.cardTab === "history") cardToTabs();
-  const t = $("#note-text");
-  if (t) { if (S.cardTab === "overview" && t.scrollIntoView) t.closest("form").scrollIntoView({ block: "nearest" }); t.focus({ preventScroll: true }); }
+  startEdit({ kind: "note", note: "" }, () => {
+    if (S.cardTab === "history") cardToTabs();
+    const t = $("#note-text");
+    if (t) { if (S.cardTab === "overview" && t.scrollIntoView) t.closest("form").scrollIntoView({ block: "nearest" }); t.focus({ preventScroll: true }); }
+  });
 }
 function cardToTabs() {
   const tabs = $("#drawer .card-tabs");
@@ -7177,15 +7239,12 @@ function removeDateAsk(d) {
 function contactLine(x) {
   return tr("{d} · {how} · {by}", { d: fmtDate(x.contacted_on), how: channelLabel(x.channel), by: who(x.by) || "—" });
 }
-function startLogContact() {
-  const today = isoToDmy(todayIso());
-  startEdit({ kind: "logcontact", text: today, textWas: today, on: todayIso(), channel: "", by: "me", note: "" });
-}
 function logContactFromFoot() {
-  if (S.cardTab !== "overview") S.cardTab = "overview";
-  startLogContact();
-  const f = $("#drawer .contact-log .editor");
-  if (f && f.scrollIntoView) f.scrollIntoView({ block: "nearest" });
+  const today = isoToDmy(todayIso());
+  startEdit({ kind: "logcontact", text: today, textWas: today, on: todayIso(), channel: "", by: "me", note: "" }, () => {
+    const f = $("#drawer .contact-log .editor");
+    if (f && f.scrollIntoView) f.scrollIntoView({ block: "nearest" });
+  });
 }
 function contactByOptions() {
   const mine = S.ref && S.ref.my_rep;
@@ -7194,7 +7253,7 @@ function contactByOptions() {
   return [["me", tr("Me ({name})", { name: me })]].concat(reps.map((r) => [r.label, who(r.label)]));
 }
 function contactLogForm(c, e) {
-  const setDate = (iso) => { e.on = iso; e.text = isoToDmy(iso); renderDrawer(); };
+  const setDate = (iso) => { e.on = iso; e.text = isoToDmy(iso); if (S.formAt === "ct-on") S.formError = null; renderDrawer(); };
   const when = el("input", { type: "text", id: "ct-on", inputmode: "numeric", autocomplete: "off", maxlength: "10",
     placeholder: tr("dd.mm.yyyy"), value: e.text || "",
     oninput: (ev) => { const t = maskDmy(ev.target.value); if (t !== ev.target.value) ev.target.value = t; e.text = t; e.on = dmyToIso(t) || ""; } });
@@ -7203,9 +7262,9 @@ function contactLogForm(c, e) {
   by.value = e.by || "me";
   const submit = (ev) => {
     ev.preventDefault();
-    if (!e.on) { S.formError = tr("Enter the date as dd.mm.yyyy."); renderDrawer(); return; }
-    if (e.on > todayIso()) { S.formError = tr("A contact cannot be in the future."); renderDrawer(); return; }
-    if (!e.channel) { S.formError = tr("Say how the contact was made."); renderDrawer(); return; }
+    if (!e.on) { formFail(tr("Enter the date as dd.mm.yyyy."), "ct-on"); return; }
+    if (e.on > todayIso()) { formFail(tr("A contact cannot be in the future."), "ct-on"); return; }
+    if (!e.channel) { formFail(tr("Say how the contact was made."), "ct-ch"); return; }
     act("contact_add", { on: e.on, channel: e.channel, by: e.by || "me", note: e.note }, tr("Contact logged."));
   };
   return el("form", { class: "editor ct-form", onsubmit: submit }, [
@@ -7272,6 +7331,7 @@ function personalFormFor(c) {
 const checkOpt = (name, v, on, label, toggle) => el("label", { class: "opt check" }, [
   el("input", { type: "checkbox", name, value: v, checked: on ? true : null, onchange: (ev) => toggle(v, ev.target.checked) }), el("span", { text: label })]);
 const toggleIn = (arr, v, on) => { const i = arr.indexOf(v); if (on && i < 0) arr.push(v); if (!on && i >= 0) arr.splice(i, 1); };
+function ringsAt(e) { return blank(e.other) ? "ps-rings" : "ps-other"; }
 function sizesForm(e) {
   const chips = RING_CHIPS.concat(e.rings.filter((r) => !RING_CHIPS.includes(r))).sort((a, b) => a - b);
   const neckOpts = NECKLACES.concat(e.neck && !NECKLACES.includes(Number(e.neck)) ? [Number(e.neck)] : []).sort((a, b) => a - b);
@@ -7282,14 +7342,14 @@ function sizesForm(e) {
     ev.preventDefault();
     const typed = String(e.other || "").match(/\d+(?:[.,]\d)?/g) || [];
     const rings = [...new Set(e.rings.concat(typed.map((x) => Number(x.replace(",", ".")))))].sort((a, b) => a - b);
-    if (rings.some((r) => !Number.isFinite(r) || r < 12 || r > 25 || r * 2 !== Math.round(r * 2))) { S.formError = tr("Ring sizes run from 12 to 25, in halves."); renderDrawer(); return; }
-    if (rings.length > 6) { S.formError = tr("Choose up to six ring sizes."); renderDrawer(); return; }
+    if (rings.some((r) => !Number.isFinite(r) || r < 12 || r > 25 || r * 2 !== Math.round(r * 2))) { formFail(tr("Ring sizes run from 12 to 25, in halves."), ringsAt(e)); return; }
+    if (rings.length > 6) { formFail(tr("Choose up to six ring sizes."), ringsAt(e)); return; }
     const wrist = blank(e.wrist) ? null : Number(String(e.wrist).replace(",", "."));
-    if (wrist !== null && (!Number.isFinite(wrist) || wrist < 12 || wrist > 25)) { S.formError = tr("A wrist is 12 to 25 cm."); renderDrawer(); return; }
+    if (wrist !== null && (!Number.isFinite(wrist) || wrist < 12 || wrist > 25)) { formFail(tr("A wrist is 12 to 25 cm."), "ps-wrist"); return; }
     act("personal_set", { group: "sizes", values: { ring_sizes: rings, wrist_cm: wrist, necklace_cm: blank(e.neck) ? null : Number(e.neck), note: e.note } }, tr("Saved."));
   };
   return el("form", { class: "editor p-form", "data-form": "sizes", onsubmit: submit }, [
-    el("fieldset", {}, [el("legend", { text: tr("Ring size — tap every size that fits") }),
+    el("fieldset", { id: "ps-rings" }, [el("legend", { text: tr("Ring size — tap every size that fits") }),
       el("div", { class: "ring-chips" }, chips.map((r) => el("button", { type: "button", class: "qchip ring", "aria-pressed": e.rings.includes(r) ? "true" : "false",
         onclick: (ev) => { toggleIn(e.rings, r, !e.rings.includes(r)); ev.currentTarget.setAttribute("aria-pressed", e.rings.includes(r) ? "true" : "false"); },
         text: numText(r) })))]),
@@ -7354,11 +7414,11 @@ function dateForm(e) {
   const ph = { partner_birthday: "E.g. husband Rustam", child_birthday: "E.g. son Daniyar", other: "E.g. first purchase together" };
   const submit = (ev) => {
     ev.preventDefault();
-    if (!e.dkind) { S.formError = tr("Choose what the date is."); renderDrawer(); return; }
-    if (e.dkind === "other" && blank(e.label)) { S.formError = tr("Name the date."); renderDrawer(); return; }
+    if (!e.dkind) { formFail(tr("Choose what the date is."), "pd-kind"); return; }
+    if (e.dkind === "other" && blank(e.label)) { formFail(tr("Name the date."), "pd-label"); return; }
     const d = parseDm(e.text);
-    if (!d) { S.formError = tr("Enter the date as dd.mm or dd.mm.yyyy."); renderDrawer(); return; }
-    if (d.bad) { S.formError = tr("That is not a real date."); renderDrawer(); return; }
+    if (!d) { formFail(tr("Enter the date as dd.mm or dd.mm.yyyy."), "pd-date"); return; }
+    if (d.bad) { formFail(tr("That is not a real date."), "pd-date"); return; }
     act("date_add", { kind: e.dkind, label: e.label, month: d.month, day: d.day, year: d.year }, tr("Date added."));
   };
   return el("form", { class: "editor p-form", "data-form": "date", onsubmit: submit }, [
@@ -7376,6 +7436,12 @@ function dateForm(e) {
 
 Object.assign(EDIT_TAB, { logcontact: "overview", personal: "overview", impdate: "overview" });
 SHEET_KINDS.push(...PERSONAL_KINDS);
+Object.assign(REFUSED_AT, {
+  logcontact: [[/when the contact|in the future|too far back/, "ct-on"], [/how the contact/, "ct-ch"], [/who made|sales rep/, "ct-by"], [/\bnote\b/, "ct-note"]],
+  impdate: [[/what the date is/, "pd-kind"], [/^Name the date|^Keep the name/, "pd-label"], [/real date|year is out/, "pd-date"]],
+  personal: [[/ring sizes/i, ringsAt], [/wrist/, "ps-wrist"], [/necklace/, "ps-neck"], [/address|2,000/, "pt-text"], [/metal/, "pp-metal"], [/stone/, "pp-stone"], [/style/, "pp-style"],
+    [/\bnote\b/, (e) => (e.group === "sizes" ? "ps-note" : "pp-note")]],
+});
 function personalSheetTitle() {
   const e = S.edit;
   if (e.kind === "logcontact") return tr("Log a contact");
@@ -7986,8 +8052,6 @@ function foldedBits(r) {
     bit("seg", blank(r.rfm_segment) ? "" : trv(r.rfm_segment)), bit("life", blank(r.lifecycle_status) ? "" : trv(r.lifecycle_status)),
     bit("contact", r.last_contact_on ? tr("Contacted {d}", { d: fmtDate(r.last_contact_on) }) : "")].filter(Boolean);
 }
-const plainRow = renderRow;
-renderRow = (r) => { const row = plainRow(r); row.querySelector(".ref").append(...foldedBits(r)); return row; };
 
 function facetLabel(col, v) {
   if (col === "status") return tr((STATUS[v] || { label: v }).label);

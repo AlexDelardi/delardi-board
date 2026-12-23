@@ -188,17 +188,24 @@ function openFromHash() {
 }
 
 /* ---------------------------------------------------------- unsaved typing */
-// What is typed and not saved (ui/unsaved.js asks "Leave without saving?" before every way out while it is): a card
-// field changed from the value it opened with, a reason typed in the set-aside or delete form, a note, a contact being
-// logged, the merge's note, the add form with anything filled or chosen. A form whose typing was dropped (Leave) is marked so and no longer counts.
-function fieldKey(e) {
-  const shown = e.field === "dob" ? (e.text != null ? e.text : isoToDmy(e.value)) : (e.value || "");
-  return JSON.stringify([e.field === "phone" ? e.source || "" : "", shown]);
-}
+// What is typed and not saved (ui/unsaved.js asks "Leave without saving?" before every way out while it is): a form that
+// opens with what is on record and holds something else now (EDIT_KEY), a reason typed in the set-aside or delete form, a
+// note, a contact being logged, the merge's note, the add form with anything filled or chosen. A form whose typing was
+// dropped (Leave) is marked so and no longer counts.
+const typedText = (v) => String(v == null ? "" : v).replace(/\r\n?/g, "\n").trim();
+const chosen = (list) => list.map(String).sort().join();
+const EDIT_KEY = {
+  field: (e) => JSON.stringify([e.field === "phone" ? e.source || "" : "", e.field === "dob" ? (e.text != null ? e.text : isoToDmy(e.value)) : (e.value || ""), e.basis || ""]),
+  owner: (e) => JSON.stringify([e.owner || "", typedText(e.reason)]),
+  contact: (e) => JSON.stringify([!!e.dnc, typedText(e.note), typedText(e.ref)]),
+  impdate: (e) => JSON.stringify([e.dkind || "", typedText(e.label), e.text || ""]),
+  personal: (e) => JSON.stringify(e.group === "sizes" ? [chosen(e.rings), typedText(e.other), typedText(e.wrist), blank(e.neck) ? "" : Number(e.neck), typedText(e.note)]
+    : e.group === "prefs" ? [chosen(e.metals), chosen(e.stones), chosen(e.styles), typedText(e.fav), typedText(e.dislikes), typedText(e.note)] : [typedText(e.text)]),
+};
 function editTyped() {
   const e = S.edit;
   if (S.locked || !e || e.dropped || !S.cardId) return false;
-  if (e.kind === "field") return e.orig !== undefined && fieldKey(e) !== e.orig;
+  if (EDIT_KEY[e.kind]) return e.orig !== undefined && EDIT_KEY[e.kind](e) !== e.orig;
   if (e.kind === "park" || e.kind === "delete") return !blank(e.reason);
   // a note; a contact being logged (its note, how, by whom, or a date other than the one it opened with); the merge's
   // note, or the record to keep chosen other than the one the form suggested
@@ -230,10 +237,15 @@ function dropTyping() {
     renderDrawer();
   });
 }
+// The question, for the ways out inside the page. What is on its way to the service is not asked about: the save goes on
+// and a line says what became of it (act). The ways out of the page itself (the kit's bar and menu, closing the tab) do
+// ask: there it could be cut off.
+const beingSaved = () => !!(S.edit && S.edit.saving);
+const askLeave = () => (beingSaved() ? Promise.resolve(true) : kitUnsavedAsk(LANG));
 // A way out inside the page: the question when something is unsaved, then the typing goes, then go().
 function askThen(go) {
   if (!typingDirty()) { go(); return; }
-  kitUnsavedAsk(LANG).then((ok) => { if (ok && !S.locked) dropTyping().then(go); });
+  askLeave().then((ok) => { if (ok && !S.locked) dropTyping().then(go); });
 }
 // The browser's Back (and a phone's back arrow) runs through syncFromHistory. The page's place as it was last seen
 // (history state and address) is kept, so a Back that would close typing that is not saved is held: that place is put
@@ -253,6 +265,7 @@ function holdBack(closing) {
   const add = addTyped() && closing.includes("add");
   const asking = backAsking || !!kitUnsavedAsking();
   if (!edit && !add && !(asking && (closing.length || cardGoes))) return false;
+  if (edit && !add && !asking && beingSaved()) { forgetTyping(true); return false; }      // on its way: nothing to ask
   // an address typed into the bar adds a step of its own: the place is written over it rather than pushed after it
   const typed = history.length > histHere.len, went = { state: history.state, href: location.href };
   try {
@@ -536,7 +549,7 @@ function defaultCardTab() {
 function setCardTab(t, focus) {
   if (S.cardTab === t) return;
   if (editTyped() && S.edit.kind !== "note") {
-    kitUnsavedAsk(LANG).then((ok) => { if (ok && !S.locked && S.cardId) setCardTabNow(t, focus); });
+    askLeave().then((ok) => { if (ok && !S.locked && S.cardId) setCardTabNow(t, focus); });
     return;
   }
   setCardTabNow(t, focus);
@@ -570,13 +583,13 @@ function cardTabs(data) {
   }));
 }
 function addNoteFromFoot() {
-  // on the Overview the note opens in "Notes and contacts"; from any other tab, on History (not remembered: only a tab
-  // the person picks is)
-  if (S.cardTab !== "overview" && S.cardTab !== "history") S.cardTab = "history";
-  startEdit({ kind: "note", note: "" });
-  if (S.cardTab === "history") cardToTabs();
-  const t = $("#note-text");
-  if (t) { if (S.cardTab === "overview" && t.scrollIntoView) t.closest("form").scrollIntoView({ block: "nearest" }); t.focus({ preventScroll: true }); }
+  // on the Overview the note opens in "Notes and contacts"; from any other tab, on History (startEditNow; not
+  // remembered: only a tab the person picks is)
+  startEdit({ kind: "note", note: "" }, () => {
+    if (S.cardTab === "history") cardToTabs();
+    const t = $("#note-text");
+    if (t) { if (S.cardTab === "overview" && t.scrollIntoView) t.closest("form").scrollIntoView({ block: "nearest" }); t.focus({ preventScroll: true }); }
+  });
 }
 // Another tab: the page goes back up to its tabs, if it was scrolled past them.
 function cardToTabs() {

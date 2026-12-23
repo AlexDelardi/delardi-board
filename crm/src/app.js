@@ -417,7 +417,7 @@ const S = {
   card: null, cardId: null, cardError: null, lastFocus: null,
   edit: null,          // the one inline form open on the card, if any
   busy: false,         // a write is in flight
-  formError: null,
+  formError: null, formAt: null, formNew: false,      // what is wrong in the open form, the field it is about, and whether it was just said (placeError)
   view: "clients",     // "clients" | "cockpit" | "insights"
   ins: null, insBasis: "retail", insLoading: false, insError: null,
 };
@@ -874,6 +874,7 @@ function renderRow(r) {
         r.related_party ? chip({ glyph: "◇", tone: "" }, tr("Related"), "dashed") : null,
         r.record_type === "prospect" ? chip({ glyph: "○", tone: "" }, tr("Prospect")) : null,
         r.do_not_contact ? dncChip() : null,
+        ...foldedBits(r),
       ]),
     ]),
     el("td", { class: "col-review" }, [statusChip(r)]),
@@ -973,7 +974,7 @@ async function openCard(id, how) {
   if (how !== "none" && id === S.cardId && editTyped()) return;
   // another client, with typing on this card: the question first; on Leave the form goes with its history step
   if (how !== "none" && S.cardId && id !== S.cardId && editTyped()) {
-    if (!(await kitUnsavedAsk(LANG)) || S.locked) return;
+    if (!(await askLeave()) || S.locked) return;
     await dropTyping();
     if (S.locked || id === S.cardId) return;
   }
@@ -1101,8 +1102,10 @@ async function act(action, payload, okMsg) {
       if (twice(now, payload, had)) { data = now; msg = tr("It was already saved."); }
       else if (!open()) throw Object.assign(new Error(tr("the client's page was closed first.")), { unsent: true });
     }
+    if (edit) edit.saving = true;                    // on its way: the ways out inside the page do not ask about it (floor.js, askLeave)
     if (!data) data = whole(await call(action, { id, ...payload }));
   } catch (e) { err = e; }
+  if (edit) edit.saving = false;
   if (S.locked || S.session !== session) return;     // locked meanwhile: nothing of the client comes back
   // The client was left meanwhile: the page the person is on stays as it is, and a line says what became of the save.
   if (S.visit !== visit) {
@@ -1115,7 +1118,7 @@ async function act(action, payload, okMsg) {
   if (err) {
     if (twice && lostAnswer(err) && !err.unsent) S.unsure = had;
     // in its form; Restore on Details, beside its button; anything else in a line that stays
-    if (open() || (action === "set_state" && !S.edit && S.cardTab === "cleanup")) S.formError = err.message;
+    if (open() || (action === "set_state" && !S.edit && S.cardTab === "cleanup")) Object.assign(S, { formError: err.message, formAt: refusedAt(edit, err), formNew: true });
     else toastStay(notSaved(id, err));
   } else {
     S.card = data; S.cardSeq = ++cardAsk; S.unsure = null;
@@ -1150,14 +1153,16 @@ const EDIT_TAB = { field: "cleanup", park: "cleanup", delete: "cleanup", merge: 
   owner: "overview", contact: "overview", note: "history" };
 // Another form on the same card while one with typing is open: the question first. Stay keeps that form; Leave puts the
 // new one in its place, in the same history step.
-function startEdit(edit) {
-  if (!editTyped()) { startEditNow(edit); return; }
-  kitUnsavedAsk(LANG).then((ok) => { if (ok && !S.locked && S.cardId) startEditNow(edit); });
+// then: once the new form is open.
+function startEdit(edit, then) {
+  const go = () => { startEditNow(edit); if (then) then(); };
+  if (!editTyped()) { go(); return; }
+  askLeave().then((ok) => { if (ok && !S.locked && S.cardId) go(); });
 }
 function startEditNow(edit) {
   if (!S.edit && S.cardId) pushOverlay("edit");
   S.edit = edit; S.formError = null;
-  if (edit.kind === "field") edit.orig = fieldKey(edit);      // what it opened with: a change from it is unsaved typing
+  if (EDIT_KEY[edit.kind]) edit.orig = EDIT_KEY[edit.kind](edit);      // what it opened with: a change from it is unsaved typing (floor.js)
   // a note opens where the person is, on the Overview or on History; every other form has one tab
   const home = edit.kind === "note" && S.cardTab === "overview" ? "overview" : EDIT_TAB[edit.kind];
   if (home && S.cardTab !== home) S.cardTab = home;
@@ -1166,17 +1171,68 @@ function startEditNow(edit) {
   if (first) first.focus();
 }
 function cancelEdit() { S.edit = null; S.formError = null; popOverlay("edit"); renderDrawer(); }
-// Closing the form by Close, Escape or the panel's scrim: with typing in it, the question first (the form's own Cancel
-// button drops it as before).
+// Closing the form by Close, Escape or the panel's scrim: with typing in it, the question first. The Cancel button of
+// these forms asks too (6.5a, A3); in the others it drops the typing as before.
+const ASK_ON_CANCEL = ["field", "owner", "contact", "personal", "impdate"];
 function closeEditAsk() { askThen(() => { if (S.edit) cancelEdit(); }); }
+function cancelPressed() { if (S.edit && ASK_ON_CANCEL.includes(S.edit.kind)) closeEditAsk(); else cancelEdit(); }
+// What is wrong in a form. It is drawn above the buttons; one that is about a field is then moved under it (placeError).
 function formError() {
   return S.formError ? el("p", { class: "form-err", role: "alert", text: S.formError }) : null;
+}
+// The form again with what is wrong. at: the id of the field it is about, or the name of its group of choices.
+function formFail(msg, at) {
+  Object.assign(S, { formError: msg, formAt: at || null, formNew: true });
+  renderDrawer();
+}
+// Which field of the open form a refusal of the service's (as it sent it) is about; null: about none, or no answer at all.
+const REFUSED_AT = {
+  field: [[/^Say how the value/, "fe-basis"], [/^A name must|^Gender must|date of birth|phone number|no value to|no number on file|where the value/, (e) => (e.field === "phone" && e.source !== "value" ? "fe-src" : "fe-other")]],
+  park: [[/\breason\b/, "state-reason"]], delete: [[/\breason\b/, "state-reason"]], merge: [[/\breason\b/, "merge-reason"]],
+  lookup: [[/./, "lookup-ref"]], note: [[/\bnote\b/, "note-text"]],
+  owner: [[/\breason\b/, "owner-reason"], [/already the owner|sales rep/, "owner-new"]],
+  contact: [[/contact note/, "contact-note"], [/referred by/, "referred-by"]],
+};
+function refusedAt(e, err) {
+  if (!e || !err.raw || lostAnswer(err)) return null;
+  const hit = (REFUSED_AT[e.kind] || []).find(([re]) => re.test(err.raw));
+  return hit ? (typeof hit[1] === "function" ? hit[1](e) : hit[1]) : null;
+}
+// Called at the end of each drawing: the message goes under its field, which is marked for a screen reader; said just now,
+// it brings the cursor there (to itself, when it is about no field) and into sight. Typing in the field puts it away.
+function placeError(d) {
+  const fresh = S.formNew, p = d.querySelector("form.editor .form-err");
+  S.formNew = false;
+  if (!p) return;
+  const form = p.closest("form"), at = S.formAt;
+  const n = at ? form.querySelector("#" + at + ', [name="' + at + '"]') : null;
+  const group = n && (n.tagName === "FIELDSET" || n.type === "radio" || n.type === "checkbox") ? n.closest("fieldset") : null, f = group || n;
+  let to = p;
+  if (f) {
+    to = group ? group.querySelector("input:checked, [aria-pressed=true]") || group.querySelector("input, button") : n;
+    p.id = "form-err"; p.removeAttribute("role");    // read with its field
+    if (group) group.append(p); else (n.closest(".when-row, .opt.other") || n).after(p);
+    if (to.type === "radio") group.setAttribute("role", "radiogroup");
+    f.setAttribute("aria-invalid", "true");
+    for (const x of new Set([f, to])) x.setAttribute("aria-describedby", p.id);
+    const right = (ev) => {
+      if (ev.type === "click" && !ev.target.closest("button, input")) return;
+      S.formError = null; p.remove(); f.removeAttribute("aria-invalid");
+      for (const x of [f, to]) x.removeAttribute("aria-describedby");
+    };
+    f.addEventListener("input", right);
+    if (group) group.addEventListener("click", right, true);
+  } else p.tabIndex = -1;
+  if (!fresh) return;
+  to.focus({ preventScroll: true });
+  const hidden = (x) => { const r = x.getBoundingClientRect(), t = document.elementFromPoint(r.left + 8, r.top + r.height / 2); return !t || !(x.contains(t) || t.contains(x)); };
+  if (form.closest(".sheet") || hidden(p) || hidden(to)) p.scrollIntoView({ block: "center" });
 }
 function formButtons(saveLabel) {
   return el("div", { class: "form-actions" }, [
     el("button", { class: "btn primary", type: "submit", disabled: S.busy ? true : null,
       text: S.busy ? tr("Saving…") : saveLabel }),
-    el("button", { class: "btn subtle", type: "button", onclick: cancelEdit, disabled: S.busy ? true : null, text: tr("Cancel") }),
+    el("button", { class: "btn subtle", type: "button", onclick: cancelPressed, disabled: S.busy ? true : null, text: tr("Cancel") }),
   ]);
 }
 function radio(name, value, checked, label, onpick, extra) {
@@ -1350,10 +1406,11 @@ function fieldForm(c, field, flag, meta) {
   ];
   const submit = (ev) => {
     ev.preventDefault();
-    if (field === "dob" && e.source === "value" && !blank(e.text) && !e.value) { S.formError = tr("Enter the date as dd.mm.yyyy, for example 14.03.1988."); renderDrawer(); return; }
-    if (!e.source || (e.source === "value" && blank(e.value))) { S.formError = tr(field === "phone" ? "Choose a value." : "Enter a value."); renderDrawer(); return; }
-    if (field === "phone" && phoneTypedError(e)) { S.formError = phoneTypedError(e); renderDrawer(); return; }
-    if (!e.basis) { S.formError = tr("Say how you know."); renderDrawer(); return; }
+    if (field === "dob" && e.source === "value" && !blank(e.text) && !e.value) { formFail(tr("Enter the date as dd.mm.yyyy, for example 14.03.1988."), "fe-other"); return; }
+    if (field === "name" && !/\p{L}[^]*\p{L}/u.test(String(e.value || ""))) { formFail(tr(ADD_NAME), "fe-other"); return; }      // the rule and the words of Add client (addclient.js)
+    if (!e.source || (e.source === "value" && blank(e.value))) { formFail(tr(field === "phone" ? "Choose a value." : "Enter a value."), field === "phone" ? "fe-src" : "fe-other"); return; }
+    if (field === "phone" && phoneTypedError(e)) { formFail(phoneTypedError(e), "fe-other"); return; }
+    if (!e.basis) { formFail(tr("Say how you know."), "fe-basis"); return; }
     act("resolve_field", { field, source: e.source, value: e.source === "value" ? e.value : null, basis: e.basis }, tr("Saved."));
   };
   return el("form", { class: "editor", onsubmit: submit }, [
@@ -1462,14 +1519,14 @@ function lookupForm(c, e) {
     let r = null, err = null;
     try {
       r = whole(await call("peek", { id: ref }), "record");
-      if (r.record.client_id === c.client_id) throw new Error(tr("Choose two different records."));
+      if (r.record.client_id === c.client_id) throw Object.assign(new Error(tr("Choose two different records.")), { status: 409, raw: "Choose two different records." });
     } catch (x) { err = x; }
     // cancelled, another client open, or another reference asked for: this answer is for nobody
     if (S.locked || S.visit !== visit || S.edit !== e || e.looking !== ref) return;
     e.looking = null;
     if (e.ref !== ref) return;                       // typed on meanwhile: the next Look up asks for that one
-    if (err) S.formError = err.message;
-    else S.edit = { kind: "merge", other: r.record.client_id, peek: r.record, keep: "", reason: "", looked: true };
+    if (err) { formFail(err.message, refusedAt(e, err)); return; }
+    S.edit = { kind: "merge", other: r.record.client_id, peek: r.record, keep: "", reason: "", looked: true };
     renderDrawer();
   } }, [
     el("label", { for: "lookup-ref", class: "lbl", text: tr("Reference of the other record") }), input,
@@ -1498,7 +1555,7 @@ function ownerEditor(c) {
   const reason = el("input", { type: "text", id: "owner-reason", maxlength: "300", value: e.reason || "",
     oninput: (ev) => { e.reason = ev.target.value; } });
   return el("form", { class: "editor", onsubmit: (ev) => { ev.preventDefault();
-    if (!e.owner) { S.formError = tr("Choose a current sales rep or the shared list."); renderDrawer(); return; }
+    if (!e.owner) { formFail(tr("Choose a current sales rep or the shared list."), "owner-new"); return; }
     act("assign_owner", { owner: e.owner, reason: e.reason }, tr("Saved.")); } }, [
     el("label", { for: "owner-new", class: "lbl", text: tr("New owner") }), sel,
     el("label", { for: "owner-reason", class: "lbl", text: tr("Why? (optional)") }), reason,
@@ -1797,6 +1854,7 @@ function renderDrawer() {
   syncCardPage();
   d.style.minHeight = "";
   if (keepScroll !== null) window.scrollTo(0, keepScroll);
+  placeError(d);
   const sheet = d.querySelector(".sheet");
   if (sheet) { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector("input:not([type=radio]):not([disabled]), textarea, select, input[type=radio], .close"); if (f) f.focus(); } }
   else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("header.kit-head, .top"))) {

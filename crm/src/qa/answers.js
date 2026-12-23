@@ -250,18 +250,17 @@ module.exports = async (run, browser) => {
     await go(page, A);
     const g = hold(st, "add_note", A);
     await note(page, "Zz back in a save"); await sent(page, calls, "add_note");
-    await page.goBack(); await page.waitForSelector(".kit-confirm");
+    await page.goBack(); await calm(page);
+    check(P + "the note is on its way: nothing is asked, the form is gone", !(await page.$(".kit-confirm")) && !(await at(page)).edit);
     g.open(); await calm(page);
-    if (await page.$(".kit-confirm")) await yes(page);
-    await calm(page);
     const s = await at(page);
     check(P + "one step back, not two: the form is gone, the client stays", s.id === A && s.ov === "card" && s.hash === "#" + A && !s.edit, JSON.stringify(s));
-    // Leave said first, the answer after it
+    // Back and the answer at the same time
     const g2 = hold(st, "add_note", A);
     await note(page, "Zz back in a save 2"); await sent(page, calls, "add_note", 2);
-    await page.goBack(); await yes(page); g2.open(); await calm(page);
+    await Promise.all([page.goBack(), g2.open()]); await calm(page);
     const t = await at(page);
-    check(P + "Leave, then the answer: the same place", t.id === A && t.ov === "card" && t.hash === "#" + A && !t.edit && !t.busy && (await page.textContent("#drawer .timeline")).includes("Zz back in a save 2"), JSON.stringify(t));
+    check(P + "Back and the answer at once: the same place", t.id === A && t.ov === "card" && t.hash === "#" + A && !t.edit && !t.busy && (await page.textContent("#drawer .timeline")).includes("Zz back in a save 2"), JSON.stringify(t));
     await ctx.close();
   });
   await run("answers: a slow merge", async () => {

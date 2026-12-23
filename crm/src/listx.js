@@ -256,8 +256,6 @@ function foldedBits(r) {
     bit("seg", blank(r.rfm_segment) ? "" : trv(r.rfm_segment)), bit("life", blank(r.lifecycle_status) ? "" : trv(r.lifecycle_status)),
     bit("contact", r.last_contact_on ? tr("Contacted {d}", { d: fmtDate(r.last_contact_on) }) : "")].filter(Boolean);
 }
-const plainRow = renderRow;
-renderRow = (r) => { const row = plainRow(r); row.querySelector(".ref").append(...foldedBits(r)); return row; };
 
 /* ------------------------------------------------------------ the checklist */
 function facetLabel(col, v) {
