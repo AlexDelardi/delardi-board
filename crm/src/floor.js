@@ -262,9 +262,11 @@ function holdBack(closing) {
   histHere.len = history.length;
   if (asking) return true;
   backAsking = true;
+  const form = S.edit;
   kitUnsavedAsk(LANG).then((ok) => {
     backAsking = false;
     if (!ok || S.locked) return;
+    if (edit && S.edit !== form) return;             // saved while the question was open: its step is gone already
     forgetTyping(edit, add);
     if (!typed) { history.back(); return; }
     try { history.replaceState(went.state, "", went.href); } catch (e) { return; }
@@ -490,9 +492,11 @@ function renderRecentDrop() {
 // The recently opened clients are kept on this device as references only;
 // their names come from the server each time.
 async function loadRecent() {
-  if (!S.session || !S.recent.length) { S.recentRows = []; renderQuick(); return; }
+  const session = S.session;
+  if (!session || !S.recent.length) { S.recentRows = []; renderQuick(); return; }
   try {
     const r = await call("clients", { ids: S.recent, status: "all", limit: 8, sort: "id" });
+    if (S.session !== session) return;               // locked meanwhile
     const by = {};
     for (const x of r.rows || []) by[x.client_id] = x;
     S.recentRows = S.recent.map((id) => by[id]).filter(Boolean);
@@ -601,8 +605,8 @@ function nextBirthday(iso) {
 // v15 (25 Oct 2026): a purchase line whose article is in the Delardi Catalogue
 // opens that model, in the colour sold (in the same tab since wave 3.4, as the ticket's button and the other tools'
 // links to each other open; the browser's Back returns to the card). The match is made in the
-// database (crm_transactions.cat_model_id / cat_variant_id); the catalogue opens only for a person who is signed
-// in on the home page and has the catalogue right, so the link opens nothing it should not.
+// database (crm_transactions.cat_model_id / cat_variant_id). The link is there only for a person who may use the
+// Catalogue, as the ticket's button below for the Registry.
 Object.assign(RU, { "Open in the catalogue": "Открыть в каталоге", "Catalogue": "Каталог" });
 // A link from the client's page to another tool's page (the model in the Catalogue, the ticket in the Cash Registry):
 // the page it opens offers "Back to client" (ui/back.js), and Back opens this client's page on the same tab, at the
@@ -611,7 +615,7 @@ const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "client", lang: () 
   before: () => { forgetTyping(true, true); return true; },
   keep: () => (S.cardId ? { id: S.cardId, tab: S.cardTab, y: Math.round(window.scrollY) } : null) });
 function catalogueLink(l) {
-  if (!l.cat_model_id) return null;
+  if (!l.cat_model_id || typeof kitHubAllowed !== "function" || !kitHubAllowed("catalogue")) return null;
   const href = "../catalogue/#/model/" + encodeURIComponent(l.cat_model_id) + (l.cat_variant_id ? "?v=" + encodeURIComponent(l.cat_variant_id) : "");
   return xtLink(el("a", { class: "cat-link", href, title: tr("Open in the catalogue"),
     "aria-label": tr("Open in the catalogue") + ": " + (l.article || l.cat_model_id), text: tr("Catalogue") }));
