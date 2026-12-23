@@ -64,7 +64,7 @@ the sticky offsets are measured by `syncSticky()` into `--top-h` / `--bar-h`
   Restore is for those who can edit.
 - **Confirms.** Merge, removing a contact or a date, and linking a Telegram chat use the kit's confirm (`ui/confirm.js`);
   red only on the merge and the removals. Set aside is a form with a reason and no confirm; Restore is its reverse.
-  Notes, the contact log and the merge note ask "Leave without saving?" (`ui/unsaved.js`). Back while a confirm is
+  Every form on the client's page asks "Leave without saving?" (`ui/unsaved.js`) on every way out but its own Cancel. Back while a confirm is
   open closes it as Cancel along with the page under it.
 - **Export.** The phone numbers are off until ticked; the dialog says the download is logged and the administrator is
   told (an Access notice of kind `crm_export`).

@@ -371,10 +371,14 @@ LOADED.personal = (e, data) => {
     fav: p.fav_brands || "", dislikes: p.dislikes || "", note: p.prefs_note || "" };
   return { text: (e.group === "address" ? p.address : p.about) || "" };
 };
-UNDER.personal = (e, k, v) => (e.group === "sizes" ? { rings: ["Ring size", (v || []).map ? [].concat(v).map(numText).join(" · ") : v], wrist: ["Wrist, cm", v], neck: ["Necklace length", v], note: ["Note", v] }
-  : e.group === "prefs" ? { metals: ["Metal", pickLabels(METALS, v).join(", ")], stones: ["Stones", pickLabels(STONES, v).join(", ")], styles: ["Style", pickLabels(STYLES, v).join(", ")],
-    fav: ["Favourite brands and collections", v], dislikes: ["Dislikes", v], note: ["Note", v] }
-  : { text: [e.group === "address" ? "Address" : "About the client", v] })[k];
+UNDER.personal = (e, k, v) => {
+  const list = (of) => pickLabels(of, v).join(", ");
+  if (k === "rings") return ["Ring size", v.map(numText).join(" · ")];
+  if (k === "metals") return ["Metal", list(METALS)];
+  if (k === "stones") return ["Stones", list(STONES)];
+  if (k === "styles") return ["Style", list(STYLES)];
+  return [{ wrist: "Wrist, cm", neck: "Necklace length", note: "Note", fav: "Favourite brands and collections", dislikes: "Dislikes", text: e.group === "address" ? "Address" : "About the client" }[k], v];
+};
 function startPersonal(group, data) {
   startEdit({ kind: "personal", group, ...(group === "sizes" ? { other: "" } : {}), ...LOADED.personal({ group }, data) });
 }

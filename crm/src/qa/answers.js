@@ -759,6 +759,37 @@ module.exports = async (run, browser) => {
       check(P + "the second Save writes it", personal(id).about === "Zz mine" + ru && !(await at(page)).edit);
       await ctx.close();
     }
+    // every field of every such form, changed here and there: each is named with what is on the record now
+    {
+      const P = "answers, every field changed on both sides: ";
+      const { ctx, page, errors } = await open(browser);
+      const theirs = mock.signIn("rep").token, keep = JSON.parse(JSON.stringify([personal(id), mock.record(id)]));
+      const under = () => page.$$eval("#drawer .form-under p", (ns) => ns.map((n) => n.textContent.replace(": changed meanwhile, now “", "=").replace("”. Yours replaces it when you save.", "")).join("|"));
+      await go(page, id); await contactEdit(page); await page.click("#dnc"); await page.fill("#contact-note", "Zz a"); await page.fill("#referred-by", "Zz b");
+      Object.assign(mock.record(id), { do_not_contact: false, contact_note: "Zz c", referred_by: "Zz d" }); await page.evaluate(() => quietRefresh()); await calm(page);
+      check(P + "contact preferences", (await under()) === "Contact note=Zz c|Referred by=Zz d", await under());
+      await page.click("#drawer form.editor .btn.subtle"); await page.waitForFunction(() => !S.edit && !S.popping);
+      for (const [k, spoil, values, want] of [
+        ["sizes", async () => { await page.click(".qchip.ring:nth-child(2)"); await page.fill("#ps-wrist", "14"); await page.selectOption("#ps-neck", "60"); await page.fill("#ps-note", "Zz a"); }, { ring_sizes: [15, 15.5], wrist_cm: 13.5, necklace_cm: 50, note: "Zz b" }, "Ring size=15 · 15.5|Wrist, cm=13.5|Necklace length=50|Note=Zz b"],
+        ["prefs", async () => { for (const [n, v] of [["metal", "platinum"], ["stone", "pearls"], ["style", "statement"]]) await page.click(`input[name="pp-${n}"][value="${v}"]`); for (const f of ["fav", "dis", "note"]) await page.fill("#pp-" + f, "Zz a"); },
+          { metals: ["steel"], stones: ["no_stones"], styles: [], fav_brands: "Zz b", dislikes: "Zz c", note: "Zz d" }, "Metal=Steel|Stones=No stones|Style=—|Favourite brands and collections=Zz b|Dislikes=Zz c|Note=Zz d"],
+        ["address", () => page.fill("#pt-text", "Zz a"), { address: "Zz b" }, "Address=Zz b"]]) {
+        await cardTab(page, "overview"); await page.click(`#drawer [data-act="edit-${k}"]`); await spoil();
+        mock.handle({ action: "personal_set", id, group: k, values, token: theirs }); await page.evaluate(() => quietRefresh()); await calm(page);
+        check(P + k, (await under()) === want && !!(await page.$("#drawer form.editor")), await under());
+        await page.click("#drawer form.editor .btn.subtle"); await page.waitForFunction(() => !S.edit && !S.popping);
+      }
+      for (const [k, fill, value, want] of [["name", () => page.fill("#fe-other", "Zz Mine"), "Zz Theirs", "Name=Zz Theirs"], ["gender", () => page.selectOption("#fe-other", ""), keep[1].gender_colibri === "M" ? "F" : "M", "Gender=" + (keep[1].gender_colibri === "M" ? "Female" : "Male")], ["dob", () => page.fill("#fe-other", "01.01.1990"), "1981-02-03", "Date of birth=03.02.1981"]]) {
+        await cardTab(page, "cleanup"); await page.click(`#drawer button[data-field="${k}"]`); await fill();
+        mock.handle({ action: "resolve_field", id, field: k, source: "value", value, basis: "client", token: theirs }); await page.evaluate(() => quietRefresh()); await calm(page);
+        check(P + k, (await under()) === want, await under());
+        await page.click("#drawer form.editor .btn.subtle"); await page.waitForFunction(() => !S.edit && !S.popping);
+      }
+      check(P + "no console errors", errors.length === 0, errors.join("; "));
+      Object.assign(personal(id), keep[0]); Object.assign(mock.record(id), keep[1]);
+      for (const k of ["name_confirmed", "gender_confirmed", "dob_confirmed"]) if (!(k in keep[1])) delete mock.record(id)[k];
+      await ctx.close();
+    }
     // the other forms with loaded values, by a colleague's change that the page reads while the form is open
     const P = "answers, a colleague's change under an open form: ";
     const { ctx, page } = await open(browser);

@@ -750,7 +750,7 @@ table.clients tbody tr.sel { background: var(--surface-2); box-shadow: inset 3px
   transition: opacity .18s, transform .18s; pointer-events: none; box-shadow: var(--shadow); max-width: 90vw;
 }
 .toast.show { opacity: 1; transform: translateX(-50%); }
-#toast-stay { bottom: calc(24px + var(--kb, 0px)); padding: 0 0 0 16px; width: max-content; max-height: 50vh; overflow-y: auto; border-radius: 22px; pointer-events: auto; }
+#toast-stay { bottom: calc(24px + var(--kb, 0px)); padding: 0 0 0 16px; width: max-content; max-height: 50vh; overflow-y: auto; pointer-events: auto; }
 #toast-stay > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #toast-stay p { margin: 10px 0; }
 #toast-stay button { flex: none; width: 44px; height: 44px; border: 0; background: none; color: inherit; font-size: 22px; cursor: pointer; }
@@ -7472,10 +7472,14 @@ LOADED.personal = (e, data) => {
     fav: p.fav_brands || "", dislikes: p.dislikes || "", note: p.prefs_note || "" };
   return { text: (e.group === "address" ? p.address : p.about) || "" };
 };
-UNDER.personal = (e, k, v) => (e.group === "sizes" ? { rings: ["Ring size", (v || []).map ? [].concat(v).map(numText).join(" · ") : v], wrist: ["Wrist, cm", v], neck: ["Necklace length", v], note: ["Note", v] }
-  : e.group === "prefs" ? { metals: ["Metal", pickLabels(METALS, v).join(", ")], stones: ["Stones", pickLabels(STONES, v).join(", ")], styles: ["Style", pickLabels(STYLES, v).join(", ")],
-    fav: ["Favourite brands and collections", v], dislikes: ["Dislikes", v], note: ["Note", v] }
-  : { text: [e.group === "address" ? "Address" : "About the client", v] })[k];
+UNDER.personal = (e, k, v) => {
+  const list = (of) => pickLabels(of, v).join(", ");
+  if (k === "rings") return ["Ring size", v.map(numText).join(" · ")];
+  if (k === "metals") return ["Metal", list(METALS)];
+  if (k === "stones") return ["Stones", list(STONES)];
+  if (k === "styles") return ["Style", list(STYLES)];
+  return [{ wrist: "Wrist, cm", neck: "Necklace length", note: "Note", fav: "Favourite brands and collections", dislikes: "Dislikes", text: e.group === "address" ? "Address" : "About the client" }[k], v];
+};
 function startPersonal(group, data) {
   startEdit({ kind: "personal", group, ...(group === "sizes" ? { other: "" } : {}), ...LOADED.personal({ group }, data) });
 }
