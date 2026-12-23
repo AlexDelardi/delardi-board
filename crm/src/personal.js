@@ -319,8 +319,8 @@ function contactLogForm(c, e) {
   return el("form", { class: "editor ct-form", onsubmit: submit }, [
     el("label", { for: "ct-on", class: "lbl", text: tr("When") }),
     el("div", { class: "when-row" }, [when,
-      el("button", { type: "button", class: "qchip", "aria-pressed": e.on === todayIso() ? "true" : "false", onclick: () => setDate(todayIso()), text: tr("Today") }),
-      el("button", { type: "button", class: "qchip", "aria-pressed": e.on === isoMinusDays(todayIso(), 1) ? "true" : "false",
+      el("button", { type: "button", id: "ct-today", class: "qchip", "aria-pressed": e.on === todayIso() ? "true" : "false", onclick: () => setDate(todayIso()), text: tr("Today") }),
+      el("button", { type: "button", id: "ct-yest", class: "qchip", "aria-pressed": e.on === isoMinusDays(todayIso(), 1) ? "true" : "false",
         onclick: () => setDate(isoMinusDays(todayIso(), 1)), text: tr("Yesterday") })]),
     el("fieldset", { class: "opt-grid" }, [el("legend", { text: tr("How") }),
       ...CONTACT_CHANNELS.map(([v, l]) => radio("ct-ch", v, e.channel === v, tr(l), (x) => { e.channel = x; }))]),
@@ -410,7 +410,7 @@ function sizesForm(e) {
     ev.preventDefault();
     const { rings, wrist } = read();
     if (rings.some((r) => !Number.isFinite(r) || r < 12 || r > 25 || r * 2 !== Math.round(r * 2))) { formFail(tr("Ring sizes run from 12 to 25, in halves."), ringsAt(e)); return; }
-    if (rings.length > 6) { formFail(tr("Choose up to six ring sizes."), ringsAt(e)); return; }
+    if (rings.length > 6) { formFail(tr("Choose up to six ring sizes."), ringsAt(e), () => read().rings.length > 6); return; }
     if (wrist !== null && (!Number.isFinite(wrist) || wrist < 12 || wrist > 25)) { formFail(tr("A wrist is 12 to 25 cm."), "ps-wrist"); return; }
     act("personal_set", () => { const s = read(); return { group: "sizes", values: { ring_sizes: s.rings, wrist_cm: s.wrist, necklace_cm: blank(e.neck) ? null : Number(e.neck), note: e.note } }; }, tr("Saved."));
   };
@@ -482,7 +482,7 @@ function dateForm(e) {
   const submit = (ev) => {
     ev.preventDefault();
     if (!e.dkind) { formFail(tr("Choose what the date is."), "pd-kind"); return; }
-    if (e.dkind === "other" && blank(e.label)) { formFail(tr("Name the date."), "pd-label"); return; }
+    if (e.dkind === "other" && blank(e.label)) { formFail(tr("Name the date."), "pd-label", () => e.dkind === "other"); return; }
     const d = parseDm(e.text);
     if (!d) { formFail(tr("Enter the date as dd.mm or dd.mm.yyyy."), "pd-date"); return; }
     if (d.bad) { formFail(tr("That is not a real date."), "pd-date"); return; }

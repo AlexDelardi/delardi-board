@@ -195,7 +195,9 @@ function openFromHash() {
 const typedText = (v) => String(v == null ? "" : v).replace(/\r\n?/g, "\n").trim();
 const chosen = (list) => list.map(String).sort().join();
 const EDIT_KEY = {
-  field: (e) => JSON.stringify([e.field === "phone" ? e.source || "" : "", e.field === "dob" ? (e.text != null ? e.text : isoToDmy(e.value)) : (e.value || ""), e.basis || ""]),
+  // a number typed under "Something else" counts only while that is chosen
+  field: (e) => JSON.stringify(e.field === "phone" ? [e.source || "", e.source === "value" ? typedText(e.value) : "", e.basis || ""]
+    : [e.field === "dob" ? (e.text != null ? e.text : isoToDmy(e.value)) : typedText(e.value), e.basis || ""]),
   owner: (e) => JSON.stringify([e.owner || "", typedText(e.reason)]),
   contact: (e) => JSON.stringify([!!e.dnc, typedText(e.note), typedText(e.ref)]),
   impdate: (e) => JSON.stringify([e.dkind || "", typedText(e.label), e.text || ""]),

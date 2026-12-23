@@ -1010,6 +1010,7 @@ th.sorted .th-sort .arr { opacity: 1; }
 .addbox .sheet-head { position: sticky; top: 0; background: var(--surface); z-index: 1; }
 .addbox .editor { border: 0; background: transparent; }
 .addbox [aria-invalid="true"], .drawer .editor [aria-invalid="true"] { border-color: var(--critical); }
+.drawer .editor fieldset[aria-invalid="true"] { outline: 1px solid var(--critical); outline-offset: 6px; border-radius: 2px; }
 .editor fieldset.opt-grid > .form-err { grid-column: 1 / -1; }
 .add-dup { font-size: 13px; background: color-mix(in srgb, var(--warning) 10%, var(--surface));
   border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: 8px; padding: 8px 10px;
@@ -1835,7 +1836,7 @@ const S = {
   card: null, cardId: null, cardError: null, lastFocus: null,
   edit: null,
   busy: false,
-  formError: null, formAt: null, formNew: false,
+  formError: null, formAt: null, formNew: false, formStill: null,
   view: "clients",
   ins: null, insBasis: "retail", insLoading: false, insError: null,
 };
@@ -2465,7 +2466,9 @@ async function act(action, payload, okMsg) {
   S.busy = true;
   if (edit) { edit.saving = true; edit.caret = caretNow(); }
   if (edit || !S.edit) S.formError = null;
+  const beside = edit ? null : caretNow() || caretNow(kitUnsavedState.field);
   renderDrawer();
+  if (beside) putCaret(beside);
   try {
     if (again) {
       const now = whole(await call("client", { id }));
@@ -2516,7 +2519,7 @@ async function act(action, payload, okMsg) {
   const asking = edit && S.edit === edit ? kitUnsavedAsking() : null;
   if (err) {
     if (twice && lost && sent) S.unsure[action] = { ...had, sent: had.sent.concat(payload), seq: cardAsk };
-    if (open() || (action === "set_state" && !S.edit && S.cardTab === "cleanup")) Object.assign(S, { formError: err.message, formAt: refusedAt(edit, err), formNew: true });
+    if (open() || (action === "set_state" && !S.edit && S.cardTab === "cleanup")) Object.assign(S, { formError: err.message, formAt: refusedAt(edit, err), formNew: true, formStill: null });
     else toastStay(notSaved(id, err));
   } else {
     S.card = data; S.cardSeq = ++cardAsk;
@@ -2533,7 +2536,12 @@ async function act(action, payload, okMsg) {
   renderDrawer();
   if (err && open()) {
     if (asking || !$("#drawer form.editor")) edit.line = toastStay(notSaved(id, err));
-    if (asking) asking.then((go) => { if (!go && open()) putCaret(edit.caret); });
+    if (asking) asking.then((go) => {
+      if (go || !open() || !$("#drawer form.editor")) return;
+      toastStayOff(edit.line);
+      if (!S.formAt) edit.caret = null;
+      renderDrawer();
+    });
   }
   const h = $("#drawer-title");
   if (h && !S.edit) h.focus({ preventScroll: true });
@@ -2606,18 +2614,18 @@ function underNote(e) {
   }));
 }
 
-function caretNow() {
-  const a = document.activeElement;
-  if (!a || a.tagName === "BUTTON" || !a.closest || !a.closest("#drawer form.editor")) return null;
-  const at = { sel: a.id ? "#" + a.id : '[name="' + a.name + '"][value="' + a.value + '"]', s: null, e: null };
+function caretNow(a = document.activeElement, within = "#drawer form.editor") {
+  if (!a || !(a.id || a.name) || !a.closest || !a.closest(within)) return null;
+  const at = { sel: a.id ? "#" + a.id : '[name="' + a.name + '"][value="' + a.value + '"]', s: null, e: null, y: a.scrollTop };
   try { at.s = a.selectionStart; at.e = a.selectionEnd; } catch (x) { }
   return at;
 }
 function putCaret(at) {
-  const n = at && $("#drawer form.editor " + at.sel);
+  const n = at && $("#drawer " + at.sel);
   if (!n || n.disabled) return null;
   n.focus({ preventScroll: true });
   if (at.s !== null) { try { n.setSelectionRange(at.s, at.e); } catch (x) { } }
+  n.scrollTop = at.y;
   return document.activeElement === n ? n : null;
 }
 const EDIT_TAB = { field: "cleanup", park: "cleanup", delete: "cleanup", merge: "cleanup", lookup: "cleanup",
@@ -2643,10 +2651,11 @@ function startEditNow(edit) {
 function cancelEdit() { S.edit = null; S.formError = null; popOverlay("edit"); renderDrawer(); }
 function closeEditAsk() { askThen(() => { if (S.edit) cancelEdit(); }); }
 function formError() {
+  if (S.formStill && !S.formStill()) S.formError = null;
   return S.formError ? el("p", { class: "form-err", role: "alert", text: S.formError }) : null;
 }
-function formFail(msg, at) {
-  Object.assign(S, { formError: msg, formAt: at || null, formNew: true });
+function formFail(msg, at, still) {
+  Object.assign(S, { formError: msg, formAt: at || null, formNew: true, formStill: still || null });
   if (S.edit) S.edit.caret = null;
   renderDrawer();
 }
@@ -2663,8 +2672,8 @@ function refusedAt(e, err) {
   return hit ? (typeof hit[1] === "function" ? hit[1](e) : hit[1]) : null;
 }
 function placeError(d) {
-  const fresh = S.formNew, p = d.querySelector("form.editor .form-err");
-  S.formNew = false;
+  const fresh = S.formNew && !kitUnsavedAsking(), p = d.querySelector("form.editor .form-err");
+  if (!kitUnsavedAsking()) S.formNew = false;
   if (!p) return;
   const form = p.closest("form"), at = S.formAt;
   const n = at ? form.querySelector("#" + at + ', [name="' + at + '"]') : null;
@@ -2677,13 +2686,13 @@ function placeError(d) {
     if (to.type === "radio") group.setAttribute("role", "radiogroup");
     f.setAttribute("aria-invalid", "true");
     for (const x of new Set([f, to])) x.setAttribute("aria-describedby", p.id);
-    const right = (ev) => {
-      if (ev.type === "click" && !ev.target.closest("button, input")) return;
+    const right = () => {
       S.formError = null; p.remove(); f.removeAttribute("aria-invalid");
       for (const x of [f, to]) x.removeAttribute("aria-describedby");
     };
     f.addEventListener("input", right);
-    if (group) group.addEventListener("click", right, true);
+    if (group) group.addEventListener("click", (ev) => { if (ev.target.closest("button, input")) right(); }, true);
+    for (const t of ["click", "change"]) form.addEventListener(t, () => { if (p.isConnected && (n.disabled || (S.formStill && !S.formStill()))) right(); });
   } else p.tabIndex = -1;
   if (!fresh) return;
   const at0 = S.edit && S.edit.caret, was = at0 && (!f || form.querySelector(at0.sel) === to) ? putCaret(at0) : null;
@@ -3224,7 +3233,8 @@ function renderDrawer() {
   if (!S.cardId) return;
   if (!S.cardTab) S.cardTab = defaultCardTab();
   const keepScroll = d.dataset.tab === S.cardTab && d.dataset.id === S.cardId ? window.scrollY : null;
-  const caret = S.edit && S.edit === S.drawn ? caretNow() : null;
+  const same = S.edit === S.drawn && d.dataset.id === S.cardId, caret = same ? caretNow(document.activeElement, "#drawer") : null;
+  const panel = same && d.querySelector(".sheet-body"), down = panel ? panel.scrollTop : 0;
   S.drawn = S.edit;
   d.style.minHeight = d.offsetHeight + "px";
   d.innerHTML = "";
@@ -3290,9 +3300,10 @@ function renderDrawer() {
   if (keepScroll !== null) window.scrollTo(0, keepScroll);
   const form = S.edit && S.edit.saving && d.querySelector("form.editor");
   if (form) for (const n of form.children) if (!n.classList.contains("form-actions")) n.inert = true;
+  const sheet = d.querySelector(".sheet");
+  if (sheet && down) sheet.querySelector(".sheet-body").scrollTop = down;
   if (caret) putCaret(caret);
   placeError(d);
-  const sheet = d.querySelector(".sheet");
   if (sheet) { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector("input:not([type=radio]):not([disabled]), textarea, select, input[type=radio], .close"); if (f) f.focus(); } }
   else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("header.kit-head, .top"))) {
     const h = $("#drawer-title"); if (h) h.focus({ preventScroll: true });
@@ -6120,7 +6131,8 @@ function openFromHash() {
 const typedText = (v) => String(v == null ? "" : v).replace(/\r\n?/g, "\n").trim();
 const chosen = (list) => list.map(String).sort().join();
 const EDIT_KEY = {
-  field: (e) => JSON.stringify([e.field === "phone" ? e.source || "" : "", e.field === "dob" ? (e.text != null ? e.text : isoToDmy(e.value)) : (e.value || ""), e.basis || ""]),
+  field: (e) => JSON.stringify(e.field === "phone" ? [e.source || "", e.source === "value" ? typedText(e.value) : "", e.basis || ""]
+    : [e.field === "dob" ? (e.text != null ? e.text : isoToDmy(e.value)) : typedText(e.value), e.basis || ""]),
   owner: (e) => JSON.stringify([e.owner || "", typedText(e.reason)]),
   contact: (e) => JSON.stringify([!!e.dnc, typedText(e.note), typedText(e.ref)]),
   impdate: (e) => JSON.stringify([e.dkind || "", typedText(e.label), e.text || ""]),
@@ -7422,8 +7434,8 @@ function contactLogForm(c, e) {
   return el("form", { class: "editor ct-form", onsubmit: submit }, [
     el("label", { for: "ct-on", class: "lbl", text: tr("When") }),
     el("div", { class: "when-row" }, [when,
-      el("button", { type: "button", class: "qchip", "aria-pressed": e.on === todayIso() ? "true" : "false", onclick: () => setDate(todayIso()), text: tr("Today") }),
-      el("button", { type: "button", class: "qchip", "aria-pressed": e.on === isoMinusDays(todayIso(), 1) ? "true" : "false",
+      el("button", { type: "button", id: "ct-today", class: "qchip", "aria-pressed": e.on === todayIso() ? "true" : "false", onclick: () => setDate(todayIso()), text: tr("Today") }),
+      el("button", { type: "button", id: "ct-yest", class: "qchip", "aria-pressed": e.on === isoMinusDays(todayIso(), 1) ? "true" : "false",
         onclick: () => setDate(isoMinusDays(todayIso(), 1)), text: tr("Yesterday") })]),
     el("fieldset", { class: "opt-grid" }, [el("legend", { text: tr("How") }),
       ...CONTACT_CHANNELS.map(([v, l]) => radio("ct-ch", v, e.channel === v, tr(l), (x) => { e.channel = x; }))]),
@@ -7509,7 +7521,7 @@ function sizesForm(e) {
     ev.preventDefault();
     const { rings, wrist } = read();
     if (rings.some((r) => !Number.isFinite(r) || r < 12 || r > 25 || r * 2 !== Math.round(r * 2))) { formFail(tr("Ring sizes run from 12 to 25, in halves."), ringsAt(e)); return; }
-    if (rings.length > 6) { formFail(tr("Choose up to six ring sizes."), ringsAt(e)); return; }
+    if (rings.length > 6) { formFail(tr("Choose up to six ring sizes."), ringsAt(e), () => read().rings.length > 6); return; }
     if (wrist !== null && (!Number.isFinite(wrist) || wrist < 12 || wrist > 25)) { formFail(tr("A wrist is 12 to 25 cm."), "ps-wrist"); return; }
     act("personal_set", () => { const s = read(); return { group: "sizes", values: { ring_sizes: s.rings, wrist_cm: s.wrist, necklace_cm: blank(e.neck) ? null : Number(e.neck), note: e.note } }; }, tr("Saved."));
   };
@@ -7580,7 +7592,7 @@ function dateForm(e) {
   const submit = (ev) => {
     ev.preventDefault();
     if (!e.dkind) { formFail(tr("Choose what the date is."), "pd-kind"); return; }
-    if (e.dkind === "other" && blank(e.label)) { formFail(tr("Name the date."), "pd-label"); return; }
+    if (e.dkind === "other" && blank(e.label)) { formFail(tr("Name the date."), "pd-label", () => e.dkind === "other"); return; }
     const d = parseDm(e.text);
     if (!d) { formFail(tr("Enter the date as dd.mm or dd.mm.yyyy."), "pd-date"); return; }
     if (d.bad) { formFail(tr("That is not a real date."), "pd-date"); return; }
@@ -7668,20 +7680,7 @@ Object.assign(RU, {
 });
 
 const MQ_WIDE = window.matchMedia("(min-width: 1100px)");
-function redrawKeepingFocus() {
-  const d = $("#drawer"), a = document.activeElement;
-  const held = a && d && d.contains(a) && a !== document.body ? a : null;
-  const id = held && held.id, name = held && held.getAttribute("name"), value = held && held.value;
-  let sel = null;
-  try { if (held && typeof held.selectionStart === "number") sel = [held.selectionStart, held.selectionEnd]; } catch (e) { sel = null; }
-  renderDrawer();
-  if (!held || (document.activeElement && document.activeElement !== document.body && document.activeElement.id !== "drawer-title")) return;
-  const again = (id && document.getElementById(id)) || (name ? [...d.querySelectorAll("[name]")].find((n) => n.getAttribute("name") === name && n.value === value) : null);
-  if (!again || !d.contains(again)) return;
-  again.focus({ preventScroll: true });
-  try { if (sel && typeof again.setSelectionRange === "function") again.setSelectionRange(sel[0], sel[1]); } catch (e) { }
-}
-MQ_WIDE.addEventListener("change", () => { if (S.cardId) redrawKeepingFocus(); });
+MQ_WIDE.addEventListener("change", () => { if (S.cardId) renderDrawer(); });
 
 const mayReachOut = (c) => !(c && c.do_not_contact);
 function canNoteOn(c) { return editable(c) || (canEdit() && c.record_state !== "merged"); }

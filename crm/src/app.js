@@ -424,7 +424,7 @@ const S = {
   card: null, cardId: null, cardError: null, lastFocus: null,
   edit: null,          // the one inline form open on the card, if any
   busy: false,         // a write is in flight
-  formError: null, formAt: null, formNew: false,      // what is wrong in the open form, the field it is about, and whether it was just said (placeError)
+  formError: null, formAt: null, formNew: false, formStill: null,      // what is wrong in the open form, the field it is about, whether it was just said, and whether it still applies (placeError)
   view: "clients",     // "clients" | "cockpit" | "insights"
   ins: null, insBasis: "retail", insLoading: false, insError: null,
 };
@@ -1133,7 +1133,9 @@ async function act(action, payload, okMsg) {
   S.busy = true;
   if (edit) { edit.saving = true; edit.caret = caretNow(); }
   if (edit || !S.edit) S.formError = null;           // the message of a form open beside it stays too
+  const beside = edit ? null : caretNow() || caretNow(kitUnsavedState.field);     // where the person was typing in it
   renderDrawer();
+  if (beside) putCaret(beside);
   try {
     if (again) {                                     // look first whether it is there after all
       const now = whole(await call("client", { id }));
@@ -1186,7 +1188,7 @@ async function act(action, payload, okMsg) {
   if (err) {
     if (twice && lost && sent) S.unsure[action] = { ...had, sent: had.sent.concat(payload), seq: cardAsk };
     // in its form; Restore on Details, beside its button; anything else in a line that stays
-    if (open() || (action === "set_state" && !S.edit && S.cardTab === "cleanup")) Object.assign(S, { formError: err.message, formAt: refusedAt(edit, err), formNew: true });
+    if (open() || (action === "set_state" && !S.edit && S.cardTab === "cleanup")) Object.assign(S, { formError: err.message, formAt: refusedAt(edit, err), formNew: true, formStill: null });
     else toastStay(notSaved(id, err));
   } else {
     S.card = data; S.cardSeq = ++cardAsk;
@@ -1206,7 +1208,12 @@ async function act(action, payload, okMsg) {
   if (err && open()) {
     // its form is not on the tab that is shown, or a question covers it: said in a line as well
     if (asking || !$("#drawer form.editor")) edit.line = toastStay(notSaved(id, err));
-    if (asking) asking.then((go) => { if (!go && open()) putCaret(edit.caret); });
+    if (asking) asking.then((go) => {                 // Stay: the message is in sight, the cursor goes to what is wrong
+      if (go || !open() || !$("#drawer form.editor")) return;
+      toastStayOff(edit.line);
+      if (!S.formAt) edit.caret = null;
+      renderDrawer();
+    });
   }
   const h = $("#drawer-title");
   if (h && !S.edit) h.focus({ preventScroll: true });
@@ -1290,19 +1297,19 @@ function underNote(e) {
   }));
 }
 
-/* ---- the cursor in the open form, over a redraw and a save ---- */
-function caretNow() {
-  const a = document.activeElement;
-  if (!a || a.tagName === "BUTTON" || !a.closest || !a.closest("#drawer form.editor")) return null;
-  const at = { sel: a.id ? "#" + a.id : '[name="' + a.name + '"][value="' + a.value + '"]', s: null, e: null };
+/* ---- the cursor on the client's page, over a redraw and a save ---- */
+function caretNow(a = document.activeElement, within = "#drawer form.editor") {
+  if (!a || !(a.id || a.name) || !a.closest || !a.closest(within)) return null;
+  const at = { sel: a.id ? "#" + a.id : '[name="' + a.name + '"][value="' + a.value + '"]', s: null, e: null, y: a.scrollTop };
   try { at.s = a.selectionStart; at.e = a.selectionEnd; } catch (x) { /* a field without a caret */ }
   return at;
 }
 function putCaret(at) {
-  const n = at && $("#drawer form.editor " + at.sel);
+  const n = at && $("#drawer " + at.sel);
   if (!n || n.disabled) return null;
   n.focus({ preventScroll: true });
   if (at.s !== null) { try { n.setSelectionRange(at.s, at.e); } catch (x) { /* a field without a caret */ } }
+  n.scrollTop = at.y;
   return document.activeElement === n ? n : null;
 }
 // Which card tab each form lives on.
@@ -1337,11 +1344,13 @@ function cancelEdit() { S.edit = null; S.formError = null; popOverlay("edit"); r
 function closeEditAsk() { askThen(() => { if (S.edit) cancelEdit(); }); }
 // What is wrong in a form. It is drawn above the buttons; one that is about a field is then moved under it (placeError).
 function formError() {
+  if (S.formStill && !S.formStill()) S.formError = null;
   return S.formError ? el("p", { class: "form-err", role: "alert", text: S.formError }) : null;
 }
 // The form again with what is wrong. at: the id of the field it is about, or the name of its group of choices.
-function formFail(msg, at) {
-  Object.assign(S, { formError: msg, formAt: at || null, formNew: true });
+// still: whether it is still so, when that hangs on a choice elsewhere in the form.
+function formFail(msg, at, still) {
+  Object.assign(S, { formError: msg, formAt: at || null, formNew: true, formStill: still || null });
   if (S.edit) S.edit.caret = null;                   // where the cursor was belongs to an earlier Save
   renderDrawer();
 }
@@ -1359,10 +1368,11 @@ function refusedAt(e, err) {
   return hit ? (typeof hit[1] === "function" ? hit[1](e) : hit[1]) : null;
 }
 // Called at the end of each drawing: the message goes under its field, which is marked for a screen reader; said just now,
-// it brings the cursor there (to itself, when it is about no field) and into sight. Typing in the field puts it away.
+// it brings the cursor there (to itself, when it is about no field) and into sight, but not from under a question: then
+// after Stay (act). Typing in the field puts it away, and so does a choice elsewhere by which it no longer applies.
 function placeError(d) {
-  const fresh = S.formNew, p = d.querySelector("form.editor .form-err");
-  S.formNew = false;
+  const fresh = S.formNew && !kitUnsavedAsking(), p = d.querySelector("form.editor .form-err");
+  if (!kitUnsavedAsking()) S.formNew = false;
   if (!p) return;
   const form = p.closest("form"), at = S.formAt;
   const n = at ? form.querySelector("#" + at + ', [name="' + at + '"]') : null;
@@ -1375,13 +1385,13 @@ function placeError(d) {
     if (to.type === "radio") group.setAttribute("role", "radiogroup");
     f.setAttribute("aria-invalid", "true");
     for (const x of new Set([f, to])) x.setAttribute("aria-describedby", p.id);
-    const right = (ev) => {
-      if (ev.type === "click" && !ev.target.closest("button, input")) return;
+    const right = () => {
       S.formError = null; p.remove(); f.removeAttribute("aria-invalid");
       for (const x of [f, to]) x.removeAttribute("aria-describedby");
     };
     f.addEventListener("input", right);
-    if (group) group.addEventListener("click", right, true);
+    if (group) group.addEventListener("click", (ev) => { if (ev.target.closest("button, input")) right(); }, true);
+    for (const t of ["click", "change"]) form.addEventListener(t, () => { if (p.isConnected && (n.disabled || (S.formStill && !S.formStill()))) right(); });
   } else p.tabIndex = -1;
   if (!fresh) return;
   // about no field: the cursor goes back where it was when Save was pressed, else to the message
@@ -1956,7 +1966,9 @@ function renderDrawer() {
   if (!S.cardTab) S.cardTab = defaultCardTab();
   // the page scrolls with the window: a redraw of the same tab keeps the place
   const keepScroll = d.dataset.tab === S.cardTab && d.dataset.id === S.cardId ? window.scrollY : null;
-  const caret = S.edit && S.edit === S.drawn ? caretNow() : null;      // the same form drawn again keeps the cursor
+  // the same page and form drawn again: the cursor stays, and a phone's panel stays scrolled
+  const same = S.edit === S.drawn && d.dataset.id === S.cardId, caret = same ? caretNow(document.activeElement, "#drawer") : null;
+  const panel = same && d.querySelector(".sheet-body"), down = panel ? panel.scrollTop : 0;
   S.drawn = S.edit;
   d.style.minHeight = d.offsetHeight + "px";        // no jump while it is redrawn
   d.innerHTML = "";
@@ -2024,9 +2036,10 @@ function renderDrawer() {
   // while it is being saved the form takes no typing; its own buttons say so
   const form = S.edit && S.edit.saving && d.querySelector("form.editor");
   if (form) for (const n of form.children) if (!n.classList.contains("form-actions")) n.inert = true;
+  const sheet = d.querySelector(".sheet");
+  if (sheet && down) sheet.querySelector(".sheet-body").scrollTop = down;
   if (caret) putCaret(caret);
   placeError(d);
-  const sheet = d.querySelector(".sheet");
   if (sheet) { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector("input:not([type=radio]):not([disabled]), textarea, select, input[type=radio], .close"); if (f) f.focus(); } }
   else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("header.kit-head, .top"))) {
     const h = $("#drawer-title"); if (h) h.focus({ preventScroll: true });   // a page just opened: its title has the focus
