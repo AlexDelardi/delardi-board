@@ -2437,10 +2437,8 @@ async function act(action, payload, okMsg) {
       if (twice(now, payload, had)) { data = now; msg = tr("It was already saved."); }
       else if (!open()) throw Object.assign(new Error(tr("the client's page was closed first.")), { unsent: true });
     }
-    if (edit) edit.saving = true;
     if (!data) data = whole(await call(action, { id, ...payload }));
   } catch (e) { err = e; }
-  if (edit) edit.saving = false;
   if (S.locked || S.session !== session) return;
   if (S.visit !== visit) {
     if (err) toastStay(notSaved(id, err));
@@ -2458,7 +2456,7 @@ async function act(action, payload, okMsg) {
     const newId = data.client.client_id !== id ? data.client.client_id : null;
     if (newId) S.cardId = newId;
     const fixUrl = () => { if (newId) { try { history.replaceState(history.state, "", baseUrl() + "#" + newId); } catch (e) { } } };
-    if (open()) { popOverlay("edit", fixUrl); S.edit = null; } else fixUrl();
+    if (open()) { if (kitUnsavedAsking()) kitConfirmCancel(); popOverlay("edit", fixUrl); S.edit = null; } else fixUrl();
     toast(msg);
     refreshBehind();
   }
@@ -2495,9 +2493,7 @@ function startEditNow(edit) {
   if (first) first.focus();
 }
 function cancelEdit() { S.edit = null; S.formError = null; popOverlay("edit"); renderDrawer(); }
-const ASK_ON_CANCEL = ["field", "owner", "contact", "personal", "impdate"];
 function closeEditAsk() { askThen(() => { if (S.edit) cancelEdit(); }); }
-function cancelPressed() { if (S.edit && ASK_ON_CANCEL.includes(S.edit.kind)) closeEditAsk(); else cancelEdit(); }
 function formError() {
   return S.formError ? el("p", { class: "form-err", role: "alert", text: S.formError }) : null;
 }
@@ -2549,7 +2545,7 @@ function formButtons(saveLabel) {
   return el("div", { class: "form-actions" }, [
     el("button", { class: "btn primary", type: "submit", disabled: S.busy ? true : null,
       text: S.busy ? tr("Saving…") : saveLabel }),
-    el("button", { class: "btn subtle", type: "button", onclick: cancelPressed, disabled: S.busy ? true : null, text: tr("Cancel") }),
+    el("button", { class: "btn subtle", type: "button", onclick: cancelEdit, disabled: S.busy ? true : null, text: tr("Cancel") }),
   ]);
 }
 function radio(name, value, checked, label, onpick, extra) {
@@ -6002,8 +5998,7 @@ function dropTyping() {
     renderDrawer();
   });
 }
-const beingSaved = () => !!(S.edit && S.edit.saving);
-const askLeave = () => (beingSaved() ? Promise.resolve(true) : kitUnsavedAsk(LANG));
+const askLeave = () => kitUnsavedAsk(LANG);
 function askThen(go) {
   if (!typingDirty()) { go(); return; }
   askLeave().then((ok) => { if (ok && !S.locked) dropTyping().then(go); });
@@ -6020,7 +6015,6 @@ function holdBack(closing) {
   const add = addTyped() && closing.includes("add");
   const asking = backAsking || !!kitUnsavedAsking();
   if (!edit && !add && !(asking && (closing.length || cardGoes))) return false;
-  if (edit && !add && !asking && beingSaved()) { forgetTyping(true); return false; }
   const typed = history.length > histHere.len, went = { state: history.state, href: location.href };
   try {
     if (typed) history.replaceState(histHere.state, "", histHere.href);

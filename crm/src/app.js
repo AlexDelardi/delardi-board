@@ -1102,10 +1102,8 @@ async function act(action, payload, okMsg) {
       if (twice(now, payload, had)) { data = now; msg = tr("It was already saved."); }
       else if (!open()) throw Object.assign(new Error(tr("the client's page was closed first.")), { unsent: true });
     }
-    if (edit) edit.saving = true;                    // on its way: the ways out inside the page do not ask about it (floor.js, askLeave)
     if (!data) data = whole(await call(action, { id, ...payload }));
   } catch (e) { err = e; }
-  if (edit) edit.saving = false;
   if (S.locked || S.session !== session) return;     // locked meanwhile: nothing of the client comes back
   // The client was left meanwhile: the page the person is on stays as it is, and a line says what became of the save.
   if (S.visit !== visit) {
@@ -1127,7 +1125,7 @@ async function act(action, payload, okMsg) {
     const newId = data.client.client_id !== id ? data.client.client_id : null;
     if (newId) S.cardId = newId;
     const fixUrl = () => { if (newId) { try { history.replaceState(history.state, "", baseUrl() + "#" + newId); } catch (e) { /* ignore */ } } };
-    if (open()) { popOverlay("edit", fixUrl); S.edit = null; } else fixUrl();
+    if (open()) { if (kitUnsavedAsking()) kitConfirmCancel(); popOverlay("edit", fixUrl); S.edit = null; } else fixUrl();
     toast(msg);
     refreshBehind();
   }
@@ -1170,12 +1168,10 @@ function startEditNow(edit) {
   const first = $("#drawer .editor input:not([type=radio]), #drawer .editor textarea, #drawer .editor select, #drawer .editor input[type=radio]");
   if (first) first.focus();
 }
+// The form's own Cancel is the stated discard: it never asks (Guideline v4, G12).
 function cancelEdit() { S.edit = null; S.formError = null; popOverlay("edit"); renderDrawer(); }
-// Closing the form by Close, Escape or the panel's scrim: with typing in it, the question first. The Cancel button of
-// these forms asks too (6.5a, A3); in the others it drops the typing as before.
-const ASK_ON_CANCEL = ["field", "owner", "contact", "personal", "impdate"];
+// Closing the form by Close, Escape or the panel's scrim: with typing in it, the question first.
 function closeEditAsk() { askThen(() => { if (S.edit) cancelEdit(); }); }
-function cancelPressed() { if (S.edit && ASK_ON_CANCEL.includes(S.edit.kind)) closeEditAsk(); else cancelEdit(); }
 // What is wrong in a form. It is drawn above the buttons; one that is about a field is then moved under it (placeError).
 function formError() {
   return S.formError ? el("p", { class: "form-err", role: "alert", text: S.formError }) : null;
@@ -1232,7 +1228,7 @@ function formButtons(saveLabel) {
   return el("div", { class: "form-actions" }, [
     el("button", { class: "btn primary", type: "submit", disabled: S.busy ? true : null,
       text: S.busy ? tr("Saving…") : saveLabel }),
-    el("button", { class: "btn subtle", type: "button", onclick: cancelPressed, disabled: S.busy ? true : null, text: tr("Cancel") }),
+    el("button", { class: "btn subtle", type: "button", onclick: cancelEdit, disabled: S.busy ? true : null, text: tr("Cancel") }),
   ]);
 }
 function radio(name, value, checked, label, onpick, extra) {

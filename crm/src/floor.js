@@ -237,11 +237,9 @@ function dropTyping() {
     renderDrawer();
   });
 }
-// The question, for the ways out inside the page. What is on its way to the service is not asked about: the save goes on
-// and a line says what became of it (act). The ways out of the page itself (the kit's bar and menu, closing the tab) do
-// ask: there it could be cut off.
-const beingSaved = () => !!(S.edit && S.edit.saving);
-const askLeave = () => (beingSaved() ? Promise.resolve(true) : kitUnsavedAsk(LANG));
+// The question, for the ways out inside the page. What is on its way to the service is asked about too: it may still be
+// refused. Saved while the question is open: the question closes by itself (act).
+const askLeave = () => kitUnsavedAsk(LANG);
 // A way out inside the page: the question when something is unsaved, then the typing goes, then go().
 function askThen(go) {
   if (!typingDirty()) { go(); return; }
@@ -265,7 +263,6 @@ function holdBack(closing) {
   const add = addTyped() && closing.includes("add");
   const asking = backAsking || !!kitUnsavedAsking();
   if (!edit && !add && !(asking && (closing.length || cardGoes))) return false;
-  if (edit && !add && !asking && beingSaved()) { forgetTyping(true); return false; }      // on its way: nothing to ask
   // an address typed into the bar adds a step of its own: the place is written over it rather than pushed after it
   const typed = history.length > histHere.len, went = { state: history.state, href: location.href };
   try {
