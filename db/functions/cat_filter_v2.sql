@@ -7,7 +7,21 @@ CREATE OR REPLACE FUNCTION public.cat_filter_v2(p_request jsonb)
  STABLE
  SET search_path TO ''
 AS $function$
-with normalised as materialized (select * from public.cat_filter_candidates_v2),
+-- folds true: one row per design. The references of a fold (cat_fold_members) are counted, paged and sorted as one, and the
+-- row is the reference that can best be had among those that match (matched_models: all of them). Without it a reference
+-- is a row, as ever. gid is what is counted. offered true: what is sold out is left out (client view).
+with folded as materialized (
+  select f.model_id,f.fold_id,bool_or(not c.c->'availability' ? 'out') over(partition by f.fold_id) alive
+  from public.cat_fold_members f join public.cat_filter_candidates_v2 c using(model_id)
+  where f.fold_id is not null and p_request->>'folds'='true'
+),
+normalised as materialized (
+  select n.*,coalesce('fold '||fd.fold_id,n.model_id) gid,
+    -- a fold is sold out only when nothing of it can be had
+    case when fd.alive and n.c->'availability' ? 'out' then jsonb_set(n.c,'{availability}',(n.c->'availability')-'out') else n.c end cc,n.c->'availability' ? 'out' gone
+  from public.cat_filter_candidates_v2 n left join (select distinct model_id,fold_id,alive from folded) fd using(model_id)
+  where not (coalesce(p_request->>'offered','')='true' and n.c->'availability' ? 'out')
+),
 size_catalog as materialized (select size_key,size_meta from public.cat_size_options),
 input as (
   select p_request->'filters' f
@@ -26,8 +40,8 @@ request as (
   from input
 ),
 facts as materialized (
-  select n.model_id,n.variant_id,n.sort_order,n.origin,n.price,n.size_meta,n.size_key,
-    n.c || jsonb_build_object('known_serials',(select coalesce(jsonb_agg(distinct p.serial),'[]'::jsonb) from public.cat_filter_candidates_v2 p
+  select n.model_id,n.gid,n.gone,n.variant_id,n.sort_order,n.origin,n.price,n.size_meta,n.size_key,
+    n.cc || jsonb_build_object('known_serials',(select coalesce(jsonb_agg(distinct p.serial),'[]'::jsonb) from public.cat_filter_candidates_v2 p
       where p.serial in (select regexp_split_to_table(lower((select f->>'q' from request)),'\s+')))) c
   from normalised n
 ),
@@ -48,12 +62,26 @@ case when ((not coalesce((f->>'incomplete')::boolean,false) or (c->>'incomplete'
 case when (not exists(select 1 from regexp_split_to_table(lower(coalesce(f->>'q','')), '\s+') w where w<>'' and case when (c->'known_serials') ? w then coalesce(c->>'serial','')<>w else position(w in c->>'search')=0 end)) is not true then 'q'::text end],null) failed_groups from facts cross join request),
 matched as materialized (select * from checks where cardinality(failed_groups)=0),
 models as materialized (
-  select m.model_id,m.brand,m.collection,m.model_name,m.latest_arrival_year,m.latest_arrival_date,m.completeness,m.to_order,m.avail_rank,
+  select m.model_id,t.gid,m.image_key is null no_image,m.avail_rank+bool_and(t.gone)::int standing,   -- held stands before sold out
+    m.brand,m.collection,m.model_name,m.latest_arrival_year,m.latest_arrival_date,m.completeness,m.to_order,m.avail_rank,
     bool_or(t.origin='boutique') has_boutique,bool_or(t.origin='transit') has_transit,min(t.price) eligible_min,max(t.price) eligible_max,
-    coalesce(array_agg(distinct t.variant_id order by t.variant_id) filter(where t.variant_id is not null),'{}'::text[]) matched_variant_ids,
     (array_agg(t.variant_id order by (t.origin='boutique') desc,(t.origin='transit') desc,coalesce((t.c->'availability') ? 'order',false) desc,t.sort_order nulls last,t.variant_id))[1] preferred_variant_id
   from matched t join public.cat_models m using(model_id)
-  group by m.model_id,m.brand,m.collection,m.model_name,m.latest_arrival_year,m.latest_arrival_date,m.completeness,m.to_order,m.avail_rank
+  group by m.model_id,t.gid,m.image_key,m.brand,m.collection,m.model_name,m.latest_arrival_year,m.latest_arrival_date,m.completeness,m.to_order,m.avail_rank
+),
+-- the references of one gid as one row: what can best be had stands for the rest, with its own kind's prices
+ranked as (
+  select x.*,min(standing) over(partition by gid) best,
+    row_number() over(partition by gid order by standing,no_image,latest_arrival_date desc nulls last,latest_arrival_year desc nulls last,eligible_min nulls last,model_id) pos
+  from models x
+),
+designs as materialized (
+  select gid,max(model_id) filter(where pos=1) model_id,max(brand) filter(where pos=1) brand,max(collection) filter(where pos=1) collection,max(model_name) filter(where pos=1) model_name,
+    max(latest_arrival_year) latest_arrival_year,max(latest_arrival_date) latest_arrival_date,min(completeness) completeness,bool_or(to_order) to_order,min(avail_rank) avail_rank,
+    bool_or(has_boutique) has_boutique,bool_or(has_transit) has_transit,
+    min(eligible_min) filter(where standing=best) eligible_min,max(eligible_max) filter(where standing=best) eligible_max,
+    array_agg(model_id order by pos) matched_models,max(preferred_variant_id) filter(where pos=1) preferred_variant_id
+  from ranked group by gid
 ),
 ordered as (
   select x.*,row_number() over(order by
@@ -66,7 +94,7 @@ ordered as (
     case when p_request->>'sort'='brand' then x.model_name end asc nulls last,
     case when p_request->>'sort'='price_asc' then x.eligible_min end asc nulls last,
     case when p_request->>'sort'='price_desc' then x.eligible_max end desc nulls last,
-    case when p_request->>'sort'='completeness' then x.completeness end asc nulls last,x.model_id) rn from models x
+    case when p_request->>'sort'='completeness' then x.completeness end asc nulls last,x.model_id) rn from designs x
 ),
 groups(key,mode) as (values ('category','single'),('types','multi'),('brands','multi'),('collections','multi'),('availability','single'),('materials','multi'),('stone_types','multi'),('stone_presence','single'),('movements','multi'),('case_diameters_mm','multi'),('sizes','multi'),('genders','multi')),
 universe as materialized (
@@ -76,11 +104,11 @@ universe as materialized (
     when jsonb_typeof(r.f->g.key)='array' then r.f->g.key when r.f->g.key <> 'null'::jsonb then jsonb_build_array(r.f->g.key) else '[]'::jsonb end) e
 ),
 group_matches as (
-  select g.key,t.model_id,t.c from groups g cross join checks t where t.failed_groups <@ array[g.key]
+  select g.key,t.gid,t.c from groups g cross join checks t where t.failed_groups <@ array[g.key]
 ),
 counts as materialized (
   select u.key,u.value,coalesce(z.n,0) n from universe u left join (
-    select key,value,count(*) n from (select distinct t.key,v.value,t.model_id from group_matches t
+    select key,value,count(*) n from (select distinct t.key,v.value,t.gid from group_matches t
       cross join lateral jsonb_array_elements(case when t.key='case_diameters_mm' and t.c->t.key='[]'::jsonb then '["unspecified"]'::jsonb else t.c->t.key end) v
      ) distinct_models group by key,value
   ) z on z.key=u.key and z.value=u.value
@@ -101,17 +129,20 @@ facet_rows as (
   from groups g cross join request r
 ),
 revision as (select md5(coalesce((select max(id)::text from public.cat_import_runs),'0')||':'||counter::text) id from public.cat_facet_revision where singleton)
-select case when p_request->>'action'='facets' and r.f='{"category":null,"types":[],"brands":[],"collections":[],"availability":"all","materials":[],"stone_types":[],"stone_presence":null,"movements":[],"case_diameters_mm":[],"case_unspecified":false,"sizes":[],"genders":[],"price_min_uzs":null,"price_max_uzs":null,"q":"","incomplete":false}'::jsonb and (select unfiltered_facets is not null from public.cat_facet_revision where singleton) then jsonb_build_object('filter_version',2,'normalised_filters',r.f,'adjustments',r.adjustments,'revision',revision.id,
+select case when p_request->>'action'='facets' and r.f='{"category":null,"types":[],"brands":[],"collections":[],"availability":"all","materials":[],"stone_types":[],"stone_presence":null,"movements":[],"case_diameters_mm":[],"case_unspecified":false,"sizes":[],"genders":[],"price_min_uzs":null,"price_max_uzs":null,"q":"","incomplete":false}'::jsonb and (select unfiltered_facets is not null from public.cat_facet_revision where singleton) 
+  and coalesce(p_request->>'folds','')<>'true' and coalesce(p_request->>'offered','')<>'true'   -- the ready answer counts references
+  then jsonb_build_object('filter_version',2,'normalised_filters',r.f,'adjustments',r.adjustments,'revision',revision.id,
   'total',(select total_models from public.cat_facet_revision where singleton),'facets',(select case when coalesce(p_request->>'held_reasons','')='true' then fr.unfiltered_facets else (
     select jsonb_agg(case when g.x->>'key'='availability' then jsonb_set(g.x,'{options}',
         (select coalesce(jsonb_agg(o.x order by o.n),'[]'::jsonb) from jsonb_array_elements(g.x->'options') with ordinality o(x,n) where o.x->'value'<>'"held"'::jsonb))
       else g.x end order by g.n) from jsonb_array_elements(fr.unfiltered_facets) with ordinality g(x,n)) end
-    from public.cat_facet_revision fr where fr.singleton)) else jsonb_build_object('filter_version',2,'normalised_filters',r.f,'adjustments',r.adjustments,'revision',revision.id,'total',(select count(distinct model_id) from matched)) ||
+    from public.cat_facet_revision fr where fr.singleton)) else jsonb_build_object('filter_version',2,'normalised_filters',r.f,'adjustments',r.adjustments,'revision',revision.id,'total',(select count(distinct gid) from matched)) ||
 case when p_request->>'action'='facets' then jsonb_build_object('facets',(select jsonb_agg(to_jsonb(facet_rows) order by key) from facet_rows))
 else jsonb_build_object('limit',(p_request->>'limit')::int,'offset',(p_request->>'offset')::int,'rows',coalesce((
   select jsonb_agg(
     (select jsonb_object_agg(e.key,e.value) from jsonb_each(to_jsonb(m)) e where e.key = any(array['model_id','article','brand','category','retail_category','subcategory','collection','model_name','gender','material','name_en','name_ru','in_stock','qty_stock','qty_transit','price_min_uzs','price_max_uzs','latest_arrival_year','variant_count','completeness','missing_crucial','has_unconfirmed','image_key','metal_keys','stone_keys','movement','case_mm','to_order','order_price_min_uzs','order_price_max_uzs'])) ||
-    jsonb_build_object('matched_variant_ids',x.matched_variant_ids,'preferred_variant_id',x.preferred_variant_id,
+    case when p_request->>'folds'='true' then jsonb_build_object('matched_models',x.matched_models) else '{}'::jsonb end ||
+    jsonb_build_object('matched_variant_ids',(select coalesce(array_agg(distinct t.variant_id order by t.variant_id) filter(where t.variant_id is not null),'{}'::text[]) from matched t where t.gid=x.gid),'preferred_variant_id',x.preferred_variant_id,
       'price_min_uzs',x.eligible_min,'price_max_uzs',x.eligible_max,
       'eligible_availability',jsonb_build_object('boutique',x.has_boutique,'transit',x.has_transit,'order',x.to_order),
       'eligible_attributes',(select jsonb_build_object('materials',t.c->'materials','stone_types',t.c->'stone_types','stone_presence',t.c->'stone_presence','movements',t.c->'movements','case_diameters_mm',t.c->'case_diameters_mm') from matched t where t.variant_id=x.preferred_variant_id limit 1),
