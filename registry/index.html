@@ -448,7 +448,8 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 #set-total-box .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--slate); margin: 12px 0 4px; }
 #set-total-box .field input { font-size: 20px; text-align: right; font-variant-numeric: tabular-nums; min-height: var(--tap); }
 #set-total-box .hint { font-size: 13px; color: var(--slate); margin: 8px 0 0; line-height: 1.45; }
-#set-total-box .field-err { font-size: 13px; color: var(--alert); margin: 4px 0 0; }
+.line > .l-err { grid-column: 2 / -1; }
+:is(#set-total-box, .line) .field-err { font-size: 13px; color: var(--alert); margin: 4px 0 0; }
 
 .client-slot { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .client-slot > .lbl { margin: 0; }
@@ -524,6 +525,7 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
   .l-list .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .l-list s { min-height: 0; font-size: 13px; line-height: 23px; }
   .l-seller { flex: 1 1 auto; }
+  .line > .l-err { grid-column: 1 / -1; }
   .l-pct { flex-basis: 96px; }
   .foot { flex-wrap: wrap; }
   .sale-total { flex: 1 1 100%; }
@@ -561,6 +563,7 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .ps-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 .ps-line, .ps-row { display: flex; justify-content: space-between; gap: 12px; }
 .ps-line > span:first-child, .ps-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.ps-seller { display: block; color: var(--slate); }
 .ps-line .money, .ps-row b { color: var(--navy-deep); font-variant-numeric: tabular-nums; text-align: right; }
 .ps-row b { min-width: 0; overflow-wrap: anywhere; }
 .ps-line .money { white-space: nowrap; }
@@ -3189,6 +3192,9 @@ Object.assign(RU, {
   "Pieces": "Изделия",
   "Remove {s}": "Убрать {s}",
   "Same % for all lines": "Одинаковый % для всех строк",
+  "{p}% for all lines": "{p}% для всех строк",
+  "Write a number from 0 to 99.9999, at most four digits after the point.": "Напишите число от 0 до 99,9999, не больше четырёх знаков после запятой.",
+  "Correct the discount of {s}.": "Исправьте скидку на {s}.",
   "Set total": "Задать итог",
   "Set the total": "Задать итог",
   "Prices add up to {p} so'm.": "Сумма цен: {p} сум.",
@@ -3433,11 +3439,12 @@ document.addEventListener("pointerdown", (ev) => {
   if (S.search.open && !ev.target.closest(".search")) closeSugg();
 }, true);
 
+const sellerName = (s) => (isShared(s) ? tr(SHARED) : s);
 function sellerOptions(current, emptyLabel) {
   const list = (S.ref && S.ref.sellers) || [];
   const opts = [el("option", { value: "", text: emptyLabel })];
-  for (const s of list) opts.push(el("option", { value: s, text: s, selected: s === current ? true : null }));
-  if (current && !list.includes(current)) opts.push(el("option", { value: current, text: current, selected: true }));
+  for (const s of list) opts.push(el("option", { value: s, text: sellerName(s), selected: s === current ? true : null }));
+  if (current && !list.includes(current)) opts.push(el("option", { value: current, text: sellerName(current), selected: true }));
   return opts;
 }
 function sellerSelect() {
@@ -3448,6 +3455,8 @@ function sellerSelect() {
   return el("label", { class: "field-stack" }, el("span", { class: "lbl", text: tr("Seller") }), sel);
 }
 const listTotal = () => S.sale.lines.reduce((t, l) => t + (l.price_uzs > 0 ? l.price_uzs : 0), 0);
+const samePctText = () => (S.lastPct === null ? tr("Same % for all lines") : tr("{p}% for all lines", { p: pctText(S.lastPct) || "0" }));
+const samePctTitle = () => (S.lastPct === null ? tr("Type a discount on a line first.") : tr("Gives every line {p}%", { p: pctText(S.lastPct) || "0" }));
 const discountTotal = () => { const d = listTotal() - saleTotal(); return d > 0 ? "\u2212" + fmtUZS(d) : "0"; };
 function refreshNumbers() {
   S.sale.lines.forEach((l, i) => {
@@ -3459,6 +3468,8 @@ function refreshNumbers() {
   if (t) t.firstChild.textContent = fmtUZS(saleTotal());
   const d = $("#sum-disc");
   if (d) d.textContent = discountTotal();
+  const same = $("#same-pct");
+  if (same) { same.textContent = samePctText(); same.title = samePctTitle(); }
   const rb = $("#reason-box"), m40 = $("#over40");
   const came = (!!rb && rb.hidden && needsReason()) || (!!m40 && m40.hidden && over40Blocked());
   if (rb) rb.hidden = !needsReason();
@@ -3527,7 +3538,8 @@ function saleBlocker() {
   const s = S.sale;
   if (!s.lines.length) return null;
   if (s.lines.some((l) => !(l.price_uzs > 0))) return tr("This piece has no price in Inventory. It cannot be sold until it has one.");
-  if (s.lines.some((l) => l.discBad)) return null;
+  const bad = s.lines.find((l) => l.discBad);
+  if (bad) return tr("Correct the discount of {s}.", { s: bad.serial });
   if (reasonMissing()) return tr("Write why the discount is above 10%.");
   return null;
 }
@@ -3551,17 +3563,20 @@ function over40Note(live) {
 function renderLine(l, i) {
   const noPrice = !(l.price_uzs > 0);
   const fixed = tr("The price comes from Inventory and cannot be changed here.");
+  const wrong = el("p", { class: "field-err l-err", id: "disc-err-" + i, hidden: l.discBad ? null : true, text: tr("Write a number from 0 to 99.9999, at most four digits after the point.") });
   const takePct = (input) => {
     const r = parsePct(input.value);
     l.discBad = r.invalid ? input.value : null;
     l.net_uzs = null;
     markInvalid(input, r.invalid);
+    if (r.invalid) input.setAttribute("aria-describedby", wrong.id); else input.removeAttribute("aria-describedby");
+    wrong.hidden = !r.invalid;
     if (!r.invalid) { l.discount_pct = r.pct; S.lastPct = r.pct; }
     return r;
   };
   const disc = el("input", { type: "text", class: "l-disc", inputmode: "decimal", autocomplete: "off", placeholder: "0",
     value: l.discBad ? l.discBad : pctText(l.discount_pct), "aria-label": tr("Discount") + " " + l.serial,
-    "aria-invalid": l.discBad ? "true" : null,
+    "aria-invalid": l.discBad ? "true" : null, "aria-describedby": l.discBad ? wrong.id : null,
     oninput: (ev) => { takePct(ev.target); refreshNumbers(); },
     onchange: (ev) => {
       const r = takePct(ev.target);
@@ -3586,6 +3601,7 @@ function renderLine(l, i) {
     el("div", { class: "l-ctl" },
       lineSeller(l),
       el("label", { class: "l-pct" }, el("span", { class: "lbl", text: tr("Discount") }), el("span", { class: "pct" }, disc))),
+    wrong,
     el("button", { type: "button", class: "btn subtle l-x", "aria-label": x, title: x,
       onclick: () => { S.sale.lines.splice(i, 1); renderAll(); } }, "✕"));
 }
@@ -3594,7 +3610,7 @@ function lineSeller(l) {
   const sel = el("select", { class: "l-seller-pick", "aria-label": tr("Seller for this piece") + " " + l.serial,
     onchange: () => { l.seller = sel.value || null; draw(); } });
   const draw = () => {
-    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("Same as the sale: {s}", { s }) : s || tr("Same as the sale"));
+    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("Same as the sale: {s}", { s: sellerName(s) }) : sellerName(s) || tr("Same as the sale"));
     sel.replaceChildren(...opts.filter((o) => !o.value || o.value !== s || o.value === l.seller));
     sel.value = l.seller || "";
   };
@@ -3616,14 +3632,15 @@ function renderSale(main) {
   const n = s.lines.length;
   const q = el("input", { type: "search", id: "q", autocomplete: "off", autocapitalize: "off", spellcheck: "false",
     enterkeyhint: "search", "aria-label": tr("Find a piece"), oninput: onSearchInput, onkeydown: onSearchKey });
-  const samePct = n > 1 ? el("button", { type: "button", class: "btn quiet", id: "same-pct",
-    title: S.lastPct ? tr("Gives every line {p}%", { p: pctText(S.lastPct) }) : tr("Type a discount on a line first."),
+  const samePct = n > 1 ? el("button", { type: "button", class: "btn quiet", id: "same-pct", title: samePctTitle(),
     onclick: () => {
+      const bad = s.lines.findIndex((l) => l.discBad);
+      if (bad >= 0) { const f = document.querySelectorAll("#lines .l-disc")[bad]; f.focus(); f.select(); return; }
       if (S.lastPct === null) { toast(tr("Type a discount on a line first.")); return; }
       s.lines.forEach((l) => { l.discount_pct = S.lastPct; l.net_uzs = null; l.discBad = null; });
       reasonFor = null;
       renderAll();
-    } }, tr("Same % for all lines")) : null;
+    } }, samePctText()) : null;
   const lines = frame(null, { id: "sale-lines", class: "sale-lines" },
     el("div", { class: "sale-find" },
       el("div", { class: "search" }, el("span", { class: "q-box" },
@@ -4072,11 +4089,12 @@ function renderPay(main) {
           el("b", { text: tr("Cash above {x} so'm:", { x: fmtUZS(cashNoticeAt()) }) }), " ", tr("this payment should go by card."))),
       frame(tr("Summary"), { class: "pay-side" },
         el("ul", { class: "ps-lines" }, s.lines.map((l) => el("li", { class: "ps-line" },
-          el("span", { text: [l.brand, pieceName(l)].filter(Boolean).join(" · ") }),
+          el("span", { text: [l.brand, pieceName(l)].filter(Boolean).join(" · ") },
+            l.seller && l.seller !== s.seller ? el("span", { class: "ps-seller", text: tr("Seller: {s}", { s: sellerName(l.seller) }) }) : null),
           el("span", { class: "money", text: fmtUZS(lineNet(l)) })))),
         el("div", { class: "ps-block" },
           el("div", { class: "ps-row" }, el("span", { text: tr("Client") }), el("b", { text: clientText })),
-          el("div", { class: "ps-row" }, el("span", { text: tr("Seller") }), el("b", { text: s.seller || "—" }))),
+          el("div", { class: "ps-row" }, el("span", { text: tr("Seller") }), el("b", { text: sellerName(s.seller) || "—" }))),
         totalRow("To pay", saleTotal(), "total"),
         el("div", { class: "ps-sum", id: "pay-sum", "aria-live": "polite" }),
         over40Note(),
@@ -4110,7 +4128,7 @@ function reviewSale(s, o) {
     return el("tr", { class: "rv-line" + (off ? " rv-off" : "") },
       el("th", { scope: "row", class: "rv-piece" },
         el("div", { class: "rv-t", text: [l.brand, pieceName(l)].filter(Boolean).join(" · ") }),
-        el("div", { class: "rv-s", text: [l.serial, l.seller ? tr("Seller: {s}", { s: l.seller }) : null].filter(Boolean).join(" · ") }),
+        el("div", { class: "rv-s", text: [l.serial, l.seller ? tr("Seller: {s}", { s: sellerName(l.seller) }) : null].filter(Boolean).join(" · ") }),
         off && off.kind === "stock" ? el("div", { class: "rv-s rv-bad", text: tr("Not in stock") }) : null),
       el("td", { class: "r", "data-label": tr("List price") }, off && off.kind === "price"
         ? el("div", { class: "rv-pair" }, el("span", { class: "k", text: tr("In the sale") }), money(l.price_uzs),
@@ -4126,7 +4144,7 @@ function reviewSale(s, o) {
     needsReason(s) ? el("dl", { class: "tk-meta rv-reason" }, reviewFact("Discount reason", (s.discount_reason || "").trim(), "review-reason")) : null,
     el("div", {}, el("h2", { class: "h2", text: tr("Payments") }), reviewPays(s)),
     el("dl", { class: "tk-meta rv-meta" },
-      reviewFact("Seller", s.seller || "—", "review-seller"),
+      reviewFact("Seller", sellerName(s.seller) || "—", "review-seller"),
       blank(s.colibri_no) ? null : reviewFact("Colibri receipt no.", s.colibri_no.trim()),
       blank(s.fiscal_ref) ? null : reviewFact("Era receipt no.", s.fiscal_ref.trim())));
 }
@@ -4536,19 +4554,19 @@ function compareRows(subj, doc) {
   const row = (key, label, a, b, same, unverified) => rows.push({ key, label, sale: a, ticket: b, same: !!same, unverified: !same && !!unverified });
   const src = subj.mode === "live" ? "delardi" : "training";
   row("source", tr("Source"), tr(SOURCE_LABEL[src]), tr(SOURCE_LABEL[t.source] || t.source || "—"), t.source === src);
-  row("status", tr("Status"), tr("Posted"), tr(t.status === "void" ? "Void" : t.status === "posted" ? "Posted" : String(t.status || "—")), t.status === "posted");
+  row("status", tr("Status"), tr("Status unknown"), tr(t.status === "void" ? "Void" : t.status === "posted" ? "Posted" : String(t.status || "—")), t.status === "posted");
   const ids = (xs) => xs.map((x) => x.piece_id).sort().join();
   row("pieces", tr("Pieces"), s.lines.map((l) => l.serial).sort().join(", "), lines.map((l) => l.serial_raw || "—").sort().join(", "),
     lines.length === s.lines.length && ids(lines) === ids(s.lines));
   const pct = (v) => Math.round((Number(v) || 0) * 10000);
-  const lineText = (net, d, seller) => [fmtUZS(net), pct(d) ? "−" + pctText(d) + "%" : null, seller || "—"].filter(Boolean).join(" · ");
+  const lineText = (net, d, seller) => [fmtUZS(net), pct(d) ? "−" + pctText(d) + "%" : null, sellerName(seller) || "—"].filter(Boolean).join(" · ");
   for (const l of s.lines) {
     const m = lines.find((x) => x.piece_id === l.piece_id);
     const want = l.seller || s.seller, got = m ? m.seller || t.seller : null;
     row("line", l.serial, lineText(lineNet(l), l.discount_pct, want), m ? lineText(m.net, m.discount_pct, got) : "—",
       !!m && Number(m.net) === lineNet(l) && pct(m.discount_pct) === pct(l.discount_pct) && (got || "") === (want || ""));
   }
-  row("seller", tr("Seller"), s.seller || "—", t.seller || "—", (t.seller || "") === (s.seller || ""));
+  row("seller", tr("Seller"), sellerName(s.seller) || "—", sellerName(t.seller) || "—", (t.seller || "") === (s.seller || ""));
   const total = docTotal(doc.lines);
   row("total", tr("Total"), fmtUZS(subj.total), fmtUZS(total), total === subj.total);
   const pk = (p) => { const n = payNorm(p); return n.method + "|" + (n.card_type || "") + "|" + n.amount; };
@@ -4749,6 +4767,7 @@ Object.assign(RU, {
   "Sending": "Отправка",
   "Sending the sale… Do not post it again and do not close this page.": "Отправляем продажу… Не проводите её повторно и не закрывайте страницу.",
   "Sale status unknown.": "Статус продажи неизвестен.",
+  "Status unknown": "Статус неизвестен",
   "Do not post it again until Tickets has been checked.": "Не проводите продажу повторно, пока не проверите Чеки.",
   "Not posted. No payment was recorded.": "Не проведено. Оплата не записана.",
   "The sale can be changed and posted again.": "Продажу можно изменить и провести снова.",
@@ -5891,7 +5910,7 @@ function renderTickets(main) {
     frame(null, { class: "tk-frame" }, el("div", { class: "tk-filters" },
       el("div", { class: "tk-q" }, q),
       date("tk-from", "From", "from"), date("tk-to", "To", "to"),
-      sel("tk-seller", tr("Seller"), f.seller, [opt("", tr("All sellers"), f.seller), ...((S.ref && S.ref.sellers) || []).map((x) => opt(x, x, f.seller))], "seller"),
+      sel("tk-seller", tr("Seller"), f.seller, [opt("", tr("All sellers"), f.seller), ...((S.ref && S.ref.sellers) || []).map((x) => opt(x, sellerName(x), f.seller))], "seller"),
       sel("tk-source", tr("Source"), f.source, [opt("", tr("All sources")), opt("colibri", tr("Colibri")), opt("delardi", tr("This till")),
         S.mode === "training" ? opt("training", tr("Test sales (training)")) : null].filter(Boolean), "source"),
       sel("tk-status", tr("Status"), f.status, [opt("", tr("Any status")), opt("posted", tr("Posted")), opt("void", tr("Void"))], "status")),
@@ -5924,7 +5943,7 @@ function tkListParts(tk) {
   if (d.void_count) sumParts.push(" · ", el("span", { text: tr("{n} void", { n: d.void_count }) }));
   sumParts.push(" · ", el("span", { class: "money", text: tr("net {x} so'm", { x: fmtUZS(d.net_total) }) }));
   if (tk.busy) sumParts.push(" · ", el("span", { class: "small", text: tr("Searching…") }));
-  const f = tk.f, asked = [(f.from ? fmtDate(f.from) : "…") + " – " + (f.to ? fmtDate(f.to) : "…"), blank(f.q) ? null : "«" + f.q.trim() + "»", f.seller,
+  const f = tk.f, asked = [(f.from ? fmtDate(f.from) : "…") + " – " + (f.to ? fmtDate(f.to) : "…"), blank(f.q) ? null : "«" + f.q.trim() + "»", sellerName(f.seller),
     f.source ? tr(f.source === "training" ? "Test sales (training)" : SOURCE_LABEL[f.source]) : null, f.status ? tr(f.status === "void" ? "Void" : "Posted") : null];
   const out = [el("p", { class: "tk-asked", text: asked.filter((x) => !blank(x)).join(" · ") }), el("div", { class: "tk-sum", id: "tk-sum", "aria-live": "polite" }, ...sumParts)];
   if (!d.rows.length) return out.concat(el("p", { class: "h2 tk-pad", text: tr("No ticket matches.") }));
@@ -5940,7 +5959,7 @@ function tkListParts(tk) {
         td(1, el("span", { text: fmtDate(r.sold_at) }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
         td(2, r.items || "—"),
         td(3, r.client_name || (r.walk_in ? walkInText() : r.client_id || "—")),
-        td(4, r.seller || "—"),
+        td(4, sellerName(r.seller) || "—"),
         td(5, tr(SOURCE_LABEL[r.source] || r.source)),
         td(6, el("div", { class: "tk-tags" }, tkStatus(r))),
         td(7, el("span", { class: "money", text: fmtUZS(r.net) })));
@@ -6000,7 +6019,7 @@ function drawTicket(wrap, doc, ui) {
       el("div", { class: "tl-info" },
         el("div", { class: "tl-title" }, [l.brand_raw, l.item_name].filter(Boolean).join(" · ") || l.article || "—",
           refund ? el("span", { class: "tag line", text: tr("Refund") }) : null),
-        el("div", { class: "tl-meta" }, [l.serial_raw, l.article, l.size ? tr("size {s}", { s: l.size }) : null, l.seller ? tr("Seller: {s}", { s: l.seller }) : null]
+        el("div", { class: "tl-meta" }, [l.serial_raw, l.article, l.size ? tr("size {s}", { s: l.size }) : null, l.seller ? tr("Seller: {s}", { s: sellerName(l.seller) }) : null]
           .filter(Boolean).join(" · "))),
       el("div", { class: "tl-price money" }, fmtUZS(sign(l.price_current)),
         Number(l.discount_pct) ? el("small", { text: " −" + pctText(l.discount_pct) + "%" }) : null),
@@ -6044,7 +6063,7 @@ function drawTicket(wrap, doc, ui) {
   const facts = el("dl", { class: "tk-meta" },
     kv("Date", tkWhen(t.sold_at, t.source)),
     kv("Source", tr(SOURCE_LABEL[t.source] || t.source)),
-    kv("Seller", t.seller),
+    kv("Seller", sellerName(t.seller)),
     kv("Entered by", t.entered_by ? who(t.entered_by) : null),
     kv("Client", ticketClient(t, client), true),
     t.source === "delardi" || t.source === "training" ? kv("Till ticket no.", t.ticket_no) : null,

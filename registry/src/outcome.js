@@ -371,20 +371,21 @@ function compareRows(subj, doc) {
   const row = (key, label, a, b, same, unverified) => rows.push({ key, label, sale: a, ticket: b, same: !!same, unverified: !same && !!unverified });
   const src = subj.mode === "live" ? "delardi" : "training";
   row("source", tr("Source"), tr(SOURCE_LABEL[src]), tr(SOURCE_LABEL[t.source] || t.source || "—"), t.source === src);
-  row("status", tr("Status"), tr("Posted"), tr(t.status === "void" ? "Void" : t.status === "posted" ? "Posted" : String(t.status || "—")), t.status === "posted");
+  // what the ticket must be is Posted; the sale itself is not known to be (VIS-21 F1): only the ticket's own word is "Posted"
+  row("status", tr("Status"), tr("Status unknown"), tr(t.status === "void" ? "Void" : t.status === "posted" ? "Posted" : String(t.status || "—")), t.status === "posted");
   const ids = (xs) => xs.map((x) => x.piece_id).sort().join();
   row("pieces", tr("Pieces"), s.lines.map((l) => l.serial).sort().join(", "), lines.map((l) => l.serial_raw || "—").sort().join(", "),
     lines.length === s.lines.length && ids(lines) === ids(s.lines));
   const pct = (v) => Math.round((Number(v) || 0) * 10000);
   // no discount, no discount text (UX-03 screenshot b: "−0%")
-  const lineText = (net, d, seller) => [fmtUZS(net), pct(d) ? "−" + pctText(d) + "%" : null, seller || "—"].filter(Boolean).join(" · ");
+  const lineText = (net, d, seller) => [fmtUZS(net), pct(d) ? "−" + pctText(d) + "%" : null, sellerName(seller) || "—"].filter(Boolean).join(" · ");
   for (const l of s.lines) {
     const m = lines.find((x) => x.piece_id === l.piece_id);
     const want = l.seller || s.seller, got = m ? m.seller || t.seller : null;
     row("line", l.serial, lineText(lineNet(l), l.discount_pct, want), m ? lineText(m.net, m.discount_pct, got) : "—",
       !!m && Number(m.net) === lineNet(l) && pct(m.discount_pct) === pct(l.discount_pct) && (got || "") === (want || ""));
   }
-  row("seller", tr("Seller"), s.seller || "—", t.seller || "—", (t.seller || "") === (s.seller || ""));
+  row("seller", tr("Seller"), sellerName(s.seller) || "—", sellerName(t.seller) || "—", (t.seller || "") === (s.seller || ""));
   const total = docTotal(doc.lines);
   row("total", tr("Total"), fmtUZS(subj.total), fmtUZS(total), total === subj.total);
   // both sides normalised first: the database keeps a Visa card as method "visa" (UX-03 F3, payNorm)

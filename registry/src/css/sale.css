@@ -92,7 +92,8 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 #set-total-box .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--slate); margin: 12px 0 4px; }
 #set-total-box .field input { font-size: 20px; text-align: right; font-variant-numeric: tabular-nums; min-height: var(--tap); }
 #set-total-box .hint { font-size: 13px; color: var(--slate); margin: 8px 0 0; line-height: 1.45; }
-#set-total-box .field-err { font-size: 13px; color: var(--alert); margin: 4px 0 0; }
+.line > .l-err { grid-column: 2 / -1; }
+:is(#set-total-box, .line) .field-err { font-size: 13px; color: var(--alert); margin: 4px 0 0; }
 
 /* the client on the sale; on the payment too */
 .client-slot { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -174,6 +175,7 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
   .l-list .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .l-list s { min-height: 0; font-size: 13px; line-height: 23px; }
   .l-seller { flex: 1 1 auto; }
+  .line > .l-err { grid-column: 1 / -1; }
   .l-pct { flex-basis: 96px; }
   .foot { flex-wrap: wrap; }
   .sale-total { flex: 1 1 100%; }

@@ -90,6 +90,9 @@ The brand marks (`brand/`) are substituted as data URIs.
   Cancel (Cancel asks first). Resume puts it back, keeping its `draft_id`.
   When Suspend or Post is refused with "another sale is suspended", a pop-up
   offers to resume or cancel that sale.
+- **A discount that cannot be read** stays in its field with a sentence under the
+  line; the total, Payment and "{p}% for all lines" wait for it: the button leads to the
+  field and never puts an earlier discount in its place.
 - **Refusals in the screen's language:** the service and the database refuse in
   English. `serverText()` (`app.js`) gives the Russian sentence, with the serial,
   number, price or name kept; in English the sentence shows as sent. It is display
@@ -226,7 +229,8 @@ The brand marks (`brand/`) are substituted as data URIs.
     it; the manager hand-off stays. *Step B item*: sales-api should give the
     account's own seller label in `reference` (or the session) so the operator
     can be confirmed without the CRM session. Any ticket opened
-    meanwhile has "Compare with this sale", which marks every difference, and
+    meanwhile has "Compare with this sale", which marks every difference (the
+    sale's own status reads "Status unknown" there, never "Posted"), and
     "Back to the sale" to the frozen review (no discount shows no discount text). A page or
     a detail that fails leaves it unresolved, with Retry. "This is the sale" is
     offered to the account that sent it only when exactly one ticket agrees; after
