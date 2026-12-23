@@ -5,12 +5,8 @@
    "step": "V3",
    "done": false,
    "known": {
-    "boxScroll": {
-     "div#tk-body div.tk-scroll": "tickets LDW"
-    },
     "spill": {
-     "table#tk-list tbody tr.tk-row td.tk-client>table#tk-list tbody tr.tk-row td.tk-client": "tickets PLDW",
-     "table#tk-list tbody tr.tk-row td.tk-items>table#tk-list tbody tr.tk-row td.tk-items": "tickets LDW"
+     "table#tk-list tbody tr.tk-row td.tk-client>table#tk-list tbody tr.tk-row td.tk-client": "tickets P"
     },
     "mixedFrame": {
      "div#screen-receipt": "receipt LDW",
