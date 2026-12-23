@@ -749,6 +749,10 @@ table.clients tbody tr.sel { background: var(--surface-2); box-shadow: inset 3px
   transition: opacity .18s, transform .18s; pointer-events: none; box-shadow: var(--shadow); max-width: 90vw;
 }
 .toast.show { opacity: 1; transform: translateX(-50%); }
+#toast-stay { bottom: calc(24px + var(--kb, 0px)); padding: 0 0 0 16px; width: max-content; max-height: 50vh; overflow-y: auto; border-radius: 22px; pointer-events: auto; }
+#toast-stay > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#toast-stay p { margin: 10px 0; }
+#toast-stay button { flex: none; width: 44px; height: 44px; border: 0; background: none; color: inherit; font-size: 22px; cursor: pointer; }
 .loading { padding: 60px 20px; text-align: center; color: var(--muted); }
 
 .sheet-scrim { position: fixed; inset: 0; background: rgba(0,8,24,.45); z-index: 72; }
@@ -813,7 +817,7 @@ table.plays.folded td.when div + div::before { content: " · "; }
   .scoreboard > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
   table.heatgrid thead th:first-child { visibility: hidden; }
 }
-@media (max-width: 720px) { body:has(#drawer.open) .toast { bottom: calc(80px + env(safe-area-inset-bottom)); } }
+@media (max-width: 720px) { body:has(#drawer.open) .toast { bottom: calc(80px + var(--kb, 0px) + env(safe-area-inset-bottom)); } }
 
 @media (max-width: 1180px) {
   .scoreboard { grid-template-columns: repeat(3, minmax(0,1fr)); }
@@ -1891,6 +1895,7 @@ function chip(def, text, extraClass) {
 function toast(msg) {
   const t = $("#toast");
   t.textContent = msg;
+  toastPlace();
   t.classList.add("show");
   clearTimeout(toast._t);
   toast._t = setTimeout(() => t.classList.remove("show"), 2600);
@@ -1898,16 +1903,26 @@ function toast(msg) {
 function toastStay(msg) {
   let host = $("#toast-stay");
   if (!host) {
-    host = el("div", { id: "toast-stay", class: "toast show", role: "alert",
-      style: "top: calc(var(--top-h, 0px) + 12px); bottom: auto; padding: 0 0 0 16px; pointer-events: auto; width: max-content" });
+    host = el("div", { id: "toast-stay", class: "toast show", role: "alert" });
     document.body.appendChild(host);
   }
-  const line = el("div", { style: "display: flex; align-items: center; justify-content: space-between; gap: 8px" }, [
-    el("p", { style: "margin: 10px 0", text: msg }),
-    el("button", { type: "button", "aria-label": tr("Close"), text: "×",
-      style: "flex: none; width: 44px; height: 44px; border: 0; background: none; color: inherit; font-size: 22px; cursor: pointer",
-      onclick: () => { line.remove(); if (!host.children.length) host.remove(); } })]);
+  const old = [...host.children].find((n) => n.firstChild.textContent === msg);
+  if (old) old.remove();
+  const line = el("div", {}, [el("p", { text: msg }),
+    el("button", { type: "button", "aria-label": tr("Close"), text: "×", onclick: () => toastStayOff(line) })]);
   host.appendChild(line);
+  toastPlace();
+  return line;
+}
+function toastStayOff(line) {
+  const host = $("#toast-stay");
+  line.remove();
+  if (host && !host.children.length) host.remove();
+  toastPlace();
+}
+function toastPlace() {
+  const host = $("#toast-stay");
+  $("#toast").style.bottom = host ? Math.round(window.innerHeight - host.getBoundingClientRect().top + 8) + "px" : "";
 }
 function store(key, val) {
   try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); }
@@ -3161,7 +3176,7 @@ function lockDown() {
   ++listSeq; S.loading = false;
   ++insSeq; S.insLoading = false;
   const stay = $("#toast-stay");
-  if (stay) stay.remove();
+  if (stay) { stay.remove(); toastPlace(); }
   if (S.add) closeAddClient(true);
   if (S.exp) { S.exp.busy = false; closeExport(true); }
   S.session = null;

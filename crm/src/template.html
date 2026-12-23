@@ -811,6 +811,11 @@ table.clients tbody tr.sel { background: var(--surface-2); box-shadow: inset 3px
   transition: opacity .18s, transform .18s; pointer-events: none; box-shadow: var(--shadow); max-width: 90vw;
 }
 .toast.show { opacity: 1; transform: translateX(-50%); }
+/* the lines that stay until they are closed (app.js, toastStay) */
+#toast-stay { bottom: calc(24px + var(--kb, 0px)); padding: 0 0 0 16px; width: max-content; max-height: 50vh; overflow-y: auto; border-radius: 22px; pointer-events: auto; }
+#toast-stay > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#toast-stay p { margin: 10px 0; }
+#toast-stay button { flex: none; width: 44px; height: 44px; border: 0; background: none; color: inherit; font-size: 22px; cursor: pointer; }
 .loading { padding: 60px 20px; text-align: center; color: var(--muted); }
 
 /* ---------------------------------------------- step 4: panels */
@@ -883,7 +888,7 @@ table.plays.folded td.when div + div::before { content: " · "; }
   table.heatgrid thead th:first-child { visibility: hidden; }   /* the A / B / C chips say it */
 }
 /* on a phone a message rises above the card's pinned foot */
-@media (max-width: 720px) { body:has(#drawer.open) .toast { bottom: calc(80px + env(safe-area-inset-bottom)); } }
+@media (max-width: 720px) { body:has(#drawer.open) .toast { bottom: calc(80px + var(--kb, 0px) + env(safe-area-inset-bottom)); } }
 
 /* -------------------------------------------------------------- responsive */
 @media (max-width: 1180px) {

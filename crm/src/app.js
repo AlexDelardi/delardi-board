@@ -487,25 +487,37 @@ function chip(def, text, extraClass) {
 function toast(msg) {
   const t = $("#toast");
   t.textContent = msg;
+  toastPlace();
   t.classList.add("show");
   clearTimeout(toast._t);
   toast._t = setTimeout(() => t.classList.remove("show"), 2600);
 }
 // What was refused or failed, said where no form is there to say it: it stays until it is closed (or the page locks).
-// More than one stand under each other, each with its own ×. Under the bar, so that a form's buttons stay free.
+// More than one stand under each other, each with its own ×; the same line is not there twice. At the foot, above a phone's
+// bar and a form's buttons, so that Back stays free; the passing message goes above them.
 function toastStay(msg) {
   let host = $("#toast-stay");
   if (!host) {
-    host = el("div", { id: "toast-stay", class: "toast show", role: "alert",
-      style: "top: calc(var(--top-h, 0px) + 12px); bottom: auto; padding: 0 0 0 16px; pointer-events: auto; width: max-content" });
+    host = el("div", { id: "toast-stay", class: "toast show", role: "alert" });
     document.body.appendChild(host);
   }
-  const line = el("div", { style: "display: flex; align-items: center; justify-content: space-between; gap: 8px" }, [
-    el("p", { style: "margin: 10px 0", text: msg }),
-    el("button", { type: "button", "aria-label": tr("Close"), text: "×",
-      style: "flex: none; width: 44px; height: 44px; border: 0; background: none; color: inherit; font-size: 22px; cursor: pointer",
-      onclick: () => { line.remove(); if (!host.children.length) host.remove(); } })]);
+  const old = [...host.children].find((n) => n.firstChild.textContent === msg);
+  if (old) old.remove();                             // said again: read out again, still one line
+  const line = el("div", {}, [el("p", { text: msg }),
+    el("button", { type: "button", "aria-label": tr("Close"), text: "×", onclick: () => toastStayOff(line) })]);
   host.appendChild(line);
+  toastPlace();
+  return line;
+}
+function toastStayOff(line) {
+  const host = $("#toast-stay");
+  line.remove();
+  if (host && !host.children.length) host.remove();
+  toastPlace();
+}
+function toastPlace() {
+  const host = $("#toast-stay");
+  $("#toast").style.bottom = host ? Math.round(window.innerHeight - host.getBoundingClientRect().top + 8) + "px" : "";
 }
 function store(key, val) {
   try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); }
@@ -1883,7 +1895,7 @@ function lockDown() {
   ++listSeq; S.loading = false; // invalidate reads issued before this lock
   ++insSeq; S.insLoading = false;
   const stay = $("#toast-stay");
-  if (stay) stay.remove();
+  if (stay) { stay.remove(); toastPlace(); }
   if (S.add) closeAddClient(true);
   if (S.exp) { S.exp.busy = false; closeExport(true); }      // a file being made is not saved after it (export.js)
   S.session = null;
