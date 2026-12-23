@@ -18,7 +18,7 @@ begin
   if a = '' or p_retail is null or p_retail = 'watch' then return null; end if;
   v_set := case when p_stones is null then '?' when cardinality(p_stones) = 0 then 'plain' else 'set' end;
   case b
-  when 'fabiocollection' then                       -- AS001#.25.3OBLU: design # carat, quality, gold, ring size
+  when 'fabiocollection' then                       -- ZZ901#.25.3OBLU: design # carat, quality, gold, ring size
     m := regexp_match(a, '^([A-Z]+[0-9]+)#(.+)$');
     if m is null then return null; end if;
     v_carat := true; no := m[1]; v_rest := m[2]; k := no;
@@ -27,7 +27,7 @@ begin
     elsif v_rest ~ 'NO[BRG](RN|LU)' then no := no || ' black'; k := no;           -- black diamonds
     elsif v_rest ~ 'MO[BRG](RN|LU)' then no := no || ' champagne'; k := no;       -- champagne diamonds
     end if;
-  when 'stephenwebster' then                        -- WE1178-WG-WD: design, gold, stones, size
+  when 'stephenwebster' then                        -- WZ9001-WG-WD: design, gold, stones, size
     m := regexp_match(a, '^([A-Z]+[0-9]+)-(.+)$');
     if m is null then return null; end if;
     no := m[1];
@@ -35,16 +35,16 @@ begin
      where t not in ('WG', 'YG', 'RG', 'XX', 'XXX', 'GM');
     no := no || coalesce('-' || v_rest, '');
     k := no || case when '-' || m[2] || '-' ~ '-WG-' and '-' || m[2] || '-' ~ '-YG-' then '|two golds' else '' end;
-  when 'palmiero' then                              -- AN8285R: design, gold (B, R, G; GB and RB two golds), size M
+  when 'palmiero' then                              -- AZ9001R: design, gold (B, R, G; GB and RB two golds), size M
     m := regexp_match(a, '^([A-Z]+[0-9]+)(GB|RB|B|R|G)M?(/[0-9])?$');
     if m is null then return null; end if;
     no := m[1]; k := no;
-  when 'leopizzo' then                              -- 17159D1: design, gold (B, C, D; BG two golds), rows; BZ* sapphires
+  when 'leopizzo' then                              -- 99001D1: design, gold (B, C, D; BG two golds), rows; BZ* sapphires
     m := regexp_match(a, '^([0-9]+)(BZ\*|BG|B|C|D)(M|[0-9])?$');
     if m is null then return null; end if;
     no := m[1] || coalesce('/' || m[3], '') || case when m[2] = 'BZ*' then ' sapphire' else '' end;
     k := no || case when m[2] = 'BG' then '|two golds' else '' end;
-  when 'chimento' then                              -- 1B01439B12170: design, stones (ZZ plain), gold, length
+  when 'chimento' then                              -- 1B99001B12170: design, stones (ZZ plain), gold, length
     m := regexp_match(a, '^(1[A-Z][A-Z0-9]{5})(..)(.)(...)$');
     if m is null then return null; end if;
     no := m[1] || case when m[2] = 'ZZ' then ' plain' else '' end;
@@ -55,10 +55,10 @@ begin
     select string_agg(w, ' ' order by w) into v_rest
       from regexp_split_to_table(btrim(regexp_replace(replace(replace(lower(p_name), 'œ', 'oe'), 'dinh van', ''), '[^a-z0-9à-ÿ]+', ' ', 'g')), ' ') w;
     k := v_rest || '|' || v_set || '|' || case when upper(p_colour) in ('WG', 'YG', 'PG', 'RG') then 'gold' else coalesce(upper(p_colour), '?') end;
-  when 'hublot' then                                -- straps only: BR411.100.80…
+  when 'hublot' then                                -- straps only: BR999.100.80…
     if p_retail <> 'strap' or position('.' in a) < 2 then return null; end if;
     no := split_part(a, '.', 1); k := no;
-  when 'geraldcharles' then                         -- the rubber straps: STR_RUB-01_STD
+  when 'geraldcharles' then                         -- the rubber straps: STR_RUB-91_STD
     if p_retail <> 'strap' or a !~ '^STR_RUB-' then return null; end if;
     no := 'STR_RUB'; k := no;
   when 'messika' then                               -- its golds are colours of one reference already; straps and buckles
