@@ -27,7 +27,7 @@ MARK = '/* -------------------------------------------------------------------- 
 assert js.count(MARK) == 1
 js = js.replace(MARK, ins + '\n' + MARK)
 js = js.replace('__WORDMARK__', uri('wordmark_white.svg'))   # the bar's wordmark (ui/shell.js): the vector master, DELARDI alone
-t = t.replace('__FAVICON__', uri('favicon.png')).replace('__MONO_NAVY__', uri('monogram_navy.png'))
+t = t.replace('__FAVICON__', uri('favicon.png'))
 # The CRM keeps its own stylesheet; of ui/kit.css it takes the bar, the menu and the dialog: the "Header bar" block, the
 # focus ring and burger lines the bar uses, and everything from the top bar's section to the kit's end marker.
 css = kit('kit.css')
@@ -46,7 +46,7 @@ assert '.kit-confirm' in bar_css and '.kit-change' in bar_css and '.kit-undo' in
 assert t.count('/*__KIT_BAR_CSS__*/') == 1
 t = t.replace('/*__KIT_BAR_CSS__*/', bar_css)
 out = t.replace('__SCRIPT__', js)
-for tok in ['__WORDMARK__', '__FAVICON__', '__MONO_NAVY__', '__SCRIPT__', '__KIT_BAR_CSS__']:
+for tok in ['__WORDMARK__', '__FAVICON__', '__SCRIPT__', '__KIT_BAR_CSS__']:
     assert tok not in out, tok
 
 # In the repository the page sits one level up (crm/index.html); in a loose

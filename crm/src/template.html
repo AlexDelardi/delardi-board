@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <meta name="robots" content="noindex, nofollow">
+<!-- An iPhone turns any number it finds into a call link; here only the page's own links call (a do-not-contact client has none). -->
+<meta name="format-detection" content="telephone=no">
 <title>Delardi CRM</title>
 <link rel="icon" type="image/png" href="__FAVICON__">
 <!-- On the home screen (Phase 5, step 6): icon, name and a full-screen launch. -->
@@ -228,13 +230,30 @@ table.clients .nm { font-weight: 600; color: var(--ink); overflow-wrap: anywhere
 table.clients .col-seg, table.clients .col-life, table.clients .col-owner,
 table.clients .col-last, table.clients .col-contact { color: var(--ink-2); }
 table.clients .col-spend { font-weight: 600; color: var(--ink); }
-table.clients .ref .src { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-table.clients .ref { flex-wrap: nowrap; }
-@media (max-width: 1180px) { table.clients .ref { flex-wrap: wrap; } }
 table.clients .ref { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; margin-top: 2px; }
 table.clients .ref .id { font-size: 12px; color: var(--ink-2); letter-spacing: .01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 table.clients tr.closed td { opacity: .6; }
-table.clients .src { font-size: 11.5px; color: var(--muted); margin-top: 1px; white-space: nowrap; }
+table.clients .src { font-size: 11.5px; color: var(--muted); margin-top: 1px; min-width: 0; }
+table.clients .src:empty { display: none; }
+/* Every column is whole at every width (the box around the table cuts what does not fit, and cannot be scrolled). Words
+   wrap where the room is short, and the least important columns go one by one: Last contact, Lifecycle, Segment, ABC,
+   Status. What such a column held then stands under the name (.fo, listx.js), and its filter in the filter panel. */
+table.clients .fo { display: none; font-size: 12.5px; color: var(--ink-2); }
+@media (min-width: 721px) {
+  table.clients td.col-ref { min-width: 204px; }
+  table.clients td.col-owner { min-width: 124px; overflow-wrap: anywhere; }
+  table.clients .ref { column-gap: 12px; }
+  table.clients .th-sort { white-space: normal; text-align: left; }
+  table.clients th.num .th-sort { text-align: right; min-height: 44px; margin: -8px 0; }     /* the narrower button of a wrapped heading stays a full target */
+  table.clients td.col-review .chip { white-space: normal; }
+}
+@media (min-width: 721px) and (max-width: 1340px) { table.clients .col-contact { display: none; } table.clients .fo-contact { display: inline; } }
+@media (min-width: 721px) and (max-width: 1240px) { table.clients .col-life { display: none; } table.clients .fo-life { display: inline; } }
+@media (min-width: 721px) and (max-width: 1100px) { table.clients .col-seg { display: none; } table.clients .fo-seg { display: inline; } }
+@media (min-width: 721px) and (max-width: 950px) { table.clients .col-abc { display: none; } table.clients .fo-abc { display: inline; } }
+@media (min-width: 721px) and (max-width: 830px) { table.clients :is(td.col-review, th:nth-child(2)) { display: none; } table.clients .fo-status { display: inline-flex; } }
+/* a finger's filter buttons are wider: the cells give the room back */
+@media (min-width: 721px) and (orientation: landscape) and (pointer: coarse) { table.clients :is(th, td) { padding-left: 10px; padding-right: 10px; } table.clients .th-filter { margin-left: 0; } }
 .loading-list { opacity: .45; transition: opacity .12s; }
 .muted { color: var(--muted); }
 .left-mark { font-size: 11px; color: var(--muted); margin-left: 5px; white-space: nowrap; }
@@ -301,6 +320,7 @@ table.mini { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.mini th { text-align: left; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: 0 6px 6px; }
 table.mini td { padding: 6px; border-top: 1px solid var(--grid); }
 table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.mini th.num { white-space: normal; }
 .lines { list-style: none; margin: 0; padding: 0; }
 .lines li { padding: 10px 0; border-top: 1px solid var(--grid); display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; }
 .lines .l1 { font-size: 12.5px; color: var(--ink-2); }
@@ -476,7 +496,7 @@ table.compare td.st .btn, table.compare .st-inline .btn { margin-top: 6px; displ
 .numbers summary:hover { color: var(--ink); }
 .numbers .tbl-scroll { margin-top: 6px; }
 .numbers table.mini th[scope=row] { font-weight: 500; color: var(--ink); text-align: left; }
-.icard table.mini tbody th { font-weight: 500; text-align: left; color: var(--ink); white-space: nowrap; text-transform: none; letter-spacing: 0; font-size: 13px; padding: 6px; border-top: 1px solid var(--grid); }
+.icard table.mini tbody th { font-weight: 500; text-align: left; color: var(--ink); text-transform: none; letter-spacing: 0; font-size: 13px; padding: 6px; border-top: 1px solid var(--grid); }
 .empty-line { margin: 14px 0 0; color: var(--ink-2); font-size: 13.5px; }
 
 /* heat grid */
@@ -512,7 +532,7 @@ table.heatgrid .tcol { padding-left: 6px; }
 table.plays, table.books, table.bdays { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 table.plays th, table.books th, table.bdays th {
   text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted);
-  font-weight: 600; padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap;
+  font-weight: 600; padding: 7px 8px; border-bottom: 1px solid var(--border);
 }
 table.plays td, table.books td, table.books tbody th, table.bdays td { padding: 9px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
 table.plays tr:last-child td, table.books tr:last-child td, table.books tr:last-child th, table.bdays tr:last-child td { border-bottom: 0; }
@@ -528,9 +548,9 @@ table.plays td.spend { min-width: 130px; white-space: nowrap; }
 table.plays .sv { font-variant-numeric: tabular-nums; }
 .mini-track { display: block; height: 6px; margin-top: 5px; background: transparent; }
 .mini-track .fill { display: block; height: 100%; background: var(--viz-1); border-radius: 0 3px 3px 0; }
-table.plays td.own, table.plays td.when { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+table.plays td.own, table.plays td.when { font-size: 12.5px; color: var(--ink-2); }
+table.plays td.seg { min-width: 220px; }
 table.plays td.when div:first-child { color: var(--ink); }
-table.books { min-width: 760px; }
 table.books tbody th { text-align: left; font-weight: 600; font-size: 13.5px; text-transform: none; letter-spacing: 0; color: var(--ink); }
 table.books tr.left th, table.books tr.left td { color: var(--critical); }
 .cell { border: 0; background: transparent; padding: 3px 7px; margin: -3px -7px; border-radius: 4px; font-variant-numeric: tabular-nums; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
@@ -544,6 +564,7 @@ table.bdays .w { white-space: nowrap; }
 .ck-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; margin-top: 16px; }
 .ck-grid .ck-wide { grid-column: 1 / -1; }
 .ck-table tbody tr { height: 44px; }
+table.stack .st-title:has(.nm) { min-width: 140px; }     /* a name is not squeezed to a word a line: the table folds first */
 .ck-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ck-table th.num { text-align: right; }
 .ck-more { margin: 8px 0 0; }
@@ -553,8 +574,9 @@ table.bdays .w { white-space: nowrap; }
 @media (max-width: 900px) { .ck-grid { grid-template-columns: minmax(0, 1fr); } }
 table.bdays .bd { font-weight: 600; color: var(--ink); }
 table.bdays tr.soon .bd::before { content: "●"; color: var(--viz-1); margin-right: 6px; font-size: 9px; vertical-align: 2px; }
-table.bdays .nm { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
-table.bdays .id { font-size: 12px; }
+table.bdays .nm { font-weight: 600; color: var(--ink); }
+table.bdays .id { font-size: 12px; font-weight: 400; }
+table.bdays .rid { white-space: nowrap; }
 
 /* column charts */
 .cols { margin-top: 14px; }
@@ -790,7 +812,6 @@ table.clients tbody tr.sel { background: var(--surface-2); box-shadow: inset 3px
 }
 .toast.show { opacity: 1; transform: translateX(-50%); }
 .loading { padding: 60px 20px; text-align: center; color: var(--muted); }
-.watermark { position: fixed; right: 22px; bottom: 16px; width: 34px; opacity: .10; pointer-events: none; z-index: 1; }
 
 /* ---------------------------------------------- step 4: panels */
 /* above the client page's bar (#app, 40) and tabs (30), below the nav (74), the add form (90) and the kit's dialogs (115) */
@@ -835,28 +856,31 @@ body.offline .net-banner {
 body.offline .top { top: var(--net); }
 body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
 
-/* step 5: tables as cards on a phone; the refresh's Apply bar */
+/* step 5: a table that does not fit its card is a block per row: the name on top, each figure under its heading (.folded:
+   insights.js, foldTables; on a phone every table of four columns or more) */
+table.folded { display: block; width: 100%; }
+table.folded :is(tbody, tfoot) { display: block; }
+table.folded thead { display: none; }                  /* each block repeats the labels */
+table.stack.folded tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px 14px; height: auto;
+  padding: 11px 12px; margin: 0 0 8px; border: 1px solid var(--grid); background: var(--surface); }
+table.stack.folded tr > :is(td, th) { display: block; padding: 0; border: 0; text-align: left; min-width: 0; white-space: normal; overflow-wrap: anywhere; font-size: 14px; }
+table.stack.folded [data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); font-weight: 500; }
+table.stack.folded .st-title { grid-column: 1 / -1; order: -1; font-weight: 600; font-size: 15px; color: var(--ink); }
+table.stack.folded .cell { justify-content: flex-start; padding-left: 0; margin: -8px 0; }
+table.plays.folded tr { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 8px; padding: 10px 2px; border-bottom: 1px solid var(--grid); }
+table.plays.folded td { display: block; padding: 0; border: 0; min-width: 0; }
+table.plays.folded td.rank { grid-row: 1 / 3; }
+table.plays.folded td.seg { grid-column: 2; }
+table.plays.folded td.num { grid-column: 3; grid-row: 1; }
+table.plays.folded :is(td.spend, td.own, td.when) { grid-column: 2 / -1; white-space: normal; }
+table.plays.folded td.when div { display: inline; }
+table.plays.folded td.when div + div::before { content: " · "; }
 @media (max-width: 720px) {
-  .tbl-scroll.stacked { overflow: visible; }
-  table.stack { display: block; width: 100%; min-width: 0 !important; }
-  table.stack thead { display: none; }                  /* each card repeats the labels */
-  table.stack tbody, table.stack tfoot { display: block; }
-  table.stack tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 14px;
-    padding: 11px 12px; margin: 0 0 8px; border: 1px solid var(--grid); border-radius: 8px; background: var(--surface); }
-  table.stack tr > td, table.stack tr > th { display: block; padding: 0 !important; border: 0 !important; text-align: left !important;
-    min-width: 0; white-space: normal !important; overflow-wrap: anywhere; font-size: 14px; }
-  table.stack [data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); font-weight: 500;
-    text-transform: none; letter-spacing: 0; margin-bottom: 1px; }
-  table.stack .st-title { grid-column: 1 / -1; order: -1; font-weight: 600; font-size: 15px; color: var(--ink); }
-  table.stack .cell { justify-content: flex-start; padding-left: 0; margin: -8px 0; }
-  table.stack tr.soon { box-shadow: inset 3px 0 0 var(--warning); }
-  /* two- and three-column tables stay tables: their headings wrap rather than push sideways */
-  table.mini th, table.mini th.num, .icard table.mini tbody th { white-space: normal; }
   /* counts are a grid of two, not a sideways swipe */
   .scoreboard, .scoreboard.ins-kpis, .scoreboard.tg-kpis { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow: visible; }
   .scoreboard .stat { min-width: 0; }
   .scoreboard > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  table.heatgrid thead th:first-child { color: transparent; }   /* the A / B / C chips say it; "Class" collided with the next heading */
+  table.heatgrid thead th:first-child { visibility: hidden; }   /* the A / B / C chips say it */
 }
 /* on a phone a message rises above the card's pinned foot */
 @media (max-width: 720px) { body:has(#drawer.open) .toast { bottom: calc(80px + env(safe-area-inset-bottom)); } }
@@ -866,10 +890,8 @@ body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
   .scoreboard { grid-template-columns: repeat(3, minmax(0,1fr)); }
   .ins-kpis { grid-template-columns: repeat(3, minmax(0,1fr)); }
   .tg-kpis { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  table.clients .col-seg { display: none; }
 }
 @media (max-width: 900px) {
-  table.clients .col-last { display: none; }
   .ins-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
@@ -905,7 +927,6 @@ body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
   .toolbar .filters .field.reset { grid-column: 1 / -1; }
   .toolbar .filters .field.reset > span { display: none; }
   .btn { padding: 9px 13px; }
-  .watermark { display: none !important; }
   .progress { padding: 12px 13px 0; }
   .lang button { padding: 6px 8px; }
   .drawer-section.review { padding: 12px 12px 11px; }
@@ -921,22 +942,14 @@ body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
   .hbar .hv { grid-column: 2; grid-row: 1; }
   .hbar .track { grid-column: 1 / -1; grid-row: 2; height: 10px; }
   .share-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  table.plays thead { display: none; }
-  table.plays, table.plays tbody, table.plays tr, table.plays td { display: block; }
-  table.plays tr { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 8px; padding: 10px 2px; border-bottom: 1px solid var(--grid); }
-  table.plays td { padding: 0; border: 0; }
-  table.plays td.rank { grid-row: 1 / 3; }
-  table.plays td.seg { grid-column: 2; }
-  table.plays td.num { grid-column: 3; grid-row: 1; }
-  table.plays td.spend { grid-column: 2 / -1; min-width: 0; }
-  table.plays td.own, table.plays td.when { grid-column: 2 / -1; white-space: normal; }
-  table.plays td.when div { display: inline; }
-  table.plays td.when div + div::before { content: " · "; }
   .cols .col .cap { font-size: 11px; }
+  /* the headings as they are written, not in capitals, and the grid almost to the card's edges: at 360 px "Активный" is as
+     wide as its column, and "Итого" as wide as the first one */
+  .tbl-scroll:has(> .heatgrid) { margin-left: -10px; margin-right: -10px; }
   table.heatgrid { min-width: 0; border-spacing: 1px; }
-  table.heatgrid col.c0 { width: 30px; }
-  table.heatgrid th { font-size: 9.5px; letter-spacing: .02em; padding: 4px 1px; }
-  table.heatgrid tbody th, table.heatgrid tfoot th { padding-left: 0; font-size: 9.5px; }
+  table.heatgrid col.c0, table.heatgrid :is(tbody, tfoot) th { width: 36px; }
+  table.heatgrid col:last-child { width: 48px; }
+  table.heatgrid th { text-transform: none; font-weight: 400; }
   .heat, .tot { min-height: 50px; padding: 5px 1px; }
   .heat b, .tot b { font-size: 15px; }
   .heat span, .tot span { font-size: 10px; }
@@ -969,8 +982,8 @@ body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
   .recent-l, .rchip .ri, .card-tab .badge, .nav-section > h3, .chip .glyph, .icard table th, table.mini th { font-size: 12px; }
   .stat .label { white-space: normal; line-height: 1.25; align-items: flex-start; }
   .stat .label .tone { margin-top: 3px; }
-  table.heatgrid th { letter-spacing: 0; padding: 4px 0; white-space: normal; line-height: 1.15; }
-  .heat span, .tot span { letter-spacing: -.01em; }
+  table.heatgrid th, table.heatgrid :is(tbody, tfoot) th { letter-spacing: -.02em; padding: 4px 0; line-height: 1.15; }
+  .heat span, .tot span { letter-spacing: -.01em; width: min-content; }     /* "млрд" under the figure in every cell, so a row stays one height */
 }
 @media (min-width: 721px) { table.clients td.col-meta { display: none; } }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
@@ -1040,10 +1053,11 @@ th.sorted .th-sort .arr { opacity: 1; }
 .nav-facet .nf-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .nav-facet .nf-head h3 { margin: 0; font-size: 16px; }
 .nav-facet .fp-list { max-height: none; overflow: visible; }
-@media (max-width: 1280px) { table.clients .col-contact { display: none; } }
-.toolbar .seg-field { display: none; }
+.toolbar :is(.seg-field, .life-field, .abc-field) { display: none; }
 .facet-btn { justify-content: space-between; gap: 10px; min-width: 110px; font-weight: 400; background: var(--surface); border: 1px solid var(--line); }
-@media (max-width: 1180px) { .toolbar .seg-field { display: flex; } }
+@media (max-width: 1240px) { .toolbar .life-field { display: flex; } }
+@media (max-width: 1100px) { .toolbar .seg-field { display: flex; } }
+@media (max-width: 950px) { .toolbar .abc-field { display: flex; } }
 @media (max-width: 720px), (pointer: coarse) {
   .fp-row { min-height: 44px; }
   .fp-row input { width: 20px; height: 20px; }
@@ -1058,7 +1072,14 @@ th.sorted .th-sort .arr { opacity: 1; }
   .drawer-foot .log-contact { flex: 1; justify-content: center; }
   .editor .when-row input { flex: 1 1 130px; }
 }
-@media (min-width: 721px) and (orientation: portrait) and (pointer: coarse) { table.clients td.col-contact { display: none; } }
+/* the cards of an iPad held upright carry it all in their last line but the segment, and have no headings to filter by */
+@media (min-width: 721px) and (orientation: portrait) and (pointer: coarse) {
+  table.clients td.col-contact { display: none; }
+  table.clients td.col-review { display: block; }
+  table.clients .fo { display: none; }
+  table.clients .fo-seg { display: inline; }
+  .toolbar :is(.seg-field, .life-field, .abc-field) { display: flex; }
+}
 
 /* ============================ v12: adding a client by hand (addclient.js) */
 .btn.add-client { white-space: nowrap; }
@@ -1154,7 +1175,7 @@ table.compare.details .btn { min-height: var(--tap); }
 table.compare.details td.st { display: table-cell !important; width: auto; text-align: right; white-space: nowrap; }
 table.compare.details td.st .btn { display: inline-flex; margin-top: 0; min-height: 44px; min-width: 44px; align-items: center; justify-content: center; }
 /* ---- the client's page (12 Dec 2026): full width on every size, under the bar; Back leads to the list */
-body.card-open #app main, body.card-open .top .scoreboard, body.card-open .watermark { display: none; }
+body.card-open #app main, body.card-open .top .scoreboard { display: none; }
 /* the page sits after #app, which then holds only the bar and the views: #app itself is pinned, so the bar stays at the top
    while the client's page scrolls (a sticky .top alone would leave with its short parent), and the tabs pin under it */
 body.card-open #app { position: sticky; top: 0; z-index: 40; }
@@ -1265,7 +1286,8 @@ dl.ov-rows { margin: 0; }
 .ov-row.phones .ph-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
 /* a number and the links beside it are 44 px to the finger and to the pointer: the padding is taken back by the margin */
 .ov-row.phones .ph-num, .ov-row .linkish { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); min-width: var(--tap); margin: -11px 0; }
-.ov-row.phones .ph-num { font: 400 15px/1.5 var(--sans); color: var(--navy); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--mist); }
+.ov-row.phones .ph-num { font: 400 15px/1.5 var(--sans); color: var(--navy); }
+.ov-row.phones a.ph-num { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--mist); }
 .ov-row.phones a.ph-num:hover { text-decoration-color: var(--navy); }
 .ov-row.phones .ph-src { flex: 1 0 100%; font-size: 13px; color: var(--slate); }
 .ov-row.phones .ph-acts { display: inline-flex; gap: 12px; margin: 0; }
@@ -1414,7 +1436,6 @@ dl.pgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin:
 <section class="drawer" id="drawer" aria-labelledby="drawer-title" aria-hidden="true"></section>
 <div class="nav-scrim" id="nav-scrim"></div>
 <nav class="nav-drawer" id="nav" aria-label="Menu" aria-hidden="true"></nav>
-<img class="watermark" alt="" src="__MONO_NAVY__">
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>__SCRIPT__</script>
 </body>

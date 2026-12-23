@@ -62,7 +62,7 @@ MQ_WIDE.addEventListener("change", () => { if (S.cardId) redrawKeepingFocus(); }
 // The contact buttons act on the first number that can be dialled; Log contact and Add note sit beside them from
 // 721 px (a phone has them in its bar at the bottom: cardFoot).
 // A client marked do-not-contact is not offered Call, Telegram or WhatsApp: not in the head, not beside a second
-// number. The banner on the Overview says why; Log contact and Add note stay. (One place, so it can be taken back.)
+// number, and no number is a link. The banner on the Overview says why; Log contact and Add note stay. (One place, so it can be taken back.)
 const mayReachOut = (c) => !(c && c.do_not_contact);
 function canNoteOn(c) { return editable(c) || (canEdit() && c.record_state !== "merged"); }
 function headPhone(data) {
@@ -155,7 +155,8 @@ function phoneRows(data) {
     ]) : null;
     return el("div", { class: "ph-row", "data-phone": p.digits }, [
       el("div", { class: "ph-line" }, [
-        p.callable ? el("a", { class: "ph-num", href: "tel:" + p.e164, "aria-label": tr("Call {p}", { p: shown }), text: shown }) : el("span", { class: "ph-num", text: shown }),
+        // do not contact: the number is there to read, not to tap
+        p.callable && mayReachOut(data.client) ? el("a", { class: "ph-num", href: "tel:" + p.e164, "aria-label": tr("Call {p}", { p: shown }), text: shown }) : el("span", { class: "ph-num", text: shown }),
         own,
         el("span", { class: "ph-src", text: src.map((s) => tr(PHONE_SRC[s] || s)).join(" · ") }),
       ]),
