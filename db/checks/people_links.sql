@@ -2,7 +2,8 @@
 -- beside the seller and owner names still what the names say? Read-only: it changes nothing and may be run on
 -- production at any time (as the owner in the Supabase SQL Editor; acc_person_of is open to the owner and service_role only). One row of counts;
 -- no name and no id is returned. Every count is 0 when all is well. Written for the database after 5.3b5 (it reads
--- crm_rep_names, which 5.3b5 makes); the text for before it is in git history.
+-- crm_rep_names, which 5.3b5 makes) and after 20270104_reg_01_post_refs (it reads pos_post_refs); the text for before
+-- them is in git history.
 --   *_differ                  rows whose link is not the person acc_person_of reads from the name beside it
 --                             (perf_seller_months: every row, the months saved the old way (no share) too, linked
 --                             since 5.3b1; the ticket lines: the line's own seller, extra.seller, and the suspended
@@ -12,9 +13,10 @@
 --                             the switched-off rows no ticket and no client names (the import's empty 'Sales rep N')
 --   reps_reading_otherwise    sellers whose source name or label reads as another person than their own
 --   aliases_differ            old spellings whose person is not their seller's, or that read as another person
---   logs_unlinked             rows of the twenty "who did it" columns (the logs and stamps of slice 5.3c) whose name
---                             is exactly a person's name and whose link is empty. A row written by the system, an
---                             import or a helper has no person and is not counted
+--   logs_unlinked             rows of the twenty-one "who did it" columns (the logs and stamps of slice 5.3c, and
+--                             pos_post_refs of slice 6.4) whose name is exactly a person's name and whose link is
+--                             empty. A row written by the system, an import or a helper has no person and is not
+--                             counted
 select
   (select count(*) from public.ops_tickets where seller_id is distinct from public.acc_person_of(seller, 'seller')) as tickets_differ,
   (select count(*) from public.pos_drafts where seller_id is distinct from public.acc_person_of(seller, 'seller')) as drafts_differ,
@@ -57,4 +59,5 @@ select
     union all select count(*) from public.pos_settings_log t join public.board_users u on u.name = t.actor where t.actor_id is null
     union all select count(*) from public.pos_drafts t join public.board_users u on u.name = t.created_by where t.created_by_id is null
     union all select count(*) from public.ops_tickets t join public.board_users u on u.name = t.entered_by where t.entered_by_id is null
-    union all select count(*) from public.ops_tickets t join public.board_users u on u.name = t.voided_by where t.voided_by_id is null) x) as logs_unlinked;
+    union all select count(*) from public.ops_tickets t join public.board_users u on u.name = t.voided_by where t.voided_by_id is null
+    union all select count(*) from public.pos_post_refs t join public.board_users u on u.name = t.actor where t.actor_id is null) x) as logs_unlinked;

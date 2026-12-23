@@ -36,13 +36,13 @@ deploy (`verify_jwt false`, like crm-api), and the two are kept identical.
 | Right in the response | `board_users` column | Opens |
 |---|---|---|
 | `view` | `can_view_sales` | `tickets`, `ticket`, `ticket_by_line` |
-| `post` | `can_post_sales` | `search`, `post`, `suspend`, `drafts`, `cancel_draft`; also `ticket` and `ticket_by_line` (wave 4.2b: the CRM's "Ticket" button and the till's receipt open a ticket for a seller who cannot search the tickets) |
+| `post` | `can_post_sales` | `search`, `post`, `post_once`, `post_check`, `suspend`, `drafts`, `cancel_draft`; also `ticket` and `ticket_by_line` (wave 4.2b: the CRM's "Ticket" button and the till's receipt open a ticket for a seller who cannot search the tickets) |
 | `void` | `can_void_sales` | `void` |
-| `manage` | `can_manage_till` | `set_mode`, `clear_training` |
+| `manage` | `can_manage_till` | `set_mode`, `clear_training`; also `post_check`, with the ticket of another person's sale |
 | `crm` | `can_view_crm` | Client data in this tool: client names, Colibri's raw client text, the client's name on a receipt; naming a client on `post` / `suspend`. Without it, clients are shown by `client_id` only and sales are Walk-in only, and a ticket's `note` and a suspended sale's client name and held new-client form are left out. |
 | `crm_edit` | `can_view_crm` and `can_edit_crm` | A new client on `post` / `suspend` (`sale.new_client`, wave 4.2b): the CRM's own edit right. `pos_post_sale` checks it again. |
 
-- `post` with any line's `discount_pct` above 40 also needs `manage` (wave 4.2a): without it `403` "Only the administrator can post a discount above 40%. Suspend the sale, or lower the discount." `pos_post_sale` checks the same right again (`409`, same sentence). `suspend` is not limited.
+- `post` / `post_once` with any line's `discount_pct` above 40 also needs `manage` (wave 4.2a): without it `403` "Only the administrator can post a discount above 40%. Suspend the sale, or lower the discount." `pos_post_sale` checks the same right again (`409`, same sentence). `suspend` is not limited.
 
 - A person needs at least `view` or `post` to use the till; `ping` and `reference` need only that (no further right).
 - `rights` is always `{ view, post, void, manage, crm, crm_edit }`, all booleans.
@@ -139,6 +139,37 @@ Wave 4.2b:
   answers its reference in `new_client_id`. A record already on file: `409` "Already on file: PRS-012. Choose that
   client for this sale, or say it is a different person." (`force: true` = "a different person", as in the CRM).
   In training no record is made (`new_client_id` null): the ticket is a Walk-in with the typed name in `client_raw`.
+
+### `post_once {token, post_ref, expect_mode, sale}` — post
+Wave 6, slice 6.4. As `post` (the same `sale`, the same checks, rights and sentences), under a one-time reference:
+`post_ref`, a UUID the page makes for each press of Post and keeps with the frozen sale before it sends. Missing or
+malformed: `400` "That is not a valid posting reference." The same reference never makes a second ticket
+(`pos_post_once`, table `pos_post_refs`).
+→ `{ state: "posted", post_ref, repeated, status, ticket_id, ticket_no, display_no, colibri_no, mode, total, cash_notice, new_client_id }`
+- `repeated: true`: this reference was posted before, by the same person with the same sale; the answer is the first
+  one's and nothing was posted now. `status` is the ticket's state now: `"posted"`, `"void"`, or `"cleared"` (a test
+  sale since cleared, `ticket_id` null).
+- A refused sale is `409` with the same sentence as `post`. It also closes the reference: a copy of the same request
+  still on its way cannot post it later. The next press of Post needs a new reference.
+- `409` "This attempt was closed as not posted. Post the sale again.": the reference was closed by a refusal or by
+  `post_check`. Nothing was posted.
+- `409` "This posting reference belongs to another sale.": the reference was posted with another sale or by another
+  person. A fault of the page; this is **not** "not posted".
+- `500` or no answer: nobody knows. Ask `post_check`.
+- A service of before this slice answers `400` "Unknown action: post_once" and posts nothing.
+
+### `post_check {token, post_ref}` — post or manage
+Was the sale sent by `post_once` under this reference posted? Always `200`:
+- `{ state: "running" }`: that post has not finished (the database waited 3 seconds for it). Ask again.
+- `{ state: "not_posted" }`: it was not posted and never will be. If nobody had used the reference, **asking closes
+  it**, so a request that arrives later is refused.
+- `{ state: "posted", mine, ticket_id, ticket_no, display_no, mode, total, status }`: for the person who posted it
+  (`mine: true`) and for a person with `manage`. `status` as in `post_once`.
+- `{ state: "posted", mine: false }`: posted by someone else, asked without `manage`. No number and no total.
+
+Only the exact state `not_posted` means not posted; an error of any status never does. Never ask about a sale sent by
+`post`: it leaves no reference, and the answer would be a wrong `not_posted`. Who asks and whether they may manage the
+till are read from the session.
 
 ### `suspend {token, expect_mode, sale}` — post
 Same `expect_mode` and `sale` as `post` without `payments`; client, walk-in,

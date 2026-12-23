@@ -449,6 +449,25 @@ async function requireDraftInMode(draftId: number, mode: string) {
   if (!rows?.length) throw new HttpErr(409, `suspended sale ${draftId} not found`);
 }
 
+// The sale of a post, checked: the one text for "post" and "post_once".
+function saleToPost(sess: Session, body: Record<string, unknown>): Record<string, unknown> {
+  const sale = saleIn(body.sale, true);
+  sale.expect_mode = expectMode(body.expect_mode);
+  requireWalkInUnlessCrm(sess, sale);
+  requireAddUnlessNone(sess, sale);
+  requireManagerAbove40(sess, sale);
+  if (maxDiscount(sale) > REASON_ABOVE_PCT && !sale.discount_reason) {
+    throw new HttpErr(400, "A discount above 10% needs a reason. Write why on the sale.");
+  }
+  return sale;
+}
+
+// Wave 6, slice 6.4: the one-time reference the page made for this press of Post.
+function postRefIn(v: unknown): string {
+  if (typeof v !== "string") throw new HttpErr(400, "That is not a valid posting reference.");
+  return uuid(v, "posting");
+}
+
 // The mode the page shows, sent with post and suspend; pos_post_sale and
 // pos_suspend refuse it under their lock when the till has been switched since.
 function expectMode(v: unknown): string {
@@ -515,15 +534,42 @@ async function handle(body: Record<string, unknown>) {
 
   if (action === "post") {
     const sess = await requireSales(body.token, "post");
-    const sale = saleIn(body.sale, true);
-    sale.expect_mode = expectMode(body.expect_mode);
-    requireWalkInUnlessCrm(sess, sale);
-    requireAddUnlessNone(sess, sale);
-    requireManagerAbove40(sess, sale);
-    if (maxDiscount(sale) > REASON_ABOVE_PCT && !sale.discount_reason) {
-      throw new HttpErr(400, "A discount above 10% needs a reason. Write why on the sale.");
-    }
-    return await rpc("pos_post_sale", { p: sale, p_actor: sess.name });
+    return await rpc("pos_post_sale", { p: saleToPost(sess, body), p_actor: sess.name });
+  }
+
+  // Wave 6, slice 6.4: a post under a one-time reference. The same reference never makes a second ticket: asked again,
+  // the database answers the first ticket (repeated true). A new action name, so that an older service refuses it
+  // ("Unknown action") and can never post the sale while dropping the reference. "post" above stays for older pages.
+  if (action === "post_once") {
+    const sess = await requireSales(body.token, "post");
+    const ref = postRefIn(body.post_ref);
+    const r = await rpc("pos_post_once", { p: saleToPost(sess, body), p_ref: ref, p_actor: sess.name });
+    // a refused sale comes back as an answer, because the database closes its reference and must keep that; to the page
+    // it is the same 409 with the same sentence as every refusal
+    if (r?.state === "refused" && typeof r.message === "string") throw new HttpErr(409, r.message);
+    if (r?.state !== "posted") throw new HttpErr(500, "pos_post_once gave an answer without a known state");
+    return {
+      state: "posted", post_ref: ref, repeated: r.repeated === true, status: r.status, ticket_id: r.ticket_id ?? null, ticket_no: r.ticket_no,
+      display_no: r.display_no, colibri_no: r.colibri_no ?? null, mode: r.mode, total: r.total, cash_notice: r.cash_notice === true,
+      new_client_id: r.new_client_id ?? null,
+    };
+  }
+
+  // Was the sale sent under this reference posted? "not_posted" closes the reference, so a request still on its way is
+  // refused. Asked by the person who posted, or by whoever is signed in on that till now; the ticket is named only to the
+  // person who posted it and to one who may manage the till, both read here from the session, never from the request.
+  if (action === "post_check") {
+    const sess = await requireSales(body.token, ["post", "manage"]);
+    const ref = postRefIn(body.post_ref);
+    const r = await rpc("pos_post_check", { p_ref: ref, p_actor: sess.name, p_manage: sess.rights.manage });
+    if (r?.state === "running" || r?.state === "not_posted") return { state: r.state };
+    if (r?.state !== "posted") throw new HttpErr(500, "pos_post_check gave an answer without a known state");
+    const mine = r.mine === true;
+    if (!mine && !sess.rights.manage) return { state: "posted", mine };
+    return {
+      state: "posted", mine, ticket_id: r.ticket_id ?? null, ticket_no: r.ticket_no, display_no: r.display_no, mode: r.mode,
+      total: r.total, status: r.status,
+    };
   }
 
   if (action === "suspend") {
