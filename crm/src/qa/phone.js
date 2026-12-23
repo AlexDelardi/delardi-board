@@ -214,7 +214,8 @@ module.exports = async (run, browser) => {
     // no dark mode left anywhere: not in the built page, and a theme remembered from before changes nothing
     check("theme: the built page has no dark theme (data-theme, prefers-color-scheme, sysdark, board_theme)", !/data-theme|prefers-color-scheme|sysdark|board_theme/.test(BUILT),
       (BUILT.match(/.{40}(data-theme|prefers-color-scheme|sysdark|board_theme).{40}/) || [""])[0]);
-    check("theme: no second (white) monogram for a dark page", (BUILT.match(/class="watermark/g) || []).length === 1);
+    // none at all since 23 Dec 2026 (slice 6.5a): the navy one lay over the figures, and went too
+    check("theme: no second (white) monogram for a dark page", (BUILT.match(/class="watermark/g) || []).length === 0);
     const look = async (stored) => {
       const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { dark: !!stored });
       if (stored) { await page.evaluate(() => localStorage.setItem("board_theme", "dark")); await page.reload(); await page.waitForFunction(() => typeof S !== "undefined" && !S.locked); }

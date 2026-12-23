@@ -45,7 +45,9 @@ module.exports = async (run, browser) => {
 
     // the panel
     await openPanel(page);
-    const inPanel = await page.$$eval("#filters .field > span", (ns) => ns.map((n) => n.textContent.trim()));
+    // the fields on screen: since 23 Dec 2026 (slice 6.5a) the panel also holds ABC and Lifecycle for the widths where their
+    // columns are folded away (qa/seen.js), hidden while the column is there
+    const inPanel = await page.$$eval("#filters .field > span", (ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.textContent.trim()));
     check("bar: the panel holds what has no column of its own",
       ["Status", "Owner", "Records", "Not contacted", "Sort"].every((x) => inPanel.includes(x)), inPanel.join("|"));
     check("bar: ABC and Lifecycle are not duplicated there",

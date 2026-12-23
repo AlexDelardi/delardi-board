@@ -563,4 +563,61 @@ function handle(body) {
   }
   return [400, { error: "Unknown action: " + a }];
 }
-module.exports = { handle, signIn, CONTACTS, DATES, SUGGESTED, RICH_ID, BARE_ID };
+// Fuller answers for the checks that measure tables (qa/seen.js): the same calls, with the marks, the long names and the
+// figures the plain stand-in leaves out. Nothing else asks for them, so the other checks' counts stay as they are.
+const LONG_NAME = "Zz-Константинопольская-Мухаммаджонова Александра Владиславовна", LONG_OWNER = "Zz-Александрова-Рахматуллаева Екатерина";
+const zip = (keys, rows) => rows.map((r) => Object.fromEntries(keys.split(" ").map((k, i) => [k, r[i]])));
+// the list: one row of every kind (a chat lead, a merged, a deleted and a set-aside record, added by the team, a prospect, a
+// related party, do not contact), long names and owners, an owner who left, large sums, contacts
+function richRows(rows) {
+  const put = {
+    0: { display_name: LONG_NAME, lifetime_spend_uzs: 12846500000, last_contact_on: "2026-09-29", last_contact_channel: "call", last_contact_by: REP_A },
+    1: { client_owner: "Zz Former 1", owner_active: false }, 2: { client_owner: LONG_OWNER },
+    3: { review_status: "lead", record_type: "prospect", in_telegram: true, in_colibri: false, in_marketing: false, abc_class: null, rfm_segment: null, lifecycle_status: null, last_purchase_at: null, lifetime_spend_uzs: null },
+    4: { related_party: true, do_not_contact: true, in_telegram: true }, 6: { added_by_hand: true, how_met: "Boutique visit", record_type: "prospect", display_name: LONG_NAME },
+    8: { review_status: "merged", merged_into: "DLD-0003" }, 9: { review_status: "deleted" }, 10: { review_status: "set_aside", record_state: "parked" },
+    11: { added_by_hand: true, how_met: "Recommended by a client", record_type: "prospect", do_not_contact: true, client_owner: LONG_OWNER, rfm_segment: "At risk - high value", lifecycle_status: "At risk", last_contact_on: "2026-09-30" },
+  };
+  return rows.map((r, i) => (put[i] ? { ...r, ...put[i] } : r));
+}
+function richCockpit(d) {
+  const name = (list, i) => list.map((r, k) => (k === i ? { ...r, name: LONG_NAME } : r));
+  return { ...d, dates: name(d.dates, 2), follow_ups: name(d.follow_ups, 0), missed: name(d.missed, 0),
+    to_contact: name(d.to_contact, 0).map((r, i) => (i ? r : { ...r, days_since: 1301, spend: 12846500000 })) };
+}
+const BRANDS = [["Zz Aurelle", 9120e6, 64, 141], ["Zz Halden Genève", 7340e6, 38, 52], ["Zz Orsetti", 5210e6, 44, 87], ["Zz Maison Verlaine", 3100e6, 29, 40],
+  ["Zz Tubogas", 2280e6, 21, 25], ["Zz Atelier", 1410e6, 19, 31], ["Zz Corde", 760e6, 11, 14], ["Zz Petite", 420e6, 9, 11], ["Unassigned", 980e6, 23, 30]];
+function richInsights(d) {
+  const lives = ["Active", "At risk", "Lapsed", "Dormant"];
+  const n = [[12, 7, 5, 3], [16, 11, 14, 6], [121, 118, 130, 0]], sum = [[19.8e9, 15.2e9, 14.1e9, 11.9e9], [3.1e9, 1.7e9, 2.2e9, 0.6e9], [0.8e9, 0.5e9, 0.9e9, 0]];
+  return { ...d,
+    headline: { ...d.headline, active: 27, active_spend: 11840e6 },
+    grid: ["A", "B", "C"].flatMap((abc, i) => lives.map((lifecycle, j) => ({ abc, lifecycle, clients: n[i][j], spend: sum[i][j] }))),
+    segments: zip("segment clients spend named shared left", [["Cannot lose", 14, 9860e6, 3, 9, 2], ["At risk - high value", 11, 7420e6, 7, 4, 0], ["Champion", 9, 8210e6, 9, 0, 0],
+      ["New high-value", 6, 2140e6, 6, 0, 0], ["Needs attention", 12, 1530e6, 8, 4, 0], ["Loyal", 21, 3870e6, 20, 1, 0], ["New client", 118, 640e6, 118, 0, 0]]),
+    owners: zip("owner kind clients spend a_class active at_risk lapsed dormant priority birthdays_30", [[LONG_OWNER, "rep", 141, 12.4e9, 11, 122, 109, 16, 14, 19, 14],
+      [REP_B, "rep", 38, 9.7e9, 9, 19, 10, 7, 2, 8, 3], ["Shared (store)", "shared", 52, 6.1e9, 5, 3, 8, 29, 12, 7, 2], ["Zz Former 1", "left", 12, 2.8e9, 2, 5, 3, 3, 1, 1, 0]]),
+    years: [[2022, 48, 6.1e9, 1.2e9], [2023, 41, 7.4e9, 2.9e9], [2024, 36, 8.8e9, 4.6e9], [2025, 30, 7.9e9, 5.1e9], [2026, 17, 5.2e9, 3.8e9]]
+      .map(([year, new_clients, revenue, back]) => ({ year, new_clients, revenue, returning_revenue: back, new_revenue: revenue - back })),
+    frequency: zip("bucket clients spend", [["1", 84, 6.2e9], ["2", 31, 5.4e9], ["3-4", 19, 7.8e9], ["5+", 9, 11.6e9]]),
+    multi_brand: zip("bucket clients spend", [["0", 9, 0.7e9], ["1", 88, 9.1e9], ["2", 31, 9.4e9], ["3+", 15, 11.8e9]]),
+    brands: zip("brand revenue clients lines", BRANDS),
+    categories: zip("category revenue clients lines", [["Bracelet", 8.1e9, 61, 98], ["Watch", 7.4e9, 40, 49], ["Ring", 6.2e9, 58, 90], ["Necklace / pendant", 4.9e9, 33, 41], ["Bracelet element", 3.3e9, 37, 52], ["Unassigned", 0.7e9, 14, 18]]),
+    brand_years: BRANDS.flatMap(([brand, rev]) => [2022, 2023, 2024, 2025, 2026].map((year, i) => ({ brand, year, revenue: Math.round(rev * [0.15, 0.22, 0.26, 0.21, 0.16][i]) }))),
+    brand_pairs: [{ a: "Zz Aurelle", b: "Zz Orsetti", clients: 14 }, { a: "Zz Aurelle", b: "Zz Halden Genève", clients: 9 }],
+    birthdays: { ...d.birthdays, upcoming: d.birthdays.upcoming.map((u, i) => (i === 1 ? { ...u, display_name: LONG_NAME, owner: LONG_OWNER, segment: "At risk - high value" } : u)) },
+    telegram: { as_of: "2026-08-14", chats: 612, linked: 171, to_confirm: 23, leads: { total: 214, buyers: 31, hot: 18, warm: 72, cold: 93, with_phone: 66 },
+      missed: { total: 146, open: 58, clients: 97, in_file: 41, first: "2023-02-01", last: "2026-08-10" },
+      by_kind: zip("kind requests clients in_file", [["not_carried", 61, 48, 19], ["not_in_stock", 38, 30, 14], ["awaiting", 21, 17, 6], ["late_reply", 26, 22, 9]]),
+      not_carried: zip("brand requests clients in_file", [["Zz Maison Verlaine", 22, 17, 6], ["Zz Cartel", 19, 15, 5]]),
+      by_year: zip("year requests late", [[2023, 22, 4], [2024, 41, 9], [2025, 38, 8], [2026, 19, 5]]) } };
+}
+function handleRich(body) {
+  const [status, d] = handle(body);
+  if (status !== 200) return [status, d];
+  if (body.action === "clients") return [200, { ...d, rows: richRows(d.rows) }];
+  if (body.action === "cockpit" && d.rep) return [200, richCockpit(d)];
+  if (body.action === "insights") return [200, richInsights(d)];
+  return [status, d];
+}
+module.exports = { handle, handleRich, signIn, CONTACTS, DATES, SUGGESTED, RICH_ID, BARE_ID };
