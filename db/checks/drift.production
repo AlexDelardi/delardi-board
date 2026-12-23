@@ -1,5 +1,5 @@
 # Production's own answer to db/checks/drift.sql, with the day it was read. Written only after the query was run on
 # production (SQL Editor or the read-only connector); db/dev/refresh_baseline.sh requires it to equal drift.expected.
-# after 20270104_reg_01_post_refs was applied (23 Dec 2026 16:39 UTC, through the connector)
+# after 20270105_cat_fold_01_level was applied (23 Dec 2026 19:50 UTC, through the connector)
 # read: 2026-12-23
-relations=120:92870f0c constraints=353:d8b4bf66 indexes=244:eb88da60 triggers=50:d0744877 views=14:212f9ca0 sequences=48:98338bfa policies=0:d41d8cd9 function_text=297:e8584afd function_settings=297:ea9590b1 function_rights=297:29f5aeda table_rights=120:4bec36fb sequence_rights=48:35b2ab13 schema_rights=1:4257d5a7 defaults=4:043d54df types=2:27e92b36
+relations=123:7f0b6e99 constraints=362:a48c511b indexes=251:55c3a781 triggers=52:e8d00eba views=14:212f9ca0 sequences=50:2a3814f6 policies=0:d41d8cd9 function_text=307:0880d043 function_settings=307:af7a3f15 function_rights=307:d6b0ab2b table_rights=123:d6d6c3f2 sequence_rights=50:8378d637 schema_rights=1:4257d5a7 defaults=4:043d54df types=2:27e92b36

@@ -1,7 +1,7 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. One waits: `20270105_cat_fold_01_level.sql` ("Catalogue: one card per design, step 1", the last section).
+and the ones gone live since the baseline was last refreshed. None waits; `20270105_cat_fold_01_level.sql` ("Catalogue: one card per design, step 1", the last section) and
 `20270103_crm_01_two_letter_names.sql` ("Clients: a name of two letters") and `20270104_reg_01_post_refs.sql` ("Cash
 Registry: one reference per posting attempt") are live and leave with the next refresh. Theirs are the two sections before it. The sections before them
 describe migrations that are live and in `archive/`.
