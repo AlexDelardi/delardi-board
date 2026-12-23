@@ -1,9 +1,9 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. Right now none waits;
+and the ones gone live since the baseline was last refreshed. One waits: `20270105_cat_fold_01_level.sql` ("Catalogue: one card per design, step 1", the last section).
 `20270103_crm_01_two_letter_names.sql` ("Clients: a name of two letters") and `20270104_reg_01_post_refs.sql` ("Cash
-Registry: one reference per posting attempt") are live and leave with the next refresh. These are the last two sections below. The sections before them
+Registry: one reference per posting attempt") are live and leave with the next refresh. Theirs are the two sections before it. The sections before them
 describe migrations that are live and in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
@@ -467,3 +467,26 @@ Test: `db/tests/pos_t11_post_refs.sql` (with second sessions, in a scratch copy 
 sales-api is back. Go-live: this step when nobody is selling (the links hold `ops_tickets` against writing for a
 moment), the drift check and its record, the merge, then `deploy/deploy.py sales-api`. Each state in between works: the
 old page and service never use the new objects, and the new page falls back to `post` while the service is the old one.
+
+## Catalogue: one card per design, step 1 (folding)
+
+`20270105_cat_fold_01_level.sql`. The Catalogue will show one card per design with buttons for its versions (gold, carat,
+strap colour). A "design" in this database is one reference (`cat_models`), so the level above it is called a fold. This
+step makes the level and the rule. New objects only: nothing that exists changes, and nothing reads them yet.
+
+- `cat_folds`: one row per folded design. `cat_fold_members`: one row per reference the rule can read, with its state:
+  `alone`, `joined`, `check` (a person is asked) or `apart` (a person said so). `cat_fold_log`: every answer, with the
+  rows as they were. Closed to the outside roles.
+- `cat_fold_key`: what a brand's reference says about its design. A brand without a rule, and every watch, gives null and
+  never folds. A new brand is a new branch here, with its lines in `cat_t8_fold_key.sql`.
+- `cat_fold_suggest`: joins, check or new, for a reference on file (`cat_fold_row`) or a row of an upload. Any doubt is a
+  check: a price gap over 25%, another carat, other or coloured stones, another name, two versions with one button, a
+  number that does not tell (Dinh Van: the first five digits and the name must both agree), two cards. Price and carat are
+  not looked at where the carat is the version (Fabio).
+- `cat_fold_assign` records it for one reference, `cat_fold_fill` for all. **A person's answer (`cat_fold_decide`: join,
+  apart, undo) is never overwritten by them.** A sold-out reference is never a question.
+
+Tests: `db/tests/cat_t8_fold_key.sql`, `db/tests/cat_t9_fold_decide.sql`. Undo:
+`db/rollback/cat_fold_01_level_rollback.sql`. Go-live: this step, the drift check and its record, then
+`select cat_fold_fill();` and the owner's first answers (kept with the owner's records, not here), then the merge. No
+service is deployed.

@@ -1,0 +1,129 @@
+-- Catalogue, folding, step 1: joins, check and new; what the rule records; a person's answer and its undo.
+-- Invented references in the brands' own patterns, with numbers no brand uses. Rolled back.
+begin;
+create function pg_temp.mk(id text, b text, t text, c text, price bigint default 1000000, st text[] default '{diamond}', nm text default 'Zz fold', carat text default null, sell boolean default true)
+  returns void language plpgsql as $$
+begin
+  insert into cat_models(model_id, article, brand, category, retail_category, model_name, stone_keys, in_stock, to_order)
+    values (id, id, b, 'jewellery', t, nm, st, false, sell);
+  insert into cat_variants(variant_id, model_id, colour_code, in_stock, price_uzs, to_order) values (id || '-V', id, c, false, price, sell);
+  if carat is not null then insert into cat_attributes(variant_id, key, value, flag) values (id || '-V', 'total_stone_carat', carat, 'confirmed'); end if;
+end $$;
+create function pg_temp.st(id text) returns text language sql as $$ select state from public.cat_fold_members where model_id = id $$;
+create function pg_temp.why(id text) returns text[] language sql as $$ select reasons from public.cat_fold_members where model_id = id $$;
+create function pg_temp.fold(id text) returns bigint language sql as $$ select fold_id from public.cat_fold_members where model_id = id $$;
+do $$
+declare v_t text; v_was jsonb; v_now jsonb; n bigint; v_msg text;
+begin
+  for v_t in select p.oid::regprocedure::text from pg_proc p where p.proname like 'cat\_fold\_%' and p.pronamespace = 'public'::regnamespace loop
+    assert not has_function_privilege('anon', v_t, 'execute') and not has_function_privilege('authenticated', v_t, 'execute') and has_function_privilege('service_role', v_t, 'execute'), v_t;
+  end loop;
+  assert (select count(*) from lock_open_objects()) = 0, 'nothing open to the outside roles';
+
+  -- ---- joins and new
+  perform pg_temp.mk('AZ9001B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9001R', 'Palmiero', 'ring', 'PG'), pg_temp.mk('AZ9001G', 'Palmiero', 'ring', 'YG'), pg_temp.mk('AZ9002B', 'Palmiero', 'ring', 'WG');
+  assert cat_fold_assign('AZ9001B') = 'alone' and cat_fold_assign('AZ9002B') = 'alone', 'nothing like them yet';
+  assert cat_fold_assign('AZ9001R') = 'joined' and cat_fold_assign('AZ9001G') = 'joined', 'two more golds';
+  assert pg_temp.fold('AZ9001B') = pg_temp.fold('AZ9001R') and pg_temp.fold('AZ9001B') = pg_temp.fold('AZ9001G') and pg_temp.fold('AZ9002B') is null, 'one card for the three';
+  assert (select design_no from cat_folds where fold_id = pg_temp.fold('AZ9001B')) = 'AZ9001', 'its number';
+  -- a file's row, not in the Catalogue yet: reads only
+  v_now := cat_fold_suggest('{"brand":"Palmiero","article":"AZ9002 R","retail_category":"ring","name":"Zz fold","stone_keys":["diamond"],"colours":["PG"],"price":1000000}');
+  assert v_now->>'result' = 'joins' and v_now->'with' = '["AZ9002B"]' and pg_temp.st('AZ9002B') = 'alone', format('a row of a file: %s', v_now);
+  -- a brand without a rule, a reference that is not there
+  perform pg_temp.mk('ZZ-F-1', 'Zz New Brand', 'ring', 'WG');
+  assert cat_fold_assign('ZZ-F-1') is null and pg_temp.st('ZZ-F-1') is null and cat_fold_assign('ZZ-F-NONE') is null, 'no rule: no row, no error';
+
+  -- ---- each reason to ask
+  perform pg_temp.mk('AZ9101B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9101R', 'Palmiero', 'ring', 'PG', 1300000);
+  perform pg_temp.mk('AZ9102B', 'Palmiero', 'ring', 'WG', carat => '0.50'), pg_temp.mk('AZ9102R', 'Palmiero', 'ring', 'PG', carat => '0,70');
+  perform pg_temp.mk('AZ9103B', 'Palmiero', 'ring', 'WG', st => '{diamond,sapphire}'), pg_temp.mk('AZ9103R', 'Palmiero', 'ring', 'PG', st => '{diamond,sapphire}');
+  perform pg_temp.mk('AZ9104B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9104R', 'Palmiero', 'ring', 'WG');
+  perform pg_temp.mk('AZ9105B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9105R', 'Palmiero', 'ring', null);
+  perform pg_temp.mk('AZ9106B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9106R', 'Palmiero', 'ring', 'PG', nm => 'Another name');
+  perform pg_temp.mk('AZ9107B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9107R', 'Palmiero', 'ring', 'PG', st => '{}');
+  perform pg_temp.mk('AZ9108B', 'Palmiero', 'ring', 'WG', null), pg_temp.mk('AZ9108R', 'Palmiero', 'ring', 'PG');
+  perform pg_temp.mk('99000-SG', 'Messika', 'clasp', null, st => '{}'), pg_temp.mk('99000-SP', 'Messika', 'clasp', null, st => '{}');
+  perform pg_temp.mk('999102', 'Dinh Van', 'bracelet', 'WG', st => '{}', nm => 'Zz R8 cord'), pg_temp.mk('999105', 'Dinh Van', 'bracelet', 'PG', st => '{}', nm => 'Zz cord R8');
+  perform pg_temp.mk('998102', 'Dinh Van', 'bracelet', 'WG', st => '{}', nm => 'Zz R10 cord'), pg_temp.mk('998115', 'Dinh Van', 'bracelet', 'PG', st => '{}', nm => 'Zz R10 cord');
+  perform pg_temp.mk('997102', 'Dinh Van', 'bracelet', 'WG', st => '{}', nm => 'Zz R12 cord'), pg_temp.mk('997105', 'Dinh Van', 'bracelet', 'PG', st => '{}', nm => 'Zz R15 cord');
+  perform pg_temp.mk('ZZ901#.25.3OBLU', 'Fabio Collection', 'ring', 'WG', 5000000, carat => '0.25'), pg_temp.mk('ZZ901#200.3OBLU', 'Fabio Collection', 'ring', 'WG', 900000000, carat => '2');
+  perform cat_fold_fill();
+  assert pg_temp.why('AZ9101R') = '{price_gap}', format('30%% apart: %s', pg_temp.why('AZ9101R'));
+  assert pg_temp.why('AZ9102R') = '{carat_differs}', format('carat, with a comma: %s', pg_temp.why('AZ9102R'));
+  assert pg_temp.why('AZ9103R') = '{coloured_stones}', format('sapphires: %s', pg_temp.why('AZ9103R'));
+  assert pg_temp.why('AZ9104R') = '{same_button}' and pg_temp.why('AZ9105R') = '{same_button}', 'the same gold, or none';
+  assert pg_temp.why('AZ9106R') = '{name_differs}', 'another name';
+  assert pg_temp.why('AZ9107R') = '{stones_differ}', format('stones on file for one only: %s', pg_temp.why('AZ9107R'));
+  assert pg_temp.st('AZ9108R') = 'joined', 'no price yet says nothing against it';
+  assert 'not_readable' = any(pg_temp.why('99000-SP')), 'a buckle''s letters';
+  assert pg_temp.st('999105') = 'joined', 'dinh van: number and name agree';
+  assert pg_temp.why('998115') = '{name_or_number}' and pg_temp.why('997105') = '{name_or_number}', 'dinh van: only one of them agrees';
+  assert pg_temp.st('ZZ901#200.3OBLU') = 'joined', 'fabio: carat and price differ as they should';
+  assert (select suggested from cat_fold_members where model_id = 'AZ9101R') = '{AZ9101B}' and pg_temp.st('AZ9101B') = 'alone', 'the question names the other one, which keeps its card';
+  -- a reference nobody can buy is not asked about, and is looked at again when it can be sold
+  perform pg_temp.mk('AZ9109B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9109R', 'Palmiero', 'ring', 'PG', 9000000, sell => false);
+  assert cat_fold_assign('AZ9109B') = 'alone' and cat_fold_assign('AZ9109R') = 'alone', 'sold out: no question';
+  update cat_models set to_order = true where model_id = 'AZ9109R';
+  assert cat_fold_assign('AZ9109R') = 'check', 'on sale: the question';
+
+  -- ---- a person's answer
+  begin perform cat_fold_decide('AZ9101R', 'AZ9101B', 'join', 'Zz Nobody'); v_msg := null; exception when raise_exception then v_msg := sqlerrm; end;
+  assert v_msg = 'Your account cannot change stock.', format('the right: %s', v_msg);
+  begin perform cat_fold_decide('AZ9101R', '999102', 'join', 'Alex'); v_msg := null; exception when raise_exception then v_msg := sqlerrm; end;
+  assert v_msg like 'Only pieces of one brand%', format('two brands: %s', v_msg);
+  begin perform cat_fold_decide('AZ9101R', 'AZ9101R', 'join', 'Alex'); v_msg := null; exception when raise_exception then v_msg := sqlerrm; end;
+  assert v_msg like 'Choose the design%', format('itself: %s', v_msg);
+  assert (select count(*) from cat_fold_log) = 0, 'a refusal leaves no trace';
+  -- 1: joined by a person, then the rule again: the join stays
+  perform cat_fold_decide('AZ9101R', 'AZ9101B', 'join', 'Alex');
+  assert pg_temp.fold('AZ9101R') = pg_temp.fold('AZ9101B') and (select decided_by from cat_fold_members where model_id = 'AZ9101R') = 'Alex', 'joined';
+  assert (select actor_id is not null from cat_fold_log order by id desc limit 1), 'the log knows the person';
+  perform cat_fold_fill();
+  assert pg_temp.fold('AZ9101R') = pg_temp.fold('AZ9101B'), 'the rule does not undo it';
+  -- 3: apart from a pair: the fold goes, the other stands alone, and nobody is asked again
+  perform cat_fold_decide('AZ9101R', null, 'apart', 'Alex');
+  assert pg_temp.st('AZ9101R') = 'apart' and pg_temp.st('AZ9101B') = 'alone' and not exists (select 1 from cat_folds where design_no = 'AZ9101'), 'the pair is gone';
+  perform cat_fold_fill();
+  assert pg_temp.st('AZ9101R') = 'apart' and pg_temp.st('AZ9101B') = 'alone', 'and stays gone';
+  -- a third gold of that design has not been asked about: it joins the one that stands alone, never the one set apart
+  perform pg_temp.mk('AZ9101G', 'Palmiero', 'ring', 'YG');
+  assert cat_fold_assign('AZ9101G') = 'joined' and pg_temp.fold('AZ9101G') = pg_temp.fold('AZ9101B') and pg_temp.st('AZ9101R') = 'apart', 'the third gold';
+  -- undo: only in order, back to exactly what it was
+  perform cat_fold_decide('AZ9102R', null, 'apart', 'Alex');
+  assert pg_temp.st('AZ9102R') = 'apart', 'apart from a question';
+  perform cat_fold_decide('AZ9102R', null, 'undo', 'Alex');
+  assert pg_temp.st('AZ9102R') = 'check' and pg_temp.why('AZ9102R') = '{carat_differs}' and (select decided_by is null from cat_fold_members where model_id = 'AZ9102R'), 'the question is back';
+  begin perform cat_fold_decide('AZ9102R', null, 'undo', 'Alex'); v_msg := null; exception when raise_exception then v_msg := sqlerrm; end;
+  assert v_msg = 'There is nothing to undo.', format('twice: %s', v_msg);
+  -- 5: two cards made one by a person, and taken back
+  select jsonb_agg(array(select model_id from cat_fold_members x where x.fold_id = d.fold_id order by 1) order by design_no) into v_was from cat_folds d;
+  perform pg_temp.mk('AZ9110B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9110R', 'Palmiero', 'ring', 'PG');
+  perform cat_fold_assign('AZ9110B'), cat_fold_assign('AZ9110R');
+  perform cat_fold_decide('AZ9110R', 'AZ9001R', 'join', 'Alex');
+  assert (select count(*) from cat_fold_members where fold_id = pg_temp.fold('AZ9001R')) = 5 and not exists (select 1 from cat_folds where design_no = 'AZ9110'), 'one card of five';
+  perform cat_fold_decide('AZ9110R', null, 'undo', 'Alex');
+  assert (select count(*) from cat_fold_members where fold_id = pg_temp.fold('AZ9001R')) = 3 and pg_temp.fold('AZ9110R') = pg_temp.fold('AZ9110B') and pg_temp.fold('AZ9110R') is not null, 'two cards again';
+  assert (select design_no from cat_folds where fold_id = pg_temp.fold('AZ9110R')) = 'AZ9110', 'with its own number';
+  -- an answer another one stands on is not undone first
+  perform cat_fold_decide('AZ9110R', 'AZ9001R', 'join', 'Alex'), cat_fold_decide('AZ9001G', null, 'apart', 'Alex');
+  begin perform cat_fold_decide('AZ9110R', null, 'undo', 'Alex'); v_msg := null; exception when raise_exception then v_msg := sqlerrm; end;
+  assert v_msg like 'A later answer%', format('out of order: %s', v_msg);
+  -- a reference with one key on two cards is a question, never a merge
+  perform pg_temp.mk('AZ9111B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9111R', 'Palmiero', 'ring', 'PG'), pg_temp.mk('AZ9112B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9112R', 'Palmiero', 'ring', 'PG'), pg_temp.mk('AZ9111G', 'Palmiero', 'ring', 'YG');
+  perform cat_fold_assign('AZ9111B'), cat_fold_assign('AZ9112B');
+  perform cat_fold_decide('AZ9111B', 'AZ9112R', 'join', 'Alex'), cat_fold_decide('AZ9111R', 'AZ9112B', 'join', 'Alex');
+  assert cat_fold_assign('AZ9111G') = 'check' and 'two_folds' = any(pg_temp.why('AZ9111G')), 'two cards: a question';
+
+  -- ---- the same again changes nothing
+  perform cat_fold_fill();
+  select jsonb_agg(to_jsonb(f) - 'decided_at' order by model_id) into v_was from cat_fold_members f; select count(*) into n from cat_folds;
+  perform cat_fold_fill();
+  select jsonb_agg(to_jsonb(f) - 'decided_at' order by model_id) into v_now from cat_fold_members f;
+  assert v_was = v_now and n = (select count(*) from cat_folds), 'a second run is the same';
+  -- a reference that leaves the Catalogue takes its row with it; its fold is tidied at the next run
+  delete from cat_attributes where variant_id = '999105-V'; delete from cat_variants where model_id = '999105'; delete from cat_models where model_id = '999105';
+  perform cat_fold_fill();
+  assert pg_temp.st('999105') is null and pg_temp.st('999102') = 'alone', 'the last one stands alone';
+end $$;
+select 'cat_t9 fold decide ok';
+rollback;

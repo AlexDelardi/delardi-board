@@ -60,4 +60,5 @@ select
     union all select count(*) from public.pos_drafts t join public.board_users u on u.name = t.created_by where t.created_by_id is null
     union all select count(*) from public.ops_tickets t join public.board_users u on u.name = t.entered_by where t.entered_by_id is null
     union all select count(*) from public.ops_tickets t join public.board_users u on u.name = t.voided_by where t.voided_by_id is null
-    union all select count(*) from public.pos_post_refs t join public.board_users u on u.name = t.actor where t.actor_id is null) x) as logs_unlinked;
+    union all select count(*) from public.pos_post_refs t join public.board_users u on u.name = t.actor where t.actor_id is null
+    union all select count(*) from public.cat_fold_log t join public.board_users u on u.name = t.actor where t.actor_id is null) x) as logs_unlinked;
