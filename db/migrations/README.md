@@ -1,9 +1,9 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. Right now one waits for its go-live:
-`20270104_reg_01_post_refs.sql` ("Cash Registry: one reference per posting attempt"). `20270103_crm_01_two_letter_names.sql`
-is live and leaves with the next refresh ("Clients: a name of two letters"). These are the last two sections below. The sections before them
+and the ones gone live since the baseline was last refreshed. Right now none waits;
+`20270103_crm_01_two_letter_names.sql` ("Clients: a name of two letters") and `20270104_reg_01_post_refs.sql` ("Cash
+Registry: one reference per posting attempt") are live and leave with the next refresh. These are the last two sections below. The sections before them
 describe migrations that are live and in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
@@ -444,7 +444,7 @@ refused at Post). The older pages work with the new function. No service is depl
 
 ## Cash Registry: one reference per posting attempt (wave 6, slice 6.4, part C)
 
-`20270104_reg_01_post_refs.sql`, **not live yet**. When the connection drops while a sale is being posted, the till
+`20270104_reg_01_post_refs.sql`, live since 23 Dec 2026. When the connection drops while a sale is being posted, the till
 cannot know whether the sale exists. From this step it sends a one-time number with each press of Post and can ask
 about it. New objects only; nothing that exists changes, and nobody uses them until sales-api is deployed.
 
