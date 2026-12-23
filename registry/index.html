@@ -333,9 +333,9 @@ main > .notice { max-width: 640px; margin: 24px auto; }
 .modal-body p { margin: 0; line-height: 1.5; }
 .modal-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--mist); }
 
-.toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
+.toast { width: max-content; max-width: min(480px, calc(100vw - 32px)); opacity: 0; pointer-events: none; transition: opacity .18s; }
 .toast.show { opacity: 1; }
-.toast.err { display: flex; align-items: center; gap: 4px; width: max-content; max-width: min(480px, calc(100vw - 32px)); padding: 4px 4px 4px 16px; }
+.toast.err { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 16px; }
 .toast.err.show { pointer-events: auto; }
 .toast.err .toast-text { padding: 8px 0; min-width: 0; overflow-wrap: anywhere; }
 .toast-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap); height: var(--tap); margin-left: auto; padding: 0; background: transparent; border: 0; color: var(--alert); }
@@ -977,7 +977,7 @@ const RU = {
   "Admin": "Управление",
   "The sale in progress is kept: {n}.": "Текущая продажа сохранена: {n}.",
   "TRAINING": "ОБУЧЕНИЕ",
-  "practice mode: nothing posted here is a real sale": "режим обучения: продажи здесь не настоящие",
+  "practice mode: nothing posted here is a real sale": "продажи здесь не настоящие",
   "This account does not have access to Sales.": "У этой учётной записи нет доступа к продажам.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.",

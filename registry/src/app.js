@@ -35,7 +35,7 @@ const RU = {
   "Admin": "Управление",
   "The sale in progress is kept: {n}.": "Текущая продажа сохранена: {n}.",
   "TRAINING": "ОБУЧЕНИЕ",
-  "practice mode: nothing posted here is a real sale": "режим обучения: продажи здесь не настоящие",
+  "practice mode: nothing posted here is a real sale": "продажи здесь не настоящие",
   // server messages
   "This account does not have access to Sales.": "У этой учётной записи нет доступа к продажам.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",

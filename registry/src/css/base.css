@@ -88,10 +88,10 @@ main > .notice { max-width: 640px; margin: 24px auto; }
 .modal-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--mist); }
 
 /* ------------------------------------------------------------------- toast */
-.toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
+.toast { width: max-content; max-width: min(480px, calc(100vw - 32px)); opacity: 0; pointer-events: none; transition: opacity .18s; }
 .toast.show { opacity: 1; }
 /* an error stays until it is closed: its button is at the end of the box */
-.toast.err { display: flex; align-items: center; gap: 4px; width: max-content; max-width: min(480px, calc(100vw - 32px)); padding: 4px 4px 4px 16px; }
+.toast.err { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 16px; }
 .toast.err.show { pointer-events: auto; }
 .toast.err .toast-text { padding: 8px 0; min-width: 0; overflow-wrap: anywhere; }
 .toast-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap); height: var(--tap); margin-left: auto; padding: 0; background: transparent; border: 0; color: var(--alert); }
