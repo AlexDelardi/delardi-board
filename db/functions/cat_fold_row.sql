@@ -9,8 +9,11 @@ CREATE OR REPLACE FUNCTION public.cat_fold_row(p_model text)
 AS $function$
   -- One reference of the Catalogue in the form cat_fold_suggest reads (an upload builds the same from a file's row).
   select jsonb_build_object('model_id', m.model_id, 'brand', m.brand, 'article', m.article, 'retail_category', m.retail_category,
-      'name', m.model_name, 'stone_keys', to_jsonb(m.stone_keys),
-      'colours', coalesce((select jsonb_agg(distinct upper(btrim(v.colour_code))) from cat_variants v
+      'name', m.model_name, -- no stones on file next to a stone weight: the stones are not known
+      'stone_keys', case when m.stone_keys = '{}' and exists (select 1 from cat_variants v join cat_attributes a using (variant_id)
+                                 where v.model_id = m.model_id and a.key = 'total_stone_carat' and a.value ~ '[1-9]') then null else to_jsonb(m.stone_keys) end,
+      'colours', coalesce((select jsonb_agg(distinct replace(upper(btrim(v.colour_code)), 'RG', 'PG'))   -- rose gold has two codes
+                             from cat_variants v
                             where v.model_id = m.model_id and nullif(btrim(v.colour_code), '') is not null), '[]'::jsonb),
       'strap', (select min(lower(btrim(a.value))) from cat_variants v join cat_attributes a using (variant_id)
                  where v.model_id = m.model_id and a.key = 'strap_material_colour'),

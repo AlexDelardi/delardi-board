@@ -34,7 +34,7 @@ begin
     select string_agg(t, '-' order by o) into v_rest from unnest(string_to_array(m[2], '-')) with ordinality u(t, o)
      where t not in ('WG', 'YG', 'RG', 'XX', 'XXX', 'GM');
     no := no || coalesce('-' || v_rest, '');
-    k := no || case when '-' || m[2] || '-' ~ '-WG-' and '-' || m[2] || '-' ~ '-YG-' then '|two golds' else '' end;
+    k := no || case when (select count(distinct t) from unnest(string_to_array(m[2], '-')) t where t in ('WG', 'YG', 'RG')) > 1 then '|two golds' else '' end;
   when 'palmiero' then                              -- AZ9001R: design, gold (B, R, G; GB and RB two golds), size M
     m := regexp_match(a, '^([A-Z]+[0-9]+)(GB|RB|B|R|G)M?(/[0-9])?$');
     if m is null then return null; end if;

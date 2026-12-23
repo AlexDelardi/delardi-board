@@ -22,7 +22,7 @@ create table if not exists public.cat_fold_members (
   fold_id    bigint references public.cat_folds(fold_id) on delete restrict,
   state      text not null check (state in ('alone', 'joined', 'check', 'apart')),
   suggested  text[] not null default '{}',             -- check: the references it may belong with
-  reasons    text[] not null default '{}',             -- check: why the rule was not sure
+  reasons    text[] not null default '{}',             -- check: why the rule was not sure. alone with reasons: sold out, asked when it can be sold again
   decided_by text,                                     -- a person's answer; empty: the rule's. A person's answer is never overwritten by the rule
   decided_at timestamptz not null default now(),
   constraint cat_fold_members_joined_has_fold check ((state = 'joined') = (fold_id is not null))
@@ -56,9 +56,16 @@ revoke all on sequence public.cat_folds_fold_id_seq, public.cat_fold_log_id_seq 
 grant all on sequence public.cat_folds_fold_id_seq, public.cat_fold_log_id_seq to service_role;
 
 -- include: db/functions/cat_fold_key.sql
--- include: db/functions/cat_fold_suggest.sql
 -- include: db/functions/cat_fold_row.sql
+-- include: db/functions/cat_fold_key_now.sql
+-- include: db/functions/cat_fold_suggest.sql
 -- include: db/functions/cat_fold_tidy.sql
+-- include: db/functions/cat_fold_fresh.sql
 -- include: db/functions/cat_fold_assign.sql
 -- include: db/functions/cat_fold_fill.sql
 -- include: db/functions/cat_fold_decide.sql
+-- include: db/functions/cat_fold_carry.sql
+
+drop trigger if exists cat_fold_members_carry on public.cat_fold_members;
+create trigger cat_fold_members_carry after delete on public.cat_fold_members
+  for each row execute function public.cat_fold_carry();

@@ -11,6 +11,8 @@ AS $function$
 -- What can be sold goes first, so a sold-out reference never speaks before one in stock. Answers how many of each state.
 declare m record;
 begin
+  perform pg_advisory_xact_lock(hashtext('cat_fold'));
+  perform cat_fold_fresh();
   for m in select x.model_id from cat_models x
             where not x.hidden and (p_brand is null or ops_brand_key(x.brand) = ops_brand_key(p_brand))
             order by (x.in_stock or x.to_order or coalesce(x.qty_transit, 0) > 0) desc, x.model_id loop

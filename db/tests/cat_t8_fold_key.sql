@@ -19,6 +19,7 @@ begin
   assert pg_temp.k('Stephen Webster', 'WZ9001-WG-WD', 'ring') = pg_temp.k('Stephen Webster', 'WZ9001-YG-WD-XXX', 'ring'), 'webster: gold and size';
   assert pg_temp.k('Stephen Webster', 'WZ9001-WG-WD', 'ring') <> pg_temp.k('Stephen Webster', 'WZ9001-WG-KD', 'ring'), 'webster: white and black diamonds apart';
   assert pg_temp.k('Stephen Webster', 'WZ9001-YG-WG-WD', 'ring') <> pg_temp.k('Stephen Webster', 'WZ9001-YG-WD', 'ring'), 'webster: two golds apart from one';
+  assert pg_temp.k('Stephen Webster', 'WZ9001-RG-WG-WD', 'ring') <> pg_temp.k('Stephen Webster', 'WZ9001-WG-WD', 'ring'), 'webster: rose and white too';
   assert pg_temp.k('Palmiero', 'AZ9001B', 'ring') = pg_temp.k('Palmiero', 'AZ9001R', 'ring'), 'palmiero: gold';
   assert pg_temp.k('Leo Pizzo', '99001B1', 'necklace') = pg_temp.k('Leo Pizzo', '99001D1', 'necklace'), 'pizzo: gold';
   assert pg_temp.k('Leo Pizzo', '99001B1', 'necklace') <> pg_temp.k('Leo Pizzo', '99001BZ*1', 'necklace'), 'pizzo: sapphires apart';

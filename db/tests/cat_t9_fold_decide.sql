@@ -125,5 +125,81 @@ begin
   perform cat_fold_fill();
   assert pg_temp.st('999105') is null and pg_temp.st('999102') = 'alone', 'the last one stands alone';
 end $$;
+-- ---- what the independent review found: each case once
+do $$
+declare v_was jsonb; v_now jsonb; v jsonb;
+begin
+  -- a newcomer never brings together two that do not belong together: two white golds, two names
+  perform pg_temp.mk('AZ9201B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9201BM', 'Palmiero', 'ring', 'WG', sell => false), pg_temp.mk('AZ9201R', 'Palmiero', 'ring', 'PG', sell => false);
+  perform cat_fold_fill('Palmiero');
+  assert pg_temp.fold('AZ9201B') = pg_temp.fold('AZ9201R') and pg_temp.st('AZ9201BM') = 'alone' and pg_temp.why('AZ9201BM') = '{same_button}', 'two white golds never share a card, and the sold-out one keeps its question';
+  update cat_models set to_order = true where model_id = 'AZ9201BM';
+  assert cat_fold_assign('AZ9201BM') = 'check', 'which is asked once it can be sold';
+  perform pg_temp.mk('AZ9202B', 'Palmiero', 'ring', 'WG', nm => 'Name one'), pg_temp.mk('AZ9202R', 'Palmiero', 'ring', 'PG', nm => 'Name two'), pg_temp.mk('AZ9202G', 'Palmiero', 'ring', 'YG', nm => null);
+  insert into cat_fold_members(model_id, brand_key, rule_key, state) select x, 'palmiero', cat_fold_key_now(x), 'alone' from unnest(array['AZ9202B', 'AZ9202R']) x;
+  assert cat_fold_assign('AZ9202G') = 'check' and pg_temp.why('AZ9202G') = '{name_differs}', 'two names, joined by one without';
+  -- stones are looked at on both sides, for every brand
+  perform pg_temp.mk('ZZ902#.25.3OBLU', 'Fabio Collection', 'ring', 'WG', st => '{diamond,sapphire}'), pg_temp.mk('ZZ902#.50.3OBLU', 'Fabio Collection', 'ring', 'WG');
+  perform pg_temp.mk('ZZ903#.25.3OBLU', 'Fabio Collection', 'ring', 'WG', st => '{}'), pg_temp.mk('ZZ903#.50.3OBLU', 'Fabio Collection', 'ring', 'WG');
+  assert cat_fold_assign('ZZ902#.25.3OBLU') = 'alone' and cat_fold_assign('ZZ902#.50.3OBLU') = 'check', 'fabio: sapphires that were there first';
+  assert cat_fold_assign('ZZ903#.25.3OBLU') = 'alone' and cat_fold_assign('ZZ903#.50.3OBLU') = 'check', 'fabio: plain and set';
+  perform pg_temp.mk('AZ9203B', 'Palmiero', 'ring', 'WG', st => '{}', carat => '0.3'), pg_temp.mk('AZ9203R', 'Palmiero', 'ring', 'PG', st => '{}', carat => '0.3');
+  assert cat_fold_assign('AZ9203B') = 'alone' and cat_fold_assign('AZ9203R') = 'check' and pg_temp.why('AZ9203R') = '{not_readable}', 'a stone weight without stones: not known';
+  -- the whole card is compared, also what a person put on it
+  perform pg_temp.mk('AZ9204B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9205G', 'Palmiero', 'ring', 'YG', 9000000), pg_temp.mk('AZ9204G', 'Palmiero', 'ring', 'YG');
+  perform cat_fold_assign('AZ9204B'), cat_fold_assign('AZ9205G'), cat_fold_decide('AZ9205G', 'AZ9204B', 'join', 'Alex');
+  assert cat_fold_assign('AZ9204G') = 'check' and pg_temp.why('AZ9204G') = '{price_gap,same_button}', format('the whole card: %s', pg_temp.why('AZ9204G'));
+
+  -- undo gives every row back as it was, except the number of a card that had gone; what the rule added since is judged again
+  perform pg_temp.mk('AZ9206B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9206R', 'Palmiero', 'ring', 'PG'), pg_temp.mk('AZ9207B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9207R', 'Palmiero', 'ring', 'PG'), pg_temp.mk('AZ9206G', 'Palmiero', 'ring', 'YG');
+  perform cat_fold_assign('AZ9206B'), cat_fold_assign('AZ9206R'), cat_fold_assign('AZ9207B'), cat_fold_assign('AZ9207R');
+  update cat_fold_members set decided_at = '2026-01-01' where model_id like 'AZ920%';
+  select jsonb_agg(to_jsonb(f) - 'fold_id' order by model_id) into v_was from cat_fold_members f where model_id like 'AZ9206%' or model_id like 'AZ9207%';
+  perform cat_fold_decide('AZ9206B', 'AZ9207B', 'join', 'Alex');
+  assert cat_fold_assign('AZ9206G') = 'joined' and pg_temp.fold('AZ9206G') = pg_temp.fold('AZ9207B'), 'the rule adds a third gold';
+  perform cat_fold_decide('AZ9206B', null, 'undo', 'Alex');
+  select jsonb_agg(to_jsonb(f) - 'fold_id' order by model_id) into v_now from cat_fold_members f where model_id in ('AZ9206B', 'AZ9206R') or model_id like 'AZ9207%';
+  assert v_was = v_now, format('undo: %s and not %s', v_now, v_was);
+  assert pg_temp.fold('AZ9206G') = pg_temp.fold('AZ9206B') and pg_temp.fold('AZ9206R') = pg_temp.fold('AZ9206B') and pg_temp.fold('AZ9206B') <> pg_temp.fold('AZ9207B') and pg_temp.fold('AZ9207R') = pg_temp.fold('AZ9207B'), 'the third gold goes with its own design';
+  -- a question answered and taken back keeps what it asked
+  perform cat_fold_decide('AZ9204G', null, 'apart', 'Alex');
+  perform cat_fold_decide('AZ9204G', null, 'undo', 'Alex');
+  assert (select state = 'check' and suggested = '{AZ9204B,AZ9205G}' and reasons = '{price_gap,same_button}' and decided_by is null from cat_fold_members where model_id = 'AZ9204G'), 'the question is whole';
+
+  -- a corrected type or name is read again; a person's join stays
+  perform pg_temp.mk('996102', 'Dinh Van', 'bracelet', 'WG', st => '{}', nm => 'Zz R20 cord'), pg_temp.mk('996105', 'Dinh Van', 'bracelet', 'PG', st => '{}', nm => 'Zz R20 cord'), pg_temp.mk('996108', 'Dinh Van', 'bracelet', 'YG', st => '{}', nm => 'Zz R20 cord');
+  perform cat_fold_assign('996102'), cat_fold_assign('996105');
+  assert pg_temp.fold('996102') = pg_temp.fold('996105'), 'two bracelets';
+  update cat_models set retail_category = 'necklace' where model_id = '996102';
+  perform cat_fold_fill('Dinh Van');
+  assert pg_temp.fold('996102') is null and pg_temp.fold('996105') = pg_temp.fold('996108'), 'the necklace left, the bracelets are one card';
+  update cat_models set retail_category = 'necklace' where model_id = 'AZ9205G';
+  perform cat_fold_fill('Palmiero');
+  assert pg_temp.fold('AZ9205G') = pg_temp.fold('AZ9204B') and (select rule_key = 'necklace|AZ9205' from cat_fold_members where model_id = 'AZ9205G'), 'a person''s join stays, with its key up to date';
+  -- a hidden reference that is on no card says nothing
+  perform pg_temp.mk('AZ9208B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9208R', 'Palmiero', 'ring', 'PG');
+  perform cat_fold_assign('AZ9208B'); update cat_models set hidden = true where model_id = 'AZ9208B';
+  assert cat_fold_assign('AZ9208R') = 'alone', 'hidden';
+
+  -- a file's cells as people type them
+  perform pg_temp.mk('AZ9209B', 'Palmiero', 'ring', 'WG', carat => '0.70'); perform cat_fold_assign('AZ9209B');
+  v := '{"brand":"Palmiero","article":"AZ9209R","retail_category":"ring","stone_keys":["diamond"],"colours":["pg"],"price":"1 000 000","carat":"0,70"}';
+  assert cat_fold_suggest(v)->>'result' = 'joins', format('spaces and a comma: %s', cat_fold_suggest(v));
+  assert cat_fold_suggest(v || '{"price":"","carat":null}')->>'result' = 'joins', 'empty numbers';
+  assert cat_fold_suggest(v || '{"price":"1.000.000"}')->'reasons' = '["not_readable"]', 'a number that is none';
+  assert cat_fold_suggest(v || '{"colours":[" wg "]}')->'reasons' = '["same_button"]' and cat_fold_suggest(v || '{"colours":null}')->'reasons' = '["same_button"]', 'small letters, no colour';
+  assert cat_fold_suggest(v || '{"stone_keys":null}')->'reasons' = '["not_readable"]' and cat_fold_suggest(v - 'stone_keys')->'reasons' = '["not_readable"]', 'stones not given';
+  assert cat_fold_suggest('{}')->>'result' = 'new', 'an empty row';
+  update cat_variants set colour_code = 'RG' where model_id = 'AZ9209B';
+  assert cat_fold_suggest(v)->'reasons' = '["same_button"]', 'rose gold under its two codes is one button';
+
+  -- two sizes of one reference become one: a person's answer goes along
+  insert into cat_size_coded_brands(brand) values ('Chimento') on conflict do nothing;
+  perform pg_temp.mk('1A99001B12130', 'Chimento', 'ring', 'WG'), pg_temp.mk('1A99001B12140', 'Chimento', 'ring', 'WG');
+  update cat_models set in_stock = true where model_id = '1A99001B12130'; update cat_variants set arrival_years = '{2026}' where model_id like '1A99001B12%';
+  perform cat_fold_decide('1A99001B12140', null, 'apart', 'Alex');
+  perform cat_merge_sizes();
+  assert not exists (select 1 from cat_models where model_id = '1A99001B12140') and (select state = 'apart' and decided_by = 'Alex' from cat_fold_members where model_id = '1A99001B12130'), 'the answer moved to the one that stays';
+end $$;
 select 'cat_t9 fold decide ok';
 rollback;

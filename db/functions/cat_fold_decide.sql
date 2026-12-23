@@ -9,7 +9,7 @@ CREATE OR REPLACE FUNCTION public.cat_fold_decide(p_model text, p_with text, p_a
 AS $function$
 -- A person's answer about one reference. join: it goes on the card p_with is on (and both cards become one, when it
 -- has one of its own). apart: it stands alone. undo: the last answer about it is taken back.
-declare v_ids text[]; v_was jsonb; v_a cat_fold_members; v_b cat_fold_members; v_fold bigint; v_log cat_fold_log; r jsonb; k jsonb; x text; v_now timestamptz := clock_timestamp();
+declare v_ids text[]; v_since text[]; v_was jsonb; v_a cat_fold_members; v_b cat_fold_members; v_fold bigint; v_log cat_fold_log; r jsonb; k jsonb; x text; v_now timestamptz := clock_timestamp();
 begin
   if not ops_has_right(p_actor, 'manage_stock') then raise exception 'Your account cannot change stock.'; end if;
   if p_answer is null or p_answer not in ('join', 'apart', 'undo') then raise exception 'Choose an answer.'; end if;
@@ -26,6 +26,10 @@ begin
                  and not exists (select 1 from cat_fold_log u where u.answer = 'undo' and (u.was->>'undoes')::bigint = l.id)) then
       raise exception 'A later answer depends on this one. Undo that first.';
     end if;
+    -- what the rule put on the card since the answer came for the card as it was then: it is judged again below
+    select array_agg(f.model_id order by f.model_id) into v_since from cat_fold_members f
+     where f.model_id <> all(v_ids) and f.fold_id in (select x.fold_id from cat_fold_members x where x.model_id = any(v_ids));
+    update cat_fold_members f set fold_id = null, state = 'alone', decided_at = now() where f.model_id = any(v_since);
     -- the folds of before that are gone get a new number
     for r in select e from jsonb_array_elements(v_log.was->'folds') e loop
       if exists (select 1 from cat_folds d where d.fold_id = (r->>'fold_id')::bigint) then continue; end if;
@@ -38,6 +42,7 @@ begin
       from jsonb_populate_recordset(null::cat_fold_members, v_log.was->'rows') o where f.model_id = o.model_id;
     insert into cat_fold_log(actor, model_id, answer, was) values (p_actor, p_model, 'undo', jsonb_build_object('undoes', v_log.id));
     perform cat_fold_tidy();
+    foreach x in array coalesce(v_since, '{}') loop perform cat_fold_assign(x); end loop;
     return (select to_jsonb(f) from cat_fold_members f where f.model_id = p_model);
   end if;
 
