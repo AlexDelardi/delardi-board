@@ -508,7 +508,7 @@ module.exports = async (run, browser) => {
     mock.state.calls.length = 0;
     await post(page);
     await waitOutcome(page, /switched to live/);
-    const first = mock.state.calls.find((c) => c.action === "post");
+    const first = mock.state.calls.find((c) => c.action === "post_once");
     check("stale mode: the post carries the mode the screen shows", first && first.expect_mode === "training", JSON.stringify(first));
     check("stale mode: refused, nothing posted", mock.state.tickets.length === n0);
     check("stale mode: the message is shown in the box", /the till was switched to live — reload/.test(await outcomeText(page)), await outcomeText(page));
@@ -519,7 +519,7 @@ module.exports = async (run, browser) => {
     mock.state.calls.length = 0;
     await post(page);
     await page.waitForSelector("#screen-receipt .receipt");
-    const again = mock.state.calls.find((c) => c.action === "post");
+    const again = mock.state.calls.find((c) => c.action === "post_once");
     check("stale mode: posting again (now knowingly Live) goes through as D-", /D-000003/.test(await page.textContent("#screen-receipt")) &&
       again && again.expect_mode === "live", JSON.stringify(again && again.expect_mode));
     check("stale mode: no script errors", errors.length === 0, errors.join(" | "));

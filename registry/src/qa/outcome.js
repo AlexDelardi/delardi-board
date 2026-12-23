@@ -1,9 +1,11 @@
 // The posting outcome: refused, unknown, the check against Tickets, the hand-off, and what is kept across a lock (group names begin with u1).
 // One of the files qa/test.js runs; alone:  node qa/test.js outcome
+// Step A, for a sale without a posting reference: all of it against the service of before (qa/attempt.js: with one).
+const lib = require("./lib");
 const { fs, path, mock, ROOT, PAGE_URL, API, check, norm, fmtN, CF, yes, no, cfInfo, setup, login, handedOver,
   addLine, toPay, addPay, toReview, post, outcomeText, waitOutcome, noHScroll, smallButtons, shot, CORS,
   postTap, lastTicket, cloneTicket, tid, unknownNow, checkDone, bandText, readyToPost, runCheckUI, openCompare,
-  diffKeys } = require("./lib");
+  diffKeys } = Object.assign({}, lib, { setup: (b, vp, o) => lib.setup(b, vp, Object.assign({ service: "before" }, o)) });
 
 module.exports = async (run, browser) => {
   // One action of the API answered by `answer(body)` (null: as usual).
@@ -18,6 +20,8 @@ module.exports = async (run, browser) => {
   }
   const UNKNOWN_EN = "Sale status unknown. Do not post it again until Tickets has been checked.";
   const UNKNOWN_RU = "Статус продажи неизвестен. Не проводите продажу повторно, пока не проверите Чеки.";
+  // the plain post has reached the wire: before it the till asked the service of before with a reference, and was refused
+  const onTheWire = async (tap, n = 1) => { for (let i = 0; tap.n < n && i < 200; i++) await new Promise((ok) => setTimeout(ok, 20)); };
   const attemptIn = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem("sales_post_attempt") || "null"));
   const casesIn = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem("sales_open_cases") || "null"));
   const posts = () => mock.state.calls.filter((c) => c.action === "post").length; // what reached the stand-in
@@ -248,6 +252,7 @@ module.exports = async (run, browser) => {
     check("u1 phone: the refusal is in sight, under the tabs, and has the keyboard", await inSight(page, "#post-outcome") && await page.evaluate(() => document.activeElement.id === "post-outcome"));
     await page.click("#post");
     await page.waitForSelector("#post-outcome.sending");
+    await onTheWire(tap);
     check("u1 phone: so is Sending, with no Post on the screen", await inSight(page, "#post-outcome") && !(await page.$("#post")));
     await tap.release("lost");
     await unknownNow(page);
@@ -290,6 +295,8 @@ module.exports = async (run, browser) => {
     await readyToPost(page);
     await page.click("#post");
     await page.waitForSelector("#post-outcome.sending");
+    await onTheWire(tap);
+    for (let i = 0; !keptAtSend && i < 200; i++) await new Promise((ok) => setTimeout(ok, 20)); // the stand-in is reading the tab
     const k = keptAtSend || {};
     check("u1 sending: kept in the tab and marked sending before the request went (lines, payments, client, mode, total, account, time)",
       k.state === "sending" && k.mode === "live" && k.total === 31500000 && k.sale.lines.length === 1 && k.sale.lines[0].serial === "ZZ.00.30001" &&
@@ -339,6 +346,7 @@ module.exports = async (run, browser) => {
     await readyToPost(page);
     await page.click("#post");
     await page.waitForSelector("#post-outcome.sending");
+    await onTheWire(tap);
     await page.reload();
     await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.ref);
     await page.waitForSelector("#screen-review #post-outcome.unknown");
@@ -825,6 +833,7 @@ module.exports = async (run, browser) => {
     await readyToPost(page);
     await page.click("#post");
     await page.waitForSelector("#post-outcome.sending");
+    await onTheWire(tap);
     await page.evaluate(() => lockDown());
     await handedOver(page);
     await tap.release("answer");              // the first attempt commits; its answer reaches a locked page
@@ -848,6 +857,7 @@ module.exports = async (run, browser) => {
     await readyToPost(page);
     await page.click("#post");
     await page.waitForSelector("#post-outcome.sending");
+    await onTheWire(tap);
     await page.evaluate(() => lockDown());
     await handedOver(page);
     await login(page, "nocrm");               // an ordinary seller: no Manage the till
@@ -913,6 +923,7 @@ module.exports = async (run, browser) => {
     const tap = await postTap(page, "hold");
     await readyToPost(page);
     await page.click("#post");
+    await onTheWire(tap);
     await page.clock.fastForward(31000);
     await unknownNow(page);
     check("u1 hand-off: not offered before a check (P2-3)", !(await page.$("#oc-handoff")));
@@ -1028,6 +1039,7 @@ module.exports = async (run, browser) => {
     const tap = await postTap(page, (b, n) => (n === 1 ? "hold" : "pass"));
     await readyToPost(page);
     await page.click("#post");
+    await onTheWire(tap);
     await page.clock.fastForward(31000);
     await unknownNow(page);
     await checkThenBack(page);
@@ -1162,6 +1174,7 @@ module.exports = async (run, browser) => {
     await toReview(page);
     await page.click("#post");
     await page.waitForSelector("#post-outcome.sending");
+    await onTheWire(tap);
     await page.evaluate(() => lockDown());
     await handedOver(page);
     mock.state.sessions.clear();
@@ -1335,6 +1348,7 @@ module.exports = async (run, browser) => {
     await readyToPost(page);
     await page.click("#post");
     await page.waitForSelector("#post-outcome.sending");
+    await onTheWire(tap);
     await page.evaluate(() => lockDown());
     await handedOver(page);
     mock.state.sessions.clear();
@@ -1364,6 +1378,7 @@ module.exports = async (run, browser) => {
     await readyToPost(page);
     await page.click("#post");
     await page.waitForSelector("#post-outcome.sending");
+    await onTheWire(tap);
     const first = await page.evaluate(() => S.token);
     const other = mock.signIn("nocrm");
     await page.evaluate((o) => { S.token = o.token; S.name = o.name; S.rights = o.rights; }, other);   // as a sign-in in this page would

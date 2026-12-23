@@ -78,7 +78,7 @@ module.exports = async (run, browser) => {
     mock.state.calls.length = 0;
     await post(page);
     await page.waitForSelector("#screen-receipt .receipt");
-    const sent = mock.state.calls.find((c) => c.action === "post");
+    const sent = mock.state.calls.find((c) => c.action === "post_once");
     check("client use: the post carries client_id DLD-9001 and no walk_in", sent && sent.sale.client_id === "DLD-9001" && !sent.sale.walk_in,
       JSON.stringify(sent && sent.sale));
     check("client: only the two APIs are asked", foreign.length === 0, foreign.join(" "));
@@ -227,7 +227,7 @@ module.exports = async (run, browser) => {
       await addPay(page, "cash", "31 500 000");
       await post(page);
       await page.waitForSelector("#screen-receipt .receipt");
-      const sent = mock.state.calls.filter((c) => c.action === "post").pop();
+      const sent = mock.state.calls.filter((c) => c.action === "post_once").pop();
       check(`two letters ${mode}: posted with «Ян»`, sent.sale.new_client.name === "Ян" && sent.sale.draft_id > 0 && mock.crm.made.length === (mode === "live" ? 1 : 0), JSON.stringify(sent.sale));
       check(`two letters ${mode}: no script errors`, errors.length === 0, errors.join(" | "));
       await ctx.close();
@@ -283,7 +283,7 @@ module.exports = async (run, browser) => {
     await page.click("#post");
     await page.waitForSelector("#screen-receipt .receipt");
     check("new client: a posted sale leaves no copy in the tab for a reload to bring back", await page.evaluate(() => sessionStorage.getItem("sales_kept_sale") === null));
-    const sent = mock.state.calls.find((c) => c.action === "post");
+    const sent = mock.state.calls.find((c) => c.action === "post_once");
     check("new client: the post carries the form, not a client or Walk-in", sent && sent.sale.new_client && sent.sale.new_client.name === "Zz Юсупова Камола" &&
       sent.sale.new_client.phone === "+998 90 444 55 66" && !sent.sale.client_id && !sent.sale.walk_in && !("dobText" in sent.sale.new_client), JSON.stringify(sent && sent.sale));
     check("new client: the post made one record, PRS-9001, the sale's client", mock.crm.made.length === 1 && mock.crm.made[0].client_id === "PRS-9001" &&
@@ -312,7 +312,7 @@ module.exports = async (run, browser) => {
     mock.state.calls.length = 0;
     await page.click("#post");
     await page.waitForSelector("#screen-receipt .receipt");
-    const s2 = mock.state.calls.find((c) => c.action === "post");
+    const s2 = mock.state.calls.find((c) => c.action === "post_once");
     check("on file: posted with DLD-9001 and no new client", s2 && s2.sale.client_id === "DLD-9001" && !s2.sale.new_client && mock.crm.made.length === 0, JSON.stringify(s2 && s2.sale));
     await ctx.close();
 
@@ -329,7 +329,7 @@ module.exports = async (run, browser) => {
     mock.state.calls.length = 0;
     await page.click("#post");
     await page.waitForSelector("#screen-receipt .receipt");
-    const s3 = mock.state.calls.find((c) => c.action === "post");
+    const s3 = mock.state.calls.find((c) => c.action === "post_once");
     check("different person: the post says force, a new record is made", s3 && s3.sale.new_client.force === true && mock.crm.made.length === 1, JSON.stringify(s3 && s3.sale));
     check("different person: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -650,7 +650,7 @@ module.exports = async (run, browser) => {
     mock.state.calls.length = 0;
     await post(page);
     await page.waitForSelector("#screen-receipt .receipt");
-    const sent = mock.state.calls.find((c) => c.action === "post");
+    const sent = mock.state.calls.find((c) => c.action === "post_once");
     check("resume: the post carries draft_id 9; only that one goes", sent && sent.sale.draft_id === 9 && mock.state.drafts.length === 3 && !mock.state.drafts.some((d) => d.draft_id === 9), JSON.stringify(sent && sent.sale));
     // a piece of a suspended sale cannot go on another sale
     await page.click("#new-sale");

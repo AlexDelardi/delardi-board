@@ -277,7 +277,7 @@ module.exports = async (run, browser) => {
     await page.fill("#colibri-no", " c-200001 ");
     mock.state.calls.length = 0;
     await post(page); await page.waitForSelector("#new-sale");
-    const sent = mock.state.calls.find((c) => c.action === "post");
+    const sent = mock.state.calls.find((c) => c.action === "post_once");
     check("pay: the number is sent trimmed", !!sent && sent.sale.colibri_no === "c-200001", JSON.stringify(sent && sent.sale.colibri_no));
     check("receipt: under till numbers the till number is shown", /D-000003/.test(await page.textContent("#screen-receipt")), norm(await page.textContent("#screen-receipt")).slice(0, 160));
     // the list: both numbers, the flag from the Colibri export, found by either number
