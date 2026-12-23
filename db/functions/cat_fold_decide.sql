@@ -27,10 +27,10 @@ begin
                  and not exists (select 1 from cat_fold_log u where u.answer = 'undo' and (u.was->>'undoes')::bigint = l.id)) then
       raise exception 'A later answer depends on this one. Undo that first.';
     end if;
-    -- what the rule put on the answer's card since came for the card as it was then: it is judged again below
+    -- what the rule put on their cards since came for the card as it was then: it is judged again below
     select array_agg(f.model_id order by f.model_id) into v_since from cat_fold_members f
      where f.model_id <> all(v_ids) and f.decided_by is null and f.fold_id is not null
-       and (f.fold_id = (select x.fold_id from cat_fold_members x where x.model_id = p_model)
+       and (f.fold_id in (select x.fold_id from cat_fold_members x where x.model_id = any(v_ids))
             or f.fold_id in (select (e->>'fold_id')::bigint from jsonb_array_elements(v_log.was->'folds') e));
     update cat_fold_members f set fold_id = null, state = 'alone', decided_at = now() where f.model_id = any(v_since);
     -- the folds of before that are gone get a new number
@@ -80,6 +80,14 @@ begin
 
   if p_answer = 'apart' then
     update cat_fold_members set fold_id = null, state = 'apart', suggested = '{}', reasons = '{}', decided_by = p_actor, decided_at = v_now where model_id = p_model;
+    -- a card that people had made of two designs, and that nobody's answer holds together any more, is the rule's again
+    if not exists (select 1 from cat_fold_members f where f.fold_id = v_a.fold_id and f.decided_by is not null)
+       and (select count(distinct f.rule_key) from cat_fold_members f where f.fold_id = v_a.fold_id) > 1 then
+      select array_agg(f.model_id order by f.model_id) into v_since from cat_fold_members f where f.fold_id = v_a.fold_id;
+      update cat_fold_members f set fold_id = null, state = 'alone' where f.model_id = any(v_since);
+      perform cat_fold_tidy();
+      foreach x in array v_since loop perform cat_fold_assign(x); end loop;
+    end if;
   else
     v_fold := coalesce(v_b.fold_id, v_a.fold_id);
     if v_fold is null then

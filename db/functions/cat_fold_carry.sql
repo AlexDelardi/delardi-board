@@ -13,6 +13,7 @@ AS $function$
 declare v_to text; v_row jsonb; v cat_fold_members;
 begin
   if old.decided_by is null then return null; end if;
+  perform pg_advisory_xact_lock(hashtext('cat_fold'));
   select a.model_id into v_to from cat_article_alias a where a.article = old.model_id and a.model_id <> old.model_id;
   v_row := cat_fold_row(v_to);
   if v_row is null then return null; end if;

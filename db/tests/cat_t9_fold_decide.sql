@@ -234,6 +234,26 @@ begin
   perform pg_temp.mk('AZ9307B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9307R', 'Palmiero', 'ring', 'PG', 9000000, sell => false);
   perform cat_fold_fill('Palmiero'); perform cat_fold_fill('Palmiero'); perform cat_fold_fill('Palmiero');
   assert pg_temp.st('AZ9307B') = 'alone' and pg_temp.st('AZ9307R') = 'alone', 'nobody is asked';
+
+  -- ---- the third review
+  -- a question whose reason was corrected away settles by itself
+  perform pg_temp.mk('AZ9401B', 'Palmiero', 'ring', 'WG', nm => 'Wrong'), pg_temp.mk('AZ9401R', 'Palmiero', 'ring', 'PG', nm => 'Right');
+  assert cat_fold_assign('AZ9401B') = 'alone' and cat_fold_assign('AZ9401R') = 'check', 'two names';
+  update cat_models set model_name = 'Right' where model_id = 'AZ9401B';
+  perform cat_fold_fill('Palmiero');
+  assert pg_temp.st('AZ9401B') = 'joined' and pg_temp.fold('AZ9401B') = pg_temp.fold('AZ9401R'), 'corrected: one card';
+  -- undo after the rule went on: one design, one card
+  perform pg_temp.mk('AZ9402B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9402R', 'Palmiero', 'ring', 'PG');
+  perform cat_fold_assign('AZ9402B'), cat_fold_assign('AZ9402R'), cat_fold_decide('AZ9402B', null, 'apart', 'Alex');
+  perform pg_temp.mk('AZ9402G', 'Palmiero', 'ring', 'YG'), pg_temp.mk('AZ9402GB', 'Palmiero', 'ring', 'TG');
+  perform cat_fold_fill('Palmiero'), cat_fold_decide('AZ9402B', null, 'undo', 'Alex');
+  assert (select count(*) = 4 and count(distinct fold_id) = 1 and count(fold_id) = 4 from cat_fold_members where model_id like 'AZ9402%'), 'all four on one card';
+  -- two cards made one, and the two that a person named set apart: the rest is the rule's again
+  perform pg_temp.mk('AZ9403B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9403R', 'Palmiero', 'ring', 'PG'), pg_temp.mk('AZ9404B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9404R', 'Palmiero', 'ring', 'PG');
+  perform cat_fold_fill('Palmiero'), cat_fold_decide('AZ9403B', 'AZ9404B', 'join', 'Alex'), cat_fold_decide('AZ9403B', null, 'apart', 'Alex'), cat_fold_decide('AZ9404B', null, 'apart', 'Alex');
+  assert pg_temp.st('AZ9403R') = 'alone' and pg_temp.st('AZ9404R') = 'alone', 'two rose golds of two designs do not stay together';
+  perform cat_fold_decide('AZ9404B', null, 'undo', 'Alex');
+  assert pg_temp.fold('AZ9404B') = pg_temp.fold('AZ9403R') and pg_temp.fold('AZ9404B') = pg_temp.fold('AZ9404R') and pg_temp.fold('AZ9404B') is not null, 'and undo puts them back';
 end $$;
 select 'cat_t9 fold decide ok';
 rollback;
