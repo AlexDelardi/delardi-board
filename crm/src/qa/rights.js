@@ -11,8 +11,10 @@ const has = async (page, sel) => (await page.$$(sel)).length;
 const last = (calls, action) => calls.filter((c) => c.action === action).pop() || null;
 const done = (page) => page.waitForFunction(() => !S.edit && !S.busy && !S.popping);
 const more = async (page) => { await cardTab(page, "overview"); if (!(await page.$("#ov-more"))) await tap(page, "#drawer .ov-more-btn"); await page.waitForSelector("#ov-more"); };
-// every button of the client's page that changes something, over all its tabs and the full record
-const CHANGES = { cleanup: ["button[data-field]", ".dups:not(.tg-sugg) button", '[data-act="delete"]', '[data-act="set-aside"]', '[data-act="restore"]', '[data-act="tg-link"]', '[data-act="tg-reject"]', ".review .actions button"],
+// every button of the client's page that changes something, over all its tabs and the full record; an editor's page is
+// asked for each of them first, so that a name that finds nothing is not taken for a right that is kept
+const RESTORE = ".review .banner.critical ~ .actions button";      // on a deleted record
+const CHANGES = { cleanup: ["button[data-field]", ".dups:not(.tg-sugg) button", '[data-act="delete"]', '[data-act="set-aside"]', '[data-act="restore"]', RESTORE, '[data-act="tg-link"]', '[data-act="tg-reject"]', ".review .actions button"],
   purchases: ["[data-missed] button"], history: [".drawer-body button"],
   overview: ["#ov-more .inline-btn", ".contact-sec .aside-btn", ".row-edit", ".add-chip", '[data-act="dt-remove"]', '[data-act="ct-remove"]', ".log-contact", ".add-note"] };
 async function changes(page) {
@@ -30,14 +32,28 @@ module.exports = async (run, browser) => {
     await run("rights: who may not edit" + at, async () => {
       const P = "rights, a viewer" + at + ": ";
       chat();
+      // four records: purchases with a chat, neither, one set aside and one deleted; a contact that may still be taken back
+      const rep = mock.signIn("rep").token, put = (id, state) => Object.assign(mock.record(id), { record_state: state, state_by: "Zz Rep A.", state_at: "2026-12-01T09:00:00Z", state_reason: "Zz a reason" });
+      const AWAY = "DLD-0015", GONE = "DLD-0016", ALL = [RICH, BARE, AWAY, GONE];
+      put(AWAY, "parked"); put(GONE, "deleted");
+      if (!mock.CONTACTS.some((x) => x.client_id === RICH && x.can_remove)) mock.handle({ action: "contact_add", id: RICH, on: "2026-12-01", channel: "call", by: "me", token: rep });
+      const ed = await open(browser, phone, false, "rep"), seen = {};
+      for (const id of ALL) { await go(ed.page, id); for (const [s, n] of Object.entries(await changes(ed.page))) seen[s] = (seen[s] || 0) + n; }
+      await go(ed.page, BARE); await cardTab(ed.page, "history"); await tap(ed.page, "#drawer .add-note"); await ed.page.waitForSelector("#note-text");
+      seen[CHANGES.history[0]] = await has(ed.page, "#drawer " + CHANGES.history[0]) || await has(ed.page, "#drawer .sheet button");      // a phone's note opens in its panel
+      await ed.ctx.close();
+      for (const s of Object.values(CHANGES).flat()) check(P + "an editor has what the viewer must not: " + s, seen[s] > 0, JSON.stringify(seen));
+
       const { ctx, page, calls, errors } = await open(browser, phone, false, "viewer");
-      for (const id of [RICH, BARE]) {
+      for (const id of ALL) {
         await go(page, id);
         const c = await changes(page);
         check(P + id + ": no button that changes anything, on any tab or in the full record", !Object.keys(c).length, JSON.stringify(c));
         await cardTab(page, "cleanup");
-        check(P + id + ": the page says why", /can view client records but not change them/.test(await page.textContent("#drawer .readonly-note")));
+        if (id !== GONE) check(P + id + ": the page says why", /can view client records but not change them/.test(await page.textContent("#drawer .readonly-note")));
+        if (id === AWAY || id === GONE) check(P + id + ": what became of the record is told, with the reason", new RegExp((id === GONE ? "Deleted" : "Set aside") + " by .*Zz a reason").test(await page.textContent("#drawer .review .banner")));
       }
+      put(AWAY, "open"); put(GONE, "open");
       await go(page, RICH); await cardTab(page, "cleanup");
       check(P + "the chat to confirm and the missed request can still be read", (await has(page, "#drawer .tg-sugg .dup-card")) === 1 && (await cardTab(page, "purchases"), await has(page, "#drawer [data-missed]")) === 1);
       if (phone) {
