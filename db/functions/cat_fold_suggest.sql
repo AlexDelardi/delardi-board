@@ -7,13 +7,14 @@ CREATE OR REPLACE FUNCTION public.cat_fold_suggest(p_row jsonb)
  STABLE SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
--- Where a reference belongs: {result: joins | check | new, fold_id, with, reasons, key, design_no}. Reads only.
+-- Where a reference belongs: {result: joins | check | new, fold_id, with, reasons, key, design_no, waiting}. Reads only.
+-- waiting: only sold-out references with a question of their own are like it.
 -- p_row: {model_id (when it is in the Catalogue), brand, article, retail_category, name, stone_keys, colours, strap,
 -- carat, price}. Any doubt is a check, never a join: what is compared is every reference the card would then hold.
 declare
   b text := ops_brand_key(p_row->>'brand'); v_me text := p_row->>'model_id'; v_type text := p_row->>'retail_category'; v_stones text[]; v_colours jsonb := '[]'::jsonb;
   k jsonb; v_five text; v_with text[]; v_folds bigint[]; v_apart text[]; v_why text[] := '{}'; v_lo numeric; v_hi numeric; v_rows jsonb; v_row jsonb;
-  v_num jsonb := '{}'::jsonb; x text; t text;
+  v_num jsonb := '{}'::jsonb; v_waiting boolean; x text; t text;
 begin
   -- a file's cells as they come: codes in small letters, numbers with spaces or a comma
   if jsonb_typeof(p_row->'stone_keys') = 'array' then
@@ -38,10 +39,11 @@ begin
   with same as materialized (
     select f.*, m.hidden from cat_fold_members f join cat_models m using (model_id)
      where f.brand_key = b and f.rule_key = k->>'key' and f.model_id is distinct from v_me and m.retail_category = v_type and not (m.hidden and f.fold_id is null)),
-  z as (select * from same where cat_fold_key_now(model_id) = k->>'key')
+  z as (select * from same where cat_fold_row_key(cat_fold_row(model_id)) = k->>'key')
   select coalesce(array_agg(z.model_id) filter (where z.state = 'joined' or z.state = 'alone' and z.reasons = '{}'), array_agg(z.model_id) filter (where z.state = 'alone')),
-         array_agg(z.model_id order by z.model_id) filter (where z.state in ('apart', 'check'))
-    into v_with, v_apart from z;
+         array_agg(z.model_id order by z.model_id) filter (where z.state in ('apart', 'check')),
+         coalesce(bool_and(z.reasons <> '{}') filter (where z.state in ('alone', 'joined')), false)
+    into v_with, v_apart, v_waiting from z;
   if b = 'dinhvan' then
     -- the first five digits and the name must agree; one of the two is a question
     v_five := left(regexp_replace(upper(p_row->>'article'), '\s', '', 'g'), 5);
@@ -104,7 +106,7 @@ begin
   end if;
   v_why := array(select distinct u from unnest(v_why) u order by u);
   return jsonb_build_object('result', case when cardinality(v_why) = 0 then 'joins' else 'check' end, 'fold_id', case when cardinality(v_folds) = 1 then v_folds[1] end,
-                            'with', to_jsonb(v_with), 'reasons', to_jsonb(v_why), 'key', k->>'key', 'design_no', k->>'design_no');
+                            'with', to_jsonb(v_with), 'reasons', to_jsonb(v_why), 'key', k->>'key', 'design_no', k->>'design_no', 'waiting', v_waiting);
 end $function$;
 revoke execute on function public.cat_fold_suggest(jsonb) from public, anon, authenticated;
 grant execute on function public.cat_fold_suggest(jsonb) to service_role;

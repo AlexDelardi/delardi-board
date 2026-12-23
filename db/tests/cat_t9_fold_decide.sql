@@ -136,7 +136,7 @@ begin
   update cat_models set to_order = true where model_id = 'AZ9201BM';
   assert cat_fold_assign('AZ9201BM') = 'check', 'which is asked once it can be sold';
   perform pg_temp.mk('AZ9202B', 'Palmiero', 'ring', 'WG', nm => 'Name one'), pg_temp.mk('AZ9202R', 'Palmiero', 'ring', 'PG', nm => 'Name two'), pg_temp.mk('AZ9202G', 'Palmiero', 'ring', 'YG', nm => null);
-  insert into cat_fold_members(model_id, brand_key, rule_key, state) select x, 'palmiero', cat_fold_key_now(x), 'alone' from unnest(array['AZ9202B', 'AZ9202R']) x;
+  insert into cat_fold_members(model_id, brand_key, rule_key, read_as, state) select x, 'palmiero', cat_fold_row_key(cat_fold_row(x)), cat_fold_row(x)->>'read_as', 'alone' from unnest(array['AZ9202B', 'AZ9202R']) x;
   assert cat_fold_assign('AZ9202G') = 'check' and pg_temp.why('AZ9202G') = '{name_differs}', 'two names, joined by one without';
   -- stones are looked at on both sides, for every brand
   perform pg_temp.mk('ZZ902#.25.3OBLU', 'Fabio Collection', 'ring', 'WG', st => '{diamond,sapphire}'), pg_temp.mk('ZZ902#.50.3OBLU', 'Fabio Collection', 'ring', 'WG');
@@ -199,7 +199,41 @@ begin
   update cat_models set in_stock = true where model_id = '1A99001B12130'; update cat_variants set arrival_years = '{2026}' where model_id like '1A99001B12%';
   perform cat_fold_decide('1A99001B12140', null, 'apart', 'Alex');
   perform cat_merge_sizes();
+  assert (select reasons from cat_fold_members where model_id = '1A99001B12130') = '{}', 'clean';
   assert not exists (select 1 from cat_models where model_id = '1A99001B12140') and (select state = 'apart' and decided_by = 'Alex' from cat_fold_members where model_id = '1A99001B12130'), 'the answer moved to the one that stays';
+  perform cat_fold_decide('1A99001B12130', null, 'undo', 'Alex');
+  assert (select state = 'alone' and decided_by is null from cat_fold_members where model_id = '1A99001B12130'), 'and is undone there';
+
+  -- ---- the second review
+  -- undo after a correction: the corrected one does not go back to a card of another type
+  perform pg_temp.mk('AZ9301B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9301R', 'Palmiero', 'ring', 'PG'), pg_temp.mk('AZ9301G', 'Palmiero', 'ring', 'YG');
+  perform cat_fold_assign('AZ9301B'), cat_fold_assign('AZ9301R'), cat_fold_assign('AZ9301G'), cat_fold_decide('AZ9301B', null, 'apart', 'Alex');
+  update cat_models set retail_category = 'necklace' where model_id = 'AZ9301R';
+  perform cat_fold_fill('Palmiero'); perform cat_fold_decide('AZ9301B', null, 'undo', 'Alex');
+  assert pg_temp.st('AZ9301R') = 'alone' and pg_temp.fold('AZ9301B') = pg_temp.fold('AZ9301G') and pg_temp.fold('AZ9301B') is not null, 'undo after a corrected type';
+  -- undo leaves another person's answer alone
+  perform pg_temp.mk('AZ9302B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9302R', 'Palmiero', 'ring', 'PG'), pg_temp.mk('AZ9302G', 'Palmiero', 'ring', 'YG'), pg_temp.mk('AZ9303D', 'Palmiero', 'ring', 'TG');
+  perform cat_fold_assign('AZ9302B'), cat_fold_assign('AZ9302R'), cat_fold_decide('AZ9302B', null, 'apart', 'Alex'), cat_fold_decide('AZ9302G', 'AZ9303D', 'join', 'Alex');
+  perform cat_fold_fill('Palmiero');
+  assert pg_temp.fold('AZ9302R') = pg_temp.fold('AZ9302G'), 'the rule adds one to a person''s card';
+  perform cat_fold_decide('AZ9302B', null, 'undo', 'Alex');
+  assert pg_temp.fold('AZ9302G') = pg_temp.fold('AZ9303D') and pg_temp.fold('AZ9302G') is not null and pg_temp.fold('AZ9302B') = pg_temp.fold('AZ9302R') and pg_temp.fold('AZ9302B') <> pg_temp.fold('AZ9302G'), 'the person''s card stands';
+  -- an answer about a corrected reference: it leaves its old card first
+  perform pg_temp.mk('AZ9304B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9304R', 'Palmiero', 'ring', 'PG'), pg_temp.mk('AZ9305B', 'Palmiero', 'necklace', 'WG');
+  perform cat_fold_assign('AZ9304B'), cat_fold_assign('AZ9304R');
+  update cat_models set retail_category = 'necklace' where model_id = 'AZ9304R';
+  perform cat_fold_decide('AZ9305B', 'AZ9304R', 'join', 'Alex');
+  assert pg_temp.fold('AZ9305B') = pg_temp.fold('AZ9304R') and pg_temp.fold('AZ9304B') is null, 'the ring stays behind';
+  -- corrected stones and names are judged anew
+  perform pg_temp.mk('AZ9306B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9306R', 'Palmiero', 'ring', 'PG');
+  perform cat_fold_assign('AZ9306B'), cat_fold_assign('AZ9306R');
+  update cat_models set stone_keys = '{diamond,sapphire}' where model_id = 'AZ9306R';
+  perform cat_fold_fill('Palmiero');
+  assert pg_temp.st('AZ9306R') = 'check' and pg_temp.st('AZ9306B') = 'alone', 'corrected stones: a question';
+  -- a sold-out one with a doubt never makes a question of the one in stock, however often the rule runs
+  perform pg_temp.mk('AZ9307B', 'Palmiero', 'ring', 'WG'), pg_temp.mk('AZ9307R', 'Palmiero', 'ring', 'PG', 9000000, sell => false);
+  perform cat_fold_fill('Palmiero'); perform cat_fold_fill('Palmiero'); perform cat_fold_fill('Palmiero');
+  assert pg_temp.st('AZ9307B') = 'alone' and pg_temp.st('AZ9307R') = 'alone', 'nobody is asked';
 end $$;
 select 'cat_t9 fold decide ok';
 rollback;

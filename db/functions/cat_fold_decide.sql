@@ -19,6 +19,7 @@ begin
     select * into v_log from cat_fold_log l where l.model_id = p_model and l.answer <> 'undo'
        and not exists (select 1 from cat_fold_log u where u.answer = 'undo' and (u.was->>'undoes')::bigint = l.id) order by l.id desc limit 1;
     if not found then raise exception 'There is nothing to undo.'; end if;
+    if not exists (select 1 from cat_models m where m.model_id = p_model) then raise exception 'That model is not in the catalogue.'; end if;
     select array_agg(e->>'model_id') into v_ids from jsonb_array_elements(v_log.was->'rows') e;
     -- a later answer about any of the same references stands on this one
     if exists (select 1 from cat_fold_log l where l.id > v_log.id and l.answer <> 'undo'
@@ -26,9 +27,11 @@ begin
                  and not exists (select 1 from cat_fold_log u where u.answer = 'undo' and (u.was->>'undoes')::bigint = l.id)) then
       raise exception 'A later answer depends on this one. Undo that first.';
     end if;
-    -- what the rule put on the card since the answer came for the card as it was then: it is judged again below
+    -- what the rule put on the answer's card since came for the card as it was then: it is judged again below
     select array_agg(f.model_id order by f.model_id) into v_since from cat_fold_members f
-     where f.model_id <> all(v_ids) and f.fold_id in (select x.fold_id from cat_fold_members x where x.model_id = any(v_ids));
+     where f.model_id <> all(v_ids) and f.decided_by is null and f.fold_id is not null
+       and (f.fold_id = (select x.fold_id from cat_fold_members x where x.model_id = p_model)
+            or f.fold_id in (select (e->>'fold_id')::bigint from jsonb_array_elements(v_log.was->'folds') e));
     update cat_fold_members f set fold_id = null, state = 'alone', decided_at = now() where f.model_id = any(v_since);
     -- the folds of before that are gone get a new number
     for r in select e from jsonb_array_elements(v_log.was->'folds') e loop
@@ -38,11 +41,15 @@ begin
         from jsonb_array_elements(v_log.was->'rows') e;
       v_log.was := jsonb_set(v_log.was, '{rows}', v_was);
     end loop;
-    update cat_fold_members f set fold_id = o.fold_id, state = o.state, suggested = o.suggested, reasons = o.reasons, decided_by = o.decided_by, decided_at = o.decided_at
+    update cat_fold_members f set brand_key = o.brand_key, rule_key = o.rule_key, read_as = o.read_as, fold_id = o.fold_id, state = o.state, suggested = o.suggested, reasons = o.reasons, decided_by = o.decided_by, decided_at = o.decided_at
       from jsonb_populate_recordset(null::cat_fold_members, v_log.was->'rows') o where f.model_id = o.model_id;
     insert into cat_fold_log(actor, model_id, answer, was) values (p_actor, p_model, 'undo', jsonb_build_object('undoes', v_log.id));
     perform cat_fold_tidy();
-    foreach x in array coalesce(v_since, '{}') loop perform cat_fold_assign(x); end loop;
+    -- one that was corrected in between is not what it was: it is judged anew as well
+    foreach x in array v_ids loop perform cat_fold_fresh(x); end loop;
+    for x in select u from unnest(v_since || v_ids) u where u = any(v_since) or not exists (select 1 from cat_fold_members f where f.model_id = u) order by u loop
+      perform cat_fold_assign(x);
+    end loop;
     return (select to_jsonb(f) from cat_fold_members f where f.model_id = p_model);
   end if;
 
@@ -50,9 +57,9 @@ begin
   foreach x in array array_remove(array[p_model, case when p_answer = 'join' then p_with end], null) loop
     r := cat_fold_row(x);
     if r is null then raise exception 'That model is not in the catalogue.'; end if;
-    k := cat_fold_key(r->>'brand', r->>'article', r->>'retail_category', r->>'name',
-                      case when jsonb_typeof(r->'stone_keys') = 'array' then array(select jsonb_array_elements_text(r->'stone_keys')) end, r->'colours'->>0);
-    insert into cat_fold_members(model_id, brand_key, rule_key, state) values (x, ops_brand_key(r->>'brand'), k->>'key', 'alone') on conflict (model_id) do nothing;
+    perform cat_fold_fresh(x);
+    k := cat_fold_suggest(r);
+    insert into cat_fold_members(model_id, brand_key, rule_key, read_as, state) values (x, ops_brand_key(r->>'brand'), k->>'key', r->>'read_as', 'alone') on conflict (model_id) do nothing;
   end loop;
   select * into v_a from cat_fold_members where model_id = p_model;
   if p_answer = 'join' then

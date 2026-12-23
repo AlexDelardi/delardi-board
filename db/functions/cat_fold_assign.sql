@@ -22,8 +22,8 @@ begin
     delete from cat_fold_members where model_id = p_model;
     return null;
   end if;
-  -- it stood here first: the question is about the other one, or a person has answered it already
-  if f.state = 'alone' and f.reasons = '{}' and s->'reasons' ?| array['asked_before', 'in_question'] then return 'alone'; end if;
+  -- it stood here first: the question is about the other one, or a person has answered it already, or the other one is sold out
+  if f.state = 'alone' and f.reasons = '{}' and (s->'reasons' ?| array['asked_before', 'in_question'] or s->>'result' = 'check' and (s->>'waiting')::boolean) then return 'alone'; end if;
   v_state := case s->>'result' when 'joins' then 'joined' when 'check' then 'check' else 'alone' end;
   -- nobody is asked about a reference that cannot be sold: it stands alone and keeps its reasons, until it can be
   if v_state = 'check' then
@@ -40,11 +40,11 @@ begin
     update cat_fold_members x set fold_id = v_fold, state = 'joined', suggested = '{}', reasons = '{}', decided_at = now()
      where x.model_id in (select jsonb_array_elements_text(s->'with')) and x.fold_id is null;
   end if;
-  insert into cat_fold_members(model_id, brand_key, rule_key, fold_id, state, suggested, reasons)
-    values (p_model, ops_brand_key(r->>'brand'), s->>'key', v_fold, v_state,
+  insert into cat_fold_members(model_id, brand_key, rule_key, read_as, fold_id, state, suggested, reasons)
+    values (p_model, ops_brand_key(r->>'brand'), s->>'key', r->>'read_as', v_fold, v_state,
             case when s->>'result' = 'check' then array(select jsonb_array_elements_text(s->'with')) else '{}' end,
             case when s->>'result' = 'check' then array(select jsonb_array_elements_text(s->'reasons')) else '{}' end)
-  on conflict (model_id) do update set brand_key = excluded.brand_key, rule_key = excluded.rule_key, fold_id = excluded.fold_id, state = excluded.state,
+  on conflict (model_id) do update set brand_key = excluded.brand_key, rule_key = excluded.rule_key, read_as = excluded.read_as, fold_id = excluded.fold_id, state = excluded.state,
     suggested = excluded.suggested, reasons = excluded.reasons, decided_at = now();
   return v_state;
 end $function$;

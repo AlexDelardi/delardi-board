@@ -13,7 +13,7 @@ drop function if exists public.cat_fold_assign(text);
 drop function if exists public.cat_fold_fresh(text);
 drop function if exists public.cat_fold_tidy();
 drop function if exists public.cat_fold_suggest(jsonb);
-drop function if exists public.cat_fold_key_now(text);
+drop function if exists public.cat_fold_row_key(jsonb);
 drop function if exists public.cat_fold_row(text);
 drop function if exists public.cat_fold_key(text, text, text, text, text[], text);
 drop table if exists public.cat_fold_log;

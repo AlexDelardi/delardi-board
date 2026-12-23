@@ -21,12 +21,15 @@ begin
   assert pg_temp.k('Stephen Webster', 'WZ9001-YG-WG-WD', 'ring') <> pg_temp.k('Stephen Webster', 'WZ9001-YG-WD', 'ring'), 'webster: two golds apart from one';
   assert pg_temp.k('Stephen Webster', 'WZ9001-RG-WG-WD', 'ring') <> pg_temp.k('Stephen Webster', 'WZ9001-WG-WD', 'ring'), 'webster: rose and white too';
   assert pg_temp.k('Palmiero', 'AZ9001B', 'ring') = pg_temp.k('Palmiero', 'AZ9001R', 'ring'), 'palmiero: gold';
+  assert pg_temp.k('Palmiero', 'AZ9001BR', 'ring') = pg_temp.k('Palmiero', 'AZ9001B', 'ring') and pg_temp.k('Palmiero', '9001BRM', 'ring') = pg_temp.k('Palmiero', '9001R', 'ring'), 'palmiero: two golds; a number without letters';
+  assert pg_temp.k('Palmiero', 'AZ9001B/1', 'ring') <> pg_temp.k('Palmiero', 'AZ9001B', 'ring'), 'palmiero: the number after the slash is another stone';
   assert pg_temp.k('Leo Pizzo', '99001B1', 'necklace') = pg_temp.k('Leo Pizzo', '99001D1', 'necklace'), 'pizzo: gold';
   assert pg_temp.k('Leo Pizzo', '99001B1', 'necklace') <> pg_temp.k('Leo Pizzo', '99001BZ*1', 'necklace'), 'pizzo: sapphires apart';
   assert pg_temp.k('Leo Pizzo', '99001B2', 'necklace') <> pg_temp.k('Leo Pizzo', '99001B3', 'necklace'), 'pizzo: two and three rows apart';
   assert pg_temp.k('Chimento', '1A99001B12130', 'ring') = pg_temp.k('Chimento', '1A99001B15140', 'ring'), 'chimento: gold and ring size';
   assert pg_temp.k('Chimento', '1A99001B12130', 'ring') <> pg_temp.k('Chimento', '1A99001ZZ6120', 'ring', '{}'), 'chimento: plain apart';
-  assert pg_temp.k('Chimento', '1B99001B12170', 'bracelet') <> pg_temp.k('Chimento', '1B99001B12190', 'bracelet'), 'chimento: another length apart';
+  assert pg_temp.k('Chimento', '1B99001B12170', 'bracelet') = pg_temp.k('Chimento', '1B99001B15190', 'bracelet') and pg_temp.k('Chimento', '1B99001B12170', 'bracelet') = pg_temp.k('Chimento', '1B99001B15', 'bracelet'), 'chimento: the length, given or not';
+  assert pg_temp.k('Chimento', '1A99001BB5', 'ring') <> pg_temp.k('Chimento', '1A99001GG5', 'ring') and pg_temp.k('Chimento', '1A99001B11', 'ring') <> pg_temp.k('Chimento', '1A99001BB1', 'ring'), 'chimento: other stones, another setting';
   -- the type is part of the key
   assert pg_temp.k('Palmiero', 'AZ9001B', 'ring') <> pg_temp.k('Palmiero', 'AZ9001B', 'necklace'), 'a ring and a necklace never share a key';
   -- Dinh Van: the name, never sure

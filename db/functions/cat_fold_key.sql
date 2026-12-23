@@ -35,20 +35,19 @@ begin
      where t not in ('WG', 'YG', 'RG', 'XX', 'XXX', 'GM');
     no := no || coalesce('-' || v_rest, '');
     k := no || case when (select count(distinct t) from unnest(string_to_array(m[2], '-')) t where t in ('WG', 'YG', 'RG')) > 1 then '|two golds' else '' end;
-  when 'palmiero' then                              -- AZ9001R: design, gold (B, R, G; GB and RB two golds), size M
-    m := regexp_match(a, '^([A-Z]+[0-9]+)(GB|RB|B|R|G)M?(/[0-9])?$');
+  when 'palmiero' then                              -- AZ9001R: design, gold (B, R, G; GB, RB and BR two golds), size M, /1 other stones
+    m := regexp_match(a, '^([A-Z]*[0-9]+)(GB|RB|BR|B|R|G)M?(/[0-9])?$');
     if m is null then return null; end if;
-    no := m[1]; k := no;
+    no := m[1] || coalesce(m[3], ''); k := no;
   when 'leopizzo' then                              -- 99001D1: design, gold (B, C, D; BG two golds), rows; BZ* sapphires
     m := regexp_match(a, '^([0-9]+)(BZ\*|BG|B|C|D)(M|[0-9])?$');
     if m is null then return null; end if;
     no := m[1] || coalesce('/' || m[3], '') || case when m[2] = 'BZ*' then ' sapphire' else '' end;
     k := no || case when m[2] = 'BG' then '|two golds' else '' end;
-  when 'chimento' then                              -- 1B99001B12170: design, stones (ZZ plain), gold, length
-    m := regexp_match(a, '^(1[A-Z][A-Z0-9]{5})(..)(.)(...)$');
+  when 'chimento' then                              -- 1B99001B12170: design, stones (B1, BB, ZZ plain…), gold, length; the brand's own lists leave the length out
+    m := regexp_match(a, '^(1[A-Z][A-Z0-9]{5})(..).(...)?$');
     if m is null then return null; end if;
-    no := m[1] || case when m[2] = 'ZZ' then ' plain' else '' end;
-    k := no || case when substr(no, 2, 1) in ('G', 'B') then '|' || m[4] else '' end;
+    no := m[1] || m[2]; k := no;
   when 'dinhvan' then                               -- the number does not tell the design: the name does, and never alone
     if p_name is null then return null; end if;
     no := a; v_sure := false;

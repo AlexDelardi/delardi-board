@@ -19,6 +19,7 @@ create table if not exists public.cat_fold_members (
   model_id   text primary key references public.cat_models(model_id) on update cascade on delete cascade,
   brand_key  text not null,
   rule_key   text,                                     -- what the brand's rule read; two references with one key look like one design
+  read_as    text,                                     -- what the rule read (cat_fold_row); when it changes, the reference is judged anew
   fold_id    bigint references public.cat_folds(fold_id) on delete restrict,
   state      text not null check (state in ('alone', 'joined', 'check', 'apart')),
   suggested  text[] not null default '{}',             -- check: the references it may belong with
@@ -57,7 +58,7 @@ grant all on sequence public.cat_folds_fold_id_seq, public.cat_fold_log_id_seq t
 
 -- include: db/functions/cat_fold_key.sql
 -- include: db/functions/cat_fold_row.sql
--- include: db/functions/cat_fold_key_now.sql
+-- include: db/functions/cat_fold_row_key.sql
 -- include: db/functions/cat_fold_suggest.sql
 -- include: db/functions/cat_fold_tidy.sql
 -- include: db/functions/cat_fold_fresh.sql

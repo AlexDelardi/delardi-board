@@ -488,9 +488,9 @@ step makes the level and the rule. New objects only: nothing that exists changes
 - `cat_fold_assign` records it for one reference, `cat_fold_fill` for all. **A person's answer (`cat_fold_decide`: join,
   apart, undo) is never overwritten by them.** A sold-out reference is
   never a question: it stands alone with its reasons and is asked about when it can be sold again. `cat_fold_fresh` (run by
-  both) reads a reference again whose type, name or stones were corrected. `undo` gives the rows back as they were and
+  both) reads a reference again whose type, name, stones or gold were corrected (`read_as`). `undo` gives the rows back as they were and
   judges again what the rule had added since. When two sizes of one reference are merged (`cat_merge_sizes`), a person's
-  answer moves to the one that stays (`cat_fold_carry`, a trigger).
+  answer moves to the one that stays (`cat_fold_carry`, a trigger) and is in the log there.
 
 Tests: `db/tests/cat_t8_fold_key.sql`, `db/tests/cat_t9_fold_decide.sql`. Undo:
 `db/rollback/cat_fold_01_level_rollback.sql`. Go-live: this step, the drift check and its record, then
