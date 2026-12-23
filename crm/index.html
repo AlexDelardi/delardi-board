@@ -1584,6 +1584,11 @@ const RU = {
   "Save": "Сохранить",
   "Saving…": "Сохраняем…",
   "Saved.": "Сохранено.",
+  "Saved: {id}.": "Сохранено: {id}.",
+  "It was already saved.": "Уже было сохранено.",
+  "Not saved for {id}: {why}": "Не сохранено для {id}: {why}",
+  "the client's page was closed first.": "страницу клиента закрыли раньше.",
+  "No answer for {id}: it may or may not be saved. Check the client's page.": "Нет ответа по {id}: возможно, сохранено, возможно, нет. Проверьте страницу клиента.",
   "This record was merged into {id}.": "Эта запись объединена с {id}.",
   "Open {id}": "Открыть {id}",
   "Questionnaire": "Анкета",
@@ -1889,6 +1894,20 @@ function toast(msg) {
   clearTimeout(toast._t);
   toast._t = setTimeout(() => t.classList.remove("show"), 2600);
 }
+function toastStay(msg) {
+  let host = $("#toast-stay");
+  if (!host) {
+    host = el("div", { id: "toast-stay", class: "toast show", role: "alert",
+      style: "top: calc(var(--top-h, 0px) + 12px); bottom: auto; padding: 0 0 0 16px; pointer-events: auto; width: max-content" });
+    document.body.appendChild(host);
+  }
+  const line = el("div", { style: "display: flex; align-items: center; justify-content: space-between; gap: 8px" }, [
+    el("p", { style: "margin: 10px 0", text: msg }),
+    el("button", { type: "button", "aria-label": tr("Close"), text: "×",
+      style: "flex: none; width: 44px; height: 44px; border: 0; background: none; color: inherit; font-size: 22px; cursor: pointer",
+      onclick: () => { line.remove(); if (!host.children.length) host.remove(); } })]);
+  host.appendChild(line);
+}
 function store(key, val) {
   try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); }
   catch (e) { return null; }
@@ -1968,11 +1987,15 @@ async function loadList() {
   renderScoreboard();
 }
 async function refreshBehind() {
+  const session = S.session;
+  if (S.locked) return;
   try {
     const [ref, stats] = await Promise.all([call("reference"), call("stats")]);
+    if (S.locked || S.session !== session) return;
     S.ref = ref; S.stats = stats;
     renderScoreboard(); renderProgress();
   } catch (e) { }
+  if (S.locked || S.session !== session) return;
   if (S.view === "insights") loadInsights(); else S.ins = null;
   if (S.view === "cockpit") loadCockpit(); else S.ck = null;
   loadList();
@@ -2315,25 +2338,45 @@ async function openCard(id, how) {
   if (mode === "push") pushOverlay("card", url);
   else if (mode === "replace" && location.hash !== "#" + id) { try { history.replaceState(history.state, "", url); } catch (e) { } }
   S.cardId = id; S.card = null; S.cardError = null; S.edit = null; S.formError = null; S.purBrand = "";
+  const visit = newVisit();
   renderDrawer();
   window.scrollTo(0, 0);
   try {
-    const data = await call("client", { id });
-    if (S.cardId !== id) return;
-    S.card = data;
+    await readCard();
+    if (S.visit !== visit) return;
     addRecent(id);
   } catch (e) {
-    if (S.cardId !== id) return;
-    S.cardError = e.message;
+    if (S.visit !== visit) return;
+    if (!S.card) S.cardError = e.message;
   }
   renderDrawer();
   if (S.cardY && S.cardY.id === id && S.cardY.y > 0) window.scrollTo(0, S.cardY.y);
   S.cardY = null;
 }
+Object.assign(S, { visit: 0, cardSeq: 0, cardStale: false, unsure: null });
+function newVisit() { S.busy = false; S.cardStale = false; S.unsure = null; return ++S.visit; }
+let cardAsk = 0;
+async function readCard() {
+  const id = S.cardId, visit = S.visit, n = ++cardAsk;
+  const data = whole(await call("client", { id }));
+  if (S.locked || S.visit !== visit || S.cardId !== id || S.busy || n < S.cardSeq) return false;
+  S.cardSeq = n; S.card = data; S.cardError = null;
+  if (!S.edit) S.unsure = null;
+  return true;
+}
+async function refreshCard() {
+  if (S.busy) { S.cardStale = true; return; }
+  try { if (await readCard() && !S.edit) renderDrawer(); } catch (e) { }
+}
+function whole(data, part = "client") {
+  if (!data || !data[part]) throw new Error(tr("No connection. Check the Wi-Fi or mobile data and try again."));
+  return data;
+}
 function closeCard(fromHistory, then) {
   if (!S.cardId) { if (then) then(); return; }
   const closedId = S.cardId;
   S.cardId = null; S.card = null; S.cardError = null; S.edit = null; S.formError = null;
+  newVisit();
   const d = $("#drawer");
   d.classList.remove("open"); d.setAttribute("aria-hidden", "true");
   d.innerHTML = "";
@@ -2371,28 +2414,65 @@ function mappedValue(field, raw) {
 const recordClosed = (c) => c.record_state === "merged" || c.record_state === "deleted" || c.record_state === "to_delete";
 const editable = (c) => canEdit() && !recordClosed(c);
 
+const FORMLESS = ["contact_remove", "date_remove", "missed_status", "telegram_reject", "telegram_link"];
+const lostAnswer = (e) => !e.status || e.status >= 500;
+const notSaved = (id, e) => (lostAnswer(e) && !e.unsent ? tr("No answer for {id}: it may or may not be saved. Check the client's page.", { id })
+  : tr("Not saved for {id}: {why}", { id, why: e.message }));
 async function act(action, payload, okMsg) {
-  if (S.busy) return;
-  S.busy = true; S.formError = null;
+  if (S.busy || !S.cardId) return;
+  const id = S.cardId, visit = S.visit, session = S.session;
+  const edit = FORMLESS.includes(action) || payload.state === "open" ? null : S.edit;
+  const open = () => !!edit && S.visit === visit && S.edit === edit && !edit.dropped;
+  const twice = SAVED_ALREADY[action], had = S.unsure || savedIds(S.card);
+  let data = null, err = null, msg = okMsg || tr("Saved.");
+  S.busy = true;
+  if (edit || !S.edit) S.formError = null;
   renderDrawer();
   try {
-    const data = await call(action, { id: S.cardId, ...payload });
-    S.card = data;
-    const newId = data.client && data.client.client_id !== S.cardId ? data.client.client_id : null;
-    if (newId) S.cardId = newId;
-    const fixUrl = () => { if (newId) { try { history.replaceState(history.state, "", baseUrl() + "#" + newId); } catch (e) { } } };
-    if (S.edit) popOverlay("edit", fixUrl); else fixUrl();
-    S.edit = null;
-    toast(okMsg || tr("Saved."));
-    refreshBehind();
-  } catch (e) {
-    S.formError = e.message;
+    if (twice && S.unsure) {
+      const now = whole(await call("client", { id }));
+      if (S.locked || S.session !== session) return;
+      if (twice(now, payload, had)) { data = now; msg = tr("It was already saved."); }
+      else if (!open()) throw Object.assign(new Error(tr("the client's page was closed first.")), { unsent: true });
+    }
+    if (!data) data = whole(await call(action, { id, ...payload }));
+  } catch (e) { err = e; }
+  if (S.locked || S.session !== session) return;
+  if (S.visit !== visit) {
+    if (err) toastStay(notSaved(id, err));
+    else { toast(action === "merge" ? msg : tr("Saved: {id}.", { id })); refreshBehind(); }
+    if (S.cardId && [id, payload.keep, payload.drop].includes(S.cardId)) refreshCard();
+    return;
   }
   S.busy = false;
+  if (err) {
+    if (twice && lostAnswer(err) && !err.unsent) S.unsure = had;
+    if (open() || (action === "set_state" && !S.edit && S.cardTab === "cleanup")) S.formError = err.message;
+    else toastStay(notSaved(id, err));
+  } else {
+    S.card = data; S.cardSeq = ++cardAsk; S.unsure = null;
+    const newId = data.client.client_id !== id ? data.client.client_id : null;
+    if (newId) S.cardId = newId;
+    const fixUrl = () => { if (newId) { try { history.replaceState(history.state, "", baseUrl() + "#" + newId); } catch (e) { } } };
+    if (open()) { popOverlay("edit", fixUrl); S.edit = null; } else fixUrl();
+    toast(msg);
+    refreshBehind();
+  }
   renderDrawer();
   const h = $("#drawer-title");
   if (h && !S.edit) h.focus({ preventScroll: true });
+  if (S.cardStale) { S.cardStale = false; refreshCard(); }
 }
+const savedIds = (d) => ({ notes: ((d && d.events) || []).map((e) => e.id), contacts: ((d && d.contacts) || []).map((x) => x.id) });
+const savedText = (v, max) => String(v || "").trim().slice(0, max);
+const isMe = (name) => !blank(name) && [S.session && S.session.name, S.ref && S.ref.my_rep].includes(name);
+const SAVED_ALREADY = {
+  add_note: (d, p, had) => (d.events || []).some((e) => e.action === "note" && !had.notes.includes(e.id) && isMe(e.actor)
+    && savedText(e.note) === savedText(p.note, 1000)),
+  contact_add: (d, p, had) => (d.contacts || []).some((x) => !had.contacts.includes(x.id) && isMe(x.logged_by)
+    && String(x.contacted_on).slice(0, 10) === p.on && x.channel === p.channel && (p.by === "me" ? isMe(x.by) : x.by === p.by)
+    && savedText(x.note) === savedText(p.note, 500)),
+};
 const EDIT_TAB = { field: "cleanup", park: "cleanup", delete: "cleanup", merge: "cleanup", lookup: "cleanup",
   owner: "overview", contact: "overview", note: "history" };
 function startEdit(edit) {
@@ -2676,12 +2756,19 @@ function lookupForm(c, e) {
     oninput: (ev) => { e.ref = ev.target.value.toUpperCase().trim(); } });
   return el("form", { class: "editor", onsubmit: async (ev) => {
     ev.preventDefault();
-    S.formError = null;
+    const ref = e.ref, visit = S.visit;
+    if (e.looking === ref) return;
+    e.looking = ref; S.formError = null;
+    let r = null, err = null;
     try {
-      const r = await call("peek", { id: e.ref });
+      r = whole(await call("peek", { id: ref }), "record");
       if (r.record.client_id === c.client_id) throw new Error(tr("Choose two different records."));
-      S.edit = { kind: "merge", other: r.record.client_id, peek: r.record, keep: "", reason: "", looked: true };
-    } catch (err) { S.formError = err.message; }
+    } catch (x) { err = x; }
+    if (S.locked || S.visit !== visit || S.edit !== e || e.looking !== ref) return;
+    e.looking = null;
+    if (e.ref !== ref) return;
+    if (err) S.formError = err.message;
+    else S.edit = { kind: "merge", other: r.record.client_id, peek: r.record, keep: "", reason: "", looked: true };
     renderDrawer();
   } }, [
     el("label", { for: "lookup-ref", class: "lbl", text: tr("Reference of the other record") }), input,
@@ -2965,7 +3052,8 @@ function renderDrawer() {
   ]);
   const body = el("div", { class: "drawer-body" + (S.busy ? " busy" : ""), id: "card-panel", role: data ? "tabpanel" : null });
   let foot = null;
-  if (S.cardError) body.appendChild(el("p", { class: "err-box", text: S.cardError }));
+  if (S.cardError) body.append(el("p", { class: "err-box", text: S.cardError }),
+    el("div", { class: "actions", style: "justify-content: center" }, [el("button", { class: "btn", type: "button", onclick: () => openCard(S.cardId, "replace"), text: tr("Try again") })]));
   else if (!data) body.appendChild(el("div", { class: "drawer-loading", text: tr("Loading the record…") }));
   else {
     const t = S.cardTab;
@@ -3022,8 +3110,11 @@ document.addEventListener("keydown", (e) => {
 function renderGate() { if (S.locked) kitHubGate(TOOL_ID); }
 function lockDown() {
   ++listSeq; S.loading = false;
+  ++insSeq; S.insLoading = false;
+  const stay = $("#toast-stay");
+  if (stay) stay.remove();
   if (S.add) closeAddClient(true);
-  if (S.exp) closeExport(true);
+  if (S.exp) { S.exp.busy = false; closeExport(true); }
   S.session = null;
   store(SESSION_KEY, "");
   pref(IDLE_KEY, null);
@@ -5876,9 +5967,11 @@ function holdBack(closing) {
   histHere.len = history.length;
   if (asking) return true;
   backAsking = true;
+  const form = S.edit;
   kitUnsavedAsk(LANG).then((ok) => {
     backAsking = false;
     if (!ok || S.locked) return;
+    if (edit && S.edit !== form) return;
     forgetTyping(edit, add);
     if (!typed) { history.back(); return; }
     try { history.replaceState(went.state, "", went.href); } catch (e) { return; }
@@ -6086,9 +6179,11 @@ function renderRecentDrop() {
   ]));
 }
 async function loadRecent() {
-  if (!S.session || !S.recent.length) { S.recentRows = []; renderQuick(); return; }
+  const session = S.session;
+  if (!session || !S.recent.length) { S.recentRows = []; renderQuick(); return; }
   try {
     const r = await call("clients", { ids: S.recent, status: "all", limit: 8, sort: "id" });
+    if (S.session !== session) return;
     const by = {};
     for (const x of r.rows || []) by[x.client_id] = x;
     S.recentRows = S.recent.map((id) => by[id]).filter(Boolean);
@@ -6190,7 +6285,7 @@ const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "client", lang: () 
   before: () => { forgetTyping(true, true); return true; },
   keep: () => (S.cardId ? { id: S.cardId, tab: S.cardTab, y: Math.round(window.scrollY) } : null) });
 function catalogueLink(l) {
-  if (!l.cat_model_id) return null;
+  if (!l.cat_model_id || typeof kitHubAllowed !== "function" || !kitHubAllowed("catalogue")) return null;
   const href = "../catalogue/#/model/" + encodeURIComponent(l.cat_model_id) + (l.cat_variant_id ? "?v=" + encodeURIComponent(l.cat_variant_id) : "");
   return xtLink(el("a", { class: "cat-link", href, title: tr("Open in the catalogue"),
     "aria-label": tr("Open in the catalogue") + ": " + (l.article || l.cat_model_id), text: tr("Catalogue") }));
@@ -6421,10 +6516,7 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
 async function quietRefresh() {
   if (S.locked || !S.session) return;
   refreshBehind();
-  if (S.cardId && !S.edit && !S.busy) {
-    const id = S.cardId;
-    try { const data = await call("client", { id }); if (S.cardId === id && !S.edit) { S.card = data; renderDrawer(); } } catch (e) { }
-  }
+  if (S.cardId && !S.edit && !S.busy) refreshCard();
 }
 
 Object.assign(S, { offline: false });
@@ -8699,6 +8791,7 @@ async function runExport() {
     const base = S.exp.params ? { ...S.exp.params } : listParams();
     delete base.limit; delete base.offset;
     const data = await call("export", { ...base, kind: S.exp.kind, phones: S.exp.phones });
+    if (!S.exp) return;
     const cols = EXPORT_COLS().filter((c) => (S.exp.phones ? true : !c.phone));
     const rows = (data.rows || []).map((r) => cols.map((c) => c.get(r)));
     const scope = S.exp.title || describeFilters().replace(/^·\s*/, "");
@@ -8711,6 +8804,7 @@ async function runExport() {
     S.exp.busy = false;
     closeExport(false, () => toast(tr("Saved: {name}", { name: filename })));
   } catch (e) {
+    if (!S.exp) return;
     S.exp.busy = false;
     S.exp.err = e && e.message ? e.message : tr("The file could not be made.");
     renderExport();

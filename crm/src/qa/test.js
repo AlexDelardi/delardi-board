@@ -1,13 +1,13 @@
 // Checks for the CRM against a stand-in for crm-api and crm-cockpit (qa/mock.js). Run from crm/src after a build:
 //   python3 build.py && node qa/test.js            everything, with one count at the end
-//   node qa/test.js list client                    one part or several: lock, list, add, export, phone, unsaved, client, overview, links, seen
+//   node qa/test.js list client                    one part or several: lock, list, add, export, phone, unsaved, client, overview, links, seen, answers
 //   ONLY="unsaved phone" node qa/test.js           only the groups whose name holds these words
 // Each part's checks are in their own file, qa/<part>.js; what they share is in qa/lib.js. No part needs another, so
 // several can run at the same time.
 const { chromium } = require("playwright");
 const { check, counts, results } = require("./lib");
 
-const PARTS = ["lock", "list", "add", "export", "phone", "unsaved", "client", "overview", "links", "seen"];
+const PARTS = ["lock", "list", "add", "export", "phone", "unsaved", "client", "overview", "links", "seen", "answers"];
 const asked = process.argv.slice(2);
 const unknown = asked.filter((s) => !PARTS.includes(s));
 if (unknown.length) { console.error("no such part: " + unknown.join(", ") + " (there are: " + PARTS.join(", ") + ")"); process.exit(2); }

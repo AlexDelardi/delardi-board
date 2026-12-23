@@ -192,10 +192,7 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
 async function quietRefresh() {
   if (S.locked || !S.session) return;
   refreshBehind();
-  if (S.cardId && !S.edit && !S.busy) {
-    const id = S.cardId;
-    try { const data = await call("client", { id }); if (S.cardId === id && !S.edit) { S.card = data; renderDrawer(); } } catch (e) { /* the banner says why */ }
-  }
+  if (S.cardId && !S.edit && !S.busy) refreshCard();          // app.js: an answer older than a save is dropped there
 }
 
 // No connection: the page says so, rather than passing old figures off as

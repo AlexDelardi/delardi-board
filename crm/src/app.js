@@ -161,6 +161,11 @@ const RU = {
   "Save": "Сохранить",
   "Saving…": "Сохраняем…",
   "Saved.": "Сохранено.",
+  "Saved: {id}.": "Сохранено: {id}.",
+  "It was already saved.": "Уже было сохранено.",
+  "Not saved for {id}: {why}": "Не сохранено для {id}: {why}",
+  "the client's page was closed first.": "страницу клиента закрыли раньше.",
+  "No answer for {id}: it may or may not be saved. Check the client's page.": "Нет ответа по {id}: возможно, сохранено, возможно, нет. Проверьте страницу клиента.",
   "This record was merged into {id}.": "Эта запись объединена с {id}.",
   "Open {id}": "Открыть {id}",
   // identity
@@ -486,6 +491,22 @@ function toast(msg) {
   clearTimeout(toast._t);
   toast._t = setTimeout(() => t.classList.remove("show"), 2600);
 }
+// What was refused or failed, said where no form is there to say it: it stays until it is closed (or the page locks).
+// More than one stand under each other, each with its own ×. Under the bar, so that a form's buttons stay free.
+function toastStay(msg) {
+  let host = $("#toast-stay");
+  if (!host) {
+    host = el("div", { id: "toast-stay", class: "toast show", role: "alert",
+      style: "top: calc(var(--top-h, 0px) + 12px); bottom: auto; padding: 0 0 0 16px; pointer-events: auto; width: max-content" });
+    document.body.appendChild(host);
+  }
+  const line = el("div", { style: "display: flex; align-items: center; justify-content: space-between; gap: 8px" }, [
+    el("p", { style: "margin: 10px 0", text: msg }),
+    el("button", { type: "button", "aria-label": tr("Close"), text: "×",
+      style: "flex: none; width: 44px; height: 44px; border: 0; background: none; color: inherit; font-size: 22px; cursor: pointer",
+      onclick: () => { line.remove(); if (!host.children.length) host.remove(); } })]);
+  host.appendChild(line);
+}
 function store(key, val) {
   try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); }
   catch (e) { return null; }
@@ -571,11 +592,15 @@ async function loadList() {
 }
 // After a write: the counts and the list move, quietly, behind the open card.
 async function refreshBehind() {
+  const session = S.session;
+  if (S.locked) return;
   try {
     const [ref, stats] = await Promise.all([call("reference"), call("stats")]);
+    if (S.locked || S.session !== session) return;   // locked meanwhile: these answers belong to the session that left
     S.ref = ref; S.stats = stats;
     renderScoreboard(); renderProgress();
   } catch (e) { /* the list reload below reports trouble */ }
+  if (S.locked || S.session !== session) return;
   if (S.view === "insights") loadInsights(); else S.ins = null;
   if (S.view === "cockpit") loadCockpit(); else S.ck = null;
   loadList();
@@ -960,27 +985,54 @@ async function openCard(id, how) {
   if (mode === "push") pushOverlay("card", url);
   else if (mode === "replace" && location.hash !== "#" + id) { try { history.replaceState(history.state, "", url); } catch (e) { /* ignore */ } }
   S.cardId = id; S.card = null; S.cardError = null; S.edit = null; S.formError = null; S.purBrand = "";
+  const visit = newVisit();
   renderDrawer();
   window.scrollTo(0, 0);                            // a page opens at its top
   try {
-    const data = await call("client", { id });
-    if (S.cardId !== id) return;
-    S.card = data;
+    await readCard();
+    if (S.visit !== visit) return;
     addRecent(id);
   } catch (e) {
-    if (S.cardId !== id) return;
-    S.cardError = e.message;
+    if (S.visit !== visit) return;
+    if (!S.card) S.cardError = e.message;
   }
   renderDrawer();
   // the page comes back where it was left for another tool's page (openFromHash)
   if (S.cardY && S.cardY.id === id && S.cardY.y > 0) window.scrollTo(0, S.cardY.y);
   S.cardY = null;
 }
+// Each opening of a client's page has its number (S.visit): an answer that belongs to an earlier one is never drawn,
+// and a save still under way for the client that was left switches nothing off on the next page.
+Object.assign(S, { visit: 0, cardSeq: 0, cardStale: false, unsure: null });
+function newVisit() { S.busy = false; S.cardStale = false; S.unsure = null; return ++S.visit; }
+// The open client, read again. Reads are numbered as they are asked, and S.cardSeq is the number of what is on screen (a
+// save's answer takes the next one): a read asked before that is older, and is dropped, as is one that lands during a
+// save. True when what it brought was taken.
+let cardAsk = 0;
+async function readCard() {
+  const id = S.cardId, visit = S.visit, n = ++cardAsk;
+  const data = whole(await call("client", { id }));
+  if (S.locked || S.visit !== visit || S.cardId !== id || S.busy || n < S.cardSeq) return false;
+  S.cardSeq = n; S.card = data; S.cardError = null;
+  if (!S.edit) S.unsure = null;
+  return true;
+}
+// The same behind the page as it stands: drawn at once, or, with a form open, when the form closes. During a save it waits.
+async function refreshCard() {
+  if (S.busy) { S.cardStale = true; return; }
+  try { if (await readCard() && !S.edit) renderDrawer(); } catch (e) { /* the banner says why */ }
+}
+// An answer about a client that broke off on its way is no answer.
+function whole(data, part = "client") {
+  if (!data || !data[part]) throw new Error(tr("No connection. Check the Wi-Fi or mobile data and try again."));
+  return data;
+}
 // then: runs once the history has stepped back over the page (a view chosen while the page was open).
 function closeCard(fromHistory, then) {
   if (!S.cardId) { if (then) then(); return; }
   const closedId = S.cardId;
   S.cardId = null; S.card = null; S.cardError = null; S.edit = null; S.formError = null;
+  newVisit();
   const d = $("#drawer");
   d.classList.remove("open"); d.setAttribute("aria-hidden", "true");
   d.innerHTML = "";
@@ -1025,30 +1077,74 @@ const recordClosed = (c) => c.record_state === "merged" || c.record_state === "d
 const editable = (c) => canEdit() && !recordClosed(c);
 
 /* ---- writes: one at a time, the card redraws from the server's answer ---- */
+// Writes that no form on the page belongs to: a form open beside them stays as it is.
+const FORMLESS = ["contact_remove", "date_remove", "missed_status", "telegram_reject", "telegram_link"];
+// No answer, or the server failed on the way: it may have been saved all the same.
+const lostAnswer = (e) => !e.status || e.status >= 500;
+const notSaved = (id, e) => (lostAnswer(e) && !e.unsent ? tr("No answer for {id}: it may or may not be saved. Check the client's page.", { id })
+  : tr("Not saved for {id}: {why}", { id, why: e.message }));
 async function act(action, payload, okMsg) {
-  if (S.busy) return;
-  S.busy = true; S.formError = null;
+  if (S.busy || !S.cardId) return;
+  const id = S.cardId, visit = S.visit, session = S.session;
+  const edit = FORMLESS.includes(action) || payload.state === "open" ? null : S.edit;
+  const open = () => !!edit && S.visit === visit && S.edit === edit && !edit.dropped;      // its form is still there
+  const twice = SAVED_ALREADY[action], had = S.unsure || savedIds(S.card);
+  let data = null, err = null, msg = okMsg || tr("Saved.");
+  S.busy = true;
+  if (edit || !S.edit) S.formError = null;           // the message of a form open beside it stays too
   renderDrawer();
   try {
-    const data = await call(action, { id: S.cardId, ...payload });
-    S.card = data;
-    // After a merge the card is the kept record: its address changes once the
-    // form's history step is gone.
-    const newId = data.client && data.client.client_id !== S.cardId ? data.client.client_id : null;
-    if (newId) S.cardId = newId;
-    const fixUrl = () => { if (newId) { try { history.replaceState(history.state, "", baseUrl() + "#" + newId); } catch (e) { /* ignore */ } } };
-    if (S.edit) popOverlay("edit", fixUrl); else fixUrl();
-    S.edit = null;
-    toast(okMsg || tr("Saved."));
-    refreshBehind();
-  } catch (e) {
-    S.formError = e.message;
+    // the save before this one had no answer: look first whether it is there after all
+    if (twice && S.unsure) {
+      const now = whole(await call("client", { id }));
+      if (S.locked || S.session !== session) return;
+      if (twice(now, payload, had)) { data = now; msg = tr("It was already saved."); }
+      else if (!open()) throw Object.assign(new Error(tr("the client's page was closed first.")), { unsent: true });
+    }
+    if (!data) data = whole(await call(action, { id, ...payload }));
+  } catch (e) { err = e; }
+  if (S.locked || S.session !== session) return;     // locked meanwhile: nothing of the client comes back
+  // The client was left meanwhile: the page the person is on stays as it is, and a line says what became of the save.
+  if (S.visit !== visit) {
+    if (err) toastStay(notSaved(id, err));
+    else { toast(action === "merge" ? msg : tr("Saved: {id}.", { id })); refreshBehind(); }
+    if (S.cardId && [id, payload.keep, payload.drop].includes(S.cardId)) refreshCard();    // its page is open again
+    return;
   }
   S.busy = false;
+  if (err) {
+    if (twice && lostAnswer(err) && !err.unsent) S.unsure = had;
+    // in its form; Restore on Details, beside its button; anything else in a line that stays
+    if (open() || (action === "set_state" && !S.edit && S.cardTab === "cleanup")) S.formError = err.message;
+    else toastStay(notSaved(id, err));
+  } else {
+    S.card = data; S.cardSeq = ++cardAsk; S.unsure = null;
+    // After a merge the card is the kept record: its address changes once the
+    // form's history step is gone.
+    const newId = data.client.client_id !== id ? data.client.client_id : null;
+    if (newId) S.cardId = newId;
+    const fixUrl = () => { if (newId) { try { history.replaceState(history.state, "", baseUrl() + "#" + newId); } catch (e) { /* ignore */ } } };
+    if (open()) { popOverlay("edit", fixUrl); S.edit = null; } else fixUrl();
+    toast(msg);
+    refreshBehind();
+  }
   renderDrawer();
   const h = $("#drawer-title");
   if (h && !S.edit) h.focus({ preventScroll: true });
+  if (S.cardStale) { S.cardStale = false; refreshCard(); }
 }
+// Is it on the record after all? Only what was not there before the first try (had), with the same words, by the person
+// signed in; a contact also of the same day, kind and hand. An older identical one is never taken for it.
+const savedIds = (d) => ({ notes: ((d && d.events) || []).map((e) => e.id), contacts: ((d && d.contacts) || []).map((x) => x.id) });
+const savedText = (v, max) => String(v || "").trim().slice(0, max);
+const isMe = (name) => !blank(name) && [S.session && S.session.name, S.ref && S.ref.my_rep].includes(name);
+const SAVED_ALREADY = {
+  add_note: (d, p, had) => (d.events || []).some((e) => e.action === "note" && !had.notes.includes(e.id) && isMe(e.actor)
+    && savedText(e.note) === savedText(p.note, 1000)),
+  contact_add: (d, p, had) => (d.contacts || []).some((x) => !had.contacts.includes(x.id) && isMe(x.logged_by)
+    && String(x.contacted_on).slice(0, 10) === p.on && x.channel === p.channel && (p.by === "me" ? isMe(x.by) : x.by === p.by)
+    && savedText(x.note) === savedText(p.note, 500)),
+};
 // Which card tab each form lives on.
 const EDIT_TAB = { field: "cleanup", park: "cleanup", delete: "cleanup", merge: "cleanup", lookup: "cleanup",
   owner: "overview", contact: "overview", note: "history" };
@@ -1360,12 +1456,20 @@ function lookupForm(c, e) {
     oninput: (ev) => { e.ref = ev.target.value.toUpperCase().trim(); } });
   return el("form", { class: "editor", onsubmit: async (ev) => {
     ev.preventDefault();
-    S.formError = null;
+    const ref = e.ref, visit = S.visit;
+    if (e.looking === ref) return;                   // a second Enter while it is looked up
+    e.looking = ref; S.formError = null;
+    let r = null, err = null;
     try {
-      const r = await call("peek", { id: e.ref });
+      r = whole(await call("peek", { id: ref }), "record");
       if (r.record.client_id === c.client_id) throw new Error(tr("Choose two different records."));
-      S.edit = { kind: "merge", other: r.record.client_id, peek: r.record, keep: "", reason: "", looked: true };
-    } catch (err) { S.formError = err.message; }
+    } catch (x) { err = x; }
+    // cancelled, another client open, or another reference asked for: this answer is for nobody
+    if (S.locked || S.visit !== visit || S.edit !== e || e.looking !== ref) return;
+    e.looking = null;
+    if (e.ref !== ref) return;                       // typed on meanwhile: the next Look up asks for that one
+    if (err) S.formError = err.message;
+    else S.edit = { kind: "merge", other: r.record.client_id, peek: r.record, keep: "", reason: "", looked: true };
     renderDrawer();
   } }, [
     el("label", { for: "lookup-ref", class: "lbl", text: tr("Reference of the other record") }), input,
@@ -1660,7 +1764,8 @@ function renderDrawer() {
   ]);
   const body = el("div", { class: "drawer-body" + (S.busy ? " busy" : ""), id: "card-panel", role: data ? "tabpanel" : null });
   let foot = null;
-  if (S.cardError) body.appendChild(el("p", { class: "err-box", text: S.cardError }));
+  if (S.cardError) body.append(el("p", { class: "err-box", text: S.cardError }),
+    el("div", { class: "actions", style: "justify-content: center" }, [el("button", { class: "btn", type: "button", onclick: () => openCard(S.cardId, "replace"), text: tr("Try again") })]));
   else if (!data) body.appendChild(el("div", { class: "drawer-loading", text: tr("Loading the record…") }));
   else {
     const t = S.cardTab;
@@ -1722,8 +1827,11 @@ document.addEventListener("keydown", (e) => {
 function renderGate() { if (S.locked) kitHubGate(TOOL_ID); }
 function lockDown() {
   ++listSeq; S.loading = false; // invalidate reads issued before this lock
+  ++insSeq; S.insLoading = false;
+  const stay = $("#toast-stay");
+  if (stay) stay.remove();
   if (S.add) closeAddClient(true);
-  if (S.exp) closeExport(true);
+  if (S.exp) { S.exp.busy = false; closeExport(true); }      // a file being made is not saved after it (export.js)
   S.session = null;
   store(SESSION_KEY, "");
   pref(IDLE_KEY, null);
