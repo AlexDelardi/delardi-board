@@ -19,6 +19,7 @@ python3 build.py        # writes ../index.html
 | `list.js` | the start screen, the tiles, the list and its cards |
 | `filters.js` | the filter panel, on the kit's panel controller (`openPanel` in `floor.js`): 560 px from the right, the whole screen on a phone; sort is in it |
 | `model.js` | the design page: photo gallery (v6), "In transit" with the pieces on their way (v8), colour switch, crucial facts, advisor block, specifications with TBC and marks, description, matching pieces, the owner's data block (part 3), the "new" mark |
+| `folds.js` | one card per design (v24): the card's line and price, the version buttons on the design page, opening a sister |
 | `floor.js` | client view, the panels (`openPanel`, over `kitLayer`), report an error (a typed report asks before it is lost), the owner's review of reports (`#/reports`), the 15-minute idle lock on iPads and phones, the no-connection screen, the back button closing panels (part 4) |
 | `selection.js` | the selection: pick buttons, the page, the printed sheet, the message, the link |
 | `sheet.js` | the panel behind "Share as PDF": who it is for, prices or not, share, save, print |
@@ -67,6 +68,13 @@ Held pieces (API v23 — 22 Dec 2026): a design whose only pieces are damaged, r
 - **In client view it is "On request" / «По запросу», never the reason** (a sold-out design, colour or selection line that a client opens says the same: `stateShown` in `app.js`). The page does not ask for the reasons there (`held_reasons`, in `call`), drops them from what it keeps when client view comes on (`dropReasons`, `heldBoxes` in `floor.js`), and asks for them again when it goes off (`heldReasons`; until they come the word is "Held" / «Не в продаже»). What leaves for the client says "On request" too, whoever makes it: the PDF, the printed sheet and the copied message (`sheetMark` in `selection.js`).
 - **The filter** has one more choice for staff, "Held (damaged, reserved, booked out)" / «Не в продаже (повреждено, в резерве, выдано)» (`avail=held`), offered when there is something behind it. Sold out lists only what is really gone. In client view the choice is not offered; an address that names it reads "On request".
 - **With an older service** (no `capabilities.held_reasons`) the page says today's words, never sends the question, and ignores `avail=held`.
+
+One card per design (API v24 — 24 Dec 2026): references that differ only in gold, carat or strap colour stand on one card, when the database's switch is on (`capabilities.folds`). Off, or with an older service, nothing is asked and every screen is as before.
+- **The card** opens the version that can be had (in stock first, then the lowest price) among those the filters let through. Its line says what there is ("0.10 to 2.00 ct, 2 golds"), its price is "from" the lowest of the versions in the same state. Staff read the design's number on it, or the reference when they searched.
+- **The design page** has a row for each thing the versions differ in; nine values or more are a list. A version keeps its own reference, address, price, stock and photos. A sold-out version is not offered, unless it is the one that is open. A button that would also change the gold, or opens a version that is not in stock, says so.
+- **Collection, style and setting** are taken from a sister when a version has none, with a dotted line for staff (`borrow`); never the carat.
+- **Who bought it** shows this version first, "All versions" beside it.
+- **In client view** no reference and no reason stands on a button, and the service leaves out what is sold out (`offered`).
 
 The house look (guideline v4 — 22 Dec 2026): the page carries `class="v4"` and takes the whole of `ui/kit.css` (`build.py` puts it at the top of `css/base.css`); the Catalogue's own files hold only what the kit does not have, in the kit's variables.
 - **The bar** holds the wordmark, the name, the person, Lock and the menu. Selection (with its count), Show to a client and Hide amounts are in the menu under "With a client" (`menuSwitches` in `app.js`). Client view is also one tap above the grid (`clientViewButton` in `floor.js`) and on the selection. There is one client bar and no second line under it.
@@ -160,6 +168,12 @@ A design can be marked orderable in the database (`cat_models.to_order`, `cat_va
 - **Hidden designs** (2 Dec 2026, still v19): a design the to-order rows created, then taken off order, that never had a piece (`cat_models.hidden`) is not in the Catalogue: not in any list or count of either filter version, not in search or Sold out, not in the start screen's tiles; its model page answers 404 ("That model is not in the catalogue."). It stays in the database and comes back when marked to order again or when a piece arrives.
 - **Price filter and price sorts** (filter version 1, 2 Dec 2026, still v19) read `cat_models.list_price_min_uzs` / `list_price_max_uzs`: the order prices of a design that can only be ordered, the piece prices otherwise. A design to order is found and sorted by its order price, as in filter version 2.
 - **Page:** the Stock filter and its chips read All, In stock, In transit, To order, Sold out (URL `avail=order`). A card is "To order" when the design is marked and has nothing in stock or in transit; it shows the order price, or "Price on request", behind the same eye button as other prices. A marked colour with pieces keeps its usual view and adds the line "Can also be ordered" (with its sizes to order when set). Since 2 Dec 2026 the line shows on any colour with pieces (in stock or in transit) when some colour of the design is marked, and names the marked colours (with their sizes) when another colour than the one shown can be ordered.
+
+### v24 — one card per design (24 Dec 2026)
+
+Needs migration `20270106_cat_fold_02_page.sql`: run it before this version is deployed. Then the switch (see the migration's section in `db/migrations/README.md`).
+- `reference`: `capabilities.folds`. `list`, `facets` and `model` take `folds: true`; `list` and `facets` by filter also `offered: true`.
+- A row, the model and its related designs carry `fold: {fold_id, design_no, versions}`; the model page also `borrow` and `fold_buyers` (`fold_buyers_count` without client access).
 
 ### v23 — held pieces (22 Dec 2026)
 
