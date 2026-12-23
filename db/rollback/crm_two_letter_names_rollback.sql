@@ -1,4 +1,4 @@
--- Rollback of 20270103_crm_two_letter_names: crm_client_add gets its text of before back, byte for byte (a name of
+-- Rollback of 20270103_crm_01_two_letter_names: crm_client_add gets its text of before back, byte for byte (a name of
 -- three characters at least). No record, sale or right changes: a client added meanwhile with a two-letter name stays.
 -- FIRST revert the pages of 6.4: they let «Ян» through, and the function of before refuses it when the sale is posted
 -- (nothing is posted then; the sale comes back with "Write the client's name."). A suspended sale that holds such a

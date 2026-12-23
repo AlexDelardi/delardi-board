@@ -454,7 +454,7 @@ module.exports = async (run, browser) => {
         check(L + "review: buttons at least 44 px", (await smallButtons(page)).length === 0, (await smallButtons(page)).join(", "));
         check(L + "review: no stray null or undefined", !stray(await appText(page)), await appText(page));
         check(L + "review: every line's list price, discount and net are on screen", await page.$$eval("#review-lines tbody tr", (rs) => rs.every((r) => {
-          const tds = [...r.querySelectorAll("td")], rr = r.getBoundingClientRect();
+          const tds = [...r.querySelectorAll("th, td")], rr = r.getBoundingClientRect();
           return tds.length === 4 && tds.every((d) => { const b = d.getBoundingClientRect(); return b.width > 0 && b.right <= window.innerWidth + 1 && b.top >= rr.top - 1 && b.bottom <= rr.bottom + 1; }); })));
         check(L + "review: the lines do not overlap one another", await page.$$eval("#review-lines tbody tr", (rs) => rs.every((r, i) => i === 0 || r.getBoundingClientRect().top >= rs[i - 1].getBoundingClientRect().bottom - 1)));
         if ((w === 1280 && lang === "en") || (w === 390 && lang === "ru")) await gshot(page, `review-${w}-${lang}`);

@@ -36,7 +36,7 @@ Object.assign(RU, {
   "Price": "Цена",
   "Discount": "Скидка",
   "List price": "Цена по прайсу",
-  "Summary": "Итог",
+  "Summary": "Состав продажи",
   "Pieces": "Изделия",
   "Remove {s}": "Убрать {s}",
   "Same % for all lines": "Одинаковый % для всех строк",

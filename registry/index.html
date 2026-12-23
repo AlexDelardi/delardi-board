@@ -368,32 +368,40 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 
-.sale-head { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 12px; padding: 20px 24px 0; }
-.sale-head .title { margin: 0; flex: 1 1 auto; color: var(--navy); }
-.sale-head .aside { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+#screen-sale .frame { container-type: normal; }
+#sale-body > .oc-band, #sale-body > .oc-notice { margin: 0 0 16px; }
+.sale-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.resumed { flex: 1 1 100%; margin: 0; padding: 8px 12px; font-size: 13px; background: var(--card); color: var(--navy); }
 
-.search { position: relative; padding: 16px 24px 8px; }
-.search input { width: 100%; min-height: 52px; font-size: 16px; padding: 0 16px 0 44px; background: var(--white); border-color: var(--navy); }
-.search .glass { position: absolute; left: 40px; top: 34px; width: 18px; height: 18px; color: var(--slate); pointer-events: none; }
-.search .hint { font-size: 13px; color: var(--slate); margin: 4px 0 0; }
+.sale-find { position: relative; display: flex; align-items: flex-end; gap: 12px; }
+.sale-find .search { flex: 1 1 auto; min-width: 0; }
+.sale-find .field-stack { flex: 0 0 220px; min-width: 0; }
+.sale-find .field-stack select { width: 100%; }
+.q-box { position: relative; display: block; }
+.q-box input { font-size: 16px; padding-left: 40px; text-overflow: ellipsis; }
+.q-box .glass { position: absolute; left: 12px; top: 13px; width: 18px; height: 18px; color: var(--slate); pointer-events: none; }
 .sugg {
-  position: absolute; left: 24px; right: 24px; top: calc(100% - 8px); z-index: 30;
-  background: var(--white); border: 1px solid var(--mist); border-top: 2px solid var(--navy);
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30;
+  background: var(--white); border: 1px solid var(--sky); border-top: 2px solid var(--navy);
   padding: 0; max-height: min(480px, 70vh); overflow-y: auto;
 }
 .sugg .sg-note { padding: 10px 16px; border-top: 1px solid var(--mist); font-size: 13px; color: var(--slate); }
 .sg-head, .sg {
-  display: grid; grid-template-columns: minmax(0, 1fr) 190px 130px; gap: 16px; align-items: center;
+  display: grid; grid-template-columns: minmax(0, 1fr) 150px 120px; gap: 12px; align-items: center;
   width: 100%; padding: 12px 16px;
 }
-.sg-head { padding: 10px 16px; background: var(--card); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); }
-.sg-head .r, .lines-head .r { text-align: right; }
-.sg .sg-st { min-width: 0; }
-.sg-st .tag { white-space: normal; line-height: 1.3; padding: 4px 8px; max-width: 100%; overflow-wrap: anywhere; }
+.sg-head { padding: 10px 16px; background: var(--mist); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--navy-deep); }
+.sg-head .r { text-align: right; }
 .sg { text-align: left; border: 0; border-top: 1px solid var(--mist); border-left: 3px solid transparent; background: none; font: inherit; color: inherit; min-height: 56px; }
 button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-color: var(--navy); }
+.sg .sg-st { min-width: 0; font-size: 13px; }
 .sg .sg-n { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .sg .sg-tx { display: flex; flex-direction: column; min-width: 0; }
+.state { display: inline-flex; align-items: center; gap: 6px; color: var(--slate); overflow-wrap: anywhere; }
+.state.held { color: var(--navy-deep); }
+.state.bad { color: var(--alert); }
+.state-ic { flex: none; width: 20px; height: 20px; }
+.state-ic svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .thumb { flex: none; width: 48px; height: 48px; border: 1px solid var(--mist); background: #fff; display: block; overflow: hidden; }
 .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .thumb.none { background: var(--card); }
@@ -403,115 +411,133 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .sg.off { cursor: default; }
 .sg.off .sg-t, .sg.off .sg-p { color: var(--slate); }
 
-.lines-head {
-  display: grid; align-items: end; gap: 16px; margin: 8px 24px 0; padding: 0 0 8px; border-bottom: 1px solid var(--mist);
-  grid-template-columns: minmax(0, 1fr) 160px 100px 150px var(--tap);
-  font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate);
-}
-@media (min-width: 901px) {
-  .l-cell > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-}
-.lines { list-style: none; margin: 0; padding: 4px 24px 8px; }
-.lines .empty { padding: 32px 12px; text-align: center; color: var(--slate); font-size: 15px; }
+.lines { list-style: none; margin: 8px 0 0; padding: 0; }
+.lines > .empty { padding: 48px 12px; text-align: center; color: var(--slate); }
+.lines > .empty p { margin: 0; }
+.lines > .empty .h2 { margin: 0 0 4px; }
 .lines > .line {
-  display: grid; align-items: center; gap: 4px 16px; padding: 16px 0; border-top: 1px solid var(--mist);
-  grid-template-columns: minmax(0, 1fr) 160px 100px 150px var(--tap);
-  grid-template-areas: "info price disc net x";
+  display: grid; gap: 8px 12px; padding: 16px 0; border-top: 1px solid var(--mist);
+  grid-template-columns: 48px minmax(0, 1fr) auto var(--tap);
+  grid-template-areas: "thumb info net x" ". ctl list .";
 }
 .lines > .line:first-child { border-top: 0; }
-.l-info { grid-area: info; min-width: 0; display: flex; align-items: center; gap: 12px; }
-.l-info .thumb { width: 56px; height: 56px; }
-.l-tx { min-width: 0; }
-.l-title { font: normal 17px/1.35 var(--serif); color: var(--navy); overflow-wrap: anywhere; }
-.l-title .dot { color: var(--slate); font-weight: 400; margin: 0 4px; }
-.l-spec { font-size: 13px; color: var(--slate); margin-top: 4px; overflow-wrap: anywhere; }
-.l-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; font-size: 13px; color: var(--slate); }
-.l-serial { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
-.l-seller-box { display: inline-flex; align-items: center; gap: 8px; }
-.l-seller-box select { width: auto; min-height: var(--tap); font-size: 13px; }
-.l-price { grid-area: price; }
-.l-disc { grid-area: disc; }
-.l-cell { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.l-cell > span { font: 700 12px/1.4 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: var(--slate); }
-.l-cell input { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
-.l-cell .was { font-size: 12px; color: var(--slate); text-align: right; white-space: nowrap; }
-.l-price-v { display: flex; align-items: center; justify-content: flex-end; min-height: var(--tap); font-size: 17px; color: var(--navy-deep); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.l-price-v.no-price { color: var(--slate); font-size: 13px; }
-.reason-box { flex: 1 1 100%; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto 1fr; gap: 4px 16px; }
-.reason-box[hidden] { display: none; }
-.reason-box .lbl { margin: 0; }
-.reason-box textarea { grid-area: 1 / 2 / 3 / 3; width: 100%; min-height: 64px; font: inherit; font-size: 15px; resize: vertical; }
-.reason-box .hint { font-size: 13px; color: var(--slate); margin: 0; }
-#screen-sale > .over40 { margin: 0 24px 12px; }
-.foot .why { font-size: 13px; color: var(--slate); flex: 1 1 100%; text-align: right; }
-.foot .why:empty { display: none; }
-.pct { position: relative; }
-.pct input { padding-right: 28px; }
-.pct::after { content: "%"; position: absolute; right: 12px; bottom: 12px; color: var(--slate); font-size: 15px; pointer-events: none; }
-.l-net { grid-area: net; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 17px; font-weight: 700; color: var(--navy-deep); }
-.l-net .eq { color: var(--slate); font-weight: 400; margin-right: 4px; }
-.l-x { grid-area: x; }
-.l-x { font-size: 19px; line-height: 1; color: var(--slate); padding: 0; }
+.lines .thumb { grid-area: thumb; }
+.l-info { grid-area: info; min-width: 0; }
+.l-title { font: normal 17px/1.35 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
+.l-meta, .l-spec { font-size: 13px; line-height: 1.45; color: var(--slate); overflow-wrap: anywhere; }
+.l-serial { font-variant-numeric: tabular-nums; }
+.l-spec:empty { display: none; }
+.l-net { grid-area: net; text-align: right; white-space: nowrap; font-size: 15px; line-height: 23px; color: var(--navy-deep); font-variant-numeric: tabular-nums; }
+.l-net.no-price { color: var(--slate); }
+.l-list { grid-area: list; align-self: end; text-align: right; white-space: nowrap; color: var(--slate); }
+.l-list[hidden] { display: none; }
+.l-list s { display: block; min-height: 34px; }
+.l-ctl { grid-area: ctl; min-width: 0; display: flex; align-items: flex-end; gap: 8px 12px; }
+.l-ctl .lbl { margin: 0 0 4px; }
+.l-seller { flex: 0 1 200px; min-width: 0; }
+.l-pct { flex: 0 0 88px; }
+.pct { position: relative; display: block; }
+.pct input { width: 100%; padding-right: 28px; text-align: right; font-variant-numeric: tabular-nums; }
+.pct::after { content: "%"; position: absolute; right: 12px; bottom: 11px; color: var(--slate); font-size: 15px; pointer-events: none; }
+.l-x { grid-area: x; align-self: start; margin-top: -10px; font-size: 19px; line-height: 1; color: var(--slate); padding: 0; }
 .l-x:hover { color: var(--alert); }
-.lines-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; padding: 0 24px 12px; gap: 8px; }
+.lines-tools { display: flex; justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--mist); }
+
+.sale-asks > :not([hidden]) { margin: 12px 0 0; }
+.sale-asks .over40 { padding: 8px 12px; font-size: 13px; line-height: 1.45; }
+.reason-box[hidden] { display: none; }
+.reason-box textarea { display: block; min-height: 64px; }
+.reason-box .hint { font-size: 13px; line-height: 1.45; color: var(--slate); margin: 4px 0 0; }
+#screen-sale .why { margin: 0; font-size: 13px; line-height: 1.45; color: var(--slate); }
+#screen-sale .why:empty { display: none; }
 #set-total-box .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--slate); margin: 12px 0 4px; }
 #set-total-box .field input { font-size: 20px; text-align: right; font-variant-numeric: tabular-nums; min-height: var(--tap); }
 #set-total-box .hint { font-size: 13px; color: var(--slate); margin: 8px 0 0; line-height: 1.45; }
 #set-total-box .field-err { font-size: 13px; color: var(--alert); margin: 4px 0 0; }
 
-.foot {
-  position: sticky; bottom: 0; z-index: 20;
-  display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px;
-  padding: 16px 24px; border-top: 1px solid var(--mist); background: var(--white);
-}
-.client-slot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.client-slot .lbl { margin: 0; }
+.client-slot { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.client-slot > .lbl { margin: 0; }
+.client-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.client-acts .btn { padding: 0 12px; }
+.client-chip { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.client-chip + .client-acts { margin-left: 32px; gap: 0; }
+.client-chip + .client-acts .btn { padding: 0 8px; }
+.client-ic { flex: none; width: 28px; height: 28px; color: var(--navy); }
+.client-ic svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.3; }
+.client-who { min-width: 0; }
+.client-who .item, .client-who .cid, .client-who .hint { display: block; }
+.client-who .cid { color: var(--slate); font: 13px/1.45 var(--sans); }
+.no-crm { font-size: 13px; color: var(--slate); padding: 4px 12px; border: 1px dashed var(--slate); }
+.new-client-hint { margin: 0; font-size: 13px; line-height: 1.45; color: var(--slate); }
 
-.client-chip { display: inline-flex; align-items: baseline; gap: 4px; padding: 0 4px; font-size: 15px; max-width: 100%; overflow-wrap: anywhere; }
-.client-chip .cid { color: var(--slate); font: 13px/1.45 var(--sans); }
-.no-crm { font-size: 13px; color: var(--slate); padding: 4px 12px; border: 1px dashed var(--mist); }
-.client-chip.new-client { border: 1px dashed var(--mist); padding: 4px 8px; }
-.new-client-hint { flex: 1 1 100%; margin: 0; font-size: 13px; color: var(--slate); }
-.resumed { margin: 12px 24px 0; padding: 8px 12px; font-size: 13px; background: var(--card); color: var(--navy); }
+.sale-side > .h2 { margin: 0 0 8px; padding-bottom: 8px; }
+.sale-side > .client-slot + .h2 { margin-top: 16px; }
+.sale-side > .h2 { border-bottom: 1px solid var(--mist); }
+.sale-sums { margin: 0; }
+.sale-sums > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
+.sale-sums dt { display: flex; align-items: center; color: var(--slate); }
+.sale-sums dd { margin: 0; color: var(--navy-deep); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sale-sums .btn { margin: -8px 0; padding: 0 12px; }
+.foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px 16px; background: var(--white); }
+.foot #to-pay { flex: 1 1 160px; max-width: 280px; }
+.sale-total { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; min-width: 0; }
+.sale-total .h2 { margin: 0; }
+.sale-total .keynum { white-space: nowrap; }
+.sale-total .keynum small { font: 13px/1.45 var(--sans); color: var(--slate); }
 
-@media (max-width: 900px) {
-  .lines-head { display: none; }
-  .sg-head, .sg { grid-template-columns: minmax(0, 1fr) 130px 120px; gap: 12px; }
-  .lines > .line {
-    grid-template-columns: minmax(0, 1fr) 92px minmax(120px, auto) var(--tap);
-    grid-template-areas: "info info info x" "price disc net net";
-    gap: 8px 12px;
-  }
-  .l-net { align-self: end; padding-bottom: 12px; }
+@media (min-width: 900px) {
+  .sale-cols { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
+  .sale-side { position: sticky; top: min(calc(var(--kit-pin-h, 140px) + 16px), calc(100vh - var(--side-h, 0px) - 16px)); }
+  #screen-sale { margin-top: -8px; }
+  .sale-head { margin-bottom: 12px; }
+  .foot { position: sticky; bottom: 0; margin: 12px 0 -20px; padding-bottom: 20px; }
+  .sale-total, .foot .why { flex: 1 1 100%; }
+  .sale-total { padding-top: 12px; border-top: 1px solid var(--mist); }
 }
-@media (max-width: 720px) {
-  .search, .lines, .foot, .lines-tools { padding-left: 16px; padding-right: 16px; }
-  .lines-head { margin-left: 16px; margin-right: 16px; }
-  .sugg { left: 16px; right: 16px; }
-  .search .glass { left: 32px; }
-  .sale-head { padding: 16px 16px 0; }
+@media (min-width: 900px) and (max-width: 1279px), (max-width: 720px) {
   .sg-head, .sg { grid-template-columns: minmax(0, 1fr) auto; }
   .sg-head span:nth-child(2) { display: none; }
-  .sg .sg-st { grid-column: 1; grid-row: 2; }
+  .sg .sg-st { grid-column: 1; grid-row: 2; padding-left: 60px; margin-top: -8px; }
   .sg .sg-p { grid-column: 2; grid-row: 1 / 3; }
 }
-@media (max-width: 599px) {
-  .foot { position: static; padding-top: 12px; }
-  .foot .client-slot { flex: 1 1 100%; }
-  .foot .total { flex: 1 1 100%; margin-left: 0; }
-  .foot #to-pay { flex: 1 1 100%; }
-  .reason-box { display: flex; flex-direction: column; gap: 6px; }
-  #screen-sale > .over40 { margin: 0 16px 12px; }
-  .foot .why { text-align: left; }
+@media (min-width: 900px) and (max-width: 1023px) {
+  .lines > .line { grid-template-areas: "thumb info net x" "ctl ctl list ."; }
+  .sale-find .field-stack { flex-basis: 160px; }
 }
-@media (max-width: 480px) {
-  .lines > .line { grid-template-columns: minmax(0, 1fr) 80px var(--tap); grid-template-areas: "info info x" "price disc disc" "net net net"; }
+@media (max-width: 899px) {
+  #screen-sale { margin-bottom: -120px; }
+  .foot { position: sticky; bottom: 0; z-index: 20; margin: 16px -24px 0; padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--mist); flex-wrap: nowrap; }
+  #screen-sale.typing .foot { position: static; }
+  .sale-total { flex: 1 1 auto; justify-content: flex-start; }
+  .foot #to-pay { flex: 0 0 auto; min-width: 180px; }
+  .sale-total .keynum { font-size: 26px; }
+  #sale-body > .why { margin: 12px 0 0; text-align: right; }
+  #screen-sale :is(.sale-cols, .sale-head) :is(button, input, select, textarea) { scroll-margin-bottom: 128px; }
+  body:has(#sale-foot) .toast { bottom: calc(128px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 720px) {
+  .foot { margin-left: -12px; margin-right: -12px; padding-left: 16px; padding-right: 16px; }
+}
+@media (max-width: 599px) {
+  .sale-find { flex-direction: column; align-items: stretch; gap: 8px; }
+  .sale-find .field-stack { flex: none; flex-direction: row; align-items: center; gap: 12px; }
+  .sale-find .field-stack select { flex: 1 1 auto; min-width: 0; }
+  .lines > .line { grid-template-columns: 48px minmax(0, 1fr) var(--tap); grid-template-areas: "thumb info x" ". net net" "ctl ctl ctl"; }
+  .l-net, .l-list { grid-area: net; text-align: left; }
+  .l-list { justify-self: end; align-self: start; }
+  .l-list .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .l-list s { min-height: 0; font-size: 13px; line-height: 23px; }
+  .l-seller { flex: 1 1 auto; }
+  .l-pct { flex-basis: 96px; }
+  .foot { flex-wrap: wrap; }
+  .sale-total { flex: 1 1 100%; }
+  .foot #to-pay { flex: 1 1 auto; max-width: none; }
+  #sale-body > .why { text-align: left; }
 }
 
-.pay-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
-.pay-main { padding: 24px; display: flex; flex-direction: column; gap: 16px; min-width: 0; border-right: 1px solid var(--mist); }
-.pay-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; }
-.pay-title .title { margin: 0; color: var(--navy); }
+.pay-layout, .rv-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.pay-main, .rv-main { display: flex; flex-direction: column; gap: 16px; }
+.frame.pay-main > .phead, .frame.rv-main > .h2:first-child, .frame.pay-side > .h2:first-child { margin-bottom: 0; }
 .pay-who { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; padding: 12px 16px; background: var(--card); }
 .pay-block { display: flex; flex-direction: column; gap: 8px; }
 .pay-rows { list-style: none; margin: 0; padding: 0; }
@@ -528,68 +554,74 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .card-menu { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px; border: 1px solid var(--mist); background: var(--white); }
 .cash-notice b { margin-right: 4px; }
 .pay-refs { display: flex; flex-wrap: wrap; gap: 16px 24px; }
-.fiscal { display: flex; flex-direction: column; gap: 4px; max-width: 320px; flex: 1 1 220px; }
+.fiscal { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; max-width: 320px; flex: 1 1 220px; }
 .fiscal .lbl { margin: 0; }
-.pay-side { background: var(--card); padding: 24px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.p-x { font-size: 19px; line-height: 1; color: var(--slate); padding: 0; }
+.p-x:hover { color: var(--alert); }
+
+.pay-side { display: flex; flex-direction: column; gap: 16px; }
 .ps-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 .ps-line, .ps-row { display: flex; justify-content: space-between; gap: 12px; }
 .ps-line > span:first-child, .ps-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .ps-line .money, .ps-row b { color: var(--navy-deep); font-variant-numeric: tabular-nums; text-align: right; }
+.ps-row b { min-width: 0; overflow-wrap: anywhere; }
 .ps-line .money { white-space: nowrap; }
 .ps-block { border-top: 1px solid var(--mist); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
-.ps-block .lbl { margin: 0; }
-.pay-side .keynum { font-size: 34px; color: var(--navy); white-space: nowrap; }
-.pay-side .keynum small { font: 13px/1.45 var(--sans); color: var(--slate); margin-left: 4px; }
-.ps-sum { display: flex; flex-direction: column; gap: 4px; }
+.ps-total { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; border-top: 1px solid var(--mist); padding-top: 16px; }
+.ps-total .h2 { margin: 0; }
+.ps-total .keynum { white-space: nowrap; }
+.ps-total .keynum small { font: 13px/1.45 var(--sans); color: var(--slate); margin-left: 4px; }
+.ps-sum { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .ps-ok { color: var(--navy); font-weight: 700; }
 .ps-ok.short { color: var(--slate); font-weight: 400; }
-.pay-side .why { font-size: 13px; color: var(--slate); margin-top: auto; min-height: 0; }
-.pay-side .btn.big { width: 100%; }
-.pay-side #back { width: 100%; }
-.p-x { font-size: 19px; line-height: 1; color: var(--slate); padding: 0; }
-.p-x:hover { color: var(--alert); }
+.pay-side .over40 { margin: 0; }
+.ps-acts { display: flex; flex-direction: column; gap: 12px; }
+.ps-acts .why { font-size: 13px; color: var(--slate); }
+.ps-acts .why:empty { display: none; }
+.ps-acts .btn { width: 100%; }
 
-.rv-note { padding: 0 24px; margin: 0 0 12px; }
-#screen-review > .tk-train-note { margin: 0 24px 12px; }
-.rv-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; border-top: 1px solid var(--mist); }
-.rv-main { padding: 16px 24px 24px; min-width: 0; display: flex; flex-direction: column; gap: 16px; border-right: 1px solid var(--mist); }
-.rv-lines { width: 100%; border-collapse: collapse; }
-.rv-lines th { font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); text-align: left; padding: 0 8px 8px 0; border-bottom: 1px solid var(--mist); }
-.rv-lines th.r, .rv-lines td.r { text-align: right; }
-.rv-lines td { padding: 12px 8px 12px 0; border-bottom: 1px solid var(--mist); vertical-align: top; font-variant-numeric: tabular-nums; }
-.rv-lines td:last-child, .rv-lines th:last-child { padding-right: 0; }
-.rv-t { font: normal 17px/1.35 var(--serif); color: var(--navy); overflow-wrap: anywhere; }
-.rv-s { font-size: 13px; color: var(--slate); overflow-wrap: anywhere; }
+.rv-note { margin: 0; }
+.rv-main > .tk-train-note { margin: 0; }
+.rv-main .tk-meta { padding: 0; }
+.rv-main div > .h2 { margin: 8px 0 0; }
+.rv-t { font: normal 17px/1.35 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
+.rv-s { font: 13px/1.45 var(--sans); color: var(--slate); overflow-wrap: anywhere; }
 .rv-pct.high { font-weight: 700; color: var(--navy-deep); }
 .rv-net { font-weight: 700; color: var(--navy-deep); white-space: nowrap; }
-.rv-main .tk-meta { padding: 0; }
+.rv-pair { display: inline-flex; flex-direction: column; }
+.rv-pair .k { font: 13px/1.45 var(--sans); color: var(--slate); }
+.rv-bad { color: var(--alert); }
+.rv-pays { gap: 0; font-size: 15px; }
+.rv-pays .ps-row { padding: 12px 0; border-bottom: 1px solid var(--mist); }
 #review-reason { grid-column: 1 / -1; }
 #review-reason dd { white-space: pre-wrap; overflow-wrap: anywhere; }
-.rv-side .over40 { margin: 0; }
-.rv-side #back, .rv-side #back-pay { width: 100%; }
-.rv-new-client { margin: 12px 0 0; }
+.rv-client { display: flex; align-items: flex-start; gap: 12px; }
+.rv-client dl, .rv-client dd { margin: 0; min-width: 0; }
+.rv-who { flex: none; color: var(--navy); line-height: 0; }
+.rv-new-client { margin: 0; }
+.rv-foot { display: none; }
 .on-file-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .on-file-list .btn { min-height: 44px; }
 
-@media (max-width: 900px) {
+@media (max-width: 899px) {
   .pay-layout, .rv-layout { grid-template-columns: minmax(0, 1fr); }
-  .pay-main, .rv-main { border-right: 0; }
+  .rv-stuck .ps-total, .rv-stuck .ps-acts { display: none; }
+  .rv-foot { position: sticky; bottom: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: auto -24px 0; padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--white); border-top: 1px solid var(--mist); }
+  .rv-foot .ps-total { flex: 1 1 auto; justify-content: flex-start; border: 0; padding: 0; }
+  .rv-foot .keynum { font-size: 26px; }
+  #app:has(.rv-foot) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+  main:has(.rv-foot) { flex: 1; display: flex; flex-direction: column; padding-bottom: 0; }
+  main > .screen:has(.rv-foot) { flex: 1; width: 100%; display: flex; flex-direction: column; }
+  .rv-stuck { margin-bottom: 16px; }
 }
 @media (max-width: 720px) {
-  .pay-main, .pay-side { padding: 16px; }
   .pay-row { grid-template-columns: 96px minmax(0, 1fr) var(--tap); }
+  .rv-foot { margin-left: -12px; margin-right: -12px; }
 }
 @media (max-width: 599px) {
-  .rv-note { padding: 0 16px; }
-  #screen-review > .tk-train-note { margin: 0 16px 12px; }
-  .rv-main { padding: 12px 16px 16px; }
-  .rv-lines thead { display: none; }
-  .rv-lines, .rv-lines tbody { display: block; }
-  .rv-lines tbody tr { height: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; padding: 12px 0; border-bottom: 1px solid var(--mist); }
-  .rv-lines td { border: 0; padding: 0; }
-  .rv-lines td.rv-piece { grid-column: 1 / -1; }
-  .rv-lines td.r { text-align: left; }
-  .rv-lines td.r::before { content: attr(data-label); display: block; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); }
+  .pay-layout, .rv-layout { gap: 12px; }
+  .rv-foot { padding-left: 16px; padding-right: 16px; }
+  .rv-foot .ps-total, .rv-foot .btn { flex: 1 1 100%; }
 }
 @media (max-width: 480px) {
   .pay-row { grid-template-columns: minmax(0, 1fr) var(--tap); }
@@ -597,43 +629,47 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
   .pay-add, .card-menu { grid-template-columns: minmax(0, 1fr); }
 }
 
-.outcome { padding: 12px 16px; border: 1px solid var(--mist); background: var(--white); color: var(--navy); display: flex; flex-direction: column; gap: 8px; }
-.outcome .lbl { margin: 0; }
-.outcome p { margin: 0; }
-.outcome .oc-main { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
-.outcome.sending { background: var(--card); }
-.outcome.unknown, .outcome.refused { border: 2px solid var(--alert); }
-.outcome.unknown .lbl, .outcome.refused .lbl, .outcome.unknown .oc-main b { color: var(--alert); }
-.outcome .oc-note { font-size: 13px; font-weight: 700; color: var(--navy-deep); }
-.oc-acts { display: flex; flex-direction: column; gap: 8px; }
-.oc-acts .btn { width: 100%; }
+#post-outcome.sending { margin: 0 0 16px; padding: 16px 20px; background: var(--card); border: 1px solid var(--mist); border-left: 2px solid var(--navy); color: var(--navy-deep); }
+#post-outcome.sending p { margin: 0; }
+#post-outcome.sending .err-h { margin-bottom: 8px; font: normal 21px/1.3 var(--serif); }
+#post-outcome:focus { outline: none; }
+#post-outcome .oc-still, #post-outcome .oc-next { color: var(--navy-deep); }
+#post-outcome .oc-note { font-size: 13px; font-weight: 700; color: var(--navy-deep); }
+.oc-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.err-panel .oc-acts { align-items: center; margin-top: 4px; }
 .oc-check p { margin: 0 0 4px; }
 .oc-cands { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
 .oc-cands a { color: var(--navy); font-weight: 700; display: inline-block; min-height: var(--tap); line-height: var(--tap); }
 .oc-verdict { font-size: 13px; font-weight: 700; color: var(--navy); }
 .oc-verdict.form-err { color: var(--alert); }
 .oc-no { white-space: nowrap; }
-.oc-band { display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--mist); }
-.oc-band .lbl { display: block; color: var(--alert); }
+.oc-band { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; padding: 16px 20px; border: 1px solid var(--mist); border-left: 2px solid var(--navy); }
+.oc-band[hidden] { display: none; }
+.sheet > .oc-band { margin: 16px 24px; }
+.oc-band .lbl { display: block; margin: 0; color: var(--navy); }
 .oc-band p { margin: 0; }
 .oc-band .oc-what { font-weight: 700; overflow-wrap: anywhere; }
-.oc-band .oc-acts { flex-direction: row; flex-wrap: wrap; }
-.oc-band .oc-acts .btn { width: auto; }
 .oc-case { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--mist); }
-.oc-notice { margin: 24px; }
-.oc-compare { margin: 0 24px 24px; display: flex; flex-direction: column; gap: 8px; }
+.oc-notice { margin: 0 0 16px; }
+.sheet > .oc-notice { margin: 24px; }
+.oc-compare { display: flex; flex-direction: column; gap: 8px; }
 .oc-compare p { margin: 0; }
-.oc-cmp { width: 100%; border-collapse: collapse; font-size: 13px; }
-.oc-cmp th, .oc-cmp td { text-align: left; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--mist); vertical-align: top; overflow-wrap: anywhere; }
-.oc-cmp thead th { font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); }
-.oc-cmp tr.diff th, .oc-cmp tr.diff td { color: var(--alert); font-weight: 700; }
+.oc-compare > .h2 { margin-bottom: 4px; }
+.oc-cmp td { overflow-wrap: anywhere; }
+.oc-cmp th[scope="row"] { overflow-wrap: break-word; }
+.oc-cmp tr.diff :is(th, td) { color: var(--alert); font-weight: 700; }
 .oc-reasons { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .oc-reasons .opt { display: flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 4px 12px; border: 1px solid var(--mist); cursor: pointer; }
 .oc-reasons .opt input { width: 20px; height: 20px; min-height: 20px; margin: 0; accent-color: var(--navy); }
+@media (max-width: 599px) {
+  #post-outcome.sending, .oc-band { padding: 12px 16px; }
+  .oc-acts .btn { flex: 1 1 100%; }
+}
 
-.receipt-wrap { max-width: 1040px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 340px; background: var(--white); border: 1px solid var(--mist); }
+.receipt-wrap { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
+.receipt-wrap > .frame { margin-top: 0; }
 .receipt-wrap > .loading { grid-column: 1 / -1; }
-.receipt-stage { background: var(--card); padding: 24px; display: flex; justify-content: center; align-items: flex-start; min-width: 0; }
+.receipt-stage { background: var(--card); padding: 24px; display: flex; justify-content: center; align-items: flex-start; }
 .receipt { width: 100%; max-width: 360px; margin: 0 auto; background: var(--white); color: var(--navy-deep); border: 1px solid var(--mist); overflow: hidden; }
 .receipt .rc-mast { background: var(--navy-deep); padding: 16px; display: flex; justify-content: center; }
 .receipt .rc-mast img { height: 18px; width: auto; display: block; }
@@ -657,7 +693,7 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 }
 .receipt .rc-pay { display: flex; justify-content: space-between; color: var(--slate); }
 .receipt .rc-mono { display: block; width: 26px; margin: 16px auto 0; opacity: .5; }
-.saved-panel { padding: 24px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.saved-panel { display: flex; flex-direction: column; gap: 16px; }
 .saved-panel .lbl { margin: 0; }
 .saved-panel .title { margin: 0; color: var(--navy); }
 .saved-panel .saved-line { margin: 0; }
@@ -671,124 +707,152 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 @media print { .rc-lang { display: none !important; } }
 .receipt-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; justify-content: flex-end; }
 
-@media (max-width: 900px) {
+@media (max-width: 899px) {
   .receipt-wrap { grid-template-columns: minmax(0, 1fr); }
   .saved-actions { margin-top: 0; }
 }
 @media (max-width: 720px) {
-  .saved-panel, .receipt-stage { padding: 16px; }
+  .receipt-stage { padding: 16px; }
 }
 
 @media print {
   .top, .training-band, .saved-panel, .receipt-actions, .toast { display: none !important; }
-  .receipt-wrap { display: block; border: 0; }
-  .receipt-stage { background: none; padding: 0; }
+  .receipt-wrap { display: block; max-width: none; }
+  .receipt-stage { background: none; padding: 0; border: 0; }
   #screen-ticket > :not(.tk-receipt) { display: none !important; }
   #screen-ticket { border: 0; }
   main { padding: 0; }
   .receipt { border: 0; }
 }
 
-.tk-pad { padding: 12px 24px; margin: 0; }
-.tk-filters { display: grid; grid-template-columns: 165px 165px repeat(3, minmax(0, 1fr)); gap: 12px; padding: 16px 24px 8px; align-items: end; }
-.tk-filters .tk-q { grid-column: 1 / -1; }
-.tk-filters .tk-q input { width: 100%; }
-.tk-filters select { width: 100%; }
+.tk-pad { padding: 12px 0; margin: 0; }
+#screen-tickets > .oc-band { margin: 0 0 16px; }
+
+.tk-filters { display: grid; grid-template-columns: 165px 165px repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.tk-filters .tk-q { grid-column: 1 / -1; min-width: 0; }
+.tk-filters :is(.tk-q input, select) { width: 100%; text-overflow: ellipsis; }
 .tk-date-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .tk-date-f span { font: 700 12px/1.4 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: var(--slate); }
 .tk-date-f input { width: 100%; }
-.tk-sum { display: block; padding: 12px 24px; font-size: 15px; border-bottom: 1px solid var(--mist); }
-.tk-list { table-layout: auto; }
-.tk-list th, .tk-list td { padding-left: 8px; padding-right: 8px; }
-.tk-list th:first-child, .tk-list td:first-child { padding-left: 24px; }
-.tk-list th { white-space: nowrap; }
-.tk-list th:last-child, .tk-list td:last-child { padding-right: 24px; }
-.tk-list tbody tr { cursor: pointer; }
-.tk-list td { color: var(--navy-deep); font-size: 14px; }
-a.tk-no { white-space: nowrap; color: var(--navy); font-weight: 700; text-decoration: none; font-variant-numeric: tabular-nums; }
-a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
-.tk-no2 { display: block; color: var(--slate); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tk-diff { display: inline-block; margin-top: 4px; }
-.tk-date, .tk-seller, .tk-src { color: var(--slate); }
-.tk-date span { white-space: nowrap; }
-@media (min-width: 901px) {
-  .tk-list td.tk-items, .tk-list td.tk-client, .tk-list td.tk-seller, .tk-no2 { overflow-wrap: anywhere; }
-  .tk-list thead th { padding-left: 8px; padding-right: 8px; }
-  .tk-list thead th:first-child { padding-left: 24px; }
-  .tk-list thead th:last-child { padding-right: 24px; }
-  .tk-diff { white-space: normal; line-height: 1.3; padding: 4px 8px; }
+@container kit-frame (min-width: 1200px) {
+  .tk-filters { grid-template-columns: minmax(0, 1fr) 165px 165px repeat(3, 200px); }
+  .tk-filters .tk-q { grid-column: auto; }
 }
-@media (min-width: 901px) and (max-width: 1100px) {
-  .tk-list :is(th, td) { padding-left: 6px; padding-right: 6px; }
-  .tk-list thead th { padding-left: 6px; padding-right: 6px; letter-spacing: .03em; }
-  .tk-list :is(th, td):first-child, .tk-list thead th:first-child { padding-left: 24px; }
-  .tk-list :is(th, td):last-child, .tk-list thead th:last-child { padding-right: 24px; }
-  .tk-list td:not(.tk-numcell) { font-size: 13px; }
-  .tk-list td.tk-seller { min-width: 84px; }
-  .tk-list .tag { letter-spacing: .03em; padding-left: 6px; padding-right: 6px; }
-}
-.tk-net { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tk-row.is-void .tk-net { text-decoration: line-through; color: var(--slate); }
-.tk-status { display: inline-flex; }
-.tk-pager { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 8px 24px 16px; }
 @media (max-width: 900px) {
   .tk-filters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .tk-filters > .tk-date-f { grid-column: span 3; }
   .tk-filters > select { grid-column: span 2; }
-  .tk-list thead { display: none; }
-  .tk-list, .tk-list tbody { display: block; }
-  .tk-list tbody tr { display: grid; height: auto; padding: 8px 16px; gap: 0 12px; border-bottom: 1px solid var(--mist);
-    grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "no no no net" "client client client st" "date src seller seller" "items items items items"; }
-  .tk-list td, .tk-list td:first-child, .tk-list td:last-child { padding: 0; border: 0; min-height: 0; }
-  .tk-diff, .tk-date, .tk-seller, .tk-src { white-space: nowrap; }
-  .tk-list td.tk-items, .tk-list td.tk-client { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tk-numcell { grid-area: no; } .tk-net { grid-area: net; } .tk-client { grid-area: client; } .tk-list td.tk-st { grid-area: st; justify-self: end; }
-  .tk-date { grid-area: date; } .tk-src { grid-area: src; } .tk-seller { grid-area: seller; } .tk-items { grid-area: items; }
-  .tk-date, .tk-src, .tk-seller, .tk-items { font-size: 13px; }
-}
-.ro-note { margin: 0 24px 8px; font-size: 13px; color: var(--slate); }
-.notice.era-reminder { margin: 8px 24px 12px; font-weight: 700; }
-.tl-lines { list-style: none; margin: 0; padding: 4px 24px; border-top: 1px solid var(--mist); }
-.tl-row { display: grid; grid-template-columns: minmax(0, 1fr) 160px 150px; gap: 4px 16px; align-items: center; padding: 16px 0; border-top: 1px solid var(--mist); }
-.tl-row:first-child { border-top: 0; }
-.tl-info { min-width: 0; }
-.tl-title { font: normal 17px/1.35 var(--serif); color: var(--navy); overflow-wrap: anywhere; }
-.tl-title .tag { margin-left: 8px; vertical-align: middle; }
-.tl-meta { margin-top: 4px; font-size: 13px; color: var(--slate); overflow-wrap: anywhere; }
-.tl-price, .tl-net { text-align: right; font-variant-numeric: tabular-nums; }
-.tl-price { color: var(--slate); }
-.tl-price small { font-size: 13px; color: var(--slate); }
-.tl-net { font-size: 17px; font-weight: 700; color: var(--navy-deep); }
-.tl-row.refund .tl-net { color: var(--navy); }
-.tl-foot { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; padding: 16px 24px; border-top: 1px solid var(--mist); }
-.tl-pays { flex: 1 1 260px; min-width: 0; }
-.tl-pays h5 { margin: 0 0 8px; font: 700 12px/1.4 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: var(--slate); }
-.tl-pay { display: flex; justify-content: space-between; gap: 12px; max-width: 360px; padding: 4px 0; font-size: 15px; color: var(--navy-deep); }
-.tk-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 24px 24px; }
-.void-form { margin: 0 24px 16px; padding: 12px 16px; border: 1px solid var(--alert); background: var(--white); display: flex; flex-direction: column; gap: 8px; }
-.void-form .lbl { margin: 0; }
-.void-form textarea { width: 100%; resize: vertical; }
-.tk-receipt { max-width: 560px; margin: 0 auto 24px; padding: 0 24px; }
-.tk-client-link { display: inline-flex; align-items: center; min-height: var(--tap); text-decoration: underline; text-underline-offset: 3px; color: var(--navy); }
-@media (max-width: 720px) {
-  .tk-filters, .tk-sum, .tl-lines, .tl-foot, .tk-actions { padding-left: 16px; padding-right: 16px; }
-  .tk-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .tk-filters > .tk-date-f, .tk-filters > select { grid-column: auto; }
-  .tl-row { grid-template-columns: minmax(0, 1fr) auto; } .tl-price { grid-column: 1; text-align: left; }
 }
 @media (max-width: 599px) {
-  .tk-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px 16px 8px; }
+  .tk-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tk-filters > .tk-date-f { grid-column: span 1; }
   .tk-filters > select { grid-column: 1 / -1; }
-  .tk-sum, .tk-pad { padding-left: 16px; padding-right: 16px; }
-  .tk-list tbody tr { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "no no net" "client client st" "date date date" "src seller seller" "items items items"; }
-  .tk-list td.tk-seller, .tk-list td.tk-client, .tk-list td.tk-items { overflow: hidden; text-overflow: ellipsis; }
-  .tk-list td.tk-items { white-space: normal; }
+}
+#screen-tickets .tk-train-note { margin: 12px 0 0; }
+.tk-asked { display: none; margin: 0; }
+.tk-sum { padding: 16px 0 12px; font-size: 15px; }
+
+.tk-list tbody tr { cursor: pointer; }
+.tbl.tk-list tr > :is(th, td) { padding-left: 8px; padding-right: 8px; }
+.tk-list thead th { white-space: nowrap; }
+.tk-list td { color: var(--navy-deep); font-size: 14px; }
+.tk-list :is(.tk-numcell, .tk-items, .tk-client, .tk-seller) { overflow-wrap: anywhere; }
+.tk-list tbody .tk-numcell { padding-top: 2px; padding-bottom: 2px; }
+a.tk-no { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); color: var(--navy); font: 700 15px/1.3 var(--sans); text-decoration: none; font-variant-numeric: tabular-nums; }
+.tk-list tbody .tk-numcell > * { word-break: break-all; }
+.tk-list tbody .tk-numcell > .short { white-space: nowrap; }
+a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
+a.tk-no:has(+ .tk-no2) { align-items: flex-end; }
+.tk-no2 { display: block; padding: 2px 0 12px; font-variant-numeric: tabular-nums; }
+.tk-list :is(td.tk-date, td.tk-seller, td.tk-src) { color: var(--slate); }
+.tk-date span { white-space: nowrap; }
+.tk-list :is(td.tk-items, td.tk-client) { min-width: 120px; }
+.tk-list td.tk-seller { min-width: 84px; }
+.tk-list td.tk-st { min-width: 104px; }
+.tk-tags, .tk-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.tk-tags .tag { white-space: normal; padding: 4px 8px; line-height: 1.2; }
+.tk-list td.tk-net { white-space: nowrap; }
+.tk-net .money { font-weight: 700; }
+.tk-row.is-void .tk-net .money { text-decoration: line-through; color: var(--slate); }
+@container kit-frame (min-width: 901px) and (max-width: 1100px) {
+  .tbl.tk-list tr > :is(th, td) { padding-left: 6px; padding-right: 6px; }
+  .tk-list thead th { letter-spacing: .04em; }
+  .tk-list td { font-size: 13px; }
+  .tk-list td.tk-net { font-size: 14px; }
+  .tk-tags .tag { letter-spacing: .03em; padding-left: 6px; padding-right: 6px; }
+}
+@container kit-frame (min-width: 1101px) { .tk-list td.tk-date { white-space: nowrap; } }
+@container kit-frame (max-width: 900px) {
+  .tbl.tk-list tbody tr { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px;
+    grid-template-areas: "no no no net" "date seller src st" "client client items items"; }
+  .tbl.tk-list tbody tr > :is(th, td) { min-width: 0; padding: 0; }
+  .tk-no2 { padding-bottom: 0; }
+  .tk-tags:has(.tag) { padding-top: 4px; }
+  .tbl.tk-list tbody th.tk-numcell { grid-area: no; } .tk-net { grid-area: net; } .tk-date { grid-area: date; } .tk-seller { grid-area: seller; }
+  .tk-src { grid-area: src; } .tk-st { grid-area: st; } .tk-client { grid-area: client; } .tk-items { grid-area: items; }
+  .tbl.tk-list td.tk-date { display: block; }
+  .tbl.tk-list td.tk-date::before { display: block; }
+  .tk-list td.tk-net { align-items: flex-end; font-size: 15px; }
+}
+@container kit-frame (max-width: 560px) {
+  .tbl.tk-list tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "no net" "date seller" "src st" "client client" "items items"; }
+}
+.tk-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; padding-top: 16px; }
+#tk-body:focus, #screen-ticket:focus { outline: none; }
+
+#screen-ticket .screen-head .title { min-width: 0; overflow-wrap: anywhere; }
+#screen-ticket > :is(.tk-train-note, .era-reminder) { margin: 0 0 16px; }
+.era-reminder { font-weight: 700; }
+@media (max-width: 599px) { #screen-ticket .tk-status { order: 1; flex-basis: 100%; } }
+.tk-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 900px) { .tk-two { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+.tl-lines { list-style: none; margin: 0; padding: 0; }
+.tl-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: baseline; padding: 16px 0; border-top: 1px solid var(--mist); }
+.tl-row:first-child { border-top: 0; padding-top: 4px; }
+.tl-info { min-width: 0; grid-row: span 2; }
+.tl-title { font: normal 17px/1.35 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
+.tl-title .tag { margin-left: 8px; vertical-align: middle; }
+.tl-meta { margin-top: 4px; font-size: 13px; color: var(--slate); overflow-wrap: anywhere; }
+.tl-price, .tl-net { grid-column: 2; text-align: right; }
+.tl-net { font-size: 17px; font-weight: 700; color: var(--navy-deep); }
+.tl-price { font-size: 13px; color: var(--slate); }
+.tl-price small { font-size: 13px; }
+.tl-pays { padding: 16px 0; border-top: 1px solid var(--mist); }
+.tl-pays .small { margin: 0; }
+.tl-pay { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 4px 0; font-size: 15px; color: var(--navy-deep); }
+.tk-sold .total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin: 0; padding-top: 16px; border-top: 1px solid var(--mist); }
+.tk-sold .total .t-l { font: normal 21px/1.3 var(--serif); letter-spacing: 0; text-transform: none; color: var(--navy-deep); }
+#screen-ticket .tk-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; padding: 0; }
+.tk-meta .kv.long { grid-column: 1 / -1; }
+.tk-client-link { display: inline-flex; align-items: center; min-height: var(--tap); text-decoration: underline; text-underline-offset: 3px; color: var(--navy); }
+.ro-note { margin: 16px 0 0; font-size: 13px; color: var(--slate); }
+.tk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--mist); }
+.void-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--mist); display: flex; flex-direction: column; gap: 8px; }
+.void-form :is(.lbl, .small) { margin: 0; }
+.tk-receipt > .receipt-actions { justify-content: center; }
+#screen-ticket .oc-compare { margin: 0; }
+#screen-ticket .oc-cmp :is(th, td) { padding: 12px 8px; vertical-align: top; }
+@container kit-frame (max-width: 560px) {
+  #screen-ticket .oc-cmp tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #screen-ticket .oc-cmp tbody :is(th, td) { padding: 0; border: 0; }
 }
 
-.admin-body { padding: 8px 24px 24px; display: flex; flex-direction: column; }
+@media print {
+  .tk-filters, .tk-pager, #check-band { display: none !important; }
+  .tk-asked { display: block; }
+  a.tk-no { min-height: 0; }
+  .tk-no2 { padding: 0; }
+  #screen-ticket .tk-receipt { max-width: 560px; margin: 0 auto 24px; padding: 0 24px; border: 0; }
+  #screen-ticket:not(:has(> .tk-receipt)) > :is(.screen-head, .tk-status) { display: flex !important; }
+  #screen-ticket:not(:has(> .tk-receipt)) > .tk-two { display: grid !important; }
+  #screen-ticket:not(:has(> .tk-receipt)) > :is(.tk-train-note, .era-reminder, .tk-compare) { display: block !important; }
+  .tk-actions, .void-form { display: none; }
+  .tl-row, .tl-pay, .tk-sold .total { break-inside: avoid; }
+}
+
 .admin-sec { padding: 16px 0; border-top: 1px solid var(--mist); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-.admin-sec:first-child { border-top: 0; }
+.admin-sec:first-child { border-top: 0; padding-top: 0; }
+.admin-sec:last-child { padding-bottom: 0; }
 .admin-sec .h2 { margin: 0; }
 .admin-sec p { margin: 0; max-width: 640px; }
 .seg { display: inline-flex; border: 1px solid var(--navy); }
@@ -796,7 +860,8 @@ a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
 .seg .btn + .btn { border-left: 1px solid var(--navy); }
 
 .panel.cpbox { display: flex; flex-direction: column; gap: 16px; padding: 0; }
-.cp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 8px 4px 24px; border-bottom: 1px solid var(--mist); }
+.cp-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 24px; background: var(--white); border-bottom: 1px solid var(--mist); }
+.cp-head h3 { flex: 1; min-width: 0; margin: 0; font: normal 21px/1.3 var(--serif); color: var(--navy-deep); }
 .cp-head .close { width: var(--tap); min-width: var(--tap); padding: 0; font-size: 21px; line-height: 1; }
 .cp-body { padding: 0 24px; display: flex; flex-direction: column; gap: 16px; flex: 1 1 auto; }
 .cp-body p { margin: 0; }
@@ -804,15 +869,18 @@ a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
 .cp-foot .cp-use { margin-left: auto; }
 .cp-search input { width: 100%; min-height: var(--tap); }
 .cl-list { display: flex; flex-direction: column; }
-.cl-list:not(:empty) { border: 1px solid var(--mist); }
+.cl-list:not(:empty) { border: 1px solid var(--sky); }
 .cl-row {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; width: 100%;
-  border: 0; border-top: 1px solid var(--mist); background: var(--white); padding: 8px 12px; min-height: 52px; font: 15px/1.5 var(--sans); color: var(--navy-deep); cursor: pointer;
+  display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; text-align: left; width: 100%;
+  border: 0; border-top: 1px solid var(--mist); border-left: 3px solid transparent; background: var(--white); padding: 10px 12px 10px 13px; min-height: 60px; color: var(--navy-deep); cursor: pointer;
 }
 .cl-row:first-child { border-top: 0; }
 .cl-row:hover, .cl-row.on { background: var(--card); }
-.cl-name { font-weight: 700; font-size: 15px; }
-.cl-meta { font-size: 13px; color: var(--slate); text-align: right; overflow-wrap: anywhere; }
+.cl-row.on { border-left-color: var(--navy); }
+.cl-row:focus-visible { outline-offset: -2px; }
+.cl-name { font: normal 17px/1.35 var(--serif); overflow-wrap: anywhere; }
+.cl-meta { font: 13px/1.45 var(--sans); color: var(--slate); overflow-wrap: anywhere; }
+.cl-list > .small { margin: 0; padding: 12px; }
 .client-card { display: flex; flex-direction: column; gap: 12px; }
 .cc-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .cc-name { margin: 0; font: normal 24px/1.3 var(--serif); color: var(--navy); min-width: 0; overflow-wrap: anywhere; }
@@ -824,14 +892,15 @@ a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
 .cc-sec h5 { display: block; margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--mist); }
 .purchases { display: flex; flex-direction: column; }
 .purchase {
-  display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%;
-  min-height: 48px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--mist); background: none; text-align: left; font: 13px/1.45 var(--sans); color: var(--slate);
+  display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%;
+  min-height: 48px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--mist); background: none; text-align: left; font: 13px/1.45 var(--sans); color: var(--slate);
 }
+.purchase:nth-child(even) { background: var(--card); }
 .purchase.link { cursor: pointer; }
 .purchase.link .pu-item { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--sky); }
-.purchase.link:hover { background: var(--card); }
+.purchase.link:hover { background: var(--mist); }
 .pu-date { color: var(--slate); font-variant-numeric: tabular-nums; }
-.pu-item { overflow-wrap: anywhere; color: var(--navy-deep); }
+.pu-item { overflow-wrap: anywhere; font: normal 16px/1.35 var(--serif); color: var(--navy-deep); }
 .pu-net { text-align: right; color: var(--navy-deep); font-variant-numeric: tabular-nums; }
 .cc-note { margin: 8px 0 0; font-size: 15px; line-height: 1.5; }
 .cc-note .when { color: var(--slate); font-size: 13px; }
@@ -854,20 +923,35 @@ a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
 .add-dup { font-size: 13px; background: var(--card); color: var(--navy); border: 1px solid var(--mist); padding: 8px 12px;
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 
-.draft { border: 1px solid var(--mist); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-.draft + .draft { margin-top: 12px; }
-.draft-lines { list-style: none; margin: 0; padding: 0; font-size: 15px; }
-.draft-lines li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; overflow-wrap: anywhere; }
-.draft-m { font-size: 15px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; overflow-wrap: anywhere; }
-.draft-m .draft-total { margin-left: auto; }
-.draft-s { color: var(--slate); }
-.draft-who { color: var(--slate); }
+.draft { border: 1px solid var(--sky); border-top: 3px solid var(--navy); padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+.draft + .draft { margin-top: 16px; }
+.draft-t { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; }
+.draft-t h4 { margin: 0; font: normal 17px/1.35 var(--serif); color: var(--navy-deep); }
+.draft-m { font-size: 15px; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; overflow-wrap: anywhere; }
+.draft-lines { list-style: none; margin: 0; padding: 0; font-size: 15px; border-top: 1px solid var(--sky); }
+.draft-lines li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 8px 12px; border-bottom: 1px solid var(--mist); }
+.draft-lines li:nth-child(even) { background: var(--card); }
+.draft-piece { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.draft-lines .money { flex: none; }
+.draft-sum { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; margin-top: -13px; padding: 10px 12px 0; border-top: 2px solid var(--navy); font-size: 15px; }
+.draft-sum .draft-total { margin-left: auto; }
+.draft-s, .draft-who { color: var(--slate); }
 .draft-act { display: flex; flex-wrap: wrap; gap: 8px; }
 .draft-act .btn { min-height: 44px; }
-.drafts-note { margin: 0 0 12px; }
-.drafts-hint { margin: 0 0 12px; color: var(--slate); }
+.modal-body .drafts-note { margin: 0 0 12px; }
+.modal-body .drafts-hint { margin: 0 0 16px; color: var(--slate); }
 .draft-held { margin: 0; color: var(--alert); font-weight: 700; }
 
+@media (max-width: 599px) {
+  .cp-head { padding-left: 16px; }
+  .cp-body { padding: 0 16px; }
+  .cp-foot { padding: 12px 16px; }
+  .cp-foot .cp-use { flex: 1 0 100%; margin-left: 0; order: -1; }
+  .purchase { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+  .purchase .pu-date { grid-row: 2; }
+  .draft { padding: 12px; }
+  .drafts .modal-body { padding: 16px; }
+}
 @media (max-width: 720px) {
   .addwrap { padding: 0; align-items: flex-end; }
   .addbox { width: 100%; max-height: 100vh; height: 100%; border: 0; }
@@ -3084,6 +3168,7 @@ function seasonMarkEl(kind) {
 Object.assign(RU, {
   "Scan or type: barcode, serial, article, name…": "Сканируйте или введите: штрихкод, серийный номер, артикул, название…",
   "Find a piece": "Найти изделие",
+  "Scan or find a piece": "Скан или поиск изделия",
   "Scan a barcode, or type at least two characters.": "Отсканируйте штрихкод или введите хотя бы два символа.",
   "Searching…": "Ищем…",
   "Nothing found for “{q}”.": "По запросу «{q}» ничего не найдено.",
@@ -3092,7 +3177,7 @@ Object.assign(RU, {
   "in suspended sale #{n}": "в отложенной продаже №{n}",
   "In stock": "В наличии",
   "In transit": "В пути",
-  "Reserved": "Зарезервировано",
+  "Reserved": "В резерве",
   "Booked out": "Выдано",
   "Damaged": "Повреждено",
   "Sold": "Продано",
@@ -3105,13 +3190,15 @@ Object.assign(RU, {
   "no price": "нет цены",
   "Seller": "Продавец",
   "Choose the seller…": "Выберите продавца…",
-  "seller": "продавец",
   "Seller: {s}": "Продавец: {s}",
   "Same as the sale": "Как у продажи",
+  "Same as the sale: {s}": "Как у продажи: {s}",
   "Seller for this piece": "Продавец этого изделия",
   "Price": "Цена",
   "Discount": "Скидка",
-  "list {p}": "по прайсу {p}",
+  "List price": "Цена по прайсу",
+  "Summary": "Состав продажи",
+  "Pieces": "Изделия",
   "Remove {s}": "Убрать {s}",
   "Same % for all lines": "Одинаковый % для всех строк",
   "Set total": "Задать итог",
@@ -3176,10 +3263,11 @@ function pieceName(p) {
   if (m && c && m.toLowerCase().includes(c.toLowerCase())) return m;
   return [c, m].filter(Boolean).join(" ") || p.article || "";
 }
-function pieceSpec(p) {
+const pieceSize = (p) => (blank(p.size) ? null : tr("size {s}", { s: p.size }));
+function pieceSpec(p, noSize) {
   return [
     ...(p.metal_keys || []).map((k) => keyName(METAL_NAMES, k)),
-    blank(p.size) ? null : tr("size {s}", { s: p.size }),
+    noSize ? null : pieceSize(p),
     ...(p.stone_keys || []).map((k) => keyName(STONE_NAMES, k)),
   ].filter(Boolean).join(", ");
 }
@@ -3266,12 +3354,14 @@ const stateWords = (p) => inSale(p) ? tr("Already in this sale")
   : p.held ? tr("in suspended sale #{n}", { n: p.held.draft_id })
   : tr(STATE_WORDS[p.state] || p.state);
 
-function stateTag(p) {
-  if (inSale(p)) return el("span", { class: "tag done", text: stateWords(p) });
-  if (p.held) return el("span", { class: "tag info", text: stateWords(p) });
-  if (p.state === "in_stock") return el("span", { class: "tag act", text: tr("In stock") });
-  if (p.state === "sold") return el("span", { class: "tag alert", text: tr("Sold") });
-  return el("span", { class: "tag done", text: stateWords(p) });
+const STATE_ICON = {
+  reserved: '<svg viewBox="0 0 20 20"><path d="M4 9h12v8H4zM7 9V6.5a3 3 0 0 1 6 0V9"/></svg>',
+  in_transit: '<svg viewBox="0 0 20 20"><path d="M2 5h10v9H2zM12 8h3.5L18 11v3h-6"/><circle cx="5.5" cy="15" r="1.6"/><circle cx="14.5" cy="15" r="1.6"/></svg>',
+};
+function stateMark(p) {
+  const own = !inSale(p) && !p.held, icon = own && STATE_ICON[p.state];
+  return el("span", { class: "state" + (icon ? " held" : own && (p.state === "damaged" || p.state === "not_received") ? " bad" : "") },
+    icon ? el("span", { class: "state-ic", "aria-hidden": "true", html: icon }) : null, el("span", { text: stateWords(p) }));
 }
 
 let searchTimer = null, searchSeq = 0;
@@ -3324,7 +3414,7 @@ function addPiece(p, fromScan) {
     piece_id: p.piece_id, serial: p.serial, barcode: p.barcode, brand: p.brand, article: p.article,
     collection: p.collection, model_name: p.model_name, colour: p.colour, size: p.size,
     metal_keys: p.metal_keys || [], stone_keys: p.stone_keys || [],
-    list_price: p.price_uzs, price_uzs: p.price_uzs, discount_pct: 0, net_uzs: null, image: p.image || null, seller: null, sellerOpen: false,
+    list_price: p.price_uzs, price_uzs: p.price_uzs, discount_pct: 0, net_uzs: null, image: p.image || null, seller: null,
   });
   searchSeq++;
   S.search = { q: "", pieces: null, open: false, busy: false };
@@ -3347,7 +3437,7 @@ function renderSugg() {
       el("span", { class: "sg-n" }, thumb(p.image), el("span", { class: "sg-tx" },
         el("span", { class: "sg-t" }, p.brand || "", el("span", { class: "dot", "aria-hidden": "true", text: " · " }), pieceName(p)),
         el("span", { class: "sg-s" }, [pieceSpec(p), p.serial].filter(Boolean).join(" · ")))),
-      el("span", { class: "sg-st" }, stateTag(p)),
+      el("span", { class: "sg-st" }, stateMark(p)),
       el("span", { class: "sg-p money", text: p.price_uzs === null || p.price_uzs === undefined ? (ok ? tr("no price") : "") : fmtUZS(p.price_uzs) }),
     ];
     box.append(ok
@@ -3374,48 +3464,76 @@ function sellerSelect() {
   sel.value = S.sale.seller || "";
   return el("label", { class: "field-stack" }, el("span", { class: "lbl", text: tr("Seller") }), sel);
 }
+const listTotal = () => S.sale.lines.reduce((t, l) => t + (l.price_uzs > 0 ? l.price_uzs : 0), 0);
+const discountTotal = () => { const d = listTotal() - saleTotal(); return d > 0 ? "\u2212" + fmtUZS(d) : "0"; };
 function refreshNumbers() {
   S.sale.lines.forEach((l, i) => {
-    const n = document.querySelector(`[data-net="${i}"]`);
-    if (n) n.lastChild.textContent = fmtUZS(lineNet(l));
+    const n = document.querySelector(`[data-net="${i}"]`), was = document.querySelector(`[data-list="${i}"]`);
+    if (n && l.price_uzs > 0) n.textContent = fmtUZS(lineNet(l));
+    if (was) was.hidden = !listShown(l);
   });
   const t = $("#total");
   if (t) t.firstChild.textContent = fmtUZS(saleTotal());
-  const rb = $("#reason-box"), came = !!rb && rb.hidden && needsReason();
+  const d = $("#sum-disc");
+  if (d) d.textContent = discountTotal();
+  const rb = $("#reason-box"), m40 = $("#over40");
+  const came = (!!rb && rb.hidden && needsReason()) || (!!m40 && m40.hidden && over40Blocked());
   if (rb) rb.hidden = !needsReason();
-  const m40 = $("#over40");
   if (m40) m40.hidden = !over40Blocked();
   const b = $("#to-pay");
   if (b) b.disabled = !saleReady();
   const w = $("#sale-why");
   if (w) w.textContent = saleBlocker() || "";
-  if (came) reasonInSight();
+  if (came) asksInSight();
 }
+
+const saleWide = window.matchMedia("(min-width: 900px)");
+function placeSale() {
+  const page = $("#screen-sale");
+  if (!page) return;
+  const wide = saleWide.matches, side = $("#sale-side"), foot = $("#sale-foot"), asks = $("#sale-asks"), why = $("#sale-why");
+  if (page.dataset.cols !== (wide ? "2" : "1")) {
+    const at = document.activeElement, held = at && (foot.contains(at) || asks.contains(at));
+    if (wide) { side.append(asks, foot); foot.insertBefore(why, $("#suspend")); }
+    else { $("#sale-lines").append(asks); $("#sale-body").append(why); page.append(foot); }
+    page.dataset.cols = wide ? "2" : "1";
+    if (held) at.focus({ preventScroll: true });
+  }
+  $("#q").placeholder = tr(window.innerWidth < 600 || (wide && window.innerWidth < 1280) ? "Scan or find a piece" : "Scan or type: barcode, serial, article, name…");
+  sideHeight();
+}
+const sideHeight = () => { const n = $("#sale-side"); if (n) n.style.setProperty("--side-h", n.offsetHeight + "px"); };
+const sideWatch = "ResizeObserver" in window ? new ResizeObserver(sideHeight) : null;
+window.addEventListener("resize", placeSale);
+function saleTyping() {
+  const page = $("#screen-sale");
+  if (!page) return;
+  const at = document.activeElement, vv = window.visualViewport, h = vv ? Math.min(window.innerHeight, vv.height * vv.scale) : window.innerHeight;
+  page.classList.toggle("typing", kitPinField(at) && at.tagName !== "SELECT" && h < kitPins.h - 120);
+}
+["resize", "focusin", "focusout"].forEach((ev) => window.addEventListener(ev, saleTyping));
+if (window.visualViewport) window.visualViewport.addEventListener("resize", saleTyping);
 let reasonFor = null;
-function reasonInSight() {
-  const foot = $("#screen-sale .foot");
-  if (!foot) return;
+function asksInSight() {
   reasonFor = S.sale;
-  if (getComputedStyle(foot).position === "sticky") {
-    const field = document.activeElement;
-    if (field && field.closest("#lines .line")) pageUpTo(field, foot.getBoundingClientRect().top);
-  } else setTimeout(() => {
-    const field = document.activeElement && document.activeElement.closest("#lines .line") ? document.activeElement : null;
-    const toBox = () => {
-      const rb = $("#reason-box"), vv = window.visualViewport;
-      if (!rb || rb.hidden) return;
-      const end = vv ? vv.offsetTop + vv.height : window.innerHeight, now = document.activeElement;
-      if (now && now === field && rb.getBoundingClientRect().bottom - field.getBoundingClientRect().top > end - headEnd() - 16) return;
-      pageUpTo(rb, end);
-    };
-    toBox();
-    if (field) field.addEventListener("blur", () => setTimeout(() => { if (!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "")) toBox(); }, 250), { once: true });
-  }, 0);
+  const at = document.activeElement, field = at && at.closest("#lines .line") ? at : null;
+  sideHeight();
+  const bring = () => {
+    const wide = saleWide.matches, box = $(wide ? "#sale-side" : "#sale-asks"), top = headEnd();
+    if (!box || !$("#sale-asks").offsetHeight) return;
+    const r = box.getBoundingClientRect(), need = r.bottom - saleEnd(wide) + 8;
+    if (need <= 0) return;
+    const typed = field && document.activeElement === field ? field.getBoundingClientRect().top - top - 8 : Infinity;
+    if (!wide && need > typed) return;
+    window.scrollBy(0, Math.max(0, Math.min(need, typed, wide ? Infinity : r.top - top - 8)));
+  };
+  if (saleWide.matches) bring(); else setTimeout(bring, 0);
+  if (field) field.addEventListener("blur", () => setTimeout(() => { if (!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "")) bring(); }, 250), { once: true });
 }
 const headEnd = () => { const h = $("#app > .top"); return Math.max(0, h ? h.getBoundingClientRect().bottom : 0); };
-function pageUpTo(n, end) {
-  const r = n.getBoundingClientRect(), top = headEnd();
-  if (r.bottom > end - 8) window.scrollBy(0, Math.min(r.bottom - end + 8, r.top - top - 8));
+function saleEnd(wide) {
+  const vv = window.visualViewport, end = vv ? vv.offsetTop + vv.height : window.innerHeight, foot = $("#sale-foot");
+  return !wide && foot && getComputedStyle(foot).position === "sticky" ? Math.min(end, foot.getBoundingClientRect().top) : end;
 }
 const REASON_ABOVE = 10, ADMIN_ABOVE = 40, MAX_REASON = 500;
 const maxPct = (sale) => (sale || S.sale).lines.reduce((m, l) => Math.max(m, Number(l.discount_pct) || 0), 0);
@@ -3449,9 +3567,7 @@ function over40Note(live) {
 }
 function renderLine(l, i) {
   const noPrice = !(l.price_uzs > 0);
-  const price = el("div", { class: "l-price-v money" + (noPrice ? " no-price" : ""), "data-price": i,
-    title: tr("The price comes from Inventory and cannot be changed here."),
-    text: noPrice ? tr("no price") : fmtUZS(l.price_uzs) });
+  const fixed = tr("The price comes from Inventory and cannot be changed here.");
   const takePct = (input) => {
     const r = parsePct(input.value);
     l.discBad = r.invalid ? input.value : null;
@@ -3470,36 +3586,42 @@ function renderLine(l, i) {
       if (!r.invalid) ev.target.value = pctText(r.pct);
       refreshNumbers();
     } });
-  const sellerBox = el("span", { class: "l-seller-box" });
-  if (l.sellerOpen) {
-    const pick = el("select", { class: "l-seller-pick", "aria-label": tr("Seller for this piece"),
-      onchange: (ev) => { l.seller = ev.target.value || null; l.sellerOpen = false; renderAll(); } },
-    sellerOptions(l.seller, tr("Same as the sale")));
-    pick.value = l.seller || "";
-    sellerBox.append(pick);
-  } else {
-    sellerBox.append(el("button", { type: "button", class: "linkish l-seller",
-      onclick: () => { l.sellerOpen = true; renderAll(); } }, l.seller ? tr("Seller: {s}", { s: l.seller }) : tr("seller")));
-  }
+  const name = pieceName(l) || l.brand || l.serial;
+  const facts = [l.brand, l.article, l.serial, pieceSize(l)].filter((x) => !blank(x) && x !== name).map((x) => x.replace(/ /g, "\u00a0"));
+  const x = tr("Remove {s}", { s: l.serial });
   return el("li", { class: "line" },
-    el("div", { class: "l-info" }, thumb(l.image), el("div", { class: "l-tx" },
-      el("div", { class: "l-title" }, l.brand || "", el("span", { class: "dot", "aria-hidden": "true", text: "·" }), pieceName(l)),
-      el("div", { class: "l-spec", text: pieceSpec(l) }),
-      el("div", { class: "l-meta" }, el("span", { class: "l-serial", text: l.serial }), sellerBox))),
-    el("div", { class: "l-cell l-price" }, el("span", { text: tr("Price") }), price),
-    el("label", { class: "l-cell l-disc pct" }, el("span", { text: tr("Discount") }), disc),
-    el("div", { class: "l-net", "data-net": i }, el("span", { class: "eq", text: "=" }), fmtUZS(lineNet(l))),
-    el("button", { type: "button", class: "btn subtle l-x", "aria-label": tr("Remove {s}", { s: l.serial }), title: tr("Remove {s}", { s: l.serial }),
+    thumb(l.image),
+    el("div", { class: "l-info" },
+      el("div", { class: "l-title", text: name }),
+      el("div", { class: "l-meta" }, facts.map((f, k) => [k ? "\u00a0· " : null, f === l.serial ? el("span", { class: "l-serial", text: f }) : f])),
+      el("div", { class: "l-spec", text: pieceSpec(l, true) })),
+    el("div", { class: "l-net" + (noPrice ? " no-price" : ""), title: fixed },
+      el("span", { class: "money", "data-net": i, text: noPrice ? tr("no price") : fmtUZS(lineNet(l)) }), noPrice ? null : " " + tr("so'm")),
+    el("div", { class: "l-list", "data-list": i, hidden: listShown(l) ? null : true, title: fixed },
+      el("span", { class: "lbl", text: tr("List price") }),
+      el("s", {}, el("span", { class: "l-price-v money", text: noPrice ? tr("no price") : fmtUZS(l.price_uzs) }), " " + tr("so'm"))),
+    el("div", { class: "l-ctl" },
+      lineSeller(l),
+      el("label", { class: "l-pct" }, el("span", { class: "lbl", text: tr("Discount") }), el("span", { class: "pct" }, disc))),
+    el("button", { type: "button", class: "btn subtle l-x", "aria-label": x, title: x,
       onclick: () => { S.sale.lines.splice(i, 1); renderAll(); } }, "✕"));
 }
-
-function suspendTools() {
-  return [
-    el("button", { type: "button", class: "btn", id: "suspended", onclick: () => openDrafts() }, tr("Suspended ({n})", { n: (S.drafts || []).length })),
-    el("button", { type: "button", class: "btn", id: "suspend", disabled: S.sale.lines.length ? null : true,
-      title: tr("Sets this sale aside; its pieces are held for it until it is resumed or cancelled."), onclick: suspendSale }, tr("Suspend")),
-  ];
+const listShown = (l) => l.price_uzs > 0 && lineNet(l) !== l.price_uzs;
+function lineSeller(l) {
+  const sel = el("select", { class: "l-seller-pick", "aria-label": tr("Seller for this piece") + " " + l.serial,
+    onchange: () => { l.seller = sel.value || null; draw(); } });
+  const draw = () => {
+    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("Same as the sale: {s}", { s }) : s || tr("Same as the sale"));
+    sel.replaceChildren(...opts.filter((o) => !o.value || o.value !== s || o.value === l.seller));
+    sel.value = l.seller || "";
+  };
+  draw();
+  return el("label", { class: "l-seller" }, el("span", { class: "lbl", text: tr("Seller") }), sel);
 }
+
+const suspendedTool = () => el("button", { type: "button", class: "btn", id: "suspended", onclick: () => openDrafts() }, tr("Suspended ({n})", { n: (S.drafts || []).length }));
+const suspendTool = () => el("button", { type: "button", class: "btn quiet", id: "suspend", disabled: S.sale.lines.length ? null : true,
+  title: tr("Sets this sale aside; its pieces are held for it until it is resumed or cancelled."), onclick: suspendSale }, tr("Suspend"));
 
 function renderSale(main) {
   if (S.attempt) { go("#/review"); return; }
@@ -3508,48 +3630,53 @@ function renderSale(main) {
     return;
   }
   const s = S.sale;
+  const n = s.lines.length;
   const q = el("input", { type: "search", id: "q", autocomplete: "off", autocapitalize: "off", spellcheck: "false",
-    enterkeyhint: "search", placeholder: tr("Scan or type: barcode, serial, article, name…"), "aria-label": tr("Find a piece"),
-    oninput: onSearchInput, onkeydown: onSearchKey });
-  const sugg = el("div", { class: "sugg", id: "sugg", hidden: true });
-  const linesHead = s.lines.length ? el("div", { class: "lines-head", "aria-hidden": "true" },
-    el("span", { text: tr("Piece") }), el("span", { class: "r", text: tr("Price, so'm") }), el("span", { class: "r", text: tr("Discount") }),
-    el("span", { class: "r", text: tr("To pay") }), el("span")) : null;
-  const lines = el("ol", { class: "lines", id: "lines" },
-    s.lines.length ? s.lines.map(renderLine) : el("li", { class: "empty", text: tr("Scan or find the first piece.") }));
-  const foot = el("div", { class: "foot" }, s.lines.length ? reasonBox() : null);
-  renderClientSlot(foot);
-  foot.append(
-    el("div", { class: "total" },
-      el("div", { class: "t-l", text: tr("Total") }),
-      el("div", { class: "keynum", id: "total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") }))),
-    el("span", { class: "why", id: "sale-why", "aria-live": "polite", text: saleBlocker() || "" }),
-    el("button", { type: "button", class: "btn primary big", id: "to-pay", disabled: saleReady() ? null : true,
-      onclick: () => go("#/pay") }, tr("Payment →")));
-  main.append(el("section", { class: "sheet wide", id: "screen-sale" },
-    caseBand(),
-    lostLine(),
-    el("div", { class: "sale-head" }, el("h1", { class: "title", text: tr("New sale") }),
-      el("div", { class: "aside" }, sellerSelect(), suspendTools())),
-    s.draft_id ? el("p", { class: "resumed", text: tr("Resumed suspended sale #{n}. Post it, or suspend it again.", { n: s.draft_id }) }) : null,
-    el("div", { class: "search" },
-      el("span", { class: "glass", "aria-hidden": "true", html: '<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="7.5" cy="7.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M11.6 11.6 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>' }),
-      q, sugg),
-    linesHead,
-    lines,
-    s.lines.length ? el("div", { class: "lines-tools" },
-      s.lines.length > 1 ? el("button", { type: "button", class: "btn", id: "same-pct",
-        title: S.lastPct ? tr("Gives every line {p}%", { p: pctText(S.lastPct) }) : tr("Type a discount on a line first."),
-        onclick: () => {
-          if (S.lastPct === null) { toast(tr("Type a discount on a line first.")); return; }
-          s.lines.forEach((l) => { l.discount_pct = S.lastPct; l.net_uzs = null; l.discBad = null; });
-          renderAll();
-        } }, tr("Same % for all lines")) : null,
-      el("button", { type: "button", class: "btn", id: "set-total", onclick: openSetTotal }, tr("Set total"))) : null,
-    s.lines.length ? over40Note(true) : null,
-    foot));
+    enterkeyhint: "search", "aria-label": tr("Find a piece"), oninput: onSearchInput, onkeydown: onSearchKey });
+  const samePct = n > 1 ? el("button", { type: "button", class: "btn quiet", id: "same-pct",
+    title: S.lastPct ? tr("Gives every line {p}%", { p: pctText(S.lastPct) }) : tr("Type a discount on a line first."),
+    onclick: () => {
+      if (S.lastPct === null) { toast(tr("Type a discount on a line first.")); return; }
+      s.lines.forEach((l) => { l.discount_pct = S.lastPct; l.net_uzs = null; l.discBad = null; });
+      reasonFor = null;
+      renderAll();
+    } }, tr("Same % for all lines")) : null;
+  const lines = frame(null, { id: "sale-lines", class: "sale-lines" },
+    el("div", { class: "sale-find" },
+      el("div", { class: "search" }, el("span", { class: "q-box" },
+        el("span", { class: "glass", "aria-hidden": "true", html: '<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="7.5" cy="7.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M11.6 11.6 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>' }),
+        q), el("div", { class: "sugg", id: "sugg", hidden: true })),
+      sellerSelect()),
+    el("ol", { class: "lines", id: "lines" }, n ? s.lines.map(renderLine)
+      : el("li", { class: "empty" }, el("p", { class: "h2", text: tr("Scan or find the first piece.") }), el("p", { text: tr("Scan a barcode, or type at least two characters.") }))),
+    samePct ? el("div", { class: "lines-tools" }, samePct) : null);
+  const row = (k, id, v, tool) => el("div", {}, el("dt", {}, tr(k), tool), el("dd", { id, text: v }));
+  const side = frame(tr("Client"), { id: "sale-side", class: "sale-side" });
+  renderClientSlot(side, true);
+  if (n) side.append(el("h2", { class: "h2", text: tr("Summary") }), el("dl", { class: "sale-sums" },
+    row("Pieces", "sum-n", String(n)), row("List price", "sum-list", fmtUZS(listTotal())),
+    row("Discount", "sum-disc", discountTotal(), el("button", { type: "button", class: "btn quiet", id: "set-total", onclick: openSetTotal }, tr("Set total")))));
+  const page = screenBox("screen-sale", true,
+    el("div", { id: "sale-body" },
+      caseBand(),
+      lostLine(),
+      el("div", { class: "screen-head sale-head" }, el("h1", { class: "title", text: tr("New sale") }), el("div", { class: "aside" }, suspendedTool()),
+        s.draft_id ? el("p", { class: "resumed", text: tr("Resumed suspended sale #{n}. Post it, or suspend it again.", { n: s.draft_id }) }) : null),
+      el("div", { class: "sale-cols" }, lines, side)),
+    el("div", { class: "sale-asks", id: "sale-asks" }, n ? [over40Note(true), reasonBox()] : null),
+    el("p", { class: "why", id: "sale-why", "aria-live": "polite", text: saleBlocker() || "" }),
+    el("div", { class: "foot", id: "sale-foot" },
+      el("div", { class: "sale-total" }, el("span", { class: "h2", text: tr("Total") }),
+        el("span", { class: "keynum", id: "total" }, fmtUZS(saleTotal()), el("small", { text: " " + tr("so'm") }))),
+      suspendTool(),
+      el("button", { type: "button", class: "btn primary big", id: "to-pay", disabled: saleReady() ? null : true, onclick: () => go("#/pay") }, tr("Payment →"))));
+  main.append(page);
+  placeSale();
+  if (sideWatch) { sideWatch.disconnect(); sideWatch.observe(side); }
+  saleTyping();
   renderSugg();
-  if (reasonFor !== s && reasonMissing()) reasonInSight();
+  if (!needsReason()) reasonFor = null;
+  else if (reasonFor !== s && reasonMissing()) asksInSight();
 }
 
 Object.assign(RU, {
@@ -3639,16 +3766,17 @@ const draftTotal = (d) => d.lines.reduce((t, l) => t + (lineNet(l) || 0), 0);
 function draftSummary(d) {
   const stamp = isNaN(new Date(d.created_at)) ? "" : fmtDate(d.created_at) + " " + fmtTime(d.created_at);
   return [
-    el("div", { class: "draft-t" }, el("b", { text: tr("Suspended sale #{n}", { n: d.draft_id }) }),
-      el("span", { class: "small draft-who", text: " · " + tr("Suspended by {who}, {when}", { who: who(d.created_by), when: stamp }) })),
+    el("div", { class: "draft-t" }, el("h4", { text: tr("Suspended sale #{n}", { n: d.draft_id }) }),
+      el("span", { class: "small draft-who", text: tr("Suspended by {who}, {when}", { who: who(d.created_by), when: stamp }) })),
     el("div", { class: "draft-m" },
       el("span", { class: "draft-client", text: tr("Client: {c}", { c: draftClient(d) }) }),
-      el("span", { class: "draft-n", text: pl(d.lines.length, "piece") }),
-      el("b", { class: "draft-total money", text: tr("Total {x} so'm", { x: fmtUZS(draftTotal(d)) }) })),
+      el("span", { class: "draft-s", text: d.seller ? tr("Seller: {s}", { s: d.seller }) : tr("no seller yet") })),
     el("ul", { class: "draft-lines" }, d.lines.map((l) => el("li", {},
-      el("span", {}, [l.brand, l.model_name].filter(Boolean).join(" · ") + " · " + l.serial),
+      el("span", { class: "draft-piece" }, el("span", { class: "item", text: l.model_name || l.brand || l.serial }),
+        el("span", { class: "small", text: [l.model_name ? l.brand : null, l.model_name || l.brand ? l.serial : null].filter(Boolean).join(" · ") })),
       el("span", { class: "money", text: l.price_uzs ? fmtUZS(lineNet(l)) : tr("no price") })))),
-    el("div", { class: "draft-s small", text: d.seller ? tr("Seller: {s}", { s: d.seller }) : tr("no seller yet") }),
+    el("div", { class: "draft-sum" }, el("span", { class: "draft-n", text: pl(d.lines.length, "piece") }),
+      el("b", { class: "draft-total money", text: tr("Total {x} so'm", { x: fmtUZS(draftTotal(d)) }) })),
   ];
 }
 function draftToSale(d) {
@@ -3667,7 +3795,7 @@ function draftToSale(d) {
     piece_id: l.piece_id, serial: l.serial, barcode: null, brand: l.brand, article: null, collection: null, model_name: l.model_name,
     colour: null, size: null, metal_keys: [], stone_keys: [], list_price: l.price_uzs, price_uzs: l.price_uzs,
     discount_pct: Number(l.discount_pct) || 0, net_uzs: l.price_uzs && l.net_uzs ? Number(l.net_uzs) : null, image: l.image || null,
-    seller: l.seller || null, sellerOpen: false,
+    seller: l.seller || null,
   }));
   return s;
 }
@@ -3763,7 +3891,7 @@ Object.assign(RU, {
   "{n} on this sale": "{n} в продаже",
   "Add a payment": "Добавить оплату",
   "Card ▾": "Карта ▾",
-  "Summary": "Итог",
+  "Summary": "Состав продажи",
   "Left to pay": "Осталось оплатить",
   "Back to the sale": "Вернуться к продаже",
   "Sale saved": "Продажа сохранена",
@@ -3776,8 +3904,8 @@ Object.assign(RU, {
   "Review the sale": "Проверьте продажу",
   "Check everything. Posting cannot be undone here: a mistake needs a void.": "Проверьте всё. Проведённую продажу здесь не отменить: ошибку исправляет аннулирование.",
   "List price": "Цена по прайсу",
-  "Net": "К оплате",
-  "Payments": "Оплаты",
+  "Net": "Нетто",
+  "Payments": "Оплата",
   "Change the payment": "Изменить оплату",
   "Test sale: nothing real changes.": "Тестовая продажа: ничего реального не меняется.",
   "New client": "Новый клиент",
@@ -3960,12 +4088,10 @@ function renderPay(main) {
       ["uzcard", "humo", "visa"].map((c) => el("button", { type: "button", class: "btn", "data-card": c,
         onclick: () => addPayment("card", c) }, CARD_LABEL[c]))) : null);
   const clientText = s.walk_in ? walkInText() : s.client_id ? (s.client_name || s.client_id) : s.new_client ? s.new_client.name + " · " + tr("New client") : s.held_new ? saleClientText(s) : "—";
-  main.append(el("section", { class: "sheet", id: "screen-pay" },
+  main.append(screenBox("screen-pay", false,
+    refusalBox(),
     el("div", { class: "pay-layout" },
-      el("div", { class: "pay-main" },
-        el("div", { class: "pay-title" },
-          el("h1", { class: "title", text: tr("Payment") }),
-          el("span", { class: "small", text: tr("{n} on this sale", { n: pl(s.lines.length, "piece") }) })),
+      frame(tr("Payment"), { class: "pay-main", level: "h1", aside: el("span", { class: "small", text: tr("{n} on this sale", { n: pl(s.lines.length, "piece") }) }) },
         who,
         el("div", { class: "pay-block" }, el("span", { class: "lbl", text: tr("Add a payment") }), add),
         el("ul", { class: "pay-rows", id: "pay-rows" }, s.payments.map(renderPayRow)),
@@ -3974,24 +4100,26 @@ function renderPay(main) {
           el("label", { class: "fiscal", for: "fiscal" }, el("span", { class: "lbl", text: tr("Era receipt no. (optional)") }), fiscal)),
         el("div", { class: "notice cash-notice", role: "note", hidden: true },
           el("b", { text: tr("Cash above {x} so'm:", { x: fmtUZS(cashNoticeAt()) }) }), " ", tr("this payment should go by card."))),
-      el("aside", { class: "pay-side", "aria-label": tr("Summary") },
-        el("span", { class: "lbl", text: tr("Summary") }),
+      frame(tr("Summary"), { class: "pay-side" },
         el("ul", { class: "ps-lines" }, s.lines.map((l) => el("li", { class: "ps-line" },
           el("span", { text: [l.brand, pieceName(l)].filter(Boolean).join(" · ") }),
           el("span", { class: "money", text: fmtUZS(lineNet(l)) })))),
         el("div", { class: "ps-block" },
           el("div", { class: "ps-row" }, el("span", { text: tr("Client") }), el("b", { text: clientText })),
           el("div", { class: "ps-row" }, el("span", { text: tr("Seller") }), el("b", { text: s.seller || "—" }))),
-        el("div", { class: "ps-block" },
-          el("span", { class: "lbl", text: tr("To pay") }),
-          el("div", { class: "keynum", id: "total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") })),
-          el("div", { class: "ps-sum", id: "pay-sum", "aria-live": "polite" })),
-        refusalBox(),
+        totalRow("To pay", saleTotal(), "total"),
+        el("div", { class: "ps-sum", id: "pay-sum", "aria-live": "polite" }),
         over40Note(),
-        el("span", { class: "why", id: "why" }),
-        el("button", { type: "button", class: "btn primary big", id: "to-review", disabled: true, onclick: () => { if (!payBlocker()) go("#/review"); } }, tr("Review →")),
-        el("button", { type: "button", class: "btn", id: "back", onclick: () => go("#/sale") }, tr("Back to the sale"))))));
+        el("div", { class: "ps-acts" },
+          el("span", { class: "why", id: "why" }),
+          el("button", { type: "button", class: "btn primary big", id: "to-review", disabled: true, onclick: () => { if (!payBlocker()) go("#/review"); } }, tr("Review →")),
+          el("button", { type: "button", class: "btn", id: "back", onclick: () => go("#/sale") }, tr("Back to the sale")))))));
   refreshPay();
+  outcomeInView();
+}
+function totalRow(label, n, id) {
+  return el("div", { class: "ps-total" }, el("span", { class: "h2", text: tr(label) }),
+    el("div", { class: "keynum", id: id || null }, fmtUZS(n), el("small", { text: tr("so'm") })));
 }
 
 function refreshReview() {
@@ -4001,34 +4129,53 @@ function refreshReview() {
   const w = $("#review-why");
   if (w) w.textContent = payBlocker() || "";
 }
-function reviewMain(s, withClient) {
+kitFold("rv-lines", 520);
+function reviewSale(s, o) {
   const money = (n) => el("span", { class: "money", text: fmtUZS(n) });
   const head = el("tr", {}, [["Piece", ""], ["List price", "r"], ["Discount", "r"], ["Net", "r"]]
     .map(([h, c]) => el("th", { scope: "col", class: c || null, text: tr(h) })));
-  const rows = s.lines.map((l) => el("tr", { class: "rv-line" },
-    el("td", { class: "rv-piece" },
-      el("div", { class: "rv-t", text: [l.brand, pieceName(l)].filter(Boolean).join(" · ") }),
-      el("div", { class: "rv-s", text: [l.serial, l.seller ? tr("Seller: {s}", { s: l.seller }) : null].filter(Boolean).join(" · ") })),
-    el("td", { class: "r", "data-label": tr("List price") }, money(l.price_uzs)),
-    el("td", { class: "r rv-pct" + (Number(l.discount_pct) > 10 ? " high" : ""), "data-label": tr("Discount"),
-      text: Number(l.discount_pct) ? pctText(l.discount_pct) + "%" : "—" }),
-    el("td", { class: "r rv-net", "data-label": tr("Net") }, money(lineNet(l)))));
-  const kv = (k, v, id) => el("div", { class: "kv", id: id || null }, el("dt", { text: tr(k) }), el("dd", { text: v }));
-  const nc = s.new_client;
-  return [
-    el("table", { class: "tbl rv-lines", id: "review-lines", "aria-label": tr("Review the sale") }, el("thead", {}, head), el("tbody", {}, rows)),
-    needsReason(s) ? el("dl", { class: "tk-meta rv-reason" }, kv("Discount reason", (s.discount_reason || "").trim(), "review-reason")) : null,
+  const a = o.about;
+  const rows = s.lines.map((l) => {
+    const off = a && a.line === l ? a : null;
+    return el("tr", { class: "rv-line" + (off ? " rv-off" : "") },
+      el("th", { scope: "row", class: "rv-piece" },
+        el("div", { class: "rv-t", text: [l.brand, pieceName(l)].filter(Boolean).join(" · ") }),
+        el("div", { class: "rv-s", text: [l.serial, l.seller ? tr("Seller: {s}", { s: l.seller }) : null].filter(Boolean).join(" · ") }),
+        off && off.kind === "stock" ? el("div", { class: "rv-s rv-bad", text: tr("Not in stock") }) : null),
+      el("td", { class: "r", "data-label": tr("List price") }, off && off.kind === "price"
+        ? el("div", { class: "rv-pair" }, el("span", { class: "k", text: tr("In the sale") }), money(l.price_uzs),
+          el("span", { class: "k", text: tr("In Inventory") }), el("span", { class: "money rv-bad", text: fmtUZS(off.price) }))
+        : money(l.price_uzs)),
+      el("td", { class: "r rv-pct" + (Number(l.discount_pct) > 10 ? " high" : ""), "data-label": tr("Discount"),
+        text: Number(l.discount_pct) ? pctText(l.discount_pct) + "%" : "—" }),
+      el("td", { class: "r rv-net", "data-label": tr("Net") }, money(lineNet(l))));
+  });
+  return frame(o.title, { id: o.id, class: "rv-main" + (o.class ? " " + o.class : ""), level: "h1" },
+    o.note,
+    el("table", { class: "tbl rv-lines", id: "review-lines", "aria-label": o.title }, el("thead", {}, head), el("tbody", {}, rows)),
+    needsReason(s) ? el("dl", { class: "tk-meta rv-reason" }, reviewFact("Discount reason", (s.discount_reason || "").trim(), "review-reason")) : null,
+    el("div", {}, el("h2", { class: "h2", text: tr("Payments") }), reviewPays(s)),
     el("dl", { class: "tk-meta rv-meta" },
-      kv("Seller", s.seller || "—", "review-seller"),
-      withClient ? kv("Client", saleClientText(s), "review-client") : null,
-      withClient && nc && !blank(nc.phone) ? kv("Phone", nc.phone, "review-client-phone") : null,
-      blank(s.colibri_no) ? null : kv("Colibri receipt no.", s.colibri_no.trim()),
-      blank(s.fiscal_ref) ? null : kv("Era receipt no.", s.fiscal_ref.trim())),
-  ];
+      reviewFact("Seller", s.seller || "—", "review-seller"),
+      blank(s.colibri_no) ? null : reviewFact("Colibri receipt no.", s.colibri_no.trim()),
+      blank(s.fiscal_ref) ? null : reviewFact("Era receipt no.", s.fiscal_ref.trim())));
 }
+const reviewFact = (k, v, id) => el("div", { class: "kv", id: id || null }, el("dt", { text: tr(k) }), el("dd", { text: v }));
 function reviewPays(s) {
-  return el("ul", { class: "ps-lines", id: "review-pays" }, s.payments.map((p) => el("li", { class: "ps-row" },
+  return el("ul", { class: "ps-lines rv-pays", id: "review-pays" }, s.payments.map((p) => el("li", { class: "ps-row" },
     el("span", { text: tr(METHOD_LABEL[p.method]) + (p.card_type ? " · " + CARD_LABEL[p.card_type] : "") }), el("b", { text: fmtUZS(p.amount) }))));
+}
+const PERSON = '<svg viewBox="0 0 20 20" width="28" height="28" aria-hidden="true"><circle cx="10" cy="6.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M3 18c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
+function reviewSide(s, total, withClient, ...kids) {
+  const nc = s.new_client, fact = (k, v, id, cls) => el("div", { id }, el("dt", { class: "sr-only", text: tr(k) }), el("dd", { class: cls, text: v }));
+  return el("aside", { class: "frame pay-side rv-side", "aria-label": tr("Summary") },
+    withClient ? [el("h2", { class: "h2", text: tr("Client") }),
+      el("div", { class: "rv-client" }, el("span", { class: "rv-who", html: PERSON }), el("dl", {},
+        fact("Client", saleClientText(s), "review-client", "item"),
+        nc && !blank(nc.phone) ? fact("Phone", nc.phone, "review-client-phone", "small") : null))] : null,
+    kids[0],
+    totalRow("Total", total, "review-total"),
+    kids.slice(1));
 }
 function renderReview(main) {
   if (S.attempt) { renderFrozen(main); return; }
@@ -4037,27 +4184,28 @@ function renderReview(main) {
   if (!s.lines.length) { go("#/sale"); return; }
   if (payBlocker()) { go("#/pay"); return; }
   const nc = s.new_client;
-  main.append(el("section", { class: "sheet wide", id: "screen-review" },
-    el("div", { class: "sheet-head" }, el("h1", { text: tr("Review the sale") })),
-    el("p", { class: "rv-note small", text: tr("Check everything. Posting cannot be undone here: a mistake needs a void.") }),
-    S.mode === "training" ? el("p", { class: "tk-train-note", text: tr("Test sale: nothing real changes.") }) : null,
-    el("div", { class: "rv-layout" },
-      el("div", { class: "rv-main" },
-        reviewMain(s, true),
+  const about = refusalAbout(), toSale = () => go("#/sale");
+  main.append(screenBox("screen-review", true,
+    refusalBox(),
+    el("div", { class: "rv-layout" + (about ? " rv-stuck" : "") },
+      reviewSale(s, { title: tr("Review the sale"), about, note: about ? null : [
+        el("p", { class: "rv-note small", text: tr("Check everything. Posting cannot be undone here: a mistake needs a void.") }),
+        S.mode === "training" ? el("p", { class: "tk-train-note", text: tr("Test sale: nothing real changes.") }) : null] }),
+      reviewSide(s, saleTotal(), true,
         nc ? el("p", { class: "notice rv-new-client", id: "review-new-client", role: "note",
           text: S.mode === "training" ? tr("Training: the new client is not saved in the CRM. The test ticket keeps the name only.")
-            : tr("New client, saved in the CRM when you press Post sale.") }) : null),
-      el("aside", { class: "pay-side rv-side", "aria-label": tr("Summary") },
-        el("span", { class: "lbl", text: tr("Total") }),
-        el("div", { class: "keynum", id: "review-total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") })),
-        el("div", { class: "ps-block" }, el("span", { class: "lbl", text: tr("Payments") }), reviewPays(s)),
-        refusalBox(),
-        over40Note(),
-        el("span", { class: "why", id: "review-why" }),
-        el("button", { type: "button", class: "btn primary big", id: "post", disabled: true, onclick: postSale }, tr("Post sale")),
-        el("button", { type: "button", class: "btn", id: "back", onclick: () => go("#/sale") }, tr("Back to the sale")),
-        el("button", { type: "button", class: "btn", id: "back-pay", onclick: () => go("#/pay") }, tr("Change the payment"))))));
+            : tr("New client, saved in the CRM when you press Post sale.") }) : null,
+        about ? null : over40Note(),
+        el("div", { class: "ps-acts" },
+          el("span", { class: "why", id: "review-why" }),
+          about ? el("button", { type: "button", class: "btn primary big", id: "back", onclick: toSale }, tr("Back to the sale")) : [
+            el("button", { type: "button", class: "btn primary big", id: "post", disabled: true, onclick: postSale }, tr("Post sale")),
+            el("button", { type: "button", class: "btn", id: "back", onclick: toSale }, tr("Back to the sale")),
+            el("button", { type: "button", class: "btn", id: "back-pay", onclick: () => go("#/pay") }, tr("Change the payment"))]))),
+    about ? el("div", { class: "rv-foot" }, totalRow("Total", saleTotal()),
+      el("button", { type: "button", class: "btn primary big", id: "back-foot", onclick: toSale }, tr("Back to the sale"))) : null));
   refreshReview();
+  outcomeInView();
 }
 
 function receiptLines(text) {
@@ -4088,7 +4236,7 @@ function rcLangSwitch(id, onPick) {
     el("span", { class: "lbl", text: tr("Receipt language") }), b("en"), b("ru"));
 }
 async function renderReceipt(main, id) {
-  const wrap = el("div", { class: "receipt-wrap", id: "screen-receipt" }, el("p", { class: "loading", text: tr("Loading the receipt…") }));
+  const wrap = el("div", { class: "screen receipt-wrap", id: "screen-receipt" }, el("p", { class: "loading", text: tr("Loading the receipt…") }));
   main.append(wrap);
   let doc = null, failed = null;
   try { doc = await api("ticket", { ticket_id: id, lang: rcLangFor(id) }); } catch (e) { failed = e; }
@@ -4114,8 +4262,8 @@ async function renderReceipt(main, id) {
         el("div", { class: "rc-line rc-who", text: tr("Could not load the receipt: {e}", { e: failed ? failed.message : "" }) })));
   }
   wrap.append(
-    el("div", { class: "receipt-stage" }, card),
-    el("aside", { class: "saved-panel" },
+    el("div", { class: "frame receipt-stage" }, card),
+    el("aside", { class: "frame saved-panel" },
       el("span", { class: "lbl", text: tr("Posted") }),
       el("h1", { class: "title", text: tr("Sale saved") }),
       el("p", { class: "saved-line", text: tr("Ticket {n} · {t}", { n: ticketNo, t: total === null ? "" : fmtUZS(total) + " " + tr("so'm") }).replace(/ · $/, "") +
@@ -4633,8 +4781,13 @@ Object.assign(RU, {
   "Sending the sale… Do not post it again and do not close this page.": "Отправляем продажу… Не проводите её повторно и не закрывайте страницу.",
   "Sale status unknown.": "Статус продажи неизвестен.",
   "Do not post it again until Tickets has been checked.": "Не проводите продажу повторно, пока не проверите Чеки.",
-  "Not posted": "Не проведено",
-  "This attempt was not posted. The sale can be changed and posted again.": "Эта попытка не проведена. Продажу можно изменить и провести снова.",
+  "Not posted. No payment was recorded.": "Не проведено. Оплата не записана.",
+  "The sale can be changed and posted again.": "Продажу можно изменить и провести снова.",
+  "Go back to the sale and remove this piece.": "Вернитесь к продаже и уберите это изделие.",
+  "Still on the sale: {what}.": "Осталось в продаже: {what}.",
+  "In the sale": "В продаже",
+  "In Inventory": "На Складе",
+  "Not in stock": "Нет в наличии",
   "This tab could not keep a copy of the sale, so it was not sent. Nothing was posted.":
     "Вкладка не смогла сохранить копию продажи, поэтому она не отправлена. Ничего не проведено.",
   "No answer came within 30 seconds.": "Ответа не было 30 секунд.",
@@ -4767,64 +4920,95 @@ const WHY = {
 };
 const whyText = (a) => (WHY[a.why] ? tr(WHY[a.why], { n: a.status || "" }) : "");
 
-function refusalBox() {
+const CASE_PIECE = "Piece {s} is not in stock. It may have been sold by the unknown sale or by another sale. Check Tickets.";
+const refusedPieces = new WeakMap();
+function refusedPiece(r) {
+  if (refusedPieces.has(r)) return refusedPieces.get(r);
+  const text = String(r.text || ""), of = (serial) => r.sale.lines.find((l) => l.serial === serial);
+  const price = /^The price of piece (.+) is ([\d\s]+) so'm in Inventory\./.exec(text), stock = /^piece (.+) is not in stock$/.exec(text);
+  const own = price || stock ? null : r.sale.lines.find((l) => [CASE_PIECE, RU[CASE_PIECE]].some((x) => x.replace("{s}", l.serial) === text));
+  const line = price ? of(price[1]) : stock ? of(stock[1]) : own;
+  const what = !line ? null : price ? { kind: "price", line, price: Number(price[2].replace(/\D/g, "")) } : { kind: "stock", line, own: !!own };
+  refusedPieces.set(r, what);
+  return what;
+}
+function currentRefusal() {
   const r = S.refusal;
   if (!r || r.sale !== S.sale) return null;
-  return el("div", { class: "outcome refused", id: "post-outcome", role: "alert" },
-    el("span", { class: "lbl", text: tr("Not posted") }),
-    el("p", { class: "oc-main", text: [serverText(r.text), r.more ? tr(r.more) : ""].filter(Boolean).join(" ") }),
-    r.stored === false ? null : el("p", { class: "small", text: tr("This attempt was not posted. The sale can be changed and posted again.") }));
+  const p = refusedPiece(r);
+  return p && !S.sale.lines.includes(p.line) ? null : r;
+}
+function refusalAbout() {
+  const r = currentRefusal();
+  return r ? refusedPiece(r) : null;
+}
+const wholeSums = (t) => t.replace(/(\d) (?=\d{3}(?!\d))/g, "$1\u00a0");
+function refusalBox() {
+  const r = currentRefusal();
+  if (!r) return null;
+  const s = r.sale, p = refusedPiece(r), client = s.walk_in ? "—" : saleClientText(s);
+  const text = p && p.own ? tr(CASE_PIECE, { s: p.line.serial }) : serverText(r.text);
+  return errorPanel(tr("Not posted. No payment was recorded."), wholeSums([text, r.more ? tr(r.more) : ""].filter(Boolean).join(" ")),
+    { id: "post-outcome", class: "refused", kids: [
+      p && p.kind === "stock" ? el("p", { class: "oc-next", text: tr("Go back to the sale and remove this piece.") }) : null,
+      el("p", { class: "oc-still", text: tr("Still on the sale: {what}.", { what: [client === "—" ? null : client, pl(s.lines.length, "piece")].filter(Boolean).join(", ") }) }),
+      p || r.stored === false ? null : el("p", { class: "small", text: tr("The sale can be changed and posted again.") })] });
+}
+let outcomeSeen = null;
+function outcomeInView(always) {
+  const box = $("#post-outcome"), key = S.attempt ? S.attempt.id + S.attempt.state : S.refusal;
+  if (!box || S.locked || (outcomeSeen === key && !always)) return;
+  outcomeSeen = key;
+  box.tabIndex = -1;
+  if (!kitLayerOpen() && (!document.activeElement || document.activeElement === document.body)) box.focus({ preventScroll: true });
+  box.scrollIntoView({ block: "nearest" });
 }
 
 function renderFrozen(main) {
   const a = S.attempt, mine = ownsAttempt(a);
   if (!mine && !S.rights.manage) {
-    main.append(el("section", { class: "sheet wide", id: "screen-review" },
-      el("div", { class: "notice oc-notice", id: "unknown-notice", role: "status" },
+    main.append(screenBox("screen-review", true,
+      el("div", { class: "frame", id: "unknown-notice", role: "status" },
         el("b", { text: tr("A sale by {name} has an unknown status.", { name: who(a.account) || "—" }) }), " ",
         tr("A new sale can start once someone with Manage the till has checked Tickets or handed it off."))));
     return;
   }
-  main.append(el("section", { class: "sheet wide", id: "screen-review" },
-    el("div", { class: "sheet-head" }, el("h1", { text: mine ? tr("Review the sale") : tr("A sale by {name}", { name: who(a.account) }) })),
-    el("p", { class: "rv-note small", text: mine ? tr("This sale was sent and cannot be changed until its outcome is known.")
-      : tr("The sale as it was sent, read-only. It is not posted again from here.") }),
-    a.mode === "training" ? el("p", { class: "tk-train-note", text: tr("Test sale: nothing real changes.") }) : null,
+  main.append(screenBox("screen-review", true,
+    outcomeBox(a),
     el("div", { class: "rv-layout" },
-      el("div", { class: "rv-main frozen", id: "frozen-sale" }, reviewMain(a.sale, !!S.rights.crm)),
-      el("aside", { class: "pay-side rv-side", "aria-label": tr("Summary") },
-        el("span", { class: "lbl", text: tr("Total") }),
-        el("div", { class: "keynum", id: "review-total" }, fmtUZS(a.total), el("small", { text: tr("so'm") })),
-        el("div", { class: "ps-block" }, el("span", { class: "lbl", text: tr("Payments") }), reviewPays(a.sale)),
-        outcomeBox(a)))));
+      reviewSale(a.sale, { id: "frozen-sale", class: "frozen", title: mine ? tr("Review the sale") : tr("A sale by {name}", { name: who(a.account) }), note: [
+        el("p", { class: "rv-note small", text: mine ? tr("This sale was sent and cannot be changed until its outcome is known.")
+          : tr("The sale as it was sent, read-only. It is not posted again from here.") }),
+        a.mode === "training" ? el("p", { class: "tk-train-note", text: tr("Test sale: nothing real changes.") }) : null] }),
+      reviewSide(a.sale, a.total, !!S.rights.crm))));
+  outcomeInView(true);
 }
 function outcomeBox(a) {
   if (a.state === "sending") {
-    return el("div", { class: "outcome sending", id: "post-outcome", role: "status", "aria-live": "polite" },
-      el("span", { class: "lbl", text: tr("Sending") }),
-      el("p", { class: "oc-main", text: tr("Sending the sale… Do not post it again and do not close this page.") }));
+    return el("div", { class: "sending", id: "post-outcome", role: "status", "aria-live": "polite" },
+      el("p", { class: "err-h", text: tr("Sending") }),
+      el("p", { text: tr("Sending the sale… Do not post it again and do not close this page.") }));
   }
   const mine = ownsAttempt(a), live = a.mode === "live", sameMode = S.mode === a.mode;
-  const box = el("div", { class: "outcome unknown", id: "post-outcome", role: "alert" },
-    el("p", { class: "oc-main" }, el("b", { text: tr("Sale status unknown.") }), " ", tr("Do not post it again until Tickets has been checked.")),
+  const kids = [
     el("p", { class: "small oc-why", text: [whyText(a), tr("Sent by {name}, {when}.", { name: who(a.account) || "—", when: ocStamp(a.at) })].filter(Boolean).join(" ") }),
     draftLine(a),
-    sameMode && live ? checkLine(a) : null);
+    sameMode && live ? checkLine(a) : null];
   const acts = [];
   if (!sameMode) {
-    box.append(el("p", { class: "oc-note", id: "oc-mode", text: tr("The till is now in {now}; this sale was sent in {then}. It can be checked only in {then}.",
+    kids.push(el("p", { class: "oc-note", id: "oc-mode", text: tr("The till is now in {now}; this sale was sent in {then}. It can be checked only in {then}.",
       { now: modeName(S.mode), then: modeName(a.mode) }) }));
     if (S.rights.manage) acts.push(ocBtn("oc-switch", tr("Switch back to {mode} to check", { mode: modeName(a.mode) }), () => switchMode(a.mode)));
   } else {
     const one = live && mine ? agreeing(a) : [];
-    if (S.rights.view) acts.push(ocBtn("oc-check", tr("Check Tickets"), () => checkTickets(a), one.length === 1 ? "" : "primary"));
-    else box.append(el("p", { class: "oc-note", id: "oc-noview", text: tr("Your account cannot look up sales. Ask a manager to check Tickets.") }));
-    if (one.length === 1) acts.push(ocBtn("oc-match", tr("This is the sale: {no}", { no: one[0].no }), confirmMatch, "primary"));
+    if (S.rights.view) acts.push(ocBtn("oc-check", tr("Check Tickets"), () => checkTickets(a), one.length === 1 ? "" : "primary big"));
+    else kids.push(el("p", { class: "oc-note", id: "oc-noview", text: tr("Your account cannot look up sales. Ask a manager to check Tickets.") }));
+    if (one.length === 1) acts.push(ocBtn("oc-match", tr("This is the sale: {no}", { no: one[0].no }), confirmMatch, "primary big"));
     if (!live && S.rights.manage) acts.push(ocBtn("oc-discard", tr("Discard this test sale"), discardTest));
   }
   if (S.rights.manage && (!sameMode || (live && checkFinished(a)))) acts.push(ocBtn("oc-handoff", tr("Hand off unresolved sale"), handOff));
-  if (acts.length) box.append(el("div", { class: "oc-acts" }, acts));
-  return box;
+  if (acts.length) kids.push(el("div", { class: "oc-acts" }, acts));
+  return errorPanel(tr("Sale status unknown."), tr("Do not post it again until Tickets has been checked."), { id: "post-outcome", class: "unknown", kids });
 }
 function draftLine(subj) {
   if (!subj.draft_id) return null;
@@ -4883,24 +5067,26 @@ function checkSummary(a) {
 }
 function redrawOutcome() {
   const box = $("#post-outcome");
-  if (box && S.attempt && box.closest("#screen-review")) box.replaceWith(outcomeBox(S.attempt));
+  if (box && S.attempt && box.closest("#screen-review")) { box.replaceWith(outcomeBox(S.attempt)); outcomeInView(); }
   const band = $("#check-band");
   if (band) band.replaceWith(checkBand());
   const cb = $("#case-band");
   if (cb) cb.replaceWith(caseBand());
 }
+kitFold("oc-cmp", 520);
 function compareTable(subj, doc) {
   const rows = compareRows(subj, doc), diffs = rows.filter((r) => !r.same).length, unv = rows.find((r) => r.unverified);
-  return el("div", { class: "oc-compare", id: "oc-compare" },
+  const cell = (label, text) => el("td", { "data-label": label, text });
+  return frame(tr("Compare with this sale"), { class: "oc-compare", id: "oc-compare" },
     el("p", { class: diffs ? "form-err" : "ok-line", id: "oc-compare-verdict",
       text: diffs ? tr("Differs from the sale in {n}.", { n: pl(diffs, "difference") }) : tr("Agrees with the sale in every point.") }),
     unv ? el("p", { class: "small oc-op-note", id: "oc-op-note", text: tr("Entered by {name}: this page cannot confirm that this is {account}. Another cashier may have sold the same piece, so this ticket is not taken as this sale.",
       { name: unv.ticket, account: unv.sale }) }) : null,
-    el("div", { class: "tk-scroll" }, el("table", { class: "tbl oc-cmp", "aria-label": tr("Compare with this sale") },
+    el("table", { class: "tbl oc-cmp", "aria-label": tr("Compare with this sale") },
       el("thead", {}, el("tr", {}, el("th", { scope: "col" }), el("th", { scope: "col", text: tr("This sale") }), el("th", { scope: "col", text: tr("This ticket") }), el("th", { scope: "col" }))),
       el("tbody", {}, rows.map((r) => el("tr", { class: r.same ? "" : "diff", "data-key": r.key },
-        el("th", { scope: "row", text: r.label }), el("td", { text: r.sale }), el("td", { text: r.ticket }),
-        el("td", {}, r.same ? null : el("span", { class: "tag alert", text: tr(r.unverified ? "Operator unverified" : "Differs") }))))))));
+        el("th", { scope: "row", text: r.label }), cell(tr("This sale"), r.sale), cell(tr("This ticket"), r.ticket),
+        el("td", { class: "act" }, r.same ? null : el("span", { class: "tag alert", text: tr(r.unverified ? "Operator unverified" : "Differs") })))))));
 }
 function checkBand() {
   const subj = checkingSubject();
@@ -5085,6 +5271,7 @@ Object.assign(RU, {
   "Gender must be M or F.": "Пол — М или Ж.",
   "Keep how you met under 80 characters.": "«Как познакомились» — не длиннее 80 символов.",
   "That is not a date.": "Это не дата.",
+  "Write at least two letters of the name.": "Напишите имя: не меньше двух букв.",
   "Give the date of birth as YYYY-MM-DD.": "Дата рождения — в формате ГГГГ-ММ-ДД.",
   "Already on file": "Уже есть в базе",
   "Open {id}": "Открыть {id}",
@@ -5101,14 +5288,14 @@ Object.assign(RU, {
 
 const HOW_MET = [["Walk-in", "Walk-in"], ["Referral", "Referral"], ["Instagram", "Instagram"],
   ["Telegram", "Telegram"], ["Event", "Event"], ["Other", "Other"]];
-Object.assign(S, { add: null, addBusy: false, addErr: null, addDup: null, addLook: 0 });
+Object.assign(S, { add: null, addBusy: false, addErr: null, addBad: {}, addDup: null, addLook: 0 });
 const canAdd = () => canEdit();
 
 function openAddClient() {
   if (!canAdd() || S.add) return;
   const mine = S.ref && S.ref.my_rep;
   S.add = { name: "", phone: "", gender: "", dobText: "", dob: "", owner: mine || SHARED, ownerWas: mine || SHARED, how: "", note: "", force: false };
-  S.addErr = null; S.addDup = null;
+  S.addErr = null; S.addBad = {}; S.addDup = null;
   pushOverlay("add");
   renderAddClient();
   const f = $("#add-name");
@@ -5117,7 +5304,7 @@ function openAddClient() {
 function closeAddAsk(then) { askThen(() => closeAddClient(false, then)); }
 function closeAddClient(fromHistory, then) {
   if (!S.add) { if (then) then(); return; }
-  S.add = null; S.addErr = null; S.addDup = null; S.addBusy = false;
+  S.add = null; S.addErr = null; S.addBad = {}; S.addDup = null; S.addBusy = false;
   const host = $("#addwrap");
   if (host) host.remove();
   if (!fromHistory) popOverlay("add", then); else if (then) then();
@@ -5150,15 +5337,53 @@ function addOwnerOptions() {
   out.push([SHARED, tr(SHARED)]);
   return out;
 }
+const ADD_NAME = "Write at least two letters of the name.";
+const ADD_FIELDS = ["name", "phone", "dob", "owner"];
+function addCheck() {
+  const e = S.add, bad = {};
+  if (!/\p{L}[^]*\p{L}/u.test(String(e.name || ""))) bad.name = ADD_NAME;
+  if (!blank(e.phone) && String(e.phone).replace(/\D/g, "").length < 7) bad.phone = "Enter the phone number, for example +998 90 123 45 67.";
+  if (!blank(e.dobText) && !e.dob) bad.dob = "Enter the date as dd.mm.yyyy, for example 14.03.1988.";
+  return bad;
+}
+const ADD_SERVER = { name: /^(Write the client's|Keep the) name/, phone: /phone number/, dob: /not a date|date of birth/, owner: /current sales rep or/ };
+function addServerBad(raw) {
+  const f = ADD_FIELDS.find((x) => ADD_SERVER[x].test(raw || ""));
+  return f ? { [f]: /^Write/.test(raw) ? ADD_NAME : raw } : null;
+}
+function addShowBad(bad, err) {
+  S.addBad = bad || {}; S.addErr = err || null;
+  renderAddClient();
+  const field = ADD_FIELDS.find((f) => S.addBad[f]);
+  const n = $(field ? "#add-" + field : "#add-err");
+  if (!n) return;
+  n.focus({ preventScroll: true });
+  if (field) n.scrollIntoView({ block: "center" });
+  else { const box = n.closest(".addbox"); box.scrollTop = box.scrollHeight; }
+}
+function addTidy(field) {
+  if (!S.addBad[field] || addCheck()[field]) return;
+  delete S.addBad[field];
+  const n = $("#add-" + field);
+  n.nextElementSibling.remove();
+  n.removeAttribute("aria-invalid");
+  n.removeAttribute("aria-describedby");
+}
+function addField(field, n) {
+  const id = "add-" + field;
+  n.id = id;
+  if (!S.addBad[field]) return [n];
+  n.setAttribute("aria-invalid", "true");
+  n.setAttribute("aria-describedby", id + "-err");
+  return [n, el("p", { class: "form-err", id: id + "-err", text: tr(S.addBad[field]) })];
+}
+
 async function addSubmit(force) {
   const e = S.add;
   if (!e || S.addBusy) return;
-  if (blank(e.name) || e.name.trim().length < 3) { S.addErr = tr("Write the client's name."); renderAddClient(); return; }
-  if (!blank(e.dobText) && !e.dob) { S.addErr = tr("Enter the date as dd.mm.yyyy, for example 14.03.1988."); renderAddClient(); return; }
-  if (!blank(e.phone) && String(e.phone).replace(/\D/g, "").length < 7) {
-    S.addErr = tr("Enter the phone number, for example +998 90 123 45 67."); renderAddClient(); return;
-  }
-  S.addBusy = true; S.addErr = null;
+  const bad = addCheck();
+  if (Object.keys(bad).length) { addShowBad(bad); return; }
+  S.addBusy = true; S.addErr = null; S.addBad = {};
   renderAddClient();
   try {
     const data = await call("client_add", {
@@ -5173,11 +5398,12 @@ async function addSubmit(force) {
     });
     toast(tr("Client added. Fill in the rest on the card."));
   } catch (x) {
+    if (S.add !== e) return;
     S.addBusy = false;
-    S.addErr = x.message;
     const refs = String(x.message || "").match(/\b(?:DLD|PRS)-\d{3,4}\b/g);
     S.add.onFile = refs && refs.length ? refs : null;
-    renderAddClient();
+    const about = refs ? null : addServerBad(x.raw);
+    addShowBad(about, about ? null : refs ? tr("Already on file") + ": " + refs.join(", ") : x.message);
   }
 }
 function renderAddClient() {
@@ -5188,11 +5414,12 @@ function renderAddClient() {
     document.body.appendChild(host);
   }
   const e = S.add;
-  const keep = $("#add-name") === document.activeElement ? "add-name" : $("#add-phone") === document.activeElement ? "add-phone"
-    : $("#add-note") === document.activeElement ? "add-note" : $("#add-dob") === document.activeElement ? "add-dob" : null;
-  const pos = keep ? ($("#" + keep).selectionStart ?? null) : null;
+  const at = document.activeElement;
+  const keep = !host.contains(at) ? null : at.id ? "#" + CSS.escape(at.id) : at.type === "radio" ? `[name="${at.name}"][value="${at.value}"]` : null;
+  const pos = keep && at.tagName === "INPUT" ? at.selectionStart : null;
+  const was = host.querySelector(".addbox"), down = was ? was.scrollTop : 0;
   host.innerHTML = "";
-  const owner = el("select", { id: "add-owner", onchange: (ev) => { e.owner = ev.target.value; } },
+  const owner = el("select", { onchange: (ev) => { e.owner = ev.target.value; addTidy("owner"); } },
     addOwnerOptions().map(([v, t]) => el("option", { value: v, text: t })));
   owner.value = e.owner;
   const dup = [];
@@ -5213,23 +5440,23 @@ function renderAddClient() {
     ]),
     el("form", { class: "editor add-form", onsubmit: (ev) => { ev.preventDefault(); addSubmit(false); } }, [
       el("label", { for: "add-name", class: "lbl", text: tr("Name") }),
-      el("input", { type: "text", id: "add-name", maxlength: "120", value: e.name, autocomplete: "off",
+      ...addField("name", el("input", { type: "text", maxlength: "120", value: e.name, autocomplete: "off",
         placeholder: tr("Surname, name and patronymic as the client gives it"),
-        oninput: (ev) => { e.name = ev.target.value; } }),
+        oninput: (ev) => { e.name = ev.target.value; addTidy("name"); } })),
       el("label", { for: "add-phone", class: "lbl", text: tr("Phone number") }),
-      el("input", { type: "tel", id: "add-phone", inputmode: "tel", maxlength: "24", value: e.phone, autocomplete: "off",
+      ...addField("phone", el("input", { type: "tel", inputmode: "tel", maxlength: "24", value: e.phone, autocomplete: "off",
         placeholder: "+998 90 123 45 67",
-        oninput: (ev) => { e.phone = ev.target.value; clearTimeout(addTimer); addTimer = setTimeout(addLookup, 450); } }),
+        oninput: (ev) => { e.phone = ev.target.value; addTidy("phone"); clearTimeout(addTimer); addTimer = setTimeout(addLookup, 450); } })),
       ...dup,
       el("fieldset", { class: "opt-grid" }, [el("legend", { text: tr("Who they are") }),
         radio("add-g", "F", e.gender === "F", tr("Female"), (v) => { e.gender = v; }),
         radio("add-g", "M", e.gender === "M", tr("Male"), (v) => { e.gender = v; })]),
       el("label", { for: "add-dob", class: "lbl", text: tr("Date of birth") }),
-      el("input", { type: "text", id: "add-dob", inputmode: "numeric", autocomplete: "off", maxlength: "10",
+      ...addField("dob", el("input", { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: "10",
         placeholder: tr("dd.mm.yyyy"), value: e.dobText,
         oninput: (ev) => { const t = maskDmy(ev.target.value); if (t !== ev.target.value) ev.target.value = t;
-          e.dobText = t; e.dob = dmyToIso(t) || ""; } }),
-      el("label", { for: "add-owner", class: "lbl", text: tr("Owner") }), owner,
+          e.dobText = t; e.dob = dmyToIso(t) || ""; addTidy("dob"); } })),
+      el("label", { for: "add-owner", class: "lbl", text: tr("Owner") }), ...addField("owner", owner),
       el("fieldset", { class: "opt-grid" }, [el("legend", { text: tr("How we met") }),
         ...HOW_MET.map(([v, l]) => radio("add-how", v, e.how === v, tr(l), (x) => { e.how = x; }))]),
       el("label", { for: "add-note", class: "lbl", text: tr("Note (optional)") }),
@@ -5237,7 +5464,7 @@ function renderAddClient() {
         placeholder: tr("E.g. came in with a friend, looking for a gift"),
         oninput: (ev) => { e.note = ev.target.value; } }),
       el("p", { class: "hint", text: tr("A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.") }),
-      S.addErr ? el("p", { class: "form-err", role: "alert", text: S.addErr }) : null,
+      S.addErr ? el("p", { class: "form-err", id: "add-err", role: "alert", tabindex: "-1", text: S.addErr }) : null,
       e.onFile ? el("div", { class: "actions" }, [
         ...e.onFile.map((id) => el("button", { type: "button", class: "btn sm subtle", "data-open": id,
           onclick: () => closeAddAsk(() => openCard(id)), text: tr("Open {id}", { id }) })),
@@ -5245,7 +5472,7 @@ function renderAddClient() {
           onclick: () => addSubmit(true), text: tr("This is a different person — add anyway") }),
       ]) : null,
       el("div", { class: "form-actions" }, [
-        el("button", { class: "btn primary", type: "submit", disabled: S.addBusy ? true : null,
+        el("button", { class: "btn primary", id: "add-ok", type: "submit", disabled: S.addBusy ? true : null,
           text: S.addBusy ? tr("Saving…") : tr("Add client") }),
         el("button", { class: "btn subtle", type: "button", disabled: S.addBusy ? true : null,
           onclick: () => closeAddClient(), text: tr("Cancel") }),
@@ -5253,7 +5480,9 @@ function renderAddClient() {
     ]),
   ]);
   host.append(el("div", { class: "add-scrim", onclick: () => { if (!S.addBusy) closeAddAsk(); } }), box);
-  if (keep) { const n = $("#" + keep); if (n) { n.focus(); if (pos !== null) { try { n.setSelectionRange(pos, pos); } catch (x) { } } } }
+  box.scrollTop = down;
+  const again = keep && host.querySelector(keep);
+  if (again) { again.focus({ preventScroll: true }); if (pos !== null) { try { again.setSelectionRange(pos, pos); } catch (x) { } } }
 }
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && S.add && !S.addBusy && !document.querySelector("#kit-menu") && !kitDlgOpen()) { e.preventDefault(); e.stopImmediatePropagation(); closeAddAsk(); }
@@ -5289,23 +5518,23 @@ function saleClientText(s) {
   if (s.held_new) return (s.held_new.name ? s.held_new.name + " · " : "") + tr("New client");
   return "—";
 }
-function renderClientSlot(container) {
-  const s = S.sale;
-  const walk = el("button", { class: "btn", type: "button", id: "walk-in", "aria-pressed": s.walk_in ? "true" : "false",
-    onclick: () => setWalkIn(!s.walk_in) }, walkInText());
-  const nc = s.new_client;
-  const heldNew = !s.walk_in && !s.client_id && !nc ? s.held_new : null;
+function renderClientSlot(container, noLabel) {
+  const s = S.sale, nc = s.new_client, chosen = !!(s.client_id || nc);
+  const heldNew = !s.walk_in && !chosen ? s.held_new : null;
+  const btn = "btn" + (chosen ? " quiet" : "");
+  const chip = (name, more, cls, title) => el("div", { class: "client-chip" + (cls || ""), id: "client-chip", title },
+    el("span", { class: "client-ic", "aria-hidden": "true", html: '<svg viewBox="0 0 20 20" width="28" height="28"><circle cx="10" cy="6.5" r="3.5"/><path d="M3 18c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>' }),
+    el("div", { class: "client-who" }, el("span", { class: "item", text: name }),
+      more ? [el("span", { class: "sr-only", text: " · " }), el("span", { class: "cid", text: more })] : null,
+      nc ? el("span", { class: "hint new-client-hint", id: "new-client-hint", text: tr("Saved in the CRM when the sale is posted.") }) : null));
   container.append(el("div", { class: "client-slot" },
-    el("span", { class: "lbl", text: tr("Client") + ":" }),
-    s.client_id ? el("span", { class: "client-chip", id: "client-chip" },
-      el("b", { text: s.client_name || s.client_id }), s.client_name ? el("span", { class: "cid", text: " · " + s.client_id }) : null) : null,
-    nc ? el("span", { class: "client-chip new-client", id: "client-chip", title: tr("Saved in the CRM when the sale is posted.") },
-      el("b", { text: nc.name }), el("span", { class: "cid", text: " · " + tr("new") })) : null,
-    nc && canAdd() ? el("button", { class: "btn", type: "button", id: "edit-new-client", "aria-label": tr("Edit the new client"), onclick: editNewClient }, tr("Edit")) : null,
-    walk,
-    S.crm ? el("button", { class: "btn", type: "button", id: "find-client", onclick: openClientPanel }, tr(s.client_id || nc ? "Change client" : "Find client"))
-      : el("span", { class: "no-crm", text: tr("No CRM access — Walk-in only") }),
-    nc ? el("span", { class: "hint new-client-hint", id: "new-client-hint", text: tr("Saved in the CRM when the sale is posted.") }) : null,
+    noLabel ? null : el("span", { class: "lbl", text: tr("Client") }),
+    s.client_id ? chip(s.client_name || s.client_id, s.client_name ? s.client_id : null) : nc ? chip(nc.name, tr("new"), " new-client") : null,
+    el("div", { class: "client-acts" },
+      nc && canAdd() ? el("button", { class: btn, type: "button", id: "edit-new-client", "aria-label": tr("Edit the new client"), onclick: editNewClient }, tr("Edit")) : null,
+      S.crm ? el("button", { class: btn, type: "button", id: "find-client", onclick: openClientPanel }, tr(chosen ? "Change client" : "Find client"))
+        : el("span", { class: "no-crm", text: tr("No CRM access — Walk-in only") }),
+      el("button", { class: btn, type: "button", id: "walk-in", "aria-pressed": s.walk_in ? "true" : "false", onclick: () => setWalkIn(!s.walk_in) }, walkInText())),
     heldNew ? el("span", { class: "hint new-client-hint", id: "held-new-client", text: heldNewText(heldNew) }) : null));
 }
 function heldNewText(h) {
@@ -5439,7 +5668,7 @@ function clientCard(card) {
   const dates = card.important_dates || [];
   return el("div", { class: "client-card", id: "client-card" },
     el("div", { class: "cc-head" },
-      el("h3", { class: "cc-name" }, name, el("span", { class: "cid", text: " · " + id })),
+      el("h4", { class: "cc-name" }, name, el("span", { class: "cid", text: " · " + id })),
       crmLink(id)),
     el("div", { class: "cc-owner" }, el("span", { class: "k", text: tr("Owner") + ": " }), el("b", { text: blank(c.client_owner) ? "—" : who(c.client_owner) })),
     el("div", { class: "cc-facts" },
@@ -5469,15 +5698,13 @@ function crmLink(id) {
 function holdNewClient(force) {
   const e = S.add;
   if (!e || S.addBusy) return;
-  if (blank(e.name) || e.name.trim().length < 3) { S.addErr = tr("Write the client's name."); renderAddClient(); return; }
-  if (!blank(e.dobText) && !e.dob) { S.addErr = tr("Enter the date as dd.mm.yyyy, for example 14.03.1988."); renderAddClient(); return; }
-  if (!blank(e.phone) && String(e.phone).replace(/\D/g, "").length < 7) {
-    S.addErr = tr("Enter the phone number, for example +998 90 123 45 67."); renderAddClient(); return;
-  }
+  const bad = addCheck();
+  if (Object.keys(bad).length) { addShowBad(bad); return; }
   const nc = { name: e.name.trim(), phone: blank(e.phone) ? null : e.phone.trim(), gender: e.gender || null, dob: e.dob || null,
     dobText: e.dobText || "", owner: e.owner || null, how_met: e.how || null, note: blank(e.note) ? null : e.note.trim() };
   if (force === true || (S.sale.new_client && S.sale.new_client.force && S.sale.new_client.name === nc.name)) nc.force = true;
   const s = S.sale;
+  if (S.refusal && S.refusal.sale === s) S.refusal.clientTyped = true;
   s.new_client = nc; s.held_new = null; s.client_id = null; s.client_name = null; s.walk_in = false;
   closeAddClient(false, () => { closeClientPanel(); renderAll(); });
   toast(tr("New client on this sale: {n}. Saved in the CRM when the sale is posted.", { n: nc.name }));
@@ -5489,7 +5716,8 @@ function editNewClient() {
   if (!S.add) return;
   Object.assign(S.add, { name: nc.name || "", phone: nc.phone || "", gender: nc.gender || "", dobText: nc.dobText || "", dob: nc.dob || "",
     owner: nc.owner || S.add.owner, how: nc.how_met || "", note: nc.note || "" });
-  renderAddClient();
+  const last = S.refusal && S.refusal.sale === S.sale && !S.refusal.clientTyped ? addServerBad(S.refusal.text) : null;
+  if (last) addShowBad(last); else renderAddClient();
 }
 addSubmit = holdNewClient;
 const crmRenderAddClient = renderAddClient, crmCloseAddClient = closeAddClient;
@@ -5544,7 +5772,7 @@ function renderClientPanel() {
   if (cp.card) body.push(clientCard(cp.card));
   const box = el("section", { class: "panel cpbox", role: "dialog", "aria-modal": "true", "aria-labelledby": "cp-title" },
     el("div", { class: "cp-head" },
-      el("span", { id: "cp-title", class: "lbl", text: tr("Client for this sale") }),
+      el("h3", { id: "cp-title", text: tr("Client for this sale") }),
       el("button", { class: "btn subtle close", type: "button", id: "client-close", "aria-label": tr("Close"), onclick: closeClientPanel, text: "×" })),
     el("div", { class: "cp-body" },
       el("div", { class: "cp-search" }, q),
@@ -5612,6 +5840,7 @@ Object.assign(RU, {
   "Voided by": "Аннулировал(а)",
   "Refund": "Возврат",
   "Payments": "Оплата",
+  "About the ticket": "О чеке",
   "Receipt": "Чек",
   "Hide the receipt": "Скрыть чек",
   "Why is this sale being voided?": "Почему продажа аннулируется?",
@@ -5634,11 +5863,13 @@ const SOURCE_LABEL = { colibri: "Colibri", delardi: "This till", training: "Trai
 const ours = (t) => t.source === "delardi" || t.source === "training";
 const tkToday = (back) => new Date(Date.now() + 5 * 3600e3 - (back || 0) * 86400e3).toISOString().slice(0, 10);
 
+kitFold("tk-list", 900);
 S.tk = null;
+const shortNo = (no) => (String(no || "").length <= 14 ? " short" : " long");
 function otherNo(r) {
   if (!r.colibri_no) return null;
   const text = shownNo(r) === r.colibri_no ? tr("Till {n}", { n: r.ticket_no }) : tr("Colibri {n}", { n: r.colibri_no });
-  return el("span", { class: "tk-no2 small", text });
+  return el("span", { class: "tk-no2 small" + shortNo(shownNo(r) === r.colibri_no ? r.ticket_no : r.colibri_no), text });
 }
 function tkState() {
   if (!S.tk) S.tk = { f: { q: "", from: tkToday(29), to: tkToday(0), seller: "", source: "", status: "" }, page: 1, data: null, err: null, seq: 0 };
@@ -5686,10 +5917,10 @@ function renderTickets(main) {
     onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); clearTimeout(tkTimer); tkSet({ q: ev.target.value }); } } });
   const date = (id, label, key) => el("label", { class: "tk-date-f" }, el("span", { text: tr(label) }),
     el("input", { type: "date", id, value: f[key], onchange: (ev) => tkSet({ [key]: ev.target.value }) }));
-  main.append(el("section", { class: "sheet wide", id: "screen-tickets" },
-    el("div", { class: "sheet-head" }, el("h1", { text: tr("Tickets") })),
+  main.append(screenBox("screen-tickets", true,
+    el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Tickets") })),
     checkBand(),
-    el("div", { class: "tk-filters" },
+    frame(null, { class: "tk-frame" }, el("div", { class: "tk-filters" },
       el("div", { class: "tk-q" }, q),
       date("tk-from", "From", "from"), date("tk-to", "To", "to"),
       sel("tk-seller", tr("Seller"), f.seller, [opt("", tr("All sellers"), f.seller), ...((S.ref && S.ref.sellers) || []).map((x) => opt(x, x, f.seller))], "seller"),
@@ -5697,54 +5928,58 @@ function renderTickets(main) {
         S.mode === "training" ? opt("training", tr("Test sales (training)")) : null].filter(Boolean), "source"),
       sel("tk-status", tr("Status"), f.status, [opt("", tr("Any status")), opt("posted", tr("Posted")), opt("void", tr("Void"))], "status")),
     f.source === "training" ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
-    el("div", { id: "tk-body" })));
+    el("div", { id: "tk-body" }))));
   renderTkList();
   loadTickets();
 }
-function tkStatus(status, source) {
-  if (status === "void") return el("span", { class: "tag alert", text: tr("VOIDED") });
-  if (source === "training") return el("span", { class: "tag info", text: tr("Training") });
-  return el("span", { class: "tag act", text: tr("Posted") });
+function tkStatus(t) {
+  return [t.status === "void" ? el("span", { class: "tag alert", text: tr("VOIDED") })
+    : t.source === "training" ? el("span", { class: "tag info", text: tr("Training") }) : el("span", { class: "tk-posted", text: tr("Posted") }),
+    t.colibri_check === "differs" ? el("span", { class: "tag alert tk-diff", text: tr("Differs from Colibri") }) : null].filter(Boolean);
 }
 const tkWhen = (iso, source) => source === "colibri" ? fmtDate(iso) : fmtDate(iso) + " " + fmtTime(iso);
 function renderTkList() {
   const box = $("#tk-body");
-  if (!box || !S.tk) return;
-  const tk = S.tk, d = tk.data;
-  box.innerHTML = "";
-  if (tk.err) { box.append(el("p", { class: "form-err tk-pad", role: "alert", text: tk.err })); return; }
-  if (!d) { box.append(el("p", { class: "loading", text: tr("Loading tickets…") })); return; }
+  if (box && S.tk) drawInside(box, () => box.replaceChildren(...tkListParts(S.tk)));
+}
+function tkListParts(tk) {
+  const d = tk.data;
+  if (tk.err) return [el("p", { class: "form-err tk-pad", role: "alert", text: tk.err })];
+  if (!d) return [el("p", { class: "loading", text: tr("Loading tickets…") })];
   const pages = Math.max(1, Math.ceil(d.count / (d.page_size || 50)));
   const sumParts = [el("b", { text: pl(d.count, "ticket") })];
   if (d.void_count) sumParts.push(" · ", el("span", { text: tr("{n} void", { n: d.void_count }) }));
   sumParts.push(" · ", el("span", { class: "money", text: tr("net {x} so'm", { x: fmtUZS(d.net_total) }) }));
   if (tk.busy) sumParts.push(" · ", el("span", { class: "small", text: tr("Searching…") }));
-  box.append(el("div", { class: "tk-sum", id: "tk-sum", "aria-live": "polite" }, ...sumParts));
-  if (!d.rows.length) { box.append(el("p", { class: "small tk-pad", text: tr("No ticket matches.") })); return; }
+  const f = tk.f, asked = [(f.from ? fmtDate(f.from) : "…") + " – " + (f.to ? fmtDate(f.to) : "…"), blank(f.q) ? null : "«" + f.q.trim() + "»", f.seller,
+    f.source ? tr(f.source === "training" ? "Test sales (training)" : SOURCE_LABEL[f.source]) : null, f.status ? tr(f.status === "void" ? "Void" : "Posted") : null];
+  const out = [el("p", { class: "tk-asked", text: asked.filter((x) => !blank(x)).join(" · ") }), el("div", { class: "tk-sum", id: "tk-sum", "aria-live": "polite" }, ...sumParts)];
+  if (!d.rows.length) return out.concat(el("p", { class: "h2 tk-pad", text: tr("No ticket matches.") }));
   const cols = [["Ticket", "tk-numcell"], ["Date", "tk-date"], ["Items", "tk-items"], ["Client", "tk-client"], ["Seller", "tk-seller"],
     ["Source", "tk-src"], ["Status", "tk-st"], ["Net", "tk-net r"]];
-  box.append(el("div", { class: "tk-scroll" }, el("table", { class: "tbl tk-list", id: "tk-list", "aria-label": tr("Tickets") },
+  const td = (i, ...kids) => el("td", { class: cols[i][1], "data-label": tr(cols[i][0]) }, kids);
+  out.push(el("div", { class: "tk-scroll" }, el("table", { class: "tbl tk-list", id: "tk-list", "aria-label": tr("Tickets") },
     el("thead", {}, el("tr", {}, cols.map(([h, c]) => el("th", { scope: "col", class: "tk-h " + c, text: tr(h) })))),
     el("tbody", {}, d.rows.map((r) => {
       const href = "#/ticket/" + encodeURIComponent(r.ticket_id);
       return el("tr", { class: "tk-row" + (r.status === "void" ? " is-void" : ""), onclick: (ev) => { if (!ev.target.closest("a")) location.hash = href; } },
-        el("td", { class: "tk-numcell" }, el("a", { class: "tk-no", href, text: shownNo(r) }), otherNo(r),
-          r.colibri_check === "differs" ? el("span", { class: "tag alert tk-diff", text: tr("Differs from Colibri") }) : null),
-        el("td", { class: "tk-date" }, el("span", { text: fmtDate(r.sold_at) }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
-        el("td", { class: "tk-items", text: r.items || "—" }),
-        el("td", { class: "tk-client", text: r.client_name || (r.walk_in ? walkInText() : r.client_id || "—") }),
-        el("td", { class: "tk-seller", text: r.seller || "—" }),
-        el("td", { class: "tk-src", text: tr(SOURCE_LABEL[r.source] || r.source) }),
-        el("td", { class: "tk-st" }, tkStatus(r.status, r.source)),
-        el("td", { class: "tk-net r money", text: fmtUZS(r.net) }));
+        el("th", { scope: "row", class: "tk-numcell" }, el("a", { class: "tk-no" + shortNo(shownNo(r)), href, "data-id": r.ticket_id, text: shownNo(r) }), otherNo(r)),
+        td(1, el("span", { text: fmtDate(r.sold_at) }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
+        td(2, r.items || "—"),
+        td(3, r.client_name || (r.walk_in ? walkInText() : r.client_id || "—")),
+        td(4, r.seller || "—"),
+        td(5, tr(SOURCE_LABEL[r.source] || r.source)),
+        td(6, el("div", { class: "tk-tags" }, tkStatus(r))),
+        td(7, el("span", { class: "money", text: fmtUZS(r.net) })));
     })))));
   if (pages > 1) {
     const pg = (p) => { tk.page = p; loadTickets(); };
-    box.append(el("div", { class: "tk-pager" },
-      el("button", { type: "button", class: "btn", disabled: tk.page <= 1 ? true : null, onclick: () => pg(tk.page - 1) }, tr("← Newer")),
+    out.push(el("div", { class: "tk-pager" },
+      el("button", { type: "button", class: "btn", id: "tk-newer", disabled: tk.page <= 1 ? true : null, onclick: () => pg(tk.page - 1) }, tr("← Newer")),
       el("span", { class: "small", text: tr("Page {p} of {n}", { p: tk.page, n: pages }) }),
-      el("button", { type: "button", class: "btn", disabled: tk.page >= pages ? true : null, onclick: () => pg(tk.page + 1) }, tr("Older →"))));
+      el("button", { type: "button", class: "btn", id: "tk-older", disabled: tk.page >= pages ? true : null, onclick: () => pg(tk.page + 1) }, tr("Older →"))));
   }
+  return out;
 }
 
 function ticketBack() {
@@ -5760,23 +5995,26 @@ function ticketClient(t, text) {
   return kitBackLink(el("a", { class: "tk-client-link", href, title: tr("Opens the client's card in the Client Instrument") }, text),
     { from: TOOL_ID, thing: "ticket", lang: () => LANG, before: beforeLeave });
 }
+kitFold("oc-cmp", 560);
+function foldingCompare(subj, doc) {
+  const box = compareTable(subj, doc), heads = [...box.querySelectorAll("thead th")].map((h) => h.textContent);
+  for (const tr of box.querySelectorAll("tbody tr")) [...tr.cells].forEach((c, i) => { if (heads[i]) c.setAttribute("data-label", heads[i]); else if (i) c.classList.add("act"); });
+  return box;
+}
 async function renderTicket(main, id) {
   if (!S.rights.view && !S.rights.post) { main.append(el("div", { class: "notice", text: tr("Your account cannot look up sales.") })); return; }
-  const wrap = el("section", { class: "sheet", id: "screen-ticket" }, el("p", { class: "loading", text: tr("Loading…") }));
+  const wrap = screenBox("screen-ticket", false, frame(null, null, el("p", { class: "loading", text: tr("Loading…") })));
   main.append(wrap);
   S.rcLang = null;
   let doc;
   try { doc = await api("ticket", { ticket_id: id, lang: rcLangFor(id) }); }
   catch (e) {
     if (!wrap.isConnected) return;
-    wrap.innerHTML = "";
-    wrap.append(el("div", { class: "sheet-head" }, el("h1", { text: tr("Ticket") }),
-      el("div", { class: "aside" }, ticketBack())),
-      el("p", { class: "form-err tk-pad", role: "alert", text: e.status === 404 ? tr("No ticket with that reference.") : e.message }));
+    wrap.replaceChildren(el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Ticket") }), el("div", { class: "aside" }, ticketBack())),
+      frame(null, null, el("p", { class: "form-err tk-pad", role: "alert", text: e.status === 404 ? tr("No ticket with that reference.") : e.message })));
     return;
   }
   if (!wrap.isConnected) return;
-  wrap.innerHTML = "";
   drawTicket(wrap, doc, { receipt: false, voidOpen: false, reason: "", err: null, compare: false });
 }
 function drawTicket(wrap, doc, ui) {
@@ -5784,8 +6022,8 @@ function drawTicket(wrap, doc, ui) {
   const mine = ours(t), voided = t.status === "void";
   const canVoid = mine && !voided && S.rights.void;
   const total = docTotal(lines);
-  const redraw = () => { wrap.innerHTML = ""; drawTicket(wrap, doc, ui); };
-  const kv = (k, v) => blank(v) ? null : el("div", { class: "kv" }, el("dt", { text: tr(k) }), el("dd", {}, v));
+  const redraw = () => drawInside(wrap, () => drawTicket(wrap, doc, ui));
+  const kv = (k, v, long) => blank(v) ? null : el("div", { class: "kv" + (long ? " long" : "") }, el("dt", { text: tr(k) }), el("dd", {}, v));
   const client = doc.client_name ? doc.client_name + (t.client_id ? " · " + t.client_id : "")
     : t.walk_in ? walkInText() + (t.source === "training" && !blank(t.client_raw) ? " · " + t.client_raw : "") : (t.client_id || t.client_raw || null);
   const lineRow = (l) => {
@@ -5809,11 +6047,12 @@ function drawTicket(wrap, doc, ui) {
   if (subj) actions.push(el("button", { type: "button", class: "btn", id: "compare", "aria-expanded": ui.compare ? "true" : "false",
     onclick: () => { ui.compare = !ui.compare; redraw(); } }, tr(ui.compare ? "Hide the comparison" : "Compare with this sale")));
   if (subj) actions.push(el("button", { type: "button", class: "btn", id: "tk-back-sale", onclick: () => backToSubject(subj) }, tr("Back to the sale")));
-  if (canVoid && !ui.voidOpen) actions.push(el("button", { type: "button", class: "btn danger", id: "void",
-    onclick: () => { ui.voidOpen = true; ui.err = null; redraw(); const r = $("#void-reason"); if (r) r.focus(); } }, voidVerb()));
+  const to = (sel) => { const n = $(sel, wrap); if (n) n.focus(); };
+  if (canVoid && !ui.voidOpen) actions.push(el("button", { type: "button", class: "btn", id: "void",
+    onclick: () => { ui.voidOpen = true; ui.err = null; redraw(); to("#void-reason"); } }, voidVerb()));
   const submitVoid = async () => {
     const reason = ui.reason.trim();
-    if (!reason) { ui.err = tr("Write the reason for the void."); redraw(); return; }
+    if (!reason) { ui.err = tr("Write the reason for the void."); redraw(); to("#void-reason"); return; }
     const changes = [{ label: tr("Ticket"), becomes: shownNo(t) }, { label: tr("Total"), becomes: fmtUZS(total) + " " + tr("so'm") }];
     if (t.source !== "training") changes.push({ label: tr("Back in stock"), becomes: pl(lines.filter((l) => l.kind !== "refund").length, "piece") });
     const yes = await kitConfirm({ title: tr("Void {no}?", { no: shownNo(t) }),
@@ -5834,47 +6073,52 @@ function drawTicket(wrap, doc, ui) {
       ui.err = e.message; redraw();
     }
   };
-  wrap.append(...[
-    el("div", { class: "sheet-head" },
-      el("h1", { text: shownNo(t) }),
-      el("span", { class: "tk-status" }, tkStatus(t.status, t.source)),
+  const status = tkStatus(t);
+  const facts = el("dl", { class: "tk-meta" },
+    kv("Date", tkWhen(t.sold_at, t.source)),
+    kv("Source", tr(SOURCE_LABEL[t.source] || t.source)),
+    kv("Seller", t.seller),
+    kv("Entered by", t.entered_by ? who(t.entered_by) : null),
+    kv("Client", ticketClient(t, client), true),
+    t.source === "delardi" || t.source === "training" ? kv("Till ticket no.", t.ticket_no) : null,
+    kv("Colibri receipt no.", t.colibri_no),
+    kv("Era receipt no.", t.fiscal_ref),
+    kv("Discount reason", t.discount_reason, true),
+    S.rights.crm ? kv("Note", t.note, true) : null,
+    t.colibri_check ? kv("Colibri export", t.colibri_check === "matched" ? tr("Same pieces and total as in Colibri")
+      : tr("Differs from Colibri") + (t.colibri_note ? ": " + t.colibri_note : ""), true) : null,
+    voided ? kv("Void reason", t.void_reason, true) : null,
+    voided ? kv("Voided by", [t.voided_by ? who(t.voided_by) : null, t.voided_at ? tkWhen(t.voided_at) : null].filter(Boolean).join(", "), true) : null);
+  const voidForm = !ui.voidOpen ? null : el("form", { class: "void-form", id: "void-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitVoid(); } },
+    el("label", { for: "void-reason", class: "lbl", text: tr("Why is this sale being voided?") }),
+    el("textarea", { id: "void-reason", rows: "3", maxlength: "500", value: ui.reason, "aria-invalid": ui.err ? "true" : null, "aria-describedby": ui.err ? "void-err" : null,
+      oninput: (ev) => { ui.reason = ev.target.value; if (ui.err && ui.reason.trim()) { ui.err = null; const x = $("#void-err"); if (x) x.remove(); ev.target.removeAttribute("aria-invalid"); ev.target.removeAttribute("aria-describedby"); } } }),
+    ui.err ? el("p", { class: "form-err", id: "void-err", role: "alert", text: ui.err }) : null,
+    el("p", { class: "small", text: tr("Cancel the fiscal receipt in Era as well.") }),
+    el("div", { class: "form-actions" },
+      el("button", { type: "submit", class: "btn primary", id: "void-go" }, tr("Void this sale")),
+      el("button", { type: "button", class: "btn subtle", id: "void-cancel", onclick: () => { ui.voidOpen = false; ui.err = null; redraw(); to("#void"); } }, tr("Cancel"))));
+  wrap.replaceChildren(...[
+    el("div", { class: "screen-head" },
+      el("h1", { class: "title", text: shownNo(t) }),
+      el("span", { class: "tk-status" }, status),
       el("div", { class: "aside" }, ticketBack())),
     t.source === "training" ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
-    el("dl", { class: "tk-meta" },
-      kv("Date", tkWhen(t.sold_at, t.source)),
-      kv("Source", tr(SOURCE_LABEL[t.source] || t.source)),
-      kv("Seller", t.seller),
-      kv("Client", ticketClient(t, client)),
-      kv("Entered by", t.entered_by ? who(t.entered_by) : null),
-      t.source === "delardi" || t.source === "training" ? kv("Till ticket no.", t.ticket_no) : null,
-      kv("Colibri receipt no.", t.colibri_no),
-      kv("Era receipt no.", t.fiscal_ref),
-      kv("Discount reason", t.discount_reason),
-      S.rights.crm ? kv("Note", t.note) : null,
-      t.colibri_check ? kv("Colibri export", t.colibri_check === "matched" ? tr("Same pieces and total as in Colibri")
-        : tr("Differs from Colibri") + (t.colibri_note ? ": " + t.colibri_note : "")) : null,
-      voided ? kv("Void reason", t.void_reason) : null,
-      voided ? kv("Voided by", [t.voided_by ? who(t.voided_by) : null, t.voided_at ? tkWhen(t.voided_at) : null].filter(Boolean).join(", ")) : null),
-    !mine ? el("p", { class: "ro-note", text: tr("From Colibri — read-only.") }) : null,
     voided && mine ? el("p", { class: "notice era-reminder", id: "era-reminder", role: "note", text: tr("Cancel the fiscal receipt in Era as well.") }) : null,
-    el("ol", { class: "tl-lines" }, lines.map(lineRow)),
-    el("div", { class: "tl-foot" },
-      el("div", { class: "tl-pays" }, el("h5", { text: tr("Payments") }),
-        pays.length ? pays.map((p) => el("div", { class: "tl-pay" }, el("span", { text: payText(p) }), el("span", { class: "money", text: fmtUZS(p.amount) })))
-          : el("p", { class: "small", text: "—" })),
-      el("div", { class: "total" }, el("div", { class: "t-l", text: tr("Total") }),
-        el("div", { class: "keynum" }, fmtUZS(total), el("small", { text: tr("so'm") })))),
-    ui.voidOpen ? el("form", { class: "void-form", id: "void-form", onsubmit: (ev) => { ev.preventDefault(); submitVoid(); } },
-      el("label", { for: "void-reason", class: "lbl", text: tr("Why is this sale being voided?") }),
-      el("textarea", { id: "void-reason", rows: "3", maxlength: "500", value: ui.reason, oninput: (ev) => { ui.reason = ev.target.value; if (ui.err && ui.reason.trim()) { ui.err = null; const x = $("#void-form .form-err"); if (x) x.remove(); } } }),
-      ui.err ? el("p", { class: "form-err", role: "alert", text: ui.err }) : null,
-      el("p", { class: "small", text: tr("Cancel the fiscal receipt in Era as well.") }),
-      el("div", { class: "form-actions" },
-        el("button", { type: "submit", class: "btn danger", id: "void-go" }, tr("Void this sale")),
-        el("button", { type: "button", class: "btn subtle", onclick: () => { ui.voidOpen = false; ui.err = null; redraw(); } }, tr("Cancel")))) : null,
-    actions.length ? el("div", { class: "tk-actions" }, actions) : null,
-    subj && ui.compare ? compareTable(subj, doc) : null,
-    ui.receipt && t.receipt_text ? el("div", { class: "tk-receipt" },
+    el("div", { class: "tk-two" },
+      frame(tr("Items"), { class: "tk-sold" },
+        el("ol", { class: "tl-lines" }, lines.map(lineRow)),
+        el("div", { class: "tl-pays" }, el("h3", { class: "lbl", text: tr("Payments") }),
+          pays.length ? pays.map((p) => el("div", { class: "tl-pay" }, el("span", { text: payText(p) }), el("span", { class: "money", text: fmtUZS(p.amount) })))
+            : el("p", { class: "small", text: "—" })),
+        el("div", { class: "total" }, el("div", { class: "t-l", text: tr("Total") }),
+          el("div", { class: "keynum" }, fmtUZS(total), el("small", { text: tr("so'm") })))),
+      frame(tr("About the ticket"), { class: "tk-facts" }, facts,
+        mine ? null : el("p", { class: "ro-note", text: tr("From Colibri — read-only.") }),
+        voidForm,
+        actions.length ? el("div", { class: "tk-actions" }, actions) : null)),
+    subj && ui.compare ? frame(tr("Compare with this sale"), { class: "tk-compare" }, foldingCompare(subj, doc)) : null,
+    ui.receipt && t.receipt_text ? el("section", { class: "frame tk-receipt", "aria-label": tr("Receipt") },
       el("article", { class: "receipt", "aria-label": shownNo(t) },
         el("div", { class: "rc-mast" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi" })),
         el("div", { class: "rc-body" }, receiptLines(t.receipt_text), el("img", { class: "rc-mono", src: LOGO_MONO, alt: "" }))),
@@ -5946,9 +6190,9 @@ function renderAdmin(main) {
   if (!S.rights.manage) { main.append(el("div", { class: "notice", text: tr("Your account cannot manage the till.") })); return; }
   const live = S.mode === "live";
   const goLive = S.ref && S.ref.go_live_date;
-  main.append(el("section", { class: "sheet", id: "screen-admin" },
-    el("div", { class: "sheet-head" }, el("h1", { text: tr("Admin") })),
-    el("div", { class: "admin-body" },
+  main.append(screenBox("screen-admin", false,
+    el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Admin") })),
+    frame(null, null,
       el("div", { class: "admin-sec" },
         el("h2", { class: "h2", text: tr("Till mode") }),
         el("div", { class: "seg", role: "group", "aria-label": tr("Till mode") },
@@ -6022,6 +6266,7 @@ async function clearTraining() {
   } catch (e) { if (e.status !== 401) toast(e.message, true); }
 }
 
+let shownScreen = null;
 function renderAll() {
   const app = $("#app");
   document.documentElement.lang = LANG;
@@ -6032,6 +6277,8 @@ function renderAll() {
   if (!S.locked && !kitLayerOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   const main = el("main", { id: "main" });
   app.append(renderHeader(), main);
+  if (shownScreen && shownScreen !== r.name && !(shownScreen === "ticket" && r.name === "tickets")) window.scrollTo(0, 0);
+  shownScreen = r.name;
   ROUTES[r.name](main, r.arg);
 }
 function restoreSession() {

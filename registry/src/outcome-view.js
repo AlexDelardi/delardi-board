@@ -14,7 +14,7 @@ Object.assign(RU, {
   "Sending the sale… Do not post it again and do not close this page.": "Отправляем продажу… Не проводите её повторно и не закрывайте страницу.",
   "Sale status unknown.": "Статус продажи неизвестен.",
   "Do not post it again until Tickets has been checked.": "Не проводите продажу повторно, пока не проверите Чеки.",
-  "Not posted. Nothing was charged.": "Не проведено. Оплата не списана.",
+  "Not posted. No payment was recorded.": "Не проведено. Оплата не записана.",
   "The sale can be changed and posted again.": "Продажу можно изменить и провести снова.",
   "Go back to the sale and remove this piece.": "Вернитесь к продаже и уберите это изделие.",
   "Still on the sale: {what}.": "Осталось в продаже: {what}.",
@@ -191,7 +191,7 @@ function refusalBox() {
   if (!r) return null;
   const s = r.sale, p = refusedPiece(r), client = s.walk_in ? "—" : saleClientText(s);
   const text = p && p.own ? tr(CASE_PIECE, { s: p.line.serial }) : serverText(r.text);
-  return errorPanel(tr("Not posted. Nothing was charged."), wholeSums([text, r.more ? tr(r.more) : ""].filter(Boolean).join(" ")),
+  return errorPanel(tr("Not posted. No payment was recorded."), wholeSums([text, r.more ? tr(r.more) : ""].filter(Boolean).join(" ")),
     { id: "post-outcome", class: "refused", kids: [
       p && p.kind === "stock" ? el("p", { class: "oc-next", text: tr("Go back to the sale and remove this piece.") }) : null,
       el("p", { class: "oc-still", text: tr("Still on the sale: {what}.", { what: [client === "—" ? null : client, pl(s.lines.length, "piece")].filter(Boolean).join(", ") }) }),

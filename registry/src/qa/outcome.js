@@ -126,7 +126,7 @@ module.exports = async (run, browser) => {
     await waitOutcome(page, /not in stock/);
     const t = await outcomeText(page);
     check("409 shown: the panel names the piece and says nothing was posted or charged (U1-1: not a toast)",
-      /^Not posted\. Nothing was charged\. piece ZZ\.00\.30001 is not in stock Go back to the sale and remove this piece\. Still on the sale: 1 piece\.$/.test(t) && !/not in stock/.test(await page.textContent("#toast")), t);
+      /^Not posted\. No payment was recorded\. piece ZZ\.00\.30001 is not in stock Go back to the sale and remove this piece\. Still on the sale: 1 piece\.$/.test(t) && !/not in stock/.test(await page.textContent("#toast")), t);
     check("409 shown: still on the review screen", !!(await page.$("#screen-review")) && /#\/review/.test(page.url()));
     check("409 shown: the sale is kept", (await page.$$("#review-pays li")).length === 1 && (await page.evaluate(() => S.sale.payments.length)) === 1);
     check("409: no script errors", errors.length === 0, errors.join(" | "));
@@ -143,7 +143,7 @@ module.exports = async (run, browser) => {
     await page.clock.fastForward(11000);
     const t = await outcomeText(page);
     check("u1 refused: the refusal still stands across the top after 10 s, saying nothing was posted or charged",
-      /piece ZZ\.00\.30001 is not in stock/.test(t) && /^Not posted\. Nothing was charged\./.test(t) && !!(await page.$("#screen-review > #post-outcome.err-panel[role=alert]:first-child")), t);
+      /piece ZZ\.00\.30001 is not in stock/.test(t) && /^Not posted\. No payment was recorded\./.test(t) && !!(await page.$("#screen-review > #post-outcome.err-panel[role=alert]:first-child")), t);
     check("u1 refused: not in a toast", !(await page.$eval("#toast", (n) => n.classList.contains("show") && /not in stock/.test(n.textContent))));
     check("u1 refused: the sale is editable again, nothing kept as sent", (await page.evaluate(() => S.sale.lines.length)) === 1 &&
       !!(await page.$("#back")) && !(await page.$("#post")) && !(await page.$("#back-pay")) && (await attemptIn(page)) === null);
@@ -171,8 +171,8 @@ module.exports = async (run, browser) => {
       await page.waitForSelector("#post-outcome.refused");
       const L = "u1 refused price (" + lang + "): ", t = await outcomeText(page);
       check(L + "what happened, what did not, why and what stays", lang === "ru"
-        ? /^Не проведено\. Оплата не списана\. Цена изделия ZZ\.00\.30001 на Складе — 33 000 000 сум\. .* Осталось в продаже: 1 изделие\.$/.test(t)
-        : /^Not posted\. Nothing was charged\. The price of piece ZZ\.00\.30001 is 33 000 000 so'm in Inventory\. .* Still on the sale: 1 piece\.$/.test(t), t);
+        ? /^Не проведено\. Оплата не записана\. Цена изделия ZZ\.00\.30001 на Складе — 33 000 000 сум\. .* Осталось в продаже: 1 изделие\.$/.test(t)
+        : /^Not posted\. No payment was recorded\. The price of piece ZZ\.00\.30001 is 33 000 000 so'm in Inventory\. .* Still on the sale: 1 piece\.$/.test(t), t);
       check(L + "the only way on is Back to the sale, 52 px", (await waysOn(page)) === "back*" && !(await page.$("#post")) && !(await page.$("#back-pay")) &&
         await page.$eval("#back", (n) => n.getBoundingClientRect().height === 52), await waysOn(page));
       const pair = norm(await page.innerText("#review-lines .rv-off .rv-pair"));
@@ -639,7 +639,7 @@ module.exports = async (run, browser) => {
     await page.waitForSelector("#post-outcome.refused");
     const t = await outcomeText(page);
     check("u1 refused (403): the panel repeats the refusal and says nothing was posted; the sale is editable again and Post stays",
-      /Your account cannot make sales\./.test(t) && /^Not posted\. Nothing was charged\./.test(t) && /The sale can be changed and posted again\./.test(t) && !!(await page.$("#post")) && (await attemptIn(page)) === null && !!(await page.$("#back")) && tap.n === 1, t);
+      /Your account cannot make sales\./.test(t) && /^Not posted\. No payment was recorded\./.test(t) && /The sale can be changed and posted again\./.test(t) && !!(await page.$("#post")) && (await attemptIn(page)) === null && !!(await page.$("#back")) && tap.n === 1, t);
     check("u1 refused (403): no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });

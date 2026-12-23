@@ -661,6 +661,7 @@ async function loadReference() {
 }
 
 /* -------------------------------------------------------------------- init */
+let shownScreen = null;
 function renderAll() {
   const app = $("#app");
   document.documentElement.lang = LANG;
@@ -671,6 +672,10 @@ function renderAll() {
   if (!S.locked && !kitLayerOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   const main = el("main", { id: "main" });
   app.append(renderHeader(), main);
+  // another screen starts at its top (a long sale left half-way down opened the review half-way down); back from a
+  // ticket the list stays where it was
+  if (shownScreen && shownScreen !== r.name && !(shownScreen === "ticket" && r.name === "tickets")) window.scrollTo(0, 0);
+  shownScreen = r.name;
   ROUTES[r.name](main, r.arg);
 }
 function restoreSession() {

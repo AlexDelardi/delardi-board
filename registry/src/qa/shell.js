@@ -60,6 +60,18 @@ module.exports = async (run, browser) => {
 
   // The session ends while the till is open (the API answers 401 to the next call, or the "still here" signal does):
   // the page goes to the home page and the sale on screen is offered again, with the same line, on the way back.
+  await run("another screen starts at its top", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 700 }, { touch: true });
+    for (const c of ["2000000000031", "2000000000048"]) await addLine(page, c);
+    await page.evaluate(() => scrollTo(0, 400));
+    check("screens: the sale is scrolled down before Payment", await page.evaluate(() => scrollY > 200));
+    await page.evaluate(() => { location.hash = "#/pay"; }); await page.waitForSelector("#screen-pay");
+    check("screens: Payment opens at its top", await page.evaluate(() => scrollY) === 0);
+    await page.evaluate(() => { scrollTo(0, 200); renderAll(); });
+    check("screens: drawing the same screen again moves nothing", await page.evaluate(() => scrollY > 0 || document.documentElement.scrollHeight <= innerHeight));
+    check("screens: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
   await run("lock carries no place", async () => {
     const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false, hash: "#/sale" });
     await page.waitForSelector("#lines");
@@ -213,7 +225,7 @@ module.exports = async (run, browser) => {
         await page.waitForFunction(() => /Glam/.test(document.querySelector("#sugg").textContent));
         const r = await page.evaluate(() => {
           const row = [...document.querySelectorAll("#sugg .sg")].find((n) => /Glam/.test(n.textContent));
-          const t = row.querySelector(".tag").getBoundingClientRect(), p = row.querySelector(".sg-p").getBoundingClientRect(), w = row.getBoundingClientRect();
+          const t = row.querySelector(".state").getBoundingClientRect(), p = row.querySelector(".sg-p").getBoundingClientRect(), w = row.getBoundingClientRect();
           return { tr: t.right, pl: p.left, tl: t.left, wl: w.left, wr: w.right, tb: t.bottom, wb: w.bottom, tt: t.top, wt: w.top, p: p.width };
         });
         check(`search: held tag stays clear of the price (${lang} ${vp.width})`, r.tr <= r.pl + 0.5 && r.tl >= r.wl && r.tr <= r.wr && r.tt >= r.wt && r.tb <= r.wb, JSON.stringify(r));
@@ -771,7 +783,7 @@ module.exports = async (run, browser) => {
         await page.evaluate((x) => { location.hash = x; }, hash); await page.waitForTimeout(250);
         check(L + " RU: " + name + " does not scroll sideways", await noH());
         check(L + " RU: nothing on " + name + " is cut off at the right", (await cut()).length === 0, (await cut()).join(" | "));
-        if (name === "sale") check(L + " RU: the sale's foot is not pinned over the lines", await page.evaluate(() => getComputedStyle(document.querySelector(".foot")).position !== "sticky") && await page.$eval("#to-pay", (n) => n.getBoundingClientRect().width > window.innerWidth * 0.8));
+        if (name === "sale") check(L + " RU: the sale's bar is at the bottom of the window, two rows, at most 120 px", await page.$eval("#sale-foot", (n) => { const r = n.getBoundingClientRect(), p = document.querySelector("#to-pay").getBoundingClientRect(); return getComputedStyle(n).position === "sticky" && r.height <= 120 && Math.round(r.bottom) === window.innerHeight && r.width === window.innerWidth && p.height === 52 && p.width > window.innerWidth * 0.55; }));
         if (name === "tickets") check(L + " RU: each ticket filter has its full width", await page.$$eval(".tk-filters > select", (ns) => ns.every((n) => n.getBoundingClientRect().width > window.innerWidth * 0.8)));
         check(L + " RU: everything to tap on " + name + " is 44 px", (await small(TAPS)).length === 0, (await small(TAPS)).join());
         await shot(page, "p03-ru-" + name + "-" + w);
@@ -1010,7 +1022,7 @@ module.exports = async (run, browser) => {
       await page.waitForURL(TO);
       await page.waitForSelector("#screen-ticket .tk-meta");
     };
-    const aside = async () => norm(await page.textContent("#screen-ticket .sheet-head .aside"));
+    const aside = async () => norm(await page.textContent("#screen-ticket .screen-head .aside"));
     await arrive("client");
     check("cross-tool: a ticket opened from a client's page: Back to client", (await aside()) === "← Back to client" && !!(await page.$("#tk-back")), await aside());
     const box = await page.$eval("#tk-back", (b) => { const r = b.getBoundingClientRect(), cs = getComputedStyle(b); return [r.height, cs.borderRadius, cs.boxShadow]; });

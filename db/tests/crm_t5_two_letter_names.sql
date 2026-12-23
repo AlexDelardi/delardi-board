@@ -1,4 +1,4 @@
--- CRM and Cash Registry, wave 6, slice 6.4 (20270103_crm_two_letter_names.sql): a client's name needs two letters of any
+-- CRM and Cash Registry, wave 6, slice 6.4 (20270103_crm_01_two_letter_names.sql): a client's name needs two letters of any
 -- script. crm_client_add by itself and through the sale (training and live); the sentence of the refusal word for word as
 -- before; the step twice, its rollback twice and the step again leave every record and suspended sale byte for byte; a
 -- new client held with a suspended sale from before the step still posts.
@@ -7,7 +7,7 @@
 \set QUIET on
 set client_min_messages = warning;
 -- the step as production gets it, and its rollback, without their own "begin;" and "commit;", to run inside this test
-\set step_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270103_crm_two_letter_names.sql db/migrations/archive/20270103_crm_two_letter_names.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+\set step_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270103_crm_01_two_letter_names.sql db/migrations/archive/20270103_crm_01_two_letter_names.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 \set step_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/crm_two_letter_names_rollback.sql`
 select last_value as prs_last, is_called as prs_called from public.crm_client_prs_seq \gset
 begin;

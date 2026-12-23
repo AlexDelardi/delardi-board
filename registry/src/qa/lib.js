@@ -154,7 +154,7 @@ async function post(page) {
   if (await page.$("#screen-pay")) await toReview(page);
   await page.click("#post");
 }
-// U1-1: the outcome of a post is in the box beside the total (#post-outcome), never in a toast. Its label, the message and
+// U1-1: the outcome of a post is in the panel across the top (#post-outcome), never in a toast. Its label, the message and
 // the notes are separate elements, which textContent would run together: the text nodes are read one by one, a space
 // between each (as the case is written, not as the label's CSS shows it).
 const outcomeText = (page) => page.$eval("#post-outcome", (n) => {

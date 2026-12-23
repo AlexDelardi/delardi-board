@@ -22,7 +22,7 @@ python3 build.py        # writes ../index.html
 | `drafts.js` | the suspended sales: Suspend, the "Suspended (n)" list, Resume, Cancel | `css/panels.css` | `qa/clients.js` |
 | `pay.js` | the payment screen, the review before Post (`#/review`), posting, and the receipt | `css/pay.css`, `css/receipt.css` (paper too) | `qa/pay.js` |
 | `outcome.js` | the posting outcome (U1-1 step A), the rules: the frozen attempt, the three outcomes, Check Tickets and Compare, the hand-off and open cases | – | `qa/outcome.js` |
-| `outcome-view.js` | the posting outcome, its words and its drawing: the box beside the total, the bands, the comparison | `css/outcome.css` | `qa/outcome.js` |
+| `outcome-view.js` | the posting outcome, its words and its drawing: the panel across the top, the bands, the comparison | `css/outcome.css` | `qa/outcome.js` |
 | `crmshim.js` | the CRM session (crm-api `unlock` with the same passcode) and the free names `crm/src/addclient.js` needs | – | `qa/clients.js` |
 | `../../crm/src/addclient.js` | the CRM's own add-client form, **unchanged** | `css/panels.css` | `qa/clients.js` |
 | `slot.js` | the client on the sale: the slot on the sale and the payment | `css/sale.css` | `qa/clients.js` |
@@ -137,7 +137,7 @@ The brand marks (`brand/`) are substituted as data URIs.
   Walk-in, the payments and the receipt numbers. **Post sale** is pressed there:
   the review is the confirm for Post (no second question). "Back to the sale"
   and "Change the payment" keep everything. The server checks it all again. What
-  happens next is **the posting outcome** (below), in a box beside the total,
+  happens next is **the posting outcome** (below), in a panel across the top,
   never in a toast.
 - **The posting outcome** (slice 6.0, U1-1 step A, `outcome.js`, from
   `Usability_U1_Plan_20Dec2026.md`). The rule: the till never posts an uncertain

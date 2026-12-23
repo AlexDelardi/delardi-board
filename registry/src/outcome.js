@@ -5,7 +5,7 @@
    - Post freezes the sale: a copy of what is sent (S.attempt: the sale, the payments, the client, the draft, the mode,
      the total, the signed-in account and the time) is kept in this tab (sessionStorage ATTEMPT_KEY), marked "sending",
      before the request goes. If the tab cannot keep it, the box says so and nothing is sent.
-   - The answer gives one of three outcomes, in the box beside the total (#post-outcome), never in a toast. Posted: a
+   - The answer gives one of three outcomes, in the panel across the top (#post-outcome), never in a toast. Posted: a
      ticket id, the same mode and the same total (the sale is cleared and the receipt opens). Refused: a refusal this
      request is known to get from the server (knownRefusal): the sale is editable again. Status unknown: anything else,
      also 30 seconds without an answer and a reload or a lock while sending. Unknown keeps the sale frozen.

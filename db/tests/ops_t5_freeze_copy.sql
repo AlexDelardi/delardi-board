@@ -26,9 +26,9 @@
 -- after this step, so that the structure can be compared with the line of that time
 \set held_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/cat_held_01_counts_rollback.sql`
 \set held_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270102_cat_held_01_counts.sql db/migrations/archive/20270102_cat_held_01_counts.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
--- and so is the one after it (20270103_crm_two_letter_names)
+-- and so is the one after it (20270103_crm_01_two_letter_names)
 \set names_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/crm_two_letter_names_rollback.sql`
-\set names_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270103_crm_two_letter_names.sql db/migrations/archive/20270103_crm_two_letter_names.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+\set names_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270103_crm_01_two_letter_names.sql db/migrations/archive/20270103_crm_01_two_letter_names.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 \ir fixtures/frozen_history.sql
 select set_config('zz.drift_q', :'drift_q', true) as a, set_config('zz.drift_before', :'drift_before', true) as b \gset zz_
