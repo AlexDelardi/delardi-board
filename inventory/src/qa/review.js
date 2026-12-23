@@ -35,15 +35,15 @@ module.exports = async (run, browser) => {
       rows[2].note === "Ticket D-000777, line 1, sold this piece, but it is missing from the sales file" && rows[1].note === "This serial was sold or marked Not received before" && rows[0].note === null, JSON.stringify(rows.map((r) => r.note)));
     // every sentence the load and the till write is known, in both languages; a colleague's own words stay as written
     const said = await page.evaluate(() => {
-      const all = ["serial AB 12 is in the stock load but was sold on D-000777", "serial was sold or not received before", "sale line 12 on a piece that is sold",
-        "refund line 12 but the serial is live as another piece", "ticket D-000777 date moved from 2026-11-03 to 2026-11-04 after it sold this piece",
+      const all = ["serial AB 12 is in the stock load but was sold on D-000777", "serial was sold or not received before", "sale line 5b1c9a52-0000-4000-8000-00000000000a on a piece that is sold",
+        "refund line 5b1c9a52-0000-4000-8000-00000000000a but the serial is live as another piece", "ticket D-000777 date moved from 2026-11-03 to 2026-11-04 after it sold this piece",
         "ticket D-000777 line 1 sold this piece but is missing from the sales export", "ticket D-000777 line 1 sold this piece but the sales export now shows serial none (sale)"];
       const own = "ticket was wrong, asked the cashier", was = LANG, out = { own: [] };
       for (const l of ["en", "ru"]) { LANG = l; out[l] = all.map(reviewNote); out.own.push(reviewNote(own)); }
       LANG = was;
       return { ...out, all };
     });
-    check("review: each sentence of the load and the till is said in the page's language", said.en.every((t, i) => t !== said.all[i] && !/[{}]|export|load/.test(t)) && said.ru.every((t) => /^[А-Я]/.test(t) && !/[{}]|[a-z]{3}/.test(t))
+    check("review: each sentence of the load and the till is said in the page's language", said.en.every((t, i) => t !== said.all[i] && !/[{}]|export|load|5b1c/.test(t)) && said.ru.every((t) => /^[А-Я]/.test(t) && !/[{}]|[a-z]{3}|5b1c/.test(t))
       && /\b3 ноя/.test(said.ru[4]) && said.ru[2].includes("«Продано»"), JSON.stringify(said));
     check("review: a colleague's own note stays as written", said.own.every((t) => t === "ticket was wrong, asked the cashier"), said.own.join("|"));
     check("review: the headings are Kind, Piece, State, Raised, Answer", (await page.$$eval("#rv-table thead th", (ns) => ns.map((n) => n.textContent.trim()))).join() === "Kind,Piece,State,Raised,Answer");

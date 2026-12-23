@@ -621,8 +621,10 @@ function gallery(photos, v, title) {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (step && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); show(at + step); }
   });
+  const zoomed = () => !!window.visualViewport && window.visualViewport.scale > 1.01;
   let from = null;
-  strip.addEventListener("touchstart", (e) => { from = e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });   // two fingers: a zoom
+  strip.addEventListener("touchstart", (e) => { from = e.touches.length === 1 && !zoomed() ? e.touches[0] : null; }, { passive: true });   // two fingers: a zoom; on a zoomed page one finger moves it
+  strip.addEventListener("touchcancel", () => { from = null; }, { passive: true });
   strip.addEventListener("touchend", (e) => {
     const to = e.changedTouches[0], dx = from ? to.clientX - from.clientX : 0, dy = from ? to.clientY - from.clientY : 0;
     from = null;

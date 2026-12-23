@@ -110,7 +110,8 @@ async function heldReasons() {
   if (still()) cartRedraw();
 }
 // A step of the history is client view's own when it was made in it.
-const clientMark = () => (S.client && !S.locked ? { catClient: 1 } : null);
+// n: how many steps it is from the first; clientMark(1) is the next one.
+const clientMark = (step) => (S.client && !S.locked ? { catClient: 1, n: ((history.state && history.state.n) || 0) + (step || 0) } : null);
 function clientHold() {
   if (!S.client || S.locked || (history.state && history.state.catClient)) return;
   try { history.pushState({ catClient: 1, guard: 1 }, "", addrHere()); } catch (e) { /* ignore */ }
@@ -152,7 +153,7 @@ function layerStep() {
 function layerClosed(navHash) {
   if (S.layerPushed) {
     S.layerPushed = false;
-    if (navHash) { try { history.replaceState(clientMark(), "", shownHash(navHash)); } catch (e) { /* ignore */ } return route(); }
+    if (navHash) { try { history.replaceState(clientMark(1), "", shownHash(navHash)); } catch (e) { /* ignore */ } return route(); }
     history.back();
   } else if (navHash) go(navHash);
 }

@@ -85,6 +85,9 @@ module.exports = async (browser) => {
     }, [x0, y0, x1, y1, fingers]);
     await swipe(300, 200, 100, 200, 2); await swipe(300, 200, 240, 500); await swipe(300, 200, 280, 200);
     ok((await seen())[0], "gallery: two fingers, a scroll and a touch change nothing");
+    await page.evaluate(() => { window.__vv = Object.getOwnPropertyDescriptor(window, "visualViewport"); Object.defineProperty(window, "visualViewport", { configurable: true, value: { scale: 2.5 } }); });
+    await swipe(300, 200, 100, 200); ok((await seen())[0], "gallery: on a zoomed page a finger moves the photo, not to the next one");
+    await page.evaluate(() => Object.defineProperty(window, "visualViewport", window.__vv));
     await swipe(300, 200, 200, 210); ok((await seen())[1] && await page.getAttribute(".g-thumb >> nth=1", "aria-current") === "true", "gallery: a swipe to the left shows the next photo");
     await swipe(200, 200, 300, 210); ok((await seen())[0], "gallery: a swipe to the right goes back");
     // a sibling colour: its own metal colour, the rest carried over

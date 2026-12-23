@@ -360,7 +360,7 @@ function realHash(hash) {
   return n ? addrs()[n[1] - 1] || "#/" : hash;   // not kept here (another tab): the start page
 }
 const tellsStaff = (hash) => {
-  if (/^#\/model\/|^#\/selection\?.|[?&](avail=held|incomplete=)/.test(hash)) return true;
+  if (/^#\/model\/|^#\/selection\?.|[?&](avail=(held|out)|stock=out|incomplete=|sort=(reference|completeness))/.test(hash)) return true;
   const q = new URLSearchParams(hash.split("?")[1] || "").get("q");
   return !!q && !saysQ(q);
 };
@@ -449,7 +449,7 @@ function go(hash) {
   const h = shownHash(hash), old = location.href;
   if (location.hash === h) return route();
   if (!clientMark()) { location.hash = h; return; }
-  try { history.pushState(clientMark(), "", h); } catch (e) { location.hash = h; return; }
+  try { history.pushState(clientMark(1), "", h); } catch (e) { location.hash = h; return; }
   stepped(old, location.href);
 }
 document.addEventListener("click", (e) => {
@@ -485,7 +485,8 @@ function xtBackButton() {
 // The model page's Back button: step back through the in-app history when there is
 // any (so the list comes back exactly as it was), otherwise fall back to a sensible list.
 function goBack(fallbackHash) {
-  if (S.histDepth > 0) { try { history.back(); return; } catch (e) { /* ignore */ } }
+  // in client view: only over steps made in it, not over its own first one (the step's number stands in the history)
+  if (S.client ? history.state && history.state.n > 0 : S.histDepth > 0) { try { history.back(); return; } catch (e) { /* ignore */ } }
   go(fallbackHash || "#/");
 }
 

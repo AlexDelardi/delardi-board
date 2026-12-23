@@ -3703,11 +3703,13 @@ Object.assign(RU, {
   "Choose the store to send it to.": "Выберите магазин назначения.",
   "Serial {a} is in the stock file, but it was sold on ticket {b}": "Серийный номер {a} есть в файле остатков, но продан по чеку {b}",
   "This serial was sold or marked Not received before": "Этот серийный номер уже был продан или отмечен «Не получено»",
-  "Sale line {a}: the piece already reads “{b}”": "Строка продажи {a}: у изделия уже стоит «{b}»",
-  "Refund line {a}: another piece already carries this serial": "Строка возврата {a}: этот серийный номер уже у другого изделия",
+  "It was sold at the till, but the piece already read “{a}”": "Изделие продано на кассе, но у него уже стояло «{a}»",
+  "A refund was entered, but another piece already carries this serial": "Проведён возврат, но этот серийный номер уже у другого изделия",
+  "sale": "продажа",
+  "refund": "возврат",
   "Ticket {a} sold this piece; its date has moved from {b} to {c}": "Изделие продано по чеку {a}; дата чека изменилась с {b} на {c}",
   "Ticket {a}, line {b}, sold this piece, but it is missing from the sales file": "Изделие продано по чеку {a}, строка {b}, но в файле продаж этой строки нет",
-  "Ticket {a}, line {b}, sold this piece, but the sales file now shows serial {c}": "Изделие продано по чеку {a}, строка {b}, но в файле продаж теперь серийный номер {c}",
+  "Ticket {a}, line {b}, sold this piece, but the sales file now shows serial {c} ({d})": "Изделие продано по чеку {a}, строка {b}, но в файле продаж теперь серийный номер {c} ({d})",
 });
 
 const REASON_WORDS = {
@@ -3724,17 +3726,17 @@ const REVIEW_KIND = { missing_from_export: "Missing from the stock export", seri
 const REVIEW_SAID = [
   [/^serial (.+) is in the stock load but was sold on (.+)$/, "Serial {a} is in the stock file, but it was sold on ticket {b}"],
   [/^serial was sold or not received before$/, "This serial was sold or marked Not received before"],
-  [/^sale line (\d+) on a piece that is (\w+)$/, "Sale line {a}: the piece already reads “{b}”", { b: stateWord }],
-  [/^refund line (\d+) but the serial is live as another piece$/, "Refund line {a}: another piece already carries this serial"],
+  [/^sale line [\da-f-]+ on a piece that is (\w+)$/, "It was sold at the till, but the piece already read “{a}”", { a: stateWord }],
+  [/^refund line [\da-f-]+ but the serial is live as another piece$/, "A refund was entered, but another piece already carries this serial"],
   [/^ticket (.+) date moved from ([\d-]+) to ([\d-]+) after it sold this piece$/, "Ticket {a} sold this piece; its date has moved from {b} to {c}", { b: fmtDate, c: fmtDate }],
   [/^ticket (.+) line (\d+) sold this piece but is missing from the sales export$/, "Ticket {a}, line {b}, sold this piece, but it is missing from the sales file"],
-  [/^ticket (.+) line (\d+) sold this piece but the sales export now shows serial (.+) \((\w+)\)$/, "Ticket {a}, line {b}, sold this piece, but the sales file now shows serial {c}", { c: (x) => (x === "none" ? "—" : x) }],
+  [/^ticket (.+) line (\d+) sold this piece but the sales export now shows serial (.+) \((\w+)\)$/, "Ticket {a}, line {b}, sold this piece, but the sales file now shows serial {c} ({d})", { c: (x) => (x === "none" ? "—" : x), d: (x) => (x === "refund" ? tr("refund") : x === "sale" ? tr("sale") : x) }],
 ];
 function reviewNote(note) {
   const text = String(note).trim();
   for (const [said, words, as = {}] of REVIEW_SAID) {
     const m = said.exec(text);
-    if (m) return tr(words, Object.fromEntries(["a", "b", "c"].map((k, i) => [k, as[k] ? as[k](m[i + 1]) : m[i + 1]])));
+    if (m) return tr(words, Object.fromEntries(["a", "b", "c", "d"].map((k, i) => [k, as[k] ? as[k](m[i + 1]) : m[i + 1]])));
   }
   return note;
 }

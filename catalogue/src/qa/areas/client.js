@@ -83,6 +83,13 @@ module.exports = async (browser) => {
     for (let i = 0; i < 4; i++) { await page.goBack(); await settle(page); views.push(await page.evaluate(() => parseHash().view)); }
     ok(views.join() === "list,brands,start,start" && await clientBar(page), "client view: Back walks through its own steps and stops at the first", views);
     await leaveClient(page); await settle(page);
+    // the page's own Back button never stands still: over the client's steps, then to the list
+    await page.goto(PAGE + at(A)); await page.waitForSelector(".mp-top"); await client(true);
+    await page.evaluate((h) => { go(h); }, at(B)); await page.waitForFunction((id) => S.model && S.model.id === id && S.model.data, B.model_id); await settle(page);
+    await page.click(".mp-back"); await page.waitForFunction((id) => S.model && S.model.id === id, A.model_id); await settle(page);
+    await page.click(".mp-back"); await page.waitForSelector(".cards .card");
+    ok(await clientBar(page) && await page.evaluate(() => parseHash().view) !== "model", "client view: the design page's Back button goes on to the list at the first step", await bar());
+    await leaveClient(page); await settle(page);
     // turned on and off at once: the page stays where it was
     await page.goto(PAGE + at(B)); await page.waitForSelector(".mp-top"); await page.evaluate(() => window.scrollTo(0, 120));
     const y = await page.evaluate(() => window.scrollY); await client(true); await leaveClient(page); await page.waitForTimeout(150);
@@ -101,9 +108,9 @@ module.exports = async (browser) => {
     await page.fill("#q-list", "ring"); await page.waitForFunction(() => location.hash.includes("q=ring")); await settle(page);
     ok(/[?&]q=ring/.test(await bar()), "client address: the client's own search may stand in it", await bar());
     await client(false);
-    for (const h of ["#/selection?p=" + encodeURIComponent(A.model_id), "#/list?avail=held", "#/list?incomplete=1"]) {
+    for (const h of ["#/selection?p=" + encodeURIComponent(A.model_id), "#/list?avail=held", "#/list?incomplete=1", "#/list?avail=out&sort=completeness", "#/list?sort=reference", "#/list?stock=out"]) {
       await page.goto(PAGE + h); await settle(page); await client(true);
-      ok(TOKEN.test(await bar()) || /^#\/list(\?|$)/.test(await bar()) && !/held|incomplete/.test(await bar()), "client address: " + h.split("=")[0], await bar()); await client(false); await settle(page);
+      ok(TOKEN.test(await bar()) || /^#\/list(\?|$)/.test(await bar()) && !/held|incomplete|out|reference|completeness/.test(await bar()), "client address: " + h.split(/[=]/).slice(0, 2).join("="), await bar()); await client(false); await settle(page);
     }
     // an address that was not kept in this tab opens the start page
     await client(true); await page.goto(PAGE + "#/c/9999"); await page.waitForSelector(".hero, #q-start"); await settle(page);
