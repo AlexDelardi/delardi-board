@@ -30,7 +30,8 @@
 .oc-compare { display: flex; flex-direction: column; gap: 8px; }
 .oc-compare p { margin: 0; }
 .oc-compare > .h2 { margin-bottom: 4px; }
-.oc-cmp :is(th[scope="row"], td) { overflow-wrap: anywhere; }
+.oc-cmp td { overflow-wrap: anywhere; }
+.oc-cmp th[scope="row"] { overflow-wrap: break-word; }     /* the point is one word: it keeps its room */
 .oc-cmp tr.diff :is(th, td) { color: var(--alert); font-weight: 700; }
 .oc-reasons { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .oc-reasons .opt { display: flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 4px 12px; border: 1px solid var(--mist); cursor: pointer; }
