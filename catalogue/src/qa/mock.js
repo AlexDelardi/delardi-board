@@ -54,6 +54,46 @@ function heldModels() {
     hd("HD0006", { to_order: true, order_price_min_uzs: 9_000_000, order_price_max_uzs: 9_000_000, qty_damaged: 1 }),
   ];
 }
+// One card per design (24 Dec 2026). setFolds("on"): the invented F designs are there and the service folds them. "off": the
+// same references with the switch off. false: none of them. FA: a ring in ten carats, white, three of them also yellow; FB: earrings
+// in two golds; FC: straps, two of them with one colour name; FD: a pair of references both sold out.
+let FOLDS = false;
+const FOLD_OF = {};
+function setFolds(mode) {
+  FOLDS = mode || false;
+  for (let i = MODELS.length - 1; i >= 0; i--) if (/^F[A-D]9/.test(MODELS[i].model_id)) MODELS.splice(i, 1);
+  for (const k of Object.keys(FOLD_OF)) delete FOLD_OF[k];
+  if (!FOLDS) return;
+  const base = MODELS.find((m) => m.model_id === "ZZ0002");
+  const add = (no, tail, label, st, price, over) => {
+    const id = no + "#" + tail, inn = st === "in", gold = { WG: "white_gold", YG: "yellow_gold", PG: "rose_gold" }[label.gold];
+    const m = { ...base, model_id: id, article: id, model_name: "Fold " + no, brand: "Castellane", collection: "Soleil", in_stock: inn, qty_stock: inn ? 1 : 0, qty_transit: st === "transit" ? 1 : 0,
+      to_order: st === "order", qty_damaged: 0, qty_reserved: st === "held" ? 1 : 0, qty_booked_out: 0, price_min_uzs: price, price_max_uzs: price, order_price_min_uzs: st === "order" ? price : null, order_price_max_uzs: st === "order" ? price : null,
+      latest_arrival_year: 2026, arrival_years: [2026], metal_keys: gold ? [gold] : ["rubber"], size_keys: [], list_price_min_uzs: price, list_price_max_uzs: price,
+      avail_rank: inn ? 0 : st === "transit" ? 1 : st === "order" ? 2 : 3, _code: label.gold || null, _carat: label.carat || null, ...over };
+    m._search = [id, m.brand, m.collection, m.model_name].join(" ").toLowerCase();
+    MODELS.push(m);
+    FOLD_OF[id] = { fold_id: no.charCodeAt(1), design_no: no, label };
+  };
+  const ct = (n) => ({ by_carat: true, carat: n });
+  [0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.7, 1, 2].forEach((c, i) => add("FA901", "." + String(i).padStart(2, "0") + ".3W", { gold: "WG", ...ct(c) }, ["in", "in", "order", "in", "transit", "in", "in", "held", "out", "in"][i], (i + 1) * 10_000_000));
+  [0.25, 0.5, 0.6].forEach((c, i) => add("FA901", "." + (20 + i) + ".3Y", { gold: "YG", ...ct(c) }, "in", (i + 4) * 11_000_000));
+  add("FA901", ".06.2W", { gold: "WG", ...ct(0.5), grade: "VS" }, "in", 99_000_000);
+  add("FB902", "W", { gold: "WG" }, "in", 15_000_000, { retail_category: "earrings" }); add("FB902", "Y", { gold: "YG" }, "in", 14_000_000, { retail_category: "earrings" });
+  add("FB902", "P", { gold: "PG" }, "out", 9_000_000, { retail_category: "earrings" });
+  const strap = { category: "accessory", retail_category: "strap", stone_keys: [] };
+  [["black rubber", "чёрный каучук"], ["white rubber", "белый каучук"], ["white rubber", "белый каучук"], ["ice blue rubber", "голубой каучук"]].forEach(([s, ru], i) => add("FC903", "100.0" + i, { strap: s, strap_ru: ru }, "in", 5_000_000, strap));
+  add("FD904", "W", { gold: "WG" }, "out", 20_000_000); add("FD904", "Y", { gold: "YG" }, "out", 21_000_000);
+}
+const foldId = (m) => (FOLDS === "on" && FOLD_OF[m.model_id] ? "fold " + FOLD_OF[m.model_id].fold_id : m.model_id);
+const soldOut = (m) => m.avail_rank === 3 && !heldNow(m);
+function foldFor(m, b) {
+  const f = FOLD_OF[m.model_id];
+  if (FOLDS !== "on" || !b || b.folds !== true || !f) return {};
+  const sisters = MODELS.filter((x) => FOLD_OF[x.model_id] && FOLD_OF[x.model_id].fold_id === f.fold_id);
+  return { fold: { fold_id: f.fold_id, design_no: f.design_no, versions: sisters.map((x) => heldOut({ model_id: x.model_id, article: x.article, variant_id: x.model_id, colour_code: x._code, in_stock: x.in_stock, qty_transit: x.qty_transit,
+    to_order: x.to_order, price_min_uzs: x.list_price_min_uzs, price_max_uzs: x.list_price_max_uzs, qty_damaged: x.qty_damaged, qty_reserved: x.qty_reserved, qty_booked_out: x.qty_booked_out, ...FOLD_OF[x.model_id].label }, b)) } };
+}
 const HELD_QTY = ["qty_damaged", "qty_reserved", "qty_booked_out"];
 const heldNow = (m) => !m.in_stock && !(m.qty_transit > 0) && !m.to_order && HELD_QTY.some((k) => m[k] > 0);
 // one design or colour as the service sends it (catalogue-api heldOut)
@@ -134,8 +174,8 @@ for (const m of MODELS) if (m.colours && m.retail_category === "ring") m.image_k
 
 function reference() {
   const g = (keyf) => {
-    const map = new Map();
-    for (const m of MODELS) { const k = keyf(m); if (k === null) continue; const v = map.get(k) || { models: 0, in_stock: 0 }; v.models++; if (m.in_stock) v.in_stock++; map.set(k, v); }
+    const map = new Map(), seen = new Set();   // a fold counts once
+    for (const m of [...MODELS].sort((a, b) => a.avail_rank - b.avail_rank)) { const k = keyf(m); if (k === null || seen.has(k + foldId(m))) continue; seen.add(k + foldId(m)); const v = map.get(k) || { models: 0, in_stock: 0 }; v.models++; if (m.in_stock) v.in_stock++; map.set(k, v); }
     return map;
   };
   return {
@@ -158,7 +198,7 @@ function reference() {
     // the database still sends run; the page no longer reads it
     run: { id: 1, run_at: "2026-10-24T06:27:59Z", source_built: "2026-10-23 Colibri Stock Report", counts: {} },
     photo_base: PHOTO_BASE, can_manage: true, open_reports: REPORTS.filter((r) => r.status === "open").length,
-    capabilities: { filter_version: V2 ? 2 : 1, ...(HELD === "new" ? { held_reasons: true } : {}) },
+    capabilities: { filter_version: V2 ? 2 : 1, ...(HELD === "new" ? { held_reasons: true } : {}), ...(FOLDS ? { folds: FOLDS === "on" } : {}) },
   };
 }
 
@@ -168,7 +208,8 @@ function reference() {
 const szKey = (s) => "sz_" + crypto.createHash("md5").update("ring|" + s).digest("hex");
 // "order" matches any marked design (with or without pieces); "out" is sold out and not marked.
 const availMatch = (m, a) => (a === "boutique" ? m.in_stock : a === "transit" ? !m.in_stock && m.qty_transit > 0 : a === "order" ? m.to_order
-  : a === "held" ? heldNow(m) : !m.in_stock && !m.qty_transit && !m.to_order && !(HELD === "new" && heldNow(m)));
+  : a === "held" ? heldNow(m) : !m.in_stock && !m.qty_transit && !m.to_order && !(HELD === "new" && heldNow(m))
+    && !(foldId(m) !== m.model_id && MODELS.some((x) => foldId(x) === foldId(m) && !soldOut(x))));   // a fold: only when nothing of it can be had
 const presenceOf = (m) => ((m.stone_keys || []).length ? "with_stones" : m.category === "jewellery" ? "without_stones" : "unspecified");
 const sizesOf = (m) => (m.retail_category === "ring" ? (m.size_keys || []).map(szKey) : []);
 const caseOf = (m) => (m.category === "watch" ? (m.case_mm != null ? m.case_mm : "unspecified") : null);
@@ -225,28 +266,34 @@ const V2CMP = {
   price_desc: (x, y) => (y.list_price_max_uzs ?? -1) - (x.list_price_max_uzs ?? -1),
   reference: (x, y) => x.model_id.localeCompare(y.model_id), completeness: (x, y) => x.completeness - y.completeness,
 };
+// what the service counts: a design once when asked; a sold-out reference not at all for the client's page (offered)
+const gidOf = (m, b) => (b.folds === true ? foldId(m) : m.model_id);
+const foldPool = (b) => MODELS.filter((m) => !(b.offered === true && soldOut(m)));
 function v2list(b) {
   const F = normF(b);
-  const r = MODELS.filter((m) => matchV2(m, F, null)).sort(V2CMP[b.sort] || V2CMP.newest);
+  const all = foldPool(b).filter((m) => matchV2(m, F, null)), by = new Map();
+  if (b.folds === true) all.sort((x, y) => x.avail_rank - y.avail_rank || soldOut(x) - soldOut(y) || x.list_price_min_uzs - y.list_price_min_uzs);   // the version a design's card opens
+  for (const m of all) by.set(gidOf(m, b), [...(by.get(gidOf(m, b)) || []), m]);
+  const r = (b.folds === true ? [...by.values()].map((x) => x[0]) : all).sort(V2CMP[b.sort] || V2CMP.newest);
   const limit = Math.min(200, b.limit || 60), offset = b.offset || 0;
   return {
     filter_version: 2, total: r.length, limit, offset, adjustments: [], revision: "0".repeat(32), normalised_filters: F,
     rows: r.slice(offset, offset + limit).map((m) => ({
-      model_id: m.model_id, matched_variant_ids: m.colours ? m.colours.map((c) => c.variant_id) : [m.model_id],
+      model_id: m.model_id, ...(b.folds === true ? { matched_models: by.get(gidOf(m, b)).map((x) => x.model_id) } : {}), matched_variant_ids: m.colours ? m.colours.map((c) => c.variant_id) : [m.model_id],
       preferred_variant_id: m.colours ? m.colours[0].variant_id : m.model_id, eligible_attributes: {}, eligible_availability: { boutique: !!m.in_stock, transit: m.qty_transit > 0, order: !!m.to_order },
     })),
   };
 }
 function v2facets(b) {
   const F = normF(b);
-  const base = (skip) => MODELS.filter((m) => matchV2(m, F, skip));
+  const base = (skip) => foldPool(b).filter((m) => matchV2(m, F, skip)), tally = (ms) => new Set(ms.map((m) => gidOf(m, b))).size;
   const watchCtx = (!F.category || F.category === "watch") && (!F.types.length || F.types.includes("watch"));
   const jewelCtx = (!F.category || F.category === "jewellery") && (!F.types.length || F.types.some((t) => ["ring", "necklace", "bracelet"].includes(t)));
   const uniq = (xs) => [...new Set(xs)];
   const group = (key, mode, applicable, defs) => {
     const pool = base(key);
     return { key, mode, applicable, options: defs.map((d) => {
-      const count = pool.filter(d.match).length;
+      const count = tally(pool.filter(d.match));
       return { value: d.value, count, selected: !!d.selected, disabled: count === 0 && !d.selected, metadata: d.metadata || null };
     }) };
   };
@@ -273,10 +320,10 @@ function v2facets(b) {
     group("case_diameters_mm", "multi", watchCtx, [{ value: "unspecified", selected: F.case_unspecified, match: (m) => caseOf(m) === "unspecified" }].concat(cases.map((v) => ({ value: v, selected: F.case_diameters_mm.includes(v), match: (m) => caseOf(m) === v })))),
     group("genders", "multi", true, ["women", "men", "unisex"].map((v) => ({ value: v, selected: F.genders.includes(v), match: (m) => m.gender === v }))),
   ];
-  return { filter_version: 2, total: base(null).length, facets, adjustments: [], revision: "0".repeat(32), normalised_filters: F };
+  return { filter_version: 2, total: tally(base(null)), facets, adjustments: [], revision: "0".repeat(32), normalised_filters: F };
 }
 const arr = (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
-const strip = ({ _search, arrival_years, brand_raw, list_price_min_uzs, list_price_max_uzs, ...m }, b) => heldOut(m, b);
+const strip = ({ _search, _code, _carat, arrival_years, brand_raw, list_price_min_uzs, list_price_max_uzs, ...m }, b) => ({ ...heldOut(m, b), ...foldFor(m, b) });
 function list(b) {
   let r = MODELS.slice();
   const brands = arr(b.brands); if (brands.length) r = r.filter((m) => brands.includes(m.brand));
@@ -343,7 +390,7 @@ function attrsOf(m, first) {
 function model(b) {
   const m = MODELS.find((x) => x.model_id === b.model_id);
   if (!m) return [404, { error: "That model is not in the catalogue." }];
-  const vs = (m.colours || [{ variant_id: m.model_id, colour_code: null, in_stock: m.in_stock, to_order: m.to_order, order_price_uzs: m.order_price_min_uzs, order_sizes: m.order_sizes }]).map((c, i) => ({
+  const vs = (m.colours || [{ variant_id: m.model_id, colour_code: m._code || null, in_stock: m.in_stock, to_order: m.to_order, order_price_uzs: m.order_price_min_uzs, order_sizes: m.order_sizes }]).map((c, i) => ({
     to_order: !!c.to_order, order_price_uzs: c.order_price_uzs == null ? null : c.order_price_uzs, order_sizes: c.order_sizes || null,
     variant_id: c.variant_id, colour_code: c.colour_code, colour_name_en: c.colour_code ? { WG: "White gold", YG: "Yellow gold", PG: "Rose gold" }[c.colour_code] : null,
     colour_name_ru: null, material: m.material, in_stock: c.in_stock, qty_stock: c.in_stock ? 1 : 0, price_uzs: m.price_min_uzs == null ? null : m.price_min_uzs + i * 1_000_000, arrival_years: m.arrival_years,
@@ -355,19 +402,26 @@ function model(b) {
     transit: m.qty_transit ? [1, 2].map((k) => ({ serial: "TR" + m.model_id + k, size: m.retail_category === "ring" ? "14" : null, shipment: "VES26-0641", shipped_on: "2026-10-14" })) : [],
     attributes: attrsOf(m, i === 0),
   }));
+  const fold = foldFor(m, b).fold;
+  if (FOLD_OF[m.model_id]) { const at = vs[0].attributes; if (at.total_stone_carat) { if (m._carat) at.total_stone_carat.value = String(m._carat); else delete at.total_stone_carat; } if (fold) { delete at.setting; delete at.collection; } }
   const linked = MODELS.filter((x) => x.brand === m.brand && x.collection === m.collection && x.model_id !== m.model_id).slice(0, 4).map((x) => ({ kind: "same_collection", ...strip(x, b) }));
   const expected = EXPECTED[m.category].map(([key, section]) => ({ key, section, crucial: ["collection", "model_name", "metal", "case_material"].includes(key) }));
   const photos = m.image_key ? vs.slice(0, 2).flatMap((x, j) => [1, 2].map((o) => ({ variant_id: x.variant_id, ord: o, path_full: `${m.model_id}/${x.variant_id}/${o}-1200.webp`, path_thumb: `${m.model_id}/${x.variant_id}/${o}-400.webp`, width: 1200, height: 1200 }))) : [];
   // Who bought it: purchases for the first ring with colours (invented names), across its colours.
   const firstRing = MODELS.find((x) => x.retail_category === "ring" && x.colours && x.in_stock);
-  const buyers = m === firstRing ? [
+  const buyers = m.model_id === "FA901#.00.3W" ? [{ id: 21, sold_at: "2026-09-01", client_id: "CL-TEST-1", client_name: "Zz Test Client One", related_party: false, seller: "Seller A.", variant_id: m.model_id, size: "54", serial: "SER-F-1", qty: 1, net_uzs: 10000000, ticket_id: null, ticket_no: null }]
+   : m === firstRing ? [
     { id: 8, sold_at: "2026-10-10", client_id: "CL-TEST-1", client_name: "Zz Test Client One", related_party: false, seller: "Seller A.", variant_id: vs[0].variant_id, size: "54", serial: "SER-T-1", qty: -1, net_uzs: -31000000, ticket_id: "00000000-0000-4000-8000-000000000002", ticket_no: "T-101", refund: true },
     { id: 7, sold_at: "2026-10-03", client_id: "CL-TEST-1", client_name: "Zz Test Client One", related_party: false, seller: "Seller A.", variant_id: vs[0].variant_id, size: "54", serial: "SER-T-1", qty: 1, net_uzs: 31000000, ticket_id: "00000000-0000-4000-8000-000000000001", ticket_no: "T-100" },
     { id: 6, sold_at: "2026-02-14", client_id: "CL-TEST-2", client_name: "Zz Test Owner Family", related_party: true, seller: null, variant_id: vs[vs.length - 1].variant_id, size: null, serial: null, qty: 2, net_uzs: 50000000, ticket_id: null, ticket_no: null },
     ...[5, 4, 3, 2, 1].map((k) => ({ id: k, sold_at: `2025-0${k}-01`, client_id: "CL-OLD-" + k, client_name: "Zz Older Client " + k, related_party: false, seller: "Seller B.", variant_id: vs[0].variant_id, size: null, serial: null, qty: 1, net_uzs: 20000000, ticket_id: null, ticket_no: null })),
   ] : [];
   const sold = floorLogin ? { buyers_count: buyers.filter((b) => !b.refund).reduce((n, b) => n + b.qty, 0) } : { buyers };
-  return [200, { model: strip(m, b), variants: vs, expected, linked, reports: [], photos, ...sold, photo_base: PHOTO_BASE }];
+  if (fold) {
+    const others = m.model_id.startsWith("FA901") && m.model_id !== "FA901#.00.3W" ? [] : m.model_id === "FA901#.00.3W" ? [{ id: 22, sold_at: "2026-10-01", client_id: "CL-TEST-2", client_name: "Zz Other Version Buyer", related_party: false, seller: "Seller B.", variant_id: "FA901#.06.3W", size: "53", serial: "SER-F-2", qty: 1, net_uzs: 70000000, ticket_id: null, ticket_no: null }] : [];
+    Object.assign(sold, floorLogin ? { fold_buyers_count: others.length } : { fold_buyers: others });
+  }
+  return [200, { model: strip(m, b), ...(fold ? { borrow: { setting: { value: "lent setting", num: null, flag: "confirmed" }, collection: { value: "Soleil", num: null, flag: "confirmed" } } } : {}), variants: vs, expected, linked, reports: [], photos, ...sold, photo_base: PHOTO_BASE }];
 }
 // The floor login ("5678") has no client access: it gets "Sold N times" only.
 let floorLogin = false;
@@ -387,6 +441,7 @@ function handle(b, log) {
   if (b.token !== "t".repeat(64)) return [401, { error: "That session is not valid. Enter your passcode again." }];
   if (b.filter_version === 2 || b.action === "facets") {
     if (b.held_reasons !== undefined && HELD !== "new") return [400, { error: "held_reasons" }];
+    if (!FOLDS && (b.folds !== undefined || b.offered !== undefined)) return [400, { error: "Invalid folds." }];   // a service from before
     if (!V2) return [503, { error: "Something went wrong on the server." }];
     return [200, b.action === "facets" ? v2facets(b) : v2list(b)];
   }
@@ -417,4 +472,4 @@ function handle(b, log) {
   }
   return [400, { error: "Unknown action: " + b.action }];
 }
-module.exports = { handle, signIn, MODELS, setV2, setGone, setHeld, holdFacets, facetsWaiting, releaseFacets, failFacets, facetsGate };
+module.exports = { handle, signIn, MODELS, setV2, setGone, setHeld, setFolds, holdFacets, facetsWaiting, releaseFacets, failFacets, facetsGate };

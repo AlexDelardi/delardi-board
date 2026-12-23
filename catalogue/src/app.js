@@ -302,6 +302,7 @@ async function call(action, payload = {}) {
   // why a piece is held: asked by staff's page only, and only of a service that knows the question
   const hasReasons = heldOn() && (action === "model" || action === "facets" || (action === "list" && !payload.filter_version));
   if (hasReasons && !S.client) body.held_reasons = true;
+  if (foldsOn() && (action === "model" || (action === "list" && !payload.filter_version))) body.folds = true;   // with each design its versions (the filtered list: v2Req)
   let res;
   try {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -571,7 +572,9 @@ function recentIds() {
   catch (e) { return []; }
 }
 function rememberModel(id) {
-  const ids = [id, ...recentIds().filter((x) => x !== id)].slice(0, RECENT_MAX);
+  // of one design the version seen last
+  const m = S.model && S.model.id === id && S.model.data && S.model.data.model, sisters = ((m && m.fold && m.fold.versions) || []).map((v) => v.model_id);
+  const ids = [id, ...recentIds().filter((x) => x !== id && !sisters.includes(x))].slice(0, RECENT_MAX);
   store(RECENT_KEY, JSON.stringify(ids));
   S.recent = null;
 }
@@ -581,7 +584,7 @@ async function loadStart() {
     S.recent = { rows: null };
     call("list", { ids, limit: RECENT_MAX, sort: "reference" }).then((d) => {
       const byId = new Map(d.rows.map((m) => [m.model_id, m]));
-      S.recent = { rows: ids.map((i) => byId.get(i)).filter(Boolean) };
+      S.recent = { rows: onePerDesign(ids.map((i) => byId.get(i)).filter(Boolean)) };
       if (parseHash().view === "start") render();
     }).catch(() => { S.recent = { rows: [] }; });
   }
@@ -836,7 +839,8 @@ function v2FilterBody(o) {
   if (o.incomplete) f.incomplete = true;
   return f;
 }
-const v2Req = (o, extra) => ({ filter_version: 2, filters: v2FilterBody(o), sort: o.sort || "newest", ...extra });
+const v2Req = (o, extra) => ({ filter_version: 2, filters: v2FilterBody(o), sort: o.sort || "newest",
+  ...(foldsOn() ? { folds: true, ...(S.client ? { offered: true } : {}) } : {}), ...extra });   // one row per design; the client's without what is sold out
 // The filtered list gives the matching ids; their cards come from the plain list by ids, kept in match order.
 async function v2List(o, offset, limit) {
   const d = await call("list", v2Req(o, { limit, offset }));
@@ -850,6 +854,7 @@ async function v2List(o, offset, limit) {
   for (let i = 0; i < ids.length; i += CARD_IDS_MAX) batches.push(ids.slice(i, i + CARD_IDS_MAX));
   const answers = await Promise.all(batches.map((part) => call("list", { ids: part, limit: part.length, sort: "reference" })));
   for (const h of answers) for (const m of h.rows || []) by.set(m.model_id, m);
+  for (const r of rows) if (r.matched_models && by.has(r.model_id)) by.get(r.model_id).matched = r.matched_models;
   const disp = ids.map((i) => by.get(i)).filter(Boolean);
   // sold-out designs the filter still counts but that have left the Catalogue: no card came for them
   const none = (r) => { const a = r.eligible_availability; return !!a && !a.boutique && !a.transit && !a.order; };
