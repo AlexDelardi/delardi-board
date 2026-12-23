@@ -204,4 +204,38 @@ module.exports = async (run, browser) => {
     check("barred: no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
+
+  // ---------------------------------------------------------------- 5. sorting by a column that is folded
+  await run("seen 7: sorting by a folded column", async () => {
+    const { ctx, page, calls, errors } = await setup(browser, { width: 1440, height: 900 });
+    await settled(page);
+    const COLS = { status: ["Status", "Статус"], abc: ["ABC", "ABC"], segment: ["Segment", "Сегмент"], lifecycle: ["Lifecycle", "Жизненный цикл"] }, wrong = {};
+    for (const lang of ["en", "ru"]) for (const w of [390, 720, 721, 768, 830, 831, 950, 951, 1024, 1100, 1101, 1240, 1241, 1440]) {
+      await resize(page, w, 900);
+      await page.evaluate((l) => { if (LANG !== l) setLang(l); }, lang);
+      const got = await page.evaluate((cols) => {
+        const phone = isPhone(); if (phone && !S.navOpen) openNav("filters");
+        const list = [...document.querySelectorAll((phone ? "#nav" : "#toolbar") + ' select[data-key="sort"] option')].map((o) => [o.value, o.textContent]);
+        const gone = cols.filter((c) => { const b = document.querySelector('table.clients [data-sort="' + c + '"]'); return !b || !b.getClientRects().length; });
+        if (S.navOpen) closeNav();
+        return { list, gone };
+      }, Object.keys(COLS));
+      await page.waitForFunction(() => !S.popping);
+      const want = got.gone.flatMap((c) => [["asc", "ascending", "по возрастанию"], ["desc", "descending", "по убыванию"]].map(([d, en, ru]) => c + "." + d + "=" + (lang === "ru" ? `По столбцу «${COLS[c][1]}», ${ru}` : `By ${COLS[c][0]}, ${en}`)));
+      const have = got.list.filter(([v]) => /^(status|abc|segment|lifecycle)\./.test(v)).map((x) => x.join("="));
+      if (have.join() !== want.join() || new Set(got.list.map((x) => x[0])).size !== got.list.length) wrong[lang + w] = [have.join("; ") + " / " + want.join("; ")];
+    }
+    check("sort: the panel offers both directions of each column that is folded, and of no other, at every width, in both languages", !Object.keys(wrong).length, say(wrong));
+    await page.evaluate(() => setLang("en")); await resize(page, 768, 900); await page.click(".filters-toggle");
+    for (const v of ["lifecycle.desc", "abc.asc"]) {
+      const n = calls.length;
+      await page.selectOption('#toolbar select[data-key="sort"]', v); await settled(page);
+      const q = calls.slice(n).filter((c) => c.action === "clients").pop() || {};
+      check("sort: " + v + " is asked of the service and stays chosen", q.order_by + "." + q.dir === v && (await page.inputValue('#toolbar select[data-key="sort"]')) === v, JSON.stringify(q));
+    }
+    await resize(page, 1440, 900);
+    check("sort: with the column back its heading shows the same order", (await page.getAttribute('table.clients th:has([data-sort="abc"])', "aria-sort")) === "ascending");
+    check("sort: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
 };

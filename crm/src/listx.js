@@ -84,13 +84,19 @@ function sortBy(col) {
   const dir = now.col === col ? (now.dir === "asc" ? "desc" : "asc") : (def ? def[3] : "desc");
   setFilter({ sort: sortKeyFor(col, dir) });
 }
+// A column folded away has no heading to sort by: the list offers what it would, both ways. The widths are the styles'
+// (template.html, table.clients .fo); a phone's list has no headings at all.
+const FOLDS = [["status", 830], ["abc", 950], ["segment", 1100], ["lifecycle", 1240]].map(([col, w]) => [col, window.matchMedia("(max-width: " + w + "px)")]);
+for (const [, mq] of FOLDS) mq.addEventListener("change", () => refreshSelects());
 function sortOptions() {
   const list = SORTS.map(([v, t]) => [v, tr(t)]);
-  if (!list.some((o) => o[0] === S.f.sort)) {
-    const { col, dir } = sortState();
-    const def = LIST_COLS.find((c) => c[0] === col);
-    list.push([S.f.sort, tr("By {col}, {dir}", { col: def ? tr(def[1]) : col, dir: tr(dir === "asc" ? "ascending" : "descending") })]);
-  }
+  const by = (col, dir) => {
+    const def = LIST_COLS.find((c) => c[0] === col), key = sortKeyFor(col, dir);
+    if (!list.some((o) => o[0] === key)) list.push([key, tr("By {col}, {dir}", { col: def ? tr(def[1]) : col, dir: tr(dir === "asc" ? "ascending" : "descending") })]);
+  };
+  for (const [col, mq] of FOLDS) if (mq.matches) { by(col, "asc"); by(col, "desc"); }
+  const { col, dir } = sortState();
+  by(col, dir);
   return list;
 }
 // A select that stands for a column with several values chosen shows "Several (n)".
