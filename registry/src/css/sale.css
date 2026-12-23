@@ -82,9 +82,7 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .lines-tools { display: flex; justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--mist); }
 
 /* what a discount asks for: the 40% message, the reason above 10%. Under the lines, or in the right frame */
-.sale-asks { display: flex; flex-direction: column; gap: 12px; }
-.sale-asks > * { margin: 12px 0 0; }
-.sale-asks > * + * { margin-top: 0; }
+.sale-asks > :not([hidden]) { margin: 12px 0 0; }
 .sale-asks .over40 { padding: 8px 12px; font-size: 13px; line-height: 1.45; }
 .reason-box[hidden] { display: none; }
 .reason-box textarea { display: block; min-height: 64px; }
@@ -102,7 +100,8 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .client-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .client-acts .btn { padding: 0 12px; }
 .client-chip { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
-.client-chip + .client-acts { margin-left: 28px; gap: 0; }   /* the quiet buttons' words start under the name */
+.client-chip + .client-acts { margin-left: 32px; gap: 0; }
+.client-chip + .client-acts .btn { padding: 0 8px; }   /* the quiet buttons' words start under the name */
 .client-ic { flex: none; width: 28px; height: 28px; color: var(--navy); }
 .client-ic svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.3; }
 .client-who { min-width: 0; }
