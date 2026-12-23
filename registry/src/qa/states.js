@@ -49,7 +49,9 @@ const draftA = steps(two, async (p) => { await p.selectOption('#seller', 'Zz Rep
 const findClient = steps(two, click('#find-client'), wait('#client-q'), async (p) => { await p.fill('#client-q', 'Соколов'); }, wait('.cl-row'));
 const newForm = steps(two, click('#find-client'), wait('#new-client'), click('#new-client'), wait('#add-name'));
 
-const S = (name, here, act, more) => Object.assign({ name, here, hash: '#/sale', tab: '#/sale', few: true, act }, more);
+// the pointer goes away after the last click: a row that comes to lie under it would be drawn as hovered
+const away = (page) => page.mouse.move(0, 0);
+const S = (name, here, act, more) => Object.assign({ name, here, hash: '#/sale', tab: '#/sale', few: true, act: steps(act, away) }, more);
 const P = (name, scope, act, more) => S(name, ['#screen-sale', scope], act, Object.assign({ kind: 'panel', scope }, more));
 
 module.exports = [
