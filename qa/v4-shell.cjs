@@ -97,7 +97,7 @@ const PROOF = [
     after: (page) => page.evaluate(() => addEventListener('resize', () => document.querySelectorAll('#task-panel, .panel, #task-form').forEach(x => x.remove()))) },
   { fault: 'main emptied', tool: 'tasks', state: 'my', sizes: [[360, 740]], fails: ['state'], after: (page) => page.evaluate(() => { document.querySelector('main').replaceChildren(); }) },
   { fault: 'main emptied behind the open menu', tool: 'registry', state: 'menu', sizes: [[1280, 800]], fails: ['state'], after: (page) => page.evaluate(() => { document.querySelector('main').replaceChildren(); }) },
-  { fault: 'an error in place of the screen', tool: 'registry', state: 'tickets', sizes: [[360, 740]], fails: ['state'],
+  { fault: 'an error in place of the screen', tool: 'tasks', state: 'my', sizes: [[360, 740]], fails: ['state'],
     after: (page) => page.evaluate(() => { const p = document.createElement('p'); p.textContent = 'Something went wrong'; document.querySelector('main').replaceChildren(p); }) },
   { fault: 'a tool missing in the menu', tool: 'registry', state: 'menu', sizes: [[1280, 800]], fails: ['menu'], after: (page) => page.evaluate((s) => document.querySelector(s).parentElement.remove(), tool('tasks')) },
   { fault: 'a tool in the menu under another name', tool: 'registry', state: 'menu', sizes: [[1280, 800]], fails: ['menu'], after: (page) => page.evaluate((s) => { document.querySelector(s).textContent = 'Zz'; }, tool('tasks')) },
@@ -109,7 +109,7 @@ const PROOF = [
   { fault: 'the wordmark of Home leads elsewhere', tool: 'home', state: 'tiles', sizes: [[1280, 800]], fails: ['bar'], after: (page) => page.evaluate(() => document.querySelector('.kit-head a.kit-brand').setAttribute('href', '../')) },
   { fault: 'the wordmark is a link in client view', tool: 'catalogue', state: 'client-start', sizes: [[1280, 800]], fails: ['bar'], transform: swap("brand = kitShellEl('span', 'kit-brand');", "brand = kitShellEl('a', 'kit-brand'); brand.href = '../';") },
   { fault: 'a tab marked current on the page of a piece', tool: 'inventory', state: 'piece', sizes: [[1280, 800]], fails: ['tabs'], after: (page) => page.evaluate(() => document.querySelector('.kit-tab').setAttribute('aria-current', 'page')) },
-  { fault: 'a control on the known list drawn smaller', tool: 'registry', state: 'tickets', sizes: [[360, 740], [1280, 800]], fails: ['targets'], transform: css('a.tk-no{display:inline-block!important;width:9px!important;height:9px!important;min-height:0!important;padding:0!important;overflow:hidden;text-overflow:ellipsis}') },
+  { fault: 'a control on the known list drawn smaller', tool: 'access', state: 'devices', sizes: [[360, 740], [1280, 800]], fails: ['targets'], transform: css('button.dev-edit{height:18px!important;min-height:0!important;padding-top:0!important;padding-bottom:0!important;line-height:16px!important}') },
   { fault: 'a tab with a short word drawn 20 px wide', tool: 'performance', state: 'my', sizes: [[1280, 800]], fails: ['tabs'], transform: css('#tab-year{width:20px!important;min-width:0!important;overflow:hidden;text-overflow:ellipsis}') },
   { fault: 'the tab row taken out on a phone', tool: 'access', state: 'people', sizes: [[360, 740]], fails: ['tabs', 'phoneTabs', 'keyboard'], says: 'no tab row', after: (page) => page.evaluate(() => document.querySelector('nav.kit-tabs').remove()) },
   { fault: 'the tab row taken out on a wide screen', tool: 'access', state: 'people', sizes: [[1280, 800]], fails: ['tabs', 'pinning', 'keyboard'], says: 'no tab row', after: (page) => page.evaluate(() => document.querySelector('nav.kit-tabs').remove()) },
@@ -134,6 +134,19 @@ const PROOF = [
   { fault: 'a client reads how many pieces there are', tool: 'catalogue', state: 'client-model', sizes: [[1280, 800]], fails: ['toolSet'], after: (page) => page.evaluate(() => { document.querySelector('.mp-stock').append('2 в наличии'); }) },
   { fault: 'on a phone the price of a piece stands before its state', tool: 'inventory', state: 'pieces', sizes: [[390, 844]], fails: ['toolSet'], transform: css('.tbl.pieces tr.prow{flex-direction:row-reverse}') },
   { fault: 'three-line rows still at 721 px', tool: 'inventory', state: 'pieces', sizes: [[721, 1024]], fails: ['toolSet'], transform: css('.tbl.pieces thead{display:none}') },
+  // the till (cashRegistry in qa/lib/v4checks.cjs): the two frames and the bar, the main action, the panel after a refusal
+  { fault: 'the two frames of a sale as wide as each other', tool: 'registry', state: 'sale', sizes: [[1024, 768], [1280, 800]], fails: ['toolSet'], transform: css('@media (min-width:900px){.sale-cols{grid-template-columns:1fr 1fr!important}}') },
+  { fault: 'one column still at 900 px', tool: 'registry', state: 'sale', sizes: [[900, 1200]], fails: ['toolSet'], transform: css('@media (max-width:920px){.sale-cols{grid-template-columns:minmax(0,1fr)!important}}') },
+  { fault: 'the bar under a sale higher than 120 px', tool: 'registry', state: 'sale', sizes: [[390, 844]], fails: ['toolSet'], transform: css('#sale-foot{padding-top:40px!important}') },
+  { fault: 'the total and Payment scroll away', tool: 'registry', state: 'sale-reason', sizes: [[360, 740]], fails: ['toolSet'], transform: css('#sale-foot{position:static!important}') },
+  { fault: 'Payment 44 px high', tool: 'registry', state: 'sale', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], transform: css('#to-pay{height:44px!important;min-height:0!important}') },
+  { fault: 'two main actions on the review', tool: 'registry', state: 'review', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], after: (page) => page.evaluate(() => document.querySelector('#back').classList.add('primary')) },
+  { fault: 'after a refusal Back to the sale stands at the end of the page only', tool: 'registry', state: 'refused', sizes: [[360, 740]], fails: ['toolSet'], transform: css('.rv-foot{position:static!important}') },
+  { fault: 'a refusal in words that promise too much', tool: 'registry', state: 'refused', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], transform: swap('"Не проведено. Оплата не записана."', '"Не проведено. Ничего не списано."') },
+  { fault: 'a refusal beside the sale, not across its top', tool: 'registry', state: 'refused-price', sizes: [[1280, 800]], fails: ['toolSet'], transform: css('#post-outcome{width:60%!important}') },
+  { fault: 'Post still offered after the price changed', tool: 'registry', state: 'refused-price', sizes: [[1280, 800]], fails: ['toolSet'], after: (page) => page.evaluate(() => { const b = document.createElement('button'); b.className = 'btn'; b.id = 'post'; b.textContent = 'Провести'; document.querySelector('#screen-review .rv-layout').after(b); }) },
+  { fault: 'a sale with unknown status that can be posted again', tool: 'registry', state: 'unknown', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], after: (page) => page.evaluate(() => { const b = document.createElement('button'); b.className = 'btn'; b.id = 'post'; b.textContent = 'Провести'; document.querySelector('#screen-review .rv-layout').after(b); }) },
+  { fault: 'a sale with unknown status called not posted', tool: 'registry', state: 'unknown', sizes: [[1280, 800]], fails: ['toolSet'], transform: swap('"Статус продажи неизвестен."', '"Не проведено. Оплата не записана."') },
   { fault: 'control: the tab row as it is (nothing pending)', tool: 'tasks', state: 'my', sizes: [[360, 740], [1024, 768]], fails: [], nothingPending: true },
   { fault: 'a tab row that swipes sideways (nothing pending)', tool: 'tasks', state: 'my', sizes: [[360, 740], [1024, 768]], fails: ['tabs'], nothingPending: true,
     transform: css('.kit-tabs{flex-wrap:nowrap!important;overflow-x:auto!important}') },
@@ -184,16 +197,16 @@ async function proof(browser, ctx) {
   // The lists are empty today, so two entries are made up for it, on tools that wait for their step.
   const waiting = [
     { tool: 'crm', check: 'keyboard', match: /Tab order 0,,1,2,3,4;/, sizes: (w) => w === 600, at: 'clients S/ru', full: true, task: 'V4a', why: 'zz one stop too many' },
-    { tool: 'registry', check: 'pageScroll', match: /page is (\d+) px wide/, max: 725, sizes: (w) => w >= 600 && w <= 721, at: 'tickets S', full: true, task: 'V3', why: 'zz a wide table' }];
+    { tool: 'performance', check: 'pageScroll', match: /page is (\d+) px wide/, max: 725, sizes: (w) => w >= 600 && w <= 721, at: 'month S', full: true, task: 'V4b', why: 'zz a wide table' }];
   const alone = (tool, st, w, lang, check, selector, detail) => L.judge([{ tool, state: st, lang, w, h: 800, checks: { [check]: [{ check, selector, detail }] } }], ctx, { pending: waiting }).stats[tool][check].failed;
   const stop = 'Tab order 0,,1,2,3,4; expected 0,1,2,3,4,5', wide = (px) => 'page is ' + px + ' px wide in a 600 px window';
   say(!alone('crm', 'clients', 600, 'ru', 'keyboard', 'bar', stop) && [['clients', 1280, 'ru', stop], ['clients', 600, 'en', stop], ['insights', 600, 'ru', stop], ['clients', 600, 'ru', 'Tab order 1,0,2; expected 0,1,2']].every(([st, w, l, d]) => alone('crm', st, w, l, 'keyboard', 'bar', d)),
     'a found fault at another size, in the other language, in another state, or another fault of the same check', 'fails keyboard');
-  say(!alone('registry', 'tickets', 600, 'ru', 'pageScroll', 'html', wide(725)) && alone('registry', 'tickets', 600, 'ru', 'pageScroll', 'html', wide(726)), 'a page wider than the widest seen', 'fails pageScroll');
+  say(!alone('performance', 'month', 600, 'ru', 'pageScroll', 'html', wide(725)) && alone('performance', 'month', 600, 'ru', 'pageScroll', 'html', wide(726)), 'a page wider than the widest seen', 'fails pageScroll');
   // an entry ends with its tool's step, and a tool on v4 has every assertion of its set run by some state
   const over = L.judge([{ tool: 'crm', state: 'clients', lang: 'ru', w: 600, h: 800, checks: { keyboard: [{ check: 'keyboard', selector: 'bar', detail: stop }] } }], Object.assign({}, ctx, { step: 'V4a' }), { pending: waiting });
   say(over.stats.crm.keyboard.failed === 1 && over.lapsed.length === 0, 'a found fault still there once the step of its tool is on', 'fails');
-  say(L.unrun('crm', Object.assign({}, ctx, { step: 'V4a' })).length > 0 && !L.unrun('crm', ctx).length && !['catalogue', 'inventory'].flatMap(t => L.unrun(t, ctx)).length, 'a tool on v4 whose own assertions no state runs', 'fails; the Catalogue and Inventory run all of theirs');
+  say(L.unrun('crm', Object.assign({}, ctx, { step: 'V4a' })).length > 0 && !L.unrun('crm', ctx).length && !['catalogue', 'inventory', 'registry'].flatMap(t => L.unrun(t, ctx)).length, 'a tool on v4 whose own assertions no state runs', 'fails; the Catalogue, Inventory and the till run all of theirs');
   // a signed-out tool that does not hand over: it stays open on its old session, or nothing covers it on the way out
   for (const [fault, transform, says] of [
     ['a signed-out tool that opens with its old session', swap('if (!h) { kitHubCover(); kitHubHome(kitHubNext(tool)); return false; }', 'if (!h) return false;'), /does not go to the home page/],

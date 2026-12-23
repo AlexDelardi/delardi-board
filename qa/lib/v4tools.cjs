@@ -53,7 +53,17 @@ const INVENTORY = require(path.join(ROOT, 'inventory/src/qa/states.js'));
 const inv = (name, more) => { const s = INVENTORY.find(x => x.name === name); if (!s) throw new Error('inventory/src/qa/states.js has no state ' + name); return Object.assign({ few: true }, s, more); };
 // The till's states (registry/src/qa/states.js): these by their names, or all that no earlier call took.
 const TILL = require(path.join(ROOT, 'registry/src/qa/states.js')).slice();
-const till = (names) => (names || TILL.map(s => s.name)).map((n) => { const i = TILL.findIndex(s => s.name === n); if (i < 0) throw new Error('registry/src/qa/states.js has no state ' + n); return Object.assign({}, TILL.splice(i, 1)[0]); });
+const till = (names) => (names || TILL.map(s => s.name)).map((n) => { const i = TILL.findIndex(s => s.name === n); if (i < 0) throw new Error('registry/src/qa/states.js has no state ' + n); return Object.assign({}, TILL.splice(i, 1)[0], tillSet(n)); });
+// What the till's own assertions look at in a state (cashRegistry in V4.TOOL_SETS): the main action; what the panel over the review is about.
+const TILL_MAIN = { pay: '#to-review', 'pay-card': '#to-review', 'pay-empty': '#to-review', review: '#post', 'review-long': '#post', refused: '#back, #back-foot', 'refused-price': '#back, #back-foot', 'refused-other': '#post',
+  unknown: '#oc-check', 'unknown-train': '#oc-check', 'unknown-checked': '#oc-check', 'unknown-found': '#oc-match', receipt: '#new-sale', 'receipt-posted': '#new-sale', 'receipt-training': '#new-sale' };
+const TILL_REFUSED = { refused: 'stock', 'refused-price': 'price', 'refused-other': 'other', unknown: 'unknown', 'unknown-train': 'unknown', 'unknown-checked': 'unknown', 'unknown-found': 'unknown' };
+const onSale = (n) => n === 'sale' || n.startsWith('sale-') || n === 'case-open';
+// The search's open list lies over the bar, as it should, so the frames and the bar are not measured under it.
+function tillSet(n) {
+  const main = onSale(n) ? '#to-pay' : TILL_MAIN[n], set = [onSale(n) && n !== 'sale-search' && 'saleColumns', main && 'mainAction', TILL_REFUSED[n] && 'refusedPanel'].filter(Boolean);
+  return set.length ? { set: set.map(a => 'cashRegistry.' + a), till: { main, refused: TILL_REFUSED[n], inSight: onSale(n) || ['stock', 'price'].includes(TILL_REFUSED[n]) } } : {};
+}
 // Colibri with more lines than one page holds (100)
 const manyDiffs = (m) => { for (let k = m.diffs.length; k < 130; k++) { const p = m.pieces[k % 30], price = k % 4 > 0;
   m.diffs.push({ diff_id: 1000 + k, piece_id: p.piece_id, brand: p.brand, serial: 'ZZ-' + String(k).padStart(5, '0'), article: 'ZZ' + k, field: price ? 'price' : 'size', ours: price ? '1000000' : '52', colibri: price ? '2000000' : '53', raised_at: '2026-11-10T10:00:00Z', status: 'open' }); } };
@@ -67,10 +77,11 @@ const TOOLS = {
     api: { 'sales-api': (m, b) => m.handle(b), 'crm-api': (m, b) => m.crmHandle(b) },
     seed: (m, pass) => ({ session: Object.assign(session('sales_session', m.signIn(pass), ['rights']), { sales_crm_session: JSON.stringify(m.crmSignIn(pass)) }) }),
     ready: () => typeof S !== 'undefined' && !S.locked && !!S.ref && !!document.querySelector('main [id^=screen-]') && !document.querySelector('main [aria-busy=true]'),
+    setExp: (st) => ({ cashRegistry: st.till }),
     states: [
       ...till(['sale', 'pay', 'review', 'refused']),
-      { name: 'receipt', here: '#screen-receipt .receipt', hash: '#/receipt/30000000-0000-4000-8000-000000000003', tab: '#/sale', act: wait('#screen-receipt .receipt') },
-      { name: 'tickets', here: '.tk-scroll tbody tr, .tk-row', hash: '#/tickets', tab: '#/tickets', act: wait('.tk-scroll tbody tr, .tk-row') },
+      Object.assign({ name: 'receipt', here: '#screen-receipt .receipt', hash: '#/receipt/30000000-0000-4000-8000-000000000003', tab: '#/sale', act: wait('#screen-receipt .receipt') }, tillSet('receipt')),
+      { name: 'tickets', here: '#tk-list .tk-row', tables: 1, hash: '#/tickets', tab: '#/tickets', act: wait('#tk-list .tk-row') },
       { name: 'ticket', here: '#screen-ticket .tl-row', hash: '#/ticket/30000000-0000-4000-8000-000000000004', tab: '#/tickets', act: wait('#screen-ticket h1, #screen-ticket .title') },
       { name: 'admin', here: '#screen-admin > *', hash: '#/admin', tab: '#/admin', act: wait('#screen-admin') },
       ...till(),
