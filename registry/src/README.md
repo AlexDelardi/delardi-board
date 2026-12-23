@@ -23,6 +23,7 @@ python3 build.py        # writes ../index.html
 | `pay.js` | the payment screen, the review before Post (`#/review`), posting, and the receipt | `css/pay.css`, `css/receipt.css` (paper too) | `qa/pay.js` |
 | `outcome.js` | the posting outcome (U1-1 step A), the rules: the frozen attempt, the three outcomes, Check Tickets and Compare, the hand-off and open cases | – | `qa/outcome.js` |
 | `outcome-view.js` | the posting outcome, its words and its drawing: the panel across the top, the bands, the comparison | `css/outcome.css` | `qa/outcome.js` |
+| `attempt.js` | the one-time reference of a post (step B): `post_once`, the question `post_check` and its repeats, the fallback to a service of before (its words: `outcome-view.js`) | `css/outcome.css` | `qa/attempt.js` |
 | `crmshim.js` | the CRM session (crm-api `unlock` with the same passcode) and the free names `crm/src/addclient.js` needs | – | `qa/clients.js` |
 | `../../crm/src/addclient.js` | the CRM's own add-client form, **unchanged** | `css/panels.css` | `qa/clients.js` |
 | `slot.js` | the client on the sale: the slot on the sale and the payment | `css/sale.css` | `qa/clients.js` |
@@ -139,6 +140,30 @@ The brand marks (`brand/`) are substituted as data URIs.
   and "Change the payment" keep everything. The server checks it all again. What
   happens next is **the posting outcome** (below), in a panel across the top,
   never in a toast.
+- **The till asks by itself whether a sale was posted** (slice 6.4, step B, `attempt.js`; `api/README.md`, `post_once` and
+  `post_check`). Each press of Post makes a new reference (a random UUID, `ref` in the frozen copy), kept in the tab before
+  anything is sent, and sends `post_once`. The server never makes a second ticket under one reference.
+  - **The answer is lost** (30 s, a cut connection, a 5xx, an unreadable answer, a reload or a lock while sending, a 401 or
+    403, "belongs to another sale"): the sale stays frozen and the till sends `post_check`, again after 2, 5 and 10 s,
+    when the connection returns, and on "Check again". Never while the answer is still awaited: asking closes the reference.
+  - **"Not posted" is said only** for the exact state `not_posted`, for a 409 of `post_once` with a sentence (except "belongs
+    to another sale") and for a 400 of `post_once` with a sentence. Any error of `post_check` is no answer.
+  - **Posted**: the mode and the total must be the frozen sale's, then the receipt opens. Voided or cleared since: said, the
+    sale does not come back. Another total or mode: it stays frozen and says so. The mode in both answers is the ticket's, so
+    `api()` does not take it for the till's.
+  - **Not posted**: the sale comes back, editable; the seller presses Post, with a new reference. It comes up only for the
+    account that sent it, with the post right, in the mode it was sent in; otherwise it waits in the tab for them
+    (`sales_refused_sale`). After a 401 the whole attempt waits there, and the server is asked before it is given back.
+  - **Somebody else signed in**: anyone with the post right or Manage the till settles it. They see one sentence, posted or
+    not posted; the number and the receipt only with Manage the till.
+  - **A service of before** answers `Unknown action: post_once` and has posted nothing. The reference is taken off the kept
+    copy, that is saved, and only then the plain `post` goes; if it cannot be saved, nothing goes. A sale without a reference
+    is never asked about (the server would say a wrong "not posted") and has all of step A below. Step A is also offered
+    beside "Check again" when the server answers but cannot say, or names another ticket.
+  - The tab's copy of a posted sale goes 3 s after the receipt opened, or when the person moves on: an answer that comes
+    while a reload is on its way would else leave an empty till and a ticket nobody was told about.
+  - **Limits.** "Not posted" is about this press of Post, not about the same sale entered on another device. A closed tab
+    forgets the reference. "Duplicate tab" copies it: both tabs may get the sale back.
 - **The posting outcome** (slice 6.0, U1-1 step A, `outcome.js`, from
   `Usability_U1_Plan_20Dec2026.md`). The rule: the till never posts an uncertain
   sale a second time, and a search that finds nothing never turns that sale back
@@ -213,7 +238,7 @@ The brand marks (`brand/`) are substituted as data URIs.
     not know the label: another name is then "Operator unverified" (in the band
     and in Compare, with a note) and the ticket does **not** agree — another
     cashier may have sold the same piece — so there is no "This is the sale" for
-    it; the manager hand-off stays. *Step B item*: sales-api should give the
+    it; the manager hand-off stays. *Still open*: sales-api should give the
     account's own seller label in `reference` (or the session) so the operator
     can be confirmed without the CRM session. Any ticket opened
     meanwhile has "Compare with this sale", which marks every difference, and
@@ -274,7 +299,8 @@ The brand marks (`brand/`) are substituted as data URIs.
 ```
 cd registry/src
 python3 build.py && node qa/test.js
-node qa/test.js pay outcome            # one screen or several: shell, sale, pay, outcome, tickets, admin, clients
+node qa/test.js pay outcome            # one screen or several: shell, sale, pay, outcome, attempt, tickets, admin, clients
+SEED=7 POSTS=600 ONLY="at random" node qa/test.js attempt   # the random run: lost, late and doubled requests, reloads, other people
 ONLY="set total" node qa/test.js       # only the groups whose name holds these words
 SHOTS=/some/folder node qa/test.js     # also saves screenshots there
 ```
