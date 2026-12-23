@@ -620,4 +620,4 @@ function handleRich(body) {
   if (body.action === "insights") return [200, richInsights(d)];
   return [status, d];
 }
-module.exports = { handle, handleRich, signIn, CONTACTS, DATES, SUGGESTED, RICH_ID, BARE_ID };
+module.exports = { handle, handleRich, signIn, record: find, CONTACTS, DATES, SUGGESTED, RICH_ID, BARE_ID };
