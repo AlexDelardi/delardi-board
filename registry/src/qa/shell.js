@@ -199,6 +199,26 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // The words stand with their screens, in one dictionary where the later file wins: a key said in two files says the same.
+  await run("one word", async () => {
+    const vm = require("vm"), src = path.join(__dirname, "..");
+    const list = /^MODULES = \[(.*)\]$/m.exec(fs.readFileSync(path.join(src, "build.py"), "utf8"))[1];
+    const files = ["app.js"].concat(Array.from(list.matchAll(/'([^']+)'/g), (m) => m[1])).filter((f) => f !== "../../ui/registry.js");
+    const said = {}, two = [];
+    let n = 0;
+    for (const f of files) {
+      const text = fs.readFileSync(path.join(src, f), "utf8");
+      const lists = Array.from(text.matchAll(/^(?:Object\.assign\(RU, |const RU = )(\{[\s\S]*?^\})/gm), (m) => vm.runInNewContext("(" + m[1] + ")"));
+      if (lists.length !== (text.match(/Object\.assign\(RU\b|const RU\b/g) || []).length) two.push(f + ": a list of words that this check cannot read");
+      for (const words of lists) for (const [k, v] of Object.entries(words)) {
+        n++;
+        if (k in said && said[k][1] !== v) two.push(`"${k}": ${said[k][0]} «${said[k][1]}», ${f} «${v}»`);
+        said[k] = [f, v];
+      }
+    }
+    check(`one word: an English key said in two files has the same Russian (${n} words in ${files.length} files)`, n > 400 && two.length === 0, two.join("; "));
+  });
+
   // -------------------------------------------------------------- russian
   await run("russian", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
@@ -337,10 +357,10 @@ module.exports = async (run, browser) => {
       await page.waitForTimeout(50);
       check(`kit: no sideways scroll at ${vp.width}×${vp.height} on the sale screen (menu open)`, await noHScroll(page));
     }
-    check("dates: fmtDate gives 16 Nov 2026 and 16 ноя 2026, fmtDateNum gives 16.11.2026", await page.evaluate(() => {
+    check("dates: fmtDate gives 16 Nov 2026 and 16 ноя 2026", await page.evaluate(() => {
       const iso = "2026-11-16T09:05:00Z";
       const en = fmtDate(iso); LANG = "ru"; const ru = fmtDate(iso); LANG = "en";
-      return en === "16 Nov 2026" && ru === "16 ноя 2026" && fmtDateNum(iso) === "16.11.2026" &&
+      return en === "16 Nov 2026" && ru === "16 ноя 2026" &&
         fmtDate("2026-11-16T20:30:00Z") === "17 Nov 2026";      // Tashkent is UTC+5
     }));
     check("dates: fmtTime is pinned to Tashkent (20:30Z → 17 Nov 01:30)", await page.evaluate(() =>

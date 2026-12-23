@@ -229,7 +229,7 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => /Ticket /.test(document.querySelector("#screen-receipt .receipt") ? document.querySelector("#screen-receipt .receipt").textContent : ""));
     const en = norm(await page.textContent("#screen-receipt .receipt"));
     check("receipt language: EN on the switch prints English, the screen stays Russian",
-      /Ticket /.test(en) && /Total/.test(en) && last().lang !== "ru" && (await page.textContent(".saved-panel h1")).trim() === "Продажа сохранена", en);
+      /Ticket /.test(en) && /Total/.test(en) && last().lang !== "ru" && (await page.textContent(".saved-panel h1")).trim() === "Продажа проведена", en);
     // the ticket page offers the same switch for a reprint, starting from the screen language
     const id = mock.state.tickets[mock.state.tickets.length - 1].ticket.ticket_id;
     await page.goto(PAGE_URL + "#/ticket/" + id);

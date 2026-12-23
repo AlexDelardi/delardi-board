@@ -134,6 +134,7 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
   .sale-head { margin-bottom: 12px; }
   .foot { position: sticky; bottom: 0; margin: 12px 0 -20px; padding-bottom: 20px; }
   .sale-total, .foot .why { flex: 1 1 100%; }
+  body:has(#sale-foot) .toast { left: 30%; max-width: min(480px, calc(60vw - 32px)); }   /* a notice stands under the lines, not over the total and Payment */
   .sale-total { padding-top: 12px; border-top: 1px solid var(--mist); }
 }
 /* 900 to 1279: the frame of the lines is narrow, a result's state stands under its name; also to 720 */
@@ -147,16 +148,16 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
   .lines > .line { grid-template-areas: "thumb info net x" "ctl ctl list ."; }
   .sale-find .field-stack { flex-basis: 160px; }
 }
-/* the bar at the bottom of the window. It is the end of the page (main keeps no room under it), as wide as the window */
+/* the bar at the bottom of the window, as wide as the window (base.css: also of a short page) */
 @media (max-width: 899px) {
-  #screen-sale { margin-bottom: -120px; }
-  .foot { position: sticky; bottom: 0; z-index: 20; margin: 16px -24px 0; padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--mist); flex-wrap: nowrap; }
+  #sale-body { margin-bottom: 16px; }
+  .foot { position: sticky; bottom: 0; z-index: 20; margin: auto -24px 0; padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--mist); flex-wrap: nowrap; }
   #screen-sale.typing .foot { position: static; }   /* a touch screen's keyboard is open (sale.js saleTyping) */
   .sale-total { flex: 1 1 auto; justify-content: flex-start; }
   .foot #to-pay { flex: 0 0 auto; min-width: 180px; }
   .sale-total .keynum { font-size: 26px; }
   #sale-body > .why { margin: 12px 0 0; text-align: right; }
-  #screen-sale :is(.sale-cols, .sale-head) :is(button, input, select, textarea) { scroll-margin-bottom: 128px; }
+  html:has(#screen-sale:not(.typing)) { scroll-padding-bottom: 156px; }   /* the keyboard never takes the focus under the bar; a box of two rows is shown by its first, so the bar and one row more */
   body:has(#sale-foot) .toast { bottom: calc(128px + env(safe-area-inset-bottom, 0px)); }   /* a notice does not lie over Payment */
 }
 @media (max-width: 720px) {

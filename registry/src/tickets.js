@@ -223,16 +223,8 @@ function ticketClient(t, text) {
   if (blank(text) || blank(t.client_id) || !S.rights.crm || typeof kitHubAllowed !== "function" || !kitHubAllowed("crm")) return text;
   const href = kitToolHref("crm", "#" + encodeURIComponent(t.client_id));
   if (!href) return text;
-  return kitBackLink(el("a", { class: "tk-client-link", href, title: tr("Opens the client's card in the Client Instrument") }, text),
+  return kitBackLink(el("a", { class: "tk-client-link", href, title: tr("Opens the client's card in the CRM") }, text),
     { from: TOOL_ID, thing: "ticket", lang: () => LANG, before: beforeLeave });
-}
-// The comparison (outcome-view.js) in its frame here: up to 560 px of room each point is a block, the two values under
-// their headings.
-kitFold("oc-cmp", 560);
-function foldingCompare(subj, doc) {
-  const box = compareTable(subj, doc), heads = [...box.querySelectorAll("thead th")].map((h) => h.textContent);
-  for (const tr of box.querySelectorAll("tbody tr")) [...tr.cells].forEach((c, i) => { if (heads[i]) c.setAttribute("data-label", heads[i]); else if (i) c.classList.add("act"); });
-  return box;
 }
 async function renderTicket(main, id) {
   // wave 4.2b (backlog 17): the post right alone opens a ticket too (the CRM's "Ticket" button points here)
@@ -358,7 +350,7 @@ function drawTicket(wrap, doc, ui) {
         mine ? null : el("p", { class: "ro-note", text: tr("From Colibri — read-only.") }),
         voidForm,
         actions.length ? el("div", { class: "tk-actions" }, actions) : null)),
-    subj && ui.compare ? frame(tr("Compare with this sale"), { class: "tk-compare" }, foldingCompare(subj, doc)) : null,
+    subj && ui.compare ? compareTable(subj, doc) : null,
     ui.receipt && t.receipt_text ? el("section", { class: "frame tk-receipt", "aria-label": tr("Receipt") },
       el("article", { class: "receipt", "aria-label": shownNo(t) },
         el("div", { class: "rc-mast" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi" })),

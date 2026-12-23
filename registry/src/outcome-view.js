@@ -118,7 +118,7 @@ Object.assign(RU, {
   // review fixes
   // UX-03
   "Entered by {name}: this page cannot confirm that this is {account}. Another cashier may have sold the same piece, so this ticket is not taken as this sale.":
-    "Внёс(ла) {name}: страница не может подтвердить, что это {account}. Это изделие мог продать другой кассир, поэтому этот чек не принимается за эту продажу.",
+    "Провёл(а) {name}: страница не может подтвердить, что это {account}. Это изделие мог продать другой кассир, поэтому этот чек не принимается за эту продажу.",
   "Operator unverified": "Кассир не подтверждён",
   "Client not shown (no Clients right)": "Клиент не показан (нет права на клиентов)",
   "Suspended sale #{n} is still on file and agrees with this sale in pieces, prices, discounts, sellers and client.":
@@ -332,7 +332,7 @@ function redrawOutcome() {
 }
 /* ------------------------------------------------- a ticket beside the sale */
 // "Compare with this sale" on a ticket: the frozen sale beside it, every difference marked. A frame of its own.
-kitFold("oc-cmp", 520);                            // up to 520 px of room each point is a block (ui/fold.js)
+kitFold("oc-cmp", 560);                            // up to 560 px of room each point is a block, the two values under their headings (ui/fold.js)
 function compareTable(subj, doc) {
   const rows = compareRows(subj, doc), diffs = rows.filter((r) => !r.same).length, unv = rows.find((r) => r.unverified);
   const cell = (label, text) => el("td", { "data-label": label, text });
