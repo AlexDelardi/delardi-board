@@ -417,12 +417,15 @@ function handle(body) {
       return [409, { error: "This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside." }];
     }
     if (a === "set_state") { c.record_state = body.state; c.state_by = actor; c.state_at = new Date().toISOString(); c.state_reason = body.reason || null; }
+    else if (c.client_owner === body.owner) return [409, { error: "That is already the owner." }];
     else { c.client_owner = c.assigned_owner = body.owner; c.assigned_by = actor; }
     return [200, card(body.id)];
   }
   if (a === "set_contact") {
     if (!editor) return [403, { error: "Your account can view client records but not change them." }];
-    Object.assign(find(body.id), { do_not_contact: !!body.do_not_contact, contact_note: body.contact_note || null, referred_by: body.referred_by || null });
+    const now = { do_not_contact: !!body.do_not_contact, contact_note: body.contact_note || null, referred_by: body.referred_by || null }, c = find(body.id);
+    if (Object.keys(now).every((k) => (c[k] || null) === (now[k] || null))) return [409, { error: "Nothing has changed." }];      // as crm_set_contact does
+    Object.assign(c, now);
     return [200, card(body.id)];
   }
   // v13: the export right is its own. The tester holds it; the rep who can edit

@@ -108,11 +108,11 @@ module.exports = async (run, browser) => {
       await go(page, "DLD-0014"); await more(page);
       check(P + "the full record: Change owner and Edit of the contact preferences", (await has(page, "#ov-more .inline-btn")) === 1 && (await has(page, "#ov-more .contact-sec .aside-btn")) === 1);
       await tap(page, "#ov-more .inline-btn"); await page.waitForSelector("#owner-new");
-      const to = await page.$eval("#owner-new", (s) => [...s.options].pop().value);
+      const to = await page.$eval("#owner-new", (s) => [...s.options].map((o) => o.value).filter((v) => v && v !== S.card.client.client_owner).pop());
       await page.selectOption("#owner-new", to); await page.click(SAVE); await done(page);
       check(P + "Change owner sends the new one, and it is on the page", last(calls, "assign_owner").owner === to && (await page.evaluate(() => S.card.client.client_owner)) === to);
-      await more(page); await tap(page, "#ov-more .contact-sec .aside-btn"); await page.fill("#contact-note", "Zz evenings"); await page.click(SAVE); await done(page);
-      check(P + "the contact preferences are sent", last(calls, "set_contact").contact_note === "Zz evenings");
+      await more(page); await tap(page, "#ov-more .contact-sec .aside-btn"); await page.fill("#contact-note", P + "Zz evenings"); await page.click(SAVE); await done(page);
+      check(P + "the contact preferences are sent", last(calls, "set_contact").contact_note === P + "Zz evenings");
       await go(page, RICH); await cardTab(page, "cleanup");
       check(P + "a chat to confirm: link it, or not this client", (await has(page, '#drawer [data-act="tg-link"]')) === 1 && (await has(page, '#drawer [data-act="tg-reject"]')) === 1);
       await tap(page, '#drawer [data-act="tg-reject"]'); await page.waitForFunction(() => !S.busy);

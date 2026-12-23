@@ -1102,4 +1102,69 @@ module.exports = async (run, browser) => {
     check(P + "with the line gone the form has the whole height", (await page.evaluate(() => Math.round(document.querySelector(".addbox").getBoundingClientRect().bottom) === innerHeight)));
     await ctx.close();
   });
+  // the last look at the branch: a reading dropped during another write, a lost answer that did save, a form that closes under something else
+  await run("answers: last, a reading dropped during a write beside the form", async () => keeping(A, async (rec) => {
+    const P = "answers, a reading that lands during a refused removal: ";
+    const { ctx, page, st, calls } = await open(browser);
+    await go(page, A); const r = gate(), w = gate(); let k = 0;
+    st.on = (b) => (b.action === "client" && !k++ ? { hold: r.p } : b.action === "contact_remove" ? { hold: w.p, answer: REFUSED } : null);
+    rec.do_not_contact = true;
+    await page.evaluate(() => startEdit({ kind: "contact" })); await calm(page); await page.fill("#referred-by", "Zz R");
+    await page.evaluate(() => { act("contact_remove", { contact_id: 1 }, "x"); }); await calm(page); r.open(); await calm(page);
+    const g = gate(); st.on = (b) => (b.action === "client" ? { hold: g.p } : null);          // the reading after it is slow too
+    w.open(); await calm(page); await page.click(SAVE); await calm(page);
+    const early = count(calls, "set_contact"); g.open(); await idle(page); await calm(page);
+    check(P + "Save waits for the client read again", early === 0 && count(calls, "client") === 3, early + " " + count(calls, "client"));
+    check(P + "the colleague's mark is shown and not undone", rec.do_not_contact === true && !pay(calls, "set_contact").some((x) => !x.do_not_contact), JSON.stringify(pay(calls, "set_contact")));
+    await ctx.close();
+  }));
+  await run("answers: last, a save that was stored and not answered", async () => {
+    for (const kind of ["contact", "owner"]) for (const back of [false, true]) await keeping(A, async (rec) => {
+      const P = "answers, " + kind + ", stored without an answer" + (back ? ", the page refreshed since" : "") + ": ", action = kind === "contact" ? "set_contact" : "assign_owner";
+      const { ctx, page, st, calls } = await open(browser);
+      await go(page, A); await page.evaluate((k) => startEdit(k === "contact" ? { kind: "contact" } : { kind: "owner", owner: "", reason: "" }), kind); await calm(page);
+      if (kind === "contact") await page.fill("#contact-note", "Zz after 18:00");
+      else { await page.selectOption("#owner-new", await page.$$eval("#owner-new option", (o, c) => o.map((x) => x.value).filter((x) => x && x !== c)[0], rec.client_owner)); await page.fill("#owner-reason", "Zz why"); }
+      let k = 0; st.on = (b) => (b.action === action && !k++ ? { cut: "after" } : null);
+      await page.click(SAVE); await errAt(page);
+      if (back) { await page.evaluate(() => quietRefresh()); await calm(page); }
+      await page.click(SAVE); await idle(page); await calm(page);
+      check(P + "Save again closes the form: It was already saved.", !(await at(page)).edit && (await said(page)) === "It was already saved." && count(calls, action) === 1, (await said(page)) + " " + (await errText(page)));
+      await ctx.close();
+    });
+    // it never arrived, and the person takes the change back: nothing is claimed
+    await keeping(A, async () => {
+      const { ctx, page, st, calls } = await open(browser);
+      await go(page, A); await page.evaluate(() => startEdit({ kind: "contact" })); await calm(page); const was = await page.inputValue("#contact-note");
+      let k = 0; st.on = (b) => (b.action === "set_contact" && !k++ ? { cut: "before" } : null);
+      await page.fill("#contact-note", "Zz never came"); await page.click(SAVE); await errAt(page);
+      await page.fill("#contact-note", was); await page.click(SAVE); await idle(page); await calm(page);
+      check("answers, contact, not stored and changed back: Nothing has changed.", (await errText(page)).includes("Nothing has changed.") && count(calls, "set_contact") === 2, await errText(page));
+      await ctx.close();
+    });
+  });
+  await run("answers: last, merged elsewhere under the menu or the add form", async () => {
+    for (const what of ["menu", "add"]) await keeping(A, async (rec) => {
+      const P = "answers, merged elsewhere under " + what + ": ";
+      const { ctx, page } = await open(browser);
+      await go(page, A); await cardTab(page, "cleanup"); await page.evaluate(() => startEdit({ kind: "park", reason: "" })); await calm(page);
+      if (what === "menu") await page.evaluate(() => openNav()); else await page.evaluate(() => openAddClient());
+      await calm(page); const before = (await at(page)).ov;
+      Object.assign(rec, { record_state: "merged", merged_into: "DLD-0001" }); await page.evaluate(() => quietRefresh()); await calm(page);
+      check(P + "the steps stay as they were", (await at(page)).ov === before, before + " " + (await at(page)).ov);
+      await page.goBack(); await calm(page);
+      check(P + "Back closes what lies on top, the client stays", (await at(page)).id === A && !(await page.evaluate(() => S.navOpen || !!S.add)), JSON.stringify(await at(page)));
+      await ctx.close();
+    });
+  });
+  await run("answers: last, a second reading that never comes", async () => {
+    const P = "answers, a reading without an answer after a lost save: ", id = "DLD-0001";
+    const { ctx, page, st, calls } = await open(browser);
+    await go(page, id); await page.click('#drawer [data-act="edit-about"]'); await calm(page); await page.fill("#pt-text", "Zz text kept");
+    let k = 0; st.on = (b) => (b.action === "personal_set" && !k++ ? { cut: "before" } : b.action === "client" && k ? { hold: gate().p } : null);
+    await page.click(SAVE); await errAt(page);
+    await page.clock.install(); await page.click(SAVE); await page.clock.runFor(16000); await idle(page);
+    check(P + "the form is free again with its text, nothing sent", !(await at(page)).busy && (await page.inputValue("#pt-text")) === "Zz text kept" && !(await page.$eval("#drawer form.editor .btn.subtle", (n) => n.disabled)) && count(calls, "personal_set") === 1, JSON.stringify(await at(page)));
+    await ctx.close();
+  });
 };

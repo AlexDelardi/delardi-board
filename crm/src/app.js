@@ -515,6 +515,7 @@ function toastStay(msg) {
   const line = el("div", {}, [el("p", { text: msg }),
     el("button", { type: "button", "aria-label": tr("Close"), text: "×", onclick: () => toastStayOff(line) })]);
   host.appendChild(line);
+  host.scrollTop = host.scrollHeight;                // the newest is the one in sight
   toastPlace();
   return line;
 }
@@ -1043,7 +1044,8 @@ let cardAsk = 0;
 async function readCard() {
   const id = S.cardId, visit = S.visit, n = ++cardAsk;
   const data = whole(await call("client", { id }));
-  if (S.locked || S.visit !== visit || S.cardId !== id || (S.busy && !(S.edit && S.edit.waits)) || n < S.cardSeq) return false;
+  if (S.locked || S.visit !== visit || S.cardId !== id || n < S.cardSeq) return false;
+  if (S.busy && !(S.edit && S.edit.waits)) { S.cardStale = true; return false; }      // asked again after the save (act)
   S.cardSeq = n; S.card = data; S.cardError = null;
   if (!S.edit) for (const [k, u] of Object.entries(S.unsure)) if (n > u.seq && u.sent.some((p) => blank(p.note))) delete S.unsure[k];
   return takeFresh(data);
@@ -1054,6 +1056,8 @@ async function refreshCard() {
   if (S.busy) { S.cardStale = true; return; }
   try { const seq = S.cardSeq, moved = await readCard(); if (moved || (!S.edit && S.cardSeq > seq)) renderDrawer(); } catch (e) { /* the banner says why */ }
 }
+// The client read before a write: 15 seconds, then it counts as not answered.
+const readFirst = async (id) => whole(await inTime(call("client", { id }), 15000));
 // An answer about a client that broke off on its way is no answer.
 function whole(data, part = "client") {
   if (!data || !data[part]) throw new Error(tr("No connection. Check the Wi-Fi or mobile data and try again."));
@@ -1149,7 +1153,7 @@ async function act(action, payload, okMsg) {
   if (beside) putCaret(beside);
   try {
     if (again) {                                     // look first whether it is there after all
-      const now = whole(await call("client", { id }));
+      const now = await readFirst(id);
       if (gone()) return;
       const hit = savedAlready(action, now, payload, had);
       if (hit && hit.sure) { data = now; msg = tr("It was already saved."); }
@@ -1171,12 +1175,12 @@ async function act(action, payload, okMsg) {
       if (!open()) throw left();
       if (!edit.clash && underWay.has(id)) throw unsent(tr("Not saved yet: the earlier save has not answered. Your text is still here, save again in a moment."));
       if (!edit.clash && S.cardSeq <= (outrun.has(id) ? outrun.get(id) : -1)) {
-        const n = ++cardAsk, now = whole(await call("client", { id }));
+        const n = ++cardAsk, now = await readFirst(id);
         if (gone()) return;
         if (!open()) throw left();
         S.card = now; S.cardSeq = n; takeFresh(now);
-        if (!edit.clash && edit.sent && EDIT_KEY[edit.kind](edit) === edit.orig) { data = now; msg = tr("It was already saved."); }
       }
+      if (!edit.clash && edit.lost && isStored(edit)) { data = S.card; msg = tr("It was already saved."); }
       if (edit.clash) throw unsent(tr("Not saved yet: the record has changed meanwhile. Check it and save again."));
     }
     if (!data) {
@@ -1186,6 +1190,7 @@ async function act(action, payload, okMsg) {
     }
   } catch (e) { err = e; }
   if (edit) edit.saving = false;
+  if (edit && sent) edit.lost = !!err && lostAnswer(err);
   if (gone()) return;                                // locked meanwhile: nothing of the client comes back
   const lost = !!err && lostAnswer(err) && !err.unsent;
   const early = earlier && !err ? tr("Your earlier version was saved too.") : "";
@@ -1229,7 +1234,7 @@ async function act(action, payload, okMsg) {
   }
   const h = $("#drawer-title");
   if (h && !S.edit) h.focus({ preventScroll: true });
-  if (S.cardStale) { S.cardStale = false; refreshCard(); }
+  if (S.cardStale) { S.cardStale = false; const reading = refreshCard(); if (S.edit) S.edit.reading = reading; }
 }
 // Is it on the record after all? Only what is new since the first try (u.ids: what the page knew before it), with the same
 // words; a contact also of the same day, kind and hand. An older identical one is never taken for it, nor an active
@@ -1277,18 +1282,23 @@ const LOADED = {
 // What the form would put in place of it.
 const held = (e, k) => (k === "was" ? e.owner : k === "main" ? (e.source === "value" ? e.value : e[e.source]) : e[k]);
 const sameValue = (k, a, b) => {
-  const key = (v) => (k === "main" ? (phoneParts(v) || {}).digits : Array.isArray(v) ? chosen(v) : typeof v === "boolean" ? String(v) : k === "wrist" ? typedText(v).replace(",", ".") : typedText(v));
+  const key = (v) => (k === "main" ? (phoneParts(v) || {}).digits : Array.isArray(v) ? chosen(v) : typeof v === "boolean" ? String(v) : k === "wrist" && !blank(v) ? String(Number(typedText(v).replace(",", "."))) : typedText(v));
   return key(a) === key(b);
 };
+// A save without an answer was stored after all: the record holds what was sent, and so does the form. Not for one field of
+// the Details: how its value is known does not show in the value.
+const isStored = (e) => (e.kind === "field" ? EDIT_KEY.field(e) === e.orig
+  : Object.keys(e.sent).every((k) => sameValue(k, held(e, k), e.sent[k]) && sameValue(k, held(e, k), e.opened[k])));
 const copyOf = (v) => (Array.isArray(v) ? v.slice() : v);
 // Newer data came under the open form: a field nobody touched takes the new value, one that was changed keeps what was
 // typed, and the form names each with what is on the record now (underNote; edit.clash stops a Save under way, act),
 // unless that is what the form holds or the person's own earlier try. How a value is known was said of the one before.
-// A form about the record as a whole closes when the record was merged or deleted elsewhere: it has no place any more.
+// A form about the record as a whole closes when the record was merged or deleted elsewhere: it has no place any more
+// (not while the menu or another form lies over it: its history step is not the last one then).
 // True: the form holds something else now.
 function takeFresh(d) {
   const e = S.edit;
-  if (e && recordClosed(d.client) && ["park", "delete", "lookup", "merge"].includes(e.kind)) { kitConfirmCancel(); cancelEdit(); return false; }
+  if (e && recordClosed(d.client) && ["park", "delete", "lookup", "merge"].includes(e.kind) && S.ov[S.ov.length - 1] === "edit") { kitConfirmCancel(); cancelEdit(); return false; }
   if (!e || !e.opened) return false;
   const now = LOADED[e.kind](e, d), moved = Object.keys(now).filter((k) => !sameValue(k, e.opened[k], now[k]));
   if (!moved.length) return false;
@@ -1314,7 +1324,7 @@ function underNote(e) {
   return el("div", { class: "form-under", role: "status" }, e.under.map(({ k, v }) => {
     const [what, value] = UNDER[e.kind](e, k, v), text = blank(value) ? "—" : String(value);
     return el("p", { text: tr("{what}: changed meanwhile, now “{value}”.", { what: sentence(tr(what)), value: text.length > 300 ? text.slice(0, 300) + "…" : text })
-      + (sameValue(k, held(e, k), v) ? "" : " " + tr("Yours replaces it when you save.")) });
+      + (sameValue(k, held(e, k), v) || (k === "was" && blank(e.owner)) ? "" : " " + tr("Yours replaces it when you save.")) });
   }));
 }
 
