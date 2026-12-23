@@ -372,10 +372,10 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .l-cell .was { font-size: 12px; color: var(--slate); text-align: right; white-space: nowrap; }
 .l-price-v { display: flex; align-items: center; justify-content: flex-end; min-height: var(--tap); font-size: 17px; color: var(--navy-deep); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .l-price-v.no-price { color: var(--slate); font-size: 13px; }
-.reason-box { display: flex; flex-direction: column; gap: 6px; padding: 0 24px 12px; }
+.reason-box { flex: 1 1 100%; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto 1fr; gap: 4px 16px; }
 .reason-box[hidden], .over40[hidden] { display: none; }
 .reason-box .lbl { margin: 0; }
-.reason-box textarea { width: 100%; min-height: 64px; font: inherit; font-size: 15px; resize: vertical; }
+.reason-box textarea { grid-area: 1 / 2 / 3 / 3; width: 100%; min-height: 64px; font: inherit; font-size: 15px; resize: vertical; }
 .reason-box .hint { font-size: 13px; color: var(--slate); margin: 0; }
 #screen-sale > .over40 { margin: 0 24px 12px; }
 .foot .why { font-size: 13px; color: var(--slate); flex: 1 1 100%; text-align: right; }
@@ -652,9 +652,25 @@ main > .notice { max-width: 640px; margin: 24px auto; }
 a.tk-no { white-space: nowrap; color: var(--navy); font-weight: 700; text-decoration: none; font-variant-numeric: tabular-nums; }
 a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
 .tk-no2 { display: block; color: var(--slate); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tk-diff { display: inline-block; margin-top: 4px; white-space: nowrap; }
-.tk-date, .tk-seller, .tk-src { color: var(--slate); white-space: nowrap; }
-.tk-list td.tk-items, .tk-list td.tk-client { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-diff { display: inline-block; margin-top: 4px; }
+.tk-date, .tk-seller, .tk-src { color: var(--slate); }
+.tk-date span { white-space: nowrap; }
+@media (min-width: 901px) {
+  .tk-list td.tk-items, .tk-list td.tk-client, .tk-list td.tk-seller { overflow-wrap: anywhere; }
+  .tk-list thead th { padding-left: 8px; padding-right: 8px; }
+  .tk-list thead th:first-child { padding-left: 24px; }
+  .tk-list thead th:last-child { padding-right: 24px; }
+  .tk-diff { white-space: normal; line-height: 1.3; padding: 4px 8px; }
+}
+@media (min-width: 901px) and (max-width: 1100px) {
+  .tk-list :is(th, td) { padding-left: 6px; padding-right: 6px; }
+  .tk-list thead th { padding-left: 6px; padding-right: 6px; letter-spacing: .03em; }
+  .tk-list :is(th, td):first-child, .tk-list thead th:first-child { padding-left: 24px; }
+  .tk-list :is(th, td):last-child, .tk-list thead th:last-child { padding-right: 24px; }
+  .tk-list td:not(.tk-numcell) { font-size: 13px; }
+  .tk-list td.tk-seller { min-width: 84px; }
+  .tk-list .tag { letter-spacing: .03em; padding-left: 6px; padding-right: 6px; }
+}
 .tk-net { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tk-row.is-void .tk-net { text-decoration: line-through; color: var(--slate); }
 .tk-status { display: inline-flex; }
@@ -668,7 +684,8 @@ a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
   .tk-list tbody tr { display: grid; height: auto; padding: 8px 16px; gap: 0 12px; border-bottom: 1px solid var(--mist);
     grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "no no no net" "client client client st" "date src seller seller" "items items items items"; }
   .tk-list td, .tk-list td:first-child, .tk-list td:last-child { padding: 0; border: 0; min-height: 0; }
-  .tk-list td.tk-items, .tk-list td.tk-client { max-width: none; }
+  .tk-diff, .tk-date, .tk-seller, .tk-src { white-space: nowrap; }
+  .tk-list td.tk-items, .tk-list td.tk-client { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tk-numcell { grid-area: no; } .tk-net { grid-area: net; } .tk-client { grid-area: client; } .tk-list td.tk-st { grid-area: st; justify-self: end; }
   .tk-date { grid-area: date; } .tk-src { grid-area: src; } .tk-seller { grid-area: seller; } .tk-items { grid-area: items; }
   .tk-date, .tk-src, .tk-seller, .tk-items { font-size: 13px; }
@@ -769,7 +786,7 @@ a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
   .tk-list td.tk-seller, .tk-list td.tk-client, .tk-list td.tk-items { overflow: hidden; text-overflow: ellipsis; }
   .tk-list td.tk-items { white-space: normal; }
   .tk-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px 16px; }
-  .reason-box { padding: 0 16px 12px; }
+  .reason-box { display: flex; flex-direction: column; gap: 6px; }
   #screen-sale > .over40 { margin: 0 16px 12px; }
   .foot .why { text-align: left; }
   .rv-note { padding: 0 16px; }
@@ -3245,7 +3262,7 @@ function refreshNumbers() {
   });
   const t = $("#total");
   if (t) t.firstChild.textContent = fmtUZS(saleTotal());
-  const rb = $("#reason-box");
+  const rb = $("#reason-box"), came = !!rb && rb.hidden && needsReason();
   if (rb) rb.hidden = !needsReason();
   const m40 = $("#over40");
   if (m40) m40.hidden = !over40Blocked();
@@ -3253,6 +3270,24 @@ function refreshNumbers() {
   if (b) b.disabled = !saleReady();
   const w = $("#sale-why");
   if (w) w.textContent = saleBlocker() || "";
+  if (came) reasonInSight();
+}
+let reasonFor = null;
+function reasonInSight() {
+  const foot = $("#screen-sale .foot");
+  if (!foot) return;
+  reasonFor = S.sale;
+  if (getComputedStyle(foot).position === "sticky") {
+    const field = document.activeElement;
+    if (field && field.closest("#lines .line")) pageUpTo(field, foot.getBoundingClientRect().top);
+  } else setTimeout(() => {
+    const rb = $("#reason-box"), vv = window.visualViewport;
+    if (rb && !rb.hidden) pageUpTo(rb, vv ? vv.offsetTop + vv.height : window.innerHeight);
+  }, 0);
+}
+function pageUpTo(n, end) {
+  const r = n.getBoundingClientRect(), head = $("#app > .top"), top = Math.max(0, head ? head.getBoundingClientRect().bottom : 0);
+  if (r.bottom > end - 8) window.scrollBy(0, Math.min(r.bottom - end + 8, r.top - top - 8));
 }
 const REASON_ABOVE = 10, ADMIN_ABOVE = 40, MAX_REASON = 500;
 const maxPct = (sale) => (sale || S.sale).lines.reduce((m, l) => Math.max(m, Number(l.discount_pct) || 0), 0);
@@ -3346,7 +3381,7 @@ function renderSale(main) {
     el("span", { class: "r", text: tr("To pay") }), el("span")) : null;
   const lines = el("ol", { class: "lines", id: "lines" },
     s.lines.length ? s.lines.map(renderLine) : el("li", { class: "empty", text: tr("Scan or find the first piece.") }));
-  const foot = el("div", { class: "foot" });
+  const foot = el("div", { class: "foot" }, s.lines.length ? reasonBox() : null);
   renderClientSlot(foot);
   foot.append(
     el("div", { class: "total" },
@@ -3375,10 +3410,10 @@ function renderSale(main) {
           renderAll();
         } }, tr("Same % for all lines")) : null,
       el("button", { type: "button", class: "btn", id: "set-total", onclick: openSetTotal }, tr("Set total"))) : null,
-    s.lines.length ? reasonBox() : null,
     s.lines.length ? over40Note(true) : null,
     foot));
   renderSugg();
+  if (reasonFor !== s && reasonMissing()) reasonInSight();
 }
 
 S.drafts = null;
@@ -5412,7 +5447,7 @@ Object.assign(RU, {
   "Receipt": "Чек",
   "Hide the receipt": "Скрыть чек",
   "Why is this sale being voided?": "Почему продажа аннулируется?",
-  "Void this sale": "Аннулировать продажу",
+  "Void this sale": "Аннулировать",
   "Write the reason for the void.": "Напишите причину аннулирования.",
   "Void {no}?": "Аннулировать {no}?",
   "Its pieces go back in stock and the client's purchase is taken off the CRM record.":
@@ -5426,6 +5461,7 @@ Object.assign(RU, {
   "seller": "продавец",
 });
 PL.ticket = { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] };
+const voidVerb = () => (LANG === "ru" ? "Аннулировать" : "Void");
 const SOURCE_LABEL = { colibri: "Colibri", delardi: "This till", training: "Training" };
 const ours = (t) => t.source === "delardi" || t.source === "training";
 const tkToday = (back) => new Date(Date.now() + 5 * 3600e3 - (back || 0) * 86400e3).toISOString().slice(0, 10);
@@ -5526,7 +5562,7 @@ function renderTkList() {
       return el("tr", { class: "tk-row" + (r.status === "void" ? " is-void" : ""), onclick: (ev) => { if (!ev.target.closest("a")) location.hash = href; } },
         el("td", { class: "tk-numcell" }, el("a", { class: "tk-no", href, text: shownNo(r) }), otherNo(r),
           r.colibri_check === "differs" ? el("span", { class: "tag alert tk-diff", text: tr("Differs from Colibri") }) : null),
-        el("td", { class: "tk-date", text: tkWhen(r.sold_at, r.source) }),
+        el("td", { class: "tk-date" }, el("span", { text: fmtDate(r.sold_at) }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
         el("td", { class: "tk-items", text: r.items || "—" }),
         el("td", { class: "tk-client", text: r.client_name || (r.walk_in ? walkInText() : r.client_id || "—") }),
         el("td", { class: "tk-seller", text: r.seller || "—" }),
@@ -5606,7 +5642,7 @@ function drawTicket(wrap, doc, ui) {
     onclick: () => { ui.compare = !ui.compare; redraw(); } }, tr(ui.compare ? "Hide the comparison" : "Compare with this sale")));
   if (subj) actions.push(el("button", { type: "button", class: "btn", id: "tk-back-sale", onclick: () => backToSubject(subj) }, tr("Back to the sale")));
   if (canVoid && !ui.voidOpen) actions.push(el("button", { type: "button", class: "btn danger", id: "void",
-    onclick: () => { ui.voidOpen = true; ui.err = null; redraw(); const r = $("#void-reason"); if (r) r.focus(); } }, tr("Void")));
+    onclick: () => { ui.voidOpen = true; ui.err = null; redraw(); const r = $("#void-reason"); if (r) r.focus(); } }, voidVerb()));
   const submitVoid = async () => {
     const reason = ui.reason.trim();
     if (!reason) { ui.err = tr("Write the reason for the void."); redraw(); return; }

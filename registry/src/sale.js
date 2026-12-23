@@ -360,7 +360,7 @@ function refreshNumbers() {
   const t = $("#total");
   if (t) t.firstChild.textContent = fmtUZS(saleTotal());
   // the reason box and the 40% message follow the discounts as they are typed (no redraw: the focus stays)
-  const rb = $("#reason-box");
+  const rb = $("#reason-box"), came = !!rb && rb.hidden && needsReason();
   if (rb) rb.hidden = !needsReason();
   const m40 = $("#over40");
   if (m40) m40.hidden = !over40Blocked();
@@ -368,6 +368,30 @@ function refreshNumbers() {
   if (b) b.disabled = !saleReady();
   const w = $("#sale-why");
   if (w) w.textContent = saleBlocker() || "";
+  if (came) reasonInSight();
+}
+/* The reason box stands at the top of the foot, so the bar pinned to the bottom of the window (from 600 px) cannot cover
+   it. When it appears it is brought into view without touching the focus. From 600 px the bar has just grown: the page
+   moves only when the discount field being typed in would be behind it. On a phone, where the foot scrolls with the sale,
+   the page moves to the box, once the browser has done its own scrolling to the field after the key.
+   reasonFor: the sale it was shown for, so that drawing the screen again moves nothing. */
+let reasonFor = null;
+function reasonInSight() {
+  const foot = $("#screen-sale .foot");
+  if (!foot) return;
+  reasonFor = S.sale;
+  if (getComputedStyle(foot).position === "sticky") {
+    const field = document.activeElement;
+    if (field && field.closest("#lines .line")) pageUpTo(field, foot.getBoundingClientRect().top);
+  } else setTimeout(() => {
+    const rb = $("#reason-box"), vv = window.visualViewport;      // the window above a phone's keyboard
+    if (rb && !rb.hidden) pageUpTo(rb, vv ? vv.offsetTop + vv.height : window.innerHeight);
+  }, 0);
+}
+// Moves the page up until n ends above `end`, but never so far that n's top goes behind the pinned head.
+function pageUpTo(n, end) {
+  const r = n.getBoundingClientRect(), head = $("#app > .top"), top = Math.max(0, head ? head.getBoundingClientRect().bottom : 0);
+  if (r.bottom > end - 8) window.scrollBy(0, Math.min(r.bottom - end + 8, r.top - top - 8));
 }
 /* Wave 4.2a. The price is the piece's Inventory price (the search's price_uzs), never typed: the database refuses any
    other. Above 10% (any line) the sale needs one reason; above 40% only a person with "Manage the till" (S.rights.manage)
@@ -472,7 +496,7 @@ function renderSale(main) {
     el("span", { class: "r", text: tr("To pay") }), el("span")) : null;
   const lines = el("ol", { class: "lines", id: "lines" },
     s.lines.length ? s.lines.map(renderLine) : el("li", { class: "empty", text: tr("Scan or find the first piece.") }));
-  const foot = el("div", { class: "foot" });
+  const foot = el("div", { class: "foot" }, s.lines.length ? reasonBox() : null);
   renderClientSlot(foot);
   foot.append(
     el("div", { class: "total" },
@@ -501,10 +525,10 @@ function renderSale(main) {
           renderAll();
         } }, tr("Same % for all lines")) : null,
       el("button", { type: "button", class: "btn", id: "set-total", onclick: openSetTotal }, tr("Set total"))) : null,
-    s.lines.length ? reasonBox() : null,
     s.lines.length ? over40Note(true) : null,
     foot));
   renderSugg();
+  if (reasonFor !== s && reasonMissing()) reasonInSight();   // it appeared with this drawing (Same %, Set total, Resume)
 }
 
 /* ========================================================= suspended sales
