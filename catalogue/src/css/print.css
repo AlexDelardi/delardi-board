@@ -9,10 +9,9 @@
   /* what the list is narrowed to stays, as words in a box; no navy fill */
   .chip[aria-pressed="true"] { background: var(--white); color: var(--navy); }
   .chip .x { display: none; }
-  .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; }
+  .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .card-wrap, .tile, .rel, .rep, .sel-row, .buyer, .fact, .spec { break-inside: avoid; }
-  .card { padding: 12px 0; }
-  .card .ph { margin: 0 8px; }
+  .card .b { padding: 12px 8px; }
   .card .nm { font-size: 17px; }
   .section-h, .group-h { break-after: avoid; }
   .mp-top { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 24px; }
