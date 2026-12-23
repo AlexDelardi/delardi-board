@@ -198,7 +198,7 @@ function reset() {
   // five open items, one of each kind (the last two on pieces that are in transit)
   const kinds = ["missing_from_export", "serial_reused", "ticket_conflict", "overdue_in_transit", "dropped_from_incoming"];
   reviews = [0, 5, 12, 40, 41].map((pi, k) => ({ review_id: k + 1, piece_id: pieces[pi].piece_id, kind: kinds[k],
-    raised_at: iso(30 + k, 9), status: "open", resolution: null, resolved_by: null, resolved_at: null, note: k === 1 ? "Seen twice in the export" : k === 2 ? "Ticket D-000777 line 1: sold 03.11.2026, but the piece is still in the stock export" : null }));
+    raised_at: iso(30 + k, 9), status: "open", resolution: null, resolved_by: null, resolved_at: null, note: k === 1 ? "serial was sold or not received before" : k === 2 ? "ticket D-000777 line 1 sold this piece but is missing from the sales export" : null }));
   // what the last Colibri load said differently about pieces we hold (ops_colibri_diffs): five open lines, two on one piece
   diffs = [[2, "price", (p) => String(p.price_uzs), (p) => String(p.price_uzs + 500000)], [2, "size", (p) => p.size || "52", () => "53"],
            [7, "price", (p) => String(p.price_uzs), (p) => String(p.price_uzs - 250000)], [9, "design", (p) => p.article + "-WG", (p) => p.article + "-YG"],

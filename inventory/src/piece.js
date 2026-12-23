@@ -115,6 +115,14 @@ Object.assign(RU, {
   "This piece is not in transfer.": "Изделие не находится в перемещении.",
   "That change is not possible: the piece has moved meanwhile.": "Это изменение невозможно: статус изделия уже изменился.",
   "Choose the store to send it to.": "Выберите магазин назначения.",
+  // why a review was raised (reviewNote)
+  "Serial {a} is in the stock file, but it was sold on ticket {b}": "Серийный номер {a} есть в файле остатков, но продан по чеку {b}",
+  "This serial was sold or marked Not received before": "Этот серийный номер уже был продан или отмечен «Не получено»",
+  "Sale line {a}: the piece already reads “{b}”": "Строка продажи {a}: у изделия уже стоит «{b}»",
+  "Refund line {a}: another piece already carries this serial": "Строка возврата {a}: этот серийный номер уже у другого изделия",
+  "Ticket {a} sold this piece; its date has moved from {b} to {c}": "Изделие продано по чеку {a}; дата чека изменилась с {b} на {c}",
+  "Ticket {a}, line {b}, sold this piece, but it is missing from the sales file": "Изделие продано по чеку {a}, строка {b}, но в файле продаж этой строки нет",
+  "Ticket {a}, line {b}, sold this piece, but the sales file now shows serial {c}": "Изделие продано по чеку {a}, строка {b}, но в файле продаж теперь серийный номер {c}",
 });
 
 // ops_piece_events.reason → words
@@ -130,6 +138,26 @@ const REASON_WORDS = {
 // the one table of review-kind words (review.js uses it too)
 const REVIEW_KIND = { missing_from_export: "Missing from the stock export", serial_reused: "Serial number reused", ticket_conflict: "Sale conflicts with stock",
   overdue_in_transit: "Overdue in transit", dropped_from_incoming: "Dropped from incoming" };
+/* What the load or the till wrote when it raised a review: a sentence in English with its own names and numbers. It is
+   shown in the language of the page; the sentences are those of ops_sync_pieces, ops_load_tickets and
+   ops_apply_ticket_line (db/functions). Anything else, a colleague's own note above all, is shown as it was written. */
+const REVIEW_SAID = [
+  [/^serial (.+) is in the stock load but was sold on (.+)$/, "Serial {a} is in the stock file, but it was sold on ticket {b}"],
+  [/^serial was sold or not received before$/, "This serial was sold or marked Not received before"],
+  [/^sale line (\d+) on a piece that is (\w+)$/, "Sale line {a}: the piece already reads “{b}”", { b: stateWord }],
+  [/^refund line (\d+) but the serial is live as another piece$/, "Refund line {a}: another piece already carries this serial"],
+  [/^ticket (.+) date moved from ([\d-]+) to ([\d-]+) after it sold this piece$/, "Ticket {a} sold this piece; its date has moved from {b} to {c}", { b: fmtDate, c: fmtDate }],
+  [/^ticket (.+) line (\d+) sold this piece but is missing from the sales export$/, "Ticket {a}, line {b}, sold this piece, but it is missing from the sales file"],
+  [/^ticket (.+) line (\d+) sold this piece but the sales export now shows serial (.+) \((\w+)\)$/, "Ticket {a}, line {b}, sold this piece, but the sales file now shows serial {c}", { c: (x) => (x === "none" ? "—" : x) }],
+];
+function reviewNote(note) {
+  const text = String(note).trim();
+  for (const [said, words, as = {}] of REVIEW_SAID) {
+    const m = said.exec(text);
+    if (m) return tr(words, Object.fromEntries(["a", "b", "c"].map((k, i) => [k, as[k] ? as[k](m[i + 1]) : m[i + 1]])));
+  }
+  return note;
+}
 const SOURCE_WORD = { colibri: "Colibri", delardi: "Till", training: "Training" };
 
 function humanKey(key) {
@@ -393,7 +421,7 @@ function renderPiece() {
         el("ul", { class: "pc-list", id: "pc-reviews" }, open.map((r) => el("li", { class: "pc-ev" },
           el("span", { text: tr(REVIEW_KIND[r.kind] || humanKey(r.kind)) }),
           el("span", { class: "small", text: tr("Raised {d}", { d: fmtDate(r.raised_at) }) }),
-          !blank(r.note) ? el("span", { class: "small rv-note", text: r.note }) : null)))));
+          !blank(r.note) ? el("span", { class: "small rv-note", text: reviewNote(r.note) }) : null)))));
     }
     if ((d.sales || []).length) {
       side.push(el("section", { class: "pc-sec" }, el("h2", { class: "h2", text: tr("Sales") }),

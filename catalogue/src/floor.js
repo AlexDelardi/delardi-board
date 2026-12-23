@@ -73,14 +73,14 @@ function setClient(on) {
     hideToast();   // a staff error waiting to be closed is not for the client
     S.histDepth = 0;   // the model page's Back button must not step back past the guard
     try {
-      if (S.layerPushed) { S.layerPushed = false; history.replaceState({ catClient: 1, guard: 1 }, "", location.href); }
-      else history.pushState({ catClient: 1, guard: 1 }, "", location.href);
+      if (S.layerPushed) { S.layerPushed = false; history.replaceState({ catClient: 1, guard: 1 }, "", addrHere()); }
+      else history.pushState({ catClient: 1, guard: 1 }, "", addrHere());
     } catch (e) { /* ignore */ }
   }
   const onGuard = !S.client && was && !S.layerPushed && history.state && history.state.guard;
   closeAllLayers();
   if (S.client && parseHash().view === "reports") route(); else render();   // the owner's reports give way to the start page
-  if (onGuard) { try { history.back(); } catch (e) { /* ignore */ } }
+  if (onGuard) { try { history.back(); } catch (e) { /* ignore */ } } else keepAddress();
   if (!S.client && was) heldReasons();
 }
 // Everything the page keeps that may say why a piece is held.
@@ -113,7 +113,7 @@ async function heldReasons() {
 const clientMark = () => (S.client && !S.locked ? { catClient: 1 } : null);
 function clientHold() {
   if (!S.client || S.locked || (history.state && history.state.catClient)) return;
-  try { history.pushState({ catClient: 1, guard: 1 }, "", location.href); } catch (e) { /* ignore */ }
+  try { history.pushState({ catClient: 1, guard: 1 }, "", addrHere()); } catch (e) { /* ignore */ }
 }
 
 /* ----------------------------------------------------- panels and history */
@@ -146,13 +146,13 @@ function layerOpened() {
 function layerStep() {
   S.layerAt = location.href;
   // a panel's step carries the way back to another tool's page (ui/back.js), so a page drawn again under it keeps its Back
-  try { history.pushState(kitBackState({ catLayer: 1, ...clientMark() }, kitBackHere(), 1), "", location.href); S.layerPushed = true; } catch (e) { /* ignore */ }
+  try { history.pushState(kitBackState({ catLayer: 1, ...clientMark() }, kitBackHere(), 1), "", addrHere()); S.layerPushed = true; } catch (e) { /* ignore */ }
 }
 // With an address (the filters applied) the panel's step becomes the new page's; the answer is that page, drawn.
 function layerClosed(navHash) {
   if (S.layerPushed) {
     S.layerPushed = false;
-    if (navHash) { try { history.replaceState(clientMark(), "", navHash); } catch (e) { /* ignore */ } return route(); }
+    if (navHash) { try { history.replaceState(clientMark(), "", shownHash(navHash)); } catch (e) { /* ignore */ } return route(); }
     history.back();
   } else if (navHash) go(navHash);
 }

@@ -340,11 +340,41 @@ window.addEventListener("online", () => { if (S.offline && !S.locked) route(); }
      #/list?brand=…&type=…&avail=…&q=…   the reference list (filtersFromV2; older forms: fromOldAddress)
      #/model/<reference>         a model                                   */
 function parseHash() {
-  const h = location.hash.replace(/^#/, "") || "/";
+  const h = realHash(location.hash).replace(/^#/, "") || "/";
   const [path, qs] = h.split("?");
   const parts = path.split("/").filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch (e) { return p; } });
   const params = new URLSearchParams(qs || "");
   return { view: parts[0] || "start", arg: parts[1] || null, params };
+}
+// In client view the address bar is the client's to read too. An address that would say a reference (a design, a colour, a
+// selection sent by a colleague, a search the staff typed) or a filter of the staff's stands there as #/c/<n>: the n-th of the addresses kept for this
+// tab. parseHash reads it as what it stands for, so everything else goes by the real address, in client view as out of it.
+const ADDR_KEY = "cat_addr";
+let addrKept = null;
+function addrs() {
+  if (!addrKept) { try { const a = JSON.parse(sessionStorage.getItem(ADDR_KEY) || "[]"); addrKept = Array.isArray(a) ? a.map(String) : []; } catch (e) { addrKept = []; } }
+  return addrKept;
+}
+function realHash(hash) {
+  const n = /^#\/c\/(\d+)$/.exec(hash);
+  return n ? addrs()[n[1] - 1] || "#/" : hash;   // not kept here (another tab): the start page
+}
+const tellsStaff = (hash) => {
+  if (/^#\/model\/|^#\/selection\?.|[?&](avail=held|incomplete=)/.test(hash)) return true;
+  const q = new URLSearchParams(hash.split("?")[1] || "").get("q");
+  return !!q && !saysQ(q);
+};
+function shownHash(hash) {
+  if (!S.client || !tellsStaff(hash)) return hash;
+  const a = addrs();
+  let i = a.indexOf(hash);
+  if (i < 0) { i = a.push(hash) - 1; try { sessionStorage.setItem(ADDR_KEY, JSON.stringify(a)); } catch (e) { /* private mode: kept while the page is open */ } }
+  return "#/c/" + (i + 1);
+}
+// The address of the page on screen, as it may stand in the bar now. For the steps the page adds to the history.
+const addrHere = () => shownHash(realHash(location.hash)) || location.href;
+function keepAddress() {
+  if (location.hash && addrHere() !== location.hash) { try { history.replaceState(history.state, "", addrHere()); } catch (e) { /* ignore */ } }
 }
 // The availability a list shows when its address names none (owner, 2 Dec 2026): what is in the boutique, so the
 // Catalogue opens on the floor. A choice the person makes (the All / In stock switch, the Stock chips, taking the
@@ -412,18 +442,35 @@ async function fromOldAddress(params) {
   }
   return { o, lost, failed: false };
 }
-const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
+// In client view the step is written to the history by hand, marked as client view's own: a step the browser makes itself is
+// told by "popstate" before it can be marked, is taken for one from before client view and held (clientHold), and Back then
+// never leaves the page. A tap on a link goes the same way.
+function go(hash) {
+  const h = shownHash(hash), old = location.href;
+  if (location.hash === h) return route();
+  if (!clientMark()) { location.hash = h; return; }
+  try { history.pushState(clientMark(), "", h); } catch (e) { location.hash = h; return; }
+  stepped(old, location.href);
+}
+document.addEventListener("click", (e) => {
+  const a = clientMark() && !e.defaultPrevented && !e.button && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.target.closest ? e.target.closest('a[href^="#/"]') : null;
+  if (a) { e.preventDefault(); go(a.getAttribute("href")); }
+});
 // Returning to a list restores where it was: the scroll position is saved on the
 // list we are leaving, and put back when we land on it again (browser back, the
 // model page's Back button, or a filter pill).
-window.addEventListener("hashchange", () => {
+window.addEventListener("hashchange", (e) => stepped(e.oldURL, e.newURL));
+function stepped(oldURL, newURL) {
+  // the same page under its other address (the step client view added, taken off or walked over): nothing to draw
+  const of = (url) => realHash(String(url).includes("#") ? "#" + String(url).split("#").slice(1).join("#") : "");
+  if (oldURL !== newURL && of(oldURL) === of(newURL)) return keepAddress();
   if (S.curView === "list" && S.list) S.list.scrollY = window.scrollY;
   S.histDepth = (S.histDepth || 0) + 1;
   if ($(".toast-x")) hideToast();   // an error belongs to the page it happened on
   S.layerPushed = false; closeAllLayers();
-  if (clientMark() && !(history.state && history.state.catClient)) { try { history.replaceState(clientMark(), "", location.href); } catch (e) { /* ignore */ } }
+  if (clientMark() && !(history.state && history.state.catClient)) { try { history.replaceState(clientMark(), "", addrHere()); } catch (e) { /* ignore */ } }
   route();
-});
+}
 // Opened from another tool's page (ui/back.js): the way back to it, for the Back button of the page the person landed
 // on. None in client view (the client is not taken out of the catalogue) and none once the person has moved on inside
 // the catalogue: that step has its own history entry, and the normal Back applies.
@@ -451,6 +498,7 @@ function goBack(fallbackHash) {
 // scroll the list, because the page no longer shows A.
 async function route() {
   if (S.locked) return render();
+  keepAddress();
   if (S.client && parseHash().view === "reports") {   // the error reports are the owner's: in client view their address is the start page
     S.reports = null;
     try { history.replaceState(history.state, "", "#/"); } catch (e) { /* render draws the start page all the same */ }
@@ -624,7 +672,7 @@ function crumbs(items) {
     if (i) kids.push(el("span", { class: "sep", text: "›" }));
     kids.push(it.href ? el("a", { href: it.href, text: it.text }) : el("span", { text: it.text }));
   });
-  return el("nav", { class: "crumbs", "aria-label": "Breadcrumbs" }, kids);
+  return el("nav", { class: "crumbs", "aria-label": tr("Breadcrumbs") }, kids);
 }
 
 function pageHead(title, sub, trail) {
@@ -739,7 +787,7 @@ function listHashV2(f) {
   if (o.incomplete) p.set("incomplete", "1");
   if (o.sort && o.sort !== "newest") p.set("sort", o.sort);
   const s = p.toString();
-  return "#/list" + (s ? "?" + s : "");
+  return shownHash("#/list" + (s ? "?" + s : ""));
 }
 function filtersFromV2(params) {
   const o = emptyV2();

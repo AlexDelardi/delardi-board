@@ -78,6 +78,8 @@ The house look (guideline v4 — 22 Dec 2026): the page carries `class="v4"` and
 - **On the design page** a missing or doubtful fact is a word, "TBC" or "Check", not a sign; in client view an empty fact is left out. Until a colour is chosen the price is "from" the lowest of the colours that stand as the one shown does; the colour chosen shows its own price. "from" stands only when the colour shown has a price itself.
 
 What a client reads (client view, slice 6.3). The rule: nothing names the brand, a reference, a reason or what is still to complete.
+- **The address bar** counts too. An address that would say a reference, a search the staff typed or a staff filter stands there as `#/c/<n>`, the n-th address kept for the tab (`shownHash`, `realHash` in `app.js`; `parseHash` reads the real one, and so does the rest of the page). Client view left, the real address is back. An address from another tab opens the start page.
+- **Back** walks through the steps made in client view: they are written to the history by hand, marked (`go`), because a step the browser makes itself cannot be told from one before client view, and was held.
 - **The grid** leaves sold-out designs out and counts without them. A card has no brand line and no reference; the brands are still a way in.
 - **Texts** go through `forClient` and `nameShown` (`model.js`): a text that names the brand, a reference of the design or Colibri is not shown at all; a design's name only loses that part. Every new text on a client's screen goes through one of them.
 - **How a brand or a reference is recognised in a text:** in any case, with or without accents, with a space, hyphen, dot, slash
@@ -127,7 +129,7 @@ They also cover:
 - the way back (v11): returns to the list with its filters and the scroll position restored
 - in transit (v8): models whose pieces are shipped but not in Colibri yet say "In transit" rather than "Sold out", have their own filter (they are not under "In stock", which is the boutique), and the model page shows how many are on their way and when they were shipped (staff only)
 - the facts at the top of a model page opening their lists (collection, category, type, metal, each stone, movement, gender)
-- photos: the first photo on list cards, the gallery per colour with thumbnails, a colour without photos borrowing another colour's (marked)
+- photos: the first photo on list cards, the gallery per colour with thumbnails (one photo at a time; a thumbnail, a swipe or the arrow keys change it, and nothing scrolls sideways), a colour without photos borrowing another colour's (marked)
 - the model page: colours, carried-over facts, marks, TBC, Russian
 - the metal, stone and movement filters
 - client view: what it hides, that it survives a reload, and that locking ends it

@@ -477,10 +477,9 @@ button.card { width: 100%; padding-left: 0; padding-right: 0; background: transp
 .mp-skel, .mp-top { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); gap: 32px; align-items: start; }
 
 .mp-gallery, .mp-photo { position: sticky; top: calc(var(--top-h, 56px) + 16px); }
-.g-strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; background: var(--white);
-  aspect-ratio: 1 / 1; max-height: min(720px, 72vh); width: 100%; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.g-strip::-webkit-scrollbar { display: none; }
-.g-strip img { flex: 0 0 100%; width: 100%; height: 100%; object-fit: contain; scroll-snap-align: center; }
+.g-strip { position: relative; aspect-ratio: 1 / 1; max-height: min(720px, 72vh); width: 100%; background: var(--white); touch-action: pan-y pinch-zoom; }
+.g-strip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; visibility: hidden; }
+.g-strip img.on { visibility: visible; }
 .g-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .g-thumb { width: 64px; height: 64px; padding: 4px; background: var(--white); border: 1px solid var(--mist); overflow: hidden; }
 .g-thumb img { width: 100%; height: 100%; object-fit: contain; }
@@ -1037,11 +1036,37 @@ function setOffline(v) {
 window.addEventListener("online", () => { if (S.offline && !S.locked) route(); });
 
 function parseHash() {
-  const h = location.hash.replace(/^#/, "") || "/";
+  const h = realHash(location.hash).replace(/^#/, "") || "/";
   const [path, qs] = h.split("?");
   const parts = path.split("/").filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch (e) { return p; } });
   const params = new URLSearchParams(qs || "");
   return { view: parts[0] || "start", arg: parts[1] || null, params };
+}
+const ADDR_KEY = "cat_addr";
+let addrKept = null;
+function addrs() {
+  if (!addrKept) { try { const a = JSON.parse(sessionStorage.getItem(ADDR_KEY) || "[]"); addrKept = Array.isArray(a) ? a.map(String) : []; } catch (e) { addrKept = []; } }
+  return addrKept;
+}
+function realHash(hash) {
+  const n = /^#\/c\/(\d+)$/.exec(hash);
+  return n ? addrs()[n[1] - 1] || "#/" : hash;
+}
+const tellsStaff = (hash) => {
+  if (/^#\/model\/|^#\/selection\?.|[?&](avail=held|incomplete=)/.test(hash)) return true;
+  const q = new URLSearchParams(hash.split("?")[1] || "").get("q");
+  return !!q && !saysQ(q);
+};
+function shownHash(hash) {
+  if (!S.client || !tellsStaff(hash)) return hash;
+  const a = addrs();
+  let i = a.indexOf(hash);
+  if (i < 0) { i = a.push(hash) - 1; try { sessionStorage.setItem(ADDR_KEY, JSON.stringify(a)); } catch (e) { } }
+  return "#/c/" + (i + 1);
+}
+const addrHere = () => shownHash(realHash(location.hash)) || location.href;
+function keepAddress() {
+  if (location.hash && addrHere() !== location.hash) { try { history.replaceState(history.state, "", addrHere()); } catch (e) { } }
 }
 const AVAIL_KEY = "cat_avail";
 const AVAILS = ["all", "boutique", "transit", "order", "out", "held"];
@@ -1093,15 +1118,28 @@ async function fromOldAddress(params) {
   }
   return { o, lost, failed: false };
 }
-const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
-window.addEventListener("hashchange", () => {
+function go(hash) {
+  const h = shownHash(hash), old = location.href;
+  if (location.hash === h) return route();
+  if (!clientMark()) { location.hash = h; return; }
+  try { history.pushState(clientMark(), "", h); } catch (e) { location.hash = h; return; }
+  stepped(old, location.href);
+}
+document.addEventListener("click", (e) => {
+  const a = clientMark() && !e.defaultPrevented && !e.button && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.target.closest ? e.target.closest('a[href^="#/"]') : null;
+  if (a) { e.preventDefault(); go(a.getAttribute("href")); }
+});
+window.addEventListener("hashchange", (e) => stepped(e.oldURL, e.newURL));
+function stepped(oldURL, newURL) {
+  const of = (url) => realHash(String(url).includes("#") ? "#" + String(url).split("#").slice(1).join("#") : "");
+  if (oldURL !== newURL && of(oldURL) === of(newURL)) return keepAddress();
   if (S.curView === "list" && S.list) S.list.scrollY = window.scrollY;
   S.histDepth = (S.histDepth || 0) + 1;
   if ($(".toast-x")) hideToast();
   S.layerPushed = false; closeAllLayers();
-  if (clientMark() && !(history.state && history.state.catClient)) { try { history.replaceState(clientMark(), "", location.href); } catch (e) { } }
+  if (clientMark() && !(history.state && history.state.catClient)) { try { history.replaceState(clientMark(), "", addrHere()); } catch (e) { } }
   route();
-});
+}
 const xtBack = () => (S.client || S.locked ? null : kitBackHere());
 const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "model", lang: () => LANG });
 function xtBackButton() {
@@ -1115,6 +1153,7 @@ function goBack(fallbackHash) {
 
 async function route() {
   if (S.locked) return render();
+  keepAddress();
   if (S.client && parseHash().view === "reports") {
     S.reports = null;
     try { history.replaceState(history.state, "", "#/"); } catch (e) { }
@@ -1274,7 +1313,7 @@ function crumbs(items) {
     if (i) kids.push(el("span", { class: "sep", text: "›" }));
     kids.push(it.href ? el("a", { href: it.href, text: it.text }) : el("span", { text: it.text }));
   });
-  return el("nav", { class: "crumbs", "aria-label": "Breadcrumbs" }, kids);
+  return el("nav", { class: "crumbs", "aria-label": tr("Breadcrumbs") }, kids);
 }
 
 function pageHead(title, sub, trail) {
@@ -1367,7 +1406,7 @@ function listHashV2(f) {
   if (o.incomplete) p.set("incomplete", "1");
   if (o.sort && o.sort !== "newest") p.set("sort", o.sort);
   const s = p.toString();
-  return "#/list" + (s ? "?" + s : "");
+  return shownHash("#/list" + (s ? "?" + s : ""));
 }
 function filtersFromV2(params) {
   const o = emptyV2();
@@ -3784,6 +3823,7 @@ Object.assign(RU, {
   "Arrived": "Поступление",
   "Open reports": "Открытые замечания",
   "Photos": "Фото",
+  "Breadcrumbs": "Навигационная цепочка",
   "Photo {n}": "Фото {n}",
   "Photo of another colour": "Фото другого цвета",
 });
@@ -4016,7 +4056,7 @@ function renderModel() {
     const word = state === "in" ? null : el("span", { class: "cnt", text: tr(STOCK_WORD[state]).toLowerCase() });
     return el("button", { type: "button", class: "chip mp-colour" + (state === "out" ? " out" : ""), "aria-pressed": x === v ? "true" : "false",
       onclick: () => {
-        try { history.replaceState(history.state, "", "#/model/" + encodeURIComponent(m.model_id) + "?v=" + encodeURIComponent(x.variant_id)); } catch (err) { }
+        try { history.replaceState(history.state, "", shownHash("#/model/" + encodeURIComponent(m.model_id) + "?v=" + encodeURIComponent(x.variant_id))); } catch (err) { }
         render();
         const on = $(".mp-colour[aria-pressed=true]"); if (on) on.focus({ preventScroll: true });
       },
@@ -4203,15 +4243,29 @@ function gallery(photos, v, title) {
   let borrowed = false;
   if (!shown.length && photos.length) { shown = photos; borrowed = true; }
   if (!shown.length) return el("div", { class: "mp-photo" }, [el("span", { text: tr("Photo coming soon") })]);
-  const strip = el("div", { class: "g-strip", tabindex: "0", "aria-label": tr("Photos") },
-    shown.map((p, i) => el("img", { src: photoUrl(p.path_full), alt: title + (shown.length > 1 ? " — " + (i + 1) : ""), loading: i ? "lazy" : "eager", decoding: "async", width: p.width || null, height: p.height || null })));
-  const dots = shown.length > 1 ? el("div", { class: "g-thumbs", role: "group", "aria-label": tr("Photos") }, shown.map((p, i) =>
+  const many = shown.length > 1;
+  const strip = el("div", { class: "g-strip", role: "group", tabindex: many ? "0" : null, "aria-label": tr("Photos") },
+    shown.map((p, i) => el("img", { class: i ? null : "on", src: photoUrl(p.path_full), alt: title + (many ? " — " + (i + 1) : ""), loading: i ? "lazy" : "eager", decoding: "async", width: p.width || null, height: p.height || null })));
+  const dots = many ? el("div", { class: "g-thumbs", role: "group", "aria-label": tr("Photos") }, shown.map((p, i) =>
     el("button", { type: "button", class: "g-thumb", "aria-label": tr("Photo {n}", { n: i + 1 }), "aria-current": i === 0 ? "true" : null,
-      onclick: () => { strip.scrollTo({ left: strip.clientWidth * i, behavior: "smooth" }); } }, [el("img", { src: photoUrl(p.path_thumb), alt: "", loading: "lazy" })]))) : null;
-  strip.addEventListener("scroll", () => {
-    if (!dots) return;
-    const i = Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth));
+      onclick: () => show(i) }, [el("img", { src: photoUrl(p.path_thumb), alt: "", loading: "lazy" })]))) : null;
+  let at = 0;
+  const show = (i) => {
+    if (!many || i < 0 || i >= shown.length) return;
+    at = i;
+    [...strip.children].forEach((x, j) => x.classList.toggle("on", j === i));
     [...dots.children].forEach((b, j) => (j === i ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current")));
+  };
+  strip.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (step && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); show(at + step); }
+  });
+  let from = null;
+  strip.addEventListener("touchstart", (e) => { from = e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });
+  strip.addEventListener("touchend", (e) => {
+    const to = e.changedTouches[0], dx = from ? to.clientX - from.clientX : 0, dy = from ? to.clientY - from.clientY : 0;
+    from = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > 1.5 * Math.abs(dy)) show(at + (dx < 0 ? 1 : -1));
   }, { passive: true });
   return el("div", { class: "mp-gallery" }, [strip, dots, borrowed && !S.client ? el("div", { class: "g-note", text: tr("Photo of another colour") }) : null]);
 }
@@ -4360,14 +4414,14 @@ function setClient(on) {
     hideToast();
     S.histDepth = 0;
     try {
-      if (S.layerPushed) { S.layerPushed = false; history.replaceState({ catClient: 1, guard: 1 }, "", location.href); }
-      else history.pushState({ catClient: 1, guard: 1 }, "", location.href);
+      if (S.layerPushed) { S.layerPushed = false; history.replaceState({ catClient: 1, guard: 1 }, "", addrHere()); }
+      else history.pushState({ catClient: 1, guard: 1 }, "", addrHere());
     } catch (e) { }
   }
   const onGuard = !S.client && was && !S.layerPushed && history.state && history.state.guard;
   closeAllLayers();
   if (S.client && parseHash().view === "reports") route(); else render();
-  if (onGuard) { try { history.back(); } catch (e) { } }
+  if (onGuard) { try { history.back(); } catch (e) { } } else keepAddress();
   if (!S.client && was) heldReasons();
 }
 const heldBoxes = () => [S.list, S.recent, S.arrivals, S.model, S.cartData, S.sheetF];
@@ -4396,7 +4450,7 @@ async function heldReasons() {
 const clientMark = () => (S.client && !S.locked ? { catClient: 1 } : null);
 function clientHold() {
   if (!S.client || S.locked || (history.state && history.state.catClient)) return;
-  try { history.pushState({ catClient: 1, guard: 1 }, "", location.href); } catch (e) { }
+  try { history.pushState({ catClient: 1, guard: 1 }, "", addrHere()); } catch (e) { }
 }
 
 function openPanel(box, o) {
@@ -4417,12 +4471,12 @@ function layerOpened() {
 }
 function layerStep() {
   S.layerAt = location.href;
-  try { history.pushState(kitBackState({ catLayer: 1, ...clientMark() }, kitBackHere(), 1), "", location.href); S.layerPushed = true; } catch (e) { }
+  try { history.pushState(kitBackState({ catLayer: 1, ...clientMark() }, kitBackHere(), 1), "", addrHere()); S.layerPushed = true; } catch (e) { }
 }
 function layerClosed(navHash) {
   if (S.layerPushed) {
     S.layerPushed = false;
-    if (navHash) { try { history.replaceState(clientMark(), "", navHash); } catch (e) { } return route(); }
+    if (navHash) { try { history.replaceState(clientMark(), "", shownHash(navHash)); } catch (e) { } return route(); }
     history.back();
   } else if (navHash) go(navHash);
 }

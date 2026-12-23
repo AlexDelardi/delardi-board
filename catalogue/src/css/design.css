@@ -4,10 +4,9 @@
 
 /* the photos: white on white, no edge; on a wide screen no taller than the window leaves room for */
 .mp-gallery, .mp-photo { position: sticky; top: calc(var(--top-h, 56px) + 16px); }
-.g-strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; background: var(--white);
-  aspect-ratio: 1 / 1; max-height: min(720px, 72vh); width: 100%; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.g-strip::-webkit-scrollbar { display: none; }
-.g-strip img { flex: 0 0 100%; width: 100%; height: 100%; object-fit: contain; scroll-snap-align: center; }
+.g-strip { position: relative; aspect-ratio: 1 / 1; max-height: min(720px, 72vh); width: 100%; background: var(--white); touch-action: pan-y pinch-zoom; }
+.g-strip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; visibility: hidden; }
+.g-strip img.on { visibility: visible; }
 .g-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .g-thumb { width: 64px; height: 64px; padding: 4px; background: var(--white); border: 1px solid var(--mist); overflow: hidden; }
 .g-thumb img { width: 100%; height: 100%; object-fit: contain; }

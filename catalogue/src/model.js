@@ -125,6 +125,7 @@ Object.assign(RU, {
   "Arrived": "Поступление",
   "Open reports": "Открытые замечания",
   "Photos": "Фото",
+  "Breadcrumbs": "Навигационная цепочка",
   "Photo {n}": "Фото {n}",
   "Photo of another colour": "Фото другого цвета",
 });
@@ -389,7 +390,7 @@ function renderModel() {
     const word = state === "in" ? null : el("span", { class: "cnt", text: tr(STOCK_WORD[state]).toLowerCase() });
     return el("button", { type: "button", class: "chip mp-colour" + (state === "out" ? " out" : ""), "aria-pressed": x === v ? "true" : "false",
       onclick: () => {
-        try { history.replaceState(history.state, "", "#/model/" + encodeURIComponent(m.model_id) + "?v=" + encodeURIComponent(x.variant_id)); } catch (err) { /* ignore */ }
+        try { history.replaceState(history.state, "", shownHash("#/model/" + encodeURIComponent(m.model_id) + "?v=" + encodeURIComponent(x.variant_id))); } catch (err) { /* ignore */ }
         render();
         const on = $(".mp-colour[aria-pressed=true]"); if (on) on.focus({ preventScroll: true });   // the page was drawn again: a keyboard stays where it was
       },
@@ -602,15 +603,30 @@ function gallery(photos, v, title) {
   let borrowed = false;
   if (!shown.length && photos.length) { shown = photos; borrowed = true; }
   if (!shown.length) return el("div", { class: "mp-photo" }, [el("span", { text: tr("Photo coming soon") })]);
-  const strip = el("div", { class: "g-strip", tabindex: "0", "aria-label": tr("Photos") },
-    shown.map((p, i) => el("img", { src: photoUrl(p.path_full), alt: title + (shown.length > 1 ? " — " + (i + 1) : ""), loading: i ? "lazy" : "eager", decoding: "async", width: p.width || null, height: p.height || null })));
-  const dots = shown.length > 1 ? el("div", { class: "g-thumbs", role: "group", "aria-label": tr("Photos") }, shown.map((p, i) =>
+  // One photo at a time in a fixed frame (guideline G14: nothing scrolls sideways): the small photos, a swipe or the arrow keys change it.
+  const many = shown.length > 1;
+  const strip = el("div", { class: "g-strip", role: "group", tabindex: many ? "0" : null, "aria-label": tr("Photos") },
+    shown.map((p, i) => el("img", { class: i ? null : "on", src: photoUrl(p.path_full), alt: title + (many ? " — " + (i + 1) : ""), loading: i ? "lazy" : "eager", decoding: "async", width: p.width || null, height: p.height || null })));
+  const dots = many ? el("div", { class: "g-thumbs", role: "group", "aria-label": tr("Photos") }, shown.map((p, i) =>
     el("button", { type: "button", class: "g-thumb", "aria-label": tr("Photo {n}", { n: i + 1 }), "aria-current": i === 0 ? "true" : null,
-      onclick: () => { strip.scrollTo({ left: strip.clientWidth * i, behavior: "smooth" }); } }, [el("img", { src: photoUrl(p.path_thumb), alt: "", loading: "lazy" })]))) : null;
-  strip.addEventListener("scroll", () => {
-    if (!dots) return;
-    const i = Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth));
+      onclick: () => show(i) }, [el("img", { src: photoUrl(p.path_thumb), alt: "", loading: "lazy" })]))) : null;
+  let at = 0;
+  const show = (i) => {
+    if (!many || i < 0 || i >= shown.length) return;
+    at = i;
+    [...strip.children].forEach((x, j) => x.classList.toggle("on", j === i));
     [...dots.children].forEach((b, j) => (j === i ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current")));
+  };
+  strip.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (step && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); show(at + step); }
+  });
+  let from = null;
+  strip.addEventListener("touchstart", (e) => { from = e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });   // two fingers: a zoom
+  strip.addEventListener("touchend", (e) => {
+    const to = e.changedTouches[0], dx = from ? to.clientX - from.clientX : 0, dy = from ? to.clientY - from.clientY : 0;
+    from = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > 1.5 * Math.abs(dy)) show(at + (dx < 0 ? 1 : -1));
   }, { passive: true });
   return el("div", { class: "mp-gallery" }, [strip, dots, borrowed && !S.client ? el("div", { class: "g-note", text: tr("Photo of another colour") }) : null]);
 }

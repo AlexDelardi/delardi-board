@@ -150,7 +150,7 @@ function reviewRow(r, manage, rv) {
   const name = [p.model_name, p.article, p.brand].find((x) => !blank(x)) || "—";
   return el("tr", { class: "rrow" + (a ? " open" : ""), "data-review": r.review_id },
     el("td", { class: "rk" }, el("span", { class: "rk-word", text: kindWord(r.kind) }),
-      !blank(r.note) ? el("span", { class: "rv-note small", text: r.note }) : null),
+      !blank(r.note) ? el("span", { class: "rv-note small", text: reviewNote(r.note) }) : null),
     el("td", { class: "rp" }, pieceButton(p.piece_id, name, [blank(p.brand) || p.brand === name ? null : p.brand + " · ", serialSpan(p.serial)])),
     el("td", { class: "st" }, stateTag(p.state)),
     el("td", { class: "since", "data-label": tr("Raised"), text: fmtDate(r.raised_at) }),

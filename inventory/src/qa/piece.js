@@ -63,7 +63,7 @@ module.exports = async (run, browser) => {
     check("sales: a refund line carries a Refund tag and a negative amount", fs2.length === 2 && fs2[1].tags.includes("Refund") && /[−-]12 000 000 so'm/.test(fs2[1].t)
       && !fs2[0].tags.includes("Refund") && /(^|[^−-])12 000 000 so'm/.test(fs2[0].t), JSON.stringify(fs2));
     await openId(page, mock.pieces[12].piece_id);
-    check("reviews: an open review shows the import's note", norm(await page.textContent("#pc-reviews")).includes("Ticket D-000777 line 1"), norm(await page.textContent("#pc-reviews")));
+    check("reviews: an open review shows the import's note", norm(await page.textContent("#pc-reviews")).includes("Ticket D-000777, line 1, sold this piece, but it is missing from the sales file"), norm(await page.textContent("#pc-reviews")));
     // open reviews
     const rp = mock.pieces[0];
     await openId(page, rp.piece_id);

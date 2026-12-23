@@ -1339,6 +1339,7 @@ async function catalogueClientView(page, exp) {
       if (n.nodeType === 3) { if (n.data.trim()) said.push([n.parentElement, n.data]); } else for (const a of ['aria-label', 'alt', 'title', 'placeholder', 'value']) if (n.getAttribute(a)) said.push([n, n.getAttribute(a)]);
     }
     for (const n of box.querySelectorAll('a[href*="#/model/"]')) o.push([V.desc(n), 'a link whose address carries the reference']);
+    if (/#\/model\//.test(location.href)) o.push(['the address bar', 'the address carries the reference']);
     const inside = new RegExp(internal, 'iu'), count = new RegExp(pieces, 'iu');
     for (const [n, text] of said) {
       const t = plain(text), hit = c.secrets.find(s => t.includes(plain(s)));

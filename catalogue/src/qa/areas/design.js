@@ -74,6 +74,19 @@ module.exports = async (browser) => {
     ok((await page.getAttribute(".g-strip img >> nth=0", "src")).startsWith("https://hugduzqwyqwryicfzipu.supabase.co/storage/v1/object/public/catalogue-photos/"), "photos come from the catalogue's storage");
     await page.click(".g-thumb >> nth=1"); await page.waitForTimeout(600);
     ok(await page.getAttribute(".g-thumb >> nth=1", "aria-current") === "true", "a thumbnail moves the gallery");
+    // one photo in a fixed frame: nothing in the page scrolls sideways; the arrows and a swipe change it, a scroll down the page or a pinch does not
+    const seen = () => page.$$eval(".g-strip img", (n) => n.map((x) => getComputedStyle(x).visibility === "visible"));
+    ok(JSON.stringify(await seen()) === "[false,true]" && await page.$eval(".g-strip", (n) => n.scrollWidth === n.clientWidth && getComputedStyle(n).overflowX === "visible"), "gallery: one photo is seen, in a frame that does not scroll", await seen());
+    await page.focus(".g-strip"); await page.keyboard.press("ArrowLeft"); ok((await seen())[0], "gallery: the left arrow goes back a photo");
+    await page.keyboard.press("ArrowLeft"); ok((await seen())[0], "gallery: and stops at the first");
+    const swipe = (x0, y0, x1, y1, fingers = 1) => page.$eval(".g-strip", (n, [x0, y0, x1, y1, fingers]) => {
+      const t = (x, y, id) => ({ identifier: id, clientX: x, clientY: y }), ev = (type, o) => n.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), o));
+      ev("touchstart", { touches: Array.from({ length: fingers }, (_, i) => t(x0 + i * 50, y0, i)) }); ev("touchend", { changedTouches: [t(x1, y1, 0)], touches: [] });
+    }, [x0, y0, x1, y1, fingers]);
+    await swipe(300, 200, 100, 200, 2); await swipe(300, 200, 240, 500); await swipe(300, 200, 280, 200);
+    ok((await seen())[0], "gallery: two fingers, a scroll and a touch change nothing");
+    await swipe(300, 200, 200, 210); ok((await seen())[1] && await page.getAttribute(".g-thumb >> nth=1", "aria-current") === "true", "gallery: a swipe to the left shows the next photo");
+    await swipe(200, 200, 300, 210); ok((await seen())[0], "gallery: a swipe to the right goes back");
     // a sibling colour: its own metal colour, the rest carried over
     await page.click(".mp-colour >> nth=2"); await settle(page);
     ok((await page.evaluate(() => location.hash)).includes("?v="), "the colour is in the address");

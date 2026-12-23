@@ -143,11 +143,8 @@ th.r .th-in { justify-content: flex-end; }
 @media (max-width: 599px) {
   .tbl.pieces tr.prow { padding: 12px 8px; }
   .ctl select { display: none; }                   /* Brand and Category are in More filters */
-  /* the download ends the line of counts */
-  #screen-pieces .found { align-items: center; }
-  .chips { flex-basis: 100%; }
-  #totals { display: contents; }
-  #export-btn { order: 1; }
+  /* the download stands beside what is on and the number found, and the counts by state under them: the first piece starts higher */
+  .chips { flex-basis: 50%; }
   #pager .pg-count { flex: 1 0 100%; text-align: center; }
   /* Totals: room for eleven digits beside «ИЗДЕЛИЯ» at 360 px */
   #totals-box .tbl :is(th, td) { padding: 8px 6px; }

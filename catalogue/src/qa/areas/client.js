@@ -50,6 +50,68 @@ module.exports = async (browser) => {
     await ctx.close();
   }
 
+  // ------------------------------------------- client view: the address bar says no reference
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page); await page.waitForSelector(".cards .card");
+    const client = async (on) => { await page.evaluate((v) => setClient(v), on); await settle(page); };
+    const bar = () => page.evaluate(() => location.href.slice(location.href.indexOf("#"))), name = () => page.textContent(".mp-info h1");
+    const [A, B] = MODELS.filter((m) => m.colours && m.colours.length > 1 && m.in_stock), at = (m) => "#/model/" + encodeURIComponent(m.model_id);
+    const TOKEN = /^#\/c\/\d+$/;
+    // turned on at a design, a colour changed, a reload, another design and Back, and off again
+    await page.goto(PAGE + at(A)); await page.waitForSelector(".mp-top"); const nameA = await name();
+    await page.evaluate(() => window.scrollTo(0, 200)); await client(true);
+    ok(TOKEN.test(await bar()), "client address: a design's reference is not in it", await bar());
+    await page.click(".mp-colour >> nth=1"); await settle(page);
+    ok(TOKEN.test(await bar()) && await page.getAttribute(".mp-colour >> nth=1", "aria-pressed") === "true", "client address: nor a colour's", await bar());
+    await page.reload(); await page.waitForSelector(".mp-top");
+    ok(TOKEN.test(await bar()) && await page.getAttribute(".mp-colour >> nth=1", "aria-pressed") === "true" && await clientBar(page), "client address: a reload opens the same design and colour", await bar());
+    await page.evaluate((h) => { go(h); }, at(B)); await page.waitForFunction((id) => S.model && S.model.id === id && S.model.data, B.model_id); await settle(page);
+    const second = await bar(); ok(TOKEN.test(second), "client address: the next design", second);
+    await page.goBack(); await page.waitForFunction((id) => S.model && S.model.id === id && S.model.data, A.model_id); await settle(page);
+    ok(TOKEN.test(await bar()) && await bar() !== second && await page.getAttribute(".mp-colour >> nth=1", "aria-pressed") === "true", "client address: Back opens the design before, its colour kept", await bar());
+    await page.goForward(); await page.waitForFunction((id) => S.model && S.model.id === id && S.model.data, B.model_id); await settle(page);
+    ok(await bar() === second, "client address: and Forward the next again", await bar());
+    await leaveClient(page); await settle(page);
+    ok((await bar()).startsWith(at(B)), "client address: client view left, the staff's address is back", await bar());
+    await page.goBack(); await page.waitForFunction((id) => S.model && S.model.id === id && S.model.data, A.model_id); await settle(page);
+    ok((await bar()).startsWith(at(A)) && await name() === nameA, "client address: and on the steps made in client view too", await bar());
+    // links, too: Back walks through the steps made in client view, one at a time, and stops at the first
+    await page.goto(PAGE + "#/"); await page.waitForSelector(".cards .card"); await client(true);
+    await page.click("a[href='#/brands']"); await page.waitForSelector("main a.tile"); await page.click("main a.tile >> nth=0"); await page.waitForSelector(".cards .card");
+    await page.click("#main .cards .card >> nth=0"); await page.waitForSelector(".mp-top"); const views = [];
+    for (let i = 0; i < 4; i++) { await page.goBack(); await settle(page); views.push(await page.evaluate(() => parseHash().view)); }
+    ok(views.join() === "list,brands,start,start" && await clientBar(page), "client view: Back walks through its own steps and stops at the first", views);
+    await leaveClient(page); await settle(page);
+    // turned on and off at once: the page stays where it was
+    await page.goto(PAGE + at(B)); await page.waitForSelector(".mp-top"); await page.evaluate(() => window.scrollTo(0, 120));
+    const y = await page.evaluate(() => window.scrollY); await client(true); await leaveClient(page); await page.waitForTimeout(150);
+    ok(await bar() === at(B) && await page.evaluate(() => window.scrollY) === y, "client address: on and off again, the address and the place on the page are as before", [await bar(), y]);
+    // the browser's Back over the step client view added
+    await client(true); await page.goBack(); await page.waitForTimeout(150);
+    ok(TOKEN.test(await bar()) && await clientBar(page) && !!(await page.$(".mp-top")), "client address: Back past client view's own step stays, and says no reference", await bar());
+    await leaveClient(page); await settle(page);
+    // a search of the staff's, a selection sent by a colleague, a staff filter; the client's own search may be read
+    await page.goto(PAGE + "#/list?q=" + encodeURIComponent(A.article)); await page.waitForSelector(".cards .card"); const n = log.length;
+    await client(true); await page.waitForSelector(".cards .card");
+    ok(TOKEN.test(await bar()) && !(await page.evaluate(() => [...document.querySelectorAll("[href]")].map((x) => x.getAttribute("href")).join(" "))).includes(encodeURIComponent(A.article)), "client address: what the staff searched for is not in it, nor in a link", await bar());
+    ok(log.slice(n).filter((x) => x.action === "list").every((x) => x.filters.q === A.article), "client address: the search itself stays on");
+    await page.click(".pills .chip:has-text('Search text')"); await settle(page);
+    ok(/^#\/list/.test(await bar()) && !(await bar()).includes("q="), "client address: the search taken off, a plain list", await bar());
+    await page.fill("#q-list", "ring"); await page.waitForFunction(() => location.hash.includes("q=ring")); await settle(page);
+    ok(/[?&]q=ring/.test(await bar()), "client address: the client's own search may stand in it", await bar());
+    await client(false);
+    for (const h of ["#/selection?p=" + encodeURIComponent(A.model_id), "#/list?avail=held", "#/list?incomplete=1"]) {
+      await page.goto(PAGE + h); await settle(page); await client(true);
+      ok(TOKEN.test(await bar()) || /^#\/list(\?|$)/.test(await bar()) && !/held|incomplete/.test(await bar()), "client address: " + h.split("=")[0], await bar()); await client(false); await settle(page);
+    }
+    // an address that was not kept in this tab opens the start page
+    await client(true); await page.goto(PAGE + "#/c/9999"); await page.waitForSelector(".hero, #q-start"); await settle(page);
+    ok(await bar() === "#/", "client address: an unknown one is the start page", await bar());
+    ok(errors.length === 0, "client address: no script errors", errors);
+    await ctx.close();
+  }
+
   // ------------------------------------------- client view: the browser's Back stays in the catalogue's client view
   {
     const HOME = new URL("../", PAGE).href;

@@ -142,6 +142,7 @@ const TOOLS = {
       { name: 'collections', here: ['main .chiprow a.chip', 'main a.tile'], frames: 0, hash: '#/collections' },
       { name: 'list', here: ['main .listbar', 'main a.card'], set: ['catalogue.columns', 'catalogue.scopeRow'], frames: 0, hash: '#/list', act: wait('main a.card') },
       { name: 'model', here: 'main .mp-top .mp-info', hash: (m) => '#/model/' + encodeURIComponent(m.MODELS[0].model_id), act: wait('.mp-gallery, .mp-photo, .g-strip') },
+      onDesign('model-photos', x => !!x.image_key, { here: ['main .mp-top .mp-info', '.mp-gallery .g-thumbs .g-thumb'] }),
       onDesign('model-order', x => x.to_order && !x.in_stock && !(x.qty_transit > 0)),
       onDesign('model-transit', x => !x.in_stock && x.qty_transit > 0),
       onDesign('model-out', x => !x.in_stock && !(x.qty_transit > 0) && !x.to_order),

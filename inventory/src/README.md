@@ -210,7 +210,9 @@ The Colibri template (columns A–AK) with our columns from AL. A row's **Ста
 
 - **Review.** One question a row: kind, piece, state, raised, and (manage right) its answers. An answer opens a form in the
   same tinted block; Confirm sends it. A typed note belongs to its question: an answer tapped in another row does not lose
-  it. The table folds to 1099 px; on paper it is a table without the answers.
+  it. The table folds to 1099 px; on paper it is a table without the answers. Why the
+  question was raised is a sentence the load or the till wrote in English; `reviewNote` (`piece.js`) says it in the page's
+  language. A new sentence in `db/functions` needs its line there; one it does not know is shown as written.
 - **Colibri differences.** A Colibri load never changes a piece we hold; what it says differently about price, size, barcode or
   design waits here. A line leads with brand and reference. "Keep ours" (the same value is not raised again) or "Take
   Colibri's" for one line, the ticked ones, or "All N".
