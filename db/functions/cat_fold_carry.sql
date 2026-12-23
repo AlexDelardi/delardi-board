@@ -3,7 +3,8 @@
 -- with db/dev/make_paste.sh — see db/functions/README.md
 CREATE OR REPLACE FUNCTION public.cat_fold_carry()
  RETURNS trigger
- LANGUAGE plpgsql SECURITY DEFINER
+ LANGUAGE plpgsql
+ SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
 -- When two sizes of one reference become one (cat_merge_sizes), a person's answer about the one that goes moves to the

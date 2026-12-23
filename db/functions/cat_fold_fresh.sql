@@ -1,9 +1,10 @@
--- public.cat_fold_fresh(p_model text DEFAULT NULL::text)
+-- public.cat_fold_fresh(p_model text)
 -- Generated from the database by db/dev/export_functions.sh. Change the function here, then make the migration
 -- with db/dev/make_paste.sh — see db/functions/README.md
 CREATE OR REPLACE FUNCTION public.cat_fold_fresh(p_model text DEFAULT NULL::text)
  RETURNS void
- LANGUAGE plpgsql SECURITY DEFINER
+ LANGUAGE plpgsql
+ SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
 -- A reference corrected since it was read (its type, name or stones) is read again, one or all: the rule's own join is
