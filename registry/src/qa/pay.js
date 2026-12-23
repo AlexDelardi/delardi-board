@@ -89,7 +89,8 @@ module.exports = async (run, browser) => {
     await addPay(page, "cash", "100 000 000");
     const m = await geo(page, ".pay-main"), sd = await geo(page, ".pay-side");
     check("pay: two columns at 1024 — methods left, summary right", sd.l > m.l + 100 && Math.abs(sd.t - m.t) <= 4, JSON.stringify([m, sd]));
-    check("pay: the summary column is on the card ground", await page.$eval(".pay-side", (n) => getComputedStyle(n).backgroundColor) === "rgb(238, 241, 247)");
+    check("pay: both columns are frames on white, about 60/40", await page.$$eval(".pay-main, .pay-side", (ns) => ns.length === 2 && ns.every((n) => n.matches(".frame") && getComputedStyle(n).backgroundColor === "rgb(255, 255, 255)")) &&
+      Math.abs(m.w / (m.w + sd.w) - 0.6) < 0.01, JSON.stringify([m, sd]));
     const side = norm(await page.textContent(".pay-side"));
     check("pay: summary shows To pay, Paid, Left to pay and Review → (Post is on the review)", /To pay/.test(side) && /Paid/.test(side) && /Left to pay/.test(side) && /Review →/.test(side) &&
       !/Post sale/.test(side) && !(await page.$("#post")) && await page.$eval("#to-review", (b) => b.matches(".btn.primary") && !!b.closest(".pay-side")), side);
@@ -109,6 +110,35 @@ module.exports = async (run, browser) => {
     check("pay: stacks at 768 wide", s2.t >= m2.b - 1 && s2.w > 600, JSON.stringify([m2, s2]));
     check("pay: no sideways scroll at 768", await noHScroll(page));
     check("pay: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("two frames from 900 px", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live" });
+    await addLine(page, "2000000000031");
+    await toPay(page);
+    await addPay(page, "cash", "31 500 000");
+    const sides = async (a, b, name) => {
+      for (const [w, two] of [[360, false], [899, false], [900, true], [1850, true]]) for (const lang of ["en", "ru"]) {
+        await page.setViewportSize({ width: w, height: 900 });
+        await page.evaluate((l) => { if (LANG !== l) setLang(l); }, lang);
+        await page.waitForSelector(b);
+        const l = await geo(page, a), r = await geo(page, b);
+        check(`${name} ${w} ${lang}: ${two ? "two frames side by side, about 60/40" : "one column"}, no sideways scroll`, (two ? r.l >= l.l + l.w && Math.abs(r.t - l.t) < 1 && Math.abs(l.w / (l.w + r.w) - 0.6) < 0.01
+          : r.t >= l.b && Math.abs(l.w - r.w) < 1) && await noHScroll(page), JSON.stringify([l, r]));
+      }
+      await page.evaluate(() => { if (LANG !== "en") setLang("en"); });
+      await page.waitForSelector(b);
+    };
+    await sides(".pay-main", ".pay-side", "pay");
+    await toReview(page);
+    await sides(".rv-main", ".rv-side", "review");
+    await page.click("#post"); await page.waitForSelector("#screen-receipt .receipt");
+    await sides(".receipt-stage", ".saved-panel", "receipt");
+    // on paper the frame round the receipt leaves no trace
+    await page.emulateMedia({ media: "print" });
+    check("receipt print: no frame, ground or space round the paper", await page.$eval(".receipt-stage", (n) => { const c = getComputedStyle(n), r = n.getBoundingClientRect(), a = n.firstElementChild.getBoundingClientRect();
+      return c.borderTopWidth === "0px" && c.borderLeftWidth === "0px" && c.paddingTop === "0px" && c.backgroundColor === "rgba(0, 0, 0, 0)" && Math.abs(r.top - a.top) < 0.1; }));
+    check("two frames: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
   await run("pay in Russian", async () => {
