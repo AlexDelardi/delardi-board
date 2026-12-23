@@ -320,14 +320,14 @@ function refusalText(e) {
   const m = /^piece (.+) is not in stock$/.exec(e.raw || "");
   if (m && S.cases.some((c) => c.sale.lines.some((l) => l.serial === m[1])))
     return tr("Piece {s} is not in stock. It may have been sold by the unknown sale or by another sale. Check Tickets.", { s: m[1] });
-  return e.message;
+  return e.raw || e.message;                  // as sent; refusalBox puts it in the language on screen (app.js serverText)
 }
 function refusalBox() {
   const r = S.refusal;
   if (!r || r.sale !== S.sale) return null;
   return el("div", { class: "outcome refused", id: "post-outcome", role: "alert" },
     el("span", { class: "lbl", text: tr("Not posted") }),
-    el("p", { class: "oc-main", text: r.text }),
+    el("p", { class: "oc-main", text: serverText(r.text) }),
     r.stored === false ? null : el("p", { class: "small", text: tr("This attempt was not posted. The sale can be changed and posted again.") }));
 }
 
