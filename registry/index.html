@@ -1428,7 +1428,7 @@ function renderHeader() {
 
 const KEPT_KEY = "sales_kept_sale";
 function keepSale() {
-  if (S.back && saveBack()) { sstore(KEPT_KEY, null); return; }
+  if (S.back) { saveBack(); if (S.back) { sstore(KEPT_KEY, null); return; } }
   if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client && !S.sale.held_new) return;
   sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, sale: S.sale, lastPct: S.lastPct }));
 }

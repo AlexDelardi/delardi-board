@@ -583,6 +583,31 @@ module.exports = async (run, browser) => {
     check(N + "and again after a reload", (await saleOn(s.page)) === SALE && STOCK.test(await outcomeText(s.page)) && (await refusedIn(s.page)) === null);
     await end(N, s, 0);
   });
+  // never into the slot of the sign-in trip, which names no account: the next seller would get this sale and its client
+  for (const how of ["changed", "never kept"]) await run("back: no room at the lock, " + how, async () => {
+    const s = await start({ mode: "live", plan: { post_once: "lost" } }), N = `back no room, lock, ${how}: `;
+    const noRoom = () => s.page.evaluate(() => { const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === "sales_returned_sale") throw new Error("QuotaExceededError"); return o.call(this, k, v); }; });
+    if (how === "never kept") await noRoom();
+    await s.page.click("#post");
+    await back(s.page);
+    if (how === "changed") {
+      await noRoom();
+      await s.page.evaluate(() => { S.sale.lines[0].discount_pct = 5; renderAll(); });
+    }
+    check(N + "said", /This tab cannot keep the latest changes to this sale\./.test(await s.page.textContent("#toast")));
+    await s.page.evaluate(() => lockDown());
+    check(N + "nothing without an account", (await s.page.evaluate(() => sessionStorage.getItem("sales_kept_sale"))) === null);
+    await login(s.page, "rep");
+    await s.page.waitForFunction(() => !S.locked && S.ref && !(S.attempt && S.attempt.state !== "unknown"));
+    check(N + "another seller: an empty till", (await s.page.evaluate(() => S.sale.lines.length + (S.sale.client_id || S.sale.new_client ? 1 : 0))) === 0);
+    await s.page.evaluate(() => lockDown());
+    await login(s.page, "demo");
+    await s.page.waitForFunction(() => !S.locked && S.ref);
+    await s.page.evaluate(() => { location.hash = "#/review"; });
+    await back(s.page);
+    check(N + "its own account: the sale as last kept, once", (await saleOn(s.page)) === SALE && (await refusedIn(s.page)) === null && (await attemptIn(s.page)) === null);
+    await end(N, s, 0);
+  });
   for (const how of ["asked", "refused"]) await run("back: the tab cannot keep the copy, " + how, async () => {
     const s = await start({ mode: "live", plan: how === "asked" ? { post_once: "lost" } : {} }), N = `back no room ${how}: `;
     if (how === "refused") mock.sellBehind("ZZ.00.30001");

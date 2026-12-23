@@ -574,7 +574,9 @@ function renderHeader() {
    (or any way back to the till in this tab) brings the sale back. */
 const KEPT_KEY = "sales_kept_sale";       // sessionStorage: this tab only, gone when it closes
 function keepSale() {
-  if (S.back && saveBack()) { sstore(KEPT_KEY, null); return; }   // a sale that came back is kept for its account (comeback.js)
+  // a sale that came back is kept for its account (comeback.js). When the tab cannot write its latest changes, the copy
+  // before them stays and the person has been told: never here, where the next seller to sign in would get it
+  if (S.back) { saveBack(); if (S.back) { sstore(KEPT_KEY, null); return; } }
   if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client && !S.sale.held_new) return;
   sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, sale: S.sale, lastPct: S.lastPct }));
 }
