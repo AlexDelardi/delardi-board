@@ -1,0 +1,96 @@
+/* ===========================================================================
+   The payment and the review before Post (pay.js)
+   ========================================================================= */
+/* payment */
+.pay-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
+.pay-main { padding: 24px; display: flex; flex-direction: column; gap: 16px; min-width: 0; border-right: 1px solid var(--mist); }
+.pay-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; }
+.pay-title .title { margin: 0; color: var(--navy); }
+.pay-who { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; padding: 12px 16px; background: var(--card); }
+.pay-block { display: flex; flex-direction: column; gap: 8px; }
+.pay-rows { list-style: none; margin: 0; padding: 0; }
+.pay-rows:empty { display: none; }
+.pay-row {
+  display: grid; grid-template-columns: 160px minmax(0, 1fr) var(--tap); gap: 12px; align-items: center;
+  padding: 12px 0; border-top: 1px solid var(--mist);
+}
+.pay-row:last-child { border-bottom: 1px solid var(--mist); }
+.pay-row .p-m { font-weight: 700; font-size: 15px; color: var(--navy-deep); }
+.pay-row .p-m small { color: var(--slate); font-weight: 400; margin-left: 8px; font-size: 13px; }
+.pay-row input { text-align: right; width: 100%; font-variant-numeric: tabular-nums; font-size: 17px; }
+.pay-add { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.card-menu { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px; border: 1px solid var(--mist); background: var(--white); }
+.cash-notice b { margin-right: 4px; }
+.pay-refs { display: flex; flex-wrap: wrap; gap: 16px 24px; }
+.fiscal { display: flex; flex-direction: column; gap: 4px; max-width: 320px; flex: 1 1 220px; }
+.fiscal .lbl { margin: 0; }
+.pay-side { background: var(--card); padding: 24px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ps-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.ps-line, .ps-row { display: flex; justify-content: space-between; gap: 12px; }
+.ps-line > span:first-child, .ps-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.ps-line .money, .ps-row b { color: var(--navy-deep); font-variant-numeric: tabular-nums; text-align: right; }
+.ps-line .money { white-space: nowrap; }
+.ps-block { border-top: 1px solid var(--mist); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.ps-block .lbl { margin: 0; }
+.pay-side .keynum { font-size: 34px; color: var(--navy); white-space: nowrap; }
+.pay-side .keynum small { font: 13px/1.45 var(--sans); color: var(--slate); margin-left: 4px; }
+.ps-sum { display: flex; flex-direction: column; gap: 4px; }
+.ps-ok { color: var(--navy); font-weight: 700; }
+.ps-ok.short { color: var(--slate); font-weight: 400; }   /* Overpaid by …: a plain fact, not an alarm */
+.pay-side .why { font-size: 13px; color: var(--slate); margin-top: auto; min-height: 0; }
+.pay-side .btn.big { width: 100%; }
+.pay-side #back { width: 100%; }
+.p-x { font-size: 19px; line-height: 1; color: var(--slate); padding: 0; }
+.p-x:hover { color: var(--alert); }
+
+/* the review before Post (wave 4.2a) */
+.rv-note { padding: 0 24px; margin: 0 0 12px; }
+#screen-review > .tk-train-note { margin: 0 24px 12px; }
+.rv-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; border-top: 1px solid var(--mist); }
+.rv-main { padding: 16px 24px 24px; min-width: 0; display: flex; flex-direction: column; gap: 16px; border-right: 1px solid var(--mist); }
+.rv-lines { width: 100%; border-collapse: collapse; }
+.rv-lines th { font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); text-align: left; padding: 0 8px 8px 0; border-bottom: 1px solid var(--mist); }
+.rv-lines th.r, .rv-lines td.r { text-align: right; }
+.rv-lines td { padding: 12px 8px 12px 0; border-bottom: 1px solid var(--mist); vertical-align: top; font-variant-numeric: tabular-nums; }
+.rv-lines td:last-child, .rv-lines th:last-child { padding-right: 0; }
+.rv-t { font: normal 17px/1.35 var(--serif); color: var(--navy); overflow-wrap: anywhere; }
+.rv-s { font-size: 13px; color: var(--slate); overflow-wrap: anywhere; }
+.rv-pct.high { font-weight: 700; color: var(--navy-deep); }
+.rv-net { font-weight: 700; color: var(--navy-deep); white-space: nowrap; }
+.rv-main .tk-meta { padding: 0; }
+#review-reason { grid-column: 1 / -1; }
+#review-reason dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rv-side .over40 { margin: 0; }
+.rv-side #back, .rv-side #back-pay { width: 100%; }
+.rv-new-client { margin: 12px 0 0; }
+.on-file-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.on-file-list .btn { min-height: 44px; }
+
+/* ---------------------------------------------------- narrower: portrait iPad */
+@media (max-width: 900px) {
+  .pay-layout, .rv-layout { grid-template-columns: minmax(0, 1fr); }
+  .pay-main, .rv-main { border-right: 0; }
+}
+@media (max-width: 720px) {
+  .pay-main, .pay-side { padding: 16px; }
+  .pay-row { grid-template-columns: 96px minmax(0, 1fr) var(--tap); }
+}
+/* phone (up to 599 px) */
+@media (max-width: 599px) {
+  .rv-note { padding: 0 16px; }
+  #screen-review > .tk-train-note { margin: 0 16px 12px; }
+  .rv-main { padding: 12px 16px 16px; }
+  /* the review's lines as cards: the piece on top, then list price, discount and net side by side */
+  .rv-lines thead { display: none; }
+  .rv-lines, .rv-lines tbody { display: block; }
+  .rv-lines tbody tr { height: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; padding: 12px 0; border-bottom: 1px solid var(--mist); }
+  .rv-lines td { border: 0; padding: 0; }
+  .rv-lines td.rv-piece { grid-column: 1 / -1; }
+  .rv-lines td.r { text-align: left; }
+  .rv-lines td.r::before { content: attr(data-label); display: block; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); }
+}
+@media (max-width: 480px) {
+  .pay-row { grid-template-columns: minmax(0, 1fr) var(--tap); }
+  .pay-row input { grid-column: 1 / 2; }
+  .pay-add, .card-menu { grid-template-columns: minmax(0, 1fr); }
+}

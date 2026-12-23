@@ -17,6 +17,11 @@ KIT = HERE.parent.parent / 'ui'
 assert (KIT / 'kit.css').exists(), 'ui/kit.css must exist'
 assert t.count('/*__KIT_CSS__*/') == 1, 'the kit marker must appear exactly once in template.html'
 t = t.replace('/*__KIT_CSS__*/', (KIT / 'kit.css').read_text(encoding='utf-8'))
+# The tool's own styles, one file a screen (css/), in this order after the kit.
+STYLES = ['base.css', 'sale.css', 'pay.css', 'outcome.css', 'receipt.css', 'tickets.css', 'admin.css', 'panels.css']
+assert sorted(f.name for f in (HERE / 'css').glob('*.css')) == sorted(STYLES), 'a file in css/ is not named in STYLES, or the other way round'
+assert t.count('/*__TOOL_CSS__*/') == 1, 'the marker of the tool\'s own styles must appear exactly once in template.html'
+t = t.replace('/*__TOOL_CSS__*/', '\n'.join((HERE / 'css' / f).read_text(encoding='utf-8') for f in STYLES))
 # In this order, before the init marker. The later ones arrive with Task 8;
 # whatever is not there yet is skipped, and the build says so.
 # the tool list (ui/registry.json) goes in as ui/registry.js, after hub.js

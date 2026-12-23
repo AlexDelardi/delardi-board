@@ -1,0 +1,11 @@
+/* ===========================================================================
+   Admin (admin.js)
+   ========================================================================= */
+.admin-body { padding: 8px 24px 24px; display: flex; flex-direction: column; }
+.admin-sec { padding: 16px 0; border-top: 1px solid var(--mist); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.admin-sec:first-child { border-top: 0; }
+.admin-sec .h2 { margin: 0; }
+.admin-sec p { margin: 0; max-width: 640px; }
+.seg { display: inline-flex; border: 1px solid var(--navy); }
+.seg .btn { border: 0; min-width: 120px; }
+.seg .btn + .btn { border-left: 1px solid var(--navy); }
