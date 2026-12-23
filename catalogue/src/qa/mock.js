@@ -272,7 +272,7 @@ const foldPool = (b) => MODELS.filter((m) => !(b.offered === true && soldOut(m))
 function v2list(b) {
   const F = normF(b);
   const all = foldPool(b).filter((m) => matchV2(m, F, null)), by = new Map();
-  if (b.folds === true) all.sort((x, y) => x.avail_rank - y.avail_rank || soldOut(x) - soldOut(y) || x.list_price_min_uzs - y.list_price_min_uzs);   // the version a design's card opens
+  if (b.folds === true) all.sort((x, y) => x.avail_rank - y.avail_rank || soldOut(x) - soldOut(y) || !x.image_key - !y.image_key || (x.list_price_min_uzs ?? 1e15) - (y.list_price_min_uzs ?? 1e15));   // the version a design's card opens (cat_filter_v2, ranked)
   for (const m of all) by.set(gidOf(m, b), [...(by.get(gidOf(m, b)) || []), m]);
   const r = (b.folds === true ? [...by.values()].map((x) => x[0]) : all).sort(V2CMP[b.sort] || V2CMP.newest);
   const limit = Math.min(200, b.limit || 60), offset = b.offset || 0;
@@ -472,4 +472,4 @@ function handle(b, log) {
   }
   return [400, { error: "Unknown action: " + b.action }];
 }
-module.exports = { handle, signIn, MODELS, setV2, setGone, setHeld, setFolds, holdFacets, facetsWaiting, releaseFacets, failFacets, facetsGate };
+module.exports = { handle, signIn, MODELS, setV2, setGone, setHeld, setFolds, FOLD_OF, holdFacets, facetsWaiting, releaseFacets, failFacets, facetsGate };

@@ -9,8 +9,10 @@ CREATE OR REPLACE FUNCTION public.cat_fold_versions(p_models text[])
 AS $function$
   -- The folds these references stand on: {model_id: {fold_id, design_no, versions}}; a reference without a fold, or whose
   -- sisters have all left the Catalogue, is not in the answer. A version is a colour of a reference, with its label
-  -- (cat_fold_label), its stock as the cards read it and the price it is listed by. Sold-out versions are in it.
-  with asked as (select f.model_id, f.fold_id from cat_fold_members f where f.model_id = any(p_models) and f.fold_id is not null),
+  -- (cat_fold_label), its stock as the cards read it and the price it is listed by. Sold-out versions are in it. Nothing while
+  -- the switch (cat_facet_revision.folded) is off.
+  with asked as (select f.model_id, f.fold_id from cat_fold_members f where f.model_id = any(p_models) and f.fold_id is not null
+    and (select r.folded from cat_facet_revision r where r.singleton)),
   a as materialized (
     select v.variant_id, max(a.value) filter (where a.key = 'total_stone_carat') carat, max(a.value) filter (where a.key = 'strap_material_colour') strap
       from cat_fold_members f join cat_variants v using (model_id) left join cat_attributes a on a.variant_id = v.variant_id and a.key in ('total_stone_carat', 'strap_material_colour')

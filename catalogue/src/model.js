@@ -567,7 +567,7 @@ function renderModel() {
   const description = desc ? el("section", { class: "frame" }, [el("h2", { class: "h2", text: tr("Description") }), el("p", { class: "desc", text: desc })]) : null;
 
   // ---- matching pieces
-  const same = onePerDesign((linked || []).filter((x) => (!S.client || availOf(x) !== "out") && !(m.fold && x.fold && x.fold.fold_id === m.fold.fold_id))).slice(0, 8);
+  const same = onePerDesign((linked || []).filter((x) => (!S.client || availOf(x) !== "out") && !(m.fold && x.fold && x.fold.fold_id === m.fold.fold_id)), true).slice(0, 8);
   const match = same.length ? [el("div", { class: "section-h rel-h" }, [el("h2", { text: tr("Matching pieces") }), el("span", { class: "muted", text: tr("Same collection") })]),
     el("div", { class: "rels" }, same.map(relCard))] : [];
 
@@ -673,7 +673,7 @@ function buyersBlock(d, variants, v) {
   const which = !others.length ? null : el("div", { class: "seg", id: "buyers-which", role: "group", "aria-label": tr("Who bought it") }, [[false, "This version"], [true, "All versions"]].map(([on, label]) =>
     el("button", { type: "button", "aria-pressed": wide === on ? "true" : "false", text: tr(label) + (on ? " (" + (d.buyers.length + others.length) + ")" : " (" + d.buyers.length + ")"),
       onclick: () => { S.buyersFold = on ? d.model.fold.fold_id : null; render(); focusVersion("buyers-which"); } })));
-  const axes = wide ? foldAxes(d.model.fold.versions) : [];
+  const axes = wide ? foldAxes(d.model.fold.versions, d.model) : [];
   const colourOf = (id) => {
     const x = variants.find((y) => y.variant_id === id);
     if (!x) { const o = wide && d.model.fold.versions.find((y) => y.variant_id === id); return o ? axes.map((a) => a.text(o)).join(", ") : null; }

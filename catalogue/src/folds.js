@@ -14,6 +14,7 @@ Object.assign(RU, {
   "{n} sizes": "Размеров: {n}",
   "{a} to {b} ct": "{a}–{b} кт",
   "Carat not on file": "Вес не указан",
+  "Carat on request": "Вес по запросу",
   "This version": "Этот вариант",
   "All versions": "Все варианты",
   "Taken from another version of this design": "Взято из другого варианта этой модели",
@@ -30,13 +31,13 @@ function versionsOf(m) {
   return shown.length > 1 ? shown : null;
 }
 // What the versions differ in, in the order of the rows: {key, label, of(version) → a value, text(version)}.
-function foldAxes(vs) {
+function foldAxes(vs, m) {
   const differ = (f) => new Set(vs.map(f)).size > 1;
-  const strapOf = strapWords(vs), sizes = differ((v) => v.size || ""), carats = vs.some((v) => v.by_carat);
+  const strapOf = strapWords(vs, m), sizes = differ((v) => v.size || ""), carats = vs.some((v) => v.by_carat);
   const axes = [
     { key: "gold", label: "Gold", of: (v) => v.gold || "", text: (v) => (v.gold ? goldName(v.gold) : "–") },
     carats ? { key: "carat", label: "Carat", of: (v) => [v.carat || "", v.grade || "", sizes ? v.size || "" : ""].join("|"),
-      text: (v) => [v.carat ? withUnit("total_stone_carat", caratText(v.carat)) : tr("Carat not on file"), v.grade, sizes && v.size ? tr("size {s}", { s: v.size }) : null].filter(Boolean).join(", ") }
+      text: (v) => [v.carat ? withUnit("total_stone_carat", caratText(v.carat)) : tr(S.client ? "Carat on request" : "Carat not on file"), v.grade, sizes && v.size ? tr("size {s}", { s: v.size }) : null].filter(Boolean).join(", ") }
       : { key: "size", label: "Size", of: (v) => v.size || "", text: (v) => v.size || "–" },
     { key: "strap", label: "Strap colour", of: (v) => v.strap || "", text: strapOf },
   ].filter((a) => differ(a.of));
@@ -51,12 +52,13 @@ function foldAxes(vs) {
   return axes;
 }
 // A strap's colour without the words every strap of the design has: "black rubber" and "white rubber" are Black and White.
-function strapWords(vs) {
+// A client's button never names the brand or a reference: such a text is "Colour 2" there.
+function strapWords(vs, m) {
   const say = (v) => String((LANG === "ru" && v.strap_ru) || v.strap || "–");
   const lists = vs.map((v) => say(v).split(" "));
   let n = 0;
   while (lists.every((w) => w.length > n + 1 && w[w.length - 1 - n] === lists[0][lists[0].length - 1 - n])) n++;
-  return (v) => { const w = say(v).split(" "); return cap(w.slice(0, w.length - n).join(" ")); };
+  return (v) => { const w = say(v).split(" "); return forClient(say(v), m) ? cap(w.slice(0, w.length - n).join(" ")) : tr("Colour {n}", { n: vs.indexOf(v) + 1 }); };
 }
 const STATE_RANK = { in: 0, transit: 1, order: 2, out: 9 };
 const stateRank = (v) => { const r = STATE_RANK[availOf(v)]; return r === undefined ? 3 : r; };
@@ -88,15 +90,17 @@ function cardPrice(m) {
   const same = vs ? vs.filter((v) => availOf(v) === state && (!m.matched || m.matched.includes(v.model_id))) : [];
   const lo = same.map((v) => v.price_min_uzs).filter(Boolean), hi = same.map((v) => v.price_max_uzs).filter(Boolean);
   if (!lo.length) return state === "order" ? orderPriceLine(m.order_price_min_uzs, m.order_price_max_uzs) : priceLine(m);
-  const min = Math.min(...lo), max = Math.max(...lo, ...hi);
+  // "from", too, when the version the card opens has another price than the lowest, or none
+  const own = same.find((v) => v.model_id === m.model_id), min = Math.min(...lo), max = own && own.price_min_uzs === min ? Math.max(...lo, ...hi) : Infinity;
   return state === "order" ? orderPriceLine(min, max) : priceLine({ price_min_uzs: min, price_max_uzs: max });
 }
 // The number on a card, for staff: the design's; the version's own when the person searched, or when there is no choice.
 const cardRef = (m) => (versionsOf(m) && !(S.list && S.list.f && S.list.f.q) ? m.fold.design_no : m.article);
-// Rows that are versions of one design, once each: the first of them stays.
-function onePerDesign(rows) {
-  const seen = new Set();
-  return rows.filter((m) => { const id = m.fold && m.fold.fold_id; if (!id) return true; if (seen.has(id)) return false; seen.add(id); return true; });
+// Rows that are versions of one design, once each, in the place of the first: the first of them, or (best) the one that can best be had.
+function onePerDesign(rows, best) {
+  const by = new Map();
+  for (const m of rows) { const k = m.fold ? m.fold.fold_id : m, had = by.get(k); if (!had || (best && stateRank(m) < stateRank(had))) by.set(k, m); }
+  return [...by.values()];
 }
 
 /* ----------------------------------------------------- the design page */
@@ -104,7 +108,7 @@ const LIST_FROM = 9;   // so many values and more: a list to choose from, not bu
 function versionRows(m, v) {
   const vs = versionsOf(m);
   if (!vs) return null;
-  const axes = foldAxes(vs), now = vs.find((x) => x.variant_id === v.variant_id) || vs.find((x) => x.model_id === m.model_id);
+  const axes = foldAxes(vs, m), now = vs.find((x) => x.variant_id === v.variant_id) || vs.find((x) => x.model_id === m.model_id);
   const rows = axes.map((axis) => {
     const order = axis.key === "gold" ? (a, b) => GOLD_ORDER.indexOf(a.gold) - GOLD_ORDER.indexOf(b.gold) : axis.key === "strap" ? (a, b) => axis.text(a).localeCompare(axis.text(b), LANG) : versionOrder;
     const values = [...new Set([...vs].sort(order).map(axis.of))];
@@ -131,13 +135,16 @@ async function openVersion(to, from) {
   const M = S.model, sess = S.session, seq = S.versionSeq = (S.versionSeq || 0) + 1;
   const here = () => S.model === M && S.versionSeq === seq && S.session === sess && !S.locked && parseHash().view === "model";
   const box = $(".mp-versions"); if (box) box.setAttribute("aria-busy", "true");
-  M.sisters = M.sisters || {}; M.sisters[M.id] = M.data;
+  const keep = (id, x) => { (M.sisters = M.sisters || {})[id] = x; };   // client view turned on or off throws them away
+  keep(M.id, M.data);
   let d = M.sisters[to.model_id];
   const client = !!S.client;
   try { if (!d) d = await call("model", { model_id: to.model_id }); }
   catch (e) { if (here()) { toast(e.message, true); render(); focusVersion(from); } return; }
   if (!here()) return;
-  if (client === !!S.client) M.sisters[to.model_id] = d;   // client view turned on or off meanwhile: not kept for later
+  if (client !== !!S.client) return render();   // client view turned on or off meanwhile: this answer is the other view's
+  keep(to.model_id, d);
+  if (S.panel) return render();   // a panel (an error report) was opened over the version on screen: it stays the one shown
   M.id = to.model_id; M.data = d;
   try { history.replaceState(history.state, "", shownHash("#/model/" + encodeURIComponent(to.model_id) + "?v=" + encodeURIComponent(to.variant_id))); } catch (e) { /* ignore */ }
   rememberModel(to.model_id);

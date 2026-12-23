@@ -13,7 +13,7 @@ AS $function$
 with folded as materialized (
   select f.model_id,f.fold_id,bool_or(not c.c->'availability' ? 'out') over(partition by f.fold_id) alive
   from public.cat_fold_members f join public.cat_filter_candidates_v2 c using(model_id)
-  where f.fold_id is not null and p_request->>'folds'='true'
+  where f.fold_id is not null and p_request->>'folds'='true' and (select r.folded from public.cat_facet_revision r where r.singleton)   -- switched off, an open page that still asks gets references
 ),
 normalised as materialized (
   select n.*,coalesce('fold '||fd.fold_id,n.model_id) gid,
@@ -72,7 +72,7 @@ models as materialized (
 -- the references of one gid as one row: what can best be had stands for the rest, with its own kind's prices
 ranked as (
   select x.*,min(standing) over(partition by gid) best,
-    row_number() over(partition by gid order by standing,no_image,latest_arrival_date desc nulls last,latest_arrival_year desc nulls last,eligible_min nulls last,model_id) pos
+    row_number() over(partition by gid order by standing,no_image,eligible_min nulls last,latest_arrival_date desc nulls last,latest_arrival_year desc nulls last,model_id) pos   -- the lowest price, which the card says
   from models x
 ),
 designs as materialized (

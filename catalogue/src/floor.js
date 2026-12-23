@@ -103,7 +103,7 @@ async function heldReasons() {
       for (const f of d.rows || []) for (const m of rows) if (m.model_id === f.model_id) Object.assign(m, f);
     }));
   }
-  const again = (box, id) => asks.push(call("model", { model_id: id }).then((d) => { if (still()) box.data = d; }));
+  const again = (box, id) => asks.push(call("model", { model_id: id }).then((d) => { if (still() && (!box.id || box.id === id)) box.data = d; }));   // the design page may show another version by now
   if (S.model && inData(S.model.data)) again(S.model, S.model.id);
   for (const [id, box] of Object.entries(S.cartData)) if (box && inData(box.data)) again(box, id);
   if (!asks.length) return;

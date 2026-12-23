@@ -70,7 +70,7 @@ Held pieces (API v23 — 22 Dec 2026): a design whose only pieces are damaged, r
 - **With an older service** (no `capabilities.held_reasons`) the page says today's words, never sends the question, and ignores `avail=held`.
 
 One card per design (API v24 — 24 Dec 2026): references that differ only in gold, carat or strap colour stand on one card, when the database's switch is on (`capabilities.folds`). Off, or with an older service, nothing is asked and every screen is as before.
-- **The card** opens the version that can be had (in stock first, then the lowest price) among those the filters let through. Its line says what there is ("0.10 to 2.00 ct, 2 golds"), its price is "from" the lowest of the versions in the same state. Staff read the design's number on it, or the reference when they searched.
+- **The card** opens the version that can be had (in stock first, then one with a photo, then the lowest price) among those the filters let through. Its line says what there is ("0.10 to 2.00 ct, 2 golds"), its price is "from" the lowest of the versions in the same state. Staff read the design's number on it, or the reference when they searched.
 - **The design page** has a row for each thing the versions differ in; nine values or more are a list. A version keeps its own reference, address, price, stock and photos. A sold-out version is not offered, unless it is the one that is open. A button that would also change the gold, or opens a version that is not in stock, says so.
 - **Collection, style and setting** are taken from a sister when a version has none, with a dotted line for staff (`borrow`); never the carat.
 - **Who bought it** shows this version first, "All versions" beside it.

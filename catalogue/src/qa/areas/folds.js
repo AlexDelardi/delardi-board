@@ -1,6 +1,6 @@
 // One card per design: the card, the buttons for its versions, the client's view of it, the switch.
 //   node qa/test.js folds
-const { ok, quiet, open, unlock, count, settle, said, openFilters, setLangUI, menuSwitch, PAGE, API, setHeld, setFolds } = require("../page");
+const { ok, quiet, open, unlock, count, settle, said, openFilters, setLangUI, menuSwitch, PAGE, API, setHeld, setFolds, FOLD_OF, MODELS } = require("../page");
 
 module.exports = async (browser) => {
   setHeld("new"); setFolds("on");
@@ -105,6 +105,34 @@ module.exports = async (browser) => {
     await page.evaluate(() => { location.hash = "#/list?avail=all&q=Fold"; }); await page.waitForSelector(".cards .card");
     held[W(6)](); await settle(page);
     ok(page.url().includes("#/list") && await count(page, ".cards .card") === 4, "folds: a version that comes after the page was left changes nothing", page.url());
+    // left, and the same design opened again before the old answer comes
+    delete held[W(6)]; held[W(7)] = null;
+    await model(page, W(0)); sent = asking(W(7)); await page.selectOption("#fold-carat", { label: "0.70 ct · reserved" }); await sent;
+    await page.evaluate(() => { location.hash = "#/list?avail=all&q=Fold"; }); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/model/" + encodeURIComponent(W(0))); await page.waitForSelector(".mp-versions");
+    held[W(7)](); await settle(page);
+    ok(await page.evaluate(() => S.model.id) === W(0), "folds: a version pressed before the page was left does not come back to it", await page.evaluate(() => S.model.id));
+    delete held[W(7)];
+    // an error report opened while a version loads: it stays about the version on screen
+    held[W(4)] = null; sent = asking(W(4)); await page.selectOption("#fold-carat", { label: "0.30 ct · in transit" }); await sent;
+    await page.click("button:has-text('Report an error')"); await page.waitForSelector("#layer [role=dialog]");
+    held[W(4)](); await settle(page);
+    ok(await page.evaluate(() => S.model.id) === W(0) && await page.$eval("#fold-carat", (n) => n.selectedOptions[0].textContent) === "0.10 ct" && await page.getAttribute(".mp-versions", "aria-busy") === null, "folds: a report open: the version under it does not change", await page.evaluate(() => S.model.id));
+    await page.keyboard.press("Escape"); await settle(page); delete held[W(4)];
+    // the bookmark of a design: any version of it in the selection
+    await model(page, W(6)); await page.click(".pick-page"); await page.goto(list()); await page.waitForSelector(".card");
+    const pick = ".cards > :has(.card[href*='FA901']) .pick, .card[href*='FA901'] .pick";
+    ok(await page.getAttribute(pick, "aria-pressed") === "true", "folds: the design's card is marked for a version in the selection");
+    await page.evaluate((id) => { S.cartDisc[id + "~" + id] = 10; }, W(6));
+    await page.click(pick);
+    ok(await page.evaluate(() => S.cart.length + Object.keys(S.cartDisc).length) === 0 && await page.getAttribute(pick, "aria-pressed") === "false", "folds: and a press takes it out, with its discount");
+    // helpers: the version a matching piece shows; the price of a card whose own version has none
+    const w = await page.evaluate(() => {
+      const f = (id) => ({ fold_id: 1, design_no: "Z", versions: [{ model_id: "A", in_stock: true, price_min_uzs: null, price_max_uzs: null }, { model_id: "B", in_stock: true, price_min_uzs: 10000000, price_max_uzs: 10000000 }] });
+      return { rel: onePerDesign([{ model_id: "O", fold: f() }, { model_id: "I", in_stock: true, fold: f() }], true).map((m) => m.model_id).join(), rec: onePerDesign([{ model_id: "O", fold: f() }, { model_id: "I", in_stock: true, fold: f() }]).map((m) => m.model_id).join(),
+        price: cardPrice({ model_id: "A", in_stock: true, fold: f() }) };
+    });
+    ok(w.rel === "I" && w.rec === "O" && /^from 10/.test(w.price), "folds: a matching piece is the version that can be had; a sister's price says from", w);
     quiet(errors, "folds, staff");
     await ctx.close();
   }
@@ -124,6 +152,20 @@ module.exports = async (browser) => {
     const b = log.filter((x) => x.action === "list" && x.filter_version === 2).at(-1);
     ok(b.folds === true && b.offered === true && await count(page, ".cards .card") === 3, "folds: a client's list leaves out what cannot be had", [b, await count(page, ".cards .card")]);
     ok(!(await texts(page, ".cards")).join().match(/F[A-D]90\d#/), "folds: no reference on a client's card");
+    // a strap's text that names the brand; a carat nobody wrote down
+    const strap = MODELS.find((m) => m.model_id === "FC903#100.03"), f = FOLD_OF[strap.model_id].label, was = f.strap; f.strap = "Castellane ice blue rubber";
+    await page.evaluate(() => { S.model = null; }); await model(page, "FC903#100.00");
+    ok((await texts(page, "#fold-strap .chip")).join() === "Black,Colour 4,White 1,White 2", "folds: a client's strap button does not name the brand", await texts(page, "#fold-strap .chip"));
+    f.strap = was;
+    const g = FOLD_OF[W(1)].label, ct = g.carat; delete g.carat; await model(page, W(0));
+    const o = await texts(page, "#fold-carat option"); g.carat = ct;
+    ok(o.includes("Carat on request") && !o.some((x) => /on file/.test(x)), "folds: nor does it talk of files", o);
+    // left while a held design is open: the reasons asked for again do not put another version on the page
+    await model(page, W(0)); let free;
+    await page.route(API, async (route) => { const q = JSON.parse(route.request().postData() || "{}"); if (q.action === "model" && q.model_id === W(0) && !free) await new Promise((go) => { free = go; }); return route.fallback(); });
+    await page.click("header.kit-head [data-part=leave]"); await page.waitForFunction(() => !S.client); await settle(page);
+    await page.selectOption("#fold-carat", { label: "0.50 ct" }); await shows(page, W(6)); free(); await settle(page);
+    ok(await page.evaluate(() => S.model.data.model.model_id) === W(6) && await said(page, ".mp-price") === "70 000 000 so'm", "folds: client view left: a late answer does not change the version", await said(page, ".mp-price"));
     quiet(errors, "folds, client");
     await ctx.close();
   }

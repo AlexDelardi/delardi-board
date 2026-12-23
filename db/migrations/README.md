@@ -507,10 +507,11 @@ one switch turns it on. The migration changes nothing a person sees: the switch,
   them its answers are the ones from before.
 - `cat_reference` says `folds` and counts folds while the switch is on.
 - New, for the service only: `cat_fold_label` (what tells a version from its sisters), `cat_fold_versions` (a design's
-  versions with stock and price), `cat_buyers_of` (who bought these references; `cat_model_buyers` now calls it).
+  versions with stock and price; nothing while the switch is off), `cat_buyers_of` (who bought these references; `cat_model_buyers` now calls it).
 - `cat_merge_sizes`: a reference that never arrived gets an empty list of years, not null.
 
 Order: this migration, the merge, the `catalogue-api` service, then the switch:
 `update cat_facet_revision set folded = true where singleton;`. Back, at any moment and without a deploy: the same with
-`false`. The whole way back is `db/rollback/cat_fold_02_page_rollback.sql`, after the older service is deployed again.
+`false`; a page that is open keeps asking and gets references from then on. Before the older service is deployed again the
+switch goes off and open pages are loaded again (it refuses the word `folds`). The whole way back is `db/rollback/cat_fold_02_page_rollback.sql`, after the older service is deployed again.
 Test: `db/tests/cat_t10_fold_page.sql`.

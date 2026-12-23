@@ -45,6 +45,10 @@ begin
   update cat_models set hidden = false where model_name = 'Zz name';
   perform cat_rebuild_search(); perform cat_rebuild_facets(); perform cat_rebuild_facets_v2();
 
+  -- ---- switched off, a page that is still open and asks gets references, and no versions
+  assert (pg_temp.ask()->>'total')::int = 8 and cat_fold_versions(array['ZZ901#.25.3OBLU']) = '{}', 'off: nothing is folded, asked or not';
+  update cat_facet_revision set folded = true where singleton;
+
   -- ---- the list
   r := pg_temp.ask(extra => '{}');
   assert (r->>'total')::int = 8 and not r->'rows'->0 ? 'matched_models', format('without folds: a row a reference: %s', r->'total');
@@ -53,6 +57,9 @@ begin
   v := r->'rows'->2;
   assert jsonb_array_length(v->'matched_models') = 5 and (v->>'price_min_uzs')::int = 5000000 and (v->>'price_max_uzs')::int = 9000000, format('the prices of its two in stock: %s', v);
   assert v->'eligible_availability' = '{"boutique":true,"transit":false,"order":true}' and jsonb_array_length(v->'matched_variant_ids') = 5, 'what can be had of it';
+  -- the dearer one came later: the card still opens the one whose price it says
+  update cat_variants set arrival_years = '{2026}' where variant_id = 'ZZ901#.50.3OBLU'; update cat_models set latest_arrival_year = 2026, latest_arrival_date = '2026-12-01' where model_id = 'ZZ901#.50.3OBLU';
+  assert pg_temp.ids(pg_temp.ask('{"brands":["Fabio Collection"]}')) = 'ZZ901#.25.3OBLU', 'the lowest price goes before the newest';
   r := pg_temp.ask('{"availability":"out"}');
   assert pg_temp.ids(r) = 'AZ9001B', format('sold out: only where nothing can be had: %s', pg_temp.ids(r));
   r := pg_temp.ask('{"availability":"held"}');
@@ -95,6 +102,7 @@ begin
   update cat_models set hidden = false where model_id = 'AZ9001R';
 
   -- ---- the tiles follow the switch
+  update cat_facet_revision set folded = false where singleton;
   r := cat_reference();
   assert r->'folds' = 'false' and (select (x->>'models')::int from jsonb_array_elements(r->'collections') x where x->>'collection' = 'Zz collection' and x->>'brand' = 'Fabio Collection') = 5, 'off: references';
   update cat_facet_revision set folded = true where singleton;

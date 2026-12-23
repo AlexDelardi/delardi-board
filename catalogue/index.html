@@ -1159,6 +1159,7 @@ function goBack(fallbackHash) {
 }
 
 async function route() {
+  S.versionSeq = (S.versionSeq || 0) + 1;
   if (S.locked) return render();
   keepAddress();
   if (S.client && parseHash().view === "reports") {
@@ -3737,6 +3738,7 @@ Object.assign(RU, {
   "{n} sizes": "Размеров: {n}",
   "{a} to {b} ct": "{a}–{b} кт",
   "Carat not on file": "Вес не указан",
+  "Carat on request": "Вес по запросу",
   "This version": "Этот вариант",
   "All versions": "Все варианты",
   "Taken from another version of this design": "Взято из другого варианта этой модели",
@@ -3751,13 +3753,13 @@ function versionsOf(m) {
   const shown = all.filter((v) => v.model_id === m.model_id || availOf(v) !== "out");
   return shown.length > 1 ? shown : null;
 }
-function foldAxes(vs) {
+function foldAxes(vs, m) {
   const differ = (f) => new Set(vs.map(f)).size > 1;
-  const strapOf = strapWords(vs), sizes = differ((v) => v.size || ""), carats = vs.some((v) => v.by_carat);
+  const strapOf = strapWords(vs, m), sizes = differ((v) => v.size || ""), carats = vs.some((v) => v.by_carat);
   const axes = [
     { key: "gold", label: "Gold", of: (v) => v.gold || "", text: (v) => (v.gold ? goldName(v.gold) : "–") },
     carats ? { key: "carat", label: "Carat", of: (v) => [v.carat || "", v.grade || "", sizes ? v.size || "" : ""].join("|"),
-      text: (v) => [v.carat ? withUnit("total_stone_carat", caratText(v.carat)) : tr("Carat not on file"), v.grade, sizes && v.size ? tr("size {s}", { s: v.size }) : null].filter(Boolean).join(", ") }
+      text: (v) => [v.carat ? withUnit("total_stone_carat", caratText(v.carat)) : tr(S.client ? "Carat on request" : "Carat not on file"), v.grade, sizes && v.size ? tr("size {s}", { s: v.size }) : null].filter(Boolean).join(", ") }
       : { key: "size", label: "Size", of: (v) => v.size || "", text: (v) => v.size || "–" },
     { key: "strap", label: "Strap colour", of: (v) => v.strap || "", text: strapOf },
   ].filter((a) => differ(a.of));
@@ -3770,12 +3772,12 @@ function foldAxes(vs) {
   }
   return axes;
 }
-function strapWords(vs) {
+function strapWords(vs, m) {
   const say = (v) => String((LANG === "ru" && v.strap_ru) || v.strap || "–");
   const lists = vs.map((v) => say(v).split(" "));
   let n = 0;
   while (lists.every((w) => w.length > n + 1 && w[w.length - 1 - n] === lists[0][lists[0].length - 1 - n])) n++;
-  return (v) => { const w = say(v).split(" "); return cap(w.slice(0, w.length - n).join(" ")); };
+  return (v) => { const w = say(v).split(" "); return forClient(say(v), m) ? cap(w.slice(0, w.length - n).join(" ")) : tr("Colour {n}", { n: vs.indexOf(v) + 1 }); };
 }
 const STATE_RANK = { in: 0, transit: 1, order: 2, out: 9 };
 const stateRank = (v) => { const r = STATE_RANK[availOf(v)]; return r === undefined ? 3 : r; };
@@ -3801,20 +3803,21 @@ function cardPrice(m) {
   const same = vs ? vs.filter((v) => availOf(v) === state && (!m.matched || m.matched.includes(v.model_id))) : [];
   const lo = same.map((v) => v.price_min_uzs).filter(Boolean), hi = same.map((v) => v.price_max_uzs).filter(Boolean);
   if (!lo.length) return state === "order" ? orderPriceLine(m.order_price_min_uzs, m.order_price_max_uzs) : priceLine(m);
-  const min = Math.min(...lo), max = Math.max(...lo, ...hi);
+  const own = same.find((v) => v.model_id === m.model_id), min = Math.min(...lo), max = own && own.price_min_uzs === min ? Math.max(...lo, ...hi) : Infinity;
   return state === "order" ? orderPriceLine(min, max) : priceLine({ price_min_uzs: min, price_max_uzs: max });
 }
 const cardRef = (m) => (versionsOf(m) && !(S.list && S.list.f && S.list.f.q) ? m.fold.design_no : m.article);
-function onePerDesign(rows) {
-  const seen = new Set();
-  return rows.filter((m) => { const id = m.fold && m.fold.fold_id; if (!id) return true; if (seen.has(id)) return false; seen.add(id); return true; });
+function onePerDesign(rows, best) {
+  const by = new Map();
+  for (const m of rows) { const k = m.fold ? m.fold.fold_id : m, had = by.get(k); if (!had || (best && stateRank(m) < stateRank(had))) by.set(k, m); }
+  return [...by.values()];
 }
 
 const LIST_FROM = 9;
 function versionRows(m, v) {
   const vs = versionsOf(m);
   if (!vs) return null;
-  const axes = foldAxes(vs), now = vs.find((x) => x.variant_id === v.variant_id) || vs.find((x) => x.model_id === m.model_id);
+  const axes = foldAxes(vs, m), now = vs.find((x) => x.variant_id === v.variant_id) || vs.find((x) => x.model_id === m.model_id);
   const rows = axes.map((axis) => {
     const order = axis.key === "gold" ? (a, b) => GOLD_ORDER.indexOf(a.gold) - GOLD_ORDER.indexOf(b.gold) : axis.key === "strap" ? (a, b) => axis.text(a).localeCompare(axis.text(b), LANG) : versionOrder;
     const values = [...new Set([...vs].sort(order).map(axis.of))];
@@ -3839,13 +3842,16 @@ async function openVersion(to, from) {
   const M = S.model, sess = S.session, seq = S.versionSeq = (S.versionSeq || 0) + 1;
   const here = () => S.model === M && S.versionSeq === seq && S.session === sess && !S.locked && parseHash().view === "model";
   const box = $(".mp-versions"); if (box) box.setAttribute("aria-busy", "true");
-  M.sisters = M.sisters || {}; M.sisters[M.id] = M.data;
+  const keep = (id, x) => { (M.sisters = M.sisters || {})[id] = x; };
+  keep(M.id, M.data);
   let d = M.sisters[to.model_id];
   const client = !!S.client;
   try { if (!d) d = await call("model", { model_id: to.model_id }); }
   catch (e) { if (here()) { toast(e.message, true); render(); focusVersion(from); } return; }
   if (!here()) return;
-  if (client === !!S.client) M.sisters[to.model_id] = d;
+  if (client !== !!S.client) return render();
+  keep(to.model_id, d);
+  if (S.panel) return render();
   M.id = to.model_id; M.data = d;
   try { history.replaceState(history.state, "", shownHash("#/model/" + encodeURIComponent(to.model_id) + "?v=" + encodeURIComponent(to.variant_id))); } catch (e) { }
   rememberModel(to.model_id);
@@ -4354,7 +4360,7 @@ function renderModel() {
   const desc = may(LANG === "ru" ? (v.description_ru || descEn) : (descEn || v.description_ru));
   const description = desc ? el("section", { class: "frame" }, [el("h2", { class: "h2", text: tr("Description") }), el("p", { class: "desc", text: desc })]) : null;
 
-  const same = onePerDesign((linked || []).filter((x) => (!S.client || availOf(x) !== "out") && !(m.fold && x.fold && x.fold.fold_id === m.fold.fold_id))).slice(0, 8);
+  const same = onePerDesign((linked || []).filter((x) => (!S.client || availOf(x) !== "out") && !(m.fold && x.fold && x.fold.fold_id === m.fold.fold_id)), true).slice(0, 8);
   const match = same.length ? [el("div", { class: "section-h rel-h" }, [el("h2", { text: tr("Matching pieces") }), el("span", { class: "muted", text: tr("Same collection") })]),
     el("div", { class: "rels" }, same.map(relCard))] : [];
 
@@ -4450,7 +4456,7 @@ function buyersBlock(d, variants, v) {
   const which = !others.length ? null : el("div", { class: "seg", id: "buyers-which", role: "group", "aria-label": tr("Who bought it") }, [[false, "This version"], [true, "All versions"]].map(([on, label]) =>
     el("button", { type: "button", "aria-pressed": wide === on ? "true" : "false", text: tr(label) + (on ? " (" + (d.buyers.length + others.length) + ")" : " (" + d.buyers.length + ")"),
       onclick: () => { S.buyersFold = on ? d.model.fold.fold_id : null; render(); focusVersion("buyers-which"); } })));
-  const axes = wide ? foldAxes(d.model.fold.versions) : [];
+  const axes = wide ? foldAxes(d.model.fold.versions, d.model) : [];
   const colourOf = (id) => {
     const x = variants.find((y) => y.variant_id === id);
     if (!x) { const o = wide && d.model.fold.versions.find((y) => y.variant_id === id); return o ? axes.map((a) => a.text(o)).join(", ") : null; }
@@ -4596,7 +4602,7 @@ async function heldReasons() {
       for (const f of d.rows || []) for (const m of rows) if (m.model_id === f.model_id) Object.assign(m, f);
     }));
   }
-  const again = (box, id) => asks.push(call("model", { model_id: id }).then((d) => { if (still()) box.data = d; }));
+  const again = (box, id) => asks.push(call("model", { model_id: id }).then((d) => { if (still() && (!box.id || box.id === id)) box.data = d; }));
   if (S.model && inData(S.model.data)) again(S.model, S.model.id);
   for (const [id, box] of Object.entries(S.cartData)) if (box && inData(box.data)) again(box, id);
   if (!asks.length) return;
@@ -4936,12 +4942,12 @@ function cartClear() {
 }
 
 function cartCardButton(m) {
-  const on = cartHasModel(m.model_id);
+  const ids = m.fold ? m.fold.versions.map((v) => v.model_id) : [m.model_id], on = ids.some(cartHasModel);
   return el("button", {
     class: "pick" + (on ? " on" : ""), type: "button", "aria-pressed": on ? "true" : "false",
     title: tr(on ? "Remove from selection" : "Add to selection"), "aria-label": tr(on ? "Remove from selection" : "Add to selection") + ": " + cardName(m),
     onclick: () => {
-      if (on) { S.cart = S.cart.filter((x) => x.m !== m.model_id); dropDiscounts(m.model_id); cartSave(); toast(tr("Removed from the selection.")); }
+      if (on) { S.cart = S.cart.filter((x) => !ids.includes(x.m)); ids.forEach((id) => dropDiscounts(id)); cartSave(); toast(tr("Removed from the selection.")); }
       else cartToggle(m.model_id, null);
       const y = window.scrollY; render(); window.scrollTo(0, y);
     },

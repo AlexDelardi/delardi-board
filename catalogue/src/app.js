@@ -499,6 +499,7 @@ function goBack(fallbackHash) {
 // A's late answer still fills A's slot and records A in "recently opened" (A was opened), but does not repaint or
 // scroll the list, because the page no longer shows A.
 async function route() {
+  S.versionSeq = (S.versionSeq || 0) + 1;   // a version still on its way (openVersion) is not wanted any more
   if (S.locked) return render();
   keepAddress();
   if (S.client && parseHash().view === "reports") {   // the error reports are the owner's: in client view their address is the start page
