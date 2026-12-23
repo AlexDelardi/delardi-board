@@ -758,8 +758,9 @@ table.clients tbody tr.sel { background: var(--surface-2); box-shadow: inset 3px
 
 .sheet-scrim { position: fixed; inset: 0; background: rgba(0,8,24,.45); z-index: 72; }
 .sheet {
-  position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: 73;
-  max-height: calc(100% - 56px - var(--kb, 0px)); display: flex; flex-direction: column;
+  --foot: max(var(--kb, 0px), var(--stay, 0px));
+  position: fixed; left: 0; right: 0; bottom: var(--foot); z-index: 73;
+  max-height: calc(100% - 56px - var(--foot)); display: flex; flex-direction: column;
   background: var(--surface); border-radius: 0; box-shadow: none; border-top: 1px solid var(--mist);
   padding-bottom: env(safe-area-inset-bottom); animation: sheet-in .18s ease-out;
 }
@@ -818,7 +819,10 @@ table.plays.folded td.when div + div::before { content: " · "; }
   .scoreboard > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
   table.heatgrid thead th:first-child { visibility: hidden; }
 }
-@media (max-width: 720px) { body:has(#drawer.open) .toast { bottom: calc(80px + var(--kb, 0px) + env(safe-area-inset-bottom)); } }
+@media (max-width: 720px) {
+  body:has(#drawer.open) .toast { bottom: calc(80px + var(--kb, 0px) + env(safe-area-inset-bottom)); }
+  body:has(#drawer .sheet) #toast-stay { bottom: calc(var(--kb, 0px) + env(safe-area-inset-bottom)); max-height: 84px; }
+}
 
 @media (max-width: 1180px) {
   .scoreboard { grid-template-columns: repeat(3, minmax(0,1fr)); }
@@ -1017,7 +1021,7 @@ th.sorted .th-sort .arr { opacity: 1; }
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .add-dup .linkish { font-size: 13px; }
 @media (max-width: 720px) {
-  .addwrap { padding: 0; align-items: flex-end; }
+  .addwrap { padding: 0; align-items: flex-end; bottom: var(--stay, 0px); }
   .addbox { width: 100%; max-height: 100vh; height: 100%; border-radius: 0; border: 0; }
   .find .btn.add-client { min-width: 44px; padding: 0 12px; font-size: 20px; line-height: 1; }
 }
@@ -1601,7 +1605,9 @@ const RU = {
   "The same contact is there already. Save yours too?": "Такой контакт уже отмечен. Сохранить и ваш?",
   "Save both": "Сохранить оба", "Keep one": "Оставить один", "Nothing was added.": "Ничего не добавлено.",
   "Not saved yet: the record has changed meanwhile. Check it and save again.": "Ещё не сохранено: запись тем временем изменилась. Проверьте и сохраните ещё раз.",
-  "{what}: changed meanwhile, now “{value}”. Yours replaces it when you save.": "{what}: тем временем изменено, сейчас «{value}». При сохранении останется ваше.",
+  "Not saved yet: the earlier save has not answered. Your text is still here, save again in a moment.": "Ещё не сохранено: предыдущее сохранение пока без ответа. Текст на месте, сохраните ещё раз чуть позже.",
+  "{what}: changed meanwhile, now “{value}”.": "{what}: тем временем изменено, сейчас «{value}».",
+  "Yours replaces it when you save.": "При сохранении останется ваше.",
   "No answer for {id}: it may or may not be saved. Check the client's page.": "Нет ответа по {id}: возможно, сохранено, возможно, нет. Проверьте страницу клиента.",
   "This record was merged into {id}.": "Эта запись объединена с {id}.",
   "Open {id}": "Открыть {id}",
@@ -1930,8 +1936,13 @@ function toastStayOff(line) {
   toastPlace();
 }
 function toastPlace() {
-  const host = $("#toast-stay");
-  $("#toast").style.bottom = host ? Math.round(window.innerHeight - host.getBoundingClientRect().top + 8) + "px" : "";
+  const host = $("#toast-stay"), up = host ? Math.round(window.innerHeight - host.getBoundingClientRect().top + 8) + "px" : "";
+  $("#toast").style.bottom = up;
+  document.documentElement.style.setProperty("--stay", up || "0px");
+}
+function formLineOff() {
+  const x = S.formLine;
+  if (x && (x.edit !== S.edit || ($("#drawer form.editor") && !kitUnsavedAsking()))) { S.formLine = null; toastStayOff(x.line); }
 }
 function store(key, val) {
   try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); }
@@ -2385,14 +2396,14 @@ let cardAsk = 0;
 async function readCard() {
   const id = S.cardId, visit = S.visit, n = ++cardAsk;
   const data = whole(await call("client", { id }));
-  if (S.locked || S.visit !== visit || S.cardId !== id || S.busy || n < S.cardSeq) return null;
+  if (S.locked || S.visit !== visit || S.cardId !== id || (S.busy && !(S.edit && S.edit.waits)) || n < S.cardSeq) return false;
   S.cardSeq = n; S.card = data; S.cardError = null;
   if (!S.edit) for (const [k, u] of Object.entries(S.unsure)) if (n > u.seq && u.sent.some((p) => blank(p.note))) delete S.unsure[k];
   return takeFresh(data);
 }
 async function refreshCard() {
   if (S.busy) { S.cardStale = true; return; }
-  try { const got = await readCard(); if (got && (!S.edit || got.moved)) renderDrawer(); } catch (e) { }
+  try { const seq = S.cardSeq, moved = await readCard(); if (moved || (!S.edit && S.cardSeq > seq)) renderDrawer(); } catch (e) { }
 }
 function whole(data, part = "client") {
   if (!data || !data[part]) throw new Error(tr("No connection. Check the Wi-Fi or mobile data and try again."));
@@ -2406,6 +2417,7 @@ function closeCard(fromHistory, then) {
   const d = $("#drawer");
   d.classList.remove("open"); d.setAttribute("aria-hidden", "true");
   d.innerHTML = "";
+  formLineOff(); toastPlace();
   if (fromHistory) { if (then) then(); }
   else if (!popOverlay("card", then)) {
     if (location.hash) { try { history.replaceState(history.state, "", baseUrl()); } catch (e) { } }
@@ -2453,6 +2465,7 @@ function sendWrite(id, action, payload) {
   underWay.set(id, all);
   return done;
 }
+const inTime = (p, ms) => Promise.race([p, new Promise((done) => setTimeout(done, ms))]);
 async function act(action, payload, okMsg) {
   if (S.busy || !S.cardId) return;
   const id = S.cardId, visit = S.visit, session = S.session;
@@ -2486,22 +2499,25 @@ async function act(action, payload, okMsg) {
         earlier = !data && had.sent.some((p) => { const x = savedAlready(action, now, p, had); return x && x.sure; });
       }
     } else if (edit && edit.opened) {
-      await underWay.get(id);
+      Object.assign(edit, { waits: true, clash: false });
+      await Promise.all([inTime(edit.reading, 5000), inTime(underWay.get(id), 15000)]);
+      edit.waits = false;
       if (gone()) return;
-      if (S.cardSeq <= (outrun.has(id) ? outrun.get(id) : -1)) {
+      if (!open()) throw left();
+      if (!edit.clash && underWay.has(id)) throw unsent(tr("Not saved yet: the earlier save has not answered. Your text is still here, save again in a moment."));
+      if (!edit.clash && S.cardSeq <= (outrun.has(id) ? outrun.get(id) : -1)) {
         const n = ++cardAsk, now = whole(await call("client", { id }));
         if (gone()) return;
         if (!open()) throw left();
-        S.card = now; S.cardSeq = n;
-        const clash = takeFresh(now).clash;
-        if (clash) throw unsent(tr("Not saved yet: the record has changed meanwhile. Check it and save again."));
-        if (edit.sent && EDIT_KEY[edit.kind](edit) === edit.orig) { data = now; msg = tr("It was already saved."); }
+        S.card = now; S.cardSeq = n; takeFresh(now);
+        if (!edit.clash && edit.sent && EDIT_KEY[edit.kind](edit) === edit.orig) { data = now; msg = tr("It was already saved."); }
       }
+      if (edit.clash) throw unsent(tr("Not saved yet: the record has changed meanwhile. Check it and save again."));
     }
     if (!data) {
-      if (edit && edit.opened) edit.sent = loadedCopy(edit, edit.opened);
+      if (edit && edit.opened) edit.sent = Object.fromEntries(Object.keys(edit.opened).map((k) => [k, copyOf(held(edit, k))]));
       sent = true;
-      data = await sendWrite(id, action, typeof payload === "function" ? payload() : payload);
+      data = await sendWrite(id, action, payload);
     }
   } catch (e) { err = e; }
   if (edit) edit.saving = false;
@@ -2527,7 +2543,6 @@ async function act(action, payload, okMsg) {
     const newId = data.client.client_id !== id ? data.client.client_id : null;
     if (newId) S.cardId = newId;
     const fixUrl = () => { if (newId) { try { history.replaceState(history.state, "", baseUrl() + "#" + newId); } catch (e) { } } };
-    if (edit && edit.line) toastStayOff(edit.line);
     if (open()) { if (asking) kitConfirmCancel(); popOverlay("edit", fixUrl); S.edit = null; } else { fixUrl(); takeFresh(data); }
     toast(msg);
     if (early) toastStay(early);
@@ -2535,10 +2550,9 @@ async function act(action, payload, okMsg) {
   }
   renderDrawer();
   if (err && open()) {
-    if (asking || !$("#drawer form.editor")) edit.line = toastStay(notSaved(id, err));
+    if (asking || !$("#drawer form.editor")) S.formLine = { edit, line: toastStay(notSaved(id, err)) };
     if (asking) asking.then((go) => {
       if (go || !open() || !$("#drawer form.editor")) return;
-      toastStayOff(edit.line);
       if (!S.formAt) edit.caret = null;
       renderDrawer();
     });
@@ -2576,41 +2590,45 @@ async function askBoth(edit, action, x) {
 const contactValues = (c) => ({ dnc: !!c.do_not_contact, note: c.contact_note || "", ref: c.referred_by || "" });
 const LOADED = {
   contact: (e, d) => contactValues(d.client),
-  field: (e, d) => (e.field === "phone" ? {} : e.field === "dob" ? { text: isoToDmy(rawValue(d.client, "dob")) } : { value: rawValue(d.client, e.field) }),
+  owner: (e, d) => ({ was: d.client.client_owner }),
+  field: (e, { client: c }) => (e.field === "phone" ? { main: c.phone_confirmed, colibri: colibriPhones(c)[0], marketing: c.phone_marketing, telegram: c.phone_telegram }
+    : e.field === "dob" ? { text: isoToDmy(rawValue(c, "dob")) } : { value: rawValue(c, e.field) }),
 };
+const held = (e, k) => (k === "was" ? e.owner : k === "main" ? (e.source === "value" ? e.value : e[e.source]) : e[k]);
 const sameValue = (k, a, b) => {
-  const key = (v) => (Array.isArray(v) ? chosen(v) : typeof v === "boolean" ? String(v) : k === "wrist" ? typedText(v).replace(",", ".") : typedText(v));
+  const key = (v) => (k === "main" ? (phoneParts(v) || {}).digits : Array.isArray(v) ? chosen(v) : typeof v === "boolean" ? String(v) : k === "wrist" ? typedText(v).replace(",", ".") : typedText(v));
   return key(a) === key(b);
 };
 const copyOf = (v) => (Array.isArray(v) ? v.slice() : v);
-const loadedCopy = (e, keys) => Object.fromEntries(Object.keys(keys).map((k) => [k, copyOf(e[k])]));
 function takeFresh(d) {
-  const e = S.edit, out = { moved: false, clash: false };
-  if (!e || !e.opened || !d) return out;
-  const now = LOADED[e.kind](e, d);
-  for (const k of Object.keys(e.opened)) {
-    if (sameValue(k, e.opened[k], now[k])) continue;
-    out.moved = true;
-    e.under = (e.under || []).filter((x) => x.k !== k);
-    if (sameValue(k, e[k], e.opened[k])) e[k] = copyOf(now[k]);
-    else if (!sameValue(k, e[k], now[k]) && !(e.sent && sameValue(k, e.sent[k], now[k]))) { out.clash = true; e.under.push({ k, v: copyOf(now[k]) }); }
+  const e = S.edit;
+  if (e && recordClosed(d.client) && ["park", "delete", "lookup", "merge"].includes(e.kind)) { kitConfirmCancel(); cancelEdit(); return false; }
+  if (!e || !e.opened) return false;
+  const now = LOADED[e.kind](e, d), moved = Object.keys(now).filter((k) => !sameValue(k, e.opened[k], now[k]));
+  if (!moved.length) return false;
+  e.under = (e.under || []).filter((x) => !moved.includes(x.k));
+  for (const k of moved) {
+    const mine = held(e, k), touched = !sameValue(k, mine, e.opened[k]);
+    if (!touched) e[k] = copyOf(now[k]);
+    if (!touched || !(sameValue(k, mine, now[k]) || (e.sent && sameValue(k, e.sent[k], now[k])))) { e.clash = true; e.basis = ""; e.under.push({ k, v: now[k] }); }
     e.opened[k] = copyOf(now[k]);
   }
-  if (out.moved) {
-    if (e.kind === "field" && e.field === "dob") e.value = dmyToIso(e.text) || "";
-    e.orig = EDIT_KEY[e.kind]({ ...e.first, ...e.opened });
-  }
-  return out;
+  if (e.field === "dob") e.value = dmyToIso(e.text) || "";
+  if (e.field === "phone" && e.source !== "value" && blank(e[e.source])) e.source = "";
+  e.orig = EDIT_KEY[e.kind]({ ...e.first, ...e.opened });
+  return true;
 }
 const UNDER = {
   contact: (e, k, v) => [{ dnc: "Do not contact", note: "Contact note", ref: "Referred by" }[k], k === "dnc" ? tr(v ? "Yes" : "No") : v],
-  field: (e, k, v) => [FIELD_LABEL[e.field], e.field === "gender" ? fmtGender(v) : v],
+  owner: (e, k, v) => ["Owner", who(v)],
+  field: (e, k, v) => [PHONE_SRC[k] || FIELD_LABEL[e.field], e.field === "gender" ? fmtGender(v) : e.field === "phone" ? fmtPhone(v) : v],
 };
 function underNote(e) {
   if (!e || !(e.under || []).length) return null;
   return el("div", { class: "form-under", role: "status" }, e.under.map(({ k, v }) => {
     const [what, value] = UNDER[e.kind](e, k, v), text = blank(value) ? "—" : String(value);
-    return el("p", { text: tr("{what}: changed meanwhile, now “{value}”. Yours replaces it when you save.", { what: tr(what), value: text.length > 300 ? text.slice(0, 300) + "…" : text }) });
+    return el("p", { text: tr("{what}: changed meanwhile, now “{value}”.", { what: sentence(tr(what)), value: text.length > 300 ? text.slice(0, 300) + "…" : text })
+      + (sameValue(k, held(e, k), v) ? "" : " " + tr("Yours replaces it when you save.")) });
   }));
 }
 
@@ -2638,15 +2656,14 @@ function startEdit(edit, then) {
 function startEditNow(edit) {
   if (!S.edit && S.cardId) pushOverlay("edit");
   S.edit = edit; S.formError = null; edit.asked = cardAsk;
-  if (edit.kind === "field" && edit.field === "dob" && edit.text == null) edit.text = isoToDmy(edit.value);
-  if (LOADED[edit.kind]) { edit.first = { ...edit }; edit.opened = loadedCopy(edit, LOADED[edit.kind](edit, S.card)); }
+  if (LOADED[edit.kind]) { Object.assign(edit, LOADED[edit.kind](edit, S.card)); edit.first = { ...edit }; edit.opened = LOADED[edit.kind](edit, S.card); }
   if (EDIT_KEY[edit.kind]) edit.orig = EDIT_KEY[edit.kind](edit);
   const home = edit.kind === "note" && S.cardTab === "overview" ? "overview" : EDIT_TAB[edit.kind];
   if (home && S.cardTab !== home) S.cardTab = home;
   renderDrawer();
   const first = $("#drawer .editor input:not([type=radio]), #drawer .editor textarea, #drawer .editor select, #drawer .editor input[type=radio]");
   if (first) first.focus();
-  if (edit.kind === "note" || edit.kind === "logcontact") refreshCard();
+  edit.reading = refreshCard();
 }
 function cancelEdit() { S.edit = null; S.formError = null; popOverlay("edit"); renderDrawer(); }
 function closeEditAsk() { askThen(() => { if (S.edit) cancelEdit(); }); }
@@ -2871,7 +2888,7 @@ function fieldForm(c, field, flag, meta) {
     if (!e.source || (e.source === "value" && blank(e.value))) { formFail(tr(field === "phone" ? "Choose a value." : "Enter a value."), field === "phone" ? "fe-src" : "fe-other"); return; }
     if (field === "phone" && phoneTypedError(e)) { formFail(phoneTypedError(e), "fe-other"); return; }
     if (!e.basis) { formFail(tr("Say how you know."), "fe-basis"); return; }
-    act("resolve_field", () => ({ field, source: e.source, value: e.source === "value" ? e.value : null, basis: e.basis }), tr("Saved."));
+    act("resolve_field", { field, source: e.source, value: e.source === "value" ? e.value : null, basis: e.basis }, tr("Saved."));
   };
   return el("form", { class: "editor", onsubmit: submit }, [
     el("fieldset", {}, [el("legend", { text: tr(field === "phone" ? "Which number is the main one?" : FIELD_LABEL[field]) }), ...opts]),
@@ -3075,7 +3092,7 @@ function sectionContact(c) {
 }
 function contactForm(c, e) {
   return el("form", { class: "editor", onsubmit: (ev) => { ev.preventDefault();
-    act("set_contact", () => ({ do_not_contact: e.dnc, contact_note: e.note, referred_by: e.ref }), tr("Saved.")); } }, [
+    act("set_contact", { do_not_contact: e.dnc, contact_note: e.note, referred_by: e.ref }, tr("Saved.")); } }, [
     el("label", { class: "opt check" }, [
       el("input", { type: "checkbox", id: "dnc", checked: e.dnc ? true : null, onchange: (ev) => { e.dnc = ev.target.checked; } }),
       el("span", { text: tr("The client has asked not to be contacted") })]),
@@ -3303,6 +3320,7 @@ function renderDrawer() {
   const sheet = d.querySelector(".sheet");
   if (sheet && down) sheet.querySelector(".sheet-body").scrollTop = down;
   if (caret) putCaret(caret);
+  formLineOff(); toastPlace();
   placeError(d);
   if (sheet) { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector("input:not([type=radio]):not([disabled]), textarea, select, input[type=radio], .close"); if (f) f.focus(); } }
   else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("header.kit-head, .top"))) {
@@ -6674,6 +6692,7 @@ function cardFoot(data) {
   const set = () => {
     const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
     document.documentElement.style.setProperty("--kb", kb + "px");
+    toastPlace();
   };
   vv.addEventListener("resize", set); vv.addEventListener("scroll", set);
 })();
@@ -7493,7 +7512,7 @@ UNDER.personal = (e, k, v) => {
   return [{ wrist: "Wrist, cm", neck: "Necklace length", note: "Note", fav: "Favourite brands and collections", dislikes: "Dislikes", text: e.group === "address" ? "Address" : "About the client" }[k], v];
 };
 function startPersonal(group, data) {
-  startEdit({ kind: "personal", group, ...(group === "sizes" ? { other: "" } : {}), ...LOADED.personal({ group }, data) });
+  startEdit({ kind: "personal", group, ...(group === "sizes" ? { other: "" } : {}) });
 }
 function personalFormFor(c) {
   const e = S.edit;
@@ -7523,7 +7542,7 @@ function sizesForm(e) {
     if (rings.some((r) => !Number.isFinite(r) || r < 12 || r > 25 || r * 2 !== Math.round(r * 2))) { formFail(tr("Ring sizes run from 12 to 25, in halves."), ringsAt(e)); return; }
     if (rings.length > 6) { formFail(tr("Choose up to six ring sizes."), ringsAt(e), () => read().rings.length > 6); return; }
     if (wrist !== null && (!Number.isFinite(wrist) || wrist < 12 || wrist > 25)) { formFail(tr("A wrist is 12 to 25 cm."), "ps-wrist"); return; }
-    act("personal_set", () => { const s = read(); return { group: "sizes", values: { ring_sizes: s.rings, wrist_cm: s.wrist, necklace_cm: blank(e.neck) ? null : Number(e.neck), note: e.note } }; }, tr("Saved."));
+    act("personal_set", { group: "sizes", values: { ring_sizes: rings, wrist_cm: wrist, necklace_cm: blank(e.neck) ? null : Number(e.neck), note: e.note } }, tr("Saved."));
   };
   return el("form", { class: "editor p-form", "data-form": "sizes", onsubmit: submit }, [
     el("fieldset", { id: "ps-rings" }, [el("legend", { text: tr("Ring size — tap every size that fits") }),
@@ -7552,7 +7571,7 @@ function prefsForm(c, e) {
     oninput: (ev) => { e.fav = ev.target.value; } });
   const q = c.brand_preference_raw;
   return el("form", { class: "editor p-form", "data-form": "prefs", onsubmit: (ev) => { ev.preventDefault();
-    act("personal_set", () => ({ group: "prefs", values: { metals: e.metals, stones: e.stones, styles: e.styles, fav_brands: e.fav, dislikes: e.dislikes, note: e.note } }), tr("Saved.")); } }, [
+    act("personal_set", { group: "prefs", values: { metals: e.metals, stones: e.stones, styles: e.styles, fav_brands: e.fav, dislikes: e.dislikes, note: e.note } }, tr("Saved.")); } }, [
     group(tr("Metal"), "pp-metal", METALS, e.metals),
     group(tr("Stones"), "pp-stone", STONES, e.stones),
     group(tr("Style"), "pp-style", STYLES, e.styles),
@@ -7571,7 +7590,7 @@ function prefsForm(c, e) {
 function textForm(e) {
   const addr = e.group === "address";
   return el("form", { class: "editor p-form", "data-form": e.group, onsubmit: (ev) => { ev.preventDefault();
-    act("personal_set", () => ({ group: e.group, values: addr ? { address: e.text } : { about: e.text } }), tr("Saved.")); } }, [
+    act("personal_set", { group: e.group, values: addr ? { address: e.text } : { about: e.text } }, tr("Saved.")); } }, [
     el("label", { for: "pt-text", class: "lbl", text: tr(addr ? "Address" : "About the client") }),
     el("textarea", { id: "pt-text", rows: addr ? "3" : "6", maxlength: addr ? "500" : "2000", value: e.text || "",
       placeholder: tr(addr ? "For deliveries, gifts and invitations" : "What the team should know: family, interests, how they like to be served…"),
@@ -8061,7 +8080,7 @@ function sortBy(col) {
   const dir = now.col === col ? (now.dir === "asc" ? "desc" : "asc") : (def ? def[3] : "desc");
   setFilter({ sort: sortKeyFor(col, dir) });
 }
-const FOLDS = [["status", 830], ["abc", 950], ["segment", 1100], ["lifecycle", 1240]].map(([col, w]) => [col, window.matchMedia("(max-width: " + w + "px)")]);
+const FOLDS = [["status", 830], ["abc", 950], ["segment", 1100], ["lifecycle", 1240]].map(([col, w]) => [col, window.matchMedia("(max-width: " + w + "px), (orientation: portrait) and (pointer: coarse)")]);
 for (const [, mq] of FOLDS) mq.addEventListener("change", () => refreshSelects());
 function sortOptions() {
   const list = SORTS.map(([v, t]) => [v, tr(t)]);

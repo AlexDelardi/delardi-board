@@ -380,7 +380,7 @@ UNDER.personal = (e, k, v) => {
   return [{ wrist: "Wrist, cm", neck: "Necklace length", note: "Note", fav: "Favourite brands and collections", dislikes: "Dislikes", text: e.group === "address" ? "Address" : "About the client" }[k], v];
 };
 function startPersonal(group, data) {
-  startEdit({ kind: "personal", group, ...(group === "sizes" ? { other: "" } : {}), ...LOADED.personal({ group }, data) });
+  startEdit({ kind: "personal", group, ...(group === "sizes" ? { other: "" } : {}) });
 }
 function personalFormFor(c) {
   const e = S.edit;
@@ -412,7 +412,7 @@ function sizesForm(e) {
     if (rings.some((r) => !Number.isFinite(r) || r < 12 || r > 25 || r * 2 !== Math.round(r * 2))) { formFail(tr("Ring sizes run from 12 to 25, in halves."), ringsAt(e)); return; }
     if (rings.length > 6) { formFail(tr("Choose up to six ring sizes."), ringsAt(e), () => read().rings.length > 6); return; }
     if (wrist !== null && (!Number.isFinite(wrist) || wrist < 12 || wrist > 25)) { formFail(tr("A wrist is 12 to 25 cm."), "ps-wrist"); return; }
-    act("personal_set", () => { const s = read(); return { group: "sizes", values: { ring_sizes: s.rings, wrist_cm: s.wrist, necklace_cm: blank(e.neck) ? null : Number(e.neck), note: e.note } }; }, tr("Saved."));
+    act("personal_set", { group: "sizes", values: { ring_sizes: rings, wrist_cm: wrist, necklace_cm: blank(e.neck) ? null : Number(e.neck), note: e.note } }, tr("Saved."));
   };
   return el("form", { class: "editor p-form", "data-form": "sizes", onsubmit: submit }, [
     el("fieldset", { id: "ps-rings" }, [el("legend", { text: tr("Ring size — tap every size that fits") }),
@@ -441,7 +441,7 @@ function prefsForm(c, e) {
     oninput: (ev) => { e.fav = ev.target.value; } });
   const q = c.brand_preference_raw;
   return el("form", { class: "editor p-form", "data-form": "prefs", onsubmit: (ev) => { ev.preventDefault();
-    act("personal_set", () => ({ group: "prefs", values: { metals: e.metals, stones: e.stones, styles: e.styles, fav_brands: e.fav, dislikes: e.dislikes, note: e.note } }), tr("Saved.")); } }, [
+    act("personal_set", { group: "prefs", values: { metals: e.metals, stones: e.stones, styles: e.styles, fav_brands: e.fav, dislikes: e.dislikes, note: e.note } }, tr("Saved.")); } }, [
     group(tr("Metal"), "pp-metal", METALS, e.metals),
     group(tr("Stones"), "pp-stone", STONES, e.stones),
     group(tr("Style"), "pp-style", STYLES, e.styles),
@@ -460,7 +460,7 @@ function prefsForm(c, e) {
 function textForm(e) {
   const addr = e.group === "address";
   return el("form", { class: "editor p-form", "data-form": e.group, onsubmit: (ev) => { ev.preventDefault();
-    act("personal_set", () => ({ group: e.group, values: addr ? { address: e.text } : { about: e.text } }), tr("Saved.")); } }, [
+    act("personal_set", { group: e.group, values: addr ? { address: e.text } : { about: e.text } }, tr("Saved.")); } }, [
     el("label", { for: "pt-text", class: "lbl", text: tr(addr ? "Address" : "About the client") }),
     el("textarea", { id: "pt-text", rows: addr ? "3" : "6", maxlength: addr ? "500" : "2000", value: e.text || "",
       placeholder: tr(addr ? "For deliveries, gifts and invitations" : "What the team should know: family, interests, how they like to be served…"),

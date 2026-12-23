@@ -85,8 +85,8 @@ function sortBy(col) {
   setFilter({ sort: sortKeyFor(col, dir) });
 }
 // A column folded away has no heading to sort by: the list offers what it would, both ways. The widths are the styles'
-// (template.html, table.clients .fo); a phone's list has no headings at all.
-const FOLDS = [["status", 830], ["abc", 950], ["segment", 1100], ["lifecycle", 1240]].map(([col, w]) => [col, window.matchMedia("(max-width: " + w + "px)")]);
+// (template.html, table.clients .fo); the cards of a phone and of an iPad held upright have no headings at all.
+const FOLDS = [["status", 830], ["abc", 950], ["segment", 1100], ["lifecycle", 1240]].map(([col, w]) => [col, window.matchMedia("(max-width: " + w + "px), (orientation: portrait) and (pointer: coarse)")]);
 for (const [, mq] of FOLDS) mq.addEventListener("change", () => refreshSelects());
 function sortOptions() {
   const list = SORTS.map(([v, t]) => [v, tr(t)]);

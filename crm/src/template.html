@@ -823,8 +823,9 @@ table.clients tbody tr.sel { background: var(--surface-2); box-shadow: inset 3px
 /* above the client page's bar (#app, 40) and tabs (30), below the nav (74), the add form (90) and the kit's dialogs (115) */
 .sheet-scrim { position: fixed; inset: 0; background: rgba(0,8,24,.45); z-index: 72; }
 .sheet {
-  position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: 73;
-  max-height: calc(100% - 56px - var(--kb, 0px)); display: flex; flex-direction: column;
+  --foot: max(var(--kb, 0px), var(--stay, 0px));     /* above a phone's keyboard and the lines that stay (toastPlace) */
+  position: fixed; left: 0; right: 0; bottom: var(--foot); z-index: 73;
+  max-height: calc(100% - 56px - var(--foot)); display: flex; flex-direction: column;
   background: var(--surface); border-radius: 0; box-shadow: none; border-top: 1px solid var(--mist);
   padding-bottom: env(safe-area-inset-bottom); animation: sheet-in .18s ease-out;
 }
@@ -889,7 +890,11 @@ table.plays.folded td.when div + div::before { content: " · "; }
   table.heatgrid thead th:first-child { visibility: hidden; }   /* the A / B / C chips say it */
 }
 /* on a phone a message rises above the card's pinned foot */
-@media (max-width: 720px) { body:has(#drawer.open) .toast { bottom: calc(80px + var(--kb, 0px) + env(safe-area-inset-bottom)); } }
+@media (max-width: 720px) {
+  body:has(#drawer.open) .toast { bottom: calc(80px + var(--kb, 0px) + env(safe-area-inset-bottom)); }
+  /* a form stands above the lines that stay: never over the field being typed in */
+  body:has(#drawer .sheet) #toast-stay { bottom: calc(var(--kb, 0px) + env(safe-area-inset-bottom)); max-height: 84px; }
+}
 
 /* -------------------------------------------------------------- responsive */
 @media (max-width: 1180px) {
@@ -1104,7 +1109,7 @@ th.sorted .th-sort .arr { opacity: 1; }
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .add-dup .linkish { font-size: 13px; }
 @media (max-width: 720px) {
-  .addwrap { padding: 0; align-items: flex-end; }
+  .addwrap { padding: 0; align-items: flex-end; bottom: var(--stay, 0px); }
   .addbox { width: 100%; max-height: 100vh; height: 100%; border-radius: 0; border: 0; }
   .find .btn.add-client { min-width: 44px; padding: 0 12px; font-size: 20px; line-height: 1; }
 }

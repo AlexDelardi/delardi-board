@@ -105,6 +105,7 @@ function cardFoot(data) {
   const set = () => {
     const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
     document.documentElement.style.setProperty("--kb", kb + "px");
+    toastPlace();
   };
   vv.addEventListener("resize", set); vv.addEventListener("scroll", set);
 })();

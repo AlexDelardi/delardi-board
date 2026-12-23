@@ -716,7 +716,11 @@ module.exports = async (run, browser) => {
       } else {
         await page.fill(two, v2); await page.click(SAVE); await calm(page);
         check(P + "it waits for the earlier one", count(calls, "personal_set") === 1 && (await at(page)).busy, String(count(calls, "personal_set")));
-        g.open();
+        g.open(); await idle(page); await calm(page);
+        // the earlier value was not on screen when Save was pressed: it is shown first (A6)
+        check(P + "the earlier value is shown before anything is sent", count(calls, "personal_set") === 1 && (await page.inputValue(one)) === v1 && (await page.inputValue(two)) === v2
+          && norm(await page.textContent("#drawer .form-err")) === "Not saved yet: the record has changed meanwhile. Check it and save again.", String(count(calls, "personal_set")));
+        await page.click(SAVE);
       }
       await idle(page); await calm(page);
       check(P + "both are on the record", same(now(), [v1, v2]) && !(await at(page)).edit, JSON.stringify(now()));
@@ -804,7 +808,7 @@ module.exports = async (run, browser) => {
       await cardTab(page, "cleanup"); await page.click(`#drawer button[data-field="${field}"]`); await page.check('input[name="fe-basis"][value="client"]');
       mock.handle({ action: "resolve_field", id, field, source: "value", value, basis: "client", token: theirs }); await page.evaluate(() => quietRefresh()); await calm(page);
       const s = await page.evaluate(() => ({ v: document.querySelector("#fe-other").value, b: document.querySelector('input[name="fe-basis"][value="client"]').checked, e: S.edit.value }));
-      check(P + field + ": the untouched value is the new one", s.v === shown && s.b && s.e === value, JSON.stringify(s));
+      check(P + field + ": the untouched value is the new one, how it is known is to be said again", s.v === shown && !s.b && s.e === value, JSON.stringify(s));
       await page.click("#drawer form.editor .btn.subtle"); await page.waitForFunction(() => !S.edit && !S.popping);
     }
     Object.assign(mock.record(id), { name_confirmed: was.name_confirmed, dob_confirmed: was.dob_confirmed, name_flag: was.name_flag, dob_flag: was.dob_flag });
@@ -1016,8 +1020,8 @@ module.exports = async (run, browser) => {
     const { ctx, page, calls } = await open(browser);
     await go(page, A); await page.click("#drawer .ov-more-btn"); await page.click("#drawer .inline-btn"); await calm(page);
     const pick = await page.$$eval("#owner-new option", (o) => o.map((x) => x.value).filter(Boolean)), other = pick.find((x) => x !== rec.client_owner), mine = pick.find((x) => x !== other);
-    await page.selectOption("#owner-new", mine); rec.client_owner = "Shared (store)"; await page.evaluate(() => quietRefresh()); await calm(page);
-    check(P + "said in the form", (await underText(page)) === "Owner: changed meanwhile, now “Shared (store)”. Yours replaces it when you save.", await underText(page));
+    await page.selectOption("#owner-new", mine); rec.client_owner = other; await page.evaluate(() => quietRefresh()); await calm(page);
+    check(P + "said in the form", (await underText(page)) === "Owner: changed meanwhile, now “" + (await page.evaluate((o) => who(o), other)) + "”. Yours replaces it when you save.", await underText(page));
     await page.click(SAVE); await idle(page); await calm(page);
     check(P + "and Save sends the one chosen", (pay(calls, "assign_owner").pop() || {}).owner === mine && !(await at(page)).edit, JSON.stringify(pay(calls, "assign_owner")));
     await ctx.close();
