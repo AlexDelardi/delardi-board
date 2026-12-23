@@ -59,9 +59,9 @@ function renderAdmin(main) {
   if (!S.rights.manage) { main.append(el("div", { class: "notice", text: tr("Your account cannot manage the till.") })); return; }
   const live = S.mode === "live";
   const goLive = S.ref && S.ref.go_live_date;
-  main.append(el("section", { class: "sheet", id: "screen-admin" },
-    el("div", { class: "sheet-head" }, el("h1", { text: tr("Admin") })),
-    el("div", { class: "admin-body" },
+  main.append(screenBox("screen-admin", false,
+    el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Admin") })),
+    frame(null, null,
       el("div", { class: "admin-sec" },
         el("h2", { class: "h2", text: tr("Till mode") }),
         el("div", { class: "seg", role: "group", "aria-label": tr("Till mode") },

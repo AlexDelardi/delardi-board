@@ -17,6 +17,10 @@ module.exports = async (run, browser) => {
       { brand_raw: "Invented Maison", item_name: "Unbrokenpiecenamewithoutasinglespaceinthemiddleofit", net: 24600000 });
     add(3, { client_name: "Zz Invented Buyer With A Rather Long Family Name", ticket: { ticket_no: "C-104902", source: "colibri", colibri_no: null, colibri_check: null } },
       { kind: "refund", brand_raw: "Pomellato", item_name: "Nudo Ring", net: 24600000 });
+    // 120-character names, a Colibri number of 40 characters as the main one and as the other one
+    const n120 = (s) => s.repeat(20).slice(0, 120), no40 = "C-" + "1049010000".repeat(4).slice(0, 38);
+    add(4, { client_name: n120("Zz Вымышленная Длиннофамильная "), ticket: { ticket_no: "D-000104", colibri_no: no40, colibri_check: "differs" } }, { brand_raw: "", item_name: n120("Grand Heritage Calendar "), net: 1245600000 });
+    add(5, { client_name: n120("ZzНеразрывноеИмя"), ticket: { ticket_no: "D-000105", colibri_no: no40, display_no: no40, colibri_check: null } }, { kind: "refund", brand_raw: "", item_name: n120("Unbrokenname"), net: 1245600000 });
   };
   // What is wrong with the list as drawn now: cells whose text is not whole inside their own cell and the box.
   const tkFaults = (page) => page.evaluate(() => {
@@ -29,7 +33,7 @@ module.exports = async (run, browser) => {
       const t = r.getBoundingClientRect(), d = c.getBoundingClientRect(), name = c.className.replace(/tk-h |money| r\b/g, "").trim();
       if (!t.width) { out.push(`${w}: ${c.tagName} ${name} is empty`); continue; }
       if (t.right > Math.min(b.right, d.right) + 1 || t.left < Math.max(b.left, d.left) - 1) out.push(`${w}: ${c.tagName} ${name} "${c.textContent.slice(0, 20)}" is cut`);
-      if (/tk-net/.test(name) && c.tagName === "TD" && r.getClientRects().length > 1) out.push(`${w}: the net is on two lines`);
+      if (/tk-net/.test(name) && c.tagName === "TD" && c.firstElementChild.getClientRects().length > 1) out.push(`${w}: the net is on two lines`);
     }
     return [...new Set(out)];
   });
@@ -47,11 +51,17 @@ module.exports = async (run, browser) => {
     check("tickets: the count and total line", /4 tickets/.test(sum) && /69 500 000/.test(sum), sum);
     const refund = norm(await page.textContent("#screen-tickets tr.tk-row:has(.tk-no:text-is('C-104230')) .tk-net"));
     check("tickets: a refund shows negative", refund === "-9 800 000", refund);
-    check("tickets: table with a filled mist header and tags", await page.evaluate(() => {
-      const t = document.querySelector("#screen-tickets table.tbl");
-      const th = t && t.querySelector("thead th");
-      const sold = t && t.querySelector("tr.tk-row .tag.act");
-      return !!th && getComputedStyle(th).backgroundColor === "rgb(211, 220, 233)" && !!sold && /posted/i.test(sold.textContent);
+    // the number is a 44 px target; the row's own heading; and it keeps the keyboard focus when the list is drawn again
+    const nums = await page.$$eval("#tk-list a.tk-no", (ns) => ns.map((n) => { const b = n.getBoundingClientRect(); return b.width >= 44 && b.height >= 44 && n.closest("th").getAttribute("scope") === "row"; }));
+    check("tickets: each number is a target of 44 px and heads its row", nums.length === 4 && nums.every(Boolean), nums.join());
+    await page.focus("#tk-list a.tk-no >> nth=1");
+    const focusOf = () => page.evaluate(() => document.activeElement.textContent);
+    const f1 = await focusOf(); await page.evaluate(() => loadTickets()); await page.waitForFunction(() => !S.tk.busy);
+    check("tickets: the list drawn again keeps the focus on the same ticket", f1 === (await focusOf()) && /^[CD]-/.test(f1), f1 + " / " + (await focusOf()));
+    check("tickets: table with a filled mist header; Posted is plain text, a difference from Colibri is a tag", await page.evaluate(() => {
+      const t = document.querySelector("#screen-tickets table.tbl"), th = t && t.querySelector("thead th");
+      const rows = [...t.querySelectorAll("tr.tk-row")].map((r) => [r.querySelector(".tk-st").textContent.trim(), [...r.querySelectorAll(".tag")].map((x) => x.textContent).join()].join("|"));
+      return !!th && getComputedStyle(th).backgroundColor === "rgb(211, 220, 233)" && rows.filter((x) => x === "Posted|").length === 3 && rows.includes("PostedDiffers from Colibri|Differs from Colibri");
     }));
     const d0 = norm(await page.textContent("#screen-tickets tr.tk-row >> nth=0 >> .tk-date"));
     check("tickets: dates read like 15 Nov 2026 14:05", /^\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d\d:\d\d$/.test(d0) && !/\d\.\d\d\.\d{4}/.test(d0), d0);
@@ -144,7 +154,7 @@ module.exports = async (run, browser) => {
     await page.waitForSelector("#screen-tickets tr.tk-row");
     const vr = await page.evaluate(() => {
       const r = [...document.querySelectorAll("#screen-tickets tr.tk-row")].find((x) => /D-000001/.test(x.textContent));
-      const amt = r.querySelector(".tk-net"), cs = getComputedStyle(amt);
+      const amt = r.querySelector(".tk-net .money"), cs = getComputedStyle(amt);
       return { tag: !!r.querySelector(".tag.alert"), line: cs.textDecorationLine, colour: cs.color };
     });
     check("tickets: a voided ticket has a Void tag and its amount struck through", vr.tag && vr.line === "line-through" && vr.colour === "rgb(91, 100, 120)", JSON.stringify(vr));
@@ -262,35 +272,85 @@ module.exports = async (run, browser) => {
       const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live" });
       longTickets();
       await page.evaluate((l) => { setLang(l); location.hash = "#/tickets"; }, lang);
-      await page.waitForFunction(() => document.querySelectorAll("#tk-list tr.tk-row").length === 7);
+      await page.waitForFunction(() => document.querySelectorAll("#tk-list tr.tk-row").length === 9);
       const nets = (await page.$$eval("#tk-list td.tk-net", (ns) => ns.map((n) => n.textContent))).map(norm);
-      check(`tickets fit ${lang}: the refund and the large sale are listed`, nets.includes("-24 600 000") && nets.includes("1 245 600 000"), nets.join());
-      const bad = [];
-      for (let w = 901; w < 1875; w += 25) {
-        await page.setViewportSize({ width: Math.min(w, 1850), height: 800 });
-        const heads = await page.$$eval("#tk-list thead th", (ns) => ns.filter((n) => n.offsetParent !== null).length);
-        if (heads !== 8) bad.push(`${w}: ${heads} columns`);
-        bad.push(...await tkFaults(page));
-      }
-      check(`tickets fit ${lang}: 901 to 1850 px: eight columns, each text whole, no sideways scroll`, bad.length === 0, bad.slice(0, 6).join(" | ") + " (" + bad.length + ")");
-      // up to 900 px the rows are folded as before: no head, the net at the right of the number, on one line
-      const folded = [];
-      for (const w of [360, 390, 599, 600, 768, 900]) {
+      check(`tickets fit ${lang}: the refund and the large sale are listed`, nets.includes("-24 600 000") && nets.includes("1 245 600 000") && nets.includes("-1 245 600 000"), nets.join());
+      // The list folds by the room in its frame (900 px), not by the window: at every width each text is whole in its cell,
+      // the net on one line, nothing scrolls sideways; as a table eight columns, folded no head, a label over every value,
+      // and the net at the right of the number.
+      const bad = [], seen = new Set();
+      for (const w of [360, 390, 599, 600, 719, 720, 721, 768, 810, 899, 900, 901, 989, 990, 991, 992, 993, 1000, 1024, 1080, 1100, 1191, 1192, 1193, 1194, 1280, 1366, 1500, 1700, 1850]) {
         await page.setViewportSize({ width: w, height: 800 });
-        folded.push(...await page.evaluate(() => { const out = [], w = innerWidth;
-          if (document.querySelector("#tk-list thead").offsetParent !== null) out.push(w + ": a table head");
-          if (document.documentElement.scrollWidth > w + 1 || document.querySelector(".tk-scroll").scrollWidth > document.querySelector(".tk-scroll").clientWidth) out.push(w + ": sideways scroll");
-          for (const r of document.querySelectorAll("#tk-list tr.tk-row")) {
+        const f = await page.evaluate(() => {
+          const t = document.querySelector("#tk-list"), fr = t.closest(".frame"), cs = getComputedStyle(fr), out = [], w = innerWidth;
+          const room = fr.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), heads = [...t.querySelectorAll("thead th")].filter((n) => n.offsetParent !== null).length;
+          if (heads !== (room > 900 ? 8 : 0)) out.push(`${w}: ${heads} columns in ${room} px`);
+          if (!heads) for (const r of t.querySelectorAll("tr.tk-row")) {
             const n = r.querySelector(".tk-net").getBoundingClientRect(), no = r.querySelector(".tk-numcell").getBoundingClientRect();
-            if (n.right > w || n.left < no.left || Math.abs(n.top - no.top) > 12) out.push(w + ": the net is not at the right of the number");
+            if (n.left < no.right || Math.abs(n.top - no.top) > 1) out.push(w + ": the net is not at the right of the number");
+            if ([...r.querySelectorAll("td")].some((c) => !/\S/.test(getComputedStyle(c, "::before").content.replace(/["']/g, "")))) out.push(w + ": a value without its label");
           }
-          return out; }));
+          if ([...t.querySelectorAll("a.tk-no")].some((a) => a.getBoundingClientRect().height < 44)) out.push(w + ": a ticket number under 44 px");
+          if ([...t.querySelectorAll("a.tk-no")].some((a) => /^[CD]-\d{6}$/.test(a.textContent) && ((x) => { x.selectNodeContents(a); return x.getClientRects().length > 1; })(document.createRange()))) out.push(w + ": an ordinary number on two lines");
+          return { out, heads };
+        });
+        seen.add(f.heads);
+        bad.push(...f.out, ...await tkFaults(page));
       }
-      check(`tickets fit ${lang}: up to 900 px folded, the net beside the number`, folded.length === 0, folded.slice(0, 6).join(" | "));
+      check(`tickets fit ${lang}: 360 to 1850 px: a table from 901 px of room, folded under it; each text whole, no sideways scroll`, bad.length === 0 && seen.has(0) && seen.has(8), bad.slice(0, 6).join(" | ") + " (" + bad.length + ")");
       check(`tickets fit ${lang}: no script errors`, errors.length === 0, errors.join(" | "));
       await ctx.close();
     });
   }
+
+  // wave 6, slice 6.4, part B: one ticket in two frames; Void quiet until the last button; what a printed page holds
+  await run("one ticket in two frames", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/ticket/30000000-0000-4000-8000-000000000003" });
+    await page.waitForSelector("#screen-ticket .tl-row");
+    const boxes = () => page.evaluate(() => [...document.querySelectorAll(".tk-two > .frame")].map((n) => { const r = n.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), b: Math.round(r.bottom) }; }));
+    const at = {};
+    for (const w of [360, 899, 900, 1024, 1850]) { await page.setViewportSize({ width: w, height: 800 }); at[w] = await boxes(); check(`one ticket ${w}: no sideways scroll`, await noHScroll(page)); }
+    const side = ([a, b]) => a.t === b.t && b.l === a.l + a.w + 16 && a.w > b.w, under = ([a, b]) => a.l === b.l && b.t === a.b + 16;
+    check("one ticket: two frames side by side from 900 px, one under the other below", [900, 1024, 1850].every((w) => side(at[w])) && [360, 899].every((w) => under(at[w])), JSON.stringify(at));
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const red = () => page.$$eval("#screen-ticket .btn", (ns) => ns.filter((n) => n.classList.contains("danger") || getComputedStyle(n).color === "rgb(140, 47, 47)").length);
+    check("one ticket: Void is a secondary button, nothing red on the page", (await red()) === 0 && (await page.$eval("#void", (n) => n.className)) === "btn");
+    await page.focus("#show-receipt"); await page.keyboard.press("Enter"); await page.waitForSelector("#screen-ticket .receipt");
+    check("one ticket: the receipt opens under the frames, the focus stays on its button", (await page.evaluate(() => document.activeElement.id)) === "show-receipt");
+    const paper = () => page.evaluate(() => ["screen-head", "tk-two", "tk-receipt", "tk-actions"].filter((c) => { const n = document.querySelector("#screen-ticket ." + c); return n && n.getClientRects().length; }).join());
+    await page.emulateMedia({ media: "print" });
+    const p1 = await paper();
+    await page.emulateMedia({ media: "screen" }); await page.click("#show-receipt"); await page.emulateMedia({ media: "print" });
+    const p2 = await paper();
+    check("one ticket: on paper the receipt alone when it is shown, else the ticket", p1 === "tk-receipt" && p2 === "screen-head,tk-two", p1 + " / " + p2);
+    await page.emulateMedia({ media: "screen" });
+    await page.click("#void"); await page.click("#void-go");
+    const er = await page.$eval("#void-reason", (n) => [n.getAttribute("aria-invalid"), (document.getElementById(n.getAttribute("aria-describedby")) || {}).textContent, document.activeElement === n]);
+    check("one ticket: no reason: the error belongs to the field, which has the focus", er.join("|") === "true|Write the reason for the void.|true" && (await red()) === 0, er.join("|"));
+    await page.type("#void-reason", "Zz");
+    check("one ticket: typing takes the error away", !(await page.$("#void-err")) && (await page.getAttribute("#void-reason", "aria-invalid")) === null);
+    await page.click("#void-cancel");
+    check("one ticket: Cancel gives the focus back to Void", (await page.evaluate(() => document.activeElement.id)) === "void");
+    await page.evaluate(() => { location.hash = "#/tickets"; }); await page.waitForSelector("#tk-list .tk-row");
+    await page.emulateMedia({ media: "print" });
+    const list = await page.evaluate(() => [".tk-asked", ".tk-filters", "#tk-list"].map((s) => document.querySelector(s).getClientRects().length > 0).join());
+    check("tickets on paper: the list and its period in words, without the fields", list === "true,false,true" && /^\d+ \w+ \d{4} – \d+ \w+ \d{4}$/.test(await page.textContent(".tk-asked")), list + " " + await page.textContent(".tk-asked"));
+    check("one ticket: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("comparison on a phone", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { mode: "live", touch: true });
+    await postTap(page, "abort");
+    await readyToPost(page); await page.click("#post"); await unknownNow(page); await runCheckUI(page);
+    await page.evaluate(() => { location.hash = "#/ticket/30000000-0000-4000-8000-000000000003"; });
+    await page.waitForSelector("#compare"); await page.click("#compare"); await page.waitForSelector("#oc-compare");
+    const c = await page.evaluate(() => { const t = document.querySelector(".oc-cmp"), td = t.querySelector("tbody td"); return { head: t.tHead.getClientRects().length, w: td.getBoundingClientRect().width, label: getComputedStyle(td, "::before").content, red: t.querySelectorAll("tr.diff .tag.alert").length }; });
+    check("comparison 390: each point is a block, the values wide enough to read, with their headings", c.head === 0 && c.w > 120 && c.label === '"This sale"' && c.red > 0, JSON.stringify(c));
+    check("comparison 390: no sideways scroll", await noHScroll(page));
+    check("comparison 390: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
 
   // F4: the verb on the button, the state on the ticket
   await run("void in Russian", async () => {

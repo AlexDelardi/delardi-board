@@ -54,6 +54,7 @@ Object.assign(RU, {
   "Voided by": "Аннулировал(а)",
   "Refund": "Возврат",
   "Payments": "Оплата",
+  "About the ticket": "О чеке",
   "Receipt": "Чек",
   "Hide the receipt": "Скрыть чек",
   "Why is this sale being voided?": "Почему продажа аннулируется?",
@@ -78,12 +79,15 @@ const ours = (t) => t.source === "delardi" || t.source === "training";
 const tkToday = (back) => new Date(Date.now() + 5 * 3600e3 - (back || 0) * 86400e3).toISOString().slice(0, 10);   // Tashkent
 
 /* -------------------------------------------------------------------- list */
+kitFold("tk-list", 900);           // up to 900 px of room each ticket is a block (ui/fold.js); its places are in css/tickets.css
 S.tk = null;
+// A ticket number of the usual length stays on one line; a longer one (a Colibri number may have 40 characters) may break.
+const shortNo = (no) => (String(no || "").length <= 14 ? " short" : " long");
 // A till sale has two numbers once it carries its Colibri receipt's: the one it goes by, and this, the other one.
 function otherNo(r) {
   if (!r.colibri_no) return null;
   const text = shownNo(r) === r.colibri_no ? tr("Till {n}", { n: r.ticket_no }) : tr("Colibri {n}", { n: r.colibri_no });
-  return el("span", { class: "tk-no2 small", text });
+  return el("span", { class: "tk-no2 small" + shortNo(shownNo(r) === r.colibri_no ? r.ticket_no : r.colibri_no), text });
 }
 function tkState() {
   if (!S.tk) S.tk = { f: { q: "", from: tkToday(29), to: tkToday(0), seller: "", source: "", status: "" }, page: 1, data: null, err: null, seq: 0 };
@@ -132,10 +136,10 @@ function renderTickets(main) {
     onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); clearTimeout(tkTimer); tkSet({ q: ev.target.value }); } } });
   const date = (id, label, key) => el("label", { class: "tk-date-f" }, el("span", { text: tr(label) }),
     el("input", { type: "date", id, value: f[key], onchange: (ev) => tkSet({ [key]: ev.target.value }) }));
-  main.append(el("section", { class: "sheet wide", id: "screen-tickets" },
-    el("div", { class: "sheet-head" }, el("h1", { text: tr("Tickets") })),
+  main.append(screenBox("screen-tickets", true,
+    el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Tickets") })),
     checkBand(),                                   // U1-1: the sale with unknown status being checked, and Back to it
-    el("div", { class: "tk-filters" },
+    frame(null, { class: "tk-frame" }, el("div", { class: "tk-filters" },
       el("div", { class: "tk-q" }, q),
       date("tk-from", "From", "from"), date("tk-to", "To", "to"),
       sel("tk-seller", tr("Seller"), f.seller, [opt("", tr("All sellers"), f.seller), ...((S.ref && S.ref.sellers) || []).map((x) => opt(x, x, f.seller))], "seller"),
@@ -143,56 +147,63 @@ function renderTickets(main) {
         S.mode === "training" ? opt("training", tr("Test sales (training)")) : null].filter(Boolean), "source"),
       sel("tk-status", tr("Status"), f.status, [opt("", tr("Any status")), opt("posted", tr("Posted")), opt("void", tr("Void"))], "status")),
     f.source === "training" ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
-    el("div", { id: "tk-body" })));
+    el("div", { id: "tk-body" }))));
   renderTkList();
   loadTickets();
 }
-// Status tag: void alert, a test sale card-filled, otherwise navy (the till's "Posted" is the mockup's "Sold").
-function tkStatus(status, source) {
-  if (status === "void") return el("span", { class: "tag alert", text: tr("VOIDED") });
-  if (source === "training") return el("span", { class: "tag info", text: tr("Training") });
-  return el("span", { class: "tag act", text: tr("Posted") });
+// The state of a ticket (its row, or the ticket itself): a tag only for what stands out (void, a test sale, a difference
+// from Colibri); "Posted" is plain text.
+function tkStatus(t) {
+  return [t.status === "void" ? el("span", { class: "tag alert", text: tr("VOIDED") })
+    : t.source === "training" ? el("span", { class: "tag info", text: tr("Training") }) : el("span", { class: "tk-posted", text: tr("Posted") }),
+    t.colibri_check === "differs" ? el("span", { class: "tag alert tk-diff", text: tr("Differs from Colibri") }) : null].filter(Boolean);
 }
 // Colibri tickets carry a date only (stored as midnight UTC), so their "time" would be a fake 05:00.
 const tkWhen = (iso, source) => source === "colibri" ? fmtDate(iso) : fmtDate(iso) + " " + fmtTime(iso);
+// Drawn again after every answer: the button or the ticket that had the keyboard focus gets it back.
 function renderTkList() {
   const box = $("#tk-body");
-  if (!box || !S.tk) return;
-  const tk = S.tk, d = tk.data;
-  box.innerHTML = "";
-  if (tk.err) { box.append(el("p", { class: "form-err tk-pad", role: "alert", text: tk.err })); return; }
-  if (!d) { box.append(el("p", { class: "loading", text: tr("Loading tickets…") })); return; }
+  if (box && S.tk) drawInside(box, () => box.replaceChildren(...tkListParts(S.tk)));
+}
+function tkListParts(tk) {
+  const d = tk.data;
+  if (tk.err) return [el("p", { class: "form-err tk-pad", role: "alert", text: tk.err })];
+  if (!d) return [el("p", { class: "loading", text: tr("Loading tickets…") })];
   const pages = Math.max(1, Math.ceil(d.count / (d.page_size || 50)));
   const sumParts = [el("b", { text: pl(d.count, "ticket") })];
   if (d.void_count) sumParts.push(" · ", el("span", { text: tr("{n} void", { n: d.void_count }) }));
   sumParts.push(" · ", el("span", { class: "money", text: tr("net {x} so'm", { x: fmtUZS(d.net_total) }) }));
   if (tk.busy) sumParts.push(" · ", el("span", { class: "small", text: tr("Searching…") }));
-  box.append(el("div", { class: "tk-sum", id: "tk-sum", "aria-live": "polite" }, ...sumParts));
-  if (!d.rows.length) { box.append(el("p", { class: "small tk-pad", text: tr("No ticket matches.") })); return; }
+  // what was asked for, in words: on paper only, where the fields are not printed
+  const f = tk.f, asked = [(f.from ? fmtDate(f.from) : "…") + " – " + (f.to ? fmtDate(f.to) : "…"), blank(f.q) ? null : "«" + f.q.trim() + "»", f.seller,
+    f.source ? tr(f.source === "training" ? "Test sales (training)" : SOURCE_LABEL[f.source]) : null, f.status ? tr(f.status === "void" ? "Void" : "Posted") : null];
+  const out = [el("p", { class: "tk-asked", text: asked.filter((x) => !blank(x)).join(" · ") }), el("div", { class: "tk-sum", id: "tk-sum", "aria-live": "polite" }, ...sumParts)];
+  if (!d.rows.length) return out.concat(el("p", { class: "h2 tk-pad", text: tr("No ticket matches.") }));
   const cols = [["Ticket", "tk-numcell"], ["Date", "tk-date"], ["Items", "tk-items"], ["Client", "tk-client"], ["Seller", "tk-seller"],
     ["Source", "tk-src"], ["Status", "tk-st"], ["Net", "tk-net r"]];
-  box.append(el("div", { class: "tk-scroll" }, el("table", { class: "tbl tk-list", id: "tk-list", "aria-label": tr("Tickets") },
+  const td = (i, ...kids) => el("td", { class: cols[i][1], "data-label": tr(cols[i][0]) }, kids);
+  out.push(el("div", { class: "tk-scroll" }, el("table", { class: "tbl tk-list", id: "tk-list", "aria-label": tr("Tickets") },
     el("thead", {}, el("tr", {}, cols.map(([h, c]) => el("th", { scope: "col", class: "tk-h " + c, text: tr(h) })))),
     el("tbody", {}, d.rows.map((r) => {
       const href = "#/ticket/" + encodeURIComponent(r.ticket_id);
       return el("tr", { class: "tk-row" + (r.status === "void" ? " is-void" : ""), onclick: (ev) => { if (!ev.target.closest("a")) location.hash = href; } },
-        el("td", { class: "tk-numcell" }, el("a", { class: "tk-no", href, text: shownNo(r) }), otherNo(r),
-          r.colibri_check === "differs" ? el("span", { class: "tag alert tk-diff", text: tr("Differs from Colibri") }) : null),
-        el("td", { class: "tk-date" }, el("span", { text: fmtDate(r.sold_at) }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
-        el("td", { class: "tk-items", text: r.items || "—" }),
-        el("td", { class: "tk-client", text: r.client_name || (r.walk_in ? walkInText() : r.client_id || "—") }),
-        el("td", { class: "tk-seller", text: r.seller || "—" }),
-        el("td", { class: "tk-src", text: tr(SOURCE_LABEL[r.source] || r.source) }),
-        el("td", { class: "tk-st" }, tkStatus(r.status, r.source)),
-        el("td", { class: "tk-net r money", text: fmtUZS(r.net) }));
+        el("th", { scope: "row", class: "tk-numcell" }, el("a", { class: "tk-no" + shortNo(shownNo(r)), href, "data-id": r.ticket_id, text: shownNo(r) }), otherNo(r)),
+        td(1, el("span", { text: fmtDate(r.sold_at) }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
+        td(2, r.items || "—"),
+        td(3, r.client_name || (r.walk_in ? walkInText() : r.client_id || "—")),
+        td(4, r.seller || "—"),
+        td(5, tr(SOURCE_LABEL[r.source] || r.source)),
+        td(6, el("div", { class: "tk-tags" }, tkStatus(r))),
+        td(7, el("span", { class: "money", text: fmtUZS(r.net) })));
     })))));
   if (pages > 1) {
     const pg = (p) => { tk.page = p; loadTickets(); };
-    box.append(el("div", { class: "tk-pager" },
-      el("button", { type: "button", class: "btn", disabled: tk.page <= 1 ? true : null, onclick: () => pg(tk.page - 1) }, tr("← Newer")),
+    out.push(el("div", { class: "tk-pager" },
+      el("button", { type: "button", class: "btn", id: "tk-newer", disabled: tk.page <= 1 ? true : null, onclick: () => pg(tk.page - 1) }, tr("← Newer")),
       el("span", { class: "small", text: tr("Page {p} of {n}", { p: tk.page, n: pages }) }),
-      el("button", { type: "button", class: "btn", disabled: tk.page >= pages ? true : null, onclick: () => pg(tk.page + 1) }, tr("Older →"))));
+      el("button", { type: "button", class: "btn", id: "tk-older", disabled: tk.page >= pages ? true : null, onclick: () => pg(tk.page + 1) }, tr("Older →"))));
   }
+  return out;
 }
 
 /* ------------------------------------------------------------- one ticket */
@@ -215,24 +226,29 @@ function ticketClient(t, text) {
   return kitBackLink(el("a", { class: "tk-client-link", href, title: tr("Opens the client's card in the Client Instrument") }, text),
     { from: TOOL_ID, thing: "ticket", lang: () => LANG, before: beforeLeave });
 }
+// The comparison (outcome-view.js) in its frame here: up to 560 px of room each point is a block, the two values under
+// their headings.
+kitFold("oc-cmp", 560);
+function foldingCompare(subj, doc) {
+  const box = compareTable(subj, doc), heads = [...box.querySelectorAll("thead th")].map((h) => h.textContent);
+  for (const tr of box.querySelectorAll("tbody tr")) [...tr.cells].forEach((c, i) => { if (heads[i]) c.setAttribute("data-label", heads[i]); else if (i) c.classList.add("act"); });
+  return box;
+}
 async function renderTicket(main, id) {
   // wave 4.2b (backlog 17): the post right alone opens a ticket too (the CRM's "Ticket" button points here)
   if (!S.rights.view && !S.rights.post) { main.append(el("div", { class: "notice", text: tr("Your account cannot look up sales.") })); return; }
-  const wrap = el("section", { class: "sheet", id: "screen-ticket" }, el("p", { class: "loading", text: tr("Loading…") }));
+  const wrap = screenBox("screen-ticket", false, frame(null, null, el("p", { class: "loading", text: tr("Loading…") })));
   main.append(wrap);
   S.rcLang = null;                                // a reprint starts in the screen language
   let doc;
   try { doc = await api("ticket", { ticket_id: id, lang: rcLangFor(id) }); }
   catch (e) {
     if (!wrap.isConnected) return;
-    wrap.innerHTML = "";
-    wrap.append(el("div", { class: "sheet-head" }, el("h1", { text: tr("Ticket") }),
-      el("div", { class: "aside" }, ticketBack())),
-      el("p", { class: "form-err tk-pad", role: "alert", text: e.status === 404 ? tr("No ticket with that reference.") : e.message }));
+    wrap.replaceChildren(el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Ticket") }), el("div", { class: "aside" }, ticketBack())),
+      frame(null, null, el("p", { class: "form-err tk-pad", role: "alert", text: e.status === 404 ? tr("No ticket with that reference.") : e.message })));
     return;
   }
   if (!wrap.isConnected) return;
-  wrap.innerHTML = "";                            // the "Loading…" line goes
   drawTicket(wrap, doc, { receipt: false, voidOpen: false, reason: "", err: null, compare: false });
 }
 function drawTicket(wrap, doc, ui) {
@@ -240,8 +256,8 @@ function drawTicket(wrap, doc, ui) {
   const mine = ours(t), voided = t.status === "void";
   const canVoid = mine && !voided && S.rights.void;
   const total = docTotal(lines);
-  const redraw = () => { wrap.innerHTML = ""; drawTicket(wrap, doc, ui); };
-  const kv = (k, v) => blank(v) ? null : el("div", { class: "kv" }, el("dt", { text: tr(k) }), el("dd", {}, v));
+  const redraw = () => drawInside(wrap, () => drawTicket(wrap, doc, ui));   // the button pressed keeps the keyboard focus
+  const kv = (k, v, long) => blank(v) ? null : el("div", { class: "kv" + (long ? " long" : "") }, el("dt", { text: tr(k) }), el("dd", {}, v));
   // a training sale with a new client is a Walk-in that keeps the typed name (client_raw, Clients right only; wave 4.2b)
   const client = doc.client_name ? doc.client_name + (t.client_id ? " · " + t.client_id : "")
     : t.walk_in ? walkInText() + (t.source === "training" && !blank(t.client_raw) ? " · " + t.client_raw : "") : (t.client_id || t.client_raw || null);
@@ -268,11 +284,13 @@ function drawTicket(wrap, doc, ui) {
     onclick: () => { ui.compare = !ui.compare; redraw(); } }, tr(ui.compare ? "Hide the comparison" : "Compare with this sale")));
   // UX-03 screenshot a: from a ticket opened while checking, straight back to the sale being checked
   if (subj) actions.push(el("button", { type: "button", class: "btn", id: "tk-back-sale", onclick: () => backToSubject(subj) }, tr("Back to the sale")));
-  if (canVoid && !ui.voidOpen) actions.push(el("button", { type: "button", class: "btn danger", id: "void",
-    onclick: () => { ui.voidOpen = true; ui.err = null; redraw(); const r = $("#void-reason"); if (r) r.focus(); } }, voidVerb()));
+  // the muted red is for the last button of the question (kitConfirm) only
+  const to = (sel) => { const n = $(sel, wrap); if (n) n.focus(); };
+  if (canVoid && !ui.voidOpen) actions.push(el("button", { type: "button", class: "btn", id: "void",
+    onclick: () => { ui.voidOpen = true; ui.err = null; redraw(); to("#void-reason"); } }, voidVerb()));
   const submitVoid = async () => {
     const reason = ui.reason.trim();
-    if (!reason) { ui.err = tr("Write the reason for the void."); redraw(); return; }
+    if (!reason) { ui.err = tr("Write the reason for the void."); redraw(); to("#void-reason"); return; }
     // the list of what changes: the ticket and its total as on the page, and (not for a test sale) the pieces back in stock
     const changes = [{ label: tr("Ticket"), becomes: shownNo(t) }, { label: tr("Total"), becomes: fmtUZS(total) + " " + tr("so'm") }];
     if (t.source !== "training") changes.push({ label: tr("Back in stock"), becomes: pl(lines.filter((l) => l.kind !== "refund").length, "piece") });
@@ -294,48 +312,54 @@ function drawTicket(wrap, doc, ui) {
       ui.err = e.message; redraw();
     }
   };
-  // Node.append would print a null as "null": the optional parts go through filter(Boolean)
-  wrap.append(...[
-    el("div", { class: "sheet-head" },
-      el("h1", { text: shownNo(t) }),
-      el("span", { class: "tk-status" }, tkStatus(t.status, t.source)),
+  const status = tkStatus(t);
+  const facts = el("dl", { class: "tk-meta" },
+    kv("Date", tkWhen(t.sold_at, t.source)),
+    kv("Source", tr(SOURCE_LABEL[t.source] || t.source)),
+    kv("Seller", t.seller),
+    kv("Entered by", t.entered_by ? who(t.entered_by) : null),
+    kv("Client", ticketClient(t, client), true),
+    t.source === "delardi" || t.source === "training" ? kv("Till ticket no.", t.ticket_no) : null,
+    kv("Colibri receipt no.", t.colibri_no),
+    kv("Era receipt no.", t.fiscal_ref),
+    kv("Discount reason", t.discount_reason, true),        // typed for a discount above 10% (wave 4.2a); not on the receipt
+    S.rights.crm ? kv("Note", t.note, true) : null,         // wave 4.2b: a note can name a client: Clients right only (the service leaves it out too)
+    t.colibri_check ? kv("Colibri export", t.colibri_check === "matched" ? tr("Same pieces and total as in Colibri")
+      : tr("Differs from Colibri") + (t.colibri_note ? ": " + t.colibri_note : ""), true) : null,
+    voided ? kv("Void reason", t.void_reason, true) : null,
+    voided ? kv("Voided by", [t.voided_by ? who(t.voided_by) : null, t.voided_at ? tkWhen(t.voided_at) : null].filter(Boolean).join(", "), true) : null);
+  const voidForm = !ui.voidOpen ? null : el("form", { class: "void-form", id: "void-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitVoid(); } },
+    el("label", { for: "void-reason", class: "lbl", text: tr("Why is this sale being voided?") }),
+    el("textarea", { id: "void-reason", rows: "3", maxlength: "500", value: ui.reason, "aria-invalid": ui.err ? "true" : null, "aria-describedby": ui.err ? "void-err" : null,
+      oninput: (ev) => { ui.reason = ev.target.value; if (ui.err && ui.reason.trim()) { ui.err = null; const x = $("#void-err"); if (x) x.remove(); ev.target.removeAttribute("aria-invalid"); ev.target.removeAttribute("aria-describedby"); } } }),
+    ui.err ? el("p", { class: "form-err", id: "void-err", role: "alert", text: ui.err }) : null,
+    el("p", { class: "small", text: tr("Cancel the fiscal receipt in Era as well.") }),
+    el("div", { class: "form-actions" },
+      el("button", { type: "submit", class: "btn primary", id: "void-go" }, tr("Void this sale")),
+      el("button", { type: "button", class: "btn subtle", id: "void-cancel", onclick: () => { ui.voidOpen = false; ui.err = null; redraw(); to("#void"); } }, tr("Cancel"))));
+  // what was sold and paid, and beside it (from 900 px) the facts and what can be done; the receipt and the comparison
+  // are frames of their own under both. replaceChildren would print a null as "null": filter(Boolean)
+  wrap.replaceChildren(...[
+    el("div", { class: "screen-head" },
+      el("h1", { class: "title", text: shownNo(t) }),
+      el("span", { class: "tk-status" }, status),
       el("div", { class: "aside" }, ticketBack())),
     t.source === "training" ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
-    el("dl", { class: "tk-meta" },
-      kv("Date", tkWhen(t.sold_at, t.source)),
-      kv("Source", tr(SOURCE_LABEL[t.source] || t.source)),
-      kv("Seller", t.seller),
-      kv("Client", ticketClient(t, client)),
-      kv("Entered by", t.entered_by ? who(t.entered_by) : null),
-      t.source === "delardi" || t.source === "training" ? kv("Till ticket no.", t.ticket_no) : null,
-      kv("Colibri receipt no.", t.colibri_no),
-      kv("Era receipt no.", t.fiscal_ref),
-      kv("Discount reason", t.discount_reason),        // typed for a discount above 10% (wave 4.2a); not on the receipt
-      S.rights.crm ? kv("Note", t.note) : null,         // wave 4.2b: a note can name a client: Clients right only (the service leaves it out too)
-      t.colibri_check ? kv("Colibri export", t.colibri_check === "matched" ? tr("Same pieces and total as in Colibri")
-        : tr("Differs from Colibri") + (t.colibri_note ? ": " + t.colibri_note : "")) : null,
-      voided ? kv("Void reason", t.void_reason) : null,
-      voided ? kv("Voided by", [t.voided_by ? who(t.voided_by) : null, t.voided_at ? tkWhen(t.voided_at) : null].filter(Boolean).join(", ")) : null),
-    !mine ? el("p", { class: "ro-note", text: tr("From Colibri — read-only.") }) : null,
     voided && mine ? el("p", { class: "notice era-reminder", id: "era-reminder", role: "note", text: tr("Cancel the fiscal receipt in Era as well.") }) : null,
-    el("ol", { class: "tl-lines" }, lines.map(lineRow)),
-    el("div", { class: "tl-foot" },
-      el("div", { class: "tl-pays" }, el("h5", { text: tr("Payments") }),
-        pays.length ? pays.map((p) => el("div", { class: "tl-pay" }, el("span", { text: payText(p) }), el("span", { class: "money", text: fmtUZS(p.amount) })))
-          : el("p", { class: "small", text: "—" })),
-      el("div", { class: "total" }, el("div", { class: "t-l", text: tr("Total") }),
-        el("div", { class: "keynum" }, fmtUZS(total), el("small", { text: tr("so'm") })))),
-    ui.voidOpen ? el("form", { class: "void-form", id: "void-form", onsubmit: (ev) => { ev.preventDefault(); submitVoid(); } },
-      el("label", { for: "void-reason", class: "lbl", text: tr("Why is this sale being voided?") }),
-      el("textarea", { id: "void-reason", rows: "3", maxlength: "500", value: ui.reason, oninput: (ev) => { ui.reason = ev.target.value; if (ui.err && ui.reason.trim()) { ui.err = null; const x = $("#void-form .form-err"); if (x) x.remove(); } } }),
-      ui.err ? el("p", { class: "form-err", role: "alert", text: ui.err }) : null,
-      el("p", { class: "small", text: tr("Cancel the fiscal receipt in Era as well.") }),
-      el("div", { class: "form-actions" },
-        el("button", { type: "submit", class: "btn danger", id: "void-go" }, tr("Void this sale")),
-        el("button", { type: "button", class: "btn subtle", onclick: () => { ui.voidOpen = false; ui.err = null; redraw(); } }, tr("Cancel")))) : null,
-    actions.length ? el("div", { class: "tk-actions" }, actions) : null,
-    subj && ui.compare ? compareTable(subj, doc) : null,
-    ui.receipt && t.receipt_text ? el("div", { class: "tk-receipt" },
+    el("div", { class: "tk-two" },
+      frame(tr("Items"), { class: "tk-sold" },
+        el("ol", { class: "tl-lines" }, lines.map(lineRow)),
+        el("div", { class: "tl-pays" }, el("h3", { class: "lbl", text: tr("Payments") }),
+          pays.length ? pays.map((p) => el("div", { class: "tl-pay" }, el("span", { text: payText(p) }), el("span", { class: "money", text: fmtUZS(p.amount) })))
+            : el("p", { class: "small", text: "—" })),
+        el("div", { class: "total" }, el("div", { class: "t-l", text: tr("Total") }),
+          el("div", { class: "keynum" }, fmtUZS(total), el("small", { text: tr("so'm") })))),
+      frame(tr("About the ticket"), { class: "tk-facts" }, facts,
+        mine ? null : el("p", { class: "ro-note", text: tr("From Colibri — read-only.") }),
+        voidForm,
+        actions.length ? el("div", { class: "tk-actions" }, actions) : null)),
+    subj && ui.compare ? frame(tr("Compare with this sale"), { class: "tk-compare" }, foldingCompare(subj, doc)) : null,
+    ui.receipt && t.receipt_text ? el("section", { class: "frame tk-receipt", "aria-label": tr("Receipt") },
       el("article", { class: "receipt", "aria-label": shownNo(t) },
         el("div", { class: "rc-mast" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi" })),
         el("div", { class: "rc-body" }, receiptLines(t.receipt_text), el("img", { class: "rc-mono", src: LOGO_MONO, alt: "" }))),

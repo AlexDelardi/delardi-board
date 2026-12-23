@@ -1,103 +1,135 @@
 /* ===========================================================================
-   Tickets: the list and one ticket (tickets.js)
+   Tickets: the list and one ticket (tickets.js). Frames, the table's head, its tinted rows and the folding are the
+   kit's (guideline v4); here the widths, the places in a folded block and what is on paper.
    ========================================================================= */
-.tk-pad { padding: 12px 24px; margin: 0; }
-.tk-filters { display: grid; grid-template-columns: 165px 165px repeat(3, minmax(0, 1fr)); gap: 12px; padding: 16px 24px 8px; align-items: end; }
-.tk-filters .tk-q { grid-column: 1 / -1; }
-.tk-filters .tk-q input { width: 100%; }
-.tk-filters select { width: 100%; }
+.tk-pad { padding: 12px 0; margin: 0; }
+#screen-tickets > .oc-band { margin: 0 0 16px; }
+
+/* the search, the dates and the lists: two rows, one from a wide frame */
+.tk-filters { display: grid; grid-template-columns: 165px 165px repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.tk-filters .tk-q { grid-column: 1 / -1; min-width: 0; }
+.tk-filters :is(.tk-q input, select) { width: 100%; text-overflow: ellipsis; }
 .tk-date-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .tk-date-f span { font: 700 12px/1.4 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: var(--slate); }
 .tk-date-f input { width: 100%; }
-.tk-sum { display: block; padding: 12px 24px; font-size: 15px; border-bottom: 1px solid var(--mist); }
-.tk-list { table-layout: auto; }
-.tk-list th, .tk-list td { padding-left: 8px; padding-right: 8px; }
-.tk-list th:first-child, .tk-list td:first-child { padding-left: 24px; }
-.tk-list th { white-space: nowrap; }
-.tk-list th:last-child, .tk-list td:last-child { padding-right: 24px; }
-.tk-list tbody tr { cursor: pointer; }
-.tk-list td { color: var(--navy-deep); font-size: 14px; }
-a.tk-no { white-space: nowrap; color: var(--navy); font-weight: 700; text-decoration: none; font-variant-numeric: tabular-nums; }
-a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
-.tk-no2 { display: block; color: var(--slate); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tk-diff { display: inline-block; margin-top: 4px; }
-.tk-date, .tk-seller, .tk-src { color: var(--slate); }
-.tk-date span { white-space: nowrap; }
-/* as a table every name wraps inside its column, so the list is never wider than its box and the net is whole */
-@media (min-width: 901px) {
-  .tk-list td.tk-items, .tk-list td.tk-client, .tk-list td.tk-seller, .tk-no2 { overflow-wrap: anywhere; }
-  .tk-list thead th { padding-left: 8px; padding-right: 8px; }          /* over the text of its column */
-  .tk-list thead th:first-child { padding-left: 24px; }
-  .tk-list thead th:last-child { padding-right: 24px; }
-  .tk-diff { white-space: normal; line-height: 1.3; padding: 4px 8px; }
+@container kit-frame (min-width: 1200px) {
+  .tk-filters { grid-template-columns: minmax(0, 1fr) 165px 165px repeat(3, 200px); }
+  .tk-filters .tk-q { grid-column: auto; }
 }
-@media (min-width: 901px) and (max-width: 1100px) {   /* a lying iPad and just under: closer, so the names keep their room */
-  .tk-list :is(th, td) { padding-left: 6px; padding-right: 6px; }
-  .tk-list thead th { padding-left: 6px; padding-right: 6px; letter-spacing: .03em; }
-  .tk-list :is(th, td):first-child, .tk-list thead th:first-child { padding-left: 24px; }
-  .tk-list :is(th, td):last-child, .tk-list thead th:last-child { padding-right: 24px; }
-  .tk-list td:not(.tk-numcell) { font-size: 13px; }
-  .tk-list td.tk-seller { min-width: 84px; }
-  .tk-list .tag { letter-spacing: .03em; padding-left: 6px; padding-right: 6px; }
-}
-.tk-net { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tk-row.is-void .tk-net { text-decoration: line-through; color: var(--slate); }
-.tk-status { display: inline-flex; }
-.tk-pager { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 8px 24px 16px; }
 @media (max-width: 900px) {
   .tk-filters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .tk-filters > .tk-date-f { grid-column: span 3; }
   .tk-filters > select { grid-column: span 2; }
-  .tk-list thead { display: none; }
-  .tk-list, .tk-list tbody { display: block; }
-  .tk-list tbody tr { display: grid; height: auto; padding: 8px 16px; gap: 0 12px; border-bottom: 1px solid var(--mist);
-    grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "no no no net" "client client client st" "date src seller seller" "items items items items"; }
-  .tk-list td, .tk-list td:first-child, .tk-list td:last-child { padding: 0; border: 0; min-height: 0; }
-  .tk-diff, .tk-date, .tk-seller, .tk-src { white-space: nowrap; }
-  .tk-list td.tk-items, .tk-list td.tk-client { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tk-numcell { grid-area: no; } .tk-net { grid-area: net; } .tk-client { grid-area: client; } .tk-list td.tk-st { grid-area: st; justify-self: end; }
-  .tk-date { grid-area: date; } .tk-src { grid-area: src; } .tk-seller { grid-area: seller; } .tk-items { grid-area: items; }
-  .tk-date, .tk-src, .tk-seller, .tk-items { font-size: 13px; }
 }
-/* one ticket (#/ticket/<id>) */
-.ro-note { margin: 0 24px 8px; font-size: 13px; color: var(--slate); }
-.notice.era-reminder { margin: 8px 24px 12px; font-weight: 700; }
-.tl-lines { list-style: none; margin: 0; padding: 4px 24px; border-top: 1px solid var(--mist); }
-.tl-row { display: grid; grid-template-columns: minmax(0, 1fr) 160px 150px; gap: 4px 16px; align-items: center; padding: 16px 0; border-top: 1px solid var(--mist); }
-.tl-row:first-child { border-top: 0; }
-.tl-info { min-width: 0; }
-.tl-title { font: normal 17px/1.35 var(--serif); color: var(--navy); overflow-wrap: anywhere; }
-.tl-title .tag { margin-left: 8px; vertical-align: middle; }
-.tl-meta { margin-top: 4px; font-size: 13px; color: var(--slate); overflow-wrap: anywhere; }
-.tl-price, .tl-net { text-align: right; font-variant-numeric: tabular-nums; }
-.tl-price { color: var(--slate); }
-.tl-price small { font-size: 13px; color: var(--slate); }
-.tl-net { font-size: 17px; font-weight: 700; color: var(--navy-deep); }
-.tl-row.refund .tl-net { color: var(--navy); }
-.tl-foot { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; padding: 16px 24px; border-top: 1px solid var(--mist); }
-.tl-pays { flex: 1 1 260px; min-width: 0; }
-.tl-pays h5 { margin: 0 0 8px; font: 700 12px/1.4 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: var(--slate); }
-.tl-pay { display: flex; justify-content: space-between; gap: 12px; max-width: 360px; padding: 4px 0; font-size: 15px; color: var(--navy-deep); }
-.tk-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 24px 24px; }
-.void-form { margin: 0 24px 16px; padding: 12px 16px; border: 1px solid var(--alert); background: var(--white); display: flex; flex-direction: column; gap: 8px; }
-.void-form .lbl { margin: 0; }
-.void-form textarea { width: 100%; resize: vertical; }
-.tk-receipt { max-width: 560px; margin: 0 auto 24px; padding: 0 24px; }
-.tk-client-link { display: inline-flex; align-items: center; min-height: var(--tap); text-decoration: underline; text-underline-offset: 3px; color: var(--navy); }
-@media (max-width: 720px) {
-  .tk-filters, .tk-sum, .tl-lines, .tl-foot, .tk-actions { padding-left: 16px; padding-right: 16px; }
-  .tk-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .tk-filters > .tk-date-f, .tk-filters > select { grid-column: auto; }
-  .tl-row { grid-template-columns: minmax(0, 1fr) auto; } .tl-price { grid-column: 1; text-align: left; }
-}
-/* phone (up to 599 px) */
-@media (max-width: 599px) {
-  /* ticket filters: the dates side by side, every list on its own row */
-  .tk-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px 16px 8px; }
+@media (max-width: 599px) {       /* a phone: the dates side by side, every list on its own row */
+  .tk-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tk-filters > .tk-date-f { grid-column: span 1; }
   .tk-filters > select { grid-column: 1 / -1; }
-  .tk-sum, .tk-pad { padding-left: 16px; padding-right: 16px; }
-  .tk-list tbody tr { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "no no net" "client client st" "date date date" "src seller seller" "items items items"; }
-  .tk-list td.tk-seller, .tk-list td.tk-client, .tk-list td.tk-items { overflow: hidden; text-overflow: ellipsis; }
-  .tk-list td.tk-items { white-space: normal; }
+}
+#screen-tickets .tk-train-note { margin: 12px 0 0; }
+.tk-asked { display: none; margin: 0; }
+.tk-sum { padding: 16px 0 12px; font-size: 15px; }
+
+/* the list. A name wraps inside its column and a number breaks only when it is longer than its column, so the list is never
+   wider than its frame and the net is always whole: the least widths below leave room for that at 900 px */
+.tk-list tbody tr { cursor: pointer; }
+.tbl.tk-list tr > :is(th, td) { padding-left: 8px; padding-right: 8px; }
+.tk-list thead th { white-space: nowrap; }
+.tk-list td { color: var(--navy-deep); font-size: 14px; }
+.tk-list :is(.tk-numcell, .tk-items, .tk-client, .tk-seller) { overflow-wrap: anywhere; }
+.tk-list tbody .tk-numcell { padding-top: 2px; padding-bottom: 2px; }
+a.tk-no { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); color: var(--navy); font: 700 15px/1.3 var(--sans); text-decoration: none; font-variant-numeric: tabular-nums; }
+.tk-list tbody .tk-numcell > * { word-break: break-all; }
+.tk-list tbody .tk-numcell > .short { white-space: nowrap; }     /* an ordinary number is never broken (shortNo in tickets.js) */
+a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
+a.tk-no:has(+ .tk-no2) { align-items: flex-end; }                /* its other number stands right under it */
+.tk-no2 { display: block; padding: 2px 0 12px; font-variant-numeric: tabular-nums; }
+.tk-list :is(td.tk-date, td.tk-seller, td.tk-src) { color: var(--slate); }
+.tk-date span { white-space: nowrap; }
+.tk-list :is(td.tk-items, td.tk-client) { min-width: 120px; }
+.tk-list td.tk-seller { min-width: 84px; }
+.tk-list td.tk-st { min-width: 104px; }
+.tk-tags, .tk-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.tk-tags .tag { white-space: normal; padding: 4px 8px; line-height: 1.2; }
+.tk-list td.tk-net { white-space: nowrap; }
+.tk-net .money { font-weight: 700; }
+.tk-row.is-void .tk-net .money { text-decoration: line-through; color: var(--slate); }
+@container kit-frame (min-width: 901px) and (max-width: 1100px) {   /* a lying iPad: closer, so that the names keep their room */
+  .tbl.tk-list tr > :is(th, td) { padding-left: 6px; padding-right: 6px; }
+  .tk-list thead th { letter-spacing: .04em; }
+  .tk-list td { font-size: 13px; }
+  .tk-list td.tk-net { font-size: 14px; }
+  .tk-tags .tag { letter-spacing: .03em; padding-left: 6px; padding-right: 6px; }
+}
+@container kit-frame (min-width: 1101px) { .tk-list td.tk-date { white-space: nowrap; } }
+/* folded (kitFold in tickets.js, the same limit): the number and the net first, then the facts under their labels */
+@container kit-frame (max-width: 900px) {
+  .tbl.tk-list tbody tr { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px;
+    grid-template-areas: "no no no net" "date seller src st" "client client items items"; }
+  .tbl.tk-list tbody tr > :is(th, td) { min-width: 0; padding: 0; }
+  .tk-no2 { padding-bottom: 0; }
+  .tk-tags:has(.tag) { padding-top: 4px; }
+  .tbl.tk-list tbody th.tk-numcell { grid-area: no; } .tk-net { grid-area: net; } .tk-date { grid-area: date; } .tk-seller { grid-area: seller; }
+  .tk-src { grid-area: src; } .tk-st { grid-area: st; } .tk-client { grid-area: client; } .tk-items { grid-area: items; }
+  .tbl.tk-list td.tk-date { display: block; }
+  .tbl.tk-list td.tk-date::before { display: block; }
+  .tk-list td.tk-net { align-items: flex-end; font-size: 15px; }
+}
+@container kit-frame (max-width: 560px) {
+  .tbl.tk-list tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "no net" "date seller" "src st" "client client" "items items"; }
+}
+.tk-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; padding-top: 16px; }
+#tk-body:focus, #screen-ticket:focus { outline: none; }
+
+/* one ticket (#/ticket/<id>): what was sold and paid; beside it, from 900 px, the facts and what can be done */
+#screen-ticket .screen-head .title { min-width: 0; overflow-wrap: anywhere; }
+#screen-ticket > :is(.tk-train-note, .era-reminder) { margin: 0 0 16px; }
+.era-reminder { font-weight: 700; }
+@media (max-width: 599px) { #screen-ticket .tk-status { order: 1; flex-basis: 100%; } }   /* Back stays beside the number */
+.tk-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 900px) { .tk-two { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+.tl-lines { list-style: none; margin: 0; padding: 0; }
+.tl-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: baseline; padding: 16px 0; border-top: 1px solid var(--mist); }
+.tl-row:first-child { border-top: 0; padding-top: 4px; }
+.tl-info { min-width: 0; grid-row: span 2; }
+.tl-title { font: normal 17px/1.35 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
+.tl-title .tag { margin-left: 8px; vertical-align: middle; }
+.tl-meta { margin-top: 4px; font-size: 13px; color: var(--slate); overflow-wrap: anywhere; }
+.tl-price, .tl-net { grid-column: 2; text-align: right; }
+.tl-net { font-size: 17px; font-weight: 700; color: var(--navy-deep); }
+.tl-price { font-size: 13px; color: var(--slate); }
+.tl-price small { font-size: 13px; }
+.tl-pays { padding: 16px 0; border-top: 1px solid var(--mist); }
+.tl-pays .small { margin: 0; }
+.tl-pay { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 4px 0; font-size: 15px; color: var(--navy-deep); }
+.tk-sold .total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin: 0; padding-top: 16px; border-top: 1px solid var(--mist); }
+.tk-sold .total .t-l { font: normal 21px/1.3 var(--serif); letter-spacing: 0; text-transform: none; color: var(--navy-deep); }
+#screen-ticket .tk-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; padding: 0; }
+.tk-meta .kv.long { grid-column: 1 / -1; }
+.tk-client-link { display: inline-flex; align-items: center; min-height: var(--tap); text-decoration: underline; text-underline-offset: 3px; color: var(--navy); }
+.ro-note { margin: 16px 0 0; font-size: 13px; color: var(--slate); }
+.tk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--mist); }
+.void-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--mist); display: flex; flex-direction: column; gap: 8px; }
+.void-form :is(.lbl, .small) { margin: 0; }
+.tk-receipt > .receipt-actions { justify-content: center; }
+/* the comparison: the kit's table, folded up to 560 px (tickets.js); its frame gives the margins */
+#screen-ticket .oc-compare { margin: 0; }
+#screen-ticket .oc-cmp :is(th, td) { padding: 12px 8px; vertical-align: top; }
+@container kit-frame (max-width: 560px) {
+  #screen-ticket .oc-cmp tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #screen-ticket .oc-cmp tbody :is(th, td) { padding: 0; border: 0; }
+}
+
+/* on paper the list without its filters. One ticket: its receipt alone when it is shown (css/receipt.css), else the ticket */
+@media print {
+  .tk-filters, .tk-pager, #check-band { display: none !important; }
+  .tk-asked { display: block; }
+  a.tk-no { min-height: 0; }
+  .tk-no2 { padding: 0; }
+  #screen-ticket .tk-receipt { max-width: 560px; margin: 0 auto 24px; padding: 0 24px; border: 0; }
+  #screen-ticket:not(:has(> .tk-receipt)) > :is(.screen-head, .tk-status) { display: flex !important; }
+  #screen-ticket:not(:has(> .tk-receipt)) > .tk-two { display: grid !important; }
+  #screen-ticket:not(:has(> .tk-receipt)) > :is(.tk-train-note, .era-reminder, .tk-compare) { display: block !important; }
+  .tk-actions, .void-form { display: none; }
+  .tl-row, .tl-pay, .tk-sold .total { break-inside: avoid; }
 }
