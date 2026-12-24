@@ -208,7 +208,9 @@ function card(m) {
   // v8 (26 Oct 2026): a model shipped by the brand but not in Colibri yet is "in transit", not sold out.
   const avail = stateShown(m);
   const out = avail === "out";
-  const dots = (m.colours && m.colours.length > 1) ? el("div", { class: "dots", "aria-label": tr("Colours") }, m.colours.map((c, i) => {
+  const vs = versionsOf(m), golds = vs ? GOLD_ORDER.filter((g) => vs.some((v) => v.gold === g)) : [];
+  const dots = golds.length > 1 ? el("div", { class: "dots", "aria-label": tr("Colours") }, golds.map((g) => el("span", { class: "dot " + g, title: goldName(g) })))
+    : (m.colours && m.colours.length > 1) ? el("div", { class: "dots", "aria-label": tr("Colours") }, m.colours.map((c, i) => {
     const code = (c.colour_code || "").toUpperCase();
     const name = COLOUR_NAMES[code] ? COLOUR_NAMES[code][LANG === "ru" ? 1 : 0] : S.client ? tr("Colour {n}", { n: i + 1 }) : (c.colour_code || "");
     return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (stateShown(c) === "out" ? " out" : ""), title: name });
@@ -220,15 +222,16 @@ function card(m) {
   const link = el(S.client ? "button" : "a", S.client ? { class: cls, type: "button", onclick: () => go(hash) } : { class: cls, href: hash }, [
     photoBox(m),
     el("div", { class: "b" }, [
-      S.client ? null : el("div", { class: "cmeta" }, [el("span", { class: "brandname", text: m.brand }), " · ", el("span", { class: "ref", text: m.article })]),
+      S.client ? null : el("div", { class: "cmeta" }, [el("span", { class: "brandname", text: m.brand }), " · ", el("span", { class: "ref", text: cardRef(m) })]),
       el("div", { class: "nm", text: cardName(m) }),
+      foldLine(m) ? el("div", { class: "versions", text: foldLine(m) }) : null,
       newMark(m),
       tbc ? el("div", { class: "flagmark", title: tr("Key details TBC"), text: tr("TBC") }) : null,
       dots,
       el("div", { class: "row" }, [
         avail === "order"
-          ? el("span", { class: "price", "data-order-price": "1", text: orderPriceLine(m.order_price_min_uzs, m.order_price_max_uzs) })
-          : priceLine(m) ? el("span", { class: "price", text: priceLine(m) }) : null,
+          ? el("span", { class: "price", "data-order-price": "1", text: cardPrice(m) })
+          : cardPrice(m) ? el("span", { class: "price", text: cardPrice(m) }) : null,
         avail === "in" ? null : stockWord(avail),
       ]),
     ]),
@@ -259,7 +262,7 @@ function photoBox(m) {
 // everything ("All") holds sold-out designs. The service counts them with the rest, so the page asks for their number and
 // takes it off the total, and reads on until a page of designs that can be shown is there.
 const forView = (rows) => (S.client ? rows.filter((m) => availOf(m) !== "out") : rows);
-const hidesSold = (L) => !!S.client && L.f.availability === "all";
+const hidesSold = (L) => !!S.client && !foldsOn() && L.f.availability === "all";   // with folds the service leaves them out (offered)
 // What is still to load is counted in designs asked for (the ids), not in cards drawn: a design that left the Catalogue
 // after the filter was built has no card, and is taken off the total rather than promised. In client view's list of everything
 // a sold-out one of those is in the number of sold-out designs already (L.soldGone, app.js v2List): it is taken off once.

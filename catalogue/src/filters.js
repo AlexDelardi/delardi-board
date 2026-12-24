@@ -188,7 +188,7 @@ function renderSheetV2() {
 // How many designs "Show N" opens. The client's list of everything leaves the sold-out ones out (list.js forView): their
 // number comes with the same answer. The numbers on the options cannot be put right the same way, and are staff's only.
 function sheetCount(o) {
-  if (!S.client || o.availability !== "all") return S.sheetTotal;
+  if (!S.client || foldsOn() || o.availability !== "all") return S.sheetTotal;   // folds: the service left them out (offered)
   const stock = ((S.sheetF && S.sheetF.facets) || []).find((f) => f.key === "availability"), out = stock && (stock.options || []).find((op) => op.value === "out");
   return Math.max(0, S.sheetTotal - (out ? out.count : 0));
 }

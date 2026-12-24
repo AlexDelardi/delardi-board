@@ -243,7 +243,7 @@ function mark(a) {
 }
 function valueNode(key, a) {
   if (!a || a.value === null || a.value === undefined || a.value === "") return S.client ? null : el("span", { class: "tbc", text: tr("TBC") });
-  return el("span", { class: "val" + (a.inherited && !S.client ? " inh" : ""), title: a.inherited && !S.client ? tr("Taken from another colour of this model") : null }, [withUnit(key, cap(ruA(a))), mark(a)]);
+  return el("span", { class: "val" + (a.inherited && !S.client ? " inh" : ""), title: a.inherited && !S.client ? tr(a.version ? "Taken from another version of this design" : "Taken from another colour of this model") : null }, [withUnit(key, cap(ruA(a))), mark(a)]);
 }
 
 /* What a client may read. A text that names the brand, a reference of the design or Colibri is not shown at all (null);
@@ -270,7 +270,8 @@ function folded(t) {
 const partsOf = (w) => folded(w).s.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 // A Russian spelling in any case: Мессика, Мессики; Вебстер, Вебстера.
 const inCases = (w) => (/[бвгджзклмнпрстфхцчшщ]$/.test(w) ? w + "(?:а|у|ом|ем|е|ы|и)?" : /[а-я]а$/.test(w) ? w.slice(0, -1) + "(?:а|и|ы|е|у|ои)" : w);
-const refsOf = (m, variants) => [...new Set([m.article, m.model_id, ...(variants || []).map((x) => x.variant_id)].filter(Boolean).map(String))];
+const refsOf = (m, variants) => [...new Set([m.article, m.model_id, ...(variants || []).map((x) => x.variant_id),
+  ...(m.fold ? [m.fold.design_no, ...m.fold.versions.flatMap((x) => [x.article, x.model_id, x.variant_id])] : [])].filter(Boolean).map(String))];
 function staffPatterns(m, variants) {
   const out = [], brand = partsOf(m.brand || "").join(" ");
   const names = [...(brand ? [brand] : []), "colibri", ...BRAND_SPELT.filter(([b]) => (brand + " ").startsWith(partsOf(b).join(" ") + " ")).flatMap((x) => x.slice(1))];
@@ -350,6 +351,8 @@ function renderModel() {
   if (!variants.length) return [backLink("#/"), el("div", { class: "empty", text: S.client ? tr("On request") : tr("TBC") })];
   const v = colourShown(variants, parseHash().params.get("v"));
   const A = attrsFor(variants, v, m);
+  // from another version of the design: only what the service lends (collection, style, setting)
+  for (const [k, a] of Object.entries(M.data.borrow || {})) if (!A[k]) A[k] = { ...a, inherited: true, version: true };
   const may = (t) => forClient(t, m, variants);
   const modelName = (A.model_name && A.model_name.value) || m.model_name;
   if (S.client) for (const k of Object.keys(A)) if (may(A[k].value) === null || may(A[k].ru) === null) delete A[k];
@@ -385,7 +388,8 @@ function renderModel() {
     // a client reads no code and no reference: a colour without a name that can be shown has its number
     return S.client ? may(own) || tr("Colour {n}", { n: variants.indexOf(x) + 1 }) : own || x.colour_code || x.variant_id;
   };
-  const switcher = variants.length > 1 ? el("div", { class: "mp-colours", role: "group", "aria-label": tr("Colours") }, variants.map((x) => {
+  const versions = versionRows(m, v);
+  const switcher = versions || (variants.length > 1 ? el("div", { class: "mp-colours", role: "group", "aria-label": tr("Colours") }, variants.map((x) => {
     const code = (x.colour_code || "").toUpperCase(), state = stateShown(x);
     const word = state === "in" ? null : el("span", { class: "cnt", text: tr(STOCK_WORD[state]).toLowerCase() });
     return el("button", { type: "button", class: "chip mp-colour" + (state === "out" ? " out" : ""), "aria-pressed": x === v ? "true" : "false",
@@ -395,7 +399,7 @@ function renderModel() {
         const on = $(".mp-colour[aria-pressed=true]"); if (on) on.focus({ preventScroll: true });   // the page was drawn again: a keyboard stays where it was
       },
     }, [el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") }), el("span", { text: colourName(x) }), word]);
-  })) : null;
+  })) : null);
 
   // ---- the crucial facts
   const material = (() => {
@@ -563,7 +567,7 @@ function renderModel() {
   const description = desc ? el("section", { class: "frame" }, [el("h2", { class: "h2", text: tr("Description") }), el("p", { class: "desc", text: desc })]) : null;
 
   // ---- matching pieces
-  const same = (linked || []).filter((x) => !S.client || availOf(x) !== "out").slice(0, 8);
+  const same = onePerDesign((linked || []).filter((x) => (!S.client || availOf(x) !== "out") && !(m.fold && x.fold && x.fold.fold_id === m.fold.fold_id)), true).slice(0, 8);
   const match = same.length ? [el("div", { class: "section-h rel-h" }, [el("h2", { text: tr("Matching pieces") }), el("span", { class: "muted", text: tr("Same collection") })]),
     el("div", { class: "rels" }, same.map(relCard))] : [];
 
@@ -591,7 +595,7 @@ function renderModel() {
 function relCard(x) {
   const hash = "#/model/" + encodeURIComponent(x.model_id);
   const inside = [photoBox({ ...x, article: null }), el("span", { class: "nm", text: S.client ? cardName(x) : modelTitle({ ...x, article: null }) }),
-    el("span", { class: "pr", text: availOf(x) === "order" ? orderPriceLine(x.order_price_min_uzs, x.order_price_max_uzs) : priceLine(x) })];
+    el("span", { class: "pr", text: cardPrice(x) })];
   if (!S.client) return el("a", { class: "rel", href: hash }, inside);
   const img = $("img", inside[0]); if (img) img.alt = "";   // the name stands under it
   return el("button", { class: "rel", type: "button", onclick: () => go(hash) }, inside);
@@ -657,18 +661,25 @@ function buyersBlock(d, variants, v) {
   if (S.client) return null;
   if (!Array.isArray(d.buyers)) {
     const n = Number(d.buyers_count) || 0;
-    if (!n) return null;
+    const more = Number(d.fold_buyers_count) || 0;   // the other versions'
+    if (!n && !more) return null;
     return el("section", { class: "frame buyers", "aria-label": tr("Who bought it") }, [
-      el("div", { class: "section-h" }, [el("h2", { text: tr("Who bought it") }), el("span", { class: "muted", text: tr(n === 1 ? "Sold once" : "Sold {n} times", { n }) })]),
+      el("div", { class: "section-h" }, [el("h2", { text: tr("Who bought it") }), el("span", { class: "muted", text: [n ? tr(n === 1 ? "Sold once" : "Sold {n} times", { n }) : tr("No recorded sales yet."), more ? tr("All versions") + ": " + (n + more) : null].filter(Boolean).join(" · ") })]),
       el("p", { class: "muted", text: tr("Names are shown to people with access to clients.") })]);
   }
-  const all = d.buyers;
+  // this version's sales first; those of every version when asked
+  const others = Array.isArray(d.fold_buyers) ? d.fold_buyers : [], wide = !!others.length && S.buyersFold === d.model.fold.fold_id;
+  const all = wide ? [...d.buyers, ...others].sort((a, b) => String(b.sold_at || "").localeCompare(String(a.sold_at || ""))) : d.buyers;
+  const which = !others.length ? null : el("div", { class: "seg", id: "buyers-which", role: "group", "aria-label": tr("Who bought it") }, [[false, "This version"], [true, "All versions"]].map(([on, label]) =>
+    el("button", { type: "button", "aria-pressed": wide === on ? "true" : "false", text: tr(label) + (on ? " (" + (d.buyers.length + others.length) + ")" : " (" + d.buyers.length + ")"),
+      onclick: () => { S.buyersFold = on ? d.model.fold.fold_id : null; render(); focusVersion("buyers-which"); } })));
+  const axes = wide ? foldAxes(d.model.fold.versions, d.model) : [];
   const colourOf = (id) => {
     const x = variants.find((y) => y.variant_id === id);
-    if (!x) return null;
+    if (!x) { const o = wide && d.model.fold.versions.find((y) => y.variant_id === id); return o ? axes.map((a) => a.text(o)).join(", ") : null; }
     return (LANG === "ru" && x.colour_name_ru) || x.colour_name_en || x.colour_code || null;
   };
-  const many = variants.length > 1;
+  const many = wide || variants.length > 1;
   const date = (s) => s ? new Date(s + (String(s).length === 10 ? "T00:00:00" : "")).toLocaleDateString(LOC(), { day: "numeric", month: "short", year: "numeric" }) : "—";
   const line = (b) => {
     const here = many && b.variant_id && b.variant_id === v.variant_id;
@@ -682,7 +693,7 @@ function buyersBlock(d, variants, v) {
         b.client_id ? xtLink(el("a", { class: "b-client", href: "../crm/#" + encodeURIComponent(b.client_id), text: b.client_name || b.client_id })) : el("span", { class: "b-client", text: b.client_name || tr("Unknown client") }),
         b.related_party ? el("span", { class: "tag info b-rel", text: tr("Related party") }) : null,
         b.refund ? el("span", { class: "tag info b-ret", text: tr("Return") }) : null,
-        here ? el("span", { class: "tag info", text: tr("This colour") }) : null,
+        here ? el("span", { class: "tag info", text: tr(wide ? "This version" : "This colour") }) : null,
       ]),
       bits.length ? el("div", { class: "b-meta muted", text: bits.join(" · ") }) : null,
       el("div", { class: "b-side" }, [
@@ -697,7 +708,8 @@ function buyersBlock(d, variants, v) {
   const pcs = all.filter((b) => !b.refund).reduce((n, b) => n + (Number(b.qty) || 1), 0);
   return el("section", { class: "frame buyers", "aria-label": tr("Who bought it") }, [
     el("div", { class: "section-h" }, [el("h2", { text: tr("Who bought it") }),
-      el("span", { class: "muted", text: pcs ? tr(pcs === 1 ? "Sold once" : "Sold {n} times", { n: pcs }) + (many ? " · " + tr("all colours") : "") : "" })]),
+      el("span", { class: "muted", text: pcs ? tr(pcs === 1 ? "Sold once" : "Sold {n} times", { n: pcs }) + (wide ? " · " + tr("All versions").toLowerCase() : many ? " · " + tr("all colours") : "") : "" })]),
+    which,
     all.length ? el("ul", { class: "buyer-list" }, shown.map(line)) : el("p", { class: "muted", text: tr("No recorded sales yet.") }),
     all.length > BUYERS_SHOWN ? el("button", { class: "linkbtn", type: "button",
       onclick: () => { S.buyersAll = open ? null : d.model.model_id; render(); },

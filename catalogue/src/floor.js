@@ -68,6 +68,7 @@ function setClient(on) {
   if (on && !was) { searchNow(); S.clientQ = new Set(); }   // what staff typed is searched for, and not shown to the client
   S.client = !!on;
   store(CLIENT_KEY, S.client ? "1" : null);
+  if (S.model) S.model.sisters = null;   // the versions looked at before, with or without the reasons
   if (S.client) { heldBoxes().forEach(dropReasons); S.reports = null; }
   if (S.client && !was) {
     hideToast();   // a staff error waiting to be closed is not for the client
@@ -90,7 +91,7 @@ const heldBoxes = () => [S.list, S.recent, S.arrivals, S.model, S.cartData, S.sh
 async function heldReasons() {
   if (!heldOn() || S.locked) return;
   const sess = S.session, still = () => S.session === sess && !S.locked && !S.client;
-  const has = (m) => !!m && (isHeld(m) || (m.colours || []).some(isHeld));
+  const has = (m) => !!m && (isHeld(m) || (m.colours || []).some(isHeld) || ((m.fold && m.fold.versions) || []).some(isHeld));
   const inData = (d) => !!d && (has(d.model) || (d.variants || []).some(isHeld) || (d.linked || []).some(has));
   const rows = [S.list, S.recent, S.arrivals].flatMap((b) => (b && b.rows) || []).filter(has);
   const ids = [...new Set(rows.map((m) => m.model_id))];
@@ -102,7 +103,7 @@ async function heldReasons() {
       for (const f of d.rows || []) for (const m of rows) if (m.model_id === f.model_id) Object.assign(m, f);
     }));
   }
-  const again = (box, id) => asks.push(call("model", { model_id: id }).then((d) => { if (still()) box.data = d; }));
+  const again = (box, id) => asks.push(call("model", { model_id: id }).then((d) => { if (still() && (!box.id || box.id === id)) box.data = d; }));   // the design page may show another version by now
   if (S.model && inData(S.model.data)) again(S.model, S.model.id);
   for (const [id, box] of Object.entries(S.cartData)) if (box && inData(box.data)) again(box, id);
   if (!asks.length) return;

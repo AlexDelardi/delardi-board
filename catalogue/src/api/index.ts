@@ -90,6 +90,14 @@ const FILTER_V2_ENABLED = Deno.env.get("CATALOGUE_FILTER_V2_ENABLED") === "true"
 // says capabilities.held_reasons, so a page asks only a service that knows the word (filter version 2 refuses unknown
 // keys). Needs the columns of migration 20270102_cat_held_01_counts.sql: run it before this version is deployed.
 //
+// v24 — 24 Dec 2026. One card per design. A design's references (gold, carat, strap colour) stand on one card when the
+// database's switch is on (cat_facet_revision.folded): the reference then says capabilities.folds and a page asks with
+// `folds: true`. The filtered list and its counts are then of designs (cat_filter_v2), and every row of a list, the model
+// page's `model` and its related designs carry `fold: {fold_id, design_no, versions}` where the reference has sisters. The
+// model page also gets `borrow` (collection, style and setting of a sister, when its own colours have none) and who bought
+// the sisters: `fold_buyers`, or `fold_buyers_count` for people who may not see clients. `offered: true` leaves sold-out
+// references out of the filtered list (client view). Not asked, every answer is as before. Needs 20270106_cat_fold_02_page.sql.
+//
 // The source lives in the repository at catalogue/src/api/index.ts and is kept
 // identical to the deployed function.
 
@@ -341,6 +349,17 @@ function heldOut(row: Row, reasons: boolean): Row {
 }
 const asksReasons = (body: Row) => body.held_reasons === true;
 
+// --------------------------------------------------------------- folds
+// The sisters of these references, for a page that asks: {model_id: {fold_id, design_no, versions}}.
+interface Fold { fold_id: number; design_no: string; versions: Row[] }
+async function foldsOf(ids: string[], body: Row): Promise<Record<string, Fold>> {
+  if (body.folds !== true || !ids.length) return {};
+  const by = (await rpc("cat_fold_versions", { p_models: [...new Set(ids)] }) ?? {}) as Record<string, Fold>;
+  return Object.fromEntries(Object.entries(by).map(([id, f]) => [id, { ...f, versions: f.versions.map((v) => heldOut(v, asksReasons(body))) }]));
+}
+// What a reference may take from a sister when it has none of its own: never what tells the versions apart.
+const BORROWED = ["collection", "subcategory", "setting"];
+
 // ------------------------------------------------------------------ the list
 function listFilters(body: Record<string, unknown>): string[] {
   // A design the to-order rows created, taken off order and never held, is not in the Catalogue (cat_models.hidden).
@@ -445,7 +464,8 @@ if (body.filter_version === 2 || action === "facets") {
       const { headers } = await db("cat_reports?status=eq.open&select=id&limit=1", {}, { Prefer: "count=exact" });
       openReports = Number((headers.get("content-range") ?? "/0").split("/")[1]) || 0;
     }
-    return { ...ref, capabilities: { filter_version: FILTER_V2_ENABLED ? 2 : 1, held_reasons: true }, can_manage: s.canManage, open_reports: openReports,
+    const { folds: _on, ...rest } = ref ?? {};
+    return { ...rest, capabilities: { filter_version: FILTER_V2_ENABLED ? 2 : 1, held_reasons: true, folds: ref?.folds === true }, can_manage: s.canManage, open_reports: openReports,
       photo_base: `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/` };
   }
 
@@ -469,7 +489,9 @@ if (body.filter_version === 2 || action === "facets") {
       );
       for (const { model_id, ...v } of vs) (colours[model_id] ??= []).push(heldOut(v, asksReasons(body)));
     }
-    return { total, offset, limit, rows: (rows as Row[]).map((r) => ({ ...heldOut(r, asksReasons(body)), colours: colours[r.model_id as string] ?? null })) };
+    const folds = await foldsOf((rows as { model_id: string }[]).map((r) => r.model_id), body);
+    return { total, offset, limit, rows: (rows as Row[]).map((r) => ({ ...heldOut(r, asksReasons(body)), colours: colours[r.model_id as string] ?? null,
+      ...(folds[r.model_id as string] ? { fold: folds[r.model_id as string] } : {}) })) };
   }
 
   // One model page: the model, its colours with their pieces and attributes,
@@ -490,11 +512,17 @@ if (body.filter_version === 2 || action === "facets") {
       select(`cat_links?model_id=eq.${encodeURIComponent(id)}&select=linked_model_id,kind,rank&order=rank`),
       select(`cat_photos?model_id=eq.${encodeURIComponent(id)}&select=variant_id,ord,path_full,path_thumb,width,height&order=variant_id.asc.nullsfirst,ord`),
       vids.length ? select(`cat_live_incoming?variant_id=in.${inList(vids)}&select=variant_id,serial,size,shipment,shipped_on&order=size.asc.nullslast,serial`) : [],
-      // Who bought it: every recorded client purchase of the design, newest first.
+      // Who bought it: every recorded client purchase of the design and of its sisters, newest first.
       rpc("cat_model_buyers", { p_model: id }),
     ]);
+    const folds = await foldsOf([id, ...links.map((l: { linked_model_id: string }) => l.linked_model_id)], body);
+    const sisters = (folds[id]?.versions ?? []).filter((v) => v.model_id !== id);
+    const [lent, soldSisters] = sisters.length ? await Promise.all([
+      select(`cat_attributes?variant_id=in.${inList(sisters.map((v) => v.variant_id as string))}&key=in.${inList(BORROWED)}&select=variant_id,key,value,value_num,flag&order=variant_id`),
+      rpc("cat_buyers_of", { p_models: [...new Set(sisters.map((v) => v.model_id as string))] }),
+    ]) : [[], []];
     // v5: the Russian for values written in English (cat_text_ru, keyed by the English text).
-    const vals = [...new Set(attrs.map((a: { value: string }) => a.value).filter((x: string) => x && /[A-Za-z]/.test(x)))];
+    const vals = [...new Set([...attrs, ...lent].map((a: { value: string }) => a.value).filter((x: string) => x && /[A-Za-z]/.test(x)))];
     const ruRows = vals.length ? await rpc("cat_ru_for", { vals }) : [];
     const RU = new Map((ruRows || []).map((r: { en: string; ru: string }) => [r.en, r.ru]));
     // A shipped piece stops being "in transit" once its serial is in stock.
@@ -504,8 +532,10 @@ if (body.filter_version === 2 || action === "facets") {
       const lm = await select(`cat_models?model_id=in.${inList(links.map((l: { linked_model_id: string }) => l.linked_model_id))}&hidden=is.false&select=${LIST_COLUMNS}`);
       const byId = new Map(lm.map((m: { model_id: string }) => [m.model_id, m]));
       linked = links.filter((l: { linked_model_id: string }) => byId.has(l.linked_model_id))
-        .map((l: { linked_model_id: string; kind: string }) => ({ kind: l.kind, ...heldOut(byId.get(l.linked_model_id) as Row, reasons) }));
+        .map((l: { linked_model_id: string; kind: string }) => ({ kind: l.kind, ...heldOut(byId.get(l.linked_model_id) as Row, reasons),
+          ...(folds[l.linked_model_id] ? { fold: folds[l.linked_model_id] } : {}) }));
     }
+    const attr = (a: { value: string; value_num: number | null; flag: string }) => ({ value: a.value, num: a.value_num, flag: a.flag, ...(RU.has(a.value) ? { ru: RU.get(a.value) } : {}) });
     // deno-lint-ignore no-explicit-any
     const out: Record<string, any>[] = variants.map((v: { variant_id: string }) => ({
       ...heldOut(v, reasons),
@@ -514,7 +544,7 @@ if (body.filter_version === 2 || action === "facets") {
       transit: incoming.filter((p: { variant_id: string; serial: string }) => p.variant_id === v.variant_id && !inStockSerials.has(p.serial))
         .map(({ variant_id: _v, ...p }: Record<string, unknown>) => p),
       attributes: Object.fromEntries(attrs.filter((a: { variant_id: string }) => a.variant_id === v.variant_id)
-        .map((a: { key: string; value: string; value_num: number | null; flag: string }) => [a.key, { value: a.value, num: a.value_num, flag: a.flag, ...(RU.has(a.value) ? { ru: RU.get(a.value) } : {}) }])),
+        .map((a: { key: string; value: string; value_num: number | null; flag: string }) => [a.key, attr(a)])),
     }));
     let reports: unknown[] | null = null;
     // What the data rests on, for the owner: the receipt name, the sources, the confidence.
@@ -529,8 +559,12 @@ if (body.filter_version === 2 || action === "facets") {
     }
     // Names, prices and tickets only for people allowed to see clients; everyone else gets the count.
     const buyers = Array.isArray(bought) ? bought : [];
-    const sold = s.canSeeClients ? { buyers } : { buyers_count: buyers.filter((b: { refund?: boolean }) => !b.refund).reduce((n: number, b: { qty?: number }) => n + (Number(b.qty) || 1), 0) };
-    return { model: heldOut(model, reasons), variants: out, expected, linked, reports, photos, ...sold,
+    const piecesSold = (list: { refund?: boolean; qty?: number }[]) => list.filter((b) => !b.refund).reduce((n, b) => n + (Number(b.qty) || 1), 0);
+    const all = Array.isArray(soldSisters) ? soldSisters : [];
+    const sold = s.canSeeClients ? { buyers, ...(sisters.length ? { fold_buyers: all } : {}) } : { buyers_count: piecesSold(buyers), ...(sisters.length ? { fold_buyers_count: piecesSold(all) } : {}) };
+    const borrow: Record<string, unknown> = {};
+    for (const a of lent) if (a.value && !borrow[a.key]) borrow[a.key] = attr(a);
+    return { model: { ...heldOut(model, reasons), ...(folds[id] ? { fold: folds[id] } : {}) }, variants: out, ...(sisters.length ? { borrow } : {}), expected, linked, reports, photos, ...sold,
       photo_base: `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/` };
   }
 
