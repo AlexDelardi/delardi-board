@@ -51,7 +51,6 @@ Object.assign(RU, {
   "Today": "Сегодня",
   "Yesterday": "Вчера",
   "Note (optional)": "Заметка (необязательно)",
-  "E.g. called about the new collection, will visit on Saturday": "Например: позвонили про новую коллекцию, придёт в субботу",
   "Say how the contact was made.": "Укажите, как был контакт.",
   "Enter the date as dd.mm.yyyy.": "Введите дату в формате дд.мм.гггг.",
   "A contact cannot be in the future.": "Контакт не может быть в будущем.",
@@ -326,7 +325,7 @@ function contactLogForm(c, e) {
     pair([el("label", { for: "ct-by", class: "lbl", text: tr("By") }), by],
       [el("label", { for: "ct-note", class: "lbl", text: tr("Note (optional)") }),
         el("input", { type: "text", id: "ct-note", maxlength: "500", value: e.note || "",
-          placeholder: tr("E.g. called about the new collection, will visit on Saturday"), oninput: (ev) => { e.note = ev.target.value; } })], "long-second"),
+          placeholder: tr("E.g. called, will visit on Saturday"), oninput: (ev) => { e.note = ev.target.value; } })], "long-second"),
     formError(), formButtons(tr("Log contact")),
   ]);
 }
