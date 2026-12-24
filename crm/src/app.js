@@ -572,7 +572,9 @@ let pressed = null;
 document.addEventListener("click", (e) => { pressed = e.target.closest ? e.target.closest("button, a") : null; }, true);
 function opener() {
   const a = document.activeElement, n = pressed && pressed.isConnected ? pressed : a && a.closest && a.closest("button, a, input, tr");
-  if (!n || (n.closest("#kit-menu, .kit-dlg-wrap"))) return () => null;
+  return !n || n.closest("#kit-menu, .kit-dlg-wrap") ? () => null : standIn(n);
+}
+function standIn(n) {
   const words = (x) => x.getAttribute("aria-label") || x.textContent, shown = (x) => x.isConnected && !x.disabled && x.getClientRects().length > 0;
   const same = words(n), all = () => [...document.querySelectorAll(n.tagName)].filter((x) => words(x) === same && shown(x)), i = all().indexOf(n);
   return () => (shown(n) ? n : all()[i] || all()[0] || null);

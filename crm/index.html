@@ -1984,7 +1984,9 @@ let pressed = null;
 document.addEventListener("click", (e) => { pressed = e.target.closest ? e.target.closest("button, a") : null; }, true);
 function opener() {
   const a = document.activeElement, n = pressed && pressed.isConnected ? pressed : a && a.closest && a.closest("button, a, input, tr");
-  if (!n || (n.closest("#kit-menu, .kit-dlg-wrap"))) return () => null;
+  return !n || n.closest("#kit-menu, .kit-dlg-wrap") ? () => null : standIn(n);
+}
+function standIn(n) {
   const words = (x) => x.getAttribute("aria-label") || x.textContent, shown = (x) => x.isConnected && !x.disabled && x.getClientRects().length > 0;
   const same = words(n), all = () => [...document.querySelectorAll(n.tagName)].filter((x) => words(x) === same && shown(x)), i = all().indexOf(n);
   return () => (shown(n) ? n : all()[i] || all()[0] || null);
@@ -4849,6 +4851,7 @@ function renderDrawer() {
   if (!S.cardTab) S.cardTab = defaultCardTab();
   const keepScroll = d.dataset.tab === S.cardTab && d.dataset.id === S.cardId ? window.scrollY : null;
   const same = S.edit === S.drawn && d.dataset.id === S.cardId, caret = same ? caretNow(document.activeElement, "#drawer") : null;
+  const on = document.activeElement, held = same && !caret && !on.id && d.contains(on) && on.closest("button, a") ? standIn(on) : null;
   const panel = same && d.querySelector(".sheet-body"), down = panel ? panel.scrollTop : 0;
   const shut = S.drawn && !S.edit && d.dataset.id === S.cardId ? S.drawn : null, wrap = sheetWrap(!!(S.card && sheetMode()));
   S.drawn = S.edit;
@@ -4920,7 +4923,7 @@ function renderDrawer() {
   placeError(d);
   if (sheet) { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector("input:not([type=radio]):not([disabled]), textarea, select, input[type=radio]") || sheet.querySelector(".close"); if (f) f.focus(); } }
   else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest(".kit-head, #facet-wrap"))) {
-    const h = (shut && shut.back && shut.back()) || $("#drawer-title");
+    const h = (shut && shut.back && shut.back()) || (held && held()) || $("#drawer-title");
     if (h) h.focus({ preventScroll: true });
   }
 }

@@ -83,7 +83,8 @@ module.exports = async (run, browser) => {
       const p = await at(), goes = w < 600 || h < 520;
       check(P + (goes ? "scrolled, the bar goes and the tabs stand at the top edge" : "scrolled, the bar stays and the tabs stand under it"), goes ? p.bar <= 0 && p.tabs === 0 : p.bar === 56 && p.tabs === 56, JSON.stringify(p));
       if (goes) {
-        await page.keyboard.press("Tab"); await page.evaluate(() => document.querySelector(".kit-burger").focus({ preventScroll: true })); await page.waitForTimeout(120);
+        // Tab goes on from the title, which may bring the page back up: it is scrolled down again before the bar takes the focus
+        await page.keyboard.press("Tab"); await page.waitForTimeout(50); await page.evaluate(() => { window.scrollTo(0, 1500); document.querySelector(".kit-burger").focus({ preventScroll: true }); }); await page.waitForTimeout(120);
         const k = await at();
         check(P + "the keyboard in the bar brings it back, over the tabs' place", k.bar === 56 && k.tabs === 56, JSON.stringify(k));
       }
@@ -184,6 +185,8 @@ module.exports = async (run, browser) => {
       check(P + "from 721 px a form is in the page, not over it", !(await page.$(".sheet-wrap")) && !(await page.evaluate(() => kitLayerOpen())));
       await page.keyboard.press("Escape"); await page.waitForFunction(() => !S.edit && !S.popping); await page.waitForTimeout(60);
       check(P + "closed, the focus is on the button that opened it", await page.evaluate(() => document.activeElement.classList.contains("add-note")), await page.evaluate(() => document.activeElement.outerHTML.slice(0, 120)));
+      await page.evaluate(() => refreshCard()); await page.waitForTimeout(60);
+      check(P + "and stays there when the client is read again behind the page", await page.evaluate(() => document.activeElement.classList.contains("add-note")), await page.evaluate(() => document.activeElement.outerHTML.slice(0, 120)));
     }
     // Back closes a box and leaves nothing shut; Lock clears all
     await page.evaluate(() => { if (S.edit) cancelEdit(); }); await page.waitForFunction(() => !S.popping);

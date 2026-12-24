@@ -759,6 +759,8 @@ function renderDrawer() {
   const keepScroll = d.dataset.tab === S.cardTab && d.dataset.id === S.cardId ? window.scrollY : null;
   // the same page and form drawn again: the cursor stays, and a phone's panel stays scrolled
   const same = S.edit === S.drawn && d.dataset.id === S.cardId, caret = same ? caretNow(document.activeElement, "#drawer") : null;
+  // the focus on a button (a form closed, then the client read again behind it): it stays on that button too
+  const on = document.activeElement, held = same && !caret && !on.id && d.contains(on) && on.closest("button, a") ? standIn(on) : null;
   const panel = same && d.querySelector(".sheet-body"), down = panel ? panel.scrollTop : 0;
   const shut = S.drawn && !S.edit && d.dataset.id === S.cardId ? S.drawn : null, wrap = sheetWrap(!!(S.card && sheetMode()));
   S.drawn = S.edit;
@@ -833,7 +835,7 @@ function renderDrawer() {
   if (sheet) { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector("input:not([type=radio]):not([disabled]), textarea, select, input[type=radio]") || sheet.querySelector(".close"); if (f) f.focus(); } }
   else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest(".kit-head, #facet-wrap"))) {
     // a form just closed: the button that opened it; a page just opened, or no such button any more: the title
-    const h = (shut && shut.back && shut.back()) || $("#drawer-title");
+    const h = (shut && shut.back && shut.back()) || (held && held()) || $("#drawer-title");
     if (h) h.focus({ preventScroll: true });
   }
 }
