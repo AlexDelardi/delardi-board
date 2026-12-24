@@ -232,7 +232,7 @@ function sectionReview(data) {
     return cardBlock("review", tr("Record"), null, kids);
   }
   if (c.record_state === "deleted" || c.record_state === "to_delete") {
-    kids.push(el("div", { class: "banner" }, [
+    kids.push(el("div", { class: "banner deleted" }, [
       el("b", { text: tr("Deleted by {by}, {d}", { by: who(c.state_by) || "—", d: fmtDate(c.state_at) }) }),
       c.state_reason ? el("span", { text: " — " + c.state_reason }) : null,
     ]));

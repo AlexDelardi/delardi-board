@@ -564,8 +564,8 @@ module.exports = async (run, browser) => {
         return route.fulfill({ status, contentType: "application/json", headers: H, body: JSON.stringify(data) });
       });
       await page.goto(PAGE_URL + "?season=off"); await settled(page);
-      await go(page, "DLD-0001"); await cardTab(page, "purchases"); await page.waitForSelector("#drawer .lines li");
-      const n = [(await page.$$("#drawer .cat-link")).length, (await page.$$("#drawer .ticket-link")).length, (await page.$$("#drawer .lines li")).length, (await page.$$("#drawer .line-acts:empty")).length];
+      await go(page, "DLD-0001"); await cardTab(page, "purchases"); await page.waitForSelector("#drawer .lines tbody tr");
+      const n = [(await page.$$("#drawer .cat-link")).length, (await page.$$("#drawer .ticket-link")).length, (await page.$$("#drawer .lines tbody tr")).length, (await page.$$("#drawer .line-acts:empty")).length];
       check(P + "catalogue " + tools.catalogue + ", registry " + tools.registry, same(n, [links, tickets, 3, 0]), n.join());
       await ctx.close();
     }
