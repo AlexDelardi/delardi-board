@@ -66,9 +66,6 @@ async function loadCockpit(rep) {
 function ckRel(n) {
   return n === 0 ? tr("today") : n === 1 ? tr("tomorrow") : n === -1 ? tr("yesterday") : n > 0 ? tr("in {n}", { n: pl(n, "day") }) : tr("{n} ago", { n: pl(-n, "day") });
 }
-function ckDay(iso) {
-  return new Date(String(iso).slice(0, 10) + "T00:00:00Z").toLocaleDateString(LOC(), { day: "numeric", month: "short", weekday: "short", timeZone: "UTC" });
-}
 const ckName = (r) => blank(r.name || r.display_name) ? tr("Unnamed record") : (r.name || r.display_name);
 // One table whose rows open the client's card, on click, Enter or Space. Each cell carries its heading, for the block a row
 // becomes where the table does not fit (insights.js, foldTables); the client's name leads the block.
@@ -96,7 +93,7 @@ function ckDates(d) {
   const rows = d.dates || [];
   return card(tr("Dates coming up"), tr("From a week back to 30 days ahead. A date already past is still worth a message."), [
     rows.length ? ckTable("ck-dates", tr("Dates coming up"), [tr("When"), tr("Client"), tr("What")], rows, (r) => [
-      [el("div", { class: "bd", text: ckDay(r.on) }), el("div", { class: "muted", text: ckRel(r.in_days) })],
+      [el("div", { class: "bd", text: fmtNear(r.on) }), el("div", { class: "muted", text: ckRel(r.in_days) })],
       ckWho(r, [r.do_not_contact ? el("span", { class: "to-confirm", text: " · " + tr("do not contact") }) : null,
         r.confirmed === false ? el("span", { class: "to-confirm", text: " · " + tr("date to confirm") }) : null]),
       what(r)], 9)
@@ -149,10 +146,10 @@ function ckKpis(d, own) {
   const wrap = (id, t) => { t.id = id; return t; };
   return el("div", { class: "scoreboard ins-kpis ck-kpis", id: "ck-kpis" }, [
     wrap("ck-kpi-clients", tile({ label: tr(own ? "My clients" : "Clients"), val: String(n), sub: tr("{spend} lifetime spend", { spend: fmtShort(s.spend) }), subTitle: fmtSum(s.spend), onclick: jump("ck-clients") })),
-    wrap("ck-kpi-contact", tile({ label: tr("To contact"), tone: "serious", val: String(num(s.never_contacted) + num(s.overdue)),
+    wrap("ck-kpi-contact", tile({ label: tr("To contact"), val: String(num(s.never_contacted) + num(s.overdue)),
       sub: tr("{a} never approached · {b} not for {d} days", { a: num(s.never_contacted), b: num(s.overdue), d: d.days }), onclick: jump("ck-contact") })),
     wrap("ck-kpi-dates", tile({ label: tr("Dates, next 30 days"), val: String(num(s.dates_next_30)), sub: tr("birthdays and important dates"), onclick: jump("ck-dates") })),
-    wrap("ck-kpi-touched", tile({ label: tr("Contacted, last 30 days"), tone: "good", val: String(num(s.contacted_30d)),
+    wrap("ck-kpi-touched", tile({ label: tr("Contacted, last 30 days"), val: String(num(s.contacted_30d)),
       sub: tr(own ? "{pct} of my clients" : "{pct} of the clients", { pct: pctOf(num(s.contacted_30d), n) }) })),
   ]);
 }

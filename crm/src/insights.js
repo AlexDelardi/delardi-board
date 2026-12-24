@@ -344,6 +344,7 @@ const num = (v) => Number(v || 0);
 const pctOf = (a, b) => (b ? Math.round((a / b) * 100) : 0) + "%";
 const tipAttrs = (v, l) => ({ "data-tip-v": v, "data-tip-l": l || null });
 function monthName(m, style) {
+  if (style === "short") return KIT_MONTHS[LANG][m - 1];
   return new Date(Date.UTC(2026, m - 1, 1)).toLocaleDateString(LOC(), { month: style || "long", timeZone: "UTC" });
 }
 function card(title, sub, kids, extraClass) {
@@ -492,13 +493,13 @@ function kpis(d) {
     tile({ label: tr(all ? "Clients with purchases" : "Retail clients"), val: String(num(h.clients)),
       sub: tr("{spend} lifetime spend", { spend: fmtShort(h.spend) }), subTitle: fmtSum(h.spend),
       onclick: () => drill({}, "") }),
-    tile({ label: tr("Active in the last 12 months"), tone: "good", val: String(num(h.active)),
+    tile({ label: tr("Active in the last 12 months"), val: String(num(h.active)),
       sub: tr("{pct} of clients · {spend}", { pct: pctOf(num(h.active), num(h.clients)), spend: fmtShort(h.active_spend) }),
       onclick: () => drill({ lifecycle_status: "Active" }) }),
     tile({ label: tr("Bought more than once"), val: String(num(h.repeat)),
       sub: tr("{pct} of clients", { pct: pctOf(num(h.repeat), num(h.clients)) }),
       onclick: () => drill({ occasions: "2+" }, tr("Bought more than once")) }),
-    tile({ label: tr("Priority win-back"), tone: "serious", val: String(num(h.priority)),
+    tile({ label: tr("Priority win-back"), val: String(num(h.priority)),
       sub: tr("{spend} · cannot lose + at risk, high value", { spend: fmtShort(h.priority_spend) }),
       subTitle: fmtSum(h.priority_spend),
       onclick: () => drill({ segments: PRIORITY_SEGMENTS }, tr("Priority win-back list")) }),
@@ -755,7 +756,7 @@ function birthdayCards(d) {
   const nowMonth = Number(String(d.as_of || "").slice(5, 7)) || (new Date().getMonth() + 1);
   const when = (u) => {
     const dt = new Date(u.date + "T00:00:00Z");
-    const day = dt.toLocaleDateString(LOC(), { day: "numeric", month: "short", weekday: "short", timeZone: "UTC" });
+    const day = fmtNear(dt.toISOString());
     const rel = u.days === 0 ? tr("today") : u.days === 1 ? tr("tomorrow") : tr("in {n}", { n: pl(u.days, "day") });
     return [el("div", { class: "bd", text: day }), el("div", { class: "muted", text: rel })];
   };

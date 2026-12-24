@@ -30,6 +30,11 @@ function fmtDate(iso) {
   const d = new Date(String(iso).length === 10 ? iso + "T00:00:00Z" : iso);
   return isNaN(d) ? String(iso) : dayText(d.getUTCDate(), d.getUTCMonth() + 1, d.getUTCFullYear());
 }
+// The same with its weekday and without the year, for what is near: "Tue 13 Oct", «вт, 13 окт».
+function fmtNear(iso) {
+  const d = new Date(String(iso).slice(0, 10) + "T00:00:00Z");
+  return d.toLocaleDateString(LOC(), { weekday: "short", timeZone: "UTC" }) + (LANG === "ru" ? ", " : " ") + dayText(d.getUTCDate(), d.getUTCMonth() + 1);
+}
 function fmtDateTime(iso) {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -79,7 +84,8 @@ function kitTable(cls, px, cols, rows, caption) {
     el("thead", {}, [el("tr", {}, cols.map((c) => el("th", { scope: "col", class: c.r ? "r" : null, text: c.label })))]),
     el("tbody", {}, rows.map((r) => {
       const { cells, id, open, name } = Array.isArray(r) ? { cells: r } : r;
-      return el("tr", { "data-id": id || null, class: open ? "opens" : null, tabindex: open ? "0" : null, "aria-label": name || null, onclick: open || (() => {}),
+      return el("tr", { "data-id": id || null, class: open ? "opens" : null, tabindex: open ? "0" : null, "aria-label": name || null,
+        ...(open ? { onclick: open } : {}),
         onkeydown: (e) => { if (open && e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } } },
         cells.map((c, i) => (i ? el("td", { class: cols[i].r ? "r" : null, "data-label": cols[i].label }, put(c)) : el("th", { scope: "row" }, put(c)))));
     })),

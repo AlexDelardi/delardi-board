@@ -7,6 +7,7 @@
 .ck-table tbody tr { height: 44px; }
 .ck-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ck-table th.num { text-align: right; }
+.ck-kpis > div:not(.stat) { display: grid; }
 .ck-more { margin: 8px 0 0; }
 #ck-clients-all { margin-top: 12px; min-height: 44px; }
 @media (max-width: 900px) {

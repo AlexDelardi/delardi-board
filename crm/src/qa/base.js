@@ -62,6 +62,7 @@ module.exports = async (run, browser) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     const href = await page.$$eval(".kit-tab[data-view]", (ns) => ns.map((n) => n.getAttribute("href")).join());
     check("tabs: links to the addresses the other tools use", href === "./,./?view=cockpit,./?view=insights", href);
+    await ctx.route("**/*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>Zz</p>" }));      // the new tab: nothing leaves the test
     const [other] = await Promise.all([ctx.waitForEvent("page"), page.click('.kit-tab[data-view="cockpit"]', { modifiers: ["Control"] })]);
     check("tabs: pressed with Ctrl it is the browser's new tab, and this page stays", /view=cockpit/.test(other.url()) && (await page.evaluate(() => S.view)) === "insights", other.url());
     check("tabs: no console errors", errors.length === 0, errors.join(" | "));

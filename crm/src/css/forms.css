@@ -68,7 +68,7 @@
 /* a full-screen step keeps its buttons at the bottom, under the thumb */
 .sheet.full .sheet-body { display: flex; flex-direction: column; }
 .sheet.full .sheet-body > .dup, .sheet.full .sheet-body > form.editor, .sheet.full .sheet-body > .dup > form.editor { flex: 1 0 auto; }
-.sheet.full form.editor > .form-actions { margin-top: auto; }
+#drawer .sheet.full form.editor > .form-actions { margin-top: auto; }
 /* the lines that stay stand under the panel, at the window's edge */
 .sheet-on #toast-stay { bottom: calc(var(--kb, 0px) + env(safe-area-inset-bottom, 0px)); max-height: 84px; }
 

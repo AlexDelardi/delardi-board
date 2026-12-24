@@ -830,7 +830,7 @@ function renderDrawer() {
   if (caret) putCaret(caret);
   formLineOff(); toastPlace();
   placeError(d);
-  if (sheet) { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector("input:not([type=radio]):not([disabled]), textarea, select, input[type=radio], .close"); if (f) f.focus(); } }
+  if (sheet) { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector("input:not([type=radio]):not([disabled]), textarea, select, input[type=radio]") || sheet.querySelector(".close"); if (f) f.focus(); } }
   else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest(".kit-head, #facet-wrap"))) {
     // a form just closed: the button that opened it; a page just opened, or no such button any more: the title
     const h = (shut && shut.back && shut.back()) || $("#drawer-title");

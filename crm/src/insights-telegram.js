@@ -42,9 +42,9 @@ function telegramInsights(t) {
   const scoreboard = el("div", { class: "scoreboard tg-kpis" }, [
     tile({ label: tr("Chats in the summary"), val: String(num(t.chats)), sub: tr("{n} linked to a record", { n: num(t.linked) }) }),
     tile({ label: tr("Telegram leads"), val: String(num(L.total)), sub: tr("Bought before, by the chat") + ": " + num(L.buyers), onclick: leadDrill }),
-    tile({ label: tr("Chats to confirm"), tone: num(t.to_confirm) ? "warning" : null, val: String(num(t.to_confirm)), sub: tr("may be a client in the file"),
+    tile({ label: tr("Chats to confirm"), val: String(num(t.to_confirm)), sub: tr("may be a client in the file"),
       onclick: () => drill({ attention: "telegram_to_confirm" }, tr("Telegram chats to confirm"), "") }),
-    tile({ label: tr("Open missed requests"), tone: num(M.open) ? "serious" : null, val: String(num(M.open)),
+    tile({ label: tr("Open missed requests"), val: String(num(M.open)),
       sub: tr("{n} people · {f} in the file", { n: num(M.clients), f: num(M.in_file) }),
       onclick: () => drill({ missed: "any" }, tr("Missed requests"), "") }),
   ]);
