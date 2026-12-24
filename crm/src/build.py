@@ -12,7 +12,8 @@ if B is None:
 uri = lambda f: ('data:image/svg+xml;base64,' if f.endswith('.svg') else 'data:image/png;base64,') + base64.b64encode((B / f).read_bytes()).decode()
 
 t = (HERE / 'template.html').read_text(encoding='utf-8')
-js = (HERE / 'app.js').read_text(encoding='utf-8')
+# the words first: app.js reads them, the other scripts add theirs
+js = (HERE / 'words.js').read_text(encoding='utf-8') + '\n' + (HERE / 'app.js').read_text(encoding='utf-8')
 # The CRM's own styles, one file a screen (css/), in this order; the kit's part goes in at its marker at the end of
 # base.css. A rule for one screen stands in that screen's file: the files after base.css may overrule it, not the other
 # way round.
@@ -23,7 +24,12 @@ t = t.replace('/*__TOOL_CSS__*/', '\n'.join((HERE / 'css' / f).read_text(encodin
 # the tool list (ui/registry.json), inlined after hub.js
 sys.path.insert(0, str(HERE.parent.parent / 'ui'))
 from inline_registry import registry_js
-MODULES = ['insights.js', 'cockpit.js', 'refresh-words.js', 'floor.js', 'mobile.js', 'telegram.js', 'personal.js', 'overview.js', 'listx.js', 'addclient.js', 'xlsx.js', 'export.js']
+# After app.js, in this order. What a script does while it is read (a listener, a word, a push to another's list) needs
+# only what stands before it: list.js and record.js before listx.js, floor.js before all that ask what device it is,
+# sheet.js before personal.js, telegram.js before insights-telegram.js. Of two words for the same English the later holds.
+MODULES = ['list.js', 'record.js', 'insights.js', 'cockpit.js', 'refresh-words.js', 'floor.js', 'typing.js', 'menu.js', 'quick.js', 'purchases.js', 'sheet.js', 'idle.js',
+           'telegram.js', 'insights-telegram.js', 'personal.js', 'overview.js', 'listx.js', 'addclient.js', 'xlsx.js', 'export.js']
+assert sorted(f.name for f in HERE.glob('*.js')) == sorted(MODULES + ['words.js', 'app.js']), 'a script of this folder is not named in MODULES, or the other way round'
 ins = '\n'.join((HERE / m).read_text(encoding='utf-8') for m in MODULES)
 # the kit's sign-in, tool list, top bar, menu and dialog (ui/), as in every other tool: hub.js, registry,
 # layer.js, dialog.js, confirm.js, undo.js, unsaved.js (the confirm, the undo bar, unsaved typing), shell.js

@@ -85,7 +85,7 @@ function sortBy(col) {
   setFilter({ sort: sortKeyFor(col, dir) });
 }
 // A column folded away has no heading to sort by: the list offers what it would, both ways. The widths are the styles'
-// (template.html, table.clients .fo); the cards of a phone and of an iPad held upright have no headings at all.
+// (css/list.css, table.clients .fo); the cards of a phone and of an iPad held upright have no headings at all.
 const FOLDS = [["status", 830], ["abc", 950], ["segment", 1100], ["lifecycle", 1240]].map(([col, w]) => [col, window.matchMedia("(max-width: " + w + "px), (orientation: portrait) and (pointer: coarse)")]);
 for (const [, mq] of FOLDS) mq.addEventListener("change", () => refreshSelects());
 function sortOptions() {
@@ -253,7 +253,7 @@ function contactCell(r) {
     text: r.last_contact_on ? fmtDate(r.last_contact_on) : "—" });
 }
 // What the folded columns held, in the line under the name: one piece per column, shown by the styles when its column goes
-// (template.html, .fo). An empty value and an ordinary record's status say nothing there, as "—" does in the column.
+// (css/list.css, .fo). An empty value and an ordinary record's status say nothing there, as "—" does in the column.
 function foldedBits(r) {
   const bit = (key, text) => (text ? el("span", { class: "fo fo-" + key, text }) : null);
   const chip = statusChip(r);

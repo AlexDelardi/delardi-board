@@ -194,6 +194,7 @@ const UNASSIGNED = "Unassigned";
 
 /* ------------------------------------------------------------ view switch */
 const VIEWS = ["clients", "cockpit", "insights"];
+const VIEW_TITLES = { clients: "All clients", cockpit: "Cockpit", insights: "Insights" };
 function viewFromUrl() {
   try { const v = new URLSearchParams(location.search).get("view"); return VIEWS.includes(v) ? v : "clients"; }
   catch (e) { return "clients"; }
@@ -214,7 +215,7 @@ function setView(v) {
   if (tab) tab.focus();
 }
 // The views, one list for the tabs under the bar, this tool's sections in the kit's menu and the CRM's own menu on a
-// phone (floor.js).
+// phone (menu.js).
 const viewHref = (v) => "./" + (v === "clients" ? "" : "?view=" + v);
 function viewList() {
   return VIEWS.map((v) => ({ view: v, href: viewHref(v), current: S.view === v,
@@ -363,7 +364,7 @@ function numbers(headers, rows, numericFrom = 1) {
     ])]),
   ]);
 }
-// No table hides a column: one that does not fit its card becomes a block per row (template.html, .folded). It is measured,
+// No table hides a column: one that does not fit its card becomes a block per row (css/insights.css, .folded). It is measured,
 // because the words, the names and the sums decide the width; measured again whenever the card's own width changes (the
 // window, a closed "Show the numbers" that opens). On a phone every table of four columns or more folds.
 const foldSeen = new ResizeObserver((list) => list.forEach((e) => foldTable(e.target)));
@@ -379,6 +380,37 @@ function foldTables(root) {
   root.querySelectorAll(".tbl-scroll").forEach((box) => {
     if (!box.firstElementChild.matches(".stack, .plays")) return;
     foldTable(box); foldSeen.observe(box);
+  });
+}
+// A table of four columns or more becomes, on a phone, one small card per row:
+// the row's name on top, each figure labelled underneath. The page builds the
+// same table for every screen; this only adds the labels and the roles (a
+// table laid out as blocks loses its table semantics otherwise). Two- and
+// three-column tables stay tables: they fit.
+function stackTables(root) {
+  if (!root) return;
+  root.querySelectorAll(".tbl-scroll > table").forEach((t) => {
+    // The heat grid is a matrix, and the priority lists have their own phone layout.
+    if (t.classList.contains("heatgrid") || t.classList.contains("plays") || t.classList.contains("stack")) return;
+    const head = t.tHead && t.tHead.rows[0];
+    if (!head || head.cells.length < 4) return;
+    const labels = [...head.cells].map((c) => c.textContent.trim());
+    // The row's name: the client in the birthday list, the first column elsewhere.
+    const titleCol = t.classList.contains("bdays") ? 1 : 0;
+    t.classList.add("stack");
+    t.parentElement.classList.add("stacked");
+    t.setAttribute("role", "table");
+    t.querySelectorAll("thead, tbody, tfoot").forEach((g) => g.setAttribute("role", "rowgroup"));
+    [...t.rows].forEach((r) => {
+      r.setAttribute("role", "row");
+      const inHead = r.parentElement.tagName === "THEAD";
+      [...r.cells].forEach((c, i) => {
+        if (inHead) { c.setAttribute("role", "columnheader"); return; }
+        c.setAttribute("role", c.tagName === "TH" ? "rowheader" : "cell");
+        if (i === titleCol) c.classList.add("st-title");
+        else c.dataset.label = labels[i] || "";
+      });
+    });
   });
 }
 const catLabel = (c) => c === UNASSIGNED ? tr("Category not identified") : tr(c);

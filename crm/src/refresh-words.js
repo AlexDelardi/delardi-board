@@ -10,7 +10,7 @@
 Object.assign(RU, {
   "Set aside": "Отложено",
   "To confirm": "Подтвердить",
-  // the card history (app.js eventText)
+  // the card history (record.js eventText)
   "Created by the Colibri refresh": "Создан обновлением из Colibri",
   "Purchase lines added by the Colibri refresh: {n}": "Строк покупок добавлено обновлением из Colibri: {n}",
   "First purchase in Colibri: now a client": "Первая покупка в Colibri: теперь клиент",

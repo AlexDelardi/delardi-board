@@ -11,18 +11,28 @@ cd crm/src
 python3 build.py        # writes ../index.html
 ```
 
-`build.py` takes `template.html` and drops the modules into it in this order,
-just before the `/* ---- init */` marker in `app.js`:
+`build.py` takes `template.html` (the markup), puts the styles of `css/` at its `/*__TOOL_CSS__*/` marker and the scripts
+at `__SCRIPT__`: `words.js`, `app.js`, and just before the `/* ---- init */` marker in `app.js` the kit's scripts and the
+others in the order of the table. A file of `css/` or a script that the build does not name stops it.
 
 | File | What is in it |
 |---|---|
-| `app.js` | the shell: session, state, the client list, the card and its forms, the dictionary, and the init block at the end |
-| `insights.js` | the Insights tab |
+| `words.js` | the Russian words of the core, the list and the client's page, and the counted nouns; the other scripts add their own (of two for the same English the later script's holds) |
+| `app.js` | the core: session, state, helpers, the calls, the bar, a save with all that a form needs for one, the lock, and the init block at the end |
+| `list.js` | All clients: what the list asks for, the counts, the search and filter bar, the pills, the rows |
+| `record.js` | the client's page: opening and closing, head, tabs and foot, Details (state, fields, merge), owner, contact preferences, questionnaire, notes and events |
+| `insights.js` | the Insights tab, the view tabs, the tables that fold into blocks |
 | `cockpit.js` | the cockpit: a rep's own cabinet (dates, who to contact, follow-ups, requests, clients by value) |
 | `refresh-words.js` | Russian wording for the history lines the monthly Colibri refresh left on cards, and a few words other modules share (the Data tab and the refresh screen were retired on 24 Nov 2026; their words went on 12 Dec 2026) |
-| `floor.js` | the phone and iPad layer: menu, overlays and the back button, the client's page (full width at the client's number, `#DLD-0003`; Back to the list with its filters and scroll), the card at a glance, what counts as unsaved typing |
-| `mobile.js` | the forms that open as panels from the bottom on a phone, the card's foot (Log contact, Add note), the tables that fold into cards, the idle lock and the "no connection" banner (walking the list from the card and "Mark checked" were removed on 12 Dec 2026) |
-| `telegram.js` | chats, leads and missed requests |
+| `floor.js` | the device (phone, touch), what is remembered on it, the browser's history (an open client, form or menu is a step; the client's number in the address), the amounts switch |
+| `typing.js` | what counts as unsaved typing, and the question before every way out |
+| `menu.js` | the CRM's own menu on a phone, to go when the kit's menu and the filter panel have it all |
+| `quick.js` | the shortcuts, the clients opened lately |
+| `purchases.js` | the Purchases tab, a line's links to the Catalogue and to its ticket |
+| `sheet.js` | the forms that open as panels from the bottom on a phone |
+| `idle.js` | the idle lock and the "no connection" banner |
+| `telegram.js` | chats, leads and missed requests on the list and the client's page |
+| `insights-telegram.js` | the Telegram part of Insights |
 | `personal.js` | phone numbers, the contact log and personal data |
 | `overview.js` | the client's page as recomposed on 13 Dec 2026: the head (figures and actions), the Overview in columns, the row of add buttons, "Full record" |
 | `listx.js` | sorting and the column checklists |
@@ -30,7 +40,11 @@ just before the `/* ---- init */` marker in `app.js`:
 | `xlsx.js` | the workbook writer: a stored zip and the sheet XML, written by hand so the page still loads nothing from anywhere (v13) |
 | `export.js` | the download dialog, the sheet's columns and the file name (v13, 15 Oct 2026) |
 
-The filter bar, the pills and the folded panel live in `app.js` and `listx.js`;
+The styles, in this order: `css/base.css` (colours, buttons, fields, chips, tiles, the bar with the kit's part, the tabs,
+the phone's menu, messages), `list.css`, `client.css`, `forms.css`, `cockpit.css`, `insights.css` (also what the Cockpit
+shares with it: cards, tables that fold) and `print.css`.
+
+The filter bar, the pills and the folded panel live in `list.js` and `listx.js`;
 the sticky offsets are measured by `syncSticky()` into `--top-h` / `--bar-h`
 (offline, the banner's `--net` is added to them).
 
@@ -78,6 +92,7 @@ request either. The build prints the size of what it wrote.
 cd crm/src
 node qa/test.js                 # everything
 node qa/test.js list client     # one part or several (qa/<part>.js); parts can run side by side
+node qa/shots.js /tmp/shots     # pictures of the page in every state (qa/states.js), on the stand-in's data
 ```
 
 `qa/mock.js` is a stand-in for `crm-api` — invented clients, invented numbers, no
@@ -89,7 +104,7 @@ no edit right, a sales rep who edits but cannot download, the Russian page and
 the phone layout, including tap targets and sideways scroll. The downloaded
 workbook is opened back up with Python's own zipfile and, where it is installed,
 with openpyxl — a file that only opens in the thing that wrote it is not a file.
-2,450 checks as of 24 December 2026 (588 on 13 December), also covering the client's
+2,464 checks as of 24 December 2026 (588 on 13 December), also covering the client's
 page and Back, its head and Overview at 1440, 1280, 1024, 768 and 390 px (the mock's richest record, `DLD-0901`, and its barest, `DLD-0902`), unsaved typing, the brand at read time and the ticket button, the
 delete rule, the kit's confirms in English and Russian, and the offline offsets.
 The suite the earlier phases had was lost with its workspace in October 2026; this
