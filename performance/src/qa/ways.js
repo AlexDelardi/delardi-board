@@ -82,7 +82,7 @@ module.exports = async (run, browser) => {
     await o.ctx.close();
     o = await setup(browser, W, { hash: "#/rules", now: NOW });
     await o.page.waitForSelector("#ws-form"); o.net.rule_add = 250;
-    await o.page.selectOption("#ws-kind", "client"); await o.page.fill("#ws-pattern", "DLD-9102"); await o.page.selectOption("#ws-basis", "trade"); await o.page.dblclick("#ws-add"); await o.page.waitForTimeout(500);
+    await o.page.selectOption("#ws-kind", "client"); await o.page.fill("#ws-pattern", "DLD-9102"); await o.page.selectOption("#ws-basis", "trade"); await o.page.dblclick("#ws-add"); await confirmOk(o.page); await o.page.waitForTimeout(500);
     check("one press, one save: Add rule", callsOf("rule_add").length === 1);
     await o.ctx.close();
   });

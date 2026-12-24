@@ -15,7 +15,7 @@ module.exports = async (run, browser) => {
     check("RU 768 brands: no sideways scroll", await noHScroll(page));
     await shot(page, "p08-brands-ru-portrait", true);
     await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
-    check("RU 768 inputs, a month ahead: no sideways scroll", /Вводные за Ноябрь 2031/.test(await page.textContent("#screen-inputs .title")) && (await noHScroll(page)));
+    check("RU 768 inputs, a month ahead: no sideways scroll", /Вводные за ноябрь 2031/.test(await page.textContent("#screen-inputs .title")) && (await noHScroll(page)));
     await page.$eval("header.kit-head [data-part=lock]", (b) => b.click());
     await handedOver(page);
     check("lock: the year, the brands and the inputs are gone from memory", await page.evaluate(() => S.yearDoc === null && S.brandDoc === null && S.inDoc === null && document.querySelector("#app").children.length === 0));
@@ -38,11 +38,11 @@ module.exports = async (run, browser) => {
     check("phone month: the page is no wider than the screen", await pageFits(), String(await page.evaluate(() => document.documentElement.scrollWidth)));
     check("phone: every control in view is a 44 px target", await page.evaluate(() => [...document.querySelectorAll("button, select, .kit-tab")].filter((n) => n.getBoundingClientRect().width > 0)
       .every((n) => n.getBoundingClientRect().height >= 44)), await page.evaluate(() => [...document.querySelectorAll("button, select, .kit-tab")].filter((n) => n.getBoundingClientRect().width > 0 && n.getBoundingClientRect().height < 44).map((n) => n.id || n.className).join()));
-    // a wide table scrolls in its own box and keeps its first column in place
-    const first = async () => (await box("#kpi tbody tr th")).left;
-    const l0 = await first();
-    await page.$eval("#kpi", (t) => { t.closest(".table-wrap").scrollLeft = 120; });
-    check("phone: a table scrolled sideways keeps its first column", (await page.$eval("#kpi", (t) => t.closest(".table-wrap").scrollLeft)) > 0 && Math.abs((await first()) - l0) < 1, l0 + " → " + (await first()));
+    // a wide table is blocks on a phone: nothing scrolls sideways, and every block carries the name of its row and all its figures
+    const kpi = await page.$eval("#kpi", (t) => { const rows = [...t.querySelectorAll("tbody tr")], inside = (n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; };
+      const slides = []; for (let n = t; n && n !== document.documentElement; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).overflowX !== "visible") slides.push(n.className || n.tagName);
+      return { rows: rows.length, slides, out: rows.filter((r) => ![...r.children].every(inside)).map((r) => r.textContent) }; });
+    check("phone: a wide table is blocks, each with the name of its row and all its figures, and nothing slides sideways", kpi.rows >= 16 && !kpi.slides.length && !kpi.out.length, JSON.stringify(kpi));
     // scrolled down: the tabs stay, the navy bar and the picker go
     await page.evaluate(() => window.scrollTo(0, 900));
     await page.waitForTimeout(100);

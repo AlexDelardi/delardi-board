@@ -154,7 +154,7 @@ module.exports = async (run, browser) => {
     await page.fill("#tk-client", "nope"); await page.click("#tk-save");
     await page.waitForFunction(() => !document.querySelector("#tk-err").hidden);
     check("unsaved: the sheet: after a refused save it is still dirty", (await unloadPrevented()) === true);
-    await page.fill("#tk-client", ""); await page.fill("#tk-note", "Zz why"); await page.click("#tk-save");
+    await page.fill("#tk-client", ""); await page.selectOption("#tk-basis", "trade"); await page.fill("#tk-note", "Zz why"); await page.click("#tk-save");
     await page.waitForFunction(() => !document.querySelector("#tk-dialog"));
     check("unsaved: the sheet: after a save nothing is dirty", (await unloadPrevented()) === false);
     // a change made by a click alone (Remove a seller): Back asks all the same

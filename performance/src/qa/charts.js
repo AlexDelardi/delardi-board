@@ -71,14 +71,14 @@ module.exports = async (run, browser) => {
     // the mouse, anywhere in the mark's column
     const b = await page.$eval("#yr-chart-tickets", (n) => { n.scrollIntoView({ block: "center" }); const r = n.getBoundingClientRect(), g = n.querySelector('[data-key="2031-06"] .hit').getBoundingClientRect(); return { x: g.left + 3, y: r.top + 20, out: r.left - 12 }; });
     await page.mouse.move(b.x, b.y);
-    check("control: the mouse shows the nearest mark, not only one it stands on", /^June 2031This year1Last year0/.test(await tip(page, "yr-chart-tickets")), await tip(page, "yr-chart-tickets"));
+    check("control: the mouse shows the nearest mark, not only one it stands on", /^June 2031This year1Last year—/.test(await tip(page, "yr-chart-tickets")), await tip(page, "yr-chart-tickets"));
     check("control: the values stay inside the chart", await page.evaluate(() => { const t = document.querySelector("#yr-chart-tickets .chart-tip").getBoundingClientRect(), p = document.querySelector("#yr-chart-tickets").getBoundingClientRect(); return t.left >= p.left - 1 && t.right <= p.right + 1 && t.top >= p.top - 1 && t.bottom <= p.bottom + 1; }));
     await page.mouse.move(b.out, b.y);
     check("control: and puts them away as it leaves", (await tip(page, "yr-chart-tickets")) === null);
     // the values as a table
     check("values: a table under the charts whose figures are in no table of the page, closed", (await page.$$eval(".chart details.fold", (ds) => ds.map((d) => d.id + ":" + d.open).join())) === "yr-chart-cum-values:false,yr-chart-tickets-values:false,yr-chart-atv-values:false");
     await page.click("#yr-chart-cum-values summary");
-    check("values: opened, it has every month and every line", (await page.$$eval("#yr-chart-cum-values tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.textContent).join("|"))))[9] === "October 2031|230 000 000|190 000 000|200 000 000" && (await page.$$("#yr-chart-cum-values tbody tr")).length === 12,
+    check("values: opened, it has every month and every line", (await page.$$eval("#yr-chart-cum-values tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.textContent).join("|"))))[9] === "Oct 2031|230 000 000|190 000 000" && (await page.$$("#yr-chart-cum-values tbody tr")).length === 12,
       (await page.$$eval("#yr-chart-cum-values tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.textContent).join("|"))))[9]);
     await page.evaluate(() => renderAll());
     check("values: it stays open when the page is drawn again", await page.$eval("#yr-chart-cum-values", (d) => d.open));

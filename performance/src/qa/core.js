@@ -43,7 +43,7 @@ module.exports = async (run, browser) => {
     o = await setup(browser, W, { now: NOW, hash: "#/incentive" });
     o.net.save_payout = 600; await o.page.locator(".inc-paid").nth(0).fill("123000"); await o.page.locator(".inc-save").nth(0).click(); await confirmOk(o.page);
     await o.page.locator(".inc-paid").nth(1).click(); await o.page.keyboard.type("45"); await o.page.waitForTimeout(750); await o.page.keyboard.type("6000");
-    check("another person's payout is saved: the typing goes on in its box", (await o.page.locator(".inc-paid").nth(1).inputValue()) === "456000" && callsOf("save_payout").length === 1, await o.page.locator(".inc-paid").nth(1).inputValue());
+    check("another person's payout is saved: the typing goes on in its box", (await o.page.locator(".inc-paid").nth(1).inputValue()) === "456 000" && callsOf("save_payout").length === 1, await o.page.locator(".inc-paid").nth(1).inputValue());
     // a box without an id of its own
     await o.page.locator(".inc-count").nth(2).click(); await o.page.keyboard.type("1"); await o.page.evaluate(() => renderAll()); await o.page.keyboard.type("2");
     check("a redraw keeps a box that has no id", (await o.page.locator(".inc-count").nth(2).inputValue()) === "12");
@@ -98,7 +98,7 @@ module.exports = async (run, browser) => {
     o.net.save_payout = { ms: 500, then: "abort" }; await o.page.locator(".inc-paid").first().fill("123000"); await o.page.locator(".inc-save").first().click(); await confirmOk(o.page); await o.page.waitForTimeout(40);
     check("a payout: its boxes are off while it is saved, the others' are not", await o.page.evaluate(() => { const [a, b] = document.querySelectorAll(".inc-person"); return [...a.querySelectorAll("input,button")].every((x) => x.matches(":disabled")) && [...b.querySelectorAll("input,button")].every((x) => !x.matches(":disabled")); }));
     await o.page.click("#tab-month"); await o.page.waitForTimeout(700);
-    check("a payout that is not saved: no question, the reason and the text are there", (await asks(o.page)) === 0 && /No connection/.test(await text(o.page, ".inc-err")) && (await o.page.locator(".inc-paid").first().inputValue()) === "123000", await text(o.page, ".inc-err"));
+    check("a payout that is not saved: no question, the reason and the text are there", (await asks(o.page)) === 0 && /No connection/.test(await text(o.page, ".inc-err")) && (await o.page.locator(".inc-paid").first().inputValue()) === "123 000", await text(o.page, ".inc-err"));
     await o.ctx.close();
     o = await setup(browser, W, { now: NOW, hash: "#/managers", pass: "boss", wait: (p) => p.waitForSelector("#mgr-edit-31") });
     await o.page.click("#mgr-edit-31"); await o.page.fill("#mgr-f-note", "Zz nn"); o.net.save_manager_card = { ms: 500, then: "abort" }; await o.page.click("#mgr-save"); await confirmOk(o.page); await o.page.waitForTimeout(40);
@@ -182,7 +182,7 @@ module.exports = async (run, browser) => {
     // Refresh does not take what is typed
     const o = await setup(browser, W, { now: NOW, hash: "#/incentive" });
     await o.page.locator(".inc-paid").first().fill("777000"); o.net.month = 200; await o.page.click("#refresh"); await o.page.waitForTimeout(400);
-    check("Refresh on Incentive keeps a payout that is being typed", (await o.page.locator(".inc-paid").first().inputValue()) === "777000" && callsOf("month").length === 2);
+    check("Refresh on Incentive keeps a payout that is being typed", (await o.page.locator(".inc-paid").first().inputValue()) === "777 000" && callsOf("month").length === 2);
     await o.ctx.close();
   });
 

@@ -154,7 +154,7 @@ module.exports = async (run, browser) => {
     ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }));
     await page.click('#tickets tr[data-id$="06"] .tk-correct'); await page.waitForSelector("#tk-form");
     mock.revokeEdit();
-    await page.click("#tk-save");
+    await page.selectOption("#tk-basis", "trade"); await page.click("#tk-save");
     await page.waitForFunction(() => !document.querySelector("#tk-err").hidden && S.canEdit === false && !document.querySelector(".tk-correct"));
     check("revoked: the ticket form shows the sentence in its error place, and Correct is gone from the tickets", norm(await page.textContent("#tk-err")) === "This account cannot edit Performance." && !(await page.$("#tk-save")));
     check("revoked: no script errors", errors.length === 0, errors.join(" | "));

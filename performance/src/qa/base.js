@@ -76,7 +76,7 @@ module.exports = async (run, browser) => {
     await chooseLang(page, "ru");
     await page.waitForFunction(() => /Октябрь 2031/.test(document.querySelector("#screen-month .title").textContent));
     const t = norm(await page.textContent("#screen-month"));
-    check("RU: the month screen is in Russian", /Чистые продажи/.test(t) && /К плану/.test(t) && /4 чека/.test(t) && /От прошлого года/.test(t) && /Не входит в розничную базу/.test(t) && /Учредитель/.test(t) && /Возвращённые/.test(t), t.slice(0, 200));
+    check("RU: the month screen is in Russian", /Чистые продажи/.test(t) && /К плану/.test(t) && /4 чека/.test(t) && /Разбор отклонения к прошлому году/.test(t) && /Не входит в розничную базу/.test(t) && /Учредитель/.test(t) && /Возвращённые/.test(t), t.slice(0, 200));
     check("RU: percentages use a comma", /\+10,5%/.test(await page.textContent("#hl-ly")));
     check("RU: tabs and picker", (await page.$$eval(".kit-tab", (ns) => ns.map((n) => n.textContent.trim()))).join("|") === "Месяц|Год|Бренды|Мотивация|Вводные" && (await page.$eval("#month-select option", (o) => o.textContent)) === "Октябрь 2031");
     check("RU 768 month: no sideways scroll", await noHScroll(page));
@@ -117,11 +117,11 @@ module.exports = async (run, browser) => {
     await setCurrency(page, "usd");
     await page.waitForFunction(() => /\$17 500/.test(document.querySelector("#hl-net").textContent));
     check("currency: USD pressed", (await pressed()) === "so'm:false|$:true");
-    check("currency: headline in dollars at 12 000, so'm underneath", norm(await page.textContent("#hl-net")) === "Net sales$17 500210 000 000 so'm4 tickets", norm(await page.textContent("#hl-net")));
-    check("currency: plan and gap in dollars", norm(await page.textContent("#hl-plan")) === "Against plan105.0%plan $16 667gap +$833", norm(await page.textContent("#hl-plan")));
+    check("currency: headline in dollars at 12 000, so'm underneath", norm(await page.textContent("#hl-net")) === "Net sales against plan$17 500gap +$833105.0% of plan $16 667210 000 000 so'm", norm(await page.textContent("#hl-net")));
+    check("currency: plan and gap in dollars", norm(await page.textContent("#hl-plan")) === "gap +$833105.0% of plan $16 667", norm(await page.textContent("#hl-plan")));
     const kpi = await cells(page, "#kpi tbody tr"); const rowOf = (k) => kpi.find((r) => r[0] === k);
     check("currency: money rows are converted, counts and ratios are not", rowOf("Net sales")[1] === "17 500" && rowOf("Average ticket (NSPT)")[1] === "4 375" && rowOf("Large tickets, value")[1] === "10 833"
-      && rowOf("Tickets")[1] === "4" && rowOf("Units per ticket (UPT)")[1] === "1.00" && rowOf("Visits")[1] === "16" && rowOf("Net sales")[3] === "+10.5%", JSON.stringify([rowOf("Net sales"), rowOf("Tickets")]));
+      && rowOf("Tickets")[1] === "4" && rowOf("Units per ticket (UPT)")[1] === "1.00" && rowOf("Visits")[1] === "16" && rowOf("Net sales")[3] === "+1 667 +10.5%", JSON.stringify([rowOf("Net sales"), rowOf("Tickets")]));
     check("currency: lifecycle, trend and ticket amounts in dollars", (await cells(page, "#life tbody tr"))[0].join("|") === "New|1|2 000|11.4%"
       && (await cells(page, "#trend tbody tr"))[0].slice(0, 5).join("|") === "Oct 2031|17 500|16 667|4|4 375" && (await cells(page, "#tickets tbody tr"))[0][6] === "4 167");
     const br = (await cells(page, "#bridge-ly .br-row")).map((r) => r[2]);
@@ -145,7 +145,7 @@ module.exports = async (run, browser) => {
     await chooseLang(page, "ru"); await page.click("#tab-month"); await page.waitForSelector("#hl-net");
     await setCurrency(page, "uzs");
     await page.waitForFunction(() => /210 000 000 сум/.test(document.querySelector("#hl-net").textContent));
-    check("currency: back to so'm, dollars underneath", norm(await page.textContent("#hl-net")).startsWith("Чистые продажи210 000 000 сум$17 500") && (await noHScroll(page)), norm(await page.textContent("#hl-net")));
+    check("currency: back to so'm, dollars underneath", norm(await page.textContent("#hl-net")).startsWith("Чистые продажи к плану210 000 000 сум") && /\$17 500$/.test(norm(await page.textContent("#hl-net"))) && (await noHScroll(page)), norm(await page.textContent("#hl-net")));
     check("currency: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
