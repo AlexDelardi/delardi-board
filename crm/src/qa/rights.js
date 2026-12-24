@@ -13,7 +13,7 @@ const done = (page) => page.waitForFunction(() => !S.edit && !S.busy && !S.poppi
 const more = async (page) => { await cardTab(page, "overview"); if (!(await page.$("#ov-more"))) await tap(page, "#drawer .ov-more-btn"); await page.waitForSelector("#ov-more"); };
 // every button of the client's page that changes something, over all its tabs and the full record; an editor's page is
 // asked for each of them first, so that a name that finds nothing is not taken for a right that is kept
-const RESTORE = ".review .banner.critical ~ .actions button";      // on a deleted record
+const RESTORE = ".review .banner.deleted ~ .actions button";      // on a deleted record
 const CHANGES = { cleanup: ["button[data-field]", ".dups:not(.tg-sugg) button", '[data-act="delete"]', '[data-act="set-aside"]', '[data-act="restore"]', RESTORE, '[data-act="tg-link"]', '[data-act="tg-reject"]', ".review .actions button"],
   purchases: ["[data-missed] button"], history: [".drawer-body button"],
   overview: ["#ov-more .inline-btn", ".contact-sec .aside-btn", ".row-edit", ".add-chip", '[data-act="dt-remove"]', '[data-act="ct-remove"]', ".log-contact", ".add-note"] };
@@ -175,7 +175,7 @@ module.exports = async (run, browser) => {
       await page.goto(PAGE_URL + "?season=off"); await settled(page);
       await go(page, "DLD-0001"); await cardTab(page, "purchases");
       const links = await page.$$eval("#drawer .lines .cat-link", (ns) => ns.map((n) => n.getAttribute("href")));
-      check(P + "the lines are there, the link " + (catalogue ? "on those in the Catalogue" : "is not"), (await has(page, "#drawer .lines li")) === 3 && links.length === (catalogue ? 2 : 0) && (await has(page, '#drawer a[href*="catalogue"]')) === links.length, links.join("|"));
+      check(P + "the lines are there, the link " + (catalogue ? "on those in the Catalogue" : "is not"), (await has(page, "#drawer .lines tbody tr")) === 3 && links.length === (catalogue ? 2 : 0) && (await has(page, '#drawer a[href*="catalogue"]')) === links.length, links.join("|"));
       if (catalogue) {
         await page.click("#drawer .lines .cat-link"); await page.waitForURL(/\/catalogue\/#\/model\//);
         check(P + "it opens the model", page.url().endsWith(links[0].replace("..", "")), page.url());

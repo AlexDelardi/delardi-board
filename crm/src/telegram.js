@@ -163,7 +163,7 @@ function sectionTelegram(data) {
   const t = tgData(data), ch = t.chats[0], c = data.client;
   if (!ch) {
     if (t.suggested.length && !recordClosed(c)) {
-      return el("section", { class: "drawer-section" }, [el("h3", { text: tr("Telegram") }),
+      return el("section", { class: "part" }, [el("h4", { class: "ov-sub", text: tr("Telegram") }),
         el("p", { class: "note" }, [tr("A Telegram chat may belong to this client. See Clean-up.") + " ",
           el("button", { type: "button", class: "linkish", onclick: () => setCardTab("cleanup"), text: tr("Clean-up") })])]);
     }
@@ -178,7 +178,7 @@ function sectionTelegram(data) {
     n(ch.replies_over_24h) ? tr("{n} answered after more than a day", { n: n(ch.replies_over_24h) }) : null,
     n(ch.never_answered) ? tr("{n} never answered", { n: n(ch.never_answered) }) : null].filter(Boolean).join(" · ");
   const kids = [
-    el("h3", {}, [tr("Telegram"), el("span", { class: "aside", text: tr("summary of {d}", { d: fmtDate(ch.as_of) }) })]),
+    el("h4", { class: "ov-sub" }, [tr("Telegram"), el("span", { class: "aside", text: tr("summary of {d}", { d: fmtDate(ch.as_of) }) })]),
     el("dl", { class: "kv" }, [
       kv(tr("Segment in the chat summary"), blank(ch.segment) ? null : tr(ch.segment)),
       kv(tr("Language"), blank(ch.language) ? null : tr(ch.language)),
@@ -199,7 +199,7 @@ function sectionTelegram(data) {
       el("q", { text: ch.last_client_excerpt })]));
   }
   if (how) kids.push(el("p", { class: "note", text: how }));
-  return el("section", { class: "drawer-section tg" }, kids);
+  return el("section", { class: "part tg" }, kids);
 }
 
 /* ---------------------------------------------- card: clean-up suggestion */
@@ -228,8 +228,7 @@ function sectionTgSuggest(data) {
   const c = data.client, sugg = tgData(data).suggested;
   if (!sugg.length || recordClosed(c)) return null;
   const hasPhone = c.phone_flag && c.phone_flag !== "none" || c.phone_in_telegram;
-  const kids = [el("h3", { text: tr("Telegram chat to confirm") }),
-    el("p", { class: "hint", text: tr("The boutique's Telegram has a chat that may be this client. Link it only if you are sure: the chat's details and requests then join this record.") })];
+  const kids = [el("p", { class: "hint", text: tr("The boutique's Telegram has a chat that may be this client. Link it only if you are sure: the chat's details and requests then join this record.") })];
   for (const s of sugg) {
     const n = (v) => Number(v || 0);
     const lines = [
@@ -249,14 +248,14 @@ function sectionTgSuggest(data) {
       ]),
       !editable(c) ? null
         : el("div", { class: "actions" }, [
-            el("button", { class: "btn sm", type: "button", disabled: S.busy ? true : null, "data-act": "tg-link",
+            el("button", { class: "btn", type: "button", disabled: S.busy ? true : null, "data-act": "tg-link",
               onclick: () => tgLinkAsk(c, s), text: tr("Same client — link") }),
-            el("button", { class: "btn sm subtle", type: "button", disabled: S.busy ? true : null, "data-act": "tg-reject",
+            el("button", { class: "btn quiet", type: "button", disabled: S.busy ? true : null, "data-act": "tg-reject",
               onclick: () => act("telegram_reject", { chat: s.ref }, tr("Marked as not this client.")), text: tr("Not this client") }),
           ]),
     ]));
   }
-  return el("section", { class: "drawer-section dups flagged tg-sugg" }, kids);
+  return cardBlock("dups tg-sugg", tr("Telegram chat to confirm"), null, kids);
 }
 
 /* ---------------------------------------------- card: missed requests */
@@ -266,22 +265,21 @@ function sectionMissed(data) {
   const open = list.filter((m) => m.status === "open").length;
   const asOf = (tgChat(data) || {}).as_of || "2026-08-14";
   const can = editable(c);
-  const setBtn = (m, status, label, subtle) => el("button", { class: "btn sm" + (subtle ? " subtle" : ""), type: "button",
+  const setBtn = (m, status, label, subtle) => el("button", { class: "btn" + (subtle ? " quiet" : ""), type: "button",
     disabled: S.busy ? true : null, "data-status": status,
     onclick: () => act("missed_status", { missed: m.id, status }, tr("Saved.")), text: tr(label) });
-  return el("section", { class: "drawer-section missed" }, [
-    el("h3", {}, [tr("Missed requests"), el("span", { class: "aside", text: tr("{n} open", { n: open }) })]),
+  return cardBlock("missed", tr("Missed requests"), tr("{n} open", { n: open }), [
     el("p", { class: "note", text: tr("What the client asked for that the boutique could not offer at the time, in the client's own words. From the Telegram summary of {d}.", { d: fmtDate(asOf) }) }),
-    el("ul", { class: "lines missed-list" }, list.map((m) => {
+    el("ul", { class: "missed-list" }, list.map((m) => {
       const st = MISSED_STATUS[m.status] || MISSED_STATUS.open;
       const reply = m.late && m.answered !== false && m.first_reply_minutes != null ? tr("first reply after {t}", { t: replyTime(m.first_reply_minutes) }) : "";
       return el("li", { "data-missed": String(m.id), class: m.status === "open" ? null : "done" }, [
-        el("div", { class: "l1" }, [fmtDate(m.asked_at), " · ", el("b", { text: missedKindLabel(m) }), m.brand ? " · " + m.brand : "",
-          reply ? " · " + reply : ""]),
-        el("div", { class: "amt" }, [chip(st, tr(st.label))]),
-        !blank(m.excerpt) ? el("div", { class: "item tg-quote" }, [el("q", { text: m.excerpt })]) : null,
-        m.status !== "open" && m.status_by ? el("div", { class: "mmeta muted", text: tr("{status} by {by}, {d}", { status: tr(st.label), by: who(m.status_by), d: fmtDate(m.status_at) }) }) : null,
-        can ? el("div", { class: "actions mact" }, m.status === "open"
+        el("div", { class: "what" }, [
+          el("div", { class: "l1" }, [fmtDate(m.asked_at), " · ", el("b", { text: missedKindLabel(m) }), [m.brand, reply].filter(Boolean).map((x) => " · " + x).join("")]),
+          !blank(m.excerpt) ? el("q", { text: m.excerpt }) : null,
+          m.status !== "open" && m.status_by ? el("div", { class: "l1", text: tr("{status} by {by}, {d}", { status: tr(st.label), by: who(m.status_by), d: fmtDate(m.status_at) }) }) : null]),
+        chip(st, tr(st.label)),
+        can ? el("div", { class: "actions" }, m.status === "open"
           ? [setBtn(m, "followed_up", "Followed up"), setBtn(m, "closed", "Close", true)]
           : [setBtn(m, "open", "Reopen", true)]) : null,
       ]);

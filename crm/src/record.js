@@ -5,13 +5,14 @@
    save, and what a form needs for one, is in app.js; a phone shows the forms in a panel (sheet.js).
    ========================================================================= */
 Object.assign(RU, {
+  "E.g. client not reachable": "Например: не дозвонились",
+  "E.g. test entry, not a client": "Например: тестовая запись",
   "Overview": "Обзор",
   "Clean-up": "Проверка",
   "History": "История",
   "Card sections": "Разделы карточки",
   "At a glance": "Коротко",
   "Last visit": "Последний визит",
-  "+{n} more": "ещё {n}",
   "Birthday": "День рождения",
   "today": "сегодня",
   "tomorrow": "завтра",
@@ -197,13 +198,12 @@ function addNoteFromFoot() {
 function eyebrowText(c) {
   return S.cardId + (c ? " · " + (c.record_type === "prospect" ? tr("Prospect") : tr("Client")) : "");
 }
-// A phone's bar at the bottom: Log contact and Add note. From 721 px the same two buttons are in the page's head
-// (overview.js, headActions), and there is no bar.
+// A phone's bar at the bottom: Call, Telegram and Log contact. From 721 px they are in the page's head (overview.js,
+// headActions), and there is no bar.
 function cardFoot(data) {
-  const c = data.client;
   if (S.edit || !isPhone()) return null;            // one action at a time: an open form hides the foot
-  const btns = noteButtons(c).filter(Boolean);
-  return btns.length ? el("div", { class: "drawer-foot" }, btns) : null;
+  const c = data.client, p = headPhone(data), kids = (p && mayReachOut(c) ? contactLinks(p).slice(0, 2) : []).concat(contactBtn(c) || []);
+  return kids.length ? el("div", { class: "drawer-foot" }, kids) : null;
 }
 
 /* -------------------------------------------------------------- at a glance */
@@ -229,10 +229,10 @@ function sectionReview(data) {
       el("span", { text: tr("This record was merged into {id}.", { id: c.merged_into }) + " " }),
       el("a", { href: "#" + c.merged_into, text: tr("Open {id}", { id: c.merged_into }) }),
     ]));
-    return el("section", { class: "drawer-section review" }, kids);
+    return cardBlock("review", tr("Record"), null, kids);
   }
   if (c.record_state === "deleted" || c.record_state === "to_delete") {
-    kids.push(el("div", { class: "banner critical" }, [
+    kids.push(el("div", { class: "banner deleted" }, [
       el("b", { text: tr("Deleted by {by}, {d}", { by: who(c.state_by) || "—", d: fmtDate(c.state_at) }) }),
       c.state_reason ? el("span", { text: " — " + c.state_reason }) : null,
     ]));
@@ -240,11 +240,10 @@ function sectionReview(data) {
       el("button", { class: "btn", type: "button", disabled: S.busy ? true : null,
         onclick: () => act("set_state", { state: "open" }, tr("Restored.")), text: tr("Restore") })]));
     kids.push(formError());
-    return el("section", { class: "drawer-section review" }, kids);
+    return cardBlock("review", tr("Record"), null, kids);
   }
   // A live record. The clean-up steps (accept one source, mark as checked, set aside) were retired on 24 Nov 2026;
   // what is left is the one thing that changes the record as a whole: deleting it.
-  kids.push(el("div", { class: "review-head" }, [el("h3", { text: tr("Record") })]));
   if (q.review_status === "lead") kids.push(el("p", { class: "summary-line", text:
     tr("A Telegram lead. If it is someone already in the file, merge it with their record; if it is not a client, delete it.") }));
   // Set aside: said so, with the reason, to everyone; Restore (below) takes it back for those who can edit.
@@ -256,7 +255,7 @@ function sectionReview(data) {
   }
   if (!canEdit()) {
     kids.push(el("p", { class: "readonly-note", text: tr("Your account can view client records but not change them.") }));
-    return el("section", { class: "drawer-section review" }, kids);
+    return cardBlock("review", tr("Record"), null, kids);
   }
   // A record with purchases cannot be deleted (the database refuses it, 3.4-3): the page does not offer it, says why,
   // and points to the merge below or to setting it aside (only the merge once it is already set aside).
@@ -268,10 +267,10 @@ function sectionReview(data) {
     kids.push(el("p", { class: "summary-line no-delete", text: c.record_state === "parked"
       ? tr("This client has purchases, so the record cannot be deleted. Merge it into the right record.")
       : tr("This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.") }));
-    if (c.record_state !== "parked") btns.push(el("button", { class: "btn subtle", type: "button", "data-act": "set-aside", disabled: S.busy ? true : null,
+    if (c.record_state !== "parked") btns.push(el("button", { class: "btn", type: "button", "data-act": "set-aside", disabled: S.busy ? true : null,
       onclick: () => startEdit({ kind: "park", reason: "" }), text: tr("Set aside…") }));
   } else {
-    btns.push(el("button", { class: "btn subtle", type: "button", "data-act": "delete", disabled: S.busy ? true : null,
+    btns.push(el("button", { class: "btn", type: "button", "data-act": "delete", disabled: S.busy ? true : null,
       onclick: () => startEdit({ kind: "delete", reason: "" }), text: tr("Delete…") }));
   }
   kids.push(el("div", { class: "actions" }, btns));
@@ -280,13 +279,13 @@ function sectionReview(data) {
   } else if (!S.edit) {
     kids.push(formError());
   }
-  return el("section", { class: "drawer-section review" }, kids);
+  return cardBlock("review", tr("Record"), null, kids);
 }
 // Set aside or delete, with a reason.
 function stateForm(c) {
   const del = S.edit.kind === "delete";
   const input = el("input", { type: "text", id: "state-reason", maxlength: "300", value: S.edit.reason,
-    placeholder: tr(del ? "Why delete it? E.g. test entry, not a client" : "Why is it set aside? E.g. client not reachable"),
+    placeholder: tr(del ? "E.g. test entry, not a client" : "E.g. client not reachable"),
     oninput: (e) => { S.edit.reason = e.target.value; } });
   return el("form", { class: "editor", onsubmit: (e) => { e.preventDefault();
     act("set_state", { state: del ? "deleted" : "parked", reason: S.edit.reason }, tr(del ? "Deleted." : "Set aside.")); } }, [
@@ -332,7 +331,7 @@ function fieldAction(c, field, flag) {
   if (S.edit && S.edit.kind === "field" && S.edit.field === field) return null;
   const has = !blank(shownValue(c, field));
   const preset = field === "phone" ? (flag === "gap" || flag === "none" ? phonePreset(c, flag) : "") : "value";
-  return el("button", { class: "btn sm subtle", type: "button", disabled: S.busy ? true : null, "data-field": field,
+  return el("button", { class: "btn quiet", type: "button", disabled: S.busy ? true : null, "data-field": field,
     onclick: () => startEdit({ kind: "field", field, source: preset, value: field === "phone" ? "" : rawValue(c, field), basis: "" }), text: tr(has ? "Edit" : "Add") });
 }
 function fieldForm(c, field, flag, meta) {
@@ -396,17 +395,14 @@ function sectionCompare(data) {
     const flag = c[field + "_flag"] || "none", v = shownValue(c, field);
     rows.push(el("tr", { "data-row": field }, [
       el("th", { scope: "row", class: "f", text: tr(FIELD_LABEL[field]) }),
-      el("td", { class: "v" }, [blank(v) ? el("span", { class: "muted", text: "—" }) : el("b", { text: v }),
-        HUMAN_FLAGS.includes(flag) && meta[field] ? el("div", { class: "muted" }, [metaLine(meta[field])]) : null]),
+      el("td", { class: "v" }, [el("div", { class: field === "name" ? "item" : null, text: blank(v) ? "—" : v }),
+        HUMAN_FLAGS.includes(flag) && meta[field] ? metaLine(meta[field]) : null]),
       el("td", { class: "st" }, [fieldAction(c, field, flag)])]));
     if (S.edit && S.edit.kind === "field" && S.edit.field === field && !sheetMode()) {
       rows.push(el("tr", { class: "editor-row" }, [el("td", { colspan: "3" }, [fieldForm(c, field, flag, meta[field])])]));
     }
   }
-  return el("section", { class: "drawer-section" }, [
-    el("h3", { text: tr("Details") }),
-    el("table", { class: "compare details" }, [el("tbody", {}, rows)]),
-  ]);
+  return cardBlock("details-sec", tr("Details"), null, [el("table", { class: "tbl compare details" }, [el("tbody", {}, rows)])]);
 }
 
 /* ------------------------------------------------------------ card: a merge */
@@ -457,17 +453,16 @@ function dupCard(d) {
 function sectionDuplicates(data) {
   const c = data.client;
   if (!editable(c)) return null;
-  const kids = [el("h3", { text: tr("Merge") })];
-  const e = S.edit;
+  const kids = [], e = S.edit;
   if (e && e.kind === "lookup") {
     if (!sheetMode()) kids.push(lookupForm(c, e));
   } else if (e && e.kind === "merge") {
     if (!sheetMode()) kids.push(el("div", { class: "dup" }, [dupCard(e.peek), mergeForm(c, e.peek)]));
   } else {
-    kids.push(el("button", { class: "btn sm subtle", type: "button", disabled: S.busy ? true : null,
+    kids.push(el("button", { class: "btn", type: "button", disabled: S.busy ? true : null,
       onclick: () => startEdit({ kind: "lookup", ref: "" }), text: tr("Merge with another record…") }));
   }
-  return el("section", { class: "drawer-section dups" }, kids);
+  return cardBlock("dups", tr("Merge"), null, kids);
 }
 function lookupForm(c, e) {
   const input = el("input", { type: "text", id: "lookup-ref", placeholder: "DLD-0000", value: e.ref || "", maxlength: "8",
@@ -519,8 +514,8 @@ function ownerEditor(c) {
   return el("form", { class: "editor", onsubmit: (ev) => { ev.preventDefault();
     if (!e.owner) { formFail(tr("Choose a current sales rep or the shared list."), "owner-new"); return; }
     act("assign_owner", { owner: e.owner, reason: e.reason }, tr("Saved.")); } }, [
-    el("label", { for: "owner-new", class: "lbl", text: tr("New owner") }), sel,
-    el("label", { for: "owner-reason", class: "lbl", text: tr("Why? (optional)") }), reason,
+    pair([el("label", { for: "owner-new", class: "lbl", text: tr("New owner") }), sel],
+      [el("label", { for: "owner-reason", class: "lbl", text: tr("Why? (optional)") }), reason]),
     formError(), formButtons(tr("Save")),
   ]);
 }
@@ -541,7 +536,7 @@ function sectionCommercial(c) {
   ].filter(Boolean).join(" · ");
   const editingOwner = S.edit && S.edit.kind === "owner";
   const changeBtn = editable(c) && !editingOwner
-    ? el("button", { class: "btn sm subtle inline-btn", type: "button", disabled: S.busy ? true : null,
+    ? el("button", { class: "linkish inline-btn", type: "button", disabled: S.busy ? true : null,
         onclick: () => startEdit({ kind: "owner", owner: "", reason: "" }), text: tr("Change owner") }) : null;
   const purchases = c.record_type === "prospect" ? [] : [
     el("div", {}, [el("dt", { text: tr("Lifetime spend") }), el("dd", { text: fmtSum(c.lifetime_spend_uzs) })]),
@@ -553,8 +548,8 @@ function sectionCommercial(c) {
     kv(tr("Segment"), trv(c.rfm_segment)),
     kv(tr("Lifecycle"), trv(c.lifecycle_status)),
   ];
-  return el("section", { class: "drawer-section" }, [
-    el("h3", { text: tr(c.record_type === "prospect" ? "Purchases" : "Commercial") }),
+  return el("section", { class: "part" }, [
+    el("h4", { class: "ov-sub", text: tr(c.record_type === "prospect" ? "Purchases" : "Commercial") }),
     ...ownerKids,
     el("dl", { class: "kv" }, [
       ...purchases,
@@ -571,19 +566,19 @@ function sectionCommercial(c) {
 /* ------------------------------------------------------------ card: contact */
 function sectionContact(c) {
   const e = S.edit && S.edit.kind === "contact" ? S.edit : null;
-  const kids = [el("h3", {}, [tr("Contact"),
-    editable(c) && !e ? el("button", { class: "btn sm subtle aside-btn", type: "button", disabled: S.busy ? true : null,
+  const kids = [el("h4", { class: "ov-sub" }, [tr("Contact"),
+    editable(c) && !e ? el("button", { class: "linkish aside-btn", type: "button", disabled: S.busy ? true : null,
       onclick: () => startEdit({ kind: "contact", ...contactValues(c) }), text: tr("Edit") }) : null])];
   if (!e || sheetMode()) {
     kids.push(el("dl", { class: "kv" }, [
-      kv(tr("Do not contact"), c.do_not_contact ? tr("Yes") : tr("No"), c.do_not_contact ? dncChip() : null),
+      kv(tr("Do not contact"), c.do_not_contact ? tr("Yes") : tr("No")),
       kv(tr("Contact note"), c.contact_note),
       kv(tr("Referred by"), c.referred_by),
     ]));
-    return el("section", { class: "drawer-section contact-sec" }, kids);
+    return el("section", { class: "part contact-sec" }, kids);
   }
   kids.push(contactForm(c, e));
-  return el("section", { class: "drawer-section contact-sec" }, kids);
+  return el("section", { class: "part contact-sec" }, kids);
 }
 function contactForm(c, e) {
   return el("form", { class: "editor", onsubmit: (ev) => { ev.preventDefault();
@@ -591,12 +586,12 @@ function contactForm(c, e) {
     el("label", { class: "opt check" }, [
       el("input", { type: "checkbox", id: "dnc", checked: e.dnc ? true : null, onchange: (ev) => { e.dnc = ev.target.checked; } }),
       el("span", { text: tr("The client has asked not to be contacted") })]),
-    el("label", { for: "contact-note", class: "lbl", text: tr("Contact note") }),
-    el("input", { type: "text", id: "contact-note", maxlength: "300", value: e.note, placeholder: tr("E.g. calls only after 18:00, prefers Telegram"),
-      oninput: (ev) => { e.note = ev.target.value; } }),
-    el("label", { for: "referred-by", class: "lbl", text: tr("Referred by") }),
-    el("input", { type: "text", id: "referred-by", maxlength: "120", value: e.ref, placeholder: tr("A client reference or a name"),
-      oninput: (ev) => { e.ref = ev.target.value; } }),
+    pair([el("label", { for: "contact-note", class: "lbl", text: tr("Contact note") }),
+      el("input", { type: "text", id: "contact-note", maxlength: "300", value: e.note, placeholder: tr("E.g. calls only after 18:00, prefers Telegram"),
+        oninput: (ev) => { e.note = ev.target.value; } })],
+    [el("label", { for: "referred-by", class: "lbl", text: tr("Referred by") }),
+      el("input", { type: "text", id: "referred-by", maxlength: "120", value: e.ref, placeholder: tr("A client reference or a name"),
+        oninput: (ev) => { e.ref = ev.target.value; } })], "long-first"),
     formError(), formButtons(tr("Save")),
   ]);
 }
@@ -610,8 +605,8 @@ const MAPPED = {
 };
 function sectionQuestionnaire(c) {
   if (c.added_by_hand) {
-    return el("section", { class: "drawer-section" }, [
-      el("h3", { text: tr("Added to the file by hand") }),
+    return el("section", { class: "part" }, [
+      el("h4", { class: "ov-sub", text: tr("Added to the file by hand") }),
       el("dl", { class: "kv" }, [
         kv(tr("How we met"), blank(c.how_met) ? "" : tr(c.how_met)),
         kv(tr("Added"), c.assigned_by ? tr("Added by {by}, {d}", { by: who(c.assigned_by), d: fmtDate(c.created_at) })
@@ -621,8 +616,8 @@ function sectionQuestionnaire(c) {
     ]);
   }
   if (!c.in_marketing) {
-    return el("section", { class: "drawer-section" }, [
-      el("h3", { text: tr("Questionnaire") }),
+    return el("section", { class: "part" }, [
+      el("h4", { class: "ov-sub", text: tr("Questionnaire") }),
       el("p", { class: "muted", text: tr(c.in_colibri ? "Not in the questionnaire. Everything above comes from Colibri alone." : "Not in the questionnaire.") }),
     ]);
   }
@@ -630,13 +625,12 @@ function sectionQuestionnaire(c) {
     const raw = c[col];
     if (blank(raw)) return kv(label, "");
     const m = mappedValue(MAPPED[col], raw);
-    const tag = m ? "→ " + m.db_value : tr("→ not mapped yet");
-    return kv(label, raw, el("span", { class: "mapped", text: tag }));
+    return kv(label, raw, m ? el("span", { class: "mapped", text: "→ " + m.db_value }) : null);
   };
   const channel = mappedValue("contact_channel", c.channel_raw);
   const consent = channel && !blank(channel.extra) ? tr(channel.extra) : (blank(c.channel_raw) ? "" : tr("Not stated"));
-  return el("section", { class: "drawer-section" }, [
-    el("h3", {}, [tr("Questionnaire"), el("span", { class: "aside", text: tr("submitted {d}", { d: fmtDateTime(c.form_submitted_at) }) })]),
+  return el("section", { class: "part" }, [
+    el("h4", { class: "ov-sub" }, [tr("Questionnaire"), el("span", { class: "aside", text: tr("submitted {d}", { d: fmtDateTime(c.form_submitted_at) }) })]),
     el("dl", { class: "kv" }, [
       kv(tr("Patronymic"), c.patronymic),
       kv(tr("Email or handle"), c.email),
@@ -652,8 +646,6 @@ function sectionQuestionnaire(c) {
 }
 
 /* --------------------------------------------------- card: notes and events */
-// See sectionPurchasesFloor() in the floor module: brands and categories, and
-// a brand filter on the lines.
 function eventText(e) {
   const tg = tgEventText(e) || personalEventText(e);
   if (tg) return tg;
@@ -725,21 +717,15 @@ function refreshPeriod(note) {
   return tr("Exports for {a} – {b}.", { a: fmtDate(m[3] + "-" + m[2] + "-" + m[1]), b: fmtDate(m[6] + "-" + m[5] + "-" + m[4]) });
 }
 function sectionEvents(data) {
-  const c = data.client;
-  const ev = (data.events || []).filter((e) => e.client_id);
-  const e = S.edit && S.edit.kind === "note" ? S.edit : null;
-  const kids = [el("h3", { text: tr("Notes and history") })];
-  if (editable(c) || (canEdit() && c.record_state !== "merged")) {
-    if (e && !sheetMode()) kids.push(noteForm(e));
-  }
-  if (ev.length) {
-    kids.push(el("ul", { class: "events" }, ev.map((x) => el("li", {}, [
-      el("span", { class: "when", text: fmtDateTime(x.at) + " · " + (x.actor === "system" ? tr(x.action === "class_changed" ? "automatic recalculation" : TG_SYSTEM_ACTIONS.includes(x.action) ? "from the Telegram chats" : "flagged at load") : who(x.actor)) }),
-      ...eventText(x),
-    ]))));
-  }
-  if (kids.length === 1) return null;
-  return el("section", { class: "drawer-section" }, kids);
+  const c = data.client, e = S.edit && S.edit.kind === "note" ? S.edit : null;
+  const ev = (data.events || []).filter((x) => x.client_id);
+  const by = (x) => (x.actor === "system" ? tr(x.action === "class_changed" ? "automatic recalculation" : TG_SYSTEM_ACTIONS.includes(x.action) ? "from the Telegram chats" : "flagged at load") : who(x.actor));
+  return cardBlock("history", tr("Notes and history"), null, [
+    e && !sheetMode() && canNoteOn(c) ? noteForm(e) : null,
+    ev.length ? el("ul", { class: "events" }, ev.map((x) => el("li", {}, [
+      el("div", { class: "when" }, [el("span", { text: fmtDateTime(x.at) }), el("span", { text: by(x) })]), el("div", { class: "what" }, eventText(x).filter(Boolean))])))
+      : e ? null : el("p", { class: "muted", text: tr("No notes yet.") }),
+  ]);
 }
 function noteForm(e) {
   return el("form", { class: "editor", onsubmit: (x) => { x.preventDefault(); act("add_note", { note: e.note }, tr("Saved.")); } }, [
@@ -766,54 +752,32 @@ function renderDrawer() {
   S.drawn = S.edit;
   d.style.minHeight = d.offsetHeight + "px";        // no jump while it is redrawn
   for (const n of [...d.childNodes]) if (n !== wrap) n.remove();      // a phone's panel stays where it is, open (sheet.js)
-  const back = el("button", { class: "btn card-back", type: "button", id: "card-back", onclick: cardBack },
+  const back = el("button", { class: "btn quiet card-back", type: "button", id: "card-back", onclick: cardBack },
     [el("span", { "aria-hidden": "true", text: "←" }), kitBackHere() ? kitBackLabel(LANG) : tr("Back")]);
-  const data = S.card, c = data && data.client;
-  const q = data && data.queue;
-  // the head is one band: Back and the number with the actions, then the name and its chips beside the figures
-  const acts = data ? headActions(data) : null;
+  const data = S.card, c = data && data.client, state = data ? headState(data) : null;
   const head = el("div", { class: "drawer-head" }, [
-    el("div", { class: "head-bar" + (kitBackHere() ? " xt" : "") }, [back,
-      el("div", { class: "eyebrow", text: eyebrowText(c) }),
-      isPhone() ? null : acts]),
-    el("div", { class: "head-main" }, [
-      el("div", { class: "head-id" }, [
-        el("h2", { id: "drawer-title", tabindex: "-1", text: c ? bestName(c) : (S.cardError ? tr("Could not open this record") : tr("Loading…")) }),
-        c ? el("div", { class: "chips" }, [
-          q && ["lead", "merged", "deleted"].includes(q.review_status) ? statusChip(q) : null,
-          c.abc_class ? chip({ glyph: "▪", tone: "" }, tr("Class {c}", { c: c.abc_class })) : null,
-          c.lifecycle_status ? chip({ glyph: "•", tone: "" }, tr(c.lifecycle_status)) : null,
-          c.related_party ? chip({ glyph: "◇", tone: "" }, tr("Related party"), "dashed") : null,
-          c.do_not_contact ? dncChip() : null,
-        ]) : null,
-      ]),
-      data ? headFigures(data) : null,
-    ]),
-    isPhone() ? acts : null,
+    el("div", { class: "head-bar" + (kitBackHere() ? " xt" : "") }, [back, el("div", { class: "eyebrow", text: eyebrowText(c) })]),
+    el("div", { class: "head-id" }, [
+      el("h2", { id: "drawer-title", tabindex: "-1", text: c ? bestName(c) : (S.cardError ? tr("Could not open this record") : tr("Loading…")) }),
+      state ? el("div", { class: "chips" }, [state]) : null]),
+    data ? headFigures(data) : null,
+    data ? headActions(data) : null,
   ]);
   const body = el("div", { class: "drawer-body" + (S.busy ? " busy" : ""), id: "card-panel", role: data ? "tabpanel" : null });
   let foot = null;
-  if (S.cardError) body.append(el("p", { class: "err-box", text: S.cardError }),
-    el("div", { class: "actions", style: "justify-content: center" }, [el("button", { class: "btn", type: "button", onclick: () => openCard(S.cardId, "replace"), text: tr("Try again") })]));
-  else if (!data) body.appendChild(el("div", { class: "drawer-loading", text: tr("Loading the record…") }));
+  if (S.cardError) body.append(frame(null, null, [stateBox("error", S.cardError, { label: tr("Try again"), run: () => openCard(S.cardId, "replace") })]));
+  else if (!data) body.append(frame(null, null, [stateBox("loading", tr("Loading the record…"))]));
   else {
     const t = S.cardTab;
-    if (t === "overview") {
-      body.append(...sectionOverview(data));        // overview.js
-    } else if (t === "purchases") {
-      body.append(sectionPurchasesFloor(data));
-      const ms = sectionMissed(data); if (ms) body.append(ms);
-    } else if (t === "cleanup") {
-      body.append(sectionReview(data));
-      const sg = sectionTgSuggest(data); if (sg) body.append(sg);
-      body.append(sectionCompare(data));
-      const dups = sectionDuplicates(data); if (dups) body.appendChild(dups);
-    } else {
-      const e = sectionEvents(data);
-      body.appendChild(e || el("section", { class: "drawer-section" }, [el("h3", { text: tr("Notes and history") }),
-        el("p", { class: "muted", text: tr("No notes yet.") })]));
-    }
-    foot = cardFoot(data);                          // a phone's bar: Log contact and Add note
+    if (t === "overview") body.append(...sectionOverview(data));        // overview.js
+    else if (t === "purchases") body.append(...sectionPurchasesFloor(data), ...[sectionMissed(data)].filter(Boolean));
+    else if (t === "cleanup") {
+      // what the record is comes first when that is the news (closed, set aside), else after the details
+      const rec = sectionReview(data), news = c.record_state === "parked" || recordClosed(c), side = [news ? null : rec, sectionDuplicates(data)].filter(Boolean);
+      body.append(...[news ? rec : null, sectionTgSuggest(data),
+        el("div", { class: "det" + (side.length ? "" : " one") }, [sectionCompare(data), side.length ? el("div", {}, side) : null])].filter(Boolean));
+    } else body.append(sectionEvents(data));
+    foot = cardFoot(data);
   }
   const parts = [head, data ? cardTabs(data) : null, body, foot].filter(Boolean);
   if (wrap) wrap.before(...parts); else d.append(...parts);

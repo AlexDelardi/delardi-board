@@ -27,7 +27,7 @@ async function hubPage(browser, tools) {
   await page.evaluate(() => { location.hash = "#DLD-0001"; });
   await page.waitForSelector("#drawer .card-tabs");
   await cardTab(page, "purchases");
-  await page.waitForSelector("#drawer .lines li");
+  await page.waitForSelector("#drawer .lines tbody tr");
   return { ctx, page };
 }
 async function brandTicketSuite(browser) {
@@ -39,29 +39,29 @@ async function brandTicketSuite(browser) {
     await page.evaluate(() => { location.hash = "#DLD-0001"; });
     await page.waitForSelector("#drawer .card-tabs");
     await cardTab(page, "overview");
-    const chips = await page.$$eval("#drawer .brand-bars li", (ns) => ns.map((n) => n.querySelector(".bn").textContent.trim() + " " + n.querySelector(".n").textContent.trim()));
-    check(P + "the overview's brand list counts the Catalogue's brand", chips.some((c) => /^Bulgari ×1$/.test(c)) && !chips.some((c) => /Zz Old Label/.test(c)), chips.join("|"));
+    const chips = await page.$$eval("#drawer .brand-bars li", (ns) => ns.map((n) => n.querySelector(".bn").textContent.trim() + " " + n.querySelector(".amt").textContent.replace(/\s/g, " ")));
+    check(P + "the overview's brand list sums by the Catalogue's brand", chips.some((c) => /^Bulgari 87 500 000$/.test(c)) && !chips.some((c) => /Zz Old Label/.test(c)), chips.join("|"));
     await cardTab(page, "purchases");
-    const rollup = await page.$$eval("#drawer .rollups .rb tbody td:first-child", (ns) => ns.map((n) => n.textContent.trim()));
+    const rollup = await page.$$eval("#drawer .rollups .rb tbody th", (ns) => ns.map((n) => n.textContent.trim()));
     check(P + "the brand totals are by the Catalogue's brand", rollup.includes("Bulgari") && rollup.includes("Messika") && !rollup.includes("Zz Old Label"), rollup.join("|"));
     const pchips = await page.$$eval("#drawer .pchips .qchip", (ns) => ns.map((n) => n.textContent.trim()));
     check(P + "the purchase chips too", pchips.includes("Bulgari · 1") && !pchips.some((c) => /Zz Old Label/.test(c)), pchips.join("|"));
-    const watch = await page.$("#drawer .lines li:nth-child(2) .l1 b");
+    const watch = await page.$("#drawer .lines tbody tr:nth-child(2) .l1 b");
     check(P + "the line shows the Catalogue's brand, Colibri's label as its tooltip", (await watch.textContent()) === "Bulgari" && (await watch.getAttribute("title")) === "Colibri: Zz Old Label");
-    check(P + "a line whose label agrees has no such tooltip", (await page.getAttribute("#drawer .lines li:first-child .l1 b", "title")) === null);
+    check(P + "a line whose label agrees has no such tooltip", (await page.getAttribute("#drawer .lines tbody tr:first-child .l1 b", "title")) === null);
     // the chip filters the lines by the brand shown
     await page.click('#drawer .pchips .qchip:has-text("Bulgari")');
-    check(P + "the Bulgari chip shows the watch", (await page.$$("#drawer .lines li")).length === 1 && /SERPENTI/.test(await page.textContent("#drawer .lines li")));
+    check(P + "the Bulgari chip shows the watch", (await page.$$("#drawer .lines tbody tr")).length === 1 && /SERPENTI/.test(await page.textContent("#drawer .lines tbody tr")));
     await page.click('#drawer .pchips .qchip:has-text("All")');
     // the ticket button
-    const tickets = await page.$$eval("#drawer .lines li", (ls) => ls.map((l) => { const a = l.querySelector("a.ticket-link"); return a ? [a.getAttribute("href"), a.textContent, a.getAttribute("aria-label"), a.getAttribute("target")] : null; }));
+    const tickets = await page.$$eval("#drawer .lines tbody tr", (ls) => ls.map((l) => { const a = l.querySelector("a.ticket-link"); return a ? [a.getAttribute("href"), a.textContent, a.getAttribute("aria-label"), a.getAttribute("target")] : null; }));
     check(P + "the line sold through a ticket has a button opening it in the Registry", JSON.stringify(tickets[0]) === JSON.stringify([TICKET_HREF, "Ticket", "Open ticket ZZ-T-101 in the Cash Registry", null]), JSON.stringify(tickets));
     check(P + "the lines without a ticket have none", tickets.length === 3 && tickets[1] === null && tickets[2] === null, JSON.stringify(tickets));
     const box = await page.$eval("#drawer a.ticket-link", (a) => { const r = a.getBoundingClientRect(), cs = getComputedStyle(a);
       return { w: r.width, h: r.height, radius: cs.borderTopLeftRadius, shadow: cs.boxShadow, color: cs.color, border: cs.borderTopColor, bg: cs.backgroundColor }; });
-    check(P + "the button: 44 px at least, square, no shadow, navy on the tint", box.h >= 44 && box.w >= 44 && box.radius === "0px" && box.shadow === "none"
-      && box.color === "rgb(8, 41, 102)" && box.border === "rgb(8, 41, 102)" && box.bg === "rgb(238, 241, 247)", JSON.stringify(box));
-    const pair = await page.$eval("#drawer .lines li:first-child .line-acts", (d) => { const c = d.querySelector(".cat-link").getBoundingClientRect(), t = d.querySelector(".ticket-link").getBoundingClientRect();
+    check(P + "the button: 44 px at least, square, no shadow, navy on white as the kit's", box.h >= 44 && box.w >= 44 && box.radius === "0px" && box.shadow === "none"
+      && box.color === "rgb(8, 41, 102)" && box.border === "rgb(8, 41, 102)" && box.bg === "rgb(255, 255, 255)", JSON.stringify(box));
+    const pair = await page.$eval("#drawer .lines tbody tr:first-child .line-acts", (d) => { const c = d.querySelector(".cat-link").getBoundingClientRect(), t = d.querySelector(".ticket-link").getBoundingClientRect();
       return { ch: c.height, th: t.height, ctop: c.top, ttop: t.top, ctarget: d.querySelector(".cat-link").getAttribute("target") }; });
     check(P + "the catalogue's link beside it: 44 px, as tall and on the same line, the same tab", pair.ch >= 44 && Math.abs(pair.ch - pair.th) < 1
       && Math.abs(pair.ctop - pair.ttop) < 1 && pair.ctarget === null, JSON.stringify(pair));
@@ -88,7 +88,7 @@ async function brandTicketSuite(browser) {
   {
     const { ctx, page } = await hubPage(browser, { crm: true, crm_edit: true, registry: false });
     check(P + "without the Registry right: no button, the lines and the catalogue link stay", (await page.$$("#drawer a.ticket-link")).length === 0
-      && (await page.$$("#drawer .lines li")).length === 3 && (await page.$$("#drawer .lines .cat-link")).length === 2);
+      && (await page.$$("#drawer .lines tbody tr")).length === 3 && (await page.$$("#drawer .lines .cat-link")).length === 2);
     await ctx.close();
   }
 }

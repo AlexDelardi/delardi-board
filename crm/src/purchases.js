@@ -3,6 +3,10 @@
    ========================================================================= */
 Object.assign(RU, {
   "No purchases on record.": "Покупок нет.",
+  "Piece": "Изделие",
+  "Sold by": "Продавец",
+  "Price": "Цена",
+  "Links": "Ссылки",
   "By brand": "По брендам",
   "By category": "По категориям",
   "Category": "Категория",
@@ -45,58 +49,46 @@ function ticketLink(l) {
 }
 
 /* ------------------------------------------------------------------ the tab */
+// What was bought by brand and by category, a frame each (a phone shows one, by the switch), then every line in one table,
+// which turns into blocks where its frame is narrow. The sums stand under the unit their column names.
 function sectionPurchasesFloor(data) {
   const lines = data.transactions || [];
-  if (!lines.length) {
-    return el("section", { class: "drawer-section" }, [el("h3", { text: tr("Purchases") }),
-      el("p", { class: "muted", text: tr("No purchases on record.") })]);
-  }
+  if (!lines.length) return [cardBlock("bought", tr("Purchases"), null, [el("p", { class: "muted", text: tr("No purchases on record.") })])];
   const r = data.rollup || { by_brand: {}, by_category: {}, net: 0 };
-  const brands = Object.entries(r.by_brand || {}).sort((a, b) => b[1].net - a[1].net);
-  const cats = Object.entries(r.by_category || {}).sort((a, b) => b[1].net - a[1].net);
-  const table = (rows, head, name) => el("table", { class: "mini" }, [
-    el("thead", {}, [el("tr", {}, [el("th", { text: head }), el("th", { class: "num", text: tr("Lines") }), el("th", { class: "num", text: tr("Net") })])]),
-    el("tbody", {}, rows.map(([k, v]) => el("tr", {}, [
-      el("td", { text: name(k) }), el("td", { class: "num", text: String(v.lines) }),
-      el("td", { class: "num", text: fmtSum(v.net) })]))),
-  ]);
+  const byNet = (o) => Object.entries(o || {}).sort((a, b) => b[1].net - a[1].net), brands = byNet(r.by_brand), cats = byNet(r.by_category);
+  const net = tr("Net") + ", " + SUM_UNIT();
+  const sums = (cls, title, head, rows, name) => cardBlock(cls, tr(title), null, [
+    kitTable("bought-by", 200, [{ label: tr(head) }, { label: tr("Lines"), r: true }, { label: net, r: true }], rows.map(([k, v]) => [name(k), v.lines, fmtSum(v.net, false)]), tr(title))]);
   const view = S.purView === "category" ? "category" : "brand";
-  const switcher = el("div", { class: "seg-ctl rollup-switch", role: "group", "aria-label": tr("Purchases") }, [
-    ["brand", "By brand"], ["category", "By category"]].map(([k, l]) => el("button", { type: "button",
-      "aria-pressed": view === k ? "true" : "false", onclick: () => { S.purView = k; renderDrawer(); }, text: tr(l) })));
   const shown = S.purBrand ? lines.filter((l) => (l.brand || "Unassigned") === S.purBrand) : lines;
   const pchip = (key, label) => el("button", { type: "button", class: "qchip", "aria-pressed": S.purBrand === key ? "true" : "false",
     onclick: () => { S.purBrand = key; renderDrawer(); }, text: label });
-  return el("section", { class: "drawer-section" }, [
-    el("h3", {}, [tr("Purchases"), el("span", { class: "aside", text: pl(lines.length, "line") + " · " + fmtSum(r.net) })]),
-    switcher,
+  const row = (l) => {
+    const disc = Number(l.discount_pct || 0), name = pieceName(l), acts = [catalogueLink(l), ticketLink(l)].filter(Boolean);
+    return [
+      el("div", { class: "piece" }, [pieceThumb(l), el("div", {}, [
+        el("div", { class: "item", text: name, title: !blank(l.item) && name !== l.item ? "Colibri: " + l.item : null }),
+        el("div", { class: "l1" }, [el("b", { text: brandLabel(l.brand || "Unassigned"),
+          title: !blank(l.brand_stored) && l.brand_stored !== l.brand ? "Colibri: " + brandLabel(l.brand_stored) : null }), " · " + catLabel(l.category || "Unassigned")])])]),
+      fmtDate(l.sold_at),
+      l.advisor ? who(l.advisor) : null,
+      Number(l.qty) < 0 ? el("b", { text: tr("Return") }) : disc > 0 ? "−" + numText(disc * 100) + "%" : tr("Full price"),
+      fmtSum(l.net_uzs, false),
+      acts.length ? el("div", { class: "line-acts" }, acts) : null,
+    ];
+  };
+  const table = kitTable("lines", 740, [{ label: tr("Piece") }, { label: tr("Date") }, { label: tr("Sold by") }, { label: tr("Price") }, { label: net, r: true }, { label: tr("Links") }], shown.map(row), tr("Purchases"));
+  table.querySelectorAll("td:last-child").forEach((n) => n.classList.add("act"));
+  return [
     el("div", { class: "rollups show-" + view }, [
-      el("div", { class: "rb" }, [table(brands, tr("Brand"), brandLabel)]),
-      el("div", { class: "rc" }, [table(cats, tr("Category"), catLabel)]),
-    ]),
-    brands.length > 1 ? el("div", { class: "qchips pchips", role: "group", "aria-label": tr("Show purchases of") }, [
-      pchip("", tr("All") + " · " + lines.length),
-      ...brands.map(([b, v]) => pchip(b, brandLabel(b) + " · " + v.lines))]) : null,
-    el("ul", { class: "lines" }, shown.map((l) => {
-      const ret = Number(l.qty) < 0;
-      const disc = Number(l.discount_pct || 0);
-      // v16: the catalogue's own name and thumbnail when the line is in the catalogue;
-      // Colibri's text stays the fallback and the tooltip.
-      const catName = LANG === "ru" ? (l.cat_name_ru || l.cat_name_en) : (l.cat_name_en || l.cat_name_ru);
-      const itemText = catName || (blank(l.item) ? tr("No description in Colibri") : l.item);
-      return el("li", { class: l.cat_thumb_url ? "has-thumb" : null }, [
-        l.cat_thumb_url ? el("img", { class: "thumb", src: l.cat_thumb_url, alt: "", loading: "lazy", decoding: "async" }) : null,
-        el("div", { class: "l1" }, [fmtDate(l.sold_at), " · ", el("b", { text: brandLabel(l.brand || "Unassigned"),
-            title: !blank(l.brand_stored) && l.brand_stored !== l.brand ? "Colibri: " + brandLabel(l.brand_stored) : null }), " · ", catLabel(l.category || "Unassigned"),
-          l.advisor ? " · " + who(l.advisor) : ""]),
-        el("div", { class: "amt" + (ret ? " ret" : "") }, [
-          fmtSum(l.net_uzs),
-          el("span", { class: "d", text: ret ? tr("Return") : disc > 0 ? "−" + Math.round(disc * 1000) / 10 + "%" : tr("Full price") }),
-        ]),
-        el("div", { class: "item" + (catName ? " cat" : ""), title: catName && !blank(l.item) ? "Colibri: " + l.item : null, text: itemText }),
-        (() => { const acts = [catalogueLink(l), ticketLink(l)].filter(Boolean);
-          return acts.length ? el("div", { class: "line-acts" }, acts) : null; })(),
-      ]);
-    })),
-  ]);
+      el("div", { class: "seg-ctl rollup-switch", role: "group", "aria-label": tr("Purchases") }, [
+        ["brand", "By brand"], ["category", "By category"]].map(([k, l]) => el("button", { type: "button",
+          "aria-pressed": view === k ? "true" : "false", onclick: () => { S.purView = k; renderDrawer(); }, text: tr(l) }))),
+      sums("rb", "By brand", "Brand", brands, brandLabel), sums("rc", "By category", "Category", cats, catLabel)]),
+    cardBlock("bought", tr("Purchases"), pl(lines.length, "line") + " · " + fmtSum(r.net), [
+      brands.length > 1 ? el("div", { class: "pchips", role: "group", "aria-label": tr("Show purchases of") }, [
+        pchip("", tr("All") + " · " + lines.length),
+        ...brands.map(([b, v]) => pchip(b, brandLabel(b) + " · " + v.lines))]) : null,
+      table]),
+  ];
 }

@@ -143,12 +143,12 @@ module.exports = async (run, browser) => {
     check("purchases: a line in the catalogue links to its model in the colour sold", links.some(([h, t]) => h === "../catalogue/#/model/Q0006?v=Q0006-WG" && t === null), JSON.stringify(links));
     check("purchases: the catalogue's link opens in the same tab, as the ticket's button does", links.every(([, t]) => t === null), JSON.stringify(links));
     check("purchases: a model without a colour links to the model", links.some(([h]) => h === "../catalogue/#/model/Q0010"), JSON.stringify(links));
-    const firstLine = await page.textContent("#drawer .lines li:first-child");
+    const firstLine = await page.textContent("#drawer .lines tbody tr:first-child");
     check("purchases: a catalogue line shows the catalogue's name", firstLine.includes("Aurelle Rivière bracelet, white gold"), firstLine);
-    check("purchases: and its thumbnail", (await page.getAttribute("#drawer .lines li:first-child img.thumb", "src") || "").endsWith("/Q0006/Q0006-WG/1-400.webp"));
-    check("purchases: Colibri's text stays as the tooltip", (await page.getAttribute("#drawer .lines li:first-child .item", "title") || "").startsWith("Colibri: "));
-    check("purchases: a line the catalogue cannot name keeps Colibri's text", (await page.textContent("#drawer .lines li:nth-child(2) .item")).includes("SERPENTI"));
-    check("purchases: a line not in the catalogue has no link", links.length === (await page.$$eval("#drawer .lines li", (ns) => ns.length)) - 1, links.length);
+    check("purchases: and its thumbnail", (await page.getAttribute("#drawer .lines tbody tr:first-child img.thumb", "src") || "").endsWith("/Q0006/Q0006-WG/1-400.webp"));
+    check("purchases: Colibri's text stays as the tooltip", (await page.getAttribute("#drawer .lines tbody tr:first-child .item", "title") || "").startsWith("Colibri: "));
+    check("purchases: a line the catalogue cannot name keeps Colibri's text", (await page.textContent("#drawer .lines tbody tr:nth-child(2) .item")).includes("SERPENTI"));
+    check("purchases: a line not in the catalogue has no link", links.length === (await page.$$eval("#drawer .lines tbody tr", (ns) => ns.length)) - 1, links.length);
     await cardTab(page, "cleanup");
     const det = (await page.textContent("#drawer table.compare")).replace(/\s+/g, " ");
     check("card: details hold one value for each field, with no sources beside them",
