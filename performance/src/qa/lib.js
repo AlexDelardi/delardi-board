@@ -1,0 +1,122 @@
+// What the Performance page's checks share (qa/test.js runs them): the browser with the stand-in for perf-api (qa/mock.js),
+// the count of the checks, and the page's most used moves.
+const fs = require("fs");
+const path = require("path");
+const mock = require("./mock");
+
+const HTML_FILE = path.join(__dirname, "..", "..", "index.html");
+const PAGE_URL = "https://alexdelardi.github.io/delardi-board/performance/";
+const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/perf-api";
+const SHOTS = process.env.SHOTS || "";
+
+let pass = 0, fail = 0;
+const results = [];
+function check(name, ok, detail) {
+  (ok ? pass++ : fail++);
+  results.push((ok ? "PASS " : "FAIL ") + name + (detail !== undefined && !ok ? "  → " + detail : ""));
+}
+const BUILT = fs.readFileSync(HTML_FILE, "utf8");
+const norm = (s) => String(s || "").replace(/[\s  ]+/g, " ").trim();
+
+// The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
+function recordGates(html) {
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool); (window.__targets = window.__targets || []).push(kitHubNext(tool, why));");
+  if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
+  return out;
+}
+async function setup(browser, viewport, opts = {}) {
+  if (!opts.keepMock) mock.reset();
+  const ctx = await browser.newContext({ viewport, locale: "en-GB", acceptDownloads: false });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  const errors = [], foreign = [];
+  page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
+  page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
+  // The single sign-in (ui/hub.js) is off here: the page starts from a session seeded in the tab (login below), and every
+  // call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
+  const html = recordGates(BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
+  await page.route("**/*", async (r) => {
+    const u = r.request().url();
+    if (u.startsWith("data:")) return r.continue();
+    if (u.startsWith(PAGE_URL)) return r.fulfill({ status: 200, contentType: "text/html", body: html });
+    if (u === API) {
+      const body = JSON.parse(r.request().postData() || "{}");
+      const [status, data] = mock.handle(body);
+      if (mock.delay[body.action]) await new Promise((res) => setTimeout(res, mock.delay[body.action]));
+      return r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
+    }
+    foreign.push(u);
+    return r.fulfill({ status: 404, body: "" });
+  });
+  // The seasonal decoration follows the calendar. Every test runs with it switched off by the address, so the suite
+  // reads the same all year; the season's own tests set the browser's date (opts.now) and leave the address alone.
+  if (opts.login !== false) await page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); sessionStorage.setItem(k, v); } } catch (e) { /* ignore */ } }, [SESSION_KEY, sessionFor(opts.pass || "demo", opts.now)]);
+  if (opts.now) await page.clock.setFixedTime(new Date(opts.now));
+  await page.goto(PAGE_URL + (opts.query === undefined ? "?season=off" : opts.query) + (opts.hash || ""));
+  if (opts.login !== false) await (opts.wait || loaded)(page);
+  return { ctx, page, errors, foreign };
+}
+// A session for this passcode's person, as the home page would have handed it over: put in the tab once, so a reload
+// after a lock does not bring it back.
+const SESSION_KEY = "perf_session";
+function sessionFor(pass, at) {
+  const d = mock.signIn(pass, at);
+  return JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at });
+}
+// Signs in again after the page was locked: the home page's job in production, here a fresh session and a reload.
+async function login(page, pass = "demo") {
+  await page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [SESSION_KEY, sessionFor(pass)]);
+  await page.reload();
+}
+const gates = (page) => page.evaluate(() => [...new Set(window.__gates || [])]);   // each tool name once: a locked page may ask twice
+const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).length > 0);
+const loaded = (page) => page.waitForFunction(() => typeof S !== "undefined" && S.doc && !S.busy && document.querySelector("main .screen"));
+// nothing scrolls sideways: neither the page nor a table inside its own box
+const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && [...document.querySelectorAll(".table-wrap")].every((w) => w.scrollWidth <= w.clientWidth + 1));
+const cells = (page, sel) => page.$$eval(sel, (rs) => rs.map((r) => [...r.children].map((c) => c.textContent.replace(/\s+/g, " ").trim())));
+const callsOf = (a) => mock.calls.filter((c) => c.action === a);
+// The kit's top bar and menu (ui/shell.js). barParts: the bar's visible parts, in order; barTitle: the name it shows.
+const barParts = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part]")]
+  .filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== "hidden").map((n) => n.getAttribute("data-part")).join());
+const barTitle = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part=title] > span")]
+  .filter((n) => n.getClientRects().length).map((n) => n.textContent).join());
+async function openMenu(page) {
+  await page.click("header.kit-head .kit-burger");
+  await page.waitForSelector("#kit-menu");
+}
+async function closeMenu(page) {
+  await page.click('#kit-menu [data-kit-key="close"]');
+  await page.waitForSelector("#kit-menu", { state: "detached" });
+}
+// The language is chosen in the menu now (the bar has no EN / RU from 600 px): open it, choose, close it.
+async function chooseLang(page, l) {
+  await openMenu(page);
+  await page.click(`#kit-menu [data-kit-key="lang:${l}"]`);
+  await page.waitForFunction((l) => document.documentElement.lang === l, l);
+  await closeMenu(page);
+}
+// The kit's confirm: what it says (title, the rows of what changes, the confirming verb), and pressing either button.
+// The confirming button ignores a click for its first 300 ms.
+const confirmInfo = async (page) => { await page.waitForSelector(".kit-confirm"); return page.evaluate(() => { const d = document.querySelector(".kit-confirm"), t = (n) => (n ? n.textContent : "").replace(/\s+/g, " ").trim();
+  return { title: t(d.querySelector(".kit-dlg-title")), ok: t(d.querySelector("[data-kit-ok]")), body: t(d.querySelector(".kit-calm")),
+    rows: [...d.querySelectorAll(".kit-change")].map((r) => t(r.querySelector(".kit-change-lbl")) + ": " + (r.querySelector(".kit-change-was") ? t(r.querySelector(".kit-change-was")) + " → " : "") + t(r.querySelector(".kit-change-new"))) }; }); };
+const confirmOk = async (page) => { await page.waitForSelector(".kit-confirm [data-kit-ok]"); await page.waitForTimeout(350); await page.click(".kit-confirm [data-kit-ok]"); await page.waitForSelector(".kit-confirm", { state: "detached" }); };
+const confirmCancel = async (page) => { await page.waitForSelector(".kit-confirm [data-kit-cancel]"); await page.click(".kit-confirm [data-kit-cancel]"); await page.waitForSelector(".kit-confirm", { state: "detached" }); };
+async function shot(page, name, full) {
+  if (!SHOTS) return;
+  fs.mkdirSync(SHOTS, { recursive: true });
+  await page.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: !!full });
+}
+
+// My performance has drawn its person; the tabs with a star at the open one
+const myLoaded = (page) => page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.my && S.my.doc && !S.my.busy && document.querySelector("#my-screen #my-name"));
+const tabsOf = (page) => page.$$eval(".kit-tabs .kit-tab", (ts) => ts.map((t) => t.textContent + (t.getAttribute("aria-current") === "page" ? "*" : "")).join());
+const myText = (page, sel) => page.$eval(sel, (n) => n.textContent.replace(/[\s  ]+/g, " ").trim());
+
+const counts = () => ({ pass, fail });
+module.exports = {
+  fs, path, mock, HTML_FILE, PAGE_URL, API, SHOTS, results, check, BUILT, norm, recordGates, setup, SESSION_KEY,
+  sessionFor, login, gates, handedOver, loaded, noHScroll, cells, callsOf, barParts, barTitle, openMenu, closeMenu,
+  chooseLang, confirmInfo, confirmOk, confirmCancel, shot,
+  myLoaded, tabsOf, myText, counts,
+};

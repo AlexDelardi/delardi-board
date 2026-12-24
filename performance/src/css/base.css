@@ -1,0 +1,127 @@
+/* ===========================================================================
+   Delardi Performance. The look is the shared UI kit above (ui/kit.css, inlined by
+   build.py); what follows is Performance layout only, written with kit tokens:
+   palette colours, square corners, no shadows, no dark mode. iPad first:
+   every control is a 44 px target, nothing scrolls sideways at 768 or 1024.
+   ========================================================================= */
+body { overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+html { -webkit-tap-highlight-color: transparent; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: inherit; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* ------------------------------------------------------------------ header */
+/* the pinned block (.kit-top), the tab row and its wrapping are the kit's (ui/kit.css) */
+/* ----------------------------------------------------------------- buttons */
+.btn { min-width: var(--tap); white-space: nowrap; }
+.btn.subtle { background: transparent; color: var(--slate); border-color: transparent; font-weight: 400; }
+.btn.subtle:hover { background: var(--card); color: var(--navy); }
+/* ------------------------------------------------------------------ screens */
+main { padding: 24px 24px 96px; }
+.screen { max-width: 1200px; margin: 0 auto; }
+.screen-head { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 16px; }
+.screen-head .title { margin: 0; flex: 1 1 auto; color: var(--navy); }
+.screen-head { justify-content: flex-end; margin-bottom: 8px; }
+.screen-head .aside { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* ---------------------------------------------------------------- performance */
+.screen > .title { margin: 0 0 16px; color: var(--navy); }
+.sec-title { margin: 32px 0 12px; color: var(--navy); font: 400 22px/1.3 var(--serif); }
+.table-wrap { overflow-x: auto; position: relative; }
+/* relative: a screen-reader-only label inside a scrolled table must not widen the page */
+.tbl th[scope="row"] { text-align: left; font-weight: 400; padding: 12px; border-bottom: 1px solid var(--mist); color: var(--ink); }
+.tbl tfoot th, .tbl tfoot td { padding: 12px; font-weight: 700; border-top: 2px solid var(--navy); }
+.tbl td.r, .tbl th.r { white-space: nowrap; }
+/* so'm or dollars: two buttons side by side, the one in use filled */
+.cur-switch { display: inline-flex; align-items: center; padding: 4px 0; margin-right: 12px; }
+.cur-switch .btn { min-height: var(--tap); min-width: var(--tap); padding: 0 12px; font-size: 13px; font-weight: 700; letter-spacing: .04em; }
+.cur-switch .btn + .btn { border-left-width: 0; }
+.cur-switch .btn[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.month-picker { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
+.month-picker .btn { min-height: var(--tap); min-width: var(--tap); padding: 0; font-size: 20px; line-height: 1; }
+.month-picker select { min-height: var(--tap); }
+@media (min-width: 600px) and (max-width: 1151px) {
+  /* the iPad on its side: seven tabs in Russian, the Month/Year switch and the picker (Brands) stay on one line, so the bar
+   does not scroll away on that screen alone; every control keeps its 44 px */
+  .kit-tabs { column-gap: 14px; }
+  .kit-tabs .month-picker select { padding-left: 8px; padding-right: 4px; }
+}
+/* headline: three figures */
+.hl-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.hl { display: flex; flex-direction: column; gap: 2px; padding: 16px; background: var(--card); min-width: 0; }
+.hl .lbl { margin: 0 0 4px; }
+.hl-big { font: 400 30px/1.2 var(--serif); color: var(--navy); white-space: normal; overflow-wrap: anywhere; }
+.tbl.trend tr.off td, .tbl.trend tr.off th { color: var(--slate); }
+/* incentive */
+.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
+.fact { padding: 12px 16px; background: var(--card); display: flex; flex-direction: column; min-width: 0; }
+.fact .num { font: 400 20px/1.3 var(--serif); color: var(--navy); white-space: normal; overflow-wrap: anywhere; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.field input, .field select { min-height: var(--tap); width: 100%; min-width: 0; }
+input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(--alert); }
+.form-err { color: var(--alert); margin: 8px 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 900px) {
+  .hl-row { grid-template-columns: minmax(0, 1fr); }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hl-big { font-size: 26px; }
+  .tbl.trend th.r { white-space: normal; }
+  .tbl.trend th, .tbl.trend td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
+}
+/* ----------------------------------------------------------------- dialogs */
+.modal-wrap { padding: 24px; }
+/* stacking is the kit's: panel 100, modal 110, dialog 115, toast 120 */
+.modal-scrim { position: fixed; }
+.modal { padding: 0; width: 640px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
+.modal:focus { outline: none; }
+.modal-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 24px; border-bottom: 1px solid var(--mist); }
+.modal-head h3 { flex: 1; min-width: 0; margin: 0; font: normal 21px/1.3 var(--serif); color: var(--navy-deep); }
+.modal-head .close { font-size: 22px; line-height: 1; }
+.modal-body { padding: 16px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.modal-body p { margin: 0; line-height: 1.5; }
+.modal-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--mist); }
+/* ---------------------------------------------------------- lock card */
+/* ------------------------------------------------------------------- toast */
+.toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
+.toast.show { opacity: 1; }
+@media (max-width: 900px) {
+  /* ---------------------------------------------------- narrower: portrait iPad */
+  main { padding: 16px 16px 96px; }
+}
+@media (max-width: 720px) {
+  .modal-wrap { padding: 0; align-items: flex-end; }
+  .modal { width: 100%; max-height: 92vh; }
+  .hide-sm { display: none !important; }
+}
+/* ---------------------------------------------------------------- seasonal mark
+   One decoration in the top right corner of a screen, on the title's line and never over it. */
+.screen.in-season { position: relative; }
+.screen.in-season > .title { padding-right: 144px; min-height: 48px; }
+.season-mark { position: absolute; top: -6px; right: 0; display: inline-flex; align-items: flex-start; gap: 4px; pointer-events: none; user-select: none; }
+.season-mark img { display: block; pointer-events: none; }
+.season-mark img[data-k="mini"] { margin-top: 12px; }
+@media (max-width: 599px) {
+  .screen.in-season > .title { padding-right: 48px; min-height: 0; }
+  .season-mark { top: 0; }
+}
+/* ------------------------------------------------------------ phone (up to 599 px)
+   The kit's slim bar; the tabs stay pinned; the period picker
+   under them, scrolling away with the page; tables keep their first column; charts are drawn at the phone's width. */
+.period-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 16px; border-bottom: 1px solid var(--mist); background: var(--white); }
+.period-bar .cur-switch { margin-right: 0; flex: 0 0 auto; }
+.period-bar .cur-switch .btn { padding: 0 10px; }
+.period-bar .month-picker { flex: 1 1 212px; min-width: 0; }
+/* beside the period switch when there is room for the month, under it when not */
+.period-bar .month-picker select { flex: 1 1 0; min-width: 0; width: 100%; max-width: 220px; padding-left: 8px; padding-right: 4px; }
+@media (max-width: 599px) {
+  main { padding: 12px 16px 96px; }
+  main, .screen, .screen > * { min-width: 0; }
+  .screen { max-width: 100%; }
+  .title { font-size: 24px; }
+  .facts { grid-template-columns: minmax(0, 1fr); }
+  /* a wide table scrolls inside its own box and its first column stays put */
+  .table-wrap { max-width: 100%; }
+  .table-wrap .tbl th:first-child, .table-wrap .tbl td:first-child { position: sticky; left: 0; z-index: 1; background: var(--white); min-width: 104px; max-width: 132px; white-space: normal; overflow-wrap: break-word; }
+  .table-wrap .tbl thead th:first-child { background: var(--card); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast { transition: none; }
+}

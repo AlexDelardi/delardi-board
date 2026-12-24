@@ -1,0 +1,12 @@
+@media (min-width: 600px) and (max-width: 1151px) {
+  .kit-tabs #brand-mode { margin-right: 0; }
+  .kit-tabs #brand-mode .btn { padding: 0 10px; }
+}
+#brand-mode { margin-right: 12px; }
+#br-table th, #br-table td, #arr-table th, #arr-table td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
+#br-table thead th, #arr-table thead th { white-space: normal; vertical-align: bottom; }
+#br-table td, #arr-table td { white-space: nowrap; }
+@media (max-width: 900px) {
+  #br-table th:nth-child(7), #br-table td:nth-child(7), #br-table th:nth-child(8), #br-table td:nth-child(8), #br-table th:nth-child(10), #br-table td:nth-child(10) { display: none; }
+  #br-table th, #br-table td, #arr-table th, #arr-table td { padding-left: 4px; padding-right: 4px; font-size: 12px; }
+}

@@ -1,0 +1,9 @@
+/* the wide tables of the Year and Brands screens: headers wrap and cells are tight, so ten columns fit an iPad */
+#yr-months th, #yr-months td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
+#yr-months thead th { white-space: normal; vertical-align: bottom; }
+#yr-months td { white-space: nowrap; }
+@media (max-width: 900px) {
+  /* portrait: the least-used columns step aside */
+  #yr-months th:nth-child(8), #yr-months td:nth-child(8), #yr-months th:nth-child(9), #yr-months td:nth-child(9), #yr-months th:nth-child(10), #yr-months td:nth-child(10) { display: none; }
+  #yr-months th, #yr-months td { padding-left: 4px; padding-right: 4px; font-size: 12px; }
+}
