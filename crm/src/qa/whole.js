@@ -2,9 +2,10 @@
 //   whole 1: a sum is never cut, whatever the data: the list drops a column by itself     whole 2: a checklist, the keyboard, Back
 //   whole 3: a client that opens closes what lay over the list                            whole 4: a line that stays covers no button
 //   whole 5: the menu, a phone turned, a checklist that failed, words
+//   whole 6: Add a client on the kit's controller, and its answer that comes late
 // Run by qa/test.js: node qa/test.js whole
 "use strict";
-const { mock, check, setup, settled, drawerIdle } = require("./lib");
+const { mock, check, setup, settled, drawerIdle, CF, yes, no } = require("./lib");
 
 async function full(browser, w, h, opts = {}, patch) {
   const plain = mock.handle;
@@ -226,6 +227,91 @@ module.exports = async (run, browser) => {
       broken = false; await page.keyboard.press("Enter"); await page.waitForSelector("#facet-pop .fp-row input");
       check(`checklist failed, ${w}: Try again brings the values, the focus in them`, await page.evaluate(() => !!document.activeElement.closest("#facet-pop .fp-row, #facet-pop .fp-q")));
       await page.keyboard.press("Escape"); await page.waitForFunction(() => !S.facet);
+      await s.close();
+    }
+  });
+
+  await run("whole 6: Add a client", async () => {
+    const BTN = '.toolbar [data-act="add-client"]';
+    const inBox = (page) => page.evaluate(() => !!document.querySelector("#addwrap .addbox") && document.querySelector("#addwrap .addbox").contains(document.activeElement));
+    const asked = (page) => page.waitForSelector(CF), answer = (page, leave) => (leave ? yes : no)(page);
+    for (const [w, h, locale] of [[390, 844, "ru-RU"], [834, 1194, "en-GB"], [1280, 800, "ru-RU"]]) {
+      const s = await full(browser, w, h, { touch: w < 1000, locale }), { page } = s, P = `add, ${w}: `;
+      const open = async () => { await page.click(BTN); await page.waitForSelector("#addwrap .addbox"); await page.waitForTimeout(40); };
+      const gone = () => page.waitForFunction(() => !S.add && !S.popping && !document.querySelector("#addwrap"));
+      await open();
+      check(P + "it opens on the kit's controller, the cursor in the name, the page behind shut", await page.evaluate(() => kitLayerOpen() && document.activeElement.id === "add-name" && document.querySelector("#app").inert));
+      let out = 0;
+      for (const key of ["Tab", "Shift+Tab"]) for (let i = 0; i < 25; i++) { await page.keyboard.press(key); if (!(await inBox(page))) out++; }
+      check(P + "the keyboard stays in it", out === 0, out);
+      // drawn again with the focus on a control: it stays in the form
+      await page.focus("#addwrap .close"); await page.evaluate(() => renderAll());
+      check(P + "drawn again, the focus is still in it and the page still shut", await inBox(page) && await page.evaluate(() => document.querySelector("#app").inert && kitLayerOpen()));
+      for (const [how, go] of [["Escape", () => page.keyboard.press("Escape")], ["×", () => page.click("#addwrap .close")], ["Cancel", () => page.click("#addwrap .form-actions .subtle")],
+        ["the browser's Back", () => page.evaluate(() => history.back())], ["a press beside it", () => page.evaluate(() => document.querySelector("#addwrap .add-scrim").click())]]) {
+        if (!(await page.$("#addwrap"))) await open();
+        await go(); await gone(); await page.waitForTimeout(40);
+        check(P + `${how} closes it, the page is free, the focus is on its button`, await free(page) && await page.evaluate((b) => document.activeElement === document.querySelector(b) && !S.ov.length && !(history.state && history.state.depth), BTN), await page.evaluate(() => document.activeElement.outerHTML.slice(0, 90)));
+      }
+      // with something typed: Escape asks once, over the form; Stay goes back to the field
+      await open(); await page.keyboard.type("Zz-Поздний Ответ");
+      await page.keyboard.press("Escape"); await asked(page); await answer(page, false); await page.waitForFunction(() => !kitUnsavedAsking());
+      check(P + "Escape asks first; Stay leaves the words, the cursor in the field", (await page.inputValue("#add-name")) === "Zz-Поздний Ответ" && await page.evaluate(() => document.activeElement.id === "add-name" && document.querySelector("#app").inert));
+      await page.keyboard.press("Escape"); await asked(page); await answer(page, true); await gone();
+      check(P + "Leave closes it and frees the page", await free(page));
+      await open(); await page.evaluate(() => { S.add.name = "Zz"; lockDown(); });
+      check(P + "Lock closes it without asking", await page.evaluate(() => !S.add && !document.querySelector("#addwrap") && !kitLayerOpen()));
+      check(P + "no console errors", !s.errors.length, s.errors.join(" | "));
+      await s.close();
+    }
+    // the form's look: the kit's edges on its choices, a phone's buttons at the foot of the window, 44 px
+    for (const [w, h] of [[360, 640], [390, 844], [1280, 800]]) {
+      const s = await full(browser, w, h, { touch: w < 700, locale: "ru-RU" }), { page } = s;
+      await page.click(BTN); await page.waitForSelector("#addwrap .addbox");
+      const m = await page.evaluate(() => {
+        const box = document.querySelector(".addbox"), r = box.getBoundingClientRect(), act = box.querySelector(".form-actions").getBoundingClientRect();
+        return { side: box.scrollWidth - box.clientWidth, low: [...box.querySelectorAll("button, input:not([type=radio]), select, .opt")].filter((n) => n.getBoundingClientRect().height < 43.5).map((n) => n.id || n.className).join(), act: Math.round(act.bottom - innerHeight), box: [r.top, r.bottom, innerHeight].map(Math.round).join() };
+      });
+      check(`add, look ${w}: nothing sideways, 44 px everywhere`, m.side <= 0 && !m.low, JSON.stringify(m));
+      check(`add, look ${w}: Add and Cancel are in sight without scrolling`, m.act <= 0, JSON.stringify(m));
+      await s.close();
+    }
+    // the answer that comes late: the form was left while the save was on its way
+    for (const [w, lang2] of [[390, "ru"], [1280, "en"]]) for (const what of ["on the list", "on another client", "another form open", "refused", "locked", "the question open"]) {
+      mock.reset();
+      let go = null, refuse = false;
+      const s = await full(browser, w, 844, { locale: lang2 === "ru" ? "ru-RU" : "en-GB" }), { page } = s, P = `late, ${w}, ${what}: `;
+      await page.route("**/*", async (route) => {
+        const b = route.request().postData() || "";
+        if (!/"action":"client_add"/.test(b)) return route.fallback();
+        await new Promise((res) => { go = res; });
+        return refuse ? route.fulfill({ status: 400, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ error: "Zz refused." }) }) : route.fallback();
+      });
+      await page.click(BTN); await page.waitForSelector("#addwrap .addbox");
+      await page.fill("#add-name", "Zz-Поздний Ответ"); await page.click("#add-ok");
+      for (let i = 0; i < 40 && !go; i++) await page.waitForTimeout(25);
+      if (what === "locked") await page.evaluate(() => lockDown());
+      else {
+        await page.evaluate(() => history.back()); await asked(page);
+        if (what !== "the question open") { await answer(page, true); await page.waitForFunction(() => !S.add && !S.popping && !kitLayerOpen()); }
+      }
+      if (what === "on another client") { await page.evaluate(() => { openCard("DLD-0003"); }); await drawerIdle(page); }
+      if (what === "another form open") { await page.click(BTN); await page.waitForSelector("#addwrap .addbox"); await page.fill("#add-name", "Zz-Другая"); }
+      refuse = what === "refused";
+      const was = await page.evaluate(() => [S.cardId, location.hash, S.ov.join()].join("|"));
+      go(); await page.waitForTimeout(500); await page.waitForFunction(() => !S.popping);
+      const at = await page.evaluate(() => ({ now: [S.cardId, location.hash, S.ov.join()].join("|"), toast: document.querySelector("#toast").textContent, shown: document.querySelector("#toast").classList.contains("show"), stay: (document.querySelector("#toast-stay") || {}).textContent || "", typed: S.add && S.add.name, busy: S.addBusy }));
+      if (what === "the question open") {
+        await drawerIdle(page);
+        check(P + "saved: the question goes, the new client opens as always", await page.evaluate(() => /^PRS-\d+$/.test(S.cardId) && !kitUnsavedAsking() && !S.add && !document.querySelector("#addwrap")) && await free(page), JSON.stringify(at));
+      } else {
+        check(P + "the page stays as it is", at.now === was, JSON.stringify([was, at]));
+        if (what === "refused") check(P + "a line that stays says it was not saved", /Zz refused/.test(at.stay) && !at.shown, JSON.stringify(at));
+        else if (what === "locked") check(P + "a locked page says nothing", !/PRS-/.test(at.toast + at.stay), JSON.stringify(at));
+        else check(P + "a line says which record it became", new RegExp((lang2 === "ru" ? "^Сохранено" : "^Saved") + ": PRS-\\d+\\.$").test(at.toast) && at.shown, JSON.stringify(at));
+        if (what === "another form open") check(P + "what is being typed now is left alone", at.typed === "Zz-Другая" && !at.busy, JSON.stringify(at));
+      }
+      check(P + "no console errors", !s.errors.filter((x) => !/400/.test(x)).length, s.errors.join(" | "));
       await s.close();
     }
   });

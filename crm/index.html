@@ -846,11 +846,14 @@ q { color: var(--navy-deep); font-style: italic; }
 #drawer .sheet.full form.editor > .form-actions { margin-top: auto; }
 .sheet-on #toast-stay { bottom: calc(var(--kb, 0px) + env(safe-area-inset-bottom, 0px)); max-height: 84px; }
 
-.addwrap { position: fixed; inset: 0 0 var(--stay, 0px); z-index: 105; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.addwrap { position: fixed; inset: 0 0 max(var(--kb, 0px), var(--stay, 0px)); z-index: 105; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .add-scrim { position: fixed; inset: 0; background: rgba(0, 26, 74, .4); }
 .addbox { position: relative; width: min(560px, 100%); max-height: 100%; overflow-y: auto; background: var(--white); border: 1px solid var(--mist); border-top: 3px solid var(--navy); }
 .addbox .sheet-head { position: sticky; top: 0; z-index: 1; padding-left: 24px; background: var(--white); }
-.addbox .editor { margin: 0; padding: 16px 24px 24px; background: none; border: 0; }
+.addbox:focus { outline: none; }
+.addbox .editor { margin: 0; padding: 16px 24px 0; background: none; border: 0; }
+.addbox .form-actions { position: sticky; bottom: 0; z-index: 1; margin: 4px -24px 0; padding: 12px 24px; background: var(--white); border-top: 1px solid var(--mist); }
+.addbox .editor :is(input, select, .opt, button) { scroll-margin: 72px 0; }
 .add-dup { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; background: var(--card); border: 1px solid var(--mist); color: var(--navy); font-size: 13px; }
 .expbox { width: min(480px, 100%); }
 .expbox .exp-scope { margin: 0; }
@@ -867,10 +870,13 @@ body:has(> .addwrap, > .box-wrap, .toolbar.open) #toast-stay { max-height: 84px;
   .facet-pop { --foot: max(var(--kb, 0px), var(--stay, 0px)); left: 0; right: 0; bottom: var(--foot); width: auto; max-width: none; max-height: min(80%, calc(100% - 56px - var(--foot))); padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-width: 3px 0 0; }
   body:has(> .addwrap, > .box-wrap, .toolbar.open) #toast-stay { bottom: calc(var(--kb, 0px) + env(safe-area-inset-bottom, 0px)); }
   .addwrap { align-items: flex-end; padding: 0; }
-  .addbox { width: 100%; height: 100%; border-width: 3px 0 0; }
+  .addbox { display: flex; flex-direction: column; width: 100%; height: 100%; border-width: 3px 0 0; }
+  .addbox .editor { flex: 1 0 auto; }
   .expbox { height: auto; }
   .addbox .sheet-head { padding-left: 16px; }
-  .addbox .editor { padding: 12px 16px 16px; }
+  .addbox .editor { padding: 12px 16px 0; }
+  .addbox .form-actions { margin: auto -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .addbox .form-actions .btn { flex: 1; }
 }
 .ck-pick { display: flex; align-items: center; gap: 12px; }
 .ck-pick .lbl { margin: 0; white-space: nowrap; }
@@ -1885,7 +1891,7 @@ function isoToDmy(iso) {
 }
 
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || document.querySelector("#kit-menu") || kitLayerOpen() || S.add) return;
+  if (e.key !== "Escape" || document.querySelector("#kit-menu") || kitLayerOpen()) return;
   if (S.cardId && S.edit && !S.busy) { e.preventDefault(); closeEditAsk(); }
 });
 
@@ -7949,6 +7955,7 @@ async function addSubmit(force) {
   if (!e || S.addBusy) return;
   const bad = addCheck();
   if (Object.keys(bad).length) { addShowBad(bad); return; }
+  const session = S.session;
   S.addBusy = true; S.addErr = null; S.addBad = {};
   renderAddClient();
   try {
@@ -7957,6 +7964,9 @@ async function addSubmit(force) {
       owner: e.owner, how_met: e.how, note: e.note, force: force === true,
     });
     const id = data.client && data.client.client_id;
+    if (S.locked || S.session !== session) return;
+    if (S.add !== e) { toast(tr("Saved: {id}.", { id })); refreshBehind(); return; }
+    if (kitUnsavedAsking()) kitConfirmCancel();
     S.addBusy = false;
     closeAddClient(false, () => {
       if (id) { S.cardTab = "overview"; openCard(id); }
@@ -7964,12 +7974,13 @@ async function addSubmit(force) {
     });
     toast(tr("Client added. Fill in the rest on the card."));
   } catch (x) {
-    if (S.add !== e) return;
+    if (S.locked || S.session !== session) return;
+    const refs = String(x.message || "").match(/\b(?:DLD|PRS)-\d{3,4}\b/g), why = refs ? tr("Already on file") + ": " + refs.join(", ") : x.message;
+    if (S.add !== e) { toastStay(tr("Add a client") + ": " + why); return; }
     S.addBusy = false;
-    const refs = String(x.message || "").match(/\b(?:DLD|PRS)-\d{3,4}\b/g);
     S.add.onFile = refs && refs.length ? refs : null;
     const about = refs ? null : addServerBad(x.raw);
-    addShowBad(about, about ? null : refs ? tr("Already on file") + ": " + refs.join(", ") : x.message);
+    addShowBad(about, about ? null : why);
   }
 }
 function renderAddClient() {
@@ -7981,7 +7992,8 @@ function renderAddClient() {
   }
   const e = S.add;
   const at = document.activeElement;
-  const keep = !host.contains(at) ? null : at.id ? "#" + CSS.escape(at.id) : at.type === "radio" ? `[name="${at.name}"][value="${at.value}"]` : null;
+  const held = at !== host && host.contains(at);
+  const keep = !held ? null : at.id ? "#" + CSS.escape(at.id) : at.type === "radio" ? `[name="${at.name}"][value="${at.value}"]` : at.dataset.open ? `[data-open="${at.dataset.open}"]` : null;
   const pos = keep && at.tagName === "INPUT" ? at.selectionStart : null;
   const was = host.querySelector(".addbox"), down = was ? was.scrollTop : 0;
   host.innerHTML = "";
@@ -8002,7 +8014,7 @@ function renderAddClient() {
     el("div", { class: "sheet-head" }, [
       el("h3", { id: "add-title", text: tr("Add a client") }),
       el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), disabled: S.addBusy ? true : null,
-        onclick: () => closeAddAsk(), text: "×" }),
+        id: "add-close", onclick: () => closeAddAsk(), text: "×" }),
     ]),
     el("form", { class: "editor add-form", onsubmit: (ev) => { ev.preventDefault(); addSubmit(false); } }, [
       el("label", { for: "add-name", class: "lbl", text: tr("Name") }),
@@ -8040,7 +8052,7 @@ function renderAddClient() {
       el("div", { class: "form-actions" }, [
         el("button", { class: "btn primary", id: "add-ok", type: "submit", disabled: S.addBusy ? true : null,
           text: S.addBusy ? tr("Saving…") : tr("Add client") }),
-        el("button", { class: "btn subtle", type: "button", disabled: S.addBusy ? true : null,
+        el("button", { class: "btn subtle", id: "add-cancel", type: "button", disabled: S.addBusy ? true : null,
           onclick: () => closeAddClient(), text: tr("Cancel") }),
       ]),
     ]),
@@ -8049,10 +8061,8 @@ function renderAddClient() {
   box.scrollTop = down;
   const again = keep && host.querySelector(keep);
   if (again) { again.focus({ preventScroll: true }); if (pos !== null) { try { again.setSelectionRange(pos, pos); } catch (x) { } } }
+  if (held && !box.contains(document.activeElement)) { box.tabIndex = -1; box.focus({ preventScroll: true }); }
 }
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.add && !S.addBusy && !document.querySelector("#kit-menu") && !kitDlgOpen()) { e.preventDefault(); e.stopImmediatePropagation(); closeAddAsk(); }
-}, true);
 
 function addClientButton(compact) {
   if (!canAdd()) return null;
@@ -8060,6 +8070,27 @@ function addClientButton(compact) {
     "aria-label": tr("Add a client"), title: tr("Add a client"), onclick: openAddClient },
     compact ? [el("span", { "aria-hidden": "true", text: "+" })] : [el("span", { "aria-hidden": "true", text: "+ " }), tr("Add a client")]);
 }
+
+let addLayer = null;
+const drawAddClient = renderAddClient, dropAddClient = closeAddClient;
+renderAddClient = function () {
+  if (!S.add) return;
+  const fresh = !$("#addwrap"), back = fresh && opener();
+  drawAddClient();
+  if (!fresh) return;
+  const host = $("#addwrap");
+  addLayer = kitLayer(host, { focus: "#add-name", scrim: host.firstChild, remove: false, fallback: back,
+    canClose: () => { if (!S.addBusy) closeAddAsk(); return false; } });
+  toastPlace();
+};
+closeAddClient = function (fromHistory, then) {
+  const layer = addLayer, host = $("#addwrap");
+  addLayer = null;
+  if (host) host.hidden = true;
+  if (layer) layer.close(!S.locked);
+  dropAddClient(fromHistory, then);
+  if (host) toastPlace();
+};
 
 Object.assign(RU, {
   "Download .xlsx": "Скачать .xlsx",

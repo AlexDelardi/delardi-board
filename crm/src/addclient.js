@@ -157,10 +157,11 @@ function addField(field, n) {
 }
 
 async function addSubmit(force) {
-  const e = S.add;
+  const e = S.add;                                   // the CRM's own: the till holds the client with the sale (registry/src/client.js)
   if (!e || S.addBusy) return;
   const bad = addCheck();
   if (Object.keys(bad).length) { addShowBad(bad); return; }
+  const session = S.session;
   S.addBusy = true; S.addErr = null; S.addBad = {};
   renderAddClient();
   try {
@@ -169,6 +170,10 @@ async function addSubmit(force) {
       owner: e.owner, how_met: e.how, note: e.note, force: force === true,
     });
     const id = data.client && data.client.client_id;
+    if (S.locked || S.session !== session) return;
+    // The form was left while the save was on its way: the page the person is on stays, and a line says what it became.
+    if (S.add !== e) { toast(tr("Saved: {id}.", { id })); refreshBehind(); return; }
+    if (kitUnsavedAsking()) kitConfirmCancel();      // "Leave without saving?" is open over it: nothing is unsaved now
     S.addBusy = false;
     // The form is a history step of its own, so the card waits until the
     // address has moved back — otherwise the step back closes it again.
@@ -179,13 +184,14 @@ async function addSubmit(force) {
     });
     toast(tr("Client added. Fill in the rest on the card."));
   } catch (x) {
-    if (S.add !== e) return;                         // locked meanwhile: the form is gone
-    S.addBusy = false;
+    if (S.locked || S.session !== session) return;
     // The server says which records already hold this number or name.
-    const refs = String(x.message || "").match(/\b(?:DLD|PRS)-\d{3,4}\b/g);
+    const refs = String(x.message || "").match(/\b(?:DLD|PRS)-\d{3,4}\b/g), why = refs ? tr("Already on file") + ": " + refs.join(", ") : x.message;
+    if (S.add !== e) { toastStay(tr("Add a client") + ": " + why); return; }
+    S.addBusy = false;
     S.add.onFile = refs && refs.length ? refs : null;
     const about = refs ? null : addServerBad(x.raw);
-    addShowBad(about, about ? null : refs ? tr("Already on file") + ": " + refs.join(", ") : x.message);
+    addShowBad(about, about ? null : why);
   }
 }
 function renderAddClient() {
@@ -197,7 +203,8 @@ function renderAddClient() {
   }
   const e = S.add;
   const at = document.activeElement;
-  const keep = !host.contains(at) ? null : at.id ? "#" + CSS.escape(at.id) : at.type === "radio" ? `[name="${at.name}"][value="${at.value}"]` : null;
+  const held = at !== host && host.contains(at);
+  const keep = !held ? null : at.id ? "#" + CSS.escape(at.id) : at.type === "radio" ? `[name="${at.name}"][value="${at.value}"]` : at.dataset.open ? `[data-open="${at.dataset.open}"]` : null;
   const pos = keep && at.tagName === "INPUT" ? at.selectionStart : null;
   const was = host.querySelector(".addbox"), down = was ? was.scrollTop : 0;
   host.innerHTML = "";
@@ -218,7 +225,7 @@ function renderAddClient() {
     el("div", { class: "sheet-head" }, [
       el("h3", { id: "add-title", text: tr("Add a client") }),
       el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), disabled: S.addBusy ? true : null,
-        onclick: () => closeAddAsk(), text: "×" }),
+        id: "add-close", onclick: () => closeAddAsk(), text: "×" }),
     ]),
     el("form", { class: "editor add-form", onsubmit: (ev) => { ev.preventDefault(); addSubmit(false); } }, [
       el("label", { for: "add-name", class: "lbl", text: tr("Name") }),
@@ -256,7 +263,7 @@ function renderAddClient() {
       el("div", { class: "form-actions" }, [
         el("button", { class: "btn primary", id: "add-ok", type: "submit", disabled: S.addBusy ? true : null,
           text: S.addBusy ? tr("Saving…") : tr("Add client") }),
-        el("button", { class: "btn subtle", type: "button", disabled: S.addBusy ? true : null,
+        el("button", { class: "btn subtle", id: "add-cancel", type: "button", disabled: S.addBusy ? true : null,
           onclick: () => closeAddClient(), text: tr("Cancel") }),
       ]),
     ]),
@@ -265,11 +272,8 @@ function renderAddClient() {
   box.scrollTop = down;
   const again = keep && host.querySelector(keep);
   if (again) { again.focus({ preventScroll: true }); if (pos !== null) { try { again.setSelectionRange(pos, pos); } catch (x) { /* ignore */ } } }
+  if (held && !box.contains(document.activeElement)) { box.tabIndex = -1; box.focus({ preventScroll: true }); }      // the control is gone or shut
 }
-// Escape closes the form before anything else on the page sees the key.
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.add && !S.addBusy && !document.querySelector("#kit-menu") && !kitDlgOpen()) { e.preventDefault(); e.stopImmediatePropagation(); closeAddAsk(); }
-}, true);
 
 function addClientButton(compact) {
   if (!canAdd()) return null;

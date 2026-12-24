@@ -683,7 +683,7 @@ function isoToDmy(iso) {
 // Escape closes a form open on the client's page (the page itself is left by Back). What is open over the page has its own
 // keys: the kit's menu and dialogs, a phone's panel, the boxes (kitLayer).
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || document.querySelector("#kit-menu") || kitLayerOpen() || S.add) return;
+  if (e.key !== "Escape" || document.querySelector("#kit-menu") || kitLayerOpen()) return;
   if (S.cardId && S.edit && !S.busy) { e.preventDefault(); closeEditAsk(); }
 });
 
