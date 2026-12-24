@@ -113,11 +113,13 @@ const PROOF = [
   { fault: 'a tab with a short word drawn 20 px wide', tool: 'performance', state: 'my', sizes: [[1280, 800]], fails: ['tabs'], transform: css('#tab-year{width:20px!important;min-width:0!important;overflow:hidden;text-overflow:ellipsis}') },
   { fault: 'the tab row taken out on a phone', tool: 'access', state: 'people', sizes: [[360, 740]], fails: ['tabs', 'phoneTabs', 'keyboard'], says: 'no tab row', after: (page) => page.evaluate(() => document.querySelector('nav.kit-tabs').remove()) },
   { fault: 'the tab row taken out on a wide screen', tool: 'access', state: 'people', sizes: [[1280, 800]], fails: ['tabs', 'pinning', 'keyboard'], says: 'no tab row', after: (page) => page.evaluate(() => document.querySelector('nav.kit-tabs').remove()) },
-  { fault: 'the bar taken out', tool: 'crm', state: 'clients', sizes: [[1280, 800]], fails: ['bar', 'keyboard'], says: 'no bar', after: (page) => page.evaluate(() => document.querySelector('header.kit-head').remove()) },
+  { fault: 'the bar taken out', tool: 'crm', state: 'clients', sizes: [[1280, 800]], fails: ['bar', 'tabs', 'pinning', 'keyboard'], says: /^no (bar|menu button to compare)/, after: (page) => page.evaluate(() => document.querySelector('header.kit-head').remove()) },
   { fault: 'an extra button in the bar', tool: 'tasks', state: 'my', sizes: [[360, 740], [1280, 800]], fails: ['bar'],
     transform: swap("part(lock, 'lock');", "part(lock, 'lock'); part(kitShellEl('button', 'kit-hbtn', 'Extra'), 'extra');") },
   { fault: 'a button of its own in the bar of a tool on v4', tool: 'catalogue', state: 'brands', sizes: [[1280, 800]], fails: ['bar'], transform: swap('menuSwitches: () => [{ label: tr("With a client")', 'switches: () => [amountsButton()], menuSwitches: () => [{ label: tr("With a client")') },
-  { fault: 'a second button beside the one the CRM may keep', tool: 'crm', state: 'clients', sizes: [[1280, 800]], fails: ['bar'], transform: swap('switches: () => (on ? [discreetBtn("kit-hbtn")] : [])', 'switches: () => (on ? [discreetBtn("kit-hbtn"), discreetBtn("kit-hbtn")] : [])') },
+  { fault: 'a second button beside the switch Performance may keep', tool: 'performance', state: 'month', sizes: [[1280, 800]], fails: ['bar'], transform: swap('? null : curSwitch()].filter(Boolean)', '? null : curSwitch(), kitShellEl("button", "kit-hbtn", "Zz")].filter(Boolean)') },
+  { fault: 'Hide amounts back in the bar of the CRM', tool: 'crm', state: 'clients', sizes: [[1280, 800]], fails: ['bar'], transform: swap('menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : [])', 'switches: () => (on ? [discreetBtn()] : []), menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : [])') },
+  { fault: 'the menu of the CRM has lost Hide amounts', tool: 'crm', state: 'menu', sizes: [[390, 844], [1280, 800]], fails: ['menu'], transform: swap('menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : [])', 'menuSwitches: () => []') },
   { fault: 'the menu of the Catalogue has lost "With a client"', tool: 'catalogue', state: 'menu', sizes: [[390, 844], [1280, 800]], fails: ['menu'], transform: swap('menuSwitches: () => [{ label: tr("With a client"), nodes: [selectionMenuLink(), clientMenuButton(), amountsButton()] }]', 'menuSwitches: () => []') },
   // the tools on v4: the look, and their own assertions
   { fault: 'one frame drawn white on white', tool: 'catalogue', state: 'model', sizes: [[390, 844], [1280, 800]], fails: ['contrast'], transform: css('main .frame:first-of-type{border-left-color:#fff!important;border-right-color:#fff!important}') },
@@ -147,6 +149,14 @@ const PROOF = [
   { fault: 'Post still offered after the price changed', tool: 'registry', state: 'refused-price', sizes: [[1280, 800]], fails: ['toolSet'], after: (page) => page.evaluate(() => { const b = document.createElement('button'); b.className = 'btn'; b.id = 'post'; b.textContent = 'Провести'; document.querySelector('#screen-review .rv-layout').after(b); }) },
   { fault: 'a sale with unknown status that can be posted again', tool: 'registry', state: 'unknown', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], after: (page) => page.evaluate(() => { const b = document.createElement('button'); b.className = 'btn'; b.id = 'post'; b.textContent = 'Провести'; document.querySelector('#screen-review .rv-layout').after(b); }) },
   { fault: 'a sale with unknown status called not posted', tool: 'registry', state: 'unknown', sizes: [[1280, 800]], fails: ['toolSet'], transform: swap('"Статус продажи неизвестен."', '"Не проведено. Оплата не записана."') },
+  // a client's page in the CRM (crm in qa/lib/v4checks.cjs): its columns, the bar at a phone's foot, and its own row of tabs, the one exception to section 5
+  { fault: 'two columns on a client\'s page still at 1024 px', tool: 'crm', state: 'client-overview', sizes: [[1024, 768]], fails: ['toolSet'], transform: swap('window.matchMedia("(min-width: 1024px)")', 'window.matchMedia("(min-width: 1025px)")') },
+  { fault: 'one column on a client\'s page still at 721 px', tool: 'crm', state: 'client-overview', sizes: [[721, 1024]], fails: ['toolSet'], transform: css('.ov.cols-2{grid-template-columns:minmax(0,1fr)!important}') },
+  { fault: 'the contact actions scroll away on a phone', tool: 'crm', state: 'client-overview', sizes: [[390, 844]], fails: ['toolSet'], transform: css('.drawer-foot{position:static!important}') },
+  { fault: 'the contact actions shown on a tablet too', tool: 'crm', state: 'client-overview', sizes: [[768, 1024]], fails: ['toolSet'], transform: swap('if (S.edit || !isPhone()) return null;', 'if (S.edit) return null;') },
+  { fault: 'what the keyboard reaches lies under the contact actions', tool: 'crm', state: 'client-cleanup', sizes: [[360, 740]], fails: ['toolSet'], transform: css('#card-panel *{scroll-margin-bottom:0!important}') },
+  { fault: 'the tool\'s tab row drawn beside the client\'s own', tool: 'crm', state: 'client-overview', sizes: [[1280, 800]], fails: ['tabs'], after: (page) => page.evaluate(() => { const n = document.querySelector('nav.kit-tabs').cloneNode(true); n.style.display = 'flex'; document.body.append(n); }) },
+  { fault: 'the client\'s own tabs scroll away', tool: 'crm', state: 'client-overview', sizes: [[390, 844]], fails: ['phoneTabs'], transform: css('.card-tabs{position:static!important}') },
   { fault: 'control: the tab row as it is (nothing pending)', tool: 'tasks', state: 'my', sizes: [[360, 740], [1024, 768]], fails: [], nothingPending: true },
   { fault: 'a tab row that swipes sideways (nothing pending)', tool: 'tasks', state: 'my', sizes: [[360, 740], [1024, 768]], fails: ['tabs'], nothingPending: true,
     transform: css('.kit-tabs{flex-wrap:nowrap!important;overflow-x:auto!important}') },
@@ -175,7 +185,7 @@ async function proof(browser, ctx) {
     const mine = views.filter(v => v.job.proof === p), r = L.judge(mine, ctx, { pending: p.nothingPending ? [] : undefined });
     const failing = Object.entries(r.stats[p.tool]).filter(([, s]) => s.failed).map(([c]) => c);
     const everywhere = mine.length === p.sizes.length && p.fails.every(c => mine.slice(p.from || 0).every(v => (v.checks[c] || []).length))
-      && mine.slice(0, p.from || 0).every(v => p.fails.every(c => !v.checks[c].length)) && (!p.says || p.fails.every(c => mine.every(v => (v.checks[c] || []).every(f => f.detail === p.says))));
+      && mine.slice(0, p.from || 0).every(v => p.fails.every(c => !v.checks[c].length)) && (!p.says || p.fails.every(c => mine.every(v => (v.checks[c] || []).every(f => (p.says.test ? p.says.test(f.detail) : f.detail === p.says)))));
     say(everywhere && JSON.stringify(failing) === JSON.stringify(p.fails), p.fault + ' (' + p.tool + ' ' + p.state + ')', (p.fails.length ? 'fails ' + p.fails.join(', ') : 'passes') + (JSON.stringify(failing) === JSON.stringify(p.fails) ? '' : '; got ' + (failing.join(', ') || 'none') + failing.map(c => ' | ' + c + ' ' + r.stats[p.tool][c].first[0]).join('')));
   }
   // the verdict on a list that is right, too short, too long, or closed
@@ -196,17 +206,17 @@ async function proof(browser, ctx) {
   // the pending and found entries cover what was seen and no more: the same words at another size, language or box fail.
   // The lists are empty today, so two entries are made up for it, on tools that wait for their step.
   const waiting = [
-    { tool: 'crm', check: 'keyboard', match: /Tab order 0,,1,2,3,4;/, sizes: (w) => w === 600, at: 'clients S/ru', full: true, task: 'V4a', why: 'zz one stop too many' },
+    { tool: 'tasks', check: 'keyboard', match: /Tab order 0,,1,2,3,4;/, sizes: (w) => w === 600, at: 'my S/ru', full: true, task: 'V5', why: 'zz one stop too many' },
     { tool: 'performance', check: 'pageScroll', match: /page is (\d+) px wide/, max: 725, sizes: (w) => w >= 600 && w <= 721, at: 'month S', full: true, task: 'V4b', why: 'zz a wide table' }];
   const alone = (tool, st, w, lang, check, selector, detail) => L.judge([{ tool, state: st, lang, w, h: 800, checks: { [check]: [{ check, selector, detail }] } }], ctx, { pending: waiting }).stats[tool][check].failed;
   const stop = 'Tab order 0,,1,2,3,4; expected 0,1,2,3,4,5', wide = (px) => 'page is ' + px + ' px wide in a 600 px window';
-  say(!alone('crm', 'clients', 600, 'ru', 'keyboard', 'bar', stop) && [['clients', 1280, 'ru', stop], ['clients', 600, 'en', stop], ['insights', 600, 'ru', stop], ['clients', 600, 'ru', 'Tab order 1,0,2; expected 0,1,2']].every(([st, w, l, d]) => alone('crm', st, w, l, 'keyboard', 'bar', d)),
+  say(!alone('tasks', 'my', 600, 'ru', 'keyboard', 'bar', stop) && [['my', 1280, 'ru', stop], ['my', 600, 'en', stop], ['done', 600, 'ru', stop], ['my', 600, 'ru', 'Tab order 1,0,2; expected 0,1,2']].every(([st, w, l, d]) => alone('tasks', st, w, l, 'keyboard', 'bar', d)),
     'a found fault at another size, in the other language, in another state, or another fault of the same check', 'fails keyboard');
   say(!alone('performance', 'month', 600, 'ru', 'pageScroll', 'html', wide(725)) && alone('performance', 'month', 600, 'ru', 'pageScroll', 'html', wide(726)), 'a page wider than the widest seen', 'fails pageScroll');
   // an entry ends with its tool's step, and a tool on v4 has every assertion of its set run by some state
-  const over = L.judge([{ tool: 'crm', state: 'clients', lang: 'ru', w: 600, h: 800, checks: { keyboard: [{ check: 'keyboard', selector: 'bar', detail: stop }] } }], Object.assign({}, ctx, { step: 'V4a' }), { pending: waiting });
-  say(over.stats.crm.keyboard.failed === 1 && over.lapsed.length === 0, 'a found fault still there once the step of its tool is on', 'fails');
-  say(L.unrun('crm', Object.assign({}, ctx, { step: 'V4a' })).length > 0 && !L.unrun('crm', ctx).length && !['catalogue', 'inventory', 'registry'].flatMap(t => L.unrun(t, ctx)).length, 'a tool on v4 whose own assertions no state runs', 'fails; the Catalogue, Inventory and the till run all of theirs');
+  const over = L.judge([{ tool: 'tasks', state: 'my', lang: 'ru', w: 600, h: 800, checks: { keyboard: [{ check: 'keyboard', selector: 'bar', detail: stop }] } }], Object.assign({}, ctx, { step: 'V5' }), { pending: waiting });
+  say(over.stats.tasks.keyboard.failed === 1 && over.lapsed.length === 0, 'a found fault still there once the step of its tool is on', 'fails');
+  say(L.unrun('tasks', Object.assign({}, ctx, { step: 'V5' })).length > 0 && !L.unrun('tasks', ctx).length && !['catalogue', 'inventory', 'registry', 'crm'].flatMap(t => L.unrun(t, ctx)).length, 'a tool on v4 whose own assertions no state runs', 'fails; the Catalogue, Inventory, the till and the CRM run all of theirs');
   // a signed-out tool that does not hand over: it stays open on its old session, or nothing covers it on the way out
   for (const [fault, transform, says] of [
     ['a signed-out tool that opens with its old session', swap('if (!h) { kitHubCover(); kitHubHome(kitHubNext(tool)); return false; }', 'if (!h) return false;'), /does not go to the home page/],

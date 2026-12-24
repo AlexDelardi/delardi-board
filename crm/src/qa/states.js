@@ -3,7 +3,7 @@
 // takes one of these as it is, and state(name) here gives one by its name. qa/shots.js takes pictures of them; the suite
 // reaches every one (qa/reach.js).
 // here: what only this state draws (all of them). prep: a change to the stand-in first. tab: the kit tab that must be
-// marked (its address; null: none is, a client's page has its own row). kind: "panel" with its scope for a box over the page.
+// marked (its address; null: none is, a client's page has its own row; cardTab: the tab that is on there). kind: "panel" with its scope for a box over the page.
 // More than v4tools reads: touch: on a touch screen (qa/shots.js opens it so); errs: the stand-in answers 500 on purpose;
 // refuses: it answers 409 on purpose.
 "use strict";
@@ -40,7 +40,7 @@ const view = (query, name, here, more) => ({ name, here, query: "view=" + query,
 // a client's page on one of its tabs; "rich", "bare" and "long" are the stand-in's own three records
 const onClient = (id, tab, ...more) => steps(rows, (page, m) => page.evaluate((x) => { openCard(x); }, { rich: m.RICH_ID, bare: m.BARE_ID, long: m.LONG_ID }[id] || id),
   wait('#drawer[aria-busy="false"] .drawer-body[role=tabpanel]'), click(`#drawer .card-tab[data-tab=${tab}]`), wait(`#drawer .card-tab[data-tab=${tab}][aria-selected=true]`), pause(60), ...more);
-const card = (name, id, tab, act, more) => ({ name, here: "#card-panel", act: onClient(id, tab || "overview", act), tab: null, ...more });
+const card = (name, id, tab, act, more) => ({ name, here: "#card-panel", act: onClient(id, tab || "overview", act), tab: null, cardTab: tab || "overview", ...more });
 const form = (edit) => steps(run((e) => startEdit(e), edit), pause(80));
 const personal = (group) => steps(run((g) => startPersonal(g, S.card), group), pause(80));
 const lookUp = steps(form({ kind: "lookup", ref: "" }), fill("#lookup-ref", "DLD-0002"), run(() => document.querySelector("#lookup-ref").closest("form").requestSubmit()), wait("#merge-reason"));

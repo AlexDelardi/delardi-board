@@ -32,7 +32,6 @@ const sizeClass = (w) => SIZE_CLASSES.reduce((c, [k, from]) => (w >= from ? k : 
 // ---- exceptions: what a tool's bar still holds beyond section 5, exactly, until its own step takes it out ----
 // holds: the controls of that part by name (English or Russian), in order. Anything else in the bar still fails.
 const EXCEPTIONS = [
-  { tool: 'crm', part: 'switches', ends: 'V4a', from: 600, why: 'Hide amounts', holds: ['^(Hide|Show) amounts$|^(Скрыть|Показать) суммы$'] },
   { tool: 'performance', part: 'switches', ends: 'V4b', from: 600, states: ['month', 'year', 'brands', 'incentive', 'menu'], why: 'UZS | USD', holds: ['^UZS$', '^USD$'] },
   { tool: 'home', part: 'rule', ends: 'V5', from: 600, why: 'the rule before the title (section 5: Home shows the wordmark only)' },
   { tool: 'home', part: 'title', ends: 'V5', from: 0, why: 'the title "Tools" (section 5: Home shows the wordmark only)' }
@@ -124,23 +123,23 @@ function expFor(tool, st, lang, w, ctx) {
   const base = !staff ? st.kind : V4.barList(t.home ? 'home' : 'staff', w);
   // Performance's own screens that show money hold the switch; the others have none (today, and in the menu from V4b)
   const money = tool === 'performance' && EXCEPTIONS.find(x => x.tool === 'performance').states.includes(st.name);
-  // the Catalogue's selection, client view and hide amounts are in the menu at every size, under "With a client"
-  const switches = on ? money || (tool === 'catalogue' && staff) : w <= 599 && EXCEPTIONS.some(x => x.tool === tool && x.part === 'switches' && (!x.states || x.states.includes(st.name)));
+  // the Catalogue's selection, client view and hide amounts, and the CRM's hide amounts, are in the menu at every size, under "With a client"
+  const switches = on ? money || (['catalogue', 'crm'].includes(tool) && staff) : w <= 599 && EXCEPTIONS.some(x => x.tool === tool && x.part === 'switches' && (!x.states || x.states.includes(st.name)));
   const here = t.menuHere ? t.menuHere.length > 0 : true;
-  const kitTabs = t.kitTabs || (tool === 'crm' && on);
   return {
     barView: staff ? BAR_ORDER.filter(p => base.includes(p) || extra.some(x => x.part === p)) : base,
     barHolds: Object.fromEntries(extra.filter(x => x.holds).map(x => [x.part, x.holds])),
     menuOrder: ['person', 'tools'].concat(here ? ['sections'] : [], switches ? ['switches'] : [], ['lang', 'news', 'help', 'lock']),
-    menuHere: kitTabs ? null : t.menuHere || null,
+    menuHere: t.kitTabs && !st.ownTabs ? null : t.menuHere || null,
     menuInUse: t.home ? 0 : 1,
     tabCount: t.tabCount || null,
     menuToolList: toolList(tool, st, lang),
     brandLink: !staff ? null : t.home ? './' : '../',
-    hasTabs: kitTabs,
+    hasTabs: t.kitTabs,
     currentTab: st.tab === null ? false : st.tab || null,
+    ...(st.ownTabs || {}),      // the page has a row of tabs of its own in place of the tool's (the CRM's client page)
     currency: !money ? { mode: 'none' } : on ? { mode: 'menu-only' } : { mode: 'where-today', where: w <= 599 ? '#kit-menu' : '.kit-head' },
-    lengthen: 'main', spillOuter: true,
+    lengthen: st.ownTabs ? st.ownTabs.main : 'main', spillOuter: true,
     expect: on ? { frames: st.frames !== undefined ? st.frames : st.kind === 'page' ? 1 : 0, tables: st.tables || 0 } : { frames: 0, tables: 0 }
   };
 }
@@ -151,7 +150,7 @@ const main = new Set(S.MAIN.map(([w, h]) => w + 'x' + h));
 const FEW = S.MAIN.concat([599, 600, 720, 1850].map(w => [w, S.height(w)]));
 const sizesOf = (st, sizes) => sizes.filter(([w, h]) => (!st.few || FEW.some(x => x[0] === w && x[1] === h)) && (!st.from || w >= st.from));
 function planFor(tool, st, w, h, ctx) {
-  const t = T.TOOLS[tool], kitTabs = t.kitTabs || (tool === 'crm' && isOn(tool, ctx));
+  const t = T.TOOLS[tool], kitTabs = t.kitTabs;
   const content = CONTENT.concat(isOn(tool, ctx) ? LOOK.filter(c => c !== 'toolSet' || st.set) : []), shell = ['pageScroll', 'bar'];
   if (st.kind === 'menu') return shell.concat(['menu', 'currency'], content, ['keyboard']);
   if (st.kind === 'panel') return shell.concat(content);
