@@ -885,7 +885,8 @@ function fmtUZS(n) {
   const x = Math.round(Number(n));
   return (x < 0 ? "−" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 }
-function inCur(n) { return CUR === "usd" ? Math.round(Number(n) / USD_RATE) : Math.round(Number(n)); }
+const wholeOf = (x) => (x < 0 ? -Math.round(-x) || 0 : Math.round(x));
+function inCur(n) { return wholeOf(CUR === "usd" ? Number(n) / USD_RATE : Number(n)); }
 function fmtAmt(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
   return fmtUZS(inCur(n));
@@ -1037,7 +1038,7 @@ function fmtNum(v, digits) {
 }
 function fmtUSD(uzs) {
   const n = num(uzs);
-  return n === null ? "—" : (n < 0 ? "−" : "") + "$" + fmtUZS(Math.abs(n) / USD_RATE);
+  return n === null ? "—" : (wholeOf(n / USD_RATE) < 0 ? "−" : "") + "$" + fmtUZS(Math.abs(n) / USD_RATE);
 }
 function fmtChange(cur, ref) {
   const a = num(cur), b = num(ref);
@@ -3093,6 +3094,10 @@ function toastStay(msg) {
 }
 function toastPlace() { const host = $("#toast-stay"); $("#toast").style.bottom = host ? Math.round(window.innerHeight - host.getBoundingClientRect().top + 8) + "px" : ""; }
 
+Object.assign(RU, {
+  "{m} has not begun yet. This is {n}.": "{m} ещё не начался. Показан {n}.",
+  "There are no sales on file for {m}. This is {n}.": "За {m} продаж в базе нет. Показан {n}.",
+});
 const ROUTES = {
   my: (main) => renderMy(main),
   month: (main) => renderMonth(main),
@@ -3120,6 +3125,18 @@ function addressPut(step) {
   try { if (step) history.pushState(null, "", a); else history.replaceState(history.state, "", a); } catch (e) { }
 }
 const monthIn = (m, first, last) => !!m && m.length === 7 && m >= first && m <= last;
+let askedFor = null;
+const askFor = () => { const m = /^#\/(month|year)\/(\d{4}(?:-(?:0\d|1[0-2]))?)$/.exec(location.hash); askedFor = m && (m[1] === "year") === (m[2].length === 4) ? { screen: m[1], period: m[2], here: null } : null; };
+askFor();
+window.addEventListener("popstate", askFor);
+function elsewhere(id) {
+  const year = S.screen === "year", here = String(year ? S.year : S.month), a = askedFor, first = year ? String(firstYear()) : S.span.first, last = year ? String(lastYear()) : lastMonth();
+  if (a && (a.screen !== S.screen || (a.period >= first && a.period <= last) || (a.here && a.here !== here))) askedFor = null;
+  if (!askedFor) return null;
+  a.here = here;
+  const ahead = a.period > first, low = (p) => (LANG === "ru" ? monthName(p).toLowerCase() : monthName(p)), name = (p) => (year ? (LANG === "ru" ? p + " год" : p) : low(p));
+  return el("p", { class: "notice", role: "status", id, text: tr(ahead ? "{m} has not begun yet. This is {n}." : "There are no sales on file for {m}. This is {n}.", { m: ahead && !year ? monthName(a.period) : name(a.period), n: name(here) }) });
+}
 function takePeriod(name, p) {
   if (name === "my") { myState().month = monthIn(p, S.span ? S.span.first : "2000-01", thisMonth()) ? p : null; return; }
   if (name === "managers") { const st = mgrState(), r = mgrRange(); if (monthIn(p, r.first, r.last) && p !== st.month) { st.month = p; st.doc = null; } return; }
@@ -3192,6 +3209,7 @@ function yearPicker() {
 Object.assign(RU, {
   "in so'm": "в сумах", "in US dollars, {r} so'm each": "в долларах США, по {r} сум",
   "so far, 1 to {d}": "месяц идёт, 1–{d}", "so far, {d}": "месяц идёт, {d}", "the whole month": "весь месяц", "not begun yet": "ещё не начался",
+  "Rounded, so sums can differ by {n}.": "Суммы округлены, поэтому итог может отличаться на {n}.",
   "so far, January to {m}": "год идёт, с января по {m}", "so far, January": "год идёт, январь", "the whole year": "весь год",
 });
 
@@ -3214,6 +3232,11 @@ function periodWords(p) {
 }
 const unitWords = () => (CUR === "usd" ? tr("in US dollars, {r} so'm each", { r: fmtUZS(USD_RATE) }) : tr("in so'm"));
 
+function roundedNote(sums) {
+  if (CUR !== "usd") return null;
+  const off = Math.max(0, ...sums.filter(([parts, total]) => parts.concat(total).every((v) => num(v) !== null)).map(([parts, total]) => Math.abs(parts.reduce((a, v) => a + inCur(v), 0) - inCur(total))));
+  return off ? el("p", { class: "note rounded", text: tr("Rounded, so sums can differ by {n}.", { n: off }) }) : null;
+}
 const figures = (text) => String(text).split(/([+−]?\$?\d[\d ]*\d)/).map((t, i) => (t === "" ? null : i % 2 ? el("span", { class: "nb", text: t }) : t));
 const headCards = (cards) => el("div", { class: "heads" + (cards[0].classList.contains("wide") ? " wide-first" : "") }, cards);
 const headCard = (id, label, big, lines, o) => el("div", { class: "head-card" + (o && o.wide ? " wide" : ""), id }, el("span", { class: "lbl", text: tr(label) }), el("strong", { class: "keynum" }, figures(big)),
@@ -3482,14 +3505,16 @@ Object.assign(RU, { "More or fewer tickets": "Количество чеков", 
 function bridgeChart(id, title, aside, o) {
   const b = o.b;
   if (!b) return frame(title, aside, el("p", { class: "note", text: o.empty }), "bridge", id);
-  const shown = { from: inCur(b.from), to: inCur(b.to), tickets: inCur(num(b.tickets) || 0), mix: inCur(num(b.mix) || 0) };
-  shown.size = shown.to - shown.from - shown.tickets - shown.mix;
+  const sums = { from: num(b.from), to: num(b.to), tickets: num(b.tickets) || 0, mix: num(b.mix) || 0 };
+  sums.size = sums.to - sums.from - sums.tickets - sums.mix;
+  const shown = Object.fromEntries(Object.entries(sums).map(([k, v]) => [k, inCur(v)]));
   const parts = [["tickets", "More or fewer tickets"], ["mix", "Share of large tickets"], ["size", "Ticket size"]];
   const top = Math.max(1, ...parts.map(([k]) => Math.abs(shown[k])));
   const line = (label, value, cls, v) => el("div", { class: "br-row " + cls }, el("span", { class: "br-l", text: label }),
     el("span", { class: "br-bar", "aria-hidden": "true" }, v === null ? null : el("span", { class: "br-fill " + (v < 0 ? "neg" : "pos"), style: "width:" + (Math.abs(v) / top * 50).toFixed(1) + "%;" + (v < 0 ? "right:50%" : "left:50%") })),
     el("span", { class: "br-v num", text: value }));
-  return frame(title, aside, [line(o.from, fmtUZS(shown.from), "end", null), parts.map(([k, label]) => line(tr(label), signedRaw(shown[k]), "part", shown[k])), line(tr("Actual"), fmtUZS(shown.to), "end", null)], "bridge", id);
+  return frame(title, aside, [line(o.from, fmtUZS(shown.from), "end", null), parts.map(([k, label]) => line(tr(label), signedRaw(shown[k]), "part", shown[k])), line(tr("Actual"), fmtUZS(shown.to), "end", null),
+    roundedNote([[[sums.from, sums.tickets, sums.mix, sums.size], sums.to]])], "bridge", id);
 }
 
 Object.assign(RU, {
@@ -3502,14 +3527,14 @@ Object.assign(RU, {
   "{v} so far, against all of {m} last year": "{v}: месяц ещё идёт, {m} прошлого года взят целиком",
   "last year {v}": "прошлый год {v}",
   "{t}, {n} last year": "{t}, в прошлом году {n}",
+  "{t} so far": "пока {t}", "{t} so far, {n} in all of {m} last year": "пока {t}, за весь {m} прошлого года {n}",
+  "No sales yet this month.": "В этом месяце продаж пока нет.",
   "No sales in the same month last year.": "В этом месяце прошлого года продаж не было.",
   "so far, against all of {m} last year": "месяц ещё идёт, {m} прошлого года взят целиком",
   "so far, against the plan of the whole month": "месяц ещё идёт, план взят на весь месяц",
   "{a} to {b}, {b} so far; last year all of {a} to {b}": "{a} – {b}, {b} ещё идёт; прошлый год: {a} – {b} целиком",
   "{a} so far; last year all of {a}": "{a} ещё идёт; прошлый год: весь {a}",
   "{a} to {b}, both years": "{a} – {b}, оба года", "{a}, both years": "{a}, оба года",
-  "{m} has not begun yet. This is {n}.": "{m} ещё не начался. Показан {n}.",
-  "There are no sales on file for {m}. This is {n}.": "За {m} продаж в базе нет. Показан {n}.",
   "Key figures": "Основные показатели",
   "This month": "Этот месяц", "Last year": "Прошлый год", "Change": "Изменение", "Year to date": "С начала года", "This year": "Этот год",
   "Gross sales": "Продажи до скидок", "Discount": "Скидка", "Tickets": "Чеки", "Units": "Изделия", "Units per ticket (UPT)": "Изделий в чеке (UPT)",
@@ -3534,29 +3559,17 @@ const BASIS_WORD = { retail: "Retail", founder: "Founder", trade: "Trade", staff
 const LIFE_WORD = { new: "New", returning: "Returning", recaptured: "Recaptured", no_record: "No record" };
 const basisWord = (b) => tr(BASIS_WORD[b] || b);
 
-const moName = (m, full) => { const s = full ? monthName(m) : monthName(m).split(" ")[0]; return LANG === "ru" ? s.toLowerCase() : s; };
-let moAsked = null;
-const moAsk = () => { const m = location.hash.match(/^#\/month\/(\d{4}-(?:0\d|1[0-2]))$/); moAsked = m ? { month: m[1], here: null } : null; };
-moAsk();
-window.addEventListener("popstate", moAsk);
-function moElsewhere() {
-  if (moAsked && (moAsked.month === S.month || monthIn(moAsked.month, S.span.first, lastMonth()) || (moAsked.here && moAsked.here !== S.month))) moAsked = null;
-  if (!moAsked) return null;
-  moAsked.here = S.month;
-  const ahead = moAsked.month > S.span.first;
-  return el("p", { class: "notice", role: "status", id: "mo-elsewhere", text: tr(ahead ? "{m} has not begun yet. This is {n}." : "There are no sales on file for {m}. This is {n}.", { m: ahead ? monthName(moAsked.month) : moName(moAsked.month, true), n: moName(S.month, true) }) });
-}
-
-const MO_KPI = [["Net sales", (p) => p.net, "money"], ["Gross sales", (p) => p.gross, "money"], ["Discount", (p) => (num(p.gross) === null ? null : p.gross - p.net), "money", (p) => p.discount_pct],
+const moName = (m) => { const s = monthName(m).split(" ")[0]; return LANG === "ru" ? s.toLowerCase() : s; };
+const MO_KPI = [["Net sales", (p) => p.net, "money"], ["Gross sales", (p) => p.gross, "money"], ["Discount", (p) => (num(p.gross) ? p.gross - p.net : null), "money", (p) => p.discount_pct],
   ["Tickets", (p) => p.tickets, "count"], ["Units", (p) => p.units, "count"], ["Units per ticket (UPT)", (p) => p.upt, "ratio"], ["Average ticket (NSPT)", (p) => p.atv, "money"], ["Average item", (p) => p.asp, "money"],
   ["Tickets with 2+ items", (p) => p.multi_item_share, "share"], ["Large tickets", (p) => p.large.tickets, "count"], ["Large tickets, value", (p) => p.large.net, "money"],
   ["Base book, tickets", (p) => p.base.tickets, "count"], ["Base book, average", (p) => p.base.avg, "money"], ["Clients", (p) => p.clients, "count"]];
-function moKpi(id, a, b, there, heads, funnel) {
+function moKpi(id, a, b, there, heads, none, funnel) {
   const known = there || !!num(b.net) || !!num(b.tickets);
   const show = { money: fmtAmt, count: (v) => fmtNum(v), ratio: (v) => fmtNum(v, 2), share: (v) => fmtPct(v) }, small = (t) => el("span", { class: "pct", text: t });
   const change = (x, y, kind) => {
-    if (kind === "share" || num(x) === null || !num(y)) return "—";
-    const d = kind === "ratio" ? Math.round((x - y) * 100) / 100 : kind === "money" ? inCur(x) - inCur(y) : x - y;
+    if (none || kind === "share" || num(x) === null || !num(y)) return "—";
+    const d = kind === "ratio" ? Math.round((x - y) * 100) / 100 : kind === "money" ? inCur(x - y) : x - y;
     return [kind === "ratio" ? (d > 0 ? "+" : "") + fmtNum(d, 2) : signedRaw(d), " ", small(fmtChange(x, y))];
   };
   const rows = MO_KPI.map(([label, get, kind, share], i) => {
@@ -3575,6 +3588,8 @@ function moKpi(id, a, b, there, heads, funnel) {
       .tbl.kpi td.was::before { content: attr(data-label) " "; display: inline; font: inherit; letter-spacing: 0; text-transform: none; }
       .tbl.kpi td.chg { grid-area: 2 / 2 / span 2; text-align: right; }` });
 }
+const moKpiSums = (a, b, there, none) => MO_KPI.filter(([, , kind]) => kind === "money").map(([, get]) => [[none || !there || !num(get(b)) ? null : num(get(b)), num(get(a)) === null ? null : get(a) - get(b)], get(a)])
+  .concat([a, there ? b : {}].map((p) => [[num(p.gross) ? p.gross - p.net : null, p.net], p.gross]));
 const moBlock = (cls, main) => { const t = ".tbl." + cls, big = t + " td:nth-child(" + (main || 2) + ")", rest = t + " td:not(:nth-child(" + (main || 2) + "))";
   return `${t} tr { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 10px 12px; }
     ${t} th[scope="row"] { grid-column: 1; }
@@ -3593,10 +3608,11 @@ function moMonths(trend) {
 function renderMonth(main) {
   const sec = el("section", { class: "screen", id: "screen-month" }), st = S.month ? need("monthDoc", S.month) : null;
   main.append(sec);
-  sec.append(pageTop({ title: S.month ? monthName(S.month) : tr("Performance"), meta: S.month ? [periodWords(S.month), unitWords()] : null, tools: [monthPicker(), freshBox(st)] }), ...[freshErr(st), S.month ? moElsewhere() : null].filter(Boolean));
+  sec.append(pageTop({ title: S.month ? monthName(S.month) : tr("Performance"), meta: S.month ? [periodWords(S.month), unitWords()] : null, tools: [monthPicker(), freshBox(st)] }), ...[freshErr(st), S.month ? elsewhere("mo-elsewhere") : null].filter(Boolean));
   if (monthPending(sec)) return;
   const d = S.doc, c = d.cur, ly = d.ly, money = (v) => fmtMoney(v), r = { r: true };
   const running = monthState(S.month) === "running", m = moName(S.month), jan = moName(S.month.slice(0, 4) + "-01"), wasThere = addMonths(S.month, -12) >= S.span.first;
+  const none = running && !num(c.tickets) && !num(c.net);
   const asLastYear = running ? tr("so far, against all of {m} last year", { m }) : null;
 
   const gap = d.plan ? num(d.plan.gap) : null, toGo = running && gap < 0, lines = (...kids) => el("div", { class: "hl-lines", id: "hl-plan" }, kids);
@@ -3607,9 +3623,10 @@ function renderMonth(main) {
   const diff = signedMoney(num(c.net) - num(ly.net));
   sec.append(headCards([
     headCard("hl-net", d.plan ? "Net sales against plan" : "Net sales", money(c.net), [planLines, fmtOther(c.net)], { wide: true, part: d.plan ? num(c.net) / num(d.plan.plan) : null }),
-    num(ly.net) ? headCard("hl-ly", "Against last year", fmtChange(c.net, ly.net), [running ? tr("{v} so far, against all of {m} last year", { v: diff, m }) : diff, tr("last year {v}", { v: money(ly.net) }), fmtOther(ly.net)])
+    none && num(ly.net) ? headCard("hl-ly", "Against last year", "—", [tr("No sales yet this month."), tr("last year {v}", { v: money(ly.net) }), fmtOther(ly.net)])
+      : num(ly.net) ? headCard("hl-ly", "Against last year", fmtChange(c.net, ly.net), [running ? tr("{v} so far, against all of {m} last year", { v: diff, m }) : diff, tr("last year {v}", { v: money(ly.net) }), fmtOther(ly.net)])
       : headCard("hl-ly", "Against last year", "—", tr("No sales in the same month last year.")),
-    headCard("hl-atv", "Average ticket", money(c.atv), [num(ly.tickets) ? tr("{t}, {n} last year", { t: pl(c.tickets, "ticket"), n: fmtNum(ly.tickets) }) : pl(c.tickets, "ticket"),
+    headCard("hl-atv", "Average ticket", money(c.atv), [num(ly.tickets) ? tr(running ? "{t} so far, {n} in all of {m} last year" : "{t}, {n} last year", { t: pl(c.tickets, "ticket"), n: fmtNum(ly.tickets), m }) : running ? tr("{t} so far", { t: pl(c.tickets, "ticket") }) : pl(c.tickets, "ticket"),
       num(ly.atv) === null ? null : tr("last year {v}", { v: money(ly.atv) }), num(c.atv) === null ? null : fmtOther(c.atv)])]));
 
   const trend = d.trend.map((t) => { const key = String(t.month).slice(0, 7), on = key >= S.span.first || !!num(t.net) || !!num(t.tickets);
@@ -3621,13 +3638,14 @@ function renderMonth(main) {
 
   const back = trend.slice().reverse(), first = S.month.slice(5) === "01", visits = num(d.funnel.visits_appointment);
   const ytdWords = tr(first ? (running ? "{a} so far; last year all of {a}" : "{a}, both years") : running ? "{a} to {b}, {b} so far; last year all of {a} to {b}" : "{a} to {b}, both years", { a: jan, b: m });
-  const ytd = moKpi("kpi-ytd", d.ytd, d.ytd_ly, wasThere, ["This year", "Last year"]), later = (id, title, kids, own) => frame(null, null, folded(id, el("span", { class: "h2", text: tr(title) }), kids), "later", own);
+  const ytdNone = none && !num(d.ytd.tickets) && !num(d.ytd.net);
+  const ytd = [moKpi("kpi-ytd", d.ytd, d.ytd_ly, wasThere, ["This year", "Last year"], ytdNone), roundedNote(moKpiSums(d.ytd, d.ytd_ly, wasThere, ytdNone))], later = (id, title, kids, own) => frame(null, null, folded(id, el("span", { class: "h2", text: tr(title) }), kids), "later", own);
   sec.append(pair(
-    frame(tr("Key figures"), asLastYear, [moKpi("kpi", c, ly, wasThere, ["This month", "Last year"], d.funnel),
+    frame(tr("Key figures"), asLastYear, [moKpi("kpi", c, ly, wasThere, ["This month", "Last year"], none, d.funnel), roundedNote(moKpiSums(c, ly, wasThere, none)),
       el("p", { class: "note", text: tr("A large ticket is {v} or more (USD 10,000 at {fx}).", { v: fmtUZS(d.large_from_uzs) + " " + tr("so'm"), fx: fmtUZS(d.fx) })
         + (visits !== null ? " " + tr("Visits") + ": " + tr("of which by appointment") + " " + visits + "." : "") })], null, "mo-kpi"),
     frame(tr("Month by month"), tr("Net sales") + " · " + unitWords(), moMonths(back), null, "mo-months"), true),
-  isPhone() ? later("mo-ytd-all", "Year to date", [el("p", { class: "note", text: ytdWords }), ytd], "mo-ytd") : frame(tr("Year to date"), ytdWords, ytd, null, "mo-ytd"),
+  isPhone() ? later("mo-ytd-all", "Year to date", [el("p", { class: "note", text: ytdWords }), ...ytd], "mo-ytd") : frame(tr("Year to date"), ytdWords, ytd, null, "mo-ytd"),
   later("mo-all-months", "All figures by month",
     kitTable({ cls: "every", fold: 785, id: "trend", caption: tr("All figures by month"), cols: [{ label: tr("Month") }].concat(["Net sales", "Plan", "Tickets", "NSPT", "UPT", "Discount", "Conversion"].map((h) => ({ label: tr(h), r: true }))),
       rows: back.map((t) => ({ attrs: { "data-month": t.key }, cells: [t.label, fmtAmt(t.net), fmtAmt(t.plan), fmtNum(t.tickets), fmtAmt(t.atv), fmtNum(t.upt, 2), fmtPct(t.discount_pct), fmtPct(t.conversion, 0)] })) }), "mo-all"));
@@ -3638,6 +3656,7 @@ function renderMonth(main) {
       rows: life.map(([k, w, x]) => ({ attrs: { "data-k": k }, cells: [tr(w), fmtNum(x.tickets), fmtAmt(x.net), share(num(x.net))] }))
         .concat(Math.abs(rest) >= 1 ? [{ attrs: { "data-k": "rest" }, cells: [tr(rest < 0 ? "Refunds" : "Other receipts"), "—", fmtAmt(rest), share(rest)] }] : []),
       foot: { attrs: { id: "life-total" }, cells: [tr("Total"), fmtNum(c.tickets), fmtAmt(c.net), share(num(c.net))] } }),
+    roundedNote([[life.map(([, , x]) => x.net).concat(Math.abs(rest) >= 1 ? [rest] : []), c.net]]),
     el("p", { class: "note", text: tr("Returning: bought again within 250 days. Recaptured: after more than 250 days.") })], null, "mo-life"),
     frame(tr("Left out of the retail basis"), null, [
       d.excluded.length ? kitTable({ cls: "left-out", fold: 284, id: "excluded", caption: tr("Left out of the retail basis"), cols: [{ label: tr("Kind"), sr: true }, Object.assign({ label: tr("Tickets") }, r), Object.assign({ label: tr("Value") }, r)],
@@ -3646,8 +3665,8 @@ function renderMonth(main) {
       rulesLink("mo-rules")], null, "mo-out")));
 
   sec.append(pair(
-    bridgeChart("bridge-ly", tr("Bridge from last year"), d.bridge.ly ? asLastYear : null, { from: tr("Last year"), b: d.bridge.ly, empty: tr("No sales in the same month last year.") }),
-    bridgeChart("bridge-plan", tr("Bridge from plan"), running && d.bridge.plan ? tr("so far, against the plan of the whole month") : null, { from: tr("Plan"), b: d.bridge.plan, empty: d.plan ? tr("Type planned tickets in Inputs to see the bridge from plan.") : tr("No plan typed in for this month.") })),
+    bridgeChart("bridge-ly", tr("Bridge from last year"), d.bridge.ly && !none ? asLastYear : null, { from: tr("Last year"), b: none ? null : d.bridge.ly, empty: tr(none && d.bridge.ly ? "No sales yet this month." : "No sales in the same month last year.") }),
+    bridgeChart("bridge-plan", tr("Bridge from plan"), running && d.bridge.plan && !none ? tr("so far, against the plan of the whole month") : null, { from: tr("Plan"), b: none ? null : d.bridge.plan, empty: none && d.bridge.plan ? tr("No sales yet this month.") : d.plan ? tr("Type planned tickets in Inputs to see the bridge from plan.") : tr("No plan typed in for this month.") })),
   ticketsFrame(d));
 }
 
@@ -3786,7 +3805,7 @@ function renderYear(main) {
   if (!S.year) { monthPending(sec); return; }
   const st = need("yearDoc", String(S.year)), d = st.doc, f = d && yearFigures(d);
   sec.append(pageTop({ title: String(S.year), tools: [yearPicker(), freshBox(st)], meta: [
-    f ? el("span", { id: "year-period", text: f.over ? tr("The whole year") : f.inside.length > 1 ? tr("Year to date, January to {m}", { m: monthLow(f.end, true) }) : tr("Year to date, January {y}", { y: S.year }) }) : null, unitWords()] }), ...[freshErr(st)].filter(Boolean));
+    f ? el("span", { id: "year-period", text: f.over ? tr("The whole year") : f.inside.length > 1 ? tr("Year to date, January to {m}", { m: monthLow(f.end, true) }) : tr("Year to date, January {y}", { y: S.year }) }) : null, unitWords()] }), ...[freshErr(st), elsewhere("yr-elsewhere")].filter(Boolean));
   if (pending(sec, st, "Loading the year…")) return;
   const c = d.cur, ms = f.months, running = f.running && !f.none ? monthName(f.running.key).split(" ")[0] : null, period = f.over ? tr("The whole year") : f.inside.length > 1 ? tr("{a} to {b}", { a: monthName(ms[0].key).split(" ")[0], b: monthLow(f.end) }) : monthName(f.end).split(" ")[0];
   const against = f.over ? "Against last year, whole" : "Against the same months last year", ahead = d.plan && num(d.plan.full);
@@ -3817,15 +3836,16 @@ function renderYear(main) {
     pair(bars("yr-chart-tickets", "Tickets by month", "tickets", "lyTickets", { whole: true, values: true, height: 220 }), bars("yr-chart-atv", "Average ticket by month", "atv", "lyAtv", { money: true, values: true, height: 220 })));
 
   const own = (text, m) => (m.begun ? text : { text, cls: "none" });
-  const opens = (k) => monthIn(k, S.span.first, lastMonth());
+  const opens = (k) => monthIn(k, S.span.first, lastMonth()), fell = (m) => m.inside && m.lyNet && m.net !== null && !f.none && !(m.state === "running" && !m.net && !m.tickets);
   const head = [["Month"], ["Net sales", 1], ["Last year", 1], ["Change", 1], ["Plan", 1], ["Tickets", 1], ["NSPT", 1], ["UPT", 1], ["Discount", 1], ["Large tickets, value", 1], ["Conversion", 1]];
   sec.append(frame(tr("Month by month"), f.over ? "" : tr("Total: {p}", { p: LANG === "ru" ? period.toLowerCase() : period }), [kitTable({ cls: "yr-months", id: "yr-months", fold: 1000, more: ".tbl.yr-months { font-size: 15px; }\n.tbl.yr-months th a { margin: -4px 0; }\n.tbl.yr-months :is(tbody, tfoot) th[scope=\"row\"], .tbl.yr-months td { padding: 0; }\n.tbl.yr-months tr.off td.none { display: none; }", caption: tr("Month by month"),
     cols: head.map(([label, r]) => ({ label: tr(label), r })),
-    rows: ms.map((m) => ({ attrs: { class: m.begun ? null : "off", "data-month": m.key }, cells: [opens(m.key) ? el("a", { href: "#/month/" + m.key, text: monthName(m.key, true) }) : monthName(m.key, true),
-      own(fmtAmt(m.net), m), fmtAmt(m.lyNet), own(m.inside && m.lyNet && m.net !== null && !f.none ? fmtChange(m.net, m.lyNet) : "—", m), fmtAmt(m.plan)]
+    rows: ms.map((m) => ({ attrs: { class: m.begun ? null : "off", "data-month": m.key }, cells: [[opens(m.key) ? el("a", { href: "#/month/" + m.key, text: monthName(m.key, true) }) : monthName(m.key, true), m.state === "running" ? [" ", el("span", { class: "small so-far", text: tr("so far") })] : null],
+      own(fmtAmt(m.net), m), fmtAmt(m.lyNet), own(fell(m) ? fmtChange(m.net, m.lyNet) : "—", m), fmtAmt(m.plan)]
       .concat([fmtNum(m.tickets), fmtAmt(m.atv), fmtNum(m.upt, 2), fmtPct(m.discount), fmtAmt(m.large), fmtPct(m.conversion, 0)].map((t) => own(t, m))) })),
     foot: { attrs: { id: "yr-total" }, cells: [tr(f.over ? "Total, the year" : "Total to date"), fmtAmt(c.net), f.inside.some((m) => m.lyNet !== null) ? fmtAmt(f.lyNet) : "—", f.lyNet && !f.none ? fmtChange(c.net, f.lyNet) : "—",
       f.planTo ? fmtAmt(f.planTo) : "—", fmtNum(c.tickets), fmtAmt(c.atv), fmtNum(c.upt, 2), fmtPct(c.discount_pct), fmtAmt(c.large.net), "—"] } }),
+    roundedNote([[ms.map((m) => m.net || 0), c.net], [f.inside.map((m) => m.lyNet || 0), f.lyNet || 0], [f.inside.map((m) => m.plan || 0), f.planTo || 0], [ms.map((m) => m.large || 0), c.large.net]]),
     el("p", { class: "note", text: tr("NSPT is the average ticket, UPT the pieces in a ticket.") })], null, "yr-months-frame"));
 }
 

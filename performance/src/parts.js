@@ -5,6 +5,7 @@
 Object.assign(RU, {
   "in so'm": "в сумах", "in US dollars, {r} so'm each": "в долларах США, по {r} сум",
   "so far, 1 to {d}": "месяц идёт, 1–{d}", "so far, {d}": "месяц идёт, {d}", "the whole month": "весь месяц", "not begun yet": "ещё не начался",
+  "Rounded, so sums can differ by {n}.": "Суммы округлены, поэтому итог может отличаться на {n}.",
   "so far, January to {m}": "год идёт, с января по {m}", "so far, January": "год идёт, январь", "the whole year": "весь год",
 });
 
@@ -32,6 +33,13 @@ function periodWords(p) {
 const unitWords = () => (CUR === "usd" ? tr("in US dollars, {r} so'm each", { r: fmtUZS(USD_RATE) }) : tr("in so'm"));
 
 /* ------------------------------------------------------------ the pieces */
+// Each amount in dollars is rounded by itself, so what is added up on the screen can miss the total beside it. The line that says
+// so stands only where it happens. sums: [[parts], total] in so'm, as they stand there; a part that is not known leaves its sum out.
+function roundedNote(sums) {
+  if (CUR !== "usd") return null;
+  const off = Math.max(0, ...sums.filter(([parts, total]) => parts.concat(total).every((v) => num(v) !== null)).map(([parts, total]) => Math.abs(parts.reduce((a, v) => a + inCur(v), 0) - inCur(total))));
+  return off ? el("p", { class: "note rounded", text: tr("Rounded, so sums can differ by {n}.", { n: off }) }) : null;
+}
 // A line of words whose figures do not break in the middle: "plan 1 300 000 000 so'm" goes over to the next line before the 1 or after the last 0.
 const figures = (text) => String(text).split(/([+−]?\$?\d[\d ]*\d)/).map((t, i) => (t === "" ? null : i % 2 ? el("span", { class: "nb", text: t }) : t));
 // The headline cards, side by side from 721 px. headCard: its label, the figure, a small line or several (words or nodes);

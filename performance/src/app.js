@@ -145,8 +145,10 @@ function fmtUZS(n) {
   const x = Math.round(Number(n));
   return (x < 0 ? "−" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 }
-// An amount held in so'm, as a whole number in the currency on screen.
-function inCur(n) { return CUR === "usd" ? Math.round(Number(n) / USD_RATE) : Math.round(Number(n)); }
+// An amount held in so'm, as a whole number in the currency on screen: rounded once, a half away from zero, so that a sum taken
+// back is the same figure as the sum. A difference is the difference in so'm, rounded once too, never of two rounded figures.
+const wholeOf = (x) => (x < 0 ? -Math.round(-x) || 0 : Math.round(x));
+function inCur(n) { return wholeOf(CUR === "usd" ? Number(n) / USD_RATE : Number(n)); }
 // The bare figure for a table cell: "31 500 000" in so'm, "2 625" in dollars.
 function fmtAmt(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
@@ -329,7 +331,7 @@ function fmtNum(v, digits) {
 // "$79 252" at the internal rate
 function fmtUSD(uzs) {
   const n = num(uzs);
-  return n === null ? "—" : (n < 0 ? "−" : "") + "$" + fmtUZS(Math.abs(n) / USD_RATE);
+  return n === null ? "—" : (wholeOf(n / USD_RATE) < 0 ? "−" : "") + "$" + fmtUZS(Math.abs(n) / USD_RATE);
 }
 // "+12.4%" / "−8.0%" against a reference; "—" when the reference is zero or missing
 function fmtChange(cur, ref) {

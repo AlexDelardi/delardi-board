@@ -140,8 +140,7 @@ module.exports = async (run, browser) => {
     check("currency: lifecycle, trend and ticket amounts in dollars", (await cells(page, "#life tbody tr"))[0].join("|") === "New|1|2 000|11.4%"
       && (await cells(page, "#trend tbody tr"))[0].slice(0, 5).join("|") === "Oct 2031|17 500|16 667|4|4 375" && (await cells(page, "#tickets tbody tr"))[0][6] === "4 167");
     const br = (await cells(page, "#bridge-ly .br-row")).map((r) => r[2]);
-    const n = (s) => Number(s.replace(/\s/g, "").replace("−", "-").replace("+", ""));
-    check("currency: the bridge still adds up exactly in dollars", br[0] === "15 833" && br[4] === "17 500" && n(br[0]) + n(br[1]) + n(br[2]) + n(br[3]) === n(br[4]), br.join("|"));
+    check("currency: each line of the bridge is its own sum in dollars; one off, it says so", br.join("|") === "15 833|+15 833|−9 167|−5 000|17 500" && norm(await page.textContent("#bridge-ly .rounded")) === "Rounded, so sums can differ by 1.", br.join("|"));
     check("currency: the chart says its unit", norm(await page.textContent("#trend-chart-frame .h2")) === "Net sales by month · thousand $" && norm(await page.getAttribute("#trend-chart", "aria-label")) === "Net sales by month · thousand $", await page.textContent("#trend-chart-frame .h2"));
     await page.hover('#trend-chart g.bar[data-key="2031-10"]');
     check("currency: the tooltip is in dollars", /Net sales\$17 500/.test(await page.textContent(".chart-tip")), await page.textContent(".chart-tip"));

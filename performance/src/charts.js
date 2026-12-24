@@ -250,13 +250,14 @@ Object.assign(RU, { "More or fewer tickets": "Количество чеков", 
 function bridgeChart(id, title, aside, o) {
   const b = o.b;
   if (!b) return frame(title, aside, el("p", { class: "note", text: o.empty }), "bridge", id);
-  // in the currency on screen the last part is taken as the rest, so the lines still add up to the figure shown
-  const shown = { from: inCur(b.from), to: inCur(b.to), tickets: inCur(num(b.tickets) || 0), mix: inCur(num(b.mix) || 0) };
-  shown.size = shown.to - shown.from - shown.tickets - shown.mix;
+  const sums = { from: num(b.from), to: num(b.to), tickets: num(b.tickets) || 0, mix: num(b.mix) || 0 };
+  sums.size = sums.to - sums.from - sums.tickets - sums.mix;
+  const shown = Object.fromEntries(Object.entries(sums).map(([k, v]) => [k, inCur(v)]));
   const parts = [["tickets", "More or fewer tickets"], ["mix", "Share of large tickets"], ["size", "Ticket size"]];
   const top = Math.max(1, ...parts.map(([k]) => Math.abs(shown[k])));
   const line = (label, value, cls, v) => el("div", { class: "br-row " + cls }, el("span", { class: "br-l", text: label }),
     el("span", { class: "br-bar", "aria-hidden": "true" }, v === null ? null : el("span", { class: "br-fill " + (v < 0 ? "neg" : "pos"), style: "width:" + (Math.abs(v) / top * 50).toFixed(1) + "%;" + (v < 0 ? "right:50%" : "left:50%") })),
     el("span", { class: "br-v num", text: value }));
-  return frame(title, aside, [line(o.from, fmtUZS(shown.from), "end", null), parts.map(([k, label]) => line(tr(label), signedRaw(shown[k]), "part", shown[k])), line(tr("Actual"), fmtUZS(shown.to), "end", null)], "bridge", id);
+  return frame(title, aside, [line(o.from, fmtUZS(shown.from), "end", null), parts.map(([k, label]) => line(tr(label), signedRaw(shown[k]), "part", shown[k])), line(tr("Actual"), fmtUZS(shown.to), "end", null),
+    roundedNote([[[sums.from, sums.tickets, sums.mix, sums.size], sums.to]])], "bridge", id);
 }

@@ -1,6 +1,6 @@
 // The checks of the Year screen. Run through qa/test.js: node qa/test.js year
 "use strict";
-const { mock, check, norm, setup, noHScroll, cells, callsOf, shot, chooseLang } = require("./lib");
+const { mock, check, norm, setup, noHScroll, cells, callsOf, shot, chooseLang, setCurrency } = require("./lib");
 const { rich } = require("./fuller");
 
 // what every screen of the new look keeps: each block in a frame, nothing wider than the frame it stands in
@@ -39,7 +39,7 @@ module.exports = Object.assign(async (run, browser) => {
     check("year: the cumulative values, by keyboard", norm(await page.textContent("#yr-chart-cum .chart-tip")) === "June 2031This year20 000 000 so'mLast year—", norm(await page.textContent("#yr-chart-cum .chart-tip")));
     await page.evaluate(() => document.activeElement.blur());
     const rows = await cells(page, "#yr-months tbody tr");
-    check("year: twelve months in the table with last year, plan and conversion", rows.length === 12 && rows[9].join("|") === "Oct 2031|210 000 000|190 000 000|+10.5%|200 000 000|4|52 500 000|1.00|2.3%|130 000 000|25%" && rows[5].slice(0, 4).join("|") === "Jun 2031|20 000 000|—|—", rows[9].join("|"));
+    check("year: twelve months in the table with last year, plan and conversion", rows.length === 12 && rows[9].join("|") === "Oct 2031 so far|210 000 000|190 000 000|+10.5%|200 000 000|4|52 500 000|1.00|2.3%|130 000 000|25%" && rows[5].slice(0, 4).join("|") === "Jun 2031|20 000 000|—|—", rows[9].join("|"));
     check("year: the total line and the bridge", (await cells(page, "#yr-total"))[0].slice(0, 6).join("|") === "Total to date|230 000 000|190 000 000|+21.1%|200 000 000|5"
       && (await cells(page, "#yr-bridge .br-row")).map((r) => r[2]).join("|") === "190 000 000|+285 000 000|0|−245 000 000|230 000 000", (await cells(page, "#yr-bridge .br-row")).map((r) => r[2]).join("|"));
     check("year 1024: no sideways scroll", await noHScroll(page));
@@ -129,6 +129,43 @@ module.exports = Object.assign(async (run, browser) => {
       check("a year without a sale on " + now.slice(0, 10) + ": the year is not over, last year and the plan stop with the month", words.test(all) && !/The whole year|January to December|−100|Total, the year/.test(all) && foot[4] === plan && foot[3] === "—", foot.join("|") + " " + norm(await o.page.textContent(".meta")));
       await o.ctx.close();
     }
+  });
+
+  // The month that is still running says so in its row; one that has begun and sold nothing yet has not fallen by 100%
+  await run("year: the row of the running month", async () => {
+    const o = await setup(browser, { width: 1280, height: 800 }, { hash: "#/year", wait: (p) => p.waitForSelector("#yr-months") }), rows = await cells(o.page, "#yr-months tbody tr");
+    check("year: the running month says so far, no other does", rows[9][0] === "Oct 2031 so far" && rows.filter((r) => /so far/.test(r[0])).length === 1 && (await o.page.$eval('#yr-months tr[data-month="2031-10"] a', (a) => a.textContent)) === "Oct 2031", rows[9][0]);
+    await chooseLang(o.page, "ru"); check("year: the running month in Russian", (await cells(o.page, "#yr-months tbody tr"))[9][0] === "окт 2031 ещё идёт", (await cells(o.page, "#yr-months tbody tr"))[9][0]);
+    await o.ctx.close();
+    const q = await setup(browser, { width: 1280, height: 800 }, { hash: "#/year/2031", now: "2031-11-01T08:00:00Z", patch: { year: (d) => { d.months[10].in_period = true; d.months[10].ly_net = 95000000; d.months[10].ly_tickets = 3; return d; } }, wait: (p) => p.waitForSelector("#yr-months") }), nov = (await cells(q.page, "#yr-months tbody tr"))[10];
+    check("year: the first of a month: nothing sold is a zero, and no change is given", nov.slice(0, 4).join("|") === "Nov 2031 so far|0|95 000 000|—", nov.join("|"));
+    await q.ctx.close();
+    const v = await setup(browser, { width: 1280, height: 800 }, { hash: "#/year/2031", now: "2031-12-03T08:00:00Z", patch: { year: (d) => { d.months[10].in_period = true; d.months[10].ly_net = 95000000; d.months[10].ly_tickets = 3; return d; } }, wait: (p) => p.waitForSelector("#yr-months") }), over = (await cells(v.page, "#yr-months tbody tr"))[10];
+    check("year: a month over without a sale did fall", over.slice(0, 4).join("|") === "Nov 2031|0|95 000 000|−100.0%", over.join("|"));
+    await v.ctx.close();
+  });
+
+  // An address with a year that is not in the list, as Month says it (P9)
+  await run("year: a year that cannot be opened", async () => {
+    const o = await setup(browser, { width: 1280, height: 800 }, { hash: "#/year/2035", wait: (p) => p.waitForSelector("#yr-net") }), p = o.page, line = async () => norm(await p.$eval("#yr-elsewhere", (n) => n.textContent).catch(() => "none"));
+    check("an address with a year to come: the year in use, and a line that says so", (await line()) === "2035 has not begun yet. This is 2031." && (await p.evaluate(() => location.hash)) === "#/year/2031", await line());
+    await chooseLang(p, "ru"); check("a year to come, in Russian", (await line()) === "2035 год ещё не начался. Показан 2031 год.", await line()); await chooseLang(p, "en");
+    await p.click("#year-prev"); await p.waitForFunction(() => S.year === 2030 && S.yearDoc.doc);
+    check("another year chosen: the line goes", (await line()) === "none", await line());
+    await p.evaluate(() => { location.hash = "#/year/2020"; }); await p.waitForSelector("#yr-elsewhere", { timeout: 2000 }).catch(() => {});
+    check("a year before the first sale says that", (await line()) === "There are no sales on file for 2020. This is 2030.", await line());
+    await p.click("#tab-month"); await p.waitForSelector("#kpi"); await p.click("#tab-year"); await p.waitForSelector("#yr-net");
+    check("opened again by its tab: the line is gone", (await line()) === "none" && o.errors.length === 0, await line() + o.errors.join());
+    await o.ctx.close();
+  });
+
+  // Dollars are rounded one by one: where the months do not add up to the total, it is said
+  await run("year: dollars that do not add up say so", async () => {
+    const o = await setup(browser, { width: 1280, height: 800 }, { hash: "#/year", patch: { year: (d) => { d.months[2].net = 6000; d.months[3].net = 6000; d.cur.net += 12000; d.bridge.ly.to += 12000; d.bridge.ly.size += 12000; return d; } }, wait: (p) => p.waitForSelector("#yr-months") }), p = o.page;
+    check("year: in so'm nothing is said about rounding", !(await p.$(".rounded")));
+    await setCurrency(p, "usd"); const n = (s) => Number(s.replace(/ /g, "").replace("−", "-")) || 0, col = (await cells(p, "#yr-months tbody tr")).reduce((a, r) => a + n(r[1]), 0), foot = n((await cells(p, "#yr-total"))[0][1]);
+    check("year: in dollars the line stands under the months when they miss the total", col - foot === 1 && norm(await p.$eval("#yr-months-frame .rounded", (x) => x.textContent).catch(() => "")) === "Rounded, so sums can differ by 1.", [col, foot].join());
+    await o.ctx.close();
   });
 
   // The plan line stops where a month has no plan: going on without it, it would lie too low (P20).

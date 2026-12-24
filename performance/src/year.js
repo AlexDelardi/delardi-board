@@ -55,7 +55,7 @@ function renderYear(main) {
   if (!S.year) { monthPending(sec); return; }
   const st = need("yearDoc", String(S.year)), d = st.doc, f = d && yearFigures(d);
   sec.append(pageTop({ title: String(S.year), tools: [yearPicker(), freshBox(st)], meta: [
-    f ? el("span", { id: "year-period", text: f.over ? tr("The whole year") : f.inside.length > 1 ? tr("Year to date, January to {m}", { m: monthLow(f.end, true) }) : tr("Year to date, January {y}", { y: S.year }) }) : null, unitWords()] }), ...[freshErr(st)].filter(Boolean));
+    f ? el("span", { id: "year-period", text: f.over ? tr("The whole year") : f.inside.length > 1 ? tr("Year to date, January to {m}", { m: monthLow(f.end, true) }) : tr("Year to date, January {y}", { y: S.year }) }) : null, unitWords()] }), ...[freshErr(st), elsewhere("yr-elsewhere")].filter(Boolean));
   if (pending(sec, st, "Loading the year…")) return;
   const c = d.cur, ms = f.months, running = f.running && !f.none ? monthName(f.running.key).split(" ")[0] : null, period = f.over ? tr("The whole year") : f.inside.length > 1 ? tr("{a} to {b}", { a: monthName(ms[0].key).split(" ")[0], b: monthLow(f.end) }) : monthName(f.end).split(" ")[0];
   const against = f.over ? "Against last year, whole" : "Against the same months last year", ahead = d.plan && num(d.plan.full);
@@ -89,14 +89,15 @@ function renderYear(main) {
 
   // the months. A month the Month screen cannot open is not a link.
   const own = (text, m) => (m.begun ? text : { text, cls: "none" });      // folded, a month not begun shows only last year and its plan
-  const opens = (k) => monthIn(k, S.span.first, lastMonth());
+  const opens = (k) => monthIn(k, S.span.first, lastMonth()), fell = (m) => m.inside && m.lyNet && m.net !== null && !f.none && !(m.state === "running" && !m.net && !m.tickets);      // begun and nothing sold yet is no fall
   const head = [["Month"], ["Net sales", 1], ["Last year", 1], ["Change", 1], ["Plan", 1], ["Tickets", 1], ["NSPT", 1], ["UPT", 1], ["Discount", 1], ["Large tickets, value", 1], ["Conversion", 1]];
   sec.append(frame(tr("Month by month"), f.over ? "" : tr("Total: {p}", { p: LANG === "ru" ? period.toLowerCase() : period }), [kitTable({ cls: "yr-months", id: "yr-months", fold: 1000, more: ".tbl.yr-months { font-size: 15px; }\n.tbl.yr-months th a { margin: -4px 0; }\n.tbl.yr-months :is(tbody, tfoot) th[scope=\"row\"], .tbl.yr-months td { padding: 0; }\n.tbl.yr-months tr.off td.none { display: none; }", caption: tr("Month by month"),
     cols: head.map(([label, r]) => ({ label: tr(label), r })),
-    rows: ms.map((m) => ({ attrs: { class: m.begun ? null : "off", "data-month": m.key }, cells: [opens(m.key) ? el("a", { href: "#/month/" + m.key, text: monthName(m.key, true) }) : monthName(m.key, true),
-      own(fmtAmt(m.net), m), fmtAmt(m.lyNet), own(m.inside && m.lyNet && m.net !== null && !f.none ? fmtChange(m.net, m.lyNet) : "—", m), fmtAmt(m.plan)]
+    rows: ms.map((m) => ({ attrs: { class: m.begun ? null : "off", "data-month": m.key }, cells: [[opens(m.key) ? el("a", { href: "#/month/" + m.key, text: monthName(m.key, true) }) : monthName(m.key, true), m.state === "running" ? [" ", el("span", { class: "small so-far", text: tr("so far") })] : null],
+      own(fmtAmt(m.net), m), fmtAmt(m.lyNet), own(fell(m) ? fmtChange(m.net, m.lyNet) : "—", m), fmtAmt(m.plan)]
       .concat([fmtNum(m.tickets), fmtAmt(m.atv), fmtNum(m.upt, 2), fmtPct(m.discount), fmtAmt(m.large), fmtPct(m.conversion, 0)].map((t) => own(t, m))) })),
     foot: { attrs: { id: "yr-total" }, cells: [tr(f.over ? "Total, the year" : "Total to date"), fmtAmt(c.net), f.inside.some((m) => m.lyNet !== null) ? fmtAmt(f.lyNet) : "—", f.lyNet && !f.none ? fmtChange(c.net, f.lyNet) : "—",
       f.planTo ? fmtAmt(f.planTo) : "—", fmtNum(c.tickets), fmtAmt(c.atv), fmtNum(c.upt, 2), fmtPct(c.discount_pct), fmtAmt(c.large.net), "—"] } }),
+    roundedNote([[ms.map((m) => m.net || 0), c.net], [f.inside.map((m) => m.lyNet || 0), f.lyNet || 0], [f.inside.map((m) => m.plan || 0), f.planTo || 0], [ms.map((m) => m.large || 0), c.large.net]]),
     el("p", { class: "note", text: tr("NSPT is the average ticket, UPT the pieces in a ticket.") })], null, "yr-months-frame"));
 }

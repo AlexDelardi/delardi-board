@@ -6,6 +6,10 @@
    #/rules ("Whose sale it is") has no tab: it is reached from the foot of Inputs, and Inputs stays the tab in use.
    A person sees only the screens their rights open (S.tabs): with "My performance" alone there is one screen, and every
    other address falls back to it. The service refuses the rest whatever the page does. */
+Object.assign(RU, {
+  "{m} has not begun yet. This is {n}.": "{m} ещё не начался. Показан {n}.",
+  "There are no sales on file for {m}. This is {n}.": "За {m} продаж в базе нет. Показан {n}.",
+});
 const ROUTES = {
   my: (main) => renderMy(main),                    // my.js
   month: (main) => renderMonth(main),              // month.js
@@ -35,6 +39,20 @@ function addressPut(step) {
   try { if (step) history.pushState(null, "", a); else history.replaceState(history.state, "", a); } catch (e) { /* the address stays as it is */ }
 }
 const monthIn = (m, first, last) => !!m && m.length === 7 && m >= first && m <= last;
+/* An address can ask for a month or a year that is not in the list (an old link, a period to come): the one in use stays, and a
+   line says so (elsewhere) until another is chosen or the screen is left. */
+let askedFor = null;
+const askFor = () => { const m = /^#\/(month|year)\/(\d{4}(?:-(?:0\d|1[0-2]))?)$/.exec(location.hash); askedFor = m && (m[1] === "year") === (m[2].length === 4) ? { screen: m[1], period: m[2], here: null } : null; };
+askFor();
+window.addEventListener("popstate", askFor);         // comes before the hashchange that arrive() answers by putting the address right
+function elsewhere(id) {
+  const year = S.screen === "year", here = String(year ? S.year : S.month), a = askedFor, first = year ? String(firstYear()) : S.span.first, last = year ? String(lastYear()) : lastMonth();
+  if (a && (a.screen !== S.screen || (a.period >= first && a.period <= last) || (a.here && a.here !== here))) askedFor = null;
+  if (!askedFor) return null;
+  a.here = here;
+  const ahead = a.period > first, low = (p) => (LANG === "ru" ? monthName(p).toLowerCase() : monthName(p)), name = (p) => (year ? (LANG === "ru" ? p + " год" : p) : low(p));
+  return el("p", { class: "notice", role: "status", id, text: tr(ahead ? "{m} has not begun yet. This is {n}." : "There are no sales on file for {m}. This is {n}.", { m: ahead && !year ? monthName(a.period) : name(a.period), n: name(here) }) });
+}
 // The period an address names becomes the screen's own, when there is one to open.
 function takePeriod(name, p) {
   if (name === "my") { myState().month = monthIn(p, S.span ? S.span.first : "2000-01", thisMonth()) ? p : null; return; }

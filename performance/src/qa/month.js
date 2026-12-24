@@ -1,6 +1,6 @@
 // The checks of the Month screen, its months, the Correct ticket sheet. Run through qa/test.js: node qa/test.js month
 "use strict";
-const { mock, check, norm, setup, loaded, noHScroll, cells, callsOf, shot, setCurrency, chooseLang, asks } = require("./lib");
+const { mock, check, norm, setup, loaded, noHScroll, cells, callsOf, shot, setCurrency, chooseLang, asks, focusOn, toastOn } = require("./lib");
 const { rich } = require("./fuller");
 
 // a full month (qa/fuller.js) as an answer of the stand-in: patch: { month: fuller({ scale: 10 }) }
@@ -14,7 +14,7 @@ module.exports = async (run, browser) => {
     check("headline: net sales against the plan, in so'm and USD", (await hl("#hl-net")) === "Net sales against plan210 000 000 so'mgap +10 000 000 so'm105.0% of plan 200 000 000 so'm$17 500", await hl("#hl-net"));
     check("headline: against plan: attainment, plan and gap", (await hl("#hl-plan")) === "gap +10 000 000 so'm105.0% of plan 200 000 000 so'm", await hl("#hl-plan"));
     check("headline: against last year", (await hl("#hl-ly")) === "Against last year+10.5%+20 000 000 so'm so far, against all of October last yearlast year 190 000 000 so'm$15 833", await hl("#hl-ly"));
-    check("headline: the average ticket and the ticket count", (await hl("#hl-atv")) === "Average ticket52 500 000 so'm4 tickets, 2 last yearlast year 95 000 000 so'm$4 375", await hl("#hl-atv"));
+    check("headline: the average ticket and the ticket count", (await hl("#hl-atv")) === "Average ticket52 500 000 so'm4 tickets so far, 2 in all of October last yearlast year 95 000 000 so'm$4 375", await hl("#hl-atv"));
     const kpi = await cells(page, "#kpi tbody tr");
     const ytd = await cells(page, "#kpi-ytd tbody tr"), rowOf = (k) => kpi.find((r) => r[0] === k), toDate = (k) => ytd.find((r) => r[0] === k);
     check("kpi: 16 rows for the month, with last year and the change", kpi.length === 16 && kpi.every((r) => r.length === 4) && (await cells(page, "#kpi thead tr"))[0].slice(1).join("|") === "This month|Last year|Change");
@@ -154,7 +154,7 @@ module.exports = async (run, browser) => {
     check("running: the plan card says plainly what is still to go", (await text(p, "#hl-togo")) === "To go287 600 000 so'm" && (await p.$eval("#hl-togo .num", (n) => parseFloat(getComputedStyle(n).fontSize))) >= 18, await text(p, "#hl-net"));
     check("running: how much of the plan, cut to one decimal, with a bar of that share", /77\.8% of plan 1 300 000 000 so'm/.test(await text(p, "#hl-plan")) && Math.abs(parseFloat(await p.$eval("#hl-net .meter-fill", (n) => n.style.width)) - 77.8) < .11, await text(p, "#hl-plan"));
     check("running: against last year names the whole month last year", (await text(p, "#hl-ly")) === "Against last year+7.5%+70 700 000 so'm so far, against all of October last yearlast year 941 700 000 so'm$78 475", await text(p, "#hl-ly"));
-    check("running: the average ticket, with last year's", (await text(p, "#hl-atv")) === "Average ticket28 122 222 so'm36 tickets, 31 last yearlast year 30 377 419 so'm$2 344", await text(p, "#hl-atv"));
+    check("running: the average ticket, with last year's", (await text(p, "#hl-atv")) === "Average ticket28 122 222 so'm36 tickets so far, 31 in all of October last yearlast year 30 377 419 so'm$2 344", await text(p, "#hl-atv"));
     check("running: Key figures, Year to date and both bridges say it too", /so far, against all of October last year/.test(await text(p, "#mo-kpi .phead")) && /January to October, October so far; last year all of January to October/.test(await text(p, "#mo-ytd .phead"))
       && /against all of October last year/.test(await text(p, "#bridge-ly .phead")) && /against the plan of the whole month/.test(await text(p, "#bridge-plan .phead")), await text(p, "#mo-ytd .phead"));
     check("running: its row by month says so far, no other does", (await cells(p, "#months tbody tr"))[0][0] === "Oct 2031 so far" && (await p.$$eval("#months .so-far", (n) => n.length)) === 1, (await cells(p, "#months tbody tr"))[0].join("|"));
@@ -166,6 +166,7 @@ module.exports = async (run, browser) => {
     await r.ctx.close();
     const e = await setup(browser, { width: 1280, height: 900 }, { now: "2031-11-03T08:00:00Z", patch: { month: fuller(), span: () => ({ first: "2030-10-01", last: "2031-10-01" }) } }), q = e.page;
     check("over: the gap instead of To go, and no word about so far", /gap −287 600 000 so'm/.test(await text(q, "#hl-plan")) && !(await q.$("#hl-togo")) && !/so far/.test(await text(q, "#screen-month")) && (await text(q, "#hl-ly")).startsWith("Against last year+7.5%+70 700 000 so'mlast year"), await text(q, "#hl-plan"));
+    check("over: the average ticket says nothing about so far either", (await text(q, "#hl-atv")) === "Average ticket28 122 222 so'm36 tickets, 31 last yearlast year 30 377 419 so'm$2 344", await text(q, "#hl-atv"));
     check("over: no script errors", e.errors.length === 0 && o.errors.length === 0, e.errors.concat(o.errors).join(" | "));
     await e.ctx.close();
   });
@@ -289,6 +290,48 @@ module.exports = async (run, browser) => {
     const f = await setup(browser, { width: 1280, height: 900 }, { patch: { month: fuller() } });
     check("lifecycle: without a refund there is no such row", (await cells(f.page, "#life tbody tr")).length === 4 && !/Refunds/.test(await text(f.page, "#mo-life")));
     await f.ctx.close();
+  });
+
+  // ---- the first of a month, before its first sale: nothing has fallen by 100%
+  await run("month: begun and nothing sold yet", async () => {
+    const none = (p) => Object.assign(p, { net: 0, gross: 0, discount_pct: null, tickets: 0, units: 0, upt: null, atv: null, asp: null, multi_item_share: null, clients: 0, large: { tickets: 0, net: 0 }, base: { tickets: 0, net: 0, avg: null },
+      lifecycle: Object.fromEntries(Object.keys(p.lifecycle).map((k) => [k, { tickets: 0, net: 0 }])) });
+    const first = (d, body) => { const x = fuller()(d, body); none(x.cur); x.plan.attainment = 0; x.plan.gap = -x.plan.plan; x.tickets = []; x.excluded = []; x.funnel.conversion = 0;
+      for (const b of [x.bridge.ly, x.bridge.plan]) Object.assign(b, { to: 0, tickets: -b.from, mix: 0, size: 0 }); Object.assign(x.trend[12], { net: 0, tickets: 0, atv: null, upt: null, discount_pct: null, conversion: 0 }); return x; };
+    const o = await setup(browser, { width: 1280, height: 900 }, { patch: { month: first } }), p = o.page, all = await text(p, "#screen-month");
+    check("no sale yet: the change against last year is a dash that says why, with last year beside it", (await text(p, "#hl-ly")) === "Against last year—No sales yet this month.last year 941 700 000 so'm$78 475", await text(p, "#hl-ly"));
+    check("no sale yet: no fall of 100% anywhere on the screen", !/−100/.test(all), (all.match(/.{40}−100.{10}/) || []).join());
+    const kpi = await cells(p, "#kpi tbody tr"), row = (k) => kpi.find((r) => r[0] === k);
+    check("no sale yet: the key figures stand beside last year's without a change, and no discount is given", row("Net sales").slice(1).join("|") === "0|941 700 000|—" && row("Tickets").slice(1).join("|") === "0|31|—" && row("Discount")[1] === "—" && row("Discount")[3] === "—", row("Net sales").concat(row("Discount")).join("|"));
+    check("no sale yet: the bridges say so", /No sales yet this month\./.test(await text(p, "#bridge-ly")) && /No sales yet this month\./.test(await text(p, "#bridge-plan")) && !(await p.$(".br-row")), await text(p, "#bridge-ly"));
+    check("no sale yet: what is to go is the whole plan", (await text(p, "#hl-togo")) === "To go1 300 000 000 so'm" && (await text(p, "#hl-atv")).startsWith("Average ticket—0 tickets so far, 31 in all of October last year"), await text(p, "#hl-atv"));
+    await chooseLang(p, "ru");
+    check("no sale yet: in Russian", /^К прошлому году—В этом месяце продаж пока нет\./.test(await text(p, "#hl-ly")) && o.errors.length === 0, await text(p, "#hl-ly") + o.errors.join());
+    await o.ctx.close();
+    // a month that is over and sold nothing did fall to nothing
+    const e = await setup(browser, { width: 1280, height: 900 }, { now: "2031-11-03T08:00:00Z", patch: { month: first, span: () => ({ first: "2030-10-01", last: "2031-10-01" }) } });
+    check("over without a sale: it did fall by 100%", (await text(e.page, "#hl-ly")).startsWith("Against last year−100.0%"), await text(e.page, "#hl-ly"));
+    await e.ctx.close();
+  });
+
+  // ---- dollars: every amount rounded once from so'm, a difference is the so'm difference rounded; where that shows, it is said
+  await run("month: one way of rounding dollars", async () => {
+    // net 17 500.4 and last year 15 832.6: 17 500 and 15 833, and 1 667.8 between them; one bridge is off by one, the other is not
+    const odd = (d) => { Object.assign(d.cur, { net: 210004800, gross: 215000000 }); Object.assign(d.ly, { net: 189991200, gross: 189991200 }); d.plan.gap = d.cur.net - d.plan.plan; d.tickets[6].net = -9990000;
+      d.bridge.ly = { from: 189991200, to: 210004800, tickets: 190002000, mix: -109998000, size: -59990400 }; d.bridge.plan = { from: 198000000, to: 210000000, tickets: -36000000, mix: 12000000, size: 36000000 }; return d; };
+    const o = await setup(browser, { width: 1280, height: 900 }, { patch: { month: odd } }), p = o.page, said = (id) => p.$$eval(id + " .rounded", (n) => n.map((x) => x.textContent).join()), WORDS = "Rounded, so sums can differ by 1.";
+    check("rounding: in so'm nothing is said about it", !(await p.$(".rounded")));
+    await setCurrency(p, "usd");
+    const kpi = await cells(p, "#kpi tbody tr"), br = (await cells(p, "#bridge-ly .br-row")).map((r) => r[2]), foot = (await cells(p, "#life tfoot tr"))[0];
+    check("rounding: the change on the card and in the table is one figure", /\+\$1 668 so far/.test(await text(p, "#hl-ly")) && kpi[0].join("|") === "Net sales|17 500|15 833|+1 668 +10.5%", kpi[0].join("|") + " / " + await text(p, "#hl-ly"));
+    check("rounding: the sum of the month is one figure on the card, in the bridge and in the total of the clients", (await text(p, "#hl-net .keynum")) === "$17 500" && br[4] === "17 500" && foot[2] === "17 500", br.join("|") + foot.join("|"));
+    check("rounding: each part of the bridge is its own sum, a half away from zero on both sides", br.join("|") === "15 833|+15 834|−9 167|−4 999|17 500", br.join("|"));
+    check("rounding: a refund of 832.5 dollars is 833, as a sale would be", (await p.$eval('#tickets tr[data-id$="07"] .tk-sum', (n) => n.textContent)) === "−833", await p.$eval('#tickets tr[data-id$="07"] .tk-sum', (n) => n.textContent));
+    check("rounding: said where the lines do not add up", (await said("#bridge-ly")) === WORDS && (await said("#mo-kpi")) === WORDS, await said("#bridge-ly") + "|" + await said("#mo-kpi"));
+    check("rounding: and not where they do", (await said("#bridge-plan")) === "" && (await said("#mo-life")) === "", await said("#bridge-plan") + "|" + await said("#mo-life"));
+    await chooseLang(p, "ru");
+    check("rounding: in Russian", /^Суммы округлены/.test(await said("#bridge-ly")) && o.errors.length === 0, await said("#bridge-ly") + o.errors.join());
+    await o.ctx.close();
   });
 
   // ---- P9: an address with a month that is not in the list
