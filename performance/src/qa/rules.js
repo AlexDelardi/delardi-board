@@ -48,12 +48,12 @@ module.exports = async (run, browser) => {
     }
     // a refusal of the server is shown in the same place and keeps what was typed
     await page.fill("#ws-pattern", "ZZSTAFF"); await page.selectOption("#ws-basis", "trade");
-    await page.click("#ws-add");
+    await page.click("#ws-add"); await confirmOk(page);
     await page.waitForFunction(() => /already a rule/.test(document.querySelector("#ws-err").textContent));
     check("add: the same rule twice is refused by the server, the form keeps the words", (await page.inputValue("#ws-pattern")) === "ZZSTAFF" && (await items("#ws-basis-list")).length === 2 && !(await page.$eval("#ws-add", (x) => x.disabled)));
     const net0 = await page.evaluate(() => S.doc.cur.net), months0 = callsOf("month").length;
     await page.fill("#ws-pattern", " card "); await page.fill("#ws-note", " Zz card sales ");
-    await page.click("#ws-add");
+    await page.click("#ws-add"); await confirmOk(page);
     await page.waitForFunction(() => document.querySelectorAll("#ws-basis-list li").length === 3 && S.doc && !S.busy);
     b = await items("#ws-basis-list");
     check("add: the rule is sent trimmed, joins the list with what it decides, and the form is empty again", JSON.stringify(callsOf("rule_add").pop().rule) === JSON.stringify({ kind: "note", pattern: "card", basis: "trade", note: "Zz card sales" })
@@ -69,7 +69,7 @@ module.exports = async (run, browser) => {
     await page.click("#ws-add");
     check("add, a seller: without a person nothing is sent", norm(await page.textContent("#ws-err")) === "Choose the person from the list." && callsOf("rule_add").length === 2);
     await page.selectOption("#ws-person", mock.PEOPLE[2].person_id);
-    await page.click("#ws-add");
+    await page.click("#ws-add"); await confirmOk(page);
     await page.waitForFunction(() => document.querySelectorAll("#ws-seller-list li").length === 3);
     sl = await items("#ws-seller-list");
     check("add, a seller: the person's id goes out, never a name; the list names the person", JSON.stringify(callsOf("rule_add").pop().rule) === JSON.stringify({ kind: "seller", pattern: "zzstaff", person_id: mock.PEOPLE[2].person_id })
@@ -119,7 +119,7 @@ module.exports = async (run, browser) => {
     // ---- the edit right taken away while the screen is open
     await page.selectOption("#ws-kind", "note"); await page.fill("#ws-pattern", "zzlate"); await page.selectOption("#ws-basis", "other");
     mock.revokeEdit();
-    await page.click("#ws-add");
+    await page.click("#ws-add"); await confirmOk(page);
     await page.waitForFunction(() => S.canEdit === false && !document.querySelector("#ws-form") && !document.querySelector(".ws-remove"));
     check("revoked: the form and every Remove go, and the screen says it is read-only", /You can look at the rules/.test(await page.textContent("#ws-readonly")) && !mock.rules.basis.some((x) => x.pattern === "zzlate"));
     check("rules: no script errors", errors.length === 0, errors.join(" | "));
@@ -233,6 +233,72 @@ module.exports = async (run, browser) => {
     // (the Month screen's own tables may scroll inside their box on a phone: here only the page and the new line are looked at)
     foot.push(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && document.querySelector("#mo-rules").getBoundingClientRect().right <= window.innerWidth), await targets(page));
     check("360 px: the way in on Inputs and on the Month screen fits and is a 44 px target", foot.every(Boolean), foot.join());
+    await ctx.close();
+  });
+
+  // ---- wave 6: Add rule asks first, with the same list as Remove; an answer that was lost is settled by reading the list again
+  await run("rules: adding asks first", async () => {
+    const open = (opts) => setup(browser, { width: 1280, height: 900 }, Object.assign({ hash: "#/rules", wait: (p) => p.waitForSelector("#ws-form") }, opts));
+    const lines = (pg) => pg.$$eval(".kit-confirm .kit-calm", (ns) => ns.map((n) => n.textContent.replace(/\s+/g, " ").trim()));
+    const ids = (pg, sel) => pg.$$eval(sel + " li", (ls) => ls.map((l) => l.dataset.id).join());
+    const draft = async (pg, words, basis) => { await pg.selectOption("#ws-kind", "note"); await pg.fill("#ws-pattern", words); await pg.selectOption("#ws-basis", basis || "trade"); };
+    let { ctx, page, errors, net } = await open();
+    await draft(page, " card ");
+    await page.click("#ws-add");
+    let q = await confirmInfo(page);
+    check("add: it asks first: the rule in words, that past months change at once, paid ones too", q.title === "Add this rule?" && q.ok === "Add rule" && callsOf("rule_add").length === 0 && JSON.stringify(await lines(page)) === JSON.stringify(["A note containing «card» leaves the sale out of retail (trade).",
+      "How many tickets it changes is said once it is added.", "The change is at once and reaches past months too, not only the current one.", "Where a payout is already marked as paid the figures change as well; the amounts paid stay as typed."]), JSON.stringify([q, await lines(page)]));
+    await confirmCancel(page);
+    check("add: Cancel sends nothing and keeps what was typed", callsOf("rule_add").length === 0 && (await page.inputValue("#ws-pattern")) === " card " && (await page.inputValue("#ws-basis")) === "trade" && (await page.evaluate(() => rulesDirty())) === true);
+    // the answer is lost, the rule was added: the second press says so and the list shows it
+    net.rule_add = ["lost"];
+    await page.click("#ws-add"); await confirmOk(page); await page.waitForFunction(() => /No connection/.test(document.querySelector("#ws-err").textContent));
+    check("add, the answer lost: the reason, and the typing stays", (await page.inputValue("#ws-pattern")) === " card " && (await ids(page, "#ws-basis-list")) === "1,2");
+    const reads = callsOf("rules").length;
+    await page.click("#ws-add"); await confirmOk(page); await page.waitForFunction(() => /already a rule/.test(document.querySelector("#ws-err").textContent) && document.querySelectorAll("#ws-basis-list li").length === 3);
+    check("add again: there is already a rule for that, and the list, read again, shows it", callsOf("rules").length === reads + 1 && /card/.test(await page.textContent("#ws-basis-list li:last-child")) && (await page.inputValue("#ws-pattern")) === " card "
+      && (await page.getAttribute("#ws-pattern", "aria-invalid")) === "true");
+    check("and what the other tabs show is asked for again when it is next on screen", await page.evaluate(() => ["monthDoc", "yearDoc", "brandDoc", "inDoc"].every((s) => !S[s] || S[s].old || S[s].busy)));
+    await page.fill("#ws-pattern", "Zz other");
+    check("typing takes the mark off the box", (await page.getAttribute("#ws-pattern", "aria-invalid")) === null);
+    // a box that is refused is marked and has the focus
+    await page.selectOption("#ws-basis", ""); await page.click("#ws-add");
+    check("a box that is refused is marked and has the focus", (await page.$$eval("#ws-form [aria-invalid=true]", (ns) => ns.map((n) => n.id).join())) === "ws-basis" && (await page.evaluate(() => document.activeElement.id)) === "ws-basis");
+    // a client nobody knows: said by the service, the box marked
+    await page.selectOption("#ws-kind", "client"); await page.fill("#ws-pattern", "DLD-0000"); await page.selectOption("#ws-basis", "trade"); await page.click("#ws-add"); await confirmOk(page);
+    await page.waitForFunction(() => /No client with that reference/.test(document.querySelector("#ws-err").textContent));
+    check("a client nobody knows: the box is marked", (await page.getAttribute("#ws-pattern", "aria-invalid")) === "true");
+    await page.click("#ws-back"); await confirmOk(page); await page.waitForSelector("#in-rules-go"); await page.click("#in-rules-go"); await page.waitForSelector(".ws-remove");
+
+    // ---- Remove: the answer lost
+    net.rule_remove = ["lost"];
+    await page.click('#ws-basis-list li[data-id="2"] .ws-remove'); await confirmOk(page); await page.waitForFunction(() => !document.querySelector('#ws-basis-list li[data-id="2"]'));
+    check("remove, the answer lost: the list is read again, the rule is gone, and that is said", norm(await page.textContent("#toast")) === "The rule is removed." && !(await page.$("#toast-stay")));
+    net.rule_remove = ["abort"];
+    await page.click('#ws-basis-list li[data-id="1"] .ws-remove'); await confirmOk(page); await page.waitForSelector("#toast-stay p");
+    check("remove, not sent: the rule is still there, and that is said", (await stayed(page)).join() === "The rule is not removed. No connection. Check the Wi-Fi and try again." && !!(await page.$('#ws-basis-list li[data-id="1"] .ws-remove:enabled')), (await stayed(page)).join());
+    await page.click("#toast-stay button");
+    net.rule_remove = ["abort"]; net.rules = ["abort"];
+    await page.click('#ws-basis-list li[data-id="1"] .ws-remove'); await confirmOk(page); await page.waitForSelector("#toast-stay p");
+    check("neither answer comes: it is not certain, and the list says from when it is", (await stayed(page)).join() === "No answer came. It is not certain that the rule is removed." && /No connection/.test(await page.textContent("#figures-err")) && !!(await page.$("#refresh")), (await stayed(page)).join());
+    await page.click("#refresh"); await page.waitForSelector("#figures-err", { state: "detached" });
+    check("Refresh reads the list again", !!(await page.$('#ws-basis-list li[data-id="1"]')));
+    check("rules, answers lost: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    // the look: every block in a frame, two and two beside each other; Russian: one full stop after a name that ends in one
+    ({ ctx, page, errors, net } = await open({ patch: { rules: (d) => { d.seller.forEach((x) => { x.seller_name = "Zz Bee K."; }); return d; } } }));
+    const at = await page.evaluate(() => { const f = [...document.querySelectorAll("#screen-rules .frame")], b = f.map((n) => n.getBoundingClientRect()); return { t: f.map((n) => n.querySelector("h2").textContent).join("|"), rows: b[0].top === b[1].top && b[2].top === b[3].top && b[1].left > b[0].right && b[2].top > b[0].bottom,
+      all: [...document.querySelectorAll("#screen-rules :is(ul, form, #ws-marks, #ws-to-month)")].every((n) => n.closest(".frame")), link: document.querySelector("#ws-to-month").getBoundingClientRect().height }; });
+    check("the four blocks are frames, two and two; the way to the Month screen is a 44 px target", at.t === "Left out of retail|Given to another person|Corrected by hand|Add a rule" && at.rows && at.all && at.link >= 44, JSON.stringify(at));
+    await page.evaluate(() => setLang("ru")); await page.waitForFunction(() => /Чья/.test(document.querySelector("#screen-rules .title").textContent));
+    check("Russian: one full stop after a name that ends in one", norm(await page.textContent("#ws-seller-list .ws-what")) === "Примечание со словами «zzsold bee» записывает продажу на: Zz Bee K.", await page.textContent("#ws-seller-list .ws-what"));
+    await page.selectOption("#ws-kind", "seller"); await page.fill("#ws-pattern", "zzлист"); await page.selectOption("#ws-person", mock.PEOPLE[2].person_id); await page.click("#ws-add");
+    q = await confirmInfo(page);
+    check("Russian: the question", q.title === "Добавить это правило?" && q.ok === "Добавить правило" && JSON.stringify(await lines(page)) === JSON.stringify(["Примечание со словами «zzлист» записывает продажу на: Zz Cee.", "Сколько чеков оно меняет, будет сказано после добавления.",
+      "Изменение действует сразу и касается и прошлых месяцев, не только текущего.", "Где выплата уже отмечена, цифры тоже изменятся; выплаченные суммы останутся как введены."]), JSON.stringify([q, await lines(page)]));
+    await confirmCancel(page);
+    check("rules, the look: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 };

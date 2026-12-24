@@ -1,21 +1,33 @@
 /* ------------------------------------------------------------ my performance
-   One column, phone first: the same narrow column on an iPad or a desktop. Blue scale only, square. */
-.screen.my { max-width: 560px; }
-.my-as { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 16px; border: 1px solid var(--mist); }
-.my-as.on { border: 2px solid var(--navy); background: var(--card); }
-.my-preview { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--navy); font: 15px/1.5 var(--sans); }
-.my-hero { display: flex; flex-direction: column; gap: 6px; padding: 20px 16px; background: var(--card); }
-.my-big { font: 400 clamp(32px, 10vw, 48px)/1.1 var(--serif); color: var(--navy); white-space: normal; overflow-wrap: anywhere; }
-.my-unit { font: 400 18px/1 var(--sans); color: var(--slate); }
-.my-bar { height: 16px; margin-top: 10px; background: var(--mist); }
+   One person's own month, mostly read on a phone: what is left to sell comes first and large. Two frames, side by side from
+   1024 px (pair, base.css). */
+#my-screen .pair { align-items: stretch; }
+#my-screen .frame { display: flex; flex-direction: column; }
+#my-screen .frame :is(h2.lbl, .my-big, .my-usd, .my-done) { margin: 0; }
+/* "View as", for a holder of the edit right: a filled row under the title, with a word when somebody else's tab is shown */
+.my-as { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; margin: 0 0 24px; padding: 12px 16px 16px; background: var(--card); }
+.my-as .field { flex: 0 1 280px; }
+.my-preview { display: flex; flex: 1 1 260px; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--tap); margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.my-hero h2.lbl { color: var(--navy); }
+.my-big { padding: 4px 0 2px; font: 400 clamp(34px, 9.6vw, 48px)/1.15 var(--serif); color: var(--ink); overflow-wrap: anywhere; }
+.my-unit { font-size: 22px; }
+.my-usd { color: var(--slate); }
+.my-bar { height: 12px; margin: 16px 0 8px; background: var(--mist); }
 .my-fill { height: 100%; background: var(--navy); }
-.my-done { font: 700 15px/1.4 var(--sans); color: var(--navy); }
-.my-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--mist); }
-.my-val { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; color: var(--ink); font: 400 17px/1.3 var(--sans); }
-.my-lines { margin-top: 12px; }
-.my-line { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--mist); color: var(--ink); font: 15px/1.5 var(--sans); }
-.my-prog { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--mist); font: 15px/1.4 var(--sans); color: var(--ink); }
+.my-rows { margin-top: 16px; }
+.my-row { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--mist); }
+.my-row-l { color: var(--slate); }
+.my-val { display: flex; flex-direction: column; align-items: flex-end; }
+.my-line { margin: 0; padding: 10px 0; border-top: 1px solid var(--mist); }
+.my-line:last-child { padding-bottom: 0; }
+.my-prog { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--mist); }
+.my-prog:first-child { padding-top: 0; }
 .my-prog-l { min-width: 0; overflow-wrap: anywhere; }
-.my-prog-n { margin-left: 4px; font-weight: 700; color: var(--navy); }
-.my-prog.total { border-bottom: 0; border-top: 2px solid var(--navy); font-weight: 700; color: var(--navy); }
-.my-foot { margin-top: 24px; }
+.my-prog-n { color: var(--slate); }
+.my-prog.total { border-bottom: 0; border-top: 2px solid var(--navy); margin-top: -1px; font-weight: 700; }
+#my-screen .my-foot { margin-top: auto; padding-top: 16px; }
+#my-noelig { margin: 0; }
+/* no target this month: the only block of the screen, so it is a frame like the others */
+#my-empty { display: block; background: var(--white); border-color: var(--sky); border-top: 3px solid var(--navy); }
+@media (max-width: 899px) { .my-as { margin-bottom: 16px; } }
+@media print { .my-as { display: none; } .my-bar, .my-fill { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }

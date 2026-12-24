@@ -1,6 +1,6 @@
 // The checks of My performance: one person's own tab. Run through qa/test.js: node qa/test.js my
 "use strict";
-const { path, mock, SHOTS, check, setup, gates, handedOver, noHScroll, callsOf, openMenu, closeMenu, chooseLang, myLoaded, tabsOf, myText } = require("./lib");
+const { path, mock, SHOTS, check, setup, gates, handedOver, noHScroll, callsOf, openMenu, closeMenu, chooseLang, focusOn, myLoaded, tabsOf, myText } = require("./lib");
 
 module.exports = async (run, browser) => {
   // "My performance": one person's own tab. The mock's current month is October 2031; June 2031 is a month the person also worked, with no target.
@@ -147,7 +147,7 @@ module.exports = async (run, browser) => {
     check("view as: the request carries the person's id, never a name", callsOf("my").pop().as === mock.PEOPLE[0].person_id && !JSON.stringify(callsOf("my").pop()).includes("Zz Ann"), JSON.stringify(callsOf("my").pop()));
     check("view as: clearly marked as a preview, naming the person", (await myText(page, "#my-preview")) === "Preview This is what Zz Ann sees." && (await page.$eval(".my-as", (n) => n.classList.contains("on"))) && (await myText(page, "#my-name")) === "Zz Ann", await myText(page, "#my-preview"));
     check("view as: the person's own figures", (await myText(page, "#my-target")) === "Personal target150 000 000 so'm$12 500" && (await progRows(page))[4] === "Total|220 000 so'm");
-    check("view as: the column stays narrow on a desktop, nothing scrolls sideways", (await noHScroll(page)) && await page.evaluate(() => document.querySelector("#my-screen").getBoundingClientRect().width <= 560));
+    check("view as: on a desktop the two frames stand side by side, nothing scrolls sideways", (await noHScroll(page)) && await page.evaluate(() => { const f = [...document.querySelectorAll("#my-screen .frame")].map((n) => n.getBoundingClientRect()); return f.length === 2 && f[1].left > f[0].right; }));
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "my-1280-viewas.png"), fullPage: true });
     // a month of that person with no target; then a person not eligible
     await page.selectOption("#my-month", "2031-06"); await page.waitForSelector("#my-none");
@@ -185,5 +185,69 @@ module.exports = async (run, browser) => {
       if (SHOTS && w !== 360) await page.screenshot({ path: path.join(SHOTS, "my-" + w + "-ru.png"), fullPage: true });
       await ctx.close();
     }
+  });
+
+  // What was wrong on this tab until wave 6 (study perf_behaviour.md: P21, P25, P26) and what the new look adds
+  await run("my performance: figures and answers", async () => {
+    // P21: the dollars are the page's own, 12 000 so'm each, whatever rate the service used
+    const old = (d) => Object.assign(d, d.state === "ok" ? { fx: 12600, target_usd: 1, sold_usd: 2, to_go_usd: 3 } : {});
+    let { ctx, page, errors, net } = await setup(browser, { width: 390, height: 844 }, { pass: "ann", patch: { my: old }, wait: async (p) => { annBelow(); await p.reload(); await myLoaded(p); } });
+    check("dollars: at 12 000 on this tab too, worked out from the so'm", (await myText(page, "#my-togo-usd")) === "$7 500" && /\$13 333$/.test(await myText(page, "#my-sold")) && /\$20 833$/.test(await myText(page, "#my-target")), [await myText(page, "#my-togo-usd"), await myText(page, "#my-sold"), await myText(page, "#my-target")].join(" | "));
+    check("the age of the figures stands beside Refresh", (await page.$eval(".fresh", (n) => n.textContent.replace(/\s+/g, " ").trim())) === "Figures at 13:00Refresh", await page.$eval(".page-tools", (n) => n.textContent));
+    // the seller's phone: what is left to sell is the first thing under the title, large, in the first window
+    const at = await page.evaluate(() => { const n = document.querySelector("#my-togo"), r = n.getBoundingClientRect(); return { size: parseFloat(getComputedStyle(n).fontSize), bottom: r.bottom, first: document.querySelector("#my-screen .frame").contains(n) }; });
+    check("phone: to go is the first figure, at least 32 px high and in the first window", at.first && at.size >= 32 && at.bottom < 600, JSON.stringify(at));
+    // P25: another month is chosen: the list stays on it, and the old month's figures are not shown as if they were its own
+    net.my = [400];
+    await page.focus("#my-month"); await page.selectOption("#my-month", "2031-06"); await page.waitForTimeout(80);
+    check("another month on its way: the list shows the month chosen, no figures of the old one", (await page.$eval("#my-month", (s) => s.value)) === "2031-06" && !(await page.$("#my-togo")) && !(await page.$("#my-progs")) && !!(await page.$("#my-loading")) && (await focusOn(page)) === "#my-month", (await page.$eval("#my-month", (s) => s.value)) + " " + (await focusOn(page)));
+    await page.waitForSelector("#my-none");
+    net.my = ["500"];
+    await page.selectOption("#my-month", "2031-10"); await page.waitForSelector("#my-err");
+    check("another month that does not come: the reason, the month chosen stays in the list, nothing of the old one", /Something went wrong/.test(await myText(page, "#my-err")) && (await page.$eval("#my-month", (s) => s.value)) === "2031-10" && !(await page.$("#my-none")) && !(await page.$("#my-togo")));
+    await page.click("#my-retry"); await page.waitForSelector("#my-togo");
+    check("Try again brings that month", (await myText(page, "#my-togo")) === "90 000 000 so'm" && callsOf("my").pop().month === "2031-10");
+    // Refresh that brings nothing: the figures stay, with their time
+    net.my = ["abort"];
+    await page.click("#my-refresh"); await page.waitForSelector("#figures-err");
+    check("a Refresh that fails: the figures stay and their age is said", (await myText(page, "#figures-err")) === "No connection. Check the Wi-Fi and try again. The figures below are from 13:00." && (await myText(page, "#my-togo")) === "90 000 000 so'm" && !(await page.$("#my-err")), await page.$eval("#my-screen", (n) => n.textContent.slice(0, 300)));
+    check("figures and answers: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    // P26: "View as" stays while the person loads; a name that ends in a full stop ends the sentence with one
+    const names = (d) => { if (d.view_as) d.view_as = d.view_as.map((p, i) => Object.assign(p, { name: ["Zz Ann K.", "Zz Bee R.", "Zz Cee T."][i] })); if (d.preview) d.name = "Zz Ann K."; if (d.commission && d.commission.next_at) d.commission.next_at = 1.125; return d; };
+    ({ ctx, page, errors, net } = await setup(browser, { width: 1024, height: 768 }, { pass: "boss", hash: "#/my", patch: { my: names }, wait: (p) => p.waitForSelector("#my-hint") }));
+    net.my = [500];
+    await page.focus("#my-as"); await page.selectOption("#my-as", mock.PEOPLE[0].person_id); await page.waitForTimeout(80);
+    check("View as stays while the person loads, with the person chosen and the focus on it", !!(await page.$("#my-loading")) && (await page.$eval("#my-as", (s) => s.selectedOptions[0].textContent).catch(() => "")) === "Zz Ann K." && (await focusOn(page)) === "#my-as" && (await myText(page, "#my-name")) === "Zz Ann K.", await focusOn(page));
+    await page.waitForSelector("#my-togo");
+    check("the title stands first, View as under it, then the figures", await page.evaluate(() => { const y = (s) => document.querySelector(s).getBoundingClientRect().top; return y(".page-top") < y(".my-as") && y(".my-as") < y(".my-hero"); }));
+    check("the step of a commission that is not a whole percent is not rounded", /reaches 112\.5% of your target/.test(await myText(page, "#my-next")), await myText(page, "#my-next"));
+    await chooseLang(page, "ru"); await myLoaded(page);
+    check("a name with a full stop at its end: one stop, not two", (await myText(page, "#my-preview")) === "Предпросмотр Так эту вкладку видит Zz Ann K.", await myText(page, "#my-preview"));
+    // the look: two frames, side by side from 1024 px, and nothing white on white outside them
+    const two = await page.evaluate(() => { const f = [...document.querySelectorAll("#my-screen .frame")].map((n) => n.getBoundingClientRect()); return { n: f.length, level: f.length === 2 && Math.abs(f[0].top - f[1].top) < 2 && Math.abs(f[0].bottom - f[1].bottom) < 2 && f[1].left > f[0].right, wider: f.length === 2 && f[0].width > f[1].width }; });
+    check("1024 px: To go and the programmes are two frames side by side, the first one wider", two.n === 2 && two.level && two.wider, JSON.stringify(two));
+    check("View as and names: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    // no target yet: said, with when it comes; a month that is over says only that there was none
+    ({ ctx, page, errors, net } = await setup(browser, { width: 390, height: 844 }, { pass: "plain", wait: myLoaded }));
+    check("no target yet: the line says when one appears", /^No target is set for you this month\.It appears here once the month's targets are set\.$/.test(await myText(page, "#my-empty")), await myText(page, "#my-screen"));
+    await ctx.close();
+    ({ ctx, page, errors, net } = await setup(browser, { width: 360, height: 740 }, { pass: "ann", hash: "#/my/2031-06", wait: (p) => p.waitForSelector("#my-none") }));
+    check("no target in a month that is over: nothing is promised", (await myText(page, "#my-empty")) === "No target is set for you this month.", await myText(page, "#my-empty"));
+    await ctx.close();
+
+    // figures of eleven digits on the narrowest phone, in Russian: none breaks in the middle, none leaves its frame
+    const big = (d) => Object.assign(d, { target_uzs: 12345678900, sold_uzs: 1234567800, to_go_uzs: 11111111100, attainment: .1, commission: { rate: 0, next_at: .85, next_rate: .01, to_next_uzs: 10259259265 },
+      programmes: d.programmes.map((p) => Object.assign(p, { amount: 11222333444 })), programmes_total: 44889333776, person_cap: 99999999999 });
+    ({ ctx, page, errors, net } = await setup(browser, { width: 360, height: 740 }, { pass: "ann", patch: { my: big }, wait: myLoaded }));
+    await chooseLang(page, "ru"); await myLoaded(page);
+    const broken = await page.evaluate(() => { const out = []; const w = document.createTreeWalker(document.querySelector("#my-screen"), NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) for (const m of n.textContent.matchAll(/\d[\d ]*\d/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); const tops = new Set([...r.getClientRects()].map((x) => Math.round(x.top))); if (tops.size > 1) out.push(m[0]); } return out; });
+    check("360 px, Russian, sums of eleven digits: no figure breaks over two lines", broken.length === 0, broken.join(" | "));
+    check("360 px, Russian, sums of eleven digits: nothing scrolls sideways or leaves its frame", (await noHScroll(page)) && await page.evaluate(() => [...document.querySelectorAll("#my-screen .frame *")].every((n) => n.getBoundingClientRect().right <= n.closest(".frame").getBoundingClientRect().right)));
+    await ctx.close();
   });
 };

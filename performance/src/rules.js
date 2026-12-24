@@ -2,7 +2,7 @@
    "Whose sale it is": the rules that decide how a ticket is counted. A rule either leaves a sale out of the retail
    basis (by the client, or by words in the ticket's note) or gives it to another person (by words in the note). The
    screen lists them in plain sentences, each with the tickets of the last 12 months it decides; a holder of the edit
-   right adds one with a short form and removes one after a Confirm. It is reached from the foot of the Inputs screen
+   right adds one with a short form and removes one, both after a Confirm: a rule moves past months too, and pay. It is reached from the foot of the Inputs screen
    (#/rules), not from the tab bar. One document (perf_rules); the rules hold client references and names, shown only
    to people who may see Performance, like the ticket list. */
 Object.assign(RU, {
@@ -50,7 +50,10 @@ Object.assign(RU, {
   "Why it is left out": "Почему не входит в розницу",
   "Who sold it": "Кто продал",
   "Reason (optional)": "Причина (необязательно)",
-  "Add rule": "Добавить правило",
+  "Add rule": "Добавить правило", "Add this rule?": "Добавить это правило?",
+  "How many tickets it changes is said once it is added.": "Сколько чеков оно меняет, будет сказано после добавления.",
+  "Where a payout is already marked as paid the figures change as well; the amounts paid stay as typed.": "Где выплата уже отмечена, цифры тоже изменятся; выплаченные суммы останутся как введены.",
+  "It is not certain that the rule is removed.": "Неизвестно, удалено ли правило.",
   "Adding…": "Добавляю…",
   "Choose what the rule does.": "Выберите, что делает правило.",
   "Type the client's reference.": "Введите код клиента.",
@@ -72,7 +75,7 @@ Object.assign(RU, {
 });
 
 const WS_BASES = ["founder", "trade", "staff", "cost_transfer", "other"];
-const wsBlankForm = () => ({ kind: "", pattern: "", basis: "", person: "", note: "", err: null, busy: false });
+const wsBlankForm = () => ({ kind: "", pattern: "", basis: "", person: "", note: "", err: null, bad: null, busy: false });   // bad: the box the reason is about
 // Typed in the add form and not sent: asked about before every way out (app.js typingDirty).
 function rulesDirty() {
   const f = S.ruleForm;
@@ -80,7 +83,7 @@ function rulesDirty() {
 }
 // One rule as a sentence.
 function wsSentence(list, r) {
-  if (list === "seller") return tr("A note containing «{words}» gives the sale to {person}.", { words: r.pattern, person: r.seller_name || r.seller });
+  if (list === "seller") return oneStop(tr("A note containing «{words}» gives the sale to {person}.", { words: r.pattern, person: r.seller_name || r.seller }));
   const why = basisWord(r.basis).toLowerCase();
   if (r.kind === "client") return blank(r.client_name) ? tr("Sales to client {code} are left out of retail ({why}).", { code: r.pattern, why })
     : tr("Sales to client {code} ({name}) are left out of retail ({why}).", { code: r.pattern, name: r.client_name, why });
@@ -89,8 +92,9 @@ function wsSentence(list, r) {
 const wsDecides = (n) => (num(n) > 0 ? tr("It decides {n} in the last 12 months.", { n: pl(num(n), "ticket") }) : tr("It decides no ticket in the last 12 months."));
 // After a rule was added or removed every figure built from the tickets is out of date: the month, the year, the
 // brands and the Inputs month are asked for again (the month at once, the others when next shown).
+const wsMoved = () => markOld("monthDoc", "yearDoc", "brandDoc", "inDoc");
 function wsTake(d) {
-  markOld("monthDoc", "yearDoc", "brandDoc", "inDoc");
+  wsMoved();
   S.rulesDoc = { key: "rules", doc: null, err: null, at: 0, old: false, busy: false };
   docPut("rulesDoc", d);
   if (S.monthDoc) docLoad("monthDoc");
@@ -107,36 +111,66 @@ async function wsRemove(list, r) {
       paid > 0 ? tr("It also reaches months with a payout already marked as paid: {m}. Their figures change; the amounts paid stay as typed.", { m: pl(paid, "month") }) : null].filter(Boolean),
     ok: tr("Remove rule"), danger: true, lang: LANG });
   if (!yes || S.locked || wsGoing.busy) return;
-  saveRun(wsGoing, { action: "rule_remove", body: { list, id: r.id },
-    took: (d) => { if (S.ruleForm) S.ruleForm.err = null; wsTake(d); toast(tr("The rule is removed.")); },
-    failed: (e) => {
-      // somebody else removed it meanwhile, or the right is gone: the list is read again
-      if (e.status === 409) S.rulesDoc = null;
+  const gone = (d) => { if (S.ruleForm) S.ruleForm.err = S.ruleForm.bad = null; wsTake(d); };
+  saveRun(wsGoing, { action: "rule_remove", body: { list, id: r.id }, took: (d) => { gone(d); toast(tr("The rule is removed.")); },
+    // Not removed, removed by somebody else meanwhile, or removed with the answer lost: the list is read again, it knows.
+    failed: async (e) => {
+      const not = () => toastStay(tr("The rule is not removed.") + " " + e.message);
+      if (e.status === 403) { renderAll(); not(); return; }
+      wsGoing.busy = true;
       renderAll();
-      toastStay(tr("The rule is not removed.") + " " + e.message);
+      let d = null, why = null;
+      try { d = await api("rules", {}); } catch (x) { why = x.raw || x.message; }
+      wsGoing.busy = false;
+      if (S.locked) return;
+      const there = d && (d[list] || []).some((x) => x.id === r.id);
+      if (d && !there) gone(d);
+      else {
+        if (d) docPut("rulesDoc", d); else { if (S.rulesDoc) S.rulesDoc.err = why; wsMoved(); }
+        renderAll();
+      }
+      if (there || e.status === 409) not();
+      else if (d) toast(tr("The rule is removed."));
+      else toastStay((e.status ? e.message : tr("No answer came.")) + " " + tr("It is not certain that the rule is removed."));
     } });
 }
 async function wsAdd() {
   const f = S.ruleForm;
   if (!f || f.busy) return;
-  const words = f.pattern.trim(), fail = (m) => { f.err = m; renderAll(); const n = $("#ws-err"); if (n) n.scrollIntoView({ block: "nearest" }); };
-  if (!f.kind) return fail("Choose what the rule does.");
-  if (f.kind === "client" && !words) return fail("Type the client's reference.");
-  if (f.kind !== "client" && words.length < 3) return fail("The words must be at least 3 characters long.");
-  if (f.kind !== "client" && /[%_\\]/.test(words)) return fail("The words cannot contain %, _ or \\.");
-  if (f.kind !== "seller" && !f.basis) return fail("Choose why the sale is left out of retail.");
-  if (f.kind === "seller" && !f.person) return fail("Choose the person from the list.");
+  // refused: why, and the box it is about, marked and with the focus
+  const fail = (m, id) => { f.err = m; f.bad = id; renderAll(); const n = $("#ws-err"), box = document.getElementById(id); if (box) box.focus(); if (n) n.scrollIntoView({ block: "nearest" }); };
+  const words = f.pattern.trim();
+  if (!f.kind) return fail("Choose what the rule does.", "ws-kind");
+  if (f.kind === "client" && !words) return fail("Type the client's reference.", "ws-pattern");
+  if (f.kind !== "client" && words.length < 3) return fail("The words must be at least 3 characters long.", "ws-pattern");
+  if (f.kind !== "client" && /[%_\\]/.test(words)) return fail("The words cannot contain %, _ or \\.", "ws-pattern");
+  if (f.kind !== "seller" && !f.basis) return fail("Choose why the sale is left out of retail.", "ws-basis");
+  if (f.kind === "seller" && !f.person) return fail("Choose the person from the list.", "ws-person");
   const rule = f.kind === "seller" ? { kind: f.kind, pattern: words, person_id: f.person } : { kind: f.kind, pattern: words, basis: f.basis, note: f.note.trim() || null };
+  f.err = f.bad = null;
+  // past months and pay move: asked first, like Remove. How many tickets it is about only the service can tell, once the rule is there
+  const who = ((S.rulesDoc && S.rulesDoc.doc && S.rulesDoc.doc.people) || []).find((p) => p.person_id === f.person);
+  const yes = await kitConfirm({ title: tr("Add this rule?"),
+    body: [wsSentence(f.kind === "seller" ? "seller" : "basis", { kind: f.kind, pattern: words, basis: f.basis, seller_name: who ? who.label : "" }), tr("How many tickets it changes is said once it is added."),
+      tr("The change is at once and reaches past months too, not only the current one."), tr("Where a payout is already marked as paid the figures change as well; the amounts paid stay as typed.")],
+    ok: tr("Add rule"), lang: LANG });
+  if (!yes || S.locked || !S.canEdit || S.screen !== "rules" || S.ruleForm !== f || f.busy) return;
   saveRun(f, { action: "rule_add", body: { rule }, took: (d) => {
     const made = (f.kind === "seller" ? d.seller : d.basis.filter((x) => x.kind === f.kind)).find((x) => String(x.pattern).toLowerCase() === words.toLowerCase());
     S.ruleForm = wsBlankForm();
     wsTake(d);
     toast(made && num(made.tickets) > 0 ? tr("The rule is added. It changes {n} of the last 12 months, past months included, at once.", { n: pl(num(made.tickets), "ticket") })
       : tr("The rule is added. It changes no ticket of the last 12 months; it counts every matching ticket from now on, old ones too."));
+  }, failed: (e) => {
+    // "already a rule" may be this very one, added when an answer was lost: the list is read again and shows it
+    if (/already a rule/.test(e.raw || "") && S.rulesDoc && !S.rulesDoc.busy) docLoad("rulesDoc");
+    if (e.status === 409 || !e.status) wsMoved();
+    if (e.status === 409) f.bad = f.kind === "seller" && /person/.test(e.raw || "") ? "ws-person" : "ws-pattern";
+    renderAll();
   } });
 }
 function wsList(id, list, rows, emptyText, canEdit) {
-  if (!rows.length) return el("p", { class: "small", id: id + "-none", text: tr(emptyText) });
+  if (!rows.length) return el("p", { class: "ws-none", id: id + "-none", text: tr(emptyText) });
   return el("ul", { class: "ws-list", id }, rows.map((r) => el("li", { "data-id": String(r.id), "data-kind": list === "seller" ? "seller" : r.kind },
     el("div", { class: "ws-text" },
       el("p", { class: "ws-what", text: wsSentence(list, r) }),
@@ -144,20 +178,21 @@ function wsList(id, list, rows, emptyText, canEdit) {
         blank(r.note) ? null : " " + tr("Reason: {t}", { t: r.note }) + (/[.!?…]$/.test(String(r.note).trim()) ? "" : "."),   // a typed reason ends its own sentence
         blank(r.added_by) ? null : " " + tr("Added by {who}, {when}.", { who: r.added_by, when: fmtDate(r.added_at) }),
         list === "seller" && r.on_list === false ? " " + tr("This person is no longer on the list of salespeople.") : null)),
-    canEdit ? el("button", { type: "button", class: "btn ws-remove", disabled: wsGoing.busy ? true : null, "aria-label": tr("Remove rule") + ": " + wsSentence(list, r), onclick: () => wsRemove(list, r), text: tr("Remove") }) : null)));
+    canEdit ? el("button", { type: "button", class: "btn quiet ws-remove", disabled: wsGoing.busy ? true : null, "aria-label": tr("Remove rule") + ": " + wsSentence(list, r), onclick: () => wsRemove(list, r), text: tr("Remove") }) : null)));
 }
 function wsForm(d) {
   if (!S.ruleForm) S.ruleForm = wsBlankForm();
   const f = S.ruleForm, people = d.people || [];
-  const keep = (key, redraw) => (e) => { f[key] = e.target.value; if (redraw) { f.err = null; renderAll(); const n = document.getElementById(e.target.id); if (n) n.focus(); } };
+  const keep = (key, redraw) => (e) => { f[key] = e.target.value; if (f.bad === e.target.id) f.bad = null; markInvalid(e.target, false); if (redraw) { f.err = null; renderAll(); const n = document.getElementById(e.target.id); if (n) n.focus(); } };
   const field = (id, label, node, hint) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), node, hint ? el("span", { class: "small", text: tr(hint) }) : null);
   const kinds = [["client", "Leaves a client's sales out of retail"], ["note", "Leaves a sale out of retail by words in its note"], ["seller", "Gives a sale to another person by words in its note"]];
   const pick = (id, key, opts) => el("select", { id, onchange: keep(key) }, el("option", { value: "", text: tr("Choose…") }), opts.map(([v, label]) => el("option", { value: v, selected: f[key] === v ? true : null, text: label })));
   const words = () => el("input", { type: "text", id: "ws-pattern", maxlength: "80", autocomplete: "off", spellcheck: "false", value: f.pattern, oninput: keep("pattern") });
-  return el("form", { id: "ws-form", class: "ws-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); wsAdd(); } }, el("fieldset", { class: "whole", disabled: f.busy ? true : null },
+  const form = el("form", { id: "ws-form", class: "ws-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); wsAdd(); } }, el("fieldset", { class: "whole", disabled: f.busy ? true : null },
     el("div", { class: "ws-fields" },
-      field("ws-kind", "What the rule does", el("select", { id: "ws-kind", onchange: keep("kind", true) }, el("option", { value: "", text: tr("Choose…") }),
-        kinds.map(([v, label]) => el("option", { value: v, selected: f.kind === v ? true : null, text: tr(label) })))),
+      field("ws-kind", "What the rule does", [el("select", { id: "ws-kind", onchange: keep("kind", true) }, el("option", { value: "", text: tr("Choose…") }),
+        kinds.map(([v, label]) => el("option", { value: v, selected: f.kind === v ? true : null, text: tr(label) }))),
+        f.kind ? el("span", { class: "small ws-kind-full", "aria-hidden": "true", text: tr(kinds.find(([v]) => v === f.kind)[1]) + "." }) : null]),
       f.kind === "client" ? field("ws-pattern", "Client reference", el("input", { type: "text", id: "ws-pattern", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: f.pattern, oninput: keep("pattern") })) : null,
       f.kind === "note" || f.kind === "seller" ? field("ws-pattern", "Words in the note", words(), "At least 3 characters. Capital and small letters count as the same.") : null,
       f.kind === "client" || f.kind === "note" ? field("ws-basis", "Why it is left out", pick("ws-basis", "basis", WS_BASES.map((b) => [b, basisWord(b)]))) : null,
@@ -165,29 +200,30 @@ function wsForm(d) {
       f.kind === "client" || f.kind === "note" ? field("ws-note", "Reason (optional)", el("input", { type: "text", id: "ws-note", maxlength: "200", autocomplete: "off", value: f.note, oninput: keep("note") })) : null),
     f.kind === "seller" && !people.length ? el("p", { class: "notice", id: "ws-nobody", text: tr("Nobody can be named yet. A person needs the Sells tick in Access. Ask the administrator.") }) : null,
     el("p", { class: "form-err", id: "ws-err", role: "alert", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
-    el("p", { class: "in-save-row" }, el("button", { type: "submit", class: "btn primary", id: "ws-add", disabled: f.busy ? true : null, text: f.busy ? tr("Adding…") : tr("Add rule") }))));
+    el("button", { type: "submit", class: "btn primary", id: "ws-add", disabled: f.busy ? true : null, text: f.busy ? tr("Adding…") : tr("Add rule") })));
+  if (f.bad) markInvalid(form.querySelector("#" + f.bad), true);
+  return form;
 }
 function renderRules(main) {
+  const st = need("rulesDoc", "rules"), broken = !!(st.doc && st.err);
   const sec = el("section", { class: "screen", id: "screen-rules" },
     el("p", { class: "ws-back" }, el("a", { class: "btn", id: "ws-back", href: "#/inputs", onclick: tabGo, text: "‹ " + tr("Back to Inputs") })),
-    pageTop({ title: tr("Whose sale it is") }));
+    pageTop({ title: tr("Whose sale it is"), tools: broken ? freshBox(st) : null }));      // the list could not be read again: from when it is, and Refresh
   main.append(sec);
-  const st = need("rulesDoc", "rules");
   if (pending(sec, st, "Loading the rules…")) return;
   const d = st.doc, canEdit = S.canEdit;
-  // (a plain append takes neither null nor a list: both are dropped or flattened first)
-  sec.append(...[el("p", { class: "ws-intro", id: "ws-intro", text: tr("These rules decide how a ticket is counted: whether it is a retail sale, and who sold it. A rule works on every ticket at once, old and new.") }),
-    canEdit ? null : el("p", { class: "notice", id: "ws-readonly", text: tr("You can look at the rules. Changing them needs the right to edit Performance. Ask the administrator.") }),
-    el("h2", { class: "sec-title", text: tr("Left out of retail") }),
-    wsList("ws-basis-list", "basis", d.basis || [], "No rule leaves a sale out of retail.", canEdit),
-    el("h2", { class: "sec-title", text: tr("Given to another person") }),
-    wsList("ws-seller-list", "seller", d.seller || [], "No rule gives a sale to another person.", canEdit),
-    el("h2", { class: "sec-title", text: tr("Corrected by hand") }),
+  const byHand = frame(tr("Corrected by hand"), null, [
     el("p", { id: "ws-marks", text: num(d.marks) > 0 ? tr("{n} corrected by hand, {m} of them sold in the last 12 months. A correction goes before any rule.", { n: pl(num(d.marks), "ticket"), m: fmtNum(d.marks_recent) })
       : tr("No ticket is corrected by hand.") }),
-    el("p", { class: "small" }, tr("One ticket is corrected with Correct, in the ticket list of the Month screen.") + " ",
-      el("a", { href: "#/month", id: "ws-to-month", onclick: tabGo, text: tr("Open the Month screen") })),
-    canEdit ? [el("h2", { class: "sec-title", text: tr("Add a rule") }), wsForm(d)] : null].flat().filter(Boolean));
+    el("p", { class: "note", text: tr("One ticket is corrected with Correct, in the ticket list of the Month screen.") }),
+    el("p", { class: "ws-month" }, el("a", { class: "btn", href: "#/month", id: "ws-to-month", onclick: tabGo, text: tr("Open the Month screen") }))]);
+  // (a plain append takes no null: it is left out first)
+  sec.append(...[freshErr(st),
+    el("p", { class: "ws-intro", id: "ws-intro", text: tr("These rules decide how a ticket is counted: whether it is a retail sale, and who sold it. A rule works on every ticket at once, old and new.") }),
+    canEdit ? null : el("p", { class: "notice", id: "ws-readonly", text: tr("You can look at the rules. Changing them needs the right to edit Performance. Ask the administrator.") }),
+    pair(frame(tr("Left out of retail"), null, wsList("ws-basis-list", "basis", d.basis || [], "No rule leaves a sale out of retail.", canEdit)),
+      frame(tr("Given to another person"), null, wsList("ws-seller-list", "seller", d.seller || [], "No rule gives a sale to another person.", canEdit))),
+    canEdit ? pair(byHand, frame(tr("Add a rule"), null, wsForm(d))) : byHand].filter(Boolean));
 }
 // The way in, at the foot of the Inputs screen and under "Left out of the retail basis" on the Month screen.
 function rulesLink(id) {
