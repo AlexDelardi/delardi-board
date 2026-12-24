@@ -62,6 +62,34 @@ function recentClose(refocus) {
   document.querySelectorAll(".recent-drop, .recent-scrim").forEach((n) => n.remove());
   setTimeout(() => { S.recentShut = false; }, 0);
 }
+// The page is drawn anew (a phone turned, another language): the search in use keeps its words, its cursor and what was open
+// under it. searchHeld before the drawing, searchBack after it.
+function searchHeld() {
+  const n = $("#toolbar input[type=search]"), open = !!S.searchOpen;
+  const held = n && (open || n === document.activeElement) ? { open, text: n.value, s: n.selectionStart, e: n.selectionEnd } : null;
+  recentClose(false);
+  return held;
+}
+function searchBack(held) {
+  const n = held && !S.locked && $("#toolbar input[type=search]");
+  if (!n || (!held.open && kitLayerOpen())) return;
+  n.value = held.text;
+  n.focus({ preventScroll: true });
+  n.setSelectionRange(held.s, held.e);
+  S.recentShut = false;
+  if (held.open) recentOpen();
+}
+// A client's page opens (a link, an address, Forward): what lay open over the list goes first, or the page would be shut
+// under it. Steps of the history that go with it have to be gone before the page's own is added: a promise then, else null.
+function closeOverList(how) {
+  recentClose(false);
+  closeFacet(true, true);
+  closeFilters(false, true);
+  const i = S.ov.findIndex((x) => x === "filters" || x === "facet");
+  if (i < 0) return null;
+  if (how === "none") { S.ov.length = i; return null; }
+  return new Promise((done) => popOverlay(S.ov[i], done));
+}
 function renderRecentDrop() {
   const field = document.querySelector(".toolbar .field.search");
   if (!field) return;

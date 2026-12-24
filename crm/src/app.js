@@ -168,7 +168,10 @@ function toastPlace() {
   $("#toast").style.bottom = host ? Math.round(window.innerHeight - top + 8) + "px" : "";
   set("--stay", host ? window.innerHeight - top + 8 : 0);
   if (host) clearOfStay();
+  placeBoxes();
 }
+// How far down the window is free of the lines that stay: what a box under a button may use (placeUnder, placeFilters).
+const freeHeight = () => { const host = $("#toast-stay"); return host ? host.getBoundingClientRect().top - 8 : window.innerHeight; };
 function clearOfStay() {
   const host = $("#toast-stay"), a = document.activeElement;
   if (!host || !a || !a.closest || !a.closest("#drawer form.editor") || a.closest(".sheet")) return;
@@ -263,6 +266,7 @@ function renderHeader() {
 // Those follow the kit's rule by themselves: from 600 px the bar goes too when it and the tabs would take 20% of the window
 // (card-bar-goes); to 599 px it always goes.
 function syncSticky() {
+  fitList();                                         // the list was hidden, and could not be measured, while a client was open
   const root = document.documentElement, set = (name, px) => root.style.setProperty(name, Math.round(px) + "px");
   const high = (n) => (n ? n.getBoundingClientRect().height : 0), bar = $("#toolbar"), tabs = S.cardId && $("#drawer .card-tabs");
   set("--bar-h", bar && !isPhone() ? high(bar) : 0);
@@ -721,7 +725,7 @@ function lockNow() {
 function renderAll() {
   if (S.add) renderAddClient();                    // the add form follows the language
   if (S.exp) renderExport();                       // and so does the download dialog
-  const app = $("#app");
+  const app = $("#app"), search = searchHeld();
   document.documentElement.lang = LANG;
   document.title = "Delardi " + toolName(true);
   app.innerHTML = "";
@@ -745,6 +749,7 @@ function renderAll() {
     renderPills();
     renderQuick();
     renderListHost();
+    searchBack(search);
   }
   syncCardPage();
   renderGate();

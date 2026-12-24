@@ -47,7 +47,7 @@ Object.assign(RU, {
   "Linked by the phone number.": "Связан по номеру телефона.",
   "Created from this chat.": "Создан из этого чата.",
   "Confirmed by {by}, {d}.": "Подтвердил(а) {by}, {d}.",
-  "A Telegram chat may belong to this client. See Clean-up.": "Возможно, этому клиенту принадлежит чат в Telegram. См. «Проверка».",
+  "A Telegram chat may belong to this client: see Details.": "Возможно, этому клиенту принадлежит чат в Telegram: см. «Данные клиента».",
   "Cold lead": "Холодный лид",
   "Warm lead": "Тёплый лид",
   "Hot lead": "Горячий лид",
@@ -164,8 +164,8 @@ function sectionTelegram(data) {
   if (!ch) {
     if (t.suggested.length && !recordClosed(c)) {
       return el("section", { class: "part" }, [el("h4", { class: "ov-sub", text: tr("Telegram") }),
-        el("p", { class: "note" }, [tr("A Telegram chat may belong to this client. See Clean-up.") + " ",
-          el("button", { type: "button", class: "linkish", onclick: () => setCardTab("cleanup"), text: tr("Clean-up") })])]);
+        el("p", { class: "note" }, [tr("A Telegram chat may belong to this client: see Details.") + " ",
+          el("button", { type: "button", class: "linkish", onclick: () => setCardTab("cleanup"), text: tr("Details") })])]);
     }
     return null;
   }

@@ -83,19 +83,32 @@ function sortBy(col) {
   const dir = now.col === col ? (now.dir === "asc" ? "desc" : "asc") : (def ? def[3] : "desc");
   setFilter({ sort: sortKeyFor(col, dir) });
 }
-// A column folded away has no heading to sort by: the list offers what it would, both ways. The widths are the styles'
-// (css/list.css, .fo): all columns from 1280 px, without Segment and Lifecycle from 1024, Client, Status, Last purchase and
-// Lifetime spend from 721; to 720 a client is a block with no headings at all. They go by the window, as the approved
-// drawing does, not by the frame's own width: the frame is as wide as the page, and at 721 px it is narrower than at 720.
-const FOLDS = [["name", 720], ["status", 720], ["abc", 1023], ["owner", 1023], ["segment", 1279], ["lifecycle", 1279]].map(([col, w]) => [col, window.matchMedia("(max-width: " + w + "px)")]);
-for (const [, mq] of FOLDS) mq.addEventListener("change", () => refreshSelects());
+// The columns that fold away, in the order they go, with the width of the window from which each has its place (the approved
+// drawing): all of them from 1280 px, without Segment and Lifecycle from 1024, Client, Status, Last purchase and Lifetime spend
+// from 721; to 720 a client is a block with no headings at all. A table that is still wider than its frame, or leaves the name
+// less than 200 px, gives up the next one by itself (fitList): the length of the sums and the words decides, not the edge alone.
+// S.gone and the classes gone-<column> on <html> say which ones went: the styles show their values under the name (.fo) and
+// their checklists in the panel, and Sort offers what their headings would.
+const FOLDS = [["segment", 1280], ["lifecycle", 1280], ["contact", 1024], ["abc", 1024], ["owner", 1024], ["status", 721], ["last", 721]];
+S.gone = new Set();
+function fitList() {
+  const root = document.documentElement, w = window.innerWidth, was = [...S.gone].join();
+  const go = (cols) => { S.gone = new Set(cols); for (const [c] of FOLDS) root.classList.toggle("gone-" + c, S.gone.has(c)); };
+  go(FOLDS.filter(([, from]) => w < from).map(([c]) => c));
+  const table = $("#list-host table.clients"), box = table && table.parentElement;
+  const tight = () => table.offsetWidth > box.clientWidth || table.tHead.rows[0].cells[0].offsetWidth < 200;
+  if (table && !isPhone() && box.clientWidth) for (const [c] of FOLDS) if (!S.gone.has(c) && tight()) go([...S.gone, c]);
+  if ([...S.gone].join() !== was) refreshSelects();
+}
+window.addEventListener("resize", fitList);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitList);
 function sortOptions() {
   const list = SORTS.map(([v, t]) => [v, tr(t)]);
   const by = (col, dir) => {
     const def = LIST_COLS.find((c) => c[0] === col), key = sortKeyFor(col, dir);
     if (!list.some((o) => o[0] === key)) list.push([key, tr("By {col}, {dir}", { col: def ? tr(def[1]) : col, dir: tr(dir === "asc" ? "ascending" : "descending") })]);
   };
-  for (const [col, mq] of FOLDS) if (mq.matches) { by(col, "asc"); by(col, "desc"); }
+  for (const col of [isPhone() ? "name" : null, "status", "abc", "owner", "segment", "lifecycle"]) if (col === "name" || S.gone.has(col)) { by(col, "asc"); by(col, "desc"); }
   const { col, dir } = sortState();
   by(col, dir);
   return list;
@@ -285,34 +298,49 @@ function toggleFacet(col, anchor) {
 function facetLayer(f) {
   f.layer = kitLayer($("#facet-wrap"), { inside: $("#facet-pop"), scrim: $("#facet-wrap .box-scrim"), remove: false, fallback: () => shownAnchor(f) || f.back(),
     canClose: () => { closeFacet(); return false; }, onClose: () => { if (S.facet === f) closeFacet(true); } });
+  facetStep(f);
 }
+// From the bottom of a phone the checklist is a step of the history, as the panel it lies over: Back closes it alone.
+function facetStep(f) {
+  if (!!f.step === isPhone()) return;
+  f.step = isPhone();
+  if (f.step) pushOverlay("facet"); else popOverlay("facet");
+}
+MQ_PHONE.addEventListener("change", () => { if (S.facet && !S.filterPanel) facetStep(S.facet); });      // with the panel under it: redrawFilters
 async function openFacet(col, anchor) {
-  closeFacet(true);
-  const f = { col, anchor, back: opener(), loading: true, error: null, values: [], chosen: new Set(), q: "" };
+  const f = { col, anchor, back: opener(), step: !!(S.facet && S.facet.step), values: [], chosen: new Set(), q: "" };
+  closeFacet(true, true);                            // one that was open leaves its step to this one
   S.facet = f;
   renderFacet();
   facetLayer(f);
+  readFacet(f);
+}
+async function readFacet(f) {
+  Object.assign(f, { loading: true, error: null });
+  renderFacet();
   try {
-    f.values = await loadFacet(col);
-    f.chosen = facetChosen(col, f.values);
+    f.values = await loadFacet(f.col);
+    f.chosen = facetChosen(f.col, f.values);
   } catch (e) { f.error = e.message; }
   if (S.facet !== f) return;
   f.loading = false;
   renderFacet();
-  const first = $("#facet-pop input[type=search], #facet-pop input[type=checkbox]");
+  const first = $("#facet-pop input[type=search], #facet-pop input[type=checkbox], #facet-pop .err-box button");
   if (first) first.focus();
 }
-function closeFacet(quiet) {
+// quiet: the focus is left alone. noStep: its step of the history is gone already, or goes with the panel's.
+function closeFacet(quiet, noStep) {
   const f = S.facet;
   S.facet = null;
   if (f && f.layer) f.layer.close(false);
   const wrap = $("#facet-wrap");
-  if (wrap) wrap.remove();
+  if (wrap) { wrap.remove(); toastPlace(); }
   document.querySelectorAll(".th-filter[aria-expanded=true]").forEach((b) => b.setAttribute("aria-expanded", "false"));
   if (!quiet && f && f.anchor) {
     const again = shownAnchor(f) || f.back();
     if (again) again.focus();
   }
+  if (f && f.step && !noStep) popOverlay("facet");
 }
 // One value goes to the filter bar's select when it has one; several stay a
 // checklist; all of them is no filter at all.
@@ -336,23 +364,15 @@ function facetBody(f, done) {
   const def = LIST_COLS.find((c) => c[0] === f.col);
   const title = f.col === "abc" ? "ABC" : tr(def[1]);
   if (f.loading) return [el("p", { class: "muted fp-msg", text: tr("Loading the values…") })];
-  if (f.error) return [el("p", { class: "form-err", text: f.error })];
+  if (f.error) return [stateBox("error", f.error, { label: tr("Try again"), run: () => readFacet(f) })];
   if (!f.values.length) return [el("p", { class: "muted fp-msg", text: tr("No values under these filters.") })];
   const q = f.q.trim().toLowerCase();
   const shown = f.values.filter((x) => !q || facetLabel(f.col, x.value).toLowerCase().includes(q) || String(x.value).toLowerCase().includes(q));
   const allOn = shown.length > 0 && shown.every((x) => f.chosen.has(x.value));
-  // Redraw the checklist in place, keeping the keyboard on the same box.
-  const redraw = () => {
-    const a = document.activeElement, row = a && a.closest ? a.closest(".fp-row") : null;
-    const key = !row ? null : row.classList.contains("fp-all") ? ".fp-all input" : '.fp-row[data-value="' + CSS.escape(row.dataset.value || "") + '"] input';
-    renderFacet();
-    if (key) { const n = $("#facet-pop " + key); if (n) n.focus(); }
-  };
-  const kids = [];
+  const redraw = renderFacet, kids = [];
   if (f.values.length > 7) {
     kids.push(el("input", { type: "search", class: "fp-q", placeholder: tr("Search the values"), "aria-label": tr("Search the values"), value: f.q,
-      oninput: (e) => { f.q = e.target.value; const pos = e.target.selectionStart; redraw();
-        const n = document.querySelector(".fp-q"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) { /* ignore */ } } } }));
+      oninput: (e) => { f.q = e.target.value; redraw(); } }));
   }
   kids.push(el("label", { class: "fp-row fp-all" }, [
     el("input", { type: "checkbox", checked: allOn ? true : null, onchange: (e) => { shown.forEach((x) => (e.target.checked ? f.chosen.add(x.value) : f.chosen.delete(x.value))); redraw(); } }),
@@ -377,13 +397,18 @@ function shownAnchor(f) {
   const th = document.querySelector('.th-filter[data-facet="' + f.col + '"]');
   return th && th.offsetParent !== null ? th : null;
 }
+// Drawn again in its place: the keyboard stays on the same box or in the search, with its cursor, and the list where it was.
 function renderFacet() {
   const f = S.facet;
   if (!f) return;
   let pop = $("#facet-pop");
+  const a = pop && pop.contains(document.activeElement) ? document.activeElement : null, row = a && a.closest(".fp-row"), list = pop && pop.querySelector(".fp-list");
+  const key = !a ? null : a.classList.contains("fp-q") ? ".fp-q" : !row ? null : row.classList.contains("fp-all") ? ".fp-all input" : '.fp-row[data-value="' + CSS.escape(row.dataset.value || "") + '"] input';
+  const caret = key === ".fp-q" ? [a.selectionStart, a.selectionEnd] : null, down = list ? list.scrollTop : 0;
   if (!pop) {
     pop = el("div", { id: "facet-pop", class: "facet-pop", role: "dialog", "aria-modal": "true" });
     document.body.appendChild(el("div", { id: "facet-wrap", class: "box-wrap" }, [el("div", { class: "box-scrim" }), pop]));
+    toastPlace();                                    // the lines that stay make room for it, and it for them
   }
   const def = LIST_COLS.find((c) => c[0] === f.col);
   const title = f.col === "abc" ? "ABC" : tr(def[1]);
@@ -395,19 +420,30 @@ function renderFacet() {
   const btn = shownAnchor(f);
   if (btn) btn.setAttribute("aria-expanded", "true");
   placeUnder(pop, btn);
+  if (down && pop.querySelector(".fp-list")) pop.querySelector(".fp-list").scrollTop = down;
+  const n = key && pop.querySelector(key);
+  if (n) n.focus({ preventScroll: true });
+  if (n && caret) n.setSelectionRange(...caret);
 }
 // A small box under the button that opened it, inside the window; over it when there is more room there. On a phone the
-// styles put it at the bottom of the window, as every other box (css/forms.css).
+// styles put it at the bottom of the window, as every other box (css/forms.css). Clear of the lines that stay (freeHeight, app.js):
+// where neither side of the button has the room, it takes the window's height above them.
 function placeUnder(box, at) {
   if (!at || isPhone()) { box.removeAttribute("style"); return; }
-  const r = at.getBoundingClientRect(), w = box.offsetWidth, below = window.innerHeight - r.bottom - 16, up = below < 280 && r.top > below;
-  box.style.maxHeight = Math.max(160, up ? r.top - 16 : below) + "px";
-  box.style.left = Math.max(8, Math.min(r.left, document.documentElement.clientWidth - w - 8)) + "px";
-  box.style.top = up ? "auto" : r.bottom + 4 + "px";
-  box.style.bottom = up ? window.innerHeight - r.top + 4 + "px" : "auto";
+  const r = at.getBoundingClientRect(), w = box.offsetWidth, h = freeHeight(), below = h - r.bottom - 16, above = Math.min(r.top, h) - 16, up = below < 280 && above > below, room = up ? above : below;
+  const set = (p) => Object.assign(box.style, { left: Math.max(8, Math.min(r.left, document.documentElement.clientWidth - w - 8)) + "px", bottom: "auto", ...p });
+  if (room < 240) set({ top: "8px", maxHeight: h - 16 + "px" });
+  else if (up) set({ top: "auto", bottom: window.innerHeight - r.top + 4 + "px", maxHeight: room + "px" });
+  else set({ top: r.bottom + 4 + "px", maxHeight: room + "px" });
 }
-window.addEventListener("resize", () => { if (S.facet) renderFacet(); });
-window.addEventListener("scroll", () => { if (S.facet) placeUnder($("#facet-pop"), shownAnchor(S.facet)); }, { passive: true });
+// The window made lower by a phone's keyboard, turned or scrolled, or a line that stays: what is open is put in its place
+// again, never drawn anew, so what is typed in it stays.
+function placeBoxes() {
+  if (S.facet) placeUnder($("#facet-pop"), shownAnchor(S.facet));
+  placeFilters();
+}
+window.addEventListener("resize", placeBoxes);
+window.addEventListener("scroll", placeBoxes, { passive: true });
 
 /* -------------------------------------------------------------- my clients */
 // A login linked to a sales rep label opens on its own clients, once per

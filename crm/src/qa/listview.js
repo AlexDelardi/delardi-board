@@ -91,11 +91,13 @@ module.exports = async (run, browser) => {
       await shut(page);
       check(`panel, phone: ${how} closes it, the page is free, no step of the history is left`, await page.evaluate(() => S.ov.length === 0 && !history.state?.depth && !document.querySelector("#app [inert], body > [inert]") && document.activeElement.classList.contains("filters-toggle")), await page.evaluate(() => S.ov.join() + " " + JSON.stringify(history.state) + " " + document.activeElement.className));
     }
-    // a checklist over it: Back takes both; Reset puts all back
+    // a checklist over it is a step of its own (24 Dec 2026, B5): Back takes the one on top (more in whole 2); Reset puts all back
     await page.tap(".filters-toggle"); await page.waitForFunction(() => kitLayerOpen());
     await page.tap('#filters [data-facet-btn="segment"]'); await page.waitForSelector("#facet-pop .fp-row");
+    await page.goBack(); await page.waitForFunction(() => !S.popping && !S.facet);
+    check("panel, phone: Back with a checklist over it closes the checklist, the panel stays", !(await page.$("#facet-wrap")) && await isOpen(page));
     await page.goBack(); await shut(page);
-    check("panel, phone: Back with a checklist over it closes both", !(await page.$("#facet-wrap")) && await page.evaluate(() => !S.facet));
+    check("panel, phone: and Back again the panel", await page.evaluate(() => !S.filterPanel && S.ov.length === 0));
     await page.tap(".filters-toggle"); await page.waitForFunction(() => kitLayerOpen());
     await page.selectOption('#filters select[data-key="sort"]', "owner.desc"); await settled(page);
     const q = calls.filter((c) => c.action === "clients").pop();

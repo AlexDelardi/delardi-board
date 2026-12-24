@@ -215,8 +215,23 @@ function openFilters() {
   bar.classList.add("open");
   $(".filters-toggle").setAttribute("aria-expanded", "true");
   if (p.step) pushOverlay("filters");
+  placeFilters(true);
+  toastPlace();                                      // the lines that stay make room for it, and it for them
   p.layer = kitLayer($("#toolbar .filters-wrap"), { inside: $("#filters"), scrim: $("#toolbar .filters-scrim"), focus: "#filters select", remove: false,
     fallback: () => $(".filters-toggle"), canClose: () => { closeFilters(); return false; }, onClose: () => { if (S.filterPanel === p) closeFilters(false); } });
+}
+// From 721 px the panel hangs under its button and is as high as the window leaves room above the lines that stay (freeHeight,
+// app.js); opening goes up to where the toolbar is pinned when that is what it needs.
+function placeFilters(opening) {
+  const box = $("#filters");
+  if (!box || !S.filterPanel) return;
+  Object.assign(box.style, { position: "", top: "", right: "", maxHeight: "" });
+  if (isPhone()) return;
+  const top = () => $("#toolbar .filters-wrap").getBoundingClientRect().top, room = () => freeHeight() - top() - 8;
+  if (opening && box.offsetHeight > room()) window.scrollBy(0, Math.min(box.offsetHeight - room(), Math.max(0, $("#toolbar").getBoundingClientRect().top - $(".kit-top").getBoundingClientRect().bottom)));
+  // a low window (a phone lying down): over the toolbar, as high as it needs
+  if (room() < 240) Object.assign(box.style, { position: "fixed", top: Math.max(8, freeHeight() - 8 - box.offsetHeight) + "px", right: "24px", maxHeight: freeHeight() - 16 + "px" });
+  else box.style.maxHeight = room() + "px";
 }
 function closeFilters(refocus, fromHistory) {
   const p = S.filterPanel, bar = $("#toolbar"), btn = $(".filters-toggle");
@@ -224,7 +239,8 @@ function closeFilters(refocus, fromHistory) {
   if (bar) bar.classList.remove("open");             // out of sight first, then the focus goes back
   if (btn) btn.setAttribute("aria-expanded", "false");
   if (!p) return;
-  if (S.facet) closeFacet(true);
+  toastPlace();
+  if (S.facet) closeFacet(true, p.step || fromHistory);      // its step goes with the panel's
   if (p.layer) p.layer.close(refocus !== false);
   if (p.step && !fromHistory) popOverlay("filters");
 }
@@ -234,11 +250,8 @@ function redrawFilters() {
   const turned = !S.locked && S.filterPanel.step !== isPhone(), f = turned ? S.facet : null;
   if (f) { S.facet = null; f.layer.close(false); }
   closeFilters(false);
-  if (turned) setTimeout(() => { openFilters(); if (f && S.filterPanel) { S.facet = f; facetLayer(f); renderFacet(); } }, 0);
+  if (turned) setTimeout(() => { openFilters(); if (f && S.filterPanel) { f.step = false; S.facet = f; facetLayer(f); renderFacet(); } }, 0);
 }
-window.addEventListener("popstate", () => {
-  if (S.filterPanel && S.filterPanel.step && ((history.state && history.state.depth) || 0) <= S.ov.indexOf("filters")) closeFilters(true, true);
-});
 // Each filter in force, as a pill that can take itself off. That is the point
 // of folding the bar: the screen says what is on, not what is available.
 function renderPills() {
@@ -378,6 +391,7 @@ function renderListHost() {
   host.appendChild(panel);
   const show = $("#filters .fl-show");
   if (show) show.textContent = showLabel();
+  fitList();
   restoreHeadFocus(headFocus);
 }
 function describeFilters() {

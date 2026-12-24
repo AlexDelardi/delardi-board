@@ -8,7 +8,7 @@ Object.assign(RU, {
   "E.g. client not reachable": "Например: не дозвонились",
   "E.g. test entry, not a client": "Например: тестовая запись",
   "Overview": "Обзор",
-  "Clean-up": "Проверка",
+  "Added": "Добавлено",
   "History": "История",
   "Card sections": "Разделы карточки",
   "At a glance": "Коротко",
@@ -49,6 +49,8 @@ async function openCard(id, how) {
     await dropTyping();
     if (S.locked || id === S.cardId) return;
   }
+  const wait = closeOverList(how);
+  if (wait) { await wait; if (S.locked) return; }
   const wasOpen = !!S.cardId;
   if (!wasOpen) { S.lastFocus = document.activeElement; S.listY = window.scrollY; }
   if (!S.cardTab) S.cardTab = defaultCardTab();
@@ -797,7 +799,7 @@ function renderDrawer() {
   formLineOff(); toastPlace();
   placeError(d);
   if (sheet) { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector("input:not([type=radio]):not([disabled]), textarea, select, input[type=radio]") || sheet.querySelector(".close"); if (f) f.focus(); } }
-  else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest(".kit-head, #facet-wrap"))) {
+  else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest(".kit-head, #kit-menu"))) {
     // a form just closed: the button that opened it; a page just opened, or no such button any more: the title
     const h = (shut && shut.back && shut.back()) || (held && held()) || $("#drawer-title");
     if (h) h.focus({ preventScroll: true });

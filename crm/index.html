@@ -394,7 +394,7 @@ table.mini th.num { white-space: normal; }
 .fl-head { padding: 4px 4px 4px 20px; border-bottom: 1px solid var(--mist); }
 :is(.fl-head, .fp-head) .h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 :is(.fl-head, .fp-head) .close { flex: none; width: var(--tap); padding: 0; font-size: 24px; line-height: 1; text-decoration: none; }
-.fl-body { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; padding: 16px 20px; }
+.fl-body { overflow-y: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; padding: 16px 20px; }
 .fl-body :is(select, .facet-btn) { width: 100%; }
 .fl-body .field:has(> [data-key="sort"]) { grid-column: span 2; }
 .fl-foot { display: flex; flex: none; align-items: center; gap: 12px; padding: 4px; border-top: 1px solid var(--mist); }
@@ -402,8 +402,7 @@ table.mini th.num { white-space: normal; }
 .facet-btn { justify-content: space-between; gap: 8px; padding: 0 12px 0 16px; font-weight: 400; border-color: var(--slate); }
 .facet-btn .fb-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .toolbar :is(.seg-field, .life-field, .abc-field, .owner-field) { display: none; }
-@media (max-width: 1279px) { .toolbar :is(.seg-field, .life-field) { display: flex; } }
-@media (max-width: 1023px) { .toolbar :is(.abc-field, .owner-field) { display: flex; } }
+.gone-segment .toolbar .seg-field, .gone-lifecycle .toolbar .life-field, .gone-abc .toolbar .abc-field, .gone-owner .toolbar .owner-field { display: flex; }
 
 .recent-scrim { position: fixed; inset: 0; z-index: 59; }
 .recent-drop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; width: 420px; max-width: 100%; max-height: min(460px, 60vh); overflow-y: auto; background: var(--white); border: 1px solid var(--sky); border-top: 3px solid var(--navy); }
@@ -421,7 +420,7 @@ table.mini th.num { white-space: normal; }
 .listbar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 4px 0 6px; color: var(--slate); font-size: 13px; line-height: 1.45; }
 .listbar b { color: var(--navy-deep); }
 
-.list-frame { padding: 0; overflow: clip; }
+.list-frame { padding: 0; }
 #list-host:focus { outline: none; }
 .loading-list { opacity: .45; transition: opacity .12s; }
 .list-frame :is(.empty, .err-box, .loading) { padding: 40px 20px; }
@@ -468,8 +467,14 @@ table.clients .fo { display: none; }
 }
 @media (min-width: 1280px) and (max-width: 1439px) { table.clients th:not(.sorted) .arr { display: none; } }
 @media (min-width: 1440px) { table.clients thead .col-spend { min-width: 148px; } }
-@media (min-width: 721px) and (max-width: 1279px) { table.clients thead .col-ref { width: 34%; } table.clients :is(.col-seg, .col-life) { display: none; } table.clients :is(.fo-seg, .fo-life) { display: inline; } }
-@media (min-width: 721px) and (max-width: 1023px) { table.clients thead .col-ref { width: 52%; } table.clients :is(.col-abc, .col-owner, .col-contact) { display: none; } table.clients :is(.fo-abc, .fo-owner, .fo-contact) { display: inline; } }
+@media (min-width: 721px) {
+  .gone-segment table.clients thead .col-ref { width: 34%; }
+  .gone-owner table.clients thead .col-ref { width: 52%; }
+  .gone-segment table.clients .col-seg, .gone-lifecycle table.clients .col-life, .gone-contact table.clients .col-contact, .gone-abc table.clients .col-abc,
+  .gone-owner table.clients .col-owner, .gone-status table.clients .col-review, .gone-last table.clients .col-last { display: none; }
+  .gone-segment table.clients .fo-seg, .gone-lifecycle table.clients .fo-life, .gone-contact table.clients .fo-contact, .gone-abc table.clients .fo-abc,
+  .gone-owner table.clients .fo-owner, .gone-status table.clients .fo-status, .gone-last table.clients .fo-last { display: inline; }
+}
 
 @media (min-width: 721px) and (max-width: 899px) { .toolbar > .btn, .toolbar .add-field .btn { padding: 0 10px; } .filters-toggle .lic { display: none; } }
 
@@ -479,32 +484,29 @@ table.clients .fo { display: none; }
   .toolbar :is(.filters-toggle, .add-field, .add-field .btn) { flex: 1 1 auto; }
   .toolbar.open .filters-wrap { position: fixed; inset: 0; z-index: 100; }
   .filters-scrim { background: rgba(0, 26, 74, .4); }
-  .filters { top: auto; right: 0; bottom: var(--kb, 0px); left: 0; width: auto; max-width: none; max-height: 85%; border-width: 3px 0 0; }
+  .filters { --foot: max(var(--kb, 0px), var(--stay, 0px)); top: auto; right: 0; bottom: var(--foot); left: 0; width: auto; max-width: none; max-height: min(85%, calc(100% - 56px - var(--foot))); border-width: 3px 0 0; }
   .fl-head { padding-left: 16px; }
-  .fl-body { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; padding: 12px 16px; overflow-y: auto; overscroll-behavior: contain; }
-  .fl-body { gap: 12px; }
+  .fl-body { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; min-height: 0; padding: 12px 16px; overscroll-behavior: contain; }
   .fl-body .field:has(> [data-key="owner"]) { grid-column: span 2; }
   .fl-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
   .fl-show { display: inline-flex; flex: 1; }
   .recent-drop { width: 100%; }
   table.clients thead { display: none; }
   table.clients, table.clients tbody { display: block; }
-  table.clients tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; height: auto; padding: 10px 12px; border-bottom: 1px solid var(--mist); }
+  table.clients tbody tr { display: flex; flex-wrap: wrap; gap: 2px 12px; height: auto; padding: 10px 12px; border-bottom: 1px solid var(--mist); }
   table.clients tbody tr:last-child { border-bottom: 0; }
   table.clients .col-ref { display: contents; }
-  table.clients .ref { grid-column: 1 / -1; }
+  table.clients .nm { flex: 1 1 auto; max-width: 100%; }
+  table.clients .ref { flex: 1 0 100%; min-width: 0; order: 1; }
   table.clients .fo { display: inline; }
   table.clients td { display: none; padding: 0; border: 0; }
-  table.clients td.col-spend { display: block; grid-column: 2; grid-row: 1; line-height: 22px; }
+  table.clients td.col-spend { display: block; margin-left: auto; line-height: 22px; }
 }
-
 @media (max-width: 389px) {
   .toolbar .add-field { min-width: 0; }
   .toolbar .add-field .btn { padding: 0 10px; }
   .fl-body { grid-template-columns: minmax(0, 1fr); }
   .fl-body .field:has(> :is([data-key="owner"], [data-key="sort"])) { grid-column: auto; }
-  table.clients .nm { grid-column: 1 / -1; }
-  table.clients td.col-spend { grid-column: 1 / -1; grid-row: 3; }
 }
 
 #facet-pop { gap: 0; padding: 0; overflow: hidden; }
@@ -844,9 +846,9 @@ q { color: var(--navy-deep); font-style: italic; }
 #drawer .sheet.full form.editor > .form-actions { margin-top: auto; }
 .sheet-on #toast-stay { bottom: calc(var(--kb, 0px) + env(safe-area-inset-bottom, 0px)); max-height: 84px; }
 
-.addwrap { position: fixed; inset: 0; z-index: 105; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.addwrap { position: fixed; inset: 0 0 var(--stay, 0px); z-index: 105; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .add-scrim { position: fixed; inset: 0; background: rgba(0, 26, 74, .4); }
-.addbox { position: relative; width: min(560px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; background: var(--white); border: 1px solid var(--mist); border-top: 3px solid var(--navy); }
+.addbox { position: relative; width: min(560px, 100%); max-height: 100%; overflow-y: auto; background: var(--white); border: 1px solid var(--mist); border-top: 3px solid var(--navy); }
 .addbox .sheet-head { position: sticky; top: 0; z-index: 1; padding-left: 24px; background: var(--white); }
 .addbox .editor { margin: 0; padding: 16px 24px 24px; background: none; border: 0; }
 .add-dup { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; background: var(--card); border: 1px solid var(--mist); color: var(--navy); font-size: 13px; }
@@ -859,12 +861,13 @@ q { color: var(--navy-deep); font-style: italic; }
 .facet-pop { position: absolute; display: flex; flex-direction: column; gap: 4px; width: 320px; max-width: calc(100% - 16px); max-height: 480px; padding: 12px; overflow-y: auto; background: var(--white); border: 1px solid var(--sky); border-top: 3px solid var(--navy); }
 .facet-pop:focus { outline: none; }
 .facet-pop > .fp-q { flex: none; }
+body:has(> .addwrap, > .box-wrap, .toolbar.open) #toast-stay { max-height: 84px; }
 @media (max-width: 720px) {
   .box-scrim { background: rgba(0, 26, 74, .4); }
-  .facet-pop { left: 0; right: 0; bottom: var(--kb, 0px); width: auto; max-width: none; max-height: 80%; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-width: 3px 0 0; }
-  body:has(> .addwrap) #toast-stay { bottom: calc(var(--kb, 0px) + env(safe-area-inset-bottom, 0px)); max-height: 84px; }
-  .addwrap { align-items: flex-end; padding: 0; bottom: var(--stay, 0px); }
-  .addbox { width: 100%; height: 100%; max-height: 100vh; border-width: 3px 0 0; }
+  .facet-pop { --foot: max(var(--kb, 0px), var(--stay, 0px)); left: 0; right: 0; bottom: var(--foot); width: auto; max-width: none; max-height: min(80%, calc(100% - 56px - var(--foot))); padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-width: 3px 0 0; }
+  body:has(> .addwrap, > .box-wrap, .toolbar.open) #toast-stay { bottom: calc(var(--kb, 0px) + env(safe-area-inset-bottom, 0px)); }
+  .addwrap { align-items: flex-end; padding: 0; }
+  .addbox { width: 100%; height: 100%; border-width: 3px 0 0; }
   .expbox { height: auto; }
   .addbox .sheet-head { padding-left: 16px; }
   .addbox .editor { padding: 12px 16px 16px; }
@@ -1454,7 +1457,9 @@ function toastPlace() {
   $("#toast").style.bottom = host ? Math.round(window.innerHeight - top + 8) + "px" : "";
   set("--stay", host ? window.innerHeight - top + 8 : 0);
   if (host) clearOfStay();
+  placeBoxes();
 }
+const freeHeight = () => { const host = $("#toast-stay"); return host ? host.getBoundingClientRect().top - 8 : window.innerHeight; };
 function clearOfStay() {
   const host = $("#toast-stay"), a = document.activeElement;
   if (!host || !a || !a.closest || !a.closest("#drawer form.editor") || a.closest(".sheet")) return;
@@ -1533,6 +1538,7 @@ function renderHeader() {
 }
 
 function syncSticky() {
+  fitList();
   const root = document.documentElement, set = (name, px) => root.style.setProperty(name, Math.round(px) + "px");
   const high = (n) => (n ? n.getBoundingClientRect().height : 0), bar = $("#toolbar"), tabs = S.cardId && $("#drawer .card-tabs");
   set("--bar-h", bar && !isPhone() ? high(bar) : 0);
@@ -3844,8 +3850,20 @@ function openFilters() {
   bar.classList.add("open");
   $(".filters-toggle").setAttribute("aria-expanded", "true");
   if (p.step) pushOverlay("filters");
+  placeFilters(true);
+  toastPlace();
   p.layer = kitLayer($("#toolbar .filters-wrap"), { inside: $("#filters"), scrim: $("#toolbar .filters-scrim"), focus: "#filters select", remove: false,
     fallback: () => $(".filters-toggle"), canClose: () => { closeFilters(); return false; }, onClose: () => { if (S.filterPanel === p) closeFilters(false); } });
+}
+function placeFilters(opening) {
+  const box = $("#filters");
+  if (!box || !S.filterPanel) return;
+  Object.assign(box.style, { position: "", top: "", right: "", maxHeight: "" });
+  if (isPhone()) return;
+  const top = () => $("#toolbar .filters-wrap").getBoundingClientRect().top, room = () => freeHeight() - top() - 8;
+  if (opening && box.offsetHeight > room()) window.scrollBy(0, Math.min(box.offsetHeight - room(), Math.max(0, $("#toolbar").getBoundingClientRect().top - $(".kit-top").getBoundingClientRect().bottom)));
+  if (room() < 240) Object.assign(box.style, { position: "fixed", top: Math.max(8, freeHeight() - 8 - box.offsetHeight) + "px", right: "24px", maxHeight: freeHeight() - 16 + "px" });
+  else box.style.maxHeight = room() + "px";
 }
 function closeFilters(refocus, fromHistory) {
   const p = S.filterPanel, bar = $("#toolbar"), btn = $(".filters-toggle");
@@ -3853,7 +3871,8 @@ function closeFilters(refocus, fromHistory) {
   if (bar) bar.classList.remove("open");
   if (btn) btn.setAttribute("aria-expanded", "false");
   if (!p) return;
-  if (S.facet) closeFacet(true);
+  toastPlace();
+  if (S.facet) closeFacet(true, p.step || fromHistory);
   if (p.layer) p.layer.close(refocus !== false);
   if (p.step && !fromHistory) popOverlay("filters");
 }
@@ -3861,11 +3880,8 @@ function redrawFilters() {
   const turned = !S.locked && S.filterPanel.step !== isPhone(), f = turned ? S.facet : null;
   if (f) { S.facet = null; f.layer.close(false); }
   closeFilters(false);
-  if (turned) setTimeout(() => { openFilters(); if (f && S.filterPanel) { S.facet = f; facetLayer(f); renderFacet(); } }, 0);
+  if (turned) setTimeout(() => { openFilters(); if (f && S.filterPanel) { f.step = false; S.facet = f; facetLayer(f); renderFacet(); } }, 0);
 }
-window.addEventListener("popstate", () => {
-  if (S.filterPanel && S.filterPanel.step && ((history.state && history.state.depth) || 0) <= S.ov.indexOf("filters")) closeFilters(true, true);
-});
 function renderPills() {
   const host = $("#fpills");
   if (!host) return;
@@ -3996,6 +4012,7 @@ function renderListHost() {
   host.appendChild(panel);
   const show = $("#filters .fl-show");
   if (show) show.textContent = showLabel();
+  fitList();
   restoreHeadFocus(headFocus);
 }
 function describeFilters() {
@@ -4016,7 +4033,7 @@ Object.assign(RU, {
   "E.g. client not reachable": "Например: не дозвонились",
   "E.g. test entry, not a client": "Например: тестовая запись",
   "Overview": "Обзор",
-  "Clean-up": "Проверка",
+  "Added": "Добавлено",
   "History": "История",
   "Card sections": "Разделы карточки",
   "At a glance": "Коротко",
@@ -4047,6 +4064,8 @@ async function openCard(id, how) {
     await dropTyping();
     if (S.locked || id === S.cardId) return;
   }
+  const wait = closeOverList(how);
+  if (wait) { await wait; if (S.locked) return; }
   const wasOpen = !!S.cardId;
   if (!wasOpen) { S.lastFocus = document.activeElement; S.listY = window.scrollY; }
   if (!S.cardTab) S.cardTab = defaultCardTab();
@@ -4740,7 +4759,7 @@ function renderDrawer() {
   formLineOff(); toastPlace();
   placeError(d);
   if (sheet) { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector("input:not([type=radio]):not([disabled]), textarea, select, input[type=radio]") || sheet.querySelector(".close"); if (f) f.focus(); } }
-  else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest(".kit-head, #facet-wrap"))) {
+  else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest(".kit-head, #kit-menu"))) {
     const h = (shut && shut.back && shut.back()) || (held && held()) || $("#drawer-title");
     if (h) h.focus({ preventScroll: true });
   }
@@ -5695,6 +5714,7 @@ function syncFromHistory() {
   if (S.ov.length > depth) S.ov.length = depth;
   if (closing.includes("add") && S.add) closeAddClient(true);
   if (closing.includes("export") && S.exp) closeExport(true);
+  if (closing.includes("filters")) closeFilters(true, true); else if (closing.includes("facet")) closeFacet(false, true);
   if (closing.includes("edit") && S.edit) { S.edit = null; S.formError = null; if (S.cardId) renderDrawer(); }
   if (S.afterPop) { const f = S.afterPop; S.afterPop = null; f(); if (S.popping) return; }
   const m = /^#((?:DLD|PRS)-\d{3,4})$/.exec(location.hash);
@@ -5887,6 +5907,30 @@ function recentClose(refocus) {
   if (l) l.close(refocus !== false);
   document.querySelectorAll(".recent-drop, .recent-scrim").forEach((n) => n.remove());
   setTimeout(() => { S.recentShut = false; }, 0);
+}
+function searchHeld() {
+  const n = $("#toolbar input[type=search]"), open = !!S.searchOpen;
+  const held = n && (open || n === document.activeElement) ? { open, text: n.value, s: n.selectionStart, e: n.selectionEnd } : null;
+  recentClose(false);
+  return held;
+}
+function searchBack(held) {
+  const n = held && !S.locked && $("#toolbar input[type=search]");
+  if (!n || (!held.open && kitLayerOpen())) return;
+  n.value = held.text;
+  n.focus({ preventScroll: true });
+  n.setSelectionRange(held.s, held.e);
+  S.recentShut = false;
+  if (held.open) recentOpen();
+}
+function closeOverList(how) {
+  recentClose(false);
+  closeFacet(true, true);
+  closeFilters(false, true);
+  const i = S.ov.findIndex((x) => x === "filters" || x === "facet");
+  if (i < 0) return null;
+  if (how === "none") { S.ov.length = i; return null; }
+  return new Promise((done) => popOverlay(S.ov[i], done));
 }
 function renderRecentDrop() {
   const field = document.querySelector(".toolbar .field.search");
@@ -6194,7 +6238,7 @@ Object.assign(RU, {
   "Linked by the phone number.": "Связан по номеру телефона.",
   "Created from this chat.": "Создан из этого чата.",
   "Confirmed by {by}, {d}.": "Подтвердил(а) {by}, {d}.",
-  "A Telegram chat may belong to this client. See Clean-up.": "Возможно, этому клиенту принадлежит чат в Telegram. См. «Проверка».",
+  "A Telegram chat may belong to this client: see Details.": "Возможно, этому клиенту принадлежит чат в Telegram: см. «Данные клиента».",
   "Cold lead": "Холодный лид",
   "Warm lead": "Тёплый лид",
   "Hot lead": "Горячий лид",
@@ -6304,8 +6348,8 @@ function sectionTelegram(data) {
   if (!ch) {
     if (t.suggested.length && !recordClosed(c)) {
       return el("section", { class: "part" }, [el("h4", { class: "ov-sub", text: tr("Telegram") }),
-        el("p", { class: "note" }, [tr("A Telegram chat may belong to this client. See Clean-up.") + " ",
-          el("button", { type: "button", class: "linkish", onclick: () => setCardTab("cleanup"), text: tr("Clean-up") })])]);
+        el("p", { class: "note" }, [tr("A Telegram chat may belong to this client: see Details.") + " ",
+          el("button", { type: "button", class: "linkish", onclick: () => setCardTab("cleanup"), text: tr("Details") })])]);
     }
     return null;
   }
@@ -7314,8 +7358,8 @@ function telegramRows(data) {
     row.title = tr("{c} from the client · {b} from the boutique", { c: n(ch.messages_from_client), b: n(ch.messages_from_boutique) }) + " · " + tr("summary of {d}", { d: fmtDate(ch.as_of) });
     out.push(row);
   } else if (t.suggested.length && !recordClosed(c)) {
-    out.push(ovRow(tr("Telegram"), [tr("A Telegram chat may belong to this client. See Clean-up.") + " ",
-      el("button", { type: "button", class: "linkish", onclick: () => setCardTab("cleanup"), text: tr("Clean-up") })], "tg-brief wide"));
+    out.push(ovRow(tr("Telegram"), [tr("A Telegram chat may belong to this client: see Details.") + " ",
+      el("button", { type: "button", class: "linkish", onclick: () => setCardTab("cleanup"), text: tr("Details") })], "tg-brief wide"));
   }
   if (open.length) out.push(ovRow(tr("Missed requests"), [tr("{n} open", { n: open.length }) + " ",
     el("button", { type: "button", class: "linkish", onclick: () => setCardTab("purchases"), text: tr("Show") })], "tg-missed"));
@@ -7429,15 +7473,26 @@ function sortBy(col) {
   const dir = now.col === col ? (now.dir === "asc" ? "desc" : "asc") : (def ? def[3] : "desc");
   setFilter({ sort: sortKeyFor(col, dir) });
 }
-const FOLDS = [["name", 720], ["status", 720], ["abc", 1023], ["owner", 1023], ["segment", 1279], ["lifecycle", 1279]].map(([col, w]) => [col, window.matchMedia("(max-width: " + w + "px)")]);
-for (const [, mq] of FOLDS) mq.addEventListener("change", () => refreshSelects());
+const FOLDS = [["segment", 1280], ["lifecycle", 1280], ["contact", 1024], ["abc", 1024], ["owner", 1024], ["status", 721], ["last", 721]];
+S.gone = new Set();
+function fitList() {
+  const root = document.documentElement, w = window.innerWidth, was = [...S.gone].join();
+  const go = (cols) => { S.gone = new Set(cols); for (const [c] of FOLDS) root.classList.toggle("gone-" + c, S.gone.has(c)); };
+  go(FOLDS.filter(([, from]) => w < from).map(([c]) => c));
+  const table = $("#list-host table.clients"), box = table && table.parentElement;
+  const tight = () => table.offsetWidth > box.clientWidth || table.tHead.rows[0].cells[0].offsetWidth < 200;
+  if (table && !isPhone() && box.clientWidth) for (const [c] of FOLDS) if (!S.gone.has(c) && tight()) go([...S.gone, c]);
+  if ([...S.gone].join() !== was) refreshSelects();
+}
+window.addEventListener("resize", fitList);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitList);
 function sortOptions() {
   const list = SORTS.map(([v, t]) => [v, tr(t)]);
   const by = (col, dir) => {
     const def = LIST_COLS.find((c) => c[0] === col), key = sortKeyFor(col, dir);
     if (!list.some((o) => o[0] === key)) list.push([key, tr("By {col}, {dir}", { col: def ? tr(def[1]) : col, dir: tr(dir === "asc" ? "ascending" : "descending") })]);
   };
-  for (const [col, mq] of FOLDS) if (mq.matches) { by(col, "asc"); by(col, "desc"); }
+  for (const col of [isPhone() ? "name" : null, "status", "abc", "owner", "segment", "lifecycle"]) if (col === "name" || S.gone.has(col)) { by(col, "asc"); by(col, "desc"); }
   const { col, dir } = sortState();
   by(col, dir);
   return list;
@@ -7611,34 +7666,47 @@ function toggleFacet(col, anchor) {
 function facetLayer(f) {
   f.layer = kitLayer($("#facet-wrap"), { inside: $("#facet-pop"), scrim: $("#facet-wrap .box-scrim"), remove: false, fallback: () => shownAnchor(f) || f.back(),
     canClose: () => { closeFacet(); return false; }, onClose: () => { if (S.facet === f) closeFacet(true); } });
+  facetStep(f);
 }
+function facetStep(f) {
+  if (!!f.step === isPhone()) return;
+  f.step = isPhone();
+  if (f.step) pushOverlay("facet"); else popOverlay("facet");
+}
+MQ_PHONE.addEventListener("change", () => { if (S.facet && !S.filterPanel) facetStep(S.facet); });
 async function openFacet(col, anchor) {
-  closeFacet(true);
-  const f = { col, anchor, back: opener(), loading: true, error: null, values: [], chosen: new Set(), q: "" };
+  const f = { col, anchor, back: opener(), step: !!(S.facet && S.facet.step), values: [], chosen: new Set(), q: "" };
+  closeFacet(true, true);
   S.facet = f;
   renderFacet();
   facetLayer(f);
+  readFacet(f);
+}
+async function readFacet(f) {
+  Object.assign(f, { loading: true, error: null });
+  renderFacet();
   try {
-    f.values = await loadFacet(col);
-    f.chosen = facetChosen(col, f.values);
+    f.values = await loadFacet(f.col);
+    f.chosen = facetChosen(f.col, f.values);
   } catch (e) { f.error = e.message; }
   if (S.facet !== f) return;
   f.loading = false;
   renderFacet();
-  const first = $("#facet-pop input[type=search], #facet-pop input[type=checkbox]");
+  const first = $("#facet-pop input[type=search], #facet-pop input[type=checkbox], #facet-pop .err-box button");
   if (first) first.focus();
 }
-function closeFacet(quiet) {
+function closeFacet(quiet, noStep) {
   const f = S.facet;
   S.facet = null;
   if (f && f.layer) f.layer.close(false);
   const wrap = $("#facet-wrap");
-  if (wrap) wrap.remove();
+  if (wrap) { wrap.remove(); toastPlace(); }
   document.querySelectorAll(".th-filter[aria-expanded=true]").forEach((b) => b.setAttribute("aria-expanded", "false"));
   if (!quiet && f && f.anchor) {
     const again = shownAnchor(f) || f.back();
     if (again) again.focus();
   }
+  if (f && f.step && !noStep) popOverlay("facet");
 }
 function applyFacet(col, chosen, all) {
   const vals = [...chosen];
@@ -7660,22 +7728,15 @@ function facetBody(f, done) {
   const def = LIST_COLS.find((c) => c[0] === f.col);
   const title = f.col === "abc" ? "ABC" : tr(def[1]);
   if (f.loading) return [el("p", { class: "muted fp-msg", text: tr("Loading the values…") })];
-  if (f.error) return [el("p", { class: "form-err", text: f.error })];
+  if (f.error) return [stateBox("error", f.error, { label: tr("Try again"), run: () => readFacet(f) })];
   if (!f.values.length) return [el("p", { class: "muted fp-msg", text: tr("No values under these filters.") })];
   const q = f.q.trim().toLowerCase();
   const shown = f.values.filter((x) => !q || facetLabel(f.col, x.value).toLowerCase().includes(q) || String(x.value).toLowerCase().includes(q));
   const allOn = shown.length > 0 && shown.every((x) => f.chosen.has(x.value));
-  const redraw = () => {
-    const a = document.activeElement, row = a && a.closest ? a.closest(".fp-row") : null;
-    const key = !row ? null : row.classList.contains("fp-all") ? ".fp-all input" : '.fp-row[data-value="' + CSS.escape(row.dataset.value || "") + '"] input';
-    renderFacet();
-    if (key) { const n = $("#facet-pop " + key); if (n) n.focus(); }
-  };
-  const kids = [];
+  const redraw = renderFacet, kids = [];
   if (f.values.length > 7) {
     kids.push(el("input", { type: "search", class: "fp-q", placeholder: tr("Search the values"), "aria-label": tr("Search the values"), value: f.q,
-      oninput: (e) => { f.q = e.target.value; const pos = e.target.selectionStart; redraw();
-        const n = document.querySelector(".fp-q"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) { } } } }));
+      oninput: (e) => { f.q = e.target.value; redraw(); } }));
   }
   kids.push(el("label", { class: "fp-row fp-all" }, [
     el("input", { type: "checkbox", checked: allOn ? true : null, onchange: (e) => { shown.forEach((x) => (e.target.checked ? f.chosen.add(x.value) : f.chosen.delete(x.value))); redraw(); } }),
@@ -7703,9 +7764,13 @@ function renderFacet() {
   const f = S.facet;
   if (!f) return;
   let pop = $("#facet-pop");
+  const a = pop && pop.contains(document.activeElement) ? document.activeElement : null, row = a && a.closest(".fp-row"), list = pop && pop.querySelector(".fp-list");
+  const key = !a ? null : a.classList.contains("fp-q") ? ".fp-q" : !row ? null : row.classList.contains("fp-all") ? ".fp-all input" : '.fp-row[data-value="' + CSS.escape(row.dataset.value || "") + '"] input';
+  const caret = key === ".fp-q" ? [a.selectionStart, a.selectionEnd] : null, down = list ? list.scrollTop : 0;
   if (!pop) {
     pop = el("div", { id: "facet-pop", class: "facet-pop", role: "dialog", "aria-modal": "true" });
     document.body.appendChild(el("div", { id: "facet-wrap", class: "box-wrap" }, [el("div", { class: "box-scrim" }), pop]));
+    toastPlace();
   }
   const def = LIST_COLS.find((c) => c[0] === f.col);
   const title = f.col === "abc" ? "ABC" : tr(def[1]);
@@ -7717,17 +7782,25 @@ function renderFacet() {
   const btn = shownAnchor(f);
   if (btn) btn.setAttribute("aria-expanded", "true");
   placeUnder(pop, btn);
+  if (down && pop.querySelector(".fp-list")) pop.querySelector(".fp-list").scrollTop = down;
+  const n = key && pop.querySelector(key);
+  if (n) n.focus({ preventScroll: true });
+  if (n && caret) n.setSelectionRange(...caret);
 }
 function placeUnder(box, at) {
   if (!at || isPhone()) { box.removeAttribute("style"); return; }
-  const r = at.getBoundingClientRect(), w = box.offsetWidth, below = window.innerHeight - r.bottom - 16, up = below < 280 && r.top > below;
-  box.style.maxHeight = Math.max(160, up ? r.top - 16 : below) + "px";
-  box.style.left = Math.max(8, Math.min(r.left, document.documentElement.clientWidth - w - 8)) + "px";
-  box.style.top = up ? "auto" : r.bottom + 4 + "px";
-  box.style.bottom = up ? window.innerHeight - r.top + 4 + "px" : "auto";
+  const r = at.getBoundingClientRect(), w = box.offsetWidth, h = freeHeight(), below = h - r.bottom - 16, above = Math.min(r.top, h) - 16, up = below < 280 && above > below, room = up ? above : below;
+  const set = (p) => Object.assign(box.style, { left: Math.max(8, Math.min(r.left, document.documentElement.clientWidth - w - 8)) + "px", bottom: "auto", ...p });
+  if (room < 240) set({ top: "8px", maxHeight: h - 16 + "px" });
+  else if (up) set({ top: "auto", bottom: window.innerHeight - r.top + 4 + "px", maxHeight: room + "px" });
+  else set({ top: r.bottom + 4 + "px", maxHeight: room + "px" });
 }
-window.addEventListener("resize", () => { if (S.facet) renderFacet(); });
-window.addEventListener("scroll", () => { if (S.facet) placeUnder($("#facet-pop"), shownAnchor(S.facet)); }, { passive: true });
+function placeBoxes() {
+  if (S.facet) placeUnder($("#facet-pop"), shownAnchor(S.facet));
+  placeFilters();
+}
+window.addEventListener("resize", placeBoxes);
+window.addEventListener("scroll", placeBoxes, { passive: true });
 
 function myClientsDefault() {
   const rep = S.ref && S.ref.my_rep;
@@ -7766,6 +7839,7 @@ Object.assign(RU, {
   "Write at least two letters of the name.": "Напишите имя: не меньше двух букв.",
   "Give the date of birth as YYYY-MM-DD.": "Дата рождения — в формате ГГГГ-ММ-ДД.",
   "Already on file": "Уже есть в базе",
+  "Checking…": "Проверяем…",
   "Open {id}": "Открыть {id}",
   "This is a different person — add anyway": "Это другой человек — всё равно добавить",
   "Client added. Fill in the rest on the card.": "Клиент добавлен. Остальное — в карточке.",
@@ -8319,7 +8393,7 @@ function closeExport(fromHistory, then) {
   const host = $("#expwrap");
   if (host) host.hidden = true;
   if (layer) layer.close(!S.locked);
-  if (host) host.remove();
+  if (host) { host.remove(); toastPlace(); }
   if (!fromHistory) popOverlay("export", then); else if (then) then();
 }
 function exportFilename(meta) {
@@ -8378,6 +8452,7 @@ function renderExport() {
   if (!host) {
     host = el("div", { id: "expwrap", class: "addwrap" }, [el("div", { class: "add-scrim" })]);
     document.body.appendChild(host);
+    toastPlace();
   }
   const e = S.exp;
   const old = host.querySelector(".expbox"), inBox = !!old && old.contains(document.activeElement);
@@ -8422,7 +8497,7 @@ function exportButton(compact) {
 function renderAll() {
   if (S.add) renderAddClient();
   if (S.exp) renderExport();
-  const app = $("#app");
+  const app = $("#app"), search = searchHeld();
   document.documentElement.lang = LANG;
   document.title = "Delardi " + toolName(true);
   app.innerHTML = "";
@@ -8445,6 +8520,7 @@ function renderAll() {
     renderPills();
     renderQuick();
     renderListHost();
+    searchBack(search);
   }
   syncCardPage();
   renderGate();

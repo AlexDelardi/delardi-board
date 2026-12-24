@@ -311,8 +311,8 @@ function telegramRows(data) {
     row.title = tr("{c} from the client · {b} from the boutique", { c: n(ch.messages_from_client), b: n(ch.messages_from_boutique) }) + " · " + tr("summary of {d}", { d: fmtDate(ch.as_of) });
     out.push(row);
   } else if (t.suggested.length && !recordClosed(c)) {
-    out.push(ovRow(tr("Telegram"), [tr("A Telegram chat may belong to this client. See Clean-up.") + " ",
-      el("button", { type: "button", class: "linkish", onclick: () => setCardTab("cleanup"), text: tr("Clean-up") })], "tg-brief wide"));
+    out.push(ovRow(tr("Telegram"), [tr("A Telegram chat may belong to this client: see Details.") + " ",
+      el("button", { type: "button", class: "linkish", onclick: () => setCardTab("cleanup"), text: tr("Details") })], "tg-brief wide"));
   }
   if (open.length) out.push(ovRow(tr("Missed requests"), [tr("{n} open", { n: open.length }) + " ",
     el("button", { type: "button", class: "linkish", onclick: () => setCardTab("purchases"), text: tr("Show") })], "tg-missed"));

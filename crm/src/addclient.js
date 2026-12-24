@@ -40,6 +40,7 @@ Object.assign(RU, {
   "Write at least two letters of the name.": "Напишите имя: не меньше двух букв.",
   "Give the date of birth as YYYY-MM-DD.": "Дата рождения — в формате ГГГГ-ММ-ДД.",
   "Already on file": "Уже есть в базе",
+  "Checking…": "Проверяем…",
   "Open {id}": "Открыть {id}",
   "This is a different person — add anyway": "Это другой человек — всё равно добавить",
   "Client added. Fill in the rest on the card.": "Клиент добавлен. Остальное — в карточке.",

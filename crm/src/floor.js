@@ -80,6 +80,8 @@ function syncFromHistory() {
   if (S.ov.length > depth) S.ov.length = depth;
   if (closing.includes("add") && S.add) closeAddClient(true);
   if (closing.includes("export") && S.exp) closeExport(true);
+  // a phone's panel of filters and a checklist: the one on top alone, when the step was its own
+  if (closing.includes("filters")) closeFilters(true, true); else if (closing.includes("facet")) closeFacet(false, true);
   if (closing.includes("edit") && S.edit) { S.edit = null; S.formError = null; if (S.cardId) renderDrawer(); }
   // A close the page asked for may have more to do once history has moved
   // (switch view, rename the card's address after a merge) — before the

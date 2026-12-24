@@ -94,7 +94,7 @@ function closeExport(fromHistory, then) {
   const host = $("#expwrap");
   if (host) host.hidden = true;                      // first out of sight, then the focus goes back
   if (layer) layer.close(!S.locked);
-  if (host) host.remove();
+  if (host) { host.remove(); toastPlace(); }
   if (!fromHistory) popOverlay("export", then); else if (then) then();
 }
 // What the file is called. "Delardi_clients_cannot-lose_2026-10-15.xlsx"
@@ -156,6 +156,7 @@ function renderExport() {
   if (!host) {
     host = el("div", { id: "expwrap", class: "addwrap" }, [el("div", { class: "add-scrim" })]);
     document.body.appendChild(host);
+    toastPlace();                                    // the lines that stay make room for it, and it for them
   }
   const e = S.exp;
   const old = host.querySelector(".expbox"), inBox = !!old && old.contains(document.activeElement);

@@ -35,7 +35,7 @@
 .fl-head { padding: 4px 4px 4px 20px; border-bottom: 1px solid var(--mist); }
 :is(.fl-head, .fp-head) .h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 :is(.fl-head, .fp-head) .close { flex: none; width: var(--tap); padding: 0; font-size: 24px; line-height: 1; text-decoration: none; }
-.fl-body { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; padding: 16px 20px; }
+.fl-body { overflow-y: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; padding: 16px 20px; }
 .fl-body :is(select, .facet-btn) { width: 100%; }
 .fl-body .field:has(> [data-key="sort"]) { grid-column: span 2; }     /* the longest words: "Longest since purchase" */
 .fl-foot { display: flex; flex: none; align-items: center; gap: 12px; padding: 4px; border-top: 1px solid var(--mist); }
@@ -44,8 +44,7 @@
 .facet-btn .fb-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the checklists of the columns that are folded away (listx.js, FOLDS) */
 .toolbar :is(.seg-field, .life-field, .abc-field, .owner-field) { display: none; }
-@media (max-width: 1279px) { .toolbar :is(.seg-field, .life-field) { display: flex; } }
-@media (max-width: 1023px) { .toolbar :is(.abc-field, .owner-field) { display: flex; } }
+.gone-segment .toolbar .seg-field, .gone-lifecycle .toolbar .life-field, .gone-abc .toolbar .abc-field, .gone-owner .toolbar .owner-field { display: flex; }
 
 /* the clients opened lately, under the search box while it is in use and empty */
 .recent-scrim { position: fixed; inset: 0; z-index: 59; }
@@ -65,8 +64,8 @@
 .listbar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 4px 0 6px; color: var(--slate); font-size: 13px; line-height: 1.45; }
 .listbar b { color: var(--navy-deep); }
 
-/* ---- the table. clip, not hidden: hidden would make a scroll box of the frame, and the headings would not stay in sight */
-.list-frame { padding: 0; overflow: clip; }
+/* ---- the table. The frame hides nothing: a table too wide for it gives up a column by itself (fitList, listx.js) */
+.list-frame { padding: 0; }
 #list-host:focus { outline: none; }
 .loading-list { opacity: .45; transition: opacity .12s; }
 .list-frame :is(.empty, .err-box, .loading) { padding: 40px 20px; }
@@ -101,9 +100,10 @@ th.num .th-sort { justify-content: flex-end; text-align: right; }
 .th-filter { flex: none; width: var(--tap); }
 .th-filter.on { background: var(--navy); color: var(--white); }
 
-/* The columns go by the window's width (listx.js, FOLDS): all of them from 1280 px; under it Segment and Lifecycle, under 1024
-   also ABC, Owner and Last contact stand under the name (.fo) and their checklists in the panel. The search and the headings
-   stay in sight under the kit's tabs (--top-h, --bar-h: syncSticky, app.js). */
+/* The columns go by the window's width and, where that is not enough, by the table's own (gone-<column> on <html>: fitList,
+   listx.js): all of them from 1280 px; under it Segment and Lifecycle, under 1024 also ABC, Owner and Last contact stand under
+   the name (.fo) and their checklists in the panel. The search and the headings stay in sight under the kit's tabs (--top-h,
+   --bar-h: syncSticky, app.js). */
 table.clients .fo { display: none; }
 @media (min-width: 721px) {
   table.clients td.col-spend .unit { display: none; }     /* the heading names the currency */
@@ -119,46 +119,49 @@ table.clients .fo { display: none; }
 /* nine columns in Russian: the sign that a heading can sort gives its room to the names; the sorted one keeps its arrow */
 @media (min-width: 1280px) and (max-width: 1439px) { table.clients th:not(.sorted) .arr { display: none; } }
 @media (min-width: 1440px) { table.clients thead .col-spend { min-width: 148px; } }
-@media (min-width: 721px) and (max-width: 1279px) { table.clients thead .col-ref { width: 34%; } table.clients :is(.col-seg, .col-life) { display: none; } table.clients :is(.fo-seg, .fo-life) { display: inline; } }
-@media (min-width: 721px) and (max-width: 1023px) { table.clients thead .col-ref { width: 52%; } table.clients :is(.col-abc, .col-owner, .col-contact) { display: none; } table.clients :is(.fo-abc, .fo-owner, .fo-contact) { display: inline; } }
+@media (min-width: 721px) {
+  .gone-segment table.clients thead .col-ref { width: 34%; }
+  .gone-owner table.clients thead .col-ref { width: 52%; }
+  .gone-segment table.clients .col-seg, .gone-lifecycle table.clients .col-life, .gone-contact table.clients .col-contact, .gone-abc table.clients .col-abc,
+  .gone-owner table.clients .col-owner, .gone-status table.clients .col-review, .gone-last table.clients .col-last { display: none; }
+  .gone-segment table.clients .fo-seg, .gone-lifecycle table.clients .fo-life, .gone-contact table.clients .fo-contact, .gone-abc table.clients .fo-abc,
+  .gone-owner table.clients .fo-owner, .gone-status table.clients .fo-status, .gone-last table.clients .fo-last { display: inline; }
+}
 
 /* an iPad held upright: the search keeps its hint whole */
 @media (min-width: 721px) and (max-width: 899px) { .toolbar > .btn, .toolbar .add-field .btn { padding: 0 10px; } .filters-toggle .lic { display: none; } }
 
-/* To 720 px a block a client: the name and the sum on one line, under them everything else in words */
+/* To 720 px a block a client: the name and the sum on one line, a longer name on lines of its own with the sum under it, then
+   everything else in words */
 @media (max-width: 720px) {
   .toolbar { margin: 0 -16px; padding: 8px 16px; }
   .toolbar .search { flex-basis: 100%; }
   .toolbar :is(.filters-toggle, .add-field, .add-field .btn) { flex: 1 1 auto; }
   .toolbar.open .filters-wrap { position: fixed; inset: 0; z-index: 100; }
   .filters-scrim { background: rgba(0, 26, 74, .4); }
-  .filters { top: auto; right: 0; bottom: var(--kb, 0px); left: 0; width: auto; max-width: none; max-height: 85%; border-width: 3px 0 0; }
+  .filters { --foot: max(var(--kb, 0px), var(--stay, 0px)); top: auto; right: 0; bottom: var(--foot); left: 0; width: auto; max-width: none; max-height: min(85%, calc(100% - 56px - var(--foot))); border-width: 3px 0 0; }
   .fl-head { padding-left: 16px; }
-  .fl-body { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; padding: 12px 16px; overflow-y: auto; overscroll-behavior: contain; }
-  .fl-body { gap: 12px; }
+  .fl-body { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; min-height: 0; padding: 12px 16px; overscroll-behavior: contain; }
   .fl-body .field:has(> [data-key="owner"]) { grid-column: span 2; }
   .fl-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
   .fl-show { display: inline-flex; flex: 1; }
   .recent-drop { width: 100%; }
   table.clients thead { display: none; }
   table.clients, table.clients tbody { display: block; }
-  table.clients tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; height: auto; padding: 10px 12px; border-bottom: 1px solid var(--mist); }
+  table.clients tbody tr { display: flex; flex-wrap: wrap; gap: 2px 12px; height: auto; padding: 10px 12px; border-bottom: 1px solid var(--mist); }
   table.clients tbody tr:last-child { border-bottom: 0; }
   table.clients .col-ref { display: contents; }
-  table.clients .ref { grid-column: 1 / -1; }
+  table.clients .nm { flex: 1 1 auto; max-width: 100%; }
+  table.clients .ref { flex: 1 0 100%; min-width: 0; order: 1; }
   table.clients .fo { display: inline; }
   table.clients td { display: none; padding: 0; border: 0; }
-  table.clients td.col-spend { display: block; grid-column: 2; grid-row: 1; line-height: 22px; }
+  table.clients td.col-spend { display: block; margin-left: auto; line-height: 22px; }
 }
-
-/* on the narrowest phones the name has the whole width and the sum stands under it */
 @media (max-width: 389px) {
   .toolbar .add-field { min-width: 0; }
   .toolbar .add-field .btn { padding: 0 10px; }
   .fl-body { grid-template-columns: minmax(0, 1fr); }
   .fl-body .field:has(> :is([data-key="owner"], [data-key="sort"])) { grid-column: auto; }
-  table.clients .nm { grid-column: 1 / -1; }
-  table.clients td.col-spend { grid-column: 1 / -1; grid-row: 3; }
 }
 
 /* ---- a column's checklist, in its box (.facet-pop, forms.css) */
