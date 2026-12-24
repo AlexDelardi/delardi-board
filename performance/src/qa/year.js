@@ -102,6 +102,10 @@ module.exports = Object.assign(async (run, browser) => {
       await page.waitForSelector("#yr-net");
       const t = norm(await page.textContent("#screen-year"));
       check("year: " + now.slice(0, 10) + (over ? ": the whole year" : ": still running, so not the whole year"), /The whole year/.test(t) === over && /Net sales, the year/.test(t) === over && /year to date/i.test(t) === !over && /December so far/.test(t) === !over && /Against last year, whole/.test(t) === over, t.slice(0, 400));
+      const plan = async () => norm(await page.textContent("#yr-plan")), en = await plan();
+      await chooseLang(page, "ru");
+      const ru = await plan();
+      check("year: " + now.slice(0, 10) + (over ? ": its plan is the plan of the year, not to date" : ": its plan is still to date"), over ? /plan of the year 200 000 000 so'm/.test(en) && /план на год: 200 000 000 сум/.test(ru) && !/to date|на сегодня/.test(en + ru) : /plan to date 200 000 000 so'm/.test(en) && /план на сегодня: 200 000 000 сум/.test(ru), en + " / " + ru);
       await ctx.close();
     }
   });

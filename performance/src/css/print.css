@@ -12,8 +12,9 @@
   .chart-plot { height: auto !important; }
   .chart-plot svg { width: 100%; height: auto; }
   .heads, .heads.wide-first { grid-auto-flow: column; grid-template-columns: none; gap: 8px; }
+  .heads .head-card { --big: 20px; --beside: 0px; }
   .head-card { display: flex; padding: 8px 12px; }
-  .head-card .keynum { align-self: auto; font-size: 20px; text-align: left; }
+  .head-card .keynum { align-self: auto; text-align: left; }
   /* the tables that are blocks on a page this narrow, and fit a sheet as tables: small, close cells (parts.js kitTable, paper) */
   .frame { padding: 12px; }
   .frame:has(> .tbl.paper, > .fold > .tbl.paper) { padding: 12px 0; }                    /* as wide as the frame; the words over and under keep their margin */

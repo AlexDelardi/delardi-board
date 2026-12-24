@@ -107,7 +107,6 @@ Object.assign(RU, {
   // an answer that was lost, or somebody who was quicker
   "What you typed is still here. Save lists what it changes on that card, Cancel leaves the card as it is.": "Введённое осталось в форме. «Сохранить карточку» покажет, что изменится в той карточке, «Отмена» оставит её как есть.",
   "This card has been changed meanwhile.": "Карточку тем временем изменили.",
-  "Checking…": "Проверяю…",
   "This card has changed since you opened it:": "Карточку изменили, пока она была у вас открыта:",
   "Save changes it like this:": "Сохранение изменит её так:",
   "This card has been deleted meanwhile. What you typed is still here. Save adds it as a new card.": "Карточку тем временем удалили. Введённое осталось в форме. «Сохранить карточку» добавит её как новую.",
@@ -238,7 +237,12 @@ function mgrWeightSum(f) {
 // A sum as it stands in its box, "12 500 000": grouped when the form opens and each time the box is left. The same sum
 // typed another way is no change. What cannot be read stays as typed.
 const mgrGroup = (s) => { const a = readAmount(s); return a.value === null ? mgrText(s) : fmtUZS(a.value); };
-const mgrKey = (f) => JSON.stringify([f.currency, mgrGroup(f.bonus), f.start, f.end, f.stores, f.note, mgrGroup(f.paid), f.lines]);
+// The parts of the form by their values: a weight or a count written another way ("6,5" for "6.5", "40.0" for "40") is no change either.
+const MGR_PARTS = ["currency", "bonus", "start", "end", "stores", "note", "paid", "lines"];
+const mgrVal = (s) => { const r = mgrReadNum(s, 2, 1e13); return r.value === null ? mgrText(s) : r.value; };
+const mgrLineVal = (l) => Object.assign({}, l, { weight: mgrVal(l.weight), max_pct: mgrVal(l.max_pct), target: mgrVal(l.target), actual: mgrVal(l.actual), steps: l.steps.map((b) => [mgrVal(b.from), mgrVal(b.pays)]) });
+const mgrPart = (f, k) => JSON.stringify(k === "lines" ? f.lines.map(mgrLineVal) : k === "bonus" || k === "paid" ? mgrGroup(f[k]) : f[k]);
+const mgrKey = (f) => MGR_PARTS.map((k) => mgrPart(f, k)).join();
 function mgrFormOf(card, person) {
   const st = mgrState(), one = st.doc && st.doc.stores && st.doc.stores.length ? [st.doc.stores[0].store_id] : [1];
   const whole = (v) => (num(v) === null ? "" : fmtUZS(num(v)));
@@ -473,7 +477,10 @@ async function mgrSave() {
   const now = mgrRead(f, month).card, block = mgrBlock(f);
   if (block) { f.err = block; renderAll(); focusWhy($("#mgr-err")); return; }
   renderAll();                                     // the form is in use again, and the boxes nobody typed in show what is on file
-  const changes = mgrChanges(f.card_id ? mgrStored(on) : null, now, d), soon = tr("The payout is worked out again at once.");
+  const changes = mgrChanges(f.card_id ? mgrStored(on) : null, now, d);
+  // somebody else has saved the very same: nothing of this form is left to change
+  if (!changes.length) { mgrSaved(st, d, f, "This is already on file. Nothing was sent."); return; }
+  const soon = tr("The payout is worked out again at once.");
   // money: the kit's confirm lists what changes before anything is sent
   const yes = await kitConfirm({ title: tr(f.card_id ? "Save the card of {name}?" : "Add a card for {name}?", { name: f.name }), changes, ok: tr("Save card"), lang: LANG,
     body: news.length ? [soon, el("div", { class: "mgr-since" }, el("p", { class: "kit-calm", text: tr("This card has changed since you opened it:") }), kitChanges(news)), tr("Save changes it like this:")] : soon });
@@ -485,12 +492,12 @@ async function mgrSave() {
 const MGR_QUICKER = ["This person already has a card for this month.", "This card has changed since the page was opened. Open the month again.", "That card was not found. Open the month again."];
 function mgrRefused(e) { refused(e); if (e.status !== 403) focusWhy($("#mgr-err")); }
 function mgrTake(st, d) { mgrSeq++; st.doc = d; st.at = Date.now(); st.busy = false; st.err = null; st.form = null; kitUndoClear(); }
-function mgrSaved(st, d, f) {
+function mgrSaved(st, d, f, words) {
   mgrTake(st, d);
   const saved = (d.cards || []).find((c) => c.person_id === f.person_id);
   renderAll();
   mgrFocus(saved ? "mgr-edit-" + saved.card_id : "mgr-add");
-  toast(tr("Saved."));
+  toast(tr(words || "Saved."));
 }
 /* The month was read again under the form: before the question of Save, or because the service refused the card (the answer to
    an earlier Save was lost, or somebody else was quicker). The card stands there as typed: then it was saved. The form's card is
@@ -514,8 +521,7 @@ function mgrMeet(st, d, f, card, quick) {
 }
 // A box left as it was opened follows the file; the lines, which share the bonus out between them, all together.
 function mgrFollow(f, was, now) {
-  const key = (v) => JSON.stringify(typeof v === "string" ? mgrGroup(v) : v);
-  for (const k of ["currency", "bonus", "start", "end", "stores", "note", "paid", "lines"]) if (key(f[k]) === key(was[k])) f[k] = now[k];
+  for (const k of MGR_PARTS) if (mgrPart(f, k) === mgrPart(was, k)) f[k] = now[k];
 }
 async function mgrCatchUp(st, f, card) {
   const said = f.err;

@@ -36,6 +36,11 @@ module.exports = async (run, browser) => {
     const said = Object.entries(known).flatMap(([en, [ru]]) => [en, ru]), dashed = said.filter((x) => x.trim() !== "—" && (/—|(^|\s)-(\s|$)/.test(x) || /–/.test(x.replace(/([\d}]|январь) ?– ?(?=[\d{])/g, "$1"))));
     check("words: no sentence is held together by a dash, in English or in Russian", dashed.length === 0, dashed.join(" | "));
     check("words: pieces are «Изделия» on Month and on Brands", known.Units[0] === "Изделия");
+    // every word is said somewhere: in the page beside its own table, or by the service, whose sentences are translated here
+    const all = (d) => fs.readdirSync(d, { withFileTypes: true }).map((f) => (f.isDirectory() ? all(path.join(d, f.name)) : /\.(js|ts|sql)$/.test(f.name) ? fs.readFileSync(path.join(d, f.name), "utf8") : "")).join("\n");
+    const page = fs.readdirSync(dir).filter((x) => x.endsWith(".js")).map((x) => fs.readFileSync(path.join(dir, x), "utf8")).join("\n"), service = all(path.join(dir, "api")) + all(path.join(dir, "../../db/functions")).replace(/%%/g, "%");
+    const idle = Object.keys(known).filter((en) => page.split(JSON.stringify(en)).length < 3 && !(/ /.test(en) && en.split(/\{\w+\}/).every((t) => service.includes(t))));
+    check("words: every Russian word is of use", idle.length === 0, idle.join(" | "));
   });
 
   await run("gate", async () => {

@@ -19,8 +19,8 @@ module.exports = async (run, browser) => {
     const { ctx, page, net, errors } = await setup(browser, W, { hash: "#/month" });
     await page.click("#tab-incentive"); await page.waitForSelector(".inc-paid"); const was = onFile();
     net.save_payout = [{ ms: 1200, then: "refused" }, 200];
-    await pay(page, 0, "111000"); await pay(page, 1, "222000");
-    await go(page); await page.waitForTimeout(1700);
+    await pay(page, 0, "111000"); await paid(page, 1).fill("222000"); await page.locator(".inc-save").nth(1).click();
+    await go(page); await confirmOk(page); await page.waitForTimeout(700);      // the second one asks when the first is answered
     check(`two payouts, the first refused: ${way}: the person stays, with the sum typed and the reason`, /^#\/incentive/.test(await place(page)) && !(await gates(page)).length && (await paid(page, 0).inputValue()) === "111 000"
       && /Something went wrong/.test(await text(page, ".inc-err")) && (await asks(page)) === 0, [await place(page), await gates(page), await text(page, "main .inc-person")].join(" | "));
     check(`two payouts, the first refused: ${way}: the second is saved`, onFile()[0] === was[0] && onFile()[1] === 222000 && errors.length === 0, onFile().join() + errors.join());

@@ -5,7 +5,7 @@
 .hl-go .num { font: 400 21px/1.3 var(--serif); }
 @media screen and (max-width: 720px) {
   /* a card's name and its figure on one line, the lines under both */
-  #screen-month .head-card { display: flex; flex-flow: row wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
+  #screen-month .head-card { --beside: 0px; display: flex; flex-flow: row wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
   #screen-month .head-card .lbl { flex: 1 1 96px; }
   #screen-month .head-card .keynum { flex: none; max-width: 100%; margin-left: auto; }
   #screen-month :is(.head-lines, .meter) { flex: 1 0 100%; }

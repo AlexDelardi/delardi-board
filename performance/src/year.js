@@ -47,7 +47,7 @@ function yearFigures(d) {
   const some = months.filter((m) => m.inside), inside = some.length ? some : months.slice(0, 1), add = (k) => inside.reduce((s, m) => s + (m[k] || 0), 0);
   // nothing sold yet: the service sends the sums of all twelve months, so those of the months begun are added up here
   return { over, none, months, inside, end: inside[inside.length - 1].key, running: inside.find((m) => m.state === "running") || null, lyNet: over ? num(d.ly_full.net) : none ? add("lyNet") : num(d.ly.net),
-    planTo: none ? add("plan") : num(d.plan.to_date), noPlan: inside.filter((m) => m.plan === null).map((m) => m.key) };
+    planTo: none ? add("plan") : num(over ? d.plan.full : d.plan.to_date), noPlan: inside.filter((m) => m.plan === null).map((m) => m.key) };
 }
 function renderYear(main) {
   const sec = el("section", { class: "screen", id: "screen-year" });
@@ -62,7 +62,7 @@ function renderYear(main) {
   sec.append(headCards([
     headCard("yr-net", f.over ? "Net sales, the year" : "Net sales, year to date", fmtMoney(c.net), [fmtOther(c.net), tr("{n} tickets", { n: fmtNum(c.tickets) })]),
     f.planTo ? headCard("yr-plan", "Against plan, planned months", f.none ? fmtReached(0, f.planTo) : fmtReached(d.plan.net_planned_months, f.planTo, d.plan.attainment),
-        [tr("plan to date {v}", { v: fmtMoney(f.planTo) }), tr("sales of those months {v}", { v: fmtMoney(f.none ? 0 : d.plan.net_planned_months) }),
+        [tr(f.over ? "plan of the year {v}" : "plan to date {v}", { v: fmtMoney(f.planTo) }), tr("sales of those months {v}", { v: fmtMoney(f.none ? 0 : d.plan.net_planned_months) }),
           f.running && f.running.plan !== null ? tr("{m} counts with its whole plan", { m: monthName(f.running.key).split(" ")[0] }) : null, f.noPlan.length ? noPlanWords(f.noPlan) : null])
       : headCard("yr-plan", "Against plan, planned months", "—", [ahead ? noPlanWords(f.noPlan) : tr("No plan typed in for this year."), ahead ? tr("plan of the year {v}", { v: fmtMoney(ahead) }) : null]),
     f.none ? headCard("yr-ly", against, "—", [tr("No sales yet in {y}.", { y: S.year }), num(d.ly_full.net) ? tr("last year in full {v}", { v: fmtMoney(d.ly_full.net) }) : null])

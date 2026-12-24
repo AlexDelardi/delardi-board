@@ -5,9 +5,9 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
 /* four cards: two by two on an iPad held upright, in one row from 1024 */
 @media (min-width: 721px) {
   .heads.inc-heads { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .inc-heads .keynum { font-size: 24px; }
+  .inc-heads .head-card { --big: 24px; }
 }
-@media (min-width: 1024px) { .heads.inc-heads { grid-template-columns: repeat(4, minmax(0, 1fr)); } .inc-heads .head-card { padding: 16px; } .inc-heads .keynum { font-size: clamp(20px, 2.1vw, 28px); } }
+@media (min-width: 1024px) { .heads.inc-heads { grid-template-columns: repeat(4, minmax(0, 1fr)); } .inc-heads .head-card { --big: clamp(20px, 2.1vw, 28px); padding: 16px; } }
 /* ten columns of figures: narrower cells and heads, so the table stays a table on a laptop, in Russian too (wider than its fold in incentive.js) */
 @container kit-frame (min-width: 1080.1px) {
   .tbl.inc-sellers tr > * { padding-left: 6px; padding-right: 6px; }

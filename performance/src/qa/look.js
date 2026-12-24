@@ -1,7 +1,8 @@
 // The checks of what every screen is built of (parts.js, css/base.css): the period beside the title, the currency in the
 // menu, the headline cards, a frame's table that folds, a closed block, a box over the page. Run through qa/test.js: node qa/test.js look
 "use strict";
-const { check, norm, setup, noHScroll, openMenu, closeMenu, chooseLang, setCurrency } = require("./lib");
+const { mock, check, norm, setup, noHScroll, openMenu, closeMenu, chooseLang, setCurrency } = require("./lib");
+const { rich } = require("./fuller");
 
 const WITH_PERIOD = { month: "#month-select", year: "#year-select", brands: "#month-select", incentive: "#month-select", inputs: "#in-month-select", managers: "#mgr-month-select" };
 // the page itself; a table that still scrolls in a box of its own is its screen's matter
@@ -68,7 +69,7 @@ module.exports = async (run, browser) => {
     await page.setViewportSize({ width: 360, height: 740 }); await page.waitForTimeout(100);       // past 600 px the page draws itself again
     await page.evaluate(() => { document.querySelector("main").replaceChildren(headCards([headCard("zz1", "Net sales", fmtMoney(123456789012), ["plan 1 300 000 000 so'm, gap −287 600 000 so'm"], { part: .5 })])); });
     const parts = await page.$$eval("#zz1 .nb", (ns) => ns.map((n) => [n.textContent, n.getClientRects().length]));
-    check("headline: a long figure fits a phone and no figure breaks in its middle", (await noHScroll(page)) && parts.length === 3 && parts.every((p) => p[1] === 1) && parts[1][0] === "1 300 000 000" && await page.$eval("#zz1 .meter-fill", (n) => Math.abs(n.getBoundingClientRect().width / n.parentElement.getBoundingClientRect().width - .5) < .01), JSON.stringify(parts));
+    check("headline: a long figure fits a phone and no figure breaks in its middle", (await noHScroll(page)) && parts.length === 3 && parts.every((p) => p[1] === 1) && parts[1][0] === "1 300 000 000 so'm" && await page.$eval("#zz1 .meter-fill", (n) => Math.abs(n.getBoundingClientRect().width / n.parentElement.getBoundingClientRect().width - .5) < .01), JSON.stringify(parts));
     // a table that folds where its frame is narrow, whatever the window
     await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(100);
     await page.evaluate(() => { const t = (id) => kitTable({ cls: "zz-t", fold: 600, id, caption: "Zz", cols: [{ label: "Name" }, { label: "Net sales", r: true }, { label: "Note" }, { label: "Actions", sr: true, cls: "act" }],
@@ -88,6 +89,39 @@ module.exports = async (run, browser) => {
     check("empty place: a line, a sentence, one thing to do", (await page.evaluate(() => window.__done === true)) && norm(await page.textContent("#zz-e")) === "Nothing yetWhy.Do it");
     check("pieces: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
+  });
+
+  // "7 012 400 000" on one line and "so'm" alone on the next: a figure and its currency stay together, in the head cards above all
+  await run("look: a figure keeps its currency", async () => {
+    const TABS = { month: "#hl-net", year: "#yr-net", brands: "#br-stock", incentive: "#inc-net" };
+    for (const scale of [1, 10]) {
+      mock.reset(); const own = mock.handle; rich(mock, { scale });
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { pass: "boss", keepMock: true }), bad = [];
+      let seen = 0;
+      for (const lang of ["en", "ru"]) {
+        await page.setViewportSize({ width: 1280, height: 900 }); await chooseLang(page, lang);
+        for (const [tab, sel] of Object.entries(TABS)) {
+          await page.setViewportSize({ width: 1280, height: 900 }); await go(page, tab, ".head-card"); if (!(await page.$(sel))) bad.push("no " + sel);
+          for (const w of [1280, 1024, 820, 768, 390, 360]) {
+            await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(100);
+            const r = await page.evaluate(() => { const out = []; let n = 0;
+              for (const c of document.querySelectorAll("main .head-card")) {
+                const tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT), chars = [];
+                while (tw.nextNode()) for (let i = 0; i < tw.currentNode.data.length; i++) chars.push([tw.currentNode, i]);
+                const all = chars.map(([t, i]) => t.data[i]).join(""), foot = ([t, i]) => { const g = document.createRange(); g.setStart(t, i); g.setEnd(t, i + 1); return g.getBoundingClientRect().bottom; };
+                for (const m of all.matchAll(/\d (so'm|сум)/g)) { n++; if (Math.abs(foot(chars[m.index]) - foot(chars[m.index + 2])) > 6) out.push(c.id + " " + all.slice(Math.max(0, m.index - 12), m.index + 7)); }
+                if (c.scrollWidth > c.clientWidth + 1) out.push(c.id + " is wider than its card");
+                if (parseFloat(getComputedStyle(c.querySelector(".keynum")).fontSize) < 16) out.push(c.id + " too small");
+              }
+              return { out, n }; });
+            seen += r.n; if (r.out.length || r.n < 2 || !(await pageFits(page))) bad.push([tab, lang, w, r.out.join(", ")].join(" "));
+          }
+        }
+      }
+      check("a figure keeps its currency" + (scale > 1 ? ", ten times the sums" : "") + ": the four tabs in both languages at six widths", bad.length === 0, seen + " figures; " + bad.slice(0, 12).join(" | "));
+      check("a figure keeps its currency: no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close(); mock.handle = own;
+    }
   });
 
   await run("look: a box over the page", async () => {

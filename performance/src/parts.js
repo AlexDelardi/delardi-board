@@ -40,12 +40,14 @@ function roundedNote(sums) {
   const off = Math.max(0, ...sums.filter(([parts, total]) => parts.concat(total).every((v) => num(v) !== null)).map(([parts, total]) => Math.abs(parts.reduce((a, v) => a + inCur(v), 0) - inCur(total))));
   return off ? el("p", { class: "note rounded", text: tr("Rounded, so sums can differ by {n}.", { n: off }) }) : null;
 }
-// A line of words whose figures do not break in the middle: "plan 1 300 000 000 so'm" goes over to the next line before the 1 or after the last 0.
-const figures = (text) => String(text).split(/([+−]?\$?\d[\d ]*\d)/).map((t, i) => (t === "" ? null : i % 2 ? el("span", { class: "nb", text: t }) : t));
+// A line of words whose figures do not break, and keep their currency: "plan 1 300 000 000 so'm" goes over to the next line before the 1.
+const figures = (text) => String(text).split(/([+−]?\$?\d[\d ]*\d(?: (?:so'm|сум)(?![a-zа-яё]))?)/).map((t, i) => (t === "" ? null : i % 2 ? el("span", { class: "nb", text: t }) : t));
 // The headline cards, side by side from 721 px. headCard: its label, the figure, a small line or several (words or nodes);
-// o.part draws a bar of that share (0 to 1) under them, o.wide on the first gives it more room.
+// o.part draws a bar of that share (0 to 1) under them, o.wide on the first gives it more room. The figure stands on one line: its
+// width in the letters' own size (--w; a digit is half as wide as the letters are high) makes it smaller where the card is narrow.
+const figureWide = (text) => (/\d/.test(text) ? "--w:" + (text.replace(/[^\d+−$×%]/g, "").length * .52 + (text.match(/ /g) || []).length * .25 + (/ (so'm|сум)$/.test(text) ? 2.1 : 0)).toFixed(2) : null);
 const headCards = (cards) => el("div", { class: "heads" + (cards[0].classList.contains("wide") ? " wide-first" : "") }, cards);
-const headCard = (id, label, big, lines, o) => el("div", { class: "head-card" + (o && o.wide ? " wide" : ""), id }, el("span", { class: "lbl", text: tr(label) }), el("strong", { class: "keynum" }, figures(big)),
+const headCard = (id, label, big, lines, o) => el("div", { class: "head-card" + (o && o.wide ? " wide" : ""), id }, el("span", { class: "lbl", text: tr(label) }), el("strong", { class: "keynum", style: figureWide(big) }, figures(big)),
   el("div", { class: "head-lines" }, [].concat(lines || []).filter(Boolean).map((t) => (typeof t === "string" ? el("span", { class: "small" }, figures(t)) : t))),
   o && o.part !== undefined && o.part !== null ? meter(o.part) : null);
 // A bar filled to a share. label: its words for a screen reader; without them it repeats what stands beside it and is left out.

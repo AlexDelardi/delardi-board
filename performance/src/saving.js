@@ -6,8 +6,15 @@
    (ui/unsaved.js), and once more for what is typed while the way out waits.
    look: { ask(), stands(doc), put(doc) }. No answer came, or the service broke: it may be saved all the same, only the file can
    tell. It is asked for again; what was sent stands there: saved, like any other save. It does not: put() shows what is on
-   file (null: that could not be read either), and the typing stays with the reason. */
+   file (null: that could not be read either), and the typing stays with the reason.
+   meet(doc): for a form that writes over figures more than one person types (the inputs, a payout). The month (o.month) is read
+   before the save, with the boxes off, and what it says is brought together with what is typed; a question is asked from
+   there. It gives what to send, null when there is nothing to send any more, or false: not sent, the person stays at the form. */
 Object.assign(RU, {
+  "Checking…": "Проверяю…", "Nothing was saved.": "Ничего не сохранено.",
+  "This is already on file. Nothing was sent.": "Это уже сохранено. Ничего не отправлено.",
+  "This month was saved meanwhile by {who}, {when}.": "Пока форма была открыта, этот месяц уже сохранили: {who}, {when}.", "Other figures were saved here meanwhile.": "Пока форма была открыта, здесь уже сохранили другие значения.",
+  "You have both changed what follows. Yours takes the place of what is on file:": "Изменено и там, и у вас. Ваше значение заменит сохранённое:",
   "This account can no longer edit Performance, so nothing was saved.": "У этой учётной записи больше нет права изменять показатели, поэтому ничего не сохранено.",
   "This account no longer has access to the managers' KPIs, so nothing was saved.": "У этой учётной записи больше нет доступа к KPI руководителей, поэтому ничего не сохранено.",
 });
@@ -15,18 +22,36 @@ Object.assign(RU, {
 const NOT_SAVED = { [NO_EDIT]: "This account can no longer edit Performance, so nothing was saved.", [NO_MANAGERS]: "This account no longer has access to the managers' KPIs, so nothing was saved." };
 const whyNot = (e) => NOT_SAVED[e.raw] || e.raw || e.message;      // in English: drawn in the page's language
 const mayBeSaved = (e) => !e.status || e.status >= 500;
+const said = (m) => (typeof m === "function" ? m() : m ? tr(m) : "");          // what a form has to say: a sentence, or a function that makes it
 let saveNow = null;                // the save on its way, the last one pressed: a promise that ends when it is answered
 let saveFails = 0;                 // how many saves were not taken: a way out that waited looks whether it has grown
 let saveWaits = false;             // a way out is waiting for the save
 function saveRun(form, o) {
   if (S.locked || form.busy) return;
-  form.busy = true; form.saving = true; form.err = null;
-  const before = saveNow;
+  form.busy = true; form.saving = true; form.reading = !!o.meet; form.err = null;
+  const before = saveNow, free = () => { form.busy = form.saving = form.reading = false; };
   const run = (async () => {
     if (before) await before;                      // two payouts pressed one after the other: one request at a time
-    let d;
+    let d, body = o.body;
+    if (o.meet) {
+      if (S.locked) return;
+      try { d = await api("month", { month: o.month }); } catch (e) {
+        if (S.locked) return;
+        saveFails++; free();
+        form.err = () => tr(whyNot(e)) + (NOT_SAVED[e.raw] ? "" : " " + tr("Nothing was saved."));
+        o.failed(e);
+        return;
+      }
+      if (S.locked) return;
+      form.busy = form.reading = false;            // in use again under the question, so that the keyboard finds its place afterwards
+      body = await o.meet(d);
+      if (S.locked) return;
+      if (!body) { if (body === false) saveFails++; free(); return; }
+      form.busy = true;
+      renderAll();
+    }
     try {
-      d = await api(o.action, o.body);
+      d = await api(o.action, body);
     } catch (e) {
       if (S.locked) return;
       const look = mayBeSaved(e) ? o.look : null;
@@ -38,7 +63,7 @@ function saveRun(form, o) {
       if (seen && look.stands(seen)) d = seen;
       else {
         saveFails++;
-        form.busy = form.saving = false;
+        free();
         form.err = whyNot(e);
         if (look) look.put(seen);
         if (o.failed) o.failed(e); else renderAll();
@@ -46,7 +71,7 @@ function saveRun(form, o) {
       }
     }
     if (S.locked) return;
-    form.busy = form.saving = false;
+    free();
     o.took(d);
   })();
   saveNow = run;
@@ -58,6 +83,20 @@ window.addEventListener("beforeunload", (e) => { if (saveNow && !S.locked && !(t
 
 // look, for what the month's own document shows
 const monthLook = (month, stands) => ({ ask: () => api("month", { month }), stands, put: (d) => { if (d) takeDoc(month, d); else markOld("monthDoc", "yearDoc", "brandDoc", "rulesDoc", "inDoc"); } });
+
+// The page is drawn again after a save, or with what the file says: the button that was pressed (sel) stands where it stood on
+// the screen, and has the keyboard when nothing else does: the question and the boxes that were off have taken it.
+function drawAt(sel) {
+  const top = () => { const n = document.querySelector(sel); return n && n.getBoundingClientRect().top; }, was = top();
+  renderAll();
+  const n = document.querySelector(sel), a = document.activeElement;
+  if (!n) return;
+  if (was !== null && Math.abs(top() - was) >= 1) window.scrollBy({ left: 0, top: top() - was, behavior: "instant" });
+  if (!a || a === document.body) n.focus({ preventScroll: true });
+}
+// For the question of Save: what somebody else has changed too, theirs → mine, under who saved last and when, where the service says so.
+const sinceBox = (rows, i) => (rows.length ? el("div", { class: "since" }, el("p", { class: "kit-calm", text: (i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Other figures were saved here meanwhile."))
+  + " " + tr("You have both changed what follows. Yours takes the place of what is on file:") }), kitChanges(rows)) : null);
 
 // Not saved because the right to edit is gone: the form goes with it, so the reason stays on the page.
 function refused(e) { renderAll(); if (e.status === 403) toastStay(tr(whyNot(e))).focus({ preventScroll: true }); }

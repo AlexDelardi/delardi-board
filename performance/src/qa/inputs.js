@@ -185,7 +185,7 @@ module.exports = async (run, browser) => {
     await page.evaluate(() => setLang("en"));
     mock.oldService = false;                       // the service is deployed while the page is open
     await page.click("#in-save");
-    await page.waitForFunction(() => S.oldService === false && !!document.querySelector("#in-saved-note"));
+    await page.waitForFunction(() => S.oldService === false && /Saved/.test((document.querySelector("#in-saved-note") || {}).textContent));
     check("new service answers: the same Save goes through, and the new tabs appear", callsOf("save_month").length === saves + 1 && mock.inputs[await page.evaluate(() => S.inMonth)].visits === 33 && !!(await page.$("#tab-my")));
     check("old service: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -202,10 +202,13 @@ module.exports = async (run, browser) => {
     const note = async () => page.evaluate(() => { const n = document.querySelector("#in-saved-note"); return n ? { text: n.textContent.trim(), role: n.getAttribute("role"), inForm: !!n.closest("form"), nextToSave: !!n.parentElement.querySelector("#in-save") } : null; });
     const n0 = await note();
     check("inputs saved: before any save the status place is there and empty", !!n0 && n0.text === "" && n0.role === "status" && n0.nextToSave, n0);
-    await page.click("#in-save");     // nothing changed
+    await page.click("#in-save");     // nothing changed: said there too, and nothing is sent
+    const nc = await note();
+    check("inputs saved: with nothing changed it says so by the Save button, and sends nothing", nc.text === "Nothing has changed." && nc.role === "status" && nc.nextToSave && callsOf("save_month").length === 0 && !(await page.$(".kit-confirm")), nc);
+    await page.fill("#in-visits", "3"); await page.click("#in-save");
     await page.waitForFunction(() => document.querySelector("#in-saved-note") && document.querySelector("#in-saved-note").textContent.trim() === "✓ Saved.");
     const n1 = await note();
-    check("inputs saved: a save with nothing changed still says Saved., by the Save button", n1.text === "✓ Saved." && n1.role === "status" && n1.nextToSave && n1.inForm, n1);
+    check("inputs saved: a save says Saved., by the Save button", n1.text === "✓ Saved." && n1.role === "status" && n1.nextToSave && n1.inForm, n1);
     check("inputs saved: it is still there after the form was rebuilt from the answer", (await note()).text === "✓ Saved." && (await page.inputValue("#in-plan")) !== "abc");
     check("inputs saved: one confirmation only: one Saved. element and no toast", (await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.children.length === 0 && /Saved\./.test(e.textContent)).length + ([...document.querySelectorAll('[role="status"]')].filter((e) => /Saved\./.test(e.textContent)).length))) === 2 && !(await page.evaluate(() => document.querySelector("#toast").classList.contains("show"))));
     check("inputs saved: the note is readable: normal weight, the main ink colour", await page.evaluate(() => { const c = getComputedStyle(document.querySelector("#in-saved-note")); return c.fontWeight === "400" && c.color === "rgb(0, 26, 74)"; }));
@@ -223,7 +226,7 @@ module.exports = async (run, browser) => {
     check("inputs saved: a changed figure in the default month says Saved., also after the month was read again", (await note()).text === "✓ Saved." && (await page.inputValue("#in-plan")) === "230 000 000", await note());
     // the same month as the other screens
     await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#in-split tbody tr");
-    await page.click("#in-save");
+    await page.fill("#in-visits", "17"); await page.click("#in-save");
     await page.waitForFunction(() => document.querySelector("#in-saved-note") && document.querySelector("#in-saved-note").textContent.trim() === "✓ Saved.");
     check("inputs saved: the month open on the other screens says it too", (await note()).text === "✓ Saved.");
     // the next edit takes it away
@@ -249,7 +252,7 @@ module.exports = async (run, browser) => {
 
     if (process.env.SHOT5) {   // the same, at a desktop width, in the default month
       const d = await setup(browser, { width: 1280, height: 800 }, { hash: "#/inputs" });
-      await d.page.waitForSelector("#in-plan"); await d.page.click("#in-save");
+      await d.page.waitForSelector("#in-plan"); await d.page.fill("#in-visits", "3"); await d.page.click("#in-save");
       await d.page.waitForFunction(() => /Saved\./.test(document.querySelector("#in-saved-note").textContent));
       await d.page.evaluate(() => document.querySelector("#in-save").scrollIntoView({ block: "center" }));
       await d.page.screenshot({ path: process.env.SHOT5 + "/slice3-task5-perf-saved-desktop.png" }); await d.ctx.close();
@@ -267,7 +270,7 @@ module.exports = async (run, browser) => {
     ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs" }));
     await page.waitForSelector("#in-plan");
     mock.delay.save_month = 400;
-    await page.click("#in-save");
+    await page.fill("#in-visits", "3"); await page.click("#in-save"); await page.waitForFunction(() => /Saving/.test(document.querySelector("#in-save").textContent));
     await page.evaluate(() => lockNow());
     await page.waitForTimeout(800);
     check("inputs saved: a session that ended mid-save shows no Saved.", !(await page.evaluate(() => /Saved\.|Сохранено\./.test((document.querySelector("#screen-inputs") || { textContent: "" }).textContent))) && (await page.$$("#in-saved-note")).length === 0);
@@ -323,7 +326,7 @@ module.exports = async (run, browser) => {
     await page.click("#in-save");
     const cf = await confirmInfo(page);
     check("inputs: Save asks first, listing what changes", cf.title === "Save the targets for October 2031?" && cf.ok === "Save"
-      && cf.rows.join(" | ") === "Store target: 200 000 000 → 250 000 000 | Target split: Zz Ann: 75% → 65% | Target split: Zz Cee: 10%, 25 000 000 so'm" && callsOf("save_month").length === 0, JSON.stringify(cf));
+      && cf.rows.join(" | ") === "Store target: 200 000 000 so'm → 250 000 000 so'm | Target split: Zz Ann: 75% → 65% | Target split: Zz Cee: 10%, 25 000 000 so'm" && callsOf("save_month").length === 0, JSON.stringify(cf));
     await confirmCancel(page);
     check("inputs: Cancel on the confirm sends nothing and keeps what was typed", callsOf("save_month").length === 0 && (await val("#in-plan")) === "250 000 000" && (await col(".in-p-share")).join() === "65,25,10");
     await page.click("#in-save"); await confirmOk(page);
@@ -332,12 +335,12 @@ module.exports = async (run, browser) => {
     check("inputs: the whole month is sent, the split as person, share and the two ticks", c.month === "2031-10" && c.inputs.plan_uzs === 250000000 && c.inputs.plan_tickets === 5 && c.inputs.fx === 12500.5 && c.inputs.note === "first plan"
       && JSON.stringify(c.inputs.sellers) === JSON.stringify([{ person_id: A, share_pct: 65, commission: true, eligible: true }, { person_id: B, share_pct: 25, commission: false, eligible: true }, { person_id: C, share_pct: 10, commission: true, eligible: true }]), JSON.stringify(c.inputs));
     check("inputs: saved, and the form is rebuilt from the answer", (await val("#in-plan")) === "250 000 000" && (await val("#in-fx")) === "12500.5"
-      && (await col(".in-p-target")).join("|") === "162 500 000|62 500 000|25 000 000" && loads() === loads0);
+      && (await col(".in-p-target")).join("|") === "162 500 000|62 500 000|25 000 000" && loads() === loads0 + 2, String(loads() - loads0));      // read before each of the two questions, not after the save
     check("inputs: the plan save kept what was paid", mock.inputs["2031-10"].sellers[0].paid_uzs === 1400000);
     // the other screens follow without another request
     await page.click("#tab-month");
     await page.waitForSelector("#hl-plan");
-    check("inputs: the month screen shows the new plan", norm(await page.textContent("#hl-plan")).includes("plan 250 000 000 so'm") && loads() === loads0);
+    check("inputs: the month screen shows the new plan", norm(await page.textContent("#hl-plan")).includes("plan 250 000 000 so'm") && loads() === loads0 + 2);
     // a refusal from the server stays on the form with what was typed (no target changed: no confirm)
     await page.click("#tab-inputs");
     await page.waitForSelector("#in-plan-large");
@@ -418,7 +421,7 @@ module.exports = async (run, browser) => {
     await page.evaluate(() => { saveInputs(); });
     const cfe = await confirmInfo(page);
     check("split: at 100% an added row left untouched is not part of the split: Save asks, listing the two people", (await sum()) === "Shares add up to 100%."
-      && cfe.rows.join(" | ") === "Store target: — → 1 000 000 000 | Target split: Zz Ann: 62.5%, 625 000 000 so'm | Target split: Zz Bee: 37.5%, 375 000 000 so'm" && (await page.$$("#in-split tbody tr")).length === 2, JSON.stringify(cfe.rows));
+      && cfe.rows.join(" | ") === "Store target: — → 1 000 000 000 so'm | Target split: Zz Ann: 62.5%, 625 000 000 so'm | Target split: Zz Bee: 37.5%, 375 000 000 so'm" && (await page.$$("#in-split tbody tr")).length === 2, JSON.stringify(cfe.rows));
     await confirmCancel(page);
     check("split: nothing was sent", callsOf("save_month").length === 1 && !mock.inputs["2031-11"]);
     await ctx.close();
@@ -477,7 +480,7 @@ module.exports = async (run, browser) => {
     check("copy: nothing is saved until Save, and no question is asked", callsOf("save_month").length === 0 && !(await page.$(".kit-confirm")) && !mock.inputs["2031-11"]);
     await page.click("#in-save");
     const cfc = await confirmInfo(page);
-    check("copy: Save then lists the new people", cfc.rows.join(" | ") === "Store target: — → 400 000 000 | Target split: Zz Ann: 75%, 300 000 000 so'm | Target split: Zz Bee: 25%, 100 000 000 so'm | Commission applies: Zz Bee: yes → no | Eligible for programmes: Zz Bee: yes → no", JSON.stringify(cfc.rows));
+    check("copy: Save then lists the new people", cfc.rows.join(" | ") === "Store target: — → 400 000 000 so'm | Target split: Zz Ann: 75%, 300 000 000 so'm | Target split: Zz Bee: 25%, 100 000 000 so'm | Commission applies: Zz Bee: no | Eligible for programmes: Zz Bee: no", JSON.stringify(cfc.rows));
     await confirmOk(page);
     await page.waitForFunction(() => S.inDoc && S.inDoc.doc && S.inDoc.doc.inputs.sellers.length === 2 && document.querySelector("#in-save") && !document.querySelector("#in-save").disabled);
     check("copy: saved as typed", mock.inputs["2031-11"].sellers.map((x) => x.seller + ":" + x.plan_uzs + ":" + x.eligible).join() === "Zz Ann:300000000:true,Zz Bee:100000000:false");

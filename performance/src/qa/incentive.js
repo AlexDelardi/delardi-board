@@ -177,7 +177,7 @@ module.exports = async (run, browser) => {
     await page.click("#tab-inputs"); await page.waitForSelector("#in-save");
     mock.revokeEdit();
     const pings = callsOf("ping").length;
-    await page.click("#in-save");
+    await page.fill("#in-visits", "3"); await page.click("#in-save");
     await page.waitForFunction(() => S.canEdit === false && !document.querySelector("#in-save"));
     const e1 = norm(await page.textContent("#in-err"));
     check("revoked: the refusal is shown where Inputs shows errors, and the page asked ping again", e1 === "This account can no longer edit Performance, so nothing was saved." && callsOf("ping").length === pings + 1, e1);
@@ -264,8 +264,8 @@ module.exports = async (run, browser) => {
     check("payout: sent with no count and no Paid", JSON.stringify(callsOf("save_payout")[1].programme_counts) === "{}" && callsOf("save_payout")[1].paid_uzs === null && mock.inputs["2031-10"].sellers[1].paid_uzs === null);
     // the server's refusal is shown beside the person, and the typing stays
     await page.fill(BEE + ".inc-paid", "5");
-    mock.inputs["2031-10"].sellers.splice(1, 1);
-    await page.click(BEE + ".inc-save");
+    await page.click(BEE + ".inc-save"); await page.waitForSelector(".kit-confirm");
+    mock.inputs["2031-10"].sellers.splice(1, 1);                 // after the month was read for the question
     await confirmOk(page);
     await page.waitForFunction(() => !document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-err').hidden);
     check("payout: a refusal from the server is shown under the person, the typing stays", (await errText(BEE)) === "That person is not in this month's target split. Add them on the Inputs screen first."

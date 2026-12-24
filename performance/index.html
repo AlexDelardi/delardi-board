@@ -313,16 +313,16 @@ main { padding: 24px 24px 64px; }
 
 .heads { display: grid; gap: 16px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .heads.wide-first { grid-template-columns: minmax(0, 1.5fr); }
-.head-card { display: flex; flex-direction: column; min-width: 0; padding: 16px 20px; background: var(--card); }
+.head-card { --big: clamp(24px, 3vw, 32px); display: flex; flex-direction: column; min-width: 0; padding: 16px 20px; background: var(--card); container-type: inline-size; }
 .head-card .lbl { color: var(--navy); }
-.head-card .keynum { color: var(--navy-deep); font-size: clamp(24px, 3vw, 32px); font-weight: 400; overflow-wrap: anywhere; }
+.head-card .keynum { color: var(--navy-deep); font-size: min(var(--big), calc((100cqi - var(--beside, 0px)) / var(--w, .01))); font-weight: 400; overflow-wrap: anywhere; }
 .head-lines { display: flex; flex-direction: column; margin-top: 8px; }
 .head-lines a { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); }
 .meter { height: 4px; margin-top: 12px; background: var(--white); }
 .meter-fill { height: 100%; background: var(--navy); }
 @media (max-width: 720px) {
   .heads, .heads.wide-first { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .head-card { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, auto); grid-template-rows: auto 1fr; align-items: start; gap: 0 12px; padding: 12px 16px; }
+  .head-card { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, auto); grid-template-rows: auto 1fr; align-items: start; gap: 0 12px; padding: 12px 16px; --beside: 112px; }
   .head-card .keynum { grid-column: 2; grid-row: 1 / 3; align-self: center; line-height: 1.2; text-align: right; }
   .head-lines { grid-column: 1; margin-top: 0; }
   .head-card .meter { grid-column: 1 / -1; }
@@ -461,7 +461,7 @@ fieldset.whole { min-width: 0; margin: 0; padding: 0; border: 0; }
 .hl-go { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 0 8px; margin-bottom: 4px; color: var(--navy-deep); font: 15px/1.45 var(--sans); }
 .hl-go .num { font: 400 21px/1.3 var(--serif); }
 @media screen and (max-width: 720px) {
-  #screen-month .head-card { display: flex; flex-flow: row wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
+  #screen-month .head-card { --beside: 0px; display: flex; flex-flow: row wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
   #screen-month .head-card .lbl { flex: 1 1 96px; }
   #screen-month .head-card .keynum { flex: none; max-width: 100%; margin-left: auto; }
   #screen-month :is(.head-lines, .meter) { flex: 1 0 100%; }
@@ -535,9 +535,9 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
 #inc-how { margin: 0 0 16px; }
 @media (min-width: 721px) {
   .heads.inc-heads { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .inc-heads .keynum { font-size: 24px; }
+  .inc-heads .head-card { --big: 24px; }
 }
-@media (min-width: 1024px) { .heads.inc-heads { grid-template-columns: repeat(4, minmax(0, 1fr)); } .inc-heads .head-card { padding: 16px; } .inc-heads .keynum { font-size: clamp(20px, 2.1vw, 28px); } }
+@media (min-width: 1024px) { .heads.inc-heads { grid-template-columns: repeat(4, minmax(0, 1fr)); } .inc-heads .head-card { --big: clamp(20px, 2.1vw, 28px); padding: 16px; } }
 @container kit-frame (min-width: 1080.1px) {
   .tbl.inc-sellers tr > * { padding-left: 6px; padding-right: 6px; }
   .tbl.inc-sellers tr > :first-child { padding-left: 12px; }
@@ -747,8 +747,9 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
   .chart-plot { height: auto !important; }
   .chart-plot svg { width: 100%; height: auto; }
   .heads, .heads.wide-first { grid-auto-flow: column; grid-template-columns: none; gap: 8px; }
+  .heads .head-card { --big: 20px; --beside: 0px; }
   .head-card { display: flex; padding: 8px 12px; }
-  .head-card .keynum { align-self: auto; font-size: 20px; text-align: left; }
+  .head-card .keynum { align-self: auto; text-align: left; }
   .frame { padding: 12px; }
   .frame:has(> .tbl.paper, > .fold > .tbl.paper) { padding: 12px 0; }
   .frame:has(> .tbl.paper, > .fold > .tbl.paper) > :is(.phead, .note, .mgr-foot), .fold:has(> .tbl.paper) > summary { margin-left: 12px; margin-right: 12px; }
@@ -3026,24 +3027,46 @@ function monthPending(sec) {
 }
 
 Object.assign(RU, {
+  "Checking…": "Проверяю…", "Nothing was saved.": "Ничего не сохранено.",
+  "This is already on file. Nothing was sent.": "Это уже сохранено. Ничего не отправлено.",
+  "This month was saved meanwhile by {who}, {when}.": "Пока форма была открыта, этот месяц уже сохранили: {who}, {when}.", "Other figures were saved here meanwhile.": "Пока форма была открыта, здесь уже сохранили другие значения.",
+  "You have both changed what follows. Yours takes the place of what is on file:": "Изменено и там, и у вас. Ваше значение заменит сохранённое:",
   "This account can no longer edit Performance, so nothing was saved.": "У этой учётной записи больше нет права изменять показатели, поэтому ничего не сохранено.",
   "This account no longer has access to the managers' KPIs, so nothing was saved.": "У этой учётной записи больше нет доступа к KPI руководителей, поэтому ничего не сохранено.",
 });
 const NOT_SAVED = { [NO_EDIT]: "This account can no longer edit Performance, so nothing was saved.", [NO_MANAGERS]: "This account no longer has access to the managers' KPIs, so nothing was saved." };
 const whyNot = (e) => NOT_SAVED[e.raw] || e.raw || e.message;
 const mayBeSaved = (e) => !e.status || e.status >= 500;
+const said = (m) => (typeof m === "function" ? m() : m ? tr(m) : "");
 let saveNow = null;
 let saveFails = 0;
 let saveWaits = false;
 function saveRun(form, o) {
   if (S.locked || form.busy) return;
-  form.busy = true; form.saving = true; form.err = null;
-  const before = saveNow;
+  form.busy = true; form.saving = true; form.reading = !!o.meet; form.err = null;
+  const before = saveNow, free = () => { form.busy = form.saving = form.reading = false; };
   const run = (async () => {
     if (before) await before;
-    let d;
+    let d, body = o.body;
+    if (o.meet) {
+      if (S.locked) return;
+      try { d = await api("month", { month: o.month }); } catch (e) {
+        if (S.locked) return;
+        saveFails++; free();
+        form.err = () => tr(whyNot(e)) + (NOT_SAVED[e.raw] ? "" : " " + tr("Nothing was saved."));
+        o.failed(e);
+        return;
+      }
+      if (S.locked) return;
+      form.busy = form.reading = false;
+      body = await o.meet(d);
+      if (S.locked) return;
+      if (!body) { if (body === false) saveFails++; free(); return; }
+      form.busy = true;
+      renderAll();
+    }
     try {
-      d = await api(o.action, o.body);
+      d = await api(o.action, body);
     } catch (e) {
       if (S.locked) return;
       const look = mayBeSaved(e) ? o.look : null;
@@ -3055,7 +3078,7 @@ function saveRun(form, o) {
       if (seen && look.stands(seen)) d = seen;
       else {
         saveFails++;
-        form.busy = form.saving = false;
+        free();
         form.err = whyNot(e);
         if (look) look.put(seen);
         if (o.failed) o.failed(e); else renderAll();
@@ -3063,7 +3086,7 @@ function saveRun(form, o) {
       }
     }
     if (S.locked) return;
-    form.busy = form.saving = false;
+    free();
     o.took(d);
   })();
   saveNow = run;
@@ -3073,6 +3096,17 @@ function saveRun(form, o) {
 window.addEventListener("beforeunload", (e) => { if (saveNow && !S.locked && !(typeof kitHubLeaving !== "undefined" && kitHubLeaving)) { e.preventDefault(); e.returnValue = ""; } });
 
 const monthLook = (month, stands) => ({ ask: () => api("month", { month }), stands, put: (d) => { if (d) takeDoc(month, d); else markOld("monthDoc", "yearDoc", "brandDoc", "rulesDoc", "inDoc"); } });
+
+function drawAt(sel) {
+  const top = () => { const n = document.querySelector(sel); return n && n.getBoundingClientRect().top; }, was = top();
+  renderAll();
+  const n = document.querySelector(sel), a = document.activeElement;
+  if (!n) return;
+  if (was !== null && Math.abs(top() - was) >= 1) window.scrollBy({ left: 0, top: top() - was, behavior: "instant" });
+  if (!a || a === document.body) n.focus({ preventScroll: true });
+}
+const sinceBox = (rows, i) => (rows.length ? el("div", { class: "since" }, el("p", { class: "kit-calm", text: (i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Other figures were saved here meanwhile."))
+  + " " + tr("You have both changed what follows. Yours takes the place of what is on file:") }), kitChanges(rows)) : null);
 
 function refused(e) { renderAll(); if (e.status === 403) toastStay(tr(whyNot(e))).focus({ preventScroll: true }); }
 function focusWhy(why, box) {
@@ -3296,9 +3330,10 @@ function roundedNote(sums) {
   const off = Math.max(0, ...sums.filter(([parts, total]) => parts.concat(total).every((v) => num(v) !== null)).map(([parts, total]) => Math.abs(parts.reduce((a, v) => a + inCur(v), 0) - inCur(total))));
   return off ? el("p", { class: "note rounded", text: tr("Rounded, so sums can differ by {n}.", { n: off }) }) : null;
 }
-const figures = (text) => String(text).split(/([+−]?\$?\d[\d ]*\d)/).map((t, i) => (t === "" ? null : i % 2 ? el("span", { class: "nb", text: t }) : t));
+const figures = (text) => String(text).split(/([+−]?\$?\d[\d ]*\d(?: (?:so'm|сум)(?![a-zа-яё]))?)/).map((t, i) => (t === "" ? null : i % 2 ? el("span", { class: "nb", text: t }) : t));
+const figureWide = (text) => (/\d/.test(text) ? "--w:" + (text.replace(/[^\d+−$×%]/g, "").length * .52 + (text.match(/ /g) || []).length * .25 + (/ (so'm|сум)$/.test(text) ? 2.1 : 0)).toFixed(2) : null);
 const headCards = (cards) => el("div", { class: "heads" + (cards[0].classList.contains("wide") ? " wide-first" : "") }, cards);
-const headCard = (id, label, big, lines, o) => el("div", { class: "head-card" + (o && o.wide ? " wide" : ""), id }, el("span", { class: "lbl", text: tr(label) }), el("strong", { class: "keynum" }, figures(big)),
+const headCard = (id, label, big, lines, o) => el("div", { class: "head-card" + (o && o.wide ? " wide" : ""), id }, el("span", { class: "lbl", text: tr(label) }), el("strong", { class: "keynum", style: figureWide(big) }, figures(big)),
   el("div", { class: "head-lines" }, [].concat(lines || []).filter(Boolean).map((t) => (typeof t === "string" ? el("span", { class: "small" }, figures(t)) : t))),
   o && o.part !== undefined && o.part !== null ? meter(o.part) : null);
 const meter = (part, label, id) => { const f = Math.max(0, Math.min(1, num(part) || 0)) * 100;
@@ -3866,7 +3901,7 @@ function yearFigures(d) {
   });
   const some = months.filter((m) => m.inside), inside = some.length ? some : months.slice(0, 1), add = (k) => inside.reduce((s, m) => s + (m[k] || 0), 0);
   return { over, none, months, inside, end: inside[inside.length - 1].key, running: inside.find((m) => m.state === "running") || null, lyNet: over ? num(d.ly_full.net) : none ? add("lyNet") : num(d.ly.net),
-    planTo: none ? add("plan") : num(d.plan.to_date), noPlan: inside.filter((m) => m.plan === null).map((m) => m.key) };
+    planTo: none ? add("plan") : num(over ? d.plan.full : d.plan.to_date), noPlan: inside.filter((m) => m.plan === null).map((m) => m.key) };
 }
 function renderYear(main) {
   const sec = el("section", { class: "screen", id: "screen-year" });
@@ -3881,7 +3916,7 @@ function renderYear(main) {
   sec.append(headCards([
     headCard("yr-net", f.over ? "Net sales, the year" : "Net sales, year to date", fmtMoney(c.net), [fmtOther(c.net), tr("{n} tickets", { n: fmtNum(c.tickets) })]),
     f.planTo ? headCard("yr-plan", "Against plan, planned months", f.none ? fmtReached(0, f.planTo) : fmtReached(d.plan.net_planned_months, f.planTo, d.plan.attainment),
-        [tr("plan to date {v}", { v: fmtMoney(f.planTo) }), tr("sales of those months {v}", { v: fmtMoney(f.none ? 0 : d.plan.net_planned_months) }),
+        [tr(f.over ? "plan of the year {v}" : "plan to date {v}", { v: fmtMoney(f.planTo) }), tr("sales of those months {v}", { v: fmtMoney(f.none ? 0 : d.plan.net_planned_months) }),
           f.running && f.running.plan !== null ? tr("{m} counts with its whole plan", { m: monthName(f.running.key).split(" ")[0] }) : null, f.noPlan.length ? noPlanWords(f.noPlan) : null])
       : headCard("yr-plan", "Against plan, planned months", "—", [ahead ? noPlanWords(f.noPlan) : tr("No plan typed in for this year."), ahead ? tr("plan of the year {v}", { v: fmtMoney(ahead) }) : null]),
     f.none ? headCard("yr-ly", against, "—", [tr("No sales yet in {y}.", { y: S.year }), num(d.ly_full.net) ? tr("last year in full {v}", { v: fmtMoney(d.ly_full.net) }) : null])
@@ -4077,7 +4112,7 @@ function figureSpaces(n, was, how) {
 function payOf(s) {
   const counts = {};
   s.programmes.forEach((p) => { counts[p.key] = p.overridden ? String(p.count) : ""; });
-  return { counts, paid: num(s.paid) === null ? "" : fmtUZS(s.paid), busy: false, err: null };
+  return { counts, paid: num(s.paid) === null ? "" : fmtUZS(s.paid), busy: false, err: null, both: new Set() };
 }
 function payRow(s) {
   if (!S.pay || S.pay.month !== S.month) S.pay = { month: S.month, rows: {} };
@@ -4092,8 +4127,9 @@ function payKeep(was, now) {
     if (!r) continue;
     if (!r.busy && !r.err && payKey(r) === payKey(old)) { delete S.pay.rows[s.seller]; continue; }
     if (!to) continue;
-    if (same(r.paid, old.paid)) r.paid = to.paid;
-    for (const k of Object.keys(to.counts)) if (k in r.counts && !same(r.counts[k], old.counts[k])) to.counts[k] = r.counts[k];
+    const box = (k, mine, before, there) => { if (same(mine, before) || same(mine, there)) { r.both.delete(k); return there; } if (!same(before, there)) r.both.add(k); return mine; };
+    r.paid = box("paid", r.paid, old.paid, to.paid);
+    for (const k of Object.keys(to.counts)) if (k in r.counts) to.counts[k] = box(k, r.counts[k], old.counts[k], to.counts[k]);
     r.counts = to.counts;
   }
 }
@@ -4103,45 +4139,59 @@ function payTyped() {
   if (!S.pay || !S.canEdit || !S.doc || !S.doc.incentive || S.pay.month !== S.month || S.screen !== "incentive") return [];
   return S.doc.incentive.sellers.map((s) => [s.seller, S.pay.rows[s.seller], s]).filter(([, r, s]) => r && !r.saving && payKey(r) !== payKey(payOf(s)));
 }
-async function savePayout(seller) {
-  const s = S.doc && S.doc.incentive ? S.doc.incentive.sellers.find((x) => x.seller === seller) : null, r = s && S.pay ? S.pay.rows[seller] : null;
-  if (!s || !r || r.busy || S.locked || !S.canEdit) return;
-  const ru = LANG === "ru";
-  const fail = (msg, sels) => { r.err = msg; renderAll();
-    const again = document.querySelector('.inc-person[data-seller="' + CSS.escape(seller) + '"]');
-    sels.forEach((q, k) => { const n = again && again.querySelector(q); markInvalid(n, true); if (n && !k) n.focus(); }); };
-  const bad = [];
-  const counts = {}, changes = [];
+function payChanges(s, r) {
+  const bad = [], counts = {}, changes = [], part = {}, n = (v, auto) => (v === null ? tr("{n} (from tickets)", { n: fmtNum(auto) }) : tr("{n} (typed in)", { n: fmtNum(v) }));
   for (const p of s.programmes) {
-    const raw = String(r.counts[p.key]).trim();
-    const ok = raw === "" || /^\d{1,4}$/.test(raw);
-    if (!ok) { bad.push('.inc-count[data-key="' + p.key + '"]'); continue; }
-    if (raw !== "") counts[p.key] = Number(raw);
-    const was = p.overridden ? Number(p.count) : null, now = raw === "" ? null : Number(raw);
-    if (was !== now) changes.push({ label: tr("Counted: {p}", { p: (ru && p.label_ru) || p.label || p.key }),
-      was: was === null ? tr("{n} (from tickets)", { n: fmtNum(p.auto) }) : tr("{n} (typed in)", { n: fmtNum(was) }),
-      becomes: now === null ? tr("{n} (from tickets)", { n: fmtNum(p.auto) }) : tr("{n} (typed in)", { n: fmtNum(now) }) });
+    const raw = String(r.counts[p.key]).trim(), now = raw === "" ? null : Number(raw), was = p.overridden ? Number(p.count) : null;
+    if (raw !== "" && !/^\d{1,4}$/.test(raw)) { bad.push('.inc-count[data-key="' + p.key + '"]'); continue; }
+    if (now !== null) counts[p.key] = now;
+    if (was !== now) changes.push({ key: p.key, label: tr("Counted: {p}", { p: (LANG === "ru" && p.label_ru) || p.label || p.key }), was: n(was, p.auto), becomes: n(now, p.auto) });
   }
-  const paid = readAmount(r.paid);
-  if (bad.length) { fail("A count is a whole number up to 9999.", bad.concat(paid.invalid ? [".inc-paid"] : [])); return; }
-  if (paid.invalid) { fail("Check the figures marked.", [".inc-paid"]); return; }
+  const paid = readAmount(r.paid), uncounted = bad.length > 0;
+  if (paid.invalid) bad.push(".inc-paid");
   const soms = (v) => (v === null ? "—" : fmtUZS(v) + " " + tr("so'm"));
-  const part = {};
   if (changes.length) part.programme_counts = counts;
-  if (num(s.paid) !== paid.value) { part.paid_uzs = paid.value; changes.push({ label: tr("Paid"), was: soms(num(s.paid)), becomes: soms(paid.value) }); }
-  if (!changes.length) { r.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
-  const month = S.month;
-  const yes = await kitConfirm({ title: tr("Save the payout for {name}?", { name: seller }), body: tr("The incentive estimate follows at once."), changes, ok: tr("Save"), lang: LANG });
-  if (!yes || S.locked || !S.canEdit || S.month !== month || !S.pay || S.pay.rows[seller] !== r || r.busy) return;
-  const stands = (d) => { const x = d.incentive && d.incentive.sellers.find((y) => y.seller === seller);
-    return !!x && (!("paid_uzs" in part) || num(x.paid) === part.paid_uzs) && (!part.programme_counts || x.programmes.every((p) => (p.key in counts ? p.overridden && num(p.count) === counts[p.key] : !p.overridden))); };
-  saveRun(r, { action: "save_payout", body: Object.assign({ month, seller }, part), look: monthLook(month, stands),
+  if (!paid.invalid && num(s.paid) !== paid.value) { part.paid_uzs = paid.value; changes.push({ key: "paid", label: tr("Paid"), was: soms(num(s.paid)), becomes: soms(paid.value) }); }
+  return { bad, uncounted, changes, part };
+}
+async function savePayout(seller) {
+  const find = (d) => (d && d.incentive ? d.incentive.sellers.find((x) => x.seller === seller) : null), s = find(S.doc), r = s && S.pay ? S.pay.rows[seller] : null;
+  if (!s || !r || r.busy || S.locked || !S.canEdit) return;
+  const home = '.inc-person[data-seller="' + CSS.escape(seller) + '"] ', first = payChanges(s, r), month = S.month;
+  if (first.bad.length) {
+    r.err = first.uncounted ? "A count is a whole number up to 9999." : "Check the figures marked."; renderAll();
+    first.bad.forEach((q, k) => { const n = document.querySelector(home + q); markInvalid(n, true); if (n && !k) n.focus(); });
+    return;
+  }
+  if (!first.changes.length) { r.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
+  const mine = () => S.canEdit && S.month === month && !!S.pay && S.pay.rows[seller] === r;
+  let part = {};
+  const stands = (d) => { const x = find(d), counts = part.programme_counts;
+    return !!x && (!("paid_uzs" in part) || num(x.paid) === part.paid_uzs) && (!counts || x.programmes.every((p) => (p.key in counts ? p.overridden && num(p.count) === counts[p.key] : !p.overridden))); };
+  saveRun(r, { action: "save_payout", month, look: monthLook(month, stands), meet: async (d) => {
+    if (!mine()) return false;
+    const on = find(d);
+    if (!on || on.in_split === false) {
+      markOld("monthDoc"); r.err = "That person is not in this month's target split. Add them on the Inputs screen first.";
+      renderAll(); focusWhy(document.querySelector(home + ".inc-err"));
+      return false;
+    }
+    takeDoc(month, d);
+    const now = payChanges(on, r);
+    if (!now.changes.length) delete S.pay.rows[seller];
+    drawAt(home + ".inc-save");
+    if (!now.changes.length) { toast(tr("This is already on file. Nothing was sent.")); return null; }
+    part = now.part;
+    const theirs = now.changes.filter((c) => r.both.has(c.key));
+    const yes = await kitConfirm({ title: tr("Save the payout for {name}?", { name: seller }), body: [sinceBox(theirs), tr("The incentive estimate follows at once.")], changes: now.changes.filter((c) => !theirs.includes(c)), ok: tr("Save"), lang: LANG });
+    return yes && mine() ? Object.assign({ month, seller }, part) : false;
+  },
     took: (d) => {
       if (S.pay && S.pay.rows[seller] === r) delete S.pay.rows[seller];
       takeDoc(month, d);
-      renderAll();
+      drawAt(home + ".inc-save");
       toast(tr("Saved."));
-    }, failed: (e) => { refused(e); if (e.status !== 403) focusWhy(document.querySelector('.inc-person[data-seller="' + CSS.escape(seller) + '"] .inc-err')); } });
+    }, failed: (e) => { refused(e); if (e.status !== 403) focusWhy(document.querySelector(home + ".inc-err")); } });
 }
 
 const incNobody = (inc) => Math.round(num(inc.store.net) - inc.sellers.reduce((a, s) => a + num(s.net), 0));
@@ -4194,8 +4244,8 @@ function incPerson(s) {
     const id = "inc-paid-" + (s.person_id || encodeURIComponent(s.seller));
     kids.push(el("form", { class: "inc-pay", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePayout(s.seller); } },
       el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr("Paid, so'm") }), figureBox({ id, class: "inc-paid", disabled: off }, r.paid, (v) => { r.paid = v; })),
-      el("button", { type: "submit", class: "btn primary inc-save", disabled: off, "aria-label": tr("Save the payout") + ": " + s.seller, text: off ? tr("Saving…") : tr("Save the payout") })),
-    el("p", { class: "form-err inc-err", role: "alert", tabindex: "-1", hidden: r.err ? null : true, text: r.err ? tr(r.err) : "" }));
+      el("button", { type: "submit", class: "btn primary inc-save", disabled: off, "aria-label": tr("Save the payout") + ": " + s.seller, text: tr(r.reading ? "Checking…" : off ? "Saving…" : "Save the payout") })),
+    el("p", { class: "form-err inc-err", role: "alert", tabindex: "-1", hidden: r.err ? null : true, text: said(r.err) }));
   } else if (S.canEdit) kids.push(el("p", { class: "note inc-outside", text: tr("Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.") }));
   const box = frame(s.seller + " · " + tr("Programmes"), null, kids, "inc-person");
   box.setAttribute("data-seller", s.seller);
@@ -4295,7 +4345,7 @@ Object.assign(RU, {
   "Store guardrail": "Коэффициент магазина", "Store target reached": "Выполнение плана магазина", "Commission is multiplied by": "Комиссия умножается на",
   "The guardrail changes commission only, never the programmes.": "Коэффициент магазина меняет только комиссию, программы не затрагивает.",
   "This scheme has no programmes.": "В этой схеме нет программ.",
-  "Save the targets for {m}?": "Сохранить планы за {m}?",
+  "Save the targets for {m}?": "Сохранить планы за {m}?", "Save the inputs for {m}?": "Сохранить вводные за {m}?",
   "The personal targets and the incentive estimate follow at once.": "Личные планы и оценка мотивации пересчитаются сразу.",
   "Store target": "План магазина", "removed from the split": "убран из распределения", "yes": "да", "no": "нет",
   "Commission applies: {name}": "Комиссия начисляется: {name}", "Eligible for programmes: {name}": "Участвует в программах: {name}",
@@ -4339,7 +4389,7 @@ function inputsForm(doc) {
   const rowOf = (s) => ({ person_id: s.person_id || "", name: s.name || s.seller, share: shareText(num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100)),
     target: num(s.plan_uzs) === null ? "" : fmtUZS(num(s.plan_uzs)), commission: s.commission !== false, eligible: s.eligible !== false });
   return {
-    month: S.inMonth, busy: false, err: null,
+    month: S.inMonth, busy: false, err: null, both: new Set(),
     v: { plan_uzs: txt(i.plan_uzs), plan_tickets: txt(i.plan_tickets), plan_large_tickets: txt(i.plan_large_tickets), plan_large_uzs: txt(i.plan_large_uzs),
       visits: txt(i.visits), visits_appointment: txt(i.visits_appointment), fx: num(i.fx) === null ? "" : String(num(i.fx)), note: i.note || "" },
     split: { legacy, edit: !legacy, rows: legacy ? [] : i.sellers.map(rowOf), hand: i.sellers.length > 0, skipped: [] },
@@ -4348,7 +4398,7 @@ function inputsForm(doc) {
 
 function inputsKey(f) {
   const rows = f.split.edit ? f.split.rows.filter((r) => r.person_id || !blank(r.share)).map((r) => { const s = readShare(r.share); return [r.person_id, s.invalid ? "?" + r.share : s.value, r.commission, r.eligible]; }) : null;
-  const v = Object.keys(f.v).map((k) => { if (k === "note") return f.v[k]; if (k === "fx") { const t = rateText(f.v[k]); return t && Number(t) > 0 ? Number(t) : t; } const r = readAmount(f.v[k]); return r.invalid ? "?" + f.v[k] : r.value; });
+  const v = Object.keys(f.v).map((k) => { if (k === "note") return f.v[k].trim(); if (k === "fx") { const t = rateText(f.v[k]); return t && Number(t) > 0 ? Number(t) : t; } const r = readAmount(f.v[k]); return r.invalid ? "?" + f.v[k] : r.value; });
   return JSON.stringify([v, rows]);
 }
 const rateText = (t) => String(t).trim().replace(/\s/g, "").replace(",", ".");
@@ -4357,11 +4407,30 @@ function inputsDirty() {
   return !!f && !f.saving && S.canEdit && S.screen === "inputs" && f.month === S.inMonth && inputsKey(f) !== f.orig;
 }
 
-function inFollow(f, was, now) {
-  const fig = (x, k) => inputsKey({ v: { [k]: x.v[k] }, split: {} }), split = (x) => inputsKey({ v: {}, split: x.split });
-  Object.keys(f.v).forEach((k) => { if (fig(f, k) === fig(was, k)) f.v[k] = now.v[k]; });
-  if (split(f) === split(was)) f.split = now.split;
+function inMeet(f, d) {
+  const was = S.inDoc && S.inDoc.key === f.month && S.inDoc.doc ? inputsForm() : null, both = f.both;
+  if (d) takeDoc(f.month, d); else markOld("monthDoc", "yearDoc", "brandDoc", "rulesDoc", "inDoc");
+  if (!d || !was) return;
+  const now = inputsForm(d), fig = (x, k) => inputsKey({ v: { [k]: x.v[k] }, split: {} });
   f.orig = inputsKey(now);
+  if (f.orig !== inputsKey(was)) kitUndoClear();
+  for (const k of Object.keys(f.v)) {
+    if (fig(f, k) === fig(now, k) || fig(f, k) === fig(was, k)) { f.v[k] = now.v[k]; both.delete(k); } else if (fig(now, k) !== fig(was, k)) both.add(k);
+  }
+  const rows = (x) => (x.split.edit ? x.split.rows.filter((r) => r.person_id || !blank(r.share)) : []), row = (x, id) => rows(x).find((r) => id && r.person_id === id);
+  const share = (r) => (r ? readShare(r.share).value : null), shares = (x) => x.split.edit && JSON.stringify(rows(x).map((r) => [r.person_id, share(r)])), TICKS = ["commission", "eligible"];
+  const ticked = rows(f).flatMap((r) => { const w = row(was, r.person_id); return w ? TICKS.filter((k) => r[k] !== w[k]).map((k) => [r, k]) : []; });
+  if (shares(f) === shares(was) && ticked.every(([r]) => row(now, r.person_id))) {
+    f.split = now.split;
+    ticked.forEach(([r, k]) => { row(f, r.person_id)[k] = r[k]; });
+    both.forEach((k) => { if (k.startsWith("share:")) both.delete(k); });
+  } else {
+    rows(f).forEach((r) => { const w = row(was, r.person_id), n = row(now, r.person_id); r.typed = null; if (w && n) TICKS.forEach((k) => { if (r[k] === w[k]) r[k] = n[k]; }); });
+    for (const id of new Set(rows(f).concat(rows(now)).map((r) => r.person_id).filter(Boolean))) {
+      const mine = share(row(f, id)), there = share(row(now, id));
+      if (mine === there) both.delete("share:" + id); else if (there !== share(row(was, id))) both.add("share:" + id);
+    }
+  }
 }
 
 function sumLine(c) {
@@ -4545,9 +4614,9 @@ function renderInputs(main) {
       frame(tr("Target split"), null, [splitText(d), el("p", { class: "in-actions" }, button("in-convert", () => fillSplit(d.inputs.sellers), "Change the split"), copy)]),
       splitPreview(savedPeople(d), rules, num(d.inputs.plan_uzs)),
     ],
-    el("p", { class: "form-err", id: "in-err", role: "alert", tabindex: "-1", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
+    el("p", { class: "form-err", id: "in-err", role: "alert", tabindex: "-1", hidden: f.err ? null : true, text: said(f.err) }),
     el("div", { class: "in-save-row" },
-      el("button", { type: "submit", class: "btn primary", id: "in-save", disabled: f.busy || why ? true : null, text: f.busy ? tr("Saving…") : tr("Save") }),
+      el("button", { type: "submit", class: "btn primary", id: "in-save", disabled: f.busy || why ? true : null, text: tr(f.reading ? "Checking…" : f.busy ? "Saving…" : "Save") }),
       el("span", { class: "small", id: "in-save-why", hidden: why ? null : true, text: why ? tr(why) : "" }),
       el("span", { class: "in-saved-note", id: "in-saved-note", role: "status" }, savedMonth === f.month ? savedFill() : null),
       el("span", { class: "small", id: "in-save-how", text: tr("Changed targets are listed before they are saved.") })))),
@@ -4631,51 +4700,53 @@ function readOnlyInputs(d) {
     frame(tr("The month"), null, el("div", { class: "in-grid" }, IN_FIGURES.map(([, key, label]) => plain(label, f.v[key])), plain("USD rate for the month", f.v.fx), plain("Note", f.v.note))),
     frame(tr("Target split"), null, splitText(d)),
     splitPreview(savedPeople(d), d.incentive ? d.incentive.scheme.rules : null, num(i.plan_uzs)),
-    el("p", { class: "form-err", id: "in-err", role: "alert", tabindex: "-1", hidden: err ? null : true, text: err ? tr(err) : "" }),
+    el("p", { class: "form-err", id: "in-err", role: "alert", tabindex: "-1", hidden: err ? null : true, text: said(err) }),
     schemeBlock(d),
   ];
 }
 
-let savedMonth = null, savedTimer = null;
-const savedFill = () => [el("span", { class: "in-tick", "aria-hidden": "true", text: "✓" }), document.createTextNode(" " + tr("Saved."))];
-function showSaved(month) {
+let savedMonth = null, savedWords = null, savedTimer = null;
+const savedFill = () => (savedWords ? [document.createTextNode(tr(savedWords))] : [el("span", { class: "in-tick", "aria-hidden": "true", text: "✓" }), document.createTextNode(" " + tr("Saved."))]);
+function showSaved(month, words) {
   clearTimeout(savedTimer);
-  savedMonth = month;
+  savedMonth = month; savedWords = words || null;
   const n = $("#in-saved-note");
   if (n) { n.textContent = ""; if (month) n.append(...savedFill()); }
   if (month) savedTimer = setTimeout(() => showSaved(null), 4000);
 }
 
 function targetChanges(f, d, inputs) {
-  const i = d.inputs, rows = [], shown = (v) => (num(v) === null ? "—" : fmtUZS(v)), yn = (v) => (v ? tr("yes") : tr("no"));
-  if (num(i.plan_uzs) !== inputs.plan_uzs) rows.push({ label: tr("Store target"), was: shown(i.plan_uzs), becomes: shown(inputs.plan_uzs) });
+  const i = d.inputs, rows = [], shown = (v) => (num(v) === null ? "—" : fmtUZS(v) + " " + tr("so'm")), yn = (v) => (v ? tr("yes") : tr("no"));
+  if (num(i.plan_uzs) !== inputs.plan_uzs) rows.push({ key: "plan_uzs", label: tr("Store target"), was: shown(i.plan_uzs), becomes: shown(inputs.plan_uzs) });
   if (!inputs.sellers) return rows;
   const c = splitCalc(f), before = i.sellers, s100 = (s) => (num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100));
   const same = (s, x) => (s.person_id ? s.person_id === x.r.person_id : (inPeople().find((p) => p.person_id === x.r.person_id) || {}).seller === s.seller);
   c.rows.forEach((x) => {
-    const name = personName(x.r), old = before.find((s) => same(s, x));
-    if (!old) { rows.push({ label: tr("Target split: {name}", { name }), becomes: sharePct(x.s100) + (x.target === null ? "" : ", " + fmtUZS(x.target) + " " + tr("so'm")) }); }
-    else if (s100(old) !== x.s100) rows.push({ label: tr("Target split: {name}", { name }), was: s100(old) === null ? "—" : sharePct(s100(old)), becomes: sharePct(x.s100) });
+    const name = personName(x.r), old = before.find((s) => same(s, x)), key = "share:" + x.r.person_id;
+    if (!old) { rows.push({ key, label: tr("Target split: {name}", { name }), becomes: sharePct(x.s100) + (x.target === null ? "" : ", " + fmtUZS(x.target) + " " + tr("so'm")) }); }
+    else if (s100(old) !== x.s100) rows.push({ key, label: tr("Target split: {name}", { name }), was: s100(old) === null ? "—" : sharePct(s100(old)), becomes: sharePct(x.s100) });
     const oc = old ? old.commission !== false : true, oe = old ? old.eligible !== false : true;
-    if (oc !== !!x.r.commission) rows.push({ label: tr("Commission applies: {name}", { name }), was: yn(oc), becomes: yn(x.r.commission) });
-    if (oe !== !!x.r.eligible) rows.push({ label: tr("Eligible for programmes: {name}", { name }), was: yn(oe), becomes: yn(x.r.eligible) });
+    if (oc !== !!x.r.commission) rows.push({ label: tr("Commission applies: {name}", { name }), was: old ? yn(oc) : "", becomes: yn(x.r.commission) });
+    if (oe !== !!x.r.eligible) rows.push({ label: tr("Eligible for programmes: {name}", { name }), was: old ? yn(oe) : "", becomes: yn(x.r.eligible) });
   });
-  before.filter((s) => !c.rows.some((x) => same(s, x))).forEach((s) => rows.push({ label: tr("Target split: {name}", { name: s.name || s.seller }),
+  before.filter((s) => !c.rows.some((x) => same(s, x))).forEach((s) => rows.push({ key: "share:" + s.person_id, label: tr("Target split: {name}", { name: s.name || s.seller }),
     was: s100(s) === null ? "—" : sharePct(s100(s)), becomes: tr("removed from the split") }));
   return rows;
 }
 
-async function saveInputs() {
-  const f = S.form;
-  if (!f || f.busy || S.locked || !S.canEdit) return;
-  const fail = (msg) => { f.err = msg; const e = $("#in-err"), at = $('#inputs-form [aria-invalid="true"]'); e.textContent = tr(msg); e.hidden = false; if (at) at.focus(); };
-  if (S.oldService) {
-    await refreshRights();
-    if (S.form !== f || f.busy || S.locked || !S.canEdit) return;
-    if (S.oldService) { fail("The tool is being updated. Nothing was saved. Try again in a few minutes."); return; }
-  }
+function inputsAsk(f, d, inputs) {
+  const money = targetChanges(f, d, inputs), now = inputsForm(d), names = Object.fromEntries(IN_FIGURES.map(([, k, label]) => [k, label]).concat([["fx", "USD rate for the month"], ["note", "Note"]]));
+  const shown = (x, k) => (k === "note" ? x.v[k].trim() : k === "fx" ? fmtNum(rateText(x.v[k]), Number(rateText(x.v[k])) % 1 ? 2 : 0) : fmtUZS(readAmount(x.v[k]).value)) || "—";
+  const theirs = Object.keys(f.v).filter((k) => f.both.has(k)).map((k) => money.find((r) => r.key === k) || { label: tr(names[k]), was: shown(now, k), becomes: shown(f, k) })
+    .concat(money.filter((r) => r.key !== "plan_uzs" && f.both.has(r.key)));
+  if (!money.length && !theirs.length) return true;
+  return kitConfirm({ title: tr(money.length ? "Save the targets for {m}?" : "Save the inputs for {m}?", { m: incMonth(f.month) }), ok: tr("Save"), lang: LANG, changes: money.filter((r) => !theirs.includes(r)),
+    body: [sinceBox(theirs, d.inputs), money.length ? tr("The personal targets and the incentive estimate follow at once.") : null] });
+}
+function inputsRead(f) {
+  const fail = (msg) => { f.err = msg; const e = $("#in-err"), at = $('#inputs-form [aria-invalid="true"]'); e.textContent = tr(msg); e.hidden = false; if (at) at.focus(); return null; };
   let bad = false, badRate = false;
-  const amount = (sel, raw) => { const r = readAmount(raw); markInvalid(typeof sel === "string" ? $(sel) : sel, r.invalid); if (r.invalid) bad = true; return r.value; };
+  const amount = (sel, raw) => { const r = readAmount(raw); markInvalid($(sel), r.invalid); if (r.invalid) bad = true; return r.value; };
   const v = f.v;
   const inputs = {
     plan_uzs: amount("#in-plan", v.plan_uzs), plan_tickets: amount("#in-plan-tickets", v.plan_tickets), plan_large_tickets: amount("#in-plan-large", v.plan_large_tickets),
@@ -4688,8 +4759,9 @@ async function saveInputs() {
   let noPerson = false;
   if (f.split.edit) {
     f.split.rows = f.split.rows.filter((r) => r.person_id || !blank(r.share));
-    const c = splitCalc(f), trs = document.querySelectorAll("#in-split tbody tr");
-    if (trs.length !== c.rows.length) { renderAll(); return saveInputs(); }
+    const c = splitCalc(f), drawn = () => document.querySelectorAll("#in-split tbody tr");
+    if (drawn().length !== c.rows.length) renderAll();
+    const trs = drawn();
     c.rows.forEach((x, k) => {
       const row = trs[k];
       markInvalid(row && row.querySelector(".in-p-share"), x.s100 === null);
@@ -4699,29 +4771,42 @@ async function saveInputs() {
     });
     inputs.sellers = c.rows.map((x) => ({ person_id: x.r.person_id, share_pct: x.s100 === null ? null : x.s100 / 100, commission: !!x.r.commission, eligible: !!x.r.eligible }));
     if (!bad && !badRate && !noPerson && c.rows.length) {
-      if (!(inputs.plan_uzs > 0)) { markInvalid($("#in-plan"), true); fail("Set the store target before splitting it between people."); return; }
-      if (c.sum !== 10000) { fail("Shares must add up to 100%."); return; }
+      if (!(inputs.plan_uzs > 0)) { markInvalid($("#in-plan"), true); return fail("Set the store target before splitting it between people."); }
+      if (c.sum !== 10000) return fail("Shares must add up to 100%.");
     }
   }
-  if (bad) { fail("Check the figures marked."); return; }
-  if (badRate) { fail("The rate is how many so'm one dollar costs: from 1 000 to 100 000."); return; }
-  if (noPerson) { fail("Choose a person in every row."); return; }
-  const month = f.month;
-  const changes = targetChanges(f, S.inDoc.doc, inputs);
-  if (changes.length) {
-    const yes = await kitConfirm({ title: tr("Save the targets for {m}?", { m: incMonth(month) }), body: tr("The personal targets and the incentive estimate follow at once."),
-      changes, ok: tr("Save"), lang: LANG });
-    if (!yes || S.form !== f || f.busy || S.locked || !S.canEdit) return;
+  if (bad) return fail("Check the figures marked.");
+  if (badRate) return fail("The rate is how many so'm one dollar costs: from 1 000 to 100 000.");
+  if (noPerson) return fail("Choose a person in every row.");
+  return inputs;
+}
+async function saveInputs() {
+  const f = S.form;
+  if (!f || f.busy || S.locked || !S.canEdit) return;
+  if (S.oldService) {
+    await refreshRights();
+    if (S.form !== f || f.busy || S.locked || !S.canEdit) return;
+    if (S.oldService) { f.err = "The tool is being updated. Nothing was saved. Try again in a few minutes."; const e = $("#in-err"); e.textContent = tr(f.err); e.hidden = false; return; }
   }
+  if (!inputsRead(f)) return;
+  const month = f.month;
+  const nothing = (words) => { S.form = null; showSaved(month, words); drawAt("#in-save"); if (saveWaits) toast(tr(words)); return null; };
+  if (inputsKey(f) === f.orig) { nothing("Nothing has changed."); return; }
   showSaved(null);
-  const look = monthLook(month, (d) => inputsKey(inputsForm(d)) === inputsKey({ v: Object.assign({}, f.v, { note: v.note.trim() }), split: f.split }));
-  const put = (d) => { const was = d && S.inDoc && S.inDoc.key === month && S.inDoc.doc ? inputsForm() : null; look.put(d); if (was && S.form === f) inFollow(f, was, inputsForm()); };
-  saveRun(f, { action: "save_month", body: { month, inputs }, look: Object.assign({}, look, { put }), took: (d) => {
+  const look = monthLook(month, (d) => inputsKey(inputsForm(d)) === inputsKey(f));
+  saveRun(f, { action: "save_month", month, look: Object.assign({}, look, { put: (d) => inMeet(f, d) }), meet: async (d) => {
+    if (S.form !== f || !S.canEdit) return false;
+    inMeet(f, d);
+    if (inputsKey(f) === f.orig) return nothing("This is already on file. Nothing was sent.");
+    drawAt("#in-save");
+    const inputs = inputsRead(f);
+    return inputs && (await inputsAsk(f, d, inputs)) && S.form === f ? { month, inputs } : false;
+  }, took: (d) => {
     if (S.form === f) S.form = null;
     takeDoc(month, d);
     kitUndoClear();
     showSaved(month);
-    renderAll();
+    drawAt("#in-save");
     if (saveWaits) toast(tr("Saved."));
   }, failed: (e) => {
     renderAll();
@@ -4735,7 +4820,7 @@ Object.assign(RU, {
   "View as": "Смотреть как", "Myself": "Я",
   "Preview": "Предпросмотр", "This is what {name} sees.": "Так эту вкладку видит {name}.",
   "To go": "Осталось продать", "Target reached": "План выполнен",
-  "Sold so far": "Продано", "Personal target": "Личный план", "Done": "Выполнено",
+  "Sold so far": "Продано", "Personal target": "Личный план",
   "{p} of the target done": "Выполнено {p} плана",
   "{v} more reaches {p} of your target: the next commission step.": "Ещё {v}, и будет {p} плана: следующая ступень комиссии.",
   "You are on the top commission step.": "Вы на верхней ступени комиссии.",
@@ -4956,7 +5041,6 @@ Object.assign(RU, {
   "This form is closed or is being saved. Nothing was put back.": "Форма закрыта или сохраняется. Ничего не возвращено.",
   "What you typed is still here. Save lists what it changes on that card, Cancel leaves the card as it is.": "Введённое осталось в форме. «Сохранить карточку» покажет, что изменится в той карточке, «Отмена» оставит её как есть.",
   "This card has been changed meanwhile.": "Карточку тем временем изменили.",
-  "Checking…": "Проверяю…",
   "This card has changed since you opened it:": "Карточку изменили, пока она была у вас открыта:",
   "Save changes it like this:": "Сохранение изменит её так:",
   "This card has been deleted meanwhile. What you typed is still here. Save adds it as a new card.": "Карточку тем временем удалили. Введённое осталось в форме. «Сохранить карточку» добавит её как новую.",
@@ -5063,7 +5147,11 @@ function mgrWeightSum(f) {
   return f.lines.reduce((a, l) => { const r = mgrReadNum(l.weight, 2, 100); return a + (r.value === null ? 0 : Math.round(r.value * 100)); }, 0);
 }
 const mgrGroup = (s) => { const a = readAmount(s); return a.value === null ? mgrText(s) : fmtUZS(a.value); };
-const mgrKey = (f) => JSON.stringify([f.currency, mgrGroup(f.bonus), f.start, f.end, f.stores, f.note, mgrGroup(f.paid), f.lines]);
+const MGR_PARTS = ["currency", "bonus", "start", "end", "stores", "note", "paid", "lines"];
+const mgrVal = (s) => { const r = mgrReadNum(s, 2, 1e13); return r.value === null ? mgrText(s) : r.value; };
+const mgrLineVal = (l) => Object.assign({}, l, { weight: mgrVal(l.weight), max_pct: mgrVal(l.max_pct), target: mgrVal(l.target), actual: mgrVal(l.actual), steps: l.steps.map((b) => [mgrVal(b.from), mgrVal(b.pays)]) });
+const mgrPart = (f, k) => JSON.stringify(k === "lines" ? f.lines.map(mgrLineVal) : k === "bonus" || k === "paid" ? mgrGroup(f[k]) : f[k]);
+const mgrKey = (f) => MGR_PARTS.map((k) => mgrPart(f, k)).join();
 function mgrFormOf(card, person) {
   const st = mgrState(), one = st.doc && st.doc.stores && st.doc.stores.length ? [st.doc.stores[0].store_id] : [1];
   const whole = (v) => (num(v) === null ? "" : fmtUZS(num(v)));
@@ -5280,7 +5368,9 @@ async function mgrSave() {
   const now = mgrRead(f, month).card, block = mgrBlock(f);
   if (block) { f.err = block; renderAll(); focusWhy($("#mgr-err")); return; }
   renderAll();
-  const changes = mgrChanges(f.card_id ? mgrStored(on) : null, now, d), soon = tr("The payout is worked out again at once.");
+  const changes = mgrChanges(f.card_id ? mgrStored(on) : null, now, d);
+  if (!changes.length) { mgrSaved(st, d, f, "This is already on file. Nothing was sent."); return; }
+  const soon = tr("The payout is worked out again at once.");
   const yes = await kitConfirm({ title: tr(f.card_id ? "Save the card of {name}?" : "Add a card for {name}?", { name: f.name }), changes, ok: tr("Save card"), lang: LANG,
     body: news.length ? [soon, el("div", { class: "mgr-since" }, el("p", { class: "kit-calm", text: tr("This card has changed since you opened it:") }), kitChanges(news)), tr("Save changes it like this:")] : soon });
   if (!yes || !mine() || f.busy) return;
@@ -5290,12 +5380,12 @@ async function mgrSave() {
 const MGR_QUICKER = ["This person already has a card for this month.", "This card has changed since the page was opened. Open the month again.", "That card was not found. Open the month again."];
 function mgrRefused(e) { refused(e); if (e.status !== 403) focusWhy($("#mgr-err")); }
 function mgrTake(st, d) { mgrSeq++; st.doc = d; st.at = Date.now(); st.busy = false; st.err = null; st.form = null; kitUndoClear(); }
-function mgrSaved(st, d, f) {
+function mgrSaved(st, d, f, words) {
   mgrTake(st, d);
   const saved = (d.cards || []).find((c) => c.person_id === f.person_id);
   renderAll();
   mgrFocus(saved ? "mgr-edit-" + saved.card_id : "mgr-add");
-  toast(tr("Saved."));
+  toast(tr(words || "Saved."));
 }
 function mgrMeet(st, d, f, card, quick) {
   const on = (d.cards || []).find((c) => c.person_id === f.person_id), was = f.card_id ? (st.doc.cards || []).find((c) => c.card_id === f.card_id) : null;
@@ -5313,8 +5403,7 @@ function mgrMeet(st, d, f, card, quick) {
   return null;
 }
 function mgrFollow(f, was, now) {
-  const key = (v) => JSON.stringify(typeof v === "string" ? mgrGroup(v) : v);
-  for (const k of ["currency", "bonus", "start", "end", "stores", "note", "paid", "lines"]) if (key(f[k]) === key(was[k])) f[k] = now[k];
+  for (const k of MGR_PARTS) if (mgrPart(f, k) === mgrPart(was, k)) f[k] = now[k];
 }
 async function mgrCatchUp(st, f, card) {
   const said = f.err;

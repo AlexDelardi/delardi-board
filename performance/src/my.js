@@ -12,7 +12,7 @@ Object.assign(RU, {
   "View as": "Смотреть как", "Myself": "Я",
   "Preview": "Предпросмотр", "This is what {name} sees.": "Так эту вкладку видит {name}.",
   "To go": "Осталось продать", "Target reached": "План выполнен",
-  "Sold so far": "Продано", "Personal target": "Личный план", "Done": "Выполнено",
+  "Sold so far": "Продано", "Personal target": "Личный план",
   "{p} of the target done": "Выполнено {p} плана",
   "{v} more reaches {p} of your target: the next commission step.": "Ещё {v}, и будет {p} плана: следующая ступень комиссии.",
   "You are on the top commission step.": "Вы на верхней ступени комиссии.",
@@ -80,7 +80,7 @@ document.addEventListener("visibilitychange", () => {
 const myMoney = (n) => fmtUZS(n) + " " + tr("so'm");
 // A step of the commission: "85%", "112.5%".
 const myPct = (v) => fmtPct(v, Math.round(Number(v) * 1000) % 10 ? 1 : 0);
-// A sentence that ends with a name ("Dilnoza A.") ends with one full stop. managers.js and rules.js use it too.
+// A sentence that ends with a name ("Zz Dilnoza A.") ends with one full stop. managers.js and rules.js use it too.
 const oneStop = (text) => text.replace(/\.\.$/, ".");
 
 function renderMy(main) {
