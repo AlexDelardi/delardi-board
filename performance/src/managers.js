@@ -470,7 +470,7 @@ async function mgrSave() {
   const on = mgrMeet(st, d, f, card);
   if (!on) return;
   const news = known ? mgrChanges(mgrStored(known), Object.assign(mgrStored(on), { month }), d) : [];
-  const now = news.length ? mgrRead(f, month).card : card, block = mgrBlock(f);
+  const now = mgrRead(f, month).card, block = mgrBlock(f);
   if (block) { f.err = block; renderAll(); focusWhy($("#mgr-err")); return; }
   renderAll();                                     // the form is in use again, and the boxes nobody typed in show what is on file
   const changes = mgrChanges(f.card_id ? mgrStored(on) : null, now, d), soon = tr("The payout is worked out again at once.");
