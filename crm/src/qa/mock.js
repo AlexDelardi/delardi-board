@@ -661,4 +661,15 @@ function handleFull(body) {
   if (body.action === "client" && body.id === LONG_ID) return [200, fullClient(d)];
   return [status, d];
 }
-module.exports = { handle, handleRich, handleFull, signIn, record: find, CONTACTS, EVENTS, DATES, SUGGESTED, RICH_ID, BARE_ID, LONG_ID };
+// The data as it was when this file was read, put back in place: the parts of a run (qa/test.js) share one stand-in, and what
+// one of them saves is not the next one's business.
+const STORES = [DB, DEMO, CONTACTS, PERSONAL, DATES, SUGGESTED, EVENTS, CHATS, MISSED], FRESH = structuredClone(STORES), first = nextPrs;
+function reset() {
+  structuredClone(FRESH).forEach((was, i) => {
+    const now = STORES[i];
+    if (Array.isArray(now)) now.splice(0, now.length, ...was);
+    else { for (const k of Object.keys(now)) delete now[k]; Object.assign(now, was); }
+  });
+  nextPrs = first;
+}
+module.exports = { reset, handle, handleRich, handleFull, signIn, record: find, CONTACTS, DATES, SUGGESTED, RICH_ID, BARE_ID, LONG_ID };

@@ -20,7 +20,8 @@ if (unknown.length) { console.error("no such part: " + unknown.join(", ") + " (t
     groups++;
     try { await fn(); } catch (e) { check(name + " (ran to the end)", false, (process.env.LONG ? e.stack : e.message.split("\n")[0])); }
   };
-  for (const s of PARTS) if (!asked.length || asked.includes(s)) await require("./" + s)(run, browser);
+  // every part starts from the stand-in's own data, whatever ran before it
+  for (const s of PARTS) if (!asked.length || asked.includes(s)) { require("./mock").reset(); await require("./" + s)(run, browser); }
 
   await browser.close();
   if (!groups) { console.error("nothing to run: no group's name holds \"" + process.env.ONLY + "\""); process.exit(2); }
