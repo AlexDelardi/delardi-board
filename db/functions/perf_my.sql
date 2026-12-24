@@ -74,7 +74,9 @@ begin
     'target_uzs', v_plan, 'sold_uzs', v_net, 'to_go_uzs', greatest(v_plan - v_net, 0), 'attainment', round(v_net / v_plan, 4),
     'fx', v_fx, 'target_usd', round(v_plan / v_fx), 'sold_usd', round(v_net / v_fx), 'to_go_usd', round(greatest(v_plan - v_net, 0) / v_fx),
     'commission_applies', (r->>'commission_applies')::boolean, 'commission', v_comm,
-    'store', jsonb_build_object('attainment', inc->'store'->'attainment', 'guardrail', inc->'store'->'guardrail'),
+    -- the store's share is cut, never rounded up (wave 6, slice 6.5b): only the share is sent, so the page cannot do it itself
+    'store', jsonb_build_object('attainment', case when (inc->'store'->>'plan')::numeric > 0 then trunc((inc->'store'->>'net')::numeric / (inc->'store'->>'plan')::numeric, 4) end,
+               'guardrail', inc->'store'->'guardrail'),
     'eligible', (r->>'eligible')::boolean,
     'programmes', case when (r->>'eligible')::boolean then
         coalesce((select jsonb_agg(jsonb_build_object('key', p->'key', 'label', p->'label', 'label_ru', p->'label_ru', 'count', p->'count',

@@ -3,6 +3,7 @@
 --      the programme "new client". The same for a client who is back after a long time ("recaptured"): a second receipt on
 --      the day of return no longer counts. The months before, and the figures of the Month screen, stay as they were.
 --   2. My performance shows dollars at 12 000, as the other tabs do. The line of a large ticket keeps the month's rate.
+--      The store's share of its target there is cut and never rounded up (84.996% is not 85%), as Managers cuts it.
 --   3. A year is complete only when its last day has passed in Tashkent. The period compared stays by whole months.
 --   4. The tickets are read in one pass, and once for every period of a screen. Same answers.
 -- Functions only: no table, no data, no right changes. The page and the service from before work with it.

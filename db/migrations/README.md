@@ -545,9 +545,15 @@ Test: `db/tests/cat_t11_fold_arrivals.sql`.
 - **The same for a client who is back** after more than 250 days (the owner, 25 Dec 2026): the programme with the lifecycle
   `recaptured` counts the first receipt of the day of return only, and the second is no "new" and no "repeat" one either. The
   programme `returning` counts receipts, as before.
-- Managers counts each new client, and each client who is back, once, as before; the sellers' lines now add up to it, but for a
-  first receipt with no seller.
+- Managers counts each new client, and each client who is back, once, as before. From January 2027 the sellers' lines add up to
+  that count, but for three cases: a first receipt with no seller (it is in no seller's line until the ticket is corrected), a
+  card over two stores (it counts the clients of both, the sellers' lines are those of one store) and a line of a card with
+  its own dates (it counts those days only, the sellers' lines the whole month).
 - **`perf_my` shows dollars at 12 000**, as the other tabs do. The line of a large ticket keeps the month's rate (`perf_fx`).
+- **`perf_my` cuts the store's share of its target** to two decimals of a percent and no longer rounds it up: 84.996% was sent
+  as 85%, the step of the factor beside it. The page has only the share, not the store's sums, so it cannot do this itself.
+  `perf_manager_card_json` cuts the same way; `perf_incentive` stays, and so does the person's own share, which the page works
+  out from the two sums.
 - **`perf_year.complete`** is true only when the year's last day has passed in Tashkent. The period compared stays by months.
 - **Speed.** `perf_tickets` looked up each ticket's previous purchase over all tickets, and a screen asked for it 20 to 70
   times. It is one pass now, and `perf_periods` gives all the periods of a screen from one reading (`perf_period` is that

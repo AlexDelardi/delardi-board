@@ -120,7 +120,8 @@ begin
   assert (a->>'fx')::numeric = 12000 and (a->>'target_usd')::numeric = 10000 and (a->>'sold_usd')::numeric = 8500 and (a->>'to_go_usd')::numeric = 1500, 'USD at the month''s rate (12 000 by default)';
   assert (a->>'commission_applies')::boolean and a->'commission' = '{"rate":0.01,"next_at":1.0,"next_rate":0.02,"to_next_uzs":18000000}'::jsonb, 'the band and the next step: ' || (a->'commission')::text;
   assert (select array_agg(k order by k) from jsonb_object_keys(a->'commission') k) = array['next_at', 'next_rate', 'rate', 'to_next_uzs'], 'no commission amount';
-  assert a->'store' = '{"attainment":0.4964,"guardrail":0.5}'::jsonb, 'the store as a ratio and a factor only: ' || (a->'store')::text;
+  -- (148 913 578 of 300 000 000 is 49.638%: cut since wave 6.5b, not rounded up; perf_t8_figures has the edges)
+  assert a->'store' = '{"attainment":0.4963,"guardrail":0.5}'::jsonb, 'the store as a ratio and a factor only: ' || (a->'store')::text;
   assert (a->>'eligible')::boolean and a->'programmes' = '[{"key":"two_piece","label":"Two-piece ticket","label_ru":"Чек из двух изделий","count":3,"paid_count":2,"max":2,"pays":100000,"amount":200000}]'::jsonb
      and (a->>'programmes_total')::numeric = 200000 and (a->>'person_cap')::numeric = 400000, 'programmes: counted, cap, pays, earned: ' || (a->'programmes')::text;
   -- nothing of anybody else, of the store, of the clients, of what was paid
