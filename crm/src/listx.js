@@ -84,13 +84,19 @@ function sortBy(col) {
   const dir = now.col === col ? (now.dir === "asc" ? "desc" : "asc") : (def ? def[3] : "desc");
   setFilter({ sort: sortKeyFor(col, dir) });
 }
+// A column folded away has no heading to sort by: the list offers what it would, both ways. The widths are the styles'
+// (template.html, table.clients .fo); the cards of a phone and of an iPad held upright have no headings at all.
+const FOLDS = [["status", 830], ["abc", 950], ["segment", 1100], ["lifecycle", 1240]].map(([col, w]) => [col, window.matchMedia("(max-width: " + w + "px), (orientation: portrait) and (pointer: coarse)")]);
+for (const [, mq] of FOLDS) mq.addEventListener("change", () => refreshSelects());
 function sortOptions() {
   const list = SORTS.map(([v, t]) => [v, tr(t)]);
-  if (!list.some((o) => o[0] === S.f.sort)) {
-    const { col, dir } = sortState();
-    const def = LIST_COLS.find((c) => c[0] === col);
-    list.push([S.f.sort, tr("By {col}, {dir}", { col: def ? tr(def[1]) : col, dir: tr(dir === "asc" ? "ascending" : "descending") })]);
-  }
+  const by = (col, dir) => {
+    const def = LIST_COLS.find((c) => c[0] === col), key = sortKeyFor(col, dir);
+    if (!list.some((o) => o[0] === key)) list.push([key, tr("By {col}, {dir}", { col: def ? tr(def[1]) : col, dir: tr(dir === "asc" ? "ascending" : "descending") })]);
+  };
+  for (const [col, mq] of FOLDS) if (mq.matches) { by(col, "asc"); by(col, "desc"); }
+  const { col, dir } = sortState();
+  by(col, dir);
   return list;
 }
 // A select that stands for a column with several values chosen shows "Several (n)".
@@ -113,7 +119,7 @@ function refreshSelects() {
     if (opts) { s.innerHTML = ""; opts.forEach(([v, t]) => s.appendChild(el("option", { value: v, text: t }))); }
     s.value = selectValue(k);
   });
-  document.querySelectorAll(".facet-btn .fb-l").forEach((n) => { n.textContent = segmentLabel(); });
+  document.querySelectorAll(".facet-btn").forEach((b) => { b.querySelector(".fb-l").textContent = facetValue(b.dataset.facetBtn); });
 }
 // Picking one value in a select clears that column's checklist, and back.
 function multiPatch(patch) {
@@ -227,20 +233,34 @@ function restoreHeadFocus(sel) {
   const b = document.querySelector("table.clients thead " + sel);
   if (b) b.focus();
 }
-// Segment has no select in the filter bar; where its column is hidden
-// (narrower screens, iPad) this button opens the same checklist.
-function segmentLabel() {
-  const n = (S.f.multi.segment || []).length;
-  return n ? tr("{n} chosen", { n }) : S.f.quick === "cannot" ? trv("Cannot lose") : tr("All");
+// Segment, Lifecycle and ABC have no select in the filter bar; where such a column is folded away (narrower screens, an
+// iPad held upright) its button in the panel opens the same checklist. The styles show each one with its column gone.
+function facetValue(col) {
+  const n = (S.f.multi[col] || []).length, k = FACET_SELECT[col], v = k ? S.f[k] : "";
+  return n ? tr("{n} chosen", { n }) : v ? facetLabel(col, v) : col === "segment" && S.f.quick === "cannot" ? trv("Cannot lose") : tr("All");
 }
 function segmentField() {
-  return el("div", { class: "field seg-field" }, [el("span", { text: tr("Segment") }),
-    el("button", { type: "button", class: "btn facet-btn", "data-facet-btn": "segment", "aria-haspopup": "dialog", "aria-label": tr("Filter {col}", { col: tr("Segment") }),
-      onclick: (ev) => { ev.stopPropagation(); toggleFacet("segment", ev.currentTarget); } }, [el("span", { class: "fb-l", text: segmentLabel() }), el("span", { "aria-hidden": "true", text: "▾" })])]);
+  const out = document.createDocumentFragment();
+  for (const [col, label, cls] of [["segment", tr("Segment"), "seg-field"], ["lifecycle", tr("Lifecycle"), "life-field"], ["abc", "ABC", "abc-field"]]) {
+    out.append(el("div", { class: "field " + cls }, [el("span", { text: label }),
+      el("button", { type: "button", class: "btn facet-btn", "data-facet-btn": col, "aria-haspopup": "dialog", "aria-label": tr("Filter {col}", { col: label }),
+        onclick: (ev) => { ev.stopPropagation(); toggleFacet(col, ev.currentTarget); } }, [el("span", { class: "fb-l", text: facetValue(col) }), el("span", { "aria-hidden": "true", text: "▾" })])]));
+  }
+  return out;
 }
 function contactCell(r) {
   return el("td", { class: "col-contact num", title: r.last_contact_on ? [channelLabel(r.last_contact_channel), who(r.last_contact_by)].filter(Boolean).join(" · ") : null,
     text: r.last_contact_on ? fmtDate(r.last_contact_on) : "—" });
+}
+// What the folded columns held, in the line under the name: one piece per column, shown by the styles when its column goes
+// (template.html, .fo). An empty value and an ordinary record's status say nothing there, as "—" does in the column.
+function foldedBits(r) {
+  const bit = (key, text) => (text ? el("span", { class: "fo fo-" + key, text }) : null);
+  const chip = statusChip(r);
+  if (chip.classList.contains("chip")) chip.classList.add("fo", "fo-status");
+  return [chip.classList.contains("fo") ? chip : null, bit("abc", r.abc_class ? tr("Class {c}", { c: r.abc_class }) : ""),
+    bit("seg", blank(r.rfm_segment) ? "" : trv(r.rfm_segment)), bit("life", blank(r.lifecycle_status) ? "" : trv(r.lifecycle_status)),
+    bit("contact", r.last_contact_on ? tr("Contacted {d}", { d: fmtDate(r.last_contact_on) }) : "")].filter(Boolean);
 }
 
 /* ------------------------------------------------------------ the checklist */

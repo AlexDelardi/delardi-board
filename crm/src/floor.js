@@ -51,7 +51,6 @@ Object.assign(RU, {
   "At a glance": "Коротко",
   "Last visit": "Последний визит",
   "+{n} more": "ещё {n}",
-  "{n} visits": "визитов: {n}",
   "Brands bought": "Купленные бренды",
   "Birthday": "День рождения",
   "today": "сегодня",
@@ -59,7 +58,6 @@ Object.assign(RU, {
   "in {n} days": "через {n} дн.",
   "not confirmed": "не подтверждён",
   "not on file": "нет данных",
-  "Latest notes": "Последние заметки",
   "No notes yet.": "Заметок пока нет.",
   "No purchases on record.": "Покупок нет.",
   "A prospect: filled in the questionnaire, no purchase in Colibri yet.": "Потенциальный клиент: заполнил анкету, покупок в Colibri пока нет.",
@@ -69,7 +67,6 @@ Object.assign(RU, {
   "All": "Все",
   "Show purchases of": "Показать покупки",
   "Add note": "Добавить заметку",
-  "What the client said, asked for or was offered…": "Что клиент сказал, спросил или что ему предложили…",
   "Search a client": "Найти клиента",
 });
 Object.assign(PL, {
@@ -191,17 +188,26 @@ function openFromHash() {
 }
 
 /* ---------------------------------------------------------- unsaved typing */
-// What is typed and not saved (ui/unsaved.js asks "Leave without saving?" before every way out while it is): a card
-// field changed from the value it opened with, a reason typed in the set-aside or delete form, a note, a contact being
-// logged, the merge's note, the add form with anything filled or chosen. A form whose typing was dropped (Leave) is marked so and no longer counts.
-function fieldKey(e) {
-  const shown = e.field === "dob" ? (e.text != null ? e.text : isoToDmy(e.value)) : (e.value || "");
-  return JSON.stringify([e.field === "phone" ? e.source || "" : "", shown]);
-}
+// What is typed and not saved (ui/unsaved.js asks "Leave without saving?" before every way out while it is): a form that
+// opens with what is on record and holds something else now (EDIT_KEY), a reason typed in the set-aside or delete form, a
+// note, a contact being logged, the merge's note, the add form with anything filled or chosen. A form whose typing was
+// dropped (Leave) is marked so and no longer counts.
+const typedText = (v) => String(v == null ? "" : v).replace(/\r\n?/g, "\n").trim();
+const chosen = (list) => list.map(String).sort().join();
+const EDIT_KEY = {
+  // a number typed under "Something else" counts only while that is chosen
+  field: (e) => JSON.stringify(e.field === "phone" ? [e.source || "", e.source === "value" ? typedText(e.value) : "", e.basis || ""]
+    : [e.field === "dob" ? (e.text != null ? e.text : isoToDmy(e.value)) : typedText(e.value), e.basis || ""]),
+  owner: (e) => JSON.stringify([e.owner || "", typedText(e.reason)]),
+  contact: (e) => JSON.stringify([!!e.dnc, typedText(e.note), typedText(e.ref)]),
+  impdate: (e) => JSON.stringify([e.dkind || "", typedText(e.label), e.text || ""]),
+  personal: (e) => JSON.stringify(e.group === "sizes" ? [chosen(e.rings), typedText(e.other), typedText(e.wrist), blank(e.neck) ? "" : Number(e.neck), typedText(e.note)]
+    : e.group === "prefs" ? [chosen(e.metals), chosen(e.stones), chosen(e.styles), typedText(e.fav), typedText(e.dislikes), typedText(e.note)] : [typedText(e.text)]),
+};
 function editTyped() {
   const e = S.edit;
   if (S.locked || !e || e.dropped || !S.cardId) return false;
-  if (e.kind === "field") return e.orig !== undefined && fieldKey(e) !== e.orig;
+  if (EDIT_KEY[e.kind]) return e.orig !== undefined && EDIT_KEY[e.kind](e) !== e.orig;
   if (e.kind === "park" || e.kind === "delete") return !blank(e.reason);
   // a note; a contact being logged (its note, how, by whom, or a date other than the one it opened with); the merge's
   // note, or the record to keep chosen other than the one the form suggested
@@ -233,10 +239,13 @@ function dropTyping() {
     renderDrawer();
   });
 }
+// The question, for the ways out inside the page. What is on its way to the service is asked about too: it may still be
+// refused. Saved while the question is open: the question closes by itself (act).
+const askLeave = () => kitUnsavedAsk(LANG);
 // A way out inside the page: the question when something is unsaved, then the typing goes, then go().
 function askThen(go) {
   if (!typingDirty()) { go(); return; }
-  kitUnsavedAsk(LANG).then((ok) => { if (ok && !S.locked) dropTyping().then(go); });
+  askLeave().then((ok) => { if (ok && !S.locked) dropTyping().then(go); });
 }
 // The browser's Back (and a phone's back arrow) runs through syncFromHistory. The page's place as it was last seen
 // (history state and address) is kept, so a Back that would close typing that is not saved is held: that place is put
@@ -254,7 +263,7 @@ function holdBack(closing) {
   const cardGoes = m ? m[1] !== S.cardId : !!S.cardId;
   const edit = editTyped() && (closing.includes("edit") || closing.includes("card") || cardGoes);
   const add = addTyped() && closing.includes("add");
-  const asking = backAsking || !!kitUnsavedAsking();
+  const asking = backAsking || !!kitUnsavedAsking() || !!(S.edit && S.edit.asks);      // asks: "Save yours too?" (act)
   if (!edit && !add && !(asking && (closing.length || cardGoes))) return false;
   // an address typed into the bar adds a step of its own: the place is written over it rather than pushed after it
   const typed = history.length > histHere.len, went = { state: history.state, href: location.href };
@@ -265,9 +274,11 @@ function holdBack(closing) {
   histHere.len = history.length;
   if (asking) return true;
   backAsking = true;
+  const form = S.edit;
   kitUnsavedAsk(LANG).then((ok) => {
     backAsking = false;
     if (!ok || S.locked) return;
+    if (edit && S.edit !== form) return;             // saved while the question was open: its step is gone already
     forgetTyping(edit, add);
     if (!typed) { history.back(); return; }
     try { history.replaceState(went.state, "", went.href); } catch (e) { return; }
@@ -493,9 +504,11 @@ function renderRecentDrop() {
 // The recently opened clients are kept on this device as references only;
 // their names come from the server each time.
 async function loadRecent() {
-  if (!S.session || !S.recent.length) { S.recentRows = []; renderQuick(); return; }
+  const session = S.session;
+  if (!session || !S.recent.length) { S.recentRows = []; renderQuick(); return; }
   try {
     const r = await call("clients", { ids: S.recent, status: "all", limit: 8, sort: "id" });
+    if (S.session !== session) return;               // locked meanwhile
     const by = {};
     for (const x of r.rows || []) by[x.client_id] = x;
     S.recentRows = S.recent.map((id) => by[id]).filter(Boolean);
@@ -535,7 +548,7 @@ function defaultCardTab() {
 function setCardTab(t, focus) {
   if (S.cardTab === t) return;
   if (editTyped() && S.edit.kind !== "note") {
-    kitUnsavedAsk(LANG).then((ok) => { if (ok && !S.locked && S.cardId) setCardTabNow(t, focus); });
+    askLeave().then((ok) => { if (ok && !S.locked && S.cardId) setCardTabNow(t, focus); });
     return;
   }
   setCardTabNow(t, focus);
@@ -569,13 +582,13 @@ function cardTabs(data) {
   }));
 }
 function addNoteFromFoot() {
-  // on the Overview the note opens in "Notes and contacts"; from any other tab, on History (not remembered: only a tab
-  // the person picks is)
-  if (S.cardTab !== "overview" && S.cardTab !== "history") S.cardTab = "history";
-  startEdit({ kind: "note", note: "" });
-  if (S.cardTab === "history") cardToTabs();
-  const t = $("#note-text");
-  if (t) { if (S.cardTab === "overview" && t.scrollIntoView) t.closest("form").scrollIntoView({ block: "nearest" }); t.focus({ preventScroll: true }); }
+  // on the Overview the note opens in "Notes and contacts"; from any other tab, on History (startEditNow; not
+  // remembered: only a tab the person picks is)
+  startEdit({ kind: "note", note: "" }, () => {
+    if (S.cardTab === "history") cardToTabs();
+    const t = $("#note-text");
+    if (t) { if (S.cardTab === "overview" && t.scrollIntoView) t.closest("form").scrollIntoView({ block: "nearest" }); t.focus({ preventScroll: true }); }
+  });
 }
 // Another tab: the page goes back up to its tabs, if it was scrolled past them.
 function cardToTabs() {
@@ -604,8 +617,8 @@ function nextBirthday(iso) {
 // v15 (25 Oct 2026): a purchase line whose article is in the Delardi Catalogue
 // opens that model, in the colour sold (in the same tab since wave 3.4, as the ticket's button and the other tools'
 // links to each other open; the browser's Back returns to the card). The match is made in the
-// database (crm_transactions.cat_model_id / cat_variant_id); the catalogue opens only for a person who is signed
-// in on the home page and has the catalogue right, so the link opens nothing it should not.
+// database (crm_transactions.cat_model_id / cat_variant_id). The link is there only for a person who may use the
+// Catalogue, as the ticket's button below for the Registry.
 Object.assign(RU, { "Open in the catalogue": "Открыть в каталоге", "Catalogue": "Каталог" });
 // A link from the client's page to another tool's page (the model in the Catalogue, the ticket in the Cash Registry):
 // the page it opens offers "Back to client" (ui/back.js), and Back opens this client's page on the same tab, at the
@@ -614,7 +627,7 @@ const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "client", lang: () 
   before: () => { forgetTyping(true, true); return true; },
   keep: () => (S.cardId ? { id: S.cardId, tab: S.cardTab, y: Math.round(window.scrollY) } : null) });
 function catalogueLink(l) {
-  if (!l.cat_model_id) return null;
+  if (!l.cat_model_id || typeof kitHubAllowed !== "function" || !kitHubAllowed("catalogue")) return null;
   const href = "../catalogue/#/model/" + encodeURIComponent(l.cat_model_id) + (l.cat_variant_id ? "?v=" + encodeURIComponent(l.cat_variant_id) : "");
   return xtLink(el("a", { class: "cat-link", href, title: tr("Open in the catalogue"),
     "aria-label": tr("Open in the catalogue") + ": " + (l.article || l.cat_model_id), text: tr("Catalogue") }));

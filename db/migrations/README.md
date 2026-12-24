@@ -1,10 +1,9 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. None waits; `20270105_cat_fold_01_level.sql` ("Catalogue: one card per design, step 1", the last section) and
-`20270103_crm_01_two_letter_names.sql` ("Clients: a name of two letters") and `20270104_reg_01_post_refs.sql` ("Cash
-Registry: one reference per posting attempt") are live and leave with the next refresh. Theirs are the two sections before it. The sections before them
-describe migrations that are live and in `archive/`.
+and the ones gone live since the baseline was last refreshed. None waits; `20270105_cat_fold_01_level.sql` ("Catalogue: one
+card per design, step 1", the last section) is live and leaves with the next refresh. The sections before it describe
+migrations that are live and in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order

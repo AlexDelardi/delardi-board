@@ -25,7 +25,6 @@ Object.assign(RU, {
   "{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.":
     "{drop} будет закрыта, а её покупки перейдут в {keep}. Здесь это отменить нельзя.",
   // step 5
-  "Decide the names above first.": "Сначала решите по именам выше.",
   // step 6
   "No connection — what you see may be out of date.": "Нет связи — данные могут быть устаревшими.",
   "No connection. Check the Wi-Fi or mobile data and try again.": "Нет связи. Проверьте Wi-Fi или мобильный интернет и попробуйте ещё раз.",
@@ -106,6 +105,7 @@ function cardFoot(data) {
   const set = () => {
     const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
     document.documentElement.style.setProperty("--kb", kb + "px");
+    toastPlace();
   };
   vv.addEventListener("resize", set); vv.addEventListener("scroll", set);
 })();
@@ -188,15 +188,12 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
 
-// Everything the screen shows, fetched again; the open card too unless a form
-// is open on it.
+// Everything the screen shows, fetched again; the open card too (under an open
+// form: takeFresh in app.js).
 async function quietRefresh() {
   if (S.locked || !S.session) return;
   refreshBehind();
-  if (S.cardId && !S.edit && !S.busy) {
-    const id = S.cardId;
-    try { const data = await call("client", { id }); if (S.cardId === id && !S.edit) { S.card = data; renderDrawer(); } } catch (e) { /* the banner says why */ }
-  }
+  if (S.cardId && !S.busy) refreshCard();          // app.js: an answer older than a save is dropped there
 }
 
 // No connection: the page says so, rather than passing old figures off as

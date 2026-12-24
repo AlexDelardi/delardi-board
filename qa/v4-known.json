@@ -16,19 +16,12 @@
    "done": false,
    "known": {
     "boxScroll": {
-     "div#cockpit-host div.ck-grid section.icard.ck-card div.tbl-scroll": "cockpit PSLD; cockpit T/ru",
-     "div#cockpit-host div.ck-grid section.icard.ck-card.ck-wide div.tbl-scroll": "cockpit PS; cockpit T/ru",
+     "div#cockpit-host div.ck-grid section.icard.ck-card div.tbl-scroll": "cockpit P/en; cockpit L/ru",
      "div#quick-host div.qchips": "clients PS",
-     "div.ins-body div.ins-grid section.icard.bd-card div.tbl-scroll.stacked": "insights L; insights D/ru",
-     "div.ins-body div.ins-grid section.icard.wide div.tbl-scroll.stacked": "insights T; insights L/ru",
-     "div.ins-grid section.icard details.numbers div.tbl-scroll.stacked": "insights L/ru"
+     "div.ins-body div.ins-grid section.icard.bd-card div.tbl-scroll.stacked": "insights L/en; insights D/ru"
     },
     "spill": {
-     "div#list-host div.panel": "clients T; clients L/ru",
-     "div#list-host div.panel>div#list-host div.panel table.clients": "clients T; clients L/ru",
-     "section#drawer[tab=cleanup] div.card-tabs button.card-tab[tab=purchases]>section#drawer[tab=cleanup] div.card-tabs button.card-tab[tab=purchases]": "client-cleanup P/ru",
-     "table.heatgrid tfoot tr th>table.heatgrid tfoot tr th": "insights PS",
-     "table.heatgrid thead tr th>table.heatgrid thead tr th": "insights PS"
+     "section#drawer[tab=cleanup] div.card-tabs button.card-tab[tab=purchases]>section#drawer[tab=cleanup] div.card-tabs button.card-tab[tab=purchases]": "client-cleanup P/ru"
     },
     "targets": {
      "div#card-panel section.drawer-section div.qchips.pchips button.qchip": "client-purchases TLDW = 60.8×28.9",
@@ -51,17 +44,14 @@
      "select#bd-month": "insights TLDW = 251.7×34",
      "tr th div.th-in button.th-filter": "clients TLDW = 15.5×20",
      "tr th div.th-in button.th-sort": "clients TLDW = 56.9×20.5",
-     "tr th.col-abc div.th-in button.th-filter": "clients TLDW = 15.5×20",
-     "tr th.col-abc div.th-in button.th-sort": "clients TLDW = 38.9×20.5",
-     "tr th.col-contact.num div.th-in button.th-sort": "clients DW = 106.1×20.5",
-     "tr th.col-last.num div.th-in button.th-sort": "clients LDW = 112.9×20.5",
-     "tr th.col-life div.th-in button.th-filter": "clients TLDW = 15.5×20",
-     "tr th.col-life div.th-in button.th-sort": "clients TLDW = 77.8×20.5",
+     "tr th.col-abc div.th-in button.th-filter": "clients LDW = 15.5×20",
+     "tr th.col-abc div.th-in button.th-sort": "clients LDW = 38.9×20.5",
+     "tr th.col-life div.th-in button.th-filter": "clients DW = 15.5×20",
+     "tr th.col-life div.th-in button.th-sort": "clients DW = 77.8×20.5",
      "tr th.col-owner div.th-in button.th-filter": "clients TLDW = 15.5×20",
      "tr th.col-owner div.th-in button.th-sort": "clients TLDW = 58.3×20.5",
      "tr th.col-seg div.th-in button.th-filter": "clients DW = 15.5×20",
      "tr th.col-seg div.th-in button.th-sort": "clients DW = 71.2×20.5",
-     "tr th.col-sp.num.sorted div.th-in button.th-sort": "clients TLDW = 111.6×20.5",
      "ul.lines.missed-list li div.actions.mact button.btn.sm": "client-purchases TLDW = 86.3×30.8",
      "ul.lines.missed-list li div.actions.mact button.btn.sm.subtle": "client-purchases TLDW = 54×30.8"
     },

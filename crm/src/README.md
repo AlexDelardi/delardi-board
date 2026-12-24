@@ -64,7 +64,7 @@ the sticky offsets are measured by `syncSticky()` into `--top-h` / `--bar-h`
   Restore is for those who can edit.
 - **Confirms.** Merge, removing a contact or a date, and linking a Telegram chat use the kit's confirm (`ui/confirm.js`);
   red only on the merge and the removals. Set aside is a form with a reason and no confirm; Restore is its reverse.
-  Notes, the contact log and the merge note ask "Leave without saving?" (`ui/unsaved.js`). Back while a confirm is
+  Every form on the client's page asks "Leave without saving?" (`ui/unsaved.js`) on every way out but its own Cancel. Back while a confirm is
   open closes it as Cancel along with the page under it.
 - **Export.** The phone numbers are off until ticked; the dialog says the download is logged and the administrator is
   told (an Access notice of kind `crm_export`).
@@ -76,7 +76,8 @@ request either. The build prints the size of what it wrote.
 
 ```
 cd crm/src
-node qa/test.js
+node qa/test.js                 # everything
+node qa/test.js list client     # one part or several (qa/<part>.js); parts can run side by side
 ```
 
 `qa/mock.js` is a stand-in for `crm-api` — invented clients, invented numbers, no
@@ -88,7 +89,7 @@ no edit right, a sales rep who edits but cannot download, the Russian page and
 the phone layout, including tap targets and sideways scroll. The downloaded
 workbook is opened back up with Python's own zipfile and, where it is installed,
 with openpyxl — a file that only opens in the thing that wrote it is not a file.
-588 checks as of 13 December 2026 (500 on 12 December, 122 on 16 October), also covering the client's
+2,450 checks as of 24 December 2026 (588 on 13 December), also covering the client's
 page and Back, its head and Overview at 1440, 1280, 1024, 768 and 390 px (the mock's richest record, `DLD-0901`, and its barest, `DLD-0902`), unsaved typing, the brand at read time and the ticket button, the
 delete rule, the kit's confirms in English and Russian, and the offline offsets.
 The suite the earlier phases had was lost with its workspace in October 2026; this

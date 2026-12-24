@@ -2,7 +2,7 @@
 -- indexes, and who may use what. Written by db/dev/refresh_baseline.sh from the local test database. What was
 -- checked when it was written: the fingerprint line of that database (qa/drift.sh) equalled
 -- db/checks/drift.expected, and that line equalled the row production gave to db/checks/drift.sql when it was
--- last read, on 2026-12-22 (db/checks/drift.production). Production itself was not read by the script.
+-- last read, on 2026-12-23 (db/checks/drift.production). Production itself was not read by the script.
 -- Do not edit by hand: a change is a migration in db/migrations/, and a function's text is changed in its file
 -- in db/functions/ (db/README.md).
 -- The schema "extensions" with pg_trgm, and the roles named here, must exist before this file is loaded
@@ -2853,7 +2853,8 @@ declare
   v_id text;
   v_dups text[];
 begin
-  if v_name is null or char_length(v_name) < 3 then perform crm_fail('Write the client''s name.'); end if;
+  -- wave 6.4: a name has two letters at least, of any script («Ян», "Li"); figures and signs are none ("12", "—", «Я.»)
+  if v_name is null or v_name !~ '[[:alpha:]].*[[:alpha:]]' then perform crm_fail('Write the client''s name.'); end if;
   if char_length(v_name) > 120 then perform crm_fail('Keep the name under 120 characters.'); end if;
   if v_gender is not null and v_gender not in ('M', 'F') then perform crm_fail('Gender must be M or F.'); end if;
   if v_how is not null and char_length(v_how) > 80 then perform crm_fail('Keep how you met under 80 characters.'); end if;
@@ -8841,6 +8842,131 @@ begin
   if v->>'name' is null then raise exception 'Write the client''s name.'; end if;
   if coalesce(p->>'force', '') = 'true' then v := v || '{"force": true}'::jsonb; end if;
   return v;
+end $$;
+
+
+--
+-- Name: pos_post_check(uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.pos_post_check(p_ref uuid, p_actor text, p_manage boolean DEFAULT false) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    SET lock_timeout TO '3s'
+    AS $$
+-- Was the sale sent under this reference (pos_post_once) posted? (wave 6, slice 6.4)
+-- It answers one of three states, and "not posted" is a fact, because asking CLOSES a reference nobody used: a request
+-- that arrives later under it is refused by pos_post_once.
+--   * running: a post under the reference has not finished. This waits for it at most 3 seconds (lock_timeout above),
+--     changes nothing, and the till asks again;
+--   * not_posted: the reference is closed, by this call, an earlier one, or a refusal of the sale;
+--   * posted: with the ticket for the person who posted it, and for one who may manage the till (p_manage: the service
+--     passes it from the rights it has just read for the session, never from the request). Anyone else is told only
+--     that it was posted. status: posted, void, or cleared (the test sales were cleared).
+-- Never ask about a sale that was sent without a reference (the service's action "post"): it leaves no row here, so
+-- the answer would be a wrong "not posted".
+declare
+  v_actor text := nullif(btrim(p_actor), '');
+  v_mine  boolean;
+  r       pos_post_refs%rowtype;
+begin
+  -- a fault of the caller, never an answer
+  if p_ref is null or v_actor is null then
+    raise exception using errcode = 'null_value_not_allowed', message = 'pos_post_check: the reference and the person are needed';
+  end if;
+
+  begin
+    insert into pos_post_refs(post_ref, state, actor) values (p_ref, 'closed', v_actor) on conflict (post_ref) do nothing;
+  exception when lock_not_available then
+    return jsonb_build_object('state', 'running');
+  end;
+
+  select * into strict r from pos_post_refs where post_ref = p_ref;
+  if r.state = 'closed' then
+    return jsonb_build_object('state', 'not_posted');
+  end if;
+
+  -- the same person: by the link where the row has one, by the name otherwise (as in pos_post_once)
+  v_mine := case when r.actor_id is not null then r.actor_id is not distinct from (select u.id from board_users u where u.name = v_actor)
+                 else r.actor = v_actor end;
+  if not v_mine and not coalesce(p_manage, false) then
+    return jsonb_build_object('state', 'posted', 'mine', false);
+  end if;
+  return jsonb_build_object('state', 'posted', 'mine', v_mine, 'ticket_id', r.ticket_id,
+    'ticket_no', r.answer->'ticket_no', 'display_no', r.answer->'display_no', 'mode', r.answer->'mode', 'total', r.answer->'total',
+    'status', coalesce((select t.status from ops_tickets t where t.ticket_id = r.ticket_id), 'cleared'));
+end $$;
+
+
+--
+-- Name: pos_post_once(jsonb, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.pos_post_once(p jsonb, p_ref uuid, p_actor text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- Posts a sale under the one-time reference the till made for this press of Post (wave 6, slice 6.4). The sale itself
+-- is posted by pos_post_sale, unchanged. The same reference never makes a second ticket:
+--   * new: the reference is taken first, then the sale is posted. Two requests with one reference meet on the primary
+--     key: the second waits for the first, then reads what it left;
+--   * posted before, by the same person with the same sale: the stored answer again, repeated true, with the ticket's
+--     state now (posted, void, or cleared when the test sales were cleared). This comes before every check of the sale,
+--     so it holds after a switch of the mode or when the piece is sold;
+--   * posted before, with another sale or by another person: refused, and nothing of the ticket is said;
+--   * closed (by a refusal below, or by pos_post_check): refused.
+-- A sale that pos_post_sale refuses (SQLSTATE P0001) closes the reference, and the sentence is ANSWERED as state
+-- 'refused', not raised: raising would undo the closed row, and a second copy of the same request still on its way could
+-- then post a sale the till has already called not posted. Any other error is raised and leaves no row: the till then
+-- does not know, and asks pos_post_check.
+-- The sale's content is kept as a fingerprint only, and of the answer only the fields named here (references, the mode,
+-- the total): no name, no phone, no text of the sale.
+declare
+  v_actor text := nullif(btrim(p_actor), '');
+  v_dig   text := encode(sha256(convert_to(p::text, 'UTF8')), 'hex');   -- all of the sale: mode, new client, payments
+  v_new   int;
+  r       pos_post_refs%rowtype;
+  a       jsonb;
+  v_msg   text;
+begin
+  -- faults of the caller, not refusals of a sale: any code but P0001, so the till never reads them as "not posted"
+  if p_ref is null or v_actor is null or p is null then
+    raise exception using errcode = 'null_value_not_allowed', message = 'pos_post_once: the sale, the reference and the person are needed';
+  end if;
+
+  -- taken as closed: it reads posted only once the ticket exists
+  insert into pos_post_refs(post_ref, state, actor, digest) values (p_ref, 'closed', v_actor, v_dig)
+  on conflict (post_ref) do nothing;
+  get diagnostics v_new = row_count;
+
+  if v_new = 0 then
+    select * into strict r from pos_post_refs where post_ref = p_ref;
+    if r.state = 'closed' then
+      raise exception 'This attempt was closed as not posted. Post the sale again.';
+    end if;
+    -- the same person: by the link where the row has one, by the name otherwise (as in pos_post_check)
+    if r.digest is distinct from v_dig
+       or not (case when r.actor_id is not null then r.actor_id is not distinct from (select u.id from board_users u where u.name = v_actor)
+                    else r.actor = v_actor end) then
+      raise exception 'This posting reference belongs to another sale.';
+    end if;
+    return r.answer || jsonb_build_object('state', 'posted', 'post_ref', p_ref, 'repeated', true,
+      'status', coalesce((select t.status from ops_tickets t where t.ticket_id = r.ticket_id), 'cleared'));
+  end if;
+
+  begin
+    a := pos_post_sale(p, p_actor);
+  exception when raise_exception then
+    get stacked diagnostics v_msg = message_text;
+    update pos_post_refs set digest = null where post_ref = p_ref;      -- nothing reads it on a closed row, and no ticket holds this sale
+    return jsonb_build_object('state', 'refused', 'post_ref', p_ref, 'message', v_msg);
+  end;
+
+  a := jsonb_build_object('ticket_id', a->'ticket_id', 'ticket_no', a->'ticket_no', 'display_no', a->'display_no',
+                          'colibri_no', a->'colibri_no', 'mode', a->'mode', 'total', a->'total',
+                          'cash_notice', a->'cash_notice', 'new_client_id', a->'new_client_id');
+  update pos_post_refs set state = 'posted', ticket_id = (a->>'ticket_id')::uuid, answer = a where post_ref = p_ref;
+  return a || jsonb_build_object('state', 'posted', 'post_ref', p_ref, 'repeated', false, 'status', 'posted');
 end $$;
 
 
@@ -16088,6 +16214,46 @@ ALTER TABLE public.pos_drafts ALTER COLUMN draft_id ADD GENERATED ALWAYS AS IDEN
 
 
 --
+-- Name: pos_post_refs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.pos_post_refs (
+    post_ref uuid NOT NULL,
+    state text NOT NULL,
+    actor text NOT NULL,
+    actor_id uuid,
+    digest text,
+    ticket_id uuid,
+    answer jsonb,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT pos_post_refs_closed_empty CHECK (((state <> 'closed'::text) OR ((ticket_id IS NULL) AND (answer IS NULL)))),
+    CONSTRAINT pos_post_refs_posted_full CHECK (((state <> 'posted'::text) OR ((answer IS NOT NULL) AND (digest IS NOT NULL)))),
+    CONSTRAINT pos_post_refs_state_check CHECK ((state = ANY (ARRAY['posted'::text, 'closed'::text])))
+);
+
+
+--
+-- Name: TABLE pos_post_refs; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.pos_post_refs IS 'One row per posting attempt of the till that reached the database (pos_post_once) or was asked about (pos_post_check): posted, or closed as not posted. NEVER delete a row and never drop this table: a posted sale whose row is gone would be answered "not posted", and could be sold a second time. Kept for good; a few rows a day. Written by those two functions only. Wave 6, slice 6.4.';
+
+
+--
+-- Name: COLUMN pos_post_refs.state; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.pos_post_refs.state IS 'posted: the ticket exists. closed: this attempt was not posted and never will be (the sale was refused, or someone asked before it was posted).';
+
+
+--
+-- Name: COLUMN pos_post_refs.digest; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.pos_post_refs.digest IS 'sha256 of the whole sale as the service sent it, without the reference. The same reference with another sale is refused.';
+
+
+--
 -- Name: pos_settings; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -17672,6 +17838,14 @@ ALTER TABLE ONLY public.pos_drafts
 
 
 --
+-- Name: pos_post_refs pos_post_refs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pos_post_refs
+    ADD CONSTRAINT pos_post_refs_pkey PRIMARY KEY (post_ref);
+
+
+--
 -- Name: pos_settings_log pos_settings_log_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18505,6 +18679,20 @@ CREATE INDEX pos_drafts_created_by_id_idx ON public.pos_drafts USING btree (crea
 
 
 --
+-- Name: pos_post_refs_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX pos_post_refs_actor_id_idx ON public.pos_post_refs USING btree (actor_id) WHERE (actor_id IS NOT NULL);
+
+
+--
+-- Name: pos_post_refs_ticket_id_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX pos_post_refs_ticket_id_key ON public.pos_post_refs USING btree (ticket_id) WHERE (ticket_id IS NOT NULL);
+
+
+--
 -- Name: pos_settings_log_actor_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18940,6 +19128,13 @@ CREATE TRIGGER pos_drafts_actor_links BEFORE INSERT OR UPDATE OF created_by ON p
 --
 
 CREATE TRIGGER pos_drafts_person_links BEFORE INSERT OR UPDATE OF seller, seller_id ON public.pos_drafts FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'seller_id');
+
+
+--
+-- Name: pos_post_refs pos_post_refs_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER pos_post_refs_actor_links BEFORE INSERT OR UPDATE OF actor ON public.pos_post_refs FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('actor', 'actor_id');
 
 
 --
@@ -19668,6 +19863,22 @@ ALTER TABLE ONLY public.pos_drafts
 
 
 --
+-- Name: pos_post_refs pos_post_refs_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pos_post_refs
+    ADD CONSTRAINT pos_post_refs_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: pos_post_refs pos_post_refs_ticket_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pos_post_refs
+    ADD CONSTRAINT pos_post_refs_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES public.ops_tickets(ticket_id) ON DELETE SET NULL;
+
+
+--
 -- Name: pos_settings_log pos_settings_log_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20366,6 +20577,12 @@ ALTER TABLE public.pos_draft_lines ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.pos_drafts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: pos_post_refs; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.pos_post_refs ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: pos_settings; Type: ROW SECURITY; Schema: public; Owner: -
@@ -22095,6 +22312,22 @@ GRANT ALL ON FUNCTION public.pos_new_client_in(p jsonb) TO service_role;
 
 
 --
+-- Name: FUNCTION pos_post_check(p_ref uuid, p_actor text, p_manage boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.pos_post_check(p_ref uuid, p_actor text, p_manage boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.pos_post_check(p_ref uuid, p_actor text, p_manage boolean) TO service_role;
+
+
+--
+-- Name: FUNCTION pos_post_once(p jsonb, p_ref uuid, p_actor text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.pos_post_once(p jsonb, p_ref uuid, p_actor text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.pos_post_once(p jsonb, p_ref uuid, p_actor text) TO service_role;
+
+
+--
 -- Name: FUNCTION pos_post_sale(p jsonb, p_actor text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -23777,6 +24010,13 @@ GRANT ALL ON TABLE public.pos_drafts TO service_role;
 --
 
 GRANT ALL ON SEQUENCE public.pos_drafts_draft_id_seq TO service_role;
+
+
+--
+-- Name: TABLE pos_post_refs; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.pos_post_refs TO service_role;
 
 
 --
