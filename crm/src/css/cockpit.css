@@ -10,6 +10,6 @@
 .ck-kpis > div:not(.stat) { display: grid; }
 .ck-more { margin: 8px 0 0; }
 #ck-clients-all { margin-top: 12px; min-height: 44px; }
-@media (max-width: 900px) {
+@media (max-width: 1100px) {   /* two columns of tables need 480 px each inside */
   .ck-grid { grid-template-columns: minmax(0, 1fr); }
 }

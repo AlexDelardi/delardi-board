@@ -251,7 +251,8 @@ function renderHeader() {
   const on = !!(S.session && !S.locked);
   return kitHeader({ tool: TOOL_ID, lang: LANG, person: on ? S.session.name : null,
     personNote: on ? tr(canEdit() ? "can edit" : "view only") : null,
-    sections: on ? viewList().map(({ href, label, current }) => ({ href, label, current })) : [],
+    // asked when the menu opens: on a client's page no section is the current one
+    sections: on ? viewList().map(({ view, href, label }) => ({ href, label, get current() { return S.view === view && !S.cardId; } })) : [],
     menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : []),
     onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: viewInPlace });
 }

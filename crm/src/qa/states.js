@@ -3,7 +3,7 @@
 // takes one of these as it is, and state(name) here gives one by its name. qa/shots.js takes pictures of them; the suite
 // reaches every one (qa/reach.js).
 // here: what only this state draws (all of them). prep: a change to the stand-in first. tab: the kit tab that must be
-// marked (null: none is, today's page has its own). kind: "panel" with its scope for a box over the page.
+// marked (its address; null: none is, a client's page has its own row). kind: "panel" with its scope for a box over the page.
 // More than v4tools reads: touch: on a touch screen (qa/shots.js opens it so); errs: the stand-in answers 500 on purpose;
 // refuses: it answers 409 on purpose.
 "use strict";
@@ -35,8 +35,8 @@ const chat = (m) => { m.SUGGESTED["DLD-0002"] = [{ ref: "zz-1", display_name: "Z
   messages_from_client: 12, messages_from_boutique: 19, pos_items: 2, last_pos_purchase: "2026-03-02", pos_brands: ["Zz Aurelle"], pos_revenue_uzs: 61e6, missed_requests: 2, phone: "+998901112233" }]; };
 
 // ---- how a state is written: the list, a view, a client's page
-const list = (name, act, more) => ({ name, here: "#list-host > *", prep: full, act: steps(rows, act), tab: null, ...more });
-const view = (query, name, here, more) => ({ name, here, query: "view=" + query, prep: full, act: wait(here), tab: null, ...more });
+const list = (name, act, more) => ({ name, here: "#list-host > *", prep: full, act: steps(rows, act), tab: "./", ...more });
+const view = (query, name, here, more) => ({ name, here, query: "view=" + query, prep: full, act: wait(here), tab: "./?view=" + query, ...more });
 // a client's page on one of its tabs; "rich", "bare" and "long" are the stand-in's own three records
 const onClient = (id, tab, ...more) => steps(rows, (page, m) => page.evaluate((x) => { openCard(x); }, { rich: m.RICH_ID, bare: m.BARE_ID, long: m.LONG_ID }[id] || id),
   wait('#drawer[aria-busy="false"] .drawer-body[role=tabpanel]'), click(`#drawer .card-tab[data-tab=${tab}]`), wait(`#drawer .card-tab[data-tab=${tab}][aria-selected=true]`), pause(60), ...more);

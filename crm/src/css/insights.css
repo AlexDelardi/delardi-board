@@ -97,7 +97,7 @@ table.books tr.left th, table.books tr.left td { color: var(--alert); }
 table.bdays .w { white-space: nowrap; }
 table.stack .st-title:has(.nm) { min-width: 140px; }   /* a name is not squeezed to a word a line: the table folds first */
 table.bdays .bd { font-weight: 600; color: var(--navy-deep); }
-table.bdays tr.soon .bd::before { content: "●"; color: var(--viz-1); margin-right: 6px; font-size: 9px; vertical-align: 2px; }
+table.bdays tr.soon .bd::before { content: "●"; color: var(--viz-1); margin-right: 6px; font-size: 11px; }
 table.bdays .nm { font-weight: 600; color: var(--navy-deep); }
 table.bdays .id { font-size: 12px; font-weight: 400; }
 table.bdays .rid { white-space: nowrap; }

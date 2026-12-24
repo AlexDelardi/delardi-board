@@ -206,7 +206,8 @@ body.card-open #app { display: contents; }
   /* all four tabs fit a phone, in Russian too: they share the row, and a long name ("Данные клиента") takes two lines
      rather than going off the edge (the row does not scroll) */
   .card-tabs { column-gap: 12px; padding: 0 16px; justify-content: space-between; }
-  .card-tab { flex: 0 1 auto; min-width: 0; gap: 4px; padding: 4px 0; line-height: 1.2; white-space: normal; }
+  .card-tab { gap: 4px; padding: 4px 0; line-height: 1.2; white-space: normal; }
+  .card-tab[data-tab="cleanup"] { flex: 0 1 auto; }   /* the one of two words, which gives way */
   .drawer-body { padding: 16px 16px 28px; }
   .drawer-foot { padding-left: 16px; padding-right: 16px; }
 }
