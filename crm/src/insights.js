@@ -48,7 +48,6 @@ Object.assign(RU, {
   "Who · when": "Кто · когда",
   "{named} named · {shared} shared": "{named} закреплено · {shared} в общем",
   "Store Manager": "Управляющий",
-  "Advisor": "Продавец",
   "Marketing": "Маркетинг",
   "Within 30 days": "В течение 30 дней",
   "Within 14 days": "В течение 14 дней",
@@ -172,17 +171,17 @@ const PLAYBOOK = [
     what: "Big spender, silent for one to two years. A personal call; offer a private appointment, not a discount." },
   { seg: "Champion", who: "Store Manager", when: "Every 4–6 weeks",
     what: "Recent, frequent, high value. Preview new arrivals before launch; invite to every event." },
-  { seg: "New high-value", who: "Advisor", when: "30 / 90 days",
+  { seg: "New high-value", who: "Sales rep", when: "30 / 90 days",
     what: "One large recent purchase. Thank-you within 72 hours, care follow-up at 30 days, a curated proposal at 90." },
-  { seg: "Needs attention", who: "Advisor", when: "Within 30 days",
+  { seg: "Needs attention", who: "Sales rep", when: "Within 30 days",
     what: "Bought several times, nothing for one to two years. A personal call about what they already own." },
-  { seg: "Loyal", who: "Advisor", when: "Every 6–8 weeks",
+  { seg: "Loyal", who: "Sales rep", when: "Every 6–8 weeks",
     what: "Recent and repeat. Contact around new deliveries in their brand; suggest a new category." },
-  { seg: "New client", who: "Advisor", when: "Quarterly",
+  { seg: "New client", who: "Sales rep", when: "Quarterly",
     what: "One recent entry-level purchase. Welcome, complete the client card, invite to the next event." },
-  { seg: "At risk", who: "Advisor", when: "Within 60 days",
+  { seg: "At risk", who: "Sales rep", when: "Within 60 days",
     what: "Silent for one to two years, moderate value. A warm re-contact tied to an occasion or a new collection." },
-  { seg: "Hibernating", who: "Advisor", when: "Once a year",
+  { seg: "Hibernating", who: "Sales rep", when: "Once a year",
     what: "Low to mid value, silent two to three years. One well-made reactivation contact a year." },
   { seg: "Lost", who: "Marketing", when: "Once a year",
     what: "No purchase for three years, low value. Keep on file; include only in broad brand moments." },
@@ -344,16 +343,26 @@ const num = (v) => Number(v || 0);
 const pctOf = (a, b) => (b ? Math.round((a / b) * 100) : 0) + "%";
 const tipAttrs = (v, l) => ({ "data-tip-v": v, "data-tip-l": l || null });
 function monthName(m, style) {
-  if (style === "short") return KIT_MONTHS[LANG][m - 1];
+  if (style === "short") return LANG === "ru" && m === 5 ? "май" : KIT_MONTHS[LANG][m - 1];      // alone on an axis, not in a date ("5 мая")
   return new Date(Date.UTC(2026, m - 1, 1)).toLocaleDateString(LOC(), { month: style || "long", timeZone: "UTC" });
 }
 // A card is a frame of the kit with its title over a line, and a sentence on what it holds.
 const card = (title, sub, kids, cls) => frame(el("h3", { class: "h2", text: title }), null,
   [sub ? el("p", { class: "isub", text: sub }) : null, ...kids], "icard" + (cls ? " " + cls : ""));
 const lede = (text) => el("p", { class: "lede", text });
-// The table under a chart, closed until asked for. A table of two or three columns fits a phone; one of four folds there.
-const numbers = (headers, rows) => folded(tr("Show the numbers"), [
-  kitTable(headers.length > 3 ? "nums" : "nums-few", headers.length > 3 ? 460 : 310, headers.map((label, i) => ({ label, r: i > 0 })), rows, tr("Show the numbers"))], false, "numbers");
+// The table under a chart, closed until asked for. One of four columns folds on a phone; one of two or three only when its
+// words do not fit the frame as they stand (fitNumbers).
+function numbers(headers, rows) {
+  const few = headers.length <= 3, table = kitTable(few ? "nums-fold" : "nums", few ? 700 : 460, headers.map((label, i) => ({ label, r: i > 0 })), rows, tr("Show the numbers"));
+  if (few) table.classList.replace("nums-fold", "nums-few");
+  const box = folded(tr("Show the numbers"), [table], false, "numbers");
+  if (few) box.addEventListener("toggle", fitNumbers);
+  return box;
+}
+function fitNumbers() {
+  document.querySelectorAll("details.numbers[open] > .nums-few").forEach((t) => { t.classList.remove("nums-fold"); if (t.offsetWidth > t.parentElement.clientWidth) t.classList.add("nums-fold"); });
+}
+window.addEventListener("resize", fitNumbers);
 const catLabel = (c) => c === UNASSIGNED ? tr("Category not identified") : tr(c);
 const brandLabel = (b) => b === UNASSIGNED ? tr("Brand not identified") : b;
 

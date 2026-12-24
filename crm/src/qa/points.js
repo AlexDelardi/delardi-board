@@ -136,4 +136,92 @@ module.exports = async (run, browser) => {
     check("note: no console errors", !s.errors.length, s.errors.join(" | "));
     await s.close();
   });
+
+  await run("points 5: a client's page, the small things", async () => {
+    const s = await page(browser, 1280, 900), p = s.page;
+    await open(p, "DLD-0901");
+    const right = (sel, box) => p.evaluate(([a, b]) => [...document.querySelectorAll(a)].filter((n) => n.getClientRects().length).map((n) => { const r = document.createRange(); r.selectNodeContents(n); const c = n.closest(b), cs = getComputedStyle(c); return Math.round((c.getBoundingClientRect().right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth) - r.getBoundingClientRect().right) * 10) / 10; }), [sel, box]);
+    for (const l of ["en", "ru"]) for (const [w, h] of [[360, 740], [390, 844], [768, 1024], [1024, 768], [1280, 900]]) {
+      await size(p, w, h); await lang(p, l); await cardTab(p, "overview");
+      const P = `client, ${l}, ${w}: `;
+      const phones = await p.evaluate(() => [...document.querySelectorAll("#drawer .ph-row")].map((r) => { const a = r.querySelector(".ph-num").getBoundingClientRect(), b = r.querySelector(".ph-src").getBoundingClientRect(); return b.top >= a.bottom - 10 && Math.abs(a.left - b.left) < 1 ? "under" : "beside"; }).join());
+      check(P + "where a number came from stands under it, for both", phones === "under,under", phones);
+      const show = await p.evaluate(() => { const d = document.querySelector("#drawer .tg-missed dd"), a = d.children[0].getBoundingClientRect(), b = d.children[1].getBoundingClientRect(); return { line: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 2, high: b.height }; });
+      check(P + "Show stands on the line of its missed requests, 44 px high", show.line && show.high >= 43.5, JSON.stringify(show));
+      const off = [...await right("#drawer .phead > .linkish", ".phead"), ...await right("#drawer .pgroup .row-edit", ".pgroup")];
+      await cardTab(p, "cleanup"); off.push(...await right("#drawer .tbl.details td.st .btn", w === 360 || w === 390 ? "tr" : "td"));
+      check(P + "the edit links end at the edge of their block", off.length >= 9 && off.every((x) => Math.abs(x) <= 1), off.join());
+    }
+    // the tabs stand still, whichever is on
+    for (const l of ["en", "ru"]) for (const w of [360, 375, 389, 390, 400, 412, 420, 430, 440, 450, 480, 540, 599, 600, 768, 1280]) {
+      await size(p, w, 844); await lang(p, l);
+      const seen = [];
+      for (const tab of ["overview", "purchases", "cleanup", "history"]) { await cardTab(p, tab); seen.push(await p.evaluate(() => [...document.querySelectorAll("#drawer .card-tab")].map((n) => { const r = n.getBoundingClientRect(); return [r.left, r.width, r.height, n.querySelector(".tl").getBoundingClientRect().height].map((x) => Math.round(x)).join("/"); }).join(" "))); }
+      check(`tabs, ${l}, ${w}: no name jumps to another line or place when it is chosen`, new Set(seen).size === 1, [...new Set(seen)].join(" | "));
+    }
+    // the bought pieces in blocks: the sum stands out at the right
+    for (const [w, h] of [[390, 844], [768, 1024]]) {
+      await size(p, w, h); await cardTab(p, "purchases");
+      const got = await p.evaluate(() => [...document.querySelectorAll("#drawer .tbl.lines tbody tr")].map((tr) => { const td = tr.querySelector("td.r"), r = document.createRange(); r.selectNodeContents(td); const a = r.getBoundingClientRect(), b = tr.getBoundingClientRect(); return [Math.round(b.right - 12 - a.right), parseFloat(getComputedStyle(td).fontSize) > parseFloat(getComputedStyle(tr.querySelector("td")).fontSize)].join(); }));
+      check(`purchases, ${w}: in a block the net sum is larger than the rest and at the right edge`, got.length > 5 && got.every((x) => x === "0,true"), [...new Set(got)].join(" | "));
+    }
+    // the forms: air over the owner's; a personal one names its group
+    await size(p, 1280, 900); await cardTab(p, "overview");
+    await p.evaluate(() => { startEdit({ kind: "owner", owner: "", reason: "" }); }); await p.waitForSelector("#owner-new");
+    const air = await p.evaluate(() => { const f = document.querySelector("#owner-new").closest("form"), r = f.getBoundingClientRect(); return [r.top - f.previousElementSibling.getBoundingClientRect().bottom, f.closest(".part").nextElementSibling.getBoundingClientRect().top - r.bottom].map(Math.round); });
+    check("owner's form: air over it and under it", air[0] >= 16 && air[1] >= 16, air.join());
+    await p.evaluate(() => { S.edit = null; renderDrawer(); popOverlay("edit"); }); await p.waitForFunction(() => !S.popping);
+    for (const l of ["en", "ru"]) for (const w of [768, 1280]) { await size(p, w, 900); await lang(p, l);
+      for (const [key, words] of [["sizes", ["Sizes", "Размеры"]], ["prefs", ["Preferences", "Предпочтения"]], ["dates", ["Important dates", "Важные даты"]], ["address", ["Address", "Адрес"]], ["about", ["About the client", "О клиенте"]]]) {
+        await p.click(`#drawer [data-act="edit-${key}"]`); await p.waitForSelector("#drawer form.p-form");
+        const got = await p.evaluate(() => document.querySelector("#drawer form.p-form").innerText.split("\n")[0]);
+        check(`personal, ${l}, ${w}: the form says it is about "${words[0]}"`, got.toLowerCase() === words[l === "ru" ? 1 : 0].toLowerCase(), got);
+        await p.click("#drawer form.p-form .form-actions .btn:not(.primary)"); await p.waitForFunction(() => !S.edit && !S.popping);
+      } }
+    // the window made narrower while a field is in use
+    await lang(p, "ru");
+    for (const [from, to] of [[[1280, 800], [1024, 768]], [[1280, 800], [768, 1024]], [[1024, 768], [768, 1024]], [[1280, 800], [800, 500]], [[768, 1024], [1024, 768]]]) {
+      await size(p, ...from);
+      await p.click('#drawer [data-act="edit-prefs"]'); await p.waitForSelector("#pp-note"); await p.focus("#pp-note"); await p.keyboard.type("Zz");
+      await size(p, ...to); await p.waitForTimeout(120);
+      const got = await p.evaluate(() => { const n = document.activeElement, r = n.getBoundingClientRect(), t = document.querySelector("#drawer .card-tabs").getBoundingClientRect(); return { id: n.id, val: n.value.slice(-2), top: Math.round(r.top), bottom: Math.round(r.bottom), in: r.top >= t.bottom && r.bottom <= innerHeight }; });
+      check(`the window, ${from.join(" x ")} to ${to.join(" x ")}: the field in use stays in sight, with its words`, got.id === "pp-note" && got.val === "Zz" && got.in, JSON.stringify(got));
+      await p.click("#drawer form.p-form .form-actions .btn:not(.primary)"); await p.waitForFunction(() => !S.edit && !S.popping);
+    }
+    check("client, small things: no console errors", !s.errors.length, s.errors.join(" | "));
+    await s.close();
+  });
+
+  await run("points 6: words that are cut, a month, the narrow tables", async () => {
+    const s = await page(browser, 1280, 900), p = s.page;
+    const cut = {};
+    for (const l of ["en", "ru"]) { await lang(p, l); await settled(p); for (const w of [360, 390, 720, 721, 740, 768, 800, 830, 831, 850, 899, 900, 1024, 1280]) {
+      await size(p, w, 900);
+      const got = await p.evaluate(() => { const q = document.querySelector("#toolbar input[type=search]"), cs = getComputedStyle(q), c = document.createElement("canvas").getContext("2d"); c.font = cs.font; return { room: q.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), needs: Math.ceil(c.measureText(q.placeholder).width), text: q.placeholder }; });
+      if (got.needs > got.room) cut[l + w] = got;
+      if (l === "ru" && (w === 768 || w === 900)) check(`search, ru, ${w}: the hint is the ${w === 768 ? "shorter" : "whole"} one`, got.text === (w === 768 ? "Имя или телефон" : "Имя, номер карты или телефон"), got.text);
+    } }
+    check("search: the hint is whole at every width, in both languages", !Object.keys(cut).length, JSON.stringify(cut));
+    await s.close();
+    const t = await page(browser, 390, 844, { view: "insights" }), q = t.page;
+    await q.waitForSelector("#ins-host[aria-busy=false] .icard");
+    for (const l of ["ru", "en"]) {
+      await lang(q, l); await q.waitForSelector("#ins-host[aria-busy=false] .icard");
+      const months = await q.evaluate(() => [...document.querySelectorAll(".cols.many .xl")].map((n) => n.textContent));
+      check(`months, ${l}: May stands on the axis as a name, not as in a date`, months.length === 12 && months[4] === (l === "ru" ? "май" : "May"), months.join());
+      const roles = await q.evaluate(() => document.querySelector(".tbl.plays").textContent);
+      check(`playbook, ${l}: the seller is called as everywhere else`, l === "ru" ? /Продавец/.test(roles) : /Sales rep/.test(roles) && !/Advisor/.test(roles));
+      for (const w of [360, 390, 430, 768]) {
+        await size(q, w, 844);
+        await q.evaluate(() => document.querySelectorAll("details.numbers").forEach((d) => { d.open = true; })); await q.waitForTimeout(80);
+        const got = await q.evaluate(() => [...document.querySelectorAll(".nums-few")].map((n) => { const f = n.closest(".frame").getBoundingClientRect(), r = n.getBoundingClientRect(), folded = getComputedStyle(n.tHead).display === "none";
+          const was = n.className; n.classList.remove("nums-fold"); const fits = n.offsetWidth <= n.parentElement.clientWidth; n.className = was;
+          return { in: r.left >= f.left && r.right <= f.right, folded, fits }; }));
+        check(`numbers, ${l}, ${w}: a table of two or three columns is in its frame, and in blocks only where it would not fit`, got.length === 4 && got.every((x) => x.in && x.folded === !x.fits) && (w === 360 || got.every((x) => !x.folded)), JSON.stringify(got));
+      }
+      await size(q, 390, 844);
+    }
+    check("Insights: no console errors", !t.errors.length, t.errors.join(" | "));
+    await t.close();
+  });
 };

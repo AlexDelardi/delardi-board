@@ -60,7 +60,7 @@ select { width: auto; max-width: 100%; text-overflow: ellipsis; }
 /* ---- a frame's head (frame, parts.js): the title at the left, a word or a button at the right */
 .phead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
 .phead .aside { color: var(--slate); font: 13px/1.45 var(--sans); }
-.phead > .linkish { margin: -10px 0; }
+.phead > .linkish { justify-content: flex-end; margin: -10px 0; padding-right: 0; }
 
 /* ---- the strip of figures (figures and tile, parts.js) */
 .scoreboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }

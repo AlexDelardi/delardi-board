@@ -53,6 +53,9 @@ body.card-open #app { display: contents; }
    them, as in the kit. */
 .card-tabs { position: sticky; top: var(--top-h); z-index: 30; flex-wrap: nowrap; column-gap: 16px; margin-top: 16px; padding: 0 calc(var(--pad) - 8px); }
 .card-tab { gap: 8px; padding: 0 8px; }
+/* a name takes the room it needs when it is bold: the tabs stand still, on one line or on two, whichever is on */
+.card-tab .tl { display: grid; min-width: 0; }
+.card-tab .tl::after { content: attr(data-bold); height: 0; overflow: clip; font-weight: 700; visibility: hidden; }
 .card-tab .badge { min-width: 24px; padding: 1px 6px; background: var(--card); border: 1px solid var(--mist); color: var(--navy); font: 400 12px/1.4 var(--sans); text-align: center; }
 .card-bar-goes .kit-top { top: calc(-1 * var(--kit-bar-h, 56px)); }
 .kit-bar-held .kit-top { top: 0; }
@@ -65,7 +68,7 @@ body.card-open #app { display: contents; }
   .card-tab { gap: 4px; padding: 0 6px; line-height: 1.2; }
   .card-tab[data-tab="cleanup"] { flex: 0 1 auto; white-space: normal; }
 }
-@media (max-width: 389px) { .card-tab { font-size: 14px; padding: 0 4px; } }
+@media (max-width: 389px) { .card-tab { font-size: 14px; padding: 0 4px; } .card-tab[data-tab="cleanup"] .tl { width: min-content; } }
 /* what takes the keyboard stops clear of the tabs above it, and of the bar at a phone's foot and the lines that stay below it (--foot-h, --stay: toastPlace) */
 #drawer :is(.drawer-body, .drawer-foot) :is(a, button, input, select, textarea, summary, [tabindex], [role="alert"]), #drawer .ov-more { scroll-margin: calc(var(--top-h) + var(--card-tabs-h, 48px) + 8px) 0 calc(max(var(--foot-h, 0px), var(--stay, 0px)) + 12px); }
 
@@ -108,12 +111,13 @@ body.card-open #app { display: contents; }
   .ov-row.wide { grid-column: 1 / -1; }
 }
 .ph-row + .ph-row { margin-top: 4px; }
-.ph-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
 .ph-num { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--navy); font-variant-numeric: tabular-nums; white-space: nowrap; }
 a.ph-num { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--sky); }
 a.ph-num:hover { text-decoration-color: var(--navy); }
-.ph-src { color: var(--slate); font-size: 13px; }
-.ph-row .ph-acts { display: flex; gap: 12px; margin: -8px 0 0 -4px; }
+.ph-src { margin-top: -8px; color: var(--slate); font-size: 13px; line-height: 1.45; }
+.ph-row .ph-acts { display: flex; gap: 12px; margin: -4px 0 -4px -4px; }
+.tg-missed dd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; }
+.tg-missed .linkish { margin: -11px 0; padding: 0; justify-content: flex-end; }
 .ph-acts .linkish { font-size: 13px; }
 
 /* Purchases: the brands ranked, a thin bar under each; then the latest lines, their sums under one unit */
@@ -172,7 +176,9 @@ a.ph-num:hover { text-decoration-color: var(--navy); }
 .pgroup { min-width: 0; border-top: 1px solid var(--sky); }
 .pgroup dt { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); }
 .pgroup dd { margin: 0; overflow-wrap: anywhere; }
-.pgroup .linkish { font-size: 13px; letter-spacing: 0; font-weight: 400; text-transform: none; margin-right: -4px; }
+/* the links at the right end where their block ends */
+:is(.pgroup .row-edit, .tbl.details td.st .btn, .part > .ov-sub .linkish) { justify-content: flex-end; min-width: var(--tap); }
+.pgroup .row-edit { padding: 0 0 0 12px; letter-spacing: 0; text-transform: none; }
 .pv { display: block; }
 .ptext { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
 .ptext.open { display: block; }
@@ -180,13 +186,13 @@ a.ph-num:hover { text-decoration-color: var(--navy); }
 .pt-more[hidden] { display: none; }
 .pdates { margin: 0; padding: 0; list-style: none; }
 .pdates li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-height: var(--tap); }
-.pdates .dt-x { flex: none; width: var(--tap); margin: -8px -4px 0 0; padding: 0; font-size: 18px; text-decoration: none; }
+.pdates .dt-x { flex: none; justify-content: flex-end; width: var(--tap); margin: -8px 0 0; padding: 0; font-size: 18px; text-decoration: none; }
 .ov-add { display: flex; flex-wrap: wrap; gap: 8px; }
 .pgrid + .ov-add { margin-top: 16px; }
 .add-chip { gap: 4px; font: 15px/1.2 var(--sans); }
 @media (max-width: 720px) { .pgrid { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
 
-.personal form.editor { margin: 0 0 16px; background: var(--white); }
+.personal form.editor { margin: 12px 0 16px; background: var(--white); }
 
 /* the Full record: a frame closed until asked for, its heading the switch */
 .ov-more h3 { margin: 0; }
@@ -200,7 +206,8 @@ a.ph-num:hover { text-decoration-color: var(--navy); }
 @container kit-frame (min-width: 660px) { .ov-more-body:not(.writing) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 section.part + section.part { margin-top: 24px; }
 section.part > .ov-sub { min-height: 28px; padding-bottom: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--sky); }
-section.part > .ov-sub .linkish { margin: -10px -4px; }
+section.part > .ov-sub .linkish { margin: -10px 0; padding-right: 0; }
+#drawer .kv + form.editor { margin: 16px 0; }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px 16px; margin: 0; }
 .kv div { min-width: 0; }
 .kv dt { color: var(--slate); font-size: 13px; line-height: 1.45; }
@@ -221,6 +228,7 @@ q { color: var(--navy-deep); font-style: italic; }
 .line-acts { display: flex; gap: 8px; }
 .tbl.lines td { font-variant-numeric: tabular-nums; }
 .tbl.lines td.r { white-space: nowrap; }
+@container kit-frame (max-width: 740px) { .tbl.lines td.r { grid-column: -2 / -1; align-items: flex-end; font: 400 19px/1.2 var(--serif); font-variant-numeric: lining-nums; } }   /* in a block (sectionPurchasesFloor): the sum stands out, at the right */
 @media (max-width: 720px) {
   .rollups { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .rollup-switch { display: inline-flex; justify-self: start; }
@@ -245,6 +253,7 @@ q { color: var(--navy-deep); font-style: italic; }
 .tbl.details th.f { width: 28%; color: var(--slate); font: 700 12px/1.35 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
 .tbl.details td.v { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .tbl.details td.st { width: 1%; padding-left: 0; text-align: right; }
+.tbl.details td.st .btn { padding: 0 0 0 12px; }
 .tbl.details .by { color: var(--slate); font-size: 13px; }
 .tbl.details .editor-row, .tbl.details .editor-row:hover { background: var(--white); }
 .tbl.details .editor-row form.editor { margin: 0; }

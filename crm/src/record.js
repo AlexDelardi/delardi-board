@@ -176,7 +176,7 @@ function cardTabs(data) {
           const n = CARD_TABS[(i + (e.key === "ArrowRight" ? 1 : CARD_TABS.length - 1)) % CARD_TABS.length][0];
           setCardTab(n);
         }
-      } }, [tr(label), badge ? el("span", { class: "badge" + (k === "cleanup" ? " todo" : ""), text: String(badge) }) : null]);
+      } }, [el("span", { class: "tl", "data-bold": tr(label), text: tr(label) }), badge ? el("span", { class: "badge" + (k === "cleanup" ? " todo" : ""), text: String(badge) }) : null]);
   }));
 }
 // Another tab: the page goes back up to its tabs, if it was scrolled past them.

@@ -104,7 +104,7 @@ button.cell:hover { text-decoration-color: currentColor; }
 .tbl:is(.books, .nums) tr { align-items: end; }   /* in a block: a heading of two lines does not push its figure down */
 @container kit-frame (max-width: 980px) { .cell { margin: -8px 0 -10px; } .cell.name { margin: -6px 0 0; } }   /* the limit of the table (ownersCard) */
 /* a table under a chart, on a phone: closer, so that three columns stand */
-@container kit-frame (max-width: 460px) { .nums-few :is(th, td) { padding-left: 8px; padding-right: 8px; } .nums-few thead th { letter-spacing: .02em; } }
+@container kit-frame (max-width: 460px) { .tbl.nums-few:not(.nums-fold) :is(thead, tbody) :is(th, td) { padding-left: 8px; padding-right: 8px; } .tbl.nums-few:not(.nums-fold) thead th { letter-spacing: .02em; } }
 
 /* ---- the charts: navy (.s1), sky (.s2) */
 .part.s1, .sw.s1, .fill.s1 { background: var(--navy); }

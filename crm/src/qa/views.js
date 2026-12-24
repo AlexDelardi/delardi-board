@@ -2,7 +2,8 @@
 // kit tables at every width, the house colours, marks a finger can hit, every press that opens a list.
 // Run by qa/test.js: node qa/test.js views
 // qa/views-figures.json holds every text with a figure on both screens, taken from the page as it was before the new look
-// (cbfd5bf), on the whole stand-in (mock.handleFull). It is evidence, not a snapshot to refresh: WRITE_FIGURES=<file> writes
+// (cbfd5bf), on the whole stand-in (mock.handleFull). Since then changed by hand, as named: the playbook's "Advisor" is
+// "Sales rep", May on the axis is "май" (24 Dec 2026). It is evidence, not a snapshot to refresh: WRITE_FIGURES=<file> writes
 // what the built page shows to another file, to compare. qa/views-presses.json is the same for the presses of Insights: what
 // each asks of the list of clients (WRITE_PRESSES=<file>).
 const { fs, path, mock, check, setup, norm } = require("./lib");

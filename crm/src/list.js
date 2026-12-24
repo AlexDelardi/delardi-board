@@ -6,6 +6,7 @@
 Object.assign(RU, {
   "Show {n}": "Показать {n}",
   "Show the list": "Показать список",
+  "Name or phone": "Имя или телефон",
   "never": "не было",
   "Never contacted": "Контакта не было",
   "Bought {d}": "Покупка {d}",
@@ -152,9 +153,14 @@ function selectField(label, key, options) {
 }
 const FILTER_KEYS = ["status", "owner", "type", "abc_class", "lifecycle_status"];
 let searchTimer = null;
+// What the search takes. On an iPad held upright, beside three buttons, and on the narrowest phones the Russian words do not
+// fit: there in fewer.
+const tightSearch = window.matchMedia("(max-width: 374px), (min-width: 721px) and (max-width: 830px)");
+const searchHint = () => tr(LANG === "ru" && tightSearch.matches ? "Name or phone" : "Name, reference or phone");
+tightSearch.addEventListener("change", () => { const q = $("#toolbar input[type=search]"); if (q) q.placeholder = searchHint(); });
 function renderToolbar() {
   if (S.filterPanel) redrawFilters();
-  const q = el("input", { type: "search", placeholder: tr("Name, reference or phone"), value: S.f.q,
+  const q = el("input", { type: "search", placeholder: searchHint(), value: S.f.q,
     "aria-label": tr("Search by name, client reference or phone number"),
     autocomplete: "off", enterkeyhint: "search", onfocus: recentOpen, onclick: recentOpen,
     onkeydown: (e) => { if (e.key === "Escape") { e.stopPropagation(); e.target.blur(); } },

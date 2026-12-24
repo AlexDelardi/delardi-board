@@ -320,7 +320,7 @@ select { width: auto; max-width: 100%; text-overflow: ellipsis; }
 
 .phead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
 .phead .aside { color: var(--slate); font: 13px/1.45 var(--sans); }
-.phead > .linkish { margin: -10px 0; }
+.phead > .linkish { justify-content: flex-end; margin: -10px 0; padding-right: 0; }
 
 .scoreboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
 .stat { display: flex; flex-direction: column; justify-content: flex-start; width: 100%; min-width: 0; padding: 12px 16px; background: var(--card); border: 1px solid var(--mist); color: var(--navy-deep); font: inherit; text-align: left; }
@@ -568,6 +568,8 @@ body.card-open #app { display: contents; }
 
 .card-tabs { position: sticky; top: var(--top-h); z-index: 30; flex-wrap: nowrap; column-gap: 16px; margin-top: 16px; padding: 0 calc(var(--pad) - 8px); }
 .card-tab { gap: 8px; padding: 0 8px; }
+.card-tab .tl { display: grid; min-width: 0; }
+.card-tab .tl::after { content: attr(data-bold); height: 0; overflow: clip; font-weight: 700; visibility: hidden; }
 .card-tab .badge { min-width: 24px; padding: 1px 6px; background: var(--card); border: 1px solid var(--mist); color: var(--navy); font: 400 12px/1.4 var(--sans); text-align: center; }
 .card-bar-goes .kit-top { top: calc(-1 * var(--kit-bar-h, 56px)); }
 .kit-bar-held .kit-top { top: 0; }
@@ -579,7 +581,7 @@ body.card-open #app { display: contents; }
   .card-tab { gap: 4px; padding: 0 6px; line-height: 1.2; }
   .card-tab[data-tab="cleanup"] { flex: 0 1 auto; white-space: normal; }
 }
-@media (max-width: 389px) { .card-tab { font-size: 14px; padding: 0 4px; } }
+@media (max-width: 389px) { .card-tab { font-size: 14px; padding: 0 4px; } .card-tab[data-tab="cleanup"] .tl { width: min-content; } }
 #drawer :is(.drawer-body, .drawer-foot) :is(a, button, input, select, textarea, summary, [tabindex], [role="alert"]), #drawer .ov-more { scroll-margin: calc(var(--top-h) + var(--card-tabs-h, 48px) + 8px) 0 calc(max(var(--foot-h, 0px), var(--stay, 0px)) + 12px); }
 
 .drawer-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px var(--pad) calc(12px + var(--stay, 0px)); }
@@ -616,12 +618,13 @@ body.card-open #app { display: contents; }
   .ov-row.wide { grid-column: 1 / -1; }
 }
 .ph-row + .ph-row { margin-top: 4px; }
-.ph-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
 .ph-num { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--navy); font-variant-numeric: tabular-nums; white-space: nowrap; }
 a.ph-num { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--sky); }
 a.ph-num:hover { text-decoration-color: var(--navy); }
-.ph-src { color: var(--slate); font-size: 13px; }
-.ph-row .ph-acts { display: flex; gap: 12px; margin: -8px 0 0 -4px; }
+.ph-src { margin-top: -8px; color: var(--slate); font-size: 13px; line-height: 1.45; }
+.ph-row .ph-acts { display: flex; gap: 12px; margin: -4px 0 -4px -4px; }
+.tg-missed dd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; }
+.tg-missed .linkish { margin: -11px 0; padding: 0; justify-content: flex-end; }
 .ph-acts .linkish { font-size: 13px; }
 
 .brand-bars { margin: 0 0 16px; padding: 0; list-style: none; }
@@ -675,7 +678,8 @@ a.ph-num:hover { text-decoration-color: var(--navy); }
 .pgroup { min-width: 0; border-top: 1px solid var(--sky); }
 .pgroup dt { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); }
 .pgroup dd { margin: 0; overflow-wrap: anywhere; }
-.pgroup .linkish { font-size: 13px; letter-spacing: 0; font-weight: 400; text-transform: none; margin-right: -4px; }
+:is(.pgroup .row-edit, .tbl.details td.st .btn, .part > .ov-sub .linkish) { justify-content: flex-end; min-width: var(--tap); }
+.pgroup .row-edit { padding: 0 0 0 12px; letter-spacing: 0; text-transform: none; }
 .pv { display: block; }
 .ptext { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
 .ptext.open { display: block; }
@@ -683,13 +687,13 @@ a.ph-num:hover { text-decoration-color: var(--navy); }
 .pt-more[hidden] { display: none; }
 .pdates { margin: 0; padding: 0; list-style: none; }
 .pdates li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-height: var(--tap); }
-.pdates .dt-x { flex: none; width: var(--tap); margin: -8px -4px 0 0; padding: 0; font-size: 18px; text-decoration: none; }
+.pdates .dt-x { flex: none; justify-content: flex-end; width: var(--tap); margin: -8px 0 0; padding: 0; font-size: 18px; text-decoration: none; }
 .ov-add { display: flex; flex-wrap: wrap; gap: 8px; }
 .pgrid + .ov-add { margin-top: 16px; }
 .add-chip { gap: 4px; font: 15px/1.2 var(--sans); }
 @media (max-width: 720px) { .pgrid { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
 
-.personal form.editor { margin: 0 0 16px; background: var(--white); }
+.personal form.editor { margin: 12px 0 16px; background: var(--white); }
 
 .ov-more h3 { margin: 0; }
 #drawer .ov-more { padding-top: 6px; padding-bottom: 6px; }
@@ -702,7 +706,8 @@ a.ph-num:hover { text-decoration-color: var(--navy); }
 @container kit-frame (min-width: 660px) { .ov-more-body:not(.writing) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 section.part + section.part { margin-top: 24px; }
 section.part > .ov-sub { min-height: 28px; padding-bottom: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--sky); }
-section.part > .ov-sub .linkish { margin: -10px -4px; }
+section.part > .ov-sub .linkish { margin: -10px 0; padding-right: 0; }
+#drawer .kv + form.editor { margin: 16px 0; }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px 16px; margin: 0; }
 .kv div { min-width: 0; }
 .kv dt { color: var(--slate); font-size: 13px; line-height: 1.45; }
@@ -722,6 +727,7 @@ q { color: var(--navy-deep); font-style: italic; }
 .line-acts { display: flex; gap: 8px; }
 .tbl.lines td { font-variant-numeric: tabular-nums; }
 .tbl.lines td.r { white-space: nowrap; }
+@container kit-frame (max-width: 740px) { .tbl.lines td.r { grid-column: -2 / -1; align-items: flex-end; font: 400 19px/1.2 var(--serif); font-variant-numeric: lining-nums; } }
 @media (max-width: 720px) {
   .rollups { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .rollup-switch { display: inline-flex; justify-self: start; }
@@ -744,6 +750,7 @@ q { color: var(--navy-deep); font-style: italic; }
 .tbl.details th.f { width: 28%; color: var(--slate); font: 700 12px/1.35 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
 .tbl.details td.v { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .tbl.details td.st { width: 1%; padding-left: 0; text-align: right; }
+.tbl.details td.st .btn { padding: 0 0 0 12px; }
 .tbl.details .by { color: var(--slate); font-size: 13px; }
 .tbl.details .editor-row, .tbl.details .editor-row:hover { background: var(--white); }
 .tbl.details .editor-row form.editor { margin: 0; }
@@ -981,7 +988,7 @@ button.cell:hover { text-decoration-color: currentColor; }
 .cell.name { height: auto; min-height: var(--tap); padding: 8px 4px 8px 0; font: 400 17px/1.35 var(--serif); color: var(--navy-deep); }
 .tbl:is(.books, .nums) tr { align-items: end; }
 @container kit-frame (max-width: 980px) { .cell { margin: -8px 0 -10px; } .cell.name { margin: -6px 0 0; } }
-@container kit-frame (max-width: 460px) { .nums-few :is(th, td) { padding-left: 8px; padding-right: 8px; } .nums-few thead th { letter-spacing: .02em; } }
+@container kit-frame (max-width: 460px) { .tbl.nums-few:not(.nums-fold) :is(thead, tbody) :is(th, td) { padding-left: 8px; padding-right: 8px; } .tbl.nums-few:not(.nums-fold) thead th { letter-spacing: .02em; } }
 
 .part.s1, .sw.s1, .fill.s1 { background: var(--navy); }
 .part.s2, .sw.s2, .fill.s2, .muted-bar .fill { background: var(--sky); }
@@ -1545,7 +1552,16 @@ function syncSticky() {
   root.classList.toggle("card-bar-goes", !!tabs && (high($(".kit-head")) + high(tabs)) / kitPinHeight() >= 0.2);
   kitPin();
 }
-window.addEventListener("resize", () => { clearTimeout(syncSticky.t); syncSticky.t = setTimeout(syncSticky, 120); });
+let wasWide = window.innerWidth;
+window.addEventListener("resize", () => {
+  clearTimeout(syncSticky.t);
+  syncSticky.t = setTimeout(() => {
+    syncSticky();
+    const n = document.activeElement, turned = window.innerWidth !== wasWide;
+    wasWide = window.innerWidth;
+    if (turned && n && n.matches("#drawer form :is(input, select, textarea)")) n.scrollIntoView({ block: "nearest" });
+  }, 120);
+});
 
 
 Object.assign(S, { visit: 0, cardSeq: 0, cardStale: false, unsure: {} });
@@ -3675,6 +3691,7 @@ function kitTable(cls, px, cols, rows, caption) {
 Object.assign(RU, {
   "Show {n}": "Показать {n}",
   "Show the list": "Показать список",
+  "Name or phone": "Имя или телефон",
   "never": "не было",
   "Never contacted": "Контакта не было",
   "Bought {d}": "Покупка {d}",
@@ -3807,9 +3824,12 @@ function selectField(label, key, options) {
 }
 const FILTER_KEYS = ["status", "owner", "type", "abc_class", "lifecycle_status"];
 let searchTimer = null;
+const tightSearch = window.matchMedia("(max-width: 374px), (min-width: 721px) and (max-width: 830px)");
+const searchHint = () => tr(LANG === "ru" && tightSearch.matches ? "Name or phone" : "Name, reference or phone");
+tightSearch.addEventListener("change", () => { const q = $("#toolbar input[type=search]"); if (q) q.placeholder = searchHint(); });
 function renderToolbar() {
   if (S.filterPanel) redrawFilters();
-  const q = el("input", { type: "search", placeholder: tr("Name, reference or phone"), value: S.f.q,
+  const q = el("input", { type: "search", placeholder: searchHint(), value: S.f.q,
     "aria-label": tr("Search by name, client reference or phone number"),
     autocomplete: "off", enterkeyhint: "search", onfocus: recentOpen, onclick: recentOpen,
     onkeydown: (e) => { if (e.key === "Escape") { e.stopPropagation(); e.target.blur(); } },
@@ -4174,7 +4194,7 @@ function cardTabs(data) {
           const n = CARD_TABS[(i + (e.key === "ArrowRight" ? 1 : CARD_TABS.length - 1)) % CARD_TABS.length][0];
           setCardTab(n);
         }
-      } }, [tr(label), badge ? el("span", { class: "badge" + (k === "cleanup" ? " todo" : ""), text: String(badge) }) : null]);
+      } }, [el("span", { class: "tl", "data-bold": tr(label), text: tr(label) }), badge ? el("span", { class: "badge" + (k === "cleanup" ? " todo" : ""), text: String(badge) }) : null]);
   }));
 }
 function cardToTabs() {
@@ -4796,7 +4816,6 @@ Object.assign(RU, {
   "Who · when": "Кто · когда",
   "{named} named · {shared} shared": "{named} закреплено · {shared} в общем",
   "Store Manager": "Управляющий",
-  "Advisor": "Продавец",
   "Marketing": "Маркетинг",
   "Within 30 days": "В течение 30 дней",
   "Within 14 days": "В течение 14 дней",
@@ -4918,17 +4937,17 @@ const PLAYBOOK = [
     what: "Big spender, silent for one to two years. A personal call; offer a private appointment, not a discount." },
   { seg: "Champion", who: "Store Manager", when: "Every 4–6 weeks",
     what: "Recent, frequent, high value. Preview new arrivals before launch; invite to every event." },
-  { seg: "New high-value", who: "Advisor", when: "30 / 90 days",
+  { seg: "New high-value", who: "Sales rep", when: "30 / 90 days",
     what: "One large recent purchase. Thank-you within 72 hours, care follow-up at 30 days, a curated proposal at 90." },
-  { seg: "Needs attention", who: "Advisor", when: "Within 30 days",
+  { seg: "Needs attention", who: "Sales rep", when: "Within 30 days",
     what: "Bought several times, nothing for one to two years. A personal call about what they already own." },
-  { seg: "Loyal", who: "Advisor", when: "Every 6–8 weeks",
+  { seg: "Loyal", who: "Sales rep", when: "Every 6–8 weeks",
     what: "Recent and repeat. Contact around new deliveries in their brand; suggest a new category." },
-  { seg: "New client", who: "Advisor", when: "Quarterly",
+  { seg: "New client", who: "Sales rep", when: "Quarterly",
     what: "One recent entry-level purchase. Welcome, complete the client card, invite to the next event." },
-  { seg: "At risk", who: "Advisor", when: "Within 60 days",
+  { seg: "At risk", who: "Sales rep", when: "Within 60 days",
     what: "Silent for one to two years, moderate value. A warm re-contact tied to an occasion or a new collection." },
-  { seg: "Hibernating", who: "Advisor", when: "Once a year",
+  { seg: "Hibernating", who: "Sales rep", when: "Once a year",
     what: "Low to mid value, silent two to three years. One well-made reactivation contact a year." },
   { seg: "Lost", who: "Marketing", when: "Once a year",
     what: "No purchase for three years, low value. Keep on file; include only in broad brand moments." },
@@ -5069,14 +5088,23 @@ const num = (v) => Number(v || 0);
 const pctOf = (a, b) => (b ? Math.round((a / b) * 100) : 0) + "%";
 const tipAttrs = (v, l) => ({ "data-tip-v": v, "data-tip-l": l || null });
 function monthName(m, style) {
-  if (style === "short") return KIT_MONTHS[LANG][m - 1];
+  if (style === "short") return LANG === "ru" && m === 5 ? "май" : KIT_MONTHS[LANG][m - 1];
   return new Date(Date.UTC(2026, m - 1, 1)).toLocaleDateString(LOC(), { month: style || "long", timeZone: "UTC" });
 }
 const card = (title, sub, kids, cls) => frame(el("h3", { class: "h2", text: title }), null,
   [sub ? el("p", { class: "isub", text: sub }) : null, ...kids], "icard" + (cls ? " " + cls : ""));
 const lede = (text) => el("p", { class: "lede", text });
-const numbers = (headers, rows) => folded(tr("Show the numbers"), [
-  kitTable(headers.length > 3 ? "nums" : "nums-few", headers.length > 3 ? 460 : 310, headers.map((label, i) => ({ label, r: i > 0 })), rows, tr("Show the numbers"))], false, "numbers");
+function numbers(headers, rows) {
+  const few = headers.length <= 3, table = kitTable(few ? "nums-fold" : "nums", few ? 700 : 460, headers.map((label, i) => ({ label, r: i > 0 })), rows, tr("Show the numbers"));
+  if (few) table.classList.replace("nums-fold", "nums-few");
+  const box = folded(tr("Show the numbers"), [table], false, "numbers");
+  if (few) box.addEventListener("toggle", fitNumbers);
+  return box;
+}
+function fitNumbers() {
+  document.querySelectorAll("details.numbers[open] > .nums-few").forEach((t) => { t.classList.remove("nums-fold"); if (t.offsetWidth > t.parentElement.clientWidth) t.classList.add("nums-fold"); });
+}
+window.addEventListener("resize", fitNumbers);
 const catLabel = (c) => c === UNASSIGNED ? tr("Category not identified") : tr(c);
 const brandLabel = (b) => b === UNASSIGNED ? tr("Brand not identified") : b;
 
@@ -6887,11 +6915,11 @@ function startPersonal(group, data) {
   startEdit({ kind: "personal", group, ...(group === "sizes" ? { other: "" } : {}) });
 }
 function personalFormFor(c) {
-  const e = S.edit;
-  if (e.kind === "impdate") return dateForm(e);
-  if (e.group === "sizes") return sizesForm(e);
-  if (e.group === "prefs") return prefsForm(c, e);
-  return textForm(e);
+  const e = S.edit, group = e.kind === "impdate" ? "dates" : e.group;
+  if (group === "address" || group === "about") return textForm(e);
+  const form = group === "dates" ? dateForm(e) : group === "sizes" ? sizesForm(e) : prefsForm(c, e);
+  if (!sheetMode()) form.prepend(el("h4", { text: tr(PERSONAL_GROUPS.find(([k]) => k === group)[1]) }));
+  return form;
 }
 const checkOpt = (name, v, on, label, toggle) => el("label", { class: "opt check" }, [
   el("input", { type: "checkbox", name, value: v, checked: on ? true : null, onchange: (ev) => toggle(v, ev.target.checked) }), el("span", { text: label })]);
@@ -7134,8 +7162,8 @@ function phoneRows(data) {
     return el("div", { class: "ph-row", "data-phone": p.digits }, [
       el("div", { class: "ph-line" }, [
         p.callable && mayReachOut(data.client) ? el("a", { class: "ph-num", href: "tel:" + p.e164, "aria-label": tr("Call {p}", { p: shown }), text: shown }) : el("span", { class: "ph-num", text: shown }),
-        el("span", { class: "ph-src", text: src.map((s) => tr(PHONE_SRC[s] || s)).join(" · ") }),
       ]),
+      el("div", { class: "ph-src", text: src.map((s) => tr(PHONE_SRC[s] || s)).join(" · ") }),
       own,
       p.callable ? null : el("span", { class: "fsub", text: tr("Check this number: it looks like several run together.") }),
     ]);
@@ -7326,8 +7354,8 @@ function telegramRows(data) {
     out.push(ovRow(tr("Telegram"), [tr("A Telegram chat may belong to this client: see Details.") + " ",
       el("button", { type: "button", class: "linkish", onclick: () => setCardTab("cleanup"), text: tr("Details") })], "tg-brief wide"));
   }
-  if (open.length) out.push(ovRow(tr("Missed requests"), [tr("{n} open", { n: open.length }) + " ",
-    el("button", { type: "button", class: "linkish", onclick: () => setCardTab("purchases"), text: tr("Show") })], "tg-missed"));
+  if (open.length) out.push(ovRow(tr("Missed requests"), [el("span", { text: tr("{n} open", { n: open.length }) }),
+    el("button", { type: "button", class: "linkish", onclick: () => setCardTab("purchases"), text: tr("Show") })], "tg-missed wide"));
   return out;
 }
 

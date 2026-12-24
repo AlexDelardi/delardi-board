@@ -368,11 +368,11 @@ function startPersonal(group, data) {
   startEdit({ kind: "personal", group, ...(group === "sizes" ? { other: "" } : {}) });
 }
 function personalFormFor(c) {
-  const e = S.edit;
-  if (e.kind === "impdate") return dateForm(e);
-  if (e.group === "sizes") return sizesForm(e);
-  if (e.group === "prefs") return prefsForm(c, e);
-  return textForm(e);
+  const e = S.edit, group = e.kind === "impdate" ? "dates" : e.group;
+  if (group === "address" || group === "about") return textForm(e);      // its one label is the group's name
+  const form = group === "dates" ? dateForm(e) : group === "sizes" ? sizesForm(e) : prefsForm(c, e);
+  if (!sheetMode()) form.prepend(el("h4", { text: tr(PERSONAL_GROUPS.find(([k]) => k === group)[1]) }));      // a phone's panel has it as its title
+  return form;
 }
 const checkOpt = (name, v, on, label, toggle) => el("label", { class: "opt check" }, [
   el("input", { type: "checkbox", name, value: v, checked: on ? true : null, onchange: (ev) => toggle(v, ev.target.checked) }), el("span", { text: label })]);

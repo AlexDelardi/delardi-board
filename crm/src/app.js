@@ -267,7 +267,18 @@ function syncSticky() {
   root.classList.toggle("card-bar-goes", !!tabs && (high($(".kit-head")) + high(tabs)) / kitPinHeight() >= 0.2);
   kitPin();
 }
-window.addEventListener("resize", () => { clearTimeout(syncSticky.t); syncSticky.t = setTimeout(syncSticky, 120); });
+// The window made wider or narrower (turned): the field in use on a client's page is still in sight. Not when only its height
+// changed: a phone's keyboard and its address bar do that while the person scrolls.
+let wasWide = window.innerWidth;
+window.addEventListener("resize", () => {
+  clearTimeout(syncSticky.t);
+  syncSticky.t = setTimeout(() => {
+    syncSticky();
+    const n = document.activeElement, turned = window.innerWidth !== wasWide;
+    wasWide = window.innerWidth;
+    if (turned && n && n.matches("#drawer form :is(input, select, textarea)")) n.scrollIntoView({ block: "nearest" });
+  }, 120);
+});
 
 /* ------------------------------------------------------------------- a mark */
 

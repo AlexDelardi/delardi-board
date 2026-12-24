@@ -111,8 +111,8 @@ function phoneRows(data) {
       el("div", { class: "ph-line" }, [
         // do not contact: the number is there to read, not to tap
         p.callable && mayReachOut(data.client) ? el("a", { class: "ph-num", href: "tel:" + p.e164, "aria-label": tr("Call {p}", { p: shown }), text: shown }) : el("span", { class: "ph-num", text: shown }),
-        el("span", { class: "ph-src", text: src.map((s) => tr(PHONE_SRC[s] || s)).join(" · ") }),
       ]),
+      el("div", { class: "ph-src", text: src.map((s) => tr(PHONE_SRC[s] || s)).join(" · ") }),
       own,
       p.callable ? null : el("span", { class: "fsub", text: tr("Check this number: it looks like several run together.") }),
     ]);
@@ -314,8 +314,8 @@ function telegramRows(data) {
     out.push(ovRow(tr("Telegram"), [tr("A Telegram chat may belong to this client: see Details.") + " ",
       el("button", { type: "button", class: "linkish", onclick: () => setCardTab("cleanup"), text: tr("Details") })], "tg-brief wide"));
   }
-  if (open.length) out.push(ovRow(tr("Missed requests"), [tr("{n} open", { n: open.length }) + " ",
-    el("button", { type: "button", class: "linkish", onclick: () => setCardTab("purchases"), text: tr("Show") })], "tg-missed"));
+  if (open.length) out.push(ovRow(tr("Missed requests"), [el("span", { text: tr("{n} open", { n: open.length }) }),
+    el("button", { type: "button", class: "linkish", onclick: () => setCardTab("purchases"), text: tr("Show") })], "tg-missed wide"));
   return out;
 }
 
