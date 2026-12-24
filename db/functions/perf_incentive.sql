@@ -21,14 +21,15 @@ begin
   v_rules := sc.rules;
   v_cap := nullif(v_rules->>'person_cap', '')::numeric;
   -- wave 6, slice 6.5b: the month's retail tickets, read once. k is the line they belong to: the person, else the name.
-  -- first_new: the first receipt of a new client. One new client is one bonus (the owner, 24 Dec 2026): a second receipt
-  -- on the client's first day keeps its place in the month's figures and earns no bonus of its own, whoever wrote it.
+  -- is_first: the first receipt of a new client, or of a client who is back after a long time (recaptured). Such a client is
+  -- one bonus (the owner, 24 and 25 Dec 2026): a second receipt on that day keeps its place in the month's figures and
+  -- earns no bonus of its own, whoever wrote it. A client is new, or back, on one day of a month at most.
   -- The first of two receipts on one day: a sale has a day and no hour, so for the till it is the one posted earlier
   -- (loaded_at is the moment of posting), for Colibri the lower receipt number. If a day ever has both, Colibri's first.
   select coalesce(sum(t.net), 0),
          coalesce(jsonb_agg(jsonb_build_object('ticket_id', t.ticket_id, 'k', coalesce(t.seller_id::text, t.seller), 'pid', t.seller_id, 'name', t.seller,
            'net', t.net, 'has_sale', t.has_sale, 'units', t.units, 'lifecycle', t.lifecycle,
-           'first_new', t.lifecycle = 'new' and t.nth = 1)), '[]'::jsonb)
+           'is_first', t.nth = 1)), '[]'::jsonb)
     into v_store_net, v_t
     from (select x.*, row_number() over (partition by x.client_id, x.lifecycle
                         order by x.sold_at, (o.source = 'delardi'), case when o.source = 'delardi' then o.loaded_at end,
@@ -53,9 +54,9 @@ begin
                  where t.k is not null and t.has_sale and t.units >= 2 group by t.k) c;
       when 'lifecycle' then
         select coalesce(jsonb_object_agg(c.k, c.n), '{}'::jsonb) into v_map
-          from (select t.k, count(*) n from jsonb_to_recordset(v_t) t(k text, lifecycle text, first_new boolean)
+          from (select t.k, count(*) n from jsonb_to_recordset(v_t) t(k text, lifecycle text, is_first boolean)
                  where t.k is not null and t.lifecycle = pr->'rule'->>'value'
-                   and (t.lifecycle <> 'new' or v_month < date '2027-01-01' or t.first_new)          -- the months before stay as they were
+                   and (t.lifecycle not in ('new', 'recaptured') or v_month < date '2027-01-01' or t.is_first)  -- the months before stay as they were
                  group by t.k) c;
       when 'brand' then
         select coalesce(jsonb_object_agg(c.k, c.n), '{}'::jsonb) into v_map

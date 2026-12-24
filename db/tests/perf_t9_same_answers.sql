@@ -1,10 +1,11 @@
 -- Performance, wave 6, slice 6.5b: the functions of 20270108_perf_w6_01_figures give the answers the ones before gave, to
 -- the last figure (the answers are compared as text, so 1.0 is not 1.00), for every month and year there is, two stores,
 -- every person. Only what the step means to change differs, and it is checked against a count of its own:
---   * the programme "new client" from January 2027 on; * "complete" of a year that is not over; * dollars in perf_my.
+--   * the programmes "new client" and "recaptured" (a client back) from January 2027 on; * "complete" of a year that is not
+--     over; * dollars in perf_my. From January 2027 the sellers' lines are also set beside Managers' count of these clients.
 -- Invented figures only (db/tests/fixtures/perf_many.sql). Everything is rolled back.
 -- The functions of before are slow, so the suite looks at every fourth month and at all from December 2026 on. Every month, with
--- more tickets, spread another way (about three minutes; done on 24 Dec 2026 with 620 tickets, spread 1, 2 and 3):
+-- more tickets, spread another way (about four minutes; done on 25 Dec 2026 with 620 tickets, spread 1, 2 and 3):
 --   psql ... -v perf_n=620 -v perf_seed=2 -v perf_step=1 -f db/tests/perf_t9_same_answers.sql
 -- When these figures are next changed on purpose, this test has done its work and goes.
 \set QUIET on
@@ -46,11 +47,14 @@ do $$
 <<perf_t>>
 declare
   m date; st smallint; y int; o jsonb; w jsonb; r record; so jsonb; sn jsonb; po jsonb; pw jsonb; i int; j int; v_cnt int; v_paid int; v_before numeric; v_tot numeric;
-  v_less int := 0; v_same int := 0; v_today date := (now() at time zone 'Asia/Tashkent')::date; v_rules jsonb; v_from date := '2027-01-01'; a text; b text; e record;
+  v_kind text; v_typed int; v_less jsonb := '{"new":0,"recaptured":0}'; v_same jsonb := '{"new":0,"recaptured":0}'; v_cards int := 0;
+  v_today date := (now() at time zone 'Asia/Tashkent')::date; v_rules jsonb; v_from date := '2027-01-01'; a text; b text; e record;
 begin
   -- the fixtures hold the cases this is about
   assert (select count(*) from (select client_id, sold_at from perf_tickets('2024-01-01', '2028-01-01') where lifecycle = 'new' group by 1, 2 having count(*) > 1 and min(sold_at) < v_from) x) > 1
      and (select count(*) from (select client_id, sold_at from perf_tickets('2024-01-01', '2028-01-01') where lifecycle = 'new' group by 1, 2 having count(*) > 1 and min(sold_at) >= v_from) x) > 0
+     and (select count(*) from (select client_id, sold_at from perf_tickets('2024-01-01', '2028-01-01') where lifecycle = 'recaptured' group by 1, 2 having count(*) > 1 and min(sold_at) < v_from) x) > 0
+     and (select count(*) from (select client_id, sold_at from perf_tickets('2024-01-01', '2028-01-01') where lifecycle = 'recaptured' group by 1, 2 having count(*) > 1 and min(sold_at) >= v_from) x) > 0
      and exists (select 1 from perf_tickets('2024-01-01', '2028-01-01') where seller is null and basis = 'retail') and exists (select 1 from perf_tickets('2024-01-01', '2028-01-01') where net < 0)
      and exists (select 1 from perf_tickets('2024-01-01', '2028-01-01') where lifecycle = 'recaptured') and (select count(distinct basis) from perf_tickets('2024-01-01', '2028-01-01')) >= 4
      and exists (select 1 from perf_tickets('2024-01-01', '2028-01-01', 902::smallint)), 'the special cases are there';
@@ -94,22 +98,25 @@ begin
                                (sn - array['programmes', 'programmes_before_cap', 'programmes_total', 'total'])::text);
           for j in 0..jsonb_array_length(sn->'programmes') - 1 loop
             po := so->'programmes'->j; pw := sn->'programmes'->j;
-            if v_rules->'programmes'->j->'rule'->>'value' is distinct from 'new' then
-              perform pg_temp.same('a programme that is not "new client"', m || ' ' || i || ' ' || j, po::text, pw::text);
+            v_kind := v_rules->'programmes'->j->'rule'->>'value';
+            if v_kind is null or v_kind not in ('new', 'recaptured') then
+              perform pg_temp.same('a programme that counts neither new clients nor clients back', m || ' ' || i || ' ' || j, po::text, pw::text);
             else
-              -- counted another way: each new client of the month, its first receipt picked by the clock and the number
+              -- counted another way: each such client of the month, its first receipt picked by the clock and the number
               select count(*) into v_cnt from (
                 select distinct on (t.client_id) t.client_id, coalesce(t.seller_id::text, t.seller) k
                   from perf_old.perf_tickets(m, (m + interval '1 month')::date, st) t join ops_tickets q on q.ticket_id = t.ticket_id
-                 where t.lifecycle = 'new'
+                 where t.lifecycle = v_kind
                  order by t.client_id, case q.source when 'colibri' then 1 else 2 end, case q.source when 'colibri' then null else q.loaded_at end, regexp_replace(q.ticket_no, '\D', '', 'g')::int) f
                where f.k = coalesce(sn->>'person_id', sn->>'seller');
-              assert (pw->>'auto')::int = v_cnt and v_cnt <= (po->>'auto')::int, format('new clients %s %s: %s, %s counted here, %s before', m, sn->>'seller', pw->>'auto', v_cnt, po->>'auto');
-              if v_cnt < (po->>'auto')::int then v_less := v_less + 1; else v_same := v_same + 1; end if;
-              v_cnt := case when (pw->>'overridden')::boolean and (po->>'count') is distinct from (po->>'auto') then (po->>'count')::int else v_cnt end;
+              assert (pw->>'auto')::int = v_cnt and v_cnt <= (po->>'auto')::int, format('%s clients %s %s: %s, %s counted here, %s before', v_kind, m, sn->>'seller', pw->>'auto', v_cnt, po->>'auto');
+              if v_cnt < (po->>'auto')::int then v_less := v_less || jsonb_build_object(v_kind, (v_less->>v_kind)::int + 1); else v_same := v_same || jsonb_build_object(v_kind, (v_same->>v_kind)::int + 1); end if;
+              -- a count typed by hand wins, as before
+              v_typed := (select (x.programme_counts->>(pw->>'key'))::int from perf_seller_months x where x.store_id = st and x.month = m and coalesce(x.person_id::text, x.seller) = coalesce(sn->>'person_id', sn->>'seller'));
+              v_cnt := coalesce(v_typed, v_cnt);
               v_paid := case when (sn->>'eligible')::boolean then least(v_cnt, (pw->>'max')::int) else 0 end;
-              assert (pw->>'count')::int = v_cnt and (pw->>'paid_count')::int = v_paid and (pw->>'amount')::numeric = v_paid * (pw->>'pays')::numeric, 'what the new clients pay: ' || pw::text;
-              perform pg_temp.same('"new client" but its count', m || ' ' || i, (po - array['auto', 'count', 'paid_count', 'amount'])::text, (pw - array['auto', 'count', 'paid_count', 'amount'])::text);
+              assert (pw->>'count')::int = v_cnt and (pw->>'paid_count')::int = v_paid and (pw->>'amount')::numeric = v_paid * (pw->>'pays')::numeric, 'what such clients pay: ' || pw::text;
+              perform pg_temp.same('"' || v_kind || '" but its count', m || ' ' || i, (po - array['auto', 'count', 'paid_count', 'amount'])::text, (pw - array['auto', 'count', 'paid_count', 'amount'])::text);
             end if;
             v_before := v_before + (pw->>'amount')::numeric;
           end loop;
@@ -118,13 +125,27 @@ begin
           v_tot := v_tot + (sn->>'total')::numeric;
         end loop;
         assert o->'store' = w->'store' and o->'scheme' = w->'scheme' and (w->'total'->>'total')::numeric = v_tot and o->'total'->'commission' = w->'total'->'commission' and o->'total'->'paid' = w->'total'->'paid', 'the totals ' || m;
-        -- the store's new clients, once each: the sellers' lines and the receipts with no seller are all of them
-        assert coalesce((select sum((p.value->>'auto')::int) from jsonb_array_elements(w->'sellers') s, jsonb_array_elements(s->'programmes') p where p.value->>'key' = 'newc'), 0)
-             <= (select count(distinct t.client_id) from perf_tickets(m, (m + interval '1 month')::date, st) t where t.lifecycle = 'new'), 'never more than the store''s new clients';
+        -- Managers and the sellers agree: a card of the first store alone counts the clients once each; the sellers' lines and
+        -- the clients whose first receipt has no seller are all of them
+        foreach v_kind in array array['new', 'recaptured'] loop
+          select coalesce(sum((p.x->>'auto')::int), 0) into v_cnt from jsonb_array_elements(w->'sellers') s, jsonb_array_elements(s->'programmes') with ordinality p(x, n)
+           where v_rules->'programmes'->(p.n::int - 1)->'rule'->>'value' = v_kind;
+          select v_cnt + count(*) into v_cnt from (
+            select distinct on (t.client_id) coalesce(t.seller_id::text, t.seller) k from perf_old.perf_tickets(m, (m + interval '1 month')::date, st) t join ops_tickets q on q.ticket_id = t.ticket_id
+             where t.lifecycle = v_kind order by t.client_id, q.source, case q.source when 'colibri' then null else q.loaded_at end, regexp_replace(q.ticket_no, '\D', '', 'g')::int) f where f.k is null;
+          assert v_cnt = (select count(distinct t.client_id) from perf_tickets(m, (m + interval '1 month')::date, st) t where t.lifecycle = v_kind), format('%s: the %s clients of the store, once each', m, v_kind);
+          if st = 1 and extract(month from m)::int % 2 = 1 and m <= date '2027-12-01' then
+            assert v_cnt = (select (l->>'actual')::int from jsonb_array_elements(perf_managers('Zz9 Chief', m)->'cards') c, jsonb_array_elements(c->'lines') l
+                             where c->>'name' = 'Zz9 Eve' and c->'stores' = '[1]' and l->>'kind' = case v_kind when 'new' then 'new_clients' else v_kind end), format('%s: Managers and the sellers agree on the %s clients', m, v_kind);
+            v_cards := v_cards + 1;
+          end if;
+        end loop;
       end if;
     end loop;
   end loop;
-  assert v_less > 0 and v_same > 0, format('from 2027 some counts went down (%s), others did not (%s)', v_less, v_same);
+  assert (v_less->>'new')::int > 0 and (v_same->>'new')::int > 0 and (v_less->>'recaptured')::int > 0 and (v_same->>'recaptured')::int > 0, format('from 2027 some counts went down (%s), others did not (%s)', v_less, v_same);
+  assert v_cards = 12, 'Managers and the sellers were compared in six months: ' || v_cards;
+  insert into z9_n values ('Managers beside the sellers', v_cards), ('counts of new clients that went down', (v_less->>'new')::int), ('counts of clients back that went down', (v_less->>'recaptured')::int);
 
   -- the managers' cards of every month, and My performance of every person and month
   for m in select z9_months.m from z9_months order by 1 loop

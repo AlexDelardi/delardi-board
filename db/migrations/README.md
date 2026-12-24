@@ -542,7 +542,11 @@ Test: `db/tests/cat_t11_fold_arrivals.sql`.
   a client's first receipt only, for the seller of that receipt. A second receipt on that day earns neither a second "new
   client" nor a "repeat client" bonus. Earlier months, and the Month screen's receipts by lifecycle, stay. A sale has a day and
   no hour, so the first of two is: at the till the one posted earlier (`ops_tickets.loaded_at`), from Colibri the lower number.
-  Managers counts each client once, as before; the sellers' lines now add up to it, but for a first receipt with no seller.
+- **The same for a client who is back** after more than 250 days (the owner, 25 Dec 2026): the programme with the lifecycle
+  `recaptured` counts the first receipt of the day of return only, and the second is no "new" and no "repeat" one either. The
+  programme `returning` counts receipts, as before.
+- Managers counts each new client, and each client who is back, once, as before; the sellers' lines now add up to it, but for a
+  first receipt with no seller.
 - **`perf_my` shows dollars at 12 000**, as the other tabs do. The line of a large ticket keeps the month's rate (`perf_fx`).
 - **`perf_year.complete`** is true only when the year's last day has passed in Tashkent. The period compared stays by months.
 - **Speed.** `perf_tickets` looked up each ticket's previous purchase over all tickets, and a screen asked for it 20 to 70

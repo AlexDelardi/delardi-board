@@ -5,6 +5,8 @@
 --   tickets: Colibri, the till (with a Colibri number and without), training, void; no seller, the store as seller, a name
 --     that is no one, a former seller, another spelling of a seller; no client; two and three receipts of a client on one
 --     day, by one seller or two; a second store; a month and the last months of a year without a ticket
+--   beside them 30 fixed tickets: ten clients back after 300 days with two receipts on the day of return, in 2026 and 2027,
+--     by one seller or two, the first without a seller, posted in the order of the numbers and against it, and in Colibri
 --   lines: none, one to four, refunds alone and beside a sale, quantity 2, no price, no net, a brand spelled differently
 --   corrections: basis, seller (a person, a name that is no one), client, blanks, a note alone
 --   rules: two seller rules that both match, a rule for a name that is no one, basis rules by client and by note
@@ -91,6 +93,23 @@ begin
     end if;
   end loop;
 
+  -- clients back after a long time, two receipts on the day of return (g, the day, the sellers of receipt a and b, the minute
+  -- each was posted, the source, the store); the purchase before is 300 days older
+  for r, v_day, v_who, v_note, i, k, v_src, v_store in select * from (values
+      (1, date '2026-03-12', 'Zz9 Ann', 'Zz9 Ann', 1, 2, 'delardi', 1), (2, '2026-12-12', 'Zz9 Ann', 'Zz9 Bee', 2, 1, 'delardi', 1), (3, '2026-12-13', 'Zz9 Bee', 'Zz9 Ann', 1, 2, 'colibri', 1),
+      (4, '2027-01-14', 'Zz9 Ann', 'Zz9 Ann', 1, 2, 'delardi', 1), (5, '2027-01-14', 'Zz9 Ann', 'Zz9 Bee', 2, 1, 'delardi', 1), (6, '2027-03-15', 'Zz9 Bee', 'Zz9 Ann', 2, 1, 'colibri', 1),
+      (7, '2027-03-15', null, 'Zz9 Ann', 1, 2, 'delardi', 1), (8, '2027-05-16', 'Zz9 Bee', null, 1, 2, 'delardi', 1), (9, '2027-06-17', 'Zz9 Bee', 'Zz9 Ann', 1, 2, 'delardi', 902),
+      (10, '2027-07-18', 'Zz9 Cee Person', 'Zz9 Nobody', 1, 2, 'delardi', 1)) x loop
+    insert into crm_clients(client_id, record_type, name_colibri) values ('ZZ9-R' || r, 'client', 'Zz9 Back ' || r);
+    for g in 0..2 loop
+      insert into ops_tickets(store_id, source, ticket_no, sold_at, status, seller, client_id, loaded_at)
+        values (v_store, v_src, case when v_src = 'colibri' then '' else 'Z9-' end || (90000 + r * 10 + g), case when g = 0 then v_day - 300 else v_day end, 'posted',
+                case g when 2 then v_note else v_who end, 'ZZ9-R' || r, (v_day + time '12:00' + make_interval(mins => case g when 1 then i when 2 then k else 0 end)) at time zone 'Asia/Tashkent')
+        returning ticket_id into v_id;
+      insert into ops_ticket_lines(ticket_id, line_no, kind, item_name, qty, price_current, net, brand_raw) values (v_id, 1, 'sale', 'Zz9', 1, 7000000, 7000000, 'Zz9 Brand');
+    end loop;
+  end loop;
+
   -- the months: plan, rate, visits, the split
   for m in select x::date from generate_series(date '2023-12-01', date '2028-02-01', interval '1 month') x loop
     g := (extract(year from m) * 12 + extract(month from m))::int;
@@ -107,7 +126,7 @@ begin
         if pg_temp.z9(sd || 'sm' || v_who || v_store, g, 5) > 1 then
           insert into perf_seller_months(store_id, month, seller, plan_uzs, commission, programme_counts, paid_uzs, share_pct, eligible, pos)
           values (v_store, m, v_who, (array[null, 30000000, 77000000, 200000000])[1 + pg_temp.z9(sd || 'sp' || v_who, g, 4)], pg_temp.z9(sd || 'cm' || v_who, g, 5) > 0,
-                  (array['{}', '{}', '{"newc":3}', '{"two_piece":0,"brandx":null}', '{"focus":7,"zz":1}'])[1 + pg_temp.z9(sd || 'pc' || v_who, g, 5)]::jsonb,
+                  (array['{}', '{}', '{"newc":3}', '{"two_piece":0,"brandx":null}', '{"focus":7,"zz":1,"recaptured":1}'])[1 + pg_temp.z9(sd || 'pc' || v_who, g, 5)]::jsonb,
                   (array[null, null, 1500000])[1 + pg_temp.z9(sd || 'pd' || v_who, g, 3)], (array[null, 25.5, 40])[1 + pg_temp.z9(sd || 'sh' || v_who, g, 3)],
                   pg_temp.z9(sd || 'el' || v_who, g, 6) > 0, case when g % 2 = 0 then i end);
         end if;
