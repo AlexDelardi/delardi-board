@@ -24,7 +24,7 @@ Object.assign(RU, {
   "Last saved by {who}, {when}": "Последнее сохранение: {who}, {when}",
   "Nothing typed in for this month yet": "За этот месяц пока ничего не введено",
   "Changed targets are listed before they are saved.": "Перед сохранением появится список изменений в планах.",
-  "The rate is how many so'm one dollar costs: from 1 000 to 100 000.": "Курс — это сколько сум стоит один доллар: от 1 000 до 100 000.",
+  "The rate is how many so'm one dollar costs: from 1 000 to 100 000.": "Курс: сколько сум стоит один доллар, от 1 000 до 100 000.",
   "Saving…": "Сохраняю…", "No": "Нет",
   "A figure cannot be below zero.": "Значение не может быть меньше нуля.",
   "The rate must be above zero.": "Курс должен быть больше нуля.",
@@ -189,7 +189,7 @@ function splitPreview(people, rules, store) {
   const paid = people.filter((p) => p.commission), kids = [];
   if (!paid.length) kids.push(el("p", { class: "note", text: tr("Commission does not apply to anyone in this split.") }));
   else kids.push(el("div", { class: "in-people" }, paid.map((p) => {
-    const t = kitTable({ cls: "in-preview", caption: p.name, fold: 330,
+    const t = kitTable({ cls: "in-preview", caption: p.name, fold: 330, more: incTwo("in-preview", true),
       cols: [{ label: tr("Of target") }, { label: tr("Sales needed, so'm"), r: 1 }, { label: tr("Rate"), r: 1 }, { label: tr("Commission, so'm"), r: 1 }],
       rows: [0.8, 1, 1.2].map((a) => { const sales = Math.round(p.target * a), rate = bandRate(rules, a);
         return { attrs: { "data-at": String(Math.round(a * 100)) }, cells: [fmtPct(a, 0), fmtUZS(sales), fmtPct(rate, 2), fmtUZS(Math.round(sales * rate))] }; }) });
@@ -230,11 +230,11 @@ function schemeBlock(d) {
   const named = el("span", { class: "aside" }, el("span", { id: "in-scheme", text: tr("Scheme") + ": " + sc.name + ", " + tr("in force from {m}", { m: incMonthFrom(sc.valid_from) }) + "." }), " " + tr("Read only."));
   const out = [frame(tr("Motivation programmes"), named, progs.length ? [
     el("p", { class: "note in-how", id: "in-caps", text: tr("Every cap is per person. If two people each sell two watches, both are paid for two.") }),
-    kitTable({ cls: "in-programmes", id: "in-programmes", caption: tr("Motivation programmes"), fold: 560, more: ":where(.v4) .tbl.in-programmes td.c-cond { grid-column: 1 / -1; }",
+    kitTable({ cls: "in-programmes", id: "in-programmes", caption: tr("Motivation programmes"), fold: 560, more: ":where(.v4) .tbl.in-programmes td.c-cond { grid-column: 1 / -1; }\n" + incTwo("in-programmes", true),
       cols: [{ label: tr("Programme") }, { label: tr("Pays, so'm"), r: 1 }, { label: tr("Cap per month"), r: 1 }, { label: tr("Condition"), cls: "c-cond" }],
       rows: progs.map((p) => ({ attrs: { "data-key": p.key }, cells: [(ru && p.label_ru) || p.label || p.key, fmtUZS(p.pays), fmtNum(p.max), progCondition(p)] })) }),
-    el("p", { class: "note", id: "in-person-cap", text: tr("Most one person can earn on programmes in a month: {v}.", { v: fmtUZS(cap === null ? progMost(rules) : cap) + " " + tr("so'm")
-      + (cap === null ? " (" + progs.map((p) => fmtNum(p.max) + " × " + fmtUZS(p.pays)).join(" + ") + ")" : "") }) }),
+    el("p", { class: "note", id: "in-person-cap" }, figures(tr("Most one person can earn on programmes in a month: {v}.", { v: fmtUZS(cap === null ? progMost(rules) : cap) + " " + tr("so'm")
+      + (cap === null ? " (" + progs.map((p) => fmtNum(p.max) + " × " + fmtUZS(p.pays)).join(" + ") + ")" : "") }))),
   ] : el("p", { class: "note", text: tr("This scheme has no programmes.") }))];
   const bands = (rules.bands || []).slice().sort((a, b) => num(a.from) - num(b.from)), from = (v) => tr("from {p}", { p: fmtPct(v, 0) }), two = [];
   if (bands.length) two.push(frame(tr("Commission bands"), null, kitTable({ cls: "in-rules", id: "in-bands", caption: tr("Commission bands"),
@@ -255,7 +255,7 @@ function splitText(d) {
   const sum = i.sellers.reduce((a, s) => a + (num(s.share_pct) === null ? 0 : Math.round(num(s.share_pct) * 100)), 0);
   return [
     legacy ? el("p", { class: "note in-how", id: "in-legacy", text: tr("This month was saved with typed targets. The shares shown are worked out from them.") }) : null,
-    kitTable({ cls: "in-split-text", id: "in-split", caption: tr("Target split"), fold: 520,
+    kitTable({ cls: "in-split-text", id: "in-split", caption: tr("Target split"), fold: 620, more: incTwo("in-split-text", true),
       cols: [{ label: tr("Person") }, { label: tr("Share"), r: 1 }, { label: tr("Personal target, so'm"), r: 1 }, { label: tr("Commission applies") }, { label: tr("Eligible for programmes") }],
       rows: i.sellers.map((s) => [s.name || s.seller, num(s.share_pct) === null ? "—" : sharePct(Math.round(num(s.share_pct) * 100)), num(s.plan_uzs) === null ? "—" : fmtUZS(s.plan_uzs), yes(s.commission), yes(s.eligible)]) }),
     legacy ? null : sumLine({ rows: i.sellers, sum }),
@@ -454,9 +454,12 @@ function splitRows(f, people) {
   return t;
 }
 // Folded: the person's list across the block under its label, then share and target, then the two ticks, side by side.
-const IN_FOLD = [[" tbody tr", "grid-template-columns: repeat(2, minmax(0, 1fr));"],
+// Where the block is wide (an iPad held upright) all of a person stands in two lines.
+const IN_FOLD = [[" tbody tr", "grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);"], [".fields input.in-p-target", "padding-left: 8px; padding-right: 8px;"],
   [' tbody th[scope="row"]::before', "display: block; padding-bottom: 4px; color: #5B6478; content: attr(data-label); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase;"],
-  [" .in-tickbox", "margin-left: -11px;"]].map(([q, css]) => ":where(.v4) .tbl.in-split" + q + " { " + css + " }").join("\n");
+  [" .in-tickbox", "justify-content: flex-start;"]].map(([q, css]) => ":where(.v4) .tbl.in-split" + q + " { " + css + " }").join("\n")
+  + "\n@container kit-frame (min-width: 600px) {\n" + [[" tbody tr", "grid-template-columns: repeat(3, minmax(0, 3fr)) minmax(0, 4fr);"], [' tbody th[scope="row"]', "grid-column: span 2;"],
+    [' tbody th[scope="row"]::before', "display: flex; align-items: flex-end; min-height: 2.6em;"], [" tbody td.act", "grid-column: span 2; align-self: end;"]].map(([q, css]) => ":where(.v4) .tbl.in-split" + q + " { " + css + " }").join("\n") + "\n}";
 
 // The month's inputs as values only, for a person who can look but not change. A refusal that arrived while the form was
 // open (the right taken away) stays in the same error place.

@@ -342,3 +342,4 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 };
+module.exports.fuller = fuller; module.exports.cut = cut;          // qa/inputs.js looks at its tables the same way

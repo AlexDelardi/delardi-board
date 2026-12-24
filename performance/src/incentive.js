@@ -154,14 +154,14 @@ const incAllPaid = (inc) => num(inc.total.paid) !== null && inc.sellers.every((s
 // One line per seller, the sales with no seller, the total.
 function incSellers(inc) {
   const cap = num(inc.scheme.rules.person_cap), none = incNobody(inc), paid = incAllPaid(inc), rest = (cells) => cells.concat(Array(10 - cells.length).fill(""));
-  const line = (words) => el("p", { class: "note", text: words });
+  const line = (words) => el("p", { class: "note" }, figures(words));
   const notes = [
     line([num(inc.total.pct_of_sales) === null ? "" : tr("Cost of the scheme: {p} of retail sales.", { p: fmtPct(inc.total.pct_of_sales, 2) }),
       cap === null ? "" : tr("Programmes are capped at {v} per person.", { v: fmtMoney(cap) }),
       num(inc.total.paid) === null || paid ? "" : tr("The total difference shows once everyone is paid.")].filter(Boolean).join(" ")),
     none ? line(tr("Some tickets carry no seller: their sales are in the total and in nobody's commission. They can be corrected on the Month screen.")) : null];
   if (!inc.sellers.length && !none) return frame(tr("Sellers"), null, el("p", { class: "note", id: "inc-empty", text: tr("Nobody has a sale or a target this month yet.") }), "inc-all");
-  const t = kitTable({ cls: "inc-sellers", id: "inc-sellers", caption: tr("Sellers"), fold: 1080,
+  const t = kitTable({ cls: "inc-sellers", id: "inc-sellers", caption: tr("Sellers"), fold: 1080, more: INC_FOLD,
     cols: ["Seller", "Sales", "Plan", "Attainment", "Rate", "Commission", "Programmes", "Total", "Paid", "Difference"].map((h, i) => ({ label: tr(h), r: i > 0 })),
     rows: inc.sellers.map((s) => ({ attrs: { "data-seller": s.seller }, cells: [s.seller, fmtAmt(s.net), num(s.plan) === null ? tr("no plan") : fmtAmt(s.plan), fmtReached(s.net, s.plan, s.attainment),
       s.commission_applies ? fmtPct(s.rate, 2) : tr("no commission"), fmtAmt(s.commission), fmtAmt(s.programmes_total), fmtAmt(s.total), fmtAmt(s.paid), num(s.paid) === null ? "—" : signed(num(s.paid) - num(s.total))] }))
@@ -170,6 +170,10 @@ function incSellers(inc) {
       paid ? signed(num(inc.total.paid) - num(inc.total.total)) : "—"] } });
   return frame(tr("Sellers"), null, [t, notes], "inc-all");
 }
+// Folded on an iPad: nine figures in two lines of five, and the totals stand under their own columns. On a phone two
+// figures side by side, on the narrowest too.
+const incTwo = (cls, level) => "@container kit-frame (max-width: 440px) { :where(.v4) .tbl." + cls + " tr { grid-template-columns: repeat(2, minmax(0, 1fr));" + (level ? " align-items: end;" : "") + " } }";
+const INC_FOLD = "@container kit-frame (min-width: 640px) {\n:where(.v4) .tbl.inc-sellers tr { grid-template-columns: repeat(5, minmax(0, 1fr)); }\n:where(.v4) .tbl.inc-sellers tr:not(#inc-nobody) td:empty { display: flex; visibility: hidden; }\n}\n" + incTwo("inc-sellers");
 // One person: the programmes with what is counted, and "Paid". Counts and "Paid" are typed for a person in the month's split;
 // a person not eligible has nothing to count, but a count typed earlier keeps its box so it can be emptied (the split
 // refuses to drop a person with typed counts).
@@ -183,7 +187,7 @@ function incPerson(s) {
       ? el("input", { type: "text", inputmode: "numeric", class: "inc-count", "data-key": p.key, maxlength: "4", autocomplete: "off", "aria-label": tr("Counted for {p}", { p: name }), placeholder: fmtNum(p.auto),
         value: r.counts[p.key], disabled: off, oninput: (e) => { r.counts[p.key] = e.target.value; markInvalid(e.target, false); } })
       : el("span", {}, fmtNum(p.count), p.overridden ? el("span", { class: "small", text: " (" + tr("typed in") + ")" }) : null));
-    const t = kitTable({ cls: "inc-prog", caption: s.seller + " · " + tr("Programmes"), fold: 540, more: ":where(.v4) .tbl.inc-prog tfoot td { grid-column: 1 / -1; }",
+    const t = kitTable({ cls: "inc-prog", caption: s.seller + " · " + tr("Programmes"), fold: 540, more: ":where(.v4) .tbl.inc-prog tfoot td { grid-column: 1 / -1; }\n:where(.v4) .tbl.inc-prog .inc-count { margin-top: 4px; }\n" + incTwo("inc-prog"),
       cols: ["Programme", "From tickets", "Counted", "Cap", "Pays", "Amount"].map((h, i) => ({ label: tr(h), r: i > 0 })),
       rows: s.programmes.map((p) => { const name = (ru && p.label_ru) || p.label || p.key; return { attrs: { "data-key": p.key }, cells: [name, fmtNum(p.auto), counted(p, name), fmtNum(p.max), fmtAmt(p.pays), fmtAmt(p.amount)] }; }),
       foot: [tr("Total"), "", "", "", "", [el("span", { text: fmtAmt(s.programmes_total) }), num(s.programmes_before_cap) > num(s.programmes_total) ? el("span", { class: "small inc-before", text: " " + tr("before the cap {v}", { v: fmtAmt(s.programmes_before_cap) }) }) : null]] });

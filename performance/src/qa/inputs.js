@@ -1,6 +1,7 @@
 // The checks of the Inputs screen: the targets, the split, the service before and after. Run through qa/test.js: node qa/test.js inputs
 "use strict";
 const { path, mock, check, norm, setup, loaded, noHScroll, cells, callsOf, chooseLang, confirmInfo, confirmOk, confirmCancel, shot, figuresOnly } = require("./lib");
+const { fuller, cut } = require("./incentive");
 
 module.exports = async (run, browser) => {
   // ---- the faults of the study (perf_look_gap.md F1; perf_behaviour.md P11, P12, P16, P23)
@@ -11,6 +12,23 @@ module.exports = async (run, browser) => {
       const txt = await page.textContent("#app");
       check("null: not on Inputs, " + (opts.pass || "editor") + " " + lang, !/null|undefined|NaN/.test(txt), (txt.match(/.{20}(null|undefined|NaN).{20}/) || [])[0]);
       await ctx.close();
+    }
+  });
+  await run("inputs faults: no figure is cut", async () => {
+    for (const [scale, pass] of [[1, "boss"], [10, "boss"], [10, "viewer"]]) {
+      const back = fuller({ scale }), { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/inputs/2031-10", keepMock: true, pass, wait: (p) => p.waitForSelector("#in-split") });
+      for (const lang of ["en", "ru"]) {
+        await page.evaluate((l) => setLang(l), lang);
+        const bad = [];
+        for (const w of [360, 375, 390, 412, 600, 640, 721, 768, 820, 860, 900, 940, 1000, 1024, 1180, 1280, 1440, 1850]) {
+          await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(30);
+          const c = [...await cut(page, "#screen-inputs table"), ...await page.$$eval("#screen-inputs :is(input.figure, #in-note)", (ns) => ns.filter((n) => n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1).map((n) => n.id + n.className + " " + n.value))];
+          if (c.length || !(await noHScroll(page))) bad.push(w + ": " + c.slice(0, 4).join(", "));
+        }
+        check("inputs " + lang + " (" + pass + "), sums times " + scale + ": every figure can be read from 360 to 1850 px, nothing slides sideways", bad.length === 0, bad.join(" | "));
+      }
+      check("inputs cut: no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close(); back();
     }
   });
   await run("inputs faults: copy last month", async () => {
@@ -65,7 +83,7 @@ module.exports = async (run, browser) => {
       check("rate: " + v + " so'm for a dollar cannot be true: marked, said, nothing sent", (await marked("#in-fx")) === "true" && callsOf("save_month").length === 0 && (await err()) === "The rate is how many so'm one dollar costs: from 1 000 to 100 000." && (await focus()) === "in-fx", v + " " + (await err()));
     }
     await page.evaluate(() => setLang("ru"));
-    check("rate RU: the sentence in Russian", (await err()) === "Курс — это сколько сум стоит один доллар: от 1 000 до 100 000.", await err());
+    check("rate RU: the sentence in Russian", (await err()) === "Курс: сколько сум стоит один доллар, от 1 000 до 100 000.", await err());
     await page.evaluate(() => setLang("en"));
     await page.fill("#in-visits", "five"); await page.fill("#in-fx", "x"); await page.click("#in-save");
     check("marked: with several figures at fault the first one has the cursor", (await marked("#in-visits")) === "true" && (await marked("#in-fx")) === "true" && (await focus()) === "in-visits" && (await err()) === "Check the figures marked.", await focus());
