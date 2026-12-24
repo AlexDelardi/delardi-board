@@ -32,7 +32,6 @@ Object.assign(RU, {
   "New": "Новые", "Returning": "Постоянные", "Recaptured": "Возвращённые", "No record": "Без карточки", "Refunds": "Возвраты", "Other receipts": "Прочие чеки",
   "Value": "Сумма", "Share": "Доля", "Total": "Итого",
   "Returning: bought again within 250 days. Recaptured: after more than 250 days.": "Постоянные: повторная покупка в течение 250 дней. Возвращённые: спустя более 250 дней.",
-  "Refunds lower the sum and are not counted as tickets.": "Возвраты уменьшают сумму и не считаются чеками.",
   "Month by month": "По месяцам", "Of plan": "К плану", "so far": "ещё идёт", "All figures by month": "Все показатели по месяцам",
   "Net sales by month": "Чистые продажи по месяцам",
   "Bridge from last year": "Разбор отклонения к прошлому году", "Bridge from plan": "Разбор отклонения от плана",
@@ -62,13 +61,14 @@ function moElsewhere() {
 }
 
 /* One period against the same one last year, a figure a row: Key figures and Year to date. a, b: this period and last year's
-   (known: false, the shop has no sales on file that far back: a dash, not a zero); heads: the names of the two columns;
+   (there: false, the sales on file do not go back that far: a dash, not a zero); heads: the names of the two columns;
    funnel: the visits, typed for one month only. The second half stands under a thicker rule. */
 const MO_KPI = [["Net sales", (p) => p.net, "money"], ["Gross sales", (p) => p.gross, "money"], ["Discount", (p) => (num(p.gross) === null ? null : p.gross - p.net), "money", (p) => p.discount_pct],
   ["Tickets", (p) => p.tickets, "count"], ["Units", (p) => p.units, "count"], ["Units per ticket (UPT)", (p) => p.upt, "ratio"], ["Average ticket (NSPT)", (p) => p.atv, "money"], ["Average item", (p) => p.asp, "money"],
   ["Tickets with 2+ items", (p) => p.multi_item_share, "share"], ["Large tickets", (p) => p.large.tickets, "count"], ["Large tickets, value", (p) => p.large.net, "money"],
   ["Base book, tickets", (p) => p.base.tickets, "count"], ["Base book, average", (p) => p.base.avg, "money"], ["Clients", (p) => p.clients, "count"]];
-function moKpi(id, a, b, known, heads, funnel) {
+function moKpi(id, a, b, there, heads, funnel) {
+  const known = there || !!num(b.net) || !!num(b.tickets);
   const show = { money: fmtAmt, count: (v) => fmtNum(v), ratio: (v) => fmtNum(v, 2), share: (v) => fmtPct(v) }, small = (t) => el("span", { class: "pct", text: t });
   // the change as shown: between the two figures beside it, in the currency on screen
   const change = (x, y, kind) => {
@@ -108,7 +108,7 @@ const moBlock = (cls, main) => { const t = ".tbl." + cls, big = t + " td:nth-chi
 function moMonths(trend) {
   return kitTable({ cls: "months", fold: 389, id: "months", caption: tr("Month by month"), cols: [{ label: tr("Month") }, { label: tr("Net sales"), r: true }, { label: tr("Plan"), r: true }, { label: tr("Of plan"), r: true }],
     rows: trend.map((t) => ({ attrs: { "data-month": t.key }, cells: [t.running ? [t.label, " ", el("span", { class: "small so-far", text: tr("so far") })] : t.label, fmtAmt(t.net), fmtAmt(t.plan), num(t.plan) && num(t.net) !== null ? fmtReached(t.net, t.plan) : "—"] })),
-    more: moBlock("months") });
+    more: moBlock("months") + " .tbl.months .so-far { display: inline; }" });
 }
 
 function renderMonth(main) {
@@ -136,7 +136,7 @@ function renderMonth(main) {
 
   /* thirteen months: the plan's column behind each, the running month an outline. Before the first sale on file there is no
      month: nothing is drawn, a dash in the tables; a month without sales is a zero. */
-  const trend = d.trend.map((t) => { const key = String(t.month).slice(0, 7), on = key >= S.span.first;
+  const trend = d.trend.map((t) => { const key = String(t.month).slice(0, 7), on = key >= S.span.first || !!num(t.net) || !!num(t.tickets);
     return Object.assign({}, t, { key, label: monthName(key, true), running: monthState(key) === "running" }, on ? null : { net: null, tickets: null, atv: null, upt: null, discount_pct: null, conversion: null }); });
   sec.append(barChart({ id: "trend-chart", title: tr("Net sales by month"), sub: (a, b) => monthName(a.key, true) + " – " + monthName(b.key, true), money: true,
     main: tr("Net sales"), plan: trend.some((t) => num(t.plan) !== null) ? tr("Plan") : null, open: trend.some((t) => t.running) ? tr("{m} so far", { m: monthName(thisMonth()).split(" ")[0] }) : null,
@@ -149,22 +149,22 @@ function renderMonth(main) {
     frame(tr("Key figures"), asLastYear, [moKpi("kpi", c, ly, wasThere, ["This month", "Last year"], d.funnel),
       el("p", { class: "note", text: tr("A large ticket is {v} or more (USD 10,000 at {fx}).", { v: fmtUZS(d.large_from_uzs) + " " + tr("so'm"), fx: fmtUZS(d.fx) })
         + (visits !== null ? " " + tr("Visits") + ": " + tr("of which by appointment") + " " + visits + "." : "") })], null, "mo-kpi"),
-    frame(tr("Month by month"), unitWords(), moMonths(back), null, "mo-months"), true),
+    frame(tr("Month by month"), tr("Net sales") + " · " + unitWords(), moMonths(back), null, "mo-months"), true),
   frame(tr("Year to date"), tr(first ? (running ? "{a} so far; last year all of {a}" : "{a}, both years") : running ? "{a} to {b}, {b} so far; last year all of {a} to {b}" : "{a} to {b}, both years", { a: jan, b: m }),
     moKpi("kpi-ytd", d.ytd, d.ytd_ly, wasThere, ["This year", "Last year"]), null, "mo-ytd"),
   frame(null, null, folded("mo-all-months", el("span", { class: "h2", text: tr("All figures by month") }),
     kitTable({ cls: "every", fold: 785, id: "trend", caption: tr("All figures by month"), cols: [{ label: tr("Month") }].concat(["Net sales", "Plan", "Tickets", "NSPT", "UPT", "Discount", "Conversion"].map((h) => ({ label: tr(h), r: true }))),
       rows: back.map((t) => ({ attrs: { "data-month": t.key }, cells: [t.label, fmtAmt(t.net), fmtAmt(t.plan), fmtNum(t.tickets), fmtAmt(t.atv), fmtNum(t.upt, 2), fmtPct(t.discount_pct), fmtPct(t.conversion, 0)] })) })), null, "mo-all"));
 
-  /* the clients, and what is not retail. A receipt that is no sale (a refund) has no client status: it stands in a row of its
-     own, so the rows add up to the month. */
+  /* the clients, and what is not retail. A receipt that is no sale (a refund) has no client status and is not counted as a
+     ticket: it stands in a row of its own, so the rows add up to the month. */
   const life = Object.keys(LIFE_WORD).map((k) => [k, LIFE_WORD[k], c.lifecycle[k]]), rest = num(c.net) - life.reduce((a, [, , x]) => a + num(x.net), 0), share = (v) => (num(c.net) > 0 ? fmtPct(v / num(c.net)) : "—");
   sec.append(pair(
     frame(tr("Clients by lifecycle"), null, [kitTable({ cls: "life", fold: 376, more: moBlock("life", 3), id: "life", caption: tr("Clients by lifecycle"), cols: [{ label: tr("Lifecycle"), sr: true }, Object.assign({ label: tr("Tickets") }, r), Object.assign({ label: tr("Value") }, r), Object.assign({ label: tr("Share") }, r)],
       rows: life.map(([k, w, x]) => ({ attrs: { "data-k": k }, cells: [tr(w), fmtNum(x.tickets), fmtAmt(x.net), share(num(x.net))] }))
         .concat(Math.abs(rest) >= 1 ? [{ attrs: { "data-k": "rest" }, cells: [tr(rest < 0 ? "Refunds" : "Other receipts"), "—", fmtAmt(rest), share(rest)] }] : []),
       foot: { attrs: { id: "life-total" }, cells: [tr("Total"), fmtNum(c.tickets), fmtAmt(c.net), share(num(c.net))] } }),
-    el("p", { class: "note", text: tr("Returning: bought again within 250 days. Recaptured: after more than 250 days.") + (rest <= -1 ? " " + tr("Refunds lower the sum and are not counted as tickets.") : "") })], null, "mo-life"),
+    el("p", { class: "note", text: tr("Returning: bought again within 250 days. Recaptured: after more than 250 days.") })], null, "mo-life"),
     frame(tr("Left out of the retail basis"), null, [
       d.excluded.length ? kitTable({ cls: "left-out", fold: 284, id: "excluded", caption: tr("Left out of the retail basis"), cols: [{ label: tr("Kind"), sr: true }, Object.assign({ label: tr("Tickets") }, r), Object.assign({ label: tr("Value") }, r)],
         rows: d.excluded.map((x) => [basisWord(x.basis), fmtNum(x.tickets), fmtAmt(x.net)]) })

@@ -5,7 +5,7 @@
 .tbl.tickets .tk-no .tag { display: flex; width: max-content; margin-top: 4px; }
 .tbl.tickets :is(.mark-note, .tk-since) { display: block; }
 @container kit-frame (max-width: 1100px) {
-  .tbl.tickets :is(th, td, th[scope]) { padding-right: 6px; padding-left: 6px; font-size: 14px; }
+  .tbl.tickets td, .tbl.tickets :is(thead, tbody) th { padding-right: 6px; padding-left: 6px; font-size: 14px; }
   .tbl.tickets thead th { font-size: 12px; letter-spacing: .06em; }
   .tbl.tickets .btn { padding: 0 12px; }
 }
