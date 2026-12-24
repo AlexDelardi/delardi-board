@@ -8,7 +8,7 @@ CREATE OR REPLACE FUNCTION public.stk_row_design(p_brand text, p_article text, r
  SET search_path TO 'public', 'pg_temp'
 AS $function$
 declare v_models text[]; v_model text; v_vars text[]; v_code text := stk_cell(r->'colibri'->>'Код цвета'); v_name text := stk_cell(r->'colibri'->>'Наименование цвета');
-  norm constant text := '[^0-9A-ZА-Я]'; v_alias text[]; v_bkey text; v_akey text;
+  norm constant text := '[^0-9A-ZА-Я]'; v_alias text[]; v_bkey text; v_akey text; v_short jsonb;
 begin
   if p_brand is null or p_article is null then return jsonb_build_object('reason', 'no_design'); end if;
   v_bkey := ops_brand_key(p_brand); v_akey := regexp_replace(upper(p_article), norm, '', 'g');
@@ -20,6 +20,13 @@ begin
     union
     select a.model_id, m.gone_since from cat_article_alias a join cat_models m on m.model_id = a.model_id
      where ops_brand_key(m.brand) = v_bkey and regexp_replace(upper(a.article), '[^0-9A-ZА-Я]', '', 'g') = v_akey) x;
+  -- Fabio writes a ring's size at the end of some references (ZZ901#NAVOBLU13): not one we have, but without the size it
+  -- is: that reference, and the size is the piece's. A to-order row is not a piece: its reference stays as written.
+  if v_models is null and v_bkey = 'fabiocollection' and p_article ~ '#.*[A-Za-z]\s*[0-9]{2}\s*$'
+     and coalesce(lower(stk_cell(r->'extra'->>'status')), '') !~ 'заказ|order' then
+    v_short := stk_row_design(p_brand, regexp_replace(p_article, '\s*[0-9]{2}\s*$', ''), r);
+    if v_short ? 'model_id' then return v_short || jsonb_build_object('size', substring(p_article from '([0-9]{2})\s*$')); end if;
+  end if;
   if v_models is null then return jsonb_build_object('reason', 'no_design'); end if;
   if array_length(v_models, 1) > 1 then return jsonb_build_object('reason', 'design_unclear'); end if;
   v_model := v_models[1];

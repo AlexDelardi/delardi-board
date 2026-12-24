@@ -21,7 +21,7 @@ AS $function$
                  where v.model_id = m.model_id and a.key = 'strap_material_colour'),
       'carat', (select max(replace(a.value, ',', '.')::numeric) from cat_variants v join cat_attributes a using (variant_id)
                  where v.model_id = m.model_id and a.key = 'total_stone_carat' and a.value ~ '^\s*[0-9]+([.,][0-9]+)?\s*$'),
-      'price', (select max(coalesce(v.price_uzs, v.order_price_uzs)) from cat_variants v where v.model_id = m.model_id)) r
+      'price', coalesce((select max(coalesce(v.price_uzs, v.order_price_uzs)) from cat_variants v where v.model_id = m.model_id), m.price_max_uzs)) r   -- an upload's price is on its pieces, and so on the reference only
     from cat_models m where m.model_id = p_model) z
 $function$;
 revoke execute on function public.cat_fold_row(text) from public, anon, authenticated;

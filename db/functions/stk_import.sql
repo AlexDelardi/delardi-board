@@ -24,6 +24,8 @@ declare
   -- colours to mark and the designs whose card the rows filled (applied once, after pass 2)
   v_rowsa jsonb[] := '{}'; v_stat text[] := '{}'; v_rkeys text[] := '{}'; v_mark_var text[] := '{}'; v_mark_price bigint[] := '{}';
   v_mark_size text[] := '{}'; v_fill_models text[] := '{}'; v_f int;
+  -- folding: what the rule says about the file's designs, their states before, the designs the load gave something
+  v_take jsonb; v_before jsonb; v_fold_models text[] := '{}'; v_fold_failed boolean := false;
 begin
   if not ops_has_right(p_actor, 'manage_stock') then raise exception 'Your account cannot change stock.'; end if;
   if jsonb_typeof(p->'rows') is distinct from 'array' or jsonb_array_length(p->'rows') = 0 then raise exception 'The file has no rows.'; end if;
@@ -95,12 +97,12 @@ begin
     -- (or the reason it cannot be is the error)
     v_des := null; v_nd := null; v_nc := null;
     if v_serial is null and v_status = 'in_transit' and v_shipment is not null and v_brand is not null and v_article is not null then
-      v_des := stk_row_design(v_brand, v_article, r);
+      v_des := stk_row_design(v_brand, v_article, r); v_size := coalesce(v_size, v_des->>'size');
       if v_des->>'reason' = 'no_design' then
         v_nd := stk_new_design(v_brand, v_article, r, p_actor, false);
         if v_nd ? 'errors' then v_err := v_err || (v_nd->'errors'); v_nd := null; else v_des := v_nd; end if;
       elsif v_des->>'reason' = 'new_colour' then
-        v_nc := stk_new_colour(v_des->>'model_id', r, false);
+        v_nc := stk_new_colour(v_des->>'model_id', r, false) || jsonb_strip_nulls(jsonb_build_object('size', v_des->'size'));
         if v_nc ? 'errors' then v_err := v_err || (v_nc->'errors'); v_nc := null; else v_des := v_nc; end if;
       elsif not v_des ? 'variant_id' then v_err := v_err || jsonb_build_array(jsonb_build_object('code', v_des->>'reason'));
       end if;
@@ -114,7 +116,7 @@ begin
           v_nd := stk_new_design(v_brand, v_article, r, p_actor, false);
           if v_nd ? 'errors' then v_err := v_err || (v_nd->'errors'); v_nd := null; else v_des := v_nd; end if;
         elsif v_des->>'reason' = 'new_colour' then
-          v_nc := stk_new_colour(v_des->>'model_id', r, false);
+          v_nc := stk_new_colour(v_des->>'model_id', r, false) || jsonb_strip_nulls(jsonb_build_object('size', v_des->'size'));
           if v_nc ? 'errors' then v_err := v_err || (v_nc->'errors'); v_nc := null; else v_des := v_nc; end if;
         elsif not v_des ? 'variant_id' then v_err := v_err || jsonb_build_array(jsonb_build_object('code', v_des->>'reason'));
         end if;
@@ -172,7 +174,7 @@ begin
     -- still in transit without its serial is this one. It takes the serial and arrives (the oldest first; one piece
     -- per row of the file); with no such piece left, the row creates a piece as before.
     if jsonb_array_length(v_err) = 0 and v_serial is not null and v_piece is null and v_status = 'in_stock' and v_shipment is not null then
-      v_des := stk_row_design(v_brand, v_article, r);
+      v_des := stk_row_design(v_brand, v_article, r); v_size := coalesce(v_size, v_des->>'size');
       if v_des ? 'variant_id' then
         v_key := concat_ws('|', ops_brand_key(v_brand), v_shipf, v_des->>'variant_id', v_size);
         v_idx := coalesce((v_claims->>v_key)::int, 0) + 1;
@@ -272,7 +274,7 @@ begin
         else v_des := v_nd;
         end if;
       elsif v_des->>'reason' = 'new_colour' then
-        v_nc := stk_new_colour(v_des->>'model_id', r, false);
+        v_nc := stk_new_colour(v_des->>'model_id', r, false) || jsonb_strip_nulls(jsonb_build_object('size', v_des->'size'));
         if v_nc ? 'errors' then v_des := jsonb_build_object('reason', v_nc->'errors'->0->>'code'); v_nc := null; else v_des := v_nc; end if;
       end if;
       if v_des ? 'variant_id' then
@@ -397,12 +399,13 @@ begin
         insert into ops_pieces(store_id, brand, serial, serial_pending, temp_serial, from_upload, article, model_id, variant_id, size, state, barcode,
                                price_uzs, shipment, shipped_on)
         select 1, m.brand, coalesce(v_serial, v_tmp), v_serial is null, v_tmp, true,
-               m.article, m.model_id, v_des->>'variant_id', stk_cell(r->'colibri'->>'Размер'), v_status,
+               m.article, m.model_id, v_des->>'variant_id', coalesce(stk_cell(r->'colibri'->>'Размер'), v_pdes[v_i]->>'size'), v_status,
                stk_cell(r->'colibri'->>'Штрих Код'), v_price, stk_cell(x->>'shipment'), stk_cell(x->>'shipped_on')::date
           from cat_models m where m.model_id = v_des->>'model_id'
         returning piece_id into v_piece;
         insert into ops_piece_events(piece_id, from_state, to_state, reason, ref_kind, ref_id, actor)
           values (v_piece, null, v_status, case when v_status = 'in_transit' then 'shipped' else 'arrived' end, 'manual', v_file, p_actor);
+        v_fold_models := v_fold_models || (v_des->>'model_id');
         if v_price is not null then
           insert into ops_piece_changes(piece_id, field, old_value, new_value, source, actor) values (v_piece, 'price', null, v_price::text, 'upload', p_actor);
         end if;
@@ -464,7 +467,21 @@ begin
       perform cat_rebuild_facets_v2_safe();
       perform set_config('client_min_messages', k, true);
     end if;
+    -- the designs of this file find their cards. Never a reason for a load to fail: what is left is taken by the next one
+    v_fold_models := array(select distinct unnest(v_fold_models || v_order_models || v_new_models));
+    if cardinality(v_fold_models) > 0 then
+      begin
+        select jsonb_object_agg(f.model_id, f.state) into v_before from cat_fold_members f where f.model_id = any(v_fold_models);
+        v_take := cat_fold_take(v_fold_models);
+      exception when others then v_fold_failed := true;
+      end;
+    end if;
+  elsif n_create + n_order > 0 then
+    select jsonb_object_agg(f.model_id, f.state) into v_before from cat_fold_members f;
+    v_take := stk_fold_preview(p->'rows', v_plan, v_pdes, p_actor);
+    v_fold_failed := v_take is null;
   end if;
+  if v_take is not null then v_rowsa := stk_fold_rows(v_rowsa, v_take, v_before); end if;
 
   if not p_apply then drop table pg_temp._stk_pass1_memo; end if;
   return jsonb_build_object('applied', v_applied, 'file_name', v_file, 'rows', to_jsonb(v_rowsa),
@@ -480,7 +497,13 @@ begin
                  || case when cardinality(v_new_brands) > 0
                          then jsonb_build_object('new_brands', (select count(distinct b) from unnest(v_new_brands) b)) else '{}'::jsonb end
                  || case when cardinality(v_new_colours) > 0
-                         then jsonb_build_object('new_colours', (select count(distinct c) from unnest(v_new_colours) c)) else '{}'::jsonb end,
+                         then jsonb_build_object('new_colours', (select count(distinct c) from unnest(v_new_colours) c)) else '{}'::jsonb end
+                 -- designs that found a card, and those a person is asked about
+                 || (select case when count(distinct z->>'model_id') filter (where z->'design'->>'result' = 'joins') > 0
+                                 then jsonb_build_object('joins', count(distinct z->>'model_id') filter (where z->'design'->>'result' = 'joins')) else '{}'::jsonb end
+                            || case when count(distinct z->>'model_id') filter (where z->'design'->>'result' = 'check') > 0
+                                 then jsonb_build_object('to_check', count(distinct z->>'model_id') filter (where z->'design'->>'result' = 'check')) else '{}'::jsonb end
+                            || case when v_fold_failed then '{"design_failed":true}'::jsonb else '{}'::jsonb end from unnest(v_rowsa) z),
     'waiting', (select count(*) from ops_upload_pending));
 end $function$;
 revoke execute on function public.stk_import(jsonb, text, boolean) from public, anon, authenticated;
