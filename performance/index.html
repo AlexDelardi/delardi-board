@@ -3903,12 +3903,13 @@ function renderBrands(main) {
       rows: sold.concat(d.brands.filter((b) => !sells(b))).map((b) => ({ key: b.brand, name: b.brand, v: num(b.net) || 0, v2: had(b.ly_net), more: [[tr("Share"), num(b.net) ? fmtPct(b.share) : "—"]] })) })
     : frame(tr("Net sales by brand"), null, el("p", { class: "note", id: "br-none", text: tr("No sales in this period.") })));
   const cols = (list) => list.map(([text, r]) => ({ label: text, r }));
-  sec.append(frame(tr("Brand by brand"), null, kitTable({ cls: "br-table", id: "br-table", fold: 910, more: ".tbl.br-table { font-size: 15px; }\n.tbl.br-table :is(tbody, tfoot) th[scope=\"row\"], .tbl.br-table td { padding: 0; }", caption: tr("Brand by brand"),
+  sec.append(frame(tr("Brand by brand"), null, [kitTable({ cls: "br-table", id: "br-table", fold: 910, more: ".tbl.br-table { font-size: 15px; }\n.tbl.br-table :is(tbody, tfoot) th[scope=\"row\"], .tbl.br-table td { padding: 0; }", caption: tr("Brand by brand"),
     cols: cols([["Brand"], ["Net sales", 1], ["Share", 1], ["Last year", 1], ["Change", 1], ["Units", 1], ["Average item", 1], ["Discount", 1], ["On hand, units", 1], ["On hand, retail value", 1]].map(([h, r]) => [tr(h), r])),
     rows: d.brands.map((b) => ({ attrs: { "data-brand": b.brand, class: num(b.net) ? null : "off" }, cells: [b.brand, fmtAmt(b.net), num(b.net) ? fmtPct(b.share) : "—", fmtAmt(had(b.ly_net)), change(b.net, b.ly_net),
       fmtNum(b.units), fmtAmt(b.asp), fmtPct(b.discount_pct), fmtNum(b.stock_units), fmtAmt(b.stock_value)] })),
     foot: { attrs: { id: "br-total" }, cells: [tr("All brands"), fmtAmt(t.net), num(t.net) ? fmtPct(1) : "—", fmtAmt(had(t.ly_net)), change(t.net, t.ly_net),
-      fmtNum(t.units), num(t.units) > 0 ? fmtAmt(num(t.net) / num(t.units)) : "—", "—", fmtNum(t.stock_units), fmtAmt(t.stock_value)] } }), null, "br-table-frame"));
+      fmtNum(t.units), num(t.units) > 0 ? fmtAmt(num(t.net) / num(t.units)) : "—", "—", fmtNum(t.stock_units), fmtAmt(t.stock_value)] } }),
+    roundedNote([["net", t.net], ["ly_net", t.ly_net], ["stock_value", t.stock_value]].map(([k, sum]) => [d.brands.map((b) => num(b[k]) || 0), num(sum) || 0]))], null, "br-table-frame"));
 
   const oh = d.on_hand_by_arrival, onHand = frame(tr("What is on hand today, by year of arrival"), null, kitTable({ cls: "onhand", id: "onhand-table", caption: tr("What is on hand today, by year of arrival"), cols: cols([[tr("Year of arrival")], [tr("Units"), 1]]),
     rows: oh.years.slice().sort((a, b) => b.year - a.year).map((y) => [String(y.year), fmtNum(y.units)]).concat([{ attrs: { id: "onhand-unknown" }, cells: [tr("Arrival date not known"), fmtNum(oh.unknown)] }]) }), null, "onhand-frame");
@@ -3961,7 +3962,9 @@ Object.assign(RU, {
   "Sellers": "Продавцы", "No seller on the ticket": "Продавец в чеке не указан",
   "Some tickets carry no seller: their sales are in the total and in nobody's commission. They can be corrected on the Month screen.":
     "В некоторых чеках не указан продавец: их сумма входит в итог, но комиссию с неё никто не получает. Исправить это можно на экране «Месяц».",
-  "The total difference shows once everyone is paid.": "Общая разница появится, когда выплаты внесены всем.",
+  "The total difference shows once everyone in the target split is paid.": "Общая разница появится, когда выплаты внесены всем, кто есть в распределении плана.",
+  "{names} is not in this month's target split: {v} of programmes is in the total and cannot be marked as paid here.": "{names}: нет в распределении плана за этот месяц. Сумма программ {v} входит в итог, но отметить её как выплаченную здесь нельзя.",
+  "{names} are not in this month's target split: {v} of programmes is in the total and cannot be marked as paid here.": "{names}: нет в распределении плана за этот месяц. Сумма программ {v} входит в итог, но отметить её как выплаченную здесь нельзя.",
   "before the cap {v}": "до ограничения {v}",
   "Nobody has a sale or a target this month yet.": "В этом месяце пока ни у кого нет продаж и плана.",
 });
@@ -4060,15 +4063,19 @@ async function savePayout(seller) {
 }
 
 const incNobody = (inc) => Math.round(num(inc.store.net) - inc.sellers.reduce((a, s) => a + num(s.net), 0));
-const incAllPaid = (inc) => num(inc.total.paid) !== null && inc.sellers.every((s) => num(s.paid) !== null || !num(s.total));
+const incAllPaid = (inc) => num(inc.total.paid) !== null && inc.sellers.every((s) => s.in_split === false || num(s.paid) !== null || !num(s.total));
 
 function incSellers(inc) {
-  const cap = num(inc.scheme.rules.person_cap), none = incNobody(inc), paid = incAllPaid(inc), rest = (cells) => cells.concat(Array(10 - cells.length).fill(""));
+  const cap = num(inc.scheme.rules.person_cap), none = incNobody(inc), paid = incAllPaid(inc), out = inc.sellers.filter((s) => s.in_split === false && num(s.total)), rest = (cells) => cells.concat(Array(10 - cells.length).fill(""));
   const line = (words) => el("p", { class: "note" }, figures(words));
   const notes = [
     line([num(inc.total.pct_of_sales) === null ? "" : tr("Cost of the scheme: {p} of retail sales.", { p: fmtPct(inc.total.pct_of_sales, 2) }),
       cap === null ? "" : tr("Programmes are capped at {v} per person.", { v: fmtMoney(cap) }),
-      num(inc.total.paid) === null || paid ? "" : tr("The total difference shows once everyone is paid.")].filter(Boolean).join(" ")),
+      num(inc.total.paid) === null || paid ? "" : tr("The total difference shows once everyone in the target split is paid.")].filter(Boolean).join(" ")),
+    out.length ? line(tr(out.length > 1 ? "{names} are not in this month's target split: {v} of programmes is in the total and cannot be marked as paid here."
+      : "{names} is not in this month's target split: {v} of programmes is in the total and cannot be marked as paid here.", { names: out.map((s) => s.seller).join(", "), v: fmtMoney(out.reduce((a, s) => a + num(s.total), 0)) })) : null,
+    roundedNote(inc.sellers.map((s) => [[s.commission, s.programmes_total], s.total]).concat([[[inc.total.commission, inc.total.programmes], inc.total.total], [inc.sellers.map((s) => s.net).concat(none ? [none] : []), inc.store.net]],
+      ["commission", "programmes_total", "total"].map((k) => [inc.sellers.map((s) => s[k]), inc.total[k === "programmes_total" ? "programmes" : k]]), inc.sellers.map((s) => [[s.total, num(s.paid) === null ? null : s.paid - s.total], s.paid]))),
     none ? line(tr("Some tickets carry no seller: their sales are in the total and in nobody's commission. They can be corrected on the Month screen.")) : null];
   if (!inc.sellers.length && !none) return frame(tr("Sellers"), null, el("p", { class: "note", id: "inc-empty", text: tr("Nobody has a sale or a target this month yet.") }), "inc-all");
   const t = kitTable({ cls: "inc-sellers", id: "inc-sellers", caption: tr("Sellers"), fold: 1080, more: INC_FOLD,
@@ -4099,7 +4106,7 @@ function incPerson(s) {
     const last = t.tFoot.rows[0]; while (last.cells.length > 2) last.cells[1].remove(); last.cells[1].colSpan = 5;
     t.setAttribute("data-seller", s.seller);
     if (!eligible) t.classList.add("inc-off");
-    kids.push(t);
+    kids.push(t, roundedNote([[s.programmes.map((p) => p.amount), num(s.programmes_before_cap) > num(s.programmes_total) ? s.programmes_before_cap : s.programmes_total]]));
   }
   if (edit) {
     const id = "inc-paid-" + (s.person_id || encodeURIComponent(s.seller));

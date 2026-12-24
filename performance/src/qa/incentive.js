@@ -1,6 +1,6 @@
 // The checks of the Incentive screen: the sums by person, the right to edit, the counts and "Paid". Run through qa/test.js: node qa/test.js incentive
 "use strict";
-const { mock, check, norm, setup, loaded, noHScroll, cells, callsOf, confirmInfo, confirmOk, confirmCancel, shot, figuresOnly } = require("./lib");
+const { mock, check, norm, setup, loaded, noHScroll, cells, callsOf, confirmInfo, confirmOk, confirmCancel, shot, figuresOnly, setCurrency } = require("./lib");
 const { rich } = require("./fuller");
 
 // the fuller month of qa/fuller.js for one group; the function given back puts the stand-in's own data back
@@ -70,6 +70,31 @@ module.exports = async (run, browser) => {
     const r = (await cells(page, "#inc-sellers tbody tr"))[0];
     check("attainment: one decimal, cut and never rounded up: 84.6% beside a rate of nil", r[3] === "84.6%" && r[4] === "0.00%", r.join("|"));
     check("incentive sums: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  // somebody who sold for a programme and is not in the month's split: nothing can be typed for them, so nobody waits for it
+  await run("incentive faults: a sum for somebody outside the split", async () => {
+    let paid = false;
+    const patch = { month: (d) => { const inc = d.incentive, a = inc && inc.sellers[0]; if (!inc) return d;
+      const out = Object.assign(JSON.parse(JSON.stringify(a)), { seller: "Zz Dee Left", person_id: null, in_split: false, net: 0, plan: null, attainment: null, commission: 0, programmes_before_cap: 220000, programmes_total: 220000, total: 220000, paid: null });
+      inc.sellers.push(out); inc.total.programmes += 220000; inc.total.total += 220000;
+      if (paid) { inc.sellers.forEach((s) => { if (s !== out) s.paid = s.total; }); inc.total.paid = inc.total.total - 220000; } return d; } };
+    const { ctx, page, errors } = await setup(browser, { width: 1440, height: 900 }, { hash: "#/incentive", patch }), diff = async () => (await cells(page, "#inc-total"))[0].pop(), words = async () => norm(await page.textContent(".inc-all"));
+    check("outside the split: while one in the split is not paid, the total waits, and the line says for whom", (await diff()) === "—" && /The total difference shows once everyone in the target split is paid\./.test(await words()), await words());
+    paid = true; await page.click("#refresh"); await page.waitForFunction(() => !S.busy); await page.waitForTimeout(40);
+    check("outside the split: everyone who can be paid is paid: the difference of the two sums stands there", (await diff()) === "−220 000", (await cells(page, "#inc-total"))[0].join("|"));
+    check("outside the split: the line says whose sum it is and why it stays", /Zz Dee Left is not in this month's target split: 220 000 so'm of programmes is in the total and cannot be marked as paid here\./.test(await words()) && !/shows once/.test(await words()), await words());
+    await page.evaluate(() => setLang("ru"));
+    check("outside the split: in Russian", /Zz Dee Left: нет в распределении плана за этот месяц\./.test(await words()), await words());
+    check("outside the split: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("incentive faults: dollars that do not add up say so", async () => {
+    const patch = { month: (d) => { if (d.incentive) { const s = d.incentive.sellers, t = d.incentive.total; s.forEach((x) => { x.commission = 1206000; x.programmes_total = 6000; x.total = 1212000; }); t.commission = 2412000; t.programmes = 12000; t.total = 2424000; } return d; } };
+    const { ctx, page } = await setup(browser, { width: 1440, height: 900 }, { hash: "#/incentive", patch });
+    check("incentive: in so'm nothing is said about rounding", !(await page.$(".rounded")));
+    await setCurrency(page, "usd"); const r = (await cells(page, "#inc-sellers tbody tr"))[0];
+    check("incentive: 101 and 1 beside 101: the line says that sums are rounded", r.slice(5, 8).join("|") === "101|1|101" && /^Rounded, so sums can differ by 1\.$/.test(norm(await page.$eval(".inc-all .rounded", (n) => n.textContent).catch(() => ""))), r.join("|"));
     await ctx.close();
   });
   await run("incentive faults: what is typed stays with its person", async () => {

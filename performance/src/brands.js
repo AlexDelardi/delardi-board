@@ -58,13 +58,14 @@ function renderBrands(main) {
       rows: sold.concat(d.brands.filter((b) => !sells(b))).map((b) => ({ key: b.brand, name: b.brand, v: num(b.net) || 0, v2: had(b.ly_net), more: [[tr("Share"), num(b.net) ? fmtPct(b.share) : "—"]] })) })
     : frame(tr("Net sales by brand"), null, el("p", { class: "note", id: "br-none", text: tr("No sales in this period.") })));
   const cols = (list) => list.map(([text, r]) => ({ label: text, r }));
-  sec.append(frame(tr("Brand by brand"), null, kitTable({ cls: "br-table", id: "br-table", fold: 910, more: ".tbl.br-table { font-size: 15px; }\n.tbl.br-table :is(tbody, tfoot) th[scope=\"row\"], .tbl.br-table td { padding: 0; }", caption: tr("Brand by brand"),
+  sec.append(frame(tr("Brand by brand"), null, [kitTable({ cls: "br-table", id: "br-table", fold: 910, more: ".tbl.br-table { font-size: 15px; }\n.tbl.br-table :is(tbody, tfoot) th[scope=\"row\"], .tbl.br-table td { padding: 0; }", caption: tr("Brand by brand"),
     cols: cols([["Brand"], ["Net sales", 1], ["Share", 1], ["Last year", 1], ["Change", 1], ["Units", 1], ["Average item", 1], ["Discount", 1], ["On hand, units", 1], ["On hand, retail value", 1]].map(([h, r]) => [tr(h), r])),
     rows: d.brands.map((b) => ({ attrs: { "data-brand": b.brand, class: num(b.net) ? null : "off" }, cells: [b.brand, fmtAmt(b.net), num(b.net) ? fmtPct(b.share) : "—", fmtAmt(had(b.ly_net)), change(b.net, b.ly_net),
       fmtNum(b.units), fmtAmt(b.asp), fmtPct(b.discount_pct), fmtNum(b.stock_units), fmtAmt(b.stock_value)] })),
     // the discount of all brands would need their prices before it, which are not sent
     foot: { attrs: { id: "br-total" }, cells: [tr("All brands"), fmtAmt(t.net), num(t.net) ? fmtPct(1) : "—", fmtAmt(had(t.ly_net)), change(t.net, t.ly_net),
-      fmtNum(t.units), num(t.units) > 0 ? fmtAmt(num(t.net) / num(t.units)) : "—", "—", fmtNum(t.stock_units), fmtAmt(t.stock_value)] } }), null, "br-table-frame"));
+      fmtNum(t.units), num(t.units) > 0 ? fmtAmt(num(t.net) / num(t.units)) : "—", "—", fmtNum(t.stock_units), fmtAmt(t.stock_value)] } }),
+    roundedNote([["net", t.net], ["ly_net", t.ly_net], ["stock_value", t.stock_value]].map(([k, sum]) => [d.brands.map((b) => num(b[k]) || 0), num(sum) || 0]))], null, "br-table-frame"));
 
   // arrivals: by month and by year, then by brand beside what is still on hand
   const oh = d.on_hand_by_arrival, onHand = frame(tr("What is on hand today, by year of arrival"), null, kitTable({ cls: "onhand", id: "onhand-table", caption: tr("What is on hand today, by year of arrival"), cols: cols([[tr("Year of arrival")], [tr("Units"), 1]]),

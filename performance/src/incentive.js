@@ -33,7 +33,9 @@ Object.assign(RU, {
   "Sellers": "Продавцы", "No seller on the ticket": "Продавец в чеке не указан",
   "Some tickets carry no seller: their sales are in the total and in nobody's commission. They can be corrected on the Month screen.":
     "В некоторых чеках не указан продавец: их сумма входит в итог, но комиссию с неё никто не получает. Исправить это можно на экране «Месяц».",
-  "The total difference shows once everyone is paid.": "Общая разница появится, когда выплаты внесены всем.",
+  "The total difference shows once everyone in the target split is paid.": "Общая разница появится, когда выплаты внесены всем, кто есть в распределении плана.",
+  "{names} is not in this month's target split: {v} of programmes is in the total and cannot be marked as paid here.": "{names}: нет в распределении плана за этот месяц. Сумма программ {v} входит в итог, но отметить её как выплаченную здесь нельзя.",
+  "{names} are not in this month's target split: {v} of programmes is in the total and cannot be marked as paid here.": "{names}: нет в распределении плана за этот месяц. Сумма программ {v} входит в итог, но отметить её как выплаченную здесь нельзя.",
   "before the cap {v}": "до ограничения {v}",
   "Nobody has a sale or a target this month yet.": "В этом месяце пока ни у кого нет продаж и плана.",
 });
@@ -150,17 +152,22 @@ async function savePayout(seller) {
 
 // The store's sales that are in no seller's row: tickets with no seller on them.
 const incNobody = (inc) => Math.round(num(inc.store.net) - inc.sellers.reduce((a, s) => a + num(s.net), 0));
-// Who is owed something has been paid. (Someone with nothing to get, or outside the split, needs no "Paid".)
-const incAllPaid = (inc) => num(inc.total.paid) !== null && inc.sellers.every((s) => num(s.paid) !== null || !num(s.total));
+// Who is owed something and can be paid has been paid. "Paid" is typed for people of the month's split only: somebody outside it
+// may have earned something on the programmes, but nobody waits for that; it stays in the total and in the difference, and a line says so.
+const incAllPaid = (inc) => num(inc.total.paid) !== null && inc.sellers.every((s) => s.in_split === false || num(s.paid) !== null || !num(s.total));
 
 // One line per seller, the sales with no seller, the total.
 function incSellers(inc) {
-  const cap = num(inc.scheme.rules.person_cap), none = incNobody(inc), paid = incAllPaid(inc), rest = (cells) => cells.concat(Array(10 - cells.length).fill(""));
+  const cap = num(inc.scheme.rules.person_cap), none = incNobody(inc), paid = incAllPaid(inc), out = inc.sellers.filter((s) => s.in_split === false && num(s.total)), rest = (cells) => cells.concat(Array(10 - cells.length).fill(""));
   const line = (words) => el("p", { class: "note" }, figures(words));
   const notes = [
     line([num(inc.total.pct_of_sales) === null ? "" : tr("Cost of the scheme: {p} of retail sales.", { p: fmtPct(inc.total.pct_of_sales, 2) }),
       cap === null ? "" : tr("Programmes are capped at {v} per person.", { v: fmtMoney(cap) }),
-      num(inc.total.paid) === null || paid ? "" : tr("The total difference shows once everyone is paid.")].filter(Boolean).join(" ")),
+      num(inc.total.paid) === null || paid ? "" : tr("The total difference shows once everyone in the target split is paid.")].filter(Boolean).join(" ")),
+    out.length ? line(tr(out.length > 1 ? "{names} are not in this month's target split: {v} of programmes is in the total and cannot be marked as paid here."
+      : "{names} is not in this month's target split: {v} of programmes is in the total and cannot be marked as paid here.", { names: out.map((s) => s.seller).join(", "), v: fmtMoney(out.reduce((a, s) => a + num(s.total), 0)) })) : null,
+    roundedNote(inc.sellers.map((s) => [[s.commission, s.programmes_total], s.total]).concat([[[inc.total.commission, inc.total.programmes], inc.total.total], [inc.sellers.map((s) => s.net).concat(none ? [none] : []), inc.store.net]],
+      ["commission", "programmes_total", "total"].map((k) => [inc.sellers.map((s) => s[k]), inc.total[k === "programmes_total" ? "programmes" : k]]), inc.sellers.map((s) => [[s.total, num(s.paid) === null ? null : s.paid - s.total], s.paid]))),
     none ? line(tr("Some tickets carry no seller: their sales are in the total and in nobody's commission. They can be corrected on the Month screen.")) : null];
   if (!inc.sellers.length && !none) return frame(tr("Sellers"), null, el("p", { class: "note", id: "inc-empty", text: tr("Nobody has a sale or a target this month yet.") }), "inc-all");
   const t = kitTable({ cls: "inc-sellers", id: "inc-sellers", caption: tr("Sellers"), fold: 1080, more: INC_FOLD,
@@ -197,7 +204,7 @@ function incPerson(s) {
     const last = t.tFoot.rows[0]; while (last.cells.length > 2) last.cells[1].remove(); last.cells[1].colSpan = 5;
     t.setAttribute("data-seller", s.seller);
     if (!eligible) t.classList.add("inc-off");
-    kids.push(t);
+    kids.push(t, roundedNote([[s.programmes.map((p) => p.amount), num(s.programmes_before_cap) > num(s.programmes_total) ? s.programmes_before_cap : s.programmes_total]]));
   }
   if (edit) {
     const id = "inc-paid-" + (s.person_id || encodeURIComponent(s.seller));      // the person's, not the place in the list: new figures may change the order

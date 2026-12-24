@@ -1,6 +1,6 @@
 // The checks of the Brands screen. Run through qa/test.js: node qa/test.js brands
 "use strict";
-const { mock, check, norm, setup, loaded, noHScroll, cells, callsOf, chooseLang, shot } = require("./lib");
+const { mock, check, norm, setup, loaded, noHScroll, cells, callsOf, chooseLang, shot, setCurrency } = require("./lib");
 const { rich } = require("./fuller");
 const { framed, asTable } = require("./year");
 
@@ -156,5 +156,12 @@ module.exports = async (run, browser) => {
       check("brands frames: no script errors", errors.length === 0, errors.join(" | "));
       await ctx.close();
     } finally { mock.handle = own; }
+  });
+  await run("brands: dollars that do not add up say so", async () => {
+    const o = await setup(browser, { width: 1280, height: 900 }, { hash: "#/brands", patch: { brands: (d) => { d.brands.slice(0, 2).forEach((b) => { b.net = 6006000; }); d.brands.slice(2).forEach((b) => { b.net = 0; }); d.total.net = 12012000; return d; } }, wait: (p) => p.waitForSelector("#br-table") });
+    check("brands: in so'm nothing is said about rounding", !(await o.page.$(".rounded")));
+    await setCurrency(o.page, "usd");
+    check("brands: 501 and 501 beside 1 001: the line says that sums are rounded", (await cells(o.page, "#br-total"))[0][1] === "1 001" && norm(await o.page.$eval("#br-table-frame .rounded", (n) => n.textContent).catch(() => "")) === "Rounded, so sums can differ by 1.", (await cells(o.page, "#br-total"))[0].join("|"));
+    await o.ctx.close();
   });
 };
