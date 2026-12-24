@@ -1,0 +1,135 @@
+{
+ "figures": [
+  "{\"type\":\"retail\"}",
+  "{\"type\":\"retail\",\"lifecycle_status\":\"Active\"}",
+  "{\"type\":\"retail\",\"label\":\"Bought more than once\",\"params\":{\"occasions\":\"2+\"}}",
+  "{\"type\":\"retail\",\"label\":\"Priority win-back list\",\"params\":{\"segments\":[\"Cannot lose\",\"At risk - high value\"]}}",
+  "{\"status\":\"lead\"}",
+  "{\"label\":\"Telegram chats to confirm\",\"params\":{\"attention\":\"telegram_to_confirm\"}}",
+  "{\"label\":\"Missed requests\",\"params\":{\"missed\":\"any\"}}"
+ ],
+ "Where the value sits": [
+  "{\"type\":\"retail\",\"abc_class\":\"A\",\"lifecycle_status\":\"Active\"}",
+  "{\"type\":\"retail\",\"abc_class\":\"A\",\"lifecycle_status\":\"At risk\"}",
+  "{\"type\":\"retail\",\"abc_class\":\"A\",\"lifecycle_status\":\"Lapsed\"}",
+  "{\"type\":\"retail\",\"abc_class\":\"A\",\"lifecycle_status\":\"Dormant\"}",
+  "{\"type\":\"retail\",\"abc_class\":\"A\"}",
+  "{\"type\":\"retail\",\"abc_class\":\"B\",\"lifecycle_status\":\"Active\"}",
+  "{\"type\":\"retail\",\"abc_class\":\"B\",\"lifecycle_status\":\"At risk\"}",
+  "{\"type\":\"retail\",\"abc_class\":\"B\",\"lifecycle_status\":\"Lapsed\"}",
+  "{\"type\":\"retail\",\"abc_class\":\"B\",\"lifecycle_status\":\"Dormant\"}",
+  "{\"type\":\"retail\",\"abc_class\":\"B\"}",
+  "{\"type\":\"retail\",\"abc_class\":\"C\",\"lifecycle_status\":\"Active\"}",
+  "{\"type\":\"retail\",\"abc_class\":\"C\",\"lifecycle_status\":\"At risk\"}",
+  "{\"type\":\"retail\",\"abc_class\":\"C\",\"lifecycle_status\":\"Lapsed\"}",
+  "{\"type\":\"retail\",\"abc_class\":\"C\"}",
+  "{\"type\":\"retail\",\"lifecycle_status\":\"Active\"}",
+  "{\"type\":\"retail\",\"lifecycle_status\":\"At risk\"}",
+  "{\"type\":\"retail\",\"lifecycle_status\":\"Lapsed\"}",
+  "{\"type\":\"retail\",\"lifecycle_status\":\"Dormant\"}",
+  "{\"type\":\"retail\"}"
+ ],
+ "Priority lists": [
+  "{\"type\":\"retail\",\"label\":\"Cannot lose\",\"params\":{\"rfm_segment\":\"Cannot lose\"}}",
+  "{\"type\":\"retail\",\"label\":\"At risk - high value\",\"params\":{\"rfm_segment\":\"At risk - high value\"}}",
+  "{\"type\":\"retail\",\"label\":\"Champion\",\"params\":{\"rfm_segment\":\"Champion\"}}",
+  "{\"type\":\"retail\",\"label\":\"New high-value\",\"params\":{\"rfm_segment\":\"New high-value\"}}",
+  "{\"type\":\"retail\",\"label\":\"Needs attention\",\"params\":{\"rfm_segment\":\"Needs attention\"}}",
+  "{\"type\":\"retail\",\"label\":\"Loyal\",\"params\":{\"rfm_segment\":\"Loyal\"}}",
+  "{\"type\":\"retail\",\"label\":\"New client\",\"params\":{\"rfm_segment\":\"New client\"}}"
+ ],
+ "Owner books": [
+  "{\"owner\":\"Zz-Александрова-Рахматуллаева Екатерина\",\"type\":\"retail\"}",
+  "{\"owner\":\"Zz-Александрова-Рахматуллаева Екатерина\",\"type\":\"retail\",\"abc_class\":\"A\"}",
+  "{\"owner\":\"Zz-Александрова-Рахматуллаева Екатерина\",\"type\":\"retail\",\"lifecycle_status\":\"Active\"}",
+  "{\"owner\":\"Zz-Александрова-Рахматуллаева Екатерина\",\"type\":\"retail\",\"lifecycle_status\":\"At risk\"}",
+  "{\"owner\":\"Zz-Александрова-Рахматуллаева Екатерина\",\"type\":\"retail\",\"lifecycle_status\":\"Lapsed\"}",
+  "{\"owner\":\"Zz-Александрова-Рахматуллаева Екатерина\",\"type\":\"retail\",\"lifecycle_status\":\"Dormant\"}",
+  "{\"owner\":\"Zz-Александрова-Рахматуллаева Екатерина\",\"type\":\"retail\",\"label\":\"Priority win-back list\",\"params\":{\"segments\":[\"Cannot lose\",\"At risk - high value\"]}}",
+  "{\"owner\":\"Zz Rep B.\",\"type\":\"retail\"}",
+  "{\"owner\":\"Zz Rep B.\",\"type\":\"retail\",\"abc_class\":\"A\"}",
+  "{\"owner\":\"Zz Rep B.\",\"type\":\"retail\",\"lifecycle_status\":\"Active\"}",
+  "{\"owner\":\"Zz Rep B.\",\"type\":\"retail\",\"lifecycle_status\":\"At risk\"}",
+  "{\"owner\":\"Zz Rep B.\",\"type\":\"retail\",\"lifecycle_status\":\"Lapsed\"}",
+  "{\"owner\":\"Zz Rep B.\",\"type\":\"retail\",\"lifecycle_status\":\"Dormant\"}",
+  "{\"owner\":\"Zz Rep B.\",\"type\":\"retail\",\"label\":\"Priority win-back list\",\"params\":{\"segments\":[\"Cannot lose\",\"At risk - high value\"]}}",
+  "{\"owner\":\"__unassigned\",\"type\":\"retail\"}",
+  "{\"owner\":\"__unassigned\",\"type\":\"retail\",\"abc_class\":\"A\"}",
+  "{\"owner\":\"__unassigned\",\"type\":\"retail\",\"lifecycle_status\":\"Active\"}",
+  "{\"owner\":\"__unassigned\",\"type\":\"retail\",\"lifecycle_status\":\"At risk\"}",
+  "{\"owner\":\"__unassigned\",\"type\":\"retail\",\"lifecycle_status\":\"Lapsed\"}",
+  "{\"owner\":\"__unassigned\",\"type\":\"retail\",\"lifecycle_status\":\"Dormant\"}",
+  "{\"owner\":\"__unassigned\",\"type\":\"retail\",\"label\":\"Priority win-back list\",\"params\":{\"segments\":[\"Cannot lose\",\"At risk - high value\"]}}",
+  "{\"owner\":\"__orphaned\",\"type\":\"retail\"}",
+  "{\"owner\":\"__orphaned\",\"type\":\"retail\",\"abc_class\":\"A\"}",
+  "{\"owner\":\"__orphaned\",\"type\":\"retail\",\"lifecycle_status\":\"Active\"}",
+  "{\"owner\":\"__orphaned\",\"type\":\"retail\",\"lifecycle_status\":\"At risk\"}",
+  "{\"owner\":\"__orphaned\",\"type\":\"retail\",\"lifecycle_status\":\"Lapsed\"}",
+  "{\"owner\":\"__orphaned\",\"type\":\"retail\",\"lifecycle_status\":\"Dormant\"}",
+  "{\"owner\":\"__orphaned\",\"type\":\"retail\",\"label\":\"Priority win-back list\",\"params\":{\"segments\":[\"Cannot lose\",\"At risk - high value\"]}}"
+ ],
+ "New clients by year of first purchase": [
+  "{\"type\":\"retail\",\"label\":\"First purchase in 2022\",\"params\":{\"first_year\":2022}}",
+  "{\"type\":\"retail\",\"label\":\"First purchase in 2023\",\"params\":{\"first_year\":2023}}",
+  "{\"type\":\"retail\",\"label\":\"First purchase in 2024\",\"params\":{\"first_year\":2024}}",
+  "{\"type\":\"retail\",\"label\":\"First purchase in 2025\",\"params\":{\"first_year\":2025}}",
+  "{\"type\":\"retail\",\"label\":\"First purchase in 2026\",\"params\":{\"first_year\":2026}}"
+ ],
+ "One purchase or more": [
+  "{\"type\":\"retail\",\"label\":\"1 purchase\",\"params\":{\"occasions\":\"1\"}}",
+  "{\"type\":\"retail\",\"label\":\"2 purchases\",\"params\":{\"occasions\":\"2\"}}",
+  "{\"type\":\"retail\",\"label\":\"3–4 purchases\",\"params\":{\"occasions\":\"3-4\"}}",
+  "{\"type\":\"retail\",\"label\":\"5+ purchases\",\"params\":{\"occasions\":\"5+\"}}"
+ ],
+ "Clients across brands": [
+  "{\"type\":\"retail\",\"label\":\"Brands bought: Only unidentified brands\",\"params\":{\"brands\":\"0\"}}",
+  "{\"type\":\"retail\",\"label\":\"Brands bought: 1 brand\",\"params\":{\"brands\":\"1\"}}",
+  "{\"type\":\"retail\",\"label\":\"Brands bought: 2 brands\",\"params\":{\"brands\":\"2\"}}",
+  "{\"type\":\"retail\",\"label\":\"Brands bought: 3+ brands\",\"params\":{\"brands\":\"3+\"}}"
+ ],
+ "Brand mix": [
+  "{\"type\":\"retail\",\"label\":\"Bought Zz Aurelle\",\"params\":{\"brand\":\"Zz Aurelle\"}}",
+  "{\"type\":\"retail\",\"label\":\"Bought Zz Halden Genève\",\"params\":{\"brand\":\"Zz Halden Genève\"}}",
+  "{\"type\":\"retail\",\"label\":\"Bought Zz Orsetti\",\"params\":{\"brand\":\"Zz Orsetti\"}}",
+  "{\"type\":\"retail\",\"label\":\"Bought Zz Maison Verlaine\",\"params\":{\"brand\":\"Zz Maison Verlaine\"}}",
+  "{\"type\":\"retail\",\"label\":\"Bought Zz Tubogas\",\"params\":{\"brand\":\"Zz Tubogas\"}}",
+  "{\"type\":\"retail\",\"label\":\"Bought Zz Atelier\",\"params\":{\"brand\":\"Zz Atelier\"}}",
+  "{\"type\":\"retail\",\"label\":\"Bought Zz Corde\",\"params\":{\"brand\":\"Zz Corde\"}}",
+  "{\"type\":\"retail\",\"label\":\"Bought Brand not identified\",\"params\":{\"brand\":\"Unassigned\"}}"
+ ],
+ "Category mix": [
+  "{\"type\":\"retail\",\"label\":\"Bought: Bracelet\",\"params\":{\"category\":\"Bracelet\"}}",
+  "{\"type\":\"retail\",\"label\":\"Bought: Watch\",\"params\":{\"category\":\"Watch\"}}",
+  "{\"type\":\"retail\",\"label\":\"Bought: Ring\",\"params\":{\"category\":\"Ring\"}}",
+  "{\"type\":\"retail\",\"label\":\"Bought: Necklace / pendant\",\"params\":{\"category\":\"Necklace / pendant\"}}",
+  "{\"type\":\"retail\",\"label\":\"Bought: Bracelet element\",\"params\":{\"category\":\"Bracelet element\"}}",
+  "{\"type\":\"retail\",\"label\":\"Bought: Category not identified\",\"params\":{\"category\":\"Unassigned\"}}"
+ ],
+ "Birthdays by month": [
+  "{\"label\":\"Birthday in January\",\"params\":{\"birth_month\":1,\"do_not_contact\":\"exclude\",\"related\":\"exclude\"}}",
+  "{\"label\":\"Birthday in February\",\"params\":{\"birth_month\":2,\"do_not_contact\":\"exclude\",\"related\":\"exclude\"}}",
+  "{\"label\":\"Birthday in March\",\"params\":{\"birth_month\":3,\"do_not_contact\":\"exclude\",\"related\":\"exclude\"}}",
+  "{\"label\":\"Birthday in April\",\"params\":{\"birth_month\":4,\"do_not_contact\":\"exclude\",\"related\":\"exclude\"}}",
+  "{\"label\":\"Birthday in May\",\"params\":{\"birth_month\":5,\"do_not_contact\":\"exclude\",\"related\":\"exclude\"}}",
+  "{\"label\":\"Birthday in June\",\"params\":{\"birth_month\":6,\"do_not_contact\":\"exclude\",\"related\":\"exclude\"}}",
+  "{\"label\":\"Birthday in July\",\"params\":{\"birth_month\":7,\"do_not_contact\":\"exclude\",\"related\":\"exclude\"}}",
+  "{\"label\":\"Birthday in August\",\"params\":{\"birth_month\":8,\"do_not_contact\":\"exclude\",\"related\":\"exclude\"}}",
+  "{\"label\":\"Birthday in September\",\"params\":{\"birth_month\":9,\"do_not_contact\":\"exclude\",\"related\":\"exclude\"}}",
+  "{\"label\":\"Birthday in October\",\"params\":{\"birth_month\":10,\"do_not_contact\":\"exclude\",\"related\":\"exclude\"}}",
+  "{\"label\":\"Birthday in November\",\"params\":{\"birth_month\":11,\"do_not_contact\":\"exclude\",\"related\":\"exclude\"}}",
+  "{\"label\":\"Birthday in December\",\"params\":{\"birth_month\":12,\"do_not_contact\":\"exclude\",\"related\":\"exclude\"}}"
+ ],
+ "Leads from Telegram": [
+  "{\"status\":\"lead\"}"
+ ],
+ "What clients asked for and did not get": [
+  "{\"label\":\"Asked for a brand we don't carry\",\"params\":{\"missed\":\"not_carried\"}}",
+  "{\"label\":\"Not in stock\",\"params\":{\"missed\":\"not_in_stock\"}}",
+  "{\"label\":\"Waiting for a delivery\",\"params\":{\"missed\":\"awaiting\"}}",
+  "{\"label\":\"Reply took more than a day\",\"params\":{\"missed\":\"late_reply\"}}"
+ ],
+ "Brands asked for that we don't carry": [
+  "{\"label\":\"Zz Maison Verlaine\",\"params\":{\"missed\":\"not_carried\",\"missed_brand\":\"Zz Maison Verlaine\"}}",
+  "{\"label\":\"Zz Cartel\",\"params\":{\"missed\":\"not_carried\",\"missed_brand\":\"Zz Cartel\"}}"
+ ]
+}
