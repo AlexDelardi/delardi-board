@@ -35,7 +35,7 @@ others in the order of the table. A file of `css/` or a script that the build do
 | `insights-telegram.js` | the Telegram part of Insights |
 | `personal.js` | phone numbers, the contact log and personal data |
 | `overview.js` | the client's page as recomposed on 13 Dec 2026: the head (figures and actions), the Overview in columns, the row of add buttons, "Full record" |
-| `listx.js` | sorting, the column checklists, which columns the list shows (a column goes, and its value stands under the name, when the table would not fit) |
+| `listx.js` | sorting, the column checklists, which columns the list shows (all nine from 1280 px; under it Status, Segment and Lifecycle stand under the name, under 1024 px also ABC, Owner and Last contact; one more goes when the table would not fit) |
 | `addclient.js` | adding a client by hand (v12, 12 Oct 2026). Built into the Cash Registry too: after a change build and test the till as well |
 | `addlayer.js` | that form over the CRM's page, on the kit's controller (the till has its own) |
 | `xlsx.js` | the workbook writer: a stored zip and the sheet XML, written by hand so the page still loads nothing from anywhere (v13) |
@@ -63,7 +63,8 @@ The filter bar, the pills and the filter panel live in `list.js` and `listx.js`;
   1024 px (Client with Telegram in brief · Purchases: brands ranked and sized by net amount with a bar each (by number
   of lines while the amounts are hidden), the latest five lines · Notes and contacts as one line of time) with Personal
   data as a band under them; two columns from 721 px (Client and Personal data · Purchases and the notes); one on a
-  phone. A client marked do-not-contact has no Call / Telegram / WhatsApp on the page (`mayReachOut` in `overview.js`).
+  phone. A client marked do-not-contact has no Call / Telegram / WhatsApp on the page (`mayReachOut` in `overview.js`); a band
+  under the tabs says so on all four, also on a set-aside, merged or deleted record (`dncBand`).
   Personal groups that are empty are one row of "+" buttons, never a section each. The commercial figures, the contact
   preferences, the questionnaire and the Telegram summary in full are behind "Full record" (the last block), closed until asked for. A note typed from the Overview opens there; from another tab, on History. The same
   record is now about 1.3 screens.
@@ -104,10 +105,11 @@ no edit right, a sales rep who edits but cannot download, the Russian page and
 the phone layout, including tap targets and sideways scroll. The downloaded
 workbook is opened back up with Python's own zipfile and, where it is installed,
 with openpyxl — a file that only opens in the thing that wrote it is not a file.
-3,171 checks as of 24 December 2026 (588 on 13 December), also covering the client's page and Back, its head and Overview at
+3,376 checks as of 24 December 2026 (588 on 13 December), also covering the client's page and Back, its head and Overview at
 every width (the mock's richest record, `DLD-0901`, and its barest, `DLD-0902`), unsaved typing, the brand at read time and
 the ticket button, the delete rule, the kit's confirms in English and Russian, what every state shows and says (`seen.js`,
-`answers.js`, `forms.js`, `rights.js`) and the page as one whole (`whole.js`). The checks that all tools share are in
+`answers.js`, `forms.js`, `rights.js`) the page as one whole (`whole.js`) and what the last
+reviews found (`points.js`). The checks that all tools share are in
 `qa/` at the root: `node qa/v4-shell.cjs`, `node qa/v4-print.cjs`; `TOOLS=crm` for this one.
 
 ## The API
