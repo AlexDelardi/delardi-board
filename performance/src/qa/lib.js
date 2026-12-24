@@ -26,8 +26,9 @@ function recordGates(html) {
 }
 // opts: pass (whose session), hash, query, now (the browser's date), wait (what is waited for), login: false, keepMock,
 //   net[action]: how the next call goes: "abort" (never reaches the service), "lost" (done, but the answer is lost), "500", "401",
-//     a number (ms late), { ms, then: "abort" or "500" }; an array is used up one call after the other. It is given back as
-//     net, so a test can change it on the way;
+//     "refused" (an error 500 with nothing done: "500" does the work and loses it on the way back), a number (ms late),
+//     { ms, then: "abort", "500" or "refused" }; an array is used up one call after the other. It is given back as net, so a
+//     test can change it on the way;
 //   patch[action]: (data, body) => data, an answer of the stand-in changed.
 // NOW: the stand-in's own day, 17 October 2031, unless a test sets another: its last month is the running one.
 const NOW = "2031-10-17T08:00:00Z";
@@ -52,6 +53,7 @@ async function setup(browser, viewport, opts = {}) {
       let how = net[body.action];
       if (Array.isArray(how)) how = how.shift();                       // one call after the other
       if (how === "abort") return r.abort();
+      if (how === "refused" || (how && how.then === "refused")) { if (how.ms) await new Promise((res) => setTimeout(res, how.ms)); return answer(500, { error: "Something went wrong on the server." }); }
       if (typeof how === "string" && how !== "lost") return answer(Number(how), { error: how === "401" ? "Your session has expired. Enter your passcode again." : "Something went wrong on the server." });
       const [status, data] = mock.handle(body);
       const ms = (typeof how === "number" ? how : how && how.ms) || mock.delay[body.action];
@@ -135,6 +137,7 @@ const focusOn = (page) => page.evaluate(() => { const a = document.activeElement
 // the screen the address names, without the period that follows it ("#/month" of "#/month/2031-10")
 const addrOf = (page) => page.evaluate(() => location.hash.replace(/\/\d{4}(-\d\d)?$/, ""));
 const addrIs = (page, a) => page.waitForFunction((x) => location.hash.replace(/\/\d{4}(-\d\d)?$/, "") === x, a);
+const toastOn = (page) => page.evaluate(() => { const t = document.querySelector("#toast"); return t.classList.contains("show") ? t.textContent : ""; });      // the passing word that is up
 const stayed = (page) => page.$$eval("#toast-stay p", (n) => n.map((x) => x.textContent));      // the messages that stay until they are closed
 const asks = (page) => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
 // My performance has drawn its person; the tabs with a star at the open one
@@ -148,5 +151,5 @@ module.exports = {
   fs, path, mock, HTML_FILE, PAGE_URL, API, SHOTS, results, check, BUILT, norm, recordGates, setup, SESSION_KEY,
   sessionFor, login, gates, handedOver, loaded, noHScroll, cells, callsOf, barParts, barTitle, openMenu, closeMenu,
   chooseLang, confirmInfo, confirmOk, confirmCancel, shot,
-  setCurrency, figuresOnly, focusOn, addrOf, addrIs, stayed, asks, myLoaded, tabsOf, myText, counts,
+  setCurrency, figuresOnly, focusOn, addrOf, addrIs, toastOn, stayed, asks, myLoaded, tabsOf, myText, counts,
 };

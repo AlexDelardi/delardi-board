@@ -37,7 +37,7 @@ function addressPut(step) {
 const monthIn = (m, first, last) => !!m && m.length === 7 && m >= first && m <= last;
 // The period an address names becomes the screen's own, when there is one to open.
 function takePeriod(name, p) {
-  if (name === "my") { myState().month = p && p.length === 7 ? p : null; return; }
+  if (name === "my") { myState().month = monthIn(p, S.span ? S.span.first : "2000-01", thisMonth()) ? p : null; return; }
   if (name === "managers") { const st = mgrState(), r = mgrRange(); if (monthIn(p, r.first, r.last) && p !== st.month) { st.month = p; st.doc = null; } return; }
   if (!S.span || !p) return;
   if (name === "inputs") { if (monthIn(p, S.span.first, inputsLast())) inChoose(p); return; }
@@ -47,6 +47,7 @@ function takePeriod(name, p) {
 // The address says where to go: at the start, after a tab, a link, Back and Forward.
 function arrive() {
   const r = route();
+  if (tkSheet) tkSheet.drop();                     // Back under the open Correct ticket box: it belongs to the month that goes
   S.screen = r.name;
   S.form = null; S.pay = null; S.ruleForm = null; if (S.mgr) S.mgr.form = null;
   takePeriod(r.name, r.period);

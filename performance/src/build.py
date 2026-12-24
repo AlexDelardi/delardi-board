@@ -19,7 +19,7 @@ assert t.count('/*__KIT_CSS__*/') == 1, 'the kit marker must appear exactly once
 t = t.replace('/*__KIT_CSS__*/', (KIT / 'kit.css').read_text(encoding='utf-8'))
 # The page's own styles: css/, a file per screen, joined in this order at the marker. The list and the folder must agree,
 # as MODULES and the folder must: a file nobody lists would be a style that never reaches the page.
-STYLES = ['base.css', 'charts.css', 'old.css', 'month.css', 'tickets.css', 'year.css', 'brands.css', 'incentive.css', 'inputs.css', 'managers.css', 'my.css', 'rules.css', 'print.css']
+STYLES = ['base.css', 'charts.css', 'month.css', 'tickets.css', 'year.css', 'brands.css', 'incentive.css', 'inputs.css', 'managers.css', 'my.css', 'rules.css', 'print.css']
 assert sorted(f.name for f in (HERE / 'css').glob('*.css')) == sorted(STYLES), 'STYLES in build.py and the files in css/ differ'
 assert t.count('/*__TOOL_CSS__*/') == 1, 'the styles marker must appear exactly once in template.html'
 t = t.replace('/*__TOOL_CSS__*/', '\n'.join((HERE / 'css' / f).read_text(encoding='utf-8').removesuffix('\n') for f in STYLES))

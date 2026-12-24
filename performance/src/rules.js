@@ -76,7 +76,7 @@ Object.assign(RU, {
 
 const WS_BASES = ["founder", "trade", "staff", "cost_transfer", "other"];
 const wsBlankForm = () => ({ kind: "", pattern: "", basis: "", person: "", note: "", err: null, bad: null, busy: false });   // bad: the box the reason is about
-// Typed in the add form and not sent: asked about before every way out (app.js typingDirty).
+// Typed in the add form and not sent: asked about before every way out (saving.js typingDirty).
 function rulesDirty() {
   const f = S.ruleForm;
   return !!f && !f.busy && S.screen === "rules" && (f.pattern.trim() !== "" || f.note.trim() !== "");
@@ -166,7 +166,7 @@ async function wsAdd() {
     if (/already a rule/.test(e.raw || "") && S.rulesDoc && !S.rulesDoc.busy) docLoad("rulesDoc");
     if (e.status === 409 || !e.status) wsMoved();
     if (e.status === 409) f.bad = f.kind === "seller" && /person/.test(e.raw || "") ? "ws-person" : "ws-pattern";
-    renderAll();
+    refused(e);
   } });
 }
 function wsList(id, list, rows, emptyText, canEdit) {

@@ -113,11 +113,22 @@ module.exports = Object.assign(async (run, browser) => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/year/2032", now: "2032-01-02T08:00:00Z", patch: { year: jan, span: (s) => Object.assign(s, { last: "2031-12-01" }) } });
     await page.waitForSelector("#yr-net");
     const t = norm(await page.textContent("#screen-year"));
-    check("January: nothing sold is not a fall of 100%", !/−100/.test(t) && norm(await page.textContent("#yr-ly")).startsWith("Against the same months last year—No sales yet this year."), norm(await page.textContent("#yr-ly")));
+    check("January: nothing sold is not a fall of 100%", !/−100/.test(t) && norm(await page.textContent("#yr-ly")).startsWith("Against the same months last year—No sales yet in 2032."), norm(await page.textContent("#yr-ly")));
     check("January: only January counts", /Year to date, January 2032 · in so'm/.test(t) && /plan to date 300 000 000 so'm/.test(norm(await page.textContent("#yr-plan"))) && (await cells(page, "#yr-total"))[0].slice(0, 5).join("|") === "Total to date|0|100 000 000|—|300 000 000", (await cells(page, "#yr-total"))[0].join("|") + " / " + norm(await page.textContent("#yr-plan")));
-    check("January: no bridge from a whole year to nothing", /No sales yet this year/.test(await page.textContent("#yr-bridge")) && !(await page.$("#yr-bridge .br-row")));
+    check("January: no bridge from a whole year to nothing", /No sales yet in 2032/.test(await page.textContent("#yr-bridge")) && !(await page.$("#yr-bridge .br-row")));
+    check("January: the months not begun are a dash, never a zero", (await cells(page, "#yr-months tbody tr:nth-child(n+2)")).every((c) => c[1] === "—" && c[3] === "—" && c[5] === "—"), (await cells(page, "#yr-months tbody tr:nth-child(2)"))[0].join("|"));
+    check("January: this year's line is one point, and it is drawn", (await page.$$eval("#yr-chart-cum circle.dot.main", (ds) => ds.filter((n) => getComputedStyle(n).visibility === "visible").length)) === 1);
+    await chooseLang(page, "ru");
+    check("January: in Russian too", /В 2032 году продаж пока нет\./.test(await page.textContent("#yr-ly")) && /С начала года, январь 2032/.test(await page.textContent("#year-period")), await page.textContent("#yr-ly"));
     check("January: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
+    // the same with a service that says itself that the year is not complete, and in March with not one sale yet
+    for (const [now, words, plan] of [["2032-01-01T03:00:00Z", /Year to date, January 2032/, "300 000 000"], ["2032-03-09T08:00:00Z", /Year to date, January to March 2032/, "900 000 000"]]) {
+      const o = await setup(browser, { width: 1280, height: 800 }, { hash: "#/year/2032", now, patch: { year: (d) => Object.assign(jan(d), { complete: false }), span: (s) => Object.assign(s, { last: "2031-12-01" }) }, wait: (p) => p.waitForSelector("#yr-net") });
+      const all = norm(await o.page.textContent("#screen-year")), foot = (await cells(o.page, "#yr-total"))[0];
+      check("a year without a sale on " + now.slice(0, 10) + ": the year is not over, last year and the plan stop with the month", words.test(all) && !/The whole year|January to December|−100|Total, the year/.test(all) && foot[4] === plan && foot[3] === "—", foot.join("|") + " " + norm(await o.page.textContent(".meta")));
+      await o.ctx.close();
+    }
   });
 
   // The plan line stops where a month has no plan: going on without it, it would lie too low (P20).

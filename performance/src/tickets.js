@@ -50,7 +50,8 @@ function ticketsFrame(d) {
 }
 
 /* ----------------------------------------------------------- one ticket */
-// The open Correct ticket sheet: dirty() while a field differs from what it opened with; drop() closes it unsaved.
+// The open Correct ticket sheet: dirty() while a field differs from what it opened with, text() what is in the fields;
+// drop() closes it unsaved. Cancel leaves at once, but while a save runs it waits for the answer, as Escape does.
 let tkSheet = null;
 function correctTicket(t) {
   // the form opens with the correction already on the ticket, so saving one field does not wipe the others
@@ -89,10 +90,10 @@ function correctTicket(t) {
       failed: (e) => { boxes(); if (e.raw === NO_EDIT) save.remove(); else save.focus(); } });          // no right any more: nothing left to press
   } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller", seller),
     field("tk-client", "Client reference (leave empty for the ticket's own)", client, "The client's number in the CRM, for example DLD-0123. It stands beside the name in the client list."), field("tk-note", "Why", note), err);
-  const start = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);
-  const was = start();
-  const m = sheet({ id: "tk-dialog", title: tr("Correct ticket {n}", { n: t.ticket_no }), body: form, canClose: mayLeave, foot: [
-    el("button", { type: "button", class: "btn", id: "tk-cancel", onclick: () => m.close(), text: tr("Cancel") }), save] });
+  const text = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);
+  const was = text();
+  const m = sheet({ id: "tk-dialog", title: tr("Correct ticket {n}", { n: t.ticket_no }), body: form, canClose: () => mayLeave(), foot: [
+    el("button", { type: "button", class: "btn", id: "tk-cancel", onclick: () => { if (st.saving) m.leave(); else m.close(); }, text: tr("Cancel") }), save] });
   save.setAttribute("form", "tk-form");
-  tkSheet = { dirty: () => m.host.isConnected && !st.saving && start() !== was, drop: () => m.close() };
+  tkSheet = { dirty: () => m.host.isConnected && !st.saving && text() !== was, text, drop: () => { if (m.host.isConnected) m.close(); } };
 }

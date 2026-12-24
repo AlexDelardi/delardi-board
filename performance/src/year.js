@@ -14,7 +14,7 @@ Object.assign(RU, {
   "{m} counts with its whole plan": "{m}: план учтён за весь месяц", "{m} has no plan": "Нет плана: {m}", "{m} have no plan": "Нет плана: {m}",
   "{no}, so the plan line ends with {m}.": "{no}. Последний месяц на линии плана: {m}.", "{no}, so there is no plan line.": "{no}. Поэтому линии плана нет.",
   "No plan typed in for this year.": "На этот год план не введён.", "No sales in the same months last year.": "В те же месяцы прошлого года продаж не было.", "No sales on file for last year.": "За прошлый год продаж в базе нет.",
-  "No sales yet this year.": "В этом году продаж пока нет.",
+  "No sales yet in {y}.": "В {y} году продаж пока нет.",
   "Net sales by month, this year and last": "Чистые продажи по месяцам, этот год и прошлый", "Cumulative net sales": "Чистые продажи накопительно",
   "Tickets by month": "Чеки по месяцам", "Average ticket by month": "Средний чек по месяцам",
   "Month by month": "По месяцам", "Bridge from last year": "Разбор отклонения к прошлому году", "{a} to {b}": "{a} – {b}", "Total: {p}": "Итого: {p}",
@@ -65,7 +65,7 @@ function renderYear(main) {
         [tr("plan to date {v}", { v: fmtMoney(f.planTo) }), tr("sales of those months {v}", { v: fmtMoney(f.none ? 0 : d.plan.net_planned_months) }),
           f.running && f.running.plan !== null ? tr("{m} counts with its whole plan", { m: monthName(f.running.key).split(" ")[0] }) : null, f.noPlan.length ? noPlanWords(f.noPlan) : null])
       : headCard("yr-plan", "Against plan, planned months", "—", [ahead ? noPlanWords(f.noPlan) : tr("No plan typed in for this year."), ahead ? tr("plan of the year {v}", { v: fmtMoney(ahead) }) : null]),
-    f.none ? headCard("yr-ly", against, "—", [tr("No sales yet this year."), num(d.ly_full.net) ? tr("last year in full {v}", { v: fmtMoney(d.ly_full.net) }) : null])
+    f.none ? headCard("yr-ly", against, "—", [tr("No sales yet in {y}.", { y: S.year }), num(d.ly_full.net) ? tr("last year in full {v}", { v: fmtMoney(d.ly_full.net) }) : null])
       : f.lyNet ? headCard("yr-ly", against, fmtChange(c.net, f.lyNet),
         [f.over ? null : tr("same months last year {v}", { v: fmtMoney(f.lyNet) }), tr("last year in full {v}", { v: fmtMoney(d.ly_full.net) }), running ? tr("{m} so far, against the whole month last year", { m: running }) : null])
         : headCard("yr-ly", against, "—", [tr(f.over ? "No sales on file for last year." : "No sales in the same months last year.")])]));
@@ -84,7 +84,7 @@ function renderYear(main) {
   const cumChart = valuesUnder(lineChart({ id: "yr-chart-cum", title: tr("Cumulative net sales"), sub: gapWords, money: true, rows: ms.map(base), series: lines.map(([kind, name, k]) => ({ kind, name: tr(name), values: cum.map((x) => x[k]) })) }), "yr-chart-cum",
     kitTable({ cls: "yr-cum", fold: 425, cols: [{ label: tr("Month") }].concat(lines.map(([, name]) => ({ label: tr(name), r: true }))), rows: ms.map((m, i) => ({ attrs: { "data-key": m.key }, cells: [monthName(m.key, true)].concat(lines.map(([, , k]) => fmtAmt(cum[i][k]))) })) }));
   sec.append(bars("yr-chart-net", "Net sales by month, this year and last", "net", "lyNet", { money: true }),
-    pair(cumChart, bridgeChart("yr-bridge", tr("Bridge from last year"), period + ", " + curUnit(), { from: tr("Last year"), b: f.none ? null : d.bridge.ly, empty: tr(f.none ? "No sales yet this year." : f.over ? "No sales on file for last year." : "No sales in the same months last year.") })),
+    pair(cumChart, bridgeChart("yr-bridge", tr("Bridge from last year"), period + ", " + curUnit(), { from: tr("Last year"), b: f.none ? null : d.bridge.ly, empty: tr(f.none ? "No sales yet in {y}." : f.over ? "No sales on file for last year." : "No sales in the same months last year.", { y: S.year }) })),
     pair(bars("yr-chart-tickets", "Tickets by month", "tickets", "lyTickets", { whole: true, values: true, height: 220 }), bars("yr-chart-atv", "Average ticket by month", "atv", "lyAtv", { money: true, values: true, height: 220 })));
 
   // the months. A month the Month screen cannot open is not a link.

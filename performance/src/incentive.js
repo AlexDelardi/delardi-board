@@ -102,9 +102,11 @@ function payKeep(was, now) {
 }
 const payKey = (r) => JSON.stringify([Object.keys(r.counts).sort().map((k) => [k, String(r.counts[k]).trim()]), String(r.paid).replace(/\s/g, "")]);
 // Something typed on this screen is not saved yet (the unsaved-typing guard asks before every way out).
-function payDirty() {
-  if (!S.pay || !S.canEdit || !S.doc || !S.doc.incentive || S.pay.month !== S.month || S.screen !== "incentive") return false;
-  return S.doc.incentive.sellers.some((s) => S.pay.rows[s.seller] && !S.pay.rows[s.seller].saving && payKey(S.pay.rows[s.seller]) !== payKey(payOf(s)));
+const payDirty = () => payTyped().length > 0;
+// The rows typed in and not on their way: [seller, row]
+function payTyped() {
+  if (!S.pay || !S.canEdit || !S.doc || !S.doc.incentive || S.pay.month !== S.month || S.screen !== "incentive") return [];
+  return S.doc.incentive.sellers.map((s) => [s.seller, S.pay.rows[s.seller], s]).filter(([, r, s]) => r && !r.saving && payKey(r) !== payKey(payOf(s)));
 }
 async function savePayout(seller) {
   const s = S.doc && S.doc.incentive ? S.doc.incentive.sellers.find((x) => x.seller === seller) : null, r = s && S.pay ? S.pay.rows[seller] : null;
@@ -143,7 +145,7 @@ async function savePayout(seller) {
       takeDoc(month, d);
       renderAll();
       toast(tr("Saved."));
-    } });
+    }, failed: refused });
 }
 
 // The store's sales that are in no seller's row: tickets with no seller on them.

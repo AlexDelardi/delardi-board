@@ -10,7 +10,7 @@
    ========================================================================= */
 Object.assign(RU, {
   "Inputs for {m}": "Вводные за {m}", "Inputs are always typed in so'm": "Вводные всегда вводятся в сумах", "The month": "Месяц",
-  "Plan, so'm": "План, сум", "Store target, so'm": "План магазина, сум", "Planned tickets": "Плановое число чеков", "of which large tickets": "из них крупных", "Planned value of large tickets, so'm": "Плановая сумма крупных чеков, сум",
+  "Store target, so'm": "План магазина, сум", "Planned tickets": "Плановое число чеков", "of which large tickets": "из них крупных", "Planned value of large tickets, so'm": "Плановая сумма крупных чеков, сум",
   "Visits to the boutique": "Визиты в бутик", "USD rate for the month": "Курс USD на месяц", "Note": "Примечание",
   "empty = 12 000": "пусто = 12 000",
   "Planned tickets are needed for the bridge from plan.": "Плановое число чеков нужно для разбора отклонения от плана.",
@@ -60,7 +60,6 @@ Object.assign(RU, {
     "Назначить план пока некому. Сотруднику нужна отметка «Продаёт» в «Доступе». Обратитесь к администратору.",
   "Left out, not on the list of salespeople: {names}.": "Не перенесены, нет в списке продавцов: {names}.",
   "This month was saved with typed targets. The shares shown are worked out from them.": "Этот месяц сохранён с планами, введёнными вручную. Показанные доли посчитаны по ним.",
-  "worked out from the typed target": "посчитано по введённому плану",
   "The personal target follows the share, to two decimals. The last person takes the rounding, so the targets add up to the store target.":
     "Личный план считается по доле с точностью до двух знаков. Округление достаётся последнему сотруднику, чтобы планы в сумме давали план магазина.",
   /* the preview */
@@ -332,14 +331,17 @@ function copyLastMonth(prev) {
 
 // The month Inputs opens on: the one the address names or the person chose in this tab; else the running month until its
 // target is saved, and from then on the month ahead. Which of the two it is stands in the running month's document.
-function inChoose(m) { S.inMonth = m; sstore(IN_MONTH_KEY, m); }
+// A month chosen, or found this way, holds while the month it was chosen in runs: with a new month the question is new.
+function inChoose(m) { S.inMonth = m; S.inSince = thisMonth(); sstore(IN_MONTH_KEY, m + " " + S.inSince); }
 // Inputs opened again: the month is asked for again. A save writes every figure of the form, so a form built on what was
 // read before would put the older figures back over what somebody else has saved meanwhile.
 function inDecide() {
+  if (S.inMonth && S.inSince !== thisMonth()) S.inMonth = null;
   if (S.inMonth && S.inDoc && !S.inDoc.busy && !docOld(S.inDoc)) S.inDoc = null;      // an old one goes by itself (docs.js freshen)
   if (S.inMonth || !S.span) return;
-  const kept = sstore(IN_MONTH_KEY), now = thisMonth() < S.span.first ? S.span.last : thisMonth();
-  if (monthIn(kept, S.span.first, inputsLast())) S.inMonth = kept;
+  const [kept, since] = String(sstore(IN_MONTH_KEY) || "").split(" "), now = thisMonth() < S.span.first ? S.span.last : thisMonth();
+  S.inSince = thisMonth();
+  if (since === S.inSince && monthIn(kept, S.span.first, inputsLast())) S.inMonth = kept;
   else {
     const here = [S.monthDoc, S.inDoc].filter((x) => x && x.key === now), st = here.find((x) => x.doc);
     if (st) S.inMonth = num(st.doc.inputs.plan_uzs) === null ? now : addMonths(now, 1);
@@ -571,6 +573,7 @@ async function saveInputs() {
     kitUndoClear();                                // a row removed before this save is gone for good: the bar's chance ends with the form
     showSaved(month);                              // the note is kept outside the form, which is rebuilt
     renderAll();
+    if (saveWaits) toast(tr("Saved."));            // the person is on the way out: said on the page they go to
   }, failed: (e) => {
     renderAll();
     const at = IN_REFUSED[e.raw] && $(IN_REFUSED[e.raw]);       // what the service refuses one figure for is marked like the rest

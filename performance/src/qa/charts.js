@@ -1,7 +1,7 @@
 // The checks of the charts (charts.js): what is drawn for which figure, the one control, the widths. Run through qa/test.js: node qa/test.js charts
 "use strict";
 const { chromium } = require("playwright");
-const { check, norm, setup, loaded, noHScroll, chooseLang, setCurrency } = require("./lib");
+const { mock, check, norm, setup, loaded, noHScroll, chooseLang, setCurrency } = require("./lib"), { rich } = require("./fuller");
 
 // Six invented months: sold, less given back than sold, more given back than sold, nothing, the running one, one to come.
 const ROWS = [["2031-06", 400e6, 300e6], ["2031-07", 250e6, 0], ["2031-08", -120e6, 180e6], ["2031-09", 0, 90e6], ["2031-10", 310e6, 260e6], ["2031-11", null, 200e6]];
@@ -139,6 +139,50 @@ module.exports = async (run, browser) => {
     await put(page, { kind: "lying", more: { mostPhone: 4 } });
     check("left out: a phone has the first few by name and says how many there are", (await page.$$("#zz .bar")).length === 4 && (await page.textContent("#zz-frame .chart-plot + .note")) === "Showing 4 of 6" && (await noHScroll(page)));
     check("widths: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // "Show the values": long sums at every width, in both languages; the table folds before it has to scroll (P2-5)
+  await run("values: long sums at every width", async () => {
+    const own = mock.handle;
+    for (const scale of [1, 10, 90]) {
+      mock.handle = own; rich(mock, { scale });
+      const { ctx, page } = await setup(browser, { width: 360, height: 900 }, { keepMock: true, hash: "#/year/2031", wait: (p) => p.waitForSelector("#yr-chart-cum svg") }), wide = [];
+      for (const lang of ["en", "ru"]) {
+        await chooseLang(page, lang);
+        for (const [h, sel] of [["#/year/2031", "#yr-chart-cum svg"], ["#/brands/2031", "#arr-chart svg"]]) {
+          await page.evaluate((x) => { location.hash = x; }, h); await page.waitForSelector(sel); await page.waitForTimeout(80);
+          await page.$$eval(".chart details.fold", (ds) => ds.forEach((d) => { d.open = true; }));
+          for (let w = 360; w <= 600; w += 16) {
+            await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(25);
+            wide.push(...await page.evaluate((at) => { const over = [...document.querySelectorAll("main .frame, main .fold, main .tbl")].filter((n) => n.scrollWidth > n.clientWidth + 1 || n.getBoundingClientRect().right > innerWidth).map((n) => at + " " + (n.id || n.className)); return document.documentElement.scrollWidth > innerWidth ? over.concat(at + " page") : over; }, lang + " " + h + " " + w));
+          }
+        }
+      }
+      check("values: nothing scrolls sideways from 360 to 600 px, sums times " + scale, wide.length === 0, wide.length + ": " + wide.slice(0, 4).join("; "));
+      await ctx.close();
+    }
+    mock.handle = own;
+  });
+
+  // a line with a single point has nothing to be a line of: its dot is always drawn
+  await run("lines: a single point", async () => {
+    const { ctx, page } = await setup(browser, { width: 1000, height: 800 }, { hash: "#/year/2031", wait: (p) => p.waitForSelector("#yr-chart-cum svg") });
+    const seen = await page.evaluate(() => { const rows = ["Jan", "Feb", "Mar"].map((m, i) => ({ key: "k" + i, label: m, name: m }));
+      document.querySelector("#yr-chart-cum-frame").replaceWith(lineChart({ id: "zz-one", title: "Zz", money: true, rows, series: [{ kind: "main", name: "A", values: [1e8, 2e8, 3e8] }, { kind: "second", name: "B", values: [5e7, null, null] }, { kind: "plan", name: "C", values: [null, 9e7, null] }] })); chartsDraw();
+      return ["main", "second", "plan"].map((k) => [...document.querySelectorAll("#zz-one circle.dot." + k)].filter((n) => getComputedStyle(n).visibility === "visible").length).join(); });
+    check("lines: a series with one point shows its dot, the main one its last", seen === "1,1,1", seen);
+    await ctx.close();
+  });
+
+  // Safari and Chrome put the print styles on before they say beforeprint: the plot has no height of its own by then
+  await run("paper: a chart keeps its height", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/year/2031", wait: (p) => p.waitForSelector("#yr-chart-cum svg") });
+    const tall = () => page.$$eval("main .chart-plot svg", (ns) => ns.map((n) => n.getAttribute("height")).join());
+    const was = await tall();
+    await page.emulateMedia({ media: "print" }); await page.evaluate(() => window.dispatchEvent(new Event("beforeprint"))); const paper = await tall();
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint"))); await page.emulateMedia({ media: null }); await page.waitForTimeout(100);
+    check("paper: every chart as tall as on the screen, with its bars and lines", paper === was && /^2[26]0,/.test(paper) && (await tall()) === was, was + " / " + paper);
     await ctx.close();
   });
 };

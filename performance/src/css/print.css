@@ -6,7 +6,7 @@
   .page-tools, .season-mark, .chart-tip { display: none !important; }
   .fold > summary::after { content: none; }
   .chart-plot, .bridge, .head-card, .ly-row, .page-top, .phead { break-inside: avoid; }
-  .phead, .chart-plot, .sec-title { break-after: avoid; }
+  .phead, .chart-plot { break-after: avoid; }
   .chart-plot { height: auto !important; }
   .chart-plot svg { width: 100%; height: auto; }
   .heads, .heads.wide-first { grid-auto-flow: column; grid-template-columns: none; gap: 8px; }

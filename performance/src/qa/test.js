@@ -1,13 +1,13 @@
 // Checks for the Performance page against qa/mock.js, a stand-in for perf-api. Run from performance/src after a build:
 //   python3 build.py && node qa/test.js            everything, with one count at the end
-//   node qa/test.js month year                     one part or several: base, look, charts, core, month, year, brands, incentive, inputs, phone, unsaved, my, managers, rules, ways
+//   node qa/test.js month year                     one part or several: base, look, charts, core, saves, month, year, brands, incentive, inputs, phone, unsaved, my, managers, rules, ways
 //   ONLY="unsaved typing" node qa/test.js          only the groups whose name holds these words
 // Each part's checks are in their own file, qa/<part>.js; what they share is in qa/lib.js. No part needs another, so
 // several can run at the same time.
 const { chromium } = require("playwright");
 const { check, counts, results } = require("./lib");
 
-const PARTS = ["base", "look", "charts", "core", "month", "year", "brands", "incentive", "inputs", "phone", "unsaved", "my", "managers", "rules", "ways"];
+const PARTS = ["base", "look", "charts", "core", "saves", "month", "year", "brands", "incentive", "inputs", "phone", "unsaved", "my", "managers", "rules", "ways"];
 const asked = process.argv.slice(2);
 const unknown = asked.filter((s) => !PARTS.includes(s));
 if (unknown.length) { console.error("no such part: " + unknown.join(", ") + " (there are: " + PARTS.join(", ") + ")"); process.exit(2); }

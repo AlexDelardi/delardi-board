@@ -2,7 +2,7 @@
    Delardi Performance — the page shell: language, helpers, the service, header, hand-over to the sign-in, the start.
    What every screen stands on: dates.js (running, over, ahead), address.js (the screens and their periods), docs.js (the
    documents and their age), saving.js (typed and saved, the messages), redraw.js (drawing without taking anything away).
-   The screens: month.js, year.js, brands.js, incentive.js, inputs.js, my.js, managers.js, rules.js. All are inlined by
+   The screens: month.js (with tickets.js), year.js, brands.js, incentive.js, inputs.js, my.js, managers.js, rules.js. All are inlined by
    build.py ahead of the init marker. The page talks to perf-api only. Nothing is kept once the page is locked (the home
    page's sign-in takes over): the documents are dropped.
    ========================================================================= */
@@ -18,7 +18,7 @@ const USD_RATE = 12000;                   // the internal rate; the dollar view 
 const MONTH_KEY = "perf_month";           // sessionStorage: the month on screen
 const YEAR_KEY = "perf_year";             // sessionStorage: the year on the Year screen
 const BRAND_MODE_KEY = "perf_brand_mode"; // sessionStorage: Brands shows the month or the year
-const IN_MONTH_KEY = "perf_in_month";     // sessionStorage: the month chosen on Inputs
+const IN_MONTH_KEY = "perf_in_month";     // sessionStorage: the month chosen on Inputs, and the month it was chosen in
 const IDLE_MIN = 15;                      // touch devices only
 
 /* ---------------------------------------------------------------- language
@@ -41,10 +41,10 @@ const RU = {
   "Month": "Месяц", "Incentive": "Мотивация", "Inputs": "Вводные", "My performance": "Мои результаты",
   "Previous month": "Предыдущий месяц", "Next month": "Следующий месяц", "Previous year": "Предыдущий год", "Next year": "Следующий год",
   "Loading the month…": "Загружаю месяц…",
-  "Try again": "Повторить",
+  "Try again": "Повторить", "Loading…": "Загрузка…",
   "There are no sales on file yet.": "Продаж в базе пока нет.",
   "Figures at {t}": "Данные на {t}", "Refresh": "Обновить", "Refreshing…": "Обновляю…",
-  "The figures below are from {t}.": "Цифры ниже — на {t}.",
+  "The figures below are from {t}.": "Цифры ниже получены в {t}.",
   "Still saving…": "Ещё сохраняю…",
 };
 const PL = {
@@ -113,7 +113,7 @@ const S = {
   pay: null,                         // incentive.js: counts and "Paid" being typed, per person
   year: null,                        // the year on the Year screen
   brandMode: "month",                // Brands: "month" or "year"
-  inMonth: null,                     // Inputs has its own month (inputs.js inDecide)
+  inMonth: null, inSince: null,      // Inputs has its own month, and the month it was chosen in (inputs.js inDecide)
   ruleForm: null,                    // rules.js: the rule being typed
 };
 
@@ -199,11 +199,6 @@ function fmtDate(iso) {
   if (!t) return "—";
   return t.d + " " + MONTHS[LANG === "ru" ? "ru" : "en"][t.m - 1] + " " + t.y;
 }
-function fmtDateNum(iso) {
-  const t = blank(iso) ? null : tashkentDay(iso);
-  if (!t) return "—";
-  return String(t.d).padStart(2, "0") + "." + String(t.m).padStart(2, "0") + "." + t.y;
-}
 // "14:05" in Tashkent time, so it agrees with fmtDate around midnight
 function fmtTime(iso) {
   const d = new Date(iso);
@@ -238,15 +233,22 @@ function takeRights(p) {
   S.oldService = !p.tabs;
   S.canEdit = p.can_edit === true;
   S.tabs = { view: t.view === true, my: t.my === true, managers: t.managers === true };
-  if (!S.tabs.managers) { mgrSeq++; S.mgr = null; }         // the right is gone: nothing of the scorecards stays in memory
+  // a right that is gone takes what it showed out of memory: the scorecards, or every figure of the other screens
+  if (!S.tabs.managers) { mgrSeq++; S.mgr = null; }
+  if (!S.tabs.view) { if (tkSheet) tkSheet.drop(); dropDocs(); }
+}
+function dropDocs() {
+  S.span = null; S.form = null; S.pay = null; S.ruleForm = null; S.inMonth = null;
+  S.monthDoc = null; S.yearDoc = null; S.brandDoc = null; S.inDoc = null; S.rulesDoc = null;
 }
 // Reads the person's rights again (ping) and redraws. Refused (403: neither right is left): the page is locked and the
 // home page takes over, as in the other tools. Any other failed ping changes nothing.
 async function refreshRights() {
   try {
-    const p = await api("ping");
+    const p = await api("ping"), had = S.tabs.view;
     if (S.locked) return;
     takeRights(p);
+    if (S.ready && S.tabs.view && !had) { start(); return; }        // it is back: the months are asked for first
     if (S.ready) { S.screen = route().name; addressPut(); renderAll(); }
   } catch (e) {
     if (e.status === 403 && !S.locked) lockDown();
@@ -311,11 +313,12 @@ function fmtPct(v, digits) {
   return n === null ? "—" : fixed(n * 100, digits === undefined ? 1 : digits) + "%";
 }
 // How much of a target is reached: "84.6%". Cut to one decimal and never rounded up: 84.96% is not 85%, one so'm short is
-// not 100%. Worked out from the two sums where both are known, else from the share the service sends.
+// not 100%. Worked out from the two sums where both are known (exactly), else from the share the service sends, where a
+// hair makes up for the fractions a computer cannot hold.
 function fmtReached(net, plan, share) {
-  const n = num(net), p = num(plan), v = n !== null && p > 0 ? n / p : num(share);
-  if (v === null) return "—";
-  const cut = Math.floor(v * 1000 + 1e-6) / 10;    // the hair makes up for the fractions a computer cannot hold
+  const n = num(net), p = num(plan), both = n !== null && p > 0;
+  if (!both && num(share) === null) return "—";
+  const cut = Math.floor(both ? n * 1000 / p : num(share) * 1000 + 1e-9) / 10;
   return (cut < 0 ? "−" : "") + Math.abs(cut).toFixed(1).replace(".", LANG === "ru" ? "," : ".") + "%";
 }
 function fmtNum(v, digits) {
@@ -364,19 +367,25 @@ function renderHeader() {
   return el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
       menuSwitches: () => (S.ready && MONEY_TABS.includes(r) ? [{ label: tr("Currency"), nodes: curButtons() }] : []),
-      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => saveEnds().then((ok) => { if (ok) dropTyping(); return ok; }) }),
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: kitLeave }),
     nav);
 }
-// The page could not open: the person stays signed in, with the reason and Try again.
+// The page could not open: the person stays signed in, with the reason and Try again; pressed, the line that it works.
 function renderStart(main) {
-  if (S.startErr) main.append(el("section", { class: "screen", id: "screen-start" }, pageTop({ title: toolName(true) }), errorBox("start-err", tr(S.startErr), start, "start-again")));
+  main.append(el("section", { class: "screen", id: "screen-start" }, pageTop({ title: toolName(true) }), S.startErr ? errorBox("start-err", tr(S.startErr), start, "start-again") : loadingBox("start-loading", tr("Loading…"))));
 }
 
 /* -------------------------------------------------------------------- gate */
 // Who is signed in and what they may see, the months there are, and then the screen the address names. Without an answer
 // nothing is thrown away: the reason and Try again (renderStart). A session that has ended, or no right left: the sign-in.
+// One at a time: Try again pressed twice asks once.
+let starting = false;
 async function start() {
+  if (starting) return;
+  starting = true;
+  const again = !!S.startErr || S.ready;           // at the very first the page is empty until it knows who is there
   S.startErr = null; S.ready = false;
+  if (again) renderAll();
   try {
     const p = await api("ping");
     S.name = p.name; takeRights(p); activeNow();
@@ -395,6 +404,8 @@ async function start() {
     S.startErr = e.raw || e.message;
     renderAll();
     return;
+  } finally {
+    starting = false;
   }
   if (S.locked) return;
   S.ready = true;
@@ -412,8 +423,7 @@ function lockDown() {
   S.locked = true; S.canEdit = false; S.tabs = { view: false, my: false, managers: false };
   mySeq++; S.my = null; mgrSeq++; S.mgr = null;
   S.ready = false; S.startErr = null;
-  S.span = null; S.form = null; S.pay = null; S.ruleForm = null; S.inMonth = null;
-  S.monthDoc = null; S.yearDoc = null; S.brandDoc = null; S.inDoc = null; S.rulesDoc = null;
+  dropDocs(); sstore(IN_MONTH_KEY, null);          // the next person's Inputs open by their own rule
   saveNow = null; wayOut++;
   foldsOpen.clear();
   kitMenuClose();                                  // the menu, and every box over the page

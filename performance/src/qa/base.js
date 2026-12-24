@@ -20,6 +20,21 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // Every file adds its words to one table: the last one would win over the others without anybody seeing it.
+  await run("one Russian word for one English", async () => {
+    const fs = require("fs"), path = require("path"), dir = path.join(__dirname, ".."), known = {}, twice = [];
+    for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".js"))) {
+      const text = fs.readFileSync(path.join(dir, f), "utf8");
+      for (let at = /(?:Object\.assign\(RU, |const RU = )(?=\{)/g, m; (m = at.exec(text));) {
+        const from = m.index + m[0].length; let to = from, words = null;
+        while (!words) { to = text.indexOf("}", to) + 1; if (!to) break; try { words = new Function("return " + text.slice(from, to))(); } catch (e) { /* a brace inside the words */ } }
+        for (const [en, ru] of Object.entries(words)) { if (known[en] && known[en][0] !== ru) twice.push(en + ": " + known[en].join(" in ") + ", " + ru + " in " + f); known[en] = known[en] || [ru, f]; }
+      }
+    }
+    check("words: no English sentence has two Russian ones", Object.keys(known).length > 500 && twice.length === 0, Object.keys(known).length + " words; " + twice.join("; "));
+    check("words: pieces are «Изделия» on Month and on Brands", known.Units[0] === "Изделия");
+  });
+
   await run("gate", async () => {
     const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 }, { login: false });
     check("page: translate=no and the notranslate meta", await page.evaluate(() => document.documentElement.getAttribute("translate") === "no" && !!document.querySelector('meta[name="google"][content="notranslate"]')));

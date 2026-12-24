@@ -107,7 +107,7 @@ module.exports = async (run, browser) => {
     await page.click('#brand-mode [data-mode="year"]'); await page.waitForSelector("#brand-period");
     check("brands: the running year names its months, and no full stop stands before the dot", (await meta()) === "January to October 2031, last year the same whole months · in so'm", await meta());
     await chooseLang(page, "ru");
-    check("brands: in Russian, months in small letters", (await meta()) === "январь – октябрь 2031, прошлый год – те же месяцы целиком · в сумах", await meta());
+    check("brands: in Russian, months in small letters", (await meta()) === "январь – октябрь 2031, за прошлый год взяты те же месяцы целиком · в сумах", await meta());
     await page.click('#brand-mode [data-mode="month"]'); await page.waitForFunction(() => S.brandDoc && S.brandDoc.doc && S.brandDoc.key[0] === "m");
     check("brands: the title and the head of the arrivals too", norm(await page.textContent("#screen-brands .title")) === "Бренды, октябрь 2031" && /за октябрь 2031, шт/.test(await page.textContent("#arr-table thead")) && !/same days|те же дни/i.test(await page.textContent("#screen-brands")), norm(await page.textContent("#screen-brands .title")));
     await page.click("#month-prev"); await page.waitForFunction(() => S.brandDoc && S.brandDoc.doc && S.brandDoc.key === "m2031-09");
@@ -118,7 +118,7 @@ module.exports = async (run, browser) => {
     const o = await setup(browser, { width: 1280, height: 800 }, { hash: "#/brands/2032", now: "2032-01-02T08:00:00Z", patch: { brands: jan, span: (s) => Object.assign(s, { last: "2031-12-01" }) } });
     await o.page.waitForSelector("#br-table");
     const t = norm(await o.page.textContent("#screen-brands"));
-    check("January: no sale yet is said, and is not a fall of 100%", /no sales yet this year, last year whole/.test(t) && !/−100/.test(t) && !/December 2032/.test(norm(await o.page.textContent("#screen-brands .meta"))), norm(await o.page.textContent("#screen-brands .meta")) + " / " + (await cells(o.page, "#br-total"))[0].join("|"));
+    check("January: no sale yet is said, and is not a fall of 100%", /no sales yet in 2032, last year whole/.test(t) && !/−100/.test(t) && !/December 2032/.test(norm(await o.page.textContent("#screen-brands .meta"))), norm(await o.page.textContent("#screen-brands .meta")) + " / " + (await cells(o.page, "#br-total"))[0].join("|"));
     await o.ctx.close();
   });
 

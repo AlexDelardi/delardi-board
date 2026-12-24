@@ -1,7 +1,9 @@
 /* Delardi Performance — redraw.js
    renderAll() draws the page again from the state. It takes nothing from the person: the box in use keeps the focus, the
    caret and the marked text, the keyboard keeps its place on a button or a list, and the page stays scrolled where it was.
-   A new screen starts at its top. An answer that arrives late draws again only the screen it is about (redrawFor). */
+   A new screen starts at its top. An answer that arrives late draws again only the screen it is about (redrawFor), and it
+   waits while a word is being put together in a box (a Russian or Android keyboard, the suggestions of a phone) and while a
+   list of choices is open: both would be lost with the box they stand on. */
 // what tells one of several alike apart, when it has no id: its key, its person, its row
 const PLACE_KEYS = ["data-part", "data-key", "data-seller", "data-id", "data-row", "data-line", "data-month", "data-brand", "data-cur", "data-mode", "data-person", "data-kind"];
 let drawing = false;               // the page is being drawn: what the browser says about focus is not the person's doing
@@ -47,11 +49,30 @@ function placeGive(app, p) {
 ["blur", "focusout", "change"].forEach((ev) => window.addEventListener(ev, (e) => { if (drawing && e.target !== window) e.stopImmediatePropagation(); }, true));
 ["pointerdown", "focusin", "wheel", "touchstart"].forEach((ev) => window.addEventListener(ev, () => { if (!drawing) placeWanted = null; }, { capture: true, passive: true }));
 
+/* What the page waits for, on the screen that stands there: the word being put together, the list that is open (from the press
+   that opens it until something is chosen or the person does anything else; at the longest a quarter of a minute). */
+let holds = null, holdTimer = null, drawLater = false;
+function holdOn(what) { holds = what; clearTimeout(holdTimer); if (what === "list") holdTimer = setTimeout(holdOff, 15000); }
+function holdOff() {
+  if (!holds) return;
+  holds = null; clearTimeout(holdTimer);
+  setTimeout(() => { if (drawLater && !holds) renderAll(); }, 0);          // after what the event itself does
+}
+window.addEventListener("compositionstart", () => holdOn("word"), true);
+window.addEventListener("compositionend", holdOff, true);
+["pointerdown", "pointermove", "keydown", "pointercancel", "wheel", "change", "focusout"].forEach((ev) => window.addEventListener(ev, (e) => {
+  const list = e.target.localName === "select";
+  if (ev === "pointerdown" && list && holds !== "list") holdOn("list");
+  else if (holds === "list" && (ev === "focusout" ? list : ev !== "pointermove" || !list)) holdOff();        // the press itself takes the focus from another box
+}, { capture: true, passive: true }));
+
 function renderAll() {
   const app = $("#app");
   document.documentElement.lang = LANG;
   document.title = "Delardi " + toolName(true);
-  if (S.locked) return;                            // nothing behind the gate
+  if (S.locked) { holds = null; drawLater = false; return; }        // nothing behind the gate
+  if (holds && S.ready && drawnScreen === S.screen) { drawLater = true; return; }
+  holds = null; drawLater = false;
   const place = (drawing = true, placeTake(app));
   try {
     app.innerHTML = "";

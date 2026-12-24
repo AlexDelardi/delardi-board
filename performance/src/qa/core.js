@@ -1,12 +1,11 @@
 // The checks of the page's core: opening, the places kept in a redraw, the saves, the age of the figures, the month of
 // Inputs, the addresses, the dates and the percentages of a target. Run through qa/test.js: node qa/test.js core
 "use strict";
-const { mock, check, norm, setup, gates, handedOver, confirmOk, confirmCancel, callsOf, setCurrency, focusOn, asks, loaded, stayed, SESSION_KEY } = require("./lib");
+const { mock, check, norm, setup, gates, handedOver, openMenu, confirmOk, confirmCancel, callsOf, setCurrency, focusOn, asks, loaded, toastOn, stayed, SESSION_KEY } = require("./lib");
 
 const NOW = "2031-10-17T08:00:00Z", W = { width: 1280, height: 850 }, MIN = 60000;
 const text = async (page, sel) => { const n = await page.$(sel); return n ? norm(await n.innerText()) : null; };
 const place = (page) => page.evaluate(() => location.hash);
-const toastOn = (page) => page.evaluate(() => { const t = document.querySelector("#toast"); return t.classList.contains("show") ? t.textContent : ""; });
 // the browser's date moves on by so many minutes
 const later = async (page, from, min) => page.clock.setFixedTime(new Date(new Date(from).getTime() + min * MIN));
 const idle = (page) => page.waitForFunction(() => !S.busy && !document.querySelector("[aria-busy=true], #month-loading, #doc-loading, #mgr-loading, #my-loading"));
@@ -273,8 +272,36 @@ module.exports = async (run, browser) => {
     }
   });
 
+  // the way out through the menu, onto the screen that is open; Back under an open box; Back after a while
+  await run("steps in the history", async () => {
+    const { ctx, page } = await setup(browser, W, { now: NOW, hash: "#/month/2031-10" });
+    const n = await page.evaluate(() => history.length);
+    for (let i = 0; i < 2; i++) { await openMenu(page); await page.click('#kit-menu a[href="#/month"]'); await page.waitForTimeout(150); }
+    check("the open screen chosen in the menu adds no step to go back over", (await page.evaluate(() => history.length)) === n && (await place(page)) === "#/month/2031-10" && !(await page.$("#kit-menu")), await page.evaluate(() => history.length) + " after " + n);
+    await page.selectOption("#month-select", "2031-06"); await page.waitForFunction(() => S.doc && S.doc.month.startsWith("2031-06")); await page.selectOption("#month-select", "2031-10"); await page.waitForFunction(() => S.doc && S.doc.month.startsWith("2031-10"));
+    await page.locator(".tk-correct").first().click(); await page.waitForSelector("#tk-dialog");
+    await page.goBack(); await page.waitForFunction(() => S.month === "2031-06" && S.doc); await page.waitForTimeout(100);
+    check("Back under an open Correct ticket box: the box goes with its month, the page can be used", !(await page.$("#tk-dialog")) && await page.evaluate(() => !document.querySelector("#app").inert));
+    await page.selectOption("#month-select", "2031-10"); await page.waitForFunction(() => S.month === "2031-10" && S.doc);
+    await page.selectOption("#month-select", "2031-09"); await page.waitForFunction(() => S.doc && S.doc.month.startsWith("2031-09")); await page.clock.setFixedTime(new Date(new Date(NOW).getTime() + 11 * 60000)); const c = callsOf("month").length;
+    await page.goBack(); await page.waitForFunction(() => S.doc && S.doc.month.startsWith("2031-10")); await page.waitForTimeout(150);
+    check("Back after a while: one question to the service, for the month on the screen", callsOf("month").slice(c).map((x) => x.month).join() === "2031-10", callsOf("month").slice(c).map((x) => x.month).join());
+    await ctx.close();
+  });
+  await run("My performance: an address for a month that cannot be there", async () => {
+    for (const [h, pass] of [["#/my/2044-06", "bee"], ["#/my/2031-11", "bee"], ["#/my/2019-01", "bee"], ["#/my/1999-01", "bee"], ["#/my/2019-01", "boss"]]) {
+      const { ctx, page } = await setup(browser, W, { now: NOW, hash: h, pass, wait: (p) => p.waitForFunction(() => S.my && S.my.doc && !S.my.busy) });
+      check("My performance: " + h + " as " + pass + " opens the running month, and the address says so", (await page.inputValue("#my-month")) === "2031-10" && !(await page.$$eval("#my-month option", (os) => os.map((x) => x.value))).includes(h.slice(5)) && ["#/my", "#/my/2031-10"].includes(await place(page)), (await page.inputValue("#my-month")) + " " + (await place(page)));
+      await ctx.close();
+    }
+  });
+
   // ---- P10
   await run("a percentage of a target is never rounded up", async () => {
+    const f = await setup(browser, W, { now: NOW });
+    const got = await f.page.evaluate(() => [[12999999990, 13000000000], [1299999999, 1300000000], [99999999950, 100000000000], [846, 1000], [57, 100], [1300000000, 1300000000], [-5, 1000], [0, 7]].map(([a, b]) => fmtReached(a, b, 1)).concat([0.846, 0.57, 0.8499, 0.9999, 1, 1.15].map((x) => fmtReached(null, null, x))).join(" "));
+    check("a target almost reached, with ten and eleven digits, is not 100%", got === "99.9% 99.9% 99.9% 84.6% 57.0% 100.0% −0.5% 0.0% 84.6% 57.0% 84.9% 99.9% 100.0% 115.0%", got);
+    await f.ctx.close();
     const patch = { month: (d) => { const s = d.incentive.sellers[0]; Object.assign(s, { plan: 200000000, net: 169200000, attainment: 0.846, rate: 0, commission: 0 }); d.incentive.store = { net: 199990000, plan: 200000000, attainment: 1, guardrail: 0.96 }; d.cur.net = 199240000; d.plan = { plan: 200000000, attainment: 0.9962, gap: -760000 }; return d; },
       my: (d) => (d.state === "ok" ? Object.assign(d, { target_uzs: 200000000, sold_uzs: 199999000, to_go_uzs: 1000, to_go_usd: 0, attainment: 1 }) : d), year: (d) => { d.plan = { to_date: 200000000, full: 200000000, net_planned_months: 199999999, attainment: 1 }; return d; } };
     const o = await setup(browser, W, { now: NOW, hash: "#/incentive", patch });

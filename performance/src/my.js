@@ -11,7 +11,6 @@
 Object.assign(RU, {
   "View as": "Смотреть как", "Myself": "Я",
   "Preview": "Предпросмотр", "This is what {name} sees.": "Так эту вкладку видит {name}.",
-  "Loading…": "Загрузка…",
   "To go": "Осталось продать", "Target reached": "План выполнен",
   "Sold so far": "Продано", "Personal target": "Личный план", "Done": "Выполнено",
   "{p} of the target done": "Выполнено {p} плана",
@@ -58,6 +57,8 @@ async function myLoad() {
     st.doc = d; st.docAs = st.as; st.at = Date.now();
     st.people = Array.isArray(d.view_as) ? d.view_as : [];
     st.months = (d.months || []).map((m) => String(m).slice(0, 7));
+    // a month from before the first one on file (the person's own, or the store's where it is known): the running one, and the address says so
+    if (st.month && st.month < st.months.concat(thisMonth(), S.span ? S.span.first : []).sort()[0]) { st.month = null; st.doc = null; if (S.screen === "my") addressPut(); myLoad(); return; }
   } catch (e) {
     if (seq !== mySeq || S.locked) return;
     // the person chosen under "View as" is no longer on the list, or the right to preview is gone: back to one's own tab
@@ -124,7 +125,7 @@ function renderMy(main) {
 
   // to go, large and first, and the bar toward the personal target; sold and target; then one plain line each: the next
   // commission step, the store, the days left. The dollars are the page's own (USD_RATE), whatever rate the service used.
-  const att = num(d.attainment) || 0, done = fmtReached(d.sold_uzs, d.target_uzs, d.attainment), reached = Number(d.to_go_uzs) <= 0, fill = Math.max(0, Math.min(att, 1)) * 100;
+  const att = num(d.target_uzs) > 0 ? num(d.sold_uzs) / num(d.target_uzs) : num(d.attainment) || 0, done = fmtReached(d.sold_uzs, d.target_uzs, d.attainment), reached = Number(d.to_go_uzs) <= 0, fill = Math.max(0, Math.min(att, 1)) * 100;
   const row = (id, label, value) => el("div", { class: "my-row", id }, el("span", { class: "my-row-l", text: tr(label) }),
     el("span", { class: "my-val" }, el("span", { class: "num nb", text: myMoney(value) }), el("span", { class: "small num nb", text: fmtUSD(value) })));
   const line = (id, text) => el("p", { class: "my-line", id }, figures(text));

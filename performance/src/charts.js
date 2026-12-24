@@ -7,15 +7,15 @@
    Rules (guideline v4, "Chart"): navy is the main series, sky only the second one beside it, mist the plan behind it; the
    month or year still running is an outline; below zero goes under the zero line; zero is a thin mark, what is not there is
    nothing. The axis has round steps, its unit stands in the title. A chart is drawn at its frame's own width, again when
-   that changes, with 11 px text, 200 px high on a phone.
+   that changes, with 11 px text, 200 px high on a phone; on paper by its own height, whatever the page's styles say then.
    The whole chart is one control: a finger, the mouse and the arrow keys pick the nearest mark and show its values. The same
    figures are in a table: one of the page, or "Show the values" under the chart (values: true). */
 Object.assign(RU, {
   "This year": "Этот год", "Last year": "Прошлый год", "Plan": "План",
   "million so'm": "млн сум", "thousand so'm": "тыс. сум", "million $": "млн $", "thousand $": "тыс. $",
   "Show the values": "Показать значения", "{m} so far": "{m}, месяц идёт", "{y} so far": "{y}, год идёт",
-  "Showing the last {n} of {all} months. Every month is in the table below.": "Показаны последние {n} из {all} месяцев. Все месяцы — в таблице ниже.",
-  "Showing {n} of {all} brands. Every brand is in the table below.": "Показаны {n} из {all} брендов. Все бренды — в таблице ниже.",
+  "Showing the last {n} of {all} months. Every month is in the table below.": "Показаны последние {n} из {all} месяцев. Все месяцы есть в таблице ниже.",
+  "Showing {n} of {all} brands. Every brand is in the table below.": "Показаны {n} из {all} брендов. Все бренды есть в таблице ниже.",
 });
 function svgNode(tag, attrs, kids) {
   const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -69,7 +69,7 @@ let chartPaper = false;
 const keyMark = (cls) => el("span", { class: "key " + cls, "aria-hidden": "true" });
 const legend = (items) => el("p", { class: "legend" }, items.filter(Boolean).map(([cls, words]) => el("span", {}, keyMark(cls), words)));
 /* What every kind is made of. o: { id, title, sub, legend, height, marks (how many can be picked), at (the one to begin with), lying,
-   tip(i) → { name, lines: [[key class, words, value]] }, draw(plot, width) → place(i) → { l, r, y, mark }: where its values stand beside it, near(x, y) → i, table } */
+   tip(i) → { name, lines: [[key class, words, value]] }, draw(plot, width, height) → place(i) → { l, r, y, mark }: where its values stand beside it, near(x, y) → i, table } */
 function chartFrame(o) {
   const plot = el("div", { class: "chart-plot", id: o.id, tabindex: "0", role: "slider", "aria-label": o.title, "aria-orientation": o.lying ? "vertical" : null, "aria-valuemin": "1", "aria-valuemax": String(o.marks()) });
   if (o.height) plot.style.height = o.height() + "px";
@@ -81,7 +81,7 @@ function chartFrame(o) {
     c.wide = w;
     if (o.height) plot.style.height = o.height() + "px";
     plot.textContent = "";
-    c.place = o.draw(plot, chartPaper ? Math.min(w, 680) : w);
+    c.place = o.draw(plot, chartPaper ? Math.min(w, 680) : w, o.height ? o.height() : 0);
     plot.append(tipBox);
     plot.setAttribute("aria-valuemax", String(o.marks()));
     const said = o.note && o.note();
@@ -137,7 +137,7 @@ document.addEventListener("pointerdown", (e) => { const a = document.activeEleme
 
 /* The figures of a chart as a table that opens under it: the marks down, the series across. */
 function valuesTable(o, rows, cols) {
-  return kitTable({ cls: "chart-values", fold: 340, cols: [{ label: o.what || tr("Month") }].concat(cols.map(([, words]) => ({ label: words, r: true }))),
+  return kitTable({ cls: "chart-values", fold: 425, cols: [{ label: o.what || tr("Month") }].concat(cols.map(([, words]) => ({ label: words, r: true }))),
     rows: rows.map((r) => ({ attrs: { "data-key": r.key }, cells: [r.name].concat(cols.map(([k]) => (num(r[k]) === null ? "—" : o.fmt(r[k])))) })) });
 }
 const chartHeight = (h) => () => (isPhone() ? 200 : h || 260);
@@ -174,8 +174,8 @@ function barChart(o) {
     table: o.values ? valuesTable({ what: o.what, fmt: o.money ? fmtAmt : fmt }, all, [["v", o.main]].concat(two ? [["v2", o.second]] : [], o.plan ? [["plan", o.plan]] : [])) : null,
     tip: (i) => { const r = seen()[i]; return { name: r.name, lines: [[r.open ? "k-open" : "k-main", o.main, say(r.v)]].concat(two ? [["k-second", o.second, say(r.v2)]] : [], o.plan ? [["k-plan", o.plan, say(r.plan)]] : [], (r.more || []).map(([a, b]) => ["", a, b])) }; },
     near: (px) => ax.near(px),
-    draw: (plot, w) => {
-      const rows = seen(), h = plot.clientHeight;
+    draw: (plot, w, h) => {
+      const rows = seen();
       ax = chartAxis(w, h, values, { by: unit.by, whole: o.whole }, rows.map((r) => r.label));
       const wide = o.plan ? ax.step * .42 : two ? ax.step * .32 : ax.step * .5, bw = Math.max(3, Math.round(Math.min(two ? 26 : 44, wide))), pw = Math.round(Math.min(80, ax.step * .74)), y0 = ax.y(0);
       // a bar from the zero line, up or down; nothing sold is a thin mark on the line
@@ -191,7 +191,8 @@ function barChart(o) {
 
 /* ------------------------------------------------------------------- lines
    lineChart({ id, title, sub, money, whole, rows: [{ key, label, name }], series: [{ kind: "main" | "second" | "plan", name, values }], height, values, what })
-   values: a number for each row, null where there is none (the line ends there). */
+   values: a number for each row, null where there is none (the line ends there). The last point of the main line has a dot; so
+   has a line's only one, which is no line. */
 function lineChart(o) {
   const values = shareOf(o.series.flatMap((s) => s.values)), unit = o.money ? axisUnit(values) : { by: 1, words: "" }, n = o.rows.length;
   const fmt = o.fmt || (o.money ? fmtMoney : fmtNum), at = (s, i) => num(s.values[i]), has = o.series.find((s) => s.kind === "main");
@@ -202,14 +203,13 @@ function lineChart(o) {
     table: o.values ? valuesTable({ what: o.what, fmt: o.money ? fmtAmt : fmt }, o.rows.map((r, i) => Object.assign({}, r, Object.fromEntries(o.series.map((s) => [s.kind, s.values[i]])))), o.series.map((s) => [s.kind, s.name])) : null,
     tip: (i) => ({ name: o.rows[i].name, lines: o.series.map((s) => ["k-line " + s.kind, s.name, at(s, i) === null ? "—" : fmt(at(s, i))]) }),
     near: (px) => ax.near(px),
-    draw: (plot, w) => {
-      const h = plot.clientHeight;
+    draw: (plot, w, h) => {
       ax = chartAxis(w, h, values, { by: unit.by, whole: o.whole }, o.rows.map((r) => r.label));
       const kids = ax.kids.filter(Boolean), dots = o.rows.map((r, i) => svgNode("g", { class: "bar", "data-key": r.key }, [svgNode("line", { class: "hair", x1: ax.x(i), x2: ax.x(i), y1: ax.top, y2: ax.bottom })]));
       for (const s of o.series.slice().sort((a) => (a.kind === "main" ? 1 : -1))) {
         const pts = s.values.map((v, i) => [i, num(v)]).filter((p) => p[1] !== null).map(([i, v]) => [i, ax.x(i), ax.y(v)]);
         if (pts.length > 1) kids.push(svgNode("polyline", { class: "line " + s.kind, points: pts.map((p) => p[1].toFixed(1) + "," + p[2].toFixed(1)).join(" ") }));
-        pts.forEach((p, k) => dots[p[0]].append(svgNode("circle", { class: "dot " + s.kind + (k === pts.length - 1 && s.kind === "main" ? " end" : ""), cx: p[1], cy: p[2], r: 4 })));
+        pts.forEach((p, k) => dots[p[0]].append(svgNode("circle", { class: "dot " + s.kind + (k === pts.length - 1 && (s.kind === "main" || !k) ? " end" : ""), cx: p[1], cy: p[2], r: 4 })));
       }
       plot.append(chartSvg(w, h, kids.concat(dots)));
       return (i) => ({ l: ax.x(i) - 8, r: ax.x(i) + 8, y: Math.min(...o.series.map((s) => (at(s, i) === null ? ax.bottom : ax.y(at(s, i))))), mark: dots[i] });

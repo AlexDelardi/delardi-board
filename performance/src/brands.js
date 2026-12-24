@@ -4,7 +4,7 @@
    A brand that sold nothing is a zero without a share; a brand not sold last year has a dash there. */
 Object.assign(RU, {
   "Brands": "Бренды", "Brands, {p}": "Бренды, {p}", "Loading the brands…": "Загружаем бренды…", "Period": "Период",
-  "Net sales by brand": "Чистые продажи по брендам", "Brand by brand": "По брендам", "Brand": "Бренд", "Share": "Доля", "Units": "Штук", "Average item": "Средняя цена изделия",
+  "Net sales by brand": "Чистые продажи по брендам", "Brand by brand": "По брендам", "Brand": "Бренд", "Share": "Доля", "Average item": "Средняя цена изделия",
   "On hand, units": "В наличии, шт.", "On hand, retail value": "В наличии, по розничной цене", "No sales in this period.": "За этот период продаж нет.",
   "All brands": "Все бренды", "Arrivals": "Поступления", "Arrived in {p}, units": "Поступило за {p}, шт.", "Arrivals by month, {y}, units": "Поступления по месяцам, {y}, шт.", "Nothing arrived in this period.": "За этот период поступлений не было.", "Arrived, retail value, USD": "Поступило, по розничной цене, USD",
   "Sold from them": "Из них продано", "Still on hand from them": "Из них в наличии", "Sold from them, %": "Продано из них, %",
@@ -16,8 +16,8 @@ Object.assign(RU, {
   "What is on hand today, by year of arrival": "Что в наличии сегодня, по году поступления", "Arrival date not known": "Дата поступления неизвестна", "Year of arrival": "Год поступления",
   "Top brand": "Первый бренд", "{p} of sales": "{p} продаж", "Brands sold": "Брендов с продажами", "brands on hand today: {n}": "брендов в наличии сегодня: {n}", "retail value {v}": "по розничной цене: {v}",
   "On hand today": "В наличии сегодня", "and {n} on the way": "и ещё в пути: {n}",
-  "{p}, last year the whole month": "{p}, прошлый год – весь месяц", "January to {m}, last year the same whole months": "январь – {m}, прошлый год – те же месяцы целиком",
-  "January {y}, last year the whole month": "январь {y}, прошлый год – весь месяц", "no sales yet this year, last year whole": "в этом году продаж пока нет, прошлый год – целиком",
+  "{p}, last year the whole month": "{p}, за прошлый год взят весь месяц", "January to {m}, last year the same whole months": "январь – {m}, за прошлый год взяты те же месяцы целиком",
+  "January {y}, last year the whole month": "январь {y}, за прошлый год взят весь месяц", "no sales yet in {y}, last year whole": "в {y} году продаж пока нет, прошлый год взят целиком",
   "{n} pieces": "изделий: {n}",
 });
 function brandModePut(m) { S.brandMode = m; sstore(BRAND_MODE_KEY, m); }
@@ -32,7 +32,7 @@ function brandPeriod(byYear, d, none) {
   if (state !== "running") return periodWords(p);
   if (!byYear) return tr("{p}, last year the whole month", { p: periodWords(p) });
   if (!d) return null;
-  return el("span", { id: "brand-period", text: none ? tr("no sales yet this year, last year whole") : String(d.through).slice(5, 7) === "01" ? tr("January {y}, last year the whole month", { y: p })
+  return el("span", { id: "brand-period", text: none ? tr("no sales yet in {y}, last year whole", { y: p }) : String(d.through).slice(5, 7) === "01" ? tr("January {y}, last year the whole month", { y: p })
     : tr("January to {m}, last year the same whole months", { m: monthLow(d.through, true) }) });
 }
 function renderBrands(main) {

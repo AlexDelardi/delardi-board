@@ -434,7 +434,7 @@ async function mgrSave() {
   if (!yes || S.locked || !S.tabs.managers || !S.mgr || S.mgr.form !== f || f.busy || st.month !== month) return;
   f.said = null;
   saveRun(f, { action: "save_manager_card", body: { card }, took: (d) => mgrSaved(st, d, f),
-    failed: (e) => { if (e.status === 409) mgrCatchUp(st, f, card); else renderAll(); } });
+    failed: (e) => { if (e.status === 409) mgrCatchUp(st, f, card); else refused(e); } });
 }
 function mgrTake(st, d) { mgrSeq++; st.doc = d; st.busy = false; st.err = null; st.form = null; kitUndoClear(); }
 function mgrSaved(st, d, f) {
