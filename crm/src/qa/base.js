@@ -14,7 +14,8 @@ const menu = async (page) => { await page.evaluate(() => { if (!document.querySe
 const shut = async (page) => { await page.keyboard.press("Escape"); await page.waitForFunction(() => !document.querySelector("#kit-menu")); };
 
 // A box over the page: open it with its own button, then what holds for all of them. → what is wrong
-async function box(page, { button, inside, gone, words }) {
+// over: the panel it lies over, which stays open under it (a checklist opened from the filters, slice 6.5b).
+async function box(page, { button, inside, gone, words, over }) {
   const wrong = [];
   await press(page, button);
   await page.waitForSelector(inside, { state: "visible" }); await page.waitForTimeout(120);
@@ -31,7 +32,8 @@ async function box(page, { button, inside, gone, words }) {
   await page.waitForFunction(() => !S.popping); await page.waitForTimeout(80);
   const back = await page.evaluate(([s, w]) => { const n = document.activeElement, b = document.querySelector(s); return n === b || (!!w && n.textContent.includes(w)) ? "" : n.tagName + "." + n.className + "#" + n.id; }, [button, words]);
   if (back) wrong.push("the focus comes back to " + back);
-  if (await page.evaluate(() => kitLayerOpen() || !!document.querySelector("body > [inert], #drawer > [inert]"))) wrong.push("the page stays shut");
+  if (over) { if (!(await page.evaluate((s) => kitLayerOpen() && !!document.activeElement.closest(s), over))) wrong.push("the panel under it is not open"); }
+  else if (await page.evaluate(() => kitLayerOpen() || !!document.querySelector("body > [inert], #drawer > [inert]"))) wrong.push("the page stays shut");
   return wrong;
 }
 
@@ -121,6 +123,7 @@ module.exports = async (run, browser) => {
       check("old menu: two values of " + col + " at once", (q[key] || []).length === 2, JSON.stringify(q));
       await page.evaluate(() => resetFilters()); await settled(page);
     }
+    await page.tap("#filters .fl-show"); await page.waitForFunction(() => !S.popping && !kitLayerOpen());      // the panel lies over the page since 24 Dec 2026
     await menu(page);
     check("old menu: the language, the amounts, who is signed in with their right and Lock are in the kit's menu", (await page.$$('#kit-menu [data-kit-key^="lang:"]')).length === 2 && await page.isVisible("#kit-menu .discreet")
       && /Tester\s*can edit/.test(await page.textContent("#kit-menu [data-part=person]")) && await page.isVisible('#kit-menu [data-kit-key="lock"]'));
@@ -156,8 +159,8 @@ module.exports = async (run, browser) => {
     const P = "box, " + w + ": ", say = async (name, o) => { const x = await box(page, o); check(P + name + ": the focus goes in, stays, and comes back; the page behind is shut; Escape closes", !x.length, x.join(" | ")); };
     await say("the download", { button: '.toolbar [data-act="export"]', inside: "#expwrap .expbox" });
     if (w <= 1100) await page.evaluate(() => toggleFilters(true));
-    await say("a column's checklist", { button: w > 1100 ? '.th-filter[data-facet="segment"]' : '.facet-btn[data-facet-btn="segment"]', inside: "#facet-pop" });
-    await page.evaluate(() => toggleFilters(false));
+    await say("a column's checklist", { button: w > 1100 ? '.th-filter[data-facet="segment"]' : '.facet-btn[data-facet-btn="segment"]', inside: "#facet-pop", over: w > 1100 ? null : "#filters" });
+    await page.evaluate(() => toggleFilters(false)); await page.waitForFunction(() => !S.popping && !kitLayerOpen());
     // the clients opened lately: the search field and the list under it are one box
     await page.evaluate(() => { S.recentRows = S.rows.slice(0, 4); });
     await say("the clients opened lately", { button: "#toolbar input[type=search]", inside: ".toolbar .field.search", gone: ".recent-drop" });

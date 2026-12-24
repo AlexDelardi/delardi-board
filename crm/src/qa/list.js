@@ -86,8 +86,8 @@ module.exports = async (run, browser) => {
       const h = rows[1].getBoundingClientRect().height;
       return { h: Math.round(h), fit: Math.floor((window.innerHeight - rows[0].getBoundingClientRect().top) / h) };
     });
-    // seven since 24 Dec 2026 (slice 6.5b), nine before: over the rows now stand the title, three framed figures and controls of 44 px (Guideline v4)
-    check("density: a screen holds seven clients or more", room.fit >= 7, JSON.stringify(room));
+    // eight since 24 Dec 2026 (slice 6.5b), nine before: over the rows now stand the title, three framed figures and controls of 44 px (Guideline v4)
+    check("density: a screen holds eight clients or more", room.fit >= 8, JSON.stringify(room));
     await page.evaluate(() => window.scrollTo(0, 1200));
     await page.waitForTimeout(300);
     const stuck = await page.evaluate(() => {

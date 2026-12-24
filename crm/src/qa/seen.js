@@ -74,16 +74,16 @@ module.exports = async (run, browser) => {
         const got = await unseen(page, "#list-host .frame");
         least = Math.min(least, got.cells);
         if (got.bad.length) cut[w] = got.bad;
-        if (look === "phone") continue;
-        // what a column no longer shows stands in the row all the same
+        // what a column no longer shows stands in the row all the same (on a phone too since 24 Dec 2026, slice 6.5b)
         const rows = await page.evaluate(() => S.rows.map((r) => {
           const row = document.querySelector('table.clients tr[data-id="' + r.client_id + '"]'), text = row.innerText.replace(/\s+/g, " ");
           const want = { spend: r.lifetime_spend_uzs ? fmtSum(r.lifetime_spend_uzs, false) : "", last: r.last_purchase_at ? fmtDate(r.last_purchase_at) : "", owner: who(r.client_owner), abc: r.abc_class,
             status: ["lead", "merged", "deleted"].includes(r.review_status) ? tr(STATUS[r.review_status].label) : "", segment: r.rfm_segment ? tr(r.rfm_segment) : "", life: r.lifecycle_status ? tr(r.lifecycle_status) : "",
-            contact: r.last_contact_on ? fmtDate(r.last_contact_on) : "" };
-          return Object.keys(want).filter((k) => want[k] && !text.includes(String(want[k]).replace(/\s+/g, " "))).map((k) => r.client_id + " " + k);
+            contact: r.last_contact_on ? fmtDate(r.last_contact_on) : LANG === "ru" ? "не было" : "never" };
+          return Object.keys(want).filter((k) => want[k] && !text.toLowerCase().includes(String(want[k]).replace(/\s+/g, " ").toLowerCase())).map((k) => r.client_id + " " + k);
         }).flat());
         if (rows.length) lost[w] = rows;
+        if (look === "phone") continue;                // its panel: base 3, listview 3
         const filters = await page.evaluate(() => {
           const shown = (n) => !!(n && n.getClientRects().length);
           toggleFilters(true);
@@ -95,8 +95,8 @@ module.exports = async (run, browser) => {
         if (filters.length) noFilter[w] = filters;
       }
       check(P + "every cell's text is whole and inside the frame, at every width", least > 40 && !Object.keys(cut).length, say(cut) || least + " cells");
-      if (look === "phone") continue;
       check(P + "what a folded column held stands under the name", !Object.keys(lost).length, say(lost));
+      if (look === "phone") continue;
       check(P + "every column's filter can be reached", !Object.keys(noFilter).length, say(noFilter));
     }
     check(`list, ${look}: no console errors`, errors.length === 0, errors.join(" | "));
@@ -106,10 +106,11 @@ module.exports = async (run, browser) => {
     const { ctx, page, errors } = await rich(browser, { width: 860, height: 900 }, {});
     await settled(page);
     const at = (w) => resize(page, w, 900).then(() => page.$$eval("table.clients thead th", (ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.querySelector(".th-sort").dataset.sort).join()));
-    const heads = {}; for (const w of [1850, 1280, 1180, 1040, 900, 780]) heads[w] = await at(w);
-    check("fold: the least important column goes first; client, owner, last purchase and spend always stay", JSON.stringify(heads) === JSON.stringify({ 780: "name,owner,last,spend", 900: "name,status,owner,last,spend",
-      1040: "name,status,abc,owner,last,spend", 1180: "name,status,abc,segment,owner,last,spend", 1280: "name,status,abc,segment,lifecycle,owner,last,spend",
-      1850: "name,status,abc,segment,lifecycle,owner,last,contact,spend" }), JSON.stringify(heads));
+    const heads = {}; for (const w of [1850, 1280, 1279, 1024, 1023, 721]) heads[w] = await at(w);
+    // the widths of the approved drawing since 24 Dec 2026 (slice 6.5b): all nine from 1280, Last contact from 1024
+    check("fold: all nine columns from 1280; under it without Segment and Lifecycle, under 1024 also without ABC, Owner and Last contact", JSON.stringify(heads) === JSON.stringify({
+      721: "name,status,last,spend", 1023: "name,status,last,spend", 1024: "name,status,abc,owner,last,contact,spend", 1279: "name,status,abc,owner,last,contact,spend",
+      1280: "name,status,abc,segment,lifecycle,owner,last,contact,spend", 1850: "name,status,abc,segment,lifecycle,owner,last,contact,spend" }), JSON.stringify(heads));
     await resize(page, 860, 900);
     await page.click(".filters-toggle");
     for (const [col, pick, sent] of [["abc", "A", "abc_class"], ["lifecycle", "Lapsed", "lifecycle_status"]]) {
@@ -209,8 +210,8 @@ module.exports = async (run, browser) => {
   await run("seen 7: sorting by a folded column", async () => {
     const { ctx, page, calls, errors } = await setup(browser, { width: 1440, height: 900 });
     await settled(page);
-    const COLS = { status: ["Status", "Статус"], abc: ["ABC", "ABC"], segment: ["Segment", "Сегмент"], lifecycle: ["Lifecycle", "Жизненный цикл"] }, wrong = {};
-    for (const lang of ["en", "ru"]) for (const w of [390, 720, 721, 768, 830, 831, 950, 951, 1024, 1100, 1101, 1240, 1241, 1440]) {
+    const COLS = { status: ["Status", "Статус"], abc: ["ABC", "ABC"], owner: ["Owner", "Ответственный"], segment: ["Segment", "Сегмент"], lifecycle: ["Lifecycle", "Жизненный цикл"] }, wrong = {};
+    for (const lang of ["en", "ru"]) for (const w of [390, 720, 721, 768, 1023, 1024, 1100, 1279, 1280, 1440]) {
       await resize(page, w, 900);
       await page.evaluate((l) => { if (LANG !== l) setLang(l); }, lang);
       const got = await page.evaluate((cols) => {
@@ -220,7 +221,7 @@ module.exports = async (run, browser) => {
       }, Object.keys(COLS));
       await page.waitForFunction(() => !S.popping);
       const want = got.gone.flatMap((c) => [["asc", "ascending", "по возрастанию"], ["desc", "descending", "по убыванию"]].map(([d, en, ru]) => c + "." + d + "=" + (lang === "ru" ? `По столбцу «${COLS[c][1]}», ${ru}` : `By ${COLS[c][0]}, ${en}`)));
-      const have = got.list.filter(([v]) => /^(status|abc|segment|lifecycle)\./.test(v)).map((x) => x.join("="));
+      const have = got.list.filter(([v]) => /^(status|abc|segment|lifecycle|owner)\./.test(v)).map((x) => x.join("="));
       if (have.join() !== want.join() || new Set(got.list.map((x) => x[0])).size !== got.list.length) wrong[lang + w] = [have.join("; ") + " / " + want.join("; ")];
     }
     check("sort: the panel offers both directions of each column that is folded, and of no other, at every width, in both languages", !Object.keys(wrong).length, say(wrong));
@@ -242,7 +243,7 @@ module.exports = async (run, browser) => {
       const r = await t.page.evaluate(() => {
         return { heads: [...document.querySelectorAll("table.clients thead th")].filter((n) => n.getClientRects().length).length, sort: [...document.querySelectorAll('#toolbar select[data-key="sort"] option')].map((o) => o.value) }; });
       const lack = Object.keys(COLS).flatMap((c) => [c + ".asc", c + ".desc"]).filter((k) => !r.sort.includes(k));
-      check("sort: no headings at " + w + ", so all four columns are offered both ways", r.heads === 0 && !lack.length, r.heads + " " + lack.join());
+      check("sort: no headings at " + w + ", so every column with a checklist is offered both ways, and the names Z to A", r.sort.includes("name.desc") && r.heads === 0 && !lack.length, r.heads + " " + lack.join());
       await t.ctx.close();
     }
   });
