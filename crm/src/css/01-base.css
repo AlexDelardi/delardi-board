@@ -1,0 +1,70 @@
+/* ===========================================================================
+   Delardi Client Instrument
+   Sister page to the Weekly Board, same brand system: the two official navies
+   #001A4A / #082966, Palatino Linotype as the accent face, Evolventa as the
+   text face. Colour is reserved for status, and status is never carried by
+   colour alone — every chip also has a glyph and a word.
+   ========================================================================= */
+:root {
+  --navy:        #001A4A;
+  --navy-2:      #082966;
+  --page:        #EEF1F7;
+  --surface:     #FFFFFF;
+  --surface-2:   #F5F7FB;
+  --ink:         #001A4A;
+  --ink-2:       #5B6478;
+  --muted:       #5B6478;
+  --grid:        #DCE3EF;
+  --line:        #C6D0E2;
+  --border:      rgba(0,26,74,0.12);
+  --shadow:      0 1px 2px rgba(0,26,74,.05), 0 10px 28px rgba(0,26,74,.08);
+  --header-bg:   #001A4A;
+  --header-ink:  #FFFFFF;
+  --header-ink-2:#B9C6DE;
+  --header-line: rgba(255,255,255,0.16);
+  --row-hover:   #F2F5FB;
+  --focus:       #2E5490;
+
+  --good:        #2F6F4F;
+  --warning:     #B07A1E;
+  --serious:     #C2612F;
+  --critical:    #9B3B3B;
+  --good-ink:    #2F6F4F;
+
+  --sans:  "Evolventa","Segoe UI",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  --serif: "Palatino Linotype","Book Antiqua",Palatino,"Times New Roman",Georgia,serif;
+  --radius: 4px;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--page); color: var(--ink);
+  font: 15px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ------------------------------------------------------------------ header */
+.top { position: sticky; top: 0; z-index: 40; background: var(--surface); border-bottom: 1px solid var(--border); }
+
+.btn {
+  background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 8px;
+  padding: 7px 12px; font-size: 13.5px; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+}
+.btn:hover { background: var(--surface-2); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.btn.primary:hover { opacity: .88; }
+.btn.subtle { border-color: transparent; background: transparent; color: var(--ink-2); }
+.btn.subtle:hover { background: var(--surface-2); }
+.btn.sm { padding: 5px 9px; font-size: 12.5px; }
+

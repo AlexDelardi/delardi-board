@@ -1,0 +1,38 @@
+/* =========================== v13: downloading a list as a sheet (export.js) */
+.btn.export-btn { white-space: nowrap; }
+.find .btn.export-btn { flex: none; }
+.expbox { width: min(460px, 100%); }
+.expbox .exp-scope { margin: 0 0 2px; }
+.expbox .exp-count { margin: 0 0 10px; color: var(--muted); }
+.expbox .exp-phones { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.expbox .hint { margin: 2px 0 0; }
+/* the birthday month picker on Insights */
+.bd-get { margin: 10px 0 2px; }
+.bd-get .lbl { display: block; margin-bottom: 4px; }
+.bd-get-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bd-get-row select { flex: 1 1 220px; max-width: 320px; }
+.bdays .to-confirm { color: var(--warning); white-space: nowrap; }
+@media (max-width: 720px) {
+  .expbox { width: 100%; max-height: 100vh; height: 100%; border-radius: 0; border: 0; }
+  .find .btn.export-btn { min-width: 44px; padding: 0 12px; font-size: 18px; line-height: 1; }
+}
+
+/* Shared usability foundation: touch controls and reduced motion. */
+@media (pointer: coarse), (max-width: 720px) {
+  .btn, a.btn, .btn.sm, .icon-btn, .hbtn, .lang button,
+  .seg button, .chip, .sheet .check {
+    min-height: 44px;
+  }
+  .icon-btn, .hbtn, .lang button { min-width: 44px; }
+  /* the client's status chips under the name (class, lifecycle, related party) are labels, not buttons */
+  .drawer-head .chip { min-height: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+

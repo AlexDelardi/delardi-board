@@ -1,0 +1,22 @@
+/* ============================ v12: adding a client by hand (addclient.js) */
+.btn.add-client { white-space: nowrap; }
+.find .btn.add-client { flex: none; }
+.addwrap { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.add-scrim { position: fixed; inset: 0; background: rgba(0,8,24,.45); }
+.addbox { position: relative; width: min(560px, 100%); max-height: calc(100vh - 48px); overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.28); }
+.addbox .sheet-head { position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.addbox .editor { border: 0; background: transparent; }
+.addbox [aria-invalid="true"], .drawer .editor [aria-invalid="true"] { border-color: var(--critical); }
+.drawer .editor fieldset[aria-invalid="true"] { outline: 1px solid var(--critical); outline-offset: 4px; border-radius: 2px; }
+.editor fieldset.opt-grid > .form-err { grid-column: 1 / -1; }
+.add-dup { font-size: 13px; background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: 8px; padding: 8px 10px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.add-dup .linkish { font-size: 13px; }
+@media (max-width: 720px) {
+  .addwrap { padding: 0; align-items: flex-end; bottom: var(--stay, 0px); }
+  .addbox { width: 100%; max-height: 100vh; height: 100%; border-radius: 0; border: 0; }
+  .find .btn.add-client { min-width: 44px; padding: 0 12px; font-size: 20px; line-height: 1; }
+}
+

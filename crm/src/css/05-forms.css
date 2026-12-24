@@ -1,0 +1,49 @@
+/* ------------------------------------------------------------ review forms */
+.review-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.drawer-section .review-head h3 {
+  margin: 0; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600;
+}
+.drawer-section.review { padding: 13px 14px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.banner {
+  padding: 9px 12px; border-radius: 6px; margin-bottom: 10px; font-size: 13.5px;
+  background: var(--surface); border: 1px solid var(--line); color: var(--ink);
+}
+.banner.critical { border-color: color-mix(in srgb, var(--critical) 45%, transparent); background: color-mix(in srgb, var(--critical) 8%, var(--surface)); }
+.banner a { color: var(--ink); font-weight: 600; }
+.editor {
+  margin-top: 10px; padding: 12px 13px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface); display: flex; flex-direction: column; gap: 8px; font-size: 13.5px;
+}
+.editor fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.editor legend, .editor .lbl, .editor h4 {
+  font-size: 11.5px; font-weight: 600; color: var(--ink-2); padding: 0; margin: 0 0 2px;
+}
+.editor h4 { font-size: 13px; color: var(--ink); }
+.editor .opt { display: flex; align-items: flex-start; gap: 8px; line-height: 1.4; cursor: pointer; overflow-wrap: anywhere; }
+.editor .opt input[type=radio], .editor .opt input[type=checkbox] { margin: 2px 0 0; flex: none; width: 16px; height: 16px; accent-color: var(--navy-2); }
+.editor .opt.other { flex-wrap: wrap; align-items: center; }
+.editor .opt.other > .opt { flex: none; }
+.editor .opt.other input[type=text], .editor .opt.other input[type=date], .editor .opt.other select { flex: 1 1 180px; }
+.editor input[type=text], .editor textarea, .editor select, .editor input[type=date], .editor input[type=tel] { width: 100%; }
+.editor .opt.other input, .editor .opt.other select { width: auto; }
+.editor textarea { resize: vertical; min-height: 64px; }
+.editor .hint, .dup .hint { font-size: 12px; color: var(--ink-2); margin: 0; line-height: 1.45; }
+.form-err { margin: 0; color: var(--critical); font-size: 13px; font-weight: 500; }
+.form-under p { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.editor-row > td { padding-top: 0 !important; border-top: 0 !important; }
+table.compare td.st .by, table.compare .st-inline .by { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
+table.compare td.st .btn, table.compare .st-inline .btn { margin-top: 6px; display: flex; }
+.inline-btn { margin-top: 5px; }
+.drawer-section > h3 .aside-btn { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.drawer-section > h3 { display: flex; align-items: center; gap: 10px; }
+.drawer-section.dups.flagged { padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--warning) 55%, transparent); border-radius: 6px; background: color-mix(in srgb, var(--warning) 7%, var(--surface)); }
+.dup { display: flex; flex-direction: column; gap: 8px; }
+.dup + .dup, .dup + .btn { margin-top: 12px; }
+.dup-card { padding: 9px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 13.5px; }
+.dup-card a { color: var(--ink); font-weight: 600; }
+.dup-card .muted { font-size: 12px; margin-top: 2px; }
+.drawer-body.busy { cursor: progress; }
+.chip.dnc { white-space: nowrap; }

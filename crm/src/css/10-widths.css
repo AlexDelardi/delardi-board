@@ -1,0 +1,104 @@
+/* -------------------------------------------------------------- responsive */
+@media (max-width: 1180px) {
+  .scoreboard { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .ins-kpis { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .tg-kpis { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 900px) {
+  .ins-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  /* Tiles become one swipeable row so the list stays above the fold. */
+  .scoreboard { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
+  .scoreboard .stat { min-width: 160px; scroll-snap-align: start; }
+  .toolbar { padding: 12px 13px 10px; }
+  .toolbar .search { flex: 1 1 auto; }
+  .toolbar .search input { width: 100%; }
+  .filters-toggle { display: inline-flex; }
+  .toolbar .filters { display: none; width: 100%; }
+  .toolbar.open .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .toolbar .filters select { max-width: none; width: 100%; }
+  .listbar { padding: 0 13px 10px; }
+  .list-wrap { padding: 0 13px 70px; }
+  /* The table becomes a stack of cards: same cells, labelled in place. */
+  table.clients thead { display: none; }
+  table.clients, table.clients tbody, table.clients tr, table.clients td { display: block; }
+  table.clients tr { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 12px 13px; border-bottom: 1px solid var(--grid); }
+  table.clients td { padding: 0; border: 0; }
+  table.clients td.col-ref { grid-column: 1; }
+  table.clients td.col-spend { grid-column: 2; grid-row: 1; text-align: right; font-weight: 600; }
+  table.clients td.col-review { grid-column: 1 / -1; }
+  table.clients td.col-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; color: var(--ink-2); }
+  table.clients td.col-abc, table.clients td.col-seg, table.clients td.col-life,
+  table.clients td.col-owner, table.clients td.col-last { display: none; }
+  dl.kv { grid-template-columns: 1fr 1fr; }
+  /* Status moves under the field name, so three columns fit a phone. */
+  table.compare th.st, table.compare td.st { display: none; }
+  table.compare td.f { width: 38%; }
+  table.compare td.f { overflow-wrap: normal; }
+  table.compare th { white-space: normal; overflow-wrap: normal; text-transform: none; letter-spacing: 0; }   /* "Questionnaire" must not break mid-word */
+  .toolbar .filters .field.reset { grid-column: 1 / -1; }
+  .toolbar .filters .field.reset > span { display: none; }
+  .btn { padding: 9px 13px; }
+  .progress { padding: 12px 13px 0; }
+  .lang button { padding: 6px 8px; }
+  .drawer-section.review { padding: 12px 12px 11px; }
+  .editor { padding: 11px; }
+  .views { padding: 0 13px; }
+  .ins { padding: 0 13px 70px; }
+  .ins-kpis { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
+  .ins-kpis .stat { min-width: 170px; scroll-snap-align: start; }
+  .icard { padding: 13px 13px 12px; }
+  .ins-h2 { font-size: 18px; margin-top: 24px; }
+  .hbar { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 3px 10px; }
+  .hbar .hl { grid-column: 1; grid-row: 1; }
+  .hbar .hv { grid-column: 2; grid-row: 1; }
+  .hbar .track { grid-column: 1 / -1; grid-row: 2; height: 10px; }
+  .share-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .cols .col .cap { font-size: 11px; }
+  /* the headings as they are written, not in capitals, and the grid almost to the card's edges: at 360 px "Активный" is as
+     wide as its column, and "Итого" as wide as the first one */
+  .tbl-scroll:has(> .heatgrid) { margin-left: -10px; margin-right: -10px; }
+  table.heatgrid { min-width: 0; border-spacing: 1px; }
+  table.heatgrid col.c0, table.heatgrid :is(tbody, tfoot) th { width: 36px; }
+  table.heatgrid col:last-child { width: 48px; }
+  table.heatgrid th { text-transform: none; font-weight: 400; }
+  .heat, .tot { min-height: 50px; padding: 5px 1px; }
+  .heat b, .tot b { font-size: 15px; }
+  .heat span, .tot span { font-size: 10px; }
+  table.heatgrid .tcol { padding-left: 2px; }
+  .cols .xaxis span { font-size: 10.5px; }
+}
+@media (max-width: 720px) {
+  .quick { padding: 0 13px 6px; }
+  .qchips:not(.pchips) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -13px; padding: 0 13px; }
+  .qchips:not(.pchips)::-webkit-scrollbar { display: none; }
+  .qchips:not(.pchips) .qchip { flex: 0 0 auto; }
+  .rchip .rn { max-width: 150px; }
+  .rollup-switch { display: inline-flex; }
+  .rollups { grid-template-columns: minmax(0, 1fr); }
+  .rollups.show-brand .rc, .rollups.show-category .rb { display: none; }
+  .card-tabs { padding: 0 6px; }
+  .card-tab { padding: 10px 4px 9px; gap: 4px; }
+  .card-tab .badge { min-width: 18px; padding: 1px 5px; }
+  .drawer-foot .add-note { flex: 1; justify-content: center; }
+  .drawer-head .head-btns .discreet { padding: 8px 10px; }
+  /* a form's Save stays in view while its options scroll */
+  .drawer .editor .form-actions { position: sticky; bottom: -28px; background: var(--surface); padding: 10px 0 12px; margin: 0 -11px -11px; padding-left: 11px; padding-right: 11px;
+    border-top: 1px solid var(--grid); z-index: 1; }
+  /* nothing under 12 px */
+  .stat .label, .stat .sub, .toolbar .field > span, table.clients th, table.clients .src, table.clients .ref .id, .left-mark,
+  .chip, .drawer-head .eyebrow, .drawer-section > h3, .drawer-section .review-head h3, table.compare th, dl.kv dt,
+  dl.kv dd .mapped, table.mini th, .lines .amt .d, .events .when, .progress-title, table.compare .by, .icard .ih4, .heat-scale,
+  .cols .xaxis span, .sbar .seg, .cols .col .cap, .legend, .note, .editor legend, .editor .lbl, .viztip, .ins-meta, .isub,
+  table.heatgrid th, table.heatgrid tbody th, table.heatgrid tfoot th, .heat span, .tot span, .listbar, .progress-head,
+  .recent-l, .rchip .ri, .card-tab .badge, .nav-section > h3, .chip .glyph, .icard table th, table.mini th { font-size: 12px; }
+  .stat .label { white-space: normal; line-height: 1.25; align-items: flex-start; }
+  .stat .label .tone { margin-top: 3px; }
+  table.heatgrid th, table.heatgrid :is(tbody, tfoot) th { letter-spacing: -.02em; padding: 4px 0; line-height: 1.15; }
+  .heat span, .tot span { letter-spacing: -.01em; width: min-content; }     /* "млрд" under the figure in every cell, so a row stays one height */
+}
+@media (min-width: 721px) { table.clients td.col-meta { display: none; } }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+@media print { .top, .toolbar, .pager { display: none !important; } }
+
