@@ -41,6 +41,8 @@ const other = process.env.PAGE ? fs.readFileSync(process.env.PAGE, "utf8").repla
       const [state, lang, w] = j, name = [state.name, w, lang].join("-");
       try {
         const o = await open(browser, state, w, lang, other ? () => other : null);
+        // the whole page is taken from its top: scrolled down, the window that grows for the picture leaves the header now here, now there
+        if (process.env.FULL) { await o.page.evaluate(() => scrollTo(0, 0)); await o.page.waitForTimeout(100); }
         await o.page.screenshot({ path: path.join(dir, name + ".png"), fullPage: !!process.env.FULL });
         if (o.faults.length) { bad++; console.log(name + ": " + o.faults.join(" | ")); }
         await o.close();
