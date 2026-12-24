@@ -230,7 +230,8 @@ begin
   d := perf_my('Zz Person Ann', '2034-06-01');
   assert d->'commission' = '{"rate":0.03,"next_at":null,"next_rate":null,"to_next_uzs":null}'::jsonb and (d->>'to_go_uzs')::numeric = 0 and (d->>'attainment')::numeric = 1.3
      and d->'store' = '{"attainment":1.3,"guardrail":1}'::jsonb, 'the top band: ' || d::text;
-  assert (d->>'fx')::numeric = 13000 and (d->>'sold_usd')::numeric = 1000 and (d->>'to_go_usd')::numeric = 0, 'USD at the month''s own rate';
+  -- (wave 6.5b: the internal rate, as on the other tabs, although this month has 13 000 typed)
+  assert (d->>'fx')::numeric = 12000 and (d->>'sold_usd')::numeric = 1083 and (d->>'target_usd')::numeric = 833 and (d->>'to_go_usd')::numeric = 0, 'USD at 12 000: ' || d::text;
   perform perf_save_month(('{"month":"2034-06-01","plan_uzs":10000000,"sellers":[{"person_id":"' || pa || '","share_pct":100,"commission":false}]}')::jsonb, 'Zz Editor');
   d := perf_my('Zz Person Ann', '2034-06-01');
   assert not (d->>'commission_applies')::boolean and d->'commission' = 'null'::jsonb and d->>'state' = 'ok', 'no commission tick: no commission block: ' || d::text;

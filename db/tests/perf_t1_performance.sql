@@ -212,7 +212,9 @@ begin
      and (d->'plan'->>'net_planned_months')::numeric = (select sum((perf_period(month, (month + interval '1 month')::date)->>'net')::numeric) from perf_months where plan_uzs is not null and month >= '2031-01-01' and month < '2031-11-01'),
      'plan to date, and sales of the planned months only: ' || (d->'plan')::text;
   assert ((d->'bridge'->'ly'->>'tickets')::numeric + (d->'bridge'->'ly'->>'mix')::numeric + (d->'bridge'->'ly'->>'size')::numeric) = (d->'cur'->>'net')::numeric - (d->'ly'->>'net')::numeric, 'the year bridge adds up';
-  assert (perf_year(2030)->>'through') = '2030-10-01' and (perf_year(2029)->'cur'->>'net')::numeric = 0 and (perf_year(2029)->>'complete')::boolean, 'a year with no tickets is empty and whole';
+  -- (wave 6.5b: whole only when it is over; 2029 is still to come, 2019 is past. perf_t8_figures has the running year)
+  assert (perf_year(2030)->>'through') = '2030-10-01' and (perf_year(2029)->'cur'->>'net')::numeric = 0 and not (perf_year(2029)->>'complete')::boolean
+     and (perf_year(2019)->'cur'->>'net')::numeric = 0 and (perf_year(2019)->>'complete')::boolean, 'a year with no tickets is empty, and whole once it is over';
 
   -- ---- brands
   b := perf_brands('2031-10-01', '2031-11-01');

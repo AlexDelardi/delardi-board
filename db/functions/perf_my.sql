@@ -59,7 +59,7 @@ begin
   if r is null or v_plan is null or v_plan <= 0 then return doc; end if;
 
   v_net := (r->>'net')::numeric;
-  v_fx := perf_fx(p_store, v_month);
+  v_fx := 12000;     -- wave 6, slice 6.5b: the internal rate, as on the other tabs (USD_RATE of the page), whatever rate the month has typed
   v_rules := inc->'scheme'->'rules';
   if (r->>'commission_applies')::boolean then
     -- the next step of the scheme above where they stand now
