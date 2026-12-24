@@ -9,7 +9,7 @@
    screen (incentive.js).
    ========================================================================= */
 Object.assign(RU, {
-  "Inputs for {m}": "Вводные за {m}", "Inputs are always typed in so'm.": "Вводные всегда вводятся в сумах.",
+  "Inputs for {m}": "Вводные за {m}", "Inputs are always typed in so'm": "Вводные всегда вводятся в сумах", "The month": "Месяц",
   "Plan, so'm": "План, сум", "Store target, so'm": "План магазина, сум", "Planned tickets": "Плановое число чеков", "of which large tickets": "из них крупных", "Planned value of large tickets, so'm": "Плановая сумма крупных чеков, сум",
   "Visits to the boutique": "Визиты в бутик", "USD rate for the month": "Курс USD на месяц", "Note": "Примечание",
   "empty = 12 000": "пусто = 12 000",
@@ -21,8 +21,10 @@ Object.assign(RU, {
   "{name} removed from the split.": "{name}: убрано из распределения.", "Row removed from the split.": "Строка убрана из распределения.",
   "The split has changed since. Add the person again.": "Распределение с тех пор изменилось. Добавьте сотрудника заново.",
   "The tool is being updated. Nothing was saved. Try again in a few minutes.": "Инструмент обновляется. Ничего не сохранено. Повторите через несколько минут.",
-  "Last saved by {who}, {when}.": "Последнее сохранение: {who}, {when}.",
-  "Nothing typed in for this month yet.": "За этот месяц пока ничего не введено.",
+  "Last saved by {who}, {when}": "Последнее сохранение: {who}, {when}",
+  "Nothing typed in for this month yet": "За этот месяц пока ничего не введено",
+  "Changed targets are listed before they are saved.": "Перед сохранением появится список изменений в планах.",
+  "The rate is how many so'm one dollar costs: from 1 000 to 100 000.": "Курс: сколько сум стоит один доллар, от 1 000 до 100 000.",
   "Saving…": "Сохраняю…", "No": "Нет",
   "A figure cannot be below zero.": "Значение не может быть меньше нуля.",
   "The rate must be above zero.": "Курс должен быть больше нуля.",
@@ -51,6 +53,8 @@ Object.assign(RU, {
   "That person is not on the list of salespeople.": "Этого сотрудника нет в списке продавцов.",
   "A person with programme counts or a paid amount saved for this month cannot leave the split. Clear them on the Incentive screen first.":
     "Сотрудника с введённым количеством по программам или выплатой за этот месяц нельзя убрать из распределения. Сначала очистите их на экране «Мотивация».",
+  "The split was replaced by last month's.": "Распределение заменено прошлым месяцем.",
+  "The month has changed since. Nothing was put back.": "Месяц с тех пор изменился. Ничего не возвращено.",
   "Everyone on the list is already in the split.": "Все сотрудники из списка уже в распределении.",
   "Nobody can be given a target yet. A person needs the Sells tick in Access. Ask the administrator.":
     "Назначить план пока некому. Сотруднику нужна отметка «Продаёт» в «Доступе». Обратитесь к администратору.",
@@ -62,7 +66,8 @@ Object.assign(RU, {
   /* the preview */
   "What this split means": "Что означает это распределение",
   "Of target": "От плана", "Sales needed, so'm": "Нужные продажи, сум", "Commission, so'm": "Комиссия, сум",
-  "Cost of the scheme at plan": "Стоимость схемы при выполнении плана",
+  "Cost of the scheme at plan, so'm": "Стоимость схемы при выполнении плана, сум",
+  "Commission here is before the store guardrail.": "Комиссия здесь показана до коэффициента магазина.",
   "Commission at plan": "Комиссия при 100% плана", "Programmes, at most": "Программы, не более", "Total, at most": "Итого, не более",
   "{n} eligible × {v}": "{n} участв. × {v}", "{p} of the store target": "{p} от плана магазина",
   "Before the store guardrail. Programmes are shown at their ceiling: what they pay depends on the tickets.": "Без учёта коэффициента магазина. Программы показаны по максимуму: фактическая выплата зависит от чеков.",
@@ -72,6 +77,7 @@ Object.assign(RU, {
   "Every cap is per person. If two people each sell two watches, both are paid for two.": "Каждый лимит считается на одного человека. Если двое продали по двое часов, каждому платят за двое.",
   "Pays, so'm": "Выплата, сум", "Cap per month": "Лимит в месяц", "Condition": "Условие",
   "Most one person can earn on programmes in a month: {v}.": "Максимум по программам на одного человека в месяц: {v}.",
+  "Read only.": "Только просмотр.",
   "Any watch": "Любые часы", "Any piece of jewellery": "Любое украшение", "Any piece in the category {c}": "Любое изделие категории {c}", ", except {b}": ", кроме {b}",
   "Each piece of {b}": "Каждое изделие {b}", "Two or more items on one receipt": "Два и более изделия в одном чеке",
   "First purchase of a new client": "Первая покупка нового клиента",
@@ -132,7 +138,7 @@ function personName(row) {
 
 // The form is built once per month from the document and then lives in S.form, so a redraw (language) keeps what was typed.
 function inputsForm() {
-  const d = S.inDoc.doc, i = d.inputs, txt = (v) => (num(v) === null ? "" : String(Math.round(num(v))));
+  const d = S.inDoc.doc, i = d.inputs, txt = (v) => (num(v) === null ? "" : fmtUZS(num(v)));
   // a month saved before the split by share holds typed targets: shown as they are until "Change the split"
   const legacy = i.sellers.length > 0 && i.sellers.some((s) => s.share_derived);
   const rowOf = (s) => ({ person_id: s.person_id || "", name: s.name || s.seller, share: shareText(num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100)),
@@ -150,8 +156,11 @@ function inputsForm() {
 // What the form holds, to tell a change from what was loaded: a row added and left empty is not a change.
 function inputsKey(f) {
   const rows = f.split.edit ? f.split.rows.filter((r) => r.person_id || !blank(r.share)).map((r) => { const s = readShare(r.share); return [r.person_id, s.invalid ? "?" + r.share : s.value, r.commission, r.eligible]; }) : null;
-  return JSON.stringify([f.v, rows]);
+  // by value: the same figure typed with other spaces is no change
+  const v = Object.keys(f.v).map((k) => { if (k === "note") return f.v[k]; if (k === "fx") return rateText(f.v[k]); const r = readAmount(f.v[k]); return r.invalid ? "?" + f.v[k] : r.value; });
+  return JSON.stringify([v, rows]);
 }
+const rateText = (t) => String(t).trim().replace(/\s/g, "").replace(",", ".");
 // The month's inputs differ from what was loaded (a failed save leaves them so; a good one builds the form again).
 function inputsDirty() {
   const f = S.form;
@@ -166,7 +175,7 @@ function sumLine(c) {
     : c.sum === 10000 ? tr("Shares add up to {p}.", { p })
       : c.sum < 10000 ? tr("Shares add up to {p}. {q} of the store target is not given to anyone.", { p, q: sharePct(d) })
         : tr("Shares add up to {p}. That is {q} more than the store target.", { p, q: sharePct(d) });
-  return el("p", { class: "in-sum" + (c.rows.length && c.sum !== 10000 ? " off" : ""), id: "in-sum", "aria-live": "polite", text });
+  return el("p", { class: "notice in-sum" + (c.rows.length && c.sum !== 10000 ? " off" : ""), id: "in-sum", "aria-live": "polite", text });
 }
 // The commission a person earns at an attainment of their own target: the highest band reached, on their own sales.
 function bandRate(rules, att) {
@@ -176,31 +185,31 @@ function bandRate(rules, att) {
 // Before Save: for each person with commission, the sales needed at 80 / 100 / 120% of their target and the commission
 // there; then what the scheme costs at plan. people: [{ name, target, commission, eligible }], complete rows only.
 function splitPreview(people, rules, store) {
-  const box = el("div", { id: "in-preview" });
-  if (!rules || !people.length) return box;
-  box.append(el("h3", { class: "in-sub", text: tr("What this split means") }));
-  const paid = people.filter((p) => p.commission);
-  if (!paid.length) box.append(el("p", { class: "small", text: tr("Commission does not apply to anyone in this split.") }));
-  for (const p of paid) {
-    box.append(el("div", { class: "table-wrap" }, el("table", { class: "tbl in-preview", "data-person": p.name },
-      el("caption", { text: p.name }),
-      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Of target") }), el("th", { scope: "col", class: "r", text: tr("Sales needed, so'm") }), el("th", { scope: "col", class: "r", text: tr("Commission, so'm") }))),
-      el("tbody", {}, [0.8, 1, 1.2].map((a) => { const sales = Math.round(p.target * a);
-        return el("tr", { "data-at": String(Math.round(a * 100)) }, el("th", { scope: "row", text: fmtPct(a, 0) }), el("td", { class: "r", text: fmtUZS(sales) }), el("td", { class: "r", text: fmtUZS(Math.round(sales * bandRate(rules, a))) })); })))));
-  }
+  if (!rules || !people.length) return el("div", { id: "in-preview", hidden: true });
+  const paid = people.filter((p) => p.commission), kids = [];
+  if (!paid.length) kids.push(el("p", { class: "note", text: tr("Commission does not apply to anyone in this split.") }));
+  else kids.push(el("div", { class: "in-people" }, paid.map((p) => {
+    const t = kitTable({ cls: "in-preview", caption: p.name, fold: 330, more: incTwo("in-preview", true),
+      cols: [{ label: tr("Of target") }, { label: tr("Sales needed, so'm"), r: 1 }, { label: tr("Rate"), r: 1 }, { label: tr("Commission, so'm"), r: 1 }],
+      rows: [0.8, 1, 1.2].map((a) => { const sales = Math.round(p.target * a), rate = bandRate(rules, a);
+        return { attrs: { "data-at": String(Math.round(a * 100)) }, cells: [fmtPct(a, 0), fmtUZS(sales), fmtPct(rate, 2), fmtUZS(Math.round(sales * rate))] }; }) });
+    t.setAttribute("data-person", p.name);
+    return el("div", { class: "in-who" }, el("h3", { class: "in-sub", text: p.name }), t); })),
+  el("p", { class: "note", text: tr("Commission here is before the store guardrail.") }));
   if (store) {
     const comm = paid.reduce((a, p) => a + Math.round(p.target * bandRate(rules, 1)), 0), elig = people.filter((p) => p.eligible).length;
-    const progs = rules.programmes || [];
-    const cap = num(rules.person_cap) !== null ? num(rules.person_cap) : progs.reduce((a, g) => a + num(g.pays) * num(g.max), 0);
-    box.append(el("h3", { class: "in-sub", text: tr("Cost of the scheme at plan") }),
+    const cap = num(rules.person_cap) !== null ? num(rules.person_cap) : progMost(rules);
+    kids.push(el("h3", { class: "in-sub", text: tr("Cost of the scheme at plan, so'm") }),
       facts([
         fact("Commission at plan", fmtUZS(comm)),
         fact("Programmes, at most", fmtUZS(cap * elig), tr("{n} eligible × {v}", { n: elig, v: fmtUZS(cap) })),
         fact("Total, at most", fmtUZS(comm + cap * elig), tr("{p} of the store target", { p: fmtPct((comm + cap * elig) / store, 2) }))], "in-cost"),
-      el("p", { class: "small", text: tr("Before the store guardrail. Programmes are shown at their ceiling: what they pay depends on the tickets.") }));
+      el("p", { class: "note", text: tr("Before the store guardrail. Programmes are shown at their ceiling: what they pay depends on the tickets.") }));
   }
-  return box;
+  return frame(tr("What this split means"), null, kids, null, "in-preview");
 }
+// every programme at its cap
+const progMost = (rules) => (rules.programmes || []).reduce((a, g) => a + num(g.pays) * num(g.max), 0);
 // A programme's condition in plain words, from the kind of its rule.
 function progCondition(p) {
   const r = p.rule || {}, list = (a) => (a || []).join(", ");
@@ -216,52 +225,39 @@ function progCondition(p) {
 }
 // The scheme in force that month, read-only: its programmes, the cap per person, the commission bands and the guardrail.
 function schemeBlock(d) {
-  const out = [el("h2", { class: "sec-title", text: tr("Motivation programmes") })];
-  if (!d.incentive) { out.push(el("p", { class: "notice", id: "in-noscheme", text: tr("No incentive scheme is on file for this month.") })); return out; }
-  const sc = d.incentive.scheme, rules = sc.rules || {}, progs = rules.programmes || [], ru = LANG === "ru";
-  const cell = (label, cls, text) => el("td", { class: cls, "data-label": tr(label), text });
-  out.push(el("p", { class: "small", id: "in-scheme", text: tr("Scheme") + ": " + sc.name + ", " + tr("in force from {m}", { m: monthName(sc.valid_from) }) + "." }));
-  if (progs.length) {
-    out.push(el("p", { class: "in-caps", id: "in-caps", text: tr("Every cap is per person. If two people each sell two watches, both are paid for two.") }),
-      el("div", { class: "table-wrap" }, el("table", { class: "tbl in-cards", id: "in-programmes" },
-        el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Programme") }), el("th", { scope: "col", class: "r", text: tr("Pays, so'm") }), el("th", { scope: "col", class: "r", text: tr("Cap per month") }), el("th", { scope: "col", text: tr("Condition") }))),
-        el("tbody", {}, progs.map((p) => el("tr", { "data-key": p.key }, el("th", { scope: "row", text: (ru && p.label_ru) || p.label || p.key }),
-          cell("Pays, so'm", "r", fmtUZS(p.pays)), cell("Cap per month", "r", fmtNum(p.max)), cell("Condition", "c-cond", progCondition(p))))))));
-    if (num(rules.person_cap) !== null) out.push(el("p", { id: "in-person-cap", text: tr("Most one person can earn on programmes in a month: {v}.", { v: fmtUZS(rules.person_cap) + " " + tr("so'm") }) }));
-  } else out.push(el("p", { class: "small", text: tr("This scheme has no programmes.") }));
-  const two = [];
-  const bands = (rules.bands || []).slice().sort((a, b) => num(a.from) - num(b.from));
-  if (bands.length) {
-    two.push(el("div", {}, el("h3", { class: "in-sub", text: tr("Commission bands") }), el("div", { class: "table-wrap" }, el("table", { class: "tbl in-rules", id: "in-bands" },
-      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Personal target reached") }), el("th", { scope: "col", class: "r", text: tr("Commission on own sales") }))),
-      el("tbody", {}, num(bands[0].from) > 0 ? el("tr", {}, el("td", { text: tr("below {p}", { p: fmtPct(bands[0].from, 0) }) }), el("td", { class: "r", text: fmtPct(0, 2) })) : null,
-        bands.map((b) => el("tr", {}, el("td", { text: tr("from {p}", { p: fmtPct(b.from, 0) }) }), el("td", { class: "r", text: fmtPct(b.rate, 2) }))))))));
-  }
+  if (!d.incentive) return [frame(tr("Motivation programmes"), null, el("p", { class: "note", id: "in-noscheme", text: tr("No incentive scheme is on file for this month.") }))];
+  const sc = d.incentive.scheme, rules = sc.rules || {}, progs = rules.programmes || [], ru = LANG === "ru", cap = num(rules.person_cap);
+  const named = el("span", { class: "aside" }, el("span", { id: "in-scheme", text: tr("Scheme") + ": " + sc.name + ", " + tr("in force from {m}", { m: incMonthFrom(sc.valid_from) }) + "." }), " " + tr("Read only."));
+  const out = [frame(tr("Motivation programmes"), named, progs.length ? [
+    el("p", { class: "note in-how", id: "in-caps", text: tr("Every cap is per person. If two people each sell two watches, both are paid for two.") }),
+    kitTable({ cls: "in-programmes", id: "in-programmes", caption: tr("Motivation programmes"), fold: 560, more: ":where(.v4) .tbl.in-programmes td.c-cond { grid-column: 1 / -1; }\n" + incTwo("in-programmes", true),
+      cols: [{ label: tr("Programme") }, { label: tr("Pays, so'm"), r: 1 }, { label: tr("Cap per month"), r: 1 }, { label: tr("Condition"), cls: "c-cond" }],
+      rows: progs.map((p) => ({ attrs: { "data-key": p.key }, cells: [(ru && p.label_ru) || p.label || p.key, fmtUZS(p.pays), fmtNum(p.max), progCondition(p)] })) }),
+    el("p", { class: "note", id: "in-person-cap" }, figures(tr("Most one person can earn on programmes in a month: {v}.", { v: fmtUZS(cap === null ? progMost(rules) : cap) + " " + tr("so'm")
+      + (cap === null ? " (" + progs.map((p) => fmtNum(p.max) + " × " + fmtUZS(p.pays)).join(" + ") + ")" : "") }))),
+  ] : el("p", { class: "note", text: tr("This scheme has no programmes.") }))];
+  const bands = (rules.bands || []).slice().sort((a, b) => num(a.from) - num(b.from)), from = (v) => tr("from {p}", { p: fmtPct(v, 0) }), two = [];
+  if (bands.length) two.push(frame(tr("Commission bands"), null, kitTable({ cls: "in-rules", id: "in-bands", caption: tr("Commission bands"),
+    cols: [{ label: tr("Personal target reached") }, { label: tr("Commission on own sales"), r: 1 }],
+    rows: (num(bands[0].from) > 0 ? [[tr("below {p}", { p: fmtPct(bands[0].from, 0) }), fmtPct(0, 2)]] : []).concat(bands.map((b) => [from(b.from), fmtPct(b.rate, 2)])) })));
   const guard = Array.isArray(rules.guardrail) ? rules.guardrail.slice().sort((a, b) => num(a.from) - num(b.from)) : [];
-  if (guard.length) {
-    two.push(el("div", {}, el("h3", { class: "in-sub", text: tr("Store guardrail") }), el("div", { class: "table-wrap" }, el("table", { class: "tbl in-rules", id: "in-guard" },
-      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Store target reached") }), el("th", { scope: "col", class: "r", text: tr("Commission is multiplied by") }))),
-      el("tbody", {}, guard.map((g) => el("tr", {}, el("td", { text: tr("from {p}", { p: fmtPct(g.from, 0) }) }), el("td", { class: "r", text: "×" + fmtNum(g.factor, 2) })))))),
-    el("p", { class: "small", text: tr("The guardrail changes commission only, never the programmes.") })));
-  }
-  if (two.length) out.push(el("div", { class: "in-two" }, two));
+  if (guard.length) two.push(frame(tr("Store guardrail"), null, [kitTable({ cls: "in-rules", id: "in-guard", caption: tr("Store guardrail"),
+    cols: [{ label: tr("Store target reached") }, { label: tr("Commission is multiplied by"), r: 1 }], rows: guard.map((g) => [from(g.from), "×" + fmtNum(g.factor, 2)]) }),
+    el("p", { class: "note", text: tr("The guardrail changes commission only, never the programmes.") })]));
+  if (two.length === 2) { const p = pair(two[0], two[1]); p.classList.add("in-two"); out.push(p); } else out.push(...two);
   return out;
 }
 // The split as text: a month saved with typed targets while it has not been changed, and the whole of it for a person
 // who can look but not change.
 function splitText(d) {
   const i = d.inputs, yes = (v) => (v !== false ? tr("Yes") : tr("No")), legacy = i.sellers.some((s) => s.share_derived);
-  if (!i.sellers.length) return [el("p", { class: "small", id: "in-sum", text: tr("Nobody has a target this month yet.") })];
+  if (!i.sellers.length) return [el("p", { class: "notice in-sum", id: "in-sum", text: tr("Nobody has a target this month yet.") })];
   const sum = i.sellers.reduce((a, s) => a + (num(s.share_pct) === null ? 0 : Math.round(num(s.share_pct) * 100)), 0);
   return [
-    legacy ? el("p", { class: "small", id: "in-legacy", text: tr("This month was saved with typed targets. The shares shown are worked out from them.") }) : null,
-    el("div", { class: "table-wrap" }, el("table", { class: "tbl in-cards in-split", id: "in-split" },
-      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Person") }), el("th", { scope: "col", class: "r", text: tr("Share") }), el("th", { scope: "col", class: "r", text: tr("Personal target, so'm") }),
-        el("th", { scope: "col", text: tr("Commission applies") }), el("th", { scope: "col", text: tr("Eligible for programmes") }))),
-      el("tbody", {}, i.sellers.map((s) => el("tr", {}, el("th", { scope: "row", text: s.name || s.seller }),
-        el("td", { class: "r", "data-label": tr("Share"), text: num(s.share_pct) === null ? "—" : sharePct(Math.round(num(s.share_pct) * 100)) }),
-        el("td", { class: "r", "data-label": tr("Personal target, so'm"), text: num(s.plan_uzs) === null ? "—" : fmtUZS(s.plan_uzs) }),
-        el("td", { "data-label": tr("Commission applies"), text: yes(s.commission) }), el("td", { "data-label": tr("Eligible for programmes"), text: yes(s.eligible) })))))),
+    legacy ? el("p", { class: "note in-how", id: "in-legacy", text: tr("This month was saved with typed targets. The shares shown are worked out from them.") }) : null,
+    kitTable({ cls: "in-split-text", id: "in-split", caption: tr("Target split"), fold: 620, more: incTwo("in-split-text", true),
+      cols: [{ label: tr("Person") }, { label: tr("Share"), r: 1 }, { label: tr("Personal target, so'm"), r: 1 }, { label: tr("Commission applies") }, { label: tr("Eligible for programmes") }],
+      rows: i.sellers.map((s) => [s.name || s.seller, num(s.share_pct) === null ? "—" : sharePct(Math.round(num(s.share_pct) * 100)), num(s.plan_uzs) === null ? "—" : fmtUZS(s.plan_uzs), yes(s.commission), yes(s.eligible)]) }),
     legacy ? null : sumLine({ rows: i.sellers, sum }),
   ];
 }
@@ -319,11 +315,28 @@ function fillSplit(from) {
   f.split.edit = true; f.split.hand = true;
   renderAll();
 }
+// "Copy last month": at once, without a question (nothing is saved until Save). Where it replaces a split, the kit's undo
+// bar gives back the people, the shares and the ticks as they stood.
+function copyLastMonth(prev) {
+  const f = S.form, sp = f.split, was = { ...sp }, rowsNow = () => JSON.stringify(JSON.parse(inputsKey(f))[1]), before = rowsNow();
+  const held = sp.edit ? sp.rows.some((r) => r.person_id || !blank(r.share)) : S.inDoc.doc.inputs.sellers.length > 0;
+  kitUndoClear();                                  // a row removed from the old split has no place in the new one
+  fillSplit(prev);
+  if (!held || rowsNow() === before) return;
+  kitUndo({ text: tr("The split was replaced by last month's."), lang: LANG, undo: () => {
+    if (S.form !== f || f.busy) throw new Error(tr("The month has changed since. Nothing was put back."));
+    Object.assign(sp, was);
+    renderAll();
+  } });
+}
 
 // The month Inputs opens on: the one the address names or the person chose in this tab; else the running month until its
 // target is saved, and from then on the month ahead. Which of the two it is stands in the running month's document.
 function inChoose(m) { S.inMonth = m; sstore(IN_MONTH_KEY, m); }
+// Inputs opened again: the month is asked for again. A save writes every figure of the form, so a form built on what was
+// read before would put the older figures back over what somebody else has saved meanwhile.
 function inDecide() {
+  if (S.inMonth && S.inDoc && !S.inDoc.busy && !docOld(S.inDoc)) S.inDoc = null;      // an old one goes by itself (docs.js freshen)
   if (S.inMonth || !S.span) return;
   const kept = sstore(IN_MONTH_KEY), now = thisMonth() < S.span.first ? S.span.last : thisMonth();
   if (monthIn(kept, S.span.first, inputsLast())) S.inMonth = kept;
@@ -336,110 +349,129 @@ function inDecide() {
 }
 
 function renderInputs(main) {
-  const sec = el("section", { class: "screen", id: "screen-inputs" }, pageTop({ title: S.inMonth ? tr("Inputs for {m}", { m: monthName(S.inMonth) }) : tr("Inputs"),
-    meta: S.inMonth ? [periodWords(S.inMonth), el("span", { id: "inputs-cur", text: tr("Inputs are always typed in so'm.") })] : null, tools: inMonthPicker() }));
+  const st = S.inMonth ? need("inDoc", S.inMonth) : null, i = st && st.doc ? st.doc.inputs : null;
+  const sec = el("section", { class: "screen", id: "screen-inputs" }, pageTop({ title: S.inMonth ? tr("Inputs for {m}", { m: incMonth(S.inMonth) }) : tr("Inputs"),
+    meta: S.inMonth ? [periodWords(S.inMonth), el("span", { id: "inputs-cur", text: tr("Inputs are always typed in so'm") }),
+      i ? el("span", { id: "inputs-saved", text: i.updated_by ? tr("Last saved by {who}, {when}", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Nothing typed in for this month yet") }) : null] : null,
+    tools: inMonthPicker() }));
   main.append(sec);
   if (!S.inMonth) { if (S.span) pending(sec, S.inDoc || {}, "Loading the month…"); else monthPending(sec); return; }
-  const st = need("inDoc", S.inMonth);
   if (pending(sec, st, "Loading the month…")) return;
   // Without the edit right the figures are plain text: no field, no Save, nothing to add or remove.
-  if (!S.canEdit) { sec.append(...readOnlyInputs(st.doc), rulesLink("in-rules")); return; }
+  if (!S.canEdit) { sec.append(el("div", { id: "inputs-values", class: "in-body" }, readOnlyInputs(st.doc)), rulesLink("in-rules")); return; }
   if (!S.form || S.form.month !== S.inMonth) { S.form = inputsForm(); S.form.orig = inputsKey(S.form); }
-  const f = S.form, d = st.doc, sp = f.split, people = inPeople(), prev = d.inputs.prev_sellers || [];
-  const rules = d.incentive ? d.incentive.scheme.rules : null;
-  const keep = (obj, key) => (e) => { obj[key] = e.target.type === "checkbox" ? e.target.checked : e.target.value; };
-  const input = (id, obj, key, attrs) => el("input", Object.assign({ type: "text", inputmode: "numeric", id, autocomplete: "off", value: obj[key], oninput: keep(obj, key) }, attrs || {}));
-  const field = (id, label, node, hint) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), node, hint ? el("span", { class: "small", text: tr(hint) }) : null);
+  const f = S.form, d = st.doc, sp = f.split, prev = d.inputs.prev_sellers || [], rules = d.incentive ? d.incentive.scheme.rules : null;
   // the personal targets as the shares give them now (a redraw starts from the shares, never from a half-typed target)
   const c = splitCalc(f);
   c.rows.forEach((x) => { x.r.target = x.target === null ? "" : fmtUZS(x.target); });
-  const why = splitBlock(f, c);
-  const used = (k) => new Set(sp.rows.filter((_, j) => j !== k).map((r) => r.person_id).filter(Boolean));
-  const tick = (r, key, cls, label) => el("td", { class: "c-tick", "data-label": tr(label) }, el("label", { class: "in-tickbox" }, el("input", { type: "checkbox", class: cls, "aria-label": tr(label), checked: r[key] ? true : null,
-    onchange: (e) => { r[key] = e.target.checked; refreshSplit(); } })));
-  const splitRows = () => el("div", { class: "table-wrap" }, el("table", { class: "tbl in-cards in-split", id: "in-split" },
-    el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Person") }), el("th", { scope: "col", text: tr("Share, %") }), el("th", { scope: "col", text: tr("Personal target, so'm") }),
-      el("th", { scope: "col", text: tr("Commission applies") }), el("th", { scope: "col", text: tr("Eligible for programmes") }), el("th", { scope: "col" }, el("span", { class: "sr-only", text: tr("Remove") })))),
-    el("tbody", {}, sp.rows.map((r, k) => { const taken = used(k);
-      const opts = people.filter((p) => !taken.has(p.person_id)).map((p) => ({ id: p.person_id, label: p.label }));
-      // a person saved in this row who has since left the list stays choosable here, under the saved name
-      if (r.person_id && !opts.some((o) => o.id === r.person_id)) opts.unshift({ id: r.person_id, label: r.name || "—" });
-      return el("tr", { "data-row": String(k) },
-        el("td", { class: "c-person", "data-label": tr("Person") }, el("select", { class: "in-p-person", "aria-label": tr("Person"), onchange: (e) => { r.person_id = e.target.value; r.name = personName(r); renderAll(); } },
-          el("option", { value: "", text: tr("Choose…") }), opts.map((o) => el("option", { value: o.id, selected: o.id === r.person_id ? true : null, text: o.label })))),
-        el("td", { class: "c-share", "data-label": tr("Share, %") }, el("input", { type: "text", inputmode: "decimal", class: "in-p-share", autocomplete: "off", maxlength: "7", "aria-label": tr("Share, %"), value: r.share,
-          oninput: (e) => { r.share = e.target.value; sp.hand = true; markInvalid(e.target, false); refreshSplit(); } })),
-        el("td", { class: "c-target", "data-label": tr("Personal target, so'm") }, el("input", { type: "text", inputmode: "numeric", class: "in-p-target", autocomplete: "off", "aria-label": tr("Personal target, so'm"), value: blank(r.typed) ? r.target : r.typed,
-          // a typed personal target sets the share (two decimals); leaving the box shows the target that share gives
-          oninput: (e) => { r.typed = e.target.value; const t = readAmount(e.target.value).value, store = readAmount(f.v.plan_uzs).value;
-            if (t !== null && store) { r.share = shareText(Math.round(t / store * 10000)); sp.hand = true; } else if (String(e.target.value).trim() === "") r.share = "";
-            refreshSplit(e.target); },
-          onblur: () => { r.typed = null; refreshSplit(); } })),
-        tick(r, "commission", "in-p-comm", "Commission applies"), tick(r, "eligible", "in-p-elig", "Eligible for programmes"),
-        el("td", { class: "r c-remove" }, el("button", { type: "button", class: "btn in-p-remove", "aria-label": tr("Remove") + (personName(r) ? ": " + personName(r) : ""), onclick: () => removeSplitRow(k), text: tr("Remove") }))); }))));
-  // no more rows than people; the reason is given only when everyone is really chosen (an empty row speaks for itself)
-  const full = people.length > 0 && sp.rows.length >= people.length, allIn = full && people.every((p) => sp.rows.some((r) => r.person_id === p.person_id));
-  const form = el("form", { id: "inputs-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); saveInputs(); } }, el("fieldset", { class: "whole", disabled: f.busy ? true : null },
-    el("p", { class: "small", id: "inputs-saved", text: d.inputs.updated_by ? tr("Last saved by {who}, {when}.", { who: d.inputs.updated_by, when: fmtDate(d.inputs.updated_at) + " " + fmtTime(d.inputs.updated_at) })
-      : tr("Nothing typed in for this month yet.") }),
-    el("div", { class: "in-grid" },
-      field("in-plan", "Store target, so'm", input("in-plan", f.v, "plan_uzs", { oninput: (e) => { f.v.plan_uzs = e.target.value; refreshSplit(); } })),
-      field("in-plan-tickets", "Planned tickets", input("in-plan-tickets", f.v, "plan_tickets"), "Planned tickets are needed for the bridge from plan."),
-      field("in-plan-large", "of which large tickets", input("in-plan-large", f.v, "plan_large_tickets")),
-      field("in-plan-large-uzs", "Planned value of large tickets, so'm", input("in-plan-large-uzs", f.v, "plan_large_uzs")),
-      field("in-visits", "Visits to the boutique", input("in-visits", f.v, "visits")),
-      field("in-appt", "of which by appointment", input("in-appt", f.v, "visits_appointment")),
-      field("in-fx", "USD rate for the month", input("in-fx", f.v, "fx", { inputmode: "decimal", placeholder: tr("empty = 12 000") })),
-      field("in-note", "Note", el("input", { type: "text", id: "in-note", maxlength: "500", autocomplete: "off", value: f.v.note, oninput: keep(f.v, "note") }))),
-    el("h2", { class: "sec-title", text: tr("Target split") }),
-    sp.edit ? [
-      el("p", { class: "small", id: "in-split-how", text: tr("The store target is shared out between people. Type a share or a personal target: the other one follows.") }),
-      people.length ? null : el("p", { class: "notice", id: "in-nobody", text: tr("Nobody can be given a target yet. A person needs the Sells tick in Access. Ask the administrator.") }),
-      sp.rows.length ? splitRows() : null,
-      sumLine(c),
-      sp.skipped.length ? el("p", { class: "small", id: "in-skipped", text: tr("Left out, not on the list of salespeople: {names}.", { names: sp.skipped.join(", ") }) }) : null,
-      el("p", { class: "in-actions" },
-        el("button", { type: "button", class: "btn", id: "in-add", disabled: !people.length || full ? true : null, onclick: addPerson, text: tr("Add a person") }),
-        prev.length ? el("button", { type: "button", class: "btn", id: "in-copy", onclick: () => fillSplit(prev), text: tr("Copy last month") }) : null,
-        allIn ? el("span", { class: "small", id: "in-full", text: tr("Everyone on the list is already in the split.") }) : null),
-      sp.rows.length ? el("p", { class: "small", text: tr("The personal target follows the share, to two decimals. The last person takes the rounding, so the targets add up to the store target.") }) : null,
-      splitPreview(formPeople(c), rules, c.store),
-    ] : [
-      splitText(d),
-      el("p", { class: "in-actions" },
-        el("button", { type: "button", class: "btn", id: "in-convert", onclick: () => fillSplit(d.inputs.sellers), text: tr("Change the split") }),
-        prev.length ? el("button", { type: "button", class: "btn", id: "in-copy", onclick: () => fillSplit(prev), text: tr("Copy last month") }) : null),
+  const why = splitBlock(f, c), button = (id, run, words, off) => el("button", { type: "button", class: "btn", id, disabled: off || null, onclick: run, text: tr(words) });
+  const copy = prev.length ? button("in-copy", () => copyLastMonth(prev), "Copy last month") : null;
+  // the div inside the fieldset is needed: Chrome empties frames (container queries) that stand straight in a fieldset when two of them change at once
+  const form = el("form", { id: "inputs-form", class: "in-body", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); saveInputs(); } }, el("fieldset", { class: "whole", disabled: f.busy ? true : null }, el("div", {},
+    monthFrame(f),
+    sp.edit ? [splitFrame(f, c, copy, button), splitPreview(formPeople(c), rules, c.store)] : [
+      frame(tr("Target split"), null, [splitText(d), el("p", { class: "in-actions" }, button("in-convert", () => fillSplit(d.inputs.sellers), "Change the split"), copy)]),
       splitPreview(savedPeople(d), rules, num(d.inputs.plan_uzs)),
     ],
     el("p", { class: "form-err", id: "in-err", role: "alert", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
-    el("p", { class: "in-save-row" }, el("button", { type: "submit", class: "btn primary", id: "in-save", disabled: f.busy || why ? true : null, text: f.busy ? tr("Saving…") : tr("Save") }),
+    el("div", { class: "in-save-row" },
+      el("button", { type: "submit", class: "btn primary", id: "in-save", disabled: f.busy || why ? true : null, text: f.busy ? tr("Saving…") : tr("Save") }),
       el("span", { class: "small", id: "in-save-why", hidden: why ? null : true, text: why ? tr(why) : "" }),
-      el("span", { class: "in-saved-note", id: "in-saved-note", role: "status" }, savedMonth === f.month ? savedFill() : null))),
+      el("span", { class: "in-saved-note", id: "in-saved-note", role: "status" }, savedMonth === f.month ? savedFill() : null),
+      el("span", { class: "small", id: "in-save-how", text: tr("Changed targets are listed before they are saved.") })))),
     schemeBlock(d));
   // the next edit takes the confirmation away
   form.addEventListener("input", () => showSaved(null));
   sec.append(form, rulesLink("in-rules"));          // rules.js: the way to "Whose sale it is"
+  noteGrow($("#in-note", form));
 }
+
+// The month's own figures, each under its name.
+const IN_FIGURES = [["in-plan", "plan_uzs", "Store target, so'm"], ["in-plan-tickets", "plan_tickets", "Planned tickets", "Planned tickets are needed for the bridge from plan."], ["in-plan-large", "plan_large_tickets", "of which large tickets"],
+  ["in-plan-large-uzs", "plan_large_uzs", "Planned value of large tickets, so'm"], ["in-visits", "visits", "Visits to the boutique"], ["in-appt", "visits_appointment", "of which by appointment"]];
+function monthFrame(f) {
+  const field = (id, label, node, hint) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), node, hint ? el("span", { class: "small", text: tr(hint) }) : null);
+  return frame(tr("The month"), null, el("div", { class: "in-grid" },
+    IN_FIGURES.map(([id, key, label, hint]) => field(id, label, figureBox({ id }, f.v[key], (v) => { f.v[key] = v; if (key === "plan_uzs") refreshSplit(); }), hint)),
+    field("in-fx", "USD rate for the month", el("input", { type: "text", inputmode: "decimal", id: "in-fx", class: "figure", autocomplete: "off", placeholder: tr("empty = 12 000"), value: f.v.fx, oninput: (e) => { f.v.fx = e.target.value; markInvalid(e.target, false); } })),
+    field("in-note", "Note", noteBox(f))));
+}
+// The note grows with its words, so a long one is never cut. It is one line of text: Enter saves, as in the other boxes.
+function noteBox(f) {
+  return el("textarea", { id: "in-note", rows: "1", maxlength: "500", autocomplete: "off", value: f.v.note,
+    onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!$("#in-save").disabled) saveInputs(); } },
+    oninput: (e) => { const n = e.target; if (/[\r\n]/.test(n.value)) n.value = n.value.replace(/\s*[\r\n]+\s*/g, " "); f.v.note = n.value; noteGrow(n); } });
+}
+function noteGrow(n) {
+  if (!n || CSS.supports("field-sizing", "content")) return;       // css/inputs.css does it where the browser can
+  n.style.height = "0"; n.style.height = n.scrollHeight + 2 + "px";
+}
+window.addEventListener("resize", () => noteGrow($("#in-note")));
+
+// The split being typed: a row per person, what the shares add up to, and what can be done with it.
+function splitFrame(f, c, copy, button) {
+  const sp = f.split, people = inPeople();
+  // no more rows than people; the reason is given only when everyone is really chosen (an empty row speaks for itself)
+  const full = people.length > 0 && sp.rows.length >= people.length, allIn = full && people.every((p) => sp.rows.some((r) => r.person_id === p.person_id));
+  return frame(tr("Target split"), null, [
+    el("p", { class: "note in-how", id: "in-split-how", text: tr("The store target is shared out between people. Type a share or a personal target: the other one follows.") }),
+    people.length ? null : el("p", { class: "notice", id: "in-nobody", text: tr("Nobody can be given a target yet. A person needs the Sells tick in Access. Ask the administrator.") }),
+    sp.rows.length ? splitRows(f, people) : null,
+    sumLine(c),
+    sp.skipped.length ? el("p", { class: "note", id: "in-skipped", text: tr("Left out, not on the list of salespeople: {names}.", { names: sp.skipped.join(", ") }) }) : null,
+    el("p", { class: "in-actions" }, button("in-add", addPerson, "Add a person", !people.length || full), copy,
+      allIn ? el("span", { class: "small", id: "in-full", text: tr("Everyone on the list is already in the split.") }) : null),
+    sp.rows.length ? el("p", { class: "note", text: tr("The personal target follows the share, to two decimals. The last person takes the rounding, so the targets add up to the store target.") }) : null]);
+}
+function splitRows(f, people) {
+  const sp = f.split, used = (k) => new Set(sp.rows.filter((_, j) => j !== k).map((r) => r.person_id).filter(Boolean));
+  const who = (r, k) => {
+    const taken = used(k), opts = people.filter((p) => !taken.has(p.person_id)).map((p) => ({ id: p.person_id, label: p.label }));
+    // a person saved in this row who has since left the list stays choosable here, under the saved name
+    if (r.person_id && !opts.some((o) => o.id === r.person_id)) opts.unshift({ id: r.person_id, label: r.name || "—" });
+    return el("select", { class: "in-p-person", "aria-label": tr("Person"), onchange: (e) => { r.person_id = e.target.value; r.name = personName(r); renderAll(); } },
+      el("option", { value: "", text: tr("Choose…") }), opts.map((o) => el("option", { value: o.id, selected: o.id === r.person_id ? true : null, text: o.label })));
+  };
+  const share = (r) => el("input", { type: "text", inputmode: "decimal", class: "figure in-p-share", autocomplete: "off", maxlength: "7", "aria-label": tr("Share, %"), value: r.share,
+    oninput: (e) => { r.share = e.target.value; sp.hand = true; markInvalid(e.target, false); refreshSplit(); } });
+  // a typed personal target sets the share (two decimals); leaving the box shows the target that share gives
+  const target = (r) => {
+    const n = figureBox({ class: "in-p-target", "aria-label": tr("Personal target, so'm") }, blank(r.typed) ? r.target : r.typed, (v) => {
+      r.typed = v;
+      const t = readAmount(v).value, store = readAmount(f.v.plan_uzs).value;
+      if (t !== null && store) { r.share = shareText(Math.round(t / store * 10000)); sp.hand = true; } else if (blank(v)) r.share = "";
+      refreshSplit(n);
+    }, () => { r.typed = null; refreshSplit(); });
+    return n;
+  };
+  const tick = (r, key, cls, label) => el("label", { class: "in-tickbox" }, el("input", { type: "checkbox", class: cls, "aria-label": tr(label), checked: r[key] ? true : null, onchange: (e) => { r[key] = e.target.checked; refreshSplit(); } }));
+  const t = kitTable({ cls: "in-split", id: "in-split", caption: tr("Target split"), fold: 800, more: IN_FOLD,
+    cols: [{ label: tr("Person") }, { label: tr("Share, %"), r: 1 }, { label: tr("Personal target, so'm"), r: 1 }, { label: tr("Commission applies") }, { label: tr("Eligible for programmes") }, { label: tr("Remove"), sr: true }],
+    rows: sp.rows.map((r, k) => ({ attrs: { "data-row": String(k) }, cells: [who(r, k), share(r), target(r), tick(r, "commission", "in-p-comm", "Commission applies"), tick(r, "eligible", "in-p-elig", "Eligible for programmes"),
+      { cls: "act act-r", kids: el("button", { type: "button", class: "btn in-p-remove", "aria-label": tr("Remove") + (personName(r) ? ": " + personName(r) : ""), onclick: () => removeSplitRow(k), text: tr("Remove") }) }] })) });
+  t.classList.add("fields");
+  t.querySelectorAll("tbody th").forEach((n) => n.setAttribute("data-label", tr("Person")));
+  return t;
+}
+// Folded: the person's list across the block under its label, then share and target, then the two ticks, side by side.
+// Where the block is wide (an iPad held upright) all of a person stands in two lines.
+const IN_FOLD = [[" tbody tr", "grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);"], [".fields input.in-p-target", "padding-left: 8px; padding-right: 8px;"],
+  [' tbody th[scope="row"]::before', "display: block; padding-bottom: 4px; color: #5B6478; content: attr(data-label); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase;"],
+  [" .in-tickbox", "justify-content: flex-start;"]].map(([q, css]) => ":where(.v4) .tbl.in-split" + q + " { " + css + " }").join("\n")
+  + "\n@container kit-frame (min-width: 600px) {\n" + [[" tbody tr", "grid-template-columns: repeat(3, minmax(0, 3fr)) minmax(0, 4fr);"], [' tbody th[scope="row"]', "grid-column: span 2;"],
+    [' tbody th[scope="row"]::before', "display: flex; align-items: flex-end; min-height: 2.6em;"], [" tbody td.act", "grid-column: span 2; align-self: end;"]].map(([q, css]) => ":where(.v4) .tbl.in-split" + q + " { " + css + " }").join("\n") + "\n}";
 
 // The month's inputs as values only, for a person who can look but not change. A refusal that arrived while the form was
 // open (the right taken away) stays in the same error place.
 function readOnlyInputs(d) {
-  const f = inputsForm(), i = d.inputs;
-  const shown = (v) => (blank(v) ? "—" : fmtUZS(num(v) === null ? 0 : num(v)));
-  const plain = (label, value) => el("div", { class: "field" }, el("span", { class: "lbl", text: tr(label) }), el("span", { class: "in-value", text: value }));
-  const count = (v) => (blank(v) ? "—" : String(v));
-  const err = S.form && S.form.month === S.inMonth ? S.form.err : null;
+  const f = inputsForm(), i = d.inputs, err = S.form && S.form.month === S.inMonth ? S.form.err : null;
+  const plain = (label, value) => el("div", { class: "field" }, el("span", { class: "lbl", text: tr(label) }), el("span", { class: "in-value", text: blank(value) ? "—" : value }));
   return [
-    el("p", { class: "small", id: "inputs-saved", text: i.updated_by ? tr("Last saved by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Nothing typed in for this month yet.") }),
-    el("div", { class: "in-grid", id: "inputs-values" },
-      plain("Store target, so'm", shown(f.v.plan_uzs)), plain("Planned tickets", count(f.v.plan_tickets)), plain("of which large tickets", count(f.v.plan_large_tickets)),
-      plain("Planned value of large tickets, so'm", shown(f.v.plan_large_uzs)), plain("Visits to the boutique", count(f.v.visits)), plain("of which by appointment", count(f.v.visits_appointment)),
-      plain("USD rate for the month", f.v.fx === "" ? "—" : f.v.fx), plain("Note", f.v.note || "—")),
-    el("h2", { class: "sec-title", text: tr("Target split") }),
-    ...splitText(d),
+    frame(tr("The month"), null, el("div", { class: "in-grid" }, IN_FIGURES.map(([, key, label]) => plain(label, f.v[key])), plain("USD rate for the month", f.v.fx), plain("Note", f.v.note))),
+    frame(tr("Target split"), null, splitText(d)),
     splitPreview(savedPeople(d), d.incentive ? d.incentive.scheme.rules : null, num(i.plan_uzs)),
     el("p", { class: "form-err", id: "in-err", role: "alert", hidden: err ? null : true, text: err ? tr(err) : "" }),
-    ...schemeBlock(d),
+    schemeBlock(d),
   ];
 }
 
@@ -478,7 +510,8 @@ function targetChanges(f, d, inputs) {
 async function saveInputs() {
   const f = S.form;
   if (!f || f.busy || S.locked || !S.canEdit) return;
-  const fail = (msg) => { f.err = msg; const e = $("#in-err"); e.textContent = tr(msg); e.hidden = false; };
+  // said by Save, and the first box at fault has the cursor
+  const fail = (msg) => { f.err = msg; const e = $("#in-err"), at = $('#inputs-form [aria-invalid="true"]'); e.textContent = tr(msg); e.hidden = false; if (at) at.focus(); };
   // The page went live before the service: the old service does not know the split and would send the database an empty
   // one. Ask once more who is answering (the deploy may have happened since the page was opened); if it is still the old
   // service, nothing is sent.
@@ -488,7 +521,7 @@ async function saveInputs() {
     if (S.oldService) { fail("The tool is being updated. Nothing was saved. Try again in a few minutes."); return; }
   }
   // every figure is read the same way as in the other tools: spaces, dots and commas group; letters or a minus are refused
-  let bad = false;
+  let bad = false, badRate = false;
   const amount = (sel, raw) => { const r = readAmount(raw); markInvalid(typeof sel === "string" ? $(sel) : sel, r.invalid); if (r.invalid) bad = true; return r.value; };
   const v = f.v;
   const inputs = {
@@ -496,11 +529,10 @@ async function saveInputs() {
     plan_large_uzs: amount("#in-plan-large-uzs", v.plan_large_uzs), visits: amount("#in-visits", v.visits), visits_appointment: amount("#in-appt", v.visits_appointment),
     note: v.note.trim() || null, fx: null,
   };
-  const fxText = String(v.fx).trim().replace(/\s/g, "").replace(",", ".");
-  if (fxText) {
-    const n = Number(fxText);
-    if (!/^\d+(\.\d{1,2})?$/.test(fxText) || !(n > 0)) { markInvalid($("#in-fx"), true); bad = true; } else { markInvalid($("#in-fx"), false); inputs.fx = n; }
-  } else markInvalid($("#in-fx"), false);
+  // so'm for one dollar: "12,1" would be twelve so'm
+  const fx = rateText(v.fx), rate = Number(fx);
+  if (fx) { if (/^\d+(\.\d{1,2})?$/.test(fx) && rate >= 1000 && rate <= 100000) inputs.fx = rate; else badRate = true; }
+  markInvalid($("#in-fx"), badRate);
   // the split is sent only when its rows are in the form: a month saved with typed targets keeps them until "Change the split"
   let noPerson = false;
   if (f.split.edit) {
@@ -516,18 +548,19 @@ async function saveInputs() {
       if (!x.r.person_id) noPerson = true;
     });
     inputs.sellers = c.rows.map((x) => ({ person_id: x.r.person_id, share_pct: x.s100 === null ? null : x.s100 / 100, commission: !!x.r.commission, eligible: !!x.r.eligible }));
-    if (!bad && !noPerson && c.rows.length) {
+    if (!bad && !badRate && !noPerson && c.rows.length) {
       if (!(inputs.plan_uzs > 0)) { markInvalid($("#in-plan"), true); fail("Set the store target before splitting it between people."); return; }
       if (c.sum !== 10000) { fail("Shares must add up to 100%."); return; }
     }
   }
   if (bad) { fail("Check the figures marked."); return; }
+  if (badRate) { fail("The rate is how many so'm one dollar costs: from 1 000 to 100 000."); return; }
   if (noPerson) { fail("Choose a person in every row."); return; }
   const month = f.month;
   // the store target and the split are money: the kit's confirm lists what changes before anything is sent
   const changes = targetChanges(f, S.inDoc.doc, inputs);
   if (changes.length) {
-    const yes = await kitConfirm({ title: tr("Save the targets for {m}?", { m: monthName(month) }), body: tr("The personal targets and the incentive estimate follow at once."),
+    const yes = await kitConfirm({ title: tr("Save the targets for {m}?", { m: incMonth(month) }), body: tr("The personal targets and the incentive estimate follow at once."),
       changes, ok: tr("Save"), lang: LANG });
     if (!yes || S.form !== f || f.busy || S.locked || !S.canEdit) return;
   }
@@ -538,5 +571,11 @@ async function saveInputs() {
     kitUndoClear();                                // a row removed before this save is gone for good: the bar's chance ends with the form
     showSaved(month);                              // the note is kept outside the form, which is rebuilt
     renderAll();
+  }, failed: (e) => {
+    renderAll();
+    const at = IN_REFUSED[e.raw] && $(IN_REFUSED[e.raw]);       // what the service refuses one figure for is marked like the rest
+    if (at) { markInvalid(at, true); at.focus(); }
   } });
 }
+const IN_REFUSED = { "Planned large tickets cannot be more than planned tickets.": "#in-plan-large", "The planned value of large tickets cannot be more than the plan.": "#in-plan-large-uzs",
+  "Appointments cannot be more than visits.": "#in-appt" };

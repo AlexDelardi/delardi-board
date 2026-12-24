@@ -1,8 +1,136 @@
 // The checks of the Inputs screen: the targets, the split, the service before and after. Run through qa/test.js: node qa/test.js inputs
 "use strict";
 const { path, mock, check, norm, setup, loaded, noHScroll, cells, callsOf, chooseLang, confirmInfo, confirmOk, confirmCancel, shot, figuresOnly } = require("./lib");
+const { fuller, cut } = require("./incentive");
 
 module.exports = async (run, browser) => {
+  // ---- the faults of the study (perf_look_gap.md F1; perf_behaviour.md P11, P12, P16, P23)
+  await run("inputs faults: the word null", async () => {
+    for (const opts of [{ pass: "viewer" }, {}]) for (const lang of ["en", "ru"]) {
+      const { ctx, page } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs/2031-10", ...opts });
+      await page.waitForSelector("#in-split"); await page.evaluate((l) => setLang(l), lang);
+      const txt = await page.textContent("#app");
+      check("null: not on Inputs, " + (opts.pass || "editor") + " " + lang, !/null|undefined|NaN/.test(txt), (txt.match(/.{20}(null|undefined|NaN).{20}/) || [])[0]);
+      await ctx.close();
+    }
+  });
+  await run("inputs faults: no figure is cut", async () => {
+    for (const [scale, pass] of [[1, "boss"], [10, "boss"], [10, "viewer"]]) {
+      const back = fuller({ scale }), { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/inputs/2031-10", keepMock: true, pass, wait: (p) => p.waitForSelector("#in-split") });
+      for (const lang of ["en", "ru"]) {
+        await page.evaluate((l) => setLang(l), lang);
+        const bad = [];
+        for (const w of [360, 375, 390, 412, 600, 640, 721, 768, 820, 860, 900, 940, 1000, 1024, 1180, 1280, 1440, 1850]) {
+          await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(30);
+          const c = [...await cut(page, "#screen-inputs table"), ...await page.$$eval("#screen-inputs :is(input.figure, #in-note)", (ns) => ns.filter((n) => n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1).map((n) => n.id + n.className + " " + n.value))];
+          if (c.length || !(await noHScroll(page))) bad.push(w + ": " + c.slice(0, 4).join(", "));
+        }
+        check("inputs " + lang + " (" + pass + "), sums times " + scale + ": every figure can be read from 360 to 1850 px, nothing slides sideways", bad.length === 0, bad.join(" | "));
+      }
+      check("inputs cut: no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close(); back();
+    }
+  });
+  await run("inputs faults: copy last month", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs/2031-11" });
+    await page.waitForSelector("#in-copy");
+    const [A, B, C] = mock.PEOPLE.map((p) => p.person_id), row = (k) => "#in-split tbody tr:nth-child(" + k + ") ";
+    const rows = () => page.$$eval("#in-split tbody tr", (rs) => rs.map((r) => [r.querySelector(".in-p-person").value, r.querySelector(".in-p-share").value, r.querySelector(".in-p-comm").checked, r.querySelector(".in-p-elig").checked].join()));
+    const bar = async () => { await page.waitForSelector(".kit-undo .kit-undo-btn"); await page.waitForFunction(() => document.querySelector(".kit-undo-text").textContent.trim() !== ""); return norm(await page.textContent(".kit-undo-text")); };
+    await page.click("#in-copy");
+    check("copy: nothing was typed: no undo bar", (await rows()).length === 2 && !(await page.$(".kit-undo")));
+    await page.fill("#in-plan", "100 000 000");
+    await page.selectOption(row(2) + ".in-p-person", C); await page.fill(row(1) + ".in-p-share", "61,5"); await page.fill(row(2) + ".in-p-share", "38.5"); await page.click(row(2) + ".in-p-elig");
+    const typed = await rows();
+    await page.click("#in-copy");
+    check("copy: over what was typed: last month is in, no question, and the bar says so", (await rows()).map((r) => r.split(",").slice(0, 2).join()).join("|") === A + ",75|" + B + ",25" && !(await page.$(".kit-confirm"))
+      && (await bar()) === "The split was replaced by last month's.", await bar());
+    await page.click(".kit-undo .kit-undo-btn"); await page.waitForFunction((c) => document.querySelectorAll("#in-split .in-p-person")[1].value === c, C);
+    check("copy: Undo brings back the people, the shares and the ticks as typed", JSON.stringify(await rows()) === JSON.stringify(typed) && (await page.inputValue("#in-plan")) === "100 000 000", JSON.stringify([typed, await rows()]));
+    await page.evaluate(() => { kitUndoClear(); setLang("ru"); });
+    await page.click("#in-copy");
+    check("copy RU: the bar is in Russian", (await bar()) === "Распределение заменено прошлым месяцем.", await bar());
+    // another month: the chance to undo is over and nothing of the old form comes back
+    await page.evaluate(() => { dropTyping(); setInMonth("2031-10"); }); await page.waitForFunction(() => S.inMonth === "2031-10" && !!document.querySelector("#in-split"));
+    const there = await rows();
+    if (await page.$(".kit-undo .kit-undo-btn")) { await page.click(".kit-undo .kit-undo-btn"); await page.waitForTimeout(80); }
+    check("copy: Undo never writes into another month", JSON.stringify(await rows()) === JSON.stringify(there) && await page.evaluate(() => !inputsDirty()), JSON.stringify(await rows()));
+    check("copy: nothing was sent, no script errors", callsOf("save_month").length === 0 && errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("inputs faults: the month is read again", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs/2031-10" });
+    await page.waitForSelector("#in-visits");
+    await page.click("#tab-month"); await page.waitForSelector("#kpi");
+    mock.inputs["2031-10"].visits = 99; mock.inputs["2031-10"].updated_by = "Zz Other";               // somebody else has saved meanwhile
+    await page.click("#tab-inputs"); await page.waitForSelector("#in-visits");
+    check("read again: another person's save is in the form when Inputs is opened again", (await page.inputValue("#in-visits")) === "99" && /Zz Other/.test(await page.textContent("#inputs-saved")), await page.inputValue("#in-visits"));
+    await page.fill("#in-note", "Zz mine"); await page.click("#in-save");
+    await page.waitForFunction(() => /Saved/.test(document.querySelector("#in-saved-note").textContent));
+    check("read again: saving something else does not write the older visits back", mock.inputs["2031-10"].visits === 99 && mock.inputs["2031-10"].note === "Zz mine");
+    // typed and not saved: an answer that comes late, or a redraw, takes nothing
+    await page.fill("#in-visits", "98"); await page.evaluate(() => renderAll());
+    check("read again: only when it is opened, never under the typing", (await page.inputValue("#in-visits")) === "98");
+    check("read again: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("inputs faults: the rate, and what is marked", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs/2031-10" });
+    await page.waitForSelector("#in-fx");
+    const err = async () => norm(await page.textContent("#in-err")), marked = (s) => page.getAttribute(s, "aria-invalid"), focus = () => page.evaluate(() => document.activeElement && document.activeElement.id);
+    for (const v of ["12,1", "12.1", "1", "999,99", "1000000"]) {
+      await page.fill("#in-fx", v); await page.click("#in-save");
+      check("rate: " + v + " so'm for a dollar cannot be true: marked, said, nothing sent", (await marked("#in-fx")) === "true" && callsOf("save_month").length === 0 && (await err()) === "The rate is how many so'm one dollar costs: from 1 000 to 100 000." && (await focus()) === "in-fx", v + " " + (await err()));
+    }
+    await page.evaluate(() => setLang("ru"));
+    check("rate RU: the sentence in Russian", (await err()) === "Курс: сколько сум стоит один доллар, от 1 000 до 100 000.", await err());
+    await page.evaluate(() => setLang("en"));
+    await page.fill("#in-visits", "five"); await page.fill("#in-fx", "x"); await page.click("#in-save");
+    check("marked: with several figures at fault the first one has the cursor", (await marked("#in-visits")) === "true" && (await marked("#in-fx")) === "true" && (await focus()) === "in-visits" && (await err()) === "Check the figures marked.", await focus());
+    await page.fill("#in-visits", "16");
+    check("marked: typing in a box takes its mark away", (await marked("#in-visits")) === null);
+    await page.fill("#in-fx", "12 650,5"); await page.click("#in-save");
+    await page.waitForFunction(() => /Saved/.test(document.querySelector("#in-saved-note").textContent));
+    check("rate: a true one goes through", callsOf("save_month").length === 1 && callsOf("save_month")[0].inputs.fx === 12650.5);
+    check("rate: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("inputs faults: money while it is typed", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs/2031-10" });
+    await page.waitForSelector("#in-plan");
+    const at = () => page.$eval("#in-plan", (n) => n.value.slice(0, n.selectionStart) + "|" + n.value.slice(n.selectionEnd)), put = (k) => page.$eval("#in-plan", (n, k) => { n.focus(); n.setSelectionRange(k, k); }, k);
+    const key = async (...ks) => { for (const k of ks) await page.keyboard.press(k); return at(); };
+    check("money: what is on file stands with its spaces, at the right", (await page.inputValue("#in-plan")) === "200 000 000" && (await page.$eval("#in-plan", (n) => getComputedStyle(n).textAlign)) === "right");
+    await page.fill("#in-plan", ""); await page.focus("#in-plan");
+    const seen = [];
+    for (const c of "1234567") seen.push(await key(c));
+    check("money: the spaces come while it is typed, the cursor stays at the end", seen.join(" ; ") === "1| ; 12| ; 123| ; 1 234| ; 12 345| ; 123 456| ; 1 234 567|", seen.join(" ; "));
+    await put(3); let a = await key("9");                            // 1 2|34 567
+    check("money: in the middle the cursor stays behind the digit typed", a === "12 9|34 567", a);
+    a = await key("Backspace"); check("money: Backspace takes that digit away again", a === "1 2|34 567", a);
+    await put(2); a = await key("Backspace"); check("money: Backspace behind a space takes the digit before it", a === "|234 567", a);
+    await put(3); a = await key("Delete"); check("money: Delete before a space takes the digit after it", a === "23 4|67", a);
+    await page.fill("#in-plan", "");
+    await page.keyboard.type("1000,50"); check("money: a comma is left as typed until the box is left", (await at()) === "1000,50|" || (await at()) === "1 000,50|", await at());
+    await page.keyboard.press("Tab"); check("money: then the box shows the figure that will be saved", (await page.inputValue("#in-plan")) === "1 000", await page.inputValue("#in-plan"));
+    await page.fill("#in-plan", "560.000.000"); await page.keyboard.press("Tab");
+    check("money: a pasted figure with dots is read as the same figure", (await page.inputValue("#in-plan")) === "560 000 000", await page.inputValue("#in-plan"));
+    await page.fill("#in-plan", "abc"); await page.keyboard.press("Tab");
+    check("money: letters stay to be seen and corrected", (await page.inputValue("#in-plan")) === "abc");
+    await page.fill("#in-plan", "200000000");
+    check("money: typed back to what is on file: nothing unsaved", await page.evaluate(() => !inputsDirty()));
+    await page.focus("#in-plan-large-uzs"); await page.keyboard.type("45600000");
+    check("money: the other money boxes do the same", (await page.inputValue("#in-plan-large-uzs")).endsWith("45 600 000") || (await page.inputValue("#in-plan-large-uzs")) === "45 600 000", await page.inputValue("#in-plan-large-uzs"));
+    // Chrome emptied every block above the preview on the first key (frames straight inside a fieldset)
+    const gone = () => page.$$eval("#inputs-form .frame", (ns) => ns.filter((n) => n.offsetHeight < 60 || [...n.querySelectorAll("table")].some((t) => !t.offsetHeight)).map((n) => n.textContent.slice(0, 30)));
+    check("money: every block still stands while figures are typed", (await page.$$("#inputs-form .frame")).length >= 5 && (await gone()).length === 0, (await gone()).join(" | "));
+    const T = "#in-split tbody tr:nth-child(1) .in-p-target";
+    await page.fill(T, ""); await page.focus(T); await page.keyboard.type("160000000");
+    check("money: a personal target too, and the share follows", (await page.inputValue(T)) === "160 000 000" && (await page.inputValue("#in-split tbody tr:nth-child(1) .in-p-share")) === "80", await page.inputValue(T));
+    check("money: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   // Remove a row of the split before Save: no question, and the kit's undo bar puts the row back where it was.
   await run("inputs: undo a removed row", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { hash: "#/inputs" });
@@ -92,7 +220,7 @@ module.exports = async (run, browser) => {
     await page.fill("#in-plan", "230 000 000"); await page.click("#in-save"); await confirmOk(page);   // a changed store target is confirmed
     await page.waitForFunction(() => document.querySelector("#in-saved-note") && document.querySelector("#in-saved-note").textContent.trim() === "✓ Saved." && S.doc.inputs !== undefined);
     await page.waitForTimeout(300);
-    check("inputs saved: a changed figure in the default month says Saved., also after the month was read again", (await note()).text === "✓ Saved." && (await page.inputValue("#in-plan")) === "230000000", await note());
+    check("inputs saved: a changed figure in the default month says Saved., also after the month was read again", (await note()).text === "✓ Saved." && (await page.inputValue("#in-plan")) === "230 000 000", await note());
     // the same month as the other screens
     await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#in-split tbody tr");
     await page.click("#in-save");
@@ -166,7 +294,7 @@ module.exports = async (run, browser) => {
     const loads = () => callsOf("month").length, loads0 = loads();
     const col = (cls, prop) => page.$$eval("#in-split " + cls, (ns, p) => ns.map((n) => String(n[p])), prop || "value");
     const [A, B, C] = mock.PEOPLE.map((p) => p.person_id);
-    check("inputs: the form opens with what is on file", (await val("#in-plan")) === "200000000" && (await val("#in-plan-tickets")) === "5" && (await val("#in-visits")) === "16" && (await val("#in-fx")) === ""
+    check("inputs: the form opens with what is on file", (await val("#in-plan")) === "200 000 000" && (await val("#in-plan-tickets")) === "5" && (await val("#in-visits")) === "16" && (await val("#in-fx")) === ""
       && (await val("#in-note")) === "first plan" && /Last saved by Demo Director/.test(await page.textContent("#inputs-saved")));
     check("inputs: the store target is one figure, labelled so", norm(await page.textContent('label[for="in-plan"] .lbl')) === "Store target, so'm");
     check("inputs: a row per person with share, personal target and the two ticks", (await page.$$("#in-split tbody tr")).length === 2
@@ -203,7 +331,7 @@ module.exports = async (run, browser) => {
     const c = callsOf("save_month").pop();
     check("inputs: the whole month is sent, the split as person, share and the two ticks", c.month === "2031-10" && c.inputs.plan_uzs === 250000000 && c.inputs.plan_tickets === 5 && c.inputs.fx === 12500.5 && c.inputs.note === "first plan"
       && JSON.stringify(c.inputs.sellers) === JSON.stringify([{ person_id: A, share_pct: 65, commission: true, eligible: true }, { person_id: B, share_pct: 25, commission: false, eligible: true }, { person_id: C, share_pct: 10, commission: true, eligible: true }]), JSON.stringify(c.inputs));
-    check("inputs: saved, and the form is rebuilt from the answer", (await val("#in-plan")) === "250000000" && (await val("#in-fx")) === "12500.5"
+    check("inputs: saved, and the form is rebuilt from the answer", (await val("#in-plan")) === "250 000 000" && (await val("#in-fx")) === "12500.5"
       && (await col(".in-p-target")).join("|") === "162 500 000|62 500 000|25 000 000" && loads() === loads0);
     check("inputs: the plan save kept what was paid", mock.inputs["2031-10"].sellers[0].paid_uzs === 1400000);
     // the other screens follow without another request
@@ -229,7 +357,7 @@ module.exports = async (run, browser) => {
     await page.fill("#in-split tbody tr:nth-child(1) .in-p-share", "75");
     await page.click("#in-save");
     const cfRu = await confirmInfo(page);
-    check("inputs RU: the confirm is in Russian and names the person who leaves", cfRu.title === "Сохранить планы за Октябрь 2031?" && cfRu.ok === "Сохранить"
+    check("inputs RU: the confirm is in Russian and names the person who leaves", cfRu.title === "Сохранить планы за октябрь 2031?" && cfRu.ok === "Сохранить"
       && cfRu.rows.join(" | ") === "Распределение: Zz Ann: 65% → 75% | Распределение: Zz Cee: 10% → убран из распределения", JSON.stringify(cfRu));
     await confirmOk(page);
     await page.waitForFunction(() => S.doc.inputs.sellers.length === 2 && !S.busy);
@@ -317,7 +445,7 @@ module.exports = async (run, browser) => {
     await page.fill(row(1) + ".in-p-share", "75");
     // the preview: sales needed and commission at 80 / 100 / 120% of the personal target, and the scheme's cost at plan
     const pv = () => cells(page, '.in-preview[data-person="Zz Ann"] tbody tr');
-    check("preview: sales needed and commission at 80, 100 and 120% for a person with commission", JSON.stringify(await pv()) === JSON.stringify([["80%", "120 000 000", "0"], ["100%", "150 000 000", "600 000"], ["120%", "180 000 000", "1 260 000"]]), JSON.stringify(await pv()));
+    check("preview: sales needed and commission at 80, 100 and 120% for a person with commission", JSON.stringify(await pv()) === JSON.stringify([["80%", "120 000 000", "0.00%", "0"], ["100%", "150 000 000", "0.40%", "600 000"], ["120%", "180 000 000", "0.70%", "1 260 000"]]), JSON.stringify(await pv()));
     check("preview: no table for a person without commission", (await page.$$(".in-preview")).length === 1);
     const cost = async () => norm(await page.textContent("#in-cost"));
     check("preview: the scheme's cost at plan: commission, the programmes ceiling, and the total as a share of the store target",

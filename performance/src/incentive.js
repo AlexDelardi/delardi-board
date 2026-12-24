@@ -30,7 +30,57 @@ Object.assign(RU, {
   "Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.": "Нет в распределении плана за этот месяц, поэтому количество и выплату ввести нельзя. Сначала добавьте сотрудника на экране «Вводные».",
   "That person is not in this month's target split. Add them on the Inputs screen first.": "Этого сотрудника нет в распределении плана за этот месяц. Сначала добавьте его на экране «Вводные».",
   "A count is a whole number up to 9999.": "Количество — целое число до 9999.",
+  "Sellers": "Продавцы", "No seller on the ticket": "Продавец в чеке не указан",
+  "Some tickets carry no seller: their sales are in the total and in nobody's commission. They can be corrected on the Month screen.":
+    "В некоторых чеках не указан продавец: их сумма входит в итог, но комиссию с неё никто не получает. Исправить это можно на экране «Месяц».",
+  "The total difference shows once everyone is paid.": "Общая разница появится, когда выплаты внесены всем.",
+  "before the cap {v}": "до ограничения {v}",
+  "Nobody has a sale or a target this month yet.": "В этом месяце пока ни у кого нет продаж и плана.",
 });
+
+/* ---------------------------------------------------- months inside a line
+   Russian writes a month with a small letter inside a sentence ("за октябрь 2031") and bends it after "с" ("с октября 2031"). */
+const incMonth = (m) => (LANG === "ru" ? monthName(m).toLowerCase() : monthName(m));
+const incMonthFrom = (m) => (LANG === "ru" ? monthName(m).toLowerCase().replace(/^\S+/, (w) => (w.endsWith("т") ? w + "а" : w.slice(0, -1) + "я")) : monthName(m));
+
+/* ------------------------------------------------------- a box for a figure
+   figureBox(attrs, value, put, left): a figure stands at the right with its thousands apart, on file and while it is typed; the
+   cursor stays behind the digit it was behind. Anything but digits and spaces stays as typed until the box is left; then
+   the box shows the figure as it will be read (readAmount), and what cannot be read stays to be corrected.
+   put(text): what is typed; left(): the box was left. Used for the inputs and for "Paid". */
+function figureBox(attrs, value, put, left) {
+  let was = value;
+  const n = el("input", Object.assign({ type: "text", inputmode: "numeric", autocomplete: "off", value }, attrs, { class: "figure" + (attrs.class ? " " + attrs.class : "") }));
+  n.addEventListener("input", (e) => {
+    if (!e.isComposing) figureSpaces(n, was, e.inputType);
+    was = n.value;
+    markInvalid(n, false);
+    put(n.value);
+  });
+  n.addEventListener("blur", () => {
+    const r = readAmount(n.value), t = r.value === null ? n.value : fmtUZS(r.value);
+    if (t !== n.value) { n.value = was = t; put(t); }
+    if (left) left();
+  });
+  return n;
+}
+function figureSpaces(n, was, how) {
+  const text = n.value, bare = (t) => t.replace(/\s/g, "");
+  if (!/^[\d\s]*$/.test(text)) return;
+  let d = bare(text), at = bare(text.slice(0, n.selectionStart)).length;
+  // only a space was deleted: the digit beyond it goes, or the key would do nothing
+  if (text.length < was.length && d === bare(was)) {
+    if (how === "deleteContentBackward" && at) { d = d.slice(0, at - 1) + d.slice(at); at--; }
+    if (how === "deleteContentForward") d = d.slice(0, at) + d.slice(at + 1);
+  }
+  const out = d.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  if (out === text) return;
+  n.value = out;
+  if (document.activeElement !== n) return;        // Safari would bring the focus along with the cursor
+  let k = 0;
+  for (let left = at; left > 0; k++) if (out[k] !== " ") left--;
+  n.setSelectionRange(k, k);
+}
 
 /* -------------------------------------------- counts and "Paid", per person
    S.pay holds what is typed for the month on screen: { month, rows: { seller: { counts: { key: text }, paid: text, busy, err } } }.
@@ -38,7 +88,7 @@ Object.assign(RU, {
 function payOf(s) {
   const counts = {};
   s.programmes.forEach((p) => { counts[p.key] = p.overridden ? String(p.count) : ""; });
-  return { counts, paid: num(s.paid) === null ? "" : String(Math.round(num(s.paid))), busy: false, err: null };
+  return { counts, paid: num(s.paid) === null ? "" : fmtUZS(s.paid), busy: false, err: null };
 }
 function payRow(s) {
   if (!S.pay || S.pay.month !== S.month) S.pay = { month: S.month, rows: {} };
@@ -96,74 +146,83 @@ async function savePayout(seller) {
     } });
 }
 
+// The store's sales that are in no seller's row: tickets with no seller on them.
+const incNobody = (inc) => Math.round(num(inc.store.net) - inc.sellers.reduce((a, s) => a + num(s.net), 0));
+// Who is owed something has been paid. (Someone with nothing to get, or outside the split, needs no "Paid".)
+const incAllPaid = (inc) => num(inc.total.paid) !== null && inc.sellers.every((s) => num(s.paid) !== null || !num(s.total));
+
+// One line per seller, the sales with no seller, the total.
+function incSellers(inc) {
+  const cap = num(inc.scheme.rules.person_cap), none = incNobody(inc), paid = incAllPaid(inc), rest = (cells) => cells.concat(Array(10 - cells.length).fill(""));
+  const line = (words) => el("p", { class: "note" }, figures(words));
+  const notes = [
+    line([num(inc.total.pct_of_sales) === null ? "" : tr("Cost of the scheme: {p} of retail sales.", { p: fmtPct(inc.total.pct_of_sales, 2) }),
+      cap === null ? "" : tr("Programmes are capped at {v} per person.", { v: fmtMoney(cap) }),
+      num(inc.total.paid) === null || paid ? "" : tr("The total difference shows once everyone is paid.")].filter(Boolean).join(" ")),
+    none ? line(tr("Some tickets carry no seller: their sales are in the total and in nobody's commission. They can be corrected on the Month screen.")) : null];
+  if (!inc.sellers.length && !none) return frame(tr("Sellers"), null, el("p", { class: "note", id: "inc-empty", text: tr("Nobody has a sale or a target this month yet.") }), "inc-all");
+  const t = kitTable({ cls: "inc-sellers", id: "inc-sellers", caption: tr("Sellers"), fold: 1080, more: INC_FOLD,
+    cols: ["Seller", "Sales", "Plan", "Attainment", "Rate", "Commission", "Programmes", "Total", "Paid", "Difference"].map((h, i) => ({ label: tr(h), r: i > 0 })),
+    rows: inc.sellers.map((s) => ({ attrs: { "data-seller": s.seller }, cells: [s.seller, fmtAmt(s.net), num(s.plan) === null ? tr("no plan") : fmtAmt(s.plan), fmtReached(s.net, s.plan, s.attainment),
+      s.commission_applies ? fmtPct(s.rate, 2) : tr("no commission"), fmtAmt(s.commission), fmtAmt(s.programmes_total), fmtAmt(s.total), fmtAmt(s.paid), num(s.paid) === null ? "—" : signed(num(s.paid) - num(s.total))] }))
+      .concat(none ? [{ attrs: { id: "inc-nobody" }, cells: rest([tr("No seller on the ticket"), fmtAmt(none)]) }] : []),
+    foot: { attrs: { id: "inc-total" }, cells: [tr("All sellers"), fmtAmt(inc.store.net), "", "", "", fmtAmt(inc.total.commission), fmtAmt(inc.total.programmes), fmtAmt(inc.total.total), fmtAmt(inc.total.paid),
+      paid ? signed(num(inc.total.paid) - num(inc.total.total)) : "—"] } });
+  return frame(tr("Sellers"), null, [t, notes], "inc-all");
+}
+// Folded on an iPad: nine figures in two lines of five, and the totals stand under their own columns. On a phone two
+// figures side by side, on the narrowest too.
+const incTwo = (cls, level) => "@container kit-frame (max-width: 440px) { :where(.v4) .tbl." + cls + " tr { grid-template-columns: repeat(2, minmax(0, 1fr));" + (level ? " align-items: end;" : "") + " } }";
+const INC_FOLD = "@container kit-frame (min-width: 640px) {\n:where(.v4) .tbl.inc-sellers tr { grid-template-columns: repeat(5, minmax(0, 1fr)); }\n:where(.v4) .tbl.inc-sellers tr:not(#inc-nobody) td:empty { display: flex; visibility: hidden; }\n}\n" + incTwo("inc-sellers");
+// One person: the programmes with what is counted, and "Paid". Counts and "Paid" are typed for a person in the month's split;
+// a person not eligible has nothing to count, but a count typed earlier keeps its box so it can be emptied (the split
+// refuses to drop a person with typed counts).
+function incPerson(s) {
+  const inSplit = s.in_split !== false, eligible = s.eligible !== false, edit = S.canEdit && inSplit, r = edit ? payRow(s) : null, ru = LANG === "ru";
+  if (!s.programmes.length && !edit) return null;
+  const off = r && r.busy ? true : null, kids = [];
+  if (!eligible) kids.push(el("p", { class: "notice inc-note inc-not-eligible", text: tr("Not eligible for programmes this month") }));
+  if (s.programmes.length) {
+    const counted = (p, name) => (edit && (eligible || p.overridden)
+      ? el("input", { type: "text", inputmode: "numeric", class: "inc-count", "data-key": p.key, maxlength: "4", autocomplete: "off", "aria-label": tr("Counted for {p}", { p: name }), placeholder: fmtNum(p.auto),
+        value: r.counts[p.key], disabled: off, oninput: (e) => { r.counts[p.key] = e.target.value; markInvalid(e.target, false); } })
+      : el("span", {}, fmtNum(p.count), p.overridden ? el("span", { class: "small", text: " (" + tr("typed in") + ")" }) : null));
+    const t = kitTable({ cls: "inc-prog", caption: s.seller + " · " + tr("Programmes"), fold: 540, more: ":where(.v4) .tbl.inc-prog tfoot td { grid-column: 1 / -1; }\n:where(.v4) .tbl.inc-prog .inc-count { margin-top: 4px; }\n" + incTwo("inc-prog"),
+      cols: ["Programme", "From tickets", "Counted", "Cap", "Pays", "Amount"].map((h, i) => ({ label: tr(h), r: i > 0 })),
+      rows: s.programmes.map((p) => { const name = (ru && p.label_ru) || p.label || p.key; return { attrs: { "data-key": p.key }, cells: [name, fmtNum(p.auto), counted(p, name), fmtNum(p.max), fmtAmt(p.pays), fmtAmt(p.amount)] }; }),
+      foot: [tr("Total"), "", "", "", "", [el("span", { text: fmtAmt(s.programmes_total) }), num(s.programmes_before_cap) > num(s.programmes_total) ? el("span", { class: "small inc-before", text: " " + tr("before the cap {v}", { v: fmtAmt(s.programmes_before_cap) }) }) : null]] });
+    // the total has the whole line: "before the cap" must not widen the column of amounts
+    const last = t.tFoot.rows[0]; while (last.cells.length > 2) last.cells[1].remove(); last.cells[1].colSpan = 5;
+    t.setAttribute("data-seller", s.seller);
+    if (!eligible) t.classList.add("inc-off");
+    kids.push(t);
+  }
+  if (edit) {
+    const id = "inc-paid-" + (s.person_id || encodeURIComponent(s.seller));      // the person's, not the place in the list: new figures may change the order
+    kids.push(el("form", { class: "inc-pay", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePayout(s.seller); } },
+      el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr("Paid, so'm") }), figureBox({ id, class: "inc-paid", disabled: off }, r.paid, (v) => { r.paid = v; })),
+      el("button", { type: "submit", class: "btn primary inc-save", disabled: off, "aria-label": tr("Save the payout") + ": " + s.seller, text: off ? tr("Saving…") : tr("Save the payout") })),
+    el("p", { class: "form-err inc-err", role: "alert", hidden: r.err ? null : true, text: r.err ? tr(r.err) : "" }));
+  } else if (S.canEdit) kids.push(el("p", { class: "note inc-outside", text: tr("Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.") }));
+  const box = frame(s.seller + " · " + tr("Programmes"), null, kids, "inc-person");
+  box.setAttribute("data-seller", s.seller);
+  return box;
+}
+
 function renderIncentive(main) {
   const sec = el("section", { class: "screen", id: "screen-incentive" }), st = S.month ? need("monthDoc", S.month) : null;
   main.append(sec);
-  sec.append(pageTop({ title: tr("Incentive estimate") + (S.month ? " · " + monthName(S.month) : ""), meta: S.month ? [periodWords(S.month), unitWords()] : null, tools: [monthPicker(), freshBox(st)] }), ...[freshErr(st)].filter(Boolean));
+  sec.append(pageTop({ title: tr("Incentive estimate") + (S.month ? " · " + incMonth(S.month) : ""), meta: S.month ? [periodWords(S.month), unitWords()] : null, tools: [monthPicker(), freshBox(st)] }), ...[freshErr(st)].filter(Boolean));
   if (monthPending(sec)) return;
   const inc = S.doc.incentive;
-  if (!inc) { sec.append(el("p", { class: "notice", id: "inc-none", text: tr("No incentive scheme is on file for this month.") })); return; }
-  const ru = LANG === "ru";
-  sec.append(el("p", { class: "small", id: "inc-scheme", text: tr("Scheme") + ": " + inc.scheme.name + ", " + tr("in force from {m}", { m: monthName(inc.scheme.valid_from) }) + ". "
+  if (!inc) { sec.append(emptyBox(tr("No incentive scheme is on file for this month."), null, null, "inc-none")); return; }
+  sec.append(el("p", { class: "note inc-scheme", id: "inc-scheme", text: tr("Scheme") + ": " + inc.scheme.name + ", " + tr("in force from {m}", { m: incMonthFrom(inc.scheme.valid_from) }) + ". "
     + tr("An estimate from the tickets. Check each programme count before paying.") }));
-  sec.append(facts([
-    fact("Store", fmtMoney(inc.store.net)), fact("Plan", num(inc.store.plan) !== null ? fmtMoney(inc.store.plan) : "—"),
-    fact("Attainment", fmtReached(inc.store.net, inc.store.plan, inc.store.attainment)), fact("Guardrail factor", "×" + fmtNum(inc.store.guardrail, 2))], "inc-store"));
-
-  /* one line per seller, then the detail of each */
-  const diff = (s) => (num(s.paid) === null ? "—" : signed(num(s.paid) - num(s.total)));
-  sec.append(el("div", { class: "table-wrap" }, el("table", { class: "tbl inc", id: "inc-sellers" },
-    el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Seller") }),
-      ["Sales", "Plan", "Attainment", "Rate", "Commission", "Programmes", "Total", "Paid", "Difference"].map((h) => el("th", { scope: "col", class: "r", text: tr(h) })))),
-    el("tbody", {}, inc.sellers.map((s) => el("tr", { "data-seller": s.seller },
-      el("th", { scope: "row", text: s.seller }), el("td", { class: "r", text: fmtAmt(s.net) }),
-      el("td", { class: "r", text: num(s.plan) === null ? tr("no plan") : fmtAmt(s.plan) }), el("td", { class: "r", text: fmtReached(s.net, s.plan, s.attainment) }),
-      el("td", { class: "r", text: s.commission_applies ? fmtPct(s.rate, 2) : tr("no commission") }), el("td", { class: "r", text: fmtAmt(s.commission) }),
-      el("td", { class: "r", text: fmtAmt(s.programmes_total) }), el("td", { class: "r", text: fmtAmt(s.total) }),
-      el("td", { class: "r", text: fmtAmt(s.paid) }), el("td", { class: "r", text: diff(s) })))),
-    el("tfoot", {}, el("tr", { id: "inc-total" }, el("th", { scope: "row", text: tr("All sellers") }), el("td", { class: "r", text: fmtAmt(inc.store.net) }),
-      el("td", {}), el("td", {}), el("td", {}), el("td", { class: "r", text: fmtAmt(inc.total.commission) }), el("td", { class: "r", text: fmtAmt(inc.total.programmes) }),
-      el("td", { class: "r", text: fmtAmt(inc.total.total) }), el("td", { class: "r", text: fmtAmt(inc.total.paid) }),
-      el("td", { class: "r", text: num(inc.total.paid) === null ? "—" : signed(num(inc.total.paid) - num(inc.total.total)) }))))),
-    el("p", { class: "small", text: tr("Cost of the scheme: {p} of retail sales.", { p: fmtPct(inc.total.pct_of_sales, 2) })
-      + (num(inc.scheme.rules.person_cap) !== null ? " " + tr("Programmes are capped at {v} per person.", { v: fmtMoney(inc.scheme.rules.person_cap) }) : "") }));
-
-  // each cell carries its column's name, so in portrait a seller's line can be shown as a list of named figures
-  const heads = [...sec.querySelectorAll("#inc-sellers thead th")].map((h) => h.textContent);
-  sec.querySelectorAll("#inc-sellers tbody tr, #inc-sellers tfoot tr").forEach((r) => [...r.children].forEach((c, k) => { if (k) c.setAttribute("data-label", heads[k]); }));
-
-  if (S.canEdit && inc.sellers.some((s) => s.in_split !== false && s.eligible !== false && s.programmes.length)) sec.append(el("p", { class: "small", id: "inc-how", text: tr("Leave a count empty to use the tickets.") }));
-  for (const s of inc.sellers) {
-    // counts and "Paid" are typed for a person in the month's split; a person not eligible has nothing to count,
-    // but a count typed earlier keeps its box so it can be emptied (the split refuses to drop a person with typed counts)
-    const inSplit = s.in_split !== false, eligible = s.eligible !== false, edit = S.canEdit && inSplit, r = edit ? payRow(s) : null;
-    if (!s.programmes.length && !edit) continue;
-    const box = el("div", { class: "inc-person", "data-seller": s.seller }, el("h2", { class: "sec-title", text: s.seller + " · " + tr("Programmes") }));
-    if (!eligible) box.append(el("p", { class: "notice inc-note inc-not-eligible", text: tr("Not eligible for programmes this month") }));
-    if (s.programmes.length) box.append(
-      el("div", { class: "table-wrap" }, el("table", { class: "tbl inc-prog" + (eligible ? "" : " inc-off"), "data-seller": s.seller },
-        el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Programme") }),
-          ["From tickets", "Counted", "Cap", "Pays", "Amount"].map((h) => el("th", { scope: "col", class: "r", text: tr(h) })))),
-        el("tbody", {}, s.programmes.map((p) => { const name = (ru && p.label_ru) || p.label || p.key;
-          return el("tr", { "data-key": p.key },
-            el("th", { scope: "row", text: name }), el("td", { class: "r", "data-label": tr("From tickets"), text: fmtNum(p.auto) }),
-            edit && (eligible || p.overridden)          // a count typed before the person was made not eligible can still be cleared
-              ? el("td", { class: "r", "data-label": tr("Counted") }, el("input", { type: "text", inputmode: "numeric", class: "inc-count", "data-key": p.key, maxlength: "4", autocomplete: "off",
-                "aria-label": tr("Counted for {p}", { p: name }), placeholder: fmtNum(p.auto), value: r.counts[p.key], disabled: r.busy ? true : null, oninput: (e) => { r.counts[p.key] = e.target.value; markInvalid(e.target, false); } }))
-              : el("td", { class: "r", "data-label": tr("Counted") }, el("span", {}, fmtNum(p.count), p.overridden ? el("span", { class: "small", text: " (" + tr("typed in") + ")" }) : null)),
-            el("td", { class: "r", "data-label": tr("Cap"), text: fmtNum(p.max) }), el("td", { class: "r", "data-label": tr("Pays"), text: fmtAmt(p.pays) }), el("td", { class: "r", "data-label": tr("Amount"), text: fmtAmt(p.amount) })); })),
-        el("tfoot", {}, el("tr", {}, el("th", { scope: "row", text: tr("Total") }), el("td", {}), el("td", {}), el("td", {}), el("td", {}),
-          el("td", { class: "r", text: fmtAmt(s.programmes_total) + (num(s.programmes_before_cap) > num(s.programmes_total) ? " (" + fmtAmt(s.programmes_before_cap) + ")" : "") }))))));
-    if (edit) {
-      const id = "inc-paid-" + inc.sellers.indexOf(s);
-      box.append(el("form", { class: "inc-pay", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePayout(s.seller); } },
-        el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr("Paid, so'm") }),
-          el("input", { type: "text", inputmode: "numeric", id, class: "inc-paid", autocomplete: "off", value: r.paid, disabled: r.busy ? true : null, oninput: (e) => { r.paid = e.target.value; markInvalid(e.target, false); } })),
-        el("button", { type: "submit", class: "btn primary inc-save", disabled: r.busy ? true : null, "aria-label": tr("Save the payout") + ": " + s.seller, text: r.busy ? tr("Saving…") : tr("Save the payout") })),
-        el("p", { class: "form-err inc-err", role: "alert", hidden: r.err ? null : true, text: r.err ? tr(r.err) : "" }));
-    } else if (S.canEdit && !inSplit) {
-      box.append(el("p", { class: "small inc-outside", text: tr("Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.") }));
-    }
-    sec.append(box);
-  }
+  const store = headCards([headCard("inc-net", "Store", fmtMoney(inc.store.net)), headCard("inc-plan", "Plan", num(inc.store.plan) === null ? "—" : fmtMoney(inc.store.plan)),
+    headCard("inc-att", "Attainment", fmtReached(inc.store.net, inc.store.plan, inc.store.attainment)), headCard("inc-guard", "Guardrail factor", "×" + fmtNum(inc.store.guardrail, 2))]);
+  store.id = "inc-store"; store.classList.add("inc-heads");
+  sec.append(store, incSellers(inc));
+  if (S.canEdit && inc.sellers.some((s) => s.in_split !== false && s.eligible !== false && s.programmes.length)) sec.append(el("p", { class: "note", id: "inc-how", text: tr("Leave a count empty to use the tickets.") }));
+  const people = inc.sellers.map(incPerson).filter(Boolean);
+  if (people.length) sec.append(el("div", { class: "inc-people" }, people));
 }
