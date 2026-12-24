@@ -89,7 +89,7 @@ function correctTicket(t) {
   const st = { busy: false, saving: false, err: null };                      // saving.js saveRun
   const boxes = () => { [basis, seller, client, note, save].forEach((n) => { n.disabled = st.busy; }); save.textContent = tr(st.busy ? "Saving…" : "Save");
     err.textContent = st.err ? tr(st.err) : ""; err.hidden = !st.err;
-    goes.hidden = !(t.marked && nothing()); goes.textContent = goes.hidden ? "" : tr("Save counts this ticket by the rules again. The reason goes with the correction."); };
+    goes.hidden = !(t.marked && nothing() && !missing()); goes.textContent = goes.hidden ? "" : tr("Save counts this ticket by the rules again. The reason goes with the correction."); };
   const nothing = () => !basis.value && !seller.value && !client.value.trim();
   // a reason is kept with a correction only: with nothing chosen on a ticket never corrected there is nothing to save, and on a
   // corrected one a reason typed just now would be lost

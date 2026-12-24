@@ -581,7 +581,7 @@ function mgrFormEl(st) {
       MGR_RULES.map(([v, t]) => el("option", { value: v, selected: l.kind === v ? true : null, text: tr(t) })));
     const grid = (...kids) => el("div", { class: "mgr-grid" }, kids);
     const parts = [grid(
-      el("label", { class: "field bare", for: p + "kind" }, el("span", { class: "lbl", text: tr("Rule") }), kind),
+      el("label", { class: "field bare mgr-kind", for: p + "kind" }, el("span", { class: "lbl", text: tr("Rule") }), kind),
       box(p + "weight", "Weight, % of the bonus", l, "weight", pct, null, "bare", weightTyped),
       box(p + "label", manual ? "Name of the KPI" : "Name", l, "label", { maxlength: "80", placeholder: manual ? null : tr(MGR_RULE[l.kind]) }, manual ? null : "Optional."),
       box(p + "label-ru", "Name in Russian", l, "label_ru", { maxlength: "80" }, "Optional."))];
@@ -673,7 +673,7 @@ function mgrCardEl(c, st) {
     if (l.kind === "store_target") {
       actual = l.result === "no_target" ? two(fmtUZS(l.actual) + " " + tr("so'm")) : two(tr("{p} of plan", { p: fmtReached(l.actual, l.target, l.attainment) }), tr("{a} of {b}", { a: fmtUZS(l.actual), b: fmtUZS(l.target) + " " + tr("so'm") }));
       target = ((l.config || {}).steps || []).map((b) => el("span", { class: "mgr-bandline num", text: tr("from {p}: pays {q}", { p: mgrPct(b.from_pct), q: mgrPct(b.pays_pct) }) }));
-      result = l.result === "step" ? tr("Reached {p}: pays {q}", { p: mgrPct(l.step && l.step.from_pct), q: mgrPct(l.step && l.step.pays_pct) })
+      result = l.result === "step" ? tr("Reached {p}: pays {q}", { p: mgrPct(l.step && l.step.from_pct), q: mgrPct(l.step && l.step.pays_pct) }).replace(/ (?=\d)/g, "\u00a0")      // two lines at most: a figure stays with its word
         : l.result === "not" ? tr("Under the first bracket") : tr("No store target set");
     } else if (l.kind === "discount") {
       actual = two(num(l.actual) === null ? "—" : fmtNum(l.actual, 2) + "%");

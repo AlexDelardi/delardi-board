@@ -420,6 +420,32 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // P7: what is long has room: a note grows, the Russian name of a rule is read whole, a result stands on two lines at most
+  await run("managers: room for long words", async () => {
+    const { ctx, page, errors } = await openAt();
+    const note = "Zz long words of a note ".repeat(14).trim(), whole = () => page.$eval("#mgr-f-note", (n) => n.scrollHeight <= n.clientHeight + 1 && n.scrollWidth <= n.clientWidth + 1 && n.clientHeight > 60);
+    await page.click("#mgr-edit-31"); await page.fill("#mgr-f-note", note + "\nand a second line");
+    check("note: a long one is read whole, in one line of text", (await whole()) && (await page.inputValue("#mgr-f-note")) === note + " and a second line", await page.inputValue("#mgr-f-note"));
+    await page.setViewportSize({ width: 360, height: 740 }); await page.waitForTimeout(60); check("note: on a phone too", await whole());
+    await page.focus("#mgr-f-note"); await page.keyboard.press("Enter"); await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" });
+    check("note: Enter saves, as in the other boxes", callsOf("save_manager_card").pop().card.note === note + " and a second line");
+    await page.evaluate(() => setLang("ru"));
+    const cut = [], tall = [];
+    for (const w of [360, 390, 480, 540, 600, 768, 1024, 1100, 1200, 1280, 1440]) {
+      await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(40);
+      tall.push(...await page.$$eval(".mgr-lines .tag", (ns, w) => ns.map((n) => { const c = getComputedStyle(n), lines = Math.round((n.getBoundingClientRect().height - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom) - 2 * parseFloat(c.borderTopWidth)) / parseFloat(c.lineHeight)); return lines > 2 ? w + ": " + n.textContent + " " + lines : null; }).filter(Boolean), w));
+      await page.click("#mgr-edit-31"); await page.waitForSelector("#mgr-l0-kind");
+      // every choice of the list, as it would stand in the closed box
+      cut.push(...await page.$$eval('#mgr-form select[id$="-kind"]', (ns, w) => ns.flatMap((n) => { const c = getComputedStyle(n), room = n.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) - 20, pen = document.createElement("canvas").getContext("2d"); pen.font = c.font; pen.letterSpacing = c.letterSpacing;
+        return [...n.options].filter((o) => pen.measureText(o.textContent).width > room).map((o) => w + ": " + o.textContent + " " + Math.round(pen.measureText(o.textContent).width) + " in " + Math.round(room)); }), w));
+      await page.click("#mgr-cancel");
+    }
+    check("RU: the name of every rule is read whole in its box, 360 to 1440", cut.length === 0, [...new Set(cut)].join(" | "));
+    check("RU: a result stands on two lines at most, 360 to 1440", tall.length === 0, tall.join(" | "));
+    check("room for long words: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   // P11: what a button takes away can be brought back
   await run("managers: undo in the form", async () => {
     const { ctx, page, errors } = await openAt();

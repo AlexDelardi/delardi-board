@@ -197,7 +197,7 @@ module.exports = async (run, browser) => {
     await page.selectOption("#tk-basis", "");
     check("a corrected ticket, all choices taken away: it says what Save will do", (await text(page, "#tk-back")) === "Save counts this ticket by the rules again. The reason goes with the correction.", await text(page, "#tk-back"));
     await page.fill("#tk-note", "Zz new reason"); await page.click("#tk-save"); await drawn(page);
-    check("and a new reason typed: not saved, and why", callsOf("mark_ticket").length === 0 && (await text(page, "#tk-err")) === "A reason is kept only with a correction. Choose what to correct, or empty the reason: Save then counts the ticket by the rules again." && (await page.inputValue("#tk-note")) === "Zz new reason" && mock.marks[id].note === "Zz old reason", await text(page, "#tk-err"));
+    check("and a new reason typed: not saved, and why", callsOf("mark_ticket").length === 0 && (await text(page, "#tk-err")) === "A reason is kept only with a correction. Choose what to correct, or empty the reason: Save then counts the ticket by the rules again." && (await page.inputValue("#tk-note")) === "Zz new reason" && mock.marks[id].note === "Zz old reason" && !(await page.isVisible("#tk-back")), await text(page, "#tk-err"));
     await page.fill("#tk-note", ""); check("the reason emptied: the sentence goes", !(await page.isVisible("#tk-err")));
     await page.click("#tk-save"); await page.waitForSelector("#tk-dialog", { state: "detached" }); check("and Save counts it by the rules again", !mock.marks[id] && /by the rules again/.test(await toastOn(page)));
     ok("a reason with no correction"); await ctx.close();
