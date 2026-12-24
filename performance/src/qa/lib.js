@@ -24,12 +24,17 @@ function recordGates(html) {
   if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
   return out;
 }
+// opts: pass (whose session), hash, query, now (the browser's date), wait (what is waited for), login: false, keepMock,
+//   net[action]: how the next call goes: "abort" (never reaches the service), "lost" (done, but the answer is lost), "500", "401",
+//     a number (ms late), { ms, then: "abort" or "500" }; an array is used up one call after the other. It is given back as
+//     net, so a test can change it on the way;
+//   patch[action]: (data, body) => data, an answer of the stand-in changed.
 async function setup(browser, viewport, opts = {}) {
   if (!opts.keepMock) mock.reset();
   const ctx = await browser.newContext({ viewport, locale: "en-GB", acceptDownloads: false });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
-  const errors = [], foreign = [];
+  const errors = [], foreign = [], net = Object.assign({}, opts.net);
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
   // The single sign-in (ui/hub.js) is off here: the page starts from a session seeded in the tab (login below), and every
@@ -41,9 +46,17 @@ async function setup(browser, viewport, opts = {}) {
     if (u.startsWith(PAGE_URL)) return r.fulfill({ status: 200, contentType: "text/html", body: html });
     if (u === API) {
       const body = JSON.parse(r.request().postData() || "{}");
+      const answer = (status, data) => r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) }).catch(() => { /* the page is gone */ });
+      let how = net[body.action];
+      if (Array.isArray(how)) how = how.shift();                       // one call after the other
+      if (how === "abort") return r.abort();
+      if (typeof how === "string" && how !== "lost") return answer(Number(how), { error: how === "401" ? "Your session has expired. Enter your passcode again." : "Something went wrong on the server." });
       const [status, data] = mock.handle(body);
-      if (mock.delay[body.action]) await new Promise((res) => setTimeout(res, mock.delay[body.action]));
-      return r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
+      const ms = (typeof how === "number" ? how : how && how.ms) || mock.delay[body.action];
+      if (ms) await new Promise((res) => setTimeout(res, ms));
+      if (how === "lost" || (how && how.then === "abort")) return r.abort();
+      if (how && how.then) return answer(Number(how.then), { error: "Something went wrong on the server." });
+      return answer(status, status === 200 && opts.patch && opts.patch[body.action] ? opts.patch[body.action](JSON.parse(JSON.stringify(data)), body) : data);
     }
     foreign.push(u);
     return r.fulfill({ status: 404, body: "" });
@@ -54,7 +67,7 @@ async function setup(browser, viewport, opts = {}) {
   if (opts.now) await page.clock.setFixedTime(new Date(opts.now));
   await page.goto(PAGE_URL + (opts.query === undefined ? "?season=off" : opts.query) + (opts.hash || ""));
   if (opts.login !== false) await (opts.wait || loaded)(page);
-  return { ctx, page, errors, foreign };
+  return { ctx, page, errors, foreign, net };
 }
 // A session for this passcode's person, as the home page would have handed it over: put in the tab once, so a reload
 // after a lock does not bring it back.
@@ -108,6 +121,15 @@ async function shot(page, name, full) {
   await page.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: !!full });
 }
 
+// so'm or dollars, chosen where the switch stands (from 600 px in the bar, on a phone in the menu)
+async function setCurrency(page, c) {
+  const bar = await page.isVisible(`header.kit-head [data-cur=${c}]`);
+  if (!bar) await openMenu(page);
+  await page.click(bar ? `header.kit-head [data-cur=${c}]` : `#kit-menu [data-cur=${c}]`);
+  if (!bar) await closeMenu(page);
+}
+const focusOn = (page) => page.evaluate(() => { const a = document.activeElement; return !a || a === document.body ? "nothing" : a.id ? "#" + a.id : a.getAttribute("class") ? "." + a.getAttribute("class").split(" ")[0] : a.tagName; });
+const asks = (page) => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
 // My performance has drawn its person; the tabs with a star at the open one
 const myLoaded = (page) => page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.my && S.my.doc && !S.my.busy && document.querySelector("#my-screen #my-name"));
 const tabsOf = (page) => page.$$eval(".kit-tabs .kit-tab", (ts) => ts.map((t) => t.textContent + (t.getAttribute("aria-current") === "page" ? "*" : "")).join());
@@ -118,5 +140,5 @@ module.exports = {
   fs, path, mock, HTML_FILE, PAGE_URL, API, SHOTS, results, check, BUILT, norm, recordGates, setup, SESSION_KEY,
   sessionFor, login, gates, handedOver, loaded, noHScroll, cells, callsOf, barParts, barTitle, openMenu, closeMenu,
   chooseLang, confirmInfo, confirmOk, confirmCancel, shot,
-  myLoaded, tabsOf, myText, counts,
+  setCurrency, focusOn, asks, myLoaded, tabsOf, myText, counts,
 };
