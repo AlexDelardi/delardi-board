@@ -122,6 +122,9 @@ const SPREAD = [["in_stock", 30], ["reserved", 5], ["booked_out", 4], ["in_trans
 const LONG_NAME = "Grand Heritage Perpetual Calendar Skeleton Tourbillon Pieces";   // 60 characters
 
 let changes;   // piece_id -> [ { at, field, old_value, new_value, source, actor } ], newest first
+// "Same design?" (stk_design_list): open questions and the last answers; none until a test puts them there. designSay: what
+// the folding rule says of a reference in an upload, by reference: { result, with, reasons }, or "failed" for the whole file.
+let same = { open: [], lately: [] }, designSay = {}, sameLog = 0;
 let pieces, events, reviews, sessions, calls, nextReview, diffs;
 let tPieces, tEvents;   // training (stk_train_*)
 const TRAIN_STORES = [{ code: "TRN-A", name: "Training store A" }, { code: "TRN-B", name: "Training store B" }];
@@ -183,6 +186,7 @@ function freshPieces() {
 }
 
 function reset() {
+  same = { open: [], lately: [] }; designSay = {}; sameLog = 0;
   for (const [k, r] of Object.entries(JSON.parse(DEFAULT_RIGHTS))) PASSCODES[k].rights = r;
   pieces = freshPieces();
   events = {};
@@ -705,6 +709,13 @@ function handle(body) {
         if (r.status === "update" && r.arrives) Object.assign(pieces.find((q) => q.piece_id === r.piece_id), { state: "in_stock" });
       }
       if (apply) for (const r of out) { if (r.status === "order") orderMarks.set(r._key, r._mark); if (r.status === "order_off") orderMarks.set(r._key, "off"); }
+      if (designSay === "failed") sum.design_failed = true;
+      else for (const r of out) if (["create", "order"].includes(r.status) && designSay[r.article]) r.design = designSay[r.article];
+      const count = (res) => new Set(out.filter((r) => r.design && r.design.result === res).map((r) => r.article)).size;
+      if (count("joins")) sum.joins = count("joins");
+      if (count("check")) sum.to_check = count("check");
+      if (apply) for (const r of out) if (r.design && r.design.result === "check" && !same.open.some((q) => q.model_id === r.article)) same.open.push({ model_id: r.article, article: r.article, brand: r.brand, model_name: null,
+        retail_category: "ring", thumb: null, in_stock: true, price_uzs: r.price_uzs, colours: [], reasons: r.design.reasons, cards: [Object.assign({ brand: r.brand, thumb: null, price_uzs: 1000000, colours: ["WG"], count: 1 }, r.design.with[0])] });
       for (const r of out) { delete r._twin; delete r._key; delete r._mark; }
       if (apply) for (const r of out) { if (r.status === "update") imported.add(r.piece_id); if (r.status === "pending") waitingRows.set(r.serial.toUpperCase(), Object.assign({}, r, { file_name: str(body.file_name, 200) || "upload.xlsx", actor: s.name, created_at: new Date().toISOString() })); }
       // keys present only when above 0, as stk_import sends them
@@ -766,6 +777,31 @@ function handle(body) {
         .map((r) => { const p = pieces.find((x) => x.piece_id === r.piece_id);
           return { review_id: r.review_id, kind: r.kind, raised_at: r.raised_at, note: r.note,
             piece: { piece_id: p.piece_id, serial: p.serial, brand: p.brand, article: p.article, model_name: p.model_name, state: p.state } }; })];
+    }
+    if (action === "designs" || action === "design_decide") {
+      const s = session(body.token, "manage");
+      if (action === "design_decide") {
+        const model = str(body.model_id, 120), other = str(body.with, 120), log = body.log_id ?? null;
+        if (!model) fail(400, "Say which design.");
+        if (!["join", "apart", "undo"].includes(body.answer)) fail(400, "Choose an answer.");
+        if (body.answer === "join" && !other) fail(400, "Choose the design it belongs to.");
+        if (body.answer === "undo" ? !(Number.isSafeInteger(log) && log > 0) : log !== null) fail(400, "Say which answer to undo.");
+        if (body.answer === "undo") {
+          const l = same.lately.find((x) => x.log_id === log && x.model_id === model);
+          if (!l) fail(409, "That answer was changed meanwhile.");
+          if (!l.can_undo) fail(409, "A later answer depends on this one. Undo that first.");
+          same.lately = same.lately.filter((x) => x !== l);
+          if (l._q) same.open.push(l._q);
+        } else {
+          const q = same.open.find((x) => x.model_id === model);
+          if (!q) fail(409, "This question is closed already.");
+          const c = q.cards.find((x) => x.model_id === other);
+          if (body.answer === "join" && !c) fail(409, "This question has changed. Look at it again.");
+          same.open = same.open.filter((x) => x !== q);
+          same.lately.unshift({ log_id: 900 + ++sameLog, model_id: model, article: q.article, brand: q.brand, answer: body.answer, actor: s.name, at: new Date().toISOString(), with_article: (c || q.cards[0]).article, can_undo: true, _q: q });
+        }
+      }
+      return [200, { open: same.open, lately: same.lately.map(({ _q, ...l }) => l), photo_base: PHOTO_BASE }];
     }
     if (action === "export") {
       session(body.token, "view");
@@ -955,6 +991,15 @@ function handle(body) {
   }
 }
 
+function sameSeed() {
+  const d = (model_id, colours, price, more) => Object.assign({ model_id, article: model_id, brand: "Zz Atelier", model_name: "Zz Duna ring", retail_category: "ring", thumb: `ZZ/${model_id}/m-1-400.webp`, in_stock: true, price_uzs: price, colours }, more);
+  return { open: [
+    Object.assign(d("ZZ-AT-0201-R", ["PG"], 64000000), { reasons: ["price_gap"], cards: [d("ZZ-AT-0201-B", ["WG"], 41000000, { count: 3 })] }),
+    Object.assign(d("ZZ-AT-0310-B", ["WG"], null, { thumb: null, model_name: null }), { reasons: ["name_differs", "two_folds"], cards: [d("ZZ-AT-0310-R", ["PG"], 25000000, { count: 2, model_name: "Zz Onda" }), d("ZZ-AT-0311-R", ["YG"], 27500000, { count: 1, model_name: "Zz Onda with a rather long name for one card" })] })],
+  lately: [{ log_id: 7, model_id: "ZZ-AT-0150-R", article: "ZZ-AT-0150-R", brand: "Zz Atelier", answer: "join", actor: "Stock Manager", at: "2026-11-18T09:00:00Z", with_article: "ZZ-AT-0150-B", can_undo: true },
+    { log_id: 5, model_id: "ZZ-AT-0140-R", article: "ZZ-AT-0140-R", brand: "Zz Atelier", answer: "apart", actor: "Stock Manager", at: "2026-11-17T09:00:00Z", with_article: "ZZ-AT-0140-B", can_undo: false }] };
+}
+
 module.exports = {
   handle, signIn, reset, PASSCODES, LONG_NAME, delay,
   get pieces() { return pieces; },
@@ -963,6 +1008,10 @@ module.exports = {
   trainReceiveNow(id) { const p = tPieces.find((x) => x.piece_id === id); const from = p.store_code; p.store_code = p.to_code; p.to_code = null; trainEvent(p, "in_transfer", "in_stock", "transfer_received", "Other Store", null, from, p.store_code); },
   get reviews() { return reviews; },
   get diffs() { return diffs; },
+  get same() { return same; }, set same(v) { same = v; },
+  set designSay(v) { designSay = v; },
+  // two questions (one with two cards) and an answer, as a day after a delivery leaves them
+  askSame() { same = sameSeed(); },
   get calls() { return calls; },
   get photos() { return photos; }, PHOTO_BASE,
   // the design's main photo (image_key), and a test hook to set it behind the page's back

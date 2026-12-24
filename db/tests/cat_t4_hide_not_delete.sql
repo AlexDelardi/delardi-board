@@ -243,10 +243,11 @@ select set_config('zz.fn_1', :'fn_1', true) \gset zz_
 -- Since follow-up 5.5 cat_load matches the purchase history's two Catalogue link columns with cat_link_purchase_history
 -- (20270101_ops_w5_05_freeze_copy.sql). The archived migration holds cat_load as it was on 17 Dec, which calls the
 -- dropped cat_link_transactions(), so today's function file is loaded on top of it each time, as the later migration
--- did. The same for cat_apply_incoming, which since 20270102_cat_held_01_counts.sql also names the held counts. The
--- other three functions are the archive's own texts.
+-- did. The same for cat_apply_incoming, which since 20270102_cat_held_01_counts.sql also names the held counts, and
+-- stk_row_design, which since 20270107_cat_fold_03_arrivals.sql reads Fabio's ring size. The other two functions are the archive's own texts.
 \i db/functions/cat_load.sql
 \i db/functions/cat_apply_incoming.sql
+\i db/functions/stk_row_design.sql
 do $$
 declare v_t text;
 begin
@@ -285,6 +286,7 @@ begin;
 -- with the old ones
 \i db/functions/cat_load.sql
 \i db/functions/cat_apply_incoming.sql
+\i db/functions/stk_row_design.sql
 commit;
 select string_agg(md5(p.prosrc), ' ' order by p.proname) = :'fn_1' as fn_again from pg_proc p
  where p.oid in ('public.cat_load(jsonb,text)'::regprocedure, 'public.cat_refresh_hidden(text[])'::regprocedure, 'public.stk_row_design(text,text,jsonb)'::regprocedure,

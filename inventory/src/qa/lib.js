@@ -194,7 +194,21 @@ const trainId = (n) => "00000000-0000-4000-9000-" + String(n).padStart(12, "0");
 const callsOf = (name) => mock.calls.filter((c) => c.action === name);
 const confirmYes = async (page) => { await page.waitForSelector(CF + " [data-kit-ok]"); await yes(page); };
 
-module.exports = { fs, path, mock, HTML_FILE, ROOT, PAGE_URL, API, API_HOST, SHOTS, BUILT, results, check, norm, CF, yes,
+// ------------------------------------------- the upload: status, pieces in transit, new designs (stock upload statuses r1)
+// A workbook made in the page from the template's headings: { heading: value } per row; the rest stays empty.
+const makeUpload = async (page, name, rows) => {
+  const b64 = await page.evaluate((rows) => new Promise((res) => {
+    const heads = UPLOAD_COLIBRI.concat(UPLOAD_OURS.map((c) => c[0]));
+    const cols = heads.map((title, i) => ({ title, key: "c" + i }));
+    const data = rows.map((r) => Object.fromEntries(heads.map((h, i) => ["c" + i, h in r ? r[h] : ""])));
+    const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(kitXlsx("Лист1", cols, data));
+  }), rows);
+  return { name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(b64, "base64") };
+};
+const impRows = (page) => page.$$eval("#imp-rows tbody tr", (ns) => ns.map((n) => ({ cls: n.className, tags: [...n.querySelectorAll(".tag")].map((t) => t.textContent.trim()),
+  msgs: [...n.querySelectorAll(".imp-msg")].map((m) => m.textContent.replace(/\s+/g, " ").trim()) })));
+
+module.exports = { makeUpload, impRows, fs, path, mock, HTML_FILE, ROOT, PAGE_URL, API, API_HOST, SHOTS, BUILT, results, check, norm, CF, yes,
   no, cfInfo, rowsAre, money, recordGates, setup, PIXEL, SESSION_KEY, sessionFor, login, gates, handedOver,
   settled, rowCount, colText, wrappedTags, noHScroll, listCalls, barParts, barTitle, openMenu, closeMenu,
   chooseLang, pageFits, toList, back, shot, categoryOf, ORDER, WORDS, WORDS_RU, leaks, unrouted, sinkProxy,

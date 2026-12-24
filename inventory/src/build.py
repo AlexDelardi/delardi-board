@@ -29,7 +29,7 @@ t = t.replace('/*__TOOL_CSS__*/', '\n'.join((HERE / 'css' / f).read_text(encodin
 # the tool list (ui/registry.json) goes in as ui/registry.js, after hub.js
 sys.path.insert(0, str(KIT))
 from inline_registry import registry_js
-MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/layer.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/fold.js', '../../ui/season.js', 'list.js', 'listx.js', 'piece.js', 'editor.js', 'photos.js', 'more.js', 'review.js', 'diffs.js', '../../ui/xlsx.js', 'export.js', '../../ui/xlsxread.js', 'import.js']
+MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/layer.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/fold.js', '../../ui/season.js', 'list.js', 'listx.js', 'piece.js', 'editor.js', 'photos.js', 'more.js', 'review.js', 'samedesign.js', 'diffs.js', '../../ui/xlsx.js', 'export.js', '../../ui/xlsxread.js', 'import.js']
 parts = []
 for m in MODULES:
     if m == '../../ui/registry.js':

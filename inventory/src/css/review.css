@@ -57,6 +57,32 @@
   .tbl.reviews tbody .rv-formrow > td { padding: 0 12px 12px; }
 }
 
+/* -------------------------------------------------------- Same design?
+   Two pictures side by side at every width, the answers beside them or, on a narrow page, under them. */
+.sd { margin-top: 40px; }
+.sd .h2 { margin: 0 0 4px; }
+.sd .h2:focus { outline: none; }
+.sd .h2 .n { margin-left: 4px; color: var(--slate); font: 15px/1.5 var(--sans); font-variant-numeric: tabular-nums; }
+.sd-q { display: flex; flex-wrap: wrap; gap: 16px 32px; padding: 20px 0; border-top: 1px solid var(--mist); }
+.sd-q:last-child { border-bottom: 1px solid var(--mist); }
+.sd-faces { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 20px 24px; flex: 0 1 auto; }
+.sd-q.many .sd-faces { grid-template-columns: repeat(auto-fill, min(220px, 50% - 12px)); flex: 1 1 100%; }
+.sd-face { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.sd-pic { display: block; width: 100%; aspect-ratio: 1; margin: 4px 0 8px; object-fit: contain; background: var(--white); border: 1px solid var(--mist); }
+.sd-pic.none { display: flex; align-items: center; justify-content: center; background: var(--card); }
+.sd-price { margin-top: 4px; font-variant-numeric: tabular-nums; }
+.sd-card { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.sd-card > .btn { width: 100%; margin-top: 12px; }
+.sd-ask { flex: 1 1 260px; max-width: 480px; }
+.sd-ask > p { margin: 0 0 12px; }
+.sd-answers { display: flex; flex-wrap: wrap; gap: 12px; }
+.sd-answers .btn { flex: 0 1 auto; }
+.sd-list { margin: 8px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--mist); }
+.sd-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 8px 0; border-bottom: 1px solid var(--mist); }
+.sd-said { min-width: 0; overflow-wrap: anywhere; }
+.sd-said .small, .sd-said .form-err { display: block; }
+@media (max-width: 599px) { .sd-faces { flex: 1 1 100%; } .sd-answers .btn { flex: 1 1 140px; } }
+
 /* ----------------------------------------------------- Colibri differences
    A filter bar, then one line per piece and field with both values side by side. */
 .df-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0 0 16px; }

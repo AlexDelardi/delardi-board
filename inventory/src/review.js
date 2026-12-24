@@ -51,6 +51,8 @@ const pieceButton = (id, name, small) => el("button", { type: "button", class: "
 
 let rvSeq = 0, rvDraws = 0;
 function rvState() { return S.rv || (S.rv = { items: null, err: null, ans: null, notes: {} }); }
+// the tab counts every question that waits: this queue's and "Same design?" (samedesign.js)
+const countReviews = () => { S.reviewCount = ((S.rv && S.rv.items) || []).length + sameOpen().length; setReviewTab(); };
 function setReviewTab() { setTabCount("review", "Review", S.reviewCount); }
 
 // Ask for the open items: on login, when the tab opens, after a resolve or a refusal.
@@ -61,7 +63,7 @@ async function loadReviews() {
   try {
     const items = await api("reviews");
     if (S.locked || S.rv !== rv || seq !== rvSeq) return;
-    rv.items = items; rv.err = null; S.reviewCount = items.length;
+    rv.items = items; rv.err = null;
     const a = rv.ans;
     if (a && !items.some((r) => r.review_id === a.id)) {          // closed elsewhere meanwhile
       rv.ans = null;
@@ -71,15 +73,15 @@ async function loadReviews() {
     if (S.locked || S.rv !== rv || seq !== rvSeq) return;
     if (!rv.items) rv.err = e.message;
   }
-  setReviewTab();
+  countReviews();
   drawReviews();
 }
 
 function renderReview(main) {
   main.append(el("section", { class: "screen", id: "screen-review" },
-    el("div", { id: "rv-host" })));
-  drawReviews();
-  loadReviews();
+    el("div", { id: "rv-host" }), el("div", { id: "sd-host" })));
+  drawReviews(); drawSame();
+  loadReviews(); loadSame();
 }
 
 function drawReviews() {
@@ -89,18 +91,19 @@ function drawReviews() {
   host.setAttribute("data-draws", ++rvDraws);                    // lets the tests wait for a redraw
   // The queue is asked for again when the tab opens and after every answer. When nothing on screen would change, it is left
   // alone: rebuilding it would take the note's field from under the fingers (on an iPad the keyboard closes).
-  const a = rv.ans, now = JSON.stringify([rv.items, rv.err, a ? [a.id, a.resolution, a.err, a.busy] : null]);
+  const a = rv.ans, now = JSON.stringify([rv.items, rv.err, sameOpen().length, a ? [a.id, a.resolution, a.err, a.busy] : null]);
   if (rv.items && host.rvDrawn === now) return;
   host.rvDrawn = now;
   const focus = focusMark(host);
   host.innerHTML = "";
-  const n = (rv.items || []).length, manage = !!S.rights.manage;
+  const n = (rv.items || []).length + sameOpen().length, manage = !!S.rights.manage;
   host.append(el("h1", { class: "title rv-title" }, tr("Review"), n ? [" ", el("span", { class: "n", text: String(n) })] : null));
   if (rv.err && !rv.items) {
     host.append(errorPanel(tr("Could not load the reviews."), rv.err, loadReviews));
     return;
   }
   if (!rv.items) { host.append(el("p", { class: "loading-line", text: tr("Loading…") })); return; }
+  if (!rv.items.length && sameOpen().length) return;                // the questions under it are all there is
   if (!rv.items.length) { host.append(el("p", { class: "rv-empty", id: "rv-empty", text: tr("No open reviews.") })); return; }
   host.append(el("p", { class: "rv-lede", text: tr(manage ? "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then confirm to close the review."
     : "Things the stock check could not settle by itself.") }));
@@ -223,9 +226,8 @@ async function confirmAnswer() {
     const idx = rv.items.findIndex((r) => r.review_id === a.id);
     const nextItem = rv.items[idx + 1] || rv.items[idx - 1];
     rv.items = rv.items.filter((r) => r.review_id !== a.id);
-    S.reviewCount = rv.items.length;
     rv.ans = null; delete rv.notes[a.id];
-    setReviewTab(); drawReviews();
+    countReviews(); drawReviews();
     if ($("#rv-host")) focusAfter(a.id, a.resolution, { next: nextItem ? nextItem.review_id : null });
     toast(tr("Review closed."));
     loadReviews();

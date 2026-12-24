@@ -134,6 +134,10 @@ begin
   perform cat_rebuild_search();
   perform cat_rebuild_facets();
   perform cat_rebuild_facets_v2_safe();   -- keep the v2 filter cache in step with this load
+  -- the references this load brought find their cards (a person's answer stays). Never a reason for a load to fail
+  begin perform cat_fold_fill();
+  exception when others then raise warning 'cat_fold_fill failed; new references stand alone until the next load: %', sqlerrm;
+  end;
   update cat_facet_revision set dirty = false where singleton;
   -- 'models' and 'variants' count what is in the Catalogue as the load leaves it, as they always did: a gone design
   -- and its colours used to be deleted before the count, now they are left out of it. 'models_gone' is how many

@@ -32,12 +32,14 @@
 -- and so is the one after that (20270104_reg_01_post_refs); its rollback file keeps its table on purpose, so the test drops
 -- that itself, in this transaction only
 \set refs_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/reg_01_post_refs_rollback.sql`
--- and the last two, folding in the Catalogue (20270105_cat_fold_01_level, 20270106_cat_fold_02_page), the later first; the rollback of the first takes its tables along
+-- and the last three, folding in the Catalogue (20270105_cat_fold_01_level, 20270106_cat_fold_02_page, 20270107_cat_fold_03_arrivals), the later first; the rollback of the first takes its tables along
 \set fold_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/cat_fold_01_level_rollback.sql`
 \set refs_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270104_reg_01_post_refs.sql db/migrations/archive/20270104_reg_01_post_refs.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 \set fold_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270105_cat_fold_01_level.sql db/migrations/archive/20270105_cat_fold_01_level.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 \set fold2_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/cat_fold_02_page_rollback.sql`
 \set fold2_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270106_cat_fold_02_page.sql db/migrations/archive/20270106_cat_fold_02_page.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+\set fold3_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/cat_fold_03_arrivals_rollback.sql`
+\set fold3_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270107_cat_fold_03_arrivals.sql db/migrations/archive/20270107_cat_fold_03_arrivals.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 \ir fixtures/frozen_history.sql
 select set_config('zz.drift_q', :'drift_q', true) as a, set_config('zz.drift_before', :'drift_before', true) as b \gset zz_
@@ -550,6 +552,8 @@ begin
 end $$;
 
 -- ---- the rollback file (here inside the transaction, its own begin and commit left out), the later steps undone first
+:fold3_rollback
+;
 :fold2_rollback
 ;
 :fold_rollback
@@ -617,6 +621,8 @@ set local check_function_bodies = off;
 :fold_body
 ;
 :fold2_body
+;
+:fold3_body
 ;
 set local check_function_bodies = on;
 do $$

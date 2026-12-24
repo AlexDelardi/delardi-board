@@ -44,6 +44,8 @@ module.exports = [
   // Review and Colibri
   { name: "review-answer", here: ["#rv-rows tr.rrow.open", "#rv-form"], hash: "#/review", tab: "#/review", act: steps(click('#rv-rows tr.rrow button[data-answer="damaged"]'), wait("#rv-form")) },
   { name: "review-none", here: "#rv-empty", hash: "#/review", tab: "#/review", prep: (m) => { m.reviews.length = 0; }, act: wait("#rv-empty") },
+  { name: "review-same", here: ["#sd-host .sd-q", "#sd-lately"], hash: "#/review", tab: "#/review", prep: (m) => { m.askSame(); }, act: steps(wait("#sd-host .sd-q"), (page) => page.evaluate(() => document.querySelector("#sd-title").scrollIntoView({ block: "center" }))) },
+  { name: "review-same-only", here: "#sd-host .sd-q", hash: "#/review", tab: "#/review", prep: (m) => { m.reviews.length = 0; m.askSame(); }, act: wait("#sd-host .sd-q") },
   { name: "colibri-selected", here: ["#df-rows tr", "#df-take-sel"], hash: "#/colibri", tab: "#/colibri", act: steps(click("#df-rows input[data-diff]"), wait("#df-take-sel")) },
   // the piece page
   onPiece("piece-sold", ["#pc-title", "#pc-sales"], piece("sold")),
