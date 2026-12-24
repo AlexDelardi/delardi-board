@@ -42,6 +42,7 @@ Object.assign(RU, {
   "Enter the phone number, for example +998 90 123 45 67.": "Введите номер, например +998 90 123 45 67.",
   "Your account can view client records but not change them.": "Ваша учётная запись может просматривать данные клиентов, но не изменять их.",
   "This account does not have access to the CRM.": "У этой учётной записи нет доступа к клиентской базе.",
+  "No answer: the new client may or may not be saved. Search for them before adding them again.": "Нет ответа: новый клиент, возможно, сохранён, возможно, нет. Поищите его, прежде чем добавлять снова.",
 });
 
 /* -------------------------------------------------------------- the session */

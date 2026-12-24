@@ -229,4 +229,56 @@ module.exports = async (run, browser) => {
     check("numbers, ru, 360: a closed table is no wider than its frame either", out === 0, out + " wider");
     await n.close();
   });
+
+  await run("points 7: the panel stays where it was read; Add client's late answers", async () => {
+    const s = await page(browser, 844, 390), p = s.page, down = () => p.evaluate(() => { const n = document.querySelector("#filters .fl-body"); return [Math.round(n.scrollTop), n.scrollHeight - n.clientHeight]; });
+    await lang(p, "ru"); await settled(p);
+    await p.click(".filters-toggle"); await p.waitForFunction(() => kitLayerOpen());
+    const at = await p.evaluate(() => { const r = document.querySelector("#filters .fl-body").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await p.mouse.move(...at);
+    const seen = [], behind = await p.evaluate(() => scrollY);
+    for (let i = 0; i < 8; i++) { await p.mouse.wheel(0, 60); await p.waitForTimeout(120); seen.push((await down())[0]); }
+    const [end, all] = await down();
+    check("filters, low: scrolling on past the end does not throw the panel back to its top", all > 40 && end >= all - 1 && seen.every((x, i) => !i || x >= seen[i - 1]), seen.join() + " of " + all);
+    check("filters, low: the page behind stays", (await p.evaluate(() => scrollY)) === behind);
+    await p.evaluate(() => window.scrollTo(0, 120)); await p.waitForTimeout(150);
+    const scrolled = await down();
+    await p.evaluate(() => { toastStay("Zz a line that stays."); }); await p.waitForTimeout(150);
+    const lined = await down();
+    await size(p, 844, 380);
+    const sized = await down();
+    check("filters, low: the page scrolled, a line that stays, another height: the panel is where it was read", [scrolled, lined, sized].every(([y]) => y >= all - 1), JSON.stringify([scrolled, lined, sized]));
+    check("filters, low: no console errors", !s.errors.length, s.errors.join(" | "));
+    await s.close();
+
+    const t = await page(browser, 1280, 800), q = t.page;
+    const add = async () => { await q.click('.toolbar [data-act="add-client"]'); await q.waitForSelector(".addbox"); };
+    await lang(q, "en"); await settled(q);
+    let go = null, asked = 0;
+    await q.route("**/*", async (r) => { const d = r.request().postData() || ""; if (/"action":"clients"/.test(d) && /"limit":3/.test(d)) { asked++; await new Promise((x) => { go = x; }); } return r.fallback(); });
+    const kitYes = async () => { if (await q.evaluate(() => kitUnsavedAsking())) await q.evaluate(() => { const b = [...document.querySelectorAll("button")].find((n) => /^Leave/.test(n.textContent) && n.getClientRects().length); b.click(); }); };
+    const cancel = async () => { await q.click("#add-cancel"); await kitYes(); await q.waitForFunction(() => !S.add && !S.popping); };
+    await add(); await q.fill("#add-phone", "+998901230000"); await q.waitForTimeout(600);
+    check("Add client: the number is looked up", asked === 1, String(asked));
+    await cancel(); await add(); await q.fill("#add-name", "Zz Other");
+    go(); await q.waitForTimeout(400);
+    check("Add client: an old look-up says nothing in the next form", await q.evaluate(() => !S.addDup && !document.querySelector(".add-dup")));
+    await q.fill("#add-phone", "+998901230000"); await cancel(); await add(); await q.waitForTimeout(600);
+    check("Add client: a look-up still waiting goes with its form", asked === 1 && await q.evaluate(() => !S.addDup), String(asked));
+    await cancel(); await q.unroute("**/*");
+
+    for (const l of ["en", "ru"]) {
+      await lang(q, l); await settled(q);
+      let drop = null;
+      await q.route("**/*", async (r) => { if (/"action":"client_add"/.test(r.request().postData() || "") && !drop) { await new Promise((x) => { drop = x; }); return r.abort("failed"); } return r.fallback(); });
+      await add(); await q.fill("#add-name", "Zz Lost " + l); await q.click("#add-ok"); await q.waitForFunction(() => S.addBusy);
+      await q.evaluate(() => { closeAddClient(); }); await q.waitForFunction(() => !S.add && !S.popping);
+      drop(); await q.waitForSelector("#toast-stay");
+      const line = await q.evaluate(() => document.querySelector("#toast-stay").innerText);
+      check(`Add client, ${l}: left while saving and no answer: it may be saved, and is to be searched for first`, (l === "en" ? /may or may not be saved\. Search/ : /возможно, сохранён, возможно, нет\. Поищите/).test(line), line);
+      await q.unroute("**/*");
+      await q.evaluate(() => { const n = document.querySelector("#toast-stay"); n.remove(); });
+    }
+    await t.close();
+  });
 };

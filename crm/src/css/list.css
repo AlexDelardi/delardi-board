@@ -34,7 +34,7 @@
 .fl-head { padding: 4px 4px 4px 20px; border-bottom: 1px solid var(--mist); }
 :is(.fl-head, .fp-head) .h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 :is(.fl-head, .fp-head) .close { flex: none; width: var(--tap); padding: 0; font-size: 24px; line-height: 1; text-decoration: none; }
-.fl-body { overflow-y: auto; display: grid; align-items: end; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; padding: 16px 20px; }
+.fl-body { overflow-y: auto; overscroll-behavior: contain; display: grid; align-items: end; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; padding: 16px 20px; }
 .fl-body :is(select, .facet-btn) { width: 100%; }
 .fl-body .field:has(> [data-key="sort"]) { grid-column: span 2; }     /* the longest words: "Longest since purchase" */
 .fl-foot { display: flex; flex: none; align-items: center; gap: 12px; padding: 4px; border-top: 1px solid var(--mist); }
@@ -149,7 +149,7 @@ table.clients .fo { display: none; }
   .filters-scrim { background: rgba(0, 26, 74, .4); }
   .filters { --foot: max(var(--kb, 0px), var(--stay, 0px)); top: auto; right: 0; bottom: var(--foot); left: 0; width: auto; max-width: none; max-height: min(85%, calc(100% - 56px - var(--foot))); border-width: 3px 0 0; }
   .fl-head { padding-left: 16px; }
-  .fl-body { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; min-height: 0; padding: 12px 16px; overscroll-behavior: contain; }
+  .fl-body { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; min-height: 0; padding: 12px 16px; }
   .fl-body .field:has(> [data-key="owner"]) { grid-column: span 2; }
   .fl-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
   .fl-show { display: inline-flex; flex: 1; }

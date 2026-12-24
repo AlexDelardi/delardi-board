@@ -148,6 +148,7 @@ const RU = {
   "Not saved yet: the earlier save has not answered. Your text is still here, save again in a moment.": "Ещё не сохранено: предыдущее сохранение пока без ответа. Текст на месте, сохраните ещё раз чуть позже.",
   "{what}: changed meanwhile, now “{value}”.": "{what}: тем временем изменено, сейчас «{value}».",
   "Yours replaces it when you save.": "При сохранении останется ваше.",
+  "No answer: the new client may or may not be saved. Search for them before adding them again.": "Нет ответа: новый клиент, возможно, сохранён, возможно, нет. Поищите его, прежде чем добавлять снова.",
   "No answer for {id}: it may or may not be saved. Check the client's page.": "Нет ответа по {id}: возможно, сохранено, возможно, нет. Проверьте страницу клиента.",
   "This record was merged into {id}.": "Эта запись объединена с {id}.",
   // identity

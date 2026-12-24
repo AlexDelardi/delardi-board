@@ -221,6 +221,7 @@ function openFilters() {
 function placeFilters(opening) {
   const box = $("#filters");
   if (!box || !S.filterPanel) return;
+  const body = $(".fl-body", box), down = body.scrollTop;      // measured at its full height, and then where it was read
   Object.assign(box.style, { position: "", top: "", right: "", maxHeight: "" });
   if (isPhone()) return;
   const top = () => $("#toolbar .filters-wrap").getBoundingClientRect().top, room = () => freeHeight() - top() - 8;
@@ -228,6 +229,7 @@ function placeFilters(opening) {
   // a low window (a phone lying down): over the toolbar, as high as it needs, with the button of a phone's panel (css/list.css)
   if (room() < 240 || (window.innerHeight < 600 && box.offsetHeight > room())) Object.assign(box.style, { position: "fixed", top: Math.max(8, freeHeight() - 8 - box.offsetHeight) + "px", right: "24px", maxHeight: freeHeight() - 16 + "px" });
   else box.style.maxHeight = room() + "px";
+  body.scrollTop = down;
 }
 function closeFilters(refocus, fromHistory) {
   const p = S.filterPanel, bar = $("#toolbar"), btn = $(".filters-toggle");

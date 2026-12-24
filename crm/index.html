@@ -388,7 +388,7 @@ button.stat[aria-pressed="true"] { border-color: var(--navy); border-top-width: 
 .fl-head { padding: 4px 4px 4px 20px; border-bottom: 1px solid var(--mist); }
 :is(.fl-head, .fp-head) .h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 :is(.fl-head, .fp-head) .close { flex: none; width: var(--tap); padding: 0; font-size: 24px; line-height: 1; text-decoration: none; }
-.fl-body { overflow-y: auto; display: grid; align-items: end; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; padding: 16px 20px; }
+.fl-body { overflow-y: auto; overscroll-behavior: contain; display: grid; align-items: end; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; padding: 16px 20px; }
 .fl-body :is(select, .facet-btn) { width: 100%; }
 .fl-body .field:has(> [data-key="sort"]) { grid-column: span 2; }
 .fl-foot { display: flex; flex: none; align-items: center; gap: 12px; padding: 4px; border-top: 1px solid var(--mist); }
@@ -486,7 +486,7 @@ table.clients .fo { display: none; }
   .filters-scrim { background: rgba(0, 26, 74, .4); }
   .filters { --foot: max(var(--kb, 0px), var(--stay, 0px)); top: auto; right: 0; bottom: var(--foot); left: 0; width: auto; max-width: none; max-height: min(85%, calc(100% - 56px - var(--foot))); border-width: 3px 0 0; }
   .fl-head { padding-left: 16px; }
-  .fl-body { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; min-height: 0; padding: 12px 16px; overscroll-behavior: contain; }
+  .fl-body { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; min-height: 0; padding: 12px 16px; }
   .fl-body .field:has(> [data-key="owner"]) { grid-column: span 2; }
   .fl-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
   .fl-show { display: inline-flex; flex: 1; }
@@ -1195,6 +1195,7 @@ button.hbar:hover { background: var(--card); }
   "Not saved yet: the earlier save has not answered. Your text is still here, save again in a moment.": "Ещё не сохранено: предыдущее сохранение пока без ответа. Текст на месте, сохраните ещё раз чуть позже.",
   "{what}: changed meanwhile, now “{value}”.": "{what}: тем временем изменено, сейчас «{value}».",
   "Yours replaces it when you save.": "При сохранении останется ваше.",
+  "No answer: the new client may or may not be saved. Search for them before adding them again.": "Нет ответа: новый клиент, возможно, сохранён, возможно, нет. Поищите его, прежде чем добавлять снова.",
   "No answer for {id}: it may or may not be saved. Check the client's page.": "Нет ответа по {id}: возможно, сохранено, возможно, нет. Проверьте страницу клиента.",
   "This record was merged into {id}.": "Эта запись объединена с {id}.",
   "Questionnaire": "Анкета",
@@ -3882,12 +3883,14 @@ function openFilters() {
 function placeFilters(opening) {
   const box = $("#filters");
   if (!box || !S.filterPanel) return;
+  const body = $(".fl-body", box), down = body.scrollTop;
   Object.assign(box.style, { position: "", top: "", right: "", maxHeight: "" });
   if (isPhone()) return;
   const top = () => $("#toolbar .filters-wrap").getBoundingClientRect().top, room = () => freeHeight() - top() - 8;
   if (opening && box.offsetHeight > room()) window.scrollBy(0, Math.min(box.offsetHeight - room(), Math.max(0, $("#toolbar").getBoundingClientRect().top - $(".kit-top").getBoundingClientRect().bottom)));
   if (room() < 240 || (window.innerHeight < 600 && box.offsetHeight > room())) Object.assign(box.style, { position: "fixed", top: Math.max(8, freeHeight() - 8 - box.offsetHeight) + "px", right: "24px", maxHeight: freeHeight() - 16 + "px" });
   else box.style.maxHeight = room() + "px";
+  body.scrollTop = down;
 }
 function closeFilters(refocus, fromHistory) {
   const p = S.filterPanel, bar = $("#toolbar"), btn = $(".filters-toggle");
@@ -7857,7 +7860,8 @@ function openAddClient() {
   if (!canAdd() || S.add) return;
   const mine = S.ref && S.ref.my_rep;
   S.add = { name: "", phone: "", gender: "", dobText: "", dob: "", owner: mine || SHARED, ownerWas: mine || SHARED, how: "", note: "", force: false };
-  S.addErr = null; S.addBad = {}; S.addDup = null;
+  S.addErr = null; S.addBad = {};
+  addLookupOff();
   pushOverlay("add");
   renderAddClient();
   const f = $("#add-name");
@@ -7866,7 +7870,8 @@ function openAddClient() {
 function closeAddAsk(then) { askThen(() => closeAddClient(false, then)); }
 function closeAddClient(fromHistory, then) {
   if (!S.add) { if (then) then(); return; }
-  S.add = null; S.addErr = null; S.addBad = {}; S.addDup = null; S.addBusy = false;
+  S.add = null; S.addErr = null; S.addBad = {}; S.addBusy = false;
+  addLookupOff();
   const host = $("#addwrap");
   if (host) host.remove();
   if (!fromHistory) popOverlay("add", then); else if (then) then();
@@ -7890,6 +7895,7 @@ async function addLookup() {
   renderAddClient();
 }
 let addTimer = null;
+function addLookupOff() { clearTimeout(addTimer); ++S.addLook; S.addDup = null; }
 function addOwnerOptions() {
   const mine = S.ref && S.ref.my_rep;
   const reps = ((S.ref && S.ref.sales_reps) || []).filter((r) => r.active && !isShared(r.label));
@@ -7966,7 +7972,8 @@ async function addSubmit(force) {
   } catch (x) {
     if (S.locked || S.session !== session) return;
     const refs = String(x.message || "").match(/\b(?:DLD|PRS)-\d{3,4}\b/g), why = refs ? tr("Already on file") + ": " + refs.join(", ") : x.message;
-    if (S.add !== e) { toastStay(tr("Add a client") + ": " + why); return; }
+    const lost = !refs && !x.unsent && (!x.status || x.status >= 500);
+    if (S.add !== e) { toastStay(lost ? tr("No answer: the new client may or may not be saved. Search for them before adding them again.") : tr("Add a client") + ": " + why); return; }
     S.addBusy = false;
     S.add.onFile = refs && refs.length ? refs : null;
     const about = refs ? null : addServerBad(x.raw);

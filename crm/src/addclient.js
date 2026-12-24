@@ -64,7 +64,8 @@ function openAddClient() {
   if (!canAdd() || S.add) return;
   const mine = S.ref && S.ref.my_rep;
   S.add = { name: "", phone: "", gender: "", dobText: "", dob: "", owner: mine || SHARED, ownerWas: mine || SHARED, how: "", note: "", force: false };
-  S.addErr = null; S.addBad = {}; S.addDup = null;
+  S.addErr = null; S.addBad = {};
+  addLookupOff();
   pushOverlay("add");
   renderAddClient();
   const f = $("#add-name");
@@ -74,7 +75,8 @@ function openAddClient() {
 function closeAddAsk(then) { askThen(() => closeAddClient(false, then)); }
 function closeAddClient(fromHistory, then) {
   if (!S.add) { if (then) then(); return; }
-  S.add = null; S.addErr = null; S.addBad = {}; S.addDup = null; S.addBusy = false;
+  S.add = null; S.addErr = null; S.addBad = {}; S.addBusy = false;
+  addLookupOff();
   const host = $("#addwrap");
   if (host) host.remove();
   if (!fromHistory) popOverlay("add", then); else if (then) then();
@@ -99,6 +101,8 @@ async function addLookup() {
   renderAddClient();
 }
 let addTimer = null;
+// A look-up still waiting or on its way belongs to the form it was typed in: the next form starts without it.
+function addLookupOff() { clearTimeout(addTimer); ++S.addLook; S.addDup = null; }
 function addOwnerOptions() {
   const mine = S.ref && S.ref.my_rep;
   const reps = ((S.ref && S.ref.sales_reps) || []).filter((r) => r.active && !isShared(r.label));
@@ -187,7 +191,9 @@ async function addSubmit(force) {
     if (S.locked || S.session !== session) return;
     // The server says which records already hold this number or name.
     const refs = String(x.message || "").match(/\b(?:DLD|PRS)-\d{3,4}\b/g), why = refs ? tr("Already on file") + ": " + refs.join(", ") : x.message;
-    if (S.add !== e) { toastStay(tr("Add a client") + ": " + why); return; }
+    // left, and no answer came: the server may have saved it all the same
+    const lost = !refs && !x.unsent && (!x.status || x.status >= 500);
+    if (S.add !== e) { toastStay(lost ? tr("No answer: the new client may or may not be saved. Search for them before adding them again.") : tr("Add a client") + ": " + why); return; }
     S.addBusy = false;
     S.add.onFile = refs && refs.length ? refs : null;
     const about = refs ? null : addServerBad(x.raw);
