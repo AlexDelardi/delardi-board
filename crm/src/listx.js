@@ -390,11 +390,12 @@ function facetBody(f, done) {
   ]));
   return kids;
 }
-// The button that opened the checklist, or its header's after the list redrew.
+// The button that opened the checklist, or the column's other one after the list redrew or the window turned: in the open
+// panel its button there, else its heading; with none in sight, the panel's close or the button of the panel it has moved into.
 function shownAnchor(f) {
-  if (f.anchor && f.anchor.isConnected && f.anchor.offsetParent !== null) return f.anchor;
-  const th = document.querySelector('.th-filter[data-facet="' + f.col + '"]');
-  return th && th.offsetParent !== null ? th : null;
+  const seen = (n) => !!n && n.isConnected && n.getClientRects().length > 0;
+  return (S.filterPanel ? [f.anchor, $('#filters [data-facet-btn="' + f.col + '"]'), $("#filters .close")]
+    : [f.anchor, $('.th-filter[data-facet="' + f.col + '"]'), $(".filters-toggle")]).find(seen) || null;
 }
 // Drawn again in its place: the keyboard stays on the same box or in the search, with its cursor, and the list where it was.
 function renderFacet() {
@@ -417,7 +418,7 @@ function renderFacet() {
     el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), onclick: () => closeFacet(), text: "×" })]),
     ...facetBody(f, () => closeFacet()));
   const btn = shownAnchor(f);
-  if (btn) btn.setAttribute("aria-expanded", "true");
+  if (btn && btn.matches(".th-filter, .facet-btn")) btn.setAttribute("aria-expanded", "true");
   placeUnder(pop, btn);
   if (down && pop.querySelector(".fp-list")) pop.querySelector(".fp-list").scrollTop = down;
   const n = key && pop.querySelector(key);

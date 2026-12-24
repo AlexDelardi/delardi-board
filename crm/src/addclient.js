@@ -24,7 +24,8 @@ Object.assign(RU, {
   "Added by the team: a prospect until Colibri brings a purchase.": "Добавлен командой: потенциальный клиент, пока Colibri не покажет покупку.",
   "added by the team": "добавлены командой",
   "typed in by the team": "введено командой",
-  "Surname, name and patronymic as the client gives it": "Фамилия, имя и отчество — как говорит клиент",
+  "Surname, name, patronymic": "Фамилия, имя, отчество",
+  "No answer: the new client may or may not be saved. Search for them before adding them again.": "Нет ответа: новый клиент, возможно, сохранён, возможно, нет. Поищите его, прежде чем добавлять снова.",
   "Phone number": "Номер телефона",
   "Who they are": "Кто это",
   "How we met": "Как познакомились",
@@ -32,7 +33,7 @@ Object.assign(RU, {
   "Referral": "По рекомендации",
   "Instagram": "Instagram",
   "Event": "Мероприятие",
-  "E.g. came in with a friend, looking for a gift": "Например: зашла с подругой, ищет подарок",
+  "E.g. looking for a gift": "Например: ищет подарок",
   "Keep the name under 120 characters.": "Имя — не длиннее 120 символов.",
   "Gender must be M or F.": "Пол — М или Ж.",
   "Keep how you met under 80 characters.": "«Как познакомились» — не длиннее 80 символов.",
@@ -113,6 +114,7 @@ function addOwnerOptions() {
   return out;
 }
 /* ------------------------------------------------------ what is wrong, and where */
+const NO_ANSWER = "No answer: the new client may or may not be saved. Search for them before adding them again.";
 const ADD_NAME = "Write at least two letters of the name.";
 const ADD_FIELDS = ["name", "phone", "dob", "owner"];     // in the form's order; each one's control is #add-<field>
 // What the form itself sees is wrong: { field: sentence }, empty when it may be sent.
@@ -175,6 +177,7 @@ async function addSubmit(force) {
     });
     const id = data.client && data.client.client_id;
     if (S.locked || S.session !== session) return;
+    if (!id) throw new Error(tr(NO_ANSWER));         // an answer that broke off on its way is no answer
     // The form was left while the save was on its way: the page the person is on stays, and a line says what it became.
     if (S.add !== e) { toast(tr("Saved: {id}.", { id })); refreshBehind(); return; }
     if (kitUnsavedAsking()) kitConfirmCancel();      // "Leave without saving?" is open over it: nothing is unsaved now
@@ -193,7 +196,7 @@ async function addSubmit(force) {
     const refs = String(x.message || "").match(/\b(?:DLD|PRS)-\d{3,4}\b/g), why = refs ? tr("Already on file") + ": " + refs.join(", ") : x.message;
     // left, and no answer came: the server may have saved it all the same
     const lost = !refs && !x.unsent && (!x.status || x.status >= 500);
-    if (S.add !== e) { toastStay(lost ? tr("No answer: the new client may or may not be saved. Search for them before adding them again.") : tr("Add a client") + ": " + why); return; }
+    if (S.add !== e) { toastStay(lost ? tr(NO_ANSWER) : tr("Add a client") + ": " + why); return; }
     S.addBusy = false;
     S.add.onFile = refs && refs.length ? refs : null;
     const about = refs ? null : addServerBad(x.raw);
@@ -236,7 +239,7 @@ function renderAddClient() {
     el("form", { class: "editor add-form", onsubmit: (ev) => { ev.preventDefault(); addSubmit(false); } }, [
       el("label", { for: "add-name", class: "lbl", text: tr("Name") }),
       ...addField("name", el("input", { type: "text", maxlength: "120", value: e.name, autocomplete: "off",
-        placeholder: tr("Surname, name and patronymic as the client gives it"),
+        placeholder: tr("Surname, name, patronymic"),
         oninput: (ev) => { e.name = ev.target.value; addTidy("name"); } })),
       el("label", { for: "add-phone", class: "lbl", text: tr("Phone number") }),
       ...addField("phone", el("input", { type: "tel", inputmode: "tel", maxlength: "24", value: e.phone, autocomplete: "off",
@@ -256,7 +259,7 @@ function renderAddClient() {
         ...HOW_MET.map(([v, l]) => radio("add-how", v, e.how === v, tr(l), (x) => { e.how = x; }))]),
       el("label", { for: "add-note", class: "lbl", text: tr("Note (optional)") }),
       el("input", { type: "text", id: "add-note", maxlength: "500", value: e.note,
-        placeholder: tr("E.g. came in with a friend, looking for a gift"),
+        placeholder: tr("E.g. looking for a gift"),
         oninput: (ev) => { e.note = ev.target.value; } }),
       el("p", { class: "hint", text: tr("A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.") }),
       S.addErr ? el("p", { class: "form-err", id: "add-err", role: "alert", tabindex: "-1", text: S.addErr }) : null,

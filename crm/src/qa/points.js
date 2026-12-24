@@ -273,6 +273,7 @@ module.exports = async (run, browser) => {
       await q.route("**/*", async (r) => { if (/"action":"client_add"/.test(r.request().postData() || "") && !drop) { await new Promise((x) => { drop = x; }); return r.abort("failed"); } return r.fallback(); });
       await add(); await q.fill("#add-name", "Zz Lost " + l); await q.click("#add-ok"); await q.waitForFunction(() => S.addBusy);
       await q.evaluate(() => { closeAddClient(); }); await q.waitForFunction(() => !S.add && !S.popping);
+      for (let i = 0; !drop && i < 40; i++) await q.waitForTimeout(25);
       drop(); await q.waitForSelector("#toast-stay");
       const line = await q.evaluate(() => document.querySelector("#toast-stay").innerText);
       check(`Add client, ${l}: left while saving and no answer: it may be saved, and is to be searched for first`, (l === "en" ? /may or may not be saved\. Search/ : /возможно, сохранён, возможно, нет\. Поищите/).test(line), line);
@@ -280,5 +281,44 @@ module.exports = async (run, browser) => {
       await q.evaluate(() => { const n = document.querySelector("#toast-stay"); n.remove(); });
     }
     await t.close();
+  });
+
+  await run("points 8: a column's checklist when the window is turned; an answer to Add client that broke off", async () => {
+    for (const [from, to, how, col] of [[[390, 844], [844, 390], "panel", "segment"], [[844, 390], [390, 844], "panel", "segment"], [[1366, 480], [1100, 430], "heading", "segment"],
+      [[1280, 800], [1024, 768], "heading", "status"], [[1280, 800], [768, 1024], "heading", "status"], [[1024, 768], [768, 1024], "heading", "abc"], [[1024, 768], [1280, 800], "panel", "status"], [[1024, 768], [1280, 800], "panel", "segment"]]) {
+      const P = `checklist, ${col} from its ${how}, ${from.join(" x ")} to ${to.join(" x ")}: `;
+      const s = await page(browser, ...from, { touch: from[0] < 900 }), p = s.page;
+      await lang(p, "ru"); await settled(p);
+      if (how === "panel") { await p.click(".filters-toggle"); await p.waitForFunction(() => kitLayerOpen()); }
+      await p.click(how === "panel" ? `#filters [data-facet-btn="${col}"]` : `.th-filter[data-facet="${col}"]`);
+      await p.waitForSelector("#facet-pop .fp-row[data-value]");
+      if (await p.evaluate(() => document.querySelector("#facet-pop .fp-all input").checked)) await p.click("#facet-pop .fp-all input");
+      for (const n of [0, 1]) await p.locator("#facet-pop .fp-list input").nth(n).click();
+      await size(p, ...to);
+      const got = await p.evaluate(() => {
+        const box = document.querySelector("#facet-pop"), r = box.getBoundingClientRect(), bar = document.querySelector(".kit-top").getBoundingClientRect().bottom;
+        const seen = (n) => { const b = n.getBoundingClientRect(), hit = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2); return b.top >= 0 && b.bottom <= innerHeight && !!hit && (n.contains(hit) || hit.contains(n)); };
+        return { box: [r.left, r.top, r.right, r.bottom].map(Math.round), inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, corner: r.left < 1 && r.top < bar && innerWidth > 720,
+          apply: seen(box.querySelector('[data-act="fp-apply"]')), close: seen(box.querySelector(".close")), list: box.querySelector(".fp-list").clientHeight, chosen: S.facet.chosen.size };
+      });
+      check(P + "the box is inside the window, Apply and × in sight, the ticks kept", got.inside && !got.corner && got.apply && got.close && got.list >= 40 && got.chosen === 2, JSON.stringify(got));
+      await p.click('[data-act="fp-apply"]'); await settled(p); await p.waitForTimeout(120);
+      const after = await p.evaluate((c) => ({ on: (S.f.multi[c] || []).length, at: document.activeElement === document.body ? "body" : document.activeElement.className, out: kitLayerOpen() && !document.querySelector("#filters").contains(document.activeElement) }), col);
+      check(P + "Apply filters, and the keyboard is at a button in sight", after.on === 2 && after.at !== "body" && !after.out, JSON.stringify(after));
+      check(P + "no console errors", !s.errors.length, s.errors.join(" | "));
+      await s.close();
+    }
+    for (const left of [false, true]) {
+      const s = await page(browser, 1280, 800), p = s.page; let go = null;
+      await lang(p, "en"); await settled(p);
+      await p.route("**/*", async (r) => { if (!/"action":"client_add"/.test(r.request().postData() || "")) return r.fallback(); await new Promise((x) => { go = x; }); return r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: "{" }); });
+      await p.click('.toolbar [data-act="add-client"]'); await p.waitForSelector(".addbox"); await p.fill("#add-name", "Zz Broken"); await p.click("#add-ok"); await p.waitForFunction(() => S.addBusy);
+      if (left) { await p.evaluate(() => { closeAddClient(); }); await p.waitForFunction(() => !S.add && !S.popping); }
+      for (let i = 0; !go && i < 40; i++) await p.waitForTimeout(25);
+      go(); await p.waitForFunction((l) => (l ? !!document.querySelector("#toast-stay") : !S.addBusy), left);
+      const got = await p.evaluate(() => ({ form: !!S.add && S.add.name, said: document.body.innerText.includes("may or may not be saved. Search for them"), undef: document.body.innerText.includes("undefined"), card: S.cardId || null }));
+      check(`Add client, the answer broke off, the form ${left ? "left" : "open"}: said as no answer, what was typed kept`, got.said && !got.undef && !got.card && got.form === (left ? false : "Zz Broken"), JSON.stringify(got));
+      await s.close();
+    }
   });
 };
