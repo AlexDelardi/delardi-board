@@ -5298,7 +5298,7 @@ function sameQuestion(q, sd) {
   const same = (c) => el("button", { type: "button", class: "btn primary", "data-same": c.model_id, disabled: busy,
     "aria-label": tr("Same design") + ": " + q.article + ", " + c.article, onclick: () => sameAnswer(q, "join", c), text: tr("Same design") });
   return el("article", { class: "sd-q" + (many ? " many" : ""), "data-model": q.model_id, "aria-label": q.article },
-    el("div", { class: "sd-faces" }, sameFace(q, sd.base, tr("New arrival")),
+    el("div", { class: "sd-faces" }, el("div", { class: "sd-card" }, sameFace(q, sd.base, tr("New arrival"))),
       q.cards.map((c) => el("div", { class: "sd-card" }, sameFace(c, sd.base, tr("On this card now"), Number(c.count) || 1), many ? same(c) : null))),
     el("div", { class: "sd-ask" },
       el("p", { text: tr("Asked because {why}.", { why: sameWhy(q.reasons) }) }),
@@ -5339,11 +5339,12 @@ async function sameAnswer(q, answer, card) {
   try {
     const doc = await api("design_decide", undo ? { model_id: q.model_id, answer, log_id: q.log_id } : answer === "join" ? { model_id: q.model_id, answer, with: card.model_id } : { model_id: q.model_id, answer });
     if (S.locked || S.sd !== sd) return;
+    ++sdSeq;
     sameTake(sd, doc);
     toast(tr(undo ? "Answer undone." : answer === "join" ? "One card now." : "Kept apart."));
   } catch (e) {
     if (S.locked || S.sd !== sd) return;
-    text = e.message;
+    text = e.message; ++sdSeq;
     if (e.status === 409) {
       try { const doc = await api("designs"); if (S.locked || S.sd !== sd) return; sameTake(sd, doc); } catch (x) { if (S.locked || S.sd !== sd) return; }
     }
@@ -6069,7 +6070,7 @@ Object.assign(RU, {
   "Join a card: {n}": "Войдут в карточку: {n}",
   "To check in Review: {n}": "Проверить: {n}",
   "Which new references share a card could not be told now. The file can still be loaded.": "Сейчас не удалось определить, какие новые артикулы относятся к одной карточке. Файл можно загрузить.",
-  "Which new references share a card could not be told now. They stand on cards of their own; the next stock load sorts them.": "Сейчас не удалось определить, какие новые артикулы относятся к одной карточке. Пока у них отдельные карточки; их распределит следующая загрузка остатков.",
+  "Which new references share a card could not be told now. They stand on cards of their own; the next Colibri load sorts them.": "Сейчас не удалось определить, какие новые артикулы относятся к одной карточке. Пока у них отдельные карточки; их распределит следующая загрузка Colibri.",
   "Answer in Review": "Ответить в «Проверке»",
   "The design will be created in the Catalogue, marked new.": "Модель будет создана в Каталоге с отметкой «новая».",
   "New brand: {b}. Check the spelling.": "Новый бренд: {b}. Проверьте написание.",
@@ -6334,6 +6335,7 @@ function importLoadFailed(e) {
     + tr("If you choose the file again, the pieces already loaded show “No change”.") };
 }
 
+const IMPORT_WAIT = { limit: 90000 };
 async function importFile(file) {
   const im = S.imp;
   const seq = im.seq = (im.seq || 0) + 1;
@@ -6349,7 +6351,7 @@ async function importFile(file) {
     if (parsed.missing.length) throw new Error(tr("These Colibri headings are missing: {h}", { h: parsed.missing.join(", ") }));
     if (!parsed.rows.length) throw new Error(tr("The file has no rows under the headings."));
     im.busy = "Checking…"; importSay();
-    const res = await api("import", { file_name: file.name, rows: parsed.rows, apply: false });
+    const res = await api("import", { file_name: file.name, rows: parsed.rows, apply: false }, IMPORT_WAIT);
     if (!current()) return;
     Object.assign(im, { busy: null, rows: parsed.rows, res });
   } catch (e) {
@@ -6390,14 +6392,14 @@ async function importApply() {
   if (!ok || route().name !== "import" || S.imp !== im || im.seq !== seq || !im.rows || im.busy || S.locked) return;
   im.busy = "Loading…"; im.err = null; importSay();
   try {
-    const res = await api("import", { file_name: im.file, rows: im.rows, apply: true });
+    const res = await api("import", { file_name: im.file, rows: im.rows, apply: true }, IMPORT_WAIT);
     if (S.imp !== im || im.seq !== seq) return;
     const more = importSummaryLine(res.summary);
     Object.assign(im, { busy: null, res: null, rows: null, waiting: res.waiting,
       done: (res.summary.create ? tr("Loaded: {c} added, {u} updated, {p} waiting for their pieces.", { c: res.summary.create, u: res.summary.update, p: res.summary.pending })
         : res.summary.update || res.summary.pending ? tr("Loaded: {u} updated, {p} waiting for their pieces.", { u: res.summary.update, p: res.summary.pending })
         : tr("Loaded.")) + (more ? " " + more + "." : "")
-        + (res.summary.design_failed ? " " + tr("Which new references share a card could not be told now. They stand on cards of their own; the next stock load sorts them.") : ""),
+        + (res.summary.design_failed ? " " + tr("Which new references share a card could not be told now. They stand on cards of their own; the next Colibri load sorts them.") : ""),
       toCheck: res.summary.to_check || 0 });
     if (res.summary.to_check) loadSame();
     if (res.summary.create || res.summary.repriced) { if (typeof loadList === "function") loadList(); if (typeof loadFacets === "function") loadFacets(); }

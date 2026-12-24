@@ -521,10 +521,11 @@ Test: `db/tests/cat_t10_fold_page.sql`.
 
 - `stk_import`: each row of a new reference says `design: {result: joins | check | new, with, reasons}`, the summary `joins`
   and `to_check`. The load runs the rule (`cat_fold_take`) over the file's designs; the preview (`stk_fold_preview`) makes
-  them, runs the same rule and undoes it all. A fault in either is caught: `design_failed`, and the load goes on.
+  the new ones, runs the same rule and undoes it all; it writes no row that is there already, so no sale waits for it, and
+  it compares with today's prices, not with those the same file brings. A fault in either is caught: `design_failed`, and the load goes on.
 - `cat_load` ends with `cat_fold_fill()`, caught in the same way. Answers of people stay.
-- `stk_row_design`: Fabio's reference with a ring size at its end is the reference without it, when only that one is on
-  file; the size goes to the piece (a size in its own cell wins).
+- `stk_row_design`: Fabio's reference with a ring size at its end is the reference without it, when that one is on
+  file (also beside the long one); the size goes to the piece (a size in its own cell wins).
 - `cat_fold_row`: a reference whose price is only on its pieces (an upload's) gives that price to the rule.
 - `stk_design_list`, `stk_design_decide`: Inventory's "Same design?".
 

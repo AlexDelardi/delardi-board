@@ -90,7 +90,7 @@ function sameQuestion(q, sd) {
   const same = (c) => el("button", { type: "button", class: "btn primary", "data-same": c.model_id, disabled: busy,
     "aria-label": tr("Same design") + ": " + q.article + ", " + c.article, onclick: () => sameAnswer(q, "join", c), text: tr("Same design") });
   return el("article", { class: "sd-q" + (many ? " many" : ""), "data-model": q.model_id, "aria-label": q.article },
-    el("div", { class: "sd-faces" }, sameFace(q, sd.base, tr("New arrival")),
+    el("div", { class: "sd-faces" }, el("div", { class: "sd-card" }, sameFace(q, sd.base, tr("New arrival"))),
       q.cards.map((c) => el("div", { class: "sd-card" }, sameFace(c, sd.base, tr("On this card now"), Number(c.count) || 1), many ? same(c) : null))),
     el("div", { class: "sd-ask" },
       el("p", { text: tr("Asked because {why}.", { why: sameWhy(q.reasons) }) }),
@@ -131,11 +131,12 @@ async function sameAnswer(q, answer, card) {
   try {
     const doc = await api("design_decide", undo ? { model_id: q.model_id, answer, log_id: q.log_id } : answer === "join" ? { model_id: q.model_id, answer, with: card.model_id } : { model_id: q.model_id, answer });
     if (S.locked || S.sd !== sd) return;
+    ++sdSeq;                                     // and so is one asked for while it was on its way
     sameTake(sd, doc);
     toast(tr(undo ? "Answer undone." : answer === "join" ? "One card now." : "Kept apart."));
   } catch (e) {
     if (S.locked || S.sd !== sd) return;
-    text = e.message;
+    text = e.message; ++sdSeq;
     if (e.status === 409) {                      // answered on another device, or changed: what stands now, with the reason
       try { const doc = await api("designs"); if (S.locked || S.sd !== sd) return; sameTake(sd, doc); } catch (x) { if (S.locked || S.sd !== sd) return; }
     }

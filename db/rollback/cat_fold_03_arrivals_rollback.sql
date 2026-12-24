@@ -734,9 +734,9 @@ begin
 end $function$;
 revoke execute on function public.cat_load(jsonb, text) from public, anon, authenticated;
 grant execute on function public.cat_load(jsonb, text) to service_role;
-drop function if exists public.cat_fold_take(text[]);
+drop function if exists public.cat_fold_take(text[], numeric);
 drop function if exists public.stk_fold_rows(jsonb[], jsonb, jsonb);
-drop function if exists public.stk_fold_preview(jsonb, text[], jsonb[], text);
+drop function if exists public.stk_fold_preview(jsonb, text[], text);
 drop function if exists public.stk_design_list();
 drop function if exists public.stk_design_decide(text, text, text, bigint, text);
 commit;

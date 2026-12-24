@@ -26,6 +26,9 @@ begin
     if p_answer = 'join' and not coalesce(p_with = any(v.suggested), false) then raise exception 'This question has changed. Look at it again.'; end if;
   end if;
   perform cat_fold_decide(p_model, p_with, p_answer, p_actor);
+  if p_answer = 'join' then   -- which card was chosen, for the list of the latest answers
+    update cat_fold_log set was = was || jsonb_build_object('with', p_with) where id = (select max(l.id) from cat_fold_log l where l.model_id = p_model and l.answer = 'join');
+  end if;
 end $function$;
 revoke execute on function public.stk_design_decide(text, text, text, bigint, text) from public, anon, authenticated;
 grant execute on function public.stk_design_decide(text, text, text, bigint, text) to service_role;

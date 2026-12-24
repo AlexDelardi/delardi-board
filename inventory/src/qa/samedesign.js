@@ -138,7 +138,7 @@ module.exports = async (run, browser) => {
     check("upload, sorting failed: the preview stands, and says so", rs[0].tags[1] === "New design" && !(await page.$eval("#imp-apply", (n) => n.disabled)));
     await page.click("#imp-apply"); await yes(page);
     await page.waitForSelector("#imp-done");
-    check("upload, sorting failed: loaded, and says when it is made good", /the next stock load sorts them/.test(await page.textContent("#imp-done")) && !(await page.$("#imp-to-review")));
+    check("upload, sorting failed: loaded, and says when it is made good", /the next Colibri load sorts them/.test(await page.textContent("#imp-done")) && !(await page.$("#imp-to-review")));
     check("upload: no script errors", !errors.length, errors.join(" | "));
     await ctx.close();
   });

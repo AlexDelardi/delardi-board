@@ -69,10 +69,23 @@ begin
                             pg_temp.rw(29, 'Fabio Collection', 'ZZ902#NAVOBLU14', 'WG', 2000, cell => '{"Серийный номер":null}', ex => '{"status":"to order"}')), 'ZZ Folder', false);
   assert (r->'summary'->>'error')::int = 0 and pg_temp.said(r) like '28 joins %, 29 joins %', format('to order: %s %s', pg_temp.said(r), r->'summary');
 
+  -- the long reference comes into the Catalogue later: the same file still means the same pieces, and nothing is refused
+  perform pg_temp.mk('ZZ902#NAVOBLU13', 'Fabio Collection', 'WG', 25000000);
+  r := stk_import(f, 'ZZ Folder', false);
+  assert (r->'summary'->>'create')::int = 0 and (r->'summary'->>'error')::int = 0, format('beside the long reference: %s', r->'summary');
+  delete from ops_pieces where model_id = 'ZZ902#NAVOBLU13'; delete from cat_models where model_id = 'ZZ902#NAVOBLU13';
+
+  -- ---- in transit, the price counts as well: preview and load agree, and nobody is passed over
+  f := pg_temp.f(pg_temp.rw(33, 'Palmiero', 'AZ9003R', 'PG', 9000, cell => '{"Серийный номер":null}', ex => '{"status":"в пути","shipment":"ZZ-T"}'));
+  r := stk_import(f, 'ZZ Folder', false);
+  r2 := stk_import(f, 'ZZ Folder', true);
+  assert pg_temp.said(r) = '33 check AZ9003B' and pg_temp.said(r2) = pg_temp.said(r), format('in transit: %s, loaded %s', pg_temp.said(r), pg_temp.said(r2));
+  perform stk_design_decide('AZ9003R', null, 'apart', null, 'ZZ Folder');
+
   -- ---- the question
   q := stk_design_list();
   assert jsonb_array_length(q->'open') = 1 and q->'open'->0->>'article' = 'AZ9002R' and q->'open'->0->'reasons' = '["price_gap"]' and q->'open'->0->'cards'->0->>'article' = 'AZ9002B'
-     and q->'open'->0->'cards'->0->>'count' = '1' and (q->'open'->0->>'price_uzs')::bigint = 112500000 and q->'lately' = '[]', format('list: %s', q);
+     and q->'open'->0->'cards'->0->>'count' = '1' and (q->'open'->0->>'price_uzs')::bigint = 112500000 and jsonb_array_length(q->'lately') = 1, format('list: %s', q);
   begin perform stk_design_decide('AZ9002R', 'AZ9002B', 'join', null, 'ZZ Viewer'); raise exception 'ZZ no refusal';
   exception when raise_exception then assert sqlerrm like 'Your account%', sqlerrm; end;
   begin perform stk_design_decide('AZ9002R', 'AZ9001B', 'join', null, 'ZZ Folder'); raise exception 'ZZ no refusal';
@@ -91,16 +104,31 @@ begin
   exception when raise_exception then assert sqlerrm like 'That answer was changed%', sqlerrm; end;
   perform stk_design_decide('AZ9002R', null, 'undo', v_log, 'ZZ Folder');
   q := stk_design_list();
-  assert jsonb_array_length(q->'open') = 1 and q->'lately' = '[]', format('undone, asked again: %s', q);
+  assert jsonb_array_length(q->'open') = 1 and jsonb_array_length(q->'lately') = 1, format('undone, asked again: %s', q);
   perform stk_design_decide('AZ9002R', null, 'apart', null, 'ZZ Folder');
   assert stk_design_list()->'lately'->0 @> '{"answer":"apart","with_article":"AZ9002B"}', format('apart: %s', stk_design_list());
   -- the next delivery of it asks nothing
   r := stk_import(pg_temp.f(pg_temp.rw(31, 'Palmiero', 'AZ9002R', 'PG', 9000)), 'ZZ Folder', true);
   assert pg_temp.said(r) = '31 -' and stk_design_list()->'open' = '[]', format('remembered: %s', pg_temp.said(r));
 
+  -- ---- two cards on offer: the count is the card's, the answer names the one chosen; a sold-out one is not asked about
+  perform pg_temp.mk('AZ9005B', 'Palmiero', 'WG', 25000000), pg_temp.mk('AZ9005R', 'Palmiero', 'PG', 25000000), pg_temp.mk('AZ9005G', 'Palmiero', 'YG', 25000000), pg_temp.mk('AZ9006B', 'Palmiero', 'WG', 25000000);
+  insert into cat_folds(brand_key, retail_category, design_no) values ('palmiero', 'ring', 'ZZ card');
+  insert into cat_fold_members(model_id, brand_key, rule_key, fold_id, state) select x, 'palmiero', 'zz', (select fold_id from cat_folds where design_no = 'ZZ card'), 'joined' from unnest(array['AZ9005R', 'AZ9006B']) x;
+  insert into cat_fold_members(model_id, brand_key, rule_key, state) values ('AZ9005B', 'palmiero', 'zz', 'alone');
+  insert into cat_fold_members(model_id, brand_key, rule_key, state, suggested, reasons) values ('AZ9005G', 'palmiero', 'zz', 'check', '{AZ9005B,AZ9005R}', '{two_folds}');
+  update cat_fold_members f set read_as = cat_fold_row(f.model_id)->>'read_as' where rule_key = 'zz';
+  q := stk_design_list()->'open'->0->'cards';
+  assert q->0->>'count' = '1' and q->1->>'count' = '2', format('counts: %s', q);
+  update cat_models set in_stock = false where model_id = 'AZ9005G';
+  assert stk_design_list()->'open' = '[]', 'sold out: not asked';
+  update cat_models set in_stock = true where model_id = 'AZ9005G';
+  perform stk_design_decide('AZ9005G', 'AZ9005R', 'join', null, 'ZZ Folder');
+  assert stk_design_list()->'lately'->0->>'with_article' = 'AZ9005R', format('the card chosen: %s', stk_design_list()->'lately'->0);
+
   -- ---- the sorting fails: the preview shows, the file loads, and it says so
   execute 'create or replace function public.cat_fold_assign(p_model text) returns text language plpgsql as $x$ begin raise exception ''zz fault''; end $x$';
-  f := pg_temp.f(pg_temp.rw(41, 'Palmiero', 'AZ9003R', 'PG', 2000));
+  f := pg_temp.f(pg_temp.rw(41, 'Palmiero', 'AZ9500R', 'PG', 2000));
   r := stk_import(f, 'ZZ Folder', false);
   assert r->'summary' @> '{"create":1,"design_failed":true}' and pg_temp.said(r) = '41 -', format('preview without it: %s', r);
   r := stk_import(f, 'ZZ Folder', true);

@@ -114,7 +114,7 @@ Object.assign(RU, {
   "Join a card: {n}": "Войдут в карточку: {n}",
   "To check in Review: {n}": "Проверить: {n}",
   "Which new references share a card could not be told now. The file can still be loaded.": "Сейчас не удалось определить, какие новые артикулы относятся к одной карточке. Файл можно загрузить.",
-  "Which new references share a card could not be told now. They stand on cards of their own; the next stock load sorts them.": "Сейчас не удалось определить, какие новые артикулы относятся к одной карточке. Пока у них отдельные карточки; их распределит следующая загрузка остатков.",
+  "Which new references share a card could not be told now. They stand on cards of their own; the next Colibri load sorts them.": "Сейчас не удалось определить, какие новые артикулы относятся к одной карточке. Пока у них отдельные карточки; их распределит следующая загрузка Colibri.",
   "Answer in Review": "Ответить в «Проверке»",
   "The design will be created in the Catalogue, marked new.": "Модель будет создана в Каталоге с отметкой «новая».",
   "New brand: {b}. Check the spelling.": "Новый бренд: {b}. Проверьте написание.",
@@ -399,6 +399,8 @@ function importLoadFailed(e) {
     + tr("If you choose the file again, the pieces already loaded show “No change”.") };
 }
 
+// A file of 2 000 rows takes the service longer than any other call: a page that gives up early says nothing true.
+const IMPORT_WAIT = { limit: 90000 };
 async function importFile(file) {
   const im = S.imp;
   // each selection gets a number: an answer for an earlier file is dropped, and so is one that arrives after a lock
@@ -415,7 +417,7 @@ async function importFile(file) {
     if (parsed.missing.length) throw new Error(tr("These Colibri headings are missing: {h}", { h: parsed.missing.join(", ") }));
     if (!parsed.rows.length) throw new Error(tr("The file has no rows under the headings."));
     im.busy = "Checking…"; importSay();
-    const res = await api("import", { file_name: file.name, rows: parsed.rows, apply: false });
+    const res = await api("import", { file_name: file.name, rows: parsed.rows, apply: false }, IMPORT_WAIT);
     if (!current()) return;
     Object.assign(im, { busy: null, rows: parsed.rows, res });
   } catch (e) {
@@ -464,7 +466,7 @@ async function importApply() {
   if (!ok || route().name !== "import" || S.imp !== im || im.seq !== seq || !im.rows || im.busy || S.locked) return;
   im.busy = "Loading…"; im.err = null; importSay();
   try {
-    const res = await api("import", { file_name: im.file, rows: im.rows, apply: true });
+    const res = await api("import", { file_name: im.file, rows: im.rows, apply: true }, IMPORT_WAIT);
     if (S.imp !== im || im.seq !== seq) return;
     const more = importSummaryLine(res.summary);
     Object.assign(im, { busy: null, res: null, rows: null, waiting: res.waiting,
@@ -472,7 +474,7 @@ async function importApply() {
       done: (res.summary.create ? tr("Loaded: {c} added, {u} updated, {p} waiting for their pieces.", { c: res.summary.create, u: res.summary.update, p: res.summary.pending })
         : res.summary.update || res.summary.pending ? tr("Loaded: {u} updated, {p} waiting for their pieces.", { u: res.summary.update, p: res.summary.pending })
         : tr("Loaded.")) + (more ? " " + more + "." : "")
-        + (res.summary.design_failed ? " " + tr("Which new references share a card could not be told now. They stand on cards of their own; the next stock load sorts them.") : ""),
+        + (res.summary.design_failed ? " " + tr("Which new references share a card could not be told now. They stand on cards of their own; the next Colibri load sorts them.") : ""),
       toCheck: res.summary.to_check || 0 });
     if (res.summary.to_check) loadSame();          // the tab counts the new questions
     if (res.summary.create || res.summary.repriced) { if (typeof loadList === "function") loadList(); if (typeof loadFacets === "function") loadFacets(); }

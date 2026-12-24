@@ -476,9 +476,8 @@ begin
       exception when others then v_fold_failed := true;
       end;
     end if;
-  elsif n_create + n_order > 0 then
-    select jsonb_object_agg(f.model_id, f.state) into v_before from cat_fold_members f;
-    v_take := stk_fold_preview(p->'rows', v_plan, v_pdes, p_actor);
+  elsif cardinality(v_new_models) > 0 then
+    v_take := stk_fold_preview(p->'rows', v_plan, p_actor);
     v_fold_failed := v_take is null;
   end if;
   if v_take is not null then v_rowsa := stk_fold_rows(v_rowsa, v_take, v_before); end if;
