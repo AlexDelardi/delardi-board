@@ -5,3 +5,4 @@
 # the private-word check) and db/dev/refresh_baseline.sh.
 20270105_cat_fold_01_level.sql
 20270106_cat_fold_02_page.sql
+20270107_cat_fold_03_arrivals.sql
