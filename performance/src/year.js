@@ -14,24 +14,22 @@ Object.assign(RU, {
   "Large tickets, value": "Крупные чеки, сумма", "Base book": "Базовый поток", "vs last year": "к прошлому году", "Total to date": "Итого с начала года",
 });
 function renderYear(main) {
-  const sec = el("section", { class: "screen", id: "screen-year" }, el("h1", { class: "title", text: S.year ? String(S.year) : tr("Year") }));
+  const sec = el("section", { class: "screen", id: "screen-year" });
   main.append(sec);
-  const st = need("yearDoc", String(S.year));
+  if (!S.year) { monthPending(sec); return; }
+  const st = need("yearDoc", String(S.year)), over = yearState(S.year) === "over";       // the page's own day decides, not the service: December is not a whole year yet
+  sec.append(pageTop({ title: String(S.year), tools: [yearPicker(), freshBox(st)], meta: [
+    st.doc ? el("span", { id: "year-period", text: over ? tr("The whole year") : tr("Year to date, January to {m}", { m: monthName(st.doc.through) }) }) : null, unitWords()] }), ...[freshErr(st)].filter(Boolean));
   if (pending(sec, st, "Loading the year…")) return;
-  sec.append(...freshLine(st).filter(Boolean));
-  const over = yearState(S.year) === "over";       // the page's own day decides, not the service: December is not a whole year yet
   const d = st.doc, c = d.cur, ly = d.ly, ms = d.months, mlab = (m) => monthName(m.month, true).split(" ")[0];
-  sec.append(el("p", { class: "small", id: "year-period", text: over ? tr("The whole year") : tr("Year to date, January to {m}", { m: monthName(d.through) }) }));
-  const card = (id, label, big, lines) => el("div", { class: "hl", id }, el("span", { class: "lbl", text: tr(label) }), el("strong", { class: "hl-big num", text: big }),
-    lines.map((t) => el("span", { class: "small", text: t })));
-  sec.append(el("div", { class: "hl-row" },
-    card("yr-net", over ? "Net sales, the year" : "Net sales, year to date", fmtMoney(c.net), [fmtOther(c.net), tr("{n} tickets", { n: fmtNum(c.tickets) })]),
-    num(d.plan.to_date) ? card("yr-plan", "Against plan, planned months", fmtReached(d.plan.net_planned_months, d.plan.to_date, d.plan.attainment),
+  sec.append(headCards([
+    headCard("yr-net", over ? "Net sales, the year" : "Net sales, year to date", fmtMoney(c.net), [fmtOther(c.net), tr("{n} tickets", { n: fmtNum(c.tickets) })]),
+    num(d.plan.to_date) ? headCard("yr-plan", "Against plan, planned months", fmtReached(d.plan.net_planned_months, d.plan.to_date, d.plan.attainment),
         [tr("plan to date {v}", { v: fmtMoney(d.plan.to_date) }), tr("sales of those months {v}", { v: fmtMoney(d.plan.net_planned_months) })])
-      : card("yr-plan", "Against plan, planned months", "—", [tr("No plan typed in for this year.")]),
-    num(ly.net) ? card("yr-ly", "Against the same months last year", fmtChange(c.net, ly.net),
+      : headCard("yr-plan", "Against plan, planned months", "—", [tr("No plan typed in for this year.")]),
+    num(ly.net) ? headCard("yr-ly", "Against the same months last year", fmtChange(c.net, ly.net),
         [tr("same months last year {v}", { v: fmtMoney(ly.net) }), tr("last year in full {v}", { v: fmtMoney(d.ly_full.net) })])
-      : card("yr-ly", "Against the same months last year", "—", [tr("No sales in the same months last year.")])));
+      : headCard("yr-ly", "Against the same months last year", "—", [tr("No sales in the same months last year.")])]));
 
   // charts: sales against last year, cumulative, tickets, average ticket
   let cum = 0, cumLy = 0, cumPlan = 0, anyPlan = false;
@@ -41,28 +39,19 @@ function renderYear(main) {
     if (num(m.plan) !== null) { cumPlan += num(m.plan); anyPlan = true; }
     return { cur: m.in_period ? cum : null, ly: cumLy, plan: anyPlan ? cumPlan : null };
   });
-  const unit = ", " + curUnit();
-  sec.append(el("h2", { class: "section", text: tr("Net sales by month, this year and last") }),
-    barChart({ id: "yr-chart-net", title: tr("Net sales by month, this year and last") + unit, legend: [tr("This year"), tr("Last year")],
-      rows: ms.map((m) => ({ key: String(m.month).slice(0, 7), label: mlab(m), v: num(m.net) || 0, v2: num(m.ly_net) || 0, off: !m.in_period,
-        tip: [monthName(m.month), tr("Net sales") + ": " + fmtMoney(m.net), tr("Last year") + ": " + fmtMoney(m.ly_net), num(m.plan) !== null ? tr("Plan") + ": " + fmtMoney(m.plan) : null].filter(Boolean) })) }),
-    el("h2", { class: "section", text: tr("Cumulative net sales") }),
-    lineChart({ id: "yr-chart-cum", title: tr("Cumulative net sales") + unit, labels: ms.map(mlab),
-      series: [{ cls: "s-ly", name: tr("Last year"), values: cumRows.map((r) => r.ly) }].concat(anyPlan ? [{ cls: "s-plan", name: tr("Plan (cumulative)"), values: cumRows.map((r) => r.plan) }] : [],
-        [{ cls: "s-cur", name: tr("This year"), values: cumRows.map((r) => r.cur) }]),
-      tip: (i) => [monthName(ms[i].month), tr("This year") + ": " + (cumRows[i].cur === null ? "—" : fmtMoney(cumRows[i].cur)), tr("Last year") + ": " + fmtMoney(cumRows[i].ly),
-        cumRows[i].plan === null ? null : tr("Plan (cumulative)") + ": " + fmtMoney(cumRows[i].plan)].filter(Boolean) }),
-    el("div", { class: "chart-pair" },
-      barChart({ id: "yr-chart-tickets", title: tr("Tickets by month"), legend: [tr("This year"), tr("Last year")], height: 220, width: 480,
-        rows: ms.map((m) => ({ key: String(m.month).slice(0, 7), label: mlab(m), v: num(m.tickets) || 0, v2: num(m.ly_tickets) || 0, off: !m.in_period,
-          tip: [monthName(m.month), tr("Tickets") + ": " + fmtNum(m.tickets), tr("Last year") + ": " + fmtNum(m.ly_tickets)] })) }),
-      barChart({ id: "yr-chart-atv", title: tr("Average ticket by month") + unit, legend: [tr("This year"), tr("Last year")], height: 220, width: 480,
-        rows: ms.map((m) => ({ key: String(m.month).slice(0, 7), label: mlab(m), v: num(m.atv) || 0, v2: num(m.ly_atv) || 0, off: !m.in_period,
-          tip: [monthName(m.month), tr("Average ticket (NSPT)") + ": " + fmtMoney(m.atv), tr("Last year") + ": " + fmtMoney(m.ly_atv)] })) })));
+  // a month that has not come is not there; a month without sales is a zero
+  const base = (m) => ({ key: String(m.month).slice(0, 7), label: mlab(m), name: monthName(m.month), open: monthState(m.month) === "running" }), open = yearState(S.year) === "running" ? tr("{m} so far", { m: monthName(thisMonth()).split(" ")[0] }) : null;
+  const has = (m, v) => (m.in_period ? v : null), both = { main: tr("This year"), second: tr("Last year"), open };
+  sec.append(barChart(Object.assign({ id: "yr-chart-net", title: tr("Net sales by month, this year and last"), money: true,
+      rows: ms.map((m) => Object.assign(base(m), { v: has(m, num(m.net) || 0), v2: num(m.ly_net), more: num(m.plan) !== null ? [[tr("Plan"), fmtMoney(m.plan)]] : [] })) }, both)),
+    lineChart({ id: "yr-chart-cum", title: tr("Cumulative net sales"), money: true, values: true, rows: ms.map(base),
+      series: [{ kind: "main", name: tr("This year"), values: cumRows.map((r) => r.cur) }, { kind: "second", name: tr("Last year"), values: cumRows.map((r) => r.ly) }]
+        .concat(anyPlan ? [{ kind: "plan", name: tr("Plan"), values: cumRows.map((r) => r.plan) }] : []) }),
+    pair(barChart(Object.assign({ id: "yr-chart-tickets", title: tr("Tickets by month"), whole: true, values: true, height: 220, rows: ms.map((m) => Object.assign(base(m), { v: has(m, num(m.tickets) || 0), v2: num(m.ly_tickets) })) }, both)),
+      barChart(Object.assign({ id: "yr-chart-atv", title: tr("Average ticket by month"), money: true, values: true, height: 220, rows: ms.map((m) => Object.assign(base(m), { v: has(m, num(m.atv)), v2: num(m.ly_atv) })) }, both))),
+    bridgeChart("yr-bridge", tr("Bridge from last year"), null, { from: tr("Last year"), b: d.bridge.ly, empty: tr("No sales in the same months last year.") }));
 
-  // the bridge and the months
-  sec.append(el("h2", { class: "section", text: tr("Bridge from last year") }),
-    el("div", { class: "bridges" }, bridgeBlock("yr-bridge", "From last year", "Last year", d.bridge.ly, tr("No sales in the same months last year."))));
+  // the months
   const cell = (t) => el("td", { class: "r", text: t });
   sec.append(el("h2", { class: "section", text: tr("Month by month") }),
     el("div", { class: "table-wrap" }, el("table", { class: "tbl trend", id: "yr-months" },

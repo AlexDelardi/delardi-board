@@ -1,6 +1,6 @@
 // The checks of the Incentive screen: the sums by person, the right to edit, the counts and "Paid". Run through qa/test.js: node qa/test.js incentive
 "use strict";
-const { mock, check, norm, setup, loaded, noHScroll, cells, callsOf, confirmInfo, confirmOk, confirmCancel, shot } = require("./lib");
+const { mock, check, norm, setup, loaded, noHScroll, cells, callsOf, confirmInfo, confirmOk, confirmCancel, shot, figuresOnly } = require("./lib");
 
 module.exports = async (run, browser) => {
   await run("incentive", async () => {
@@ -38,7 +38,7 @@ module.exports = async (run, browser) => {
     await page.click("#tab-inputs"); await page.waitForSelector("#screen-inputs");
     await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#screen-inputs #inputs-cur");
     check("viewer: Inputs shows the values as plain text, with no field, no Save, no Add or Remove",
-      (await page.$$("#screen-inputs input, #screen-inputs button, #screen-inputs form, #screen-inputs select, #screen-inputs textarea")).length === 0 && !(await page.$("#in-save")));
+      (await figuresOnly(page)) && !(await page.$("#in-save")));
     const txt = norm(await page.textContent("#screen-inputs"));
     check("viewer: the typed figures are still readable", /200000000|200 000 000/.test(txt) && /first plan/.test(txt) && /Zz Ann/.test(txt) && /Zz Bee/.test(txt) && /16/.test(txt), txt.slice(0, 300));
     const labelsOf = () => page.$$eval("#in-split tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.getAttribute("data-label") || "")));
@@ -73,7 +73,7 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => S.canEdit === false && !document.querySelector("#in-save"));
     const e1 = norm(await page.textContent("#in-err"));
     check("revoked: the refusal is shown where Inputs shows errors, and the page asked ping again", e1 === "This account cannot edit Performance." && callsOf("ping").length === pings + 1, e1);
-    check("revoked: the fields and Save are gone", (await page.$$("#screen-inputs input, #screen-inputs button")).length === 0);
+    check("revoked: the fields and Save are gone", await figuresOnly(page));
     await page.evaluate(() => setLang("ru"));
     await page.waitForFunction(() => /Вводные за/.test(document.querySelector("#screen-inputs .title").textContent));
     check("revoked RU: the sentence in Russian", /У этой учётной записи нет права изменять показатели\./.test(await page.textContent("#screen-inputs")), norm(await page.textContent("#screen-inputs")).slice(0, 200));

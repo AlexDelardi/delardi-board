@@ -3,7 +3,7 @@
 const { check, norm, setup, loaded, noHScroll, cells, callsOf, chooseLang, shot } = require("./lib");
 
 module.exports = async (run, browser) => {
-  // Seven tabs, the Month/Year switch and the picker on one line, so the bar stays on Brands as on the other screens.
+  // Seven tabs on one line, and under them the title with the Month/Year switch and the picker on one line too.
   await run("brands: one line of tabs on an iPad on its side", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/brands", pass: "boss" });
     for (const lang of ["en", "ru"]) {
@@ -11,9 +11,9 @@ module.exports = async (run, browser) => {
       for (const w of [1024, 1112]) for (const mode of ["month", "year"]) {
         await page.setViewportSize({ width: w, height: w === 1024 ? 768 : 834 });
         await page.click('#brand-mode [data-mode="' + mode + '"]'); await page.waitForTimeout(100);
-        const g = await page.evaluate(() => { const n = document.querySelector(".kit-tabs"), cs = [...n.querySelectorAll(".kit-tab, button, select")]; scrollTo(0, 300);
-          const o = { h: n.getBoundingClientRect().height, tabs: n.querySelectorAll(".kit-tab").length, small: cs.filter((c) => { const r = c.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).length, goes: document.documentElement.classList.contains("kit-bar-goes") }; scrollTo(0, 0); return o; });
-        check("brands " + lang + " " + w + " " + mode + ": tabs, switch and picker on one line, 44 px each, the bar stays", g.h <= 54 && g.tabs === 7 && g.small === 0 && !g.goes, JSON.stringify(g));
+        const g = await page.evaluate(() => { const n = document.querySelector(".kit-tabs"), cs = [...n.querySelectorAll(".kit-tab"), ...document.querySelectorAll(".page-top button, .page-top select")]; scrollTo(0, 300);
+          const o = { h: n.getBoundingClientRect().height, top: document.querySelector(".page-tools").getBoundingClientRect().height, tabs: n.querySelectorAll(".kit-tab").length, small: cs.filter((c) => { const r = c.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).length, goes: document.documentElement.classList.contains("kit-bar-goes") }; scrollTo(0, 0); return o; });
+        check("brands " + lang + " " + w + " " + mode + ": tabs, switch and picker on one line, 44 px each, the bar stays", g.h <= 54 && g.top <= 46 && g.tabs === 7 && g.small === 0 && !g.goes, JSON.stringify(g));
       }
     }
     check("brands one line: no script errors", errors.length === 0, errors.join(" | "));
@@ -32,14 +32,14 @@ module.exports = async (run, browser) => {
     check("brands: every brand with sales, share, last year, units, discount and stock", rows.length === 4 && rows[0].join("|") === "Zz Other|150 000 000|71.4%|0|—|3|50 000 000|2.0%|4|96 000 000"
       && rows[1].slice(0, 5).join("|") === "Zz Brand|40 000 000|19.1%|190 000 000|−78.9%" && rows[3].slice(0, 3).join("|") === "Zz Sleeping House|0|0.0%", rows[0].join("|") + " // " + rows[1].join("|") + " // " + rows[3].join("|"));
     check("brands: the total line", (await cells(page, "#br-total"))[0].join("|") === "All brands|210 000 000|100.0%|190 000 000|+10.5%|5|—|—|21|696 000 000", (await cells(page, "#br-total"))[0].join("|"));
-    check("brands: the chart shows brands that sold now or last year, largest first", (await page.$$eval("#br-chart g.bar", (gs) => gs.map((g) => g.dataset.key))).join() === "Zz Other,Zz Brand,Zz Focus");
-    await page.hover('#br-chart g.bar[data-key="Zz Brand"]');
-    check("brands: tooltip", norm(await page.textContent(".chart-tip")) === "Zz BrandNet sales: 40 000 000 so'mLast year: 190 000 000 so'mShare: 19.1%", norm(await page.textContent(".chart-tip")));
+    check("brands: the chart shows brands that sold now or last year, largest first", (await page.$$eval("#br-chart .bar", (gs) => gs.map((g) => g.dataset.key))).join() === "Zz Other,Zz Brand,Zz Focus");
+    await page.hover('#br-chart .bar[data-key="Zz Brand"]');
+    check("brands: tooltip", norm(await page.textContent("#br-chart .chart-tip")) === "Zz BrandOctober so far40 000 000 so'mLast year190 000 000 so'mShare19.1%", norm(await page.textContent(".chart-tip")));
     await page.mouse.move(5, 5);
     check("arrivals: by month through the year and by year, with what sold from them", /by date of arrival/.test(await page.textContent("#arr-note")) && (await page.$$eval("#arr-chart g.bar", (gs) => gs.map((g) => g.dataset.key))).join() === "2030,2031"
-      && (await page.$$("#arr-chart-months g.bar")).length === 12 && await page.evaluate(() => !!document.querySelector('#arr-chart-months g.bar[data-key="2031-10"] .mark') && !document.querySelector('#arr-chart-months g.bar[data-key="2031-09"] .mark')));
+      && (await page.$$("#arr-chart-months g.bar")).length === 12 && await page.evaluate(() => !!(document.querySelector('#arr-chart-months g.bar[data-key="2031-10"] .main').getBoundingClientRect().height > 20) && document.querySelector('#arr-chart-months g.bar[data-key="2031-09"] .main').getBoundingClientRect().height === 2 && !document.querySelector('#arr-chart-months g.bar[data-key="2031-11"] .main')));
     await page.hover('#arr-chart-months g.bar[data-key="2031-10"]');
-    check("arrivals: a month's tooltip", norm(await page.textContent(".chart-tip")) === "October 2031Arrived: 18Sold from them: 4Still on hand from them: 14Arrived, retail value, USD: $168 000", norm(await page.textContent(".chart-tip")));
+    check("arrivals: a month's tooltip", norm(await page.textContent("#arr-chart-months .chart-tip")) === "October 2031Arrived18Sold from them, units4Still on hand from them14Arrived, retail value, USD$168 000", norm(await page.textContent(".chart-tip")));
     await page.mouse.move(5, 5);
     check("arrivals: by brand for the period on screen, largest value first", (await cells(page, "#arr-table thead tr"))[0][1] === "Arrived in October 2031, units"
       && (await cells(page, "#arr-table tbody tr")).map((r) => r.join("|")).join(" / ") === "Zz Brand|12|120 000|2|17%|10 / Zz Other|6|48 000|2|33%|4" && (await cells(page, "#arr-total"))[0].slice(0, 3).join("|") === "All brands|18|168 000",

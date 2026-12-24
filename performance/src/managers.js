@@ -562,19 +562,18 @@ function mgrCardEl(c, st) {
 function renderManagers(main) {
   const st = mgrState(), d = st.doc;
   const sec = el("section", { class: "screen mgr", id: "screen-managers" },
-    el("h1", { class: "title", id: "mgr-title", text: (st.form ? tr(st.form.card_id ? "Edit card: {name}" : "New card: {name}", { name: st.form.name }) : tr("Managers")) + " · " + monthName(st.month) }));
+    pageTop({ id: "mgr-title", title: (st.form ? tr(st.form.card_id ? "Edit card: {name}" : "New card: {name}", { name: st.form.name }) : tr("Managers")) + " · " + monthName(st.month), tools: mgrMonthPicker(),
+      meta: d && !st.form && !d.month_over ? el("span", { id: "mgr-running", text: tr("This month is still running. The figures are so far.") }) : null }));
   main.append(sec);
   // nothing asked for yet (the tab was reached without the address changing): ask once this drawing is done
   if (!d && !st.busy && !st.err) { st.busy = true; queueMicrotask(mgrLoad); }
   if (st.err) {
-    sec.append(el("p", { class: "notice", role: "alert", id: "mgr-load-err" }, tr(st.err) + " ",
-      el("button", { type: "button", class: "btn", id: "mgr-retry", onclick: mgrLoad, text: tr("Try again") })));
+    sec.append(errorBox("mgr-load-err", tr(st.err), mgrLoad, "mgr-retry"));
     return;
   }
-  if (!d) { sec.append(el("p", { class: "small", role: "status", id: "mgr-loading", text: tr("Loading the cards…") })); return; }
+  if (!d) { sec.append(loadingBox("mgr-loading", tr("Loading the cards…"))); return; }
   if (st.form) { sec.append(mgrFormEl(st)); return; }
 
-  if (!d.month_over) sec.append(el("p", { class: "small", id: "mgr-running", text: tr("This month is still running. The figures are so far.") }));
   const cards = d.cards || [];
   if (!cards.length) sec.append(el("p", { class: "notice", id: "mgr-empty", text: tr("No cards for this month yet.") }));
   sec.append(el("div", { class: "mgr-cards", id: "mgr-cards" }, cards.map((c) => mgrCardEl(c, st))));

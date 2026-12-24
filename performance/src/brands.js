@@ -18,38 +18,34 @@ Object.assign(RU, {
 });
 function brandModePut(m) { S.brandMode = m; sstore(BRAND_MODE_KEY, m); }
 function brandModeSwitch() {
-  return el("div", { class: "cur-switch", id: "brand-mode", role: "group", "aria-label": tr("Period") }, [["month", "Month"], ["year", "Year"]].map(([m, label]) =>
+  return el("div", { class: "seg", id: "brand-mode", role: "group", "aria-label": tr("Period") }, [["month", "Month"], ["year", "Year"]].map(([m, label]) =>
     el("button", { type: "button", class: "btn", "data-mode": m, "aria-pressed": S.brandMode === m ? "true" : "false",
       onclick: () => { if (S.brandMode !== m) { brandModePut(m); addressPut(true); renderAll(); } }, text: tr(label) })));
 }
 function renderBrands(main) {
   const byYear = S.brandMode === "year", label = byYear ? String(S.year) : monthName(S.month);
-  const sec = el("section", { class: "screen", id: "screen-brands" }, el("h1", { class: "title", text: tr("Brands, {p}", { p: label }) }));
+  const sec = el("section", { class: "screen", id: "screen-brands" });
   main.append(sec);
+  if (!S.month) { monthPending(sec); return; }
   const st = need("brandDoc", (byYear ? "y" : "m") + (byYear ? S.year : S.month));
+  // a year still running is set against the same months of last year: say which
+  const running = byYear && st.doc && st.doc.through && yearState(S.year) !== "over";
+  sec.append(pageTop({ title: tr("Brands, {p}", { p: label }), tools: [brandModeSwitch(), byYear ? yearPicker() : monthPicker(), freshBox(st)], meta: [
+    running ? el("span", { id: "brand-period", text: tr("January to {m}; last year is the same months.", { m: monthName(st.doc.through) }) }) : periodWords(byYear ? S.year : S.month), unitWords()] }), ...[freshErr(st)].filter(Boolean));
   if (pending(sec, st, "Loading the brands…")) return;
-  sec.append(...freshLine(st).filter(Boolean));
   const d = st.doc, t = d.total, sold = d.brands.filter((b) => num(b.net) !== 0 || num(b.ly_net) !== 0), top = d.brands.find((b) => num(b.net) > 0);
   const year = Number(String(d.from).slice(0, 4));
-  // a year still running is set against the same months of last year: say which
-  if (byYear && d.through && yearState(S.year) !== "over") sec.append(el("p", { class: "small", id: "brand-period", text: tr("January to {m}; last year is the same months.", { m: monthName(d.through) }) }));
-  const card = (id, lab, big, lines) => el("div", { class: "hl", id }, el("span", { class: "lbl", text: tr(lab) }), el("strong", { class: "hl-big num", text: big }),
-    lines.map((x) => el("span", { class: "small", text: x })));
-  sec.append(el("div", { class: "hl-row" },
-    card("br-top", "Top brand", top ? top.brand : "—", top ? [fmtMoney(top.net), tr("{p} of sales", { p: fmtPct(top.share, 0) })] : [tr("No sales in this period.")]),
-    card("br-count", "Brands sold", fmtNum(d.brands.filter((b) => num(b.net) > 0).length), [tr("of {n} on hand", { n: fmtNum(d.brands.filter((b) => num(b.stock_units) > 0).length) })]),
-    card("br-stock", "On hand today", tr("{n} pieces", { n: fmtNum(t.stock_units) }), [tr("retail value {v}", { v: fmtMoney(t.stock_value) })].concat(num(t.incoming_units) > 0 ? [tr("and {n} on the way", { n: fmtNum(t.incoming_units) })] : []))));
+  sec.append(headCards([
+    headCard("br-top", "Top brand", top ? top.brand : "—", top ? [fmtMoney(top.net), tr("{p} of sales", { p: fmtPct(top.share, 0) })] : [tr("No sales in this period.")]),
+    headCard("br-count", "Brands sold", fmtNum(d.brands.filter((b) => num(b.net) > 0).length), [tr("of {n} on hand", { n: fmtNum(d.brands.filter((b) => num(b.stock_units) > 0).length) })]),
+    headCard("br-stock", "On hand today", tr("{n} pieces", { n: fmtNum(t.stock_units) }), [tr("retail value {v}", { v: fmtMoney(t.stock_value) })].concat(num(t.incoming_units) > 0 ? [tr("and {n} on the way", { n: fmtNum(t.incoming_units) })] : []))]));
 
-  // sales by brand
-  sec.append(el("h2", { class: "section", text: tr("Net sales by brand") }));
-  if (!sold.length) sec.append(el("p", { class: "small", id: "br-none", text: tr("No sales in this period.") }));
-  else {
-    // a phone has room for six brands by name; every brand is in the table under the chart
-    const few = isPhone(), short = (s) => (s.length > (few ? 8 : 11) ? s.slice(0, few ? 7 : 10) + "…" : s);
-    sec.append(barChart({ id: "br-chart", title: tr("Net sales by brand") + ", " + curUnit(), legend: [byYear ? tr("This year") : monthName(S.month), tr("Last year")],
-      rows: sold.slice(0, few ? 6 : 14).map((b) => ({ key: b.brand, label: short(b.brand), v: Math.max(0, num(b.net) || 0), v2: Math.max(0, num(b.ly_net) || 0),
-        tip: [b.brand, tr("Net sales") + ": " + fmtMoney(b.net), tr("Last year") + ": " + fmtMoney(b.ly_net), tr("Share") + ": " + fmtPct(b.share)] })) }));
-  }
+  // sales by brand: the first brands by name, every one of them in the table below
+  sec.append(sold.length ? lyingChart({ id: "br-chart", title: tr("Net sales by brand"), money: true, second: tr("Last year"),
+      main: byYear ? (yearState(S.year) === "running" ? tr("{y} so far", { y: S.year }) : String(S.year)) : monthState(S.month) === "running" ? tr("{m} so far", { m: monthName(S.month).split(" ")[0] }) : monthName(S.month),
+      left: (n, all) => tr("Showing {n} of {all} brands. Every brand is in the table below.", { n, all }),
+      rows: sold.map((b) => ({ key: b.brand, name: b.brand, v: num(b.net) || 0, v2: num(b.ly_net) || 0, more: [[tr("Share"), fmtPct(b.share)]] })) })
+    : frame(tr("Net sales by brand"), null, el("p", { class: "note", id: "br-none", text: tr("No sales in this period.") })));
   const cell = (x, cls) => el("td", { class: "r" + (cls ? " " + cls : ""), text: x });
   sec.append(el("div", { class: "table-wrap" }, el("table", { class: "tbl trend", id: "br-table" },
     el("thead", {}, el("tr", {}, [["Brand", ""], ["Net sales", "r"], ["Share", "r"], ["Last year", "r"], ["Change", "r"], ["Units", "r"], ["Average item", "r"], ["Discount", "r"], ["On hand, units", "r"], ["On hand, retail value", "r"]]
@@ -64,14 +60,13 @@ function renderBrands(main) {
   sec.append(el("h2", { class: "section", text: tr("Arrivals") }));
   if (!d.arrival_years.length) { sec.append(el("p", { class: "small", id: "arr-none", text: tr("No arrival figures are loaded yet.") })); }
   else {
-    const tipOf = (name, y) => [name, tr("Arrived") + ": " + fmtNum(y.units), tr("Sold from them") + ": " + fmtNum(y.sold_units), tr("Still on hand from them") + ": " + fmtNum(y.left_units),
-      tr("Arrived, retail value, USD") + ": $" + fmtUZS(y.rrp_usd)];
+    const more = (y) => [[tr("Still on hand from them"), fmtNum(y.left_units)], [tr("Arrived, retail value, USD"), "$" + fmtUZS(y.rrp_usd)]];
+    const ahead = (y) => !!y.month && monthState(y.month) === "ahead";       // a month that has not come is not there
+    const row = (key, label, name, y) => ({ key, label, name, v: ahead(y) ? null : num(y.units) || 0, v2: ahead(y) ? null : num(y.sold_units) || 0, more: more(y) });
+    const pieces = { whole: true, values: true, main: tr("Arrived"), second: tr("Sold from them, units"), height: 220 }, months = d.arrival_months || [];
     sec.append(el("p", { class: "small", id: "arr-note", text: tr("From Colibri's arrival report, by date of arrival. Values are retail prices in USD as Colibri holds them. Sold from them counts sales up to the day the report was taken.") }),
-      el("div", { class: "chart-pair" },
-        barChart({ id: "arr-chart-months", title: tr("Arrivals by month, {y}, units", { y: year }), legend: [tr("Arrived"), tr("Sold from them, units")], height: 220, width: 480,
-          rows: (d.arrival_months || []).map((m) => ({ key: String(m.month).slice(0, 7), label: monthName(m.month, true).split(" ")[0], v: num(m.units) || 0, v2: num(m.sold_units) || 0, tip: tipOf(monthName(m.month), m) })) }),
-        barChart({ id: "arr-chart", title: tr("Arrivals by year, units"), legend: [tr("Arrived"), tr("Sold from them, units")], height: 220, width: 480,
-          rows: d.arrival_years.map((y) => ({ key: String(y.year), label: String(y.year), v: num(y.units) || 0, v2: num(y.sold_units) || 0, tip: tipOf(String(y.year), y) })) })));
+      pair(barChart(Object.assign({ id: "arr-chart-months", title: tr("Arrivals by month, {y}, units", { y: year }), rows: months.map((m) => row(String(m.month).slice(0, 7), monthName(m.month, true).split(" ")[0], monthName(m.month), m)) }, pieces)),
+        barChart(Object.assign({ id: "arr-chart", title: tr("Arrivals by year, units"), what: tr("Year"), rows: d.arrival_years.map((y) => row(String(y.year), String(y.year), String(y.year), y)) }, pieces))));
     const arr = d.brands.filter((b) => num(b.arr_units) > 0).sort((a, b) => (num(b.arr_rrp_usd) || 0) - (num(a.arr_rrp_usd) || 0));
     sec.append(el("div", { class: "table-wrap" }, el("table", { class: "tbl trend", id: "arr-table" },
       el("thead", {}, el("tr", {}, [[tr("Brand"), ""], [tr("Arrived in {p}, units", { p: label }), "r"], [tr("Arrived, retail value, USD"), "r"], [tr("Sold from them"), "r"], [tr("Sold from them, %"), "r"], [tr("Still on hand from them"), "r"]]

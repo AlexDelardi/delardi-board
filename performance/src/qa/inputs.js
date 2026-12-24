@@ -1,6 +1,6 @@
 // The checks of the Inputs screen: the targets, the split, the service before and after. Run through qa/test.js: node qa/test.js inputs
 "use strict";
-const { path, mock, check, norm, setup, loaded, noHScroll, cells, callsOf, chooseLang, confirmInfo, confirmOk, confirmCancel, shot } = require("./lib");
+const { path, mock, check, norm, setup, loaded, noHScroll, cells, callsOf, chooseLang, confirmInfo, confirmOk, confirmCancel, shot, figuresOnly } = require("./lib");
 
 module.exports = async (run, browser) => {
   // Remove a row of the split before Save: no question, and the kit's undo bar puts the row back where it was.
@@ -157,7 +157,7 @@ module.exports = async (run, browser) => {
     const val = (sel) => page.$eval(sel, (n) => n.value);
     await page.waitForSelector("#in-plan");
     check("inputs: opens on the month after the last month with sales, with its own picker", (await page.textContent("#screen-inputs .title")).trim() === "Inputs for November 2031"
-      && (await page.$eval("#in-month-select", (n2) => n2.value)) === "2031-11" && await page.$eval("#in-month-next", (b) => b.disabled) && !(await page.$("#month-select")) && !(await page.$(".kit-cur"))
+      && (await page.$eval("#in-month-select", (n2) => n2.value)) === "2031-11" && await page.$eval("#in-month-next", (b) => b.disabled) && !(await page.$("#month-select")) && !(await page.$("[data-cur]"))
       && (await val("#in-plan")) === "" && callsOf("month").map((c) => c.month).sort().join() === "2031-10,2031-11");
     check("inputs: the month ahead already lists the scheme's programmes, and has no split yet", (await page.$$("#in-programmes tbody tr")).length === 4 && !(await page.$("#in-split"))
       && norm(await page.textContent("#in-sum")) === "Nobody has a target this month yet.");
@@ -421,7 +421,7 @@ module.exports = async (run, browser) => {
       && (await sum()) === "Shares add up to 100%.", JSON.stringify(await cells(page, "#in-split tbody tr")));
     check("read-only: the preview, the programmes, the bands and the guardrail are there too", (await page.$$('.in-preview[data-person="Zz Ann"] tbody tr')).length === 3 && (await page.$$("#in-programmes tbody tr")).length === 4
       && !!(await page.$("#in-caps")) && !!(await page.$("#in-person-cap")) && (await page.$$("#in-bands tbody tr")).length === 4 && (await page.$$("#in-guard tbody tr")).length === 4);
-    check("read-only: nothing to type, press or choose", (await page.$$("#screen-inputs input, #screen-inputs button, #screen-inputs select, #screen-inputs form")).length === 0);
+    check("read-only: nothing to type, press or choose", await figuresOnly(page));
     check("read-only: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
 

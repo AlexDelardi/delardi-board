@@ -16,7 +16,7 @@ module.exports = async (run, browser) => {
     await openMenu(page);
     check("my only: the menu's sections hold that one tab", (await page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + "=" + n.getAttribute("href")).join())) === "My performance=#/my");
     await closeMenu(page);
-    check("my only: no currency switch, no View as", !(await page.$(".kit-cur")) && !(await page.$("#my-as")) && !(await page.$("#my-preview")));
+    check("my only: no currency switch, no View as", !(await page.$("[data-cur]")) && !(await page.$("#my-as")) && !(await page.$("#my-preview")));
     // the figures (the scenario: target 150 m, sold 160 m, the store at 105%)
     check("figures: the person's name and the month", (await myText(page, "#my-name")) === "Zz Ann" && (await page.$eval("#my-month", (s) => s.options[s.selectedIndex].textContent)) === "October 2031");
     check("figures: the month list holds only the months she worked", (await page.$$eval("#my-month option", (os) => os.map((o) => o.textContent).join())) === "October 2031,June 2031");

@@ -54,14 +54,14 @@ function renderAll() {
   if (S.locked) return;                            // nothing behind the gate
   const place = (drawing = true, placeTake(app));
   try {
-    document.querySelectorAll(".chart-tip").forEach((n) => n.remove());
     app.innerHTML = "";
     if (!kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }   // an open kit dialog keeps the page inert
     const main = el("main", { id: "main" });
-    app.append(...renderHeader(), main);
+    app.append(renderHeader(), main);
     if (S.ready) ROUTES[S.screen](main); else renderStart(main);
-    const sec = main.querySelector(".screen"), mark = sec && S.ready && seasonMark(S.screen);
-    if (mark) { sec.classList.add("in-season"); sec.prepend(mark); }
+    const top = main.querySelector(".page-name"), mark = top && S.ready && seasonMark(S.screen);
+    if (mark) top.append(mark);
+    chartsDraw();                                  // now that they stand on the page and have a width (charts.js)
     placeGive(app, place);
   } finally {
     if (place.hold) place.hold.remove();

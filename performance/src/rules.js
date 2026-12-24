@@ -170,7 +170,7 @@ function wsForm(d) {
 function renderRules(main) {
   const sec = el("section", { class: "screen", id: "screen-rules" },
     el("p", { class: "ws-back" }, el("a", { class: "btn", id: "ws-back", href: "#/inputs", onclick: tabGo, text: "‹ " + tr("Back to Inputs") })),
-    el("h1", { class: "title", text: tr("Whose sale it is") }));
+    pageTop({ title: tr("Whose sale it is") }));
   main.append(sec);
   const st = need("rulesDoc", "rules");
   if (pending(sec, st, "Loading the rules…")) return;

@@ -1,1 +1,11 @@
-@media print { .season-mark { display: none; } }
+/* On paper (A4): the kit leaves out the bar, the tabs, the buttons and whatever lies over the page; here what is only for
+   choosing. What is folded is opened by parts.js. */
+@media print {
+  main { padding: 0; }
+  .page-tools, .season-mark, .chart-tip { display: none !important; }
+  .fold > summary::after { content: none; }
+  .chart, .bridge, .head-card, .ly-row { break-inside: avoid; }
+  .chart-plot { height: auto !important; }
+  .chart-plot svg { width: 100%; height: auto; }
+  .heads { grid-auto-flow: column; grid-template-columns: none; }
+}

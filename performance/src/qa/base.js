@@ -1,6 +1,6 @@
 // The checks of the lock and its hand-over, the bar, the menu, the languages, the currency, the season. Run through qa/test.js: node qa/test.js base
 "use strict";
-const { mock, check, BUILT, norm, setup, login, gates, handedOver, loaded, noHScroll, cells, callsOf, barParts, barTitle, openMenu, closeMenu, chooseLang, shot } = require("./lib");
+const { mock, check, BUILT, norm, setup, login, gates, handedOver, loaded, noHScroll, cells, callsOf, barParts, barTitle, openMenu, closeMenu, chooseLang, setCurrency, shot } = require("./lib");
 
 module.exports = async (run, browser) => {
   await run("lock carries no place", async () => {
@@ -36,8 +36,8 @@ module.exports = async (run, browser) => {
     check("header: tool name, tabs, picker, who is in", (await barTitle(page)) === "Performance Dashboard" && (await page.$$eval(".kit-tab", (ns) => ns.map((n) => n.textContent.trim()))).join("|") === "Month|Year|Brands|Incentive|Inputs"
       && norm(await page.textContent("header.kit-head [data-part=person]")) === "Demo Director" && !!(await page.$("#month-select")));
     check("header: the bar is the kit's, one per page", await page.evaluate(() => document.querySelectorAll("header.kit-head.kit-bar").length === 1));
-    check("header: 1024 px — wordmark, rule, full name, the currency switch, person, Lock, burger", (await barParts(page)) === "brand,rule,title,switches,person,lock,burger", await barParts(page));
-    check("header: the currency switch is in the bar, not in the tab row; no id repeated", !!(await page.$("header.kit-head [data-part=switches] .kit-cur")) && !(await page.$(".kit-tabs .kit-cur")) && !(await page.$("#cur-switch")));
+    check("header: 1024 px — wordmark, rule, full name, person, Lock, burger", (await barParts(page)) === "brand,rule,title,person,lock,burger", await barParts(page));
+    check("header: no currency in the bar, in the tab row or on the page: it is in the menu", !(await page.$("header.kit-head [data-cur], .kit-tabs [data-cur], main [data-cur]")));
     check("header: no Tools drop-down button and no EN/RU in the bar", !(await page.$(".kit-head [data-kit-menu]")) && !(await page.$(".kit-head .kit-tool-wrap")) && !(await page.$(".kit-head > .kit-lang")));
     check("name: the top bar and the tab say Performance Dashboard, the nav is named by it", (await barTitle(page)) === "Performance Dashboard" && await page.title() === "Delardi Performance Dashboard" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Performance Dashboard");
     await openMenu(page);
@@ -45,7 +45,8 @@ module.exports = async (run, browser) => {
       && (await page.textContent('#kit-menu [data-part=tools] [aria-current="page"]')).trim() === "Performance");
     const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + "=" + n.getAttribute("href") + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
     check("menu: this tool's sections are its tabs, Month current", (await secs()) === "Month=#/month*,Year=#/year,Brands=#/brands,Incentive=#/incentive,Inputs=#/inputs", await secs());
-    check("menu: from 600 px the switches are not repeated in the menu", !(await page.isVisible("#kit-menu [data-part=switches]")));
+    check("menu: the currency is in it at every width, so'm and dollars, the one in use pressed", (await page.isVisible("#kit-menu [data-part=switches]")) && (await page.$$eval("#kit-menu [data-part=switches] [data-cur]", (ns) => ns.map((n) => n.textContent.trim() + "=" + n.getAttribute("aria-label") + ":" + n.getAttribute("aria-pressed")).join())) === "so'm=so'm:true,$=US dollars:false",
+      await page.$eval("#kit-menu [data-part=switches]", (n) => n.innerHTML).catch(() => "none"));
     await page.click("#kit-menu [data-part=sections] a[href='#/year']");
     await page.waitForSelector("#yr-net");
     await openMenu(page);
@@ -53,7 +54,7 @@ module.exports = async (run, browser) => {
     await closeMenu(page);
     await page.click("#tab-month"); await page.waitForSelector("#hl-net");
     await page.setViewportSize({ width: 768, height: 1024 }); await page.waitForTimeout(150);
-    check("header: 768 px — wordmark, rule, full name, the currency switch, Lock, burger", (await barParts(page)) === "brand,rule,title,switches,lock,burger", await barParts(page));
+    check("header: 768 px — wordmark, rule, full name, Lock, burger", (await barParts(page)) === "brand,rule,title,lock,burger", await barParts(page));
     await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(150);
     check("header: 390 px — wordmark, short name, burger", (await barParts(page)) === "brand,title,burger", await barParts(page));
     check("name: the short name on a phone (390 px)", (await barTitle(page)) === "Performance");
@@ -75,7 +76,7 @@ module.exports = async (run, browser) => {
     await chooseLang(page, "ru");
     await page.waitForFunction(() => /Октябрь 2031/.test(document.querySelector("#screen-month .title").textContent));
     const t = norm(await page.textContent("#screen-month"));
-    check("RU: the month screen is in Russian", /Чистые продажи/.test(t) && /К плану/.test(t) && /4 чека/.test(t) && /Разбор отклонения/.test(t) && /Не входит в розничную базу/.test(t) && /Учредитель/.test(t) && /Возвращённые/.test(t), t.slice(0, 200));
+    check("RU: the month screen is in Russian", /Чистые продажи/.test(t) && /К плану/.test(t) && /4 чека/.test(t) && /От прошлого года/.test(t) && /Не входит в розничную базу/.test(t) && /Учредитель/.test(t) && /Возвращённые/.test(t), t.slice(0, 200));
     check("RU: percentages use a comma", /\+10,5%/.test(await page.textContent("#hl-ly")));
     check("RU: tabs and picker", (await page.$$eval(".kit-tab", (ns) => ns.map((n) => n.textContent.trim()))).join("|") === "Месяц|Год|Бренды|Мотивация|Вводные" && (await page.$eval("#month-select option", (o) => o.textContent)) === "Октябрь 2031");
     check("RU 768 month: no sideways scroll", await noHScroll(page));
@@ -93,7 +94,8 @@ module.exports = async (run, browser) => {
     // lock: nothing left behind, on screen or in memory; a lost session locks too
     await page.click("#tab-month");
     await page.waitForSelector("#tickets");
-    await page.hover('#trend-chart g.bar[data-month="2031-10"]');
+    await page.hover('#trend-chart g.bar[data-key="2031-10"]');
+    check("RU: a mark's values are in Russian", /Октябрь 2031.*Чистые продажи.*210 000 000 сум/.test(norm(await page.textContent(".chart-tip"))), await page.textContent(".chart-tip"));
     await page.$eval("header.kit-head [data-part=lock]", (b) => b.click());
     await handedOver(page);
     check("lock: the page hands over to the home page, nothing left, no tooltip, nothing in memory", await page.evaluate(() => document.querySelector("#app").children.length === 0 && !document.querySelector(".chart-tip") && S.doc === null && S.span === null && S.form === null));
@@ -110,13 +112,13 @@ module.exports = async (run, browser) => {
 
   await run("currency", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
-    const pressed = () => page.$$eval("header.kit-head .kit-cur button", (bs) => bs.map((b) => b.textContent.trim() + ":" + b.getAttribute("aria-pressed")).join("|"));
-    check("currency: the switch starts on so'm", (await pressed()) === "UZS:true|USD:false", await pressed());
-    await page.click('header.kit-head .kit-cur button[data-cur="usd"]');
+    const pressed = async () => { await openMenu(page); const p = await page.$$eval("#kit-menu [data-cur]", (bs) => bs.map((b) => b.textContent.trim() + ":" + b.getAttribute("aria-pressed")).join("|")); await closeMenu(page); return p; };
+    check("currency: the switch starts on so'm", (await pressed()) === "so'm:true|$:false", await pressed());
+    await setCurrency(page, "usd");
     await page.waitForFunction(() => /\$17 500/.test(document.querySelector("#hl-net").textContent));
-    check("currency: USD pressed", (await pressed()) === "UZS:false|USD:true");
+    check("currency: USD pressed", (await pressed()) === "so'm:false|$:true");
     check("currency: headline in dollars at 12 000, so'm underneath", norm(await page.textContent("#hl-net")) === "Net sales$17 500210 000 000 so'm4 tickets", norm(await page.textContent("#hl-net")));
-    check("currency: plan and gap in dollars", norm(await page.textContent("#hl-plan")) === "Against plan105.0%plan $16 667gap +833 USD", norm(await page.textContent("#hl-plan")));
+    check("currency: plan and gap in dollars", norm(await page.textContent("#hl-plan")) === "Against plan105.0%plan $16 667gap +$833", norm(await page.textContent("#hl-plan")));
     const kpi = await cells(page, "#kpi tbody tr"); const rowOf = (k) => kpi.find((r) => r[0] === k);
     check("currency: money rows are converted, counts and ratios are not", rowOf("Net sales")[1] === "17 500" && rowOf("Average ticket (NSPT)")[1] === "4 375" && rowOf("Large tickets, value")[1] === "10 833"
       && rowOf("Tickets")[1] === "4" && rowOf("Units per ticket (UPT)")[1] === "1.00" && rowOf("Visits")[1] === "16" && rowOf("Net sales")[3] === "+10.5%", JSON.stringify([rowOf("Net sales"), rowOf("Tickets")]));
@@ -125,23 +127,23 @@ module.exports = async (run, browser) => {
     const br = (await cells(page, "#bridge-ly .br-row")).map((r) => r[2]);
     const n = (s) => Number(s.replace(/\s/g, "").replace("−", "-").replace("+", ""));
     check("currency: the bridge still adds up exactly in dollars", br[0] === "15 833" && br[4] === "17 500" && n(br[0]) + n(br[1]) + n(br[2]) + n(br[3]) === n(br[4]), br.join("|"));
-    check("currency: the chart says its unit", /Net sales by month, USD/.test(await page.textContent("#trend-chart")) && (await page.getAttribute("#trend-chart svg", "aria-label")) === "Net sales by month, USD");
-    await page.hover('#trend-chart g.bar[data-month="2031-10"]');
-    check("currency: the tooltip is in dollars", /Net sales: \$17 500/.test(await page.textContent(".chart-tip")), await page.textContent(".chart-tip"));
+    check("currency: the chart says its unit", norm(await page.textContent("#trend-chart-frame .h2")) === "Net sales by month · thousand $" && norm(await page.getAttribute("#trend-chart", "aria-label")) === "Net sales by month · thousand $", await page.textContent("#trend-chart-frame .h2"));
+    await page.hover('#trend-chart g.bar[data-key="2031-10"]');
+    check("currency: the tooltip is in dollars", /Net sales\$17 500/.test(await page.textContent(".chart-tip")), await page.textContent(".chart-tip"));
     await page.mouse.move(5, 5);
     await page.click("#tab-incentive"); await page.waitForSelector("#inc-sellers");
     check("currency: incentive in dollars", (await cells(page, "#inc-sellers tbody tr"))[0].join("|") === "Zz Ann|13 333|12 500|106.6%|0.70%|93|18|112|117|+5", (await cells(page, "#inc-sellers tbody tr"))[0].join("|"));
     check("currency: programme counts stay counts, pay is converted", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|") === "Watch focus|1||3|53|53", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|"));
     await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
-    check("currency: inputs stay in so'm, say so, and carry no currency switch", /Inputs are always typed in so'm/.test(await page.textContent("#screen-inputs")) && !(await page.$(".kit-cur")));
+    check("currency: inputs stay in so'm, say so, and carry no currency switch", /Inputs are always typed in so'm/.test(await page.textContent("#screen-inputs")) && (await pressed()) === "");
     await page.click("#tab-year"); await page.waitForSelector("#yr-net");
     check("currency: the year in dollars", norm(await page.textContent("#yr-net")).startsWith("Net sales, year to date$19 167") && (await cells(page, "#yr-months tbody tr"))[9][1] === "17 500", norm(await page.textContent("#yr-net")));
     await page.click("#tab-brands"); await page.waitForSelector("#br-table");
     check("currency: brands in dollars, arrival values stay in USD as loaded", (await cells(page, "#br-table tbody tr"))[0].slice(0, 2).join("|") === "Zz Other|12 500" && (await cells(page, "#arr-table tbody tr"))[0][2] === "120 000");
     await page.reload(); await loaded(page);
-    check("currency: the choice survives a reload", (await pressed()) === "UZS:false|USD:true");
+    check("currency: the choice survives a reload", (await pressed()) === "so'm:false|$:true");
     await chooseLang(page, "ru"); await page.click("#tab-month"); await page.waitForSelector("#hl-net");
-    await page.click('header.kit-head .kit-cur button[data-cur="uzs"]');
+    await setCurrency(page, "uzs");
     await page.waitForFunction(() => /210 000 000 сум/.test(document.querySelector("#hl-net").textContent));
     check("currency: back to so'm, dollars underneath", norm(await page.textContent("#hl-net")).startsWith("Чистые продажи210 000 000 сум$17 500") && (await noHScroll(page)), norm(await page.textContent("#hl-net")));
     check("currency: no script errors", errors.length === 0, errors.join(" | "));
@@ -166,7 +168,7 @@ module.exports = async (run, browser) => {
     const clear = () => page.evaluate(() => { const m = document.querySelector(".season-mark"); if (!m) return true; const a = m.getBoundingClientRect();
       const hit = (b) => !(b.right <= a.left || b.left >= a.right || b.bottom <= a.top || b.top >= a.bottom);
       const rng = document.createRange(); rng.selectNodeContents(document.querySelector("main .title"));
-      return !hit(rng.getBoundingClientRect()) && [...document.querySelectorAll("main button, main select, main input, main table, main .hl, main .chart, main p, .top")].every((n) => !hit(n.getBoundingClientRect())); });
+      return !hit(rng.getBoundingClientRect()) && [...document.querySelectorAll("main button, main select, main input, main table, main .head-card, main .chart, main p, .top")].every((n) => !hit(n.getBoundingClientRect())); });
     let m = await marks();
     check("season month: one fir sprig at its display size, decorative only", m.length === 1 && m[0].k === "sprig" && m[0].w === 128 && m[0].h === 56 && m[0].alt === "" && m[0].pe === "none"
       && (await page.getAttribute(".season-mark", "aria-hidden")) === "true", JSON.stringify(m));
@@ -183,7 +185,7 @@ module.exports = async (run, browser) => {
     await page.click("#tab-inputs"); await page.waitForSelector("#screen-inputs");
     check("season inputs: a working form carries no decoration", !(await page.$(".season-mark")));
     // a phone: the sprig steps aside for the small accent
-    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForSelector("#period-bar");
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(100);
     await page.click("#tab-month"); await page.waitForSelector("#screen-month"); await page.waitForTimeout(150);
     m = await marks();
     check("season phone: the small accent only, and the page still fits", m.length === 2 && m[0].k === "flake" && (await clear()) && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), JSON.stringify(m));

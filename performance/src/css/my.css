@@ -4,10 +4,6 @@
 .my-as { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 16px; border: 1px solid var(--mist); }
 .my-as.on { border: 2px solid var(--navy); background: var(--card); }
 .my-preview { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--navy); font: 15px/1.5 var(--sans); }
-.screen.my > .title.my-name { margin: 0 0 12px; overflow-wrap: anywhere; }
-.my-bar-top { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
-.my-bar-top select { flex: 1 1 auto; min-width: 0; min-height: var(--tap); }
-.my-bar-top .btn { flex: 0 0 auto; min-height: var(--tap); }
 .my-hero { display: flex; flex-direction: column; gap: 6px; padding: 20px 16px; background: var(--card); }
 .my-big { font: 400 clamp(32px, 10vw, 48px)/1.1 var(--serif); color: var(--navy); white-space: normal; overflow-wrap: anywhere; }
 .my-unit { font: 400 18px/1 var(--sans); color: var(--slate); }

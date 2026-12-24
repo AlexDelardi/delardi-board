@@ -79,21 +79,18 @@ document.addEventListener("visibilitychange", () => {
   freshen(S.screen);
   renderAll();
 });
-// How old the figures are, with Refresh; and why the last Refresh brought nothing.
-function freshLine(st) {
-  return [el("p", { class: "fresh" }, el("span", { class: "small", id: "figures-at", text: tr("Figures at {t}", { t: fmtTime(new Date(st.at || Date.now()).toISOString()) }) }), " ",
-    el("button", { type: "button", class: "btn", id: "refresh", disabled: st.busy ? true : null, onclick: refreshNow, text: tr(st.busy ? "Refreshing…" : "Refresh") })),
-  st.err ? el("p", { class: "notice", role: "alert", id: "figures-err" }, tr(st.err) + " " + tr("The figures below are from {t}.", { t: fmtTime(new Date(st.at).toISOString()) })) : null];
-}
+// For the top of a screen: how old the figures are, with Refresh; and under it, why the last Refresh brought nothing.
+const freshBox = (st) => (st && st.doc ? el("div", { class: "fresh" }, el("span", { class: "small", id: "figures-at", text: tr("Figures at {t}", { t: fmtTime(new Date(st.at || Date.now()).toISOString()) }) }),
+  el("button", { type: "button", class: "btn quiet", id: "refresh", disabled: st.busy ? true : null, onclick: refreshNow, text: tr(st.busy ? "Refreshing…" : "Refresh") })) : null);
+const freshErr = (st) => (st && st.doc && st.err ? el("p", { class: "notice", role: "alert", id: "figures-err", text: tr(st.err) + " " + tr("The figures below are from {t}.", { t: fmtTime(new Date(st.at).toISOString()) }) }) : null);
 // What a screen shows while its document is loading or could not be loaded. → true when it should stop there.
 function pending(sec, st, loadingText, ids) {
   if (st.doc) return false;
   const id = ids || "doc";
   if (st.err) {
     const slot = Object.keys(DOCS).find((k) => S[k] === st);
-    sec.append(el("p", { class: "notice", role: "alert", id: id + "-err" }, tr(st.err) + " ",
-      el("button", { type: "button", class: "btn", onclick: () => { if (slot && S[slot] === st) S[slot] = null; if (S.screen === "inputs") inDecide(); renderAll(); }, text: tr("Try again") })));
-  } else sec.append(el("p", { class: "small", role: "status", id: id + "-loading", text: tr(loadingText) }));
+    sec.append(errorBox(id + "-err", tr(st.err), () => { if (slot && S[slot] === st) S[slot] = null; if (S.screen === "inputs") inDecide(); renderAll(); }));
+  } else sec.append(loadingBox(id + "-loading", tr(loadingText)));
   return true;
 }
 function monthPending(sec) {

@@ -97,19 +97,18 @@ async function savePayout(seller) {
 }
 
 function renderIncentive(main) {
-  const sec = el("section", { class: "screen", id: "screen-incentive" }, el("h1", { class: "title", text: tr("Incentive estimate") + (S.month ? " · " + monthName(S.month) : "") }));
+  const sec = el("section", { class: "screen", id: "screen-incentive" }), st = S.month ? need("monthDoc", S.month) : null;
   main.append(sec);
+  sec.append(pageTop({ title: tr("Incentive estimate") + (S.month ? " · " + monthName(S.month) : ""), meta: S.month ? [periodWords(S.month), unitWords()] : null, tools: [monthPicker(), freshBox(st)] }), ...[freshErr(st)].filter(Boolean));
   if (monthPending(sec)) return;
-  sec.append(...freshLine(S.monthDoc).filter(Boolean));
   const inc = S.doc.incentive;
   if (!inc) { sec.append(el("p", { class: "notice", id: "inc-none", text: tr("No incentive scheme is on file for this month.") })); return; }
   const ru = LANG === "ru";
   sec.append(el("p", { class: "small", id: "inc-scheme", text: tr("Scheme") + ": " + inc.scheme.name + ", " + tr("in force from {m}", { m: monthName(inc.scheme.valid_from) }) + ". "
     + tr("An estimate from the tickets. Check each programme count before paying.") }));
-  const fact = (label, value) => el("div", { class: "fact" }, el("span", { class: "lbl", text: tr(label) }), el("span", { class: "num", text: value }));
-  sec.append(el("div", { class: "facts", id: "inc-store" },
+  sec.append(facts([
     fact("Store", fmtMoney(inc.store.net)), fact("Plan", num(inc.store.plan) !== null ? fmtMoney(inc.store.plan) : "—"),
-    fact("Attainment", fmtReached(inc.store.net, inc.store.plan, inc.store.attainment)), fact("Guardrail factor", "×" + fmtNum(inc.store.guardrail, 2))));
+    fact("Attainment", fmtReached(inc.store.net, inc.store.plan, inc.store.attainment)), fact("Guardrail factor", "×" + fmtNum(inc.store.guardrail, 2))], "inc-store"));
 
   /* one line per seller, then the detail of each */
   const diff = (s) => (num(s.paid) === null ? "—" : signed(num(s.paid) - num(s.total)));

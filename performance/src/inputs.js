@@ -192,12 +192,11 @@ function splitPreview(people, rules, store) {
     const comm = paid.reduce((a, p) => a + Math.round(p.target * bandRate(rules, 1)), 0), elig = people.filter((p) => p.eligible).length;
     const progs = rules.programmes || [];
     const cap = num(rules.person_cap) !== null ? num(rules.person_cap) : progs.reduce((a, g) => a + num(g.pays) * num(g.max), 0);
-    const line = (label, value, extra) => el("div", { class: "fact" }, el("span", { class: "lbl", text: tr(label) }), el("span", { class: "num", text: value }), extra ? el("span", { class: "small", text: extra }) : null);
     box.append(el("h3", { class: "in-sub", text: tr("Cost of the scheme at plan") }),
-      el("div", { class: "facts in-cost", id: "in-cost" },
-        line("Commission at plan", fmtUZS(comm)),
-        line("Programmes, at most", fmtUZS(cap * elig), tr("{n} eligible × {v}", { n: elig, v: fmtUZS(cap) })),
-        line("Total, at most", fmtUZS(comm + cap * elig), tr("{p} of the store target", { p: fmtPct((comm + cap * elig) / store, 2) }))),
+      facts([
+        fact("Commission at plan", fmtUZS(comm)),
+        fact("Programmes, at most", fmtUZS(cap * elig), tr("{n} eligible × {v}", { n: elig, v: fmtUZS(cap) })),
+        fact("Total, at most", fmtUZS(comm + cap * elig), tr("{p} of the store target", { p: fmtPct((comm + cap * elig) / store, 2) }))], "in-cost"),
       el("p", { class: "small", text: tr("Before the store guardrail. Programmes are shown at their ceiling: what they pay depends on the tickets.") }));
   }
   return box;
@@ -337,12 +336,12 @@ function inDecide() {
 }
 
 function renderInputs(main) {
-  const sec = el("section", { class: "screen", id: "screen-inputs" }, el("h1", { class: "title", text: S.inMonth ? tr("Inputs for {m}", { m: monthName(S.inMonth) }) : tr("Inputs") }));
+  const sec = el("section", { class: "screen", id: "screen-inputs" }, pageTop({ title: S.inMonth ? tr("Inputs for {m}", { m: monthName(S.inMonth) }) : tr("Inputs"),
+    meta: S.inMonth ? [periodWords(S.inMonth), el("span", { id: "inputs-cur", text: tr("Inputs are always typed in so'm.") })] : null, tools: inMonthPicker() }));
   main.append(sec);
   if (!S.inMonth) { if (S.span) pending(sec, S.inDoc || {}, "Loading the month…"); else monthPending(sec); return; }
   const st = need("inDoc", S.inMonth);
   if (pending(sec, st, "Loading the month…")) return;
-  sec.append(el("p", { class: "small", id: "inputs-cur", text: tr("Inputs are always typed in so'm.") }));
   // Without the edit right the figures are plain text: no field, no Save, nothing to add or remove.
   if (!S.canEdit) { sec.append(...readOnlyInputs(st.doc), rulesLink("in-rules")); return; }
   if (!S.form || S.form.month !== S.inMonth) { S.form = inputsForm(); S.form.orig = inputsKey(S.form); }

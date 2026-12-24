@@ -123,13 +123,14 @@ async function shot(page, name, full) {
   await page.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: !!full });
 }
 
-// so'm or dollars, chosen where the switch stands (from 600 px in the bar, on a phone in the menu)
+// so'm or dollars, chosen in the menu
 async function setCurrency(page, c) {
-  const bar = await page.isVisible(`header.kit-head [data-cur=${c}]`);
-  if (!bar) await openMenu(page);
-  await page.click(bar ? `header.kit-head [data-cur=${c}]` : `#kit-menu [data-cur=${c}]`);
-  if (!bar) await closeMenu(page);
+  await openMenu(page);
+  await page.click(`#kit-menu [data-cur=${c}]`);
+  await closeMenu(page);
 }
+// Inputs for someone who may only look: nothing to type, press or choose below the title (the month itself is chosen beside it)
+const figuresOnly = (page) => page.$$eval("#screen-inputs :is(input, button, select, textarea, form)", (ns) => ns.filter((n) => !n.closest(".month-picker")).length === 0);
 const focusOn = (page) => page.evaluate(() => { const a = document.activeElement; return !a || a === document.body ? "nothing" : a.id ? "#" + a.id : a.getAttribute("class") ? "." + a.getAttribute("class").split(" ")[0] : a.tagName; });
 // the screen the address names, without the period that follows it ("#/month" of "#/month/2031-10")
 const addrOf = (page) => page.evaluate(() => location.hash.replace(/\/\d{4}(-\d\d)?$/, ""));
@@ -147,5 +148,5 @@ module.exports = {
   fs, path, mock, HTML_FILE, PAGE_URL, API, SHOTS, results, check, BUILT, norm, recordGates, setup, SESSION_KEY,
   sessionFor, login, gates, handedOver, loaded, noHScroll, cells, callsOf, barParts, barTitle, openMenu, closeMenu,
   chooseLang, confirmInfo, confirmOk, confirmCancel, shot,
-  setCurrency, focusOn, addrOf, addrIs, stayed, asks, myLoaded, tabsOf, myText, counts,
+  setCurrency, figuresOnly, focusOn, addrOf, addrIs, stayed, asks, myLoaded, tabsOf, myText, counts,
 };

@@ -14,17 +14,18 @@ module.exports = async (run, browser) => {
     check("year: against plan counts only the months that have a plan", (await hl("#yr-plan")) === "Against plan, planned months105.0%plan to date 200 000 000 so'msales of those months 210 000 000 so'm", await hl("#yr-plan"));
     check("year: against the same months last year", (await hl("#yr-ly")) === "Against the same months last year+21.1%same months last year 190 000 000 so'mlast year in full 190 000 000 so'm", await hl("#yr-ly"));
     check("year: four charts, twelve points each", await page.evaluate(() => ["yr-chart-net", "yr-chart-cum", "yr-chart-tickets", "yr-chart-atv"].every((id) => document.querySelectorAll("#" + id + " g.bar").length === 12)));
-    check("year: this year filled, last year outlined, months not reached greyed, with a legend", await page.evaluate(() => { const g = (k) => document.querySelector('#yr-chart-net g.bar[data-key="' + k + '"]');
-      return !!g("2031-10").querySelector(".mark") && !!g("2031-10").querySelector(".mark2") && !g("2031-03").querySelector(".mark") && g("2031-11").classList.contains("off") && !g("2031-10").classList.contains("off")
-        && document.querySelector("#yr-chart-net .chart-legend").textContent.includes("This year") && document.querySelector("#yr-chart-net .chart-legend").textContent.includes("Last year"); }));
+    check("year: this year and last year beside each other, the running month an outline, a month to come not there, with a legend", await page.evaluate(() => { const g = (k) => document.querySelector('#yr-chart-net g.bar[data-key="' + k + '"]'), tall = (n) => (n ? Math.round(n.getBoundingClientRect().height) : -1);
+      return tall(g("2031-10").querySelector(".main")) > 20 && tall(g("2031-10").querySelector(".second")) > 20 && g("2031-10").classList.contains("open") && !g("2031-09").classList.contains("open") && tall(g("2031-03").querySelector(".main")) === 2 && !g("2031-11").querySelector(".main")
+        && [...document.querySelectorAll("#yr-chart-net-frame .legend > span")].map((n) => n.textContent).join() === "This year,October so far,Last year"; }));
     check("year: the cumulative chart has this year, last year and plan, and this year stops at October", await page.evaluate(() => {
-      const c = document.querySelector("#yr-chart-cum"); return c.querySelectorAll("polyline.line").length === 3 && c.querySelector("polyline.s-cur").getAttribute("points").split(" ").length === 10
-        && c.querySelector("polyline.s-ly").getAttribute("points").split(" ").length === 12 && /Plan \(cumulative\)/.test(c.querySelector(".chart-legend").textContent); }));
+      const c = document.querySelector("#yr-chart-cum"), at = (k) => c.querySelector("polyline." + k).getAttribute("points").split(" ").length;
+      return c.querySelectorAll("polyline.line").length === 3 && at("main") === 10 && at("second") === 12 && [...document.querySelectorAll("#yr-chart-cum-frame .legend > span")].map((n) => n.textContent).join() === "This year,Last year,Plan"; }));
     await page.hover('#yr-chart-net g.bar[data-key="2031-10"]');
-    check("year: a bar's tooltip gives the month, this year, last year and plan", norm(await page.textContent(".chart-tip")) === "October 2031Net sales: 210 000 000 so'mLast year: 190 000 000 so'mPlan: 200 000 000 so'm", norm(await page.textContent(".chart-tip")));
+    check("year: a bar's values: the month, this year, last year and plan", norm(await page.textContent("#yr-chart-net .chart-tip")) === "October 2031This year210 000 000 so'mLast year190 000 000 so'mPlan200 000 000 so'm", norm(await page.textContent("#yr-chart-net .chart-tip")));
     await page.mouse.move(5, 5);
-    await page.focus('#yr-chart-cum g.bar[data-key="5"]');
-    check("year: the cumulative tooltip, by keyboard", norm(await page.textContent(".chart-tip")) === "June 2031This year: 20 000 000 so'mLast year: 0 so'm", norm(await page.textContent(".chart-tip")));
+    await page.focus("#yr-chart-cum");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowLeft");
+    check("year: the cumulative values, by keyboard", norm(await page.textContent("#yr-chart-cum .chart-tip")) === "June 2031This year20 000 000 so'mLast year0 so'mPlan—", norm(await page.textContent("#yr-chart-cum .chart-tip")));
     await page.evaluate(() => document.activeElement.blur());
     const rows = await cells(page, "#yr-months tbody tr");
     check("year: twelve months in the table with last year, plan and conversion", rows.length === 12 && rows[9].join("|") === "Oct 2031|210 000 000|190 000 000|+10.5%|200 000 000|4|52 500 000|1.00|2.3%|130 000 000|25%" && rows[5].slice(0, 4).join("|") === "Jun 2031|20 000 000|0|—", rows[9].join("|"));

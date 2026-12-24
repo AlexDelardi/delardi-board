@@ -102,7 +102,7 @@ function periodPicker(id, o) {
     sel,
     el("button", { type: "button", class: "btn", id: id + "-next", "aria-label": tr(o.year ? "Next year" : "Next month"), disabled: at <= 0 ? true : null, onclick: step(-1), text: "›" }));
 }
-const monthPicker = () => (S.span && S.month ? periodPicker("month", { value: S.month, list: monthsDown(S.span.first, lastMonth()), set: setMonth, text: (m) => monthName(m, S.screen === "brands") }) : null);   // beside the Month / Year switch there is room for the short name only; the screen's title has it in full
+const monthPicker = () => (S.span && S.month ? periodPicker("month", { value: S.month, list: monthsDown(S.span.first, lastMonth()), set: setMonth, text: (m) => monthName(m) }) : null);
 const inMonthPicker = () => (S.span && S.inMonth ? periodPicker("in-month", { value: S.inMonth, list: monthsDown(S.span.first, inputsLast()), set: setInMonth, text: (m) => monthName(m) }) : null);
 function yearPicker() {
   if (!S.span) return null;

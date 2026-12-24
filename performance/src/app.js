@@ -7,12 +7,9 @@
    page's sign-in takes over): the documents are dropped.
    ========================================================================= */
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/perf-api";
-// Seasonal decoration (ui/season.js): a fir sprig on the month, a snowflake pair on the year, the brands and the
-// incentive, nothing on Inputs; on a phone the sprig steps aside for the snowflakes.
-function seasonMark(routeName) {
-  if (routeName === "inputs" || routeName === "my" || routeName === "managers" || routeName === "rules") return null;
-  return seasonMarkEl(routeName === "month" && !window.matchMedia("(max-width: 599px)").matches ? "sprig" : "flake");
-}
+// Seasonal decoration (ui/season.js), at the end of the title's row: a fir sprig on the month, a snowflake pair on the year,
+// the brands and the incentive, nothing on the other tabs; on a phone the sprig steps aside for the snowflakes.
+const seasonMark = (screen) => (MONEY_TABS.includes(screen) ? seasonMarkEl(screen === "month" && !isPhone() ? "sprig" : "flake") : null);
 const SESSION_KEY = "perf_session";       // sessionStorage: gone when the tab closes
 const ACTIVE_KEY = "perf_last_active";    // sessionStorage: last touch, for the idle lock
 const LANG_KEY = "delardi_lang";          // shared with the landing page
@@ -39,7 +36,7 @@ const RU = {
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
   "Request failed ({n})": "Ошибка запроса ({n})",
-  "so'm": "сум",
+  "so'm": "сум", "US dollars": "Доллары США",
   "Yes": "Да", "Cancel": "Отмена", "Close": "Закрыть",
   "Month": "Месяц", "Incentive": "Мотивация", "Inputs": "Вводные", "My performance": "Мои результаты",
   "Previous month": "Предыдущий месяц", "Next month": "Следующий месяц", "Previous year": "Предыдущий год", "Next year": "Следующий год",
@@ -146,7 +143,7 @@ function blank(v) { return v === null || v === undefined || String(v).trim() ===
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
   const x = Math.round(Number(n));
-  return (x < 0 ? "-" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return (x < 0 ? "−" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 }
 // An amount held in so'm, as a whole number in the currency on screen.
 function inCur(n) { return CUR === "usd" ? Math.round(Number(n) / USD_RATE) : Math.round(Number(n)); }
@@ -155,12 +152,12 @@ function fmtAmt(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
   return fmtUZS(inCur(n));
 }
-const curUnit = () => (CUR === "usd" ? "USD" : tr("so'm"));
+const curUnit = () => (CUR === "usd" ? "$" : tr("so'm"));
 // "31 500 000 so'm" / "31 500 000 сум" / "$2 625"
 function fmtMoney(n) {
   const s = fmtAmt(n);
   if (s === "—") return s;
-  return CUR === "usd" ? (s.startsWith("-") ? "-$" + s.slice(1) : "$" + s) : s + " " + tr("so'm");
+  return CUR === "usd" ? (s.startsWith("−") ? "−$" + s.slice(1) : "$" + s) : s + " " + tr("so'm");
 }
 // The same amount in the other currency, for the small line under a headline.
 function fmtOther(n) {
@@ -307,9 +304,11 @@ function addMonths(m, n) {
 }
 const num = (v) => (v === null || v === undefined || v === "" || isNaN(Number(v)) ? null : Number(v));
 // "5.6%" from 0.0555; "—" when there is nothing to show
+// "4.6", "−1.2", "4,6": so many decimals, the house's minus, the page's own point
+const fixed = (n, digits) => n.toFixed(digits).replace(/^-(?=[0.]*$)/, "").replace("-", "−").replace(".", LANG === "ru" ? "," : ".");
 function fmtPct(v, digits) {
   const n = num(v);
-  return n === null ? "—" : (n * 100).toFixed(digits === undefined ? 1 : digits).replace(".", LANG === "ru" ? "," : ".") + "%";
+  return n === null ? "—" : fixed(n * 100, digits === undefined ? 1 : digits) + "%";
 }
 // How much of a target is reached: "84.6%". Cut to one decimal and never rounded up: 84.96% is not 85%, one so'm short is
 // not 100%. Worked out from the two sums where both are known, else from the share the service sends.
@@ -322,12 +321,12 @@ function fmtReached(net, plan, share) {
 function fmtNum(v, digits) {
   const n = num(v);
   if (n === null) return "—";
-  return digits ? n.toFixed(digits).replace(".", LANG === "ru" ? "," : ".") : fmtUZS(n);
+  return digits ? fixed(n, digits) : fmtUZS(n);
 }
 // "$79 252" at the internal rate
 function fmtUSD(uzs) {
   const n = num(uzs);
-  return n === null ? "—" : (n < 0 ? "-" : "") + "$" + fmtUZS(Math.abs(n) / USD_RATE);
+  return n === null ? "—" : (n < 0 ? "−" : "") + "$" + fmtUZS(Math.abs(n) / USD_RATE);
 }
 // "+12.4%" / "−8.0%" against a reference; "—" when the reference is zero or missing
 function fmtChange(cur, ref) {
@@ -339,90 +338,38 @@ function fmtChange(cur, ref) {
 // A signed whole number as it stands, and a signed amount in the currency on screen.
 const signedRaw = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + fmtUZS(Math.abs(n));
 const signed = (n) => signedRaw(inCur(n));
-
-/* ----------------------------------------------------------------- dialogs
-   modal(id, title, body, foot): a sheet over the page (not inside #app, so a
-   redraw of the page leaves it open). Escape, the scrim and its close button close it. A yes / no question is the kit's kitConfirm()
-   (ui/confirm.js). */
-function modal(id, title, body, foot, cls, ask) {
-  const old = document.getElementById(id);
-  if (old) old.remove();
-  // what had the focus gets it back when the sheet closes (the kit's dialog pattern, ui/dialog.js)
-  const opener = document.activeElement, openerId = opener && opener.id ? opener.id : "";
-  const close = () => {
-    document.removeEventListener("keydown", onKey, true);
-    const h = document.getElementById(id);
-    if (!h) return;
-    h.remove();
-    if (!kitDlgOpen()) kitLayerRefocus(opener, openerId);
-  };
-  // ask (optional): the scrim, the close button and Escape ask it first (a Promise of true / false)
-  const leave = () => { Promise.resolve(ask ? ask() : true).then((ok) => { if (ok) close(); }); };
-  // Escape closes the sheet like its close button: straight out with nothing typed, else after the unsaved question.
-  // While a kit dialog is open over the sheet (that question itself) the key is the dialog's; an open list of choices
-  // keeps the key for itself, as on the Managers form.
-  function onKey(e) {
-    if (!host.isConnected) { document.removeEventListener("keydown", onKey, true); return; }   // the page was locked: the sheet is gone
-    if (e.key !== "Escape" || e.defaultPrevented || kitDlgOpen() || (e.target && e.target.tagName === "SELECT")) return;
-    e.preventDefault();
-    leave();
-  }
-  const host = el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") },
-    el("div", { class: "modal-scrim", onclick: leave }),
-    el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title", tabindex: "-1" },
-      el("div", { class: "modal-head" },
-        el("h3", { id: id + "-title", text: title }),
-        el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: leave, text: "×" })),
-      el("div", { class: "modal-body" }, body),
-      foot ? el("div", { class: "modal-foot" }, foot) : null));
-  document.body.appendChild(host);
-  document.addEventListener("keydown", onKey, true);
-  host.querySelector(".modal").focus({ preventScroll: true });   // the focus goes into the sheet, so the keyboard starts there
-  return { host, close, leave };
-}
+// The same with its unit: "+10 000 000 so'm", "−$833".
+const signedMoney = (n) => { const x = inCur(n); return CUR === "usd" ? (x > 0 ? "+$" : x < 0 ? "−$" : "$") + fmtUZS(Math.abs(x)) : signedRaw(x) + " " + tr("so'm"); };
 
 /* ------------------------------------------------------------------ header */
-// The currency switch: the tool's own switch in the kit's bar (from 600 px) and in its menu (on a phone). kitHeader
-// asks for it twice, so each call builds new nodes, with no id.
-function curSwitch() {
-  if (!S.token || !S.ready) return null;
-  return el("span", { class: "kit-lang kit-cur", role: "group", "aria-label": tr("Currency") }, [["uzs", "UZS"], ["usd", "USD"]].map(([c, label]) =>
-    el("button", { type: "button", class: "kit-hbtn", "data-cur": c, "aria-pressed": CUR === c ? "true" : "false", onclick: () => { if (CUR !== c) setCur(c); }, text: label })));
-}
-// The kit's top bar and menu (ui/shell.js kitHeader), with the currency switch as the tool's own switch; the tabs sit
-// under it, and the menu repeats them as this tool's sections. The tab row wraps. On a phone the period picker
-// moves under the tabs, outside the pinned part.
+// so'm or dollars, in the menu (guideline v4), on the tabs whose sums follow it: the inputs are always in so'm, "My performance"
+// shows both, a manager's card has its own currency and the rules show no money. New buttons each time kitHeader asks.
+const MONEY_TABS = ["month", "year", "brands", "incentive"];
+const curButtons = () => [["uzs", tr("so'm"), "so'm"], ["usd", "$", "US dollars"]].map(([c, text, name]) =>
+  el("button", { type: "button", class: "kit-hbtn", "data-cur": c, "aria-label": tr(name), "aria-pressed": CUR === c ? "true" : "false", onclick: () => { if (CUR !== c) setCur(c); }, text }));
+// The kit's top bar and menu (ui/shell.js kitHeader); the tabs sit under it and wrap, and the menu repeats them as this
+// tool's sections. The period of a screen stands beside its title (parts.js pageTop).
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
 const isPhone = () => PHONE_MQ.matches;
 const TOOL_ID = "performance";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 PHONE_MQ.addEventListener("change", () => { if (!S.locked) renderAll(); });
-// The drawing width of a chart: a phone's own width, so labels keep their size instead of shrinking with the picture.
-const chartW = (wide) => (isPhone() ? 340 : wide);
 function renderHeader() {
-  const r = S.screen, phone = isPhone();
+  const r = S.screen;
   const tabs = [["month", "Month"], ["year", "Year"], ["brands", "Brands"], ["incentive", "Incentive"], ["inputs", "Inputs"], ["managers", "Managers"], ["my", "My performance"]]
     .filter(([name]) => S.ready && routeOpen(name))
     .map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name || (name === "inputs" && r === "rules") }));
-  // each screen shows the picker for the period it is about
-  // ("My performance" has its own month list on the screen: only the months that person has a target for)
-  const period = r === "my" || r === "rules" ? [] : r === "managers" ? [mgrMonthPicker()] : [r === "brands" && S.token && S.span ? brandModeSwitch() : null,
-    r === "year" || (r === "brands" && S.brandMode === "year") ? yearPicker() : r === "inputs" ? inMonthPicker() : monthPicker()];
-  const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label })),
-    phone || !period.some(Boolean) ? null : el("div", { class: "kit-tabs-side" }, period));
-  const top = el("div", { class: "top kit-top" },
+  const nav = tabs.length ? el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
+    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label }))) : null;
+  return el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
-      switches: () => [r === "inputs" || r === "my" || r === "managers" || r === "rules" ? null : curSwitch()].filter(Boolean),   // the inputs are always in so'm; "My performance" shows both; a manager's card has its own currency; the rules show no money
+      menuSwitches: () => (S.ready && MONEY_TABS.includes(r) ? [{ label: tr("Currency"), nodes: curButtons() }] : []),
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => saveEnds().then((ok) => { if (ok) dropTyping(); return ok; }) }),
-    tabs.length ? nav : null);
-  const bar = phone && period.some(Boolean) ? el("div", { class: "period-bar", id: "period-bar" }, period) : null;
-  return [top, bar].filter(Boolean);
+    nav);
 }
 // The page could not open: the person stays signed in, with the reason and Try again.
 function renderStart(main) {
-  if (S.startErr) main.append(el("section", { class: "screen", id: "screen-start" }, el("h1", { class: "title", text: toolName(true) }),
-    el("p", { class: "notice", role: "alert", id: "start-err" }, tr(S.startErr) + " ", el("button", { type: "button", class: "btn", id: "start-again", onclick: start, text: tr("Try again") }))));
+  if (S.startErr) main.append(el("section", { class: "screen", id: "screen-start" }, pageTop({ title: toolName(true) }), errorBox("start-err", tr(S.startErr), start, "start-again")));
 }
 
 /* -------------------------------------------------------------------- gate */
@@ -468,8 +415,9 @@ function lockDown() {
   S.span = null; S.form = null; S.pay = null; S.ruleForm = null; S.inMonth = null;
   S.monthDoc = null; S.yearDoc = null; S.brandDoc = null; S.inDoc = null; S.rulesDoc = null;
   saveNow = null; wayOut++;
-  kitMenuClose();
-  document.querySelectorAll(".modal-wrap, .chart-tip, #toast-stay").forEach((n) => n.remove());
+  foldsOpen.clear();
+  kitMenuClose();                                  // the menu, and every box over the page
+  document.querySelectorAll("#toast-stay").forEach((n) => n.remove());
   $("#app").innerHTML = "";
   renderGate();
 }

@@ -41,7 +41,7 @@ module.exports = async (run, browser) => {
     await mgrOpenTab(page);
     check("managers: opening the tab asks for the current month", callsOf("managers").length === 1 && callsOf("managers")[0].month === "2031-10" && JSON.stringify(Object.keys(callsOf("managers")[0]).sort()) === JSON.stringify(["action", "month", "token"]), JSON.stringify(callsOf("managers")));
     check("managers: the title, the month picker, no currency switch", (await myText(page, "#mgr-title")) === "Managers · October 2031" && (await page.$eval("#mgr-month-select", (x) => x.options[x.selectedIndex].textContent)) === "October 2031"
-      && !(await page.$("#month-select")) && !(await page.$(".kit-cur")), await myText(page, "#mgr-title"));
+      && !(await page.$("#month-select")) && !(await page.$("[data-cur]")), await myText(page, "#mgr-title"));
     check("managers: the picker runs from the first month with tickets to one month ahead", (await page.$$eval("#mgr-month-select option", (os) => os[0].value + ".." + os[os.length - 1].value)) === "2031-11..2030-10");
     check("managers: one card per manager, by name", (await page.$$eval(".mgr-card > h2", (hs) => hs.map((h) => h.textContent).join())) === "Boss Zz,Zz Manager Dee");
     check("card: per line the rule, target, actual, result, the line's share of the bonus and the estimate", JSON.stringify(await mgrRows(page, 31)) === JSON.stringify([
@@ -329,7 +329,7 @@ module.exports = async (run, browser) => {
       const okCards = (await noHScroll(page)) && (await mgrTargets(page));
       if (w === 360) {
         check("phone: each line is a block, every figure beside its name", (await page.$eval("#mgr-card-31 .mgr-lines thead", (t) => getComputedStyle(t).display)) === "none"
-          && (await page.$eval("#mgr-card-31 .mgr-lines tbody td", (t) => getComputedStyle(t, "::before").content)) === '"Target"' && (await page.$eval("#mgr-month-select", (x) => !!x.closest("#period-bar"))));
+          && (await page.$eval("#mgr-card-31 .mgr-lines tbody td", (t) => getComputedStyle(t, "::before").content)) === '"Target"' && (await page.$eval("#mgr-month-select", (x) => !!x.closest(".page-tools"))));
         await shot(page, "managers-360", true);
       }
       await chooseLang(page, "ru"); await mgrLoaded(page);

@@ -27,11 +27,7 @@ Object.assign(RU, {
   "Returning: bought again within 250 days. Recaptured: after more than 250 days.": "Постоянные: повторная покупка в течение 250 дней. Возвращённые: спустя более 250 дней.",
   "13 months": "13 месяцев",
   "Net sales by month": "Чистые продажи по месяцам",
-  "plan": "план",
-  "Bridge": "Разбор отклонения",
   "From last year": "От прошлого года", "From plan": "От плана",
-  "Plan": "План", "Actual": "Факт",
-  "More or fewer tickets": "Количество чеков", "Share of large tickets": "Доля крупных чеков", "Ticket size": "Размер чека",
   "Type planned tickets in Inputs to see the bridge from plan.": "Введите плановое число чеков во «Вводных», чтобы увидеть разбор от плана.",
   "Left out of the retail basis": "Не входит в розничную базу",
   "Nothing was left out this month.": "В этом месяце ничего не исключено.",
@@ -59,22 +55,20 @@ const LIFE_WORD = { new: "New", returning: "Returning", recaptured: "Recaptured"
 const basisWord = (b) => tr(BASIS_WORD[b] || b);
 
 function renderMonth(main) {
-  const sec = el("section", { class: "screen", id: "screen-month" }, el("h1", { class: "title", text: S.month ? monthName(S.month) : tr("Performance") }));
+  const sec = el("section", { class: "screen", id: "screen-month" }), st = S.month ? need("monthDoc", S.month) : null;
   main.append(sec);
+  sec.append(pageTop({ title: S.month ? monthName(S.month) : tr("Performance"), meta: S.month ? [periodWords(S.month), unitWords()] : null, tools: [monthPicker(), freshBox(st)] }), ...[freshErr(st)].filter(Boolean));
   if (monthPending(sec)) return;
-  sec.append(...freshLine(S.monthDoc).filter(Boolean));
   const d = S.doc, c = d.cur, ly = d.ly, fx = d.fx;
   const money = (v) => fmtMoney(v);
 
   /* headline */
-  const card = (id, label, big, lines) => el("div", { class: "hl", id }, el("span", { class: "lbl", text: tr(label) }), el("strong", { class: "hl-big num", text: big }),
-    lines.map((t) => (typeof t === "string" ? el("span", { class: "small", text: t }) : t)));
-  sec.append(el("div", { class: "hl-row" },
-    card("hl-net", "Net sales", money(c.net), [fmtOther(c.net), pl(c.tickets, "ticket")]),
-    d.plan ? card("hl-plan", "Against plan", fmtReached(c.net, d.plan.plan, d.plan.attainment), [tr("plan {v}", { v: money(d.plan.plan) }), tr("gap {v}", { v: signed(num(d.plan.gap)) + " " + curUnit() })])
-      : card("hl-plan", "Against plan", "—", [tr("No plan typed in for this month."), el("a", { class: "small", href: "#/inputs/" + S.month, text: tr("Type it in") })]),
-    num(ly.net) ? card("hl-ly", "Against last year", fmtChange(c.net, ly.net), [tr("last year {v}", { v: money(ly.net) }), fmtOther(ly.net)])
-      : card("hl-ly", "Against last year", "—", [tr("No sales in the same month last year.")])));
+  sec.append(headCards([
+    headCard("hl-net", "Net sales", money(c.net), [fmtOther(c.net), pl(c.tickets, "ticket")]),
+    d.plan ? headCard("hl-plan", "Against plan", fmtReached(c.net, d.plan.plan, d.plan.attainment), [tr("plan {v}", { v: money(d.plan.plan) }), tr("gap {v}", { v: signedMoney(num(d.plan.gap)) })])
+      : headCard("hl-plan", "Against plan", "—", [tr("No plan typed in for this month."), el("a", { class: "small", href: "#/inputs/" + S.month, text: tr("Type it in") })]),
+    num(ly.net) ? headCard("hl-ly", "Against last year", fmtChange(c.net, ly.net), [tr("last year {v}", { v: money(ly.net) }), fmtOther(ly.net)])
+      : headCard("hl-ly", "Against last year", "—", [tr("No sales in the same month last year.")])]));
 
   /* key figures */
   const periods = [c, ly, null, d.ytd, d.ytd_ly];
@@ -111,8 +105,13 @@ function renderMonth(main) {
         el("td", { class: "r", text: num(c.net) > 0 ? fmtPct(num(c.lifecycle[k].net) / num(c.net)) : "—" })))))),
     el("p", { class: "small", text: tr("Returning: bought again within 250 days. Recaptured: after more than 250 days.") }));
 
-  /* trend */
-  sec.append(el("h2", { class: "sec-title", text: tr("13 months") }), trendChart(d.trend),
+  /* thirteen months: the plan's column behind each, the running month an outline */
+  const running = d.trend.some((t) => monthState(t.month) === "running") ? tr("{m} so far", { m: monthName(thisMonth()).split(" ")[0] }) : null;
+  sec.append(barChart({ id: "trend-chart", title: tr("Net sales by month"), sub: (a, b) => monthName(a.key, true) + " – " + monthName(b.key, true), money: true,
+    main: tr("Net sales"), plan: d.trend.some((t) => num(t.plan) !== null) ? tr("Plan") : null, open: running, most: 12, left: (n, all) => tr("Showing the last {n} of {all} months. Every month is in the table below.", { n, all }),
+    rows: d.trend.map((t) => ({ key: String(t.month).slice(0, 7), label: monthName(t.month, true).split(" ")[0], name: monthName(t.month), v: num(t.net), plan: num(t.plan), open: monthState(t.month) === "running",
+      more: [[tr("Tickets"), fmtNum(t.tickets)]] })) }),
+    el("h2", { class: "sec-title", text: tr("13 months") }),
     el("div", { class: "table-wrap" }, el("table", { class: "tbl trend", id: "trend" },
       el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Month") }),
         ["Net sales", "Plan", "Tickets", "NSPT", "UPT", "Discount", "Conversion"].map((h) => el("th", { scope: "col", class: "r", text: tr(h) })))),
@@ -122,10 +121,9 @@ function renderMonth(main) {
         el("td", { class: "r", text: fmtPct(t.discount_pct) }), el("td", { class: "r", text: fmtPct(t.conversion, 0) })))))));
 
   /* bridge */
-  sec.append(el("h2", { class: "sec-title", text: tr("Bridge") }),
-    el("div", { class: "bridges" },
-      bridgeBlock("bridge-ly", "From last year", "Last year", d.bridge.ly, tr("No sales in the same month last year.")),
-      bridgeBlock("bridge-plan", "From plan", "Plan", d.bridge.plan, d.plan ? tr("Type planned tickets in Inputs to see the bridge from plan.") : tr("No plan typed in for this month."))));
+  sec.append(pair(
+    bridgeChart("bridge-ly", tr("From last year"), null, { from: tr("Last year"), b: d.bridge.ly, empty: tr("No sales in the same month last year.") }),
+    bridgeChart("bridge-plan", tr("From plan"), null, { from: tr("Plan"), b: d.bridge.plan, empty: d.plan ? tr("Type planned tickets in Inputs to see the bridge from plan.") : tr("No plan typed in for this month.") })));
 
   /* left out */
   sec.append(el("h2", { class: "sec-title", text: tr("Left out of the retail basis") }),
@@ -152,72 +150,6 @@ function renderMonth(main) {
         el("td", { class: "r", text: fmtAmt(t.net) }),
         S.canEdit ? el("td", { class: "r" }, el("button", { type: "button", class: "btn tk-correct", id: "tk-correct-" + t.ticket_id, onclick: () => correctTicket(t), text: tr("Correct") })) : null)))))
       : el("p", { class: "small", id: "tickets-none", text: tr("No tickets this month.") }));
-}
-
-/* ------------------------------------------------------------------- trend
-   One series (net sales), one axis from zero, the month's plan as a tick across its bar. */
-function trendChart(trend) {
-  const W = chartW(960), H = isPhone() ? 200 : 260, L = 8, R = 8, T = 16, B = 34;
-  const max = Math.max(1, ...trend.map((t) => Math.max(num(t.net) || 0, num(t.plan) || 0)));
-  const step = (W - L - R) / trend.length, bw = Math.min(40, step * 0.6);
-  const y = (v) => T + (H - T - B) * (1 - Math.max(0, v) / max);
-  const svgEl = (tag, attrs, kids) => {
-    const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
-    for (const [k, v] of Object.entries(attrs || {})) if (v !== null && v !== undefined) n.setAttribute(k, v);
-    (kids || []).forEach((k) => k && n.appendChild(typeof k === "string" ? document.createTextNode(k) : k));
-    return n;
-  };
-  const wrap = el("div", { class: "chart", id: "trend-chart" });
-  const tip = (ev, t) => {
-    let n = $(".chart-tip");
-    if (!n) { n = el("div", { class: "chart-tip", role: "status" }); document.body.appendChild(n); }
-    n.innerHTML = "";
-    n.append(el("strong", { text: monthName(t.month) }), el("span", { text: tr("Net sales") + ": " + fmtMoney(t.net) }),
-      num(t.plan) !== null ? el("span", { text: tr("Plan") + ": " + fmtMoney(t.plan) }) : null,
-      el("span", { text: tr("Tickets") + ": " + fmtNum(t.tickets) }));
-    const r = ev.currentTarget.getBoundingClientRect();
-    n.style.left = Math.max(8, Math.min(window.scrollX + r.left + r.width / 2 - 100, window.scrollX + document.documentElement.clientWidth - 208)) + "px";
-    n.style.top = (window.scrollY + r.top - 8) + "px";
-  };
-  const hide = () => { const n = $(".chart-tip"); if (n) n.remove(); };
-  const svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": tr("Net sales by month") + ", " + curUnit(), preserveAspectRatio: "xMidYMid meet" },
-    [svgEl("line", { x1: L, x2: W - R, y1: H - B, y2: H - B, class: "axis" })].concat(trend.map((t, i) => {
-      const cx = L + step * i + step / 2, v = num(t.net) || 0, last = i === trend.length - 1;
-      const g = svgEl("g", { class: "bar" + (last ? " cur" : ""), tabindex: "0", "data-month": String(t.month).slice(0, 7) }, [
-        svgEl("rect", { x: cx - step / 2, y: T, width: step, height: H - T - B, class: "hit" }),
-        v > 0 ? svgEl("rect", { x: cx - bw / 2, y: y(v), width: bw, height: Math.max(1, H - B - y(v)), class: "mark" }) : null,
-        num(t.plan) > 0 ? svgEl("line", { x1: cx - bw / 2 - 5, x2: cx + bw / 2 + 5, y1: y(num(t.plan)), y2: y(num(t.plan)), class: "plan" }) : null,
-        svgEl("text", { x: cx, y: H - 12, class: "tick", "text-anchor": "middle" }, [!isPhone() && (/-01/.test(String(t.month).slice(4, 7)) || i === 0) ? monthName(t.month, true) : monthName(t.month, true).split(" ")[0]]),
-      ]);
-      g.addEventListener("mouseenter", (ev) => tip(ev, t)); g.addEventListener("focus", (ev) => tip(ev, t));
-      g.addEventListener("mouseleave", hide); g.addEventListener("blur", hide);
-      return g;
-    })));
-  wrap.append(el("p", { class: "small chart-title" }, tr("Net sales by month") + ", " + curUnit(),
-    trend.some((t) => num(t.plan) > 0) ? el("span", { class: "plan-key" }, el("span", { class: "plan-mark", "aria-hidden": "true" }), tr("plan")) : null), svg);
-  return wrap;
-}
-
-/* ------------------------------------------------------------------ bridge
-   From the reference to the actual in three parts. Each part is a bar from a shared zero line: to the right when it
-   adds, to the left when it takes away; the sign is written too, so direction never rests on the fill alone. */
-function bridgeBlock(id, title, fromLabel, b, emptyText) {
-  const box = el("div", { class: "bridge", id }, el("h3", { class: "lbl", text: tr(title) }));
-  if (!b) { box.append(el("p", { class: "small", text: emptyText })); return box; }
-  const parts = [["tickets", "More or fewer tickets"], ["mix", "Share of large tickets"], ["size", "Ticket size"]];
-  const max = Math.max(1, ...parts.map(([k]) => Math.abs(num(b[k]) || 0)));
-  const line = (label, value, cls, bar) => el("div", { class: "br-row " + cls },
-    el("span", { class: "br-l", text: label }),
-    bar === null ? el("span", { class: "br-bar" }) : el("span", { class: "br-bar", "aria-hidden": "true" },
-      el("span", { class: "br-fill " + (bar < 0 ? "neg" : "pos"), style: "width:" + (Math.abs(bar) / max * 50).toFixed(1) + "%;" + (bar < 0 ? "right:50%" : "left:50%") })),
-    el("span", { class: "br-v num", text: value }));
-  // in the currency on screen the last part is taken as the rest, so the lines still add up to the figure shown
-  const shown = { from: inCur(b.from), to: inCur(b.to), tickets: inCur(num(b.tickets) || 0), mix: inCur(num(b.mix) || 0) };
-  shown.size = shown.to - shown.from - shown.tickets - shown.mix;
-  box.append(line(tr(fromLabel), fmtUZS(shown.from), "end", null),
-    ...parts.map(([k, label]) => line(tr(label), signedRaw(shown[k]), "part", num(b[k]) || 0)),
-    line(tr("Actual"), fmtUZS(shown.to), "end", null));
-  return box;
 }
 
 /* ----------------------------------------------------------- one ticket */
@@ -258,8 +190,8 @@ function correctTicket(t) {
     field("tk-client", "Client reference (leave empty for the ticket's own)", client), field("tk-note", "Why", note), err);
   const start = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);
   const was = start();
-  const m = modal("tk-dialog", tr("Correct ticket {n}", { n: t.ticket_no }), form, [save,
-    el("button", { type: "button", class: "btn", id: "tk-cancel", onclick: () => m.close(), text: tr("Cancel") })], null, mayLeave);
+  const m = sheet({ id: "tk-dialog", title: tr("Correct ticket {n}", { n: t.ticket_no }), body: form, canClose: mayLeave, foot: [
+    el("button", { type: "button", class: "btn", id: "tk-cancel", onclick: () => m.close(), text: tr("Cancel") }), save] });
   save.setAttribute("form", "tk-form");
   tkSheet = { dirty: () => m.host.isConnected && !st.saving && start() !== was, drop: () => m.close() };
 }

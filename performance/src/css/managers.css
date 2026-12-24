@@ -1,5 +1,5 @@
 /* managers: one scorecard per manager; the card's lines as a small table, then the sums; the form to edit a card */
-.screen.mgr { max-width: 960px; }
+#screen-managers > :is(.mgr-cards, .mgr-add, .mgr-form, form) { max-width: 960px; }
 .mgr-card { margin: 0 0 32px; padding-bottom: 8px; border-bottom: 1px solid var(--mist); }
 .mgr-card .sec-title { margin-top: 24px; overflow-wrap: anywhere; }
 .tbl.mgr-lines th, .tbl.mgr-lines td { vertical-align: top; white-space: normal; }

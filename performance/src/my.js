@@ -88,20 +88,18 @@ function renderMy(main) {
   }
 
   if (st.err) {
-    sec.append(el("p", { class: "notice", role: "alert", id: "my-err" }, tr(st.err) + " ",
-      el("button", { type: "button", class: "btn", id: "my-retry", onclick: myLoad, text: tr("Try again") })));
+    sec.append(errorBox("my-err", tr(st.err), myLoad, "my-retry"));
     if (!d) return;
   }
-  if (!d) { sec.append(el("p", { class: "small", role: "status", id: "my-loading", text: tr("Loading…") })); return; }
+  if (!d) { sec.append(loadingBox("my-loading", tr("Loading…"))); return; }
 
   // the name, the month (only the months this person worked) and Refresh
   const cur = String(d.month).slice(0, 7);
   const months = [...new Set((d.months || []).map((m) => String(m).slice(0, 7)).concat(cur))].sort().reverse();
   const msel = el("select", { id: "my-month", "aria-label": tr("Month"), onchange: () => mySetMonth(msel.value) },
     months.map((m) => el("option", { value: m, selected: m === cur ? true : null, text: monthName(m) })));
-  sec.append(el("h1", { class: "title my-name", id: "my-name", text: d.name }),
-    el("div", { class: "my-bar-top" }, msel,
-      el("button", { type: "button", class: "btn", id: "my-refresh", disabled: st.busy ? true : null, onclick: myLoad, text: tr(st.busy ? "Refreshing…" : "Refresh") })));
+  sec.append(pageTop({ id: "my-name", title: d.name, tools: [el("div", { class: "month-picker one" }, msel),
+    el("div", { class: "fresh" }, el("button", { type: "button", class: "btn quiet", id: "my-refresh", disabled: st.busy ? true : null, onclick: myLoad, text: tr(st.busy ? "Refreshing…" : "Refresh") }))] }));
 
   if (d.state !== "ok") {
     sec.append(el("p", { class: "notice", id: "my-none", text: d.preview ? tr("No target is set for {name} this month.", { name: d.name }) : tr("No target is set for you this month.") }));

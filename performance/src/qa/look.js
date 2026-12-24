@@ -1,0 +1,110 @@
+// The checks of what every screen is built of (parts.js, css/base.css): the period beside the title, the currency in the
+// menu, the headline cards, a frame's table that folds, a closed block, a box over the page. Run through qa/test.js: node qa/test.js look
+"use strict";
+const { check, norm, setup, noHScroll, openMenu, closeMenu, chooseLang, setCurrency } = require("./lib");
+
+const WITH_PERIOD = { month: "#month-select", year: "#year-select", brands: "#month-select", incentive: "#month-select", inputs: "#in-month-select", managers: "#mgr-month-select" };
+// the page itself; a table that still scrolls in a box of its own is its screen's matter
+const pageFits = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.body.scrollWidth <= innerWidth + 1);
+const go = async (page, tab, sel) => { await page.click("#tab-" + tab); await page.waitForSelector("#screen-" + tab + " " + sel); await page.waitForTimeout(80); };
+
+module.exports = async (run, browser) => {
+  await run("look: the period beside the title", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { pass: "boss" });
+    const at = () => page.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), t = r("main .page-name"), p = r("main .month-picker"), all = [...document.querySelectorAll("main .page-tools :is(button, select)")].map((n) => n.getBoundingClientRect());
+      const top = r("main .page-top"), w = document.documentElement.clientWidth;
+      return { beside: p.left >= t.right && p.top < t.bottom && p.bottom > t.top, under: p.top >= t.bottom, right: Math.round(w - Math.max(...all.map((b) => b.right))), wide: Math.round(p.width) === Math.round(top.width), small: all.filter((b) => b.height < 44 || b.width < 44).length, first: document.querySelector("main .screen > *").className }; });
+    for (const [w, h] of [[1440, 900], [1280, 800], [1024, 768], [768, 1024], [390, 844], [360, 740]]) {
+      await page.setViewportSize({ width: w, height: h });
+      const bad = [];
+      for (const [tab, sel] of Object.entries(WITH_PERIOD)) {
+        await go(page, tab, sel);
+        const a = await at(), ok = a.small === 0 && a.first === "page-top" && (w >= 1024 ? a.beside && a.right === 24 : w < 600 ? a.under && a.wide : a.beside || a.under) && (await pageFits(page));
+        if (!ok) bad.push(tab + " " + JSON.stringify(a));
+      }
+      check(`period ${w}: on every tab that has one, ${w >= 1024 ? "at the right of the title" : w < 600 ? "under the title, as wide as the page" : "beside or under the title"}, 44 px`, bad.length === 0, bad.join(" | "));
+    }
+    check("period: nothing of it in the bar or the tab row", !(await page.$(".kit-tabs select, .kit-tabs .btn, .kit-head select")));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await go(page, "month", "#month-select");
+    check("title: says how far the running month goes and in what", norm(await page.textContent(".page-name .meta")) === "so far, 1 to 17 Oct · in so'm", await page.textContent(".page-name .meta"));
+    await page.click("#month-prev"); await page.waitForFunction(() => S.month === "2031-09" && !S.busy);
+    check("title: a month that is over is the whole month", norm(await page.textContent(".page-name .meta")) === "the whole month · in so'm");
+    await chooseLang(page, "ru"); await page.click("#month-next"); await page.waitForFunction(() => S.month === "2031-10" && !S.busy);
+    check("title: the same in Russian", norm(await page.textContent(".page-name .meta")) === "месяц идёт, 1–17 окт · в сумах", await page.textContent(".page-name .meta"));
+    check("period: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("look: the currency in the menu", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { pass: "boss" });
+    const inMenu = async () => { await openMenu(page); const n = (await page.$$("#kit-menu [data-cur]")).length; await closeMenu(page); return n; };
+    const seen = {};
+    for (const tab of ["month", "year", "brands", "incentive", "inputs", "managers", "my"]) { await page.click("#tab-" + tab); await page.waitForSelector(tab === "my" ? "#my-name" : "#screen-" + tab + " .page-top"); seen[tab] = await inMenu(); }
+    check("currency: in the menu where sums are shown in either, and nowhere else", JSON.stringify(seen) === JSON.stringify({ month: 2, year: 2, brands: 2, incentive: 2, inputs: 0, managers: 0, my: 0 }), JSON.stringify(seen));
+    await page.click("#tab-month"); await page.waitForSelector("#hl-net");
+    await openMenu(page);
+    await page.focus('#kit-menu [data-cur="usd"]'); await page.keyboard.press("Enter");
+    await page.waitForFunction(() => /\$/.test(document.querySelector("#hl-net .keynum").textContent));
+    check("currency: chosen by the keyboard, the menu stays and the focus stays on the choice", await page.evaluate(() => { const a = document.activeElement; return !!a.closest("#kit-menu") && a.dataset.cur === "usd" && a.getAttribute("aria-pressed") === "true"; }));
+    await closeMenu(page);
+    check("currency: the title line says dollars and the rate", norm(await page.textContent(".page-name .meta")) === "so far, 1 to 17 Oct · in US dollars, 12 000 so'm each", await page.textContent(".page-name .meta"));
+    const words = [];
+    for (const lang of ["en", "ru"]) { await chooseLang(page, lang); for (const tab of Object.keys(WITH_PERIOD)) for (const cur of ["uzs", "usd"]) { await go(page, tab, WITH_PERIOD[tab]); if (tab !== "inputs" && tab !== "managers") await setCurrency(page, cur); if (/\bUZS\b/.test(await page.innerText("body"))) words.push(lang + " " + tab + " " + cur); } }
+    check("currency: nowhere is it written UZS", words.length === 0, words.join(", "));
+    check("currency menu: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("look: the pieces", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+    const cards = () => page.$$eval("#screen-month .head-card", (ns) => ns.map((n) => { const r = n.getBoundingClientRect(), f = n.querySelector(".keynum").getBoundingClientRect(), l = n.querySelector(".lbl").getBoundingClientRect(); return { top: Math.round(r.top), right: f.left >= l.right - 1, under: f.top >= l.bottom - 1, bg: getComputedStyle(n).backgroundColor }; }));
+    await page.setViewportSize({ width: 721, height: 900 }); await page.waitForTimeout(60);
+    let c = await cards();
+    check("headline: three cards side by side from 721 px, the figure under its name, on the tinted ground", c.length === 3 && new Set(c.map((x) => x.top)).size === 1 && c.every((x) => x.under && x.bg === "rgb(238, 241, 247)"), JSON.stringify(c));
+    await page.setViewportSize({ width: 720, height: 900 }); await page.waitForTimeout(60);
+    c = await cards();
+    check("headline: one above the other to 720 px, the figure at the right of its name", new Set(c.map((x) => x.top)).size === 3 && c.every((x) => x.right), JSON.stringify(c));
+    await page.setViewportSize({ width: 360, height: 740 }); await page.waitForTimeout(100);       // past 600 px the page draws itself again
+    await page.evaluate(() => { document.querySelector("main").replaceChildren(headCards([headCard("zz1", "Net sales", fmtMoney(123456789012), ["plan 1 300 000 000 so'm, gap −287 600 000 so'm"], { part: .5 })])); });
+    const parts = await page.$$eval("#zz1 .nb", (ns) => ns.map((n) => [n.textContent, n.getClientRects().length]));
+    check("headline: a long figure fits a phone and no figure breaks in its middle", (await noHScroll(page)) && parts.length === 3 && parts.every((p) => p[1] === 1) && parts[1][0] === "1 300 000 000" && await page.$eval("#zz1 .meter-fill", (n) => Math.abs(n.getBoundingClientRect().width / n.parentElement.getBoundingClientRect().width - .5) < .01), JSON.stringify(parts));
+    // a table that folds where its frame is narrow, whatever the window
+    await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(100);
+    await page.evaluate(() => { const t = (id) => kitTable({ cls: "zz-t", fold: 600, id, caption: "Zz", cols: [{ label: "Name" }, { label: "Net sales", r: true }, { label: "Note" }, { label: "Actions", sr: true, cls: "act" }],
+        rows: [{ attrs: { "data-id": "1" }, cells: ["Zz One", "10", "", el("button", { type: "button", class: "btn", text: "Go" })] }, ["Zz Two", { text: "20", cls: "zz", title: "Zz title" }, "Zz", null]], foot: ["All", "30", "", ""] });
+      const a = frame("Zz wide", "aside", t("zz-a")), b = frame("Zz narrow", null, t("zz-b")); b.style.width = "400px"; document.querySelector("main").replaceChildren(a, b); });
+    const t = (id) => page.evaluate((id) => { const n = document.getElementById(id), td = n.querySelector("tbody td"), empty = n.querySelector("tbody tr td:nth-child(3)");
+      return { head: getComputedStyle(n.querySelector("thead")).display, label: getComputedStyle(td, "::before").content, right: getComputedStyle(td).textAlign, empty: getComputedStyle(empty).display, fits: n.getBoundingClientRect().right <= n.closest(".frame").getBoundingClientRect().right }; }, id);
+    const wide = await t("zz-a"), narrow = await t("zz-b");
+    check("table: a table where its frame has room, a block for each row where not, each figure under its heading, an empty cell left out", wide.head === "table-header-group" && wide.right === "right" && narrow.head === "none" && narrow.label === '"Net sales"' && narrow.empty === "none" && wide.fits && narrow.fits, JSON.stringify([wide, narrow]));
+    check("table: rows, cells and the total as given", (await page.$eval("#zz-a tbody tr", (r) => r.dataset.id)) === "1" && (await page.$eval("#zz-a tbody tr:nth-child(2) td", (d) => d.className + d.title)) === "r zzZz title" && (await page.$$eval("#zz-a tfoot :is(th, td)", (ns) => ns.map((n) => n.textContent).join("|"))) === "All|30||" && (await page.$eval("#zz-a thead th:last-child .sr-only", (n) => n.textContent)) === "Actions");
+    check("frame: a navy line at its top, the title in the serif, never bold", await page.$eval("main .frame", (n) => { const s = getComputedStyle(n), h = getComputedStyle(n.querySelector(".h2")); return s.borderTopWidth === "3px" && s.borderTopColor === "rgb(8, 41, 102)" && s.borderLeftWidth === "1px" && s.boxShadow === "none" && /Palatino/.test(h.fontFamily) && h.fontWeight === "400"; }));
+    await page.evaluate(() => { document.querySelector("main").replaceChildren(folded("zz-f", "More", el("p", { text: "Zz inside" })), emptyBox("Nothing yet", "Why.", { label: "Do it", id: "zz-do", run: () => { window.__done = true; } }, "zz-e")); });
+    check("closed block: closed until asked for, 44 px", !(await page.isVisible("#zz-f p")) && (await page.$eval("#zz-f summary", (n) => n.getBoundingClientRect().height)) >= 44);
+    await page.focus("#zz-f summary"); await page.keyboard.press("Enter"); await page.waitForTimeout(30);
+    check("closed block: opened by the keyboard, and remembered for the next drawing", (await page.isVisible("#zz-f p")) && await page.evaluate(() => folded("zz-f", "More", []).open && !folded("zz-g", "More", []).open));
+    await page.click("#zz-do");
+    check("empty place: a line, a sentence, one thing to do", (await page.evaluate(() => window.__done === true)) && norm(await page.textContent("#zz-e")) === "Nothing yetWhy.Do it");
+    check("pieces: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("look: a box over the page", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    const box = () => page.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), m = r("#tk-dialog .modal"), f = r("#tk-dialog .modal-foot"); return { l: Math.round(m.left), r: Math.round(innerWidth - m.right), t: Math.round(m.top), b: Math.round(innerHeight - m.bottom), foot: Math.round(innerHeight - f.bottom), inert: document.querySelector("#app").inert, kinds: [...document.querySelectorAll("#tk-dialog .modal-foot .btn")].map((n) => n.id).join(), small: [...document.querySelectorAll("#tk-dialog :is(button, input, select)")].filter((n) => n.getBoundingClientRect().height < 44).length, scroll: document.querySelector("#tk-dialog .modal-body").scrollWidth <= document.querySelector("#tk-dialog .modal-body").clientWidth }; });
+    await page.click(".tk-correct"); await page.waitForSelector("#tk-form");
+    let b = await box();
+    check("box: in the middle from 721 px, the page behind it cannot be reached, the main button last", b.l === b.r && b.l > 100 && Math.abs(b.t - b.b) <= 1 && b.inert && b.kinds === "tk-cancel,tk-save" && b.small === 0 && b.scroll, JSON.stringify(b));
+    await page.setViewportSize({ width: 390, height: 520 }); await page.waitForTimeout(60);
+    b = await box();
+    check("box: from the bottom on a phone, as wide as it, its buttons in sight though the form is longer", b.l === 0 && b.r === 0 && b.b === 0 && b.t > 0 && b.foot >= 0 && b.foot <= 1 && b.small === 0 && b.scroll, JSON.stringify(b));
+    await page.click("#tk-cancel");
+    check("box: Cancel closes it", !(await page.$("#tk-dialog")) && !(await page.evaluate(() => document.querySelector("#app").inert)));
+    await page.click(".tk-correct"); await page.waitForSelector("#tk-form");
+    await page.evaluate(() => lockDown());
+    check("box: a lock takes it away", !(await page.$("#tk-dialog")));
+    check("box: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+};

@@ -21,17 +21,17 @@ module.exports = async (run, browser) => {
     const life = await cells(page, "#life tbody tr");
     check("clients: four lifecycle rows with tickets, value and share", life.map((r) => r.join("|")).join(" / ") === "New|1|24 000 000|11.4% / Returning|1|130 000 000|61.9% / Recaptured|1|50 000 000|23.8% / No record|1|16 000 000|7.6%", life.map((r) => r.join("|")).join(" / "));
     // trend: 13 bars, the current one marked, plan tick, a table of the same figures, a tooltip on hover and on focus
-    check("trend: 13 bars, the last is this month, one plan tick", await page.evaluate(() => { const b = [...document.querySelectorAll("#trend-chart g.bar")];
-      return b.length === 13 && b[12].classList.contains("cur") && b[12].dataset.month === "2031-10" && document.querySelectorAll("#trend-chart line.plan").length === 1 && b.filter((g) => g.querySelector(".mark")).length === 3; }));
-    check("trend: the chart has a name and the plan key", (await page.getAttribute("#trend-chart svg", "aria-label")) === "Net sales by month, so'm" && /plan/.test(await page.textContent("#trend-chart .plan-key")));
+    check("trend: 13 bars, the last is this month, still running, one plan behind it", await page.evaluate(() => { const b = [...document.querySelectorAll("#trend-chart g.bar")];
+      return b.length === 13 && b[12].classList.contains("open") && !b[11].classList.contains("open") && b[12].dataset.key === "2031-10" && document.querySelectorAll("#trend-chart rect.plan").length === 1 && b.filter((g) => g.querySelector(".main") && g.querySelector(".main").getBoundingClientRect().height > 3).length === 3; }));
+    check("trend: the chart has a name, its unit and the keys", norm(await page.getAttribute("#trend-chart", "aria-label")) === "Net sales by month · million so'm" && (await page.$$eval("#trend-chart-frame .legend > span", (ns) => ns.map((n) => n.textContent).join())) === "Net sales,October so far,Plan", await page.textContent("#trend-chart-frame .phead"));
     const tr0 = (await cells(page, "#trend tbody tr"))[0];
     check("trend: the table lists the same months, newest first", (await page.$$("#trend tbody tr")).length === 13 && tr0.join("|") === "Oct 2031|210 000 000|200 000 000|4|52 500 000|1.00|2.3%|25%", tr0.join("|"));
-    await page.hover('#trend-chart g.bar[data-month="2031-10"]');
-    check("trend: hovering a bar shows its month, sales, plan and tickets", norm(await page.textContent(".chart-tip")) === "October 2031Net sales: 210 000 000 so'mPlan: 200 000 000 so'mTickets: 4", norm(await page.textContent(".chart-tip")));
+    await page.hover('#trend-chart g.bar[data-key="2031-10"]');
+    check("trend: hovering a bar shows its month, sales, plan and tickets", norm(await page.textContent(".chart-tip")) === "October 2031Net sales210 000 000 so'mPlan200 000 000 so'mTickets4", norm(await page.textContent(".chart-tip")));
     await page.mouse.move(5, 5);
-    check("trend: the tooltip goes when the pointer leaves", !(await page.$(".chart-tip")));
-    await page.focus('#trend-chart g.bar[data-month="2030-10"]');
-    check("trend: the keyboard reaches a bar too", /October 2030/.test(await page.textContent(".chart-tip")));
+    check("trend: the tooltip goes when the pointer leaves", !(await page.isVisible("#trend-chart .chart-tip")));
+    await page.focus("#trend-chart"); await page.keyboard.press("Home");
+    check("trend: the keyboard reaches a bar too", /October 2030/.test(await page.textContent("#trend-chart .chart-tip")) && /^October 2030: Net sales/.test(await page.getAttribute("#trend-chart", "aria-valuetext")));
     await page.evaluate(() => document.activeElement.blur());
     // bridge
     const br = async (id) => (await cells(page, id + " .br-row")).map((r) => r[0] + ":" + r[2]).join("|");
@@ -43,7 +43,7 @@ module.exports = async (run, browser) => {
     check("left out: founder and staff with their amounts", (await cells(page, "#excluded tbody tr")).map((r) => r.join("|")).join(" / ") === "Founder|1|5 000 000 / Staff|1|8 000 000");
     const tk = await cells(page, "#tickets tbody tr");
     check("tickets: all seven, with seller, basis and lifecycle", tk.length === 7 && tk[0].slice(0, 7).join("|") === "2 Oct 2031|PF-A1|Zztest One|Zz Bee|Retail|Recaptured|50 000 000" && tk[3][4] === "Founder" && tk[3][5] === "—", tk[0].join("|"));
-    check("tickets: the large one and the refund are tagged", /large/.test(tk[1][1]) && /refund/.test(tk[6][1]) && tk[6][6] === "-10 000 000", tk[1][1] + " / " + tk[6].join("|"));
+    check("tickets: the large one and the refund are tagged", /large/.test(tk[1][1]) && /refund/.test(tk[6][1]) && tk[6][6] === "−10 000 000", tk[1][1] + " / " + tk[6].join("|"));
     check("tickets: a ticket without a client shows a dash", tk[5][2] === "—" && tk[5][5] === "No record");
     check("month 1024: no sideways scroll", await noHScroll(page));
     await shot(page, "p01-month", true);
