@@ -185,8 +185,8 @@ function renderToolbar() {
           el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), onclick: () => closeFilters(), text: "×" })]),
         el("div", { class: "fl-body" }, [
           selectField(tr("Status"), "status", withMulti("status", tx(STATUS_OPTIONS))),
-          selectField(tr("Owner"), "owner", withMulti("owner", ownerOptions())),
           selectField(tr("Records"), "type", tx(TYPES)),
+          selectField(tr("Owner"), "owner", withMulti("owner", ownerOptions())),
           segmentField(),
           selectField(tr("Not contacted"), "contact", tx(CONTACT_FILTER)),
           selectField(tr("Sort"), "sort", sortOptions()),

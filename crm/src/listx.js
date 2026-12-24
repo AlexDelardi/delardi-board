@@ -16,7 +16,7 @@
 Object.assign(RU, {
   "Sort by {col}": "Сортировать: {col}",
   "Filter {col}": "Фильтр: {col}",
-  "Several owners": "Несколько владельцев",
+  "Several owners": "Несколько ответственных",
   "Several ({n})": "Несколько ({n})",
   "Select all": "Выбрать все",
   "Apply": "Применить",
@@ -167,7 +167,7 @@ function activeFilterPills() {
   if (f.abc_class) out.push({ label: "ABC", value: f.abc_class, clear: clearSel("abc_class") });
   if (f.lifecycle_status) out.push({ label: tr("Lifecycle"), value: tr(f.lifecycle_status), clear: clearSel("lifecycle_status") });
   // the column checklists, where more than one value is chosen
-  for (const col of FACETS) {
+  for (const col of ["status", ...FACETS]) {
     const v = m[col] || [];
     if (!v.length) continue;
     const def = LIST_COLS.find((c) => c[0] === col);
