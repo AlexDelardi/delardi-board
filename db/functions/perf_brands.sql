@@ -12,6 +12,9 @@ AS $function$
     -- as perf_year does. A period with no ticket at all is compared whole.
     select coalesce((select least(p_to, (date_trunc('month', max(sold_at)) + interval '1 month')::date) from ops_tickets
                       where store_id = p_store and status = 'posted' and source <> 'training' and sold_at >= p_from and sold_at < p_to), p_to) cmp_to
+  ), tk as materialized (
+    -- wave 6, slice 6.5b: the period and the year before it from one reading of the tickets
+    select * from perf_tickets((p_from - interval '1 year')::date, p_to, p_store) where basis = 'retail'
   ), ln as (
     -- every line of a retail ticket in the period (cur) or in the same period a year before (ly)
     -- the brand is the catalogue's when the line has a model (older tickets spell some brands differently), else as sold
@@ -19,10 +22,9 @@ AS $function$
            coalesce(nullif(btrim(cm.brand), ''), nullif(btrim(l.brand_raw), ''), '—') brand, t.ticket_id,
            (case l.kind when 'refund' then -1 else 1 end) sgn, l.net, coalesce(l.price_current, l.price_list, l.net) * coalesce(l.qty, 1) gross, coalesce(l.qty, 1) qty, l.kind
       from per cross join lateral (values ('cur', p_from, p_to), ('ly', (p_from - interval '1 year')::date, (per.cmp_to - interval '1 year')::date)) w(which, f, t2)
-      cross join lateral perf_tickets(w.f, w.t2, p_store) t
+      join tk t on t.sold_at >= w.f and t.sold_at < w.t2
       join ops_ticket_lines l on l.ticket_id = t.ticket_id
       left join cat_models cm on cm.model_id = l.model_id
-     where t.basis = 'retail'
   ), s as (
     select k, max(brand) filter (where which = 'cur') brand_cur, max(brand) brand_any,
            coalesce(sum(sgn * net) filter (where which = 'cur'), 0) net, coalesce(sum(sgn * gross) filter (where which = 'cur'), 0) gross,

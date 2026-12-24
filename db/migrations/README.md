@@ -1,9 +1,10 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. None waits; `20270105_cat_fold_01_level.sql` and
-`20270106_cat_fold_02_page.sql` ("Catalogue: one card per design", steps 1 and 2, the last two sections) are live and leave
-with the next refresh. The sections before them describe migrations that are live and in `archive/`.
+and the ones gone live since the baseline was last refreshed. `20270105_cat_fold_01_level.sql` and
+`20270106_cat_fold_02_page.sql` ("Catalogue: one card per design", steps 1 and 2) are live and leave with the next refresh.
+Step 3 (`20270107_cat_fold_03_arrivals.sql`) and `20270108_perf_w6_01_figures.sql` (the last section) are not named in
+`qa/applied-migrations.txt` yet. The sections before these describe migrations that are live and in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
@@ -532,3 +533,22 @@ Test: `db/tests/cat_t10_fold_page.sql`.
 Order: this migration, the merge, the `stock-api` service. The old page ignores the new fields; the new page leaves the
 section out while the service is the old one. Undo: `db/rollback/cat_fold_03_arrivals_rollback.sql`, after the older service.
 Test: `db/tests/cat_t11_fold_arrivals.sql`.
+
+## Performance: the figures' step (slice 6.5b)
+
+`20270108_perf_w6_01_figures.sql`. Functions only: seven changed, one new (`perf_periods`). No table, no data, no right.
+
+- **One new client, one bonus** (the owner, 24 Dec 2026), from January 2027 on: the programme with the lifecycle `new` counts
+  a client's first receipt only, for the seller of that receipt. A second receipt on that day earns neither a second "new
+  client" nor a "repeat client" bonus. Earlier months, and the Month screen's receipts by lifecycle, stay. A sale has a day and
+  no hour, so the first of two is: at the till the one posted earlier (`ops_tickets.loaded_at`), from Colibri the lower number.
+  Managers counts each client once, as before; the sellers' lines now add up to it, but for a first receipt with no seller.
+- **`perf_my` shows dollars at 12 000**, as the other tabs do. The line of a large ticket keeps the month's rate (`perf_fx`).
+- **`perf_year.complete`** is true only when the year's last day has passed in Tashkent. The period compared stays by months.
+- **Speed.** `perf_tickets` looked up each ticket's previous purchase over all tickets, and a screen asked for it 20 to 70
+  times. It is one pass now, and `perf_periods` gives all the periods of a screen from one reading (`perf_period` is that
+  function for one period). The answers are the same to the last figure: `db/tests/perf_t9_same_answers.sql` puts the old
+  functions beside the new ones. Times: `db/dev/bench_perf.sql`.
+
+Order: this migration, the drift check and its record, then the merge. The page and the service from before work with it.
+Undo: `db/rollback/perf_w6_01_figures_rollback.sql`. Test: `db/tests/perf_t8_figures.sql`.
