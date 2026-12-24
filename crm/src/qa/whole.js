@@ -373,6 +373,12 @@ module.exports = async (run, browser) => {
     const bars = await page.evaluate(() => [...document.querySelectorAll(".cols .bar")].filter((b) => b.children.length > 1).map((b) => { const r = b.getBoundingClientRect(), k = [...b.children].map((c) => c.getBoundingClientRect()); return Math.round(r.height - k.reduce((a, c) => a + c.height, 0)) + Math.round(k[1].top - k[0].bottom); }));
     check("a bar of two parts: they touch and fill it", bars.length > 5 && bars.every((g) => Math.abs(g) <= 1), bars.join());
     await s.close();
+    for (const w of [721, 744, 768]) {
+      const t = await full(browser, w, 1024, { locale: "ru-RU" }); await t.page.evaluate(() => openCard("DLD-0901")); await drawerIdle(t.page); await t.page.evaluate(() => setCardTab("purchases"));
+      const room = await t.page.$$eval(".rollups .frame", (fs) => fs.map((f) => { const c = getComputedStyle(f); return Math.round(f.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) - f.querySelector("table").offsetWidth); }));
+      check("the two tables of Purchases stay in their frames, " + w, room.length === 2 && room.every((r) => r >= 0), room.join());
+      await t.close();
+    }
     // a client on paper: nothing lies over anything, no control is left, both tables of Purchases are there
     const c = await full(browser, 1280, 800); await c.page.evaluate(() => openCard("DLD-0006")); await drawerIdle(c.page);
     const paper = async () => { await c.page.emulateMedia({ media: "print" }); await c.page.setViewportSize({ width: 702, height: 1000 }); await c.page.waitForTimeout(80); };

@@ -104,7 +104,7 @@ no edit right, a sales rep who edits but cannot download, the Russian page and
 the phone layout, including tap targets and sideways scroll. The downloaded
 workbook is opened back up with Python's own zipfile and, where it is installed,
 with openpyxl — a file that only opens in the thing that wrote it is not a file.
-3,168 checks as of 24 December 2026 (588 on 13 December), also covering the client's page and Back, its head and Overview at
+3,171 checks as of 24 December 2026 (588 on 13 December), also covering the client's page and Back, its head and Overview at
 every width (the mock's richest record, `DLD-0901`, and its barest, `DLD-0902`), unsaved typing, the brand at read time and
 the ticket button, the delete rule, the kit's confirms in English and Russian, what every state shows and says (`seen.js`,
 `answers.js`, `forms.js`, `rights.js`) and the page as one whole (`whole.js`). The checks that all tools share are in

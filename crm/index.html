@@ -724,6 +724,7 @@ q { color: var(--navy-deep); font-style: italic; }
   .show-brand .rc, .show-category .rb { display: none; }
   .tbl.bought-by :is(th, td) { padding-left: 8px; padding-right: 8px; letter-spacing: 0; }
 }
+@container kit-frame (max-width: 330px) { .tbl.bought-by :is(th, td) { padding-left: 8px; padding-right: 8px; letter-spacing: 0; } }
 .missed-list { margin: 12px 0 0; padding: 0; list-style: none; }
 .missed-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px 16px; padding: 12px; border-top: 1px solid var(--mist); }
 .missed-list li:nth-child(odd) { background: var(--card); }
