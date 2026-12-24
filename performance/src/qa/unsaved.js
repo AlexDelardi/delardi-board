@@ -56,7 +56,7 @@ module.exports = async (run, browser) => {
     check("unsaved: Leave on the month switch goes to that month and drops the typing", (await unloadPrevented()) === false && callsOf("save_month").length === 0);
     await page.click("#in-month-prev");
     await page.waitForFunction(() => S.inMonth === "2031-10" && document.querySelector("#in-plan") && document.querySelector("#in-plan").value !== "");
-    check("unsaved: the month comes back as it is on file", (await val("#in-plan")) === "200000000");
+    check("unsaved: the month comes back as it is on file", (await val("#in-plan")) === "200 000 000");
     // Leave on a tab
     await page.fill("#in-plan", "Zz 1");
     await tap("#tab-month"); await q(); await yes();
