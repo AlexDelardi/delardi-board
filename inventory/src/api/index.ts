@@ -557,6 +557,21 @@ async function handle(body: Record<string, unknown>) {
     return await rpc("stk_review_list", {});
   }
 
+  // "Same design?": the references the folding rule is not sure of, with the cards they may belong to, and the last answers.
+  if (action === "designs" || action === "design_decide") {
+    const sess = await requireStock(body.token, "manage");
+    if (action === "design_decide") {
+      const model = str(body.model_id, 120), other = str(body.with, 120), answer = body.answer, log = body.log_id ?? null;
+      if (!model) throw new HttpErr(400, "Say which design.");
+      if (answer !== "join" && answer !== "apart" && answer !== "undo") throw new HttpErr(400, "Choose an answer.");
+      if (answer === "join" && !other) throw new HttpErr(400, "Choose the design it belongs to.");
+      if (answer === "undo" ? !(typeof log === "number" && Number.isSafeInteger(log) && log > 0) : log !== null) throw new HttpErr(400, "Say which answer to undo.");
+      await rpc("stk_design_decide", { p_model: model, p_with: answer === "join" ? other : null, p_answer: answer, p_log: log, p_actor: sess.name });
+    }
+    const doc = await rpc("stk_design_list", {});
+    return { open: doc?.open ?? [], lately: doc?.lately ?? [], photo_base: PHOTO_BASE };
+  }
+
   if (action === "export") {
     await requireStock(body.token, "view");
     const rows = await rpc("stk_export", { p: filtersIn(body.filters) });

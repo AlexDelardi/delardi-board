@@ -249,6 +249,14 @@ Takes one waiting row off the list (a row loaded by mistake). Nothing in stock c
 Open review items, oldest first.
 → `[ { review_id, kind, raised_at, note, piece: { piece_id, serial, brand, article, model_name, state } } ]`
 
+### `designs {token}`, `design_decide {token, model_id, answer, with?, log_id?}` — manage
+
+"Same design?": the new references the Catalogue's folding rule is not sure of (`stk_design_list`). Both answer
+`{ open: [ { model_id, article, brand, model_name, retail_category, thumb, in_stock, price_uzs, colours, reasons, cards: [ { the same fields, count } ] } ], lately: [ { log_id, model_id, article, brand, answer, actor, at, with_article, can_undo } ], photo_base }`:
+the open questions, each with the cards it may belong to, and the last ten answers. `answer`: `join` (`with`: the
+`model_id` of one of the question's cards), `apart`, or `undo` (`log_id` of the answer to take back). Refused with 409: a
+question that is closed, a card it did not offer, an answer that is no longer the last (`stk_design_decide`).
+
 ### `resolve {token, review_id, resolution, note?}` — manage
 `review_id` a positive integer; `resolution` a string of at most 40 characters,
 checked by the database against its allowed set (a bad one → `409`); `note` at

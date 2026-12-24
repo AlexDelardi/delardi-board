@@ -544,6 +544,30 @@ th.r .th-in { justify-content: flex-end; }
   .tbl.reviews tbody .rv-formrow > td { padding: 0 12px 12px; }
 }
 
+.sd { margin-top: 40px; }
+.sd .h2 { margin: 0 0 4px; }
+.sd .h2:focus { outline: none; }
+.sd .h2 .n { margin-left: 4px; color: var(--slate); font: 15px/1.5 var(--sans); font-variant-numeric: tabular-nums; }
+.sd-q { display: flex; flex-wrap: wrap; gap: 16px 32px; padding: 20px 0; border-top: 1px solid var(--mist); }
+.sd-q:last-child { border-bottom: 1px solid var(--mist); }
+.sd-faces { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 20px 24px; flex: 0 1 auto; }
+.sd-q.many .sd-faces { grid-template-columns: repeat(auto-fill, min(220px, 50% - 12px)); flex: 1 1 100%; }
+.sd-face { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.sd-pic { display: block; width: 100%; aspect-ratio: 1; margin: 4px 0 8px; object-fit: contain; background: var(--white); border: 1px solid var(--mist); }
+.sd-pic.none { display: flex; align-items: center; justify-content: center; background: var(--card); }
+.sd-price { margin-top: 4px; font-variant-numeric: tabular-nums; }
+.sd-card { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.sd-card > .btn { width: 100%; margin-top: 12px; }
+.sd-ask { flex: 1 1 260px; max-width: 480px; }
+.sd-ask > p { margin: 0 0 12px; }
+.sd-answers { display: flex; flex-wrap: wrap; gap: 12px; }
+.sd-answers .btn { flex: 0 1 auto; }
+.sd-list { margin: 8px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--mist); }
+.sd-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 8px 0; border-bottom: 1px solid var(--mist); }
+.sd-said { min-width: 0; overflow-wrap: anywhere; }
+.sd-said .small, .sd-said .form-err { display: block; }
+@media (max-width: 599px) { .sd-faces { flex: 1 1 100%; } .sd-answers .btn { flex: 1 1 140px; } }
+
 .df-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0 0 16px; }
 .df-bar .df-f { display: flex; flex-direction: column; gap: 4px; min-width: 180px; }
 .df-bar .df-count { display: flex; align-items: center; min-height: var(--tap); color: var(--slate); font-variant-numeric: tabular-nums; }
@@ -768,6 +792,8 @@ button.imp-piece:hover .item { text-decoration-color: var(--navy); }
   .tbl.pieces th:not(.sorted) .arr { display: none; }
   #screen-pieces > h1.sr-only { position: static; width: auto; height: auto; margin: 0 0 12px; overflow: visible; clip: auto; font: normal 28px/1.25 var(--serif); color: var(--navy-deep); }
   .chips .chip { min-height: 0; padding: 2px 8px; }
+  .sd-q { break-inside: avoid; }
+  .sd-pic { max-width: 40mm; }
   .tbl.reviews :is(.ra, th:nth-child(5), .rv-formrow), table.tbl.diffs .dc, table.tbl.diffs td.da { display: none; }
   .ed-band { background: var(--white); color: var(--navy); border: 1px solid var(--navy); }
   .pc-cols { display: flex; }
@@ -1042,7 +1068,7 @@ function apiLimit(base = 20000) {
   return ms > 0 && ms < base ? ms : base;
 }
 
-const API_READS = /^(train_)?(ping|facets|facet|list|piece|reviews|diffs|export|origin|cost|photos|edit_options)$/;
+const API_READS = /^(train_)?(ping|facets|facet|list|piece|reviews|designs|design_decide|diffs|export|origin|cost|photos|edit_options)$/;
 async function api(action, body, opts) {
   const payload = Object.assign({ action }, body || {});
   if (S.token) payload.token = S.token;
@@ -1268,10 +1294,11 @@ function lockDown() {
   S.priceTimers = {};
   S.imp = null;
   { const h = $("#screen-import"); if (h) h.innerHTML = ""; }
-  S.rv = null; S.reviewCount = null;
+  S.rv = null; S.sd = null; S.reviewCount = null;
   S.df = null; S.diffCount = null;
   { const h = $("#df-host"); if (h) h.innerHTML = ""; }
-  { const h = $("#rv-host"); if (h) h.innerHTML = ""; if (typeof setReviewTab === "function") setReviewTab(); }
+  for (const id of ["#rv-host", "#sd-host"]) { const h = $(id); if (h) h.innerHTML = ""; }
+  if (typeof setReviewTab === "function") setReviewTab();
   S.list = null; S.listError = null; S.listBusy = false; S.facets = null;
   { const h = $("#screen-pieces"); if (h) h.innerHTML = ""; }
   closePanels();
@@ -5012,6 +5039,7 @@ const pieceButton = (id, name, small) => el("button", { type: "button", class: "
 
 let rvSeq = 0, rvDraws = 0;
 function rvState() { return S.rv || (S.rv = { items: null, err: null, ans: null, notes: {} }); }
+const countReviews = () => { S.reviewCount = ((S.rv && S.rv.items) || []).length + sameOpen().length; setReviewTab(); };
 function setReviewTab() { setTabCount("review", "Review", S.reviewCount); }
 
 async function loadReviews() {
@@ -5021,7 +5049,7 @@ async function loadReviews() {
   try {
     const items = await api("reviews");
     if (S.locked || S.rv !== rv || seq !== rvSeq) return;
-    rv.items = items; rv.err = null; S.reviewCount = items.length;
+    rv.items = items; rv.err = null;
     const a = rv.ans;
     if (a && !items.some((r) => r.review_id === a.id)) {
       rv.ans = null;
@@ -5031,15 +5059,15 @@ async function loadReviews() {
     if (S.locked || S.rv !== rv || seq !== rvSeq) return;
     if (!rv.items) rv.err = e.message;
   }
-  setReviewTab();
+  countReviews();
   drawReviews();
 }
 
 function renderReview(main) {
   main.append(el("section", { class: "screen", id: "screen-review" },
-    el("div", { id: "rv-host" })));
-  drawReviews();
-  loadReviews();
+    el("div", { id: "rv-host" }), el("div", { id: "sd-host" })));
+  drawReviews(); drawSame();
+  loadReviews(); loadSame();
 }
 
 function drawReviews() {
@@ -5047,18 +5075,19 @@ function drawReviews() {
   if (!host || S.locked) return;
   const rv = rvState();
   host.setAttribute("data-draws", ++rvDraws);
-  const a = rv.ans, now = JSON.stringify([rv.items, rv.err, a ? [a.id, a.resolution, a.err, a.busy] : null]);
+  const a = rv.ans, now = JSON.stringify([rv.items, rv.err, sameOpen().length, a ? [a.id, a.resolution, a.err, a.busy] : null]);
   if (rv.items && host.rvDrawn === now) return;
   host.rvDrawn = now;
   const focus = focusMark(host);
   host.innerHTML = "";
-  const n = (rv.items || []).length, manage = !!S.rights.manage;
+  const n = (rv.items || []).length + sameOpen().length, manage = !!S.rights.manage;
   host.append(el("h1", { class: "title rv-title" }, tr("Review"), n ? [" ", el("span", { class: "n", text: String(n) })] : null));
   if (rv.err && !rv.items) {
     host.append(errorPanel(tr("Could not load the reviews."), rv.err, loadReviews));
     return;
   }
   if (!rv.items) { host.append(el("p", { class: "loading-line", text: tr("Loading…") })); return; }
+  if (!rv.items.length && sameOpen().length) return;
   if (!rv.items.length) { host.append(el("p", { class: "rv-empty", id: "rv-empty", text: tr("No open reviews.") })); return; }
   host.append(el("p", { class: "rv-lede", text: tr(manage ? "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then confirm to close the review."
     : "Things the stock check could not settle by itself.") }));
@@ -5175,9 +5204,8 @@ async function confirmAnswer() {
     const idx = rv.items.findIndex((r) => r.review_id === a.id);
     const nextItem = rv.items[idx + 1] || rv.items[idx - 1];
     rv.items = rv.items.filter((r) => r.review_id !== a.id);
-    S.reviewCount = rv.items.length;
     rv.ans = null; delete rv.notes[a.id];
-    setReviewTab(); drawReviews();
+    countReviews(); drawReviews();
     if ($("#rv-host")) focusAfter(a.id, a.resolution, { next: nextItem ? nextItem.review_id : null });
     toast(tr("Review closed."));
     loadReviews();
@@ -5188,6 +5216,146 @@ async function confirmAnswer() {
     a.busy = false; a.err = e.message;
     if (e.status === 409) loadReviews();
     drawReviews();
+  }
+}
+
+Object.assign(RU, {
+  "Same design?": "Одна модель?",
+  "Same design": "Одна модель",
+  "Keep apart": "Разные модели",
+  "New arrivals that may be a version of a design we have. Same design: one card in the Catalogue, with a button for each version. Keep apart: a card of its own. Stock and prices do not change.":
+    "Новые поступления, которые могут быть версией известной модели. «Одна модель»: одна карточка в Каталоге с кнопкой для каждой версии. «Разные модели»: отдельная карточка. Остатки и цены не меняются.",
+  "New arrival": "Новое поступление",
+  "On this card now": "Сейчас на карточке",
+  "{n} versions on this card": "Версий на карточке: {n}",
+  "Asked because {why}.": "Почему спрашиваем: {why}.",
+  "Latest answers": "Последние ответы",
+  "{a}: same design as {b}": "{a}: одна модель с {b}",
+  "{a}: same design": "{a}: одна модель",
+  "{a}: kept apart from {b}": "{a}: отдельно от {b}",
+  "{a}: kept apart": "{a}: отдельно",
+  "Undo": "Отменить",
+  "Undo: {a}": "Отменить: {a}",
+  "One card now.": "Теперь одна карточка.",
+  "Kept apart.": "Оставлено отдельно.",
+  "Answer undone.": "Ответ отменён.",
+  "This question is closed already.": "На этот вопрос уже ответили.",
+  "This question has changed. Look at it again.": "Вопрос изменился. Посмотрите ещё раз.",
+  "That answer was changed meanwhile.": "Этот ответ уже изменили.",
+  "A later answer depends on this one. Undo that first.": "От этого ответа зависит более поздний. Сначала отмените его.",
+  "the prices are far apart": "цены сильно отличаются",
+  "the carat differs": "отличается каратность",
+  "the stones differ": "отличаются камни",
+  "the shade of its coloured stones is not on file": "оттенок цветных камней не указан",
+  "its stones are not on file": "камни не указаны",
+  "the gold or colour is the same, or not on file": "золото или цвет совпадает либо не указан",
+  "the names differ": "отличаются названия",
+  "the name and the number do not both agree": "название и номер не совпадают вместе",
+  "it fits two cards": "подходит к двум карточкам",
+  "a similar one was kept apart": "похожий артикул оставили отдельно",
+  "a similar one is still in question": "о похожем артикуле ещё не решено",
+  "something does not fit": "что-то не сходится",
+});
+const SAME_WHY = { price_gap: "the prices are far apart", carat_differs: "the carat differs", stones_differ: "the stones differ",
+  coloured_stones: "the shade of its coloured stones is not on file", not_readable: "its stones are not on file",
+  same_button: "the gold or colour is the same, or not on file", name_differs: "the names differ", name_or_number: "the name and the number do not both agree",
+  two_folds: "it fits two cards", asked_before: "a similar one was kept apart", in_question: "a similar one is still in question" };
+const sameWhy = (reasons) => (reasons && reasons.length ? reasons : [""]).map((r) => tr(SAME_WHY[r] || "something does not fit"))
+  .filter((x, i, a) => a.indexOf(x) === i).join(", ");
+const SAME_GOLD = { WG: "White gold", YG: "Yellow gold", PG: "Rose gold" };
+
+let sdSeq = 0;
+const sameOpen = () => (S.sd && S.sd.open) || [];
+function sameTake(sd, doc) {
+  Object.assign(sd, { open: doc.open || [], lately: doc.lately || [], base: doc.photo_base || "" });
+}
+async function loadSame() {
+  if (S.locked || !S.rights.manage) return;
+  const sd = S.sd || (S.sd = { open: null, lately: [], base: "", busy: null, fault: null });
+  const seq = ++sdSeq;
+  try {
+    const doc = await api("designs");
+    if (S.locked || S.sd !== sd || seq !== sdSeq) return;
+    sameTake(sd, doc);
+  } catch (e) { return; }
+  countReviews(); drawReviews(); drawSame();
+}
+function sameFace(d, base, label, count) {
+  const none = () => el("span", { class: "sd-pic none" }, el("span", { class: "small", text: tr("No photo") }));
+  const gold = (d.colours || []).map((c) => (SAME_GOLD[c] ? tr(SAME_GOLD[c]) : c)).join(", ");
+  const name = [d.model_name, d.brand].find((x) => !blank(x)) || "—";
+  return el("div", { class: "sd-face" },
+    el("span", { class: "lbl", text: label }),
+    blank(d.thumb) || !base ? none() : el("img", { class: "sd-pic", src: base + d.thumb, alt: "", loading: "lazy", onerror: (e) => e.target.replaceWith(none()) }),
+    el("span", { class: "item", text: name }),
+    el("span", { class: "small", text: [d.brand === name ? null : d.brand, d.article].filter((x) => !blank(x)).join(" · ") }),
+    gold ? el("span", { class: "small", text: gold }) : null,
+    el("span", { class: "sd-price", text: blank(d.price_uzs) ? tr("No price yet") : fmtMoney(d.price_uzs) }),
+    count > 1 ? el("span", { class: "small", text: tr("{n} versions on this card", { n: count }) }) : null);
+}
+function sameQuestion(q, sd) {
+  const busy = sd.busy ? true : null, fault = sd.fault && sd.fault.id === q.model_id ? sd.fault.text : null, many = q.cards.length > 1;
+  const same = (c) => el("button", { type: "button", class: "btn primary", "data-same": c.model_id, disabled: busy,
+    "aria-label": tr("Same design") + ": " + q.article + ", " + c.article, onclick: () => sameAnswer(q, "join", c), text: tr("Same design") });
+  return el("article", { class: "sd-q" + (many ? " many" : ""), "data-model": q.model_id, "aria-label": q.article },
+    el("div", { class: "sd-faces" }, sameFace(q, sd.base, tr("New arrival")),
+      q.cards.map((c) => el("div", { class: "sd-card" }, sameFace(c, sd.base, tr("On this card now"), Number(c.count) || 1), many ? same(c) : null))),
+    el("div", { class: "sd-ask" },
+      el("p", { text: tr("Asked because {why}.", { why: sameWhy(q.reasons) }) }),
+      el("p", { class: "form-err", role: "alert", hidden: fault ? null : true, text: fault || "" }),
+      el("div", { class: "sd-answers" }, many ? null : same(q.cards[0]),
+        el("button", { type: "button", class: "btn", "data-apart": q.model_id, disabled: busy, "aria-label": tr("Keep apart") + ": " + q.article,
+          onclick: () => sameAnswer(q, "apart"), text: tr("Keep apart") }))));
+}
+function sameLately(l, sd) {
+  const said = blank(l.with_article) ? tr(l.answer === "join" ? "{a}: same design" : "{a}: kept apart", { a: l.article })
+    : tr(l.answer === "join" ? "{a}: same design as {b}" : "{a}: kept apart from {b}", { a: l.article, b: l.with_article });
+  const fault = sd.fault && sd.fault.id === "log " + l.log_id ? sd.fault.text : null;
+  return el("li", { "data-log": l.log_id },
+    el("span", { class: "sd-said" }, said, el("span", { class: "small", text: [l.actor, fmtDate(l.at)].filter((x) => !blank(x)).join(", ") }),
+      fault ? el("span", { class: "form-err", role: "alert", text: fault }) : null),
+    l.can_undo ? el("button", { type: "button", class: "btn", "data-undo": l.log_id, disabled: sd.busy ? true : null, "aria-label": tr("Undo: {a}", { a: said }),
+      onclick: () => sameAnswer(l, "undo"), text: tr("Undo") }) : null);
+}
+function drawSame() {
+  const host = $("#sd-host"), sd = S.sd;
+  if (!host || S.locked) return;
+  host.innerHTML = "";
+  if (!sd || !sd.open || !S.rights.manage || !(sd.open.length || sd.lately.length)) return;
+  if (sd.open.length) host.append(el("section", { class: "sd", "aria-labelledby": "sd-title" },
+    el("h2", { class: "h2", id: "sd-title", tabindex: "-1" }, tr("Same design?"), " ", el("span", { class: "n", text: String(sd.open.length) })),
+    el("p", { class: "rv-lede", text: tr("New arrivals that may be a version of a design we have. Same design: one card in the Catalogue, with a button for each version. Keep apart: a card of its own. Stock and prices do not change.") }),
+    sd.open.map((q) => sameQuestion(q, sd))));
+  if (sd.lately.length) host.append(el("section", { class: "sd", "aria-labelledby": "sd-lately" },
+    el("h2", { class: "h2", id: "sd-lately", tabindex: "-1", text: tr("Latest answers") }), el("ul", { class: "sd-list" }, sd.lately.map((l) => sameLately(l, sd)))));
+}
+async function sameAnswer(q, answer, card) {
+  const sd = S.sd;
+  if (!sd || sd.busy || S.locked) return;
+  const undo = answer === "undo", id = undo ? "log " + q.log_id : q.model_id;
+  sd.busy = id; sd.fault = null; ++sdSeq;
+  drawSame();
+  let text = null;
+  try {
+    const doc = await api("design_decide", undo ? { model_id: q.model_id, answer, log_id: q.log_id } : answer === "join" ? { model_id: q.model_id, answer, with: card.model_id } : { model_id: q.model_id, answer });
+    if (S.locked || S.sd !== sd) return;
+    sameTake(sd, doc);
+    toast(tr(undo ? "Answer undone." : answer === "join" ? "One card now." : "Kept apart."));
+  } catch (e) {
+    if (S.locked || S.sd !== sd) return;
+    text = e.message;
+    if (e.status === 409) {
+      try { const doc = await api("designs"); if (S.locked || S.sd !== sd) return; sameTake(sd, doc); } catch (x) { if (S.locked || S.sd !== sd) return; }
+    }
+    const still = undo ? sd.lately.some((l) => "log " + l.log_id === id) : sd.open.some((o) => o.model_id === id);
+    if (still) sd.fault = { id, text }; else toast(text, true);
+  }
+  sd.busy = null;
+  countReviews(); drawReviews(); drawSame();
+  if ($("#sd-host") && !touchDevice()) {
+    const again = text && (undo ? document.querySelector('[data-undo="' + q.log_id + '"]') : [...document.querySelectorAll("[data-apart]")].find((n) => n.getAttribute("data-apart") === q.model_id));
+    const n = again || document.querySelector("#sd-host [data-same]") || $("#sd-lately") || $("#tab-review");
+    if (n) n.focus();
   }
 }
 
@@ -5891,6 +6059,18 @@ Object.assign(RU, {
   "Will be added to Stock, in transit.": "Будет добавлено на Склад, в пути.",
   "No serial number yet: it gets a temporary number until it arrives.": "Серийного номера пока нет: до поступления у изделия будет временный номер.",
   "New design": "Новая модель",
+  "New version": "Новая версия",
+  "Please check": "Проверьте",
+  "Joins the card of {a}.": "Войдёт в карточку {a}.",
+  "The reference will be created in the Catalogue, marked new.": "Артикул будет создан в Каталоге с отметкой «новая».",
+  "Looks like {a}, but {why}. It is loaded on a card of its own; the question waits in Review.": "Похоже на {a}, но {why}. Загрузится отдельной карточкой, вопрос будет ждать в «Проверке».",
+  "New references: {n}": "Новые артикулы: {n}",
+  "New references": "Новые артикулы",
+  "Join a card: {n}": "Войдут в карточку: {n}",
+  "To check in Review: {n}": "Проверить: {n}",
+  "Which new references share a card could not be told now. The file can still be loaded.": "Сейчас не удалось определить, какие новые артикулы относятся к одной карточке. Файл можно загрузить.",
+  "Which new references share a card could not be told now. They stand on cards of their own; the next stock load sorts them.": "Сейчас не удалось определить, какие новые артикулы относятся к одной карточке. Пока у них отдельные карточки; их распределит следующая загрузка остатков.",
+  "Answer in Review": "Ответить в «Проверке»",
   "The design will be created in the Catalogue, marked new.": "Модель будет создана в Каталоге с отметкой «новая».",
   "New brand: {b}. Check the spelling.": "Новый бренд: {b}. Проверьте написание.",
   "Arrived: the piece moves to In stock.": "Поступило: изделие переходит в «В наличии».",
@@ -6107,6 +6287,7 @@ function renderImport(main) {
   if (im.busy) sec.append(el("p", { class: "small", id: "imp-busy", role: "status", text: tr(im.busy) }));
   if (im.err) sec.append(errorPanel(tr(im.errHead), im.err, null, { id: "imp-err" }));
   if (im.done) sec.append(el("p", { class: "notice", role: "status", id: "imp-done", text: im.done }));
+  if (im.done && im.toCheck) sec.append(el("p", {}, el("button", { type: "button", class: "btn", id: "imp-to-review", onclick: () => go("#/review"), text: tr("Answer in Review") })));
   if (im.waiting > 0 && !im.res) {
     const rows = im.waitingRows || [];
     sec.append(el("section", { class: "frame imp-waiting", id: "imp-waiting", "aria-labelledby": "imp-waiting-h" },
@@ -6157,7 +6338,7 @@ async function importFile(file) {
   const im = S.imp;
   const seq = im.seq = (im.seq || 0) + 1;
   const current = () => S.imp === im && im.seq === seq && !S.locked;
-  Object.assign(im, { busy: "Reading the file…", err: null, res: null, rows: null, done: null, file: file.name, guide: null });
+  Object.assign(im, { busy: "Reading the file…", err: null, res: null, rows: null, done: null, toCheck: 0, file: file.name, guide: null });
   importSay();
   try {
     let sheet;
@@ -6183,7 +6364,7 @@ Object.assign(PL, {
   arrive: { en: ["arrives", "arrive"], ru: ["поступает", "поступают", "поступают"] },
   reprice: { en: ["changes price", "change price"], ru: ["меняет цену", "меняют цену", "меняют цену"] },
 });
-const importConfirmRows = (s) => IMPORT_CONFIRM.filter(([k]) => Number(s && s[k]) > 0).map(([k, label]) => ({ label: tr(label), becomes: String(Number(s[k])) }));
+const importConfirmRows = (s) => IMPORT_CONFIRM.filter(([k]) => Number(s && s[k]) > 0).map(([k, label]) => ({ label: tr(k === "new_designs" && (s.joins || s.to_check) ? "New references" : label), becomes: String(Number(s[k])) }));
 function importOfWhich(s) {
   const a = Number(s && s.arrived) || 0, r = Number(s && s.repriced) || 0;
   const parts = [a > 0 ? pl(a, "arrive") : null, r > 0 ? pl(r, "reprice") : null].filter(Boolean);
@@ -6215,7 +6396,10 @@ async function importApply() {
     Object.assign(im, { busy: null, res: null, rows: null, waiting: res.waiting,
       done: (res.summary.create ? tr("Loaded: {c} added, {u} updated, {p} waiting for their pieces.", { c: res.summary.create, u: res.summary.update, p: res.summary.pending })
         : res.summary.update || res.summary.pending ? tr("Loaded: {u} updated, {p} waiting for their pieces.", { u: res.summary.update, p: res.summary.pending })
-        : tr("Loaded.")) + (more ? " " + more + "." : "") });
+        : tr("Loaded.")) + (more ? " " + more + "." : "")
+        + (res.summary.design_failed ? " " + tr("Which new references share a card could not be told now. They stand on cards of their own; the next stock load sorts them.") : ""),
+      toCheck: res.summary.to_check || 0 });
+    if (res.summary.to_check) loadSame();
     if (res.summary.create || res.summary.repriced) { if (typeof loadList === "function") loadList(); if (typeof loadFacets === "function") loadFacets(); }
     if (res.waiting > 0) importRefreshWaiting();
   } catch (e) {
@@ -6230,7 +6414,7 @@ async function importCheckPending() {
     const r = await api("import_pending", {});
     if (S.imp !== im || S.locked) return;
     im.waiting = r.waiting; im.waitingRows = r.rows || []; im.err = null;
-    im.done = !r.applied ? tr("Checked: none of the waiting pieces is in stock yet.")
+    im.toCheck = 0; im.done = !r.applied ? tr("Checked: none of the waiting pieces is in stock yet.")
       : r.waiting ? tr("Applied to {n} pieces. Still waiting: {w}.", { n: r.applied, w: r.waiting }) : tr("Applied to {n} pieces.", { n: r.applied });
   } catch (e) { if (S.imp !== im || S.locked) return; im.err = e.message; im.errHead = "Could not check the waiting rows."; }
   importSay();
@@ -6244,7 +6428,7 @@ async function importRemoveWaiting(row) {
     const r = await api("import_remove", { brand_key: row.brand_key, serial_key: row.serial_key });
     if (S.imp !== im || S.locked) return;
     im.waiting = r.waiting; im.waitingRows = r.rows || []; im.err = null;
-    im.done = tr("Removed the waiting row for {s}.", { s: [row.brand, row.serial].filter((x) => !blank(x)).join(" ") });
+    im.toCheck = 0; im.done = tr("Removed the waiting row for {s}.", { s: [row.brand, row.serial].filter((x) => !blank(x)).join(" ") });
   } catch (e) { if (S.imp !== im || S.locked) return; im.err = e.message; im.errHead = "Could not remove the row."; }
   importSay();
 }
@@ -6294,9 +6478,10 @@ const IMPORT_PENDING = {
 };
 function importSummaryLine(s) {
   const n = (k) => Number(s && s[k]) || 0;
-  return [n("in_transit") ? tr("In transit: {n}", { n: n("in_transit") }) : null, n("new_designs") ? tr("New designs: {n}", { n: n("new_designs") }) : null,
+  return [n("in_transit") ? tr("In transit: {n}", { n: n("in_transit") }) : null, n("new_designs") ? tr(n("joins") || n("to_check") ? "New references: {n}" : "New designs: {n}", { n: n("new_designs") }) : null,
     n("new_brands") ? tr("New brands: {n}", { n: n("new_brands") }) : null, n("arrived") ? tr("Arriving: {n}", { n: n("arrived") }) : null,
-    n("to_order") ? tr("To order: {n}", { n: n("to_order") }) : null, n("off_order") ? tr("Off order: {n}", { n: n("off_order") }) : null].filter(Boolean).join(" · ");
+    n("to_order") ? tr("To order: {n}", { n: n("to_order") }) : null, n("off_order") ? tr("Off order: {n}", { n: n("off_order") }) : null,
+    n("joins") ? tr("Join a card: {n}", { n: n("joins") }) : null, n("to_check") ? tr("To check in Review: {n}", { n: n("to_check") }) : null].filter(Boolean).join(" · ");
 }
 const RECEIPT_FIELD = { supplier: "Supplier", contract: "Contract", invoice_no: "Supplier invoice", invoice_date: "Invoice date", currency: "Currency",
   arrival_date: "Arrival date", customs_decl: "Customs declaration" };
@@ -6318,6 +6503,15 @@ function importChangeWords(c) {
   if (c.details > 0) out.push(tr("item details"));
   return out.join("\u00a0· ");
 }
+function importDesignSay(r) {
+  const d = r.design;
+  if (!d || !(d.with || []).length || d.result === "new") return null;
+  const a = d.with[0].article + (d.with.length > 1 ? " +" + (d.with.length - 1) : "");
+  return d.result === "joins" ? tr("Joins the card of {a}.", { a })
+    : tr("Looks like {a}, but {why}. It is loaded on a card of its own; the question waits in Review.", { a, why: sameWhy(d.reasons) });
+}
+const importDesignTag = (r) => { const d = (r.design || {}).result;
+  return (r.new_design || (d && d !== "new")) ? el("span", { class: "tag info imp-new-design", text: tr(d === "joins" ? "New version" : d === "check" ? "Please check" : "New design") }) : null; };
 function importPreview(im) {
   const s = im.res.summary;
   const card = (id, label, n, cls) => el("div", { class: "imp-card" + (cls ? " " + cls : ""), id: "imp-n-" + id },
@@ -6328,13 +6522,13 @@ function importPreview(im) {
     const warn = (r.warnings || []).map((w) => (IMPORT_WARN[w.code] ? IMPORT_WARN[w.code](w) : w.code));
     if (r.status === "order") return [blank(r.order_price_uzs) ? tr("Price on request") : tr("Order price {p}.", { p: importMoney(r.order_price_uzs) }),
       blank(r.order_sizes) ? null : tr("Sizes to order: {s}", { s: r.order_sizes }),
-      r.new_design ? tr("The design will be created in the Catalogue, not marked new.") : null,
+      r.new_design ? tr("The design will be created in the Catalogue, not marked new.") : null, importDesignSay(r),
       r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null];
     if (r.status === "order_off") return [];
     if (r.status === "pending") return [tr(IMPORT_PENDING[r.reason] || "Not in stock yet. The row is kept and applied when the piece appears.")];
     if (r.status === "create") return [tr(r.state === "in_transit" ? "Will be added to Stock, in transit." : "Will be added to Stock."),
       r.serial_pending ? tr("No serial number yet: it gets a temporary number until it arrives.") : null,
-      r.new_design ? tr("The design will be created in the Catalogue, marked new.") : null,
+      r.new_design ? tr((r.design || {}).result === "joins" ? "The reference will be created in the Catalogue, marked new." : "The design will be created in the Catalogue, marked new.") : null, importDesignSay(r),
       r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null,
       blank(r.price_uzs) ? tr("No retail price in the file.") : tr("Retail price {p}.", { p: importMoney(r.price_uzs) })];
     const priced = r.price ? [tr("Retail price {a} → {b}.", { a: blank(r.price.old) ? "—" : fmtUZS(r.price.old).replace(/ /g, "\u00a0"), b: importMoney(r.price.new) })] : [];
@@ -6349,6 +6543,7 @@ function importPreview(im) {
     el("div", { class: "imp-summary", id: "imp-summary" }, nCreate ? card("create", "New pieces", nCreate) : null, card("update", "Will update", s.update), card("same", "No change", s.same),
       card("pending", "Waiting for the piece", s.pending), card("error", "Errors", s.error, s.error ? "bad" : "")),
     importSummaryLine(s) ? el("p", { class: "small", id: "imp-summary-line", text: importSummaryLine(s) }) : null,
+    s.design_failed ? el("p", { class: "small", id: "imp-unsorted", text: tr("Which new references share a card could not be told now. The file can still be loaded.") }) : null,
     s.error ? errorPanel(tr("Rows with errors: {n}", { n: s.error }), tr("Fix the rows with errors and upload the file again. Nothing is loaded while a row is in error."), null, { id: "imp-blocked" })
       : toLoad === 0 ? el("p", { class: "notice", id: "imp-nothing", text: tr("Nothing to load: every row is already on file.") })
       : el("div", { class: "imp-actions" }, el("button", { type: "button", class: "btn primary", id: "imp-apply", disabled: im.busy ? true : null, onclick: importApply,
@@ -6359,7 +6554,7 @@ function importPreview(im) {
         el("td", { class: "imp-n num", "data-label": tr("Row"), text: String(r.row) }),
         el("th", { scope: "row", class: "imp-p" }, piece(r)),
         el("td", { class: "imp-res" }, el("span", { class: "tag " + STATUS[r.status][1], text: tr(STATUS[r.status][0]) }),
-          (r.status === "create" || r.status === "order") && r.new_design ? [" ", el("span", { class: "tag info imp-new-design", text: tr("New design") })] : null,
+          (r.status === "create" || r.status === "order") && importDesignTag(r) ? [" ", importDesignTag(r)] : null,
           rowText(r).filter(Boolean).map((t) => el("span", { class: "imp-msg", text: t }))))))));
 }
 
@@ -6402,7 +6597,7 @@ function restoreSession() {
       const p = await api("ping");
       S.name = p.name; S.rights = p.rights; S.locked = false; activeNow();
       await loadFacets();
-      loadReviews();
+      loadReviews(); loadSame();
       loadDiffs();
     } catch (e) {
       S.locked = true;
