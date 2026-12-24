@@ -14,6 +14,8 @@ Object.assign(RU, {
   "Client reference (leave empty for the ticket's own)": "Код клиента (пусто — как в чеке)",
   "The client's number in the CRM, for example DLD-0123. It stands beside the name in the client list.": "Номер клиента в CRM, например DLD-0123. Он указан рядом с именем в списке клиентов.",
   "Why": "Причина",
+  "Save counts this ticket by the rules again. The reason goes with the correction.": "«Сохранить» снова учтёт этот чек по правилам. Причина уйдёт вместе с исправлением.",
+  "A reason is kept only with a correction. Choose what to correct, or empty the reason: Save then counts the ticket by the rules again.": "Причина хранится только вместе с исправлением. Выберите, что исправить, или очистите причину: тогда «Сохранить» снова учтёт чек по правилам.",
   "Save": "Сохранить",
   "Choose what to correct: how the ticket is counted, its seller or its client. A reason alone changes nothing.": "Выберите, что исправить: как учтён чек, его продавца или клиента. Одна причина ничего не меняет.",
   "Ticket {n} is corrected.": "Чек {n} исправлен.",
@@ -79,25 +81,34 @@ function correctTicket(t) {
     earlier.length ? el("optgroup", { id: "tk-earlier", label: tr("Earlier sellers") }, earlier.map(opt)) : null);
   const client = el("input", { type: "text", id: "tk-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", "aria-describedby": "tk-client-help", value: k.client_id || "" });
   const note = el("input", { type: "text", id: "tk-note", maxlength: "300", autocomplete: "off", value: k.note || "" });
-  const err = el("p", { class: "form-err", id: "tk-err", role: "alert", hidden: true });
+  const err = el("p", { class: "form-err", id: "tk-err", role: "alert", tabindex: "-1", hidden: true });
+  const goes = el("p", { class: "note", id: "tk-back", role: "status", hidden: true });      // what Save does with a corrected ticket and nothing chosen
   const save = el("button", { type: "submit", class: "btn primary", id: "tk-save", text: tr("Save") });
   const month = S.month;
   const field = (id, label, input, help) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), input, help ? el("span", { class: "small", id: id + "-help", text: tr(help) }) : null);
   const st = { busy: false, saving: false, err: null };                      // saving.js saveRun
   const boxes = () => { [basis, seller, client, note, save].forEach((n) => { n.disabled = st.busy; }); save.textContent = tr(st.busy ? "Saving…" : "Save");
-    err.textContent = st.err ? tr(st.err) : ""; err.hidden = !st.err; };
+    err.textContent = st.err ? tr(st.err) : ""; err.hidden = !st.err;
+    goes.hidden = !(t.marked && nothing()); goes.textContent = goes.hidden ? "" : tr("Save counts this ticket by the rules again. The reason goes with the correction."); };
   const nothing = () => !basis.value && !seller.value && !client.value.trim();
-  const form = el("form", { id: "tk-form", oninput: () => { if (st.missing && !nothing()) { st.missing = false; st.err = null; boxes(); } }, onsubmit: (ev) => {
+  // a reason is kept with a correction only: with nothing chosen on a ticket never corrected there is nothing to save, and on a
+  // corrected one a reason typed just now would be lost
+  const missing = () => (!nothing() ? null : !t.marked ? "Choose what to correct: how the ticket is counted, its seller or its client. A reason alone changes nothing."
+    : note.value.trim() && note.value.trim() !== (k.note || "").trim() ? "A reason is kept only with a correction. Choose what to correct, or empty the reason: Save then counts the ticket by the rules again." : null);
+  const form = el("form", { id: "tk-form", oninput: (ev) => { markInvalid(ev.target, false); if (st.missing && !missing()) { st.missing = false; st.err = null; } boxes(); }, onsubmit: (ev) => {
     ev.preventDefault();
-    // a reason is kept with a correction only: with nothing chosen on a ticket never corrected there is nothing to save
-    if (nothing() && !t.marked) { st.missing = true; st.err = "Choose what to correct: how the ticket is counted, its seller or its client. A reason alone changes nothing."; boxes(); basis.focus(); return; }
+    if (missing()) { st.missing = true; st.err = missing(); boxes(); basis.focus(); return; }
     const back = nothing();                                                  // all three taken away: the ticket goes back to the rules
-    saveRun(st, { action: "mark_ticket", body: { month, ticket_id: t.ticket_id, mark: { basis: basis.value || null, seller: seller.value || null, client_id: client.value.trim() || null, note: note.value.trim() || null } },
-      start: boxes,
+    const mark = { basis: basis.value || null, seller: seller.value || null, client_id: client.value.trim() || null, note: note.value.trim() || null };
+    const onFile = (d) => (d.tickets || []).find((x) => x.ticket_id === t.ticket_id), said = (x) => String(x || "").trim().toLowerCase();
+    const look = monthLook(month, (d) => { const x = onFile(d), on = (x && x.mark) || {}; return !!x && (back ? !x.marked : !!x.marked && ["basis", "seller", "client_id", "note"].every((q) => said(on[q]) === said(mark[q]))); });
+    saveRun(st, { action: "mark_ticket", body: { month, ticket_id: t.ticket_id, mark }, start: boxes,
+      look: Object.assign({}, look, { put: (d) => { look.put(d); t = (d && onFile(d)) || t; renderAll(); } }),
       took: (d) => { takeDoc(month, d); renderAll(); m.close(); toast(tr(back ? "Ticket {n} is counted by the rules again." : "Ticket {n} is corrected.", { n: t.ticket_no })); },
-      failed: (e) => { boxes(); if (e.raw === NO_EDIT) save.remove(); else save.focus(); } });          // no right any more: nothing left to press
+      failed: (e) => { boxes(); if (e.raw === NO_EDIT) save.remove();          // no right any more: nothing left to press
+        focusWhy(err, e.raw === "No client with that reference." ? client : e.raw === "Choose the seller from the list." ? seller : null); } });
   } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller", seller),
-    field("tk-client", "Client reference (leave empty for the ticket's own)", client, "The client's number in the CRM, for example DLD-0123. It stands beside the name in the client list."), field("tk-note", "Why", note), err);
+    field("tk-client", "Client reference (leave empty for the ticket's own)", client, "The client's number in the CRM, for example DLD-0123. It stands beside the name in the client list."), field("tk-note", "Why", note), goes, err);
   const text = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);
   const was = text();
   const m = sheet({ id: "tk-dialog", title: tr("Correct ticket {n}", { n: t.ticket_no }), body: form, canClose: () => mayLeave(), foot: [

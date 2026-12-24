@@ -167,6 +167,7 @@ async function wsAdd() {
     if (e.status === 409 || !e.status) wsMoved();
     if (e.status === 409) f.bad = f.kind === "seller" && /person/.test(e.raw || "") ? "ws-person" : "ws-pattern";
     refused(e);
+    if (e.status !== 403) focusWhy($("#ws-err"), f.bad && document.getElementById(f.bad));
   } });
 }
 function wsList(id, list, rows, emptyText, canEdit) {
@@ -199,7 +200,7 @@ function wsForm(d) {
       f.kind === "seller" ? field("ws-person", "Who sold it", pick("ws-person", "person", people.map((p) => [p.person_id, p.label]))) : null,
       f.kind === "client" || f.kind === "note" ? field("ws-note", "Reason (optional)", el("input", { type: "text", id: "ws-note", maxlength: "200", autocomplete: "off", value: f.note, oninput: keep("note") })) : null),
     f.kind === "seller" && !people.length ? el("p", { class: "notice", id: "ws-nobody", text: tr("Nobody can be named yet. A person needs the Sells tick in Access. Ask the administrator.") }) : null,
-    el("p", { class: "form-err", id: "ws-err", role: "alert", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
+    el("p", { class: "form-err", id: "ws-err", role: "alert", tabindex: "-1", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
     el("button", { type: "submit", class: "btn primary", id: "ws-add", disabled: f.busy ? true : null, text: f.busy ? tr("Adding…") : tr("Add rule") })));
   if (f.bad) markInvalid(form.querySelector("#" + f.bad), true);
   return form;

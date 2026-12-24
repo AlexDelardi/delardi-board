@@ -98,13 +98,13 @@ module.exports = async (run, browser) => {
   // ---- a right taken away while a save runs: the reason is said though the form is gone
   await run("the right goes while a save runs", async () => {
     let o = await setup(browser, W, { hash: "#/incentive" }); mock.revokeEdit(); await pay(o.page, 0, "111000"); await o.page.waitForFunction(() => S.canEdit === false && !document.querySelector(".inc-paid"));
-    check("the right goes while a payout is saved: the reason stays on the page", (await stayed(o.page)).join() === "This account cannot edit Performance.", (await stayed(o.page)).join()); await o.ctx.close();
+    check("the right goes while a payout is saved: the reason stays on the page", (await stayed(o.page)).join() === "This account can no longer edit Performance, so nothing was saved.", (await stayed(o.page)).join()); await o.ctx.close();
     o = await setup(browser, W, { hash: "#/rules", wait: (p) => p.waitForSelector("#ws-form") }); mock.revokeEdit();
     await o.page.selectOption("#ws-kind", "client"); await o.page.fill("#ws-pattern", "DLD-9102"); await o.page.selectOption("#ws-basis", "trade"); await o.page.click("#ws-add"); await confirmOk(o.page); await o.page.waitForSelector("#ws-readonly");
-    check("the right goes while a rule is added: the reason stays on the page", (await stayed(o.page)).join() === "This account cannot edit Performance.", (await stayed(o.page)).join()); await o.ctx.close();
-    o = await setup(browser, W, { hash: "#/managers", pass: "boss", wait: (p) => p.waitForSelector("#mgr-edit-31") }); await o.page.click("#mgr-edit-31"); await o.page.fill("#mgr-f-note", "Zz"); mock.revokeManagers();
-    await o.page.click("#mgr-save"); await confirmOk(o.page); await o.page.waitForFunction(() => !document.querySelector("#tab-managers"));
-    check("the right goes while a card is saved: the reason stays on the page", /does not have access to the managers/.test((await stayed(o.page)).join()), (await stayed(o.page)).join()); await o.ctx.close();
+    check("the right goes while a rule is added: the reason stays on the page", (await stayed(o.page)).join() === "This account can no longer edit Performance, so nothing was saved.", (await stayed(o.page)).join()); await o.ctx.close();
+    o = await setup(browser, W, { hash: "#/managers", pass: "boss", wait: (p) => p.waitForSelector("#mgr-edit-31") }); await o.page.click("#mgr-edit-31"); await o.page.fill("#mgr-f-note", "Zz");
+    await o.page.click("#mgr-save"); await o.page.waitForSelector(".kit-confirm"); mock.revokeManagers(); await confirmOk(o.page); await o.page.waitForFunction(() => !document.querySelector("#tab-managers"));
+    check("the right goes while a card is saved: the reason stays on the page", /no longer has access to the managers' KPIs, so nothing was saved\.$/.test((await stayed(o.page)).join()), (await stayed(o.page)).join()); await o.ctx.close();
     // the right to see goes: nothing of the figures stays behind My performance
     o = await setup(browser, W, { hash: "#/month", pass: "boss" }); await o.page.click("#tab-year"); await o.page.waitForSelector("#yr-months"); mock.revokeView(); await o.page.click("#refresh"); await o.page.waitForSelector("#my-screen");
     check("the right to see goes: no figure of the other tabs stays in memory", (await o.page.evaluate(() => ["monthDoc", "yearDoc", "brandDoc", "inDoc", "rulesDoc", "mgr", "form", "pay", "span"].filter((k) => S[k]).join())) === "", await o.page.evaluate(() => ["monthDoc", "yearDoc", "brandDoc", "inDoc", "rulesDoc", "mgr", "form", "pay", "span"].filter((k) => S[k]).join()));

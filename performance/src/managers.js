@@ -56,6 +56,22 @@ Object.assign(RU, {
   "This card has changed since the page was opened. Open the month again.": "Карточка изменилась с момента открытия страницы. Откройте месяц заново.",
   "That card was not found. Open the month again.": "Карточка не найдена. Откройте месяц заново.",
   "That person is switched off.": "Этот сотрудник отключён.",
+  // what it refuses a card for: the page looks first, so these are met when the rules there have moved on
+  "The card must be an object.": "Карточку не удалось прочитать.", "Say which month the card is for.": "Укажите, за какой месяц карточка.",
+  "Choose the person the card is for.": "Выберите, для кого карточка.", "That person was not found.": "Этот сотрудник не найден.",
+  "The currency and the note must be text.": "Валюта и примечание должны быть текстом.", "The currency is too long.": "Слишком длинное обозначение валюты.",
+  "The days counted must be inside the month.": "Засчитанные дни должны быть внутри месяца.", "The first day counted cannot be after the last.": "Первый засчитанный день не может быть позже последнего.",
+  "Choose at least one store.": "Выберите хотя бы один магазин.", "That store was not found.": "Этот магазин не найден.",
+  "The note can be at most 500 characters.": "Примечание может быть не длиннее 500 знаков.", "The lines must be a list.": "Строки карточки не удалось прочитать.",
+  "Type the bonus: the full amount if every KPI is met.": "Введите бонус: полную сумму, если выполнены все KPI.",
+  "The weights must add up to 100%. Now they add up to {p}%.": "Веса должны в сумме давать 100%. Сейчас получается {p}%.",
+  "Line {n}: {why}": "Строка {n}: {why}",
+  "it must be an object.": "её не удалось прочитать.", "choose a rule.": "выберите правило.", "the name must be text.": "название должно быть текстом.", "the name can be at most 80 characters.": "название может быть не длиннее 80 знаков.",
+  "give the line a weight above 0%.": "вес должен быть больше 0%.", "its settings are missing.": "не хватает настроек.", "add at least one step.": "добавьте хотя бы одну ступень.", "at most 3 steps.": "не больше 3 ступеней.",
+  "a step must be an object.": "ступень не удалось прочитать.", "each step starts above 0% of the plan.": "каждая ступень начинается выше 0% плана.", "each step pays above 0% of the line.": "каждая ступень платит больше 0% строки.",
+  "the steps must go up, each starting higher than the one before.": "ступени должны идти вверх: каждая начинается выше предыдущей.", "a step cannot pay less than the step under it.": "ступень не может платить меньше предыдущей.",
+  "say the highest discount that still pays.": "укажите наибольшую скидку, при которой есть выплата.", "the target must be 1 or more.": "цель должна быть не меньше 1.", "give the manual KPI a name.": "дайте название KPI, который вводится вручную.",
+  "the dates must be inside the month.": "даты должны быть внутри месяца.", "the first day cannot be after the last.": "первый день не может быть позже последнего.",
   // the form
   "Edit card: {name}": "Карточка: {name}", "New card: {name}": "Новая карточка: {name}",
   "The card": "Карточка",
@@ -91,6 +107,9 @@ Object.assign(RU, {
   // an answer that was lost, or somebody who was quicker
   "What you typed is still here. Save lists what it changes on that card, Cancel leaves the card as it is.": "Введённое осталось в форме. «Сохранить карточку» покажет, что изменится в той карточке, «Отмена» оставит её как есть.",
   "This card has been changed meanwhile.": "Карточку тем временем изменили.",
+  "Checking…": "Проверяю…",
+  "This card has changed since you opened it:": "Карточку изменили, пока она была у вас открыта:",
+  "Save changes it like this:": "Сохранение изменит её так:",
   "This card has been deleted meanwhile. What you typed is still here. Save adds it as a new card.": "Карточку тем временем удалили. Введённое осталось в форме. «Сохранить карточку» добавит её как новую.",
   "This card was already deleted.": "Эта карточка уже была удалена.",
   "No answer came.": "Ответ не пришёл.", "It is not certain that the card of {name} is deleted.": "Неизвестно, удалена ли карточка: {name}.",
@@ -104,7 +123,8 @@ Object.assign(RU, {
 
 const MGR_MAX_LINES = 8, MGR_MAX_STEPS = 3;
 
-/* S.mgr: { month: "YYYY-MM", doc, err, busy, form }. A newer request wins: an answer for a month no longer chosen is dropped. */
+/* S.mgr: { month: "YYYY-MM", doc, at (when it was read), err, busy, form }. A newer request wins: an answer for a month no longer
+   chosen is dropped. Read again and it does not come: the cards that stood there stay, with why and from when they are. */
 let mgrSeq = 0;
 // The months to choose from: from the first month with tickets to one month ahead, like Inputs.
 function mgrRange() {
@@ -127,14 +147,20 @@ async function mgrLoad() {
   try {
     const d = await api("managers", { month: m });
     if (seq !== mgrSeq || S.locked || S.mgr !== st) return;
-    st.doc = d;
+    st.doc = d; st.at = Date.now();
   } catch (e) {
     if (seq !== mgrSeq || S.locked || S.mgr !== st) return;
-    st.err = e.raw || e.message; st.doc = null;
+    st.err = e.raw || e.message;
   }
   st.busy = false;
   redrawFor(["managers"]);
 }
+// The page comes back into sight: cards older than ten minutes are read again, as the figures of the other screens are
+// (docs.js). Not under a form: that is looked after when it is saved (mgrSave).
+document.addEventListener("visibilitychange", () => {
+  const st = S.mgr;
+  if (document.visibilityState === "visible" && !S.locked && S.ready && S.screen === "managers" && st && st.doc && !st.busy && !st.form && (st.err || Date.now() - st.at >= DOC_AGE)) mgrLoad();
+});
 // The tab was opened: the cards are asked for again (the sales behind them move during the month).
 function mgrOpen() { if (S.tabs.managers) { mgrState().form = null; mgrLoad(); } }
 function mgrSetMonth(m) {
@@ -156,8 +182,12 @@ const mgrDec = (s) => (LANG === "ru" ? String(s).replace(".", ",") : String(s));
 // A month inside a title or a sentence: "October 2031", "октябрь 2031".
 const mgrMonth = (m) => (LANG === "ru" ? monthName(m).toLowerCase() : monthName(m));
 // What a form has to say: a sentence in English (translated when it is drawn), or a function that makes the line, so that a
-// change of language is followed.
-const mgrSay = (m) => (typeof m === "function" ? m() : m ? tr(m) : "");
+// change of language is followed. The service puts the line or the sum into some of its sentences.
+function mgrSay(m) {
+  if (!m || typeof m === "function") return m ? m() : "";
+  const line = /^Line (\d+): (.+)$/.exec(m), sum = /^(The weights must add up to 100%\. Now they add up to )([\d.]+)%\.$/.exec(m);
+  return line ? tr("Line {n}: {why}", { n: line[1], why: tr(line[2]) }) : sum ? tr(sum[1] + "{p}%.", { p: mgrDec(sum[2]) }) : tr(m);
+}
 // An amount in the card's own currency: "USD 410".
 const mgrMoney = (n, cur) => (num(n) === null ? "—" : cur + " " + fmtUZS(n));
 // A percentage held as a number of per cent (4.76), and one held as a ratio (0.85), as typed: no padding zeros.
@@ -425,18 +455,36 @@ async function mgrSave() {
     bad.forEach((id, k) => { const n = document.getElementById(id); markInvalid(n, true); if (n && !k) n.focus(); });
     return;
   }
-  const onFile = f.card_id ? (st.doc.cards || []).find((c) => c.card_id === f.card_id) : null;
-  const changes = mgrChanges(onFile ? mgrStored(onFile) : null, card, st.doc);
-  if (!changes.length) { f.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
+  const known = f.card_id ? (st.doc.cards || []).find((c) => c.card_id === f.card_id) : null;
+  if (known && !mgrChanges(mgrStored(known), card, st.doc).length) { f.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
+  // Somebody else may have been at this card since it was opened: the month is read before the question, so that it lists
+  // what is on file now, and nothing of theirs goes without a word.
+  const mine = () => !S.locked && S.tabs.managers && S.mgr === st && st.form === f && st.month === month;
+  f.busy = f.reading = true; f.err = null; f.said = null;
+  renderAll();
+  let d = null, not = null;
+  try { d = await api("managers", { month }); } catch (e) { not = e; }
+  f.busy = f.reading = false;
+  if (S.locked || S.mgr !== st || st.form !== f) return;
+  if (not) { f.err = whyNot(not); mgrRefused(not); return; }
+  const on = mgrMeet(st, d, f, card);
+  if (!on) return;
+  const news = known ? mgrChanges(mgrStored(known), Object.assign(mgrStored(on), { month }), d) : [];
+  const now = news.length ? mgrRead(f, month).card : card, block = mgrBlock(f);
+  if (block) { f.err = block; renderAll(); focusWhy($("#mgr-err")); return; }
+  renderAll();                                     // the form is in use again, and the boxes nobody typed in show what is on file
+  const changes = mgrChanges(f.card_id ? mgrStored(on) : null, now, d), soon = tr("The payout is worked out again at once.");
   // money: the kit's confirm lists what changes before anything is sent
-  const yes = await kitConfirm({ title: tr(onFile ? "Save the card of {name}?" : "Add a card for {name}?", { name: f.name }), body: tr("The payout is worked out again at once."),
-    changes, ok: tr("Save card"), lang: LANG });
-  if (!yes || S.locked || !S.tabs.managers || !S.mgr || S.mgr.form !== f || f.busy || st.month !== month) return;
-  f.said = null;
-  saveRun(f, { action: "save_manager_card", body: { card }, took: (d) => mgrSaved(st, d, f),
-    failed: (e) => { if (e.status === 409) mgrCatchUp(st, f, card); else refused(e); } });
+  const yes = await kitConfirm({ title: tr(f.card_id ? "Save the card of {name}?" : "Add a card for {name}?", { name: f.name }), changes, ok: tr("Save card"), lang: LANG,
+    body: news.length ? [soon, el("div", { class: "mgr-since" }, el("p", { class: "kit-calm", text: tr("This card has changed since you opened it:") }), kitChanges(news)), tr("Save changes it like this:")] : soon });
+  if (!yes || !mine() || f.busy) return;
+  saveRun(f, { action: "save_manager_card", body: { card: now }, took: (x) => mgrSaved(st, x, f),
+    failed: (e) => { if (MGR_QUICKER.includes(e.raw)) mgrCatchUp(st, f, now); else mgrRefused(e); } });
 }
-function mgrTake(st, d) { mgrSeq++; st.doc = d; st.busy = false; st.err = null; st.form = null; kitUndoClear(); }
+// The service says so when somebody was quicker, and only then; whatever else it refuses a card for is said as it stands.
+const MGR_QUICKER = ["This person already has a card for this month.", "This card has changed since the page was opened. Open the month again.", "That card was not found. Open the month again."];
+function mgrRefused(e) { refused(e); if (e.status !== 403) focusWhy($("#mgr-err")); }
+function mgrTake(st, d) { mgrSeq++; st.doc = d; st.at = Date.now(); st.busy = false; st.err = null; st.form = null; kitUndoClear(); }
 function mgrSaved(st, d, f) {
   mgrTake(st, d);
   const saved = (d.cards || []).find((c) => c.person_id === f.person_id);
@@ -444,30 +492,42 @@ function mgrSaved(st, d, f) {
   mgrFocus(saved ? "mgr-edit-" + saved.card_id : "mgr-add");
   toast(tr("Saved."));
 }
-/* The service refused the card because the month is no longer as the form knows it: the answer to an earlier Save was lost,
-   or somebody else was quicker. The month is read again. The card stands there as typed: then it was saved. Another card
-   stands there: the typing stays, and the form is that card's from now on, so the next Save lists what it changes on it.
-   No card at all: the next Save adds one. */
+/* The month was read again under the form: before the question of Save, or because the service refused the card (the answer to
+   an earlier Save was lost, or somebody else was quicker). The card stands there as typed: then it was saved. The form's card is
+   gone, or there is one where there was none: that is said, the typing stays, and the form is that card's from now on, so the
+   next Save lists what it changes on it, or adds one. Only changed: what nobody typed in the form follows the file.
+   → the card to ask about (an empty object for a new one), or null when there is nothing to ask now. quick: it was refused. */
+function mgrMeet(st, d, f, card, quick) {
+  const on = (d.cards || []).find((c) => c.person_id === f.person_id), was = f.card_id ? (st.doc.cards || []).find((c) => c.card_id === f.card_id) : null;
+  if (on && !mgrChanges(mgrStored(on), card, d).length) { mgrSaved(st, d, f); return null; }
+  st.doc = d; st.at = Date.now();
+  const told = !on === !f.card_id && !quick, why = f.card_id ? "This card has been changed meanwhile." : "This person already has a card for this month.";
+  if (on && f.card_id) mgrFollow(f, was ? mgrFormOf(was) : f, mgrFormOf(on));
+  f.card_id = on ? on.card_id : null;
+  f.was = mgrFormOf(on || null, f).was;
+  if (told) return on || {};
+  f.err = on ? () => tr(why) + " " + tr("What you typed is still here. Save lists what it changes on that card, Cancel leaves the card as it is.")
+    : "This card has been deleted meanwhile. What you typed is still here. Save adds it as a new card.";
+  renderAll();
+  focusWhy($("#mgr-err"));
+  return null;
+}
+// A box left as it was opened follows the file; the lines, which share the bonus out between them, all together.
+function mgrFollow(f, was, now) {
+  const key = (v) => JSON.stringify(typeof v === "string" ? mgrGroup(v) : v);
+  for (const k of ["currency", "bonus", "start", "end", "stores", "note", "paid", "lines"]) if (key(f[k]) === key(was[k])) f[k] = now[k];
+}
 async function mgrCatchUp(st, f, card) {
-  const mine = () => !S.locked && S.mgr === st && st.form === f;
   const said = f.err;
   f.busy = true; f.err = null;
   renderAll();
   let d = null;
   try { d = await api("managers", { month: card.month }); } catch (e) { /* the service's own sentence is said */ }
-  if (!mine()) return;
+  if (S.locked || S.mgr !== st || st.form !== f) return;
   f.busy = false; f.err = said;
-  if (d) {
-    const on = (d.cards || []).find((c) => c.person_id === f.person_id);
-    if (on && !mgrChanges(mgrStored(on), card, d).length) { mgrSaved(st, d, f); return; }
-    const why = f.card_id ? "This card has been changed meanwhile." : "This person already has a card for this month.";
-    f.err = on ? () => tr(why) + " " + tr("What you typed is still here. Save lists what it changes on that card, Cancel leaves the card as it is.")
-      : "This card has been deleted meanwhile. What you typed is still here. Save adds it as a new card.";
-    st.doc = d;
-    f.card_id = on ? on.card_id : null;
-    f.was = mgrFormOf(on || null, f).was;
-  }
+  if (d) { mgrMeet(st, d, f, card, true); return; }
   renderAll();
+  focusWhy($("#mgr-err"));
 }
 async function mgrDelete(card) {
   const st = mgrState(), month = st.month;
@@ -479,7 +539,7 @@ async function mgrDelete(card) {
   saveRun(st, { action: "delete_manager_card", body: { card_id: card.card_id }, took: (d) => { gone(d); toast(tr("Card deleted.")); },
     // Not deleted, already deleted by somebody else, or deleted with the answer lost: only the month itself can tell. It is read again.
     failed: async (e) => {
-      const why = st.err, seq = ++mgrSeq, not = () => toastStay(oneStop(tr("The card of {name} is not deleted.", { name: card.name })) + " " + tr(why));
+      const why = e.raw || e.message, seq = ++mgrSeq, not = () => toastStay(oneStop(tr("The card of {name} is not deleted.", { name: card.name })) + " " + tr(why));
       st.err = null;
       if (e.status === 403) { renderAll(); not(); return; }
       st.busy = true;
@@ -490,7 +550,7 @@ async function mgrDelete(card) {
       const on = d && (d.cards || []).some((c) => c.card_id === card.card_id);
       if (seq === mgrSeq) {                         // another month chosen meanwhile is loading: it is left alone
         if (d && !on) gone(d);
-        else { st.busy = false; st.err = failed; if (d) st.doc = d; else st.doc = null; renderAll(); }
+        else { st.busy = false; st.err = failed; if (d) { st.doc = d; st.at = Date.now(); } else st.doc = null; renderAll(); }
       }
       if (on) not();
       else if (e.status === 409 || e.status === 404) toast(tr("This card was already deleted."));
@@ -567,7 +627,7 @@ function mgrFormEl(st) {
       box("mgr-f-paid", "Paid", f, "paid", amount("paid"), "What was paid for this month. Leave empty until it is paid."),
       box("mgr-f-start", "First day counted", f, "start", date, "Leave empty to count from the 1st. A later day scales the total by days."),
       box("mgr-f-end", "Last day counted", f, "end", date, "Leave empty to count to the end of the month."),
-      box("mgr-f-note", "Note", f, "note", { maxlength: "500" }, null, "mgr-wide bare")),
+      el("label", { class: "field mgr-wide bare", for: "mgr-f-note" }, el("span", { class: "lbl", text: tr("Note") }), noteArea("mgr-f-note", f.note, (v) => { f.note = v; }, () => { if (!$("#mgr-save").disabled) mgrSave(); }, off))),
     stores], "mgr-head"),
     el("div", { class: "mgr-lines-head" }, el("h2", { class: "h2", text: tr("Lines") }),
       el("p", { class: "note", id: "mgr-lines-how", text: tr("A card saved with no lines shows \"KPIs not yet confirmed\".") })),
@@ -579,9 +639,9 @@ function mgrFormEl(st) {
         el("button", { type: "button", class: "btn", id: "mgr-copy", disabled: off, onclick: mgrCopyPrev, text: tr("Copy last month") }),
         full ? el("span", { class: "small", text: tr("A card can have at most 8 lines.") }) : null),
       el("p", { class: "small", id: "mgr-said", role: "status", hidden: f.said ? null : true, text: mgrSay(f.said) }),
-      el("p", { class: "form-err", id: "mgr-err", role: "alert", hidden: f.err ? null : true, text: mgrSay(f.err) }),
+      el("p", { class: "form-err", id: "mgr-err", role: "alert", tabindex: "-1", hidden: f.err ? null : true, text: mgrSay(f.err) }),
       el("div", { class: "mgr-acts mgr-save-row" },
-        el("button", { type: "submit", class: "btn primary", id: "mgr-save", disabled: off || why ? true : null, text: f.busy ? tr("Saving…") : tr("Save card") }),
+        el("button", { type: "submit", class: "btn primary", id: "mgr-save", disabled: off || why ? true : null, text: tr(f.reading ? "Checking…" : f.busy ? "Saving…" : "Save card") }),
         el("button", { type: "button", class: "btn", id: "mgr-cancel", disabled: off, onclick: mgrCancel, text: tr("Cancel") }),
         el("span", { class: "small", id: "mgr-save-why", hidden: why ? null : true, text: why ? tr(why) : "" }))], "mgr-end"));
 }
@@ -658,12 +718,10 @@ function renderManagers(main) {
   main.append(sec);
   // nothing asked for yet (the tab was reached without the address changing): ask once this drawing is done
   if (!d && !st.busy && !st.err) { st.busy = true; queueMicrotask(mgrLoad); }
-  if (st.err) {
-    sec.append(errorBox("mgr-load-err", tr(st.err), mgrLoad, "mgr-retry"));
-    return;
-  }
+  if (st.err) sec.append(errorBox("mgr-load-err", tr(st.err) + (d ? " " + tr("The figures below are from {t}.", { t: fmtTime(new Date(st.at).toISOString()) }) : ""), mgrLoad, "mgr-retry"));
+  if (st.err && !d) return;
   if (!d) { sec.append(loadingBox("mgr-loading", tr("Loading the cards…"))); return; }
-  if (st.form) { sec.append(mgrFormEl(st)); return; }
+  if (st.form) { sec.append(mgrFormEl(st)); noteGrow($("#mgr-f-note")); return; }
 
   // "Add a card": a person who has none this month
   const cards = d.cards || [], free = (d.people || []).filter((p) => !cards.some((c) => c.person_id === p.person_id));

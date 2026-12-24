@@ -7,7 +7,7 @@
 .in-grid .field .lbl { align-self: end; }
 .in-grid .field input { align-self: start; }
 .in-value { color: var(--navy-deep); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-#in-note { min-height: var(--tap); padding: 9px 12px; overflow: hidden; resize: none; field-sizing: content; }
+.note-box { min-height: var(--tap); padding: 9px 12px; overflow: hidden; resize: none; field-sizing: content; }
 .in-how { margin: 0 0 12px; }
 /* the split: six columns, tighter while it is a table (wider than its fold in inputs.js) */
 @container kit-frame (min-width: 800.1px) {

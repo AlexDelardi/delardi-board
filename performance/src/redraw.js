@@ -8,6 +8,7 @@
 const PLACE_KEYS = ["data-part", "data-key", "data-seller", "data-id", "data-row", "data-line", "data-month", "data-brand", "data-cur", "data-mode", "data-person", "data-kind"];
 let drawing = false;               // the page is being drawn: what the browser says about focus is not the person's doing
 let drawnScreen = "";              // the screen that stands there now
+let drawnAt = "";                  // and the period on it
 let placeWanted = null;            // a place that was not there in the last drawing (still loading, or switched off while a save runs)
 function placeName(n, root) {
   const parts = [];
@@ -73,6 +74,9 @@ function renderAll() {
   if (S.locked) { holds = null; drawLater = false; return; }        // nothing behind the gate
   if (holds && S.ready && drawnScreen === S.screen) { drawLater = true; return; }
   holds = null; drawLater = false;
+  // the undo bar is about what was on this screen: it goes with it
+  const at = S.ready ? addressNow() : "";
+  if (at !== drawnAt) { drawnAt = at; kitUndoClear(); }
   const place = (drawing = true, placeTake(app));
   try {
     app.innerHTML = "";

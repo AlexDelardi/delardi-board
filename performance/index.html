@@ -575,7 +575,7 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
 .in-grid .field .lbl { align-self: end; }
 .in-grid .field input { align-self: start; }
 .in-value { color: var(--navy-deep); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-#in-note { min-height: var(--tap); padding: 9px 12px; overflow: hidden; resize: none; field-sizing: content; }
+.note-box { min-height: var(--tap); padding: 9px 12px; overflow: hidden; resize: none; field-sizing: content; }
 .in-how { margin: 0 0 12px; }
 @container kit-frame (min-width: 800.1px) {
   .tbl.in-split tr > :is(th, td, [scope]) { padding-left: 8px; padding-right: 8px; }
@@ -2828,6 +2828,7 @@ const monthsDown = (first, last) => { const out = []; for (let m = last; m >= fi
 const PLACE_KEYS = ["data-part", "data-key", "data-seller", "data-id", "data-row", "data-line", "data-month", "data-brand", "data-cur", "data-mode", "data-person", "data-kind"];
 let drawing = false;
 let drawnScreen = "";
+let drawnAt = "";
 let placeWanted = null;
 function placeName(n, root) {
   const parts = [];
@@ -2887,6 +2888,8 @@ function renderAll() {
   if (S.locked) { holds = null; drawLater = false; return; }
   if (holds && S.ready && drawnScreen === S.screen) { drawLater = true; return; }
   holds = null; drawLater = false;
+  const at = S.ready ? addressNow() : "";
+  if (at !== drawnAt) { drawnAt = at; kitUndoClear(); }
   const place = (drawing = true, placeTake(app));
   try {
     app.innerHTML = "";
@@ -2993,6 +2996,13 @@ function monthPending(sec) {
   return true;
 }
 
+Object.assign(RU, {
+  "This account can no longer edit Performance, so nothing was saved.": "У этой учётной записи больше нет права изменять показатели, поэтому ничего не сохранено.",
+  "This account no longer has access to the managers' KPIs, so nothing was saved.": "У этой учётной записи больше нет доступа к KPI руководителей, поэтому ничего не сохранено.",
+});
+const NOT_SAVED = { [NO_EDIT]: "This account can no longer edit Performance, so nothing was saved.", [NO_MANAGERS]: "This account no longer has access to the managers' KPIs, so nothing was saved." };
+const whyNot = (e) => NOT_SAVED[e.raw] || e.raw || e.message;
+const mayBeSaved = (e) => !e.status || e.status >= 500;
 let saveNow = null;
 let saveFails = 0;
 let saveWaits = false;
@@ -3007,11 +3017,21 @@ function saveRun(form, o) {
       d = await api(o.action, o.body);
     } catch (e) {
       if (S.locked) return;
-      saveFails++;
-      form.busy = form.saving = false;
-      form.err = e.raw || e.message;
-      if (o.failed) o.failed(e); else renderAll();
-      return;
+      const look = mayBeSaved(e) ? o.look : null;
+      let seen = null;
+      if (look) {
+        try { seen = await look.ask(); } catch (x) { }
+        if (S.locked) return;
+      }
+      if (seen && look.stands(seen)) d = seen;
+      else {
+        saveFails++;
+        form.busy = form.saving = false;
+        form.err = whyNot(e);
+        if (look) look.put(seen);
+        if (o.failed) o.failed(e); else renderAll();
+        return;
+      }
     }
     if (S.locked) return;
     form.busy = form.saving = false;
@@ -3023,7 +3043,16 @@ function saveRun(form, o) {
 }
 window.addEventListener("beforeunload", (e) => { if (saveNow && !S.locked && !(typeof kitHubLeaving !== "undefined" && kitHubLeaving)) { e.preventDefault(); e.returnValue = ""; } });
 
-function refused(e) { renderAll(); if (e.status === 403) toastStay(e.message); }
+const monthLook = (month, stands) => ({ ask: () => api("month", { month }), stands, put: (d) => { if (d) takeDoc(month, d); else markOld("monthDoc", "yearDoc", "brandDoc", "rulesDoc", "inDoc"); } });
+
+function refused(e) { renderAll(); if (e.status === 403) toastStay(tr(whyNot(e))).focus({ preventScroll: true }); }
+function focusWhy(why, box) {
+  const a = document.activeElement, home = why && why.closest("form, .inc-person, .screen");
+  if (!why || (kitLayerOpen() && !why.closest(".modal")) || (kitUnsavedEditable(a) && !home.contains(a))) return;
+  if (box) markInvalid(box, true);
+  (box || why).focus();
+  why.scrollIntoView({ block: "nearest" });
+}
 
 const typingDirty = () => !S.locked && S.ready && (inputsDirty() || payDirty() || mgrDirty() || rulesDirty() || (!!tkSheet && tkSheet.dirty()));
 const typedKey = () => JSON.stringify([inputsDirty() && inputsKey(S.form), payDirty() && payTyped().map(([k, r]) => [k, payKey(r)]), mgrDirty() && mgrKey(S.mgr.form),
@@ -3086,11 +3115,12 @@ function toastStay(msg) {
   if (!host) { host = el("div", { id: "toast-stay", class: "toast err show", role: "alert" }); document.body.appendChild(host); }
   const old = [...host.children].find((n) => n.firstChild.textContent === msg);
   if (old) old.remove();
-  const line = el("div", {}, el("p", { text: msg }), el("button", { type: "button", "aria-label": tr("Close"), text: "×",
+  const line = el("div", { tabindex: "-1" }, el("p", { text: msg }), el("button", { type: "button", "aria-label": tr("Close"), text: "×",
     onclick: () => { line.remove(); if (!host.children.length) host.remove(); toastPlace(); } }));
   host.appendChild(line);
   host.scrollTop = host.scrollHeight;
   toastPlace();
+  return line;
 }
 function toastPlace() { const host = $("#toast-stay"); $("#toast").style.bottom = host ? Math.round(window.innerHeight - host.getBoundingClientRect().top + 8) + "px" : ""; }
 
@@ -3683,6 +3713,8 @@ Object.assign(RU, {
   "Client reference (leave empty for the ticket's own)": "Код клиента (пусто — как в чеке)",
   "The client's number in the CRM, for example DLD-0123. It stands beside the name in the client list.": "Номер клиента в CRM, например DLD-0123. Он указан рядом с именем в списке клиентов.",
   "Why": "Причина",
+  "Save counts this ticket by the rules again. The reason goes with the correction.": "«Сохранить» снова учтёт этот чек по правилам. Причина уйдёт вместе с исправлением.",
+  "A reason is kept only with a correction. Choose what to correct, or empty the reason: Save then counts the ticket by the rules again.": "Причина хранится только вместе с исправлением. Выберите, что исправить, или очистите причину: тогда «Сохранить» снова учтёт чек по правилам.",
   "Save": "Сохранить",
   "Choose what to correct: how the ticket is counted, its seller or its client. A reason alone changes nothing.": "Выберите, что исправить: как учтён чек, его продавца или клиента. Одна причина ничего не меняет.",
   "Ticket {n} is corrected.": "Чек {n} исправлен.",
@@ -3735,24 +3767,32 @@ function correctTicket(t) {
     earlier.length ? el("optgroup", { id: "tk-earlier", label: tr("Earlier sellers") }, earlier.map(opt)) : null);
   const client = el("input", { type: "text", id: "tk-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", "aria-describedby": "tk-client-help", value: k.client_id || "" });
   const note = el("input", { type: "text", id: "tk-note", maxlength: "300", autocomplete: "off", value: k.note || "" });
-  const err = el("p", { class: "form-err", id: "tk-err", role: "alert", hidden: true });
+  const err = el("p", { class: "form-err", id: "tk-err", role: "alert", tabindex: "-1", hidden: true });
+  const goes = el("p", { class: "note", id: "tk-back", role: "status", hidden: true });
   const save = el("button", { type: "submit", class: "btn primary", id: "tk-save", text: tr("Save") });
   const month = S.month;
   const field = (id, label, input, help) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), input, help ? el("span", { class: "small", id: id + "-help", text: tr(help) }) : null);
   const st = { busy: false, saving: false, err: null };
   const boxes = () => { [basis, seller, client, note, save].forEach((n) => { n.disabled = st.busy; }); save.textContent = tr(st.busy ? "Saving…" : "Save");
-    err.textContent = st.err ? tr(st.err) : ""; err.hidden = !st.err; };
+    err.textContent = st.err ? tr(st.err) : ""; err.hidden = !st.err;
+    goes.hidden = !(t.marked && nothing()); goes.textContent = goes.hidden ? "" : tr("Save counts this ticket by the rules again. The reason goes with the correction."); };
   const nothing = () => !basis.value && !seller.value && !client.value.trim();
-  const form = el("form", { id: "tk-form", oninput: () => { if (st.missing && !nothing()) { st.missing = false; st.err = null; boxes(); } }, onsubmit: (ev) => {
+  const missing = () => (!nothing() ? null : !t.marked ? "Choose what to correct: how the ticket is counted, its seller or its client. A reason alone changes nothing."
+    : note.value.trim() && note.value.trim() !== (k.note || "").trim() ? "A reason is kept only with a correction. Choose what to correct, or empty the reason: Save then counts the ticket by the rules again." : null);
+  const form = el("form", { id: "tk-form", oninput: (ev) => { markInvalid(ev.target, false); if (st.missing && !missing()) { st.missing = false; st.err = null; } boxes(); }, onsubmit: (ev) => {
     ev.preventDefault();
-    if (nothing() && !t.marked) { st.missing = true; st.err = "Choose what to correct: how the ticket is counted, its seller or its client. A reason alone changes nothing."; boxes(); basis.focus(); return; }
+    if (missing()) { st.missing = true; st.err = missing(); boxes(); basis.focus(); return; }
     const back = nothing();
-    saveRun(st, { action: "mark_ticket", body: { month, ticket_id: t.ticket_id, mark: { basis: basis.value || null, seller: seller.value || null, client_id: client.value.trim() || null, note: note.value.trim() || null } },
-      start: boxes,
+    const mark = { basis: basis.value || null, seller: seller.value || null, client_id: client.value.trim() || null, note: note.value.trim() || null };
+    const onFile = (d) => (d.tickets || []).find((x) => x.ticket_id === t.ticket_id), said = (x) => String(x || "").trim().toLowerCase();
+    const look = monthLook(month, (d) => { const x = onFile(d), on = (x && x.mark) || {}; return !!x && (back ? !x.marked : !!x.marked && ["basis", "seller", "client_id", "note"].every((q) => said(on[q]) === said(mark[q]))); });
+    saveRun(st, { action: "mark_ticket", body: { month, ticket_id: t.ticket_id, mark }, start: boxes,
+      look: Object.assign({}, look, { put: (d) => { look.put(d); t = (d && onFile(d)) || t; renderAll(); } }),
       took: (d) => { takeDoc(month, d); renderAll(); m.close(); toast(tr(back ? "Ticket {n} is counted by the rules again." : "Ticket {n} is corrected.", { n: t.ticket_no })); },
-      failed: (e) => { boxes(); if (e.raw === NO_EDIT) save.remove(); else save.focus(); } });
+      failed: (e) => { boxes(); if (e.raw === NO_EDIT) save.remove();
+        focusWhy(err, e.raw === "No client with that reference." ? client : e.raw === "Choose the seller from the list." ? seller : null); } });
   } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller", seller),
-    field("tk-client", "Client reference (leave empty for the ticket's own)", client, "The client's number in the CRM, for example DLD-0123. It stands beside the name in the client list."), field("tk-note", "Why", note), err);
+    field("tk-client", "Client reference (leave empty for the ticket's own)", client, "The client's number in the CRM, for example DLD-0123. It stands beside the name in the client list."), field("tk-note", "Why", note), goes, err);
   const text = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);
   const was = text();
   const m = sheet({ id: "tk-dialog", title: tr("Correct ticket {n}", { n: t.ticket_no }), body: form, canClose: () => mayLeave(), foot: [
@@ -4017,7 +4057,16 @@ function payRow(s) {
 }
 function payKeep(was, now) {
   if (!S.pay || !was.incentive || was.month !== now.month) return;
-  for (const s of was.incentive.sellers) { const r = S.pay.rows[s.seller]; if (r && !r.busy && !r.err && payKey(r) === payKey(payOf(s))) delete S.pay.rows[s.seller]; }
+  const same = (a, b) => String(a).replace(/\s/g, "") === String(b).replace(/\s/g, "");
+  for (const s of was.incentive.sellers) {
+    const r = S.pay.rows[s.seller], old = payOf(s), on = now.incentive && now.incentive.sellers.find((x) => x.seller === s.seller), to = on && payOf(on);
+    if (!r) continue;
+    if (!r.busy && !r.err && payKey(r) === payKey(old)) { delete S.pay.rows[s.seller]; continue; }
+    if (!to) continue;
+    if (same(r.paid, old.paid)) r.paid = to.paid;
+    for (const k of Object.keys(to.counts)) if (k in r.counts && !same(r.counts[k], old.counts[k])) to.counts[k] = r.counts[k];
+    r.counts = to.counts;
+  }
 }
 const payKey = (r) => JSON.stringify([Object.keys(r.counts).sort().map((k) => [k, String(r.counts[k]).trim()]), String(r.paid).replace(/\s/g, "")]);
 const payDirty = () => payTyped().length > 0;
@@ -4048,18 +4097,22 @@ async function savePayout(seller) {
   if (bad.length) { fail("A count is a whole number up to 9999.", bad.concat(paid.invalid ? [".inc-paid"] : [])); return; }
   if (paid.invalid) { fail("Check the figures marked.", [".inc-paid"]); return; }
   const soms = (v) => (v === null ? "—" : fmtUZS(v) + " " + tr("so'm"));
-  if (num(s.paid) !== paid.value) changes.push({ label: tr("Paid"), was: soms(num(s.paid)), becomes: soms(paid.value) });
+  const part = {};
+  if (changes.length) part.programme_counts = counts;
+  if (num(s.paid) !== paid.value) { part.paid_uzs = paid.value; changes.push({ label: tr("Paid"), was: soms(num(s.paid)), becomes: soms(paid.value) }); }
   if (!changes.length) { r.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
   const month = S.month;
   const yes = await kitConfirm({ title: tr("Save the payout for {name}?", { name: seller }), body: tr("The incentive estimate follows at once."), changes, ok: tr("Save"), lang: LANG });
   if (!yes || S.locked || !S.canEdit || S.month !== month || !S.pay || S.pay.rows[seller] !== r || r.busy) return;
-  saveRun(r, { action: "save_payout", body: { month, seller, programme_counts: counts, paid_uzs: paid.value },
+  const stands = (d) => { const x = d.incentive && d.incentive.sellers.find((y) => y.seller === seller);
+    return !!x && (!("paid_uzs" in part) || num(x.paid) === part.paid_uzs) && (!part.programme_counts || x.programmes.every((p) => (p.key in counts ? p.overridden && num(p.count) === counts[p.key] : !p.overridden))); };
+  saveRun(r, { action: "save_payout", body: Object.assign({ month, seller }, part), look: monthLook(month, stands),
     took: (d) => {
       if (S.pay && S.pay.rows[seller] === r) delete S.pay.rows[seller];
       takeDoc(month, d);
       renderAll();
       toast(tr("Saved."));
-    }, failed: refused });
+    }, failed: (e) => { refused(e); if (e.status !== 403) focusWhy(document.querySelector('.inc-person[data-seller="' + CSS.escape(seller) + '"] .inc-err')); } });
 }
 
 const incNobody = (inc) => Math.round(num(inc.store.net) - inc.sellers.reduce((a, s) => a + num(s.net), 0));
@@ -4113,7 +4166,7 @@ function incPerson(s) {
     kids.push(el("form", { class: "inc-pay", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePayout(s.seller); } },
       el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr("Paid, so'm") }), figureBox({ id, class: "inc-paid", disabled: off }, r.paid, (v) => { r.paid = v; })),
       el("button", { type: "submit", class: "btn primary inc-save", disabled: off, "aria-label": tr("Save the payout") + ": " + s.seller, text: off ? tr("Saving…") : tr("Save the payout") })),
-    el("p", { class: "form-err inc-err", role: "alert", hidden: r.err ? null : true, text: r.err ? tr(r.err) : "" }));
+    el("p", { class: "form-err inc-err", role: "alert", tabindex: "-1", hidden: r.err ? null : true, text: r.err ? tr(r.err) : "" }));
   } else if (S.canEdit) kids.push(el("p", { class: "note inc-outside", text: tr("Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.") }));
   const box = frame(s.seller + " · " + tr("Programmes"), null, kids, "inc-person");
   box.setAttribute("data-seller", s.seller);
@@ -4251,8 +4304,8 @@ function personName(row) {
   return p ? p.label : (row.name || "");
 }
 
-function inputsForm() {
-  const d = S.inDoc.doc, i = d.inputs, txt = (v) => (num(v) === null ? "" : fmtUZS(num(v)));
+function inputsForm(doc) {
+  const d = doc || S.inDoc.doc, i = d.inputs, txt = (v) => (num(v) === null ? "" : fmtUZS(num(v)));
   const legacy = i.sellers.length > 0 && i.sellers.some((s) => s.share_derived);
   const rowOf = (s) => ({ person_id: s.person_id || "", name: s.name || s.seller, share: shareText(num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100)),
     target: num(s.plan_uzs) === null ? "" : fmtUZS(num(s.plan_uzs)), commission: s.commission !== false, eligible: s.eligible !== false });
@@ -4266,13 +4319,20 @@ function inputsForm() {
 
 function inputsKey(f) {
   const rows = f.split.edit ? f.split.rows.filter((r) => r.person_id || !blank(r.share)).map((r) => { const s = readShare(r.share); return [r.person_id, s.invalid ? "?" + r.share : s.value, r.commission, r.eligible]; }) : null;
-  const v = Object.keys(f.v).map((k) => { if (k === "note") return f.v[k]; if (k === "fx") return rateText(f.v[k]); const r = readAmount(f.v[k]); return r.invalid ? "?" + f.v[k] : r.value; });
+  const v = Object.keys(f.v).map((k) => { if (k === "note") return f.v[k]; if (k === "fx") { const t = rateText(f.v[k]); return t && Number(t) > 0 ? Number(t) : t; } const r = readAmount(f.v[k]); return r.invalid ? "?" + f.v[k] : r.value; });
   return JSON.stringify([v, rows]);
 }
 const rateText = (t) => String(t).trim().replace(/\s/g, "").replace(",", ".");
 function inputsDirty() {
   const f = S.form;
   return !!f && !f.saving && S.canEdit && S.screen === "inputs" && f.month === S.inMonth && inputsKey(f) !== f.orig;
+}
+
+function inFollow(f, was, now) {
+  const fig = (x, k) => inputsKey({ v: { [k]: x.v[k] }, split: {} }), split = (x) => inputsKey({ v: {}, split: x.split });
+  Object.keys(f.v).forEach((k) => { if (fig(f, k) === fig(was, k)) f.v[k] = now.v[k]; });
+  if (split(f) === split(was)) f.split = now.split;
+  f.orig = inputsKey(now);
 }
 
 function sumLine(c) {
@@ -4456,7 +4516,7 @@ function renderInputs(main) {
       frame(tr("Target split"), null, [splitText(d), el("p", { class: "in-actions" }, button("in-convert", () => fillSplit(d.inputs.sellers), "Change the split"), copy)]),
       splitPreview(savedPeople(d), rules, num(d.inputs.plan_uzs)),
     ],
-    el("p", { class: "form-err", id: "in-err", role: "alert", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
+    el("p", { class: "form-err", id: "in-err", role: "alert", tabindex: "-1", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
     el("div", { class: "in-save-row" },
       el("button", { type: "submit", class: "btn primary", id: "in-save", disabled: f.busy || why ? true : null, text: f.busy ? tr("Saving…") : tr("Save") }),
       el("span", { class: "small", id: "in-save-why", hidden: why ? null : true, text: why ? tr(why) : "" }),
@@ -4475,18 +4535,18 @@ function monthFrame(f) {
   return frame(tr("The month"), null, el("div", { class: "in-grid" },
     IN_FIGURES.map(([id, key, label, hint]) => field(id, label, figureBox({ id }, f.v[key], (v) => { f.v[key] = v; if (key === "plan_uzs") refreshSplit(); }), hint)),
     field("in-fx", "USD rate for the month", el("input", { type: "text", inputmode: "decimal", id: "in-fx", class: "figure", autocomplete: "off", placeholder: tr("empty = 12 000"), value: f.v.fx, oninput: (e) => { f.v.fx = e.target.value; markInvalid(e.target, false); } })),
-    field("in-note", "Note", noteBox(f))));
+    field("in-note", "Note", noteArea("in-note", f.v.note, (v) => { f.v.note = v; }, () => { if (!$("#in-save").disabled) saveInputs(); }))));
 }
-function noteBox(f) {
-  return el("textarea", { id: "in-note", rows: "1", maxlength: "500", autocomplete: "off", value: f.v.note,
-    onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!$("#in-save").disabled) saveInputs(); } },
-    oninput: (e) => { const n = e.target; if (/[\r\n]/.test(n.value)) n.value = n.value.replace(/\s*[\r\n]+\s*/g, " "); f.v.note = n.value; noteGrow(n); } });
+function noteArea(id, value, put, save, off) {
+  return el("textarea", { id, class: "note-box", rows: "1", maxlength: "500", autocomplete: "off", value, disabled: off || null,
+    onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); save(); } },
+    oninput: (e) => { const n = e.target; if (/[\r\n]/.test(n.value)) n.value = n.value.replace(/\s*[\r\n]+\s*/g, " "); put(n.value); noteGrow(n); } });
 }
 function noteGrow(n) {
   if (!n || CSS.supports("field-sizing", "content")) return;
   n.style.height = "0"; n.style.height = n.scrollHeight + 2 + "px";
 }
-window.addEventListener("resize", () => noteGrow($("#in-note")));
+window.addEventListener("resize", () => document.querySelectorAll(".note-box").forEach(noteGrow));
 
 function splitFrame(f, c, copy, button) {
   const sp = f.split, people = inPeople();
@@ -4542,7 +4602,7 @@ function readOnlyInputs(d) {
     frame(tr("The month"), null, el("div", { class: "in-grid" }, IN_FIGURES.map(([, key, label]) => plain(label, f.v[key])), plain("USD rate for the month", f.v.fx), plain("Note", f.v.note))),
     frame(tr("Target split"), null, splitText(d)),
     splitPreview(savedPeople(d), d.incentive ? d.incentive.scheme.rules : null, num(i.plan_uzs)),
-    el("p", { class: "form-err", id: "in-err", role: "alert", hidden: err ? null : true, text: err ? tr(err) : "" }),
+    el("p", { class: "form-err", id: "in-err", role: "alert", tabindex: "-1", hidden: err ? null : true, text: err ? tr(err) : "" }),
     schemeBlock(d),
   ];
 }
@@ -4625,7 +4685,9 @@ async function saveInputs() {
     if (!yes || S.form !== f || f.busy || S.locked || !S.canEdit) return;
   }
   showSaved(null);
-  saveRun(f, { action: "save_month", body: { month, inputs }, took: (d) => {
+  const look = monthLook(month, (d) => inputsKey(inputsForm(d)) === inputsKey({ v: Object.assign({}, f.v, { note: v.note.trim() }), split: f.split }));
+  const put = (d) => { const was = d && S.inDoc && S.inDoc.key === month && S.inDoc.doc ? inputsForm() : null; look.put(d); if (was && S.form === f) inFollow(f, was, inputsForm()); };
+  saveRun(f, { action: "save_month", body: { month, inputs }, look: Object.assign({}, look, { put }), took: (d) => {
     if (S.form === f) S.form = null;
     takeDoc(month, d);
     kitUndoClear();
@@ -4634,12 +4696,11 @@ async function saveInputs() {
     if (saveWaits) toast(tr("Saved."));
   }, failed: (e) => {
     renderAll();
-    const at = IN_REFUSED[e.raw] && $(IN_REFUSED[e.raw]);
-    if (at) { markInvalid(at, true); at.focus(); }
+    focusWhy($("#in-err"), IN_REFUSED[e.raw] && $(IN_REFUSED[e.raw]));
   } });
 }
 const IN_REFUSED = { "Planned large tickets cannot be more than planned tickets.": "#in-plan-large", "The planned value of large tickets cannot be more than the plan.": "#in-plan-large-uzs",
-  "Appointments cannot be more than visits.": "#in-appt" };
+  "Appointments cannot be more than visits.": "#in-appt", "Set the store target before splitting it between people.": "#in-plan", "The store target cannot be cleared while it is split between people.": "#in-plan" };
 
 Object.assign(RU, {
   "View as": "Смотреть как", "Myself": "Я",
@@ -4819,6 +4880,21 @@ Object.assign(RU, {
   "This card has changed since the page was opened. Open the month again.": "Карточка изменилась с момента открытия страницы. Откройте месяц заново.",
   "That card was not found. Open the month again.": "Карточка не найдена. Откройте месяц заново.",
   "That person is switched off.": "Этот сотрудник отключён.",
+  "The card must be an object.": "Карточку не удалось прочитать.", "Say which month the card is for.": "Укажите, за какой месяц карточка.",
+  "Choose the person the card is for.": "Выберите, для кого карточка.", "That person was not found.": "Этот сотрудник не найден.",
+  "The currency and the note must be text.": "Валюта и примечание должны быть текстом.", "The currency is too long.": "Слишком длинное обозначение валюты.",
+  "The days counted must be inside the month.": "Засчитанные дни должны быть внутри месяца.", "The first day counted cannot be after the last.": "Первый засчитанный день не может быть позже последнего.",
+  "Choose at least one store.": "Выберите хотя бы один магазин.", "That store was not found.": "Этот магазин не найден.",
+  "The note can be at most 500 characters.": "Примечание может быть не длиннее 500 знаков.", "The lines must be a list.": "Строки карточки не удалось прочитать.",
+  "Type the bonus: the full amount if every KPI is met.": "Введите бонус: полную сумму, если выполнены все KPI.",
+  "The weights must add up to 100%. Now they add up to {p}%.": "Веса должны в сумме давать 100%. Сейчас получается {p}%.",
+  "Line {n}: {why}": "Строка {n}: {why}",
+  "it must be an object.": "её не удалось прочитать.", "choose a rule.": "выберите правило.", "the name must be text.": "название должно быть текстом.", "the name can be at most 80 characters.": "название может быть не длиннее 80 знаков.",
+  "give the line a weight above 0%.": "вес должен быть больше 0%.", "its settings are missing.": "не хватает настроек.", "add at least one step.": "добавьте хотя бы одну ступень.", "at most 3 steps.": "не больше 3 ступеней.",
+  "a step must be an object.": "ступень не удалось прочитать.", "each step starts above 0% of the plan.": "каждая ступень начинается выше 0% плана.", "each step pays above 0% of the line.": "каждая ступень платит больше 0% строки.",
+  "the steps must go up, each starting higher than the one before.": "ступени должны идти вверх: каждая начинается выше предыдущей.", "a step cannot pay less than the step under it.": "ступень не может платить меньше предыдущей.",
+  "say the highest discount that still pays.": "укажите наибольшую скидку, при которой есть выплата.", "the target must be 1 or more.": "цель должна быть не меньше 1.", "give the manual KPI a name.": "дайте название KPI, который вводится вручную.",
+  "the dates must be inside the month.": "даты должны быть внутри месяца.", "the first day cannot be after the last.": "первый день не может быть позже последнего.",
   "Edit card: {name}": "Карточка: {name}", "New card: {name}": "Новая карточка: {name}",
   "The card": "Карточка",
   "Currency of the amounts": "Валюта сумм", "For example USD.": "Например, USD.",
@@ -4851,6 +4927,9 @@ Object.assign(RU, {
   "This form is closed or is being saved. Nothing was put back.": "Форма закрыта или сохраняется. Ничего не возвращено.",
   "What you typed is still here. Save lists what it changes on that card, Cancel leaves the card as it is.": "Введённое осталось в форме. «Сохранить карточку» покажет, что изменится в той карточке, «Отмена» оставит её как есть.",
   "This card has been changed meanwhile.": "Карточку тем временем изменили.",
+  "Checking…": "Проверяю…",
+  "This card has changed since you opened it:": "Карточку изменили, пока она была у вас открыта:",
+  "Save changes it like this:": "Сохранение изменит её так:",
   "This card has been deleted meanwhile. What you typed is still here. Save adds it as a new card.": "Карточку тем временем удалили. Введённое осталось в форме. «Сохранить карточку» добавит её как новую.",
   "This card was already deleted.": "Эта карточка уже была удалена.",
   "No answer came.": "Ответ не пришёл.", "It is not certain that the card of {name} is deleted.": "Неизвестно, удалена ли карточка: {name}.",
@@ -4885,14 +4964,18 @@ async function mgrLoad() {
   try {
     const d = await api("managers", { month: m });
     if (seq !== mgrSeq || S.locked || S.mgr !== st) return;
-    st.doc = d;
+    st.doc = d; st.at = Date.now();
   } catch (e) {
     if (seq !== mgrSeq || S.locked || S.mgr !== st) return;
-    st.err = e.raw || e.message; st.doc = null;
+    st.err = e.raw || e.message;
   }
   st.busy = false;
   redrawFor(["managers"]);
 }
+document.addEventListener("visibilitychange", () => {
+  const st = S.mgr;
+  if (document.visibilityState === "visible" && !S.locked && S.ready && S.screen === "managers" && st && st.doc && !st.busy && !st.form && (st.err || Date.now() - st.at >= DOC_AGE)) mgrLoad();
+});
 function mgrOpen() { if (S.tabs.managers) { mgrState().form = null; mgrLoad(); } }
 function mgrSetMonth(m) {
   const st = mgrState(), r = mgrRange();
@@ -4910,7 +4993,11 @@ function mgrMonthPicker() {
 
 const mgrDec = (s) => (LANG === "ru" ? String(s).replace(".", ",") : String(s));
 const mgrMonth = (m) => (LANG === "ru" ? monthName(m).toLowerCase() : monthName(m));
-const mgrSay = (m) => (typeof m === "function" ? m() : m ? tr(m) : "");
+function mgrSay(m) {
+  if (!m || typeof m === "function") return m ? m() : "";
+  const line = /^Line (\d+): (.+)$/.exec(m), sum = /^(The weights must add up to 100%\. Now they add up to )([\d.]+)%\.$/.exec(m);
+  return line ? tr("Line {n}: {why}", { n: line[1], why: tr(line[2]) }) : sum ? tr(sum[1] + "{p}%.", { p: mgrDec(sum[2]) }) : tr(m);
+}
 const mgrMoney = (n, cur) => (num(n) === null ? "—" : cur + " " + fmtUZS(n));
 const mgrPct = (p) => (num(p) === null ? "—" : mgrDec(Math.round(Number(p) * 100) / 100) + "%");
 const MGR_RULES = [["store_target", "Store target completion"], ["discount", "Discount ratio"], ["recaptured", "Recaptured clients"], ["new_clients", "New buying clients"], ["manual", "Manual KPI"]];
@@ -5148,17 +5235,32 @@ async function mgrSave() {
     bad.forEach((id, k) => { const n = document.getElementById(id); markInvalid(n, true); if (n && !k) n.focus(); });
     return;
   }
-  const onFile = f.card_id ? (st.doc.cards || []).find((c) => c.card_id === f.card_id) : null;
-  const changes = mgrChanges(onFile ? mgrStored(onFile) : null, card, st.doc);
-  if (!changes.length) { f.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
-  const yes = await kitConfirm({ title: tr(onFile ? "Save the card of {name}?" : "Add a card for {name}?", { name: f.name }), body: tr("The payout is worked out again at once."),
-    changes, ok: tr("Save card"), lang: LANG });
-  if (!yes || S.locked || !S.tabs.managers || !S.mgr || S.mgr.form !== f || f.busy || st.month !== month) return;
-  f.said = null;
-  saveRun(f, { action: "save_manager_card", body: { card }, took: (d) => mgrSaved(st, d, f),
-    failed: (e) => { if (e.status === 409) mgrCatchUp(st, f, card); else refused(e); } });
+  const known = f.card_id ? (st.doc.cards || []).find((c) => c.card_id === f.card_id) : null;
+  if (known && !mgrChanges(mgrStored(known), card, st.doc).length) { f.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
+  const mine = () => !S.locked && S.tabs.managers && S.mgr === st && st.form === f && st.month === month;
+  f.busy = f.reading = true; f.err = null; f.said = null;
+  renderAll();
+  let d = null, not = null;
+  try { d = await api("managers", { month }); } catch (e) { not = e; }
+  f.busy = f.reading = false;
+  if (S.locked || S.mgr !== st || st.form !== f) return;
+  if (not) { f.err = whyNot(not); mgrRefused(not); return; }
+  const on = mgrMeet(st, d, f, card);
+  if (!on) return;
+  const news = known ? mgrChanges(mgrStored(known), Object.assign(mgrStored(on), { month }), d) : [];
+  const now = news.length ? mgrRead(f, month).card : card, block = mgrBlock(f);
+  if (block) { f.err = block; renderAll(); focusWhy($("#mgr-err")); return; }
+  renderAll();
+  const changes = mgrChanges(f.card_id ? mgrStored(on) : null, now, d), soon = tr("The payout is worked out again at once.");
+  const yes = await kitConfirm({ title: tr(f.card_id ? "Save the card of {name}?" : "Add a card for {name}?", { name: f.name }), changes, ok: tr("Save card"), lang: LANG,
+    body: news.length ? [soon, el("div", { class: "mgr-since" }, el("p", { class: "kit-calm", text: tr("This card has changed since you opened it:") }), kitChanges(news)), tr("Save changes it like this:")] : soon });
+  if (!yes || !mine() || f.busy) return;
+  saveRun(f, { action: "save_manager_card", body: { card: now }, took: (x) => mgrSaved(st, x, f),
+    failed: (e) => { if (MGR_QUICKER.includes(e.raw)) mgrCatchUp(st, f, now); else mgrRefused(e); } });
 }
-function mgrTake(st, d) { mgrSeq++; st.doc = d; st.busy = false; st.err = null; st.form = null; kitUndoClear(); }
+const MGR_QUICKER = ["This person already has a card for this month.", "This card has changed since the page was opened. Open the month again.", "That card was not found. Open the month again."];
+function mgrRefused(e) { refused(e); if (e.status !== 403) focusWhy($("#mgr-err")); }
+function mgrTake(st, d) { mgrSeq++; st.doc = d; st.at = Date.now(); st.busy = false; st.err = null; st.form = null; kitUndoClear(); }
 function mgrSaved(st, d, f) {
   mgrTake(st, d);
   const saved = (d.cards || []).find((c) => c.person_id === f.person_id);
@@ -5166,26 +5268,36 @@ function mgrSaved(st, d, f) {
   mgrFocus(saved ? "mgr-edit-" + saved.card_id : "mgr-add");
   toast(tr("Saved."));
 }
+function mgrMeet(st, d, f, card, quick) {
+  const on = (d.cards || []).find((c) => c.person_id === f.person_id), was = f.card_id ? (st.doc.cards || []).find((c) => c.card_id === f.card_id) : null;
+  if (on && !mgrChanges(mgrStored(on), card, d).length) { mgrSaved(st, d, f); return null; }
+  st.doc = d; st.at = Date.now();
+  const told = !on === !f.card_id && !quick, why = f.card_id ? "This card has been changed meanwhile." : "This person already has a card for this month.";
+  if (on && f.card_id) mgrFollow(f, was ? mgrFormOf(was) : f, mgrFormOf(on));
+  f.card_id = on ? on.card_id : null;
+  f.was = mgrFormOf(on || null, f).was;
+  if (told) return on || {};
+  f.err = on ? () => tr(why) + " " + tr("What you typed is still here. Save lists what it changes on that card, Cancel leaves the card as it is.")
+    : "This card has been deleted meanwhile. What you typed is still here. Save adds it as a new card.";
+  renderAll();
+  focusWhy($("#mgr-err"));
+  return null;
+}
+function mgrFollow(f, was, now) {
+  const key = (v) => JSON.stringify(typeof v === "string" ? mgrGroup(v) : v);
+  for (const k of ["currency", "bonus", "start", "end", "stores", "note", "paid", "lines"]) if (key(f[k]) === key(was[k])) f[k] = now[k];
+}
 async function mgrCatchUp(st, f, card) {
-  const mine = () => !S.locked && S.mgr === st && st.form === f;
   const said = f.err;
   f.busy = true; f.err = null;
   renderAll();
   let d = null;
   try { d = await api("managers", { month: card.month }); } catch (e) { }
-  if (!mine()) return;
+  if (S.locked || S.mgr !== st || st.form !== f) return;
   f.busy = false; f.err = said;
-  if (d) {
-    const on = (d.cards || []).find((c) => c.person_id === f.person_id);
-    if (on && !mgrChanges(mgrStored(on), card, d).length) { mgrSaved(st, d, f); return; }
-    const why = f.card_id ? "This card has been changed meanwhile." : "This person already has a card for this month.";
-    f.err = on ? () => tr(why) + " " + tr("What you typed is still here. Save lists what it changes on that card, Cancel leaves the card as it is.")
-      : "This card has been deleted meanwhile. What you typed is still here. Save adds it as a new card.";
-    st.doc = d;
-    f.card_id = on ? on.card_id : null;
-    f.was = mgrFormOf(on || null, f).was;
-  }
+  if (d) { mgrMeet(st, d, f, card, true); return; }
   renderAll();
+  focusWhy($("#mgr-err"));
 }
 async function mgrDelete(card) {
   const st = mgrState(), month = st.month;
@@ -5196,7 +5308,7 @@ async function mgrDelete(card) {
   const gone = (d) => { mgrTake(st, d); renderAll(); mgrFocus("mgr-add-person"); };
   saveRun(st, { action: "delete_manager_card", body: { card_id: card.card_id }, took: (d) => { gone(d); toast(tr("Card deleted.")); },
     failed: async (e) => {
-      const why = st.err, seq = ++mgrSeq, not = () => toastStay(oneStop(tr("The card of {name} is not deleted.", { name: card.name })) + " " + tr(why));
+      const why = e.raw || e.message, seq = ++mgrSeq, not = () => toastStay(oneStop(tr("The card of {name} is not deleted.", { name: card.name })) + " " + tr(why));
       st.err = null;
       if (e.status === 403) { renderAll(); not(); return; }
       st.busy = true;
@@ -5207,7 +5319,7 @@ async function mgrDelete(card) {
       const on = d && (d.cards || []).some((c) => c.card_id === card.card_id);
       if (seq === mgrSeq) {
         if (d && !on) gone(d);
-        else { st.busy = false; st.err = failed; if (d) st.doc = d; else st.doc = null; renderAll(); }
+        else { st.busy = false; st.err = failed; if (d) { st.doc = d; st.at = Date.now(); } else st.doc = null; renderAll(); }
       }
       if (on) not();
       else if (e.status === 409 || e.status === 404) toast(tr("This card was already deleted."));
@@ -5281,7 +5393,7 @@ function mgrFormEl(st) {
       box("mgr-f-paid", "Paid", f, "paid", amount("paid"), "What was paid for this month. Leave empty until it is paid."),
       box("mgr-f-start", "First day counted", f, "start", date, "Leave empty to count from the 1st. A later day scales the total by days."),
       box("mgr-f-end", "Last day counted", f, "end", date, "Leave empty to count to the end of the month."),
-      box("mgr-f-note", "Note", f, "note", { maxlength: "500" }, null, "mgr-wide bare")),
+      el("label", { class: "field mgr-wide bare", for: "mgr-f-note" }, el("span", { class: "lbl", text: tr("Note") }), noteArea("mgr-f-note", f.note, (v) => { f.note = v; }, () => { if (!$("#mgr-save").disabled) mgrSave(); }, off))),
     stores], "mgr-head"),
     el("div", { class: "mgr-lines-head" }, el("h2", { class: "h2", text: tr("Lines") }),
       el("p", { class: "note", id: "mgr-lines-how", text: tr("A card saved with no lines shows \"KPIs not yet confirmed\".") })),
@@ -5293,9 +5405,9 @@ function mgrFormEl(st) {
         el("button", { type: "button", class: "btn", id: "mgr-copy", disabled: off, onclick: mgrCopyPrev, text: tr("Copy last month") }),
         full ? el("span", { class: "small", text: tr("A card can have at most 8 lines.") }) : null),
       el("p", { class: "small", id: "mgr-said", role: "status", hidden: f.said ? null : true, text: mgrSay(f.said) }),
-      el("p", { class: "form-err", id: "mgr-err", role: "alert", hidden: f.err ? null : true, text: mgrSay(f.err) }),
+      el("p", { class: "form-err", id: "mgr-err", role: "alert", tabindex: "-1", hidden: f.err ? null : true, text: mgrSay(f.err) }),
       el("div", { class: "mgr-acts mgr-save-row" },
-        el("button", { type: "submit", class: "btn primary", id: "mgr-save", disabled: off || why ? true : null, text: f.busy ? tr("Saving…") : tr("Save card") }),
+        el("button", { type: "submit", class: "btn primary", id: "mgr-save", disabled: off || why ? true : null, text: tr(f.reading ? "Checking…" : f.busy ? "Saving…" : "Save card") }),
         el("button", { type: "button", class: "btn", id: "mgr-cancel", disabled: off, onclick: mgrCancel, text: tr("Cancel") }),
         el("span", { class: "small", id: "mgr-save-why", hidden: why ? null : true, text: why ? tr(why) : "" }))], "mgr-end"));
 }
@@ -5367,12 +5479,10 @@ function renderManagers(main) {
       meta: d && !st.form && !d.month_over ? el("span", { id: "mgr-running", text: tr(begun ? "This month is still running. The figures are so far." : "This month has not begun yet.") }) : null }));
   main.append(sec);
   if (!d && !st.busy && !st.err) { st.busy = true; queueMicrotask(mgrLoad); }
-  if (st.err) {
-    sec.append(errorBox("mgr-load-err", tr(st.err), mgrLoad, "mgr-retry"));
-    return;
-  }
+  if (st.err) sec.append(errorBox("mgr-load-err", tr(st.err) + (d ? " " + tr("The figures below are from {t}.", { t: fmtTime(new Date(st.at).toISOString()) }) : ""), mgrLoad, "mgr-retry"));
+  if (st.err && !d) return;
   if (!d) { sec.append(loadingBox("mgr-loading", tr("Loading the cards…"))); return; }
-  if (st.form) { sec.append(mgrFormEl(st)); return; }
+  if (st.form) { sec.append(mgrFormEl(st)); noteGrow($("#mgr-f-note")); return; }
 
   const cards = d.cards || [], free = (d.people || []).filter((p) => !cards.some((c) => c.person_id === p.person_id));
   const who = el("select", { id: "mgr-add-person", disabled: st.busy || !free.length ? true : null },
@@ -5544,6 +5654,7 @@ async function wsAdd() {
     if (e.status === 409 || !e.status) wsMoved();
     if (e.status === 409) f.bad = f.kind === "seller" && /person/.test(e.raw || "") ? "ws-person" : "ws-pattern";
     refused(e);
+    if (e.status !== 403) focusWhy($("#ws-err"), f.bad && document.getElementById(f.bad));
   } });
 }
 function wsList(id, list, rows, emptyText, canEdit) {
@@ -5576,7 +5687,7 @@ function wsForm(d) {
       f.kind === "seller" ? field("ws-person", "Who sold it", pick("ws-person", "person", people.map((p) => [p.person_id, p.label]))) : null,
       f.kind === "client" || f.kind === "note" ? field("ws-note", "Reason (optional)", el("input", { type: "text", id: "ws-note", maxlength: "200", autocomplete: "off", value: f.note, oninput: keep("note") })) : null),
     f.kind === "seller" && !people.length ? el("p", { class: "notice", id: "ws-nobody", text: tr("Nobody can be named yet. A person needs the Sells tick in Access. Ask the administrator.") }) : null,
-    el("p", { class: "form-err", id: "ws-err", role: "alert", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
+    el("p", { class: "form-err", id: "ws-err", role: "alert", tabindex: "-1", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
     el("button", { type: "submit", class: "btn primary", id: "ws-add", disabled: f.busy ? true : null, text: f.busy ? tr("Adding…") : tr("Add rule") })));
   if (f.bad) markInvalid(form.querySelector("#" + f.bad), true);
   return form;

@@ -27,7 +27,7 @@ function recordGates(html) {
 // opts: pass (whose session), hash, query, now (the browser's date), wait (what is waited for), login: false, keepMock,
 //   net[action]: how the next call goes: "abort" (never reaches the service), "lost" (done, but the answer is lost), "500", "401",
 //     "refused" (an error 500 with nothing done: "500" does the work and loses it on the way back), a number (ms late),
-//     { ms, then: "abort", "500" or "refused" }; an array is used up one call after the other. It is given back as net, so a
+//     { ms, then: "abort", "500" (both done, and the answer lost), "never" (does not reach the service) or "refused" }, { say: [status, sentence] } (refused in these words); an array is used up one call after the other. It is given back as net, so a
 //     test can change it on the way;
 //   patch[action]: (data, body) => data, an answer of the stand-in changed.
 // NOW: the stand-in's own day, 17 October 2031, unless a test sets another: its last month is the running one.
@@ -53,7 +53,9 @@ async function setup(browser, viewport, opts = {}) {
       let how = net[body.action];
       if (Array.isArray(how)) how = how.shift();                       // one call after the other
       if (how === "abort") return r.abort();
+      if (how && how.then === "never") { await new Promise((res) => setTimeout(res, how.ms)); return r.abort(); }
       if (how === "refused" || (how && how.then === "refused")) { if (how.ms) await new Promise((res) => setTimeout(res, how.ms)); return answer(500, { error: "Something went wrong on the server." }); }
+      if (how && how.say) return answer(how.say[0], { error: how.say[1] });
       if (typeof how === "string" && how !== "lost") return answer(Number(how), { error: how === "401" ? "Your session has expired. Enter your passcode again." : "Something went wrong on the server." });
       const [status, data] = mock.handle(body);
       const ms = (typeof how === "number" ? how : how && how.ms) || mock.delay[body.action];

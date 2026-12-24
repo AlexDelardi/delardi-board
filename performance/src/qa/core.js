@@ -77,11 +77,11 @@ module.exports = async (run, browser) => {
     await page.waitForSelector("#kpi");
     check("while a save runs: saved, and then the tab opens", mock.inputs["2031-10"].visits === 20 && callsOf("save_month").length === 1 && /^#\/month/.test(await place(page)));
     // the save fails while a tab waits
-    await page.click("#tab-inputs"); await page.waitForSelector("#in-visits"); net.save_month = { ms: 500, then: "abort" };
+    await page.click("#tab-inputs"); await page.waitForSelector("#in-visits"); net.save_month = { ms: 500, then: "never" };
     await page.fill("#in-visits", "77"); await page.click("#in-save"); await page.waitForTimeout(60); await page.click("#tab-month"); await page.waitForTimeout(700);
     check("a save that fails keeps the person on the form, with the text and the reason", (await page.inputValue("#in-visits")) === "77" && /No connection/.test(await text(page, "#in-err")) && /^#\/inputs/.test(await place(page)), await text(page, "#in-err"));
     // the browser's Back and the menu wait as well
-    net.save_month = { ms: 500, then: "500" };
+    net.save_month = { ms: 500, then: "refused" };
     await page.click("#in-save"); await page.waitForTimeout(60); await page.evaluate(() => history.back()); await page.waitForTimeout(900);
     check("a save that fails after Back: the form is back, with the text and the reason", (await asks(page)) === 0 && /Something went wrong/.test(await text(page, "#in-err")) && (await page.inputValue("#in-visits")) === "77" && /^#\/inputs/.test(await place(page)), [await place(page), await text(page, "#in-err")].join());
     net.save_month = 500; await page.click("#in-save"); await page.waitForTimeout(60);
@@ -94,19 +94,19 @@ module.exports = async (run, browser) => {
   });
   await run("while a save runs: the other forms", async () => {
     let o = await setup(browser, W, { now: NOW, hash: "#/incentive" });
-    o.net.save_payout = { ms: 500, then: "abort" }; await o.page.locator(".inc-paid").first().fill("123000"); await o.page.locator(".inc-save").first().click(); await confirmOk(o.page); await o.page.waitForTimeout(40);
+    o.net.save_payout = { ms: 500, then: "never" }; await o.page.locator(".inc-paid").first().fill("123000"); await o.page.locator(".inc-save").first().click(); await confirmOk(o.page); await o.page.waitForTimeout(40);
     check("a payout: its boxes are off while it is saved, the others' are not", await o.page.evaluate(() => { const [a, b] = document.querySelectorAll(".inc-person"); return [...a.querySelectorAll("input,button")].every((x) => x.matches(":disabled")) && [...b.querySelectorAll("input,button")].every((x) => !x.matches(":disabled")); }));
     await o.page.click("#tab-month"); await o.page.waitForTimeout(700);
     check("a payout that is not saved: no question, the reason and the text are there", (await asks(o.page)) === 0 && /No connection/.test(await text(o.page, ".inc-err")) && (await o.page.locator(".inc-paid").first().inputValue()) === "123 000", await text(o.page, ".inc-err"));
     await o.ctx.close();
     o = await setup(browser, W, { now: NOW, hash: "#/managers", pass: "boss", wait: (p) => p.waitForSelector("#mgr-edit-31") });
-    await o.page.click("#mgr-edit-31"); await o.page.fill("#mgr-f-note", "Zz nn"); o.net.save_manager_card = { ms: 500, then: "abort" }; await o.page.click("#mgr-save"); await confirmOk(o.page); await o.page.waitForTimeout(40);
+    await o.page.click("#mgr-edit-31"); await o.page.fill("#mgr-f-note", "Zz nn"); o.net.save_manager_card = { ms: 500, then: "never" }; await o.page.click("#mgr-save"); await confirmOk(o.page); await o.page.waitForTimeout(40);
     check("a manager's card: its boxes are off while it is saved", await o.page.$$eval("#mgr-form input, #mgr-form select, #mgr-form button", (n) => n.length > 5 && n.every((x) => x.matches(":disabled"))));
     await o.page.click("#tab-month"); await o.page.waitForTimeout(700);
     check("a manager's card that is not saved: no question, the reason and the text are there", (await asks(o.page)) === 0 && /No connection/.test(await text(o.page, "#mgr-err")) && (await o.page.inputValue("#mgr-f-note")) === "Zz nn", await text(o.page, "#mgr-err"));
     await o.ctx.close();
     o = await setup(browser, W, { now: NOW, hash: "#/rules", wait: (p) => p.waitForSelector("#ws-form") });
-    await o.page.selectOption("#ws-kind", "client"); await o.page.fill("#ws-pattern", "DLD-9102"); await o.page.selectOption("#ws-basis", "trade"); o.net.rule_add = { ms: 500, then: "abort" }; await o.page.click("#ws-add");
+    await o.page.selectOption("#ws-kind", "client"); await o.page.fill("#ws-pattern", "DLD-9102"); await o.page.selectOption("#ws-basis", "trade"); o.net.rule_add = { ms: 500, then: "never" }; await o.page.click("#ws-add");
     if (await o.page.waitForSelector(".kit-confirm", { timeout: 300 }).then(() => true, () => false)) await confirmOk(o.page);
     await o.page.waitForTimeout(40);
     check("a rule: its boxes are off while it is saved", await o.page.$$eval("#ws-form input, #ws-form select, #ws-form button", (n) => n.length > 3 && n.every((x) => x.matches(":disabled"))));
@@ -114,7 +114,7 @@ module.exports = async (run, browser) => {
     check("a rule that is not saved: the reason and the text are there", /No connection/.test(await text(o.page, "#ws-err")) && (await o.page.inputValue("#ws-pattern")) === "DLD-9102", await text(o.page, "#ws-err"));
     await o.ctx.close();
     o = await setup(browser, W, { now: NOW, hash: "#/month" });
-    await o.page.locator(".tk-correct").first().click(); await o.page.selectOption("#tk-basis", "trade"); o.net.mark_ticket = { ms: 500, then: "abort" }; await o.page.click("#tk-save"); await o.page.waitForTimeout(40);
+    await o.page.locator(".tk-correct").first().click(); await o.page.selectOption("#tk-basis", "trade"); o.net.mark_ticket = { ms: 500, then: "never" }; await o.page.click("#tk-save"); await o.page.waitForTimeout(40);
     check("Correct ticket: its boxes are off while it is saved", await o.page.$$eval("#tk-form input, #tk-form select, #tk-save", (n) => n.length === 5 && n.every((x) => x.matches(":disabled"))));
     await o.page.keyboard.press("Escape"); await o.page.waitForTimeout(700);
     check("Correct ticket that is not saved: Escape waited, the reason and the choice are there", (await asks(o.page)) === 0 && /No connection/.test(await text(o.page, "#tk-err")) && (await o.page.inputValue("#tk-basis")) === "trade", await text(o.page, "#tk-err"));

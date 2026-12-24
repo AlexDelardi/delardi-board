@@ -97,10 +97,19 @@ function payRow(s) {
   if (!S.pay.rows[s.seller]) S.pay.rows[s.seller] = payOf(s);
   return S.pay.rows[s.seller];
 }
-// New figures for the month: a person's boxes with nothing typed in them follow the file, what is typed stays.
+// New figures for the month: a box with nothing typed in it follows the file, what is typed stays.
 function payKeep(was, now) {
   if (!S.pay || !was.incentive || was.month !== now.month) return;
-  for (const s of was.incentive.sellers) { const r = S.pay.rows[s.seller]; if (r && !r.busy && !r.err && payKey(r) === payKey(payOf(s))) delete S.pay.rows[s.seller]; }
+  const same = (a, b) => String(a).replace(/\s/g, "") === String(b).replace(/\s/g, "");
+  for (const s of was.incentive.sellers) {
+    const r = S.pay.rows[s.seller], old = payOf(s), on = now.incentive && now.incentive.sellers.find((x) => x.seller === s.seller), to = on && payOf(on);
+    if (!r) continue;
+    if (!r.busy && !r.err && payKey(r) === payKey(old)) { delete S.pay.rows[s.seller]; continue; }
+    if (!to) continue;
+    if (same(r.paid, old.paid)) r.paid = to.paid;
+    for (const k of Object.keys(to.counts)) if (k in r.counts && !same(r.counts[k], old.counts[k])) to.counts[k] = r.counts[k];
+    r.counts = to.counts;
+  }
 }
 const payKey = (r) => JSON.stringify([Object.keys(r.counts).sort().map((k) => [k, String(r.counts[k]).trim()]), String(r.paid).replace(/\s/g, "")]);
 // Something typed on this screen is not saved yet (the unsaved-typing guard asks before every way out).
@@ -135,19 +144,25 @@ async function savePayout(seller) {
   if (paid.invalid) { fail("Check the figures marked.", [".inc-paid"]); return; }
   // the amounts carry their unit: the question is read on its own, away from the labelled box
   const soms = (v) => (v === null ? "—" : fmtUZS(v) + " " + tr("so'm"));
-  if (num(s.paid) !== paid.value) changes.push({ label: tr("Paid"), was: soms(num(s.paid)), becomes: soms(paid.value) });
+  // only the part that has changed is sent, the counts or "Paid": the service leaves the other as it is on file, and so what
+  // somebody else has typed there since the page was opened
+  const part = {};
+  if (changes.length) part.programme_counts = counts;
+  if (num(s.paid) !== paid.value) { part.paid_uzs = paid.value; changes.push({ label: tr("Paid"), was: soms(num(s.paid)), becomes: soms(paid.value) }); }
   if (!changes.length) { r.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
   // money: the kit's confirm lists what changes before anything is sent
   const month = S.month;
   const yes = await kitConfirm({ title: tr("Save the payout for {name}?", { name: seller }), body: tr("The incentive estimate follows at once."), changes, ok: tr("Save"), lang: LANG });
   if (!yes || S.locked || !S.canEdit || S.month !== month || !S.pay || S.pay.rows[seller] !== r || r.busy) return;
-  saveRun(r, { action: "save_payout", body: { month, seller, programme_counts: counts, paid_uzs: paid.value },
+  const stands = (d) => { const x = d.incentive && d.incentive.sellers.find((y) => y.seller === seller);
+    return !!x && (!("paid_uzs" in part) || num(x.paid) === part.paid_uzs) && (!part.programme_counts || x.programmes.every((p) => (p.key in counts ? p.overridden && num(p.count) === counts[p.key] : !p.overridden))); };
+  saveRun(r, { action: "save_payout", body: Object.assign({ month, seller }, part), look: monthLook(month, stands),
     took: (d) => {
       if (S.pay && S.pay.rows[seller] === r) delete S.pay.rows[seller];      // built again from the answer; what is typed for the others stays
       takeDoc(month, d);
       renderAll();
       toast(tr("Saved."));
-    }, failed: refused });
+    }, failed: (e) => { refused(e); if (e.status !== 403) focusWhy(document.querySelector('.inc-person[data-seller="' + CSS.escape(seller) + '"] .inc-err')); } });
 }
 
 // The store's sales that are in no seller's row: tickets with no seller on them.
@@ -211,7 +226,7 @@ function incPerson(s) {
     kids.push(el("form", { class: "inc-pay", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePayout(s.seller); } },
       el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr("Paid, so'm") }), figureBox({ id, class: "inc-paid", disabled: off }, r.paid, (v) => { r.paid = v; })),
       el("button", { type: "submit", class: "btn primary inc-save", disabled: off, "aria-label": tr("Save the payout") + ": " + s.seller, text: off ? tr("Saving…") : tr("Save the payout") })),
-    el("p", { class: "form-err inc-err", role: "alert", hidden: r.err ? null : true, text: r.err ? tr(r.err) : "" }));
+    el("p", { class: "form-err inc-err", role: "alert", tabindex: "-1", hidden: r.err ? null : true, text: r.err ? tr(r.err) : "" }));
   } else if (S.canEdit) kids.push(el("p", { class: "note inc-outside", text: tr("Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.") }));
   const box = frame(s.seller + " · " + tr("Programmes"), null, kids, "inc-person");
   box.setAttribute("data-seller", s.seller);

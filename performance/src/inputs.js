@@ -136,8 +136,8 @@ function personName(row) {
 }
 
 // The form is built once per month from the document and then lives in S.form, so a redraw (language) keeps what was typed.
-function inputsForm() {
-  const d = S.inDoc.doc, i = d.inputs, txt = (v) => (num(v) === null ? "" : fmtUZS(num(v)));
+function inputsForm(doc) {
+  const d = doc || S.inDoc.doc, i = d.inputs, txt = (v) => (num(v) === null ? "" : fmtUZS(num(v)));
   // a month saved before the split by share holds typed targets: shown as they are until "Change the split"
   const legacy = i.sellers.length > 0 && i.sellers.some((s) => s.share_derived);
   const rowOf = (s) => ({ person_id: s.person_id || "", name: s.name || s.seller, share: shareText(num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100)),
@@ -156,7 +156,7 @@ function inputsForm() {
 function inputsKey(f) {
   const rows = f.split.edit ? f.split.rows.filter((r) => r.person_id || !blank(r.share)).map((r) => { const s = readShare(r.share); return [r.person_id, s.invalid ? "?" + r.share : s.value, r.commission, r.eligible]; }) : null;
   // by value: the same figure typed with other spaces is no change
-  const v = Object.keys(f.v).map((k) => { if (k === "note") return f.v[k]; if (k === "fx") return rateText(f.v[k]); const r = readAmount(f.v[k]); return r.invalid ? "?" + f.v[k] : r.value; });
+  const v = Object.keys(f.v).map((k) => { if (k === "note") return f.v[k]; if (k === "fx") { const t = rateText(f.v[k]); return t && Number(t) > 0 ? Number(t) : t; } const r = readAmount(f.v[k]); return r.invalid ? "?" + f.v[k] : r.value; });
   return JSON.stringify([v, rows]);
 }
 const rateText = (t) => String(t).trim().replace(/\s/g, "").replace(",", ".");
@@ -164,6 +164,14 @@ const rateText = (t) => String(t).trim().replace(/\s/g, "").replace(",", ".");
 function inputsDirty() {
   const f = S.form;
   return !!f && !f.saving && S.canEdit && S.screen === "inputs" && f.month === S.inMonth && inputsKey(f) !== f.orig;
+}
+
+// The month was read again under what is typed: a figure nobody typed over follows the file, and so does a split left as it was.
+function inFollow(f, was, now) {
+  const fig = (x, k) => inputsKey({ v: { [k]: x.v[k] }, split: {} }), split = (x) => inputsKey({ v: {}, split: x.split });
+  Object.keys(f.v).forEach((k) => { if (fig(f, k) === fig(was, k)) f.v[k] = now.v[k]; });
+  if (split(f) === split(was)) f.split = now.split;
+  f.orig = inputsKey(now);
 }
 
 /* ------------------------------------------------- what both variants show */
@@ -375,7 +383,7 @@ function renderInputs(main) {
       frame(tr("Target split"), null, [splitText(d), el("p", { class: "in-actions" }, button("in-convert", () => fillSplit(d.inputs.sellers), "Change the split"), copy)]),
       splitPreview(savedPeople(d), rules, num(d.inputs.plan_uzs)),
     ],
-    el("p", { class: "form-err", id: "in-err", role: "alert", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
+    el("p", { class: "form-err", id: "in-err", role: "alert", tabindex: "-1", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
     el("div", { class: "in-save-row" },
       el("button", { type: "submit", class: "btn primary", id: "in-save", disabled: f.busy || why ? true : null, text: f.busy ? tr("Saving…") : tr("Save") }),
       el("span", { class: "small", id: "in-save-why", hidden: why ? null : true, text: why ? tr(why) : "" }),
@@ -396,19 +404,20 @@ function monthFrame(f) {
   return frame(tr("The month"), null, el("div", { class: "in-grid" },
     IN_FIGURES.map(([id, key, label, hint]) => field(id, label, figureBox({ id }, f.v[key], (v) => { f.v[key] = v; if (key === "plan_uzs") refreshSplit(); }), hint)),
     field("in-fx", "USD rate for the month", el("input", { type: "text", inputmode: "decimal", id: "in-fx", class: "figure", autocomplete: "off", placeholder: tr("empty = 12 000"), value: f.v.fx, oninput: (e) => { f.v.fx = e.target.value; markInvalid(e.target, false); } })),
-    field("in-note", "Note", noteBox(f))));
+    field("in-note", "Note", noteArea("in-note", f.v.note, (v) => { f.v.note = v; }, () => { if (!$("#in-save").disabled) saveInputs(); }))));
 }
-// The note grows with its words, so a long one is never cut. It is one line of text: Enter saves, as in the other boxes.
-function noteBox(f) {
-  return el("textarea", { id: "in-note", rows: "1", maxlength: "500", autocomplete: "off", value: f.v.note,
-    onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!$("#in-save").disabled) saveInputs(); } },
-    oninput: (e) => { const n = e.target; if (/[\r\n]/.test(n.value)) n.value = n.value.replace(/\s*[\r\n]+\s*/g, " "); f.v.note = n.value; noteGrow(n); } });
+// A note grows with its words, so a long one is never cut. It is one line of text: Enter saves, as in the other boxes. (On a
+// manager's card too, managers.js.)
+function noteArea(id, value, put, save, off) {
+  return el("textarea", { id, class: "note-box", rows: "1", maxlength: "500", autocomplete: "off", value, disabled: off || null,
+    onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); save(); } },
+    oninput: (e) => { const n = e.target; if (/[\r\n]/.test(n.value)) n.value = n.value.replace(/\s*[\r\n]+\s*/g, " "); put(n.value); noteGrow(n); } });
 }
 function noteGrow(n) {
   if (!n || CSS.supports("field-sizing", "content")) return;       // css/inputs.css does it where the browser can
   n.style.height = "0"; n.style.height = n.scrollHeight + 2 + "px";
 }
-window.addEventListener("resize", () => noteGrow($("#in-note")));
+window.addEventListener("resize", () => document.querySelectorAll(".note-box").forEach(noteGrow));
 
 // The split being typed: a row per person, what the shares add up to, and what can be done with it.
 function splitFrame(f, c, copy, button) {
@@ -472,7 +481,7 @@ function readOnlyInputs(d) {
     frame(tr("The month"), null, el("div", { class: "in-grid" }, IN_FIGURES.map(([, key, label]) => plain(label, f.v[key])), plain("USD rate for the month", f.v.fx), plain("Note", f.v.note))),
     frame(tr("Target split"), null, splitText(d)),
     splitPreview(savedPeople(d), d.incentive ? d.incentive.scheme.rules : null, num(i.plan_uzs)),
-    el("p", { class: "form-err", id: "in-err", role: "alert", hidden: err ? null : true, text: err ? tr(err) : "" }),
+    el("p", { class: "form-err", id: "in-err", role: "alert", tabindex: "-1", hidden: err ? null : true, text: err ? tr(err) : "" }),
     schemeBlock(d),
   ];
 }
@@ -567,7 +576,9 @@ async function saveInputs() {
     if (!yes || S.form !== f || f.busy || S.locked || !S.canEdit) return;
   }
   showSaved(null);
-  saveRun(f, { action: "save_month", body: { month, inputs }, took: (d) => {
+  const look = monthLook(month, (d) => inputsKey(inputsForm(d)) === inputsKey({ v: Object.assign({}, f.v, { note: v.note.trim() }), split: f.split }));
+  const put = (d) => { const was = d && S.inDoc && S.inDoc.key === month && S.inDoc.doc ? inputsForm() : null; look.put(d); if (was && S.form === f) inFollow(f, was, inputsForm()); };
+  saveRun(f, { action: "save_month", body: { month, inputs }, look: Object.assign({}, look, { put }), took: (d) => {
     if (S.form === f) S.form = null;               // built again from the month as saved
     takeDoc(month, d);                             // the targets feed the month, the year, the brands and the incentive
     kitUndoClear();                                // a row removed before this save is gone for good: the bar's chance ends with the form
@@ -576,9 +587,8 @@ async function saveInputs() {
     if (saveWaits) toast(tr("Saved."));            // the person is on the way out: said on the page they go to
   }, failed: (e) => {
     renderAll();
-    const at = IN_REFUSED[e.raw] && $(IN_REFUSED[e.raw]);       // what the service refuses one figure for is marked like the rest
-    if (at) { markInvalid(at, true); at.focus(); }
+    focusWhy($("#in-err"), IN_REFUSED[e.raw] && $(IN_REFUSED[e.raw]));       // what the service refuses one figure for is marked like the rest
   } });
 }
 const IN_REFUSED = { "Planned large tickets cannot be more than planned tickets.": "#in-plan-large", "The planned value of large tickets cannot be more than the plan.": "#in-plan-large-uzs",
-  "Appointments cannot be more than visits.": "#in-appt" };
+  "Appointments cannot be more than visits.": "#in-appt", "Set the store target before splitting it between people.": "#in-plan", "The store target cannot be cleared while it is split between people.": "#in-plan" };

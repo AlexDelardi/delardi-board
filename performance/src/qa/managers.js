@@ -61,7 +61,7 @@ module.exports = async (run, browser) => {
     // ---- edit a card: the form, Escape, what cannot be read, the weights, the confirm, the payload
     await page.click("#mgr-edit-31"); await page.waitForSelector("#mgr-form");
     check("edit: the form takes the screen, under the person's name", (await myText(page, "#mgr-title")) === "Edit card: Zz Manager Dee · October 2031" && !(await page.$(".mgr-card")) && !(await page.$("#mgr-add")));
-    const formVals = () => page.$$eval("#mgr-form input, #mgr-form select", (ns) => ns.map((n) => n.id.replace("mgr-", "") + "=" + n.value).join(" "));
+    const formVals = () => page.$$eval("#mgr-form :is(input, select, textarea)", (ns) => ns.map((n) => n.id.replace("mgr-", "") + "=" + n.value).join(" "));
     check("edit: the form opens with the card as it is on file: the bonus, each line's rule, weight and own boxes", (await formVals()) === "f-currency=USD f-bonus=1 000 f-paid=300 f-start=2031-10-12 f-end= f-note= "
       + "l0-kind=store_target l0-weight=40 l0-label= l0-label-ru= l0-s0-from=80 l0-s0-pays=50 l0-s1-from=100 l0-s1-pays=100 "
       + "l1-kind=discount l1-weight=25 l1-label= l1-label-ru= l1-max=6.5 l2-kind=recaptured l2-weight=20 l2-label=Zz clients back l2-label-ru=Зз клиенты вернулись l2-target=2 l2-from=2031-10-12 l2-to= "
@@ -365,17 +365,18 @@ module.exports = async (run, browser) => {
     await page.click("#mgr-line-add"); await page.fill("#mgr-f-bonus", "700"); net.save_manager_card = ["lost"];
     await page.click("#mgr-save"); await confirmOk(page); await page.waitForFunction(() => !document.querySelector("#mgr-err").hidden);
     check("a new card whose answer was lost: the reason, and the typing stays", /No connection/.test(await myText(page, "#mgr-err")) && (await page.inputValue("#mgr-f-bonus")) === "700" && mock.mgrCards.some((c) => c.person_id === EFF));
-    await page.click("#mgr-save"); await confirmOk(page);
+    await page.click("#mgr-save");                 // the month is read before the question, and there is nothing left to ask
     await page.waitForSelector("#mgr-form", { state: "detached" });
     const eff = mock.mgrCards.find((c) => c.person_id === EFF).card_id;
     check("Save again: the month is read again, the card is there as typed, and that is said", !!(await page.$("#mgr-card-" + eff)) && (await page.$eval("#toast", (n) => n.textContent)) === "Saved." && (await page.evaluate(() => document.activeElement.id)) === "mgr-edit-" + eff
       && mock.mgrCards.filter((c) => c.person_id === EFF).length === 1 && !(await page.$("#toast-stay")));
-    // somebody else has added a card for the person meanwhile, another one: the typing stays and stands on that card
+    // somebody else adds a card for the person while the question is open, another one: the typing stays and stands on that card
+    const asked = async () => { await page.click("#mgr-save"); await page.waitForSelector(".kit-confirm"); };
     mock.mgrCards.splice(mock.mgrCards.findIndex((c) => c.person_id === EFF), 1);
     await page.click("#mgr-month-prev"); await mgrLoaded(page); await page.click("#mgr-month-next"); await mgrLoaded(page);
     await addFor(page, EFF); await page.fill("#mgr-f-note", "Zz mine");
-    mock.mgrCards.push({ card_id: 77, person_id: EFF, month: "2031-10", currency: "USD", bonus: 900, start_date: null, end_date: null, stores: [1], note: "Zz theirs", paid: null, lines: [] });
-    await page.click("#mgr-save"); await confirmOk(page); await page.waitForFunction(() => /What you typed/.test(document.querySelector("#mgr-err").textContent));
+    await asked(); mock.mgrCards.push({ card_id: 77, person_id: EFF, month: "2031-10", currency: "USD", bonus: 900, start_date: null, end_date: null, stores: [1], note: "Zz theirs", paid: null, lines: [] });
+    await confirmOk(page); await page.waitForFunction(() => /What you typed/.test(document.querySelector("#mgr-err").textContent));
     check("another card is there meanwhile: said, the typing stays, and the form is that card's now", (await myText(page, "#mgr-err")) === "This person already has a card for this month. What you typed is still here. Save lists what it changes on that card, Cancel leaves the card as it is."
       && (await page.inputValue("#mgr-f-note")) === "Zz mine" && /^Edit card: Zz Manager Eff/.test(await myText(page, "#mgr-title")), await myText(page, "#mgr-err"));
     await page.click("#mgr-save");
@@ -385,14 +386,14 @@ module.exports = async (run, browser) => {
     check("and is saved on that card", callsOf("save_manager_card").pop().card.card_id === 77 && (await myText(page, "#mgr-card-77 .mgr-note")) === "Note: Zz mine");
     // deleted meanwhile
     await page.click("#mgr-edit-77"); await page.fill("#mgr-f-note", "Zz again");
-    mock.mgrCards.splice(mock.mgrCards.findIndex((c) => c.card_id === 77), 1);
-    await page.click("#mgr-save"); await confirmOk(page); await page.waitForFunction(() => /What you typed/.test(document.querySelector("#mgr-err").textContent));
+    await asked(); mock.mgrCards.splice(mock.mgrCards.findIndex((c) => c.card_id === 77), 1);
+    await confirmOk(page); await page.waitForFunction(() => /What you typed/.test(document.querySelector("#mgr-err").textContent));
     check("a card deleted meanwhile: said, and Save adds it as a new one", (await myText(page, "#mgr-err")) === "This card has been deleted meanwhile. What you typed is still here. Save adds it as a new card." && /^New card: Zz Manager Eff/.test(await myText(page, "#mgr-title")), await myText(page, "#mgr-err"));
     await page.click("#mgr-save"); await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" });
     check("and is added", !("card_id" in callsOf("save_manager_card").pop().card) && mock.mgrCards.some((c) => c.person_id === EFF && c.note === "Zz again"));
     // the month cannot be read again: the service's sentence, the typing, and Save can be pressed again
-    await page.click("#mgr-edit-31"); await page.fill("#mgr-f-note", "Zz third"); mock.mgrCards.find((c) => c.card_id === 31).card_id = 33; net.managers = ["abort"];
-    await page.click("#mgr-save"); await confirmOk(page); await page.waitForFunction(() => !document.querySelector("#mgr-err").hidden && !document.querySelector("#mgr-save").disabled);
+    await page.click("#mgr-edit-31"); await page.fill("#mgr-f-note", "Zz third"); await asked(); mock.mgrCards.find((c) => c.card_id === 31).card_id = 33; net.managers = ["abort"];
+    await confirmOk(page); await page.waitForFunction(() => !document.querySelector("#mgr-err").hidden && !document.querySelector("#mgr-save").disabled);
     check("the month cannot be read again: the sentence and the typing are there, Save is on", /^This card has changed/.test(await myText(page, "#mgr-err")) && (await page.inputValue("#mgr-f-note")) === "Zz third", await myText(page, "#mgr-err"));
     await page.click("#mgr-cancel"); await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" });
     check("answers lost: no script errors", errors.length === 0, errors.join(" | "));
@@ -422,7 +423,7 @@ module.exports = async (run, browser) => {
   // P11: what a button takes away can be brought back
   await run("managers: undo in the form", async () => {
     const { ctx, page, errors } = await openAt();
-    const vals = () => page.$$eval("#mgr-form input, #mgr-form select", (ns) => ns.map((n) => n.id.replace("mgr-", "") + "=" + n.value).join(" "));
+    const vals = () => page.$$eval("#mgr-form :is(input, select, textarea)", (ns) => ns.map((n) => n.id.replace("mgr-", "") + "=" + n.value).join(" "));
     await page.click("#mgr-edit-31"); await page.waitForSelector("#mgr-form");
     await page.fill("#mgr-f-paid", "265"); await page.fill("#mgr-l3-actual", "4"); await page.fill("#mgr-f-end", "2031-10-30");
     const typed = await vals();

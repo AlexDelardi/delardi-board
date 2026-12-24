@@ -180,11 +180,11 @@ module.exports = async (run, browser) => {
     await page.click("#in-save");
     await page.waitForFunction(() => S.canEdit === false && !document.querySelector("#in-save"));
     const e1 = norm(await page.textContent("#in-err"));
-    check("revoked: the refusal is shown where Inputs shows errors, and the page asked ping again", e1 === "This account cannot edit Performance." && callsOf("ping").length === pings + 1, e1);
+    check("revoked: the refusal is shown where Inputs shows errors, and the page asked ping again", e1 === "This account can no longer edit Performance, so nothing was saved." && callsOf("ping").length === pings + 1, e1);
     check("revoked: the fields and Save are gone", await figuresOnly(page));
     await page.evaluate(() => setLang("ru"));
     await page.waitForFunction(() => /Вводные за/.test(document.querySelector("#screen-inputs .title").textContent));
-    check("revoked RU: the sentence in Russian", /У этой учётной записи нет права изменять показатели\./.test(await page.textContent("#screen-inputs")), norm(await page.textContent("#screen-inputs")).slice(0, 200));
+    check("revoked RU: the sentence in Russian", /У этой учётной записи больше нет права изменять показатели, поэтому ничего не сохранено\./.test(await page.textContent("#screen-inputs")), norm(await page.textContent("#screen-inputs")).slice(0, 200));
     await ctx.close();
 
     ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }));
@@ -192,7 +192,7 @@ module.exports = async (run, browser) => {
     mock.revokeEdit();
     await page.selectOption("#tk-basis", "trade"); await page.click("#tk-save");
     await page.waitForFunction(() => !document.querySelector("#tk-err").hidden && S.canEdit === false && !document.querySelector(".tk-correct"));
-    check("revoked: the ticket form shows the sentence in its error place, and Correct is gone from the tickets", norm(await page.textContent("#tk-err")) === "This account cannot edit Performance." && !(await page.$("#tk-save")));
+    check("revoked: the ticket form shows the sentence in its error place, and Correct is gone from the tickets", norm(await page.textContent("#tk-err")) === "This account can no longer edit Performance, so nothing was saved." && !(await page.$("#tk-save")));
     check("revoked: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -295,7 +295,7 @@ module.exports = async (run, browser) => {
     q = await confirmInfo(page);
     await confirmOk(page);
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Saved.");
-    check("not eligible: saving Paid keeps the count typed earlier", q.rows.join() === "Paid: — → 70 000 so'm" && JSON.stringify(callsOf("save_payout")[0].programme_counts) === '{"focus":2}' && callsOf("save_payout")[0].paid_uzs === 70000, JSON.stringify(callsOf("save_payout")[0]));
+    check("not eligible: saving Paid keeps the count typed earlier", q.rows.join() === "Paid: — → 70 000 so'm" && !("programme_counts" in callsOf("save_payout")[0]) && callsOf("save_payout")[0].paid_uzs === 70000 && JSON.stringify(mock.inputs["2031-10"].sellers.find((s) => s.seller === "Zz Bee").programme_counts) === '{"focus":2}', JSON.stringify(callsOf("save_payout")[0]));
     // every width, both languages: nothing scrolls sideways, every control is a 44 px target
     for (const w of [360, 390, 768, 1024, 1280]) {
       await page.setViewportSize({ width: w, height: 800 });

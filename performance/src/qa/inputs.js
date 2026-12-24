@@ -258,7 +258,7 @@ module.exports = async (run, browser) => {
     ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs" }));
     await page.waitForSelector("#in-plan");
     mock.failNext = "save_month";
-    await page.click("#in-save");
+    await page.fill("#in-visits", "21"); await page.click("#in-save");       // a changed one: the month is read again after a failure, and what is on file as typed is saved
     await page.waitForFunction(() => !document.querySelector("#in-err").hidden && !document.querySelector("#in-save").disabled);
     check("inputs saved: a server failure shows the error and never Saved.", (await note()).text === "" && /Something went wrong/.test(await page.textContent("#in-err")));
     await ctx.close();
