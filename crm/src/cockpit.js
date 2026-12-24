@@ -67,23 +67,17 @@ function ckRel(n) {
   return n === 0 ? tr("today") : n === 1 ? tr("tomorrow") : n === -1 ? tr("yesterday") : n > 0 ? tr("in {n}", { n: pl(n, "day") }) : tr("{n} ago", { n: pl(-n, "day") });
 }
 const ckName = (r) => blank(r.name || r.display_name) ? tr("Unnamed record") : (r.name || r.display_name);
-// One table whose rows open the client's card, on click, Enter or Space. Each cell carries its heading, for the block a row
-// becomes where the table does not fit (insights.js, foldTables); the client's name leads the block.
-function ckTable(id, caption, headers, rows, cells, numericFrom) {
-  const lead = headers.indexOf(tr("Client"));
-  return el("div", { class: "tbl-scroll" }, [el("table", { class: "bdays ck-table stack", id, role: "table" }, [
-    el("caption", { class: "sr-only", text: caption }),
-    el("thead", {}, [el("tr", {}, headers.map((h, i) => el("th", { scope: "col", class: i >= numericFrom ? "num" : null, text: h })))]),
-    el("tbody", {}, rows.map((r) => {
-      const open = () => openCard(r.client_id);
-      return el("tr", { tabindex: "0", role: "row", "data-id": r.client_id, onclick: open, class: r.in_days !== undefined && r.in_days <= 7 ? "soon" : null,
-        onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } },
-        "aria-label": tr("Open {id}", { id: r.client_id }) + " — " + ckName(r) }, cells(r).map((c, i) => el("td", { role: "cell", "data-label": i === lead ? null : headers[i],
-          class: i === lead ? "st-title" : i >= numericFrom ? "num" : i === 0 ? "w" : null }, Array.isArray(c) ? c : [c])));
-    })),
-  ])]);
+// One table whose rows open the client's card; the client leads the row, and the block it becomes in a frame of px or less.
+// heads: the other columns; right: the first of them that is a figure.
+function ckTable(id, px, title, heads, rows, cells, right) {
+  const t = kitTable(id, px, [tr("Client"), ...heads].map((label, i) => ({ label, r: i >= right })), rows.map((r) => ({ id: r.client_id, open: () => openCard(r.client_id),
+    name: tr("Open {id}", { id: r.client_id }) + " — " + ckName(r), cells: cells(r) })), title);
+  t.id = id;
+  return t;
 }
-const ckWho = (r, extra) => [el("div", { class: "nm", text: ckName(r) }), el("div", { class: "muted id" }, [el("span", { class: "rid", text: r.client_id })].concat(extra || []))];
+const ckWho = (r, extra) => whoCell(ckName(r), r.client_id, extra);
+const ckDay = (iso) => el("span", { class: "day", text: fmtDate(iso) });
+const ckNone = (id, text) => el("p", { class: "empty-line", id, text });
 function ckDates(d) {
   const what = (r) => {
     if (r.kind === "birthday") return r.years ? tr("Birthday · turns {n}", { n: r.years }) : tr("Birthday");
@@ -92,70 +86,67 @@ function ckDates(d) {
   };
   const rows = d.dates || [];
   return card(tr("Dates coming up"), tr("From a week back to 30 days ahead. A date already past is still worth a message."), [
-    rows.length ? ckTable("ck-dates", tr("Dates coming up"), [tr("When"), tr("Client"), tr("What")], rows, (r) => [
-      [el("div", { class: "bd", text: fmtNear(r.on) }), el("div", { class: "muted", text: ckRel(r.in_days) })],
-      ckWho(r, [r.do_not_contact ? el("span", { class: "to-confirm", text: " · " + tr("do not contact") }) : null,
-        r.confirmed === false ? el("span", { class: "to-confirm", text: " · " + tr("date to confirm") }) : null]),
-      what(r)], 9)
-      : el("p", { class: "empty-line", id: "ck-dates", text: tr("No dates in the next 30 days.") }),
+    rows.length ? ckTable("ck-dates", 420, tr("Dates coming up"), [tr("When"), tr("What")], rows, (r) => [
+      ckWho(r, [r.do_not_contact ? " · " + tr("do not contact") : null, r.confirmed === false ? " · " + tr("date to confirm") : null]),
+      nearCell(fmtNear(r.on), ckRel(r.in_days), r.in_days <= 7), what(r)], 9)
+      : ckNone("ck-dates", tr("No dates in the next 30 days.")),
   ], "ck-card");
 }
 function ckContact(d) {
   const rows = d.to_contact || [], total = num(d.to_contact_total);
   return card(tr("Who to contact"), tr("Never approached, or not for {d} days or more. Highest lifetime spend first; do-not-contact left out.", { d: d.days }), [
-    rows.length ? ckTable("ck-contact", tr("Who to contact"), [tr("Client"), tr("Why"), tr("Last purchase"), tr("Lifetime spend")], rows, (r) => [
-      ckWho(r, r.record_type === "prospect" ? [el("span", { text: " · " + tr("Prospect") })] : null),
+    rows.length ? ckTable("ck-contact", 580, tr("Who to contact"), [tr("Why"), tr("Last purchase"), tr("Lifetime spend")], rows, (r) => [
+      ckWho(r, r.record_type === "prospect" ? [" · " + tr("Prospect")] : null),
       r.reason === "never" ? tr("never approached") : tr("not approached for {n}", { n: pl(num(r.days_since), "day") }),
       r.last_purchase_at ? fmtDate(r.last_purchase_at) : "—",
-      el("span", { title: fmtSum(r.spend), text: num(r.spend) ? fmtShort(r.spend) : "—" })], 2)
-      : el("p", { class: "empty-line", id: "ck-contact", text: tr("Everyone has been approached in the last {d} days.", { d: d.days }) }),
-    total > rows.length ? el("p", { class: "muted ck-more", text: tr("Showing the first {n} of {total}.", { n: rows.length, total }) }) : null,
+      el("span", { title: fmtSum(r.spend), text: num(r.spend) ? fmtShort(r.spend) : "—" })], 3)
+      : ckNone("ck-contact", tr("Everyone has been approached in the last {d} days.", { d: d.days })),
+    total > rows.length ? el("p", { class: "note ck-more", text: tr("Showing the first {n} of {total}.", { n: rows.length, total }) }) : null,
   ], "ck-card");
 }
 function ckFollow(d) {
   const rows = d.follow_ups || [];
   return card(tr("Purchases to follow up"), tr("Bought in the last 75 days and not approached since. Two days: a thank-you. Two weeks: a check-in. Two months: the next idea."), [
-    rows.length ? ckTable("ck-follow", tr("Purchases to follow up"), [tr("Step"), tr("Client"), tr("Bought"), tr("Amount")], rows, (r) => [
-      [el("div", { class: "bd", text: tr(CK_STAGES[r.stage] || "Check-in") }), el("div", { class: "muted", text: ckRel(-num(r.days_since)) })],
-      ckWho(r), fmtDate(r.sold_at), el("span", { title: fmtSum(r.net), text: fmtShort(r.net) })], 3)
-      : el("p", { class: "empty-line", id: "ck-follow", text: tr("No purchases waiting for a follow-up.") }),
+    rows.length ? ckTable("ck-follow", 540, tr("Purchases to follow up"), [tr("Step"), tr("Bought"), tr("Amount")], rows, (r) => [
+      ckWho(r), nearCell(tr(CK_STAGES[r.stage] || "Check-in"), ckRel(-num(r.days_since))), ckDay(r.sold_at), el("span", { title: fmtSum(r.net), text: fmtShort(r.net) })], 3)
+      : ckNone("ck-follow", tr("No purchases waiting for a follow-up.")),
   ], "ck-card");
 }
 function ckMissed(d) {
   const rows = d.missed || [];
   if (!rows.length) return null;
   return card(tr("What clients asked for"), tr("Open requests from the chats: asked for something that was not there."), [
-    ckTable("ck-missed", tr("What clients asked for"), [tr("Asked"), tr("Client"), tr("Request")], rows, (r) => [
-      fmtDate(r.asked_at), ckWho(r), [blank(r.brand) ? null : el("div", { class: "nm", text: r.brand }), el("div", { class: "muted", text: blank(r.excerpt) ? "—" : r.excerpt })]], 9),
+    ckTable("ck-missed", 520, tr("What clients asked for"), [tr("Asked"), tr("Request")], rows, (r) => [
+      ckWho(r), ckDay(r.asked_at), el("div", {}, [blank(r.brand) ? null : el("div", { text: r.brand }), el("div", { class: blank(r.brand) ? null : "small", text: blank(r.excerpt) ? "—" : r.excerpt })])], 9),
   ], "ck-card");
 }
 function ckClients(d, own) {
   const m = S.ck.mine || { rows: [], total: 0 };
   const all = () => drill({ owner: d.rep }, "", "client");
   return card(tr(own ? "My clients by value" : "Clients by value"), m.rows.length ? tr("The first {n}, highest lifetime spend first.", { n: m.rows.length }) : null, [
-    m.rows.length ? ckTable("ck-clients", tr("Clients by value"), [tr("Client"), tr("Last purchase"), tr("Last contact"), tr("Lifetime spend")], m.rows, (r) => [
+    m.rows.length ? ckTable("ck-clients", 560, tr("Clients by value"), [tr("Last purchase"), tr("Last contact"), tr("Lifetime spend")], m.rows, (r) => [
       ckWho(r), r.last_purchase_at ? fmtDate(r.last_purchase_at) : "—", r.last_contact_on ? fmtDate(r.last_contact_on) : "—",
       el("span", { title: fmtSum(r.lifetime_spend_uzs), text: fmtShort(r.lifetime_spend_uzs) })], 3)
-      : el("p", { class: "empty-line", id: "ck-clients", text: tr("No clients are attached yet.") }),
-    el("button", { class: "btn", type: "button", id: "ck-clients-all", onclick: all, text: tr("Open all {n} in the list", { n: num(m.total) }) }),
+      : ckNone("ck-clients", tr("No clients are attached yet.")),
+    el("button", { class: "btn card-act", type: "button", id: "ck-clients-all", onclick: all, text: tr("Open all {n} in the list", { n: num(m.total) }) }),
   ], "ck-card ck-wide");
 }
 function ckKpis(d, own) {
   const s = d.summary || {}, n = num(s.clients);
   const jump = (id) => () => { const t = $("#" + id); if (t) { t.scrollIntoView({ behavior: "smooth", block: "center" }); } };
   const wrap = (id, t) => { t.id = id; return t; };
-  return el("div", { class: "scoreboard ins-kpis ck-kpis", id: "ck-kpis" }, [
+  return figures([
     wrap("ck-kpi-clients", tile({ label: tr(own ? "My clients" : "Clients"), val: String(n), sub: tr("{spend} lifetime spend", { spend: fmtShort(s.spend) }), subTitle: fmtSum(s.spend), onclick: jump("ck-clients") })),
     wrap("ck-kpi-contact", tile({ label: tr("To contact"), val: String(num(s.never_contacted) + num(s.overdue)),
       sub: tr("{a} never approached · {b} not for {d} days", { a: num(s.never_contacted), b: num(s.overdue), d: d.days }), onclick: jump("ck-contact") })),
     wrap("ck-kpi-dates", tile({ label: tr("Dates, next 30 days"), val: String(num(s.dates_next_30)), sub: tr("birthdays and important dates"), onclick: jump("ck-dates") })),
     wrap("ck-kpi-touched", tile({ label: tr("Contacted, last 30 days"), val: String(num(s.contacted_30d)),
       sub: tr(own ? "{pct} of my clients" : "{pct} of the clients", { pct: pctOf(num(s.contacted_30d), n) }) })),
-  ]);
+  ], "ins-kpis", "ck-kpis");
 }
 function ckPicker(d) {
   const reps = (d && d.reps) || [];
-  return el("label", { class: "ck-pick" }, [el("span", { class: "muted", text: tr("Sales rep") }),
+  return el("label", { class: "ck-pick" }, [el("span", { class: "lbl", text: tr("Sales rep") }),
     el("select", { id: "ck-rep", "aria-label": tr("Sales rep"), onchange: (e) => { if (e.target.value) loadCockpit(e.target.value); } },
       [el("option", { value: "", text: tr("Choose a sales rep") })].concat(reps.map((r) => el("option", { value: r, selected: S.ck && S.ck.rep === r ? true : null, text: who(r) })))) ]);
 }
@@ -169,20 +160,16 @@ function renderCockpit() {
   const pick = d ? (d.can_pick !== undefined ? !!d.can_pick : !d.own) : false;
   const own = !!(d && d.rep && d.own && d.rep === d.own);
   if (k.error) {
-    host.append(el("div", { class: "empty" }, [el("h3", { text: tr("Could not load the cockpit.") }), el("p", { text: k.error }),
-      el("button", { class: "btn", type: "button", onclick: () => loadCockpit(), text: tr("Try again") })]));
+    host.append(viewHead(tr("Cockpit")), viewFailed(tr("Could not load the cockpit."), k.error, () => loadCockpit()));
     return;
   }
-  if (!d) { host.append(el("p", { class: "empty-line", text: tr("Loading the cockpit…") })); return; }
-  const head = el("div", { class: "ck-head" }, [
-    el("h2", { class: "ins-h2", id: "ck-title", text: d.rep ? tr(own ? "{rep} · my clients" : "{rep} · clients", { rep: who(d.rep) }) : tr("Cockpit") }),
-    pick ? ckPicker(d) : null]);
+  if (!d) { host.append(viewHead(tr("Cockpit")), stateBox("loading", tr("Loading the cockpit…"))); return; }
+  const head = viewHead(d.rep ? tr(own ? "{rep} · my clients" : "{rep} · clients", { rep: who(d.rep) }) : tr("Cockpit"), "ck-title", pick ? ckPicker(d) : null);
   if (!d.rep) {
-    host.append(head, el("p", { class: "lede", id: "ck-none", text: tr(pick ? "Choose a sales rep to see their dates, who to contact and follow-ups."
-      : "The cockpit is for sales reps and their managers. This login has no clients of its own.") }));
+    host.append(head, frame(null, null, [el("p", { class: "lede", id: "ck-none", text: tr(pick ? "Choose a sales rep to see their dates, who to contact and follow-ups."
+      : "The cockpit is for sales reps and their managers. This login has no clients of its own.") })]));
     return;
   }
   host.setAttribute("aria-busy", k.loading ? "true" : "false");
   host.append(head, ckKpis(d, own), el("div", { class: "ck-grid" }, [ckDates(d), ckContact(d), ckFollow(d), ckMissed(d), ckClients(d, own)]));
-  foldTables(host);
 }
