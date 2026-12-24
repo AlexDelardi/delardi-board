@@ -1,8 +1,10 @@
 /* ===========================================================================
-   Delardi Performance — the page shell: language, hand-over to the sign-in, header, month
-   picker and routes. The screens are month.js, year.js, brands.js, incentive.js, inputs.js, my.js, managers.js and rules.js,
-   inlined by build.py ahead of the init marker. The page talks to perf-api only.
-   Nothing is kept once the page is locked (the home page's sign-in takes over): the month's document is dropped.
+   Delardi Performance — the page shell: language, helpers, the service, header, hand-over to the sign-in, the start.
+   What every screen stands on: dates.js (running, over, ahead), address.js (the screens and their periods), docs.js (the
+   documents and their age), saving.js (typed and saved, the messages), redraw.js (drawing without taking anything away).
+   The screens: month.js, year.js, brands.js, incentive.js, inputs.js, my.js, managers.js, rules.js. All are inlined by
+   build.py ahead of the init marker. The page talks to perf-api only. Nothing is kept once the page is locked (the home
+   page's sign-in takes over): the documents are dropped.
    ========================================================================= */
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/perf-api";
 // Seasonal decoration (ui/season.js): a fir sprig on the month, a snowflake pair on the year, the brands and the
@@ -19,6 +21,7 @@ const USD_RATE = 12000;                   // the internal rate; the dollar view 
 const MONTH_KEY = "perf_month";           // sessionStorage: the month on screen
 const YEAR_KEY = "perf_year";             // sessionStorage: the year on the Year screen
 const BRAND_MODE_KEY = "perf_brand_mode"; // sessionStorage: Brands shows the month or the year
+const IN_MONTH_KEY = "perf_in_month";     // sessionStorage: the month chosen on Inputs
 const IDLE_MIN = 15;                      // touch devices only
 
 /* ---------------------------------------------------------------- language
@@ -42,6 +45,10 @@ const RU = {
   "Previous month": "Предыдущий месяц", "Next month": "Следующий месяц", "Previous year": "Предыдущий год", "Next year": "Следующий год",
   "Loading the month…": "Загружаю месяц…",
   "Try again": "Повторить",
+  "There are no sales on file yet.": "Продаж в базе пока нет.",
+  "Figures at {t}": "Данные на {t}", "Refresh": "Обновить", "Refreshing…": "Обновляю…",
+  "The figures below are from {t}.": "Цифры ниже — на {t}.",
+  "Still saving…": "Ещё сохраняю…",
 };
 const PL = {
   ticket: { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] },
@@ -97,16 +104,20 @@ const S = {
   my: null,                          // my.js: the "My performance" document and what is chosen on it
   mgr: null,                         // managers.js: the month's scorecards and the card being edited
   locked: true,
+  ready: false,                      // the person and their rights are known: the screens can be drawn
+  startErr: null,                    // why the page could not open (no connection, an error of the service)
+  screen: "month",                   // the screen that is open (address.js)
   span: null,                        // { first, last }: months that have tickets
   month: null,                       // "YYYY-MM" on screen
-  doc: null, busy: false, err: null, // the month's document (perf_month)
+  monthDoc: null, yearDoc: null, brandDoc: null, inDoc: null, rulesDoc: null,   // docs.js: one document per screen
+  get doc() { return this.monthDoc ? this.monthDoc.doc : null; },               // the month on screen (perf_month)
+  get busy() { return !!this.monthDoc && this.monthDoc.busy; },
   form: null,                        // inputs.js: the form being edited
   pay: null,                         // incentive.js: counts and "Paid" being typed, per person
   year: null,                        // the year on the Year screen
   brandMode: "month",                // Brands: "month" or "year"
-  inMonth: null,                     // Inputs has its own month: it opens on the month ahead
-  yearDoc: null, brandDoc: null, inDoc: null,   // { key, doc, err }: one document per screen, see need()
-  rulesDoc: null, ruleForm: null,    // rules.js: the "Whose sale it is" rules, and the rule being typed
+  inMonth: null,                     // Inputs has its own month (inputs.js inDecide)
+  ruleForm: null,                    // rules.js: the rule being typed
 };
 
 /* ----------------------------------------------------------------- helpers */
@@ -202,14 +213,6 @@ function fmtTime(iso) {
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
-function toast(msg, isErr) {
-  const t = $("#toast");
-  t.textContent = msg;
-  t.classList.toggle("err", !!isErr);
-  t.classList.add("show");
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove("show"), 4200);
-}
 function sstore(key, val) {
   try {
     if (val === undefined) return sessionStorage.getItem(key);
@@ -247,7 +250,7 @@ async function refreshRights() {
     const p = await api("ping");
     if (S.locked) return;
     takeRights(p);
-    renderAll();
+    if (S.ready) { S.screen = route().name; addressPut(); renderAll(); }
   } catch (e) {
     if (e.status === 403 && !S.locked) lockDown();
   }
@@ -266,8 +269,9 @@ async function api(action, body) {
     // the timer stays on while the body is read
     try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; /* empty body */ }
   } catch (e) {
-    const err = new Error(ctl.signal.aborted ? tr("The server did not answer. Try again.") : tr("No connection. Check the Wi-Fi and try again."));
-    err.status = 0;
+    const words = ctl.signal.aborted ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again.";
+    const err = new Error(tr(words));
+    err.status = 0; err.raw = words;
     throw err;
   } finally {
     clearTimeout(timer);
@@ -280,7 +284,7 @@ async function api(action, body) {
     if (res.status === 403 && action !== "ping" && (data.error === NO_EDIT || data.error === NO_MY || data.error === NO_MANAGERS || data.error === NO_ACCESS)) refreshRights();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
-    err.raw = data.error || "";            // the server's sentence as sent, before any translation
+    err.raw = data.error || "";            // the sentence in English, before any translation: kept so it can be drawn in either language
     throw err;
   }
   return data;
@@ -307,6 +311,14 @@ function fmtPct(v, digits) {
   const n = num(v);
   return n === null ? "—" : (n * 100).toFixed(digits === undefined ? 1 : digits).replace(".", LANG === "ru" ? "," : ".") + "%";
 }
+// How much of a target is reached: "84.6%". Cut to one decimal and never rounded up: 84.96% is not 85%, one so'm short is
+// not 100%. Worked out from the two sums where both are known, else from the share the service sends.
+function fmtReached(net, plan, share) {
+  const n = num(net), p = num(plan), v = n !== null && p > 0 ? n / p : num(share);
+  if (v === null) return "—";
+  const cut = Math.floor(v * 1000 + 1e-6) / 10;    // the hair makes up for the fractions a computer cannot hold
+  return (cut < 0 ? "−" : "") + Math.abs(cut).toFixed(1).replace(".", LANG === "ru" ? "," : ".") + "%";
+}
 function fmtNum(v, digits) {
   const n = num(v);
   if (n === null) return "—";
@@ -327,13 +339,6 @@ function fmtChange(cur, ref) {
 // A signed whole number as it stands, and a signed amount in the currency on screen.
 const signedRaw = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + fmtUZS(Math.abs(n));
 const signed = (n) => signedRaw(inCur(n));
-
-/* --------------------------------------------------------------------- api */
-// 20 s; window.__API_TIMEOUT_MS is a test-only override that can only shorten it.
-function apiLimit() {
-  const ms = Number(window.__API_TIMEOUT_MS);
-  return ms > 0 && ms < 20000 ? ms : 20000;
-}
 
 /* ----------------------------------------------------------------- dialogs
    modal(id, title, body, foot): a sheet over the page (not inside #app, so a
@@ -376,152 +381,13 @@ function modal(id, title, body, foot, cls, ask) {
   return { host, close, leave };
 }
 
-/* ------------------------------------------------------------------ routes
-   #/month (default)  #/year  #/brands  #/incentive  #/inputs  #/my  #/managers  #/rules
-   #/rules ("Whose sale it is") has no tab of its own: it is reached from the foot of Inputs, and Inputs stays the tab in use.
-   A person sees only the screens their rights open (S.tabs): with "My performance" alone there is one screen, and
-   every other address falls back to it; #/managers is there only for a holder of the managers' right. The service
-   refuses the rest whatever the page does. */
-const ROUTES = {
-  my: (main) => renderMy(main),                    // my.js
-  month: (main) => renderMonth(main),              // month.js
-  incentive: (main) => renderIncentive(main),      // incentive.js
-  inputs: (main) => renderInputs(main),            // inputs.js
-  year: (main) => renderYear(main),                // year.js
-  brands: (main) => renderBrands(main),            // brands.js
-  managers: (main) => renderManagers(main),        // managers.js
-  rules: (main) => renderRules(main),              // rules.js
-};
-const routeOpen = (name) => (name === "my" ? S.tabs.my : name === "managers" ? S.tabs.managers : S.tabs.view);
-function route() {
-  const m = /^#\/([a-z]+)/.exec(location.hash || "");
-  const name = m && ROUTES[m[1]] && routeOpen(m[1]) ? m[1] : S.tabs.view ? "month" : "my";
-  return { name };
-}
-window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; S.pay = null; S.ruleForm = null; if (S.mgr) S.mgr.form = null; if (route().name === "my") myOpen(); if (route().name === "managers") mgrOpen(); renderAll(); } });
-
-/* ------------------------------------------------------- unsaved typing
-   Typed and not saved (ui/unsaved.js asks before every way out while it is): the month's inputs with a figure changed
-   from what was loaded (inputs.js inputsDirty), the Correct ticket sheet with a field changed (month.js tkSheet), or a
-   manager's card being edited (managers.js mgrDirty), or a rule being typed (rules.js rulesDirty). */
-const typingDirty = () => !S.locked && (inputsDirty() || payDirty() || mgrDirty() || rulesDirty() || (!!tkSheet && tkSheet.dirty()));
-// Leave was said: the typing is dropped (the form is built again from the month on file; the sheet closes).
-function dropTyping() {
-  if (inputsDirty()) { S.form = null; renderAll(); }
-  if (payDirty()) { S.pay = null; renderAll(); }            // incentive.js: counts and "Paid" typed and not saved
-  if (mgrDirty()) { S.mgr.form = null; renderAll(); }       // managers.js: the card being edited
-  if (rulesDirty()) { S.ruleForm = null; renderAll(); }     // rules.js: the rule being typed
-  if (tkSheet && tkSheet.dirty()) tkSheet.drop();
-}
-// A way out inside the tool (a tab, a month switch): straight on with nothing typed, else after the unsaved question,
-// with the typing dropped on Leave.
-function leaveThen(go) {
-  if (!typingDirty()) { go(); return; }
-  kitUnsavedAsk(LANG).then((ok) => { if (ok) { dropTyping(); go(); } });
-}
-function tabGo(e) {
-  if (!typingDirty() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
-  const href = e.currentTarget.getAttribute("href");
-  leaveThen(() => { location.hash = href; });
-}
-
-/* -------------------------------------------------------------- the month
-   One document per month (perf_month). A newer request wins: an answer for a month
-   that is no longer on screen is dropped. */
-let monthSeq = 0;
-async function loadMonth() {
-  const seq = ++monthSeq, m = S.month;
-  S.busy = true; S.err = null;
-  renderAll();
-  try {
-    const d = await api("month", { month: m });
-    if (seq !== monthSeq || S.locked) return;
-    S.doc = d;
-  } catch (e) {
-    if (seq !== monthSeq || S.locked) return;
-    S.err = e.message; S.doc = null;
-  }
-  S.busy = false;
-  renderAll();
-}
-function setMonth(m) {
-  if (!m || m === S.month || S.locked) return;
-  if (S.span && (m < S.span.first || m > S.span.last)) return;
-  if (typingDirty()) { leaveThen(() => setMonth(m)); const s = $("#month-select"); if (s) s.value = S.month; return; }
-  S.month = m; S.doc = null;
-  sstore(MONTH_KEY, m);
-  loadMonth();
-}
-// After a save or a correction the server answers with the month recomputed. The year and the brands were
-// computed from the same tickets and plans, so they are asked for again when next shown.
-function takeDoc(d) { monthSeq++; S.doc = d; S.busy = false; S.err = null; S.yearDoc = null; S.brandDoc = null; }
-
-/* ------------------------------------------------- one document per screen
-   need(slot, action, params, key) → { key, doc, err }. The Year, Brands and Inputs screens each hold one document;
-   when the key on screen changes, the document is asked for again and an answer for an old key is dropped. */
-function need(slot, action, params, key) {
-  const cur = S[slot];
-  if (cur && cur.key === key) return cur;
-  const st = S[slot] = { key, doc: null, err: null };
-  api(action, params).then((d) => { if (S[slot] === st && !S.locked) { st.doc = d; renderAll(); } },
-    (e) => { if (S[slot] === st && !S.locked) { st.err = e.message; renderAll(); } });
-  return st;
-}
-// What such a screen shows while its document is loading or could not be loaded. → true when it should stop there.
-function pending(sec, st, loadingText) {
-  if (st.err) {
-    sec.append(el("p", { class: "notice", role: "alert", id: "doc-err" }, st.err + " ",
-      el("button", { type: "button", class: "btn", onclick: () => { for (const k of ["yearDoc", "brandDoc", "inDoc", "rulesDoc"]) if (S[k] === st) S[k] = null; renderAll(); }, text: tr("Try again") })));
-    return true;
-  }
-  if (!st.doc) { sec.append(el("p", { class: "small", role: "status", id: "doc-loading", text: tr(loadingText) })); return true; }
-  return false;
-}
-// Inputs run one month ahead of the sales: the month after the last one with tickets, or next calendar month if later.
-function inputsLast() {
-  const t = tashkentDay(new Date().toISOString());
-  const nextCal = addMonths(t.y + "-" + String(t.m).padStart(2, "0"), 1), afterSales = addMonths(S.span.last, 1);
-  return nextCal > afterSales ? nextCal : afterSales;
-}
-function setInMonth(m) {
-  if (!S.span || S.locked || m === S.inMonth || m < S.span.first || m > inputsLast()) return;
-  // with a figure typed the list shows the month on screen until the question is answered
-  if (typingDirty()) { leaveThen(() => setInMonth(m)); const s = $("#in-month-select"); if (s) s.value = S.inMonth; return; }
-  S.inMonth = m; S.form = null; renderAll();
-}
-function inMonthPicker() {
-  if (!S.span || !S.inMonth) return null;
-  const months = [], last = inputsLast();
-  for (let m = last; m >= S.span.first; m = addMonths(m, -1)) months.push(m);
-  const sel = el("select", { id: "in-month-select", "aria-label": tr("Month"), onchange: () => setInMonth(sel.value) },
-    months.map((m) => el("option", { value: m, selected: m === S.inMonth ? true : null, text: monthName(m) })));
-  return el("div", { class: "month-picker" },
-    el("button", { type: "button", class: "btn", id: "in-month-prev", "aria-label": tr("Previous month"), disabled: S.inMonth <= S.span.first ? true : null, onclick: () => setInMonth(addMonths(S.inMonth, -1)), text: "‹" }),
-    sel,
-    el("button", { type: "button", class: "btn", id: "in-month-next", "aria-label": tr("Next month"), disabled: S.inMonth >= last ? true : null, onclick: () => setInMonth(addMonths(S.inMonth, 1)), text: "›" }));
-}
-
 /* ------------------------------------------------------------------ header */
 // The currency switch: the tool's own switch in the kit's bar (from 600 px) and in its menu (on a phone). kitHeader
 // asks for it twice, so each call builds new nodes, with no id.
 function curSwitch() {
-  if (!S.token) return null;
+  if (!S.token || !S.ready) return null;
   return el("span", { class: "kit-lang kit-cur", role: "group", "aria-label": tr("Currency") }, [["uzs", "UZS"], ["usd", "USD"]].map(([c, label]) =>
     el("button", { type: "button", class: "kit-hbtn", "data-cur": c, "aria-pressed": CUR === c ? "true" : "false", onclick: () => { if (CUR !== c) setCur(c); }, text: label })));
-}
-function monthPicker() {
-  if (!S.span || !S.month) return null;
-  const months = [];
-  for (let m = S.span.last; m >= S.span.first; m = addMonths(m, -1)) months.push(m);
-  const sel = el("select", { id: "month-select", "aria-label": tr("Month"), onchange: () => setMonth(sel.value) },
-    months.map((m) => el("option", { value: m, selected: m === S.month ? true : null, text: monthName(m, route().name === "brands") })));   // beside the Month/Year switch there is room for the short name only; the screen's title has it in full
-  return el("div", { class: "month-picker" },
-    el("button", { type: "button", class: "btn", id: "month-prev", "aria-label": tr("Previous month"), disabled: S.month <= S.span.first ? true : null,
-      onclick: () => setMonth(addMonths(S.month, -1)), text: "‹" }),
-    sel,
-    el("button", { type: "button", class: "btn", id: "month-next", "aria-label": tr("Next month"), disabled: S.month >= S.span.last ? true : null,
-      onclick: () => setMonth(addMonths(S.month, 1)), text: "›" }));
 }
 // The kit's top bar and menu (ui/shell.js kitHeader), with the currency switch as the tool's own switch; the tabs sit
 // under it, and the menu repeats them as this tool's sections. The tab row wraps. On a phone the period picker
@@ -534,9 +400,9 @@ PHONE_MQ.addEventListener("change", () => { if (!S.locked) renderAll(); });
 // The drawing width of a chart: a phone's own width, so labels keep their size instead of shrinking with the picture.
 const chartW = (wide) => (isPhone() ? 340 : wide);
 function renderHeader() {
-  const r = route().name, phone = isPhone();
+  const r = S.screen, phone = isPhone();
   const tabs = [["month", "Month"], ["year", "Year"], ["brands", "Brands"], ["incentive", "Incentive"], ["inputs", "Inputs"], ["managers", "Managers"], ["my", "My performance"]]
-    .filter(([name]) => routeOpen(name))
+    .filter(([name]) => S.ready && routeOpen(name))
     .map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name || (name === "inputs" && r === "rules") }));
   // each screen shows the picker for the period it is about
   // ("My performance" has its own month list on the screen: only the months that person has a target for)
@@ -548,41 +414,44 @@ function renderHeader() {
   const top = el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
       switches: () => [r === "inputs" || r === "my" || r === "managers" || r === "rules" ? null : curSwitch()].filter(Boolean),   // the inputs are always in so'm; "My performance" shows both; a manager's card has its own currency; the rules show no money
-      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
-    nav);
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => saveEnds().then((ok) => { if (ok) dropTyping(); return ok; }) }),
+    tabs.length ? nav : null);
   const bar = phone && period.some(Boolean) ? el("div", { class: "period-bar", id: "period-bar" }, period) : null;
   return [top, bar].filter(Boolean);
 }
-// What every screen shows while the month is loading or could not be loaded. → true when the screen should stop there.
-function monthPending(sec) {
-  if (S.err) {
-    sec.append(el("p", { class: "notice", role: "alert", id: "month-err" }, S.err + " ",
-      el("button", { type: "button", class: "btn", onclick: loadMonth, text: tr("Try again") })));
-    return true;
-  }
-  if (!S.doc) { sec.append(el("p", { class: "small", role: "status", id: "month-loading", text: tr("Loading the month…") })); return true; }
-  return false;
+// The page could not open: the person stays signed in, with the reason and Try again.
+function renderStart(main) {
+  if (S.startErr) main.append(el("section", { class: "screen", id: "screen-start" }, el("h1", { class: "title", text: toolName(true) }),
+    el("p", { class: "notice", role: "alert", id: "start-err" }, tr(S.startErr) + " ", el("button", { type: "button", class: "btn", id: "start-again", onclick: start, text: tr("Try again") }))));
 }
 
 /* -------------------------------------------------------------------- gate */
-async function afterUnlock() {
-  S.span = null; S.my = null;
-  // "My performance" alone: nothing of the other screens is asked for (the service would refuse it)
-  if (!S.tabs.view) { myOpen(); renderAll(); return; }
-  if (route().name === "my") myOpen();
-  const sp = await api("span");
-  const ym = (d) => String(d || "").slice(0, 7);
-  S.span = sp && sp.first ? { first: ym(sp.first), last: ym(sp.last) } : null;
-  const saved = sstore(MONTH_KEY);
-  S.month = S.span ? (saved && saved >= S.span.first && saved <= S.span.last ? saved : S.span.last) : null;
-  if (S.span) {
-    const y0 = Number(S.span.first.slice(0, 4)), y1 = Number(S.span.last.slice(0, 4)), sy = Number(sstore(YEAR_KEY));
-    S.year = sy >= y0 && sy <= y1 ? sy : y1;
-    S.brandMode = sstore(BRAND_MODE_KEY) === "year" ? "year" : "month";
-    S.inMonth = inputsLast();
+// Who is signed in and what they may see, the months there are, and then the screen the address names. Without an answer
+// nothing is thrown away: the reason and Try again (renderStart). A session that has ended, or no right left: the sign-in.
+async function start() {
+  S.startErr = null; S.ready = false;
+  try {
+    const p = await api("ping");
+    S.name = p.name; takeRights(p); activeNow();
+    S.span = null; S.my = null;
+    // "My performance" alone: nothing of the other screens is asked for (the service would refuse it)
+    if (S.tabs.view) {
+      S.span = spanOf(await api("span"));
+      const saved = sstore(MONTH_KEY), y = Number(sstore(YEAR_KEY));
+      S.month = S.span ? (monthIn(saved, S.span.first, lastMonth()) ? saved : S.span.last) : null;
+      S.year = !S.span ? null : y >= firstYear() && y <= lastYear() ? y : Number(S.span.last.slice(0, 4));
+      S.brandMode = sstore(BRAND_MODE_KEY) === "year" ? "year" : "month";
+    }
+  } catch (e) {
+    if (S.locked) return;                          // the session has ended: api() has handed over
+    if (e.status === 403) { lockDown(); return; }
+    S.startErr = e.raw || e.message;
+    renderAll();
+    return;
   }
-  S.yearDoc = null; S.brandDoc = null; S.inDoc = null; S.rulesDoc = null; S.ruleForm = null;
-  if (S.month) loadMonth(); else renderAll();
+  if (S.locked) return;
+  S.ready = true;
+  arrive();
 }
 function renderGate() {
   if (!S.locked) return;
@@ -594,11 +463,13 @@ function lockDown() {
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true; S.canEdit = false; S.tabs = { view: false, my: false, managers: false };
-  monthSeq++; mySeq++; S.my = null; mgrSeq++; S.mgr = null;
-  S.doc = null; S.span = null; S.form = null; S.pay = null; S.busy = false; S.err = null;
-  S.yearDoc = null; S.brandDoc = null; S.inDoc = null; S.rulesDoc = null; S.ruleForm = null;
+  mySeq++; S.my = null; mgrSeq++; S.mgr = null;
+  S.ready = false; S.startErr = null;
+  S.span = null; S.form = null; S.pay = null; S.ruleForm = null; S.inMonth = null;
+  S.monthDoc = null; S.yearDoc = null; S.brandDoc = null; S.inDoc = null; S.rulesDoc = null;
+  saveNow = null; wayOut++;
   kitMenuClose();
-  document.querySelectorAll(".modal-wrap, .chart-tip").forEach((n) => n.remove());
+  document.querySelectorAll(".modal-wrap, .chart-tip, #toast-stay").forEach((n) => n.remove());
   $("#app").innerHTML = "";
   renderGate();
 }
@@ -628,21 +499,6 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
 
 /* -------------------------------------------------------------------- init */
-function renderAll() {
-  const app = $("#app");
-  document.documentElement.lang = LANG;
-  document.title = "Delardi " + toolName(true);
-  if (S.locked) return;                            // nothing behind the gate
-  const r = route();
-  document.querySelectorAll(".chart-tip").forEach((n) => n.remove());
-  app.innerHTML = "";
-  if (!kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }   // an open kit dialog keeps the page inert
-  const main = el("main", { id: "main" });
-  app.append(...renderHeader(), main);
-  ROUTES[r.name](main);
-  const sec = main.querySelector(".screen"), mark = sec && seasonMark(r.name);
-  if (mark) { sec.classList.add("in-season"); sec.prepend(mark); }
-}
 function restoreSession() {
   kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow });          // the home page's sign-in, taken as this tool's own (ui/hub.js)
   try {
@@ -655,21 +511,11 @@ function restoreSession() {
   } catch (e) { return false; }
 }
 
-(async function boot() {
+(function boot() {
   document.documentElement.lang = LANG;
   kitUnsaved(typingDirty);
   kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
-  if (restoreSession()) {
-    try {
-      const p = await api("ping");
-      S.name = p.name; takeRights(p); S.locked = false; activeNow();
-      await afterUnlock();
-    } catch (e) {
-      S.locked = true;
-      if (e.status !== 401) { S.token = null; sstore(SESSION_KEY, null); }
-    }
-  }
-  if (S.locked) $("#app").innerHTML = "";
-  renderAll();
+  if (restoreSession()) { S.locked = false; start(); return; }
+  document.title = "Delardi " + toolName(true);
   renderGate();
 })();

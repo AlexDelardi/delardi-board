@@ -1,6 +1,6 @@
 // The checks of the Managers tab: the managers' cards. Run through qa/test.js: node qa/test.js managers
 "use strict";
-const { path, mock, SHOTS, check, setup, gates, handedOver, loaded, noHScroll, callsOf, openMenu, closeMenu, chooseLang, confirmInfo, confirmOk, confirmCancel, shot, myLoaded, tabsOf, myText } = require("./lib");
+const { path, mock, SHOTS, check, setup, gates, handedOver, loaded, noHScroll, callsOf, addrOf, openMenu, closeMenu, chooseLang, confirmInfo, confirmOk, confirmCancel, shot, myLoaded, tabsOf, myText } = require("./lib");
 
 module.exports = async (run, browser) => {
   // The Managers tab: the managers' scorecards, only for a holder of the managers' right. The mock's cards are in
@@ -104,11 +104,11 @@ module.exports = async (run, browser) => {
     await confirmCancel(page);
     check("unsaved: Stay keeps the form and what was typed", (await page.inputValue("#mgr-l1-max")) === "six" && !!(await page.$("#mgr-form")));
     await page.click("#tab-month"); await leaveQ(); await confirmCancel(page);
-    check("unsaved: another tab asks too; Stay keeps the tab", (await page.evaluate(() => location.hash)) === "#/managers" && !!(await page.$("#mgr-form")));
+    check("unsaved: another tab asks too; Stay keeps the tab", (await addrOf(page)) === "#/managers" && !!(await page.$("#mgr-form")));
     await page.selectOption("#mgr-month-select", "2031-09");
     check("unsaved: another month asks too, and the picker stays on the month", (await leaveQ()) === "Leave without saving?|Leave|Stay" && (await page.inputValue("#mgr-month-select")) === "2031-10");
     await confirmCancel(page);
-    check("unsaved: still on the form, nothing reloaded", !!(await page.$("#mgr-form")) && callsOf("managers").length === 1 && (await page.evaluate(() => location.hash)) === "#/managers");
+    check("unsaved: still on the form, nothing reloaded", !!(await page.$("#mgr-form")) && callsOf("managers").length === 1 && (await addrOf(page)) === "#/managers");
     // put right, a bracket added, a result typed by hand, a first day and a note
     await page.fill("#mgr-l1-max", "5"); await page.fill("#mgr-l0-s1-from", "100"); await page.fill("#mgr-l0-s1-pays", "80"); await page.fill("#mgr-l3-label", "Zz visits"); await page.fill("#mgr-l2-target", "1");
     await page.fill("#mgr-f-paid", "265"); await page.fill("#mgr-f-bonus", "1 200");

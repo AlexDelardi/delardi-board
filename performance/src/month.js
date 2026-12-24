@@ -62,6 +62,7 @@ function renderMonth(main) {
   const sec = el("section", { class: "screen", id: "screen-month" }, el("h1", { class: "title", text: S.month ? monthName(S.month) : tr("Performance") }));
   main.append(sec);
   if (monthPending(sec)) return;
+  sec.append(...freshLine(S.monthDoc).filter(Boolean));
   const d = S.doc, c = d.cur, ly = d.ly, fx = d.fx;
   const money = (v) => fmtMoney(v);
 
@@ -70,8 +71,8 @@ function renderMonth(main) {
     lines.map((t) => (typeof t === "string" ? el("span", { class: "small", text: t }) : t)));
   sec.append(el("div", { class: "hl-row" },
     card("hl-net", "Net sales", money(c.net), [fmtOther(c.net), pl(c.tickets, "ticket")]),
-    d.plan ? card("hl-plan", "Against plan", fmtPct(d.plan.attainment, 0), [tr("plan {v}", { v: money(d.plan.plan) }), tr("gap {v}", { v: signed(num(d.plan.gap)) + " " + curUnit() })])
-      : card("hl-plan", "Against plan", "—", [tr("No plan typed in for this month."), el("a", { class: "small", href: "#/inputs", text: tr("Type it in") })]),
+    d.plan ? card("hl-plan", "Against plan", fmtReached(c.net, d.plan.plan, d.plan.attainment), [tr("plan {v}", { v: money(d.plan.plan) }), tr("gap {v}", { v: signed(num(d.plan.gap)) + " " + curUnit() })])
+      : card("hl-plan", "Against plan", "—", [tr("No plan typed in for this month."), el("a", { class: "small", href: "#/inputs/" + S.month, text: tr("Type it in") })]),
     num(ly.net) ? card("hl-ly", "Against last year", fmtChange(c.net, ly.net), [tr("last year {v}", { v: money(ly.net) }), fmtOther(ly.net)])
       : card("hl-ly", "Against last year", "—", [tr("No sales in the same month last year.")])));
 
@@ -149,7 +150,7 @@ function renderMonth(main) {
           t.marked ? el("span", { class: "small mark-note", title: tr("Corrected by hand"), text: " ✎" }) : null),
         el("td", { title: num(t.days_since) !== null ? tr("{d} days since the last purchase", { d: t.days_since }) : null, text: t.lifecycle ? tr(LIFE_WORD[t.lifecycle]) : "—" }),
         el("td", { class: "r", text: fmtAmt(t.net) }),
-        S.canEdit ? el("td", { class: "r" }, el("button", { type: "button", class: "btn tk-correct", onclick: () => correctTicket(t), text: tr("Correct") })) : null)))))
+        S.canEdit ? el("td", { class: "r" }, el("button", { type: "button", class: "btn tk-correct", id: "tk-correct-" + t.ticket_id, onclick: () => correctTicket(t), text: tr("Correct") })) : null)))))
       : el("p", { class: "small", id: "tickets-none", text: tr("No tickets this month.") }));
 }
 
@@ -244,28 +245,21 @@ function correctTicket(t) {
   const save = el("button", { type: "submit", class: "btn primary", id: "tk-save", text: tr("Save") });
   const month = S.month;
   const field = (id, label, input) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), input);
-  const form = el("form", { id: "tk-form", onsubmit: async (ev) => {
+  const st = { busy: false, saving: false, err: null };                      // saving.js saveRun
+  const boxes = () => { [basis, seller, client, note, save].forEach((n) => { n.disabled = st.busy; }); save.textContent = tr(st.busy ? "Saving…" : "Save");
+    err.textContent = st.err ? tr(st.err) : ""; err.hidden = !st.err; };
+  const form = el("form", { id: "tk-form", onsubmit: (ev) => {
     ev.preventDefault();
-    if (save.disabled) return;
-    save.disabled = true; err.hidden = true;
-    try {
-      const d = await api("mark_ticket", { month, ticket_id: t.ticket_id, mark: { basis: basis.value || null, seller: seller.value || null, client_id: client.value.trim() || null, note: note.value.trim() || null } });
-      if (S.locked || S.month !== month) return;
-      takeDoc(d);
-      m.close();
-      renderAll();
-      toast(tr("Ticket {n} is corrected.", { n: t.ticket_no }));
-    } catch (e) {
-      if (S.locked) return;
-      err.textContent = e.message; err.hidden = false;
-      if (e.raw === NO_EDIT) save.remove(); else save.disabled = false;   // no right any more: nothing left to press
-    }
+    saveRun(st, { action: "mark_ticket", body: { month, ticket_id: t.ticket_id, mark: { basis: basis.value || null, seller: seller.value || null, client_id: client.value.trim() || null, note: note.value.trim() || null } },
+      start: boxes,
+      took: (d) => { takeDoc(month, d); renderAll(); m.close(); toast(tr("Ticket {n} is corrected.", { n: t.ticket_no })); },
+      failed: (e) => { boxes(); if (e.raw === NO_EDIT) save.remove(); else save.focus(); } });          // no right any more: nothing left to press
   } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller", seller),
     field("tk-client", "Client reference (leave empty for the ticket's own)", client), field("tk-note", "Why", note), err);
   const start = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);
   const was = start();
   const m = modal("tk-dialog", tr("Correct ticket {n}", { n: t.ticket_no }), form, [save,
-    el("button", { type: "button", class: "btn", id: "tk-cancel", onclick: () => m.close(), text: tr("Cancel") })], null, () => kitUnsavedAsk(LANG));
+    el("button", { type: "button", class: "btn", id: "tk-cancel", onclick: () => m.close(), text: tr("Cancel") })], null, mayLeave);
   save.setAttribute("form", "tk-form");
-  tkSheet = { dirty: () => m.host.isConnected && start() !== was, drop: () => m.close() };
+  tkSheet = { dirty: () => m.host.isConnected && !st.saving && start() !== was, drop: () => m.close() };
 }

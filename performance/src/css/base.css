@@ -80,8 +80,19 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 .modal-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--mist); }
 /* ---------------------------------------------------------- lock card */
 /* ------------------------------------------------------------------- toast */
+/* the passing one, and the lines that stay until they are closed (saving.js toast and toastStay) */
 .toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
 .toast.show { opacity: 1; }
+#toast-stay { max-height: 50vh; padding: 0 0 0 16px; overflow-y: auto; pointer-events: auto; }
+#toast-stay > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#toast-stay > div + div { border-top: 1px solid var(--mist); }
+#toast-stay p { margin: 10px 0; }
+#toast-stay button { flex: none; width: var(--tap); height: var(--tap); padding: 0; border: 0; background: none; font-size: 22px; line-height: 1; }
+/* a form whose boxes are all off while it is saved: the fieldset adds nothing to the look */
+fieldset.whole { min-width: 0; margin: 0; padding: 0; border: 0; }
+/* holds an iPad's keyboard for the moment of a redraw (redraw.js) */
+.place-hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; }
+.fresh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 12px; }
 @media (max-width: 900px) {
   /* ---------------------------------------------------- narrower: portrait iPad */
   main { padding: 16px 16px 96px; }

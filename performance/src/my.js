@@ -11,7 +11,7 @@
 Object.assign(RU, {
   "View as": "Смотреть как", "Myself": "Я",
   "Preview": "Предпросмотр", "This is what {name} sees.": "Так эту вкладку видит {name}.",
-  "Refresh": "Обновить", "Refreshing…": "Обновляю…", "Loading…": "Загрузка…",
+  "Loading…": "Загрузка…",
   "To go": "Осталось продать", "Target reached": "План выполнен",
   "Sold so far": "Продано", "Personal target": "Личный план", "Done": "Выполнено",
   "{p} of the target done": "Выполнено {p} плана",
@@ -43,7 +43,7 @@ async function myLoad() {
   if (S.locked || !S.tabs.my) return;
   const st = myState(), seq = ++mySeq;
   st.busy = true; st.err = null;
-  if (route().name === "my") renderAll();
+  redrawFor(["my"]);
   try {
     const body = {};
     if (st.month) body.month = st.month;
@@ -55,15 +55,15 @@ async function myLoad() {
     if (seq !== mySeq || S.locked) return;
     // the person chosen under "View as" is no longer on the list, or the right to preview is gone: back to one's own tab
     if (st.as && (e.status === 403 || e.status === 409)) { st.as = ""; st.doc = null; }
-    st.err = e.message;
+    st.err = e.raw || e.message;
   }
   st.busy = false;
-  if (route().name === "my") renderAll();
+  redrawFor(["my"]);
 }
 // The tab was opened: the figures are asked for again.
 function myOpen() { myLoad(); }
-function mySetMonth(m) { const st = myState(); if (st.busy && st.month === m) return; st.month = m; myLoad(); }
-function mySetAs(id) { const st = myState(); st.as = id || ""; st.month = null; st.doc = null; myLoad(); }
+function mySetMonth(m) { const st = myState(); if (st.busy && st.month === m) return; st.month = m; addressPut(true); myLoad(); }
+function mySetAs(id) { const st = myState(); st.as = id || ""; st.month = null; st.doc = null; addressPut(); myLoad(); }
 
 const myMoney = (n) => fmtUZS(n) + " " + tr("so'm");
 const myUsd = (n) => "$" + fmtUZS(n);
@@ -88,7 +88,7 @@ function renderMy(main) {
   }
 
   if (st.err) {
-    sec.append(el("p", { class: "notice", role: "alert", id: "my-err" }, st.err + " ",
+    sec.append(el("p", { class: "notice", role: "alert", id: "my-err" }, tr(st.err) + " ",
       el("button", { type: "button", class: "btn", id: "my-retry", onclick: myLoad, text: tr("Try again") })));
     if (!d) return;
   }
@@ -111,15 +111,15 @@ function renderMy(main) {
   }
 
   // to go, and the bar toward the personal target
-  const att = num(d.attainment) || 0, reached = Number(d.to_go_uzs) <= 0, fill = Math.max(0, Math.min(att, 1)) * 100;
+  const att = num(d.attainment) || 0, done = fmtReached(d.sold_uzs, d.target_uzs, d.attainment), reached = Number(d.to_go_uzs) <= 0, fill = Math.max(0, Math.min(att, 1)) * 100;
   sec.append(el("div", { class: "my-hero" },
     el("span", { class: "lbl", text: tr("To go") }),
     reached ? el("span", { class: "my-big", id: "my-togo", text: tr("Target reached") })
       : el("span", { class: "my-big num", id: "my-togo" }, fmtUZS(d.to_go_uzs), " ", el("span", { class: "my-unit", text: tr("so'm") })),
     reached ? null : el("span", { class: "small num", id: "my-togo-usd", text: myUsd(d.to_go_usd) }),
     el("div", { class: "my-bar", id: "my-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(fill)),
-      "aria-label": tr("{p} of the target done", { p: myPct(att) }) }, el("div", { class: "my-fill", style: "width:" + fill.toFixed(1) + "%" })),
-    el("span", { class: "my-done num", id: "my-done", text: tr("{p} of the target done", { p: myPct(att) }) })));
+      "aria-label": tr("{p} of the target done", { p: done }) }, el("div", { class: "my-fill", style: "width:" + fill.toFixed(1) + "%" })),
+    el("span", { class: "my-done num", id: "my-done", text: tr("{p} of the target done", { p: done }) })));
   const row = (id, label, value, sub) => el("div", { class: "my-row", id }, el("span", { class: "lbl", text: tr(label) }),
     el("span", { class: "my-val" }, el("span", { class: "num", text: value }), sub ? el("span", { class: "small num", text: sub }) : null));
   sec.append(el("div", { class: "my-rows" },
@@ -132,7 +132,7 @@ function renderMy(main) {
     lines.push(el("p", { class: "my-line", id: "my-next", text: num(d.commission.next_at) === null ? tr("You are on the top commission step.")
       : tr("{v} more reaches {p} of your target: the next commission step.", { v: myMoney(d.commission.to_next_uzs), p: myPct(d.commission.next_at) }) }));
   }
-  if (d.store && num(d.store.attainment) !== null) lines.push(el("p", { class: "my-line", id: "my-store", text: tr("Store: {p} of target", { p: myPct(d.store.attainment) }) }));
+  if (d.store && num(d.store.attainment) !== null) lines.push(el("p", { class: "my-line", id: "my-store", text: tr("Store: {p} of target", { p: fmtReached(null, null, d.store.attainment) }) }));
   lines.push(el("p", { class: "my-line", id: "my-days", text: d.month_over ? tr("This month has ended.") : Number(d.days_left) === 0 ? tr("Last day of the month")
     : tr("{days} left in the month", { days: pl(Number(d.days_left), "day") }) }));
   sec.append(el("div", { class: "my-lines" }, lines));

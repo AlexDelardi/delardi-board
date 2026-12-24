@@ -116,7 +116,7 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => /\$17 500/.test(document.querySelector("#hl-net").textContent));
     check("currency: USD pressed", (await pressed()) === "UZS:false|USD:true");
     check("currency: headline in dollars at 12 000, so'm underneath", norm(await page.textContent("#hl-net")) === "Net sales$17 500210 000 000 so'm4 tickets", norm(await page.textContent("#hl-net")));
-    check("currency: plan and gap in dollars", norm(await page.textContent("#hl-plan")) === "Against plan105%plan $16 667gap +833 USD", norm(await page.textContent("#hl-plan")));
+    check("currency: plan and gap in dollars", norm(await page.textContent("#hl-plan")) === "Against plan105.0%plan $16 667gap +833 USD", norm(await page.textContent("#hl-plan")));
     const kpi = await cells(page, "#kpi tbody tr"); const rowOf = (k) => kpi.find((r) => r[0] === k);
     check("currency: money rows are converted, counts and ratios are not", rowOf("Net sales")[1] === "17 500" && rowOf("Average ticket (NSPT)")[1] === "4 375" && rowOf("Large tickets, value")[1] === "10 833"
       && rowOf("Tickets")[1] === "4" && rowOf("Units per ticket (UPT)")[1] === "1.00" && rowOf("Visits")[1] === "16" && rowOf("Net sales")[3] === "+10.5%", JSON.stringify([rowOf("Net sales"), rowOf("Tickets")]));
@@ -130,7 +130,7 @@ module.exports = async (run, browser) => {
     check("currency: the tooltip is in dollars", /Net sales: \$17 500/.test(await page.textContent(".chart-tip")), await page.textContent(".chart-tip"));
     await page.mouse.move(5, 5);
     await page.click("#tab-incentive"); await page.waitForSelector("#inc-sellers");
-    check("currency: incentive in dollars", (await cells(page, "#inc-sellers tbody tr"))[0].join("|") === "Zz Ann|13 333|12 500|107%|0.70%|93|18|112|117|+5", (await cells(page, "#inc-sellers tbody tr"))[0].join("|"));
+    check("currency: incentive in dollars", (await cells(page, "#inc-sellers tbody tr"))[0].join("|") === "Zz Ann|13 333|12 500|106.6%|0.70%|93|18|112|117|+5", (await cells(page, "#inc-sellers tbody tr"))[0].join("|"));
     check("currency: programme counts stay counts, pay is converted", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|") === "Watch focus|1||3|53|53", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|"));
     await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
     check("currency: inputs stay in so'm, say so, and carry no currency switch", /Inputs are always typed in so'm/.test(await page.textContent("#screen-inputs")) && !(await page.$(".kit-cur")));

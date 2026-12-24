@@ -331,6 +331,14 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 .modal-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--mist); }
 .toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
 .toast.show { opacity: 1; }
+#toast-stay { max-height: 50vh; padding: 0 0 0 16px; overflow-y: auto; pointer-events: auto; }
+#toast-stay > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#toast-stay > div + div { border-top: 1px solid var(--mist); }
+#toast-stay p { margin: 10px 0; }
+#toast-stay button { flex: none; width: var(--tap); height: var(--tap); padding: 0; border: 0; background: none; font-size: 22px; line-height: 1; }
+fieldset.whole { min-width: 0; margin: 0; padding: 0; border: 0; }
+.place-hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; }
+.fresh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 12px; }
 @media (max-width: 900px) {
   main { padding: 16px 16px 96px; }
 }
@@ -674,6 +682,7 @@ const USD_RATE = 12000;
 const MONTH_KEY = "perf_month";
 const YEAR_KEY = "perf_year";
 const BRAND_MODE_KEY = "perf_brand_mode";
+const IN_MONTH_KEY = "perf_in_month";
 const IDLE_MIN = 15;
 
 const RU = {
@@ -694,6 +703,10 @@ const RU = {
   "Previous month": "Предыдущий месяц", "Next month": "Следующий месяц", "Previous year": "Предыдущий год", "Next year": "Следующий год",
   "Loading the month…": "Загружаю месяц…",
   "Try again": "Повторить",
+  "There are no sales on file yet.": "Продаж в базе пока нет.",
+  "Figures at {t}": "Данные на {t}", "Refresh": "Обновить", "Refreshing…": "Обновляю…",
+  "The figures below are from {t}.": "Цифры ниже — на {t}.",
+  "Still saving…": "Ещё сохраняю…",
 };
 const PL = {
   ticket: { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] },
@@ -748,16 +761,20 @@ const S = {
   my: null,
   mgr: null,
   locked: true,
+  ready: false,
+  startErr: null,
+  screen: "month",
   span: null,
   month: null,
-  doc: null, busy: false, err: null,
+  monthDoc: null, yearDoc: null, brandDoc: null, inDoc: null, rulesDoc: null,
+  get doc() { return this.monthDoc ? this.monthDoc.doc : null; },
+  get busy() { return !!this.monthDoc && this.monthDoc.busy; },
   form: null,
   pay: null,
   year: null,
   brandMode: "month",
   inMonth: null,
-  yearDoc: null, brandDoc: null, inDoc: null,
-  rulesDoc: null, ruleForm: null,
+  ruleForm: null,
 };
 
 function $(sel, root) { return (root || document).querySelector(sel); }
@@ -840,14 +857,6 @@ function fmtTime(iso) {
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
-function toast(msg, isErr) {
-  const t = $("#toast");
-  t.textContent = msg;
-  t.classList.toggle("err", !!isErr);
-  t.classList.add("show");
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove("show"), 4200);
-}
 function sstore(key, val) {
   try {
     if (val === undefined) return sessionStorage.getItem(key);
@@ -878,7 +887,7 @@ async function refreshRights() {
     const p = await api("ping");
     if (S.locked) return;
     takeRights(p);
-    renderAll();
+    if (S.ready) { S.screen = route().name; addressPut(); renderAll(); }
   } catch (e) {
     if (e.status === 403 && !S.locked) lockDown();
   }
@@ -894,8 +903,9 @@ async function api(action, body) {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: ctl.signal });
     try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; }
   } catch (e) {
-    const err = new Error(ctl.signal.aborted ? tr("The server did not answer. Try again.") : tr("No connection. Check the Wi-Fi and try again."));
-    err.status = 0;
+    const words = ctl.signal.aborted ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again.";
+    const err = new Error(tr(words));
+    err.status = 0; err.raw = words;
     throw err;
   } finally {
     clearTimeout(timer);
@@ -929,6 +939,12 @@ function fmtPct(v, digits) {
   const n = num(v);
   return n === null ? "—" : (n * 100).toFixed(digits === undefined ? 1 : digits).replace(".", LANG === "ru" ? "," : ".") + "%";
 }
+function fmtReached(net, plan, share) {
+  const n = num(net), p = num(plan), v = n !== null && p > 0 ? n / p : num(share);
+  if (v === null) return "—";
+  const cut = Math.floor(v * 1000 + 1e-6) / 10;
+  return (cut < 0 ? "−" : "") + Math.abs(cut).toFixed(1).replace(".", LANG === "ru" ? "," : ".") + "%";
+}
 function fmtNum(v, digits) {
   const n = num(v);
   if (n === null) return "—";
@@ -946,11 +962,6 @@ function fmtChange(cur, ref) {
 }
 const signedRaw = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + fmtUZS(Math.abs(n));
 const signed = (n) => signedRaw(inCur(n));
-
-function apiLimit() {
-  const ms = Number(window.__API_TIMEOUT_MS);
-  return ms > 0 && ms < 20000 ? ms : 20000;
-}
 
 function modal(id, title, body, foot, cls, ask) {
   const old = document.getElementById(id);
@@ -984,125 +995,10 @@ function modal(id, title, body, foot, cls, ask) {
   return { host, close, leave };
 }
 
-const ROUTES = {
-  my: (main) => renderMy(main),
-  month: (main) => renderMonth(main),
-  incentive: (main) => renderIncentive(main),
-  inputs: (main) => renderInputs(main),
-  year: (main) => renderYear(main),
-  brands: (main) => renderBrands(main),
-  managers: (main) => renderManagers(main),
-  rules: (main) => renderRules(main),
-};
-const routeOpen = (name) => (name === "my" ? S.tabs.my : name === "managers" ? S.tabs.managers : S.tabs.view);
-function route() {
-  const m = /^#\/([a-z]+)/.exec(location.hash || "");
-  const name = m && ROUTES[m[1]] && routeOpen(m[1]) ? m[1] : S.tabs.view ? "month" : "my";
-  return { name };
-}
-window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; S.pay = null; S.ruleForm = null; if (S.mgr) S.mgr.form = null; if (route().name === "my") myOpen(); if (route().name === "managers") mgrOpen(); renderAll(); } });
-
-const typingDirty = () => !S.locked && (inputsDirty() || payDirty() || mgrDirty() || rulesDirty() || (!!tkSheet && tkSheet.dirty()));
-function dropTyping() {
-  if (inputsDirty()) { S.form = null; renderAll(); }
-  if (payDirty()) { S.pay = null; renderAll(); }
-  if (mgrDirty()) { S.mgr.form = null; renderAll(); }
-  if (rulesDirty()) { S.ruleForm = null; renderAll(); }
-  if (tkSheet && tkSheet.dirty()) tkSheet.drop();
-}
-function leaveThen(go) {
-  if (!typingDirty()) { go(); return; }
-  kitUnsavedAsk(LANG).then((ok) => { if (ok) { dropTyping(); go(); } });
-}
-function tabGo(e) {
-  if (!typingDirty() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
-  const href = e.currentTarget.getAttribute("href");
-  leaveThen(() => { location.hash = href; });
-}
-
-let monthSeq = 0;
-async function loadMonth() {
-  const seq = ++monthSeq, m = S.month;
-  S.busy = true; S.err = null;
-  renderAll();
-  try {
-    const d = await api("month", { month: m });
-    if (seq !== monthSeq || S.locked) return;
-    S.doc = d;
-  } catch (e) {
-    if (seq !== monthSeq || S.locked) return;
-    S.err = e.message; S.doc = null;
-  }
-  S.busy = false;
-  renderAll();
-}
-function setMonth(m) {
-  if (!m || m === S.month || S.locked) return;
-  if (S.span && (m < S.span.first || m > S.span.last)) return;
-  if (typingDirty()) { leaveThen(() => setMonth(m)); const s = $("#month-select"); if (s) s.value = S.month; return; }
-  S.month = m; S.doc = null;
-  sstore(MONTH_KEY, m);
-  loadMonth();
-}
-function takeDoc(d) { monthSeq++; S.doc = d; S.busy = false; S.err = null; S.yearDoc = null; S.brandDoc = null; }
-
-function need(slot, action, params, key) {
-  const cur = S[slot];
-  if (cur && cur.key === key) return cur;
-  const st = S[slot] = { key, doc: null, err: null };
-  api(action, params).then((d) => { if (S[slot] === st && !S.locked) { st.doc = d; renderAll(); } },
-    (e) => { if (S[slot] === st && !S.locked) { st.err = e.message; renderAll(); } });
-  return st;
-}
-function pending(sec, st, loadingText) {
-  if (st.err) {
-    sec.append(el("p", { class: "notice", role: "alert", id: "doc-err" }, st.err + " ",
-      el("button", { type: "button", class: "btn", onclick: () => { for (const k of ["yearDoc", "brandDoc", "inDoc", "rulesDoc"]) if (S[k] === st) S[k] = null; renderAll(); }, text: tr("Try again") })));
-    return true;
-  }
-  if (!st.doc) { sec.append(el("p", { class: "small", role: "status", id: "doc-loading", text: tr(loadingText) })); return true; }
-  return false;
-}
-function inputsLast() {
-  const t = tashkentDay(new Date().toISOString());
-  const nextCal = addMonths(t.y + "-" + String(t.m).padStart(2, "0"), 1), afterSales = addMonths(S.span.last, 1);
-  return nextCal > afterSales ? nextCal : afterSales;
-}
-function setInMonth(m) {
-  if (!S.span || S.locked || m === S.inMonth || m < S.span.first || m > inputsLast()) return;
-  if (typingDirty()) { leaveThen(() => setInMonth(m)); const s = $("#in-month-select"); if (s) s.value = S.inMonth; return; }
-  S.inMonth = m; S.form = null; renderAll();
-}
-function inMonthPicker() {
-  if (!S.span || !S.inMonth) return null;
-  const months = [], last = inputsLast();
-  for (let m = last; m >= S.span.first; m = addMonths(m, -1)) months.push(m);
-  const sel = el("select", { id: "in-month-select", "aria-label": tr("Month"), onchange: () => setInMonth(sel.value) },
-    months.map((m) => el("option", { value: m, selected: m === S.inMonth ? true : null, text: monthName(m) })));
-  return el("div", { class: "month-picker" },
-    el("button", { type: "button", class: "btn", id: "in-month-prev", "aria-label": tr("Previous month"), disabled: S.inMonth <= S.span.first ? true : null, onclick: () => setInMonth(addMonths(S.inMonth, -1)), text: "‹" }),
-    sel,
-    el("button", { type: "button", class: "btn", id: "in-month-next", "aria-label": tr("Next month"), disabled: S.inMonth >= last ? true : null, onclick: () => setInMonth(addMonths(S.inMonth, 1)), text: "›" }));
-}
-
 function curSwitch() {
-  if (!S.token) return null;
+  if (!S.token || !S.ready) return null;
   return el("span", { class: "kit-lang kit-cur", role: "group", "aria-label": tr("Currency") }, [["uzs", "UZS"], ["usd", "USD"]].map(([c, label]) =>
     el("button", { type: "button", class: "kit-hbtn", "data-cur": c, "aria-pressed": CUR === c ? "true" : "false", onclick: () => { if (CUR !== c) setCur(c); }, text: label })));
-}
-function monthPicker() {
-  if (!S.span || !S.month) return null;
-  const months = [];
-  for (let m = S.span.last; m >= S.span.first; m = addMonths(m, -1)) months.push(m);
-  const sel = el("select", { id: "month-select", "aria-label": tr("Month"), onchange: () => setMonth(sel.value) },
-    months.map((m) => el("option", { value: m, selected: m === S.month ? true : null, text: monthName(m, route().name === "brands") })));
-  return el("div", { class: "month-picker" },
-    el("button", { type: "button", class: "btn", id: "month-prev", "aria-label": tr("Previous month"), disabled: S.month <= S.span.first ? true : null,
-      onclick: () => setMonth(addMonths(S.month, -1)), text: "‹" }),
-    sel,
-    el("button", { type: "button", class: "btn", id: "month-next", "aria-label": tr("Next month"), disabled: S.month >= S.span.last ? true : null,
-      onclick: () => setMonth(addMonths(S.month, 1)), text: "›" }));
 }
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
 const isPhone = () => PHONE_MQ.matches;
@@ -1111,9 +1007,9 @@ const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 PHONE_MQ.addEventListener("change", () => { if (!S.locked) renderAll(); });
 const chartW = (wide) => (isPhone() ? 340 : wide);
 function renderHeader() {
-  const r = route().name, phone = isPhone();
+  const r = S.screen, phone = isPhone();
   const tabs = [["month", "Month"], ["year", "Year"], ["brands", "Brands"], ["incentive", "Incentive"], ["inputs", "Inputs"], ["managers", "Managers"], ["my", "My performance"]]
-    .filter(([name]) => routeOpen(name))
+    .filter(([name]) => S.ready && routeOpen(name))
     .map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name || (name === "inputs" && r === "rules") }));
   const period = r === "my" || r === "rules" ? [] : r === "managers" ? [mgrMonthPicker()] : [r === "brands" && S.token && S.span ? brandModeSwitch() : null,
     r === "year" || (r === "brands" && S.brandMode === "year") ? yearPicker() : r === "inputs" ? inMonthPicker() : monthPicker()];
@@ -1123,38 +1019,39 @@ function renderHeader() {
   const top = el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
       switches: () => [r === "inputs" || r === "my" || r === "managers" || r === "rules" ? null : curSwitch()].filter(Boolean),
-      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
-    nav);
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => saveEnds().then((ok) => { if (ok) dropTyping(); return ok; }) }),
+    tabs.length ? nav : null);
   const bar = phone && period.some(Boolean) ? el("div", { class: "period-bar", id: "period-bar" }, period) : null;
   return [top, bar].filter(Boolean);
 }
-function monthPending(sec) {
-  if (S.err) {
-    sec.append(el("p", { class: "notice", role: "alert", id: "month-err" }, S.err + " ",
-      el("button", { type: "button", class: "btn", onclick: loadMonth, text: tr("Try again") })));
-    return true;
-  }
-  if (!S.doc) { sec.append(el("p", { class: "small", role: "status", id: "month-loading", text: tr("Loading the month…") })); return true; }
-  return false;
+function renderStart(main) {
+  if (S.startErr) main.append(el("section", { class: "screen", id: "screen-start" }, el("h1", { class: "title", text: toolName(true) }),
+    el("p", { class: "notice", role: "alert", id: "start-err" }, tr(S.startErr) + " ", el("button", { type: "button", class: "btn", id: "start-again", onclick: start, text: tr("Try again") }))));
 }
 
-async function afterUnlock() {
-  S.span = null; S.my = null;
-  if (!S.tabs.view) { myOpen(); renderAll(); return; }
-  if (route().name === "my") myOpen();
-  const sp = await api("span");
-  const ym = (d) => String(d || "").slice(0, 7);
-  S.span = sp && sp.first ? { first: ym(sp.first), last: ym(sp.last) } : null;
-  const saved = sstore(MONTH_KEY);
-  S.month = S.span ? (saved && saved >= S.span.first && saved <= S.span.last ? saved : S.span.last) : null;
-  if (S.span) {
-    const y0 = Number(S.span.first.slice(0, 4)), y1 = Number(S.span.last.slice(0, 4)), sy = Number(sstore(YEAR_KEY));
-    S.year = sy >= y0 && sy <= y1 ? sy : y1;
-    S.brandMode = sstore(BRAND_MODE_KEY) === "year" ? "year" : "month";
-    S.inMonth = inputsLast();
+async function start() {
+  S.startErr = null; S.ready = false;
+  try {
+    const p = await api("ping");
+    S.name = p.name; takeRights(p); activeNow();
+    S.span = null; S.my = null;
+    if (S.tabs.view) {
+      S.span = spanOf(await api("span"));
+      const saved = sstore(MONTH_KEY), y = Number(sstore(YEAR_KEY));
+      S.month = S.span ? (monthIn(saved, S.span.first, lastMonth()) ? saved : S.span.last) : null;
+      S.year = !S.span ? null : y >= firstYear() && y <= lastYear() ? y : Number(S.span.last.slice(0, 4));
+      S.brandMode = sstore(BRAND_MODE_KEY) === "year" ? "year" : "month";
+    }
+  } catch (e) {
+    if (S.locked) return;
+    if (e.status === 403) { lockDown(); return; }
+    S.startErr = e.raw || e.message;
+    renderAll();
+    return;
   }
-  S.yearDoc = null; S.brandDoc = null; S.inDoc = null; S.rulesDoc = null; S.ruleForm = null;
-  if (S.month) loadMonth(); else renderAll();
+  if (S.locked) return;
+  S.ready = true;
+  arrive();
 }
 function renderGate() {
   if (!S.locked) return;
@@ -1165,11 +1062,13 @@ function lockDown() {
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true; S.canEdit = false; S.tabs = { view: false, my: false, managers: false };
-  monthSeq++; mySeq++; S.my = null; mgrSeq++; S.mgr = null;
-  S.doc = null; S.span = null; S.form = null; S.pay = null; S.busy = false; S.err = null;
-  S.yearDoc = null; S.brandDoc = null; S.inDoc = null; S.rulesDoc = null; S.ruleForm = null;
+  mySeq++; S.my = null; mgrSeq++; S.mgr = null;
+  S.ready = false; S.startErr = null;
+  S.span = null; S.form = null; S.pay = null; S.ruleForm = null; S.inMonth = null;
+  S.monthDoc = null; S.yearDoc = null; S.brandDoc = null; S.inDoc = null; S.rulesDoc = null;
+  saveNow = null; wayOut++;
   kitMenuClose();
-  document.querySelectorAll(".modal-wrap, .chart-tip").forEach((n) => n.remove());
+  document.querySelectorAll(".modal-wrap, .chart-tip, #toast-stay").forEach((n) => n.remove());
   $("#app").innerHTML = "";
   renderGate();
 }
@@ -2825,6 +2724,350 @@ function seasonMarkEl(kind) {
   return box;
 }
 
+const thisMonth = () => { const t = tashkentDay(new Date().toISOString()); return t.y + "-" + String(t.m).padStart(2, "0"); };
+const thisYear = () => Number(thisMonth().slice(0, 4));
+const standing = (x, now) => (x === now ? "running" : x < now ? "over" : "ahead");
+const monthState = (m) => standing(String(m).slice(0, 7), thisMonth());
+const yearState = (y) => standing(Number(y), thisYear());
+const lastMonth = () => (thisMonth() > S.span.last ? thisMonth() : S.span.last);
+const lastYear = () => Number(lastMonth().slice(0, 4));
+const firstYear = () => Number(S.span.first.slice(0, 4));
+const inputsLast = () => addMonths(lastMonth(), 1);
+const monthsDown = (first, last) => { const out = []; for (let m = last; m >= first; m = addMonths(m, -1)) out.push(m); return out; };
+
+const PLACE_KEYS = ["data-part", "data-key", "data-seller", "data-id", "data-row", "data-line", "data-month", "data-brand", "data-cur", "data-mode", "data-person", "data-kind"];
+let drawing = false;
+let drawnScreen = "";
+let placeWanted = null;
+function placeName(n, root) {
+  const parts = [];
+  for (; n && n !== root; n = n.parentElement) {
+    if (n.id) { parts.unshift("#" + CSS.escape(n.id)); break; }
+    const like = [...n.parentElement.children].filter((x) => x.localName === n.localName);
+    const own = n.localName + PLACE_KEYS.filter((k) => n.hasAttribute(k)).map((k) => "[" + k + '="' + CSS.escape(n.getAttribute(k)) + '"]').join("");
+    parts.unshift(like.filter((x) => x.matches(own)).length === 1 ? own : n.localName + ":nth-of-type(" + (like.indexOf(n) + 1) + ")");
+  }
+  return parts.join(" > ");
+}
+function placeTake(app) {
+  const a = document.activeElement, was = placeWanted && placeWanted.screen === S.screen ? placeWanted : null;
+  const p = { screen: S.screen, same: drawnScreen === S.screen, x: window.scrollX, y: was && was.y > window.scrollY ? was.y : window.scrollY, sel: null, from: null, to: null };
+  if (a && a !== app && app.contains(a)) {
+    p.sel = placeName(a, app);
+    try { p.from = a.selectionStart; p.to = a.selectionEnd; } catch (e) { }
+    if (kitUnsavedEditable(a)) { p.hold = el("input", { class: "place-hold", tabindex: "-1", "aria-hidden": "true" }); document.body.appendChild(p.hold); p.hold.focus({ preventScroll: true }); }
+  } else if (was && (!a || a === document.body)) { p.sel = was.sel; p.from = was.from; p.to = was.to; }
+  return p;
+}
+function placeGive(app, p) {
+  let n = null;
+  try { n = p.sel ? app.querySelector(p.sel) : null; } catch (e) { }
+  if (n && n.disabled && n.closest(".month-picker")) n = n.closest(".month-picker").querySelector("select");
+  const there = !!n && !n.matches(":disabled");
+  if (there) {
+    n.focus({ preventScroll: true });
+    if (p.from !== null && p.from !== undefined) { try { n.setSelectionRange(p.from, p.to); } catch (e) { } }
+  }
+  const y = p.same ? p.y : 0;
+  if (window.scrollY !== y || window.scrollX !== p.x) window.scrollTo({ left: p.x, top: y, behavior: "instant" });
+  placeWanted = (p.sel && !there) || window.scrollY < y - 1 ? { screen: p.screen, sel: there ? null : p.sel, from: p.from, to: p.to, y } : null;
+}
+["blur", "focusout", "change"].forEach((ev) => window.addEventListener(ev, (e) => { if (drawing && e.target !== window) e.stopImmediatePropagation(); }, true));
+["pointerdown", "focusin", "wheel", "touchstart"].forEach((ev) => window.addEventListener(ev, () => { if (!drawing) placeWanted = null; }, { capture: true, passive: true }));
+
+function renderAll() {
+  const app = $("#app");
+  document.documentElement.lang = LANG;
+  document.title = "Delardi " + toolName(true);
+  if (S.locked) return;
+  const place = (drawing = true, placeTake(app));
+  try {
+    document.querySelectorAll(".chart-tip").forEach((n) => n.remove());
+    app.innerHTML = "";
+    if (!kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
+    const main = el("main", { id: "main" });
+    app.append(...renderHeader(), main);
+    if (S.ready) ROUTES[S.screen](main); else renderStart(main);
+    const sec = main.querySelector(".screen"), mark = sec && S.ready && seasonMark(S.screen);
+    if (mark) { sec.classList.add("in-season"); sec.prepend(mark); }
+    placeGive(app, place);
+  } finally {
+    if (place.hold) place.hold.remove();
+    drawnScreen = S.screen;
+    drawing = false;
+  }
+}
+function redrawFor(screens) { if (screens.includes(S.screen)) renderAll(); }
+
+const DOC_AGE = 10 * 60000;
+const DOCS = {
+  monthDoc: { action: "month", screens: ["month", "incentive"], ask: (k) => ({ month: k }) },
+  yearDoc: { action: "year", screens: ["year"], ask: (k) => ({ year: Number(k) }) },
+  brandDoc: { action: "brands", screens: ["brands"], ask: (k) => (k[0] === "y" ? { year: Number(k.slice(1)) } : { month: k.slice(1) }) },
+  inDoc: { action: "month", screens: ["inputs"], ask: (k) => ({ month: k }) },
+  rulesDoc: { action: "rules", screens: ["rules"], ask: () => ({}) },
+};
+const slotOf = (screen) => Object.keys(DOCS).find((s) => DOCS[s].screens.includes(screen)) || null;
+async function docLoad(slot) {
+  const st = S[slot], run = st.run = {}, d = DOCS[slot];
+  st.busy = true; st.err = null; st.old = false;
+  try {
+    const doc = await api(d.action, d.ask(st.key));
+    if (S[slot] !== st || st.run !== run || S.locked) return;
+    docPut(slot, doc);
+  } catch (e) {
+    if (S[slot] !== st || st.run !== run || S.locked) return;
+    st.err = e.raw || e.message;
+  }
+  st.busy = false;
+  if (S.screen === "inputs" && !S.inMonth) { inDecide(); renderAll(); return; }
+  redrawFor(d.screens);
+}
+function docPut(slot, doc) {
+  const st = S[slot];
+  if (slot === "monthDoc" && st.doc) payKeep(st.doc, doc);
+  st.doc = doc; st.err = null;
+  st.at = st.old ? 0 : Date.now();
+}
+function need(slot, key) {
+  const cur = S[slot];
+  if (cur && cur.key === key) return cur;
+  S[slot] = { key, doc: null, err: null, at: 0, old: false, busy: true };
+  docLoad(slot);
+  return S[slot];
+}
+function markOld(...slots) { slots.forEach((s) => { if (S[s]) { S[s].old = true; S[s].at = 0; } }); }
+function takeDoc(month, d) {
+  markOld("monthDoc", "yearDoc", "brandDoc", "rulesDoc", "inDoc");
+  for (const slot of ["monthDoc", "inDoc"]) if (S[slot] && S[slot].key === month) { S[slot].run = null; S[slot].busy = false; S[slot].old = false; docPut(slot, d); }
+}
+const docOld = (st) => !!st && !st.busy && (st.old || !!st.err || Date.now() - st.at >= DOC_AGE);
+function freshen(screen) {
+  const slot = slotOf(screen), st = slot && S[slot];
+  if (!docOld(st)) return;
+  if (slot === "inDoc" || !st.doc) S[slot] = null; else docLoad(slot);
+  spanLoad();
+}
+const spanOf = (sp) => (sp && sp.first ? { first: String(sp.first).slice(0, 7), last: String(sp.last).slice(0, 7) } : null);
+async function spanLoad() {
+  try {
+    const was = JSON.stringify(S.span), sp = spanOf(await api("span"));
+    if (S.locked || !sp || JSON.stringify(sp) === was) return;
+    S.span = sp;
+    renderAll();
+  } catch (e) { }
+}
+function refreshNow() {
+  const slot = slotOf(S.screen), st = slot && S[slot];
+  if (!st || st.busy) return;
+  docLoad(slot); spanLoad();
+  renderAll();
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || S.locked || !S.ready || S.screen === "inputs" || !docOld(S[slotOf(S.screen)])) return;
+  freshen(S.screen);
+  renderAll();
+});
+function freshLine(st) {
+  return [el("p", { class: "fresh" }, el("span", { class: "small", id: "figures-at", text: tr("Figures at {t}", { t: fmtTime(new Date(st.at || Date.now()).toISOString()) }) }), " ",
+    el("button", { type: "button", class: "btn", id: "refresh", disabled: st.busy ? true : null, onclick: refreshNow, text: tr(st.busy ? "Refreshing…" : "Refresh") })),
+  st.err ? el("p", { class: "notice", role: "alert", id: "figures-err" }, tr(st.err) + " " + tr("The figures below are from {t}.", { t: fmtTime(new Date(st.at).toISOString()) })) : null];
+}
+function pending(sec, st, loadingText, ids) {
+  if (st.doc) return false;
+  const id = ids || "doc";
+  if (st.err) {
+    const slot = Object.keys(DOCS).find((k) => S[k] === st);
+    sec.append(el("p", { class: "notice", role: "alert", id: id + "-err" }, tr(st.err) + " ",
+      el("button", { type: "button", class: "btn", onclick: () => { if (slot && S[slot] === st) S[slot] = null; if (S.screen === "inputs") inDecide(); renderAll(); }, text: tr("Try again") })));
+  } else sec.append(el("p", { class: "small", role: "status", id: id + "-loading", text: tr(loadingText) }));
+  return true;
+}
+function monthPending(sec) {
+  if (S.month) return pending(sec, need("monthDoc", S.month), "Loading the month…", "month");
+  sec.append(el("p", { class: "small", id: "no-sales", text: tr("There are no sales on file yet.") }));
+  return true;
+}
+
+let saveNow = null;
+function saveRun(form, o) {
+  if (S.locked || form.busy) return Promise.resolve(false);
+  form.busy = true; form.saving = true; form.err = null;
+  const before = saveNow;
+  const run = (async () => {
+    if (before) await before;
+    let d;
+    try {
+      d = await api(o.action, o.body);
+    } catch (e) {
+      if (S.locked) return false;
+      form.busy = form.saving = false;
+      form.err = e.raw || e.message;
+      if (o.failed) o.failed(e); else renderAll();
+      return false;
+    }
+    if (S.locked) return false;
+    form.busy = form.saving = false;
+    o.took(d);
+    return true;
+  })();
+  saveNow = run;
+  run.finally(() => { if (saveNow === run) saveNow = null; });
+  if (o.start) o.start(); else renderAll();
+  return run;
+}
+function saveEnds() {
+  if (!saveNow) return Promise.resolve(true);
+  toast(tr("Still saving…"));
+  return saveNow.then((ok) => (ok ? saveEnds() : false));
+}
+window.addEventListener("beforeunload", (e) => { if (saveNow && !S.locked && !(typeof kitHubLeaving !== "undefined" && kitHubLeaving)) { e.preventDefault(); e.returnValue = ""; } });
+
+const typingDirty = () => !S.locked && S.ready && (inputsDirty() || payDirty() || mgrDirty() || rulesDirty() || (!!tkSheet && tkSheet.dirty()));
+function dropTyping() {
+  const any = typingDirty();
+  if (inputsDirty()) S.form = null;
+  if (payDirty()) S.pay = null;
+  if (mgrDirty()) S.mgr.form = null;
+  if (rulesDirty()) S.ruleForm = null;
+  if (tkSheet && tkSheet.dirty()) tkSheet.drop();
+  if (any) renderAll();
+}
+async function mayLeave() {
+  if (typingDirty() && !(await kitUnsavedAsk(LANG))) return false;
+  return saveEnds();
+}
+let wayOut = 0;
+function leaveThen(go) {
+  const me = ++wayOut;
+  if (!typingDirty() && !saveNow) { go(); return; }
+  mayLeave().then((ok) => { if (ok && me === wayOut && !S.locked) { dropTyping(); go(); } });
+}
+function tabGo(e) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const href = e.currentTarget.getAttribute("href");
+  if (href === "#/" + S.screen) { e.preventDefault(); return; }
+  if (!typingDirty() && !saveNow) { wayOut++; return; }
+  e.preventDefault();
+  leaveThen(() => { location.hash = href; });
+}
+
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  toastPlace();
+  t.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove("show"), 3000);
+}
+function toastStay(msg) {
+  let host = $("#toast-stay");
+  if (!host) { host = el("div", { id: "toast-stay", class: "toast err show", role: "alert" }); document.body.appendChild(host); }
+  const old = [...host.children].find((n) => n.firstChild.textContent === msg);
+  if (old) old.remove();
+  const line = el("div", {}, el("p", { text: msg }), el("button", { type: "button", "aria-label": tr("Close"), text: "×",
+    onclick: () => { line.remove(); if (!host.children.length) host.remove(); toastPlace(); } }));
+  host.appendChild(line);
+  host.scrollTop = host.scrollHeight;
+  toastPlace();
+}
+function toastPlace() { const host = $("#toast-stay"); $("#toast").style.bottom = host ? Math.round(window.innerHeight - host.getBoundingClientRect().top + 8) + "px" : ""; }
+
+const ROUTES = {
+  my: (main) => renderMy(main),
+  month: (main) => renderMonth(main),
+  incentive: (main) => renderIncentive(main),
+  inputs: (main) => renderInputs(main),
+  year: (main) => renderYear(main),
+  brands: (main) => renderBrands(main),
+  managers: (main) => renderManagers(main),
+  rules: (main) => renderRules(main),
+};
+const routeOpen = (name) => (name === "my" ? S.tabs.my : name === "managers" ? S.tabs.managers : S.tabs.view);
+function route() {
+  const m = /^#\/([a-z]+)(?:\/(\d{4}(?:-(?:0[1-9]|1[0-2]))?)(?![\d-]))?/.exec(location.hash || "");
+  if (m && ROUTES[m[1]] && routeOpen(m[1])) return { name: m[1], period: m[2] || null };
+  return { name: S.tabs.view ? "month" : "my", period: null };
+}
+function addressNow() {
+  const p = S.screen === "month" || S.screen === "incentive" ? S.month : S.screen === "year" ? S.year : S.screen === "brands" ? (S.brandMode === "year" ? S.year : S.month)
+    : S.screen === "inputs" ? S.inMonth : S.screen === "managers" ? mgrState().month : S.screen === "my" ? myState().month : null;
+  return "#/" + S.screen + (p ? "/" + p : "");
+}
+function addressPut(step) {
+  const a = addressNow();
+  if (a === location.hash) return;
+  try { if (step) history.pushState(null, "", a); else history.replaceState(history.state, "", a); } catch (e) { }
+}
+const monthIn = (m, first, last) => !!m && m.length === 7 && m >= first && m <= last;
+function takePeriod(name, p) {
+  if (name === "my") { myState().month = p && p.length === 7 ? p : null; return; }
+  if (name === "managers") { const st = mgrState(), r = mgrRange(); if (monthIn(p, r.first, r.last) && p !== st.month) { st.month = p; st.doc = null; } return; }
+  if (!S.span || !p) return;
+  if (name === "inputs") { if (monthIn(p, S.span.first, inputsLast())) inChoose(p); return; }
+  if ((name === "year" || name === "brands") && p.length === 4 && Number(p) >= firstYear() && Number(p) <= lastYear()) { S.year = Number(p); sstore(YEAR_KEY, p); if (name === "brands") brandModePut("year"); }
+  if (name !== "year" && name !== "rules" && monthIn(p, S.span.first, lastMonth())) { S.month = p; sstore(MONTH_KEY, p); if (name === "brands") brandModePut("month"); }
+}
+function arrive() {
+  const r = route();
+  S.screen = r.name;
+  S.form = null; S.pay = null; S.ruleForm = null; if (S.mgr) S.mgr.form = null;
+  takePeriod(r.name, r.period);
+  if (S.month && !S.monthDoc) need("monthDoc", S.month);
+  if (r.name === "inputs") inDecide();
+  if (r.name === "my") myOpen(); else if (r.name === "managers") mgrOpen(); else freshen(r.name);
+  addressPut();
+  renderAll();
+}
+window.addEventListener("hashchange", () => {
+  if (S.locked || !S.ready) return;
+  if (!typingDirty() && !saveNow) { arrive(); return; }
+  const to = location.hash;
+  try { history.pushState(null, "", addressNow()); } catch (e) { }
+  leaveThen(() => { if (location.hash === to) arrive(); else location.hash = to; });
+});
+
+function periodGo(go) {
+  if (typingDirty() || saveNow) { leaveThen(go); return true; }
+  return false;
+}
+function setMonth(m) {
+  if (S.locked || !S.span || m === S.month || !monthIn(m, S.span.first, lastMonth())) return;
+  if (periodGo(() => setMonth(m))) return;
+  S.month = m; S.pay = null; sstore(MONTH_KEY, m);
+  addressPut(true);
+  renderAll();
+}
+function setYear(y) {
+  if (S.locked || !S.span || y === S.year || y < firstYear() || y > lastYear()) return;
+  S.year = y; sstore(YEAR_KEY, String(y));
+  addressPut(true);
+  renderAll();
+}
+function setInMonth(m) {
+  if (S.locked || !S.span || m === S.inMonth || !monthIn(m, S.span.first, inputsLast())) return;
+  if (periodGo(() => setInMonth(m))) return;
+  inChoose(m); S.form = null;
+  addressPut(true);
+  renderAll();
+}
+function periodPicker(id, o) {
+  const at = o.list.indexOf(o.value), step = (d) => () => o.set(o.list[at + d]);
+  const sel = el("select", { id: id + "-select", "aria-label": tr(o.year ? "Year" : "Month"), onchange: () => { const v = o.year ? Number(sel.value) : sel.value; sel.value = o.value; o.set(v); } },
+    o.list.map((v) => el("option", { value: v, selected: v === o.value ? true : null, text: o.text ? o.text(v) : String(v) })));
+  return el("div", { class: "month-picker" },
+    el("button", { type: "button", class: "btn", id: id + "-prev", "aria-label": tr(o.year ? "Previous year" : "Previous month"), disabled: at < 0 || at >= o.list.length - 1 ? true : null, onclick: step(1), text: "‹" }),
+    sel,
+    el("button", { type: "button", class: "btn", id: id + "-next", "aria-label": tr(o.year ? "Next year" : "Next month"), disabled: at <= 0 ? true : null, onclick: step(-1), text: "›" }));
+}
+const monthPicker = () => (S.span && S.month ? periodPicker("month", { value: S.month, list: monthsDown(S.span.first, lastMonth()), set: setMonth, text: (m) => monthName(m, S.screen === "brands") }) : null);
+const inMonthPicker = () => (S.span && S.inMonth ? periodPicker("in-month", { value: S.inMonth, list: monthsDown(S.span.first, inputsLast()), set: setInMonth, text: (m) => monthName(m) }) : null);
+function yearPicker() {
+  if (!S.span) return null;
+  const ys = []; for (let y = lastYear(); y >= firstYear(); y--) ys.push(y);
+  return periodPicker("year", { year: true, value: S.year, list: ys, set: setYear });
+}
+
 Object.assign(RU, {
   "This year": "Этот год", "Last year": "Прошлый год", "Plan (cumulative)": "План (накопительно)",
 });
@@ -2953,6 +3196,7 @@ function renderMonth(main) {
   const sec = el("section", { class: "screen", id: "screen-month" }, el("h1", { class: "title", text: S.month ? monthName(S.month) : tr("Performance") }));
   main.append(sec);
   if (monthPending(sec)) return;
+  sec.append(...freshLine(S.monthDoc).filter(Boolean));
   const d = S.doc, c = d.cur, ly = d.ly, fx = d.fx;
   const money = (v) => fmtMoney(v);
 
@@ -2960,8 +3204,8 @@ function renderMonth(main) {
     lines.map((t) => (typeof t === "string" ? el("span", { class: "small", text: t }) : t)));
   sec.append(el("div", { class: "hl-row" },
     card("hl-net", "Net sales", money(c.net), [fmtOther(c.net), pl(c.tickets, "ticket")]),
-    d.plan ? card("hl-plan", "Against plan", fmtPct(d.plan.attainment, 0), [tr("plan {v}", { v: money(d.plan.plan) }), tr("gap {v}", { v: signed(num(d.plan.gap)) + " " + curUnit() })])
-      : card("hl-plan", "Against plan", "—", [tr("No plan typed in for this month."), el("a", { class: "small", href: "#/inputs", text: tr("Type it in") })]),
+    d.plan ? card("hl-plan", "Against plan", fmtReached(c.net, d.plan.plan, d.plan.attainment), [tr("plan {v}", { v: money(d.plan.plan) }), tr("gap {v}", { v: signed(num(d.plan.gap)) + " " + curUnit() })])
+      : card("hl-plan", "Against plan", "—", [tr("No plan typed in for this month."), el("a", { class: "small", href: "#/inputs/" + S.month, text: tr("Type it in") })]),
     num(ly.net) ? card("hl-ly", "Against last year", fmtChange(c.net, ly.net), [tr("last year {v}", { v: money(ly.net) }), fmtOther(ly.net)])
       : card("hl-ly", "Against last year", "—", [tr("No sales in the same month last year.")])));
 
@@ -3033,7 +3277,7 @@ function renderMonth(main) {
           t.marked ? el("span", { class: "small mark-note", title: tr("Corrected by hand"), text: " ✎" }) : null),
         el("td", { title: num(t.days_since) !== null ? tr("{d} days since the last purchase", { d: t.days_since }) : null, text: t.lifecycle ? tr(LIFE_WORD[t.lifecycle]) : "—" }),
         el("td", { class: "r", text: fmtAmt(t.net) }),
-        S.canEdit ? el("td", { class: "r" }, el("button", { type: "button", class: "btn tk-correct", onclick: () => correctTicket(t), text: tr("Correct") })) : null)))))
+        S.canEdit ? el("td", { class: "r" }, el("button", { type: "button", class: "btn tk-correct", id: "tk-correct-" + t.ticket_id, onclick: () => correctTicket(t), text: tr("Correct") })) : null)))))
       : el("p", { class: "small", id: "tickets-none", text: tr("No tickets this month.") }));
 }
 
@@ -3115,30 +3359,23 @@ function correctTicket(t) {
   const save = el("button", { type: "submit", class: "btn primary", id: "tk-save", text: tr("Save") });
   const month = S.month;
   const field = (id, label, input) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), input);
-  const form = el("form", { id: "tk-form", onsubmit: async (ev) => {
+  const st = { busy: false, saving: false, err: null };
+  const boxes = () => { [basis, seller, client, note, save].forEach((n) => { n.disabled = st.busy; }); save.textContent = tr(st.busy ? "Saving…" : "Save");
+    err.textContent = st.err ? tr(st.err) : ""; err.hidden = !st.err; };
+  const form = el("form", { id: "tk-form", onsubmit: (ev) => {
     ev.preventDefault();
-    if (save.disabled) return;
-    save.disabled = true; err.hidden = true;
-    try {
-      const d = await api("mark_ticket", { month, ticket_id: t.ticket_id, mark: { basis: basis.value || null, seller: seller.value || null, client_id: client.value.trim() || null, note: note.value.trim() || null } });
-      if (S.locked || S.month !== month) return;
-      takeDoc(d);
-      m.close();
-      renderAll();
-      toast(tr("Ticket {n} is corrected.", { n: t.ticket_no }));
-    } catch (e) {
-      if (S.locked) return;
-      err.textContent = e.message; err.hidden = false;
-      if (e.raw === NO_EDIT) save.remove(); else save.disabled = false;
-    }
+    saveRun(st, { action: "mark_ticket", body: { month, ticket_id: t.ticket_id, mark: { basis: basis.value || null, seller: seller.value || null, client_id: client.value.trim() || null, note: note.value.trim() || null } },
+      start: boxes,
+      took: (d) => { takeDoc(month, d); renderAll(); m.close(); toast(tr("Ticket {n} is corrected.", { n: t.ticket_no })); },
+      failed: (e) => { boxes(); if (e.raw === NO_EDIT) save.remove(); else save.focus(); } });
   } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller", seller),
     field("tk-client", "Client reference (leave empty for the ticket's own)", client), field("tk-note", "Why", note), err);
   const start = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);
   const was = start();
   const m = modal("tk-dialog", tr("Correct ticket {n}", { n: t.ticket_no }), form, [save,
-    el("button", { type: "button", class: "btn", id: "tk-cancel", onclick: () => m.close(), text: tr("Cancel") })], null, () => kitUnsavedAsk(LANG));
+    el("button", { type: "button", class: "btn", id: "tk-cancel", onclick: () => m.close(), text: tr("Cancel") })], null, mayLeave);
   save.setAttribute("form", "tk-form");
-  tkSheet = { dirty: () => m.host.isConnected && start() !== was, drop: () => m.close() };
+  tkSheet = { dirty: () => m.host.isConnected && !st.saving && start() !== was, drop: () => m.close() };
 }
 
 Object.assign(RU, {
@@ -3153,34 +3390,20 @@ Object.assign(RU, {
   "Month by month": "По месяцам", "Bridge from last year": "Разбор отклонения к прошлому году",
   "Large tickets, value": "Крупные чеки, сумма", "Base book": "Базовый поток", "vs last year": "к прошлому году", "Total to date": "Итого с начала года",
 });
-function yearPicker() {
-  if (!S.span) return null;
-  const first = Number(S.span.first.slice(0, 4)), last = Number(S.span.last.slice(0, 4)), ys = [];
-  for (let y = last; y >= first; y--) ys.push(y);
-  const sel = el("select", { id: "year-select", "aria-label": tr("Year"), onchange: () => setYear(Number(sel.value)) },
-    ys.map((y) => el("option", { value: y, selected: y === S.year ? true : null, text: String(y) })));
-  return el("div", { class: "month-picker" },
-    el("button", { type: "button", class: "btn", id: "year-prev", "aria-label": tr("Previous year"), disabled: S.year <= first ? true : null, onclick: () => setYear(S.year - 1), text: "‹" }),
-    sel,
-    el("button", { type: "button", class: "btn", id: "year-next", "aria-label": tr("Next year"), disabled: S.year >= last ? true : null, onclick: () => setYear(S.year + 1), text: "›" }));
-}
-function setYear(y) {
-  if (!S.span || S.locked || y === S.year) return;
-  if (y < Number(S.span.first.slice(0, 4)) || y > Number(S.span.last.slice(0, 4))) return;
-  S.year = y; sstore(YEAR_KEY, String(y)); renderAll();
-}
 function renderYear(main) {
   const sec = el("section", { class: "screen", id: "screen-year" }, el("h1", { class: "title", text: S.year ? String(S.year) : tr("Year") }));
   main.append(sec);
-  const st = need("yearDoc", "year", { year: S.year }, String(S.year));
+  const st = need("yearDoc", String(S.year));
   if (pending(sec, st, "Loading the year…")) return;
+  sec.append(...freshLine(st).filter(Boolean));
+  const over = yearState(S.year) === "over";
   const d = st.doc, c = d.cur, ly = d.ly, ms = d.months, mlab = (m) => monthName(m.month, true).split(" ")[0];
-  sec.append(el("p", { class: "small", id: "year-period", text: d.complete ? tr("The whole year") : tr("Year to date, January to {m}", { m: monthName(d.through) }) }));
+  sec.append(el("p", { class: "small", id: "year-period", text: over ? tr("The whole year") : tr("Year to date, January to {m}", { m: monthName(d.through) }) }));
   const card = (id, label, big, lines) => el("div", { class: "hl", id }, el("span", { class: "lbl", text: tr(label) }), el("strong", { class: "hl-big num", text: big }),
     lines.map((t) => el("span", { class: "small", text: t })));
   sec.append(el("div", { class: "hl-row" },
-    card("yr-net", d.complete ? "Net sales, the year" : "Net sales, year to date", fmtMoney(c.net), [fmtOther(c.net), tr("{n} tickets", { n: fmtNum(c.tickets) })]),
-    num(d.plan.to_date) ? card("yr-plan", "Against plan, planned months", fmtPct(d.plan.attainment, 0),
+    card("yr-net", over ? "Net sales, the year" : "Net sales, year to date", fmtMoney(c.net), [fmtOther(c.net), tr("{n} tickets", { n: fmtNum(c.tickets) })]),
+    num(d.plan.to_date) ? card("yr-plan", "Against plan, planned months", fmtReached(d.plan.net_planned_months, d.plan.to_date, d.plan.attainment),
         [tr("plan to date {v}", { v: fmtMoney(d.plan.to_date) }), tr("sales of those months {v}", { v: fmtMoney(d.plan.net_planned_months) })])
       : card("yr-plan", "Against plan, planned months", "—", [tr("No plan typed in for this year.")]),
     num(ly.net) ? card("yr-ly", "Against the same months last year", fmtChange(c.net, ly.net),
@@ -3221,7 +3444,7 @@ function renderYear(main) {
       el("thead", {}, el("tr", {}, [["Month", ""], ["Net sales", "r"], ["Last year", "r"], ["Change", "r"], ["Plan", "r"], ["Tickets", "r"], ["NSPT", "r"], ["UPT", "r"], ["Discount", "r"], ["Large tickets, value", "r"], ["Conversion", "r"]]
         .map(([h, c2]) => el("th", { scope: "col", class: c2 || null, text: tr(h) })))),
       el("tbody", {}, ms.map((m) => el("tr", { class: m.in_period ? null : "off", "data-month": String(m.month).slice(0, 7) },
-        el("th", { scope: "row" }, el("a", { href: "#/month", onclick: () => { setMonth(String(m.month).slice(0, 7)); }, text: monthName(m.month, true) })),
+        el("th", { scope: "row" }, el("a", { href: "#/month/" + String(m.month).slice(0, 7), text: monthName(m.month, true) })),
         cell(fmtAmt(m.net)), cell(fmtAmt(m.ly_net)), cell(num(m.ly_net) ? fmtChange(m.net, m.ly_net) : "—"), cell(fmtAmt(m.plan)), cell(fmtNum(m.tickets)),
         cell(fmtAmt(m.atv)), cell(fmtNum(m.upt, 2)), cell(fmtPct(m.discount_pct)), cell(fmtAmt(m.large_net)), cell(fmtPct(m.conversion, 0))))),
       el("tfoot", {}, el("tr", { id: "yr-total" }, el("th", { scope: "row", text: tr("Total to date") }), cell(fmtAmt(c.net)), cell(fmtAmt(ly.net)), cell(num(ly.net) ? fmtChange(c.net, ly.net) : "—"),
@@ -3243,21 +3466,22 @@ Object.assign(RU, {
   "On hand today": "В наличии сегодня", "and {n} on the way": "и ещё в пути: {n}",
   "January to {m}; last year is the same months.": "Январь – {m}; прошлый год — те же месяцы.", "{n} pieces": "изделий: {n}",
 });
-function brandPeriod() { return S.brandMode === "year" ? { year: S.year } : { month: S.month }; }
+function brandModePut(m) { S.brandMode = m; sstore(BRAND_MODE_KEY, m); }
 function brandModeSwitch() {
   return el("div", { class: "cur-switch", id: "brand-mode", role: "group", "aria-label": tr("Period") }, [["month", "Month"], ["year", "Year"]].map(([m, label]) =>
     el("button", { type: "button", class: "btn", "data-mode": m, "aria-pressed": S.brandMode === m ? "true" : "false",
-      onclick: () => { if (S.brandMode !== m) { S.brandMode = m; sstore(BRAND_MODE_KEY, m); renderAll(); } }, text: tr(label) })));
+      onclick: () => { if (S.brandMode !== m) { brandModePut(m); addressPut(true); renderAll(); } }, text: tr(label) })));
 }
 function renderBrands(main) {
   const byYear = S.brandMode === "year", label = byYear ? String(S.year) : monthName(S.month);
   const sec = el("section", { class: "screen", id: "screen-brands" }, el("h1", { class: "title", text: tr("Brands, {p}", { p: label }) }));
   main.append(sec);
-  const st = need("brandDoc", "brands", brandPeriod(), (byYear ? "y" : "m") + (byYear ? S.year : S.month));
+  const st = need("brandDoc", (byYear ? "y" : "m") + (byYear ? S.year : S.month));
   if (pending(sec, st, "Loading the brands…")) return;
+  sec.append(...freshLine(st).filter(Boolean));
   const d = st.doc, t = d.total, sold = d.brands.filter((b) => num(b.net) !== 0 || num(b.ly_net) !== 0), top = d.brands.find((b) => num(b.net) > 0);
   const year = Number(String(d.from).slice(0, 4));
-  if (byYear && d.through && String(d.through).slice(5, 7) !== "12") sec.append(el("p", { class: "small", id: "brand-period", text: tr("January to {m}; last year is the same months.", { m: monthName(d.through) }) }));
+  if (byYear && d.through && yearState(S.year) !== "over") sec.append(el("p", { class: "small", id: "brand-period", text: tr("January to {m}; last year is the same months.", { m: monthName(d.through) }) }));
   const card = (id, lab, big, lines) => el("div", { class: "hl", id }, el("span", { class: "lbl", text: tr(lab) }), el("strong", { class: "hl-big num", text: big }),
     lines.map((x) => el("span", { class: "small", text: x })));
   sec.append(el("div", { class: "hl-row" },
@@ -3345,10 +3569,14 @@ function payRow(s) {
   if (!S.pay.rows[s.seller]) S.pay.rows[s.seller] = payOf(s);
   return S.pay.rows[s.seller];
 }
+function payKeep(was, now) {
+  if (!S.pay || !was.incentive || was.month !== now.month) return;
+  for (const s of was.incentive.sellers) { const r = S.pay.rows[s.seller]; if (r && !r.busy && !r.err && payKey(r) === payKey(payOf(s))) delete S.pay.rows[s.seller]; }
+}
 const payKey = (r) => JSON.stringify([Object.keys(r.counts).sort().map((k) => [k, String(r.counts[k]).trim()]), String(r.paid).replace(/\s/g, "")]);
 function payDirty() {
-  if (!S.pay || !S.canEdit || !S.doc || !S.doc.incentive || S.pay.month !== S.month || route().name !== "incentive") return false;
-  return S.doc.incentive.sellers.some((s) => S.pay.rows[s.seller] && payKey(S.pay.rows[s.seller]) !== payKey(payOf(s)));
+  if (!S.pay || !S.canEdit || !S.doc || !S.doc.incentive || S.pay.month !== S.month || S.screen !== "incentive") return false;
+  return S.doc.incentive.sellers.some((s) => S.pay.rows[s.seller] && !S.pay.rows[s.seller].saving && payKey(S.pay.rows[s.seller]) !== payKey(payOf(s)));
 }
 async function savePayout(seller) {
   const s = S.doc && S.doc.incentive ? S.doc.incentive.sellers.find((x) => x.seller === seller) : null, r = s && S.pay ? S.pay.rows[seller] : null;
@@ -3370,35 +3598,28 @@ async function savePayout(seller) {
       becomes: now === null ? tr("{n} (from tickets)", { n: fmtNum(p.auto) }) : tr("{n} (typed in)", { n: fmtNum(now) }) });
   }
   const paid = readAmount(r.paid);
-  if (bad.length) { fail(tr("A count is a whole number up to 9999."), bad.concat(paid.invalid ? [".inc-paid"] : [])); return; }
-  if (paid.invalid) { fail(tr("Check the figures marked."), [".inc-paid"]); return; }
+  if (bad.length) { fail("A count is a whole number up to 9999.", bad.concat(paid.invalid ? [".inc-paid"] : [])); return; }
+  if (paid.invalid) { fail("Check the figures marked.", [".inc-paid"]); return; }
   const soms = (v) => (v === null ? "—" : fmtUZS(v) + " " + tr("so'm"));
   if (num(s.paid) !== paid.value) changes.push({ label: tr("Paid"), was: soms(num(s.paid)), becomes: soms(paid.value) });
   if (!changes.length) { r.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
   const month = S.month;
   const yes = await kitConfirm({ title: tr("Save the payout for {name}?", { name: seller }), body: tr("The incentive estimate follows at once."), changes, ok: tr("Save"), lang: LANG });
   if (!yes || S.locked || !S.canEdit || S.month !== month || !S.pay || S.pay.rows[seller] !== r || r.busy) return;
-  r.busy = true; r.err = null;
-  renderAll();
-  try {
-    const d = await api("save_payout", { month, seller, programme_counts: counts, paid_uzs: paid.value });
-    if (S.locked || S.month !== month) return;
-    if (S.pay && S.pay.month === month) delete S.pay.rows[seller];
-    takeDoc(d);
-    if (S.inDoc && S.inDoc.key === month) S.inDoc = null;
-    renderAll();
-    toast(tr("Saved."));
-  } catch (e) {
-    if (S.locked || !S.pay || S.pay.rows[seller] !== r) return;
-    r.busy = false; r.err = e.message;
-    renderAll();
-  }
+  saveRun(r, { action: "save_payout", body: { month, seller, programme_counts: counts, paid_uzs: paid.value },
+    took: (d) => {
+      if (S.pay && S.pay.rows[seller] === r) delete S.pay.rows[seller];
+      takeDoc(month, d);
+      renderAll();
+      toast(tr("Saved."));
+    } });
 }
 
 function renderIncentive(main) {
   const sec = el("section", { class: "screen", id: "screen-incentive" }, el("h1", { class: "title", text: tr("Incentive estimate") + (S.month ? " · " + monthName(S.month) : "") }));
   main.append(sec);
   if (monthPending(sec)) return;
+  sec.append(...freshLine(S.monthDoc).filter(Boolean));
   const inc = S.doc.incentive;
   if (!inc) { sec.append(el("p", { class: "notice", id: "inc-none", text: tr("No incentive scheme is on file for this month.") })); return; }
   const ru = LANG === "ru";
@@ -3407,7 +3628,7 @@ function renderIncentive(main) {
   const fact = (label, value) => el("div", { class: "fact" }, el("span", { class: "lbl", text: tr(label) }), el("span", { class: "num", text: value }));
   sec.append(el("div", { class: "facts", id: "inc-store" },
     fact("Store", fmtMoney(inc.store.net)), fact("Plan", num(inc.store.plan) !== null ? fmtMoney(inc.store.plan) : "—"),
-    fact("Attainment", fmtPct(inc.store.attainment, 0)), fact("Guardrail factor", "×" + fmtNum(inc.store.guardrail, 2))));
+    fact("Attainment", fmtReached(inc.store.net, inc.store.plan, inc.store.attainment)), fact("Guardrail factor", "×" + fmtNum(inc.store.guardrail, 2))));
 
   const diff = (s) => (num(s.paid) === null ? "—" : signed(num(s.paid) - num(s.total)));
   sec.append(el("div", { class: "table-wrap" }, el("table", { class: "tbl inc", id: "inc-sellers" },
@@ -3415,7 +3636,7 @@ function renderIncentive(main) {
       ["Sales", "Plan", "Attainment", "Rate", "Commission", "Programmes", "Total", "Paid", "Difference"].map((h) => el("th", { scope: "col", class: "r", text: tr(h) })))),
     el("tbody", {}, inc.sellers.map((s) => el("tr", { "data-seller": s.seller },
       el("th", { scope: "row", text: s.seller }), el("td", { class: "r", text: fmtAmt(s.net) }),
-      el("td", { class: "r", text: num(s.plan) === null ? tr("no plan") : fmtAmt(s.plan) }), el("td", { class: "r", text: fmtPct(s.attainment, 0) }),
+      el("td", { class: "r", text: num(s.plan) === null ? tr("no plan") : fmtAmt(s.plan) }), el("td", { class: "r", text: fmtReached(s.net, s.plan, s.attainment) }),
       el("td", { class: "r", text: s.commission_applies ? fmtPct(s.rate, 2) : tr("no commission") }), el("td", { class: "r", text: fmtAmt(s.commission) }),
       el("td", { class: "r", text: fmtAmt(s.programmes_total) }), el("td", { class: "r", text: fmtAmt(s.total) }),
       el("td", { class: "r", text: fmtAmt(s.paid) }), el("td", { class: "r", text: diff(s) })))),
@@ -3455,7 +3676,7 @@ function renderIncentive(main) {
         el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr("Paid, so'm") }),
           el("input", { type: "text", inputmode: "numeric", id, class: "inc-paid", autocomplete: "off", value: r.paid, disabled: r.busy ? true : null, oninput: (e) => { r.paid = e.target.value; markInvalid(e.target, false); } })),
         el("button", { type: "submit", class: "btn primary inc-save", disabled: r.busy ? true : null, "aria-label": tr("Save the payout") + ": " + s.seller, text: r.busy ? tr("Saving…") : tr("Save the payout") })),
-        el("p", { class: "form-err inc-err", role: "alert", hidden: r.err ? null : true, text: r.err || "" }));
+        el("p", { class: "form-err inc-err", role: "alert", hidden: r.err ? null : true, text: r.err ? tr(r.err) : "" }));
     } else if (S.canEdit && !inSplit) {
       box.append(el("p", { class: "small inc-outside", text: tr("Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.") }));
     }
@@ -3590,7 +3811,7 @@ function inputsKey(f) {
 }
 function inputsDirty() {
   const f = S.form;
-  return !!f && S.canEdit && route().name === "inputs" && f.month === S.inMonth && inputsKey(f) !== f.orig;
+  return !!f && !f.saving && S.canEdit && S.screen === "inputs" && f.month === S.inMonth && inputsKey(f) !== f.orig;
 }
 
 function sumLine(c) {
@@ -3739,11 +3960,24 @@ function fillSplit(from) {
   renderAll();
 }
 
+function inChoose(m) { S.inMonth = m; sstore(IN_MONTH_KEY, m); }
+function inDecide() {
+  if (S.inMonth || !S.span) return;
+  const kept = sstore(IN_MONTH_KEY), now = thisMonth() < S.span.first ? S.span.last : thisMonth();
+  if (monthIn(kept, S.span.first, inputsLast())) S.inMonth = kept;
+  else {
+    const here = [S.monthDoc, S.inDoc].filter((x) => x && x.key === now), st = here.find((x) => x.doc);
+    if (st) S.inMonth = num(st.doc.inputs.plan_uzs) === null ? now : addMonths(now, 1);
+    else if (!here.length || (here[0] === S.monthDoc && !S.monthDoc.busy)) need("inDoc", now);
+  }
+  if (S.inMonth && S.screen === "inputs") addressPut();
+}
+
 function renderInputs(main) {
   const sec = el("section", { class: "screen", id: "screen-inputs" }, el("h1", { class: "title", text: S.inMonth ? tr("Inputs for {m}", { m: monthName(S.inMonth) }) : tr("Inputs") }));
   main.append(sec);
-  if (!S.inMonth) return;
-  const st = need("inDoc", "month", { month: S.inMonth }, S.inMonth);
+  if (!S.inMonth) { if (S.span) pending(sec, S.inDoc || {}, "Loading the month…"); else monthPending(sec); return; }
+  const st = need("inDoc", S.inMonth);
   if (pending(sec, st, "Loading the month…")) return;
   sec.append(el("p", { class: "small", id: "inputs-cur", text: tr("Inputs are always typed in so'm.") }));
   if (!S.canEdit) { sec.append(...readOnlyInputs(st.doc), rulesLink("in-rules")); return; }
@@ -3770,15 +4004,15 @@ function renderInputs(main) {
           el("option", { value: "", text: tr("Choose…") }), opts.map((o) => el("option", { value: o.id, selected: o.id === r.person_id ? true : null, text: o.label })))),
         el("td", { class: "c-share", "data-label": tr("Share, %") }, el("input", { type: "text", inputmode: "decimal", class: "in-p-share", autocomplete: "off", maxlength: "7", "aria-label": tr("Share, %"), value: r.share,
           oninput: (e) => { r.share = e.target.value; sp.hand = true; markInvalid(e.target, false); refreshSplit(); } })),
-        el("td", { class: "c-target", "data-label": tr("Personal target, so'm") }, el("input", { type: "text", inputmode: "numeric", class: "in-p-target", autocomplete: "off", "aria-label": tr("Personal target, so'm"), value: r.target,
-          oninput: (e) => { const t = readAmount(e.target.value).value, store = readAmount(f.v.plan_uzs).value;
+        el("td", { class: "c-target", "data-label": tr("Personal target, so'm") }, el("input", { type: "text", inputmode: "numeric", class: "in-p-target", autocomplete: "off", "aria-label": tr("Personal target, so'm"), value: blank(r.typed) ? r.target : r.typed,
+          oninput: (e) => { r.typed = e.target.value; const t = readAmount(e.target.value).value, store = readAmount(f.v.plan_uzs).value;
             if (t !== null && store) { r.share = shareText(Math.round(t / store * 10000)); sp.hand = true; } else if (String(e.target.value).trim() === "") r.share = "";
             refreshSplit(e.target); },
-          onchange: () => refreshSplit() })),
+          onblur: () => { r.typed = null; refreshSplit(); } })),
         tick(r, "commission", "in-p-comm", "Commission applies"), tick(r, "eligible", "in-p-elig", "Eligible for programmes"),
         el("td", { class: "r c-remove" }, el("button", { type: "button", class: "btn in-p-remove", "aria-label": tr("Remove") + (personName(r) ? ": " + personName(r) : ""), onclick: () => removeSplitRow(k), text: tr("Remove") }))); }))));
   const full = people.length > 0 && sp.rows.length >= people.length, allIn = full && people.every((p) => sp.rows.some((r) => r.person_id === p.person_id));
-  const form = el("form", { id: "inputs-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); saveInputs(); } },
+  const form = el("form", { id: "inputs-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); saveInputs(); } }, el("fieldset", { class: "whole", disabled: f.busy ? true : null },
     el("p", { class: "small", id: "inputs-saved", text: d.inputs.updated_by ? tr("Last saved by {who}, {when}.", { who: d.inputs.updated_by, when: fmtDate(d.inputs.updated_at) + " " + fmtTime(d.inputs.updated_at) })
       : tr("Nothing typed in for this month yet.") }),
     el("div", { class: "in-grid" },
@@ -3810,10 +4044,10 @@ function renderInputs(main) {
         prev.length ? el("button", { type: "button", class: "btn", id: "in-copy", onclick: () => fillSplit(prev), text: tr("Copy last month") }) : null),
       splitPreview(savedPeople(d), rules, num(d.inputs.plan_uzs)),
     ],
-    el("p", { class: "form-err", id: "in-err", role: "alert", hidden: f.err ? null : true, text: f.err || "" }),
+    el("p", { class: "form-err", id: "in-err", role: "alert", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
     el("p", { class: "in-save-row" }, el("button", { type: "submit", class: "btn primary", id: "in-save", disabled: f.busy || why ? true : null, text: f.busy ? tr("Saving…") : tr("Save") }),
       el("span", { class: "small", id: "in-save-why", hidden: why ? null : true, text: why ? tr(why) : "" }),
-      el("span", { class: "in-saved-note", id: "in-saved-note", role: "status" }, savedMonth === f.month ? savedFill() : null)),
+      el("span", { class: "in-saved-note", id: "in-saved-note", role: "status" }, savedMonth === f.month ? savedFill() : null))),
     schemeBlock(d));
   form.addEventListener("input", () => showSaved(null));
   sec.append(form, rulesLink("in-rules"));
@@ -3871,7 +4105,7 @@ function targetChanges(f, d, inputs) {
 async function saveInputs() {
   const f = S.form;
   if (!f || f.busy || S.locked || !S.canEdit) return;
-  const fail = (msg) => { f.err = tr(msg); const e = $("#in-err"); e.textContent = f.err; e.hidden = false; };
+  const fail = (msg) => { f.err = msg; const e = $("#in-err"); e.textContent = tr(msg); e.hidden = false; };
   if (S.oldService) {
     await refreshRights();
     if (S.form !== f || f.busy || S.locked || !S.canEdit) return;
@@ -3917,30 +4151,20 @@ async function saveInputs() {
       changes, ok: tr("Save"), lang: LANG });
     if (!yes || S.form !== f || f.busy || S.locked || !S.canEdit) return;
   }
-  f.busy = true; f.err = null;
   showSaved(null);
-  renderAll();
-  try {
-    const d = await api("save_month", { month, inputs });
-    if (S.locked || S.inMonth !== month) return;
-    S.inDoc = { key: month, doc: d, err: null };
-    S.yearDoc = null; S.brandDoc = null;
-    S.form = null;
+  saveRun(f, { action: "save_month", body: { month, inputs }, took: (d) => {
+    if (S.form === f) S.form = null;
+    takeDoc(month, d);
     kitUndoClear();
     showSaved(month);
-    if (S.month === month) takeDoc(d); else { loadMonth(); renderAll(); return; }
     renderAll();
-  } catch (e) {
-    if (S.locked || S.form !== f) return;
-    f.busy = false; f.err = e.message;
-    renderAll();
-  }
+  } });
 }
 
 Object.assign(RU, {
   "View as": "Смотреть как", "Myself": "Я",
   "Preview": "Предпросмотр", "This is what {name} sees.": "Так эту вкладку видит {name}.",
-  "Refresh": "Обновить", "Refreshing…": "Обновляю…", "Loading…": "Загрузка…",
+  "Loading…": "Загрузка…",
   "To go": "Осталось продать", "Target reached": "План выполнен",
   "Sold so far": "Продано", "Personal target": "Личный план", "Done": "Выполнено",
   "{p} of the target done": "Выполнено {p} плана",
@@ -3970,7 +4194,7 @@ async function myLoad() {
   if (S.locked || !S.tabs.my) return;
   const st = myState(), seq = ++mySeq;
   st.busy = true; st.err = null;
-  if (route().name === "my") renderAll();
+  redrawFor(["my"]);
   try {
     const body = {};
     if (st.month) body.month = st.month;
@@ -3981,14 +4205,14 @@ async function myLoad() {
   } catch (e) {
     if (seq !== mySeq || S.locked) return;
     if (st.as && (e.status === 403 || e.status === 409)) { st.as = ""; st.doc = null; }
-    st.err = e.message;
+    st.err = e.raw || e.message;
   }
   st.busy = false;
-  if (route().name === "my") renderAll();
+  redrawFor(["my"]);
 }
 function myOpen() { myLoad(); }
-function mySetMonth(m) { const st = myState(); if (st.busy && st.month === m) return; st.month = m; myLoad(); }
-function mySetAs(id) { const st = myState(); st.as = id || ""; st.month = null; st.doc = null; myLoad(); }
+function mySetMonth(m) { const st = myState(); if (st.busy && st.month === m) return; st.month = m; addressPut(true); myLoad(); }
+function mySetAs(id) { const st = myState(); st.as = id || ""; st.month = null; st.doc = null; addressPut(); myLoad(); }
 
 const myMoney = (n) => fmtUZS(n) + " " + tr("so'm");
 const myUsd = (n) => "$" + fmtUZS(n);
@@ -4011,7 +4235,7 @@ function renderMy(main) {
   }
 
   if (st.err) {
-    sec.append(el("p", { class: "notice", role: "alert", id: "my-err" }, st.err + " ",
+    sec.append(el("p", { class: "notice", role: "alert", id: "my-err" }, tr(st.err) + " ",
       el("button", { type: "button", class: "btn", id: "my-retry", onclick: myLoad, text: tr("Try again") })));
     if (!d) return;
   }
@@ -4031,15 +4255,15 @@ function renderMy(main) {
     return;
   }
 
-  const att = num(d.attainment) || 0, reached = Number(d.to_go_uzs) <= 0, fill = Math.max(0, Math.min(att, 1)) * 100;
+  const att = num(d.attainment) || 0, done = fmtReached(d.sold_uzs, d.target_uzs, d.attainment), reached = Number(d.to_go_uzs) <= 0, fill = Math.max(0, Math.min(att, 1)) * 100;
   sec.append(el("div", { class: "my-hero" },
     el("span", { class: "lbl", text: tr("To go") }),
     reached ? el("span", { class: "my-big", id: "my-togo", text: tr("Target reached") })
       : el("span", { class: "my-big num", id: "my-togo" }, fmtUZS(d.to_go_uzs), " ", el("span", { class: "my-unit", text: tr("so'm") })),
     reached ? null : el("span", { class: "small num", id: "my-togo-usd", text: myUsd(d.to_go_usd) }),
     el("div", { class: "my-bar", id: "my-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(fill)),
-      "aria-label": tr("{p} of the target done", { p: myPct(att) }) }, el("div", { class: "my-fill", style: "width:" + fill.toFixed(1) + "%" })),
-    el("span", { class: "my-done num", id: "my-done", text: tr("{p} of the target done", { p: myPct(att) }) })));
+      "aria-label": tr("{p} of the target done", { p: done }) }, el("div", { class: "my-fill", style: "width:" + fill.toFixed(1) + "%" })),
+    el("span", { class: "my-done num", id: "my-done", text: tr("{p} of the target done", { p: done }) })));
   const row = (id, label, value, sub) => el("div", { class: "my-row", id }, el("span", { class: "lbl", text: tr(label) }),
     el("span", { class: "my-val" }, el("span", { class: "num", text: value }), sub ? el("span", { class: "small num", text: sub }) : null));
   sec.append(el("div", { class: "my-rows" },
@@ -4051,7 +4275,7 @@ function renderMy(main) {
     lines.push(el("p", { class: "my-line", id: "my-next", text: num(d.commission.next_at) === null ? tr("You are on the top commission step.")
       : tr("{v} more reaches {p} of your target: the next commission step.", { v: myMoney(d.commission.to_next_uzs), p: myPct(d.commission.next_at) }) }));
   }
-  if (d.store && num(d.store.attainment) !== null) lines.push(el("p", { class: "my-line", id: "my-store", text: tr("Store: {p} of target", { p: myPct(d.store.attainment) }) }));
+  if (d.store && num(d.store.attainment) !== null) lines.push(el("p", { class: "my-line", id: "my-store", text: tr("Store: {p} of target", { p: fmtReached(null, null, d.store.attainment) }) }));
   lines.push(el("p", { class: "my-line", id: "my-days", text: d.month_over ? tr("This month has ended.") : Number(d.days_left) === 0 ? tr("Last day of the month")
     : tr("{days} left in the month", { days: pl(Number(d.days_left), "day") }) }));
   sec.append(el("div", { class: "my-lines" }, lines));
@@ -4072,6 +4296,7 @@ function renderMy(main) {
 }
 
 Object.assign(RU, {
+  "The card of {name} is not deleted.": "Карточка не удалена: {name}.",
   "Target": "Цель",
   "Managers": "Руководители",
   "This account does not have access to the managers' KPIs.": "У этой учётной записи нет доступа к KPI руководителей.",
@@ -4150,15 +4375,14 @@ Object.assign(RU, {
 const MGR_MAX_LINES = 8, MGR_MAX_STEPS = 3;
 
 let mgrSeq = 0;
-function mgrToday() { const t = tashkentDay(new Date().toISOString()); return t.y + "-" + String(t.m).padStart(2, "0"); }
 function mgrRange() {
-  const now = mgrToday();
+  const now = thisMonth();
   if (!S.span) return { first: now, last: addMonths(now, 1) };
   return { first: S.span.first < now ? S.span.first : now, last: inputsLast() };
 }
 function mgrState() {
   if (!S.mgr) {
-    const r = mgrRange(), now = mgrToday();
+    const r = mgrRange(), now = thisMonth();
     S.mgr = { month: now >= r.first && now <= r.last ? now : (S.span ? S.span.last : now), doc: null, err: null, busy: false, form: null };
   }
   return S.mgr;
@@ -4167,36 +4391,31 @@ async function mgrLoad() {
   if (S.locked || !S.tabs.managers) return;
   const st = mgrState(), seq = ++mgrSeq, m = st.month;
   st.busy = true; st.err = null;
-  if (route().name === "managers") renderAll();
+  redrawFor(["managers"]);
   try {
     const d = await api("managers", { month: m });
     if (seq !== mgrSeq || S.locked || S.mgr !== st) return;
     st.doc = d;
   } catch (e) {
     if (seq !== mgrSeq || S.locked || S.mgr !== st) return;
-    st.err = e.message; st.doc = null;
+    st.err = e.raw || e.message; st.doc = null;
   }
   st.busy = false;
-  if (route().name === "managers") renderAll();
+  redrawFor(["managers"]);
 }
 function mgrOpen() { if (S.tabs.managers) { mgrState().form = null; mgrLoad(); } }
 function mgrSetMonth(m) {
   const st = mgrState(), r = mgrRange();
   if (S.locked || !m || m === st.month || m < r.first || m > r.last) return;
-  if (typingDirty()) { leaveThen(() => mgrSetMonth(m)); const s = $("#mgr-month-select"); if (s) s.value = st.month; return; }
+  if (periodGo(() => mgrSetMonth(m))) return;
   st.month = m; st.doc = null; st.form = null;
+  addressPut(true);
   mgrLoad();
 }
 function mgrMonthPicker() {
   if (!S.tabs.managers) return null;
-  const st = mgrState(), r = mgrRange(), months = [];
-  for (let m = r.last; m >= r.first; m = addMonths(m, -1)) months.push(m);
-  const sel = el("select", { id: "mgr-month-select", "aria-label": tr("Month"), onchange: () => mgrSetMonth(sel.value) },
-    months.map((m) => el("option", { value: m, selected: m === st.month ? true : null, text: monthName(m) })));
-  return el("div", { class: "month-picker" },
-    el("button", { type: "button", class: "btn", id: "mgr-month-prev", "aria-label": tr("Previous month"), disabled: st.month <= r.first ? true : null, onclick: () => mgrSetMonth(addMonths(st.month, -1)), text: "‹" }),
-    sel,
-    el("button", { type: "button", class: "btn", id: "mgr-month-next", "aria-label": tr("Next month"), disabled: st.month >= r.last ? true : null, onclick: () => mgrSetMonth(addMonths(st.month, 1)), text: "›" }));
+  const st = mgrState(), r = mgrRange();
+  return periodPicker("mgr-month", { value: st.month, list: monthsDown(r.first, r.last), set: mgrSetMonth, text: (m) => monthName(m) });
 }
 
 const mgrDec = (s) => (LANG === "ru" ? String(s).replace(".", ",") : String(s));
@@ -4250,7 +4469,7 @@ function mgrFormOf(card, person) {
 }
 function mgrDirty() {
   const f = S.mgr && S.mgr.form;
-  return !!f && S.tabs.managers && route().name === "managers" && mgrKey(f) !== f.was;
+  return !!f && !f.saving && S.tabs.managers && S.screen === "managers" && mgrKey(f) !== f.was;
 }
 function mgrFocus(id) { const n = document.getElementById(id); if (n) n.focus(); }
 function mgrEdit(card, person) {
@@ -4415,43 +4634,25 @@ async function mgrSave() {
   const yes = await kitConfirm({ title: tr(onFile ? "Save the card of {name}?" : "Add a card for {name}?", { name: f.name }), body: tr("The payout is worked out again at once."),
     changes, ok: tr("Save card"), lang: LANG });
   if (!yes || S.locked || !S.tabs.managers || !S.mgr || S.mgr.form !== f || f.busy || st.month !== month) return;
-  f.busy = true; f.err = null; f.said = null;
-  renderAll();
-  try {
-    const d = await api("save_manager_card", { card });
-    if (S.locked || S.mgr !== st || st.form !== f) return;
-    mgrSeq++; st.doc = d; st.busy = false; st.err = null; st.form = null;
-    renderAll();
+  f.said = null;
+  saveRun(f, { action: "save_manager_card", body: { card }, took: (d) => {
+    mgrTake(st, d);
     const saved = (d.cards || []).find((c) => c.person_id === f.person_id);
+    renderAll();
     mgrFocus(saved ? "mgr-edit-" + saved.card_id : "mgr-add");
     toast(tr("Saved."));
-  } catch (e) {
-    if (S.locked || S.mgr !== st || st.form !== f) return;
-    f.busy = false; f.err = e.message;
-    renderAll();
-  }
+  } });
 }
+function mgrTake(st, d) { mgrSeq++; st.doc = d; st.busy = false; st.err = null; st.form = null; }
 async function mgrDelete(card) {
   const st = mgrState(), month = st.month;
   if (st.busy || S.locked) return;
   const yes = await kitConfirm({ title: tr("Delete the card of {name} for {month}?", { name: card.name, month: monthName(month) }), body: tr("The card and its lines are removed."),
     ok: tr("Delete card"), danger: true, lang: LANG });
   if (!yes || S.locked || !S.tabs.managers || S.mgr !== st || st.month !== month || st.busy || st.form) return;
-  st.busy = true;
-  renderAll();
-  try {
-    const d = await api("delete_manager_card", { card_id: card.card_id });
-    if (S.locked || S.mgr !== st) return;
-    mgrSeq++; st.doc = d; st.busy = false; st.err = null;
-    renderAll();
-    mgrFocus("mgr-add-person");
-    toast(tr("Card deleted."));
-  } catch (e) {
-    if (S.locked || S.mgr !== st) return;
-    st.busy = false;
-    renderAll();
-    toast(e.message, true);
-  }
+  saveRun(st, { action: "delete_manager_card", body: { card_id: card.card_id },
+    took: (d) => { mgrTake(st, d); renderAll(); mgrFocus("mgr-add-person"); toast(tr("Card deleted.")); },
+    failed: () => { const why = st.err; st.err = null; renderAll(); toastStay(tr("The card of {name} is not deleted.", { name: card.name }) + " " + tr(why)); } });
 }
 
 function mgrFormEl(st) {
@@ -4610,7 +4811,7 @@ function renderManagers(main) {
   main.append(sec);
   if (!d && !st.busy && !st.err) { st.busy = true; queueMicrotask(mgrLoad); }
   if (st.err) {
-    sec.append(el("p", { class: "notice", role: "alert", id: "mgr-load-err" }, st.err + " ",
+    sec.append(el("p", { class: "notice", role: "alert", id: "mgr-load-err" }, tr(st.err) + " ",
       el("button", { type: "button", class: "btn", id: "mgr-retry", onclick: mgrLoad, text: tr("Try again") })));
     return;
   }
@@ -4636,6 +4837,7 @@ function renderManagers(main) {
 }
 
 Object.assign(RU, {
+  "The rule is not removed.": "Правило не удалено.",
   "Whose sale it is": "Чья это продажа",
   "Back to Inputs": "Назад во «Вводные»",
   "Loading the rules…": "Загружаю правила…",
@@ -4704,7 +4906,7 @@ const WS_BASES = ["founder", "trade", "staff", "cost_transfer", "other"];
 const wsBlankForm = () => ({ kind: "", pattern: "", basis: "", person: "", note: "", err: null, busy: false });
 function rulesDirty() {
   const f = S.ruleForm;
-  return !!f && !f.busy && route().name === "rules" && (f.pattern.trim() !== "" || f.note.trim() !== "");
+  return !!f && !f.busy && S.screen === "rules" && (f.pattern.trim() !== "" || f.note.trim() !== "");
 }
 function wsSentence(list, r) {
   if (list === "seller") return tr("A note containing «{words}» gives the sale to {person}.", { words: r.pattern, person: r.seller_name || r.seller });
@@ -4715,10 +4917,13 @@ function wsSentence(list, r) {
 }
 const wsDecides = (n) => (num(n) > 0 ? tr("It decides {n} in the last 12 months.", { n: pl(num(n), "ticket") }) : tr("It decides no ticket in the last 12 months."));
 function wsTake(d) {
-  S.rulesDoc = { key: "rules", doc: d, err: null };
-  S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
-  if (S.month) loadMonth(); else renderAll();
+  markOld("monthDoc", "yearDoc", "brandDoc", "inDoc");
+  S.rulesDoc = { key: "rules", doc: null, err: null, at: 0, old: false, busy: false };
+  docPut("rulesDoc", d);
+  if (S.monthDoc) docLoad("monthDoc");
+  renderAll();
 }
+const wsGoing = { busy: false };
 async function wsRemove(list, r) {
   const paid = num(r.paid_months);
   const yes = await kitConfirm({ title: tr("Remove this rule?"),
@@ -4727,18 +4932,14 @@ async function wsRemove(list, r) {
       tr("The change is at once and reaches past months too, not only the current one."),
       paid > 0 ? tr("It also reaches months with a payout already marked as paid: {m}. Their figures change; the amounts paid stay as typed.", { m: pl(paid, "month") }) : null].filter(Boolean),
     ok: tr("Remove rule"), danger: true, lang: LANG });
-  if (!yes || S.locked) return;
-  try {
-    const d = await api("rule_remove", { list, id: r.id });
-    if (S.locked) return;
-    if (S.ruleForm) S.ruleForm.err = null;
-    wsTake(d);
-    toast(tr("The rule is removed."));
-  } catch (e) {
-    if (S.locked) return;
-    toast(e.message, true);
-    if (e.status === 409) { S.rulesDoc = null; renderAll(); }
-  }
+  if (!yes || S.locked || wsGoing.busy) return;
+  saveRun(wsGoing, { action: "rule_remove", body: { list, id: r.id },
+    took: (d) => { if (S.ruleForm) S.ruleForm.err = null; wsTake(d); toast(tr("The rule is removed.")); },
+    failed: (e) => {
+      if (e.status === 409) S.rulesDoc = null;
+      renderAll();
+      toastStay(tr("The rule is not removed.") + " " + e.message);
+    } });
 }
 async function wsAdd() {
   const f = S.ruleForm;
@@ -4751,20 +4952,13 @@ async function wsAdd() {
   if (f.kind !== "seller" && !f.basis) return fail("Choose why the sale is left out of retail.");
   if (f.kind === "seller" && !f.person) return fail("Choose the person from the list.");
   const rule = f.kind === "seller" ? { kind: f.kind, pattern: words, person_id: f.person } : { kind: f.kind, pattern: words, basis: f.basis, note: f.note.trim() || null };
-  f.busy = true; f.err = null; renderAll();
-  try {
-    const d = await api("rule_add", { rule });
-    if (S.locked) return;
+  saveRun(f, { action: "rule_add", body: { rule }, took: (d) => {
     const made = (f.kind === "seller" ? d.seller : d.basis.filter((x) => x.kind === f.kind)).find((x) => String(x.pattern).toLowerCase() === words.toLowerCase());
     S.ruleForm = wsBlankForm();
     wsTake(d);
     toast(made && num(made.tickets) > 0 ? tr("The rule is added. It changes {n} of the last 12 months, past months included, at once.", { n: pl(num(made.tickets), "ticket") })
       : tr("The rule is added. It changes no ticket of the last 12 months; it counts every matching ticket from now on, old ones too."));
-  } catch (e) {
-    if (S.locked) return;
-    f.busy = false; f.err = e.raw || e.message;
-    renderAll();
-  }
+  } });
 }
 function wsList(id, list, rows, emptyText, canEdit) {
   if (!rows.length) return el("p", { class: "small", id: id + "-none", text: tr(emptyText) });
@@ -4775,7 +4969,7 @@ function wsList(id, list, rows, emptyText, canEdit) {
         blank(r.note) ? null : " " + tr("Reason: {t}", { t: r.note }) + (/[.!?…]$/.test(String(r.note).trim()) ? "" : "."),
         blank(r.added_by) ? null : " " + tr("Added by {who}, {when}.", { who: r.added_by, when: fmtDate(r.added_at) }),
         list === "seller" && r.on_list === false ? " " + tr("This person is no longer on the list of salespeople.") : null)),
-    canEdit ? el("button", { type: "button", class: "btn ws-remove", "aria-label": tr("Remove rule") + ": " + wsSentence(list, r), onclick: () => wsRemove(list, r), text: tr("Remove") }) : null)));
+    canEdit ? el("button", { type: "button", class: "btn ws-remove", disabled: wsGoing.busy ? true : null, "aria-label": tr("Remove rule") + ": " + wsSentence(list, r), onclick: () => wsRemove(list, r), text: tr("Remove") }) : null)));
 }
 function wsForm(d) {
   if (!S.ruleForm) S.ruleForm = wsBlankForm();
@@ -4785,7 +4979,7 @@ function wsForm(d) {
   const kinds = [["client", "Leaves a client's sales out of retail"], ["note", "Leaves a sale out of retail by words in its note"], ["seller", "Gives a sale to another person by words in its note"]];
   const pick = (id, key, opts) => el("select", { id, onchange: keep(key) }, el("option", { value: "", text: tr("Choose…") }), opts.map(([v, label]) => el("option", { value: v, selected: f[key] === v ? true : null, text: label })));
   const words = () => el("input", { type: "text", id: "ws-pattern", maxlength: "80", autocomplete: "off", spellcheck: "false", value: f.pattern, oninput: keep("pattern") });
-  return el("form", { id: "ws-form", class: "ws-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); wsAdd(); } },
+  return el("form", { id: "ws-form", class: "ws-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); wsAdd(); } }, el("fieldset", { class: "whole", disabled: f.busy ? true : null },
     el("div", { class: "ws-fields" },
       field("ws-kind", "What the rule does", el("select", { id: "ws-kind", onchange: keep("kind", true) }, el("option", { value: "", text: tr("Choose…") }),
         kinds.map(([v, label]) => el("option", { value: v, selected: f.kind === v ? true : null, text: tr(label) })))),
@@ -4796,14 +4990,14 @@ function wsForm(d) {
       f.kind === "client" || f.kind === "note" ? field("ws-note", "Reason (optional)", el("input", { type: "text", id: "ws-note", maxlength: "200", autocomplete: "off", value: f.note, oninput: keep("note") })) : null),
     f.kind === "seller" && !people.length ? el("p", { class: "notice", id: "ws-nobody", text: tr("Nobody can be named yet. A person needs the Sells tick in Access. Ask the administrator.") }) : null,
     el("p", { class: "form-err", id: "ws-err", role: "alert", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
-    el("p", { class: "in-save-row" }, el("button", { type: "submit", class: "btn primary", id: "ws-add", disabled: f.busy ? true : null, text: f.busy ? tr("Adding…") : tr("Add rule") })));
+    el("p", { class: "in-save-row" }, el("button", { type: "submit", class: "btn primary", id: "ws-add", disabled: f.busy ? true : null, text: f.busy ? tr("Adding…") : tr("Add rule") }))));
 }
 function renderRules(main) {
   const sec = el("section", { class: "screen", id: "screen-rules" },
     el("p", { class: "ws-back" }, el("a", { class: "btn", id: "ws-back", href: "#/inputs", onclick: tabGo, text: "‹ " + tr("Back to Inputs") })),
     el("h1", { class: "title", text: tr("Whose sale it is") }));
   main.append(sec);
-  const st = need("rulesDoc", "rules", {}, "rules");
+  const st = need("rulesDoc", "rules");
   if (pending(sec, st, "Loading the rules…")) return;
   const d = st.doc, canEdit = S.canEdit;
   sec.append(...[el("p", { class: "ws-intro", id: "ws-intro", text: tr("These rules decide how a ticket is counted: whether it is a retail sale, and who sold it. A rule works on every ticket at once, old and new.") }),
@@ -4824,21 +5018,6 @@ function rulesLink(id) {
     el("a", { class: "btn", id: id + "-go", href: "#/rules", onclick: tabGo, text: id === "in-rules" ? tr("Whose sale it is") : tr("See the rules") }));
 }
 
-function renderAll() {
-  const app = $("#app");
-  document.documentElement.lang = LANG;
-  document.title = "Delardi " + toolName(true);
-  if (S.locked) return;
-  const r = route();
-  document.querySelectorAll(".chart-tip").forEach((n) => n.remove());
-  app.innerHTML = "";
-  if (!kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
-  const main = el("main", { id: "main" });
-  app.append(...renderHeader(), main);
-  ROUTES[r.name](main);
-  const sec = main.querySelector(".screen"), mark = sec && seasonMark(r.name);
-  if (mark) { sec.classList.add("in-season"); sec.prepend(mark); }
-}
 function restoreSession() {
   kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow });
   try {
@@ -4851,22 +5030,12 @@ function restoreSession() {
   } catch (e) { return false; }
 }
 
-(async function boot() {
+(function boot() {
   document.documentElement.lang = LANG;
   kitUnsaved(typingDirty);
   kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
-  if (restoreSession()) {
-    try {
-      const p = await api("ping");
-      S.name = p.name; takeRights(p); S.locked = false; activeNow();
-      await afterUnlock();
-    } catch (e) {
-      S.locked = true;
-      if (e.status !== 401) { S.token = null; sstore(SESSION_KEY, null); }
-    }
-  }
-  if (S.locked) $("#app").innerHTML = "";
-  renderAll();
+  if (restoreSession()) { S.locked = false; start(); return; }
+  document.title = "Delardi " + toolName(true);
   renderGate();
 })();
 </script>

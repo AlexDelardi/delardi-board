@@ -1,6 +1,6 @@
 // The checks of Whose sale it is: the rules and their screen. Run through qa/test.js: node qa/test.js rules
 "use strict";
-const { mock, PAGE_URL, check, norm, setup, loaded, noHScroll, cells, callsOf, chooseLang, confirmInfo, confirmOk, confirmCancel, shot, myLoaded } = require("./lib");
+const { mock, PAGE_URL, check, norm, setup, loaded, noHScroll, cells, callsOf, addrOf, stayed, chooseLang, confirmInfo, confirmOk, confirmCancel, shot, myLoaded } = require("./lib");
 
 module.exports = async (run, browser) => {
   // ---- "Whose sale it is" (wave 4.1): the rules as sentences, add, remove after a Confirm, read-only without the edit right;
@@ -100,7 +100,7 @@ module.exports = async (run, browser) => {
     await page.click('#ws-basis-list li[data-id="2"] .ws-remove');
     await confirmOk(page);
     await page.waitForFunction(() => document.querySelectorAll("#ws-basis-list li").length === 1);
-    check("remove: a rule already gone is said, and the list is read again", (await toastText()) === "That rule was not found. Open the list again." && callsOf("rules").length === reads + 1);
+    check("remove: a rule already gone is said, and the list is read again", (await stayed(page)).join() === "The rule is not removed. That rule was not found. Open the list again." && callsOf("rules").length === reads + 1);
 
     // ---- typed and not added: the ways out ask
     await page.selectOption("#ws-kind", "note"); await page.fill("#ws-pattern", "Zz half typed");
@@ -112,7 +112,7 @@ module.exports = async (run, browser) => {
     await page.click("#ws-back");
     await confirmOk(page);
     await page.waitForSelector("#screen-inputs");
-    check("unsaved: Leave goes back to Inputs and sends nothing", (await page.evaluate(() => location.hash)) === "#/inputs" && callsOf("rule_add").length === 3);
+    check("unsaved: Leave goes back to Inputs and sends nothing", (await addrOf(page)) === "#/inputs" && callsOf("rule_add").length === 3);
     await page.click("#in-rules-go"); await page.waitForSelector("#ws-form");
     check("unsaved: back on the screen the form is empty", (await page.$eval("#ws-kind", (n) => n.value)) === "" && !(await page.$("#ws-pattern")));
 

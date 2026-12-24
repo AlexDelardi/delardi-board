@@ -11,7 +11,7 @@ module.exports = async (run, browser) => {
     check("year: says which months are compared", (await page.textContent("#year-period")).trim() === "Year to date, January to October 2031");
     const hl = async (id) => norm(await page.textContent(id));
     check("year: net sales to date", (await hl("#yr-net")) === "Net sales, year to date230 000 000 so'm$19 1675 tickets", await hl("#yr-net"));
-    check("year: against plan counts only the months that have a plan", (await hl("#yr-plan")) === "Against plan, planned months105%plan to date 200 000 000 so'msales of those months 210 000 000 so'm", await hl("#yr-plan"));
+    check("year: against plan counts only the months that have a plan", (await hl("#yr-plan")) === "Against plan, planned months105.0%plan to date 200 000 000 so'msales of those months 210 000 000 so'm", await hl("#yr-plan"));
     check("year: against the same months last year", (await hl("#yr-ly")) === "Against the same months last year+21.1%same months last year 190 000 000 so'mlast year in full 190 000 000 so'm", await hl("#yr-ly"));
     check("year: four charts, twelve points each", await page.evaluate(() => ["yr-chart-net", "yr-chart-cum", "yr-chart-tickets", "yr-chart-atv"].every((id) => document.querySelectorAll("#" + id + " g.bar").length === 12)));
     check("year: this year filled, last year outlined, months not reached greyed, with a legend", await page.evaluate(() => { const g = (k) => document.querySelector('#yr-chart-net g.bar[data-key="' + k + '"]');

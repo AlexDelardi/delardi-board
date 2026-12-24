@@ -45,18 +45,23 @@ function payRow(s) {
   if (!S.pay.rows[s.seller]) S.pay.rows[s.seller] = payOf(s);
   return S.pay.rows[s.seller];
 }
+// New figures for the month: a person's boxes with nothing typed in them follow the file, what is typed stays.
+function payKeep(was, now) {
+  if (!S.pay || !was.incentive || was.month !== now.month) return;
+  for (const s of was.incentive.sellers) { const r = S.pay.rows[s.seller]; if (r && !r.busy && !r.err && payKey(r) === payKey(payOf(s))) delete S.pay.rows[s.seller]; }
+}
 const payKey = (r) => JSON.stringify([Object.keys(r.counts).sort().map((k) => [k, String(r.counts[k]).trim()]), String(r.paid).replace(/\s/g, "")]);
 // Something typed on this screen is not saved yet (the unsaved-typing guard asks before every way out).
 function payDirty() {
-  if (!S.pay || !S.canEdit || !S.doc || !S.doc.incentive || S.pay.month !== S.month || route().name !== "incentive") return false;
-  return S.doc.incentive.sellers.some((s) => S.pay.rows[s.seller] && payKey(S.pay.rows[s.seller]) !== payKey(payOf(s)));
+  if (!S.pay || !S.canEdit || !S.doc || !S.doc.incentive || S.pay.month !== S.month || S.screen !== "incentive") return false;
+  return S.doc.incentive.sellers.some((s) => S.pay.rows[s.seller] && !S.pay.rows[s.seller].saving && payKey(S.pay.rows[s.seller]) !== payKey(payOf(s)));
 }
 async function savePayout(seller) {
   const s = S.doc && S.doc.incentive ? S.doc.incentive.sellers.find((x) => x.seller === seller) : null, r = s && S.pay ? S.pay.rows[seller] : null;
   if (!s || !r || r.busy || S.locked || !S.canEdit) return;
   const ru = LANG === "ru";
   // the screen is drawn again with the message, so the boxes at fault are marked after that
-  const fail = (msg, sels) => { r.err = msg; renderAll();
+  const fail = (msg, sels) => { r.err = msg; renderAll();                 // msg in English: drawn in the page's language
     const again = document.querySelector('.inc-person[data-seller="' + CSS.escape(seller) + '"]');
     sels.forEach((q, k) => { const n = again && again.querySelector(q); markInvalid(n, true); if (n && !k) n.focus(); }); };
   const bad = [];
@@ -72,8 +77,8 @@ async function savePayout(seller) {
       becomes: now === null ? tr("{n} (from tickets)", { n: fmtNum(p.auto) }) : tr("{n} (typed in)", { n: fmtNum(now) }) });
   }
   const paid = readAmount(r.paid);
-  if (bad.length) { fail(tr("A count is a whole number up to 9999."), bad.concat(paid.invalid ? [".inc-paid"] : [])); return; }
-  if (paid.invalid) { fail(tr("Check the figures marked."), [".inc-paid"]); return; }
+  if (bad.length) { fail("A count is a whole number up to 9999.", bad.concat(paid.invalid ? [".inc-paid"] : [])); return; }
+  if (paid.invalid) { fail("Check the figures marked.", [".inc-paid"]); return; }
   // the amounts carry their unit: the question is read on its own, away from the labelled box
   const soms = (v) => (v === null ? "—" : fmtUZS(v) + " " + tr("so'm"));
   if (num(s.paid) !== paid.value) changes.push({ label: tr("Paid"), was: soms(num(s.paid)), becomes: soms(paid.value) });
@@ -82,27 +87,20 @@ async function savePayout(seller) {
   const month = S.month;
   const yes = await kitConfirm({ title: tr("Save the payout for {name}?", { name: seller }), body: tr("The incentive estimate follows at once."), changes, ok: tr("Save"), lang: LANG });
   if (!yes || S.locked || !S.canEdit || S.month !== month || !S.pay || S.pay.rows[seller] !== r || r.busy) return;
-  r.busy = true; r.err = null;
-  renderAll();
-  try {
-    const d = await api("save_payout", { month, seller, programme_counts: counts, paid_uzs: paid.value });
-    if (S.locked || S.month !== month) return;
-    if (S.pay && S.pay.month === month) delete S.pay.rows[seller];      // built again from the answer; what is typed for the others stays
-    takeDoc(d);
-    if (S.inDoc && S.inDoc.key === month) S.inDoc = null;                // Inputs reads the month again
-    renderAll();
-    toast(tr("Saved."));
-  } catch (e) {
-    if (S.locked || !S.pay || S.pay.rows[seller] !== r) return;
-    r.busy = false; r.err = e.message;
-    renderAll();
-  }
+  saveRun(r, { action: "save_payout", body: { month, seller, programme_counts: counts, paid_uzs: paid.value },
+    took: (d) => {
+      if (S.pay && S.pay.rows[seller] === r) delete S.pay.rows[seller];      // built again from the answer; what is typed for the others stays
+      takeDoc(month, d);
+      renderAll();
+      toast(tr("Saved."));
+    } });
 }
 
 function renderIncentive(main) {
   const sec = el("section", { class: "screen", id: "screen-incentive" }, el("h1", { class: "title", text: tr("Incentive estimate") + (S.month ? " · " + monthName(S.month) : "") }));
   main.append(sec);
   if (monthPending(sec)) return;
+  sec.append(...freshLine(S.monthDoc).filter(Boolean));
   const inc = S.doc.incentive;
   if (!inc) { sec.append(el("p", { class: "notice", id: "inc-none", text: tr("No incentive scheme is on file for this month.") })); return; }
   const ru = LANG === "ru";
@@ -111,7 +109,7 @@ function renderIncentive(main) {
   const fact = (label, value) => el("div", { class: "fact" }, el("span", { class: "lbl", text: tr(label) }), el("span", { class: "num", text: value }));
   sec.append(el("div", { class: "facts", id: "inc-store" },
     fact("Store", fmtMoney(inc.store.net)), fact("Plan", num(inc.store.plan) !== null ? fmtMoney(inc.store.plan) : "—"),
-    fact("Attainment", fmtPct(inc.store.attainment, 0)), fact("Guardrail factor", "×" + fmtNum(inc.store.guardrail, 2))));
+    fact("Attainment", fmtReached(inc.store.net, inc.store.plan, inc.store.attainment)), fact("Guardrail factor", "×" + fmtNum(inc.store.guardrail, 2))));
 
   /* one line per seller, then the detail of each */
   const diff = (s) => (num(s.paid) === null ? "—" : signed(num(s.paid) - num(s.total)));
@@ -120,7 +118,7 @@ function renderIncentive(main) {
       ["Sales", "Plan", "Attainment", "Rate", "Commission", "Programmes", "Total", "Paid", "Difference"].map((h) => el("th", { scope: "col", class: "r", text: tr(h) })))),
     el("tbody", {}, inc.sellers.map((s) => el("tr", { "data-seller": s.seller },
       el("th", { scope: "row", text: s.seller }), el("td", { class: "r", text: fmtAmt(s.net) }),
-      el("td", { class: "r", text: num(s.plan) === null ? tr("no plan") : fmtAmt(s.plan) }), el("td", { class: "r", text: fmtPct(s.attainment, 0) }),
+      el("td", { class: "r", text: num(s.plan) === null ? tr("no plan") : fmtAmt(s.plan) }), el("td", { class: "r", text: fmtReached(s.net, s.plan, s.attainment) }),
       el("td", { class: "r", text: s.commission_applies ? fmtPct(s.rate, 2) : tr("no commission") }), el("td", { class: "r", text: fmtAmt(s.commission) }),
       el("td", { class: "r", text: fmtAmt(s.programmes_total) }), el("td", { class: "r", text: fmtAmt(s.total) }),
       el("td", { class: "r", text: fmtAmt(s.paid) }), el("td", { class: "r", text: diff(s) })))),
@@ -163,7 +161,7 @@ function renderIncentive(main) {
         el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr("Paid, so'm") }),
           el("input", { type: "text", inputmode: "numeric", id, class: "inc-paid", autocomplete: "off", value: r.paid, disabled: r.busy ? true : null, oninput: (e) => { r.paid = e.target.value; markInvalid(e.target, false); } })),
         el("button", { type: "submit", class: "btn primary inc-save", disabled: r.busy ? true : null, "aria-label": tr("Save the payout") + ": " + s.seller, text: r.busy ? tr("Saving…") : tr("Save the payout") })),
-        el("p", { class: "form-err inc-err", role: "alert", hidden: r.err ? null : true, text: r.err || "" }));
+        el("p", { class: "form-err inc-err", role: "alert", hidden: r.err ? null : true, text: r.err ? tr(r.err) : "" }));
     } else if (S.canEdit && !inSplit) {
       box.append(el("p", { class: "small inc-outside", text: tr("Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.") }));
     }

@@ -155,7 +155,7 @@ function inputsKey(f) {
 // The month's inputs differ from what was loaded (a failed save leaves them so; a good one builds the form again).
 function inputsDirty() {
   const f = S.form;
-  return !!f && S.canEdit && route().name === "inputs" && f.month === S.inMonth && inputsKey(f) !== f.orig;
+  return !!f && !f.saving && S.canEdit && S.screen === "inputs" && f.month === S.inMonth && inputsKey(f) !== f.orig;
 }
 
 /* ------------------------------------------------- what both variants show */
@@ -321,11 +321,26 @@ function fillSplit(from) {
   renderAll();
 }
 
+// The month Inputs opens on: the one the address names or the person chose in this tab; else the running month until its
+// target is saved, and from then on the month ahead. Which of the two it is stands in the running month's document.
+function inChoose(m) { S.inMonth = m; sstore(IN_MONTH_KEY, m); }
+function inDecide() {
+  if (S.inMonth || !S.span) return;
+  const kept = sstore(IN_MONTH_KEY), now = thisMonth() < S.span.first ? S.span.last : thisMonth();
+  if (monthIn(kept, S.span.first, inputsLast())) S.inMonth = kept;
+  else {
+    const here = [S.monthDoc, S.inDoc].filter((x) => x && x.key === now), st = here.find((x) => x.doc);
+    if (st) S.inMonth = num(st.doc.inputs.plan_uzs) === null ? now : addMonths(now, 1);
+    else if (!here.length || (here[0] === S.monthDoc && !S.monthDoc.busy)) need("inDoc", now);
+  }
+  if (S.inMonth && S.screen === "inputs") addressPut();
+}
+
 function renderInputs(main) {
   const sec = el("section", { class: "screen", id: "screen-inputs" }, el("h1", { class: "title", text: S.inMonth ? tr("Inputs for {m}", { m: monthName(S.inMonth) }) : tr("Inputs") }));
   main.append(sec);
-  if (!S.inMonth) return;
-  const st = need("inDoc", "month", { month: S.inMonth }, S.inMonth);
+  if (!S.inMonth) { if (S.span) pending(sec, S.inDoc || {}, "Loading the month…"); else monthPending(sec); return; }
+  const st = need("inDoc", S.inMonth);
   if (pending(sec, st, "Loading the month…")) return;
   sec.append(el("p", { class: "small", id: "inputs-cur", text: tr("Inputs are always typed in so'm.") }));
   // Without the edit right the figures are plain text: no field, no Save, nothing to add or remove.
@@ -355,17 +370,17 @@ function renderInputs(main) {
           el("option", { value: "", text: tr("Choose…") }), opts.map((o) => el("option", { value: o.id, selected: o.id === r.person_id ? true : null, text: o.label })))),
         el("td", { class: "c-share", "data-label": tr("Share, %") }, el("input", { type: "text", inputmode: "decimal", class: "in-p-share", autocomplete: "off", maxlength: "7", "aria-label": tr("Share, %"), value: r.share,
           oninput: (e) => { r.share = e.target.value; sp.hand = true; markInvalid(e.target, false); refreshSplit(); } })),
-        el("td", { class: "c-target", "data-label": tr("Personal target, so'm") }, el("input", { type: "text", inputmode: "numeric", class: "in-p-target", autocomplete: "off", "aria-label": tr("Personal target, so'm"), value: r.target,
+        el("td", { class: "c-target", "data-label": tr("Personal target, so'm") }, el("input", { type: "text", inputmode: "numeric", class: "in-p-target", autocomplete: "off", "aria-label": tr("Personal target, so'm"), value: blank(r.typed) ? r.target : r.typed,
           // a typed personal target sets the share (two decimals); leaving the box shows the target that share gives
-          oninput: (e) => { const t = readAmount(e.target.value).value, store = readAmount(f.v.plan_uzs).value;
+          oninput: (e) => { r.typed = e.target.value; const t = readAmount(e.target.value).value, store = readAmount(f.v.plan_uzs).value;
             if (t !== null && store) { r.share = shareText(Math.round(t / store * 10000)); sp.hand = true; } else if (String(e.target.value).trim() === "") r.share = "";
             refreshSplit(e.target); },
-          onchange: () => refreshSplit() })),
+          onblur: () => { r.typed = null; refreshSplit(); } })),
         tick(r, "commission", "in-p-comm", "Commission applies"), tick(r, "eligible", "in-p-elig", "Eligible for programmes"),
         el("td", { class: "r c-remove" }, el("button", { type: "button", class: "btn in-p-remove", "aria-label": tr("Remove") + (personName(r) ? ": " + personName(r) : ""), onclick: () => removeSplitRow(k), text: tr("Remove") }))); }))));
   // no more rows than people; the reason is given only when everyone is really chosen (an empty row speaks for itself)
   const full = people.length > 0 && sp.rows.length >= people.length, allIn = full && people.every((p) => sp.rows.some((r) => r.person_id === p.person_id));
-  const form = el("form", { id: "inputs-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); saveInputs(); } },
+  const form = el("form", { id: "inputs-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); saveInputs(); } }, el("fieldset", { class: "whole", disabled: f.busy ? true : null },
     el("p", { class: "small", id: "inputs-saved", text: d.inputs.updated_by ? tr("Last saved by {who}, {when}.", { who: d.inputs.updated_by, when: fmtDate(d.inputs.updated_at) + " " + fmtTime(d.inputs.updated_at) })
       : tr("Nothing typed in for this month yet.") }),
     el("div", { class: "in-grid" },
@@ -397,10 +412,10 @@ function renderInputs(main) {
         prev.length ? el("button", { type: "button", class: "btn", id: "in-copy", onclick: () => fillSplit(prev), text: tr("Copy last month") }) : null),
       splitPreview(savedPeople(d), rules, num(d.inputs.plan_uzs)),
     ],
-    el("p", { class: "form-err", id: "in-err", role: "alert", hidden: f.err ? null : true, text: f.err || "" }),
+    el("p", { class: "form-err", id: "in-err", role: "alert", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
     el("p", { class: "in-save-row" }, el("button", { type: "submit", class: "btn primary", id: "in-save", disabled: f.busy || why ? true : null, text: f.busy ? tr("Saving…") : tr("Save") }),
       el("span", { class: "small", id: "in-save-why", hidden: why ? null : true, text: why ? tr(why) : "" }),
-      el("span", { class: "in-saved-note", id: "in-saved-note", role: "status" }, savedMonth === f.month ? savedFill() : null)),
+      el("span", { class: "in-saved-note", id: "in-saved-note", role: "status" }, savedMonth === f.month ? savedFill() : null))),
     schemeBlock(d));
   // the next edit takes the confirmation away
   form.addEventListener("input", () => showSaved(null));
@@ -464,7 +479,7 @@ function targetChanges(f, d, inputs) {
 async function saveInputs() {
   const f = S.form;
   if (!f || f.busy || S.locked || !S.canEdit) return;
-  const fail = (msg) => { f.err = tr(msg); const e = $("#in-err"); e.textContent = f.err; e.hidden = false; };
+  const fail = (msg) => { f.err = msg; const e = $("#in-err"); e.textContent = tr(msg); e.hidden = false; };
   // The page went live before the service: the old service does not know the split and would send the database an empty
   // one. Ask once more who is answering (the deploy may have happened since the page was opened); if it is still the old
   // service, nothing is sent.
@@ -517,23 +532,12 @@ async function saveInputs() {
       changes, ok: tr("Save"), lang: LANG });
     if (!yes || S.form !== f || f.busy || S.locked || !S.canEdit) return;
   }
-  f.busy = true; f.err = null;
   showSaved(null);
-  renderAll();
-  try {
-    const d = await api("save_month", { month, inputs });
-    if (S.locked || S.inMonth !== month) return;
-    S.inDoc = { key: month, doc: d, err: null };
-    // the plan feeds the month, the year and the incentive: what is on those screens is asked for again
-    S.yearDoc = null; S.brandDoc = null;
-    S.form = null;
-    kitUndoClear();            // a row removed before this save is gone for good: the bar's chance ends with the form
-    showSaved(month);          // in both branches below: the note is kept outside the form, which is rebuilt
-    if (S.month === month) takeDoc(d); else { loadMonth(); renderAll(); return; }   // the month on the other screens carries plans in its trend
+  saveRun(f, { action: "save_month", body: { month, inputs }, took: (d) => {
+    if (S.form === f) S.form = null;               // built again from the month as saved
+    takeDoc(month, d);                             // the targets feed the month, the year, the brands and the incentive
+    kitUndoClear();                                // a row removed before this save is gone for good: the bar's chance ends with the form
+    showSaved(month);                              // the note is kept outside the form, which is rebuilt
     renderAll();
-  } catch (e) {
-    if (S.locked || S.form !== f) return;
-    f.busy = false; f.err = e.message;
-    renderAll();
-  }
+  } });
 }

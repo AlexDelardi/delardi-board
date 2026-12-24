@@ -16,22 +16,23 @@ Object.assign(RU, {
   "On hand today": "В наличии сегодня", "and {n} on the way": "и ещё в пути: {n}",
   "January to {m}; last year is the same months.": "Январь – {m}; прошлый год — те же месяцы.", "{n} pieces": "изделий: {n}",
 });
-function brandPeriod() { return S.brandMode === "year" ? { year: S.year } : { month: S.month }; }
+function brandModePut(m) { S.brandMode = m; sstore(BRAND_MODE_KEY, m); }
 function brandModeSwitch() {
   return el("div", { class: "cur-switch", id: "brand-mode", role: "group", "aria-label": tr("Period") }, [["month", "Month"], ["year", "Year"]].map(([m, label]) =>
     el("button", { type: "button", class: "btn", "data-mode": m, "aria-pressed": S.brandMode === m ? "true" : "false",
-      onclick: () => { if (S.brandMode !== m) { S.brandMode = m; sstore(BRAND_MODE_KEY, m); renderAll(); } }, text: tr(label) })));
+      onclick: () => { if (S.brandMode !== m) { brandModePut(m); addressPut(true); renderAll(); } }, text: tr(label) })));
 }
 function renderBrands(main) {
   const byYear = S.brandMode === "year", label = byYear ? String(S.year) : monthName(S.month);
   const sec = el("section", { class: "screen", id: "screen-brands" }, el("h1", { class: "title", text: tr("Brands, {p}", { p: label }) }));
   main.append(sec);
-  const st = need("brandDoc", "brands", brandPeriod(), (byYear ? "y" : "m") + (byYear ? S.year : S.month));
+  const st = need("brandDoc", (byYear ? "y" : "m") + (byYear ? S.year : S.month));
   if (pending(sec, st, "Loading the brands…")) return;
+  sec.append(...freshLine(st).filter(Boolean));
   const d = st.doc, t = d.total, sold = d.brands.filter((b) => num(b.net) !== 0 || num(b.ly_net) !== 0), top = d.brands.find((b) => num(b.net) > 0);
   const year = Number(String(d.from).slice(0, 4));
   // a year still running is set against the same months of last year: say which
-  if (byYear && d.through && String(d.through).slice(5, 7) !== "12") sec.append(el("p", { class: "small", id: "brand-period", text: tr("January to {m}; last year is the same months.", { m: monthName(d.through) }) }));
+  if (byYear && d.through && yearState(S.year) !== "over") sec.append(el("p", { class: "small", id: "brand-period", text: tr("January to {m}; last year is the same months.", { m: monthName(d.through) }) }));
   const card = (id, lab, big, lines) => el("div", { class: "hl", id }, el("span", { class: "lbl", text: tr(lab) }), el("strong", { class: "hl-big num", text: big }),
     lines.map((x) => el("span", { class: "small", text: x })));
   sec.append(el("div", { class: "hl-row" },

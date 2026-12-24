@@ -29,6 +29,8 @@ function recordGates(html) {
 //     a number (ms late), { ms, then: "abort" or "500" }; an array is used up one call after the other. It is given back as
 //     net, so a test can change it on the way;
 //   patch[action]: (data, body) => data, an answer of the stand-in changed.
+// NOW: the stand-in's own day, 17 October 2031, unless a test sets another: its last month is the running one.
+const NOW = "2031-10-17T08:00:00Z";
 async function setup(browser, viewport, opts = {}) {
   if (!opts.keepMock) mock.reset();
   const ctx = await browser.newContext({ viewport, locale: "en-GB", acceptDownloads: false });
@@ -63,8 +65,8 @@ async function setup(browser, viewport, opts = {}) {
   });
   // The seasonal decoration follows the calendar. Every test runs with it switched off by the address, so the suite
   // reads the same all year; the season's own tests set the browser's date (opts.now) and leave the address alone.
-  if (opts.login !== false) await page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); sessionStorage.setItem(k, v); } } catch (e) { /* ignore */ } }, [SESSION_KEY, sessionFor(opts.pass || "demo", opts.now)]);
-  if (opts.now) await page.clock.setFixedTime(new Date(opts.now));
+  if (opts.login !== false) await page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); sessionStorage.setItem(k, v); } } catch (e) { /* ignore */ } }, [SESSION_KEY, sessionFor(opts.pass || "demo", opts.now || NOW)]);
+  await page.clock.setFixedTime(new Date(opts.now || NOW));
   await page.goto(PAGE_URL + (opts.query === undefined ? "?season=off" : opts.query) + (opts.hash || ""));
   if (opts.login !== false) await (opts.wait || loaded)(page);
   return { ctx, page, errors, foreign, net };
@@ -78,7 +80,7 @@ function sessionFor(pass, at) {
 }
 // Signs in again after the page was locked: the home page's job in production, here a fresh session and a reload.
 async function login(page, pass = "demo") {
-  await page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [SESSION_KEY, sessionFor(pass)]);
+  await page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [SESSION_KEY, sessionFor(pass, NOW)]);
   await page.reload();
 }
 const gates = (page) => page.evaluate(() => [...new Set(window.__gates || [])]);   // each tool name once: a locked page may ask twice
@@ -129,6 +131,10 @@ async function setCurrency(page, c) {
   if (!bar) await closeMenu(page);
 }
 const focusOn = (page) => page.evaluate(() => { const a = document.activeElement; return !a || a === document.body ? "nothing" : a.id ? "#" + a.id : a.getAttribute("class") ? "." + a.getAttribute("class").split(" ")[0] : a.tagName; });
+// the screen the address names, without the period that follows it ("#/month" of "#/month/2031-10")
+const addrOf = (page) => page.evaluate(() => location.hash.replace(/\/\d{4}(-\d\d)?$/, ""));
+const addrIs = (page, a) => page.waitForFunction((x) => location.hash.replace(/\/\d{4}(-\d\d)?$/, "") === x, a);
+const stayed = (page) => page.$$eval("#toast-stay p", (n) => n.map((x) => x.textContent));      // the messages that stay until they are closed
 const asks = (page) => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
 // My performance has drawn its person; the tabs with a star at the open one
 const myLoaded = (page) => page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.my && S.my.doc && !S.my.busy && document.querySelector("#my-screen #my-name"));
@@ -137,8 +143,9 @@ const myText = (page, sel) => page.$eval(sel, (n) => n.textContent.replace(/[\s 
 
 const counts = () => ({ pass, fail });
 module.exports = {
+  NOW,
   fs, path, mock, HTML_FILE, PAGE_URL, API, SHOTS, results, check, BUILT, norm, recordGates, setup, SESSION_KEY,
   sessionFor, login, gates, handedOver, loaded, noHScroll, cells, callsOf, barParts, barTitle, openMenu, closeMenu,
   chooseLang, confirmInfo, confirmOk, confirmCancel, shot,
-  setCurrency, focusOn, asks, myLoaded, tabsOf, myText, counts,
+  setCurrency, focusOn, addrOf, addrIs, stayed, asks, myLoaded, tabsOf, myText, counts,
 };

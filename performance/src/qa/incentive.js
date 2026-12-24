@@ -7,11 +7,11 @@ module.exports = async (run, browser) => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/incentive" });
     check("incentive: opens straight from the address, no second month request", !!(await page.$("#screen-incentive")) && callsOf("month").length === 1);
     check("incentive: the scheme and the warning that it is an estimate", /Scheme: Zz scheme, in force from October 2031\./.test(norm(await page.textContent("#inc-scheme"))) && /An estimate from the tickets/.test(await page.textContent("#inc-scheme")));
-    check("incentive: the store line", norm(await page.textContent("#inc-store")) === "Store210 000 000 so'mPlan200 000 000 so'mAttainment105%Guardrail factor×1.00", norm(await page.textContent("#inc-store")));
+    check("incentive: the store line", norm(await page.textContent("#inc-store")) === "Store210 000 000 so'mPlan200 000 000 so'mAttainment105.0%Guardrail factor×1.00", norm(await page.textContent("#inc-store")));
     const rows = await cells(page, "#inc-sellers tbody tr");
     check("incentive: first seller: sales, plan, attainment, rate, commission, programmes, total, paid, difference",
-      rows[0].join("|") === "Zz Ann|160 000 000|150 000 000|107%|0.70%|1 120 000|220 000|1 340 000|1 400 000|+60 000", rows[0].join("|"));
-    check("incentive: a seller without commission says so", rows[1].join("|") === "Zz Bee|50 000 000|50 000 000|100%|no commission|0|1 100 000|1 100 000|—|—", rows[1].join("|"));
+      rows[0].join("|") === "Zz Ann|160 000 000|150 000 000|106.6%|0.70%|1 120 000|220 000|1 340 000|1 400 000|+60 000", rows[0].join("|"));
+    check("incentive: a seller without commission says so", rows[1].join("|") === "Zz Bee|50 000 000|50 000 000|100.0%|no commission|0|1 100 000|1 100 000|—|—", rows[1].join("|"));
     check("incentive: the total line", (await cells(page, "#inc-total"))[0].join("|") === "All sellers|210 000 000||||1 120 000|1 320 000|2 440 000|1 400 000|−1 040 000", (await cells(page, "#inc-total"))[0].join("|"));
     check("incentive: cost and the cap are stated", /Cost of the scheme: 1\.16% of retail sales\./.test(norm(await page.textContent("#screen-incentive"))) && /capped at 1 100 000 so'm per person/.test(norm(await page.textContent("#screen-incentive"))));
     const prog = await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr');

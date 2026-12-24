@@ -13,6 +13,7 @@
    kit's confirm lists what changes), and the unsaved-typing guard covers the form.
    ========================================================================= */
 Object.assign(RU, {
+  "The card of {name} is not deleted.": "Карточка не удалена: {name}.",
   "Target": "Цель",
   "Managers": "Руководители",
   "This account does not have access to the managers' KPIs.": "У этой учётной записи нет доступа к KPI руководителей.",
@@ -95,16 +96,15 @@ const MGR_MAX_LINES = 8, MGR_MAX_STEPS = 3;
 
 /* S.mgr: { month: "YYYY-MM", doc, err, busy, form }. A newer request wins: an answer for a month no longer chosen is dropped. */
 let mgrSeq = 0;
-function mgrToday() { const t = tashkentDay(new Date().toISOString()); return t.y + "-" + String(t.m).padStart(2, "0"); }
 // The months to choose from: from the first month with tickets to one month ahead, like Inputs.
 function mgrRange() {
-  const now = mgrToday();
+  const now = thisMonth();
   if (!S.span) return { first: now, last: addMonths(now, 1) };
   return { first: S.span.first < now ? S.span.first : now, last: inputsLast() };
 }
 function mgrState() {
   if (!S.mgr) {
-    const r = mgrRange(), now = mgrToday();
+    const r = mgrRange(), now = thisMonth();
     S.mgr = { month: now >= r.first && now <= r.last ? now : (S.span ? S.span.last : now), doc: null, err: null, busy: false, form: null };
   }
   return S.mgr;
@@ -113,37 +113,32 @@ async function mgrLoad() {
   if (S.locked || !S.tabs.managers) return;
   const st = mgrState(), seq = ++mgrSeq, m = st.month;
   st.busy = true; st.err = null;
-  if (route().name === "managers") renderAll();
+  redrawFor(["managers"]);
   try {
     const d = await api("managers", { month: m });
     if (seq !== mgrSeq || S.locked || S.mgr !== st) return;
     st.doc = d;
   } catch (e) {
     if (seq !== mgrSeq || S.locked || S.mgr !== st) return;
-    st.err = e.message; st.doc = null;
+    st.err = e.raw || e.message; st.doc = null;
   }
   st.busy = false;
-  if (route().name === "managers") renderAll();
+  redrawFor(["managers"]);
 }
 // The tab was opened: the cards are asked for again (the sales behind them move during the month).
 function mgrOpen() { if (S.tabs.managers) { mgrState().form = null; mgrLoad(); } }
 function mgrSetMonth(m) {
   const st = mgrState(), r = mgrRange();
   if (S.locked || !m || m === st.month || m < r.first || m > r.last) return;
-  if (typingDirty()) { leaveThen(() => mgrSetMonth(m)); const s = $("#mgr-month-select"); if (s) s.value = st.month; return; }
+  if (periodGo(() => mgrSetMonth(m))) return;
   st.month = m; st.doc = null; st.form = null;
+  addressPut(true);
   mgrLoad();
 }
 function mgrMonthPicker() {
   if (!S.tabs.managers) return null;
-  const st = mgrState(), r = mgrRange(), months = [];
-  for (let m = r.last; m >= r.first; m = addMonths(m, -1)) months.push(m);
-  const sel = el("select", { id: "mgr-month-select", "aria-label": tr("Month"), onchange: () => mgrSetMonth(sel.value) },
-    months.map((m) => el("option", { value: m, selected: m === st.month ? true : null, text: monthName(m) })));
-  return el("div", { class: "month-picker" },
-    el("button", { type: "button", class: "btn", id: "mgr-month-prev", "aria-label": tr("Previous month"), disabled: st.month <= r.first ? true : null, onclick: () => mgrSetMonth(addMonths(st.month, -1)), text: "‹" }),
-    sel,
-    el("button", { type: "button", class: "btn", id: "mgr-month-next", "aria-label": tr("Next month"), disabled: st.month >= r.last ? true : null, onclick: () => mgrSetMonth(addMonths(st.month, 1)), text: "›" }));
+  const st = mgrState(), r = mgrRange();
+  return periodPicker("mgr-month", { value: st.month, list: monthsDown(r.first, r.last), set: mgrSetMonth, text: (m) => monthName(m) });
 }
 
 /* ----------------------------------------------------------------- words */
@@ -211,7 +206,7 @@ function mgrFormOf(card, person) {
 // Something is typed in the form and not saved (ui/unsaved.js asks before every way out while it is).
 function mgrDirty() {
   const f = S.mgr && S.mgr.form;
-  return !!f && S.tabs.managers && route().name === "managers" && mgrKey(f) !== f.was;
+  return !!f && !f.saving && S.tabs.managers && S.screen === "managers" && mgrKey(f) !== f.was;
 }
 function mgrFocus(id) { const n = document.getElementById(id); if (n) n.focus(); }
 function mgrEdit(card, person) {
@@ -389,43 +384,25 @@ async function mgrSave() {
   const yes = await kitConfirm({ title: tr(onFile ? "Save the card of {name}?" : "Add a card for {name}?", { name: f.name }), body: tr("The payout is worked out again at once."),
     changes, ok: tr("Save card"), lang: LANG });
   if (!yes || S.locked || !S.tabs.managers || !S.mgr || S.mgr.form !== f || f.busy || st.month !== month) return;
-  f.busy = true; f.err = null; f.said = null;
-  renderAll();
-  try {
-    const d = await api("save_manager_card", { card });
-    if (S.locked || S.mgr !== st || st.form !== f) return;
-    mgrSeq++; st.doc = d; st.busy = false; st.err = null; st.form = null;
-    renderAll();
+  f.said = null;
+  saveRun(f, { action: "save_manager_card", body: { card }, took: (d) => {
+    mgrTake(st, d);
     const saved = (d.cards || []).find((c) => c.person_id === f.person_id);
+    renderAll();
     mgrFocus(saved ? "mgr-edit-" + saved.card_id : "mgr-add");
     toast(tr("Saved."));
-  } catch (e) {
-    if (S.locked || S.mgr !== st || st.form !== f) return;
-    f.busy = false; f.err = e.message;
-    renderAll();
-  }
+  } });
 }
+function mgrTake(st, d) { mgrSeq++; st.doc = d; st.busy = false; st.err = null; st.form = null; }
 async function mgrDelete(card) {
   const st = mgrState(), month = st.month;
   if (st.busy || S.locked) return;
   const yes = await kitConfirm({ title: tr("Delete the card of {name} for {month}?", { name: card.name, month: monthName(month) }), body: tr("The card and its lines are removed."),
     ok: tr("Delete card"), danger: true, lang: LANG });
   if (!yes || S.locked || !S.tabs.managers || S.mgr !== st || st.month !== month || st.busy || st.form) return;
-  st.busy = true;
-  renderAll();
-  try {
-    const d = await api("delete_manager_card", { card_id: card.card_id });
-    if (S.locked || S.mgr !== st) return;
-    mgrSeq++; st.doc = d; st.busy = false; st.err = null;
-    renderAll();
-    mgrFocus("mgr-add-person");
-    toast(tr("Card deleted."));
-  } catch (e) {
-    if (S.locked || S.mgr !== st) return;
-    st.busy = false;
-    renderAll();
-    toast(e.message, true);
-  }
+  saveRun(st, { action: "delete_manager_card", body: { card_id: card.card_id },
+    took: (d) => { mgrTake(st, d); renderAll(); mgrFocus("mgr-add-person"); toast(tr("Card deleted.")); },
+    failed: () => { const why = st.err; st.err = null; renderAll(); toastStay(tr("The card of {name} is not deleted.", { name: card.name }) + " " + tr(why)); } });
 }
 
 function mgrFormEl(st) {
@@ -590,7 +567,7 @@ function renderManagers(main) {
   // nothing asked for yet (the tab was reached without the address changing): ask once this drawing is done
   if (!d && !st.busy && !st.err) { st.busy = true; queueMicrotask(mgrLoad); }
   if (st.err) {
-    sec.append(el("p", { class: "notice", role: "alert", id: "mgr-load-err" }, st.err + " ",
+    sec.append(el("p", { class: "notice", role: "alert", id: "mgr-load-err" }, tr(st.err) + " ",
       el("button", { type: "button", class: "btn", id: "mgr-retry", onclick: mgrLoad, text: tr("Try again") })));
     return;
   }

@@ -2,7 +2,7 @@
 // border of the day in Tashkent, the currency while something is typed, the rights, the scroll place, paper.
 // Run through qa/test.js: node qa/test.js ways
 "use strict";
-const { mock, check, norm, setup, gates, openMenu, closeMenu, chooseLang, confirmOk, confirmCancel, callsOf, setCurrency, asks, loaded } = require("./lib");
+const { mock, check, norm, setup, gates, openMenu, closeMenu, chooseLang, confirmOk, confirmCancel, callsOf, addrOf, setCurrency, asks, loaded } = require("./lib");
 
 const NOW = "2031-10-17T08:00:00Z";
 const W = { width: 1280, height: 850 };
@@ -24,13 +24,13 @@ module.exports = async (run, browser) => {
   for (const [name, f] of Object.entries(FORMS)) await run("ways out: " + name, async () => {
     const { ctx, page, errors } = await setup(browser, W, { hash: "#/month", now: NOW, pass: "boss" });
     await page.evaluate((h) => { location.hash = h; }, f.hash);
-    await page.waitForFunction((h) => location.hash === h && !document.querySelector("#mgr-loading, #doc-loading"), f.hash);
+    await page.waitForFunction((h) => location.hash.startsWith(h) && !document.querySelector("#mgr-loading, #doc-loading"), f.hash);
     await f.type(page);
     await page.waitForFunction(() => !!(history.state && history.state.kitUnsavedGuard));
     for (const [way, go] of Object.entries(OUT)) {
       await go(page); await page.waitForSelector(".kit-confirm");
       const n = await asks(page); await confirmCancel(page); await page.waitForTimeout(50);
-      check(`ways out: ${name}: ${way} asks once, and Stay keeps the text and the place`, n === 1 && (await f.read(page)) === f.want && (await page.evaluate(() => location.hash)) === f.hash && !(await gates(page)).length, [n, await f.read(page)].join());
+      check(`ways out: ${name}: ${way} asks once, and Stay keeps the text and the place`, n === 1 && (await f.read(page)) === f.want && (await addrOf(page)) === f.hash && !(await gates(page)).length, [n, await f.read(page)].join());
       await page.waitForFunction(() => !!(history.state && history.state.kitUnsavedGuard));
     }
     check(`ways out: ${name}: a reload is held by the browser`, await page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; }));

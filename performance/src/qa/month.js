@@ -7,7 +7,7 @@ module.exports = async (run, browser) => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     const hl = async (id) => norm(await page.textContent(id));
     check("headline: net sales in so'm and USD with the ticket count", (await hl("#hl-net")) === "Net sales210 000 000 so'm$17 5004 tickets", await hl("#hl-net"));
-    check("headline: against plan: attainment, plan and gap", (await hl("#hl-plan")) === "Against plan105%plan 200 000 000 so'mgap +10 000 000 so'm", await hl("#hl-plan"));
+    check("headline: against plan: attainment, plan and gap", (await hl("#hl-plan")) === "Against plan105.0%plan 200 000 000 so'mgap +10 000 000 so'm", await hl("#hl-plan"));
     check("headline: against last year", (await hl("#hl-ly")) === "Against last year+10.5%last year 190 000 000 so'm$15 833", await hl("#hl-ly"));
     const kpi = await cells(page, "#kpi tbody tr");
     const rowOf = (k) => kpi.find((r) => r[0] === k);
@@ -61,7 +61,7 @@ module.exports = async (run, browser) => {
     const t = norm(await page.textContent("#screen-month"));
     check("empty month: dashes, no plan, nothing left out, no tickets", /No plan typed in for this month\./.test(t) && /No sales in the same month last year\./.test(t) && /Nothing was left out this month\./.test(t) && /No tickets this month\./.test(t)
       && norm(await page.textContent("#hl-net")).startsWith("Net sales0 so'm"));
-    check("empty month: the plan card links to Inputs", (await page.getAttribute("#hl-plan a", "href")) === "#/inputs");
+    check("empty month: the plan card links to Inputs", (await page.getAttribute("#hl-plan a", "href")) === "#/inputs/2031-09");
     check("empty month: the bridge blocks say why they are empty", /No sales in the same month last year/.test(await page.textContent("#bridge-ly")) && /No plan typed in/.test(await page.textContent("#bridge-plan")));
     await page.click("#tab-incentive");
     await page.waitForSelector("#inc-none");

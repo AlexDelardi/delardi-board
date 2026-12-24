@@ -1,6 +1,6 @@
 // The checks of unsaved typing: every way out asks. Run through qa/test.js: node qa/test.js unsaved
 "use strict";
-const { mock, check, BUILT, setup, gates, handedOver, loaded, callsOf, confirmOk } = require("./lib");
+const { mock, check, BUILT, setup, gates, handedOver, loaded, callsOf, addrOf, addrIs, confirmOk } = require("./lib");
 
 module.exports = async (run, browser) => {
   // The tool's own confirm box (it had no caller) is gone: a yes / no question would be the kit's kitConfirm.
@@ -19,7 +19,7 @@ module.exports = async (run, browser) => {
     const unloadPrevented = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
     const confirms = () => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
     const tap = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
-    const hash = () => page.evaluate(() => location.hash);
+    const hash = () => addrOf(page);
     const val = (sel) => page.$eval(sel, (n) => n.value);
     await page.waitForSelector("#in-plan");
     await page.click("#in-month-prev");
@@ -60,7 +60,7 @@ module.exports = async (run, browser) => {
     // Leave on a tab
     await page.fill("#in-plan", "Zz 1");
     await tap("#tab-month"); await q(); await yes();
-    await page.waitForFunction(() => location.hash === "#/month"); await page.waitForTimeout(100);
+    await addrIs(page, "#/month"); await page.waitForTimeout(100);
     check("unsaved: Leave on a tab goes there, drops the typing, saves nothing", (await unloadPrevented()) === false && callsOf("save_month").length === 0 && (await confirms()) === 0);
     // the browser's Back
     await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
@@ -74,7 +74,7 @@ module.exports = async (run, browser) => {
     check("unsaved: Stay on Back keeps the address, the history and the figure", afterStay.hash === before.hash && afterStay.len === before.len && (await val("#in-plan")) === "Zz 2", JSON.stringify({ before, afterStay }));
     await page.goBack().catch(() => {});
     await q(); await yes();
-    await page.waitForFunction(() => location.hash === "#/month"); await page.waitForTimeout(150);
+    await addrIs(page, "#/month"); await page.waitForTimeout(150);
     check("unsaved: Leave on Back goes where one Back would have gone and drops the typing", (await confirms()) === 0 && (await unloadPrevented()) === false);
     // a failed save still asks, a saved one does not
     await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
@@ -176,12 +176,12 @@ module.exports = async (run, browser) => {
     check("unsaved: Stay on Back after Remove keeps the address, the history and the removal", afterRm.hash === beforeRm.hash && afterRm.len === beforeRm.len && (await sellers()) === n0 - 1, JSON.stringify({ beforeRm, afterRm }));
     await page.goBack().catch(() => {});
     await q(); await yes();
-    await page.waitForFunction(() => location.hash === "#/month"); await page.waitForTimeout(150);
+    await addrIs(page, "#/month"); await page.waitForTimeout(150);
     check("unsaved: Leave on Back after Remove goes back and drops the removal", (await confirms()) === 0 && (await unloadPrevented()) === false && callsOf("save_month").length === saves0);
     await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
     await page.waitForFunction(() => S.inMonth === "2031-10" && document.querySelector("#in-plan").value !== "");
     check("unsaved: the removed seller is back as on file", (await sellers()) === n0);
-    await page.click("#tab-month"); await page.waitForFunction(() => location.hash === "#/month");
+    await page.click("#tab-month"); await addrIs(page, "#/month");
     // Leave on Lock from the inputs: locked, nothing saved
     await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
     await page.fill("#in-plan", "Zz 3");

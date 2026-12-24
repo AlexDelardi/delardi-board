@@ -13,34 +13,20 @@ Object.assign(RU, {
   "Month by month": "По месяцам", "Bridge from last year": "Разбор отклонения к прошлому году",
   "Large tickets, value": "Крупные чеки, сумма", "Base book": "Базовый поток", "vs last year": "к прошлому году", "Total to date": "Итого с начала года",
 });
-function yearPicker() {
-  if (!S.span) return null;
-  const first = Number(S.span.first.slice(0, 4)), last = Number(S.span.last.slice(0, 4)), ys = [];
-  for (let y = last; y >= first; y--) ys.push(y);
-  const sel = el("select", { id: "year-select", "aria-label": tr("Year"), onchange: () => setYear(Number(sel.value)) },
-    ys.map((y) => el("option", { value: y, selected: y === S.year ? true : null, text: String(y) })));
-  return el("div", { class: "month-picker" },
-    el("button", { type: "button", class: "btn", id: "year-prev", "aria-label": tr("Previous year"), disabled: S.year <= first ? true : null, onclick: () => setYear(S.year - 1), text: "‹" }),
-    sel,
-    el("button", { type: "button", class: "btn", id: "year-next", "aria-label": tr("Next year"), disabled: S.year >= last ? true : null, onclick: () => setYear(S.year + 1), text: "›" }));
-}
-function setYear(y) {
-  if (!S.span || S.locked || y === S.year) return;
-  if (y < Number(S.span.first.slice(0, 4)) || y > Number(S.span.last.slice(0, 4))) return;
-  S.year = y; sstore(YEAR_KEY, String(y)); renderAll();
-}
 function renderYear(main) {
   const sec = el("section", { class: "screen", id: "screen-year" }, el("h1", { class: "title", text: S.year ? String(S.year) : tr("Year") }));
   main.append(sec);
-  const st = need("yearDoc", "year", { year: S.year }, String(S.year));
+  const st = need("yearDoc", String(S.year));
   if (pending(sec, st, "Loading the year…")) return;
+  sec.append(...freshLine(st).filter(Boolean));
+  const over = yearState(S.year) === "over";       // the page's own day decides, not the service: December is not a whole year yet
   const d = st.doc, c = d.cur, ly = d.ly, ms = d.months, mlab = (m) => monthName(m.month, true).split(" ")[0];
-  sec.append(el("p", { class: "small", id: "year-period", text: d.complete ? tr("The whole year") : tr("Year to date, January to {m}", { m: monthName(d.through) }) }));
+  sec.append(el("p", { class: "small", id: "year-period", text: over ? tr("The whole year") : tr("Year to date, January to {m}", { m: monthName(d.through) }) }));
   const card = (id, label, big, lines) => el("div", { class: "hl", id }, el("span", { class: "lbl", text: tr(label) }), el("strong", { class: "hl-big num", text: big }),
     lines.map((t) => el("span", { class: "small", text: t })));
   sec.append(el("div", { class: "hl-row" },
-    card("yr-net", d.complete ? "Net sales, the year" : "Net sales, year to date", fmtMoney(c.net), [fmtOther(c.net), tr("{n} tickets", { n: fmtNum(c.tickets) })]),
-    num(d.plan.to_date) ? card("yr-plan", "Against plan, planned months", fmtPct(d.plan.attainment, 0),
+    card("yr-net", over ? "Net sales, the year" : "Net sales, year to date", fmtMoney(c.net), [fmtOther(c.net), tr("{n} tickets", { n: fmtNum(c.tickets) })]),
+    num(d.plan.to_date) ? card("yr-plan", "Against plan, planned months", fmtReached(d.plan.net_planned_months, d.plan.to_date, d.plan.attainment),
         [tr("plan to date {v}", { v: fmtMoney(d.plan.to_date) }), tr("sales of those months {v}", { v: fmtMoney(d.plan.net_planned_months) })])
       : card("yr-plan", "Against plan, planned months", "—", [tr("No plan typed in for this year.")]),
     num(ly.net) ? card("yr-ly", "Against the same months last year", fmtChange(c.net, ly.net),
@@ -83,7 +69,7 @@ function renderYear(main) {
       el("thead", {}, el("tr", {}, [["Month", ""], ["Net sales", "r"], ["Last year", "r"], ["Change", "r"], ["Plan", "r"], ["Tickets", "r"], ["NSPT", "r"], ["UPT", "r"], ["Discount", "r"], ["Large tickets, value", "r"], ["Conversion", "r"]]
         .map(([h, c2]) => el("th", { scope: "col", class: c2 || null, text: tr(h) })))),
       el("tbody", {}, ms.map((m) => el("tr", { class: m.in_period ? null : "off", "data-month": String(m.month).slice(0, 7) },
-        el("th", { scope: "row" }, el("a", { href: "#/month", onclick: () => { setMonth(String(m.month).slice(0, 7)); }, text: monthName(m.month, true) })),
+        el("th", { scope: "row" }, el("a", { href: "#/month/" + String(m.month).slice(0, 7), text: monthName(m.month, true) })),
         cell(fmtAmt(m.net)), cell(fmtAmt(m.ly_net)), cell(num(m.ly_net) ? fmtChange(m.net, m.ly_net) : "—"), cell(fmtAmt(m.plan)), cell(fmtNum(m.tickets)),
         cell(fmtAmt(m.atv)), cell(fmtNum(m.upt, 2)), cell(fmtPct(m.discount_pct)), cell(fmtAmt(m.large_net)), cell(fmtPct(m.conversion, 0))))),
       el("tfoot", {}, el("tr", { id: "yr-total" }, el("th", { scope: "row", text: tr("Total to date") }), cell(fmtAmt(c.net)), cell(fmtAmt(ly.net)), cell(num(ly.net) ? fmtChange(c.net, ly.net) : "—"),
