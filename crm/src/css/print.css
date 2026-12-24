@@ -1,0 +1,5 @@
+/* On paper: what is left out. */
+@media print {
+  .top, .toolbar, .pager { display: none !important; }
+  .season-mark { display: none; }
+}

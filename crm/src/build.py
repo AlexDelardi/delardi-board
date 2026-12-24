@@ -13,8 +13,10 @@ uri = lambda f: ('data:image/svg+xml;base64,' if f.endswith('.svg') else 'data:i
 
 t = (HERE / 'template.html').read_text(encoding='utf-8')
 js = (HERE / 'app.js').read_text(encoding='utf-8')
-# The CRM's own styles (css/), in this order; the kit's part goes in at its marker among them.
-STYLES = ['01-base.css', '02-list.css', '03-chips.css', '04-client.css', '05-forms.css', '06-telegram.css', '07-insights.css', '08-floor.css', '09-panels.css', '10-widths.css', '11-contact-log.css', '12-add-client.css', '13-export.css', '14-guideline-v2.css', '15-client-page.css']
+# The CRM's own styles, one file a screen (css/), in this order; the kit's part goes in at its marker at the end of
+# base.css. A rule for one screen stands in that screen's file: the files after base.css may overrule it, not the other
+# way round.
+STYLES = ['base.css', 'list.css', 'client.css', 'forms.css', 'cockpit.css', 'insights.css', 'print.css']
 assert sorted(f.name for f in (HERE / 'css').glob('*.css')) == sorted(STYLES), 'a file in css/ is not named in STYLES, or the other way round'
 assert t.count('/*__TOOL_CSS__*/') == 1, 'the marker of the tool\'s own styles must appear exactly once in template.html'
 t = t.replace('/*__TOOL_CSS__*/', '\n'.join((HERE / 'css' / f).read_text(encoding='utf-8').removesuffix('\n') for f in STYLES))

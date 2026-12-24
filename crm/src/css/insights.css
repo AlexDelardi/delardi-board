@@ -1,4 +1,9 @@
-/* ------------------------------------------------------------- insights */
+/* ===========================================================================
+   Insights (insights.js, insights-telegram.js), and what the Cockpit shares with it: the cards (.icard), the dates table
+   (.bdays), the tables that fold into blocks (.stack, .folded).
+   ========================================================================= */
+.tg-kpis { grid-template-columns: repeat(4, minmax(0,1fr)); margin-bottom: 14px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; box-shadow: var(--shadow); }
+.tg-kpis .stat .val { font-variant-numeric: normal; }
 .viz-root, :root {
   --viz-1: #2a78d6; --viz-2: #eb6834;
   --ord-1: #86b6ef; --ord-2: #3987e5; --ord-3: #1c5cab; --ord-4: #0d366b;
@@ -9,11 +14,6 @@
 .ins { padding: 0 22px 70px; }
 .ins-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 14px 0 12px; }
 .ins-meta { font-size: 12.5px; color: var(--ink-2); }
-.seg-ctl { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
-.seg-ctl button { border: 0; background: transparent; padding: 7px 12px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
-.seg-ctl button + button { border-left: 1px solid var(--line); }
-.seg-ctl button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
-.seg-ctl button:focus-visible { outline-offset: -3px; }
 .ins-body.refreshing { opacity: .55; transition: opacity .12s; }
 .ins-kpis { grid-template-columns: repeat(5, minmax(0,1fr)); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; box-shadow: var(--shadow); }
 .ins-kpis .stat .val { font-variant-numeric: normal; }
@@ -60,10 +60,13 @@ table.heatgrid td.hc.empty { text-align: center; background: var(--surface-2); b
 .tot:hover { background: var(--row-hover); }
 table.heatgrid .tcol { padding-left: 6px; }
 .heat-scale { display: flex; align-items: center; gap: 2px; margin-top: 10px; font-size: 11.5px; color: var(--muted); }
-.heat-scale span:first-child { margin-right: 6px; } .heat-scale span:last-child { margin-left: 6px; }
+.heat-scale span:first-child { margin-right: 6px; }
+.heat-scale span:last-child { margin-left: 6px; }
 .heat-scale i { width: 22px; height: 10px; border-radius: 2px; display: inline-block; }
-.heat-scale i[data-bin="0"] { background: var(--heat-0); } .heat-scale i[data-bin="1"] { background: var(--heat-1); }
-.heat-scale i[data-bin="2"] { background: var(--heat-2); } .heat-scale i[data-bin="3"] { background: var(--heat-3); }
+.heat-scale i[data-bin="0"] { background: var(--heat-0); }
+.heat-scale i[data-bin="1"] { background: var(--heat-1); }
+.heat-scale i[data-bin="2"] { background: var(--heat-2); }
+.heat-scale i[data-bin="3"] { background: var(--heat-3); }
 .heat-scale i[data-bin="4"] { background: var(--heat-4); }
 
 /* priority / owner tables */
@@ -95,21 +98,7 @@ table.books tr.left th, table.books tr.left td { color: var(--critical); }
 .cell:hover { background: var(--surface-2); text-decoration-color: currentColor; }
 .cell.name { font-weight: 600; text-decoration: none; }
 table.bdays .w { white-space: nowrap; }
-/* cockpit */
-.ck-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
-.ck-pick { display: inline-flex; align-items: center; gap: 8px; }
-.ck-pick select { min-height: 44px; }
-.ck-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; margin-top: 16px; }
-.ck-grid .ck-wide { grid-column: 1 / -1; }
-.ck-table tbody tr { height: 44px; }
-table.stack .st-title:has(.nm) { min-width: 140px; }     /* a name is not squeezed to a word a line: the table folds first */
-.ck-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ck-table th.num { text-align: right; }
-.ck-more { margin: 8px 0 0; }
-.scoreboard.ck-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 900px) { .scoreboard.ck-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-#ck-clients-all { margin-top: 12px; min-height: 44px; }
-@media (max-width: 900px) { .ck-grid { grid-template-columns: minmax(0, 1fr); } }
+table.stack .st-title:has(.nm) { min-width: 140px; }   /* a name is not squeezed to a word a line: the table folds first */
 table.bdays .bd { font-weight: 600; color: var(--ink); }
 table.bdays tr.soon .bd::before { content: "●"; color: var(--viz-1); margin-right: 6px; font-size: 9px; vertical-align: 2px; }
 table.bdays .nm { font-weight: 600; color: var(--ink); }
@@ -171,7 +160,6 @@ button.hbar:hover { background: var(--row-hover); }
 .seg.o3, .sw.o3 { background: var(--ord-3); color: var(--ord-ink-3); }
 .seg.o4, .sw.o4 { background: var(--ord-4); color: var(--ord-ink-4); }
 .sbar .seg:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; position: relative; z-index: 1; }
-
 ol.pairs { margin: 0; padding: 0; list-style: none; font-size: 13px; }
 ol.pairs li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 1px solid var(--grid); }
 ol.pairs li b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -187,7 +175,7 @@ ol.pairs li b { font-weight: 600; font-variant-numeric: tabular-nums; white-spac
 .viztip .extra { color: var(--ink); font-variant-numeric: tabular-nums; }
 .viztip span:last-child:not(.extra) { color: var(--ink-2); }
 
-/* ------------------------------------------------------------ data (Phase 4) */
+/* the big share bar and small additions */
 .sbar.big { height: 34px; margin-top: 14px; }
 .sbar.big .seg { font-size: 12.5px; }
 .sbar .seg:first-child { border-radius: 4px 0 0 4px; }
@@ -196,6 +184,87 @@ ol.pairs li b { text-align: right; }
 .opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .icard a.ref { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .icard table.mini td { vertical-align: top; }
+@media (max-width: 720px), (pointer: coarse) {
+  .numbers summary, .icard details summary { min-height: 44px; display: flex; align-items: center; }
+  .icard a.ref { display: inline-flex; align-items: center; min-height: 44px; }
+  .sbar { height: 44px; }
+  .hbar { min-height: 44px; }
+  .heat { min-height: 50px; }
+  .sbar.big { height: 44px; }
+  .cell { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: flex-end; margin: -8px -7px; }
+  .cell.name { justify-content: flex-start; }
+}
 
+/* a table that does not fit its card is a block per row: the name on top, each figure under its heading (.folded:
+   insights.js, foldTables; on a phone every table of four columns or more) */
+table.folded { display: block; width: 100%; }
+table.folded :is(tbody, tfoot) { display: block; }
+table.folded thead { display: none; }   /* each block repeats the labels */
+table.stack.folded tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px 14px; height: auto;
+  padding: 11px 12px; margin: 0 0 8px; border: 1px solid var(--grid); background: var(--surface); }
+table.stack.folded tr > :is(td, th) { display: block; padding: 0; border: 0; text-align: left; min-width: 0; white-space: normal; overflow-wrap: anywhere; font-size: 14px; }
+table.stack.folded [data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); font-weight: 500; }
+table.stack.folded .st-title { grid-column: 1 / -1; order: -1; font-weight: 600; font-size: 15px; color: var(--ink); }
+table.stack.folded .cell { justify-content: flex-start; padding-left: 0; margin: -8px 0; }
+table.plays.folded tr { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 8px; padding: 10px 2px; border-bottom: 1px solid var(--grid); }
+table.plays.folded td { display: block; padding: 0; border: 0; min-width: 0; }
+table.plays.folded td.rank { grid-row: 1 / 3; }
+table.plays.folded td.seg { grid-column: 2; }
+table.plays.folded td.num { grid-column: 3; grid-row: 1; }
+table.plays.folded :is(td.spend, td.own, td.when) { grid-column: 2 / -1; white-space: normal; }
+table.plays.folded td.when div { display: inline; }
+table.plays.folded td.when div + div::before { content: " · "; }
+@media (max-width: 720px) {
+  .scoreboard.ins-kpis, .scoreboard.tg-kpis { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow: visible; }
+  table.heatgrid thead th:first-child { visibility: hidden; }   /* the A / B / C chips say it */
+}
+@media (max-width: 1180px) {
+  .ins-kpis { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .tg-kpis { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 900px) {
+  .ins-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .ins { padding: 0 13px 70px; }
+  .ins-kpis { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
+  .ins-kpis .stat { min-width: 170px; scroll-snap-align: start; }
+  .icard { padding: 13px 13px 12px; }
+  .ins-h2 { font-size: 18px; margin-top: 24px; }
+  .hbar { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 3px 10px; }
+  .hbar .hl { grid-column: 1; grid-row: 1; }
+  .hbar .hv { grid-column: 2; grid-row: 1; }
+  .hbar .track { grid-column: 1 / -1; grid-row: 2; height: 10px; }
+  .share-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .cols .col .cap { font-size: 11px; }
+  /* the headings as they are written, not in capitals, and the grid almost to the card's edges: at 360 px "Активный" is as
+     wide as its column, and "Итого" as wide as the first one */
+  .tbl-scroll:has(> .heatgrid) { margin-left: -10px; margin-right: -10px; }
+  table.heatgrid { min-width: 0; border-spacing: 1px; }
+  table.heatgrid col.c0, table.heatgrid :is(tbody, tfoot) th { width: 36px; }
+  table.heatgrid col:last-child { width: 48px; }
+  table.heatgrid th { text-transform: none; font-weight: 400; }
+  .heat, .tot { min-height: 50px; padding: 5px 1px; }
+  .heat b, .tot b { font-size: 15px; }
+  .heat span, .tot span { font-size: 10px; }
+  table.heatgrid .tcol { padding-left: 2px; }
+  .cols .xaxis span { font-size: 10.5px; }
+  .icard .ih4, .heat-scale, .cols .xaxis span, .sbar .seg, .cols .col .cap, .legend, .viztip, .ins-meta, .isub,
+  table.heatgrid th, table.heatgrid tbody th, table.heatgrid tfoot th, .heat span, .tot span, .icard table th { font-size: 12px; }
+  table.heatgrid th, table.heatgrid :is(tbody, tfoot) th { letter-spacing: -.02em; padding: 4px 0; line-height: 1.15; }
+  .heat span, .tot span { letter-spacing: -.01em; width: min-content; }   /* "млрд" under the figure in every cell, so a row stays one height */
+}
 
-
+/* the birthday month picker on Insights */
+.bd-get { margin: 10px 0 2px; }
+.bd-get .lbl { display: block; margin-bottom: 4px; }
+.bd-get-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bd-get-row select { flex: 1 1 220px; max-width: 320px; }
+.bdays .to-confirm { color: var(--warning); white-space: nowrap; }
+@media (pointer: coarse), (max-width: 720px) {
+  .seg button {
+    min-height: 44px;
+  }
+}
+.icard { border-color: var(--mist); }
+.ins-h2 { font-family: var(--serif); font-weight: 400; color: var(--navy); }
