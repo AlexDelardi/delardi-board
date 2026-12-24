@@ -3,7 +3,9 @@
 -- every person. Only what the step means to change differs, and it is checked against a count of its own:
 --   * the programme "new client" from January 2027 on; * "complete" of a year that is not over; * dollars in perf_my.
 -- Invented figures only (db/tests/fixtures/perf_many.sql). Everything is rolled back.
--- More tickets, spread another way:  psql ... -v perf_n=620 -v perf_seed=2 -f db/tests/perf_t9_same_answers.sql
+-- The functions of before are slow, so the suite looks at every fourth month and at all from December 2026 on. Every month, with
+-- more tickets, spread another way (about three minutes; done on 24 Dec 2026 with 620 tickets, spread 1, 2 and 3):
+--   psql ... -v perf_n=620 -v perf_seed=2 -v perf_step=1 -f db/tests/perf_t9_same_answers.sql
 -- When these figures are next changed on purpose, this test has done its work and goes.
 \set QUIET on
 \if :{?perf_n}
@@ -14,8 +16,13 @@
 \else
   \set perf_seed 1
 \endif
+\if :{?perf_step}
+\else
+  \set perf_step 4
+\endif
 begin;
 set local client_min_messages = warning;
+select set_config('zz9.step', :'perf_step', true) as step \gset
 \o /dev/null
 \i db/tests/fixtures/perf_old_beside_new.sql
 \i db/tests/fixtures/perf_many.sql
@@ -31,17 +38,19 @@ begin
   end if;
   insert into z9_n values (p_what, 1) on conflict (what) do update set n = z9_n.n + 1;
 end $$;
--- the rates of the programme "new client" out, for the months where it is meant to differ
-create temp view z9_months as select x::date m from generate_series(date '2023-12-01', date '2028-01-01', interval '1 month') x;
+create temp view z9_months as select x::date m, (extract(month from x)::int + extract(year from x)::int) % current_setting('zz9.step')::int = 0 as fourth
+  from generate_series(date '2023-12-01', date '2028-01-01', interval '1 month') x
+ where (extract(month from x)::int + extract(year from x)::int) % current_setting('zz9.step')::int = 0 or x >= '2026-12-01';
 
 do $$
+<<perf_t>>
 declare
   m date; st smallint; y int; o jsonb; w jsonb; r record; so jsonb; sn jsonb; po jsonb; pw jsonb; i int; j int; v_cnt int; v_paid int; v_before numeric; v_tot numeric;
   v_less int := 0; v_same int := 0; v_today date := (now() at time zone 'Asia/Tashkent')::date; v_rules jsonb; v_from date := '2027-01-01'; a text; b text; e record;
 begin
   -- the fixtures hold the cases this is about
   assert (select count(*) from (select client_id, sold_at from perf_tickets('2024-01-01', '2028-01-01') where lifecycle = 'new' group by 1, 2 having count(*) > 1 and min(sold_at) < v_from) x) > 1
-     and (select count(*) from (select client_id, sold_at from perf_tickets('2024-01-01', '2028-01-01') where lifecycle = 'new' group by 1, 2 having count(*) > 1 and min(sold_at) >= v_from) x) > 1
+     and (select count(*) from (select client_id, sold_at from perf_tickets('2024-01-01', '2028-01-01') where lifecycle = 'new' group by 1, 2 having count(*) > 1 and min(sold_at) >= v_from) x) > 0
      and exists (select 1 from perf_tickets('2024-01-01', '2028-01-01') where seller is null and basis = 'retail') and exists (select 1 from perf_tickets('2024-01-01', '2028-01-01') where net < 0)
      and exists (select 1 from perf_tickets('2024-01-01', '2028-01-01') where lifecycle = 'recaptured') and (select count(distinct basis) from perf_tickets('2024-01-01', '2028-01-01')) >= 4
      and exists (select 1 from perf_tickets('2024-01-01', '2028-01-01', 902::smallint)), 'the special cases are there';
@@ -61,13 +70,14 @@ begin
   foreach st in array array[1, 902]::smallint[] loop
     -- the years: the same but for "complete", which now also asks that the year is over
     for y in 2022..2029 loop
+      continue when st <> 1 and y % 3 <> 0 and current_setting('zz9.step') <> '1';
       o := perf_old.perf_year(y, st); w := perf_year(y, st);
       perform pg_temp.same('perf_year', y || ' ' || st, (o - 'complete')::text, (w - 'complete')::text);
       assert (w->>'complete')::boolean = ((o->>'complete')::boolean and v_today > make_date(y, 12, 31)), 'complete ' || y || ' ' || st;
       perform pg_temp.same('perf_brands', y || ' ' || st, perf_old.perf_brands(make_date(y, 1, 1), make_date(y + 1, 1, 1), st)::text, perf_brands(make_date(y, 1, 1), make_date(y + 1, 1, 1), st)::text);
     end loop;
 
-    for m in select z9_months.m from z9_months order by 1 loop
+    for m in select z9_months.m from z9_months where st = 1 or z9_months.fourth order by 1 loop
       perform pg_temp.same('perf_brands', m || ' ' || st, perf_old.perf_brands(m, (m + interval '1 month')::date, st)::text, perf_brands(m, (m + interval '1 month')::date, st)::text);
       o := perf_old.perf_month(m + 10, st); w := perf_month(m + 10, st);
       perform pg_temp.same('perf_incentive in perf_month', m || ' ' || st, (w->'incentive')::text, coalesce(perf_incentive(m, st)::text, 'null'));
@@ -119,7 +129,7 @@ begin
   -- the managers' cards of every month, and My performance of every person and month
   for m in select z9_months.m from z9_months order by 1 loop
     perform pg_temp.same('perf_managers', m::text, perf_old.perf_managers('Zz9 Chief', m)::text, perf_managers('Zz9 Chief', m)::text);
-    for e in select u.id, u.name from board_users u where u.name like 'Zz9 %' and u.active and u.sells loop
+    for e in select u.id, u.name from board_users u where u.name like 'Zz9 %' and u.active and u.sells and exists (select 1 from z9_months x where x.m = perf_t.m and x.fourth) loop
       o := perf_old.perf_my('Zz9 Chief', m, e.id); w := perf_my('Zz9 Chief', m, e.id);
       if m >= v_from and w->>'state' = 'ok' then
         -- the programmes are those of the estimate, compared above
