@@ -22,6 +22,10 @@ Object.assign(RU, {
   "No client with that reference.": "Клиента с таким кодом нет.",
 });
 
+// A ticket has one client, so in Russian its status stands in the singular (the plural is in "Clients by lifecycle", month.js).
+const LIFE_ONE_RU = { new: "Новый", returning: "Постоянный", recaptured: "Возвращённый", no_record: "Без карточки" };
+const lifeOne = (k) => (LANG === "ru" ? LIFE_ONE_RU[k] : LIFE_WORD[k]);
+
 function ticketsFrame(d) {
   const cols = ["Date", "Ticket", "Client", "Seller", "Counted as", "Lifecycle"].map((h) => ({ label: tr(h) })).concat({ label: tr("Net"), r: true }, S.canEdit ? { label: tr("Correct"), r: true, sr: true } : []);
   const row = (t) => {
@@ -29,25 +33,29 @@ function ticketsFrame(d) {
     return { attrs: { "data-id": t.ticket_id, class: t.basis === "retail" ? null : "off" }, cells: [
       fmtDate(t.sold_at),
       { cls: "tk-no", kids: [t.ticket_no, " ", t.large ? chip(tr("large"), "info") : null, num(t.net) < 0 ? chip(tr("refund"), "line") : null] },
-      blank(t.client) ? (blank(t.client_id) ? "—" : t.client_id) : t.client,
-      blank(t.seller) ? "—" : t.seller,
-      [chip(basisWord(t.basis), t.basis === "retail" ? "act" : "done"), " ", why ? el("span", { class: "small mark-note", text: why }) : null],
-      t.lifecycle ? [tr(LIFE_WORD[t.lifecycle]), " ", num(t.days_since) !== null ? el("span", { class: "small tk-since", text: tr("after {d}", { d: pl(num(t.days_since), "day") }) }) : null] : "—",
+      { cls: "tk-client", text: blank(t.client) ? (blank(t.client_id) ? "—" : t.client_id) : t.client },
+      { cls: "tk-seller", text: blank(t.seller) ? "—" : t.seller },
+      { cls: "tk-basis", kids: [chip(basisWord(t.basis), t.basis === "retail" ? "act" : "done"), " ", why ? el("span", { class: "small mark-note", text: why }) : null] },
+      { cls: "tk-life" + (t.lifecycle ? "" : " none"), kids: t.lifecycle ? [lifeOne(t.lifecycle), " ", num(t.days_since) !== null ? el("span", { class: "small tk-since", text: tr("after {d}", { d: pl(num(t.days_since), "day") }) }) : null] : "—" },
       { text: fmtAmt(t.net), cls: "tk-sum" }].concat(S.canEdit ? { cls: "act", kids: el("button", { type: "button", class: "btn tk-correct", id: "tk-correct-" + t.ticket_id, onclick: () => correctTicket(t), text: tr("Correct") }) } : []) };
   };
   return frame(tr("Tickets of the month"), d.tickets.length ? unitWords() : null, d.tickets.length ? kitTable({ cls: "tickets", fold: 883, id: "tickets", caption: tr("Tickets of the month"), cols, rows: d.tickets.map(row),
-    // a block: the ticket's number and its sum lead, its date under them; the button ends it
-    more: `.tbl.tickets tr { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
-      .tbl.tickets td { align-items: flex-start; }
-      .tbl.tickets td.tk-no { order: -2; grid-area: 1 / 1 / 2 / -1; display: block; padding-right: 116px; font: 400 17px/1.35 var(--serif); }
-      .tbl.tickets td.tk-no .tag { display: inline-flex; margin: 0 0 2px 8px; }
-      .tbl.tickets td.tk-sum { order: -2; grid-area: 1 / 1 / 2 / -1; display: block; justify-self: end; font-size: 15px; line-height: 23px; }
-      .tbl.tickets :is(td.tk-no, td.tk-sum)::before { display: none; }
-      .tbl.tickets th[scope="row"] { order: -1; margin-top: -6px; font: 400 13px/1.45 var(--sans); color: var(--slate); }
-      .tbl.tickets td .tag { max-width: 100%; box-sizing: border-box; padding: 4px 6px; font-size: 11px; line-height: 1.2; letter-spacing: .04em; white-space: normal; }
-      .tbl.tickets td.act { margin-top: 4px; }` })
+    more: TK_FOLD })
     : el("p", { class: "note", id: "tickets-none", text: tr("No tickets this month.") }), null, "mo-tickets");
 }
+
+/* A block, in lines (the two empty boxes of the row, ::before and ::after, break them). On an iPad two: the number, how it was
+   counted, the date and the sum; then the client, the seller, the status and the button. On a phone four: the number, how it
+   was counted and the sum; the client; the seller and the status; the date and the button. The reason of a correction has a
+   line of its own. */
+const TK_FOLD = [["tr", "display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 8px 12px;"], ["tr::after", "content: ''; order: 5; flex: 1 0 100%;"], ["td", "display: block; min-width: 0;"], ["td::before", "display: block;"],
+  [":is(td.tk-no, td.tk-sum, td.tk-basis)::before", "display: none;"], ["td.tk-no", "order: 1; font: 400 17px/1.35 var(--serif);"], ["td.tk-no .tag", "display: inline-flex; margin: 0 0 0 8px;"], ["td.tk-basis", "display: contents;"],
+  ["td.tk-basis .tag", "order: 2;"], ["td .tag", "max-width: 100%; box-sizing: border-box; padding: 4px 6px; font-size: 11px; line-height: 1.2; letter-spacing: .04em; white-space: normal;"],
+  ['th[scope="row"]', "order: 3; font: 400 13px/1.45 var(--sans); color: var(--slate);"], ["td.tk-sum", "order: 4; margin-left: auto; font-size: 15px;"], ["td.tk-client", "order: 6; flex: 1.4 1 0; align-self: flex-start;"], [":is(td.tk-seller, td.tk-life)", "order: 7; flex: 1 1 0; align-self: flex-start;"],
+  ["td.act", "order: 9; flex: none;"], [".mark-note", "order: 10; flex: 1 0 100%;"]].map(([q, css]) => ".tbl.tickets " + q + " { " + css + " }").join("\n")
+  + "\n@container kit-frame (max-width: 559px) {\n" + [["tr::before", "content: ''; order: 8; flex: 1 0 100%;"], ["td.tk-client", "flex: 1 0 100%;"], [":is(td.tk-seller, td.tk-life)", "flex: 0 1 auto;"], ["td.tk-life::before, .tbl.tickets td.tk-life.none", "display: none;"],
+    [":is(td.tk-client, td.tk-seller)::before", 'content: attr(data-label) " "; display: inline; font: 13px/1.45 var(--sans); letter-spacing: 0; text-transform: none;'], [".tk-since", "display: inline;"], ['th[scope="row"]', "order: 9; flex: 1 1 0;"], [".mark-note", "order: 7;"]]
+    .map(([q, css]) => ".tbl.tickets " + q + " { " + css + " }").join("\n") + "\n}";
 
 /* ----------------------------------------------------------- one ticket */
 // The open Correct ticket sheet: dirty() while a field differs from what it opened with, text() what is in the fields;

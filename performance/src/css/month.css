@@ -17,8 +17,9 @@
 .tbl.kpi tr.part > * { border-top: 1px solid var(--sky); }
 .tbl .pct { color: var(--slate); }
 .fold > summary .h2 { margin: 0; }
-#mo-all { padding-top: 4px; padding-bottom: 4px; }
-#mo-all .tbl { margin: 8px 0 16px; }
+/* a frame that is closed until asked for */
+.later { padding-top: 4px; padding-bottom: 4px; }
+.later .tbl { margin: 8px 0 16px; }
 #mo-rules { margin-top: 16px; padding-top: 0; border-top: 0; }
 /* half a page: the cells stand closer; narrower still, a change's share goes under it. (td and th apart, so that what a block
    says of its cells still wins: ui/fold.js) */

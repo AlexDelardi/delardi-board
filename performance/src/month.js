@@ -1,7 +1,8 @@
 /* Delardi Performance — month.js
    The month: three cards (net sales against the plan with what is still to go, against last year, the average ticket), the
-   thirteen months as a chart, the key figures beside the months, the year to date, every figure by month (closed until asked
-   for), the clients beside what was left out, the two bridges, and the tickets (tickets.js). Reads S.doc (perf_month).
+   thirteen months as a chart, the key figures beside the months, the year to date (on a phone closed until asked for), every
+   figure by month (closed everywhere), the clients beside what was left out, the two bridges, and the tickets (tickets.js).
+   Reads S.doc (perf_month).
    A month still running stands against the whole month last year, and the words say so. */
 Object.assign(RU, {
   "Net sales": "Чистые продажи", "Net sales against plan": "Чистые продажи к плану",
@@ -125,7 +126,7 @@ function renderMonth(main) {
   const small = (t) => el("span", { class: "small" }, figures(t));
   const planLines = d.plan ? lines(el("span", { class: "hl-go", id: toGo ? "hl-togo" : "hl-gap" }, toGo ? [el("span", { text: tr("To go") }), el("span", { class: "num nb", text: money(-gap) })] : el("span", { class: "num" }, figures(tr("gap {v}", { v: signedMoney(gap) })))),
     small(tr("{p} of plan {v}", { p: fmtReached(c.net, d.plan.plan, d.plan.attainment), v: money(d.plan.plan) })))
-    : lines(small(tr("No plan typed in for this month.")), el("a", { class: "small", href: "#/inputs/" + S.month, text: tr("Type it in") }));
+    : lines(small(tr("No plan typed in for this month.")), S.canEdit ? el("a", { class: "small", href: "#/inputs/" + S.month, text: tr("Type it in") }) : null);
   const diff = signedMoney(num(c.net) - num(ly.net));
   sec.append(headCards([
     headCard("hl-net", d.plan ? "Net sales against plan" : "Net sales", money(c.net), [planLines, fmtOther(c.net)], { wide: true, part: d.plan ? num(c.net) / num(d.plan.plan) : null }),
@@ -145,16 +146,17 @@ function renderMonth(main) {
 
   /* the key figures beside the months; the year to date; every figure by month */
   const back = trend.slice().reverse(), first = S.month.slice(5) === "01", visits = num(d.funnel.visits_appointment);
+  const ytdWords = tr(first ? (running ? "{a} so far; last year all of {a}" : "{a}, both years") : running ? "{a} to {b}, {b} so far; last year all of {a} to {b}" : "{a} to {b}, both years", { a: jan, b: m });
+  const ytd = moKpi("kpi-ytd", d.ytd, d.ytd_ly, wasThere, ["This year", "Last year"]), later = (id, title, kids, own) => frame(null, null, folded(id, el("span", { class: "h2", text: tr(title) }), kids), "later", own);
   sec.append(pair(
     frame(tr("Key figures"), asLastYear, [moKpi("kpi", c, ly, wasThere, ["This month", "Last year"], d.funnel),
       el("p", { class: "note", text: tr("A large ticket is {v} or more (USD 10,000 at {fx}).", { v: fmtUZS(d.large_from_uzs) + " " + tr("so'm"), fx: fmtUZS(d.fx) })
         + (visits !== null ? " " + tr("Visits") + ": " + tr("of which by appointment") + " " + visits + "." : "") })], null, "mo-kpi"),
     frame(tr("Month by month"), tr("Net sales") + " · " + unitWords(), moMonths(back), null, "mo-months"), true),
-  frame(tr("Year to date"), tr(first ? (running ? "{a} so far; last year all of {a}" : "{a}, both years") : running ? "{a} to {b}, {b} so far; last year all of {a} to {b}" : "{a} to {b}, both years", { a: jan, b: m }),
-    moKpi("kpi-ytd", d.ytd, d.ytd_ly, wasThere, ["This year", "Last year"]), null, "mo-ytd"),
-  frame(null, null, folded("mo-all-months", el("span", { class: "h2", text: tr("All figures by month") }),
+  isPhone() ? later("mo-ytd-all", "Year to date", [el("p", { class: "note", text: ytdWords }), ytd], "mo-ytd") : frame(tr("Year to date"), ytdWords, ytd, null, "mo-ytd"),
+  later("mo-all-months", "All figures by month",
     kitTable({ cls: "every", fold: 785, id: "trend", caption: tr("All figures by month"), cols: [{ label: tr("Month") }].concat(["Net sales", "Plan", "Tickets", "NSPT", "UPT", "Discount", "Conversion"].map((h) => ({ label: tr(h), r: true }))),
-      rows: back.map((t) => ({ attrs: { "data-month": t.key }, cells: [t.label, fmtAmt(t.net), fmtAmt(t.plan), fmtNum(t.tickets), fmtAmt(t.atv), fmtNum(t.upt, 2), fmtPct(t.discount_pct), fmtPct(t.conversion, 0)] })) })), null, "mo-all"));
+      rows: back.map((t) => ({ attrs: { "data-month": t.key }, cells: [t.label, fmtAmt(t.net), fmtAmt(t.plan), fmtNum(t.tickets), fmtAmt(t.atv), fmtNum(t.upt, 2), fmtPct(t.discount_pct), fmtPct(t.conversion, 0)] })) }), "mo-all"));
 
   /* the clients, and what is not retail. A receipt that is no sale (a refund) has no client status and is not counted as a
      ticket: it stands in a row of its own, so the rows add up to the month. */

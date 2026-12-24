@@ -185,7 +185,7 @@ module.exports = async (run, browser) => {
           for (const n of main.querySelectorAll("*")) if (seen(n) && !n.closest("svg, .sr-only, select") && n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).display !== "inline" && n.clientWidth) out.push("wide " + n.tagName + "." + n.className + " " + n.scrollWidth + ">" + n.clientWidth);
           for (const t of main.querySelectorAll("table")) {
             const box = t.closest(".frame").getBoundingClientRect();
-            for (const c of t.querySelectorAll("tbody :is(td, th), tfoot :is(td, th)")) { if (!c.childNodes.length) continue; const r = c.getBoundingClientRect(); if (!r.width || r.right > box.right || r.left < box.left) out.push("cell " + t.id + " " + c.textContent); }
+            for (const c of t.querySelectorAll("tbody :is(td, th), tfoot :is(td, th)")) for (const b of getComputedStyle(c).display === "contents" ? c.children : [c]) { if (!c.childNodes.length || getComputedStyle(b).display === "none") continue; const r = b.getBoundingClientRect(); if (!r.width || r.right > box.right || r.left < box.left) out.push("cell " + t.id + " " + c.textContent); }
           }
           const b = [...main.querySelectorAll(".tk-correct")];
           if (b.length !== 41 || b.some((x) => { const r = x.getBoundingClientRect(); return r.height < 44 || r.width < 44 || r.right > innerWidth; })) out.push("Correct");
@@ -223,6 +223,39 @@ module.exports = async (run, browser) => {
     check("all figures by month: a redraw leaves it open", await p.isVisible("#trend"));
     check("order: no script errors", o.errors.length === 0, o.errors.join(" | "));
     await o.ctx.close();
+  });
+
+  // ---- the tickets as blocks, the year to date on a phone, what a person who cannot edit is offered
+  await run("month: on a phone", async () => {
+    const o = await setup(browser, { width: 390, height: 844 }, { patch: { month: fuller() } }), p = o.page;
+    // of each block: which of its pieces share a line, from the top
+    const lines = () => p.$$eval("#tickets tbody tr", (rs) => rs.map((r) => { const at = [];
+      for (const [k, q] of [["no", ".tk-no"], ["basis", ".tk-basis .tag"], ["sum", ".tk-sum"], ["client", ".tk-client"], ["seller", ".tk-seller"], ["life", ".tk-life"], ["note", ".mark-note"], ["date", "th"], ["button", ".tk-correct"]]) {
+        const n = r.querySelector(q), b = n && n.getBoundingClientRect(); if (!b || !b.width) continue;
+        const l = at.find((x) => b.top < x.bottom - 4 && b.bottom > x.top + 4); if (l) l.k.push(k); else at.push({ top: b.top, bottom: b.bottom, k: [k] }); }
+      const box = r.getBoundingClientRect(), c = r.querySelector(".tk-client").getBoundingClientRect(), t = r.querySelector(".tk-correct"), q = t && t.getBoundingClientRect();
+      return { t: at.map((x) => x.k.join("+")).join(" / "), h: Math.round(box.height), client: c.width > box.width - 30, button: !q || (q.height >= 44 && q.right > box.right - 16) }; }));
+    const all = await lines();
+    check("tickets on a phone: the number with how it was counted and the sum, the client, the seller with the status, the date with Correct",
+      all.length > 30 && all.filter((x) => /^no\+basis\+sum \/ client \/ seller(\+life| \/ life)?( \/ note)? \/ date\+button$/.test(x.t)).length > all.length * .7 && all.filter((x) => /seller\+life/.test(x.t)).length > 5, [...new Set(all.map((x) => x.t))].join(" | "));
+    check("tickets on a phone: the client over the full width, Correct at the right and 44 px, a block under 190 px", all.every((x) => x.client && x.button && x.h < 190), JSON.stringify(all.filter((x) => !x.client || !x.button || x.h >= 190).slice(0, 3)));
+    check("the year to date is closed until asked for on a phone", !(await p.isVisible("#kpi-ytd")) && (await text(p, "#mo-ytd summary")) === "Year to date");
+    await p.click("#mo-ytd summary");
+    check("the year to date opens with its words and every figure", (await cells(p, "#kpi-ytd tbody tr")).length === 14 && /last year all of January to October/.test(await text(p, "#mo-ytd .note")), await text(p, "#mo-ytd .note"));
+    check("a month on a phone is not longer than 12 000 px", (await p.evaluate(() => { document.querySelector("#mo-ytd details").open = false; return document.documentElement.scrollHeight; })) < 12000, String(await p.evaluate(() => document.documentElement.scrollHeight)));
+    await p.setViewportSize({ width: 768, height: 1024 }); await p.waitForTimeout(150);
+    check("wider the year to date stands open, without a lid", (await p.isVisible("#kpi-ytd")) && !(await p.$("#mo-ytd details")));
+    check("tickets on an iPad: two lines", (await lines()).filter((x) => /^no\+basis\+sum\+date \/ client\+seller\+life\+button/.test(x.t)).length > 30, [...new Set((await lines()).map((x) => x.t))].join(" | "));
+    check("a ticket's status is one client's; the clients by lifecycle stay in the plural", (await chooseLang(p, "ru"), [...new Set(await p.$$eval("#tickets .tk-life", (ns) => ns.map((n) => n.firstChild.textContent.trim())))].sort().join()) === "Без карточки,Возвращённый,Новый,Постоянный,—"
+      && (await p.$$eval("#life tbody th", (ns) => ns.map((n) => n.textContent))).slice(0, 4).join() === "Новые,Постоянные,Возвращённые,Без карточки", (await p.$$eval("#life tbody th", (ns) => ns.map((n) => n.textContent))).join());
+    check("on a phone: no script errors", o.errors.length === 0, o.errors.join(" | "));
+    await o.ctx.close();
+    // no plan yet: the way to Inputs is offered to who can type one there
+    for (const [pass, link] of [["demo", true], ["viewer", false]]) {
+      const q = await setup(browser, { width: 1280, height: 900 }, { pass, hash: "#/month/2031-01" });
+      check("no plan for the month, " + pass + ": " + (link ? "the way to Inputs" : "said, without a link that leads nowhere"), /No plan typed in for this month\./.test(await text(q.page, "#hl-net")) && !!(await q.page.$("#hl-net a")) === link, await text(q.page, "#hl-net"));
+      await q.ctx.close();
+    }
   });
 
   // ---- P20: zero, not there, below zero
