@@ -1,9 +1,17 @@
-/* the wide tables of the Year and Brands screens: headers wrap and cells are tight, so ten columns fit an iPad */
-#yr-months th, #yr-months td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
-#yr-months thead th { white-space: normal; vertical-align: bottom; }
-#yr-months td { white-space: nowrap; }
-@media (max-width: 900px) {
-  /* portrait: the least-used columns step aside */
-  #yr-months th:nth-child(8), #yr-months td:nth-child(8), #yr-months th:nth-child(9), #yr-months td:nth-child(9), #yr-months th:nth-child(10), #yr-months td:nth-child(10) { display: none; }
-  #yr-months th, #yr-months td { padding-left: 4px; padding-right: 4px; font-size: 12px; }
-}
+/* the Year screen: its table of eleven columns fits a laptop with tight cells; narrower it is a block a month (year.js, fold) */
+.tbl.yr-months { font-size: 14px; }
+.tbl.yr-months :is(th, td), .tbl.yr-months tbody th[scope="row"] { padding-left: 8px; padding-right: 8px; }
+.tbl.yr-months thead th { white-space: normal; letter-spacing: .04em; }
+@container kit-frame (max-width: 1110px) { .tbl.yr-months { font-size: 13px; } .tbl.yr-months :is(th, td), .tbl.yr-months tbody th[scope="row"] { padding-left: 6px; padding-right: 6px; } .tbl.yr-months thead th { letter-spacing: .01em; } }
+.tbl.yr-months td { white-space: nowrap; }
+.tbl.yr-months tr.off :is(th, td) { color: var(--slate); }
+.tbl.yr-months th a { display: inline-flex; align-items: center; min-width: var(--tap); min-height: var(--tap); margin: -12px 0; color: var(--navy); white-space: nowrap; }
+/* two beside each other are of one height; the steps of the bridge share the room */
+#screen-year .pair { align-items: stretch; }
+#yr-bridge { display: flex; flex-direction: column; }
+#yr-bridge .br-row { flex: 1 1 auto; max-height: 64px; }
+/* the running sums under their chart: four columns in half a page */
+.tbl.yr-cum { font-size: 14px; }
+.tbl.yr-cum :is(th, td), .tbl.yr-cum tbody th[scope="row"] { padding-left: 8px; padding-right: 8px; }
+.tbl.yr-cum td { white-space: nowrap; }
+@container kit-frame (max-width: 510px) { .tbl.yr-cum { font-size: 13px; } .tbl.yr-cum :is(th, td), .tbl.yr-cum tbody th[scope="row"] { padding-left: 5px; padding-right: 5px; } .tbl.yr-cum thead th { letter-spacing: 0; } }
