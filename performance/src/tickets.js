@@ -11,7 +11,7 @@ Object.assign(RU, {
   "Correct ticket {n}": "Исправить чек {n}",
   "As the rules say": "По правилам",
   "As on the ticket": "Как в чеке", "Earlier sellers": "Прежние продавцы", "Choose the seller from the list.": "Выберите продавца из списка.",
-  "Client reference (leave empty for the ticket's own)": "Код клиента (пусто — как в чеке)",
+  "Client reference (leave empty for the ticket's own)": "Код клиента (пусто, если как в чеке)",
   "The client's number in the CRM, for example DLD-0123. It stands beside the name in the client list.": "Номер клиента в CRM, например DLD-0123. Он указан рядом с именем в списке клиентов.",
   "Why": "Причина",
   "Save counts this ticket by the rules again. The reason goes with the correction.": "«Сохранить» снова учтёт этот чек по правилам. Причина уйдёт вместе с исправлением.",

@@ -19,7 +19,7 @@ Object.assign(RU, {
   "Tickets by month": "Чеки по месяцам", "Average ticket by month": "Средний чек по месяцам",
   "Month by month": "По месяцам", "Bridge from last year": "Разбор отклонения к прошлому году", "{a} to {b}": "{a} – {b}", "Total: {p}": "Итого: {p}",
   "Large tickets, value": "Крупные чеки, сумма", "Total to date": "Итого с начала года", "Total, the year": "Итого за год",
-  "NSPT is the average ticket, UPT the pieces in a ticket.": "NSPT – средний чек, UPT – изделий в чеке.",
+  "NSPT is the average ticket, UPT the pieces in a ticket.": "NSPT: средний чек. UPT: изделий в чеке.",
 });
 // A month's name inside a sentence: "October", "октябрь"; with its year: "October 2031", "октябрь 2031".
 const monthLow = (m, year) => { const s = year ? monthName(m) : monthName(m).split(" ")[0]; return LANG === "ru" ? s.toLowerCase() : s; };

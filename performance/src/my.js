@@ -14,7 +14,7 @@ Object.assign(RU, {
   "To go": "Осталось продать", "Target reached": "План выполнен",
   "Sold so far": "Продано", "Personal target": "Личный план", "Done": "Выполнено",
   "{p} of the target done": "Выполнено {p} плана",
-  "{v} more reaches {p} of your target: the next commission step.": "Ещё {v} — и будет {p} плана: следующая ступень комиссии.",
+  "{v} more reaches {p} of your target: the next commission step.": "Ещё {v}, и будет {p} плана: следующая ступень комиссии.",
   "You are on the top commission step.": "Вы на верхней ступени комиссии.",
   "Store: {p} of target": "Магазин: {p} от плана",
   "{days} left in the month": "До конца месяца: {days}", "Last day of the month": "Последний день месяца", "This month has ended.": "Этот месяц закончился.",
@@ -27,7 +27,7 @@ Object.assign(RU, {
   "No target is set for you this month.": "На этот месяц план для вас не задан.",
   "No target is set for {name} this month.": "На этот месяц план не задан: {name}.",
   "Choose a person under View as to see their tab.": "Выберите сотрудника в списке «Смотреть как», чтобы увидеть его вкладку.",
-  "An estimate from the tickets. Final figures after the month is checked.": "Оценка по чекам. Итоговые цифры — после проверки месяца.",
+  "An estimate from the tickets. Final figures after the month is checked.": "Оценка по чекам. Цифры станут итоговыми после проверки месяца.",
   "This account does not have access to My performance.": "У этой учётной записи нет доступа к разделу «Мои результаты».",
   "This account cannot look at another person's figures.": "Эта учётная запись не может смотреть результаты другого сотрудника.",
 });

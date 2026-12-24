@@ -29,7 +29,7 @@ Object.assign(RU, {
   "Nothing has changed.": "Ничего не изменилось.",
   "Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.": "Нет в распределении плана за этот месяц, поэтому количество и выплату ввести нельзя. Сначала добавьте сотрудника на экране «Вводные».",
   "That person is not in this month's target split. Add them on the Inputs screen first.": "Этого сотрудника нет в распределении плана за этот месяц. Сначала добавьте его на экране «Вводные».",
-  "A count is a whole number up to 9999.": "Количество — целое число до 9999.",
+  "A count is a whole number up to 9999.": "Количество: целое число до 9999.",
   "Sellers": "Продавцы", "No seller on the ticket": "Продавец в чеке не указан",
   "Some tickets carry no seller: their sales are in the total and in nobody's commission. They can be corrected on the Month screen.":
     "В некоторых чеках не указан продавец: их сумма входит в итог, но комиссию с неё никто не получает. Исправить это можно на экране «Месяц».",

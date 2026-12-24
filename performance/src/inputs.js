@@ -48,7 +48,7 @@ Object.assign(RU, {
   "The store target cannot be cleared while it is split between people.": "Нельзя убрать план магазина, пока он распределён между сотрудниками.",
   "The store target is too small to split this way.": "План магазина слишком мал для такого распределения.",
   "Choose each person from the list.": "Выберите каждого сотрудника из списка.",
-  "A share is a number above 0 and up to 100, with at most two decimals.": "Доля — число больше 0 и не больше 100, не более двух знаков после запятой.",
+  "A share is a number above 0 and up to 100, with at most two decimals.": "Доля: число больше 0 и не больше 100, не более двух знаков после запятой.",
   "A person can be in the split only once.": "Сотрудник может быть в распределении только один раз.",
   "That person is not on the list of salespeople.": "Этого сотрудника нет в списке продавцов.",
   "A person with programme counts or a paid amount saved for this month cannot leave the split. Clear them on the Incentive screen first.":

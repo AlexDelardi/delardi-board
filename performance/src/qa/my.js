@@ -83,11 +83,11 @@ module.exports = async (run, browser) => {
     await chooseLang(page, "ru");
     await myLoaded(page);
     check("russian: the tab, the figures and the lines", (await tabsOf(page)) === "Мои результаты*" && (await myText(page, ".my-hero .lbl")) === "Осталось продать" && (await myText(page, "#my-togo")) === "90 000 000 сум"
-      && (await myText(page, "#my-done")) === "Выполнено 64,0% плана" && (await myText(page, "#my-next")) === "Ещё 52 500 000 сум — и будет 85% плана: следующая ступень комиссии."
+      && (await myText(page, "#my-done")) === "Выполнено 64,0% плана" && (await myText(page, "#my-next")) === "Ещё 52 500 000 сум, и будет 85% плана: следующая ступень комиссии."
       && (await myText(page, "#my-store")) === "Магазин: 70,0% от плана" && (await myText(page, "#my-days")) === "До конца месяца: 12 дней", [await myText(page, "#my-done"), await myText(page, "#my-next"), await myText(page, "#my-store"), await myText(page, "#my-days")].join(" | "));
     check("russian: the programmes carry their Russian names; the month and the foot line too", (await progRows(page))[0] === "Чек из двух изделий 0 из 2|0 сум" && (await progRows(page))[4] === "Итого|220 000 сум"
       && (await myText(page, "#my-cap")) === "Максимум на человека: 1 100 000 сум" && (await page.$eval("#my-month", (s) => s.options[s.selectedIndex].textContent)) === "Октябрь 2031"
-      && (await myText(page, "#my-foot")) === "Оценка по чекам. Итоговые цифры — после проверки месяца." && (await myText(page, "#my-refresh")) === "Обновить", (await myText(page, "#my-progs .my-prog")) + " | " + (await myText(page, "#my-total")));
+      && (await myText(page, "#my-foot")) === "Оценка по чекам. Цифры станут итоговыми после проверки месяца." && (await myText(page, "#my-refresh")) === "Обновить", (await myText(page, "#my-progs .my-prog")) + " | " + (await myText(page, "#my-total")));
     const left = await page.$$eval("#my-screen *", (ns) => ns.filter((n) => n.children.length === 0 && /[A-Za-z]{3,}/.test(n.textContent) && !/^Zz /.test(n.textContent)).map((n) => n.textContent));
     check("russian: no English left on the tab", left.length === 0, left.join(" | "));
     check("russian 360 px: nothing scrolls sideways", await noHScroll(page));

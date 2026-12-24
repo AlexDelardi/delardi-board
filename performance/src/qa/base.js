@@ -32,6 +32,9 @@ module.exports = async (run, browser) => {
       }
     }
     check("words: no English sentence has two Russian ones", Object.keys(known).length > 500 && twice.length === 0, Object.keys(known).length + " words; " + twice.join("; "));
+    // a dash stands between two dates, months or numbers, or alone for an empty figure; inside a sentence a comma, a colon or a full stop does it
+    const said = Object.entries(known).flatMap(([en, [ru]]) => [en, ru]), dashed = said.filter((x) => x.trim() !== "—" && (/—|(^|\s)-(\s|$)/.test(x) || /–/.test(x.replace(/([\d}]|январь) ?– ?(?=[\d{])/g, "$1"))));
+    check("words: no sentence is held together by a dash, in English or in Russian", dashed.length === 0, dashed.join(" | "));
     check("words: pieces are «Изделия» on Month and on Brands", known.Units[0] === "Изделия");
   });
 
