@@ -7,8 +7,8 @@ async function overviewSuite(browser) {
   const open = async (page, id) => { await page.goto(PAGE_URL + "?season=off#" + id); await drawerIdle(page); await cardTab(page, "overview"); };
   const cols = (page) => page.$$eval("#drawer .ov > .ov-col", (ns) => [...new Set(ns.map((n) => Math.round(n.getBoundingClientRect().left)))].length);
   const docH = (page) => page.evaluate(() => document.documentElement.scrollHeight);
-  // ---- no sideways scroll at 1440, 1280, 1024 and 390; three, three, two and one column
-  for (const [w, h, touch, want] of [[1440, 900, false, 3], [1280, 800, false, 3], [1024, 768, true, 2], [390, 844, true, 1]]) {
+  // ---- no sideways scroll at 1440, 1280, 1024 and 390; three, three, three (a desk from 1024 since 24 Dec 2026, slice 6.5b) and one column
+  for (const [w, h, touch, want] of [[1440, 900, false, 3], [1280, 800, false, 3], [1024, 768, true, 3], [390, 844, true, 1]]) {
     const { ctx, page, errors } = await setup(browser, { width: w, height: h }, touch ? { touch: true } : {});
     await settled(page);
     for (const id of [RICH, BARE]) {
@@ -29,31 +29,31 @@ async function overviewSuite(browser) {
     check(P + w + "px: no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
-  // ---- 1440 x 900: the Personal data band starts in the first screen; 1024: the two columns end close to each other
+  // ---- 1440 x 900: the Personal data band starts in the first screen; 1000: the two columns end close to each other
   {
     const { ctx, page, errors } = await setup(browser, { width: 1440, height: 900 });
     await settled(page);
     await open(page, RICH);
     const top = await page.$eval("#drawer .personal .pgrid", (n) => Math.round(n.getBoundingClientRect().top + scrollY));
     check(P + "1440x900: the Personal data band and its first labels start in the first screen", top + 24 <= 900, String(top));
-    // a note being typed while the window crosses 1100 px: the page is drawn again, the field keeps the focus and the caret
+    // a note being typed while the window crosses 1024 px: the page is drawn again, the field keeps the focus and the caret
     await page.click("#drawer .head-acts .add-note"); await page.waitForSelector("#drawer .contact-log #note-text");
     await page.fill("#note-text", "Zz typed across the width");
     await page.evaluate(() => document.getElementById("note-text").setSelectionRange(3, 8));
-    await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForFunction(() => document.querySelector("#drawer .ov.cols-2"));
+    await page.setViewportSize({ width: 1000, height: 768 }); await page.waitForFunction(() => document.querySelector("#drawer .ov.cols-2"));
     const kept = await page.evaluate(() => { const a = document.activeElement; return [a && a.id, a && a.value, a && a.selectionStart, a && a.selectionEnd]; });
-    check(P + "crossing 1100 px with a note open: the field keeps the focus, the words and the caret", JSON.stringify(kept) === JSON.stringify(["note-text", "Zz typed across the width", 3, 8]), JSON.stringify(kept));
+    check(P + "crossing 1024 px with a note open: the field keeps the focus, the words and the caret", JSON.stringify(kept) === JSON.stringify(["note-text", "Zz typed across the width", 3, 8]), JSON.stringify(kept));
     await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForFunction(() => document.querySelector("#drawer .ov.cols-3"));
     check(P + "and back across it", (await page.evaluate(() => document.activeElement && document.activeElement.id)) === "note-text");
     await page.fill("#note-text", "");
     await page.click('#drawer form.editor button:has-text("Cancel")');
     if (await page.waitForSelector(CF, { timeout: 500 }).catch(() => null)) await yes(page);
     await page.waitForSelector("#drawer #note-text", { state: "detached" });
-    await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForFunction(() => document.querySelector("#drawer .ov.cols-2"));
+    await page.setViewportSize({ width: 1000, height: 768 }); await page.waitForFunction(() => document.querySelector("#drawer .ov.cols-2"));
     const ends = await page.$$eval("#drawer .ov > .ov-col", (cs) => cs.map((c) => Math.round(c.lastElementChild.getBoundingClientRect().bottom)));
     const blocks = await page.$$eval("#drawer .ov > .ov-col", (cs) => cs.map((c) => [...c.children].map((k) => k.querySelector("h3").textContent).join("+")).join(" | "));
-    check(P + "1024: Client and Personal data beside Purchases and the notes, the two columns ending within 80 px", blocks === "Client+Personal data | Purchases+Notes and contacts" && Math.abs(ends[0] - ends[1]) <= 80, blocks + " " + ends.join("/"));
-    check(P + "1440/1024: no console errors", errors.length === 0, errors.join(" | "));
+    check(P + "1000: Client and Personal data beside Purchases and the notes, the two columns ending within 80 px", blocks === "Client+Personal data | Purchases+Notes and contacts" && Math.abs(ends[0] - ends[1]) <= 80, blocks + " " + ends.join("/"));
+    check(P + "1440/1000: no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
   // ---- 1280 x 800: the rich record in about 1.3 screens, the bare one in one; the composition
@@ -66,8 +66,8 @@ async function overviewSuite(browser) {
     const head = await page.evaluate(() => { const f = [...document.querySelectorAll("#drawer .head-figs .fig")], n = document.querySelector("#drawer .head-figs .fig-n"), cs = getComputedStyle(n);
       return { labels: f.map((x) => x.querySelector("dt").textContent), values: f.map((x) => x.querySelector(".fig-n").textContent), serif: /Palatino/.test(cs.fontFamily), weight: cs.fontWeight, size: parseFloat(cs.fontSize),
         h: Math.round(document.querySelector("#drawer .drawer-head").getBoundingClientRect().height) }; });
-    check(P + "the head's figures: lifetime spend, visits, last visit, birthday", head.labels.join("|") === "Lifetime spend|Visits|Last visit|Birthday" && /^474\.9m UZS$/.test(head.values[0]) && head.values[1] === "7"
-      && head.values[2] === "21 Nov 2026" && head.values[3] === "27 December", JSON.stringify(head));
+    check(P + "the head's figures: lifetime spend, visits, last visit, birthday", head.labels.join("|") === "Lifetime spend|Visits|Last visit|Birthday" && /^474\s850\s000\sso'm$/.test(head.values[0]) && head.values[1] === "7"
+      && head.values[2] === "21 Nov 2026" && head.values[3] === "27 Dec", JSON.stringify(head));
     check(P + "the figures are in the serif face, not bold, 28 px", head.serif && head.weight === "400" && head.size >= 28 && head.size <= 34, JSON.stringify(head));
     check(P + "the head is one compact band", head.h <= 170, String(head.h));
     const acts = await page.$$eval("#drawer .head-acts a", (as) => as.map((a) => a.getAttribute("href")));
@@ -235,7 +235,7 @@ async function overviewSuite(browser) {
     check(P + "ru 390: the figures, the blocks, the bar and the contact buttons in Russian", ru.figs === "Покупки за всё время|Визиты|Последний визит|День рождения" && ru.heads === "Клиент|Заметки и контакты|Покупки|Личные данные"
       && ru.foot === "+Отметить контакт|+Добавить заметку" && ru.acts === "Позвонить|Telegram|WhatsApp" && ru.more === "Вся запись", JSON.stringify(ru));
     const latin = await page.evaluate(() => [...document.querySelectorAll("#drawer .drawer-head dt, #drawer .ov-head > h3, #drawer .ov-row > dt, #drawer .pgroup > dt, #drawer .linkish, #drawer .drawer-foot .btn, #drawer .ov-more-btn .t")]
-      .map((n) => n.textContent.trim()).filter((t) => /[A-Za-z]{3}/.test(t.replace(/UZS/g, "")) && !/Telegram|WhatsApp/.test(t)));   // UZS is the currency's code in both languages
+      .map((n) => n.textContent.trim()).filter((t) => /[A-Za-z]{3}/.test(t.replace(/so'm/g, "")) && !/Telegram|WhatsApp/.test(t)));   // the currency
     check(P + "ru 390: no label left in English", latin.length === 0, latin.join("|"));
     const bar = await page.evaluate(() => { const f = document.querySelector("#drawer .drawer-foot"), r = f.getBoundingClientRect(); return { pos: getComputedStyle(f).position, bottom: Math.round(r.bottom), vh: innerHeight, w: Math.round(r.width) }; });
     check(P + "ru 390: the bar is pinned to the bottom, full width", bar.pos === "sticky" && Math.abs(bar.bottom - bar.vh) <= 1 && bar.w === 390, JSON.stringify(bar));

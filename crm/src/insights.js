@@ -251,8 +251,8 @@ function renderViews() {
   return el("nav", { class: "kit-tabs", "aria-label": tr("Views") }, [
     ...viewList().map((t) => el("a", { class: "kit-tab", href: t.href, "data-view": t.view, "aria-current": t.current ? "page" : null, text: t.label,
       onclick: (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); viewGo(t.view); } })),
-    // in season, one small snowflake pair at the far end of the row (ui/season.js); the client's page and the forms carry none
-    seasonMarkEl("flake")]);
+    // in season, one small snowflake pair at the far end of the row (ui/season.js); a phone, the client's page and the forms carry none
+    isPhone() ? null : seasonMarkEl("flake")]);
 }
 
 /* -------------------------------------------------------------- drill-down */

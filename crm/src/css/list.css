@@ -97,7 +97,7 @@ table.clients .fo, table.clients td.col-meta { display: none; }
   table.clients td.col-owner { min-width: 124px; overflow-wrap: anywhere; }
   table.clients td.col-review .chip { white-space: normal; }
 }
-@media (min-width: 721px) and (max-width: 1340px) { table.clients .col-contact { display: none; } table.clients .fo-contact { display: inline; } }
+@media (min-width: 721px) and (max-width: 1400px) { table.clients .col-contact { display: none; } table.clients .fo-contact { display: inline; } }
 @media (min-width: 721px) and (max-width: 1240px) { table.clients .col-life { display: none; } table.clients .fo-life { display: inline; } }
 @media (min-width: 721px) and (max-width: 1100px) { table.clients .col-seg { display: none; } table.clients .fo-seg { display: inline; } }
 @media (min-width: 721px) and (max-width: 950px) { table.clients .col-abc { display: none; } table.clients .fo-abc { display: inline; } }
@@ -120,11 +120,19 @@ table.clients .fo, table.clients td.col-meta { display: none; }
   table.clients, table.clients tbody, table.clients td { display: block; }
   table.clients tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; height: auto; padding: 12px; border-bottom: 1px solid var(--mist); }
   table.clients td { padding: 0; border: 0; }
+  table.clients .chip { white-space: normal; }
   table.clients td.col-spend { grid-column: 2; grid-row: 1; }
   table.clients :is(td.col-review, td.col-meta) { grid-column: 1 / -1; }
   table.clients td.col-review:not(:has(.chip)) { display: none; }
   table.clients td.col-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--slate); font-size: 13px; }
   table.clients :is(td.col-abc, td.col-seg, td.col-life, td.col-owner, td.col-last, td.col-contact) { display: none; }
+}
+
+/* on the narrowest phones the name has the whole width and the sum stands under it */
+@media (max-width: 389px) {
+  table.clients td.col-ref { display: contents; }
+  table.clients .nm { grid-column: 1 / -1; }
+  table.clients td.col-spend { grid-row: 2; }
 }
 
 /* ---- a column's checklist, in its box (.facet-pop, forms.css) */

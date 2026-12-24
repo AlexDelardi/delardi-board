@@ -41,9 +41,9 @@ module.exports = async (run, browser) => {
   await run("phone 2: a phone", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { touch: true });
     await settled(page);
-    check("phone: the add button is in the search row", await page.isVisible('.find [data-act="add-client"]'));
+    check("phone: the add button is in the search row", await page.isVisible('.toolbar [data-act="add-client"]'));
     check("phone: no sideways scroll", await noHScroll(page));
-    await page.click('.find [data-act="add-client"]');
+    await page.click('.toolbar [data-act="add-client"]');
     await page.waitForSelector("#addwrap .addbox");
     check("phone: the form fills the screen", await page.$eval("#addwrap .addbox", (n) => n.getBoundingClientRect().width > 380));
     const m = await measure(page, "#addwrap");
@@ -53,9 +53,10 @@ module.exports = async (run, browser) => {
     await page.click("#addwrap .close");
     check("phone: the close button works", !(await page.$("#addwrap")));
     await page.click(".filters-toggle");
-    await page.waitForSelector("#nav.open");
-    check("phone: the menu offers adding a client", (await page.textContent("#nav .nav-list")).includes("Add a client"));
-    check("phone: the menu offers the download", (await page.textContent("#nav .nav-list")).includes("Download .xlsx"));
+    await page.waitForSelector(".toolbar.open");
+    // the CRM's own menu went on 24 Dec 2026 (slice 6.5b): both are in the search bar, the filters open under it
+    check("phone: adding a client is beside the search", (await page.textContent('.toolbar [data-act="add-client"]')).includes("Add a client"));
+    check("phone: so is the download", (await page.textContent('.toolbar [data-act="export"]')).includes("Download .xlsx"));
     check("phone: no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -64,9 +65,9 @@ module.exports = async (run, browser) => {
     // the cockpit: a rep's own cabinet beside the list of all clients
     const { ctx, page, calls, errors } = await setup(browser, { width: 1180, height: 820 }, { pass: "rep" });
     await settled(page);
-    const tabs = await page.$$eval(".view-tab", (ts) => ts.map((t) => t.textContent.trim()));
+    const tabs = await page.$$eval(".kit-top .kit-tab", (ts) => ts.map((t) => t.textContent.trim()));
     check("cockpit: a rep has All clients and My clients side by side", tabs[0] === "All clients" && tabs[1] === "My clients", tabs.join("|"));
-    await page.click('.view-tab[data-view="cockpit"]');
+    await page.click('.kit-tab[data-view="cockpit"]');
     await page.waitForSelector("#ck-dates");
     const txt = async (sel) => (await page.textContent(sel)).replace(/\s+/g, " ").trim();
     check("cockpit: opens on the rep's own cabinet, with no rep picker", (await txt("#ck-title")) === "Zz Rep A. · my clients" && !(await page.$("#ck-rep"))
@@ -95,7 +96,7 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => !document.querySelector("#drawer.open"));
     await page.click("#ck-clients-all");
     await settled(page);
-    check("cockpit: the full list opens filtered to the rep", (await page.getAttribute('.view-tab[data-view="clients"]', "aria-current")) === "page"
+    check("cockpit: the full list opens filtered to the rep", (await page.getAttribute('.kit-tab[data-view="clients"]', "aria-current")) === "page"
       && calls.filter((c) => c.action === "clients").pop().client_owner === "Zz Rep A.");
     check("cockpit: no sideways scroll and no errors", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1) && errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -104,7 +105,7 @@ module.exports = async (run, browser) => {
     // someone who is not a rep chooses whose cockpit to look at
     const { ctx, page, calls, errors } = await setup(browser, { width: 1180, height: 820 }, { view: "cockpit" });
     await page.waitForSelector("#ck-rep");
-    const tabs = await page.$$eval(".view-tab", (ts) => ts.map((t) => t.textContent.trim()));
+    const tabs = await page.$$eval(".kit-top .kit-tab", (ts) => ts.map((t) => t.textContent.trim()));
     check("cockpit: without a book of their own the tab is called Cockpit and asks whose", tabs[1] === "Cockpit" && !(await page.$("#ck-dates"))
       && (await page.$$eval("#ck-rep option", (os) => os.map((o) => o.textContent.trim()).join("|"))) === "Choose a sales rep|Zz Rep A.|Zz Rep B.");
     await page.selectOption("#ck-rep", "Zz Rep B.");
@@ -135,32 +136,32 @@ module.exports = async (run, browser) => {
       title: document.title, themeBtn: !![...document.querySelectorAll(".kit-head button")].find((b) => /light and dark/i.test(b.title || "")), board: !!document.querySelector('.kit-head a[href="../board/"]'),
       radius: [...document.querySelectorAll(".btn, .stat, input, .toolbar")].every((n) => getComputedStyle(n).borderTopLeftRadius === "0px"),
       shadow: [...document.querySelectorAll(".btn, .stat, .list-wrap")].every((n) => getComputedStyle(n).boxShadow === "none"),
-      tab: cs('.view-tab[aria-current="page"]').borderBottomColor }; });
+      tab: cs('.kit-tab[aria-current="page"]').borderBottomColor }; });
     check("bar: one kit bar, navy-deep, none of the CRM's own bar left", h.head === "rgb(0, 26, 74)" && h.bars === 1 && !h.old && h.title === "Delardi CRM" && !h.board, JSON.stringify(h));
     check("design: one look, even on a device set to dark, no theme switch", h.theme === null && h.body === "rgb(255, 255, 255)" && !h.themeBtn, JSON.stringify(h));
     check("design: square corners, no shadows, navy underline on the tab in use", h.radius && h.shadow && h.tab === "rgb(8, 41, 102)", JSON.stringify(h));
     await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForTimeout(150);
-    check("bar 1024: wordmark, rule, full name, the amounts switch, person, Lock, burger", (await barParts(page)) === "brand,rule,title,switches,person,lock,burger", await barParts(page));
+    check("bar 1024: wordmark, rule, full name, person, Lock, burger", (await barParts(page)) === "brand,rule,title,person,lock,burger", await barParts(page));
     check("bar 1024: the full name and the person", (await barTitle(page)) === "CRM" && norm(await page.textContent("header.kit-head [data-part=person]")) === "Tester");
-    check("bar: the switch is the discreet-amounts button, and it works", (await page.getAttribute("header.kit-head [data-part=switches] .discreet", "aria-pressed")) === "false"
-      && !(await page.$("header.kit-head [id]")), await page.innerHTML("header.kit-head [data-part=switches]").catch(() => "none"));
-    await page.click("header.kit-head [data-part=switches] .discreet");
-    await page.waitForFunction(() => S.discreet === true);
-    check("bar: amounts hidden from the bar's switch, the switch shows it", (await page.getAttribute("header.kit-head [data-part=switches] .discreet", "aria-pressed")) === "true");
-    await page.click("header.kit-head [data-part=switches] .discreet");
-    await page.waitForFunction(() => S.discreet === false);
+    // the amounts switch left the bar for the menu, at every width, on 24 Dec 2026 (slice 6.5b)
     await openMenu(page);
+    const eye = "#kit-menu .discreet";
+    check("menu: Hide amounts is a switch in it, and it works", (await page.getAttribute(eye, "aria-pressed")) === "false" && norm(await page.textContent(eye)) === "Hide amounts" && !(await page.$("header.kit-head :is([id], .discreet)")));
+    await page.click(eye);
+    await page.waitForFunction(() => S.discreet === true);
+    check("menu: amounts hidden from it, the switch shows it", (await page.getAttribute(eye, "aria-pressed")) === "true");
+    await page.click(eye);
+    await page.waitForFunction(() => S.discreet === false);
     check("menu: the person and the note (can edit)", norm(await page.textContent("#kit-menu .kit-p-who")) === "Tester" && norm(await page.textContent("#kit-menu .kit-p-note")) === "can edit");
     const items = await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.map((l) => l.textContent.trim()).join("|"));
     check("menu: the registry's tools, this one marked", items === "Registry|Inventory|CRM|Catalogue|Tasks|Performance|Access" && (await page.textContent('#kit-menu [data-part=tools] [aria-current="page"]')).trim() === "CRM", items);
     const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
     check("menu: this tool's sections are its tabs, All clients current", (await secs()) === "All clients*,Cockpit,Insights", await secs());
-    check("menu: from 600 px the switches are not repeated in the menu", !(await page.isVisible("#kit-menu [data-part=switches]")));
     await page.evaluate(() => { window.__same = 1; });
     await page.click("#kit-menu [data-part=sections] a >> text=Insights");
     await page.waitForSelector("#ins-host");
     check("menu: a section chosen in it is shown in place, without reloading the page", await page.evaluate(() => window.__same === 1 && S.view === "insights" && !document.querySelector("#kit-menu"))
-      && (await page.getAttribute('.view-tab[data-view="insights"]', "aria-current")) === "page");
+      && (await page.getAttribute('.kit-tab[data-view="insights"]', "aria-current")) === "page");
     await openMenu(page);
     check("menu: and is marked next time", (await secs()) === "All clients,Cockpit,Insights*", await secs());
     // opened as crm/index.html, the sections ("./") are still this page: shown in place
@@ -171,7 +172,7 @@ module.exports = async (run, browser) => {
       await page.evaluate(() => ({ same: window.__same, view: typeof S === "undefined" ? null : S.view, url: location.href })));
     await page.evaluate(() => history.replaceState(history.state, "", location.pathname.replace(/index\.html$/, "") + location.search));
     await page.setViewportSize({ width: 768, height: 1024 }); await page.waitForTimeout(150);
-    check("bar 768: wordmark, rule, full name, the amounts switch, Lock, burger", (await barParts(page)) === "brand,rule,title,switches,lock,burger", await barParts(page));
+    check("bar 768: wordmark, rule, full name, Lock, burger", (await barParts(page)) === "brand,rule,title,lock,burger", await barParts(page));
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(150);
     check("bar 390: wordmark, short name, burger", (await barParts(page)) === "brand,title,burger", await barParts(page));
     for (const w of [390, 768, 1024]) {
@@ -182,7 +183,7 @@ module.exports = async (run, browser) => {
     }
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(80);
     await openMenu(page);
-    check("menu 390: the amounts switch is in the menu on a phone", await page.isVisible("#kit-menu [data-part=switches] .discreet"));
+    check("menu 390: the amounts switch is in the menu on a phone", await page.isVisible("#kit-menu .discreet"));
     await page.click('#kit-menu [data-kit-key="lang:ru"]');
     await page.waitForFunction(() => document.documentElement.lang === "ru");
     check("menu 390: a language change keeps one menu open", (await page.$$("#kit-menu")).length === 1 && norm(await page.textContent("#kit-menu .kit-p-note")) === "может редактировать");
@@ -230,21 +231,11 @@ module.exports = async (run, browser) => {
     // writes them (ui/strip_comments.py). The kit (ui/), the brand marks and the Christmas pictures are not counted: every
     // tool carries them, and a change to them never moves this check. Nothing breaks above the limit; it is there so that
     // the page does not grow unnoticed. Set on 23 Dec 2026 (slice 6.5a), after the unused code went out: 424 748 bytes then,
-    // and 30 000 more for the faults and the new look.
+    // and 30 000 more for the faults and the new look; 480 000 since 24 Dec 2026, while the old and the new
+    // stand side by side (slice 6.5b; B5 sets the final one).
     const own = Number(execFileSync("python3", ["-c", "import pathlib, sys\nsys.path.insert(0, sys.argv[1])\nfrom strip_comments import strip_page\nsrc = pathlib.Path(sys.argv[2])\nread = lambda f: f.read_text(encoding='utf-8')\npage = read(src / 'template.html').replace('/*__TOOL_CSS__*/', '\\n'.join(read(f).removesuffix('\\n') for f in sorted((src / 'css').glob('*.css')))).replace('__SCRIPT__', '\\n'.join(read(f) for f in sorted(src.glob('*.js'))))\nprint(len(strip_page(page).encode('utf-8')))",
       path.join(__dirname, "..", "..", "..", "ui"), path.join(__dirname, "..")], { encoding: "utf8" }));
-    check("size: the CRM's own part of the page stays under its limit", own > 300000 && own < 455000, { own, page: Buffer.byteLength(BUILT, "utf8") });
-  });
-  await run("phone 9: the CRM's own menu on a phone keeps its views, filters and s", async () => {
-    // the CRM's own menu on a phone keeps its views, filters and settings; the list of tools is the kit's now
-    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { touch: true });
-    await settled(page);
-    await page.click(".filters-toggle");
-    await page.waitForSelector("#nav.open");
-    check("phone nav: no list of tools of its own (the kit's menu has it)", await page.evaluate(() => ![...document.querySelectorAll("#nav a")].some((a) => /\.\.\//.test(a.getAttribute("href") || "")))
-      && /Sort and filter/.test(await page.textContent("#nav")) && /Settings/.test(await page.textContent("#nav")), await page.evaluate(() => [...document.querySelectorAll("#nav a")].map((a) => a.getAttribute("href")).join()));
-    check("phone nav: no errors", errors.length === 0, errors.join(" | "));
-    await ctx.close();
+    check("size: the CRM's own part of the page stays under its limit", own > 300000 && own < 480000, { own, page: Buffer.byteLength(BUILT, "utf8") });
   });
   await run("phone 10: the details are edited on a phone too", async () => {
     // the details are edited on a phone too
@@ -265,17 +256,17 @@ module.exports = async (run, browser) => {
     // the seasonal mark
     let { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { season: "christmas" });
     await settled(page);
-    const mark = () => page.evaluate(() => { const m = document.querySelector(".views .season-mark"); if (!m) return null; const a = m.getBoundingClientRect();
+    const mark = () => page.evaluate(() => { const m = document.querySelector(".kit-tabs .season-mark"); if (!m) return null; const a = m.getBoundingClientRect();
       const hit = (n) => { const b = n.getBoundingClientRect(); return !(b.right <= a.left || b.left >= a.right || b.bottom <= a.top || b.top >= a.bottom); };
       return { kinds: [...m.querySelectorAll("img")].map((i) => i.dataset.k + ":" + Math.round(i.getBoundingClientRect().width) + ":" + i.getAttribute("alt")).join(","),
         hidden: m.getAttribute("aria-hidden"), pe: getComputedStyle(m).pointerEvents, count: document.querySelectorAll(".season-mark").length,
-        clear: [...document.querySelectorAll(".view-tab, .kit-head, main button, main input, main select, main table, .stat")].every((n) => !hit(n)) }; });
+        clear: [...document.querySelectorAll(".kit-top .kit-tab, .kit-head, main button, main input, main select, main table, .stat")].every((n) => !hit(n)) }; });
     let m = await mark();
     check("season: one snowflake pair at the end of the tab row, decorative only", !!m && m.kinds === "flake:20:,mini:14:" && m.hidden === "true" && m.pe === "none" && m.count === 1, JSON.stringify(m));
     check("season: clear of the tabs, the header, the figures and the controls", !!m && m.clear, JSON.stringify(m));
-    for (const v of ["cockpit", "insights"]) { await page.click('.view-tab[data-view="' + v + '"]'); await page.waitForTimeout(400); m = await mark();
+    for (const v of ["cockpit", "insights"]) { await page.click('.kit-tab[data-view="' + v + '"]'); await page.waitForTimeout(400); m = await mark();
       check("season " + v + ": the same mark in the same place", !!m && m.count === 1 && m.clear, JSON.stringify(m)); }
-    await page.click('.view-tab[data-view="clients"]'); await settled(page);
+    await page.click('.kit-tab[data-view="clients"]'); await settled(page);
     await page.click("#list-host tbody tr"); await page.waitForSelector("#drawer[aria-busy='false']");
     check("season: the client card carries none", !(await page.$("#drawer .season-mark")));
     check("season: no console errors", errors.length === 0, errors.join(" | "));
@@ -297,7 +288,7 @@ module.exports = async (run, browser) => {
     let { ctx, page, calls, errors } = await setup(browser, { width: 1180, height: 820 }, { pass: "manager", view: "cockpit" });
     await page.waitForSelector("#ck-dates");
     check("cockpit manager: opens on her own clients, with the rep picker set to her", (await page.textContent("#ck-title")).trim() === "Zz Rep A. · my clients"
-      && (await page.$eval("#ck-rep", (s) => s.value)) === "Zz Rep A." && (await page.$$eval(".view-tab", (ts) => ts[1].textContent.trim())) === "My clients");
+      && (await page.$eval("#ck-rep", (s) => s.value)) === "Zz Rep A." && (await page.$$eval(".kit-top .kit-tab", (ts) => ts[1].textContent.trim())) === "My clients");
     await page.selectOption("#ck-rep", "Zz Rep B.");
     await page.waitForFunction(() => { const t = document.querySelector("#ck-title"); return !!t && /Zz Rep B\. · clients/.test(t.textContent); });
     check("cockpit manager: can look at a colleague's", calls.some((c) => c.action === "cockpit" && c.rep === "Zz Rep B.") && !!(await page.$("#ck-rep")) && errors.length === 0, errors.join(" | "));

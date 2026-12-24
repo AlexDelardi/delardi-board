@@ -58,9 +58,8 @@ module.exports = async (run, browser) => {
       check(P + "the chat to confirm and the missed request can still be read", (await has(page, "#drawer .tg-sugg .dup-card")) === 1 && (await cardTab(page, "purchases"), await has(page, "#drawer [data-missed]")) === 1);
       if (phone) {
         await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.popping);
-        await page.evaluate(() => openNav()); await page.waitForSelector("#nav .nav-row");
-        const rows = await page.$$eval("#nav .nav-row", (ns) => ns.map((n) => n.textContent));
-        check(P + "the phone's menu has no Add and no Download", !rows.some((t) => /Add a client|Download/.test(t)), rows.join("|"));
+        const rows = await page.$$eval("#toolbar button", (ns) => ns.map((n) => n.textContent));
+        check(P + "the phone's bar has no Add and no Download", !rows.some((t) => /Add a client|Download/.test(t)), rows.join("|"));
       }
       check(P + "nothing was written", !calls.some((c) => !["reference", "clients", "client", "stats", "facets", "cockpit", "insights"].includes(c.action)), calls.map((c) => c.action).join());
       check(P + "no console errors", errors.length === 0, errors.join(" | "));
@@ -147,9 +146,8 @@ module.exports = async (run, browser) => {
         }
         await page.evaluate(() => setView("clients")); await settled(page);
         if (phone) {
-          await page.evaluate(() => openNav()); await page.waitForSelector("#nav .nav-row");
-          const rows = (await page.$$eval("#nav .nav-row", (ns) => ns.map((x) => x.textContent))).join("|");
-          check(P + "the phone's menu: Add for who may edit, Download for who may download", /Add a client/.test(rows) === (who !== "viewer") && /Download/.test(rows) === may, rows);
+          const rows = (await page.$$eval("#toolbar button", (ns) => ns.map((x) => x.textContent))).join("|");
+          check(P + "the phone's bar: Add for who may edit, Download for who may download", /Add a client/.test(rows) === (who !== "viewer") && /Download/.test(rows) === may, rows);
         }
         check(P + "birthdays: no console errors", errors.length === 0, errors.join(" | "));
         await ctx.close();

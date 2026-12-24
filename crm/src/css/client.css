@@ -283,7 +283,7 @@ dl.ov-rows { margin: 0; }
 .ov-row dd .sub { display: inline-block; font-size: 13px; color: var(--slate); }
 
 /* personal data: a cell per group that is filled in, with its Edit; the empty groups are one row of buttons.
-   From 1100 px it is one band under the columns, the cells side by side; below that the cells stack (in the second
+   From 1024 px it is one band under the columns, the cells side by side; below that the cells stack (in the second
    column on an iPad) */
 .drawer-body > .ov-block { margin-top: 16px; }
 dl.pgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; }
@@ -335,8 +335,8 @@ dl.pgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin:
 .ov-lines .fsub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ov-lines .amt { font-size: 15px; color: var(--navy-deep); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 .ov-lines .amt.ret { color: var(--alert); }
-@media (max-width: 1023px) {
-  /* under 1100 px the column is narrow and the Russian names are long: a name takes two lines before it is cut */
+@media (max-width: 1279px) {
+  /* under 1280 px the column is narrow and the Russian names are long: a name takes two lines before it is cut */
   .ov-lines .item { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.35; }
   .ov-lines .fsub { white-space: normal; }
   /* a touch screen's rows are roomier (the desktop's are drawn closer, to bring Personal data into the first screen) */
@@ -390,7 +390,7 @@ dl.pgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin:
   .head-acts { flex: 1 1 auto; justify-content: space-between; }
   .head-acts .note-acts:only-child { margin-left: auto; }
 }
-@media (max-width: 1023px) {
+@media (max-width: 1279px) {
   .drawer-head .head-main { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   dl.head-figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-top: 12px; border-top: 1px solid var(--mist); }
   dl.head-figs.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -415,4 +415,10 @@ dl.pgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin:
   .drawer-foot .btn > span[aria-hidden] { font-size: 16px; margin-right: 0; }
   .ov-block + .ov-block { margin-top: 20px; }
   .ov-row { grid-template-columns: 104px minmax(0, 1fr); }
+  /* a purchase: the name beside the sum, what it is and when under both */
+  .ov-lines .what { display: contents; }
+  .ov-lines .thumb { grid-row: 1 / 3; }
+  .ov-lines .item { grid-column: 2; grid-row: 1; }
+  .ov-lines .amt { grid-column: 3; grid-row: 1; align-self: start; }
+  .ov-lines .fsub { grid-column: 2 / -1; grid-row: 2; margin-top: -8px; }
 }

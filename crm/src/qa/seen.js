@@ -71,14 +71,14 @@ module.exports = async (run, browser) => {
       let least = Infinity;
       for (const w of widths) {
         await resize(page, w, height);
-        const got = await unseen(page, ".panel");
+        const got = await unseen(page, "#list-host .frame");
         least = Math.min(least, got.cells);
         if (got.bad.length) cut[w] = got.bad;
         if (look === "phone") continue;
         // what a column no longer shows stands in the row all the same
         const rows = await page.evaluate(() => S.rows.map((r) => {
           const row = document.querySelector('table.clients tr[data-id="' + r.client_id + '"]'), text = row.innerText.replace(/\s+/g, " ");
-          const want = { spend: r.lifetime_spend_uzs ? fmtUZS(r.lifetime_spend_uzs) : "", last: r.last_purchase_at ? fmtDate(r.last_purchase_at) : "", owner: who(r.client_owner), abc: r.abc_class,
+          const want = { spend: r.lifetime_spend_uzs ? fmtSum(r.lifetime_spend_uzs, false) : "", last: r.last_purchase_at ? fmtDate(r.last_purchase_at) : "", owner: who(r.client_owner), abc: r.abc_class,
             status: ["lead", "merged", "deleted"].includes(r.review_status) ? tr(STATUS[r.review_status].label) : "", segment: r.rfm_segment ? tr(r.rfm_segment) : "", life: r.lifecycle_status ? tr(r.lifecycle_status) : "",
             contact: r.last_contact_on ? fmtDate(r.last_contact_on) : "" };
           return Object.keys(want).filter((k) => want[k] && !text.includes(String(want[k]).replace(/\s+/g, " "))).map((k) => r.client_id + " " + k);
@@ -214,10 +214,8 @@ module.exports = async (run, browser) => {
       await resize(page, w, 900);
       await page.evaluate((l) => { if (LANG !== l) setLang(l); }, lang);
       const got = await page.evaluate((cols) => {
-        const phone = isPhone(); if (phone && !S.navOpen) openNav("filters");
-        const list = [...document.querySelectorAll((phone ? "#nav" : "#toolbar") + ' select[data-key="sort"] option')].map((o) => [o.value, o.textContent]);
+        const list = [...document.querySelectorAll('#toolbar select[data-key="sort"] option')].map((o) => [o.value, o.textContent]);
         const gone = cols.filter((c) => { const b = document.querySelector('table.clients [data-sort="' + c + '"]'); return !b || !b.getClientRects().length; });
-        if (S.navOpen) closeNav();
         return { list, gone };
       }, Object.keys(COLS));
       await page.waitForFunction(() => !S.popping);
@@ -237,13 +235,14 @@ module.exports = async (run, browser) => {
     check("sort: with the column back its heading shows the same order", (await page.getAttribute('table.clients th:has([data-sort="abc"])', "aria-sort")) === "ascending");
     check("sort: no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
-    // the cards of a phone and of an iPad held upright have no headings at all
-    for (const [w, h] of [[390, 844], [768, 1024], [834, 1112], [1024, 1366]]) {
+    // the blocks of a phone have no headings at all; an iPad held upright has the table as any other window of its width since
+    // 24 Dec 2026 (slice 6.5b: the layout goes by the width alone), and the widths above say what is offered there
+    for (const [w, h] of [[360, 740], [390, 844], [720, 1100]]) {
       const t = await setup(browser, { width: w, height: h }, { touch: true }); await settled(t.page);
-      const r = await t.page.evaluate(() => { if (isPhone()) openNav("filters");
-        return { heads: [...document.querySelectorAll("table.clients thead th")].filter((n) => n.getClientRects().length).length, sort: [...document.querySelectorAll((isPhone() ? "#nav" : "#toolbar") + ' select[data-key="sort"] option')].map((o) => o.value) }; });
+      const r = await t.page.evaluate(() => {
+        return { heads: [...document.querySelectorAll("table.clients thead th")].filter((n) => n.getClientRects().length).length, sort: [...document.querySelectorAll('#toolbar select[data-key="sort"] option')].map((o) => o.value) }; });
       const lack = Object.keys(COLS).flatMap((c) => [c + ".asc", c + ".desc"]).filter((k) => !r.sort.includes(k));
-      check("sort: no headings at " + w + " upright, so all four columns are offered both ways", r.heads === 0 && !lack.length, r.heads + " " + lack.join());
+      check("sort: no headings at " + w + ", so all four columns are offered both ways", r.heads === 0 && !lack.length, r.heads + " " + lack.join());
       await t.ctx.close();
     }
   });

@@ -18,7 +18,7 @@ if (unknown.length) { console.error("no such part: " + unknown.join(", ") + " (t
   const run = async (name, fn) => {
     if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
     groups++;
-    try { await fn(); } catch (e) { check(name + " (ran to the end)", false, e.message.split("\n")[0]); }
+    try { await fn(); } catch (e) { check(name + " (ran to the end)", false, (process.env.LONG ? e.stack : e.message.split("\n")[0])); }
   };
   for (const s of PARTS) if (!asked.length || asked.includes(s)) await require("./" + s)(run, browser);
 

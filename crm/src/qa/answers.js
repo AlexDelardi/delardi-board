@@ -1143,17 +1143,17 @@ module.exports = async (run, browser) => {
       await ctx.close();
     });
   });
-  await run("answers: last, merged elsewhere under the menu or the add form", async () => {
-    for (const what of ["menu", "add"]) await keeping(A, async (rec) => {
+  await run("answers: last, merged elsewhere under the add form", async () => {
+    for (const what of ["add"]) await keeping(A, async (rec) => {
       const P = "answers, merged elsewhere under " + what + ": ";
       const { ctx, page } = await open(browser);
       await go(page, A); await cardTab(page, "cleanup"); await page.evaluate(() => startEdit({ kind: "park", reason: "" })); await calm(page);
-      if (what === "menu") await page.evaluate(() => openNav()); else await page.evaluate(() => openAddClient());
+      await page.evaluate(() => openAddClient());
       await calm(page); const before = (await at(page)).ov;
       Object.assign(rec, { record_state: "merged", merged_into: "DLD-0001" }); await page.evaluate(() => quietRefresh()); await calm(page);
       check(P + "the steps stay as they were", (await at(page)).ov === before, before + " " + (await at(page)).ov);
       await page.goBack(); await calm(page);
-      check(P + "Back closes what lies on top, the client stays", (await at(page)).id === A && !(await page.evaluate(() => S.navOpen || !!S.add)), JSON.stringify(await at(page)));
+      check(P + "Back closes what lies on top, the client stays", (await at(page)).id === A && !(await page.evaluate(() => !!S.add)), JSON.stringify(await at(page)));
       await ctx.close();
     });
   });
