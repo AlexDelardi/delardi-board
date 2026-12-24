@@ -115,7 +115,7 @@ function renderMy(main) {
   if (old) sec.append(old);
 
   if (d.state !== "ok") {
-    sec.append(el("div", { class: "empty", id: "my-empty" },
+    sec.append(el("section", { class: "empty frame", id: "my-empty" },
       el("p", { class: "h2", id: "my-none", text: oneStop(d.preview ? tr("No target is set for {name} this month.", { name: d.name }) : tr("No target is set for you this month.")) }),
       d.month_over ? null : el("p", { text: tr("It appears here once the month's targets are set.") }),
       st.people.length && !d.preview ? el("p", { id: "my-hint", text: tr("Choose a person under View as to see their tab.") }) : null));

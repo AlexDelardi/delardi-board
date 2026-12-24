@@ -27,5 +27,7 @@
 .my-prog.total { border-bottom: 0; border-top: 2px solid var(--navy); margin-top: -1px; font-weight: 700; }
 #my-screen .my-foot { margin-top: auto; padding-top: 16px; }
 #my-noelig { margin: 0; }
+/* no target this month: the only block of the screen, so it is a frame like the others */
+#my-empty { display: block; background: var(--white); border-color: var(--sky); border-top: 3px solid var(--navy); }
 @media (max-width: 899px) { .my-as { margin-bottom: 16px; } }
 @media print { .my-as { display: none; } .my-bar, .my-fill { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
