@@ -1099,7 +1099,7 @@ module.exports = async (run, browser) => {
     check(P + "over no field and no button of any form", !over.length, over.join(" | "));
     check(P + "and the form keeps room", !small.length, small.join(" | "));
     await page.evaluate(() => { while (document.querySelector("#toast-stay button")) document.querySelector("#toast-stay button").click(); }); await calm(page);
-    check(P + "with the line gone the form has the whole height", (await page.evaluate(() => Math.round(document.querySelector(".addbox").getBoundingClientRect().bottom) === innerHeight)));
+    check(P + "with the line gone the form has the whole height" + (kb ? " down to the keyboard" : ""), (await page.evaluate((k) => Math.round(document.querySelector(".addbox").getBoundingClientRect().bottom) === innerHeight - k, kb)));
     await ctx.close();
   });
   // the last look at the branch: a reading dropped during another write, a lost answer that did save, a form that closes under something else

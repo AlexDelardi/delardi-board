@@ -3,7 +3,7 @@
    The boutique's Telegram chats, from the summary of 14 Aug 2026:
    - On the card: whether the client is in Telegram, when they last wrote,
      what the chat shows (Overview); a chat that may be theirs, to link or
-     reject (Clean-up); and what they asked for that the boutique could not
+     reject (Details); and what they asked for that the boutique could not
      offer at the time, in their own words, with a status (Purchases).
    - In the list: Telegram leads (people who wrote but are in neither Colibri
      nor the questionnaire) and records with an open missed request.
@@ -30,7 +30,6 @@ Object.assign(RU, {
   "The chat suggests they have bought before, but no purchase matches in Colibri.": "По переписке клиент уже покупал, но в Colibri покупка не найдена.",
   "summary of {d}": "сводка на {d}",
   "Segment in the chat summary": "Сегмент по переписке",
-  "Language": "Язык",
   "First contact": "Первый контакт",
   "Client last wrote": "Клиент писал последний раз",
   "Last message in the chat": "Последнее сообщение в чате",
@@ -83,7 +82,6 @@ Object.assign(RU, {
   "Not this client": "Не этот клиент",
   "Link this chat to {id}?": "Связать этот чат с {id}?",
   "Link chat": "Связать чат",
-  "Cancel": "Отмена",
   "Telegram chat linked.": "Чат Telegram связан.",
   "Marked as not this client.": "Отмечено: не этот клиент.",
   "Unnamed chat": "Чат без имени",
@@ -102,7 +100,6 @@ Object.assign(RU, {
   "Open": "Открыт",
   "Followed up": "Отработан",
   "Closed": "Закрыт",
-  "Close": "Закрыть",
   "{status} by {by}, {d}": "{status}: {by}, {d}",
   // history
   "Linked to a Telegram chat by phone number.": "Связан с чатом Telegram по номеру телефона.",
@@ -134,9 +131,9 @@ const MISSED_KIND = {
   late_reply: "Reply took more than a day",
 };
 const MISSED_STATUS = {
-  open: { label: "Open", glyph: "•", tone: "warning" },
-  followed_up: { label: "Followed up", glyph: "✓", tone: "good" },
-  closed: { label: "Closed", glyph: "–", tone: "" },
+  open: { label: "Open", glyph: "•" },
+  followed_up: { label: "Followed up", glyph: "✓" },
+  closed: { label: "Closed", glyph: "–" },
 };
 const missedKindLabel = (m) => m.kind === "late_reply" && m.answered === false ? tr("Not answered") : tr(MISSED_KIND[m.kind] || m.kind);
 

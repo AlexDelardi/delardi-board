@@ -9,10 +9,8 @@ Object.assign(RU, {
   "Links": "Ссылки",
   "By brand": "По брендам",
   "By category": "По категориям",
-  "Category": "Категория",
   "All": "Все",
   "Show purchases of": "Показать покупки",
-  "Brands bought": "Купленные бренды",
 });
 
 /* ----------------------------------------------------------- a line's links */
@@ -21,7 +19,7 @@ Object.assign(RU, {
 // links to each other open; the browser's Back returns to the card). The match is made in the
 // database (crm_transactions.cat_model_id / cat_variant_id). The link is there only for a person who may use the
 // Catalogue, as the ticket's button below for the Registry.
-Object.assign(RU, { "Open in the catalogue": "Открыть в каталоге", "Catalogue": "Каталог" });
+Object.assign(RU, {  "Open in the catalogue": "Открыть в каталоге", "Catalogue": "Каталог" });
 // A link from the client's page to another tool's page (the model in the Catalogue, the ticket in the Cash Registry):
 // the page it opens offers "Back to client" (ui/back.js), and Back opens this client's page on the same tab, at the
 // same place (openFromHash reads what keep() put aside). Typing that is not saved asks first; on Leave it no longer counts.
@@ -39,7 +37,7 @@ function catalogueLink(l) {
 // the kit's menu greys a tool). Others, and the lines without a ticket (the 2022 sales, before the ticket history),
 // get none. The brand on a line is the Catalogue's where the line is matched (crm-api reads crm_lines); the label
 // Colibri stored stays as the brand's tooltip when it differs.
-Object.assign(RU, { "Ticket": "Чек", "Open ticket {n} in the Cash Registry": "Открыть чек {n} в кассе", "Open the ticket in the Cash Registry": "Открыть чек в кассе" });
+Object.assign(RU, {  "Ticket": "Чек", "Open ticket {n} in the Cash Registry": "Открыть чек {n} в кассе", "Open the ticket in the Cash Registry": "Открыть чек в кассе" });
 // short: the sign alone (Latest, on the Overview); its name is spoken and stands in the tooltip.
 function ticketLink(l, short) {
   if (blank(l.ticket_id) || typeof kitHubAllowed !== "function" || !kitHubAllowed("registry")) return null;

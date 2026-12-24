@@ -13,7 +13,7 @@
 Object.assign(RU, {
   "Visits · segment": "Визиты · сегмент",
   "Visits": "Визиты",
-  "Class and stage": "Класс и статус",
+  "Class and stage": "Класс и цикл",
   "Preferred contact": "Способ связи",
   "Brands": "Бренды",
   "Latest": "Последние",
@@ -24,14 +24,12 @@ Object.assign(RU, {
   "All {n} purchases": "Все покупки ({n})",
   "{n} more brands": "ещё брендов: {n}",
   "Full record": "Вся запись",
-  "Commercial, contact, questionnaire, Telegram": "Коммерция, контакт, анкета, Telegram",
-  "Commercial, contact, questionnaire": "Коммерция, контакт, анкета",
+  "Commercial, contact, questionnaire, Telegram": "Покупки, контакт, анкета, Telegram",
+  "Commercial, contact, questionnaire": "Покупки, контакт, анкета",
   "Likes": "Нравится",
-  "Ring": "Кольцо",
   "Important date": "Важная дата",
   "Add: {what}": "Добавить: {what}",
   "Edit: {what}": "Изменить: {what}",
-  "Missed requests": "Упущенные запросы",
   "{c} in · {b} out": "вх. {c} · исх. {b}",
   "since {d}": "с {d}",
   "last wrote {d}": "писал(а) {d}",
@@ -220,7 +218,7 @@ function ovPersonal(data) {
 }
 
 // Purchases: the brands as a ranked list with a thin bar each, then the latest lines. The bars and the order follow
-// the amounts written beside them (net); the number of lines is text. With the amounts hidden (the eye) the bars
+// the amounts written beside them (net); the number of lines is text. With the amounts hidden the bars
 // would give them away, so they and the order follow the number of lines.
 function purchaseNote(data) {
   const c = data.client, ch = tgChat(data);

@@ -230,12 +230,11 @@ module.exports = async (run, browser) => {
     // The CRM's own part of the page: template.html, the styles (css/) and the scripts of this folder, written as the build
     // writes them (ui/strip_comments.py). The kit (ui/), the brand marks and the Christmas pictures are not counted: every
     // tool carries them, and a change to them never moves this check. Nothing breaks above the limit; it is there so that
-    // the page does not grow unnoticed. Set on 23 Dec 2026 (slice 6.5a), after the unused code went out: 424 748 bytes then,
-    // and 30 000 more for the faults and the new look; 480 000 since 24 Dec 2026, while the old and the new
-    // stand side by side (slice 6.5b; B5 sets the final one).
+    // the page does not grow unnoticed. Set on 24 Dec 2026 at the end of the new look (slice 6.5b), when the old styles, the unused code and the words
+    // written twice had gone: 407 040 bytes then (424 748 before the new look), and about 15 000 more for repairs.
     const own = Number(execFileSync("python3", ["-c", "import pathlib, sys\nsys.path.insert(0, sys.argv[1])\nfrom strip_comments import strip_page\nsrc = pathlib.Path(sys.argv[2])\nread = lambda f: f.read_text(encoding='utf-8')\npage = read(src / 'template.html').replace('/*__TOOL_CSS__*/', '\\n'.join(read(f).removesuffix('\\n') for f in sorted((src / 'css').glob('*.css')))).replace('__SCRIPT__', '\\n'.join(read(f) for f in sorted(src.glob('*.js'))))\nprint(len(strip_page(page).encode('utf-8')))",
       path.join(__dirname, "..", "..", "..", "ui"), path.join(__dirname, "..")], { encoding: "utf8" }));
-    check("size: the CRM's own part of the page stays under its limit", own > 300000 && own < 480000, { own, page: Buffer.byteLength(BUILT, "utf8") });
+    check("size: the CRM's own part of the page stays under its limit", own > 300000 && own < 422000, { own, page: Buffer.byteLength(BUILT, "utf8") });
   });
   await run("phone 10: the details are edited on a phone too", async () => {
     // the details are edited on a phone too

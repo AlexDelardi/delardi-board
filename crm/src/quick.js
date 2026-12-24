@@ -5,7 +5,6 @@
 Object.assign(RU, {
   "Quick lists": "Быстрые списки",
   "Birthdays this week": "Дни рождения на неделе",
-  "Cannot lose": "Нельзя потерять",
   "Shared list": "Общий список",
   "Do-not-contact left out": "Без «не беспокоить»",
   "Recently opened": "Недавно открытые",

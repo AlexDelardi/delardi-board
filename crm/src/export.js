@@ -189,11 +189,11 @@ function renderExport() {
   ]));
   if (inBox) (host.querySelector(e.err ? "[type=submit]" : ".exp-first:not([disabled])") || host).focus();     // drawn again: the focus stays in the box
 }
-function exportButton(compact) {
+function exportButton() {
   if (!canExport()) return null;
   return el("button", {
-    class: "btn export-btn" + (compact ? " sm" : ""), type: "button", "data-act": "export",
+    class: "btn export-btn", type: "button", "data-act": "export",
     title: tr("Download the list"), onclick: () => openExport(),
-    text: compact ? "⤓" : tr("Download .xlsx"),
+    text: tr("Download .xlsx"),
   });
 }

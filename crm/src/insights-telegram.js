@@ -29,9 +29,6 @@ Object.assign(RU, {
   "Kind": "Тип",
   "Requests": "Запросы",
   "People": "Люди",
-  "In the file": "В базе",
-  "Year": "Год",
-  "Brand": "Бренд",
   "Telegram chats to confirm": "Чаты Telegram на подтверждение",
 });
 const MISSED_KIND_SHORT = { ...MISSED_KIND, not_carried: "Brand we don't carry" };

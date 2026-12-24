@@ -8,7 +8,7 @@
    chooses whose to look at. Every row opens the client's card.
    ========================================================================= */
 Object.assign(RU, {
-  "All clients": "Все клиенты", "My clients": "Мои клиенты", "Cockpit": "Кабинет",
+  "My clients": "Мои клиенты", "Cockpit": "Кабинет",
   "{rep} · my clients": "{rep} · мои клиенты", "{rep} · clients": "{rep} · клиенты",
   "Choose a sales rep": "Выберите продавца", "Sales rep": "Продавец",
   "Choose a sales rep to see their dates, who to contact and follow-ups.": "Выберите продавца, чтобы увидеть даты, кому написать и что довести до конца.",
@@ -16,19 +16,18 @@ Object.assign(RU, {
   "To contact": "Связаться", "{a} never approached · {b} not for {d} days": "{a} без контакта · {b} более {d} дн.",
   "Dates, next 30 days": "Даты, ближайшие 30 дней", "birthdays and important dates": "дни рождения и важные даты",
   "Contacted, last 30 days": "Контакты за 30 дней", "{pct} of my clients": "{pct} моих клиентов", "{pct} of the clients": "{pct} клиентов",
-  "{spend} lifetime spend": "{spend} покупок за всё время",
   "Dates coming up": "Ближайшие даты", "From a week back to 30 days ahead. A date already past is still worth a message.": "От недели назад до 30 дней вперёд. Прошедшую дату ещё не поздно поздравить.",
   "No dates in the next 30 days.": "В ближайшие 30 дней дат нет.",
-  "When": "Когда", "Client": "Клиент", "What": "Событие",
-  "Birthday": "День рождения", "Birthday · turns {n}": "День рождения · исполняется {n}", "Anniversary": "Годовщина", "Partner's birthday": "День рождения партнёра",
+  "What": "Событие",
+  "Birthday · turns {n}": "День рождения · исполняется {n}", "Anniversary": "Годовщина", "Partner's birthday": "День рождения партнёра",
   "Child's birthday": "День рождения ребёнка", "Date": "Дата", "{what} · {n}": "{what} · {n}",
-  "do not contact": "не беспокоить", "date to confirm": "дату нужно подтвердить",
-  "today": "сегодня", "tomorrow": "завтра", "yesterday": "вчера", "in {n}": "через {n}", "{n} ago": "{n} назад",
+  "do not contact": "не беспокоить",
+  "yesterday": "вчера", "{n} ago": "{n} назад",
   "Who to contact": "Кому написать или позвонить", "Never approached, or not for {d} days or more. Highest lifetime spend first; do-not-contact left out.": "Ни разу не связывались или не связывались {d} дней и больше. Сначала самые ценные; «не беспокоить» не показаны.",
   "Showing the first {n} of {total}.": "Показаны первые {n} из {total}.",
   "Everyone has been approached in the last {d} days.": "Со всеми связывались за последние {d} дней.",
-  "Why": "Почему", "Last purchase": "Последняя покупка", "Lifetime spend": "Покупки за всё время",
-  "never approached": "ни разу не связывались", "not approached for {n}": "не связывались {n}", "Prospect": "Потенциальный клиент",
+  "Why": "Почему",
+  "never approached": "ни разу не связывались", "not approached for {n}": "не связывались {n}",
   "Purchases to follow up": "Покупки: довести до конца", "Bought in the last 75 days and not approached since. Two days: a thank-you. Two weeks: a check-in. Two months: the next idea.": "Купили за последние 75 дней, и с тех пор с ними не связывались. Через два дня — благодарность. Через две недели — узнать, всё ли нравится. Через два месяца — новая идея.",
   "No purchases waiting for a follow-up.": "Покупок, ожидающих контакта, нет.",
   "Step": "Шаг", "Bought": "Покупка", "Thank-you": "Благодарность", "Check-in": "Узнать впечатления", "Next idea": "Новая идея",
@@ -36,8 +35,7 @@ Object.assign(RU, {
   "Asked": "Спросили", "Request": "Запрос",
   "My clients by value": "Мои клиенты по ценности", "Clients by value": "Клиенты по ценности", "The first {n}, highest lifetime spend first.": "Первые {n}, сначала самые ценные.",
   "Open all {n} in the list": "Открыть все {n} в списке", "Last contact": "Последний контакт", "No clients are attached yet.": "Клиенты пока не закреплены.",
-  "Unnamed record": "Запись без имени",
-  "The cockpit is for sales reps and their managers. This login has no clients of its own.": "Кабинет предназначен для продавцов и их руководителей. За этим логином клиенты не закреплены.", "Amount": "Сумма", "Clients": "Клиенты",
+  "The cockpit is for sales reps and their managers. This login has no clients of its own.": "Кабинет предназначен для продавцов и их руководителей. За этим логином клиенты не закреплены.", "Amount": "Сумма",
 });
 PL.year = PL.year || { en: ["year", "years"], ru: ["год", "года", "лет"] };
 

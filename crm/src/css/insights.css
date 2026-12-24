@@ -143,4 +143,3 @@ button.hbar:hover { background: var(--card); }
 .bd-get-row select { flex: 0 1 320px; }
 
 @media (max-width: 720px) { .ins-h2 { margin: 32px 0 12px; font-size: 22px; } }
-@media print { .heat, .fill, .part, .sw, .heat-scale i { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }

@@ -17,17 +17,17 @@ others in the order of the table. A file of `css/` or a script that the build do
 
 | File | What is in it |
 |---|---|
-| `words.js` | the Russian words of the core, the list and the client's page, and the counted nouns; the other scripts add their own (of two for the same English the later script's holds) |
+| `words.js` | the Russian words of the core, the list and the client's page, and the counted nouns; the other scripts add their own. A word is written once: before a new one, look whether the English is there |
 | `app.js` | the core: session, state, helpers, the calls, the bar, a save with all that a form needs for one, the lock, and the init block at the end |
+| `parts.js` | what every screen is built from: the signs (`icon`), the frame, the strip of figures, a chip, a folded block, a table of the kit that turns into blocks |
 | `list.js` | All clients: what the list asks for, the counts, the search and filter bar, the pills, the rows |
 | `record.js` | the client's page: opening and closing, head, tabs and foot, Details (state, fields, merge), owner, contact preferences, questionnaire, notes and events |
 | `insights.js` | the Insights tab, the view tabs, the tables that fold into blocks |
 | `cockpit.js` | the cockpit: a rep's own cabinet (dates, who to contact, follow-ups, requests, clients by value) |
 | `refresh-words.js` | Russian wording for the history lines the monthly Colibri refresh left on cards, and a few words other modules share (the Data tab and the refresh screen were retired on 24 Nov 2026; their words went on 12 Dec 2026) |
-| `floor.js` | the device (phone, touch), what is remembered on it, the browser's history (an open client, form or menu is a step; the client's number in the address), the amounts switch |
+| `floor.js` | the device (phone, touch), what is remembered on it, the browser's history (an open client, form or menu is a step; the client's number in the address), "Hide amounts" |
 | `typing.js` | what counts as unsaved typing, and the question before every way out |
-| `menu.js` | the CRM's own menu on a phone, to go when the kit's menu and the filter panel have it all |
-| `quick.js` | the shortcuts, the clients opened lately |
+| `quick.js` | the shortcuts (on a phone in one line, "Quick lists"), the clients opened lately |
 | `purchases.js` | the Purchases tab, a line's links to the Catalogue and to its ticket |
 | `sheet.js` | the forms that open as panels from the bottom on a phone |
 | `idle.js` | the idle lock and the "no connection" banner |
@@ -35,18 +35,19 @@ others in the order of the table. A file of `css/` or a script that the build do
 | `insights-telegram.js` | the Telegram part of Insights |
 | `personal.js` | phone numbers, the contact log and personal data |
 | `overview.js` | the client's page as recomposed on 13 Dec 2026: the head (figures and actions), the Overview in columns, the row of add buttons, "Full record" |
-| `listx.js` | sorting and the column checklists |
-| `addclient.js` | adding a client by hand (v12, 12 Oct 2026) |
+| `listx.js` | sorting, the column checklists, which columns the list shows (a column goes, and its value stands under the name, when the table would not fit) |
+| `addclient.js` | adding a client by hand (v12, 12 Oct 2026). Built into the Cash Registry too: after a change build and test the till as well |
+| `addlayer.js` | that form over the CRM's page, on the kit's controller (the till has its own) |
 | `xlsx.js` | the workbook writer: a stored zip and the sheet XML, written by hand so the page still loads nothing from anywhere (v13) |
 | `export.js` | the download dialog, the sheet's columns and the file name (v13, 15 Oct 2026) |
 
-The styles, in this order: `css/base.css` (colours, buttons, fields, chips, tiles, the bar with the kit's part, the tabs,
-the phone's menu, messages), `list.css`, `client.css`, `forms.css`, `cockpit.css`, `insights.css` (also what the Cockpit
-shares with it: cards, tables that fold) and `print.css`.
+The look is the kit's (`ui/kit.css`, the v4 part); the styles here are what only the CRM has, in this order: `css/base.css`
+(what every screen shares), `list.css`, `client.css`, `forms.css`, `cockpit.css`, `insights.css` (also what the Cockpit
+shares with it: cards, tables that fold) and `print.css` (A4). The layout goes by the width only: a phone to 720 px, a
+tablet to 1023, a computer from 1024.
 
-The filter bar, the pills and the folded panel live in `list.js` and `listx.js`;
-the sticky offsets are measured by `syncSticky()` into `--top-h` / `--bar-h`
-(offline, the banner's `--net` is added to them).
+The filter bar, the pills and the filter panel live in `list.js` and `listx.js`; the sticky offsets are measured by
+`syncSticky()` into `--top-h` / `--bar-h`.
 
 ## The client's page (wave 3.4, Dec 2026)
 
@@ -59,13 +60,12 @@ the sticky offsets are measured by `syncSticky()` into `--top-h` / `--bar-h`
   the name and its chips, four figures in the display face (lifetime spend, visits and segment, last visit, birthday; for a
   prospect: on file since, last contact, birthday) and the actions (Call, Telegram, WhatsApp for the first number; Log
   contact, Add note). From 721 px there is no bar at the bottom; a phone keeps it. The Overview is three columns from
-  1100 px (Client with Telegram in brief · Purchases: brands ranked and sized by net amount with a bar each (by number
-  of lines while the eye hides amounts), the latest five lines · Notes and contacts as one line of time) with Personal
+  1024 px (Client with Telegram in brief · Purchases: brands ranked and sized by net amount with a bar each (by number
+  of lines while the amounts are hidden), the latest five lines · Notes and contacts as one line of time) with Personal
   data as a band under them; two columns from 721 px (Client and Personal data · Purchases and the notes); one on a
   phone. A client marked do-not-contact has no Call / Telegram / WhatsApp on the page (`mayReachOut` in `overview.js`).
   Personal groups that are empty are one row of "+" buttons, never a section each. The commercial figures, the contact
-  preferences, the questionnaire and the Telegram summary in full are behind "Full record" (a button beside the Client
-  block's heading), closed until asked for. A note typed from the Overview opens there; from another tab, on History. The same
+  preferences, the questionnaire and the Telegram summary in full are behind "Full record" (the last block), closed until asked for. A note typed from the Overview opens there; from another tab, on History. The same
   record is now about 1.3 screens.
 - **Brand at read time.** A purchase line matched to the Catalogue shows and counts the Catalogue's brand everywhere
   (lines, brand totals, chips, the "bought brand X" filter, the queue, Insights); the stored Colibri label stays in the
@@ -104,11 +104,11 @@ no edit right, a sales rep who edits but cannot download, the Russian page and
 the phone layout, including tap targets and sideways scroll. The downloaded
 workbook is opened back up with Python's own zipfile and, where it is installed,
 with openpyxl — a file that only opens in the thing that wrote it is not a file.
-2,464 checks as of 24 December 2026 (588 on 13 December), also covering the client's
-page and Back, its head and Overview at 1440, 1280, 1024, 768 and 390 px (the mock's richest record, `DLD-0901`, and its barest, `DLD-0902`), unsaved typing, the brand at read time and the ticket button, the
-delete rule, the kit's confirms in English and Russian, and the offline offsets.
-The suite the earlier phases had was lost with its workspace in October 2026; this
-one replaces it.
+@N@ checks as of 24 December 2026 (588 on 13 December), also covering the client's page and Back, its head and Overview at
+every width (the mock's richest record, `DLD-0901`, and its barest, `DLD-0902`), unsaved typing, the brand at read time and
+the ticket button, the delete rule, the kit's confirms in English and Russian, what every state shows and says (`seen.js`,
+`answers.js`, `forms.js`, `rights.js`) and the page as one whole (`whole.js`). The checks that all tools share are in
+`qa/` at the root: `node qa/v4-shell.cjs`, `node qa/v4-print.cjs`; `TOOLS=crm` for this one.
 
 ## The API
 

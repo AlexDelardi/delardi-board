@@ -76,10 +76,10 @@ function tile(o) {
   return el("button", { class: "stat", type: "button", "aria-pressed": o.pressed ? "true" : "false",
     title: tr(o.pressed ? "Click to clear this filter" : "Click to filter the list"), onclick: o.onclick }, kids);
 }
-// A mark in a few words. def: { glyph, label, tone }, or the words alone.
+// A mark in a few words. def: { glyph, label }, or the words alone.
 function chip(def, text, cls) {
   const d = typeof def === "string" ? { label: def } : def;
-  return el("span", { class: "chip" + (cls ? " " + cls : ""), "data-tone": d.tone || null }, [
+  return el("span", { class: "chip" + (cls ? " " + cls : "") }, [
     d.glyph ? el("span", { class: "glyph", "aria-hidden": "true", text: d.glyph }) : null, text || tr(d.label)]);
 }
 // A block closed until asked for.

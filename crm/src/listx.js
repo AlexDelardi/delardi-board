@@ -40,7 +40,6 @@ Object.assign(RU, {
   "By {col}, {dir}": "По столбцу «{col}», {dir}",
   "ascending": "по возрастанию",
   "descending": "по убыванию",
-  "My clients": "Мои клиенты",
   "my clients": "мои клиенты",
 });
 

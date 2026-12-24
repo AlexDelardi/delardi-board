@@ -66,7 +66,8 @@ body.card-open #app { display: contents; }
   .card-tab[data-tab="cleanup"] { flex: 0 1 auto; white-space: normal; }
 }
 @media (max-width: 389px) { .card-tab { font-size: 14px; padding: 0 4px; } }
-#drawer :is(.drawer-body, .drawer-foot) :is(a, button, input, select, textarea, summary, [tabindex], [role="alert"]), #drawer .ov-more { scroll-margin-top: calc(var(--top-h) + var(--card-tabs-h, 48px) + 8px); }
+/* what takes the keyboard stops clear of the tabs above it, and of the bar at a phone's foot and the lines that stay below it (--foot-h, --stay: toastPlace) */
+#drawer :is(.drawer-body, .drawer-foot) :is(a, button, input, select, textarea, summary, [tabindex], [role="alert"]), #drawer .ov-more { scroll-margin: calc(var(--top-h) + var(--card-tabs-h, 48px) + 8px) 0 calc(max(var(--foot-h, 0px), var(--stay, 0px)) + 12px); }
 
 /* ---- the page under the tabs: frames, 16 px apart */
 .drawer-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px var(--pad) calc(12px + var(--stay, 0px)); }      /* --stay: the last field can go up over the lines that stay (clearOfStay, app.js) */
@@ -181,7 +182,7 @@ a.ph-num:hover { text-decoration-color: var(--navy); }
 .pdates li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-height: var(--tap); }
 .pdates .dt-x { flex: none; width: var(--tap); margin: -8px -4px 0 0; padding: 0; font-size: 18px; text-decoration: none; }
 .ov-add { display: flex; flex-wrap: wrap; gap: 8px; }
-.pgrid + .ov-add, .editor + .ov-add { margin-top: 16px; }
+.pgrid + .ov-add { margin-top: 16px; }
 .add-chip { gap: 4px; font: 15px/1.2 var(--sans); }
 @media (max-width: 720px) { .pgrid { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
 
@@ -197,9 +198,9 @@ a.ph-num:hover { text-decoration-color: var(--navy); }
 .ov-more-btn .car { font-size: 14px; margin-left: auto; }
 .ov-more-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px 40px; margin-top: 6px; padding-top: 16px; border-top: 1px solid var(--mist); }
 @container kit-frame (min-width: 660px) { .ov-more-body:not(.writing) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-.part + .part { margin-top: 24px; }
-.part > .ov-sub { min-height: 28px; padding-bottom: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--sky); }
-.part > .ov-sub .linkish { margin: -10px -4px; }
+section.part + section.part { margin-top: 24px; }
+section.part > .ov-sub { min-height: 28px; padding-bottom: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--sky); }
+section.part > .ov-sub .linkish { margin: -10px -4px; }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px 16px; margin: 0; }
 .kv div { min-width: 0; }
 .kv dt { color: var(--slate); font-size: 13px; line-height: 1.45; }

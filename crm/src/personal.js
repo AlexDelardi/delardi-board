@@ -1,9 +1,9 @@
 /* ===========================================================================
    Phones, the contact log and personal data (API v11)
    - Phone numbers reach the page for everyone with CRM access (Alex, 22
-     Sept): on the card with Call, Telegram and WhatsApp; in the clean-up
-     table; when settling the phone field, typed or taken from a source; and
-     in the search box. They are hidden with the amounts in discreet mode.
+     Sept): on the client's page with Call, Telegram and WhatsApp; in the
+     details; when settling the phone field, typed or taken from a source; and
+     in the search box. They are hidden with the amounts ("Hide amounts").
    - Step 9, the contact log: every contact is kept (date, how, by whom, a
      note); the latest shows on the card and in the list. "Log contact" sits
      in the card's foot. The one who logged a contact can take it back for 15
@@ -36,7 +36,6 @@ Object.assign(RU, {
   "Name, reference or phone": "Имя, номер карты или телефон",
   "Search by name, client reference or phone number": "Поиск по имени, номеру клиента или телефону",
   // contact log
-  "Last contact": "Последний контакт",
   "none logged yet": "пока не отмечен",
   "Log a contact": "Отметить контакт",
   "Log contact": "Отметить контакт",
@@ -44,13 +43,11 @@ Object.assign(RU, {
   "Phone call": "Звонок",
   "Email": "Эл. почта",
   "Other": "Другое",
-  "When": "Когда",
   "How": "Как",
   "By": "Кто",
   "Me ({name})": "Я ({name})",
   "Today": "Сегодня",
   "Yesterday": "Вчера",
-  "Note (optional)": "Заметка (необязательно)",
   "Say how the contact was made.": "Укажите, как был контакт.",
   "Enter the date as dd.mm.yyyy.": "Введите дату в формате дд.мм.гггг.",
   "A contact cannot be in the future.": "Контакт не может быть в будущем.",
@@ -61,7 +58,6 @@ Object.assign(RU, {
   "Remove contact": "Удалить контакт",
   "Remove date": "Удалить дату",
   "logged by {by}": "отметил(а) {by}",
-  "Show all {n}": "Показать все ({n})",
   "Show fewer": "Свернуть",
   "Show all": "Показать всё",
   "{d} · {how} · {by}": "{d} · {how} · {by}",
@@ -97,9 +93,7 @@ Object.assign(RU, {
   "Classic": "Классика",
   "Modern": "Современный",
   "Statement": "Яркий, заметный",
-  "From the questionnaire": "Из анкеты",
   "Use the questionnaire's answer": "Взять ответ из анкеты",
-  "{by}, {d}": "{by}, {d}",
   "Ring size — tap every size that fits": "Размер кольца — отметьте все подходящие",
   "Other sizes": "Другие размеры",
   "E.g. 12.5 or 23": "Например, 12,5 или 23",
@@ -112,15 +106,12 @@ Object.assign(RU, {
   "For deliveries, gifts and invitations": "Для доставки, подарков и приглашений",
   "What the team should know: family, interests, how they like to be served…": "Что важно знать команде: семья, интересы, как предпочитает обслуживание…",
   "Wedding anniversary": "Годовщина свадьбы",
-  "Partner's birthday": "День рождения партнёра",
-  "Child's birthday": "День рождения ребёнка",
   "What is the date?": "Что за дата?",
   "Name or note (optional)": "Имя или пояснение (необязательно)",
   "Name the date": "Название даты",
   "E.g. husband Rustam": "Например, муж Рустам",
   "E.g. son Daniyar": "Например, сын Данияр",
   "E.g. first purchase together": "Например, первая совместная покупка",
-  "Date": "Дата",
   "dd.mm or dd.mm.yyyy": "дд.мм или дд.мм.гггг",
   "Enter the date as dd.mm or dd.mm.yyyy.": "Введите дату как дд.мм или дд.мм.гггг.",
   "That is not a real date.": "Такой даты не существует.",

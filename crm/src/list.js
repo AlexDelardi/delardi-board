@@ -4,7 +4,6 @@
    lately in quick.js.
    ========================================================================= */
 Object.assign(RU, {
-  "Filters": "Фильтры",
   "Show {n}": "Показать {n}",
   "Show the list": "Показать список",
   "never": "не было",
@@ -289,16 +288,6 @@ function sourceLine(r) {
 function statusWords(r) {
   if (!["lead", "merged", "deleted"].includes(r.review_status)) return "";
   return r.review_status === "merged" && r.merged_into ? tr("Merged") + " " + tr("into {id}", { id: r.merged_into }) : tr(STATUS[r.review_status].label);
-}
-// ... and as a mark, beside the name of a client's page (record.js).
-function statusChip(r) {
-  const key = r.review_status || (r.queue_class === "conflict" ? "decision" : r.queue_class === "gap" ? "confirm" : "clean");
-  // only a lead, a merged record and a deleted one carry a mark; an ordinary client record carries none
-  if (!["lead", "merged", "deleted"].includes(key)) return el("span", { class: "muted", "aria-hidden": "true", text: "—" });
-  const def = STATUS[key];
-  let text = tr(def.label);
-  if (key === "merged" && r.merged_into) text = tr("Merged") + " " + tr("into {id}", { id: r.merged_into });
-  return chip(def, text);
 }
 function ownerCell(r) {
   if (blank(r.client_owner)) return el("span", { class: "muted", text: "—" });

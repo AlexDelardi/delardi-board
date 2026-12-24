@@ -4,6 +4,7 @@
 //   whole 5: the menu, a phone turned, a checklist that failed, words
 //   whole 6: Add a client on the kit's controller, and its answer that comes late
 //   whole 7: the look: the air in a client's head, the signs on the buttons, notes and contacts, a phone's list
+//   whole 8: the bars of a chart, and what a sheet of paper shows     whole 9: every word is written once
 // Run by qa/test.js: node qa/test.js whole
 "use strict";
 const { mock, check, setup, settled, drawerIdle, CF, yes, no } = require("./lib");
@@ -364,5 +365,35 @@ module.exports = async (run, browser) => {
       check(P + "from 721 px they stand in the open, with no title to press", a.chips === all && await page.evaluate(() => !document.querySelector(".quick summary")), JSON.stringify(a));
       await s.close();
     }
+  });
+
+  await run("whole 8: the charts, and paper", async () => {
+    const s = await full(browser, 1280, 800, { locale: "ru-RU" }); const { page } = s;
+    await page.evaluate(() => setView("insights")); await page.waitForSelector(".cols .bar .part.s2");
+    const bars = await page.evaluate(() => [...document.querySelectorAll(".cols .bar")].filter((b) => b.children.length > 1).map((b) => { const r = b.getBoundingClientRect(), k = [...b.children].map((c) => c.getBoundingClientRect()); return Math.round(r.height - k.reduce((a, c) => a + c.height, 0)) + Math.round(k[1].top - k[0].bottom); }));
+    check("a bar of two parts: they touch and fill it", bars.length > 5 && bars.every((g) => Math.abs(g) <= 1), bars.join());
+    await s.close();
+    // a client on paper: nothing lies over anything, no control is left, both tables of Purchases are there
+    const c = await full(browser, 1280, 800); await c.page.evaluate(() => openCard("DLD-0006")); await drawerIdle(c.page);
+    const paper = async () => { await c.page.emulateMedia({ media: "print" }); await c.page.setViewportSize({ width: 702, height: 1000 }); await c.page.waitForTimeout(80); };
+    await paper();
+    const at = await c.page.evaluate(() => { const seen = (q) => [...document.querySelectorAll(q)].filter((n) => n.checkVisibility()), r = seen("#drawer .head-figs, #card-panel > *, #card-panel .ov > *").map((n) => n.getBoundingClientRect());
+      return { over: r.slice(1).some((x, i) => x.top < r[i].top), head: Math.round(document.querySelector("#card-panel").firstElementChild.getBoundingClientRect().top - document.querySelector("#drawer .head-figs").getBoundingClientRect().bottom), left: seen("#drawer :is(button, .btn, .ticket-link, .drawer-foot, .card-tabs)").map((n) => n.className + " " + n.textContent).slice(0, 5) }; });
+    check("paper: the head and what follows do not touch", at.head >= 8, JSON.stringify(at));
+    check("paper: no control of the page is printed", !at.left.length, JSON.stringify(at));
+    await c.close();
+  });
+
+  await run("whole 9: every word is written once", async () => {
+    // of two Russian words for the same English the later file's would hold, and nobody would know which
+    const fs = require("fs"), path = require("path"), at = {}, src = path.join(__dirname, "..");
+    for (const f of fs.readdirSync(src).filter((x) => x.endsWith(".js"))) {
+      for (const [table] of fs.readFileSync(path.join(src, f), "utf8").matchAll(/(?:const RU = \{|Object\.assign\(RU, \{)[^]*?\n\}\)?;/g)) {
+        for (const [, key, bare] of table.matchAll(/(?:"((?:[^"\\]|\\.)*)"|\b([A-Za-z]\w*)): *\n? *"(?:[^"\\]|\\.)*"/g)) (at[key || bare] = at[key || bare] || []).push(f);
+      }
+    }
+    const twice = Object.entries(at).filter(([, files]) => files.length > 1);
+    check("the tables of words were read", Object.keys(at).length > 800, Object.keys(at).length);
+    check("no English word has two Russian ones, or one twice", !twice.length, twice.slice(0, 8).map(([k, files]) => k + ": " + files.join(", ")).join(" | "));
   });
 };

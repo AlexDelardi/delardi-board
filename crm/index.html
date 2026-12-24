@@ -314,14 +314,13 @@ select { width: auto; max-width: 100%; text-overflow: ellipsis; }
 
 .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 2px 8px; background: var(--card); border: 1px solid var(--mist); color: var(--navy); font: 13px/1.3 var(--sans); white-space: nowrap; }
 .chip .glyph { font-size: 12px; line-height: 1; }
-.chip.dashed { border-style: dashed; border-color: var(--sky); }
-.chip.dnc, .chip[data-tone="critical"] { background: var(--white); border-color: var(--navy); font-weight: 700; }
+.chip.dnc { background: var(--white); border-color: var(--navy); font-weight: 700; }
 .abc { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; background: var(--white); border: 1px solid var(--sky); color: var(--navy); font: 700 12px/1 var(--sans); }
 .abc[data-c="A"] { background: var(--navy); border-color: var(--navy); color: var(--white); }
 
 .phead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
 .phead .aside { color: var(--slate); font: 13px/1.45 var(--sans); }
-.phead > .btn, .phead > .linkish { margin: -10px 0; }
+.phead > .linkish { margin: -10px 0; }
 
 .scoreboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
 .stat { display: flex; flex-direction: column; justify-content: flex-start; width: 100%; min-width: 0; padding: 12px 16px; background: var(--card); border: 1px solid var(--mist); color: var(--navy-deep); font: inherit; text-align: left; }
@@ -349,12 +348,6 @@ button.stat[aria-pressed="true"] { border-color: var(--navy); border-top-width: 
 
 .banner { margin-bottom: 12px; padding: 12px 16px; background: var(--card); border: 1px solid var(--mist); border-left: 3px solid var(--navy); color: var(--navy-deep); }
 .banner a { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--navy); font-weight: 700; }
-
-table.mini { width: 100%; border-collapse: collapse; font-size: 13px; }
-table.mini th { padding: 0 6px 6px; color: var(--slate); text-align: left; font: 700 12px/1.3 var(--sans); }
-table.mini td { padding: 6px; border-top: 1px solid var(--mist); }
-table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-table.mini th.num { white-space: normal; }
 
 .toast { bottom: calc(24px + var(--foot-h, 0px) + env(safe-area-inset-bottom, 0px)); width: max-content; opacity: 0; transition: opacity .18s; pointer-events: none; }
 .toast.show { opacity: 1; }
@@ -495,6 +488,8 @@ table.clients .fo { display: none; }
   .fl-show { display: inline-flex; flex: 1; }
   .quick .fold > summary { width: 100%; justify-content: space-between; text-decoration: none; }
   .recent-drop { width: 100%; }
+}
+@media screen and (max-width: 720px) {
   table.clients thead { display: none; }
   table.clients, table.clients tbody { display: block; }
   table.clients tbody tr { display: flex; flex-wrap: wrap; gap: 2px 12px; height: auto; padding: 10px 12px; border-bottom: 1px solid var(--mist); }
@@ -581,7 +576,7 @@ body.card-open #app { display: contents; }
   .card-tab[data-tab="cleanup"] { flex: 0 1 auto; white-space: normal; }
 }
 @media (max-width: 389px) { .card-tab { font-size: 14px; padding: 0 4px; } }
-#drawer :is(.drawer-body, .drawer-foot) :is(a, button, input, select, textarea, summary, [tabindex], [role="alert"]), #drawer .ov-more { scroll-margin-top: calc(var(--top-h) + var(--card-tabs-h, 48px) + 8px); }
+#drawer :is(.drawer-body, .drawer-foot) :is(a, button, input, select, textarea, summary, [tabindex], [role="alert"]), #drawer .ov-more { scroll-margin: calc(var(--top-h) + var(--card-tabs-h, 48px) + 8px) 0 calc(max(var(--foot-h, 0px), var(--stay, 0px)) + 12px); }
 
 .drawer-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px var(--pad) calc(12px + var(--stay, 0px)); }
 .drawer-body.busy { cursor: progress; }
@@ -686,7 +681,7 @@ a.ph-num:hover { text-decoration-color: var(--navy); }
 .pdates li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-height: var(--tap); }
 .pdates .dt-x { flex: none; width: var(--tap); margin: -8px -4px 0 0; padding: 0; font-size: 18px; text-decoration: none; }
 .ov-add { display: flex; flex-wrap: wrap; gap: 8px; }
-.pgrid + .ov-add, .editor + .ov-add { margin-top: 16px; }
+.pgrid + .ov-add { margin-top: 16px; }
 .add-chip { gap: 4px; font: 15px/1.2 var(--sans); }
 @media (max-width: 720px) { .pgrid { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
 
@@ -701,9 +696,9 @@ a.ph-num:hover { text-decoration-color: var(--navy); }
 .ov-more-btn .car { font-size: 14px; margin-left: auto; }
 .ov-more-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px 40px; margin-top: 6px; padding-top: 16px; border-top: 1px solid var(--mist); }
 @container kit-frame (min-width: 660px) { .ov-more-body:not(.writing) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-.part + .part { margin-top: 24px; }
-.part > .ov-sub { min-height: 28px; padding-bottom: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--sky); }
-.part > .ov-sub .linkish { margin: -10px -4px; }
+section.part + section.part { margin-top: 24px; }
+section.part > .ov-sub { min-height: 28px; padding-bottom: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--sky); }
+section.part > .ov-sub .linkish { margin: -10px -4px; }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px 16px; margin: 0; }
 .kv div { min-width: 0; }
 .kv dt { color: var(--slate); font-size: 13px; line-height: 1.45; }
@@ -820,7 +815,6 @@ q { color: var(--navy-deep); font-style: italic; }
 .form-under { padding: 8px 12px; background: var(--white); border: 1px solid var(--mist); border-left: 3px solid var(--navy); }
 .form-under p { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-#drawer form.editor :is(input, select, textarea, button) { scroll-margin-bottom: calc(var(--stay, 0px) + 12px); }
 
 .sheet-wrap { position: fixed; inset: 0; z-index: 100; }
 .sheet-scrim { position: absolute; inset: 0; background: rgba(0, 26, 74, .4); }
@@ -1018,9 +1012,31 @@ button.hbar:hover { background: var(--card); }
 .bd-get-row select { flex: 0 1 320px; }
 
 @media (max-width: 720px) { .ins-h2 { margin: 32px 0 12px; font-size: 22px; } }
-@media print { .heat, .fill, .part, .sw, .heat-scale i { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+@page { size: A4; margin: 12mm; }
 @media print {
-  .toolbar, .quick, .pager, .season-mark, .drawer-foot { display: none !important; }
+  #app > main, .drawer-body { padding: 0; }
+  .drawer-head { padding: 0 0 12px; }
+  .toolbar, .quick, .pager, .season-mark, .drawer-foot, .card-back, .note-acts, .head-acts, .linkish, .th-filter, .pchips, .ck-pick, .bd-get, .line-acts, .actions, .ph-acts, .state-link .icon, .tbl.details .st,
+  .seg-ctl button:not([aria-pressed="true"]), details.numbers:not([open]), details.numbers > summary, .ov-links, .ticket-link, #drawer .ov-more:not(.open), .ov-more-btn .car, #toast-stay, .viztip { display: none !important; }
+  .seg-ctl { border: 0; }
+  .seg-ctl button[aria-pressed="true"] { min-height: 0; padding: 0; background: none; color: var(--navy-deep); }
+  .rollup-switch { display: none !important; }
+  .rollups > .frame { display: block !important; }
+  :is(.personal, .dnc-banner) { margin: 0; }
+  .scoreboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+  .stat { display: block; }
+  .list-frame { border: 0; }
+  .listbar { padding-top: 0; }
+  .th-sort { display: contents; }
+  table.clients th:not(.sorted) .arr { display: none; }
+  table.clients :is(.col-review, .col-seg, .col-life, .col-contact), table.clients td.col-spend .unit { display: none; }
+  table.clients .fo:is(.fo-status, .fo-seg, .fo-life, .fo-contact) { display: inline; }
+  table.clients :is(th, td) { padding: 6px 8px; font-size: 13px; }
+  table.clients thead .col-ref { width: 44%; }
+  table.clients .nm { font-size: 15px; }
+  .icard, .stat, .fig, .pgroup, .timeline li, .events li, .ov-lines li, .hbar, .cols, .banner { break-inside: avoid; }
+  :is(.heat, .heat-scale i, .part, .sw, .fill, .brand-bars i, .timeline li, .abc, .chip, .tbl tr, .tbl th, .stat, .personal, .dnc-banner)
+    { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 </style>
 </head>
@@ -1029,7 +1045,7 @@ button.hbar:hover { background: var(--card); }
 <section class="drawer" id="drawer" aria-labelledby="drawer-title" aria-hidden="true"></section>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>const RU = {
-  "CRM": "CRM", "Client records": "Клиентская база",
+  "CRM": "CRM", "Client records": "Записи клиентов",
   "Language": "Язык",
   "Lock": "Заблокировать",
   "Locked.": "Заблокировано.",
@@ -1045,7 +1061,6 @@ button.hbar:hover { background: var(--card); }
   "This record is deleted. Restore it before changing it.": "Запись удалена. Сначала восстановите её.",
   "Say how the value was confirmed.": "Укажите, как подтверждено значение.",
   "Choose where the value comes from.": "Выберите, откуда взять значение.",
-  "Phone numbers cannot be typed in here.": "Номер телефона здесь вводить нельзя.",
   "There is no value to confirm.": "Нечего подтверждать.",
   "A name must be 2 to 120 characters.": "Имя должно быть от 2 до 120 символов.",
   "Gender must be F or M.": "Пол: Ж или М.",
@@ -1099,13 +1114,11 @@ button.hbar:hover { background: var(--card); }
   "All records": "Все записи",
   "All clients": "Все клиенты",
   "Prospects": "Потенциальные клиенты",
-  "Related parties": "Связанные лица", "Record": "Запись", "Details": "Данные клиента", "Edit": "Изменить", "Merge": "Объединение",
+  "Related parties": "Связанные лица", "Record": "Запись", "Details": "Данные клиента", "Edit": "Изменить", "Merge": "Объединить",
   "Enter a value.": "Введите значение.", "Which number is the main one?": "Какой номер основной?",
   "A Telegram lead. If it is someone already in the file, merge it with their record; if it is not a client, delete it.": "Лид из Telegram. Если этот человек уже есть в базе — объедините записи; если это не клиент — удалите запись.", "kept out of the retail figures": "не входят в розничные показатели",
   "ABC": "ABC",
-  "Any class": "Любой класс",
   "Lifecycle": "Жизненный цикл",
-  "Any": "Любой",
   "Sort": "Сортировка",
   "Highest spend": "Больше всего покупок",
   "Lowest spend": "Меньше всего покупок",
@@ -1117,8 +1130,7 @@ button.hbar:hover { background: var(--card); }
   "Client": "Клиент",
   "Segment": "Сегмент",
   "Last purchase": "Последняя покупка",
-  "Lifetime spend": "Сумма покупок",
-  "Client records": "Записи клиентов",
+  "Lifetime spend": "Покупки за всё время",
   "Loading…": "Загрузка…",
   "Showing": "Показано",
   "of": "из",
@@ -1131,13 +1143,12 @@ button.hbar:hover { background: var(--card); }
   "Next →": "Далее →",
   "Page {n} of {m}": "Страница {n} из {m}",
   "Related": "Связанное лицо",
-  "Prospect": "Потенциальный",
+  "Prospect": "Потенциальный клиент",
   "Do not contact": "Не беспокоить",
   "has left": "ушёл",
   "Class {c}": "Класс {c}",
   "Last {d}": "Последняя {d}",
-  "Open {id}": "Открыть {id}",
-  "Unnamed record": "Без имени",
+  "Unnamed record": "Запись без имени",
   "{n} to confirm": "{n} подтвердить",
   "into {id}": "в {id}",
   "owner: {o}": "ответственный: {o}",
@@ -1146,7 +1157,6 @@ button.hbar:hover { background: var(--card); }
   "Could not open this record": "Не удалось открыть запись",
   "Loading the record…": "Загружаем запись…",
   "Related party": "Связанное лицо",
-  "Review": "Проверка",
   "Set aside…": "Отложить…",
   "Delete…": "Удалить…",
   "Reopen": "Вернуть в работу",
@@ -1154,8 +1164,6 @@ button.hbar:hover { background: var(--card); }
   "Set aside by {by}, {d}": "Отложено: {by}, {d}",
   "Deleted by {by}, {d}": "Удалено: {by}, {d}",
   "Reason": "Причина",
-  "Why is it set aside? E.g. client not reachable": "Почему откладываем? Например: не дозвонились",
-  "Why delete it? E.g. test entry, not a client": "Почему удаляем? Например: тестовая запись",
   "Deleted records drop out of every list and figure. They can be restored.":
     "Удалённые записи пропадают из списков и цифр. Их можно восстановить.",
   "Cancel": "Отмена",
@@ -1177,7 +1185,6 @@ button.hbar:hover { background: var(--card); }
   "Yours replaces it when you save.": "При сохранении останется ваше.",
   "No answer for {id}: it may or may not be saved. Check the client's page.": "Нет ответа по {id}: возможно, сохранено, возможно, нет. Проверьте страницу клиента.",
   "This record was merged into {id}.": "Эта запись объединена с {id}.",
-  "Open {id}": "Открыть {id}",
   "Questionnaire": "Анкета",
   "Name": "Имя",
   "Phone": "Телефон",
@@ -1186,17 +1193,7 @@ button.hbar:hover { background: var(--card); }
   "Female": "Женский",
   "Male": "Мужской",
   "No number on file": "Номера нет",
-  "Match": "Совпадает",
-  "One source only": "Только один источник",
-  "Sources differ": "Источники расходятся",
-  "Not on file": "Нет данных",
-  "Confirmed by client": "Подтвердил клиент",
-  "Confirmed by Delardi": "Подтвердил Delardi",
-  "Entered by hand": "Введено вручную",
-  "Accepted from one source": "Принято из одного источника",
-  "Decide": "Решить",
   "Add": "Добавить",
-  "Change": "Изменить",
   "From Colibri": "Из Colibri",
   "From the questionnaire": "Из анкеты",
   "Something else": "Другое",
@@ -1208,7 +1205,6 @@ button.hbar:hover { background: var(--card); }
   "From our own records": "По нашим данным",
   "Choose a value.": "Выберите значение.",
   "Say how you know.": "Укажите, откуда известно.",
-  "Back to the automatic comparison": "Вернуть автоматическое сравнение",
   "{by}, {d}": "{by}, {d}",
   "Possible duplicate": "Возможный дубликат",
   "Merge with another record…": "Объединить с другой записью…",
@@ -1224,7 +1220,6 @@ button.hbar:hover { background: var(--card); }
   "Stays": "Остаётся",
   "Closes": "Закрывается",
   "Purchases move": "Покупки переходят",
-  "Merge": "Объединить",
   "Merged. {id} now holds both records.": "Объединено. Теперь всё в {id}.",
   "Note (optional)": "Заметка (необязательно)",
   "Commercial": "Покупки и ответственный",
@@ -1252,7 +1247,6 @@ button.hbar:hover { background: var(--card); }
   "Contact": "Контакт",
   "Contact note": "Заметка о контакте",
   "Referred by": "По рекомендации",
-  "Edit": "Изменить",
   "The client has asked not to be contacted": "Клиент просил его не беспокоить",
   "E.g. calls only after 18:00, prefers Telegram": "Например: звонить после 18:00, удобнее Telegram",
   "A client reference or a name": "Номер клиента или имя",
@@ -1260,7 +1254,7 @@ button.hbar:hover { background: var(--card); }
   "submitted {d}": "заполнена {d}",
   "Patronymic": "Отчество",
   "Email or handle": "Email или ник",
-  "Preferred channel": "Удобный канал",
+  "Preferred channel": "Способ связи",
   "Marketing consent": "Согласие на рассылки",
   "Buying for": "Для кого покупает",
   "How they heard of us": "Откуда узнал о нас",
@@ -1269,16 +1263,15 @@ button.hbar:hover { background: var(--card); }
   "Duplicate form": "Повторная анкета",
   "Yes — submitted more than once": "Да — заполнена больше одного раза",
   "Not stated": "Не указано",
-  "→ not mapped yet": "→ пока без соответствия",
   "Brand": "Бренд",
-  "Lines": "Строк",
+  "Lines": "Строки",
   "Net": "Сумма",
   "Return": "Возврат",
   "Full price": "Полная цена",
   "No description in Colibri": "Нет описания в Colibri",
   "Notes and history": "Заметки и история",
   "Add a note": "Добавить заметку",
-  "Add note": "Добавить",
+  "Add note": "Добавить заметку",
   "E.g. called, will visit on Saturday": "Например: позвонили, придёт в субботу",
   "flagged at load": "отмечено при загрузке",
   "Name field carries a note": "В поле имени — заметка",
@@ -1314,7 +1307,6 @@ button.hbar:hover { background: var(--card); }
   "Loyal": "Лояльный",
   "Hibernating": "В спячке",
   "Lost": "Потерянный",
-  "New client": "Новый клиент",
   "New": "Новый",
   "Promising": "Перспективный",
   "Need attention": "Требует внимания",
@@ -1364,14 +1356,8 @@ function setLang(l) {
 }
 
 const STATUS = {
-  decision:  { label: "Needs a decision", glyph: "◆", tone: "serious" },
-  confirm:   { label: "Needs confirming", shape: "half", tone: "warning" },
-  clean:     { label: "Clean",            glyph: "✓", tone: "good" },
-  checked:   { label: "Checked",          glyph: "✓", tone: "good" },
-  set_aside: { label: "Set aside",        glyph: "‖", tone: "" },
-  deleted:   { label: "Deleted",          glyph: "×", tone: "critical" },
-  merged:    { label: "Merged",           glyph: "→", tone: "" },
-  lead:      { label: "Telegram lead",    glyph: "✈", tone: "" },
+  decision: { label: "Needs a decision" }, confirm: { label: "Needs confirming" }, clean: { label: "Clean" }, checked: { label: "Checked" },
+  set_aside: { label: "Set aside" }, deleted: { label: "Deleted" }, merged: { label: "Merged" }, lead: { label: "Telegram lead" },
 };
 const FIELD_LABEL = { name: "Name", phone: "Phone", gender: "Gender", dob: "Date of birth" };
 const LIFECYCLES = ["Active", "At risk", "Lapsed", "Dormant"];
@@ -1393,7 +1379,6 @@ const S = {
   ref: null, stats: null,
   rows: [], total: 0, loading: false, error: null,
   f: blankFilters(),
-  
   card: null, cardId: null, cardError: null, lastFocus: null,
   edit: null,
   busy: false,
@@ -1557,7 +1542,6 @@ function syncSticky() {
 }
 window.addEventListener("resize", () => { clearTimeout(syncSticky.t); syncSticky.t = setTimeout(syncSticky, 120); });
 
-const dncChip = () => chip({ glyph: "⊘", tone: "critical" }, tr("Do not contact"), "dnc");
 
 Object.assign(S, { visit: 0, cardSeq: 0, cardStale: false, unsure: {} });
 function newVisit() { S.busy = false; S.cardStale = false; S.unsure = {}; return ++S.visit; }
@@ -3658,7 +3642,7 @@ function tile(o) {
 }
 function chip(def, text, cls) {
   const d = typeof def === "string" ? { label: def } : def;
-  return el("span", { class: "chip" + (cls ? " " + cls : ""), "data-tone": d.tone || null }, [
+  return el("span", { class: "chip" + (cls ? " " + cls : "") }, [
     d.glyph ? el("span", { class: "glyph", "aria-hidden": "true", text: d.glyph }) : null, text || tr(d.label)]);
 }
 const folded = (title, kids, open, cls) => el("details", { class: "fold" + (cls ? " " + cls : ""), open: open ? true : null }, [el("summary", { text: title }), ...[].concat(kids)]);
@@ -3684,7 +3668,6 @@ function kitTable(cls, px, cols, rows, caption) {
 }
 
 Object.assign(RU, {
-  "Filters": "Фильтры",
   "Show {n}": "Показать {n}",
   "Show the list": "Показать список",
   "never": "не было",
@@ -3941,14 +3924,6 @@ function statusWords(r) {
   if (!["lead", "merged", "deleted"].includes(r.review_status)) return "";
   return r.review_status === "merged" && r.merged_into ? tr("Merged") + " " + tr("into {id}", { id: r.merged_into }) : tr(STATUS[r.review_status].label);
 }
-function statusChip(r) {
-  const key = r.review_status || (r.queue_class === "conflict" ? "decision" : r.queue_class === "gap" ? "confirm" : "clean");
-  if (!["lead", "merged", "deleted"].includes(key)) return el("span", { class: "muted", "aria-hidden": "true", text: "—" });
-  const def = STATUS[key];
-  let text = tr(def.label);
-  if (key === "merged" && r.merged_into) text = tr("Merged") + " " + tr("into {id}", { id: r.merged_into });
-  return chip(def, text);
-}
 function ownerCell(r) {
   if (blank(r.client_owner)) return el("span", { class: "muted", text: "—" });
   const kids = [el("span", { text: who(r.client_owner) })];
@@ -4051,7 +4026,7 @@ Object.assign(RU, {
   "Overview": "Обзор",
   "Added": "Добавлено",
   "History": "История",
-  "Card sections": "Разделы карточки",
+  "Card sections": "Разделы записи",
   "At a glance": "Коротко",
   "Last visit": "Последний визит",
   "Birthday": "День рождения",
@@ -4059,10 +4034,8 @@ Object.assign(RU, {
   "tomorrow": "завтра",
   "in {n} days": "через {n} дн.",
   "not confirmed": "не подтверждён",
-  "not on file": "нет данных",
   "No notes yet.": "Заметок пока нет.",
   "A prospect: filled in the questionnaire, no purchase in Colibri yet.": "Потенциальный клиент: заполнил анкету, покупок в Colibri пока нет.",
-  "Add note": "Добавить заметку",
   "Merge…": "Объединить…",
   "Back": "Назад",
   "{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.":
@@ -4792,7 +4765,7 @@ Object.assign(RU, {
   "Classes recalculated every night from purchase history · last run {t}": "Классы пересчитываются каждую ночь по истории покупок · последний пересчёт {t}",
   "Loading insights…": "Загружаем аналитику…",
   "Clients with purchases": "Клиенты с покупками",
-  "{spend} lifetime spend": "{spend} за всё время",
+  "{spend} lifetime spend": "{spend} покупок за всё время",
   "Active in the last 12 months": "Активные за 12 месяцев",
   "{pct} of clients · {spend}": "{pct} клиентов · {spend}",
   "Bought more than once": "Покупали больше одного раза",
@@ -4800,7 +4773,6 @@ Object.assign(RU, {
   "Priority win-back": "Приоритетный возврат",
   "{spend} · cannot lose + at risk, high value": "{spend} · два приоритетных сегмента",
   "Birthdays, next 30 days": "Дни рождения, 30 дней",
-
   "Value and activity": "Ценность и активность",
   "Trends: acquisition and mix": "Динамика: привлечение и структура",
   "Birthdays": "Дни рождения",
@@ -4815,11 +4787,11 @@ Object.assign(RU, {
   "Class {c}, {l}": "Класс {c}, {l}",
   "Priority lists": "Приоритетные списки",
   "Segments in the order the playbook works them. Who calls, and how soon.": "Сегменты в порядке работы по плейбуку: кто звонит и в какой срок.",
-  "{shared} of {n} “Cannot lose” clients ({spend}) sit on the shared list with no named owner. The playbook gives this list to the Store Manager.": "{shared} из {n} клиентов «Нельзя потерять» ({spend}) находятся в общем списке без закреплённого владельца. По плейбуку этот список ведёт управляющий магазином.",
+  "{shared} of {n} “Cannot lose” clients ({spend}) sit on the shared list with no named owner. The playbook gives this list to the Store Manager.": "{shared} из {n} клиентов «Нельзя потерять» ({spend}) находятся в общем списке без закреплённого ответственного. По плейбуку этот список ведёт управляющий магазином.",
   "Who · when": "Кто · когда",
   "{named} named · {shared} shared": "{named} закреплено · {shared} в общем",
   "Store Manager": "Управляющий",
-  "Advisor": "Консультант",
+  "Advisor": "Продавец",
   "Marketing": "Маркетинг",
   "Within 30 days": "В течение 30 дней",
   "Within 14 days": "В течение 14 дней",
@@ -4835,12 +4807,12 @@ Object.assign(RU, {
   "One large recent purchase. Thank-you within 72 hours, care follow-up at 30 days, a curated proposal at 90.": "Одна крупная недавняя покупка. Благодарность в течение 72 часов, звонок по уходу через 30 дней, подборка через 90.",
   "Bought several times, nothing for one to two years. A personal call about what they already own.": "Покупали несколько раз, но ничего не брали один-два года. Личный звонок с отсылкой к тому, что у них уже есть.",
   "Recent and repeat. Contact around new deliveries in their brand; suggest a new category.": "Покупают недавно и повторно. Связаться при поступлениях их бренда, предложить новую категорию.",
-  "One recent entry-level purchase. Welcome, complete the client card, invite to the next event.": "Одна недавняя покупка начального уровня. Поприветствовать, заполнить карточку, пригласить на ближайшее событие.",
+  "One recent entry-level purchase. Welcome, complete the client card, invite to the next event.": "Одна недавняя покупка начального уровня. Поприветствовать, дополнить запись клиента, пригласить на ближайшее событие.",
   "Silent for one to two years, moderate value. A warm re-contact tied to an occasion or a new collection.": "Молчат один-два года, средняя ценность. Тёплый повод: праздник или новая коллекция.",
   "Low to mid value, silent two to three years. One well-made reactivation contact a year.": "Низкая или средняя ценность, молчат два-три года. Один продуманный контакт в год.",
   "No purchase for three years, low value. Keep on file; include only in broad brand moments.": "Нет покупок три года, низкая ценность. Хранить в базе, включать только в общие рассылки бренда.",
   "Owner books": "Клиентские книги",
-  "Each owner's clients by lifecycle. The shared list is the whole team's win-back list.": "Клиенты каждого владельца по жизненному циклу. Общий список — это список возврата для всей команды.",
+  "Each owner's clients by lifecycle. The shared list is the whole team's win-back list.": "Клиенты каждого ответственного по жизненному циклу. Общий список — это список возврата для всей команды.",
   "Class A": "Класс A",
   "Priority": "Приоритет",
   "Birthdays 30 d": "ДР за 30 дн.",
@@ -4897,15 +4869,13 @@ Object.assign(RU, {
   "1 brand": "1 бренд",
   "2 brands": "2 бренда",
   "3+ brands": "3+ бренда",
-  "Brands bought": "Куплено брендов",
+  "Brands bought": "Купленные бренды",
   "Bought together most often": "Чаще всего покупают вместе",
   "{a} + {b}": "{a} + {b}",
   "Coming up in the next 30 days": "Ближайшие 30 дней",
   "No birthdays in the next 30 days.": "В ближайшие 30 дней дней рождения нет.",
   "date to confirm": "дату нужно подтвердить",
   "The date of birth is on file but nobody has confirmed it.": "Дата рождения есть в базе, но её никто не подтвердил.",
-  "today": "сегодня",
-  "tomorrow": "завтра",
   "in {n}": "через {n}",
   "Birthdays by month": "Дни рождения по месяцам",
   "Every date we hold; the ones nobody has confirmed are marked. Clients marked do-not-contact are left out.": "Все даты, которые у нас есть; неподтверждённые отмечены. Клиенты с отметкой «не беспокоить» не учитываются.",
@@ -5478,7 +5448,7 @@ function renderInsights() {
 }
 
 Object.assign(RU, {
-  "All clients": "Все клиенты", "My clients": "Мои клиенты", "Cockpit": "Кабинет",
+  "My clients": "Мои клиенты", "Cockpit": "Кабинет",
   "{rep} · my clients": "{rep} · мои клиенты", "{rep} · clients": "{rep} · клиенты",
   "Choose a sales rep": "Выберите продавца", "Sales rep": "Продавец",
   "Choose a sales rep to see their dates, who to contact and follow-ups.": "Выберите продавца, чтобы увидеть даты, кому написать и что довести до конца.",
@@ -5486,19 +5456,18 @@ Object.assign(RU, {
   "To contact": "Связаться", "{a} never approached · {b} not for {d} days": "{a} без контакта · {b} более {d} дн.",
   "Dates, next 30 days": "Даты, ближайшие 30 дней", "birthdays and important dates": "дни рождения и важные даты",
   "Contacted, last 30 days": "Контакты за 30 дней", "{pct} of my clients": "{pct} моих клиентов", "{pct} of the clients": "{pct} клиентов",
-  "{spend} lifetime spend": "{spend} покупок за всё время",
   "Dates coming up": "Ближайшие даты", "From a week back to 30 days ahead. A date already past is still worth a message.": "От недели назад до 30 дней вперёд. Прошедшую дату ещё не поздно поздравить.",
   "No dates in the next 30 days.": "В ближайшие 30 дней дат нет.",
-  "When": "Когда", "Client": "Клиент", "What": "Событие",
-  "Birthday": "День рождения", "Birthday · turns {n}": "День рождения · исполняется {n}", "Anniversary": "Годовщина", "Partner's birthday": "День рождения партнёра",
+  "What": "Событие",
+  "Birthday · turns {n}": "День рождения · исполняется {n}", "Anniversary": "Годовщина", "Partner's birthday": "День рождения партнёра",
   "Child's birthday": "День рождения ребёнка", "Date": "Дата", "{what} · {n}": "{what} · {n}",
-  "do not contact": "не беспокоить", "date to confirm": "дату нужно подтвердить",
-  "today": "сегодня", "tomorrow": "завтра", "yesterday": "вчера", "in {n}": "через {n}", "{n} ago": "{n} назад",
+  "do not contact": "не беспокоить",
+  "yesterday": "вчера", "{n} ago": "{n} назад",
   "Who to contact": "Кому написать или позвонить", "Never approached, or not for {d} days or more. Highest lifetime spend first; do-not-contact left out.": "Ни разу не связывались или не связывались {d} дней и больше. Сначала самые ценные; «не беспокоить» не показаны.",
   "Showing the first {n} of {total}.": "Показаны первые {n} из {total}.",
   "Everyone has been approached in the last {d} days.": "Со всеми связывались за последние {d} дней.",
-  "Why": "Почему", "Last purchase": "Последняя покупка", "Lifetime spend": "Покупки за всё время",
-  "never approached": "ни разу не связывались", "not approached for {n}": "не связывались {n}", "Prospect": "Потенциальный клиент",
+  "Why": "Почему",
+  "never approached": "ни разу не связывались", "not approached for {n}": "не связывались {n}",
   "Purchases to follow up": "Покупки: довести до конца", "Bought in the last 75 days and not approached since. Two days: a thank-you. Two weeks: a check-in. Two months: the next idea.": "Купили за последние 75 дней, и с тех пор с ними не связывались. Через два дня — благодарность. Через две недели — узнать, всё ли нравится. Через два месяца — новая идея.",
   "No purchases waiting for a follow-up.": "Покупок, ожидающих контакта, нет.",
   "Step": "Шаг", "Bought": "Покупка", "Thank-you": "Благодарность", "Check-in": "Узнать впечатления", "Next idea": "Новая идея",
@@ -5506,8 +5475,7 @@ Object.assign(RU, {
   "Asked": "Спросили", "Request": "Запрос",
   "My clients by value": "Мои клиенты по ценности", "Clients by value": "Клиенты по ценности", "The first {n}, highest lifetime spend first.": "Первые {n}, сначала самые ценные.",
   "Open all {n} in the list": "Открыть все {n} в списке", "Last contact": "Последний контакт", "No clients are attached yet.": "Клиенты пока не закреплены.",
-  "Unnamed record": "Запись без имени",
-  "The cockpit is for sales reps and their managers. This login has no clients of its own.": "Кабинет предназначен для продавцов и их руководителей. За этим логином клиенты не закреплены.", "Amount": "Сумма", "Clients": "Клиенты",
+  "The cockpit is for sales reps and their managers. This login has no clients of its own.": "Кабинет предназначен для продавцов и их руководителей. За этим логином клиенты не закреплены.", "Amount": "Сумма",
 });
 PL.year = PL.year || { en: ["year", "years"], ru: ["год", "года", "лет"] };
 
@@ -5641,8 +5609,6 @@ function renderCockpit() {
 }
 
 Object.assign(RU, {
-  "Set aside": "Отложено",
-  "To confirm": "Подтвердить",
   "Created by the Colibri refresh": "Создан обновлением из Colibri",
   "Purchase lines added by the Colibri refresh: {n}": "Строк покупок добавлено обновлением из Colibri: {n}",
   "First purchase in Colibri: now a client": "Первая покупка в Colibri: теперь клиент",
@@ -5650,24 +5616,11 @@ Object.assign(RU, {
   "{field} changed in Colibri": "{field}: изменено в Colibri",
   "A Colibri refresh was undone; this record is back as it was": "Обновление из Colibri откачено; запись вернулась к прежнему виду",
   "Exports for {a} – {b}.": "Выгрузки за период {a} – {b}",
-  "One source only": "Один источник",
-  "Not on file": "Нет данных",
-  "Needs attention": "Требует внимания",
-  "New clients": "Новые клиенты",
   "none": "нет",
-  "Name": "Имя",
-  "Lines": "Строки",
-  "First purchase": "Первая покупка",
   "birthday": "день рождения",
   "phone": "телефон",
-  "Client": "Клиент",
   "In the file": "В базе",
-  "Last purchase": "Последняя покупка",
   "Show all {n}": "Показать все ({n})",
-  "Date": "Дата",
-  "Brand": "Бренд",
-  "Net": "Сумма",
-  "History": "История",
 });
 
 Object.assign(RU, {
@@ -5871,7 +5824,6 @@ function holdBack(closing) {
 Object.assign(RU, {
   "Quick lists": "Быстрые списки",
   "Birthdays this week": "Дни рождения на неделе",
-  "Cannot lose": "Нельзя потерять",
   "Shared list": "Общий список",
   "Do-not-contact left out": "Без «не беспокоить»",
   "Recently opened": "Недавно открытые",
@@ -6006,13 +5958,11 @@ Object.assign(RU, {
   "Links": "Ссылки",
   "By brand": "По брендам",
   "By category": "По категориям",
-  "Category": "Категория",
   "All": "Все",
   "Show purchases of": "Показать покупки",
-  "Brands bought": "Купленные бренды",
 });
 
-Object.assign(RU, { "Open in the catalogue": "Открыть в каталоге", "Catalogue": "Каталог" });
+Object.assign(RU, {  "Open in the catalogue": "Открыть в каталоге", "Catalogue": "Каталог" });
 const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "client", lang: () => LANG,
   before: () => { forgetTyping(true, true); return true; },
   keep: () => (S.cardId ? { id: S.cardId, tab: S.cardTab, y: Math.round(window.scrollY) } : null) });
@@ -6022,7 +5972,7 @@ function catalogueLink(l) {
   return xtLink(el("a", { class: "cat-link", href, title: tr("Open in the catalogue"),
     "aria-label": tr("Open in the catalogue") + ": " + (l.article || l.cat_model_id), text: tr("Catalogue") }));
 }
-Object.assign(RU, { "Ticket": "Чек", "Open ticket {n} in the Cash Registry": "Открыть чек {n} в кассе", "Open the ticket in the Cash Registry": "Открыть чек в кассе" });
+Object.assign(RU, {  "Ticket": "Чек", "Open ticket {n} in the Cash Registry": "Открыть чек {n} в кассе", "Open the ticket in the Cash Registry": "Открыть чек в кассе" });
 function ticketLink(l, short) {
   if (blank(l.ticket_id) || typeof kitHubAllowed !== "function" || !kitHubAllowed("registry")) return null;
   const href = kitToolHref("registry", "#/ticket/" + encodeURIComponent(l.ticket_id));
@@ -6246,7 +6196,6 @@ Object.assign(RU, {
   "The chat suggests they have bought before, but no purchase matches in Colibri.": "По переписке клиент уже покупал, но в Colibri покупка не найдена.",
   "summary of {d}": "сводка на {d}",
   "Segment in the chat summary": "Сегмент по переписке",
-  "Language": "Язык",
   "First contact": "Первый контакт",
   "Client last wrote": "Клиент писал последний раз",
   "Last message in the chat": "Последнее сообщение в чате",
@@ -6298,7 +6247,6 @@ Object.assign(RU, {
   "Not this client": "Не этот клиент",
   "Link this chat to {id}?": "Связать этот чат с {id}?",
   "Link chat": "Связать чат",
-  "Cancel": "Отмена",
   "Telegram chat linked.": "Чат Telegram связан.",
   "Marked as not this client.": "Отмечено: не этот клиент.",
   "Unnamed chat": "Чат без имени",
@@ -6316,7 +6264,6 @@ Object.assign(RU, {
   "Open": "Открыт",
   "Followed up": "Отработан",
   "Closed": "Закрыт",
-  "Close": "Закрыть",
   "{status} by {by}, {d}": "{status}: {by}, {d}",
   "Linked to a Telegram chat by phone number.": "Связан с чатом Telegram по номеру телефона.",
   "Telegram chat confirmed as this client.": "Чат Telegram подтверждён как этот клиент.",
@@ -6345,9 +6292,9 @@ const MISSED_KIND = {
   late_reply: "Reply took more than a day",
 };
 const MISSED_STATUS = {
-  open: { label: "Open", glyph: "•", tone: "warning" },
-  followed_up: { label: "Followed up", glyph: "✓", tone: "good" },
-  closed: { label: "Closed", glyph: "–", tone: "" },
+  open: { label: "Open", glyph: "•" },
+  followed_up: { label: "Followed up", glyph: "✓" },
+  closed: { label: "Closed", glyph: "–" },
 };
 const missedKindLabel = (m) => m.kind === "late_reply" && m.answered === false ? tr("Not answered") : tr(MISSED_KIND[m.kind] || m.kind);
 
@@ -6542,9 +6489,6 @@ Object.assign(RU, {
   "Kind": "Тип",
   "Requests": "Запросы",
   "People": "Люди",
-  "In the file": "В базе",
-  "Year": "Год",
-  "Brand": "Бренд",
   "Telegram chats to confirm": "Чаты Telegram на подтверждение",
 });
 const MISSED_KIND_SHORT = { ...MISSED_KIND, not_carried: "Brand we don't carry" };
@@ -6623,7 +6567,6 @@ Object.assign(RU, {
   "{n} have a phone number. Days are counted to today; the summary is as of {d}.": "У {n} есть номер телефона. Дни считаются до сегодня; сводка на {d}.",
   "Name, reference or phone": "Имя, номер карты или телефон",
   "Search by name, client reference or phone number": "Поиск по имени, номеру клиента или телефону",
-  "Last contact": "Последний контакт",
   "none logged yet": "пока не отмечен",
   "Log a contact": "Отметить контакт",
   "Log contact": "Отметить контакт",
@@ -6631,13 +6574,11 @@ Object.assign(RU, {
   "Phone call": "Звонок",
   "Email": "Эл. почта",
   "Other": "Другое",
-  "When": "Когда",
   "How": "Как",
   "By": "Кто",
   "Me ({name})": "Я ({name})",
   "Today": "Сегодня",
   "Yesterday": "Вчера",
-  "Note (optional)": "Заметка (необязательно)",
   "Say how the contact was made.": "Укажите, как был контакт.",
   "Enter the date as dd.mm.yyyy.": "Введите дату в формате дд.мм.гггг.",
   "A contact cannot be in the future.": "Контакт не может быть в будущем.",
@@ -6648,7 +6589,6 @@ Object.assign(RU, {
   "Remove contact": "Удалить контакт",
   "Remove date": "Удалить дату",
   "logged by {by}": "отметил(а) {by}",
-  "Show all {n}": "Показать все ({n})",
   "Show fewer": "Свернуть",
   "Show all": "Показать всё",
   "{d} · {how} · {by}": "{d} · {how} · {by}",
@@ -6683,9 +6623,7 @@ Object.assign(RU, {
   "Classic": "Классика",
   "Modern": "Современный",
   "Statement": "Яркий, заметный",
-  "From the questionnaire": "Из анкеты",
   "Use the questionnaire's answer": "Взять ответ из анкеты",
-  "{by}, {d}": "{by}, {d}",
   "Ring size — tap every size that fits": "Размер кольца — отметьте все подходящие",
   "Other sizes": "Другие размеры",
   "E.g. 12.5 or 23": "Например, 12,5 или 23",
@@ -6698,15 +6636,12 @@ Object.assign(RU, {
   "For deliveries, gifts and invitations": "Для доставки, подарков и приглашений",
   "What the team should know: family, interests, how they like to be served…": "Что важно знать команде: семья, интересы, как предпочитает обслуживание…",
   "Wedding anniversary": "Годовщина свадьбы",
-  "Partner's birthday": "День рождения партнёра",
-  "Child's birthday": "День рождения ребёнка",
   "What is the date?": "Что за дата?",
   "Name or note (optional)": "Имя или пояснение (необязательно)",
   "Name the date": "Название даты",
   "E.g. husband Rustam": "Например, муж Рустам",
   "E.g. son Daniyar": "Например, сын Данияр",
   "E.g. first purchase together": "Например, первая совместная покупка",
-  "Date": "Дата",
   "dd.mm or dd.mm.yyyy": "дд.мм или дд.мм.гггг",
   "Enter the date as dd.mm or dd.mm.yyyy.": "Введите дату как дд.мм или дд.мм.гггг.",
   "That is not a real date.": "Такой даты не существует.",
@@ -7108,7 +7043,7 @@ function personalEventText(e) {
 Object.assign(RU, {
   "Visits · segment": "Визиты · сегмент",
   "Visits": "Визиты",
-  "Class and stage": "Класс и статус",
+  "Class and stage": "Класс и цикл",
   "Preferred contact": "Способ связи",
   "Brands": "Бренды",
   "Latest": "Последние",
@@ -7119,14 +7054,12 @@ Object.assign(RU, {
   "All {n} purchases": "Все покупки ({n})",
   "{n} more brands": "ещё брендов: {n}",
   "Full record": "Вся запись",
-  "Commercial, contact, questionnaire, Telegram": "Коммерция, контакт, анкета, Telegram",
-  "Commercial, contact, questionnaire": "Коммерция, контакт, анкета",
+  "Commercial, contact, questionnaire, Telegram": "Покупки, контакт, анкета, Telegram",
+  "Commercial, contact, questionnaire": "Покупки, контакт, анкета",
   "Likes": "Нравится",
-  "Ring": "Кольцо",
   "Important date": "Важная дата",
   "Add: {what}": "Добавить: {what}",
   "Edit: {what}": "Изменить: {what}",
-  "Missed requests": "Упущенные запросы",
   "{c} in · {b} out": "вх. {c} · исх. {b}",
   "since {d}": "с {d}",
   "last wrote {d}": "писал(а) {d}",
@@ -7459,7 +7392,6 @@ Object.assign(RU, {
   "By {col}, {dir}": "По столбцу «{col}», {dir}",
   "ascending": "по возрастанию",
   "descending": "по убыванию",
-  "My clients": "Мои клиенты",
   "my clients": "мои клиенты",
 });
 
@@ -7867,9 +7799,9 @@ Object.assign(RU, {
   "Checking…": "Проверяем…",
   "Open {id}": "Открыть {id}",
   "This is a different person — add anyway": "Это другой человек — всё равно добавить",
-  "Client added. Fill in the rest on the card.": "Клиент добавлен. Остальное — в карточке.",
+  "Client added. Fill in the rest on the card.": "Клиент добавлен. Остальное заполните в его записи.",
   "A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.":
-    "Новая запись — потенциальный клиент, пока не появится первая покупка. Остальное можно заполнить в карточке клиента.",
+    "Новая запись — потенциальный клиент, пока не появится первая покупка. Остальное можно заполнить в его записи.",
   "Added by the team, {d}": "Добавлено командой, {d}",
   "Added by {by}, {d}": "Добавил(а) {by}, {d}",
   "Not in the questionnaire. This record was added by the team at the counter.":
@@ -8083,11 +8015,11 @@ function renderAddClient() {
   if (held && !box.contains(document.activeElement)) { box.tabIndex = -1; box.focus({ preventScroll: true }); }
 }
 
-function addClientButton(compact) {
+function addClientButton() {
   if (!canAdd()) return null;
-  return el("button", { class: "btn primary add-client" + (compact ? " icon-btn" : ""), type: "button", "data-act": "add-client",
+  return el("button", { class: "btn primary add-client", type: "button", "data-act": "add-client",
     "aria-label": tr("Add a client"), title: tr("Add a client"), onclick: openAddClient },
-    compact ? [el("span", { "aria-hidden": "true", text: "+" })] : [el("span", { "aria-hidden": "true", text: "+ " }), tr("Add a client")]);
+    [el("span", { "aria-hidden": "true", text: "+ " }), tr("Add a client")]);
 }
 
 let addLayer = null;
@@ -8127,33 +8059,12 @@ Object.assign(RU, {
   "Nothing to download: no record matches these filters.": "Скачивать нечего: под фильтры не подходит ни одна запись.",
   "Your account cannot download client lists.": "Вашей учётной записи недоступна выгрузка списков клиентов.",
   "The file could not be made.": "Не удалось собрать файл.",
-  "Clients": "Клиенты",
   "About this export": "Об этой выгрузке",
-  "Name": "Имя",
-  "Phone": "Телефон",
   "Other numbers": "Другие номера",
-  "Birthday": "День рождения",
   "Birthday confirmed": "Дата подтверждена",
-  "Owner": "Ответственный",
-  "Record": "Запись",
   "Clean-up status": "Статус проверки",
-  "Segment": "Сегмент",
-  "Lifecycle": "Жизненный цикл",
   "Lifetime spend, UZS": "Сумма покупок, сум",
-  "Purchases": "Покупки",
-  "First purchase": "Первая покупка",
-  "Last purchase": "Последняя покупка",
-  "Last contact": "Последний контакт",
   "Last contact by": "Контакт вёл",
-  "How": "Как",
-  "Do not contact": "Не беспокоить",
-  "In Telegram": "Есть в Telegram",
-  "Added by the team": "Добавлен командой",
-  "Related party": "Связанное лицо",
-  "Yes": "Да",
-  "No": "Нет",
-  "Filters": "Фильтры",
-  "Sort": "Сортировка",
   "Phone numbers": "Номера телефонов",
   "Included": "Включены",
   "Left out": "Не включены",
@@ -8535,12 +8446,12 @@ function renderExport() {
   ]));
   if (inBox) (host.querySelector(e.err ? "[type=submit]" : ".exp-first:not([disabled])") || host).focus();
 }
-function exportButton(compact) {
+function exportButton() {
   if (!canExport()) return null;
   return el("button", {
-    class: "btn export-btn" + (compact ? " sm" : ""), type: "button", "data-act": "export",
+    class: "btn export-btn", type: "button", "data-act": "export",
     title: tr("Download the list"), onclick: () => openExport(),
-    text: compact ? "⤓" : tr("Download .xlsx"),
+    text: tr("Download .xlsx"),
   });
 }
 

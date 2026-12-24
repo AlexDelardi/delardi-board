@@ -5695,9 +5695,9 @@ Object.assign(RU, {
   "Checking…": "Проверяем…",
   "Open {id}": "Открыть {id}",
   "This is a different person — add anyway": "Это другой человек — всё равно добавить",
-  "Client added. Fill in the rest on the card.": "Клиент добавлен. Остальное — в карточке.",
+  "Client added. Fill in the rest on the card.": "Клиент добавлен. Остальное заполните в его записи.",
   "A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.":
-    "Новая запись — потенциальный клиент, пока не появится первая покупка. Остальное можно заполнить в карточке клиента.",
+    "Новая запись — потенциальный клиент, пока не появится первая покупка. Остальное можно заполнить в его записи.",
   "Added by the team, {d}": "Добавлено командой, {d}",
   "Added by {by}, {d}": "Добавил(а) {by}, {d}",
   "Not in the questionnaire. This record was added by the team at the counter.":
@@ -5911,11 +5911,11 @@ function renderAddClient() {
   if (held && !box.contains(document.activeElement)) { box.tabIndex = -1; box.focus({ preventScroll: true }); }
 }
 
-function addClientButton(compact) {
+function addClientButton() {
   if (!canAdd()) return null;
-  return el("button", { class: "btn primary add-client" + (compact ? " icon-btn" : ""), type: "button", "data-act": "add-client",
+  return el("button", { class: "btn primary add-client", type: "button", "data-act": "add-client",
     "aria-label": tr("Add a client"), title: tr("Add a client"), onclick: openAddClient },
-    compact ? [el("span", { "aria-hidden": "true", text: "+" })] : [el("span", { "aria-hidden": "true", text: "+ " }), tr("Add a client")]);
+    [el("span", { "aria-hidden": "true", text: "+ " }), tr("Add a client")]);
 }
 
 Object.assign(RU, {

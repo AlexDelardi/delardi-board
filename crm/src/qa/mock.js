@@ -174,12 +174,12 @@ const TICKET_1 = "0e0e0e0e-1111-4222-8333-444455556666";
 const THUMB = (m, v) => "https://hugduzqwyqwryicfzipu.supabase.co/storage/v1/object/public/catalogue-photos/" + m + "/" + v + "/1-400.webp";
 const RICH_LINES = [
   ["2026-11-21", "Messika", "Bracelet", "Браслет MOVE UNO PAVE", 61400000, 0.05, REP_A, "Q0006", "Q0006-WG", "Aurelle Rivière bracelet, white gold", "Браслет Aurelle Rivière, белое золото"],
-  ["2026-08-30", "Bulgari", "Necklace", "Колье SERPENTI VIPER", 112000000, 0, REP_A, "Q0011", "Q0011-RG", "Zz Serpentine necklace, rose gold", "Колье Zz Serpentine, розовое золото"],
+  ["2026-08-30", "Bulgari", "Necklace / pendant", "Колье SERPENTI VIPER", 112000000, 0, REP_A, "Q0011", "Q0011-RG", "Zz Serpentine necklace, rose gold", "Колье Zz Serpentine, розовое золото"],
   ["2026-03-07", "Messika", "Ring", "Кольцо MOVE ROMANE", 38900000, 0.07, REP_B, "Q0007", "Q0007-RG", "Aurelle Rivière ring, rose gold", "Кольцо Aurelle Rivière, розовое золото"],
   ["2025-12-19", "Hublot", "Watch", "Часы CLASSIC FUSION 33", 96500000, 0.03, REP_A, null, null, null, null],
   ["2025-12-19", "Messika", "Earrings", "Серьги MOVE CLASSIQUE", 29640000, 0.05, REP_A, "Q0008", "Q0008-WG", "Aurelle Rivière earrings, white gold", "Серьги Aurelle Rivière, белое золото"],
   ["2025-03-21", "Bulgari", "Watch", "Часы SERPENTI TUBOGAS", 87500000, 0, REP_B, "Q0010", null, null, null],
-  ["2024-06-02", "Zz Atelier", "Pendant", "Подвеска ZZ PETITE", 14800000, 0.1, REP_B, null, null, null, null],
+  ["2024-06-02", "Zz Atelier", "Necklace / pendant", "Подвеска ZZ PETITE", 14800000, 0.1, REP_B, null, null, null, null],
   ["2023-12-14", "Messika", "Ring", "Кольцо MY TWIN", 27300000, 0, REP_A, null, null, null, null],
   ["2022-05-14", "Zz Atelier", "Bracelet", "Браслет ZZ CORDE", 18460000, 0, REP_B, null, null, null, null],
 ].map(([sold_at, brand, category, item, gross, disc, advisor, m, v, en, ru], k, all) => ({ id: 900 + all.length - k, client_id: RICH_ID, sold_at, brand, category, item, qty: 1,

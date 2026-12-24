@@ -1,4 +1,34 @@
-/* On paper: what is left out. The bar, the tabs, the buttons and the messages are the kit's to leave out. */
+/* ===========================================================================
+   On paper (A4). The kit takes out the bar, the tabs, the buttons and what lies over the page (ui/kit.css, the v4 look);
+   here this tool's own controls. A sheet is narrower than a tablet, so a page is laid out as on a phone; the list stays a
+   table with its head. What has a colour that says something keeps it: a browser prints no grounds unless told to.
+   ========================================================================= */
+@page { size: A4; margin: 12mm; }
 @media print {
-  .toolbar, .quick, .pager, .season-mark, .drawer-foot { display: none !important; }
+  #app > main, .drawer-body { padding: 0; }
+  .drawer-head { padding: 0 0 12px; }
+  .toolbar, .quick, .pager, .season-mark, .drawer-foot, .card-back, .note-acts, .head-acts, .linkish, .th-filter, .pchips, .ck-pick, .bd-get, .line-acts, .actions, .ph-acts, .state-link .icon, .tbl.details .st,
+  .seg-ctl button:not([aria-pressed="true"]), details.numbers:not([open]), details.numbers > summary, .ov-links, .ticket-link, #drawer .ov-more:not(.open), .ov-more-btn .car, #toast-stay, .viztip { display: none !important; }
+  /* which of two was on stays, as a word */
+  .seg-ctl { border: 0; }
+  .seg-ctl button[aria-pressed="true"] { min-height: 0; padding: 0; background: none; color: var(--navy-deep); }
+  .rollup-switch { display: none !important; }
+  .rollups > .frame { display: block !important; }
+  :is(.personal, .dnc-banner) { margin: 0; }
+  .scoreboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+  .stat { display: block; }
+  /* the list: six columns with their heads on every sheet; the segment, the lifecycle and the last contact under the name.
+     Chromium leaves a button out of a head it repeats, so a heading is only its words; of the arrows the one that says something */
+  .list-frame { border: 0; }
+  .listbar { padding-top: 0; }
+  .th-sort { display: contents; }
+  table.clients th:not(.sorted) .arr { display: none; }
+  table.clients :is(.col-review, .col-seg, .col-life, .col-contact), table.clients td.col-spend .unit { display: none; }
+  table.clients .fo:is(.fo-status, .fo-seg, .fo-life, .fo-contact) { display: inline; }
+  table.clients :is(th, td) { padding: 6px 8px; font-size: 13px; }
+  table.clients thead .col-ref { width: 44%; }
+  table.clients .nm { font-size: 15px; }
+  .icard, .stat, .fig, .pgroup, .timeline li, .events li, .ov-lines li, .hbar, .cols, .banner { break-inside: avoid; }
+  :is(.heat, .heat-scale i, .part, .sw, .fill, .brand-bars i, .timeline li, .abc, .chip, .tbl tr, .tbl th, .stat, .personal, .dnc-banner)
+    { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

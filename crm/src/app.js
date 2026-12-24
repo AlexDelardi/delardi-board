@@ -11,7 +11,7 @@
    the page holds nothing but invented placeholder content.
 
    Phone numbers reach the page since v11 (22 Sept 2026) and are hidden with
-   the amounts by the eye button. Sales people appear by name since v12
+   the amounts ("Hide amounts", in the menu). Sales people appear by name since v12
    (12 Oct 2026); a seller who has left is marked "(left)", and a seller the
    refresh has just met is "Sales rep N" until someone gives the name.
    ========================================================================= */
@@ -56,14 +56,8 @@ function setLang(l) {
 /* --------------------------------------------------------------- vocabulary */
 // One status per record, as the API reports it.
 const STATUS = {
-  decision:  { label: "Needs a decision", glyph: "◆", tone: "serious" },
-  confirm:   { label: "Needs confirming", shape: "half", tone: "warning" },
-  clean:     { label: "Clean",            glyph: "✓", tone: "good" },
-  checked:   { label: "Checked",          glyph: "✓", tone: "good" },
-  set_aside: { label: "Set aside",        glyph: "‖", tone: "" },
-  deleted:   { label: "Deleted",          glyph: "×", tone: "critical" },
-  merged:    { label: "Merged",           glyph: "→", tone: "" },
-  lead:      { label: "Telegram lead",    glyph: "✈", tone: "" },
+  decision: { label: "Needs a decision" }, confirm: { label: "Needs confirming" }, clean: { label: "Clean" }, checked: { label: "Checked" },
+  set_aside: { label: "Set aside" }, deleted: { label: "Deleted" }, merged: { label: "Merged" }, lead: { label: "Telegram lead" },
 };
 const FIELD_LABEL = { name: "Name", phone: "Phone", gender: "Gender", dob: "Date of birth" };
 const LIFECYCLES = ["Active", "At risk", "Lapsed", "Dormant"];
@@ -88,7 +82,6 @@ const S = {
   ref: null, stats: null,
   rows: [], total: 0, loading: false, error: null,
   f: blankFilters(),
-  
   card: null, cardId: null, cardError: null, lastFocus: null,
   edit: null,          // the one inline form open on the card, if any
   busy: false,         // a write is in flight
@@ -277,7 +270,6 @@ function syncSticky() {
 window.addEventListener("resize", () => { clearTimeout(syncSticky.t); syncSticky.t = setTimeout(syncSticky, 120); });
 
 /* ------------------------------------------------------------------- a mark */
-const dncChip = () => chip({ glyph: "⊘", tone: "critical" }, tr("Do not contact"), "dnc");
 
 /* -------------------------------------------------- the client's page, read */
 // Each opening of a client's page has its number (S.visit): an answer that belongs to an earlier one is never drawn,

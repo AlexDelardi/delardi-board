@@ -148,6 +148,8 @@ table.clients .fo { display: none; }
   .fl-show { display: inline-flex; flex: 1; }
   .quick .fold > summary { width: 100%; justify-content: space-between; text-decoration: none; }
   .recent-drop { width: 100%; }
+}
+@media screen and (max-width: 720px) {   /* a sheet of paper is as narrow, and keeps the table (print.css) */
   table.clients thead { display: none; }
   table.clients, table.clients tbody { display: block; }
   table.clients tbody tr { display: flex; flex-wrap: wrap; gap: 2px 12px; height: auto; padding: 10px 12px; border-bottom: 1px solid var(--mist); }
