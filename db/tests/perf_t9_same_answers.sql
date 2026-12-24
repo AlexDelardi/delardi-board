@@ -2,9 +2,11 @@
 -- the last figure (the answers are compared as text, so 1.0 is not 1.00), for every month and year there is, two stores,
 -- every person. Only what the step means to change differs, and it is checked against a count of its own:
 --   * the programmes "new client" and "recaptured" (a client back) from January 2027 on; * "complete" of a year that is not
---     over; * dollars in perf_my. From January 2027 the sellers' lines are also set beside Managers' count of these clients.
+--     over; * dollars in perf_my, and the store's share of its target there, which is cut and no longer rounded up. From
+--     January 2027 the sellers' lines are also set beside Managers' count of these clients.
 -- Invented figures only (db/tests/fixtures/perf_many.sql). Everything is rolled back.
--- The functions of before are slow, so the suite looks at every fourth month and at all from December 2026 on. Every month, with
+-- The functions of before are slow, so the suite looks at every fourth month and at all from December 2026 on (My performance:
+-- also at every person and month where both the person and the store have a target). Every month, with
 -- more tickets, spread another way (about four minutes; done on 25 Dec 2026 with 620 tickets, spread 1, 2 and 3):
 --   psql ... -v perf_n=620 -v perf_seed=2 -v perf_step=1 -f db/tests/perf_t9_same_answers.sql
 -- When these figures are next changed on purpose, this test has done its work and goes.
@@ -49,6 +51,7 @@ declare
   m date; st smallint; y int; o jsonb; w jsonb; r record; so jsonb; sn jsonb; po jsonb; pw jsonb; i int; j int; v_cnt int; v_paid int; v_before numeric; v_tot numeric;
   v_kind text; v_typed int; v_less jsonb := '{"new":0,"recaptured":0}'; v_same jsonb := '{"new":0,"recaptured":0}'; v_cards int := 0;
   v_today date := (now() at time zone 'Asia/Tashkent')::date; v_rules jsonb; v_from date := '2027-01-01'; a text; b text; e record;
+  v_net numeric; v_plan numeric; v_cut int := 0; v_even int := 0;
 begin
   -- the fixtures hold the cases this is about
   assert (select count(*) from (select client_id, sold_at from perf_tickets('2024-01-01', '2028-01-01') where lifecycle = 'new' group by 1, 2 having count(*) > 1 and min(sold_at) < v_from) x) > 1
@@ -147,11 +150,30 @@ begin
   assert v_cards = 12, 'Managers and the sellers were compared in six months: ' || v_cards;
   insert into z9_n values ('Managers beside the sellers', v_cards), ('counts of new clients that went down', (v_less->>'new')::int), ('counts of clients back that went down', (v_less->>'recaptured')::int);
 
-  -- the managers' cards of every month, and My performance of every person and month
+  -- the managers' cards of every month
   for m in select z9_months.m from z9_months order by 1 loop
     perform pg_temp.same('perf_managers', m::text, perf_old.perf_managers('Zz9 Chief', m)::text, perf_managers('Zz9 Chief', m)::text);
-    for e in select u.id, u.name from board_users u where u.name like 'Zz9 %' and u.active and u.sells and exists (select 1 from z9_months x where x.m = perf_t.m and x.fourth) loop
+  end loop;
+
+  -- My performance of every person and month; in the short run of every fourth month, and wherever person and store have a target
+  for m in select x::date from generate_series(date '2023-12-01', date '2028-01-01', interval '1 month') x order by 1 loop
+    v_plan := (select pm.plan_uzs from perf_months pm where pm.store_id = 1 and pm.month = m); v_net := null;
+    for e in select u.id, u.name from board_users u where u.name like 'Zz9 %' and u.active and u.sells
+                and (exists (select 1 from z9_months x where x.m = perf_t.m and x.fourth)
+                     or v_plan > 0 and exists (select 1 from perf_seller_months s where s.store_id = 1 and s.month = m and s.person_id = u.id and s.plan_uzs > 0)) loop
       o := perf_old.perf_my('Zz9 Chief', m, e.id); w := perf_my('Zz9 Chief', m, e.id);
+      -- the store's share, apart: both against the store's sales and target themselves; before rounded, now cut
+      if w->'store' is not null then
+        v_net := coalesce(v_net, (perf_old.perf_period(m, (m + interval '1 month')::date, 1::smallint)->>'net')::numeric);
+        assert (o->'store'->>'attainment') is not distinct from (case when v_plan > 0 then round(v_net / v_plan, 4) end)::text
+           and (w->'store'->>'attainment') is not distinct from (case when v_plan > 0 then trunc(v_net / v_plan, 4) end)::text,
+          format('the store''s share %s: %s of %s, before %s, now %s', m, v_net, v_plan, o->'store', w->'store');
+        if v_plan > 0 then
+          perform pg_temp.same('a share of the store in perf_my', m || ' ' || e.name, null, null);
+          if (w->'store'->>'attainment')::numeric < (o->'store'->>'attainment')::numeric then v_cut := v_cut + 1; else v_even := v_even + 1; end if;
+        end if;
+        o := o #- '{store,attainment}'; w := w #- '{store,attainment}';
+      end if;
       if m >= v_from and w->>'state' = 'ok' then
         -- the programmes are those of the estimate, compared above
         assert w->'programmes_total' = (select s->'programmes_total' from jsonb_array_elements(perf_incentive(m)->'sellers') s where s->>'person_id' = e.id::text), 'the same programmes on both tabs';
@@ -167,6 +189,8 @@ begin
       end if;
     end loop;
   end loop;
+  assert v_cut > 0 and v_even > 0, format('some shares of the store were rounded up before (%s), others not (%s)', v_cut, v_even);
+  insert into z9_n values ('shares of the store that were rounded up before', v_cut);
 end $$;
 select string_agg(format('%s %s', n, what), ', ' order by what) || '. perf_t9_same_answers ok' as result from z9_n;
 rollback;

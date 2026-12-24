@@ -2,7 +2,9 @@
 --   1. one new client, one bonus, from January 2027 on: the first receipt of the client's first day, and its seller;
 --      and the same for a client who is back after a long time (recaptured): the first receipt of the day of return;
 --   2. My performance shows dollars at 12 000, whatever rate the month has typed;
---   3. a year is complete only when it is over (Tashkent).
+--   3. a year is complete only when it is over (Tashkent);
+--   4. My performance cuts the store's share of its target to two decimals of a percent and never rounds it up: 84.996% is
+--      not 85%, the step of the factor beside it (Managers cuts the same way; the estimate itself stays as it was).
 -- Then perf_periods, the rights, the undo file and the step twice. That everything else is as it was: perf_t9_same_answers.
 -- Invented people, clients and sums (Zz8 names). The programme is read from the month, so the days are those of December
 -- 2026 and January 2027 on purpose. Rolled back.
@@ -215,6 +217,30 @@ begin
   assert not exists (select 1 from lock_open_objects() o where o.kind = 'function'), 'nothing is open to the outside roles';
   assert (select bool_and(p.prosecdef and p.provolatile = 's' and p.proconfig @> array['search_path=public, pg_temp']) from pg_proc p
            where p.pronamespace = 'public'::regnamespace and p.proname in ('perf_tickets', 'perf_periods', 'perf_period', 'perf_incentive', 'perf_month', 'perf_year', 'perf_brands', 'perf_my')), 'read-only, with a fixed search path';
+end $$;
+
+-- ================================================================ 4. the store's share is cut, never rounded up
+do $$
+declare d jsonb; i jsonb; r record;
+begin
+  -- August 2027: nothing but one receipt. The factor's step is at 85%, so a share of 85% beside the factor below it is a wrong figure.
+  update perf_schemes set rules = rules || '{"guardrail":[{"from":0.85,"factor":0.95},{"from":0,"factor":0.83}]}' where name = 'Zz8 scheme';
+  perform perf_save_month(jsonb_build_object('month', '2027-08-01', 'plan_uzs', 100000000, 'sellers', jsonb_build_array(
+    jsonb_build_object('person_id', (select id from board_users where name = 'Zz8 Ann'), 'share_pct', 60), jsonb_build_object('person_id', (select id from board_users where name = 'Zz8 Bee'), 'share_pct', 40))), 'Zz8 Chief');
+  perform pg_temp.tk('Z8-V1', '2027-08-05', 'Zz8 Ann', null, 84996000);
+  for r in select * from (values (84996000, '0.8499', '0.83', '0.8500'), (84999999, '0.8499', '0.83', '0.8500'), (85000000, '0.8500', '0.95', '0.8500'), (85000001, '0.8500', '0.95', '0.8500'),
+                                 (99999999, '0.9999', '0.95', '1.0000'), (100000000, '1.0000', '0.95', '1.0000'), (123456789, '1.2345', '0.95', '1.2346'), (0, '0.0000', '0.83', '0.0000')) v(net, share, factor, estimate) loop
+    update ops_ticket_lines l set net = r.net, price_current = r.net from ops_tickets t where t.ticket_id = l.ticket_id and t.ticket_no = 'Z8-V1';
+    d := perf_my('Zz8 Ann', '2027-08-01'); i := perf_incentive('2027-08-01')->'store';
+    assert d->'store'->>'attainment' = r.share and d->'store'->>'guardrail' = r.factor, format('the store at %s of 100 000 000: %s expected, %s', r.net, r.share, d->'store');
+    assert i->>'attainment' = r.estimate and i->>'guardrail' = r.factor, format('the estimate stays as it was, %s: %s', r.net, i);
+    assert (select array_agg(k order by k) from jsonb_object_keys(d->'store') k) = array['attainment', 'guardrail'], 'a share and a factor, no sum of the store';
+  end loop;
+  -- a person with a target in a month without the store's: no share, as before
+  update perf_months set plan_uzs = null where month = '2027-08-01' and store_id = 1;
+  assert perf_my('Zz8 Ann', '2027-08-01') @> '{"state":"ok","store":{"attainment":null,"guardrail":1}}', 'no target of the store, no share: ' || (perf_my('Zz8 Ann', '2027-08-01'))::text;
+  update perf_months set plan_uzs = 0 where month = '2027-08-01' and store_id = 1;
+  assert perf_my('Zz8 Ann', '2027-08-01')->'store'->'attainment' = 'null'::jsonb, 'nor with a target of 0';
 end $$;
 
 -- ================================================================ the undo file, and the step twice
