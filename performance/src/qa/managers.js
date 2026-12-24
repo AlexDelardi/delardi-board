@@ -12,6 +12,7 @@ module.exports = async (run, browser) => {
     const k = c.cloneNode(true); k.querySelectorAll(".mgr-sub, .mgr-bandline").forEach((x) => x.before(" "));      // a block under another reads as a new line
     return k.textContent.replace(/[\s  ]+/g, " ").trim(); }).join(" | ")));
   const mgrSums = (page, card) => page.$$eval("#mgr-card-" + card + " .mgr-sum > *", (rs) => rs.map((r) => [...(r.children.length ? r.children : [r])].map((c) => c.textContent.replace(/[\s  ]+/g, " ").trim()).join(": ")));
+  const mgrCounted = (page, card) => myText(page, "#mgr-card-" + card + " .mgr-counted");      // the whole month: a line beside the sums, not one of them
   const mgrTargets = (page) => page.evaluate(() => [...document.querySelectorAll("#screen-managers button, #screen-managers select, #screen-managers input:not([type=checkbox]), #screen-managers .mgr-tick, .kit-tabs .kit-tab, .month-picker .btn")]
     .filter((n) => n.getClientRects().length).every((n) => n.getBoundingClientRect().height >= 44));
   const DEE = mock.MGR_PEOPLE[0].person_id, EFF = mock.MGR_PEOPLE[2].person_id;
@@ -43,9 +44,9 @@ module.exports = async (run, browser) => {
     check("managers: the title, the month picker, no currency switch", (await myText(page, "#mgr-title")) === "Managers · October 2031" && (await page.$eval("#mgr-month-select", (x) => x.options[x.selectedIndex].textContent)) === "October 2031"
       && !(await page.$("#month-select")) && !(await page.$("[data-cur]")), await myText(page, "#mgr-title"));
     check("managers: the picker runs from the first month with tickets to one month ahead", (await page.$$eval("#mgr-month-select option", (os) => os[0].value + ".." + os[os.length - 1].value)) === "2031-11..2030-10");
-    check("managers: one card per manager, by name", (await page.$$eval(".mgr-card > h2", (hs) => hs.map((h) => h.textContent).join())) === "Boss Zz,Zz Manager Dee");
+    check("managers: one card per manager, by name", (await page.$$eval(".mgr-card .phead h2", (hs) => hs.map((h) => h.textContent).join())) === "Zz Manager Dee,Boss Zz");
     check("card: per line the rule, target, actual, result, the line's share of the bonus and the estimate", JSON.stringify(await mgrRows(page, 31)) === JSON.stringify([
-      "Store target completion Net retail sales against the store plan, whole month | from 80%: pays 50% from 100%: pays 100% | 105% of plan 210 000 000 of 200 000 000 so'm | Reached 100%: pays 100% | USD 400 40% of the bonus | USD 400",
+      "Store target completion Net retail sales against the store plan, whole month | from 80%: pays 50% from 100%: pays 100% | 105.0% of plan 210 000 000 of 200 000 000 so'm | Reached 100%: pays 100% | USD 400 40% of the bonus | USD 400",
       "Discount ratio The month's retail discount, whole month | up to 6.5% | 5.25% | Met | USD 250 25% of the bonus | USD 250",
       "Zz clients back Clients back after more than 250 days · 12 Oct 2031 – 31 Oct 2031 | 2 | 1 | Not met | USD 200 20% of the bonus | USD 0",
       "Zz visits Typed by hand | 3 | — | Not typed yet | USD 150 15% of the bonus | USD 0"]), JSON.stringify(await mgrRows(page, 31)));
@@ -61,7 +62,7 @@ module.exports = async (run, browser) => {
     await page.click("#mgr-edit-31"); await page.waitForSelector("#mgr-form");
     check("edit: the form takes the screen, under the person's name", (await myText(page, "#mgr-title")) === "Edit card: Zz Manager Dee · October 2031" && !(await page.$(".mgr-card")) && !(await page.$("#mgr-add")));
     const formVals = () => page.$$eval("#mgr-form input, #mgr-form select", (ns) => ns.map((n) => n.id.replace("mgr-", "") + "=" + n.value).join(" "));
-    check("edit: the form opens with the card as it is on file: the bonus, each line's rule, weight and own boxes", (await formVals()) === "f-currency=USD f-bonus=1000 f-paid=300 f-start=2031-10-12 f-end= f-note= "
+    check("edit: the form opens with the card as it is on file: the bonus, each line's rule, weight and own boxes", (await formVals()) === "f-currency=USD f-bonus=1 000 f-paid=300 f-start=2031-10-12 f-end= f-note= "
       + "l0-kind=store_target l0-weight=40 l0-label= l0-label-ru= l0-s0-from=80 l0-s0-pays=50 l0-s1-from=100 l0-s1-pays=100 "
       + "l1-kind=discount l1-weight=25 l1-label= l1-label-ru= l1-max=6.5 l2-kind=recaptured l2-weight=20 l2-label=Zz clients back l2-label-ru=Зз клиенты вернулись l2-target=2 l2-from=2031-10-12 l2-to= "
       + "l3-kind=manual l3-weight=15 l3-label=Zz visits l3-label-ru= l3-target=3 l3-actual=", await formVals());
@@ -142,19 +143,21 @@ module.exports = async (run, browser) => {
       && (await mgrRows(page, 31))[0].endsWith("| Reached 100%: pays 80% | USD 480 40% of the bonus | USD 384")
       && (await mgrRows(page, 31))[3] === "Zz visits Typed by hand | 3 | 4 | Met | USD 180 15% of the bonus | USD 180" && (await page.evaluate(() => document.activeElement.id)) === "mgr-edit-31" && (await unloadPrevented()) === false
       && (await myText(page, "#mgr-card-31 .mgr-note")) === "Note: Zz agreed", JSON.stringify([await mgrSums(page, 31), await mgrRows(page, 31)]));
-    // a refusal (the card changed behind the page) is shown in the form; the typing stays
+    // a refusal (the card changed behind the page) is shown in the form; the typing stays, now on the card that is there
     await page.click("#mgr-edit-31"); await page.waitForSelector("#mgr-form");
     await page.fill("#mgr-l0-s0-pays", "60");
     mock.mgrCards.find((c) => c.card_id === 31).card_id = 33;
     await page.click("#mgr-save"); await confirmOk(page);
     await page.waitForFunction(() => !document.querySelector("#mgr-err").hidden);
-    check("save: a refusal from the service is shown in the form, and the typing stays", (await myText(page, "#mgr-err")) === "This card has changed since the page was opened. Open the month again." && (await page.inputValue("#mgr-l0-s0-pays")) === "60" && !(await page.$("#mgr-save[disabled]")));
+    check("save: a refusal from the service is shown in the form, and the typing stays", (await myText(page, "#mgr-err")) === "This card has been changed meanwhile. What you typed is still here. Save lists what it changes on that card, Cancel leaves the card as it is."
+      && (await page.inputValue("#mgr-l0-s0-pays")) === "60" && !(await page.$("#mgr-save[disabled]")) && (await page.evaluate(() => S.mgr.form.card_id)) === 33 && (await unloadPrevented()) === true, await myText(page, "#mgr-err"));
     mock.mgrCards.find((c) => c.card_id === 33).card_id = 31;
     // removing a line keeps the weights typed (they were saved), so Save goes off until they add up again; Leave drops the typing
     await page.click("#mgr-l1-remove");
     check("edit: Remove line takes the line away and the rest moves up; the weights typed stay, Save is off", (await page.$$eval("#mgr-form .mgr-line", (ls) => ls.length)) === 3 && (await page.inputValue("#mgr-l1-kind")) === "recaptured"
       && (await page.evaluate(() => document.activeElement.id)) === "mgr-line-add" && (await myText(page, "#mgr-wsum")) === "Weights add up to 75%." && (await page.$eval("#mgr-save", (b) => b.disabled)));
     await page.click("#mgr-cancel"); await leaveQ(); await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" });
+    await page.click("#mgr-month-prev"); await mgrLoaded(page); await page.click("#mgr-month-next"); await mgrLoaded(page);
     check("unsaved: Cancel then Leave closes the form and drops the typing", (await mgrRows(page, 31)).length === 4 && callsOf("save_manager_card").length === 2 && (await unloadPrevented()) === false);
 
     // ---- a placeholder gets its first lines: equal weights until one is typed; the bonus is needed once there are lines
@@ -185,8 +188,8 @@ module.exports = async (run, browser) => {
     sent = callsOf("save_manager_card").pop();
     check("placeholder: saved as a real card", JSON.stringify(sent.card.lines) === JSON.stringify([{ kind: "store_target", label: null, label_ru: "Зз план", weight_pct: 60, config: { steps: [{ from_pct: 100, pays_pct: 100 }] } },
         { kind: "discount", label: null, label_ru: null, weight_pct: 40, config: { max_pct: 7.25 } }]) && sent.card.card_id === 32 && sent.card.currency === "eur" && sent.card.bonus === 1340
-      && (await mgrRows(page, 32))[1] === "Discount ratio The month's retail discount, whole month | up to 7.25% | 5.25% | Met | eur 536 40% of the bonus | eur 536" && (await mgrSums(page, 32))[1] === "The whole month is counted."
-      && (await mgrSums(page, 32))[3] === "If every line is met: eur 1 340", JSON.stringify([sent.card, await mgrRows(page, 32), await mgrSums(page, 32)]));
+      && (await mgrRows(page, 32))[1] === "Discount ratio The month's retail discount, whole month | up to 7.25% | 5.25% | Met | eur 536 40% of the bonus | eur 536" && (await mgrCounted(page, 32)) === "The whole month is counted."
+      && (await mgrSums(page, 32))[2] === "If every line is met: eur 1 340", JSON.stringify([sent.card, await mgrRows(page, 32), await mgrSums(page, 32)]));
 
     // ---- add a card: a person from the list; with no lines it is a placeholder
     await page.click("#mgr-add");
@@ -201,7 +204,7 @@ module.exports = async (run, browser) => {
     await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" }); await mgrLoaded(page);
     sent = callsOf("save_manager_card").pop();
     check("add: the new card is sent without a card reference and comes back as a placeholder", !("card_id" in sent.card) && sent.card.person_id === EFF && sent.card.lines.length === 0 && sent.card.paid === null && sent.card.bonus === null
-      && (await page.$$eval(".mgr-card > h2", (hs) => hs.map((h) => h.textContent).join())) === "Boss Zz,Zz Manager Dee,Zz Manager Eff" && (await page.$$eval(".mgr-none", (ns) => ns.length)) === 1
+      && (await page.$$eval(".mgr-card .phead h2", (hs) => hs.map((h) => h.textContent).join())) === "Boss Zz,Zz Manager Dee,Zz Manager Eff" && (await page.$$eval(".mgr-none", (ns) => ns.length)) === 1
       && (await page.$eval("#mgr-add", (b) => b.disabled)) && /Everyone has a card this month/.test(await myText(page, "#mgr-add-form")), JSON.stringify(sent.card));
 
     // ---- delete a card: asked first, the verb on the button
@@ -224,7 +227,7 @@ module.exports = async (run, browser) => {
     check("month: a month that is not over says the figures are so far; one that is over does not", !!(await page.$("#mgr-running")));
     await page.click("#mgr-month-prev"); await mgrLoaded(page);
     check("month: September's card, in its own currency, with its note; a month over says Total", !(await page.$("#mgr-running"))
-      && (await mgrRows(page, 21))[0] === "Zz store goal Net retail sales against the store plan, whole month | from 75%: pays 50% from 95%: pays 100% | 75% of plan 90 000 000 of 120 000 000 so'm | Reached 75%: pays 50% | EUR 420 70% of the bonus | EUR 210"
+      && (await mgrRows(page, 21))[0] === "Zz store goal Net retail sales against the store plan, whole month | from 75%: pays 50% from 95%: pays 100% | 75.0% of plan 90 000 000 of 120 000 000 so'm | Reached 75%: pays 50% | EUR 420 70% of the bonus | EUR 210"
       && JSON.stringify(await mgrSums(page, 21)) === JSON.stringify(["Subtotal: EUR 390", "Counted from 10 Sep 2031: 21 of 30 days", "Total: EUR 273", "If every line is met: EUR 420", "Paid: EUR 430", "Difference: EUR +157"]), JSON.stringify([await mgrRows(page, 21), await mgrSums(page, 21)]));
     await page.selectOption("#mgr-month-select", "2031-10"); await mgrLoaded(page);
     mock.mgrCards.splice(mock.mgrCards.findIndex((c) => c.card_id === 31), 1);          // October's card is taken away behind the page, so the person can be added again
@@ -247,7 +250,7 @@ module.exports = async (run, browser) => {
         { kind: "manual", label: "Zz visits", label_ru: "Зз визиты", weight_pct: 30, config: { target: 3, actual_manual: null } }] }), JSON.stringify(sent.card));
     const newId = mock.mgrCards.find((c) => c.person_id === DEE && c.month === "2031-10").card_id;
     check("copy last month: a manual KPI not typed yet is pending and pays nothing", (await mgrRows(page, newId))[1] === "Zz visits Typed by hand | 3 | — | Not typed yet | EUR 180 30% of the bonus | EUR 0"
-      && (await mgrSums(page, newId))[4] === "Paid: —" && (await mgrSums(page, newId))[5] === "Difference: —", JSON.stringify(await mgrRows(page, newId)));
+      && (await mgrSums(page, newId))[3] === "Paid: —" && (await mgrSums(page, newId))[4] === "Difference: —", JSON.stringify(await mgrRows(page, newId)));
     await shot(page, "managers-v2-card-1280-en", true);
     await page.click("#mgr-edit-" + newId); await page.waitForSelector("#mgr-form");
     await shot(page, "managers-v2-form-1280-en", true);
@@ -255,13 +258,13 @@ module.exports = async (run, browser) => {
 
     // ---- Russian
     await chooseLang(page, "ru"); await mgrLoaded(page);
-    check("russian: the tab, the title, the table and the sums", (await tabsOf(page)).includes("Руководители*") && (await myText(page, "#mgr-title")) === "Руководители · Октябрь 2031"
+    check("russian: the tab, the title, the table and the sums", (await tabsOf(page)).includes("Руководители*") && (await myText(page, "#mgr-title")) === "Руководители · октябрь 2031"
       && (await page.$$eval("#mgr-card-" + newId + " thead th", (hs) => hs.map((h) => h.textContent).join())) === "Показатель,Цель,Факт,Результат,Доля бонуса,Оценка"
-      && (await mgrRows(page, newId))[0] === "Zz store goal Чистые розничные продажи к плану магазина, за весь месяц | от 75%: выплата 50% от 95%: выплата 100% | 105% от плана 210 000 000 из 200 000 000 сум | Достигнуто 95%: выплата 100% | EUR 420 70% бонуса | EUR 420"
-      && JSON.stringify(await mgrSums(page, newId)) === JSON.stringify(["Сумма по строкам: EUR 420", "Засчитан весь месяц.", "Оценка на сегодня: EUR 420", "Если всё выполнено: EUR 600", "Выплачено: —", "Разница: —"]), JSON.stringify([await mgrRows(page, newId), await mgrSums(page, newId)]));
+      && (await mgrRows(page, newId))[0] === "Zz store goal Чистые розничные продажи к плану магазина, за весь месяц | от 75%: выплата 50% от 95%: выплата 100% | 105,0% от плана 210 000 000 из 200 000 000 сум | Достигнуто 95%: выплата 100% | EUR 420 70% бонуса | EUR 420"
+      && JSON.stringify(await mgrSums(page, newId)) === JSON.stringify(["Сумма по строкам: EUR 420", "Оценка на сегодня: EUR 420", "Если всё выполнено: EUR 600", "Выплачено: —", "Разница: —"]) && (await mgrCounted(page, newId)) === "Засчитан весь месяц.", JSON.stringify([await mgrRows(page, newId), await mgrSums(page, newId)]));
     check("russian: a line's Russian name is shown, and the rule's own name is translated", (await mgrRows(page, 32))[0].startsWith("Зз план Чистые розничные продажи") && (await mgrRows(page, 32))[1].startsWith("Доля скидки Розничная скидка за месяц") && (await myText(page, "#mgr-add")) === "Добавить карточку");
     await page.click("#mgr-edit-" + newId); await page.waitForSelector("#mgr-form");
-    check("russian: the form", (await myText(page, "#mgr-title")) === "Карточка: Zz Manager Dee · Октябрь 2031" && (await myText(page, "label[for=mgr-f-start] .lbl")) === "Первый засчитанный день" && (await myText(page, "#mgr-save")) === "Сохранить карточку"
+    check("russian: the form", (await myText(page, "#mgr-title")) === "Карточка: Zz Manager Dee · октябрь 2031" && (await myText(page, "label[for=mgr-f-start] .lbl")) === "Первый засчитанный день" && (await myText(page, "#mgr-save")) === "Сохранить карточку"
       && (await page.$$eval("#mgr-l0-kind option", (os) => os.map((o) => o.textContent).join())) === "Выполнение плана магазина,Доля скидки,Возвращённые клиенты,Новые покупатели,KPI вручную"
       && (await myText(page, "label[for=mgr-f-bonus] .lbl")) === "Бонус" && (await myText(page, "label[for=mgr-l0-weight] .lbl")) === "Вес, % бонуса" && (await myText(page, "#mgr-l0-step-add")) === "Добавить ступень"
       && (await myText(page, "#mgr-wsum")) === "Веса в сумме дают 100%." && (await myText(page, "#mgr-copy")) === "Скопировать прошлый месяц");
@@ -343,6 +346,185 @@ module.exports = async (run, browser) => {
       const okForm = (await noHScroll(page)) && (await mgrTargets(page));
       check("managers at " + w + " px: nothing scrolls sideways and every control is a 44 px target; cards and form, English and Russian", okCards && okCardsRu && okFormRu && okForm && errors.length === 0, [okCards, okCardsRu, okFormRu, okForm, errors.join(" | ")].join());
       if (SHOTS && w === 1280) await page.screenshot({ path: path.join(SHOTS, "managers-form-1280.png"), fullPage: true });
+      await ctx.close();
+    }
+  });
+
+  // ---- what was wrong on this tab until wave 6 (study perf_behaviour.md) and what the new look adds
+  const W = { width: 1280, height: 800 };
+  const openAt = (opts) => setup(browser, W, Object.assign({ pass: "boss", hash: "#/managers", now: MGR_NOW, wait: mgrLoaded }, opts));
+  const addFor = async (page, person) => { await page.selectOption("#mgr-add-person", person); await page.click("#mgr-add"); await page.waitForSelector("#mgr-form"); };
+  const toastIs = (page, re) => page.waitForFunction((s) => new RegExp(s).test(document.querySelector("#toast").textContent) && document.querySelector("#toast").classList.contains("show"), re);
+  const undoBar = async (page) => { await page.waitForSelector(".kit-undo"); await page.waitForTimeout(180); return page.$eval(".kit-undo-text", (n) => n.textContent); };
+  const undo = async (page) => { await page.click(".kit-undo-btn"); await page.waitForFunction(() => /Undone|Отменено/.test((document.querySelector(".kit-undo-text") || {}).textContent)); };
+
+  // P19: an answer that was lost, or somebody who was quicker, is no dead end
+  await run("managers: an answer that was lost", async () => {
+    let { ctx, page, errors, net } = await openAt();
+    await addFor(page, EFF);
+    await page.click("#mgr-line-add"); await page.fill("#mgr-f-bonus", "700"); net.save_manager_card = ["lost"];
+    await page.click("#mgr-save"); await confirmOk(page); await page.waitForFunction(() => !document.querySelector("#mgr-err").hidden);
+    check("a new card whose answer was lost: the reason, and the typing stays", /No connection/.test(await myText(page, "#mgr-err")) && (await page.inputValue("#mgr-f-bonus")) === "700" && mock.mgrCards.some((c) => c.person_id === EFF));
+    await page.click("#mgr-save"); await confirmOk(page);
+    await page.waitForSelector("#mgr-form", { state: "detached" });
+    const eff = mock.mgrCards.find((c) => c.person_id === EFF).card_id;
+    check("Save again: the month is read again, the card is there as typed, and that is said", !!(await page.$("#mgr-card-" + eff)) && (await page.$eval("#toast", (n) => n.textContent)) === "Saved." && (await page.evaluate(() => document.activeElement.id)) === "mgr-edit-" + eff
+      && mock.mgrCards.filter((c) => c.person_id === EFF).length === 1 && !(await page.$("#toast-stay")));
+    // somebody else has added a card for the person meanwhile, another one: the typing stays and stands on that card
+    mock.mgrCards.splice(mock.mgrCards.findIndex((c) => c.person_id === EFF), 1);
+    await page.click("#mgr-month-prev"); await mgrLoaded(page); await page.click("#mgr-month-next"); await mgrLoaded(page);
+    await addFor(page, EFF); await page.fill("#mgr-f-note", "Zz mine");
+    mock.mgrCards.push({ card_id: 77, person_id: EFF, month: "2031-10", currency: "USD", bonus: 900, start_date: null, end_date: null, stores: [1], note: "Zz theirs", paid: null, lines: [] });
+    await page.click("#mgr-save"); await confirmOk(page); await page.waitForFunction(() => /What you typed/.test(document.querySelector("#mgr-err").textContent));
+    check("another card is there meanwhile: said, the typing stays, and the form is that card's now", (await myText(page, "#mgr-err")) === "This person already has a card for this month. What you typed is still here. Save lists what it changes on that card, Cancel leaves the card as it is."
+      && (await page.inputValue("#mgr-f-note")) === "Zz mine" && /^Edit card: Zz Manager Eff/.test(await myText(page, "#mgr-title")), await myText(page, "#mgr-err"));
+    await page.click("#mgr-save");
+    const q = await confirmInfo(page);
+    check("Save then lists what the typing changes on it", q.title === "Save the card of Zz Manager Eff?" && JSON.stringify(q.rows) === JSON.stringify(["Bonus: USD 900 → —", "Note: Zz theirs → Zz mine"]), JSON.stringify(q));
+    await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" });
+    check("and is saved on that card", callsOf("save_manager_card").pop().card.card_id === 77 && (await myText(page, "#mgr-card-77 .mgr-note")) === "Note: Zz mine");
+    // deleted meanwhile
+    await page.click("#mgr-edit-77"); await page.fill("#mgr-f-note", "Zz again");
+    mock.mgrCards.splice(mock.mgrCards.findIndex((c) => c.card_id === 77), 1);
+    await page.click("#mgr-save"); await confirmOk(page); await page.waitForFunction(() => /What you typed/.test(document.querySelector("#mgr-err").textContent));
+    check("a card deleted meanwhile: said, and Save adds it as a new one", (await myText(page, "#mgr-err")) === "This card has been deleted meanwhile. What you typed is still here. Save adds it as a new card." && /^New card: Zz Manager Eff/.test(await myText(page, "#mgr-title")), await myText(page, "#mgr-err"));
+    await page.click("#mgr-save"); await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" });
+    check("and is added", !("card_id" in callsOf("save_manager_card").pop().card) && mock.mgrCards.some((c) => c.person_id === EFF && c.note === "Zz again"));
+    // the month cannot be read again: the service's sentence, the typing, and Save can be pressed again
+    await page.click("#mgr-edit-31"); await page.fill("#mgr-f-note", "Zz third"); mock.mgrCards.find((c) => c.card_id === 31).card_id = 33; net.managers = ["abort"];
+    await page.click("#mgr-save"); await confirmOk(page); await page.waitForFunction(() => !document.querySelector("#mgr-err").hidden && !document.querySelector("#mgr-save").disabled);
+    check("the month cannot be read again: the sentence and the typing are there, Save is on", /^This card has changed/.test(await myText(page, "#mgr-err")) && (await page.inputValue("#mgr-f-note")) === "Zz third", await myText(page, "#mgr-err"));
+    await page.click("#mgr-cancel"); await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" });
+    check("answers lost: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    // the same for Delete
+    ({ ctx, page, errors, net } = await openAt());
+    net.delete_manager_card = ["lost"];
+    await page.click("#mgr-delete-32"); await confirmOk(page); await page.waitForSelector("#mgr-card-32", { state: "detached" });
+    check("a delete whose answer was lost: the month is read again, the card is gone, no refusal is said", (await page.$eval("#toast", (n) => n.textContent)) === "Card deleted." && !(await page.$("#toast-stay")));
+    net.delete_manager_card = ["abort"];
+    await page.click("#mgr-delete-31"); await confirmOk(page); await page.waitForSelector("#toast-stay p");
+    check("a delete that did not reach the service: the card stays and that is said", !!(await page.$("#mgr-card-31")) && (await page.$eval("#toast-stay p", (n) => n.textContent)) === "The card of Zz Manager Dee is not deleted. No connection. Check the Wi-Fi and try again.");
+    await page.click("#toast-stay button");
+    mock.mgrCards.splice(mock.mgrCards.findIndex((c) => c.card_id === 31), 1);
+    await page.click("#mgr-delete-31"); await confirmOk(page); await page.waitForSelector("#mgr-card-31", { state: "detached" });
+    check("a card somebody else has deleted goes, and that is said", (await page.$eval("#toast", (n) => n.textContent)) === "This card was already deleted." && !(await page.$("#toast-stay")) && !!(await page.$("#mgr-empty")));
+    await ctx.close();
+    ({ ctx, page, errors, net } = await openAt());
+    net.delete_manager_card = ["lost"]; net.managers = ["abort"];
+    await page.click("#mgr-delete-32"); await confirmOk(page); await page.waitForSelector("#toast-stay p");
+    check("neither answer comes: it is said that it is not certain, and the month can be read again", (await page.$eval("#toast-stay p", (n) => n.textContent)) === "No answer came. It is not certain that the card of Boss Zz is deleted." && !!(await page.$("#mgr-retry")));
+    check("delete, answers lost: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // P11: what a button takes away can be brought back
+  await run("managers: undo in the form", async () => {
+    const { ctx, page, errors } = await openAt();
+    const vals = () => page.$$eval("#mgr-form input, #mgr-form select", (ns) => ns.map((n) => n.id.replace("mgr-", "") + "=" + n.value).join(" "));
+    await page.click("#mgr-edit-31"); await page.waitForSelector("#mgr-form");
+    await page.fill("#mgr-f-paid", "265"); await page.fill("#mgr-l3-actual", "4"); await page.fill("#mgr-f-end", "2031-10-30");
+    const typed = await vals();
+    await page.click("#mgr-copy"); await page.waitForFunction(() => !document.querySelector("#mgr-said").hidden);
+    check("Copy last month over a filled card offers Undo", (await undoBar(page)) === "Copied from September 2031." && (await vals()) !== typed && (await page.inputValue("#mgr-f-paid")) === "");
+    await undo(page);
+    check("Undo puts back every box as it was typed", (await vals()) === typed && (await page.$eval("#mgr-said", (n) => n.hidden)), await vals());
+    await page.click("#mgr-l1-remove");
+    check("Remove line offers Undo", (await undoBar(page)) === "Line 2 is removed: Discount ratio." && (await page.$$eval("#mgr-form .mgr-line", (ls) => ls.length)) === 3 && (await myText(page, "#mgr-wsum")) === "Weights add up to 75%.");
+    await page.fill("#mgr-f-note", "Zz since");
+    await undo(page);
+    check("Undo puts the line back in its place with its figures; what was typed since stays", (await page.inputValue("#mgr-l1-kind")) === "discount" && (await page.inputValue("#mgr-l1-max")) === "6.5" && (await page.inputValue("#mgr-l1-weight")) === "25" && (await myText(page, "#mgr-wsum")) === "Weights add up to 100%." && (await page.inputValue("#mgr-f-note")) === "Zz since");
+    // the chance ends with the form
+    await page.click("#mgr-l1-remove"); await undoBar(page);
+    await page.click("#mgr-cancel"); await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" });
+    check("the form is closed: the bar goes with it", !(await page.$(".kit-undo")));
+    // equal weights nobody typed are spread again; nothing to lose: no bar
+    await addFor(page, EFF);
+    await page.click("#mgr-copy"); await page.waitForFunction(() => !document.querySelector("#mgr-err").hidden);
+    await page.click("#mgr-line-add"); await page.click("#mgr-line-add"); await page.click("#mgr-l0-remove"); await undoBar(page);
+    const one = await page.inputValue("#mgr-l0-weight"); await undo(page);
+    check("weights nobody typed are spread again after Undo", one === "100" && (await page.$$eval("#mgr-form [id$=-weight]", (ns) => ns.map((n) => n.value).join())) === "50,50");
+    await page.click("#mgr-cancel"); await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" });
+    await page.click("#mgr-delete-31"); await confirmOk(page); await page.waitForSelector("#mgr-card-31", { state: "detached" });
+    await addFor(page, DEE); await page.waitForTimeout(100);
+    await page.evaluate(() => kitUndoClear());
+    await page.click("#mgr-copy"); await page.waitForFunction(() => !document.querySelector("#mgr-said").hidden); await page.waitForTimeout(200);
+    check("Copy last month on an empty form takes nothing away: no Undo", !(await page.$(".kit-undo")) && (await page.inputValue("#mgr-f-bonus")) === "600");
+    check("undo: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("managers: what the cards say", async () => {
+    // P28: Paid typed on a card without lines is shown. P10: a percentage of the target is cut to one decimal, never rounded up
+    const near = (d) => { d.cards.forEach((c) => c.lines.forEach((l) => { if (l.kind === "store_target" && l.target) { l.actual = 199999000; l.attainment = .9999; l.result = "step"; l.step = { n: 1, from_pct: 80, pays_pct: 50 }; } })); return d; };
+    let { ctx, page, errors } = await openAt({ patch: { managers: near, save_manager_card: near } });
+    check("1 000 so'm short of the plan is not 100% of it", /\| 99\.9% of plan 199 999 000 of 200 000 000 so'm \|/.test((await mgrRows(page, 31))[0]), (await mgrRows(page, 31))[0]);
+    await page.click("#mgr-edit-32"); await page.fill("#mgr-f-paid", "250"); await page.click("#mgr-save"); await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" });
+    check("a card without lines shows what was paid", (await myText(page, "#mgr-card-32 .mgr-paid")) === "Paid: USD 250", await myText(page, "#mgr-card-32"));
+    // P30: Escape closes the form from wherever the focus is; with the menu open it closes the menu only
+    await page.click("#mgr-edit-31"); await page.waitForSelector("#mgr-form"); await page.evaluate(() => document.activeElement.blur());
+    await openMenu(page); await page.keyboard.press("Escape"); await page.waitForSelector("#kit-menu", { state: "detached" });
+    check("Escape with the menu open closes the menu, not the form", !!(await page.$("#mgr-form")));
+    await page.evaluate(() => document.activeElement.blur()); await page.keyboard.press("Escape");
+    check("Escape with the focus outside the form closes it", !!(await page.$("#mgr-card-31")) && !(await page.$("#mgr-form")));
+    await page.click("#mgr-edit-31"); await page.waitForSelector("#mgr-form"); await page.fill("#mgr-f-note", "Zz typed"); await page.evaluate(() => document.activeElement.blur()); await page.keyboard.press("Escape");
+    check("and asks first when something is typed", (await confirmInfo(page)).title === "Leave without saving?"); await confirmCancel(page);
+    check("Stay keeps it", (await page.inputValue("#mgr-f-note")) === "Zz typed");
+    // sums in the form are grouped once they are left; the same sum typed another way is no change
+    await page.fill("#mgr-f-note", ""); await page.fill("#mgr-f-bonus", "1000"); await page.focus("#mgr-f-note");
+    check("a sum is grouped when its box is left", (await page.inputValue("#mgr-f-bonus")) === "1 000" && (await page.evaluate(() => mgrDirty())) === false, await page.inputValue("#mgr-f-bonus"));
+    await page.fill("#mgr-f-bonus", "12500000"); await page.focus("#mgr-f-note");
+    check("a long one too", (await page.inputValue("#mgr-f-bonus")) === "12 500 000" && (await page.evaluate(() => mgrDirty())) === true);
+    await page.click("#mgr-cancel"); await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" });
+    // the look: the estimate is the bold line of the sums box; cards with lines first, the others beside Add a card
+    const look = await page.evaluate(() => { const w = (s) => getComputedStyle(document.querySelector(s)).fontWeight, r = (s) => document.querySelector(s).getBoundingClientRect(), a = r("#mgr-card-31"), b = r("#mgr-card-32"), c = r("#mgr-add-form").top;
+      return { bold: w("#mgr-card-31 .sums .main dd") + w("#mgr-card-31 .sums .main dt"), others: [...document.querySelectorAll("#mgr-card-31 .sums > div:not(.main) dd")].map((n) => getComputedStyle(n).fontWeight).join(), order: a.top < b.top && c > b.top && c < b.bottom && r("#mgr-add-form").left > b.right,
+        boxes: [...document.querySelectorAll("#screen-managers :is(table, dl, form)")].every((n) => n.closest(".frame")), bonus: document.querySelector("#mgr-card-31 .phead .aside").textContent }; });
+    check("the estimate stands in bold in the sums box, the other sums do not", look.bold === "700700" && /^(400,)+400$/.test(look.others), JSON.stringify(look));
+    check("the card with lines first, the one without beside Add a card; everything in a frame, the bonus in the head", look.order && look.boxes && /^Bonus USD 1[\s ]000$/.test(look.bonus), JSON.stringify(look));
+    check("what the cards say: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    // a month that has not begun: nothing is "not met" in it, and no estimate of zero
+    const next = (d) => (d.month === "2031-11-01" ? Object.assign(d, { cards: [Object.assign(JSON.parse(JSON.stringify(october)), { month: "2031-11-01", paid: null, difference: null })] }) : d);
+    let october = null;
+    ({ ctx, page, errors } = await openAt({ patch: { managers: (d) => { if (d.month === "2031-10-01") { october = d.cards.find((c) => c.card_id === 31); return d; } const x = next(d); x.cards[0].lines.forEach((l) => { l.payout = 0; if (l.kind !== "manual") { l.result = l.kind === "discount" ? "no_data" : "not"; l.actual = l.kind === "discount" ? null : 0; l.attainment = 0; l.step = null; } }); x.cards[0].subtotal = x.cards[0].total = 0; return x; } } }));
+    await page.click("#mgr-month-next"); await mgrLoaded(page);
+    const rows = await mgrRows(page, 31), sums = await mgrSums(page, 31);
+    check("a month that has not begun says so", (await myText(page, "#mgr-running")) === "This month has not begun yet.", await myText(page, "#mgr-running"));
+    check("and no line in it is judged", rows.slice(0, 3).every((r) => /\| — \| Not begun yet \|/.test(r) && / \| —$/.test(r)) && sums.includes("Subtotal: —") && sums.includes("Estimate so far: —") && sums.includes("If every line is met: USD 645"), JSON.stringify([rows, sums]));
+    // Russian: the month in small letters inside a title, one full stop after a name
+    await chooseLang(page, "ru"); await mgrLoaded(page);
+    check("Russian: the month in small letters after the title's name", (await myText(page, "#mgr-title")) === "Руководители · ноябрь 2031" && (await myText(page, "#mgr-running")) === "Месяц ещё не начался.", await myText(page, "#mgr-title"));
+    await ctx.close();
+    const named = (d) => { d.cards.forEach((c) => { c.name = "Zz Dee K."; }); d.people.forEach((p) => { p.name += " K."; }); return d; };
+    let net;
+    ({ ctx, page, errors, net } = await openAt({ patch: { managers: named } }));
+    await chooseLang(page, "ru"); await mgrLoaded(page);
+    net.delete_manager_card = ["500"];
+    await page.click("#mgr-delete-31");
+    check("Russian: the question names the month in small letters", (await confirmInfo(page)).title === "Удалить карточку: Zz Dee K., октябрь 2031?", (await confirmInfo(page)).title);
+    await confirmOk(page); await page.waitForSelector("#toast-stay p");
+    check("Russian: a name with a full stop at its end: one stop, not two", (await page.$eval("#toast-stay p", (n) => n.textContent)) === "Карточка не удалена: Zz Dee K. Ошибка на сервере.", await page.$eval("#toast-stay p", (n) => n.textContent));
+    await addFor(page, EFF); await page.click("#mgr-copy"); await page.waitForFunction(() => !document.querySelector("#mgr-err").hidden);
+    check("Russian: the same in the form", (await myText(page, "#mgr-err")) === "В прошлом месяце карточки не было: Zz Manager Eff K.", await myText(page, "#mgr-err"));
+    await ctx.close();
+  });
+
+  // where the lines are a table and where they are blocks: the frame's inner width decides, 900 px
+  await run("managers: the lines, table and blocks", async () => {
+    const sums = (d) => { d.cards.forEach((c) => { c.lines.forEach((l) => { if (l.kind === "store_target") { l.actual = 12345678900; l.target = 98765432100; l.attainment = .125; } l.share = 123456789; l.payout = 123456789; }); c.bonus = 12345678900; c.subtotal = c.total = c.max_total = 12345678900; c.paid = 11111111111; c.difference = -1234567789; }); return d; };
+    const seen = [];
+    for (const [w, table] of [[360, false], [768, false], [990, false], [991, true], [1280, true]]) for (const lang of ["en", "ru"]) {
+      const { ctx, page } = await setup(browser, { width: w, height: 800 }, { pass: "boss", hash: "#/managers", now: MGR_NOW, wait: mgrLoaded, patch: { managers: sums } });
+      if (lang === "ru") { await page.evaluate(() => setLang("ru")); await mgrLoaded(page); }
+      const g = await page.evaluate(() => { const c = document.querySelector("#mgr-card-31"), f = c.getBoundingClientRect(), cs = getComputedStyle(c), out = [];
+        const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+        for (let n = w.nextNode(); n; n = w.nextNode()) for (const m of n.textContent.matchAll(/\d[\d ]*\d/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); if (new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1) out.push(m[0]); }
+        return { inner: f.width - parseFloat(cs.paddingLeft) * 2 - 2, table: getComputedStyle(c.querySelector("thead")).display !== "none", broken: out, out: [...c.querySelectorAll("*")].filter((n) => n.getBoundingClientRect().right > f.right - 1).length, side: document.documentElement.scrollWidth <= innerWidth }; });
+      seen.push([w, lang, g.inner, g.table].join());
+      check("managers at " + w + " px, " + lang + ", sums of eleven digits: " + (table ? "a table" : "blocks") + ", nothing cut, broken or outside its frame", g.table === table && !g.broken.length && !g.out && g.side, JSON.stringify(g));
       await ctx.close();
     }
   });

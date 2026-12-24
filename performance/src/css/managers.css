@@ -1,65 +1,59 @@
-/* managers: one scorecard per manager; the card's lines as a small table, then the sums; the form to edit a card */
-#screen-managers > :is(.mgr-cards, .mgr-add, .mgr-form, form) { max-width: 960px; }
-.mgr-card { margin: 0 0 32px; padding-bottom: 8px; border-bottom: 1px solid var(--mist); }
-.mgr-card .sec-title { margin-top: 24px; overflow-wrap: anywhere; }
-.tbl.mgr-lines th, .tbl.mgr-lines td { vertical-align: top; white-space: normal; }
-.tbl.mgr-lines tbody th { min-width: 180px; }
-.mgr-name { display: block; font-weight: 700; color: var(--navy); overflow-wrap: anywhere; }
-.mgr-sub { display: block; }
-.mgr-cell { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-.mgr-bandline { display: block; }
-.mgr-sum { max-width: 420px; margin: 12px 0 12px auto; }
-.mgr-sumrow { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--mist); color: var(--ink); }
-.mgr-sumrow .lbl { margin: 0; }
-.mgr-sumrow.mgr-total { border-top: 2px solid var(--navy); border-bottom: 0; font-weight: 700; color: var(--navy); }
-.mgr-sumrow.mgr-total .num { font: 400 22px/1.2 var(--serif); }
-.mgr-counted { margin: 0; padding: 8px 0; color: var(--slate); font: 13px/1.45 var(--sans); text-align: right; }
-.mgr-counted.part { color: var(--navy); font-weight: 700; }
-.mgr-note { margin: 8px 0; overflow-wrap: anywhere; }
-.mgr-none { margin: 8px 0 12px; }
-.mgr-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 8px 0 24px; }
-.mgr-add .field { flex: 0 1 320px; }
-.mgr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; align-items: start; margin: 0 0 12px; }
+/* managers: one card per manager in a frame: its lines as a table (blocks where it does not fit, ui/fold.js), then the sums;
+   the form to edit a card: a frame for the card, one for each line, one for the total, the reasons and Save */
+.mgr-cards { display: grid; gap: 24px; }
+.mgr-small { display: grid; gap: 24px; }
+.mgr-card .phead .h2 { min-width: 0; overflow-wrap: anywhere; }
+.mgr-none { margin: 0 0 12px; }
+.mgr-note { overflow-wrap: anywhere; }
+.mgr-card .in-actions { margin: 16px 0 0; }
+/* the lines */
+.tbl.mgr-lines :is(th, td) { white-space: normal; }
+.mgr-name, .mgr-sub { display: block; }
+.mgr-name { overflow-wrap: anywhere; }
+.mgr-cell { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }
+.mgr-cell :is(.mgr-bandline, .mgr-money, .mgr-money + .small) { white-space: nowrap; }
+@container kit-frame (min-width: 1000px) { .tbl.mgr-lines tbody th { width: 32%; } }
+.mgr-lines .tag { max-width: 100%; white-space: normal; line-height: 1.3; text-align: left; }
+/* under them: what is counted and the buttons, the sums at the right */
+.mgr-foot { display: grid; gap: 16px; }
+.mgr-foot-l > :first-child { margin-top: 12px; }
+@container kit-frame (min-width: 700px) { .mgr-foot { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 24px; } }
+.mgr-sum dt { min-width: 0; }
+.mgr-sum dd { flex: 0 0 auto; }
+/* "Add a card" */
+.mgr-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.mgr-add .field { flex: 1 1 220px; max-width: 360px; }
+.mgr-add .note { flex: 1 0 100%; margin: 0; }
+/* the form. A name of two lines beside a name of one: the boxes still stand in one line (a row each for names, boxes, hints; .bare: no hint in that row) */
+.mgr-form { display: grid; gap: 24px; min-width: 0; }
+.mgr-form > * { min-width: 0; }
+.mgr-lines-head { margin-bottom: -8px; }
+.mgr-lines-head .h2, .mgr-lines-head .note { margin: 0; }
+.mgr-lineset { display: grid; gap: 24px; }
+.mgr-line { display: flex; flex-direction: column; }
+.mgr-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.mgr-grid + .mgr-grid, .mgr-how, .mgr-stores { margin-top: 16px; }
+@container kit-frame (min-width: 400px) {
+  .mgr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @supports (grid-template-rows: subgrid) { .mgr-grid > .field { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 4px; } .mgr-grid > .field.bare { grid-row: span 2; } .mgr-grid > .field .lbl { align-self: end; } }
+}
+@container kit-frame (min-width: 760px) { .mgr-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .mgr-grid .mgr-wide { grid-column: 1 / -1; }
-.mgr-hint { display: block; }
 .mgr-num { text-align: right; font-variant-numeric: tabular-nums; }
-.mgr-line { margin: 0 0 16px; padding: 4px 16px 16px; border: 1px solid var(--mist); min-width: 0; }
-.mgr-line legend { margin: 0; padding: 0 8px; }
-.mgr-how { margin: 0 0 8px; }
-.mgr-band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px 16px; align-items: end; margin: 0 0 12px; max-width: 640px; }
-.mgr-line-remove { display: flex; margin-top: 12px; }
-.tbl.mgr-lines td.num { white-space: nowrap; }
-.mgr-stores { margin: 0 0 12px; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.mgr-how { margin-bottom: 0; }
+.mgr-band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; align-items: end; margin-top: 12px; }
+.mgr-band-remove { justify-self: start; }
+@container kit-frame (min-width: 400px) { .mgr-band { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; } }
+.mgr-band-add { align-self: flex-start; margin-top: 12px; }
+.mgr-line-end { display: flex; justify-content: flex-end; margin-top: auto; padding-top: 16px; }
+.mgr-stores { margin-bottom: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .mgr-stores legend { padding: 0; }
 .mgr-tick { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); cursor: pointer; }
 .mgr-tick input { width: 22px; height: 22px; min-height: 0; padding: 0; accent-color: var(--navy); }
-.mgr-save-row { margin-top: 16px; align-items: center; }
+.mgr-end .in-sum { margin-top: 0; }
+.mgr-end > .in-actions:last-child { margin-bottom: 0; }
 #mgr-save-why { color: var(--ink); font-weight: 700; }
-.mgr-bonus { margin: 0 0 12px; }
-.mgr-lines .tag { white-space: normal; line-height: 1.3; padding: 4px 8px; text-align: left; }
-@media (max-width: 900px) {
-  .mgr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .mgr-gap { display: none; }
-  .tbl.mgr-lines th, .tbl.mgr-lines td { padding-left: 6px; padding-right: 6px; }
-  .tbl.mgr-lines tbody th { min-width: 120px; }
-}
-@media (max-width: 700px) {
-  /* a phone: each line of a card as a block, every figure beside its name; the form's boxes one under another */
-  .tbl.mgr-lines, .tbl.mgr-lines tbody, .tbl.mgr-lines tr { display: block; }
-  .tbl.mgr-lines thead { display: none; }
-  .tbl.mgr-lines tbody tr { height: auto; padding: 10px 0; border-bottom: 1px solid var(--mist); }
-  .tbl.mgr-lines tbody th { display: block; border: 0; padding: 4px 6px; min-width: 0; }
-  .tbl.mgr-lines td { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; border: 0; padding: 4px 6px; text-align: right; }
-  .tbl.mgr-lines td::before { content: attr(data-label); color: var(--slate); font-weight: 400; text-align: left; flex: 0 0 auto; }
-  .tbl.mgr-lines td .num, .mgr-bandline { white-space: normal; }
-  .mgr-sum { max-width: none; margin-left: 0; }
-  .mgr-counted { text-align: left; }
-  .mgr-grid { grid-template-columns: minmax(0, 1fr); }
-  .mgr-band { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .mgr-band .btn { grid-column: 1 / -1; }
-  .mgr-line { padding: 4px 12px 12px; }
-  .mgr-add .field, .mgr-add .btn, .mgr-save-row .btn { flex: 1 1 100%; }
-}
-@media (max-width: 599px) {
-  .table-wrap .tbl.mgr-lines th:first-child { position: static; min-width: 0; max-width: none; background: none; }
-}
+@media (min-width: 1024px) { .mgr-small { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mgr-small > :only-child { grid-column: 1 / -1; } }
+@media (min-width: 1100px) { .mgr-lineset { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mgr-lineset > :only-child { grid-column: 1 / -1; } }
+@media (max-width: 899px) { .mgr-cards, .mgr-small, .mgr-form, .mgr-lineset { gap: 16px; } }
+@media (max-width: 599px) { .mgr-add .field, .mgr-add .btn, .mgr-save-row .btn { flex: 1 1 100%; max-width: none; } }
