@@ -60,9 +60,12 @@ const chartOf = new WeakMap();     // the plot on the page → its chart
 let chartsNew = [];                // made in this drawing of the page, not drawn yet (redraw.js calls chartsDraw)
 const chartWatch = new ResizeObserver((list) => list.forEach(({ target }) => {
   if (!target.isConnected) { chartWatch.unobserve(target); return; }        // the page was drawn again without it
-  const c = chartOf.get(target); if (c.wide !== target.clientWidth) c.draw();
+  const c = chartOf.get(target); if (c.wide !== target.clientWidth) requestAnimationFrame(() => { if (target.isConnected) c.draw(); });
 }));
 function chartsDraw() { const list = chartsNew; chartsNew = []; list.forEach((c) => { c.draw(); chartWatch.observe(c.plot); }); }
+// On paper a chart is drawn for the width of a sheet, so its text keeps its size; afterwards as it was.
+let chartPaper = false;
+["beforeprint", "afterprint"].forEach((ev) => window.addEventListener(ev, () => { chartPaper = ev === "beforeprint"; document.querySelectorAll(".chart-plot").forEach((n) => { const c = chartOf.get(n); if (c) c.draw(); }); }));
 const keyMark = (cls) => el("span", { class: "key " + cls, "aria-hidden": "true" });
 const legend = (items) => el("p", { class: "legend" }, items.filter(Boolean).map(([cls, words]) => el("span", {}, keyMark(cls), words)));
 /* What every kind is made of. o: { id, title, sub, legend, height, marks (how many can be picked), at (the one to begin with), lying,
@@ -78,7 +81,7 @@ function chartFrame(o) {
     c.wide = w;
     if (o.height) plot.style.height = o.height() + "px";
     plot.textContent = "";
-    c.place = o.draw(plot, w);
+    c.place = o.draw(plot, chartPaper ? Math.min(w, 680) : w);
     plot.append(tipBox);
     plot.setAttribute("aria-valuemax", String(o.marks()));
     const said = o.note && o.note();

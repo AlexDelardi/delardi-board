@@ -58,5 +58,5 @@
   .tbl.in-preview thead th, .tbl.in-rules thead th { font-size: 11px; letter-spacing: .04em; }
   /* tables that are drawn as blocks, or have two or three short columns, need no pinned first column */
   .table-wrap .tbl.in-cards th:first-child, .table-wrap .tbl.in-cards td:first-child, .table-wrap .tbl.in-preview th:first-child, .table-wrap .tbl.in-rules td:first-child, .table-wrap .tbl.in-rules th:first-child { position: static; min-width: 0; max-width: none; background: none; }
-  .table-wrap .tbl.in-preview thead th:first-child, .table-wrap .tbl.in-rules thead th:first-child { background: var(--card); }
+  .table-wrap .tbl.in-preview thead th:first-child, .table-wrap .tbl.in-rules thead th:first-child { background: var(--mist); }
 }

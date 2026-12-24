@@ -138,7 +138,7 @@ module.exports = async (run, browser) => {
     await closeMenu(page);
     await page.click("#tab-my"); await myLoaded(page);
     check("editor: opening the tab asks for the figures (refresh on open)", callsOf("my").length === 1 && (await tabsOf(page)) === "Month,Year,Brands,Incentive,Inputs,Managers,My performance*");
-    check("editor: no month picker of the other screens and no currency switch on this tab", !(await page.$("#month-select")) && !(await page.isVisible(".kit-cur").catch(() => false)));
+    check("editor: no month picker of the other screens and no currency switch on this tab", !(await page.$("#month-select")) && !(await page.$("[data-cur]")));
     check("editor who is not a salesperson: the plain line, the View as list and a hint", (await myText(page, "#my-none")) === "No target is set for you this month." && (await myText(page, "#my-hint")) === "Choose a person under View as to see their tab."
       && (await page.$$eval("#my-as option", (os) => os.map((o) => o.textContent).join())) === "Myself,Zz Ann,Zz Bee,Zz Cee" && !(await page.$("#my-preview")));
     await page.selectOption("#my-as", mock.PEOPLE[0].person_id);

@@ -84,7 +84,9 @@ module.exports = async (run, browser) => {
     check("values: it stays open when the page is drawn again", await page.$eval("#yr-chart-cum-values", (d) => d.open));
     await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
     const open = await page.$$eval(".chart details.fold", (ds) => ds.every((d) => d.open));
+    const paper = await page.$eval("#yr-chart-net svg", (n) => Math.round(n.getBoundingClientRect().width));
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    check("paper: a chart is drawn for the width of a sheet, afterwards as before", paper === 680 && (await page.$eval("#yr-chart-net svg", (n) => n.getBoundingClientRect().width === n.parentElement.clientWidth)), String(paper));
     check("values: on paper they are all open, afterwards as before", open && (await page.$$eval(".chart details.fold", (ds) => ds.map((d) => d.open).join())) === "true,false,false");
     check("control: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();

@@ -31,8 +31,8 @@ const sizeClass = (w) => SIZE_CLASSES.reduce((c, [k, from]) => (w >= from ? k : 
 
 // ---- exceptions: what a tool's bar still holds beyond section 5, exactly, until its own step takes it out ----
 // holds: the controls of that part by name (English or Russian), in order. Anything else in the bar still fails.
+// Empty but for Home since Performance keeps its currency in the menu (slice 6.5b).
 const EXCEPTIONS = [
-  { tool: 'performance', part: 'switches', ends: 'V4b', from: 600, states: ['month', 'year', 'brands', 'incentive', 'menu'], why: 'UZS | USD', holds: ['^UZS$', '^USD$'] },
   { tool: 'home', part: 'rule', ends: 'V5', from: 600, why: 'the rule before the title (section 5: Home shows the wordmark only)' },
   { tool: 'home', part: 'title', ends: 'V5', from: 0, why: 'the title "Tools" (section 5: Home shows the wordmark only)' }
 ];
@@ -116,15 +116,17 @@ function toolList(tool, st, lang) {
   return REGISTRY.filter(r => r.id === tool || !no.includes(r.id) || r.no_right !== 'hide')
     .map(r => ({ name: r.short[lang], href: r.id === tool || no.includes(r.id) ? null : (home ? '' : '../') + r.id + '/', state: r.id === tool ? 'here' : no.includes(r.id) ? 'greyed' : 'link' }));
 }
+// Performance shows sums in so'm or dollars on these screens (and in the menu opened over Month): the switch is in the menu, at every
+// width. Its other screens, and the other tools, have none.
+const MONEY = ['month', 'year', 'brands', 'incentive', 'menu'];
 const BAR_ORDER = ['brand', 'rule', 'title', 'switches', 'person', 'lock', 'burger'];
 function expFor(tool, st, lang, w, ctx) {
   const t = T.TOOLS[tool], on = isOn(tool, ctx), staff = st.kind !== 'client' && st.kind !== 'signedout';
   const extra = staff ? exceptionsFor(tool, st, w, ctx) : [];
   const base = !staff ? st.kind : V4.barList(t.home ? 'home' : 'staff', w);
-  // Performance's own screens that show money hold the switch; the others have none (today, and in the menu from V4b)
-  const money = tool === 'performance' && EXCEPTIONS.find(x => x.tool === 'performance').states.includes(st.name);
+  const money = tool === 'performance' && MONEY.includes(st.name);
   // the Catalogue's selection, client view and hide amounts, and the CRM's hide amounts, are in the menu at every size, under "With a client"
-  const switches = on ? money || (['catalogue', 'crm'].includes(tool) && staff) : w <= 599 && EXCEPTIONS.some(x => x.tool === tool && x.part === 'switches' && (!x.states || x.states.includes(st.name)));
+  const switches = money || (on && ['catalogue', 'crm'].includes(tool) && staff);
   const here = t.menuHere ? t.menuHere.length > 0 : true;
   return {
     barView: staff ? BAR_ORDER.filter(p => base.includes(p) || extra.some(x => x.part === p)) : base,
@@ -138,7 +140,7 @@ function expFor(tool, st, lang, w, ctx) {
     hasTabs: t.kitTabs,
     currentTab: st.tab === null ? false : st.tab || null,
     ...(st.ownTabs || {}),      // the page has a row of tabs of its own in place of the tool's (the CRM's client page)
-    currency: !money ? { mode: 'none' } : on ? { mode: 'menu-only' } : { mode: 'where-today', where: w <= 599 ? '#kit-menu' : '.kit-head' },
+    currency: { mode: money ? 'menu-only' : 'none' },
     lengthen: st.ownTabs ? st.ownTabs.main : 'main', spillOuter: true,
     expect: on ? { frames: st.frames !== undefined ? st.frames : st.kind === 'page' ? 1 : 0, tables: st.tables || 0 } : { frames: 0, tables: 0 }
   };

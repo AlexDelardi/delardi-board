@@ -1,8 +1,8 @@
 /* The charts (charts.js): navy is the main series, sky the second beside it, mist the plan behind it, an outline what is
    still running. The plot is one control; a finger moving across it picks, up and down it scrolls the page. */
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; color: var(--slate); font: 13px/1.45 var(--sans); }
-.legend > span { display: inline-flex; align-items: center; gap: 6px; }
-.key { flex: none; width: 12px; height: 12px; background: var(--navy); }
+.legend > span { display: inline-flex; align-items: baseline; gap: 6px; }
+.key { flex: none; align-self: center; width: 12px; height: 12px; background: var(--navy); }
 .key.k-open { background: var(--white); border: 1.5px solid var(--navy); }
 .key.k-second { background: var(--sky); }
 .key.k-plan { background: var(--mist); }

@@ -17,7 +17,7 @@ module.exports = async (run, browser) => {
     await page.click("#in-rules-go");
     await page.waitForSelector("#ws-basis-list");
     check("rules: its own address; Inputs stays the tab in use; no period picker and no currency switch", (await page.evaluate(() => location.hash)) === "#/rules"
-      && (await page.$eval('.kit-tabs [aria-current="page"]', (a) => a.id)) === "tab-inputs" && !(await page.$("#month-select")) && !(await page.$("#in-month-select")) && !(await page.$("header.kit-head .kit-cur"))
+      && (await page.$eval('.kit-tabs [aria-current="page"]', (a) => a.id)) === "tab-inputs" && !(await page.$("#month-select")) && !(await page.$("#in-month-select")) && !(await page.$("[data-cur]"))
       && norm(await page.textContent("#screen-rules .title")) === "Whose sale it is" && callsOf("rules").length === 1);
     let b = await items("#ws-basis-list"), sl = await items("#ws-seller-list");
     check("rules: each rule that leaves a sale out of retail is a sentence, with what it decides and who added it when that is known", b.length === 2

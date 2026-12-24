@@ -1,11 +1,16 @@
 /* On paper (A4): the kit leaves out the bar, the tabs, the buttons and whatever lies over the page; here what is only for
-   choosing. What is folded is opened by parts.js. */
+   choosing goes too. What is folded is opened by parts.js. A sheet is as narrow as a phone's page, so the headline cards are
+   put side by side again; the colours of the charts are part of what they say, so they are printed. */
 @media print {
   main { padding: 0; }
   .page-tools, .season-mark, .chart-tip { display: none !important; }
   .fold > summary::after { content: none; }
-  .chart, .bridge, .head-card, .ly-row { break-inside: avoid; }
+  .chart-plot, .bridge, .head-card, .ly-row, .page-top, .phead { break-inside: avoid; }
+  .phead, .chart-plot, .sec-title { break-after: avoid; }
   .chart-plot { height: auto !important; }
   .chart-plot svg { width: 100%; height: auto; }
-  .heads { grid-auto-flow: column; grid-template-columns: none; }
+  .heads, .heads.wide-first { grid-auto-flow: column; grid-template-columns: none; gap: 8px; }
+  .head-card { display: flex; padding: 8px 12px; }
+  .head-card .keynum { align-self: auto; font-size: 20px; text-align: left; }
+  .key, .ly-bar, .br-bar, .br-fill, .meter, .meter-fill, .head-card, .fact { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

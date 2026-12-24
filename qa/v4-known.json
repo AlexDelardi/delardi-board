@@ -40,14 +40,6 @@
     },
     "targets": {
      "a#ws-to-month": "rules PSTLDW = 144.6×16",
-     "div#arr-chart-months svg g.bar": "brands PSLD = 24.6×162.5",
-     "div#trend-chart svg g.bar": "month PS = 22.7×132",
-     "div#trend-chart svg g.bar.cur": "month PS = 22.8×132",
-     "div#yr-chart-atv svg g.bar": "year PSLD = 24.6×162.5",
-     "div#yr-chart-cum svg g.bar": "year P = 24.6×162.5",
-     "div#yr-chart-net svg g.bar": "year P = 24.6×162.5",
-     "div#yr-chart-tickets svg g.bar": "year PSLD = 24.6×162.5",
-     "tbody tr td.r button.btn.tk-correct": "month STLDW = 66.1×36",
      "tbody tr th a": "year PSTLDW = 27.2×15"
     }
    }

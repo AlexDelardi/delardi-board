@@ -117,7 +117,9 @@ const PROOF = [
   { fault: 'an extra button in the bar', tool: 'tasks', state: 'my', sizes: [[360, 740], [1280, 800]], fails: ['bar'],
     transform: swap("part(lock, 'lock');", "part(lock, 'lock'); part(kitShellEl('button', 'kit-hbtn', 'Extra'), 'extra');") },
   { fault: 'a button of its own in the bar of a tool on v4', tool: 'catalogue', state: 'brands', sizes: [[1280, 800]], fails: ['bar'], transform: swap('menuSwitches: () => [{ label: tr("With a client")', 'switches: () => [amountsButton()], menuSwitches: () => [{ label: tr("With a client")') },
-  { fault: 'a second button beside the switch Performance may keep', tool: 'performance', state: 'month', sizes: [[1280, 800]], fails: ['bar'], transform: swap('? null : curSwitch()].filter(Boolean)', '? null : curSwitch(), kitShellEl("button", "kit-hbtn", "Zz")].filter(Boolean)') },
+  { fault: 'a button of its own in the bar of a tool that waits for its step', tool: 'access', state: 'people', sizes: [[1280, 800]], fails: ['bar'], transform: swap('kitHeader({ tool: TOOL_ID, lang: LANG,', 'kitHeader({ switches: () => [kitShellEl("button", "kit-hbtn", "Zz")], tool: TOOL_ID, lang: LANG,') },
+  { fault: 'the currency back in the bar of Performance', tool: 'performance', state: 'month', sizes: [[1280, 800]], fails: ['bar', 'currency'], transform: swap('menuSwitches: () => (S.ready && MONEY_TABS', 'switches: () => curButtons(), menuSwitches: () => (S.ready && MONEY_TABS') },
+  { fault: 'the menu of Performance has lost the currency', tool: 'performance', state: 'year', sizes: [[390, 844], [1280, 800]], fails: ['currency'], transform: swap('menuSwitches: () => (S.ready && MONEY_TABS.includes(r) ?', 'menuSwitches: () => (false ?') },
   { fault: 'Hide amounts back in the bar of the CRM', tool: 'crm', state: 'clients', sizes: [[1280, 800]], fails: ['bar'], transform: swap('menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : [])', 'switches: () => (on ? [discreetBtn()] : []), menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : [])') },
   { fault: 'the menu of the CRM has lost Hide amounts', tool: 'crm', state: 'menu', sizes: [[390, 844], [1280, 800]], fails: ['menu'], transform: swap('menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : [])', 'menuSwitches: () => []') },
   { fault: 'the menu of the Catalogue has lost "With a client"', tool: 'catalogue', state: 'menu', sizes: [[390, 844], [1280, 800]], fails: ['menu'], transform: swap('menuSwitches: () => [{ label: tr("With a client"), nodes: [selectionMenuLink(), clientMenuButton(), amountsButton()] }]', 'menuSwitches: () => []') },
@@ -165,7 +167,7 @@ const PROOF = [
     after: (page) => page.evaluate(() => { const b = document.createElement('button'); b.className = 'v4-new'; b.style.cssText = 'width:20px;height:20px;padding:0'; b.textContent = '?'; document.querySelector('main').append(b); }) },
   { fault: 'the page is wider than the window', tool: 'home', state: 'tiles', sizes: [[360, 740]], fails: ['pageScroll'], transform: css('html::after{content:"";position:absolute;top:0;left:100%;width:40px;height:1px}') },
   { fault: 'the menu has lost Lock', tool: 'crm', state: 'menu', sizes: [[390, 844]], fails: ['menu'], transform: css('#kit-menu .kit-p-lock,#kit-menu [data-part="lock"]{display:none!important}') },
-  { fault: 'Currency in the bar and in the menu', tool: 'performance', state: 'month', sizes: [[1280, 800]], fails: ['currency'], transform: css('.kit-shell-panel .kit-p-sw{display:flex!important}') },
+  { fault: 'a currency in the menu of a tool that shows no sums', tool: 'access', state: 'people', sizes: [[1280, 800]], fails: ['currency'], transform: swap('kitHeader({ tool: TOOL_ID, lang: LANG,', 'kitHeader({ menuSwitches: () => [{ label: "Zz", nodes: [kitShellEl("button", "kit-hbtn", "so\'m"), kitShellEl("button", "kit-hbtn", "$")] }], tool: TOOL_ID, lang: LANG,') },
   { fault: 'the menu button drawn first, reached last', tool: 'access', state: 'people', sizes: [[1280, 800]], fails: ['keyboard'], transform: css('.kit-head .kit-burger{order:-1}') },
   { fault: 'the tabs scroll away on a phone', tool: 'access', state: 'people', sizes: [[390, 844]], fails: ['phoneTabs'], transform: css('.kit-top{position:static!important}') },
   { fault: 'the bar and tabs scroll away on a tablet', tool: 'access', state: 'people', sizes: [[768, 1024]], fails: ['pinning'], transform: css('.kit-top{position:static!important}') },
@@ -207,12 +209,12 @@ async function proof(browser, ctx) {
   // The lists are empty today, so two entries are made up for it, on tools that wait for their step.
   const waiting = [
     { tool: 'tasks', check: 'keyboard', match: /Tab order 0,,1,2,3,4;/, sizes: (w) => w === 600, at: 'my S/ru', full: true, task: 'V5', why: 'zz one stop too many' },
-    { tool: 'performance', check: 'pageScroll', match: /page is (\d+) px wide/, max: 725, sizes: (w) => w >= 600 && w <= 721, at: 'month S', full: true, task: 'V4b', why: 'zz a wide table' }];
+    { tool: 'access', check: 'pageScroll', match: /page is (\d+) px wide/, max: 725, sizes: (w) => w >= 600 && w <= 721, at: 'people S', full: true, task: 'V5', why: 'zz a wide table' }];
   const alone = (tool, st, w, lang, check, selector, detail) => L.judge([{ tool, state: st, lang, w, h: 800, checks: { [check]: [{ check, selector, detail }] } }], ctx, { pending: waiting }).stats[tool][check].failed;
   const stop = 'Tab order 0,,1,2,3,4; expected 0,1,2,3,4,5', wide = (px) => 'page is ' + px + ' px wide in a 600 px window';
   say(!alone('tasks', 'my', 600, 'ru', 'keyboard', 'bar', stop) && [['my', 1280, 'ru', stop], ['my', 600, 'en', stop], ['done', 600, 'ru', stop], ['my', 600, 'ru', 'Tab order 1,0,2; expected 0,1,2']].every(([st, w, l, d]) => alone('tasks', st, w, l, 'keyboard', 'bar', d)),
     'a found fault at another size, in the other language, in another state, or another fault of the same check', 'fails keyboard');
-  say(!alone('performance', 'month', 600, 'ru', 'pageScroll', 'html', wide(725)) && alone('performance', 'month', 600, 'ru', 'pageScroll', 'html', wide(726)), 'a page wider than the widest seen', 'fails pageScroll');
+  say(!alone('access', 'people', 600, 'ru', 'pageScroll', 'html', wide(725)) && alone('access', 'people', 600, 'ru', 'pageScroll', 'html', wide(726)), 'a page wider than the widest seen', 'fails pageScroll');
   // an entry ends with its tool's step, and a tool on v4 has every assertion of its set run by some state
   const over = L.judge([{ tool: 'tasks', state: 'my', lang: 'ru', w: 600, h: 800, checks: { keyboard: [{ check: 'keyboard', selector: 'bar', detail: stop }] } }], Object.assign({}, ctx, { step: 'V5' }), { pending: waiting });
   say(over.stats.tasks.keyboard.failed === 1 && over.lapsed.length === 0, 'a found fault still there once the step of its tool is on', 'fails');

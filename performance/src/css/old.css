@@ -12,5 +12,6 @@
 @media (max-width: 599px) {
   .table-wrap { max-width: 100%; }
   .table-wrap .tbl :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--white); min-width: 104px; max-width: 132px; white-space: normal; overflow-wrap: break-word; }
+  .table-wrap .tbl tbody tr:nth-child(even) :is(th, td):first-child { background: var(--card); }
   .table-wrap .tbl thead th:first-child { background: var(--mist); }
 }
