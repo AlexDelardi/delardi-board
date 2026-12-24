@@ -695,7 +695,7 @@ function mgrCardEl(c, st) {
   const line = (cls, label, value) => el("div", { class: cls }, el("dt", { text: label }), el("dd", { text: value }));
   const [from, days] = counted ? tr(counted, vars).split(": ") : [];
   return card([
-    kitTable({ cls: "mgr-lines", fold: 900, more: MGR_BLOCKS, cols: [{ label: tr("Line") }, { label: tr("Target"), r: true }, { label: tr("Actual"), r: true }, { label: tr("Result") }, { label: tr("Share of the bonus"), r: true }, { label: tr("Estimate"), r: true }], rows: c.lines.map(row) }),
+    kitTable({ cls: "mgr-lines", fold: 900, paper: true, more: MGR_BLOCKS, cols: [{ label: tr("Line") }, { label: tr("Target"), r: true }, { label: tr("Actual"), r: true }, { label: tr("Result") }, { label: tr("Share of the bonus"), r: true }, { label: tr("Estimate"), r: true }], rows: c.lines.map(row) }),
     el("div", { class: "mgr-foot" },
       el("div", { class: "mgr-foot-l" }, part ? null : el("p", { class: "note mgr-counted", text: tr("The whole month is counted.") }), note, actions),
       el("dl", { class: "sums mgr-sum" },

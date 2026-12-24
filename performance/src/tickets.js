@@ -41,7 +41,7 @@ function ticketsFrame(d) {
       { cls: "tk-life" + (t.lifecycle ? "" : " none"), kids: t.lifecycle ? [lifeOne(t.lifecycle), " ", num(t.days_since) !== null ? el("span", { class: "small tk-since", text: tr("after {d}", { d: pl(num(t.days_since), "day") }) }) : null] : "—" },
       { text: fmtAmt(t.net), cls: "tk-sum" }].concat(S.canEdit ? { cls: "act", kids: el("button", { type: "button", class: "btn tk-correct", id: "tk-correct-" + t.ticket_id, onclick: () => correctTicket(t), text: tr("Correct") }) } : []) };
   };
-  return frame(tr("Tickets of the month"), d.tickets.length ? unitWords() : null, d.tickets.length ? kitTable({ cls: "tickets", fold: 883, id: "tickets", caption: tr("Tickets of the month"), cols, rows: d.tickets.map(row),
+  return frame(tr("Tickets of the month"), d.tickets.length ? unitWords() : null, d.tickets.length ? kitTable({ cls: "tickets", fold: 883, paper: true, id: "tickets", caption: tr("Tickets of the month"), cols, rows: d.tickets.map(row),
     more: TK_FOLD })
     : el("p", { class: "note", id: "tickets-none", text: tr("No tickets this month.") }), null, "mo-tickets");
 }

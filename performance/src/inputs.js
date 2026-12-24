@@ -262,7 +262,7 @@ function splitText(d) {
   const sum = i.sellers.reduce((a, s) => a + (num(s.share_pct) === null ? 0 : Math.round(num(s.share_pct) * 100)), 0);
   return [
     legacy ? el("p", { class: "note in-how", id: "in-legacy", text: tr("This month was saved with typed targets. The shares shown are worked out from them.") }) : null,
-    kitTable({ cls: "in-split-text", id: "in-split", caption: tr("Target split"), fold: 620, more: incTwo("in-split-text", true),
+    kitTable({ cls: "in-split-text", id: "in-split", caption: tr("Target split"), fold: 620, paper: true, more: incTwo("in-split-text", true),
       cols: [{ label: tr("Person") }, { label: tr("Share"), r: 1 }, { label: tr("Personal target, so'm"), r: 1 }, { label: tr("Commission applies") }, { label: tr("Eligible for programmes") }],
       rows: i.sellers.map((s) => [s.name || s.seller, num(s.share_pct) === null ? "—" : sharePct(Math.round(num(s.share_pct) * 100)), num(s.plan_uzs) === null ? "—" : fmtUZS(s.plan_uzs), yes(s.commission), yes(s.eligible)]) }),
     legacy ? null : sumLine({ rows: i.sellers, sum }),

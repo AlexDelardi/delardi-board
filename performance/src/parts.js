@@ -85,15 +85,16 @@ const errorBox = (id, text, again, moreId) => el("div", { class: "notice err-box
 const loadingBox = (id, text) => el("p", { class: "loading", role: "status", "aria-busy": "true", id, text });
 
 /* ------------------------------------------------------- a table that folds
-   kitTable({ cls, fold, more, id, caption, cols, rows, foot }): a table of the kit that turns into a block per row where its
+   kitTable({ cls, fold, more, paper, id, caption, cols, rows, foot }): a table of the kit that turns into a block per row where its
    frame is `fold` px wide or narrower inside (ui/fold.js; more: extra rules for that state). Draw it in a frame.
+   paper: it fits a sheet of A4 upright as a table (css/print.css), so what is said of the blocks is for a screen only.
    cols: [{ label, r, cls, sr }]: r a figure (right), sr a heading only read out. rows and foot: { cells, attrs } or a plain
    list of cells; the first cell is the row's name. A cell: words, a node, a list of them, or { text, kids, cls, title }; empty ("" or
    null) it is left out of a block. */
 const foldKnown = {};
 function kitTable(o) {
   const mark = o.fold + (o.more || "");
-  if (o.fold && foldKnown[o.cls] !== mark) { foldKnown[o.cls] = mark; kitFold(o.cls, o.fold, o.more); }
+  if (o.fold && foldKnown[o.cls] !== mark) { foldKnown[o.cls] = mark; kitFold(o.cls, o.fold, o.more); if (o.paper) document.getElementById("kit-fold-" + o.cls).media = "screen"; }
   const cell = (c, i) => {
     const plain = c !== null && typeof c === "object" && !(c instanceof Node) && !Array.isArray(c), x = plain ? c : { kids: c }, col = o.cols[i];
     const cls = [col.r ? "r" : "", col.cls || "", x.cls || ""].filter(Boolean).join(" ") || null;
@@ -101,7 +102,7 @@ function kitTable(o) {
     return i ? el("td", { class: cls, "data-label": col.label, title: x.title || null }, kids) : el("th", { scope: "row", class: cls, title: x.title || null }, kids);
   };
   const row = (r) => { const cells = Array.isArray(r) ? r : r.cells; return el("tr", (!Array.isArray(r) && r.attrs) || {}, cells.map(cell)); };
-  return el("table", { class: "tbl " + o.cls, id: o.id || null },
+  return el("table", { class: "tbl " + o.cls + (o.paper ? " paper" : ""), id: o.id || null },
     o.caption ? el("caption", { class: "sr-only", text: o.caption }) : null,
     el("thead", {}, el("tr", {}, o.cols.map((c) => el("th", { scope: "col", class: [c.r ? "r" : "", c.cls || ""].filter(Boolean).join(" ") || null }, c.sr ? el("span", { class: "sr-only", text: c.label }) : c.label)))),
     el("tbody", {}, o.rows.map(row)), o.foot ? el("tfoot", {}, row(o.foot)) : null);

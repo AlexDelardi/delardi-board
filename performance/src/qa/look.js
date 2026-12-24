@@ -107,4 +107,36 @@ module.exports = async (run, browser) => {
     check("box: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
+
+  // A sheet of A4 upright is as wide as a phone's page or an iPad's, and is neither: the cards stand side by side, laid out as
+  // on a wide screen, and a table that fits it is a table. (qa/v4-print.cjs: nothing cut, the heads repeated, nothing dark.)
+  await run("look: on paper", async () => {
+    const TABLES = { month: [".tickets", ".every", ".kpi", ".months"], year: [".yr-months", ".yr-cum"], brands: [".br-table", ".arr-table"], incentive: [".inc-sellers", ".inc-prog"], managers: [".mgr-lines"], inputs: [".in-programmes"] };
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { pass: "boss" });
+    for (const lang of ["en", "ru"]) {
+      await page.emulateMedia({ media: null }); await page.setViewportSize({ width: 1280, height: 800 }); if (lang === "ru") await chooseLang(page, "ru");
+      for (const [tab, tables] of Object.entries(TABLES)) {
+        await page.emulateMedia({ media: null }); await page.setViewportSize({ width: 1280, height: 800 }); if (tab !== "month" || lang === "ru") await go(page, tab, WITH_PERIOD[tab]); await page.waitForTimeout(80);
+        await page.evaluate(() => window.dispatchEvent(new Event("beforeprint"))); await page.emulateMedia({ media: "print" }); await page.setViewportSize({ width: 718, height: 1000 }); await page.waitForTimeout(80);
+        const r = await page.evaluate((tables) => {
+          const box = (n) => n.getBoundingClientRect(), heads = [...document.querySelectorAll("main .heads")];
+          const folded = tables.filter((q) => { const t = document.querySelector("main .tbl" + q); return !t || getComputedStyle(t.tHead).display !== "table-header-group" || getComputedStyle(t.tBodies[0].rows[0]).display !== "table-row"; });
+          const wide = [...document.querySelectorAll("main .tbl")].filter((t) => { const f = t.closest(".frame"), c = getComputedStyle(f), b = box(f); return box(t).width && box(t).right > b.right - parseFloat(c.paddingRight) + 1; }).map((t) => t.className + " " + Math.round(box(t).width));
+          const small = [...document.querySelectorAll("main *")].filter((n) => box(n).width > 1 && [...n.childNodes].some((x) => x.nodeType === 3 && x.data.trim()) && !n.closest("svg, .sr-only") && parseFloat(getComputedStyle(n).fontSize) < 11).length;
+          const cards = heads.flatMap((h) => [...h.querySelectorAll(".head-card")].map((c, i, all) => { const l = c.querySelector(".lbl"), k = c.querySelector(".keynum"), under = c.querySelector(".head-lines"), left = box(c).left + parseFloat(getComputedStyle(c).paddingLeft);
+            return Math.abs(box(c).top - box(all[0]).top) < 1 && (!i || box(c).left > box(all[i - 1]).right) && Math.abs(box(l).left - left) < 1 && box(k).top >= box(l).bottom - 1 && Math.abs(box(k).left - left) < 1 && getComputedStyle(k).textAlign !== "right" && (!under || !under.textContent || box(under).top >= box(k).bottom - 1); }));
+          // a chart that ends its frame does not hold on to the frame after it: or the sheet before them stays empty
+          const holds = [...document.querySelectorAll(".chart-plot")].filter((n) => ![...n.parentElement.children].slice([...n.parentElement.children].indexOf(n) + 1).some((x) => box(x).height) && getComputedStyle(n).breakAfter === "avoid").length;
+          return { folded, wide, small, cards: cards.length, bad: cards.filter((x) => !x).length, holds };
+        }, tables);
+        check(`paper, ${tab}, ${lang}: the cards side by side, each with its name, its figure and its lines under one another`, r.bad === 0 && (r.cards > 0 || /managers|inputs/.test(tab)), JSON.stringify(r));
+        check(`paper, ${tab}, ${lang}: the tables are tables, inside their frames, no text under 11 px`, !r.folded.length && !r.wide.length && !r.small, JSON.stringify([r.folded, r.wide, r.small]));
+        check(`paper, ${tab}, ${lang}: a chart does not hold on to the next frame`, r.holds === 0, String(r.holds));
+        if (tab === "year") { const sheets = ((await page.pdf({ format: "A4", preferCSSPageSize: true })).toString("latin1").match(/\/Type\s*\/Page\b/g) || []).length; check(`paper, year, ${lang}: no sheet is left with the cards alone`, r.holds === 0 && sheets <= 5, r.holds + " held, " + sheets + " sheets"); }
+        await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+      }
+    }
+    check("paper: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
 };

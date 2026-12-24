@@ -185,10 +185,10 @@ function incSellers(inc) {
       ["commission", "programmes_total", "total"].map((k) => [inc.sellers.map((s) => s[k]), inc.total[k === "programmes_total" ? "programmes" : k]]), inc.sellers.map((s) => [[s.total, num(s.paid) === null ? null : s.paid - s.total], s.paid]))),
     none ? line(tr("Some tickets carry no seller: their sales are in the total and in nobody's commission. They can be corrected on the Month screen.")) : null];
   if (!inc.sellers.length && !none) return frame(tr("Sellers"), null, el("p", { class: "note", id: "inc-empty", text: tr("Nobody has a sale or a target this month yet.") }), "inc-all");
-  const t = kitTable({ cls: "inc-sellers", id: "inc-sellers", caption: tr("Sellers"), fold: 1080, more: INC_FOLD,
+  const t = kitTable({ cls: "inc-sellers", id: "inc-sellers", caption: tr("Sellers"), fold: 1080, more: INC_FOLD, paper: true,
     cols: ["Seller", "Sales", "Plan", "Attainment", "Rate", "Commission", "Programmes", "Total", "Paid", "Difference"].map((h, i) => ({ label: tr(h), r: i > 0 })),
-    rows: inc.sellers.map((s) => ({ attrs: { "data-seller": s.seller }, cells: [s.seller, fmtAmt(s.net), num(s.plan) === null ? tr("no plan") : fmtAmt(s.plan), fmtReached(s.net, s.plan, s.attainment),
-      s.commission_applies ? fmtPct(s.rate, 2) : tr("no commission"), fmtAmt(s.commission), fmtAmt(s.programmes_total), fmtAmt(s.total), fmtAmt(s.paid), num(s.paid) === null ? "—" : signed(num(s.paid) - num(s.total))] }))
+    rows: inc.sellers.map((s) => ({ attrs: { "data-seller": s.seller }, cells: [s.seller, fmtAmt(s.net), num(s.plan) === null ? { text: tr("no plan"), cls: "words" } : fmtAmt(s.plan), fmtReached(s.net, s.plan, s.attainment),
+      s.commission_applies ? fmtPct(s.rate, 2) : { text: tr("no commission"), cls: "words" }, fmtAmt(s.commission), fmtAmt(s.programmes_total), fmtAmt(s.total), fmtAmt(s.paid), num(s.paid) === null ? "—" : signed(num(s.paid) - num(s.total))] }))
       .concat(none ? [{ attrs: { id: "inc-nobody" }, cells: rest([tr("No seller on the ticket"), fmtAmt(none)]) }] : []),
     foot: { attrs: { id: "inc-total" }, cells: [tr("All sellers"), fmtAmt(inc.store.net), "", "", "", fmtAmt(inc.total.commission), fmtAmt(inc.total.programmes), fmtAmt(inc.total.total), fmtAmt(inc.total.paid),
       paid ? signed(num(inc.total.paid) - num(inc.total.total)) : "—"] } });
