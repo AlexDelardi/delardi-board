@@ -77,12 +77,13 @@ function ckTable(id, px, title, heads, rows, cells, right) {
 }
 const ckWho = (r, extra) => whoCell(ckName(r), r.client_id, extra);
 const ckDay = (iso) => el("span", { class: "day", text: fmtDate(iso) });
+const ckCount = (n, unit) => pl(n, unit).replace(" ", "\u00a0");   // «716 дней» stays on one line
 const ckNone = (id, text) => el("p", { class: "empty-line", id, text });
 function ckDates(d) {
   const what = (r) => {
     if (r.kind === "birthday") return r.years ? tr("Birthday · turns {n}", { n: r.years }) : tr("Birthday");
     const base = blank(r.label) ? tr(CK_KINDS[r.kind] || "Date") : r.label;
-    return r.years ? tr("{what} · {n}", { what: base, n: pl(r.years, "year") }) : base;
+    return r.years ? tr("{what} · {n}", { what: base, n: ckCount(r.years, "year") }) : base;
   };
   const rows = d.dates || [];
   return card(tr("Dates coming up"), tr("From a week back to 30 days ahead. A date already past is still worth a message."), [
@@ -97,7 +98,7 @@ function ckContact(d) {
   return card(tr("Who to contact"), tr("Never approached, or not for {d} days or more. Highest lifetime spend first; do-not-contact left out.", { d: d.days }), [
     rows.length ? ckTable("ck-contact", 580, tr("Who to contact"), [tr("Why"), tr("Last purchase"), tr("Lifetime spend")], rows, (r) => [
       ckWho(r, r.record_type === "prospect" ? [" · " + tr("Prospect")] : null),
-      r.reason === "never" ? tr("never approached") : tr("not approached for {n}", { n: pl(num(r.days_since), "day") }),
+      r.reason === "never" ? tr("never approached") : tr("not approached for {n}", { n: ckCount(num(r.days_since), "day") }),
       r.last_purchase_at ? fmtDate(r.last_purchase_at) : "—",
       el("span", { title: fmtSum(r.spend), text: num(r.spend) ? fmtShort(r.spend) : "—" })], 3)
       : ckNone("ck-contact", tr("Everyone has been approached in the last {d} days.", { d: d.days })),

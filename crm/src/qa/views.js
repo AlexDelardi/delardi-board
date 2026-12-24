@@ -115,6 +115,8 @@ const faults = (page, host) => page.evaluate(([host, HOUSE]) => {
     seen.tables++;
     if (fold(c)) { seen.folded++; continue; }
     if (hex(rgba(getComputedStyle(t.tHead.rows[0].cells[0]).backgroundColor)) !== "#d3dce9" && hex(ground(t.tHead.rows[0].cells[0])) !== "#d3dce9") bad.add("a head that is not mist: " + name(t.tHead));
+    const from = (x) => x.getBoundingClientRect().left + parseFloat(getComputedStyle(x).paddingLeft);
+    if (Math.abs(from(t.tHead.rows[0].cells[0]) - from(t.tBodies[0].rows[0].cells[0])) > 1) bad.add("a head not over its column: " + name(t.tHead));
     const second = t.tBodies[0].rows[1];
     if (second && !t.matches(".heatgrid") && hex(ground(second.cells[0])) !== "#eef1f7") bad.add("a second row without its tint: " + name(second));
   }
