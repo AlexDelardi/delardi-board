@@ -1,8 +1,80 @@
 // The checks of the Incentive screen: the sums by person, the right to edit, the counts and "Paid". Run through qa/test.js: node qa/test.js incentive
 "use strict";
 const { mock, check, norm, setup, loaded, noHScroll, cells, callsOf, confirmInfo, confirmOk, confirmCancel, shot, figuresOnly } = require("./lib");
+const { rich } = require("./fuller");
+
+// the fuller month of qa/fuller.js for one group; the function given back puts the stand-in's own data back
+const fuller = (o) => { const h = mock.handle; rich(mock, o); return () => { mock.handle = h; }; };
+// what of a table cannot be read: a cell out of its frame or of the window, or a text wider than its cell
+const cut = (page, sel) => page.$$eval(sel + " :is(th, td)", (ns) => { const w = document.documentElement.clientWidth;
+  return ns.filter((n) => n.getClientRects().length && n.textContent.trim() && getComputedStyle(n).position !== "absolute").filter((n) => { const r = n.getBoundingClientRect(), f = (n.closest(".frame, .table-wrap") || document.body).getBoundingClientRect(), g = document.createRange(); g.selectNodeContents(n); const t = g.getBoundingClientRect();
+    return t.right > Math.min(f.right, w) + 1 || t.left < f.left - 1 || n.scrollWidth > n.clientWidth + 1; }).map((n) => n.textContent.trim().slice(0, 24)); });
 
 module.exports = async (run, browser) => {
+  // ---- the faults of the study (perf_look_gap.md F2, F14, F15; perf_behaviour.md P10, P15)
+  await run("incentive faults: no figure is cut", async () => {
+    // eleven digits, long names, both languages, every width where the ten columns were cut
+    for (const scale of [1, 10]) {
+      const back = fuller({ scale });
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/incentive", keepMock: true });
+      for (const lang of ["en", "ru"]) {
+        await page.evaluate((l) => setLang(l), lang);
+        const bad = [];
+        for (const w of [360, 390, 600, 721, 768, 900, 940, 980, 1024, 1060, 1100, 1140, 1180, 1200, 1240, 1280, 1366, 1440, 1850]) {
+          await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(30);
+          const c = [...await cut(page, "#inc-sellers"), ...await cut(page, ".inc-prog")];
+          if (c.length || !(await noHScroll(page))) bad.push(w + ": " + c.slice(0, 4).join(", "));
+        }
+        check("incentive " + lang + ", sums times " + scale + ": every figure of every seller can be read from 360 to 1850 px, nothing slides sideways", bad.length === 0, bad.join(" | "));
+      }
+      check("incentive cut: no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close(); back();
+    }
+  });
+  await run("incentive faults: the sums say what they are", async () => {
+    let more = 0, att = null, all = false;
+    const patch = { month: (d) => { const inc = d.incentive; if (!inc) return d;
+      if (more) { inc.store.net += more; d.cur.net += more; }
+      if (att) Object.assign(inc.sellers[0], att);
+      if (all) { inc.sellers.forEach((s) => { s.paid = s.total; }); inc.total.paid = inc.total.total + 5000; }
+      return d; } };
+    const { ctx, page, errors } = await setup(browser, { width: 1440, height: 900 }, { hash: "#/incentive", patch });
+    const again = async () => { await page.click("#refresh"); await page.waitForFunction(() => !S.busy); await page.waitForTimeout(40); };
+    const total = async () => (await cells(page, "#inc-total"))[0];
+    check("total difference: a dash while somebody is not paid yet", (await total()).pop() === "—" && (await total())[8] === "1 400 000", (await total()).join("|"));
+    all = true; await again();
+    check("total difference: the difference of the sums once everyone is paid", (await total()).pop() === "+5 000", (await total()).join("|"));
+    all = false; await again();
+    check("sellers: no row for sales without a seller when there are none", !(await page.$("#inc-nobody")) && (await page.$$("#inc-sellers tbody tr")).length === 2);
+    more = 30000000; await again();
+    const rows = await cells(page, "#inc-sellers tbody tr"), n = (t) => Number(t.replace(/\D/g, ""));
+    check("sellers: sales with no seller on the ticket have their own row, so the rows add up to the total", rows.length === 3 && rows[2][0] === "No seller on the ticket" && rows[2][1] === "30 000 000" && rows[2].slice(2).every((x) => x === "" || x === "—")
+      && rows.reduce((a, r) => a + n(r[1]), 0) === n((await total())[1]), JSON.stringify(rows.concat([await total()])));
+    await page.evaluate(() => setLang("ru"));
+    check("sellers RU: the row says it in Russian", (await cells(page, "#inc-sellers tbody tr"))[2][0] === "Продавец в чеке не указан");
+    await page.evaluate(() => setLang("en")); more = 0;
+    check("programmes: the sum before the cap says that it is one", /^Total1 100 000 before the cap 1 340 000$/.test(norm(await page.textContent('.inc-prog[data-seller="Zz Bee"] tfoot'))) && !/cap/.test(await page.textContent('.inc-prog[data-seller="Zz Ann"] tfoot')), norm(await page.textContent('.inc-prog[data-seller="Zz Bee"] tfoot')));
+    // 84.6% of the target: the band starts at 85%
+    att = { net: 126900000, plan: 150000000, attainment: 0.846, rate: 0, commission: 0 }; await again();
+    const r = (await cells(page, "#inc-sellers tbody tr"))[0];
+    check("attainment: one decimal, cut and never rounded up: 84.6% beside a rate of nil", r[3] === "84.6%" && r[4] === "0.00%", r.join("|"));
+    check("incentive sums: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("incentive faults: what is typed stays with its person", async () => {
+    let turned = false;
+    const patch = { month: (d) => { if (turned && d.incentive) d.incentive.sellers.reverse(); return d; } };
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/incentive", patch });
+    const ANN = '.inc-person[data-seller="Zz Ann"] ', BEE = '.inc-person[data-seller="Zz Bee"] ', val = (s) => page.$eval(s + ".inc-paid", (n) => n.value);
+    await page.click(BEE + ".inc-paid"); await page.keyboard.type("45");
+    turned = true; await page.evaluate(() => refreshNow()); await page.waitForFunction(() => !S.busy); await page.waitForTimeout(40);
+    check("paid: the sellers changed places in the new figures", (await page.$$eval(".inc-person", (ns) => ns.map((n) => n.dataset.seller).join())) === "Zz Bee,Zz Ann");
+    await page.keyboard.type("6000");
+    check("paid: the typing goes on in the same person's box", (await val(BEE)) === "456 000" && (await val(ANN)) === "1 400 000", (await val(BEE)) + " / " + (await val(ANN)));
+    check("paid: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   await run("incentive", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/incentive" });
     check("incentive: opens straight from the address, no second month request", !!(await page.$("#screen-incentive")) && callsOf("month").length === 1);
@@ -12,13 +84,13 @@ module.exports = async (run, browser) => {
     check("incentive: first seller: sales, plan, attainment, rate, commission, programmes, total, paid, difference",
       rows[0].join("|") === "Zz Ann|160 000 000|150 000 000|106.6%|0.70%|1 120 000|220 000|1 340 000|1 400 000|+60 000", rows[0].join("|"));
     check("incentive: a seller without commission says so", rows[1].join("|") === "Zz Bee|50 000 000|50 000 000|100.0%|no commission|0|1 100 000|1 100 000|—|—", rows[1].join("|"));
-    check("incentive: the total line", (await cells(page, "#inc-total"))[0].join("|") === "All sellers|210 000 000||||1 120 000|1 320 000|2 440 000|1 400 000|−1 040 000", (await cells(page, "#inc-total"))[0].join("|"));
+    check("incentive: the total line; no total Difference while somebody is not paid yet", (await cells(page, "#inc-total"))[0].join("|") === "All sellers|210 000 000||||1 120 000|1 320 000|2 440 000|1 400 000|—", (await cells(page, "#inc-total"))[0].join("|"));
     check("incentive: cost and the cap are stated", /Cost of the scheme: 1\.16% of retail sales\./.test(norm(await page.textContent("#screen-incentive"))) && /capped at 1 100 000 so'm per person/.test(norm(await page.textContent("#screen-incentive"))));
     const prog = await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr');
     check("incentive: programme lines with the count from tickets, the cap and the amount", prog.map((r) => r.join("|")).join(" / ")
       === "Two-piece ticket|1||2|270 000|270 000 / Watch focus|1||3|640 000|640 000 / Client recaptured|1||2|430 000|430 000 / New client|0||2|220 000|0", prog.map((r) => r.join("|")).join(" / "));
     check("incentive: the Counted box is empty and shows the count from tickets behind it", (await page.$$eval('.inc-prog[data-seller="Zz Bee"] .inc-count', (ns) => ns.map((n) => n.value + "/" + n.placeholder))).join() === "/1,/1,/1,/0");
-    check("incentive: the capped total shows the uncapped sum beside it", norm(await page.textContent('.inc-prog[data-seller="Zz Bee"] tfoot')) === "Total1 100 000 (1 340 000)");
+    check("incentive: the capped total shows the uncapped sum beside it", norm(await page.textContent('.inc-prog[data-seller="Zz Bee"] tfoot')) === "Total1 100 000 before the cap 1 340 000");
     check("incentive 1024: no sideways scroll", await noHScroll(page));
     await shot(page, "p02-incentive", true);
     check("incentive: no script errors", errors.length === 0, errors.join(" | "));
@@ -101,7 +173,7 @@ module.exports = async (run, browser) => {
     await page.waitForSelector("#inc-sellers");
     check("payout: a count box per programme for each person in the split, and one Paid box with Save", (await page.$$(BEE + ".inc-count")).length === 4 && (await page.$$(ANN + ".inc-count")).length === 4
       && (await page.$$(".inc-paid")).length === 2 && (await page.$$(".inc-save")).length === 2 && norm(await page.textContent(BEE + ".inc-save")) === "Save the payout");
-    check("payout: the saved Paid is in its box, an empty one stays empty", (await page.$eval(ANN + ".inc-paid", (n) => n.value)) === "1400000" && (await page.$eval(BEE + ".inc-paid", (n) => n.value)) === "");
+    check("payout: the saved Paid is in its box, an empty one stays empty", (await page.$eval(ANN + ".inc-paid", (n) => n.value)) === "1 400 000" && (await page.$eval(BEE + ".inc-paid", (n) => n.value)) === "");
     check("payout: the hint says an empty count uses the tickets", norm(await page.textContent("#inc-how")) === "Leave a count empty to use the tickets.");
     check("payout: every box has a name for a screen reader", (await page.getAttribute(BEE + '.inc-count[data-key="newc"]', "aria-label")) === "Counted for New client" && (await page.getAttribute(BEE + ".inc-save", "aria-label")) === "Save the payout: Zz Bee");
     check("payout: nothing typed: leaving is not stopped", (await unloadPrevented()) === false);
@@ -133,7 +205,7 @@ module.exports = async (run, browser) => {
     check("payout: what is sent: the month, the person, only the typed counts, Paid", callsOf("save_payout").length === 1 && sent.month === "2031-10" && sent.seller === "Zz Bee"
       && JSON.stringify(sent.programme_counts) === '{"newc":2}' && sent.paid_uzs === 1000000, JSON.stringify(sent));
     check("payout: the estimate follows: the amount, the total before the cap, and Paid with its difference",
-      (await cells(page, BEE + ".inc-prog tbody tr"))[3].join("|") === "New client|0||2|220 000|440 000" && norm(await page.textContent(BEE + ".inc-prog tfoot")) === "Total1 100 000 (1 780 000)"
+      (await cells(page, BEE + ".inc-prog tbody tr"))[3].join("|") === "New client|0||2|220 000|440 000" && norm(await page.textContent(BEE + ".inc-prog tfoot")) === "Total1 100 000 before the cap 1 780 000"
       && (await cells(page, '#inc-sellers tbody tr[data-seller="Zz Bee"]'))[0].slice(8).join("|") === "1 000 000|−100 000", JSON.stringify(await cells(page, '#inc-sellers tbody tr[data-seller="Zz Bee"]')));
     check("payout: the saved count stays in its box, the other person's typing is kept", (await vals(BEE)).join() === ",,,2" && (await vals(ANN)).join() === ",3,," && (await unloadPrevented()) === true);
     check("payout: the server holds the count and Paid", JSON.stringify(mock.inputs["2031-10"].sellers[1].programme_counts) === '{"newc":2}' && mock.inputs["2031-10"].sellers[1].paid_uzs === 1000000);
@@ -152,7 +224,7 @@ module.exports = async (run, browser) => {
     q = await confirmInfo(page);
     check("payout: an emptied count goes back to the tickets, and the question says so", q.rows.join(" / ") === "Counted: New client: 2 (typed in) → 0 (from tickets) / Paid: 1 000 000 so'm → —", JSON.stringify(q.rows));
     await confirmOk(page);
-    await page.waitForFunction(() => !document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-save').disabled && document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-prog tfoot').textContent.includes("(1 340 000)"));
+    await page.waitForFunction(() => !document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-save').disabled && document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-prog tfoot').textContent.includes("before the cap 1 340 000"));
     check("payout: sent with no count and no Paid", JSON.stringify(callsOf("save_payout")[1].programme_counts) === "{}" && callsOf("save_payout")[1].paid_uzs === null && mock.inputs["2031-10"].sellers[1].paid_uzs === null);
     // the server's refusal is shown beside the person, and the typing stays
     await page.fill(BEE + ".inc-paid", "5");
