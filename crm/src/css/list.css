@@ -1,149 +1,172 @@
 /* ===========================================================================
-   All clients: the search and filter bar, the pills, the shortcuts, the clients opened lately, the table and its blocks on a
-   phone, the column checklists. Drawn by list.js, listx.js, quick.js and export.js (the button); the boxes over the page are
-   in forms.css.
+   All clients: the search, the filters and their panel, the pills, the shortcuts, the clients opened lately, the table and its
+   blocks on a phone, the column checklists. Drawn by list.js, listx.js, quick.js and export.js (the button); the boxes over the
+   page are in forms.css.
    ========================================================================= */
-#app > main > .scoreboard { margin-bottom: 16px; }
+#app > main > .scoreboard { margin-bottom: 8px; }
+.lic { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
-/* ---- one row: the search, Filters, the two actions; under it what is switched on, and the panel when it is open */
+/* ---- one row: the search, Filters, the two actions; under it what is switched on */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 -24px; padding: 8px 24px; background: var(--white); }
 .toolbar .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .toolbar .field > span:not(.sr-only) { color: var(--slate); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
 .toolbar .search { position: relative; flex: 1 1 200px; }
-.toolbar .search input { width: 100%; }
+.toolbar .search input { width: 100%; padding-left: 40px; text-overflow: ellipsis; }
+.toolbar .search > .lic { position: absolute; top: 12px; left: 12px; color: var(--slate); pointer-events: none; }
+.toolbar .search:has(.recent-drop) > .lic { z-index: 61; }
 .toolbar .add-field { display: flex; gap: 8px; }
-.filters-toggle::after { content: "▾"; margin-left: 8px; font-size: 12px; }
-.toolbar.open .filters-toggle::after { content: "▴"; }
-.toolbar .filters { display: none; }
-.toolbar.open .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 16px; width: 100%; margin: 4px 0; padding: 16px 20px; background: var(--card); border: 1px solid var(--sky); border-top: 3px solid var(--navy); }
-.toolbar .filters :is(select, .facet-btn) { width: 100%; }
-.toolbar .field.reset > span:empty, .toolbar .field.reset > span[aria-hidden] { visibility: hidden; }
-.toolbar .field.reset > .btn { align-self: flex-start; }
-.facet-btn { justify-content: space-between; gap: 8px; font-weight: 400; border-color: var(--slate); }
-/* the panel holds the checklist of a column that is folded away (listx.js); the owners' list only where there are no headings */
-.toolbar :is(.seg-field, .life-field, .abc-field, .owner-field) { display: none; }
-@media (max-width: 1240px) { .toolbar .life-field { display: flex; } }
-@media (max-width: 1100px) { .toolbar .seg-field { display: flex; } }
-@media (max-width: 950px) { .toolbar .abc-field { display: flex; } }
-@media (max-width: 720px) { .toolbar .owner-field { display: flex; } }
 
 /* a filter in force: a press on its × takes it off */
 .fpills { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .fpills:empty { display: none; }
-.fpill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: var(--tap); padding-left: 12px; background: var(--card); border: 1px solid var(--mist); color: var(--navy-deep); font-size: 13px; line-height: 1.2; }
+.fpill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: var(--tap); padding-left: 12px; background: var(--card); border: 1px solid var(--sky); color: var(--navy-deep); font-size: 13px; line-height: 1.2; }
 .fpill b { color: var(--slate); white-space: nowrap; }
 .fpill .fpv { min-width: 0; overflow-wrap: anywhere; }
 .fpill .x { flex: none; width: var(--tap); height: var(--tap); padding: 0; background: none; border: 0; color: var(--navy); font-size: 18px; line-height: 1; cursor: pointer; }
 .fpill .x:hover { background: var(--mist); }
 
+/* ---- the filters: a panel under their button; on a phone from the bottom, with "Show 48" at its foot */
+.filters-wrap { display: none; }
+.toolbar.open .filters-wrap { display: block; position: absolute; top: 56px; right: 24px; left: 24px; }
+.filters-scrim { position: fixed; inset: 0; }
+.filters { position: absolute; top: 0; right: 0; display: flex; flex-direction: column; width: 680px; max-width: 100%; background: var(--white); border: 1px solid var(--sky); border-top: 3px solid var(--navy); }
+.filters:focus { outline: none; }
+.fl-head, .fp-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; }
+.fl-head { padding: 4px 4px 4px 20px; border-bottom: 1px solid var(--mist); }
+:is(.fl-head, .fp-head) .h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+:is(.fl-head, .fp-head) .close { flex: none; width: var(--tap); padding: 0; font-size: 24px; line-height: 1; text-decoration: none; }
+.fl-body { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; padding: 16px 20px; }
+.fl-body :is(select, .facet-btn) { width: 100%; }
+.fl-foot { display: flex; flex: none; align-items: center; gap: 12px; padding: 4px; border-top: 1px solid var(--mist); }
+.fl-show { display: none; }
+.facet-btn { justify-content: space-between; gap: 8px; padding: 0 12px; font-weight: 400; border-color: var(--slate); }
+.facet-btn .fb-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* the checklists of the columns that are folded away (listx.js, FOLDS) */
+.toolbar :is(.seg-field, .life-field, .abc-field, .owner-field) { display: none; }
+@media (max-width: 1279px) { .toolbar :is(.seg-field, .life-field) { display: flex; } }
+@media (max-width: 1023px) { .toolbar :is(.abc-field, .owner-field) { display: flex; } }
+
 /* the clients opened lately, under the search box while it is in use and empty */
 .recent-scrim { position: fixed; inset: 0; z-index: 59; }
-.recent-drop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; width: 360px; max-width: 100%; max-height: min(420px, 60vh); padding: 8px 0; overflow-y: auto; background: var(--white); border: 1px solid var(--sky); border-top: 3px solid var(--navy); }
+.recent-drop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; width: 420px; max-width: 100%; max-height: min(460px, 60vh); overflow-y: auto; background: var(--white); border: 1px solid var(--sky); border-top: 3px solid var(--navy); }
 .toolbar .search:has(.recent-drop) input { position: relative; z-index: 60; }
-.recent-drop .rd-l { padding: 4px 16px; color: var(--slate); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
-.recent-drop .rd-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--tap); padding: 4px 16px; background: none; border: 0; color: var(--navy-deep); font: 15px/1.3 var(--sans); text-align: left; cursor: pointer; }
+.recent-drop .rd-l { padding: 10px 16px; background: var(--mist); border-bottom: 1px solid var(--sky); color: var(--navy-deep); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.recent-drop .rd-row { display: flex; align-items: baseline; gap: 12px; width: 100%; min-height: var(--tap); padding: 10px 16px; background: none; border: 0; color: var(--navy-deep); text-align: left; cursor: pointer; }
+.recent-drop .rd-row + .rd-row { border-top: 1px solid var(--mist); }
 .recent-drop .rd-row:is(:hover, .sel) { background: var(--card); }
 .recent-drop .rd-row:focus-visible { outline-offset: -2px; }
-.recent-drop .rn { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.recent-drop .ri { flex: none; color: var(--slate); font-size: 13px; }
+.recent-drop .rn { flex: 1; min-width: 0; font: 400 17px/1.3 var(--serif); overflow-wrap: anywhere; }
+.recent-drop .ri { flex: none; color: var(--slate); font: 13px/1.3 var(--sans); }
 
 /* the shortcuts; how many are shown */
-.quick { padding: 0 0 8px; }
+.quick { padding: 0 0 2px; }
 .qchips { display: flex; flex-wrap: wrap; gap: 8px; }
-.listbar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 4px 0 8px; color: var(--slate); font-size: 13px; }
+.listbar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 4px 0 6px; color: var(--slate); font-size: 13px; line-height: 1.45; }
 .listbar b { color: var(--navy-deep); }
 
 /* ---- the table. clip, not hidden: hidden would make a scroll box of the frame, and the headings would not stay in sight */
 .list-frame { padding: 0; overflow: clip; }
 #list-host:focus { outline: none; }
 .loading-list { opacity: .45; transition: opacity .12s; }
+.list-frame :is(.empty, .err-box, .loading) { padding: 40px 20px; }
+.list-frame .empty p { font: 400 21px/1.3 var(--serif); color: var(--navy-deep); }
+.list-frame .err-box { margin: 20px; padding: 12px 20px; border-left: 2px solid var(--alert); text-align: left; }
+.list-frame .err-box .h2 { margin: 0 0 4px; }
+.list-frame .err-box p { color: var(--slate); }
 table.clients tbody tr { cursor: pointer; }
 table.clients tbody tr.sel { background: var(--mist); }
 table.clients tbody tr:focus-visible { outline-offset: -2px; }
 table.clients .num { text-align: right; }
 table.clients td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.clients .muted { color: var(--slate); }
 table.clients .nm { font: 400 17px/1.3 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
-table.clients .ref { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 2px; color: var(--slate); font-size: 13px; }
-table.clients .ref .id { white-space: nowrap; }
-table.clients .src:empty { display: none; }
+/* under the name: plain words on one baseline; what is marked on the record is navy */
+table.clients .ref { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; color: var(--slate); font: 13px/1.45 var(--sans); }
+table.clients .id { white-space: nowrap; }
+table.clients .mark { color: var(--navy); }
 table.clients tr.closed :is(.nm, td) { color: var(--slate); }
-.left-mark { margin-left: 4px; color: var(--slate); font-size: 13px; white-space: nowrap; }
-.pager { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 20px; color: var(--slate); font-size: 13px; }
+.left-mark { color: var(--slate); font-size: 13px; white-space: nowrap; }
+.pager { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 12px; border-top: 1px solid var(--mist); color: var(--slate); font-size: 13px; }
 
 /* a heading: the words sort, the arrow beside them opens the column's checklist; both 44 px high */
-table.clients th { padding: 4px 8px 4px 12px; }
-table.clients th .th-in { display: flex; align-items: center; gap: 0 4px; }
+table.clients thead th { padding: 4px 0 4px 8px; letter-spacing: .04em; vertical-align: middle; }
+table.clients th .th-in { display: flex; align-items: center; }
+table.clients thead th.num { padding-right: 8px; }
 table.clients th.num .th-in { justify-content: flex-end; }
 .th-sort, .th-filter { min-height: var(--tap); padding: 0; background: none; border: 0; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
 .th-sort { display: inline-flex; align-items: center; gap: 4px; min-width: var(--tap); text-align: left; }
 th.num .th-sort { justify-content: flex-end; text-align: right; }
 :is(.th-sort, .th-filter):hover { text-decoration: underline; text-underline-offset: 3px; }
-.th-sort .arr { opacity: .5; }
-th.sorted .th-sort .arr { opacity: 1; }
-.th-filter { flex: none; width: var(--tap); margin-right: -8px; }
+.th-filter { flex: none; width: var(--tap); }
 .th-filter.on { background: var(--navy); color: var(--white); }
 
-/* From 721 px a table: words wrap where the room is short, and the least important columns go one by one (Last contact,
-   Lifecycle, Segment, ABC, Status). What such a column held then stands under the name (.fo, listx.js), its filter in the
-   panel. The filter bar and the headings stay in sight under the kit's tabs (--top-h, --bar-h: syncSticky, app.js). */
-table.clients .fo, table.clients td.col-meta { display: none; }
+/* The columns go by the window's width (listx.js, FOLDS): all of them from 1280 px; under it Segment and Lifecycle, under 1024
+   also ABC, Owner and Last contact stand under the name (.fo) and their checklists in the panel. The search and the headings
+   stay in sight under the kit's tabs (--top-h, --bar-h: syncSticky, app.js). */
+table.clients .fo { display: none; }
 @media (min-width: 721px) {
   table.clients td.col-spend .unit { display: none; }     /* the heading names the currency */
-  table.clients td { padding-left: 12px; padding-right: 8px; }
-  .toolbar:not(.open) { position: sticky; top: var(--top-h); z-index: 30; }
+  table.clients tbody :is(th[scope="row"], td.col-review, td) { padding: 5px 8px; }
+  table.clients td { font-size: 14px; line-height: 1.35; }
+  table.clients thead .col-ref { width: 27%; }
+  .toolbar { position: sticky; top: var(--top-h); z-index: 30; }
   table.clients thead th { position: sticky; top: calc(var(--top-h) + var(--bar-h, 0px)); z-index: 2; }
   table.clients :is(tr, button) { scroll-margin-top: calc(var(--top-h) + var(--bar-h, 0px) + 64px); }
-  table.clients td.col-ref { min-width: 204px; }
-  table.clients td.col-owner { min-width: 124px; overflow-wrap: anywhere; }
+  table.clients td.col-owner { min-width: 112px; overflow-wrap: anywhere; }
   table.clients td.col-review .chip { white-space: normal; }
 }
-@media (min-width: 721px) and (max-width: 1400px) { table.clients .col-contact { display: none; } table.clients .fo-contact { display: inline; } }
-@media (min-width: 721px) and (max-width: 1240px) { table.clients .col-life { display: none; } table.clients .fo-life { display: inline; } }
-@media (min-width: 721px) and (max-width: 1100px) { table.clients .col-seg { display: none; } table.clients .fo-seg { display: inline; } }
-@media (min-width: 721px) and (max-width: 950px) { table.clients .col-abc { display: none; } table.clients .fo-abc { display: inline; } }
-@media (min-width: 721px) and (max-width: 830px) { table.clients :is(td.col-review, th:nth-child(2)) { display: none; } table.clients .fo-status { display: inline-flex; } }
+/* nine columns in Russian: the sign that a heading can sort gives its room to the names; the sorted one keeps its arrow */
+@media (min-width: 1280px) and (max-width: 1439px) { table.clients th:not(.sorted) .arr { display: none; } }
+@media (min-width: 1440px) { table.clients thead .col-spend { min-width: 148px; } }
+@media (min-width: 721px) and (max-width: 1279px) { table.clients thead .col-ref { width: 34%; } table.clients :is(.col-seg, .col-life) { display: none; } table.clients :is(.fo-seg, .fo-life) { display: inline; } }
+@media (min-width: 721px) and (max-width: 1023px) { table.clients thead .col-ref { width: 52%; } table.clients :is(.col-abc, .col-owner, .col-contact) { display: none; } table.clients :is(.fo-abc, .fo-owner, .fo-contact) { display: inline; } }
 
-/* To 720 px a block a client: the name and the sum, the marks, one line with the rest */
+/* an iPad held upright: the search keeps its hint whole */
+@media (min-width: 721px) and (max-width: 899px) { .toolbar > .btn, .toolbar .add-field .btn { padding: 0 10px; } .filters-toggle .lic { display: none; } }
+
+/* To 720 px a block a client: the name and the sum on one line, under them everything else in words */
 @media (max-width: 720px) {
   .toolbar { margin: 0 -16px; padding: 8px 16px; }
   .toolbar .search { flex-basis: 100%; }
-  .toolbar :is(.filters-toggle, .add-field) { flex: 1 1 auto; }
-  .toolbar .add-field .btn { flex: 1 1 auto; }
-  .toolbar.open .filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 12px; }
-  .toolbar .field.reset { grid-column: 1 / -1; }
-  .toolbar .field.reset > span { display: none; }
+  .toolbar :is(.filters-toggle, .add-field, .add-field .btn) { flex: 1 1 auto; }
+  .toolbar.open .filters-wrap { position: fixed; inset: 0; z-index: 100; }
+  .filters-scrim { background: rgba(0, 26, 74, .4); }
+  .filters { top: auto; right: 0; bottom: var(--kb, 0px); left: 0; width: auto; max-width: none; max-height: 85%; border-width: 3px 0 0; }
+  .fl-head { padding-left: 16px; }
+  .fl-body { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; padding: 12px 16px; overflow-y: auto; overscroll-behavior: contain; }
+  .fl-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .fl-show { display: inline-flex; flex: 1; }
   .recent-drop { width: 100%; }
-  .qchips:not(.pchips) { flex-wrap: nowrap; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
-  .qchips:not(.pchips)::-webkit-scrollbar { display: none; }
-  .qchips:not(.pchips) .qchip { flex: 0 0 auto; }
   table.clients thead { display: none; }
-  table.clients, table.clients tbody, table.clients td { display: block; }
-  table.clients tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; height: auto; padding: 12px; border-bottom: 1px solid var(--mist); }
-  table.clients td { padding: 0; border: 0; }
-  table.clients .chip { white-space: normal; }
-  table.clients td.col-spend { grid-column: 2; grid-row: 1; }
-  table.clients :is(td.col-review, td.col-meta) { grid-column: 1 / -1; }
-  table.clients td.col-review:not(:has(.chip)) { display: none; }
-  table.clients td.col-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--slate); font-size: 13px; }
-  table.clients :is(td.col-abc, td.col-seg, td.col-life, td.col-owner, td.col-last, td.col-contact) { display: none; }
+  table.clients, table.clients tbody { display: block; }
+  table.clients tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; height: auto; padding: 10px 12px; border-bottom: 1px solid var(--mist); }
+  table.clients tbody tr:last-child { border-bottom: 0; }
+  table.clients .col-ref { display: contents; }
+  table.clients .ref { grid-column: 1 / -1; }
+  table.clients .fo { display: inline; }
+  table.clients td { display: none; padding: 0; border: 0; }
+  table.clients td.col-spend { display: block; grid-column: 2; grid-row: 1; line-height: 22px; }
 }
 
 /* on the narrowest phones the name has the whole width and the sum stands under it */
 @media (max-width: 389px) {
   .toolbar .add-field { min-width: 0; }
   .toolbar .add-field .btn { padding: 0 10px; }
-  table.clients td.col-ref { display: contents; }
   table.clients .nm { grid-column: 1 / -1; }
-  table.clients td.col-spend { grid-row: 2; }
+  table.clients td.col-spend { grid-column: 1 / -1; grid-row: 3; }
 }
 
 /* ---- a column's checklist, in its box (.facet-pop, forms.css) */
-.fp-list { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
-.fp-row { display: flex; flex: none; align-items: center; gap: 12px; min-height: var(--tap); padding: 4px 8px; line-height: 1.3; cursor: pointer; }
+#facet-pop { gap: 0; padding: 0; overflow: hidden; }
+.fp-head { padding: 4px 4px 4px 16px; border-bottom: 1px solid var(--mist); }
+#facet-pop > .fp-q { width: auto; margin: 12px 12px 4px; }
+.fp-list { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 0; padding: 0 12px; overflow-y: auto; overscroll-behavior: contain; }
+.fp-row { display: flex; flex: none; align-items: center; gap: 12px; min-height: var(--tap); padding: 4px; line-height: 1.3; cursor: pointer; }
 .fp-row:hover { background: var(--card); }
 .fp-row input { flex: none; width: 20px; height: 20px; min-height: 20px; margin: 0; }
 .fp-row .fp-l { min-width: 0; overflow-wrap: anywhere; }
 .fp-row .fp-n { margin-left: auto; color: var(--slate); font-size: 13px; }
-.fp-all { border-bottom: 1px solid var(--mist); font-weight: 700; }
-.fp-actions { display: flex; flex: none; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
-.fp-msg { margin: 8px; }
+.fp-all { margin: 0 12px; border-bottom: 1px solid var(--mist); font-weight: 700; }
+.fp-actions { display: flex; flex: none; flex-wrap: wrap; gap: 8px; padding: 12px; border-top: 1px solid var(--mist); }
+.fp-msg, #facet-pop > .form-err { margin: 12px 16px; }
+@media (max-width: 720px) { .fp-actions { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); } .fp-actions .primary { flex: 1; } }

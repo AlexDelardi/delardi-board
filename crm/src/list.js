@@ -5,6 +5,12 @@
    ========================================================================= */
 Object.assign(RU, {
   "Filters": "Фильтры",
+  "Show {n}": "Показать {n}",
+  "Show the list": "Показать список",
+  "never": "не было",
+  "Never contacted": "Контакта не было",
+  "Bought {d}": "Покупка {d}",
+  "The list could not be loaded.": "Список не загрузился.",
 });
 
 /* -------------------------------------------------------- what is asked for */
@@ -147,7 +153,17 @@ function selectField(label, key, options) {
 }
 const FILTER_KEYS = ["status", "owner", "type", "abc_class", "lifecycle_status"];
 let searchTimer = null;
+// The two signs of the row: a lens in the search field, sliders on the button.
+const LENS = "M8.5 3a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M12.5 12.5L17 17", SLIDERS = "M3 5h14M3 10h14M3 15h14M7 3v4M13 8v4M9 13v4";
+function lineIcon(d) {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+  svg.setAttribute("viewBox", "0 0 20 20"); svg.setAttribute("class", "lic"); svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", d);
+  svg.append(path);
+  return svg;
+}
 function renderToolbar() {
+  if (S.filterPanel) redrawFilters();
   const q = el("input", { type: "search", placeholder: tr("Name, reference or phone"), value: S.f.q,
     "aria-label": tr("Search by name, client reference or phone number"),
     autocomplete: "off", enterkeyhint: "search", onfocus: recentOpen, onclick: recentOpen,
@@ -155,35 +171,74 @@ function renderToolbar() {
     oninput: (e) => { clearTimeout(searchTimer); const v = e.target.value.trim(); searchTimer = setTimeout(() => setFilter({ q: v }), 280); } });
   const tx = (list) => list.map(([v, t]) => [v, tr(t)]);
   // One row at every width: the search, the filters behind their button, the two actions; under it what is switched on.
-  // A column that is folded away has its checklist in the panel (segmentField, css/list.css).
-  return el("div", { class: "toolbar" + (S.filtersOpen ? " open" : ""), id: "toolbar" }, [
-    el("label", { class: "field search" }, [el("span", { class: "sr-only", text: tr("Search") }), q]),
-    el("button", { class: "btn filters-toggle", type: "button", "aria-expanded": S.filtersOpen ? "true" : "false",
-      "aria-controls": "filters", onclick: () => toggleFilters(), text: filtersLabel() }),
+  // The panel under the button (from the bottom of a phone) has what no heading of the table offers: a column that is folded
+  // away has its checklist there (segmentField, css/list.css).
+  return el("div", { class: "toolbar", id: "toolbar" }, [
+    el("label", { class: "field search" }, [lineIcon(LENS), el("span", { class: "sr-only", text: tr("Search") }), q]),
+    el("button", { class: "btn filters-toggle", type: "button", "aria-haspopup": "dialog", "aria-expanded": "false", "aria-controls": "filters",
+      onclick: () => toggleFilters() }, [lineIcon(SLIDERS), el("span", { class: "ft-l", text: filtersLabel() })]),
     canAdd() || canExport() ? el("div", { class: "add-field" }, [exportButton(), addClientButton()]) : null,
     el("div", { class: "fpills", id: "fpills", role: "group", "aria-label": tr("Filters in force") }),
-    el("div", { class: "filters", id: "filters" }, [
-      selectField(tr("Status"), "status", withMulti("status", tx(STATUS_OPTIONS))),
-      selectField(tr("Owner"), "owner", withMulti("owner", ownerOptions())),
-      selectField(tr("Records"), "type", tx(TYPES)),
-      segmentField(),
-      selectField(tr("Not contacted"), "contact", tx(CONTACT_FILTER)),
-      selectField(tr("Sort"), "sort", sortOptions()),
-      el("div", { class: "field reset" }, [el("span", { "aria-hidden": "true", text: " " }),
-        el("button", { class: "btn subtle", type: "button", onclick: resetFilters, text: tr("Reset") })]),
-    ]),
+    el("div", { class: "filters-wrap" }, [el("div", { class: "filters-scrim" }),
+      el("section", { class: "filters", id: "filters", role: "dialog", "aria-modal": "true", "aria-labelledby": "filters-title", tabindex: "-1" }, [
+        el("div", { class: "fl-head" }, [el("h2", { class: "h2", id: "filters-title", text: tr("Filters") }),
+          el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), onclick: () => closeFilters(), text: "×" })]),
+        el("div", { class: "fl-body" }, [
+          selectField(tr("Status"), "status", withMulti("status", tx(STATUS_OPTIONS))),
+          selectField(tr("Owner"), "owner", withMulti("owner", ownerOptions())),
+          selectField(tr("Records"), "type", tx(TYPES)),
+          segmentField(),
+          selectField(tr("Not contacted"), "contact", tx(CONTACT_FILTER)),
+          selectField(tr("Sort"), "sort", sortOptions()),
+        ]),
+        el("div", { class: "fl-foot" }, [
+          el("div", { class: "field reset" }, [el("button", { class: "btn subtle", type: "button", onclick: resetFilters, text: tr("Reset") })]),
+          el("button", { class: "btn primary fl-show", type: "button", onclick: () => closeFilters(), text: showLabel() }),
+        ]),
+      ])]),
   ]);
 }
 const filtersLabel = () => { const n = activeFilterCount(); return n ? tr("Filters ({n})", { n }) : tr("Filters"); };
+// "Show 12": how many clients the choices leave, on the button that puts a phone's panel away.
+const showLabel = () => (S.error ? tr("Show the list") : tr("Show {n}", { n: S.total }));
+
+/* the panel: over the page (kitLayer), so the list behind it follows each choice at once. On a phone it is a step of the
+   history as well: Back puts it away and stays in the tool. */
 function toggleFilters(open) {
-  S.filtersOpen = typeof open === "boolean" ? open : !S.filtersOpen;
-  const bar = $("#toolbar");
-  if (bar) bar.classList.toggle("open", S.filtersOpen);
-  const btn = $(".filters-toggle");
-  if (btn) btn.setAttribute("aria-expanded", S.filtersOpen ? "true" : "false");
-  if (S.filtersOpen) { const first = $("#filters select"); if (first) first.focus(); }
-  syncSticky();
+  const now = !!S.filterPanel, want = typeof open === "boolean" ? open : !now;
+  if (want !== now) (want ? openFilters : closeFilters)();
 }
+function openFilters() {
+  const bar = $("#toolbar");
+  if (!bar) return;
+  const p = S.filterPanel = { step: isPhone() };     // the width it was opened at, too: redrawFilters
+  bar.classList.add("open");
+  $(".filters-toggle").setAttribute("aria-expanded", "true");
+  if (p.step) pushOverlay("filters");
+  p.layer = kitLayer($("#toolbar .filters-wrap"), { inside: $("#filters"), scrim: $("#toolbar .filters-scrim"), focus: "#filters select", remove: false,
+    fallback: () => $(".filters-toggle"), canClose: () => { closeFilters(); return false; }, onClose: () => { if (S.filterPanel === p) closeFilters(false); } });
+}
+function closeFilters(refocus, fromHistory) {
+  const p = S.filterPanel, bar = $("#toolbar"), btn = $(".filters-toggle");
+  S.filterPanel = null;
+  if (bar) bar.classList.remove("open");             // out of sight first, then the focus goes back
+  if (btn) btn.setAttribute("aria-expanded", "false");
+  if (!p) return;
+  if (S.facet) closeFacet(true);
+  if (p.layer) p.layer.close(refocus !== false);
+  if (p.step && !fromHistory) popOverlay("filters");
+}
+// The page is drawn anew and its panel went with the old one: it is closed, or, when the window was only turned over the
+// width of a phone, opened again with the checklist that lay over it.
+function redrawFilters() {
+  const turned = !S.locked && S.filterPanel.step !== isPhone(), f = turned ? S.facet : null;
+  if (f) { S.facet = null; f.layer.close(false); }
+  closeFilters(false);
+  if (turned) setTimeout(() => { openFilters(); if (f && S.filterPanel) { S.facet = f; facetLayer(f); renderFacet(); } }, 0);
+}
+window.addEventListener("popstate", () => {
+  if (S.filterPanel && S.filterPanel.step && ((history.state && history.state.depth) || 0) <= S.ov.indexOf("filters")) closeFilters(true, true);
+});
 // Each filter in force, as a pill that can take itself off. That is the point
 // of folding the bar: the screen says what is on, not what is available.
 function renderPills() {
@@ -205,7 +260,7 @@ function renderPills() {
 function renderToolbarValues() {
   refreshSelects();
   const btn = $(".filters-toggle");
-  if (btn) btn.textContent = filtersLabel();
+  if (btn) btn.querySelector(".ft-l").textContent = filtersLabel();
   renderPills();
   renderScoreboard();
   renderQuick();
@@ -226,6 +281,12 @@ function sourceLine(r) {
   if (tg) return tg;
   return "";                                      // where a record first came from no longer matters on the list
 }
+// Its words, in the list: a lead, a merged record and a deleted one say what they are; an ordinary client says nothing.
+function statusWords(r) {
+  if (!["lead", "merged", "deleted"].includes(r.review_status)) return "";
+  return r.review_status === "merged" && r.merged_into ? tr("Merged") + " " + tr("into {id}", { id: r.merged_into }) : tr(STATUS[r.review_status].label);
+}
+// ... and as a mark, beside the name of a client's page (record.js).
 function statusChip(r) {
   const key = r.review_status || (r.queue_class === "conflict" ? "decision" : r.queue_class === "gap" ? "confirm" : "clean");
   // only a lead, a merged record and a deleted one carry a mark; an ordinary client record carries none
@@ -238,43 +299,43 @@ function statusChip(r) {
 function ownerCell(r) {
   if (blank(r.client_owner)) return el("span", { class: "muted", text: "—" });
   const kids = [el("span", { text: who(r.client_owner) })];
-  if (ownerHasLeft(r.client_owner, r.owner_active)) kids.push(el("span", { class: "left-mark", text: tr("has left") }));
+  if (ownerHasLeft(r.client_owner, r.owner_active)) kids.push(" ", el("span", { class: "left-mark", text: tr("has left") }));
   return el("span", {}, kids);
 }
+// The line under the name: plain words on one baseline. First the reference, where the record came from and what is marked
+// on it (navy); then what the columns that are folded away held, one piece a column, shown by the styles when its column
+// goes (css/list.css, .fo). An empty value says nothing there.
+function underName(r) {
+  const bit = (cls, text) => (blank(text) ? null : el("span", { class: cls, text }));
+  return el("div", { class: "ref" }, [
+    bit("id", r.client_id), bit("src", sourceLine(r)),
+    r.related_party ? bit("mark", tr("Related")) : null,
+    r.record_type === "prospect" ? bit("mark", tr("Prospect")) : null,
+    r.do_not_contact ? bit("mark dnc", tr("Do not contact")) : null,
+    bit("mark fo fo-status", statusWords(r)),
+    bit("fo fo-abc", r.abc_class ? tr("Class {c}", { c: r.abc_class }) : ""),
+    bit("fo fo-seg", blank(r.rfm_segment) ? "" : trv(r.rfm_segment)),
+    bit("fo fo-life", blank(r.lifecycle_status) ? "" : trv(r.lifecycle_status)),
+    blank(r.client_owner) ? null : el("span", { class: "fo fo-owner" }, [ownerCell(r)]),
+    bit("fo fo-last", r.last_purchase_at ? tr("Bought {d}", { d: fmtDate(r.last_purchase_at) }) : ""),
+    bit("fo fo-contact", r.last_contact_on ? tr("Contacted {d}", { d: fmtDate(r.last_contact_on) }) : tr("Never contacted")),
+  ]);
+}
 function renderRow(r) {
-  const open = () => openCard(r.client_id);
-  const name = blank(r.display_name) ? tr("Unnamed record") : r.display_name;
+  const open = () => openCard(r.client_id), none = (v) => (blank(v) ? " muted" : "");
+  const name = blank(r.display_name) ? tr("Unnamed record") : r.display_name, status = statusWords(r);
   return el("tr", { tabindex: S.locked ? null : "0", "data-id": r.client_id, "aria-label": tr("Open {id}", { id: r.client_id }) + " — " + name,
     class: [r.review_status === "deleted" || r.review_status === "merged" ? "closed" : "", r.client_id === S.cardId ? "sel" : ""].join(" ").trim() || null,
     onclick: open, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } }, [
-    // v14: the name leads; the reference, where the record came from and any
-    // marks share one line under it instead of taking two.
-    el("td", { class: "col-ref" }, [
-      el("div", { class: "nm", text: name }),
-      el("div", { class: "ref" }, [
-        el("span", { class: "id", text: r.client_id }),
-        el("span", { class: "src", text: sourceLine(r) }),
-        r.related_party ? chip({ glyph: "◇", tone: "" }, tr("Related"), "dashed") : null,
-        r.record_type === "prospect" ? chip({ glyph: "○", tone: "" }, tr("Prospect")) : null,
-        r.do_not_contact ? dncChip() : null,
-        ...foldedBits(r),
-      ]),
-    ]),
-    el("td", { class: "col-review" }, [statusChip(r)]),
+    el("th", { scope: "row", class: "col-ref" }, [el("div", { class: "nm", text: name }), underName(r)]),
+    el("td", { class: "col-review" }, status ? [el("span", { class: "chip" }, r.review_status === "merged" && r.merged_into ? [tr("Merged") + " ", el("span", { class: "id", text: tr("into {id}", { id: r.merged_into }) })] : status)] : []),
     el("td", { class: "col-abc" }, [r.abc_class ? el("span", { class: "abc", "data-c": r.abc_class, text: r.abc_class }) : el("span", { class: "muted", text: "—" })]),
-    el("td", { class: "col-seg", text: trv(r.rfm_segment) }),
-    el("td", { class: "col-life", text: trv(r.lifecycle_status) }),
+    el("td", { class: "col-seg" + none(r.rfm_segment), text: trv(r.rfm_segment) }),
+    el("td", { class: "col-life" + none(r.lifecycle_status), text: trv(r.lifecycle_status) }),
     el("td", { class: "col-owner" }, [ownerCell(r)]),
-    el("td", { class: "col-last num", text: fmtDate(r.last_purchase_at) }),
+    el("td", { class: "col-last num" + none(r.last_purchase_at), text: fmtDate(r.last_purchase_at) }),
     contactCell(r),
-    el("td", { class: "col-spend num" }, r.lifetime_spend_uzs === null || r.lifetime_spend_uzs === undefined ? "—" : [fmtSum(r.lifetime_spend_uzs, false), el("span", { class: "unit", text: "\u00a0" + SUM_UNIT() })]),
-    el("td", { class: "col-meta" }, [
-      r.abc_class ? el("span", { text: tr("Class {c}", { c: r.abc_class }) }) : null,
-      r.lifecycle_status ? el("span", { text: tr(r.lifecycle_status) }) : null,
-      !blank(r.client_owner) ? el("span", {}, [ownerCell(r)]) : null,
-      r.last_purchase_at ? el("span", { text: tr("Last {d}", { d: fmtDate(r.last_purchase_at) }) }) : null,
-      r.last_contact_on ? el("span", { class: "m-contact", text: tr("Contacted {d}", { d: fmtDate(r.last_contact_on) }) }) : null,
-    ]),
+    el("td", { class: "col-spend num" + none(r.lifetime_spend_uzs) }, blank(r.lifetime_spend_uzs) ? "—" : [fmtSum(r.lifetime_spend_uzs, false), el("span", { class: "unit", text: "\u00a0" + SUM_UNIT() })]),
   ]);
 }
 function renderListHost() {
@@ -291,15 +352,12 @@ function renderListHost() {
 
   const panel = el("div", { class: "frame list-frame" });
   if (S.error && !S.locked) {
-    panel.appendChild(el("div", { class: "err-box" }, [
-      el("p", { text: S.error }),
-      el("button", { class: "btn", type: "button", onclick: loadList, text: tr("Try again") }),
-    ]));
+    panel.append(stateBox("error", S.error, { label: tr("Try again"), run: loadList }));
+    panel.querySelector(".err-box").prepend(el("h2", { class: "h2", text: tr("The list could not be loaded.") }));
+  } else if (S.loading && !S.rows.length) {
+    panel.append(stateBox("loading", tr("Loading…")));
   } else if (!S.rows.length && !S.locked) {
-    panel.appendChild(el("div", { class: "empty" }, [
-      el("p", { text: tr("No records match these filters.") }),
-      el("button", { class: "btn", type: "button", onclick: resetFilters, text: tr("Clear filters") }),
-    ]));
+    panel.append(stateBox("empty", tr("No records match these filters."), { label: tr("Clear filters"), run: resetFilters }));
   } else {
     const table = el("table", { class: "tbl clients" + (S.loading ? " loading-list" : "") }, [
       el("caption", { class: "sr-only", text: tr("Client records") }),
@@ -318,6 +376,8 @@ function renderListHost() {
     }
   }
   host.appendChild(panel);
+  const show = $("#filters .fl-show");
+  if (show) show.textContent = showLabel();
   restoreHeadFocus(headFocus);
 }
 function describeFilters() {

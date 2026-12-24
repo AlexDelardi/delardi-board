@@ -47,15 +47,15 @@ Object.assign(RU, {
 /* -------------------------------------------------------------- the columns */
 // key, heading, cell class, first direction, checklist column
 const LIST_COLS = [
-  ["name", "Client", "", "asc", null],
-  ["status", "Status", "", "asc", "status"],
+  ["name", "Client", "col-ref", "asc", null],
+  ["status", "Status", "col-review", "asc", "status"],
   ["abc", "ABC", "col-abc", "asc", "abc"],
   ["segment", "Segment", "col-seg", "asc", "segment"],
   ["lifecycle", "Lifecycle", "col-life", "asc", "lifecycle"],
   ["owner", "Owner", "col-owner", "asc", "owner"],
   ["last", "Last purchase", "col-last num", "desc", null],
   ["contact", "Last contact", "col-contact num", "desc", null],
-  ["spend", "Lifetime spend", "col-sp num", "desc", null],
+  ["spend", "Lifetime spend", "col-spend num", "desc", null],
 ];
 const FACETS = ["abc", "segment", "lifecycle", "owner"];
 // The select in the filter bar that each checklist stays in step with.
@@ -84,8 +84,10 @@ function sortBy(col) {
   setFilter({ sort: sortKeyFor(col, dir) });
 }
 // A column folded away has no heading to sort by: the list offers what it would, both ways. The widths are the styles'
-// (css/list.css, table.clients .fo); to 720 px a client is a block with no headings at all.
-const FOLDS = [["status", 830], ["abc", 950], ["segment", 1100], ["lifecycle", 1240]].map(([col, w]) => [col, window.matchMedia("(max-width: " + w + "px)")]);
+// (css/list.css, .fo): all columns from 1280 px, without Segment and Lifecycle from 1024, Client, Status, Last purchase and
+// Lifetime spend from 721; to 720 a client is a block with no headings at all. They go by the window, as the approved
+// drawing does, not by the frame's own width: the frame is as wide as the page, and at 721 px it is narrower than at 720.
+const FOLDS = [["name", 720], ["status", 720], ["abc", 1023], ["owner", 1023], ["segment", 1279], ["lifecycle", 1279]].map(([col, w]) => [col, window.matchMedia("(max-width: " + w + "px)")]);
 for (const [, mq] of FOLDS) mq.addEventListener("change", () => refreshSelects());
 function sortOptions() {
   const list = SORTS.map(([v, t]) => [v, tr(t)]);
@@ -154,15 +156,6 @@ function listParamsX(f, p) {
 // v14: what is switched on, as one list — the filter bar shows these as pills
 // instead of nine selects standing by in case they are wanted. One entry per
 // thing in force, each able to take itself off.
-// Escape closes the filter panel, as it does every other layer here.
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.filtersOpen && !S.cardId && !S.add && !kitLayerOpen() && !document.querySelector("#kit-menu")) {
-    const btn = document.querySelector(".filters-toggle");
-    toggleFilters(false);
-    if (btn) btn.focus();
-  }
-});
-
 function activeFilterPills() {
   const f = S.f, m = f.multi || {}, out = [];
   const clearSel = (k) => () => setFilter({ [k]: "" });
@@ -248,18 +241,8 @@ function segmentField() {
   return out;
 }
 function contactCell(r) {
-  return el("td", { class: "col-contact num", title: r.last_contact_on ? [channelLabel(r.last_contact_channel), who(r.last_contact_by)].filter(Boolean).join(" · ") : null,
-    text: r.last_contact_on ? fmtDate(r.last_contact_on) : "—" });
-}
-// What the folded columns held, in the line under the name: one piece per column, shown by the styles when its column goes
-// (css/list.css, .fo). An empty value and an ordinary record's status say nothing there, as "—" does in the column.
-function foldedBits(r) {
-  const bit = (key, text) => (text ? el("span", { class: "fo fo-" + key, text }) : null);
-  const chip = statusChip(r);
-  if (chip.classList.contains("chip")) chip.classList.add("fo", "fo-status");
-  return [chip.classList.contains("fo") ? chip : null, bit("abc", r.abc_class ? tr("Class {c}", { c: r.abc_class }) : ""),
-    bit("seg", blank(r.rfm_segment) ? "" : trv(r.rfm_segment)), bit("life", blank(r.lifecycle_status) ? "" : trv(r.lifecycle_status)),
-    bit("contact", r.last_contact_on ? tr("Contacted {d}", { d: fmtDate(r.last_contact_on) }) : "")].filter(Boolean);
+  return el("td", { class: "col-contact num" + (r.last_contact_on ? "" : " muted"), title: r.last_contact_on ? [channelLabel(r.last_contact_channel), who(r.last_contact_by)].filter(Boolean).join(" · ") : null,
+    text: r.last_contact_on ? fmtDate(r.last_contact_on) : tr("never") });
 }
 
 /* ------------------------------------------------------------ the checklist */
@@ -299,13 +282,16 @@ function toggleFacet(col, anchor) {
   if (S.facet && S.facet.col === col) { closeFacet(); return; }
   openFacet(col, anchor);
 }
+function facetLayer(f) {
+  f.layer = kitLayer($("#facet-wrap"), { inside: $("#facet-pop"), scrim: $("#facet-wrap .box-scrim"), remove: false, fallback: () => shownAnchor(f) || f.back(),
+    canClose: () => { closeFacet(); return false; }, onClose: () => { if (S.facet === f) closeFacet(true); } });
+}
 async function openFacet(col, anchor) {
   closeFacet(true);
   const f = { col, anchor, back: opener(), loading: true, error: null, values: [], chosen: new Set(), q: "" };
   S.facet = f;
   renderFacet();
-  f.layer = kitLayer($("#facet-wrap"), { inside: $("#facet-pop"), scrim: $("#facet-wrap .box-scrim"), remove: false, fallback: () => shownAnchor(f) || f.back(),
-    canClose: () => { closeFacet(); return false; }, onClose: () => { if (S.facet === f) closeFacet(true); } });
+  facetLayer(f);
   try {
     f.values = await loadFacet(col);
     f.chosen = facetChosen(col, f.values);
@@ -400,9 +386,12 @@ function renderFacet() {
     document.body.appendChild(el("div", { id: "facet-wrap", class: "box-wrap" }, [el("div", { class: "box-scrim" }), pop]));
   }
   const def = LIST_COLS.find((c) => c[0] === f.col);
-  pop.setAttribute("aria-label", tr("Filter {col}", { col: f.col === "abc" ? "ABC" : tr(def[1]) }));
+  const title = f.col === "abc" ? "ABC" : tr(def[1]);
+  pop.setAttribute("aria-label", tr("Filter {col}", { col: title }));
   pop.innerHTML = "";
-  pop.append(...facetBody(f, () => closeFacet()));
+  pop.append(el("div", { class: "fp-head" }, [el("h2", { class: "h2", text: title }),
+    el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), onclick: () => closeFacet(), text: "×" })]),
+    ...facetBody(f, () => closeFacet()));
   const btn = shownAnchor(f);
   if (btn) btn.setAttribute("aria-expanded", "true");
   placeUnder(pop, btn);
