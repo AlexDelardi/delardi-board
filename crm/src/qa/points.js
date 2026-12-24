@@ -223,5 +223,10 @@ module.exports = async (run, browser) => {
     }
     check("Insights: no console errors", !t.errors.length, t.errors.join(" | "));
     await t.close();
+    const n = await page(browser, 360, 740, { view: "insights", lang: "ru" });
+    await lang(n.page, "ru"); await n.page.waitForSelector("#ins-host[aria-busy=false] .icard");
+    const out = await n.page.evaluate(() => [...document.querySelectorAll("details.numbers > .nums-few")].filter((x) => x.offsetWidth > x.parentElement.clientWidth).length);
+    check("numbers, ru, 360: a closed table is no wider than its frame either", out === 0, out + " wider");
+    await n.close();
   });
 };

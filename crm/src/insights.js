@@ -360,7 +360,7 @@ function numbers(headers, rows) {
   return box;
 }
 function fitNumbers() {
-  document.querySelectorAll("details.numbers[open] > .nums-few").forEach((t) => { t.classList.remove("nums-fold"); if (t.offsetWidth > t.parentElement.clientWidth) t.classList.add("nums-fold"); });
+  document.querySelectorAll("details.numbers > .nums-few").forEach((t) => { t.classList.remove("nums-fold"); if (t.offsetWidth > t.parentElement.clientWidth) t.classList.add("nums-fold"); });
 }
 window.addEventListener("resize", fitNumbers);
 const catLabel = (c) => c === UNASSIGNED ? tr("Category not identified") : tr(c);
@@ -752,5 +752,6 @@ function renderInsights() {
     el("div", { class: "ins-grid" }, birthdayCards(d)),
     ...(d.telegram ? [sectionHead("ins-telegram", tr("Telegram: leads and missed demand")), ...telegramInsights(d.telegram)] : []),
   ]));
+  fitNumbers();
   back();
 }
