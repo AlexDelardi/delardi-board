@@ -240,8 +240,8 @@ module.exports = async (run, browser) => {
       const boxes = () => page.evaluate(() => [...document.querySelectorAll("main > *, .toolbar > *, table.clients thead th, table.clients tbody tr:first-child td, #drawer > *, #drawer .ov-col, .head-acts .btn")].filter((n) => n.getClientRects().length).map((n) => { const r = n.getBoundingClientRect(); return [n.className, r.left, r.top, r.width].map((x) => (typeof x === "number" ? Math.round(x) : x)).join(":"); }).join("\n"));
       const a = await boxes(); await openIt(page, RICH_ID); const b = await boxes(); await ctx.close(); return a + "\n--\n" + b; };
     for (const [w, h] of [[768, 1024], [1024, 768], [1180, 820]]) { const a = await shape(false, w, h), b = await shape(true, w, h), i = a.split("\n").findIndex((l, k) => l !== b.split("\n")[k]); check(`layout ${w} x ${h}: a finger and a mouse see the same page`, a === b, a.split("\n")[i] + " / " + b.split("\n")[i]); }
-    const hex = CSS.filter(([f]) => f !== "insights").flatMap(([f, s]) => (s.match(/#[0-9a-f]{3,8}\b(?![^{]*\{)|rgba?\((?!0, 26, 74)[^)]*\)|border-radius|box-shadow|color-mix/gi) || []).map((m) => f + ": " + m));
-    check("look: no colour of its own, no round corner, no shadow in the styles (Insights' charts: its own task)", !hex.filter((x) => !/#fff/i.test(x)).length, hex.join(" | "));
+    const hex = CSS.flatMap(([f, s]) => (s.match(/#[0-9a-f]{3,8}\b(?![^{]*\{)|rgba?\((?!0, 26, 74)[^)]*\)|border-radius|box-shadow|color-mix/gi) || []).map((m) => f + ": " + m));
+    check("look: no colour of its own, no round corner, no shadow in the styles", !hex.filter((x) => !/#fff/i.test(x)).length, hex.join(" | "));
   });
 
   await run("base 9: messages", async () => {

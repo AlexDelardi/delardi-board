@@ -39,7 +39,7 @@ function telegramInsights(t) {
   if (!t || !t.chats) return [];
   const L = t.leads || {}, M = t.missed || {};
   const leadDrill = () => drill({ status: "lead" }, "", "");
-  const scoreboard = el("div", { class: "scoreboard tg-kpis" }, [
+  const top = figures([
     tile({ label: tr("Chats in the summary"), val: String(num(t.chats)), sub: tr("{n} linked to a record", { n: num(t.linked) }) }),
     tile({ label: tr("Telegram leads"), val: String(num(L.total)), sub: tr("Bought before, by the chat") + ": " + num(L.buyers), onclick: leadDrill }),
     tile({ label: tr("Chats to confirm"), val: String(num(t.to_confirm)), sub: tr("may be a client in the file"),
@@ -47,7 +47,7 @@ function telegramInsights(t) {
     tile({ label: tr("Open missed requests"), val: String(num(M.open)),
       sub: tr("{n} people · {f} in the file", { n: num(M.clients), f: num(M.in_file) }),
       onclick: () => drill({ missed: "any" }, tr("Missed requests"), "") }),
-  ]);
+  ], "ins-kpis");
   const leadItems = [
     ["buyers", "Bought before, by the chat"], ["hot", "Wrote in the last 30 days"],
     ["warm", "Wrote 31–180 days ago"], ["cold", "Wrote more than 180 days ago"],
@@ -58,7 +58,7 @@ function telegramInsights(t) {
     barList(leadItems),
     el("p", { class: "note", text: tr("Each lead is counted once: those who bought first, the rest by when they last wrote.") + " " +
       tr("{n} have a phone number. Days are counted to today; the summary is as of {d}.", { n: num(L.with_phone), d: fmtDate(t.as_of) }) }),
-    el("div", { class: "actions" }, [el("button", { class: "btn sm", type: "button", onclick: leadDrill, text: tr("Open the {n} leads", { n: num(L.total) }) })]),
+    el("button", { class: "btn card-act", type: "button", onclick: leadDrill, text: tr("Open the {n} leads", { n: num(L.total) }) }),
   ]);
   const kinds = (t.by_kind || []).slice();
   const missed = card(tr("What clients asked for and did not get"), tr("Click a bar to open the records in the file."), [
@@ -80,10 +80,10 @@ function telegramInsights(t) {
   ]);
   const years = t.by_year || [];
   const byYear = card(tr("Requests and slow replies by year"), null, [
-    stackedColumns(years.map((y) => ({ label: String(y.year), parts: [num(y.requests), num(y.late)], cap: String(num(y.requests) + num(y.late)),
+    columnChart(years.map((y) => ({ label: String(y.year), parts: [num(y.requests), num(y.late)], cap: String(num(y.requests) + num(y.late)),
       tip: num(y.requests) + " · " + num(y.late), tipLabel: String(y.year), aria: y.year + ": " + num(y.requests) + ", " + num(y.late) })),
       [tr("Requests we could not meet"), tr("Replies after more than a day")]),
     numbers([tr("Year"), tr("Requests we could not meet"), tr("Replies after more than a day")], years.map((y) => [String(y.year), String(num(y.requests)), String(num(y.late))])),
   ]);
-  return [scoreboard, el("div", { class: "ins-grid" }, [leads, missed, brands, byYear])];
+  return [top, el("div", { class: "ins-grid" }, [leads, missed, brands, byYear])];
 }

@@ -4,10 +4,12 @@
    value sits (ABC × lifecycle), the segment playbook, each owner's book, how
    acquisition and the brand mix have moved, and birthdays. Retail by default.
    Every figure clicks through to the client list, filtered to the same people.
-   Charts are plain HTML: one hue for single series, a validated two-colour pair
-   for new vs returning, a one-hue ordinal ramp for ordered buckets. Every chart
-   has its numbers in a table underneath, and every mark has a tooltip that also
-   shows on keyboard focus.
+   Charts are plain HTML in the house colours: navy for one series, navy and sky
+   for two, mist to navy for the matrix. None needs its colours to be read: the
+   number stands on or beside every mark, the legend says what is on top. Every
+   chart has its numbers in a table underneath, and every mark has a tooltip that
+   also shows on keyboard focus.
+   The cards (card) and the closed tables (numbers) are the Cockpit's as well.
    ========================================================================= */
 Object.assign(RU, {
   "Views": "Разделы",
@@ -45,7 +47,7 @@ Object.assign(RU, {
   "Segments in the order the playbook works them. Who calls, and how soon.": "Сегменты в порядке работы по плейбуку: кто звонит и в какой срок.",
   "{shared} of {n} “Cannot lose” clients ({spend}) sit on the shared list with no named owner. The playbook gives this list to the Store Manager.": "{shared} из {n} клиентов «Нельзя потерять» ({spend}) находятся в общем списке без закреплённого владельца. По плейбуку этот список ведёт управляющий магазином.",
   "Who · when": "Кто · когда",
-  "{named} named · {shared} shared": "{named} закреплено · {shared} в общем",
+  "{named} named · {shared} shared": "{named} закреплено · {shared} в общем",
   "Store Manager": "Управляющий",
   "Advisor": "Консультант",
   "Marketing": "Маркетинг",
@@ -69,7 +71,7 @@ Object.assign(RU, {
   "No purchase for three years, low value. Keep on file; include only in broad brand moments.": "Нет покупок три года, низкая ценность. Хранить в базе, включать только в общие рассылки бренда.",
   "Owner books": "Клиентские книги",
   "Each owner's clients by lifecycle. The shared list is the whole team's win-back list.": "Клиенты каждого владельца по жизненному циклу. Общий список — это список возврата для всей команды.",
-  "Class A": "Класс A",
+  "Class A": "Класс A",
   "Priority": "Приоритет",
   "Birthdays 30 d": "ДР за 30 дн.",
   "New clients by year of first purchase": "Новые клиенты по году первой покупки",
@@ -81,6 +83,8 @@ Object.assign(RU, {
   "Returning clients brought {pct} of {y} revenue.": "Вернувшиеся клиенты принесли {pct} выручки {y} года.",
   "From returning clients": "От вернувшихся клиентов",
   "From new clients": "От новых клиентов",
+  "{series}, below": "{series}, снизу",
+  "{series}, on top": "{series}, сверху",
   "Year": "Год",
   "Returning clients": "Вернувшиеся клиенты",
   "New clients": "Новые клиенты",
@@ -88,6 +92,7 @@ Object.assign(RU, {
   "{n} clients ({pct}) bought once, holding {spend}. The second purchase is the biggest lever in the book.": "{n} клиентов ({pct}) купили один раз — это {spend}. Вторая покупка — самый сильный рычаг в базе.",
   "Share of clients": "Доля клиентов",
   "Share of lifetime spend": "Доля суммы покупок",
+  "{a} of clients · {b} of spend": "{a} клиентов · {b} суммы",
   "1 purchase": "1 покупка",
   "2 purchases": "2 покупки",
   "3–4 purchases": "3–4 покупки",
@@ -146,13 +151,11 @@ Object.assign(RU, {
   "From insights": "Из аналитики",
   "Remove this filter": "Убрать этот фильтр",
   "Could not load the insights.": "Не удалось загрузить аналитику.",
-  "Open the list": "Открыть список",
   "Click to see these clients": "Нажмите, чтобы увидеть этих клиентов",
   "automatic recalculation": "автоматический пересчёт",
   "ABC class {a} → {b}": "Класс ABC {a} → {b}",
   "Lifecycle {a} → {b}": "Жизненный цикл: {a} → {b}",
   "Segment {a} → {b}": "Сегмент: {a} → {b}",
-  "Recalculated": "Пересчитано",
   "Priority win-back list": "Приоритетный список возврата",
   "Retail re-cut: ABC is now calculated without the related parties.": "Пересчёт по рознице: ABC теперь считается без связанных лиц.",
   // segment names the workbook uses
@@ -333,7 +336,7 @@ document.addEventListener("focusout", hideTip);
 // link or button shows its readout.
 document.addEventListener("click", (e) => {
   const m = e.target.closest && e.target.closest("[data-tip-v]");
-  if (!m || m.matches("button, a")) return;
+  if (!m || m.closest("button, a")) return;
   const r = m.getBoundingClientRect();
   showTip(m, r.left + r.width / 2, r.top);
 });
@@ -347,149 +350,52 @@ function monthName(m, style) {
   if (style === "short") return KIT_MONTHS[LANG][m - 1];
   return new Date(Date.UTC(2026, m - 1, 1)).toLocaleDateString(LOC(), { month: style || "long", timeZone: "UTC" });
 }
-function card(title, sub, kids, extraClass) {
-  return el("section", { class: "icard" + (extraClass ? " " + extraClass : "") }, [
-    el("h3", { text: title }),
-    sub ? el("p", { class: "isub", text: sub }) : null,
-    ...kids,
-  ]);
-}
+// A card is a frame of the kit with its title over a line, and a sentence on what it holds.
+const card = (title, sub, kids, cls) => frame(el("h3", { class: "h2", text: title }), null,
+  [sub ? el("p", { class: "isub", text: sub }) : null, ...kids], "icard" + (cls ? " " + cls : ""));
 const lede = (text) => el("p", { class: "lede", text });
-function numbers(headers, rows, numericFrom = 1) {
-  return el("details", { class: "numbers" }, [
-    el("summary", { text: tr("Show the numbers") }),
-    el("div", { class: "tbl-scroll" }, [el("table", { class: "mini" }, [
-      el("thead", {}, [el("tr", {}, headers.map((h, i) => el("th", { scope: "col", class: i >= numericFrom ? "num" : null, text: h })))]),
-      el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c, i) => el(i === 0 ? "th" : "td",
-        { scope: i === 0 ? "row" : null, class: i >= numericFrom ? "num" : null, text: c }))))),
-    ])]),
-  ]);
-}
-// No table hides a column: one that does not fit its card becomes a block per row (css/insights.css, .folded). It is measured,
-// because the words, the names and the sums decide the width; measured again whenever the card's own width changes (the
-// window, a closed "Show the numbers" that opens). On a phone every table of four columns or more folds.
-const foldSeen = new ResizeObserver((list) => list.forEach((e) => foldTable(e.target)));
-function foldTable(box) {
-  const t = box.firstElementChild, w = box.clientWidth;
-  if (!w || box.foldW === w) return;
-  box.foldW = w;
-  t.classList.remove("folded");
-  t.classList.toggle("folded", (isPhone() && t.tHead.rows[0].cells.length > 3) || box.scrollWidth > w);
-}
-function foldTables(root) {
-  foldSeen.disconnect();
-  root.querySelectorAll(".tbl-scroll").forEach((box) => {
-    if (!box.firstElementChild.matches(".stack, .plays")) return;
-    foldTable(box); foldSeen.observe(box);
-  });
-}
-// A table of four columns or more becomes, on a phone, one small card per row:
-// the row's name on top, each figure labelled underneath. The page builds the
-// same table for every screen; this only adds the labels and the roles (a
-// table laid out as blocks loses its table semantics otherwise). Two- and
-// three-column tables stay tables: they fit.
-function stackTables(root) {
-  if (!root) return;
-  root.querySelectorAll(".tbl-scroll > table").forEach((t) => {
-    // The heat grid is a matrix, and the priority lists have their own phone layout.
-    if (t.classList.contains("heatgrid") || t.classList.contains("plays") || t.classList.contains("stack")) return;
-    const head = t.tHead && t.tHead.rows[0];
-    if (!head || head.cells.length < 4) return;
-    const labels = [...head.cells].map((c) => c.textContent.trim());
-    // The row's name: the client in the birthday list, the first column elsewhere.
-    const titleCol = t.classList.contains("bdays") ? 1 : 0;
-    t.classList.add("stack");
-    t.parentElement.classList.add("stacked");
-    t.setAttribute("role", "table");
-    t.querySelectorAll("thead, tbody, tfoot").forEach((g) => g.setAttribute("role", "rowgroup"));
-    [...t.rows].forEach((r) => {
-      r.setAttribute("role", "row");
-      const inHead = r.parentElement.tagName === "THEAD";
-      [...r.cells].forEach((c, i) => {
-        if (inHead) { c.setAttribute("role", "columnheader"); return; }
-        c.setAttribute("role", c.tagName === "TH" ? "rowheader" : "cell");
-        if (i === titleCol) c.classList.add("st-title");
-        else c.dataset.label = labels[i] || "";
-      });
-    });
-  });
-}
+// The table under a chart, closed until asked for. A table of two or three columns fits a phone; one of four folds there.
+const numbers = (headers, rows) => folded(tr("Show the numbers"), [
+  kitTable(headers.length > 3 ? "nums" : "nums-few", headers.length > 3 ? 460 : 310, headers.map((label, i) => ({ label, r: i > 0 })), rows, tr("Show the numbers"))], false, "numbers");
 const catLabel = (c) => c === UNASSIGNED ? tr("Category not identified") : tr(c);
 const brandLabel = (b) => b === UNASSIGNED ? tr("Brand not identified") : b;
 
 /* ------------------------------------------------------------------ charts */
-// Vertical columns, one series. Value on the cap; the column is the hit target.
-function columnChart(items, opts = {}) {
-  const max = Math.max(1, ...items.map((i) => i.value));
-  return el("div", { class: "cols", style: "--n:" + items.length }, [
+// Vertical columns. Each carries its number above and its name below; the whole column is the target. More than six break
+// into two rows where the frame is too narrow for a finger (css/insights.css). parts: one value, or two with a series each.
+function columnChart(items, series) {
+  const sum = (it) => it.parts.reduce((a, b) => a + b, 0), max = Math.max(1, ...items.map(sum));
+  return el("div", { class: "cols" + (items.length > 6 ? " many" : ""), style: `--n:${items.length};--half:${Math.ceil(items.length / 2)}` }, [
     el("div", { class: "plot" }, items.map((it) => {
-      const h = Math.max(it.value ? 2 : 0, (it.value / max) * 100);
-      const props = { class: "col" + (it.em ? " em" : ""), style: "--h:" + h + "%", ...tipAttrs(it.tip, it.tipLabel),
-        "aria-label": it.aria };
-      const kids = [el("span", { class: "cap", text: it.cap }), el("span", { class: "bar" })];
-      return it.onclick ? el("button", { type: "button", ...props, onclick: it.onclick }, kids)
-        : el("span", { tabindex: "0", role: "img", ...props }, kids);
+      const props = { class: "col" + (it.em ? " em" : ""), style: "--h:" + (sum(it) ? Math.max(2, (sum(it) / max) * 100) : 0) + "%", ...tipAttrs(it.tip, it.tipLabel), "aria-label": it.aria };
+      const kids = [
+        el("span", { class: "area" }, [el("span", { class: "cap", text: it.cap }), el("span", { class: "bar" },
+          it.parts.map((p, i) => (p > 0 ? el("span", { class: "part s" + (i + 1), style: "flex-grow:" + p }) : null)).reverse())]),
+        el("span", { class: "xl", text: it.label })];
+      return it.onclick ? el("button", { type: "button", ...props, onclick: it.onclick }, kids) : el("span", { tabindex: "0", role: "img", ...props }, kids);
     })),
-    el("div", { class: "xaxis" }, items.map((it) => el("span", { class: it.em ? "em" : null, text: it.label }))),
+    series ? legend(series.map((s, i) => ["s" + (i + 1), tr(i ? "{series}, on top" : "{series}, below", { series: s })])) : null,
   ]);
 }
-// Stacked columns, two series. Total on the cap, a 2px surface gap between parts.
-function stackedColumns(items, series) {
-  const max = Math.max(1, ...items.map((i) => i.parts.reduce((a, b) => a + b, 0)));
-  return el("div", { class: "cols stacked", style: "--n:" + items.length }, [
-    el("div", { class: "plot" }, items.map((it) => {
-      const total = it.parts.reduce((a, b) => a + b, 0);
-      return el("span", { class: "col", style: "--h:" + (total / max) * 100 + "%", tabindex: "0", role: "img",
-        "aria-label": it.aria, ...tipAttrs(it.tip, it.tipLabel) }, [
-        el("span", { class: "cap", text: it.cap }),
-        el("span", { class: "stack" }, it.parts.map((p, i) => p > 0
-          ? el("span", { class: "part s" + (i + 1), style: "flex-grow:" + p }) : null).reverse()),
-      ]);
-    })),
-    el("div", { class: "xaxis" }, items.map((it) => el("span", { text: it.label }))),
-    el("div", { class: "legend" }, series.map((s, i) => el("span", {}, [el("i", { class: "sw s" + (i + 1), "aria-hidden": "true" }), s]))),
-  ]);
-}
-// Horizontal bars, one series. Value at the tip, outside the bar.
+const legend = (items) => el("div", { class: "legend" }, items.map(([cls, text]) => el("span", {}, [el("i", { class: "sw " + cls, "aria-hidden": "true" }), text])));
+// Horizontal bars: the name and the value on one line, whole, the bar under both. bars: two bars of one row (frequencyCard).
 function barList(items) {
-  const max = Math.max(1, ...items.map((i) => i.value));
+  const max = Math.max(1, ...items.map((i) => i.value || 0));
+  const bar = (b, cls) => el("span", { class: "track", ...(b.tip ? tipAttrs(b.tip, b.tipLabel) : {}) }, [el("span", { class: "fill " + cls, style: "width:" + Math.max(0.6, b.share) + "%" })]);
   return el("div", { class: "hbars" }, items.map((it) => {
     const props = { class: "hbar" + (it.muted ? " muted-bar" : ""), ...tipAttrs(it.tip, it.tipLabel), "aria-label": it.aria };
-    const kids = [
-      el("span", { class: "hl", text: it.label }),
-      el("span", { class: "track" }, [el("span", { class: "fill", style: "width:" + Math.max(0.6, (it.value / max) * 100) + "%" })]),
-      el("span", { class: "hv", text: it.valueText }),
-    ];
+    const kids = [el("span", { class: "hl", text: it.label }), el("span", { class: "hv", text: it.valueText }),
+      ...(it.bars || [{ share: (it.value / max) * 100 }]).map((b, i) => bar(b, "s" + (i + 1)))];
     return it.onclick ? el("button", { type: "button", ...props, onclick: it.onclick }, kids)
       : el("div", { tabindex: "0", role: "img", ...props }, kids);
   }));
-}
-// 100% bars over ordered buckets, one-hue ordinal ramp, label inside only when it fits.
-function shareBars(rows, buckets, onpick) {
-  return el("div", { class: "shares" }, [
-    ...rows.map((row) => {
-      const total = row.values.reduce((a, b) => a + b, 0) || 1;
-      return el("div", { class: "share-row" }, [
-        el("span", { class: "sl", text: row.label }),
-        el("span", { class: "sbar" }, row.values.map((v, i) => {
-          if (!v) return null;
-          const p = v / total;
-          return el("button", { type: "button", class: "seg o" + (i + 1), style: "flex-grow:" + v,
-            "aria-label": buckets[i][1] + ": " + Math.round(p * 100) + "% — " + row.label,
-            ...tipAttrs(Math.round(p * 100) + "% · " + row.fmt(v), buckets[i][1] + " — " + row.label),
-            onclick: () => onpick(i) }, [p >= 0.09 ? el("span", { text: Math.round(p * 100) + "%" }) : null]);
-        })),
-      ]);
-    }),
-    el("div", { class: "legend" }, buckets.map((b, i) => el("span", {}, [el("i", { class: "sw o" + (i + 1), "aria-hidden": "true" }), b[1]]))),
-  ]);
 }
 
 /* ------------------------------------------------------ value and activity */
 function kpis(d) {
   const h = d.headline || {};
   const all = S.insBasis === "all";
-  return el("div", { class: "scoreboard ins-kpis" }, [
+  return figures([
     tile({ label: tr(all ? "Clients with purchases" : "Retail clients"), val: String(num(h.clients)),
       sub: tr("{spend} lifetime spend", { spend: fmtShort(h.spend) }), subTitle: fmtSum(h.spend),
       onclick: () => drill({}, "") }),
@@ -506,7 +412,7 @@ function kpis(d) {
     tile({ label: tr("Birthdays, next 30 days"), val: String(num(h.birthdays_30)),
       sub: tr("every date on file · do-not-contact left out"),
       onclick: () => { const b = $("#ins-birthdays"); if (b) { b.scrollIntoView({ behavior: "smooth", block: "start" }); b.focus({ preventScroll: true }); } } }),
-  ]);
+  ], "ins-kpis of-5");
 }
 
 function gridCard(d) {
@@ -521,11 +427,11 @@ function gridCard(d) {
   }
   const all = Object.values(rowT).reduce((a, r) => ({ clients: a.clients + r.clients, spend: a.spend + r.spend }), { clients: 0, spend: 0 });
   // Square-root scale: spend is heavily concentrated, and a linear cut would put
-  // almost every cell in the palest bin.
-  const bin = (s) => (!s || !max) ? 0 : Math.min(4, Math.floor(Math.sqrt(s / max) * 5 - 1e-9));
+  // almost every cell in the palest bin. Four shades: mist, sky, slate, navy.
+  const bin = (s) => (!s || !max) ? 0 : Math.min(3, Math.floor(Math.sqrt(s / max) * 4 - 1e-9));
   const cellBtn = (g, abc, life) => {
-    if (!g || !num(g.clients)) return el("td", { class: "hc empty" }, [el("span", { class: "muted", text: "—" })]);
-    return el("td", { class: "hc" }, [el("button", { type: "button", class: "heat", "data-bin": String(bin(num(g.spend))),
+    if (!g || !num(g.clients)) return el("td", { class: "none", text: "—" });
+    return el("td", {}, [el("button", { type: "button", class: "heat", "data-bin": String(bin(num(g.spend))),
       "aria-label": tr("Class {c}, {l}", { c: abc, l: tr(life) }) + ": " + pl(num(g.clients), "client") + ", " + fmtShort(g.spend),
       ...tipAttrs(fmtShort(g.spend) + " · " + pl(num(g.clients), "client"), tr("Class {c}, {l}", { c: abc, l: tr(life) })),
       onclick: () => drill({ abc_class: abc, lifecycle_status: life }) }, [
@@ -535,25 +441,23 @@ function gridCard(d) {
     "aria-label": label + ": " + pl(t.clients, "client") + ", " + fmtShort(t.spend) }, [
     el("b", { text: String(t.clients) }), el("span", { text: fmtShort(t.spend) })]);
   const aSilent = ["At risk", "Lapsed", "Dormant"].reduce((a, l) => a + num((cells["A|" + l] || {}).spend), 0);
-  const table = el("table", { class: "heatgrid" }, [
+  const table = el("table", { class: "tbl tbl-matrix heatgrid" }, [
     el("caption", { class: "sr-only", text: tr("Where the value sits") }),
-    el("colgroup", {}, [el("col", { class: "c0" }), ...LIFECYCLES.map(() => el("col", {})), el("col", {})]),
-    el("thead", {}, [el("tr", {}, [el("th", { scope: "col", text: tr("Class") }),
-      ...LIFECYCLES.map((l) => el("th", { scope: "col", text: tr(l) })), el("th", { scope: "col", class: "tcol", text: tr("Total") })])]),
+    el("thead", {}, [el("tr", {}, [tr("Class"), ...LIFECYCLES.map((l) => tr(l)), tr("Total")].map((h) => el("th", { scope: "col", text: h })))]),
     el("tbody", {}, ["A", "B", "C"].map((abc) => el("tr", {}, [
       el("th", { scope: "row" }, [el("span", { class: "abc", "data-c": abc, text: abc })]),
       ...LIFECYCLES.map((l) => cellBtn(cells[abc + "|" + l], abc, l)),
-      el("td", { class: "tcol" }, [totalBtn(rowT[abc] || { clients: 0, spend: 0 }, { abc_class: abc }, tr("Class {c}", { c: abc }))]),
+      el("td", {}, [totalBtn(rowT[abc] || { clients: 0, spend: 0 }, { abc_class: abc }, tr("Class {c}", { c: abc }))]),
     ]))),
     el("tfoot", {}, [el("tr", {}, [el("th", { scope: "row", text: tr("Total") }),
       ...LIFECYCLES.map((l) => el("td", {}, [totalBtn(colT[l] || { clients: 0, spend: 0 }, { lifecycle_status: l }, tr(l))])),
-      el("td", { class: "tcol" }, [totalBtn(all, {}, tr("Total"))])])]),
+      el("td", {}, [totalBtn(all, {}, tr("Total"))])])]),
   ]);
   return card(tr("Where the value sits"), tr("Clients and lifetime spend by ABC class and lifecycle. The shade of each cell follows the spend scale below."), [
     rowT.A && rowT.A.spend ? lede(tr("{pct} of class A spend sits with clients who have not bought for more than a year.", { pct: pctOf(aSilent, rowT.A.spend) })) : null,
-    el("div", { class: "tbl-scroll" }, [table]),
+    table,
     el("div", { class: "heat-scale", "aria-hidden": "true" }, [el("span", { text: tr("Lower spend") }),
-      ...[0, 1, 2, 3, 4].map((b) => el("i", { "data-bin": String(b) })), el("span", { text: tr("Higher spend") })]),
+      ...[0, 1, 2, 3].map((b) => el("i", { "data-bin": String(b) })), el("span", { text: tr("Higher spend") })]),
   ], "wide");
 }
 
@@ -564,59 +468,42 @@ function priorityCard(d) {
   const cl = bySeg["Cannot lose"];
   const rows = PLAYBOOK.filter((p) => bySeg[p.seg]).map((p, i) => {
     const s = bySeg[p.seg];
-    const go = () => drill({ rfm_segment: p.seg }, tr(p.seg));
-    return el("tr", { tabindex: "0", class: i < 2 ? "top" : null, onclick: go,
-      onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } },
-      "aria-label": tr(p.seg) + ": " + pl(num(s.clients), "client") + ", " + fmtShort(s.spend) + ". " + tr("Click to see these clients") }, [
-      el("td", { class: "rank", text: String(i + 1) }),
-      el("td", { class: "seg" }, [el("div", { class: "sn", text: tr(p.seg) }), el("div", { class: "sw-what", text: tr(p.what) })]),
-      el("td", { class: "num", text: String(num(s.clients)) }),
-      el("td", { class: "spend" }, [
-        el("span", { class: "sv", title: fmtSum(s.spend), text: fmtShort(s.spend) }),
-        el("span", { class: "mini-track", "aria-hidden": "true" }, [el("span", { class: "fill", style: "width:" + Math.max(1, (num(s.spend) / max) * 100) + "%" })]),
-      ]),
-      el("td", { class: "own", text: tr("{named} named · {shared} shared", { named: num(s.named), shared: num(s.shared) + num(s.left) }) }),
-      el("td", { class: "when" }, [el("div", { text: tr(p.who) }), el("div", { class: "muted", text: tr(p.when) })]),
-    ]);
+    return { open: () => drill({ rfm_segment: p.seg }, tr(p.seg)),
+      name: tr(p.seg) + ": " + pl(num(s.clients), "client") + ", " + fmtShort(s.spend) + ". " + tr("Click to see these clients"), cells: [
+        el("div", { class: "play" }, [el("span", { class: "rank", text: String(i + 1) }),
+          el("div", {}, [el("div", { class: "item sn", text: tr(p.seg) }), el("div", { class: "small", text: tr(p.what) })])]),
+        String(num(s.clients)),
+        el("div", { class: "spend" }, [el("span", { title: fmtSum(s.spend), text: fmtShort(s.spend) }),
+          el("span", { class: "track", "aria-hidden": "true" }, [el("span", { class: "fill s1", style: "width:" + Math.max(1, (num(s.spend) / max) * 100) + "%" })])]),
+        tr("{named} named · {shared} shared", { named: num(s.named), shared: num(s.shared) + num(s.left) }),
+        el("div", {}, [el("div", { text: tr(p.who) }), el("div", { class: "small", text: tr(p.when) })])] };
   });
   return card(tr("Priority lists"), tr("Segments in the order the playbook works them. Who calls, and how soon."), [
     cl && num(cl.shared) > num(cl.clients) / 2 ? el("div", { class: "banner callout" }, [
       tr("{shared} of {n} “Cannot lose” clients ({spend}) sit on the shared list with no named owner. The playbook gives this list to the Store Manager.",
         { shared: num(cl.shared), n: num(cl.clients), spend: fmtShort(cl.spend) })]) : null,
-    el("div", { class: "tbl-scroll" }, [el("table", { class: "plays" }, [
-      el("caption", { class: "sr-only", text: tr("Priority lists") }),
-      el("thead", {}, [el("tr", {}, [el("th", { scope: "col", text: "#" }), el("th", { scope: "col", text: tr("Segment") }),
-        el("th", { scope: "col", class: "num", text: tr("Clients") }), el("th", { scope: "col", text: tr("Lifetime spend") }),
-        el("th", { scope: "col", text: tr("Owner") }), el("th", { scope: "col", text: tr("Who · when") })])]),
-      el("tbody", {}, rows),
-    ])]),
+    kitTable("plays", 760, [{ label: tr("Segment") }, { label: tr("Clients"), r: true }, { label: tr("Lifetime spend") }, { label: tr("Owner") }, { label: tr("Who · when") }],
+      rows, tr("Priority lists")),
   ], "wide");
 }
 
 function ownersCard(d) {
   const owners = d.owners || [];
   const label = (o) => o.kind === "left" ? tr("Owner has left") : who(o.owner);
-  const cell = (o, v, patch, extraLabel) => el("td", { class: "num" }, [num(v) ? el("button", { type: "button", class: "cell",
-    "aria-label": label(o) + ", " + extraLabel + ": " + num(v), onclick: () => drill({ ...ownerPatch(o), ...patch },
-      patch.segments ? tr("Priority win-back list") : "") , text: String(num(v)) }) : el("span", { class: "muted", text: "0" })]);
+  const cell = (o, v, patch, what) => (num(v) ? el("button", { type: "button", class: "cell", "aria-label": label(o) + ", " + what + ": " + num(v),
+    onclick: () => drill({ ...ownerPatch(o), ...patch }, patch.segments ? tr("Priority win-back list") : ""), text: String(num(v)) }) : plain("0"));
+  const plain = (text, title) => el("span", { class: "cell", title: title || null, text });
+  const life = (o, v, l) => cell(o, v, { lifecycle_status: l }, tr(l));
   return card(tr("Owner books"), tr("Each owner's clients by lifecycle. The shared list is the whole team's win-back list."), [
-    el("div", { class: "tbl-scroll" }, [el("table", { class: "books" }, [
-      el("caption", { class: "sr-only", text: tr("Owner books") }),
-      el("thead", {}, [el("tr", {}, [tr("Owner"), tr("Clients"), tr("Lifetime spend"), tr("Class A"), tr("Active"), tr("At risk"),
-        tr("Lapsed"), tr("Dormant"), tr("Priority"), tr("Birthdays 30 d")].map((h, i) => el("th", { scope: "col", class: i ? "num" : null, text: h })))]),
-      el("tbody", {}, owners.map((o) => el("tr", { class: o.kind === "left" ? "left" : null }, [
-        el("th", { scope: "row" }, [el("button", { type: "button", class: "cell name", onclick: () => drill(ownerPatch(o)), text: label(o) })]),
+    kitTable("books", 980, ["Owner", "Clients", "Lifetime spend", "Class A", "Active", "At risk", "Lapsed", "Dormant", "Priority", "Birthdays 30 d"].map((h, i) => ({ label: tr(h), r: i > 0 })),
+      owners.map((o) => [
+        el("button", { type: "button", class: "cell name item", onclick: () => drill(ownerPatch(o)), text: label(o) }),
         cell(o, o.clients, {}, tr("Clients")),
-        el("td", { class: "num", title: fmtSum(o.spend), text: fmtShort(o.spend) }),
+        plain(fmtShort(o.spend), fmtSum(o.spend)),
         cell(o, o.a_class, { abc_class: "A" }, tr("Class A")),
-        cell(o, o.active, { lifecycle_status: "Active" }, tr("Active")),
-        cell(o, o.at_risk, { lifecycle_status: "At risk" }, tr("At risk")),
-        cell(o, o.lapsed, { lifecycle_status: "Lapsed" }, tr("Lapsed")),
-        cell(o, o.dormant, { lifecycle_status: "Dormant" }, tr("Dormant")),
+        life(o, o.active, "Active"), life(o, o.at_risk, "At risk"), life(o, o.lapsed, "Lapsed"), life(o, o.dormant, "Dormant"),
         cell(o, o.priority, { segments: PRIORITY_SEGMENTS }, tr("Priority")),
-        el("td", { class: "num", text: String(num(o.birthdays_30)) }),
-      ]))),
-    ])]),
+        plain(String(num(o.birthdays_30)))]), tr("Owner books")),
   ], "wide");
 }
 
@@ -629,12 +516,12 @@ function yearsCards(d) {
   const peak = years.reduce((a, b) => (num(b.new_clients) > num(a.new_clients) ? b : a), years[0]);
   const lastFull = years.filter((y) => y.year < thisYear).slice(-1)[0];
   const newChart = columnChart(years.map((y) => ({
-    value: num(y.new_clients), cap: String(num(y.new_clients)), label: yl(y.year), partial: y.year === thisYear,
+    parts: [num(y.new_clients)], cap: String(num(y.new_clients)), label: yl(y.year),
     tip: tr("{n} new clients", { n: num(y.new_clients) }), tipLabel: yl(y.year),
     aria: tr("First purchase in {y}", { y: y.year }) + ": " + num(y.new_clients),
     onclick: () => drill({ first_year: y.year }, tr("First purchase in {y}", { y: y.year })),
-  })), { partial: true });
-  const revChart = stackedColumns(years.map((y) => {
+  })));
+  const revChart = columnChart(years.map((y) => {
     const ret = num(y.returning_revenue), neu = num(y.new_revenue);
     return { parts: [ret, neu], cap: fmtShort(num(y.revenue)), label: yl(y.year),
       tip: fmtShort(num(y.revenue)) + "\n" + tr("From returning clients") + ": " + fmtShort(ret) + "\n" + tr("From new clients") + ": " + fmtShort(neu),
@@ -662,14 +549,19 @@ function frequencyCard(d) {
   const clients = FREQ.map(([k]) => num((by[k] || {}).clients));
   const spend = FREQ.map(([k]) => num((by[k] || {}).spend));
   const totC = clients.reduce((a, b) => a + b, 0), totS = spend.reduce((a, b) => a + b, 0);
-  const buckets = FREQ.map(([k, l]) => [k, tr(l)]);
+  const names = [tr("Share of clients"), tr("Share of lifetime spend")];
+  // one row a bucket: how many of the clients, how much of the spend. Both shares stand in words; the bars show the gap
+  const items = FREQ.map(([k, l], i) => {
+    const said = [[clients[i], totC, pl(clients[i], "client")], [spend[i], totS, fmtShort(spend[i])]].map(([v, of, text]) => ({ share: of ? (v / of) * 100 : 0, pct: pctOf(v, of), text }));
+    return { label: tr(l), valueText: tr("{a} of clients · {b} of spend", { a: said[0].pct, b: said[1].pct }),
+      tip: said.map((x) => x.pct + " · " + x.text).join("\n"), tipLabel: tr(l), aria: tr(l) + ": " + names.map((n, j) => n + " " + said[j].pct).join(", "),
+      bars: said.map((x, j) => ({ share: x.share, tip: x.pct + " · " + x.text, tipLabel: tr(l) + " — " + names[j] })),
+      onclick: clients[i] ? () => drill({ occasions: k }, tr(l)) : null };
+  });
   return card(tr("One purchase or more"), null, [
     totC ? lede(tr("{n} clients ({pct}) bought once, holding {spend}. The second purchase is the biggest lever in the book.",
       { n: clients[0], pct: pctOf(clients[0], totC), spend: fmtShort(spend[0]) })) : null,
-    shareBars([
-      { label: tr("Share of clients"), values: clients, fmt: (v) => pl(v, "client") },
-      { label: tr("Share of lifetime spend"), values: spend, fmt: fmtShort },
-    ], buckets, (i) => drill({ occasions: FREQ[i][0] }, buckets[i][1])),
+    barList(items), legend(names.map((n, i) => ["s" + (i + 1), n])),
     numbers([tr("Purchases"), tr("Clients"), tr("Lifetime spend")], FREQ.map(([k, l], i) => [tr(l), String(clients[i]), fmtShort(spend[i])])),
   ]);
 }
@@ -708,13 +600,10 @@ function brandCards(d) {
         brands.map((b) => [brandLabel(b.brand), fmtShort(b.revenue), String(num(b.clients)), String(num(b.lines))])),
     ]),
     card(tr("Brand by year"), tr("Lifetime revenue by year of purchase, top five brands."), [
-      el("div", { class: "tbl-scroll" }, [el("table", { class: "mini byyear" }, [
-        el("thead", {}, [el("tr", {}, [el("th", { scope: "col", text: tr("Brand") }),
-          ...yrs.map((y) => el("th", { scope: "col", class: "num", text: y === thisYear ? tr("{y} to date", { y }) : String(y) }))])]),
-        el("tbody", {}, byYearRows.map((r) => el("tr", {}, r.map((c, i) => el(i ? "td" : "th", { scope: i ? null : "row", class: i ? "num" : null, text: c }))))),
-      ])]),
-    ]),
-  ].map((c, i) => { if (i === 1) c.classList.add("wide"); return c; });
+      // a column more every year: the width it needs grows with them
+      kitTable("byyear", 190 + 112 * yrs.length, [{ label: tr("Brand") }, ...yrs.map((y) => ({ label: y === thisYear ? tr("{y} to date", { y }) : String(y), r: true }))], byYearRows, tr("Brand by year")),
+    ], "wide"),
+  ];
 }
 
 function categoryCard(d) {
@@ -742,7 +631,7 @@ function multiBrandCard(d) {
     barList(buckets.map(([k, l]) => ({ label: tr(l), value: num(by[k].clients), valueText: pl(num(by[k].clients), "client") + " · " + fmtShort(by[k].spend),
       tip: pl(num(by[k].clients), "client") + " · " + fmtShort(by[k].spend), tipLabel: tr(l), aria: tr(l) + ": " + pl(num(by[k].clients), "client"),
       muted: k === "0", onclick: () => drill({ brands: k }, tr("Brands bought") + ": " + tr(l)) }))),
-    pairs.length ? el("h4", { class: "ih4", text: tr("Bought together most often") }) : null,
+    pairs.length ? el("h4", { class: "lbl ih4", text: tr("Bought together most often") }) : null,
     pairs.length ? el("ol", { class: "pairs" }, pairs.map((p) => el("li", {}, [
       el("span", { text: tr("{a} + {b}", { a: p.a, b: p.b }) }), el("b", { text: pl(num(p.clients), "client") })]))) : null,
     numbers([tr("Brands bought"), tr("Clients"), tr("Lifetime spend")], buckets.map(([k, l]) => [tr(l), String(num(by[k].clients)), fmtShort(by[k].spend)])),
@@ -750,39 +639,23 @@ function multiBrandCard(d) {
 }
 
 /* --------------------------------------------------------------- birthdays */
+// The client in a row: the name, under it the number and what is to be known. A date with how far it is; within a week in bold.
+const whoCell = (name, id, extra) => el("div", {}, [el("div", { class: "item nm", text: name }), el("div", { class: "small id" }, [el("span", { class: "rid", text: id })].concat(extra || []))]);
+const nearCell = (day, rel, near) => el("div", {}, [el("div", { class: "bd" + (near ? " near" : ""), text: day }), el("div", { class: "small", text: rel })]);
 function birthdayCards(d) {
   const b = d.birthdays || {};
   const up = b.upcoming || [];
   const nowMonth = Number(String(d.as_of || "").slice(5, 7)) || (new Date().getMonth() + 1);
-  const when = (u) => {
-    const dt = new Date(u.date + "T00:00:00Z");
-    const day = fmtNear(dt.toISOString());
-    const rel = u.days === 0 ? tr("today") : u.days === 1 ? tr("tomorrow") : tr("in {n}", { n: pl(u.days, "day") });
-    return [el("div", { class: "bd", text: day }), el("div", { class: "muted", text: rel })];
-  };
-  const list = up.length ? el("div", { class: "tbl-scroll" }, [el("table", { class: "bdays" }, [
-    el("caption", { class: "sr-only", text: tr("Coming up in the next 30 days") }),
-    el("thead", {}, [el("tr", {}, [tr("When"), tr("Client"), tr("Owner"), "ABC", tr("Segment")].map((h) => el("th", { scope: "col", text: h })))]),
-    el("tbody", {}, up.map((u) => {
-      const open = () => openCard(u.client_id);
-      const name = blank(u.display_name) ? tr("Unnamed record") : u.display_name;
-      return el("tr", { tabindex: "0", "data-id": u.client_id, onclick: open, class: u.days <= 7 ? "soon" : null,
-        onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } },
-        "aria-label": tr("Open {id}", { id: u.client_id }) + " — " + name }, [
-        el("td", { class: "w" }, when(u)),
-        el("td", {}, [el("div", { class: "nm", text: name }),
-          el("div", { class: "muted id" }, [el("span", { class: "rid", text: u.client_id }),
-            u.confirmed === false ? el("span", { class: "to-confirm", title: tr("The date of birth is on file but nobody has confirmed it."),
-              text: " · " + tr("date to confirm") }) : null])]),
-        el("td", { text: blank(u.owner) ? "—" : who(u.owner) }),
-        el("td", {}, [u.abc ? el("span", { class: "abc", "data-c": u.abc, text: u.abc }) : el("span", { class: "muted", text: "—" })]),
-        el("td", { text: trv(u.segment) }),
-      ]);
-    })),
-  ])]) : el("p", { class: "empty-line", text: tr("No birthdays in the next 30 days.") });
+  const list = up.length ? kitTable("bdays", 700, [tr("Client"), tr("When"), tr("Owner"), "ABC", tr("Segment")].map((label) => ({ label })), up.map((u) => {
+    const name = blank(u.display_name) ? tr("Unnamed record") : u.display_name;
+    return { id: u.client_id, open: () => openCard(u.client_id), name: tr("Open {id}", { id: u.client_id }) + " — " + name, cells: [
+      whoCell(name, u.client_id, [u.confirmed === false ? el("span", { title: tr("The date of birth is on file but nobody has confirmed it."), text: " · " + tr("date to confirm") }) : null]),
+      nearCell(fmtNear(u.date), u.days === 0 ? tr("today") : u.days === 1 ? tr("tomorrow") : tr("in {n}", { n: pl(u.days, "day") }), u.days <= 7),
+      blank(u.owner) ? "—" : who(u.owner), u.abc ? el("span", { class: "abc", "data-c": u.abc, text: u.abc }) : "—", trv(u.segment)] };
+  }), tr("Coming up in the next 30 days")) : el("p", { class: "empty-line", text: tr("No birthdays in the next 30 days.") });
 
   const months = (b.by_month || []).map((m) => ({
-    value: num(m.clients), cap: String(num(m.clients)), label: monthName(m.month, "short"), em: m.month === nowMonth,
+    parts: [num(m.clients)], cap: String(num(m.clients)), label: monthName(m.month, "short"), em: m.month === nowMonth,
     tip: pl(num(m.clients), "client") + (num(m.to_confirm) ? " · " + tr("{n} to confirm", { n: num(m.to_confirm) }) : "") + " · " + fmtShort(m.spend),
     tipLabel: sentence(monthName(m.month)) + (m.month === nowMonth ? " · " + tr("this month") : ""),
     aria: sentence(monthName(m.month)) + ": " + pl(num(m.clients), "client"),
@@ -790,7 +663,7 @@ function birthdayCards(d) {
       tr("Birthday in {m}", { m: monthName(m.month) })),
   }));
   return [
-    card(tr("Coming up in the next 30 days"), null, [list], "bd-card"),
+    card(tr("Coming up in the next 30 days"), null, [list], "far"),
     card(tr("Birthdays by month"), tr("Every date we hold; the ones nobody has confirmed are marked. Clients marked do-not-contact are left out."), [
       columnChart(months),
       el("p", { class: "note", text: tr("{a} dates on file — {b} of them still to confirm · {c} with no date at all",
@@ -798,7 +671,7 @@ function birthdayCards(d) {
       birthdayDownload(b, nowMonth),
       numbers([tr("Month"), tr("Clients"), tr("To confirm"), tr("Lifetime spend")],
         (b.by_month || []).map((m) => [sentence(monthName(m.month)), String(num(m.clients)), String(num(m.to_confirm)), fmtShort(m.spend)])),
-    ]),
+    ], "far"),
   ];
 }
 
@@ -810,72 +683,68 @@ function birthdayDownload(b, nowMonth) {
   const counts = {};
   for (const m of b.by_month || []) counts[m.month] = num(m.clients);
   const sel = el("select", { id: "bd-month", "aria-label": tr("Month"),
-    onchange: (e) => { S.bdMonth = Number(e.target.value); renderInsights(); } },
+    onchange: (e) => { S.bdMonth = Number(e.target.value); get.disabled = !num(counts[S.bdMonth]); } },
     Array.from({ length: 12 }, (_, i) => i + 1).map((m) => el("option", {
       value: String(m), selected: m === Number(S.bdMonth) ? true : null,
       text: sentence(monthName(m)) + " · " + pl(num(counts[m]), "client"),
     })));
-  const month = Number(S.bdMonth);
+  const get = el("button", { class: "btn", type: "button", "data-act": "export-birthdays", disabled: num(counts[Number(S.bdMonth)]) ? null : true,
+    onclick: () => {
+      const month = Number(S.bdMonth);
+      openExport({
+        kind: "birthdays",
+        params: { birth_month: month, do_not_contact: "exclude", status: "all",
+          ...(S.insBasis === "all" ? {} : { related: "exclude" }) },
+        title: tr("Birthdays in {month}", { month: sentence(monthName(month)) }),
+        name: monthName(month),
+        count: num(counts[month]),
+      });
+    },
+    text: tr("Download the month") });
   return el("div", { class: "bd-get" }, [
     el("label", { class: "lbl", for: "bd-month", text: tr("Birthday list for one month") }),
-    el("div", { class: "bd-get-row" }, [sel,
-      el("button", { class: "btn", type: "button", "data-act": "export-birthdays",
-        disabled: num(counts[month]) ? null : true,
-        onclick: () => openExport({
-          kind: "birthdays",
-          params: { birth_month: month, do_not_contact: "exclude", status: "all",
-            ...(S.insBasis === "all" ? {} : { related: "exclude" }) },
-          title: tr("Birthdays in {month}", { month: sentence(monthName(month)) }),
-          name: monthName(month),
-          count: num(counts[month]),
-        }),
-        text: tr("Download the month") })]),
+    el("div", { class: "bd-get-row" }, [sel, get]),
   ]);
 }
 
 /* ------------------------------------------------------------------ render */
+// The top of a view: the title, and at the right what the view is asked with.
+const viewHead = (title, id, control) => el("div", { class: "view-head" }, [el("h1", { class: "screen-title", id: id || null, text: title }), control || null]);
+const viewFailed = (title, text, again) => frame(title, null, [stateBox("error", text, { label: tr("Try again"), run: again })], "view-failed");
 function insBar(d) {
+  const pick = (k) => { if (S.insBasis === k) return; S.insBasis = k; loadInsights(); };
   const basis = el("div", { class: "seg-ctl", role: "group", "aria-label": tr("Basis") }, [
     ["retail", tr("Retail clients only")], ["all", tr("Including related parties")],
-  ].map(([k, l]) => el("button", { type: "button", "aria-pressed": S.insBasis === k ? "true" : "false",
-    onclick: () => { if (S.insBasis !== k) { S.insBasis = k; loadInsights(); } }, text: l })));
+  ].map(([k, l]) => el("button", { type: "button", "aria-pressed": S.insBasis === k ? "true" : "false", onclick: () => pick(k), text: l })));
   const run = d && d.last_recalculated;
-  return el("div", { class: "ins-bar" }, [
-    basis,
-    d ? el("span", { class: "ins-meta", text: tr("As of {d}", { d: fmtDate(d.as_of) }) +
-      (run ? " · " + tr("Classes recalculated every night from purchase history · last run {t}", { t: fmtDateTime(run.ran_at) }) : "") }) : null,
-  ]);
+  return [viewHead(tr("Insights"), null, basis),
+    d ? el("p", { class: "ins-meta", text: tr("As of {d}", { d: fmtDate(d.as_of) }) +
+      (run ? " · " + tr("Classes recalculated every night from purchase history · last run {t}", { t: fmtDateTime(run.ran_at) }) : "") }) : null];
 }
-function sectionHead(id, title) {
-  return el("h2", { class: "ins-h2", id, tabindex: "-1", text: title });
-}
+const sectionHead = (id, title) => el("h2", { class: "ins-h2", id, tabindex: "-1", text: title });
 function renderInsights() {
   const host = $("#ins-host");
   if (!host) return;
-  const d = S.ins;
+  const d = S.ins, on = host.contains(document.activeElement) ? standIn(document.activeElement) : null;
   host.innerHTML = "";
   host.setAttribute("aria-busy", S.insLoading ? "true" : "false");
-  host.appendChild(insBar(d));
+  host.append(...insBar(d).filter(Boolean));
+  const back = () => { const n = on && on(); if (n) n.focus({ preventScroll: true }); };   // the basis just chosen keeps the focus
   if (!d) {
-    host.appendChild(S.insError
-      ? el("div", { class: "panel err-box" }, [el("p", { text: S.insError || tr("Could not load the insights.") }),
-        el("button", { class: "btn", type: "button", onclick: loadInsights, text: tr("Try again") })])
-      : el("div", { class: "loading", text: tr("Loading insights…") }));
-    return;
+    host.append(S.insError ? viewFailed(tr("Could not load the insights."), S.insError, loadInsights) : stateBox("loading", tr("Loading insights…")));
+    return back();
   }
-  const body = el("div", { class: "ins-body" + (S.insLoading ? " refreshing" : "") }, [
+  const [mix, byYear] = brandCards(d);
+  host.append(el("div", { class: "ins-body" + (S.insLoading ? " refreshing" : "") }, [
+    S.insError ? el("div", { class: "banner critical", role: "alert", text: S.insError }) : null,
     kpis(d),
     sectionHead("ins-value", tr("Value and activity")),
     el("div", { class: "ins-grid" }, [gridCard(d), priorityCard(d), ownersCard(d)]),
     sectionHead("ins-trends", tr("Trends: acquisition and mix")),
-    el("div", { class: "ins-grid" }, (() => { const [mix, byYear] = brandCards(d);
-      return [...yearsCards(d), frequencyCard(d), multiBrandCard(d), mix, categoryCard(d), byYear]; })()),
+    el("div", { class: "ins-grid" }, [...yearsCards(d), frequencyCard(d), multiBrandCard(d), mix, categoryCard(d), byYear]),
     sectionHead("ins-birthdays", tr("Birthdays")),
     el("div", { class: "ins-grid" }, birthdayCards(d)),
     ...(d.telegram ? [sectionHead("ins-telegram", tr("Telegram: leads and missed demand")), ...telegramInsights(d.telegram)] : []),
-  ]);
-  if (S.insError) body.prepend(el("div", { class: "banner critical", role: "alert", text: S.insError }));
-  host.appendChild(body);
-  stackTables(body);
-  foldTables(body);
+  ]));
+  back();
 }

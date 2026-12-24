@@ -30,7 +30,7 @@ const resize = async (page, width, height) => {
 // fit, inside the frame and the window, and no word broken in two. Also: no box around a table that scrolls sideways.
 const unseen = (page, frame) => page.evaluate((frame) => {
   const bad = [], seen = { cells: 0, tables: 0 };
-  for (const box of document.querySelectorAll(frame + " .tbl-scroll")) if (box.clientWidth && box.scrollWidth > box.clientWidth + 1) bad.push("scrolls: " + (box.firstElementChild.id || box.firstElementChild.className) + " " + box.scrollWidth + ">" + box.clientWidth);
+  for (const box of document.querySelectorAll(frame + ", " + frame + " *")) if (box.clientWidth && box.scrollWidth > box.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(box).overflowX)) bad.push("scrolls: " + (box.id || box.className || box.tagName) + " " + box.scrollWidth + ">" + box.clientWidth);
   for (const table of document.querySelectorAll(frame + " table")) {
     if (!table.getClientRects().length) continue;
     seen.tables++;
@@ -158,7 +158,7 @@ module.exports = async (run, browser) => {
   await run("seen 4: a folded table reads as a table", async () => {
     const { ctx, page } = await rich(browser, { width: 390, height: 900 }, { pass: "rep", view: "cockpit" });
     await page.waitForSelector("#ck-contact");
-    const row = () => page.$eval("#ck-contact tbody tr", (r) => [r.querySelector(".st-title .nm") ? "client" : "", ...[...r.cells].filter((c) => c.dataset.label).map((c) => c.dataset.label + "=" + getComputedStyle(c, "::before").content.replace(/"/g, ""))].join("|"));
+    const row = () => page.$eval("#ck-contact tbody tr", (r) => [r.querySelector("th[scope=row] .nm") ? "client" : "", ...[...r.cells].filter((c) => c.dataset.label).map((c) => c.dataset.label + "=" + getComputedStyle(c, "::before").content.replace(/"/g, ""))].join("|"));
     check("fold: on a phone each figure of Who to contact carries its heading", (await row()) === "client|Why=Why|Last purchase=Last purchase|Lifetime spend=Lifetime spend", await row());
     await page.click("#ck-contact tbody tr"); await drawerIdle(page);
     check("fold: the block still opens the client", await page.evaluate(() => !!S.cardId));

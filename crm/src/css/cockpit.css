@@ -1,15 +1,10 @@
-/* The Cockpit (cockpit.js). Its cards, tables and figures are Insights' own: insights.css, and the tiles in base.css. */
-.ck-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
-.ck-pick { display: inline-flex; align-items: center; gap: 8px; }
-.ck-pick select { min-height: 44px; }
-.ck-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; margin-top: 16px; }
-.ck-grid .ck-wide { grid-column: 1 / -1; }
-.ck-table tbody tr { height: 44px; }
-.ck-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ck-table th.num { text-align: right; }
-.ck-kpis > div:not(.stat) { display: grid; }
-.ck-more { margin: 8px 0 0; }
-#ck-clients-all { margin-top: 12px; min-height: 44px; }
-@media (max-width: 1100px) {   /* two columns of tables need 480 px each inside */
-  .ck-grid { grid-template-columns: minmax(0, 1fr); }
+/* The Cockpit (cockpit.js). Its head, cards, tables and figures are Insights' own: insights.css. */
+.ck-pick { display: flex; align-items: center; gap: 12px; }
+.ck-pick .lbl { margin: 0; white-space: nowrap; }
+.ck-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 599px) { .ck-pick { flex-direction: column; align-items: stretch; gap: 4px; } }
+@media (min-width: 1400px) {   /* two tables side by side only where both are whole; the longest, Who to contact, beside the other three */
+  .ck-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto 1fr; }
+  .ck-grid > :has(#ck-contact) { grid-column: 2; grid-row: 1 / 4; }
+  .ck-grid > .ck-wide { grid-column: 1 / -1; }
 }

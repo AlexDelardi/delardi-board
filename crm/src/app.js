@@ -88,7 +88,7 @@ const S = {
   ref: null, stats: null,
   rows: [], total: 0, loading: false, error: null,
   f: blankFilters(),
-  filtersOpen: false,
+  
   card: null, cardId: null, cardError: null, lastFocus: null,
   edit: null,          // the one inline form open on the card, if any
   busy: false,         // a write is in flight
@@ -265,7 +265,7 @@ function renderHeader() {
 function syncSticky() {
   const root = document.documentElement, set = (name, px) => root.style.setProperty(name, Math.round(px) + "px");
   const high = (n) => (n ? n.getBoundingClientRect().height : 0), bar = $("#toolbar"), tabs = S.cardId && $("#drawer .card-tabs");
-  set("--bar-h", bar && !isPhone() && !S.filtersOpen ? high(bar) : 0);
+  set("--bar-h", bar && !isPhone() ? high(bar) : 0);
   set("--card-tabs-h", tabs ? high(tabs) : 0);
   root.classList.toggle("card-bar-goes", !!tabs && (high($(".kit-head")) + high(tabs)) / kitPinHeight() >= 0.2);
   kitPin();

@@ -51,9 +51,9 @@ const STATES = [
   // the list
   list("list-full"),
   list("list-paged", null, { prep: both(full, paged) }),
-  list("list-filters-open", steps(run(() => toggleFilters(true)), pause(80))),
+  list("list-filters-open", steps(run(() => toggleFilters(true)), pause(80)), { kind: "panel", scope: "#filters", here: "#filters" }),
   list("list-pills", steps(run(() => setFilter({ abc_class: "A", contact: "60" })), rows, pause(80))),
-  list("list-facet", steps(run(() => { if (innerWidth <= 1100) toggleFilters(true); }), run(() => { [...document.querySelectorAll('.th-filter[data-facet="abc"], .facet-btn[data-facet-btn="abc"], .facet-btn[data-facet-btn="segment"]')].find((b) => b.offsetParent).click(); }), pause(250))),
+  list("list-facet", steps(run(() => { if (innerWidth <= 1100) toggleFilters(true); }), run(() => { [...document.querySelectorAll('.th-filter[data-facet="abc"], .facet-btn[data-facet-btn="abc"], .facet-btn[data-facet-btn="segment"]')].find((b) => b.offsetParent).click(); }), pause(250)), { kind: "panel", scope: "#facet-pop", here: "#facet-pop" }),
   list("list-recent", steps(run(() => { S.recentRows = S.rows.slice(0, 5); document.querySelector("#toolbar input[type=search]").focus(); }), pause(60))),
   list("list-drill", steps(run(() => drill({ segments: ["Cannot lose", "At risk - high value"] }, "Priority win-back list")), rows, pause(80))),
   list("list-shortcut", steps(run(() => setFilter({ quick: "cannot" })), rows, pause(80))),
@@ -77,7 +77,7 @@ const STATES = [
   view("cockpit", "cockpit-pick", "#ck-none"),
   view("cockpit", "cockpit-none", "#ck-none", { pass: "viewer" }),
   view("cockpit", "cockpit-empty", "#cockpit-host .ck-card", { pass: "rep", prep: both(full, quiet) }),
-  view("cockpit", "cockpit-error", "#cockpit-host .empty", { pass: "rep", prep: fails("cockpit", "Zz could not load."), errs: true }),
+  view("cockpit", "cockpit-error", "#cockpit-host .err-box", { pass: "rep", prep: fails("cockpit", "Zz could not load."), errs: true }),
   // Insights
   view("insights", "insights-full", "#ins-host .icard"),
   view("insights", "insights-numbers", "#ins-host .icard", { act: steps(wait("#ins-host .icard"), run(() => document.querySelectorAll("details.numbers").forEach((d) => { d.open = true; })), pause(80)) }),

@@ -123,11 +123,11 @@ const TOOLS = {
       { name: 'cockpit', here: '#cockpit-host .ck-card', query: 'view=cockpit', tab: './?view=cockpit', pass: 'rep', act: wait('#cockpit-host > *') },
       { name: 'insights', here: '#ins-host .icard', query: 'view=insights', tab: './?view=insights', act: wait('#ins-host > *') }]
       // a client's page has its own row of tabs (the guideline's one exception): no tab of the CRM is marked there
-      .concat(['overview', 'purchases', 'cleanup', 'history'].map(t => ({ name: 'client-' + t, tab: null, here: ['#drawer .card-tab[data-tab=' + t + '][aria-selected=true]', '#card-panel .drawer-section'], act: steps(wait('#list-host[aria-busy="false"] [data-id]'),
+      .concat(['overview', 'purchases', 'cleanup', 'history'].map(t => ({ name: 'client-' + t, tab: null, here: ['#drawer .card-tab[data-tab=' + t + '][aria-selected=true]', '#card-panel .frame'], act: steps(wait('#list-host[aria-busy="false"] [data-id]'),
         async (page, m) => { await page.evaluate((id) => { openCard(id); }, m.RICH_ID); await page.waitForSelector('#drawer[aria-busy="false"] .drawer-body[role=tabpanel]'); await page.click('#drawer .card-tab[data-tab=' + t + ']'); },
         wait('#drawer .card-tab[data-tab=' + t + '][aria-selected=true]')) })))
       // the list with something open over it or on it
-      .concat([crm('list-filters-open', { tables: 1 }), crm('list-pills', { tables: 1 }), crm('list-viewer', { tables: 1 }), crm('list-empty'), crm('export'), crm('add'),
+      .concat([crm('list-filters-open'), crm('list-pills', { tables: 1 }), crm('list-viewer', { tables: 1 }), crm('list-empty'), crm('export'), crm('add'),
         crm('cockpit-manager'), crm('client-long-names'), crm('client-long-names-details'), crm('client-viewer'), crm('client-merge'), crm('client-log-contact'), crm('client-owner')])
       .concat([menu({ here: '#list-host [data-id]', tab: './', act: steps(wait('#list-host[aria-busy="false"] [data-id]'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) })]) },
   catalogue: { title: 'Catalogue', step: 'V2', kitTabs: false, pass: '1234',
