@@ -263,7 +263,7 @@ const mgrBlock = (f) => (f.lines.length && mgrWeightSum(f) !== 10000 ? "Save is 
 // "Weights add up to …", under the lines.
 function mgrSumLine(f) {
   const sum = mgrWeightSum(f);
-  return el("p", { class: "in-sum" + (sum !== 10000 ? " off" : ""), id: "mgr-wsum", "aria-live": "polite", hidden: f.lines.length ? null : true,
+  return el("p", { class: "mgr-total-line" + (sum !== 10000 ? " off" : ""), id: "mgr-wsum", "aria-live": "polite", hidden: f.lines.length ? null : true,
     text: tr("Weights add up to {p}.", { p: mgrDec(String(sum / 100)) + "%" }) });
 }
 // A weight was typed: the total and the Save button follow at once, without drawing the form again.
@@ -574,13 +574,13 @@ function mgrFormEl(st) {
     f.lines.length ? el("div", { class: "mgr-lineset" }, f.lines.map(lineEl)) : null,
     frame(null, null, [
       mgrSumLine(f),
-      el("div", { class: "in-actions" },
+      el("div", { class: "mgr-acts" },
         el("button", { type: "button", class: "btn", id: "mgr-line-add", disabled: off || full ? true : null, onclick: addLine, text: tr("Add a line") }),
         el("button", { type: "button", class: "btn", id: "mgr-copy", disabled: off, onclick: mgrCopyPrev, text: tr("Copy last month") }),
         full ? el("span", { class: "small", text: tr("A card can have at most 8 lines.") }) : null),
       el("p", { class: "small", id: "mgr-said", role: "status", hidden: f.said ? null : true, text: mgrSay(f.said) }),
       el("p", { class: "form-err", id: "mgr-err", role: "alert", hidden: f.err ? null : true, text: mgrSay(f.err) }),
-      el("div", { class: "in-actions mgr-save-row" },
+      el("div", { class: "mgr-acts mgr-save-row" },
         el("button", { type: "submit", class: "btn primary", id: "mgr-save", disabled: off || why ? true : null, text: f.busy ? tr("Saving…") : tr("Save card") }),
         el("button", { type: "button", class: "btn", id: "mgr-cancel", disabled: off, onclick: mgrCancel, text: tr("Cancel") }),
         el("span", { class: "small", id: "mgr-save-why", hidden: why ? null : true, text: why ? tr(why) : "" }))], "mgr-end"));
@@ -594,7 +594,7 @@ function mgrCardEl(c, st) {
   const p = c.proration || {}, part = Number(p.days) < Number(p.days_in_month);
   const vars = { from: fmtDate(p.from), to: fmtDate(p.to), days: p.days, n: p.days_in_month };
   const counted = !part ? null : c.start_date && c.end_date ? "Counted from {from} to {to}: {days} of {n} days" : c.end_date ? "Counted to {to}: {days} of {n} days" : "Counted from {from}: {days} of {n} days";
-  const actions = el("div", { class: "in-actions" },
+  const actions = el("div", { class: "mgr-acts" },
     el("button", { type: "button", class: "btn", id: "mgr-edit-" + c.card_id, "aria-label": tr("Edit card") + ": " + c.name, disabled: off, onclick: () => mgrEdit(c), text: tr("Edit card") }),
     el("button", { type: "button", class: "btn", id: "mgr-delete-" + c.card_id, "aria-label": tr("Delete card") + ": " + c.name, disabled: off, onclick: () => mgrDelete(c), text: tr("Delete card") }));
   const note = c.note ? el("p", { class: "note mgr-note", text: tr("Note") + ": " + c.note }) : null;

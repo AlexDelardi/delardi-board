@@ -5,13 +5,14 @@
 .mgr-card .phead .h2 { min-width: 0; overflow-wrap: anywhere; }
 .mgr-none { margin: 0 0 12px; }
 .mgr-note { overflow-wrap: anywhere; }
-.mgr-card .in-actions { margin: 16px 0 0; }
+.mgr-card .mgr-acts { margin: 16px 0 0; }
+.mgr-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0; }
 /* the lines */
 .tbl.mgr-lines :is(th, td) { white-space: normal; }
 .mgr-name, .mgr-sub { display: block; }
 .mgr-name { overflow-wrap: anywhere; }
 .mgr-cell { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }
-.mgr-cell :is(.mgr-bandline, .mgr-money, .mgr-money + .small) { white-space: nowrap; }
+.mgr-cell :is(.num, .mgr-money + .small) { white-space: nowrap; }
 @container kit-frame (min-width: 1000px) { .tbl.mgr-lines tbody th { width: 32%; } }
 .mgr-lines .tag { max-width: 100%; white-space: normal; line-height: 1.3; text-align: left; }
 /* under them: what is counted and the buttons, the sums at the right */
@@ -51,8 +52,9 @@
 .mgr-stores legend { padding: 0; }
 .mgr-tick { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); cursor: pointer; }
 .mgr-tick input { width: 22px; height: 22px; min-height: 0; padding: 0; accent-color: var(--navy); }
-.mgr-end .in-sum { margin-top: 0; }
-.mgr-end > .in-actions:last-child { margin-bottom: 0; }
+.mgr-total-line { margin: 0 0 12px; color: var(--navy); }
+.mgr-total-line.off { color: var(--ink); font-weight: 700; }
+.mgr-end > .mgr-acts:last-child { margin-bottom: 0; }
 #mgr-save-why { color: var(--ink); font-weight: 700; }
 @media (min-width: 1024px) { .mgr-small { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mgr-small > :only-child { grid-column: 1 / -1; } }
 @media (min-width: 1100px) { .mgr-lineset { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mgr-lineset > :only-child { grid-column: 1 / -1; } }
