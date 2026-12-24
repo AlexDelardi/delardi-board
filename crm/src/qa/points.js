@@ -321,4 +321,72 @@ module.exports = async (run, browser) => {
       await s.close();
     }
   });
+
+  // GPT's review of the whole step (VIS-22, 24 Dec 2026)
+  await run("points 9: no way to contact on a closed record; the Cockpit and the client's page say the same of a person", async () => {
+    let state = "";
+    const s = await page(browser, 1280, 800, {}, client("DLD-0003", (d) => { if (!state) return;
+      Object.assign(d.client, { record_state: state, state_by: "Zz Rep A.", state_at: "2026-10-02T09:00:00Z", state_reason: "Zz", merged_into: state === "merged" ? "DLD-0006" : null });
+      Object.assign(d.queue, { review_status: state === "merged" ? "merged" : "deleted" }); })), p = s.page;
+    const ways = () => p.evaluate(() => [...document.querySelectorAll('#drawer a[href^="tel:"], #drawer a[href*="t.me/"], #drawer a[href*="wa.me/"], #drawer a[href^="mailto:"]')].length);
+    for (const now of ["", "merged", "deleted", "to_delete"]) for (const [w, h] of [[360, 740], [768, 1024], [1280, 800]]) for (const l of ["en", "ru"]) {
+      state = now;
+      await size(p, w, h); await lang(p, l);
+      await p.evaluate(() => { if (S.cardId) closeCard(); }); await p.waitForFunction(() => !S.popping && !S.cardId);
+      await open(p, "DLD-0003");
+      const n = [];
+      for (const tab of ["overview", "purchases", "cleanup", "history"]) { await cardTab(p, tab); n.push(await ways()); }
+      await cardTab(p, "overview");
+      const kept = await p.evaluate(() => [...document.querySelectorAll("#drawer .kept")].filter((b) => { const r = b.getBoundingClientRect(); return r.height >= 44 && r.top >= 0 && r.bottom <= innerHeight; }).map((b) => b.getAttribute("href") + " " + b.textContent));
+      const P = `closed records, ${now || "open"}, ${w}, ${l}: `;
+      check(P + (now ? "no call, Telegram, WhatsApp or mail on any tab" : "the ways to contact are there"), now ? n.every((x) => x === 0) : n[0] >= 3, n.join());
+      check(P + (now === "merged" ? "the main button opens the record that is kept" : "no such button"), now === "merged" ? kept.length === 1 && /^#DLD-0006 .*DLD-0006$/.test(kept[0]) : !kept.length, kept.join());
+    }
+    state = "merged"; await size(p, 390, 844);
+    await p.evaluate(() => closeCard()); await p.waitForFunction(() => !S.popping && !S.cardId); await open(p, "DLD-0003");
+    await p.click("#drawer .kept"); await p.waitForFunction(() => S.cardId === "DLD-0006"); await drawerIdle(p);
+    check("closed records: the button leads there, and its own do not contact holds", (await ways()) === 0 && await p.evaluate(() => !!document.querySelector("#drawer .dnc-banner")));
+    check("do not contact: the overview does not name a preferred way", await p.evaluate(() => ![...document.querySelectorAll("#drawer .ov-row dt")].some((n) => /Preferred contact|Способ связи/.test(n.textContent))));
+    check("closed records: no console errors", !s.errors.length, s.errors.join(" | "));
+    await s.close();
+
+    const t = await page(browser, 1280, 900, { view: "cockpit", pass: "rep" }), q = t.page;
+    await q.waitForSelector("#cockpit-host[aria-busy=false] .ck-card");
+    await lang(q, "en"); await q.waitForSelector("#cockpit-host[aria-busy=false] .ck-card");
+    const rows = await q.evaluate(() => ["dates", "to_contact", "follow_ups", "missed"].flatMap((k) => S.ck.doc[k].map((r) => ({ k, id: r.client_id, name: r.name, dnc: r.do_not_contact }))));
+    const byId = {}, off = [];
+    for (const r of rows) { (byId[r.id] ??= new Set()).add(r.name); }
+    check("Cockpit's stand-in: one reference is one person", rows.length >= 18 && Object.values(byId).every((n) => n.size === 1), JSON.stringify(Object.entries(byId).filter(([, n]) => n.size > 1).map(([i]) => i)));
+    for (const r of rows) {
+      await q.evaluate((x) => { openCard(x); }, r.id); await q.waitForFunction((x) => S.cardId === x, r.id); await drawerIdle(q);
+      const got = await q.evaluate(() => ({ name: document.querySelector("#drawer-title").textContent, dnc: !!document.querySelector("#drawer .dnc-banner"), ways: document.querySelectorAll('#drawer a[href^="tel:"], #drawer a[href*="t.me/"], #drawer a[href*="wa.me/"]').length }));
+      if (got.name !== r.name || (r.k === "dates" && got.dnc !== !!r.dnc) || (got.dnc && got.ways) || (r.k === "to_contact" && got.dnc)) off.push([r.k, r.id, r.name, got]);
+      await q.evaluate(() => closeCard()); await q.waitForFunction(() => !S.popping && !S.cardId);
+    }
+    check("Cockpit: every row opens the same person, a marked one with do not contact and no way to contact, and none of those is under Who to contact", rows.some((r) => r.dnc) && !off.length, JSON.stringify(off));
+    check("Cockpit: no console errors", !t.errors.length, t.errors.join(" | "));
+    await t.close();
+
+    for (const [w, h] of [[360, 740], [1280, 800]]) {
+      const u = await page(browser, w, h, { touch: w < 700 }), v = u.page;
+      await lang(v, "en"); await settled(v); await open(v, "DLD-0013");
+      const look = async (text) => { await cardTab(v, "cleanup"); await v.evaluate(() => startEdit({ kind: "lookup", ref: "" })); await v.waitForSelector("#lookup-ref"); if (text) await v.fill("#lookup-ref", text); };
+      await look("DLD-0014"); await v.goBack(); await v.waitForTimeout(250);
+      check(`look-up, ${w}: Back with a reference typed asks first, and it stays`, await v.evaluate(() => kitUnsavedAsking() && document.querySelector("#lookup-ref").value === "DLD-0014"));
+      await v.evaluate(() => kitConfirmCancel()); await v.waitForTimeout(200);
+      check(`look-up, ${w}: staying keeps it`, (await v.inputValue("#lookup-ref")) === "DLD-0014");
+      await v.evaluate(() => { S.edit.ref = ""; document.querySelector("#lookup-ref").value = ""; }); await v.goBack(); await v.waitForTimeout(250);
+      check(`look-up, ${w}: with nothing typed there is no question`, await v.evaluate(() => !kitUnsavedAsking()));
+      await look("DLD-0014"); await v.click("#lookup-ref ~ .form-actions button:not([type=submit]), .editor .form-actions button:not([type=submit])"); await v.waitForTimeout(200);
+      check(`look-up, ${w}: Cancel asks nothing`, await v.evaluate(() => !kitUnsavedAsking() && !S.edit));
+      let go = null;                                 // the answer comes while the question is open
+      await v.route("**/*", async (r) => { if (/"action":"peek"/.test(r.request().postData() || "") && !go) await new Promise((x) => { go = x; }); return r.fallback(); });
+      await look("DLD-0014"); await v.press("#lookup-ref", "Enter"); await v.waitForTimeout(80); await v.goBack(); await v.waitForFunction(() => !!kitUnsavedAsking());
+      go(); await v.waitForSelector("#merge-reason"); await v.waitForTimeout(150);
+      check(`look-up, ${w}: found while the question is open: the question goes, the merge form stands`, await v.evaluate(() => !kitUnsavedAsking() && S.edit.kind === "merge"));
+      await v.goBack(); await v.waitForTimeout(250);
+      check(`look-up, ${w}: and the next Back leaves it without a question`, await v.evaluate(() => !kitUnsavedAsking() && !S.edit && S.cardId === "DLD-0013"));
+      await u.close();
+    }
+  });
 };

@@ -4217,7 +4217,7 @@ function eyebrowText(c) {
 }
 function cardFoot(data) {
   if (S.edit || !isPhone()) return null;
-  const c = data.client, p = headPhone(data), kids = (p && mayReachOut(c) ? contactLinks(p, false).slice(0, 2) : []).concat(contactBtn(c) || []);
+  const c = data.client, p = headPhone(data), kids = (p && mayReachOut(c) ? contactLinks(p, false).slice(0, 2) : []).concat(contactBtn(c) || keptBtn(c) || []);
   return kids.length ? el("div", { class: "drawer-foot" }, kids) : null;
 }
 
@@ -4473,6 +4473,7 @@ function lookupForm(c, e) {
     e.looking = null;
     if (e.ref !== ref) return;
     if (err) { formFail(err.message, refusedAt(e, err)); return; }
+    if (kitUnsavedAsking()) kitConfirmCancel();
     S.edit = { kind: "merge", back: e.back, other: r.record.client_id, peek: r.record, keep: "", reason: "", looked: true };
     renderDrawer();
   } }, [
@@ -5492,7 +5493,7 @@ Object.assign(RU, {
   "To contact": "Связаться", "{a} never approached · {b} not for {d} days": "{a} без контакта · {b} более {d} дн.",
   "Dates, next 30 days": "Даты, ближайшие 30 дней", "birthdays and important dates": "дни рождения и важные даты",
   "Contacted, last 30 days": "Контакты за 30 дней", "{pct} of my clients": "{pct} моих клиентов", "{pct} of the clients": "{pct} клиентов",
-  "Dates coming up": "Ближайшие даты", "From a week back to 30 days ahead. A date already past is still worth a message.": "От недели назад до 30 дней вперёд. Прошедшую дату ещё не поздно поздравить.",
+  "Dates coming up": "Ближайшие даты", "From a week back to 30 days ahead. A client whose date has just passed can still be congratulated. Do not contact those marked so.": "От недели назад до 30 дней вперёд. Если дата уже прошла, клиента ещё можно поздравить. Не связывайтесь с теми, у кого отметка «Не беспокоить».",
   "No dates in the next 30 days.": "В ближайшие 30 дней дат нет.",
   "What": "Событие",
   "Birthday · turns {n}": "День рождения · исполняется {n}", "Anniversary": "Годовщина", "Partner's birthday": "День рождения партнёра",
@@ -5557,7 +5558,7 @@ function ckDates(d) {
     return r.years ? tr("{what} · {n}", { what: base, n: ckCount(r.years, "year") }) : base;
   };
   const rows = d.dates || [];
-  return card(tr("Dates coming up"), tr("From a week back to 30 days ahead. A date already past is still worth a message."), [
+  return card(tr("Dates coming up"), tr("From a week back to 30 days ahead. A client whose date has just passed can still be congratulated. Do not contact those marked so."), [
     rows.length ? ckTable("ck-dates", 420, tr("Dates coming up"), [tr("When"), tr("What")], rows, (r) => [
       ckWho(r, [r.do_not_contact ? " · " + tr("do not contact") : null, r.confirmed === false ? " · " + tr("date to confirm") : null]),
       nearCell(fmtNear(r.on), ckRel(r.in_days), r.in_days <= 7), what(r)], 9)
@@ -5796,6 +5797,7 @@ function editTyped() {
   if (e.kind === "park" || e.kind === "delete") return !blank(e.reason);
   if (e.kind === "note") return !blank(e.note);
   if (e.kind === "logcontact") return !blank(e.note) || !!e.channel || (e.by || "me") !== "me" || (e.textWas !== undefined && e.text !== e.textWas);
+  if (e.kind === "lookup") return !blank(e.ref);
   if (e.kind === "merge") return !blank(e.reason) || (!!e.keepWas && e.keep !== e.keepWas);
   return false;
 }
@@ -7104,7 +7106,9 @@ Object.assign(RU, {
 const MQ_WIDE = window.matchMedia("(min-width: 1024px)");
 MQ_WIDE.addEventListener("change", () => { if (S.cardId) renderDrawer(); });
 
-const mayReachOut = (c) => !(c && c.do_not_contact);
+const isClosed = (c) => ["merged", "deleted", "to_delete"].includes(c.record_state);
+const mayReachOut = (c) => !(c && (c.do_not_contact || isClosed(c)));
+const keptBtn = (c) => (c.record_state === "merged" && c.merged_into ? el("a", { class: "btn primary kept", href: "#" + c.merged_into, text: tr("Open {id}", { id: c.merged_into }) }) : null);
 function canNoteOn(c) { return editable(c) || (canEdit() && c.record_state !== "merged"); }
 function headPhone(data) {
   const p = cardPhones(data).find((x) => x.p.callable);
@@ -7125,7 +7129,7 @@ const contactBtn = (c) => (editable(c) ? el("button", { class: "btn primary log-
 const noteBtn = (c) => (canNoteOn(c) ? el("button", { class: "btn quiet add-note", type: "button", disabled: S.busy ? true : null, onclick: addNoteFromFoot, text: tr("Add note") }) : null);
 function headActions(data) {
   const c = data.client, p = headPhone(data), reach = p && mayReachOut(c) ? contactLinks(p) : [];
-  const links = isPhone() ? reach.slice(2) : reach, own = [noteBtn(c), isPhone() ? null : contactBtn(c)].filter(Boolean);
+  const links = isPhone() ? reach.slice(2) : reach, own = [noteBtn(c), isPhone() ? null : contactBtn(c) || keptBtn(c)].filter(Boolean);
   if (!links.length && !own.length) return null;
   return el("div", { class: "head-acts" }, [links.length ? el("div", { class: "ph-acts" }, links) : null, own.length ? el("div", { class: "note-acts" }, own) : null]);
 }
@@ -7197,7 +7201,7 @@ function ovClient(data) {
     row("Referred by", c.referred_by),
     c.added_by_hand && !blank(c.how_met) ? ovRow(tr("How we met"), [tr(c.how_met)]) : null,
     ...telegramRows(data),
-    row("Preferred contact", c.channel_raw),
+    mayReachOut(c) ? row("Preferred contact", c.channel_raw) : null,
     c.related_party ? ovRow(tr("Related party"), [tr("Yes — kept out of retail figures")]) : null,
   ];
   const shown = rows.filter(Boolean), wide = (n) => !n || n.classList.contains("wide");

@@ -42,7 +42,10 @@ MQ_WIDE.addEventListener("change", () => { if (S.cardId) renderDrawer(); });
 /* ------------------------------------------------------------------ the head */
 // A client marked do-not-contact is not offered Call, Telegram or WhatsApp: not in the head, not in a phone's bar, not
 // beside a second number, and no number is a link. The band under the tabs says why (dncBand); Log contact and Add note stay. (One place, so it can be taken back.)
-const mayReachOut = (c) => !(c && c.do_not_contact);
+// Nor is a record that is merged or deleted: its number and its wishes may be old. A merged one leads to the record that is kept (keptBtn).
+const isClosed = (c) => ["merged", "deleted", "to_delete"].includes(c.record_state);
+const mayReachOut = (c) => !(c && (c.do_not_contact || isClosed(c)));
+const keptBtn = (c) => (c.record_state === "merged" && c.merged_into ? el("a", { class: "btn primary kept", href: "#" + c.merged_into, text: tr("Open {id}", { id: c.merged_into }) }) : null);
 function canNoteOn(c) { return editable(c) || (canEdit() && c.record_state !== "merged"); }
 function headPhone(data) {
   const p = cardPhones(data).find((x) => x.p.callable);
@@ -65,7 +68,7 @@ const noteBtn = (c) => (canNoteOn(c) ? el("button", { class: "btn quiet add-note
 function headActions(data) {
   const c = data.client, p = headPhone(data), reach = p && mayReachOut(c) ? contactLinks(p) : [];
   // Call and Telegram are in a phone's bar
-  const links = isPhone() ? reach.slice(2) : reach, own = [noteBtn(c), isPhone() ? null : contactBtn(c)].filter(Boolean);
+  const links = isPhone() ? reach.slice(2) : reach, own = [noteBtn(c), isPhone() ? null : contactBtn(c) || keptBtn(c)].filter(Boolean);
   if (!links.length && !own.length) return null;
   return el("div", { class: "head-acts" }, [links.length ? el("div", { class: "ph-acts" }, links) : null, own.length ? el("div", { class: "note-acts" }, own) : null]);
 }
@@ -144,7 +147,7 @@ function ovClient(data) {
     row("Referred by", c.referred_by),
     c.added_by_hand && !blank(c.how_met) ? ovRow(tr("How we met"), [tr(c.how_met)]) : null,
     ...telegramRows(data),
-    row("Preferred contact", c.channel_raw),
+    mayReachOut(c) ? row("Preferred contact", c.channel_raw) : null,      // the questionnaire's own answer stays in the full record
     c.related_party ? ovRow(tr("Related party"), [tr("Yes — kept out of retail figures")]) : null,
   ];
   // where the frame has two columns, a short fact with no short one beside it takes the whole line

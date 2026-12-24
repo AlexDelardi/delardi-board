@@ -16,7 +16,7 @@ Object.assign(RU, {
   "To contact": "Связаться", "{a} never approached · {b} not for {d} days": "{a} без контакта · {b} более {d} дн.",
   "Dates, next 30 days": "Даты, ближайшие 30 дней", "birthdays and important dates": "дни рождения и важные даты",
   "Contacted, last 30 days": "Контакты за 30 дней", "{pct} of my clients": "{pct} моих клиентов", "{pct} of the clients": "{pct} клиентов",
-  "Dates coming up": "Ближайшие даты", "From a week back to 30 days ahead. A date already past is still worth a message.": "От недели назад до 30 дней вперёд. Прошедшую дату ещё не поздно поздравить.",
+  "Dates coming up": "Ближайшие даты", "From a week back to 30 days ahead. A client whose date has just passed can still be congratulated. Do not contact those marked so.": "От недели назад до 30 дней вперёд. Если дата уже прошла, клиента ещё можно поздравить. Не связывайтесь с теми, у кого отметка «Не беспокоить».",
   "No dates in the next 30 days.": "В ближайшие 30 дней дат нет.",
   "What": "Событие",
   "Birthday · turns {n}": "День рождения · исполняется {n}", "Anniversary": "Годовщина", "Partner's birthday": "День рождения партнёра",
@@ -84,7 +84,7 @@ function ckDates(d) {
     return r.years ? tr("{what} · {n}", { what: base, n: ckCount(r.years, "year") }) : base;
   };
   const rows = d.dates || [];
-  return card(tr("Dates coming up"), tr("From a week back to 30 days ahead. A date already past is still worth a message."), [
+  return card(tr("Dates coming up"), tr("From a week back to 30 days ahead. A client whose date has just passed can still be congratulated. Do not contact those marked so."), [
     rows.length ? ckTable("ck-dates", 420, tr("Dates coming up"), [tr("When"), tr("What")], rows, (r) => [
       ckWho(r, [r.do_not_contact ? " · " + tr("do not contact") : null, r.confirmed === false ? " · " + tr("date to confirm") : null]),
       nearCell(fmtNear(r.on), ckRel(r.in_days), r.in_days <= 7), what(r)], 9)

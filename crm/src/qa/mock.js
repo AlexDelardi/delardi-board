@@ -577,17 +577,15 @@ const LONG_NAME = "Zz-Константинопольская-Мухаммадж�
 const zip = (keys, rows) => rows.map((r) => Object.fromEntries(keys.split(" ").map((k, i) => [k, r[i]])));
 // the list: one row of every kind (a chat lead, a merged, a deleted and a set-aside record, added by the team, a prospect, a
 // related party, do not contact), long names and owners, an owner who left, large sums, contacts
-function richRows(rows) {
-  const put = {
-    0: { display_name: LONG_NAME, lifetime_spend_uzs: 12846500000, last_contact_on: "2026-09-29", last_contact_channel: "call", last_contact_by: REP_A },
-    1: { client_owner: "Zz Former 1", owner_active: false }, 2: { client_owner: LONG_OWNER },
-    3: { review_status: "lead", record_type: "prospect", in_telegram: true, in_colibri: false, in_marketing: false, abc_class: null, rfm_segment: null, lifecycle_status: null, last_purchase_at: null, lifetime_spend_uzs: null },
-    4: { related_party: true, do_not_contact: true, in_telegram: true }, 6: { added_by_hand: true, how_met: "Boutique visit", record_type: "prospect", display_name: LONG_NAME },
-    8: { review_status: "merged", merged_into: "DLD-0003" }, 9: { review_status: "deleted" }, 10: { review_status: "set_aside", record_state: "parked" },
-    11: { added_by_hand: true, how_met: "Recommended by a client", record_type: "prospect", do_not_contact: true, client_owner: LONG_OWNER, rfm_segment: "At risk - high value", lifecycle_status: "At risk", last_contact_on: "2026-09-30" },
-  };
-  return rows.map((r, i) => (put[i] ? { ...r, ...put[i] } : r));
-}
+const RICH = {
+  "DLD-0001": { display_name: LONG_NAME, lifetime_spend_uzs: 12846500000, last_contact_on: "2026-09-29", last_contact_channel: "call", last_contact_by: REP_A },
+  "DLD-0002": { client_owner: "Zz Former 1", owner_active: false }, "DLD-0003": { client_owner: LONG_OWNER },
+  "DLD-0004": { review_status: "lead", record_type: "prospect", in_telegram: true, in_colibri: false, in_marketing: false, abc_class: null, rfm_segment: null, lifecycle_status: null, last_purchase_at: null, lifetime_spend_uzs: null },
+  "DLD-0005": { related_party: true, do_not_contact: true, in_telegram: true }, "DLD-0007": { added_by_hand: true, how_met: "Boutique visit", record_type: "prospect", display_name: LONG_NAME },
+  "DLD-0009": { review_status: "merged", merged_into: "DLD-0003" }, "DLD-0010": { review_status: "deleted" }, "DLD-0011": { review_status: "set_aside", record_state: "parked" },
+  "DLD-0012": { added_by_hand: true, how_met: "Recommended by a client", record_type: "prospect", do_not_contact: true, client_owner: LONG_OWNER, rfm_segment: "At risk - high value", lifecycle_status: "At risk", last_contact_on: "2026-09-30" },
+};
+const richRows = (rows) => rows.map((r) => (RICH[r.client_id] ? { ...r, ...RICH[r.client_id] } : r));
 function richCockpit(d) {
   const name = (list, i) => list.map((r, k) => (k === i ? { ...r, name: LONG_NAME } : r));
   return { ...d, dates: name(d.dates, 2), follow_ups: name(d.follow_ups, 0), missed: name(d.missed, 0),
@@ -633,20 +631,45 @@ function handleRich(body) {
 // owner left and related parties to count; the longest record (LONG_ID) has long names in every place of its page.
 const LONG_ID = "DLD-0008";
 const moreNames = [LONG_NAME, "Zz-Абдурахманова-Садыкова Мухаббат Зафаровна", "Zz-Искандаров Фаррух Шавкатович", "Zz-Мирзаева Ситора Нодировна", "Zz-Тен Маргарита Валентиновна", "Zz-Рузиев Отабек Хамидуллаевич"];
+// Who is who, here: a name in the Cockpit, in the list and on the client's own page belongs to one reference, with one
+// "do not contact" (qa/points.js opens every row and compares). MORE: people the plain list does not have; each reads and
+// writes the record it is made from.
+const FULL = { ...RICH, "DLD-0007": { ...RICH["DLD-0007"], do_not_contact: true }, [LONG_ID]: { display_name: LONG_NAME, client_owner: LONG_OWNER, lifetime_spend_uzs: 12846500000 } };
+const MORE = Object.fromEntries([["DLD-0801", "DLD-0017", "Zz-Соколова Мария Андреевна"], ["DLD-0802", "DLD-0023", moreNames[1], 486500000], ["DLD-0803", "DLD-0025", moreNames[2], 318500000],
+  ["DLD-0804", "DLD-0029", moreNames[3], 96000000], ["DLD-0805", "DLD-0031", moreNames[4], 41800000], ["DLD-0806", "DLD-0035", moreNames[5], 9300000], ["DLD-0807", "DLD-0037", "Zz-Петрова Анна Игоревна"], ["DLD-0808", "DLD-0041", LONG_NAME, 1204600000]]
+  .map(([id, from, display_name, lifetime_spend_uzs]) => [id, { from, display_name, ...(lifetime_spend_uzs ? { lifetime_spend_uzs } : {}) }]));
+const selfOf = (id) => { const c = find(MORE[id] ? MORE[id].from : id), { from, ...own } = MORE[id] || FULL[id] || {}; return { ...queueRow(c), ...own, client_id: id }; };
 function fullCockpit(d) {
-  const at = (rows, i) => rows[i % rows.length].client_id;
+  if (d.rep !== REP_A) return { ...d, dates: d.dates.map((r) => ({ ...r, do_not_contact: !!selfOf(r.client_id).do_not_contact })) };
+  const people = (rows, ids) => rows.map((r, i) => { const c = selfOf(ids[i]); return { ...r, client_id: ids[i], name: c.display_name, ...("do_not_contact" in r ? { do_not_contact: !!c.do_not_contact } : {}), ...(r.spend ? { spend: c.lifetime_spend_uzs } : {}) }; });
+  const more = { do_not_contact: false };
   return { ...d, summary: { ...d.summary, clients: 141, spend: 31460000000, contacted_30d: 38, never_contacted: 43, overdue: 14, dates_next_30: 6, follow_ups: 3, missed_open: 3 },
-    dates: d.dates.concat([
-      { client_id: at(d.dates, 1), name: moreNames[1], kind: "partner_birthday", label: null, on: "2026-11-06", in_days: 21, confirmed: true, years: null, do_not_contact: false },
-      { client_id: at(d.dates, 2), name: moreNames[2], kind: "other", label: "Zz открытие галереи современного искусства", on: "2026-11-12", in_days: 27, confirmed: true, years: 5, do_not_contact: false }]),
+    dates: people(d.dates.concat([
+      { ...more, kind: "partner_birthday", label: null, on: "2026-11-06", in_days: 21, confirmed: true, years: null },
+      { ...more, kind: "other", label: "Zz открытие галереи современного искусства", on: "2026-11-12", in_days: 27, confirmed: true, years: 5 }]),
+    ["DLD-0013", "DLD-0801", "DLD-0007", "DLD-0019", "DLD-0802", "DLD-0803"]),
     to_contact_total: 57,
-    to_contact: d.to_contact.concat(moreNames.map((name, i) => ({ client_id: at(d.to_contact, i), name, reason: i % 2 ? "overdue" : "never", days_since: i % 2 ? 231 + i * 97 : null,
-      last_contact_on: i % 2 ? "2026-0" + (1 + (i % 2)) + "-14" : null, last_purchase_at: "202" + (3 + (i % 3)) + "-0" + (1 + i) + "-21", spend: [1204600000, 486500000, 318500000, 96000000, 41800000, 9300000][i],
+    to_contact: people(d.to_contact.concat(moreNames.map((name, i) => ({ reason: i % 2 ? "overdue" : "never", days_since: i % 2 ? 231 + i * 97 : null,
+      last_contact_on: i % 2 ? "2026-0" + (1 + (i % 2)) + "-14" : null, last_purchase_at: "202" + (3 + (i % 3)) + "-0" + (1 + i) + "-21", spend: 1,
       lifecycle: ["Active", "At risk", "Lapsed", "Dormant"][i % 4], abc: "AABBCC"[i], record_type: "client" }))),
-    follow_ups: d.follow_ups.concat([{ client_id: at(d.follow_ups, 1), name: moreNames[3], sold_at: "2026-10-01", days_since: 15, stage: "two_weeks", items: 3, net: 1204600000 }]),
-    missed: d.missed.concat([
-      { id: 8, client_id: at(d.missed, 0), name: moreNames[4], asked_at: "2026-10-04T12:00:00Z", kind: "not_carried", brand: "Zz Maison Verlaine", excerpt: "Спрашивала колье с сапфиром к дню рождения сестры, просила прислать фотографии и цену, когда такое появится." },
-      { id: 9, client_id: at(d.missed, 0), name: moreNames[5], asked_at: "2026-09-21T15:30:00Z", kind: "awaiting", brand: null, excerpt: null }]) };
+    ["DLD-0001", "DLD-0013", "DLD-0807", "DLD-0019", "DLD-0808", "DLD-0802", "DLD-0803", "DLD-0804", "DLD-0805", "DLD-0806"]),
+    follow_ups: people(d.follow_ups.concat([{ sold_at: "2026-10-01", days_since: 15, stage: "two_weeks", items: 3, net: 1204600000 }]), ["DLD-0001", "DLD-0801", "DLD-0804"]),
+    missed: people(d.missed.concat([
+      { id: 8, asked_at: "2026-10-04T12:00:00Z", kind: "not_carried", brand: "Zz Maison Verlaine", excerpt: "Спрашивала колье с сапфиром к дню рождения сестры, просила прислать фотографии и цену, когда такое появится." },
+      { id: 9, asked_at: "2026-09-21T15:30:00Z", kind: "awaiting", brand: null, excerpt: null }]), ["DLD-0001", "DLD-0805", "DLD-0806"]) };
+}
+// A client's page of the full stand-in says of the person what the list and the Cockpit say.
+// What was saved since (SAVED) is the record's own again.
+const SAVED = new Set();
+function fullSelf(id, d) {
+  if (!MORE[id] && !FULL[id]) return d;
+  const own = Object.fromEntries(Object.entries(MORE[id] || FULL[id]).filter(([k]) => !SAVED.has(id + " " + k)));
+  const { from, display_name, review_status, last_contact_on, last_contact_channel, last_contact_by, ...rest } = own, state = { merged: "merged", deleted: "deleted" }[review_status];
+  const client = { ...d.client, ...rest, client_id: id, ...(display_name ? { name_colibri: display_name, name_marketing: display_name, name_confirmed: display_name } : {}),
+    ...(state ? { record_state: state } : {}), ...(state || rest.record_state ? { state_by: REP_A, state_at: "2026-10-02T09:00:00Z", state_reason: "Zz the same person twice" } : {}) };
+  const said = d.queue && d.queue.review_status;                       // a state or a save of the test's own wins over the list's
+  if (d.client.record_state !== "open" && d.client.record_state !== "confirmed") Object.assign(client, { record_state: d.client.record_state, merged_into: d.client.merged_into, state_by: d.client.state_by, state_at: d.client.state_at, state_reason: d.client.state_reason });
+  return { ...d, client, queue: { ...d.queue, ...rest, client_id: id, ...(display_name ? { display_name } : {}), review_status: review_status || said }, ...(rest.lifetime_spend_uzs === null ? { transactions: [] } : {}) };
 }
 function fullClient(d) {
   const c = { ...d.client, name_colibri: LONG_NAME, name_marketing: LONG_NAME, name_confirmed: LONG_NAME, client_owner: LONG_OWNER, historic_owner: "Zz Former 1", assigned_owner: LONG_OWNER, lifetime_spend_uzs: 12846500000,
@@ -654,11 +677,14 @@ function fullClient(d) {
   return { ...d, client: c, queue: { ...d.queue, display_name: LONG_NAME, client_owner: LONG_OWNER, lifetime_spend_uzs: 12846500000 } };
 }
 function handleFull(body) {
-  const [status, d] = handleRich(body);
+  const id = body.id, from = MORE[id] ? MORE[id].from : id, was = find(from) ? { ...find(from) } : null, [status, d] = handleRich(from === id ? body : { ...body, id: from });
   if (status !== 200) return [status, d];
+  if (was) for (const k of Object.keys(was)) if (find(from)[k] !== was[k]) SAVED.add(id + " " + (k === "name_confirmed" ? "display_name" : k));
+  if (body.action === "clients") return [200, { ...d, rows: d.rows.map((r) => (FULL[r.client_id] ? { ...r, ...FULL[r.client_id] } : r)) }];
   if (body.action === "cockpit" && d.rep) return [200, fullCockpit(d)];
   if (body.action === "stats") return [200, { ...d, orphaned: { ...d.orphaned, clients: 14, spend: 310500000 }, related_party: { clients: 6, spend: 900000000 } }];
-  if (body.action === "client" && body.id === LONG_ID) return [200, fullClient(d)];
+  if (body.action === "client" && id === LONG_ID) return [200, fullClient(d)];
+  if (d.client && d.queue && id) return [200, fullSelf(id, d)];
   return [status, d];
 }
 // The data as it was when this file was read, put back in place: the parts of a run (qa/test.js) share one stand-in, and what
@@ -671,5 +697,6 @@ function reset() {
     else { for (const k of Object.keys(now)) delete now[k]; Object.assign(now, was); }
   });
   nextPrs = first;
+  SAVED.clear();
 }
-module.exports = { reset, handle, handleRich, handleFull, signIn, record: find, CONTACTS, DATES, SUGGESTED, RICH_ID, BARE_ID, LONG_ID };
+module.exports = { reset, handle, handleRich, handleFull, signIn, record: find, selfOf, CONTACTS, DATES, SUGGESTED, RICH_ID, BARE_ID, LONG_ID };

@@ -198,11 +198,11 @@ function addNoteFromFoot() {
 function eyebrowText(c) {
   return S.cardId + (c ? " · " + (c.record_type === "prospect" ? tr("Prospect") : tr("Client")) : "");
 }
-// A phone's bar at the bottom: Call, Telegram and Log contact. From 721 px they are in the page's head (overview.js,
+// A phone's bar at the bottom: Call, Telegram and Log contact; on a merged record the way to the one that is kept. From 721 px they are in the page's head (overview.js,
 // headActions), and there is no bar.
 function cardFoot(data) {
   if (S.edit || !isPhone()) return null;            // one action at a time: an open form hides the foot
-  const c = data.client, p = headPhone(data), kids = (p && mayReachOut(c) ? contactLinks(p, false).slice(0, 2) : []).concat(contactBtn(c) || []);
+  const c = data.client, p = headPhone(data), kids = (p && mayReachOut(c) ? contactLinks(p, false).slice(0, 2) : []).concat(contactBtn(c) || keptBtn(c) || []);
   return kids.length ? el("div", { class: "drawer-foot" }, kids) : null;
 }
 
@@ -483,6 +483,7 @@ function lookupForm(c, e) {
     e.looking = null;
     if (e.ref !== ref) return;                       // typed on meanwhile: the next Look up asks for that one
     if (err) { formFail(err.message, refusedAt(e, err)); return; }
+    if (kitUnsavedAsking()) kitConfirmCancel();      // "Leave without saving?" was asked of the reference, and it is found now
     S.edit = { kind: "merge", back: e.back, other: r.record.client_id, peek: r.record, keep: "", reason: "", looked: true };
     renderDrawer();
   } }, [

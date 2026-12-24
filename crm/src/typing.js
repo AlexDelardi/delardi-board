@@ -25,10 +25,12 @@ function editTyped() {
   if (S.locked || !e || e.dropped || !S.cardId) return false;
   if (EDIT_KEY[e.kind]) return e.orig !== undefined && EDIT_KEY[e.kind](e) !== e.orig;
   if (e.kind === "park" || e.kind === "delete") return !blank(e.reason);
-  // a note; a contact being logged (its note, how, by whom, or a date other than the one it opened with); the merge's
+  // a note; a contact being logged (its note, how, by whom, or a date other than the one it opened with); the reference of
+  // the other record, typed and not looked up yet; the merge's
   // note, or the record to keep chosen other than the one the form suggested
   if (e.kind === "note") return !blank(e.note);
   if (e.kind === "logcontact") return !blank(e.note) || !!e.channel || (e.by || "me") !== "me" || (e.textWas !== undefined && e.text !== e.textWas);
+  if (e.kind === "lookup") return !blank(e.ref);
   if (e.kind === "merge") return !blank(e.reason) || (!!e.keepWas && e.keep !== e.keepWas);
   return false;
 }
