@@ -23,7 +23,8 @@
 .editor .opt.other { flex-wrap: wrap; gap: 8px; min-height: 0; padding: 0; background: none; border: 0; cursor: default; }
 .editor .opt.other > .opt { flex: 0 1 auto; }
 .editor .opt.other > :is(input, select) { flex: 1 1 200px; width: auto; }
-.editor fieldset.opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.editor fieldset.opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 8px; }
+.editor .opt-grid .opt { gap: 8px; padding: 8px 9px; }   /* 156 px and these keep a long word ("рекомендации") whole; a narrower column has one choice in a row */
 .editor fieldset.opt-grid > .form-err { grid-column: 1 / -1; }
 .editor .when-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .editor .when-row input { flex: 1 1 130px; width: 130px; max-width: 200px; }

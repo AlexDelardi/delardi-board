@@ -397,6 +397,7 @@ dl.pgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin:
   .head-figs .fig-n { font-size: 22px; }
   .head-figs .fig-sub { max-width: none; }
   dl.head-figs { align-items: end; }
+  .head-figs .fig-n:last-child { margin-bottom: 23px; }   /* no line under it: the figures stay on one line */
   .head-figs dt { white-space: normal; }
 }
 @media (max-width: 720px) {

@@ -298,7 +298,7 @@ main { padding: 24px 24px 64px; }
 .icon-btn { min-width: var(--tap); padding: 0 8px; text-decoration: none; }
 .linkish { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); padding: 0 4px; margin: 0; background: none; border: 0; font: inherit; color: var(--navy); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .seg-ctl { display: inline-flex; max-width: 100%; border: 1px solid var(--navy); background: var(--white); }
-.seg-ctl button { min-height: var(--tap); min-width: var(--tap); padding: 0 16px; background: transparent; border: 0; font: 15px/1.2 var(--sans); color: var(--navy); cursor: pointer; }
+.seg-ctl button { min-height: var(--tap); min-width: var(--tap); padding: 6px 12px; background: transparent; border: 0; font: 15px/1.2 var(--sans); color: var(--navy); cursor: pointer; }
 .seg-ctl button + button { border-left: 1px solid var(--navy); }
 .seg-ctl button:hover { background: var(--card); }
 .seg-ctl button:focus-visible { outline-offset: -4px; }
@@ -322,7 +322,7 @@ select { width: auto; max-width: 100%; text-overflow: ellipsis; }
 .phead > .btn, .phead > .linkish { margin: -10px 0; }
 
 .scoreboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
-.stat { display: block; width: 100%; min-width: 0; padding: 12px 16px; background: var(--card); border: 1px solid var(--mist); color: var(--navy-deep); font: inherit; text-align: left; }
+.stat { display: flex; flex-direction: column; justify-content: flex-start; width: 100%; min-width: 0; padding: 12px 16px; background: var(--card); border: 1px solid var(--mist); color: var(--navy-deep); font: inherit; text-align: left; }
 button.stat { cursor: pointer; }
 button.stat:hover { border-color: var(--sky); }
 button.stat[aria-pressed="true"] { border-color: var(--navy); border-top-width: 3px; padding-top: 10px; }
@@ -331,7 +331,7 @@ button.stat[aria-pressed="true"] { border-color: var(--navy); border-top-width: 
 .stat .sub { margin-top: 4px; font-size: 13px; line-height: 1.45; color: var(--slate); }
 @media (max-width: 720px) {
   .scoreboard { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .stat { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 12px; }
+  .stat { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; gap: 4px 12px; padding: 12px; }
   .stat .val { margin: 0; font-size: 22px; }
   .stat .sub { grid-column: 1 / -1; margin: 0; }
 }
@@ -480,6 +480,8 @@ table.clients .fo, table.clients td.col-meta { display: none; }
 }
 
 @media (max-width: 389px) {
+  .toolbar .add-field { min-width: 0; }
+  .toolbar .add-field .btn { padding: 0 10px; }
   table.clients td.col-ref { display: contents; }
   table.clients .nm { grid-column: 1 / -1; }
   table.clients td.col-spend { grid-row: 2; }
@@ -853,6 +855,7 @@ dl.pgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin:
   .head-figs .fig-n { font-size: 22px; }
   .head-figs .fig-sub { max-width: none; }
   dl.head-figs { align-items: end; }
+  .head-figs .fig-n:last-child { margin-bottom: 23px; }
   .head-figs dt { white-space: normal; }
 }
 @media (max-width: 720px) {
@@ -892,7 +895,8 @@ dl.pgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin:
 .editor .opt.other { flex-wrap: wrap; gap: 8px; min-height: 0; padding: 0; background: none; border: 0; cursor: default; }
 .editor .opt.other > .opt { flex: 0 1 auto; }
 .editor .opt.other > :is(input, select) { flex: 1 1 200px; width: auto; }
-.editor fieldset.opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.editor fieldset.opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 8px; }
+.editor .opt-grid .opt { gap: 8px; padding: 8px 9px; }
 .editor fieldset.opt-grid > .form-err { grid-column: 1 / -1; }
 .editor .when-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .editor .when-row input { flex: 1 1 130px; width: 130px; max-width: 200px; }

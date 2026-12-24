@@ -130,6 +130,8 @@ table.clients .fo, table.clients td.col-meta { display: none; }
 
 /* on the narrowest phones the name has the whole width and the sum stands under it */
 @media (max-width: 389px) {
+  .toolbar .add-field { min-width: 0; }
+  .toolbar .add-field .btn { padding: 0 10px; }
   table.clients td.col-ref { display: contents; }
   table.clients .nm { grid-column: 1 / -1; }
   table.clients td.col-spend { grid-row: 2; }

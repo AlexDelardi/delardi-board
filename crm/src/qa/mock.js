@@ -661,4 +661,4 @@ function handleFull(body) {
   if (body.action === "client" && body.id === LONG_ID) return [200, fullClient(d)];
   return [status, d];
 }
-module.exports = { handle, handleRich, handleFull, signIn, record: find, CONTACTS, DATES, SUGGESTED, RICH_ID, BARE_ID, LONG_ID };
+module.exports = { handle, handleRich, handleFull, signIn, record: find, CONTACTS, EVENTS, DATES, SUGGESTED, RICH_ID, BARE_ID, LONG_ID };

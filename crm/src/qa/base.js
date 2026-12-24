@@ -4,7 +4,7 @@
 "use strict";
 const fs = require("fs"), path = require("path");
 const { check, setup, settled, drawerIdle, noHScroll } = require("./lib");
-const { RICH_ID } = require("./mock");
+const { RICH_ID, EVENTS } = require("./mock");
 
 const WIDTHS = [360, 390, 599, 600, 720, 721, 768, 1023, 1024, 1280, 1850];
 const CSS = ["base", "list", "client", "forms", "cockpit", "insights", "print"].map((f) => [f, fs.readFileSync(path.join(__dirname, "..", "css", f + ".css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")]);
@@ -179,6 +179,7 @@ module.exports = async (run, browser) => {
       check(P + "drawn again behind it: the same panel, the focus in it, the page shut", await page.evaluate(() => document.querySelector(".sheet-wrap").dataset.same === "1" && !!document.activeElement.closest(".sheet") && !!document.querySelector("#app[inert]") && !!document.querySelector("#drawer > .drawer-head[inert]")));
       const n = calls.length; await page.tap("#drawer .sheet .btn.primary"); await page.waitForFunction(() => !S.edit && !S.busy); await page.waitForTimeout(150);
       check(P + "saved: the panel closes, the page is free, the focus is on its button", calls.slice(n).some((c) => c.action === "add_note") && !(await page.$(".sheet-wrap")) && await page.evaluate(() => !kitLayerOpen() && !document.querySelector("#app[inert]") && document.activeElement.classList.contains("add-note")));
+      EVENTS[RICH_ID] = EVENTS[RICH_ID].filter((x) => x.note !== "Zz typed");   // the stand-in is shared with the parts that run after this one
       await press(page, "#drawer .add-note"); await page.waitForSelector("#drawer .sheet");
     } else {
       await press(page, "#drawer .add-note"); await page.waitForSelector("#note-text");
