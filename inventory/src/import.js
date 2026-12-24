@@ -104,6 +104,18 @@ Object.assign(RU, {
   "Will be added to Stock, in transit.": "Будет добавлено на Склад, в пути.",
   "No serial number yet: it gets a temporary number until it arrives.": "Серийного номера пока нет: до поступления у изделия будет временный номер.",
   "New design": "Новая модель",
+  "New version": "Новая версия",
+  "Please check": "Проверьте",
+  "Joins the card of {a}.": "Войдёт в карточку {a}.",
+  "The reference will be created in the Catalogue, marked new.": "Артикул будет создан в Каталоге с отметкой «новая».",
+  "Looks like {a}, but {why}. It is loaded on a card of its own; the question waits in Review.": "Похоже на {a}, но {why}. Загрузится отдельной карточкой, вопрос будет ждать в «Проверке».",
+  "New references: {n}": "Новые артикулы: {n}",
+  "New references": "Новые артикулы",
+  "Join a card: {n}": "Войдут в карточку: {n}",
+  "To check in Review: {n}": "Проверить: {n}",
+  "Which new references share a card could not be told now. The file can still be loaded.": "Сейчас не удалось определить, какие новые артикулы относятся к одной карточке. Файл можно загрузить.",
+  "Which new references share a card could not be told now. They stand on cards of their own; the next Colibri load sorts them.": "Сейчас не удалось определить, какие новые артикулы относятся к одной карточке. Пока у них отдельные карточки; их распределит следующая загрузка Colibri.",
+  "Answer in Review": "Ответить в «Проверке»",
   "The design will be created in the Catalogue, marked new.": "Модель будет создана в Каталоге с отметкой «новая».",
   "New brand: {b}. Check the spelling.": "Новый бренд: {b}. Проверьте написание.",
   "Arrived: the piece moves to In stock.": "Поступило: изделие переходит в «В наличии».",
@@ -334,6 +346,7 @@ function renderImport(main) {
   if (im.busy) sec.append(el("p", { class: "small", id: "imp-busy", role: "status", text: tr(im.busy) }));
   if (im.err) sec.append(errorPanel(tr(im.errHead), im.err, null, { id: "imp-err" }));
   if (im.done) sec.append(el("p", { class: "notice", role: "status", id: "imp-done", text: im.done }));
+  if (im.done && im.toCheck) sec.append(el("p", {}, el("button", { type: "button", class: "btn", id: "imp-to-review", onclick: () => go("#/review"), text: tr("Answer in Review") })));
   if (im.waiting > 0 && !im.res) {
     const rows = im.waitingRows || [];
     sec.append(el("section", { class: "frame imp-waiting", id: "imp-waiting", "aria-labelledby": "imp-waiting-h" },
@@ -386,12 +399,14 @@ function importLoadFailed(e) {
     + tr("If you choose the file again, the pieces already loaded show “No change”.") };
 }
 
+// A file of 2 000 rows takes the service longer than any other call: a page that gives up early says nothing true.
+const IMPORT_WAIT = { limit: 90000 };
 async function importFile(file) {
   const im = S.imp;
   // each selection gets a number: an answer for an earlier file is dropped, and so is one that arrives after a lock
   const seq = im.seq = (im.seq || 0) + 1;
   const current = () => S.imp === im && im.seq === seq && !S.locked;
-  Object.assign(im, { busy: "Reading the file…", err: null, res: null, rows: null, done: null, file: file.name, guide: null });
+  Object.assign(im, { busy: "Reading the file…", err: null, res: null, rows: null, done: null, toCheck: 0, file: file.name, guide: null });
   importSay();
   try {
     let sheet;
@@ -402,7 +417,7 @@ async function importFile(file) {
     if (parsed.missing.length) throw new Error(tr("These Colibri headings are missing: {h}", { h: parsed.missing.join(", ") }));
     if (!parsed.rows.length) throw new Error(tr("The file has no rows under the headings."));
     im.busy = "Checking…"; importSay();
-    const res = await api("import", { file_name: file.name, rows: parsed.rows, apply: false });
+    const res = await api("import", { file_name: file.name, rows: parsed.rows, apply: false }, IMPORT_WAIT);
     if (!current()) return;
     Object.assign(im, { busy: null, rows: parsed.rows, res });
   } catch (e) {
@@ -420,7 +435,7 @@ Object.assign(PL, {
   arrive: { en: ["arrives", "arrive"], ru: ["поступает", "поступают", "поступают"] },
   reprice: { en: ["changes price", "change price"], ru: ["меняет цену", "меняют цену", "меняют цену"] },
 });
-const importConfirmRows = (s) => IMPORT_CONFIRM.filter(([k]) => Number(s && s[k]) > 0).map(([k, label]) => ({ label: tr(label), becomes: String(Number(s[k])) }));
+const importConfirmRows = (s) => IMPORT_CONFIRM.filter(([k]) => Number(s && s[k]) > 0).map(([k, label]) => ({ label: tr(k === "new_designs" && (s.joins || s.to_check) ? "New references" : label), becomes: String(Number(s[k])) }));
 function importOfWhich(s) {
   const a = Number(s && s.arrived) || 0, r = Number(s && s.repriced) || 0;
   const parts = [a > 0 ? pl(a, "arrive") : null, r > 0 ? pl(r, "reprice") : null].filter(Boolean);
@@ -451,14 +466,17 @@ async function importApply() {
   if (!ok || route().name !== "import" || S.imp !== im || im.seq !== seq || !im.rows || im.busy || S.locked) return;
   im.busy = "Loading…"; im.err = null; importSay();
   try {
-    const res = await api("import", { file_name: im.file, rows: im.rows, apply: true });
+    const res = await api("import", { file_name: im.file, rows: im.rows, apply: true }, IMPORT_WAIT);
     if (S.imp !== im || im.seq !== seq) return;
     const more = importSummaryLine(res.summary);
     Object.assign(im, { busy: null, res: null, rows: null, waiting: res.waiting,
       // a file of to-order rows only: no "0 updated, 0 waiting", just what it did
       done: (res.summary.create ? tr("Loaded: {c} added, {u} updated, {p} waiting for their pieces.", { c: res.summary.create, u: res.summary.update, p: res.summary.pending })
         : res.summary.update || res.summary.pending ? tr("Loaded: {u} updated, {p} waiting for their pieces.", { u: res.summary.update, p: res.summary.pending })
-        : tr("Loaded.")) + (more ? " " + more + "." : "") });
+        : tr("Loaded.")) + (more ? " " + more + "." : "")
+        + (res.summary.design_failed ? " " + tr("Which new references share a card could not be told now. They stand on cards of their own; the next Colibri load sorts them.") : ""),
+      toCheck: res.summary.to_check || 0 });
+    if (res.summary.to_check) loadSame();          // the tab counts the new questions
     if (res.summary.create || res.summary.repriced) { if (typeof loadList === "function") loadList(); if (typeof loadFacets === "function") loadFacets(); }
     if (res.waiting > 0) importRefreshWaiting();   // which rows wait, for the list under the message
   } catch (e) {
@@ -473,7 +491,7 @@ async function importCheckPending() {
     const r = await api("import_pending", {});
     if (S.imp !== im || S.locked) return;
     im.waiting = r.waiting; im.waitingRows = r.rows || []; im.err = null;
-    im.done = !r.applied ? tr("Checked: none of the waiting pieces is in stock yet.")
+    im.toCheck = 0; im.done = !r.applied ? tr("Checked: none of the waiting pieces is in stock yet.")
       : r.waiting ? tr("Applied to {n} pieces. Still waiting: {w}.", { n: r.applied, w: r.waiting }) : tr("Applied to {n} pieces.", { n: r.applied });
   } catch (e) { if (S.imp !== im || S.locked) return; im.err = e.message; im.errHead = "Could not check the waiting rows."; }
   importSay();
@@ -488,7 +506,7 @@ async function importRemoveWaiting(row) {
     const r = await api("import_remove", { brand_key: row.brand_key, serial_key: row.serial_key });
     if (S.imp !== im || S.locked) return;
     im.waiting = r.waiting; im.waitingRows = r.rows || []; im.err = null;
-    im.done = tr("Removed the waiting row for {s}.", { s: [row.brand, row.serial].filter((x) => !blank(x)).join(" ") });
+    im.toCheck = 0; im.done = tr("Removed the waiting row for {s}.", { s: [row.brand, row.serial].filter((x) => !blank(x)).join(" ") });
   } catch (e) { if (S.imp !== im || S.locked) return; im.err = e.message; im.errHead = "Could not remove the row."; }
   importSay();
 }
@@ -543,9 +561,10 @@ const IMPORT_PENDING = {
 // The file's pieces in transit, new designs and brands, and arrivals: one line. Keys the server leaves out are 0.
 function importSummaryLine(s) {
   const n = (k) => Number(s && s[k]) || 0;
-  return [n("in_transit") ? tr("In transit: {n}", { n: n("in_transit") }) : null, n("new_designs") ? tr("New designs: {n}", { n: n("new_designs") }) : null,
+  return [n("in_transit") ? tr("In transit: {n}", { n: n("in_transit") }) : null, n("new_designs") ? tr(n("joins") || n("to_check") ? "New references: {n}" : "New designs: {n}", { n: n("new_designs") }) : null,
     n("new_brands") ? tr("New brands: {n}", { n: n("new_brands") }) : null, n("arrived") ? tr("Arriving: {n}", { n: n("arrived") }) : null,
-    n("to_order") ? tr("To order: {n}", { n: n("to_order") }) : null, n("off_order") ? tr("Off order: {n}", { n: n("off_order") }) : null].filter(Boolean).join(" · ");
+    n("to_order") ? tr("To order: {n}", { n: n("to_order") }) : null, n("off_order") ? tr("Off order: {n}", { n: n("off_order") }) : null,
+    n("joins") ? tr("Join a card: {n}", { n: n("joins") }) : null, n("to_check") ? tr("To check in Review: {n}", { n: n("to_check") }) : null].filter(Boolean).join(" · ");
 }
 const RECEIPT_FIELD = { supplier: "Supplier", contract: "Contract", invoice_no: "Supplier invoice", invoice_date: "Invoice date", currency: "Currency",
   arrival_date: "Arrival date", customs_decl: "Customs declaration" };
@@ -567,6 +586,16 @@ function importChangeWords(c) {
   if (c.details > 0) out.push(tr("item details"));
   return out.join("\u00a0· ");
 }
+// What the folding rule said about the row's design (stk_import, `design`): the card it joins, or the question it becomes.
+function importDesignSay(r) {
+  const d = r.design;
+  if (!d || !(d.with || []).length || d.result === "new") return null;
+  const a = d.with[0].article + (d.with.length > 1 ? " +" + (d.with.length - 1) : "");
+  return d.result === "joins" ? tr("Joins the card of {a}.", { a })
+    : tr("Looks like {a}, but {why}. It is loaded on a card of its own; the question waits in Review.", { a, why: sameWhy(d.reasons) });
+}
+const importDesignTag = (r) => { const d = (r.design || {}).result;
+  return (r.new_design || (d && d !== "new")) ? el("span", { class: "tag info imp-new-design", text: tr(d === "joins" ? "New version" : d === "check" ? "Please check" : "New design") }) : null; };
 function importPreview(im) {
   const s = im.res.summary;
   const card = (id, label, n, cls) => el("div", { class: "imp-card" + (cls ? " " + cls : ""), id: "imp-n-" + id },
@@ -577,13 +606,13 @@ function importPreview(im) {
     const warn = (r.warnings || []).map((w) => (IMPORT_WARN[w.code] ? IMPORT_WARN[w.code](w) : w.code));
     if (r.status === "order") return [blank(r.order_price_uzs) ? tr("Price on request") : tr("Order price {p}.", { p: importMoney(r.order_price_uzs) }),
       blank(r.order_sizes) ? null : tr("Sizes to order: {s}", { s: r.order_sizes }),
-      r.new_design ? tr("The design will be created in the Catalogue, not marked new.") : null,
+      r.new_design ? tr("The design will be created in the Catalogue, not marked new.") : null, importDesignSay(r),
       r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null];
     if (r.status === "order_off") return [];
     if (r.status === "pending") return [tr(IMPORT_PENDING[r.reason] || "Not in stock yet. The row is kept and applied when the piece appears.")];
     if (r.status === "create") return [tr(r.state === "in_transit" ? "Will be added to Stock, in transit." : "Will be added to Stock."),
       r.serial_pending ? tr("No serial number yet: it gets a temporary number until it arrives.") : null,
-      r.new_design ? tr("The design will be created in the Catalogue, marked new.") : null,
+      r.new_design ? tr((r.design || {}).result === "joins" ? "The reference will be created in the Catalogue, marked new." : "The design will be created in the Catalogue, marked new.") : null, importDesignSay(r),
       r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null,
       blank(r.price_uzs) ? tr("No retail price in the file.") : tr("Retail price {p}.", { p: importMoney(r.price_uzs) })];
     const priced = r.price ? [tr("Retail price {a} → {b}.", { a: blank(r.price.old) ? "—" : fmtUZS(r.price.old).replace(/ /g, "\u00a0"), b: importMoney(r.price.new) })] : [];
@@ -598,6 +627,7 @@ function importPreview(im) {
     el("div", { class: "imp-summary", id: "imp-summary" }, nCreate ? card("create", "New pieces", nCreate) : null, card("update", "Will update", s.update), card("same", "No change", s.same),
       card("pending", "Waiting for the piece", s.pending), card("error", "Errors", s.error, s.error ? "bad" : "")),
     importSummaryLine(s) ? el("p", { class: "small", id: "imp-summary-line", text: importSummaryLine(s) }) : null,
+    s.design_failed ? el("p", { class: "small", id: "imp-unsorted", text: tr("Which new references share a card could not be told now. The file can still be loaded.") }) : null,
     s.error ? errorPanel(tr("Rows with errors: {n}", { n: s.error }), tr("Fix the rows with errors and upload the file again. Nothing is loaded while a row is in error."), null, { id: "imp-blocked" })
       : toLoad === 0 ? el("p", { class: "notice", id: "imp-nothing", text: tr("Nothing to load: every row is already on file.") })
       : el("div", { class: "imp-actions" }, el("button", { type: "button", class: "btn primary", id: "imp-apply", disabled: im.busy ? true : null, onclick: importApply,
@@ -608,6 +638,6 @@ function importPreview(im) {
         el("td", { class: "imp-n num", "data-label": tr("Row"), text: String(r.row) }),
         el("th", { scope: "row", class: "imp-p" }, piece(r)),
         el("td", { class: "imp-res" }, el("span", { class: "tag " + STATUS[r.status][1], text: tr(STATUS[r.status][0]) }),
-          (r.status === "create" || r.status === "order") && r.new_design ? [" ", el("span", { class: "tag info imp-new-design", text: tr("New design") })] : null,
+          (r.status === "create" || r.status === "order") && importDesignTag(r) ? [" ", importDesignTag(r)] : null,
           rowText(r).filter(Boolean).map((t) => el("span", { class: "imp-msg", text: t }))))))));
 }

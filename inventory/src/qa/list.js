@@ -405,7 +405,7 @@ module.exports = async (run, browser) => {
       }
       check(`request: ${name}: the list and the download ask word for word as before (${ways.length} way${ways.length > 1 ? "s" : ""})`, bad.length === 0, bad.join(" | "));
     }
-    check("request: nothing but list, facet and export was asked for it", mock.calls.every((c) => ["ping", "facets", "reviews", "diffs", "list", "facet", "export"].includes(c.action)), [...new Set(mock.calls.map((c) => c.action))].join());
+    check("request: nothing but list, facet and export was asked for it", mock.calls.every((c) => ["ping", "facets", "reviews", "designs", "diffs", "list", "facet", "export"].includes(c.action)), [...new Set(mock.calls.map((c) => c.action))].join());
     check("request: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
     // Training

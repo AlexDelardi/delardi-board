@@ -28,7 +28,7 @@ Each screen has its own files, so that work on one screen stays out of the other
 |---|---|---|---|
 | the shell and what several screens share | `app.js` | `css/base.css` | `qa/shell.js` |
 | the list, its filters, the export | `list.js`, `listx.js`, `export.js` | `css/list.css` | `qa/list.js` |
-| Review and Colibri differences | `review.js`, `diffs.js` | `css/review.css` | `qa/review.js` |
+| Review and Colibri differences | `review.js`, `samedesign.js`, `diffs.js` | `css/review.css` | `qa/review.js`, `qa/samedesign.js` |
 | the piece page and Editor mode | `piece.js`, `more.js`, `editor.js`, `photos.js` | `css/piece.css` | `qa/piece.js`, `qa/editor.js` |
 | Import | `import.js` | `css/import.css` | `qa/import.js` |
 | any page on paper (A4) | — | `css/print.css` | `qa/v4-print.cjs` at the root |
@@ -194,6 +194,9 @@ The Colibri template (columns A–AK) with our columns from AL. A row's **Ста
 - **The screen:** the title with "Download the template" and "Choose a file"; the rows that wait for their pieces, in a frame of
   their own; the guide "How to fill the file", closed until it is opened; then the preview of the chosen file. The tables fold
   into a block a row by the width of their frame: the file's rows at 600 px, the waiting rows and the guide's columns at 640 px.
+- **New references find their card** (Catalogue folding; `design` on a row, `joins`, `to_check` and `design_failed` in the
+  summary): the second tag is "New version" (it joins a card), "Please check" (a question for Review) or "New design". None of
+  them holds a load back.
 - **What happened is brought into sight** after a file, Load, Check now and Remove, under the pinned row.
 - **When a load fails.** "The file was not loaded." stands only over the service's own refusal (a 4xx with its sentence). A fault
   of the service, no answer or an answer that is not the service's reads "Not clear whether the file was loaded.": the load may
@@ -213,6 +216,9 @@ The Colibri template (columns A–AK) with our columns from AL. A row's **Ста
   it. The table folds to 1099 px; on paper it is a table without the answers. Why the
   question was raised is a sentence the load or the till wrote in English; `reviewNote` (`piece.js`) says it in the page's
   language. A new sentence in `db/functions` needs its line there; one it does not know is shown as written.
+- **"Same design?"** (`samedesign.js`, manage right), under the queue: a new reference beside the card it may belong to, why
+  it is asked, **Same design** / **Keep apart**, and the last ten answers with **Undo**. The answers ask nothing back, because
+  both can be undone and no piece or price changes. The tab counts these questions too.
 - **Colibri differences.** A Colibri load never changes a piece we hold; what it says differently about price, size, barcode or
   design waits here. A line leads with brand and reference. "Keep ours" (the same value is not raised again) or "Take
   Colibri's" for one line, the ticked ones, or "All N".

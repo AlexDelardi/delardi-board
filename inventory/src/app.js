@@ -310,7 +310,7 @@ function apiLimit(base = 20000) {
 }
 
 // The calls that change nothing (so do an import's check and a look at its waiting rows). After any other the number of pieces "in all" is not known until the whole list is seen again.
-const API_READS = /^(train_)?(ping|facets|facet|list|piece|reviews|diffs|export|origin|cost|photos|edit_options)$/;
+const API_READS = /^(train_)?(ping|facets|facet|list|piece|reviews|designs|design_decide|diffs|export|origin|cost|photos|edit_options)$/;
 // opts.limit: a longer (or shorter) time limit in ms for this call.
 async function api(action, body, opts) {
   const payload = Object.assign({ action }, body || {});
@@ -582,10 +582,11 @@ function lockDown() {
   // Nothing from the session stays in memory (the page is on its way to the home page, so the filters go too).
   S.imp = null;                                    // import.js: no file, preview or pending Load crosses a lock
   { const h = $("#screen-import"); if (h) h.innerHTML = ""; }                    // nor stays on screen
-  S.rv = null; S.reviewCount = null;
+  S.rv = null; S.sd = null; S.reviewCount = null;
   S.df = null; S.diffCount = null;
   { const h = $("#df-host"); if (h) h.innerHTML = ""; }
-  { const h = $("#rv-host"); if (h) h.innerHTML = ""; if (typeof setReviewTab === "function") setReviewTab(); }   // review.js: no queue is left on screen
+  for (const id of ["#rv-host", "#sd-host"]) { const h = $(id); if (h) h.innerHTML = ""; }
+  if (typeof setReviewTab === "function") setReviewTab();      // review.js: no queue is left on screen
   S.list = null; S.listError = null; S.listBusy = false; S.facets = null;
   { const h = $("#screen-pieces"); if (h) h.innerHTML = ""; }                    // nor its prices
   // What is open over the page is closed and taken out of it before anything is redrawn; the piece page is emptied (its
@@ -677,7 +678,7 @@ function restoreSession() {
       const p = await api("ping");
       S.name = p.name; S.rights = p.rights; S.locked = false; activeNow();
       await loadFacets();
-      loadReviews();
+      loadReviews(); loadSame();
       loadDiffs();
     } catch (e) {
       S.locked = true;

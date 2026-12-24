@@ -113,6 +113,8 @@ const TOOLS = {
       inv('pieces-totals', { kind: 'panel', scope: '.kit-dlg', tables: 1 }),
       inv('pieces-checklist', { kind: 'panel', scope: '#facet-pop', from: 721 }),   // to 720 px there are no column heads: State is in More filters
       inv('review-answer', { frames: 0, tables: 1 }),
+      inv('review-same', { frames: 0, tables: 1 }),
+      inv('review-same-only', { frames: 0 }),
       { name: 'colibri-page-2', few: true, here: ['#df-rows tr', '#df-pager'], frames: 0, tables: 1, hash: '#/colibri', tab: '#/colibri', prep: manyDiffs,
         act: steps(wait('#df-pager'), click('#df-next'), (page) => page.waitForFunction(() => !S.df.busy && /2/.test((document.querySelector('#df-pager .pg-n') || {}).textContent || ''))) },
       inv('piece-reserve'), inv('piece-arrive'), inv('piece-edit-typed'), inv('piece-no-serial'), inv('piece-sold'), inv('piece-colibri'), inv('piece-origin'),
