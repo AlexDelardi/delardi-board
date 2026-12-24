@@ -216,7 +216,7 @@ body.card-open #app { display: contents; }
 
 /* ---- the client's page, recomposed (13 Dec 2026, overview.js): the head as one band, the Overview in columns */
 .drawer-head { padding-top: 8px; padding-bottom: 10px; }
-.drawer-body { padding-top: 8px; padding-bottom: 24px; }
+.drawer-body { padding-top: 8px; padding-bottom: calc(24px + var(--stay, 0px)); }      /* --stay: the last field can go up over the lines that stay (clearOfStay, app.js) */
 .drawer-head .head-bar { justify-content: flex-start; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 8px; }
 .drawer-head .head-bar .eyebrow { margin-right: auto; }
 @media (max-width: 720px) {
@@ -413,7 +413,7 @@ dl.pgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin:
   /* two buttons share a phone's width, in Russian too (360 px: 14 px text, the padding given to the words) */
   .drawer-foot .btn { flex: 1 1 0; min-width: 0; padding: 0 6px; font-size: 14px; }
   .drawer-foot .btn > span[aria-hidden] { font-size: 16px; margin-right: 0; }
-  .ov-block + .ov-block { margin-top: 20px; }
+  .ov-block + .ov-block { margin-top: 12px; }
   .ov-row { grid-template-columns: 104px minmax(0, 1fr); }
   /* a purchase: the name beside the sum, what it is and when under both */
   .ov-lines .what { display: contents; }

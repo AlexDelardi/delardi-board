@@ -358,14 +358,14 @@ async function actionSuite(browser) {
       const high = (sel) => { const n = document.querySelector(sel); return n ? Math.round(n.getBoundingClientRect().height) : 0; };
       return { net: high(".kit-top #net"), topH: high(".kit-top"), barH: high("#toolbar"), tabs: q("#drawer .card-tabs"), toolbar: q(".toolbar"), th: q("table.clients thead th") };
     }));
-    const down = () => page.evaluate(() => { S.offline = true; renderNet(); });      // said without a call: an answer takes it back
+    const down = () => page.evaluate(() => { window.__up = window.__up || netUp; netUp = () => {}; S.offline = true; renderNet(); });      // an answer on its way does not take it back
     await down();
     const l = await tops();
     check(P + "offline: the list's filter bar and column headings sit under the banner too", l.net === 36 && l.topH === 104 + l.net + 1 && l.toolbar === l.topH && l.th === l.topH + l.barH, JSON.stringify(l));
     await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page); await down();
     const t = await tops();
     check(P + "offline: the client's tabs pin under the bar and the banner", t.net === 36 && t.topH === 56 + t.net && t.tabs === t.topH, JSON.stringify(t));
-    await page.evaluate(() => { S.offline = false; renderNet(); });
+    await page.evaluate(() => { netUp = window.__up; S.offline = false; renderNet(); });
     await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.ov.length); await settled(page);
   }
   // a date, in Russian
@@ -439,7 +439,7 @@ async function actionSuite(browser) {
     await page.click("#drawer .add-note"); await page.waitForSelector("#note-text");
     await page.fill("#note-text", "Zz typed");
     await page.evaluate(() => kitShellOpen()); await page.waitForSelector("#kit-menu");      // the panel is over the bar: no finger opens the menu then
-    await page.click('#kit-menu [data-part=sections] a:has-text("Insights")');
+    await page.evaluate(() => document.querySelector('#kit-menu [data-kit-key="sec:2"]').click());
     q = await cfInfo(page);
     check(P + "phone menu with a typed note: asks once", kitQ(q), JSON.stringify(q));
     await yes(page);
