@@ -1,0 +1,98 @@
+/* Delardi Performance — tickets.js
+   The tickets of the month, last on the Month screen: each with how it was counted, and Correct for a person who may edit; and
+   the box that corrects one. The service answers with the month counted again (docs.js takeDoc). */
+Object.assign(RU, {
+  "Tickets of the month": "Чеки месяца",
+  "Date": "Дата", "Ticket": "Чек", "Client": "Клиент", "Seller": "Продавец", "Counted as": "Учтён как", "Lifecycle": "Статус клиента", "Net": "Сумма",
+  "Correct": "Исправить", "Corrected by hand": "Исправлено вручную", "Corrected by hand: {t}": "Исправлено вручную: {t}",
+  "No tickets this month.": "В этом месяце чеков нет.",
+  "after {d}": "через {d}",
+  "large": "крупный", "refund": "возврат",
+  "Correct ticket {n}": "Исправить чек {n}",
+  "As the rules say": "По правилам",
+  "As on the ticket": "Как в чеке", "Earlier sellers": "Прежние продавцы", "Choose the seller from the list.": "Выберите продавца из списка.",
+  "Client reference (leave empty for the ticket's own)": "Код клиента (пусто — как в чеке)",
+  "The client's number in the CRM, for example DLD-0123. It stands beside the name in the client list.": "Номер клиента в CRM, например DLD-0123. Он указан рядом с именем в списке клиентов.",
+  "Why": "Причина",
+  "Save": "Сохранить",
+  "Choose what to correct: how the ticket is counted, its seller or its client. A reason alone changes nothing.": "Выберите, что исправить: как учтён чек, его продавца или клиента. Одна причина ничего не меняет.",
+  "Ticket {n} is corrected.": "Чек {n} исправлен.",
+  "Ticket {n} is counted by the rules again.": "Чек {n} снова учтён по правилам.",
+  "No ticket with that reference.": "Чека с таким кодом нет.",
+  "No client with that reference.": "Клиента с таким кодом нет.",
+});
+
+function ticketsFrame(d) {
+  const cols = ["Date", "Ticket", "Client", "Seller", "Counted as", "Lifecycle"].map((h) => ({ label: tr(h) })).concat({ label: tr("Net"), r: true }, S.canEdit ? { label: tr("Correct"), r: true, sr: true } : []);
+  const row = (t) => {
+    const why = t.marked && t.mark && !blank(t.mark.note) ? tr("Corrected by hand: {t}", { t: t.mark.note }) : t.marked ? tr("Corrected by hand") : null;
+    return { attrs: { "data-id": t.ticket_id, class: t.basis === "retail" ? null : "off" }, cells: [
+      fmtDate(t.sold_at),
+      { cls: "tk-no", kids: [t.ticket_no, " ", t.large ? chip(tr("large"), "info") : null, num(t.net) < 0 ? chip(tr("refund"), "line") : null] },
+      blank(t.client) ? (blank(t.client_id) ? "—" : t.client_id) : t.client,
+      blank(t.seller) ? "—" : t.seller,
+      [chip(basisWord(t.basis), t.basis === "retail" ? "act" : "done"), " ", why ? el("span", { class: "small mark-note", text: why }) : null],
+      t.lifecycle ? [tr(LIFE_WORD[t.lifecycle]), " ", num(t.days_since) !== null ? el("span", { class: "small tk-since", text: tr("after {d}", { d: pl(num(t.days_since), "day") }) }) : null] : "—",
+      { text: fmtAmt(t.net), cls: "tk-sum" }].concat(S.canEdit ? { cls: "act", kids: el("button", { type: "button", class: "btn tk-correct", id: "tk-correct-" + t.ticket_id, onclick: () => correctTicket(t), text: tr("Correct") }) } : []) };
+  };
+  return frame(tr("Tickets of the month"), d.tickets.length ? unitWords() : null, d.tickets.length ? kitTable({ cls: "tickets", fold: 883, id: "tickets", caption: tr("Tickets of the month"), cols, rows: d.tickets.map(row),
+    // a block: the ticket's number and its sum lead, its date under them; the button ends it
+    more: `.tbl.tickets tr { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
+      .tbl.tickets td { align-items: flex-start; }
+      .tbl.tickets td.tk-no { order: -2; grid-area: 1 / 1 / 2 / -1; display: block; padding-right: 116px; font: 400 17px/1.35 var(--serif); }
+      .tbl.tickets td.tk-no .tag { display: inline-flex; margin: 0 0 2px 8px; }
+      .tbl.tickets td.tk-sum { order: -2; grid-area: 1 / 1 / 2 / -1; display: block; justify-self: end; font-size: 15px; line-height: 23px; }
+      .tbl.tickets :is(td.tk-no, td.tk-sum)::before { display: none; }
+      .tbl.tickets th[scope="row"] { order: -1; margin-top: -6px; font: 400 13px/1.45 var(--sans); color: var(--slate); }
+      .tbl.tickets td .tag { max-width: 100%; box-sizing: border-box; padding: 4px 6px; font-size: 11px; line-height: 1.2; letter-spacing: .04em; white-space: normal; }
+      .tbl.tickets td.act { margin-top: 4px; }` })
+    : el("p", { class: "note", id: "tickets-none", text: tr("No tickets this month.") }), null, "mo-tickets");
+}
+
+/* ----------------------------------------------------------- one ticket */
+// The open Correct ticket sheet: dirty() while a field differs from what it opened with; drop() closes it unsaved.
+let tkSheet = null;
+function correctTicket(t) {
+  // the form opens with the correction already on the ticket, so saving one field does not wipe the others
+  const k = t.mark || {};
+  const basis = el("select", { id: "tk-basis" }, el("option", { value: "", text: tr("As the rules say") }),
+    Object.keys(BASIS_WORD).map((b) => el("option", { value: b, selected: k.basis === b ? true : null, text: basisWord(b) })));
+  // the seller is chosen from the people who can be given a target (the name their tickets carry is what is stored),
+  // then, in a group of their own, the earlier sellers: names on the tickets of the last 24 months that are no longer a
+  // person of the list (perf_earlier_sellers), by the name the tickets carry. A name saved before the list was used
+  // stays there, as it was typed.
+  const names = [], earlier = [], known = (v) => names.some((x) => x.value === v) || earlier.some((x) => x.value === v);
+  for (const p of (S.doc && S.doc.inputs && S.doc.inputs.people) || []) if (!blank(p.seller) && !known(p.seller)) names.push({ value: p.seller, label: p.label || p.seller });
+  for (const x of (S.doc && S.doc.earlier_sellers) || []) if (!blank(x.seller) && !known(x.seller)) earlier.push({ value: x.seller, label: x.name || x.seller });
+  if (!blank(k.seller) && !known(k.seller)) names.unshift({ value: k.seller, label: k.seller });
+  const opt = (x) => el("option", { value: x.value, selected: k.seller === x.value ? true : null, text: x.label });
+  const seller = el("select", { id: "tk-seller" }, el("option", { value: "", text: tr("As on the ticket") }), names.map(opt),
+    earlier.length ? el("optgroup", { id: "tk-earlier", label: tr("Earlier sellers") }, earlier.map(opt)) : null);
+  const client = el("input", { type: "text", id: "tk-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", "aria-describedby": "tk-client-help", value: k.client_id || "" });
+  const note = el("input", { type: "text", id: "tk-note", maxlength: "300", autocomplete: "off", value: k.note || "" });
+  const err = el("p", { class: "form-err", id: "tk-err", role: "alert", hidden: true });
+  const save = el("button", { type: "submit", class: "btn primary", id: "tk-save", text: tr("Save") });
+  const month = S.month;
+  const field = (id, label, input, help) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), input, help ? el("span", { class: "small", id: id + "-help", text: tr(help) }) : null);
+  const st = { busy: false, saving: false, err: null };                      // saving.js saveRun
+  const boxes = () => { [basis, seller, client, note, save].forEach((n) => { n.disabled = st.busy; }); save.textContent = tr(st.busy ? "Saving…" : "Save");
+    err.textContent = st.err ? tr(st.err) : ""; err.hidden = !st.err; };
+  const nothing = () => !basis.value && !seller.value && !client.value.trim();
+  const form = el("form", { id: "tk-form", oninput: () => { if (st.missing && !nothing()) { st.missing = false; st.err = null; boxes(); } }, onsubmit: (ev) => {
+    ev.preventDefault();
+    // a reason is kept with a correction only: with nothing chosen on a ticket never corrected there is nothing to save
+    if (nothing() && !t.marked) { st.missing = true; st.err = "Choose what to correct: how the ticket is counted, its seller or its client. A reason alone changes nothing."; boxes(); basis.focus(); return; }
+    const back = nothing();                                                  // all three taken away: the ticket goes back to the rules
+    saveRun(st, { action: "mark_ticket", body: { month, ticket_id: t.ticket_id, mark: { basis: basis.value || null, seller: seller.value || null, client_id: client.value.trim() || null, note: note.value.trim() || null } },
+      start: boxes,
+      took: (d) => { takeDoc(month, d); renderAll(); m.close(); toast(tr(back ? "Ticket {n} is counted by the rules again." : "Ticket {n} is corrected.", { n: t.ticket_no })); },
+      failed: (e) => { boxes(); if (e.raw === NO_EDIT) save.remove(); else save.focus(); } });          // no right any more: nothing left to press
+  } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller", seller),
+    field("tk-client", "Client reference (leave empty for the ticket's own)", client, "The client's number in the CRM, for example DLD-0123. It stands beside the name in the client list."), field("tk-note", "Why", note), err);
+  const start = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);
+  const was = start();
+  const m = sheet({ id: "tk-dialog", title: tr("Correct ticket {n}", { n: t.ticket_no }), body: form, canClose: mayLeave, foot: [
+    el("button", { type: "button", class: "btn", id: "tk-cancel", onclick: () => m.close(), text: tr("Cancel") }), save] });
+  save.setAttribute("form", "tk-form");
+  tkSheet = { dirty: () => m.host.isConnected && !st.saving && start() !== was, drop: () => m.close() };
+}

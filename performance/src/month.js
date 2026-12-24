@@ -1,197 +1,179 @@
-/* ===========================================================================
-   The month screen: headline, KPI table, clients, trend, bridge, what was left
-   out, and every ticket of the month with how it was counted (and a way to
-   correct it). Reads S.doc (perf_month). Charts are plain SVG in kit colours:
-   one series, one axis, a table of the same figures under each.
-   ========================================================================= */
+/* Delardi Performance — month.js
+   The month: three cards (net sales against the plan with what is still to go, against last year, the average ticket), the
+   thirteen months as a chart, the key figures beside the months, the year to date, every figure by month (closed until asked
+   for), the clients beside what was left out, the two bridges, and the tickets (tickets.js). Reads S.doc (perf_month).
+   A month still running stands against the whole month last year, and the words say so. */
 Object.assign(RU, {
-  "Net sales": "Чистые продажи",
-  "Against plan": "К плану",
+  "Net sales": "Чистые продажи", "Net sales against plan": "Чистые продажи к плану",
   "Against last year": "К прошлому году",
   "No plan typed in for this month.": "План на этот месяц не введён.",
   "Type it in": "Ввести",
-  "plan {v}": "план {v}",
+  "{p} of plan {v}": "{p} от плана {v}",
   "gap {v}": "отклонение {v}",
+  "{v} so far, against all of {m} last year": "{v}: месяц идёт, а прошлый год — весь {m}",
   "last year {v}": "прошлый год {v}",
+  "{t}, {n} last year": "{t}, в прошлом году {n}",
   "No sales in the same month last year.": "В этом месяце прошлого года продаж не было.",
+  "so far, against all of {m} last year": "месяц идёт, а прошлый год — весь {m}",
+  "so far, against the plan of the whole month": "месяц идёт, а план — на весь месяц",
+  "{a} to {b}, {b} so far; last year all of {a} to {b}": "{a} – {b}, {b} ещё идёт; прошлый год: {a} – {b} целиком",
+  "{a} so far; last year all of {a}": "{a} ещё идёт; прошлый год: весь {a}",
+  "{a} to {b}, both years": "{a} – {b}, оба года", "{a}, both years": "{a}, оба года",
+  "{m} has not begun yet. This is {n}.": "{m} ещё не начался. Здесь — {n}.",
+  "There are no sales on file for {m}. This is {n}.": "За {m} продаж в базе нет. Здесь — {n}.",
   "Key figures": "Основные показатели",
-  "This month": "Этот месяц", "Last year": "Прошлый год", "Change": "Изменение", "Year to date": "С начала года", "Last year to date": "Прошлый год, с начала",
+  "This month": "Этот месяц", "Last year": "Прошлый год", "Change": "Изменение", "Year to date": "С начала года", "This year": "Этот год",
   "Gross sales": "Продажи до скидок", "Discount": "Скидка", "Tickets": "Чеки", "Units": "Изделия", "Units per ticket (UPT)": "Изделий в чеке (UPT)",
-  "Average ticket (NSPT)": "Средний чек (NSPT)", "Average item": "Средняя цена изделия", "Tickets with 2+ items": "Чеки с 2+ изделиями",
+  "Average ticket": "Средний чек", "Average ticket (NSPT)": "Средний чек (NSPT)", "Average item": "Средняя цена изделия", "Tickets with 2+ items": "Чеки с 2+ изделиями",
   "Large tickets": "Крупные чеки", "Large tickets, value": "Крупные чеки, сумма", "Base book, tickets": "Базовые чеки", "Base book, average": "Базовые чеки, средний",
   "Clients": "Клиенты", "Visits": "Визиты", "of which by appointment": "из них по записи", "Conversion": "Конверсия",
   "A large ticket is {v} or more (USD 10,000 at {fx}).": "Крупный чек — от {v} (10 000 USD по курсу {fx}).",
   "Clients by lifecycle": "Клиенты по статусу",
-  "New": "Новые", "Returning": "Постоянные", "Recaptured": "Возвращённые", "No record": "Без карточки",
-  "Value": "Сумма", "Share": "Доля",
+  "New": "Новые", "Returning": "Постоянные", "Recaptured": "Возвращённые", "No record": "Без карточки", "Refunds": "Возвраты", "Other receipts": "Прочие чеки",
+  "Value": "Сумма", "Share": "Доля", "Total": "Итого",
   "Returning: bought again within 250 days. Recaptured: after more than 250 days.": "Постоянные: повторная покупка в течение 250 дней. Возвращённые: спустя более 250 дней.",
-  "13 months": "13 месяцев",
+  "Refunds lower the sum and are not counted as tickets.": "Возвраты уменьшают сумму и не считаются чеками.",
+  "Month by month": "По месяцам", "Of plan": "К плану", "so far": "ещё идёт", "All figures by month": "Все показатели по месяцам",
   "Net sales by month": "Чистые продажи по месяцам",
-  "From last year": "От прошлого года", "From plan": "От плана",
+  "Bridge from last year": "Разбор отклонения к прошлому году", "Bridge from plan": "Разбор отклонения от плана",
   "Type planned tickets in Inputs to see the bridge from plan.": "Введите плановое число чеков во «Вводных», чтобы увидеть разбор от плана.",
-  "Left out of the retail basis": "Не входит в розничную базу",
+  "Left out of the retail basis": "Не входит в розничную базу", "Kind": "Вид",
   "Nothing was left out this month.": "В этом месяце ничего не исключено.",
-  "Tickets of the month": "Чеки месяца",
-  "Date": "Дата", "Ticket": "Чек", "Client": "Клиент", "Seller": "Продавец", "Counted as": "Учтён как", "Lifecycle": "Статус клиента", "Net": "Сумма",
-  "Correct": "Исправить", "Corrected by hand": "Исправлено вручную",
   "Retail": "Розница", "Founder": "Учредитель", "Trade": "Опт", "Staff": "Сотрудник", "Cost-price transfer": "По себестоимости", "Other": "Другое",
-  "No tickets this month.": "В этом месяце чеков нет.",
-  "Correct ticket {n}": "Исправить чек {n}",
-  "As the rules say": "По правилам",
-  "As on the ticket": "Как в чеке", "Earlier sellers": "Прежние продавцы", "Choose the seller from the list.": "Выберите продавца из списка.",
-  "Client reference (leave empty for the ticket's own)": "Код клиента (пусто — как в чеке)",
-  "Why": "Причина",
-  "Save": "Сохранить",
-  "Ticket {n} is corrected.": "Чек {n} исправлен.",
-  "No ticket with that reference.": "Чека с таким кодом нет.",
-  "No client with that reference.": "Клиента с таким кодом нет.",
-  "{d} days since the last purchase": "{d} дн. с прошлой покупки",
-  "large": "крупный",
-  "refund": "возврат",
 });
 
 const BASIS_WORD = { retail: "Retail", founder: "Founder", trade: "Trade", staff: "Staff", cost_transfer: "Cost-price transfer", other: "Other" };
 const LIFE_WORD = { new: "New", returning: "Returning", recaptured: "Recaptured", no_record: "No record" };
 const basisWord = (b) => tr(BASIS_WORD[b] || b);
 
+// a month's name inside a sentence: "October", "октябрь"; full: with its year
+const moName = (m, full) => { const s = full ? monthName(m) : monthName(m).split(" ")[0]; return LANG === "ru" ? s.toLowerCase() : s; };
+// an address can ask for a month that is not in the list (an old link, a month to come): the month in use stays, and a line says so
+let moAsked = null;
+const moAsk = () => { const m = location.hash.match(/^#\/month\/(\d{4}-(?:0\d|1[0-2]))$/); moAsked = m ? { month: m[1], here: null } : null; };
+moAsk();
+window.addEventListener("popstate", moAsk);         // comes before the hashchange that address.js answers by putting the address right
+function moElsewhere() {
+  if (moAsked && (moAsked.month === S.month || monthIn(moAsked.month, S.span.first, lastMonth()) || (moAsked.here && moAsked.here !== S.month))) moAsked = null;
+  if (!moAsked) return null;
+  moAsked.here = S.month;
+  const ahead = moAsked.month > S.span.first;
+  return el("p", { class: "notice", role: "status", id: "mo-elsewhere", text: tr(ahead ? "{m} has not begun yet. This is {n}." : "There are no sales on file for {m}. This is {n}.", { m: ahead ? monthName(moAsked.month) : moName(moAsked.month, true), n: moName(S.month, true) }) });
+}
+
+/* One period against the same one last year, a figure a row: Key figures and Year to date. a, b: this period and last year's
+   (known: false, the shop has no sales on file that far back: a dash, not a zero); heads: the names of the two columns;
+   funnel: the visits, typed for one month only. The second half stands under a thicker rule. */
+const MO_KPI = [["Net sales", (p) => p.net, "money"], ["Gross sales", (p) => p.gross, "money"], ["Discount", (p) => (num(p.gross) === null ? null : p.gross - p.net), "money", (p) => p.discount_pct],
+  ["Tickets", (p) => p.tickets, "count"], ["Units", (p) => p.units, "count"], ["Units per ticket (UPT)", (p) => p.upt, "ratio"], ["Average ticket (NSPT)", (p) => p.atv, "money"], ["Average item", (p) => p.asp, "money"],
+  ["Tickets with 2+ items", (p) => p.multi_item_share, "share"], ["Large tickets", (p) => p.large.tickets, "count"], ["Large tickets, value", (p) => p.large.net, "money"],
+  ["Base book, tickets", (p) => p.base.tickets, "count"], ["Base book, average", (p) => p.base.avg, "money"], ["Clients", (p) => p.clients, "count"]];
+function moKpi(id, a, b, known, heads, funnel) {
+  const show = { money: fmtAmt, count: (v) => fmtNum(v), ratio: (v) => fmtNum(v, 2), share: (v) => fmtPct(v) }, small = (t) => el("span", { class: "pct", text: t });
+  // the change as shown: between the two figures beside it, in the currency on screen
+  const change = (x, y, kind) => {
+    if (kind === "share" || num(x) === null || !num(y)) return "—";
+    const d = kind === "ratio" ? Math.round((x - y) * 100) / 100 : kind === "money" ? inCur(x) - inCur(y) : x - y;
+    return [kind === "ratio" ? (d > 0 ? "+" : "") + fmtNum(d, 2) : signedRaw(d), " ", small(fmtChange(x, y))];
+  };
+  const rows = MO_KPI.map(([label, get, kind, share], i) => {
+    const x = get(a), y = known ? get(b) : null, cell = (v, p) => (share && num(v) !== null ? [show[kind](v), " ", small(fmtPct(share(p)))] : show[kind](v));
+    return { attrs: { "data-k": label, class: i === 8 ? "part" : null }, cells: [tr(label), cell(x, a), { kids: el("span", { class: "nb" }, cell(y, b)), cls: "was" }, { kids: change(x, y, kind), cls: "chg" }] };
+  });
+  if (funnel) rows.push(...[["Visits", fmtNum(funnel.visits)], ["Conversion", fmtPct(funnel.conversion)]].map(([label, v]) => ({ attrs: { "data-k": label }, cells: [tr(label), v, { text: "—", cls: "was" }, { text: "—", cls: "chg" }] })));
+  return kitTable({ cls: "kpi", fold: 472, id, caption: tr(heads[0]), rows, cols: [{ label: tr("Key figures"), sr: true }, { label: tr(heads[0]), r: true }, { label: tr(heads[1]), r: true }, { label: tr("Change"), r: true }],
+    // a phone's block: the figure and its change on one line, last year under it
+    more: `.tbl.kpi tr { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 10px 12px; }
+      .tbl.kpi tr.part { border-top: 1px solid var(--sky); }
+      .tbl.kpi tr.part > * { border-top: 0; }
+      .tbl.kpi td:not(.chg) .pct { display: inline; }
+      .tbl.kpi td { display: block; }
+      .tbl.kpi td::before { display: none; }
+      .tbl.kpi td.was { grid-area: 3 / 1; color: var(--slate); font-size: 13px; }
+      .tbl.kpi td.was::before { content: attr(data-label) " "; display: inline; font: inherit; letter-spacing: 0; text-transform: none; }
+      .tbl.kpi td.chg { grid-area: 2 / 2 / span 2; text-align: right; }` });
+}
+// A phone's block for a table of a name and three figures: the name and the main figure on one line, the other two with their
+// names under them. main: which column the main figure is; the other two go left and right in their order.
+const moBlock = (cls, main) => { const t = ".tbl." + cls, big = t + " td:nth-child(" + (main || 2) + ")", rest = t + " td:not(:nth-child(" + (main || 2) + "))";
+  return `${t} tr { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 10px 12px; }
+    ${t} th[scope="row"] { grid-column: 1; }
+    ${t} td { display: block; text-align: right; }
+    ${big} { grid-area: 1 / 2; align-self: end; }
+    ${big}::before { display: none; }
+    ${rest} { grid-row: 2; color: var(--slate); font-size: 13px; font-weight: 400; }
+    ${rest}::before { content: attr(data-label) " "; display: inline; font: inherit; letter-spacing: 0; text-transform: none; }
+    ${t} td:nth-child(${main === 3 ? 2 : 3}) { text-align: left; }`; };
+// the plan and how much of it, month by month
+function moMonths(trend) {
+  return kitTable({ cls: "months", fold: 389, id: "months", caption: tr("Month by month"), cols: [{ label: tr("Month") }, { label: tr("Net sales"), r: true }, { label: tr("Plan"), r: true }, { label: tr("Of plan"), r: true }],
+    rows: trend.map((t) => ({ attrs: { "data-month": t.key }, cells: [t.running ? [t.label, " ", el("span", { class: "small so-far", text: tr("so far") })] : t.label, fmtAmt(t.net), fmtAmt(t.plan), num(t.plan) && num(t.net) !== null ? fmtReached(t.net, t.plan) : "—"] })),
+    more: moBlock("months") });
+}
+
 function renderMonth(main) {
   const sec = el("section", { class: "screen", id: "screen-month" }), st = S.month ? need("monthDoc", S.month) : null;
   main.append(sec);
-  sec.append(pageTop({ title: S.month ? monthName(S.month) : tr("Performance"), meta: S.month ? [periodWords(S.month), unitWords()] : null, tools: [monthPicker(), freshBox(st)] }), ...[freshErr(st)].filter(Boolean));
+  sec.append(pageTop({ title: S.month ? monthName(S.month) : tr("Performance"), meta: S.month ? [periodWords(S.month), unitWords()] : null, tools: [monthPicker(), freshBox(st)] }), ...[freshErr(st), S.month ? moElsewhere() : null].filter(Boolean));
   if (monthPending(sec)) return;
-  const d = S.doc, c = d.cur, ly = d.ly, fx = d.fx;
-  const money = (v) => fmtMoney(v);
+  const d = S.doc, c = d.cur, ly = d.ly, money = (v) => fmtMoney(v), r = { r: true };
+  const running = monthState(S.month) === "running", m = moName(S.month), jan = moName(S.month.slice(0, 4) + "-01"), wasThere = addMonths(S.month, -12) >= S.span.first;
+  const asLastYear = running ? tr("so far, against all of {m} last year", { m }) : null;
 
-  /* headline */
+  /* the cards */
+  const gap = d.plan ? num(d.plan.gap) : null, toGo = running && gap < 0, lines = (...kids) => el("div", { class: "hl-lines", id: "hl-plan" }, kids);
+  const small = (t) => el("span", { class: "small" }, figures(t));
+  const planLines = d.plan ? lines(el("span", { class: "hl-go", id: toGo ? "hl-togo" : "hl-gap" }, toGo ? [el("span", { text: tr("To go") }), el("span", { class: "num nb", text: money(-gap) })] : el("span", { class: "num" }, figures(tr("gap {v}", { v: signedMoney(gap) })))),
+    small(tr("{p} of plan {v}", { p: fmtReached(c.net, d.plan.plan, d.plan.attainment), v: money(d.plan.plan) })))
+    : lines(small(tr("No plan typed in for this month.")), el("a", { class: "small", href: "#/inputs/" + S.month, text: tr("Type it in") }));
+  const diff = signedMoney(num(c.net) - num(ly.net));
   sec.append(headCards([
-    headCard("hl-net", "Net sales", money(c.net), [fmtOther(c.net), pl(c.tickets, "ticket")]),
-    d.plan ? headCard("hl-plan", "Against plan", fmtReached(c.net, d.plan.plan, d.plan.attainment), [tr("plan {v}", { v: money(d.plan.plan) }), tr("gap {v}", { v: signedMoney(num(d.plan.gap)) })])
-      : headCard("hl-plan", "Against plan", "—", [tr("No plan typed in for this month."), el("a", { class: "small", href: "#/inputs/" + S.month, text: tr("Type it in") })]),
-    num(ly.net) ? headCard("hl-ly", "Against last year", fmtChange(c.net, ly.net), [tr("last year {v}", { v: money(ly.net) }), fmtOther(ly.net)])
-      : headCard("hl-ly", "Against last year", "—", [tr("No sales in the same month last year.")])]));
+    headCard("hl-net", d.plan ? "Net sales against plan" : "Net sales", money(c.net), [planLines, fmtOther(c.net)], { wide: true, part: d.plan ? num(c.net) / num(d.plan.plan) : null }),
+    num(ly.net) ? headCard("hl-ly", "Against last year", fmtChange(c.net, ly.net), [running ? tr("{v} so far, against all of {m} last year", { v: diff, m }) : diff, tr("last year {v}", { v: money(ly.net) }), fmtOther(ly.net)])
+      : headCard("hl-ly", "Against last year", "—", tr("No sales in the same month last year.")),
+    headCard("hl-atv", "Average ticket", money(c.atv), [num(ly.tickets) ? tr("{t}, {n} last year", { t: pl(c.tickets, "ticket"), n: fmtNum(ly.tickets) }) : pl(c.tickets, "ticket"),
+      num(ly.atv) === null ? null : tr("last year {v}", { v: money(ly.atv) }), num(c.atv) === null ? null : fmtOther(c.atv)])]));
 
-  /* key figures */
-  const periods = [c, ly, null, d.ytd, d.ytd_ly];
-  const row = (label, get, fmt, opts) => el("tr", { "data-k": label },
-    el("th", { scope: "row", text: tr(label) }),
-    periods.map((p, i) => {
-      if (i === 2) return el("td", { class: "r", text: opts && opts.noChange ? "—" : fmtChange(get(c), get(ly)) });
-      if (opts && opts.curOnly && i !== 0) return el("td", { class: "r", text: "—" });
-      return el("td", { class: "r", text: fmt(get(p)) });
-    }));
-  const pct = (v) => fmtPct(v), n0 = (v) => fmtNum(v), n2 = (v) => fmtNum(v, 2), m0 = (v) => fmtAmt(v);
-  sec.append(el("h2", { class: "sec-title", text: tr("Key figures") }),
-    el("div", { class: "table-wrap" }, el("table", { class: "tbl kpi", id: "kpi" },
-      el("thead", {}, el("tr", {}, el("th", { scope: "col" }), ["This month", "Last year", "Change", "Year to date", "Last year to date"].map((h) => el("th", { scope: "col", class: "r", text: tr(h) })))),
-      el("tbody", {},
-        row("Net sales", (p) => p.net, m0), row("Gross sales", (p) => p.gross, m0), row("Discount", (p) => p.discount_pct, pct, { noChange: true }),
-        row("Tickets", (p) => p.tickets, n0), row("Units", (p) => p.units, n0), row("Units per ticket (UPT)", (p) => p.upt, n2),
-        row("Average ticket (NSPT)", (p) => p.atv, m0), row("Average item", (p) => p.asp, m0), row("Tickets with 2+ items", (p) => p.multi_item_share, pct, { noChange: true }),
-        row("Large tickets", (p) => p.large.tickets, n0), row("Large tickets, value", (p) => p.large.net, m0),
-        row("Base book, tickets", (p) => p.base.tickets, n0), row("Base book, average", (p) => p.base.avg, m0),
-        row("Clients", (p) => p.clients, n0),
-        row("Visits", () => d.funnel.visits, n0, { curOnly: true, noChange: true }),
-        row("Conversion", () => d.funnel.conversion, pct, { curOnly: true, noChange: true })))),
-    el("p", { class: "small", text: tr("A large ticket is {v} or more (USD 10,000 at {fx}).", { v: money(d.large_from_uzs), fx: fmtUZS(fx) })
-      + (num(d.funnel.visits_appointment) !== null ? " " + tr("Visits") + ": " + tr("of which by appointment") + " " + d.funnel.visits_appointment + "." : "") }));
-
-  /* clients */
-  sec.append(el("h2", { class: "sec-title", text: tr("Clients by lifecycle") }),
-    el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "life" },
-      el("thead", {}, el("tr", {}, el("th", { scope: "col" }), [tr("Tickets"), tr("Value"), tr("Share")].map((h) => el("th", { scope: "col", class: "r", text: h })))),
-      el("tbody", {}, Object.keys(LIFE_WORD).map((k) => el("tr", { "data-k": k },
-        el("th", { scope: "row", text: tr(LIFE_WORD[k]) }), el("td", { class: "r", text: fmtNum(c.lifecycle[k].tickets) }),
-        el("td", { class: "r", text: fmtAmt(c.lifecycle[k].net) }),
-        el("td", { class: "r", text: num(c.net) > 0 ? fmtPct(num(c.lifecycle[k].net) / num(c.net)) : "—" })))))),
-    el("p", { class: "small", text: tr("Returning: bought again within 250 days. Recaptured: after more than 250 days.") }));
-
-  /* thirteen months: the plan's column behind each, the running month an outline */
-  const running = d.trend.some((t) => monthState(t.month) === "running") ? tr("{m} so far", { m: monthName(thisMonth()).split(" ")[0] }) : null;
+  /* thirteen months: the plan's column behind each, the running month an outline. Before the first sale on file there is no
+     month: nothing is drawn, a dash in the tables; a month without sales is a zero. */
+  const trend = d.trend.map((t) => { const key = String(t.month).slice(0, 7), on = key >= S.span.first;
+    return Object.assign({}, t, { key, label: monthName(key, true), running: monthState(key) === "running" }, on ? null : { net: null, tickets: null, atv: null, upt: null, discount_pct: null, conversion: null }); });
   sec.append(barChart({ id: "trend-chart", title: tr("Net sales by month"), sub: (a, b) => monthName(a.key, true) + " – " + monthName(b.key, true), money: true,
-    main: tr("Net sales"), plan: d.trend.some((t) => num(t.plan) !== null) ? tr("Plan") : null, open: running, most: 12, left: (n, all) => tr("Showing the last {n} of {all} months. Every month is in the table below.", { n, all }),
-    rows: d.trend.map((t) => ({ key: String(t.month).slice(0, 7), label: monthName(t.month, true).split(" ")[0], name: monthName(t.month), v: num(t.net), plan: num(t.plan), open: monthState(t.month) === "running",
-      more: [[tr("Tickets"), fmtNum(t.tickets)]] })) }),
-    el("h2", { class: "sec-title", text: tr("13 months") }),
-    el("div", { class: "table-wrap" }, el("table", { class: "tbl trend", id: "trend" },
-      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Month") }),
-        ["Net sales", "Plan", "Tickets", "NSPT", "UPT", "Discount", "Conversion"].map((h) => el("th", { scope: "col", class: "r", text: tr(h) })))),
-      el("tbody", {}, d.trend.slice().reverse().map((t) => el("tr", {},
-        el("th", { scope: "row", text: monthName(t.month, true) }), el("td", { class: "r", text: fmtAmt(t.net) }), el("td", { class: "r", text: fmtAmt(t.plan) }),
-        el("td", { class: "r", text: fmtNum(t.tickets) }), el("td", { class: "r", text: fmtAmt(t.atv) }), el("td", { class: "r", text: fmtNum(t.upt, 2) }),
-        el("td", { class: "r", text: fmtPct(t.discount_pct) }), el("td", { class: "r", text: fmtPct(t.conversion, 0) })))))));
+    main: tr("Net sales"), plan: trend.some((t) => num(t.plan) !== null) ? tr("Plan") : null, open: trend.some((t) => t.running) ? tr("{m} so far", { m: monthName(thisMonth()).split(" ")[0] }) : null,
+    most: 12, left: (n, all) => tr("Showing the last {n} of {all} months. Every month is in the table below.", { n, all }),
+    rows: trend.map((t) => ({ key: t.key, label: t.label.split(" ")[0], name: monthName(t.key), v: num(t.net), plan: num(t.plan), open: t.running, more: [[tr("Tickets"), fmtNum(t.tickets)]] })) }));
 
-  /* bridge */
+  /* the key figures beside the months; the year to date; every figure by month */
+  const back = trend.slice().reverse(), first = S.month.slice(5) === "01", visits = num(d.funnel.visits_appointment);
   sec.append(pair(
-    bridgeChart("bridge-ly", tr("From last year"), null, { from: tr("Last year"), b: d.bridge.ly, empty: tr("No sales in the same month last year.") }),
-    bridgeChart("bridge-plan", tr("From plan"), null, { from: tr("Plan"), b: d.bridge.plan, empty: d.plan ? tr("Type planned tickets in Inputs to see the bridge from plan.") : tr("No plan typed in for this month.") })));
+    frame(tr("Key figures"), asLastYear, [moKpi("kpi", c, ly, wasThere, ["This month", "Last year"], d.funnel),
+      el("p", { class: "note", text: tr("A large ticket is {v} or more (USD 10,000 at {fx}).", { v: fmtUZS(d.large_from_uzs) + " " + tr("so'm"), fx: fmtUZS(d.fx) })
+        + (visits !== null ? " " + tr("Visits") + ": " + tr("of which by appointment") + " " + visits + "." : "") })], null, "mo-kpi"),
+    frame(tr("Month by month"), unitWords(), moMonths(back), null, "mo-months"), true),
+  frame(tr("Year to date"), tr(first ? (running ? "{a} so far; last year all of {a}" : "{a}, both years") : running ? "{a} to {b}, {b} so far; last year all of {a} to {b}" : "{a} to {b}, both years", { a: jan, b: m }),
+    moKpi("kpi-ytd", d.ytd, d.ytd_ly, wasThere, ["This year", "Last year"]), null, "mo-ytd"),
+  frame(null, null, folded("mo-all-months", el("span", { class: "h2", text: tr("All figures by month") }),
+    kitTable({ cls: "every", fold: 785, id: "trend", caption: tr("All figures by month"), cols: [{ label: tr("Month") }].concat(["Net sales", "Plan", "Tickets", "NSPT", "UPT", "Discount", "Conversion"].map((h) => ({ label: tr(h), r: true }))),
+      rows: back.map((t) => ({ attrs: { "data-month": t.key }, cells: [t.label, fmtAmt(t.net), fmtAmt(t.plan), fmtNum(t.tickets), fmtAmt(t.atv), fmtNum(t.upt, 2), fmtPct(t.discount_pct), fmtPct(t.conversion, 0)] })) })), null, "mo-all"));
 
-  /* left out */
-  sec.append(el("h2", { class: "sec-title", text: tr("Left out of the retail basis") }),
-    d.excluded.length ? el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "excluded" },
-      el("thead", {}, el("tr", {}, el("th", { scope: "col" }), el("th", { scope: "col", class: "r", text: tr("Tickets") }), el("th", { scope: "col", class: "r", text: tr("Value") }))),
-      el("tbody", {}, d.excluded.map((x) => el("tr", {}, el("th", { scope: "row", text: basisWord(x.basis) }),
-        el("td", { class: "r", text: fmtNum(x.tickets) }), el("td", { class: "r", text: fmtAmt(x.net) }))))))
-      : el("p", { class: "small", id: "excluded-none", text: tr("Nothing was left out this month.") }),
-    rulesLink("mo-rules"));                         // rules.js: the rules that leave a sale out or give it to another person
+  /* the clients, and what is not retail. A receipt that is no sale (a refund) has no client status: it stands in a row of its
+     own, so the rows add up to the month. */
+  const life = Object.keys(LIFE_WORD).map((k) => [k, LIFE_WORD[k], c.lifecycle[k]]), rest = num(c.net) - life.reduce((a, [, , x]) => a + num(x.net), 0), share = (v) => (num(c.net) > 0 ? fmtPct(v / num(c.net)) : "—");
+  sec.append(pair(
+    frame(tr("Clients by lifecycle"), null, [kitTable({ cls: "life", fold: 376, more: moBlock("life", 3), id: "life", caption: tr("Clients by lifecycle"), cols: [{ label: tr("Lifecycle"), sr: true }, Object.assign({ label: tr("Tickets") }, r), Object.assign({ label: tr("Value") }, r), Object.assign({ label: tr("Share") }, r)],
+      rows: life.map(([k, w, x]) => ({ attrs: { "data-k": k }, cells: [tr(w), fmtNum(x.tickets), fmtAmt(x.net), share(num(x.net))] }))
+        .concat(Math.abs(rest) >= 1 ? [{ attrs: { "data-k": "rest" }, cells: [tr(rest < 0 ? "Refunds" : "Other receipts"), "—", fmtAmt(rest), share(rest)] }] : []),
+      foot: { attrs: { id: "life-total" }, cells: [tr("Total"), fmtNum(c.tickets), fmtAmt(c.net), share(num(c.net))] } }),
+    el("p", { class: "note", text: tr("Returning: bought again within 250 days. Recaptured: after more than 250 days.") + (rest <= -1 ? " " + tr("Refunds lower the sum and are not counted as tickets.") : "") })], null, "mo-life"),
+    frame(tr("Left out of the retail basis"), null, [
+      d.excluded.length ? kitTable({ cls: "left-out", fold: 284, id: "excluded", caption: tr("Left out of the retail basis"), cols: [{ label: tr("Kind"), sr: true }, Object.assign({ label: tr("Tickets") }, r), Object.assign({ label: tr("Value") }, r)],
+        rows: d.excluded.map((x) => [basisWord(x.basis), fmtNum(x.tickets), fmtAmt(x.net)]) })
+        : el("p", { class: "note", id: "excluded-none", text: tr("Nothing was left out this month.") }),
+      rulesLink("mo-rules")], null, "mo-out")));                         // rules.js: the rules that leave a sale out or give it to another person
 
-  /* tickets */
-  sec.append(el("h2", { class: "sec-title", text: tr("Tickets of the month") }),
-    d.tickets.length ? el("div", { class: "table-wrap" }, el("table", { class: "tbl tickets", id: "tickets" },
-      el("thead", {}, el("tr", {}, ["Date", "Ticket", "Client", "Seller", "Counted as", "Lifecycle"].map((h) => el("th", { scope: "col", text: tr(h) })),
-        el("th", { scope: "col", class: "r", text: tr("Net") }), S.canEdit ? el("th", { scope: "col" }, el("span", { class: "sr-only", text: tr("Correct") })) : null)),
-      el("tbody", {}, d.tickets.map((t) => el("tr", { "data-id": t.ticket_id, class: t.basis === "retail" ? null : "off" },
-        el("td", { class: "num", text: fmtDate(t.sold_at) }),
-        el("td", {}, t.ticket_no, t.large ? el("span", { class: "tag info", text: tr("large") }) : null, num(t.net) < 0 ? el("span", { class: "tag line", text: tr("refund") }) : null),
-        el("td", { text: blank(t.client) ? (blank(t.client_id) ? "—" : t.client_id) : t.client }),
-        el("td", { text: blank(t.seller) ? "—" : t.seller }),
-        el("td", {}, el("span", { class: "tag " + (t.basis === "retail" ? "act" : "done"), text: basisWord(t.basis) }),
-          t.marked ? el("span", { class: "small mark-note", title: tr("Corrected by hand"), text: " ✎" }) : null),
-        el("td", { title: num(t.days_since) !== null ? tr("{d} days since the last purchase", { d: t.days_since }) : null, text: t.lifecycle ? tr(LIFE_WORD[t.lifecycle]) : "—" }),
-        el("td", { class: "r", text: fmtAmt(t.net) }),
-        S.canEdit ? el("td", { class: "r" }, el("button", { type: "button", class: "btn tk-correct", id: "tk-correct-" + t.ticket_id, onclick: () => correctTicket(t), text: tr("Correct") })) : null)))))
-      : el("p", { class: "small", id: "tickets-none", text: tr("No tickets this month.") }));
-}
-
-/* ----------------------------------------------------------- one ticket */
-// The open Correct ticket sheet: dirty() while a field differs from what it opened with; drop() closes it unsaved.
-let tkSheet = null;
-function correctTicket(t) {
-  // the form opens with the correction already on the ticket, so saving one field does not wipe the others
-  const k = t.mark || {};
-  const basis = el("select", { id: "tk-basis" }, el("option", { value: "", text: tr("As the rules say") }),
-    Object.keys(BASIS_WORD).map((b) => el("option", { value: b, selected: k.basis === b ? true : null, text: basisWord(b) })));
-  // the seller is chosen from the people who can be given a target (the name their tickets carry is what is stored),
-  // then, in a group of their own, the earlier sellers: names on the tickets of the last 24 months that are no longer a
-  // person of the list (perf_earlier_sellers), by the name the tickets carry. A name saved before the list was used
-  // stays there, as it was typed.
-  const names = [], earlier = [], known = (v) => names.some((x) => x.value === v) || earlier.some((x) => x.value === v);
-  for (const p of (S.doc && S.doc.inputs && S.doc.inputs.people) || []) if (!blank(p.seller) && !known(p.seller)) names.push({ value: p.seller, label: p.label || p.seller });
-  for (const x of (S.doc && S.doc.earlier_sellers) || []) if (!blank(x.seller) && !known(x.seller)) earlier.push({ value: x.seller, label: x.name || x.seller });
-  if (!blank(k.seller) && !known(k.seller)) names.unshift({ value: k.seller, label: k.seller });
-  const opt = (x) => el("option", { value: x.value, selected: k.seller === x.value ? true : null, text: x.label });
-  const seller = el("select", { id: "tk-seller" }, el("option", { value: "", text: tr("As on the ticket") }), names.map(opt),
-    earlier.length ? el("optgroup", { id: "tk-earlier", label: tr("Earlier sellers") }, earlier.map(opt)) : null);
-  const client = el("input", { type: "text", id: "tk-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: k.client_id || "" });
-  const note = el("input", { type: "text", id: "tk-note", maxlength: "300", autocomplete: "off", value: k.note || "" });
-  const err = el("p", { class: "form-err", id: "tk-err", role: "alert", hidden: true });
-  const save = el("button", { type: "submit", class: "btn primary", id: "tk-save", text: tr("Save") });
-  const month = S.month;
-  const field = (id, label, input) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), input);
-  const st = { busy: false, saving: false, err: null };                      // saving.js saveRun
-  const boxes = () => { [basis, seller, client, note, save].forEach((n) => { n.disabled = st.busy; }); save.textContent = tr(st.busy ? "Saving…" : "Save");
-    err.textContent = st.err ? tr(st.err) : ""; err.hidden = !st.err; };
-  const form = el("form", { id: "tk-form", onsubmit: (ev) => {
-    ev.preventDefault();
-    saveRun(st, { action: "mark_ticket", body: { month, ticket_id: t.ticket_id, mark: { basis: basis.value || null, seller: seller.value || null, client_id: client.value.trim() || null, note: note.value.trim() || null } },
-      start: boxes,
-      took: (d) => { takeDoc(month, d); renderAll(); m.close(); toast(tr("Ticket {n} is corrected.", { n: t.ticket_no })); },
-      failed: (e) => { boxes(); if (e.raw === NO_EDIT) save.remove(); else save.focus(); } });          // no right any more: nothing left to press
-  } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller", seller),
-    field("tk-client", "Client reference (leave empty for the ticket's own)", client), field("tk-note", "Why", note), err);
-  const start = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);
-  const was = start();
-  const m = sheet({ id: "tk-dialog", title: tr("Correct ticket {n}", { n: t.ticket_no }), body: form, canClose: mayLeave, foot: [
-    el("button", { type: "button", class: "btn", id: "tk-cancel", onclick: () => m.close(), text: tr("Cancel") }), save] });
-  save.setAttribute("form", "tk-form");
-  tkSheet = { dirty: () => m.host.isConnected && !st.saving && start() !== was, drop: () => m.close() };
+  /* the bridges, and the tickets */
+  sec.append(pair(
+    bridgeChart("bridge-ly", tr("Bridge from last year"), d.bridge.ly ? asLastYear : null, { from: tr("Last year"), b: d.bridge.ly, empty: tr("No sales in the same month last year.") }),
+    bridgeChart("bridge-plan", tr("Bridge from plan"), running && d.bridge.plan ? tr("so far, against the plan of the whole month") : null, { from: tr("Plan"), b: d.bridge.plan, empty: d.plan ? tr("Type planned tickets in Inputs to see the bridge from plan.") : tr("No plan typed in for this month.") })),
+  ticketsFrame(d));
 }

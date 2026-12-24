@@ -1,0 +1,14 @@
+/* The tickets of the month and the box that corrects one (tickets.js) */
+.tbl.tickets tr.off > * { color: var(--slate); }
+.tbl.tickets :is(td.r, th[scope="row"]) { white-space: nowrap; }
+.tbl.tickets .tag.info { background: var(--mist); border-color: var(--mist); }   /* seen on a tinted row too */
+.tbl.tickets .tk-no .tag { display: flex; width: max-content; margin-top: 4px; }
+.tbl.tickets :is(.mark-note, .tk-since) { display: block; }
+@container kit-frame (max-width: 1100px) {
+  .tbl.tickets :is(th, td, th[scope]) { padding-right: 6px; padding-left: 6px; font-size: 14px; }
+  .tbl.tickets thead th { font-size: 12px; letter-spacing: .06em; }
+  .tbl.tickets .btn { padding: 0 12px; }
+}
+.tbl.tickets .mark-note { overflow-wrap: anywhere; }
+.tbl.tickets td:is(:nth-child(3), :nth-child(4)) { min-width: 80px; overflow-wrap: anywhere; }   /* a name of one long word breaks before the figures give way */
+#tk-form { display: flex; flex-direction: column; gap: 12px; }

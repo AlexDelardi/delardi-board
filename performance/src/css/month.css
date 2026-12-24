@@ -1,18 +1,34 @@
-/* tickets */
-.tbl.tickets tr.off td { color: var(--slate); }
-.tbl.tickets .tag { margin-left: 6px; }
-.tbl.tickets td:nth-child(5) .tag { margin-left: 0; }
-.tbl.tickets .btn { padding: 0 12px; font-size: 13px; }
-#tk-form { display: flex; flex-direction: column; gap: 12px; }
-#mo-rules { margin-top: 12px; padding-top: 0; border-top: 0; }
-@media (max-width: 900px) {
-  /* six figure columns and long Russian headers: let the headers wrap and tighten the cells, so nothing scrolls sideways */
-  .tbl.kpi th.r { white-space: normal; }
-  .tbl.kpi th, .tbl.kpi td, .tbl.tickets th, .tbl.tickets td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
-  .tbl.tickets th, .tbl.tickets td { padding-left: 4px; padding-right: 4px; }
-  .tbl.tickets .btn { padding: 0 8px; }
-  .tbl.tickets .tag { padding-left: 4px; padding-right: 4px; }
-  .tbl.tickets th, .tbl.tickets td { font-size: 12px; }
-  /* names give way first: they break where they must, so the figures and the button always fit */
-  .tbl.tickets td:nth-child(3), .tbl.tickets td:nth-child(4) { overflow-wrap: anywhere; }
+/* The Month screen (month.js): its cards, the key figures, the months. What a table looks like as blocks stands beside it in
+   the script (kitTable more). */
+.hl-lines { display: flex; flex-direction: column; }
+.hl-go { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 0 8px; margin-bottom: 4px; color: var(--navy-deep); font: 15px/1.45 var(--sans); }
+.hl-go .num { font: 400 21px/1.3 var(--serif); }
+@media (max-width: 720px) {
+  /* a card's name and its figure on one line, the lines under both */
+  #screen-month .head-card { display: flex; flex-flow: row wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
+  #screen-month .head-card .lbl { flex: 1 1 96px; }
+  #screen-month .head-card .keynum { flex: none; max-width: 100%; margin-left: auto; }
+  #screen-month :is(.head-lines, .meter) { flex: 1 0 100%; }
+  .hl-go { justify-content: space-between; }
 }
+.tbl:is(.kpi, .months, .every, .life, .left-out) td { white-space: nowrap; }
+.tbl:is(.months, .every) th[scope="row"] { white-space: nowrap; }
+.tbl:is(.kpi, .months, .every, .life, .left-out, .tickets) thead th.r { white-space: normal; }
+.tbl.kpi tr.part > * { border-top: 1px solid var(--sky); }
+.tbl .pct { color: var(--slate); }
+.fold > summary .h2 { margin: 0; }
+#mo-all { padding-top: 4px; padding-bottom: 4px; }
+#mo-all .tbl { margin: 8px 0 16px; }
+#mo-rules { margin-top: 16px; padding-top: 0; border-top: 0; }
+/* half a page: the cells stand closer; narrower still, a change's share goes under it */
+@container kit-frame (max-width: 680px) {
+  .tbl:is(.kpi, .months, .life, .left-out) :is(th, td, th[scope]) { padding-right: 8px; padding-left: 8px; }
+  .tbl:is(.kpi, .months) :is(td, tbody th) { font-size: 14px; }
+}
+@container kit-frame (max-width: 600px) {
+  .tbl.kpi :is(td, tbody th, th[scope="row"]) { padding-top: 8px; padding-bottom: 8px; }
+  .tbl.kpi .pct { display: block; font-size: 13px; }
+  .tbl.months .so-far { display: block; }
+}
+@container kit-frame (max-width: 420px) { .tbl:is(.months, .life, .left-out) :is(th, td, th[scope]) { padding-right: 6px; padding-left: 6px; } }
+@container kit-frame (max-width: 900px) { .tbl.every :is(th, td, th[scope]) { padding-right: 8px; padding-left: 8px; font-size: 14px; } .tbl.every thead th { font-size: 12px; letter-spacing: .04em; } }
