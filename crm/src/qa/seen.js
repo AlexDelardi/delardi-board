@@ -107,9 +107,9 @@ module.exports = async (run, browser) => {
     await settled(page);
     const at = (w) => resize(page, w, 900).then(() => page.$$eval("table.clients thead th", (ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.querySelector(".th-sort").dataset.sort).join()));
     const heads = {}; for (const w of [1850, 1280, 1279, 1024, 1023, 721]) heads[w] = await at(w);
-    // the widths of the approved drawing since 24 Dec 2026 (slice 6.5b): all nine from 1280, Last contact from 1024
-    check("fold: all nine columns from 1280; under it without Segment and Lifecycle, under 1024 also without ABC, Owner and Last contact", JSON.stringify(heads) === JSON.stringify({
-      721: "name,status,last,spend", 1023: "name,status,last,spend", 1024: "name,status,abc,owner,last,contact,spend", 1279: "name,status,abc,owner,last,contact,spend",
+    // the widths since 24 Dec 2026 (slice 6.5b): all nine from 1280; Status stands under the name below that (an iPad held sideways has room for four clients so), Last contact from 1024
+    check("fold: all nine columns from 1280; under it without Status, Segment and Lifecycle, under 1024 also without ABC, Owner and Last contact", JSON.stringify(heads) === JSON.stringify({
+      721: "name,last,spend", 1023: "name,last,spend", 1024: "name,abc,owner,last,contact,spend", 1279: "name,abc,owner,last,contact,spend",
       1280: "name,status,abc,segment,lifecycle,owner,last,contact,spend", 1850: "name,status,abc,segment,lifecycle,owner,last,contact,spend" }), JSON.stringify(heads));
     await resize(page, 860, 900);
     await page.click(".filters-toggle");

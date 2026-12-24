@@ -106,8 +106,8 @@ module.exports = async (run, browser) => {
       await s.close();
     }
     // opened from a heading on a wide window, then the window is a phone's: Back closes it and stays; and the other way round
-    const s = await full(browser, 844, 700, { touch: true }), { page } = s;
-    await page.click('.th-filter[data-facet="status"]'); await page.waitForSelector("#facet-pop .fp-row");
+    const s = await full(browser, 1024, 700, { touch: true }), { page } = s;       // under 1024 px no heading has a checklist, the panel has them all
+    await page.click('.th-filter[data-facet="abc"]'); await page.waitForSelector("#facet-pop .fp-row");
     await page.click("#facet-pop .fp-list .fp-row input");
     const ticked = () => page.evaluate(() => S.facet && S.facet.chosen.size);
     const n = await ticked();
@@ -129,13 +129,13 @@ module.exports = async (run, browser) => {
     for (const [w, h] of [[390, 844], [768, 1024], [1280, 800]]) for (const what of ["lately", "a checklist", "the panel", "the panel and a checklist"]) for (const how of ["Forward", "an address", "a link"]) {
       const phone = w <= 720;
       if (phone && how === "Forward" && what !== "lately") continue;      // the panel is a step of the history there: nothing lies ahead
-      if (phone && what === "a checklist") continue;                      // a phone has it only over the panel
+      if (w < 1024 && what === "a checklist") continue;                   // there it is only over the panel
       if (w >= 1280 && what === "the panel and a checklist") continue;    // every column has its heading, the panel no checklist
       const s = await full(browser, w, h, { touch: phone }), { page } = s, P = `over the list, ${w}, ${what}, ${how}: `;
       if (how === "Forward") { await page.evaluate(() => { openCard("DLD-0001"); }); await drawerIdle(page); await page.goBack(); await page.waitForFunction(() => !S.cardId && !S.popping); await settled(page); await page.waitForTimeout(80); await page.evaluate(() => document.activeElement.blur()); }
       if (what === "lately") { await lately(page); await page.click("#toolbar input[type=search]"); await page.waitForSelector(".recent-drop"); }
       if (/panel/.test(what)) { await page.click(".filters-toggle"); await page.waitForFunction(() => kitLayerOpen()); }
-      if (/checklist/.test(what)) { await page.evaluate(() => { [...document.querySelectorAll('.th-filter[data-facet="segment"], #filters [data-facet-btn="segment"], .th-filter[data-facet="status"]')].find((n) => n.getClientRects().length && !n.closest("[inert]")).click(); }); await page.waitForSelector("#facet-pop .fp-row"); }
+      if (/checklist/.test(what)) { await page.evaluate(() => { [...document.querySelectorAll('.th-filter[data-facet="segment"], #filters [data-facet-btn="segment"]')].find((n) => n.getClientRects().length && !n.closest("[inert]")).click(); }); await page.waitForSelector("#facet-pop .fp-row"); }
       if (how === "Forward") await page.goForward(); else if (how === "an address") await page.evaluate(() => { location.hash = "#DLD-0001"; }); else await page.evaluate(() => { openCard("DLD-0001"); });
       await page.waitForFunction(() => S.cardId === "DLD-0001" && !S.popping); await drawerIdle(page);
       const gone = !(await page.$(".recent-drop, #facet-wrap, .toolbar.open"));
@@ -159,8 +159,8 @@ module.exports = async (run, browser) => {
         const say = () => page.evaluate((x) => x.forEach(toastStay), LINES);
         if (when === "before") await say();
         if (what === "the download") { await page.evaluate(() => openExport()); await page.waitForSelector("#expwrap form"); }
-        else if (what === "the panel" || w <= 720) { await page.evaluate(() => toggleFilters(true)); await page.waitForFunction(() => kitLayerOpen()); }
-        if (what === "a checklist") { await page.evaluate(() => { [...document.querySelectorAll('.th-filter[data-facet="status"], #filters [data-facet-btn="segment"]')].find((n) => n.getClientRects().length).click(); }); await page.waitForSelector("#facet-pop .fp-row"); }
+        else if (what === "the panel" || w < 1024) { await page.evaluate(() => toggleFilters(true)); await page.waitForFunction(() => kitLayerOpen()); }
+        if (what === "a checklist") { await page.evaluate(() => { [...document.querySelectorAll('.th-filter[data-facet="abc"], #filters [data-facet-btn="segment"]')].find((n) => n.getClientRects().length).click(); }); await page.waitForSelector("#facet-pop .fp-row"); }
         if (when === "after") await say();
         await page.waitForTimeout(60);
         // every button, brought into sight inside its box, is the one under the finger

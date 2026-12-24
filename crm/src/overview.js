@@ -41,13 +41,15 @@ MQ_WIDE.addEventListener("change", () => { if (S.cardId) renderDrawer(); });
 
 /* ------------------------------------------------------------------ the head */
 // A client marked do-not-contact is not offered Call, Telegram or WhatsApp: not in the head, not in a phone's bar, not
-// beside a second number, and no number is a link. The band on the Overview says why; Log contact and Add note stay. (One place, so it can be taken back.)
+// beside a second number, and no number is a link. The band under the tabs says why (dncBand); Log contact and Add note stay. (One place, so it can be taken back.)
 const mayReachOut = (c) => !(c && c.do_not_contact);
 function canNoteOn(c) { return editable(c) || (canEdit() && c.record_state !== "merged"); }
 function headPhone(data) {
   const p = cardPhones(data).find((x) => x.p.callable);
   return p ? p.p : null;
 }
+const dncBand = (c) => (c.do_not_contact ? el("div", { class: "dnc-banner", role: "note" }, [
+  el("b", { text: tr("Do not contact") }), c.contact_note ? el("span", { text: c.contact_note }) : null]) : null);
 // The one state beside the name: closed for good, set aside (in its own words), do not contact, else what kind of client.
 function headState(data) {
   const c = data.client, why = blank(c.state_reason) ? "" : " · " + c.state_reason;
@@ -279,7 +281,7 @@ function ovTimeline(data) {
     const x = t.x;
     return el("li", { class: t.kind, "data-contact": x ? String(x.id) : null }, [
       el("div", { class: "cl1" }, [el("span", { class: "on", text: fmtDate(t.on) }), " · ", el("b", { text: x ? channelLabel(x.channel) : tr("Note") }), " · " + t.by]),
-      !blank(t.text) ? el("div", { class: "cnote", text: t.text }) : null,
+      ...(blank(t.text) ? [] : S.ctAll ? [el("div", { class: "cnote", text: t.text })] : longText(t.text, x ? "contact-" + x.id : "note-" + t.at, "cnote")),
       x && x.logged_by && x.logged_by !== x.by ? el("div", { class: "cmeta muted", text: tr("logged by {by}", { by: who(x.logged_by) }) }) : null,
       x && x.can_remove && editable(c) ? el("div", { class: "actions" }, [el("button", { class: "btn sm subtle", type: "button", "data-act": "ct-remove", disabled: S.busy ? true : null,
         onclick: () => removeContactAsk(x), text: tr("Remove") })]) : null,
@@ -340,8 +342,6 @@ function sectionOverview(data) {
   const b = [ovClient(data), ovPurchases(data)].concat(lift ? [] : [notes]);
   const cols = n === 3 || lift ? b.map((x) => [x]) : n === 2 ? [[b[0]], b.slice(1)] : [b];
   return [
-    c.do_not_contact ? el("div", { class: "dnc-banner", role: "note" }, [
-      el("b", { text: tr("Do not contact") }), c.contact_note ? el("span", { text: c.contact_note }) : null]) : null,
     lift ? notes : null,
     el("div", { class: "ov cols-" + n + (lift ? " two" : ""), role: "group", "aria-label": tr("At a glance") }, cols.map((col) => el("div", { class: "ov-col" }, col))),
     ovPersonal(data),
@@ -349,15 +349,19 @@ function sectionOverview(data) {
   ].filter(Boolean);
 }
 
-// A long address or "About the client" shows four lines and a "Show all" under it (everyone can read the rest, a viewer
-// too); which ones are open is kept for the client on screen. The button appears only when the text is cut.
-function longText(text, key) {
+// A long address, "About the client" or a note shows four lines and a "Show all" under it (everyone can read the rest, a viewer
+// too); which ones are open is kept for the client on screen. The button appears only when the text is cut (markCut).
+function longText(text, key, cls) {
   S.ptOpen = S.ptOpen && S.ptOpen.id === S.cardId ? S.ptOpen : { id: S.cardId, keys: {} };
   const open = !!S.ptOpen.keys[key];
-  const body = el("span", { class: "pv ptext" + (open ? " open" : ""), text });
+  const body = el("span", { class: (cls || "pv ptext") + (open ? " open" : ""), text });
   const btn = el("button", { class: "btn sm subtle pt-more", type: "button", "data-more": key, "aria-expanded": open ? "true" : "false",
     hidden: open ? null : true, text: open ? tr("Show fewer") : tr("Show all"),
     onclick: () => { S.ptOpen.keys[key] = !open; renderDrawer(); const b = document.querySelector('.pt-more[data-more="' + key + '"]'); if (b) b.focus(); } });
-  if (!open) requestAnimationFrame(() => { if (body.scrollHeight > body.clientHeight + 1) btn.hidden = false; });
+  if (!open) requestAnimationFrame(markCut);
   return [body, btn];
 }
+function markCut() {
+  document.querySelectorAll('#drawer .pt-more[aria-expanded="false"]').forEach((b) => { const n = b.previousElementSibling; b.hidden = n.scrollHeight <= n.clientHeight + 1; });
+}
+window.addEventListener("resize", markCut);

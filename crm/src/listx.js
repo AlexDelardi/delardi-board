@@ -17,6 +17,7 @@ Object.assign(RU, {
   "Sort by {col}": "Сортировать: {col}",
   "Filter {col}": "Фильтр: {col}",
   "Several owners": "Несколько ответственных",
+  "Several statuses": "Несколько статусов",
   "Several ({n})": "Несколько ({n})",
   "Select all": "Выбрать все",
   "Apply": "Применить",
@@ -82,13 +83,12 @@ function sortBy(col) {
   const dir = now.col === col ? (now.dir === "asc" ? "desc" : "asc") : (def ? def[3] : "desc");
   setFilter({ sort: sortKeyFor(col, dir) });
 }
-// The columns that fold away, in the order they go, with the width of the window from which each has its place (the approved
-// drawing): all of them from 1280 px, without Segment and Lifecycle from 1024, Client, Status, Last purchase and Lifetime spend
-// from 721; to 720 a client is a block with no headings at all. A table that is still wider than its frame, or leaves the name
+// The columns that fold away, in the order they go, with the width of the window from which each has its place: all of them
+// from 1280 px, without Status, Segment and Lifecycle from 1024, Client, Last purchase and Lifetime spend from 721; to 720 a client is a block with no headings at all. A table that is still wider than its frame, or leaves the name
 // less than 200 px, gives up the next one by itself (fitList): the length of the sums and the words decides, not the edge alone.
 // S.gone and the classes gone-<column> on <html> say which ones went: the styles show their values under the name (.fo) and
 // their checklists in the panel, and Sort offers what their headings would.
-const FOLDS = [["segment", 1280], ["lifecycle", 1280], ["contact", 1024], ["abc", 1024], ["owner", 1024], ["status", 721], ["last", 721]];
+const FOLDS = [["status", 1280], ["segment", 1280], ["lifecycle", 1280], ["contact", 1024], ["abc", 1024], ["owner", 1024], ["last", 721]];
 S.gone = new Set();
 function fitList() {
   const root = document.documentElement, w = window.innerWidth, was = [...S.gone].join();
@@ -245,7 +245,7 @@ function facetValue(col) {
 }
 function segmentField() {
   const out = document.createDocumentFragment();
-  for (const [col, label, cls] of [["segment", tr("Segment"), "seg-field"], ["lifecycle", tr("Lifecycle"), "life-field"], ["abc", "ABC", "abc-field"], ["owner", tr("Several owners"), "owner-field"]]) {
+  for (const [col, label, cls] of [["status", tr("Several statuses"), "status-field"], ["segment", tr("Segment"), "seg-field"], ["lifecycle", tr("Lifecycle"), "life-field"], ["abc", "ABC", "abc-field"], ["owner", tr("Several owners"), "owner-field"]]) {
     out.append(el("div", { class: "field " + cls }, [el("span", { text: label }),
       el("button", { type: "button", class: "btn facet-btn", "data-facet-btn": col, "aria-haspopup": "dialog", "aria-label": tr("Filter {col}", { col: label }),
         onclick: (ev) => { ev.stopPropagation(); toggleFacet(col, ev.currentTarget); } }, [el("span", { class: "fb-l", text: facetValue(col) }), el("span", { "aria-hidden": "true", text: "▾" })])]));

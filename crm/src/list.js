@@ -219,8 +219,8 @@ function placeFilters(opening) {
   if (isPhone()) return;
   const top = () => $("#toolbar .filters-wrap").getBoundingClientRect().top, room = () => freeHeight() - top() - 8;
   if (opening && box.offsetHeight > room()) window.scrollBy(0, Math.min(box.offsetHeight - room(), Math.max(0, $("#toolbar").getBoundingClientRect().top - $(".kit-top").getBoundingClientRect().bottom)));
-  // a low window (a phone lying down): over the toolbar, as high as it needs
-  if (room() < 240) Object.assign(box.style, { position: "fixed", top: Math.max(8, freeHeight() - 8 - box.offsetHeight) + "px", right: "24px", maxHeight: freeHeight() - 16 + "px" });
+  // a low window (a phone lying down): over the toolbar, as high as it needs, with the button of a phone's panel (css/list.css)
+  if (room() < 240 || (window.innerHeight < 600 && box.offsetHeight > room())) Object.assign(box.style, { position: "fixed", top: Math.max(8, freeHeight() - 8 - box.offsetHeight) + "px", right: "24px", maxHeight: freeHeight() - 16 + "px" });
   else box.style.maxHeight = room() + "px";
 }
 function closeFilters(refocus, fromHistory) {
@@ -339,9 +339,9 @@ function renderListHost() {
   host.setAttribute("aria-busy", S.loading ? "true" : "false");
 
   const from = S.total ? S.f.offset + 1 : 0, to = Math.min(S.f.offset + PAGE, S.total);
-  host.appendChild(el("div", { class: "listbar", role: "status", "aria-live": "polite" }, S.locked ? [] : [
-    el("span", {}, [S.loading ? tr("Loading…") + " " : "", tr("Showing") + " ", el("b", { text: from + "–" + to }), " " + tr("of") + " ", el("b", { text: String(S.total) })]),
-  ]));
+  // how many are shown, at the end of the shortcuts (app.js); that it is loading is read aloud only: the list itself goes pale
+  $("#list-count").replaceChildren(...(S.locked ? [] : [S.loading ? el("span", { class: "sr-only", text: tr("Loading…") + " " }) : "",
+    el("span", {}, [tr("Showing") + " ", el("b", { text: from + "–" + to }), " " + tr("of") + " ", el("b", { text: String(S.total) })])]));
 
   const panel = el("div", { class: "frame list-frame" });
   if (S.error && !S.locked) {

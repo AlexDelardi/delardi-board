@@ -768,7 +768,8 @@ function renderDrawer() {
   if (S.cardError) body.append(frame(null, null, [stateBox("error", S.cardError, { label: tr("Try again"), run: () => openCard(S.cardId, "replace") })]));
   else if (!data) body.append(frame(null, null, [stateBox("loading", tr("Loading the record…"))]));
   else {
-    const t = S.cardTab;
+    const t = S.cardTab, band = dncBand(c);
+    if (band) body.append(band);                    // on every tab, whatever else the record is
     if (t === "overview") body.append(...sectionOverview(data));        // overview.js
     else if (t === "purchases") body.append(...sectionPurchasesFloor(data), ...[sectionMissed(data)].filter(Boolean));
     else if (t === "cleanup") {

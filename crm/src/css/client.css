@@ -155,7 +155,7 @@ a.ph-num:hover { text-decoration-color: var(--navy); }
 .cl1, .cmeta { color: var(--slate); font-size: 13px; line-height: 1.45; }
 .cl1 b { color: var(--navy); }
 .cnote { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.timeline.all .cnote { display: block; }
+.timeline.all .cnote, .cnote.open { display: block; }
 .ov-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin-bottom: -8px; }
 .ov-links .linkish { margin: 0 -4px; }
 /* one being written: the frame has the page's width, the form beside what was said before */

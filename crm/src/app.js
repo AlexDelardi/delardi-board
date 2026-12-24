@@ -728,7 +728,7 @@ function renderAll() {
   const host = (id, cls) => el("div", { id, class: cls });
   app.append(el("div", { class: "kit-top" }, [renderHeader(), renderViews()]), el("main", {},
     view === "insights" ? [host("ins-host", "ins")] : view === "cockpit" ? [host("cockpit-host", "ins ck")]
-      : [el("h1", { class: "screen-title", text: tr("All clients") }), host("scoreboard", "scoreboard"), renderToolbar(), host("quick-host", "quick"), host("list-host", "list-wrap")]));
+      : [el("h1", { class: "screen-title", text: tr("All clients") }), host("scoreboard", "scoreboard"), renderToolbar(), el("div", { class: "list-line" }, [host("quick-host", "quick"), el("div", { class: "listbar", id: "list-count", role: "status", "aria-live": "polite" })]), host("list-host", "list-wrap")]));
   renderNet();
   if (view === "insights") {
     renderInsights();

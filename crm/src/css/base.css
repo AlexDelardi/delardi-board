@@ -7,7 +7,7 @@ html { -webkit-tap-highlight-color: transparent; }   /* our own quiet pressed st
 body { -webkit-font-smoothing: antialiased; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 400; color: var(--navy-deep); }
 a { color: inherit; }
-main { padding: 24px 24px 64px; }
+main { padding: 16px 24px 64px; }
 .screen-title { margin: 0 0 16px; font-size: 28px; line-height: 1.25; }
 @media (max-width: 720px) { main { padding: 16px 16px 48px; } .screen-title { font-size: 24px; } }
 .muted { color: var(--slate); }
