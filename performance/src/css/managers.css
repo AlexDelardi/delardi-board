@@ -14,6 +14,7 @@
 .mgr-cell { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }
 .mgr-cell :is(.num, .mgr-money + .small) { white-space: nowrap; }
 @container kit-frame (min-width: 1000px) { .tbl.mgr-lines tbody th { width: 32%; } }
+@container kit-frame (min-width: 900.1px) and (max-width: 999.9px) { .tbl.mgr-lines tr > :is(td, th, [scope]) { padding-left: 8px; padding-right: 8px; } }
 .mgr-lines .tag { max-width: 100%; box-sizing: border-box; padding: 4px 6px; white-space: normal; font-size: 11px; line-height: 1.3; letter-spacing: .02em; text-align: left; }
 /* under them: what is counted and the buttons, the sums at the right */
 .mgr-foot { display: grid; gap: 16px; }
