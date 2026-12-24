@@ -26,7 +26,8 @@ const PRINT = {
   catalogue: ['start', 'brands', 'list', 'model', 'model-held', 'selection', 'reports', 'client-list', 'client-model'],
   inventory: ['pieces', 'pieces-totals', 'review', 'review-answer', 'colibri', 'piece', 'piece-edit', 'import-errors', 'import-waiting', 'training'],
   crm: ['clients', 'list-full', 'list-pills', 'list-rep', 'client-overview', 'client-full-record', 'client-purchases', 'client-cleanup', 'client-history', 'client-dnc', 'client-long-names', 'cockpit', 'cockpit-manager', 'insights-full', 'insights-numbers'],
-  registry: ['tickets', 'tickets-long', 'ticket', 'ticket-long', 'ticket-voided', 'ticket-compare', 'receipt', 'receipt-posted', 'receipt-training', 'ticket-receipt']
+  registry: ['tickets', 'tickets-long', 'ticket', 'ticket-long', 'ticket-voided', 'ticket-compare', 'receipt', 'receipt-posted', 'receipt-training', 'ticket-receipt'],
+  performance: ['month', 'month-usd', 'month-neg', 'month-empty', 'year', 'year-neg', 'brands', 'brands-neg', 'incentive', 'incentive-viewer', 'inputs', 'inputs-viewer', 'managers', 'managers-past', 'my-seller', 'rules']
 };
 const RECEIPT = { of: ['receipt', 'receipt-posted', 'receipt-training', 'ticket-receipt'], sel: '.receipt', dark: '.rc-mast, .rc-train', roll: 76 };
 // what must be on the paper, where it is not what the state must show on the screen: a window over the page, or an answer
@@ -34,7 +35,7 @@ const RECEIPT = { of: ['receipt', 'receipt-posted', 'receipt-training', 'ticket-
 const CLIENT = ['#drawer-title', '#card-panel .frame'];
 const PAPER = { 'pieces-totals': ['#rows tr.prow'], 'review-answer': ['#rv-rows tr.rrow.open'], 'client-overview': CLIENT, 'client-purchases': CLIENT, 'client-cleanup': CLIENT, 'client-history': CLIENT };
 // the grounds that are the figure itself
-const DATA = { crm: '.heat, .heat-scale i, .part, .sw, .fill, .brand-bars i, .abc' };
+const DATA = { crm: '.heat, .heat-scale i, .part, .sw, .fill, .brand-bars i, .abc', performance: '.key, .ly-bar, .br-fill, .meter, .meter-fill, .my-bar, .my-fill' };
 const WINDOWS = [[1280, 800], [768, 1024]], A4 = 210 / 25.4 * 96, MM = 96 / 25.4;
 const CHECKS = ['content', 'cut', 'ink', 'heads'];
 const DARK_MAX = 4000;   // px²: about 2.8 cm², a tag or a badge
@@ -99,7 +100,7 @@ async function onPaper(o) {
         if (bad) heads.push(V.desc(bad) + ': ' + cols(bad) + ' columns under a head of ' + cols(head));
       } else {
         const named = (r) => { const c = Array.from(r.cells).filter(V.drawn); return c.length === 2 && c[0].matches('th[scope="row"]') && words(c[0]); };
-        const cells = rows.filter(r => !named(r)).flatMap(r => Array.from(r.querySelectorAll('td[data-label]'))).filter(c => V.drawn(c) && words(c)), bare = cells.find(c => /^(none|normal|"")$/.test(getComputedStyle(c, '::before').content));
+        const cells = rows.filter(r => !named(r)).flatMap(r => Array.from(r.querySelectorAll('td[data-label]'))).filter(c => V.drawn(c) && (words(c) || c.querySelector('input, select, textarea'))), bare = cells.find(c => /^(none|normal|"")$/.test(getComputedStyle(c, '::before').content));
         if (!cells.length && !rows.every(named)) heads.push(V.desc(t) + ': neither a head nor labels'); else if (bare) heads.push(V.desc(bare) + ': a value without its label');
       }
       const cut = rows.find(r => getComputedStyle(r).breakInside !== 'avoid');
@@ -135,6 +136,10 @@ const PROOF = [
   { fault: 'the bar at the foot of a client printed', tool: 'crm', state: 'client-overview', fails: ['ink'], edit: css('@media print{.drawer-foot{display:flex!important;position:fixed;bottom:0}}') },
   { fault: 'the matrix without its shades', tool: 'crm', state: 'insights-full', fails: ['ink'], edit: css('@media print{.heat{print-color-adjust:economy!important;-webkit-print-color-adjust:economy!important}}') },
   { fault: 'the details without their names', tool: 'crm', state: 'client-cleanup', fails: ['heads'], edit: css('@media print{.tbl.details th{display:none!important}}') },
+  { fault: 'the lying bars of the brands left to the browser', tool: 'performance', state: 'brands', fails: ['ink'], edit: css('@media print{.ly-bar{print-color-adjust:economy!important;-webkit-print-color-adjust:economy!important}}') },
+  { fault: 'a chart as wide as the screen it was drawn on', tool: 'performance', state: 'year', fails: ['cut'], edit: css('@media print{.chart-plot svg{width:1100px!important;max-width:none!important}}') },
+  { fault: 'the split of the plan, folded, without the names of its fields', tool: 'performance', state: 'inputs', fails: ['heads'], edit: css('@media print{.tbl.in-split td::before{content:none!important}}') },
+  { fault: 'the navy result tags of a manager as dark blocks', tool: 'performance', state: 'managers', fails: ['ink'], edit: css('@media print{.mgr-lines .tag.act{background:#082966!important}}') },
   { fault: 'a page laid on its side', tool: 'inventory', state: 'piece', fails: ['content'], edit: css('@page{size:A4 landscape}') }
 ];
 

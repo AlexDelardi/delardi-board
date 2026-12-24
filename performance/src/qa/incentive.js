@@ -31,6 +31,17 @@ module.exports = async (run, browser) => {
       await ctx.close(); back();
     }
   });
+  await run("incentive faults: a person's programmes stay in their frame", async () => {
+    // a count typed in says so beside it, where nothing can be typed: the widest line, in Russian
+    const back = fuller(), bad = [];
+    const { ctx, page } = await setup(browser, { width: 640, height: 800 }, { hash: "#/incentive", pass: "viewer", keepMock: true });
+    for (const lang of ["ru", "en"]) {
+      await page.evaluate((l) => setLang(l), lang);
+      for (const w of [360, 390, 595, 599, 605, 610, 615, 620, 625, 630, 635, 640, 768, 1024, 1180, 1200, 1220, 1240, 1280]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(30); if (!(await noHScroll(page))) bad.push(lang + " " + w); }
+    }
+    check("incentive, for a person who may only look: no table is wider than its frame from 360 to 1280 px", bad.length === 0, bad.join(", "));
+    await ctx.close(); back();
+  });
   await run("incentive faults: the sums say what they are", async () => {
     let more = 0, att = null, all = false;
     const patch = { month: (d) => { const inc = d.incentive; if (!inc) return d;

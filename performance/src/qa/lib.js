@@ -88,8 +88,10 @@ async function login(page, pass = "demo") {
 const gates = (page) => page.evaluate(() => [...new Set(window.__gates || [])]);   // each tool name once: a locked page may ask twice
 const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).length > 0);
 const loaded = (page) => page.waitForFunction(() => typeof S !== "undefined" && S.doc && !S.busy && document.querySelector("main .screen"));
-// nothing scrolls sideways: neither the page nor a table inside its own box
-const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && [...document.querySelectorAll(".table-wrap")].every((w) => w.scrollWidth <= w.clientWidth + 1));
+// Nothing slides sideways: not the page, and no table is wider than the room its frame gives it.
+const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && [...document.querySelectorAll("main .tbl")].filter((t) => t.getClientRects().length).every((t) => {
+  const p = t.parentElement, cs = getComputedStyle(p), r = p.getBoundingClientRect();
+  return t.getBoundingClientRect().right <= r.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight) + 1; }));
 const cells = (page, sel) => page.$$eval(sel, (rs) => rs.map((r) => [...r.children].map((c) => c.textContent.replace(/\s+/g, " ").trim())));
 const callsOf = (a) => mock.calls.filter((c) => c.action === a);
 // The kit's top bar and menu (ui/shell.js). barParts: the bar's visible parts, in order; barTitle: the name it shows.

@@ -559,7 +559,7 @@ module.exports = async (run, browser) => {
       await page.waitForSelector("#in-plan");
       await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#in-split tbody tr");
       await page.click("#in-add");
-      const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && [...document.querySelectorAll(".table-wrap")].every((x) => x.scrollWidth <= x.clientWidth + 1));
+      const fits = () => noHScroll(page);
       const en = await fits();
       const tall = await page.evaluate(() => [...document.querySelectorAll("#in-split select, #in-split input[type=text], #in-split .in-tickbox, #in-split .btn, #in-add, #in-copy, #in-save")].every((n) => n.getBoundingClientRect().height >= 44));
       const seen = await page.evaluate(() => [...document.querySelectorAll("#in-split .in-p-target, #in-split .in-p-share, #in-split .in-p-person")].every((n) => { const r = n.getBoundingClientRect(); return r.width >= 60 && r.left >= 0 && r.right <= window.innerWidth; }));

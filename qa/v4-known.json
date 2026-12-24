@@ -28,21 +28,8 @@
   },
   "performance": {
    "step": "V4b",
-   "done": false,
-   "known": {
-    "boxScroll": {
-     "article#mgr-card-N div.table-wrap": "managers ST/ru",
-     "section#screen-brands div.table-wrap~1": "brands P",
-     "section#screen-brands div.table-wrap~2": "brands P",
-     "section#screen-incentive div.table-wrap": "incentive LD",
-     "section#screen-month div.table-wrap": "month PS; month TL/ru",
-     "section#screen-year div.table-wrap": "year PSL"
-    },
-    "targets": {
-     "a#ws-to-month": "rules PSTLDW = 144.6×16",
-     "tbody tr th a": "year PSTLDW = 27.2×15"
-    }
-   }
+   "done": true,
+   "known": {}
   },
   "access": {
    "step": "V5",

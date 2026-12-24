@@ -736,7 +736,7 @@ async function targets(page, exp) {
   return out.map(([s, d]) => mk('targets')(s, d + ' px; at least ' + e.target));
 }
 
-// 12. Section 1: no text drawn under 11 px (text, form controls, generated labels).
+// 12. Section 1: no text drawn under 11 px (text, the words of a chart as large as they are drawn, form controls, generated labels).
 async function textSize(page, exp) {
   const e = cfg(exp);
   await ensure(page);
@@ -746,8 +746,9 @@ async function textSize(page, exp) {
     while (w.nextNode()) {
       const t = w.currentNode, el = t.parentElement;
       if (!t.textContent.trim() || !V.drawn(el) || seen.has(el)) continue;
-      const fs = parseFloat(getComputedStyle(el).fontSize);
-      if (fs < min) { seen.add(el); o.push([V.desc(el), fs + ' px']); }
+      // the words of a picture (svg) grow and shrink with it: as drawn, not as written in its style
+      const m = el instanceof SVGGraphicsElement ? el.getScreenCTM() : null, fs = Math.round(parseFloat(getComputedStyle(el).fontSize) * (m ? Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) : 1) * 10) / 10;
+      if (fs < min) { seen.add(el); o.push([V.desc(el), fs + ' px' + (m ? ' as drawn' : '')]); }
     }
     for (const el of document.querySelectorAll('input, select, textarea, button')) {
       if (!V.drawn(el) || seen.has(el)) continue;
@@ -1594,6 +1595,118 @@ async function tillRefusedPanel(page, exp) {
   return out.map(([s, d]) => f(s, d));
 }
 
+// Performance (section 8): every value a chart shows stands in a table of the page at this width, and the chart leaves nothing out but
+// what it names. The values are read as a person gets them: the chart is walked with the arrow keys, mark by mark, and what it says of
+// each is looked up in that mark's row, under the heading of the same words (the bars of the period itself: the first figure). So a chart
+// may not show a figure the table lacks at this width, nor another one; a row without a mark must be told by the sentence under the chart
+// ("Showing 6 of 17 brands..."); and every bar, dot and lying bar is as long as the table's figure, from the zero line, on one scale.
+// CHART_TABLES: the page's tables that hold a chart's figures; every other chart has its own under it (#<chart>-values). A closed part is
+// opened for the look and closed again. exp.performance: { plot, tables }
+const CHART_TABLES = { 'trend-chart': ['#months', '#trend'], 'yr-chart-net': ['#yr-months'], 'br-chart': ['#br-table'] };
+async function chartTableParity(page, exp) {
+  const c = Object.assign({ plot: 'main .chart-plot', tables: CHART_TABLES }, (exp && exp.performance) || {}), f = mk('chartTableParity');
+  await ensure(page);
+  const out = await page.evaluate(([plotSel, named]) => {
+    const V = window.__v4, o = [], words = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : ''), figure = (s) => s.replace(/[^\d.,%\u2014\u2212-]/g, '');
+    const value = (s) => { const x = Number(s.replace('\u2212', '-').replace(',', '.')); return s && Number.isFinite(x) ? x : null; };
+    const plots = Array.from(document.querySelectorAll(plotSel)).filter(V.drawn);
+    if (!plots.length) return [[plotSel, 'no chart is drawn']];
+    for (const p of plots) {
+      const bad = (d) => { if (mine.length < 4) mine.push([V.desc(p), d]); }, mine = [], shut = [], tables = [], press = (key) => p.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      for (const sel of named[p.id] || ['#' + p.id + '-values table']) {
+        const t = document.querySelector(sel);
+        for (let d = t && t.closest('details:not([open])'); d; d = d.parentElement.closest('details:not([open])')) { d.open = true; shut.push(d); }
+        if (!V.drawn(t)) { bad('its figures are in no table: ' + sel + ' is not on the page'); continue; }
+        const rows = new Map(Array.from(t.tBodies).flatMap(b => Array.from(b.rows)).map(r => [Object.values(r.dataset)[0], r]));
+        tables.push({ sel, rows, heads: Array.from(t.tHead.rows[t.tHead.rows.length - 1].cells).map(words) });
+      }
+      // every mark, by the keys, from the first to the last; then back to where it was
+      const was = Number(p.getAttribute('aria-valuenow')), marks = [];
+      press('Home');
+      for (let i = 0; i < Number(p.getAttribute('aria-valuemax')); i++) {
+        const tip = p.querySelector('.chart-tip'), at = p.querySelector('.picked');
+        marks.push({ key: at && at.dataset.key, node: at, name: words(tip.querySelector('strong')), lines: Array.from(tip.children).slice(1).map(n => { const k = n.querySelector('.key');
+          return { kind: !k ? null : /second/.test(k.className) ? 'second' : /plan/.test(k.className) ? 'plan' : 'main', words: words(n.querySelector('.tip-w')), says: figure(words(n.querySelector('.num'))) }; }) });
+        press('ArrowRight');
+      }
+      press('Home'); for (let i = 1; i < was; i++) press('ArrowRight');
+      press('Escape');
+      if (!marks.length || new Set(marks.map(m => m.key)).size !== marks.length) bad('its marks are not told apart by the keys');
+      const cell = (t, m, l) => { const r = t.rows.get(m.key), k = t.heads.indexOf(l.words); return r && (r.cells[k > 0 ? k : l.kind === 'main' ? 1 : -1] || null); };
+      for (const m of marks) for (const l of m.lines) {
+        const found = tables.map(t => [t, cell(t, m, l)]), where = m.name + ', ' + l.words + ' ' + l.says;
+        // a series stands in each of its tables; a further line of a mark (its tickets, its share) in one of them
+        for (const [t, n] of l.kind ? found : [found.find(x => x[1]) || [tables[0], null]]) {
+          if (!t) continue;
+          if (!n) { bad(where + ': not in ' + t.sel); continue; }
+          const has = figure(words(n)), drawn = V.drawn(n);
+          if (has !== l.says) bad(where + ': ' + t.sel + ' says ' + has);
+          else if (!drawn && has !== '\u2014') bad(where + ': in ' + t.sel + ' at this width it is not drawn');
+        }
+        l.value = l.kind ? value(l.says) : null;
+      }
+      // what is in the table and not in the chart
+      const keys = new Set(marks.map(m => m.key)), note = p.nextElementSibling, said = V.drawn(note) && note.matches('.note') ? words(note) : '';
+      for (const t of tables.slice(0, 1)) {
+        const left = Array.from(t.rows.keys()).filter(k => !keys.has(k)), n = (said.match(/\d+/g) || []).map(Number);
+        if (left.length && !(n[0] === marks.length && n[1] === t.rows.size)) bad('shows ' + marks.length + ' of the ' + t.rows.size + ' rows of ' + t.sel + ' and says ' + (said ? '"' + said + '"' : 'nothing of it') + ' (left out: ' + left.slice(0, 3).join(', ') + ')');
+        if (!left.length && said) bad('leaves nothing out and says "' + said + '"');
+      }
+      // the drawing: each mark's length from the zero line, against the figure
+      const line = p.querySelector('.axis.zero line'), zero = line && Number(line.getAttribute('y1')), sizes = [];
+      for (const m of marks) for (const l of m.lines) {
+        if (!l.kind || !m.node) continue;
+        const n = m.node.querySelector('rect.' + l.kind + ', circle.' + l.kind + ', .ly-bar.' + l.kind);
+        if (l.value === null || !n) { if ((l.value === null) !== !n) bad(m.name + ', ' + l.words + ': ' + (n ? 'drawn, and there is no figure' : l.says + ' is not drawn')); continue; }
+        const a = (k) => Number(n.getAttribute(k)); let up;
+        if (n.matches('circle')) up = zero - a('cy');
+        else if (n.matches('rect')) up = l.value < 0 ? zero - a('y') - a('height') : l.value === 0 ? (a('height') > 2.5 ? a('height') : 0) : zero - a('y');
+        else { const box = n.parentElement.getBoundingClientRect(), r = n.getBoundingClientRect(), z = box.left + box.width * parseFloat(n.parentElement.style.getPropertyValue('--zero')) / 100; up = l.value < 0 ? r.left - z : l.value === 0 ? (r.width > 2.5 ? r.width : 0) : r.right - z; }
+        sizes.push({ m, l, up });
+      }
+      const top = sizes.reduce((x, y) => (Math.abs(y.l.value) > Math.abs(x ? x.l.value : 0) ? y : x), null);
+      if (top && !(top.up * top.l.value > 0)) bad(top.m.name + ', ' + top.l.words + ' ' + top.l.says + ': drawn on the wrong side of zero');
+      else if (top) for (const s of sizes) { const want = s.l.value * top.up / top.l.value; if (Math.abs(s.up - want) > 2.5) bad(s.m.name + ', ' + s.l.words + ' ' + s.l.says + ': drawn ' + Math.round(s.up) + ' px from zero; the figure asks for ' + Math.round(want)); }
+      shut.forEach(d => { d.open = false; });
+      o.push(...mine);
+    }
+    return o;
+  }, [c.plot, c.tables]);
+  return out.map(([s, d]) => f(s, d));
+}
+
+// Performance Managers (section 2, "Sums box", and section 8): under the lines of every card stands the box of its sums, on card with a
+// 3 px navy rule over it; one of its lines, the estimate, is in Bold with its figure, and no other is. While the month runs the line is
+// called an estimate; once it is over it is the total. exp.performance: { card, sums, over (the month is over) }
+const ESTIMATE = { running: { en: 'Estimate so far', ru: 'Оценка на сегодня' }, over: { en: 'Total', ru: 'Итого' } };
+async function managersEstimate(page, exp) {
+  const c = Object.assign({ card: '.mgr-card', lines: '.mgr-lines', sums: '.sums', over: false }, (exp && exp.performance) || {}), f = mk('managersEstimate');
+  await ensure(page);
+  const out = await page.evaluate(([c, names, C]) => {
+    const V = window.__v4, o = [], words = (n) => n.textContent.replace(/\s+/g, ' ').trim(), want = names[document.documentElement.lang === 'ru' ? 'ru' : 'en'];
+    const cards = Array.from(document.querySelectorAll(c.card)).filter(n => V.drawn(n) && Array.from(n.querySelectorAll(c.lines)).some(V.drawn));
+    if (!cards.length) return [[c.card, 'no card with lines is drawn']];
+    for (const card of cards) {
+      const box = card.querySelector(c.sums), at = V.desc(card);
+      if (!V.drawn(box)) { o.push([at, 'no box of sums under its lines']); continue; }
+      const cs = getComputedStyle(box), rule = cs.borderTopWidth + ' ' + cs.borderTopStyle + ' ' + cs.borderTopColor;
+      if (cs.backgroundColor !== C.card || rule !== '3px solid ' + C.navy) o.push([V.desc(box), 'on ' + cs.backgroundColor + ' under ' + rule + '; expected card under 3px solid navy']);
+      if (box.getBoundingClientRect().top < card.querySelector(c.lines).getBoundingClientRect().bottom - 1) o.push([V.desc(box), 'not under the lines']);
+      const bold = [];
+      for (const line of Array.from(box.children).filter(V.drawn)) {
+        const [dt, dd] = ['dt', 'dd'].map(k => line.querySelector(k));
+        if (!dt || !dd || !words(dd)) { o.push([V.desc(line), 'a line without its name or its figure']); continue; }
+        const w = [dt, dd].map(n => Number(getComputedStyle(n).fontWeight));
+        if (w.every(x => x >= 700)) bold.push([line, words(dt)]); else if (w.some(x => x >= 600)) o.push([V.desc(line), 'half in Bold (' + w.join(' and ') + ')']);
+      }
+      if (bold.length !== 1) o.push([V.desc(box), bold.length + ' lines in Bold' + (bold.length ? ' (' + bold.map(x => x[1]).join(', ') + ')' : '') + '; expected the estimate alone']);
+      else if (bold[0][1] !== want) o.push([V.desc(bold[0][0]), 'the line in Bold is "' + bold[0][1] + '"; expected "' + want + '"']);
+    }
+    return o;
+  }, [c, c.over ? ESTIMATE.over : ESTIMATE.running, COLORS]);
+  return out.map(([s, d]) => f(s, d));
+}
+
 const TOOL_SETS = {
   home: { title: 'Home', step: 'V5', screens: ['home'], assertions: [
     { id: 'tiles', text: 'Home tile counts and picture ratios', status: NOT_PROVED, data: { ratio: [[0, '5:2'], [900, '4:1'], [1100, '5:2']], namesWrapTo: 2 } },
@@ -1612,8 +1725,8 @@ const TOOL_SETS = {
     { id: 'columns', text: 'CRM client page column counts: one to 720, two from 721, three from 1024', status: 'proved', data: { columns: CRM_COLUMNS }, run: crmColumns },
     { id: 'bottomBar', text: 'Bottom bar to 720', status: 'proved', data: CRM_BAR, run: crmBottomBar }] },
   performance: { title: 'Performance', step: 'V4b', screens: ['performance', 'perf-year', 'perf-brands', 'perf-incentive', 'perf-inputs', 'perf-managers', 'perf-my'], assertions: [
-    { id: 'chartTableParity', text: 'Chart/table parity: every chart value in the table at its width, named omissions only', status: NOT_PROVED },
-    { id: 'managersEstimate', text: 'Managers: Estimate in Bold in the sums box', status: NOT_PROVED }] },
+    { id: 'chartTableParity', text: 'Chart/table parity: every chart value in the table at its width, named omissions only, drawn as long as the figure', status: 'proved', data: { tables: CHART_TABLES }, run: chartTableParity },
+    { id: 'managersEstimate', text: 'Managers: the estimate alone in Bold in the sums box', status: 'proved', data: { words: ESTIMATE }, run: managersEstimate }] },
   tasks: { title: 'Tasks', step: 'V5', screens: ['tasks'], assertions: [
     { id: 'panelWidths', text: 'Panel widths: full-width view to 900; 480 px from 901; 560 px from 1101', status: NOT_PROVED, data: { width: [[0, 'full'], [901, 480], [1101, 560]] } },
     { id: 'factsColumns', text: 'Facts columns: two at 1100 and under, four from 1101', status: NOT_PROVED, data: { columns: [[0, 2], [1101, 4]] } }] },

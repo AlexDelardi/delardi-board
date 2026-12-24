@@ -116,15 +116,15 @@ function toolList(tool, st, lang) {
   return REGISTRY.filter(r => r.id === tool || !no.includes(r.id) || r.no_right !== 'hide')
     .map(r => ({ name: r.short[lang], href: r.id === tool || no.includes(r.id) ? null : (home ? '' : '../') + r.id + '/', state: r.id === tool ? 'here' : no.includes(r.id) ? 'greyed' : 'link' }));
 }
-// Performance shows sums in so'm or dollars on these screens (and in the menu opened over Month): the switch is in the menu, at every
-// width. Its other screens, and the other tools, have none.
-const MONEY = ['month', 'year', 'brands', 'incentive', 'menu'];
+// Performance shows sums in so'm or dollars at these addresses, in whatever state: the switch is in the menu, at every width. Its
+// other screens, and the other tools, have none.
+const MONEY = /^#\/(month|year|brands|incentive)(\/|$)/;
 const BAR_ORDER = ['brand', 'rule', 'title', 'switches', 'person', 'lock', 'burger'];
 function expFor(tool, st, lang, w, ctx) {
   const t = T.TOOLS[tool], on = isOn(tool, ctx), staff = st.kind !== 'client' && st.kind !== 'signedout';
   const extra = staff ? exceptionsFor(tool, st, w, ctx) : [];
   const base = !staff ? st.kind : V4.barList(t.home ? 'home' : 'staff', w);
-  const money = tool === 'performance' && MONEY.includes(st.name);
+  const money = tool === 'performance' && MONEY.test(st.hash);
   // the Catalogue's selection, client view and hide amounts, and the CRM's hide amounts, are in the menu at every size, under "With a client"
   const switches = money || (on && ['catalogue', 'crm'].includes(tool) && staff);
   const here = t.menuHere ? t.menuHere.length > 0 : true;

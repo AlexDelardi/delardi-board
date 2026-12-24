@@ -159,6 +159,17 @@ const PROOF = [
   { fault: 'what the keyboard reaches lies under the contact actions', tool: 'crm', state: 'client-cleanup', sizes: [[360, 740]], fails: ['toolSet'], transform: css('#card-panel *{scroll-margin-bottom:0!important}') },
   { fault: 'the tool\'s tab row drawn beside the client\'s own', tool: 'crm', state: 'client-overview', sizes: [[1280, 800]], fails: ['tabs'], after: (page) => page.evaluate(() => { const n = document.querySelector('nav.kit-tabs').cloneNode(true); n.style.display = 'flex'; document.body.append(n); }) },
   { fault: 'the client\'s own tabs scroll away', tool: 'crm', state: 'client-overview', sizes: [[390, 844]], fails: ['phoneTabs'], transform: css('.card-tabs{position:static!important}') },
+  // Performance (performance in qa/lib/v4checks.cjs): the charts against their tables, the estimate in a manager's sums; and a chart's words as drawn
+  { fault: 'the plans of the months gone from the table on a phone, still in the chart', tool: 'performance', state: 'month', sizes: [[390, 844]], fails: ['toolSet'], transform: css('@media (max-width:720px){#months td:nth-child(3){display:none!important}}') },
+  { fault: 'a chart and its table give two figures for one month', tool: 'performance', state: 'year', sizes: [[390, 844]], fails: ['toolSet'], after: (page) => page.evaluate(() => { document.querySelector('#yr-months tr[data-month="2031-03"] td').textContent = '1 000 000'; }) },
+  { fault: 'brands left out of the chart and not a word of it', tool: 'performance', state: 'brands', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], transform: css('#br-chart+.note{display:none!important}') },
+  { fault: 'a month below zero drawn as nothing', tool: 'performance', state: 'year-neg', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], transform: swap('const a = num(v); if (a === null) return null;', 'const a = num(v); if (a === null || a < 0) return null;') },
+  { fault: 'a chart whose table of values is not its own', tool: 'performance', state: 'year', sizes: [[1280, 800]], fails: ['toolSet'], after: (page) => page.evaluate(() => { document.querySelector('#yr-chart-cum-values').id = 'zz'; }) },
+  { fault: 'last year drawn half as long as it was', tool: 'performance', state: 'brands', sizes: [[1280, 800]], fails: ['toolSet'], after: (page) => page.evaluate(() => { document.querySelectorAll('#br-chart .ly-bar.second').forEach(n => { n.style.width = parseFloat(n.style.width) / 2 + '%'; }); }) },
+  { fault: 'the estimate of a manager in regular type', tool: 'performance', state: 'managers', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], transform: css('.mgr-total{font-weight:400!important}') },
+  { fault: 'every sum of a manager in Bold', tool: 'performance', state: 'managers-past', sizes: [[1280, 800]], fails: ['toolSet'], transform: css('.mgr-sum>div{font-weight:700!important}') },
+  { fault: 'the sums of a manager white on white', tool: 'performance', state: 'managers', sizes: [[1280, 800]], fails: ['toolSet'], transform: css('.mgr-sum{background:#fff!important}') },
+  { fault: 'a chart shrunk as a picture, its words with it', tool: 'performance', state: 'month-viewer', sizes: [[390, 844], [1280, 800]], fails: ['textSize'], transform: css('.chart-plot svg{width:70%!important;height:auto!important}') },
   { fault: 'control: the tab row as it is (nothing pending)', tool: 'tasks', state: 'my', sizes: [[360, 740], [1024, 768]], fails: [], nothingPending: true },
   { fault: 'a tab row that swipes sideways (nothing pending)', tool: 'tasks', state: 'my', sizes: [[360, 740], [1024, 768]], fails: ['tabs'], nothingPending: true,
     transform: css('.kit-tabs{flex-wrap:nowrap!important;overflow-x:auto!important}') },
@@ -218,7 +229,7 @@ async function proof(browser, ctx) {
   // an entry ends with its tool's step, and a tool on v4 has every assertion of its set run by some state
   const over = L.judge([{ tool: 'tasks', state: 'my', lang: 'ru', w: 600, h: 800, checks: { keyboard: [{ check: 'keyboard', selector: 'bar', detail: stop }] } }], Object.assign({}, ctx, { step: 'V5' }), { pending: waiting });
   say(over.stats.tasks.keyboard.failed === 1 && over.lapsed.length === 0, 'a found fault still there once the step of its tool is on', 'fails');
-  say(L.unrun('tasks', Object.assign({}, ctx, { step: 'V5' })).length > 0 && !L.unrun('tasks', ctx).length && !['catalogue', 'inventory', 'registry', 'crm'].flatMap(t => L.unrun(t, ctx)).length, 'a tool on v4 whose own assertions no state runs', 'fails; the Catalogue, Inventory, the till and the CRM run all of theirs');
+  say(L.unrun('tasks', Object.assign({}, ctx, { step: 'V5' })).length > 0 && !L.unrun('tasks', ctx).length && !['catalogue', 'inventory', 'registry', 'crm', 'performance'].flatMap(t => L.unrun(t, ctx)).length, 'a tool on v4 whose own assertions no state runs', 'fails; the Catalogue, Inventory, the till, the CRM and Performance run all of theirs');
   // a signed-out tool that does not hand over: it stays open on its old session, or nothing covers it on the way out
   for (const [fault, transform, says] of [
     ['a signed-out tool that opens with its old session', swap('if (!h) { kitHubCover(); kitHubHome(kitHubNext(tool)); return false; }', 'if (!h) return false;'), /does not go to the home page/],

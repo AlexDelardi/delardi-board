@@ -29,6 +29,7 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
   .tbl.inc-prog thead th { font-size: 11px; letter-spacing: .04em; }
   .tbl.inc-prog tbody tr > :is(td, [scope]) { font-size: 14px; }
   .tbl.inc-prog td.r { white-space: nowrap; }
+  .tbl.inc-prog tbody td.r .small { white-space: normal; }   /* "typed in" goes under its number where there is no room beside it */
 }
 .tbl.inc-prog input.inc-count { width: 72px; min-height: var(--tap); }
 .inc-before { display: block; font-weight: 400; white-space: normal; }

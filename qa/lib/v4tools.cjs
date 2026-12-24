@@ -46,7 +46,8 @@ const steps = (...fns) => async (page, m) => { for (const f of fns) await f(page
 // more only (v4shell.cjs FEW), for a screen made of parts that another state takes through every size; from: only at this
 // width and wider; here: what only this state draws, one selector or
 // several, all of which must be drawn (with the scope, for a panel or the menu) before and after the checks at every size; set: the tool's own
-// assertions this state shows (v4checks.cjs TOOL_SETS, 'set.assertion'), run once the tool is on v4, with the tool's setExp.
+// assertions this state shows (v4checks.cjs TOOL_SETS, 'set.assertion'), run once the tool is on v4, with the tool's setExp;
+// refuses, errs: the service answers 409, or 500, on purpose (any other answer of 400 and over is an error of the page).
 const menu = (over) => Object.assign({ name: 'menu', kind: 'menu', scope: '#kit-menu', act: steps(click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) }, over || {});
 // A state of inventory/src/qa/states.js by its name, with what this suite adds to it.
 const INVENTORY = require(path.join(ROOT, 'inventory/src/qa/states.js'));
@@ -60,6 +61,11 @@ const crm = (name, more) => { const s = CRM.state(name); return Object.assign({ 
 // a form on a client's page: in the page from 721 px, a panel from the bottom of a phone. What is around it has its own states
 const crmForm = (name, more) => crm(name, Object.assign({ kind: 'panel', scope: '#drawer form.editor', ownTabs: undefined }, more));
 const CRM_SETS = { crm: { grid: '#card-panel .ov', col: ':scope > .ov-col', foot: '#drawer .drawer-foot', body: '#card-panel' } };
+// Performance's states (performance/src/qa/states.js) by their names, on its fuller data: the frames and tables each draws at every size, the
+// same on a phone as on a wide screen. All of them must be named below: one that is not would never be looked at.
+const PERF = require(path.join(ROOT, 'performance/src/qa/states.js')), perfNamed = new Set();
+const perf = (frames, tables, names, more) => names.split(' ').map(n => { perfNamed.add(n); return Object.assign({ few: true }, PERF.state(n), { frames, tables }, more); });
+const CHARTS = { set: ['performance.chartTableParity'] };
 // The till's states (registry/src/qa/states.js): these by their names, or all that no earlier call took.
 const TILL = require(path.join(ROOT, 'registry/src/qa/states.js')).slice();
 const till = (names) => (names || TILL.map(s => s.name)).map((n) => { const i = TILL.findIndex(s => s.name === n); if (i < 0) throw new Error('registry/src/qa/states.js has no state ' + n); return Object.assign({}, TILL.splice(i, 1)[0], tillSet(n)); });
@@ -192,11 +198,18 @@ const TOOLS = {
     api: { 'perf-api': (m, b) => m.handle(b) },
     seed: (m, pass) => ({ session: session('perf_session', m.signIn(pass)) }),
     ready: () => typeof S !== 'undefined' && !S.busy && !!document.querySelector('main .screen') && !document.querySelector('main [aria-busy=true]') && !document.querySelector('#month-loading'),
-    states: tabbed({ month: '#screen-month #kpi', year: '#screen-year #yr-chart-net', brands: '#screen-brands #br-table', incentive: '#screen-incentive #inc-sellers', managers: '#mgr-cards .mgr-card', my: ['#my-as', '#my-name'] }).concat([
-      { name: 'inputs', here: '#inputs-form #in-split', hash: '#/inputs', tab: '#/inputs', act: steps(wait('#in-month-prev'), click('#in-month-prev')) },   // the month that has a target split
-      { name: 'my-seller', here: '#my-togo', hash: '#/my', tab: '#/my', pass: 'ann' },
-      { name: 'rules', here: '#ws-basis-list li', hash: '#/rules', tab: '#/inputs' },
-      menu({ here: '#screen-month #kpi', hash: '#/month' })]) },
+    setExp: (st) => ({ performance: { over: st.name === 'managers-past' } }),
+    states: [
+      ...perf(10, 7, 'month', { few: false, ...CHARTS }), ...perf(10, 7, 'month-usd month-neg', CHARTS), ...perf(10, 7, 'month-viewer'), ...perf(10, 5, 'month-empty'), ...perf(0, 0, 'month-error'),
+      ...perf(0, 0, 'month-ticket month-unsaved'),       // a box over the page: only what is in it is looked at
+      ...perf(6, 4, 'year', { few: false, ...CHARTS }), ...perf(6, 4, 'year-neg year-prev year-usd', CHARTS), ...perf(0, 0, 'year-error'),
+      ...perf(6, 5, 'brands', { few: false, ...CHARTS }), ...perf(6, 5, 'brands-year brands-neg', CHARTS), ...perf(6, 4, 'brands-empty', CHARTS), ...perf(0, 0, 'brands-error'),
+      ...perf(7, 7, 'incentive', { few: false }), ...perf(7, 7, 'incentive-usd incentive-viewer incentive-err'), ...perf(0, 0, 'incentive-none incentive-confirm'),
+      ...perf(6, 8, 'inputs', { few: false }), ...perf(6, 8, 'inputs-viewer inputs-off inputs-err'), ...perf(5, 3, 'inputs-next'), ...perf(6, 7, 'inputs-undo'), ...perf(6, 5, 'inputs-legacy'), ...perf(0, 0, 'inputs-confirm'),
+      ...perf(3, 1, 'managers', { few: false, set: ['performance.managersEstimate'] }), ...perf(2, 1, 'managers-past', { set: ['performance.managersEstimate'] }), ...perf(1, 0, 'managers-empty'), ...perf(6, 0, 'managers-edit'), ...perf(0, 0, 'managers-delete'),
+      ...perf(2, 0, 'my-seller', { few: false }), ...perf(2, 0, 'my-as my-reached my-noelig'), ...perf(1, 0, 'my'),
+      ...perf(4, 0, 'rules', { few: false }), ...perf(4, 0, 'rules-form'), ...perf(3, 0, 'rules-viewer'), ...perf(0, 0, 'rules-remove'),
+      ...perf(10, 7, 'menu', { few: false }), ...perf(3, 1, 'menu-managers')] },
   access: { title: 'Access', step: 'V5', kitTabs: true, pass: 'demo', now: '2031-03-03T06:00:00Z',               // the days its invented sign-ins are in
     api: { 'access-api': (m, b) => m.handle(b) },
     seed: (m, pass) => ({ session: session('access_session', m.signIn(pass)) }),
@@ -215,6 +228,7 @@ const TOOLS = {
       menu({ here: '#tools a.tool', act: steps(wait('#tools:not([hidden]) .tool'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) }),
       menu({ name: 'menu-few-rights', here: '#tools .tool.off', pass: 'rep', noRight: ['inventory', 'performance', 'access'], act: steps(wait('#tools:not([hidden]) .tool'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) })] }
 };
+{ const out = PERF.filter(s => !perfNamed.has(s.name)); if (out.length) throw new Error('performance/src/qa/states.js has states nobody looks at: ' + out.map(s => s.name).join(', ')); }
 for (const [id, t] of Object.entries(TOOLS)) { t.id = id; t.states.forEach(s => {
   s.kind = s.kind || 'page';
   s.here = [].concat(s.here || []);
@@ -281,7 +295,7 @@ async function open(browser, { tool: id, state, lang, w, h, transform, init }) {
         if (api) {
           const [status, data] = api(mock, JSON.parse(q.postData() || '{}'));
           // a refused post is the one answer of 409 that a state asks for
-          if (status >= 400 && !(st.refuses && status === 409)) errors.push(u.slice(FN.length) + ' answers ' + status + ': ' + JSON.stringify(data));
+          if (status >= 400 && !(st.refuses && status === 409) && !(st.errs && status === 500)) errors.push(u.slice(FN.length) + ' answers ' + status + ': ' + JSON.stringify(data));
           return r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(data) });
         }
       }

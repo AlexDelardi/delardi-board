@@ -557,6 +557,7 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
   .tbl.inc-prog thead th { font-size: 11px; letter-spacing: .04em; }
   .tbl.inc-prog tbody tr > :is(td, [scope]) { font-size: 14px; }
   .tbl.inc-prog td.r { white-space: nowrap; }
+  .tbl.inc-prog tbody td.r .small { white-space: normal; }
 }
 .tbl.inc-prog input.inc-count { width: 72px; min-height: var(--tap); }
 .inc-before { display: block; font-weight: 400; white-space: normal; }
@@ -733,9 +734,10 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
   .ws-list .btn { justify-content: flex-start; }
   .ws-form .btn, .ws-month .btn { width: 100%; }
 }
+@page { size: A4; margin: 12mm; }
 @media print {
   main { padding: 0; }
-  .page-tools, .season-mark, .chart-tip { display: none !important; }
+  .page-tools, .season-mark, .chart-tip, .frame:has(> .mgr-add) { display: none !important; }
   .fold > summary::after { content: none; }
   .chart-plot, .bridge, .head-card, .ly-row, .page-top, .phead { break-inside: avoid; }
   .phead, .chart-plot { break-after: avoid; }
@@ -744,6 +746,8 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
   .heads, .heads.wide-first { grid-auto-flow: column; grid-template-columns: none; gap: 8px; }
   .head-card { display: flex; padding: 8px 12px; }
   .head-card .keynum { align-self: auto; font-size: 20px; text-align: left; }
+  .arr-values tbody th { white-space: nowrap; }
+  .mgr-lines .tag.act { border-width: 2px; background: var(--white); color: var(--navy); }
   .key, .ly-bar, .br-bar, .br-fill, .meter, .meter-fill, .head-card, .fact { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 </style>
