@@ -46,7 +46,6 @@ const CK_STAGES = { two_days: "Thank-you", two_weeks: "Check-in", two_months: "N
 let ckSeq = 0;
 // Locking drops whatever is still on its way: the next person must never be shown the last one's cockpit.
 function ckForget() { ckSeq++; S.ck = null; }
-function ckIsOwn() { return !!(S.ref && S.ref.my_rep); }
 async function loadCockpit(rep) {
   const seq = ++ckSeq;
   S.ck = { loading: true, rep: rep || (S.ck && S.ck.rep) || null, doc: S.ck && S.ck.doc && !rep ? S.ck.doc : null };
@@ -71,20 +70,23 @@ function ckDay(iso) {
   return new Date(String(iso).slice(0, 10) + "T00:00:00Z").toLocaleDateString(LOC(), { day: "numeric", month: "short", weekday: "short", timeZone: "UTC" });
 }
 const ckName = (r) => blank(r.name || r.display_name) ? tr("Unnamed record") : (r.name || r.display_name);
-// One table whose rows open the client's card, on click, Enter or Space.
+// One table whose rows open the client's card, on click, Enter or Space. Each cell carries its heading, for the block a row
+// becomes where the table does not fit (insights.js, foldTables); the client's name leads the block.
 function ckTable(id, caption, headers, rows, cells, numericFrom) {
-  return el("div", { class: "tbl-scroll" }, [el("table", { class: "bdays ck-table", id }, [
+  const lead = headers.indexOf(tr("Client"));
+  return el("div", { class: "tbl-scroll" }, [el("table", { class: "bdays ck-table stack", id, role: "table" }, [
     el("caption", { class: "sr-only", text: caption }),
     el("thead", {}, [el("tr", {}, headers.map((h, i) => el("th", { scope: "col", class: i >= numericFrom ? "num" : null, text: h })))]),
     el("tbody", {}, rows.map((r) => {
       const open = () => openCard(r.client_id);
-      return el("tr", { tabindex: "0", "data-id": r.client_id, onclick: open, class: r.in_days !== undefined && r.in_days <= 7 ? "soon" : null,
+      return el("tr", { tabindex: "0", role: "row", "data-id": r.client_id, onclick: open, class: r.in_days !== undefined && r.in_days <= 7 ? "soon" : null,
         onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } },
-        "aria-label": tr("Open {id}", { id: r.client_id }) + " — " + ckName(r) }, cells(r).map((c, i) => el("td", { class: i >= numericFrom ? "num" : i === 0 ? "w" : null }, Array.isArray(c) ? c : [c])));
+        "aria-label": tr("Open {id}", { id: r.client_id }) + " — " + ckName(r) }, cells(r).map((c, i) => el("td", { role: "cell", "data-label": i === lead ? null : headers[i],
+          class: i === lead ? "st-title" : i >= numericFrom ? "num" : i === 0 ? "w" : null }, Array.isArray(c) ? c : [c])));
     })),
   ])]);
 }
-const ckWho = (r, extra) => [el("div", { class: "nm", text: ckName(r) }), el("div", { class: "muted id" }, [r.client_id].concat(extra || []))];
+const ckWho = (r, extra) => [el("div", { class: "nm", text: ckName(r) }), el("div", { class: "muted id" }, [el("span", { class: "rid", text: r.client_id })].concat(extra || []))];
 function ckDates(d) {
   const what = (r) => {
     if (r.kind === "birthday") return r.years ? tr("Birthday · turns {n}", { n: r.years }) : tr("Birthday");
@@ -185,4 +187,5 @@ function renderCockpit() {
   }
   host.setAttribute("aria-busy", k.loading ? "true" : "false");
   host.append(head, ckKpis(d, own), el("div", { class: "ck-grid" }, [ckDates(d), ckContact(d), ckFollow(d), ckMissed(d), ckClients(d, own)]));
+  foldTables(host);
 }

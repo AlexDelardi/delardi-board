@@ -127,6 +127,7 @@ async function runExport() {
     const base = S.exp.params ? { ...S.exp.params } : listParams();
     delete base.limit; delete base.offset;
     const data = await call("export", { ...base, kind: S.exp.kind, phones: S.exp.phones });
+    if (!S.exp) return;                              // locked meanwhile: no file
     const cols = EXPORT_COLS().filter((c) => (S.exp.phones ? true : !c.phone));
     const rows = (data.rows || []).map((r) => cols.map((c) => c.get(r)));
     const scope = S.exp.title || describeFilters().replace(/^·\s*/, "");
@@ -139,6 +140,7 @@ async function runExport() {
     S.exp.busy = false;
     closeExport(false, () => toast(tr("Saved: {name}", { name: filename })));
   } catch (e) {
+    if (!S.exp) return;
     S.exp.busy = false;
     S.exp.err = e && e.message ? e.message : tr("The file could not be made.");
     renderExport();

@@ -40,7 +40,6 @@ Object.assign(RU, {
   "Lower spend": "Меньше",
   "Higher spend": "Больше",
   "Show the numbers": "Показать цифры",
-  "Spend": "Сумма",
   "Class {c}, {l}": "Класс {c}, {l}",
   "Priority lists": "Приоритетные списки",
   "Segments in the order the playbook works them. Who calls, and how soon.": "Сегменты в порядке работы по плейбуку: кто звонит и в какой срок.",
@@ -156,8 +155,6 @@ Object.assign(RU, {
   "Recalculated": "Пересчитано",
   "Priority win-back list": "Приоритетный список возврата",
   "Retail re-cut: ABC is now calculated without the related parties.": "Пересчёт по рознице: ABC теперь считается без связанных лиц.",
-  "Bought 2+ brands": "Покупали 2+ бренда",
-  "Bought {n}": "Покупок: {n}",
   // segment names the workbook uses
   "New high-value": "Новый, высокая ценность",
   "Needs attention": "Требует внимания",
@@ -365,6 +362,24 @@ function numbers(headers, rows, numericFrom = 1) {
         { scope: i === 0 ? "row" : null, class: i >= numericFrom ? "num" : null, text: c }))))),
     ])]),
   ]);
+}
+// No table hides a column: one that does not fit its card becomes a block per row (template.html, .folded). It is measured,
+// because the words, the names and the sums decide the width; measured again whenever the card's own width changes (the
+// window, a closed "Show the numbers" that opens). On a phone every table of four columns or more folds.
+const foldSeen = new ResizeObserver((list) => list.forEach((e) => foldTable(e.target)));
+function foldTable(box) {
+  const t = box.firstElementChild, w = box.clientWidth;
+  if (!w || box.foldW === w) return;
+  box.foldW = w;
+  t.classList.remove("folded");
+  t.classList.toggle("folded", (isPhone() && t.tHead.rows[0].cells.length > 3) || box.scrollWidth > w);
+}
+function foldTables(root) {
+  foldSeen.disconnect();
+  root.querySelectorAll(".tbl-scroll").forEach((box) => {
+    if (!box.firstElementChild.matches(".stack, .plays")) return;
+    foldTable(box); foldSeen.observe(box);
+  });
 }
 const catLabel = (c) => c === UNASSIGNED ? tr("Category not identified") : tr(c);
 const brandLabel = (b) => b === UNASSIGNED ? tr("Brand not identified") : b;
@@ -723,7 +738,7 @@ function birthdayCards(d) {
         "aria-label": tr("Open {id}", { id: u.client_id }) + " — " + name }, [
         el("td", { class: "w" }, when(u)),
         el("td", {}, [el("div", { class: "nm", text: name }),
-          el("div", { class: "muted id" }, [u.client_id,
+          el("div", { class: "muted id" }, [el("span", { class: "rid", text: u.client_id }),
             u.confirmed === false ? el("span", { class: "to-confirm", title: tr("The date of birth is on file but nobody has confirmed it."),
               text: " · " + tr("date to confirm") }) : null])]),
         el("td", { text: blank(u.owner) ? "—" : who(u.owner) }),
@@ -829,4 +844,5 @@ function renderInsights() {
   if (S.insError) body.prepend(el("div", { class: "banner critical", role: "alert", text: S.insError }));
   host.appendChild(body);
   stackTables(body);
+  foldTables(body);
 }

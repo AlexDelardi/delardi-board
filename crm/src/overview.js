@@ -42,27 +42,14 @@ Object.assign(RU, {
 });
 
 const MQ_WIDE = window.matchMedia("(min-width: 1100px)");
-// Crossing 1100 px draws the page again in its other composition: the field being typed in keeps the focus and the caret.
-function redrawKeepingFocus() {
-  const d = $("#drawer"), a = document.activeElement;
-  const held = a && d && d.contains(a) && a !== document.body ? a : null;
-  const id = held && held.id, name = held && held.getAttribute("name"), value = held && held.value;
-  let sel = null;
-  try { if (held && typeof held.selectionStart === "number") sel = [held.selectionStart, held.selectionEnd]; } catch (e) { sel = null; }
-  renderDrawer();
-  if (!held || (document.activeElement && document.activeElement !== document.body && document.activeElement.id !== "drawer-title")) return;
-  const again = (id && document.getElementById(id)) || (name ? [...d.querySelectorAll("[name]")].find((n) => n.getAttribute("name") === name && n.value === value) : null);
-  if (!again || !d.contains(again)) return;
-  again.focus({ preventScroll: true });
-  try { if (sel && typeof again.setSelectionRange === "function") again.setSelectionRange(sel[0], sel[1]); } catch (e) { /* a field with no caret */ }
-}
-MQ_WIDE.addEventListener("change", () => { if (S.cardId) redrawKeepingFocus(); });
+// Crossing 1100 px draws the page again in its other composition; what had the cursor keeps it (renderDrawer).
+MQ_WIDE.addEventListener("change", () => { if (S.cardId) renderDrawer(); });
 
 /* ------------------------------------------------------------------ the head */
 // The contact buttons act on the first number that can be dialled; Log contact and Add note sit beside them from
 // 721 px (a phone has them in its bar at the bottom: cardFoot).
 // A client marked do-not-contact is not offered Call, Telegram or WhatsApp: not in the head, not beside a second
-// number. The banner on the Overview says why; Log contact and Add note stay. (One place, so it can be taken back.)
+// number, and no number is a link. The banner on the Overview says why; Log contact and Add note stay. (One place, so it can be taken back.)
 const mayReachOut = (c) => !(c && c.do_not_contact);
 function canNoteOn(c) { return editable(c) || (canEdit() && c.record_state !== "merged"); }
 function headPhone(data) {
@@ -155,7 +142,8 @@ function phoneRows(data) {
     ]) : null;
     return el("div", { class: "ph-row", "data-phone": p.digits }, [
       el("div", { class: "ph-line" }, [
-        p.callable ? el("a", { class: "ph-num", href: "tel:" + p.e164, "aria-label": tr("Call {p}", { p: shown }), text: shown }) : el("span", { class: "ph-num", text: shown }),
+        // do not contact: the number is there to read, not to tap
+        p.callable && mayReachOut(data.client) ? el("a", { class: "ph-num", href: "tel:" + p.e164, "aria-label": tr("Call {p}", { p: shown }), text: shown }) : el("span", { class: "ph-num", text: shown }),
         own,
         el("span", { class: "ph-src", text: src.map((s) => tr(PHONE_SRC[s] || s)).join(" · ") }),
       ]),

@@ -24,7 +24,6 @@ Object.assign(RU, {
   "questionnaire": "анкета",
   "Telegram chat": "чат Telegram",
   "Check this number: it looks like several run together.": "Проверьте номер: похоже, несколько номеров слиты в один.",
-  "From Telegram": "Из Telegram",
   "From Telegram: ": "Из Telegram: ",
   "from Telegram": "из Telegram",
   "The phone number, e.g. +998 90 123 45 67": "Номер, например +998 90 123 45 67",
@@ -37,10 +36,8 @@ Object.assign(RU, {
   "Name, reference or phone": "Имя, номер карты или телефон",
   "Search by name, client reference or phone number": "Поиск по имени, номеру клиента или телефону",
   // contact log
-  "Contact log": "Контакты с клиентом",
   "Last contact": "Последний контакт",
   "none logged yet": "пока не отмечен",
-  "No contact logged yet.": "Контактов пока нет.",
   "Log a contact": "Отметить контакт",
   "Log contact": "Отметить контакт",
   "Visit": "Визит",
@@ -79,8 +76,6 @@ Object.assign(RU, {
   "Important dates": "Важные даты",
   "Address": "Адрес",
   "About the client": "О клиенте",
-  "Not recorded yet.": "Пока не записано.",
-  "No dates yet.": "Дат пока нет.",
   "Add a date": "Добавить дату",
   "Ring size": "Размер кольца",
   "Wrist": "Запястье",
@@ -138,8 +133,6 @@ Object.assign(RU, {
   "Choose up to six ring sizes.": "Не больше шести размеров кольца.",
   "Ring sizes run from 12 to 25, in halves.": "Размеры колец — от 12 до 25, с шагом 0,5.",
   "A wrist is 12 to 25 cm.": "Запястье — от 12 до 25 см.",
-  "Coming up": "Скоро",
-  "{what} · {when}": "{what} · {when}",
   "Personal data — {group} updated": "Личные данные — изменено: {group}",
   "sizes": "размеры",
   "preferences": "предпочтения",
@@ -240,15 +233,6 @@ function phoneActions(p) {
   ]);
 }
 // The clean-up table: each source's number in its own column.
-function phoneCells(c) {
-  const col = colibriPhones(c).map(fmtPhone).filter(Boolean);
-  const mkt = fmtPhone(c.phone_marketing);
-  if (!col.length && !mkt) {
-    const tg = fmtPhone(c.phone_telegram);
-    return [el("td", { colspan: "2", class: tg ? null : "muted", text: tg ? tr("From Telegram: ") + tg : tr("No number on file") })];
-  }
-  return [el("td", { class: "ph-cell", text: col.length ? col.join(", ") : "—" }), el("td", { class: "ph-cell", text: mkt || "—" })];
-}
 // Which source a phone form starts on.
 function phonePreset(c, flag) {
   if (flag === "conflict") return "";
@@ -303,15 +287,13 @@ function removeDateAsk(d) {
 function contactLine(x) {
   return tr("{d} · {how} · {by}", { d: fmtDate(x.contacted_on), how: channelLabel(x.channel), by: who(x.by) || "—" });
 }
-function startLogContact() {
-  const today = isoToDmy(todayIso());
-  startEdit({ kind: "logcontact", text: today, textWas: today, on: todayIso(), channel: "", by: "me", note: "" });
-}
+// It opens on the Overview (EDIT_TAB); the tab is not remembered: only one the person picks is.
 function logContactFromFoot() {
-  if (S.cardTab !== "overview") S.cardTab = "overview";     // not remembered: only a tab the person picks is
-  startLogContact();
-  const f = $("#drawer .contact-log .editor");
-  if (f && f.scrollIntoView) f.scrollIntoView({ block: "nearest" });
+  const today = isoToDmy(todayIso());
+  startEdit({ kind: "logcontact", text: today, textWas: today, on: todayIso(), channel: "", by: "me", note: "" }, () => {
+    const f = $("#drawer .contact-log .editor");
+    if (f && f.scrollIntoView) f.scrollIntoView({ block: "nearest" });
+  });
 }
 function contactByOptions() {
   const mine = S.ref && S.ref.my_rep;
@@ -320,7 +302,7 @@ function contactByOptions() {
   return [["me", tr("Me ({name})", { name: me })]].concat(reps.map((r) => [r.label, who(r.label)]));
 }
 function contactLogForm(c, e) {
-  const setDate = (iso) => { e.on = iso; e.text = isoToDmy(iso); renderDrawer(); };
+  const setDate = (iso) => { e.on = iso; e.text = isoToDmy(iso); if (S.formAt === "ct-on") S.formError = null; renderDrawer(); };
   const when = el("input", { type: "text", id: "ct-on", inputmode: "numeric", autocomplete: "off", maxlength: "10",
     placeholder: tr("dd.mm.yyyy"), value: e.text || "",
     oninput: (ev) => { const t = maskDmy(ev.target.value); if (t !== ev.target.value) ev.target.value = t; e.text = t; e.on = dmyToIso(t) || ""; } });
@@ -329,16 +311,16 @@ function contactLogForm(c, e) {
   by.value = e.by || "me";
   const submit = (ev) => {
     ev.preventDefault();
-    if (!e.on) { S.formError = tr("Enter the date as dd.mm.yyyy."); renderDrawer(); return; }
-    if (e.on > todayIso()) { S.formError = tr("A contact cannot be in the future."); renderDrawer(); return; }
-    if (!e.channel) { S.formError = tr("Say how the contact was made."); renderDrawer(); return; }
+    if (!e.on) { formFail(tr("Enter the date as dd.mm.yyyy."), "ct-on"); return; }
+    if (e.on > todayIso()) { formFail(tr("A contact cannot be in the future."), "ct-on"); return; }
+    if (!e.channel) { formFail(tr("Say how the contact was made."), "ct-ch"); return; }
     act("contact_add", { on: e.on, channel: e.channel, by: e.by || "me", note: e.note }, tr("Contact logged."));
   };
   return el("form", { class: "editor ct-form", onsubmit: submit }, [
     el("label", { for: "ct-on", class: "lbl", text: tr("When") }),
     el("div", { class: "when-row" }, [when,
-      el("button", { type: "button", class: "qchip", "aria-pressed": e.on === todayIso() ? "true" : "false", onclick: () => setDate(todayIso()), text: tr("Today") }),
-      el("button", { type: "button", class: "qchip", "aria-pressed": e.on === isoMinusDays(todayIso(), 1) ? "true" : "false",
+      el("button", { type: "button", id: "ct-today", class: "qchip", "aria-pressed": e.on === todayIso() ? "true" : "false", onclick: () => setDate(todayIso()), text: tr("Today") }),
+      el("button", { type: "button", id: "ct-yest", class: "qchip", "aria-pressed": e.on === isoMinusDays(todayIso(), 1) ? "true" : "false",
         onclick: () => setDate(isoMinusDays(todayIso(), 1)), text: tr("Yesterday") })]),
     el("fieldset", { class: "opt-grid" }, [el("legend", { text: tr("How") }),
       ...CONTACT_CHANNELS.map(([v, l]) => radio("ct-ch", v, e.channel === v, tr(l), (x) => { e.channel = x; }))]),
@@ -380,14 +362,25 @@ function daysUntil(d) {
 function soonText(n) {
   return n === 0 ? tr("today") : n === 1 ? tr("tomorrow") : n !== null && n <= 60 ? tr("in {n} days", { n }) : "";
 }
-function startPersonal(group, data) {
+// What a group's form opens with, and what lies under it when newer data comes (app.js, takeFresh).
+LOADED.personal = (e, data) => {
   const p = personalOf(data);
-  if (group === "sizes") startEdit({ kind: "personal", group, rings: (p.ring_sizes || []).map(Number), other: "", wrist: p.wrist_cm != null ? numText(p.wrist_cm) : "",
-    neck: p.necklace_cm != null ? String(p.necklace_cm) : "", note: p.sizes_note || "" });
-  else if (group === "prefs") startEdit({ kind: "personal", group, metals: (p.metals || []).slice(), stones: (p.stones || []).slice(), styles: (p.styles || []).slice(),
-    fav: p.fav_brands || "", dislikes: p.dislikes || "", note: p.prefs_note || "" });
-  else if (group === "address") startEdit({ kind: "personal", group, text: p.address || "" });
-  else startEdit({ kind: "personal", group, text: p.about || "" });
+  if (e.group === "sizes") return { rings: (p.ring_sizes || []).map(Number), wrist: p.wrist_cm != null ? numText(p.wrist_cm) : "",
+    neck: p.necklace_cm != null ? String(Number(p.necklace_cm)) : "", note: p.sizes_note || "" };
+  if (e.group === "prefs") return { metals: (p.metals || []).slice(), stones: (p.stones || []).slice(), styles: (p.styles || []).slice(),
+    fav: p.fav_brands || "", dislikes: p.dislikes || "", note: p.prefs_note || "" };
+  return { text: (e.group === "address" ? p.address : p.about) || "" };
+};
+UNDER.personal = (e, k, v) => {
+  const list = (of) => pickLabels(of, v).join(", ");
+  if (k === "rings") return ["Ring size", v.map(numText).join(" · ")];
+  if (k === "metals") return ["Metal", list(METALS)];
+  if (k === "stones") return ["Stones", list(STONES)];
+  if (k === "styles") return ["Style", list(STYLES)];
+  return [{ wrist: "Wrist, cm", neck: "Necklace length", note: "Note", fav: "Favourite brands and collections", dislikes: "Dislikes", text: e.group === "address" ? "Address" : "About the client" }[k], v];
+};
+function startPersonal(group, data) {
+  startEdit({ kind: "personal", group, ...(group === "sizes" ? { other: "" } : {}) });
 }
 function personalFormFor(c) {
   const e = S.edit;
@@ -399,25 +392,30 @@ function personalFormFor(c) {
 const checkOpt = (name, v, on, label, toggle) => el("label", { class: "opt check" }, [
   el("input", { type: "checkbox", name, value: v, checked: on ? true : null, onchange: (ev) => toggle(v, ev.target.checked) }), el("span", { text: label })]);
 const toggleIn = (arr, v, on) => { const i = arr.indexOf(v); if (on && i < 0) arr.push(v); if (!on && i >= 0) arr.splice(i, 1); };
+// What is wrong with the ring sizes: at the typed ones, or at the row of sizes when none is typed.
+function ringsAt(e) { return blank(e.other) ? "ps-rings" : "ps-other"; }
 function sizesForm(e) {
   const chips = RING_CHIPS.concat(e.rings.filter((r) => !RING_CHIPS.includes(r))).sort((a, b) => a - b);
   const neckOpts = NECKLACES.concat(e.neck && !NECKLACES.includes(Number(e.neck)) ? [Number(e.neck)] : []).sort((a, b) => a - b);
   const neck = el("select", { id: "ps-neck", onchange: (ev) => { e.neck = ev.target.value; } },
     [el("option", { value: "", text: "—" })].concat(neckOpts.map((n) => el("option", { value: String(n), text: tr("{n} cm", { n }) }))));
   neck.value = e.neck || "";
+  // Typed sizes, with a point or a comma for the half: "12,5 23" or "12.5, 23".
+  const read = () => {
+    const typed = String(e.other || "").match(/\d+(?:[.,]\d)?/g) || [];
+    return { rings: [...new Set(e.rings.concat(typed.map((x) => Number(x.replace(",", ".")))))].sort((a, b) => a - b),
+      wrist: blank(e.wrist) ? null : Number(String(e.wrist).replace(",", ".")) };
+  };
   const submit = (ev) => {
     ev.preventDefault();
-    // Typed sizes, with a point or a comma for the half: "12,5 23" or "12.5, 23".
-    const typed = String(e.other || "").match(/\d+(?:[.,]\d)?/g) || [];
-    const rings = [...new Set(e.rings.concat(typed.map((x) => Number(x.replace(",", ".")))))].sort((a, b) => a - b);
-    if (rings.some((r) => !Number.isFinite(r) || r < 12 || r > 25 || r * 2 !== Math.round(r * 2))) { S.formError = tr("Ring sizes run from 12 to 25, in halves."); renderDrawer(); return; }
-    if (rings.length > 6) { S.formError = tr("Choose up to six ring sizes."); renderDrawer(); return; }
-    const wrist = blank(e.wrist) ? null : Number(String(e.wrist).replace(",", "."));
-    if (wrist !== null && (!Number.isFinite(wrist) || wrist < 12 || wrist > 25)) { S.formError = tr("A wrist is 12 to 25 cm."); renderDrawer(); return; }
+    const { rings, wrist } = read();
+    if (rings.some((r) => !Number.isFinite(r) || r < 12 || r > 25 || r * 2 !== Math.round(r * 2))) { formFail(tr("Ring sizes run from 12 to 25, in halves."), ringsAt(e)); return; }
+    if (rings.length > 6) { formFail(tr("Choose up to six ring sizes."), ringsAt(e), () => read().rings.length > 6); return; }
+    if (wrist !== null && (!Number.isFinite(wrist) || wrist < 12 || wrist > 25)) { formFail(tr("A wrist is 12 to 25 cm."), "ps-wrist"); return; }
     act("personal_set", { group: "sizes", values: { ring_sizes: rings, wrist_cm: wrist, necklace_cm: blank(e.neck) ? null : Number(e.neck), note: e.note } }, tr("Saved."));
   };
   return el("form", { class: "editor p-form", "data-form": "sizes", onsubmit: submit }, [
-    el("fieldset", {}, [el("legend", { text: tr("Ring size — tap every size that fits") }),
+    el("fieldset", { id: "ps-rings" }, [el("legend", { text: tr("Ring size — tap every size that fits") }),
       el("div", { class: "ring-chips" }, chips.map((r) => el("button", { type: "button", class: "qchip ring", "aria-pressed": e.rings.includes(r) ? "true" : "false",
         onclick: (ev) => { toggleIn(e.rings, r, !e.rings.includes(r)); ev.currentTarget.setAttribute("aria-pressed", e.rings.includes(r) ? "true" : "false"); },
         text: numText(r) })))]),
@@ -483,11 +481,11 @@ function dateForm(e) {
   const ph = { partner_birthday: "E.g. husband Rustam", child_birthday: "E.g. son Daniyar", other: "E.g. first purchase together" };
   const submit = (ev) => {
     ev.preventDefault();
-    if (!e.dkind) { S.formError = tr("Choose what the date is."); renderDrawer(); return; }
-    if (e.dkind === "other" && blank(e.label)) { S.formError = tr("Name the date."); renderDrawer(); return; }
+    if (!e.dkind) { formFail(tr("Choose what the date is."), "pd-kind"); return; }
+    if (e.dkind === "other" && blank(e.label)) { formFail(tr("Name the date."), "pd-label", () => e.dkind === "other"); return; }
     const d = parseDm(e.text);
-    if (!d) { S.formError = tr("Enter the date as dd.mm or dd.mm.yyyy."); renderDrawer(); return; }
-    if (d.bad) { S.formError = tr("That is not a real date."); renderDrawer(); return; }
+    if (!d) { formFail(tr("Enter the date as dd.mm or dd.mm.yyyy."), "pd-date"); return; }
+    if (d.bad) { formFail(tr("That is not a real date."), "pd-date"); return; }
     act("date_add", { kind: e.dkind, label: e.label, month: d.month, day: d.day, year: d.year }, tr("Date added."));
   };
   return el("form", { class: "editor p-form", "data-form": "date", onsubmit: submit }, [
@@ -506,6 +504,13 @@ function dateForm(e) {
 /* -------------------------------------------------------- phone panels, tabs */
 Object.assign(EDIT_TAB, { logcontact: "overview", personal: "overview", impdate: "overview" });
 SHEET_KINDS.push(...PERSONAL_KINDS);
+// Which field a refusal of the service's is about (app.js, refusedAt).
+Object.assign(REFUSED_AT, {
+  logcontact: [[/when the contact|in the future|too far back/, "ct-on"], [/how the contact/, "ct-ch"], [/who made|sales rep/, "ct-by"], [/\bnote\b/, "ct-note"]],
+  impdate: [[/what the date is/, "pd-kind"], [/^Name the date|^Keep the name/, "pd-label"], [/real date|year is out/, "pd-date"]],
+  personal: [[/ring sizes/i, ringsAt], [/wrist/, "ps-wrist"], [/necklace/, "ps-neck"], [/address|2,000/, "pt-text"], [/metal/, "pp-metal"], [/stone/, "pp-stone"], [/style/, "pp-style"],
+    [/\bnote\b/, (e) => (e.group === "sizes" ? "ps-note" : "pp-note")]],
+});
 function personalSheetTitle() {
   const e = S.edit;
   if (e.kind === "logcontact") return tr("Log a contact");
