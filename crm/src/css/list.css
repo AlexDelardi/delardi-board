@@ -4,7 +4,6 @@
    page are in forms.css.
    ========================================================================= */
 #app > main > .scoreboard { margin-bottom: 8px; }
-.lic { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
 /* ---- one row: the search, Filters, the two actions; under it what is switched on */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 -24px; padding: 8px 24px; background: var(--white); }
@@ -12,8 +11,8 @@
 .toolbar .field > span:not(.sr-only) { color: var(--slate); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
 .toolbar .search { position: relative; flex: 1 1 200px; }
 .toolbar .search input { width: 100%; padding-left: 40px; text-overflow: ellipsis; }
-.toolbar .search > .lic { position: absolute; top: 12px; left: 12px; color: var(--slate); pointer-events: none; }
-.toolbar .search:has(.recent-drop) > .lic { z-index: 61; }
+.toolbar .search > .icon { position: absolute; top: 12px; left: 12px; color: var(--slate); pointer-events: none; }
+.toolbar .search:has(.recent-drop) > .icon { z-index: 61; }
 .toolbar .add-field { display: flex; gap: 8px; }
 
 /* a filter in force: a press on its × takes it off */
@@ -60,6 +59,8 @@
 
 /* the shortcuts; how many are shown */
 .quick { padding: 0 0 2px; }
+.quick .fold > summary { padding: 0 12px; border: 1px solid var(--sky); font-size: 14px; }
+.quick .fold[open] > summary { margin-bottom: 8px; }
 .qchips { display: flex; flex-wrap: wrap; gap: 8px; }
 .listbar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 4px 0 6px; color: var(--slate); font-size: 13px; line-height: 1.45; }
 .listbar b { color: var(--navy-deep); }
@@ -129,7 +130,7 @@ table.clients .fo { display: none; }
 }
 
 /* an iPad held upright: the search keeps its hint whole */
-@media (min-width: 721px) and (max-width: 899px) { .toolbar > .btn, .toolbar .add-field .btn { padding: 0 10px; } .filters-toggle .lic { display: none; } }
+@media (min-width: 721px) and (max-width: 899px) { .toolbar > .btn, .toolbar .add-field .btn { padding: 0 10px; } .filters-toggle .icon { display: none; } }
 
 /* To 720 px a block a client: the name and the sum on one line, a longer name on lines of its own with the sum under it, then
    everything else in words */
@@ -145,6 +146,7 @@ table.clients .fo { display: none; }
   .fl-body .field:has(> [data-key="owner"]) { grid-column: span 2; }
   .fl-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
   .fl-show { display: inline-flex; flex: 1; }
+  .quick .fold > summary { width: 100%; justify-content: space-between; text-decoration: none; }
   .recent-drop { width: 100%; }
   table.clients thead { display: none; }
   table.clients, table.clients tbody { display: block; }

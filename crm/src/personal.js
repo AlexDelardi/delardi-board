@@ -221,12 +221,13 @@ function cardPhones(data) {
 }
 const PHONE_SRC = { confirmed: "confirmed", colibri: "Colibri", marketing: "questionnaire", typed: "typed in by the team", telegram: "Telegram", chat: "Telegram chat" };
 // Call, Telegram and WhatsApp for a number that can be dialled: the head and a phone's bar (mayReachOut, overview.js).
-function contactLinks(p) {
-  const shown = phoneShown(p), out = { target: "_blank", rel: "noopener" };
+// signs: a sign before each word. The bar at a phone's foot goes without: with them its three words do not fit 360 px in Russian.
+function contactLinks(p, signs = true) {
+  const sign = (name) => (signs ? icon(name) : null), shown = phoneShown(p), out = { target: "_blank", rel: "noopener" };
   return [
-    el("a", { class: "btn", href: "tel:" + p.e164, "aria-label": tr("Call {p}", { p: shown }), text: tr("Call") }),
-    el("a", { class: "btn", href: "https://t.me/" + p.e164, ...out, "aria-label": tr("Write to {p} in Telegram", { p: shown }), text: "Telegram" }),
-    el("a", { class: "btn", href: "https://wa.me/" + p.digits, ...out, "aria-label": tr("Write to {p} in WhatsApp", { p: shown }), text: "WhatsApp" }),
+    el("a", { class: "btn", href: "tel:" + p.e164, "aria-label": tr("Call {p}", { p: shown }) }, [sign("call"), tr("Call")]),
+    el("a", { class: "btn", href: "https://t.me/" + p.e164, ...out, "aria-label": tr("Write to {p} in Telegram", { p: shown }) }, [sign("telegram"), "Telegram"]),
+    el("a", { class: "btn", href: "https://wa.me/" + p.digits, ...out, "aria-label": tr("Write to {p} in WhatsApp", { p: shown }) }, [sign("whatsapp"), "WhatsApp"]),
   ];
 }
 // Which source a phone form starts on.

@@ -3,6 +3,7 @@
 //   whole 3: a client that opens closes what lay over the list                            whole 4: a line that stays covers no button
 //   whole 5: the menu, a phone turned, a checklist that failed, words
 //   whole 6: Add a client on the kit's controller, and its answer that comes late
+//   whole 7: the look: the air in a client's head, the signs on the buttons, notes and contacts, a phone's list
 // Run by qa/test.js: node qa/test.js whole
 "use strict";
 const { mock, check, setup, settled, drawerIdle, CF, yes, no } = require("./lib");
@@ -312,6 +313,55 @@ module.exports = async (run, browser) => {
         if (what === "another form open") check(P + "what is being typed now is left alone", at.typed === "Zz-Другая" && !at.busy, JSON.stringify(at));
       }
       check(P + "no console errors", !s.errors.filter((x) => !/400/.test(x)).length, s.errors.join(" | "));
+      await s.close();
+    }
+  });
+
+  await run("whole 7: the look", async () => {
+    for (const [w, h] of [[360, 740], [390, 844], [768, 1024], [834, 1194], [1280, 800]]) for (const l of ["en", "ru"]) {
+      const s = await full(browser, w, h, { touch: w < 1000, locale: l === "ru" ? "ru-RU" : "en-GB" }), { page } = s, P = `look, ${w}, ${l}: `;
+      await page.evaluate(() => { openCard("DLD-0001"); }); await drawerIdle(page);
+      // the head: 16 to 20 px between the name, the figures, the buttons and the tabs
+      const gaps = await page.evaluate(() => { const r = [".head-id", ".head-figs", ".head-acts", ".card-tabs"].map((x) => document.querySelector("#drawer " + x)).filter(Boolean).map((n) => n.getBoundingClientRect()); return r.slice(1).map((x, i) => Math.round(x.top - r[i].bottom)); });
+      check(P + "16 to 20 px between the name, the figures, the buttons and the tabs", gaps.length >= 2 && gaps.every((g) => g >= 16 && g <= 20), gaps.join());
+      const acts = await page.$$eval("#drawer .head-acts .ph-acts a", (as) => as.map((a) => ({ t: a.textContent, svg: a.querySelectorAll("svg[aria-hidden=true]").length, h: a.getBoundingClientRect().height, name: a.getAttribute("aria-label") })));
+      check(P + "each way to reach the client has its sign and its word", acts.length === (w < 721 ? 1 : 3) && acts.every((a) => a.svg === 1 && a.t && a.h >= 44 && /\d/.test(a.name)), JSON.stringify(acts));
+      if (w < 721) {
+        const foot = await page.$eval("#drawer .drawer-foot", (f) => { const k = [...f.children], r = k.map((x) => x.getBoundingClientRect()); const room = k.map((x) => { const g = document.createRange(); g.selectNodeContents(x); const q = g.getBoundingClientRect(), b = x.getBoundingClientRect(); return Math.min(q.left - b.left, b.right - q.right); }); return { rows: new Set(r.map((x) => Math.round(x.top))).size, room: Math.min(...room), high: Math.max(...r.map((x) => x.height)), signs: f.querySelectorAll("svg").length }; });
+        check(P + "the bar at the foot: one row, each word on one line with room at its sides (so without signs)", foot.rows === 1 && foot.room >= 4 && foot.high <= 48 && !foot.signs, JSON.stringify(foot));
+      } else check(P + "the buttons of the head keep one row", await page.evaluate(() => new Set([...document.querySelectorAll("#drawer .head-acts .btn")].map((n) => Math.round(n.getBoundingClientRect().top))).size) === 1);
+      const tk = await page.$$eval("#drawer .ov-lines .ticket-link", (as) => as.map((a) => { const r = a.getBoundingClientRect(); return { t: a.textContent, svg: !!a.querySelector("svg"), w: Math.round(r.width), h: Math.round(r.height), name: a.getAttribute("aria-label"), title: a.title }; }));
+      check(P + "the ticket of a latest line: a sign of 44 px with a spoken name", tk.length > 0 && tk.every((a) => !a.t && a.svg && a.w === 44 && a.h === 44 && /(ticket|чек)/i.test(a.name) && a.title === a.name), JSON.stringify(tk));
+      const text = await page.evaluate(() => { const of = (k) => { const n = document.querySelector(`#drawer .timeline li.${k} .cnote`), c = n && getComputedStyle(n); return c && [c.fontSize, c.color, c.lineHeight].join(); }; return [of("note"), of("contact")]; });
+      check(P + "a note and a contact are written in one size and colour", !!text[0] && text[0] === text[1] && text[0].startsWith("15px"), text.join(" | "));
+      check(P + "no console errors", !s.errors.length, s.errors.join(" | "));
+      await s.close();
+    }
+    // a phone's list: the shortcuts are one line until asked for, the buttons take two rows at most, a long name its own line
+    for (const [w, h, first, pass] of [[360, 740, 660, "rep"], [390, 844, 660, null]]) for (const l of ["en", "ru"]) {
+      const s = await full(browser, w, h, { touch: true, ...(pass ? { pass } : {}), locale: l === "ru" ? "ru-RU" : "en-GB" }, (b, r) => {
+        if (b.action !== "clients" || r[0] !== 200) return r;
+        return [200, { ...r[1], rows: r[1].rows.map((x, i) => (i ? x : { ...x, display_name: "Zz-Константинопольская-Мухаммаджонова Александра", lifetime_spend_uzs: 12846500000 })) }];
+      }), { page } = s, P = `phone's list, ${w}, ${l}: `, name = l === "ru" ? "Быстрые списки" : "Quick lists", all = pass ? 8 : 7;
+      const at = () => page.evaluate(() => { const d = document.querySelector(".quick details"), sum = d && d.querySelector("summary"); return { open: !!d && d.open, title: sum && sum.textContent, h: sum && sum.getBoundingClientRect().height, chips: [...document.querySelectorAll(".quick .qchip")].filter((n) => n.checkVisibility()).length, first: Math.round(document.querySelector("table.clients tbody tr").getBoundingClientRect().top + scrollY),
+        rows: new Set([...document.querySelectorAll(".filters-toggle, .export-btn, .add-client")].filter((n) => n.checkVisibility()).map((n) => Math.round(n.getBoundingClientRect().top))).size }; });
+      let a = await at();
+      check(P + "Quick lists is one closed line of 44 px", !a.open && a.title === name + (pass ? ": " + (l === "ru" ? "Мои клиенты" : "My clients") : "") && a.h >= 44 && a.chips === 0, JSON.stringify(a));
+      check(P + "Filters, Download and Add take two rows at most, the first client starts higher", a.rows <= 2 && a.first <= first, JSON.stringify(a));
+      await page.tap(".quick summary"); await page.waitForTimeout(60); a = await at();
+      check(P + "a press opens them all", a.open && a.chips === all, JSON.stringify(a));
+      const word = await page.$eval(".quick .qchip:nth-child(3)", (n) => n.textContent);
+      await page.tap(".quick .qchip:nth-child(3)"); await settled(page); a = await at();
+      check(P + "the chosen one is named in the title", a.title === name + ": " + word && a.open, JSON.stringify(a));
+      await page.tap(".quick summary"); await page.waitForTimeout(60); a = await at();
+      check(P + "and closed it still says which", !a.open && a.title === name + ": " + word, JSON.stringify(a));
+      await page.evaluate(() => setFilter({ quick: "", dnc_out: true })); await settled(page); a = await at();
+      check(P + "a list drawn again leaves it closed", !a.open && a.title.startsWith(name + ": "), JSON.stringify(a));
+      await page.evaluate(() => setFilter({ dnc_out: false })); await settled(page);
+      const nm = await page.evaluate(() => { const tr = document.querySelector("table.clients tbody tr"), n = tr.querySelector(".nm"), g = document.createRange(); g.selectNodeContents(n); const lines = [...new Set([...g.getClientRects()].map((r) => Math.round(r.top)))].length, sum = tr.querySelector(".col-spend").getBoundingClientRect(), r = n.getBoundingClientRect(); return { lines, wide: Math.round(r.width), row: tr.clientWidth, under: sum.top >= r.bottom - 1 }; });
+      check(P + "a long name has the row's width, the sum under it", nm.lines <= 2 && nm.wide > nm.row * .7 && nm.under, JSON.stringify(nm));
+      await size(page, 768, 1024); a = await at();
+      check(P + "from 721 px they stand in the open, with no title to press", a.chips === all && await page.evaluate(() => !document.querySelector(".quick summary")), JSON.stringify(a));
       await s.close();
     }
   });

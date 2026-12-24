@@ -42,6 +42,23 @@ function fmtDateTime(iso) {
     d.toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit" });
 }
 
+/* ------------------------------------------------------------- the signs */
+// Drawn on 20 x 20 in the colour of the words beside them: a line, or a filled shape (fill).
+const ICONS = {
+  search: ["M8.5 3a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M12.5 12.5L17 17"],
+  filters: ["M3 5h14M3 10h14M3 15h14M7 3v4M13 8v4M9 13v4"],
+  call: ["M5 2.5h3l1.2 4-2 1.3a9 9 0 0 0 5 5l1.3-2 4 1.2v3c0 .8-.7 1.5-1.5 1.5C9 16.5 3.5 11 3.5 4c0-.8.7-1.5 1.5-1.5z"],
+  telegram: ["M2.5 9.5 17.5 3l-2.5 14-5-4-2.5 3v-4.5L15 5.5"],
+  whatsapp: ["M3.5 16.5 4.6 13A7 7 0 1 1 7 15.4z", { fill: "M7.5 7.5c0 2.5 2.5 5 5 5l.8-1.4-1.6-.8-.8.8c-1-.4-1.6-1-2-2l.8-.8-.8-1.6z" }],
+  ticket: ["M5 2.5h10v15l-2-1.3-1.7 1.3-1.3-1.3-1.3 1.3L7 16.2l-2 1.3z", "M7.5 7h5M7.5 10h5"],
+};
+function icon(name) {
+  const make = (tag) => document.createElementNS("http://www.w3.org/2000/svg", tag), svg = make("svg");
+  svg.setAttribute("viewBox", "0 0 20 20"); svg.setAttribute("class", "icon"); svg.setAttribute("aria-hidden", "true");
+  for (const d of ICONS[name]) { const p = make("path"); p.setAttribute("d", d.fill || d); if (d.fill) p.setAttribute("class", "full"); svg.append(p); }
+  return svg;
+}
+
 /* ------------------------------------------------------------ the pieces */
 // A frame with its title and, at the right, a word or a button. id: its own; cls: more classes.
 function frame(title, aside, kids, cls, id) {

@@ -65,6 +65,7 @@ module.exports = async (run, browser) => {
     const s = await full(browser, 390, 844, { pass: "rep", touch: true }), { page } = s;
     for (const l of ["en", "ru"]) for (const [w, h] of [[360, 740], [390, 844], [599, 900], [768, 1024], [1280, 800]]) {
       await size(page, w, h); await lang(page, l);
+      const shutIt = await page.$(".quick details:not([open]) summary"); if (shutIt) await shutIt.click();      // on a phone they stand in a closed block since 24 Dec 2026 (whole 7)
       const got = await page.evaluate(() => { const box = document.querySelector(".quick .qchips"); return { n: box.children.length, in: [...box.children].every((c) => { const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.height >= 44 && r.width >= 44; }), still: box.scrollWidth <= box.clientWidth, page: document.documentElement.scrollWidth <= innerWidth }; });
       check(`shortcuts, ${l}, ${w}: all eight are on the page, 44 px high, and nothing scrolls sideways`, got.n === 8 && got.in && got.still && got.page, JSON.stringify(got));
     }

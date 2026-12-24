@@ -32,6 +32,9 @@ main { padding: 24px 24px 64px; }
 .icon-btn { min-width: var(--tap); padding: 0 8px; text-decoration: none; }
 /* a button that reads as a link */
 .linkish { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); padding: 0 4px; margin: 0; background: none; border: 0; font: inherit; color: var(--navy); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* a sign beside a word, or alone in a button (icon, parts.js) */
+.icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.icon .full { fill: currentColor; stroke: none; }
 /* one of a few, side by side (Insights, Purchases); a choice that stands on or off (.qchip) */
 .seg-ctl { display: inline-flex; max-width: 100%; border: 1px solid var(--navy); background: var(--white); }
 .seg-ctl button { min-height: var(--tap); min-width: var(--tap); padding: 6px 12px; background: transparent; border: 0; font: 15px/1.2 var(--sans); color: var(--navy); cursor: pointer; }

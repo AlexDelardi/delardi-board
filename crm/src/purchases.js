@@ -40,12 +40,13 @@ function catalogueLink(l) {
 // get none. The brand on a line is the Catalogue's where the line is matched (crm-api reads crm_lines); the label
 // Colibri stored stays as the brand's tooltip when it differs.
 Object.assign(RU, { "Ticket": "Чек", "Open ticket {n} in the Cash Registry": "Открыть чек {n} в кассе", "Open the ticket in the Cash Registry": "Открыть чек в кассе" });
-function ticketLink(l) {
+// short: the sign alone (Latest, on the Overview); its name is spoken and stands in the tooltip.
+function ticketLink(l, short) {
   if (blank(l.ticket_id) || typeof kitHubAllowed !== "function" || !kitHubAllowed("registry")) return null;
   const href = kitToolHref("registry", "#/ticket/" + encodeURIComponent(l.ticket_id));
   if (!href) return null;
   const label = blank(l.ticket_no) ? tr("Open the ticket in the Cash Registry") : tr("Open ticket {n} in the Cash Registry", { n: l.ticket_no });
-  return xtLink(el("a", { class: "ticket-link", href, title: label, "aria-label": label, text: tr("Ticket") }));
+  return xtLink(el("a", { class: "ticket-link", href, title: label, "aria-label": label }, [icon("ticket"), short === true ? null : tr("Ticket")]));
 }
 
 /* ------------------------------------------------------------------ the tab */

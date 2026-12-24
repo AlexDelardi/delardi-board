@@ -153,15 +153,6 @@ function selectField(label, key, options) {
 }
 const FILTER_KEYS = ["status", "owner", "type", "abc_class", "lifecycle_status"];
 let searchTimer = null;
-// The two signs of the row: a lens in the search field, sliders on the button.
-const LENS = "M8.5 3a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M12.5 12.5L17 17", SLIDERS = "M3 5h14M3 10h14M3 15h14M7 3v4M13 8v4M9 13v4";
-function lineIcon(d) {
-  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
-  svg.setAttribute("viewBox", "0 0 20 20"); svg.setAttribute("class", "lic"); svg.setAttribute("aria-hidden", "true");
-  path.setAttribute("d", d);
-  svg.append(path);
-  return svg;
-}
 function renderToolbar() {
   if (S.filterPanel) redrawFilters();
   const q = el("input", { type: "search", placeholder: tr("Name, reference or phone"), value: S.f.q,
@@ -174,9 +165,9 @@ function renderToolbar() {
   // The panel under the button (from the bottom of a phone) has what no heading of the table offers: a column that is folded
   // away has its checklist there (segmentField, css/list.css).
   return el("div", { class: "toolbar", id: "toolbar" }, [
-    el("label", { class: "field search" }, [lineIcon(LENS), el("span", { class: "sr-only", text: tr("Search") }), q]),
+    el("label", { class: "field search" }, [icon("search"), el("span", { class: "sr-only", text: tr("Search") }), q]),
     el("button", { class: "btn filters-toggle", type: "button", "aria-haspopup": "dialog", "aria-expanded": "false", "aria-controls": "filters",
-      onclick: () => toggleFilters() }, [lineIcon(SLIDERS), el("span", { class: "ft-l", text: filtersLabel() })]),
+      onclick: () => toggleFilters() }, [icon("filters"), el("span", { class: "ft-l", text: filtersLabel() })]),
     canAdd() || canExport() ? el("div", { class: "add-field" }, [exportButton(), addClientButton()]) : null,
     el("div", { class: "fpills", id: "fpills", role: "group", "aria-label": tr("Filters in force") }),
     el("div", { class: "filters-wrap" }, [el("div", { class: "filters-scrim" }),

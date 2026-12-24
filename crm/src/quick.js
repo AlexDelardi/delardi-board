@@ -3,7 +3,7 @@
    and the clients opened lately on this device.
    ========================================================================= */
 Object.assign(RU, {
-  "Shortcuts": "Быстрый выбор",
+  "Quick lists": "Быстрые списки",
   "Birthdays this week": "Дни рождения на неделе",
   "Cannot lose": "Нельзя потерять",
   "Shared list": "Общий список",
@@ -34,14 +34,24 @@ function quickParams(f, p) {
 function renderQuick() {
   const host = $("#quick-host");
   if (!host) return;
+  const held = host.contains(document.activeElement) && document.activeElement.textContent;
   host.innerHTML = "";
   if (S.locked) return;
   const qchip = (label, pressed, onclick) => el("button", { type: "button", class: "qchip", "aria-pressed": pressed ? "true" : "false", onclick, text: label });
-  host.append(el("div", { class: "qchips", role: "group", "aria-label": tr("Shortcuts") }, [
-    ...(S.ref && S.ref.my_rep ? [["mine", "My clients"]] : []).concat(QUICK)
-      .map(([k, label]) => qchip(tr(label), S.f.quick === k, () => setFilter({ quick: S.f.quick === k ? "" : k }))),
-    qchip(tr("Do-not-contact left out"), S.f.dnc_out, () => setFilter({ dnc_out: !S.f.dnc_out })),
-  ]));
+  const lists = (S.ref && S.ref.my_rep ? [["mine", "My clients"]] : []).concat(QUICK), no = tr("Do-not-contact left out");
+  const chips = el("div", { class: "qchips", role: "group", "aria-label": tr("Quick lists") }, [
+    ...lists.map(([k, label]) => qchip(tr(label), S.f.quick === k, () => setFilter({ quick: S.f.quick === k ? "" : k }))),
+    qchip(no, S.f.dnc_out, () => setFilter({ dnc_out: !S.f.dnc_out })),
+  ]);
+  if (isPhone()) {
+    // One line until it is asked for, so that the first client is in sight; it says which list is on.
+    const on = lists.filter(([k]) => S.f.quick === k).map(([, label]) => tr(label)).concat(S.f.dnc_out ? no : []);
+    const box = folded(tr("Quick lists") + (on.length ? ": " + on.join(", ") : ""), chips, S.quickOpen);
+    box.addEventListener("toggle", () => { S.quickOpen = box.open; });
+    host.append(box);
+  } else host.append(chips);
+  const again = held && [...host.querySelectorAll(".qchip, summary")].find((n) => n.textContent === held);
+  if (again) again.focus({ preventScroll: true });
   renderRecentDrop();
 }
 

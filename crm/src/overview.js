@@ -250,7 +250,7 @@ function ovPurchases(data) {
       el("span", { class: "amt", text: fmtSum(v.net, false) }),
       el("span", { class: "bar", "aria-hidden": "true" }, [el("i", { style: "width:" + Math.max(4, Math.round(size([b, v]) / max * 100)) + "%" })]),
     ])).concat(brands.length > OV_BRANDS ? [el("li", { class: "more muted", text: tr("{n} more brands", { n: brands.length - OV_BRANDS }) })] : [])) : null;
-  const shown = lines.slice(0, OV_LINES), tickets = shown.map(ticketLink);
+  const shown = lines.slice(0, OV_LINES), tickets = shown.map((l) => ticketLink(l, true));
   const latest = el("ul", { class: "ov-lines" + (tickets.some(Boolean) ? " with-tickets" : "") }, shown.map((l, i) => el("li", { class: tickets[i] ? "tk" : null }, [
     pieceThumb(l),
     el("div", { class: "item", text: pieceName(l) }),

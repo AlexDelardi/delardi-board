@@ -204,7 +204,7 @@ function eyebrowText(c) {
 // headActions), and there is no bar.
 function cardFoot(data) {
   if (S.edit || !isPhone()) return null;            // one action at a time: an open form hides the foot
-  const c = data.client, p = headPhone(data), kids = (p && mayReachOut(c) ? contactLinks(p).slice(0, 2) : []).concat(contactBtn(c) || []);
+  const c = data.client, p = headPhone(data), kids = (p && mayReachOut(c) ? contactLinks(p, false).slice(0, 2) : []).concat(contactBtn(c) || []);
   return kids.length ? el("div", { class: "drawer-foot" }, kids) : null;
 }
 
