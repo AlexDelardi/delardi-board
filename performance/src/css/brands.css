@@ -1,7 +1,18 @@
-#br-table th, #br-table td, #arr-table th, #arr-table td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
-#br-table thead th, #arr-table thead th { white-space: normal; vertical-align: bottom; }
-#br-table td, #arr-table td { white-space: nowrap; }
-@media (max-width: 900px) {
-  #br-table th:nth-child(7), #br-table td:nth-child(7), #br-table th:nth-child(8), #br-table td:nth-child(8), #br-table th:nth-child(10), #br-table td:nth-child(10) { display: none; }
-  #br-table th, #br-table td, #arr-table th, #arr-table td { padding-left: 4px; padding-right: 4px; font-size: 12px; }
-}
+/* the Brands screen: ten columns fit an iPad on its side with tight cells; narrower, a block a brand (brands.js, fold) */
+.tbl.br-table { font-size: 14px; }
+.tbl.br-table :is(th, td), .tbl.br-table tbody th[scope="row"] { padding-left: 8px; padding-right: 8px; }
+.tbl.br-table thead th { white-space: normal; letter-spacing: .04em; }
+.tbl:is(.br-table, .arr-table) thead th:first-child { min-width: 7.5em; }   /* a name in two lines, not in four */
+.tbl.br-table td { white-space: nowrap; }
+.tbl.br-table tr.off :is(th, td) { color: var(--slate); }
+@container kit-frame (max-width: 1010px) { .tbl.br-table { font-size: 13px; } .tbl.br-table :is(th, td), .tbl.br-table tbody th[scope="row"] { padding-left: 6px; padding-right: 6px; } .tbl.br-table thead th { letter-spacing: .01em; } }
+/* arrivals: a heading with its source over the frames; by brand has six columns, beside it two */
+.arr-head { margin: 32px 0 16px; }
+.arr-head .h2 { margin: 0; }
+.arr-head .note { max-width: 90ch; margin: 4px 0 0; }
+@media (min-width: 1024px) { .pair.arr-pair { grid-template-columns: minmax(0, 5fr) minmax(0, 2fr); } }
+.tbl:is(.arr-table, .arr-values) { font-size: 14px; }
+.tbl:is(.arr-table, .arr-values) :is(th, td), .tbl:is(.arr-table, .arr-values) tbody th[scope="row"] { padding-left: 8px; padding-right: 8px; }
+.tbl:is(.arr-table, .arr-values) thead th { white-space: normal; letter-spacing: .04em; }
+.tbl:is(.arr-table, .arr-values) td { white-space: nowrap; }
+@container kit-frame (max-width: 480px) { .tbl.arr-values { font-size: 13px; } .tbl.arr-values :is(th, td), .tbl.arr-values tbody th[scope="row"] { padding-left: 5px; padding-right: 5px; } .tbl.arr-values thead th { letter-spacing: 0; } }

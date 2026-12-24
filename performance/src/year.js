@@ -13,7 +13,7 @@ Object.assign(RU, {
   "Against plan, planned months": "К плану, месяцы с планом", "plan to date {v}": "план на сегодня: {v}", "sales of those months {v}": "продажи этих месяцев: {v}", "plan of the year {v}": "план на год: {v}",
   "{m} counts with its whole plan": "{m}: план учтён за весь месяц", "{m} has no plan": "Нет плана: {m}", "{m} have no plan": "Нет плана: {m}",
   "{no}, so the plan line ends with {m}.": "{no}. Последний месяц на линии плана: {m}.", "{no}, so there is no plan line.": "{no}. Поэтому линии плана нет.",
-  "No plan typed in for this year.": "На этот год план не введён.", "No sales in the same months last year.": "В те же месяцы прошлого года продаж не было.", "No sales last year.": "В прошлом году продаж не было.",
+  "No plan typed in for this year.": "На этот год план не введён.", "No sales in the same months last year.": "В те же месяцы прошлого года продаж не было.", "No sales on file for last year.": "За прошлый год продаж в базе нет.",
   "No sales yet this year.": "В этом году продаж пока нет.",
   "Net sales by month, this year and last": "Чистые продажи по месяцам, этот год и прошлый", "Cumulative net sales": "Чистые продажи накопительно",
   "Tickets by month": "Чеки по месяцам", "Average ticket by month": "Средний чек по месяцам",
@@ -36,15 +36,15 @@ function valuesUnder(chart, id, table) { chart.append(folded(id + "-values", tr(
 // Is there a record of this month? From the first ticket on file on, and before it only when the service sends a figure.
 const onFile = (m, net, tickets) => m >= S.span.first || !!num(net) || !!num(tickets);
 /* The year as the screen shows it. months: each with key, begun, inside (it counts in the period), and its figures, null
-   where there is none; now and last: the sums of the period and of the same months last year. */
+   where there is none; lyNet and planTo: last year's sales and the plan over the same months; noPlan: those without a plan. */
 function yearFigures(d) {
   const over = yearState(S.year) === "over", none = !over && !num(d.cur.tickets) && !num(d.cur.net);
   const months = d.months.map((m) => {
-    const key = String(m.month).slice(0, 7), state = monthState(key), has = state !== "ahead" && onFile(key, m.net, m.tickets), had = onFile(addMonths(key, -12), m.ly_net, m.ly_tickets), begun = state !== "ahead", v = (x) => (has ? num(x) : null);
+    const key = String(m.month).slice(0, 7), state = monthState(key), begun = state !== "ahead" || !!num(m.net) || !!num(m.tickets), has = begun && onFile(key, m.net, m.tickets), had = onFile(addMonths(key, -12), m.ly_net, m.ly_tickets), v = (x) => (has ? num(x) : null);
     return { key, state, begun, inside: begun && (over || none || m.in_period), net: has ? num(m.net) || 0 : null, tickets: has ? num(m.tickets) || 0 : null, atv: v(m.atv), upt: v(m.upt), discount: v(m.discount_pct),
       large: has ? num(m.large_net) || 0 : null, conversion: v(m.conversion), plan: num(m.plan), lyNet: had ? num(m.ly_net) || 0 : null, lyTickets: had ? num(m.ly_tickets) || 0 : null, lyAtv: had ? num(m.ly_atv) : null };
   });
-  const inside = months.filter((m) => m.inside), add = (k) => inside.reduce((s, m) => s + (m[k] || 0), 0);
+  const some = months.filter((m) => m.inside), inside = some.length ? some : months.slice(0, 1), add = (k) => inside.reduce((s, m) => s + (m[k] || 0), 0);
   // nothing sold yet: the service sends the sums of all twelve months, so those of the months begun are added up here
   return { over, none, months, inside, end: inside[inside.length - 1].key, running: inside.find((m) => m.state === "running") || null, lyNet: over ? num(d.ly_full.net) : none ? add("lyNet") : num(d.ly.net),
     planTo: none ? add("plan") : num(d.plan.to_date), noPlan: inside.filter((m) => m.plan === null).map((m) => m.key) };
@@ -68,7 +68,7 @@ function renderYear(main) {
     f.none ? headCard("yr-ly", against, "—", [tr("No sales yet this year."), num(d.ly_full.net) ? tr("last year in full {v}", { v: fmtMoney(d.ly_full.net) }) : null])
       : f.lyNet ? headCard("yr-ly", against, fmtChange(c.net, f.lyNet),
         [f.over ? null : tr("same months last year {v}", { v: fmtMoney(f.lyNet) }), tr("last year in full {v}", { v: fmtMoney(d.ly_full.net) }), running ? tr("{m} so far, against the whole month last year", { m: running }) : null])
-        : headCard("yr-ly", against, "—", [tr(f.over ? "No sales last year." : "No sales in the same months last year.")])]));
+        : headCard("yr-ly", against, "—", [tr(f.over ? "No sales on file for last year." : "No sales in the same months last year.")])]));
 
   // the charts. A month that is not there has no mark; one without a sale has a thin one.
   const base = (m) => ({ key: m.key, label: monthName(m.key, true).split(" ")[0], name: monthName(m.key), open: m.state === "running" });
@@ -82,16 +82,16 @@ function renderYear(main) {
     : tr(gap ? "{no}, so the plan line ends with {m}." : "{no}, so there is no plan line.", { no: noPlanWords(ms.filter((m) => m.plan === null).map((m) => m.key)), m: gap ? monthLow(ms[gap - 1].key) : "" });
   const lines = [["main", "This year", "now"], ["second", "Last year", "last"]].concat(gap ? [["plan", "Plan", "plan"]] : []).filter(([, , k]) => cum.some((x) => x[k] !== null));
   const cumChart = valuesUnder(lineChart({ id: "yr-chart-cum", title: tr("Cumulative net sales"), sub: gapWords, money: true, rows: ms.map(base), series: lines.map(([kind, name, k]) => ({ kind, name: tr(name), values: cum.map((x) => x[k]) })) }), "yr-chart-cum",
-    kitTable({ cls: "yr-cum", fold: 460, cols: [{ label: tr("Month") }].concat(lines.map(([, name]) => ({ label: tr(name), r: true }))), rows: ms.map((m, i) => ({ attrs: { "data-key": m.key }, cells: [monthName(m.key)].concat(lines.map(([, , k]) => fmtAmt(cum[i][k]))) })) }));
+    kitTable({ cls: "yr-cum", fold: 425, cols: [{ label: tr("Month") }].concat(lines.map(([, name]) => ({ label: tr(name), r: true }))), rows: ms.map((m, i) => ({ attrs: { "data-key": m.key }, cells: [monthName(m.key, true)].concat(lines.map(([, , k]) => fmtAmt(cum[i][k]))) })) }));
   sec.append(bars("yr-chart-net", "Net sales by month, this year and last", "net", "lyNet", { money: true }),
-    pair(cumChart, bridgeChart("yr-bridge", tr("Bridge from last year"), period + ", " + curUnit(), { from: tr("Last year"), b: f.none ? null : d.bridge.ly, empty: tr(f.none ? "No sales yet this year." : f.over ? "No sales last year." : "No sales in the same months last year.") })),
+    pair(cumChart, bridgeChart("yr-bridge", tr("Bridge from last year"), period + ", " + curUnit(), { from: tr("Last year"), b: f.none ? null : d.bridge.ly, empty: tr(f.none ? "No sales yet this year." : f.over ? "No sales on file for last year." : "No sales in the same months last year.") })),
     pair(bars("yr-chart-tickets", "Tickets by month", "tickets", "lyTickets", { whole: true, values: true, height: 220 }), bars("yr-chart-atv", "Average ticket by month", "atv", "lyAtv", { money: true, values: true, height: 220 })));
 
   // the months. A month the Month screen cannot open is not a link.
   const own = (text, m) => (m.begun ? text : { text, cls: "none" });      // folded, a month not begun shows only last year and its plan
   const opens = (k) => monthIn(k, S.span.first, lastMonth());
   const head = [["Month"], ["Net sales", 1], ["Last year", 1], ["Change", 1], ["Plan", 1], ["Tickets", 1], ["NSPT", 1], ["UPT", 1], ["Discount", 1], ["Large tickets, value", 1], ["Conversion", 1]];
-  sec.append(frame(tr("Month by month"), f.over ? "" : tr("Total: {p}", { p: LANG === "ru" ? period.toLowerCase() : period }), [kitTable({ cls: "yr-months", id: "yr-months", fold: 1070, more: ".tbl.yr-months { font-size: 15px; }\n.tbl.yr-months th a { margin: -4px 0; }\n.tbl.yr-months :is(tbody, tfoot) th[scope=\"row\"], .tbl.yr-months td { padding: 0; }\n.tbl.yr-months tr.off td.none { display: none; }", caption: tr("Month by month"),
+  sec.append(frame(tr("Month by month"), f.over ? "" : tr("Total: {p}", { p: LANG === "ru" ? period.toLowerCase() : period }), [kitTable({ cls: "yr-months", id: "yr-months", fold: 1000, more: ".tbl.yr-months { font-size: 15px; }\n.tbl.yr-months th a { margin: -4px 0; }\n.tbl.yr-months :is(tbody, tfoot) th[scope=\"row\"], .tbl.yr-months td { padding: 0; }\n.tbl.yr-months tr.off td.none { display: none; }", caption: tr("Month by month"),
     cols: head.map(([label, r]) => ({ label: tr(label), r })),
     rows: ms.map((m) => ({ attrs: { class: m.begun ? null : "off", "data-month": m.key }, cells: [opens(m.key) ? el("a", { href: "#/month/" + m.key, text: monthName(m.key, true) }) : monthName(m.key, true),
       own(fmtAmt(m.net), m), fmtAmt(m.lyNet), own(m.inside && m.lyNet && m.net !== null && !f.none ? fmtChange(m.net, m.lyNet) : "—", m), fmtAmt(m.plan)]

@@ -1,8 +1,8 @@
 /* the Year screen: its table of eleven columns fits a laptop with tight cells; narrower it is a block a month (year.js, fold) */
 .tbl.yr-months { font-size: 14px; }
 .tbl.yr-months :is(th, td), .tbl.yr-months tbody th[scope="row"] { padding-left: 8px; padding-right: 8px; }
-.tbl.yr-months thead th { letter-spacing: .04em; }
-@container kit-frame (max-width: 1160px) { .tbl.yr-months { font-size: 13px; } .tbl.yr-months :is(th, td), .tbl.yr-months tbody th[scope="row"] { padding-left: 6px; padding-right: 6px; } .tbl.yr-months thead th { letter-spacing: .01em; } }
+.tbl.yr-months thead th { white-space: normal; letter-spacing: .04em; }
+@container kit-frame (max-width: 1110px) { .tbl.yr-months { font-size: 13px; } .tbl.yr-months :is(th, td), .tbl.yr-months tbody th[scope="row"] { padding-left: 6px; padding-right: 6px; } .tbl.yr-months thead th { letter-spacing: .01em; } }
 .tbl.yr-months td { white-space: nowrap; }
 .tbl.yr-months tr.off :is(th, td) { color: var(--slate); }
 .tbl.yr-months th a { display: inline-flex; align-items: center; min-width: var(--tap); min-height: var(--tap); margin: -12px 0; color: var(--navy); white-space: nowrap; }
@@ -14,3 +14,4 @@
 .tbl.yr-cum { font-size: 14px; }
 .tbl.yr-cum :is(th, td), .tbl.yr-cum tbody th[scope="row"] { padding-left: 8px; padding-right: 8px; }
 .tbl.yr-cum td { white-space: nowrap; }
+@container kit-frame (max-width: 510px) { .tbl.yr-cum { font-size: 13px; } .tbl.yr-cum :is(th, td), .tbl.yr-cum tbody th[scope="row"] { padding-left: 5px; padding-right: 5px; } .tbl.yr-cum thead th { letter-spacing: 0; } }

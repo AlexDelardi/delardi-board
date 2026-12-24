@@ -152,7 +152,7 @@ module.exports = Object.assign(async (run, browser) => {
         for (const w of [1850, 1440, 1280, 1180, 1112, 1024, 834, 768, 600, 390, 360]) {
           await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(60);
           const bad = await framed(page, "#screen-year"), tbl = await asTable(page, "#yr-months");
-          check("year " + lang + " " + w + ": every block in a frame, nothing past it; " + (w >= 1180 ? "a table" : "blocks"), !bad && tbl === (w >= 1180), bad || String(tbl));
+          check("year " + lang + " " + w + ": every block in a frame, nothing past it; " + (w >= 1112 ? "a table" : "blocks"), !bad && tbl === (w >= 1112), bad || String(tbl));
         }
       }
       // folded: each figure of the table is there with its name
