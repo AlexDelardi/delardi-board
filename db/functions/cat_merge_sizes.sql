@@ -40,7 +40,7 @@ begin
               order_sizes = case when s.to_order then s.order_sizes else t.order_sizes end,
               to_order_since = case when s.to_order then s.to_order_since else t.to_order_since end,
               to_order_by = case when s.to_order then s.to_order_by else t.to_order_by end,
-              arrival_years = (select array_agg(distinct y order by y) from unnest(coalesce(t.arrival_years,'{}') || coalesce(s.arrival_years,'{}')) y)
+              arrival_years = coalesce((select array_agg(distinct y order by y) from unnest(coalesce(t.arrival_years,'{}') || coalesce(s.arrival_years,'{}')) y), '{}')   -- two sizes without a year have none
             from cat_variants s where t.variant_id = tv and s.variant_id = cv;
             insert into cat_attributes(variant_id, key, value, value_num, flag, import_run)
               select tv, a.key, a.value, a.value_num, a.flag, a.import_run from cat_attributes a

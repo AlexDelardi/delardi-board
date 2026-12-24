@@ -1,9 +1,9 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. None waits; `20270105_cat_fold_01_level.sql` ("Catalogue: one
-card per design, step 1", the last section) is live and leaves with the next refresh. The sections before it describe
-migrations that are live and in `archive/`.
+and the ones gone live since the baseline was last refreshed. None waits; `20270105_cat_fold_01_level.sql` and
+`20270106_cat_fold_02_page.sql` ("Catalogue: one card per design", steps 1 and 2, the last two sections) are live and leave
+with the next refresh. The sections before them describe migrations that are live and in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
@@ -495,3 +495,22 @@ Tests: `db/tests/cat_t8_fold_key.sql`, `db/tests/cat_t9_fold_decide.sql`. Undo:
 `db/rollback/cat_fold_01_level_rollback.sql`. Go-live: this step, the drift check and its record, then
 `select cat_fold_fill();` and the owner's first answers (kept with the owner's records, not here), then the merge. No
 service is deployed.
+
+## Catalogue: one card per design, step 2
+
+`20270106_cat_fold_02_page.sql`. The Catalogue's lists and counts can be of designs, a reference's sisters come with it, and
+one switch turns it on. The migration changes nothing a person sees: the switch, `cat_facet_revision.folded`, is off after it.
+
+- `cat_filter_v2` takes `folds` (one row per fold, the row being the reference to open, with `matched_models`: those the
+  filters let through; every count is of folds) and `offered` (without what is sold out, for the client's view). Without
+  them its answers are the ones from before.
+- `cat_reference` says `folds` and counts folds while the switch is on.
+- New, for the service only: `cat_fold_label` (what tells a version from its sisters), `cat_fold_versions` (a design's
+  versions with stock and price; nothing while the switch is off), `cat_buyers_of` (who bought these references; `cat_model_buyers` now calls it).
+- `cat_merge_sizes`: a reference that never arrived gets an empty list of years, not null.
+
+Order: this migration, the merge, the `catalogue-api` service, then the switch:
+`update cat_facet_revision set folded = true where singleton;`. Back, at any moment and without a deploy: the same with
+`false`; a page that is open keeps asking and gets references from then on. Before the older service is deployed again the
+switch goes off and open pages are loaded again (it refuses the word `folds`). The whole way back is `db/rollback/cat_fold_02_page_rollback.sql`, after the older service is deployed again.
+Test: `db/tests/cat_t10_fold_page.sql`.

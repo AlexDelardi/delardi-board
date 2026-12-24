@@ -145,13 +145,14 @@ function cartClear() {
 
 /* ------------------------------------------------------------ the buttons */
 // On a card: ticks the model in or out. A model already in with a chosen colour counts as in.
+// A design's card stands for all its versions: marked when any of them is in the selection, and a press takes them out.
 function cartCardButton(m) {
-  const on = cartHasModel(m.model_id);
+  const ids = m.fold ? m.fold.versions.map((v) => v.model_id) : [m.model_id], on = ids.some(cartHasModel);
   return el("button", {
     class: "pick" + (on ? " on" : ""), type: "button", "aria-pressed": on ? "true" : "false",
     title: tr(on ? "Remove from selection" : "Add to selection"), "aria-label": tr(on ? "Remove from selection" : "Add to selection") + ": " + cardName(m),
     onclick: () => {
-      if (on) { S.cart = S.cart.filter((x) => x.m !== m.model_id); dropDiscounts(m.model_id); cartSave(); toast(tr("Removed from the selection.")); }
+      if (on) { S.cart = S.cart.filter((x) => !ids.includes(x.m)); ids.forEach((id) => dropDiscounts(id)); cartSave(); toast(tr("Removed from the selection.")); }
       else cartToggle(m.model_id, null);
       const y = window.scrollY; render(); window.scrollTo(0, y);
     },
