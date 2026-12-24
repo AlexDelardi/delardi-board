@@ -628,4 +628,37 @@ function handleRich(body) {
   if (body.action === "insights") return [200, richInsights(d)];
   return [status, d];
 }
-module.exports = { handle, handleRich, signIn, record: find, CONTACTS, DATES, SUGGESTED, RICH_ID, BARE_ID };
+// The whole stand-in for the states (qa/states.js) and the pictures: handleRich, and what a full shop has more of. The
+// Cockpit has every kind of date, step and request and more clients to contact than it shows; the list has clients whose
+// owner left and related parties to count; the longest record (LONG_ID) has long names in every place of its page.
+const LONG_ID = "DLD-0008";
+const moreNames = [LONG_NAME, "Zz-Абдурахманова-Садыкова Мухаббат Зафаровна", "Zz-Искандаров Фаррух Шавкатович", "Zz-Мирзаева Ситора Нодировна", "Zz-Тен Маргарита Валентиновна", "Zz-Рузиев Отабек Хамидуллаевич"];
+function fullCockpit(d) {
+  const at = (rows, i) => rows[i % rows.length].client_id;
+  return { ...d, summary: { ...d.summary, clients: 141, spend: 31460000000, contacted_30d: 38, never_contacted: 43, overdue: 14, dates_next_30: 6, follow_ups: 3, missed_open: 3 },
+    dates: d.dates.concat([
+      { client_id: at(d.dates, 1), name: moreNames[1], kind: "partner_birthday", label: null, on: "2026-11-06", in_days: 21, confirmed: true, years: null, do_not_contact: false },
+      { client_id: at(d.dates, 2), name: moreNames[2], kind: "other", label: "Zz открытие галереи современного искусства", on: "2026-11-12", in_days: 27, confirmed: true, years: 5, do_not_contact: false }]),
+    to_contact_total: 57,
+    to_contact: d.to_contact.concat(moreNames.map((name, i) => ({ client_id: at(d.to_contact, i), name, reason: i % 2 ? "overdue" : "never", days_since: i % 2 ? 231 + i * 97 : null,
+      last_contact_on: i % 2 ? "2026-0" + (1 + (i % 2)) + "-14" : null, last_purchase_at: "202" + (3 + (i % 3)) + "-0" + (1 + i) + "-21", spend: [1204600000, 486500000, 318500000, 96000000, 41800000, 9300000][i],
+      lifecycle: ["Active", "At risk", "Lapsed", "Dormant"][i % 4], abc: "AABBCC"[i], record_type: "client" }))),
+    follow_ups: d.follow_ups.concat([{ client_id: at(d.follow_ups, 1), name: moreNames[3], sold_at: "2026-10-01", days_since: 15, stage: "two_weeks", items: 3, net: 1204600000 }]),
+    missed: d.missed.concat([
+      { id: 8, client_id: at(d.missed, 0), name: moreNames[4], asked_at: "2026-10-04T12:00:00Z", kind: "not_carried", brand: "Zz Maison Verlaine", excerpt: "Спрашивала колье с сапфиром к дню рождения сестры, просила прислать фотографии и цену, когда такое появится." },
+      { id: 9, client_id: at(d.missed, 0), name: moreNames[5], asked_at: "2026-09-21T15:30:00Z", kind: "awaiting", brand: null, excerpt: null }]) };
+}
+function fullClient(d) {
+  const c = { ...d.client, name_colibri: LONG_NAME, name_marketing: LONG_NAME, name_confirmed: LONG_NAME, client_owner: LONG_OWNER, historic_owner: "Zz Former 1", assigned_owner: LONG_OWNER, lifetime_spend_uzs: 12846500000,
+    contact_note: "Пишет только в Telegram, звонить после 18:00; дома помощница, про подарки при ней не говорить." };
+  return { ...d, client: c, queue: { ...d.queue, display_name: LONG_NAME, client_owner: LONG_OWNER, lifetime_spend_uzs: 12846500000 } };
+}
+function handleFull(body) {
+  const [status, d] = handleRich(body);
+  if (status !== 200) return [status, d];
+  if (body.action === "cockpit" && d.rep) return [200, fullCockpit(d)];
+  if (body.action === "stats") return [200, { ...d, orphaned: { ...d.orphaned, clients: 14, spend: 310500000 }, related_party: { clients: 6, spend: 900000000 } }];
+  if (body.action === "client" && body.id === LONG_ID) return [200, fullClient(d)];
+  return [status, d];
+}
+module.exports = { handle, handleRich, handleFull, signIn, record: find, CONTACTS, DATES, SUGGESTED, RICH_ID, BARE_ID, LONG_ID };
