@@ -1,5 +1,6 @@
--- Performance, wave 6, slice 6.5b (20270108_perf_w6_01_figures): the three changes the owner asked for on 24 Dec 2026.
+-- Performance, wave 6, slice 6.5b (20270108_perf_w6_01_figures): the changes the owner asked for on 24 and 25 Dec 2026.
 --   1. one new client, one bonus, from January 2027 on: the first receipt of the client's first day, and its seller;
+--      and the same for a client who is back after a long time (recaptured): the first receipt of the day of return;
 --   2. My performance shows dollars at 12 000, whatever rate the month has typed;
 --   3. a year is complete only when it is over (Tashkent).
 -- Then perf_periods, the rights, the undo file and the step twice. That everything else is as it was: perf_t9_same_answers.
@@ -13,7 +14,7 @@ set local client_min_messages = warning;
 
 insert into board_users(name, signin_hash, active, sells, crm_rep_label, can_view_performance, can_edit_performance, can_view_my_performance, can_view_manager_kpis) values
   ('Zz8 Chief', 'zz8-h-0', true, false, null, true, true, true, true), ('Zz8 Ann', 'zz8-h-1', true, true, 'Ann Zz8', false, false, true, false), ('Zz8 Bee', 'zz8-h-2', true, true, 'Bee Zz8', false, false, true, false);
-insert into crm_clients(client_id, record_type, name_colibri) select 'ZZ8-' || g, 'client', 'Zz8 Client ' || g from generate_series(1, 20) g;
+insert into crm_clients(client_id, record_type, name_colibri) select 'ZZ8-' || g, 'client', 'Zz8 Client ' || g from generate_series(1, 42) g;
 insert into perf_basis_rules(kind, pattern, basis) values ('note', 'zz8staff', 'staff');
 insert into perf_schemes(valid_from, name, rules) values ('2026-10-01', 'Zz8 scheme', '{"bands":[],"programmes":[
   {"key":"newc","label":"New client","pays":100000,"max":20,"rule":{"kind":"lifecycle","value":"new"}},
@@ -33,11 +34,11 @@ end $$;
 create function pg_temp.auto(p_month date, p_key text) returns text language sql as $$
   select string_agg(split_part(s->>'seller', ' ', 1) || ' ' || (p->>'auto'), ', ' order by s->>'seller')
     from jsonb_array_elements(perf_incentive(p_month)->'sellers') s, jsonb_array_elements(s->'programmes') p where p->>'key' = p_key and s->>'seller' like '%Zz8' $$;
-create function pg_temp.managers_new(p_month date) returns int language plpgsql as $$
+create function pg_temp.managers(p_month date, p_kind text) returns int language plpgsql as $$
 declare c bigint; n int;
 begin
   insert into perf_manager_cards(person_id, month, bonus, updated_by) select id, p_month, 1000000, 'Zz8 Chief' from board_users where name = 'Zz8 Chief' returning card_id into c;
-  insert into perf_manager_lines(card_id, pos, kind, config, weight_pct) values (c, 1, 'new_clients', '{"target":1}', 100);
+  insert into perf_manager_lines(card_id, pos, kind, config, weight_pct) values (c, 1, p_kind, '{"target":1}', 100);
   n := (select (l->>'actual')::int from jsonb_array_elements(perf_managers('Zz8 Chief', p_month)->'cards') k, jsonb_array_elements(k->'lines') l where (k->>'card_id')::bigint = c);
   delete from perf_manager_cards where card_id = c;
   return n;
@@ -62,7 +63,7 @@ begin
   assert pg_temp.auto('2026-12-01', 'newc') = 'Ann 4, Bee 1' and pg_temp.auto('2026-12-01', 'ret') = 'Ann 0, Bee 1', 'December 2026 stays: every receipt of the first day counts: ' || pg_temp.auto('2026-12-01', 'newc');
   assert pg_temp.auto('2027-01-01', 'newc') = 'Ann 2, Bee 1', 'from January 2027 a client counts once, for the seller of the first receipt: ' || pg_temp.auto('2027-01-01', 'newc');
   assert pg_temp.auto('2027-01-01', 'ret') = 'Ann 0, Bee 1', 'the second receipt of the day is no repeat client either, the next day''s is: ' || pg_temp.auto('2027-01-01', 'ret');
-  assert pg_temp.managers_new('2026-12-01') = 3 and pg_temp.managers_new('2027-01-01') = 3, 'Managers counts each client once, as before; from January the sellers'' lines add up to the same 3';
+  assert pg_temp.managers('2026-12-01', 'new_clients') = 3 and pg_temp.managers('2027-01-01', 'new_clients') = 3, 'Managers counts each client once, as before; from January the sellers'' lines add up to the same 3';
   -- what it pays, and the same in My performance
   d := (select s from jsonb_array_elements(perf_incentive('2027-01-01')->'sellers') s where s->>'seller' = 'Ann Zz8');
   assert (d->>'programmes_total')::numeric = 200000 and (d->>'tickets')::int = 5 and (d->>'net')::numeric = 97000000, 'two bonuses, five tickets and all their sales: ' || d::text;
@@ -105,12 +106,82 @@ begin
   assert pg_temp.auto('2027-02-01', 'newc') = 'Ann 3, Bee 1', 'the first purchase counts, not what was left out before it: ' || pg_temp.auto('2027-02-01', 'newc');
   -- the first receipt has no seller: nobody's bonus until the ticket is corrected
   t := pg_temp.tk('D-000908', '2027-02-05', null, 'ZZ8-11', 1000000, 'delardi', '2027-02-05 10:00+05'); t2 := pg_temp.tk('D-000909', '2027-02-05', 'Zz8 Ann', 'ZZ8-11', 1000000, 'delardi', '2027-02-05 12:00+05');
-  assert pg_temp.auto('2027-02-01', 'newc') = 'Ann 3, Bee 1' and pg_temp.managers_new('2027-02-01') = 5, 'no seller on the first receipt: in no line, the store still has the client: ' || pg_temp.auto('2027-02-01', 'newc');
+  assert pg_temp.auto('2027-02-01', 'newc') = 'Ann 3, Bee 1' and pg_temp.managers('2027-02-01', 'new_clients') = 5, 'no seller on the first receipt: in no line, the store still has the client: ' || pg_temp.auto('2027-02-01', 'newc');
   perform perf_mark_ticket(t, '{"seller":"Bee Zz8"}', 'Zz8 Chief');
-  assert pg_temp.auto('2027-02-01', 'newc') = 'Ann 3, Bee 2' and pg_temp.managers_new('2027-02-01') = 5, 'corrected: the store''s and the sellers'' counts agree: ' || pg_temp.auto('2027-02-01', 'newc');
-  -- a client back after a long time, two receipts a day: as before, only "new client" changes
-  perform pg_temp.tk('990', '2026-03-01', 'Zz8 Ann', 'ZZ8-12', 1000000, 'colibri'), pg_temp.tk('D-000910', '2027-02-06', 'Zz8 Ann', 'ZZ8-12', 1000000), pg_temp.tk('D-000911', '2027-02-06', 'Zz8 Ann', 'ZZ8-12', 1000000);
-  assert pg_temp.auto('2027-02-01', 'back') = 'Ann 2, Bee 0', 'a client back is counted by receipt, as before';
+  assert pg_temp.auto('2027-02-01', 'newc') = 'Ann 3, Bee 2' and pg_temp.managers('2027-02-01', 'new_clients') = 5, 'corrected: the store''s and the sellers'' counts agree: ' || pg_temp.auto('2027-02-01', 'newc');
+end $$;
+
+-- ================================================================ 1b. a client back after a long time, the same rule
+do $$
+declare d jsonb; m jsonb; t uuid; v_life jsonb; k text;
+begin
+  -- four clients in December 2026 and four like them in March 2027, each with a purchase 300 days before
+  for d in select jsonb_build_object('day', x.day, 'c', x.c, 'p', x.p) from (values ('2026-12-20', 20, 'R'), ('2027-03-10', 24, 'S')) x(day, c, p) loop
+    k := 'Z8-' || (d->>'p');
+    perform pg_temp.tk(k || '0' || g, (d->>'day')::date - 300, 'Zz8 Ann', 'ZZ8-' || ((d->>'c')::int + g), 1000000) from generate_series(1, 4) g;
+    -- one: two receipts, one seller. two: two receipts, two sellers. three: one receipt, and another a day later
+    perform pg_temp.tk(k || '1', (d->>'day')::date, 'Zz8 Ann', 'ZZ8-' || ((d->>'c')::int + 1), 60000000, 'delardi', ((d->>'day') || ' 12:00+05')::timestamptz);
+    perform pg_temp.tk(k || '2', (d->>'day')::date, 'Zz8 Ann', 'ZZ8-' || ((d->>'c')::int + 1), 20000000, 'delardi', ((d->>'day') || ' 12:05+05')::timestamptz);
+    perform pg_temp.tk(k || '4', (d->>'day')::date, 'Zz8 Bee', 'ZZ8-' || ((d->>'c')::int + 2), 5000000, 'delardi', ((d->>'day') || ' 13:00+05')::timestamptz);
+    perform pg_temp.tk(k || '3', (d->>'day')::date, 'Zz8 Ann', 'ZZ8-' || ((d->>'c')::int + 2), 7000000, 'delardi', ((d->>'day') || ' 15:00+05')::timestamptz);
+    perform pg_temp.tk(k || '5', (d->>'day')::date, 'Zz8 Ann', 'ZZ8-' || ((d->>'c')::int + 3), 9000000, 'delardi', ((d->>'day') || ' 16:00+05')::timestamptz);
+    perform pg_temp.tk(k || '6', (d->>'day')::date + 1, 'Zz8 Bee', 'ZZ8-' || ((d->>'c')::int + 3), 9000000);
+    -- four: not away for long (a purchase 200 days before): a returning client, two receipts of a day
+    perform pg_temp.tk(k || '7', (d->>'day')::date - 200, 'Zz8 Ann', 'ZZ8-' || ((d->>'c')::int + 4), 1000000);
+    perform pg_temp.tk(k || g, (d->>'day')::date, 'Zz8 Bee', 'ZZ8-' || ((d->>'c')::int + 4), 1000000) from generate_series(8, 9) g;
+  end loop;
+  -- (December holds the three clients of part 1 as well: their next-day receipt is one of Bee's returning ones)
+  assert pg_temp.auto('2026-12-01', 'back') = 'Ann 4, Bee 1' and pg_temp.auto('2026-12-01', 'ret') = 'Ann 0, Bee 4', 'December 2026 stays: every receipt of the day of return counts: ' || pg_temp.auto('2026-12-01', 'back');
+  assert pg_temp.auto('2027-03-01', 'back') = 'Ann 2, Bee 1', 'from January 2027 a client who is back counts once, for the seller of the first receipt: ' || pg_temp.auto('2027-03-01', 'back');
+  assert pg_temp.auto('2027-03-01', 'newc') = 'Ann 0, Bee 0' and pg_temp.auto('2027-03-01', 'ret') = 'Ann 0, Bee 3', 'the second receipt of the day is no new and no repeat client either; a returning client is counted by receipt, as before: ' || pg_temp.auto('2027-03-01', 'ret');
+  assert pg_temp.managers('2026-12-01', 'recaptured') = 3 and pg_temp.managers('2027-03-01', 'recaptured') = 3, 'Managers counts each client who is back once, as before; from January the sellers'' lines add up to the same 3';
+  -- what it pays, and the same in My performance
+  d := (select s from jsonb_array_elements(perf_incentive('2027-03-01')->'sellers') s where s->>'seller' = 'Ann Zz8');
+  assert (d->>'programmes_total')::numeric = 100000 and (d->>'tickets')::int = 4 and (d->>'net')::numeric = 96000000, 'two bonuses, four tickets and all their sales: ' || d::text;
+  perform perf_save_month(jsonb_build_object('month', '2027-03-01', 'plan_uzs', 200000000, 'sellers', jsonb_build_array(
+    jsonb_build_object('person_id', (select id from board_users where name = 'Zz8 Ann'), 'share_pct', 60), jsonb_build_object('person_id', (select id from board_users where name = 'Zz8 Bee'), 'share_pct', 40))), 'Zz8 Chief');
+  assert perf_my('Zz8 Ann', '2027-03-01')->'programmes'->2 @> '{"key":"back","count":2,"amount":100000}', 'My performance says the same: ' || (perf_my('Zz8 Ann', '2027-03-01')->'programmes')::text;
+  -- the figures of the Month screen are about receipts and do not change
+  m := perf_month('2027-03-01'); v_life := m->'cur'->'lifecycle';
+  assert v_life->'recaptured' = '{"tickets":5,"net":101000000}'::jsonb and v_life->'returning' = '{"tickets":3,"net":11000000}'::jsonb and v_life->'new' = '{"tickets":0,"net":0}'::jsonb and (m->'cur'->>'clients')::int = 4,
+    'five receipts of clients who are back, as before: ' || v_life::text;
+  assert (select count(*) from jsonb_array_elements(m->'tickets') x where x->>'lifecycle' = 'recaptured') = 5, 'and in the list of tickets';
+  assert v_life->'recaptured' = perf_month('2026-12-01')->'cur'->'lifecycle'->'recaptured', 'the same receipts, the same figures in both months';
+  -- a count typed by hand still wins
+  perform perf_save_payout('{"month":"2027-03-01","seller":"Zz8 Ann","programme_counts":{"back":5}}', 'Zz8 Chief');
+  assert (select p->>'auto' || ' ' || (p->>'count') from jsonb_array_elements(perf_incentive('2027-03-01')->'sellers') s, jsonb_array_elements(s->'programmes') p where s->>'seller' = 'Ann Zz8' and p->>'key' = 'back') = '2 5', 'the typed count';
+
+  -- ---- which receipt of the day is the first (April 2027: nothing but these)
+  perform pg_temp.tk('Z8-T' || g, '2026-06-01', 'Zz8 Ann', 'ZZ8-' || g, 1000000) from generate_series(29, 34) g;
+  -- a refund and a staff sale before it are no purchase
+  perform pg_temp.tk('D-000920', '2027-04-01', 'Zz8 Bee', 'ZZ8-29', 1000000, 'delardi', '2027-04-01 10:00+05', 'refund'), pg_temp.tk('D-000921', '2027-04-01', 'Zz8 Bee', 'ZZ8-29', 1000000, 'delardi', '2027-04-01 11:00+05', 'sale', 'zz8staff'),
+          pg_temp.tk('D-000922', '2027-04-01', 'Zz8 Ann', 'ZZ8-29', 1000000, 'delardi', '2027-04-01 12:00+05'), pg_temp.tk('D-000923', '2027-04-01', 'Zz8 Bee', 'ZZ8-29', 1000000, 'delardi', '2027-04-01 13:00+05');
+  assert pg_temp.auto('2027-04-01', 'back') = 'Ann 1, Bee 0', 'the first purchase counts, not what was left out before it: ' || pg_temp.auto('2027-04-01', 'back');
+  -- Colibri: the lower number, whenever it was loaded
+  perform pg_temp.tk('2000', '2027-04-02', 'Zz8 Ann', 'ZZ8-30', 1000000, 'colibri', '2027-04-03 09:00+05'), pg_temp.tk('998', '2027-04-02', 'Zz8 Bee', 'ZZ8-30', 1000000, 'colibri', '2027-04-04 09:00+05');
+  assert pg_temp.auto('2027-04-01', 'back') = 'Ann 1, Bee 1', 'the lower Colibri number is first: ' || pg_temp.auto('2027-04-01', 'back');
+  -- three receipts, then the first voided: the next one is the first
+  perform pg_temp.tk('D-000924', '2027-04-03', 'Zz8 Bee', 'ZZ8-31', 1000000, 'delardi', '2027-04-03 11:00+05'), pg_temp.tk('D-000925', '2027-04-03', 'Zz8 Ann', 'ZZ8-31', 1000000, 'delardi', '2027-04-03 12:00+05'),
+          pg_temp.tk('D-000926', '2027-04-03', 'Zz8 Ann', 'ZZ8-31', 1000000, 'delardi', '2027-04-03 13:00+05');
+  assert pg_temp.auto('2027-04-01', 'back') = 'Ann 1, Bee 2', 'three receipts of a day, one bonus: ' || pg_temp.auto('2027-04-01', 'back');
+  update ops_tickets set status = 'void', void_reason = 'zz', voided_by = 'Zz8 Chief', voided_at = now() where ticket_no = 'D-000924';
+  assert pg_temp.auto('2027-04-01', 'back') = 'Ann 2, Bee 1', 'a voided receipt is none: ' || pg_temp.auto('2027-04-01', 'back');
+  -- the first receipt has no seller: nobody's bonus until the ticket is corrected
+  t := pg_temp.tk('D-000927', '2027-04-04', null, 'ZZ8-32', 1000000, 'delardi', '2027-04-04 10:00+05'); perform pg_temp.tk('D-000928', '2027-04-04', 'Zz8 Ann', 'ZZ8-32', 1000000, 'delardi', '2027-04-04 12:00+05');
+  assert pg_temp.auto('2027-04-01', 'back') = 'Ann 2, Bee 1' and pg_temp.managers('2027-04-01', 'recaptured') = 4, 'no seller on the first receipt: in no line, Managers still has the client: ' || pg_temp.auto('2027-04-01', 'back');
+  perform perf_mark_ticket(t, '{"seller":"Bee Zz8"}', 'Zz8 Chief');
+  assert pg_temp.auto('2027-04-01', 'back') = 'Ann 2, Bee 2' and pg_temp.managers('2027-04-01', 'recaptured') = 4, 'corrected: Managers'' and the sellers'' counts agree: ' || pg_temp.auto('2027-04-01', 'back');
+  -- a receipt corrected to another client who is back that day is that client's third; new clients and clients back do not mix
+  t := pg_temp.tk('D-000929', '2027-04-04', 'Zz8 Ann', 'ZZ8-33', 1000000, 'delardi', '2027-04-04 15:00+05');
+  assert pg_temp.auto('2027-04-01', 'back') = 'Ann 3, Bee 2', 'another client of the same day has a bonus of its own: ' || pg_temp.auto('2027-04-01', 'back');
+  perform perf_mark_ticket(t, '{"client_id":"ZZ8-32"}', 'Zz8 Chief');
+  assert pg_temp.auto('2027-04-01', 'back') = 'Ann 2, Bee 2' and pg_temp.managers('2027-04-01', 'recaptured') = 4, 'the client corrected: one more receipt of the client already counted: ' || pg_temp.auto('2027-04-01', 'back');
+  perform pg_temp.tk('D-000930', '2027-04-04', 'Zz8 Ann', 'ZZ8-40', 1000000, 'delardi', '2027-04-04 09:00+05'), pg_temp.tk('D-000931', '2027-04-04', 'Zz8 Bee', 'ZZ8-40', 1000000, 'delardi', '2027-04-04 09:30+05');
+  assert pg_temp.auto('2027-04-01', 'newc') = 'Ann 1, Bee 0' and pg_temp.auto('2027-04-01', 'back') = 'Ann 2, Bee 2' and pg_temp.auto('2027-04-01', 'ret') = 'Ann 0, Bee 0', 'a new client of that day: one bonus, apart from the clients who are back';
+  -- the line is 250 days: 250 is returning (by receipt), 251 is back (one bonus)
+  perform pg_temp.tk('D-000932', date '2027-04-20' - 250, 'Zz8 Ann', 'ZZ8-41', 1000000), pg_temp.tk('D-000933', '2027-04-20', 'Zz8 Ann', 'ZZ8-41', 1000000), pg_temp.tk('D-000934', '2027-04-20', 'Zz8 Ann', 'ZZ8-41', 1000000),
+          pg_temp.tk('D-000935', date '2027-04-20' - 251, 'Zz8 Ann', 'ZZ8-42', 1000000), pg_temp.tk('D-000936', '2027-04-20', 'Zz8 Ann', 'ZZ8-42', 1000000), pg_temp.tk('D-000937', '2027-04-20', 'Zz8 Ann', 'ZZ8-42', 1000000);
+  assert pg_temp.auto('2027-04-01', 'back') = 'Ann 3, Bee 2' and pg_temp.auto('2027-04-01', 'ret') = 'Ann 2, Bee 0' and pg_temp.managers('2027-04-01', 'recaptured') = 5, '250 days and 251: ' || pg_temp.auto('2027-04-01', 'back') || ' / ' || pg_temp.auto('2027-04-01', 'ret');
 end $$;
 
 -- ================================================================ 2. dollars at 12 000, 3. the year
@@ -136,7 +207,7 @@ begin
          = perf_period((array['2027-01-01', '2026-12-01', '2026-12-10', '2020-01-01', '2027-03-01']::date[])[i], (array['2027-02-01', '2027-02-01', '2026-12-11', '2020-02-01', '2027-03-01']::date[])[i]), 'period ' || i;
   end loop;
   assert (select count(*) from perf_periods('{2027-01-01,2027-01-01}', '{2027-02-01,2027-02-01}')) = 2 and (select count(*) from perf_periods('{}', '{}')) = 0, 'one row per period asked for';
-  assert (perf_period('2027-03-01', '2027-04-01') - 'lifecycle') @> '{"net":0,"tickets":0,"atv":null,"clients":0,"excluded":{"net":0,"tickets":0}}' and (select count(*) from jsonb_object_keys(perf_period('2027-03-01', '2027-04-01')->'lifecycle')) = 4, 'an empty month is zeros';
+  assert (perf_period('2027-06-01', '2027-07-01') - 'lifecycle') @> '{"net":0,"tickets":0,"atv":null,"clients":0,"excluded":{"net":0,"tickets":0}}' and (select count(*) from jsonb_object_keys(perf_period('2027-06-01', '2027-07-01')->'lifecycle')) = 4, 'an empty month is zeros';
 
   -- ---- rights: the service only
   assert not has_function_privilege('anon', 'public.perf_periods(date[],date[],smallint)', 'execute') and not has_function_privilege('authenticated', 'public.perf_periods(date[],date[],smallint)', 'execute')
@@ -150,15 +221,15 @@ end $$;
 create temp table z8_text on commit drop as select p.oid::regprocedure::text as f, md5(p.prosrc) as h from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'perf\_%';
 :rollback_figures_body
 do $$ begin
-  assert to_regprocedure('public.perf_periods(date[],date[],smallint)') is null and pg_temp.auto('2027-01-01', 'newc') = 'Ann 4, Bee 1'
-     and (select (s->'programmes'->0->>'auto')::int from jsonb_array_elements(perf_incentive('2027-01-01')->'sellers') s where s->>'seller' = 'Ann Zz8') = 4, 'undone: every receipt of the first day again';
+  assert to_regprocedure('public.perf_periods(date[],date[],smallint)') is null and pg_temp.auto('2027-01-01', 'newc') = 'Ann 4, Bee 1' and pg_temp.auto('2027-03-01', 'back') = 'Ann 4, Bee 1'
+     and (select (s->'programmes'->0->>'auto')::int from jsonb_array_elements(perf_incentive('2027-01-01')->'sellers') s where s->>'seller' = 'Ann Zz8') = 4, 'undone: every receipt of the first day and of the day of return again';
   assert (select count(*) from z8_text z join pg_proc p on p.oid = to_regprocedure(z.f) where md5(p.prosrc) <> z.h) = 7, 'seven functions as they were before';
 end $$;
 :figures_body
 :figures_body
 do $$ begin
   assert not exists (select 1 from z8_text z left join pg_proc p on p.oid = to_regprocedure(z.f) where p.oid is null or md5(p.prosrc) <> z.h), 'the step again, twice: today''s texts';
-  assert not exists (select 1 from lock_open_objects() o where o.kind = 'function') and pg_temp.auto('2027-01-01', 'newc') = 'Ann 2, Bee 1', 'and today''s counts';
+  assert not exists (select 1 from lock_open_objects() o where o.kind = 'function') and pg_temp.auto('2027-01-01', 'newc') = 'Ann 2, Bee 1' and pg_temp.auto('2027-03-01', 'back') = 'Ann 2, Bee 1', 'and today''s counts';
 end $$;
 select 'perf_t8_figures ok' as result;
 rollback;

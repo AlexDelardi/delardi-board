@@ -1,6 +1,6 @@
 -- Rollback of 20270108_perf_w6_01_figures: the seven functions as they were, without perf_periods. Functions only: nothing
--- saved is touched. The page and the service need no change. From January 2027 on the programme "new client" then counts
--- a second receipt of the client's first day again. Safe to run twice.
+-- saved is touched. The page and the service need no change. From January 2027 on the programmes "new client" and "recaptured"
+-- then count a second receipt of the client's first day, or of the day of return, again. Safe to run twice.
 begin;
 set local lock_timeout = '5s';
 -- public.perf_tickets(p_from date, p_to date, p_store smallint)
