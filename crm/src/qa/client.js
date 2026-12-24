@@ -48,10 +48,12 @@ async function pageSuite(browser) {
     check(P + w + "px: the kit's bar stays above the page", await page.isVisible("header.kit-head .kit-burger"));
     // scrolled down, the bar stays at the top and the tabs pin right under it
     // (the Overview is short since the redesign: the page is made tall enough to scroll, for this check alone)
-    await page.evaluate(() => { document.querySelector("#drawer .drawer-body").style.minHeight = "2000px"; window.scrollTo(0, 400); }); await page.waitForTimeout(100);
+    await page.evaluate(() => { document.querySelector("#drawer .drawer-body").style.minHeight = "2000px"; window.scrollTo(0, 900); }); await page.waitForTimeout(100);
     const pin = await page.evaluate(() => ({ y: Math.round(scrollY), bar: Math.round(document.querySelector("header.kit-head").getBoundingClientRect().top),
-      barB: Math.round(document.querySelector(".top").getBoundingClientRect().bottom), tabs: Math.round(document.querySelector("#drawer .card-tabs").getBoundingClientRect().top) }));
-    check(P + w + "px: scrolled, the bar stays at the top and the tabs pin under it", pin.y > 0 && pin.bar === 0 && Math.abs(pin.tabs - pin.barB) <= 1, JSON.stringify(pin));
+      barB: Math.round(document.querySelector(".kit-top").getBoundingClientRect().bottom), tabs: Math.round(document.querySelector("#drawer .card-tabs").getBoundingClientRect().top) }));
+    // the kit's rule since 24 Dec 2026 (slice 6.5b): to 599 px the bar scrolls away and the tabs stand at the top edge
+    check(P + w + "px: scrolled, " + (w < 600 ? "the bar goes and the tabs pin at the top edge" : "the bar stays at the top and the tabs pin under it"),
+      pin.y > 0 && (w < 600 ? pin.barB <= 0 && pin.tabs === 0 : pin.bar === 0 && Math.abs(pin.tabs - pin.barB) <= 1), JSON.stringify(pin));
     await page.evaluate(() => window.scrollTo(0, 0));
     // Back from a page opened by a link: to the list
     await page.click("#card-back");
@@ -145,9 +147,11 @@ async function pageSuite(browser) {
   if (q) await no(page);
   await page.waitForTimeout(100);
   check(P + "a contact: Stay keeps the page, the view and the note", (await page.evaluate(() => [S.cardId, S.view].join())) === "DLD-0001,clients" && (await page.inputValue("#ct-note")) === "Zz will call back");
-  await page.click('.view-tab[data-view="clients"]');
+  // the views are not on a client's page (its own tabs are): the menu has them
+  await page.click("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu");
+  await page.click('#kit-menu [data-kit-key="sec:0"]');
   q = await asked(page);
-  check(P + "a contact: the list's own tab asks once", !!q && kitQ(q), JSON.stringify(q));
+  check(P + "a contact: the list's own section asks once", !!q && kitQ(q), JSON.stringify(q));
   if (q) await yes(page);
   await page.waitForFunction(() => !S.cardId && !S.ov.length); await settled(page);
   check(P + "a contact: Leave on the list's tab goes to the list and logs nothing", !calls.some((c) => c.action === "contact_add") && (await page.isVisible("#list-host")) && (await unloadPrevented(page)) === false);
@@ -348,19 +352,20 @@ async function actionSuite(browser) {
   }
   // ---- offline: what pins under the bar moves down with it, under the network banner (3.4-4 review)
   {
-    const tops = () => page.evaluate(() => {
-      const px = (v) => parseFloat(v) || 0, rs = getComputedStyle(document.documentElement);
-      const net = px(getComputedStyle(document.body).getPropertyValue("--net")), topH = px(rs.getPropertyValue("--top-h")), barH = px(rs.getPropertyValue("--bar-h"));
-      const q = (sel) => { const n = document.querySelector(sel); return n ? px(getComputedStyle(n).top) : null; };
-      return { net, topH, barH, tabs: q("#drawer .card-tabs"), toolbar: q(".toolbar"), th: q("table.clients thead th") };
-    });
-    await page.evaluate(() => document.body.classList.add("offline"));
+    // the banner is a band in the kit's pinned block since 24 Dec 2026 (slice 6.5b): net, its height; topH, the block's
+    const tops = () => page.waitForTimeout(150).then(() => page.evaluate(() => {
+      const px = (v) => parseFloat(v) || 0, q = (sel) => { const n = document.querySelector(sel); return n ? px(getComputedStyle(n).top) : null; };
+      const high = (sel) => { const n = document.querySelector(sel); return n ? Math.round(n.getBoundingClientRect().height) : 0; };
+      return { net: high(".kit-top #net"), topH: high(".kit-top"), barH: high("#toolbar"), tabs: q("#drawer .card-tabs"), toolbar: q(".toolbar"), th: q("table.clients thead th") };
+    }));
+    const down = () => page.evaluate(() => { window.__up = window.__up || netUp; netUp = () => {}; S.offline = true; renderNet(); });      // an answer on its way does not take it back
+    await down();
     const l = await tops();
-    check(P + "offline: the list's filter bar and column headings sit under the banner too", l.net === 36 && l.toolbar === l.topH + l.net && l.th === l.topH + l.barH + l.net, JSON.stringify(l));
-    await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+    check(P + "offline: the list's filter bar and column headings sit under the banner too", l.net === 36 && l.topH === 104 + l.net + 1 && l.toolbar === l.topH && l.th === l.topH + l.barH, JSON.stringify(l));
+    await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page); await down();
     const t = await tops();
-    check(P + "offline: the client's tabs pin under the bar and the banner", t.net === 36 && t.tabs === t.topH + t.net, JSON.stringify(t));
-    await page.evaluate(() => document.body.classList.remove("offline"));
+    check(P + "offline: the client's tabs pin under the bar and the banner", t.net === 36 && t.topH === 56 + t.net && t.tabs === t.topH, JSON.stringify(t));
+    await page.evaluate(() => { netUp = window.__up; S.offline = false; renderNet(); });
     await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.ov.length); await settled(page);
   }
   // a date, in Russian
@@ -415,16 +420,15 @@ async function actionSuite(browser) {
     await ctx.close();
   }
 
-  // ---- a phone: a view chosen in the page's own menu while a client's page is open closes it and does not open it again
+  // ---- a phone: a view chosen in the menu (the kit's since 24 Dec 2026: the CRM's own went, slice 6.5b) while a client's page is open closes it and does not open it again
   {
     const { ctx, page, calls, errors } = await setup(browser, { width: 390, height: 844 }, { touch: true });
     await settled(page);
     await page.click('#list-host [data-id="DLD-0003"]'); await drawerIdle(page);
     await page.evaluate(() => { window.__opens = []; const o = openCard; openCard = function (id, how) { window.__opens.push(id + ":" + how); return o.apply(this, arguments); }; });
     const c0 = calls.filter((c) => c.action === "client").length;
-    await page.evaluate(() => openNav());
-    await page.waitForSelector("#nav.open .nav-row");
-    await page.click('#nav .nav-row:has-text("Insights")');
+    await page.click("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu");
+    await page.click('#kit-menu [data-part=sections] a:has-text("Insights")');
     await page.waitForFunction(() => S.view === "insights" && !S.cardId && !S.ov.length);
     await page.waitForTimeout(300);
     const opens = await page.evaluate(() => window.__opens);
@@ -434,9 +438,8 @@ async function actionSuite(browser) {
     await page.click('#list-host [data-id="DLD-0003"]'); await drawerIdle(page);
     await page.click("#drawer .add-note"); await page.waitForSelector("#note-text");
     await page.fill("#note-text", "Zz typed");
-    await page.evaluate(() => openNav());
-    await page.waitForSelector("#nav.open .nav-row");
-    await page.click('#nav .nav-row:has-text("Insights")');
+    await page.evaluate(() => kitShellOpen()); await page.waitForSelector("#kit-menu");      // the panel is over the bar: no finger opens the menu then
+    await page.evaluate(() => document.querySelector('#kit-menu [data-kit-key="sec:2"]').click());
     q = await cfInfo(page);
     check(P + "phone menu with a typed note: asks once", kitQ(q), JSON.stringify(q));
     await yes(page);

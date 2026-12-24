@@ -80,17 +80,21 @@ function openExport(opts) {
     count: typeof o.count === "number" ? o.count : (o.params ? null : S.total),
     phones: false, busy: false, err: null,          // phone numbers only when ticked (12 Dec 2026)
   };
+  const back = opener();
   pushOverlay("export");
   renderExport();
-  const box = $("#expwrap .exp-first");
-  if (box) box.focus();
+  S.exp.layer = kitLayer($("#expwrap"), { focus: ".exp-first", scrim: $("#expwrap .add-scrim"), remove: false, fallback: back,
+    canClose: () => { closeExport(); return false; } });
 }
 function closeExport(fromHistory, then) {
   if (!S.exp) { if (then) then(); return; }
   if (S.exp.busy) return;
+  const layer = S.exp.layer;
   S.exp = null;
   const host = $("#expwrap");
-  if (host) host.remove();
+  if (host) host.hidden = true;                      // first out of sight, then the focus goes back
+  if (layer) layer.close(!S.locked);
+  if (host) { host.remove(); toastPlace(); }
   if (!fromHistory) popOverlay("export", then); else if (then) then();
 }
 // What the file is called. "Delardi_clients_cannot-lose_2026-10-15.xlsx"
@@ -150,12 +154,13 @@ function renderExport() {
   if (!S.exp) return;
   let host = $("#expwrap");
   if (!host) {
-    host = el("div", { id: "expwrap", class: "addwrap" });
+    host = el("div", { id: "expwrap", class: "addwrap" }, [el("div", { class: "add-scrim" })]);
     document.body.appendChild(host);
+    toastPlace();                                    // the lines that stay make room for it, and it for them
   }
   const e = S.exp;
-  host.innerHTML = "";
-  host.appendChild(el("div", { class: "add-scrim", onclick: () => closeExport() }));
+  const old = host.querySelector(".expbox"), inBox = !!old && old.contains(document.activeElement);
+  if (old) old.remove();
   const scope = e.title || describeFilters().replace(/^·\s*/, "") || tr("Everything on file");
   host.appendChild(el("section", { class: "addbox expbox", role: "dialog", "aria-modal": "true", "aria-labelledby": "exp-title" }, [
     el("div", { class: "sheet-head" }, [
@@ -182,17 +187,13 @@ function renderExport() {
       ]),
     ]),
   ]));
+  if (inBox) (host.querySelector(e.err ? "[type=submit]" : ".exp-first:not([disabled])") || host).focus();     // drawn again: the focus stays in the box
 }
-// Escape closes it, like every other overlay, unless a file is being made.
-document.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape" && S.exp && !S.exp.busy && !document.querySelector("#kit-menu")) { ev.stopPropagation(); closeExport(); }
-}, true);
-
-function exportButton(compact) {
+function exportButton() {
   if (!canExport()) return null;
   return el("button", {
-    class: "btn export-btn" + (compact ? " sm" : ""), type: "button", "data-act": "export",
+    class: "btn export-btn", type: "button", "data-act": "export",
     title: tr("Download the list"), onclick: () => openExport(),
-    text: compact ? "⤓" : tr("Download .xlsx"),
+    text: tr("Download .xlsx"),
   });
 }

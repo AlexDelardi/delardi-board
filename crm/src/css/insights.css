@@ -1,0 +1,145 @@
+/* ===========================================================================
+   Insights (insights.js, insights-telegram.js), and what the Cockpit shares with it: the head of a view, the cards (.icard),
+   the figures (.ins-kpis), the cells of a client and of a date. Frames, tables and their folding are the kit's. Every colour
+   is one of its own: navy and sky for the charts; mist, sky, slate, navy for the four shades of the matrix.
+   ========================================================================= */
+.view-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 16px; }
+.view-head .screen-title { margin: 0; overflow-wrap: anywhere; }
+.ins-meta { margin: -4px 0 16px; font-size: 13px; line-height: 1.45; color: var(--slate); }
+.ins-body.refreshing { opacity: .55; transition: opacity .12s; }
+.ins-h2 { margin: 40px 0 16px; font-size: 24px; line-height: 1.3; }
+.ins-h2:focus { outline: none; }
+.ins-kpis + .ins-h2 { margin-top: 24px; }
+.ins-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+/* two charts side by side from 1100 px, where the table under each stays whole beside the other; the birthdays (.far: twelve
+   months of 44 px, a table of five columns) only on a very wide screen */
+@media (min-width: 1100px) { .ins-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .icard:is(.wide, .far) { grid-column: 1 / -1; } }
+@media (min-width: 1700px) { .icard.far { grid-column: auto; } }
+
+/* ---- the strip of figures: four or five in a row, or in full rows under each other. The three lines of a cell stand level */
+.ins-kpis { margin-bottom: 16px; }
+@media (min-width: 721px) {
+  .ins-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 0; margin-bottom: 0; }
+  .ins-kpis.of-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .ins-kpis .stat { display: grid; grid-row: span 3; grid-template-rows: subgrid; align-content: start; margin-bottom: 16px; }
+}
+@media (min-width: 721px) and (max-width: 1099px) {
+  .ins-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ins-kpis.of-5 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .ins-kpis.of-5 .stat { grid-column: span 2; }
+  .ins-kpis.of-5 .stat:nth-child(n + 4) { grid-column: span 3; }
+}
+
+/* ---- a card */
+.icard .isub { margin: 0; font-size: 13px; line-height: 1.45; color: var(--slate); }
+.icard .lede { margin: 0; font-size: 15px; line-height: 1.5; color: var(--navy-deep); }
+.icard .isub + .lede { margin-top: 8px; }
+.icard .callout { margin: 12px 0 0; }
+.icard > .tbl { margin-top: 16px; }
+.icard .phead + .tbl { margin-top: 0; }
+.icard .empty-line { margin: 0; color: var(--slate); }
+.icard .isub + .empty-line { margin-top: 12px; }
+.icard .numbers { margin-top: 8px; }
+.icard .ih4 { margin: 20px 0 4px; }
+.icard .card-act { margin-top: 16px; }
+.icard .tbl tr.opens { cursor: pointer; }
+.icard .tbl tr.opens:focus-visible { outline-offset: -2px; }
+.icard .tbl :is(.item, .small) { overflow-wrap: break-word; }
+.icard .rid { white-space: nowrap; }
+:where(.icard .tbl) td.r { white-space: nowrap; }   /* not in a block: there the heading may wrap */
+.tbl:is(.bdays, .ck-dates) :is(.bd, .bd + .small), .icard .day { white-space: nowrap; }
+.bd.near { font-weight: 700; }
+ol.pairs { margin: 0; padding: 0; list-style: none; }
+ol.pairs li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--mist); }
+ol.pairs li b { font-weight: 400; text-align: right; white-space: nowrap; }
+
+/* ---- the matrix: class by lifecycle; the number and the sum in every cell, the shade follows the sum */
+.heatgrid { table-layout: fixed; }
+.heatgrid thead th:not(:first-child) { text-align: center; padding: 12px 4px; }
+.heatgrid :is(thead, tbody, tfoot) th:first-child { width: 88px; text-align: left; }
+.heatgrid :is(tbody, tfoot) td { padding: 2px; text-align: center; }
+.heatgrid td.none { color: var(--slate); }
+.heat, .tot { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; min-height: 56px; padding: 6px 4px; border: 0; background: transparent; color: var(--navy-deep); font: 13px/1.3 var(--sans); cursor: pointer; }
+.heat b, .tot b { font: 400 19px/1.2 var(--serif); font-variant-numeric: lining-nums; }
+.heat[data-bin="0"], .heat-scale [data-bin="0"] { background: var(--mist); }
+.heat[data-bin="1"], .heat-scale [data-bin="1"] { background: var(--sky); }
+.heat[data-bin="2"], .heat-scale [data-bin="2"] { background: var(--slate); color: var(--white); }
+.heat[data-bin="3"], .heat-scale [data-bin="3"] { background: var(--navy); color: var(--white); }
+.heat:hover { outline: 2px solid var(--navy); outline-offset: 0; }
+.tot:hover { text-decoration: underline; }
+.heat-scale { display: flex; align-items: center; gap: 2px; margin-top: 12px; font-size: 13px; color: var(--slate); }
+.heat-scale span:first-child { margin-right: 8px; }
+.heat-scale span:last-child { margin-left: 8px; }
+.heat-scale i { width: 28px; height: 12px; }
+@container kit-frame (max-width: 640px) {   /* a phone: the words as they are written, the figure over its unit */
+  .heatgrid thead th:not(:first-child) { padding: 8px 1px; font-size: 12px; font-weight: 400; letter-spacing: -.02em; text-transform: none; }
+  .heatgrid :is(thead, tbody, tfoot) th:first-child { width: 38px; padding: 4px 1px 4px 2px; font-size: 12px; font-weight: 400; letter-spacing: -.02em; text-transform: none; }
+  .heatgrid thead th:first-child { padding: 8px 1px 8px 2px; }
+  .heatgrid thead th:last-child { width: 47px; }
+  .heatgrid :is(tbody, tfoot) td { padding: 1px; }
+  .heat, .tot { padding: 6px 0; font-size: 12px; }
+  .heat b, .tot b { font-size: 17px; }
+  .heat span, .tot span { width: min-content; }
+}
+@container kit-frame (max-width: 330px) { .heatgrid thead th:is(:first-child, :not(:first-child)) { font-size: 11px; } }   /* 360 px: «Активный» is as wide as its column */
+
+/* ---- Priority lists: the place in the order beside the segment, a bar under the sum */
+.play { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 0 8px; }
+.play .rank { color: var(--slate); font: 400 17px/1.35 var(--serif); }
+.play .small { max-width: 560px; }
+@container kit-frame (min-width: 1000px) { .tbl.plays td { white-space: nowrap; } }
+.spend { min-width: 130px; white-space: nowrap; }
+.track { display: block; height: 8px; }
+.fill { display: block; height: 100%; }
+.spend .track { height: 6px; margin-top: 6px; }
+/* ---- Owner books: ten columns, so closer; every figure opens its clients */
+.tbl.books :is(th, td) { padding-left: 8px; padding-right: 8px; }
+.tbl.books thead th { letter-spacing: .04em; }
+.tbl.books thead th:first-child { padding-left: 12px; }
+/* a figure stands where its cell puts it: at the right in the table, at the left in a block, level with its neighbours */
+.cell { display: inline-block; min-width: var(--tap); height: var(--tap); margin: -10px 0; padding: 0; border: 0; background: none; color: var(--navy-deep); font: 15px/44px var(--sans); font-variant-numeric: tabular-nums; text-align: inherit; }
+button.cell { color: var(--navy); text-decoration: underline; text-decoration-color: var(--sky); text-underline-offset: 3px; cursor: pointer; }
+button.cell:hover { text-decoration-color: currentColor; }
+.cell.name { height: auto; min-height: var(--tap); padding: 8px 4px 8px 0; font: 400 17px/1.35 var(--serif); color: var(--navy-deep); }
+.tbl:is(.books, .nums) tr { align-items: end; }   /* in a block: a heading of two lines does not push its figure down */
+@container kit-frame (max-width: 980px) { .cell { margin: -8px 0 -10px; } .cell.name { margin: -6px 0 0; } }   /* the limit of the table (ownersCard) */
+/* a table under a chart, on a phone: closer, so that three columns stand */
+@container kit-frame (max-width: 460px) { .tbl.nums-few:not(.nums-fold) :is(thead, tbody) :is(th, td) { padding-left: 8px; padding-right: 8px; } .tbl.nums-few:not(.nums-fold) thead th { letter-spacing: .02em; } }
+
+/* ---- the charts: navy (.s1), sky (.s2) */
+.part.s1, .sw.s1, .fill.s1 { background: var(--navy); }
+.part.s2, .sw.s2, .fill.s2, .muted-bar .fill { background: var(--sky); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; font-size: 13px; color: var(--slate); }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.legend .sw { flex: none; width: 12px; height: 12px; }
+.cols { margin-top: 16px; }
+.cols .plot { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 16px 0; }
+.cols .col { display: flex; flex-direction: column; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--navy-deep); font: 13px/1.3 var(--sans); }
+.cols button.col { cursor: pointer; }
+.cols .col:hover { background: var(--card); }
+.cols .area { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 180px; border-bottom: 1px solid var(--slate); }
+.cols .cap { padding: 0 1px 4px; text-align: center; font-variant-numeric: tabular-nums; }
+.cols .bar { display: flex; flex-direction: column; width: min(40px, 70%); height: calc(var(--h) * .78); }
+.cols .part { min-height: 1px; flex-basis: 0; }
+.cols .xl { padding: 6px 1px; text-align: center; color: var(--slate); }
+.cols .em .xl { color: var(--navy-deep); font-weight: 700; }
+@container kit-frame (max-width: 552px) { .cols.many .plot { grid-template-columns: repeat(var(--half), minmax(0, 1fr)); } .cols.many .area { height: 132px; } }
+.hbars { margin-top: 12px; }
+.hbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; align-content: center; gap: 2px 16px; width: 100%; min-height: 48px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--mist); background: transparent; color: var(--navy-deep); font: 15px/1.4 var(--sans); text-align: left; }
+button.hbar { cursor: pointer; }
+button.hbar:hover { background: var(--card); }
+.hbar .hv { font-size: 13px; color: var(--slate); text-align: right; font-variant-numeric: tabular-nums; }
+.hbar .track { grid-column: 1 / -1; }
+.hbar.muted-bar .hl { color: var(--slate); }
+
+/* ---- what a mark says, by the pointer, the finger or the keyboard */
+.viztip { position: fixed; z-index: 120; display: flex; flex-direction: column; gap: 2px; max-width: 280px; padding: 8px 12px; background: var(--navy-deep); color: var(--white); font: 13px/1.4 var(--sans); font-variant-numeric: tabular-nums; pointer-events: none; opacity: 0; transition: opacity .08s; }
+.viztip.show { opacity: 1; }
+.viztip b { font-size: 15px; }
+
+/* ---- the birthday list for one month */
+.bd-get { margin-top: 16px; }
+.bd-get-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.bd-get-row select { flex: 0 1 320px; }
+
+@media (max-width: 720px) { .ins-h2 { margin: 32px 0 12px; font-size: 22px; } }

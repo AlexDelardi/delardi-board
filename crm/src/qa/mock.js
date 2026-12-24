@@ -174,12 +174,12 @@ const TICKET_1 = "0e0e0e0e-1111-4222-8333-444455556666";
 const THUMB = (m, v) => "https://hugduzqwyqwryicfzipu.supabase.co/storage/v1/object/public/catalogue-photos/" + m + "/" + v + "/1-400.webp";
 const RICH_LINES = [
   ["2026-11-21", "Messika", "Bracelet", "Браслет MOVE UNO PAVE", 61400000, 0.05, REP_A, "Q0006", "Q0006-WG", "Aurelle Rivière bracelet, white gold", "Браслет Aurelle Rivière, белое золото"],
-  ["2026-08-30", "Bulgari", "Necklace", "Колье SERPENTI VIPER", 112000000, 0, REP_A, "Q0011", "Q0011-RG", "Zz Serpentine necklace, rose gold", "Колье Zz Serpentine, розовое золото"],
+  ["2026-08-30", "Bulgari", "Necklace / pendant", "Колье SERPENTI VIPER", 112000000, 0, REP_A, "Q0011", "Q0011-RG", "Zz Serpentine necklace, rose gold", "Колье Zz Serpentine, розовое золото"],
   ["2026-03-07", "Messika", "Ring", "Кольцо MOVE ROMANE", 38900000, 0.07, REP_B, "Q0007", "Q0007-RG", "Aurelle Rivière ring, rose gold", "Кольцо Aurelle Rivière, розовое золото"],
   ["2025-12-19", "Hublot", "Watch", "Часы CLASSIC FUSION 33", 96500000, 0.03, REP_A, null, null, null, null],
   ["2025-12-19", "Messika", "Earrings", "Серьги MOVE CLASSIQUE", 29640000, 0.05, REP_A, "Q0008", "Q0008-WG", "Aurelle Rivière earrings, white gold", "Серьги Aurelle Rivière, белое золото"],
   ["2025-03-21", "Bulgari", "Watch", "Часы SERPENTI TUBOGAS", 87500000, 0, REP_B, "Q0010", null, null, null],
-  ["2024-06-02", "Zz Atelier", "Pendant", "Подвеска ZZ PETITE", 14800000, 0.1, REP_B, null, null, null, null],
+  ["2024-06-02", "Zz Atelier", "Necklace / pendant", "Подвеска ZZ PETITE", 14800000, 0.1, REP_B, null, null, null, null],
   ["2023-12-14", "Messika", "Ring", "Кольцо MY TWIN", 27300000, 0, REP_A, null, null, null, null],
   ["2022-05-14", "Zz Atelier", "Bracelet", "Браслет ZZ CORDE", 18460000, 0, REP_B, null, null, null, null],
 ].map(([sold_at, brand, category, item, gross, disc, advisor, m, v, en, ru], k, all) => ({ id: 900 + all.length - k, client_id: RICH_ID, sold_at, brand, category, item, qty: 1,
@@ -577,17 +577,15 @@ const LONG_NAME = "Zz-Константинопольская-Мухаммадж�
 const zip = (keys, rows) => rows.map((r) => Object.fromEntries(keys.split(" ").map((k, i) => [k, r[i]])));
 // the list: one row of every kind (a chat lead, a merged, a deleted and a set-aside record, added by the team, a prospect, a
 // related party, do not contact), long names and owners, an owner who left, large sums, contacts
-function richRows(rows) {
-  const put = {
-    0: { display_name: LONG_NAME, lifetime_spend_uzs: 12846500000, last_contact_on: "2026-09-29", last_contact_channel: "call", last_contact_by: REP_A },
-    1: { client_owner: "Zz Former 1", owner_active: false }, 2: { client_owner: LONG_OWNER },
-    3: { review_status: "lead", record_type: "prospect", in_telegram: true, in_colibri: false, in_marketing: false, abc_class: null, rfm_segment: null, lifecycle_status: null, last_purchase_at: null, lifetime_spend_uzs: null },
-    4: { related_party: true, do_not_contact: true, in_telegram: true }, 6: { added_by_hand: true, how_met: "Boutique visit", record_type: "prospect", display_name: LONG_NAME },
-    8: { review_status: "merged", merged_into: "DLD-0003" }, 9: { review_status: "deleted" }, 10: { review_status: "set_aside", record_state: "parked" },
-    11: { added_by_hand: true, how_met: "Recommended by a client", record_type: "prospect", do_not_contact: true, client_owner: LONG_OWNER, rfm_segment: "At risk - high value", lifecycle_status: "At risk", last_contact_on: "2026-09-30" },
-  };
-  return rows.map((r, i) => (put[i] ? { ...r, ...put[i] } : r));
-}
+const RICH = {
+  "DLD-0001": { display_name: LONG_NAME, lifetime_spend_uzs: 12846500000, last_contact_on: "2026-09-29", last_contact_channel: "call", last_contact_by: REP_A },
+  "DLD-0002": { client_owner: "Zz Former 1", owner_active: false }, "DLD-0003": { client_owner: LONG_OWNER },
+  "DLD-0004": { review_status: "lead", record_type: "prospect", in_telegram: true, in_colibri: false, in_marketing: false, abc_class: null, rfm_segment: null, lifecycle_status: null, last_purchase_at: null, lifetime_spend_uzs: null },
+  "DLD-0005": { related_party: true, do_not_contact: true, in_telegram: true }, "DLD-0007": { added_by_hand: true, how_met: "Boutique visit", record_type: "prospect", display_name: LONG_NAME },
+  "DLD-0009": { review_status: "merged", merged_into: "DLD-0003" }, "DLD-0010": { review_status: "deleted" }, "DLD-0011": { review_status: "set_aside", record_state: "parked" },
+  "DLD-0012": { added_by_hand: true, how_met: "Recommended by a client", record_type: "prospect", do_not_contact: true, client_owner: LONG_OWNER, rfm_segment: "At risk - high value", lifecycle_status: "At risk", last_contact_on: "2026-09-30" },
+};
+const richRows = (rows) => rows.map((r) => (RICH[r.client_id] ? { ...r, ...RICH[r.client_id] } : r));
 function richCockpit(d) {
   const name = (list, i) => list.map((r, k) => (k === i ? { ...r, name: LONG_NAME } : r));
   return { ...d, dates: name(d.dates, 2), follow_ups: name(d.follow_ups, 0), missed: name(d.missed, 0),
@@ -628,4 +626,77 @@ function handleRich(body) {
   if (body.action === "insights") return [200, richInsights(d)];
   return [status, d];
 }
-module.exports = { handle, handleRich, signIn, record: find, CONTACTS, DATES, SUGGESTED, RICH_ID, BARE_ID };
+// The whole stand-in for the states (qa/states.js) and the pictures: handleRich, and what a full shop has more of. The
+// Cockpit has every kind of date, step and request and more clients to contact than it shows; the list has clients whose
+// owner left and related parties to count; the longest record (LONG_ID) has long names in every place of its page.
+const LONG_ID = "DLD-0008";
+const moreNames = [LONG_NAME, "Zz-Абдурахманова-Садыкова Мухаббат Зафаровна", "Zz-Искандаров Фаррух Шавкатович", "Zz-Мирзаева Ситора Нодировна", "Zz-Тен Маргарита Валентиновна", "Zz-Рузиев Отабек Хамидуллаевич"];
+// Who is who, here: a name in the Cockpit, in the list and on the client's own page belongs to one reference, with one
+// "do not contact" (qa/points.js opens every row and compares). MORE: people the plain list does not have; each reads and
+// writes the record it is made from.
+const FULL = { ...RICH, "DLD-0007": { ...RICH["DLD-0007"], do_not_contact: true }, [LONG_ID]: { display_name: LONG_NAME, client_owner: LONG_OWNER, lifetime_spend_uzs: 12846500000 } };
+const MORE = Object.fromEntries([["DLD-0801", "DLD-0017", "Zz-Соколова Мария Андреевна"], ["DLD-0802", "DLD-0023", moreNames[1], 486500000], ["DLD-0803", "DLD-0025", moreNames[2], 318500000],
+  ["DLD-0804", "DLD-0029", moreNames[3], 96000000], ["DLD-0805", "DLD-0031", moreNames[4], 41800000], ["DLD-0806", "DLD-0035", moreNames[5], 9300000], ["DLD-0807", "DLD-0037", "Zz-Петрова Анна Игоревна"], ["DLD-0808", "DLD-0041", LONG_NAME, 1204600000]]
+  .map(([id, from, display_name, lifetime_spend_uzs]) => [id, { from, display_name, ...(lifetime_spend_uzs ? { lifetime_spend_uzs } : {}) }]));
+const selfOf = (id) => { const c = find(MORE[id] ? MORE[id].from : id), { from, ...own } = MORE[id] || FULL[id] || {}; return { ...queueRow(c), ...own, client_id: id }; };
+function fullCockpit(d) {
+  if (d.rep !== REP_A) return { ...d, dates: d.dates.map((r) => ({ ...r, do_not_contact: !!selfOf(r.client_id).do_not_contact })) };
+  const people = (rows, ids) => rows.map((r, i) => { const c = selfOf(ids[i]); return { ...r, client_id: ids[i], name: c.display_name, ...("do_not_contact" in r ? { do_not_contact: !!c.do_not_contact } : {}), ...(r.spend ? { spend: c.lifetime_spend_uzs } : {}) }; });
+  const more = { do_not_contact: false };
+  return { ...d, summary: { ...d.summary, clients: 141, spend: 31460000000, contacted_30d: 38, never_contacted: 43, overdue: 14, dates_next_30: 6, follow_ups: 3, missed_open: 3 },
+    dates: people(d.dates.concat([
+      { ...more, kind: "partner_birthday", label: null, on: "2026-11-06", in_days: 21, confirmed: true, years: null },
+      { ...more, kind: "other", label: "Zz открытие галереи современного искусства", on: "2026-11-12", in_days: 27, confirmed: true, years: 5 }]),
+    ["DLD-0013", "DLD-0801", "DLD-0007", "DLD-0019", "DLD-0802", "DLD-0803"]),
+    to_contact_total: 57,
+    to_contact: people(d.to_contact.concat(moreNames.map((name, i) => ({ reason: i % 2 ? "overdue" : "never", days_since: i % 2 ? 231 + i * 97 : null,
+      last_contact_on: i % 2 ? "2026-0" + (1 + (i % 2)) + "-14" : null, last_purchase_at: "202" + (3 + (i % 3)) + "-0" + (1 + i) + "-21", spend: 1,
+      lifecycle: ["Active", "At risk", "Lapsed", "Dormant"][i % 4], abc: "AABBCC"[i], record_type: "client" }))),
+    ["DLD-0001", "DLD-0013", "DLD-0807", "DLD-0019", "DLD-0808", "DLD-0802", "DLD-0803", "DLD-0804", "DLD-0805", "DLD-0806"]),
+    follow_ups: people(d.follow_ups.concat([{ sold_at: "2026-10-01", days_since: 15, stage: "two_weeks", items: 3, net: 1204600000 }]), ["DLD-0001", "DLD-0801", "DLD-0804"]),
+    missed: people(d.missed.concat([
+      { id: 8, asked_at: "2026-10-04T12:00:00Z", kind: "not_carried", brand: "Zz Maison Verlaine", excerpt: "Спрашивала колье с сапфиром к дню рождения сестры, просила прислать фотографии и цену, когда такое появится." },
+      { id: 9, asked_at: "2026-09-21T15:30:00Z", kind: "awaiting", brand: null, excerpt: null }]), ["DLD-0001", "DLD-0805", "DLD-0806"]) };
+}
+// A client's page of the full stand-in says of the person what the list and the Cockpit say.
+// What was saved since (SAVED) is the record's own again.
+const SAVED = new Set();
+function fullSelf(id, d) {
+  if (!MORE[id] && !FULL[id]) return d;
+  const own = Object.fromEntries(Object.entries(MORE[id] || FULL[id]).filter(([k]) => !SAVED.has(id + " " + k)));
+  const { from, display_name, review_status, last_contact_on, last_contact_channel, last_contact_by, ...rest } = own, state = { merged: "merged", deleted: "deleted" }[review_status];
+  const client = { ...d.client, ...rest, client_id: id, ...(display_name ? { name_colibri: display_name, name_marketing: display_name, name_confirmed: display_name } : {}),
+    ...(state ? { record_state: state } : {}), ...(state || rest.record_state ? { state_by: REP_A, state_at: "2026-10-02T09:00:00Z", state_reason: "Zz the same person twice" } : {}) };
+  const said = d.queue && d.queue.review_status;                       // a state or a save of the test's own wins over the list's
+  if (d.client.record_state !== "open" && d.client.record_state !== "confirmed") Object.assign(client, { record_state: d.client.record_state, merged_into: d.client.merged_into, state_by: d.client.state_by, state_at: d.client.state_at, state_reason: d.client.state_reason });
+  return { ...d, client, queue: { ...d.queue, ...rest, client_id: id, ...(display_name ? { display_name } : {}), review_status: review_status || said }, ...(rest.lifetime_spend_uzs === null ? { transactions: [] } : {}) };
+}
+function fullClient(d) {
+  const c = { ...d.client, name_colibri: LONG_NAME, name_marketing: LONG_NAME, name_confirmed: LONG_NAME, client_owner: LONG_OWNER, historic_owner: "Zz Former 1", assigned_owner: LONG_OWNER, lifetime_spend_uzs: 12846500000,
+    contact_note: "Пишет только в Telegram, звонить после 18:00; дома помощница, про подарки при ней не говорить." };
+  return { ...d, client: c, queue: { ...d.queue, display_name: LONG_NAME, client_owner: LONG_OWNER, lifetime_spend_uzs: 12846500000 } };
+}
+function handleFull(body) {
+  const id = body.id, from = MORE[id] ? MORE[id].from : id, was = find(from) ? { ...find(from) } : null, [status, d] = handleRich(from === id ? body : { ...body, id: from });
+  if (status !== 200) return [status, d];
+  if (was) for (const k of Object.keys(was)) if (find(from)[k] !== was[k]) SAVED.add(id + " " + (k === "name_confirmed" ? "display_name" : k));
+  if (body.action === "clients") return [200, { ...d, rows: d.rows.map((r) => (FULL[r.client_id] ? { ...r, ...FULL[r.client_id] } : r)) }];
+  if (body.action === "cockpit" && d.rep) return [200, fullCockpit(d)];
+  if (body.action === "stats") return [200, { ...d, orphaned: { ...d.orphaned, clients: 14, spend: 310500000 }, related_party: { clients: 6, spend: 900000000 } }];
+  if (body.action === "client" && id === LONG_ID) return [200, fullClient(d)];
+  if (d.client && d.queue && id) return [200, fullSelf(id, d)];
+  return [status, d];
+}
+// The data as it was when this file was read, put back in place: the parts of a run (qa/test.js) share one stand-in, and what
+// one of them saves is not the next one's business.
+const STORES = [DB, DEMO, CONTACTS, PERSONAL, DATES, SUGGESTED, EVENTS, CHATS, MISSED], FRESH = structuredClone(STORES), first = nextPrs;
+function reset() {
+  structuredClone(FRESH).forEach((was, i) => {
+    const now = STORES[i];
+    if (Array.isArray(now)) now.splice(0, now.length, ...was);
+    else { for (const k of Object.keys(now)) delete now[k]; Object.assign(now, was); }
+  });
+  nextPrs = first;
+  SAVED.clear();
+}
+module.exports = { reset, handle, handleRich, handleFull, signIn, record: find, selfOf, CONTACTS, DATES, SUGGESTED, RICH_ID, BARE_ID, LONG_ID };

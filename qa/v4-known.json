@@ -13,57 +13,8 @@
   },
   "crm": {
    "step": "V4a",
-   "done": false,
-   "known": {
-    "boxScroll": {
-     "div#cockpit-host div.ck-grid section.icard.ck-card div.tbl-scroll": "cockpit P/en; cockpit L/ru",
-     "div#quick-host div.qchips": "clients PS",
-     "div.ins-body div.ins-grid section.icard.bd-card div.tbl-scroll.stacked": "insights L/en; insights D/ru"
-    },
-    "spill": {
-     "section#drawer[tab=cleanup] div.card-tabs button.card-tab[tab=purchases]>section#drawer[tab=cleanup] div.card-tabs button.card-tab[tab=purchases]": "client-cleanup P/ru"
-    },
-    "targets": {
-     "div#card-panel section.drawer-section div.qchips.pchips button.qchip": "client-purchases TLDW = 60.8×28.9",
-     "div#card-panel section.drawer-section.dups button.btn.sm.subtle": "client-cleanup TLDW = 190.3×30.8",
-     "div#card-panel section.drawer-section.review div.actions button.btn.subtle[act=set-aside]": "client-cleanup TLDW = 97.8×36.3",
-     "div#ins-host div.ins-bar div.seg-ctl button~1": "insights TLDW = 132.6×33.5",
-     "div#ins-host div.ins-bar div.seg-ctl button~2": "insights TLDW = 175.3×33.5",
-     "div#quick-host div.qchips button.qchip": "clients TLDW = 91.5×28.9",
-     "div#toolbar button.btn.filters-toggle": "clients TLDW = 84.9×36",
-     "div#toolbar div.add-field button.btn.export-btn[act=export]": "clients TLDW = 114.4×36.3",
-     "div#toolbar div.add-field button.btn.primary.add-client[act=add-client]": "clients TLDW = 118.3×36.3",
-     "div#toolbar label.field.search input[search]": "clients TLDW = 215×36",
-     "div.ins-grid section.icard details.numbers summary": "insights TLDW = 115.6×18.8",
-     "section#drawer[tab=cleanup] div.card-tabs button.card-tab[tab=overview]": "client-cleanup P/ru = 43×48",
-     "section#drawer[tab=history] div.card-tabs button.card-tab[tab=overview]": "client-history P/ru = 43.5×48",
-     "section#drawer[tab=purchases] div.card-tabs button.card-tab[tab=overview]": "client-purchases P/ru = 43.3×48",
-     "section.icard div.bd-get div.bd-get-row button.btn[act=export-birthdays]": "insights TLDW = 126.8×36.3",
-     "section.icard div.cols div.plot button.col": "insights PSLD = 23.7×169",
-     "section.icard div.cols div.plot button.col.em": "insights PSLD = 23.7×169",
-     "select#bd-month": "insights TLDW = 251.7×34",
-     "tr th div.th-in button.th-filter": "clients TLDW = 15.5×20",
-     "tr th div.th-in button.th-sort": "clients TLDW = 56.9×20.5",
-     "tr th.col-abc div.th-in button.th-filter": "clients LDW = 15.5×20",
-     "tr th.col-abc div.th-in button.th-sort": "clients LDW = 38.9×20.5",
-     "tr th.col-life div.th-in button.th-filter": "clients DW = 15.5×20",
-     "tr th.col-life div.th-in button.th-sort": "clients DW = 77.8×20.5",
-     "tr th.col-owner div.th-in button.th-filter": "clients TLDW = 15.5×20",
-     "tr th.col-owner div.th-in button.th-sort": "clients TLDW = 58.3×20.5",
-     "tr th.col-seg div.th-in button.th-filter": "clients DW = 15.5×20",
-     "tr th.col-seg div.th-in button.th-sort": "clients DW = 71.2×20.5",
-     "ul.lines.missed-list li div.actions.mact button.btn.sm": "client-purchases TLDW = 86.3×30.8",
-     "ul.lines.missed-list li div.actions.mact button.btn.sm.subtle": "client-purchases TLDW = 54×30.8"
-    },
-    "textSize": {
-     "div#toolbar button.btn.filters-toggle.m::after": "clients PS",
-     "div#toolbar button.btn.filters-toggle::after": "clients TLDW",
-     "li div.amt span.chip span.glyph": "client-purchases TLDW",
-     "tbody tr.soon td.w div.bd::before": "cockpit,insights PSTLDW",
-     "td.col-ref div.ref span.chip.dashed span.glyph": "clients TLDW",
-     "td.col-ref div.ref span.chip.dnc span.glyph": "clients TLDW"
-    }
-   }
+   "done": true,
+   "known": {}
   },
   "catalogue": {
    "step": "V2",

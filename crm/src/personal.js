@@ -1,9 +1,9 @@
 /* ===========================================================================
    Phones, the contact log and personal data (API v11)
    - Phone numbers reach the page for everyone with CRM access (Alex, 22
-     Sept): on the card with Call, Telegram and WhatsApp; in the clean-up
-     table; when settling the phone field, typed or taken from a source; and
-     in the search box. They are hidden with the amounts in discreet mode.
+     Sept): on the client's page with Call, Telegram and WhatsApp; in the
+     details; when settling the phone field, typed or taken from a source; and
+     in the search box. They are hidden with the amounts ("Hide amounts").
    - Step 9, the contact log: every contact is kept (date, how, by whom, a
      note); the latest shows on the card and in the list. "Log contact" sits
      in the card's foot. The one who logged a contact can take it back for 15
@@ -36,7 +36,6 @@ Object.assign(RU, {
   "Name, reference or phone": "Имя, номер карты или телефон",
   "Search by name, client reference or phone number": "Поиск по имени, номеру клиента или телефону",
   // contact log
-  "Last contact": "Последний контакт",
   "none logged yet": "пока не отмечен",
   "Log a contact": "Отметить контакт",
   "Log contact": "Отметить контакт",
@@ -44,14 +43,11 @@ Object.assign(RU, {
   "Phone call": "Звонок",
   "Email": "Эл. почта",
   "Other": "Другое",
-  "When": "Когда",
   "How": "Как",
   "By": "Кто",
   "Me ({name})": "Я ({name})",
   "Today": "Сегодня",
   "Yesterday": "Вчера",
-  "Note (optional)": "Заметка (необязательно)",
-  "E.g. called about the new collection, will visit on Saturday": "Например: позвонили про новую коллекцию, придёт в субботу",
   "Say how the contact was made.": "Укажите, как был контакт.",
   "Enter the date as dd.mm.yyyy.": "Введите дату в формате дд.мм.гггг.",
   "A contact cannot be in the future.": "Контакт не может быть в будущем.",
@@ -62,7 +58,6 @@ Object.assign(RU, {
   "Remove contact": "Удалить контакт",
   "Remove date": "Удалить дату",
   "logged by {by}": "отметил(а) {by}",
-  "Show all {n}": "Показать все ({n})",
   "Show fewer": "Свернуть",
   "Show all": "Показать всё",
   "{d} · {how} · {by}": "{d} · {how} · {by}",
@@ -98,9 +93,7 @@ Object.assign(RU, {
   "Classic": "Классика",
   "Modern": "Современный",
   "Statement": "Яркий, заметный",
-  "From the questionnaire": "Из анкеты",
   "Use the questionnaire's answer": "Взять ответ из анкеты",
-  "{by}, {d}": "{by}, {d}",
   "Ring size — tap every size that fits": "Размер кольца — отметьте все подходящие",
   "Other sizes": "Другие размеры",
   "E.g. 12.5 or 23": "Например, 12,5 или 23",
@@ -113,15 +106,12 @@ Object.assign(RU, {
   "For deliveries, gifts and invitations": "Для доставки, подарков и приглашений",
   "What the team should know: family, interests, how they like to be served…": "Что важно знать команде: семья, интересы, как предпочитает обслуживание…",
   "Wedding anniversary": "Годовщина свадьбы",
-  "Partner's birthday": "День рождения партнёра",
-  "Child's birthday": "День рождения ребёнка",
   "What is the date?": "Что за дата?",
   "Name or note (optional)": "Имя или пояснение (необязательно)",
   "Name the date": "Название даты",
   "E.g. husband Rustam": "Например, муж Рустам",
   "E.g. son Daniyar": "Например, сын Данияр",
   "E.g. first purchase together": "Например, первая совместная покупка",
-  "Date": "Дата",
   "dd.mm or dd.mm.yyyy": "дд.мм или дд.мм.гггг",
   "Enter the date as dd.mm or dd.mm.yyyy.": "Введите дату как дд.мм или дд.мм.гггг.",
   "That is not a real date.": "Такой даты не существует.",
@@ -221,18 +211,16 @@ function cardPhones(data) {
   return out;
 }
 const PHONE_SRC = { confirmed: "confirmed", colibri: "Colibri", marketing: "questionnaire", typed: "typed in by the team", telegram: "Telegram", chat: "Telegram chat" };
-function phoneActions(p) {
-  if (!p.callable) return null;
-  const shown = phoneShown(p);
-  return el("div", { class: "ph-acts" }, [
-    el("a", { class: "btn sm", href: "tel:" + p.e164, "aria-label": tr("Call {p}", { p: shown }) }, [tr("Call")]),
-    el("a", { class: "btn sm subtle", href: "https://t.me/" + p.e164, target: "_blank", rel: "noopener",
-      "aria-label": tr("Write to {p} in Telegram", { p: shown }) }, ["Telegram"]),
-    el("a", { class: "btn sm subtle", href: "https://wa.me/" + p.digits, target: "_blank", rel: "noopener",
-      "aria-label": tr("Write to {p} in WhatsApp", { p: shown }) }, ["WhatsApp"]),
-  ]);
+// Call, Telegram and WhatsApp for a number that can be dialled: the head and a phone's bar (mayReachOut, overview.js).
+// signs: a sign before each word. The bar at a phone's foot goes without: with them its three words do not fit 360 px in Russian.
+function contactLinks(p, signs = true) {
+  const sign = (name) => (signs ? icon(name) : null), shown = phoneShown(p), out = { target: "_blank", rel: "noopener" };
+  return [
+    el("a", { class: "btn", href: "tel:" + p.e164, "aria-label": tr("Call {p}", { p: shown }) }, [sign("call"), tr("Call")]),
+    el("a", { class: "btn", href: "https://t.me/" + p.e164, ...out, "aria-label": tr("Write to {p} in Telegram", { p: shown }) }, [sign("telegram"), "Telegram"]),
+    el("a", { class: "btn", href: "https://wa.me/" + p.digits, ...out, "aria-label": tr("Write to {p} in WhatsApp", { p: shown }) }, [sign("whatsapp"), "WhatsApp"]),
+  ];
 }
-// The clean-up table: each source's number in its own column.
 // Which source a phone form starts on.
 function phonePreset(c, flag) {
   if (flag === "conflict") return "";
@@ -260,6 +248,8 @@ function phoneTypedError(e) {
 }
 
 /* -------------------------------------------------------------- contact log */
+// Two fields of a form beside each other where its block is wide enough, else one under the other.
+const pair = (a, b, cls) => el("div", { class: "two pair" + (cls ? " " + cls : "") }, [el("div", {}, a), el("div", {}, b)]);
 const CONTACT_CHANNELS = [["visit", "Visit"], ["call", "Phone call"], ["telegram", "Telegram"], ["whatsapp", "WhatsApp"], ["email", "Email"], ["other", "Other"]];
 const channelLabel = (ch) => tr((CONTACT_CHANNELS.find((x) => x[0] === ch) || ["", ch || "—"])[1]);
 const todayIso = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);     // Tashkent
@@ -324,10 +314,10 @@ function contactLogForm(c, e) {
         onclick: () => setDate(isoMinusDays(todayIso(), 1)), text: tr("Yesterday") })]),
     el("fieldset", { class: "opt-grid" }, [el("legend", { text: tr("How") }),
       ...CONTACT_CHANNELS.map(([v, l]) => radio("ct-ch", v, e.channel === v, tr(l), (x) => { e.channel = x; }))]),
-    el("label", { for: "ct-by", class: "lbl", text: tr("By") }), by,
-    el("label", { for: "ct-note", class: "lbl", text: tr("Note (optional)") }),
-    el("input", { type: "text", id: "ct-note", maxlength: "500", value: e.note || "",
-      placeholder: tr("E.g. called about the new collection, will visit on Saturday"), oninput: (ev) => { e.note = ev.target.value; } }),
+    pair([el("label", { for: "ct-by", class: "lbl", text: tr("By") }), by],
+      [el("label", { for: "ct-note", class: "lbl", text: tr("Note (optional)") }),
+        el("input", { type: "text", id: "ct-note", maxlength: "500", value: e.note || "",
+          placeholder: tr("E.g. called, will visit on Saturday"), oninput: (ev) => { e.note = ev.target.value; } })], "long-second"),
     formError(), formButtons(tr("Log contact")),
   ]);
 }
@@ -345,12 +335,7 @@ const pickLabels = (list, vals) => (vals || []).map((v) => tr((list.find((x) => 
 const numText = (n) => Number(n).toLocaleString(LOC(), { maximumFractionDigits: 1 });
 const personalOf = (data) => (data && data.personal) || {};
 const datesOf = (data) => (data && data.important_dates) || [];
-function dateText(d) {
-  const x = new Date(Date.UTC(d.year || 2000, d.month - 1, d.day));
-  const opts = { day: "numeric", month: "long", timeZone: "UTC" };
-  if (d.year) opts.year = "numeric";
-  return x.toLocaleDateString(LOC(), opts);
-}
+const dateText = (d) => dayText(d.day, d.month, d.year);
 function dateWhat(d) {
   const k = tr((DATE_KINDS.find((x) => x[0] === d.kind) || ["", d.kind])[1]);
   return d.kind === "other" ? (d.label || k) : k + (blank(d.label) ? "" : " (" + d.label + ")");
@@ -383,11 +368,11 @@ function startPersonal(group, data) {
   startEdit({ kind: "personal", group, ...(group === "sizes" ? { other: "" } : {}) });
 }
 function personalFormFor(c) {
-  const e = S.edit;
-  if (e.kind === "impdate") return dateForm(e);
-  if (e.group === "sizes") return sizesForm(e);
-  if (e.group === "prefs") return prefsForm(c, e);
-  return textForm(e);
+  const e = S.edit, group = e.kind === "impdate" ? "dates" : e.group;
+  if (group === "address" || group === "about") return textForm(e);      // its one label is the group's name
+  const form = group === "dates" ? dateForm(e) : group === "sizes" ? sizesForm(e) : prefsForm(c, e);
+  if (!sheetMode()) form.prepend(el("h4", { text: tr(PERSONAL_GROUPS.find(([k]) => k === group)[1]) }));      // a phone's panel has it as its title
+  return form;
 }
 const checkOpt = (name, v, on, label, toggle) => el("label", { class: "opt check" }, [
   el("input", { type: "checkbox", name, value: v, checked: on ? true : null, onchange: (ev) => toggle(v, ev.target.checked) }), el("span", { text: label })]);
@@ -419,10 +404,10 @@ function sizesForm(e) {
       el("div", { class: "ring-chips" }, chips.map((r) => el("button", { type: "button", class: "qchip ring", "aria-pressed": e.rings.includes(r) ? "true" : "false",
         onclick: (ev) => { toggleIn(e.rings, r, !e.rings.includes(r)); ev.currentTarget.setAttribute("aria-pressed", e.rings.includes(r) ? "true" : "false"); },
         text: numText(r) })))]),
-    el("label", { for: "ps-other", class: "lbl", text: tr("Other sizes") }),
-    el("input", { type: "text", id: "ps-other", inputmode: "decimal", maxlength: "30", value: e.other || "", placeholder: tr("E.g. 12.5 or 23"),
-      oninput: (ev) => { e.other = ev.target.value; } }),
-    el("div", { class: "two" }, [
+    el("div", { class: "two trio" }, [
+      el("div", {}, [el("label", { for: "ps-other", class: "lbl", text: tr("Other sizes") }),
+        el("input", { type: "text", id: "ps-other", inputmode: "decimal", maxlength: "30", value: e.other || "", placeholder: tr("E.g. 12.5 or 23"),
+          oninput: (ev) => { e.other = ev.target.value; } })]),
       el("div", {}, [el("label", { for: "ps-wrist", class: "lbl", text: tr("Wrist, cm") }),
         el("input", { type: "text", id: "ps-wrist", inputmode: "decimal", maxlength: "5", value: e.wrist || "", placeholder: "16",
           oninput: (ev) => { e.wrist = ev.target.value; } })]),
@@ -445,12 +430,12 @@ function prefsForm(c, e) {
     group(tr("Metal"), "pp-metal", METALS, e.metals),
     group(tr("Stones"), "pp-stone", STONES, e.stones),
     group(tr("Style"), "pp-style", STYLES, e.styles),
-    el("label", { for: "pp-fav", class: "lbl", text: tr("Favourite brands and collections") }), fav,
-    !blank(q) && blank(e.fav) ? el("button", { type: "button", class: "btn sm subtle use-q", onclick: () => { e.fav = String(q).slice(0, 300); renderDrawer(); } },
-      [tr("Use the questionnaire's answer") + ": ", el("b", { text: q })]) : null,
-    el("label", { for: "pp-dis", class: "lbl", text: tr("Dislikes") }),
-    el("input", { type: "text", id: "pp-dis", maxlength: "300", value: e.dislikes || "", placeholder: tr("E.g. no yellow gold, nothing too large"),
-      oninput: (ev) => { e.dislikes = ev.target.value; } }),
+    pair([el("label", { for: "pp-fav", class: "lbl", text: tr("Favourite brands and collections") }), fav,
+      !blank(q) && blank(e.fav) ? el("button", { type: "button", class: "btn sm subtle use-q", onclick: () => { e.fav = String(q).slice(0, 300); renderDrawer(); } },
+        [tr("Use the questionnaire's answer") + ": ", el("b", { text: q })]) : null],
+    [el("label", { for: "pp-dis", class: "lbl", text: tr("Dislikes") }),
+      el("input", { type: "text", id: "pp-dis", maxlength: "300", value: e.dislikes || "", placeholder: tr("E.g. no yellow gold, nothing too large"),
+        oninput: (ev) => { e.dislikes = ev.target.value; } })]),
     el("label", { for: "pp-note", class: "lbl", text: tr("Note") }),
     el("input", { type: "text", id: "pp-note", maxlength: "300", value: e.note || "", placeholder: tr("E.g. prefers delicate pieces for every day"),
       oninput: (ev) => { e.note = ev.target.value; } }),
@@ -491,12 +476,12 @@ function dateForm(e) {
   return el("form", { class: "editor p-form", "data-form": "date", onsubmit: submit }, [
     el("fieldset", { class: "opt-grid" }, [el("legend", { text: tr("What is the date?") }),
       ...DATE_KINDS.map(([v, l]) => radio("pd-kind", v, e.dkind === v, tr(l), (x) => { e.dkind = x; renderDrawer(); }))]),
-    el("label", { for: "pd-label", class: "lbl", text: tr(e.dkind === "other" ? "Name the date" : "Name or note (optional)") }),
-    el("input", { type: "text", id: "pd-label", maxlength: "80", value: e.label || "", placeholder: ph[e.dkind] ? tr(ph[e.dkind]) : "",
-      oninput: (ev) => { e.label = ev.target.value; } }),
-    el("label", { for: "pd-date", class: "lbl", text: tr("Date") }),
-    el("input", { type: "text", id: "pd-date", inputmode: "numeric", autocomplete: "off", maxlength: "10", placeholder: tr("dd.mm or dd.mm.yyyy"),
-      value: e.text || "", oninput: (ev) => { const t = maskDmy(ev.target.value); if (t !== ev.target.value) ev.target.value = t; e.text = t; } }),
+    pair([el("label", { for: "pd-label", class: "lbl", text: tr(e.dkind === "other" ? "Name the date" : "Name or note (optional)") }),
+      el("input", { type: "text", id: "pd-label", maxlength: "80", value: e.label || "", placeholder: ph[e.dkind] ? tr(ph[e.dkind]) : "",
+        oninput: (ev) => { e.label = ev.target.value; } })],
+    [el("label", { for: "pd-date", class: "lbl", text: tr("Date") }),
+      el("input", { type: "text", id: "pd-date", inputmode: "numeric", autocomplete: "off", maxlength: "10", placeholder: tr("dd.mm or dd.mm.yyyy"),
+        value: e.text || "", oninput: (ev) => { const t = maskDmy(ev.target.value); if (t !== ev.target.value) ev.target.value = t; e.text = t; } })]),
     formError(), formButtons(tr("Add")),
   ]);
 }

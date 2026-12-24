@@ -121,7 +121,8 @@ const ways = (form, phone) => [
   ["a tool in the menu", (p) => menu(p, '^="tool:"'), null],
   ["Lock", (p) => (phone ? menu(p, '="lock"') : tap(p, "header.kit-head [data-part=lock]")), null],
   ...(phone ? [["the panel's Close", (p) => tap(p, "#drawer .sheet .close"), (s) => s.card === A && s.ov === "card"], ["a tap beside the panel", (p) => tap(p, "#drawer .sheet-scrim"), (s) => s.card === A && s.ov === "card"]]
-    : [["a view tab", (p) => tap(p, '.view-tab[data-view="cockpit"]'), (s) => s.view === "cockpit" && !s.card]]),
+    // a view tab stood here until 24 Dec 2026 (slice 6.5b): a client's page has its own tabs only, the views are in the menu (above, and here the one next to it)
+    : [["another section in the menu", (p) => menu(p, '="sec:1"'), (s) => s.view === "cockpit" && !s.card]]),
   ...(form === "how do you know" ? [] : [["a link on the page", (p) => tap(p, '#drawer [data-act="all-purchases"]'), (s) => s.card === A && s.tab === "purchases" && s.ov === "card"]]),
 ];
 const cancel = (page) => tap(page, "#drawer form.editor .form-actions .btn.subtle");

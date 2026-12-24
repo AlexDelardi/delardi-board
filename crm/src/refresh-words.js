@@ -8,9 +8,7 @@
    12 Dec 2026 (clean-up 3.4-5).
    ========================================================================= */
 Object.assign(RU, {
-  "Set aside": "Отложено",
-  "To confirm": "Подтвердить",
-  // the card history (app.js eventText)
+  // the card history (record.js eventText)
   "Created by the Colibri refresh": "Создан обновлением из Colibri",
   "Purchase lines added by the Colibri refresh: {n}": "Строк покупок добавлено обновлением из Colibri: {n}",
   "First purchase in Colibri: now a client": "Первая покупка в Colibri: теперь клиент",
@@ -18,22 +16,9 @@ Object.assign(RU, {
   "{field} changed in Colibri": "{field}: изменено в Colibri",
   "A Colibri refresh was undone; this record is back as it was": "Обновление из Colibri откачено; запись вернулась к прежнему виду",
   "Exports for {a} – {b}.": "Выгрузки за период {a} – {b}",
-  "One source only": "Один источник",
-  "Not on file": "Нет данных",
-  "Needs attention": "Требует внимания",
-  "New clients": "Новые клиенты",
   "none": "нет",
-  "Name": "Имя",
-  "Lines": "Строки",
-  "First purchase": "Первая покупка",
   "birthday": "день рождения",
   "phone": "телефон",
-  "Client": "Клиент",
   "In the file": "В базе",
-  "Last purchase": "Последняя покупка",
   "Show all {n}": "Показать все ({n})",
-  "Date": "Дата",
-  "Brand": "Бренд",
-  "Net": "Сумма",
-  "History": "История",
 });

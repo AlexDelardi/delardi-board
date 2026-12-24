@@ -1,0 +1,300 @@
+/* ===========================================================================
+   A client's page: its head, tabs and foot, the Overview, Purchases, Details, History, Full record. Drawn by record.js,
+   overview.js, personal.js, purchases.js and telegram.js. Frames, tables, buttons and headings are the kit's; the forms are
+   in forms.css. One column to 720 px, two to 1023, three from 1024.
+   ========================================================================= */
+/* #drawer keeps its name; it is a page of its own under the bar, full width on every size. --pad: the page's side margin */
+.drawer { --pad: 24px; display: none; background: var(--white); }
+.drawer.open { display: block; }
+@media (max-width: 720px) { .drawer { --pad: 16px; } }
+body.card-open #app > main, body.card-open .kit-top .kit-tabs { display: none; }
+/* #app holds only the bar then: without a box of its own, so that the bar sticks over the whole page and not over it alone */
+body.card-open #app { display: contents; }
+
+/* ---- the head: Back and the number; the name and its one state; the figures; the buttons */
+.drawer-head { padding: 0 var(--pad); }
+.head-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+.card-back { margin-left: -8px; padding: 0 8px; text-decoration: none; }
+.eyebrow { color: var(--slate); font-variant-numeric: tabular-nums; }
+.head-id { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 16px; }
+#drawer-title { min-width: 0; margin: 0; font-size: 36px; line-height: 1.15; overflow-wrap: anywhere; }
+#drawer-title:focus { outline: none; }   /* the title takes the focus by script (the page opening), never by Tab */
+.head-id .chips { min-width: 0; }
+.head-id .chip { min-height: 28px; white-space: normal; overflow-wrap: anywhere; }
+.state-link { display: inline-flex; align-items: center; min-height: var(--tap); }
+.state-link .chip { text-decoration: underline; text-underline-offset: 3px; }
+.head-figs { display: flex; gap: 0 32px; margin: 0; }
+.fig { min-width: 0; padding-right: 32px; border-right: 1px solid var(--mist); }
+.fig:last-child { padding-right: 0; border-right: 0; }
+.fig dt { margin: 0 0 4px; color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.fig-n { margin: 0; color: var(--navy-deep); font: 400 30px/1.1 var(--serif); font-variant-numeric: lining-nums tabular-nums; overflow-wrap: anywhere; }
+.head-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; }
+.head-acts > div { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.note-acts { margin-left: auto; }
+@media (max-width: 1023px) {
+  #drawer-title { font-size: 30px; }
+  .head-figs { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 12px 32px; }
+  .fig:nth-child(2) { padding-right: 0; border-right: 0; }
+  .fig-n { font-size: 26px; }
+  .head-acts > div { gap: 8px; }
+}
+/* an iPad held upright: the three ways to reach the client and the two buttons keep one row */
+@media (min-width: 721px) and (max-width: 899px) { .head-acts .btn { gap: 6px; padding: 0 10px; font-size: 14px; } }
+@media (max-width: 720px) {
+  .head-id { margin-top: 0; }
+  #drawer-title { font-size: 26px; }
+  .head-figs { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); justify-content: stretch; gap: 12px; }
+  .fig { padding-right: 12px; }
+  .fig-n { font-size: 22px; }
+}
+
+/* The client's own tabs, the kit's look: they stand under the head and stop under the bar, or at the top edge where the bar
+   goes (to 599 px, and in a low window: card-bar-goes; syncSticky, app.js). Brought back by the keyboard, the bar comes over
+   them, as in the kit. */
+.card-tabs { position: sticky; top: var(--top-h); z-index: 30; flex-wrap: nowrap; column-gap: 16px; margin-top: 16px; padding: 0 calc(var(--pad) - 8px); }
+.card-tab { gap: 8px; padding: 0 8px; }
+/* a name takes the room it needs when it is bold: the tabs stand still, on one line or on two, whichever is on */
+.card-tab .tl { display: grid; min-width: 0; }
+.card-tab .tl::after { content: attr(data-bold); height: 0; overflow: clip; font-weight: 700; visibility: hidden; }
+.card-tab .badge { min-width: 24px; padding: 1px 6px; background: var(--card); border: 1px solid var(--mist); color: var(--navy); font: 400 12px/1.4 var(--sans); text-align: center; }
+.card-bar-goes .kit-top { top: calc(-1 * var(--kit-bar-h, 56px)); }
+.kit-bar-held .kit-top { top: 0; }
+.kit-bar-held.card-bar-goes .card-tabs { top: calc(var(--top-h) + var(--kit-bar-h, 56px)); }
+@media (max-width: 599px) {
+  .kit-bar-held .card-tabs { top: calc(var(--top-h) + var(--kit-bar-h, 56px)); }
+  /* all four fit a phone, in Russian too: a long name ("Данные клиента") takes two lines rather than going off the edge */
+  .card-tabs { column-gap: 0; justify-content: space-between; }
+  .card-tabs { padding: 0 calc(var(--pad) - 6px); }
+  .card-tab { gap: 4px; padding: 0 6px; line-height: 1.2; }
+  .card-tab[data-tab="cleanup"] { flex: 0 1 auto; white-space: normal; }
+}
+@media (max-width: 389px) { .card-tab { font-size: 14px; padding: 0 4px; } .card-tab[data-tab="cleanup"] .tl { width: min-content; } }
+/* what takes the keyboard stops clear of the tabs above it, and of the bar at a phone's foot and the lines that stay below it (--foot-h, --stay: toastPlace) */
+#drawer :is(.drawer-body, .drawer-foot) :is(a, button, input, select, textarea, summary, [tabindex], [role="alert"]), #drawer .ov-more { scroll-margin: calc(var(--top-h) + var(--card-tabs-h, 48px) + 8px) 0 calc(max(var(--foot-h, 0px), var(--stay, 0px)) + 12px); }
+
+/* ---- the page under the tabs: frames, 16 px apart */
+.drawer-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px var(--pad) calc(12px + var(--stay, 0px)); }      /* --stay: the last field can go up over the lines that stay (clearOfStay, app.js) */
+.drawer-body.busy { cursor: progress; }
+.drawer-foot { position: sticky; bottom: 0; z-index: 20; display: flex; gap: 8px; padding: 10px var(--pad) calc(10px + env(safe-area-inset-bottom)); background: var(--white); border-top: 1px solid var(--mist); }
+.drawer-foot .btn { flex: 1 1 auto; min-width: 0; padding: 0 6px; font-size: 14px; }
+@media (max-width: 720px) { .drawer-body { gap: 12px; padding-top: 12px; } }
+@media (max-width: 389px) { .drawer-foot { gap: 6px; } .drawer-foot .btn { padding: 0 4px; font-size: 13px; } }
+#drawer .phead .h2 { min-width: 0; }
+#drawer .phead .aside { font-variant-numeric: tabular-nums; }
+/* the band of a client who asked not to be contacted: the page's whole width */
+.dnc-banner { display: flex; flex-wrap: wrap; gap: 0 12px; margin: -16px calc(-1 * var(--pad)) 0; padding: 12px var(--pad); background: var(--card); border-bottom: 1px solid var(--sky); color: var(--navy); overflow-wrap: anywhere; }
+@media (max-width: 720px) { .dnc-banner { margin-top: -12px; } }
+/* a small heading in a frame, with a word or a button at its right */
+.ov-sub { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 4px; color: var(--navy); font: 700 13px/1.4 var(--sans); }
+.ov-sub :is(span, .aside) { color: var(--slate); font-weight: 400; }
+.fsub { display: block; color: var(--slate); font-size: 13px; line-height: 1.45; }
+.soon { color: var(--navy); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.glance-note, .ov-none { margin: 0; }
+
+/* ---- the Overview */
+.ov { display: grid; gap: 16px; align-items: start; }
+.ov.cols-3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1.3fr); }
+.ov.cols-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+.ov.cols-3.two { grid-template-columns: minmax(0, 1fr) minmax(0, 2.9fr); }
+.ov-col { display: grid; gap: 16px; min-width: 0; }
+@media (max-width: 720px) { .ov, .ov-col { gap: 12px; } }
+
+/* Client: a fact under its name; two side by side where the frame is wide enough */
+.ov-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 16px; margin: -8px 0; clip-path: inset(1px -8px 0); }   /* the first line of all is cut off: lines stand between the facts */
+.ov-row { padding: 8px 0; border-top: 1px solid var(--mist); }
+.ov-row dt, .pgroup dt { color: var(--slate); font: 700 12px/1.35 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.ov-row dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+@container kit-frame (min-width: 260px) {
+  .ov-rows { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .ov-row dt { letter-spacing: .05em; }
+  .ov-row.wide { grid-column: 1 / -1; }
+}
+.ph-row + .ph-row { margin-top: 4px; }
+.ph-num { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--navy); font-variant-numeric: tabular-nums; white-space: nowrap; }
+a.ph-num { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--sky); }
+a.ph-num:hover { text-decoration-color: var(--navy); }
+.ph-src { margin-top: -8px; color: var(--slate); font-size: 13px; line-height: 1.45; }
+.ph-row .ph-acts { display: flex; gap: 12px; margin: -4px 0 -4px -4px; }
+.tg-missed dd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; }
+.tg-missed .linkish { margin: -11px 0; padding: 0; justify-content: flex-end; }
+.ph-acts .linkish { font-size: 13px; }
+
+/* Purchases: the brands ranked, a thin bar under each; then the latest lines, their sums under one unit */
+.brand-bars { margin: 0 0 16px; padding: 0; list-style: none; }
+.brand-bars li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding: 6px 0; }
+.brand-bars .bn { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.brand-bars .n { color: var(--slate); }
+.brand-bars .amt, .ov-lines .amt { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.brand-bars .bar { flex: 0 0 100%; height: 3px; background: var(--mist); }
+.brand-bars .bar i { display: block; height: 3px; background: var(--navy); }
+.brand-bars .more { font-size: 13px; }
+.thumb { display: block; flex: none; width: 40px; height: 40px; object-fit: contain; background: var(--white); }
+.thumb.none { background: var(--card); }
+.ov-lines { margin: 0; padding: 0; list-style: none; }
+.ov-lines li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "t name amt" "t sub amt"; align-content: center; align-items: center; gap: 0 12px; min-height: 56px; padding: 6px 0; border-bottom: 1px solid var(--mist); }
+.with-tickets li { grid-template-columns: 40px minmax(0, 1fr) auto 44px; grid-template-areas: "t name amt tk" "t sub amt tk"; }
+.ov-lines .thumb { grid-area: t; }
+.ov-lines .item { grid-area: name; font-size: 16px; line-height: 1.3; }
+.ov-lines .fsub { grid-area: sub; }
+.ov-lines .amt { grid-area: amt; }
+.ov-lines .ticket-link { grid-area: tk; padding: 0; }
+@container kit-frame (max-width: 429px) {
+  .ov-lines li { grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "t name amt" "t sub sub"; align-items: start; gap: 2px 12px; }
+  .ov-lines li.tk { grid-template-areas: "t name amt" "t sub tk"; }
+  .ov-lines .ticket-link { justify-self: end; }
+}
+/* a line's links: the Catalogue's, and the ticket's in the Cash Registry */
+.cat-link, .ticket-link { display: inline-flex; align-items: center; gap: 6px; justify-content: center; min-height: var(--tap); min-width: var(--tap); padding: 0 10px; background: var(--white); border: 1px solid var(--navy); color: var(--navy); font-size: 13px; line-height: 1.2; text-decoration: none; }
+:is(.cat-link, .ticket-link):hover { background: var(--card); }
+.ov-link { gap: 6px; margin: 4px 0 -8px -4px; }
+
+/* Notes and contacts: one line of time; a square marks each entry (filled: a contact; open: a note) */
+.timeline { margin: 0; padding: 0; list-style: none; }
+.timeline li { position: relative; margin: 0; padding: 0 0 16px 20px; color: var(--navy-deep); font-size: 15px; line-height: 1.5; }
+.timeline li::before { content: ""; position: absolute; left: 0; top: 6px; width: 7px; height: 7px; background: var(--navy); border: 1px solid var(--navy); }
+.timeline li.note::before { background: var(--white); }
+.timeline li::after { content: ""; position: absolute; left: 3px; top: 16px; bottom: -3px; width: 1px; background: var(--mist); }
+.timeline li:last-child::after { display: none; }
+.cl1, .cmeta { color: var(--slate); font-size: 13px; line-height: 1.45; }
+.cl1 b { color: var(--navy); }
+.cnote { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.timeline.all .cnote, .cnote.open { display: block; }
+.ov-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin-bottom: -8px; }
+.ov-links .linkish { margin: 0 -4px; }
+/* one being written: the frame has the page's width, the form beside what was said before */
+.writing form.editor { margin: 0 0 16px; }
+@container kit-frame (min-width: 860px) {
+  .writing > .phead ~ form.editor { float: left; width: calc(62% - 24px); margin: 0; }
+  .writing > .phead ~ form.editor + div { margin-left: 62%; }
+}
+.writing::after { content: ""; display: block; clear: both; }
+
+/* Personal data: a band filled with the card tint, the page's whole width; a cell per group that is filled in */
+.personal { container: kit-frame / inline-size; margin: 0 calc(-1 * var(--pad)); padding: 12px var(--pad); background: var(--card); }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px 24px; margin: 0; }
+.pgroup { min-width: 0; border-top: 1px solid var(--sky); }
+.pgroup dt { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); }
+.pgroup dd { margin: 0; overflow-wrap: anywhere; }
+/* the links at the right end where their block ends */
+:is(.pgroup .row-edit, .tbl.details td.st .btn, .part > .ov-sub .linkish) { justify-content: flex-end; min-width: var(--tap); }
+.pgroup .row-edit { padding: 0 0 0 12px; letter-spacing: 0; text-transform: none; }
+.pv { display: block; }
+.ptext { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+.ptext.open { display: block; }
+.pt-more { margin-left: -4px; }
+.pt-more[hidden] { display: none; }
+.pdates { margin: 0; padding: 0; list-style: none; }
+.pdates li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-height: var(--tap); }
+.pdates .dt-x { flex: none; justify-content: flex-end; width: var(--tap); margin: -8px 0 0; padding: 0; font-size: 18px; text-decoration: none; }
+.ov-add { display: flex; flex-wrap: wrap; gap: 8px; }
+.pgrid + .ov-add { margin-top: 16px; }
+.add-chip { gap: 4px; font: 15px/1.2 var(--sans); }
+@media (max-width: 720px) { .pgrid { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
+
+.personal form.editor { margin: 12px 0 16px; background: var(--white); }
+
+/* the Full record: a frame closed until asked for, its heading the switch */
+.ov-more h3 { margin: 0; }
+#drawer .ov-more { padding-top: 6px; padding-bottom: 6px; }
+#drawer .ov-more.open { padding-bottom: 20px; }
+.ov-more-btn { display: flex; align-items: center; gap: 4px 16px; width: calc(100% + 16px); min-height: var(--tap); margin: 0 -8px; padding: 4px 8px; background: none; border: 0; color: var(--navy); text-align: left; cursor: pointer; }
+.ov-more-btn .t { margin: 0; }
+.ov-more-btn .aside { flex: 1 1 0; color: var(--slate); font: 13px/1.45 var(--sans); }
+.ov-more-btn .car { font-size: 14px; margin-left: auto; }
+.ov-more-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px 40px; margin-top: 6px; padding-top: 16px; border-top: 1px solid var(--mist); }
+@container kit-frame (min-width: 660px) { .ov-more-body:not(.writing) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+section.part + section.part { margin-top: 24px; }
+section.part > .ov-sub { min-height: 28px; padding-bottom: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--sky); }
+section.part > .ov-sub .linkish { margin: -10px 0; padding-right: 0; }
+#drawer .kv + form.editor { margin: 16px 0; }
+.kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px 16px; margin: 0; }
+.kv div { min-width: 0; }
+.kv dt { color: var(--slate); font-size: 13px; line-height: 1.45; }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.kv .mapped { display: block; color: var(--slate); font-size: 13px; }
+.kv .inline-btn { display: flex; justify-content: flex-start; margin: 0 0 0 -4px; text-align: left; }
+.tg-quote { margin-top: 12px; overflow-wrap: anywhere; }
+q { color: var(--navy-deep); font-style: italic; }
+
+/* ---- Purchases */
+.rollups { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.rollup-switch { display: none; }
+.pchips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.piece { display: flex; align-items: flex-start; gap: 12px; }
+.piece > div { min-width: 0; }
+.l1 { color: var(--slate); font: 13px/1.45 var(--sans); }
+.l1 b { color: var(--navy); }
+.line-acts { display: flex; gap: 8px; }
+.tbl.lines td { font-variant-numeric: tabular-nums; }
+.tbl.lines td.r { white-space: nowrap; }
+@container kit-frame (max-width: 740px) { .tbl.lines td.r { grid-column: -2 / -1; align-items: flex-end; font: 400 19px/1.2 var(--serif); font-variant-numeric: lining-nums; } }   /* in a block (sectionPurchasesFloor): the sum stands out, at the right */
+@media (max-width: 720px) {
+  .rollups { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .rollup-switch { display: inline-flex; justify-self: start; }
+  .show-brand .rc, .show-category .rb { display: none; }
+  .tbl.bought-by :is(th, td) { padding-left: 8px; padding-right: 8px; letter-spacing: 0; }
+}
+@container kit-frame (max-width: 330px) { .tbl.bought-by :is(th, td) { padding-left: 8px; padding-right: 8px; letter-spacing: 0; } }   /* two side by side on a small iPad held upright */
+/* what the client asked for and did not get */
+.missed-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.missed-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px 16px; padding: 12px; border-top: 1px solid var(--mist); }
+.missed-list li:nth-child(odd) { background: var(--card); }
+.missed-list li:nth-child(odd) .chip { background: var(--white); }
+.missed-list q { display: block; overflow-wrap: anywhere; }
+@container kit-frame (max-width: 560px) { .missed-list li { grid-template-columns: minmax(0, 1fr) auto; } .missed-list .actions { grid-column: 1 / -1; } }
+
+/* ---- Details: the fields beside the record's own steps; one under the other below 1024 px */
+.det { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.det.one { grid-template-columns: minmax(0, 1fr); }
+.det > div { display: grid; gap: 16px; min-width: 0; }
+@media (max-width: 1023px) { .det { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 720px) { .det, .det > div { gap: 12px; } }
+.tbl.details th.f { width: 28%; color: var(--slate); font: 700 12px/1.35 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.tbl.details td.v { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.tbl.details td.st { width: 1%; padding-left: 0; text-align: right; }
+.tbl.details td.st .btn { padding: 0 0 0 12px; }
+.tbl.details .by { color: var(--slate); font-size: 13px; }
+.tbl.details .editor-row, .tbl.details .editor-row:hover { background: var(--white); }
+.tbl.details .editor-row form.editor { margin: 0; }
+@container kit-frame (max-width: 520px) {
+  .tbl.details, .tbl.details tbody { display: block; }
+  .tbl.details tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; height: auto; padding: 8px 12px; border-bottom: 1px solid var(--mist); }
+  .tbl.details :is(th.f, td) { width: auto; padding: 0; border: 0; }
+  .tbl.details th.f { grid-column: 1; }
+  .tbl.details td.v { grid-column: 1; }
+  .tbl.details td.st { grid-column: 2; grid-row: 1 / 3; }
+}
+.review .banner, .summary-line { margin: 0 0 12px; }
+.review > :last-child { margin-bottom: 0; }
+.readonly-note { margin: 0; color: var(--slate); }
+.dup { display: flex; flex-direction: column; gap: 12px; }
+.dup + .dup { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--mist); }
+.dups .hint { margin: 0 0 12px; color: var(--slate); }
+.dup .hint { margin: 0; }
+.dup-card { padding: 12px 16px; background: var(--card); border: 1px solid var(--sky); overflow-wrap: anywhere; }
+.dup-card a { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--navy); font-weight: 700; }
+.dup-card .muted { font-size: 13px; }
+
+/* ---- History */
+.events { margin: 0; padding: 0; list-style: none; }
+.events li { display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr); gap: 0 24px; padding: 12px; border-bottom: 1px solid var(--mist); }
+.events li:nth-child(even) { background: var(--card); }
+.events .when { color: var(--slate); font-size: 13px; line-height: 1.7; }
+.events .when span { display: block; }
+.events .what { overflow-wrap: anywhere; }
+.events .what b { font-weight: 700; }
+@media (max-width: 720px) { .events li { grid-template-columns: minmax(0, 1fr); } .events .when span { display: inline; } .events .when span + span::before { content: " · "; } }
+
+/* ---- forms in a frame take its width, two fields in a row where it allows (forms.css has their look) */
+#drawer .drawer-body form.editor { max-width: 960px; }
+#drawer .editor .pair { grid-template-columns: minmax(0, 1fr); }
+#drawer .editor .trio > :first-child { grid-column: 1 / -1; }
+@container kit-frame (min-width: 520px) {
+  #drawer .editor .pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  #drawer .editor .long-first { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+  #drawer .editor .long-second { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); }
+  #drawer .editor .trio { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #drawer .editor .trio > :first-child { grid-column: auto; }
+  #drawer .editor .when-row { max-width: 520px; }
+}

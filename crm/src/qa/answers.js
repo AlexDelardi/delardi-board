@@ -564,8 +564,8 @@ module.exports = async (run, browser) => {
         return route.fulfill({ status, contentType: "application/json", headers: H, body: JSON.stringify(data) });
       });
       await page.goto(PAGE_URL + "?season=off"); await settled(page);
-      await go(page, "DLD-0001"); await cardTab(page, "purchases"); await page.waitForSelector("#drawer .lines li");
-      const n = [(await page.$$("#drawer .cat-link")).length, (await page.$$("#drawer .ticket-link")).length, (await page.$$("#drawer .lines li")).length, (await page.$$("#drawer .line-acts:empty")).length];
+      await go(page, "DLD-0001"); await cardTab(page, "purchases"); await page.waitForSelector("#drawer .lines tbody tr");
+      const n = [(await page.$$("#drawer .cat-link")).length, (await page.$$("#drawer .ticket-link")).length, (await page.$$("#drawer .lines tbody tr")).length, (await page.$$("#drawer .line-acts:empty")).length];
       check(P + "catalogue " + tools.catalogue + ", registry " + tools.registry, same(n, [links, tickets, 3, 0]), n.join());
       await ctx.close();
     }
@@ -1099,7 +1099,7 @@ module.exports = async (run, browser) => {
     check(P + "over no field and no button of any form", !over.length, over.join(" | "));
     check(P + "and the form keeps room", !small.length, small.join(" | "));
     await page.evaluate(() => { while (document.querySelector("#toast-stay button")) document.querySelector("#toast-stay button").click(); }); await calm(page);
-    check(P + "with the line gone the form has the whole height", (await page.evaluate(() => Math.round(document.querySelector(".addbox").getBoundingClientRect().bottom) === innerHeight)));
+    check(P + "with the line gone the form has the whole height" + (kb ? " down to the keyboard" : ""), (await page.evaluate((k) => Math.round(document.querySelector(".addbox").getBoundingClientRect().bottom) === innerHeight - k, kb)));
     await ctx.close();
   });
   // the last look at the branch: a reading dropped during another write, a lost answer that did save, a form that closes under something else
@@ -1143,17 +1143,17 @@ module.exports = async (run, browser) => {
       await ctx.close();
     });
   });
-  await run("answers: last, merged elsewhere under the menu or the add form", async () => {
-    for (const what of ["menu", "add"]) await keeping(A, async (rec) => {
+  await run("answers: last, merged elsewhere under the add form", async () => {
+    for (const what of ["add"]) await keeping(A, async (rec) => {
       const P = "answers, merged elsewhere under " + what + ": ";
       const { ctx, page } = await open(browser);
       await go(page, A); await cardTab(page, "cleanup"); await page.evaluate(() => startEdit({ kind: "park", reason: "" })); await calm(page);
-      if (what === "menu") await page.evaluate(() => openNav()); else await page.evaluate(() => openAddClient());
+      await page.evaluate(() => openAddClient());
       await calm(page); const before = (await at(page)).ov;
       Object.assign(rec, { record_state: "merged", merged_into: "DLD-0001" }); await page.evaluate(() => quietRefresh()); await calm(page);
       check(P + "the steps stay as they were", (await at(page)).ov === before, before + " " + (await at(page)).ov);
       await page.goBack(); await calm(page);
-      check(P + "Back closes what lies on top, the client stays", (await at(page)).id === A && !(await page.evaluate(() => S.navOpen || !!S.add)), JSON.stringify(await at(page)));
+      check(P + "Back closes what lies on top, the client stays", (await at(page)).id === A && !(await page.evaluate(() => !!S.add)), JSON.stringify(await at(page)));
       await ctx.close();
     });
   });

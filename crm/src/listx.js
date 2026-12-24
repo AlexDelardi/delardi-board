@@ -10,13 +10,14 @@
      60 or 90 days (or never).
    - "My clients" for a login linked to a sales rep label: a shortcut, on by
      default once per session.
-   - On a phone the same sorts and checklists sit in the ☰ menu under
-     "Sort and filter".
+   - A column that is folded away has its sorts in the panel's Sort and its
+     checklist as a button there; on a phone that is all of them.
    ========================================================================= */
 Object.assign(RU, {
-  "Sort and filter": "Сортировка и фильтры",
   "Sort by {col}": "Сортировать: {col}",
   "Filter {col}": "Фильтр: {col}",
+  "Several owners": "Несколько ответственных",
+  "Several statuses": "Несколько статусов",
   "Several ({n})": "Несколько ({n})",
   "Select all": "Выбрать все",
   "Apply": "Применить",
@@ -25,7 +26,6 @@ Object.assign(RU, {
   "Loading the values…": "Загружаю значения…",
   "No values under these filters.": "При этих фильтрах значений нет.",
   "Nothing matches.": "Ничего не найдено.",
-  "Filter by column": "Фильтр по столбцу",
   "{n} chosen": "выбрано: {n}",
   "Not contacted": "Без контакта",
   "Any time": "Неважно",
@@ -41,22 +41,21 @@ Object.assign(RU, {
   "By {col}, {dir}": "По столбцу «{col}», {dir}",
   "ascending": "по возрастанию",
   "descending": "по убыванию",
-  "My clients": "Мои клиенты",
   "my clients": "мои клиенты",
 });
 
 /* -------------------------------------------------------------- the columns */
 // key, heading, cell class, first direction, checklist column
 const LIST_COLS = [
-  ["name", "Client", "", "asc", null],
-  ["status", "Status", "", "asc", "status"],
+  ["name", "Client", "col-ref", "asc", null],
+  ["status", "Status", "col-review", "asc", "status"],
   ["abc", "ABC", "col-abc", "asc", "abc"],
   ["segment", "Segment", "col-seg", "asc", "segment"],
   ["lifecycle", "Lifecycle", "col-life", "asc", "lifecycle"],
   ["owner", "Owner", "col-owner", "asc", "owner"],
   ["last", "Last purchase", "col-last num", "desc", null],
   ["contact", "Last contact", "col-contact num", "desc", null],
-  ["spend", "Lifetime spend", "col-sp num", "desc", null],
+  ["spend", "Lifetime spend", "col-spend num", "desc", null],
 ];
 const FACETS = ["abc", "segment", "lifecycle", "owner"];
 // The select in the filter bar that each checklist stays in step with.
@@ -67,7 +66,7 @@ SORTS.push(["name.asc", "Name A–Z"], ["contact.desc", "Most recent contact"], 
 FILTER_KEYS.push("contact");
 // Not contacted in N days, or never.
 const CONTACT_FILTER = [["", "Any time"], ["30", "30+ days"], ["60", "60+ days"], ["90", "90+ days"]];
-Object.assign(S, { facet: null, navFacet: null });
+Object.assign(S, { facet: null });
 
 function sortState() {
   const s = LEGACY_SORT[S.f.sort] || S.f.sort || "spend.desc";
@@ -84,17 +83,31 @@ function sortBy(col) {
   const dir = now.col === col ? (now.dir === "asc" ? "desc" : "asc") : (def ? def[3] : "desc");
   setFilter({ sort: sortKeyFor(col, dir) });
 }
-// A column folded away has no heading to sort by: the list offers what it would, both ways. The widths are the styles'
-// (template.html, table.clients .fo); the cards of a phone and of an iPad held upright have no headings at all.
-const FOLDS = [["status", 830], ["abc", 950], ["segment", 1100], ["lifecycle", 1240]].map(([col, w]) => [col, window.matchMedia("(max-width: " + w + "px), (orientation: portrait) and (pointer: coarse)")]);
-for (const [, mq] of FOLDS) mq.addEventListener("change", () => refreshSelects());
+// The columns that fold away, in the order they go, with the width of the window from which each has its place: all of them
+// from 1280 px, without Status, Segment and Lifecycle from 1024, Client, Last purchase and Lifetime spend from 721; to 720 a client is a block with no headings at all. A table that is still wider than its frame, or leaves the name
+// less than 200 px, gives up the next one by itself (fitList): the length of the sums and the words decides, not the edge alone.
+// S.gone and the classes gone-<column> on <html> say which ones went: the styles show their values under the name (.fo) and
+// their checklists in the panel, and Sort offers what their headings would.
+const FOLDS = [["status", 1280], ["segment", 1280], ["lifecycle", 1280], ["contact", 1024], ["abc", 1024], ["owner", 1024], ["last", 721]];
+S.gone = new Set();
+function fitList() {
+  const root = document.documentElement, w = window.innerWidth, was = [...S.gone].join();
+  const go = (cols) => { S.gone = new Set(cols); for (const [c] of FOLDS) root.classList.toggle("gone-" + c, S.gone.has(c)); };
+  go(FOLDS.filter(([, from]) => w < from).map(([c]) => c));
+  const table = $("#list-host table.clients"), box = table && table.parentElement;
+  const tight = () => table.offsetWidth > box.clientWidth || table.tHead.rows[0].cells[0].offsetWidth < 200;
+  if (table && !isPhone() && box.clientWidth) for (const [c] of FOLDS) if (!S.gone.has(c) && tight()) go([...S.gone, c]);
+  if ([...S.gone].join() !== was) refreshSelects();
+}
+window.addEventListener("resize", fitList);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitList);
 function sortOptions() {
   const list = SORTS.map(([v, t]) => [v, tr(t)]);
   const by = (col, dir) => {
     const def = LIST_COLS.find((c) => c[0] === col), key = sortKeyFor(col, dir);
     if (!list.some((o) => o[0] === key)) list.push([key, tr("By {col}, {dir}", { col: def ? tr(def[1]) : col, dir: tr(dir === "asc" ? "ascending" : "descending") })]);
   };
-  for (const [col, mq] of FOLDS) if (mq.matches) { by(col, "asc"); by(col, "desc"); }
+  for (const col of [isPhone() ? "name" : null, "status", "abc", "owner", "segment", "lifecycle"]) if (col === "name" || S.gone.has(col)) { by(col, "asc"); by(col, "desc"); }
   const { col, dir } = sortState();
   by(col, dir);
   return list;
@@ -155,15 +168,6 @@ function listParamsX(f, p) {
 // v14: what is switched on, as one list — the filter bar shows these as pills
 // instead of nine selects standing by in case they are wanted. One entry per
 // thing in force, each able to take itself off.
-// Escape closes the filter panel, as it does every other layer here.
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.filtersOpen && !S.cardId && !S.add && !S.exp && !document.querySelector("#kit-menu")) {
-    const btn = document.querySelector(".filters-toggle");
-    toggleFilters(false);
-    if (btn) btn.focus();
-  }
-});
-
 function activeFilterPills() {
   const f = S.f, m = f.multi || {}, out = [];
   const clearSel = (k) => () => setFilter({ [k]: "" });
@@ -175,7 +179,7 @@ function activeFilterPills() {
   if (f.abc_class) out.push({ label: "ABC", value: f.abc_class, clear: clearSel("abc_class") });
   if (f.lifecycle_status) out.push({ label: tr("Lifecycle"), value: tr(f.lifecycle_status), clear: clearSel("lifecycle_status") });
   // the column checklists, where more than one value is chosen
-  for (const col of FACETS) {
+  for (const col of ["status", ...FACETS]) {
     const v = m[col] || [];
     if (!v.length) continue;
     const def = LIST_COLS.find((c) => c[0] === col);
@@ -206,7 +210,7 @@ function listHeader() {
   const { col: sc, dir } = sortState();
   return el("tr", {}, LIST_COLS.map(([key, label, cls, , facet]) => {
     const on = sc === key;
-    const text = key === "abc" ? "ABC" : tr(label);
+    const text = key === "abc" ? "ABC" : tr(label) + (key === "spend" ? ", " + SUM_UNIT() : "");
     const m = facet ? (S.f.multi[facet] || []) : [];
     const selKey = facet && FACET_SELECT[facet];
     const filtered = !!(m.length || (selKey && S.f[selKey]) || (facet === "segment" && S.f.quick === "cannot"));
@@ -241,7 +245,7 @@ function facetValue(col) {
 }
 function segmentField() {
   const out = document.createDocumentFragment();
-  for (const [col, label, cls] of [["segment", tr("Segment"), "seg-field"], ["lifecycle", tr("Lifecycle"), "life-field"], ["abc", "ABC", "abc-field"]]) {
+  for (const [col, label, cls] of [["status", tr("Several statuses"), "status-field"], ["segment", tr("Segment"), "seg-field"], ["lifecycle", tr("Lifecycle"), "life-field"], ["abc", "ABC", "abc-field"], ["owner", tr("Several owners"), "owner-field"]]) {
     out.append(el("div", { class: "field " + cls }, [el("span", { text: label }),
       el("button", { type: "button", class: "btn facet-btn", "data-facet-btn": col, "aria-haspopup": "dialog", "aria-label": tr("Filter {col}", { col: label }),
         onclick: (ev) => { ev.stopPropagation(); toggleFacet(col, ev.currentTarget); } }, [el("span", { class: "fb-l", text: facetValue(col) }), el("span", { "aria-hidden": "true", text: "▾" })])]));
@@ -249,18 +253,8 @@ function segmentField() {
   return out;
 }
 function contactCell(r) {
-  return el("td", { class: "col-contact num", title: r.last_contact_on ? [channelLabel(r.last_contact_channel), who(r.last_contact_by)].filter(Boolean).join(" · ") : null,
-    text: r.last_contact_on ? fmtDate(r.last_contact_on) : "—" });
-}
-// What the folded columns held, in the line under the name: one piece per column, shown by the styles when its column goes
-// (template.html, .fo). An empty value and an ordinary record's status say nothing there, as "—" does in the column.
-function foldedBits(r) {
-  const bit = (key, text) => (text ? el("span", { class: "fo fo-" + key, text }) : null);
-  const chip = statusChip(r);
-  if (chip.classList.contains("chip")) chip.classList.add("fo", "fo-status");
-  return [chip.classList.contains("fo") ? chip : null, bit("abc", r.abc_class ? tr("Class {c}", { c: r.abc_class }) : ""),
-    bit("seg", blank(r.rfm_segment) ? "" : trv(r.rfm_segment)), bit("life", blank(r.lifecycle_status) ? "" : trv(r.lifecycle_status)),
-    bit("contact", r.last_contact_on ? tr("Contacted {d}", { d: fmtDate(r.last_contact_on) }) : "")].filter(Boolean);
+  return el("td", { class: "col-contact num" + (r.last_contact_on ? "" : " muted"), title: r.last_contact_on ? [channelLabel(r.last_contact_channel), who(r.last_contact_by)].filter(Boolean).join(" · ") : null,
+    text: r.last_contact_on ? fmtDate(r.last_contact_on) : tr("never") });
 }
 
 /* ------------------------------------------------------------ the checklist */
@@ -300,31 +294,52 @@ function toggleFacet(col, anchor) {
   if (S.facet && S.facet.col === col) { closeFacet(); return; }
   openFacet(col, anchor);
 }
+function facetLayer(f) {
+  f.layer = kitLayer($("#facet-wrap"), { inside: $("#facet-pop"), scrim: $("#facet-wrap .box-scrim"), remove: false, fallback: () => shownAnchor(f) || f.back(),
+    canClose: () => { closeFacet(); return false; }, onClose: () => { if (S.facet === f) closeFacet(true); } });
+  facetStep(f);
+}
+// From the bottom of a phone the checklist is a step of the history, as the panel it lies over: Back closes it alone.
+function facetStep(f) {
+  if (!!f.step === isPhone()) return;
+  f.step = isPhone();
+  if (f.step) pushOverlay("facet"); else popOverlay("facet");
+}
+MQ_PHONE.addEventListener("change", () => { if (S.facet && !S.filterPanel) facetStep(S.facet); });      // with the panel under it: redrawFilters
 async function openFacet(col, anchor) {
-  closeFacet(true);
-  const f = { col, anchor, loading: true, error: null, values: [], chosen: new Set(), q: "" };
+  const f = { col, anchor, back: opener(), step: !!(S.facet && S.facet.step), values: [], chosen: new Set(), q: "" };
+  closeFacet(true, true);                            // one that was open leaves its step to this one
   S.facet = f;
   renderFacet();
+  facetLayer(f);
+  readFacet(f);
+}
+async function readFacet(f) {
+  Object.assign(f, { loading: true, error: null });
+  renderFacet();
   try {
-    f.values = await loadFacet(col);
-    f.chosen = facetChosen(col, f.values);
+    f.values = await loadFacet(f.col);
+    f.chosen = facetChosen(f.col, f.values);
   } catch (e) { f.error = e.message; }
   if (S.facet !== f) return;
   f.loading = false;
   renderFacet();
-  const first = $("#facet-pop input[type=search], #facet-pop input[type=checkbox]");
+  const first = $("#facet-pop input[type=search], #facet-pop input[type=checkbox], #facet-pop .err-box button");
   if (first) first.focus();
 }
-function closeFacet(quiet) {
+// quiet: the focus is left alone. noStep: its step of the history is gone already, or goes with the panel's.
+function closeFacet(quiet, noStep) {
   const f = S.facet;
   S.facet = null;
-  const pop = $("#facet-pop");
-  if (pop) pop.remove();
+  if (f && f.layer) f.layer.close(false);
+  const wrap = $("#facet-wrap");
+  if (wrap) { wrap.remove(); toastPlace(); }
   document.querySelectorAll(".th-filter[aria-expanded=true]").forEach((b) => b.setAttribute("aria-expanded", "false"));
   if (!quiet && f && f.anchor) {
-    const again = shownAnchor(f);
+    const again = shownAnchor(f) || f.back();
     if (again) again.focus();
   }
+  if (f && f.step && !noStep) popOverlay("facet");
 }
 // One value goes to the filter bar's select when it has one; several stay a
 // checklist; all of them is no filter at all.
@@ -348,24 +363,15 @@ function facetBody(f, done) {
   const def = LIST_COLS.find((c) => c[0] === f.col);
   const title = f.col === "abc" ? "ABC" : tr(def[1]);
   if (f.loading) return [el("p", { class: "muted fp-msg", text: tr("Loading the values…") })];
-  if (f.error) return [el("p", { class: "form-err", text: f.error })];
+  if (f.error) return [stateBox("error", f.error, { label: tr("Try again"), run: () => readFacet(f) })];
   if (!f.values.length) return [el("p", { class: "muted fp-msg", text: tr("No values under these filters.") })];
   const q = f.q.trim().toLowerCase();
   const shown = f.values.filter((x) => !q || facetLabel(f.col, x.value).toLowerCase().includes(q) || String(x.value).toLowerCase().includes(q));
   const allOn = shown.length > 0 && shown.every((x) => f.chosen.has(x.value));
-  // Redraw the checklist in place, keeping the keyboard on the same box.
-  const redraw = () => {
-    const a = document.activeElement, row = a && a.closest ? a.closest(".fp-row") : null;
-    const key = !row ? null : row.classList.contains("fp-all") ? ".fp-all input" : '.fp-row[data-value="' + CSS.escape(row.dataset.value || "") + '"] input';
-    if (S.navFacet) { const old = document.querySelector(".nav-facet"); if (old) old.replaceWith(navFacetSection()); else renderNav(); }
-    else renderFacet();
-    if (key) { const n = document.querySelector((S.navFacet ? ".nav-facet " : "#facet-pop ") + key); if (n) n.focus(); }
-  };
-  const kids = [];
+  const redraw = renderFacet, kids = [];
   if (f.values.length > 7) {
     kids.push(el("input", { type: "search", class: "fp-q", placeholder: tr("Search the values"), "aria-label": tr("Search the values"), value: f.q,
-      oninput: (e) => { f.q = e.target.value; const pos = e.target.selectionStart; redraw();
-        const n = document.querySelector(".fp-q"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) { /* ignore */ } } } }));
+      oninput: (e) => { f.q = e.target.value; redraw(); } }));
   }
   kids.push(el("label", { class: "fp-row fp-all" }, [
     el("input", { type: "checkbox", checked: allOn ? true : null, onchange: (e) => { shown.forEach((x) => (e.target.checked ? f.chosen.add(x.value) : f.chosen.delete(x.value))); redraw(); } }),
@@ -384,74 +390,60 @@ function facetBody(f, done) {
   ]));
   return kids;
 }
-// The button that opened the checklist, or its header's after the list redrew.
+// The button that opened the checklist, or the column's other one after the list redrew or the window turned: in the open
+// panel its button there, else its heading; with none in sight, the panel's close or the button of the panel it has moved into.
 function shownAnchor(f) {
-  if (f.anchor && f.anchor.isConnected && f.anchor.offsetParent !== null) return f.anchor;
-  const th = document.querySelector('.th-filter[data-facet="' + f.col + '"]');
-  return th && th.offsetParent !== null ? th : null;
+  const seen = (n) => !!n && n.isConnected && n.getClientRects().length > 0;
+  return (S.filterPanel ? [f.anchor, $('#filters [data-facet-btn="' + f.col + '"]'), $("#filters .close")]
+    : [f.anchor, $('.th-filter[data-facet="' + f.col + '"]'), $(".filters-toggle")]).find(seen) || null;
 }
+// Drawn again in its place: the keyboard stays on the same box or in the search, with its cursor, and the list where it was.
 function renderFacet() {
   const f = S.facet;
+  if (!f) return;
   let pop = $("#facet-pop");
-  if (!f) { if (pop) pop.remove(); return; }
-  if (!pop) { pop = el("div", { id: "facet-pop", class: "facet-pop", role: "dialog" }); document.body.appendChild(pop); }
-  const def = LIST_COLS.find((c) => c[0] === f.col);
-  pop.setAttribute("aria-label", tr("Filter {col}", { col: f.col === "abc" ? "ABC" : tr(def[1]) }));
-  pop.innerHTML = "";
-  pop.append(...facetBody(f, () => closeFacet()));
-  const btn = shownAnchor(f);
-  if (btn) btn.setAttribute("aria-expanded", "true");
-  if (btn && btn.getBoundingClientRect) {
-    const r = btn.getBoundingClientRect(), w = 270;
-    pop.style.left = Math.max(8, Math.min(r.left + window.scrollX, window.scrollX + window.innerWidth - w - 8)) + "px";
-    pop.style.top = (r.bottom + window.scrollY + 4) + "px";
+  const a = pop && pop.contains(document.activeElement) ? document.activeElement : null, row = a && a.closest(".fp-row"), list = pop && pop.querySelector(".fp-list");
+  const key = !a ? null : a.classList.contains("fp-q") ? ".fp-q" : !row ? null : row.classList.contains("fp-all") ? ".fp-all input" : '.fp-row[data-value="' + CSS.escape(row.dataset.value || "") + '"] input';
+  const caret = key === ".fp-q" ? [a.selectionStart, a.selectionEnd] : null, down = list ? list.scrollTop : 0;
+  if (!pop) {
+    pop = el("div", { id: "facet-pop", class: "facet-pop", role: "dialog", "aria-modal": "true" });
+    document.body.appendChild(el("div", { id: "facet-wrap", class: "box-wrap" }, [el("div", { class: "box-scrim" }), pop]));
+    toastPlace();                                    // the lines that stay make room for it, and it for them
   }
-}
-document.addEventListener("mousedown", (e) => {
-  if (!S.facet) return;
-  const pop = $("#facet-pop");
-  if (pop && pop.contains(e.target)) return;
-  if (e.target.closest && e.target.closest(".th-filter, .facet-btn")) return;
-  closeFacet(true);
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.facet && !document.querySelector("#kit-menu")) { e.preventDefault(); e.stopImmediatePropagation(); closeFacet(); }
-}, true);
-window.addEventListener("resize", () => { if (S.facet) closeFacet(true); });
-
-/* ------------------------------------------------------------ on a phone */
-// The ☰ menu's "Sort and filter": the selects, then a row per checklist.
-function navFacetRows() {
-  return el("div", { class: "nav-list nav-facets" }, [el("h4", { class: "nav-sub", text: tr("Filter by column") })].concat(FACETS.map((col) => {
-    const def = LIST_COLS.find((c) => c[0] === col);
-    const m = S.f.multi[col] || [], k = FACET_SELECT[col], v = k ? S.f[k] : "";
-    const named = (list) => (list.find((o) => o[0] === v) || [0, facetLabel(col, v)])[1];
-    const val = m.length ? tr("{n} chosen", { n: m.length })
-      : v ? (col === "owner" ? named(ownerOptions()) : col === "status" ? tr(named(STATUS_OPTIONS)) : facetLabel(col, v))
-      : col === "segment" && S.f.quick === "cannot" ? trv("Cannot lose") : tr("All");
-    return navRow(col === "abc" ? "ABC" : tr(def[1]), false, () => openNavFacet(col), el("span", { class: "nav-val", text: val }));
-  })));
-}
-async function openNavFacet(col) {
-  const f = { col, loading: true, error: null, values: [], chosen: new Set(), q: "" };
-  S.navFacet = f;
-  renderNav();
-  try { f.values = await loadFacet(col); f.chosen = facetChosen(col, f.values); } catch (e) { f.error = e.message; }
-  if (S.navFacet !== f) return;
-  f.loading = false;
-  renderNav();
-}
-function navFacetSection() {
-  const f = S.navFacet;
   const def = LIST_COLS.find((c) => c[0] === f.col);
-  const back = () => { S.navFacet = null; renderNav(); const t = document.querySelector('[data-section="filters"]'); if (t) t.scrollIntoView({ block: "start" }); };
-  return el("div", { class: "nav-section nav-facet", "data-section": "facet" }, [
-    el("div", { class: "nf-head" }, [
-      el("button", { type: "button", class: "btn subtle", "data-act": "nf-back", onclick: back, text: "‹ " + tr("Back") }),
-      el("h3", { text: f.col === "abc" ? "ABC" : tr(def[1]) })]),
-    ...facetBody(f, back),
-  ]);
+  const title = f.col === "abc" ? "ABC" : tr(def[1]);
+  pop.setAttribute("aria-label", tr("Filter {col}", { col: title }));
+  pop.innerHTML = "";
+  pop.append(el("div", { class: "fp-head" }, [el("h2", { class: "h2", text: title }),
+    el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), onclick: () => closeFacet(), text: "×" })]),
+    ...facetBody(f, () => closeFacet()));
+  const btn = shownAnchor(f);
+  if (btn && btn.matches(".th-filter, .facet-btn")) btn.setAttribute("aria-expanded", "true");
+  placeUnder(pop, btn);
+  if (down && pop.querySelector(".fp-list")) pop.querySelector(".fp-list").scrollTop = down;
+  const n = key && pop.querySelector(key);
+  if (n) n.focus({ preventScroll: true });
+  if (n && caret) n.setSelectionRange(...caret);
 }
+// A small box under the button that opened it, inside the window; over it when there is more room there. On a phone the
+// styles put it at the bottom of the window, as every other box (css/forms.css). Clear of the lines that stay (freeHeight, app.js):
+// where neither side of the button has the room, it takes the window's height above them.
+function placeUnder(box, at) {
+  if (!at || isPhone()) { box.removeAttribute("style"); return; }
+  const r = at.getBoundingClientRect(), w = box.offsetWidth, h = freeHeight(), below = h - r.bottom - 16, above = Math.min(r.top, h) - 16, up = below < 280 && above > below, room = up ? above : below;
+  const set = (p) => Object.assign(box.style, { left: Math.max(8, Math.min(r.left, document.documentElement.clientWidth - w - 8)) + "px", bottom: "auto", ...p });
+  if (room < 240) set({ top: "8px", maxHeight: h - 16 + "px" });
+  else if (up) set({ top: "auto", bottom: window.innerHeight - r.top + 4 + "px", maxHeight: room + "px" });
+  else set({ top: r.bottom + 4 + "px", maxHeight: room + "px" });
+}
+// The window made lower by a phone's keyboard, turned or scrolled, or a line that stays: what is open is put in its place
+// again, never drawn anew, so what is typed in it stays.
+function placeBoxes() {
+  if (S.facet) placeUnder($("#facet-pop"), shownAnchor(S.facet));
+  placeFilters();
+}
+window.addEventListener("resize", placeBoxes);
+window.addEventListener("scroll", placeBoxes, { passive: true });
 
 /* -------------------------------------------------------------- my clients */
 // A login linked to a sales rep label opens on its own clients, once per

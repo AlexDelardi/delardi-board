@@ -51,6 +51,15 @@ const menu = (over) => Object.assign({ name: 'menu', kind: 'menu', scope: '#kit-
 // A state of inventory/src/qa/states.js by its name, with what this suite adds to it.
 const INVENTORY = require(path.join(ROOT, 'inventory/src/qa/states.js'));
 const inv = (name, more) => { const s = INVENTORY.find(x => x.name === name); if (!s) throw new Error('inventory/src/qa/states.js has no state ' + name); return Object.assign({ few: true }, s, more); };
+// A state of crm/src/qa/states.js by its name; the rest of them are only for its pictures (crm/src/qa/shots.js) and its own suite.
+const CRM = require(path.join(ROOT, 'crm/src/qa/states.js'));
+// A client's page has a row of tabs of its own in place of the tool's (section 5's one exception; v4checks.cjs, ownTabs), and its
+// two assertions: the Overview's columns, the bar at a phone's foot.
+const onClient = (tab) => ({ ownTabs: { hasTabs: false, ownTabs: tab, tabsRow: '#drawer .card-tabs', tab: '#drawer .card-tabs .card-tab', main: '#card-panel', barNext: '#card-back' } });
+const crm = (name, more) => { const s = CRM.state(name); return Object.assign({ few: true }, s, s.cardTab ? onClient(s.cardTab) : {}, more); };
+// a form on a client's page: in the page from 721 px, a panel from the bottom of a phone. What is around it has its own states
+const crmForm = (name, more) => crm(name, Object.assign({ kind: 'panel', scope: '#drawer form.editor', ownTabs: undefined }, more));
+const CRM_SETS = { crm: { grid: '#card-panel .ov', col: ':scope > .ov-col', foot: '#drawer .drawer-foot', body: '#card-panel' } };
 // The till's states (registry/src/qa/states.js): these by their names, or all that no earlier call took.
 const TILL = require(path.join(ROOT, 'registry/src/qa/states.js')).slice();
 const till = (names) => (names || TILL.map(s => s.name)).map((n) => { const i = TILL.findIndex(s => s.name === n); if (i < 0) throw new Error('registry/src/qa/states.js has no state ' + n); return Object.assign({}, TILL.splice(i, 1)[0], tillSet(n)); });
@@ -113,19 +122,31 @@ const TOOLS = {
       inv('import-new', { tables: 1 }), inv('import-errors', { tables: 1 }), inv('import-refused'), inv('import-waiting', { tables: 1 }),
       inv('training-piece'),
       menu({ here: '#rows tr.prow', hash: '#/pieces' })] },
-  crm: { title: 'CRM', step: 'V4a', kitTabs: false, pass: 'demo', settleMs: 140,   // it sets its pinned heights 120 ms after a resize
-    menuHere: ['./', './?view=cockpit', './?view=insights'],
+  crm: { title: 'CRM', step: 'V4a', kitTabs: true, pass: 'demo', settleMs: 140,   // it sets its pinned heights 120 ms after a resize
     api: { 'crm-api': (m, b) => m.handle(b), 'crm-cockpit': (m, b) => m.handle(b) },
     seed: (m, pass) => ({ local: { crm_session: JSON.stringify(m.signIn(pass)) } }),
     ready: () => typeof S !== 'undefined' && !S.locked && !!document.querySelector('main > *') && !document.querySelector('main [aria-busy=true]'),
+    setExp: () => CRM_SETS,
     states: [
-      { name: 'clients', here: '#list-host [data-id]', act: wait('#list-host[aria-busy="false"] [data-id]') },
-      { name: 'cockpit', here: '#cockpit-host .ck-card', query: 'view=cockpit', pass: 'rep', act: wait('#cockpit-host > *') },
-      { name: 'insights', here: '#ins-host .icard', query: 'view=insights', act: wait('#ins-host > *') }]
-      .concat(['overview', 'purchases', 'cleanup', 'history'].map(t => ({ name: 'client-' + t, here: ['#drawer .card-tab[data-tab=' + t + '][aria-selected=true]', '#card-panel .drawer-section'], act: steps(wait('#list-host[aria-busy="false"] [data-id]'),
-        async (page, m) => { await page.evaluate((id) => { openCard(id); }, m.RICH_ID); await page.waitForSelector('#drawer[aria-busy="false"] .drawer-body[role=tabpanel]'); await page.click('#drawer .card-tab[data-tab=' + t + ']'); },
-        wait('#drawer .card-tab[data-tab=' + t + '][aria-selected=true]')) })))
-      .concat([menu({ here: '#list-host [data-id]', act: steps(wait('#list-host[aria-busy="false"] [data-id]'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) })]) },
+      { name: 'clients', here: '#list-host [data-id]', tables: 1, tab: './', act: wait('#list-host[aria-busy="false"] [data-id]') },
+      { name: 'cockpit', here: '#cockpit-host .ck-card', query: 'view=cockpit', tab: './?view=cockpit', pass: 'rep', act: wait('#cockpit-host > *') },
+      { name: 'insights', here: '#ins-host .icard', query: 'view=insights', tab: './?view=insights', act: wait('#ins-host > *') }]
+      // a client's page has its own row of tabs (the guideline's one exception): no tab of the CRM is marked there
+      .concat(['overview', 'purchases', 'cleanup', 'history'].map(t => ({ name: 'client-' + t, tab: null, ...onClient(t), set: t === 'overview' ? ['crm.columns', 'crm.bottomBar'] : ['crm.bottomBar'],
+        here: ['#drawer .card-tab[data-tab=' + t + '][aria-selected=true]', '#card-panel .frame'], act: steps(wait('#list-host[aria-busy="false"] [data-id]'),
+          async (page, m) => { await page.evaluate((id) => { openCard(id); }, m.RICH_ID); await page.waitForSelector('#drawer[aria-busy="false"] .drawer-body[role=tabpanel]'); await page.click('#drawer .card-tab[data-tab=' + t + ']'); },
+          wait('#drawer .card-tab[data-tab=' + t + '][aria-selected=true]')) })))
+      // the list: with everything a row may hold (two languages, eleven figures), on several pages, with something open over it or on it
+      .concat(['list-full', 'list-paged', 'list-pills', 'list-drill', 'list-shortcut', 'list-hidden-amounts', 'list-toast', 'list-offline', 'list-viewer', 'list-rep'].map(n => crm(n, { tables: 1 })))
+      .concat([crm('list-empty'), crm('list-filters-open'), crm('list-facet', { kind: 'panel', scope: '#facet-pop' }), crm('list-recent', { kind: 'panel', scope: '.recent-drop' }),
+        crm('add'), crm('add-errors'), crm('add-duplicate'), crm('export'),
+        crm('cockpit-rep'), crm('cockpit-manager'), crm('cockpit-pick'), crm('cockpit-none'), crm('cockpit-empty'), crm('insights-full'), crm('insights-numbers')])
+      // a client's page: what its tabs hold, what the client may be, its forms
+      .concat(['client-long-names', 'client-bare', 'client-dnc', 'client-viewer', 'client-set-aside', 'client-deleted', 'client-merged'].map(n => crm(n, CRM.state(n).cardTab === 'overview' ? { set: ['crm.columns'] } : {})))
+      .concat(['client-full-record', 'client-long-names-details', 'client-viewer-details', 'client-details-bare', 'client-suggested-chat', 'client-purchases-category', 'client-purchases-none', 'client-history-none'].map(n => crm(n)))
+      .concat(['client-merge', 'client-log-contact', 'client-log-error', 'client-owner', 'client-contact-prefs', 'client-note', 'client-sizes', 'client-prefs', 'client-about', 'client-date', 'client-edit-name', 'client-edit-phone',
+        'client-park', 'client-delete', 'client-lookup'].map(n => crmForm(n)))
+      .concat([menu({ here: '#list-host [data-id]', tab: './', act: steps(wait('#list-host[aria-busy="false"] [data-id]'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) })]) },
   catalogue: { title: 'Catalogue', step: 'V2', kitTabs: false, pass: '1234',
     menuHere: ['#/', '#/brands', '#/categories', '#/collections', '#/reports'],   // the selection stands under "With a client", with its count
     api: { 'catalogue-api': (m, b) => m.handle(b, []) },

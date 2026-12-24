@@ -62,7 +62,7 @@ module.exports = async (run, browser) => {
       && !(await page.$(".tiles-more")) && !/Needs a decision|Needs confirming|Done|Set aside/.test(tiles.join("|")), tiles.join("|"));
     check("tiles: the clean-up progress bar is gone", !(await page.isVisible("#progress")));
     check("list: no clean-up status or source on a row", !/differ|to confirm|Colibri only|Questionnaire only|Colibri \+ questionnaire/.test(await page.textContent("#list-host")));
-    check("views: no Data tab", !(await page.$('.view-tab[data-view="data"]')));
+    check("views: no Data tab", !(await page.$('.kit-tab[data-view="data"]')));
 
     // the clients opened recently, in the search box
     for (const id of ["DLD-0003", "DLD-0007"]) {
@@ -86,11 +86,12 @@ module.exports = async (run, browser) => {
       const h = rows[1].getBoundingClientRect().height;
       return { h: Math.round(h), fit: Math.floor((window.innerHeight - rows[0].getBoundingClientRect().top) / h) };
     });
-    check("density: a screen holds nine clients or more", room.fit >= 9, JSON.stringify(room));
+    // eight since 24 Dec 2026 (slice 6.5b), nine before: over the rows now stand the title, three framed figures and controls of 44 px (Guideline v4)
+    check("density: a screen holds eight clients or more", room.fit >= 8, JSON.stringify(room));
     await page.evaluate(() => window.scrollTo(0, 1200));
     await page.waitForTimeout(300);
     const stuck = await page.evaluate(() => {
-      const top = document.querySelector(".top").getBoundingClientRect();
+      const top = document.querySelector(".kit-top").getBoundingClientRect();
       const bar = document.querySelector(".toolbar").getBoundingClientRect();
       const th = document.querySelector("table.clients thead th").getBoundingClientRect();
       return { gap1: Math.round(bar.top - top.bottom), gap2: Math.round(th.top - bar.bottom), scrolled: window.scrollY };

@@ -43,7 +43,7 @@ async function unsavedSuite(browser, phone) {
     ["Lock", lock],
   ];
   if (phone) ways.unshift(["the panel's Close", () => tap("#drawer .sheet .close")], ["the panel's scrim", () => tap("#drawer .sheet-scrim")]);
-  else ways.push(["a view tab", () => tap('.view-tab[data-view="cockpit"]')]);
+  else ways.push(["another section in the burger", () => burger('="sec:2"')]);      // a view tab until 24 Dec 2026: a client's page has its own tabs only (slice 6.5b)
   for (const [name, how] of ways) {
     await how();
     const q = await cfInfo(page);
@@ -122,13 +122,13 @@ async function unsavedSuite(browser, phone) {
   await burger('="sec:0"'); await page.waitForFunction(() => S.view === "clients"); await settled(page);
   if (!phone) {
     await openCardOf(ids[0]); await editField("name"); await page.fill("#fe-other", "Zz typed");
-    await tap('.view-tab[data-view="insights"]');
+    await tap('.kit-tab[data-view="insights"]');
     await cfInfo(page); await yes(page);
     await page.waitForFunction(() => S.view === "insights");
     await page.waitForTimeout(150);
     check(P + "Leave on a view tab shows the view and drops the typing", (await page.evaluate(() => S.edit)) === null && (await unloadPrevented()) === false && (await confirms()) === 0);
     await closeAll();
-    await tap('.view-tab[data-view="clients"]'); await settled(page);
+    await tap('.kit-tab[data-view="clients"]'); await settled(page);
   }
   // after a failed save it still asks; after a save nothing does
   const failed = "Zz failed save" + (phone ? " on a phone" : "");   // the desktop run saved its own value
@@ -176,7 +176,7 @@ async function unsavedSuite(browser, phone) {
   await closeAll();
 
   // ---- the add form
-  await tap(phone ? '.find [data-act="add-client"]' : '.toolbar [data-act="add-client"]');
+  await tap(phone ? '.toolbar [data-act="add-client"]' : '.toolbar [data-act="add-client"]');
   await page.waitForSelector("#addwrap .addbox");
   check(P + "the add form with nothing filled is not unsaved", (await unloadPrevented()) === false);
   const own0 = await page.inputValue("#add-owner");
@@ -209,7 +209,7 @@ async function unsavedSuite(browser, phone) {
   check(P + "the add form: Leave on Back closes it, one step back, nothing added", afterA.depth === atA.depth - 1 && afterA.ov === "" && (await unloadPrevented()) === false
     && !calls.some((c) => c.action === "client_add") && (await confirms()) === 0, { atA, afterA });
   // a refused add stays unsaved; the record it names opens after the question
-  await tap(phone ? '.find [data-act="add-client"]' : '.toolbar [data-act="add-client"]');
+  await tap(phone ? '.toolbar [data-act="add-client"]' : '.toolbar [data-act="add-client"]');
   await page.waitForSelector("#addwrap .addbox");
   await page.fill("#add-name", "Zz New Client");
   await page.fill("#add-phone", "+998 90 123 00 00");

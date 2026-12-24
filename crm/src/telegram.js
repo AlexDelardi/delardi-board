@@ -3,7 +3,7 @@
    The boutique's Telegram chats, from the summary of 14 Aug 2026:
    - On the card: whether the client is in Telegram, when they last wrote,
      what the chat shows (Overview); a chat that may be theirs, to link or
-     reject (Clean-up); and what they asked for that the boutique could not
+     reject (Details); and what they asked for that the boutique could not
      offer at the time, in their own words, with a status (Purchases).
    - In the list: Telegram leads (people who wrote but are in neither Colibri
      nor the questionnaire) and records with an open missed request.
@@ -30,7 +30,6 @@ Object.assign(RU, {
   "The chat suggests they have bought before, but no purchase matches in Colibri.": "По переписке клиент уже покупал, но в Colibri покупка не найдена.",
   "summary of {d}": "сводка на {d}",
   "Segment in the chat summary": "Сегмент по переписке",
-  "Language": "Язык",
   "First contact": "Первый контакт",
   "Client last wrote": "Клиент писал последний раз",
   "Last message in the chat": "Последнее сообщение в чате",
@@ -47,7 +46,7 @@ Object.assign(RU, {
   "Linked by the phone number.": "Связан по номеру телефона.",
   "Created from this chat.": "Создан из этого чата.",
   "Confirmed by {by}, {d}.": "Подтвердил(а) {by}, {d}.",
-  "A Telegram chat may belong to this client. See Clean-up.": "Возможно, этому клиенту принадлежит чат в Telegram. См. «Проверка».",
+  "A Telegram chat may belong to this client: see Details.": "Возможно, этому клиенту принадлежит чат в Telegram: см. «Данные клиента».",
   "Cold lead": "Холодный лид",
   "Warm lead": "Тёплый лид",
   "Hot lead": "Горячий лид",
@@ -83,7 +82,6 @@ Object.assign(RU, {
   "Not this client": "Не этот клиент",
   "Link this chat to {id}?": "Связать этот чат с {id}?",
   "Link chat": "Связать чат",
-  "Cancel": "Отмена",
   "Telegram chat linked.": "Чат Telegram связан.",
   "Marked as not this client.": "Отмечено: не этот клиент.",
   "Unnamed chat": "Чат без имени",
@@ -102,7 +100,6 @@ Object.assign(RU, {
   "Open": "Открыт",
   "Followed up": "Отработан",
   "Closed": "Закрыт",
-  "Close": "Закрыть",
   "{status} by {by}, {d}": "{status}: {by}, {d}",
   // history
   "Linked to a Telegram chat by phone number.": "Связан с чатом Telegram по номеру телефона.",
@@ -114,37 +111,6 @@ Object.assign(RU, {
   "Client last wrote {d}.": "Клиент писал {d}.",
   "Missed request: {a} → {b}": "Упущенный запрос: {a} → {b}",
   "from the Telegram chats": "из чатов Telegram",
-  // insights
-  "Telegram: leads and missed demand": "Telegram: лиды и упущенный спрос",
-  "Chats in the summary": "Чатов в сводке",
-  "{n} linked to a record": "связано с записями: {n}",
-  "Chats to confirm": "Чаты на подтверждение",
-  "may be a client in the file": "возможно, клиент из базы",
-  "Open missed requests": "Открытые упущенные запросы",
-  "{n} people · {f} in the file": "людей: {n} · в базе: {f}",
-  "Leads from Telegram": "Лиды из Telegram",
-  "{total} people wrote to the boutique on Telegram but are in neither Colibri nor the questionnaire. By the chat, {buyers} of them have bought before.": "{total} человек писали бутику в Telegram, но их нет ни в Colibri, ни в анкете. По переписке {buyers} из них уже покупали.",
-  "Bought before, by the chat": "Уже покупали, по переписке",
-  "Wrote in the last 30 days": "Писали за последние 30 дней",
-  "Wrote 31–180 days ago": "Писали 31–180 дней назад",
-  "Wrote more than 180 days ago": "Писали более 180 дней назад",
-  "Open the {n} leads": "Открыть лиды ({n})",
-  "What clients asked for and did not get": "Что клиенты просили и не получили",
-  "{total} times between {a} and {b} a client asked for something the boutique could not offer, or waited more than a day for a reply: {clients} people, {in_file} of them in the client file.": "{total} раз с {a} по {b} клиент просил то, чего бутик не мог предложить, или ждал ответа больше суток: {clients} человек, из них в базе — {in_file}.",
-  "{n} · {c} people": "{n} · людей: {c}",
-  "Click a bar to open the records in the file.": "Нажмите на полосу, чтобы открыть записи из базы.",
-  "Brands asked for that we don't carry": "Бренды, которых у нас нет, но их спрашивали",
-  "Bvlgari watches are carried; the jewellery is not.": "Часы Bvlgari у нас есть, украшений — нет.",
-  "Requests and slow replies by year": "Запросы и медленные ответы по годам",
-  "Requests we could not meet": "Запросы, которые не смогли выполнить",
-  "Replies after more than a day": "Ответы позже чем через сутки",
-  "Kind": "Тип",
-  "Requests": "Запросы",
-  "People": "Люди",
-  "In the file": "В базе",
-  "Year": "Год",
-  "Brand": "Бренд",
-  "Telegram chats to confirm": "Чаты Telegram на подтверждение",
   // server messages
   "This Telegram chat was not suggested for this record.": "Этот чат Telegram не предлагался для этой записи.",
   "This Telegram chat is already linked to a record.": "Этот чат Telegram уже связан с записью.",
@@ -152,7 +118,6 @@ Object.assign(RU, {
   "No such request on this record.": "У этой записи нет такого запроса.",
   "Choose open, followed up or closed.": "Выберите: открыт, отработан или закрыт.",
 });
-
 Object.assign(PL, {
   request: { en: ["missed request", "missed requests"], ru: ["упущенный запрос", "упущенных запроса", "упущенных запросов"] },
 });
@@ -166,11 +131,10 @@ const MISSED_KIND = {
   late_reply: "Reply took more than a day",
 };
 const MISSED_STATUS = {
-  open: { label: "Open", glyph: "•", tone: "warning" },
-  followed_up: { label: "Followed up", glyph: "✓", tone: "good" },
-  closed: { label: "Closed", glyph: "–", tone: "" },
+  open: { label: "Open", glyph: "•" },
+  followed_up: { label: "Followed up", glyph: "✓" },
+  closed: { label: "Closed", glyph: "–" },
 };
-const MISSED_KIND_SHORT = { ...MISSED_KIND, not_carried: "Brand we don't carry" };
 const missedKindLabel = (m) => m.kind === "late_reply" && m.answered === false ? tr("Not answered") : tr(MISSED_KIND[m.kind] || m.kind);
 
 /* ------------------------------------------------------------------ helpers */
@@ -191,16 +155,14 @@ function replyTime(min) {
 }
 const tgName = (ch) => blank(ch.display_name) || ch.display_name === "(no name)" ? tr("Unnamed chat") : ch.display_name;
 
-/* ------------------------------------------------------ card: at a glance */
-
 /* ---------------------------------------------------- card: overview block */
 function sectionTelegram(data) {
   const t = tgData(data), ch = t.chats[0], c = data.client;
   if (!ch) {
     if (t.suggested.length && !recordClosed(c)) {
-      return el("section", { class: "drawer-section" }, [el("h3", { text: tr("Telegram") }),
-        el("p", { class: "note" }, [tr("A Telegram chat may belong to this client. See Clean-up.") + " ",
-          el("button", { type: "button", class: "linkish", onclick: () => setCardTab("cleanup"), text: tr("Clean-up") })])]);
+      return el("section", { class: "part" }, [el("h4", { class: "ov-sub", text: tr("Telegram") }),
+        el("p", { class: "note" }, [tr("A Telegram chat may belong to this client: see Details.") + " ",
+          el("button", { type: "button", class: "linkish", onclick: () => setCardTab("cleanup"), text: tr("Details") })])]);
     }
     return null;
   }
@@ -213,7 +175,7 @@ function sectionTelegram(data) {
     n(ch.replies_over_24h) ? tr("{n} answered after more than a day", { n: n(ch.replies_over_24h) }) : null,
     n(ch.never_answered) ? tr("{n} never answered", { n: n(ch.never_answered) }) : null].filter(Boolean).join(" · ");
   const kids = [
-    el("h3", {}, [tr("Telegram"), el("span", { class: "aside", text: tr("summary of {d}", { d: fmtDate(ch.as_of) }) })]),
+    el("h4", { class: "ov-sub" }, [tr("Telegram"), el("span", { class: "aside", text: tr("summary of {d}", { d: fmtDate(ch.as_of) }) })]),
     el("dl", { class: "kv" }, [
       kv(tr("Segment in the chat summary"), blank(ch.segment) ? null : tr(ch.segment)),
       kv(tr("Language"), blank(ch.language) ? null : tr(ch.language)),
@@ -234,7 +196,7 @@ function sectionTelegram(data) {
       el("q", { text: ch.last_client_excerpt })]));
   }
   if (how) kids.push(el("p", { class: "note", text: how }));
-  return el("section", { class: "drawer-section tg" }, kids);
+  return el("section", { class: "part tg" }, kids);
 }
 
 /* ---------------------------------------------- card: clean-up suggestion */
@@ -263,15 +225,14 @@ function sectionTgSuggest(data) {
   const c = data.client, sugg = tgData(data).suggested;
   if (!sugg.length || recordClosed(c)) return null;
   const hasPhone = c.phone_flag && c.phone_flag !== "none" || c.phone_in_telegram;
-  const kids = [el("h3", { text: tr("Telegram chat to confirm") }),
-    el("p", { class: "hint", text: tr("The boutique's Telegram has a chat that may be this client. Link it only if you are sure: the chat's details and requests then join this record.") })];
+  const kids = [el("p", { class: "hint", text: tr("The boutique's Telegram has a chat that may be this client. Link it only if you are sure: the chat's details and requests then join this record.") })];
   for (const s of sugg) {
     const n = (v) => Number(v || 0);
     const lines = [
       [s.segment ? tr(s.segment) : null, s.last_client_message ? tr("Client last wrote {d}", { d: fmtDate(s.last_client_message) }) : null,
         tr("{c} from the client · {b} from the boutique", { c: n(s.messages_from_client), b: n(s.messages_from_boutique) })].filter(Boolean).join(" · "),
       s.pos_items ? tr("Till: {n} items, last {d}", { n: s.pos_items, d: fmtDate(s.last_pos_purchase) }) +
-        ((s.pos_brands || []).length ? " · " + s.pos_brands.join(", ") : "") + (s.pos_revenue_uzs ? " · " + fmtUZS(s.pos_revenue_uzs) : "") : null,
+        ((s.pos_brands || []).length ? " · " + s.pos_brands.join(", ") : "") + (s.pos_revenue_uzs ? " · " + fmtSum(s.pos_revenue_uzs) : "") : null,
       s.missed_requests ? tr("{n} would move to this record.", { n: pl(s.missed_requests, "request") }) : null,
       s.phone && !hasPhone ? tr("Brings a phone number: {p}.", { p: fmtPhone(s.phone) }) : s.phone ? tr("Phone number in the chat: {p}", { p: fmtPhone(s.phone) }) : null,
     ].filter(Boolean);
@@ -284,14 +245,14 @@ function sectionTgSuggest(data) {
       ]),
       !editable(c) ? null
         : el("div", { class: "actions" }, [
-            el("button", { class: "btn sm", type: "button", disabled: S.busy ? true : null, "data-act": "tg-link",
+            el("button", { class: "btn", type: "button", disabled: S.busy ? true : null, "data-act": "tg-link",
               onclick: () => tgLinkAsk(c, s), text: tr("Same client — link") }),
-            el("button", { class: "btn sm subtle", type: "button", disabled: S.busy ? true : null, "data-act": "tg-reject",
+            el("button", { class: "btn quiet", type: "button", disabled: S.busy ? true : null, "data-act": "tg-reject",
               onclick: () => act("telegram_reject", { chat: s.ref }, tr("Marked as not this client.")), text: tr("Not this client") }),
           ]),
     ]));
   }
-  return el("section", { class: "drawer-section dups flagged tg-sugg" }, kids);
+  return cardBlock("dups tg-sugg", tr("Telegram chat to confirm"), null, kids);
 }
 
 /* ---------------------------------------------- card: missed requests */
@@ -301,22 +262,21 @@ function sectionMissed(data) {
   const open = list.filter((m) => m.status === "open").length;
   const asOf = (tgChat(data) || {}).as_of || "2026-08-14";
   const can = editable(c);
-  const setBtn = (m, status, label, subtle) => el("button", { class: "btn sm" + (subtle ? " subtle" : ""), type: "button",
+  const setBtn = (m, status, label, subtle) => el("button", { class: "btn" + (subtle ? " quiet" : ""), type: "button",
     disabled: S.busy ? true : null, "data-status": status,
     onclick: () => act("missed_status", { missed: m.id, status }, tr("Saved.")), text: tr(label) });
-  return el("section", { class: "drawer-section missed" }, [
-    el("h3", {}, [tr("Missed requests"), el("span", { class: "aside", text: tr("{n} open", { n: open }) })]),
+  return cardBlock("missed", tr("Missed requests"), tr("{n} open", { n: open }), [
     el("p", { class: "note", text: tr("What the client asked for that the boutique could not offer at the time, in the client's own words. From the Telegram summary of {d}.", { d: fmtDate(asOf) }) }),
-    el("ul", { class: "lines missed-list" }, list.map((m) => {
+    el("ul", { class: "missed-list" }, list.map((m) => {
       const st = MISSED_STATUS[m.status] || MISSED_STATUS.open;
       const reply = m.late && m.answered !== false && m.first_reply_minutes != null ? tr("first reply after {t}", { t: replyTime(m.first_reply_minutes) }) : "";
       return el("li", { "data-missed": String(m.id), class: m.status === "open" ? null : "done" }, [
-        el("div", { class: "l1" }, [fmtDate(m.asked_at), " · ", el("b", { text: missedKindLabel(m) }), m.brand ? " · " + m.brand : "",
-          reply ? " · " + reply : ""]),
-        el("div", { class: "amt" }, [chip(st, tr(st.label))]),
-        !blank(m.excerpt) ? el("div", { class: "item tg-quote" }, [el("q", { text: m.excerpt })]) : null,
-        m.status !== "open" && m.status_by ? el("div", { class: "mmeta muted", text: tr("{status} by {by}, {d}", { status: tr(st.label), by: who(m.status_by), d: fmtDate(m.status_at) }) }) : null,
-        can ? el("div", { class: "actions mact" }, m.status === "open"
+        el("div", { class: "what" }, [
+          el("div", { class: "l1" }, [fmtDate(m.asked_at), " · ", el("b", { text: missedKindLabel(m) }), [m.brand, reply].filter(Boolean).map((x) => " · " + x).join("")]),
+          !blank(m.excerpt) ? el("q", { text: m.excerpt }) : null,
+          m.status !== "open" && m.status_by ? el("div", { class: "l1", text: tr("{status} by {by}, {d}", { status: tr(st.label), by: who(m.status_by), d: fmtDate(m.status_at) }) }) : null]),
+        chip(st, tr(st.label)),
+        can ? el("div", { class: "actions" }, m.status === "open"
           ? [setBtn(m, "followed_up", "Followed up"), setBtn(m, "closed", "Close", true)]
           : [setBtn(m, "open", "Reopen", true)]) : null,
       ]);
@@ -347,57 +307,3 @@ function tgEventText(e) {
   }
 }
 const TG_SYSTEM_ACTIONS = ["telegram_linked", "created_from_telegram"];
-
-/* ---------------------------------------------------------------- insights */
-function telegramInsights(t) {
-  if (!t || !t.chats) return [];
-  const L = t.leads || {}, M = t.missed || {};
-  const leadDrill = () => drill({ status: "lead" }, "", "");
-  const scoreboard = el("div", { class: "scoreboard tg-kpis" }, [
-    tile({ label: tr("Chats in the summary"), val: String(num(t.chats)), sub: tr("{n} linked to a record", { n: num(t.linked) }) }),
-    tile({ label: tr("Telegram leads"), val: String(num(L.total)), sub: tr("Bought before, by the chat") + ": " + num(L.buyers), onclick: leadDrill }),
-    tile({ label: tr("Chats to confirm"), tone: num(t.to_confirm) ? "warning" : null, val: String(num(t.to_confirm)), sub: tr("may be a client in the file"),
-      onclick: () => drill({ attention: "telegram_to_confirm" }, tr("Telegram chats to confirm"), "") }),
-    tile({ label: tr("Open missed requests"), tone: num(M.open) ? "serious" : null, val: String(num(M.open)),
-      sub: tr("{n} people · {f} in the file", { n: num(M.clients), f: num(M.in_file) }),
-      onclick: () => drill({ missed: "any" }, tr("Missed requests"), "") }),
-  ]);
-  const leadItems = [
-    ["buyers", "Bought before, by the chat"], ["hot", "Wrote in the last 30 days"],
-    ["warm", "Wrote 31–180 days ago"], ["cold", "Wrote more than 180 days ago"],
-  ].map(([k, l]) => ({ label: tr(l), value: num(L[k]), valueText: String(num(L[k])), tip: String(num(L[k])), tipLabel: tr(l), aria: tr(l) + ": " + num(L[k]) }));
-  const leads = card(tr("Leads from Telegram"), null, [
-    lede(tr("{total} people wrote to the boutique on Telegram but are in neither Colibri nor the questionnaire. By the chat, {buyers} of them have bought before.",
-      { total: num(L.total), buyers: num(L.buyers) })),
-    barList(leadItems),
-    el("p", { class: "note", text: tr("Each lead is counted once: those who bought first, the rest by when they last wrote.") + " " +
-      tr("{n} have a phone number. Days are counted to today; the summary is as of {d}.", { n: num(L.with_phone), d: fmtDate(t.as_of) }) }),
-    el("div", { class: "actions" }, [el("button", { class: "btn sm", type: "button", onclick: leadDrill, text: tr("Open the {n} leads", { n: num(L.total) }) })]),
-  ]);
-  const kinds = (t.by_kind || []).slice();
-  const missed = card(tr("What clients asked for and did not get"), tr("Click a bar to open the records in the file."), [
-    lede(tr("{total} times between {a} and {b} a client asked for something the boutique could not offer, or waited more than a day for a reply: {clients} people, {in_file} of them in the client file.",
-      { total: num(M.total), a: fmtDate(M.first), b: fmtDate(M.last), clients: num(M.clients), in_file: num(M.in_file) })),
-    barList(kinds.map((k) => ({ label: tr(MISSED_KIND_SHORT[k.kind] || k.kind), value: num(k.requests),
-      valueText: tr("{n} · {c} people", { n: num(k.requests), c: num(k.clients) }), tip: String(num(k.requests)), tipLabel: tr(MISSED_KIND[k.kind] || k.kind),
-      aria: tr(MISSED_KIND[k.kind] || k.kind) + ": " + num(k.requests),
-      onclick: num(k.in_file) ? () => drill({ missed: k.kind }, tr(MISSED_KIND[k.kind] || k.kind), "") : null }))),
-    numbers([tr("Kind"), tr("Requests"), tr("People"), tr("In the file")], kinds.map((k) => [tr(MISSED_KIND_SHORT[k.kind] || k.kind), String(num(k.requests)), String(num(k.clients)), String(num(k.in_file))])),
-  ]);
-  const nc = t.not_carried || [];
-  const brands = card(tr("Brands asked for that we don't carry"), null, [
-    barList(nc.map((b) => ({ label: b.brand, value: num(b.requests), valueText: tr("{n} · {c} people", { n: num(b.requests), c: num(b.clients) }),
-      tip: String(num(b.requests)), tipLabel: b.brand, aria: b.brand + ": " + num(b.requests),
-      onclick: num(b.in_file) ? () => drill({ missed: "not_carried", missed_brand: b.brand }, b.brand, "") : null }))),
-    nc.some((b) => /Bvlgari/.test(b.brand)) ? el("p", { class: "note", text: tr("Bvlgari watches are carried; the jewellery is not.") }) : null,
-    numbers([tr("Brand"), tr("Requests"), tr("People"), tr("In the file")], nc.map((b) => [b.brand, String(num(b.requests)), String(num(b.clients)), String(num(b.in_file))])),
-  ]);
-  const years = t.by_year || [];
-  const byYear = card(tr("Requests and slow replies by year"), null, [
-    stackedColumns(years.map((y) => ({ label: String(y.year), parts: [num(y.requests), num(y.late)], cap: String(num(y.requests) + num(y.late)),
-      tip: num(y.requests) + " · " + num(y.late), tipLabel: String(y.year), aria: y.year + ": " + num(y.requests) + ", " + num(y.late) })),
-      [tr("Requests we could not meet"), tr("Replies after more than a day")]),
-    numbers([tr("Year"), tr("Requests we could not meet"), tr("Replies after more than a day")], years.map((y) => [String(y.year), String(num(y.requests)), String(num(y.late))])),
-  ]);
-  return [scoreboard, el("div", { class: "ins-grid" }, [leads, missed, brands, byYear])];
-}

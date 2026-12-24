@@ -1,13 +1,13 @@
 // Checks for the CRM against a stand-in for crm-api and crm-cockpit (qa/mock.js). Run from crm/src after a build:
 //   python3 build.py && node qa/test.js            everything, with one count at the end
-//   node qa/test.js list client                    one part or several: lock, list, add, export, phone, unsaved, client, overview, links, seen, answers, forms, rights
+//   node qa/test.js list client                    one part or several: base, lock, list, listview, add, export, phone, unsaved, client, overview, page, views, links, seen, answers, forms, rights, reach, whole, points
 //   ONLY="unsaved phone" node qa/test.js           only the groups whose name holds these words
 // Each part's checks are in their own file, qa/<part>.js; what they share is in qa/lib.js. No part needs another, so
 // several can run at the same time.
 const { chromium } = require("playwright");
 const { check, counts, results } = require("./lib");
 
-const PARTS = ["lock", "list", "add", "export", "phone", "unsaved", "client", "overview", "links", "seen", "answers", "forms", "rights"];
+const PARTS = ["base", "lock", "list", "listview", "add", "export", "phone", "unsaved", "client", "overview", "page", "views", "links", "seen", "answers", "forms", "rights", "reach", "whole", "points"];
 const asked = process.argv.slice(2);
 const unknown = asked.filter((s) => !PARTS.includes(s));
 if (unknown.length) { console.error("no such part: " + unknown.join(", ") + " (there are: " + PARTS.join(", ") + ")"); process.exit(2); }
@@ -18,9 +18,10 @@ if (unknown.length) { console.error("no such part: " + unknown.join(", ") + " (t
   const run = async (name, fn) => {
     if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
     groups++;
-    try { await fn(); } catch (e) { check(name + " (ran to the end)", false, e.message.split("\n")[0]); }
+    try { await fn(); } catch (e) { check(name + " (ran to the end)", false, (process.env.LONG ? e.stack : e.message.split("\n")[0])); }
   };
-  for (const s of PARTS) if (!asked.length || asked.includes(s)) await require("./" + s)(run, browser);
+  // every part starts from the stand-in's own data, whatever ran before it
+  for (const s of PARTS) if (!asked.length || asked.includes(s)) { require("./mock").reset(); await require("./" + s)(run, browser); }
 
   await browser.close();
   if (!groups) { console.error("nothing to run: no group's name holds \"" + process.env.ONLY + "\""); process.exit(2); }

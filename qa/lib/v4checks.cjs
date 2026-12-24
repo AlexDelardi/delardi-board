@@ -53,6 +53,8 @@ const DEFAULTS = {
   // Options for the live tools (qa/v4-shell.cjs); the model page uses none of them.
   barHolds: null,                         // { part: [regex source, ...] }: exactly these controls, by name, in that bar part
   hasTabs: true,                          // false: the page has no tab row on the kit (keyboard: the bar only)
+  ownTabs: null,                          // the word of the current tab in a row of the page's own (tabsRow, tab), under the page's head
+  barNext: null,                          // with it: the control that follows the bar (the first in the page's head)
   menuHere: null,                         // hrefs the menu's "This tool" must list, for a page without the kit's tab row
   menuToolList: null,                     // [{ name, href, state: here | link | greyed }]: exactly these tools in the menu, in this order
   brandLink: undefined,                   // where the wordmark leads (its href as written); null: no link; undefined: not checked
@@ -369,13 +371,13 @@ async function tabs(page, exp) {
   }, [e.tabsRow, e.tab, e.bar]);
   await page.evaluate((y) => window.scrollTo(0, y), y);
   if (!g) return [f(e.tabsRow, 'no tab row')];
-  const o = [];
+  const o = e.ownTabs ? await ownTabs(page, e, f) : [];
   if (!g.n) o.push(f(e.tab, 'no tab drawn'));
-  const marks = e.currentTab === false ? 0 : 1, wantTab = e.currentTab === false ? [] : [e.currentTab];
+  const marks = e.currentTab === false && !e.ownTabs ? 0 : 1, wantTab = e.currentTab === false ? [] : [e.currentTab];
   if (g.current !== marks) o.push(f(e.tab, g.current + ' tabs marked current; expected ' + marks));
-  if (g.wrap !== 'wrap') o.push(f(e.tabsRow, 'the row does not wrap (flex-wrap ' + g.wrap + ')'));
+  if (g.wrap !== 'wrap' && !e.ownTabs) o.push(f(e.tabsRow, 'the row does not wrap (flex-wrap ' + g.wrap + ')'));
   if (g.ox === 'auto' || g.ox === 'scroll') o.push(f(e.tabsRow, 'the row can scroll sideways (overflow-x ' + g.ox + ')'));
-  if (Math.abs(g.top - g.barBottom) > SLACK) o.push(f(e.tabsRow, 'not under the bar: top ' + g.top + ', bar ends ' + g.barBottom));
+  if (e.ownTabs ? g.top < g.barBottom - SLACK : Math.abs(g.top - g.barBottom) > SLACK) o.push(f(e.tabsRow, 'not under the bar: top ' + g.top + ', bar ends ' + g.barBottom));
   g.out.forEach(t => o.push(f(t, 'tab outside the window or the row')));
   // exp.currentTab: the expected tab is the current one, and the menu's "This tool" list marks the same one (the
   // check opens the menu by a script click on the burger when it is closed, and closes it again)
@@ -401,6 +403,25 @@ async function tabs(page, exp) {
     }
     await page.evaluate((y) => window.scrollTo(0, y), y);
   }
+  return o;
+}
+
+// The one exception of section 5: a page with a row of tabs of its own (a client's page in the CRM: Overview, Purchases,
+// Details, History). It takes the place of the tool's row, which is not drawn with it; it stands under the page's head and
+// sticks like the other (phoneTabs, pinning); it is a tab list with a name, with one tab marked, that one the only stop of
+// Tab (the arrows between them are the tool's own suite's). exp.ownTabs: the marked tab's data-tab.
+async function ownTabs(page, e, f) {
+  const g = await page.evaluate(([rowSel, tabSel]) => {
+    const V = window.__v4, row = document.querySelector(rowSel), ts = Array.from(document.querySelectorAll(tabSel)).filter(V.drawn);
+    const kit = Array.from(document.querySelectorAll('nav.kit-tabs')).filter(V.drawn).length;
+    const on = ts.filter(t => t.getAttribute('aria-selected') === 'true'), stops = ts.filter(t => t.tabIndex >= 0);
+    return { kit, role: row.getAttribute('role'), name: V.name(row) || row.getAttribute('aria-label') || '', roles: ts.every(t => t.getAttribute('role') === 'tab'), on: on.map(t => t.getAttribute('data-tab')), stops: stops.map(t => t.getAttribute('data-tab')) };
+  }, [e.tabsRow, e.tab]);
+  const o = [];
+  if (g.kit) o.push(f('nav.kit-tabs', 'the tool\'s tab row is drawn beside the page\'s own'));
+  if (g.role !== 'tablist' || !g.roles || !g.name) o.push(f(e.tabsRow, 'not a named tab list (role ' + g.role + ', name "' + g.name + '")'));
+  if (g.on.join() !== e.ownTabs) o.push(f(e.tab, 'marked: ' + (g.on.join() || 'none') + '; expected ' + e.ownTabs));
+  if (g.stops.join() !== g.on.join()) o.push(f(e.tab, 'stops of Tab: ' + (g.stops.join() || 'none') + '; expected the marked tab alone'));
   return o;
 }
 
@@ -515,7 +536,8 @@ async function leaveBar(page, e) {
 }
 // The bar that has scrolled away comes back while the keyboard is in it (WCAG 2.4.7): from the first tab, deep in the
 // page, Shift+Tab must go to the bar's last control, which must be in the window, with the page where it was. Nothing is
-// said when the row cannot take the focus (a menu or a dialog is open over it). Called while the page is scrolled.
+// said when the row cannot take the focus (a menu or a dialog is open over it). Called while the page is scrolled. Where the
+// page has a head of its own between the bar and its tabs, exp.barNext is the control that follows the bar.
 async function barFocus(page, e) {
   const from = await page.evaluate(([rowSel, tabSel, barSel]) => {
     const t = document.querySelector(tabSel), b = document.querySelector(barSel);
@@ -523,12 +545,12 @@ async function barFocus(page, e) {
     window.__v4focus = document.activeElement;
     t.focus({ preventScroll: true });
     return document.activeElement === t ? { y: scrollY } : null;
-  }, [e.tabsRow, e.tab, e.bar]);
+  }, [e.tabsRow, e.barNext || e.tab, e.bar]);
   if (!from) return null;
   await page.keyboard.press('Shift+Tab');
   const r = await page.evaluate((barSel) => { const a = document.activeElement, r = a.getBoundingClientRect(); return { in: !!a.closest(barSel), d: window.__v4.desc(a), top: r.top, bottom: r.bottom, y: scrollY, h: innerHeight }; }, e.bar);
   await page.evaluate(async () => { const w = window.__v4focus; document.activeElement.blur(); if (w && w !== document.body && w.isConnected) w.focus({ preventScroll: true }); await new Promise(r => setTimeout(r, 20)); });
-  if (!r.in) return [r.d, 'has the focus after Shift+Tab from the first tab: the bar that has scrolled away cannot be reached'];
+  if (!r.in) return [r.d, 'has the focus after Shift+Tab from ' + (e.barNext || 'the first tab') + ': the bar that has scrolled away cannot be reached'];
   if (r.top < -SLACK || r.bottom > r.h + SLACK) return [r.d, 'has the keyboard focus out of sight (top ' + r.top + ') while the bar is scrolled away'];
   return r.y !== from.y ? [r.d, 'the page moved from ' + from.y + ' to ' + r.y + ' when the focus went to the bar'] : null;
 }
@@ -1428,6 +1450,34 @@ async function accessLoginsBeside(page, exp) {
   return o;
 }
 
+// The CRM's client page (section 4, "CRM client page"): the Overview in one column to 720 px, two framed columns from 721,
+// three from 1024; every column holds a frame and is drawn beside the one before it. The bar of contact actions at the foot
+// of the window to 720 px and not beyond (the shared bottomBar check, with the focus walked through the page).
+// exp.crm: { grid, col, foot, body }
+const CRM_COLUMNS = [[0, 1], [721, 2], [1024, 3]], CRM_BAR = { upTo: 720, rows: 1, maxH: 80, safeArea: true };
+async function crmColumns(page, exp) {
+  const c = (exp && exp.crm) || {}, f = mk('columns');
+  await ensure(page);
+  const { w } = await widths(page), want = byWidth(CRM_COLUMNS, w);
+  const g = await page.evaluate(([gs, cs]) => {
+    const V = window.__v4, grid = document.querySelector(gs);
+    if (!grid || !V.drawn(grid)) return null;
+    const cols = Array.from(grid.querySelectorAll(cs)).filter(V.drawn), top = grid.getBoundingClientRect().top;
+    return { beside: new Set(cols.filter(n => Math.abs(n.getBoundingClientRect().top - top) < 4).map(n => Math.round(n.getBoundingClientRect().left))).size,
+      empty: cols.filter(n => !Array.from(n.querySelectorAll('.frame')).some(V.drawn)).length, tracks: getComputedStyle(grid).gridTemplateColumns.split(/\s+/).filter(Boolean).length };
+  }, [c.grid, c.col]);
+  if (!g) return [f(c.grid, 'the Overview is not drawn')];
+  const o = [];
+  if (g.beside !== want) o.push(f(c.grid, g.beside + ' columns at ' + w + ' px; expected ' + want));
+  if (g.tracks !== want) o.push(f(c.grid, 'the grid has ' + g.tracks + ' column tracks at ' + w + ' px; expected ' + want));
+  if (g.empty) o.push(f(c.col, g.empty + ' columns without a frame'));
+  return o;
+}
+async function crmBottomBar(page, exp) {
+  const c = (exp && exp.crm) || {}, f = mk('bottomBar');
+  return (await bottomBar(page, Object.assign({}, exp, { main: c.body, bottomBar: Object.assign({ sel: c.foot }, CRM_BAR) }))).map(x => f(x.selector, x.detail));
+}
+
 // Access People and Rights (section 4, List + one item, 720): below 720 px a picker replaces the list; from 720 the
 // list and one person side by side. exp.access: { picker, list, detail }
 const PEOPLE_LIST_FROM = 720;
@@ -1559,8 +1609,8 @@ const TOOL_SETS = {
     { id: 'mainAction', text: '52 px main action', status: 'proved', data: { height: MAIN_ACTION }, run: tillMainAction },
     { id: 'refusedPanel', text: 'Refused-post panel text, and what can be done after each kind of refusal', status: 'proved', data: { title: REFUSED_TITLE }, run: tillRefusedPanel }] },
   crm: { title: 'CRM', step: 'V4a', screens: ['crm', 'crm-list'], assertions: [
-    { id: 'columns', text: 'CRM client page column counts: one to 720, two from 721, three from 1024', status: NOT_PROVED, data: { columns: [[0, 1], [721, 2], [1024, 3]] } },
-    { id: 'bottomBar', text: 'Bottom bar to 720', status: NOT_PROVED, data: { upTo: 720 } }] },
+    { id: 'columns', text: 'CRM client page column counts: one to 720, two from 721, three from 1024', status: 'proved', data: { columns: CRM_COLUMNS }, run: crmColumns },
+    { id: 'bottomBar', text: 'Bottom bar to 720', status: 'proved', data: CRM_BAR, run: crmBottomBar }] },
   performance: { title: 'Performance', step: 'V4b', screens: ['performance', 'perf-year', 'perf-brands', 'perf-incentive', 'perf-inputs', 'perf-managers', 'perf-my'], assertions: [
     { id: 'chartTableParity', text: 'Chart/table parity: every chart value in the table at its width, named omissions only', status: NOT_PROVED },
     { id: 'managersEstimate', text: 'Managers: Estimate in Bold in the sums box', status: NOT_PROVED }] },

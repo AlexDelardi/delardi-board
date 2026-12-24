@@ -13,7 +13,7 @@ const done = (page) => page.waitForFunction(() => !S.edit && !S.busy && !S.poppi
 const more = async (page) => { await cardTab(page, "overview"); if (!(await page.$("#ov-more"))) await tap(page, "#drawer .ov-more-btn"); await page.waitForSelector("#ov-more"); };
 // every button of the client's page that changes something, over all its tabs and the full record; an editor's page is
 // asked for each of them first, so that a name that finds nothing is not taken for a right that is kept
-const RESTORE = ".review .banner.critical ~ .actions button";      // on a deleted record
+const RESTORE = ".review .banner.deleted ~ .actions button";      // on a deleted record
 const CHANGES = { cleanup: ["button[data-field]", ".dups:not(.tg-sugg) button", '[data-act="delete"]', '[data-act="set-aside"]', '[data-act="restore"]', RESTORE, '[data-act="tg-link"]', '[data-act="tg-reject"]', ".review .actions button"],
   purchases: ["[data-missed] button"], history: [".drawer-body button"],
   overview: ["#ov-more .inline-btn", ".contact-sec .aside-btn", ".row-edit", ".add-chip", '[data-act="dt-remove"]', '[data-act="ct-remove"]', ".log-contact", ".add-note"] };
@@ -58,9 +58,8 @@ module.exports = async (run, browser) => {
       check(P + "the chat to confirm and the missed request can still be read", (await has(page, "#drawer .tg-sugg .dup-card")) === 1 && (await cardTab(page, "purchases"), await has(page, "#drawer [data-missed]")) === 1);
       if (phone) {
         await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.popping);
-        await page.evaluate(() => openNav()); await page.waitForSelector("#nav .nav-row");
-        const rows = await page.$$eval("#nav .nav-row", (ns) => ns.map((n) => n.textContent));
-        check(P + "the phone's menu has no Add and no Download", !rows.some((t) => /Add a client|Download/.test(t)), rows.join("|"));
+        const rows = await page.$$eval("#toolbar button", (ns) => ns.map((n) => n.textContent));
+        check(P + "the phone's bar has no Add and no Download", !rows.some((t) => /Add a client|Download/.test(t)), rows.join("|"));
       }
       check(P + "nothing was written", !calls.some((c) => !["reference", "clients", "client", "stats", "facets", "cockpit", "insights"].includes(c.action)), calls.map((c) => c.action).join());
       check(P + "no console errors", errors.length === 0, errors.join(" | "));
@@ -147,9 +146,8 @@ module.exports = async (run, browser) => {
         }
         await page.evaluate(() => setView("clients")); await settled(page);
         if (phone) {
-          await page.evaluate(() => openNav()); await page.waitForSelector("#nav .nav-row");
-          const rows = (await page.$$eval("#nav .nav-row", (ns) => ns.map((x) => x.textContent))).join("|");
-          check(P + "the phone's menu: Add for who may edit, Download for who may download", /Add a client/.test(rows) === (who !== "viewer") && /Download/.test(rows) === may, rows);
+          const rows = (await page.$$eval("#toolbar button", (ns) => ns.map((x) => x.textContent))).join("|");
+          check(P + "the phone's bar: Add for who may edit, Download for who may download", /Add a client/.test(rows) === (who !== "viewer") && /Download/.test(rows) === may, rows);
         }
         check(P + "birthdays: no console errors", errors.length === 0, errors.join(" | "));
         await ctx.close();
@@ -177,7 +175,7 @@ module.exports = async (run, browser) => {
       await page.goto(PAGE_URL + "?season=off"); await settled(page);
       await go(page, "DLD-0001"); await cardTab(page, "purchases");
       const links = await page.$$eval("#drawer .lines .cat-link", (ns) => ns.map((n) => n.getAttribute("href")));
-      check(P + "the lines are there, the link " + (catalogue ? "on those in the Catalogue" : "is not"), (await has(page, "#drawer .lines li")) === 3 && links.length === (catalogue ? 2 : 0) && (await has(page, '#drawer a[href*="catalogue"]')) === links.length, links.join("|"));
+      check(P + "the lines are there, the link " + (catalogue ? "on those in the Catalogue" : "is not"), (await has(page, "#drawer .lines tbody tr")) === 3 && links.length === (catalogue ? 2 : 0) && (await has(page, '#drawer a[href*="catalogue"]')) === links.length, links.join("|"));
       if (catalogue) {
         await page.click("#drawer .lines .cat-link"); await page.waitForURL(/\/catalogue\/#\/model\//);
         check(P + "it opens the model", page.url().endsWith(links[0].replace("..", "")), page.url());

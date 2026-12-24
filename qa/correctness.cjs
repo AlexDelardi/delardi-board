@@ -139,8 +139,8 @@ module.exports=async function run(){
     const before=f.scrolls.length;f.pending[0].resolve({id:'A'});await a;
     ok(f.scrolls.length===before,'late detail response does not reset new route scroll');
   }
-  const crm=read('crm/src/app.js');
-  const load=crm.slice(crm.indexOf('let listSeq = 0;'),crm.indexOf('// After a write:'));
+  const crm=read('crm/src/list.js');
+  const load=crm.slice(crm.indexOf('let listSeq = 0;'),crm.indexOf('function setFilter('));
   for(const rejectOld of [false,true]){
     const d=deferred();const S={locked:false,session:{token:'old'},rows:['placeholder']};
     const context=vm.createContext({S,call:()=>d.promise,listParams:()=>({}),renderListHost:()=>{},renderScoreboard:()=>{}});

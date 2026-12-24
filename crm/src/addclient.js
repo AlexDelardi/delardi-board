@@ -24,7 +24,8 @@ Object.assign(RU, {
   "Added by the team: a prospect until Colibri brings a purchase.": "Добавлен командой: потенциальный клиент, пока Colibri не покажет покупку.",
   "added by the team": "добавлены командой",
   "typed in by the team": "введено командой",
-  "Surname, name and patronymic as the client gives it": "Фамилия, имя и отчество — как говорит клиент",
+  "Surname, name, patronymic": "Фамилия, имя, отчество",
+  "No answer: the new client may or may not be saved. Search for them before adding them again.": "Нет ответа: новый клиент, возможно, сохранён, возможно, нет. Поищите его, прежде чем добавлять снова.",
   "Phone number": "Номер телефона",
   "Who they are": "Кто это",
   "How we met": "Как познакомились",
@@ -32,7 +33,7 @@ Object.assign(RU, {
   "Referral": "По рекомендации",
   "Instagram": "Instagram",
   "Event": "Мероприятие",
-  "E.g. came in with a friend, looking for a gift": "Например: зашла с подругой, ищет подарок",
+  "E.g. looking for a gift": "Например: ищет подарок",
   "Keep the name under 120 characters.": "Имя — не длиннее 120 символов.",
   "Gender must be M or F.": "Пол — М или Ж.",
   "Keep how you met under 80 characters.": "«Как познакомились» — не длиннее 80 символов.",
@@ -40,11 +41,12 @@ Object.assign(RU, {
   "Write at least two letters of the name.": "Напишите имя: не меньше двух букв.",
   "Give the date of birth as YYYY-MM-DD.": "Дата рождения — в формате ГГГГ-ММ-ДД.",
   "Already on file": "Уже есть в базе",
+  "Checking…": "Проверяем…",
   "Open {id}": "Открыть {id}",
   "This is a different person — add anyway": "Это другой человек — всё равно добавить",
-  "Client added. Fill in the rest on the card.": "Клиент добавлен. Остальное — в карточке.",
+  "Client added. Fill in the rest on the card.": "Клиент добавлен. Остальное заполните в его записи.",
   "A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.":
-    "Новая запись — потенциальный клиент, пока не появится первая покупка. Остальное можно заполнить в карточке клиента.",
+    "Новая запись — потенциальный клиент, пока не появится первая покупка. Остальное можно заполнить в его записи.",
   "Added by the team, {d}": "Добавлено командой, {d}",
   "Added by {by}, {d}": "Добавил(а) {by}, {d}",
   "Not in the questionnaire. This record was added by the team at the counter.":
@@ -63,7 +65,8 @@ function openAddClient() {
   if (!canAdd() || S.add) return;
   const mine = S.ref && S.ref.my_rep;
   S.add = { name: "", phone: "", gender: "", dobText: "", dob: "", owner: mine || SHARED, ownerWas: mine || SHARED, how: "", note: "", force: false };
-  S.addErr = null; S.addBad = {}; S.addDup = null;
+  S.addErr = null; S.addBad = {};
+  addLookupOff();
   pushOverlay("add");
   renderAddClient();
   const f = $("#add-name");
@@ -73,7 +76,8 @@ function openAddClient() {
 function closeAddAsk(then) { askThen(() => closeAddClient(false, then)); }
 function closeAddClient(fromHistory, then) {
   if (!S.add) { if (then) then(); return; }
-  S.add = null; S.addErr = null; S.addBad = {}; S.addDup = null; S.addBusy = false;
+  S.add = null; S.addErr = null; S.addBad = {}; S.addBusy = false;
+  addLookupOff();
   const host = $("#addwrap");
   if (host) host.remove();
   if (!fromHistory) popOverlay("add", then); else if (then) then();
@@ -98,6 +102,8 @@ async function addLookup() {
   renderAddClient();
 }
 let addTimer = null;
+// A look-up still waiting or on its way belongs to the form it was typed in: the next form starts without it.
+function addLookupOff() { clearTimeout(addTimer); ++S.addLook; S.addDup = null; }
 function addOwnerOptions() {
   const mine = S.ref && S.ref.my_rep;
   const reps = ((S.ref && S.ref.sales_reps) || []).filter((r) => r.active && !isShared(r.label));
@@ -108,6 +114,7 @@ function addOwnerOptions() {
   return out;
 }
 /* ------------------------------------------------------ what is wrong, and where */
+const NO_ANSWER = "No answer: the new client may or may not be saved. Search for them before adding them again.";
 const ADD_NAME = "Write at least two letters of the name.";
 const ADD_FIELDS = ["name", "phone", "dob", "owner"];     // in the form's order; each one's control is #add-<field>
 // What the form itself sees is wrong: { field: sentence }, empty when it may be sent.
@@ -156,10 +163,11 @@ function addField(field, n) {
 }
 
 async function addSubmit(force) {
-  const e = S.add;
+  const e = S.add;                                   // the CRM's own: the till holds the client with the sale (registry/src/client.js)
   if (!e || S.addBusy) return;
   const bad = addCheck();
   if (Object.keys(bad).length) { addShowBad(bad); return; }
+  const session = S.session;
   S.addBusy = true; S.addErr = null; S.addBad = {};
   renderAddClient();
   try {
@@ -168,6 +176,11 @@ async function addSubmit(force) {
       owner: e.owner, how_met: e.how, note: e.note, force: force === true,
     });
     const id = data.client && data.client.client_id;
+    if (S.locked || S.session !== session) return;
+    if (!id) throw new Error(tr(NO_ANSWER));         // an answer that broke off on its way is no answer
+    // The form was left while the save was on its way: the page the person is on stays, and a line says what it became.
+    if (S.add !== e) { toast(tr("Saved: {id}.", { id })); refreshBehind(); return; }
+    if (kitUnsavedAsking()) kitConfirmCancel();      // "Leave without saving?" is open over it: nothing is unsaved now
     S.addBusy = false;
     // The form is a history step of its own, so the card waits until the
     // address has moved back — otherwise the step back closes it again.
@@ -178,13 +191,16 @@ async function addSubmit(force) {
     });
     toast(tr("Client added. Fill in the rest on the card."));
   } catch (x) {
-    if (S.add !== e) return;                         // locked meanwhile: the form is gone
-    S.addBusy = false;
+    if (S.locked || S.session !== session) return;
     // The server says which records already hold this number or name.
-    const refs = String(x.message || "").match(/\b(?:DLD|PRS)-\d{3,4}\b/g);
+    const refs = String(x.message || "").match(/\b(?:DLD|PRS)-\d{3,4}\b/g), why = refs ? tr("Already on file") + ": " + refs.join(", ") : x.message;
+    // left, and no answer came: the server may have saved it all the same
+    const lost = !refs && !x.unsent && (!x.status || x.status >= 500);
+    if (S.add !== e) { toastStay(lost ? tr(NO_ANSWER) : tr("Add a client") + ": " + why); return; }
+    S.addBusy = false;
     S.add.onFile = refs && refs.length ? refs : null;
     const about = refs ? null : addServerBad(x.raw);
-    addShowBad(about, about ? null : refs ? tr("Already on file") + ": " + refs.join(", ") : x.message);
+    addShowBad(about, about ? null : why);
   }
 }
 function renderAddClient() {
@@ -196,7 +212,8 @@ function renderAddClient() {
   }
   const e = S.add;
   const at = document.activeElement;
-  const keep = !host.contains(at) ? null : at.id ? "#" + CSS.escape(at.id) : at.type === "radio" ? `[name="${at.name}"][value="${at.value}"]` : null;
+  const held = at !== host && host.contains(at);
+  const keep = !held ? null : at.id ? "#" + CSS.escape(at.id) : at.type === "radio" ? `[name="${at.name}"][value="${at.value}"]` : at.dataset.open ? `[data-open="${at.dataset.open}"]` : null;
   const pos = keep && at.tagName === "INPUT" ? at.selectionStart : null;
   const was = host.querySelector(".addbox"), down = was ? was.scrollTop : 0;
   host.innerHTML = "";
@@ -217,12 +234,12 @@ function renderAddClient() {
     el("div", { class: "sheet-head" }, [
       el("h3", { id: "add-title", text: tr("Add a client") }),
       el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), disabled: S.addBusy ? true : null,
-        onclick: () => closeAddAsk(), text: "×" }),
+        id: "add-close", onclick: () => closeAddAsk(), text: "×" }),
     ]),
     el("form", { class: "editor add-form", onsubmit: (ev) => { ev.preventDefault(); addSubmit(false); } }, [
       el("label", { for: "add-name", class: "lbl", text: tr("Name") }),
       ...addField("name", el("input", { type: "text", maxlength: "120", value: e.name, autocomplete: "off",
-        placeholder: tr("Surname, name and patronymic as the client gives it"),
+        placeholder: tr("Surname, name, patronymic"),
         oninput: (ev) => { e.name = ev.target.value; addTidy("name"); } })),
       el("label", { for: "add-phone", class: "lbl", text: tr("Phone number") }),
       ...addField("phone", el("input", { type: "tel", inputmode: "tel", maxlength: "24", value: e.phone, autocomplete: "off",
@@ -242,7 +259,7 @@ function renderAddClient() {
         ...HOW_MET.map(([v, l]) => radio("add-how", v, e.how === v, tr(l), (x) => { e.how = x; }))]),
       el("label", { for: "add-note", class: "lbl", text: tr("Note (optional)") }),
       el("input", { type: "text", id: "add-note", maxlength: "500", value: e.note,
-        placeholder: tr("E.g. came in with a friend, looking for a gift"),
+        placeholder: tr("E.g. looking for a gift"),
         oninput: (ev) => { e.note = ev.target.value; } }),
       el("p", { class: "hint", text: tr("A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.") }),
       S.addErr ? el("p", { class: "form-err", id: "add-err", role: "alert", tabindex: "-1", text: S.addErr }) : null,
@@ -255,7 +272,7 @@ function renderAddClient() {
       el("div", { class: "form-actions" }, [
         el("button", { class: "btn primary", id: "add-ok", type: "submit", disabled: S.addBusy ? true : null,
           text: S.addBusy ? tr("Saving…") : tr("Add client") }),
-        el("button", { class: "btn subtle", type: "button", disabled: S.addBusy ? true : null,
+        el("button", { class: "btn subtle", id: "add-cancel", type: "button", disabled: S.addBusy ? true : null,
           onclick: () => closeAddClient(), text: tr("Cancel") }),
       ]),
     ]),
@@ -264,15 +281,12 @@ function renderAddClient() {
   box.scrollTop = down;
   const again = keep && host.querySelector(keep);
   if (again) { again.focus({ preventScroll: true }); if (pos !== null) { try { again.setSelectionRange(pos, pos); } catch (x) { /* ignore */ } } }
+  if (held && !box.contains(document.activeElement)) { box.tabIndex = -1; box.focus({ preventScroll: true }); }      // the control is gone or shut
 }
-// Escape closes the form before anything else on the page sees the key.
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.add && !S.addBusy && !document.querySelector("#kit-menu") && !kitDlgOpen()) { e.preventDefault(); e.stopImmediatePropagation(); closeAddAsk(); }
-}, true);
 
-function addClientButton(compact) {
+function addClientButton() {
   if (!canAdd()) return null;
-  return el("button", { class: "btn primary add-client" + (compact ? " icon-btn" : ""), type: "button", "data-act": "add-client",
+  return el("button", { class: "btn primary add-client", type: "button", "data-act": "add-client",
     "aria-label": tr("Add a client"), title: tr("Add a client"), onclick: openAddClient },
-    compact ? [el("span", { "aria-hidden": "true", text: "+" })] : [el("span", { "aria-hidden": "true", text: "+ " }), tr("Add a client")]);
+    [el("span", { "aria-hidden": "true", text: "+ " }), tr("Add a client")]);
 }

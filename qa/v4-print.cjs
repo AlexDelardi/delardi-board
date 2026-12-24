@@ -5,9 +5,10 @@
 //   content   what the page is about is on the paper, and the browser makes a PDF of A4 sheets of it
 //   cut       nothing reaches over the right edge, no box holds more than it shows, nothing sticks out of its frame or cell
 //   ink       no navy bar and no other large dark ground; the bar, the tabs, the buttons and whatever is fixed to the
-//             window are not printed
-//   heads     a table has its head, one word per column, repeated on every sheet; folded, each value has its label; a row
-//             is not cut in two by the end of a sheet
+//             window are not printed. A ground that says something (DATA: the bars of a chart, the classes) may be dark, but
+//             it must print whatever the browser's setting for backgrounds (print-color-adjust)
+//   heads     a table has its head, one word per column, repeated on every sheet; folded, each value has its label (a word of its
+//             own, or the name its row begins with); a row is not cut in two by the end of a sheet
 // The till's receipt (RECEIPT: after a sale, and printed again from its ticket) is another thing: a slip with the brand's
 // dark head on it, on whatever paper the printer holds. A page rule would move it on that paper, so the till's margins
 // are a named page (till-list) for the Tickets list and a ticket only, and the receipt is left out of the rule about
@@ -24,12 +25,16 @@ const V4 = require('./lib/v4checks.cjs'), T = require('./lib/v4tools.cjs');
 const PRINT = {
   catalogue: ['start', 'brands', 'list', 'model', 'model-held', 'selection', 'reports', 'client-list', 'client-model'],
   inventory: ['pieces', 'pieces-totals', 'review', 'review-answer', 'colibri', 'piece', 'piece-edit', 'import-errors', 'import-waiting', 'training'],
+  crm: ['clients', 'list-full', 'list-pills', 'list-rep', 'client-overview', 'client-full-record', 'client-purchases', 'client-cleanup', 'client-history', 'client-dnc', 'client-long-names', 'cockpit', 'cockpit-manager', 'insights-full', 'insights-numbers'],
   registry: ['tickets', 'tickets-long', 'ticket', 'ticket-long', 'ticket-voided', 'ticket-compare', 'receipt', 'receipt-posted', 'receipt-training', 'ticket-receipt']
 };
 const RECEIPT = { of: ['receipt', 'receipt-posted', 'receipt-training', 'ticket-receipt'], sel: '.receipt', dark: '.rc-mast, .rc-train', roll: 76 };
 // what must be on the paper, where it is not what the state must show on the screen: a window over the page, or an answer
 // being given, is not printed
-const PAPER = { 'pieces-totals': ['#rows tr.prow'], 'review-answer': ['#rv-rows tr.rrow.open'] };
+const CLIENT = ['#drawer-title', '#card-panel .frame'];
+const PAPER = { 'pieces-totals': ['#rows tr.prow'], 'review-answer': ['#rv-rows tr.rrow.open'], 'client-overview': CLIENT, 'client-purchases': CLIENT, 'client-cleanup': CLIENT, 'client-history': CLIENT };
+// the grounds that are the figure itself
+const DATA = { crm: '.heat, .heat-scale i, .part, .sw, .fill, .brand-bars i, .abc' };
 const WINDOWS = [[1280, 800], [768, 1024]], A4 = 210 / 25.4 * 96, MM = 96 / 25.4;
 const CHECKS = ['content', 'cut', 'ink', 'heads'];
 const DARK_MAX = 4000;   // px²: about 2.8 cm², a tag or a badge
@@ -70,12 +75,14 @@ async function onPaper(o) {
     for (const c of ['pageScroll', 'boxScroll', 'spill']) add('cut', (await V4.CHECKS[c](page, { spillOuter: true })).map(f => Object.assign(f, { detail: f.detail + ' (80 mm)' })));
     await page.setViewportSize(a4);
   }
-  const more = await page.evaluate(([MAX, dark]) => {
+  const more = await page.evaluate(([MAX, dark, data]) => {
     const V = window.__v4, ink = [], heads = [], words = (n) => n.textContent.replace(/\s+/g, ' ').trim();
     for (const n of document.querySelectorAll('body *')) {
       if (!V.drawn(n)) continue;
       const cs = getComputedStyle(n), r = n.getBoundingClientRect(), m = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(cs.backgroundColor);
-      if (m && m[4] !== '0' && (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 < 0.4 && r.width * r.height > MAX && !(dark && n.closest(dark))) ink.push(V.desc(n) + ': a dark ground of ' + Math.round(r.width) + ' × ' + Math.round(r.height) + ' px');
+      if (data && n.matches(data)) {
+        if (m && m[4] !== '0' && cs.printColorAdjust !== 'exact') ink.push(V.desc(n) + ': its colour says something, and a browser leaves it out');
+      } else if (m && m[4] !== '0' && (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 < 0.4 && r.width * r.height > MAX && !(dark && n.closest(dark))) ink.push(V.desc(n) + ': a dark ground of ' + Math.round(r.width) + ' × ' + Math.round(r.height) + ' px');
       else if (n.matches('.kit-head, .kit-tabs, .btn')) ink.push(V.desc(n) + ': a control on paper');
       if (cs.position === 'fixed' && r.right > 0 && r.bottom > 0) ink.push(V.desc(n) + ': fixed to the window, so on every sheet over the text');
     }
@@ -91,14 +98,15 @@ async function onPaper(o) {
         const bad = rows.find(r => cols(r) !== cols(head));
         if (bad) heads.push(V.desc(bad) + ': ' + cols(bad) + ' columns under a head of ' + cols(head));
       } else {
-        const cells = rows.flatMap(r => Array.from(r.querySelectorAll('td[data-label]'))).filter(c => V.drawn(c) && words(c)), bare = cells.find(c => /^(none|normal|"")$/.test(getComputedStyle(c, '::before').content));
-        if (!cells.length) heads.push(V.desc(t) + ': neither a head nor labels'); else if (bare) heads.push(V.desc(bare) + ': a value without its label');
+        const named = (r) => { const c = Array.from(r.cells).filter(V.drawn); return c.length === 2 && c[0].matches('th[scope="row"]') && words(c[0]); };
+        const cells = rows.filter(r => !named(r)).flatMap(r => Array.from(r.querySelectorAll('td[data-label]'))).filter(c => V.drawn(c) && words(c)), bare = cells.find(c => /^(none|normal|"")$/.test(getComputedStyle(c, '::before').content));
+        if (!cells.length && !rows.every(named)) heads.push(V.desc(t) + ': neither a head nor labels'); else if (bare) heads.push(V.desc(bare) + ': a value without its label');
       }
       const cut = rows.find(r => getComputedStyle(r).breakInside !== 'avoid');
       if (cut) heads.push(V.desc(cut) + ': a row may be cut in two by the end of a sheet');
     }
     return { ink: ink.slice(0, 8), heads: heads.slice(0, 8) };
-  }, [DARK_MAX, slip && slip.dark]);
+  }, [DARK_MAX, slip && slip.dark, Object.keys(DATA).filter(id => T.TOOLS[id] === o.tool).map(id => DATA[id])[0]]);
   out.ink.push(...more.ink); out.heads.push(...more.heads);
   o.errors.forEach(e => out.content.push(e));
   return { out, pdf, sheets };
@@ -123,6 +131,10 @@ const PROOF = [
   { fault: 'a receipt wider than the roll', tool: 'registry', state: 'receipt', fails: ['cut'], edit: css('@media print{.receipt{min-width:340px!important}}') },
   { fault: 'the Tickets list with the margins of nobody', tool: 'registry', state: 'tickets', fails: ['content'], edit: css('@media print{body{page:auto!important}}') },
   { fault: 'a dark head on the Tickets list', tool: 'registry', state: 'tickets', fails: ['ink'], edit: css('@media print{.tk-asked{background:#001A4A!important}}') },
+  { fault: 'the clients in blocks without a head, as on a phone', tool: 'crm', state: 'clients', fails: ['heads'], edit: css('@media print{table.clients thead{display:none!important}}') },
+  { fault: 'the bar at the foot of a client printed', tool: 'crm', state: 'client-overview', fails: ['ink'], edit: css('@media print{.drawer-foot{display:flex!important;position:fixed;bottom:0}}') },
+  { fault: 'the matrix without its shades', tool: 'crm', state: 'insights-full', fails: ['ink'], edit: css('@media print{.heat{print-color-adjust:economy!important;-webkit-print-color-adjust:economy!important}}') },
+  { fault: 'the details without their names', tool: 'crm', state: 'client-cleanup', fails: ['heads'], edit: css('@media print{.tbl.details th{display:none!important}}') },
   { fault: 'a page laid on its side', tool: 'inventory', state: 'piece', fails: ['content'], edit: css('@page{size:A4 landscape}') }
 ];
 
