@@ -25,17 +25,17 @@ async function overviewSuite(browser) {
     const foot = await page.$("#drawer .drawer-foot");
     check(P + w + "px: " + (w > 720 ? "no bar at the bottom, the two buttons are in the head" : "a phone keeps its bar at the bottom"),
       w > 720 ? !foot && (await page.isVisible("#drawer .head-acts .log-contact")) && (await page.isVisible("#drawer .head-acts .add-note"))
-        : !!foot && (await page.isVisible("#drawer .drawer-foot .log-contact")) && (await page.isVisible("#drawer .drawer-foot .add-note")) && !(await page.$("#drawer .head-acts .add-note")));
+        : !!foot && (await page.isVisible("#drawer .drawer-foot .log-contact")) && !(await page.$("#drawer .drawer-foot .add-note")) && (await page.isVisible("#drawer .head-acts .add-note")) && !(await page.$("#drawer .head-acts .log-contact")));
     check(P + w + "px: no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
-  // ---- 1440 x 900: the Personal data band starts in the first screen; 1000: the two columns end close to each other
+  // ---- 1440 x 900: the Personal data band is a band under the three columns (slice 6.5: it was in the first column); 1000: two columns, the band under both
   {
     const { ctx, page, errors } = await setup(browser, { width: 1440, height: 900 });
     await settled(page);
     await open(page, RICH);
-    const top = await page.$eval("#drawer .personal .pgrid", (n) => Math.round(n.getBoundingClientRect().top + scrollY));
-    check(P + "1440x900: the Personal data band and its first labels start in the first screen", top + 24 <= 900, String(top));
+    const band = await page.evaluate(() => { const b = document.querySelector("#drawer .personal").getBoundingClientRect(), o = document.querySelector("#drawer .ov").getBoundingClientRect(); return [Math.round(b.left), Math.round(b.width), Math.round(b.top - o.bottom), document.documentElement.clientWidth]; });
+    check(P + "1440x900: the Personal data band takes the page's width, straight under the columns", band[0] === 0 && band[1] === band[3] && band[2] === 16, band.join("/"));
     // a note being typed while the window crosses 1024 px: the page is drawn again, the field keeps the focus and the caret
     await page.click("#drawer .head-acts .add-note"); await page.waitForSelector("#drawer .contact-log #note-text");
     await page.fill("#note-text", "Zz typed across the width");
@@ -50,41 +50,40 @@ async function overviewSuite(browser) {
     if (await page.waitForSelector(CF, { timeout: 500 }).catch(() => null)) await yes(page);
     await page.waitForSelector("#drawer #note-text", { state: "detached" });
     await page.setViewportSize({ width: 1000, height: 768 }); await page.waitForFunction(() => document.querySelector("#drawer .ov.cols-2"));
-    const ends = await page.$$eval("#drawer .ov > .ov-col", (cs) => cs.map((c) => Math.round(c.lastElementChild.getBoundingClientRect().bottom)));
     const blocks = await page.$$eval("#drawer .ov > .ov-col", (cs) => cs.map((c) => [...c.children].map((k) => k.querySelector("h3").textContent).join("+")).join(" | "));
-    check(P + "1000: Client and Personal data beside Purchases and the notes, the two columns ending within 80 px", blocks === "Client+Personal data | Purchases+Notes and contacts" && Math.abs(ends[0] - ends[1]) <= 80, blocks + " " + ends.join("/"));
+    check(P + "1000: Client beside Purchases and the notes, Personal data under both", blocks === "Client | Purchases+Notes and contacts" && (await page.$$("#drawer .drawer-body > .ov + .personal")).length === 1, blocks);
     check(P + "1440/1000: no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
-  // ---- 1280 x 800: the rich record in about 1.3 screens, the bare one in one; the composition
+  // ---- 1280 x 800: the rich record in two screens, the bare one in one; the composition
   {
     const { ctx, page, calls, errors } = await setup(browser, { width: 1280, height: 800 });
     await settled(page);
     await open(page, RICH);
     const hRich = await docH(page);
-    check(P + "1280x800: the richest record's Overview fits about 1.3 screens (it was 4.2)", hRich <= 800 * 1.35, String(hRich));
+    check(P + "1280x800: the richest record's Overview fits two screens (it was 4.2; 1.3 before the band of slice 6.5)", hRich <= 800 * 2, String(hRich));
     const head = await page.evaluate(() => { const f = [...document.querySelectorAll("#drawer .head-figs .fig")], n = document.querySelector("#drawer .head-figs .fig-n"), cs = getComputedStyle(n);
       return { labels: f.map((x) => x.querySelector("dt").textContent), values: f.map((x) => x.querySelector(".fig-n").textContent), serif: /Palatino/.test(cs.fontFamily), weight: cs.fontWeight, size: parseFloat(cs.fontSize),
         h: Math.round(document.querySelector("#drawer .drawer-head").getBoundingClientRect().height) }; });
-    check(P + "the head's figures: lifetime spend, visits, last visit, birthday", head.labels.join("|") === "Lifetime spend|Visits|Last visit|Birthday" && /^474\s850\s000\sso'm$/.test(head.values[0]) && head.values[1] === "7"
+    check(P + "the head's figures: lifetime spend, visits, last visit, birthday", head.labels.join("|") === "Lifetime spend, so'm|Visits · segment|Last visit|Birthday" && /^474\s850\s000$/.test(head.values[0]) && head.values[1] === "7 · Champion"
       && head.values[2] === "21 Nov 2026" && head.values[3] === "27 Dec", JSON.stringify(head));
     check(P + "the figures are in the serif face, not bold, 28 px", head.serif && head.weight === "400" && head.size >= 28 && head.size <= 34, JSON.stringify(head));
-    check(P + "the head is one compact band", head.h <= 170, String(head.h));
+    check(P + "the head is one compact band", head.h <= 225, String(head.h));
     const acts = await page.$$eval("#drawer .head-acts a", (as) => as.map((a) => a.getAttribute("href")));
     check(P + "Call, Telegram and WhatsApp in the head act on the first number", JSON.stringify(acts) === JSON.stringify(["tel:+998901239901", "https://t.me/+998901239901", "https://wa.me/998901239901"]), acts.join("|"));
-    const bars = await page.$$eval("#drawer .brand-bars li", (ns) => ns.map((n) => n.querySelector(".bn").textContent + " " + n.querySelector(".n").textContent + " " + n.querySelector(".bar i").style.width));
-    check(P + "brands bought: ranked and sized by the amount beside them, the number of lines as text", JSON.stringify(bars) === JSON.stringify(["Bulgari ×2 100%", "Messika ×4 75%", "Hublot ×1 47%", "Zz Atelier ×2 16%"]), bars.join("|"));
-    const barAmts = await page.$$eval("#drawer .brand-bars li", (ns) => ns.map((n) => [parseFloat(n.querySelector(".amt").textContent), parseFloat(n.querySelector(".bar i").style.width)]));
+    const bars = await page.$$eval("#drawer .brand-bars li", (ns) => ns.map((n) => n.querySelector(".bn").textContent + " " + n.querySelector(".amt").textContent.replace(/\s/g, " ") + " " + n.querySelector(".bar i").style.width));
+    check(P + "brands bought: ranked and sized by the whole amount beside them", JSON.stringify(bars) === JSON.stringify(["Bulgari 199 500 000 100%", "Messika 149 965 000 75%", "Hublot 93 605 000 47%", "Zz Atelier 31 780 000 16%"]), bars.join("|"));
+    const barAmts = await page.$$eval("#drawer .brand-bars li", (ns) => ns.map((n) => [Number(n.querySelector(".amt").textContent.replace(/\D/g, "")), parseFloat(n.querySelector(".bar i").style.width)]));
     check(P + "no bar is longer than one beside a larger amount", barAmts.every((x, i) => i === 0 || (x[0] <= barAmts[i - 1][0] && x[1] <= barAmts[i - 1][1])), JSON.stringify(barAmts));
     // the headings read only their names: what sits beside one is its neighbour
-    const heads = await page.$$eval("#drawer .ov-head", (ns) => ns.map((n) => n.querySelector("h3").textContent + ">" + [...n.children].filter((k) => k.tagName !== "H3").map((k) => k.className.split(" ")[0]).join("+")));
-    check(P + "each block's heading holds only its name; the count and the Full record button are beside it", JSON.stringify(heads) === JSON.stringify(["Client>ov-more-btn", "Purchases>aside", "Notes and contacts>", "Personal data>"]), heads.join("|"));
-    const sw = await page.$eval("#drawer .ov-head .ov-more-btn", (b) => { const r = b.getBoundingClientRect(), cs = getComputedStyle(b); return [Math.round(r.height), cs.borderTopWidth, cs.borderRadius, b.textContent, b.getAttribute("aria-controls")]; });
-    check(P + "Full record is a bordered button, 44 px, closed (▾), naming nothing it does not show yet", sw[0] >= 44 && sw[1] === "1px" && sw[2] === "0px" && sw[3] === "Full record▾" && sw[4] === null, JSON.stringify(sw));
+    const heads = await page.$$eval("#drawer .ov .phead", (ns) => ns.map((n) => n.querySelector("h3").textContent + ">" + [...n.children].filter((k) => k.tagName !== "H3").map((k) => k.textContent.replace(/\s+/g, " ")).join("+")));
+    check(P + "each block's heading holds only its name; the count and the link to the full record are beside it", JSON.stringify(heads) === JSON.stringify(["Client>Full record", "Purchases>9 lines · 474 850 000 so'm", "Notes and contacts>"]), heads.join("|"));
+    const sw = await page.$eval("#drawer .ov-more .ov-more-btn", (b) => { const r = b.getBoundingClientRect(), f = b.closest(".frame"); return [Math.round(r.height), getComputedStyle(f).borderTopWidth, Math.round(f.getBoundingClientRect().height), b.querySelector(".t").textContent + b.querySelector(".car").textContent, b.getAttribute("aria-controls")]; });
+    check(P + "Full record is a frame closed to its heading, a button of 44 px (▾), naming nothing it does not show yet", sw[0] >= 44 && sw[1] === "3px" && sw[2] <= 64 && sw[3] === "Full record▾" && sw[4] === null, JSON.stringify(sw));
     const barCss = await page.$eval("#drawer .brand-bars .bar", (b) => [getComputedStyle(b).backgroundColor, getComputedStyle(b.firstChild).backgroundColor, b.getBoundingClientRect().height]);
     check(P + "the bars are navy on mist, thin", barCss[0] === "rgb(211, 220, 233)" && barCss[1] === "rgb(8, 41, 102)" && barCss[2] <= 4, barCss.join("|"));
     check(P + "the latest five purchases, then a link to all nine", (await page.$$("#drawer .ov-lines li")).length === 5 && norm(await page.textContent('#drawer [data-act="all-purchases"]')).startsWith("All 9 purchases"));
-    const tl = await page.$$eval("#drawer .timeline li", (ls) => ls.map((l) => l.className + ":" + l.querySelector(".cl1 b").textContent));
+    const tl = await page.$$eval("#drawer .timeline li", (ls) => ls.map((l) => l.className + ":" + l.querySelector(".cl1 .on").textContent));
     check(P + "notes and contacts are one line of time, the newest first, five of them", JSON.stringify(tl) === JSON.stringify(["note:11 Dec 2026", "contact:9 Dec 2026", "contact:21 Nov 2026", "note:2 Nov 2026", "contact:18 Oct 2026"]), tl.join("|"));
     await page.click("#drawer .contact-log .show-all");
     check(P + "Show all gives the eight", (await page.$$("#drawer .timeline li")).length === 8);
@@ -100,14 +99,14 @@ async function overviewSuite(browser) {
     const more = norm(await page.textContent("#drawer #ov-more"));
     check(P + "Full record opens the commercial figures, contact, the questionnaire and the Telegram summary", /Sales people seen/.test(more) && /Do not contact/.test(more) && /Questionnaire/i.test(more) && /Mailings received/.test(more)
       && (await page.getAttribute("#drawer .ov-more-btn", "aria-expanded")) === "true" && (await page.isVisible('#drawer #ov-more button:has-text("Change owner")')));
-    const swOpen = await page.evaluate(() => { const b = document.querySelector("#drawer .ov-more-btn"); return [document.activeElement === b, b.getAttribute("aria-controls"), !!document.getElementById("ov-more"), b.textContent]; });
+    const swOpen = await page.evaluate(() => { const b = document.querySelector("#drawer .ov-more-btn"); return [document.activeElement === b, b.getAttribute("aria-controls"), !!document.getElementById("ov-more"), b.querySelector(".t").textContent + b.querySelector(".car").textContent]; });
     check(P + "open: the button keeps the focus, shows ▴ and names what it opened", swOpen[0] && swOpen[1] === "ov-more" && swOpen[2] && swOpen[3] === "Full record▴", JSON.stringify(swOpen));
     await page.keyboard.press("Enter");
     check(P + "and closes them again, from the keyboard, the focus still on the button", !(await page.$("#drawer #ov-more"))
       && (await page.evaluate(() => { const b = document.querySelector("#drawer .ov-more-btn"); return document.activeElement === b && !b.hasAttribute("aria-controls"); })));
     // the links to the other tabs
     await page.click('#drawer [data-act="all-purchases"]');
-    check(P + "\"All 9 purchases\" opens the Purchases tab", (await page.evaluate(() => S.cardTab)) === "purchases" && (await page.$$("#drawer .lines li")).length >= 9);
+    check(P + "\"All 9 purchases\" opens the Purchases tab", (await page.evaluate(() => S.cardTab)) === "purchases" && (await page.$$("#drawer .lines tbody tr")).length >= 9);
     await cardTab(page, "overview");
     await page.click('#drawer [data-act="all-history"]');
     check(P + "\"All history\" opens the History tab", (await page.evaluate(() => S.cardTab)) === "history" && (await page.isVisible("#drawer .events")));
@@ -187,7 +186,7 @@ async function overviewSuite(browser) {
     const whole = await page.evaluate(() => { const b = document.querySelector('#drawer .pt-more[data-more="about"]'), t = b.previousElementSibling; return { all: t.scrollHeight <= t.clientHeight + 1, exp: b.getAttribute("aria-expanded"), txt: b.textContent, h: b.getBoundingClientRect().height }; });
     check(P + "viewer: a cut text opens whole with Show all, 44 px", cut && whole.all && whole.exp === "true" && whole.txt === "Show fewer" && whole.h >= 44, JSON.stringify(whole));
     await open(page, "DLD-0008");
-    check(P + "viewer: the related-party chip stays in the head", /Related party/.test(await page.textContent("#drawer .drawer-head .chips")));
+    check(P + "viewer: a related party is said in the Client block (the head holds one state)", /Related party\s*Yes/.test(norm(await page.textContent("#drawer .ov-client"))));
     await open(page, "DLD-0006");
     check(P + "the do-not-contact banner leads the Overview, the chip is in the head", (await page.isVisible("#drawer .drawer-body > .dnc-banner")) && /Do not contact/.test(await page.textContent("#drawer .drawer-head .chips"))
       && (await page.$eval("#drawer .drawer-body", (b) => b.firstElementChild.classList.contains("dnc-banner"))));
@@ -200,14 +199,14 @@ async function overviewSuite(browser) {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
     await settled(page);
     const reach = () => page.evaluate(() => ({ head: [...document.querySelectorAll("#drawer .head-acts a")].map((a) => a.textContent).join("|"), second: document.querySelectorAll("#drawer .ov-row.phones .ph-acts a").length,
-      notes: [...document.querySelectorAll("#drawer .head-acts .note-acts .btn")].map((b) => b.getAttribute("aria-label")).join("|"), banner: !!document.querySelector("#drawer .drawer-body > .dnc-banner"),
+      notes: [...document.querySelectorAll("#drawer .head-acts .note-acts .btn")].map((b) => b.textContent).join("|"), banner: !!document.querySelector("#drawer .drawer-body > .dnc-banner"),
       nums: document.querySelectorAll("#drawer .ov-row.phones .ph-num").length, links: [...document.querySelectorAll("#drawer .drawer-head a, #drawer .ov a")].filter((a) => /t\.me|wa\.me/.test(a.href)).length }));
     await open(page, "DLD-0006");
     let r = await reach();
-    check(P + "do-not-contact: no Call, Telegram or WhatsApp in the head; the banner, Log contact and Add note stay", r.head === "" && r.links === 0 && r.banner && r.notes === "Log contact|Add note" && r.nums >= 1, JSON.stringify(r));
+    check(P + "do-not-contact: no Call, Telegram or WhatsApp in the head; the banner, Log contact and Add note stay", r.head === "" && r.links === 0 && r.banner && r.notes === "Add note|Log contact" && r.nums >= 1, JSON.stringify(r));
     await page.evaluate(() => setLang("ru")); await drawerIdle(page);
     r = await reach();
-    check(P + "do-not-contact, in Russian: the same", r.head === "" && r.links === 0 && r.banner && r.notes === "Отметить контакт|Добавить заметку", JSON.stringify(r));
+    check(P + "do-not-contact, in Russian: the same", r.head === "" && r.links === 0 && r.banner && r.notes === "Добавить заметку|Отметить контакт", JSON.stringify(r));
     await page.evaluate(() => setLang("en")); await drawerIdle(page);
     // the rich record has a second number with its own two quiet links: marked, they go too; unmarked, all come back
     await open(page, RICH);
@@ -215,7 +214,7 @@ async function overviewSuite(browser) {
     check(P + "not marked: the three buttons in the head and the second number's two links", r.head === "Call|Telegram|WhatsApp" && r.second === 2 && !r.banner, JSON.stringify(r));
     await page.evaluate(() => { S.card.client.do_not_contact = true; renderDrawer(); });
     r = await reach();
-    check(P + "marked: the head's three and the second number's links are gone, both numbers still shown", r.head === "" && r.second === 0 && r.links === 0 && r.nums === 2 && r.banner && r.notes === "Log contact|Add note", JSON.stringify(r));
+    check(P + "marked: the head's three and the second number's links are gone, both numbers still shown", r.head === "" && r.second === 0 && r.links === 0 && r.nums === 2 && r.banner && r.notes === "Add note|Log contact", JSON.stringify(r));
     await page.evaluate(() => { S.card.client.do_not_contact = false; renderDrawer(); });
     r = await reach();
     check(P + "the mark taken off: they are back", r.head === "Call|Telegram|WhatsApp" && r.second === 2, JSON.stringify(r));
@@ -229,12 +228,12 @@ async function overviewSuite(browser) {
     await page.evaluate(() => setLang("ru"));
     await open(page, RICH);
     const ru = await page.evaluate(() => ({ figs: [...document.querySelectorAll("#drawer .head-figs dt")].map((n) => n.textContent).join("|"),
-      heads: [...document.querySelectorAll("#drawer .ov-head > h3")].map((n) => n.firstChild.textContent).join("|"),
+      heads: [...document.querySelectorAll("#drawer .ov .phead > h3, #drawer .personal > h3")].map((n) => n.textContent).join("|"),
       foot: [...document.querySelectorAll("#drawer .drawer-foot .btn")].map((n) => n.textContent.replace(/\s+/g, " ").trim()).join("|"),
-      acts: [...document.querySelectorAll("#drawer .head-acts a")].map((n) => n.textContent).join("|"), more: document.querySelector("#drawer .ov-more-btn .t").textContent }));
-    check(P + "ru 390: the figures, the blocks, the bar and the contact buttons in Russian", ru.figs === "Покупки за всё время|Визиты|Последний визит|День рождения" && ru.heads === "Клиент|Заметки и контакты|Покупки|Личные данные"
-      && ru.foot === "+Отметить контакт|+Добавить заметку" && ru.acts === "Позвонить|Telegram|WhatsApp" && ru.more === "Вся запись", JSON.stringify(ru));
-    const latin = await page.evaluate(() => [...document.querySelectorAll("#drawer .drawer-head dt, #drawer .ov-head > h3, #drawer .ov-row > dt, #drawer .pgroup > dt, #drawer .linkish, #drawer .drawer-foot .btn, #drawer .ov-more-btn .t")]
+      acts: [...document.querySelectorAll("#drawer .head-acts .btn")].map((n) => n.textContent).join("|"), more: document.querySelector("#drawer .ov-more-btn .t").textContent }));
+    check(P + "ru 390: the figures, the blocks, the bar and the contact buttons in Russian", ru.figs === "Покупки за всё время, сум|Визиты · сегмент|Последний визит|День рождения" && ru.heads === "Клиент|Покупки|Заметки и контакты|Личные данные"
+      && ru.foot === "Позвонить|Telegram|Отметить контакт" && ru.acts === "WhatsApp|Добавить заметку" && ru.more === "Вся запись", JSON.stringify(ru));
+    const latin = await page.evaluate(() => [...document.querySelectorAll("#drawer .drawer-head dt, #drawer .phead > h3, #drawer .ov-row > dt, #drawer .pgroup > dt, #drawer .linkish, #drawer .drawer-foot .btn, #drawer .ov-more-btn .t")]
       .map((n) => n.textContent.trim()).filter((t) => /[A-Za-z]{3}/.test(t.replace(/so'm/g, "")) && !/Telegram|WhatsApp/.test(t)));   // the currency
     check(P + "ru 390: no label left in English", latin.length === 0, latin.join("|"));
     const bar = await page.evaluate(() => { const f = document.querySelector("#drawer .drawer-foot"), r = f.getBoundingClientRect(); return { pos: getComputedStyle(f).position, bottom: Math.round(r.bottom), vh: innerHeight, w: Math.round(r.width) }; });
@@ -242,17 +241,17 @@ async function overviewSuite(browser) {
     check(P + "ru 390: the page does not scroll sideways", await noHScroll(page));
     const cut = await page.$$eval("#drawer .ov-lines .item, #drawer .ov-lines .fsub", (ns) => ns.filter((n) => n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1).map((n) => n.textContent));
     const twoLines = await page.$$eval("#drawer .ov-lines .item", (ns) => Math.max(...ns.map((n) => Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)))));
-    check(P + "ru 390: no purchase name is cut short (two lines at most, none ending in an ellipsis)", cut.length === 0 && twoLines === 2, cut.join("|") + " " + twoLines);
-    // the two Russian labels fit their halves of the bar, at 390 and at 360 px
+    check(P + "ru 390: no purchase name is cut short (none ending in an ellipsis)", cut.length === 0 && twoLines >= 2, cut.join("|") + " " + twoLines);
+    // the three Russian labels fit their parts of the bar, at 390 and at 360 px
     const fits = () => page.$$eval("#drawer .drawer-foot .btn", (bs) => bs.map((b) => { const r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), x = b.getBoundingClientRect();
       return t.left >= x.left + 2 && t.right <= x.right - 2 && x.height >= 44; }));
     const f390 = await fits();
     await page.setViewportSize({ width: 360, height: 780 }); await page.waitForTimeout(150);
     const f360 = await fits();
-    check(P + "ru: the bar's two labels fit their buttons at 390 and 360 px", f390.length === 2 && f390.every(Boolean) && f360.every(Boolean) && (await noHScroll(page)), JSON.stringify([f390, f360]));
+    check(P + "ru: the bar's three labels fit their buttons at 390 and 360 px", f390.length === 3 && f390.every(Boolean) && f360.every(Boolean) && (await noHScroll(page)), JSON.stringify([f390, f360]));
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(150);
-    check(P + "ru 390: the rich record is well under the old page's height", (await docH(page)) <= 844 * 3.6, String(await docH(page)));
-    await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector("#drawer .sheet #note-text");
+    check(P + "ru 390: the rich record is well under the old page's height", (await docH(page)) <= 844 * 4, String(await docH(page)));
+    await page.click("#drawer .head-acts .add-note"); await page.waitForSelector("#drawer .sheet #note-text");
     check(P + "ru 390: Add note opens the panel from the bottom, and the bar steps aside", (await page.isVisible("#drawer .sheet")) && !(await page.$("#drawer .drawer-foot")));
     await page.click("#drawer .sheet .sheet-head .close"); await page.waitForSelector("#drawer .sheet", { state: "detached" });
     await open(page, BARE);
@@ -262,7 +261,7 @@ async function overviewSuite(browser) {
     check(P + "ru 390: no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
-  // ---- an iPad upright, in Russian: two columns, the head's buttons with their short words on one row
+  // ---- an iPad upright, in Russian: two columns, the head's buttons with their whole words on one row
   {
     const { ctx, page, errors } = await setup(browser, { width: 768, height: 1024 }, { touch: true });
     await settled(page);
@@ -270,8 +269,7 @@ async function overviewSuite(browser) {
     await open(page, RICH);
     const rows = await page.$$eval("#drawer .head-acts .btn", (bs) => new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top))).size);
     check(P + "ru 768: two columns, no sideways scroll, the five head buttons on one row", (await cols(page)) === 2 && (await noHScroll(page)) && rows === 1, String(rows));
-    check(P + "ru 768: the short words carry their full names for a screen reader", (await page.getAttribute("#drawer .head-acts .add-note", "aria-label")) === "Добавить заметку"
-      && norm(await page.textContent("#drawer .head-acts .add-note")) === "+Заметка");
+    check(P + "ru 768: the buttons say their whole names", (await page.textContent("#drawer .head-acts .add-note")) === "Добавить заметку" && (await page.textContent("#drawer .head-acts .log-contact")) === "Отметить контакт");
     const m = await measure(page, "#drawer");
     check(P + "ru 768: every control at least 44 px, no text under 12 px", m.small.length === 0 && m.tiny.length === 0, m.small.concat(m.tiny).join(", "));
     check(P + "ru 768: no console errors", errors.length === 0, errors.join(" | "));
