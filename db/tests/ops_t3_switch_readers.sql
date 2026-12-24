@@ -47,7 +47,7 @@ $$;
 create function pg_temp.zz_objects() returns text language sql as $$
   select string_agg(x, E'\n' order by x) from (
     select 'view ' || c.relname || ' ' || md5(pg_get_viewdef(c.oid)) || ' ' || coalesce(array_to_string(c.reloptions, ','), '-')
-           || ' ' || coalesce(c.relacl::text, '-') x
+           || ' ' || coalesce(c.relacl, acldefault('r', c.relowner))::text x   -- none stored (a view from the baseline) means the owner's own rights
       from pg_class c where c.relnamespace = 'public'::regnamespace
        and c.relname in ('crm_lines', 'crm_lines_copy', 'crm_lines_next', 'crm_sale_facts', 'crm_client_now', 'crm_client_totals_next', 'crm_queue')
     union all
