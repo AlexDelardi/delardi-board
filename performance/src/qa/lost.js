@@ -133,6 +133,13 @@ module.exports = async (run, browser) => {
     check("card: the screen is left while the month is read: nothing is asked any more", (await asks(page)) === 0 && callsOf("save_manager_card").length === 1);
     ok("a colleague at a card"); await ctx.close();
   });
+  await run("lost: a card under another number", async () => {
+    // deleted and added again as it was: nothing of anybody's is lost, so it is saved on the card that is there, with no refusal
+    const { page, ctx, ok } = await open(browser, "#/managers", "#mgr-edit-31", { pass: "boss" });
+    await page.click("#mgr-edit-31"); await page.fill("#mgr-f-paid", "500"); mock.mgrCards.find((c) => c.card_id === 31).card_id = 35; await page.click("#mgr-save"); const q = await confirmInfo(page); await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" });
+    check("card: it has another number by now: saved on the one that is there", q.rows.join() === "Paid: USD 300 → USD 500" && callsOf("save_manager_card").length === 1 && callsOf("save_manager_card")[0].card.card_id === 35 && mock.mgrCards.find((c) => c.card_id === 35).paid === 500, JSON.stringify(q.rows));
+    ok("a card under another number"); await ctx.close();
+  });
 
   await run("lost: the managers' figures after ten minutes", async () => {
     const { page, net, ctx, ok } = await open(browser, "#/managers", "#mgr-edit-31", { pass: "boss" }), n = () => callsOf("managers").length, seen = async () => { await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await drawn(page); };

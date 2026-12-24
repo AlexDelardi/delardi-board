@@ -146,8 +146,8 @@ module.exports = async (run, browser) => {
     // a refusal (the card changed behind the page) is shown in the form; the typing stays, now on the card that is there
     await page.click("#mgr-edit-31"); await page.waitForSelector("#mgr-form");
     await page.fill("#mgr-l0-s0-pays", "60");
-    mock.mgrCards.find((c) => c.card_id === 31).card_id = 33;
-    await page.click("#mgr-save"); await confirmOk(page);
+    await page.click("#mgr-save"); await page.waitForSelector(".kit-confirm"); mock.mgrCards.find((c) => c.card_id === 31).card_id = 33;      // while the question is open: before it, the page finds the card itself (qa/lost.js)
+    await confirmOk(page);
     await page.waitForFunction(() => !document.querySelector("#mgr-err").hidden);
     check("save: a refusal from the service is shown in the form, and the typing stays", (await myText(page, "#mgr-err")) === "This card has been changed meanwhile. What you typed is still here. Save lists what it changes on that card, Cancel leaves the card as it is."
       && (await page.inputValue("#mgr-l0-s0-pays")) === "60" && !(await page.$("#mgr-save[disabled]")) && (await page.evaluate(() => S.mgr.form.card_id)) === 33 && (await unloadPrevented()) === true, await myText(page, "#mgr-err"));
