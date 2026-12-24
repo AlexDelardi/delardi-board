@@ -1,339 +1,139 @@
 /* ===========================================================================
-   All clients: the search and filter bar, the pills, the shortcuts and the clients opened lately, the counts, the table
-   and its cards on a phone and an upright iPad, the column checklists, the filters in the phone's own menu.
-   Drawn by list.js, listx.js, quick.js and export.js (the button). Its forms' boxes are in forms.css.
+   All clients: the search and filter bar, the pills, the shortcuts, the clients opened lately, the table and its blocks on a
+   phone, the column checklists. Drawn by list.js, listx.js, quick.js and export.js (the button); the boxes over the page are
+   in forms.css.
    ========================================================================= */
-.toolbar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
-  padding: 10px 22px; background: var(--page);
-}
+#app > main > .scoreboard { margin-bottom: 16px; }
+
+/* ---- one row: the search, Filters, the two actions; under it what is switched on, and the panel when it is open */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 -24px; padding: 8px 24px; background: var(--white); }
 .toolbar .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.toolbar .field > span {
-  font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600;
-}
-.toolbar .search input { width: 215px; }
-.toolbar select { max-width: 190px; }
-
-/* v14: the filters fold away behind their own button. What is actually in
-   force shows as pills instead, so the bar says what is on rather than what
-   is available. */
-.filters-toggle { display: inline-flex; align-items: center; height: 36px; white-space: nowrap; }
-.filters-toggle::after { content: "▾"; font-size: 10px; margin-left: 7px; opacity: .6; }
+.toolbar .field > span:not(.sr-only) { color: var(--slate); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.toolbar .search { position: relative; flex: 1 1 200px; }
+.toolbar .search input { width: 100%; }
+.toolbar .add-field { display: flex; gap: 8px; }
+.filters-toggle::after { content: "▾"; margin-left: 8px; font-size: 12px; }
 .toolbar.open .filters-toggle::after { content: "▴"; }
-.toolbar.open .filters-toggle { background: var(--surface-2); }
 .toolbar .filters { display: none; }
-.toolbar.open .filters {
-  display: grid; order: 100; width: 100%; margin-top: 2px;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
-  padding: 14px 16px; box-shadow: var(--shadow);
-}
-.toolbar.open .filters .field > span { display: block; font-size: 12px; }
-.toolbar .search input { height: 36px; }
+.toolbar.open .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 16px; width: 100%; margin: 4px 0; padding: 16px 20px; background: var(--card); border: 1px solid var(--sky); border-top: 3px solid var(--navy); }
+.toolbar .filters :is(select, .facet-btn) { width: 100%; }
+.toolbar .field.reset > span:empty, .toolbar .field.reset > span[aria-hidden] { visibility: hidden; }
+.toolbar .field.reset > .btn { align-self: flex-start; }
+.facet-btn { justify-content: space-between; gap: 8px; font-weight: 400; border-color: var(--slate); }
+/* the panel holds the checklist of a column that is folded away (listx.js); the owners' list only where there are no headings */
+.toolbar :is(.seg-field, .life-field, .abc-field, .owner-field) { display: none; }
+@media (max-width: 1240px) { .toolbar .life-field { display: flex; } }
+@media (max-width: 1100px) { .toolbar .seg-field { display: flex; } }
+@media (max-width: 950px) { .toolbar .abc-field { display: flex; } }
+@media (max-width: 720px) { .toolbar .owner-field { display: flex; } }
 
-/* the clients opened recently, under the search box while it is in use */
-.toolbar .field.search { position: relative; }
-.recent-drop {
-  position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; width: 300px; max-width: 80vw;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow);
-  padding: 6px; max-height: 320px; overflow-y: auto;
-}
-.recent-drop .rd-l {
-  font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted);
-  font-weight: 600; padding: 6px 8px 4px;
-}
-.recent-drop .rd-row {
-  display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; border: 0; background: none;
-  font: inherit; color: inherit; padding: 7px 8px; border-radius: 7px; cursor: pointer;
-}
-.recent-drop .rd-row:hover, .recent-drop .rd-row.sel { background: var(--surface-2); }
-.recent-drop .rd-row .rn { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.recent-drop .rd-row .ri { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.fpills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-.fpill {
-  display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; line-height: 1;
-  padding: 7px 7px 7px 11px; border: 1px solid var(--line); border-radius: 999px;
-  background: var(--surface); color: var(--ink); max-width: 320px;
-}
-.fpill b { font-weight: 600; color: var(--ink-2); white-space: nowrap; }
-.fpill .fpv { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fpill .x {
-  border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 15px; line-height: 1;
-  padding: 2px 4px; border-radius: 50%; flex: none;
-}
-.fpill .x:hover { color: var(--ink); background: var(--surface-2); }
-.fpills .clear-all { font-size: 12.5px; margin-left: 2px; }
-@media (pointer: coarse) {
-  /* On a touch screen the pill is thumb-height and its × carries a 44px hit area
-   without being drawn any bigger. */
-  .fpill { min-height: 44px; padding-left: 13px; }
-  .fpill .x { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
-    margin: 0 -9px 0 -4px; }
-  .fpills .clear-all { min-height: 44px; display: inline-flex; align-items: center; padding: 0 6px; }
-}
-.toolbar .add-field { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
-.listbar {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px;
-  padding: 0 22px 10px; font-size: 13px; color: var(--ink-2);
-}
-@media (min-width: 721px) {
-  /* v14: the filter bar and the column headings stay in view while the list
-   scrolls. --top-h is the pinned header's height, measured after each render
-   because the tiles can fold; --bar-h is this bar's. */
-  .toolbar { position: sticky; top: var(--top-h, 0px); z-index: 30; }
-  table.clients thead th { position: sticky; top: calc(var(--top-h, 0px) + var(--bar-h, 0px)); z-index: 2; }
-}
-.listbar b { color: var(--ink); font-variant-numeric: tabular-nums; }
-.listbar .scope { color: var(--muted); }
+/* a filter in force: a press on its × takes it off */
+.fpills { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.fpills:empty { display: none; }
+.fpill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: var(--tap); padding-left: 12px; background: var(--card); border: 1px solid var(--mist); color: var(--navy-deep); font-size: 13px; line-height: 1.2; }
+.fpill b { color: var(--slate); white-space: nowrap; }
+.fpill .fpv { min-width: 0; overflow-wrap: anywhere; }
+.fpill .x { flex: none; width: var(--tap); height: var(--tap); padding: 0; background: none; border: 0; color: var(--navy); font-size: 18px; line-height: 1; cursor: pointer; }
+.fpill .x:hover { background: var(--mist); }
 
-/* ------------------------------------------------------------------- list */
-.list-wrap { padding: 0 22px 70px; }
+/* the clients opened lately, under the search box while it is in use and empty */
+.recent-scrim { position: fixed; inset: 0; z-index: 59; }
+.recent-drop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; width: 360px; max-width: 100%; max-height: min(420px, 60vh); padding: 8px 0; overflow-y: auto; background: var(--white); border: 1px solid var(--sky); border-top: 3px solid var(--navy); }
+.toolbar .search:has(.recent-drop) input { position: relative; z-index: 60; }
+.recent-drop .rd-l { padding: 4px 16px; color: var(--slate); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.recent-drop .rd-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--tap); padding: 4px 16px; background: none; border: 0; color: var(--navy-deep); font: 15px/1.3 var(--sans); text-align: left; cursor: pointer; }
+.recent-drop .rd-row:is(:hover, .sel) { background: var(--card); }
+.recent-drop .rd-row:focus-visible { outline-offset: -2px; }
+.recent-drop .rn { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.recent-drop .ri { flex: none; color: var(--slate); font-size: 13px; }
 
-/* clip rather than hidden: hidden would make a scroll container of this box and
-   the sticky column headings inside it would stop sticking. */
-.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: var(--shadow); overflow: clip; }
-table.clients { width: 100%; border-collapse: collapse; font-size: 13px; }
-table.clients th {
-  text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em;
-  color: var(--muted); font-weight: 600; padding: 10px 12px; border-bottom: 1px solid var(--border);
-  background: var(--surface-2); white-space: nowrap;
-}
-table.clients td { padding: 7px 12px; border-bottom: 1px solid var(--grid); vertical-align: middle; }
-table.clients tr:last-child td { border-bottom: 0; }
+/* the shortcuts; how many are shown */
+.quick { padding: 0 0 8px; }
+.qchips { display: flex; flex-wrap: wrap; gap: 8px; }
+.listbar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 4px 0 8px; color: var(--slate); font-size: 13px; }
+.listbar b { color: var(--navy-deep); }
+
+/* ---- the table. clip, not hidden: hidden would make a scroll box of the frame, and the headings would not stay in sight */
+.list-frame { padding: 0; overflow: clip; }
+#list-host:focus { outline: none; }
+.loading-list { opacity: .45; transition: opacity .12s; }
 table.clients tbody tr { cursor: pointer; }
-table.clients tbody tr:hover { background: var(--row-hover); }
-table.clients tbody tr:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-table.clients tbody tr:active { background: var(--row-hover); }
-table.clients .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-/* v14: the name leads and the rest of the row recedes a step. */
-table.clients .nm { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; line-height: 1.3; font-size: 14.5px; }
-table.clients .col-seg, table.clients .col-life, table.clients .col-owner,
-table.clients .col-last, table.clients .col-contact { color: var(--ink-2); }
-table.clients .col-spend { font-weight: 600; color: var(--ink); }
-table.clients .ref { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; margin-top: 2px; }
-table.clients .ref .id { font-size: 12px; color: var(--ink-2); letter-spacing: .01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
-table.clients tr.closed td { opacity: .6; }
-table.clients .src { font-size: 11.5px; color: var(--muted); margin-top: 1px; min-width: 0; }
+table.clients tbody tr.sel { background: var(--mist); }
+table.clients tbody tr:focus-visible { outline-offset: -2px; }
+table.clients .num { text-align: right; }
+table.clients td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.clients .nm { font: 400 17px/1.3 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
+table.clients .ref { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 2px; color: var(--slate); font-size: 13px; }
+table.clients .ref .id { white-space: nowrap; }
 table.clients .src:empty { display: none; }
+table.clients tr.closed :is(.nm, td) { color: var(--slate); }
+.left-mark { margin-left: 4px; color: var(--slate); font-size: 13px; white-space: nowrap; }
+.pager { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 20px; color: var(--slate); font-size: 13px; }
 
-/* Every column is whole at every width (the box around the table cuts what does not fit, and cannot be scrolled). Words
-   wrap where the room is short, and the least important columns go one by one: Last contact, Lifecycle, Segment, ABC,
-   Status. What such a column held then stands under the name (.fo, listx.js), and its filter in the filter panel. */
-table.clients .fo { display: none; font-size: 12.5px; color: var(--ink-2); }
+/* a heading: the words sort, the arrow beside them opens the column's checklist; both 44 px high */
+table.clients th { padding: 4px 8px 4px 12px; }
+table.clients th .th-in { display: flex; align-items: center; gap: 0 4px; }
+table.clients th.num .th-in { justify-content: flex-end; }
+.th-sort, .th-filter { min-height: var(--tap); padding: 0; background: none; border: 0; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.th-sort { display: inline-flex; align-items: center; gap: 4px; min-width: var(--tap); text-align: left; }
+th.num .th-sort { justify-content: flex-end; text-align: right; }
+:is(.th-sort, .th-filter):hover { text-decoration: underline; text-underline-offset: 3px; }
+.th-sort .arr { opacity: .5; }
+th.sorted .th-sort .arr { opacity: 1; }
+.th-filter { flex: none; width: var(--tap); margin-right: -8px; }
+.th-filter.on { background: var(--navy); color: var(--white); }
+
+/* From 721 px a table: words wrap where the room is short, and the least important columns go one by one (Last contact,
+   Lifecycle, Segment, ABC, Status). What such a column held then stands under the name (.fo, listx.js), its filter in the
+   panel. The filter bar and the headings stay in sight under the kit's tabs (--top-h, --bar-h: syncSticky, app.js). */
+table.clients .fo, table.clients td.col-meta { display: none; }
 @media (min-width: 721px) {
+  table.clients td.col-spend .unit { display: none; }     /* the heading names the currency */
+  table.clients td { padding-left: 12px; padding-right: 8px; }
+  .toolbar:not(.open) { position: sticky; top: var(--top-h); z-index: 30; }
+  table.clients thead th { position: sticky; top: calc(var(--top-h) + var(--bar-h, 0px)); z-index: 2; }
+  table.clients :is(tr, button) { scroll-margin-top: calc(var(--top-h) + var(--bar-h, 0px) + 64px); }
   table.clients td.col-ref { min-width: 204px; }
   table.clients td.col-owner { min-width: 124px; overflow-wrap: anywhere; }
-  table.clients .ref { column-gap: 12px; }
-  table.clients .th-sort { white-space: normal; text-align: left; }
-  table.clients th.num .th-sort { text-align: right; min-height: 44px; margin: -8px 0; }   /* the narrower button of a wrapped heading stays a full target */
   table.clients td.col-review .chip { white-space: normal; }
 }
-@media (min-width: 721px) and (max-width: 1340px) {
-  table.clients .col-contact { display: none; }
-  table.clients .fo-contact { display: inline; }
-}
-@media (min-width: 721px) and (max-width: 1240px) {
-  table.clients .col-life { display: none; }
-  table.clients .fo-life { display: inline; }
-}
-@media (min-width: 721px) and (max-width: 1100px) {
-  table.clients .col-seg { display: none; }
-  table.clients .fo-seg { display: inline; }
-}
-@media (min-width: 721px) and (max-width: 950px) {
-  table.clients .col-abc { display: none; }
-  table.clients .fo-abc { display: inline; }
-}
-@media (min-width: 721px) and (max-width: 830px) {
-  table.clients :is(td.col-review, th:nth-child(2)) { display: none; }
-  table.clients .fo-status { display: inline-flex; }
-}
-@media (min-width: 721px) and (orientation: landscape) and (pointer: coarse) {
-  /* a finger's filter buttons are wider: the cells give the room back */
-  table.clients :is(th, td) { padding-left: 10px; padding-right: 10px; }
-  table.clients .th-filter { margin-left: 0; }
-}
-.loading-list { opacity: .45; transition: opacity .12s; }
-.left-mark { font-size: 11px; color: var(--muted); margin-left: 5px; white-space: nowrap; }
-.pager { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--border); font-size: 13px; color: var(--ink-2); }
+@media (min-width: 721px) and (max-width: 1340px) { table.clients .col-contact { display: none; } table.clients .fo-contact { display: inline; } }
+@media (min-width: 721px) and (max-width: 1240px) { table.clients .col-life { display: none; } table.clients .fo-life { display: inline; } }
+@media (min-width: 721px) and (max-width: 1100px) { table.clients .col-seg { display: none; } table.clients .fo-seg { display: inline; } }
+@media (min-width: 721px) and (max-width: 950px) { table.clients .col-abc { display: none; } table.clients .fo-abc { display: inline; } }
+@media (min-width: 721px) and (max-width: 830px) { table.clients :is(td.col-review, th:nth-child(2)) { display: none; } table.clients .fo-status { display: inline-flex; } }
 
-/* list: the chip for a filter that came from Insights */
-.listbar .drill {
-  display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; border-radius: 999px;
-  border: 1px solid var(--line); background: var(--surface); font-size: 12.5px;
-}
-.listbar .drill b { color: var(--ink); font-weight: 600; }
-.listbar .drill .x { border: 0; background: transparent; color: var(--ink-2); font-size: 16px; line-height: 1; padding: 1px 6px; border-radius: 999px; }
-.listbar .drill .x:hover { background: var(--surface-2); color: var(--ink); }
-#list-host:focus { outline: none; }
-.nav-filters { display: flex; flex-direction: column; gap: 10px; padding: 0 4px; }
-.nav-filters .field { display: flex; flex-direction: column; gap: 4px; }
-.nav-filters .field > span { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
-.nav-filters select { width: 100%; max-width: none; }
-.nav-filters .btn { align-self: flex-start; }
-
-/* finding a client */
-.find { display: flex; gap: 8px; padding: 12px 13px 8px; }
-.find-q { flex: 1; min-width: 0; }
-.find-q input { width: 100%; }
-.quick { padding: 0 22px 8px; }
-.qchips { display: flex; flex-wrap: wrap; gap: 6px; }
-.qchip {
-  border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); border-radius: 999px;
-  padding: 5px 12px; font-size: 13px; font-weight: 500; line-height: 1.3;
-}
-.qchip:hover { background: var(--surface-2); color: var(--ink); }
-.qchip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
-.recent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; }
-.recent-l { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
-.recent-list { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.rchip {
-  display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; min-width: 0;
-  border: 1px solid var(--border); background: var(--surface-2); color: var(--ink); border-radius: 8px; padding: 5px 10px; font-size: 13px;
-}
-.rchip .rn { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
-.rchip .ri { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.rchip.sel { border-color: var(--ink); }
-.counts { padding: 0 13px; }
-.counts:empty { display: none; }
-.listbar .counts-toggle { margin-left: auto; padding: 4px 2px 4px 8px; font-size: 13px; }
-.counts .scoreboard { border: 1px solid var(--border); border-radius: 6px; margin-top: 4px; }
-.counts .progress { padding: 12px 0 10px; }
-table.clients tbody tr.sel { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--ink); }
-@media (max-width: 720px), (pointer: coarse) {
-  .qchip, .rchip { min-height: 44px; }
-  .listbar .drill .x { min-width: 44px; min-height: 44px; font-size: 20px; }
-  table.clients td { padding-top: 12px; padding-bottom: 12px; }
-  .pager .btn { min-width: 44px; }
-}
-@media (min-width: 721px) and (orientation: portrait) and (pointer: coarse) {
-  /* iPad portrait: client cards in two columns */
-  .panel:has(table.clients) { background: transparent; border: 0; box-shadow: none; overflow: visible; }
-  table.clients thead { display: none; }
-  table.clients, table.clients tbody, table.clients td { display: block; }
-  table.clients tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  table.clients tr {
-    display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 14px 14px; min-width: 0;
-    background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: var(--shadow);
-  }
-  table.clients td { padding: 0; border: 0; }
-  table.clients td.col-ref { grid-column: 1; min-width: 0; }
-  table.clients td.col-spend { grid-column: 2; grid-row: 1; text-align: right; font-weight: 600; }
-  table.clients td.col-review { grid-column: 1 / -1; }
-  table.clients td.col-meta { grid-column: 1 / -1; display: flex !important; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--ink-2); }
-  table.clients td.col-abc, table.clients td.col-seg, table.clients td.col-life,
-  table.clients td.col-owner, table.clients td.col-last { display: none; }
-  table.clients tbody tr.sel { box-shadow: inset 3px 0 0 var(--ink), var(--shadow); }
-  .pager { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; margin-top: 10px; }
-}
+/* To 720 px a block a client: the name and the sum, the marks, one line with the rest */
 @media (max-width: 720px) {
-  .toolbar { padding: 12px 13px 10px; }
-  .toolbar .search { flex: 1 1 auto; }
-  .toolbar .search input { width: 100%; }
-  .filters-toggle { display: inline-flex; }
-  .toolbar .filters { display: none; width: 100%; }
-  .toolbar.open .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .toolbar .filters select { max-width: none; width: 100%; }
-  .listbar { padding: 0 13px 10px; }
-  .list-wrap { padding: 0 13px 70px; }
-  /* The table becomes a stack of cards: same cells, labelled in place. */
-  table.clients thead { display: none; }
-  table.clients, table.clients tbody, table.clients tr, table.clients td { display: block; }
-  table.clients tr { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 12px 13px; border-bottom: 1px solid var(--grid); }
-  table.clients td { padding: 0; border: 0; }
-  table.clients td.col-ref { grid-column: 1; }
-  table.clients td.col-spend { grid-column: 2; grid-row: 1; text-align: right; font-weight: 600; }
-  table.clients td.col-review { grid-column: 1 / -1; }
-  table.clients td.col-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; color: var(--ink-2); }
-  table.clients td.col-abc, table.clients td.col-seg, table.clients td.col-life,
-  table.clients td.col-owner, table.clients td.col-last { display: none; }
-  .toolbar .filters .field.reset { grid-column: 1 / -1; }
-  .toolbar .filters .field.reset > span { display: none; }
-  .quick { padding: 0 13px 6px; }
-  .qchips:not(.pchips) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -13px; padding: 0 13px; }
+  .toolbar { margin: 0 -16px; padding: 8px 16px; }
+  .toolbar .search { flex-basis: 100%; }
+  .toolbar :is(.filters-toggle, .add-field) { flex: 1 1 auto; }
+  .toolbar .add-field .btn { flex: 1 1 auto; }
+  .toolbar.open .filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 12px; }
+  .toolbar .field.reset { grid-column: 1 / -1; }
+  .toolbar .field.reset > span { display: none; }
+  .recent-drop { width: 100%; }
+  .qchips:not(.pchips) { flex-wrap: nowrap; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
   .qchips:not(.pchips)::-webkit-scrollbar { display: none; }
   .qchips:not(.pchips) .qchip { flex: 0 0 auto; }
-  .rchip .rn { max-width: 150px; }
-  .toolbar .field > span, table.clients th, table.clients .src, table.clients .ref .id, .left-mark, .listbar, .recent-l,
-  .rchip .ri { font-size: 12px; }
-}
-@media (min-width: 721px) {
-  table.clients td.col-meta { display: none; }
+  table.clients thead { display: none; }
+  table.clients, table.clients tbody, table.clients td { display: block; }
+  table.clients tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; height: auto; padding: 12px; border-bottom: 1px solid var(--mist); }
+  table.clients td { padding: 0; border: 0; }
+  table.clients td.col-spend { grid-column: 2; grid-row: 1; }
+  table.clients :is(td.col-review, td.col-meta) { grid-column: 1 / -1; }
+  table.clients td.col-review:not(:has(.chip)) { display: none; }
+  table.clients td.col-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--slate); font-size: 13px; }
+  table.clients :is(td.col-abc, td.col-seg, td.col-life, td.col-owner, td.col-last, td.col-contact) { display: none; }
 }
 
-/* the list: sortable headers and checklists */
-table.clients th .th-in { display: flex; align-items: center; gap: 2px; }
-table.clients th.num .th-in { justify-content: flex-end; }
-.th-sort { background: none; border: 0; padding: 2px 0; margin: 0; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit;
-  cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.th-sort:hover, th.sorted .th-sort { color: var(--ink); }
-.th-sort .arr { opacity: .35; font-size: 11px; }
-th.sorted .th-sort .arr { opacity: 1; }
-.th-filter { background: none; border: 1px solid transparent; border-radius: 4px; padding: 0 4px; margin-left: 2px; color: var(--muted); cursor: pointer; font-size: 11px; line-height: 18px; }
-.th-filter:hover { border-color: var(--line); color: var(--ink); }
-.th-filter.on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
-.facet-pop { position: absolute; z-index: 65; width: 270px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-  box-shadow: 0 10px 30px rgba(0,0,0,.18); padding: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
-.facet-pop .fp-q { width: 100%; }
-.fp-list { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
-.fp-row { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 2px 4px; border-radius: 6px; cursor: pointer; }
-.fp-row:hover { background: var(--surface-2); }
-.fp-row input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--navy-2); }
+/* ---- a column's checklist, in its box (.facet-pop, forms.css) */
+.fp-list { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+.fp-row { display: flex; flex: none; align-items: center; gap: 12px; min-height: var(--tap); padding: 4px 8px; line-height: 1.3; cursor: pointer; }
+.fp-row:hover { background: var(--card); }
+.fp-row input { flex: none; width: 20px; height: 20px; min-height: 20px; margin: 0; }
 .fp-row .fp-l { min-width: 0; overflow-wrap: anywhere; }
-.fp-row .fp-n { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12.5px; }
-.fp-all { border-bottom: 1px solid var(--grid); border-radius: 0; font-weight: 600; }
-.fp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-.fp-msg { margin: 4px; }
-.nav-facets { margin-top: 4px; }
-.nav-sub { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; margin: 4px 0 2px; }
-.nav-facet .nf-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.nav-facet .nf-head h3 { margin: 0; font-size: 16px; }
-.nav-facet .fp-list { max-height: none; overflow: visible; }
-.toolbar :is(.seg-field, .life-field, .abc-field) { display: none; }
-.facet-btn { justify-content: space-between; gap: 10px; min-width: 110px; font-weight: 400; background: var(--surface); border: 1px solid var(--line); }
-@media (max-width: 1240px) {
-  .toolbar .life-field { display: flex; }
-}
-@media (max-width: 1100px) {
-  .toolbar .seg-field { display: flex; }
-}
-@media (max-width: 950px) {
-  .toolbar .abc-field { display: flex; }
-}
-@media (max-width: 720px), (pointer: coarse) {
-  .fp-row { min-height: 44px; }
-  .fp-row input { width: 20px; height: 20px; }
-  .th-sort, .th-filter { min-height: 44px; }
-  .th-filter { min-width: 36px; font-size: 13px; }
-}
-@media (max-width: 720px) {
-  table.clients td.col-contact { display: none; }
-}
-@media (min-width: 721px) and (orientation: portrait) and (pointer: coarse) {
-  /* the cards of an iPad held upright carry it all in their last line but the segment, and have no headings to filter by */
-  table.clients td.col-contact { display: none; }
-  table.clients td.col-review { display: block; }
-  table.clients .fo { display: none; }
-  table.clients .fo-seg { display: inline; }
-  .toolbar :is(.seg-field, .life-field, .abc-field) { display: flex; }
-}
-
-/* Add a client */
-.btn.add-client { white-space: nowrap; }
-.find .btn.add-client { flex: none; }
-@media (max-width: 720px) {
-  .find .btn.add-client { min-width: 44px; padding: 0 12px; font-size: 20px; line-height: 1; }
-}
-
-/* Download .xlsx */
-.btn.export-btn { white-space: nowrap; }
-.find .btn.export-btn { flex: none; }
-@media (max-width: 720px) {
-  .find .btn.export-btn { min-width: 44px; padding: 0 12px; font-size: 18px; line-height: 1; }
-}
-.toolbar, .list-wrap { border-color: var(--mist); }
-@media (min-width: 721px) {
-  body.offline .toolbar { top: calc(var(--top-h, 0px) + var(--net)); }
-  body.offline table.clients thead th { top: calc(var(--top-h, 0px) + var(--bar-h, 0px) + var(--net)); }
-}
+.fp-row .fp-n { margin-left: auto; color: var(--slate); font-size: 13px; }
+.fp-all { border-bottom: 1px solid var(--mist); font-weight: 700; }
+.fp-actions { display: flex; flex: none; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
+.fp-msg { margin: 8px; }

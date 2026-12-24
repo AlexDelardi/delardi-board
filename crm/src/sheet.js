@@ -34,9 +34,28 @@ function sheetTitle(c) {
 }
 // The record the panel is about, in one line, for the full-screen steps.
 function sheetContext(c) {
-  return el("p", { class: "sheet-ctx" }, [el("b", { text: bestName(c) }), " · " + c.client_id + " · " + fmtUZS(c.lifetime_spend_uzs)]);
+  return el("p", { class: "sheet-ctx" }, [el("b", { text: bestName(c) }), " · " + c.client_id + " · " + fmtSum(c.lifetime_spend_uzs)]);
 }
-function renderSheet(data) {
+// The panel's place on the client's page. It is there while a form is open in it, whatever is drawn again beside it, and
+// open means open on kitLayer: the focus stays in, the page behind is shut, Escape and a press beside it close the form
+// (closeEditAsk: with typing in it, the question first). The focus goes back to the button at the end of renderDrawer.
+let sheetLayer = null;
+function sheetWrap(on) {
+  let wrap = $("#drawer .sheet-wrap");
+  if (on && !wrap) {
+    wrap = el("div", { class: "sheet-wrap" }, [el("div", { class: "sheet-scrim" })]);
+    $("#drawer").append(wrap);
+  }
+  if (!on && wrap) { sheetOff(); wrap.remove(); wrap = null; }
+  return wrap;
+}
+function sheetOff() {
+  const l = sheetLayer;
+  sheetLayer = null;
+  document.documentElement.classList.remove("sheet-on");
+  if (l) l.close(false);
+}
+function fillSheet(wrap, data) {
   const c = data.client, e = S.edit;
   const full = FULL_KINDS.includes(e.kind);
   let body;
@@ -48,18 +67,19 @@ function renderSheet(data) {
   else if (e.kind === "contact") body = [contactForm(c, e)];
   else if (PERSONAL_KINDS.includes(e.kind)) body = personalSheetBody(data);
   else body = [noteForm(e)];
-  return [
-    el("div", { class: "sheet-scrim", onclick: () => { if (!S.busy) closeEditAsk(); } }),
-    el("section", { class: "sheet" + (full ? " full" : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": "sheet-title",
-      "data-kind": e.kind }, [
-      el("div", { class: "sheet-head" }, [
-        el("h3", { id: "sheet-title", text: sheetTitle(c) }),
-        el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), disabled: S.busy ? true : null,
-          onclick: closeEditAsk, text: "×" }),
-      ]),
-      el("div", { class: "sheet-body" }, body),
+  const old = wrap.querySelector(".sheet"), sheet = el("section", { class: "sheet" + (full ? " full" : "") + (old ? " still" : ""), role: "dialog", "aria-modal": "true",
+    "aria-labelledby": "sheet-title", "data-kind": e.kind, tabindex: "-1" }, [
+    el("div", { class: "sheet-head" }, [
+      el("h3", { id: "sheet-title", text: sheetTitle(c) }),
+      el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), disabled: S.busy ? true : null,
+        onclick: closeEditAsk, text: "×" }),
     ]),
-  ];
+    el("div", { class: "sheet-body" }, body),
+  ]);
+  if (old) old.replaceWith(sheet); else wrap.append(sheet);
+  document.documentElement.classList.add("sheet-on");
+  if (sheetLayer) kitLayerCover();                  // what was drawn beside it is shut too
+  else sheetLayer = kitLayer(wrap, { focus: ".sheet", scrim: wrap.firstChild, remove: false, canClose: () => { if (!S.busy) closeEditAsk(); return false; }, onClose: () => { sheetLayer = null; } });
 }
 // iPhone keyboards cover a fixed panel rather than resizing the page, so the
 // panel is lifted by the keyboard's height. (Android resizes the page itself:

@@ -79,6 +79,7 @@ function closeCard(fromHistory, then) {
   S.cardId = null; S.card = null; S.cardError = null; S.edit = null; S.formError = null;
   newVisit();
   const d = $("#drawer");
+  sheetWrap(false); S.drawn = null;
   d.classList.remove("open"); d.setAttribute("aria-hidden", "true");
   d.innerHTML = "";
   formLineOff(); toastPlace();
@@ -161,10 +162,10 @@ function setCardTabNow(t, focus) {
 function cardTabs(data) {
   const c = data && data.client;
   const lines = data ? (data.transactions || []).length : 0;
-  return el("div", { class: "card-tabs", role: "tablist", "aria-label": tr("Card sections") }, CARD_TABS.map(([k, label]) => {
+  return el("div", { class: "kit-tabs card-tabs", role: "tablist", "aria-label": tr("Card sections") }, CARD_TABS.map(([k, label]) => {
     const on = S.cardTab === k;
     const badge = k === "purchases" && lines ? lines : null;
-    return el("button", { type: "button", role: "tab", class: "card-tab", "data-tab": k, "aria-selected": on ? "true" : "false",
+    return el("button", { type: "button", role: "tab", class: "kit-tab card-tab", "data-tab": k, "aria-selected": on ? "true" : "false", "aria-current": on ? "page" : null,
       tabindex: on ? "0" : "-1", "aria-controls": "card-panel",
       onclick: () => setCardTab(k),
       onkeydown: (e) => {
@@ -181,8 +182,7 @@ function cardTabs(data) {
 function cardToTabs() {
   const tabs = $("#drawer .card-tabs");
   if (!tabs) return;
-  const head = $(".top"), pinned = head && getComputedStyle(head).position === "sticky" ? head.getBoundingClientRect().height : 0;
-  const y = window.scrollY + tabs.getBoundingClientRect().top - pinned;
+  const head = $("#drawer .drawer-head"), y = window.scrollY + head.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(tabs).top) || 0);
   if (window.scrollY > y) window.scrollTo(0, Math.max(0, y));
 }
 function addNoteFromFoot() {
@@ -435,9 +435,9 @@ function mergeForm(c, other) {
     sheetMode() ? null : el("h4", { text: tr("Merge two records") }),
     el("fieldset", {}, [el("legend", { text: tr("Which record should stay?") }),
       radio("merge-keep", "this", e.keep === "this", tr("This one ({id})", { id: c.client_id }), pick,
-        el("span", { class: "muted", text: " · " + fmtUZS(c.lifetime_spend_uzs) })),
+        el("span", { class: "muted", text: " · " + fmtSum(c.lifetime_spend_uzs) })),
       radio("merge-keep", "other", e.keep === "other", tr("The other one ({id})", { id: other.client_id }), pick,
-        el("span", { class: "muted", text: " · " + (other.display_name || "") + " · " + fmtUZS(other.lifetime_spend_uzs) })),
+        el("span", { class: "muted", text: " · " + (other.display_name || "") + " · " + fmtSum(other.lifetime_spend_uzs) })),
     ]),
     el("label", { for: "merge-reason", class: "lbl", text: tr("Note (optional)") }), reason,
     el("p", { class: "hint", text: tr("The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here: if a merge was wrong, ask the administrator.") }),
@@ -448,7 +448,7 @@ function mergeForm(c, other) {
 function dupCard(d) {
   return el("div", { class: "dup-card" }, [
     el("div", {}, [el("a", { href: "#" + d.client_id, text: d.client_id }), " · ", el("b", { text: d.display_name || tr("Unnamed record") })]),
-    el("div", { class: "muted", text: [fmtUZS(d.lifetime_spend_uzs), d.last_purchase_at ? tr("Last {d}", { d: fmtDate(d.last_purchase_at) }) : null,
+    el("div", { class: "muted", text: [fmtSum(d.lifetime_spend_uzs), d.last_purchase_at ? tr("Last {d}", { d: fmtDate(d.last_purchase_at) }) : null,
       d.client_owner ? who(d.client_owner) : null].filter(Boolean).join(" · ") }),
   ]);
 }
@@ -488,7 +488,7 @@ function lookupForm(c, e) {
     e.looking = null;
     if (e.ref !== ref) return;                       // typed on meanwhile: the next Look up asks for that one
     if (err) { formFail(err.message, refusedAt(e, err)); return; }
-    S.edit = { kind: "merge", other: r.record.client_id, peek: r.record, keep: "", reason: "", looked: true };
+    S.edit = { kind: "merge", back: e.back, other: r.record.client_id, peek: r.record, keep: "", reason: "", looked: true };
     renderDrawer();
   } }, [
     el("label", { for: "lookup-ref", class: "lbl", text: tr("Reference of the other record") }), input,
@@ -544,7 +544,7 @@ function sectionCommercial(c) {
     ? el("button", { class: "btn sm subtle inline-btn", type: "button", disabled: S.busy ? true : null,
         onclick: () => startEdit({ kind: "owner", owner: "", reason: "" }), text: tr("Change owner") }) : null;
   const purchases = c.record_type === "prospect" ? [] : [
-    el("div", {}, [el("dt", { text: tr("Lifetime spend") }), el("dd", { title: fullUZS(c.lifetime_spend_uzs), text: fmtUZS(c.lifetime_spend_uzs) + " UZS" })]),
+    el("div", {}, [el("dt", { text: tr("Lifetime spend") }), el("dd", { text: fmtSum(c.lifetime_spend_uzs) })]),
     kv(tr("Purchase occasions"), c.purchase_occasions),
     kv(tr("Items bought"), c.items_bought),
     kv(tr("First purchase"), fmtDate(c.first_purchase_at)),
@@ -760,9 +760,10 @@ function renderDrawer() {
   // the same page and form drawn again: the cursor stays, and a phone's panel stays scrolled
   const same = S.edit === S.drawn && d.dataset.id === S.cardId, caret = same ? caretNow(document.activeElement, "#drawer") : null;
   const panel = same && d.querySelector(".sheet-body"), down = panel ? panel.scrollTop : 0;
+  const shut = S.drawn && !S.edit && d.dataset.id === S.cardId ? S.drawn : null, wrap = sheetWrap(!!(S.card && sheetMode()));
   S.drawn = S.edit;
   d.style.minHeight = d.offsetHeight + "px";        // no jump while it is redrawn
-  d.innerHTML = "";
+  for (const n of [...d.childNodes]) if (n !== wrap) n.remove();      // a phone's panel stays where it is, open (sheet.js)
   const back = el("button", { class: "btn card-back", type: "button", id: "card-back", onclick: cardBack },
     [el("span", { "aria-hidden": "true", text: "←" }), kitBackHere() ? kitBackLabel(LANG) : tr("Back")]);
   const data = S.card, c = data && data.client;
@@ -772,8 +773,7 @@ function renderDrawer() {
   const head = el("div", { class: "drawer-head" }, [
     el("div", { class: "head-bar" + (kitBackHere() ? " xt" : "") }, [back,
       el("div", { class: "eyebrow", text: eyebrowText(c) }),
-      isPhone() ? null : acts,
-      el("div", { class: "head-btns" }, [discreetBtn("btn subtle icon-btn in-card")])]),
+      isPhone() ? null : acts]),
     el("div", { class: "head-main" }, [
       el("div", { class: "head-id" }, [
         el("h2", { id: "drawer-title", tabindex: "-1", text: c ? bestName(c) : (S.cardError ? tr("Could not open this record") : tr("Loading…")) }),
@@ -813,11 +813,9 @@ function renderDrawer() {
     }
     foot = cardFoot(data);                          // a phone's bar: Log contact and Add note
   }
-  d.append(head);
-  if (data) d.append(cardTabs(data));
-  d.append(body);
-  if (foot) d.append(foot);
-  if (data && sheetMode()) d.append(...renderSheet(data));   // a phone's forms open as a panel from the bottom
+  const parts = [head, data ? cardTabs(data) : null, body, foot].filter(Boolean);
+  if (wrap) wrap.before(...parts); else d.append(...parts);
+  if (wrap) fillSheet(wrap, data);                  // a phone's forms open as a panel from the bottom
   d.dataset.tab = S.cardTab; d.dataset.id = S.cardId;
   d.classList.add("open"); d.setAttribute("aria-hidden", "false");
   d.setAttribute("aria-busy", S.busy ? "true" : "false");
@@ -833,7 +831,9 @@ function renderDrawer() {
   formLineOff(); toastPlace();
   placeError(d);
   if (sheet) { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector("input:not([type=radio]):not([disabled]), textarea, select, input[type=radio], .close"); if (f) f.focus(); } }
-  else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("header.kit-head, .top"))) {
-    const h = $("#drawer-title"); if (h) h.focus({ preventScroll: true });   // a page just opened: its title has the focus
+  else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest(".kit-head, #facet-wrap"))) {
+    // a form just closed: the button that opened it; a page just opened, or no such button any more: the title
+    const h = (shut && shut.back && shut.back()) || $("#drawer-title");
+    if (h) h.focus({ preventScroll: true });
   }
 }

@@ -211,11 +211,10 @@ function setView(v) {
   hideTip();
   renderAll();
   window.scrollTo(0, 0);
-  const tab = document.querySelector('.view-tab[data-view="' + v + '"]');
+  const tab = document.querySelector('.kit-tab[data-view="' + v + '"]');
   if (tab) tab.focus();
 }
-// The views, one list for the tabs under the bar, this tool's sections in the kit's menu and the CRM's own menu on a
-// phone (menu.js).
+// The views, one list for the tabs under the bar and this tool's sections in the kit's menu.
 const viewHref = (v) => "./" + (v === "clients" ? "" : "?view=" + v);
 function viewList() {
   return VIEWS.map((v) => ({ view: v, href: viewHref(v), current: S.view === v,
@@ -240,19 +239,20 @@ function viewInPlace(href) {
   dropTyping().then(() => closeCard(false, () => setView(v)));   // a client's page open: it closes first
   return false;
 }
-// A view tab (and the CRM's own menu on a phone): a way out of a form with typing in it. From a client's page, the view
+// A view tab: a way out of a form with typing in it. From a client's page, the view
 // in use too: it leads back to that view's list.
 function viewGo(v) {
   if (S.view === v && !S.cardId) return;
   askThen(() => closeCard(false, () => setView(v)));
 }
+// The kit's tab row, at every width; on a client's page it gives way to the client's own (css/client.css). The tabs are links:
+// a plain press changes the view in place, any other (a new tab) is the browser's.
 function renderViews() {
-  return el("nav", { class: "views", "aria-label": tr("Views") },
-    [...viewList().map((t) => el("button", { class: "view-tab", type: "button", "data-view": t.view,
-      "aria-current": t.current ? "page" : null, onclick: () => viewGo(t.view), text: t.label })),
-      // in season, one small snowflake pair at the far end of the tab row: the same place on every screen, clear of
-      // the figures and the controls (ui/season.js). The card, the forms and the phone layout carry none.
-      seasonMarkEl("flake")]);
+  return el("nav", { class: "kit-tabs", "aria-label": tr("Views") }, [
+    ...viewList().map((t) => el("a", { class: "kit-tab", href: t.href, "data-view": t.view, "aria-current": t.current ? "page" : null, text: t.label,
+      onclick: (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); viewGo(t.view); } })),
+    // in season, one small snowflake pair at the far end of the row (ui/season.js); the client's page and the forms carry none
+    seasonMarkEl("flake")]);
 }
 
 /* -------------------------------------------------------------- drill-down */
@@ -490,17 +490,17 @@ function kpis(d) {
   const all = S.insBasis === "all";
   return el("div", { class: "scoreboard ins-kpis" }, [
     tile({ label: tr(all ? "Clients with purchases" : "Retail clients"), val: String(num(h.clients)),
-      sub: tr("{spend} lifetime spend", { spend: fmtUZS(h.spend) }), subTitle: fullUZS(h.spend),
+      sub: tr("{spend} lifetime spend", { spend: fmtShort(h.spend) }), subTitle: fmtSum(h.spend),
       onclick: () => drill({}, "") }),
     tile({ label: tr("Active in the last 12 months"), tone: "good", val: String(num(h.active)),
-      sub: tr("{pct} of clients · {spend}", { pct: pctOf(num(h.active), num(h.clients)), spend: fmtUZS(h.active_spend) }),
+      sub: tr("{pct} of clients · {spend}", { pct: pctOf(num(h.active), num(h.clients)), spend: fmtShort(h.active_spend) }),
       onclick: () => drill({ lifecycle_status: "Active" }) }),
     tile({ label: tr("Bought more than once"), val: String(num(h.repeat)),
       sub: tr("{pct} of clients", { pct: pctOf(num(h.repeat), num(h.clients)) }),
       onclick: () => drill({ occasions: "2+" }, tr("Bought more than once")) }),
     tile({ label: tr("Priority win-back"), tone: "serious", val: String(num(h.priority)),
-      sub: tr("{spend} · cannot lose + at risk, high value", { spend: fmtUZS(h.priority_spend) }),
-      subTitle: fullUZS(h.priority_spend),
+      sub: tr("{spend} · cannot lose + at risk, high value", { spend: fmtShort(h.priority_spend) }),
+      subTitle: fmtSum(h.priority_spend),
       onclick: () => drill({ segments: PRIORITY_SEGMENTS }, tr("Priority win-back list")) }),
     tile({ label: tr("Birthdays, next 30 days"), val: String(num(h.birthdays_30)),
       sub: tr("every date on file · do-not-contact left out"),
@@ -525,14 +525,14 @@ function gridCard(d) {
   const cellBtn = (g, abc, life) => {
     if (!g || !num(g.clients)) return el("td", { class: "hc empty" }, [el("span", { class: "muted", text: "—" })]);
     return el("td", { class: "hc" }, [el("button", { type: "button", class: "heat", "data-bin": String(bin(num(g.spend))),
-      "aria-label": tr("Class {c}, {l}", { c: abc, l: tr(life) }) + ": " + pl(num(g.clients), "client") + ", " + fmtUZS(g.spend),
-      ...tipAttrs(fmtUZS(g.spend) + " · " + pl(num(g.clients), "client"), tr("Class {c}, {l}", { c: abc, l: tr(life) })),
+      "aria-label": tr("Class {c}, {l}", { c: abc, l: tr(life) }) + ": " + pl(num(g.clients), "client") + ", " + fmtShort(g.spend),
+      ...tipAttrs(fmtShort(g.spend) + " · " + pl(num(g.clients), "client"), tr("Class {c}, {l}", { c: abc, l: tr(life) })),
       onclick: () => drill({ abc_class: abc, lifecycle_status: life }) }, [
-      el("b", { text: String(num(g.clients)) }), el("span", { text: fmtUZS(g.spend) })])]);
+      el("b", { text: String(num(g.clients)) }), el("span", { text: fmtShort(g.spend) })])]);
   };
   const totalBtn = (t, patch, label) => el("button", { type: "button", class: "tot", onclick: () => drill(patch),
-    "aria-label": label + ": " + pl(t.clients, "client") + ", " + fmtUZS(t.spend) }, [
-    el("b", { text: String(t.clients) }), el("span", { text: fmtUZS(t.spend) })]);
+    "aria-label": label + ": " + pl(t.clients, "client") + ", " + fmtShort(t.spend) }, [
+    el("b", { text: String(t.clients) }), el("span", { text: fmtShort(t.spend) })]);
   const aSilent = ["At risk", "Lapsed", "Dormant"].reduce((a, l) => a + num((cells["A|" + l] || {}).spend), 0);
   const table = el("table", { class: "heatgrid" }, [
     el("caption", { class: "sr-only", text: tr("Where the value sits") }),
@@ -566,12 +566,12 @@ function priorityCard(d) {
     const go = () => drill({ rfm_segment: p.seg }, tr(p.seg));
     return el("tr", { tabindex: "0", class: i < 2 ? "top" : null, onclick: go,
       onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } },
-      "aria-label": tr(p.seg) + ": " + pl(num(s.clients), "client") + ", " + fmtUZS(s.spend) + ". " + tr("Click to see these clients") }, [
+      "aria-label": tr(p.seg) + ": " + pl(num(s.clients), "client") + ", " + fmtShort(s.spend) + ". " + tr("Click to see these clients") }, [
       el("td", { class: "rank", text: String(i + 1) }),
       el("td", { class: "seg" }, [el("div", { class: "sn", text: tr(p.seg) }), el("div", { class: "sw-what", text: tr(p.what) })]),
       el("td", { class: "num", text: String(num(s.clients)) }),
       el("td", { class: "spend" }, [
-        el("span", { class: "sv", title: fullUZS(s.spend), text: fmtUZS(s.spend) }),
+        el("span", { class: "sv", title: fmtSum(s.spend), text: fmtShort(s.spend) }),
         el("span", { class: "mini-track", "aria-hidden": "true" }, [el("span", { class: "fill", style: "width:" + Math.max(1, (num(s.spend) / max) * 100) + "%" })]),
       ]),
       el("td", { class: "own", text: tr("{named} named · {shared} shared", { named: num(s.named), shared: num(s.shared) + num(s.left) }) }),
@@ -581,7 +581,7 @@ function priorityCard(d) {
   return card(tr("Priority lists"), tr("Segments in the order the playbook works them. Who calls, and how soon."), [
     cl && num(cl.shared) > num(cl.clients) / 2 ? el("div", { class: "banner callout" }, [
       tr("{shared} of {n} “Cannot lose” clients ({spend}) sit on the shared list with no named owner. The playbook gives this list to the Store Manager.",
-        { shared: num(cl.shared), n: num(cl.clients), spend: fmtUZS(cl.spend) })]) : null,
+        { shared: num(cl.shared), n: num(cl.clients), spend: fmtShort(cl.spend) })]) : null,
     el("div", { class: "tbl-scroll" }, [el("table", { class: "plays" }, [
       el("caption", { class: "sr-only", text: tr("Priority lists") }),
       el("thead", {}, [el("tr", {}, [el("th", { scope: "col", text: "#" }), el("th", { scope: "col", text: tr("Segment") }),
@@ -606,7 +606,7 @@ function ownersCard(d) {
       el("tbody", {}, owners.map((o) => el("tr", { class: o.kind === "left" ? "left" : null }, [
         el("th", { scope: "row" }, [el("button", { type: "button", class: "cell name", onclick: () => drill(ownerPatch(o)), text: label(o) })]),
         cell(o, o.clients, {}, tr("Clients")),
-        el("td", { class: "num", title: fullUZS(o.spend), text: fmtUZS(o.spend) }),
+        el("td", { class: "num", title: fmtSum(o.spend), text: fmtShort(o.spend) }),
         cell(o, o.a_class, { abc_class: "A" }, tr("Class A")),
         cell(o, o.active, { lifecycle_status: "Active" }, tr("Active")),
         cell(o, o.at_risk, { lifecycle_status: "At risk" }, tr("At risk")),
@@ -635,10 +635,10 @@ function yearsCards(d) {
   })), { partial: true });
   const revChart = stackedColumns(years.map((y) => {
     const ret = num(y.returning_revenue), neu = num(y.new_revenue);
-    return { parts: [ret, neu], cap: fmtUZS(num(y.revenue)), label: yl(y.year),
-      tip: fmtUZS(num(y.revenue)) + "\n" + tr("From returning clients") + ": " + fmtUZS(ret) + "\n" + tr("From new clients") + ": " + fmtUZS(neu),
+    return { parts: [ret, neu], cap: fmtShort(num(y.revenue)), label: yl(y.year),
+      tip: fmtShort(num(y.revenue)) + "\n" + tr("From returning clients") + ": " + fmtShort(ret) + "\n" + tr("From new clients") + ": " + fmtShort(neu),
       tipLabel: yl(y.year),
-      aria: yl(y.year) + ": " + fmtUZS(num(y.revenue)) + "; " + tr("From returning clients") + " " + fmtUZS(ret) + "; " + tr("From new clients") + " " + fmtUZS(neu) };
+      aria: yl(y.year) + ": " + fmtShort(num(y.revenue)) + "; " + tr("From returning clients") + " " + fmtShort(ret) + "; " + tr("From new clients") + " " + fmtShort(neu) };
   }), [tr("From returning clients"), tr("From new clients")]);
   return [
     card(tr("New clients by year of first purchase"), null, [
@@ -650,7 +650,7 @@ function yearsCards(d) {
     card(tr("Revenue by year: new and returning clients"), null, [
       lastFull ? lede(tr("Returning clients brought {pct} of {y} revenue.", { pct: pctOf(num(lastFull.returning_revenue), num(lastFull.revenue)), y: lastFull.year })) : null,
       revChart,
-      numbers([tr("Year"), tr("Total"), tr("Returning clients"), tr("New clients")], years.map((y) => [yl(y.year), fmtUZS(y.revenue), fmtUZS(y.returning_revenue), fmtUZS(y.new_revenue)])),
+      numbers([tr("Year"), tr("Total"), tr("Returning clients"), tr("New clients")], years.map((y) => [yl(y.year), fmtShort(y.revenue), fmtShort(y.returning_revenue), fmtShort(y.new_revenue)])),
     ]),
   ];
 }
@@ -664,12 +664,12 @@ function frequencyCard(d) {
   const buckets = FREQ.map(([k, l]) => [k, tr(l)]);
   return card(tr("One purchase or more"), null, [
     totC ? lede(tr("{n} clients ({pct}) bought once, holding {spend}. The second purchase is the biggest lever in the book.",
-      { n: clients[0], pct: pctOf(clients[0], totC), spend: fmtUZS(spend[0]) })) : null,
+      { n: clients[0], pct: pctOf(clients[0], totC), spend: fmtShort(spend[0]) })) : null,
     shareBars([
       { label: tr("Share of clients"), values: clients, fmt: (v) => pl(v, "client") },
-      { label: tr("Share of lifetime spend"), values: spend, fmt: fmtUZS },
+      { label: tr("Share of lifetime spend"), values: spend, fmt: fmtShort },
     ], buckets, (i) => drill({ occasions: FREQ[i][0] }, buckets[i][1])),
-    numbers([tr("Purchases"), tr("Clients"), tr("Lifetime spend")], FREQ.map(([k, l], i) => [tr(l), String(clients[i]), fmtUZS(spend[i])])),
+    numbers([tr("Purchases"), tr("Clients"), tr("Lifetime spend")], FREQ.map(([k, l], i) => [tr(l), String(clients[i]), fmtShort(spend[i])])),
   ]);
 }
 
@@ -678,17 +678,17 @@ function brandCards(d) {
   const named = brands.filter((b) => b.brand !== UNASSIGNED).sort((a, b) => num(b.revenue) - num(a.revenue));
   const top = named.slice(0, 7), rest = named.slice(7);
   const unk = brands.find((b) => b.brand === UNASSIGNED);
-  const items = top.map((b) => ({ label: b.brand, value: num(b.revenue), valueText: tr("{spend} · {n}", { spend: fmtUZS(b.revenue), n: pl(num(b.clients), "client") }),
-    tip: fmtUZS(b.revenue) + " · " + pl(num(b.clients), "client"), tipLabel: b.brand,
-    aria: b.brand + ": " + fmtUZS(b.revenue) + ", " + pl(num(b.clients), "client"),
+  const items = top.map((b) => ({ label: b.brand, value: num(b.revenue), valueText: tr("{spend} · {n}", { spend: fmtShort(b.revenue), n: pl(num(b.clients), "client") }),
+    tip: fmtShort(b.revenue) + " · " + pl(num(b.clients), "client"), tipLabel: b.brand,
+    aria: b.brand + ": " + fmtShort(b.revenue) + ", " + pl(num(b.clients), "client"),
     onclick: () => drill({ brand: b.brand }, tr("Bought {b}", { b: b.brand })) }));
   if (rest.length) {
     const rev = rest.reduce((a, b) => a + num(b.revenue), 0);
-    items.push({ label: tr("Other brands"), value: rev, valueText: fmtUZS(rev), muted: true,
-      tip: fmtUZS(rev), tipLabel: rest.map((b) => b.brand).join(", "), aria: tr("Other brands") + ": " + fmtUZS(rev) });
+    items.push({ label: tr("Other brands"), value: rev, valueText: fmtShort(rev), muted: true,
+      tip: fmtShort(rev), tipLabel: rest.map((b) => b.brand).join(", "), aria: tr("Other brands") + ": " + fmtShort(rev) });
   }
-  if (unk) items.push({ label: tr("Brand not identified"), value: num(unk.revenue), valueText: tr("{spend} · {n}", { spend: fmtUZS(unk.revenue), n: pl(num(unk.clients), "client") }), muted: true,
-    tip: fmtUZS(unk.revenue), tipLabel: tr("Brand not identified"), aria: tr("Brand not identified") + ": " + fmtUZS(unk.revenue),
+  if (unk) items.push({ label: tr("Brand not identified"), value: num(unk.revenue), valueText: tr("{spend} · {n}", { spend: fmtShort(unk.revenue), n: pl(num(unk.clients), "client") }), muted: true,
+    tip: fmtShort(unk.revenue), tipLabel: tr("Brand not identified"), aria: tr("Brand not identified") + ": " + fmtShort(unk.revenue),
     onclick: () => drill({ brand: UNASSIGNED }, tr("Bought {b}", { b: tr("Brand not identified") })) });
 
   // Brand by year: the top five, the rest folded, as a table.
@@ -696,15 +696,15 @@ function brandCards(d) {
   const yrs = [...new Set((d.brand_years || []).map((r) => r.year))].sort();
   const top5 = named.slice(0, 5).map((b) => b.brand);
   const cell = (brandSet, y) => (d.brand_years || []).filter((r) => r.year === y && brandSet(r.brand)).reduce((a, r) => a + num(r.revenue), 0);
-  const byYearRows = top5.map((b) => [b, ...yrs.map((y) => fmtUZS(cell((x) => x === b, y)))]);
-  byYearRows.push([tr("Other brands"), ...yrs.map((y) => fmtUZS(cell((x) => x !== UNASSIGNED && !top5.includes(x), y)))]);
-  if (unk) byYearRows.push([tr("Brand not identified"), ...yrs.map((y) => fmtUZS(cell((x) => x === UNASSIGNED, y)))]);
+  const byYearRows = top5.map((b) => [b, ...yrs.map((y) => fmtShort(cell((x) => x === b, y)))]);
+  byYearRows.push([tr("Other brands"), ...yrs.map((y) => fmtShort(cell((x) => x !== UNASSIGNED && !top5.includes(x), y)))]);
+  if (unk) byYearRows.push([tr("Brand not identified"), ...yrs.map((y) => fmtShort(cell((x) => x === UNASSIGNED, y)))]);
 
   return [
     card(tr("Brand mix"), tr("Lifetime revenue by brand, with the number of clients who bought it."), [
       barList(items),
       numbers([tr("Brand"), tr("Lifetime spend"), tr("Clients"), tr("Lines")],
-        brands.map((b) => [brandLabel(b.brand), fmtUZS(b.revenue), String(num(b.clients)), String(num(b.lines))])),
+        brands.map((b) => [brandLabel(b.brand), fmtShort(b.revenue), String(num(b.clients)), String(num(b.lines))])),
     ]),
     card(tr("Brand by year"), tr("Lifetime revenue by year of purchase, top five brands."), [
       el("div", { class: "tbl-scroll" }, [el("table", { class: "mini byyear" }, [
@@ -720,12 +720,12 @@ function categoryCard(d) {
   const cats = (d.categories || []).slice().sort((a, b) => num(b.revenue) - num(a.revenue));
   return card(tr("Category mix"), null, [
     barList(cats.map((c) => ({ label: catLabel(c.category), value: num(c.revenue), muted: c.category === UNASSIGNED,
-      valueText: tr("{spend} · {n}", { spend: fmtUZS(c.revenue), n: pl(num(c.clients), "client") }),
-      tip: fmtUZS(c.revenue) + " · " + pl(num(c.clients), "client"), tipLabel: catLabel(c.category),
-      aria: catLabel(c.category) + ": " + fmtUZS(c.revenue),
+      valueText: tr("{spend} · {n}", { spend: fmtShort(c.revenue), n: pl(num(c.clients), "client") }),
+      tip: fmtShort(c.revenue) + " · " + pl(num(c.clients), "client"), tipLabel: catLabel(c.category),
+      aria: catLabel(c.category) + ": " + fmtShort(c.revenue),
       onclick: () => drill({ category: c.category }, tr("Bought: {c}", { c: catLabel(c.category) })) }))),
     numbers([tr("Category"), tr("Lifetime spend"), tr("Clients"), tr("Lines")],
-      cats.map((c) => [catLabel(c.category), fmtUZS(c.revenue), String(num(c.clients)), String(num(c.lines))])),
+      cats.map((c) => [catLabel(c.category), fmtShort(c.revenue), String(num(c.clients)), String(num(c.lines))])),
   ]);
 }
 
@@ -738,13 +738,13 @@ function multiBrandCard(d) {
   const pairs = d.brand_pairs || [];
   return card(tr("Clients across brands"), null, [
     lede(tr("{n} clients bought two or more brands and hold {pct} of lifetime spend.", { n: multi.n, pct: pctOf(multi.s, totS) })),
-    barList(buckets.map(([k, l]) => ({ label: tr(l), value: num(by[k].clients), valueText: pl(num(by[k].clients), "client") + " · " + fmtUZS(by[k].spend),
-      tip: pl(num(by[k].clients), "client") + " · " + fmtUZS(by[k].spend), tipLabel: tr(l), aria: tr(l) + ": " + pl(num(by[k].clients), "client"),
+    barList(buckets.map(([k, l]) => ({ label: tr(l), value: num(by[k].clients), valueText: pl(num(by[k].clients), "client") + " · " + fmtShort(by[k].spend),
+      tip: pl(num(by[k].clients), "client") + " · " + fmtShort(by[k].spend), tipLabel: tr(l), aria: tr(l) + ": " + pl(num(by[k].clients), "client"),
       muted: k === "0", onclick: () => drill({ brands: k }, tr("Brands bought") + ": " + tr(l)) }))),
     pairs.length ? el("h4", { class: "ih4", text: tr("Bought together most often") }) : null,
     pairs.length ? el("ol", { class: "pairs" }, pairs.map((p) => el("li", {}, [
       el("span", { text: tr("{a} + {b}", { a: p.a, b: p.b }) }), el("b", { text: pl(num(p.clients), "client") })]))) : null,
-    numbers([tr("Brands bought"), tr("Clients"), tr("Lifetime spend")], buckets.map(([k, l]) => [tr(l), String(num(by[k].clients)), fmtUZS(by[k].spend)])),
+    numbers([tr("Brands bought"), tr("Clients"), tr("Lifetime spend")], buckets.map(([k, l]) => [tr(l), String(num(by[k].clients)), fmtShort(by[k].spend)])),
   ]);
 }
 
@@ -782,7 +782,7 @@ function birthdayCards(d) {
 
   const months = (b.by_month || []).map((m) => ({
     value: num(m.clients), cap: String(num(m.clients)), label: monthName(m.month, "short"), em: m.month === nowMonth,
-    tip: pl(num(m.clients), "client") + (num(m.to_confirm) ? " · " + tr("{n} to confirm", { n: num(m.to_confirm) }) : "") + " · " + fmtUZS(m.spend),
+    tip: pl(num(m.clients), "client") + (num(m.to_confirm) ? " · " + tr("{n} to confirm", { n: num(m.to_confirm) }) : "") + " · " + fmtShort(m.spend),
     tipLabel: sentence(monthName(m.month)) + (m.month === nowMonth ? " · " + tr("this month") : ""),
     aria: sentence(monthName(m.month)) + ": " + pl(num(m.clients), "client"),
     onclick: () => drill({ birth_month: m.month, do_not_contact: "exclude", ...(S.insBasis === "all" ? {} : { related: "exclude" }), type: "" },
@@ -796,7 +796,7 @@ function birthdayCards(d) {
         { a: num(b.on_file), b: num(b.to_confirm), c: num(b.missing) }) + (num(b.do_not_contact) ? " · " + tr("{n} marked do-not-contact are left out.", { n: num(b.do_not_contact) }) : "") }),
       birthdayDownload(b, nowMonth),
       numbers([tr("Month"), tr("Clients"), tr("To confirm"), tr("Lifetime spend")],
-        (b.by_month || []).map((m) => [sentence(monthName(m.month)), String(num(m.clients)), String(num(m.to_confirm)), fmtUZS(m.spend)])),
+        (b.by_month || []).map((m) => [sentence(monthName(m.month)), String(num(m.clients)), String(num(m.to_confirm)), fmtShort(m.spend)])),
     ]),
   ];
 }

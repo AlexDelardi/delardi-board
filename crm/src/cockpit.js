@@ -110,7 +110,7 @@ function ckContact(d) {
       ckWho(r, r.record_type === "prospect" ? [el("span", { text: " · " + tr("Prospect") })] : null),
       r.reason === "never" ? tr("never approached") : tr("not approached for {n}", { n: pl(num(r.days_since), "day") }),
       r.last_purchase_at ? fmtDate(r.last_purchase_at) : "—",
-      el("span", { title: fullUZS(r.spend), text: num(r.spend) ? fmtUZS(r.spend) : "—" })], 2)
+      el("span", { title: fmtSum(r.spend), text: num(r.spend) ? fmtShort(r.spend) : "—" })], 2)
       : el("p", { class: "empty-line", id: "ck-contact", text: tr("Everyone has been approached in the last {d} days.", { d: d.days }) }),
     total > rows.length ? el("p", { class: "muted ck-more", text: tr("Showing the first {n} of {total}.", { n: rows.length, total }) }) : null,
   ], "ck-card");
@@ -120,7 +120,7 @@ function ckFollow(d) {
   return card(tr("Purchases to follow up"), tr("Bought in the last 75 days and not approached since. Two days: a thank-you. Two weeks: a check-in. Two months: the next idea."), [
     rows.length ? ckTable("ck-follow", tr("Purchases to follow up"), [tr("Step"), tr("Client"), tr("Bought"), tr("Amount")], rows, (r) => [
       [el("div", { class: "bd", text: tr(CK_STAGES[r.stage] || "Check-in") }), el("div", { class: "muted", text: ckRel(-num(r.days_since)) })],
-      ckWho(r), fmtDate(r.sold_at), el("span", { title: fullUZS(r.net), text: fmtUZS(r.net) })], 3)
+      ckWho(r), fmtDate(r.sold_at), el("span", { title: fmtSum(r.net), text: fmtShort(r.net) })], 3)
       : el("p", { class: "empty-line", id: "ck-follow", text: tr("No purchases waiting for a follow-up.") }),
   ], "ck-card");
 }
@@ -138,7 +138,7 @@ function ckClients(d, own) {
   return card(tr(own ? "My clients by value" : "Clients by value"), m.rows.length ? tr("The first {n}, highest lifetime spend first.", { n: m.rows.length }) : null, [
     m.rows.length ? ckTable("ck-clients", tr("Clients by value"), [tr("Client"), tr("Last purchase"), tr("Last contact"), tr("Lifetime spend")], m.rows, (r) => [
       ckWho(r), r.last_purchase_at ? fmtDate(r.last_purchase_at) : "—", r.last_contact_on ? fmtDate(r.last_contact_on) : "—",
-      el("span", { title: fullUZS(r.lifetime_spend_uzs), text: fmtUZS(r.lifetime_spend_uzs) })], 3)
+      el("span", { title: fmtSum(r.lifetime_spend_uzs), text: fmtShort(r.lifetime_spend_uzs) })], 3)
       : el("p", { class: "empty-line", id: "ck-clients", text: tr("No clients are attached yet.") }),
     el("button", { class: "btn", type: "button", id: "ck-clients-all", onclick: all, text: tr("Open all {n} in the list", { n: num(m.total) }) }),
   ], "ck-card ck-wide");
@@ -148,7 +148,7 @@ function ckKpis(d, own) {
   const jump = (id) => () => { const t = $("#" + id); if (t) { t.scrollIntoView({ behavior: "smooth", block: "center" }); } };
   const wrap = (id, t) => { t.id = id; return t; };
   return el("div", { class: "scoreboard ins-kpis ck-kpis", id: "ck-kpis" }, [
-    wrap("ck-kpi-clients", tile({ label: tr(own ? "My clients" : "Clients"), val: String(n), sub: tr("{spend} lifetime spend", { spend: fmtUZS(s.spend) }), subTitle: fullUZS(s.spend), onclick: jump("ck-clients") })),
+    wrap("ck-kpi-clients", tile({ label: tr(own ? "My clients" : "Clients"), val: String(n), sub: tr("{spend} lifetime spend", { spend: fmtShort(s.spend) }), subTitle: fmtSum(s.spend), onclick: jump("ck-clients") })),
     wrap("ck-kpi-contact", tile({ label: tr("To contact"), tone: "serious", val: String(num(s.never_contacted) + num(s.overdue)),
       sub: tr("{a} never approached · {b} not for {d} days", { a: num(s.never_contacted), b: num(s.overdue), d: d.days }), onclick: jump("ck-contact") })),
     wrap("ck-kpi-dates", tile({ label: tr("Dates, next 30 days"), val: String(num(s.dates_next_30)), sub: tr("birthdays and important dates"), onclick: jump("ck-dates") })),

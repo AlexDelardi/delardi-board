@@ -5,9 +5,6 @@
    ========================================================================= */
 Object.assign(RU, {
   "Filters": "Фильтры",
-  "Show counts": "Показать сводку",
-  "Hide counts": "Скрыть сводку",
-  "Search a client": "Найти клиента",
 });
 
 /* -------------------------------------------------------- what is asked for */
@@ -96,27 +93,24 @@ function ownerTile(st, f, locked) {
   const pressed = f.owner === key && f.type === "retail";
   const onclick = locked ? null : () => setFilter(pressed ? { owner: "", type: "" } : { owner: key, type: "retail" });
   if (orphaned) {
-    return tile({ label: tr("Owner has left"), tone: "critical",
+    return tile({ label: tr("Owner has left"),
       val: String(st.orphaned.clients),
-      sub: tr("{spend} of retail spend", { spend: fmtUZS(st.orphaned.spend) }),
-      subTitle: fullUZS(st.orphaned.spend) + " — " + tr("Retail clients whose owner is no longer an assignable sales rep"),
+      sub: tr("{spend} of retail spend", { spend: fmtSum(st.orphaned.spend) }),
+      subTitle: tr("Retail clients whose owner is no longer an assignable sales rep"),
       pressed, onclick });
   }
   const shared = (!locked && st.by_owner && (st.by_owner[SHARED] || st.by_owner.Unassigned)) || null;
   return tile({ label: tr(SHARED),
     val: locked ? "—" : String(shared ? shared.clients : 0),
-    sub: locked ? "——" : tr("{spend} · lapsed and dormant", { spend: fmtUZS(shared ? shared.spend : 0) }),
-    subTitle: locked ? "" : fullUZS(shared ? shared.spend : 0) + " — " + tr("Retail clients on the shared win-back list, worked by the whole team"),
+    sub: locked ? "——" : tr("{spend} · lapsed and dormant", { spend: fmtSum(shared ? shared.spend : 0) }),
+    subTitle: locked ? "" : tr("Retail clients on the shared win-back list, worked by the whole team"),
     pressed, onclick });
 }
-// v14: three tiles do the day's work — what needs deciding, what needs
-// confirming, what is done. The other three are reference, not a task, and
-// fold away behind a toggle that each device remembers.
+// Three figures over the list; a click on one filters it.
 function renderScoreboard() {
   const host = $("#scoreboard");
   if (!host) return;
   host.innerHTML = "";
-  host.classList.remove("more-open");
   const st = S.stats, f = S.f;
   const locked = S.locked || !st;
   // Reference figures only. The clean-up counts (to decide, to confirm, done, set aside) were retired on 24 Nov 2026:
@@ -125,8 +119,7 @@ function renderScoreboard() {
   host.append(
     tile({ label: tr("Retail clients"),
       val: locked ? "—" : String(st.clients),
-      sub: locked ? "——" : tr("{spend} lifetime spend", { spend: fmtUZS(st.total_spend) }),
-      subTitle: locked ? "" : fullUZS(st.total_spend),
+      sub: locked ? "——" : tr("{spend} lifetime spend", { spend: fmtSum(st.total_spend) }),
       pressed: retailOn,
       onclick: locked ? null : () => setFilter({ type: retailOn ? "" : "retail", owner: OWNER_TILE_KEYS.includes(f.owner) ? "" : f.owner }) }),
     ownerTile(st, f, locked),
@@ -135,31 +128,6 @@ function renderScoreboard() {
       sub: locked ? "——" : tr("kept out of the retail figures") }),
   );
 }
-// The clean-up progress bar was retired with the clean-up; the host stays empty.
-function renderProgress() {
-  const host = $("#progress");
-  if (!host) return;
-  host.innerHTML = "";
-  host.hidden = true;
-}
-// On a phone the counts fold away; the switch sits at the end of the list bar.
-function countsToggle() {
-  return el("button", { type: "button", class: "btn subtle counts-toggle", "aria-expanded": S.countsOpen ? "true" : "false",
-    "aria-controls": "counts-host",
-    onclick: () => { S.countsOpen = !S.countsOpen; pref("crm_counts", S.countsOpen ? "1" : null); renderCounts(); renderListHost(); },
-    text: tr(S.countsOpen ? "Hide counts" : "Show counts") + (S.countsOpen ? " ▴" : " ▾") });
-}
-function renderCounts() {
-  const host = $("#counts-host");
-  if (!host) return;
-  host.innerHTML = "";
-  if (S.locked) return;
-  if (S.countsOpen) {
-    host.append(el("div", { class: "scoreboard", id: "scoreboard" }), el("div", { class: "progress", id: "progress" }));
-    renderScoreboard(); renderProgress();
-  }
-}
-
 /* ------------------------------------------------------------------ toolbar */
 function ownerOptions() {
   const opts = [["", tr("All owners")], ["__assignable", tr("Current sales reps")], ["__unassigned", tr(SHARED)], ["__orphaned", tr("Owner has left")]];
@@ -180,29 +148,20 @@ function selectField(label, key, options) {
 const FILTER_KEYS = ["status", "owner", "type", "abc_class", "lifecycle_status"];
 let searchTimer = null;
 function renderToolbar() {
-  if (isPhone()) return renderSearchPhone();
   const q = el("input", { type: "search", placeholder: tr("Name, reference or phone"), value: S.f.q,
     "aria-label": tr("Search by name, client reference or phone number"),
-    onfocus: () => { S.searchOpen = true; renderRecentDrop(); },
-    onblur: () => { setTimeout(() => { S.searchOpen = false; renderRecentDrop(); }, 120); },
-    onkeydown: (e) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();                       // the panel's handler stays out of it
-      if (S.searchOpen && $(".recent-drop")) { S.searchOpen = false; renderRecentDrop(); }
-      else e.target.blur();
-    },
+    autocomplete: "off", enterkeyhint: "search", onfocus: recentOpen, onclick: recentOpen,
+    onkeydown: (e) => { if (e.key === "Escape") { e.stopPropagation(); e.target.blur(); } },
     oninput: (e) => { clearTimeout(searchTimer); const v = e.target.value.trim(); searchTimer = setTimeout(() => setFilter({ q: v }), 280); } });
   const tx = (list) => list.map(([v, t]) => [v, tr(t)]);
-  // v14: one row — search, what is switched on, and the two actions. Everything
-  // else opens on request. ABC and Lifecycle have gone from here altogether:
-  // their column headings already hold the same checklist, and the bar was
-  // carrying nine controls on the chance one of them was wanted.
+  // One row at every width: the search, the filters behind their button, the two actions; under it what is switched on.
+  // A column that is folded away has its checklist in the panel (segmentField, css/list.css).
   return el("div", { class: "toolbar" + (S.filtersOpen ? " open" : ""), id: "toolbar" }, [
     el("label", { class: "field search" }, [el("span", { class: "sr-only", text: tr("Search") }), q]),
     el("button", { class: "btn filters-toggle", type: "button", "aria-expanded": S.filtersOpen ? "true" : "false",
       "aria-controls": "filters", onclick: () => toggleFilters(), text: filtersLabel() }),
+    canAdd() || canExport() ? el("div", { class: "add-field" }, [exportButton(), addClientButton()]) : null,
     el("div", { class: "fpills", id: "fpills", role: "group", "aria-label": tr("Filters in force") }),
-    canAdd() || canExport() ? el("div", { class: "add-field" }, [addClientButton(), exportButton()]) : null,
     el("div", { class: "filters", id: "filters" }, [
       selectField(tr("Status"), "status", withMulti("status", tx(STATUS_OPTIONS))),
       selectField(tr("Owner"), "owner", withMulti("owner", ownerOptions())),
@@ -213,18 +172,6 @@ function renderToolbar() {
       el("div", { class: "field reset" }, [el("span", { "aria-hidden": "true", text: " " }),
         el("button", { class: "btn subtle", type: "button", onclick: resetFilters, text: tr("Reset") })]),
     ]),
-  ]);
-}
-function renderSearchPhone() {
-  const q = el("input", { type: "search", id: "find-q", placeholder: tr("Name, reference or phone"), value: S.f.q, enterkeyhint: "search",
-    autocomplete: "off", "aria-label": tr("Search by name, client reference or phone number"),
-    oninput: (e) => { clearTimeout(searchTimer); const v = e.target.value.trim(); searchTimer = setTimeout(() => setFilter({ q: v }), 280); } });
-  const n = activeFilterCount();
-  return el("div", { class: "find", id: "toolbar" }, [
-    el("label", { class: "find-q" }, [el("span", { class: "sr-only", text: tr("Search a client") }), q]),
-    addClientButton(true),
-    el("button", { class: "btn filters-toggle m", type: "button", onclick: () => openNav("filters"),
-      text: n ? tr("Filters ({n})", { n }) : tr("Filters") }),
   ]);
 }
 const filtersLabel = () => { const n = activeFilterCount(); return n ? tr("Filters ({n})", { n }) : tr("Filters"); };
@@ -268,8 +215,6 @@ function resetFilters() {
   S.f = blankFilters();
   const q = $("#toolbar input[type=search]");
   if (q) q.value = "";
-  const fq = $("#find-q");
-  if (fq) fq.value = "";
   renderToolbarValues();
   loadList();
 }
@@ -322,7 +267,7 @@ function renderRow(r) {
     el("td", { class: "col-owner" }, [ownerCell(r)]),
     el("td", { class: "col-last num", text: fmtDate(r.last_purchase_at) }),
     contactCell(r),
-    el("td", { class: "col-spend num", title: fullUZS(r.lifetime_spend_uzs), text: fmtUZS(r.lifetime_spend_uzs) }),
+    el("td", { class: "col-spend num" }, r.lifetime_spend_uzs === null || r.lifetime_spend_uzs === undefined ? "—" : [fmtSum(r.lifetime_spend_uzs, false), el("span", { class: "unit", text: "\u00a0" + SUM_UNIT() })]),
     el("td", { class: "col-meta" }, [
       r.abc_class ? el("span", { text: tr("Class {c}", { c: r.abc_class }) }) : null,
       r.lifecycle_status ? el("span", { text: tr(r.lifecycle_status) }) : null,
@@ -342,18 +287,9 @@ function renderListHost() {
   const from = S.total ? S.f.offset + 1 : 0, to = Math.min(S.f.offset + PAGE, S.total);
   host.appendChild(el("div", { class: "listbar", role: "status", "aria-live": "polite" }, S.locked ? [] : [
     el("span", {}, [S.loading ? tr("Loading…") + " " : "", tr("Showing") + " ", el("b", { text: from + "–" + to }), " " + tr("of") + " ", el("b", { text: String(S.total) })]),
-    // v14: on a desktop the filter bar's pills say all of this, so the line
-    // here keeps to the count. The phone has no pills and still needs it.
-    isPhone() ? el("span", { class: "scope", text: describeFilters() }) : null,
-    isPhone() && S.f.drill && S.f.drill.label ? el("span", { class: "drill" }, [
-      el("span", { class: "muted", text: tr("From insights") + ":" }), el("b", { text: S.f.drill.label }),
-      el("button", { type: "button", class: "x", "aria-label": tr("Remove this filter") + ": " + S.f.drill.label, title: tr("Remove this filter"),
-        onclick: () => { S.f.drill = null; S.f.offset = 0; renderToolbarValues(); loadList(); }, text: "×" }),
-    ]) : null,
-    $("#counts-host") ? countsToggle() : null,
   ]));
 
-  const panel = el("div", { class: "panel" });
+  const panel = el("div", { class: "frame list-frame" });
   if (S.error && !S.locked) {
     panel.appendChild(el("div", { class: "err-box" }, [
       el("p", { text: S.error }),
@@ -365,7 +301,7 @@ function renderListHost() {
       el("button", { class: "btn", type: "button", onclick: resetFilters, text: tr("Clear filters") }),
     ]));
   } else {
-    const table = el("table", { class: "clients" + (S.loading ? " loading-list" : "") }, [
+    const table = el("table", { class: "tbl clients" + (S.loading ? " loading-list" : "") }, [
       el("caption", { class: "sr-only", text: tr("Client records") }),
       el("thead", {}, [listHeader()]),
       el("tbody", {}, S.rows.map(renderRow)),

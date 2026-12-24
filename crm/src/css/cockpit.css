@@ -8,10 +8,6 @@
 .ck-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ck-table th.num { text-align: right; }
 .ck-more { margin: 8px 0 0; }
-.scoreboard.ck-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 900px) {
-  .scoreboard.ck-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 #ck-clients-all { margin-top: 12px; min-height: 44px; }
 @media (max-width: 900px) {
   .ck-grid { grid-template-columns: minmax(0, 1fr); }

@@ -1,335 +1,113 @@
 /* ===========================================================================
-   Delardi Client Instrument
-   Sister page to the Weekly Board, same brand system: the two official navies
-   #001A4A / #082966, Palatino Linotype as the accent face, Evolventa as the
-   text face. Colour is reserved for status, and status is never carried by
-   colour alone — every chip also has a glyph and a word.
+   The CRM's own styles on top of the kit (ui/kit.css, put in whole before them by build.py): what several screens share.
+   Colours, buttons, fields, frames, tables, tabs, the bar and the menu are the kit's; only its variables are used here.
+   The files after this one hold one screen each and may overrule it, not the other way round.
    ========================================================================= */
-:root {
-  --navy:        #001A4A;
-  --navy-2:      #082966;
-  --page:        #EEF1F7;
-  --surface:     #FFFFFF;
-  --surface-2:   #F5F7FB;
-  --ink:         #001A4A;
-  --ink-2:       #5B6478;
-  --muted:       #5B6478;
-  --grid:        #DCE3EF;
-  --line:        #C6D0E2;
-  --border:      rgba(0,26,74,0.12);
-  --shadow:      0 1px 2px rgba(0,26,74,.05), 0 10px 28px rgba(0,26,74,.08);
-  --header-bg:   #001A4A;
-  --header-ink:  #FFFFFF;
-  --header-ink-2:#B9C6DE;
-  --header-line: rgba(255,255,255,0.16);
-  --row-hover:   #F2F5FB;
-  --focus:       #2E5490;
-
-  --good:        #2F6F4F;
-  --warning:     #B07A1E;
-  --serious:     #C2612F;
-  --critical:    #9B3B3B;
-  --good-ink:    #2F6F4F;
-
-  --sans:  "Evolventa","Segoe UI",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
-  --serif: "Palatino Linotype","Book Antiqua",Palatino,"Times New Roman",Georgia,serif;
-  --radius: 4px;
-  color-scheme: light;
-}
-* { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
-body {
-  background: var(--page); color: var(--ink);
-  font: 15px/1.5 var(--sans);
-  -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
-}
-button, input, select, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; }
+html { -webkit-tap-highlight-color: transparent; }   /* our own quiet pressed state, not the browser's blue flash */
+body { -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 400; color: var(--navy-deep); }
 a { color: inherit; }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-
-/* ------------------------------------------------------------------ header */
-.top { position: sticky; top: 0; z-index: 40; background: var(--surface); border-bottom: 1px solid var(--border); }
-.btn {
-  background: var(--surface); color: var(--ink);
-  border: 1px solid var(--line); border-radius: 8px;
-  padding: 7px 12px; font-size: 13.5px; font-weight: 500;
-  display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
-}
-.btn:hover { background: var(--surface-2); }
-.btn:disabled { opacity: .45; cursor: not-allowed; }
-.btn.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
-.btn.primary:hover { opacity: .88; }
-.btn.subtle { border-color: transparent; background: transparent; color: var(--ink-2); }
-.btn.subtle:hover { background: var(--surface-2); }
-.btn.sm { padding: 5px 9px; font-size: 12.5px; }
-
-/* -------------------------------------------------------------- scoreboard */
-.scoreboard {
-  display: grid; grid-template-columns: repeat(3, minmax(0,1fr));
-  gap: 1px; background: var(--border); border-top: 1px solid var(--border);
-}
-
-/* v14: three tiles are the day's work; the other three fold in beside them. */
-.scoreboard.more-open { grid-template-columns: repeat(6, minmax(0,1fr)) auto; }
-.stat {
-  background: var(--surface); padding: 11px 16px 13px; min-width: 0;
-  border: 0; text-align: left; font: inherit; color: inherit; display: block; width: 100%;
-  position: relative;
-}
-button.stat { cursor: pointer; }
-button.stat:hover { background: var(--surface-2); }
-button.stat[aria-pressed="true"] { background: var(--surface-2); box-shadow: inset 0 -3px 0 var(--ink); }
-.stat .label {
-  font-size: 11.5px; color: var(--muted); font-weight: 500;
-  text-transform: uppercase; letter-spacing: .045em;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  display: flex; align-items: center; gap: 6px;
-}
-.stat .val {
-  font-family: var(--serif); font-size: 27px; font-weight: 600; line-height: 1.12;
-  margin-top: 4px; letter-spacing: -0.005em; color: var(--navy);
-  font-variant-numeric: tabular-nums;
-}
-.stat .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stat .tone { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.stat .tone.blank { border: 1.5px solid var(--muted); box-sizing: border-box; }
-input[type=text], input[type=search], input[type=password], input[type=date], input[type=tel], select, textarea {
-  background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
-  padding: 7px 10px; font-size: 13.5px; min-width: 0; color: var(--ink);
-}
-select { padding-right: 26px; }
-
-/* Touch: our own quiet pressed state instead of the browser's blue flash over a whole card. */
-html { -webkit-tap-highlight-color: transparent; }
-.muted { color: var(--muted); }
-
-/* nothing here; an error */
-.empty { padding: 44px 20px; text-align: center; color: var(--ink-2); }
-.empty p { margin: 0 0 12px; }
-.err-box { padding: 30px 20px; text-align: center; color: var(--critical); }
-
-/* ------------------------------------------------------------------- chips */
-.chip {
-  display: inline-flex; align-items: center; gap: 5px;
-  font-size: 11.5px; font-weight: 600; padding: 3px 8px 3px 7px;
-  border-radius: 999px; border: 1px solid var(--border);
-  background: var(--surface-2); color: var(--ink-2); white-space: nowrap; line-height: 1.35;
-}
-.chip .glyph { font-size: 10px; line-height: 1; }
-.chip .shape { width: 9px; height: 9px; border-radius: 50%; flex: none; border: 1.5px solid currentColor; box-sizing: border-box; }
-.chip .shape.half { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
-.chip[data-tone="warning"] .shape { color: var(--warning); }
-.chip[data-tone="good"]     { color: var(--good-ink); border-color: color-mix(in srgb, var(--good) 40%, transparent); background: color-mix(in srgb, var(--good) 9%, var(--surface)); }
-.chip[data-tone="warning"]  { color: var(--ink); border-color: color-mix(in srgb, var(--warning) 55%, transparent); background: color-mix(in srgb, var(--warning) 16%, var(--surface)); }
-.chip[data-tone="serious"]  { color: var(--ink); border-color: color-mix(in srgb, var(--serious) 55%, transparent); background: color-mix(in srgb, var(--serious) 15%, var(--surface)); }
-.chip[data-tone="critical"] { color: var(--critical); border-color: color-mix(in srgb, var(--critical) 40%, transparent); background: color-mix(in srgb, var(--critical) 9%, var(--surface)); }
-.chip.dashed { border-style: dashed; }
-.abc {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 22px; height: 22px; border-radius: 4px; font-weight: 700; font-size: 12px;
-  border: 1px solid var(--line); color: var(--ink-2); background: var(--surface-2);
-}
-.abc[data-c="A"] { background: var(--navy); color: #fff; border-color: var(--navy); }
-.abc[data-c="B"] { background: color-mix(in srgb, var(--navy-2) 16%, var(--surface)); color: var(--ink); }
-.note { font-size: 12px; color: var(--muted); margin: 8px 0 0; line-height: 1.45; }
-
-/* a small table: Purchases, Insights */
-table.mini { width: 100%; border-collapse: collapse; font-size: 13px; }
-table.mini th { text-align: left; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: 0 6px 6px; }
-table.mini td { padding: 6px; border-top: 1px solid var(--grid); }
-table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-table.mini th.num { white-space: normal; }
-
+main { padding: 24px 24px 64px; }
+.screen-title { margin: 0 0 16px; font-size: 28px; line-height: 1.25; }
+@media (max-width: 720px) { main { padding: 16px 16px 48px; } .screen-title { font-size: 24px; } }
+.muted { color: var(--slate); }
+.note { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: var(--slate); }
 /* A locked page is blurred and cannot be used while the home page takes over (ui/hub.js). */
 #app.gated { filter: blur(9px) saturate(.9); pointer-events: none; user-select: none; }
 
-/* ------------------------------------------------------ language switch */
-.lang { display: inline-flex; border: 1px solid var(--header-line); border-radius: 8px; overflow: hidden; flex: none; }
-.lang button {
-  background: transparent; border: 0; color: var(--header-ink-2); cursor: pointer;
-  padding: 6px 10px; font-size: 12px; letter-spacing: .06em; font-weight: 600;
-}
-.lang button + button { border-left: 1px solid var(--header-line); }
-.lang button[aria-pressed="true"] { background: rgba(255,255,255,0.14); color: var(--header-ink); }
-.lang button:hover { color: var(--header-ink); }
+/* ---- what is pinned: the kit's block (bar, tabs, the "no connection" band). --top-h: its height as it is pinned */
+:root { --top-h: calc(var(--kit-pin-h, 113px) - 8px); }
+.net-band[hidden] { display: none; }
+.net-band { display: flex; align-items: center; min-height: 36px; padding: 6px 24px; border-bottom: 1px solid var(--sky); font-weight: 700; line-height: 1.2; }
+.kit-tabs .season-mark { margin-left: auto; align-self: center; display: inline-flex; align-items: flex-start; gap: 4px; pointer-events: none; user-select: none; }
+.kit-tabs .season-mark img { display: block; }
+.kit-tabs .season-mark img[data-k="mini"] { margin-top: 12px; }
 
-/* ---------------------------------------------------------------- progress */
-.progress { padding: 14px 22px 0; }
-.btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.banner {
-  padding: 9px 12px; border-radius: 6px; margin-bottom: 10px; font-size: 13.5px;
-  background: var(--surface); border: 1px solid var(--line); color: var(--ink);
-}
-.banner.critical { border-color: color-mix(in srgb, var(--critical) 45%, transparent); background: color-mix(in srgb, var(--critical) 8%, var(--surface)); }
-.banner a { color: var(--ink); font-weight: 600; }
-
+/* ---- buttons: the kit's .btn, .primary, .quiet, .danger; .sm closer at the sides, as high as the others; .subtle is .quiet under its older name */
+.btn { white-space: nowrap; }
+.btn.sm { padding: 0 12px; font-size: 13px; }
+.btn.subtle { background: transparent; border-color: transparent; font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
+.btn.subtle:hover { background: var(--card); }
+.btn.subtle:disabled { color: var(--slate); border-color: transparent; background: transparent; }
+.icon-btn { min-width: var(--tap); padding: 0 8px; text-decoration: none; }
 /* a button that reads as a link */
-.linkish { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.linkish:hover { color: var(--ink-2); }
+.linkish { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); padding: 0 4px; margin: 0; background: none; border: 0; font: inherit; color: var(--navy); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* one of a few, side by side (Insights, Purchases); a choice that stands on or off (.qchip) */
+.seg-ctl { display: inline-flex; max-width: 100%; border: 1px solid var(--navy); background: var(--white); }
+.seg-ctl button { min-height: var(--tap); min-width: var(--tap); padding: 0 16px; background: transparent; border: 0; font: 15px/1.2 var(--sans); color: var(--navy); cursor: pointer; }
+.seg-ctl button + button { border-left: 1px solid var(--navy); }
+.seg-ctl button:hover { background: var(--card); }
+.seg-ctl button:focus-visible { outline-offset: -4px; }
+.seg-ctl button[aria-pressed="true"] { background: var(--navy); color: var(--white); font-weight: 700; }
+.seg-ctl button[aria-pressed="true"]:focus-visible { outline-color: var(--sky); }
+.qchip { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); min-width: var(--tap); padding: 0 12px; background: var(--white); border: 1px solid var(--sky); color: var(--navy); font: 13px/1.2 var(--sans); cursor: pointer; }
+.qchip:hover { background: var(--card); }
+.qchip[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: var(--white); font-weight: 700; }
 
-/* ------------------------------------------------------------- view tabs */
-.views { display: flex; gap: 4px; padding: 0 22px; background: var(--surface); border-bottom: 1px solid var(--border); }
-.view-tab {
-  background: transparent; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px;
-  padding: 10px 12px 9px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); letter-spacing: .01em;
-}
-.view-tab:hover { color: var(--ink); background: var(--surface-2); }
-.view-tab[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink); }
-.view-tab:focus-visible { outline-offset: -3px; }
+/* ---- fields: the kit's; a select stands as wide as it needs outside a form */
+select { width: auto; max-width: 100%; text-overflow: ellipsis; }
 
-/* a choice of two, side by side: Insights, Purchases on a phone */
-.seg-ctl { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
-.seg-ctl button { border: 0; background: transparent; padding: 7px 12px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
-.seg-ctl button + button { border-left: 1px solid var(--line); }
-.seg-ctl button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
-.seg-ctl button:focus-visible { outline-offset: -3px; }
-.icon-btn { display: inline-flex; align-items: center; justify-content: center; }
+/* ---- a mark in a few words (chip, app.js); the class of a client */
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 2px 8px; background: var(--card); border: 1px solid var(--mist); color: var(--navy); font: 13px/1.3 var(--sans); white-space: nowrap; }
+.chip .glyph { font-size: 12px; line-height: 1; }
+.chip.dashed { border-style: dashed; border-color: var(--sky); }
+.chip.dnc, .chip[data-tone="critical"] { background: var(--white); border-color: var(--navy); font-weight: 700; }
+.abc { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; background: var(--white); border: 1px solid var(--sky); color: var(--navy); font: 700 12px/1 var(--sans); }
+.abc[data-c="A"] { background: var(--navy); border-color: var(--navy); color: var(--white); }
 
-/* the ☰ menu */
-.nav-scrim { position: fixed; inset: 0; background: rgba(11,11,11,.35); z-index: 74; opacity: 0; pointer-events: none; transition: opacity .16s; }
-.nav-scrim.open { opacity: 1; pointer-events: auto; }
-.nav-drawer {
-  position: fixed; top: 0; left: 0; bottom: 0; width: min(330px, 88vw); z-index: 75;
-  background: var(--surface); box-shadow: var(--shadow); border-right: 1px solid var(--border);
-  transform: translateX(-102%); transition: transform .2s ease; display: flex; flex-direction: column; visibility: hidden;
-}
-.nav-drawer.open { transform: none; visibility: visible; }
-.nav-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 18px; border-bottom: 1px solid var(--border); }
-.nav-head h2 { margin: 0; font-family: var(--serif); font-size: 19px; font-weight: 600; }
-.nav-close { font-size: 24px; line-height: 1; }
-.nav-body { flex: 1; overflow-y: auto; padding: 10px 14px 24px; }
-.nav-section { margin-bottom: 18px; }
-.nav-section > h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; margin: 6px 4px 8px; }
-.nav-list { display: flex; flex-direction: column; gap: 2px; }
-.nav-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px;
-  padding: 10px 11px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font-size: 15px;
-  text-align: left; text-decoration: none;
-}
-button.nav-row:hover, a.nav-row:hover { background: var(--surface-2); }
-.nav-row[aria-current="page"] { background: var(--surface-2); font-weight: 600; box-shadow: inset 3px 0 0 var(--ink); }
-.nav-row.static { cursor: default; }
-.nav-row .nav-val { color: var(--ink-2); font-size: 14px; }
-.nav-row .lang { border-color: var(--line); }
-.nav-foot { border-top: 1px solid var(--border); padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
-@media (max-width: 720px), (pointer: coarse) {
-  /* touch screens (phone and iPad): every target at least 44 px, inputs at 16 px so iOS does not zoom */
-  .btn, a.btn, .btn.sm { min-height: 44px; }
-  .btn.sm { padding: 9px 12px; font-size: 13.5px; }
-  .icon-btn { min-width: 44px; justify-content: center; }
-  input[type=text], input[type=search], input[type=password], input[type=date], input[type=tel], select, textarea { min-height: 44px; font-size: 16px; }
-  .view-tab, .seg-ctl button { min-height: 44px; }
-  .linkish { min-height: 44px; padding: 0 4px; }
-  .lang button { min-height: 44px; min-width: 44px; }
-  .banner a { display: inline-flex; align-items: center; min-height: 44px; }
-}
-@media (min-width: 721px) and (pointer: coarse) {
-  /* iPad: a one-row header; the counts sit in the page, not in the pinned header */
-  .scoreboard.in-main { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 12px 22px 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-  .progress { padding-top: 14px; }
+/* ---- a frame's head (frame, parts.js): the title at the left, a word or a button at the right */
+.phead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
+.phead .aside { color: var(--slate); font: 13px/1.45 var(--sans); }
+.phead > .btn, .phead > .linkish { margin: -10px 0; }
+
+/* ---- the strip of figures (figures and tile, parts.js) */
+.scoreboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+.stat { display: block; width: 100%; min-width: 0; padding: 12px 16px; background: var(--card); border: 1px solid var(--mist); color: var(--navy-deep); font: inherit; text-align: left; }
+button.stat { cursor: pointer; }
+button.stat:hover { border-color: var(--sky); }
+button.stat[aria-pressed="true"] { border-color: var(--navy); border-top-width: 3px; padding-top: 10px; }
+.stat .label { color: var(--slate); font: 700 12px/1.35 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.stat .val { margin-top: 4px; font: 400 28px/1.15 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; font-variant-numeric: lining-nums; }
+.stat .sub { margin-top: 4px; font-size: 13px; line-height: 1.45; color: var(--slate); }
+@media (max-width: 720px) {
+  .scoreboard { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .stat { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 12px; }
+  .stat .val { margin: 0; font-size: 22px; }
+  .stat .sub { grid-column: 1 / -1; margin: 0; }
 }
 
-/* ------------------------------------------------------------------- toast */
-.toast {
-  position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(20px);
-  background: var(--ink); color: var(--page); padding: 10px 18px; border-radius: 999px;
-  font-size: 13.5px; font-weight: 500; z-index: 120; opacity: 0;
-  transition: opacity .18s, transform .18s; pointer-events: none; box-shadow: var(--shadow); max-width: 90vw;
-}
-.toast.show { opacity: 1; transform: translateX(-50%); }
+/* ---- a block that is closed until asked for (folded, parts.js) */
+.fold > summary { display: flex; align-items: center; gap: 8px; width: max-content; max-width: 100%; min-height: var(--tap); color: var(--navy); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: "▾"; font-size: 12px; }
+.fold[open] > summary::after { content: "▴"; }
 
-/* the lines that stay until they are closed (app.js, toastStay) */
-#toast-stay { bottom: calc(24px + var(--kb, 0px)); padding: 0 0 0 16px; width: max-content; max-height: 50vh; overflow-y: auto; pointer-events: auto; }
+/* ---- nothing here, on its way, not loaded (stateBox, parts.js) */
+.empty, .loading, .err-box { padding: 40px 20px; text-align: center; color: var(--slate); }
+.err-box { color: var(--alert); }
+.empty p, .err-box p { margin: 0 0 12px; }
+
+/* ---- a line that says something about the page or the record */
+.banner { margin-bottom: 12px; padding: 12px 16px; background: var(--card); border: 1px solid var(--mist); border-left: 3px solid var(--navy); color: var(--navy-deep); }
+.banner a { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--navy); font-weight: 700; }
+
+/* ---- a small table: Purchases, Insights */
+table.mini { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.mini th { padding: 0 6px 6px; color: var(--slate); text-align: left; font: 700 12px/1.3 var(--sans); }
+table.mini td { padding: 6px; border-top: 1px solid var(--mist); }
+table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.mini th.num { white-space: normal; }
+
+/* ---- messages: the passing one (3 s) and the lines that stay until they are closed (toast and toastStay, app.js). The
+   passing one goes above the lines (toastPlace), and both above the foot of a client's page (--foot-h, renderDrawer). */
+.toast { bottom: calc(24px + var(--foot-h, 0px) + env(safe-area-inset-bottom, 0px)); width: max-content; opacity: 0; transition: opacity .18s; pointer-events: none; }
+.toast.show { opacity: 1; }
+#toast-stay { bottom: calc(24px + var(--foot-h, 0px) + var(--kb, 0px) + env(safe-area-inset-bottom, 0px)); max-height: 50vh; padding: 0 0 0 16px; overflow-y: auto; pointer-events: auto; }
 #toast-stay > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#toast-stay > div + div { border-top: 1px solid var(--mist); }
 #toast-stay p { margin: 10px 0; }
-#toast-stay button { flex: none; width: 44px; height: 44px; border: 0; background: none; color: inherit; font-size: 22px; cursor: pointer; }
-.loading { padding: 60px 20px; text-align: center; color: var(--muted); }
+#toast-stay button { flex: none; width: var(--tap); height: var(--tap); padding: 0; border: 0; background: none; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
 
-/* no connection */
-.net-banner { display: none; }
-body.offline { --net: 36px; padding-top: var(--net); }
-body.offline .net-banner {
-  display: flex; align-items: center; justify-content: center; position: fixed; top: 0; left: 0; right: 0; height: var(--net); z-index: 95;
-  padding: 0 12px; background: color-mix(in srgb, var(--warning) 22%, var(--surface)); color: var(--ink);
-  border-bottom: 2px solid var(--warning); font-size: 13px; font-weight: 600; text-align: center; line-height: 1.2;
-}
-body.offline .top { top: var(--net); }
-body.offline .nav-drawer { top: var(--net); }
-@media (max-width: 720px) {
-  /* counts are a grid of two, not a sideways swipe */
-  .scoreboard { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow: visible; }
-  .scoreboard .stat { min-width: 0; }
-  .scoreboard > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
-}
-@media (max-width: 1180px) {
-  .scoreboard { grid-template-columns: repeat(3, minmax(0,1fr)); }
-}
-@media (max-width: 720px) {
-  /* Tiles become one swipeable row so the list stays above the fold. */
-  .scoreboard { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
-  .scoreboard .stat { min-width: 160px; scroll-snap-align: start; }
-  .btn { padding: 9px 13px; }
-  .progress { padding: 12px 13px 0; }
-  .lang button { padding: 6px 8px; }
-  .views { padding: 0 13px; }
-  /* nothing under 12 px */
-  .stat .label, .stat .sub, .chip, table.mini th, .progress-title, .note, .progress-head, .nav-section > h3,
-  .chip .glyph, table.mini th { font-size: 12px; }
-  .stat .label { white-space: normal; line-height: 1.25; align-items: flex-start; }
-  .stat .label .tone { margin-top: 3px; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .toast { transition: none; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
-@media (pointer: coarse), (max-width: 720px) {
-  /* Shared usability foundation: touch controls and reduced motion. */
-  .btn, a.btn, .btn.sm, .icon-btn, .hbtn, .lang button, .chip {
-    min-height: 44px;
-  }
-  .icon-btn, .hbtn, .lang button { min-width: 44px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-/* ====================================================================== guideline v2 (24 Nov 2026)
-   The CRM on the shared design: the kit's header, the guideline's palette, square corners, no shadows, one look.
-   The rules below sit last on purpose, so they settle what the older rules above left open. */
-:root {
-  --navy: #082966; --navy-2: #082966; --navy-deep: #001A4A; --slate: #5B6478; --sky: #8FA8CC; --mist: #D3DCE9; --card: #EEF1F7; --white: #FFFFFF; --alert: #8C2F2F;
-  --tap: 44px; --radius: 0;
-  --page: #FFFFFF; --surface: #FFFFFF; --surface-2: #EEF1F7; --ink: #001A4A; --ink-2: #5B6478; --muted: #5B6478;
-  --grid: #D3DCE9; --line: #D3DCE9; --border: #D3DCE9; --shadow: none; --row-hover: #EEF1F7; --focus: #082966;
-  --header-bg: #001A4A; --header-ink: #FFFFFF; --header-ink-2: #8FA8CC; --header-line: #8FA8CC;
-  /* status by the blue scale and words; one muted red for errors only (G1) */
-  --good: #082966; --good-ink: #082966; --warning: #5B6478; --serious: #082966; --critical: #8C2F2F;
-}
-*, *::before, *::after { border-radius: 0 !important; box-shadow: none !important; }
-.stat .tone { border-radius: 0 !important; }
-body { background: #FFFFFF; }
-
-/* The top bar and the menu: the kit's own rules (ui/kit.css), put in by build.py */
-/*__KIT_BAR_CSS__*/
-/* the amounts switch, pressed: as the kit marks a pressed switch */
-.kit-hbtn.discreet[aria-pressed="true"] { background: var(--navy); border-color: var(--sky); }
-
-/* tabs as in every tool: text, navy underline for the one in use */
-.views { gap: 28px; padding: 0 24px; background: var(--white); border-bottom: 1px solid var(--mist); }
-.view-tab { min-height: 48px; padding: 0; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--slate); font: 15px/1.5 var(--sans); }
-.view-tab:hover { color: var(--navy); background: transparent; }
-.view-tab[aria-current="page"] { color: var(--navy); font-weight: 700; border-bottom-color: var(--navy); }
-.stat { border-color: var(--mist); }
-h1, h2, h3 { font-family: var(--serif); font-weight: 400; color: var(--navy); }
-
-/* the seasonal mark: at the far end of the tab row, never over a tab */
-.views .season-mark { margin-left: auto; align-self: center; display: inline-flex; align-items: flex-start; gap: 4px; pointer-events: none; user-select: none; }
-.views .season-mark img { display: block; pointer-events: none; }
-.views .season-mark img[data-k="mini"] { margin-top: 12px; }

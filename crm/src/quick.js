@@ -42,39 +42,49 @@ function renderQuick() {
       .map(([k, label]) => qchip(tr(label), S.f.quick === k, () => setFilter({ quick: S.f.quick === k ? "" : k }))),
     qchip(tr("Do-not-contact left out"), S.f.dnc_out, () => setFilter({ dnc_out: !S.f.dnc_out })),
   ]));
-  // v14: on a phone the recently opened clients are a row of their own — it is
-  // the fastest way back to a card with one thumb. On a desktop the search box
-  // is right there, so they live inside it instead of taking a whole band.
-  const rows = S.recentRows || [];
-  if (!S.f.q && rows.length && isPhone()) {
-    host.append(el("div", { class: "recent" }, [
-      el("span", { class: "recent-l", text: tr("Recently opened") }),
-      el("div", { class: "recent-list" }, rows.map((r) => el("button", { type: "button", class: "rchip" + (r.client_id === S.cardId ? " sel" : ""),
-        onclick: () => openCard(r.client_id) }, [
-        el("span", { class: "rn", text: blank(r.display_name) ? tr("Unnamed record") : r.display_name }),
-        el("span", { class: "ri", text: r.client_id })]))),
-    ]));
-  }
   renderRecentDrop();
 }
 
 /* ------------------------------------------------------------ opened lately */
-// The same list, under the search box, while it is focused and empty.
+// The same at every width: under the search box while it is in use and empty. It opens over the page (kitLayer), with the
+// focus left in the box; a press beside it closes it and does what was pressed.
+function recentOpen() {
+  if (S.searchOpen || S.recentShut || S.f.q || S.locked || !(S.recentRows || []).length) return;
+  S.searchOpen = true;
+  renderRecentDrop();
+}
+function recentClose(refocus) {
+  if (!S.searchOpen) return;
+  S.searchOpen = false; S.recentShut = true;        // the box takes the focus back without opening it again
+  const l = S.recentLayer;
+  S.recentLayer = null;
+  if (l) l.close(refocus !== false);
+  document.querySelectorAll(".recent-drop, .recent-scrim").forEach((n) => n.remove());
+  setTimeout(() => { S.recentShut = false; }, 0);
+}
 function renderRecentDrop() {
   const field = document.querySelector(".toolbar .field.search");
   if (!field) return;
-  const old = field.querySelector(".recent-drop");
-  if (old) old.remove();
+  field.querySelectorAll(".recent-drop, .recent-scrim").forEach((n) => n.remove());
   const rows = S.recentRows || [];
-  if (isPhone() || !S.searchOpen || S.f.q || !rows.length) return;
-  field.appendChild(el("div", { class: "recent-drop", role: "listbox", "aria-label": tr("Recently opened") }, [
+  if (S.f.q || !rows.length) recentClose(false);
+  if (!S.searchOpen) return;
+  const scrim = el("div", { class: "recent-scrim" });
+  field.append(scrim, el("div", { class: "recent-drop", role: "group", "aria-label": tr("Recently opened") }, [
     el("div", { class: "rd-l", text: tr("Recently opened") }),
-    ...rows.map((r) => el("button", { type: "button", class: "rd-row" + (r.client_id === S.cardId ? " sel" : ""), role: "option",
-      onmousedown: (ev) => { ev.preventDefault(); },
-      onclick: () => { S.searchOpen = false; renderRecentDrop(); openCard(r.client_id); } }, [
+    ...rows.map((r) => el("button", { type: "button", class: "rd-row" + (r.client_id === S.cardId ? " sel" : ""),
+      onclick: (e) => { e.preventDefault(); recentClose(false); openCard(r.client_id); } }, [
       el("span", { class: "rn", text: blank(r.display_name) ? tr("Unnamed record") : r.display_name }),
       el("span", { class: "ri", text: r.client_id })])),
   ]));
+  scrim.addEventListener("click", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    recentClose(false);
+    const n = document.elementFromPoint(e.clientX, e.clientY), at = n && n.closest("a, button, input, select, summary, [tabindex]");
+    if (!at) return;
+    at.focus({ preventScroll: true }); at.click();
+  });
+  if (!S.recentLayer) S.recentLayer = kitLayer(field, { focus: "input", remove: false, canClose: () => { recentClose(); return false; }, onClose: () => { if (S.recentLayer) { S.recentLayer = null; recentClose(false); } } });
 }
 // The recently opened clients are kept on this device as references only;
 // their names come from the server each time.

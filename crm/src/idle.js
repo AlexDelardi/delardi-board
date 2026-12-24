@@ -64,8 +64,11 @@ async function quietRefresh() {
 // screen reloads what it shows.
 Object.assign(S, { offline: false });
 function renderNet() {
+  const top = $(".kit-top");
+  if (!top) return;
   let n = $("#net");
-  if (!n) { n = el("div", { id: "net", class: "net-banner", role: "status", "aria-live": "polite" }); document.body.prepend(n); }
+  if (!n) { n = el("div", { id: "net", class: "band net-band", role: "status", "aria-live": "polite" }); top.append(n); }
+  n.hidden = !S.offline;
   n.textContent = S.offline ? tr("No connection — what you see may be out of date.") : "";
   document.body.classList.toggle("offline", S.offline);
 }

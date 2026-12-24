@@ -1,5 +1,4 @@
-/* On paper: what is left out. */
+/* On paper: what is left out. The bar, the tabs, the buttons and the messages are the kit's to leave out. */
 @media print {
-  .top, .toolbar, .pager { display: none !important; }
-  .season-mark { display: none; }
+  .toolbar, .quick, .pager, .season-mark, .drawer-foot { display: none !important; }
 }

@@ -41,7 +41,7 @@ Object.assign(RU, {
   "No purchases": "Покупок нет",
 });
 
-const MQ_WIDE = window.matchMedia("(min-width: 1100px)");
+const MQ_WIDE = window.matchMedia("(min-width: 1024px)");
 // Crossing 1100 px draws the page again in its other composition; what had the cursor keeps it (renderDrawer).
 MQ_WIDE.addEventListener("change", () => { if (S.cardId) renderDrawer(); });
 
@@ -72,8 +72,6 @@ function headActions(data) {
   const kids = [p && mayReachOut(data.client) ? phoneActions(p) : null, notes.length ? el("div", { class: "note-acts" }, notes) : null].filter(Boolean);
   return kids.length ? el("div", { class: "head-acts" }, kids) : null;
 }
-// A date in the display face: "21 Nov 2026"; the Russian form without its "г." and the month's full stop.
-const figDate = (iso) => fmtDate(iso).replace(/\s*г\.$/, "").replace(".", "");
 function figure(label, value, sub, title) {
   return el("div", { class: "fig" }, [
     el("dt", { text: label }),
@@ -86,8 +84,7 @@ function birthdayFigure(c) {
   const conf = c.dob_confirmed;
   const val = conf || c.dob_colibri || c.dob_marketing;
   if (!val) return figure(tr("Birthday"), "—", tr("not on file"));
-  const d = new Date(String(val).slice(0, 10) + "T00:00:00Z");
-  const day = d.toLocaleDateString(LOC(), { day: "numeric", month: "long", timeZone: "UTC" });
+  const day = dayText(Number(String(val).slice(8, 10)), Number(String(val).slice(5, 7)));
   const n = nextBirthday(val);
   const when = n === 0 ? tr("today") : n === 1 ? tr("tomorrow") : n !== null && n <= 60 ? tr("in {n} days", { n }) : "";
   const sub = [when ? el("b", { class: "soon", text: when }) : null, when && !conf ? " · " : null, conf ? null : tr("not confirmed")].filter(Boolean);
@@ -101,18 +98,18 @@ function headFigures(data) {
   const c = data.client, lines = data.transactions || [], figs = [];
   if (c.record_type !== "prospect" && lines.length) {
     const year = c.first_purchase_at ? String(c.first_purchase_at).slice(0, 4) : "";
-    figs.push(figure(tr("Lifetime spend"), el("span", { class: "fig-n" }, [fmtUZS(c.lifetime_spend_uzs), S.discreet ? null : el("small", { text: " UZS" })]),
-      year ? tr("since {y}", { y: year }) : null, fullUZS(c.lifetime_spend_uzs)));
+    figs.push(figure(tr("Lifetime spend"), fmtSum(c.lifetime_spend_uzs),
+      year ? tr("since {y}", { y: year }) : null));
     figs.push(figure(tr("Visits"), String(Number(c.purchase_occasions || 0)), c.rfm_segment ? trv(c.rfm_segment) : null));
     const lastDate = lines[0].sold_at;
     const same = lines.filter((l) => l.sold_at === lastDate && Number(l.qty) >= 0);
     const top = same.slice().sort((a, b) => Number(b.net_uzs || 0) - Number(a.net_uzs || 0))[0] || lines[0];
-    figs.push(figure(tr("Last visit"), figDate(lastDate), [brandLabel(top.brand || "Unassigned"), catLabel(top.category || "Unassigned")].join(" · ") +
+    figs.push(figure(tr("Last visit"), fmtDate(lastDate), [brandLabel(top.brand || "Unassigned"), catLabel(top.category || "Unassigned")].join(" · ") +
       (same.length > 1 ? " · " + tr("+{n} more", { n: same.length - 1 }) : "")));
   } else {
-    figs.push(figure(tr("On file since"), c.created_at ? figDate(c.created_at) : "—", c.record_type === "prospect" ? tr("Prospect") : tr("No purchases")));
+    figs.push(figure(tr("On file since"), c.created_at ? fmtDate(c.created_at) : "—", c.record_type === "prospect" ? tr("Prospect") : tr("No purchases")));
     const lc = lastContactText(data);
-    figs.push(figure(tr("Last contact"), lc ? figDate(cardContacts(data)[0].contacted_on) : "—", lc ? lc.how : tr("none logged yet")));
+    figs.push(figure(tr("Last contact"), lc ? fmtDate(cardContacts(data)[0].contacted_on) : "—", lc ? lc.how : tr("none logged yet")));
   }
   figs.push(birthdayFigure(c));
   return el("dl", { class: "head-figs n" + figs.length }, figs);
@@ -254,7 +251,7 @@ function ovPurchases(data) {
     el("li", {}, [
       el("span", { class: "bn", text: brandLabel(b) }),
       el("span", { class: "bar", "aria-hidden": "true" }, [el("i", { style: "width:" + Math.max(4, Math.round(size([b, v]) / max * 100)) + "%" })]),
-      el("span", { class: "amt", title: fullUZS(v.net), text: fmtUZS(v.net) }),
+      el("span", { class: "amt", text: fmtSum(v.net) }),
       el("span", { class: "n", text: "×" + v.lines }),
     ])).concat(brands.length > OV_BRANDS ? [el("li", { class: "more muted", text: tr("{n} more brands", { n: brands.length - OV_BRANDS }) })] : [])) : null;
   const latest = el("ul", { class: "ov-lines", "aria-label": tr("Latest purchases") }, lines.slice(0, OV_LINES).map((l) => {
@@ -265,10 +262,10 @@ function ovPurchases(data) {
       el("div", { class: "what" }, [
         el("span", { class: "item", text: catName || (blank(l.item) ? tr("No description in Colibri") : l.item) }),
         el("span", { class: "fsub", text: [brandLabel(l.brand || "Unassigned"), catLabel(l.category || "Unassigned"), fmtDate(l.sold_at)].join(" · ") })]),
-      el("span", { class: "amt" + (ret ? " ret" : ""), title: fullUZS(l.net_uzs), text: fmtUZS(l.net_uzs) }),
+      el("span", { class: "amt" + (ret ? " ret" : ""), text: fmtSum(l.net_uzs) }),
     ]);
   }));
-  return ovBlock("ov-purchases", tr("Purchases"), pl(lines.length, "line") + " · " + fmtUZS(r.net) + (S.discreet ? "" : " UZS"), [
+  return ovBlock("ov-purchases", tr("Purchases"), pl(lines.length, "line") + " · " + fmtSum(r.net), [
     bars, latest,
     el("button", { type: "button", class: "linkish ov-link", "data-act": "all-purchases", onclick: () => setCardTab("purchases") },
       [tr("All {n} purchases", { n: lines.length }), el("span", { "aria-hidden": "true", text: "→" })]),

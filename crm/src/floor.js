@@ -5,17 +5,16 @@
    access: see personal.js.)
    ========================================================================= */
 Object.assign(RU, {
+  "With a client": "С клиентом",
   "Hide amounts": "Скрыть суммы",
-  "Show amounts": "Показать суммы",
   "Amounts hidden on this device.": "Суммы скрыты на этом устройстве.",
   "Amounts shown.": "Суммы показаны.",
 });
 
 /* --------------------------------------------------------- device settings */
 const MQ_PHONE = window.matchMedia("(max-width: 720px)");
-const MQ_TOUCH = window.matchMedia("(pointer: coarse)");
-const isPhone = () => MQ_PHONE.matches;
-const isTouch = () => MQ_TOUCH.matches;
+const isPhone = () => MQ_PHONE.matches;            // the layout goes by the width alone: a phone to 720, a tablet to 1023, a desk from 1024
+const isTouch = () => window.matchMedia("(pointer: coarse)").matches;      // for the idle lock only (idle.js), never for the layout
 // Per-device conveniences only; the page works the same if storage is blocked.
 function pref(key, val) {
   try {
@@ -26,11 +25,9 @@ function pref(key, val) {
 }
 const REF_RE = /^(DLD|PRS)-\d{3,4}$/;
 Object.assign(S, {
-  navOpen: false,
   ov: [],                 // overlays that own a step in the browser history, oldest first
   afterPop: null,         // run once the history has caught up with a close
   discreet: pref("crm_discreet") === "1",
-  countsOpen: pref("crm_counts") === "1",
   cardTab: null, purBrand: "", purView: "brand",
   recent: (() => {
     try { const r = JSON.parse(pref("crm_recent") || "[]"); return Array.isArray(r) ? r.filter((x) => REF_RE.test(x)).slice(0, 8) : []; }
@@ -40,7 +37,7 @@ Object.assign(S, {
 });
 
 /* ------------------------------------------------------------------ history */
-// Each overlay (card, edit form, menu) pushes one history step. Closing it
+// Each overlay (card, edit form, a box) pushes one history step. Closing it
 // from the page steps back; the back button steps back and the page follows.
 const baseUrl = () => location.pathname + location.search;
 // The way back to another tool's page (ui/back.js) lives in the history entry the page was opened on. The client's page
@@ -84,7 +81,6 @@ function syncFromHistory() {
   if (closing.includes("add") && S.add) closeAddClient(true);
   if (closing.includes("export") && S.exp) closeExport(true);
   if (closing.includes("edit") && S.edit) { S.edit = null; S.formError = null; if (S.cardId) renderDrawer(); }
-  if (closing.includes("menu") && S.navOpen) closeNav(true);
   // A close the page asked for may have more to do once history has moved
   // (switch view, rename the card's address after a merge) — before the
   // address is read below.
@@ -131,7 +127,6 @@ function toggleDiscreet() {
   pref("crm_discreet", S.discreet ? "1" : null);
   renderAll();
   if (S.cardId) renderDrawer();
-  if (S.navOpen) renderNav();
   toast(tr(S.discreet ? "Amounts hidden on this device." : "Amounts shown."));
 }
 function eyeIcon(off) {
@@ -148,13 +143,11 @@ function eyeIcon(off) {
   if (off) { const l = document.createElementNS(ns, "path"); l.setAttribute("d", "M4 4l16 16"); svg.append(l); }
   return svg;
 }
-// The amounts switch. In the kit's bar (from 600 px) and in its menu (on a phone) as the tool's own switch, "kit-hbtn":
-// kitHeader asks for it twice, so each call builds a new button, with no id. In the card, a quiet icon button.
-function discreetBtn(cls) {
-  return el("button", { class: cls + " discreet", type: "button",
-    "aria-pressed": S.discreet ? "true" : "false", "aria-label": tr(S.discreet ? "Show amounts" : "Hide amounts"),
-    title: tr(S.discreet ? "Show amounts" : "Hide amounts"), onclick: toggleDiscreet }, [eyeIcon(S.discreet)]);
+// The amounts switch in the kit's menu (menuSwitches), pressed while they are hidden. kitHeader asks for it afresh each time.
+function discreetBtn() {
+  return el("button", { class: "kit-hbtn discreet", type: "button", "aria-pressed": S.discreet ? "true" : "false", onclick: toggleDiscreet },
+    [eyeIcon(S.discreet), el("span", { text: tr("Hide amounts") })]);
 }
 
 /* ----------------------------------------- a phone turned, a window resized */
-MQ_PHONE.addEventListener("change", () => { if (S.navOpen) closeNav(); renderAll(); if (S.cardId) renderDrawer(); });
+MQ_PHONE.addEventListener("change", () => { renderAll(); if (S.cardId) renderDrawer(); });

@@ -58,7 +58,7 @@ function sectionPurchasesFloor(data) {
     el("thead", {}, [el("tr", {}, [el("th", { text: head }), el("th", { class: "num", text: tr("Lines") }), el("th", { class: "num", text: tr("Net") })])]),
     el("tbody", {}, rows.map(([k, v]) => el("tr", {}, [
       el("td", { text: name(k) }), el("td", { class: "num", text: String(v.lines) }),
-      el("td", { class: "num", title: fullUZS(v.net), text: fmtUZS(v.net) })]))),
+      el("td", { class: "num", text: fmtSum(v.net) })]))),
   ]);
   const view = S.purView === "category" ? "category" : "brand";
   const switcher = el("div", { class: "seg-ctl rollup-switch", role: "group", "aria-label": tr("Purchases") }, [
@@ -68,7 +68,7 @@ function sectionPurchasesFloor(data) {
   const pchip = (key, label) => el("button", { type: "button", class: "qchip", "aria-pressed": S.purBrand === key ? "true" : "false",
     onclick: () => { S.purBrand = key; renderDrawer(); }, text: label });
   return el("section", { class: "drawer-section" }, [
-    el("h3", {}, [tr("Purchases"), el("span", { class: "aside", text: pl(lines.length, "line") + " · " + fmtUZS(r.net) + (S.discreet ? "" : " UZS") })]),
+    el("h3", {}, [tr("Purchases"), el("span", { class: "aside", text: pl(lines.length, "line") + " · " + fmtSum(r.net) })]),
     switcher,
     el("div", { class: "rollups show-" + view }, [
       el("div", { class: "rb" }, [table(brands, tr("Brand"), brandLabel)]),
@@ -89,8 +89,8 @@ function sectionPurchasesFloor(data) {
         el("div", { class: "l1" }, [fmtDate(l.sold_at), " · ", el("b", { text: brandLabel(l.brand || "Unassigned"),
             title: !blank(l.brand_stored) && l.brand_stored !== l.brand ? "Colibri: " + brandLabel(l.brand_stored) : null }), " · ", catLabel(l.category || "Unassigned"),
           l.advisor ? " · " + who(l.advisor) : ""]),
-        el("div", { class: "amt" + (ret ? " ret" : ""), title: fullUZS(l.net_uzs) }, [
-          fmtUZS(l.net_uzs),
+        el("div", { class: "amt" + (ret ? " ret" : "") }, [
+          fmtSum(l.net_uzs),
           el("span", { class: "d", text: ret ? tr("Return") : disc > 0 ? "−" + Math.round(disc * 1000) / 10 + "%" : tr("Full price") }),
         ]),
         el("div", { class: "item" + (catName ? " cat" : ""), title: catName && !blank(l.item) ? "Colibri: " + l.item : null, text: itemText }),

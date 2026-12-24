@@ -1,135 +1,100 @@
 /* ===========================================================================
-   Forms: the fields and choices of a form on the client's page (.editor), the panel from the bottom of a phone (.sheet),
-   the boxes of Add a client and Download .xlsx (.addbox).
+   Forms. One look for every form of the CRM (.editor): labels, fields and choices of 44 px, what is wrong under its own
+   field, the buttons last. In the page from 721 px; to 720 px in a panel from the bottom of the window (.sheet, sheet.js).
+   The boxes over the page: Add a client (.addbox, shared with the till), Download .xlsx (.expbox).
    ========================================================================= */
-.editor {
-  margin-top: 10px; padding: 12px 13px; border: 1px solid var(--line); border-radius: 6px;
-  background: var(--surface); display: flex; flex-direction: column; gap: 8px; font-size: 13.5px;
-}
-.editor fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.editor legend, .editor .lbl, .editor h4 {
-  font-size: 11.5px; font-weight: 600; color: var(--ink-2); padding: 0; margin: 0 0 2px;
-}
-.editor h4 { font-size: 13px; color: var(--ink); }
-.editor .opt { display: flex; align-items: flex-start; gap: 8px; line-height: 1.4; cursor: pointer; overflow-wrap: anywhere; }
-.editor .opt input[type=radio], .editor .opt input[type=checkbox] { margin: 2px 0 0; flex: none; width: 16px; height: 16px; accent-color: var(--navy-2); }
-.editor .opt.other { flex-wrap: wrap; align-items: center; }
-.editor .opt.other > .opt { flex: none; }
-.editor .opt.other input[type=text], .editor .opt.other input[type=date], .editor .opt.other select { flex: 1 1 180px; }
-.editor input[type=text], .editor textarea, .editor select, .editor input[type=date], .editor input[type=tel] { width: 100%; }
-.editor .opt.other input, .editor .opt.other select { width: auto; }
-.editor textarea { resize: vertical; min-height: 64px; }
-.editor .hint { font-size: 12px; color: var(--ink-2); margin: 0; line-height: 1.45; }
-.form-err { margin: 0; color: var(--critical); font-size: 13px; font-weight: 500; }
+.editor { display: flex; flex-direction: column; gap: 12px; margin: 12px 0 0; padding: 16px; background: var(--card); border: 1px solid var(--sky); border-top: 3px solid var(--navy); font-size: 15px; }
+.drawer-body form.editor { max-width: 720px; }
+.editor fieldset { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.editor legend, .editor .lbl { display: block; margin: 0 0 4px; padding: 0; color: var(--slate); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.editor > .lbl { margin-bottom: -8px; }
+.editor h4 { margin: 0; font: 400 19px/1.3 var(--serif); color: var(--navy-deep); }
+.editor .hint { margin: 0; font-size: 13px; line-height: 1.45; color: var(--slate); }
+.editor .muted { color: var(--slate); }
+/* 16 px: an iPhone and an iPad zoom the page into a smaller field */
+.editor :is(input:not([type=radio], [type=checkbox]), select, textarea) { width: 100%; font-size: 16px; }
+.editor textarea { min-height: 88px; }
+/* a choice: the whole row is the target; the chosen one has a navy edge */
+.editor .opt { display: flex; align-items: center; gap: 12px; min-height: var(--tap); padding: 8px 12px; background: var(--white); border: 1px solid var(--sky); line-height: 1.35; overflow-wrap: anywhere; cursor: pointer; }
+.editor .opt:hover { border-color: var(--navy); }
+.editor .opt:has(> input:checked) { border-color: var(--navy); outline: 1px solid var(--navy); outline-offset: -2px; }
+.editor .opt :is(input[type=radio], input[type=checkbox]) { flex: none; width: 20px; height: 20px; min-height: 20px; margin: 0; }
+.editor .opt > span { min-width: 0; }
+.editor .opt.other { flex-wrap: wrap; gap: 8px; min-height: 0; padding: 0; background: none; border: 0; cursor: default; }
+.editor .opt.other > .opt { flex: 0 1 auto; }
+.editor .opt.other > :is(input, select) { flex: 1 1 200px; width: auto; }
+.editor fieldset.opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.editor fieldset.opt-grid > .form-err { grid-column: 1 / -1; }
+.editor .when-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.editor .when-row input { flex: 1 1 130px; width: 130px; max-width: 200px; }
+.ring-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.qchip.ring { min-width: 52px; font-variant-numeric: tabular-nums; }
+.editor .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: 12px; }
+.editor .two > div { min-width: 0; }
+.editor .use-q { align-self: flex-start; white-space: normal; text-align: left; line-height: 1.35; }
+/* what is wrong: under its field (placeError, app.js), whose edge the kit makes the alert colour; what is newer on record */
+.form-err { margin: 0; color: var(--alert); font-size: 13px; font-weight: 700; line-height: 1.45; }
+.form-err:focus { outline: none; }
+.editor fieldset[aria-invalid="true"] { outline: 1px solid var(--alert); outline-offset: 4px; }
+.form-under { padding: 8px 12px; background: var(--white); border: 1px solid var(--mist); border-left: 3px solid var(--navy); }
 .form-under p { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
-.form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
-.editor-row > td { padding-top: 0 !important; border-top: 0 !important; }
-@media (max-width: 720px), (pointer: coarse) {
-  .editor .opt { min-height: 44px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
-  .editor .opt.other { padding: 6px 10px; }
-  .editor .opt.other > .opt { border: 0; padding: 0; min-height: 44px; }
-  .editor .opt input[type=radio], .editor .opt input[type=checkbox] { width: 20px; height: 20px; margin: 0; }
-}
+.form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+/* the lines that stay lie over no field: what takes the cursor is scrolled clear of them (--stay, toastPlace) */
+#drawer form.editor :is(input, select, textarea, button) { scroll-margin-bottom: calc(var(--stay, 0px) + 12px); }
 
-/* ---------------------------------------------- step 4: panels */
-/* above the client page's bar (#app, 40) and tabs (30), below the nav (74), the add form (90) and the kit's dialogs (115) */
-.sheet-scrim { position: fixed; inset: 0; background: rgba(0,8,24,.45); z-index: 72; }
+/* ---- the panel from the bottom, to 720 px: over the page, 40% navy between; Save and Cancel stay in sight */
+.sheet-wrap { position: fixed; inset: 0; z-index: 100; }
+.sheet-scrim { position: absolute; inset: 0; background: rgba(0, 26, 74, .4); }
 .sheet {
   --foot: max(var(--kb, 0px), var(--stay, 0px));     /* above a phone's keyboard and the lines that stay (toastPlace) */
-  position: fixed; left: 0; right: 0; bottom: var(--foot); z-index: 73;
-  max-height: calc(100% - 56px - var(--foot)); display: flex; flex-direction: column;
-  background: var(--surface); border-radius: 0; box-shadow: none; border-top: 1px solid var(--mist);
-  padding-bottom: env(safe-area-inset-bottom); animation: sheet-in .18s ease-out;
+  position: absolute; left: 0; right: 0; bottom: var(--foot); display: flex; flex-direction: column; max-height: calc(100% - 56px - var(--foot));
+  background: var(--white); border-top: 3px solid var(--navy); padding-bottom: env(safe-area-inset-bottom, 0px); animation: sheet-in .18s ease-out;
 }
-.sheet.full { top: 0; max-height: none; border-radius: 0; box-shadow: none; animation: none; }
+.sheet:focus { outline: none; }
+.sheet.still { animation: none; }                       /* drawn again while it is open */
+.sheet.full { top: 0; max-height: none; animation: none; }
 @keyframes sheet-in { from { transform: translateY(24px); opacity: .6; } to { transform: none; opacity: 1; } }
-.sheet-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--grid);
-  padding-top: max(8px, env(safe-area-inset-top)); }
-.sheet:not(.full) .sheet-head { padding-top: 8px; }
-.sheet-head h3 { flex: 1; min-width: 0; margin: 0; font-family: var(--serif); font-size: 18px; font-weight: 600; color: var(--ink); line-height: 1.3; }
-.sheet-head .close { font-size: 22px; min-width: 44px; justify-content: center; }
-.sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 0; flex: 1 1 auto; }
-.sheet-ctx { margin: 0 0 12px; font-size: 14px; color: var(--ink-2); }
-.sheet-ctx b { color: var(--ink); }
+.sheet-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--mist); }
+.sheet.full .sheet-head { padding-top: max(8px, env(safe-area-inset-top, 0px)); }
+.sheet-head h3 { flex: 1; min-width: 0; margin: 0; font: 400 21px/1.3 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
+.sheet-head .close { flex: none; width: var(--tap); padding: 0; font-size: 24px; line-height: 1; text-decoration: none; }
+.sheet-body { flex: 1 1 auto; padding: 12px 16px 0; overflow-y: auto; overscroll-behavior: contain; }
+.sheet-ctx { margin: 0 0 12px; color: var(--slate); overflow-wrap: anywhere; }
+.sheet-ctx b { color: var(--navy-deep); }
 .sheet .dup { gap: 12px; }
-.drawer .sheet form.editor { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; gap: 12px; font-size: 15px; }
-.drawer .sheet .editor legend, .drawer .sheet .editor .lbl { font-size: 13px; }
-.drawer .sheet .editor .form-actions {
-  position: sticky; bottom: 0; z-index: 1; margin: 4px -16px 0; padding: 10px 16px 12px;
-  background: var(--surface); border-top: 1px solid var(--grid); }
-.drawer .sheet .form-actions .btn { flex: 1; justify-content: center; }
-
+#drawer .sheet form.editor { max-width: none; margin: 0; padding: 0; background: none; border: 0; }
+#drawer .sheet .form-actions { position: sticky; bottom: 0; z-index: 1; margin: 4px -16px 0; padding: 12px 16px; background: var(--white); border-top: 1px solid var(--mist); }
+#drawer .sheet .form-actions .btn { flex: 1; }
 /* a full-screen step keeps its buttons at the bottom, under the thumb */
 .sheet.full .sheet-body { display: flex; flex-direction: column; }
-.sheet.full .sheet-body > .dup, .sheet.full .sheet-body > form.editor { flex: 1 0 auto; }
-.sheet.full .sheet-body > .dup > form.editor { flex: 1 0 auto; }
+.sheet.full .sheet-body > .dup, .sheet.full .sheet-body > form.editor, .sheet.full .sheet-body > .dup > form.editor { flex: 1 0 auto; }
 .sheet.full form.editor > .form-actions { margin-top: auto; }
-@media (prefers-reduced-motion: reduce) {
-  .sheet { animation: none; }
-}
-body.offline .sheet.full { top: var(--net); }
-@media (max-width: 720px) {
-  /* a form stands above the lines that stay: never over the field being typed in */
-  body:has(#drawer .sheet) #toast-stay { bottom: calc(var(--kb, 0px) + env(safe-area-inset-bottom)); max-height: 84px; }
-  .editor { padding: 11px; }
-  /* a form's Save stays in view while its options scroll */
-  .drawer .editor .form-actions { position: sticky; bottom: -28px; background: var(--surface); padding: 10px 0 12px; margin: 0 -11px -11px; padding-left: 11px; padding-right: 11px;
-    border-top: 1px solid var(--grid); z-index: 1; }
-  .editor legend, .editor .lbl { font-size: 12px; }
-}
+/* the lines that stay stand under the panel, at the window's edge */
+.sheet-on #toast-stay { bottom: calc(var(--kb, 0px) + env(safe-area-inset-bottom, 0px)); max-height: 84px; }
 
-/* choices in a grid, a date with its shortcuts, ring sizes, two fields side by side */
-.editor fieldset.opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
-.editor fieldset.opt-grid > legend { margin-bottom: 4px; }
-.editor .when-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.editor .when-row input { width: 130px; flex: none; }
-.ring-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.qchip.ring { min-width: 50px; justify-content: center; font-variant-numeric: tabular-nums; }
-.editor .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
-.editor .two > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.editor .use-q { align-self: flex-start; white-space: normal; text-align: left; line-height: 1.35; }
-@media (max-width: 720px), (pointer: coarse) {
-  .editor fieldset.opt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
+/* ---- the boxes over the page */
+.addwrap { position: fixed; inset: 0; z-index: 105; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.add-scrim { position: fixed; inset: 0; background: rgba(0, 26, 74, .4); }
+.addbox { position: relative; width: min(560px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; background: var(--white); border: 1px solid var(--mist); border-top: 3px solid var(--navy); }
+.addbox .sheet-head { position: sticky; top: 0; z-index: 1; padding-left: 24px; background: var(--white); }
+.addbox .editor { margin: 0; padding: 16px 24px 24px; background: none; border: 0; }
+.add-dup { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; background: var(--card); border: 1px solid var(--mist); color: var(--navy); font-size: 13px; }
+.expbox { width: min(480px, 100%); }
+.expbox .exp-scope { margin: 0; }
+.expbox .exp-count { margin: 0; color: var(--slate); }
+.expbox .exp-phones { display: flex; align-items: center; gap: 12px; min-height: var(--tap); }
+/* a small box under its button (a column's checklist: renderFacet, listx.js); on a phone at the bottom of the window */
+.box-wrap { position: fixed; inset: 0; z-index: 100; }
+.box-scrim { position: absolute; inset: 0; }
+.facet-pop { position: absolute; display: flex; flex-direction: column; gap: 4px; width: 320px; max-width: calc(100% - 16px); max-height: 480px; padding: 12px; overflow-y: auto; background: var(--white); border: 1px solid var(--sky); border-top: 3px solid var(--navy); }
+.facet-pop:focus { outline: none; }
+.facet-pop > .fp-q { flex: none; }
 @media (max-width: 720px) {
-  .editor .when-row input { flex: 1 1 130px; }
-}
-
-/* the boxes over the page: adding a client (addclient.js), the download (export.js) */
-.addwrap { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 24px; }
-.add-scrim { position: fixed; inset: 0; background: rgba(0,8,24,.45); }
-.addbox { position: relative; width: min(560px, 100%); max-height: calc(100vh - 48px); overflow-y: auto;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.28); }
-.addbox .sheet-head { position: sticky; top: 0; background: var(--surface); z-index: 1; }
-.addbox .editor { border: 0; background: transparent; }
-.addbox [aria-invalid="true"], .drawer .editor [aria-invalid="true"] { border-color: var(--critical); }
-.drawer .editor fieldset[aria-invalid="true"] { outline: 1px solid var(--critical); outline-offset: 4px; border-radius: 2px; }
-.editor fieldset.opt-grid > .form-err { grid-column: 1 / -1; }
-.add-dup { font-size: 13px; background: color-mix(in srgb, var(--warning) 10%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: 8px; padding: 8px 10px;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-.add-dup .linkish { font-size: 13px; }
-@media (max-width: 720px) {
-  .addwrap { padding: 0; align-items: flex-end; bottom: var(--stay, 0px); }
-  .addbox { width: 100%; max-height: 100vh; height: 100%; border-radius: 0; border: 0; }
-}
-.expbox { width: min(460px, 100%); }
-.expbox .exp-scope { margin: 0 0 2px; }
-.expbox .exp-count { margin: 0 0 10px; color: var(--muted); }
-.expbox .exp-phones { display: flex; align-items: center; gap: 10px; min-height: 44px; }
-.expbox .hint { margin: 2px 0 0; }
-@media (max-width: 720px) {
-  .expbox { width: 100%; max-height: 100vh; height: 100%; border-radius: 0; border: 0; }
-}
-@media (pointer: coarse), (max-width: 720px) {
-  .sheet .check {
-    min-height: 44px;
-  }
-}
-@media (min-width: 1100px) {
-  .drawer-body form.editor { max-width: 720px; }
-}
-.ov-block form.editor { margin: 12px 0 0; }
-@media (min-width: 1100px) {
-  .drawer-body form.editor { max-width: 720px; }
+  .box-scrim { background: rgba(0, 26, 74, .4); }
+  .facet-pop { left: 0; right: 0; bottom: var(--kb, 0px); width: auto; max-width: none; max-height: 80%; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-width: 3px 0 0; }
+  .addwrap { align-items: flex-end; padding: 0; bottom: var(--stay, 0px); }
+  .addbox { width: 100%; height: 100%; max-height: 100vh; border-width: 3px 0 0; }
+  .expbox { height: auto; }
+  .addbox .sheet-head { padding-left: 16px; }
+  .addbox .editor { padding: 12px 16px 16px; }
 }

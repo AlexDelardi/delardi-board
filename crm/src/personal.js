@@ -345,12 +345,7 @@ const pickLabels = (list, vals) => (vals || []).map((v) => tr((list.find((x) => 
 const numText = (n) => Number(n).toLocaleString(LOC(), { maximumFractionDigits: 1 });
 const personalOf = (data) => (data && data.personal) || {};
 const datesOf = (data) => (data && data.important_dates) || [];
-function dateText(d) {
-  const x = new Date(Date.UTC(d.year || 2000, d.month - 1, d.day));
-  const opts = { day: "numeric", month: "long", timeZone: "UTC" };
-  if (d.year) opts.year = "numeric";
-  return x.toLocaleDateString(LOC(), opts);
-}
+const dateText = (d) => dayText(d.day, d.month, d.year);
 function dateWhat(d) {
   const k = tr((DATE_KINDS.find((x) => x[0] === d.kind) || ["", d.kind])[1]);
   return d.kind === "other" ? (d.label || k) : k + (blank(d.label) ? "" : " (" + d.label + ")");

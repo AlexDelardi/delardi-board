@@ -117,29 +117,6 @@ function el(tag, props = {}, kids = []) {
 }
 const blank = (v) => v === null || v === undefined || String(v).trim() === "";
 const sentence = (t) => t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
-function fmtUZS(n) {
-  if (n === null || n === undefined || n === "") return "—";
-  if (S.discreet) return "•••";
-  const x = Number(n), a = Math.abs(x);
-  const num = (v, d) => v.toLocaleString(LOC(), { minimumFractionDigits: d, maximumFractionDigits: d });
-  if (a >= 1e9) return num(x / 1e9, 2) + (LANG === "ru" ? " млрд" : "bn");
-  if (a >= 1e6) return num(x / 1e6, 1) + (LANG === "ru" ? " млн" : "m");
-  return x.toLocaleString(LOC());
-}
-const fullUZS = (n) => (n === null || n === undefined || S.discreet) ? "" : Number(n).toLocaleString(LOC()) + " UZS";
-function fmtDate(iso) {
-  if (!iso) return "—";
-  const d = new Date(String(iso).length === 10 ? iso + "T00:00:00Z" : iso);
-  if (isNaN(d)) return String(iso);
-  return d.toLocaleDateString(LOC(), { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-}
-function fmtDateTime(iso) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (isNaN(d)) return String(iso);
-  return d.toLocaleDateString(LOC(), { day: "numeric", month: "short", year: "numeric" }) + ", " +
-    d.toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit" });
-}
 const fmtGender = (g) => g === "M" ? tr("Male") : g === "F" ? tr("Female") : (blank(g) ? "—" : g);
 const trv = (v) => blank(v) ? "—" : tr(String(v));   // data values that may have a translation
 // Owners, sales reps and whoever made a change: labels translate, names don't.
@@ -149,21 +126,13 @@ const who = (v) => {
   if (m) return LANG === "ru" ? "Продавец " + m[1] : String(v);
   return tr(String(v));
 };
-function chip(def, text, extraClass) {
-  const mark = def.shape
-    ? el("span", { class: "shape " + def.shape, "aria-hidden": "true" })
-    : el("span", { class: "glyph", "aria-hidden": "true", text: def.glyph });
-  return el("span", { class: "chip" + (extraClass ? " " + extraClass : ""), "data-tone": def.tone || null }, [
-    mark, text || tr(def.label),
-  ]);
-}
 function toast(msg) {
   const t = $("#toast");
   t.textContent = msg;
   toastPlace();
   t.classList.add("show");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove("show"), 2600);
+  toast._t = setTimeout(() => t.classList.remove("show"), 3000);
 }
 // What was refused or failed, said where no form is there to say it: it stays until it is closed (or the page locks).
 // More than one stand under each other, each with its own ×; the same line is not there twice. At the foot, above a phone's
@@ -171,7 +140,7 @@ function toast(msg) {
 function toastStay(msg) {
   let host = $("#toast-stay");
   if (!host) {
-    host = el("div", { id: "toast-stay", class: "toast show", role: "alert" });
+    host = el("div", { id: "toast-stay", class: "toast err show", role: "alert" });
     document.body.appendChild(host);
   }
   const old = [...host.children].find((n) => n.firstChild.textContent === msg);
@@ -189,12 +158,24 @@ function toastStayOff(line) {
   if (host && !host.children.length) host.remove();
   toastPlace();
 }
-// The passing message goes above them, and so does a phone's form (--stay, css/base.css).
+// Where they stand: above the bar at the foot of a client's page (--foot-h); the passing one above the lines, and so does a
+// phone's panel (--stay, css/forms.css). A field in use that a line would lie over goes up, clear of it, at every width.
 function toastPlace() {
-  const host = $("#toast-stay"), up = host ? Math.round(window.innerHeight - host.getBoundingClientRect().top + 8) + "px" : "";
-  $("#toast").style.bottom = up;
-  document.documentElement.style.setProperty("--stay", up || "0px");
+  const root = document.documentElement, set = (name, px) => root.style.setProperty(name, Math.round(px) + "px");
+  const foot = $("#drawer .drawer-foot"), host = $("#toast-stay");
+  set("--foot-h", S.cardId && foot ? foot.offsetHeight : 0);
+  const top = host ? host.getBoundingClientRect().top : 0;
+  $("#toast").style.bottom = host ? Math.round(window.innerHeight - top + 8) + "px" : "";
+  set("--stay", host ? window.innerHeight - top + 8 : 0);
+  if (host) clearOfStay();
 }
+function clearOfStay() {
+  const host = $("#toast-stay"), a = document.activeElement;
+  if (!host || !a || !a.closest || !a.closest("#drawer form.editor") || a.closest(".sheet")) return;
+  const over = a.getBoundingClientRect().bottom + 8 - host.getBoundingClientRect().top;
+  if (over > 0) window.scrollBy(0, over);
+}
+document.addEventListener("focusin", () => { if ($("#toast-stay")) setTimeout(clearOfStay, 0); });
 // The line that says for a form what it cannot show just now (S.formLine, act) goes when the form is in sight again or closed.
 function formLineOff() {
   const x = S.formLine;
@@ -253,7 +234,7 @@ async function refreshBehind() {
     const [ref, stats] = await Promise.all([call("reference"), call("stats")]);
     if (S.locked || S.session !== session) return;   // locked meanwhile: these answers belong to the session that left
     S.ref = ref; S.stats = stats;
-    renderScoreboard(); renderProgress();
+    renderScoreboard();
   } catch (e) { /* the list reload below reports trouble */ }
   if (S.locked || S.session !== session) return;
   if (S.view === "insights") loadInsights(); else S.ins = null;
@@ -262,8 +243,8 @@ async function refreshBehind() {
 }
 
 /* ------------------------------------------------------------------ header */
-// The kit's top bar and menu (ui/shell.js kitHeader): the discreet-amounts button is the tool's own switch, "can edit" /
-// "view only" the note under the person in the menu, the views (the tabs under the bar) the menu's sections.
+// The kit's top bar and menu (ui/shell.js kitHeader): "can edit" / "view only" is the note under the person in the menu, the
+// views (the tabs under the bar) are the menu's sections, and "Hide amounts" is a switch in it, under "With a client".
 const TOOL_ID = "crm";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function renderHeader() {
@@ -271,34 +252,22 @@ function renderHeader() {
   return kitHeader({ tool: TOOL_ID, lang: LANG, person: on ? S.session.name : null,
     personNote: on ? tr(canEdit() ? "can edit" : "view only") : null,
     sections: on ? viewList().map(({ href, label, current }) => ({ href, label, current })) : [],
-    switches: () => (on ? [discreetBtn("kit-hbtn")] : []),
+    menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : []),
     onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: viewInPlace });
 }
 
-/* -------------------------------------------------------- a tile of figures */
-function tile(opts) {
-  const kids = [
-    el("div", { class: "label" }, [
-      opts.tone ? el("span", { class: "tone", "aria-hidden": "true",
-        style: "background: var(--" + opts.tone + ")" }) : el("span", { class: "tone blank", "aria-hidden": "true" }),
-      opts.label,
-    ]),
-    el("div", { class: "val", text: opts.val }),
-    el("div", { class: "sub", text: opts.sub, title: opts.subTitle || opts.sub }),
-  ];
-  if (!opts.onclick) return el("div", { class: "stat" }, kids);
-  return el("button", { class: "stat", type: "button", "aria-pressed": opts.pressed ? "true" : "false",
-    title: opts.pressed ? tr("Click to clear this filter") : tr("Click to filter the list"), onclick: opts.onclick }, kids);
-}
-
 /* ----------------------------------------------------------- what is pinned */
-// The pinned header's height changes (the tiles fold, the language switches),
-// so the sticky offsets are measured rather than guessed.
+// The bar and the tab row are the kit's to pin (kitPin, ui/shell.js: --kit-bar-h, --kit-pin-h). Here is what goes under
+// them: the list's filter bar (--bar-h), and a client's own tabs, which stand under the client's head and stop under the bar.
+// Those follow the kit's rule by themselves: from 600 px the bar goes too when it and the tabs would take 20% of the window
+// (card-bar-goes); to 599 px it always goes.
 function syncSticky() {
-  const r = document.documentElement.style;
-  const top = $(".top"), bar = $("#toolbar");
-  r.setProperty("--top-h", (top ? Math.round(top.getBoundingClientRect().height) : 0) + "px");
-  r.setProperty("--bar-h", (bar && !isPhone() ? Math.round(bar.getBoundingClientRect().height) : 0) + "px");
+  const root = document.documentElement, set = (name, px) => root.style.setProperty(name, Math.round(px) + "px");
+  const high = (n) => (n ? n.getBoundingClientRect().height : 0), bar = $("#toolbar"), tabs = S.cardId && $("#drawer .card-tabs");
+  set("--bar-h", bar && !isPhone() && !S.filtersOpen ? high(bar) : 0);
+  set("--card-tabs-h", tabs ? high(tabs) : 0);
+  root.classList.toggle("card-bar-goes", !!tabs && (high($(".kit-head")) + high(tabs)) / kitPinHeight() >= 0.2);
+  kitPin();
 }
 window.addEventListener("resize", () => { clearTimeout(syncSticky.t); syncSticky.t = setTimeout(syncSticky, 120); });
 
@@ -458,8 +427,6 @@ async function act(action, payload, okMsg) {
       renderDrawer();
     });
   }
-  const h = $("#drawer-title");
-  if (h && !S.edit) h.focus({ preventScroll: true });
   if (S.cardStale) { S.cardStale = false; const reading = refreshCard(); if (S.edit) S.edit.reading = reading; }
 }
 // Is it on the record after all? Only what is new since the first try (u.ids: what the page knew before it), with the same
@@ -574,8 +541,9 @@ const EDIT_TAB = { field: "cleanup", park: "cleanup", delete: "cleanup", merge: 
   owner: "overview", contact: "overview", note: "history" };
 // Another form on the same card while one with typing is open: the question first. Stay keeps that form; Leave puts the
 // new one in its place, in the same history step.
-// then: once the new form is open.
+// then: once the new form is open. The button that opened it has the focus again when the form closes (focusBack).
 function startEdit(edit, then) {
+  edit.back = opener();
   const go = () => { startEditNow(edit); if (then) then(); };
   if (!editTyped()) { go(); return; }
   askLeave().then((ok) => { if (ok && !S.locked && S.cardId) go(); });
@@ -597,6 +565,17 @@ function startEditNow(edit) {
 }
 // The form's own Cancel is the stated discard: it never asks (Guideline v4, G12).
 function cancelEdit() { S.edit = null; S.formError = null; popOverlay("edit"); renderDrawer(); }
+// Where the focus goes when a form or a box closes: to the button that opened it or, the page drawn again since, to the one
+// that stands in its place (the same words, the same turn among them). pressed: a tap on an iPad leaves the focus where it was.
+let pressed = null;
+document.addEventListener("click", (e) => { pressed = e.target.closest ? e.target.closest("button, a") : null; }, true);
+function opener() {
+  const a = document.activeElement, n = pressed && pressed.isConnected ? pressed : a && a.closest && a.closest("button, a, input, tr");
+  if (!n || (n.closest("#kit-menu, .kit-dlg-wrap"))) return () => null;
+  const words = (x) => x.getAttribute("aria-label") || x.textContent, shown = (x) => x.isConnected && !x.disabled && x.getClientRects().length > 0;
+  const same = words(n), all = () => [...document.querySelectorAll(n.tagName)].filter((x) => words(x) === same && shown(x)), i = all().indexOf(n);
+  return () => (shown(n) ? n : all()[i] || all()[0] || null);
+}
 // Closing the form by Close, Escape or the panel's scrim: with typing in it, the question first.
 function closeEditAsk() { askThen(() => { if (S.edit) cancelEdit(); }); }
 // What is wrong in a form. It is drawn above the buttons; one that is about a field is then moved under it (placeError).
@@ -693,23 +672,12 @@ function isoToDmy(iso) {
   return m ? `${m[3]}.${m[2]}.${m[1]}` : "";
 }
 
-/* ----------------------------------------- Escape, and the focus in a panel */
-// Escape closes a form open on the client's page (the page itself is left by Back). Keyboard focus stays inside a
-// phone's panel while one is open.
+/* ------------------------------------------------------------------- Escape */
+// Escape closes a form open on the client's page (the page itself is left by Back). What is open over the page has its own
+// keys: the kit's menu and dialogs, a phone's panel, the boxes (kitLayer).
 document.addEventListener("keydown", (e) => {
-  if (document.querySelector("#kit-menu") || kitDlgOpen()) return;   // the kit's menu or a question is open over it: its keys are its own
-  if (e.key === "Escape" && S.navOpen) { e.preventDefault(); closeNav(); return; }
-  if (e.key === "Escape" && S.cardId && S.edit && !S.busy) { e.preventDefault(); closeEditAsk(); return; }
-  if (e.key !== "Tab" || !S.cardId) return;
-  const d = $("#drawer .sheet");
-  if (!d) return;
-  const focusables = [...d.querySelectorAll("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])")]
-    .filter((n) => !n.disabled && n.offsetParent !== null);
-  if (!focusables.length) return;
-  const first = focusables[0], last = focusables[focusables.length - 1];
-  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-  else if (!d.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  if (e.key !== "Escape" || document.querySelector("#kit-menu") || kitLayerOpen() || S.add) return;
+  if (S.cardId && S.edit && !S.busy) { e.preventDefault(); closeEditAsk(); }
 });
 
 /* -------------------------------------------------------------------- gate */
@@ -731,7 +699,6 @@ function lockDown() {
   S.ins = null; S.insError = null; ckForget();
   S.recentRows = null;
   kitMenuClose();
-  if (S.navOpen) closeNav(true);
   if (S.cardId) closeCard(true);
   S.ov = [];
   // The address is cleared where the page stays on screen. When the page is handed to the home page's sign-in it is
@@ -756,58 +723,26 @@ function renderAll() {
   document.title = "Delardi " + toolName(true);
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";
-  if (S.locked || !kitDlgOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");   // an open kit dialog keeps it hidden
-  const phone = isPhone();
-  // The kit's bar on every size; under it the views as tabs, except on a phone, where they live in the menus.
-  const header = (extra) => el("div", { class: "top" }, [renderHeader(), phone ? null : renderViews(), ...(extra || [])]);
-  if (S.view === "insights" && !S.locked) {
-    app.append(header(), el("main", {}, [el("div", { class: "ins", id: "ins-host" })]));
+  if (S.locked || !kitLayerOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");   // what is open over the page keeps it hidden
+  // One layout at every width: the kit's pinned block (the bar, the views, the "no connection" line), then the screen.
+  const locked = S.locked, view = locked ? "clients" : S.view;
+  const host = (id, cls) => el("div", { id, class: cls });
+  app.append(el("div", { class: "kit-top" }, [renderHeader(), renderViews()]), el("main", {},
+    view === "insights" ? [host("ins-host", "ins")] : view === "cockpit" ? [host("cockpit-host", "ins ck")]
+      : [el("h1", { class: "screen-title", text: tr("All clients") }), host("scoreboard", "scoreboard"), renderToolbar(), host("quick-host", "quick"), host("list-host", "list-wrap")]));
+  renderNet();
+  if (view === "insights") {
     renderInsights();
     if (!S.ins && !S.insLoading) loadInsights();
-  } else if (S.view === "cockpit" && !S.locked) {
-    app.append(header(), el("main", {}, [el("div", { class: "ins ck", id: "cockpit-host" })]));
+  } else if (view === "cockpit") {
     renderCockpit();
     if (!S.ck) loadCockpit();
-  } else if (phone) {
-    app.append(
-      header(),
-      el("main", {}, [
-        renderToolbar(),
-        el("div", { class: "quick", id: "quick-host" }),
-        el("div", { class: "counts", id: "counts-host" }),
-        el("div", { class: "list-wrap", id: "list-host" }),
-      ]),
-    );
-    renderQuick();
-    renderCounts();
-    renderListHost();
-  } else if (isTouch()) {
-    // iPad: the counts scroll with the page, so the pinned header stays small.
-    app.append(
-      header(),
-      el("main", {}, [el("div", { class: "scoreboard in-main", id: "scoreboard" }), el("div", { class: "progress", id: "progress" }), renderToolbar(),
-        el("div", { class: "quick", id: "quick-host" }), el("div", { class: "list-wrap", id: "list-host" })]),
-    );
-    renderScoreboard();
-    renderProgress();
-    renderQuick();
-    renderPills();
-    renderListHost();
-    syncSticky();
   } else {
-    app.append(
-      header([el("div", { class: "scoreboard", id: "scoreboard" })]),
-      el("main", {}, [el("div", { class: "progress", id: "progress" }), renderToolbar(),
-        el("div", { class: "quick", id: "quick-host" }), el("div", { class: "list-wrap", id: "list-host" })]),
-    );
     renderScoreboard();
-    renderProgress();
-    renderQuick();
     renderPills();
+    renderQuick();
     renderListHost();
-    syncSticky();
   }
-  if (S.navOpen) renderNav();
   syncCardPage();
   renderGate();
 }
@@ -841,7 +776,6 @@ function restoreSession() {
   }
   if (S.locked) S.rows = skeleton();
   renderAll();
-  renderNet();
   if (!S.locked) activeNow();
   openFromHash();
   noteHere();

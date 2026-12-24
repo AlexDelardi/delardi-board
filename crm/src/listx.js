@@ -10,13 +10,13 @@
      60 or 90 days (or never).
    - "My clients" for a login linked to a sales rep label: a shortcut, on by
      default once per session.
-   - On a phone the same sorts and checklists sit in the ☰ menu under
-     "Sort and filter".
+   - A column that is folded away has its sorts in the panel's Sort and its
+     checklist as a button there; on a phone that is all of them.
    ========================================================================= */
 Object.assign(RU, {
-  "Sort and filter": "Сортировка и фильтры",
   "Sort by {col}": "Сортировать: {col}",
   "Filter {col}": "Фильтр: {col}",
+  "Several owners": "Несколько владельцев",
   "Several ({n})": "Несколько ({n})",
   "Select all": "Выбрать все",
   "Apply": "Применить",
@@ -25,7 +25,6 @@ Object.assign(RU, {
   "Loading the values…": "Загружаю значения…",
   "No values under these filters.": "При этих фильтрах значений нет.",
   "Nothing matches.": "Ничего не найдено.",
-  "Filter by column": "Фильтр по столбцу",
   "{n} chosen": "выбрано: {n}",
   "Not contacted": "Без контакта",
   "Any time": "Неважно",
@@ -67,7 +66,7 @@ SORTS.push(["name.asc", "Name A–Z"], ["contact.desc", "Most recent contact"], 
 FILTER_KEYS.push("contact");
 // Not contacted in N days, or never.
 const CONTACT_FILTER = [["", "Any time"], ["30", "30+ days"], ["60", "60+ days"], ["90", "90+ days"]];
-Object.assign(S, { facet: null, navFacet: null });
+Object.assign(S, { facet: null });
 
 function sortState() {
   const s = LEGACY_SORT[S.f.sort] || S.f.sort || "spend.desc";
@@ -85,8 +84,8 @@ function sortBy(col) {
   setFilter({ sort: sortKeyFor(col, dir) });
 }
 // A column folded away has no heading to sort by: the list offers what it would, both ways. The widths are the styles'
-// (css/list.css, table.clients .fo); the cards of a phone and of an iPad held upright have no headings at all.
-const FOLDS = [["status", 830], ["abc", 950], ["segment", 1100], ["lifecycle", 1240]].map(([col, w]) => [col, window.matchMedia("(max-width: " + w + "px), (orientation: portrait) and (pointer: coarse)")]);
+// (css/list.css, table.clients .fo); to 720 px a client is a block with no headings at all.
+const FOLDS = [["status", 830], ["abc", 950], ["segment", 1100], ["lifecycle", 1240]].map(([col, w]) => [col, window.matchMedia("(max-width: " + w + "px)")]);
 for (const [, mq] of FOLDS) mq.addEventListener("change", () => refreshSelects());
 function sortOptions() {
   const list = SORTS.map(([v, t]) => [v, tr(t)]);
@@ -157,7 +156,7 @@ function listParamsX(f, p) {
 // thing in force, each able to take itself off.
 // Escape closes the filter panel, as it does every other layer here.
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.filtersOpen && !S.cardId && !S.add && !S.exp && !document.querySelector("#kit-menu")) {
+  if (e.key === "Escape" && S.filtersOpen && !S.cardId && !S.add && !kitLayerOpen() && !document.querySelector("#kit-menu")) {
     const btn = document.querySelector(".filters-toggle");
     toggleFilters(false);
     if (btn) btn.focus();
@@ -206,7 +205,7 @@ function listHeader() {
   const { col: sc, dir } = sortState();
   return el("tr", {}, LIST_COLS.map(([key, label, cls, , facet]) => {
     const on = sc === key;
-    const text = key === "abc" ? "ABC" : tr(label);
+    const text = key === "abc" ? "ABC" : tr(label) + (key === "spend" ? ", " + SUM_UNIT() : "");
     const m = facet ? (S.f.multi[facet] || []) : [];
     const selKey = facet && FACET_SELECT[facet];
     const filtered = !!(m.length || (selKey && S.f[selKey]) || (facet === "segment" && S.f.quick === "cannot"));
@@ -241,7 +240,7 @@ function facetValue(col) {
 }
 function segmentField() {
   const out = document.createDocumentFragment();
-  for (const [col, label, cls] of [["segment", tr("Segment"), "seg-field"], ["lifecycle", tr("Lifecycle"), "life-field"], ["abc", "ABC", "abc-field"]]) {
+  for (const [col, label, cls] of [["segment", tr("Segment"), "seg-field"], ["lifecycle", tr("Lifecycle"), "life-field"], ["abc", "ABC", "abc-field"], ["owner", tr("Several owners"), "owner-field"]]) {
     out.append(el("div", { class: "field " + cls }, [el("span", { text: label }),
       el("button", { type: "button", class: "btn facet-btn", "data-facet-btn": col, "aria-haspopup": "dialog", "aria-label": tr("Filter {col}", { col: label }),
         onclick: (ev) => { ev.stopPropagation(); toggleFacet(col, ev.currentTarget); } }, [el("span", { class: "fb-l", text: facetValue(col) }), el("span", { "aria-hidden": "true", text: "▾" })])]));
@@ -302,9 +301,11 @@ function toggleFacet(col, anchor) {
 }
 async function openFacet(col, anchor) {
   closeFacet(true);
-  const f = { col, anchor, loading: true, error: null, values: [], chosen: new Set(), q: "" };
+  const f = { col, anchor, back: opener(), loading: true, error: null, values: [], chosen: new Set(), q: "" };
   S.facet = f;
   renderFacet();
+  f.layer = kitLayer($("#facet-wrap"), { inside: $("#facet-pop"), scrim: $("#facet-wrap .box-scrim"), remove: false, fallback: () => shownAnchor(f) || f.back(),
+    canClose: () => { closeFacet(); return false; }, onClose: () => { if (S.facet === f) closeFacet(true); } });
   try {
     f.values = await loadFacet(col);
     f.chosen = facetChosen(col, f.values);
@@ -318,11 +319,12 @@ async function openFacet(col, anchor) {
 function closeFacet(quiet) {
   const f = S.facet;
   S.facet = null;
-  const pop = $("#facet-pop");
-  if (pop) pop.remove();
+  if (f && f.layer) f.layer.close(false);
+  const wrap = $("#facet-wrap");
+  if (wrap) wrap.remove();
   document.querySelectorAll(".th-filter[aria-expanded=true]").forEach((b) => b.setAttribute("aria-expanded", "false"));
   if (!quiet && f && f.anchor) {
-    const again = shownAnchor(f);
+    const again = shownAnchor(f) || f.back();
     if (again) again.focus();
   }
 }
@@ -357,9 +359,8 @@ function facetBody(f, done) {
   const redraw = () => {
     const a = document.activeElement, row = a && a.closest ? a.closest(".fp-row") : null;
     const key = !row ? null : row.classList.contains("fp-all") ? ".fp-all input" : '.fp-row[data-value="' + CSS.escape(row.dataset.value || "") + '"] input';
-    if (S.navFacet) { const old = document.querySelector(".nav-facet"); if (old) old.replaceWith(navFacetSection()); else renderNav(); }
-    else renderFacet();
-    if (key) { const n = document.querySelector((S.navFacet ? ".nav-facet " : "#facet-pop ") + key); if (n) n.focus(); }
+    renderFacet();
+    if (key) { const n = $("#facet-pop " + key); if (n) n.focus(); }
   };
   const kids = [];
   if (f.values.length > 7) {
@@ -392,66 +393,32 @@ function shownAnchor(f) {
 }
 function renderFacet() {
   const f = S.facet;
+  if (!f) return;
   let pop = $("#facet-pop");
-  if (!f) { if (pop) pop.remove(); return; }
-  if (!pop) { pop = el("div", { id: "facet-pop", class: "facet-pop", role: "dialog" }); document.body.appendChild(pop); }
+  if (!pop) {
+    pop = el("div", { id: "facet-pop", class: "facet-pop", role: "dialog", "aria-modal": "true" });
+    document.body.appendChild(el("div", { id: "facet-wrap", class: "box-wrap" }, [el("div", { class: "box-scrim" }), pop]));
+  }
   const def = LIST_COLS.find((c) => c[0] === f.col);
   pop.setAttribute("aria-label", tr("Filter {col}", { col: f.col === "abc" ? "ABC" : tr(def[1]) }));
   pop.innerHTML = "";
   pop.append(...facetBody(f, () => closeFacet()));
   const btn = shownAnchor(f);
   if (btn) btn.setAttribute("aria-expanded", "true");
-  if (btn && btn.getBoundingClientRect) {
-    const r = btn.getBoundingClientRect(), w = 270;
-    pop.style.left = Math.max(8, Math.min(r.left + window.scrollX, window.scrollX + window.innerWidth - w - 8)) + "px";
-    pop.style.top = (r.bottom + window.scrollY + 4) + "px";
-  }
+  placeUnder(pop, btn);
 }
-document.addEventListener("mousedown", (e) => {
-  if (!S.facet) return;
-  const pop = $("#facet-pop");
-  if (pop && pop.contains(e.target)) return;
-  if (e.target.closest && e.target.closest(".th-filter, .facet-btn")) return;
-  closeFacet(true);
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.facet && !document.querySelector("#kit-menu")) { e.preventDefault(); e.stopImmediatePropagation(); closeFacet(); }
-}, true);
-window.addEventListener("resize", () => { if (S.facet) closeFacet(true); });
-
-/* ------------------------------------------------------------ on a phone */
-// The ☰ menu's "Sort and filter": the selects, then a row per checklist.
-function navFacetRows() {
-  return el("div", { class: "nav-list nav-facets" }, [el("h4", { class: "nav-sub", text: tr("Filter by column") })].concat(FACETS.map((col) => {
-    const def = LIST_COLS.find((c) => c[0] === col);
-    const m = S.f.multi[col] || [], k = FACET_SELECT[col], v = k ? S.f[k] : "";
-    const named = (list) => (list.find((o) => o[0] === v) || [0, facetLabel(col, v)])[1];
-    const val = m.length ? tr("{n} chosen", { n: m.length })
-      : v ? (col === "owner" ? named(ownerOptions()) : col === "status" ? tr(named(STATUS_OPTIONS)) : facetLabel(col, v))
-      : col === "segment" && S.f.quick === "cannot" ? trv("Cannot lose") : tr("All");
-    return navRow(col === "abc" ? "ABC" : tr(def[1]), false, () => openNavFacet(col), el("span", { class: "nav-val", text: val }));
-  })));
+// A small box under the button that opened it, inside the window; over it when there is more room there. On a phone the
+// styles put it at the bottom of the window, as every other box (css/forms.css).
+function placeUnder(box, at) {
+  if (!at || isPhone()) { box.removeAttribute("style"); return; }
+  const r = at.getBoundingClientRect(), w = box.offsetWidth, below = window.innerHeight - r.bottom - 16, up = below < 280 && r.top > below;
+  box.style.maxHeight = Math.max(160, up ? r.top - 16 : below) + "px";
+  box.style.left = Math.max(8, Math.min(r.left, document.documentElement.clientWidth - w - 8)) + "px";
+  box.style.top = up ? "auto" : r.bottom + 4 + "px";
+  box.style.bottom = up ? window.innerHeight - r.top + 4 + "px" : "auto";
 }
-async function openNavFacet(col) {
-  const f = { col, loading: true, error: null, values: [], chosen: new Set(), q: "" };
-  S.navFacet = f;
-  renderNav();
-  try { f.values = await loadFacet(col); f.chosen = facetChosen(col, f.values); } catch (e) { f.error = e.message; }
-  if (S.navFacet !== f) return;
-  f.loading = false;
-  renderNav();
-}
-function navFacetSection() {
-  const f = S.navFacet;
-  const def = LIST_COLS.find((c) => c[0] === f.col);
-  const back = () => { S.navFacet = null; renderNav(); const t = document.querySelector('[data-section="filters"]'); if (t) t.scrollIntoView({ block: "start" }); };
-  return el("div", { class: "nav-section nav-facet", "data-section": "facet" }, [
-    el("div", { class: "nf-head" }, [
-      el("button", { type: "button", class: "btn subtle", "data-act": "nf-back", onclick: back, text: "‹ " + tr("Back") }),
-      el("h3", { text: f.col === "abc" ? "ABC" : tr(def[1]) })]),
-    ...facetBody(f, back),
-  ]);
-}
+window.addEventListener("resize", () => { if (S.facet) renderFacet(); });
+window.addEventListener("scroll", () => { if (S.facet) placeUnder($("#facet-pop"), shownAnchor(S.facet)); }, { passive: true });
 
 /* -------------------------------------------------------------- my clients */
 // A login linked to a sales rep label opens on its own clients, once per
