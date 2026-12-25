@@ -49,6 +49,13 @@ const steps = (...fns) => async (page, m) => { for (const f of fns) await f(page
 // assertions this state shows (v4checks.cjs TOOL_SETS, 'set.assertion'), run once the tool is on v4, with the tool's setExp;
 // refuses, errs: the service answers 409, or 500, on purpose (any other answer of 400 and over is an error of the page).
 const menu = (over) => Object.assign({ name: 'menu', kind: 'menu', scope: '#kit-menu', act: steps(click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) }, over || {});
+// Home: what the seller of its stand-in may not open, both of Home's assertions, invented news, the passcode typed and sent, and what a state's tiles must be.
+const HOME_NO = ['inventory', 'performance', 'access'], HOME_SET = ['home.tiles', 'home.accessBadge'];
+const HOME_NEWS = [{ id: 1, published_at: '2026-11-16T07:00:00Z', title: { en: 'Zz a new page', ru: 'Зз новая страница' }, body: { en: 'Zz the first line.\nZz the second line.', ru: 'Зз первая строка.\nЗз вторая строка.' } }];
+const signIn = (code) => async (page) => { await page.waitForSelector('#signin:not([hidden])'); await page.fill('#pass', code); await page.click('#signin button[type=submit]'); };
+const homeExp = (st, m) => { const no = st.noRight || [];
+  return { tools: require('../../ui/registry.json').map(r => ({ id: r.id, name: r.short, href: r.id + '/', open: !no.includes(r.id) })), planned: 2, unread: m.world.unread, mayAccess: !no.includes('access'),
+    words: { no: { en: 'No access', ru: 'Нет доступа' }, soon: { en: 'Coming soon', ru: 'Скоро' } } }; };
 // A state of inventory/src/qa/states.js by its name, with what this suite adds to it.
 const INVENTORY = require(path.join(ROOT, 'inventory/src/qa/states.js'));
 const inv = (name, more) => { const s = INVENTORY.find(x => x.name === name); if (!s) throw new Error('inventory/src/qa/states.js has no state ' + name); return Object.assign({ few: true }, s, more); };
@@ -221,12 +228,23 @@ const TOOLS = {
     api: { 'hub-api': (m, b) => m.handle(b) },
     seed: (m, pass) => (pass ? { local: { delardi_session: m.signIn(pass) } } : {}),
     ready: () => !!document.querySelector('.kit-head') && (!!document.querySelector('#tools:not([hidden]) .tool') || !!document.querySelector('#signin:not([hidden])')),
+    setExp: (st, m) => ({ home: homeExp(st, m) }),
     states: [
-      { name: 'tiles', here: '#tools a.tool', act: wait('#tools:not([hidden]) .tool') },
-      { name: 'tiles-few-rights', here: ['#tools a.tool', '#tools .tool.off'], pass: 'rep', act: wait('#tools:not([hidden]) .tool.off') },
+      { name: 'tiles', here: ['#tools a.tool', '#tools .coming h2', '.tool .badge'], frames: 0, prep: (m) => { m.world.unread = 3; }, act: wait('#tools:not([hidden]) .tool .badge:not([hidden])'), set: HOME_SET },
+      // the service counts for them too: the badge stays away
+      { name: 'tiles-few-rights', here: ['#tools a.tool', '#tools .tool.off'], frames: 0, pass: 'rep', noRight: HOME_NO, prep: (m) => { m.world.unread = 4; }, act: wait('#tools:not([hidden]) .tool.off'), set: HOME_SET },
+      { name: 'tiles-no-notices', here: '#tools a.tool', frames: 0, few: true, act: wait('#tools:not([hidden]) .tool'), set: ['home.accessBadge'] },
+      { name: 'tiles-99-more', here: '.tool .badge', frames: 0, few: true, prep: (m) => { m.world.unread = 120; }, act: wait('#tools:not([hidden]) .tool .badge:not([hidden])'), set: ['home.accessBadge'] },
+      // what is said over the tiles, framed: the service failed (the tiles stay), a tool that sent the person back
+      { name: 'tiles-unanswered', here: ['#tools a.tool', '#notice-box #notice', '#notice-box #again'], errs: true, prep: (m) => { m.fails = 'me'; }, act: wait('#notice-box #again:not([hidden])'), set: ['home.tiles'] },
+      { name: 'tiles-denied', here: ['#tools .tool.off', '#notice-box #notice', '#notice-box #notice-x'], few: true, pass: 'rep', noRight: HOME_NO, query: 'denied=performance', act: wait('#notice-box #notice-x:not([hidden])'), set: ['home.tiles'] },
+      { name: 'tile-why', here: '#say .toast p', kind: 'panel', scope: '#say .toast', few: true, pass: 'rep', noRight: HOME_NO, act: steps(wait('#tools:not([hidden]) .tool.off'), click('.tool[data-tool="inventory"]'), wait('#say .toast p')) },
+      { name: 'news', here: '.kit-dlg .kit-news-item', kind: 'panel', scope: '.kit-dlg', few: true, pass: null, prep: (m) => { m.world.news = HOME_NEWS; }, act: steps(signIn('boss'), wait('.kit-dlg .kit-news-item')) },
       { name: 'signed-out', here: '#signin #pass', kind: 'signedout', pass: null, act: wait('#signin:not([hidden])') },
+      { name: 'signed-out-ended', here: ['#signin #pass', '#notice-box #notice'], kind: 'signedout', frames: 1, few: true, pass: null, query: 'why=idle', act: wait('#notice-box #notice:not([hidden])') },
+      { name: 'signed-out-error', here: ['#signin #pass', '#signin-err'], kind: 'signedout', few: true, pass: null, errs: true, prep: (m) => { m.fails = 'unlock'; }, act: steps(signIn('boss'), wait('#signin-err:not([hidden])')) },
       menu({ here: '#tools a.tool', act: steps(wait('#tools:not([hidden]) .tool'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) }),
-      menu({ name: 'menu-few-rights', here: '#tools .tool.off', pass: 'rep', noRight: ['inventory', 'performance', 'access'], act: steps(wait('#tools:not([hidden]) .tool'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) })] }
+      menu({ name: 'menu-few-rights', here: '#tools .tool.off', pass: 'rep', noRight: HOME_NO, act: steps(wait('#tools:not([hidden]) .tool'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) })] }
 };
 { const out = PERF.filter(s => !perfNamed.has(s.name)); if (out.length) throw new Error('performance/src/qa/states.js has states nobody looks at: ' + out.map(s => s.name).join(', ')); }
 for (const [id, t] of Object.entries(TOOLS)) { t.id = id; t.states.forEach(s => {
@@ -234,12 +252,12 @@ for (const [id, t] of Object.entries(TOOLS)) { t.id = id; t.states.forEach(s => 
   s.here = [].concat(s.here || []);
   if (!s.here.length) throw new Error(id + ' ' + s.name + ': no `here`, so nothing would tell that the state is lost');
 }); }
-// The home page's stand-in, in the shape of a tool's mock.
+// The home page's stand-in, in the shape of a tool's mock. fails: the call the service answers with 500.
 function homeMock(now) {
   const w = world(), at = new Date(now).getTime();
   // the stand-in signs in on the real clock; the page's clock is fixed
   const move = (d) => (d && d.expires_at ? Object.assign({}, d, { expires_at: new Date(at + 8 * 3600e3).toISOString() }) : d);
-  return { world: w, handle: (b) => { const [s, d] = hub(w, b); return [s, move(d)]; },
+  return { world: w, fails: null, handle(b) { if (b.action === this.fails) return [500, { error: 'stand-in failure' }]; const [s, d] = hub(w, b); return [s, move(d)]; },
     signIn: (code) => { const d = move(hub(w, { action: 'unlock', passcode: code })[1]); return JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at, tools: d.tools }); } };
 }
 

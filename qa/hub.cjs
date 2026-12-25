@@ -16,6 +16,7 @@ async function open(browser, w, url, opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 800 }, locale: opts.locale || "en-GB", hasTouch: !!opts.touch, isMobile: !!opts.touch });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
+  if (opts.clock) await page.clock.install();            // the page's clock runs as usual and can be moved on (page.clock.fastForward)
   const errors = [];
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   await ctx.route("**/*", async (r) => {
@@ -23,8 +24,20 @@ async function open(browser, w, url, opts = {}) {
     if (u.startsWith("data:")) return r.continue();
     if (u === HUB) {
       if (w.hubDown) return r.abort();
-      const [status, data] = hub(w, JSON.parse(r.request().postData() || "{}"));
-      if (w.seenDelay && JSON.parse(r.request().postData() || "{}").action === "seen") await new Promise((res) => setTimeout(res, w.seenDelay));
+      // w.net[action]: what happens to that call instead of a plain answer, or a list of them, used up one call at a time. A
+      // number: that status; "abort": no line; "hang": no answer ever; "lost": done on the server, the answer never comes;
+      // "page": a 200 that is somebody else's web page; "hold": answered when the test calls the next of w.held
+      const q = JSON.parse(r.request().postData() || "{}"), plan = w.net && w.net[q.action], how = Array.isArray(plan) ? plan.shift() : plan;
+      const cors = { "Access-Control-Allow-Origin": "*" };
+      if (how) { if (how === "lost" || how === "hold") { /* the server does its part, below */ } else w.calls.push(q); }
+      if (how === "abort") return r.abort();
+      if (how === "hang") return;
+      if (typeof how === "number") return r.fulfill({ status: how, contentType: "application/json", headers: cors, body: JSON.stringify({ error: "Zz stand-in failure" }) });
+      if (how === "page") return r.fulfill({ status: 200, contentType: "text/html", headers: cors, body: "<!DOCTYPE html><title>Zz Wi-Fi sign-in</title>" });
+      const [status, data] = hub(w, q);
+      if (how === "lost") return r.abort();
+      if (how === "hold") { await new Promise((go) => { (w.held = w.held || []).push(go); }); return r.fulfill({ status, contentType: "application/json", headers: cors, body: JSON.stringify(data) }).catch(() => {}); }
+      if (w.seenDelay && q.action === "seen") await new Promise((res) => setTimeout(res, w.seenDelay));
       return r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
     }
     if (u.includes("/functions/v1/")) {
@@ -103,7 +116,7 @@ const dir = (id) => DIR[id] || id;
     w.hubDown = false;
     await signIn(page, "rep");
     await page.waitForSelector("#tools:not([hidden])");
-    check("signed in: the cards, greyed where there is no access, and no Access card", (await shown(page)) === "registry inventory:off crm catalogue tasks performance:off planned:labels:off planned:website:off", await shown(page));
+    check("signed in: the cards, greyed where there is no access, Access too", (await shown(page)) === "registry inventory:off crm catalogue tasks performance:off access:off planned:labels:off planned:website:off", await shown(page));
     check("signed in: name and Lock in the header, the sign-in card gone", (await page.textContent(WHO)) === "Zz Rita Rep" && await vis(page, LOCK) && !(await vis(page, "#signin")));
     check("signed in: each card says whether it opens", (await page.textContent('.tool[data-tool="registry"] .status-text')) === "You have access" && (await page.textContent('.tool[data-tool="inventory"] .status-text')) === "No access"
       && (await page.getAttribute('.tool[data-tool="inventory"]', "aria-disabled")) === "true" && (await page.getAttribute('.tool[data-tool="registry"]', "aria-disabled")) === null);
@@ -111,7 +124,7 @@ const dir = (id) => DIR[id] || id;
     check("signed in: the session is kept for every tab, and the passcode nowhere", /^tok/.test(st.token) && st.name === "Zz Rita Rep" && st.tools.registry === true && !("sales" in st.tools)
       && !(await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + document.documentElement.outerHTML)).includes('"rep"') && (await page.inputValue("#pass")) === "");
     await page.click('.tool[data-tool="inventory"]', { force: true });
-    check("greyed card: says why and goes nowhere", (await page.textContent("#notice")) === "You do not have access to this tool. Ask the administrator." && page.url().startsWith(BASE + "?") || page.url() === BASE, page.url());
+    check("greyed card: says why and goes nowhere", (await page.textContent("#say p")) === "You do not have access to this tool. Ask the administrator." && page.url().startsWith(BASE + "?") || page.url() === BASE, page.url());
     check("greyed card: still on the home page", new URL(page.url()).pathname === "/delardi-board/");
     await page.click(LOCK);
     await page.waitForSelector("#signin:not([hidden])");
@@ -152,6 +165,366 @@ const dir = (id) => DIR[id] || id;
     ({ ctx, page } = await open(browser, w3, "?denied=stock", { seed: seed(w3, "rep") }));
     await page.waitForSelector("#tools:not([hidden])");
     check("sent back from a tool without access: told, still signed in, address tidied", (await page.textContent("#notice")) === "You do not have access to this tool. Ask the administrator." && (await stored(page)) !== null && !page.url().includes("denied"), page.url());
+    await ctx.close();
+  });
+
+  // ---- wave 6, slice 6.6a: when the line or the server fails ----
+  const said = (page) => page.evaluate(() => { const n = document.getElementById("notice"); return n.hidden || !n.getClientRects().length ? "" : n.textContent; });
+  const saysSoon = (page, text) => page.waitForFunction((x) => { const n = document.getElementById("notice"); return !n.hidden && n.textContent === x; }, text, { timeout: 4000 }).then(() => true, () => false);
+  const asks = (w) => w.calls.filter((c) => c.action === "me").length;
+  const EN_ENDED = "Your session has ended. Sign in again.", EN_SERVER = "The server did not answer.", EN_LINE = "No connection. Check the Wi-Fi and try again.";
+
+  await run("home server fault", async () => {
+    // only 401 says that the session is over. Any other answer leaves the person signed in, with the tiles and a way to ask again
+    for (const how of [500, 503, 429, 403, 400, "page"]) {
+      const w = world(), sd = seed(w, "rep"); w.net = { me: [how] };
+      const { ctx, page, errors } = await open(browser, w, "", { seed: sd });
+      const told = await saysSoon(page, EN_SERVER), keeps = (await stored(page)) === sd.delardi_session;
+      check("server fault (" + how + "): the person stays signed in, the tiles stay, and it says that the server did not answer", told && keeps && (await vis(page, "#tools")) && !(await vis(page, "#signin")), { says: await said(page), keeps });
+      check("server fault (" + how + "): it offers Try again", (await page.$eval("#again", (n) => n.textContent).catch(() => "")) === "Try again" && (await vis(page, "#again")));
+      w.tools["Zz Rita Rep"].crm = false;
+      await page.click("#again", { timeout: 2000 }).catch(() => {});
+      await page.waitForFunction(() => document.getElementById("notice").hidden, null, { timeout: 3000 }).catch(() => {});
+      check("server fault (" + how + "): Try again asks once more, and the rights are the server's again", (await said(page)) === "" && !(await vis(page, "#again")) && asks(w) === 2 && (await vis(page, "#tools"))
+        && (await page.$eval('.tool[data-tool="crm"]', (n) => n.classList.contains("off"))), { says: await said(page), asked: asks(w) });
+      check("server fault (" + how + "): no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // a second failure says so again; a double press asks once
+    {
+      const w = world(), sd = seed(w, "rep"); w.net = { me: [500, "hold"] };
+      const { ctx, page } = await open(browser, w, "", { seed: sd, lang: "ru" });
+      check("server fault: the keyboard is not moved", await saysSoon(page, "Сервер не ответил.") && await page.evaluate(() => document.activeElement === document.body));
+      check("RU server fault: «Сервер не ответил.», «Повторить»", (await saysSoon(page, "Сервер не ответил.")) && (await page.textContent("#again").catch(() => "")) === "Повторить", await said(page));
+      await page.evaluate(() => { const b = document.getElementById("again"); if (b) { b.click(); b.click(); } });
+      await page.waitForTimeout(200);
+      check("server fault: two presses on Try again ask once", asks(w) === 2, asks(w));
+      await page.focus("#again").catch(() => {});
+      (w.held || []).forEach((go) => go());
+      await page.waitForFunction(() => document.getElementById("notice").hidden, null, { timeout: 2000 }).catch(() => {});
+      check("server fault: when the button goes, the keyboard is on the first tile", await page.evaluate(() => document.activeElement === document.querySelector("#tools .tool")));
+      await ctx.close();
+    }
+    // the place in the tool that asked is not forgotten
+    {
+      const w = world(), sd = seed(w, "rep"); w.net = { me: [500] }; w.toolDelay = 1500;
+      const { ctx, page } = await open(browser, w, "?next=crm#at=%23%2Fclient%2Fzz1", { seed: sd });
+      await saysSoon(page, EN_SERVER);
+      await Promise.all([page.waitForURL(BASE + "crm/#/client/zz1", { timeout: 4000 }).catch(() => {}), page.click("#again", { timeout: 2000 }).catch(() => {})]);
+      check("server fault: after Try again the person is back in the tool that asked, at the place", page.url() === BASE + "crm/#/client/zz1", page.url());
+      await ctx.close();
+    }
+    // no line: as before, and with Try again; 401 ends it, as before
+    {
+      const w = world(), sd = seed(w, "rep"); w.net = { me: ["abort"] };
+      let { ctx, page } = await open(browser, w, "", { seed: sd });
+      check("no line: the tiles stay, it says so and offers Try again", (await saysSoon(page, EN_LINE)) && (await vis(page, "#tools")) && (await vis(page, "#again")) && (await stored(page)) !== null, await said(page));
+      await ctx.close();
+      const w2 = world(), s2 = seed(w2, "rep"); w2.net = { me: [401] };
+      ({ ctx, page } = await open(browser, w2, "", { seed: s2 }));
+      check("a 401 ends the session everywhere", (await saysSoon(page, EN_ENDED)) && (await stored(page)) === null && (await vis(page, "#signin")) && !(await vis(page, "#again")), await said(page));
+      await ctx.close();
+    }
+  });
+
+  const SLOW = "The server did not answer. Try again.", err = (page) => page.evaluate(() => { const n = document.getElementById("signin-err"); return n.hidden ? "" : n.textContent; });
+  const free = (page) => page.evaluate(() => { const b = document.getElementById("signin-btn"); return !b.disabled && b.textContent === "Sign in"; });
+  const locked = (w) => w.calls.filter((c) => c.action === "lock").map((c) => c.token);
+  const wait = (page) => page.waitForTimeout(150);
+  await run("home no answer", async () => {
+    // sign-in: 20 seconds, then a plain sentence and the button again
+    {
+      const w = world(); w.net = { unlock: ["hang"] };
+      const { ctx, page, errors } = await open(browser, w, "", { clock: true });
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "rep"); await wait(page);
+      await page.clock.fastForward(18000); await wait(page);
+      check("no answer to the passcode: after 18 seconds it is still asking", !(await free(page)) && (await err(page)) === "");
+      await page.clock.fastForward(3000); await wait(page);
+      check("no answer to the passcode: after 20 seconds it says so and the button can be pressed again", (await err(page)) === SLOW && (await free(page)), await err(page));
+      check("no answer to the passcode: the keyboard is in the field", await page.evaluate(() => document.activeElement.id === "pass"));
+      await signIn(page, "rep"); await page.waitForSelector("#tools:not([hidden])", { timeout: 2000 }).catch(() => {});
+      check("no answer to the passcode: the next try signs in, and the sentence is gone", (await vis(page, "#tools")) && (await err(page)) === "" && locked(w).length === 0, locked(w));
+      check("no answer to the passcode: no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+  });
+  await run("home late yes", async () => {
+    // a yes that comes later is dropped, and the session it opened is ended on the server; the browser's marker is kept as from any yes
+    {
+      const w = world(); w.net = { unlock: ["hold"] }; w.deviceBack = "ab".repeat(32);
+      const { ctx, page } = await open(browser, w, "?next=crm", { clock: true, lang: "ru" });
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "rep"); await wait(page);
+      await page.clock.fastForward(21000); await wait(page);
+      check("RU no answer to the passcode: «Сервер не ответил. Попробуйте ещё раз.»", (await err(page)) === "Сервер не ответил. Попробуйте ещё раз.", await err(page));
+      const open1 = Object.keys(w.sessions), went = [];
+      page.on("framenavigated", (f) => { if (f === page.mainFrame()) went.push(f.url()); });
+      (w.held || []).forEach((go) => go()); await page.waitForTimeout(300);
+      check("a late yes: the person stays at the sign-in, nothing is stored and nothing is followed", (await vis(page, "#signin")) && !(await vis(page, "#tools")) && (await stored(page)) === null && went.length === 0 && page.url() === BASE, went);
+      check("a late yes: the session it opened is ended on the server", open1.length === 1 && locked(w).join() === open1.join() && Object.keys(w.sessions).length === 0, { open1, locked: locked(w) });
+      check("a late yes: the browser's marker is kept, as from any yes", (await page.evaluate(() => localStorage.getItem("delardi_device"))) === "ab".repeat(32));
+      await ctx.close();
+    }
+    // it comes when the second try has signed the person in: that session stays as it is
+    {
+      const w = world(); w.net = { unlock: ["hold"] };
+      const { ctx, page } = await open(browser, w, "", { clock: true });
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "boss"); await wait(page);
+      await page.clock.fastForward(21000); await wait(page);
+      const [first] = Object.keys(w.sessions);
+      await signIn(page, "rep"); await page.waitForSelector("#tools:not([hidden])", { timeout: 2000 }).catch(() => {});
+      const before = await stored(page);
+      (w.held || []).forEach((go) => go()); await page.waitForTimeout(300);
+      check("a late yes after another sign-in: that session stays, the late one is ended", before !== null && (await stored(page)) === before && JSON.parse(before).name === "Zz Rita Rep" && locked(w).join() === first && Object.keys(w.sessions).length === 1, { locked: locked(w), first });
+      await ctx.close();
+    }
+  });
+  await run("home late no", async () => {
+    // a late no is dropped too: it does not speak over the second try
+    {
+      const w = world(); w.net = { unlock: ["hold"] };
+      const { ctx, page } = await open(browser, w, "", { clock: true });
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "nope"); await wait(page);
+      await page.clock.fastForward(21000); await wait(page);
+      (w.held || []).forEach((go) => go()); await page.waitForTimeout(300);
+      check("a late no: the sentence stays the one about the server", (await err(page)) === SLOW, await err(page));
+      await ctx.close();
+    }
+  });
+  await run("home no answer while opening", async () => {
+    // opening signed in: the question who this is has the same limit
+    {
+      const w = world(), sd = seed(w, "rep"); w.net = { me: ["hang"] };
+      const { ctx, page } = await open(browser, w, "", { seed: sd, clock: true });
+      await page.waitForSelector("#tools:not([hidden])"); await wait(page);
+      await page.clock.fastForward(21000); await wait(page);
+      check("no answer while the page opens: after 20 seconds it says so and offers Try again, the tiles stay", (await said(page)) === EN_SERVER && (await vis(page, "#again")) && (await vis(page, "#tools")) && (await stored(page)) === sd.delardi_session, await said(page));
+      await ctx.close();
+    }
+  });
+
+  await run("home passcode kept", async () => {
+    // the passcode stays in the field when it was not the passcode that failed: one press tries again
+    for (const [how, text] of [["abort", EN_LINE], ["lost", EN_LINE], [500, "Something went wrong. Try again."], [403, "Something went wrong. Try again."]]) {
+      const w = world(); w.net = { unlock: [how] };
+      const { ctx, page } = await open(browser, w, "");
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "rep");
+      await page.waitForFunction(() => !document.getElementById("signin-err").hidden);
+      const kept = await page.inputValue("#pass");
+      check("passcode kept (" + how + "): it is still in the field, the keyboard too, and it says why", kept === "rep" && (await err(page)) === text && await page.evaluate(() => document.activeElement.id === "pass"), { kept, says: await err(page) });
+      if (!kept) await page.fill("#pass", "rep");
+      await page.click("#signin-btn"); await page.waitForSelector("#tools:not([hidden])");
+      check("passcode kept (" + how + "): one more press signs in, and the field is empty", (await page.inputValue("#pass")) === "" && !(await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage))).includes('"rep"'));
+      await ctx.close();
+    }
+    {
+      const w = world(); w.net = { unlock: ["hang"] };
+      const { ctx, page } = await open(browser, w, "", { clock: true });
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "rep"); await wait(page); await page.clock.fastForward(21000); await wait(page);
+      check("passcode kept (no answer): it is still in the field", (await page.inputValue("#pass")) === "rep");
+      await ctx.close();
+    }
+    for (const code of ["nope", "flood", "pause"]) {
+      const w = world(), { ctx, page } = await open(browser, w, "");
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, code); await page.waitForFunction(() => !document.getElementById("signin-err").hidden);
+      check("passcode refused (" + code + "): the field is empty, as before", (await page.inputValue("#pass")) === "" && await page.evaluate(() => document.activeElement.id === "pass"));
+      await ctx.close();
+    }
+  });
+
+  const online = (page) => page.evaluate(() => { window.dispatchEvent(new Event("online")); });
+  await run("home line back", async () => {
+    for (const [how, text] of [["abort", EN_LINE], [500, EN_SERVER]]) {
+      const w = world(), sd = seed(w, "boss"); w.net = { me: [how] }; w.unread = 3;
+      const { ctx, page } = await open(browser, w, "", { seed: sd });
+      await saysSoon(page, text);
+      await online(page); await page.waitForTimeout(300);
+      check("the line is back (" + how + "): it asks again by itself, the sentence goes and the unread count comes", (await said(page)) === "" && asks(w) === 2 && (await page.textContent("#unread")) === "3", { says: await said(page), asked: asks(w) });
+      await online(page); await online(page); await page.waitForTimeout(200);
+      check("the line is back (" + how + "): nothing is asked when nothing is wrong", asks(w) === 2, asks(w));
+      await ctx.close();
+    }
+    // signed out: "No connection." is not true any more
+    const w = world(); w.net = { unlock: ["abort"] };
+    const { ctx, page } = await open(browser, w, "");
+    await page.waitForSelector("#signin:not([hidden])");
+    await signIn(page, "rep"); await page.waitForFunction(() => !document.getElementById("signin-err").hidden);
+    await online(page); await page.waitForTimeout(150);
+    check("the line is back, signed out: the sentence goes, the passcode stays, nothing is sent", (await err(page)) === "" && (await page.inputValue("#pass")) === "rep" && w.calls.length === 1, [await err(page), w.calls.length]);
+    await signIn(page, "nope"); await page.waitForFunction(() => !document.getElementById("signin-err").hidden);
+    await online(page); await page.waitForTimeout(150);
+    check("the line is back: a refused passcode is still said", (await err(page)) === "That passcode is not right.");
+    await ctx.close();
+  });
+
+  const comeBack = (page) => page.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); window.dispatchEvent(new Event("focus")); });
+  await run("home coming back", async () => {
+    // rights and unread notices are asked again when one comes back to the page, at most once a minute
+    {
+      const w = world(), sd = seed(w, "boss"); w.unread = 2;
+      const { ctx, page, errors } = await open(browser, w, "", { seed: sd, clock: true });
+      await page.waitForFunction(() => { const n = document.getElementById("unread"); return n && !n.hidden; });
+      const now = () => page.evaluate(() => ({ badge: document.getElementById("unread").hidden ? "" : document.getElementById("unread").textContent, tasks: !document.querySelector('.tool[data-tool="tasks"]').classList.contains("off") }));
+      w.unread = 0; w.tools["Zz Tessa Boss"].tasks = false;
+      await comeBack(page); await page.waitForTimeout(250);
+      check("coming back within a minute: nothing is asked", asks(w) === 1, asks(w));
+      await page.clock.fastForward(61000);
+      await page.focus('.tool[data-tool="crm"]');
+      await comeBack(page); await page.waitForTimeout(300);
+      const a = await now();
+      check("coming back after a minute: the unread badge is gone and the tile without the right is greyed", a.badge === "" && !a.tasks, a);
+      check("coming back: asked once, though the browser says it twice", asks(w) === 2, asks(w));
+      check("coming back: the keyboard stays where it was, nothing is said", (await page.evaluate(() => document.activeElement.getAttribute("data-tool"))) === "crm" && (await said(page)) === "");
+      w.unread = 5; w.tools["Zz Tessa Boss"].tasks = true;
+      await page.clock.fastForward(61000); await comeBack(page); await page.waitForTimeout(300);
+      const b = await now();
+      check("coming back later: a new count and a right given back are shown", b.badge === "5" && b.tasks && asks(w) === 3, b);
+      // it fails: nobody pressed anything, so nothing is said and nothing moves; the line's return asks again
+      w.net = { me: ["abort", 500] }; w.unread = 7;
+      for (const how of ["no line", "a server fault"]) {
+        await page.clock.fastForward(61000); await comeBack(page); await page.waitForTimeout(300);
+        check("coming back with " + how + ": the page stays as it is", (await said(page)) === "" && (await now()).badge === "5" && (await stored(page)) !== null, await said(page));
+      }
+      await online(page); await page.waitForTimeout(300);
+      check("coming back without a line: asked again when the line is back", (await now()).badge === "7", await now());
+      // the session ended meanwhile
+      w.sessions = {};
+      await page.clock.fastForward(61000); await comeBack(page);
+      check("coming back to a session that is over: the sign-in, and why", (await saysSoon(page, EN_ENDED)) && (await stored(page)) === null);
+      const n = asks(w);
+      await page.clock.fastForward(61000); await comeBack(page); await page.waitForTimeout(200);
+      check("coming back signed out: nothing is asked", asks(w) === n);
+      check("coming back: no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // signed in from another tab: this one has no count of its own, and asks when one comes back to it
+    {
+      const w = world(); w.unread = 4;
+      const { ctx, page } = await open(browser, w, "", { clock: true });
+      await page.waitForSelector("#signin:not([hidden])");
+      const two = await ctx.newPage(); await two.goto(BASE + "?season=off"); await two.waitForSelector("#signin:not([hidden])");
+      await signIn(two, "boss"); await two.waitForSelector("#tools:not([hidden])");
+      await page.waitForSelector("#tools:not([hidden])");
+      await comeBack(page); await page.waitForTimeout(300);
+      check("signed in from another tab: coming back brings the unread count", (await page.textContent("#unread")) === "4" && !(await page.$eval("#unread", (n) => n.hidden)));
+      await ctx.close();
+    }
+  });
+
+  await run("home greyed tile", async () => {
+    // a tile without the right is no link: nothing to open in a new tab, copy or drag. The keyboard still reaches it, and it says why
+    const w = world(), sd = seed(w, "rep");
+    const { ctx, page, errors } = await open(browser, w, "", { seed: sd, clock: true });
+    await page.waitForSelector("#tools:not([hidden])"); await page.waitForTimeout(200);
+    const T = (id) => '.tool[data-tool="' + id + '"]';
+    const as = (id) => page.$eval(T(id), (n) => ({ tag: n.tagName, href: n.getAttribute("href"), links: n.querySelectorAll("a, [href]").length, role: n.getAttribute("role"), off: n.classList.contains("off"), dis: n.getAttribute("aria-disabled"), tab: n.tabIndex }));
+    for (const id of ["inventory", "performance"]) { const x = await as(id); check("greyed tile (" + id + "): no link, said to be off, reached by the keyboard", x.tag !== "A" && x.href === null && x.links === 0 && x.off && x.dis === "true" && x.role === "button" && x.tab === 0, x); }
+    const open1 = await as("crm");
+    check("an open tile is a link to its tool", open1.tag === "A" && open1.href === "crm/" && open1.role === null && open1.dis === null && !open1.off, open1);
+    const like = await page.evaluate(() => { const f = (n) => { const c = getComputedStyle(n), i = getComputedStyle(n.querySelector(".tool-art")); return [n.tagName, c.cursor, c.backgroundColor, c.borderTopColor, i.filter, i.opacity, getComputedStyle(n.querySelector(".tool-name")).color].join(); };
+      return [document.querySelector('.tool[data-tool="inventory"]'), document.querySelector(".tool[data-planned]")].map(f); });
+    check("greyed tile: drawn as the coming tiles are", like[0] === like[1], like);
+    const tabs = []; ctx.on("page", (x) => tabs.push(x));
+    for (const o of [{ button: "middle" }, { modifiers: ["Control"] }, { modifiers: ["Shift"] }, {}]) await page.click(T("performance"), Object.assign({ force: true }, o));
+    await page.waitForTimeout(300);
+    check("greyed tile: a middle click, Ctrl or Shift with a click open nothing", tabs.length === 0 && new URL(page.url()).pathname === "/delardi-board/", tabs.length);
+    // the right is given while the page is open: the tile becomes a link, and the keyboard stays on it; and back again
+    for (const [on, tag] of [[true, "A"], [false, "DIV"]]) {
+      await page.focus(T("inventory"));
+      w.tools["Zz Rita Rep"].inventory = on;
+      await page.clock.fastForward(61000); await comeBack(page); await page.waitForTimeout(300);
+      const x = await as("inventory");
+      check("the right is " + (on ? "given" : "taken") + " while the page is open: the tile is " + (on ? "a link" : "no link") + ", the keyboard stays on it", x.tag === tag && x.off === !on && (await page.evaluate(() => document.activeElement.getAttribute("data-tool"))) === "inventory", x);
+    }
+    check("greyed tile: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("home why not", async () => {
+    // why a tile does not open is said in the kit's short message, where one looks: the page does not jump, the keyboard stays, and it can be closed
+    const EN_NO = "You do not have access to this tool. Ask the administrator.", EN_SOON = "This tool is coming soon.";
+    const now = (page) => page.evaluate(() => { const n = document.querySelector("#say .toast"), r = n && n.getBoundingClientRect(), x = n && n.querySelector("button"), k = x && x.getBoundingClientRect(), a = document.activeElement;
+      return { says: n ? n.querySelector("p").textContent : "", seen: !!r && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, x: k ? k.width >= 44 && k.height >= 44 && x.getAttribute("aria-label") : null,
+        live: document.getElementById("say") && document.getElementById("say").getAttribute("role"), y: Math.round(scrollY), h: document.documentElement.scrollHeight, on: a.getAttribute("data-tool") || a.getAttribute("data-planned") || a.id || a.tagName, notice: document.getElementById("notice").hidden }; });
+    for (const lang of ["en", "ru"]) {
+      const w = world(), sd = seed(w, "rep");
+      const { ctx, page, errors } = await open(browser, w, "", { seed: sd, lang, touch: true, viewport: { width: 360, height: 568 } });
+      await page.waitForSelector("#tools:not([hidden])"); await page.waitForTimeout(200);
+      const no = lang === "en" ? EN_NO : "У вас нет доступа к этому инструменту. Обратитесь к администратору.", soon = lang === "en" ? EN_SOON : "Этот инструмент скоро появится.", close = lang === "en" ? "Close" : "Закрыть";
+      for (const [sel, id, text] of [['[data-planned="website"]', "website", soon], ['[data-tool="performance"]', "performance", no]]) {
+        await page.locator(sel).scrollIntoViewIfNeeded();
+        const b = await now(page);
+        await page.tap(sel, { force: true }); await page.waitForTimeout(150);
+        const a = await now(page);
+        check(lang + ", a tap on " + id + " low on a small phone: it is said in sight, in a message that can be closed", a.says === text && a.seen && a.x === close && a.live === "status" && a.notice, a);
+        check(lang + ", a tap on " + id + ": the page does not jump and does not grow", a.y === b.y && a.h === b.h, { before: [b.y, b.h], after: [a.y, a.h] });
+        check(lang + ", a tap on " + id + ": the keyboard is on the tile", a.on === id, a.on);
+        await page.tap("#say button", { timeout: 1500 }).catch(() => {}); await page.waitForTimeout(100);
+        const c = await now(page);
+        check(lang + ", closed: the message is gone and the keyboard is on the tile again", c.says === "" && c.on === id && c.y === b.y, c);
+      }
+      check(lang + ", why a tile does not open: no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // with the keyboard; then what ends the message
+    const w = world(), sd = seed(w, "rep");
+    const { ctx, page } = await open(browser, w, "", { seed: sd });
+    await page.waitForSelector("#tools:not([hidden])"); await page.waitForTimeout(200);
+    const next = () => page.evaluate(() => { const all = [...document.querySelectorAll("#tools .tool")], i = all.indexOf(document.activeElement); return i; });
+    for (const key of ["Enter", "Space"]) {
+      await page.focus('[data-tool="inventory"]'); await page.keyboard.press(key); await page.waitForTimeout(100);
+      const a = await now(page);
+      check(key + " on a greyed tile: it is said, the keyboard stays there", a.says === EN_NO && a.on === "inventory" && a.y === 0, a);
+      const i = await next(); await page.keyboard.press("Tab");
+      check(key + ": Tab goes on to the next tile, not back to the first", i >= 0 && (await next()) === i + 1);
+      await page.keyboard.press("Escape"); await page.waitForTimeout(100);
+      check(key + ": Escape closes the message", (await now(page)).says === "");
+    }
+    const tap = (sel) => page.click(sel, { force: true }).then(() => page.waitForTimeout(100));
+    await tap('[data-planned="labels"]'); await tap('[data-tool="performance"]');
+    check("a second greyed tile: one message, the new one", (await page.$$("#say .toast")).length === 1 && (await now(page)).says === EN_NO);
+    await page.mouse.click(640, 5); await page.waitForTimeout(100);
+    check("a tap elsewhere: the message goes", (await now(page)).says === "");
+    await page.focus('[data-tool="inventory"]'); await page.keyboard.press("Enter");
+    await page.evaluate((s) => document.querySelector(s).click(), LOCK); await page.waitForSelector("#signin:not([hidden])");
+    check("Lock: the message goes", (await now(page)).says === "");
+    await ctx.close();
+    // sent back by a tool: that stands under the title, and can be closed
+    const w2 = world(), o = await open(browser, w2, "?denied=stock", { seed: seed(w2, "rep") });
+    await o.page.waitForSelector("#tools:not([hidden])"); await o.page.waitForTimeout(200);
+    check("sent back by a tool: the sentence stands above the tiles and can be closed", (await said(o.page)) === EN_NO && (await o.page.getAttribute("#notice-x", "aria-label").catch(() => "")) === "Close");
+    await o.page.click("#notice-x", { timeout: 1500 }).catch(() => {}); await o.page.waitForTimeout(100);
+    check("sent back by a tool, closed: it is gone and the keyboard is on the first tile", (await said(o.page)) === "" && !(await vis(o.page, "#notice-box")) && await o.page.evaluate(() => document.activeElement === document.querySelector("#tools .tool")));
+    await o.ctx.close();
+  });
+
+  await run("home lock without a line", async () => {
+    const EN = "You are signed out here. The server did not hear it and ends the session within 30 minutes.", RU = "Здесь вы вышли. Сервер об этом не узнал и завершит сеанс в течение 30 минут.";
+    for (const [how, lang, text] of [["abort", "en", EN], [500, "ru", RU], ["hang", "en", EN], [null, "en", ""]]) {
+      const w = world(), sd = seed(w, "rep"); w.net = { lock: how };
+      const { ctx, page } = await open(browser, w, "", { seed: sd, lang, clock: true });
+      await page.waitForSelector("#tools:not([hidden])"); await page.waitForTimeout(150);
+      await page.click(LOCK); await page.waitForTimeout(200);
+      if (how === "hang") { check("Lock, no answer yet: signed out here at once, nothing said", (await vis(page, "#signin")) && (await said(page)) === ""); await page.clock.fastForward(21000); await page.waitForTimeout(150); }
+      check("Lock (" + (how || "the server hears it") + ", " + lang + "): signed out here, and " + (text ? "it says that the session on the server is still open" : "nothing more to say"), (await vis(page, "#signin")) && (await stored(page)) === null && (await said(page)) === text
+        && await page.evaluate(() => document.activeElement.id === "pass"), await said(page));
+      await signIn(page, "rep"); await page.waitForSelector("#tools:not([hidden])");
+      check("Lock (" + (how || "the server hears it") + "): the next sign-in takes the sentence away", (await said(page)) === "");
+      await ctx.close();
+    }
+    // the next person is in before the answer: the sentence does not come any more
+    const w = world(), sd = seed(w, "rep"); w.net = { lock: ["hang"] };
+    const { ctx, page } = await open(browser, w, "", { seed: sd, clock: true });
+    await page.waitForSelector("#tools:not([hidden])"); await page.waitForTimeout(150);
+    await page.click(LOCK); await signIn(page, "boss"); await page.waitForSelector("#tools:not([hidden])");
+    await page.clock.fastForward(21000); await page.waitForTimeout(150);
+    check("Lock, no answer, and the next person is signed in: nothing is said to them", (await said(page)) === "" && (await vis(page, "#tools")));
     await ctx.close();
   });
 
@@ -558,7 +931,7 @@ const dir = (id) => DIR[id] || id;
     check("RU: sign-in paused", (await page.textContent("#signin-err")) === "Вход приостановлен на 15 минут. Попробуйте позже.", await page.textContent("#signin-err"));
     await signIn(page, "rep"); await page.waitForSelector("#tools:not([hidden])");
     await page.click('.tool[data-tool="performance"]', { force: true });
-    check("RU: cards and the no-access message", (await page.textContent('.tool[data-tool="performance"] .status-text')) === "Нет доступа" && /нет доступа к этому инструменту/.test(await page.textContent("#notice")) && (await page.textContent(LOCK)).trim() === "Заблокировать");
+    check("RU: cards and the no-access message", (await page.textContent('.tool[data-tool="performance"] .status-text')) === "Нет доступа" && /нет доступа к этому инструменту/.test(await page.textContent("#say p")) && (await page.textContent(LOCK)).trim() === "Заблокировать");
     await ctx.close();
   });
 
@@ -568,24 +941,26 @@ const dir = (id) => DIR[id] || id;
     const parts = (page) => page.evaluate(() => { const h = document.querySelector("#top header.kit-head");
       return { n: document.querySelectorAll("header.kit-head").length, h: h.getBoundingClientRect().height, one: h.scrollWidth <= h.clientWidth + 1,
         parts: [...h.querySelectorAll("[data-part]")].filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== "hidden").map((n) => n.getAttribute("data-part")).join(" "),
-        title: [...h.querySelectorAll('[data-part="title"] > span')].filter((n) => n.getClientRects().length).map((n) => n.textContent).join("") }; });
+        title: [...h.querySelectorAll('[data-part="title"] > span')].filter((n) => n.getClientRects().length).map((n) => n.textContent).join(""),
+        seen: [...h.querySelectorAll('[data-part="title"] > span')].filter((n) => { const r = n.getBoundingClientRect(); return r.width > 2 && r.height > 2; }).map((n) => n.textContent).join("") }; });
     const w = world();
     let { ctx, page, errors } = await open(browser, w, "");
     await page.waitForSelector("#signin:not([hidden])");
     let b = await parts(page);
-    check("home bar signed out (1280): wordmark, rule, title, language; nothing else", b.n === 1 && b.h === 56 && b.parts === "brand rule title lang" && b.title === "Tools", b);
+    check("home bar signed out (1280): wordmark, rule, title, language; nothing else", b.n === 1 && b.h === 56 && b.parts === "brand rule title lang" && b.title === "Tools" && b.seen === "Tools", b);
     await page.setViewportSize({ width: 390, height: 780 });
     b = await parts(page);
     check("home bar signed out (390): wordmark, title, language, one 56 px row", b.h === 56 && b.one && b.parts === "brand title lang", b);
     await page.setViewportSize({ width: 1280, height: 800 });
     await signIn(page, "boss"); await page.waitForSelector("#tools:not([hidden])");
-    const want = { 1280: "brand rule title person lock burger", 1024: "brand rule title person lock burger", 768: "brand rule title lock burger", 390: "brand title burger", 360: "brand title burger" };
+    // signed in, the wordmark stands alone at the left: the name of the page is its title, and the bar keeps it for a screen reader
+    const want = { 1280: "brand person lock burger", 1024: "brand person lock burger", 768: "brand lock burger", 390: "brand burger", 360: "brand burger" };
     for (const lang of ["en", "ru"]) {
       if (lang === "ru") { await page.evaluate(() => { localStorage.setItem("delardi_lang", "ru"); }); await page.reload(); await page.waitForSelector("#tools:not([hidden])"); }
       for (const wd of [1280, 1024, 768, 390, 360]) {
         await page.setViewportSize({ width: wd, height: 800 });
         b = await parts(page);
-        check("home bar signed in (" + lang + ", " + wd + "): " + want[wd] + "; one 56 px row; title " + (lang === "ru" ? "«Инструменты»" : "Tools"), b.n === 1 && b.h === 56 && b.one && b.parts === want[wd] && b.title === (lang === "ru" ? "Инструменты" : "Tools"), b);
+        check("home bar signed in (" + lang + ", " + wd + "): " + want[wd] + "; one 56 px row; for a screen reader " + (lang === "ru" ? "«Инструменты»" : "Tools"), b.n === 1 && b.h === 56 && b.one && b.parts === want[wd] && b.title === (lang === "ru" ? "Инструменты" : "Tools") && b.seen === (b.parts.includes("title") ? b.title : ""), b);
       }
     }
     await page.evaluate(() => { localStorage.setItem("delardi_lang", "en"); }); await page.reload(); await page.waitForSelector("#tools:not([hidden])");
@@ -692,7 +1067,7 @@ const dir = (id) => DIR[id] || id;
       await atHome(page);
       await page.waitForSelector("#tools:not([hidden])");
       check(id + ": without access the person is sent back, told, and stays signed in", /do not have access/.test(await page.textContent("#notice")) && (await stored(page)) !== null && !w.calls.some((c) => c.action === "lock")
-        && (id === "access" ? !(await vis(page, '.tool[data-tool="access"]')) : await page.$eval('.tool[data-tool="' + dir(id) + '"]', (a) => a.classList.contains("off"))));
+        && (await page.$eval('.tool[data-tool="' + dir(id) + '"]', (a) => a.classList.contains("off"))));
       await ctx.close();
     });
   }
@@ -1105,11 +1480,11 @@ const dir = (id) => DIR[id] || id;
       check("badge: " + label + " shows none", await none(page), await badge(page));
       await ctx.close();
     }
-    // a person who is not an administrator has no Access tile, so nothing is drawn even if a count came
+    // a person who is not an administrator sees the Access tile greyed, without the count, even if one came
     const w = world(); w.unread = 4;
     const { ctx, page } = await open(browser, w, "");
     await page.waitForSelector("#signin:not([hidden])"); await rest(page, "rep");
-    check("badge: a person without the Access tile sees none", (await page.$$(".tool .badge:not([hidden])")).length === 0);
+    check("badge: a person without the right to open Access sees none", (await page.$eval('.tool[data-tool="access"]', (a) => a.classList.contains("off"))) && (await page.$$(".tool .badge:not([hidden])")).length === 0);
     await ctx.close();
   });
 
