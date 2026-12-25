@@ -69,6 +69,25 @@ CREATE TYPE public.stk_row AS (
 
 
 --
+-- Name: acc_admin_code(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.acc_admin_code(p_person uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  -- Is this person's passcode an administrator's? It is while they hold "manage access", switched on or off, and also when the
+  -- right was taken away after the passcode was issued: else one could take it, look the passcode up and give the right back.
+  -- After: by the order of the lines in the log (each is written while the person's row is locked), not by their times, which are
+  -- those of when a change began, not of when its turn came.
+  select coalesce((select u.can_manage_access
+                          or exists (select 1 from acc_log l where l.person_id = u.id and l.action = 'right' and l.field = 'can_manage_access'
+                                        and l.log_id > coalesce((select max(c.log_id) from acc_log c where c.person_id = u.id and c.action in ('add', 'passcode')), 0))
+                     from board_users u where u.id = p_person), false);
+$$;
+
+
+--
 -- Name: acc_fill_actor_links(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -222,6 +241,30 @@ end $$;
 
 
 --
+-- Name: acc_history(text, uuid, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.acc_history(p_actor text, p_person uuid DEFAULT NULL::uuid, p_before bigint DEFAULT NULL::bigint) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- The history of changes, 100 lines at a time, newest first: of everybody, or of one person. p_before is the number
+-- (log_id) of the last line already shown. "total" counts all the lines of that choice.
+declare me jsonb := acc_me(p_actor); v_at timestamptz;
+begin
+  if p_person is not null and not exists (select 1 from board_users where id = p_person) then raise exception 'That person was not found.'; end if;
+  select l.at into v_at from acc_log l where l.log_id = p_before;
+  return jsonb_build_object(
+    'total', (select count(*) from acc_log l where p_person is null or l.person_id = p_person),
+    'rows', coalesce((select jsonb_agg(to_jsonb(h) order by h.at desc, h.log_id desc) from (
+        select l.log_id, l.at, l.actor, l.person_id, l.person, l.action, l.field, l.old_value, l.new_value from acc_log l
+         where (p_person is null or l.person_id = p_person)
+           and (p_before is null or (v_at is null and l.log_id < p_before) or (l.at, l.log_id) < (v_at, p_before))
+         order by l.at desc, l.log_id desc limit 100) h), '[]'::jsonb));
+end $$;
+
+
+--
 -- Name: acc_keep_last_admin(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -285,9 +328,38 @@ declare me jsonb := acc_me(p_actor); u board_users%rowtype;
 begin
   select * into u from board_users where id = p_person;
   if not found then raise exception 'That person was not found.'; end if;
+  -- wave 6: an administrator's passcode opens this tool. One's own may be looked up, another's only replaced.
+  if acc_admin_code(u.id) and u.id <> (me->>'person_id')::uuid then
+    raise exception 'An administrator''s passcode cannot be shown. Issue a new one.';
+  end if;
   if u.passcode_enc is null then raise exception 'This passcode was set earlier and cannot be shown. Issue a new one.'; end if;
   insert into acc_log(actor, person_id, person, action) values (p_actor, u.id, u.name, 'passcode_view');
+  perform acc_passcode_notice('passcode_shown', p_actor, u.name);
   return u.passcode_enc;
+end $$;
+
+
+--
+-- Name: acc_passcode_notice(text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.acc_passcode_notice(p_kind text, p_actor text, p_whose text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- A notice that a passcode was looked up (passcode_shown) or that another administrator was given a new one
+-- (passcode_replaced): who did it and whose passcode it is, never the passcode or a part of it. A look-up by the only active
+-- administrator is written as already read: nobody else could read it. A new passcode for an administrator never is: that
+-- person may be switched on, or given the right again, and has to find it.
+declare v_id bigint;
+begin
+  v_id := sec_notice(p_kind,
+    case p_kind when 'passcode_shown' then 'Passcode looked up: ' || p_whose || ', by ' || p_actor || '.'
+                else 'New passcode for an administrator: ' || p_whose || ', issued by ' || p_actor || '.' end,
+    null, p_actor, jsonb_build_object('who', p_actor, 'whose', p_whose));
+  if p_kind = 'passcode_shown' and not exists (select 1 from board_users where active and can_manage_access and name <> p_actor) then
+    update sec_notices set read_at = now() where id = v_id;
+  end if;
 end $$;
 
 
@@ -418,7 +490,7 @@ CREATE FUNCTION public.acc_right_keys() RETURNS text[]
     AS $$
   select array[
     'can_view_crm', 'can_edit_crm', 'can_view_all_cockpits', 'can_export_crm', 'can_import_crm',
-    'can_view_catalogue', 'can_manage_catalogue',
+    'can_view_catalogue', 'can_manage_catalogue', 'can_reserve_pieces',
     'can_view_sales', 'can_post_sales', 'can_void_sales', 'can_manage_till',
     'can_view_stock', 'can_manage_stock', 'can_edit_stock', 'can_view_cost',
     'can_view_performance', 'can_edit_performance', 'can_view_manager_kpis', 'can_view_my_performance',
@@ -436,10 +508,12 @@ CREATE FUNCTION public.acc_save_person(p_actor text, p_person jsonb, p_hash text
     SET search_path TO 'public', 'pg_temp'
     AS $_$
 declare
-  me jsonb := acc_me(p_actor); u board_users%rowtype; v_id uuid; v_name text; v_txt text; v_on boolean; src board_users%rowtype; k text; v_new boolean := false;
-  v_rep text; v_sells boolean; v_label text; v_check boolean; v_taken boolean;
+  me jsonb := acc_me(p_actor); u board_users%rowtype; v_id uuid; v_name text; v_txt text; v_on boolean; k text; v_new boolean := false;
+  v_rep text; v_sells boolean; v_label text; v_check boolean; v_taken boolean; v_was jsonb;
 begin
   if p_person is null or jsonb_typeof(p_person) <> 'object' then raise exception 'person must be an object.'; end if;
+  -- the owner, 25 Dec 2026: rights are not copied from one person to another
+  if coalesce(p_person->>'copy_from', '') <> '' then raise exception 'Rights are given one by one. Add the person without them.'; end if;
   if not (p_person ? 'person_id') or p_person->>'person_id' is null then
     v_name := btrim(coalesce(p_person->>'name', ''));
     if v_name = '' then raise exception 'Give the person a name.'; end if;
@@ -447,24 +521,12 @@ begin
     if exists (select 1 from board_users where lower(name) = lower(v_name)) then raise exception 'There is already a person with that name.'; end if;
     if coalesce(p_hash, '') = '' or coalesce(p_enc, '') = '' then raise exception 'A new person needs a passcode.'; end if;
     if exists (select 1 from board_users where signin_hash = p_hash) then raise exception 'That passcode is already in use. Generate another.'; end if;
-    -- every switch off, whatever the column defaults are: a new person has only what is given here
+    -- every right off, whatever the column defaults are and whatever was sent
     insert into board_users(name, signin_hash, passcode_enc, passcode_set_at, active, role) values (v_name, p_hash, p_enc, now(), true, nullif(btrim(coalesce(p_person->>'role', '')), ''))
       returning id into v_id;
     foreach k in array acc_right_keys() loop execute format('update board_users set %I = false where id = $1', k) using v_id; end loop;
     insert into acc_log(actor, person_id, person, action, field, new_value) values (p_actor, v_id, v_name, 'add', 'role', nullif(btrim(coalesce(p_person->>'role', '')), ''));
     v_new := true;
-    if p_person ? 'copy_from' and p_person->>'copy_from' is not null then
-      select * into src from board_users where id = (p_person->>'copy_from')::uuid;
-      if not found then raise exception 'The person to copy rights from was not found.'; end if;
-      foreach k in array acc_right_keys() loop
-        -- access to this tool and the managers' scorecards are given by hand, never copied
-        if k not in ('can_manage_access', 'can_view_manager_kpis') and coalesce((to_jsonb(src)->>k)::boolean, false)
-           and not (k = 'can_edit_stock' and not coalesce(src.can_manage_stock, false)) then
-          execute format('update board_users set %I = true where id = $1', k) using v_id;
-          insert into acc_log(actor, person_id, person, action, field, old_value, new_value) values (p_actor, v_id, v_name, 'right', k, 'false', 'true');
-        end if;
-      end loop;
-    end if;
   else
     v_id := (p_person->>'person_id')::uuid;
   end if;
@@ -487,6 +549,21 @@ begin
   --     so a label a person was known by before a rename stays theirs.
   v_rep := case when p_person ? 'rep' then nullif(btrim(coalesce(p_person->>'rep', '')), '') else u.crm_rep_label end;
   v_sells := case when p_person ? 'sells' then coalesce(p_person->'sells' = 'true'::jsonb, false) else u.sells end;
+  -- Two administrators, one person (wave 6): "was" holds role, rep and sells as the form had seen them. A field this save
+  -- would change and that is no longer so was changed by somebody else meanwhile: the whole save is refused. A field "was"
+  -- does not name counts as not seen. The row is locked, so nothing changes between this look and the write. Without
+  -- "was" (the page before wave 6) nothing is compared.
+  if not v_new and p_person ? 'was' then
+    v_was := case when jsonb_typeof(p_person->'was') = 'object' then p_person->'was' else '{}'::jsonb end;
+    v_txt := nullif(btrim(coalesce(u.role, '')), '');
+    if (p_person ? 'role' and nullif(btrim(coalesce(p_person->>'role', '')), '') is distinct from v_txt
+          and (not v_was ? 'role' or nullif(btrim(coalesce(v_was->>'role', '')), '') is distinct from v_txt))
+       or (p_person ? 'rep' and v_rep is distinct from nullif(btrim(coalesce(u.crm_rep_label, '')), '')
+          and (not v_was ? 'rep' or nullif(btrim(coalesce(v_was->>'rep', '')), '') is distinct from nullif(btrim(coalesce(u.crm_rep_label, '')), '')))
+       or (p_person ? 'sells' and v_sells is distinct from u.sells and v_was->'sells' is distinct from to_jsonb(u.sells)) then
+      raise exception 'Somebody else has changed this person. Look at it again.';
+    end if;
+  end if;
   v_check := (v_sells and v_sells is distinct from u.sells) or (v_rep is distinct from nullif(btrim(u.crm_rep_label), ''));
   if v_check then
     v_label := lower(btrim(coalesce(nullif(btrim(v_rep), ''), case when v_sells then u.name end)));
@@ -652,15 +729,20 @@ CREATE FUNCTION public.acc_set_passcode(p_actor text, p_person uuid, p_hash text
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-declare me jsonb := acc_me(p_actor); u board_users%rowtype;
+declare me jsonb := acc_me(p_actor); u board_users%rowtype; v_admin boolean;
 begin
   if coalesce(p_hash, '') = '' or coalesce(p_enc, '') = '' then raise exception 'A passcode is needed.'; end if;
   select * into u from board_users where id = p_person for update;
   if not found then raise exception 'That person was not found.'; end if;
   if exists (select 1 from board_users where signin_hash = p_hash and id <> p_person) then raise exception 'That passcode is already in use. Generate another.'; end if;
+  v_admin := acc_admin_code(u.id);
   update board_users set signin_hash = p_hash, passcode_enc = p_enc, passcode_set_at = now() where id = p_person;
   delete from editor_sessions where display_name = u.name;
   insert into acc_log(actor, person_id, person, action) values (p_actor, u.id, u.name, 'passcode');
+  -- wave 6: a new passcode for another administrator is told to the administrators
+  if v_admin and u.id <> (me->>'person_id')::uuid then
+    perform acc_passcode_notice('passcode_replaced', p_actor, u.name);
+  end if;
   return acc_person_json(p_person);
 end $$;
 
@@ -725,7 +807,8 @@ begin
   return jsonb_build_object('me', me, 'rights', to_jsonb(acc_right_keys()),
     'people', coalesce((select jsonb_agg(acc_person_json(u.id) order by u.active desc, u.created_at, u.name) from board_users u), '[]'),
     'history', coalesce((select jsonb_agg(to_jsonb(h) order by h.at desc, h.log_id desc) from (
-        select log_id, at, actor, person_id, person, action, field, old_value, new_value from acc_log order by at desc, log_id desc limit 200) h), '[]'));
+        select log_id, at, actor, person_id, person, action, field, old_value, new_value from acc_log order by at desc, log_id desc limit 200) h), '[]'),
+    'log_total', (select count(*) from acc_log));
 end $$;
 
 
@@ -740,7 +823,7 @@ CREATE FUNCTION public.acc_switch_off(p_actor text, p_person uuid, p_take uuid D
 declare
   me jsonb := acc_me(p_actor); u board_users%rowtype; k board_users%rowtype; v_take text; v_rights jsonb; r record;
   v_name text; v_owner text; v_owner_id uuid; v_helper text; v_changed text[];
-  v_moved integer := 0; v_unassigned integer := 0; v_cleared integer := 0; v_person jsonb;
+  v_moved integer := 0; v_unassigned integer := 0; v_cleared integer := 0; v_person jsonb; v_kept integer := 0; v_gone integer := 0;
 begin
   select * into u from board_users where id = p_person for update;
   if not found then raise exception 'That person was not found.'; end if;
@@ -782,8 +865,21 @@ begin
     insert into tsk_log(task_id, action, actor, payload) values (r.task_id, 'changed', p_actor, jsonb_build_object('changed', to_jsonb(v_changed)));
   end loop;
 
+  -- the browsers this person was the first to sign in on (wave 6): one that other active people use goes over to the
+  -- one of them who used it last, and stays remembered; the others go with the person, as before
+  if u.active then
+    for r in select h.device_id, h.heir from dev_heirs(u.name) h order by h.device_id loop
+      if r.heir is null then
+        v_gone := v_gone + 1;
+      else
+        update ses_devices set created_by = r.heir, handed_over = true where id = r.device_id;
+        v_kept := v_kept + 1;
+      end if;
+    end loop;
+  end if;
+
   v_person := acc_save_person(p_actor, jsonb_build_object('person_id', u.id, 'active', false));
-  return jsonb_build_object('person', v_person, 'moved', v_moved, 'unassigned', v_unassigned, 'helper_cleared', v_cleared);
+  return jsonb_build_object('person', v_person, 'moved', v_moved, 'unassigned', v_unassigned, 'helper_cleared', v_cleared, 'devices_kept', v_kept, 'devices_gone', v_gone);
 end $$;
 
 
@@ -795,14 +891,17 @@ CREATE FUNCTION public.acc_tasks_of(p_actor text, p_person uuid, p_take uuid DEF
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-declare me jsonb := acc_me(p_actor); k board_users%rowtype; v_name text; v_out jsonb;
+declare me jsonb := acc_me(p_actor); u board_users%rowtype; k board_users%rowtype; v_name text; v_out jsonb;
 begin
-  select lower(btrim(name)) into v_name from board_users where id = p_person;
+  select * into u from board_users where id = p_person;
   if not found then raise exception 'That person was not found.'; end if;
+  v_name := lower(btrim(u.name));
   -- owned: by the person link (wave 5, slice 5.3b); helped: by name (the helper is free text, with no link)
   v_out := jsonb_build_object(
     'owns',  (select count(*) from tsk_tasks t where not t.archived and t.status <> 'done' and t.owner_id = p_person),
-    'helps', (select count(*) from tsk_tasks t where not t.archived and t.status <> 'done' and lower(btrim(t.helper)) = v_name));
+    'helps', (select count(*) from tsk_tasks t where not t.archived and t.status <> 'done' and lower(btrim(t.helper)) = v_name))
+    -- the browsers that stay remembered and those that go when the person is switched off (wave 6); already off: none
+    || (select jsonb_build_object('devices_kept', count(h.heir), 'devices_gone', count(*) - count(h.heir)) from dev_heirs(u.name) h where u.active);
   if p_take is not null then
     if p_take = p_person then raise exception 'A person cannot take their own tasks. Choose someone else.'; end if;
     select * into k from board_users where id = p_take;
@@ -1125,6 +1224,8 @@ CREATE FUNCTION public.cat_filter_v2(p_request jsonb) RETURNS jsonb
 -- folds true: one row per design. The references of a fold (cat_fold_members) are counted, paged and sorted as one, and the
 -- row is the reference that can best be had among those that match (matched_models: all of them). Without it a reference
 -- is a row, as ever. gid is what is counted. offered true: what is sold out is left out (client view).
+-- A reserved, lent or damaged piece has rows of its own (origin 'label', the tag of its state and not "all"): they match only
+-- when that state is the choice, so the size and the price asked for are then that piece's, and they change no other list.
 with folded as materialized (
   select f.model_id,f.fold_id,bool_or(not c.c->'availability' ? 'out') over(partition by f.fold_id) alive
   from public.cat_fold_members f join public.cat_filter_candidates_v2 c using(model_id)
@@ -1164,7 +1265,7 @@ checks as materialized (select facts.*,array_remove(array[case when ((f->'catego
 case when ((f->'types' is null or f->'types'='null'::jsonb or f->'types'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'types')='array' then f->'types' else jsonb_build_array(f->'types') end) x where (c->'types') @> jsonb_build_array(x.value)))) is not true then 'types'::text end,
 case when ((f->'brands' is null or f->'brands'='null'::jsonb or f->'brands'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'brands')='array' then f->'brands' else jsonb_build_array(f->'brands') end) x where (c->'brands') @> jsonb_build_array(x.value)))) is not true then 'brands'::text end,
 case when ((f->'collections' is null or f->'collections'='null'::jsonb or f->'collections'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'collections')='array' then f->'collections' else jsonb_build_array(f->'collections') end) x where (c->'collections') @> jsonb_build_array(x.value)))) is not true then 'collections'::text end,
-case when ((f->'availability' is null or f->'availability'='null'::jsonb or f->'availability'='[]'::jsonb or f->'availability'='"all"'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'availability')='array' then f->'availability' else jsonb_build_array(f->'availability') end) x where (c->'availability') @> jsonb_build_array(x.value)))) is not true then 'availability'::text end,
+case when (((f->'availability' is null or f->'availability'='null'::jsonb or f->'availability'='[]'::jsonb or f->'availability'='"all"'::jsonb) and c->'availability' ? 'all' or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'availability')='array' then f->'availability' else jsonb_build_array(f->'availability') end) x where (c->'availability') @> jsonb_build_array(x.value)))) is not true then 'availability'::text end,
 case when ((f->'materials' is null or f->'materials'='null'::jsonb or f->'materials'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'materials')='array' then f->'materials' else jsonb_build_array(f->'materials') end) x where (c->'materials') @> jsonb_build_array(x.value)))) is not true then 'materials'::text end,
 case when ((f->'stone_types' is null or f->'stone_types'='null'::jsonb or f->'stone_types'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'stone_types')='array' then f->'stone_types' else jsonb_build_array(f->'stone_types') end) x where (c->'stone_types') @> jsonb_build_array(x.value)))) is not true then 'stone_types'::text end,
 case when ((f->'stone_presence' is null or f->'stone_presence'='null'::jsonb or f->'stone_presence'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'stone_presence')='array' then f->'stone_presence' else jsonb_build_array(f->'stone_presence') end) x where (c->'stone_presence') @> jsonb_build_array(x.value)))) is not true then 'stone_presence'::text end,
@@ -1232,7 +1333,8 @@ facet_rows as (
   select g.key,g.mode,
     case when g.key in ('movements','case_diameters_mm') then (r.f->>'category' is null or r.f->>'category'='watch') and (jsonb_array_length(r.f->'types')=0 or r.f->'types' @> '["watch"]'::jsonb)
       when g.key='sizes' then r.f->>'category' is null or r.f->>'category'='jewellery' else true end applicable,
-    -- "held" is offered only to a caller that asks for it (held_reasons: the staff's page), or when it is the choice made
+    -- why a piece is not offered is told only to a caller that asks, or when it is the choice made: the three states to
+    -- piece_states (the staff's page), the one word "held" to held_reasons alone (the staff's page of before)
     coalesce((select jsonb_agg(jsonb_build_object('value',ct.value,'count',ct.n,
       'selected',coalesce(case when ct.key='case_diameters_mm' and ct.value='"unspecified"'::jsonb then (r.f->>'case_unspecified')::boolean
         when jsonb_typeof(r.f->ct.key)='array' then r.f->ct.key @> jsonb_build_array(ct.value) else r.f->ct.key=ct.value end,false),
@@ -1240,17 +1342,23 @@ facet_rows as (
         when jsonb_typeof(r.f->ct.key)='array' then r.f->ct.key @> jsonb_build_array(ct.value) else r.f->ct.key=ct.value end,false),
       'metadata',case when ct.key='sizes' then (select sc.size_meta || jsonb_build_object('provenance',(select jsonb_agg(distinct n.origin) from normalised n where n.size_key=sc.size_key)) from size_catalog sc where to_jsonb(sc.size_key)=ct.value limit 1) end) order by ct.value)
       from counts ct where ct.key=g.key
-        and (ct.key<>'availability' or ct.value<>'"held"'::jsonb or r.f->'availability'='"held"'::jsonb or coalesce(p_request->>'held_reasons','')='true')),'[]'::jsonb) options
+        and (ct.key<>'availability' or r.f->'availability'=ct.value or case
+          when ct.value='"held"'::jsonb then coalesce(p_request->>'held_reasons','')='true' and coalesce(p_request->>'piece_states','')<>'true'
+          when ct.value in ('"damaged"'::jsonb,'"reserved"'::jsonb,'"marketing"'::jsonb) then coalesce(p_request->>'piece_states','')='true'
+          else true end)),'[]'::jsonb) options
   from groups g cross join request r
 ),
 revision as (select md5(coalesce((select max(id)::text from public.cat_import_runs),'0')||':'||counter::text) id from public.cat_facet_revision where singleton)
 select case when p_request->>'action'='facets' and r.f='{"category":null,"types":[],"brands":[],"collections":[],"availability":"all","materials":[],"stone_types":[],"stone_presence":null,"movements":[],"case_diameters_mm":[],"case_unspecified":false,"sizes":[],"genders":[],"price_min_uzs":null,"price_max_uzs":null,"q":"","incomplete":false}'::jsonb and (select unfiltered_facets is not null from public.cat_facet_revision where singleton) 
   and coalesce(p_request->>'folds','')<>'true' and coalesce(p_request->>'offered','')<>'true'   -- the ready answer counts references
   then jsonb_build_object('filter_version',2,'normalised_filters',r.f,'adjustments',r.adjustments,'revision',revision.id,
-  'total',(select total_models from public.cat_facet_revision where singleton),'facets',(select case when coalesce(p_request->>'held_reasons','')='true' then fr.unfiltered_facets else (
+  'total',(select total_models from public.cat_facet_revision where singleton),'facets',(select (
     select jsonb_agg(case when g.x->>'key'='availability' then jsonb_set(g.x,'{options}',
-        (select coalesce(jsonb_agg(o.x order by o.n),'[]'::jsonb) from jsonb_array_elements(g.x->'options') with ordinality o(x,n) where o.x->'value'<>'"held"'::jsonb))
-      else g.x end order by g.n) from jsonb_array_elements(fr.unfiltered_facets) with ordinality g(x,n)) end
+        (select coalesce(jsonb_agg(o.x order by o.n),'[]'::jsonb) from jsonb_array_elements(g.x->'options') with ordinality o(x,n) where case
+          when o.x->'value'='"held"'::jsonb then coalesce(p_request->>'held_reasons','')='true' and coalesce(p_request->>'piece_states','')<>'true'
+          when o.x->'value' in ('"damaged"'::jsonb,'"reserved"'::jsonb,'"marketing"'::jsonb) then coalesce(p_request->>'piece_states','')='true'
+          else true end))
+      else g.x end order by g.n) from jsonb_array_elements(fr.unfiltered_facets) with ordinality g(x,n))
     from public.cat_facet_revision fr where fr.singleton)) else jsonb_build_object('filter_version',2,'normalised_filters',r.f,'adjustments',r.adjustments,'revision',revision.id,'total',(select count(distinct gid) from matched)) ||
 case when p_request->>'action'='facets' then jsonb_build_object('facets',(select jsonb_agg(to_jsonb(facet_rows) order by key) from facet_rows))
 else jsonb_build_object('limit',(p_request->>'limit')::int,'offset',(p_request->>'offset')::int,'rows',coalesce((
@@ -2456,6 +2564,9 @@ pieces as materialized (
     v.price_uzs::numeric from variant_facts v
     where not exists(select 1 from public.cat_live_pieces p where p.variant_id=v.variant_id)
       and not exists(select 1 from public.cat_live_incoming i where i.variant_id=v.variant_id and not exists(select 1 from public.cat_live_pieces p where p.serial=i.serial))
+  union all
+  -- here but not offered: known by its id, for its size only
+  select v.model_id,v.variant_id,'label',o.piece_id::text,o.size,null::numeric from variant_facts v join public.ops_pieces o using(variant_id) where o.state in ('damaged','reserved','booked_out')
 ),
 source as materialized (
   select v.*,p.origin,p.serial,p.price,p.size raw_size,
@@ -2565,21 +2676,27 @@ normalised as materialized (
   where o.variant_id is null and not exists(select 1 from public.cat_variants v where v.model_id=m.model_id)
 ),
 pieces as materialized (
-  select v.model_id,p.variant_id,'boutique'::text origin,p.serial,p.price_uzs::numeric price,ps.size_key,ps.size_meta
+  select v.model_id,p.variant_id,'boutique'::text origin,p.serial,p.price_uzs::numeric price,ps.size_key,ps.size_meta,null::text label
   from public.cat_live_pieces p join variant_facts v using(variant_id)
     left join public.cat_piece_sizes ps on ps.source_kind='boutique' and ps.source_id=p.id::text
   union all
-  select v.model_id,i.variant_id,'transit',i.serial,null::numeric,ps.size_key,ps.size_meta
+  select v.model_id,i.variant_id,'transit',i.serial,null::numeric,ps.size_key,ps.size_meta,null
   from public.cat_live_incoming i join variant_facts v using(variant_id)
     left join public.cat_piece_sizes ps on ps.source_kind='transit' and ps.source_id=i.serial
   where not exists(select 1 from public.cat_live_pieces p where p.serial=i.serial)
   union all
-  select v.model_id,v.variant_id,'historical',null,v.price_uzs::numeric,v.spec_size_key,v.spec_size_meta
+  select v.model_id,v.variant_id,'historical',null,v.price_uzs::numeric,v.spec_size_key,v.spec_size_meta,null
   from variant_facts v where not exists(select 1 from public.cat_live_pieces p where p.variant_id=v.variant_id)
     and not exists(select 1 from public.cat_live_incoming i where i.variant_id=v.variant_id and not exists(select 1 from public.cat_live_pieces p where p.serial=i.serial))
+  union all
+  -- each piece that is damaged, reserved or lent (booked out reads "Marketing"), with its own size and price: found under its
+  -- label and nowhere else (cat_filter_v2); without its serial, which would hide the design from a search for it
+  select distinct v.model_id,v.variant_id,'label',null,coalesce(o.price_uzs,v.price_uzs)::numeric,n.size_key,n.size_meta,case o.state when 'booked_out' then 'marketing' else o.state end
+  from variant_facts v join public.ops_pieces o using(variant_id) join pg_temp._cat_facet_stage_v2 n on n.origin='label' and n.serial=o.piece_id::text
+  where o.state in ('damaged','reserved','booked_out')
 ),
 normalised as materialized (
-  select v.model_id,v.variant_id,v.sort_order,p.origin,p.serial,p.price,p.size_key,p.size_meta,coalesce(v.to_order,false) to_order,coalesce(v.has_held,false) has_held,
+  select v.model_id,v.variant_id,v.sort_order,p.origin,p.serial,p.price,p.size_key,p.size_meta,coalesce(v.to_order,false) to_order,coalesce(v.has_held,false) has_held,p.label,
     to_jsonb(coalesce(v.materials,'{}'::text[])) materials,to_jsonb(coalesce(v.stone_types,'{}'::text[])) stones,
     coalesce(v.stone_presence,'unspecified') stone_presence_v2,v.case_mm case_mm_v2,v.movement movement_v2
   from variant_facts v join pieces p on p.model_id=v.model_id and p.variant_id is not distinct from v.variant_id
@@ -2589,14 +2706,14 @@ facts as materialized (
     jsonb_build_object('category',jsonb_build_array(m.category),'types',jsonb_build_array(m.retail_category),
       'brands',jsonb_build_array(m.brand),'collections',case when m.collection is null then '[]'::jsonb else jsonb_build_array(jsonb_build_object('brand',m.brand,'collection',m.collection)) end,
       'genders',case when m.gender is null then '[]'::jsonb else jsonb_build_array(m.gender) end,
-      'availability',jsonb_build_array('all') || case when n.origin<>'historical' then jsonb_build_array(n.origin) else '[]'::jsonb end ||
+      'availability',case when n.label is not null then jsonb_build_array(n.label) else jsonb_build_array('all') || case when n.origin<>'historical' then jsonb_build_array(n.origin) else '[]'::jsonb end ||
         case when n.to_order then '["order"]'::jsonb else '[]'::jsonb end ||
         -- nothing in the boutique, on its way or to order: "held" on the colours whose pieces are here but not offered
         -- (damaged, reserved, booked out), "out" only when the design has no such piece at all
-        case when m.to_order or m.model_id in(select pp.model_id from pieces pp where pp.origin<>'historical') then '[]'::jsonb
+        case when m.to_order or m.model_id in(select pp.model_id from pieces pp where pp.origin in ('boutique','transit')) then '[]'::jsonb
           when n.has_held then '["held"]'::jsonb
           when m.model_id in(select vh.model_id from variant_facts vh where vh.has_held) then '[]'::jsonb
-          else '["out"]'::jsonb end,
+          else '["out"]'::jsonb end end,
       'materials',n.materials,'stone_types',n.stones,
       'stone_presence',jsonb_build_array(n.stone_presence_v2),
       'movements',case when n.movement_v2 is null then '[]'::jsonb else jsonb_build_array(n.movement_v2) end,
@@ -2646,7 +2763,7 @@ checks as materialized (select facts.*,array_remove(array[case when ((f->'catego
 case when ((f->'types' is null or f->'types'='null'::jsonb or f->'types'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'types')='array' then f->'types' else jsonb_build_array(f->'types') end) x where (c->'types') @> jsonb_build_array(x.value)))) is not true then 'types'::text end,
 case when ((f->'brands' is null or f->'brands'='null'::jsonb or f->'brands'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'brands')='array' then f->'brands' else jsonb_build_array(f->'brands') end) x where (c->'brands') @> jsonb_build_array(x.value)))) is not true then 'brands'::text end,
 case when ((f->'collections' is null or f->'collections'='null'::jsonb or f->'collections'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'collections')='array' then f->'collections' else jsonb_build_array(f->'collections') end) x where (c->'collections') @> jsonb_build_array(x.value)))) is not true then 'collections'::text end,
-case when ((f->'availability' is null or f->'availability'='null'::jsonb or f->'availability'='[]'::jsonb or f->'availability'='"all"'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'availability')='array' then f->'availability' else jsonb_build_array(f->'availability') end) x where (c->'availability') @> jsonb_build_array(x.value)))) is not true then 'availability'::text end,
+case when (((f->'availability' is null or f->'availability'='null'::jsonb or f->'availability'='[]'::jsonb or f->'availability'='"all"'::jsonb) and c->'availability' ? 'all' or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'availability')='array' then f->'availability' else jsonb_build_array(f->'availability') end) x where (c->'availability') @> jsonb_build_array(x.value)))) is not true then 'availability'::text end,
 case when ((f->'materials' is null or f->'materials'='null'::jsonb or f->'materials'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'materials')='array' then f->'materials' else jsonb_build_array(f->'materials') end) x where (c->'materials') @> jsonb_build_array(x.value)))) is not true then 'materials'::text end,
 case when ((f->'stone_types' is null or f->'stone_types'='null'::jsonb or f->'stone_types'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'stone_types')='array' then f->'stone_types' else jsonb_build_array(f->'stone_types') end) x where (c->'stone_types') @> jsonb_build_array(x.value)))) is not true then 'stone_types'::text end,
 case when ((f->'stone_presence' is null or f->'stone_presence'='null'::jsonb or f->'stone_presence'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'stone_presence')='array' then f->'stone_presence' else jsonb_build_array(f->'stone_presence') end) x where (c->'stone_presence') @> jsonb_build_array(x.value)))) is not true then 'stone_presence'::text end,
@@ -2965,6 +3082,37 @@ CREATE FUNCTION public.cat_ru_for(vals text[]) RETURNS TABLE(en text, ru text)
     SET search_path TO 'public'
     AS $$
   select t.en, t.ru from cat_text_ru t where t.en = any(vals) $$;
+
+
+--
+-- Name: cat_set_piece_state(uuid, text, text, text, text, text, date, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cat_set_piece_state(p_piece uuid, p_from text, p_state text, p_actor text, p_note text DEFAULT NULL::text, p_client text DEFAULT NULL::text, p_until date DEFAULT NULL::date, p_since timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+declare
+  v_state text; v_since timestamptz; v_note text := nullif(btrim(coalesce(p_note, '')), ''); v_client text := nullif(upper(btrim(coalesce(p_client, ''))), '');
+begin
+  -- Reserved and Marketing ("booked_out"), set and taken off in the Catalogue. Damaged, a status by hand and everything
+  -- else stay with Inventory. What is written, and the history, is ops_move_state's, as for Inventory's own buttons.
+  if not ops_has_right(p_actor, 'reserve_pieces') then raise exception 'Your account cannot reserve or lend pieces.'; end if;
+  if not coalesce((p_from = 'in_stock' and p_state in ('reserved', 'booked_out')) or (p_from in ('reserved', 'booked_out') and p_state = 'in_stock'), false) then
+    raise exception 'That change is not made in the Catalogue.';
+  end if;
+  select state, state_since into v_state, v_since from ops_pieces where piece_id = p_piece for update;
+  if not found then raise exception 'The piece was not found.'; end if;
+  -- the page says what it saw, and since when it stood: somebody else may have reserved, sold or returned the piece since,
+  -- or released it and reserved it for another client
+  if v_state <> p_from or v_since is distinct from p_since then raise exception 'The piece has changed meanwhile. Look again.'; end if;
+  if p_state = 'booked_out' and v_note is null then raise exception 'Write who has it and why.'; end if;
+  if length(v_note) > 500 then raise exception 'The note can be at most 500 characters.'; end if;
+  if p_state <> 'in_stock' and p_until < (now() at time zone 'Asia/Tashkent')::date then raise exception 'The date is in the past.'; end if;
+  if p_state <> 'reserved' then v_client := null; end if;
+  if v_client is not null and not exists (select 1 from crm_clients where client_id = v_client) then raise exception 'No client with that reference.'; end if;
+  perform ops_move_state(p_piece, p_state, p_actor, v_note, v_client, case when p_state <> 'in_stock' then p_until end, null, 'manual', null);
+end $$;
 
 
 --
@@ -3764,7 +3912,7 @@ begin
            case v_kind when 'birthdays' then 'birthday list' else 'client list' end,
            v_rows, case when v_rows = 1 then 'row' else 'rows' end,
            case when v_phones then 'with phone numbers' else 'without phone numbers' end),
-    null, v_actor);
+    null, v_actor, jsonb_build_object('who', v_actor, 'list', v_kind, 'rows', v_rows, 'phones', v_phones));
   return v_id;
 end
 $$;
@@ -6047,16 +6195,35 @@ CREATE FUNCTION public.dev_forget(p_actor text, p_id bigint) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-declare me jsonb := acc_me(p_actor); v_what text;
+declare me jsonb := acc_me(p_actor); v_what record;
 begin
   update ses_devices set forgotten_at = now()
    where id = p_id and forgotten_at is null and last_used_at > now() - interval '90 days'
      and (ses_devices.created_by is null
           or exists (select 1 from board_users u where u.name = ses_devices.created_by and u.active))
-   returning coalesce(name, label, 'unnamed') into v_what;
+   returning name, label into v_what;
   if not found then raise exception 'That device is not on the list.'; end if;
-  perform sec_notice('device_forgotten', 'Device forgotten: ' || v_what || '.', null, me->>'name');
+  perform sec_notice('device_forgotten', 'Device forgotten: ' || coalesce(v_what.name, v_what.label, 'unnamed') || '.', null, me->>'name',
+    jsonb_build_object('device', p_id, 'name', v_what.name, 'label', v_what.label));
 end $$;
+
+
+--
+-- Name: dev_heirs(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.dev_heirs(p_name text) RETURNS TABLE(device_id bigint, heir text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  -- The remembered browsers this person was the first to sign in on, each with the active person who used it last beside
+  -- them. No heir: nobody else uses it. Read by acc_tasks_of (the question) and acc_switch_off (the change).
+  select d.id, (select p.person from ses_device_people p join board_users u on u.name = p.person and u.active
+                 where p.device_id = d.id and p.person <> p_name
+                 order by p.last_at desc, p.person limit 1)
+    from ses_devices d
+   where d.created_by = p_name and d.forgotten_at is null and d.last_used_at > now() - interval '90 days'
+$$;
 
 
 --
@@ -6094,6 +6261,22 @@ begin
      and (ses_devices.created_by is null
           or exists (select 1 from board_users u where u.name = ses_devices.created_by and u.active));
   if not found then raise exception 'That device is not on the list.'; end if;
+end $$;
+
+
+--
+-- Name: dev_this(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.dev_this(p_actor text, p_marker_hash text) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- The number of the browser that is asking, for the list of devices; null when it is not remembered. Only for an
+-- administrator. It gets the marker's fingerprint, never the marker, and keeps nothing.
+declare me jsonb := acc_me(p_actor);
+begin
+  return jsonb_build_object('id', ses_device_of(p_marker_hash));
 end $$;
 
 
@@ -6378,21 +6561,25 @@ $$;
 
 
 --
--- Name: ntc_list(text, text, integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: ntc_list(text, text, integer, bigint); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.ntc_list(p_actor text, p_kind text DEFAULT NULL::text, p_limit integer DEFAULT 50) RETURNS jsonb
+CREATE FUNCTION public.ntc_list(p_actor text, p_kind text DEFAULT NULL::text, p_limit integer DEFAULT 50, p_before bigint DEFAULT NULL::bigint) RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-declare me jsonb := acc_me(p_actor); lim int := least(greatest(coalesce(p_limit, 50), 1), 200);
+declare me jsonb := acc_me(p_actor); lim int := least(greatest(coalesce(p_limit, 50), 1), 200); v_at timestamptz;
 begin
+  -- p_before: the notices after this one in the list (older). One that is gone meanwhile: those with a lower number.
+  select n.created_at into v_at from sec_notices n where n.id = p_before;
   return jsonb_build_object(
     'unread', (select count(*) from sec_notices where read_at is null),
-    'rows', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'created_at', x.created_at, 'kind', x.kind, 'body', x.body,
+    'rows', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'created_at', x.created_at, 'kind', x.kind, 'body', x.body, 'data', x.data,
                         'ip', x.ip, 'person', x.person, 'read', x.read_at is not null) order by x.created_at desc, x.id desc)
-                      from (select * from sec_notices where p_kind is null or kind = p_kind
-                             order by created_at desc, id desc limit lim) x), '[]'::jsonb));
+                      from (select n.* from sec_notices n
+                             where (p_kind is null or n.kind = p_kind)
+                               and (p_before is null or (v_at is null and n.id < p_before) or (n.created_at, n.id) < (v_at, p_before))
+                             order by n.created_at desc, n.id desc limit lim) x), '[]'::jsonb));
 end $$;
 
 
@@ -6765,6 +6952,8 @@ CREATE FUNCTION public.ops_has_right(p_actor text, p_right text) RETURNS boolean
                         when 'view_cost' then u.can_view_cost
                         when 'view_performance' then u.can_view_performance
                         when 'manage_catalogue' then u.can_view_catalogue and u.can_manage_catalogue
+                        -- Reserved and Marketing, set in the Catalogue: a right of its own, or "Manage stock"
+                        when 'reserve_pieces' then u.can_view_catalogue and (u.can_reserve_pieces or u.can_manage_stock)
                         when 'manage_till' then u.can_manage_till   -- wave 4.2a: "Manage the till" (above 40% discount)
                         else false end
       from board_users u
@@ -10693,14 +10882,14 @@ $$;
 
 
 --
--- Name: sec_notice(text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: sec_notice(text, text, text, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.sec_notice(p_kind text, p_body text, p_ip text, p_person text) RETURNS bigint
+CREATE FUNCTION public.sec_notice(p_kind text, p_body text, p_ip text, p_person text, p_data jsonb DEFAULT NULL::jsonb) RETURNS bigint
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  insert into public.sec_notices (kind, body, ip, person) values (p_kind, p_body, p_ip, p_person) returning id;
+  insert into public.sec_notices (kind, body, ip, person, data) values (p_kind, p_body, p_ip, p_person, p_data) returning id;
 $$;
 
 
@@ -10885,6 +11074,8 @@ declare t public.auth_attempts%rowtype;
         new_id bigint;
         msg text;
         creator text;
+        gone record;
+        held int := 0;
 begin
   perform pg_advisory_xact_lock(hashtext('ses_record'));
   select * into t from public.auth_attempts where id = p_try;
@@ -10921,22 +11112,38 @@ begin
 
     if p_new_marker_hash ~ '^[0-9a-fA-F]{64}$'
        and not exists (select 1 from public.ses_devices where marker_hash = lower(p_new_marker_hash)) then
-      -- At most 8 live devices per creator (see above): make room first, or remember nothing.
-      if nullif(p_person, '') is not null
-         and (select count(*) from public.ses_devices
-               where created_by = p_person and forgotten_at is null
-                 and last_used_at > now() - interval '90 days') >= 8 then
+      lbl := left(btrim(coalesce(p_label, '')), 60);
+      -- At most 8 live devices per creator (see above): make room first, or remember nothing. One taken over from a colleague
+      -- who was switched off (wave 6) is beside the eight.
+      if nullif(p_person, '') is not null then
+        held := (select count(*) from public.ses_devices
+                  where created_by = p_person and forgotten_at is null and not handed_over
+                    and last_used_at > now() - interval '90 days');
+      end if;
+      if held >= 8 then
         update public.ses_devices set forgotten_at = now()
          where id = (select x.id from public.ses_devices x
-                      where x.created_by = p_person and x.forgotten_at is null
+                      where x.created_by = p_person and x.forgotten_at is null and not x.handed_over
                         and x.last_used_at > now() - interval '90 days'
                         and not exists (select 1 from public.ses_device_people p
                                          where p.device_id = x.id and p.person <> p_person)
                       order by x.last_used_at, x.id
-                      limit 1);
-        if not found then return jsonb_build_object('new_device', false); end if;
+                      limit 1)
+         returning id, name, label into gone;
+        -- wave 6: neither happens in silence. Not remembered: at most one notice a day per person.
+        if not found then
+          if not exists (select 1 from public.sec_notices
+                          where kind = 'device_full' and person = p_person and created_at > now() - interval '1 day') then
+            perform public.sec_notice('device_full',
+              'A new device was not remembered: this person already has ' || held || ' remembered devices, all used by others too. Forget one in Devices.',
+              t.ip, p_person, jsonb_build_object('count', held, 'label', nullif(lbl, '')));
+          end if;
+          return jsonb_build_object('new_device', false);
+        end if;
+        perform public.sec_notice('device_dropped',
+          'An old device was forgotten to make room for a new one: ' || coalesce(gone.name, gone.label, 'unnamed') || '.',
+          t.ip, p_person, jsonb_build_object('device', gone.id, 'name', gone.name, 'label', gone.label));
       end if;
-      lbl := left(btrim(coalesce(p_label, '')), 60);
       insert into public.ses_devices (marker_hash, label, created_by)
       values (lower(p_new_marker_hash), nullif(lbl, ''), nullif(p_person, ''))
       on conflict (marker_hash) do nothing returning id into new_id;
@@ -10946,7 +11153,8 @@ begin
         end if;
         update public.auth_attempts set device_id = new_id where id = p_try;
         perform public.sec_notice('new_device',
-          'Signed in on a new device: ' || coalesce(nullif(lbl, ''), 'unnamed') || '.', t.ip, nullif(p_person, ''));
+          'Signed in on a new device: ' || coalesce(nullif(lbl, ''), 'unnamed') || '.', t.ip, nullif(p_person, ''),
+          jsonb_build_object('device', new_id, 'label', nullif(lbl, '')));
         return jsonb_build_object('new_device', true);
       end if;
     end if;
@@ -10963,7 +11171,7 @@ begin
            and created_at > now() - interval '15 minutes') >= 5
        and not exists (select 1 from public.sec_notices
                         where kind = 'signin_pause_device' and body = msg and created_at > now() - interval '15 minutes') then
-      perform public.sec_notice('signin_pause_device', msg, t.ip, null);
+      perform public.sec_notice('signin_pause_device', msg, t.ip, null, jsonb_build_object('device', t.device_id, 'count', 5));
     end if;
     -- The person's shared allowance (devices first seen in the last 24 hours only; null for an older device):
     -- 40 or more wrong tries, its own kind of notice, once per 15 minutes per person.
@@ -10974,7 +11182,7 @@ begin
                           and created_at > now() - interval '15 minutes') then
       perform public.sec_notice('signin_pause_person',
         '40 wrong passcodes across the devices one person first signed in on in the last 24 hours; those devices are paused for 15 minutes.',
-        t.ip, creator);
+        t.ip, creator, jsonb_build_object('count', 40));
     end if;
     return jsonb_build_object('new_device', false);
   end if;
@@ -10985,7 +11193,7 @@ begin
      and not exists (select 1 from public.sec_notices
                       where kind = 'signin_pause_address' and ip = t.ip and created_at > now() - interval '15 minutes') then
     perform public.sec_notice('signin_pause_address',
-      '5 wrong passcodes from one address; that address is paused for 15 minutes.', t.ip, null);
+      '5 wrong passcodes from one address; that address is paused for 15 minutes.', t.ip, null, jsonb_build_object('count', 5));
   end if;
   select outside_limit into lim from public.ses_settings;
   lim := coalesce(lim, 20);
@@ -10993,7 +11201,7 @@ begin
      and not exists (select 1 from public.sec_notices
                       where kind = 'signin_pause_outside' and created_at > now() - interval '15 minutes') then
     perform public.sec_notice('signin_pause_outside',
-      lim || ' wrong passcodes from unknown addresses; sign-in from unknown addresses is paused for 15 minutes.', t.ip, null);
+      lim || ' wrong passcodes from unknown addresses; sign-in from unknown addresses is paused for 15 minutes.', t.ip, null, jsonb_build_object('count', lim));
   end if;
   return jsonb_build_object('new_device', false);
 end $_$;
@@ -13506,6 +13714,14 @@ begin
     t.piece_ref := left(nullif(btrim(coalesce(p_task->>'piece_ref', '')), ''), 80); v_changed := array_append(v_changed, 'piece'::text);
   end if;
 
+  -- a sensitive task is not given to somebody who cannot see it (the owner, 25 Dec 2026; wave 6, slice 6.6). Asked when this save
+  -- changes the owner or the mark, of the row as it is under the lock; the rule is the one of tsk_me. Nobody as owner is fine, and
+  -- a task that stood that way before can still be changed in its other fields.
+  if t.sensitive and t.owner is not null and v_changed && array['owner', 'sensitive']
+     and not exists (select 1 from board_users u where u.id = t.owner_id and u.active and u.can_view_sensitive and u.can_use_backoffice_tasks) then
+    raise exception 'That person cannot see sensitive tasks. Choose another person.';
+  end if;
+
   update tsk_tasks set scope_id = t.scope_id, title = t.title, notes = t.notes, owner = t.owner, owner_id = t.owner_id, helper = t.helper, due_on = t.due_on, priority = t.priority,
          status = t.status, done_at = t.done_at, sensitive = t.sensitive, piece_ref = t.piece_ref, updated_at = now() where task_id = t.task_id;
 
@@ -13569,7 +13785,9 @@ begin
     'me', me,
     'scopes', coalesce((select jsonb_agg(jsonb_build_object('scope_id', s.scope_id, 'ribbon', s.ribbon, 'slug', s.slug, 'name_en', s.name_en, 'name_ru', s.name_ru)
                           order by s.ribbon desc, s.sort_order) from tsk_scopes s where (me->>s.ribbon)::boolean), '[]'::jsonb),
-    'people', coalesce((select jsonb_agg(jsonb_build_object('name', u.name, 'floor', u.can_use_floor_tasks, 'backoffice', u.can_use_backoffice_tasks) order by u.name)
+    -- who may see sensitive tasks (the rule of tsk_me) is told only to a person who may see them too (wave 6, slice 6.6)
+    'people', coalesce((select jsonb_agg(jsonb_build_object('name', u.name, 'floor', u.can_use_floor_tasks, 'backoffice', u.can_use_backoffice_tasks)
+                                         || case when (me->>'sensitive')::boolean then jsonb_build_object('sensitive', u.can_view_sensitive and u.can_use_backoffice_tasks) else '{}'::jsonb end order by u.name)
                           from board_users u where u.active and (u.can_use_floor_tasks or u.can_use_backoffice_tasks)), '[]'::jsonb),
     'tasks', coalesce((select jsonb_agg(tsk_task_json(t.task_id, me) order by t.due_on nulls last, t.created_at)
                          from tsk_tasks t join tsk_scopes s on s.scope_id = t.scope_id
@@ -13683,16 +13901,19 @@ declare
   doc jsonb;
 begin
   with
+  -- the whole log without test logins: marked as one, or named "Claude ..." or "QA ..." (the rule of acc_person_json)
+  real_logins as (
+    select u.* from usage_logins u where not u.is_test and u.who not ilike 'Claude%' and u.who not ilike 'QA %'),
   log as (
-    select u.*, (u.at at time zone 'Asia/Tashkent')::date as day from usage_logins u
-     where not u.is_test and u.at >= (today - d + 1)::timestamp at time zone 'Asia/Tashkent'),
+    select u.*, (u.at at time zone 'Asia/Tashkent')::date as day from real_logins u
+     where u.at >= (today - d + 1)::timestamp at time zone 'Asia/Tashkent'),
   rights as (
     select b.name, b.active, t.tool, coalesce((hub_tools(b.name)->>t.tool)::boolean, false) as allowed
       from board_users b cross join unnest(tool_list) as t(tool)
-     where b.name not ilike 'Claude%'),
+     where b.name not ilike 'Claude%' and b.name not ilike 'QA %'),
   people as (
     select name, bool_or(active) active from (
-      select name, active from board_users where active and name not ilike 'Claude%'
+      select name, active from board_users where active and name not ilike 'Claude%' and name not ilike 'QA %'
       union all select distinct who, false from log) x
     group by name),
   per_tool as (
@@ -13700,7 +13921,7 @@ begin
       coalesce((select bool_and(coalesce(r.allowed, false) and r.active) from rights r where r.name = p.name and r.tool = t.tool), false) as allowed,
       (select count(*) from log l where l.who = p.name and l.tool = t.tool) as logins,
       (select count(distinct l.day) from log l where l.who = p.name and l.tool = t.tool) as days,
-      (select max(u.at) from usage_logins u where u.who = p.name and u.tool = t.tool and not u.is_test) as last_at
+      (select max(u.at) from real_logins u where u.who = p.name and u.tool = t.tool) as last_at
       from people p cross join unnest(tool_list) as t(tool)),
   person as (
     select p.name, p.active,
@@ -13708,14 +13929,14 @@ begin
       (select count(*) from log l where l.who = p.name) as logins_n,
       (select count(distinct l.day) from log l where l.who = p.name and l.day > today - 7) as days_7,
       (select count(distinct l.day) from log l where l.who = p.name) as days_n,
-      (select max(u.at) from usage_logins u where u.who = p.name and not u.is_test) as last_at,
-      (select u.tool from usage_logins u where u.who = p.name and not u.is_test order by u.at desc, u.id desc limit 1) as last_tool,
+      (select max(u.at) from real_logins u where u.who = p.name) as last_at,
+      (select u.tool from real_logins u where u.who = p.name order by u.at desc, u.id desc limit 1) as last_tool,
       (select jsonb_object_agg(pt.tool, jsonb_build_object('allowed', pt.allowed, 'logins', pt.logins, 'days', pt.days, 'last_at', pt.last_at))
          from per_tool pt where pt.name = p.name) as tools
       from people p)
   select jsonb_build_object(
     'as_of', now(), 'today', today, 'days', d,
-    'since', (select min(at) from usage_logins where not is_test),
+    'since', (select min(at) from real_logins),
     'tools', to_jsonb(tool_list),
     'people', coalesce((select jsonb_agg(to_jsonb(x) order by x.active desc, x.last_at desc nulls last, x.name) from person x), '[]'),
     'daily', (select jsonb_agg(jsonb_build_object('day', g.day,
@@ -13723,7 +13944,7 @@ begin
         'people', (select count(distinct l.who) from log l where l.day = g.day)) order by g.day)
       from (select gs::date as day from generate_series((today - d + 1)::timestamp, today::timestamp, interval '1 day') gs) g),
     'recent', coalesce((select jsonb_agg(jsonb_build_object('at', x.at, 'who', x.who, 'tool', x.tool) order by x.at desc, x.id desc)
-      from (select id, at, who, tool from usage_logins where not is_test order by at desc, id desc limit 100) x), '[]')
+      from (select id, at, who, tool from log order by at desc, id desc limit 100) x), '[]')
   ) into doc;
   return doc;
 end $$;
@@ -13858,6 +14079,7 @@ CREATE TABLE public.board_users (
     can_view_my_performance boolean DEFAULT false NOT NULL,
     can_view_manager_kpis boolean DEFAULT false NOT NULL,
     sells boolean DEFAULT false NOT NULL,
+    can_reserve_pieces boolean DEFAULT false NOT NULL,
     CONSTRAINT board_users_edit_perf_needs_view CHECK (((NOT can_edit_performance) OR can_view_performance)),
     CONSTRAINT board_users_manager_kpis_needs_view CHECK (((NOT can_view_manager_kpis) OR can_view_performance)),
     CONSTRAINT board_users_role_check CHECK (((role IS NULL) OR (length(role) <= 80)))
@@ -13967,6 +14189,13 @@ COMMENT ON COLUMN public.board_users.can_view_my_performance IS 'Performance: ma
 --
 
 COMMENT ON COLUMN public.board_users.can_view_manager_kpis IS 'Performance: may see and edit the managers'' scorecards. Needs can_view_performance (a table check and the Access tool keep the two in step).';
+
+
+--
+-- Name: COLUMN board_users.can_reserve_pieces; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.board_users.can_reserve_pieces IS 'Sets Reserved and Marketing on a piece in the Catalogue, and takes them off. Needs can_view_catalogue.';
 
 
 --
@@ -17384,7 +17613,8 @@ CREATE TABLE public.sec_notices (
     body text NOT NULL,
     ip text,
     person text,
-    read_at timestamp with time zone
+    read_at timestamp with time zone,
+    data jsonb
 );
 
 
@@ -17425,7 +17655,8 @@ CREATE TABLE public.ses_devices (
     name text,
     first_seen_at timestamp with time zone DEFAULT now() NOT NULL,
     last_used_at timestamp with time zone DEFAULT now() NOT NULL,
-    forgotten_at timestamp with time zone
+    forgotten_at timestamp with time zone,
+    handed_over boolean DEFAULT false NOT NULL
 );
 
 
@@ -21852,6 +22083,14 @@ ALTER TABLE public.weeks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.write_log ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: FUNCTION acc_admin_code(p_person uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.acc_admin_code(p_person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.acc_admin_code(p_person uuid) TO service_role;
+
+
+--
 -- Name: FUNCTION acc_fill_actor_links(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -21873,6 +22112,14 @@ GRANT ALL ON FUNCTION public.acc_fill_person_links() TO service_role;
 
 REVOKE ALL ON FUNCTION public.acc_fill_seller_list_links() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.acc_fill_seller_list_links() TO service_role;
+
+
+--
+-- Name: FUNCTION acc_history(p_actor text, p_person uuid, p_before bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.acc_history(p_actor text, p_person uuid, p_before bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.acc_history(p_actor text, p_person uuid, p_before bigint) TO service_role;
 
 
 --
@@ -21905,6 +22152,14 @@ GRANT ALL ON FUNCTION public.acc_me(p_actor text) TO service_role;
 
 REVOKE ALL ON FUNCTION public.acc_passcode(p_actor text, p_person uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.acc_passcode(p_actor text, p_person uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION acc_passcode_notice(p_kind text, p_actor text, p_whose text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.acc_passcode_notice(p_kind text, p_actor text, p_whose text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.acc_passcode_notice(p_kind text, p_actor text, p_whose text) TO service_role;
 
 
 --
@@ -22393,6 +22648,14 @@ GRANT ALL ON FUNCTION public.cat_refresh_to_order(p_models text[]) TO service_ro
 
 REVOKE ALL ON FUNCTION public.cat_ru_for(vals text[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cat_ru_for(vals text[]) TO service_role;
+
+
+--
+-- Name: FUNCTION cat_set_piece_state(p_piece uuid, p_from text, p_state text, p_actor text, p_note text, p_client text, p_until date, p_since timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cat_set_piece_state(p_piece uuid, p_from text, p_state text, p_actor text, p_note text, p_client text, p_until date, p_since timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cat_set_piece_state(p_piece uuid, p_from text, p_state text, p_actor text, p_note text, p_client text, p_until date, p_since timestamp with time zone) TO service_role;
 
 
 --
@@ -22957,6 +23220,14 @@ GRANT ALL ON FUNCTION public.dev_forget(p_actor text, p_id bigint) TO service_ro
 
 
 --
+-- Name: FUNCTION dev_heirs(p_name text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.dev_heirs(p_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.dev_heirs(p_name text) TO service_role;
+
+
+--
 -- Name: FUNCTION dev_list(p_actor text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -22970,6 +23241,14 @@ GRANT ALL ON FUNCTION public.dev_list(p_actor text) TO service_role;
 
 REVOKE ALL ON FUNCTION public.dev_rename(p_actor text, p_id bigint, p_name text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.dev_rename(p_actor text, p_id bigint, p_name text) TO service_role;
+
+
+--
+-- Name: FUNCTION dev_this(p_actor text, p_marker_hash text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.dev_this(p_actor text, p_marker_hash text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.dev_this(p_actor text, p_marker_hash text) TO service_role;
 
 
 --
@@ -23077,11 +23356,11 @@ GRANT ALL ON FUNCTION public.news_unseen(p_name text) TO service_role;
 
 
 --
--- Name: FUNCTION ntc_list(p_actor text, p_kind text, p_limit integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION ntc_list(p_actor text, p_kind text, p_limit integer, p_before bigint); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.ntc_list(p_actor text, p_kind text, p_limit integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.ntc_list(p_actor text, p_kind text, p_limit integer) TO service_role;
+REVOKE ALL ON FUNCTION public.ntc_list(p_actor text, p_kind text, p_limit integer, p_before bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ntc_list(p_actor text, p_kind text, p_limit integer, p_before bigint) TO service_role;
 
 
 --
@@ -23705,11 +23984,11 @@ GRANT ALL ON FUNCTION public.rls_auto_enable() TO service_role;
 
 
 --
--- Name: FUNCTION sec_notice(p_kind text, p_body text, p_ip text, p_person text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION sec_notice(p_kind text, p_body text, p_ip text, p_person text, p_data jsonb); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.sec_notice(p_kind text, p_body text, p_ip text, p_person text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.sec_notice(p_kind text, p_body text, p_ip text, p_person text) TO service_role;
+REVOKE ALL ON FUNCTION public.sec_notice(p_kind text, p_body text, p_ip text, p_person text, p_data jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sec_notice(p_kind text, p_body text, p_ip text, p_person text, p_data jsonb) TO service_role;
 
 
 --
