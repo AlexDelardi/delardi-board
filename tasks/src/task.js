@@ -154,8 +154,11 @@ async function panelOpen(id) {
   renderPanel();
   try {
     if (!UUID.test(id)) throw fault(400, "That task was not found.");
-    const t = await api("task", { task_id: id });
+    let t = await api("task", { task_id: id });
     if (S.panel !== p) return;
+    // ticked or changed in the list while it was on its way: what has come is older than the row, so it is read again
+    const row = S.doc && S.doc.tasks.find((x) => x.task_id === id);
+    if (row && olderThan(t, row)) { t = await api("task", { task_id: id }); if (S.panel !== p) return; }
     panelBase(p, t);
     // the list beside it is the one it stands in
     if (t.ribbon !== S.ribbon && ribbons().includes(t.ribbon) && route().name !== "archive") { S.ribbon = t.ribbon; sstore(RIBBON_KEY, t.ribbon); renderAll(); }

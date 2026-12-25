@@ -103,6 +103,17 @@ module.exports = async (run, browser) => {
       check(`double tap (${ms}, ${gap}): no script errors`, errors.length === 0, errors);
       await ctx.close();
     }
+    // on a box that is ticked already: the task is taken back, and the second tap does not tick it again (before the answer, or after it)
+    for (const [ms, gap, touch] of [[200, 120, true], [200, 280, true], [400, 200, false], [30, 250, false]]) {
+      const { ctx, page, errors, net } = await setup(browser, { width: touch ? 390 : 1024, height: 780 }, { pass: "rep", touch });
+      await page.click(box(RING)); await page.waitForFunction(() => !saveNow); await page.waitForTimeout(700);
+      net.task = net.save = ms;
+      await doubleTap(page, box(RING), gap);
+      await page.waitForTimeout(300); await page.waitForFunction(() => !saveNow); await page.waitForTimeout(150);
+      check(`double tap on a ticked box (${ms}, ${gap}): the task is taken back, and stays so`, finished().length === 0 && callsOf("save").length === 2 && (await ticked(page, RING)) === "false" && !(await page.$(".kit-undo-text")), [finished(), callsOf("save").length]);
+      check(`double tap on a ticked box (${ms}, ${gap}): no script errors`, errors.length === 0, errors);
+      await ctx.close();
+    }
     // Reopen and Restore: the second tap meant for the row that has gone does nothing to the one that took its place
     mock.reset();
     for (let i = 0; i < 3; i++) mock.mk({ scope_id: 1, title: "Zz old " + i, owner: "Zz Rita Rep", status: "done", done_at: new Date(Date.now() - (i + 1) * 3600000).toISOString() });
@@ -158,7 +169,7 @@ module.exports = async (run, browser) => {
     await page.click(box(QUOTE)); await page.waitForFunction(() => document.querySelector("#toast").textContent === "Undone.");
     check("undo: a press on the ticked box does the same, and the bar goes", taskOf(QUOTE).status === "in_progress" && !(await page.$(".kit-undo")) && (await ticked(page, QUOTE)) === "false");
     // it fails
-    await page.click(box(QUOTE)); await undoText(page);
+    await later(700); await page.click(box(QUOTE)); await undoText(page);
     net.task = [undefined, "abort"]; net.save = ["abort"];                 // it is read first (what was it before?), then sent, then looked for
     await page.click(".kit-undo-btn"); await page.waitForSelector("#toast-stay p");
     check("undo: when it does not get through it is said, with the task's name, and the task is done", /^Send the watch quote: No connection\./.test((await stayed(page)).join()) && taskOf(QUOTE).status === "done" && !(await page.$(".kit-undo")), await stayed(page));
@@ -247,7 +258,7 @@ module.exports = async (run, browser) => {
     // a Refresh brings the news before anybody presses Undo
     await page.waitForTimeout(600); await page.click(box(QUOTE)); await undoText(page); other("lead", "save", { task: { task_id: taskOf(QUOTE).task_id, status: "waiting" } }); await refresh(page);
     check("moved on by somebody else, Refresh: no bar, and the row as it stands", await none(page) && /Waiting/.test(await page.textContent(rowOf(QUOTE))) && (await ticked(page, QUOTE)) === "false", await ticked(page, QUOTE));
-    await page.click(box(QUOTE)); await undoText(page); await refresh(page);
+    await page.waitForTimeout(500); await page.click(box(QUOTE)); await undoText(page); await refresh(page);
     check("nothing has happened to it, Refresh: the bar and the ticked row stay", !!(await page.$(".kit-undo-btn")) && (await ticked(page, QUOTE)) === "true");
     other("lead", "archive", { task_id: taskOf(QUOTE).task_id, on: true }); await refresh(page);
     check("archived by somebody else, Refresh: the bar goes", await none(page) && !(await page.$(rowOf(QUOTE))));

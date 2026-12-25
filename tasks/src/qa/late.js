@@ -491,6 +491,18 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // Opened, and its row ticked before the task has come: the answer is older than the tick, and the task is read again
+  await run("opened and ticked", async () => {
+    const { ctx, page, errors, net } = await setup(browser, { width: 1280, height: 800 }, { pass: "rep" });
+    const t = taskOf("Check the strap order"), li = `#list li[data-id="${t.task_id}"]`;
+    net.save = [100]; net.task = [600];
+    await page.click(li + " .task-open"); await page.waitForTimeout(30); await page.click(li + " .quick");
+    await reading(page, "Check the strap order"); await page.waitForTimeout(400);
+    check("ticked before the open task has come: it says Done, as the file and the bar do", t.status === "done" && (await page.$eval("#t-status [aria-pressed=true]", (n) => n.getAttribute("data-status") || n.textContent)).toLowerCase() === "done" && (await undoText(page) || "").startsWith("Done:"), [t.status, await page.$eval("#t-status [aria-pressed=true]", (n) => n.textContent)]);
+    check("opened and ticked: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
   // The stand-in keeps the service's own limits, or a check here would prove nothing (api/index.ts taskIn, db/functions/tsk_save.sql, tsk_comment.sql)
   await run("the stand-in's limits", async () => {
     mock.reset();

@@ -26,6 +26,13 @@ function standing(list) {
   return list;
 }
 const justMoved = () => performance.now() - movedAt < TAP_MS;       // the second tap was meant for the row that has gone
+let boxTap = { id: null, at: 0 };
+// The second tap on the box of one row belongs to the first, whatever the first has done: ticked it, or taken the tick back.
+function sameTap(id) {
+  const at = performance.now(), same = boxTap.id === id && at - boxTap.at < TAP_MS;
+  if (!same) boxTap = { id, at };
+  return same;
+}
 const heldOn = (id) => { const h = held.get(id); return !!h && !h.off; };          // the row shows what its own button has done
 const openOf = (list) => list.filter((t) => !heldOn(t.task_id)).length;
 const rowNode = (id) => $('#list li[data-id="' + CSS.escape(id) + '"]');
@@ -78,6 +85,7 @@ const settled = (t, r, ms) => { const h = held.get(t.task_id); if (h) { h.busy =
 // One way for both: a press on the box of its row, and "Done" in the open task (p).
 function markDone(t, p) {
   const id = t.task_id, h = held.get(id), was = h ? h.t : t;          // as it stood before the first of several presses
+  if (!p && sameTap(id)) return;
   if (heldOn(id) && !p) { if (!h.busy && performance.now() - h.at > TAP_MS) takeBack(was).then(() => toast(tr("Undone.")), (e) => { if (e) toast(e.message); }); return; }
   if (!p && !h && justMoved()) return;
   const last = press(id, "done");

@@ -2969,6 +2969,12 @@ function standing(list) {
   return list;
 }
 const justMoved = () => performance.now() - movedAt < TAP_MS;
+let boxTap = { id: null, at: 0 };
+function sameTap(id) {
+  const at = performance.now(), same = boxTap.id === id && at - boxTap.at < TAP_MS;
+  if (!same) boxTap = { id, at };
+  return same;
+}
 const heldOn = (id) => { const h = held.get(id); return !!h && !h.off; };
 const openOf = (list) => list.filter((t) => !heldOn(t.task_id)).length;
 const rowNode = (id) => $('#list li[data-id="' + CSS.escape(id) + '"]');
@@ -3012,6 +3018,7 @@ const notTaken = (t, last) => (e) => { last.over(); tellStay(t.task_id, t.title,
 const settled = (t, r, ms) => { const h = held.get(t.task_id); if (h) { h.busy = false; h.until = Date.now() + ms; } putTask(r); };
 function markDone(t, p) {
   const id = t.task_id, h = held.get(id), was = h ? h.t : t;
+  if (!p && sameTap(id)) return;
   if (heldOn(id) && !p) { if (!h.busy && performance.now() - h.at > TAP_MS) takeBack(was).then(() => toast(tr("Undone.")), (e) => { if (e) toast(e.message); }); return; }
   if (!p && !h && justMoved()) return;
   const last = press(id, "done");
@@ -3412,8 +3419,10 @@ async function panelOpen(id) {
   renderPanel();
   try {
     if (!UUID.test(id)) throw fault(400, "That task was not found.");
-    const t = await api("task", { task_id: id });
+    let t = await api("task", { task_id: id });
     if (S.panel !== p) return;
+    const row = S.doc && S.doc.tasks.find((x) => x.task_id === id);
+    if (row && olderThan(t, row)) { t = await api("task", { task_id: id }); if (S.panel !== p) return; }
     panelBase(p, t);
     if (t.ribbon !== S.ribbon && ribbons().includes(t.ribbon) && route().name !== "archive") { S.ribbon = t.ribbon; sstore(RIBBON_KEY, t.ribbon); renderAll(); }
   } catch (e) { if (S.panel !== p) return; p.err = e.say || (() => String(e)); p.again = mayBeSaved(e); }
