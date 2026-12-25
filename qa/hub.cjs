@@ -339,6 +339,70 @@ const dir = (id) => DIR[id] || id;
   });
 
   const field = (page) => page.inputValue("#pass");
+  await run("home field not red", async () => {
+    // red is for a passcode that is wrong or refused, not for a line or a server that failed
+    const look = (page) => page.evaluate(() => { const n = document.getElementById("pass"); n.blur(); const c = getComputedStyle(n); return { invalid: n.getAttribute("aria-invalid"), edge: c.borderTopColor, wide: c.borderTopWidth }; });
+    for (const lang of ["en", "ru"]) {
+      const w = world(), { ctx, page } = await open(browser, w, "", { lang, clock: true });
+      await page.waitForSelector("#signin:not([hidden])");
+      const calm = await look(page);
+      for (const how of ["abort", 500, 403, "page", "hang"]) {
+        w.net = { unlock: [how] }; await signIn(page, "rep"); await wait(page);
+        if (how === "hang") { await page.clock.fastForward(21000); await wait(page); }
+        const a = await look(page);
+        check(lang + ", the sign-in failed (" + how + "): it is said, and the field looks as before", (await err(page)) !== "" && a.invalid === null && a.edge === calm.edge && a.wide === calm.wide, a);
+      }
+      w.net = {};
+      for (const code of ["nope", "flood", "pause", ""]) {
+        await signIn(page, code); await wait(page);
+        const a = await look(page);
+        check(lang + ", the passcode is refused or missing (" + (code || "empty") + "): the field is red and says so", a.invalid === "true" && a.edge === "rgb(140, 47, 47)", a);
+      }
+      await ctx.close();
+    }
+  });
+  await run("home no usable body", async () => {
+    // a 200 that is not the service's own answer (a Wi-Fi sign-in page, null, half an answer) is no answer
+    const gives = (page, body) => page.context().route(HUB, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body }));
+    const soon = new Date(Date.now() + 8 * 3600e3).toISOString(), tools = { crm: true }, token = "zz-token-" + "x".repeat(40);
+    const J = JSON.stringify;
+    for (const [what, body] of [["a page", "<!DOCTYPE html><title>Zz Wi-Fi sign-in</title>"], ["nothing", ""], ["null", "null"], ["a text", '"ok"'], ["a list", "[]"], ["{}", "{}"],
+      ["no token", J({ name: "Zz Rita Rep", expires_at: soon, tools })], ["no tools", J({ token, name: "Zz Rita Rep", expires_at: soon })], ["no end", J({ token, name: "Zz Rita Rep", tools })]]) {
+      const w = world(), { ctx, page, errors } = await open(browser, w, "");
+      await page.waitForSelector("#signin:not([hidden])"); await gives(page, body);
+      await signIn(page, "rep"); await wait(page);
+      check("sign-in answered with 200 and " + what + ": the server did not answer, and one press tries again", (await err(page)) === SLOW && (await free(page)) && (await field(page)) === "rep" && (await stored(page)) === null && !(await vis(page, "#tools")), { says: await err(page), button: await page.textContent("#signin-btn") });
+      check("sign-in answered with 200 and " + what + ": no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    for (const [what, body] of [["null", "null"], ["a list", "[]"], ["no tools", J({ name: "Zz Rita Rep", expires_at: soon })], ["no end", J({ name: "Zz Rita Rep", tools })]]) {
+      const w = world(), sd = seed(w, "rep"), { ctx, page, errors } = await open(browser, w, "", { seed: sd });
+      await page.waitForSelector("#tools:not([hidden])"); await wait(page); await gives(page, body);
+      const kept = await stored(page);
+      await page.reload(); await saysSoon(page, EN_SERVER);
+      check("who is this, answered with 200 and " + what + ": the tiles and the session stay, it says that the server did not answer", (await said(page)) === EN_SERVER && (await vis(page, "#again")) && (await vis(page, "#tools")) && (await stored(page)) === kept, await said(page));
+      check("who is this, answered with 200 and " + what + ": no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // Lock: only the service's own yes says that it was heard
+    for (const body of ["<!DOCTYPE html><title>Zz Wi-Fi sign-in</title>", "null", "{}"]) {
+      const w = world(), sd = seed(w, "rep"), { ctx, page, errors } = await open(browser, w, "", { seed: sd });
+      await page.waitForSelector("#tools:not([hidden])"); await wait(page); await gives(page, body);
+      await page.click(LOCK);
+      check("Lock answered with 200 and " + body.slice(0, 9) + ": signed out here, and it says that the server did not hear it", (await saysSoon(page, "You are signed out here. The server did not hear it and ends the session within 30 minutes.")) && (await vis(page, "#signin")) && (await stored(page)) === null && errors.length === 0, [await said(page), errors]);
+      await ctx.close();
+    }
+    // a late 200 without a body, after the 20 seconds: nothing breaks
+    const w = world(); w.net = { unlock: ["hang"] };
+    const { ctx, page, errors } = await open(browser, w, "", { clock: true });
+    await page.waitForSelector("#signin:not([hidden])");
+    let go; const held = new Promise((yes) => { go = yes; });
+    await ctx.route(HUB, async (r) => { await held; return r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: "null" }); });
+    await signIn(page, "rep"); await wait(page); await page.clock.fastForward(21000); await wait(page);
+    go(); await wait(page);
+    check("a late 200 without a body: dropped, no script errors", (await err(page)) === SLOW && errors.length === 0, [await err(page), errors]);
+    await ctx.close();
+  });
   await run("home passcode left", async () => {
     // a passcode that waits after a failed answer is for the person who typed it, not for the next one at a shared iPad: 60
     // seconds after the last key or the failed answer the field is empty, and nothing is said about it

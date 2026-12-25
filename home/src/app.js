@@ -82,6 +82,7 @@
   var notice = null;    // a key of T, shown above the cards or the sign-in card
   var trouble = null;   // "offline" or "unanswered" while the server has not said who this is: shown in place of the notice, with Try again
   var signErr = null;   // a key of T, under the passcode field
+  var LINE_ERR = ["offline", "slow", "failed"];   // those of them that say the line or the server failed
   var busy = false;
   var unread = 0;       // unread notices for the Access tile, from the last unlock / me answer (0: no badge)
   function param(name) {
@@ -292,7 +293,8 @@
     if (told) { $("say").querySelector("p").textContent = t[told.key]; $("say").querySelector("button").setAttribute("aria-label", t.close); }
     $("signin-err").hidden = !signErr;
     $("signin-err").textContent = signErr ? t[signErr] : "";
-    if (signErr) $("pass").setAttribute("aria-invalid", "true"); else $("pass").removeAttribute("aria-invalid");
+    // red is for the passcode itself: missing, wrong or refused. The line and the server are no fault of what was typed.
+    if (signErr && LINE_ERR.indexOf(signErr) < 0) $("pass").setAttribute("aria-invalid", "true"); else $("pass").removeAttribute("aria-invalid");
     $("signin-btn").disabled = busy;
     $("signin-btn").textContent = busy ? t.checking : t.sign_in;
     var accessOk = false;

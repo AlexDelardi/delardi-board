@@ -2122,6 +2122,7 @@ function seasonMarkEl(kind) {
   var notice = null;
   var trouble = null;
   var signErr = null;
+  var LINE_ERR = ["offline", "slow", "failed"];
   var busy = false;
   var unread = 0;
   function param(name) {
@@ -2305,7 +2306,7 @@ function seasonMarkEl(kind) {
     if (told) { $("say").querySelector("p").textContent = t[told.key]; $("say").querySelector("button").setAttribute("aria-label", t.close); }
     $("signin-err").hidden = !signErr;
     $("signin-err").textContent = signErr ? t[signErr] : "";
-    if (signErr) $("pass").setAttribute("aria-invalid", "true"); else $("pass").removeAttribute("aria-invalid");
+    if (signErr && LINE_ERR.indexOf(signErr) < 0) $("pass").setAttribute("aria-invalid", "true"); else $("pass").removeAttribute("aria-invalid");
     $("signin-btn").disabled = busy;
     $("signin-btn").textContent = busy ? t.checking : t.sign_in;
     var accessOk = false;
