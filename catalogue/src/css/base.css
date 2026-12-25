@@ -94,6 +94,11 @@ h1.page { margin: 0 0 8px; color: var(--navy-deep); font: 400 28px/1.25 var(--se
 .err-h { color: var(--navy-deep); font: 400 17px/1.35 var(--serif); }
 .err-t { color: var(--slate); }
 .err-panel .btn { margin-top: 4px; }
+/* the catalogue did not open (app.js renderStartFailed): one framed line, the reason and Try again */
+.start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
+.start-err p { margin: 0; overflow-wrap: anywhere; }
+#screen-start h1.page { margin-bottom: 16px; }
+#screen-start .loading { margin: 0; padding: 40px 20px; color: var(--slate); text-align: center; }
 /* no connection, over the page while it lasts */
 .netbar { padding: 12px 24px 12px 22px; background: var(--white); color: var(--navy-deep); border-left: 2px solid var(--alert); border-bottom: 1px solid var(--mist); font: 13px/1.45 var(--sans); }
 /* the kit's toast, shown and hidden here; an error stays until it is closed: its button is at the end of the box */
