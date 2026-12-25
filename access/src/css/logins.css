@@ -1,3 +1,45 @@
-/* logins; a cell with no right to the tool is the kit's hatched one (.nr): every second row is tinted already */
+/* logins: the matrix (the kit's .tbl-matrix) and the latest sign-ins under it, beside it from 1800 px */
+.logins-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.logins-two > .frame:last-child { max-width: 760px; }
+@media (min-width: 1800px) {
+  .logins-two { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); align-items: start; }
+  .logins-two > .frame:last-child { max-width: none; }
+}
 .usage td.b { font-weight: 700; }
-.usage tbody th[scope="row"] { font-weight: 700; }
+.usage :is(th, td), .recent :is(th, td) { overflow-wrap: normal; }
+.usage tbody th[scope="row"], .recent td { overflow-wrap: break-word; }
+.usage .w { white-space: nowrap; }
+.logins-two .small { margin: 8px 0 0; }
+
+/* the kit's folding table (ui/fold.js, its rules): on paper both stay tables */
+@media screen {
+  @container kit-frame (max-width: 1130px) {
+    .tbl.usage tr > :is(th, td, [scope]) { padding-left: 6px; padding-right: 6px; }
+    .tbl.usage thead th { letter-spacing: .02em; }
+  }
+  @container kit-frame (max-width: 900px) {
+    .tbl.usage thead { display: none; }
+    .tbl.usage, .tbl.usage tbody { display: block; }
+    .tbl.usage tbody tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px 16px; height: auto; padding: 12px; border-bottom: 1px solid var(--mist); }
+    .tbl.usage tbody tr:hover { background: none; }
+    .tbl.usage tbody tr:nth-child(even):hover { background: var(--card); }
+    .tbl.usage tbody tr > :is(th, td, [scope]) { display: flex; flex-direction: column; min-width: 0; padding: 0; border: 0; text-align: left; }
+    .tbl.usage tbody tr > [scope] { grid-column: 1 / -1; order: -3; font: normal 17px/1.35 var(--serif); }
+    .tbl.usage tbody tr > td.lst { order: -2; }
+    .tbl.usage tbody tr > td.b { order: -1; }
+    .tbl.usage tbody tr > td.nr { align-self: start; padding: 4px 8px; }
+    .tbl.usage td.nr .w { display: inline; font-size: 13px; }
+    .tbl.usage td::before { content: attr(data-label); color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+  }
+  @container kit-frame (min-width: 520.1px) and (max-width: 900px) { .tbl.usage tbody tr > td.lst { grid-column: span 2; } }
+  @container kit-frame (max-width: 520px) {
+    .tbl.recent thead { display: none; }
+    .tbl.recent, .tbl.recent tbody { display: block; }
+    .tbl.recent tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 16px; height: auto; padding: 12px; border-bottom: 1px solid var(--mist); }
+    .tbl.recent tbody tr:hover { background: none; }
+    .tbl.recent tbody tr:nth-child(even):hover { background: var(--card); }
+    .tbl.recent tbody tr > :is(th, td, [scope]) { display: flex; flex-direction: column; min-width: 0; padding: 0; border: 0; text-align: left; }
+    .tbl.recent tbody tr > [scope] { grid-column: 1 / -1; font: normal 17px/1.35 var(--serif); }
+    .tbl.recent td::before { content: attr(data-label); color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+  }
+}

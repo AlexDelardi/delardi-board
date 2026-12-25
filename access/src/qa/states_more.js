@@ -30,6 +30,17 @@ function manyNotices(m) {
     .forEach(([kind, data, person], i) => m.note(kind, "x", { at: at(i), data, person, ip: person === boss ? null : "2001:db8:85a3:8d3:1319:8a2e:370:7348", read: i < 5 }));
   m.note("discount", "Discount above 10% by Zz Rita Rep on ticket 1042: highest 12%. Reason: Zz regular client. Lines: 1.", { at: at(20), person: "Zz Rita Rep" });
 }
+// runs on the page: fourteen people, all seven tools, a long name, large figures
+/* global S, renderAll */
+function manyLogins() {
+  const d = S.logins.data;
+  d.tools = ["registry", "inventory", "crm", "catalogue", "tasks", "performance", "access"];
+  const names = ["Zz Person One", "Zz Очень Длинное Имя Двойная-Фамилия", "Zz Person Three", "Zz Person Four", "Zz Person Five", "Zz Person Six", "Zz Person Seven", "Zz Person Eight", "Zz Person Nine", "Zz Person Ten"];
+  names.forEach((name, i) => { const tools = Object.fromEntries(d.tools.map((t, k) => [t, { allowed: (i + k) % 3 > 0, logins: (i * 7 + k * 5) % 4 ? (i + 1) * (k + 3) * (i === 1 ? 40 : 1) * ((i + k) % 3 > 0) : 0 }]));
+    d.people.push({ name, active: true, last_at: "2031-03-02T11:00:00Z", last_tool: "performance", tools, logins_n: Object.values(tools).reduce((a, c) => a + c.logins, 0) }); });
+  for (let i = 0; i < 20; i++) d.recent.push({ at: new Date(Date.UTC(2031, 1, 27) - i * 3600e3).toISOString(), who: names[i % 10], tool: d.tools[i % 7] });
+  renderAll();
+}
 
 const st = (name, here, more) => { const at = "#/" + name.split("-")[0]; return { name, hash: at, tab: at, here: [].concat(here), kind: "page", ...more }; };
 const STATES = [
@@ -47,6 +58,11 @@ const STATES = [
   st("notices-empty", "#notices-empty", { prep: (m) => { m.notices.length = 0; } }),
   st("notices-loading", "#notices-loading", { prep: (m) => { m.delay.notices = 60000; } }),
   st("notices-error", "#notices-err", { errs: true, prep: (m) => { m.failNext = "notices"; } }),
+  st("logins", "#usage"),
+  st("logins-many", "#recent", { act: async (page) => { await page.waitForSelector("#usage"); await page.evaluate(manyLogins); } }),
+  st("logins-none", "#recent-empty", { act: async (page) => { await page.waitForSelector("#usage"); await page.evaluate(() => { S.logins.data.recent = []; renderAll(); }); } }),
+  st("logins-loading", "#logins-loading", { prep: (m) => { m.delay.logins = 60000; } }),
+  st("logins-error", "#logins-err", { errs: true, prep: (m) => { m.failNext = "logins"; } }),
 ];
 const state = (name) => STATES.find((s) => s.name === name);
 module.exports = { STATES, state };
