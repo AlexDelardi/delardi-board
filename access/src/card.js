@@ -5,6 +5,8 @@
 Object.assign(RU, {
   "{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.": "{name}: добавлен, но ответ потерян, и код доступа никто не видел. Выдайте новый код.",
   "It is not known whether {name} was added.": "Неизвестно, добавлен ли человек: {name}.",
+  "{who} added them.": "Добавил(а): {who}.",
+  "There is a person with that name now. It is not known whether you added them or somebody else did. Look at their card.": "Человек с таким именем теперь есть. Неизвестно, добавили его вы или кто-то другой. Посмотрите карточку.",
   "Somebody else has changed the same thing meanwhile. Choose what is to stand.": "Тем временем кто-то другой изменил то же самое. Выберите, что оставить.",
   "On file now": "Сейчас записано", "You typed": "Вы ввели", "Keep what I typed": "Оставить моё", "Take what is on file": "Взять записанное",
 });
@@ -128,7 +130,7 @@ function panelBox(P) {
     sellsTag);
   // the boxes as the form has them, where the card itself is not drawn again
   P.paint = () => { role.value = f.role; rep.value = f.rep; sells.setAttribute("aria-pressed", f.sells ? "true" : "false"); sellsTag.className = "tag " + (f.sells ? "act" : "line"); sellsTag.textContent = tr(f.sells ? "On" : "Off"); };
-  const err = [el("p", { class: "form-err", id: "panel-err", role: "alert", hidden: P.err ? null : true, text: P.err || "" }), unsure ? unsureBox("snap", "panel-unsure") : null];
+  const err = [el("p", { class: "form-err", id: "panel-err", role: "alert", hidden: P.err ? null : true, text: P.err || "" }), unsure && (adding || unsureOf(key, "form")) ? unsureBox("snap", "panel-unsure") : null];
   let body;
   if (adding) {
     const name = el("input", { type: "text", id: "p-name", disabled: off, maxlength: "60", value: f.name, autocomplete: "off", oninput: (e) => { f.name = e.target.value; touch(); markInvalid(e.target, false); } });
@@ -141,7 +143,7 @@ function panelBox(P) {
       err,
       el("div", { class: "form-foot" }, el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: off, text: tr(P.busy ? "Adding…" : "Add") })));
   } else {
-    const mine = isMe(p);
+    const mine = isMe(p), lostState = unsureOf(key, "active");
     const pass = el("div", { class: "pass-box", id: "pass-box" },
       el("span", { class: "lbl", text: tr("Passcode") }),
       S.unseen[p.person_id] ? el("p", { class: "notice", role: "alert", id: "pass-unseen", text: tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }) }) : null,
@@ -154,7 +156,7 @@ function panelBox(P) {
         el("button", { type: "button", class: "btn", id: "pass-new", onclick: newPasscode, disabled: S.passBusyFor[p.person_id] ? true : null, text: tr("New passcode") })));
     body = [
       el("div", { class: "person-meta panel-tags" },
-        el("span", { class: "tag " + (p.active && !unsure ? "info" : "line"), id: "p-state", text: tr(unsure ? "Not known" : p.active ? "Active" : "Switched off") }),
+        el("span", { class: "tag " + (p.active && !lostState ? "info" : "line"), id: "p-state", text: tr(lostState ? "Not known" : p.active ? "Active" : "Switched off") }),
         mine ? el("span", { class: "tag info", text: tr("This is you.") }) : null,
         p.test ? el("span", { class: "tag line", text: tr("Test login") }) : null,
         el("span", { class: "tag " + (p.passcode === "viewable" ? "info" : "line"), text: tr(passcodeTag(p)) }),
@@ -170,6 +172,7 @@ function panelBox(P) {
           el("a", { class: "btn", id: "panel-rights", href: addr("rights", p.person_id), onclick: linkGo, text: tr("See rights") + " · " + tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }))),
       pass,
       mine ? null : el("div", { class: "switch-box" },
+        unsure && !unsureOf(key, "form") ? unsureBox("snap", "panel-unsure") : null,
         el("button", { type: "button", class: "btn" + (p.active ? " danger" : ""), id: "panel-switch", disabled: P.asking || held ? true : null, onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") }),
         !p.active && P.left ? handOverBtn() : null),
     ];
@@ -194,7 +197,7 @@ function savePerson() {
   const person = { person_id: id, was: { role: seen.role || null, rep: seen.rep || null, sells: seen.sells } };
   for (const k of typed) person[k] = want[k];
   P.busy = P.saving = true; P.err = null;
-  const run = saveRun({ key: personKey(id), kind: "snap",
+  const run = saveRun({ key: personKey(id), about: "form", kind: "snap",
     send: () => api("save_person", { person }),
     stands: () => { const p = personById(id), now = p && formFor(p); return !!p && typed.every((k) => (k === "sells" ? now[k] === want[k] : sameText(now[k], want[k]))); },
     took: (r) => {
@@ -216,8 +219,18 @@ function addPerson() {
   if (!P || P.person || P.busy || S.saves.add) return;
   if (blank(P.form.name)) { P.err = tr("Give the person a name."); renderPanel(); markInvalid($("#p-name"), true); const n = $("#p-name"); if (n) n.focus(); return; }
   const person = { name: P.form.name, role: P.form.role, rep: P.form.rep, sells: P.form.sells }, name = person.name.trim();
-  const before = new Set(allPeople().map((p) => p.person_id));      // who was there already is not the one added now
-  const added = () => allPeople().find((p) => !before.has(p.person_id) && p.name.toLowerCase() === name.toLowerCase()) || null;
+  /* The answer was lost: is somebody of that name the one added now? Not when they were on the list before; not when the history says
+     that somebody else added them since (the lost answer was the refusal then); and without a word in the history nobody knows. */
+  const before = new Set(allPeople().map((p) => p.person_id)), seen = Math.max(0, ...S.doc.history.map((h) => Number(h.log_id) || 0));
+  const named = () => allPeople().find((p) => sameText(p.name.toLowerCase(), name.toLowerCase())) || null;
+  const adder = (p) => (S.doc.history.find((h) => h.action === "add" && h.person_id === p.person_id && Number(h.log_id) > seen) || {}).actor || null;
+  const added = () => { const p = named(); return p && !before.has(p.person_id) && adder(p) === me().name ? p : null; };
+  const taken = (why) => {
+    const p = named(), who = p && adder(p);
+    if (!p) return why;
+    if (!who && !before.has(p.person_id)) return tr("There is a person with that name now. It is not known whether you added them or somebody else did. Look at their card.");
+    return tr("There is already a person with that name.") + (who ? " " + tr("{who} added them.", { who }) : "");
+  };
   P.busy = P.saving = true; P.err = null;
   const run = saveRun({ key: "add", kind: "snap",
     send: () => api("save_person", { person }),
@@ -235,7 +248,7 @@ function addPerson() {
       if (code) showCode(tr("Passcode for {name}", { name: p.name }), code);
       if (r) load("snap", true);
     },
-    failed: (e, why) => panelFail(P, why),
+    failed: (e, why) => panelFail(P, mayBeSaved(e) ? taken(why) : why),
     unsure: () => { panelFree(P); if (S.panel === P) { P.err = tr("It is not known whether {name} was added.", { name }); renderPanel(); } } });
   renderPanel();
   return run;
@@ -254,7 +267,7 @@ async function switchOn(P, p) {
   const yes = await askOf(P, { title: tr("Switch {name} on?", { name: p.name }), body: tr("They can sign in again with their passcode and the rights they had."),
     changes: [{ label: tr("Access"), was: tr("switched off"), becomes: tr("switched on") }], ok: tr("Switch on"), lang: LANG });
   if (!yes || S.panel !== P || S.saves[personKey(p.person_id)]) return;
-  await saveRun({ key: personKey(p.person_id), kind: "snap",
+  await saveRun({ key: personKey(p.person_id), about: "active", kind: "snap",
     send: () => api("save_person", { person: { person_id: p.person_id, active: true } }),
     stands: () => { const x = personById(p.person_id); return !!x && x.active; },
     took: (r) => switchSaid(P, r, tr("{name} is switched on.", { name: p.name })),
@@ -337,7 +350,7 @@ async function switchOffFlow(P, already) {
   if (S.panel !== P || S.locked || S.saves[personKey(p.person_id)]) return;
   const body = { person_id: p.person_id };
   if (take) body.take_id = take;
-  await saveRun({ key: personKey(p.person_id), kind: "snap",
+  await saveRun({ key: personKey(p.person_id), about: already ? "tasks" : "active", kind: "snap",
     send: () => api("switch_off", body),
     // a person who was off already: only their tasks can tell
     stands: async () => {

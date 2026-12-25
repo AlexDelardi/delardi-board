@@ -46,7 +46,9 @@ window.addEventListener("hashchange", () => {
   if (to !== drawnAt && !kitUnsavedAsking()) kitConfirmCancel();
   if (to === drawnAt || (!typingDirty() && !saveNow)) { arrive(); return; }
   if (kitUnsavedAsking()) return;                  // Back, held by the kit: its question decides
-  // an address typed by hand, or Back while a save runs: what stands there keeps its address, and the way out is taken once it may be
-  try { history.pushState(null, "", drawnAt || "#/people"); } catch (e) { /* the address stays as it is */ }
-  leaveThen(() => { if (location.hash === to) arrive(); else location.hash = to; });
+  // An address typed by hand, or Back while a save runs: what stands there is put over it, with its address, and the way out is taken
+  // once it may be, as a step back onto it: so the next Back goes one further, not round again.
+  let over = true;
+  try { history.pushState(null, "", drawnAt || "#/people"); } catch (e) { over = false; }
+  leaveThen(() => { if (location.hash === to) arrive(); if (over) history.back(); else if (location.hash !== to) location.hash = to; });
 });

@@ -14,7 +14,7 @@ const passcodeTag = (p) => (p.passcode === "viewable" ? "Passcode can be looked 
 // Test logins are a group of their own, switched on or not: one that is on says so.
 const WHO_GROUPS = [["on", "Active people", (p) => p.active && !p.test], ["off", "Switched off", (p) => !p.active && !p.test], ["test", "Test logins", (p) => p.test]];
 // Where a person stands, in the same words in the list and in the picker; nothing for the ordinary case.
-const whoState = (p) => (unsureAt("person|" + p.person_id) ? tr("Not known") : p.test ? tr(p.active ? "switched on, test login" : "switched off, test login") : p.active ? "" : tr("switched off"));
+const whoState = (p) => (unsureOf("person|" + p.person_id, "active") ? tr("Not known") : p.test ? tr(p.active ? "switched on, test login" : "switched off, test login") : p.active ? "" : tr("switched off"));
 
 function whoRow(p, id) {
   const state = whoState(p), chosen = p.person_id === id;

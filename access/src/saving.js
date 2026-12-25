@@ -25,6 +25,7 @@ function inTurn(work) {
 /* saveRun({ key, kind, send, stands, took, failed, unsure }) → a promise that ends when the outcome is said
      key     what is being changed ("right|<person>|<right>", "person|<id>", "add", "device|<id>", "read|…"): held until it is known
      kind    the slot that shows it (data.js READS)
+     about   what of the person it changes, when one key stands for several ("form", "active", "tasks"): "Not known" is said of that alone
      send()  the request
      stands() after a reading: does the file hold it? May ask the service itself (a promise); one that fails leaves it not known
      took(r) saved; r is null when the answer was lost and the file says so
@@ -74,6 +75,7 @@ async function settle(kind) {
 }
 const savingAt = (key) => !!S.saves[key] && !S.saves[key].unsure;
 const unsureAt = (key) => !!S.saves[key] && S.saves[key].unsure;
+const unsureOf = (key, about) => unsureAt(key) && S.saves[key].o.about === about;
 // What to say of a change that was saved: a lost answer is told apart.
 const savedSay = (r, text) => (r ? text : tr("It was saved.") + (text ? " " + text : ""));
 const againBtn = (kind) => el("button", { type: "button", class: "btn again", disabled: S[kind].busy ? true : null, onclick: () => load(kind), text: tr("Check again") });

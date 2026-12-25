@@ -37,6 +37,7 @@ function codeBack(box) {
 // and stays in the box. The button ("I have noted it. Back to sign-in") hands over to the home page's sign-in. The idle
 // lock, a lock in another tab and the shared idle check (dropAll) still take the box away, and the code with it.
 function showCode(title, code, own) {
+  if (S.locked || locking) return;                 // Lock was pressed and waits for a save (saving.js): nothing comes on screen any more
   const note = own ? "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again."
     : "Give it to them now. You can look it up again on their card.";
   const ok = el("button", { type: "button", class: "btn primary", id: "code-ok", onclick: () => { const h = $("#code-dialog"); if (h) h.remove(); }, text: tr(own ? "I have noted it. Back to sign-in" : "Close") });

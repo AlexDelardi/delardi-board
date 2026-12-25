@@ -93,6 +93,19 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // While a code is on show the card still tells the truth about its person.
+  await run("code on show, changed elsewhere", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }), rita = person("Zz Rita Rep"), other = (b) => mock.handle({ token: mock.signIn("nolog").token, person_id: rita.person_id, ...b });
+    const refresh = async () => { await page.click("#refresh"); await page.waitForFunction(() => !S.snap.busy); };
+    await openCard(page, "Zz Rita Rep"); await page.click("#pass-show"); await page.waitForSelector("#pass-out");
+    other({ action: "switch_off" }); await refresh();
+    check("switched off elsewhere while the code is on show: the card says so, the code stays", (await page.textContent("#p-state")) === "Switched off" && (await page.textContent("#panel-switch")) === "Switch on" && (await page.textContent("#pass-out")) === "opal4821" && (await page.textContent("#pass-show")) === "Hide");
+    other({ action: "new_passcode" }); await refresh();
+    check("another passcode issued meanwhile: the old one goes", !(await page.$("#pass-out")) && (await page.textContent("#pass-show")) === "Show passcode" && !(await page.content()).includes("opal4821"));
+    check("code on show: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
   // U1-4: one's own new passcode. The box closes only on purpose; a lost or unreadable answer is said, never retried.
   // An answer that comes while a dialog of the kit is open (6.2, GPT review P1, P2), by touch.
   await run("late passcode", async () => {
