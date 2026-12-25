@@ -276,9 +276,9 @@ main { flex: 1 0 auto; width: 100%; max-width: calc(1280px + 64px); margin: 0 au
 .intro { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: 0 0 16px; }
 .lede { margin: 0; color: #5B6478; font: 15px/1.5 var(--sans); }
 .signed { margin: 0; color: #001A4A; font: 15px/1.5 var(--sans); overflow-wrap: anywhere; }
-.intro .notice { flex: none; width: 100%; margin: 0; }
-.intro .notice:focus { outline: none; }
-.intro .notice:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
+.intro .notice { flex: none; width: 100%; margin: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.notice p { flex: 1 1 200px; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.notice p:focus { outline: none; }
 
 main.out .intro, main.out .signin { max-width: 400px; margin-left: auto; margin-right: auto; }
 main.out { padding-top: 48px; }
@@ -348,7 +348,10 @@ html.season-christmas body.hub main#main.out .intro { min-height: 0; padding-rig
   <div class="intro">
     <p class="lede" id="lede">For the Delardi team. Sign in to open your tools.</p>
     <p class="signed" id="signed" hidden></p>
-    <p class="notice" id="notice" role="status" tabindex="-1" hidden></p>
+    <div class="notice" id="notice-box" hidden>
+      <p id="notice" role="status" tabindex="-1" hidden></p>
+      <button type="button" class="btn" id="again" hidden>Try again</button>
+    </div>
   </div>
 
   <form class="signin" id="signin" novalidate hidden>
@@ -2021,6 +2024,7 @@ function seasonMarkEl(kind) {
       new_passcode: "Sign in with your new passcode.",
       offline: "No connection. Check the Wi-Fi and try again.",
       failed: "Something went wrong. Try again.",
+      unanswered: "The server did not answer.", again: "Try again",
       no_access: "You do not have access to this tool. Ask the administrator.",
       idle: "Locked after 15 minutes without use.",
       idle30: "Locked after 30 minutes without use.",
@@ -2046,6 +2050,7 @@ function seasonMarkEl(kind) {
       new_passcode: "Войдите с новым кодом доступа.",
       offline: "Нет соединения. Проверьте Wi-Fi и попробуйте ещё раз.",
       failed: "Что-то пошло не так. Попробуйте ещё раз.",
+      unanswered: "Сервер не ответил.", again: "Повторить",
       no_access: "У вас нет доступа к этому инструменту. Обратитесь к администратору.",
       idle: "Заблокировано: 15 минут без действий.",
       idle30: "Заблокировано: 30 минут без действий.",
@@ -2070,6 +2075,7 @@ function seasonMarkEl(kind) {
 
   var me = null;
   var notice = null;
+  var trouble = null;
   var signErr = null;
   var busy = false;
   var unread = 0;
@@ -2223,8 +2229,13 @@ function seasonMarkEl(kind) {
     $("tools").hidden = !signed;
     $("signed").hidden = !signed;
     $("signed").textContent = signed ? String(me.name || "").slice(0, 40) : "";
-    $("notice").hidden = !notice;
-    $("notice").textContent = notice ? t[notice] : "";
+    var says = trouble || notice;
+    $("notice-box").hidden = !says;
+    $("notice").hidden = !says;
+    $("notice").textContent = says ? t[says] : "";
+    $("again").hidden = !trouble;
+    $("again").textContent = asking ? t.checking : t.again;
+    if (asking) $("again").setAttribute("aria-disabled", "true"); else $("again").removeAttribute("aria-disabled");
     $("signin-err").hidden = !signErr;
     $("signin-err").textContent = signErr ? t[signErr] : "";
     if (signErr) $("pass").setAttribute("aria-invalid", "true"); else $("pass").removeAttribute("aria-invalid");
@@ -2302,6 +2313,11 @@ function seasonMarkEl(kind) {
     dlg = d;
   }
 
+  function toTiles() {
+    var first = document.querySelector("#tools .tool") || $("tools");
+    if (first === $("tools")) first.tabIndex = -1;
+    try { first.focus({ preventScroll: true }); } catch (e) { }
+  }
   function signedIn(s) {
     me = { token: s.token, name: s.name, expires_at: s.expires_at, tools: s.tools || {}, registry: s.registry };
     unread = unreadOf(s);
@@ -2320,14 +2336,13 @@ function seasonMarkEl(kind) {
     if (items.length) showNews(items, function () {
       if (!me || me.token !== s.token) return;
       if (target) { location.replace(target); return; }
-      var first = document.querySelector("#tools .tool") || $("tools");
-      if (first) { if (first === $("tools")) first.tabIndex = -1; try { first.focus({ preventScroll: true }); } catch (e) { } }
+      toTiles();
     });
   }
   function signedOut(why) {
     closeNews(false);
     kitMenuClose();
-    me = null; unread = 0; busy = false; signErr = null; notice = why || null;
+    me = null; unread = 0; busy = false; signErr = null; notice = why || null; trouble = null;
     render();
     var p = $("pass"); p.value = "";
     try { p.focus({ preventScroll: true }); } catch (e) { }
@@ -2337,17 +2352,32 @@ function seasonMarkEl(kind) {
     kitHubClear();
     signedOut(null);
   }
+  var asking = false, askNo = 0;
+  function ask() {
+    if (!me) return;
+    var token = me.token, no = ++askNo;
+    asking = true; render();
+    kitHubCall("me", { token: token }).then(function (r) {
+      if (no !== askNo) return;
+      asking = false;
+      if (!me || me.token !== token) return;
+      var d = r.data;
+      if (r.status === 200 && d && d.tools && typeof d.tools === "object") {
+        var here = document.activeElement === $("again");
+        trouble = null;
+        signedIn({ token: token, name: d.name, expires_at: d.expires_at, tools: d.tools, notices_unread: d.notices_unread, registry: d.registry });
+        if (here && !dlg) toTiles();
+      } else if (r.status === 401) { kitHubClear(); signedOut("ended"); }
+      else { trouble = r.status === 0 ? "offline" : "unanswered"; render(); }
+    });
+  }
   function start() {
     var idle = kitHubIdle(), had = !!get(KIT_HUB_KEY), s = kitHubRead();
     if (!s) { if (had) kitHubClear(); signedOut(had ? (idle ? "idle" : "ended") : notice); return; }
-    me = s; render();
-    kitHubCall("me", { token: s.token }).then(function (r) {
-      if (!me || me.token !== s.token) return;
-      if (r.status === 200) signedIn({ token: s.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools, notices_unread: r.data.notices_unread, registry: r.data.registry });
-      else if (r.status === 0) say("offline");
-      else { kitHubClear(); signedOut("ended"); }
-    });
+    me = s;
+    ask();
   }
+  $("again").addEventListener("click", function () { if (!asking) ask(); });
   $("signin").addEventListener("submit", function (ev) {
     ev.preventDefault();
     if (busy) return;
@@ -2395,7 +2425,7 @@ function seasonMarkEl(kind) {
       next = null; at = "";
       var s = kitHubRead();
       if (dlg && (!s || !me || me.token !== s.token)) closeNews(false);
-      if (s) { if (!me || me.token !== s.token) unread = 0; me = s; notice = null; render(); } else if (me) signedOut(null);
+      if (s) { if (!me || me.token !== s.token) unread = 0; me = s; notice = null; trouble = null; render(); } else if (me) signedOut(null);
     }
     else render();
   });

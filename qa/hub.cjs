@@ -23,8 +23,20 @@ async function open(browser, w, url, opts = {}) {
     if (u.startsWith("data:")) return r.continue();
     if (u === HUB) {
       if (w.hubDown) return r.abort();
-      const [status, data] = hub(w, JSON.parse(r.request().postData() || "{}"));
-      if (w.seenDelay && JSON.parse(r.request().postData() || "{}").action === "seen") await new Promise((res) => setTimeout(res, w.seenDelay));
+      // w.net[action]: what happens to that call instead of a plain answer, or a list of them, used up one call at a time. A
+      // number: that status; "abort": no line; "hang": no answer ever; "lost": done on the server, the answer never comes;
+      // "page": a 200 that is somebody else's web page; "hold": answered when the test calls the next of w.held
+      const q = JSON.parse(r.request().postData() || "{}"), plan = w.net && w.net[q.action], how = Array.isArray(plan) ? plan.shift() : plan;
+      const cors = { "Access-Control-Allow-Origin": "*" };
+      if (how) { if (how === "lost" || how === "hold") { /* the server does its part, below */ } else w.calls.push(q); }
+      if (how === "abort") return r.abort();
+      if (how === "hang") return;
+      if (typeof how === "number") return r.fulfill({ status: how, contentType: "application/json", headers: cors, body: JSON.stringify({ error: "Zz stand-in failure" }) });
+      if (how === "page") return r.fulfill({ status: 200, contentType: "text/html", headers: cors, body: "<!DOCTYPE html><title>Zz Wi-Fi sign-in</title>" });
+      const [status, data] = hub(w, q);
+      if (how === "lost") return r.abort();
+      if (how === "hold") { await new Promise((go) => { (w.held = w.held || []).push(go); }); return r.fulfill({ status, contentType: "application/json", headers: cors, body: JSON.stringify(data) }).catch(() => {}); }
+      if (w.seenDelay && q.action === "seen") await new Promise((res) => setTimeout(res, w.seenDelay));
       return r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
     }
     if (u.includes("/functions/v1/")) {
@@ -153,6 +165,65 @@ const dir = (id) => DIR[id] || id;
     await page.waitForSelector("#tools:not([hidden])");
     check("sent back from a tool without access: told, still signed in, address tidied", (await page.textContent("#notice")) === "You do not have access to this tool. Ask the administrator." && (await stored(page)) !== null && !page.url().includes("denied"), page.url());
     await ctx.close();
+  });
+
+  // ---- wave 6, slice 6.6a: when the line or the server fails ----
+  const said = (page) => page.evaluate(() => { const n = document.getElementById("notice"); return n.hidden || !n.getClientRects().length ? "" : n.textContent; });
+  const saysSoon = (page, text) => page.waitForFunction((x) => { const n = document.getElementById("notice"); return !n.hidden && n.textContent === x; }, text, { timeout: 4000 }).then(() => true, () => false);
+  const asks = (w) => w.calls.filter((c) => c.action === "me").length;
+  const EN_ENDED = "Your session has ended. Sign in again.", EN_SERVER = "The server did not answer.", EN_LINE = "No connection. Check the Wi-Fi and try again.";
+
+  await run("home server fault", async () => {
+    // only 401 says that the session is over. Any other answer leaves the person signed in, with the tiles and a way to ask again
+    for (const how of [500, 503, 429, 403, 400, "page"]) {
+      const w = world(), sd = seed(w, "rep"); w.net = { me: [how] };
+      const { ctx, page, errors } = await open(browser, w, "", { seed: sd });
+      const told = await saysSoon(page, EN_SERVER), keeps = (await stored(page)) === sd.delardi_session;
+      check("server fault (" + how + "): the person stays signed in, the tiles stay, and it says that the server did not answer", told && keeps && (await vis(page, "#tools")) && !(await vis(page, "#signin")), { says: await said(page), keeps });
+      check("server fault (" + how + "): it offers Try again", (await page.$eval("#again", (n) => n.textContent).catch(() => "")) === "Try again" && (await vis(page, "#again")));
+      w.tools["Zz Rita Rep"].crm = false;
+      await page.click("#again", { timeout: 2000 }).catch(() => {});
+      await page.waitForFunction(() => document.getElementById("notice").hidden, null, { timeout: 3000 }).catch(() => {});
+      check("server fault (" + how + "): Try again asks once more, and the rights are the server's again", (await said(page)) === "" && !(await vis(page, "#again")) && asks(w) === 2 && (await vis(page, "#tools"))
+        && (await page.$eval('.tool[data-tool="crm"]', (n) => n.classList.contains("off"))), { says: await said(page), asked: asks(w) });
+      check("server fault (" + how + "): no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // a second failure says so again; a double press asks once
+    {
+      const w = world(), sd = seed(w, "rep"); w.net = { me: [500, "hold"] };
+      const { ctx, page } = await open(browser, w, "", { seed: sd, lang: "ru" });
+      check("server fault: the keyboard is not moved", await saysSoon(page, "Сервер не ответил.") && await page.evaluate(() => document.activeElement === document.body));
+      check("RU server fault: «Сервер не ответил.», «Повторить»", (await saysSoon(page, "Сервер не ответил.")) && (await page.textContent("#again").catch(() => "")) === "Повторить", await said(page));
+      await page.evaluate(() => { const b = document.getElementById("again"); if (b) { b.click(); b.click(); } });
+      await page.waitForTimeout(200);
+      check("server fault: two presses on Try again ask once", asks(w) === 2, asks(w));
+      await page.focus("#again").catch(() => {});
+      (w.held || []).forEach((go) => go());
+      await page.waitForFunction(() => document.getElementById("notice").hidden, null, { timeout: 2000 }).catch(() => {});
+      check("server fault: when the button goes, the keyboard is on the first tile", await page.evaluate(() => document.activeElement === document.querySelector("#tools .tool")));
+      await ctx.close();
+    }
+    // the place in the tool that asked is not forgotten
+    {
+      const w = world(), sd = seed(w, "rep"); w.net = { me: [500] }; w.toolDelay = 1500;
+      const { ctx, page } = await open(browser, w, "?next=crm#at=%23%2Fclient%2Fzz1", { seed: sd });
+      await saysSoon(page, EN_SERVER);
+      await Promise.all([page.waitForURL(BASE + "crm/#/client/zz1", { timeout: 4000 }).catch(() => {}), page.click("#again", { timeout: 2000 }).catch(() => {})]);
+      check("server fault: after Try again the person is back in the tool that asked, at the place", page.url() === BASE + "crm/#/client/zz1", page.url());
+      await ctx.close();
+    }
+    // no line: as before, and with Try again; 401 ends it, as before
+    {
+      const w = world(), sd = seed(w, "rep"); w.net = { me: ["abort"] };
+      let { ctx, page } = await open(browser, w, "", { seed: sd });
+      check("no line: the tiles stay, it says so and offers Try again", (await saysSoon(page, EN_LINE)) && (await vis(page, "#tools")) && (await vis(page, "#again")) && (await stored(page)) !== null, await said(page));
+      await ctx.close();
+      const w2 = world(), s2 = seed(w2, "rep"); w2.net = { me: [401] };
+      ({ ctx, page } = await open(browser, w2, "", { seed: s2 }));
+      check("a 401 ends the session everywhere", (await saysSoon(page, EN_ENDED)) && (await stored(page)) === null && (await vis(page, "#signin")) && !(await vis(page, "#again")), await said(page));
+      await ctx.close();
+    }
   });
 
   await run("home next", async () => {

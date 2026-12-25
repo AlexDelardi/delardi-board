@@ -22,6 +22,7 @@
       new_passcode: "Sign in with your new passcode.",
       offline: "No connection. Check the Wi-Fi and try again.",
       failed: "Something went wrong. Try again.",
+      unanswered: "The server did not answer.", again: "Try again",
       no_access: "You do not have access to this tool. Ask the administrator.",
       idle: "Locked after 15 minutes without use.",
       idle30: "Locked after 30 minutes without use.",
@@ -47,6 +48,7 @@
       new_passcode: "Войдите с новым кодом доступа.",
       offline: "Нет соединения. Проверьте Wi-Fi и попробуйте ещё раз.",
       failed: "Что-то пошло не так. Попробуйте ещё раз.",
+      unanswered: "Сервер не ответил.", again: "Повторить",
       no_access: "У вас нет доступа к этому инструменту. Обратитесь к администратору.",
       idle: "Заблокировано: 15 минут без действий.",
       idle30: "Заблокировано: 30 минут без действий.",
@@ -76,6 +78,7 @@
      the short list of tools still to come (PLANNED, below). */
   var me = null;        // { token, name, expires_at, tools } while signed in
   var notice = null;    // a key of T, shown above the cards or the sign-in card
+  var trouble = null;   // "offline" or "unanswered" while the server has not said who this is: shown in place of the notice, with Try again
   var signErr = null;   // a key of T, under the passcode field
   var busy = false;
   var unread = 0;       // unread notices for the Access tile, from the last unlock / me answer (0: no badge)
@@ -251,8 +254,13 @@
     $("tools").hidden = !signed;
     $("signed").hidden = !signed;
     $("signed").textContent = signed ? String(me.name || "").slice(0, 40) : "";
-    $("notice").hidden = !notice;
-    $("notice").textContent = notice ? t[notice] : "";
+    var says = trouble || notice;
+    $("notice-box").hidden = !says;
+    $("notice").hidden = !says;
+    $("notice").textContent = says ? t[says] : "";
+    $("again").hidden = !trouble;
+    $("again").textContent = asking ? t.checking : t.again;
+    if (asking) $("again").setAttribute("aria-disabled", "true"); else $("again").removeAttribute("aria-disabled");
     $("signin-err").hidden = !signErr;
     $("signin-err").textContent = signErr ? t[signErr] : "";
     if (signErr) $("pass").setAttribute("aria-invalid", "true"); else $("pass").removeAttribute("aria-invalid");
@@ -338,6 +346,12 @@
     dlg = d;
   }
 
+  // The keyboard's place when what it stood on is gone: the first tile.
+  function toTiles() {
+    var first = document.querySelector("#tools .tool") || $("tools");
+    if (first === $("tools")) first.tabIndex = -1;
+    try { first.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+  }
   // Signed in, with the tools and the registry as the server gives them now. Back to the tool that asked, if the person
   // may open it, at the place they were at; the announcements first, if there are any.
   function signedIn(s) {
@@ -358,14 +372,13 @@
     if (items.length) showNews(items, function () {
       if (!me || me.token !== s.token) return;                   // locked, ended or replaced meanwhile: nothing is followed
       if (target) { location.replace(target); return; }
-      var first = document.querySelector("#tools .tool") || $("tools");
-      if (first) { if (first === $("tools")) first.tabIndex = -1; try { first.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+      toTiles();
     });
   }
   function signedOut(why) {
     closeNews(false);
     kitMenuClose();
-    me = null; unread = 0; busy = false; signErr = null; notice = why || null;
+    me = null; unread = 0; busy = false; signErr = null; notice = why || null; trouble = null;
     render();
     var p = $("pass"); p.value = "";
     try { p.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
@@ -376,18 +389,35 @@
     kitHubClear();
     signedOut(null);
   }
+  // Asks the server who this is and what they may open. Only its 401 says that the session is over. Any other answer, or
+  // none, says nothing about the person: they stay signed in with the tiles as they are, and may ask again.
+  var asking = false, askNo = 0;
+  function ask() {
+    if (!me) return;
+    var token = me.token, no = ++askNo;
+    asking = true; render();
+    kitHubCall("me", { token: token }).then(function (r) {
+      if (no !== askNo) return;                                  // asked again meanwhile: that answer counts
+      asking = false;
+      if (!me || me.token !== token) return;                     // locked or signed in afresh meanwhile
+      var d = r.data;
+      if (r.status === 200 && d && d.tools && typeof d.tools === "object") {
+        var here = document.activeElement === $("again");        // the button goes with the trouble
+        trouble = null;
+        signedIn({ token: token, name: d.name, expires_at: d.expires_at, tools: d.tools, notices_unread: d.notices_unread, registry: d.registry });
+        if (here && !dlg) toTiles();
+      } else if (r.status === 401) { kitHubClear(); signedOut("ended"); }
+      else { trouble = r.status === 0 ? "offline" : "unanswered"; render(); }
+    });
+  }
   // What this browser holds, shown at once; then the server's word on it.
   function start() {
     var idle = kitHubIdle(), had = !!get(KIT_HUB_KEY), s = kitHubRead();
     if (!s) { if (had) kitHubClear(); signedOut(had ? (idle ? "idle" : "ended") : notice); return; }
-    me = s; render();
-    kitHubCall("me", { token: s.token }).then(function (r) {
-      if (!me || me.token !== s.token) return;                   // locked or signed in afresh meanwhile
-      if (r.status === 200) signedIn({ token: s.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools, notices_unread: r.data.notices_unread, registry: r.data.registry });
-      else if (r.status === 0) say("offline");
-      else { kitHubClear(); signedOut("ended"); }
-    });
+    me = s;
+    ask();
   }
+  $("again").addEventListener("click", function () { if (!asking) ask(); });
   $("signin").addEventListener("submit", function (ev) {
     ev.preventDefault();
     if (busy) return;
@@ -441,7 +471,7 @@
       next = null; at = "";
       var s = kitHubRead();
       if (dlg && (!s || !me || me.token !== s.token)) closeNews(false);   // the announcements belong to the person who was signed in
-      if (s) { if (!me || me.token !== s.token) unread = 0; me = s; notice = null; render(); } else if (me) signedOut(null);
+      if (s) { if (!me || me.token !== s.token) unread = 0; me = s; notice = null; trouble = null; render(); } else if (me) signedOut(null);
     }
     else render();
   });
