@@ -5,7 +5,7 @@
 const { chromium } = require("playwright");
 const { score } = require("./page");
 
-const AREAS = ["shell", "list", "filters", "design", "client", "reports", "selection", "sheet", "held", "pieces", "folds"];
+const AREAS = ["shell", "start", "list", "filters", "design", "client", "reports", "selection", "sheet", "held", "pieces", "folds"];
 
 (async () => {
   const asked = process.argv.slice(2), unknown = asked.filter((a) => !AREAS.includes(a));

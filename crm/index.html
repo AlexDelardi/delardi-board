@@ -345,6 +345,8 @@ button.stat[aria-pressed="true"] { border-color: var(--navy); border-top-width: 
 .empty, .loading, .err-box { padding: 40px 20px; text-align: center; color: var(--slate); }
 .err-box { color: var(--alert); }
 .empty p, .err-box p { margin: 0 0 12px; }
+.start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
+.start-err p { margin: 0; overflow-wrap: anywhere; }
 
 .banner { margin-bottom: 12px; padding: 12px 16px; background: var(--card); border: 1px solid var(--mist); border-left: 3px solid var(--navy); color: var(--navy-deep); }
 .banner a { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--navy); font-weight: 700; }
@@ -1063,6 +1065,7 @@ button.hbar:hover { background: var(--card); }
   "Locked.": "Заблокировано.",
   "can edit": "может редактировать",
   "view only": "только просмотр",
+  "Something went wrong on the server.": "Ошибка на сервере.",
   "This account does not have access to the CRM.": "У этой учётной записи нет доступа к клиентской базе.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.",
@@ -1388,6 +1391,7 @@ const blankFilters = () => ({
 });
 const S = {
   locked: true, session: null,
+  startErr: null, startBusy: false,
   ref: null, stats: null,
   rows: [], total: 0, loading: false, error: null,
   f: blankFilters(),
@@ -1486,18 +1490,22 @@ const API_COCKPIT = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-c
 async function call(action, payload = {}) {
   const body = { action, ...payload };
   if (S.session) body.token = S.session.token;
+  const asked = S.locked ? startSeq : 0, late = () => asked !== 0 && asked !== startSeq;
   let res;
   try {
     res = await fetch(action === "cockpit" ? API_COCKPIT : API, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
   } catch (e) {
-    netDown();
-    throw new Error(tr("No connection. Check the Wi-Fi or mobile data and try again."));
+    if (!late()) netDown();
+    const err = new Error(tr("No connection. Check the Wi-Fi or mobile data and try again."));
+    err.status = 0;
+    throw err;
   }
-  netUp();
+  if (!late()) netUp();
   let data = {};
   try { data = await res.json(); } catch (e) { }
+  if (!res.ok && !data) data = {};
   if (!res.ok) {
     const sessionGone = res.status === 401 || (res.status === 403 && READ_ACTIONS.includes(action));
     if (sessionGone) lockDown();
@@ -1508,14 +1516,18 @@ async function call(action, payload = {}) {
   }
   return data;
 }
-async function loadAll() {
+const isList = (d) => !!d && Array.isArray(d.rows);
+async function loadAll(live) {
   const [ref, stats, list] = await Promise.all([
     call("reference"), call("stats"), call("clients", listParams()),
   ]);
+  if (!live()) return;
+  if (!ref || !Array.isArray(ref.sales_reps) || !stats || typeof stats.clients !== "number" || !isList(list)) throw START_SLOW;
   S.ref = ref; S.stats = stats;
-  const rows = myClientsDefault() ? await call("clients", listParams()) : list;
-  S.rows = rows.rows || []; S.total = rows.total || 0; S.error = null;
-  loadRecent();
+  const rows = myClientsDefault() || S.f.quick === "mine" ? await call("clients", listParams()) : list;
+  if (!live()) return;
+  if (!isList(rows)) throw START_SLOW;
+  S.rows = rows.rows; S.total = rows.total || 0; S.error = null;
 }
 async function refreshBehind() {
   const session = S.session;
@@ -1527,16 +1539,17 @@ async function refreshBehind() {
     renderScoreboard();
   } catch (e) { }
   if (S.locked || S.session !== session) return;
-  if (S.view === "insights") loadInsights(); else S.ins = null;
-  if (S.view === "cockpit") loadCockpit(); else S.ck = null;
-  loadList();
+  const view = S.view === "insights" ? loadInsights() : S.view === "cockpit" ? loadCockpit() : null;
+  if (S.view !== "insights") S.ins = null;
+  if (S.view !== "cockpit") S.ck = null;
+  await Promise.all([view, loadList()]);
 }
 
 const TOOL_ID = "crm";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function renderHeader() {
   const on = !!(S.session && !S.locked);
-  return kitHeader({ tool: TOOL_ID, lang: LANG, person: on ? S.session.name : null,
+  return kitHeader({ tool: TOOL_ID, lang: LANG, person: on || startPage() ? S.session.name : null,
     personNote: on ? tr(canEdit() ? "can edit" : "view only") : null,
     sections: on ? viewList().map(({ view, href, label }) => ({ href, label, get current() { return S.view === view && !S.cardId; } })) : [],
     menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : []),
@@ -1903,7 +1916,7 @@ document.addEventListener("keydown", (e) => {
   if (S.cardId && S.edit && !S.busy) { e.preventDefault(); closeEditAsk(); }
 });
 
-function renderGate() { if (S.locked) kitHubGate(TOOL_ID); }
+function renderGate() { if (S.locked && !startPage()) kitHubGate(TOOL_ID); }
 function lockDown() {
   ++listSeq; S.loading = false;
   ++insSeq; S.insLoading = false;
@@ -1915,6 +1928,7 @@ function lockDown() {
   store(SESSION_KEY, "");
   pref(IDLE_KEY, null);
   S.locked = true;
+  S.startErr = null; S.startBusy = false;
   S.ref = null; S.stats = null; S.rows = skeleton(); S.total = 0;
   S.ins = null; S.insError = null; ckForget();
   S.recentRows = null;
@@ -1929,6 +1943,46 @@ function lockNow() {
   if (location.hash) { try { history.replaceState(null, "", baseUrl()); } catch (e) { } }
   lockDown(); toast(tr("Locked."));
 }
+
+const startPage = () => S.locked && !!S.session && (!!S.startErr || S.startBusy);
+const START_SLOW = { status: 0, slow: true };
+function startInTime(asked) {
+  const ms = Number(window.__API_TIMEOUT_MS);
+  let t = 0;
+  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), ms > 0 && ms < 20000 ? ms : 20000); })]).finally(() => clearTimeout(t));
+}
+const startWords = (e) => (e.raw ? tr(e.raw) : e.status ? tr("Request failed ({n})", { n: e.status })
+  : tr(e.slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi or mobile data and try again."));
+let starting = false, startSeq = 0;
+async function start() {
+  if (starting) return;
+  starting = true;
+  const again = !!S.startErr, session = S.session, n = ++startSeq;
+  const gone = () => S.session !== session || kitHubLeaving;
+  if (again) { S.startErr = null; S.startBusy = true; renderAll(); }
+  try {
+    await startInTime(loadAll(() => n === startSeq && !gone()));
+    if (gone()) return;
+  } catch (e) {
+    ++startSeq;
+    if (gone()) return;
+    S.ref = null; S.stats = null; S.rows = []; S.total = 0;
+    S.startErr = e; S.startBusy = false;
+    renderAll();
+    if (again && document.activeElement === document.body) $("#start-again").focus();
+    return;
+  } finally { starting = false; }
+  S.startBusy = false; S.locked = false;
+  activeNow();
+  renderAll();
+  loadRecent();
+  openFromHash();
+  noteHere();
+}
+const renderStart = () => el("main", {}, [el("section", { id: "screen-start" }, [el("h1", { class: "screen-title", text: toolName(true) }),
+  S.startErr ? el("div", { class: "notice start-err", role: "alert", id: "start-err" }, [el("p", { text: startWords(S.startErr) }),
+    el("button", { type: "button", class: "btn", id: "start-again", onclick: start, text: tr("Try again") })])
+    : el("p", { class: "loading", role: "status", "aria-busy": "true", text: tr("Loading…") })])]);
 
 const KIT_HUB_API = 'https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api';
 const KIT_HUB_KEY = 'delardi_session';
@@ -2115,6 +2169,8 @@ function kitHubIn(tools, id) {
   const keys = [id].concat(t && Array.isArray(t.aliases) ? t.aliases : []);
   return keys.some(function (k) { return tools[k] === true; });
 }
+const KIT_HUB_WAIT_MS = 20000;
+let kitHubAsking = false;
 function kitHubGate(tool, why) {
   if (!kitHubOn()) return false;
   if (!kitHubTool) kitHubTool = tool;
@@ -2123,15 +2179,24 @@ function kitHubGate(tool, why) {
   if (kitHubLeaving) return true;
   const h = kitHubRead();
   if (!h) { kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
+  if (kitHubNoPlaceOn) { kitHubCall('lock', { token: h.token }); kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
+  if (kitHubAsking) return true;
+  kitHubAsking = true;
+  let late = function () { kitHubHome(''); };
+  setTimeout(function () { late(); }, KIT_HUB_WAIT_MS);
   kitHubCall('me', { token: h.token }).then(function (r) {
-    if (r.status === 0) { kitHubHome(''); return; }
-    if (r.status === 200 && r.data.tools && !kitHubIn(r.data.tools, id)) {
-      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools, registry: r.data.registry });
+    if (kitHubLeaving) return;
+    const now = kitHubRead();
+    if (!now || now.token !== h.token) { kitHubHome(now ? '' : kitHubNext(tool, why)); return; }
+    const tools = r.status === 200 && r.data ? r.data.tools : null;
+    if (r.status !== 401 && (!tools || typeof tools !== 'object')) { kitHubHome(''); return; }
+    if (tools && !kitHubIn(tools, id)) {
+      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: tools, registry: r.data.registry });
       kitHubHome('denied=' + id);
       return;
     }
-    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, r.status === 401 ? 'ended' : why)); };
-    if (r.status === 200) kitHubCall('lock', { token: h.token }).then(done); else done();
+    const done = function () { if (kitHubLeaving) return; kitHubClear(); kitHubHome(kitHubNext(tool, tools ? why : 'ended')); };
+    if (tools) { late = done; kitHubCall('lock', { token: h.token }).then(done); } else done();
   });
   return true;
 }
@@ -2143,7 +2208,7 @@ if (kitHubOn()) {
   document.addEventListener('scroll', kitHubActive, { capture: true, passive: true });
 }
 
-const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, out or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, выдано или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку — в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"hide"}];
+const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, out or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, выдано или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку, в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"grey"}];
 
 const KIT_TOOL_ID = /^[a-z]{2,20}$/;
 function kitRegistryStored() {
@@ -6149,6 +6214,7 @@ function fillSheet(wrap, data) {
 Object.assign(RU, {
   "No connection — what you see may be out of date.": "Нет связи — данные могут быть устаревшими.",
   "No connection. Check the Wi-Fi or mobile data and try again.": "Нет связи. Проверьте Wi-Fi или мобильный интернет и попробуйте ещё раз.",
+  "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
   "Connection is back.": "Связь восстановлена.",
   "Locked after {n} minutes without use.": "Заблокировано: {n} минут без действий.",
 });
@@ -6189,8 +6255,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
 async function quietRefresh() {
   if (S.locked || !S.session) return;
-  refreshBehind();
-  if (S.cardId && !S.busy) refreshCard();
+  await Promise.all([refreshBehind(), S.cardId && !S.busy ? refreshCard() : null]);
 }
 Object.assign(S, { offline: false });
 function renderNet() {
@@ -6198,24 +6263,22 @@ function renderNet() {
   if (!top) return;
   let n = $("#net");
   if (!n) { n = el("div", { id: "net", class: "band net-band", role: "status", "aria-live": "polite" }); top.append(n); }
-  n.hidden = !S.offline;
-  n.textContent = S.offline ? tr("No connection — what you see may be out of date.") : "";
-  document.body.classList.toggle("offline", S.offline);
+  const on = S.offline && !startPage();
+  n.hidden = !on;
+  n.textContent = on ? tr("No connection — what you see may be out of date.") : "";
+  document.body.classList.toggle("offline", on);
 }
 function netDown() { if (!S.offline) { S.offline = true; renderNet(); } }
-function netUp() {
+let reading = null;
+function netUp(said) {
   if (!S.offline) return;
   S.offline = false; renderNet();
+  if (S.locked || (reading && !said)) return;
   toast(tr("Connection is back."));
-  if (S.locked && S.session) { if (!S.booting) resumeSession(); return; }
-  quietRefresh();
+  const now = reading = quietRefresh().finally(() => { if (reading === now) reading = null; });
 }
 window.addEventListener("offline", netDown);
-window.addEventListener("online", netUp);
-async function resumeSession() {
-  try { await loadAll(); S.locked = false; activeNow(); renderAll(); openFromHash(); }
-  catch (e) { if (e.status) { S.session = null; store(SESSION_KEY, ""); renderAll(); } }
-}
+window.addEventListener("online", () => { if (startPage() && S.startErr && S.offline) start(); else netUp(true); });
 if (navigator.onLine === false) S.offline = true;
 
 Object.assign(RU, {
@@ -8513,9 +8576,11 @@ function renderAll() {
   const app = $("#app"), search = searchHeld();
   document.documentElement.lang = LANG;
   document.title = "Delardi " + toolName(true);
+  const closed = startPage(), gated = S.locked && !closed;
   app.innerHTML = "";
-  app.className = S.locked ? "gated" : "";
-  if (S.locked || !kitLayerOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");
+  app.className = gated ? "gated" : "";
+  if (gated || !kitLayerOpen()) app.setAttribute("aria-hidden", gated ? "true" : "false");
+  if (closed) { app.append(el("div", { class: "kit-top" }, [renderHeader()]), renderStart()); renderNet(); syncCardPage(); return; }
   const locked = S.locked, view = locked ? "clients" : S.view;
   const host = (id, cls) => el("div", { id, class: cls });
   app.append(el("div", { class: "kit-top" }, [renderHeader(), renderViews()]), el("main", {},
@@ -8547,7 +8612,7 @@ function restoreSession() {
     if (s && s.token && new Date(s.expires_at).getTime() > Date.now()) S.session = s;
   } catch (e) { }
 }
-(async function boot() {
+(function boot() {
   kitBackHere();
   S.cameBack = kitBackReturned();
   document.documentElement.lang = LANG;
@@ -8555,18 +8620,9 @@ function restoreSession() {
   S.view = viewFromUrl();
   restoreSession();
   if (S.session && idleExpiredOnOpen()) { S.session = null; store(SESSION_KEY, ""); pref(IDLE_KEY, null); }
-  if (S.session) {
-    S.booting = true;
-    try { await loadAll(); S.locked = false; }
-    catch (e) {
-      if (e.status || !S.offline) { S.session = null; store(SESSION_KEY, ""); }
-    }
-    S.booting = false;
-  }
-  if (S.locked) S.rows = skeleton();
+  if (S.session) { start(); return; }
+  S.rows = skeleton();
   renderAll();
-  if (!S.locked) activeNow();
-  openFromHash();
   noteHere();
 })();
 </script>

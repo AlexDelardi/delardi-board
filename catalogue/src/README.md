@@ -21,7 +21,7 @@ python3 build.py        # writes ../index.html
 | `model.js` | the design page: photo gallery (v6), "In transit" with the pieces on their way (v8), colour switch, crucial facts, advisor block, specifications with TBC and marks, description, matching pieces, the owner's data block (part 3), the "new" mark |
 | `folds.js` | one card per design (v24): the card's line and price, the version buttons on the design page, opening a sister |
 | `pieces.js` | the pieces of the colour on screen with their labels: Reserve, Marketing, Back in stock |
-| `floor.js` | client view, the panels (`openPanel`, over `kitLayer`), report an error (a typed report asks before it is lost), the owner's review of reports (`#/reports`), the 15-minute idle lock on iPads and phones, the no-connection screen, the back button closing panels (part 4) |
+| `floor.js` | client view, the panels (`openPanel`, over `kitLayer`), report an error (a typed report asks before it is lost), the owner's review of reports (`#/reports`), the 15-minute idle lock on iPads and phones, what happens when the line is back, the back button closing panels (part 4) |
 | `selection.js` | the selection: pick buttons, the page, the printed sheet, the message, the link |
 | `sheet.js` | the panel behind "Share as PDF": who it is for, prices or not, share, save, print |
 | `pdf.js` | the selection's sheet as a PDF file: drawn on A4 canvases, written out by hand (no library) |
@@ -86,6 +86,7 @@ One card per design (API v24 — 24 Dec 2026): references that differ only in go
 - **In client view** no reference and no reason stands on a button, and the service leaves out what is sold out (`offered`).
 
 The house look (guideline v4 — 22 Dec 2026): the page carries `class="v4"` and takes the whole of `ui/kit.css` (`build.py` puts it at the top of `css/base.css`); the Catalogue's own files hold only what the kit does not have, in the kit's variables.
+- **A start that fails** (`start()`, `startPage()` in `app.js`): refused with 401 or 403, the home page takes over. Any other failure (no line, 429, 5xx, no answer in 20 seconds) keeps the person signed in: the bar, the menu and Lock, one framed line with the reason, and "Try again"; without a line it opens by itself when the line is back. In client view the bar stays the client's, the sentence is a plain one (never the service's own words), and the address and Back are held as in the open page.
 - **The bar** holds the wordmark, the name, the person, Lock and the menu. Selection (with its count), Show to a client and Hide amounts are in the menu under "With a client" (`menuSwitches` in `app.js`). Client view is also one tap above the grid (`clientViewButton` in `floor.js`) and on the selection. There is one client bar and no second line under it.
 - **A notice or an error:** `toast(text)` goes by itself after 3 seconds; `toast(text, true)` is an error and stays until it is closed. `errorPanel(title, text, retry)` stands where a list or a page did not load and names what failed.
 - **A stock word** is `stockWord(state)`: slate, never boxed, a lock before Reserved and a truck before In transit; Damaged is in the alert red.
@@ -121,7 +122,7 @@ node qa/test.js                  # everything
 node qa/test.js list design      # only these areas
 ```
 
-Each area is a file in `qa/areas/` and opens its own pages, so it runs alone or with the others: `shell` (sign-in, Lock, the bar and the menu), `list`, `filters`, `design`, `client`, `reports`, `selection`, `sheet` (print and PDF), `held`. What they share is in `qa/page.js`.
+Each area is a file in `qa/areas/` and opens its own pages, so it runs alone or with the others: `shell` (sign-in, Lock, the bar and the menu), `start` (how the start can fail, for staff and in client view), `list`, `filters`, `design`, `client`, `reports`, `selection`, `sheet` (print and PDF), `held`. What they share is in `qa/page.js`.
 
 `qa/mock.js` stands in for `catalogue-api`: invented brands, references and
 prices, no real stock. It answers `filter_version` 2; `setV2(false)` makes it answer 1, for the checks of the

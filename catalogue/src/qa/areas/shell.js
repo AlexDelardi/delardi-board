@@ -90,14 +90,22 @@ module.exports = async (browser) => {
     await unlock(page);
     await page.unroute(API);
     await page.route(API, (route) => route.abort("internetdisconnected"));
-    await page.reload(); await page.waitForSelector(".offline");
+    await page.reload(); await page.waitForSelector("#start-err");
     ok(!(await gated(page)), "no connection does not ask for the passcode");
-    ok(await page.isVisible(".netbar"), "no connection says so at the top");
+    ok(await page.textContent("#start-err p") === "No connection. Check the Wi-Fi and try again." && !(await page.isVisible(".netbar")), "no connection says so at the top, once");
     await page.unroute(API);
     await page.route(API, async (route) => { const [st, j] = handle(JSON.parse(route.request().postData() || "{}"), []); await route.fulfill({ status: st, contentType: "application/json", body: JSON.stringify(j) }); });
-    await page.click(".offline .btn"); await page.waitForSelector(".entry a");
+    await page.click("#start-err .btn"); await page.waitForSelector(".entry a");
     ok(await page.isVisible(".entry a"), "the catalogue opens when the connection is back");
-    ok(!(await page.isVisible(".netbar")), "and the banner goes");
+    ok(!(await page.isVisible("#start-err, .netbar")), "and the line goes");
+    // lost in the open catalogue: the banner over the page, until the line is back
+    await page.unroute(API); await page.route(API, (route) => route.abort("internetdisconnected"));
+    await page.evaluate(() => { go("#/list"); }); await page.waitForSelector(".netbar");
+    ok(await page.isVisible(".netbar") && !(await page.$("#start-err")), "no connection in the open catalogue: the banner at the top");
+    await page.unroute(API);
+    await page.route(API, async (route) => { const [st, j] = handle(JSON.parse(route.request().postData() || "{}"), []); await route.fulfill({ status: st, contentType: "application/json", body: JSON.stringify(j) }); });
+    await page.click("#main .err-panel .btn"); await page.waitForSelector(".cards .card");
+    ok(!(await page.isVisible(".netbar")), "and the banner goes when the line is back");
     await ctx.close();
   }
 

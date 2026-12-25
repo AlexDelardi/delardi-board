@@ -1,0 +1,48 @@
+/* one person: the heading with its tags and the way to their rights, then calm groups in the one frame, each under a tinted line */
+.one > .phead { flex-wrap: nowrap; align-items: flex-start; }
+.one > .phead .h2 { align-self: center; min-width: 0; overflow-wrap: anywhere; }
+.one > .phead .close { flex: none; margin: -8px -8px -8px 0; }
+.person-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; margin-bottom: 20px; }
+.panel-tags { flex: 1 1 260px; }
+.person-rights { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+
+.part { margin-top: 24px; }
+.person-form > .part { margin-top: 0; }
+.part-head { margin: 0; padding: 8px 12px; background: var(--mist); color: var(--navy-deep); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.part-body { display: flex; flex-direction: column; gap: 16px; padding: 16px 12px 0; }
+.part-body > p, .part-body p { margin: 0; }
+.part-body > :empty { display: none; }
+.part-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.part-act a.btn { text-align: center; }
+
+/* two boxes side by side where the frame has the room */
+.fields { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
+@container kit-frame (min-width: 600px) { .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fields input { text-overflow: ellipsis; }          /* a role of eighty letters goes on: said, not cut in the middle of a word */
+
+/* "Sells": the whole row is the tick */
+.tick { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; width: 100%; min-height: 56px; padding: 8px 12px; background: var(--white); border: 1px solid var(--slate); text-align: left; }
+.tick:not(:disabled):hover { background: var(--card); }
+.tick:disabled { background: var(--card); border-color: var(--mist); cursor: default; }
+.tick-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tick .row-name { color: var(--navy-deep); font: 15px/1.35 var(--sans); }
+.tick-r { flex: none; display: flex; align-items: center; gap: 12px; }
+.tick-box { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; background: var(--white); border: 1px solid var(--navy); color: transparent; }
+.tick[aria-pressed="true"] .tick-box { background: var(--navy); color: var(--white); }
+
+/* somebody else has changed the same thing: what is on file beside what was typed */
+.clash { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; background: var(--card); border: 1px solid var(--sky); border-left: 3px solid var(--navy); }
+.clash-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; margin: 0; }
+.clash-row > .lbl { grid-column: 1 / -1; margin: 0; }
+.clash-row dt { color: var(--slate); font: 13px/1.45 var(--sans); }
+.clash-row dd { margin: 0; color: var(--navy-deep); font: normal 17px/1.35 var(--serif); overflow-wrap: anywhere; }
+
+/* a passcode on screen, in the card and in its box */
+.code-row { display: flex; align-items: stretch; gap: 8px; max-width: 480px; }
+#pass-shown > .code-row { margin-bottom: 8px; }
+.code { flex: 1 1 auto; display: flex; align-items: center; min-width: 0; min-height: var(--tap); padding: 0 14px; background: var(--card); border: 1px solid var(--sky); color: var(--navy-deep); font: 700 19px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .06em; user-select: all; overflow-wrap: anywhere; }
+@media (max-width: 599px) {
+  .part-body { padding: 12px 0 0; }
+  .part-act .btn, .person-rights .btn { flex: 1 1 auto; }
+  .person-rights { flex: 1 1 100%; }
+}

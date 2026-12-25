@@ -80,7 +80,7 @@
     "art": "tasks.webp",
     "desc": {
       "en": "Who does what by when, for the boutique and the back office.",
-      "ru": "Кто что делает и к какому сроку — в бутике и в бэк-офисе."
+      "ru": "Кто что делает и к какому сроку, в бутике и в бэк-офисе."
     },
     "name": {
       "en": "Task Manager",
@@ -129,6 +129,6 @@
       "ru": "Доступ"
     },
     "aliases": [],
-    "no_right": "hide"
+    "no_right": "grey"
   }
 ]

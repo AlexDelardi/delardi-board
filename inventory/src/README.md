@@ -17,7 +17,7 @@ goes through `stock-api`, whose contract is **`inventory/src/api/README.md`**
 cd inventory/src
 python3 build.py        # writes ../index.html
 node qa/test.js         # Playwright (Chromium) against qa/mock.js: everything, one count at the end
-node qa/test.js review import       # one screen or several: shell, list, review, piece, editor, import
+node qa/test.js review import       # one screen or several: shell, start, list, review, piece, editor, import
 ONLY="review queue" node qa/test.js # only the groups whose name holds these words
 SHOTS=/tmp/shots node qa/test.js    # everything, saving screenshots
 ```
@@ -26,7 +26,7 @@ Each screen has its own files, so that work on one screen stays out of the other
 
 | Screen | Source | Styles | Checks |
 |---|---|---|---|
-| the shell and what several screens share | `app.js` | `css/base.css` | `qa/shell.js` |
+| the shell and what several screens share | `app.js` | `css/base.css` | `qa/shell.js`, `qa/start.js` |
 | the list, its filters, the export | `list.js`, `listx.js`, `export.js` | `css/list.css` | `qa/list.js` |
 | Review and Colibri differences | `review.js`, `samedesign.js`, `diffs.js` | `css/review.css` | `qa/review.js`, `qa/samedesign.js` |
 | the piece page and Editor mode | `piece.js`, `more.js`, `editor.js`, `photos.js` | `css/piece.css` | `qa/piece.js`, `qa/editor.js` |
@@ -63,7 +63,7 @@ not there yet is skipped):
 
 | File | What is in it |
 |---|---|
-| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`, `pl`), `el()`, `toast()` (gone after 3 seconds; an error stays until it is closed; yes / no questions are the kit's `kitConfirm`), `fmtDate` / `fmtUZS` / `fmtMoney`, `STATE_WORDS` and `stateTag(state)` (a word without a box; a lock or a truck only before Reserved and In transit), `errorPanel(title, text, retry)`, `setTabCount(name, label, n)`, `closePanels()` (the lock, the Training switch and another screen: whatever is open over the page goes), routes and `go()`, the header and tabs, the hand-over to the home page's sign-in, the lock and the idle lock (touch devices, 15 minutes), `openPiece(id)`, and the init block |
+| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`, `pl`), `el()`, `toast()` (gone after 3 seconds; an error stays until it is closed; yes / no questions are the kit's `kitConfirm`), `fmtDate` / `fmtUZS` / `fmtMoney`, `STATE_WORDS` and `stateTag(state)` (a word without a box; a lock or a truck only before Reserved and In transit), `errorPanel(title, text, retry)`, `setTabCount(name, label, n)`, `closePanels()` (the lock, the Training switch and another screen: whatever is open over the page goes), routes and `go()`, the header and tabs, the hand-over to the home page's sign-in, the lock and the idle lock (touch devices, 15 minutes), `openPiece(id)`, the start (`start()`: refused with 401 or 403 the home page takes over; any other failure keeps the person signed in, `startPage()`: the bar, the menu and Lock, one framed line with the reason, and "Try again"), and the init block |
 | `list.js` | `#/pieces`: the row with the search and the filters, the pieces by state and the Totals window, the rows, the pager (`renderList(main)`) |
 | `listx.js` | the list's filters and sort: the More filters panel, the headings that sort, the checklist of a column (▾), the chips |
 | `piece.js` | the piece page and state changes: defines `renderPiecePage(main, id)` (the `#/piece/<id>` route), `showPiece(id)`, `pieceBack()` (its Back) and `closePiece()`, called on lock and when the page is left |

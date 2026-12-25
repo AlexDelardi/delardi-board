@@ -1365,6 +1365,8 @@ function kitHubIn(tools, id) {
   const keys = [id].concat(t && Array.isArray(t.aliases) ? t.aliases : []);
   return keys.some(function (k) { return tools[k] === true; });
 }
+const KIT_HUB_WAIT_MS = 20000;
+let kitHubAsking = false;
 function kitHubGate(tool, why) {
   if (!kitHubOn()) return false;
   if (!kitHubTool) kitHubTool = tool;
@@ -1373,15 +1375,24 @@ function kitHubGate(tool, why) {
   if (kitHubLeaving) return true;
   const h = kitHubRead();
   if (!h) { kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
+  if (kitHubNoPlaceOn) { kitHubCall('lock', { token: h.token }); kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
+  if (kitHubAsking) return true;
+  kitHubAsking = true;
+  let late = function () { kitHubHome(''); };
+  setTimeout(function () { late(); }, KIT_HUB_WAIT_MS);
   kitHubCall('me', { token: h.token }).then(function (r) {
-    if (r.status === 0) { kitHubHome(''); return; }
-    if (r.status === 200 && r.data.tools && !kitHubIn(r.data.tools, id)) {
-      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools, registry: r.data.registry });
+    if (kitHubLeaving) return;
+    const now = kitHubRead();
+    if (!now || now.token !== h.token) { kitHubHome(now ? '' : kitHubNext(tool, why)); return; }
+    const tools = r.status === 200 && r.data ? r.data.tools : null;
+    if (r.status !== 401 && (!tools || typeof tools !== 'object')) { kitHubHome(''); return; }
+    if (tools && !kitHubIn(tools, id)) {
+      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: tools, registry: r.data.registry });
       kitHubHome('denied=' + id);
       return;
     }
-    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, r.status === 401 ? 'ended' : why)); };
-    if (r.status === 200) kitHubCall('lock', { token: h.token }).then(done); else done();
+    const done = function () { if (kitHubLeaving) return; kitHubClear(); kitHubHome(kitHubNext(tool, tools ? why : 'ended')); };
+    if (tools) { late = done; kitHubCall('lock', { token: h.token }).then(done); } else done();
   });
   return true;
 }
@@ -1393,7 +1404,7 @@ if (kitHubOn()) {
   document.addEventListener('scroll', kitHubActive, { capture: true, passive: true });
 }
 
-const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, out or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, выдано или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку — в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"hide"}];
+const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, out or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, выдано или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку, в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"grey"}];
 
 const KIT_TOOL_ID = /^[a-z]{2,20}$/;
 function kitRegistryStored() {

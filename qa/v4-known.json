@@ -23,7 +23,7 @@
   },
   "tasks": {
    "step": "V5",
-   "done": false,
+   "done": true,
    "known": {}
   },
   "performance": {
@@ -33,21 +33,12 @@
   },
   "access": {
    "step": "V5",
-   "done": false,
-   "known": {
-    "boxScroll": {
-     "section#screen-devices div.table-wrap": "devices PST",
-     "section#screen-logins div.table-wrap~1": "logins PSTL"
-    },
-    "targets": {
-     "td span.dev-first span.dev-namebox button.btn.subtle.dev-edit": "devices PSTLDW = 44×24",
-     "td span.dev-first span.dev-namebox button.btn.subtle.dev-name": "devices PSTLDW = 25×24"
-    }
-   }
+   "done": true,
+   "known": {}
   },
   "home": {
    "step": "V5",
-   "done": false,
+   "done": true,
    "known": {}
   }
  }

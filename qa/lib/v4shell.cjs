@@ -19,7 +19,7 @@ const LOOK = ['contrast', 'rowHeight', 'toolSet'];
 const SETS = { registry: ['cashRegistry'], inventory: ['inventory'], crm: ['crm'], catalogue: ['catalogue'], tasks: ['tasks'], performance: ['performance'], home: ['home'],
   access: ['accessPeople', 'accessDevices', 'accessNotices', 'accessLogins'] };
 // The assertions of a tool that is on v4 and that no state of it runs: each is a failure, so a step cannot pass half-checked.
-const unrun = (tool, ctx) => (!isOn(tool, ctx) ? [] : SETS[tool].flatMap(s => V4.TOOL_SETS[s].assertions.map(a => s + '.' + a.id)).filter(x => !T.TOOLS[tool].states.some(st => (st.set || []).includes(x))));
+const unrun = (tool, ctx, states = T.TOOLS[tool].states) => (!isOn(tool, ctx) ? [] : SETS[tool].flatMap(s => V4.TOOL_SETS[s].assertions.map(a => s + '.' + a.id)).filter(x => !states.some(st => (st.set || []).includes(x))));
 async function toolSets(o, exp) {
   const by = {}, out = [];
   for (const x of o.state.set || []) { const [s, id] = x.split('.'); (by[s] = by[s] || []).push(id); }
@@ -31,11 +31,8 @@ const sizeClass = (w) => SIZE_CLASSES.reduce((c, [k, from]) => (w >= from ? k : 
 
 // ---- exceptions: what a tool's bar still holds beyond section 5, exactly, until its own step takes it out ----
 // holds: the controls of that part by name (English or Russian), in order. Anything else in the bar still fails.
-// Empty but for Home since Performance keeps its currency in the menu (slice 6.5b).
-const EXCEPTIONS = [
-  { tool: 'home', part: 'rule', ends: 'V5', from: 600, why: 'the rule before the title (section 5: Home shows the wordmark only)' },
-  { tool: 'home', part: 'title', ends: 'V5', from: 0, why: 'the title "Tools" (section 5: Home shows the wordmark only)' }
-];
+// Empty since Home shows the wordmark alone (slice 6.6a).
+const EXCEPTIONS = [];
 
 const SLACK = V4.SLACK;
 

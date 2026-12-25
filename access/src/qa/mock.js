@@ -1,5 +1,9 @@
 // A stand-in for access-api, for the page's tests. Everything in it is invented.
 // It keeps people, their rights, the change history and a login log in memory, and answers as the real function does.
+// It is the service since wave 6 (20270110_acc_w6_01_access.sql). mock.old = true makes it the one from before: no "was", rights
+// copied by copy_from, active: false taken, any passcode shown, no data in a notice, no older notices, no log_total, no history, no
+// this_device, no devices_kept and devices_gone. reset() puts the new one back. The rules themselves are the database's
+// (db/tests/acc_t7 to acc_t9); what the service adds is in api.test.cjs.
 const RIGHTS = ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_export_crm", "can_import_crm", "can_view_catalogue", "can_manage_catalogue", "can_reserve_pieces",
   "can_view_sales", "can_post_sales", "can_void_sales", "can_manage_till", "can_view_stock", "can_manage_stock", "can_edit_stock", "can_view_cost", "can_view_performance", "can_edit_performance", "can_view_manager_kpis", "can_view_my_performance",
   "can_use_floor_tasks", "can_use_backoffice_tasks", "can_manage_tasks", "can_view_sensitive", "can_view_email_suggestions", "can_manage_access", "can_view_logins"];
@@ -9,6 +13,10 @@ const delay = {};
 // An answer that is lost on its way back (drop: the connection is cut) or cannot be read (garble: a 200 whose body is
 // not JSON), once, for the named action. The change itself is made, as a server that did its work would have.
 const lost = {};
+// This browser's marker, as Home keeps it in localStorage (delardi_device): the stand-in knows it as device 11.
+const MARKER = "0123456789abcdef".repeat(4);
+const COPY = "Rights are given one by one. Add the person without them.", MOVED = "Somebody else has changed this person. Look at it again.";
+let old = false;
 let people, history, sessions, calls, failNext, seq, hseq, keyReady, codes, codeSeq, devices, notices, nseq, tasks;
 const uid = () => "00000000-0000-4000-8000-" + String(++seq).padStart(12, "0");
 const fail = (status, error) => { const e = new Error(error); e.status = status; throw e; };
@@ -21,8 +29,25 @@ function mk(name, o = {}) {
   people.push(p);
   return p;
 }
-const log = (actor, p, action, field, o, n) => history.unshift({ log_id: ++hseq, at: new Date(Date.UTC(2031, 2, 3, 8, 0, hseq)).toISOString(), actor, person_id: p.person_id, person: p.name, action, field: field || null, old_value: o === undefined ? null : o, new_value: n === undefined ? null : n });
+// A notice, newest first. o.data are the values of its sentence (null: an old one, or one written by hand).
+function note(kind, body, o = {}) {
+  const n = { id: ++nseq, created_at: o.at || new Date(Date.UTC(2031, 2, 1, 6, nseq)).toISOString(), kind, body, data: o.data || null, ip: o.ip === undefined ? null : o.ip, person: o.person || null, read: !!o.read };
+  notices.unshift(n);
+  return n;
+}
+// Is this passcode an administrator's? While they hold "manage access", and after it was taken away until a new one is issued.
+const adminCodes = new Set();
+const adminCode = (p) => p.rights.can_manage_access || adminCodes.has(p.person_id);
+// A passcode looked up, or another administrator's replaced: told to the administrators; a look-up as read when there is no other one.
+function passcodeNote(kind, u, p) {
+  if (old) return;
+  const others = people.some((x) => x !== u && x.active && x.rights.can_manage_access);
+  note(kind, kind === "passcode_shown" ? "Passcode looked up: " + p.name + ", by " + u.name + "." : "New passcode for an administrator: " + p.name + ", issued by " + u.name + ".",
+    { at: new Date().toISOString(), person: u.name, data: { who: u.name, whose: p.name }, read: kind === "passcode_shown" && !others });
+}
+const log = (actor, p, action, field, o, n) => history.unshift({ log_id: hseq = Math.max(hseq, ...history.slice(0, 1).map((h) => h.log_id)) + 1, at: new Date(Date.UTC(2031, 2, 3, 8, 0, hseq)).toISOString(), actor, person_id: p.person_id, person: p.name, action, field: field || null, old_value: o === undefined ? null : o, new_value: n === undefined ? null : n });
 function reset() {
+  old = false; adminCodes.clear();
   people = []; history = []; sessions = new Map(); calls = []; failNext = null; seq = 0; hseq = 0; keyReady = true; codes = {}; codeSeq = 0;
   // remembered devices and security notices, as the database would list them (newest first)
   devices = [
@@ -32,11 +57,10 @@ function reset() {
   ];
   nseq = 0;
   notices = [];
-  const note = (kind, body, o = {}) => notices.unshift({ id: ++nseq, created_at: new Date(Date.UTC(2031, 2, 1, 6, nseq)).toISOString(), kind, body, ip: o.ip === undefined ? null : o.ip, person: o.person || null, read: !!o.read });
-  note("signin_pause_address", "Sign-ins from one address are paused for 15 minutes.", { ip: "203.0.113.9", read: true });
-  note("new_device", "A new device signed in: Safari on iPad.", { person: "Zz Rita Rep", ip: "198.51.100.4" });
+  note("signin_pause_address", "Sign-ins from one address are paused for 15 minutes.", { ip: "203.0.113.9", read: true, data: { count: 5 } });
+  note("new_device", "A new device signed in: Safari on iPad.", { person: "Zz Rita Rep", ip: "198.51.100.4", data: { device: 11, label: "Safari on iPad" } });
   note("admin_recovery", "Administrator recovery was used.", { person: "Zz Tessa Boss", read: true });
-  note("device_forgotten", "Device forgotten: Old phone.", { person: "Zz Tessa Boss" });
+  note("device_forgotten", "Device forgotten: Old phone.", { person: "Zz Tessa Boss", data: { device: 9, name: "Old phone", label: "Safari on iPhone" } });
   note("signin_pause_cleared", "<b>Pause</b> cleared <img src=x onerror=\"window.__xss=1\">", { ip: "203.0.113.9" });
   note("future_kind_x", "Something the page does not know yet.");
   for (const k of Object.keys(delay)) delete delay[k];
@@ -77,6 +101,35 @@ function taker(id, p) {
   if (!k.rights.can_use_floor_tasks && !k.rights.can_use_backoffice_tasks) fail(409, "That person does not use the task tracker. Choose someone else.");
   return k;
 }
+// The remembered browsers: one whose first user is switched off is not on the list. When a person is switched off, one that
+// another active person uses goes over to the one who used it last (people stand in that order); the others go.
+const known = () => devices.filter((d) => !d.created_by || people.some((p) => p.name === d.created_by && p.active));
+const heirOf = (d, p) => d.people.find((n) => n !== p.name && people.some((x) => x.name === n && x.active)) || null;
+const theirs = (p) => (p.active ? devices.filter((d) => d.created_by === p.name) : []);
+const counts = (p) => { const l = theirs(p), kept = l.filter((d) => heirOf(d, p)).length; return { devices_kept: kept, devices_gone: l.length - kept }; };
+// A list from the line after the one with this number (nothing: from the newest). One that is gone: those with a lower number.
+function after(list, key, before) {
+  if (before === undefined || before === null) return list;
+  if (!Number.isSafeInteger(before) || before < 1) fail(400, "That is not a valid " + (key === "id" ? "notice" : "history") + " number.");
+  const i = list.findIndex((x) => x[key] === before);
+  return i < 0 ? list.filter((x) => x[key] < before) : list.slice(i + 1);
+}
+// What the service refuses in a person before it asks the database.
+function checkPerson(o) {
+  if ("active" in o && o.active !== true) fail(409, "Use Switch off.");
+  if ("was" in o) {
+    const w = o.was, text = (v) => v === undefined || v === null || typeof v === "string";
+    if (!w || typeof w !== "object" || Array.isArray(w) || !text(w.role) || !text(w.rep) || ("sells" in w && typeof w.sells !== "boolean")) fail(400, "was must hold the role, sales rep name and Sells as the form had seen them.");
+  }
+  if (o.copy_from !== undefined && o.copy_from !== null && o.copy_from !== "") fail(409, COPY);
+}
+// "was": what the form had seen. A field this save would change and that is no longer so refuses the whole save.
+function checkWas(o, p) {
+  if (!("was" in o)) return;
+  const text = (v) => String(v === undefined || v === null ? "" : v).trim(), w = o.was;
+  for (const k of ["role", "rep"]) if (k in o && text(o[k]) !== text(p[k]) && (!(k in w) || text(w[k]) !== text(p[k]))) fail(409, MOVED);
+  if ("sells" in o && (o.sells === true) !== p.sells && w.sells !== p.sells) fail(409, MOVED);
+}
 const nextCode = () => ["jade", "coral", "pearl", "amber"][codeSeq % 4] + String(1000 + 137 * ++codeSeq).slice(-4);
 // A session for a passcode's person, as the home page's sign-in would have made it: the tests start the page from one.
 function signIn(pass, at) {
@@ -99,7 +152,9 @@ function usage(days) {
   return { as_of: "2031-03-03T06:00:00Z", today: "2031-03-03", days, since: "2031-02-20T05:00:00Z", tools,
     people: [row("Zz Tessa Boss", true, "2031-03-03T05:10:00Z", "performance", { performance: 4, registry: 1, tasks: 2 }), row("Zz Lena Lead", true, "2031-03-02T11:00:00Z", "stock", { inventory: 3, crm: 2 }), row("Zz Rita Rep", true, "2031-03-01T07:30:00Z", "catalogue", { catalogue: 5 }), row("Zz Nina New", true, null, null, {})],
     daily: [{ day: "2031-03-02", logins: 5, people: 2 }, { day: "2031-03-03", logins: 7, people: 1 }],
-    recent: [{ at: "2031-03-03T05:10:00Z", who: "Zz Tessa Boss", tool: "performance" }, { at: "2031-03-03T05:02:00Z", who: "Zz Tessa Boss", tool: "access" }, { at: "2031-03-02T11:00:00Z", who: "Zz Lena Lead", tool: "stock" }, { at: "2031-03-01T07:30:00Z", who: "Zz Rita Rep", tool: "catalogue" }, { at: "2031-02-28T07:30:00Z", who: "Zz Rita Rep", tool: "board" }, { at: "2031-02-27T07:30:00Z", who: "Zz Rita Rep", tool: "zz-gone" }] };
+    recent: [{ at: "2031-03-03T05:10:00Z", who: "Zz Tessa Boss", tool: "performance" }, { at: "2031-03-03T05:02:00Z", who: "Zz Tessa Boss", tool: "access" }, { at: "2031-03-02T11:00:00Z", who: "Zz Lena Lead", tool: "stock" }, { at: "2031-03-01T07:30:00Z", who: "Zz Rita Rep", tool: "catalogue" }, { at: "2031-02-28T07:30:00Z", who: "Zz Rita Rep", tool: "board" }, { at: "2031-02-27T07:30:00Z", who: "Zz Rita Rep", tool: "zz-gone" }]
+      // the latest sign-ins keep to the period (days counted in Tashkent, UTC+5)
+      .filter((r) => old || Date.parse(r.at) >= Date.UTC(2031, 2, 3) - 5 * 3600e3 - (days - 1) * 86400e3) };
 }
 function handle(body) {
   const action = body.action;
@@ -107,13 +162,19 @@ function handle(body) {
   try {
     if (failNext && failNext === action) { failNext = null; return [500, { error: "Something went wrong on the server." }]; }
     const u = me(body.token);
-    if (action === "snapshot") return [200, { me: { name: u.name, person_id: u.person_id, logins: u.rights.can_view_logins }, rights: RIGHTS, people: people.map(clone), history: history.slice(0, 200), passcode_key: keyReady }];
+    if (action === "snapshot") return [200, { me: { name: u.name, person_id: u.person_id, logins: u.rights.can_view_logins }, rights: RIGHTS, people: people.map(clone), history: history.slice(0, 200), ...(old ? {} : { log_total: history.length }), passcode_key: keyReady }];
+    if (action === "history" && !old) {
+      if (body.person_id) find(body.person_id);
+      const l = history.filter((h) => !body.person_id || h.person_id === body.person_id);
+      return [200, { total: l.length, rows: after(l, "log_id", body.before).slice(0, 100).map(clone) }];
+    }
     if (action === "set_right") {
       const p = find(body.person_id), on = body.on === true;
       if (!RIGHTS.includes(body.right)) fail(409, "That is not a right this tool manages.");
       if (body.right === "can_manage_access" && !on && p === u) fail(409, "You cannot remove your own access to this tool. Ask for it to be done for you.");
       if (body.right === "can_edit_stock" && on && !p.rights.can_manage_stock) fail(409, '"Edit stock records" needs "Manage stock".');
       if ((body.right === "can_edit_performance" || body.right === "can_view_manager_kpis") && on && !p.rights.can_view_performance) fail(409, "Give the right to see Performance first.");
+      if (body.right === "can_manage_access" && !on && p.rights.can_manage_access) adminCodes.add(p.person_id);
       if (p.rights[body.right] !== on) { log(u.name, p, "right", body.right, String(p.rights[body.right]), String(on)); p.rights[body.right] = on; }
       if (body.right === "can_view_performance" && !on) for (const k of ["can_edit_performance", "can_view_manager_kpis"]) if (p.rights[k]) { log(u.name, p, "right", k, "true", "false"); p.rights[k] = false; }
       if (body.right === "can_manage_stock" && !on && p.rights.can_edit_stock) { log(u.name, p, "right", "can_edit_stock", "true", "false"); p.rights.can_edit_stock = false; }
@@ -122,9 +183,11 @@ function handle(body) {
     if (action === "save_person") {
       const o = body.person || {};
       let p, passcode;
+      if (!old) checkPerson(o);
       // a seller's label (the sales rep name, else the name) is not the store's, and a sales rep name is no one
       // else's name or sales rep name (acc_save_person), checked when Sells is switched on or the sales rep name
       // changes, before anything is written
+      if (!old && o.person_id) checkWas(o, find(o.person_id));
       const was = o.person_id ? find(o.person_id) : { name: String(o.name || "").trim(), rep: null, sells: false };
       const rep2 = "rep" in o ? String(o.rep || "").trim() || null : was.rep, sells2 = "sells" in o ? o.sells === true : was.sells;
       if ((sells2 && sells2 !== was.sells) || rep2 !== was.rep) {
@@ -163,6 +226,7 @@ function handle(body) {
       const p = find(body.person_id);
       const out = { owns: tasks.filter((t) => openTask(t) && same(t.owner, p.name)).length, helps: tasks.filter((t) => openTask(t) && same(t.helper, p.name)).length };
       const k = taker(body.take_id, p);
+      if (!old) Object.assign(out, counts(p));
       if (k) out.cannot_see = tasks.filter((t) => openTask(t) && same(t.owner, p.name) && !canSee(k, t)).length;
       return [200, out];
     }
@@ -177,8 +241,10 @@ function handle(body) {
         if (same(t.helper, p.name)) { t.helper = null; cleared++; }
         else if (t.owner && t.owner !== was && same(t.helper, t.owner)) t.helper = null;
       }
+      const stay = old ? {} : counts(p);
+      if (!old) for (const d of theirs(p)) { const h = heirOf(d, p); if (h) d.created_by = h; }
       if (p.active) { log(u.name, p, "active", "active", "true", "false"); p.active = false; for (const [tk, n] of sessions) if (n === p.name) sessions.delete(tk); }
-      return [200, { person: clone(p), moved, unassigned, helper_cleared: cleared }];
+      return [200, { person: clone(p), moved, unassigned, helper_cleared: cleared, ...stay }];
     }
     if (action === "new_passcode") {
       const p = find(body.person_id);
@@ -187,35 +253,45 @@ function handle(body) {
       codes[p.person_id] = passcode; p.passcode = "viewable"; p.passcode_set_at = new Date().toISOString();
       for (const [t, n] of sessions) if (n === p.name) sessions.delete(t);   // their own too, as the database does
       log(u.name, p, "passcode");
+      if (p !== u && adminCode(p)) passcodeNote("passcode_replaced", u, p);
+      adminCodes.delete(p.person_id);
       return [200, { person: clone(p), passcode }];
     }
     if (action === "show_passcode") {
       const p = find(body.person_id);
+      if (!old && p !== u && adminCode(p)) fail(409, "An administrator's passcode cannot be shown. Issue a new one.");
       if (!codes[p.person_id]) fail(409, "This passcode was set earlier and cannot be shown. Issue a new one.");
       log(u.name, p, "passcode_view");
+      passcodeNote("passcode_shown", u, p);
       return [200, { passcode: codes[p.person_id] }];
     }
     if (action === "logins") {
       if (!u.rights.can_view_logins) fail(409, "This account does not have access to the login log.");
       return [200, usage(typeof body.days === "number" ? body.days : 30)];
     }
-    if (action === "devices") return [200, devices.map(clone)];
+    if (action === "devices") return [200, known().map(clone)];
+    if (action === "this_device" && !old) {
+      if (typeof body.marker !== "string" || !/^[0-9a-f]{64}$/i.test(body.marker)) fail(400, "That is not a valid device marker.");
+      return [200, { id: body.marker.toLowerCase() === MARKER && known().some((d) => d.id === 11) ? 11 : null }];
+    }
     if (action === "device_rename") {
-      const d = devices.find((x) => x.id === body.id) || fail(409, "That device is not on the list.");
+      const d = known().find((x) => x.id === body.id) || fail(409, "That device is not on the list.");
       d.name = String(body.name || "").replace(/\s+/g, " ").trim().slice(0, 40).trim() || null;
       return [200, { ok: true }];
     }
     if (action === "device_forget") {
-      const d = devices.find((x) => x.id === body.id) || fail(409, "That device is not on the list.");
+      const d = known().find((x) => x.id === body.id) || fail(409, "That device is not on the list.");
       devices = devices.filter((x) => x !== d);
-      notices.unshift({ id: ++nseq, created_at: new Date().toISOString(), kind: "device_forgotten", body: "Device forgotten: " + (d.name || d.label) + ".", ip: null, person: u.name, read: false });
+      note("device_forgotten", "Device forgotten: " + (d.name || d.label) + ".", { at: new Date().toISOString(), person: u.name, data: { device: d.id, name: d.name, label: d.label } });
       return [200, { ok: true }];
     }
     if (action === "notices") {
-      const rows = notices.filter((n) => !body.kind || n.kind === body.kind).slice(0, Math.min(Math.max(body.limit || 50, 1), 200));
-      return [200, { unread: notices.filter((n) => !n.read).length, rows: rows.map(clone) }];
+      const rows = after(notices, "id", old ? null : body.before).filter((n) => !body.kind || n.kind === body.kind).slice(0, Math.min(Math.max(body.limit || 50, 1), 200)).map(clone);
+      if (old) for (const r of rows) delete r.data;
+      return [200, { unread: notices.filter((n) => !n.read).length, rows }];
     }
     if (action === "notices_read") {
+      if (Array.isArray(body.ids) && body.ids.length > 500) fail(400, "ids must be a short list of notice numbers.");
       let n = 0;
       for (const x of notices) if (!x.read && (!Array.isArray(body.ids) || body.ids.includes(x.id))) { x.read = true; n++; }
       return [200, { changed: n }];
@@ -227,5 +303,5 @@ function handle(body) {
   }
 }
 reset();
-module.exports = { handle, signIn, reset, delay, lost, RIGHTS, PASSCODES, get calls() { return calls; }, get people() { return people; }, get history() { return history; }, get devices() { return devices; }, get notices() { return notices; }, get codes() { return codes; }, get tasks() { return tasks; },
+module.exports = { handle, signIn, reset, note, delay, lost, RIGHTS, PASSCODES, MARKER, get old() { return old; }, set old(v) { old = v === true; }, get calls() { return calls; }, get people() { return people; }, get history() { return history; }, get devices() { return devices; }, get notices() { return notices; }, get codes() { return codes; }, get tasks() { return tasks; },
   get failNext() { return failNext; }, set failNext(v) { failNext = v; }, set keyReady(v) { keyReady = v; }, expire() { sessions.clear(); } };

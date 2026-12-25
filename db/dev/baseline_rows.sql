@@ -57,7 +57,7 @@ ALTER TABLE public.app_tools ENABLE TRIGGER ALL;
 
 ALTER TABLE public.cat_facet_revision DISABLE TRIGGER ALL;
 
-INSERT INTO public.cat_facet_revision (singleton, counter, rebuilt_at, unfiltered_facets, total_models, dirty) VALUES (true, 2, '2026-12-18 09:39:15.619764+00', '[{"key": "availability", "mode": "single", "options": [{"count": 0, "value": "all", "disabled": false, "metadata": null, "selected": true}], "applicable": true}, {"key": "brands", "mode": "multi", "options": [], "applicable": true}, {"key": "case_diameters_mm", "mode": "multi", "options": [{"count": 0, "value": "unspecified", "disabled": true, "metadata": null, "selected": false}], "applicable": true}, {"key": "category", "mode": "single", "options": [], "applicable": true}, {"key": "collections", "mode": "multi", "options": [], "applicable": true}, {"key": "genders", "mode": "multi", "options": [], "applicable": true}, {"key": "materials", "mode": "multi", "options": [], "applicable": true}, {"key": "movements", "mode": "multi", "options": [], "applicable": true}, {"key": "sizes", "mode": "multi", "options": [], "applicable": true}, {"key": "stone_presence", "mode": "single", "options": [], "applicable": true}, {"key": "stone_types", "mode": "multi", "options": [], "applicable": true}, {"key": "types", "mode": "multi", "options": [], "applicable": true}]', 0, true);
+INSERT INTO public.cat_facet_revision (singleton, counter, rebuilt_at, unfiltered_facets, total_models, dirty, folded) VALUES (true, 2, '2026-12-18 09:39:15.619764+00', '[{"key": "availability", "mode": "single", "options": [{"count": 0, "value": "all", "disabled": false, "metadata": null, "selected": true}], "applicable": true}, {"key": "brands", "mode": "multi", "options": [], "applicable": true}, {"key": "case_diameters_mm", "mode": "multi", "options": [{"count": 0, "value": "unspecified", "disabled": true, "metadata": null, "selected": false}], "applicable": true}, {"key": "category", "mode": "single", "options": [], "applicable": true}, {"key": "collections", "mode": "multi", "options": [], "applicable": true}, {"key": "genders", "mode": "multi", "options": [], "applicable": true}, {"key": "materials", "mode": "multi", "options": [], "applicable": true}, {"key": "movements", "mode": "multi", "options": [], "applicable": true}, {"key": "sizes", "mode": "multi", "options": [], "applicable": true}, {"key": "stone_presence", "mode": "single", "options": [], "applicable": true}, {"key": "stone_types", "mode": "multi", "options": [], "applicable": true}, {"key": "types", "mode": "multi", "options": [], "applicable": true}]', 0, true, false);
 
 
 ALTER TABLE public.cat_facet_revision ENABLE TRIGGER ALL;
@@ -200,6 +200,20 @@ SELECT pg_catalog.setval('public.app_news_id_seq', 1, false);
 --
 
 SELECT pg_catalog.setval('public.auth_attempts_id_seq', 1, false);
+
+
+--
+-- Name: cat_fold_log_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.cat_fold_log_id_seq', 1, false);
+
+
+--
+-- Name: cat_folds_fold_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.cat_folds_fold_id_seq', 1, false);
 
 
 --

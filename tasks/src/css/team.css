@@ -1,0 +1,34 @@
+/* Team (team.js): the filters; a column for each scope from 1100 px (1010 inside the frame) while no task is open beside it, else one
+   list in groups. The width of the frame decides, not the window's. */
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 16px 0; padding: 12px; background: var(--card); border: 1px solid var(--sky); }
+.filter { display: flex; flex: 1 1 116px; flex-direction: column; gap: 4px; min-width: 0; }
+.filter .lbl { margin: 0; }
+.filter:has(#f-pri) { flex-basis: 164px; }
+.filter.grow { flex-basis: 180px; }
+/* beside an open task the four stand two and two, their columns in line */
+@container kit-frame (min-width: 380px) and (max-width: 600px) { .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+:is(#filters-said, #drag-hint) { display: none; margin: 0 0 12px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.cols[hidden] { display: none; }
+.cols.is-filtered .is-empty { display: none; }
+.col { min-width: 0; }
+.col-title { margin: 0; color: var(--navy-deep); }
+.col .none { margin: 0; padding: 12px 0; }
+.col.is-over { background: var(--mist); outline: 2px dashed var(--navy); outline-offset: 2px; }
+.col .task.is-dragging { opacity: .45; }
+@container kit-frame (min-width: 1010px) {
+  .layout:not(.with-task) .cols { grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+  .layout:not(.with-task) .col { min-height: 160px; border: 1px solid var(--sky); border-top: 3px solid var(--navy); }
+  .layout:not(.with-task) .cols.is-filtered .is-empty { display: block; }      /* a place to drop a card on, and the columns keep still while a word is typed */
+  .layout:not(.with-task) .col-title { justify-content: space-between; padding: 8px 12px; background: var(--mist); border-bottom-color: var(--sky); }
+  .layout:not(.with-task) .col-title .count { color: var(--navy-deep); }
+  .layout:not(.with-task) .col .none { padding: 12px; }
+  .layout:not(.with-task) .col .task { align-items: flex-start; gap: 0; border-left-width: 0; }
+  .layout:not(.with-task) .col .task-open { grid-template-columns: minmax(0, 1fr); padding: 10px 8px 12px 0; }
+  .layout:not(.with-task) .col .task-end { grid-column: 1; grid-row: auto; text-align: left; }
+  .layout:not(.with-task) .col .task[draggable="true"] { cursor: grab; }
+}
+/* the hint only where a card can be dragged: in columns, with a mouse (a finger scrolls) */
+@media (any-pointer: fine) { @container kit-frame (min-width: 1010px) { .layout:not(.with-task) #drag-hint:not([hidden]) { display: block; } } }
+/* on paper the filters that are set are said in words */
+@media print { .filters { display: none; } #filters-said:not(:empty) { display: block; margin-top: 12px; } }

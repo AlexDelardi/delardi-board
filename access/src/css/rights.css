@@ -1,0 +1,64 @@
+/* The rights of one person: a row for each, with a box at its end; two columns of groups from 1100 px. "Sells" in the card is the
+   same kind of row, with On or Off for the box. */
+.cell.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; background: var(--white); border: 0; border-bottom: 1px solid var(--mist); color: inherit; text-align: left; }
+button.cell.row:not(:disabled):hover { background: var(--card); }
+.cell.row:disabled { cursor: default; }
+.cell.row:disabled .tag { opacity: .55; }
+.cell.row:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+.row-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.row-name { color: var(--navy-deep); font: 700 15px/1.35 var(--sans); }
+.row-why { display: block; margin-top: 2px; color: var(--navy-deep); }
+.cell.row > .tag { flex: none; justify-content: center; min-width: 48px; }
+.row-end { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.r-lock { display: inline-block; width: 16px; height: 16px; margin-left: 6px; color: var(--navy); vertical-align: -2px; }
+.r-lock svg, .r-box svg { display: block; }
+/* on: filled, with a tick. off: empty, a full navy line. It cannot be pressed: a dashed line on a tinted ground, and the row says why */
+.r-box { display: flex; flex: none; align-items: center; justify-content: center; width: 22px; height: 22px; background: var(--white); border: 2px solid var(--navy); color: var(--white); }
+.r-box svg { visibility: hidden; }
+[aria-pressed="true"] > .r-box { background: var(--navy); }
+[aria-pressed="true"] > .r-box svg { visibility: visible; }
+.cell.row.locked { background: var(--card); }
+.locked .row-name { color: var(--slate); }
+.locked > .r-box { background: transparent; border: 2px dashed var(--slate); color: var(--navy-deep); }
+.held > .r-box { opacity: .5; }
+.cell.row.unsure { flex-wrap: wrap; background: var(--card); }
+.unsure .row-l { flex: 1 1 200px; }
+
+/* the groups: their names stand on a band, their rows in a line of their own, nothing white on white */
+.r-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.r-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.r-group { border: 1px solid var(--mist); }
+.r-group .group-head { margin: 0; padding: 9px 12px; background: var(--mist); border-bottom-color: var(--sky); color: var(--navy-deep); }
+.r-group .rows > :last-child { border-bottom: 0; }
+@media (min-width: 1100px) { .r-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#rights-host > .notice { margin: 0 0 12px; }
+.r-key { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 0 0 12px; }
+#rights-lock { white-space: nowrap; }
+#rights-lock .r-lock { margin: 0 6px 0 0; }
+#rights-date { display: none; }
+
+/* "Who has this right?": a frame of its own above the list, or above the picker */
+#who-has { margin-bottom: 16px; }
+#who-has-n { margin: 8px 0 0; color: var(--navy-deep); }
+@media (min-width: 720px) { #who-has-n.none { display: none; } }          /* the list under it says so */
+@media (max-width: 899px) { #who-has { padding: 12px; } }
+
+/* one person's rights on one sheet of A4, with the date; the history starts on the next */
+@media print {
+  .screen:has(#rights-host) > .page-head, .row-goes, .unsure .row-why { display: none; }          /* the sheet has its own title and date */
+  .r-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+  .r-col { gap: 8px; }
+  .r-group { break-inside: avoid; }
+  .r-group .group-head { padding: 4px 8px; font-size: 11px; }
+  .cell.row { gap: 8px; min-height: 0; padding: 3px 8px; }
+  .cell.row .row-name { font-size: 12px; }
+  .cell.row .small { font-size: 11px; line-height: 1.25; }
+  .row-l, .row-why { gap: 0; margin-top: 0; }
+  .cell.row.locked, .cell.row.unsure { background: none; }
+  .r-box, [aria-pressed="true"] > .r-box { width: 16px; height: 16px; background: none; border-width: 1px; color: var(--navy-deep); opacity: 1; }
+  .r-box svg { width: 14px; height: 14px; }
+  #rights-date { display: block; margin: 0 0 8px; }
+  #rights-host > .notice { margin-bottom: 8px; padding: 4px 8px; font-size: 12px; }
+  .r-key { margin-bottom: 8px; }
+  .with-one:has(#rights-host) + #rights-history { break-before: page; }
+}

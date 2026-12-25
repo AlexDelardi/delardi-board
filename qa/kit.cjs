@@ -197,10 +197,16 @@ const lookAt = tools => { const ww = world(session({ tools })); return ww.menu('
 m = lookAt({ registry: true, inventory: true, crm: true, catalogue: true, tasks: true, performance: true, access: true });
 ok(m.some(n => n.textContent === 'Access' && n.tagName === 'A'), 'the menu lists Access for a person with the right');
 m = lookAt({ registry: true, inventory: true, crm: true, catalogue: true, tasks: true, performance: true, access: false });
-ok(!m.some(n => n.textContent === 'Access') && m.length === 6, 'the menu does not list Access at all without the right (no_right: hide)');
+const acc = m.find(n => n.textContent.startsWith('Access'));
+ok(m.length === 7 && acc && acc.tagName === 'SPAN' && acc.getAttribute('href') === null && acc.getAttribute('aria-disabled') === 'true' && acc.title === 'No access', 'the menu lists Access greyed without the right, no link, and says why (no_right: grey, since wave 6)');
+{ // a tool whose row says hide is still left out without the right, and is there with it
+  const hidden = REG.concat([Object.assign({}, eighth, { no_right: 'hide' })]);
+  const names = zzextra => world(session({ registry: hidden, tools: { zzextra } })).menu('registry', 'en').map(n => n.textContent);
+  ok(names(false).length === 7 && !names(false).includes('ZzExtra') && names(true).includes('ZzExtra'), 'a tool with no_right hide is not listed without the right');
+}
 m = lookAt({ registry: true, inventory: false, crm: true, catalogue: true, tasks: true, performance: false, access: false });
 const grey = m.filter(n => n.getAttribute('aria-disabled'));
-ok(grey.map(n => n.textContent).join() === 'Inventory,Performance' && grey.every(n => n.tagName === 'SPAN' && n.getAttribute('href') === null), 'a greyed entry is listed, is not a link');
+ok(grey.map(n => n.textContent).join() === 'Inventory,Performance,Access' && grey.every(n => n.tagName === 'SPAN' && n.getAttribute('href') === null), 'a greyed entry is listed, is not a link');
 m = lookAt({ sales: true, stock: false, perf: false, crm: true });
 ok(m.find(n => n.textContent === 'Inventory').getAttribute('aria-disabled') && m.find(n => n.textContent === 'Performance').getAttribute('aria-disabled'), 'a session stored before go-live (old keys only) greys by the alias entries');
 // kitHubAllowed through aliases

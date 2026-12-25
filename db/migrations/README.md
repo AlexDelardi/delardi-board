@@ -1,10 +1,8 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. `20270105_cat_fold_01_level.sql` and
-`20270106_cat_fold_02_page.sql` ("Catalogue: one card per design", steps 1 and 2) are live and leave with the next refresh.
-Step 3 (`20270107_cat_fold_03_arrivals.sql`) and `20270108_perf_w6_01_figures.sql` (the last section) are not named in
-`qa/applied-migrations.txt` yet. The sections before these describe migrations that are live and in `archive/`.
+and the ones gone live since the baseline was last refreshed. `20270109_tsk_w6_01_sensitive_owner.sql` (the last section)
+waits for its go-live. The sections before it describe migrations that are live and in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
@@ -568,6 +566,56 @@ Test: `db/tests/cat_t11_fold_arrivals.sql`.
 
 Order: this migration, the drift check and its record, then the merge. The page and the service from before work with it.
 Undo: `db/rollback/perf_w6_01_figures_rollback.sql`. Test: `db/tests/perf_t8_figures.sql`.
+
+## Tasks: a sensitive task and who may see it (slice 6.6)
+
+`20270109_tsk_w6_01_sensitive_owner.sql`. Functions only: `tsk_snapshot` and `tsk_save`. No table, no data, no right.
+
+- **A sensitive task is not given to somebody who cannot see sensitive tasks** (the owner, 25 Dec 2026). `tsk_save` refuses it
+  with "That person cannot see sensitive tasks. Choose another person." It asks when the save changes the owner or the mark, of
+  the row as it is under the lock: giving, marking, both at once, a new task. Before, the task was saved and left that person's
+  list, and nobody was told.
+- Who may see them is the rule of `tsk_me`: switched on, with the sensitive right and with Backoffice. So a task whose owner is
+  switched off, or is a name from the old Board, cannot be marked sensitive either. A task with no owner can.
+- A task that stands that way already (its owner lost the right since) can still be changed in every other field.
+- `tsk_snapshot`: each person in `people` has the key `sensitive`, so that the page can say it before saving. Only a person who may
+  see sensitive tasks themselves gets the key; for everybody else it is absent.
+
+Order: this migration, the drift check and its record, then the merge. The page and the service from before work with it, and the
+service needs no deploy: it passes both answers on as they are.
+Undo: `db/rollback/tsk_w6_01_sensitive_owner_rollback.sql`. Tests: `db/tests/tsk_t5_sensitive_owner.sql`,
+`db/tests/tsk_t6_same_answers.sql` (the functions of before beside today's); `tsk_t2_archive.sql` undoes this step first and applies it
+again.
+
+## Access: two administrators, no copied rights, notices with values (slice 6.6b)
+
+`20270110_acc_w6_01_access.sql`. Two new columns (`sec_notices.data`, `ses_devices.handed_over`), five new functions, twelve changed, two texts of the tool table. No
+right of anybody changes.
+
+- **Two administrators, one person.** `acc_save_person` takes `was`: role, rep and sells as the form had seen them. A field that the
+  save would change and that is no longer so refuses the whole save. The page from before sends no `was`; nothing is compared then.
+- **Rights are given one by one** (the owner, 25 Dec 2026): `copy_from` is refused, a new person starts with every right off.
+- **Another administrator's passcode** cannot be looked up, only replaced. It is one while the person holds "manage access", and also when
+  the right was taken away after the passcode was issued (`acc_admin_code`). Looking one up and replacing an administrator's leave a notice
+  (`acc_passcode_notice`): `passcode_shown` as already read when the one who acts is the only active administrator, `passcode_replaced`
+  always unread.
+- **Notices carry the values of their sentence** in `data`, so that a page can say it in Russian too. `body` stays. `sec_notice` and
+  `ntc_list` got one argument more, with a default; the functions without it are dropped. `pos_post_sale` posts sales and was left as it
+  is, so the notice `discount` has no `data`. `ntc_list` takes `p_before` for older notices.
+- **History**: `acc_snapshot` says `log_total`, `acc_history` gives 100 lines at a time, of everybody or of one person.
+- **Logins** (`usage_report`): the latest sign-ins keep to the period; logins named "QA ..." and "Claude ..." are left out of every figure.
+- **A ninth browser** (`ses_settle`): not remembered leaves the notice `device_full`, at most one a day per person; an old one forgotten to
+  make room leaves `device_dropped`. Sign-in answers, counts and refuses as before.
+- **Switching a person off** (`acc_switch_off`, with `dev_heirs`): a browser that other active people use goes over to the one who used it
+  last and stays remembered. Both `acc_switch_off` and the question before it (`acc_tasks_of`) count them.
+- **`dev_this`**: which remembered browser is asking, by the fingerprint of its marker; only for an administrator.
+- **The tool table**: Access is greyed in the menu for a person without the right, no longer hidden; Tasks in Russian without the long dash.
+
+Order: this migration, the drift check and its record, then the merge, then `access-api`. The page and the service from before work with
+the database after it, except that they can no longer copy rights or show another administrator's passcode: they show the refusal.
+Undo: `db/rollback/acc_w6_01_access_rollback.sql`, after the older page and service. Tests: `db/tests/acc_t7_save_passcode.sql`,
+`acc_t8_devices_notices.sql`, `acc_t9_history_logins_tools.sql`, `acc_t10_w6_way_back.sql`. `ops_t5_freeze_copy.sql`, `crm_t2_...` and
+`crm_t3_...` undo this step first and run it again last.
 
 ## Catalogue: Reserved and Marketing
 

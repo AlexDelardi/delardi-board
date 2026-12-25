@@ -52,6 +52,12 @@ const RU = {
   "Add at least one piece.": "Добавьте хотя бы одно изделие.",
   "Something went wrong on the server.": "Ошибка на сервере.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
+  "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
+  "Try again": "Повторить",
+  "A sale was sent, and it is not known yet whether it was posted. Keep this page open and press Try again: the till then checks it.":
+    "Продажа отправлена, но пока неизвестно, проведена ли она. Не закрывайте эту страницу и нажмите «Повторить»: касса это проверит.",
+  "A sale that was not posted is kept in this tab. Keep this page open and press Try again.":
+    "В этой вкладке сохранена непроведённая продажа. Не закрывайте эту страницу и нажмите «Повторить».",
   "Request failed ({n})": "Ошибка запроса ({n})",
   // client slot (client.js)
   "Client": "Клиент",
@@ -207,6 +213,7 @@ const S = {
   token: null, name: null, expires_at: null, rights: { view: false, post: false, void: false, manage: false, crm: false },
   mode: null, ref: null,             // ref: the `reference` answer (sellers, cash notice, address)
   locked: true,
+  startErr: null, startBusy: false,  // the till could not open (startPage): why, or it is being asked again
   refusedWaiting: false,          // a refused sale waits behind the kept one (outcome.js takeRefused); boot says so
   sale: newSale(),
   lastPct: null,                     // the discount % last typed on any line
@@ -554,14 +561,14 @@ function redrawHeader() {
   h.replaceWith(renderHeader());
 }
 function renderHeader() {
-  const r = route().name;
-  const tabs = [["sale", "#/sale", "New sale", S.rights.post], ["tickets", "#/tickets", "Tickets", S.rights.view], ["admin", "#/admin", "Admin", S.rights.manage]]
+  const r = route().name, closed = startPage();    // nothing of the till beside a start that failed: no tabs
+  const tabs = closed ? [] : [["sale", "#/sale", "New sale", S.rights.post], ["tickets", "#/tickets", "Tickets", S.rights.view], ["admin", "#/admin", "Admin", S.rights.manage]]
     .filter((t) => t[3]).map(([name, href, label]) => ({ href, label: tr(label),
       current: r === name || (name === "sale" && (r === "pay" || r === "review" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
   return el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs,
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave }),
-    el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
+    closed ? null : el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
       tabs.map((t) => el("a", { class: "kit-tab", href: t.href, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label }))),
     S.mode === "training" ? el("div", { class: "band training-band", role: "note" },
       el("span", { class: "lbl", text: tr("TRAINING") }), el("span", { text: tr("practice mode: nothing posted here is a real sale") })) : null);
@@ -592,7 +599,7 @@ function takeKeptSale() {
 
 /* -------------------------------------------------------------------- gate */
 function renderGate() {
-  if (!S.locked) return;
+  if (!S.locked || startPage()) return;
   keepSale();                                     // the page is about to leave for the home page's sign-in
   if (kitHubGate(TOOL_ID)) return;                // signing in is the home page's job (ui/hub.js); the tool has no passcode of its own
   // Without the home page's hand-over (tests only) the page is still not usable while locked.
@@ -603,11 +610,13 @@ function renderGate() {
 }
 // Drop the token and hand over to the home page's sign-in. The sale on screen is set aside (keepSale).
 function lockDown() {
+  if (!S.ref) $("#app").innerHTML = "";            // never opened (startPage): nothing behind the gate
   S.token = null;
   crmDrop();
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true;
+  S.startErr = null; S.startBusy = false;
   S.search.open = false;
   payMenuOpen = false;                             // pay.js: the Card menu is shut after the unlock
   // The kit's menu (ui/shell.js) is closed and taken out of the page before anything is redrawn, and with it, without
@@ -647,27 +656,87 @@ document.addEventListener("visibilitychange", () => {
   idleCheck();
 });
 // A page brought back whole from the browser's cache (Back from the CRM's card) still has its sale: what was set aside for
-// the trip is dropped, so a later reload cannot bring back a sale that was posted or changed since.
-window.addEventListener("pageshow", (e) => { if (e.persisted) { sstore(KEPT_KEY, null); idleCheck(); } });
+// the trip is dropped, so a later reload cannot bring back a sale that was posted or changed since. A page on which the till
+// never opened (startPage) has no sale: what the tab keeps is all there is of it, and stays.
+window.addEventListener("pageshow", (e) => { if (e.persisted) { if (S.ref) sstore(KEPT_KEY, null); idleCheck(); } });
 
-async function loadReference() {
-  const r = await api("reference");
+async function loadReference() { takeReference(await api("reference")); }
+function takeReference(r) {
   // the owner list for the add-client form comes from crm-api's reference
   S.ref = Object.assign(r, crmRefFields()); S.rights = r.rights || S.rights; syncMode(r.mode);
+}
+
+/* --------------------------------------------------------------- the start
+   The rights and the till's settings (`reference`), then what the tab keeps of a sale, then the screen the address names.
+   Refused (401; 403: no right to the till): the home page takes over. Anything else (no line, an error of the service, no
+   answer in 20 seconds, an answer that is not one) says nothing about the person: they stay signed in, and the page says
+   why and offers Try again under the bar, with the menu and Lock in reach (startPage). Until the answer is here nothing the
+   tab keeps of a sale is taken or written, so Try again gives back exactly what a reload does; the page only says that there
+   is one, and closing the tab asks (tabHolds, outcome.js). */
+const startPage = () => S.locked && (!!S.startErr || S.startBusy);
+const START_SLOW = { status: 0, slow: true };
+// 20 s; window.__API_TIMEOUT_MS is a test-only override that can only shorten it. An answer after that is not taken.
+function startInTime(asked) {
+  const ms = Number(window.__API_TIMEOUT_MS);
+  let t = 0;
+  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), ms > 0 && ms < 20000 ? ms : 20000); })]).finally(() => clearTimeout(t));
+}
+// The reason, in the language on screen: the service's own sentence, else what happened.
+const startWords = (e) => (e.raw ? serverText(e.raw) : e.status ? tr("Request failed ({n})", { n: e.status })
+  : tr(e.slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
+let starting = false;
+async function start() {
+  if (starting) return;                            // Try again pressed twice asks once
+  starting = true;
+  const again = !!S.startErr, token = S.token, gone = () => S.token !== token || kitHubLeaving;   // locked, or on the way to the home page
+  if (again) { S.startErr = null; S.startBusy = true; renderAll(); }          // at the very first the page is empty until it knows who is there
+  let r = null;
+  try {
+    r = await startInTime(api("reference"));
+    if (!r || !r.rights || !r.mode) throw START_SLOW;
+  } catch (e) {
+    if (gone()) return;                            // a 401 too: api() has handed over
+    if (e.status === 403) { lockDown(); return; }
+    S.startErr = e; S.startBusy = false;
+    renderAll();
+    if (again && document.activeElement === document.body) $("#start-again").focus();
+    return;
+  } finally { starting = false; }
+  if (gone()) return;
+  S.startBusy = false;
+  takeReference(r); S.locked = false; activeNow(); loadDrafts();
+  const kept = outcomeBoot(takeKeptSale);          // U1-1: a sale sent and not known (or handed off) comes back from the tab, with the rights just read
+  renderAll();
+  // one toast: the kept sale, and a refused sale that waits behind it (takeRefused), so neither overwrites the other
+  const said = [backWarning() || (kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : ""),
+    S.refusedWaiting ? tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.") : ""].filter(Boolean);
+  const waits = S.refusedWaiting;
+  S.refusedWaiting = false;
+  if (said.length) toast(said.join(" "), waits || !!backWarning());   // a sale that is not on screen: said until it is closed
+}
+function renderStart(main) {
+  const holds = tabHolds();                        // a sale the tab keeps, which this page does not show (outcome.js)
+  main.append(screenBox("screen-start", false, el("div", { class: "screen-head" }, el("h1", { class: "title", text: toolName(true) })),
+    S.startErr ? el("div", { class: "notice start-err", role: "alert", id: "start-err" }, el("div", {}, el("p", { text: startWords(S.startErr) }),
+      holds ? el("p", { id: "start-sale", text: tr(holds === "sent" ? "A sale was sent, and it is not known yet whether it was posted. Keep this page open and press Try again: the till then checks it."
+        : "A sale that was not posted is kept in this tab. Keep this page open and press Try again.") }) : null),
+      el("button", { type: "button", class: "btn", id: "start-again", onclick: start, text: tr("Try again") }))
+      : el("p", { class: "loading", role: "status", "aria-busy": "true", text: tr("Loading…") })));
 }
 
 /* -------------------------------------------------------------------- init */
 let shownScreen = null;
 function renderAll() {
-  const app = $("#app");
+  const app = $("#app"), closed = startPage();
   document.documentElement.lang = LANG;
   document.title = "Delardi " + toolName(true);
-  if (S.locked && !S.ref) return;                  // nothing behind the gate before a passcode
+  if (S.locked && !S.ref && !closed) return;       // nothing behind the gate before a passcode
   const r = route();
   app.innerHTML = "";
-  if (!S.locked && !kitLayerOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
+  if ((!S.locked || closed) && !kitLayerOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   const main = el("main", { id: "main" });
   app.append(renderHeader(), main);
+  if (closed) { renderStart(main); return; }
   // another screen starts at its top (a long sale left half-way down opened the review half-way down); back from a
   // ticket the list stays where it was
   if (shownScreen && shownScreen !== r.name && !(shownScreen === "ticket" && r.name === "tickets")) window.scrollTo(0, 0);
@@ -692,24 +761,13 @@ function restoreSession() {
   } catch (e) { return false; }
 }
 
-(async function boot() {
+(function boot() {
   kitBackHere();   // ui/back.js: opened from another tool's page? Read before anything changes the address or the history
   document.documentElement.lang = LANG;
   kitUnsaved(setTotalDirty);
   kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
-  let kept = 0;
-  if (restoreSession()) {
-    // U1-1: a sale sent and not known (or handed off) comes back from the tab, with the rights just read
-    try { await loadReference(); S.locked = false; activeNow(); loadDrafts(); kept = outcomeBoot(takeKeptSale); }
-    catch (e) { if (e.status !== 401) { S.token = null; sstore(SESSION_KEY, null); } }
-  }
-  if (S.locked) $("#app").innerHTML = "";          // nothing behind the gate
+  if (restoreSession()) { start(); return; }
+  $("#app").innerHTML = "";                        // nothing behind the gate
   renderAll();
   renderGate();
-  // one toast: the kept sale, and a refused sale that waits behind it (takeRefused), so neither overwrites the other
-  const said = [backWarning() || (kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : ""),
-    S.refusedWaiting ? tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.") : ""].filter(Boolean);
-  const waits = S.refusedWaiting;
-  S.refusedWaiting = false;
-  if (said.length) toast(said.join(" "), waits || !!backWarning());   // a sale that is not on screen: said until it is closed
 })();

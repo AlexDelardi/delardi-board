@@ -7,14 +7,17 @@ CREATE OR REPLACE FUNCTION public.acc_tasks_of(p_actor text, p_person uuid, p_ta
  STABLE SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-declare me jsonb := acc_me(p_actor); k board_users%rowtype; v_name text; v_out jsonb;
+declare me jsonb := acc_me(p_actor); u board_users%rowtype; k board_users%rowtype; v_name text; v_out jsonb;
 begin
-  select lower(btrim(name)) into v_name from board_users where id = p_person;
+  select * into u from board_users where id = p_person;
   if not found then raise exception 'That person was not found.'; end if;
+  v_name := lower(btrim(u.name));
   -- owned: by the person link (wave 5, slice 5.3b); helped: by name (the helper is free text, with no link)
   v_out := jsonb_build_object(
     'owns',  (select count(*) from tsk_tasks t where not t.archived and t.status <> 'done' and t.owner_id = p_person),
-    'helps', (select count(*) from tsk_tasks t where not t.archived and t.status <> 'done' and lower(btrim(t.helper)) = v_name));
+    'helps', (select count(*) from tsk_tasks t where not t.archived and t.status <> 'done' and lower(btrim(t.helper)) = v_name))
+    -- the browsers that stay remembered and those that go when the person is switched off (wave 6); already off: none
+    || (select jsonb_build_object('devices_kept', count(h.heir), 'devices_gone', count(*) - count(h.heir)) from dev_heirs(u.name) h where u.active);
   if p_take is not null then
     if p_take = p_person then raise exception 'A person cannot take their own tasks. Choose someone else.'; end if;
     select * into k from board_users where id = p_take;

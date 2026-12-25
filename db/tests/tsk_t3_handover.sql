@@ -46,8 +46,8 @@ begin
 
   -- ---- the counts
   d := acc_tasks_of('Zz Ho Admin', v_leaver);
-  assert d = '{"owns": 5, "helps": 2}'::jsonb, format('open tasks only; done and archived are not counted: %s', d);
-  assert acc_tasks_of('Zz Ho Admin', v_plain) = '{"owns": 0, "helps": 0}'::jsonb and acc_tasks_of('Zz Ho Admin', v_off) = '{"owns": 1, "helps": 0}'::jsonb, 'nobody''s tasks, and those of a person already off';
+  assert d = '{"owns": 5, "helps": 2, "devices_kept": 0, "devices_gone": 0}'::jsonb, format('open tasks only; done and archived are not counted: %s', d);
+  assert acc_tasks_of('Zz Ho Admin', v_plain) = '{"owns": 0, "helps": 0, "devices_kept": 0, "devices_gone": 0}'::jsonb and acc_tasks_of('Zz Ho Admin', v_off) = '{"owns": 1, "helps": 0, "devices_kept": 0, "devices_gone": 0}'::jsonb, 'nobody''s tasks, and those of a person already off';
   begin perform acc_tasks_of('Zz Ho Clerk', v_leaver); ok := false; exception when others then ok := sqlerrm = 'This account does not have access to the Access tool.'; end;
   assert ok, 'the counts are for the Access tool only';
   begin perform acc_tasks_of('Zz Ho Admin', gen_random_uuid()); ok := false; exception when others then ok := sqlerrm = 'That person was not found.'; end;
@@ -57,10 +57,10 @@ begin
   -- with the person who would take them: how many of the owned tasks that person cannot see
   -- (the taker is on the floor only: the two backoffice tasks, one of them sensitive, are out of their sight)
   d := acc_tasks_of('Zz Ho Admin', v_leaver, v_taker);
-  assert d = '{"owns": 5, "helps": 2, "cannot_see": 2}'::jsonb, format('the counts with a taker: %s', d);
-  assert acc_tasks_of('Zz Ho Admin', v_leaver, v_other) = '{"owns": 5, "helps": 2, "cannot_see": 4}'::jsonb, 'a backoffice taker without the sensitive right sees one of the five';
-  assert acc_tasks_of('Zz Ho Admin', v_leaver, null) = '{"owns": 5, "helps": 2}'::jsonb, 'no taker: no third count';
-  assert acc_tasks_of('Zz Ho Admin', v_off, v_taker) = '{"owns": 1, "helps": 0, "cannot_see": 0}'::jsonb, 'the counts for a person already off, with a taker';
+  assert d = '{"owns": 5, "helps": 2, "cannot_see": 2, "devices_kept": 0, "devices_gone": 0}'::jsonb, format('the counts with a taker: %s', d);
+  assert acc_tasks_of('Zz Ho Admin', v_leaver, v_other) = '{"owns": 5, "helps": 2, "cannot_see": 4, "devices_kept": 0, "devices_gone": 0}'::jsonb, 'a backoffice taker without the sensitive right sees one of the five';
+  assert acc_tasks_of('Zz Ho Admin', v_leaver, null) = '{"owns": 5, "helps": 2, "devices_kept": 0, "devices_gone": 0}'::jsonb, 'no taker: no third count';
+  assert acc_tasks_of('Zz Ho Admin', v_off, v_taker) = '{"owns": 1, "helps": 0, "cannot_see": 0, "devices_kept": 0, "devices_gone": 0}'::jsonb, 'the counts for a person already off, with a taker';
   begin perform acc_tasks_of('Zz Ho Admin', v_leaver, v_off); ok := false; exception when others then ok := sqlerrm = 'That person is switched off and cannot take tasks. Choose someone else.'; end;
   assert ok, 'the counts: the taker is switched off';
   begin perform acc_tasks_of('Zz Ho Admin', v_leaver, v_leaver); ok := false; exception when others then ok := sqlerrm = 'A person cannot take their own tasks. Choose someone else.'; end;
@@ -88,13 +88,13 @@ begin
   assert ok, 'the taker is unknown';
   assert (select active from board_users where id = v_leaver) and (select count(*) from editor_sessions where display_name = 'Zz Ho Leaver') = 2
      and (select count(*) from tsk_log) = v_logs and (select count(*) from acc_log) = v_acc
-     and (select count(*) from tsk_tasks where title like 'Zz %' and updated_at = v_past) = 12 and acc_tasks_of('Zz Ho Admin', v_leaver) = '{"owns": 5, "helps": 2}'::jsonb,
+     and (select count(*) from tsk_tasks where title like 'Zz %' and updated_at = v_past) = 12 and acc_tasks_of('Zz Ho Admin', v_leaver) = '{"owns": 5, "helps": 2, "devices_kept": 0, "devices_gone": 0}'::jsonb,
          'a refused switch-off changes nothing';
 
   -- ---- with a taker
   d := acc_switch_off('Zz Ho Admin', v_leaver, v_taker);
   -- the taker is on the floor only: the three floor tasks are theirs, the two backoffice ones are left with no owner
-  assert (d->>'moved')::int = 3 and (d->>'unassigned')::int = 2 and (d->>'helper_cleared')::int = 2 and (select count(*) from jsonb_object_keys(d)) = 4, format('the answer: %s', d - 'person');
+  assert (d->>'moved')::int = 3 and (d->>'unassigned')::int = 2 and (d->>'helper_cleared')::int = 2 and (d->>'devices_kept')::int = 0 and (d->>'devices_gone')::int = 0 and (select count(*) from jsonb_object_keys(d)) = 6, format('the answer: %s', d - 'person');
   assert d->'person' = acc_person_json(v_leaver) and d->'person'->>'name' = 'Zz Ho Leaver' and not (d->'person'->>'active')::boolean, format('the person, as Access reads them, now off: %s', d->'person');
   assert not (select active from board_users where id = v_leaver), 'the person is switched off';
   assert (select count(*) from editor_sessions where display_name = 'Zz Ho Leaver') = 0 and (select count(*) from editor_sessions where display_name = 'Zz Ho Taker') = 1, 'their sessions end, nobody else''s';
@@ -133,7 +133,7 @@ begin
   x := tsk_task('Zz Ho Taker', t1);
   assert x->>'owner' = 'Zz Ho Taker' and x->'history'->0->>'action' = 'changed' and x->'history'->0->>'actor' = 'Zz Ho Admin' and x->'history'->0->'what' = '{"changed": ["owner"]}'::jsonb,
          format('the task''s history in the tracker: %s', x->'history');
-  assert acc_tasks_of('Zz Ho Admin', v_leaver) = '{"owns": 0, "helps": 0}'::jsonb, 'nothing open is left in their name';
+  assert acc_tasks_of('Zz Ho Admin', v_leaver) = '{"owns": 0, "helps": 0, "devices_kept": 0, "devices_gone": 0}'::jsonb, 'nothing open is left in their name';
   -- the tracker refuses to give a task back to a person who is off
   update board_users set can_manage_tasks = true where id = v_taker;
   begin perform tsk_save('Zz Ho Taker', jsonb_build_object('task_id', t1, 'owner', 'Zz Ho Leaver')); ok := false; exception when others then ok := sqlerrm like '%does not use this part of the tracker%'; end;
@@ -142,7 +142,7 @@ begin
 
   -- ---- switched on again: the tasks do not move back
   d := acc_save_person('Zz Ho Admin', jsonb_build_object('person_id', v_leaver, 'active', true));
-  assert (d->>'active')::boolean and (select owner from tsk_tasks where task_id = t1) = 'Zz Ho Taker' and acc_tasks_of('Zz Ho Admin', v_leaver) = '{"owns": 0, "helps": 0}'::jsonb, 'switching on moves nothing back';
+  assert (d->>'active')::boolean and (select owner from tsk_tasks where task_id = t1) = 'Zz Ho Taker' and acc_tasks_of('Zz Ho Admin', v_leaver) = '{"owns": 0, "helps": 0, "devices_kept": 0, "devices_gone": 0}'::jsonb, 'switching on moves nothing back';
 
   -- ---- with nobody to take them: the tasks are left with no owner
   v_logs := (select count(*) from tsk_log);
@@ -173,13 +173,13 @@ begin
   update board_users set active = false where id = v_leaver;
   delete from tsk_log where task_id in (t1, t7);
   v_acc := (select count(*) from acc_log);
-  assert acc_tasks_of('Zz Ho Admin', v_leaver) = '{"owns": 1, "helps": 1}'::jsonb
-     and acc_tasks_of('Zz Ho Admin', v_leaver, v_taker) = '{"owns": 1, "helps": 1, "cannot_see": 0}'::jsonb, 'a person already off: what is left in their name is counted';
+  assert acc_tasks_of('Zz Ho Admin', v_leaver) = '{"owns": 1, "helps": 1, "devices_kept": 0, "devices_gone": 0}'::jsonb
+     and acc_tasks_of('Zz Ho Admin', v_leaver, v_taker) = '{"owns": 1, "helps": 1, "cannot_see": 0, "devices_kept": 0, "devices_gone": 0}'::jsonb, 'a person already off: what is left in their name is counted';
   d := acc_switch_off('Zz Ho Admin', v_leaver, v_taker);
   assert (d->>'moved')::int = 1 and (d->>'unassigned')::int = 0 and (d->>'helper_cleared')::int = 1 and not (d->'person'->>'active')::boolean
      and (select owner from tsk_tasks where task_id = t1) = 'Zz Ho Taker' and (select owner = 'Zz Ho Other' and helper is null from tsk_tasks where task_id = t7)
      and (select count(*) from acc_log) = v_acc and (select count(*) from tsk_log where task_id in (t1, t7) and action = 'changed' and actor = 'Zz Ho Admin') = 2
-     and acc_tasks_of('Zz Ho Admin', v_leaver) = '{"owns": 0, "helps": 0}'::jsonb, format('the hand-over again for a person already off: %s', d - 'person');
+     and acc_tasks_of('Zz Ho Admin', v_leaver) = '{"owns": 0, "helps": 0, "devices_kept": 0, "devices_gone": 0}'::jsonb, format('the hand-over again for a person already off: %s', d - 'person');
   update tsk_tasks set owner = 'Zz Ho Leaver', helper = null where task_id = t7;   -- as it was, for the parts below
 
   -- ---- whose task it is: the name with spaces trimmed and capitals ignored, and nothing else
@@ -194,7 +194,7 @@ begin
   insert into tsk_tasks(scope_id, title, owner, helper, created_by) values (2, 'Zz w5 a longer name', 'Zz Ho Vara Jr', 'Zz Ho Vara Jr', 'Zz Ho Admin') returning task_id into w5;
   update tsk_tasks set updated_at = v_past where task_id in (w1, w2, w3, w4, w5);
   d := acc_tasks_of('Zz Ho Admin', v_vara, v_clerk);
-  assert d = '{"owns": 2, "helps": 1, "cannot_see": 1}'::jsonb, format('capitals and outer spaces match; two names and a longer name do not: %s', d);
+  assert d = '{"owns": 2, "helps": 1, "cannot_see": 1, "devices_kept": 0, "devices_gone": 0}'::jsonb, format('capitals and outer spaces match; two names and a longer name do not: %s', d);
   -- the sensitive task is counted for an actor who has no Tasks right at all: a number only
   assert (select not can_view_sensitive and not can_use_backoffice_tasks from board_users where id = v_admin), 'fixture: the actor does not see sensitive tasks';
   v_logs := (select count(*) from tsk_log);
@@ -214,10 +214,10 @@ begin
   create function pg_temp.zz_ho_refuse() returns trigger language plpgsql as $f$ begin raise exception 'Zz refused for the test.'; end $f$;
   create trigger zz_ho_refuse before update of active on board_users for each row when (old.name = 'Zz Ho Other') execute function pg_temp.zz_ho_refuse();
   v_logs := (select count(*) from tsk_log); v_acc := (select count(*) from acc_log);
-  assert acc_tasks_of('Zz Ho Admin', v_other) = '{"owns": 2, "helps": 1}'::jsonb, format('fixture: the tasks of Zz Ho Other: %s', acc_tasks_of('Zz Ho Admin', v_other));
+  assert acc_tasks_of('Zz Ho Admin', v_other) = '{"owns": 2, "helps": 1, "devices_kept": 0, "devices_gone": 0}'::jsonb, format('fixture: the tasks of Zz Ho Other: %s', acc_tasks_of('Zz Ho Admin', v_other));
   begin perform acc_switch_off('Zz Ho Admin', v_other, v_taker); ok := false; exception when others then ok := sqlerrm = 'Zz refused for the test.'; end;
   assert ok, 'the switch-off fails';
-  assert (select active from board_users where id = v_other) and acc_tasks_of('Zz Ho Admin', v_other) = '{"owns": 2, "helps": 1}'::jsonb
+  assert (select active from board_users where id = v_other) and acc_tasks_of('Zz Ho Admin', v_other) = '{"owns": 2, "helps": 1, "devices_kept": 0, "devices_gone": 0}'::jsonb
      and (select count(*) from tsk_log) = v_logs and (select count(*) from acc_log) = v_acc, 'and their tasks are still theirs';
   drop trigger zz_ho_refuse on board_users;
 
@@ -232,11 +232,11 @@ begin
     begin update board_users set can_manage_access = false where can_manage_access and id <> old.id; return new; end $f$;
   create trigger zz_ho_alone before update of active on board_users for each row when (old.name = 'Zz Ho Admin Two') execute function pg_temp.zz_ho_alone();
   v_logs := (select count(*) from tsk_log); v_acc := (select count(*) from acc_log); n := (select count(*) from board_users where active and can_manage_access);
-  assert acc_tasks_of('Zz Ho Admin', v_two, v_taker) = '{"owns": 1, "helps": 1, "cannot_see": 0}'::jsonb, 'fixture: the tasks of Zz Ho Admin Two';
+  assert acc_tasks_of('Zz Ho Admin', v_two, v_taker) = '{"owns": 1, "helps": 1, "cannot_see": 0, "devices_kept": 0, "devices_gone": 0}'::jsonb, 'fixture: the tasks of Zz Ho Admin Two';
   begin perform acc_switch_off('Zz Ho Admin', v_two, v_taker); ok := false; exception when others then ok := sqlerrm = 'This is the last administrator. Give the right to someone else first.'; v_t := sqlerrm; end;
   assert ok, format('the last administrator is not switched off: %s', v_t);
   assert (select active and can_manage_access from board_users where id = v_two) and (select count(*) from board_users where active and can_manage_access) = n
-     and acc_tasks_of('Zz Ho Admin', v_two) = '{"owns": 1, "helps": 1}'::jsonb
+     and acc_tasks_of('Zz Ho Admin', v_two) = '{"owns": 1, "helps": 1, "devices_kept": 0, "devices_gone": 0}'::jsonb
      and (select owner = 'Zz Ho Admin Two' and updated_at = v_past from tsk_tasks where task_id = t2) and (select helper = 'Zz Ho Admin Two' and updated_at = v_past from tsk_tasks where task_id = t8)
      and (select count(*) from tsk_log) = v_logs and (select count(*) from acc_log) = v_acc, 'and the whole hand-over is undone: no task moved, no line written';
   drop trigger zz_ho_alone on board_users;

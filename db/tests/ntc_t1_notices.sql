@@ -20,7 +20,7 @@ begin
   update sec_notices set created_at = now() - interval '1 hour' where id = i3;
 
   -- closed
-  assert not has_function_privilege('anon', 'public.ntc_list(text,text,integer)', 'execute')
+  assert not has_function_privilege('anon', 'public.ntc_list(text,text,integer,bigint)', 'execute')
      and not has_function_privilege('authenticated', 'public.ntc_read(text,bigint[])', 'execute')
      and not has_function_privilege('authenticated', 'public.ntc_unread(text)', 'execute'), 'closed to the page';
   for d in select * from jsonb_array_elements('["Zz Rep", "Zz Gone", "Nobody"]'::jsonb) loop
@@ -39,7 +39,7 @@ begin
   d := ntc_list('Zz Boss', null, 50);
   assert (d->>'unread')::int = 3 and jsonb_array_length(d->'rows') = 3, 'all three: ' || d::text;
   assert (d->'rows'->0->>'id')::bigint = i3 and (d->'rows'->2->>'id')::bigint = i1, 'newest first';
-  assert (select array_agg(k order by k) from jsonb_object_keys(d->'rows'->0) k) = array['body', 'created_at', 'id', 'ip', 'kind', 'person', 'read'], 'row keys';
+  assert (select array_agg(k order by k) from jsonb_object_keys(d->'rows'->0) k) = array['body', 'created_at', 'data', 'id', 'ip', 'kind', 'person', 'read'], 'row keys (data since wave 6)';
   assert d->'rows'->2->>'person' = 'Zz Rep' and d->'rows'->2->>'ip' = '203.0.113.1' and d->'rows'->2->>'kind' = 'new_device' and not (d->'rows'->2->>'read')::boolean, 'row content';
   assert ntc_list('Zz Boss')->>'unread' = '3', 'the limit has a default';
   d := ntc_list('Zz Boss', 'new_device', 50);
@@ -74,13 +74,13 @@ begin
   assert e = 'check', 'a direct update to edit without view is refused';
   begin insert into board_users(name, signin_hash, can_edit_performance) values ('Zz Bad', 'zz-hash-n1-8', true); e := null; exception when check_violation then e := 'check'; end;
   assert e = 'check', 'and so is an insert';
-  -- adding a person who copies rights from someone with edit and view works (view comes before edit)
+  -- a new person starts without either right; the rights of somebody who has both are not copied (wave 6)
   perform acc_set_right('Zz Boss', v_rep, 'can_view_performance', true);
   perform acc_set_right('Zz Boss', v_rep, 'can_edit_performance', true);
-  p := acc_save_person('Zz Boss', jsonb_build_object('name', 'Zz Copy', 'copy_from', v_rep), 'zz-hash-copy', 'zz-enc-copy');
-  assert (p->'rights'->>'can_view_performance')::boolean and (p->'rights'->>'can_edit_performance')::boolean, 'copy_from carries both: ' || p::text;
+  begin p := acc_save_person('Zz Boss', jsonb_build_object('name', 'Zz Copy', 'copy_from', v_rep), 'zz-hash-copy', 'zz-enc-copy'); ok := false; exception when others then ok := sqlerrm = 'Rights are given one by one. Add the person without them.'; end;
+  assert ok and not exists (select 1 from board_users where name = 'Zz Copy'), 'copy_from is refused';
   p := acc_save_person('Zz Boss', jsonb_build_object('name', 'Zz Copy2'), 'zz-hash-copy2', 'zz-enc-copy2');
-  assert not (p->'rights'->>'can_edit_performance')::boolean, 'a plain new person has neither';
+  assert not (p->'rights'->>'can_edit_performance')::boolean and not (p->'rights'->>'can_view_performance')::boolean, 'a plain new person has neither';
   perform acc_set_right('Zz Boss', v_rep, 'can_edit_performance', false);
   perform acc_set_right('Zz Boss', v_rep, 'can_view_performance', false);
   delete from acc_log where person = 'Zz Rep';

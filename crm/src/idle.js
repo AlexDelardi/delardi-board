@@ -5,6 +5,7 @@
 Object.assign(RU, {
   "No connection — what you see may be out of date.": "Нет связи — данные могут быть устаревшими.",
   "No connection. Check the Wi-Fi or mobile data and try again.": "Нет связи. Проверьте Wi-Fi или мобильный интернет и попробуйте ещё раз.",
+  "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
   "Connection is back.": "Связь восстановлена.",
   "Locked after {n} minutes without use.": "Заблокировано: {n} минут без действий.",
 });
@@ -56,8 +57,7 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
 // form: takeFresh in app.js).
 async function quietRefresh() {
   if (S.locked || !S.session) return;
-  refreshBehind();
-  if (S.cardId && !S.busy) refreshCard();          // app.js: an answer older than a save is dropped there
+  await Promise.all([refreshBehind(), S.cardId && !S.busy ? refreshCard() : null]);          // app.js: an answer older than a save is dropped there
 }
 // No connection: the page says so, rather than passing old figures off as
 // current. Nothing is cached for offline use; when the connection is back the
@@ -68,23 +68,24 @@ function renderNet() {
   if (!top) return;
   let n = $("#net");
   if (!n) { n = el("div", { id: "net", class: "band net-band", role: "status", "aria-live": "polite" }); top.append(n); }
-  n.hidden = !S.offline;
-  n.textContent = S.offline ? tr("No connection — what you see may be out of date.") : "";
-  document.body.classList.toggle("offline", S.offline);
+  const on = S.offline && !startPage();            // the tool did not open: the page says so itself, once (app.js start)
+  n.hidden = !on;
+  n.textContent = on ? tr("No connection — what you see may be out of date.") : "";
+  document.body.classList.toggle("offline", on);
 }
 function netDown() { if (!S.offline) { S.offline = true; renderNet(); } }
-function netUp() {
+// An answer came (of a start that has failed it never is one: call, app.js), or the browser says that the line is back
+// (said). The screen is read again, once: while it is, one of its calls without an answer and the next with one is not the
+// line coming back again.
+let reading = null;
+function netUp(said) {
   if (!S.offline) return;
   S.offline = false; renderNet();
+  if (S.locked || (reading && !said)) return;      // locked: an answer to the start itself, which says how it went
   toast(tr("Connection is back."));
-  if (S.locked && S.session) { if (!S.booting) resumeSession(); return; }
-  quietRefresh();
+  const now = reading = quietRefresh().finally(() => { if (reading === now) reading = null; });
 }
 window.addEventListener("offline", netDown);
-window.addEventListener("online", netUp);
-// A session kept on the device while the connection was down at start.
-async function resumeSession() {
-  try { await loadAll(); S.locked = false; activeNow(); renderAll(); openFromHash(); }
-  catch (e) { if (e.status) { S.session = null; store(SESSION_KEY, ""); renderAll(); } }
-}
+// The browser says that the line is back. The one thing that starts a tool again that could not open: once each time it is said.
+window.addEventListener("online", () => { if (startPage() && S.startErr && S.offline) start(); else netUp(true); });
 if (navigator.onLine === false) S.offline = true;

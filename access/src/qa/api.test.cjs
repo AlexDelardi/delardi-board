@@ -16,7 +16,7 @@ const js = esbuild.transformSync(fs.readFileSync(path.join(__dirname, "..", "api
 // A stand-in database: sessions by token (each with the tools it opens), ses_check over them, and a scripted answer for
 // each acc_* function.
 function world(env) {
-  const w = { env, sessions: [], reqs: [], checks: [], rpc: [], script: {}, handler: null };
+  const w = { env, errors: [], sessions: [], reqs: [], checks: [], rpc: [], script: {}, handler: null };
   const res = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => (body === undefined ? "" : JSON.stringify(body)) });
   w.fetch = async (url, init = {}) => {
     const u = new URL(url), p = u.pathname.replace("/rest/v1/", ""), q = u.searchParams, body = init.body ? JSON.parse(init.body) : null;
@@ -39,7 +39,7 @@ function world(env) {
     if (p === "board_users") return res(200, [{ name: "x" }]);
     return res(404, { message: "unknown path " + p });
   };
-  const sandbox = { Deno: { env: { get: (k) => env[k] }, serve: (h) => { w.handler = h; } }, fetch: w.fetch, crypto: globalThis.crypto, TextEncoder, TextDecoder, URL, Response, Request, btoa, atob, console: { error() {} },
+  const sandbox = { Deno: { env: { get: (k) => env[k] }, serve: (h) => { w.handler = h; } }, fetch: w.fetch, crypto: globalThis.crypto, TextEncoder, TextDecoder, URL, Response, Request, btoa, atob, console: { error: (...a) => w.errors.push(a.join(" ")), log: (...a) => w.errors.push(a.join(" ")), warn: (...a) => w.errors.push(a.join(" ")), info: (...a) => w.errors.push(a.join(" ")) },
     Uint8Array, Uint32Array, module: { exports: {} }, exports: {} };
   vm.runInNewContext(js, sandbox);
   w.post = async (body, ip) => { const r = await w.handler(new Request("https://x/functions/v1/access-api", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip || "203.0.113.7" }, body: JSON.stringify(body) })); return [r.status, await r.json()]; };
@@ -91,10 +91,10 @@ const UID = "11111111-2222-4333-8444-555555555555";
   [st, d] = await w.post({ action: "set_right", token, person_id: UID.toUpperCase(), right: "can_view_stock", on: "yes" });
   check("set_right: only a real true switches a right on", st === 200 && w.rpc.at(-1).args.p_on === false && w.rpc.at(-1).args.p_person === UID && w.rpc.at(-1).args.p_right === "can_view_stock", w.rpc.at(-1));
   w.script.acc_save_person = (a) => ({ person_id: a.p_person.person_id || UID, got: a });
-  [st, d] = await w.post({ action: "save_person", token, person: { person_id: UID, role: "Sales Rep", rep: null, active: "false", passcode_hash: "x", can_manage_access: true, name: "Zz" } });
+  [st, d] = await w.post({ action: "save_person", token, person: { person_id: UID, role: "Sales Rep", rep: null, active: true, passcode_hash: "x", can_manage_access: true, rights: { can_view_cost: true }, name: "Zz" } });
   const sent = w.rpc.at(-1).args;
   check("save_person (change): only the known keys go through, no passcode is made", st === 200 && d.passcode === undefined && JSON.stringify(Object.keys(sent.p_person).sort()) === JSON.stringify(["active", "name", "person_id", "rep", "role"])
-    && sent.p_person.active === false && sent.p_person.rep === "" && sent.p_hash === undefined, sent);
+    && sent.p_person.active === true && sent.p_person.rep === "" && sent.p_hash === undefined, sent);
   // "Sells": passed through as a boolean, only a real true is true; absent stays absent
   for (const [given, want] of [[true, true], [false, false], ["true", false], [1, false], [null, false]]) {
     [st, d] = await w.post({ action: "save_person", token, person: { person_id: UID, sells: given } });
@@ -110,6 +110,39 @@ const UID = "11111111-2222-4333-8444-555555555555";
   w.script.acc_save_person = (a) => ({ person_id: a.p_person.person_id || UID, got: a });
   [st, d] = await w.post({ action: "save_person", token, person: [1, 2] });
   check("save_person: person must be an object", st === 400, d);
+
+  // ---- save_person since wave 6: what the form had seen, no copying of rights, switching off by its own action
+  let n0 = w.rpc.length;
+  [st, d] = await w.post({ action: "save_person", token, person: { person_id: UID, role: "Lead", was: { role: "Rep\u0000", rep: null, sells: true, name: "Zz", can_view_cost: true } } });
+  check("save_person: \"was\" goes through with role, rep and sells, and nothing else", st === 200 && JSON.stringify(w.rpc.at(-1).args.p_person) === JSON.stringify({ person_id: UID, role: "Lead", was: { role: "Rep", rep: null, sells: true } }), w.rpc.at(-1).args.p_person);
+  [st, d] = await w.post({ action: "save_person", token, person: { person_id: UID, role: "Lead", was: { role: "Rep" } } });
+  check("save_person: only what \"was\" names", st === 200 && JSON.stringify(w.rpc.at(-1).args.p_person.was) === JSON.stringify({ role: "Rep" }), w.rpc.at(-1).args.p_person);
+  [st, d] = await w.post({ action: "save_person", token, person: { person_id: UID, role: "Lead" } });
+  check("save_person: no \"was\" sent (the old page), none passed on", st === 200 && !("was" in w.rpc.at(-1).args.p_person), w.rpc.at(-1).args.p_person);
+  n0 = w.rpc.length;
+  const badWas = [];
+  for (const was of [null, "Rep", 7, true, ["Rep"], { role: 5 }, { rep: { a: 1 } }, { sells: "true" }, { sells: null }, { role: ["x"] }]) badWas.push((await w.post({ action: "save_person", token, person: { person_id: UID, role: "Lead", was } }))[0]);
+  check("save_person: a \"was\" of another shape is 400 and never reaches the database (it would save unprotected)", badWas.every((x) => x === 400) && w.rpc.length === n0, badWas);
+  w.script.acc_save_person = { __refuse: "Somebody else has changed this person. Look at it again." };
+  [st, d] = await w.post({ action: "save_person", token, person: { person_id: UID, role: "Lead", was: { role: "Rep" } } });
+  check("save_person: somebody else was faster: 409 with the database's sentence", st === 409 && d.error === "Somebody else has changed this person. Look at it again.", d);
+  w.script.acc_save_person = (a) => ({ person_id: a.p_person.person_id || UID, got: a });
+  n0 = w.rpc.length;
+  const copies = [];
+  for (const copy_from of [UID, "nobody", 5, { a: 1 }, true]) for (const who of [{ name: "Zz New" }, { person_id: UID }]) copies.push(await w.post({ action: "save_person", token, person: { ...who, copy_from } }));
+  check("save_person: copy_from with a value is refused, for a new person and for one who is there; no passcode is made, nothing reaches the database",
+    copies.every(([x, b]) => x === 409 && b.error === "Rights are given one by one. Add the person without them." && !("passcode" in b)) && w.rpc.length === n0, copies);
+  for (const none of [null, ""]) {
+    [st, d] = await w.post({ action: "save_person", token, person: { name: "Zz New", copy_from: none } });
+    check("save_person: copy_from " + JSON.stringify(none) + " is no copying, and is not passed on", st === 200 && !("copy_from" in w.rpc.at(-1).args.p_person), d);
+  }
+  n0 = w.rpc.length;
+  const offs = [];
+  for (const active of [false, null, "false", "true", 0, 1]) offs.push(await w.post({ action: "save_person", token, person: { person_id: UID, active } }));
+  offs.push(await w.post({ action: "save_person", token, person: { name: "Zz New", active: false } }));
+  check("save_person: nobody is switched off here, only by switch_off", offs.every(([x, b]) => x === 409 && b.error === "Use Switch off.") && w.rpc.length === n0, offs);
+  [st, d] = await w.post({ action: "save_person", token, person: { person_id: UID, active: true } });
+  check("save_person: switching on goes through", st === 200 && w.rpc.at(-1).args.p_person.active === true, d);
 
   // ---- open tasks on switch-off
   const UID2 = "99999999-2222-4333-8444-555555555555";
@@ -136,10 +169,15 @@ const UID = "11111111-2222-4333-8444-555555555555";
   check("switch_off: a taker that is not a reference never reaches the database", st === 400 && w.rpc.length === b4, d);
   w.script.acc_switch_off = { __refuse: "That person is switched off and cannot take tasks. Choose someone else." };
   [st, d] = await w.post({ action: "switch_off", token, person_id: UID, take_id: UID2 });
+  w.script.acc_switch_off = { person: { person_id: UID, active: false }, moved: 0, unassigned: 0, helper_cleared: 0, devices_kept: 2, devices_gone: 1 };
+  const kept = (await w.post({ action: "switch_off", token, person_id: UID }))[1];
+  w.script.acc_tasks_of = { owns: 0, helps: 0, devices_kept: 2, devices_gone: 1 };
+  const ask = (await w.post({ action: "tasks_of", token, person_id: UID }))[1];
+  check("switch_off and tasks_of: the browsers that stay and those that go come through", [kept, ask].every((x) => x.devices_kept === 2 && x.devices_gone === 1), [kept, ask]);
   check("switch_off: the database's refusal comes back as 409 with its sentence", st === 409 && d.error === "That person is switched off and cannot take tasks. Choose someone else.", d);
 
   // ---- passcodes
-  [st, d] = await w.post({ action: "save_person", token, person: { name: "Zz New", role: "Trainee", copy_from: UID } });
+  [st, d] = await w.post({ action: "save_person", token, person: { name: "Zz New", role: "Trainee" } });
   const add = w.rpc.at(-1).args;
   check("add: a passcode is generated — a word and four digits", st === 200 && /^[a-z]{4,8}\d{4}$/.test(d.passcode), d.passcode);
   check("add: the database gets its SHA-256 and an encrypted copy, never the passcode itself", add.p_hash === sha(d.passcode) && /^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/.test(add.p_enc) && !JSON.stringify(add).includes(d.passcode), add);
@@ -162,6 +200,10 @@ const UID = "11111111-2222-4333-8444-555555555555";
   w.script.acc_passcode = { __refuse: "This passcode was set earlier and cannot be shown. Issue a new one." };
   [st, d] = await w.post({ action: "show_passcode", token, person_id: UID });
   check("show: a passcode from before the tool is refused in the database's words", st === 409 && /set earlier/.test(d.error), d);
+
+  w.script.acc_passcode = { __refuse: "An administrator's passcode cannot be shown. Issue a new one." };
+  [st, d] = await w.post({ action: "show_passcode", token, person_id: UID });
+  check("show: another administrator's passcode is refused in the database's words, and no passcode is in the answer", st === 409 && d.error === "An administrator's passcode cannot be shown. Issue a new one." && Object.keys(d).length === 1, d);
 
   // ---- the key
   const w2 = world({ ...ENV, ACCESS_PASSCODE_KEY: "another-long-enough-secret-9876543210" });
@@ -242,6 +284,14 @@ const UID = "11111111-2222-4333-8444-555555555555";
   const n2 = w.rpc.length;
   const bad2 = [(await w.post({ action: "notices", token, kind: "k".repeat(61) }))[0], (await w.post({ action: "notices", token, kind: { a: 1 } }))[0]];
   check("notices: a kind that is not a short string is 400, nothing reaches the database", bad2.every((x) => x === 400) && w.rpc.length === n2, bad2);
+  check("notices: no \"before\" sent, none passed on (the database's default)", w.rpc.filter((r) => r.fn === "ntc_list").every((r) => !("p_before" in r.args)), last());
+  [st, d] = await w.post({ action: "notices", token, before: null });
+  check("notices: before null is none", st === 200 && !("p_before" in last().args), last());
+  [st, d] = await w.post({ action: "notices", token, kind: "new_device", before: 17 });
+  check("notices: before goes through, with the kind", st === 200 && last().args.p_before === 17 && last().args.p_kind === "new_device" && last().args.p_limit === 100, last());
+  const n4 = w.rpc.length, bad4 = [];
+  for (const before of [0, -1, 1.5, "17", {}, 1e30, true]) bad4.push((await w.post({ action: "notices", token, before }))[0]);
+  check("notices: a \"before\" that is no notice number is 400, nothing reaches the database", bad4.every((x) => x === 400) && w.rpc.length === n4, bad4);
   w.script.ntc_list = { __refuse: "This account does not have access to the Access tool." };
   [st, d] = await w.post({ action: "notices", token });
   check("notices: lost access is 403", st === 403, [st, d]);
@@ -256,23 +306,65 @@ const UID = "11111111-2222-4333-8444-555555555555";
   check("notices_read: ids that are not a short list of positive integers are 400, nothing reaches the database", bad3.every((x) => x === 400) && w.rpc.length === n3, bad3);
   [st, d] = await w.post({ action: "notices_read", token, ids: [] });
   check("notices_read: an empty list marks nothing (it is not 'all')", st === 200 && JSON.stringify(last().args.p_ids) === "[]", last());
+  // ---- history (wave 6)
+  w.script.acc_history = { total: 277, rows: [{ log_id: 5 }] };
+  [st, d] = await w.post({ action: "history", token });
+  check("history: everybody's, from the newest, in the session's name", st === 200 && d.total === 277 && d.rows[0].log_id === 5 && JSON.stringify(last()) === JSON.stringify({ fn: "acc_history", args: { p_actor: "Zz Boss", p_person: null, p_before: null } }), [d, last()]);
+  [st, d] = await w.post({ action: "history", token, person_id: UID.toUpperCase(), before: 5 });
+  check("history: one person's, older than a line", st === 200 && last().args.p_person === UID && last().args.p_before === 5, last());
+  const n5 = w.rpc.length, bad5 = [];
+  for (const x of [{ person_id: "x" }, { person_id: 7 }, { before: "5" }, { before: 0 }, { before: 1.5 }, { before: {} }]) bad5.push((await w.post({ action: "history", token, ...x }))[0]);
+  check("history: a bad person or line number is 400, nothing reaches the database", bad5.every((x) => x === 400) && w.rpc.length === n5, bad5);
+
+  // ---- this_device (wave 6)
+  const marker = "0123456789abcdef".repeat(4);
+  w.script.dev_this = { id: 7 };
+  [st, d] = await w.post({ action: "this_device", token, marker });
+  check("this_device: the number, and only that", st === 200 && JSON.stringify(d) === '{"id":7}', d);
+  check("this_device: the database gets the marker's SHA-256 (as the home service makes it) and the session's name", JSON.stringify(last()) === JSON.stringify({ fn: "dev_this", args: { p_actor: "Zz Boss", p_marker_hash: sha(marker) } }), last());
+  [st, d] = await w.post({ action: "this_device", token, marker: marker.toUpperCase() });
+  check("this_device: capitals are the same marker", st === 200 && last().args.p_marker_hash === sha(marker), last());
+  w.script.dev_this = { id: null };
+  [st, d] = await w.post({ action: "this_device", token, marker });
+  check("this_device: not remembered: null", st === 200 && JSON.stringify(d) === '{"id":null}', d);
+  const n6 = w.rpc.length, bad6 = [];
+  for (const m of [undefined, null, "", marker.slice(1), marker + "0", marker.slice(1) + "g", " " + marker.slice(1), marker + "\n", " " + marker, 7, [marker], { marker }]) bad6.push(await w.post({ action: "this_device", token, marker: m }));
+  check("this_device: anything but exactly 64 hex characters is 400, says nothing back of it and never reaches the database",
+    bad6.every(([x, b]) => x === 400 && JSON.stringify(b) === '{"error":"That is not a valid device marker."}') && w.rpc.length === n6, bad6);
+  w.script.dev_this = { __refuse: "relation missing", code: "42P01" };
+  [st, d] = await w.post({ action: "this_device", token, marker });
+  check("this_device: a fault is a 500 with no detail", st === 500 && d.error === "Something went wrong on the server.", d);
+  check("this_device: the marker is in no log line and in no call to the database", w.errors.length > 0 && !w.errors.join(" ").toLowerCase().includes(marker.slice(0, 20)) && !JSON.stringify(w.rpc).toLowerCase().includes(marker), w.errors.at(-1));
+
   // a valid Access session whose person is not an administrator: the database refuses every function
   const w5 = world(ENV); const t5 = await w5.login();
   const NOPE = { __refuse: "This account does not have access to the Access tool." };
-  for (const f of ["dev_list", "dev_rename", "dev_forget", "ntc_list", "ntc_read"]) w5.script[f] = NOPE;
+  for (const f of ["dev_list", "dev_rename", "dev_forget", "ntc_list", "ntc_read", "acc_history", "dev_this"]) w5.script[f] = NOPE;
   const outs = [];
-  for (const [a, extra] of [["devices", {}], ["device_rename", { id: 1, name: "x" }], ["device_forget", { id: 1 }], ["notices", {}], ["notices_read", {}]]) outs.push(await w5.post({ action: a, token: t5, ...extra }));
-  check("a person who is not an administrator: each of the five actions is refused (403), and the answer holds only the sentence", outs.every(([x, b]) => x === 403 && JSON.stringify(Object.keys(b)) === '["error"]') && w5.rpc.length === 5, outs);
+  for (const [a, extra] of [["devices", {}], ["device_rename", { id: 1, name: "x" }], ["device_forget", { id: 1 }], ["notices", {}], ["notices_read", {}], ["notices", { before: 3 }], ["history", {}], ["history", { person_id: UID }], ["this_device", { marker }]]) outs.push(await w5.post({ action: a, token: t5, ...extra }));
+  check("a person who is not an administrator: each of these actions is refused (403), and the answer holds only the sentence", outs.every(([x, b]) => x === 403 && JSON.stringify(Object.keys(b)) === '["error"]') && w5.rpc.length === 9, outs);
   const w4 = world(ENV); const t4 = await w4.login();
   w4.script.dev_list = []; w4.script.ntc_list = { unread: 0, rows: [] }; w4.script.ntc_read = 0;
   const ans = [];
-  for (const [a, extra] of [["devices", {}], ["device_rename", { id: 1, name: "x" }], ["device_forget", { id: 1 }], ["notices", {}], ["notices_read", {}]]) {
+  for (const [a, extra] of [["devices", {}], ["device_rename", { id: 1, name: "x" }], ["device_forget", { id: 1 }], ["notices", {}], ["notices_read", {}], ["history", {}], ["this_device", { marker }]]) {
     w4.sessions[0].tools = ["tasks"];
     ans.push((await w4.post({ action: a, token: t4, ...extra }))[0]);
   }
-  check("the five new actions need an Access session: another tool's token is 401 and nothing is read", ans.every((x) => x === 401) && w4.rpc.length === 0, ans);
+  check("these actions need an Access session: another tool's token is 401 and nothing is read", ans.every((x) => x === 401) && w4.rpc.length === 0, ans);
   [st, d] = await w.post({ action: "drop_everything", token });
   check("an unknown action: 400", st === 400, d);
+
+  // Every sentence with which the database or the service refuses what the page can ask has its Russian (words.js and the screens'
+  // own files). Left out: a sentence only a broken caller could get, never this page.
+  const ROOT = path.join(__dirname, "..", "..", ".."), read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8"), said = new Set();
+  for (const f of fs.readdirSync(path.join(ROOT, "db/functions")).filter((x) => /^(acc|dev|ntc)_/.test(x))) for (const m of read("db/functions/" + f).matchAll(/raise exception '((?:[^']|'')*)'/g)) said.add(m[1].replace(/''/g, "'"));
+  for (const m of read("access/src/api/index.ts").matchAll(/HttpErr\(\s*4\d\d\s*,\s*"((?:[^"\\]|\\.)*)"/g)) said.add(m[1]);
+  for (const m of read("access/src/api/index.ts").matchAll(/^const (?:MSG_\w+|NO_\w+) = "([^"]*)";/gm)) said.add(m[1]);
+  const NEVER = ["person must be an object.", "A new person needs a passcode.", "A passcode is needed.", "ids must be a short list of notice numbers.", "was must hold the role, sales rep name and Sells as the form had seen them.",
+    "That is not a valid notice kind.", "A device name must be text.", "acc_person_of: the kind is seller or person", "acc_fill_seller_list_links: not made for %", "%"];
+  const pageWords = fs.readdirSync(path.join(ROOT, "access/src")).filter((x) => x.endsWith(".js")).map((x) => read("access/src/" + x)).concat(read("ui/hub.js"), read("ui/shell.js")).join("\n");
+  const bare = [...said].filter((x) => !NEVER.includes(x) && !new RegExp("(?:" + [JSON.stringify(x), "'" + x + "'"].map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + "):\\s*[\"'][^\n]*[а-яё]", "i").test(pageWords));
+  check("every refusal the page can meet has its Russian", said.size > 30 && bare.length === 0, bare);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

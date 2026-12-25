@@ -60,11 +60,11 @@ begin
 
   -- ---- acc_tasks_of: owned by the link (t1, t2, t3; not t4, which only has her name; not the done one), helped by name
   d := acc_tasks_of('Zz Tk Admin', v_leaver);
-  assert d = '{"owns": 3, "helps": 1}'::jsonb, format('the leaver''s counts, by the link: %s', d);
+  assert d = '{"owns": 3, "helps": 1, "devices_kept": 0, "devices_gone": 0}'::jsonb, format('the leaver''s counts, by the link: %s', d);
   d := acc_tasks_of('Zz Tk Admin', v_rep);
-  assert d = '{"owns": 2, "helps": 0}'::jsonb, format('the task linked to Rep counts as his, whatever its name: %s', d);
+  assert d = '{"owns": 2, "helps": 0, "devices_kept": 0, "devices_gone": 0}'::jsonb, format('the task linked to Rep counts as his, whatever its name: %s', d);
   d := acc_tasks_of('Zz Tk Admin', v_leaver, v_taker);
-  assert d = '{"owns": 3, "helps": 1, "cannot_see": 0}'::jsonb, format('with a taker: %s', d);
+  assert d = '{"owns": 3, "helps": 1, "cannot_see": 0, "devices_kept": 0, "devices_gone": 0}'::jsonb, format('with a taker: %s', d);
 
   -- ---- acc_switch_off: hands over by the link, the taker's name and link stored together
   d := acc_switch_off('Zz Tk Admin', v_leaver, v_taker);

@@ -12,6 +12,7 @@ const RU = {
   "can edit": "может редактировать",
   "view only": "только просмотр",
   // server messages
+  "Something went wrong on the server.": "Ошибка на сервере.",
   "This account does not have access to the CRM.": "У этой учётной записи нет доступа к клиентской базе.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.",

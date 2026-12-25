@@ -165,16 +165,17 @@ draw();
   };
   for (const id of ['registry', 'inventory', 'tasks', 'performance', 'access']) {
     let n = 0; const bad = [], seen = new Set();
-    for (const st of T.TOOLS[id].states.filter(s => s.kind !== 'menu')) {
+    const left = T.TOOLS[id].states.filter(s => s.kind !== 'menu');
+    await Promise.all([1, 2, 3].map(async () => { for (let st = left.shift(); st; st = left.shift()) {      // three pages at once
       const o = await T.open(browser, { tool: id, state: st, lang: 'en', w: 1280, h: 800 });
       for (const f of await o.page.evaluate(FIELDS)) { n++; seen.add(f.colour); if (f.ratio < 3) bad.push(st.name + ' ' + f.what + ' ' + f.colour + ' ' + f.ratio + ':1'); }
       await o.close();
-    }
+    } }));
     check(id + ': ' + n + ' fields drawn over its states, every border at least 3:1 on white (' + [...seen].join(', ') + ')', n > 0 && !bad.length, bad);
   }
   const h = await T.open(browser, { tool: 'home', state: 'signed-out', lang: 'en', w: 1280, h: 800 });
   const hf = await h.page.evaluate(FIELDS); await h.close();
-  check('home: the passcode field keeps its sky line until its own step', hf.length === 1 && hf[0].colour === 'rgb(143, 168, 204)', hf);
+  check('home: the border of the passcode field is at least 3:1 on white', hf.length === 1 && hf[0].ratio >= 3, hf);
 
   await browser.close();
   console.log(pass + ' passed, ' + fail + ' failed');

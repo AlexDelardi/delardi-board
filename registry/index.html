@@ -300,6 +300,9 @@ main { padding: 24px 24px 120px; }
 .err-panel p { margin: 0; overflow-wrap: anywhere; }
 .err-panel .err-h { color: var(--navy-deep); font: normal 21px/1.3 var(--serif); }
 .err-panel .err-t { color: var(--alert); }
+.start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
+.start-err p { margin: 0; overflow-wrap: anywhere; }
+.start-err #start-sale { margin-top: 8px; color: var(--navy); }
 select { padding-right: 28px; }
 select.unset { color: var(--slate); }
 
@@ -1012,6 +1015,12 @@ const RU = {
   "Add at least one piece.": "Добавьте хотя бы одно изделие.",
   "Something went wrong on the server.": "Ошибка на сервере.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
+  "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
+  "Try again": "Повторить",
+  "A sale was sent, and it is not known yet whether it was posted. Keep this page open and press Try again: the till then checks it.":
+    "Продажа отправлена, но пока неизвестно, проведена ли она. Не закрывайте эту страницу и нажмите «Повторить»: касса это проверит.",
+  "A sale that was not posted is kept in this tab. Keep this page open and press Try again.":
+    "В этой вкладке сохранена непроведённая продажа. Не закрывайте эту страницу и нажмите «Повторить».",
   "Request failed ({n})": "Ошибка запроса ({n})",
   "Client": "Клиент",
   "Cancel": "Отмена",
@@ -1146,6 +1155,7 @@ const S = {
   token: null, name: null, expires_at: null, rights: { view: false, post: false, void: false, manage: false, crm: false },
   mode: null, ref: null,
   locked: true,
+  startErr: null, startBusy: false,
   refusedWaiting: false,
   sale: newSale(),
   lastPct: null,
@@ -1421,14 +1431,14 @@ function redrawHeader() {
   h.replaceWith(renderHeader());
 }
 function renderHeader() {
-  const r = route().name;
-  const tabs = [["sale", "#/sale", "New sale", S.rights.post], ["tickets", "#/tickets", "Tickets", S.rights.view], ["admin", "#/admin", "Admin", S.rights.manage]]
+  const r = route().name, closed = startPage();
+  const tabs = closed ? [] : [["sale", "#/sale", "New sale", S.rights.post], ["tickets", "#/tickets", "Tickets", S.rights.view], ["admin", "#/admin", "Admin", S.rights.manage]]
     .filter((t) => t[3]).map(([name, href, label]) => ({ href, label: tr(label),
       current: r === name || (name === "sale" && (r === "pay" || r === "review" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
   return el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs,
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave }),
-    el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
+    closed ? null : el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
       tabs.map((t) => el("a", { class: "kit-tab", href: t.href, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label }))),
     S.mode === "training" ? el("div", { class: "band training-band", role: "note" },
       el("span", { class: "lbl", text: tr("TRAINING") }), el("span", { text: tr("practice mode: nothing posted here is a real sale") })) : null);
@@ -1451,7 +1461,7 @@ function takeKeptSale() {
 }
 
 function renderGate() {
-  if (!S.locked) return;
+  if (!S.locked || startPage()) return;
   keepSale();
   if (kitHubGate(TOOL_ID)) return;
   const app = $("#app");
@@ -1460,11 +1470,13 @@ function renderGate() {
   if (document.activeElement && app.contains(document.activeElement)) document.activeElement.blur();
 }
 function lockDown() {
+  if (!S.ref) $("#app").innerHTML = "";
   S.token = null;
   crmDrop();
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true;
+  S.startErr = null; S.startBusy = false;
   S.search.open = false;
   payMenuOpen = false;
   kitMenuClose();
@@ -1494,11 +1506,59 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { if (!S.locked) sstore(ACTIVE_KEY, lastActive); return; }
   idleCheck();
 });
-window.addEventListener("pageshow", (e) => { if (e.persisted) { sstore(KEPT_KEY, null); idleCheck(); } });
+window.addEventListener("pageshow", (e) => { if (e.persisted) { if (S.ref) sstore(KEPT_KEY, null); idleCheck(); } });
 
-async function loadReference() {
-  const r = await api("reference");
+async function loadReference() { takeReference(await api("reference")); }
+function takeReference(r) {
   S.ref = Object.assign(r, crmRefFields()); S.rights = r.rights || S.rights; syncMode(r.mode);
+}
+
+const startPage = () => S.locked && (!!S.startErr || S.startBusy);
+const START_SLOW = { status: 0, slow: true };
+function startInTime(asked) {
+  const ms = Number(window.__API_TIMEOUT_MS);
+  let t = 0;
+  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), ms > 0 && ms < 20000 ? ms : 20000); })]).finally(() => clearTimeout(t));
+}
+const startWords = (e) => (e.raw ? serverText(e.raw) : e.status ? tr("Request failed ({n})", { n: e.status })
+  : tr(e.slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
+let starting = false;
+async function start() {
+  if (starting) return;
+  starting = true;
+  const again = !!S.startErr, token = S.token, gone = () => S.token !== token || kitHubLeaving;
+  if (again) { S.startErr = null; S.startBusy = true; renderAll(); }
+  let r = null;
+  try {
+    r = await startInTime(api("reference"));
+    if (!r || !r.rights || !r.mode) throw START_SLOW;
+  } catch (e) {
+    if (gone()) return;
+    if (e.status === 403) { lockDown(); return; }
+    S.startErr = e; S.startBusy = false;
+    renderAll();
+    if (again && document.activeElement === document.body) $("#start-again").focus();
+    return;
+  } finally { starting = false; }
+  if (gone()) return;
+  S.startBusy = false;
+  takeReference(r); S.locked = false; activeNow(); loadDrafts();
+  const kept = outcomeBoot(takeKeptSale);
+  renderAll();
+  const said = [backWarning() || (kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : ""),
+    S.refusedWaiting ? tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.") : ""].filter(Boolean);
+  const waits = S.refusedWaiting;
+  S.refusedWaiting = false;
+  if (said.length) toast(said.join(" "), waits || !!backWarning());
+}
+function renderStart(main) {
+  const holds = tabHolds();
+  main.append(screenBox("screen-start", false, el("div", { class: "screen-head" }, el("h1", { class: "title", text: toolName(true) })),
+    S.startErr ? el("div", { class: "notice start-err", role: "alert", id: "start-err" }, el("div", {}, el("p", { text: startWords(S.startErr) }),
+      holds ? el("p", { id: "start-sale", text: tr(holds === "sent" ? "A sale was sent, and it is not known yet whether it was posted. Keep this page open and press Try again: the till then checks it."
+        : "A sale that was not posted is kept in this tab. Keep this page open and press Try again.") }) : null),
+      el("button", { type: "button", class: "btn", id: "start-again", onclick: start, text: tr("Try again") }))
+      : el("p", { class: "loading", role: "status", "aria-busy": "true", text: tr("Loading…") })));
 }
 
 const KIT_HUB_API = 'https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api';
@@ -1686,6 +1746,8 @@ function kitHubIn(tools, id) {
   const keys = [id].concat(t && Array.isArray(t.aliases) ? t.aliases : []);
   return keys.some(function (k) { return tools[k] === true; });
 }
+const KIT_HUB_WAIT_MS = 20000;
+let kitHubAsking = false;
 function kitHubGate(tool, why) {
   if (!kitHubOn()) return false;
   if (!kitHubTool) kitHubTool = tool;
@@ -1694,15 +1756,24 @@ function kitHubGate(tool, why) {
   if (kitHubLeaving) return true;
   const h = kitHubRead();
   if (!h) { kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
+  if (kitHubNoPlaceOn) { kitHubCall('lock', { token: h.token }); kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
+  if (kitHubAsking) return true;
+  kitHubAsking = true;
+  let late = function () { kitHubHome(''); };
+  setTimeout(function () { late(); }, KIT_HUB_WAIT_MS);
   kitHubCall('me', { token: h.token }).then(function (r) {
-    if (r.status === 0) { kitHubHome(''); return; }
-    if (r.status === 200 && r.data.tools && !kitHubIn(r.data.tools, id)) {
-      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools, registry: r.data.registry });
+    if (kitHubLeaving) return;
+    const now = kitHubRead();
+    if (!now || now.token !== h.token) { kitHubHome(now ? '' : kitHubNext(tool, why)); return; }
+    const tools = r.status === 200 && r.data ? r.data.tools : null;
+    if (r.status !== 401 && (!tools || typeof tools !== 'object')) { kitHubHome(''); return; }
+    if (tools && !kitHubIn(tools, id)) {
+      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: tools, registry: r.data.registry });
       kitHubHome('denied=' + id);
       return;
     }
-    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, r.status === 401 ? 'ended' : why)); };
-    if (r.status === 200) kitHubCall('lock', { token: h.token }).then(done); else done();
+    const done = function () { if (kitHubLeaving) return; kitHubClear(); kitHubHome(kitHubNext(tool, tools ? why : 'ended')); };
+    if (tools) { late = done; kitHubCall('lock', { token: h.token }).then(done); } else done();
   });
   return true;
 }
@@ -1714,7 +1785,7 @@ if (kitHubOn()) {
   document.addEventListener('scroll', kitHubActive, { capture: true, passive: true });
 }
 
-const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, out or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, выдано или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку — в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"hide"}];
+const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, out or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, выдано или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку, в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"grey"}];
 
 const KIT_TOOL_ID = /^[a-z]{2,20}$/;
 function kitRegistryStored() {
@@ -4543,10 +4614,18 @@ function outcomeBoot(takeKept) {
   askPosted();
   return 0;
 }
+function tabHolds() {
+  const a = readJSON(ATTEMPT_KEY), b = readBack();
+  if (validAttempt(a) && !(b && b.id === a.id) && !seenAlready(a)) return "sent";
+  const mine = readRefused().filter((k) => sameName(k.account, S.name)), k = readJSON(KEPT_KEY);
+  if (!b && mine.some((x) => hasRef(x) && !x.waiting)) return "sent";
+  return b || mine.length || (k && k.sale && Array.isArray(k.sale.lines)) ? "kept" : "";
+}
 window.addEventListener("pageshow", (e) => {
   ocLeaving = false;
   if (!e.persisted) return;
   pageLeaving = false;
+  if (!S.ref) return;
   const a = S.attempt || readJSON(ATTEMPT_KEY);
   if (validAttempt(a) && !(S.back && S.back.id === a.id)) {
     if (a.state === "sending" && postingId !== a.id) { a.state = "unknown"; a.why = "reloaded"; }
@@ -4564,7 +4643,7 @@ function ocLeaveConfirmed() {
   ocLeavingTimer = setTimeout(() => { ocLeaving = false; }, 3000);
 }
 window.addEventListener("beforeunload", (e) => {
-  if (!S.attempt || S.locked || ocLeaving || (typeof kitHubLeaving !== "undefined" && kitHubLeaving)) return;
+  if (!(S.locked ? startPage() && tabHolds() : S.attempt) || ocLeaving || (typeof kitHubLeaving !== "undefined" && kitHubLeaving)) return;
   e.preventDefault();
   e.returnValue = "";
 });
@@ -6696,15 +6775,16 @@ async function clearTraining() {
 
 let shownScreen = null;
 function renderAll() {
-  const app = $("#app");
+  const app = $("#app"), closed = startPage();
   document.documentElement.lang = LANG;
   document.title = "Delardi " + toolName(true);
-  if (S.locked && !S.ref) return;
+  if (S.locked && !S.ref && !closed) return;
   const r = route();
   app.innerHTML = "";
-  if (!S.locked && !kitLayerOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
+  if ((!S.locked || closed) && !kitLayerOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   const main = el("main", { id: "main" });
   app.append(renderHeader(), main);
+  if (closed) { renderStart(main); return; }
   if (shownScreen && shownScreen !== r.name && !(shownScreen === "ticket" && r.name === "tickets")) window.scrollTo(0, 0);
   shownScreen = r.name;
   ROUTES[r.name](main, r.arg);
@@ -6724,24 +6804,15 @@ function restoreSession() {
   } catch (e) { return false; }
 }
 
-(async function boot() {
+(function boot() {
   kitBackHere();
   document.documentElement.lang = LANG;
   kitUnsaved(setTotalDirty);
   kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
-  let kept = 0;
-  if (restoreSession()) {
-    try { await loadReference(); S.locked = false; activeNow(); loadDrafts(); kept = outcomeBoot(takeKeptSale); }
-    catch (e) { if (e.status !== 401) { S.token = null; sstore(SESSION_KEY, null); } }
-  }
-  if (S.locked) $("#app").innerHTML = "";
+  if (restoreSession()) { start(); return; }
+  $("#app").innerHTML = "";
   renderAll();
   renderGate();
-  const said = [backWarning() || (kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : ""),
-    S.refusedWaiting ? tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.") : ""].filter(Boolean);
-  const waits = S.refusedWaiting;
-  S.refusedWaiting = false;
-  if (said.length) toast(said.join(" "), waits || !!backWarning());
 })();
 </script>
 </body>
