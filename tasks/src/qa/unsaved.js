@@ -1,5 +1,5 @@
 // The Task tracker's checks: typed and not saved: every way out asks once. (node qa/test.js unsaved)
-const { mock, yes, no, cfInfo, check, setup, gates, handedOver, loaded, callsOf, go } = require("./lib");
+const { mock, yes, no, cfInfo, check, setup, gates, handedOver, loaded, callsOf, go, reading, edit } = require("./lib");
 
 module.exports = async (run, browser) => {
   // ---- unsaved typing (ui/unsaved.js): the task form with a changed value asks once on every way out
@@ -9,14 +9,14 @@ module.exports = async (run, browser) => {
     // a click is sent to the element itself, as Enter on it with the keyboard would
     const tap = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
     const confirms = () => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
-    const open = async () => { await page.click("ul[data-group=overdue] .task-open"); await page.waitForSelector("#task-form"); };
+    const open = async () => { await page.click("ul[data-group=overdue] .task-open"); await reading(page); await edit(page); };
     const kitQ = (i) => i.n === 1 && i.title === "Leave without saving?" && i.ok === "Leave" && i.cancel === "Stay" && i.focus;
     await open();
     check("unsaved: nothing typed: beforeunload is not prevented", (await unloadPrevented()) === false);
     await tap("#tab-team"); await page.waitForTimeout(150);
     check("unsaved: nothing typed: a tab goes at once", (await confirms()) === 0 && (await page.evaluate(() => location.hash)) === "#/team");
     await go(page, "#/my");
-    if (!(await page.$("#task-form"))) await open();
+    await open();
     const place = await page.evaluate(() => location.hash);
     check("unsaved: the open task has its address", /^#\/my\/[0-9a-f-]{36}$/.test(place), place);
     const was = await page.inputValue("#t-title");
@@ -77,8 +77,8 @@ module.exports = async (run, browser) => {
     await open(); await page.fill("#t-title", "Zz typed");
     const typedIn = await page.evaluate(() => S.panel.id);
     await other(); await cfInfo(page); await yes(page);
-    await page.waitForFunction((id) => S.panel && S.panel.task && S.panel.id !== id && document.querySelector("#t-title"), typedIn);
-    check("unsaved: Leave on another row opens that task and saves nothing", callsOf("save").length === 0 && (await unloadPrevented()) === false && (await confirms()) === 0 && (await page.inputValue("#t-title")) !== "Zz typed");
+    await page.waitForFunction((id) => S.panel && S.panel.task && S.panel.id !== id && document.querySelector("#task-read"), typedIn);
+    check("unsaved: Leave on another row opens that task and saves nothing", callsOf("save").length === 0 && (await unloadPrevented()) === false && (await confirms()) === 0 && (await page.textContent("#task-name")) !== "Zz typed" && !(await page.$("#task-form")));
     await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });
     // the browser's Back: Stay keeps address and history; Leave goes back where Back would have gone, in one Back
     await go(page, "#/my");
@@ -125,8 +125,7 @@ module.exports = async (run, browser) => {
     await tap("#tab-team");
     check("unsaved: after a failed save a tab still asks", kitQ(await cfInfo(page)));
     await no(page);
-    await page.click("#panel-save");
-    await page.waitForSelector("#task-panel", { state: "detached" });
+    await page.click("#panel-save"); await reading(page);
     check("unsaved: after a save nothing is dirty", (await unloadPrevented()) === false);
     await tap("#tab-team"); await page.waitForTimeout(150);
     check("unsaved: after a save a tab goes at once", (await confirms()) === 0 && (await page.evaluate(() => location.hash)) === "#/team");

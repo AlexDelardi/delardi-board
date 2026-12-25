@@ -1,8 +1,7 @@
 // The Task tracker's checks: the way in and out, the bar, the menu, the languages, the sizes, the season. (node qa/test.js base)
 const {
   fs, path, mock, API, BUILT, no, check, setup, login, gates, handedOver, loaded, noHScroll, titles, go, barParts,
-  barTitle, openMenu, closeMenu, chooseLang, shot,
-} = require("./lib");
+  barTitle, openMenu, closeMenu, chooseLang, shot, reading, edit } = require("./lib");
 
 module.exports = async (run, browser) => {
   await run("gate", async () => {
@@ -87,7 +86,7 @@ module.exports = async (run, browser) => {
     check("ru: the form and its scopes are in Russian", JSON.stringify(await page.$$eval("#t-scope option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["Операции", "CRM", "Бренды", "Сервис", "Продажи"])
       && (await page.textContent("#panel-save")) === "Добавить задачу");
     await page.click("#panel-save");
-    check("ru: its refusals too", (await page.textContent("#panel-err")) === "Укажите название задачи.");
+    check("ru: its refusals too", (await page.textContent("#t-title-err")) === "Укажите название задачи.");
     await page.click("#panel-close");
     await chooseLang(page, "en");
     check("ru: switching back to English redraws the screen", (await page.textContent("h1.title")) === "My tasks");
@@ -125,12 +124,15 @@ module.exports = async (run, browser) => {
       check(label + ": Team stacks the scopes as lists", await page.evaluate(() => { const c = [...document.querySelectorAll(".col")].map((x) => x.getBoundingClientRect()); return c.every((r, i) => i === 0 || r.top > c[i - 1].top); }));
       check(label + ": Team's filters and buttons are 44 px", (await small("#screen-team select, #screen-team input, #screen-team button")).length === 0, await small("#screen-team select, #screen-team input, #screen-team button"));
       await shot(page, "t10-team-" + w);
-      await page.click(".task:has-text('Call back about the ring') .task-open"); await page.waitForSelector("#task-form");
-      check(label + ": the task panel fits the screen", await page.$eval("#task-panel", (n) => { const r = n.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 1 && n.scrollWidth <= n.clientWidth + 1; }));
-      check(label + ": everything to tap in the panel is 44 px", (await small("#task-panel button, #task-panel input:not([type=checkbox]), #task-panel select, #task-panel textarea, #task-panel .step-l")).length === 0,
-        await small("#task-panel button, #task-panel input:not([type=checkbox]), #task-panel select, #task-panel textarea, #task-panel .step-l"));
-      check(label + ": no text under 11 px in the panel", (await tiny()).length === 0, await tiny());
-      await shot(page, "t11-panel-" + w);
+      await page.click(".task:has-text('Call back about the ring') .task-open"); await reading(page, "Call back about the ring size");
+      for (const how of ["read", "in the form"]) {
+        if (how !== "read") await edit(page);
+        check(label + ": the task panel fits the screen, " + how, await page.$eval("#task-panel", (n) => { const r = n.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 1 && n.scrollWidth <= n.clientWidth + 1; }));
+        check(label + ": everything to tap in the panel is 44 px, " + how, (await small("#task-panel button, #task-panel a, #task-panel input:not([type=checkbox]), #task-panel select, #task-panel textarea, #task-panel .step-l")).length === 0,
+          await small("#task-panel button, #task-panel a, #task-panel input:not([type=checkbox]), #task-panel select, #task-panel textarea, #task-panel .step-l"));
+        check(label + ": no text under 11 px in the panel, " + how, (await tiny()).length === 0, await tiny());
+        await shot(page, "t11-panel-" + w + (how === "read" ? "" : "-form"));
+      }
       await page.click("#panel-close");
       await go(page, "#/my");
       await shot(page, "t12-my-" + w);
@@ -158,12 +160,12 @@ module.exports = async (run, browser) => {
 
   await run("session", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "rep" });
-    await page.click("ul[data-group=overdue] .task-open"); await page.waitForSelector("#task-form");
+    await page.click("ul[data-group=overdue] .task-open"); await reading(page);
     await page.evaluate(() => lockNow());            // the idle lock, or a lock from another tab: the panel is open at that moment
     check("lock: the page hands over to the home page", (await gates(page)).join() === "tasks");
     check("lock: nothing of the tasks stays on screen or in memory", (await page.$eval("#app", (a) => a.children.length)) === 0 && !(await page.$("#task-panel")) && await page.evaluate(() => S.doc === null && S.panel === null && S.token === null));
     await login(page, "rep"); await loaded(page);
-    await page.waitForSelector("#task-form"); await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });      // its address opened it again
+    await reading(page); await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });      // its address opened it again
     mock.expire();
     await page.click("ul[data-group=today] .quick");
     await page.waitForFunction(() => (window.__gates || []).length > 0);
@@ -182,11 +184,11 @@ module.exports = async (run, browser) => {
     for (const act of ["quick", "comment", "save"]) {
       mock.reset();
       const q = await setup(browser, { width: 1024, height: 768 }, { pass: "rep", keep: true });
-      if (act !== "quick") { await q.page.click("ul[data-group=overdue] .task-open"); await q.page.waitForSelector("#task-form"); }
+      if (act !== "quick") { await q.page.click("ul[data-group=overdue] .task-open"); await reading(q.page); }
       mock.revoke("rep");
       if (act === "quick") await q.page.click("ul[data-group=today] .quick");
       if (act === "comment") { await q.page.fill("#t-comment", "x"); await q.page.click("#t-comment-send"); }
-      if (act === "save") { await q.page.fill("#t-notes", "x"); await q.page.click("#panel-save"); }
+      if (act === "save") { await edit(q.page); await q.page.fill("#t-notes", "x"); await q.page.click("#panel-save"); }
       await q.page.waitForFunction(() => (window.__gates || []).length > 0);
       check("session: access taken away mid-session locks the page on the next " + act + ", with nothing left behind",
         (await gates(q.page)).join() === "tasks" && (await q.page.$eval("#app", (a) => a.children.length)) === 0 && !(await q.page.$("#task-panel")) && await q.page.evaluate(() => S.doc === null && S.panel === null));

@@ -1,5 +1,5 @@
 // The Task tracker's checks: My tasks, Done, the two ribbons, what the rights show. (node qa/test.js lists)
-const { mock, BUILT, no, check, setup, login, loaded, titles, callsOf, toastText, go, shot, handedOver, other, taskOf, stayed, undoText, doubleTap, focusIs } = require("./lib");
+const { mock, BUILT, no, check, setup, login, loaded, titles, callsOf, toastText, go, shot, handedOver, other, taskOf, stayed, undoText, doubleTap, focusIs, reading, edit } = require("./lib");
 
 const RING = "Call back about the ring size", WINDOW = "Polish the window display", QUOTE = "Send the watch quote", BRACELET = "Collect the repaired bracelet";
 const rowOf = (title) => `main .task:has-text('${title}')`, box = (title) => rowOf(title) + " .quick";
@@ -49,10 +49,12 @@ module.exports = async (run, browser) => {
     const meta = await page.textContent(".task:has-text('Call back about the ring') .task-meta");
     check("no CRM access: a tag says a client is attached, without the name", /Client attached/.test(meta) && !/Amira/.test(meta), meta);
     check("no CRM access: two clients are counted, not named", /2 clients attached/.test(await page.textContent(".task:has-text('Collect the repaired') .task-meta")));
-    await page.click(".task:has-text('Call back about the ring') .task-open"); await page.waitForSelector("#task-form");
+    await page.click(".task:has-text('Call back about the ring') .task-open"); await reading(page);
+    check("no CRM access: the task as it is read explains it too", /CRM access/.test(await page.textContent("#t-clients")) && !(await page.$("#t-links")));
+    await edit(page);
     check("no CRM access: the panel has no client search and explains why", !(await page.$("#t-client-q")) && /CRM access/.test(await page.textContent("#t-clients")));
     await page.fill("#t-notes", "seen"); await page.click("#panel-save");
-    await page.waitForSelector("#task-panel", { state: "detached" });
+    await reading(page);
     check("no CRM access: a save leaves the tags alone", !("clients" in callsOf("save")[0].task) && mock.tasks[0].clients.length === 1);
     check("crm right: no script errors", errors.length === 0, errors);
     await ctx.close();
@@ -70,9 +72,9 @@ module.exports = async (run, browser) => {
     await page.click("#new-task"); await page.waitForSelector("#task-form");
     check("ribbons: a new Backoffice task offers the sensitive box and Backoffice people", !!(await page.$("#t-sensitive")) && JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["", "Zz Boris Back", "Zz Tessa Boss"]));
     await page.fill("#t-title", "Private thing"); await page.check("#t-sensitive"); await page.click("#panel-save");
-    await page.waitForSelector("#task-panel", { state: "detached" });
+    await reading(page, "Private thing");
     check("ribbons: sensitive goes with the save", callsOf("save")[0].task.sensitive === true && callsOf("save")[0].task.scope_id === 11);
-    await page.click(".task:has-text('Review the incentive') .task-open"); await page.waitForSelector("#task-form");
+    await page.click(".task:has-text('Review the incentive') .task-open"); await reading(page, "Review the incentive scheme");
     check("ribbons: a task carried from the Board says so in both languages and has no link to a page that is gone", (await page.textContent(".from-board")).trim() === "From the Weekly Board." && !(await page.$(".from-board a")) && !(await page.$('a[href*="board"]')) && !/Open the Weekly Board|earlier history is there|\.\.\/board\//.test(BUILT)
       && (await page.evaluate(() => { return RU["From the Weekly Board."] === "Перенесено с еженедельной доски."; })), await page.textContent(".from-board"));
     await page.click("#panel-close");
@@ -185,7 +187,7 @@ module.exports = async (run, browser) => {
       await page.click(box(WINDOW)); await undoText(page); await page.waitForTimeout(300);
       const r = await page.evaluate(() => [".kit-undo", "#toast-stay"].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); }));
       check(`messages ${w}: the lines that stay stand above the bar, both whole on the screen`, r[1][3] <= r[0][1] && r[1][1] >= 0 && r[0][3] <= h && r[0][0] >= 0 && r[0][2] <= w, r);
-      await page.click(rowOf(QUOTE) + " .task-open"); await page.waitForSelector("#task-form"); await page.waitForTimeout(300);
+      await page.click(rowOf(QUOTE) + " .task-open"); await page.waitForSelector("#task-read"); await page.waitForTimeout(300);
       const o = await page.evaluate(() => { const b = document.querySelector(".kit-undo").getBoundingClientRect(), p = document.querySelector("#task-panel"), q = p.getBoundingClientRect(); p.scrollTop = p.scrollHeight; const last = [...p.querySelectorAll("button, summary, textarea")].filter((n) => n.getClientRects().length).pop().getBoundingClientRect();
         return { bar: [b.left, b.top, b.right].map(Math.round), task: Math.round(q.left), last: Math.round(last.bottom) }; });
       check(`messages ${w}: beside an open task the bar stands under the list; over the page the task's last button can be brought above it`, w > 900 ? o.bar[2] <= o.task : o.last <= o.bar[1], o);
@@ -225,7 +227,7 @@ module.exports = async (run, browser) => {
     check("show more: Done shows the newest 30 of 71, and says so", (await shown()) === 30 && (await titles(page, "#screen-done"))[0] === "Zz old 00" && (await page.textContent("#done-more")) === "Show more" && (await page.textContent("#done-count")) === "30 of 71", await shown());
     await page.click("#done-more");
     check("show more: 30 more under them, the keyboard on the first of them", (await shown()) === 60 && await page.evaluate(() => /Zz old 30/.test(document.activeElement.textContent)));
-    await page.click(rowOf("Zz old 45") + " .task-open"); await page.waitForSelector("#task-form"); await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });
+    await page.click(rowOf("Zz old 45") + " .task-open"); await page.waitForSelector("#task-read"); await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });
     check("show more: a task opened and closed: the list is as long as it was", (await shown()) === 60);
     await page.click("#done-more");
     check("show more: then the rest, and nothing more to show", (await shown()) === 71 && !(await page.$("#done-more")) && !(await page.$("#done-count")));

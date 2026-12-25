@@ -35,9 +35,15 @@ function rich(m) {
 }
 
 // ---- the ways to a state
-const open = (sel) => steps(wait(sel + " .task-open"), click(sel + " .task-open"), wait("#task-form"));
+const open = (sel) => steps(wait(sel + " .task-open"), click(sel + " .task-open"), wait("#task-read"));
+const edit = steps(click("#panel-edit"), wait("#task-form"));
 const first = open(".task"), full = open('.task[data-id="' + FIRST + '"]');
 const newTask = steps(wait("#new-task"), click("#new-task"), wait("#task-form"));
+const choose = (sel, value) => (page) => page.selectOption(sel, value);
+const SECRET = "00000000-0000-4000-8000-000000000012";         // the stand-in's sensitive one, on Backoffice
+const SECRETLY = { hash: "#/my/" + SECRET, tab: "#/my", prep: (m) => { Object.assign(m.tasks[11], { due_on: m.day(2), notes: "Zz Seen by those with the right only." }); } };
+// somebody else moves the date of the open task
+const theirs = async (page, m) => { const id = await page.evaluate(() => S.panel.id); m.handle({ action: "save", token: m.signIn("lead").token, task: { task_id: id, due_on: "2026-12-26" } }); };
 const three = (m) => { m.archive("Old finished floor task", "Zz Tessa Boss"); m.archive("Learn the new collection", "Zz Lena Lead"); m.archive("Plan the gifting campaign"); };
 const none = (m) => { m.tasks.length = 0; };
 
@@ -58,16 +64,30 @@ const STATES = [
   st("archive-empty", "#archive-empty"),
   st("error", "#doc-err", { hash: "#/my", tab: "#/my", prep: (m) => { m.failNext = "snapshot"; }, errs: true, noDoc: true }),
   // one task
-  over("task", "#task-form", "#task-panel", first),
-  over("task-full", "#task-form", "#task-panel", full, { prep: rich }),
+  over("task", "#task-read", "#task-panel", first),
+  over("task-full", "#task-read", "#task-panel", full, { prep: rich }),
   over("task-new", "#task-form", "#task-panel", newTask),
-  over("task-new-error", "#panel-err", "#task-panel", steps(newTask, click("#panel-save"), wait("#panel-err:not([hidden])"))),
-  over("task-nocrm", "#task-form", "#task-panel", first, { hash: "#/team", pass: "fresh" }),
+  over("task-new-error", "#t-title-err", "#task-panel", steps(newTask, click("#panel-save"), wait("#t-title-err"))),
+  over("task-nocrm", "#task-read", "#task-panel", first, { hash: "#/team", pass: "fresh" }),
   over("task-archived", "#panel-archived", "#task-panel", steps(wait(".task-open"), click(".task-open"), wait("#panel-archived")), { hash: "#/archive", prep: (m) => { m.archive("Learn the new collection", "Zz Lena Lead"); } }),
-  over("task-pending", "#t-comment-pending", "#task-panel", steps(first, fill("#t-comment", "Zz draft"), fill("#t-title", "Zz title"), click("#panel-save"), wait("#t-comment-pending"))),
+  over("task-pending", "#t-comment-pending", "#task-panel", steps(first, edit, fill("#t-comment", "Zz draft"), fill("#t-title", "Zz title"), click("#panel-save"), wait("#t-comment-pending"))),
   over("ask-archive", ".kit-confirm", ".kit-confirm", steps(first, click("#panel-archive"), wait(".kit-confirm"))),
-  over("ask-leave", ".kit-confirm", ".kit-confirm", steps(first, fill("#t-title", "Zz x"), click("#panel-close"), wait(".kit-confirm"))),
+  over("ask-leave", ".kit-confirm", ".kit-confirm", steps(first, edit, fill("#t-title", "Zz x"), click("#panel-close"), wait(".kit-confirm"))),
   { name: "menu", hash: "#/my", here: ["#screen-my li.task"], kind: "menu", scope: "#kit-menu", act: steps(wait(".kit-burger"), click(".kit-burger"), wait("#kit-menu .kit-shell-panel")) },
+  // the open task: its form, what is said at a field, the window for a sensitive task, the question about two changes, a step that did
+  // not go, a task that did not load, New task while there are no lists
+  over("task-edit", "#task-form", "#task-panel", steps(first, edit)),
+  over("task-edit-full", "#task-form", "#task-panel", steps(full, edit), { prep: rich }),
+  over("task-edit-date", "#t-due-err", "#task-panel", steps(first, edit, fill("#t-due", "0026-12-30"), click("#panel-save"), wait("#t-due-err"))),
+  over("task-sensitive", "#t-tags", "#task-panel", wait("#task-read"), SECRETLY),
+  over("task-back", "#task-read", "#task-panel", first, { pass: "back" }),
+  over("ask-person", "#wrong-person", ".kit-dlg", steps(wait("#task-read"), edit, choose("#t-owner", "Zz Boris Back"), wait("#wrong-person")), SECRETLY),
+  over("ask-clash", "#clash", ".kit-dlg", steps(first, edit, fill("#t-due", "2026-12-28"), theirs, click("#panel-save"), wait("#clash"))),
+  over("task-done", ".kit-undo", "#task-panel", steps(first, click('#t-status [data-v="done"]'), wait(".kit-undo"), (page) => page.waitForFunction(() => document.querySelector(".kit-undo-text").textContent))),
+  over("task-step-failed", "#t-checklist .step-waits", "#task-panel", steps(first, fill("#t-step", "Zz Find the box"), (page, m) => { m.failNext = "task"; }, click("#t-step-add"), wait("#panel-err")), { errs: true }),
+  over("task-history", "#t-history[open]", "#task-panel", steps(full, click("#t-history summary"), wait("#t-history[open]"), (page) => page.evaluate(() => document.querySelector("#t-history").scrollIntoView())), { prep: rich }),
+  over("task-gone", "#panel-err", "#task-panel", steps(wait(".task-open"), (page, m) => { m.failNext = "task"; }, click(".task-open"), wait("#panel-err")), { errs: true }),
+  over("task-new-nolist", "#panel-err", "#task-panel", steps(wait("#new-task"), click("#new-task"), wait("#panel-err")), { prep: (m) => { m.failNext = "snapshot"; }, errs: true, noDoc: true }),
 ];
 // ---- the lists (T2) and Team (T4)
 const finished = (m) => { rich(m); for (let i = 0; i < 40; i++) m.mk({ scope_id: (i % 5) + 1, title: "Zz finished " + TITLES[i % 4], owner: "Zz Rita Rep", status: "done", done_at: new Date(Date.now() - (i + 1) * 9 * 3600000).toISOString() }); };

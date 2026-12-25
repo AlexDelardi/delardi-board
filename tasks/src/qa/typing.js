@@ -1,5 +1,5 @@
 // The Task tracker's checks: the comment box and the step field, a save and a send at the same time, the toast beside the open task. (node qa/test.js typing)
-const { mock, yes, no, cfInfo, check, setup, login, handedOver, titles, callsOf, toastText, go } = require("./lib");
+const { mock, yes, no, cfInfo, check, setup, login, handedOver, titles, callsOf, toastText, go, reading, edit } = require("./lib");
 
 module.exports = async (run, browser) => {
   // ------------------------------------------- U1-2: typing in the comment box and the "Add a step" field survives
@@ -8,7 +8,7 @@ module.exports = async (run, browser) => {
   await run("typing survives", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "lead" });
     const t0 = mock.tasks[0].task_id, t1 = mock.tasks.find((t) => t.title === "Count the showcase stock").task_id;
-    const openId = async (id) => { await page.evaluate((i) => openTask(i), id); await page.waitForSelector("#task-form"); await page.waitForSelector("#t-comment"); };
+    const openId = async (id) => { await page.evaluate((i) => openTask(i), id); await page.waitForFunction((i) => S.panel && S.panel.id === i, id); await reading(page); await edit(page); await page.waitForSelector("#t-comment"); };
     const vals = () => page.evaluate(() => [document.querySelector("#t-comment") ? document.querySelector("#t-comment").value : null, document.querySelector("#t-step") ? document.querySelector("#t-step").value : null]);
     const same = (v, c, s) => v[0] === c && v[1] === s;
     const unloadPrevented = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
@@ -42,7 +42,7 @@ module.exports = async (run, browser) => {
       check("typing: " + order + ": and puts the focus and the caret back where they were", fc[0] === "t-comment" && fc[1] === 3 && fc[2] === 5, fc);
       // a failed validation
       await page.fill("#t-title", ""); await page.click("#panel-save");
-      await page.waitForSelector("#panel-err:not([hidden])");
+      await page.waitForSelector("#t-title-err");
       check("typing: " + order + ": a failed validation keeps both texts", same(await vals(), C, ST) && callsOf("save").length === 0, await vals());
       // cancel closing
       await page.click("#panel-close"); await cfInfo(page); await no(page);
@@ -129,7 +129,7 @@ module.exports = async (run, browser) => {
     check("typing: Save with pending text saves the task and stays open", callsOf("save").length === saves0 + 1 && callsOf("comment").length === sends1 && !!(await page.$("#task-panel"))
       && mock.tasks[0].status === "waiting" && (await toastText(page)) === "Saved.");
     check("typing: the lines say 'Comment not sent yet' and 'Step not added yet'", (await page.textContent("#t-comment-pending")) === "Comment not sent yet" && (await page.textContent("#t-step-pending")) === "Step not added yet");
-    check("typing: the texts stay, and the saved form is the new baseline", same(await vals(), "Zz not yet", "Zz half step") && await page.isDisabled("#panel-save")
+    check("typing: the texts stay, and the saved form is the new baseline", same(await vals(), "Zz not yet", "Zz half step") && !(await page.$("#task-form")) && !!(await page.$("#task-read"))
       && (await page.evaluate(() => formKey(S.panel.form) === S.panel.orig)));
     check("typing: the lines are announced once (role=status) when Save says so", (await page.getAttribute("#t-comment-pending", "role")) === "status" && (await page.getAttribute("#t-step-pending", "role")) === "status");
     await page.evaluate(() => setLang("ru"));
@@ -139,6 +139,7 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => S.panel.task.checklist[0].done && document.querySelector("#t-comment-pending"));
     check("typing: a redraw keeps the lines but does not announce them again", !!(await page.$("#t-comment-pending")) && !!(await page.$("#t-step-pending"))
       && (await page.getAttribute("#t-comment-pending", "role")) === null && (await page.getAttribute("#t-step-pending", "role")) === null);
+    const saves1 = callsOf("save").length;
     await page.click("#t-step-add");
     check("typing: adding the step takes its line away", !(await page.$("#t-step-pending")) && !!(await page.$("#t-comment-pending")));
     await page.click("#t-comment-send");
@@ -151,9 +152,9 @@ module.exports = async (run, browser) => {
     await page.waitForTimeout(50);
     check("typing: once both are sent or added, new typing shows no 'not sent yet' line", !(await page.$("#t-comment-pending")) && !(await page.$("#t-step-pending")));
     await page.fill("#t-comment", ""); await page.fill("#t-step", "");
-    await page.click("#panel-save");
-    await page.waitForSelector("#task-panel", { state: "detached" });
-    check("typing: with nothing pending Save closes the panel, and the step is saved", mock.tasks[0].checklist.some((c) => c.body === "Zz half step"));
+    check("typing: the step added in reading is saved, once", mock.tasks[0].checklist.filter((c) => c.body === "Zz half step").length === 1 && callsOf("save").length === saves1 + 1 && callsOf("save").slice(-1)[0].task.checklist.length === mock.tasks[0].checklist.length);
+    await edit(page); await page.click("#t-priority [aria-pressed=false]"); await page.click("#panel-save"); await reading(page);
+    check("typing: with nothing pending Save goes back to reading and says nothing is pending", !(await page.$("#t-comment-pending, #t-step-pending, #t-save-pending, #task-form")) && callsOf("save").length === saves1 + 2);
     // a new task with a pending step: Save twice makes one task, and the saved steps are not added again
     await page.click("#new-task"); await page.waitForSelector("#task-form");
     await page.fill("#t-title", "Zz one task only");
@@ -166,14 +167,12 @@ module.exports = async (run, browser) => {
     const made = () => mock.tasks.filter((t) => t.title === "Zz one task only");
     check("typing: a new task with a pending step: one save, the panel stays on the task now saved", made().length === 1 && (await page.evaluate((id) => S.panel && S.panel.task && S.panel.task.task_id === id, made()[0] && made()[0].task_id))
       && (await page.inputValue("#t-step")) === "Zz pending step" && (await toastText(page)) === "Task added.");
-    await page.click("#t-priority [data-v=high]");
-    await page.click("#panel-save");
-    await page.waitForFunction(() => document.querySelector("#panel-save") && document.querySelector("#panel-save").disabled && !S.panel.busy);
+    await edit(page); await page.click("#t-priority [data-v=high]");
+    await page.click("#panel-save"); await reading(page);
     check("typing: a second Save changes that task, it does not make another, and its step is not doubled", made().length === 1 && made()[0].priority === "high"
       && made()[0].checklist.filter((c) => c.body === "Zz saved step").length === 1 && callsOf("save").slice(-1)[0].task.task_id === made()[0].task_id);
-    await page.click("#t-step-add"); await page.click("#panel-save");
-    await page.waitForSelector("#task-panel", { state: "detached" });
-    check("typing: add the step and save: closed, both steps on the one task", made().length === 1 && made()[0].checklist.map((c) => c.body).join("|") === "Zz saved step|Zz pending step");
+    await edit(page); await page.click("#t-step-add"); await page.click("#panel-save"); await reading(page);
+    check("typing: add the step and save: both steps on the one task", made().length === 1 && made()[0].checklist.map((c) => c.body).join("|") === "Zz saved step|Zz pending step");
     // Archive asks first when text is pending; cancelling keeps it
     await openId(t1);
     await page.fill("#t-comment", "Zz before archive");
@@ -206,8 +205,7 @@ module.exports = async (run, browser) => {
       check("typing: " + label + ": the list row shows the status as saved", (await rowMeta()).includes(stl) && (await page.evaluate((a) => S.doc.tasks.find((t) => t.task_id === a[0]).status === a[1], [t1, st])), await rowMeta());
       if (dc > ds) check("typing: " + label + ": the panel keeps the task as saved", await page.evaluate((st) => S.panel.task.status === st, st));
       delete mock.delay.comment; delete mock.delay.save;
-      // Send ends first: nothing is pending when Save lands, so the panel closes; it is opened again to look
-      if (dc < ds) { await page.waitForSelector("#task-panel", { state: "detached" }); await openId(t1); }
+      await reading(page);
       const shown = await page.$$eval(".comment-list .comment p", (n) => n.map((x) => x.textContent));
       check("typing: " + label + ": one comment request, shown once, the task saved", callsOf("comment").length === s0 + 1 && shown.filter((x) => x === "Zz during save " + label).length === 1
         && shown.length === before + 1 && mock.tasks.find((t) => t.task_id === t1).notes === "Zz notes " + label, shown);
@@ -287,7 +285,7 @@ module.exports = async (run, browser) => {
   await run("ux-03", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "lead" });
     const t1 = mock.tasks.find((t) => t.title === "Count the showcase stock").task_id;
-    const openId = async (id) => { await page.evaluate((i) => openTask(i), id); await page.waitForSelector("#task-form"); await page.waitForSelector("#t-comment"); };
+    const openId = async (id) => { await page.evaluate((i) => openTask(i), id); await page.waitForFunction((i) => S.panel && S.panel.id === i, id); await reading(page); await edit(page); await page.waitForSelector("#t-comment"); };
     const nC = () => page.$$eval(".comment-list .comment", (n) => n.length);
     await openId(t1);
     // F7: the text sent, then edits while it is on its way (keyboard, as a person types); what the box must hold after it lands
@@ -362,9 +360,8 @@ module.exports = async (run, browser) => {
     const q = await cfInfo(page);
     check("ux-03 save: closing then asks the unsaved question", q.title === "Leave without saving?", q);
     await no(page);
-    await page.click("#panel-save");
-    await page.waitForSelector("#task-panel", { state: "detached" });
-    check("ux-03 save: a second Save saves the newer title and closes", mock.tasks.find((t) => t.task_id === t1).title === "Zz Unsent title");
+    await page.click("#panel-save"); await reading(page);
+    check("ux-03 save: a second Save saves the newer title, and the task is read again", mock.tasks.find((t) => t.task_id === t1).title === "Zz Unsent title");
     // a step added to the checklist while Save runs
     await openId(t1);
     await page.fill("#t-notes", "Zz notes before the step");
@@ -378,17 +375,15 @@ module.exports = async (run, browser) => {
     check("ux-03 save: a step added while Save runs: the panel stays with the step, not yet saved", !!st2 && st2.shown && st2.dirty && st2.steps.some((s) => s[0] === "Zz step during save" && s[1] === null)
       && st2.notes === "Zz notes before the step" && mock.tasks.find((t) => t.task_id === t1).notes === "Zz notes before the step"
       && !mock.tasks.find((t) => t.task_id === t1).checklist.some((c) => c.body === "Zz step during save"), st2);
-    await page.click("#panel-save");
-    await page.waitForSelector("#task-panel", { state: "detached" });
-    check("ux-03 save: Save again: the step is saved once and the panel closes", mock.tasks.find((t) => t.task_id === t1).checklist.filter((c) => c.body === "Zz step during save").length === 1);
-    // nothing typed while Save runs: it closes as before
+    await page.click("#panel-save"); await reading(page);
+    check("ux-03 save: Save again: the step is saved once and the task is read", mock.tasks.find((t) => t.task_id === t1).checklist.filter((c) => c.body === "Zz step during save").length === 1);
+    // nothing typed while Save runs: the form goes
     await openId(t1);
     await page.fill("#t-notes", "Zz plain save");
     mock.delay.save = 200;
-    await page.click("#panel-save");
-    await page.waitForSelector("#task-panel", { state: "detached" });
+    await page.click("#panel-save"); await reading(page);
     delete mock.delay.save;
-    check("ux-03 save: nothing typed while Save runs: the panel closes", mock.tasks.find((t) => t.task_id === t1).notes === "Zz plain save");
+    check("ux-03 save: nothing typed while Save runs: the form closes", mock.tasks.find((t) => t.task_id === t1).notes === "Zz plain save");
     // Save staying open only for a pending comment says nothing about changes made while saving
     await openId(t1);
     await page.fill("#t-notes", "Zz save with a comment"); await page.fill("#t-comment", "Zz comment kept");
@@ -420,7 +415,7 @@ module.exports = async (run, browser) => {
     await run("ux-03 toast " + w, async () => {
       const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { pass: "lead" });
       const t1 = mock.tasks.find((t) => t.title === "Count the showcase stock").task_id;
-      await page.evaluate((i) => openTask(i), t1); await page.waitForSelector("#t-comment");
+      await page.evaluate((i) => openTask(i), t1); await reading(page); await edit(page);
       await page.click("#t-status [data-v=waiting]");
       await page.fill("#t-comment", "Zz not sent");
       await page.click("#panel-save");
@@ -474,7 +469,7 @@ module.exports = async (run, browser) => {
   await run("ux-03 toast long error 390", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { pass: "lead", lang: "ru" });
     const t1 = mock.tasks.find((t) => t.title === "Count the showcase stock").task_id;
-    await page.evaluate((i) => openTask(i), t1); await page.waitForSelector("#t-title");
+    await page.evaluate((i) => openTask(i), t1); await reading(page); await edit(page);
     const long = "Не удалось сохранить задачу: сервер не ответил вовремя. Проверьте соединение с интернетом и попробуйте ещё раз через минуту.";
     await page.evaluate((m) => toast(m), long);
     await page.waitForTimeout(250);

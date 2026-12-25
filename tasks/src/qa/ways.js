@@ -1,5 +1,5 @@
 // The Task tracker's checks: the links to other tools and the way back. (node qa/test.js ways)
-const { PAGE_URL, no, cfInfo, check, setup } = require("./lib");
+const { PAGE_URL, no, cfInfo, check, setup, edit } = require("./lib");
 
 module.exports = async (run, browser) => {
   // ------------------------------------------- links from a task to another tool's page (ui/back.js)
@@ -19,8 +19,8 @@ module.exports = async (run, browser) => {
     // Back: the task opens again
     await page.goBack();
     await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.panel && S.panel.form);
-    await page.waitForSelector("#task-form");
-    check("cross-tool: Back from the Catalogue opens the same task again", (await page.evaluate(() => S.panel.id)) === id && (await page.inputValue("#t-title")) === "Send the watch quote", await page.evaluate(() => S.panel && S.panel.id));
+    await page.waitForSelector("#task-read");
+    check("cross-tool: Back from the Catalogue opens the same task again", (await page.evaluate(() => S.panel.id)) === id && (await page.textContent("#task-name")) === "Send the watch quote", await page.evaluate(() => S.panel && S.panel.id));
     // the same link again: the step ahead is replaced, the history is no longer, and the mark still fits what the other page will see
     await page.click("#t-piece-link"); await page.waitForURL(to);
     const mark2 = await markNow();
@@ -29,7 +29,7 @@ module.exports = async (run, browser) => {
       && typeof mark2.ref === "string" && (!there[1] || there[1] === mark2.ref.split("#")[0]), JSON.stringify([mark2, there]));
     await page.goBack();
     await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.panel && S.panel.form);
-    await page.waitForSelector("#task-form");
+    await page.waitForSelector("#task-read");
     // what was put aside is used once; a refresh opens the task its address names, and once it is closed none
     await page.reload();
     await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.panel && S.panel.form);
@@ -42,7 +42,7 @@ module.exports = async (run, browser) => {
     // typing in the task: the question first
     await page.click(".task:has-text('Send the watch quote') .task-open"); await page.waitForSelector("#t-piece-link");
     await page.evaluate(() => sessionStorage.removeItem("delardi_back"));
-    await page.fill("#t-title", "Zz typed over");
+    await edit(page); await page.fill("#t-title", "Zz typed over");
     await page.click("#t-piece-link");
     const q = await cfInfo(page);
     check("cross-tool: typing in the task: the link asks the kit's question", q.title === "Leave without saving?", JSON.stringify(q));

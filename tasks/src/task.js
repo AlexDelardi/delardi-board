@@ -1,8 +1,21 @@
 /* Delardi Task tracker — task.js
-   One task: opening it, adding one, the form, the comment, Save and Archive. */
-/* -------------------------------------------------------------- task panel
-   One panel to add a task and to change one. The fields are a form with a Save button; a tick on a saved step and a
-   comment go at once. Leaving with unsaved changes asks first. */
+   One task: opening it, reading it, changing it, adding one, its comments, its history, Archive.
+   It opens to be read. What is done most works there at once: the status, a tick, a new step, a comment. Edit puts the form in the
+   place of the first frame, with Save and Cancel; a new task starts as the form. Leaving with something typed asks first. */
+Object.assign(RU, {
+  "Edit": "Изменить", "Edit the task": "Изменить задачу", "Set the status": "Сменить статус",
+  "Adding…": "Добавляю…", "Not added yet": "Ещё не добавлен",
+  "Check the date: it needs a day, a month and a year from 2020 to 2099.": "Проверьте дату: нужны день, месяц и год от 2020 до 2099.",
+  "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
+  "Not the right person": "Это не тот человек", "{who} cannot see sensitive tasks. Choose another person.": "{who} не видит конфиденциальные задачи. Выберите другого человека.", "OK": "Понятно",
+  "Done: {t}": "Готово: {t}",
+  "The newest changes could not be read.": "Последние изменения не загрузились.",
+  // the history (histWords)
+  "title": "название", "scope": "направление", "owner": "ответственный", "who helps": "помощник", "due date": "срок", "priority": "приоритет", "status": "статус", "notes": "заметки",
+  "piece": "изделие", "sensitive mark": "отметка «Конфиденциально»", "clients": "клиенты", "checklist": "чек-лист",
+  "brought over from the Weekly Board": "перенесено с еженедельной доски", "added from a suggestion": "добавлено из предложения",
+});
+/* -------------------------------------------------------- the open task */
 function blankForm() {
   return { title: "", scope_id: (scopesOf(S.ribbon)[0] || {}).scope_id, owner: S.name, helper: "", due_on: "", priority: "normal", status: "todo", notes: "", piece_ref: "",
     sensitive: false, clients: [], checklist: [] };
@@ -18,17 +31,19 @@ function formKey(f) {
 }
 /* The open task. Everything typed lives here, in memory only, so a redraw puts it back.
      id, task (as last read; null for a new one), ribbon
+     edit (the form is open; else it is read. In reading the form holds what is on file, and steps that are not added yet)
      form (what stands in the form), base (what it is compared with: the task as it was opened, or as it has moved since where
        nothing was typed), orig (base as a text: formKey)
      busy (loading, or its form is being saved), sentKey (the form being saved), running (how many of its requests are on their way),
-     err (why it was not loaded or saved), unsure ({ form, known }: a save whose answer never came, and the tasks known before it)
+     err (why it was not loaded or saved), again (loading it once more may help), unsure ({ form, known }: a save whose answer never came, and the tasks known before it)
      comment, step (typed, not sent, not added), sending, sentAt (the comment on its way and its place in the box),
      cerr (why it was not sent), lost ({ body, known }: a comment whose answer never came, and the comments known before it)
-     ticks (steps ticked here and not answered yet), found (the clients found), told, said (what is pending after a Save, and
-     whether it was read out) */
+     setting (the status pressed in reading and not answered yet), ticks (steps ticked here and not answered yet)
+     wrong (what is wrong with a field: { "t-title": fn, "t-due": fn }), found (the clients found), hist (the history is unfolded), histErr
+     told, said (what is pending after a Save, and whether it was read out), bare (drawn while the lists were not there) */
 function newPanel(o) {
-  return Object.assign({ id: null, task: null, ribbon: S.ribbon, form: null, base: null, orig: "", busy: false, sentKey: "", running: 0, err: null, unsure: null,
-    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, ticks: new Map(), found: null, told: { comment: false, step: false, form: false }, said: true }, o);
+  return Object.assign({ id: null, task: null, ribbon: S.ribbon, edit: false, form: null, base: null, orig: "", busy: false, sentKey: "", running: 0, err: null, again: false, unsure: null,
+    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), wrong: {}, found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false }, o);
 }
 // The task as it was read becomes what the form is compared with.
 function panelBase(p, t) {
@@ -52,8 +67,8 @@ const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "task", lang: () =>
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 async function panelOpen(id) {
   if (!id) {
-    const p = S.panel = newPanel({ base: blankForm() });
-    p.form = copyForm(p.base); p.orig = formKey(p.base);
+    const p = S.panel = newPanel({ edit: true });
+    if (scopesOf(S.ribbon).length) { p.base = blankForm(); p.form = copyForm(p.base); p.orig = formKey(p.base); }        // without the lists there is nothing to choose a scope from
     renderPanel();
     return;
   }
@@ -66,9 +81,43 @@ async function panelOpen(id) {
     panelBase(p, t);
     // the list beside it is the one it stands in
     if (t.ribbon !== S.ribbon && ribbons().includes(t.ribbon) && route().name !== "archive") { S.ribbon = t.ribbon; sstore(RIBBON_KEY, t.ribbon); renderAll(); }
-  } catch (e) { if (S.panel !== p) return; p.err = e.say || (() => String(e)); }
+  } catch (e) { if (S.panel !== p) return; p.err = e.say || (() => String(e)); p.again = mayBeSaved(e); }        // refused, or no such task: asking again would not help
   p.busy = false;
   renderPanel();
+}
+// The lists have come, or have not (fresh.js): an open task that was drawn without them is drawn again.
+function panelBare() {
+  const p = S.panel;
+  if (!p || !p.bare) return;
+  if (!p.form && !p.id && scopesOf(S.ribbon).length) panelOpen(null); else renderPanel();
+}
+// From reading to the form and back. The keyboard goes with it: into the title (a touch screen would put its own keyboard over the
+// form, so there it waits in the area), and back on Edit.
+function panelMode(p, on) {
+  p.edit = on; p.wrong = {}; p.found = null;
+  renderPanel();
+  const side = $("#task-panel"), n = on ? (touchDevice() ? side : $("#t-title")) : $("#panel-edit") || side;
+  if (!side) return;
+  side.scrollTop = 0; side.wanted = null;
+  if (n) { n.focus({ preventScroll: true }); if (on && n !== side) n.setSelectionRange(n.value.length, n.value.length); }
+}
+// Cancel: a new task closes; else what was typed in the form is dropped (asked about first) and the task is read again as it is on
+// file. A comment being written stays. A save without an answer may have landed: only the service can tell what stands now.
+async function cancelEdit() {
+  const p = S.panel;
+  if (!p || p.busy) return;
+  if (!p.task) { closePanel(); return; }
+  if (formDirty(p) && !(await kitUnsavedAsk(LANG))) return;
+  if (S.panel !== p || p.busy) return;
+  const unsure = p.unsure;
+  panelBase(p, p.task); p.err = null; p.unsure = null;
+  for (const c of p.form.checklist) if (p.ticks.has(c.item_id)) c.done = p.ticks.get(c.item_id);
+  panelMode(p, false);
+  if (unsure) panelAgain(p);
+}
+// The open task as it is on file now. → true when it was read
+async function panelAgain(p) {
+  try { const t = await api("task", { task_id: p.id }); if (S.panel !== p) return false; if (!p.busy) { putTask(t); renderAll(); } return true; } catch (e) { return false; }
 }
 /* Where the open task stands: beside the list from 901 px, both in sight and in use; at 900 px and under a view of its own over the
    page (ui/layer.js kitLayer: the keyboard stays in it, the page behind is shut). Turning an iPad changes one into the other and
@@ -131,7 +180,8 @@ function renderPanel() {
   drawing = true;
   const place = same && side.wanted && document.activeElement === side ? side.wanted : focusTake(side);
   try {
-    side.replaceChildren(...drawPanel(p, full));
+    side.replaceChildren(...drawPanel(p));
+    growAll();
     side.shows = p; side.full = full; side.wanted = null;
     side.setAttribute("aria-label", !p.task && !p.id ? tr("New task") : p.task ? p.task.title : tr("Tasks"));
     if (full) { side.setAttribute("role", "dialog"); side.setAttribute("aria-modal", "true"); } else { side.removeAttribute("role"); side.removeAttribute("aria-modal"); }
@@ -148,150 +198,292 @@ function renderPanel() {
     if (n && S.panel === p && !(at && at.closest("#task-form"))) n.focus();      // another box chosen meanwhile keeps the caret
   }, 30);
 }
-/* What stands in the area: its parts, one frame under another. full: where the task stands and × are pinned over them (css/task.css),
-   else they are the head of the first frame. */
-function drawPanel(p, full) {
-  const t = p.task, f = p.form, isNew = !t && !p.id;
+/* What stands in the area: its head (where the task stands, Edit and ×; pinned at the top, css/task.css) and its parts, one frame
+   under another: first the task (read, or its form), then its comments. */
+function drawPanel(p) {
+  const t = p.task, isNew = !t && !p.id, lists = scopesOf(p.ribbon).length > 0;
   // "not sent yet" / "not added yet": said after a Save with that text pending, until that text is sent, added or cleared;
   // announced (role=status) on the first drawing after that Save only, not again on every redraw
   if (!pendingComment(p)) p.told.comment = false;
   if (!pendingStep(p)) p.told.step = false;
   const say = p.said ? null : "status";
   p.said = true;
-  const ro = !!(t && t.archived);                  // an archived task is read, not changed: Restore first
-  const ribbon = p.ribbon;
-  const head = el("div", { class: "panel-head" }, crumb([tr(RIBBON_NAME[ribbon] || "Tasks"), t ? scopeName(t.scope_id) : isNew ? tr("New task") : null]),
+  p.bare = !lists;
+  const head = el("div", { class: "panel-head" }, crumb([tr(RIBBON_NAME[p.ribbon] || "Tasks"), t ? scopeName(t.scope_id) : isNew ? tr("New task") : null]),
+    t && !p.edit && !t.archived && lists ? el("button", { type: "button", class: "btn", id: "panel-edit", onclick: () => panelMode(p, true), text: tr("Edit") }) : null,
     el("button", { type: "button", class: "btn subtle close", id: "panel-close", "aria-label": tr("Close"), onclick: () => closePanel(), text: "×" }));
-  const body = frame(null, null, full ? null : head, { cls: "task-main" }), parts = full ? [head, body] : [body];
-  if (p.busy && !f) { body.append(loadingBox("panel-loading", tr("Loading the task…"))); return parts; }
-  if (!f) { body.append(errorBox("panel-err", said(p.err))); return parts; }
-  const touch = () => { const b = $("#panel-save"); if (b) b.disabled = p.busy || (!isNew && !formDirty(p)); };
-  const field = (label, control, cls) => el("label", { class: "field" + (cls ? " " + cls : "") }, el("span", { class: "lbl", text: label }), control);
-  const title = el("input", { type: "text", id: "t-title", maxlength: "200", value: f.title, placeholder: tr("What needs doing?"), oninput: (e) => { f.title = e.target.value; touch(); } });
+  const body = frame(null, null, [], { cls: "task-main" }), parts = [head, body];
+  if (isNew && !p.form) {
+    // the lists did not come, or are on their way: there is no scope to choose yet
+    body.append(S.err ? errorBox("panel-err", said(S.err), () => { loadTasks(); renderPanel(); }) : loadingBox("panel-loading", tr("Loading the tasks…")));
+    return parts;
+  }
+  if (p.busy && !p.form) { body.append(loadingBox("panel-loading", tr("Loading the task…"))); return parts; }
+  if (!p.form) { body.append(errorBox("panel-err", said(p.err), p.again ? () => panelOpen(p.id) : null)); return parts; }
+  body.append(p.edit ? drawForm(p, say) : drawRead(p, say));
+  if (t) parts.push(drawComments(p, say));
+  return parts;
+}
+
+/* ----------------------------------------------------------- the checklist
+   In reading and in the form. A tick on a step that is on file goes at once in both. In reading a new step goes at once too, by the
+   same Save as the form's (saveTask: only the steps are sent). In the form it goes with Save, and only there a step is taken away. */
+function stepRow(p, c, i) {
+  const ro = !!(p.task && p.task.archived), waits = !p.edit && !c.item_id;
+  return el("li", { class: "step" + (c.done ? " ticked" : "") }, el("label", { class: "step-l" },
+      el("input", { type: "checkbox", checked: c.done ? true : null, disabled: ro || waits ? true : null, "aria-label": c.body,
+        onchange: (e) => { c.done = e.target.checked; if (c.item_id) tickStep(p, c.item_id, c.done); else formTouch(p); } }), el("span", { text: c.body })),
+    waits ? el("span", { class: "small step-waits", text: tr(p.busy ? "Adding…" : "Not added yet") }) : null,
+    p.edit ? el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { p.form.checklist.splice(i, 1); renderPanel(); }, text: "×" }) : null);
+}
+const stepList = (p) => (p.form.checklist.length ? el("ul", { class: "steps" }, p.form.checklist.map((c, i) => stepRow(p, c, i))) : null);
+function stepAdd(p, say) {
+  const box = el("input", { type: "text", id: "t-step", maxlength: "300", value: p.step, placeholder: tr("Add a step"), "aria-label": tr("Add a step"),
+    oninput: (e) => { p.step = e.target.value; if (!pendingStep(p)) { p.told.step = false; const n = $("#t-step-pending"); if (n) n.remove(); } } });
+  const add = () => {
+    const v = p.step.trim();
+    if (v) { p.form.checklist.push(newStep(v)); p.step = ""; renderPanel(); if (!p.edit) saveTask(); }
+    const n = $("#t-step"); if (n) n.focus();
+  };
+  box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add(); } });
+  return [el("div", { class: "add-row" }, box, el("button", { type: "button", class: "btn", id: "t-step-add", onclick: add, text: tr("Add") })),
+    p.told.step ? el("p", { class: "small", role: say, id: "t-step-pending", text: tr("Step not added yet") }) : null];
+}
+
+/* ----------------------------------------------------------------- reading */
+// A link to a client or a piece: a tag, with an area of 44 px around it to press.
+const linkTag = (href, text, says, id) => xtLink(el("a", { class: "tag-link", id: id || null, href, title: says, "aria-label": text + ". " + says }, el("span", { class: "tag info", text })));
+const pieceHref = (ref) => "../catalogue/#/list?q=" + encodeURIComponent(ref), clientHref = (id) => "../crm/#" + encodeURIComponent(id);
+function drawRead(p, say) {
+  const t = p.task, ro = !!t.archived, open = t.status !== "done", steps = p.form.checklist, clients = t.clients || [], named = clients.filter((c) => c.client_id);
+  const late = open && dueGroup(t.due_on) === "overdue", high = t.priority === "high", status = p.setting || t.status;
+  const tags = [high && open ? chip(tr("High"), "act") : null, t.sensitive ? chip(tr("Sensitive"), "info") : null].filter(Boolean);
+  const links = named.map((c) => linkTag(clientHref(c.client_id), c.name || c.client_id, tr("Open the client's card")))
+    .concat(t.piece_ref ? linkTag(pieceHref(t.piece_ref), t.piece_ref, tr("Open in the Catalogue"), "t-piece-link") : []);
+  return el("div", { class: "task-read", id: "task-read" },
+    // Restore is a manager's: anyone else (an archived task opened from a list not yet refreshed) just reads that it is archived.
+    ro ? el("div", { class: "notice archived-note", id: "panel-archived" }, el("span", { text: tr(me().manage ? "This task is archived. Restore it to change it." : "This task is archived.") }),
+      me().manage ? el("button", { type: "button", class: "btn primary", id: "panel-restore", disabled: restoring.has(t.task_id) ? true : null, onclick: (e) => restoreTask(t.task_id, e.currentTarget, t.title), text: tr("Restore") }) : null) : null,
+    el("h2", { class: "title", id: "task-name", text: t.title }),
+    tags.length ? el("div", { class: "tags", id: "t-tags" }, tags) : null,
+    facts([fact(tr("Owner"), (t.owner || tr("Nobody")) + (t.helper ? " + " + t.helper : "")),
+      fact(tr("Due"), t.due_on ? [fmtDate(t.due_on), late ? el("span", { class: "sr-only", text: ", " + tr("Overdue") }) : null] : tr("No date"), late),
+      fact(tr("Priority"), tr(high ? "High" : "Normal"), high), fact(tr("Status"), statusName(status))], "t-facts"),
+    ro ? null : el("div", { class: "seg status-now", id: "t-status", role: "group", "aria-label": tr("Set the status") }, STATUSES.map(([v, l]) =>
+      el("button", { type: "button", class: "btn", "data-v": v, "aria-pressed": v === status ? "true" : "false", onclick: () => setStatus(p, v), text: tr(l) }))),
+    links.length ? el("div", { class: "tag-links", id: "t-links" }, links) : null,
+    clients.length > named.length ? el("p", { class: "small", id: "t-clients" }, el("span", { class: "tag info client-tag", text: clients.length === 1 ? tr("Client attached") : tr("{n} clients attached", { n: clients.length }) }), " ", tr("Client names are shown to people with CRM access.")) : null,
+    t.notes ? el("div", { class: "read-notes", id: "t-notes-read" }, el("h3", { class: "lbl", text: tr("Notes") }), el("p", { text: t.notes })) : null,
+    ro && !steps.length ? null : el("section", { class: "read-steps", id: "t-checklist" },
+      el("div", { class: "phead" }, el("h3", { class: "h2", text: tr("Checklist") }), steps.length ? el("span", { class: "aside", text: tr("{done} of {all}", { done: steps.filter((c) => c.done).length, all: steps.length }) }) : null),
+      stepList(p), ro ? null : stepAdd(p, say),
+      p.err && !p.busy ? errorBox("panel-err", said(p.err), formDirty(p) ? () => saveTask() : null) : null));
+}
+/* A status pressed in reading goes at once, alone. Until it is answered it stands as it was pressed. "Done" can be taken back for 15
+   seconds (ui/undo.js): the task gets the status it had when "Done" was sent. */
+function setStatus(p, v) {
+  const t = p.task, id = t.task_id, over = () => { if (p.setting === v) p.setting = null; };
+  if (v === (p.setting || t.status)) return;
+  kitUndoClear();                                  // another action: the one before stands
+  p.setting = v; renderPanel();
+  let was = t.status;
+  saveRun({ panel: p, send: () => { was = p.task.status; return api("save", { task: { task_id: id, status: v } }); }, look: lookAt(id, (x) => x.status === v),
+    took: (r) => {
+      over(); putTask(r); renderPanel(); renderAll();
+      if (p.hist) panelAgain(p);
+      if (v !== "done" || was === "done") { toast(tr("Saved.")); return; }
+      const name = r.title.length > 44 ? r.title.slice(0, 43).trimEnd() + "…" : r.title;
+      kitUndo({ text: tr("Done: {t}", { t: name }), lang: LANG, undo: () => new Promise((ok, no) => saveRun({ send: () => api("save", { task: { task_id: id, status: was } }), look: lookAt(id, (x) => x.status === was),
+        took: (x) => { putTask(x); renderAll(); ok(); }, failed: (e) => no(new Error(said(whyNot(e)))) })) });
+    },
+    failed: (e) => { over(); if (S.panel === p) renderPanel(); toastStay(t.title + ": " + said(whyNot(e))); } });
+}
+
+/* ---------------------------------------------------------------- the form
+   Changing a task, or adding one. What is wrong with a field is said under it, as long as it is so. */
+const field = (id, label, control, more) => el("div", { class: "field" }, el("label", { class: "lbl", for: id, text: label }), control, more);
+function formTouch(p) { const b = $("#panel-save"); if (b) b.disabled = p.busy || (!!p.id && !formDirty(p)); }
+/* A box for one line of text that shows all of it: it grows with the text (growAll, after every drawing and when the width changes).
+   Enter saves, as in any box of one line; a line break that is pasted in becomes a blank. */
+function lineBox(p, key, id, max, placeholder) {
+  const n = el("textarea", { class: "line-box", id, rows: "1", maxlength: String(max), placeholder, "aria-describedby": id + "-err", oninput: (e) => {
+    if (/[\r\n]/.test(n.value)) n.value = n.value.replace(/\s*[\r\n]+\s*/g, " ");
+    p.form[key] = n.value; grow(n); fieldRight(p, id); formTouch(p); } });
+  n.value = p.form[key];
+  n.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!$("#panel-save").disabled) saveTask(); } });
+  return n;
+}
+function grow(n) {
+  const side = $("#task-panel"), y = side ? side.scrollTop : 0;
+  n.style.height = "auto";
+  n.style.height = n.scrollHeight + n.offsetHeight - n.clientHeight + "px";
+  if (side && side.scrollTop !== y) side.scrollTop = y;
+}
+const growAll = () => document.querySelectorAll("#task-form .line-box").forEach(grow);
+window.addEventListener("resize", growAll);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(growAll);
+// "Friday, 25 Dec 2026": the browser writes the date in the box its own way (12/25/2026 on an American device)
+const dayWords = (s) => tr(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(s + "T00:00:00Z").getUTCDay()]) + ", " + fmtDate(s);
+const yearFits = (s) => { const y = Number(String(s).slice(0, -6)); return y >= 2020 && y <= 2099; };
+// What keeps the form from being saved: { a field's id: what to say }. A date nobody has touched here is let be, whatever it is.
+function formWrong(p) {
+  const out = {}, due = $("#t-due");
+  if (blank(p.form.title)) out["t-title"] = () => tr("Give the task a title.");
+  if ((due && due.validity.badInput) || (p.form.due_on && p.form.due_on !== p.base.due_on && !yearFits(p.form.due_on))) out["t-due"] = () => tr("Check the date: it needs a day, a month and a year from 2020 to 2099.");
+  return out;
+}
+// Said under the box, in place: the box stays, with whatever part of a date stands in it.
+function fieldSay(n, why) {
+  const old = n.parentNode.querySelector(".form-err");
+  if (old) old.remove();
+  markInvalid(n, !!why);
+  if (why) n.after(el("p", { class: "form-err", role: "alert", id: n.id + "-err", text: said(why) }));
+}
+function fieldRight(p, id) { if (p.wrong[id]) { delete p.wrong[id]; fieldSay($("#" + id), null); } }
+
+/* A sensitive task is not given to somebody who cannot see it. The service tells who can (people[].sensitive, to those who can
+   themselves; nothing there: not known), and refuses it too. Either way the same small window says so, and the box goes back. */
+const cannotSee = (name) => ((S.doc && S.doc.people) || []).some((x) => x.name === name && x.sensitive === false);
+const REFUSED_SENSITIVE = "That person cannot see sensitive tasks. Choose another person.";
+function wrongPerson(who, back) {
+  const d = kitDialog({ title: tr("Not the right person"), body: el("p", { class: "kit-calm", id: "wrong-person", text: tr("{who} cannot see sensitive tasks. Choose another person.", { who }) }), lang: LANG,
+    actions: [{ label: tr("OK"), primary: true }], onClose: back });
+  d.el.querySelector(".kit-dlg").classList.add("kit-confirm");           // the kit's look of a question's buttons
+}
+// The service refused it: the one of the two that this person has changed goes back to what it was.
+function refusedPerson(p, sent) {
+  const k = plain(sent.owner) !== plain(p.base.owner) ? "owner" : "sensitive";
+  wrongPerson(sent.owner, () => { if (S.panel !== p) return; if (p.form[k] === sent[k]) p.form[k] = p.base[k]; renderPanel(); });
+}
+
+function drawForm(p, say) {
+  const t = p.task, f = p.form, isNew = !t, ribbon = p.ribbon, touch = () => formTouch(p);
+  const title = lineBox(p, "title", "t-title", 200, tr("What needs doing?"));
+  title.setAttribute("aria-required", "true");
   const scope = el("select", { id: "t-scope", onchange: (e) => { f.scope_id = Number(e.target.value); touch(); } },
     scopesOf(ribbon).map((s) => el("option", { value: String(s.scope_id), selected: s.scope_id === f.scope_id ? true : null, text: LANG === "ru" ? s.name_ru : s.name_en })));
   // Without the manage right a person may hold the task or hand it to nobody else: the list is the owner as it is, and themselves.
   const names = peopleOf(ribbon);
   const ownerOptions = me().manage ? names.slice() : [S.name];
   if (f.owner && !ownerOptions.includes(f.owner)) ownerOptions.unshift(f.owner);
-  const owner = el("select", { id: "t-owner", onchange: (e) => { f.owner = e.target.value; touch(); } },
+  const owner = el("select", { id: "t-owner", onchange: (e) => {
+    const who = e.target.value;
+    if (f.sensitive && cannotSee(who)) { wrongPerson(who, () => { const n = $("#t-owner"); if (n && S.panel === p) n.value = f.owner; }); return; }
+    f.owner = who; touch(); } },
     (me().manage ? [el("option", { value: "", selected: !f.owner ? true : null, text: tr("Nobody") })] : []).concat(
       ownerOptions.map((n) => el("option", { value: n, selected: n === f.owner ? true : null, text: n }))));
-  const helper = el("input", { type: "text", id: "t-helper", maxlength: "80", value: f.helper, placeholder: tr("Anyone helping (optional)"), oninput: (e) => { f.helper = e.target.value; touch(); } });
-  const due = el("input", { type: "date", id: "t-due", value: f.due_on, oninput: (e) => { f.due_on = e.target.value; touch(); } });
+  const helper = lineBox(p, "helper", "t-helper", 80, tr("Anyone helping (optional)"));
+  const inWords = () => (f.due_on && yearFits(f.due_on) ? dayWords(f.due_on) : ""), words = el("p", { class: "small due-words", id: "t-due-words", text: inWords() });
+  const due = el("input", { type: "date", id: "t-due", value: f.due_on, "aria-describedby": "t-due-err t-due-words", oninput: (e) => { f.due_on = e.target.value; words.textContent = inWords(); fieldRight(p, "t-due"); touch(); } });
   const seg = (id, label, value, options, on) => el("div", { class: "field" }, el("span", { class: "lbl", id: id + "-l", text: label }),
     el("div", { class: "seg", id, role: "group", "aria-labelledby": id + "-l" }, options.map(([v, text]) =>
-      el("button", { type: "button", class: "btn", "data-v": v, "aria-pressed": v === value ? "true" : "false", onclick: () => { on(v); touch(); renderPanel(); }, text }))));
+      el("button", { type: "button", class: "btn", "data-v": v, "aria-pressed": v === value ? "true" : "false", onclick: () => { on(v); renderPanel(); }, text }))));
   const notes = el("textarea", { id: "t-notes", rows: "4", maxlength: "8000", oninput: (e) => { f.notes = e.target.value; touch(); } }); notes.value = f.notes;
-  const piece = el("input", { type: "text", id: "t-piece", maxlength: "80", value: f.piece_ref, placeholder: tr("Catalogue reference (optional)"), oninput: (e) => { f.piece_ref = e.target.value; touch(); } });
-  const pieceLink = t && t.piece_ref ? xtLink(el("a", { class: "small link", id: "t-piece-link", href: "../catalogue/#/list?q=" + encodeURIComponent(t.piece_ref), text: tr("Open in the Catalogue") })) : null;
-
-  // checklist: a saved step ticks at once; steps added or removed here go with Save
-  const stepRow = (c, i) => {
-    const box = el("input", { type: "checkbox", checked: c.done ? true : null, "aria-label": c.body,
-      onchange: (e) => { c.done = e.target.checked; if (c.item_id) tickStep(p, c.item_id, c.done); else touch(); } });
-    return el("li", { class: "step" + (c.done ? " ticked" : "") }, el("label", { class: "step-l" }, box, el("span", { text: c.body })),
-      ro ? null : el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { f.checklist.splice(i, 1); touch(); renderPanel(); }, text: "×" }));
-  };
-  const stepIn = el("input", { type: "text", id: "t-step", maxlength: "300", value: p.step, placeholder: tr("Add a step"), "aria-label": tr("Add a step"),
-    oninput: (e) => { p.step = e.target.value; if (!pendingStep(p)) { p.told.step = false; const n = $("#t-step-pending"); if (n) n.remove(); } } });
-  const addStep = () => { const v = p.step.trim(); if (!v) return; f.checklist.push(newStep(v)); p.step = ""; touch(); renderPanel(); const n = $("#t-step"); if (n) n.focus(); };
-  stepIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addStep(); } });
-  const checklist = el("div", { class: "field", id: "t-checklist" }, el("span", { class: "lbl", text: tr("Checklist") }),
-    f.checklist.length ? el("ul", { class: "steps" }, f.checklist.map(stepRow)) : null,
-    ro ? null : el("div", { class: "add-row" }, stepIn, el("button", { type: "button", class: "btn", id: "t-step-add", onclick: addStep, text: tr("Add") })),
-    !ro && p.told.step ? el("p", { class: "small", role: say, id: "t-step-pending", text: tr("Step not added yet") }) : null);
-
-  // clients: names and the search only with CRM access
-  let clients;
-  if (me().crm) {
-    const res = el("ul", { class: "found", id: "t-found" });
-    const drawFound = () => {
-      res.innerHTML = "";
-      if (!p.found) return;
-      if (!p.found.length) { res.append(el("li", { class: "small", text: tr("No client found.") })); return; }
-      for (const c of p.found.filter((x) => !f.clients.some((y) => y.client_id === x.client_id))) {
-        res.append(el("li", {}, el("button", { type: "button", class: "btn found-pick", onclick: () => { f.clients.push({ client_id: c.client_id, name: c.name }); p.found = null; touch(); renderPanel(); } },
-          el("span", { text: c.name || c.client_id }), el("span", { class: "small", text: c.client_id }))));
-      }
-    };
-    let seq = 0;
-    const find = el("input", { type: "search", id: "t-client-q", placeholder: tr("Find a client by name or reference"), "aria-label": tr("Find a client by name or reference"), autocomplete: "off",
-      oninput: (e) => {
-        const q = e.target.value.trim(), mine = ++seq;
-        if (q.length < 2) { p.found = null; drawFound(); return; }
-        setTimeout(async () => {
-          if (mine !== seq || S.panel !== p) return;
-          try { const r = await api("client_search", { q }); if (mine === seq && S.panel === p) { p.found = r.clients || []; drawFound(); } }
-          catch (err) { if (mine === seq && S.panel === p) { res.innerHTML = ""; res.append(el("li", { class: "form-err", role: "alert", text: err.say() })); } }
-        }, 250);
-      } });
-    clients = el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
-      f.clients.length ? el("ul", { class: "chips" }, f.clients.map((c, i) => el("li", { class: "chip" },
-        c.client_id ? xtLink(el("a", { href: "../crm/#" + encodeURIComponent(c.client_id), title: tr("Open the client's card"), text: c.name || c.client_id })) : el("span", { text: tr("Client attached") }),
-        ro ? null : el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { f.clients.splice(i, 1); touch(); renderPanel(); }, text: "×" })))) : null,
-      ro ? null : find, ro ? null : res);
-    drawFound();
-  } else {
-    const n = f.clients.length;
-    clients = n ? el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
-      el("p", { class: "small" }, el("span", { class: "tag info client-tag", text: n === 1 ? tr("Client attached") : tr("{n} clients attached", { n }) }), " ", tr("Client names are shown to people with CRM access."))) : null;
-  }
+  const piece = lineBox(p, "piece_ref", "t-piece", 80, tr("Catalogue reference (optional)"));
+  const pieceLink = t && t.piece_ref ? xtLink(el("a", { class: "small link", id: "t-piece-link", href: pieceHref(t.piece_ref), text: tr("Open in the Catalogue") })) : null;
   const sensitive = ribbon === "backoffice" && me().sensitive ? el("label", { class: "check" },
-    el("input", { type: "checkbox", id: "t-sensitive", checked: f.sensitive ? true : null, onchange: (e) => { f.sensitive = e.target.checked; touch(); } }), el("span", { text: tr("Sensitive: seen only by those with that right") })) : null;
-
-  const err = el("p", { class: "form-err", role: "alert", id: "panel-err", hidden: p.err ? null : true, text: said(p.err) });
-  const save = el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: p.busy || (!isNew && !formDirty(p)) ? true : null, text: p.busy ? tr("Saving…") : tr(isNew ? "Add the task" : "Save changes") });
-  const archive = t && me().manage ? el("button", { type: "button", class: "btn quiet", id: "panel-archive", onclick: archiveTask, text: tr("Archive") }) : null;
-  const fields = [
-    field(tr("Title"), title),
-    el("div", { class: "two" }, field(tr("Scope"), scope), field(tr("Owner"), owner)),
-    el("div", { class: "two" }, field(tr("Due"), due), field(tr("With"), helper)),
+    el("input", { type: "checkbox", id: "t-sensitive", checked: f.sensitive ? true : null, onchange: (e) => {
+      if (e.target.checked && cannotSee(f.owner)) { wrongPerson(f.owner, () => { const n = $("#t-sensitive"); if (n && S.panel === p) n.checked = f.sensitive; }); return; }
+      f.sensitive = e.target.checked; touch(); } }), el("span", { text: tr("Sensitive: seen only by those with that right") })) : null;
+  const form = el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveTask(); } },
+    el("h2", { class: "h2", text: tr(isNew ? "New task" : "Edit the task") }),
+    field("t-title", tr("Title"), title),
+    el("div", { class: "two" }, field("t-scope", tr("Scope"), scope), field("t-owner", tr("Owner"), owner)),
+    el("div", { class: "two" }, field("t-due", tr("Due"), due, words), field("t-helper", tr("With"), helper)),
     seg("t-status", tr("Status"), f.status, STATUSES.map(([v, l]) => [v, tr(l)]), (v) => { f.status = v; }),
     seg("t-priority", tr("Priority"), f.priority, [["normal", tr("Normal")], ["high", tr("High")]], (v) => { f.priority = v; }),
-    field(tr("Notes"), notes),
-    checklist,
-    clients,
-    el("div", { class: "field" }, el("label", { class: "lbl", for: "t-piece", text: tr("Piece") }), piece, pieceLink),
-    sensitive];
-  // Archived: the same fields inside a disabled group, nothing to save, and Restore above them.
-  const form = ro
-    ? el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => e.preventDefault() }, el("fieldset", { class: "ro", disabled: true }, fields))
-    : el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveTask(); } }, fields, err, el("div", { class: "form-foot" }, save, archive),
-      // Save stayed open because the form changed while it ran: that typing is not saved yet
-      p.told.form && formDirty(p) && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", text: tr("Changes made while saving are not saved yet") }) : null);
-  // Restore is a manager's: anyone else (an archived task opened from a list not yet refreshed) just reads that it is archived.
-  if (ro) body.append(el("div", { class: "notice archived-note", id: "panel-archived" }, el("span", { text: tr(me().manage ? "This task is archived. Restore it to change it." : "This task is archived.") }),
-    me().manage ? el("button", { type: "button", class: "btn primary", id: "panel-restore", disabled: restoring.has(t.task_id) ? true : null, onclick: (e) => restoreTask(t.task_id, e.currentTarget, t.title), text: tr("Restore") }) : null));
-  body.append(form);
-
-  if (t) {
-    if (t.from_board) body.append(el("p", { class: "small from-board", text: tr("From the Weekly Board.") }));
-    const list = t.comment_list || [];
-    // While a comment is on its way, each edit moves its place in the box (p.sentAt) or, when it falls inside it, drops it.
-    let pre = null;
-    const cIn = el("textarea", { id: "t-comment", rows: "2", maxlength: "4000", placeholder: tr("Write a comment…"), "aria-label": tr("Add a comment"),
-      oninput: (e) => {
-        const was = p.comment, now = e.target.value;
-        if (p.sentAt) p.sentAt = shiftSpan(p.sentAt, editSpan(was, now, pre, e.inputType), now.length - was.length);
-        pre = null;
-        p.comment = now; if (!pendingComment(p)) { p.told.comment = false; const n = $("#t-comment-pending"); if (n) n.remove(); } } });
-    cIn.value = p.comment;
-    cIn.addEventListener("beforeinput", (e) => { pre = { v: e.target.value, a: e.target.selectionStart, b: e.target.selectionEnd }; });
-    const send = el("button", { type: "button", class: "btn", id: "t-comment-send", disabled: p.sending !== null ? true : null, text: tr("Send"), onclick: () => sendComment(p) });
-    parts.push(frame(tr("Comments"), list.length ? String(list.length) : null, [
-      list.length ? el("ul", { class: "comment-list" }, list.map((c) => el("li", { class: "comment" },
-        el("div", { class: "small" }, el("b", { text: c.author }), el("span", { text: fmtDate(c.at) + ", " + fmtTime(c.at) })), el("p", { text: c.body })))) : el("p", { class: "small", text: tr("No comments yet.") }),
-      ro ? null : el("div", { class: "add-row top" }, cIn, send),
-      !ro && p.cerr ? el("p", { class: "form-err", role: "alert", id: "t-comment-err", text: said(p.cerr) }) : null,
-      // the text on its way is not "not sent": it is being sent
-      !ro && p.told.comment ? el("p", { class: "small", role: say, id: "t-comment-pending", text: tr(p.sending !== null && p.comment === p.sending ? "Sending…" : "Comment not sent yet") }) : null], { id: "t-comments" }));
-    parts[parts.length - 1].append(el("details", { class: "history", id: "t-history" }, el("summary", { text: tr("History") }),
-      el("p", { class: "small", text: tr("Added by {who}, {when}", { who: t.created_by, when: fmtDate(t.created_at) }) }),
-      el("ul", {}, (t.history || []).map((h) => el("li", { class: "small", text: fmtDate(h.at) + ", " + fmtTime(h.at) + " · " + h.actor + " · " + tr(h.action)
-        + (h.what && h.what.changed ? ": " + h.what.changed.filter((x) => x !== "created").join(", ") : "") })))));
+    field("t-notes", tr("Notes"), notes),
+    el("div", { class: "field", id: "t-checklist" }, el("span", { class: "lbl", text: tr("Checklist") }), stepList(p), stepAdd(p, say)),
+    clientField(p, touch),
+    field("t-piece", tr("Piece"), piece, pieceLink),
+    sensitive,
+    el("p", { class: "form-err", role: "alert", id: "panel-err", hidden: p.err ? null : true, text: said(p.err) }),
+    el("div", { class: "form-foot" },
+      el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: p.busy || (!isNew && !formDirty(p)) ? true : null, text: p.busy ? tr("Saving…") : tr(isNew ? "Add the task" : "Save changes") }),
+      el("button", { type: "button", class: "btn", id: "panel-cancel", disabled: p.busy ? true : null, onclick: cancelEdit, text: tr("Cancel") })),
+    // Save stayed open because the form changed while it ran: that typing is not saved yet
+    p.told.form && formDirty(p) && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", text: tr("Changes made while saving are not saved yet") }) : null);
+  for (const n of [title, due]) if (p.wrong[n.id]) fieldSay(n, p.wrong[n.id]);
+  return form;
+}
+// The clients in the form: names and the search only with CRM access.
+function clientField(p, touch) {
+  const f = p.form;
+  if (!me().crm) {
+    const n = f.clients.length;
+    return n ? el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
+      el("p", { class: "small" }, el("span", { class: "tag info client-tag", text: n === 1 ? tr("Client attached") : tr("{n} clients attached", { n }) }), " ", tr("Client names are shown to people with CRM access."))) : null;
   }
-  return parts;
+  const res = el("ul", { class: "found", id: "t-found" });
+  const drawFound = () => {
+    res.innerHTML = "";
+    if (!p.found) return;
+    if (!p.found.length) { res.append(el("li", { class: "small", text: tr("No client found.") })); return; }
+    for (const c of p.found.filter((x) => !f.clients.some((y) => y.client_id === x.client_id))) {
+      res.append(el("li", {}, el("button", { type: "button", class: "btn found-pick", onclick: () => { f.clients.push({ client_id: c.client_id, name: c.name }); p.found = null; touch(); renderPanel(); } },
+        el("span", { text: c.name || c.client_id }), el("span", { class: "small", text: c.client_id }))));
+    }
+  };
+  let seq = 0;
+  const find = el("input", { type: "search", id: "t-client-q", placeholder: tr("Find a client by name or reference"), "aria-label": tr("Find a client by name or reference"), autocomplete: "off",
+    oninput: (e) => {
+      const q = e.target.value.trim(), mine = ++seq;
+      if (q.length < 2) { p.found = null; drawFound(); return; }
+      setTimeout(async () => {
+        if (mine !== seq || S.panel !== p) return;
+        try { const r = await api("client_search", { q }); if (mine === seq && S.panel === p) { p.found = r.clients || []; drawFound(); } }
+        catch (err) { if (mine === seq && S.panel === p) { res.innerHTML = ""; res.append(el("li", { class: "form-err", role: "alert", text: err.say() })); } }
+      }, 250);
+    } });
+  drawFound();
+  return el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
+    f.clients.length ? el("ul", { class: "chips" }, f.clients.map((c, i) => el("li", { class: "chip" },
+      xtLink(el("a", { href: clientHref(c.client_id), title: tr("Open the client's card"), text: c.name || c.client_id })),
+      el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { f.clients.splice(i, 1); touch(); renderPanel(); }, text: "×" })))) : null,
+    find, res);
+}
+
+/* ------------------------------------------ comments, history, the archive */
+function drawComments(p, say) {
+  const t = p.task, ro = !!t.archived, list = t.comment_list || [];
+  // While a comment is on its way, each edit moves its place in the box (p.sentAt) or, when it falls inside it, drops it.
+  let pre = null;
+  const cIn = el("textarea", { id: "t-comment", rows: "2", maxlength: "4000", placeholder: tr("Write a comment…"), "aria-label": tr("Add a comment"),
+    oninput: (e) => {
+      const was = p.comment, now = e.target.value;
+      if (p.sentAt) p.sentAt = shiftSpan(p.sentAt, editSpan(was, now, pre, e.inputType), now.length - was.length);
+      pre = null;
+      p.comment = now; if (!pendingComment(p)) { p.told.comment = false; const n = $("#t-comment-pending"); if (n) n.remove(); } } });
+  cIn.value = p.comment;
+  cIn.addEventListener("beforeinput", (e) => { pre = { v: e.target.value, a: e.target.selectionStart, b: e.target.selectionEnd }; });
+  const send = el("button", { type: "button", class: "btn primary", id: "t-comment-send", disabled: p.sending !== null ? true : null, text: tr("Send"), onclick: () => sendComment(p) });
+  return frame(el("h3", { class: "h2", text: tr("Comments") }), list.length ? String(list.length) : null, [
+    list.length ? el("ul", { class: "comment-list" }, list.map((c) => el("li", { class: "comment" },
+      el("div", { class: "small" }, el("b", { text: c.author }), el("span", { text: fmtDate(c.at) + ", " + fmtTime(c.at) })), el("p", { text: c.body })))) : el("p", { class: "small", text: tr("No comments yet.") }),
+    ro ? null : el("div", { class: "add-row top" }, cIn, send),
+    !ro && p.cerr ? el("p", { class: "form-err", role: "alert", id: "t-comment-err", text: said(p.cerr) }) : null,
+    // the text on its way is not "not sent": it is being sent
+    !ro && p.told.comment ? el("p", { class: "small", role: say, id: "t-comment-pending", text: tr(p.sending !== null && p.comment === p.sending ? "Sending…" : "Comment not sent yet") }) : null,
+    el("details", { class: "history", id: "t-history", open: p.hist ? true : null, ontoggle: (e) => { if (e.target.open !== p.hist) histOpen(p, e.target.open); } }, el("summary", { text: tr("History") }),
+      p.histErr ? el("p", { class: "small", role: "status", text: said(p.histErr) }) : null,
+      el("ul", {}, (t.history || []).map((h) => el("li", { class: "small", text: fmtDate(h.at) + ", " + fmtTime(h.at) + " · " + h.actor + " · " + histWords(h) })))),
+    el("p", { class: "small added-by" }, tr("Added by {who}, {when}", { who: t.created_by, when: fmtDate(t.created_at) }), t.from_board ? [". ", el("span", { class: "from-board", text: tr("From the Weekly Board.") })] : null),
+    !ro && me().manage ? el("button", { type: "button", class: "btn quiet", id: "panel-archive", onclick: archiveTask, text: tr("Archive") }) : null], { id: "t-comments" });
+}
+// Unfolded, the history is asked for again: an answer to a save does not bring its newest line.
+async function histOpen(p, open) {
+  p.hist = open; p.histErr = null;
+  if (open && !(await panelAgain(p)) && S.panel === p) { p.histErr = () => tr("The newest changes could not be read."); renderPanel(); }
+}
+// A line of the history in words. The service writes what was changed as short names, a status with its value ("status:in_progress").
+// A name this page does not know is left out rather than printed as a code.
+const HIST_DID = { created: "created", changed: "changed", archived: "archived", restored: "restored", carried_over: "brought over from the Weekly Board", suggestion_accepted: "added from a suggestion" };
+const HIST_WHAT = { title: "title", scope: "scope", owner: "owner", helper: "who helps", due: "due date", priority: "priority", status: "status", notes: "notes", piece: "piece", sensitive: "sensitive mark", clients: "clients", checklist: "checklist" };
+const own = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);
+function histWords(h) {
+  const list = (h.what && Array.isArray(h.what.changed) ? h.what.changed : []).map((x) => String(x).split(":")).filter(([k]) => own(HIST_WHAT, k))
+    .map(([k, v]) => tr(HIST_WHAT[k]) + (k === "status" && STATUSES.some((s) => s[0] === v) ? " (" + statusName(v) + ")" : ""));
+  return tr(own(HIST_DID, h.action) || "changed") + (list.length ? ": " + list.join(", ") : "");
 }
 // Where an edit fell in the comment box: [x, y) of the text before it, replaced by what is there now. Taken from the
 // selection before the edit when that fits (a letter typed, a delete, a paste over a selection), else from the longest
@@ -390,22 +582,34 @@ function tickStep(p, id, done) {
     } });
 }
 /* Save saves the task, never a comment. A new task goes whole. For one that is on file it is read again first, and only what
-   this person changed is sent (saving.js: meet); a field somebody else has changed too is asked about. With a comment or a step
-   still pending, or the form changed while Save ran, the task stays open as saved (a new one takes its id and its steps' ids, so
-   a second Save changes it and makes no other): what was typed meanwhile stays, and the lines say what is pending. */
+   this person changed is sent (saving.js: meet); a field somebody else has changed too is asked about. Afterwards the task is there
+   to be read, with its new values (a new one takes its id and its steps' ids). With a comment or a step still pending the lines say
+   so. When the form was changed while Save ran it stays open: what was typed meanwhile stays, not saved yet, and a second Save
+   changes that task and makes no other. In reading the same Save sends the steps that were added there, quietly; one added while it
+   runs goes next. */
 function saveTask() {
   const p = S.panel;
-  if (!p || p.busy) return;
-  if (!p.form.title.trim()) { p.err = () => tr("Give the task a title."); renderPanel(); const n = $("#t-title"); if (n) { markInvalid(n, true); n.focus(); } return; }
+  if (!p || p.busy || !p.form) return;
+  const quiet = !p.edit;
+  if (!quiet) {
+    p.wrong = formWrong(p);
+    for (const id of ["t-title", "t-due"]) { const n = $("#" + id); if (n) fieldSay(n, p.wrong[id]); }
+    const first = $("#" + Object.keys(p.wrong)[0]);
+    if (first) { first.focus(); return; }
+    kitUndoClear();                                // another action: the one before stands
+  }
   const sent = copyForm(p.form), isNew = !p.task;
   p.busy = true; p.err = null; p.sentKey = formKey(sent);
   renderPanel();
   saveRun({ panel: p, send: () => (p.task ? sendChange(p, sent) : sendNew(p, sent)), look: () => p.unsure && p.unsure.look(),
-    took: (r) => { p.unsure = null; saveTook(p, sent, r, isNew); },
+    took: (r) => { p.unsure = null; saveTook(p, sent, r, isNew, quiet); },
     failed: (e) => {
       p.busy = false;
       if (!mayBeSaved(e) && !e.unsent) p.unsure = null;                  // refused: nothing was stored
-      if (S.panel !== p) { toastStay(sent.title.trim() + ": " + said(whyNot(e))); return; }
+      const gone = () => toastStay(sent.title.trim() + ": " + said(whyNot(e)));
+      if (S.panel !== p) { gone(); return; }
+      // a question may be open over the task by now: the window waits for its answer
+      if (e.message === REFUSED_SENSITIVE) { renderPanel(); kitDlgAfter(() => { if (S.panel === p) refusedPerson(p, sent); else if (!S.locked) gone(); }); return; }
       p.err = whyNot(e);
       renderPanel();
     } });
@@ -450,25 +654,32 @@ async function sendChange(p, sent) {
   p.unsure = { form: sent, look: async () => { const t = await api("task", { task_id: id }); return stands(t, out) ? t : null; } };
   return Object.assign({}, now, await api("save", { task: out }));
 }
-function saveTook(p, sent, r, isNew) {
+function saveTook(p, sent, r, isNew, quiet) {
   const nothing = r.nothing, here = S.panel === p, more = here && formKey(p.form) !== p.sentKey;
   delete r.nothing;
   if (here) {
     // what the service now holds is what the form is compared with; what was typed while Save ran stays
     const now = formOf(r), form = rebase(sent, p.form, now, sent, p.ticks).form;
     p.task = Object.assign({}, p.task || {}, r); p.id = r.task_id; p.base = now;
-    if (isNew && route().id === "new") addrPut(taskAddr(p), under); p.orig = formKey(now); p.form = form;
-    p.busy = false; p.told = { comment: pendingComment(p), step: pendingStep(p), form: more }; p.said = false;
+    p.orig = formKey(now); p.form = form;
+    p.busy = false;
+    if (isNew) addrNamed(p);
+    if (!quiet) { p.told = { comment: pendingComment(p), step: pendingStep(p), form: more }; p.said = false; }
   }
   putRow(r);
-  toast(tr(isNew ? "Task added." : nothing ? "Nothing to save. The task stays as it is." : "Saved."));
-  if (!here) { renderAll(); return; }
-  // Typing in the form while Save ran keeps the task open too: that typing is not saved yet.
-  if (!pendingComment(p) && !pendingStep(p) && !formDirty(p)) { dropPanel(); return; }
+  if (!quiet || !here) toast(tr(isNew ? "Task added." : nothing ? "Nothing to save. The task stays as it is." : "Saved."));
   renderAll();
-  renderPanel();
-  const n = $(pendingStep(p) ? "#t-step" : "#t-comment"), act = document.activeElement;
-  if (n && !(act && act.closest && act.closest("#task-panel input, #task-panel textarea, #task-panel select"))) n.focus({ preventScroll: true });
+  if (!here) return;
+  if (p.hist) panelAgain(p);
+  // Typing in the form while Save ran keeps the form open: that typing is not saved yet.
+  if (quiet || more) { renderPanel(); if (quiet && !p.edit && formDirty(p)) saveTask(); return; }
+  const at = document.activeElement, typing = !!at && at.id === "t-comment";      // a comment begun meanwhile: the caret stays in it
+  if (typing) { p.edit = false; renderPanel(); return; }
+  panelMode(p, false);
+  // what is not sent or added yet: the keyboard is in it, and the line that says so is in sight
+  const left = pendingStep(p) ? "#t-step" : pendingComment(p) ? "#t-comment" : null, line = left && $(left + "-pending");
+  if (left) $(left).focus();
+  if (line) line.scrollIntoView({ block: "nearest" });
 }
 async function archiveTask() {
   const p = S.panel;

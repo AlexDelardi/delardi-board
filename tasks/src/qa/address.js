@@ -1,5 +1,5 @@
 // The Task tracker's checks: a task has an address, Back closes it, a reload brings it back; the filters stay. (node qa/test.js address)
-const { mock, yes, no, cfInfo, check, setup, login, loaded, handedOver, go, taskOf, callsOf, toastText } = require("./lib");
+const { mock, yes, no, cfInfo, check, setup, login, loaded, handedOver, go, taskOf, callsOf, toastText, reading, edit } = require("./lib");
 
 const wide = { width: 1280, height: 800 };
 const RING = "Call back about the ring size", STOCK = "Count the showcase stock";
@@ -7,7 +7,7 @@ const quiet = (page, ms = 150) => page.waitForTimeout(ms);
 const hash = (page) => page.evaluate(() => location.hash);
 const hashIs = (page, h) => page.waitForFunction((x) => location.hash === x, h);
 const closed = (page) => page.waitForSelector("#task-panel", { state: "detached" });
-const opened = async (page, title) => { await page.waitForFunction((t) => S.panel && S.panel.task && S.panel.task.title === t && document.querySelector("#task-form"), title); };
+const opened = async (page, title) => { await page.waitForFunction((t) => S.panel && S.panel.task && S.panel.task.title === t && document.querySelector("#task-read"), title); };
 const clickRow = async (page, title) => { await page.click(`main .task:has-text('${title}') .task-open`); await opened(page, title); };
 const back = async (page) => { await page.evaluate(() => history.back()); await quiet(page); };
 const isOpen = (page) => page.evaluate(() => !!document.querySelector("#task-panel"));
@@ -40,13 +40,15 @@ module.exports = async (run, browser) => {
     await page.evaluate(() => history.forward()); await quiet(page);
     // a save with typing (the kit keeps a step of its own in the history while something is typed)
     await go(page, "#/team"); await clickRow(page, STOCK);
-    await page.fill("#t-notes", "Zz address"); await page.waitForFunction(() => history.state && history.state.kitUnsavedGuard);
-    await page.click("#panel-save"); await closed(page); await hashIs(page, "#/team"); await quiet(page);
+    await edit(page); await page.fill("#t-notes", "Zz address"); await page.waitForFunction(() => history.state && history.state.kitUnsavedGuard);
+    await page.click("#panel-save"); await reading(page, STOCK); await quiet(page);
+    check("address: saved: the task stays open, under its address", (await hash(page)) === "#/team/" + stock && await isOpen(page), await hash(page));
+    await page.click("#panel-close"); await closed(page); await hashIs(page, "#/team"); await quiet(page);
     await back(page);
-    check("address: after a save too", (await hash(page)) !== "#/team/" + stock && !(await isOpen(page)), await hash(page));
+    check("address: after a save and × too", (await hash(page)) !== "#/team/" + stock && !(await isOpen(page)), await hash(page));
     // typed, Leave for another task, Back: closed
     await go(page, "#/team"); await quiet(page); await clickRow(page, STOCK);
-    await page.fill("#t-notes", "Zz dropped"); await page.waitForFunction(() => history.state && history.state.kitUnsavedGuard);
+    await edit(page); await page.fill("#t-notes", "Zz dropped"); await page.waitForFunction(() => history.state && history.state.kitUnsavedGuard);
     await press(page, RING); await cfInfo(page); await yes(page); await opened(page, RING);
     check("address: typed, Leave for another task: its address", (await hash(page)) === "#/team/" + ring);
     await back(page);
@@ -58,7 +60,7 @@ module.exports = async (run, browser) => {
     await back(page); await opened(page, RING);
     check("address: Back from there comes back to the open task", (await hash(page)) === "#/team/" + ring && !!(await page.$("#screen-team")));
     // Back while it saves: waits, and stays when the save fails
-    await page.fill("#t-title", "Zz while it saves"); net.save = [{ ms: 350, then: "refused" }];
+    await edit(page); await page.fill("#t-title", "Zz while it saves"); net.save = [{ ms: 350, then: "refused" }];
     await page.click("#panel-save"); await quiet(page, 60);
     await page.evaluate(() => history.back()); await quiet(page, 120);
     check("address: Back while it saves waits", (await isOpen(page)) && (await toastText(page)) === "Still saving…" && (await hash(page)) === "#/team/" + ring, await hash(page));
@@ -87,8 +89,8 @@ module.exports = async (run, browser) => {
     // straight from outside: × stays in the tool
     const d = await setup(browser, wide, { pass: "demo", keep: true, hash: "#/my/" + pay }); await opened(d.page, "Owner salary review");
     check("by address: a link straight to a task opens it, and the list shows its ribbon", (await d.page.getAttribute("[data-ribbon=backoffice]", "aria-pressed")) === "true" && !!(await d.page.$(`main .task[data-id="${pay}"]`)));
-    await d.page.fill("#t-notes", "Zz typed on a link"); await d.page.waitForFunction(() => history.state && history.state.kitUnsavedGuard);
-    await d.page.click("#panel-save"); await closed(d.page); await hashIs(d.page, "#/my"); await quiet(d.page);
+    await edit(d.page); await d.page.fill("#t-notes", "Zz typed on a link"); await d.page.waitForFunction(() => history.state && history.state.kitUnsavedGuard);
+    await d.page.click("#panel-save"); await reading(d.page); await d.page.click("#panel-close"); await closed(d.page); await hashIs(d.page, "#/my"); await quiet(d.page);
     check("by address: closing such a task stays in the tool, on its list", (await here(d.page)).endsWith("/tasks/") && !!(await d.page.$("#screen-my")) && (await hash(d.page)) === "#/my");
     check("by address: (2) no script errors", d.errors.length === 0, d.errors);
     await d.ctx.close();
@@ -123,8 +125,10 @@ module.exports = async (run, browser) => {
     await page.click("#new-task"); await page.waitForSelector("#task-form"); await page.fill("#t-title", "Zz second one"); await page.waitForFunction(() => history.state && history.state.kitUnsavedGuard);
     // the typing, Back, Stay, then Save: one task, and the list
     await page.evaluate(() => history.back()); await cfInfo(page); await no(page);
-    await page.click("#panel-save"); await closed(page); await hashIs(page, "#/my"); await quiet(page);
-    check("new address: Back, Stay, Save: one task, and the list's address", mock.tasks.filter((t) => t.title === "Zz second one").length === 1 && !(await isOpen(page)));
+    await page.click("#panel-save"); await reading(page, "Zz second one"); await quiet(page);
+    check("new address: Back, Stay, Save: one task, open under its own address", mock.tasks.filter((t) => t.title === "Zz second one").length === 1 && (await hash(page)) === "#/my/" + taskOf("Zz second one").task_id, await hash(page));
+    await back(page); await closed(page);
+    check("new address: and Back leads to the list, not to an empty form", (await hash(page)) === "#/my" && !(await isOpen(page)), await hash(page));
     // pressed twice: the form that is open stays
     await page.click("#new-task"); await page.waitForSelector("#task-form"); await page.fill("#t-title", "Zz half");
     await page.evaluate(() => document.querySelector("#new-task").click()); await quiet(page);

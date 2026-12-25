@@ -1,5 +1,5 @@
 // The Task tracker's checks: the lists are asked for again, and a redraw takes nothing from the person. (node qa/test.js fresh)
-const { mock, check, setup, callsOf, go, other, taskOf, focusIs, stayed } = require("./lib");
+const { mock, check, setup, callsOf, go, other, taskOf, focusIs, stayed, reading, edit } = require("./lib");
 
 const wide = { width: 1280, height: 800 };
 const quiet = (page, ms = 200) => page.waitForTimeout(ms);
@@ -130,7 +130,7 @@ module.exports = async (run, browser) => {
   await run("the open task and the news", async () => {
     const { ctx, page, errors, net } = await setup(browser, wide, { pass: "rep" });
     const t = taskOf("Call back about the ring size"), id = t.task_id;
-    await page.evaluate((i) => openTask(i), id); await page.waitForSelector("#task-form");
+    await page.evaluate((i) => openTask(i), id); await reading(page); await edit(page);
     await page.fill("#t-title", "Zz being typed"); await page.fill("#t-step", "Zz half a step"); await page.fill("#t-comment", "Zz half a comment");
     await page.evaluate(() => { const n = document.querySelector("#t-comment"); n.focus(); n.setSelectionRange(2, 4); document.querySelector("#task-panel").scrollTop = 120; });
     const top = await page.evaluate(() => document.querySelector("#task-panel").scrollTop);

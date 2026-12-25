@@ -160,6 +160,9 @@ async function doubleTap(page, sel, gap) {
   const b = await page.locator(sel).first().boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
   await page.mouse.click(x, y); await page.waitForTimeout(gap); await page.mouse.click(x, y);
 }
+// An open task is there to be read (title: which one); Edit, in its head, brings the form.
+const reading = (page, title) => page.waitForFunction((t) => S.panel && S.panel.task && !S.panel.busy && (!t || S.panel.task.title === t) && document.querySelector("#task-read"), title || null);
+const edit = async (page) => { await page.click("#panel-edit"); await page.waitForSelector("#task-form"); };
 // The archive: its rows, once it is there; and whether the focus is on this one.
 const archRows = (page) => page.$$eval("#archive-list .task", (ns) => ns.map((n) => n.querySelector(".task-title").textContent));
 const archList = (page) => page.waitForFunction(() => document.querySelector("#archive-list, #archive-empty, #archive-err"));
@@ -170,5 +173,5 @@ module.exports = {
   fs, path, mock, HTML_FILE, PAGE_URL, API, SHOTS, BUILT, CF, yes, no, cfInfo, rowsAre, results, check, recordGates,
   setup, SESSION_KEY, sessionFor, login, gates, handedOver, loaded, noHScroll, titles, callsOf, toastText, go,
   barParts, barTitle, openMenu, closeMenu, chooseLang, shot, archRows, archList, focusIs, counts,
-  other, taskOf, stayed, toastOn, undoText, doubleTap,
+  other, taskOf, stayed, toastOn, undoText, doubleTap, reading, edit,
 };

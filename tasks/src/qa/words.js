@@ -1,5 +1,5 @@
 // The Task tracker's checks: every refusal has its Russian words; a refusal stays until it is closed; a lock says what was lost. (node qa/test.js words)
-const { fs, path, mock, check, setup, login, loaded, handedOver, openMenu, closeMenu, other, taskOf, stayed, toastOn, undoText } = require("./lib");
+const { fs, path, mock, check, setup, login, loaded, handedOver, openMenu, closeMenu, other, taskOf, stayed, toastOn, undoText, reading, edit } = require("./lib");
 
 const ROOT = path.join(__dirname, "..", "..", "..");
 const wide = { width: 1280, height: 800 };
@@ -77,8 +77,8 @@ module.exports = async (run, browser) => {
     // the session ends while somebody saves
     const { ctx, page, errors, net } = await setup(browser, wide, { pass: "rep" });
     const id = taskOf("Call back about the ring size").task_id;
-    const open = async () => { await page.evaluate((i) => openTask(i), id); await page.waitForSelector("#task-form"); };
-    await open(); await page.fill("#t-notes", "Zz typed for nothing");
+    const open = async () => { await page.evaluate((i) => openTask(i), id); await reading(page); };
+    await open(); await edit(page); await page.fill("#t-notes", "Zz typed for nothing");
     net.task = ["401"]; await page.click("#panel-save"); await handedOver(page);
     check("lost: nothing typed is kept anywhere", await page.evaluate(() => { const all = [document.body.textContent]; for (const s of [localStorage, sessionStorage]) for (let i = 0; i < s.length; i++) all.push(s.getItem(s.key(i))); return !all.some((v) => /typed for nothing/.test(v || "")); }));
     await login(page, "rep"); await loaded(page); await page.waitForSelector("#toast-stay p");
@@ -86,7 +86,7 @@ module.exports = async (run, browser) => {
     await page.reload(); await loaded(page); await page.waitForTimeout(100);
     check("lost: said once", (await stayed(page)).length === 0);
     // the idle lock with only a comment typed; Russian
-    await page.waitForSelector("#task-form"); await page.fill("#t-comment", "Zz never sent");
+    await reading(page); await page.fill("#t-comment", "Zz never sent");
     await page.evaluate(() => { localStorage.setItem("delardi_lang", "ru"); lockDown(); }); await handedOver(page);
     await login(page, "rep"); await loaded(page); await page.waitForSelector("#toast-stay p");
     check("lost: a comment too, in Russian", (await stayed(page)).join() === lostRu, await stayed(page));
@@ -95,7 +95,7 @@ module.exports = async (run, browser) => {
     await page.evaluate(() => lockDown()); await handedOver(page); await login(page, "rep"); await loaded(page); await page.waitForTimeout(100);
     check("lost: nothing typed, nothing said", (await stayed(page)).length === 0);
     // another person on the same iPad hears nothing of it
-    await page.waitForSelector("#task-form"); await page.fill("#t-comment", "Zz never sent either");
+    await reading(page); await page.fill("#t-comment", "Zz never sent either");
     await page.evaluate(() => lockDown()); await handedOver(page); await login(page, "lead"); await loaded(page); await page.waitForTimeout(100);
     check("lost: another person is not told", (await stayed(page)).length === 0);
     await login(page, "rep"); await loaded(page); await page.waitForTimeout(100);

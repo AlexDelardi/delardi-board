@@ -64,11 +64,11 @@ module.exports = async (run, browser) => {
     check("archive: no cap line when everything is shown", !(await page.$("#archive-cap")));
     // opening one: the existing panel, read-only
     await page.click(row(0) + " >> .task-open"); await page.waitForSelector("#panel-archived");
-    check("archive: a row opens the task in the panel, through the task action", callsOf("task").length === 1 && (await page.inputValue("#t-title")) === "Check the strap order");
+    check("archive: a row opens the task in the panel, through the task action", callsOf("task").length === 1 && (await page.textContent("#task-name")) === "Check the strap order");
     check("archive: the panel says the task is archived, with Restore", (await page.textContent("#panel-archived span")) === "This task is archived. Restore it to change it." && (await page.textContent("#panel-restore")) === "Restore"
       && await page.$eval("#panel-restore", (b) => b.getBoundingClientRect().height >= 44));
-    check("archive: the panel is read-only: every field disabled, nothing to save, archive, add or comment", await page.evaluate(() => [...document.querySelectorAll("#task-form input, #task-form select, #task-form textarea, #task-form button")].every((n) => n.matches(":disabled"))
-      && !document.querySelector("#panel-save, #panel-archive, #t-comment, #t-comment-send, #t-step, #t-step-add, #t-client-q, .step-x, .chip-x") && !!document.querySelector("#t-comments") && !!document.querySelector("#t-history")));
+    check("archive: the panel is read-only: no form, no field that is not disabled, nothing to edit, save, archive, add or comment", await page.evaluate(() => !document.querySelector("#task-form") && [...document.querySelectorAll("#task-panel :is(input, select, textarea)")].every((n) => n.matches(":disabled"))
+      && !document.querySelector("#panel-edit, #t-status, #panel-save, #panel-archive, #t-comment, #t-comment-send, #t-step, #t-step-add, #t-client-q, .step-x, .chip-x") && !!document.querySelector("#t-comments") && !!document.querySelector("#t-history")));
     check("archive: the history names the archiving", /archived/.test(await page.textContent("#t-history")));
     await page.keyboard.press("Escape"); await page.waitForSelector("#task-panel", { state: "detached" });
     check("archive: the read-only panel closes without a question", !(await page.$(CF)) && callsOf("save").length === 0);
@@ -111,7 +111,7 @@ module.exports = async (run, browser) => {
     check("archive: a task restored with no owner is on the board as nobody's", /Nobody/.test(await page.textContent(".task:has-text('Count the showcase stock') .who")));
     // archive from a live task's panel, then find it in the archive with today's date and my name
     await page.click(".task:has-text('Polish the window display') .task-open"); await page.waitForSelector("#panel-archive");
-    check("archive: a live task's panel is as before: Save, Archive, no archived line", !!(await page.$("#panel-save")) && !(await page.$("#panel-archived")) && !(await page.$("#task-form fieldset")));
+    check("archive: a live task's panel is as before: Edit, Archive, no archived line", !!(await page.$("#panel-edit")) && !(await page.$("#panel-archived")));
     await page.click("#panel-archive"); await yes(page);
     await page.waitForSelector("#task-panel", { state: "detached" });
     await page.click("#tab-archive"); await archList(page);
@@ -190,7 +190,7 @@ module.exports = async (run, browser) => {
     mock.archive("Check the strap order", "Zz Lena Lead", "2026-12-09T05:00:00.000Z");
     await r.page.click(".task:has-text('Check the strap order') .task-open"); await r.page.waitForSelector("#panel-archived");
     check("stale row: a non-manager reads only This task is archived., with no Restore", (await r.page.textContent("#panel-archived")) === "This task is archived." && !(await r.page.$("#panel-restore")) && !(await r.page.$("#panel-archived button")));
-    check("stale row: and the panel is read-only for them too", await r.page.evaluate(() => [...document.querySelectorAll("#task-form input, #task-form select, #task-form textarea, #task-form button")].every((n) => n.matches(":disabled")) && !document.querySelector("#panel-save, #panel-archive, #t-comment")));
+    check("stale row: and the panel is read-only for them too", await r.page.evaluate(() => !document.querySelector("#task-form") && [...document.querySelectorAll("#task-panel :is(input, select, textarea)")].every((n) => n.matches(":disabled")) && !document.querySelector("#panel-edit, #t-status, #panel-save, #panel-archive, #t-comment")));
     await r.page.click("#panel-close");
     await chooseLang(r.page, "ru");
     await r.page.click(".task:has-text('Check the strap order') .task-open"); await r.page.waitForSelector("#panel-archived");

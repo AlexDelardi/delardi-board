@@ -47,6 +47,15 @@ function addrClose() {
   unsavedBack.off();
   stepBack(() => !onGuard()).then(() => { if (!S.panel) addrPut(list, 0); unsavedStart(); });
 }
+// A new task is on file and stays open: its address gets the task's name. A guard that is left over from the typing goes first, or the
+// step under it would open an empty form when Back passes it.
+function addrNamed(p) {
+  const put = () => { if (S.panel === p && route().id === "new") addrPut(taskAddr(p), under); };
+  if (route().id !== "new") return;
+  if (!onGuard()) { put(); return; }
+  unsavedBack.off();
+  stepBack(() => !onGuard()).then(() => { put(); unsavedStart(); });
+}
 let unsavedBack = null;
 function unsavedStart() { unsavedBack = kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping }); }
 

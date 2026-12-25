@@ -1,10 +1,10 @@
 // The Task tracker's checks: the list and the open task beside it or over it, turning the device, the keyboard, paper. (node qa/test.js layout)
-const { mock, yes, cfInfo, check, setup, other, taskOf, toastOn, focusIs, go, noHScroll, openMenu, shot } = require("./lib");
+const { mock, yes, cfInfo, check, setup, other, taskOf, toastOn, focusIs, go, noHScroll, openMenu, shot, reading, edit } = require("./lib");
 const { rich } = require("./states");
 
 const FIRST = "Call back about the ring size", STOCK = "Count the showcase stock", ROW = (title) => `#list .task:has-text("${title}") .task-open`;
 const open = async (page, title) => { await page.click(ROW(title)); await opened(page, title); };
-const opened = (page, title) => page.waitForFunction((t) => S.panel && S.panel.task && S.panel.task.title === t && document.querySelector("#task-form"), title);
+const opened = (page, title) => page.waitForFunction((t) => S.panel && S.panel.task && S.panel.task.title === t && document.querySelector("#task-read"), title);
 const closed = (page) => page.waitForSelector("#task-panel", { state: "detached" });
 const quiet = (page, ms) => page.waitForTimeout(ms || 80);
 // where the area of the open task stands, and what is shut
@@ -16,7 +16,9 @@ const area = (page) => page.evaluate(() => {
 module.exports = async (run, browser) => {
   for (const [w, h, kind, width] of [[1280, 800, "beside", 560], [1101, 800, "beside", 560], [1100, 800, "beside", 480], [901, 700, "beside", 480], [900, 1100, "full"], [768, 1024, "full"], [360, 740, "full"]]) {
     await run("area " + w, async () => {
-      const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { pass: "lead", hash: "#/team" });
+      // notes long enough that the open task scrolls at every one of these sizes
+      mock.reset(); taskOf(FIRST).notes = Array.from({ length: 30 }, (_, i) => "Zz line " + (i + 1)).join("\n");
+      const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { pass: "lead", hash: "#/team", keep: true });
       await page.focus(ROW(FIRST)); await page.keyboard.press("Enter"); await opened(page, FIRST);
       await page.evaluate(() => scrollTo(0, 0)); await quiet(page);                   // the row may have been further down
       const a = await area(page);
@@ -43,8 +45,11 @@ module.exports = async (run, browser) => {
         && await page.evaluate(() => !document.querySelector("[inert]") && !document.querySelector("#list [aria-current]") && !document.querySelector(".with-task")));
       await open(page, FIRST); await page.click("#panel-close"); await closed(page); await quiet(page);
       check("area " + w + ": × does the same", await focusIs(page, `#list .task[data-id="${taskOf(FIRST).task_id}"] .task-open`));
-      await open(page, FIRST); await page.fill("#t-notes", "Zz note"); await page.click("#panel-save"); await closed(page); await quiet(page);
-      check("area " + w + ": and Save", await focusIs(page, `#list .task[data-id="${taskOf(FIRST).task_id}"] .task-open`));
+      // Save leads back to reading, the keyboard is on Edit; from there the way out is the same
+      await open(page, FIRST); await edit(page); await page.fill("#t-notes", "Zz note"); await page.click("#panel-save"); await reading(page, FIRST); await quiet(page);
+      check("area " + w + ": Save leads back to reading, the keyboard is on Edit", !(await page.$("#task-form")) && await focusIs(page, "#panel-edit"));
+      await page.keyboard.press("Escape"); await closed(page); await quiet(page);
+      check("area " + w + ": and after a Save the keyboard is on the row again", await focusIs(page, `#list .task[data-id="${taskOf(FIRST).task_id}"] .task-open`));
       await page.click("#new-task"); await page.waitForSelector("#t-title"); await page.waitForFunction(() => document.activeElement && document.activeElement.id === "t-title");
       await page.keyboard.press("Escape"); await closed(page); await quiet(page);
       check("area " + w + ": a new task starts in its title; closed, the keyboard is on New task", await focusIs(page, "#new-task"));
@@ -58,6 +63,7 @@ module.exports = async (run, browser) => {
     await open(page, FIRST);
     await page.click(ROW(STOCK)); await opened(page, STOCK);
     check("beside: another row opens in its place", (await page.$$("#task-panel")).length === 1 && (await page.getAttribute(ROW(STOCK), "aria-current")) === "true" && (await page.$$("#list .is-open")).length === 1);
+    await edit(page);
     // the list drawn again leaves the open task alone: the same box, its caret, its place
     await page.fill("#t-notes", "Zz typing"); await page.evaluate(() => { const n = document.querySelector("#t-notes"); n.zz = true; n.setSelectionRange(2, 4); document.querySelector("#task-panel").scrollTop = 60; });
     other("rep", "save", { task: { title: "Zz from somebody else", scope_id: 1, owner: "Zz Rita Rep" } });
@@ -85,8 +91,13 @@ module.exports = async (run, browser) => {
     const ids = await page.$$eval(".col[data-scope=sales] .task", (n) => n.map((x) => x.getAttribute("data-id"))), sel = `.task[data-id="${ids[2]}"] .task-open`;
     check("row: columns side by side while no task is open", (await cols()) === 5, await cols());
     await page.$eval(sel, (n) => n.scrollIntoView({ block: "center", behavior: "instant" })); await quiet(page);
-    await page.click(sel); await page.waitForSelector("#task-form"); await quiet(page);
+    await page.click(sel); await page.waitForSelector("#task-read"); await quiet(page);
     check("row: with a task open they are one list, and the pressed row is in sight", (await cols()) === 1 && await seen(sel), await page.$eval(sel, (n) => n.getBoundingClientRect().top));
+    // the list scrolled to its end: the task does not slide under the bar
+    const y = await page.evaluate(() => scrollY); await page.evaluate(() => scrollTo({ top: 1e6, behavior: "instant" })); await quiet(page);
+    check("row: at the end of a long list Edit and × are still in sight", await page.evaluate(() => scrollY > 0 && ["#panel-edit", "#panel-close"].every((s) => { const r = document.querySelector(s).getBoundingClientRect(), on = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!on && !!on.closest(s); }) && document.querySelector("#task-panel").getBoundingClientRect().bottom <= innerHeight),
+      await page.evaluate(() => [scrollY, document.querySelector("#panel-close").getBoundingClientRect().top]));
+    await page.evaluate((v) => scrollTo({ top: v, behavior: "instant" }), y); await quiet(page);
     await page.click("#panel-close"); await closed(page); await quiet(page);
     check("row: closed: the columns are back, the row is in sight", (await cols()) === 5 && await seen(sel), await page.$eval(sel, (n) => n.getBoundingClientRect().top));
     check("row: no script errors", errors.length === 0, errors);
@@ -96,7 +107,7 @@ module.exports = async (run, browser) => {
   // an iPad is turned: beside the list ⇄ a view of its own, and nothing is lost
   await run("turned", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "lead", hash: "#/team" });
-    await open(page, STOCK);
+    await open(page, STOCK); await edit(page);
     await page.fill("#t-comment", "Zz half a comment"); await page.fill("#t-notes", "Zz half a note"); await page.evaluate(() => document.querySelector("#t-notes").setSelectionRange(3, 7));
     const state = () => page.evaluate(() => { const a = document.activeElement; return [document.querySelector("#t-comment").value, document.querySelector("#t-notes").value, a.id, a.selectionStart, a.selectionEnd, location.hash.split("/")[1]]; });
     const was = JSON.stringify(await state());
@@ -123,7 +134,7 @@ module.exports = async (run, browser) => {
   // while it saves its buttons are off: the keyboard waits in the task and goes back to where it was
   await run("keyboard over a save", async () => {
     const { ctx, page, errors, net } = await setup(browser, { width: 1280, height: 800 }, { pass: "lead", hash: "#/team" });
-    await open(page, STOCK); await page.fill("#t-notes", "Zz note"); net.save = [{ ms: 200, then: "refused" }];
+    await open(page, STOCK); await edit(page); await page.fill("#t-notes", "Zz note"); net.save = [{ ms: 200, then: "refused" }];
     await page.focus("#panel-save"); await page.keyboard.press("Enter"); await quiet(page, 60);
     check("save: while it runs the keyboard is in the task", await page.evaluate(() => S.panel.busy && document.activeElement.id === "task-panel"));
     await page.waitForSelector("#panel-err:not([hidden])"); await quiet(page);
@@ -150,7 +161,7 @@ module.exports = async (run, browser) => {
       const box = await page.evaluate(() => { const n = document.querySelector("#task-panel"); return [getComputedStyle(n).position, n.scrollHeight - n.clientHeight, document.documentElement.scrollHeight - n.offsetHeight, n.scrollWidth - n.clientWidth]; });
       check("paper " + w + ": nothing scrolls or is cut", box[0] === "static" && box[1] <= 1 && box[2] >= 0 && box[3] <= 0, box);
       await screen(); await page.setViewportSize({ width: w, height: h }); await quiet(page, 150);
-      check("paper " + w + ": afterwards the page is as it was", !(await page.$(".on-paper")) && (await area(page)).at[2] === (w > 900 ? 560 : w) && (await page.inputValue("#t-title")) === t.title);
+      check("paper " + w + ": afterwards the page is as it was", !(await page.$(".on-paper")) && (await area(page)).at[2] === (w > 900 ? 560 : w) && (await page.textContent("#task-name")) === t.title);
       await page.click("#panel-close"); await closed(page);
       await page.setViewportSize({ width: 718, height: 1000 }); await paper();
       const list = await words();
