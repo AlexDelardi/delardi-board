@@ -48,7 +48,7 @@ const RU = {
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
   "Something went wrong on the server.": "Ошибка на сервере.",
-  "No connection — the catalogue will catch up when it is back.": "Нет связи — каталог обновится, когда она появится.",
+  "No connection. The catalogue will catch up when it is back.": "Нет связи. Каталог обновится, когда она появится.",
   "Request failed ({n})": "Запрос не выполнен ({n})",
   "Brands": "Бренды",
   "Category": "Категория",
@@ -238,6 +238,9 @@ function errorPanel(title, text, retry) {
   return el("div", { class: "err-panel", role: "alert" }, [el("p", { class: "err-h", text: title }), text && text !== title ? el("p", { class: "err-t", text }) : null,
     retry ? el("button", { class: "btn", type: "button", onclick: retry, text: tr("Try again") }) : null]);
 }
+// A save that failed, as { title, text } for that panel. Cut by the time limit it may have arrived all the same: nobody is
+// told that it was not saved (lost: what is said then, and what to do).
+const saveFailed = (e, title, lost) => (e.slow ? { title: tr(lost[0]), text: tr(lost[1]) } : { title: tr(title), text: e.message });
 const cap = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : s);
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "") return null;
@@ -302,7 +305,25 @@ function modelTitle(m) {
   return m.model_name || m.collection || typeName(m.retail_category) || m.article;
 }
 
+// "18 Nov 2026", «18 ноя 2026»: the kit's months, and always the boutique's day (Tashkent, five hours ahead all year),
+// whatever the device says; a plain day is that day. With its time: "18 Nov 2026, 01:30".
+const inTashkent = (at) => new Date(new Date(at).getTime() + 5 * 3600e3);          // read it with getUTC…
+const boutiqueDay = (iso) => { const s = String(iso), d = inTashkent(s); return s.length === 10 || isNaN(d) ? s : d.toISOString().slice(0, 10); };
+function fmtDate(iso) {
+  if (!iso) return "—";
+  const [y, m, d] = boutiqueDay(iso).split("-").map(Number);
+  return y && m && d ? d + " " + KIT_MONTHS[LANG][m - 1] + " " + y : String(iso);
+}
+const fmtDateTime = (iso) => (!iso || isNaN(new Date(iso)) ? fmtDate(iso) : fmtDate(iso) + ", " + inTashkent(iso).toISOString().slice(11, 16));
+
 /* --------------------------------------------------------------------- api */
+// 20 s; window.__API_TIMEOUT_MS is a test-only override that can only shorten it.
+function apiLimit() {
+  const ms = Number(window.__API_TIMEOUT_MS);
+  return ms > 0 && ms < 20000 ? ms : 20000;
+}
+// A request that hangs is cut after apiLimit: no answer (status 0, slow). That says nothing about the line, so the band stays
+// off; and a save may have arrived all the same (saveFailed).
 async function call(action, payload = {}) {
   const body = { action, ...payload };
   if (S.session) body.token = S.session.token;
@@ -313,18 +334,20 @@ async function call(action, payload = {}) {
   const byPiece = piecesOn() && (action === "model" || action === "facets" || (action === "list" && LABELS.includes((payload.filters || {}).availability)));
   if (byPiece && !S.client) body.piece_states = true;
   if (foldsOn() && (action === "model" || (action === "list" && !payload.filter_version))) body.folds = true;   // with each design its versions (the filtered list: v2Req)
-  let res;
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit());
+  let res, data = {};
   try {
-    res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal });
+    // the timer stays on while the body is read
+    try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; /* empty */ }
   } catch (e) {
-    setOffline(true);
-    const err = new Error(tr("No connection. Check the Wi-Fi and try again."));
-    err.status = 0;
+    const slow = ctl.signal.aborted;
+    if (!slow) setOffline(true);
+    const err = new Error(tr(slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
+    err.status = 0; err.slow = slow;
     throw err;
-  }
+  } finally { clearTimeout(timer); }
   setOffline(false);
-  let data = {};
-  try { data = await res.json(); } catch (e) { /* empty */ }
   if (!res.ok) {
     if (res.status === 401 || res.status === 403) lockDown();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
@@ -342,9 +365,21 @@ function setOffline(v) {
   S.offline = v;
   const host = $("#net");
   host.innerHTML = "";
-  if (v && !S.locked) host.appendChild(el("div", { class: "netbar", role: "status", text: tr("No connection — the catalogue will catch up when it is back.") }));
+  if (v && !S.locked) host.appendChild(el("div", { class: "netbar", role: "status", text: tr("No connection. The catalogue will catch up when it is back.") }));
 }
-window.addEventListener("online", () => { if (S.offline && !S.locked) route(); });
+// The browser says that the line is back: the band goes, and what this page could not read is asked for again.
+window.addEventListener("online", () => {
+  if (S.locked) return;
+  const was = S.offline;
+  setOffline(false);
+  if (dropFailed() || was) route();
+});
+// What failed is let go, so that the next opening asks for it again (route). True: there was something.
+function dropFailed() {
+  let any = false;
+  for (const k of ["list", "model", "recent", "arrivals", "reports"]) if (S[k] && ((S[k].error && !S[k].gone) || S[k].fillError)) { S[k] = null; any = true; }
+  return any;
+}
 
 /* ------------------------------------------------------------------ routes
    Everything the screen shows is in the address, so the iPad's back button
@@ -595,6 +630,9 @@ function rememberModel(id) {
   S.recent = null;
 }
 async function loadStart() {
+  // a list that failed is said on the page (renderStart) and asked for again when the page is opened again
+  const failed = (key, mine) => (e) => { if (S[key] !== mine) return; mine.error = e.message; if (parseHash().view === "start") render(); };
+  for (const key of ["recent", "arrivals"]) if (S[key] && S[key].error) S[key] = null;
   const ids = recentIds();
   if (ids.length && !S.recent) {
     S.recent = { rows: null };
@@ -602,7 +640,7 @@ async function loadStart() {
       const byId = new Map(d.rows.map((m) => [m.model_id, m]));
       S.recent = { rows: onePerDesign(ids.map((i) => byId.get(i)).filter(Boolean)) };
       if (parseHash().view === "start") render();
-    }).catch(() => { S.recent = { rows: [] }; });
+    }).catch(failed("recent", S.recent));
   }
   if (!S.arrivals && v2on()) {
     S.arrivals = { rows: null };
@@ -610,7 +648,7 @@ async function loadStart() {
     v2List({ ...emptyV2(), availability: "boutique" }, 0, 8).then((d) => {
       S.arrivals = { rows: d.rows };
       if (parseHash().view === "start") render();
-    }).catch(() => { S.arrivals = { rows: [] }; });
+    }).catch(failed("arrivals", S.arrivals));
   }
 }
 
@@ -736,11 +774,10 @@ async function loadRef() { S.ref = await call("reference"); }
    plain sentence, the address and Back as in the open page. Without a line it opens by itself when the line is back. */
 const startPage = () => S.locked && !!S.session && (!!S.startErr || !!S.startBusy);
 const START_SLOW = { status: 0, slow: true };
-// 20 s; window.__API_TIMEOUT_MS is a test-only override that can only shorten it. An answer after that is not taken.
+// The time limit of a request (apiLimit), for the start as a whole. An answer after that is not taken.
 function startInTime(asked) {
-  const ms = Number(window.__API_TIMEOUT_MS);
   let t = 0;
-  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), ms > 0 && ms < 20000 ? ms : 20000); })]).finally(() => clearTimeout(t));
+  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), apiLimit()); })]).finally(() => clearTimeout(t));
 }
 // The reason, in the language on screen: the service's own sentence (staff's page only), else what happened.
 const startWords = (e) => (S.client && e.status ? tr("Could not load this page.") : e.raw ? tr(e.raw) : e.status ? tr("Request failed ({n})", { n: e.status })

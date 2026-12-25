@@ -26,9 +26,11 @@ Object.assign(RU, {
   "Say what you saw, e.g. “the ring is 52, not 54” or “this is rose gold”.": "Опишите, что вы увидели, например: «размер 52, а не 54» или «это розовое золото».",
   "Send": "Отправить",
   "Sending…": "Отправляем…",
-  "Thank you — the report is in.": "Спасибо — замечание отправлено.",
+  "Thank you. The report is in.": "Спасибо. Замечание отправлено.",
   "Say what is wrong.": "Опишите, что не так.",
   "The report was not sent.": "Замечание не отправлено.",
+  "No answer came: the report may or may not be in.": "Ответа нет: замечание, возможно, отправлено, возможно, нет.",
+  "You can send it again.": "Можно отправить ещё раз.",
   "Cancel": "Отмена",
   "Error reports": "Замечания",
   "{n} open": "Открыто: {n}",
@@ -216,18 +218,18 @@ async function sendReport(R) {
   R.sending = true; R.error = null; syncReport(R);
   let failed = null;
   try { await call("report_create", { model_id: R.model.model_id, variant_id: R.variant ? R.variant.variant_id : null, field_key: R.field || null, message: R.message.trim() }); }
-  catch (e) { failed = e.message; }
+  catch (e) { failed = saveFailed(e, "The report was not sent.", ["No answer came: the report may or may not be in.", "You can send it again."]); }
   R.sending = false;
   if (S.locked) return;
   const say = (text, isErr) => { if (!S.client) toast(text, isErr); };
   if (failed) {
     // the panel was left while the report was on its way: nobody is there to read its line
-    if (S.report !== R) { say(tr("The report was not sent.") + " " + failed, true); return; }
+    if (S.report !== R) { say(failed.title + " " + failed.text, true); return; }
     R.error = failed; syncReport(R); return;
   }
   if (S.ref && S.session && S.session.can_manage) S.ref.open_reports = (S.ref.open_reports || 0) + 1;
   if (S.report === R) { kitConfirmCancel(); S.panel.close(true, "sent"); }   // sent: a question about leaving it is over
-  say(tr("Thank you — the report is in."));
+  say(tr("Thank you. The report is in."));
 }
 // Drawn once, and again only in another language: a page drawn again behind the panel leaves the focus and the cursor alone.
 function renderReport() {
@@ -261,7 +263,7 @@ function syncReport(R) {
   if (R.blank) text.setAttribute("aria-invalid", "true"); else text.removeAttribute("aria-invalid");
   const line = R.blank ? tr("Say what is wrong.") : "";
   if (err.textContent !== line) err.textContent = line;
-  if (R.said !== R.error) { R.said = R.error; fail.replaceChildren(...(R.error ? [errorPanel(tr("The report was not sent."), R.error)] : [])); if (R.error) fail.scrollIntoView({ block: "nearest" }); }
+  if (R.said !== R.error) { R.said = R.error; fail.replaceChildren(...(R.error ? [errorPanel(R.error.title, R.error.text)] : [])); if (R.error) fail.scrollIntoView({ block: "nearest" }); }
   send.textContent = tr(R.sending ? "Sending…" : "Send");
   if (R.sending) send.setAttribute("aria-disabled", "true"); else send.removeAttribute("aria-disabled");
 }
@@ -304,7 +306,7 @@ function renderReports() {
   out.push(el("div", { class: "reports" }, R.rows.map((r) => {
     const m = r.model || {};
     const field = r.field_key ? (ATTR[r.field_key] && ATTR[r.field_key].l ? tr(ATTR[r.field_key].l) : { price: tr("The price"), stock: tr("Stock or sizes"), photo: tr("The photo") }[r.field_key] || r.field_key) : tr("Something else");
-    const when = new Date(r.created_at).toLocaleString(LOC(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const when = fmtDateTime(r.created_at);
     return el("article", { class: "frame rep", "data-id": String(r.id) }, [
       el("div", { class: "rep-h" }, [
         el("a", { href: "#/model/" + encodeURIComponent(r.model_id) + (r.variant_id ? "?v=" + encodeURIComponent(r.variant_id) : ""), class: "rep-model" },

@@ -5,7 +5,9 @@
    ========================================================================= */
 Object.assign(RU, {
   // a design the stock upload created (cat_models.is_new), until the catalogue owner marks its details complete
-  "New — details incomplete": "Новая — данные не заполнены",
+  "New, details incomplete": "Новая, данные не заполнены",
+  "Could not load the new pieces.": "Не удалось загрузить новые изделия.",
+  "Could not load the designs opened recently.": "Не удалось загрузить недавно открытые модели.",
   "Catalogue": "Каталог",
   "Nothing in stock here.": "Здесь сейчас ничего нет в наличии.",
   "See every model": "Показать все модели",
@@ -66,6 +68,8 @@ function orderEntry(brands) {
     el("div", { class: "n", text: trN("{n} models", some.reduce((a, b) => a + b.to_order, 0)) }),
     el("div", { class: "c", text: some.slice(0, 4).map((b) => b.brand).join(" · ") + (some.length > 4 ? " …" : "") })]);
 }
+// A list of the start page that failed; Try again asks for both, where both did. To a client the reason, which may be the service's own words, is not said.
+const startFailed = (title, box) => errorPanel(tr(title), S.client ? null : box.error, () => { dropFailed(); route(); });
 function renderStart() {
   const ref = S.ref || {};
   const brands = ref.brands || [];
@@ -88,9 +92,11 @@ function renderStart() {
   // New arrivals are the head of the list; with the list off (filter_version 1) there is nothing to head
   if (v2on()) {
     out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("New arrivals") }), el("a", { href: listHash({ availability: "boutique" }), text: tr("See all") })]));
-    if (!S.arrivals || !S.arrivals.rows) out.push(el("div", { class: "cards" }, Array.from({ length: 4 }, () => el("div", { class: "skel" }))));
+    if (S.arrivals && S.arrivals.error) out.push(startFailed("Could not load the new pieces.", S.arrivals));
+    else if (!S.arrivals || !S.arrivals.rows) out.push(el("div", { class: "cards" }, Array.from({ length: 4 }, () => el("div", { class: "skel" }))));
     else out.push(el("div", { class: "cards" }, S.arrivals.rows.map(card)));
   }
+  if (S.recent && S.recent.error) out.push(startFailed("Could not load the designs opened recently.", S.recent));
   if (S.recent && S.recent.rows && forView(S.recent.rows).length) {
     out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("Opened recently") }),
       el("button", { class: "linkbtn", type: "button", onclick: () => { store(RECENT_KEY, null); S.recent = null; render(); }, text: tr("Clear") })]));
@@ -266,7 +272,7 @@ function card(m) {
 const cardName = (m) => (S.client ? nameShown(modelTitle({ ...m, article: null }) || "", m, m.colours) || catName(m.category) : modelTitle(m));
 // A design the stock upload created is marked until its details are complete. Not in client view.
 function newMark(m) {
-  return m && m.is_new && !S.client ? el("span", { class: "tag info newmark", text: tr("New — details incomplete") }) : null;
+  return m && m.is_new && !S.client ? el("span", { class: "tag info newmark", text: tr("New, details incomplete") }) : null;
 }
 // One short material for a card: the metals found for the model, else what Colibri says.
 function cardMaterial(m) {

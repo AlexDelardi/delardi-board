@@ -33,6 +33,8 @@ Object.assign(RU, {
   "Save": "Сохранить",
   "Saving…": "Сохраняем…",
   "The label was not saved.": "Отметка не сохранена.",
+  "No answer came: the label may or may not be saved.": "Ответа нет: отметка, возможно, сохранена, возможно, нет.",
+  "Look at the piece before you try again.": "Посмотрите на изделие, прежде чем повторять.",
   "Reserved.": "В резерве.",
   "Lent to marketing.": "Выдано в маркетинг.",
   "The piece is back in stock.": "Изделие снова в наличии.",
@@ -130,7 +132,7 @@ async function savePiece(P) {
   P.sending = false;
   if (S.locked) return;
   if (failed) {
-    if (S.piece !== P) { staffToast(tr("The label was not saved.") + " " + failed, true); return; }   // the panel was left meanwhile
+    if (S.piece !== P) { staffToast(failed.title + " " + failed.text, true); return; }   // the panel was left meanwhile
     P.error = failed; syncPiece(P); return;
   }
   if (S.piece === P) { kitConfirmCancel(); S.panel.close(true, "sent"); }
@@ -152,14 +154,14 @@ async function pieceBack(p) {
   const failed = await setPiece(design, { piece_id: p.piece_id, from: p.state, since: p.since, state: "in_stock" });
   pieceBusy.delete(p.piece_id);
   if (S.locked) return;
-  staffToast(failed ? tr("The label was not saved.") + " " + failed : tr("The piece is back in stock."), !!failed);
+  staffToast(failed ? failed.title + " " + failed.text : tr("The piece is back in stock."), !!failed);
 }
 // Sends one change, then asks again for the design and for the cards that show it, also when it was refused: the piece may
-// not be what the page says. Answers with the words of a refusal, or null.
+// not be what the page says. Answers with the words of a refusal (saveFailed), or null.
 async function setPiece(design, change, saved) {
   const sess = S.session;
   let failed = null;
-  try { await call("set_piece_state", change); if (saved) saved(); } catch (e) { failed = e.message; }
+  try { await call("set_piece_state", change); if (saved) saved(); } catch (e) { failed = saveFailed(e, "The label was not saved.", ["No answer came: the label may or may not be saved.", "Look at the piece before you try again."]); }
   if (S.locked || S.client || S.session !== sess) return failed;   // client view asks for everything when it is left
   const it = (m) => !!m && (m.model_id === design || ((m.fold && m.fold.versions) || []).some((x) => x.model_id === design));
   if (S.model) S.model.sisters = null;
@@ -202,7 +204,7 @@ function syncPiece(P) {
     if (bad) n.setAttribute("aria-invalid", "true"); else n.removeAttribute("aria-invalid");
     if (line.textContent !== text) line.textContent = text;
   }
-  if (P.said !== P.error) { P.said = P.error; fail.replaceChildren(...(P.error ? [errorPanel(tr("The label was not saved."), P.error)] : [])); if (P.error) fail.scrollIntoView({ block: "nearest" }); }
+  if (P.said !== P.error) { P.said = P.error; fail.replaceChildren(...(P.error ? [errorPanel(P.error.title, P.error.text)] : [])); if (P.error) fail.scrollIntoView({ block: "nearest" }); }
   send.textContent = tr(P.sending ? "Saving…" : P.state === "reserved" ? "Reserve" : "Save");   // never disabled: it would drop the focus
   if (P.sending) send.setAttribute("aria-disabled", "true"); else send.removeAttribute("aria-disabled");
 }

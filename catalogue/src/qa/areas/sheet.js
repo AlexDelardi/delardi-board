@@ -71,8 +71,7 @@ module.exports = async (browser) => {
     const PHOTOS = "https://hugduzqwyqwryicfzipu.supabase.co/storage/v1/object/public/catalogue-photos/";
     const stock = MODELS.filter((m) => m.in_stock);
     const withPhoto = stock.find((m) => m.image_key), bare = stock.find((m) => !m.image_key && m.model_id !== withPhoto.model_id);
-    const two = (n) => String(n).padStart(2, "0"), now = new Date();
-    const day = two(now.getDate()) + "." + two(now.getMonth() + 1) + "." + now.getFullYear();
+    const day = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10).split("-").reverse().join(".");   // Tashkent's day
     // what a test reads of the file on hand: its bytes (as text, a character a byte) and what the panel keeps beside it
     const pdfNow = (page) => page.evaluate(async () => {
       const o = S.selSheet, b = new Uint8Array(await o.file.arrayBuffer());
