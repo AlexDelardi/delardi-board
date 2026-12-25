@@ -73,6 +73,12 @@ const CRM_SETS = { crm: { grid: '#card-panel .ov', col: ':scope > .ov-col', foot
 const PERF = require(path.join(ROOT, 'performance/src/qa/states.js')), perfNamed = new Set();
 const perf = (frames, tables, names, more) => names.split(' ').map(n => { perfNamed.add(n); return Object.assign({ few: true }, PERF.state(n), { frames, tables }, more); });
 const CHARTS = { set: ['performance.chartTableParity'] };
+// Tasks' states (tasks/src/qa/states.js) by their names. What is open over or beside the lists is a panel there (only what is in it is
+// looked at); `beside` looks at the whole page with a task open beside its list, from 901 px. All of them must be named below, too.
+const TASKS = require(path.join(ROOT, 'tasks/src/qa/states.js')), tasksNamed = new Set();
+const tasks = (names, more) => names.split(' ').map(n => { tasksNamed.add(n); return Object.assign({ few: true }, TASKS.state(n), more); });
+const beside = (name, of, hash, more) => tasks(of, Object.assign({ name, kind: 'page', scope: undefined, tab: hash, hash, from: 901, frames: 3, set: OPEN_TASK }, more));
+const OPEN_TASK = ['tasks.panelWidths'], READ_TASK = OPEN_TASK.concat('tasks.factsColumns');
 // The till's states (registry/src/qa/states.js): these by their names, or all that no earlier call took.
 const TILL = require(path.join(ROOT, 'registry/src/qa/states.js')).slice();
 const till = (names) => (names || TILL.map(s => s.name)).map((n) => { const i = TILL.findIndex(s => s.name === n); if (i < 0) throw new Error('registry/src/qa/states.js has no state ' + n); return Object.assign({}, TILL.splice(i, 1)[0], tillSet(n)); });
@@ -196,11 +202,23 @@ const TOOLS = {
   tasks: { title: 'Tasks', step: 'V5', kitTabs: true, tabCount: '\\s*\\d+$', pass: 'demo',
     api: { 'tasks-api': (m, b) => m.handle(b) },
     seed: (m, pass) => ({ session: session('tasks_session', m.signIn(pass)) }),
-    ready: () => typeof S !== 'undefined' && !!S.doc && !!document.querySelector('main .screen') && !document.querySelector('main [aria-busy=true]'),
-    states: tabbed({ my: '#screen-my li.task', team: '#cols .task-open', done: '#screen-done li.task' }).concat([
-      { name: 'archive', here: '#archive-list li.task', hash: '#/archive', tab: '#/archive', prep: (m) => m.archive('Old finished floor task', 'Zz Tessa Boss') },
-      { name: 'task', here: ['#cols .task-open', '#task-read'], kind: 'panel', scope: '#task-panel', hash: '#/team', act: steps(wait('.task-open'), click('.task-open'), wait('#task-read')) },
-      menu({ here: '#screen-my li.task', hash: '#/my' })]) },
+    setExp: () => ({ tasks: { panel: '#task-panel', list: '#list', facts: '#t-facts', fact: '.fact' } }),
+    ready: () => typeof S !== 'undefined' && (!!S.doc || !!S.err) && !!document.querySelector('main .screen') && !document.querySelector('main [aria-busy=true]'),
+    states: [
+      ...tasks('my team done archive', { few: false }),
+      ...tasks('my-full my-empty my-rep my-undo team-full team-back team-none team-undo team-waiting team-gone done-empty done-full done-reopened archive-empty error'),
+      // a task beside its list, the whole page
+      ...beside('my-beside', 'task-full', '#/my', { few: false }), ...beside('team-beside', 'team-task', '#/team', { few: false }), ...beside('undo-beside', 'task-undo', '#/my'), ...beside('edit-beside', 'task-edit-full', '#/my'),
+      // the open task alone, read
+      ...tasks('task', { few: false, set: READ_TASK, frames: 2 }),
+      ...tasks('task-full task-nocrm task-sensitive task-back task-done task-undo task-step-failed task-history task-given task-archived team-task', { set: READ_TASK, frames: 2 }),
+      // its form, a new one, what is said in it
+      ...tasks('task-edit', { few: false, set: OPEN_TASK, frames: 2 }),
+      ...tasks('task-edit-full task-edit-date task-edit-archived task-pending', { set: OPEN_TASK, frames: 2 }),
+      ...tasks('task-new task-new-error task-new-nolist task-gone task-closed task-closed-typed', { set: OPEN_TASK, frames: 1 }),
+      // a window over it
+      ...tasks('ask-person ask-clash ask-archive ask-leave'),
+      ...tasks('menu', { few: false })] },
   performance: { title: 'Performance', step: 'V4b', kitTabs: true, pass: 'boss', now: '2031-10-20T08:00:00Z',   // the month its invented sales are in
     api: { 'perf-api': (m, b) => m.handle(b) },
     seed: (m, pass) => ({ session: session('perf_session', m.signIn(pass)) }),
@@ -246,7 +264,7 @@ const TOOLS = {
       menu({ here: '#tools a.tool', act: steps(wait('#tools:not([hidden]) .tool'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) }),
       menu({ name: 'menu-few-rights', here: '#tools .tool.off', pass: 'rep', noRight: HOME_NO, act: steps(wait('#tools:not([hidden]) .tool'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) })] }
 };
-{ const out = PERF.filter(s => !perfNamed.has(s.name)); if (out.length) throw new Error('performance/src/qa/states.js has states nobody looks at: ' + out.map(s => s.name).join(', ')); }
+for (const [id, all, named] of [['performance', PERF, perfNamed], ['tasks', TASKS, tasksNamed]]) { const out = all.filter(s => !named.has(s.name)); if (out.length) throw new Error(id + '/src/qa/states.js has states nobody looks at: ' + out.map(s => s.name).join(', ')); }
 for (const [id, t] of Object.entries(TOOLS)) { t.id = id; t.states.forEach(s => {
   s.kind = s.kind || 'page';
   s.here = [].concat(s.here || []);

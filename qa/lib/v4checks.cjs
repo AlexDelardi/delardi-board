@@ -1792,6 +1792,61 @@ async function homeAccessBadge(page, exp) {
   return out.map(([s, d]) => f(s, d));
 }
 
+// Tasks, the open task (section 4, "Tasks detail"; section 2, Detail panel). To 900 px a view of its own: it covers the whole window, the
+// bar and the list behind it. From 901 px a column beside its list, 480 px wide, 560 from 1101: the list whole at its left, the first
+// frames of both level at the top of the page, and the same margin at both sides of the page.
+// exp.tasks: { panel, list, facts, fact }
+const TASK_WIDTH = [[0, 'full'], [901, 480], [1101, 560]], TASK_FACTS = [[0, 2], [1101, 4]];
+const tasksOf = (exp) => Object.assign({ panel: '#task-panel', list: '#list', facts: '#t-facts', fact: '.fact' }, (exp && exp.tasks) || {});
+async function tasksPanelWidths(page, exp) {
+  const c = tasksOf(exp), f = mk('panelWidths');
+  await ensure(page);
+  const { w } = await widths(page), want = byWidth(TASK_WIDTH, w);
+  const out = await page.evaluate(([c, want, SLACK]) => {
+    const V = window.__v4, p = document.querySelector(c.panel), l = document.querySelector(c.list), o = [], n1 = (x) => Math.round(x * 10) / 10;
+    if (!p || !V.drawn(p)) return [[c.panel, 'the open task is not drawn']];
+    window.scrollTo(0, 0);
+    const r = p.getBoundingClientRect(), W = document.documentElement.clientWidth;
+    if (want === 'full') {
+      if (r.left > 0.5 || r.top > 0.5 || r.right < W - 0.5 || r.bottom < innerHeight - 0.5) o.push([c.panel, 'covers ' + [r.left, r.top, r.right, r.bottom].map(n1).join(', ') + ' of a window of ' + W + ' × ' + innerHeight + '; expected all of it']);
+      const over = [[W / 2, 4], [4, innerHeight / 2], [W - 4, innerHeight / 2]].map(([x, y]) => document.elementFromPoint(x, y)).filter(n => n && !p.contains(n));
+      if (over.length) o.push([V.desc(over[0]), 'lies over the open task']);
+      return o;
+    }
+    if (Math.abs(r.width - want) > 0.5) o.push([c.panel, 'is ' + n1(r.width) + ' px wide at ' + innerWidth + ' px; expected ' + want]);
+    if (!l || !V.drawn(l)) return o.concat([[c.list, 'the list beside the open task is not drawn']]);
+    const s = l.getBoundingClientRect(), top = (b) => { const k = Array.from(b.querySelectorAll('.frame')).find(V.drawn); return k ? k.getBoundingClientRect().top : NaN; };
+    if (s.right > r.left + 0.5) o.push([c.panel, 'lies over its list (' + n1(r.left) + ' and ' + n1(s.right) + ')']);
+    if (!(Math.abs(top(l) - top(p) - p.scrollTop) <= SLACK)) o.push([c.panel, 'its first frame starts at ' + n1(top(p) + p.scrollTop) + ', the list at ' + n1(top(l)) + '; expected level']);
+    if (Math.abs(s.left - (W - r.right)) > SLACK) o.push([c.panel, 'the margin of the page is ' + n1(s.left) + ' at the left and ' + n1(W - r.right) + ' at the right']);
+    return o;
+  }, [c, want, SLACK]);
+  return out.map(([s, d]) => f(s, d));
+}
+// Its facts (owner, due, priority, status): two beside each other to 1100 px, in the view of its own too, all four from 1101; each its
+// name over its value.
+async function tasksFactsColumns(page, exp) {
+  const c = tasksOf(exp), f = mk('factsColumns');
+  await ensure(page);
+  const { w } = await widths(page), want = byWidth(TASK_FACTS, w);
+  const out = await page.evaluate(([c, want]) => {
+    const V = window.__v4, box = document.querySelector(c.panel + ' ' + c.facts), o = [], words = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : '');
+    if (!box || !V.drawn(box)) return [[c.facts, 'the facts are not drawn']];
+    const all = Array.from(box.querySelectorAll(c.fact)).filter(V.drawn), rows = [];
+    if (all.length !== 4) o.push([c.facts, all.length + ' facts drawn; expected 4 (owner, due, priority, status)']);
+    for (const n of all) { const r = n.getBoundingClientRect(), row = rows.find(x => Math.abs(x.top - r.top) < 4); if (row) row.lefts.push(Math.round(r.left)); else rows.push({ top: r.top, lefts: [Math.round(r.left)] }); }
+    const got = rows.map(r => new Set(r.lefts).size);
+    if (!got.length || got.some(n => n !== want)) o.push([c.facts, (got.join(' and ') || 'none') + ' beside each other at ' + innerWidth + ' px; expected ' + want]);
+    for (const n of all) {
+      const dt = n.querySelector('dt'), dd = n.querySelector('dd');
+      if (!words(dt) || !words(dd)) o.push([V.desc(n), 'a fact without its name or its value']);
+      else if (dt.getBoundingClientRect().bottom > dd.getBoundingClientRect().top + 1) o.push([V.desc(n), 'the name does not stand over the value']);
+    }
+    return o;
+  }, [c, want]);
+  return out.map(([s, d]) => f(s, d));
+}
+
 const TOOL_SETS = {
   home: { title: 'Home', step: 'V5', screens: ['home'], assertions: [
     { id: 'tiles', text: 'Home tile counts and picture ratios', status: 'proved', data: { columns: HOME_COLUMNS, ratio: HOME_RATIO, namesWrapTo: HOME_NAME_LINES, name: HOME_NAME }, run: homeTiles },
@@ -1813,8 +1868,8 @@ const TOOL_SETS = {
     { id: 'chartTableParity', text: 'Chart/table parity: every chart value in the table at its width, named omissions only, drawn as long as the figure', status: 'proved', data: { tables: CHART_TABLES }, run: chartTableParity },
     { id: 'managersEstimate', text: 'Managers: the estimate alone in Bold in the sums box', status: 'proved', data: { words: ESTIMATE }, run: managersEstimate }] },
   tasks: { title: 'Tasks', step: 'V5', screens: ['tasks'], assertions: [
-    { id: 'panelWidths', text: 'Panel widths: full-width view to 900; 480 px from 901; 560 px from 1101', status: NOT_PROVED, data: { width: [[0, 'full'], [901, 480], [1101, 560]] } },
-    { id: 'factsColumns', text: 'Facts columns: two at 1100 and under, four from 1101', status: NOT_PROVED, data: { columns: [[0, 2], [1101, 4]] } }] },
+    { id: 'panelWidths', text: 'The open task: a view over the whole window to 900; beside its list 480 px from 901, 560 px from 1101', status: 'proved', data: { width: TASK_WIDTH }, run: tasksPanelWidths },
+    { id: 'factsColumns', text: 'Facts columns: two at 1100 and under, four from 1101', status: 'proved', data: { columns: TASK_FACTS }, run: tasksFactsColumns }] },
   accessPeople: { title: 'Access People and Rights', step: 'V5', screens: ['access'], assertions: [
     { id: 'picker', text: 'Picker below 720, list + one person from 720', status: 'proved', data: { listFrom: PEOPLE_LIST_FROM }, run: accessPeoplePicker }] },
   accessDevices: { title: 'Access Devices', step: 'V5', screens: ['access-devices'], assertions: [
