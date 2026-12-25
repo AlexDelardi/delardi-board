@@ -127,7 +127,7 @@ module.exports = async (run, browser) => {
     await page.click("#panel-save");
     await page.waitForSelector("#t-comment-pending");
     check("typing: Save with pending text saves the task and stays open", callsOf("save").length === saves0 + 1 && callsOf("comment").length === sends1 && !!(await page.$("#task-panel"))
-      && mock.tasks[0].status === "waiting" && (await toastText(page)) === "Saved.");
+      && mock.tasks[0].status === "waiting" && (await toastText(page)) === "Task saved. The comment is not sent, the step is not added.", await toastText(page));
     check("typing: the lines say 'Comment not sent yet' and 'Step not added yet'", (await page.textContent("#t-comment-pending")) === "Comment not sent yet" && (await page.textContent("#t-step-pending")) === "Step not added yet");
     check("typing: the texts stay, and the saved form is the new baseline", same(await vals(), "Zz not yet", "Zz half step") && !(await page.$("#task-form")) && !!(await page.$("#task-read"))
       && (await page.evaluate(() => formKey(S.panel.form) === S.panel.orig)));
@@ -166,7 +166,7 @@ module.exports = async (run, browser) => {
     delete mock.delay.save;
     const made = () => mock.tasks.filter((t) => t.title === "Zz one task only");
     check("typing: a new task with a pending step: one save, the panel stays on the task now saved", made().length === 1 && (await page.evaluate((id) => S.panel && S.panel.task && S.panel.task.task_id === id, made()[0] && made()[0].task_id))
-      && (await page.inputValue("#t-step")) === "Zz pending step" && (await toastText(page)) === "Task added.");
+      && (await page.inputValue("#t-step")) === "Zz pending step" && (await toastText(page)) === "Task saved. The step is not added.", await toastText(page));
     await edit(page); await page.click("#t-priority [data-v=high]");
     await page.click("#panel-save"); await reading(page);
     check("typing: a second Save changes that task, it does not make another, and its step is not doubled", made().length === 1 && made()[0].priority === "high"
@@ -355,7 +355,7 @@ module.exports = async (run, browser) => {
     await page.evaluate(() => setLang("ru"));
     check("ux-03 save: the line in Russian", (await page.textContent("#t-save-pending").catch(() => null)) === "Изменения, сделанные во время сохранения, ещё не сохранены");
     await page.evaluate(() => setLang("en"));
-    check("ux-03 save: the saved task is the clean baseline", !!st && st.base && st.taskTitle === "Zz First title" && mock.tasks.find((t) => t.task_id === t1).title === "Zz First title" && (await toastText(page)) === "Saved.", st);
+    check("ux-03 save: the saved task is the clean baseline", !!st && st.base && st.taskTitle === "Zz First title" && mock.tasks.find((t) => t.task_id === t1).title === "Zz First title" && (await toastText(page)) === "Earlier changes saved. Save again for the latest edits.", st);
     await page.click("#panel-close");
     const q = await cfInfo(page);
     check("ux-03 save: closing then asks the unsaved question", q.title === "Leave without saving?", q);
@@ -410,7 +410,80 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
-  // The "Saved." toast while the panel stays open: never over the panel's fields (portrait iPad, and a phone)
+  // What Save says while something typed is still not saved, and the word for it in the pinned head: on a phone and beside the list
+  await run("saved, and typed on", async () => {
+    const W = { en: ["Earlier changes saved. Save again for the latest edits.", "Not saved yet", "Task saved. The comment is not sent.", "Task saved. The step is not added.", "Task saved. The comment is not sent, the step is not added.", "Saved."],
+      ru: ["Предыдущие изменения сохранены. Сохраните новые правки ещё раз.", "Ещё не сохранено", "Задача сохранена. Комментарий не отправлен.", "Задача сохранена. Пункт не добавлен.", "Задача сохранена. Комментарий не отправлен, пункт не добавлен.", "Сохранено."] };
+    for (const [w, h, lang] of [[390, 844, "en"], [360, 740, "ru"], [768, 1024, "ru"], [1280, 800, "en"], [1024, 768, "ru"]]) {
+      const { ctx, page, errors, net } = await setup(browser, { width: w, height: h }, { pass: "lead", lang }), T = W[lang], at = "typed on " + w + " " + lang + ": ";
+      const t = mock.tasks.find((x) => x.title === "Count the showcase stock"), openIt = async () => { await page.evaluate((i) => openTask(i), t.task_id); await reading(page); };
+      const landed = () => page.waitForFunction(() => S.panel && !S.panel.busy && !saveNow);
+      // the word in the head: shown, whole, inside the head; the message: shown, whole, off the head and off the field in use
+      const flag = () => page.evaluate(() => { const n = document.querySelector("#head-unsaved"), h = document.querySelector(".panel-head").getBoundingClientRect(); if (!n || !n.getClientRects().length) return ""; const r = n.getBoundingClientRect(); return n.scrollWidth <= n.clientWidth + 1 && r.top >= h.top && r.bottom <= h.bottom && r.left >= h.left && r.right <= innerWidth ? n.textContent : "cut: " + n.textContent; });
+      const said = async () => { await page.waitForTimeout(250); return page.evaluate(() => { const n = document.querySelector("#toast"), r = n.getBoundingClientRect(), hit = (q) => { const x = document.querySelector(q); if (!x) return false; const b = x.getBoundingClientRect(); return r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom; };
+        return n.classList.contains("show") && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight && !hit(".panel-head") && !hit("#t-title") ? n.textContent : "badly: " + n.textContent; }); };
+      await openIt(); await edit(page);
+      await page.fill("#t-title", "Zz first version");
+      check(at + "typing alone puts no word in the head", (await flag()) === "");
+      net.save = [400];
+      await page.click("#panel-save"); await page.fill("#t-title", "Zz second version"); await landed();
+      const head = () => page.evaluate(() => ["#panel-close", ".panel-head"].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); }).join(" "));
+      check(at + "only the first is on file, and the message says that newer edits are not saved", t.title === "Zz first version" && (await page.inputValue("#t-title")) === "Zz second version" && (await said()) === T[0], await said());
+      check(at + "the head says so too", (await flag()) === T[1], await flag());
+      const h1 = await head();
+      await page.evaluate(() => { document.querySelector("#task-panel").scrollTop = 1e6; }); await page.waitForTimeout(60);
+      check(at + "in sight at the end of the form as well", (await flag()) === T[1], await flag());
+      await page.evaluate(() => { document.querySelector("#task-panel").scrollTop = 0; });
+      await page.fill("#t-title", "Zz first version");
+      check(at + "typed back to what is on file: the word goes, and the head stays as it was", (await flag()) === "" && !(await page.$("#t-save-pending:not([hidden])")) && (await head()) === h1, [await flag(), await head(), h1]);
+      await page.fill("#t-title", "Zz third version");
+      check(at + "typed again: it is back", (await flag()) === T[1] && !!(await page.$("#t-save-pending:not([hidden])")));
+      net.save = [{ ms: 200, then: "refused" }]; net.task = undefined;
+      await page.click("#panel-save");
+      check(at + "it stays while the next Save runs", (await page.evaluate(() => S.panel.busy)) && (await flag()) === T[1]);
+      await landed();
+      check(at + "and when that one fails", (await flag()) === T[1] && !!(await page.$("#panel-err:not([hidden])")));
+      await page.click("#panel-save"); await reading(page);
+      check(at + "saved: the plain word, and nothing in the head", t.title === "Zz third version" && (await said()) === T[5] && (await flag()) === "", await said());
+      // Cancel drops the typing: a later Edit starts afresh
+      await edit(page); net.save = [300];
+      await page.fill("#t-notes", "Zz one"); await page.click("#panel-save"); await page.fill("#t-notes", "Zz one and two"); await landed();
+      check(at + "a note typed on: the same", (await flag()) === T[1] && (await toastText(page)) === T[0]);
+      await page.click("#panel-cancel"); await reading(page);
+      const gone = await flag(); await edit(page); await page.fill("#t-notes", "Zz other"); await page.waitForTimeout(30);
+      check(at + "after Cancel, and in the next Edit, the head says nothing", gone === "" && (await flag()) === "", [gone, await flag()]);
+      // a comment, a step, both
+      for (const [n, c, s] of [[2, "Zz a comment", ""], [3, "", "Zz a step"], [4, "Zz a comment", "Zz a step"]]) {
+        await page.fill("#t-notes", "Zz with " + n); await page.fill("#t-comment", c); await page.fill("#t-step", s);
+        await page.click("#panel-save"); await reading(page);
+        const says = await said();
+        check(at + "pending: " + T[n], says === T[n] && (await flag()) === "" && await page.evaluate((x) => x.every((q) => !!document.querySelector(q)), [c && "#t-comment-pending", s && "#t-step-pending"].filter(Boolean)), says);
+        await page.fill("#t-comment", ""); await page.fill("#t-step", ""); await edit(page);
+      }
+      check(at + "no script errors", errors.length === 0, errors);
+      await ctx.close(); mock.reset();
+    }
+    // the same after a status pressed in reading, and for a new task
+    const { ctx, page, errors, net } = await setup(browser, { width: 390, height: 844 }, { pass: "lead" });
+    const t = mock.tasks.find((x) => x.title === "Count the showcase stock"), landed = () => page.waitForFunction(() => S.panel && !S.panel.busy && !S.panel.setting && !saveNow);
+    await page.evaluate((i) => openTask(i), t.task_id); await reading(page);
+    net.save = [400]; await page.click("#t-status [data-v=waiting]"); await edit(page); await page.fill("#t-title", "Zz typed meanwhile"); await landed();
+    check("typed on: a status pressed in reading lands while the form is changed: not 'Saved.'", t.status === "waiting" && (await toastText(page)) === W.en[0] && await page.isVisible("#head-unsaved"), await toastText(page));
+    await page.click("#panel-save"); await reading(page); await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });
+    await page.click("#new-task"); await page.waitForSelector("#task-form"); await page.fill("#t-title", "Zz new one"); net.save = [400];
+    await page.click("#panel-save"); await page.fill("#t-title", "Zz new one, longer"); await landed();
+    check("typed on: a new task: the same words, and it is there once", mock.tasks.filter((x) => x.title === "Zz new one").length === 1 && (await toastText(page)) === W.en[0] && await page.isVisible("#head-unsaved"), await toastText(page));
+    await page.click("#panel-save"); await reading(page, "Zz new one, longer");
+    // a comment that is on its way is not "not sent"
+    await edit(page); await page.fill("#t-notes", "Zz n"); await page.fill("#t-comment", "Zz on its way"); net.save = [200]; net.comment = [200];
+    await page.click("#panel-save"); await page.click("#t-comment-send"); await page.waitForFunction(() => !S.panel.busy);
+    check("typed on: a comment that is on its way: 'Saved.'", (await toastText(page)) === "Saved.", await toastText(page));
+    await landed();
+    check("typed on: no script errors", errors.length === 0, errors);
+    await ctx.close(); mock.reset();
+  });
+
+  // What is said after a Save while the panel stays open: never over the panel's fields or its head (portrait iPad, and a phone)
   for (const [w, h] of [[768, 1024], [744, 1133], [390, 844]]) {
     await run("ux-03 toast " + w, async () => {
       const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { pass: "lead" });
@@ -428,7 +501,7 @@ module.exports = async (run, browser) => {
         const fields = [...document.querySelectorAll("#task-panel input, #task-panel textarea, #task-panel select, #task-panel button, #t-comment-pending, #t-step-pending")]
           .filter((n) => n.getClientRects().length && n.id !== "panel-close");
         const vh = window.innerHeight;
-        return { shown: t.classList.contains("show") && getComputedStyle(t).opacity === "1" && t.textContent === "Saved.",
+        return { shown: t.classList.contains("show") && getComputedStyle(t).opacity === "1" && t.textContent === "Task saved. The comment is not sent.", head: hit(tb, box(document.querySelector(".panel-head"))),
           inView: tb.t >= 0 && tb.b <= vh && tb.l >= 0 && tb.r <= window.innerWidth,
           comment: hit(tb, box(document.querySelector("#t-comment"))) || hit(tb, box(document.querySelector("#t-comment-pending"))),
           // a field under the toast that is in sight there (not scrolled under the panel's heading)
@@ -437,7 +510,7 @@ module.exports = async (run, browser) => {
             return !!top && (n === top || n.contains(top)); }).map((n) => n.id || n.className || n.tagName),
           commentInView: box(document.querySelector("#t-comment")).b <= vh, toast: tb };
       });
-      check("ux-03 toast " + w + ": 'Saved.' is shown, in view", r.shown && r.inView, r);
+      check("ux-03 toast " + w + ": what is saved and what is not is shown, in view, clear of the head", r.shown && r.inView && !r.head, r);
       check("ux-03 toast " + w + ": it does not cover the comment box or its 'not sent yet' line", !r.comment, r);
       check("ux-03 toast " + w + ": it covers none of the panel's fields or buttons", r.over.length === 0, r);
       const cl = await page.evaluate(() => { const a = document.querySelector("#toast").getBoundingClientRect(), b = document.querySelector("#panel-close").getBoundingClientRect();
@@ -464,8 +537,8 @@ module.exports = async (run, browser) => {
       await ctx.close();
     });
   }
-  // A long error in Russian on a phone with the panel open: one line over the heading, never down over the Title field;
-  // the whole text is still there for a reader and in the title. The panel scrolls a field into view below the heading.
+  // A long error in Russian on a phone with the panel open: at the foot, whole, over neither the heading nor the Title field;
+  // the text is there for a reader and in the title. The panel scrolls a field into view below the heading.
   await run("ux-03 toast long error 390", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { pass: "lead", lang: "ru" });
     const t1 = mock.tasks.find((t) => t.title === "Count the showcase stock").task_id;
@@ -477,10 +550,10 @@ module.exports = async (run, browser) => {
       const box = (n) => n.getBoundingClientRect(), t = document.querySelector("#toast"), tb = box(t), hb = box(document.querySelector("#task-panel .panel-head"));
       const ti = box(document.querySelector("#t-title")), cb = box(document.querySelector("#panel-close"));
       const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-      return { text: t.textContent, title: t.getAttribute("title"), h: tb.height, headBottom: hb.bottom, bottom: tb.bottom, overTitle: hit(tb, ti), overClose: hit(tb, cb), ell: getComputedStyle(t).textOverflow };
+      return { text: t.textContent, title: t.getAttribute("title"), h: tb.height, headBottom: hb.bottom, bottom: tb.bottom, overTitle: hit(tb, ti), overClose: hit(tb, cb), top: tb.top, whole: t.scrollWidth <= t.clientWidth && t.scrollHeight <= t.clientHeight };
     });
     check("ux-03 toast long error 390: the whole text is kept (text and title)", r.text === long && r.title === long, r);
-    check("ux-03 toast long error 390: one line, within the heading, ellipsis", r.bottom <= r.headBottom + 1 && r.h < 48 && r.ell === "ellipsis", r);
+    check("ux-03 toast long error 390: under the heading, whole, in view", r.top >= r.headBottom && r.whole && r.bottom <= 844 && r.h <= 120, r);
     check("ux-03 toast long error 390: over neither the Title field nor the close button", !r.overTitle && !r.overClose, r);
     const sp = await page.evaluate(() => [parseFloat(getComputedStyle(document.querySelector("#task-panel")).scrollPaddingTop) || 0, document.querySelector("#task-panel .panel-head").getBoundingClientRect().height]);
     check("ux-03 panel 390: scroll-padding-top keeps a focused field clear of the sticky heading", sp[0] >= sp[1] - 1, sp);

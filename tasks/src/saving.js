@@ -17,6 +17,9 @@ Object.assign(RU, {
   "While you had the task open, somebody else changed it.": "Пока задача была открыта у вас, её изменил кто-то другой.",
   "Theirs": "Их вариант", "Yours": "Ваш вариант", "Keep mine": "Оставить моё", "Take theirs": "Взять их вариант", "Back": "Назад",
   "(empty)": "(пусто)", "Not sensitive": "Не конфиденциально",
+  "Earlier changes saved. Save again for the latest edits.": "Предыдущие изменения сохранены. Сохраните новые правки ещё раз.",
+  "Task saved. The comment is not sent.": "Задача сохранена. Комментарий не отправлен.", "Task saved. The step is not added.": "Задача сохранена. Пункт не добавлен.",
+  "Task saved. The comment is not sent, the step is not added.": "Задача сохранена. Комментарий не отправлен, пункт не добавлен.",
 });
 
 /* ------------------------------------------------------ one save at a time
@@ -185,6 +188,12 @@ function askClose() { if (askOpen) askOpen.close(false); }
 const pendingComment = (p) => !!p && !blank(p.comment);
 const pendingStep = (p) => !!p && !blank(p.step);
 const formDirty = (p) => !!p && !!p.form && formKey(p.form) !== p.orig;
+// What is said when a Save has landed: never a plain "Saved." (plain) while something typed is not. A comment on its way is being sent.
+const EARLIER = "Earlier changes saved. Save again for the latest edits.";
+function savedSay(p, plain) {
+  const c = pendingComment(p) && p.comment !== p.sending, s = pendingStep(p);
+  return formDirty(p) ? EARLIER : c && s ? "Task saved. The comment is not sent, the step is not added." : c ? "Task saved. The comment is not sent." : s ? "Task saved. The step is not added." : plain;
+}
 // Typed and not saved: the form differs from what was loaded, or a comment or a step is still pending. What is on its way is
 // not asked about: the way out waits for it.
 const panelDirty = () => typed().some(Boolean);

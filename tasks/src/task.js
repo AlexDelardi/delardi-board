@@ -3,7 +3,7 @@
    It opens to be read. What is done most works there at once: the status, a tick, a new step, a comment. Edit puts the form in the
    place of the first frame, with Save and Cancel; a new task starts as the form. Leaving with something typed asks first. */
 Object.assign(RU, {
-  "Edit": "Изменить", "Edit the task": "Изменить задачу", "Set the status": "Сменить статус",
+  "Not saved yet": "Ещё не сохранено", "Edit": "Изменить", "Edit the task": "Изменить задачу", "Set the status": "Сменить статус",
   "Adding…": "Добавляю…", "Not added yet": "Ещё не добавлен",
   "Check the date: it needs a day, a month and a year from 2020 to 2099.": "Проверьте дату: нужны день, месяц и год от 2020 до 2099.",
   "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
@@ -49,7 +49,7 @@ function formKey(f) {
      cerr (why it was not sent), lost ({ body, known }: a comment whose answer never came, and the comments known before it)
      setting (the status pressed in reading and not answered yet), ticks (steps ticked here and not answered yet)
      wrong (what is wrong with a field: { "t-title": fn, "t-due": fn }), find, found (the client looked for, those found), hist (the history is unfolded), histErr
-     told, said (what is pending after a Save, and whether it was read out), bare (drawn while the lists were not there)
+     told, said (what is pending after a Save, form: typed in it since; and whether it was read out), bare (drawn while the lists were not there)
      away (it was this person's and somebody has given it to another), going (found not to be seen any more, and something of it is still on its way), gone (not to be seen by this person any more: only what they had
        typed, [[label, text]]; nothing of the task is kept) */
 function newPanel(o) {
@@ -82,7 +82,7 @@ function panelTake(t) {
   if (lost && !formDirty(p)) {                     // the save without an answer is on file, or there is nothing left of it
     p.unsure = null;
     if (p.err === lost.why) p.err = null;
-    if (stands(p.task, lost.out)) toast(tr("Saved."));
+    if (stands(p.task, lost.out)) toast(tr(savedSay(p, "Saved.")));
   }
   if (p.lost && p.sending === null && commentThere(p.task, p.lost)) {          // so is the comment without an answer
     if (p.comment.trim() === p.lost.body) p.comment = "";
@@ -189,7 +189,7 @@ function panelRights() {
 // form, so there it waits in the area), and back on Edit.
 function panelMode(p, on) {
   p.waits = on ? { steps: copyForm(p.form).checklist.filter((c) => !c.item_id), err: p.busy ? null : p.err } : null;
-  p.edit = on; p.wrong = {}; p.find = ""; p.found = null;
+  p.edit = on; p.wrong = {}; p.find = ""; p.found = null; p.told.form = false;
   renderPanel();
   const side = $("#task-panel"), n = on ? (touchDevice() ? side : $("#t-title")) : $("#panel-edit") || side;
   if (!side) return;
@@ -280,6 +280,7 @@ function renderPanel() {
   const full = FULL_MQ.matches, same = !!side && side.shows === p, scroll = same ? side.scrollTop : 0;
   if (!side) {
     side = el("aside", { id: "task-panel", tabindex: "-1" });
+    side.addEventListener("scroll", headTitle, { passive: true });
     keepRow(p.id, () => { $("#main").append(side); $("#main").classList.add("with-task"); });
   }
   // what has the focus keeps it, with the caret, through the redraw (a tick or a Send answered meanwhile). A button that is off while a
@@ -294,6 +295,7 @@ function renderPanel() {
     if (full) { side.setAttribute("role", "dialog"); side.setAttribute("aria-modal", "true"); } else { side.removeAttribute("role"); side.removeAttribute("aria-modal"); }
     if (place && !focusGive(side, place)) { side.wanted = place; side.focus({ preventScroll: true }); }
     side.scrollTop = scroll;
+    headTitle();
   } finally {
     if (place && place.hold) place.hold.remove();
     drawing = false;
@@ -305,6 +307,13 @@ function renderPanel() {
     if (n && S.panel === p && !(at && at.closest("#task-form"))) n.focus();      // another box chosen meanwhile keeps the caret
   }, 30);
 }
+// In a view of its own (900 px and under) the head shows the task's title once the big one, or its box in the form, has gone under it
+// (.titled, css/task.css). Only to be seen: the big one is still there to be read out, and it names the area.
+function headTitle() {
+  const side = $("#task-panel"), head = side && $(".panel-head", side), big = side && $("#task-name, #t-title", side);
+  if (head) head.classList.toggle("titled", !!big && !!$("#head-title") && big.getBoundingClientRect().bottom <= head.getBoundingClientRect().bottom);
+}
+window.addEventListener("resize", headTitle);
 /* What stands in the area: its head (where the task stands, Edit and ×; pinned at the top, css/task.css) and its parts, one frame
    under another: first the task (read, or its form), then its comments. */
 function drawPanel(p) {
@@ -316,7 +325,9 @@ function drawPanel(p) {
   const say = p.said ? null : "status";
   p.said = true;
   p.bare = !lists;
-  const head = el("div", { class: "panel-head" }, crumb([tr(RIBBON_NAME[p.ribbon] || "Tasks"), t ? scopeName(t.scope_id) : isNew ? tr("New task") : null]),
+  const head = el("div", { class: "panel-head" }, el("div", { class: "head-at" }, crumb([tr(RIBBON_NAME[p.ribbon] || "Tasks"), t ? scopeName(t.scope_id) : isNew ? tr("New task") : null]),
+      t ? el("p", { class: "head-title", id: "head-title", "aria-hidden": "true", title: t.title, text: t.title }) : null,
+      p.told.form ? el("p", { class: "head-unsaved", id: "head-unsaved", hidden: !formDirty(p), text: tr("Not saved yet") }) : null),
     t && !p.edit && !t.archived && lists ? el("button", { type: "button", class: "btn", id: "panel-edit", onclick: () => panelMode(p, true), text: tr("Edit") }) : null,
     el("button", { type: "button", class: "btn subtle close", id: "panel-close", "aria-label": tr("Close"), onclick: () => closePanel(), text: "×" }));
   const body = frame(null, null, [], { cls: "task-main" }), parts = [head, body];
@@ -404,7 +415,12 @@ function setStatus(p, v) {
   const last = press(id, v);
   if (held.has(id)) renderAll();
   saveRun({ panel: p, send: () => api("save", { task: { task_id: id, status: v } }), look: lookAt(id, (x) => x.status === v),
-    took: (r) => { last.over(); putTask(r); renderPanel(); renderAll(); if (p.hist) panelAgain(p); toast(tr("Saved.")); },
+    took: (r) => {
+      last.over(); putTask(r);
+      const more = S.panel === p && p.edit && formDirty(p);      // the form was opened and changed meanwhile
+      if (more) p.told.form = true;
+      renderPanel(); renderAll(); if (p.hist) panelAgain(p); toast(tr(more ? EARLIER : "Saved."));
+    },
     failed: (e) => { last.over(); renderAll(); if (S.panel === p) renderPanel(); tellStay(id, t.title, e); } });
 }
 
@@ -413,7 +429,10 @@ function setStatus(p, v) {
 const field = (id, label, control, more) => el("div", { class: "field" }, el("label", { class: "lbl", for: id, text: label }), control, more);
 // Save is off when there is nothing to save. After a lost answer there may be: the file can hold what was sent, whatever stands here now.
 const saveOff = (p) => p.busy || (!!p.task && (!!p.task.archived || !(formDirty(p) || p.unsure)));
-function formTouch(p) { const b = $("#panel-save"); if (b) b.disabled = saveOff(p); }
+function formTouch(p) {
+  const b = $("#panel-save"); if (b) b.disabled = saveOff(p);
+  for (const n of document.querySelectorAll("#head-unsaved, #t-save-pending")) n.hidden = !formDirty(p);      // typed back to what is on file: nothing is unsaved
+}
 /* A box for one line of text that shows all of it: it grows with the text (growAll, after every drawing and when the width changes).
    Enter saves, as in any box of one line; a line break that is pasted in becomes a blank. */
 function lineBox(p, key, id, max, placeholder) {
@@ -511,8 +530,8 @@ function drawForm(p, say) {
     el("div", { class: "form-foot" },
       el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: saveOff(p) ? true : null, text: p.busy ? tr("Saving…") : tr(isNew ? "Add the task" : "Save changes") }),
       el("button", { type: "button", class: "btn", id: "panel-cancel", disabled: p.busy ? true : null, onclick: cancelEdit, text: tr("Cancel") })),
-    // Save stayed open because the form changed while it ran: that typing is not saved yet
-    p.told.form && formDirty(p) && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", text: tr("Changes made while saving are not saved yet") }) : null);
+    // Save stayed open because the form changed while it ran: that typing is not saved yet (the head says so too, #head-unsaved)
+    p.told.form && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", hidden: !formDirty(p), text: tr("Changes made while saving are not saved yet") }) : null);
   for (const n of [title, due]) if (p.wrong[n.id]) fieldSay(n, p.wrong[n.id]);
   return form;
 }
@@ -699,26 +718,28 @@ function tickStep(p, id, done) {
    this person changed is sent (saving.js: meet); a field somebody else has changed too is asked about. Afterwards the task is there
    to be read, with its new values (a new one takes its id and its steps' ids). With a comment or a step still pending the lines say
    so. When the form was changed while Save ran it stays open: what was typed meanwhile stays, not saved yet, and a second Save
-   changes that task and makes no other. In reading the same Save sends the steps that were added there, quietly; one added while it
+   changes that task and makes no other. A Save that makes the task "Done" says so in the bar with Undo, as "Done" in reading does
+   (doneBar, lists.js). In reading the same Save sends the steps that were added there, quietly; one added while it
    runs goes next. */
 function saveTask() {
   const p = S.panel;
   if (!p || p.busy || !p.form) return;
   const quiet = !p.edit;
+  let last = null;                                 // the status is changed: is it still the last one pressed for this task?
   if (!quiet) {
     p.wrong = formWrong(p);
     for (const id of ["t-title", "t-due"]) { const n = $("#" + id); if (n) fieldSay(n, p.wrong[id]); }
     const first = $("#" + Object.keys(p.wrong)[0]);
     if (first) { first.focus(); return; }
     kitUndoClear();                                // another action: the one before stands
-    if (p.task && p.form.status !== p.base.status) pressOver(p);
+    if (p.task && p.form.status !== p.base.status) last = pressOver(p);
   }
   const isNew = !p.task;
   p.saving = { base: copyForm(p.base), form: copyForm(p.form) };
   p.busy = true; p.err = null;
   renderPanel();
   saveRun({ panel: p, send: () => (p.task ? sendChange(p) : sendNew(p)), look: () => p.saving.sent.look(),
-    took: (r) => saveTook(p, r, isNew, quiet),
+    took: (r) => saveTook(p, r, isNew, quiet, last),
     failed: (e) => {
       const s = p.saving, title = s.form.title.trim();
       p.busy = false;
@@ -793,8 +814,11 @@ function readIn(p) {
   if (!p.task) p.base = copyForm(p.unsure.form);    // the new task of an earlier press, found
   follow(p, now); p.unsure = null;
 }
-function saveTook(p, r, isNew, quiet) {
+function saveTook(p, r, isNew, quiet, last) {
   const nothing = r.nothing, here = S.panel === p, s = p.saving;
+  // done by this Save (or by the one before it, whose answer never came); and the names of all that was sent
+  const was = !isNew && last && last() && s.base.status !== "done" && s.form.status === "done" && r.status === "done" ? Object.assign({}, r, { status: s.base.status }) : null;
+  const sent = Object.keys(Object.assign({}, p.unsure && p.unsure.out, s.sent && s.sent.out));
   delete r.nothing;
   p.busy = false; p.saving = null; p.unsure = null;
   let more = false, next = false;
@@ -807,9 +831,12 @@ function saveTook(p, r, isNew, quiet) {
     addrNamed(p);
     if (!quiet) { p.told = { comment: pendingComment(p), step: pendingStep(p), form: more }; p.said = false; }
   }
+  if (was) { holdRow(was); rest(p.id, 0); }
   putRow(r);
+  if (was) doneBar(was, r, sent.some((k) => k !== "status"));
   if (!quiet && p.waits) p.waits.steps = [];       // what was taken away in the form is taken away for good
-  if (!quiet || !here) toast(tr(isNew ? "Task added." : nothing ? "Nothing to save. The task stays as it is." : "Saved."));
+  const plain = isNew ? "Task added." : "Saved.", says = nothing ? (more ? "Changes made while saving are not saved yet" : "Nothing to save. The task stays as it is.") : here ? savedSay(p, plain) : plain;
+  if ((!quiet || !here) && !(was && says === plain)) toast(tr(says));          // the bar says it already
   renderAll();
   if (!here) return;
   if (p.hist) panelAgain(p);
