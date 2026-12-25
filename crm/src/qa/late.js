@@ -1,4 +1,4 @@
-// The CRM's checks, a save that the service stores after the page has stopped waiting (26 Dec 2026, slice 6.7, second round). At
+// The CRM's checks, a save that the service stores after the page has stopped waiting (25 Dec 2026, slice 6.7, second round). At
 // 20 seconds the form is free, with the words of every request without an answer; the write itself is not cut: it stays under way
 // for two minutes. The next Save on that client waits for it, so it can neither overwrite newer words nor stand there twice, and
 // its answer, when it comes after all, puts the "may or may not be saved" away and shows what is on record.

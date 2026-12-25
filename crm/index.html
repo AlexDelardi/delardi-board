@@ -353,7 +353,7 @@ button.stat[aria-pressed="true"] { border-color: var(--navy); border-top-width: 
 }
 #app > main > .scoreboard { margin-bottom: 8px; }
 .figures-old { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; font-size: 13px; line-height: 1.45; color: var(--slate); }
-:is(.figures-old, .clear-all)[hidden] { display: none; }
+:is(.figures-old, .clear-all)[hidden], body.offline .card-old { display: none; }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 -24px; padding: 8px 24px; background: var(--white); }
 .toolbar .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -1680,7 +1680,7 @@ async function act(action, payload, okMsg) {
       }
     } else if (edit && edit.opened) {
       Object.assign(edit, { waits: true, clash: false });
-      const read = async () => { const n = ++cardAsk, now = await readFirst(id); if (!gone() && open()) { S.card = now; S.cardSeq = n; takeFresh(now); } return now; };
+      const read = async () => { const n = ++cardAsk, now = await readFirst(id); if (!gone() && open()) { Object.assign(S, { card: now, cardSeq: n, cardOld: false }); takeFresh(now); } return now; };
       await inTime(edit.reading, 5000);
       const landed = edit.lost && underWay.has(id) && !gone() && open() && isLanded(edit, await read());
       if (landed) { if (edit.cut) edit.cut.over = true; } else await ends;
@@ -1743,12 +1743,13 @@ async function act(action, payload, okMsg) {
       renderDrawer();
     });
   }
-  if (err && mergedNote(err.raw)) S.cardStale = true;
+  if (err && isMerged(edit, err)) S.cardStale = true;
   if (S.cardStale) { S.cardStale = false; const reading = refreshCard(); if (S.edit) S.edit.reading = reading; }
 }
+function isMerged(e, err) { const m = mergedNote(err.raw); if (m && e) e.end = m[1]; return !!m; }
 function alsoInLine(w, err) { if (kitUnsavedAsking() || !$("#drawer form.editor")) S.formLine = { edit: w.edit, line: toastStay(notSaved(w.id, err)) }; }
 function savedHere(w, data, msg) {
-  S.card = data; S.cardSeq = ++cardAsk;
+  Object.assign(S, { card: data, cardSeq: ++cardAsk, cardOld: false });
   delete S.unsure[w.action];
   const newId = data.client.client_id !== w.id ? data.client.client_id : null;
   if (newId) S.cardId = newId;
@@ -1783,7 +1784,7 @@ function lateAnswer(w, data, err) {
       Object.assign(S, { formError: err.message, formAt: refusedAt(w.edit, err), formNew: !w.edit.caret, formStill: null });
       renderDrawer(); alsoInLine(w, err);
     } else { toastStay(notSaved(w.id, err)); renderDrawer(); }
-    if (mergedNote(err.raw)) refreshCard();
+    if (isMerged(w.edit, err)) refreshCard();
     return;
   }
   const newest = cardAsk === w.seq;
@@ -1846,7 +1847,8 @@ const copyOf = (v) => (Array.isArray(v) ? v.slice() : v);
 function takeFresh(d) {
   const e = S.edit;
   if (e && recordClosed(d.client) && ["park", "delete", "lookup", "merge"].includes(e.kind) && S.ov[S.ov.length - 1] === "edit") { kitConfirmCancel(); cancelEdit(); return false; }
-  if (e && e.kind === "note" && mergedInto(d.client) !== (e.merged || null)) { e.merged = mergedInto(d.client); if (e.merged) S.formError = null; return true; }
+  const into = mergedInto(d.client) && ((e && e.end) || mergedInto(d.client));
+  if (e && e.kind === "note" && into !== (e.merged || null)) { e.merged = into; if (into) S.formError = null; return true; }
   if (!e || !e.opened) return false;
   const now = LOADED[e.kind](e, d), moved = Object.keys(now).filter((k) => !sameValue(k, e.opened[k], now[k]));
   if (!moved.length) return false;
@@ -4877,7 +4879,7 @@ function noteForm(e) {
 }
 
 function cardOldLine() {
-  if (!S.cardOld || S.offline) return null;
+  if (!S.cardOld) return null;
   return el("div", { class: "figures-old card-old" }, [el("span", { role: "status", text: tr("This page could not be read again. It may be out of date.") }), " ",
     el("button", { type: "button", class: "btn sm", onclick: (e) => { const b = e.currentTarget; if (b.getAttribute("aria-disabled")) return; b.setAttribute("aria-disabled", "true"); b.textContent = tr("Loading…"); refreshCard(); }, text: tr("Try again") })]);
 }
@@ -6441,7 +6443,7 @@ Object.assign(RU, {
   "A similar name in Telegram.": "Похожее имя в Telegram.",
   "Till: {n} items, last {d}": "Касса: изделий {n}, последняя покупка {d}",
   "{n} would move to this record.": "В эту запись перейдут: {n}.",
-  "Same client, link": "Тот же клиент, связать",
+  "Same client: link them": "Это тот же клиент: связать",
   "Not this client": "Не этот клиент",
   "Link this chat to {id}?": "Связать этот чат с {id}?",
   "Link chat": "Связать чат",
@@ -6600,7 +6602,7 @@ function sectionTgSuggest(data) {
       !editable(c) ? null
         : el("div", { class: "actions" }, [
             el("button", { class: "btn", type: "button", disabled: S.busy ? true : null, "data-act": "tg-link",
-              onclick: () => tgLinkAsk(c, s), text: tr("Same client, link") }),
+              onclick: () => tgLinkAsk(c, s), text: tr("Same client: link them") }),
             el("button", { class: "btn quiet", type: "button", disabled: S.busy ? true : null, "data-act": "tg-reject",
               onclick: () => act("telegram_reject", { chat: s.ref }, tr("Marked as not this client.")), text: tr("Not this client") }),
           ]),
@@ -8257,7 +8259,7 @@ closeAddClient = function (fromHistory, then) {
 
 const NEW = "";
 let addSent = null;
-const addHolds = (e) => JSON.stringify([e.name, e.phone, e.gender, e.dobText, e.owner, e.how, e.note].map(typedText));
+const addHolds = (e) => e && JSON.stringify([e.name, e.phone, e.gender, e.dobText, e.owner, e.how, e.note].map(typedText));
 const callPlain = call;
 call = (action, payload, limit, times) => (action === "client_add" && !times ? sendNew(payload) : callPlain(action, payload, limit, times));
 async function sendNew(payload) {
@@ -8280,7 +8282,7 @@ async function sendNew(payload) {
 function lateNew(w, data, err) {
   if (S.locked || S.session !== w.session || (err && lostAnswer(err))) return;
   Object.assign(w, { data, err, id: data && data.client.client_id });
-  if (S.add !== w.form) {
+  if (!S.add || S.add !== w.form) {
     for (const n of document.querySelectorAll("#toast-stay > div")) if ([NO_ANSWER, RU[NO_ANSWER]].includes(n.firstChild.textContent)) toastStayOff(n);
     if (err) toastStay(tr("Add a client") + ": " + err.message);
     else { toast(tr("Saved: {id}.", { id: w.id })); refreshBehind(); }

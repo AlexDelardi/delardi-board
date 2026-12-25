@@ -744,9 +744,10 @@ function noteForm(e) {
 }
 
 /* --------------------------------------------------------- drawing the page */
-// The client could not be read again (S.cardOld, app.js): what stands here is from before. Without a line the band says it.
+// The client could not be read again (S.cardOld, app.js): what stands here is from before. While there is no line the band
+// says it, and this is hidden (list.css).
 function cardOldLine() {
-  if (!S.cardOld || S.offline) return null;
+  if (!S.cardOld) return null;
   return el("div", { class: "figures-old card-old" }, [el("span", { role: "status", text: tr("This page could not be read again. It may be out of date.") }), " ",
     el("button", { type: "button", class: "btn sm", onclick: (e) => { const b = e.currentTarget; if (b.getAttribute("aria-disabled")) return; b.setAttribute("aria-disabled", "true"); b.textContent = tr("Loading…"); refreshCard(); }, text: tr("Try again") })]);
 }

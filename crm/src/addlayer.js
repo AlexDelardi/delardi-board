@@ -29,7 +29,7 @@ closeAddClient = function (fromHistory, then) {
 /* ---------------------------------------------------- the save, its answer late */
 const NEW = "";                                      // where a client who has no number yet stands among the writes under way
 let addSent = null;                                  // the last one sent: its form, what stood in it, and what came after the limit
-const addHolds = (e) => JSON.stringify([e.name, e.phone, e.gender, e.dobText, e.owner, e.how, e.note].map(typedText));
+const addHolds = (e) => e && JSON.stringify([e.name, e.phone, e.gender, e.dobText, e.owner, e.how, e.note].map(typedText));
 const callPlain = call;
 // the form's own request (addSubmit, addclient.js); sendWrite's, which says how long it waits, goes through
 call = (action, payload, limit, times) => (action === "client_add" && !times ? sendNew(payload) : callPlain(action, payload, limit, times));
@@ -55,7 +55,7 @@ async function sendNew(payload) {
 function lateNew(w, data, err) {
   if (S.locked || S.session !== w.session || (err && lostAnswer(err))) return;
   Object.assign(w, { data, err, id: data && data.client.client_id });
-  if (S.add !== w.form) {
+  if (!S.add || S.add !== w.form) {
     for (const n of document.querySelectorAll("#toast-stay > div")) if ([NO_ANSWER, RU[NO_ANSWER]].includes(n.firstChild.textContent)) toastStayOff(n);
     if (err) toastStay(tr("Add a client") + ": " + err.message);
     else { toast(tr("Saved: {id}.", { id: w.id })); refreshBehind(); }

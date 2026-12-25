@@ -5,7 +5,7 @@
    ========================================================================= */
 #app > main > .scoreboard { margin-bottom: 8px; }
 .figures-old { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; font-size: 13px; line-height: 1.45; color: var(--slate); }
-:is(.figures-old, .clear-all)[hidden] { display: none; }
+:is(.figures-old, .clear-all)[hidden], body.offline .card-old { display: none; }
 
 /* ---- one row: the search, Filters, the two actions; under it what is switched on */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 -24px; padding: 8px 24px; background: var(--white); }

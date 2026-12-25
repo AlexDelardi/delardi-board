@@ -441,7 +441,7 @@ async function act(action, payload, okMsg) {
       }
     } else if (edit && edit.opened) {
       Object.assign(edit, { waits: true, clash: false });
-      const read = async () => { const n = ++cardAsk, now = await readFirst(id); if (!gone() && open()) { S.card = now; S.cardSeq = n; takeFresh(now); } return now; };
+      const read = async () => { const n = ++cardAsk, now = await readFirst(id); if (!gone() && open()) { Object.assign(S, { card: now, cardSeq: n, cardOld: false }); takeFresh(now); } return now; };
       await inTime(edit.reading, 5000);
       // the form's own earlier save, still under way: is it on record by now? Then nothing can land on this one
       const landed = edit.lost && underWay.has(id) && !gone() && open() && isLanded(edit, await read());
@@ -506,14 +506,17 @@ async function act(action, payload, okMsg) {
       renderDrawer();
     });
   }
-  if (err && mergedNote(err.raw)) S.cardStale = true;      // the page does not know yet that the record was merged
+  if (err && isMerged(edit, err)) S.cardStale = true;      // the page does not know yet that the record was merged
   if (S.cardStale) { S.cardStale = false; const reading = refreshCard(); if (S.edit) S.edit.reading = reading; }
 }
+// Refused: the record was merged. The refusal names the record that is kept at the end of a chain of merges, the page only
+// knows the next one: the form keeps the refusal's (edit.end, takeFresh).
+function isMerged(e, err) { const m = mergedNote(err.raw); if (m && e) e.end = m[1]; return !!m; }
 // What is wrong in a form that is not on the tab that is shown, or that a question covers: said in a line as well.
 function alsoInLine(w, err) { if (kitUnsavedAsking() || !$("#drawer form.editor")) S.formLine = { edit: w.edit, line: toastStay(notSaved(w.id, err)) }; }
 // Saved, and the client's page is still the one it was pressed on: the page shows the answer, the save's form closes.
 function savedHere(w, data, msg) {
-  S.card = data; S.cardSeq = ++cardAsk;
+  Object.assign(S, { card: data, cardSeq: ++cardAsk, cardOld: false });
   delete S.unsure[w.action];
   // After a merge the card is the kept record: its address changes once the
   // form's history step is gone.
@@ -555,7 +558,7 @@ function lateAnswer(w, data, err) {
       Object.assign(S, { formError: err.message, formAt: refusedAt(w.edit, err), formNew: !w.edit.caret, formStill: null });
       renderDrawer(); alsoInLine(w, err);
     } else { toastStay(notSaved(w.id, err)); renderDrawer(); }
-    if (mergedNote(err.raw)) refreshCard();
+    if (isMerged(w.edit, err)) refreshCard();
     return;
   }
   const newest = cardAsk === w.seq;                  // nothing was asked or saved since: this answer is the newest there is
@@ -640,7 +643,8 @@ function takeFresh(d) {
   const e = S.edit;
   if (e && recordClosed(d.client) && ["park", "delete", "lookup", "merge"].includes(e.kind) && S.ov[S.ov.length - 1] === "edit") { kitConfirmCancel(); cancelEdit(); return false; }
   // a note: the page behind and the form say that the record was merged meanwhile (noteForm)
-  if (e && e.kind === "note" && mergedInto(d.client) !== (e.merged || null)) { e.merged = mergedInto(d.client); if (e.merged) S.formError = null; return true; }
+  const into = mergedInto(d.client) && ((e && e.end) || mergedInto(d.client));
+  if (e && e.kind === "note" && into !== (e.merged || null)) { e.merged = into; if (into) S.formError = null; return true; }
   if (!e || !e.opened) return false;
   const now = LOADED[e.kind](e, d), moved = Object.keys(now).filter((k) => !sameValue(k, e.opened[k], now[k]));
   if (!moved.length) return false;

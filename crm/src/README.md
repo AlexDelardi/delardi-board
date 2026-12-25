@@ -37,7 +37,7 @@ others in the order of the table. A file of `css/` or a script that the build do
 | `overview.js` | the client's page as recomposed on 13 Dec 2026: the head (figures and actions), the Overview in columns, the row of add buttons, "Full record" |
 | `listx.js` | sorting, the column checklists, which columns the list shows (all nine from 1280 px; under it Status, Segment and Lifecycle stand under the name, under 1024 px also ABC, Owner and Last contact; one more goes when the table would not fit) |
 | `addclient.js` | adding a client by hand (v12, 12 Oct 2026). Built into the Cash Registry too: after a change build and test the till as well |
-| `addlayer.js` | that form over the CRM's page, on the kit's controller (the till has its own) |
+| `addlayer.js` | that form over the CRM's page, on the kit's controller (the till has its own), and its save when the answer comes late |
 | `xlsx.js` | the workbook writer: a stored zip and the sheet XML, written by hand so the page still loads nothing from anywhere (v13) |
 | `export.js` | the download dialog, the sheet's columns and the file name (v13, 15 Oct 2026) |
 
@@ -82,12 +82,19 @@ The filter bar, the pills and the filter panel live in `list.js` and `listx.js`;
   red only on the merge and the removals. Set aside is a form with a reason and no confirm; Restore is its reverse.
   Every form on the client's page asks "Leave without saving?" (`ui/unsaved.js`) on every way out but its own Cancel. Back while a confirm is
   open closes it as Cancel along with the page under it.
-- **Every wait has an end.** `call()` (`app.js`) cuts a request after 20 seconds, the workbook's after 60 (`apiLimit`). A save that
-  was cut counts as one without an answer (`lostAnswer`): the form is free with its text, the next Save looks first, and
-  nobody is told that it was not saved. It says nothing about the line: the "No connection" band stays off. Figures over the
-  list that could not be read again are asked for once more after the list; if that fails too, a line under them says so.
+- **Every wait has an end.** `call()` (`app.js`) cuts a request after 20 seconds, the workbook's after 60 (`apiLimit`). It says
+  nothing about the line: the "No connection" band stays off. Figures over the list that could not be read again are asked for
+  once more after the list; if that fails too, a line under them says so. An open client who could not be read again keeps
+  the page as it was, with a line under the tabs that it may be out of date and Try again (`cardOldLine`).
+- **A save is not cut, only the wait for it.** After 20 seconds the form is free with its text and the page says that there was no
+  answer, but the request stays under way for two minutes (`sendWrite`, `underWay`), because the service may store it long
+  after. The next save on that client waits for it, 15 seconds and no longer, then says that the earlier one has not
+  answered yet: so an old save never lands on newer words, and a note, a contact, a date or a new client (`addlayer.js`) is
+  never there twice. An answer that comes in that time puts the "may or may not be saved" away and shows what is on record
+  (`lateAnswer`). A note, contact or date whose answer was lost is looked for before it is sent again (`SAVED_ALREADY`).
 - **Merged while a note is written.** The form says into which record, with the way there; Save is off and the text stays
-  (`takeFresh`, `noteForm`). The same when the service refuses the note ("This record was merged into … Write the note there.").
+  (`takeFresh`, `noteForm`). The same when the service refuses the note ("This record was merged into … Write the note there."):
+  after a chain of merges the refusal names the record at its end, and so does the form.
 - **Days are Tashkent's,** whatever the device says, in one form: "18 Nov 2026, 01:30", «18 ноя 2026, 01:30» (`parts.js`); in the
   workbook 18.11.2026.
 - **Export.** The phone numbers are off until ticked; the dialog says the download is logged and the administrator is
@@ -118,7 +125,7 @@ with openpyxl — a file that only opens in the thing that wrote it is not a fil
 every width (the mock's richest record, `DLD-0901`, and its barest, `DLD-0902`), unsaved typing, the brand at read time and
 the ticket button, the delete rule, the kit's confirms in English and Russian, what every state shows and says (`seen.js`,
 `answers.js`, `forms.js`, `rights.js`) the page as one whole (`whole.js`) what the last
-reviews found (`points.js`) and that every wait has an end (`ends.js`). The checks that all tools share are in
+reviews found (`points.js`), that every wait has an end (`ends.js`) and what becomes of a save that arrives late (`late.js`). The checks that all tools share are in
 `qa/` at the root: `node qa/v4-shell.cjs`, `node qa/v4-print.cjs`; `TOOLS=crm` for this one.
 
 ## The API
