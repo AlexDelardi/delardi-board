@@ -3,9 +3,10 @@
 // invented data (qa/lib/v4tools.cjs), in English and Russian, on a wide screen and on an iPad held upright, and looked at
 // as the paper shows them: print styles, the width of the sheet inside its margins (the page's own @page).
 //   content   what the page is about is on the paper, and the browser makes a PDF of A4 sheets of it
-//   cut       nothing reaches over the right edge, no box holds more than it shows, nothing sticks out of its frame or cell
+//   cut       nothing reaches over the right edge, no box holds more than it shows (at its side or at its foot), nothing sticks out of its frame or cell
 //   ink       no navy bar and no other large dark ground; the bar, the tabs, the buttons and whatever is fixed to the
-//             window are not printed. A ground that says something (DATA: the bars of a chart, the classes) may be dark, but
+//             window are not printed. Of a few buttons beside each other the chosen one may stand there as plain words (no line, no ground:
+//             "Shop floor", the status in a form): that is what is read. A ground that says something (DATA: the bars of a chart, the classes) may be dark, but
 //             it must print whatever the browser's setting for backgrounds (print-color-adjust)
 //   heads     a table has its head, one word per column, repeated on every sheet; folded, each value has its label (a word of its
 //             own, or the name its row begins with); a row is not cut in two by the end of a sheet
@@ -27,13 +28,15 @@ const PRINT = {
   inventory: ['pieces', 'pieces-totals', 'review', 'review-answer', 'colibri', 'piece', 'piece-edit', 'import-errors', 'import-waiting', 'training'],
   crm: ['clients', 'list-full', 'list-pills', 'list-rep', 'client-overview', 'client-full-record', 'client-purchases', 'client-cleanup', 'client-history', 'client-dnc', 'client-long-names', 'cockpit', 'cockpit-manager', 'insights-full', 'insights-numbers'],
   registry: ['tickets', 'tickets-long', 'ticket', 'ticket-long', 'ticket-voided', 'ticket-compare', 'receipt', 'receipt-posted', 'receipt-training', 'ticket-receipt'],
+  tasks: ['my', 'my-full', 'my-undo', 'team', 'team-full', 'team-back', 'team-waiting', 'done-full', 'archive', 'task', 'task-full', 'task-edit', 'task-edit-full', 'task-new', 'task-archived', 'task-history'],
+  home: ['tiles', 'tiles-few-rights'],
   performance: ['month', 'month-usd', 'month-neg', 'month-empty', 'year', 'year-neg', 'brands', 'brands-neg', 'incentive', 'incentive-viewer', 'inputs', 'inputs-viewer', 'managers', 'managers-past', 'my-seller', 'rules']
 };
 const RECEIPT = { of: ['receipt', 'receipt-posted', 'receipt-training', 'ticket-receipt'], sel: '.receipt', dark: '.rc-mast, .rc-train', roll: 76 };
 // what must be on the paper, where it is not what the state must show on the screen: a window over the page, or an answer
 // being given, is not printed
 const CLIENT = ['#drawer-title', '#card-panel .frame'];
-const PAPER = { 'pieces-totals': ['#rows tr.prow'], 'review-answer': ['#rv-rows tr.rrow.open'], 'client-overview': CLIENT, 'client-purchases': CLIENT, 'client-cleanup': CLIENT, 'client-history': CLIENT };
+const PAPER = { 'my-undo': ['#screen-my li.task'], 'done-full': ['#screen-done li.task'], 'pieces-totals': ['#rows tr.prow'], 'review-answer': ['#rv-rows tr.rrow.open'], 'client-overview': CLIENT, 'client-purchases': CLIENT, 'client-cleanup': CLIENT, 'client-history': CLIENT };
 // the grounds that are the figure itself
 const DATA = { crm: '.heat, .heat-scale i, .part, .sw, .fill, .brand-bars i, .abc', performance: '.key, .ly-bar, .br-fill, .meter, .meter-fill, .my-bar, .my-fill' };
 const WINDOWS = [[1280, 800], [768, 1024]], A4 = 210 / 25.4 * 96, MM = 96 / 25.4;
@@ -48,6 +51,8 @@ async function onPaper(o) {
   const pdf = await page.pdf({ format: 'A4', preferCSSPageSize: true, printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } });
   const text = pdf.toString('latin1'), sheets = (text.match(/\/Type\s*\/Page\b/g) || []).length, box = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/.exec(text);
   if (!sheets || !box || Math.abs(box[1] - 595) > 2 || Math.abs(box[2] - 842) > 2) out.content.push('the PDF: ' + sheets + ' sheets of ' + (box ? box[1] + ' × ' + box[2] : '?') + ' pt; expected upright A4');
+  // what a page does itself just before it is printed (a box's text as text, folded parts opened): a real print says so, the emulated one does not
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
   await page.emulateMedia({ media: 'print' });
   // the margins of the page this screen is printed on: a named page (the till), else the one rule of the whole tool
   const margin = await page.evaluate((slip) => {
@@ -77,14 +82,15 @@ async function onPaper(o) {
     await page.setViewportSize(a4);
   }
   const more = await page.evaluate(([MAX, dark, data]) => {
-    const V = window.__v4, ink = [], heads = [], words = (n) => n.textContent.replace(/\s+/g, ' ').trim();
+    const V = window.__v4, ink = [], heads = [], short = [], words = (n) => n.textContent.replace(/\s+/g, ' ').trim();
     for (const n of document.querySelectorAll('body *')) {
       if (!V.drawn(n)) continue;
       const cs = getComputedStyle(n), r = n.getBoundingClientRect(), m = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(cs.backgroundColor);
       if (data && n.matches(data)) {
         if (m && m[4] !== '0' && cs.printColorAdjust !== 'exact') ink.push(V.desc(n) + ': its colour says something, and a browser leaves it out');
       } else if (m && m[4] !== '0' && (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 < 0.4 && r.width * r.height > MAX && !(dark && n.closest(dark))) ink.push(V.desc(n) + ': a dark ground of ' + Math.round(r.width) + ' × ' + Math.round(r.height) + ' px');
-      else if (n.matches('.kit-head, .kit-tabs, .btn')) ink.push(V.desc(n) + ': a control on paper');
+      else if (n.matches('.kit-head, .kit-tabs, .btn') && !(n.matches('.seg > [aria-pressed="true"]') && cs.borderTopStyle === 'none' && cs.borderBottomStyle === 'none' && (!m || m[4] === '0'))) ink.push(V.desc(n) + ': a control on paper');
+      if (cs.overflowY !== 'visible' && n.scrollHeight > n.clientHeight + 2 && r.height > 2) short.push(V.desc(n) + ': shows ' + n.clientHeight + ' px of its ' + n.scrollHeight);
       if (cs.position === 'fixed' && r.right > 0 && r.bottom > 0) ink.push(V.desc(n) + ': fixed to the window, so on every sheet over the text');
     }
     for (const t of document.querySelectorAll('.tbl')) {
@@ -106,9 +112,9 @@ async function onPaper(o) {
       const cut = rows.find(r => getComputedStyle(r).breakInside !== 'avoid');
       if (cut) heads.push(V.desc(cut) + ': a row may be cut in two by the end of a sheet');
     }
-    return { ink: ink.slice(0, 8), heads: heads.slice(0, 8) };
+    return { ink: ink.slice(0, 8), heads: heads.slice(0, 8), short: short.slice(0, 4) };
   }, [DARK_MAX, slip && slip.dark, Object.keys(DATA).filter(id => T.TOOLS[id] === o.tool).map(id => DATA[id])[0]]);
-  out.ink.push(...more.ink); out.heads.push(...more.heads);
+  out.ink.push(...more.ink); out.heads.push(...more.heads); out.cut.push(...more.short);
   o.errors.forEach(e => out.content.push(e));
   return { out, pdf, sheets };
 }
@@ -140,6 +146,11 @@ const PROOF = [
   { fault: 'a chart as wide as the screen it was drawn on', tool: 'performance', state: 'year', fails: ['cut'], edit: css('@media print{.chart-plot svg{width:1100px!important;max-width:none!important}}') },
   { fault: 'the split of the plan, folded, without the names of its fields', tool: 'performance', state: 'inputs', fails: ['heads'], edit: css('@media print{.tbl.in-split td::before{content:none!important}}') },
   { fault: 'the navy result tags of a manager as dark blocks', tool: 'performance', state: 'managers', fails: ['ink'], edit: css('@media print{.mgr-lines .tag.act{background:#082966!important}}') },
+  { fault: 'a long task cut at the foot of the window', tool: 'tasks', state: 'task-full', fails: ['cut'], edit: css('@media print{#task-panel{max-height:700px!important;overflow-y:auto!important}}') },
+  { fault: 'the open task fixed to the window, on every sheet', tool: 'tasks', state: 'task-full', fails: ['ink'], edit: css('@media print{#task-panel{position:fixed!important}}') },
+  { fault: 'the ribbon printed as a button', tool: 'tasks', state: 'my', fails: ['ink'], edit: css('@media print{.seg .btn[aria-pressed="true"]{border:1px solid #082966!important}}') },
+  { fault: 'Edit and × printed over a task', tool: 'tasks', state: 'task', fails: ['ink'], edit: css('@media print{.panel-head .btn{display:inline-flex!important}}') },
+  { fault: 'the greyed tiles of Home wider than the sheet', tool: 'home', state: 'tiles-few-rights', fails: ['cut'], edit: css('@media print{#tools{width:900px!important}}') },
   { fault: 'a page laid on its side', tool: 'inventory', state: 'piece', fails: ['content'], edit: css('@page{size:A4 landscape}') }
 ];
 
