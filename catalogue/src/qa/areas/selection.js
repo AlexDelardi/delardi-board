@@ -410,7 +410,7 @@ module.exports = async (browser) => {
     await remove(1);
     await page.evaluate(() => { location.hash = "#/"; }); await page.waitForSelector(".entry a");
     await undo();
-    ok((await cart()) === [A, B, C].join() && await count(page, ".entry a") === 4 && (await page.textContent(".entry-sel .n")).includes("3"), "undo: from the start screen the piece is back and the screen is redrawn", await cart());
+    ok((await cart()) === [A, B, C].join() && await count(page, ".entry a") === 5 && (await page.textContent(".entry-sel .n")).includes("3"), "undo: from the start screen the piece is back and the screen is redrawn", await cart());
     await toSelection();
     await remove(0);
     await page.evaluate((id) => { location.hash = "#/model/" + encodeURIComponent(id); }, A); await page.waitForSelector(".mp-top");

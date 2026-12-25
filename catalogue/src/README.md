@@ -183,3 +183,5 @@ Needs migration `20270102_cat_held_01_counts.sql`: run it before this version is
 - **Why** is for staff and never sent unasked. A request with `held_reasons: true` (exactly `true`) also gets `qty_damaged`, `qty_reserved` and `qty_booked_out` on the same rows, and in `facets` the option `held`. The service cannot know which view a screen is in, so the page asks only outside client view; any other caller gets no reason.
 - **Filter:** `stock = "held"` and `filters.availability = "held"`; `stock = "out"` leaves held designs out.
 - **`reference`** says `capabilities.held_reasons: true`: a page asks only a service that says so (filter version 2 refuses a key it does not know).
+
+"To order" on the start screen (25 Dec 2026, owner's wish): a card between Collections and Selection, and a line in the menu, open the list of every brand's designs that can be ordered (`avail=order`). The card says how many (`to_order` of `cat_reference`, summed) and names the brands with the most; with nothing to order there is no card and no line. Opening it does not change what the lists open on.

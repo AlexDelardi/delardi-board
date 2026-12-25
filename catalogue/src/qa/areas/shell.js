@@ -241,7 +241,7 @@ module.exports = async (browser) => {
     // the menu: the catalogue's sections
     await openMenu(page);
     const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
-    ok((await secs()) === "Home*,Brands,Category,Collections,Error reports", "menu: this tool's sections, the start current", await secs());
+    ok((await secs()) === "Home*,Brands,Category,Collections,To order,Error reports", "menu: this tool's sections, the start current", await secs());
     const sw = await page.$$eval("#kit-menu [data-part=switches] .kit-hbtn", (ns) => ns.map((n) => n.tagName + ":" + (n.getAttribute("aria-label") || "") + ":" + (n.getAttribute("href") || "") + ":" + n.textContent.trim()));
     ok(sw.join("|") === "A:Selection:#/selection:Selection|BUTTON:Show to a client::Show to a client|BUTTON:Hide amounts::Hide amounts", "menu 1024: the selection, client view and hide amounts are here, spelled out", sw);
     ok(await count(page, "#kit-menu [data-part=switches]") === 1, "menu 1024: once, under one heading");
@@ -249,7 +249,7 @@ module.exports = async (browser) => {
     await page.click("#kit-menu [data-part=sections] a >> text=Brands"); await settle(page);
     ok(!(await page.$("#kit-menu")) && (await page.evaluate(() => location.hash)) === "#/brands" && await count(page, ".tile") > 0, "menu: a section chosen opens it, and the menu closes");
     await openMenu(page);
-    ok((await secs()) === "Home,Brands*,Category,Collections,Error reports", "menu: the section shown is marked", await secs());
+    ok((await secs()) === "Home,Brands*,Category,Collections,To order,Error reports", "menu: the section shown is marked", await secs());
     await page.keyboard.press("Escape");
     // a phone: the same menu
     await page.setViewportSize({ width: 390, height: 844 }); await settle(page);

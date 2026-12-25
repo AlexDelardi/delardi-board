@@ -57,6 +57,15 @@ function searchBox(initial) {
 function renderStartShell() {
   return el("div", { class: "hero" }, [el("h1", { text: tr("Find a piece") })]);
 }
+// Everything that can be ordered: the list on To order, for all brands. The brands with the most designs to order are
+// named first. No card when nothing can be ordered. The number is the one the list opens on (cat_reference counts designs).
+function orderEntry(brands) {
+  const some = brands.filter((b) => b.to_order > 0).sort((a, b) => b.to_order - a.to_order);
+  if (!some.length) return null;
+  return el("a", { href: listHash({ availability: "order" }), class: "entry-order" }, [el("div", { class: "k", text: tr("To order") }),
+    el("div", { class: "n", text: trN("{n} models", some.reduce((a, b) => a + b.to_order, 0)) }),
+    el("div", { class: "c", text: some.slice(0, 4).map((b) => b.brand).join(" · ") + (some.length > 4 ? " …" : "") })]);
+}
 function renderStart() {
   const ref = S.ref || {};
   const brands = ref.brands || [];
@@ -66,6 +75,7 @@ function renderStart() {
     el("a", { href: "#/brands" }, [el("div", { class: "k", text: tr("Brands") }), el("div", { class: "n", text: trN("{n} brands", brands.filter(brandShown).length) }), el("div", { class: "c", text: brands.filter(brandShown).slice(0, 4).map((b) => b.brand).join(" · ") + (brands.filter(brandShown).length > 4 ? " …" : "") })]),
     el("a", { href: "#/categories" }, [el("div", { class: "k", text: tr("Category") }), el("div", { class: "n", text: tr("{n} categories", { n: Object.values(catCounts()).filter((c) => c.in_stock > 0).length }) }), el("div", { class: "c", text: CAT_ORDER.filter((c) => (catCounts()[c] || {}).in_stock > 0).map(catName).join(" · ") })]),
     el("a", { href: "#/collections" }, [el("div", { class: "k", text: tr("Collections") }), el("div", { class: "n", text: trN("{n} collections", collections.filter((c) => c.in_stock > 0).length) }), el("div", { class: "c", text: collections.filter((c) => c.in_stock).slice(0, 3).map((c) => c.collection).join(" · ") + " …" })]),
+    orderEntry(brands),
     selectionEntry(),
   ]);
   const out = [
