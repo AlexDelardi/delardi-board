@@ -200,6 +200,10 @@ module.exports = async (run, browser) => {
       const st = await page.textContent("#pass-state");
       check(lang + " another administrator: no Show passcode, New passcode is there, one line says why", !(await page.$("#pass-show")) && !!(await page.$("#pass-new")) && (lang === "ru" ? /Код администратора видит только он сам/ : /An administrator's passcode is shown to nobody else/).test(st), st);
       check(lang + " another administrator: nothing on the card says it can be looked up", !/can be looked up|можно посмотреть/i.test(await page.textContent("#person-panel")));
+      await page.click("#pass-new"); await yes(page); await page.waitForSelector("#code-dialog");
+      const note = await page.textContent("#code-note");
+      check(lang + " another administrator's new passcode: the box does not promise a second look", (lang === "ru" ? /Позже посмотреть его нельзя/ : /It cannot be looked up later/).test(note), note);
+      await page.click("#code-ok"); check(lang + " and the card still offers no look", !(await page.$("#pass-show")));
       await openCard(page, "Zz Tessa Boss");
       check(lang + " one's own can be looked up", !!(await page.$("#pass-show")));
       // the right was taken away and no new passcode issued: only the service knows; its refusal stands on the card

@@ -22,9 +22,13 @@ Rules worth knowing:
 - Every switch-off goes through `switch_off` (one step in the database: tasks, then the person); switching on stays on `save_person`.
 - A person who is already switched off and still has open tasks in their name gets a quiet "Hand over open tasks" button in their panel (asked for when the panel opens; no button when there is nothing, or when the question fails). It runs the same question under the title "Hand over {name}'s open tasks?" and calls `switch_off`, which for such a person only hands over what is left.
 - Nobody removes their own access to the tool or switches themselves off. A new person starts without any right: nobody's rights can be copied, they are given one by one in Rights.
+- Two administrators, one person: Save sends only what was changed, with `was`, the three boxes as they were when the typing in each began; no reading moves that. When somebody else has changed the same box meanwhile, the card shows both, "On file now" and "You typed", and Save waits for "Keep what I typed" or "Take what is on file". The page shows it as soon as a reading brings it, so also with a service that does not know `was`; otherwise after the refusal, when it reads again.
+- The question before switching off says how many browsers stay remembered and how many are forgotten (`devices_kept`, `devices_gone`; nothing when the service does not say).
+- After Add the new person's card opens; the box with the passcode and the card lead on to "Give rights".
+- A question is about the person on the card alone: Back, and an answer that closes the card, close it as Cancel. By keyboard the focus goes into the card (its heading) and back to the row on Close; after a change it stays in the card.
 - Every change is written to `acc_log`, and so is every look at a passcode.
 - "Sells" ("Продаёт", wave 5 slice 5.3b) is a tick in the person panel, in the look of a right, saved with the form (Save, or Add for a new person) and written to the history ("Sells: on" / "off"). It puts the person on the one list of sellers the till, the CRM and Performance pick from. While a person sells, their sales rep name (else their name) may not be the store's ("Shared (store)", "Unassigned"); and anyone's sales rep name may not be someone else's name or sales rep name, or a seller list spelling of someone else: the database refuses with "That sales rep name is the store's. A seller needs a name of their own." or "Someone else already has that sales rep name." (the page has the Russian).
-- A person made without a passcode (the former sellers, added from the old seller list in slice 5.3a) shows "No passcode" on the card and in the panel. They cannot be switched on until a passcode is issued ("New passcode"): the database refuses with "Issue a passcode first."
+- A person made without a passcode (the former sellers, added from the old seller list in slice 5.3a) shows "No passcode" on the card and in the card. They cannot be switched on until a passcode is issued ("New passcode"): "Switch on" waits and a line says so, and the database refuses with "Issue a passcode first."
 
 ## The list, the addresses
 
@@ -40,7 +44,9 @@ Every change goes through `saveRun()`: a right, the card, Add, switching on and 
 - A refusal of the service is shown as it is said. No answer, an answer that is not the service's own (`ITS_OWN` in `data.js`: a 200 with anything else in it) and a 5xx mean that nobody knows: the page reads again and says "It was saved." or "It was not saved. Try again."
 - When that reading fails too, what was pressed is shown as "Not known" with "Check again", never as on or off, and stays held. Any later reading that comes settles it.
 - A person who was added while the answer was lost: their card opens and says that nobody has seen the passcode and that a new one has to be issued. The line stays until that is done or the page is locked.
-- While the card is saved its boxes are held. A way out (a tab, another person, Back, the menu, Lock) waits for the answer: saved, it goes on; not saved, the person stays with the reason and the typing.
+- While the card is saved its boxes are held. A way out (a tab, another person, Back, the menu) waits for the answer: saved, it goes on; not saved, the person stays with the reason and the typing. **Lock always locks**: it waits two seconds at most, then locks whatever became of the save, and asks nothing more; no passcode comes on screen meanwhile.
+- "Not known" is said of what was pressed (`about` in `saveRun`): at the form when the role, the rep name or Sells is not known, of the person only when it is their switching on or off.
+- Add with a lost answer: somebody of that name is taken for the new person only when the history says that this administrator added them after the press. Else the page says that the name is taken, by whom, or that nobody knows who added them.
 
 ## Reading (`data.js`)
 
@@ -96,7 +102,13 @@ For a page's tests `qa/mock.js` answers in this way; `mock.old = true` makes it 
 
 Sign-in everywhere checks a SHA-256 of the passcode, as before. A passcode issued here is generated by `access-api` (a word and four digits) and returned once to the access manager. A copy is stored encrypted with AES-256-GCM so it can be looked up later; the key is derived from the function secret `ACCESS_PASSCODE_KEY` (32 characters or more), which is not in the database. Passcodes set before the tool have no copy and cannot be shown. If the secret is missing, passcodes cannot be issued or shown and the page says so; everything else works. If the secret is changed, earlier copies can no longer be read and those people need a new passcode.
 
-The page never keeps a passcode in its state: it lives in the dialog or the panel that shows it and goes with it.
+The page never keeps a passcode in its state: it lives in the dialog or the card that shows it and goes with it. How long it stands:
+
+- One that was **looked up** hides by itself after 60 seconds, and at once when the tab or the window is left (`visibilitychange`, `pagehide`), the card is closed, or another person, another screen, Back or Lock is chosen, also while the question about typing stands. Nothing asks before the look; the line above the button says that each look is recorded and leaves a notice.
+- A **new** one of somebody else stays until it is closed by hand (×, the scrim, Close); Lock and `pagehide` take it.
+- **An administrator's** is not offered to others, only "New passcode", with one line why. Where only the service knows it (the right was taken away and no new passcode issued since), its refusal takes the button away.
+- **The page the browser keeps for Back** holds nothing: on `pagehide` it lets go of the data, the card and every box (`clearPage`), on `pageshow` it loads anew, so the sign-in is asked before anything is drawn.
+- Nothing of a card or a passcode is printed.
 
 One's own new passcode (slice 6.0, U1-4): issuing it ends the reader's own session, so the page treats it apart.
 
@@ -105,7 +117,7 @@ One's own new passcode (slice 6.0, U1-4): issuing it ends the reader's own sessi
 - The idle lock, a lock or a new sign-in in another tab, and the single sign-in's own idle check still take the box away, and the code with it (`dropAll`, passed to `kitHubAdopt` as `leaving`). While the box is open the page keeps the shared "server heard from this session" time fresh, so no "still here" call goes out for the ended session: its 401 would otherwise send the page to the sign-in before the code was noted.
 - Scrolling now counts as activity for the idle lock, so a scroll while one's own new code is on show does not leave the page idle and set off a "still here" call for the ended session.
 - New passcode is off from the press until the question and the call have ended. If the answer is lost (no connection, no answer in 20 s) or cannot be read, nothing is issued again: for one's own passcode a box says "The change may have gone through. Your old passcode may no longer work. If you cannot sign in, use the administrator recovery steps."; for someone else the error is shown and their card is read again.
-- Someone else's passcode box is as before: ×, the scrim and Close close it.
+- Someone else's passcode box: ×, the scrim and Close close it; the focus starts on Close and Tab stays in the box.
 
 ## Files
 
@@ -128,6 +140,7 @@ One's own new passcode (slice 6.0, U1-4): issuing it ends the reader's own sessi
 | `build.py` | builds `../index.html`: `python3 build.py`; it stops when a script or a style in the folder is not in its lists |
 | `api/index.ts` | `access-api`, the only route to the data; a session gives a name, the database decides |
 | `qa/mock.js`, `qa/test.js`, `qa/lib.js` | a stand-in for the API and the page's checks, a file per part: `node qa/test.js` for all, `node qa/test.js people rights` for some (`ONLY=`, `SHOTS=`); parts can run side by side |
+| `qa/states.js`, `qa/looks.js` | the screens with the steps to them, and a look at each in three widths (`SHOTS=` for pictures) |
 | `qa/api.test.cjs` | `access-api` itself, compiled and run in Node against a stand-in database: `node qa/api.test.cjs` |
 
 The rules live in the database: `db/migrations/archive/20261125_acc_1_access.sql`, `20261125_acc_2_session.sql` and, for the hand-over of open tasks, `20261218_tsk_w3_2_archive_handover.sql`, checked by `db/tests/acc_t1_access.sql` (`db/dev/run_sql_tests.sh acc_`).

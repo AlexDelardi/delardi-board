@@ -7,6 +7,7 @@ Object.assign(RU, {
   "Hides in 60 seconds.": "Скроется через 60 секунд.",
   "Set {d}. It can be looked up here; each look is recorded and leaves a notice.": "Задан {d}. Его можно посмотреть здесь; каждый просмотр записывается и оставляет уведомление.",
   "Set {d}. An administrator's passcode is shown to nobody else; a new one can be issued.": "Задан {d}. Код администратора видит только он сам; можно выдать новый.",
+  "Give it to them now. It cannot be looked up later: an administrator's passcode is shown to nobody else.": "Передайте его сейчас. Позже посмотреть его нельзя: код администратора видит только он сам.",
   "Passcode set": "Код задан", "They have no right yet. Give rights next.": "Прав у человека пока нет. Следующий шаг: выдать права.",
 });
 function codeBox(code, id) {
@@ -67,10 +68,11 @@ function codeBack(box) {
 // and stays in the box. The button ("I have noted it. Back to sign-in") hands over to the home page's sign-in. The idle
 // lock, a lock in another tab and the shared idle check (dropAll) still take the box away, and the code with it.
 // next: somebody just added; the box also leads on to their rights, for they start without any.
-function showCode(title, code, own, next) {
+// once: an administrator's, which nobody else can look up later.
+function showCode(title, code, own, next, once) {
   if (S.locked || locking) return;                 // Lock was pressed and waits for a save (saving.js): nothing comes on screen any more
   const note = own ? "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again."
-    : "Give it to them now. You can look it up again on their card.";
+    : once ? "Give it to them now. It cannot be looked up later: an administrator's passcode is shown to nobody else." : "Give it to them now. You can look it up again on their card.";
   const ok = el("button", { type: "button", class: "btn primary", id: "code-ok", onclick: () => { const h = $("#code-dialog"); if (h) h.remove(); }, text: tr(own ? "I have noted it. Back to sign-in" : "Close") });
   // whatever of the kit is open (Help, the menu, a question) goes: this box must be read and closed now. It goes before the
   // box is put in, so that the kit frees the page first and the page is shut again below, not freed under the box.
@@ -182,7 +184,7 @@ async function newPasscode() {
     const Q = S.panel;                             // the card open now, if it is theirs (it may have been closed and opened again)
     if (Q && Q.person && Q.person.person_id === id) { Q.person = r.person; renderPanel(); }
     renderAll();
-    showCode(tr("New passcode for {name}", { name: p.name }), r.passcode, own);
+    showCode(tr("New passcode for {name}", { name: p.name }), r.passcode, own, null, adminCode(r.person));
     if (!own) load("snap", true);                       // their own session ended with the old passcode: nothing more to ask
   } finally { free(); }
 }

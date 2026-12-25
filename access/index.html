@@ -3048,7 +3048,7 @@ function panelBox(P) {
     body = [
       el("div", { class: "person-top" },
         el("div", { class: "person-meta panel-tags" },
-          el("span", { class: "tag " + (p.active && !lostState ? "info" : "line"), id: "p-state", text: tr(lostState ? "Not known" : p.active ? "Active" : "Switched off") }),
+          el("span", { class: "tag " + (p.active && !lostState ? "info" : "line"), id: "p-state", text: lostState ? tr("Not known") : p.active ? tr("Active") : LANG === "ru" ? "Отключён" : "Switched off" }),
           mine ? el("span", { class: "tag info", text: tr("This is you.") }) : null,
           p.test ? el("span", { class: "tag line", text: tr("Test login") }) : null,
           el("span", { class: "tag " + (p.passcode === "viewable" ? "info" : "line"), text: tr(passcodeTag(p)) }),
@@ -3064,7 +3064,6 @@ function panelBox(P) {
         el("div", { class: "part-act" },
           mayLook(p) ? el("button", { type: "button", class: "btn", id: "pass-show", onclick: showPasscode, text: tr("Show passcode") }) : null,
           el("button", { type: "button", class: "btn", id: "pass-new", onclick: newPasscode, disabled: S.passBusyFor[p.person_id] ? true : null, text: tr("New passcode") }))),
-      past,
       mine ? null : part("switch-box", "switch-box", tr(p.active ? "Switch off" : "Switch on"),
         unsure && !unsureOf(key, "form") ? unsureBox("snap", "panel-unsure") : null,
         el("p", { class: "small", id: first ? "switch-first" : "switch-say", text: tr(first ? "Issue a passcode first: without one they cannot sign in." : p.active ? "They are signed out at once and cannot sign in. Their rights are kept, nothing is deleted."
@@ -3072,6 +3071,7 @@ function panelBox(P) {
         el("div", { class: "part-act" },
           el("button", { type: "button", class: "btn", id: "panel-switch", "aria-describedby": first ? "switch-first" : "switch-say", disabled: P.asking || held || first ? true : null, onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") }),
           !p.active && P.left ? handOverBtn() : null)),
+      past,
     ];
   }
   return el("section", { id: "person-panel", class: "frame one", "aria-labelledby": "panel-title" },
@@ -3259,6 +3259,7 @@ Object.assign(RU, {
   "Hides in 60 seconds.": "Скроется через 60 секунд.",
   "Set {d}. It can be looked up here; each look is recorded and leaves a notice.": "Задан {d}. Его можно посмотреть здесь; каждый просмотр записывается и оставляет уведомление.",
   "Set {d}. An administrator's passcode is shown to nobody else; a new one can be issued.": "Задан {d}. Код администратора видит только он сам; можно выдать новый.",
+  "Give it to them now. It cannot be looked up later: an administrator's passcode is shown to nobody else.": "Передайте его сейчас. Позже посмотреть его нельзя: код администратора видит только он сам.",
   "Passcode set": "Код задан", "They have no right yet. Give rights next.": "Прав у человека пока нет. Следующий шаг: выдать права.",
 });
 function codeBox(code, id) {
@@ -3307,10 +3308,10 @@ function codeBack(box) {
   if (!now || !btn) { codeOf = null; return; }
   now.replaceWith(box); btn.textContent = tr("Hide");
 }
-function showCode(title, code, own, next) {
+function showCode(title, code, own, next, once) {
   if (S.locked || locking) return;
   const note = own ? "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again."
-    : "Give it to them now. You can look it up again on their card.";
+    : once ? "Give it to them now. It cannot be looked up later: an administrator's passcode is shown to nobody else." : "Give it to them now. You can look it up again on their card.";
   const ok = el("button", { type: "button", class: "btn primary", id: "code-ok", onclick: () => { const h = $("#code-dialog"); if (h) h.remove(); }, text: tr(own ? "I have noted it. Back to sign-in" : "Close") });
   if (own) kitMenuClose();
   const { host } = modal("code-dialog", title, [codeBox(code, "code-out"), el("p", { class: "small", id: "code-note", text: tr(note) }), next ? el("p", { class: "small", id: "code-next", text: tr("{name} is added.", { name: next.name }) + " " + tr("They have no right yet. Give rights next.") }) : null],
@@ -3407,7 +3408,7 @@ async function newPasscode() {
     const Q = S.panel;
     if (Q && Q.person && Q.person.person_id === id) { Q.person = r.person; renderPanel(); }
     renderAll();
-    showCode(tr("New passcode for {name}", { name: p.name }), r.passcode, own);
+    showCode(tr("New passcode for {name}", { name: p.name }), r.passcode, own, null, adminCode(r.person));
     if (!own) load("snap", true);
   } finally { free(); }
 }

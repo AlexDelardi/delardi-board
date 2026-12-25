@@ -176,7 +176,7 @@ function panelBox(P) {
     body = [
       el("div", { class: "person-top" },
         el("div", { class: "person-meta panel-tags" },
-          el("span", { class: "tag " + (p.active && !lostState ? "info" : "line"), id: "p-state", text: tr(lostState ? "Not known" : p.active ? "Active" : "Switched off") }),
+          el("span", { class: "tag " + (p.active && !lostState ? "info" : "line"), id: "p-state", text: lostState ? tr("Not known") : p.active ? tr("Active") : LANG === "ru" ? "Отключён" : "Switched off" }),       // the group's word is for several
           mine ? el("span", { class: "tag info", text: tr("This is you.") }) : null,
           p.test ? el("span", { class: "tag line", text: tr("Test login") }) : null,
           el("span", { class: "tag " + (p.passcode === "viewable" ? "info" : "line"), text: tr(passcodeTag(p)) }),
@@ -192,7 +192,6 @@ function panelBox(P) {
         el("div", { class: "part-act" },
           mayLook(p) ? el("button", { type: "button", class: "btn", id: "pass-show", onclick: showPasscode, text: tr("Show passcode") }) : null,
           el("button", { type: "button", class: "btn", id: "pass-new", onclick: newPasscode, disabled: S.passBusyFor[p.person_id] ? true : null, text: tr("New passcode") }))),
-      past,
       mine ? null : part("switch-box", "switch-box", tr(p.active ? "Switch off" : "Switch on"),
         unsure && !unsureOf(key, "form") ? unsureBox("snap", "panel-unsure") : null,
         el("p", { class: "small", id: first ? "switch-first" : "switch-say", text: tr(first ? "Issue a passcode first: without one they cannot sign in." : p.active ? "They are signed out at once and cannot sign in. Their rights are kept, nothing is deleted."
@@ -201,6 +200,7 @@ function panelBox(P) {
           // without a passcode there is nothing to switch on: the service would refuse it, so nothing is asked
           el("button", { type: "button", class: "btn", id: "panel-switch", "aria-describedby": first ? "switch-first" : "switch-say", disabled: P.asking || held || first ? true : null, onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") }),
           !p.active && P.left ? handOverBtn() : null)),
+      past,
     ];
   }
   return el("section", { id: "person-panel", class: "frame one", "aria-labelledby": "panel-title" },
