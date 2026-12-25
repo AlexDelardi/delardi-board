@@ -453,6 +453,8 @@
     kitHubClear();
     signedOut(null);
   }
+  // The token of the session as the browser holds it now, whichever tab put it there; null for none.
+  function heldToken() { try { return (JSON.parse(get(KIT_HUB_KEY) || "null") || {}).token || null; } catch (e) { return null; } }
   // Asks the server who this is and what they may open. Only its 401 says that the session is over. Any other answer, or
   // none, says nothing about the person: they stay signed in with the tiles as they are, and may ask again.
   // quiet: nobody pressed anything (coming back to the page), so a failure is not said; the line's return asks again.
@@ -465,6 +467,8 @@
       if (no !== askNo) return;                                  // asked again meanwhile: that answer counts
       asking = false;
       if (!me || me.token !== token) return;                     // locked or signed in afresh meanwhile
+      // Another tab did so and this one has not heard of it yet: the answer is about a session this browser holds no more.
+      if (heldToken() !== token) { trouble = null; notice = null; check(); return; }
       var d = r.data;
       if (r.status === 200 && d && d.tools && typeof d.tools === "object") {
         var here = document.activeElement === $("again");        // the button goes with the trouble

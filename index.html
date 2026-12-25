@@ -2449,6 +2449,7 @@ function seasonMarkEl(kind) {
     kitHubClear();
     signedOut(null);
   }
+  function heldToken() { try { return (JSON.parse(get(KIT_HUB_KEY) || "null") || {}).token || null; } catch (e) { return null; } }
   var asking = false, askNo = 0, askedAt = 0, missed = false;
   function ask(quiet) {
     if (!me) return;
@@ -2458,6 +2459,7 @@ function seasonMarkEl(kind) {
       if (no !== askNo) return;
       asking = false;
       if (!me || me.token !== token) return;
+      if (heldToken() !== token) { trouble = null; notice = null; check(); return; }
       var d = r.data;
       if (r.status === 200 && d && d.tools && typeof d.tools === "object") {
         var here = document.activeElement === $("again");

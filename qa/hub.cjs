@@ -513,6 +513,28 @@ const dir = (id) => DIR[id] || id;
     }
   });
 
+  await run("home answer for another", async () => {
+    // the answer to "who is this" speaks of the session it was asked for. When the browser holds another one by then (another
+    // tab signed in or locked, and this tab has not heard of it yet), it neither writes nor clears it
+    for (const [answer, setup] of [["yes", () => {}], ["401", (w) => { w.net.me = [401]; }]]) for (const now of ["another person's session", "no session"]) {
+      const w = world(), sd = seed(w, "rep"); w.net = {};
+      const { ctx, page, errors } = await open(browser, w, "", { seed: sd, clock: true });
+      await page.waitForSelector("#tools:not([hidden])"); await wait(page);
+      let go; const held = new Promise((yes) => { go = yes; }), n = asks(w);
+      await ctx.route(HUB, async (r) => { if (JSON.parse(r.request().postData() || "{}").action === "me") await held; return r.fallback(); });
+      await page.clock.fastForward(61000); await comeBack(page); await wait(page);
+      setup(w);
+      const [, d] = hub(w, { action: "unlock", passcode: "boss" }), other = JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at, tools: d.tools });
+      await page.evaluate((v) => { if (v) localStorage.setItem("delardi_session", v); else localStorage.removeItem("delardi_session"); }, now === "no session" ? null : other);
+      go(); await page.waitForTimeout(300);
+      const has = await stored(page);
+      check("a late " + answer + ", the browser holds " + now + " by then: it is left so", asks(w) === n + 1 && has === (now === "no session" ? null : other), { asked: asks(w) - n, has: has && JSON.parse(has).name });
+      check("a late " + answer + ", the browser holds " + now + " by then: the page shows " + (now === "no session" ? "the sign-in" : "that person"), now === "no session" ? (await vis(page, "#signin")) && !(await vis(page, "#tools")) : (await vis(page, "#tools")) && (await page.textContent(WHO)) === "Zz Tessa Boss");
+      check("a late " + answer + " (" + now + "): no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+  });
+
   await run("home greyed tile", async () => {
     // a tile without the right is no link: nothing to open in a new tab, copy or drag. The keyboard still reaches it, and it says why
     const w = world(), sd = seed(w, "rep");
