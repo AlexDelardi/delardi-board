@@ -118,7 +118,7 @@ async function suspendSale() {
     else if (notKnown(e)) {
       toast(notKnownText(e, tr("It is not known whether the sale was suspended. Look in Suspended before you do it again.")), true, s);
       loadDrafts();                                // the number on the button, as it is now
-    } else if (e.status !== 401) toast(e.message, true, s);
+    } else if (e.status !== 401) { toast(e.message, true, s); numberGone(s, e, S.mode); }
   } finally { suspending = false; }
 }
 // The client of a suspended sale in words: the name (with the Clients right), the reference, the new client or Walk-in.
@@ -195,7 +195,7 @@ function letDraftGo(s, mode) {
   saveBack();
 }
 /* Cancel was asked for the suspended sale on screen and never answered with a yes (s.cancel_asked: the mode it is suspended
-   in). list: the suspended sales of that mode, really read now. A number in it: nothing is known yet, the request may still
+   in), or the server refused a Suspend or a Post because the number is not there (numberGone). list: the suspended sales of that mode, really read now. A number in it: nothing is known yet, the request may still
    arrive. A number not in it never comes back (pos_cancel_draft, pos_post_sale and pos_clear_training delete it, nothing
    else does), and the server refuses every Suspend and Post that names it. Which of them it was, the list does not say:
    so the words do not either. Without the number the pieces guard the sale: one that a colleague posted is sold, and the
@@ -208,6 +208,12 @@ function draftGone(list, mode) {
   letDraftGo(s, mode);
   toast([tr("Suspended sale #{n} is no longer in the list. The till cannot tell whether it was cancelled or posted in the meantime. What is on screen is a new sale now: look in Tickets before you post it.", { n }),
     backWarning()].filter(Boolean).join(" "), true);
+}
+// Refused because the suspended sale is not there (a colleague cancelled or posted it): the list is read, and draftGone says it.
+function numberGone(s, e, mode) {
+  const m = /^suspended sale (\d+) (not found|no longer exists)$/.exec(e.raw || "");
+  if (!m || Number(m[1]) !== Number(s.draft_id)) return;
+  s.cancel_asked = mode; saveBack(); loadDrafts();
 }
 async function cancelDraft(d) {
   if (draftHeld(d.draft_id)) { toast(tr("Part of a sale with unknown status: check Tickets first."), true); return false; }   // kept with the case

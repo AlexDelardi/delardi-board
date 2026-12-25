@@ -216,12 +216,11 @@ draw();
 
   // 8. one Russian word for one meaning, read from the word lists in the built pages (Home keeps its own under names, so it has the second check only)
   const SAID = { 'Your session has expired. Enter your passcode again.': 'Сеанс истёк. Введите код доступа ещё раз.', 'That session is not valid. Enter your passcode again.': 'Сеанс недействителен. Введите код доступа ещё раз.',
-    'Something went wrong on the server.': 'Ошибка на сервере.', 'Request failed ({n})': 'Запрос не выполнен ({n})', 'Loading…': 'Загружаем…', 'Saving…': 'Сохраняем…', 'Sending…': 'Отправляем…', 'Client reference': 'Номер клиента',
+    'Something went wrong on the server.': 'Ошибка на сервере.', 'Request failed ({n})': 'Запрос не выполнен ({n})', 'Loading…': 'Загружаем…', 'Saving…': 'Сохраняем…', 'Sending…': 'Отправляем…', 'Updating…': 'Обновляем…', 'Refreshing…': 'Обновляем…', 'Client reference': 'Номер клиента',
     'Reopen': 'Открыть снова', 'Restore': 'Вернуть', 'Arrived': 'Поступило', 'Note': 'Заметка', 'Training': 'Обучение', 'Telegram lead': 'Обращение из Telegram' };
   // «Обновляют» and the like are plain words, not what a page says while it works
   const GONE = /Сесси[яию]|Нет соединения|Ошибка запроса|код\S* клиента|(загружаю|проверяю|сохраняю|отправляю|обновляю|добавляю|удаляю)(?![мт])|(загрузка|отправка|проверка|обновление|сохранение)…|Лиды? из Telegram|примечани|верн(уть|ули|ено) в работу/gi;
-  const STAYS = { inventory: /"Примечание", "Страна"/g,         // the name of a column in Colibri's file
-    catalogue: /"Обновление…"/g };                              // cured beside this check (slice 6.7, second round): take this line out when both are together
+  const STAYS = { inventory: /"Примечание", "Страна"/g };      // the name of a column in Colibri's file
   for (const id of ['registry', 'inventory', 'crm', 'catalogue', 'access', 'tasks', 'performance', 'home']) {
     const html = read((id === 'home' ? '' : id + '/') + 'index.html'), other = [], gone = (STAYS[id] ? html.replace(STAYS[id], '') : html).match(GONE); let n = 0;
     for (const [en, ru] of Object.entries(SAID)) for (const bit of html.split(JSON.stringify(en) + ': "').slice(1)) { n++; if (!bit.startsWith(ru + '"')) other.push(en + ': ' + bit.slice(0, bit.indexOf('"'))); }

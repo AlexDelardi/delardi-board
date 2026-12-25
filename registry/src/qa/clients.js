@@ -821,6 +821,19 @@ module.exports = async (run, browser) => {
     check(N + "no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
+  // Nobody pressed Cancel here: a colleague took it away, and the server's refusal names the number
+  for (const how of ["suspend", "post"]) await run("taken away on another iPad, then " + how, async () => {
+    const { ctx, page, errors } = await resumed7({ mode: "live" }), N = `taken away elsewhere, ${how}: `;
+    mock.state.drafts = [];
+    if (how === "suspend") await page.click("#suspend");
+    else { await toPay(page, { walkIn: false }); await addPay(page, "cash", "245 000 000"); await post(page); await waitOutcome(page, /no longer exists/); }
+    await said(page, /#7 is no longer/);
+    check(N + "said that it is gone, and the sale is a new one", (await toastText(page)) === "err: " + GONE.en && (await onScreen(page)) === ",1,false", await toastText(page) + " " + await onScreen(page));
+    if (how === "suspend") { await page.click("#suspend"); await page.waitForFunction(() => !S.sale.lines.length, null, { timeout: 3000 }).catch(() => {}); }
+    check(N + (how === "suspend" ? "it can be suspended again" : "the refusal stays on the review"), how === "suspend" ? mock.state.drafts.length === 1 : /no longer exists/.test(await page.$eval("#main", (n) => n.textContent)));
+    check(N + "no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
   await run("suspended, and the list does not come", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await addLine(page, "2000000000031");

@@ -3867,7 +3867,7 @@ async function suspendSale() {
     else if (notKnown(e)) {
       toast(notKnownText(e, tr("It is not known whether the sale was suspended. Look in Suspended before you do it again.")), true, s);
       loadDrafts();
-    } else if (e.status !== 401) toast(e.message, true, s);
+    } else if (e.status !== 401) { toast(e.message, true, s); numberGone(s, e, S.mode); }
   } finally { suspending = false; }
 }
 function draftClient(d) {
@@ -3944,6 +3944,11 @@ function draftGone(list, mode) {
   letDraftGo(s, mode);
   toast([tr("Suspended sale #{n} is no longer in the list. The till cannot tell whether it was cancelled or posted in the meantime. What is on screen is a new sale now: look in Tickets before you post it.", { n }),
     backWarning()].filter(Boolean).join(" "), true);
+}
+function numberGone(s, e, mode) {
+  const m = /^suspended sale (\d+) (not found|no longer exists)$/.exec(e.raw || "");
+  if (!m || Number(m[1]) !== Number(s.draft_id)) return;
+  s.cancel_asked = mode; saveBack(); loadDrafts();
 }
 async function cancelDraft(d) {
   if (draftHeld(d.draft_id)) { toast(tr("Part of a sale with unknown status: check Tickets first."), true); return false; }
@@ -4507,6 +4512,7 @@ function attemptRefused(a, e) {
   }
   givenBack(a, { text: refusalText(e) });
   backOnReview();
+  numberGone(S.sale, e, a.mode);
   if (elsewhere()) return;
   const refs = /^Already on file: /.test(e.raw || "") ? (e.raw.match(/\b(?:DLD|PRS)-\d{3,}\b/g) || []) : [];
   if (refs.length && S.sale.new_client) openOnFile(refs);
