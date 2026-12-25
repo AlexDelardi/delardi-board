@@ -363,6 +363,60 @@ const dir = (id) => DIR[id] || id;
     await ctx.close();
   });
 
+  const comeBack = (page) => page.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); window.dispatchEvent(new Event("focus")); });
+  await run("home coming back", async () => {
+    // rights and unread notices are asked again when one comes back to the page, at most once a minute
+    {
+      const w = world(), sd = seed(w, "boss"); w.unread = 2;
+      const { ctx, page, errors } = await open(browser, w, "", { seed: sd, clock: true });
+      await page.waitForFunction(() => { const n = document.getElementById("unread"); return n && !n.hidden; });
+      const now = () => page.evaluate(() => ({ badge: document.getElementById("unread").hidden ? "" : document.getElementById("unread").textContent, tasks: !document.querySelector('.tool[data-tool="tasks"]').classList.contains("off") }));
+      w.unread = 0; w.tools["Zz Tessa Boss"].tasks = false;
+      await comeBack(page); await page.waitForTimeout(250);
+      check("coming back within a minute: nothing is asked", asks(w) === 1, asks(w));
+      await page.clock.fastForward(61000);
+      await page.focus('.tool[data-tool="crm"]');
+      await comeBack(page); await page.waitForTimeout(300);
+      const a = await now();
+      check("coming back after a minute: the unread badge is gone and the tile without the right is greyed", a.badge === "" && !a.tasks, a);
+      check("coming back: asked once, though the browser says it twice", asks(w) === 2, asks(w));
+      check("coming back: the keyboard stays where it was, nothing is said", (await page.evaluate(() => document.activeElement.getAttribute("data-tool"))) === "crm" && (await said(page)) === "");
+      w.unread = 5; w.tools["Zz Tessa Boss"].tasks = true;
+      await page.clock.fastForward(61000); await comeBack(page); await page.waitForTimeout(300);
+      const b = await now();
+      check("coming back later: a new count and a right given back are shown", b.badge === "5" && b.tasks && asks(w) === 3, b);
+      // it fails: nobody pressed anything, so nothing is said and nothing moves; the line's return asks again
+      w.net = { me: ["abort", 500] }; w.unread = 7;
+      for (const how of ["no line", "a server fault"]) {
+        await page.clock.fastForward(61000); await comeBack(page); await page.waitForTimeout(300);
+        check("coming back with " + how + ": the page stays as it is", (await said(page)) === "" && (await now()).badge === "5" && (await stored(page)) !== null, await said(page));
+      }
+      await online(page); await page.waitForTimeout(300);
+      check("coming back without a line: asked again when the line is back", (await now()).badge === "7", await now());
+      // the session ended meanwhile
+      w.sessions = {};
+      await page.clock.fastForward(61000); await comeBack(page);
+      check("coming back to a session that is over: the sign-in, and why", (await saysSoon(page, EN_ENDED)) && (await stored(page)) === null);
+      const n = asks(w);
+      await page.clock.fastForward(61000); await comeBack(page); await page.waitForTimeout(200);
+      check("coming back signed out: nothing is asked", asks(w) === n);
+      check("coming back: no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // signed in from another tab: this one has no count of its own, and asks when one comes back to it
+    {
+      const w = world(); w.unread = 4;
+      const { ctx, page } = await open(browser, w, "", { clock: true });
+      await page.waitForSelector("#signin:not([hidden])");
+      const two = await ctx.newPage(); await two.goto(BASE + "?season=off"); await two.waitForSelector("#signin:not([hidden])");
+      await signIn(two, "boss"); await two.waitForSelector("#tools:not([hidden])");
+      await page.waitForSelector("#tools:not([hidden])");
+      await comeBack(page); await page.waitForTimeout(300);
+      check("signed in from another tab: coming back brings the unread count", (await page.textContent("#unread")) === "4" && !(await page.$eval("#unread", (n) => n.hidden)));
+      await ctx.close();
+    }
+  });
+
   await run("home next", async () => {
     const w = world();
     let { ctx, page } = await open(browser, w, "?next=sales");

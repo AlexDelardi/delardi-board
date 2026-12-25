@@ -369,6 +369,7 @@
   function signedIn(s) {
     me = { token: s.token, name: s.name, expires_at: s.expires_at, tools: s.tools || {}, registry: s.registry };
     unread = unreadOf(s);
+    askedAt = Date.now();
     kitHubWrite(me);
     kitHubTouched();                                             // the server has just answered for this session
     if (!get(KIT_HUB_ACTIVE)) set(KIT_HUB_ACTIVE, String(Date.now()));   // an open page with no stamp is still counted
@@ -390,7 +391,7 @@
   function signedOut(why) {
     closeNews(false);
     kitMenuClose();
-    me = null; unread = 0; busy = false; signErr = null; notice = why || null; trouble = null;
+    me = null; unread = 0; busy = false; signErr = null; notice = why || null; trouble = null; missed = false;
     render();
     var p = $("pass"); p.value = "";
     try { p.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
@@ -403,11 +404,12 @@
   }
   // Asks the server who this is and what they may open. Only its 401 says that the session is over. Any other answer, or
   // none, says nothing about the person: they stay signed in with the tiles as they are, and may ask again.
-  var asking = false, askNo = 0;
-  function ask() {
+  // quiet: nobody pressed anything (coming back to the page), so a failure is not said; the line's return asks again.
+  var asking = false, askNo = 0, askedAt = 0, missed = false;
+  function ask(quiet) {
     if (!me) return;
     var token = me.token, no = ++askNo;
-    asking = true; render();
+    asking = true; askedAt = Date.now(); render();
     inTime(kitHubCall("me", { token: token })).then(function (r) {
       if (no !== askNo) return;                                  // asked again meanwhile: that answer counts
       asking = false;
@@ -415,11 +417,11 @@
       var d = r.data;
       if (r.status === 200 && d && d.tools && typeof d.tools === "object") {
         var here = document.activeElement === $("again");        // the button goes with the trouble
-        trouble = null;
+        trouble = null; missed = false;
         signedIn({ token: token, name: d.name, expires_at: d.expires_at, tools: d.tools, notices_unread: d.notices_unread, registry: d.registry });
         if (here && !dlg) toTiles();
       } else if (r.status === 401) { kitHubClear(); signedOut("ended"); }
-      else { trouble = r.status === 0 ? "offline" : "unanswered"; render(); }
+      else { missed = true; if (!quiet) trouble = r.status === 0 ? "offline" : "unanswered"; render(); }
     });
   }
   // What this browser holds, shown at once; then the server's word on it.
@@ -427,9 +429,9 @@
     var idle = kitHubIdle(), had = !!get(KIT_HUB_KEY), s = kitHubRead();
     if (!s) { if (had) kitHubClear(); signedOut(had ? (idle ? "idle" : "ended") : notice); return; }
     me = s;
-    ask();
+    ask(false);
   }
-  $("again").addEventListener("click", function () { if (!asking) ask(); });
+  $("again").addEventListener("click", function () { if (!asking) ask(false); });
   $("signin").addEventListener("submit", function (ev) {
     ev.preventDefault();
     if (busy) return;
@@ -470,7 +472,7 @@
       closeNews(false);                                          // the announcements belong to the person who was signed in
       next = null; at = "";
       if (!s) kitHubClear();
-      if (s) { me = s; render(); } else signedOut(idle ? "idle" : "ended");
+      if (s) { me = s; unread = 0; askedAt = 0; render(); } else signedOut(idle ? "idle" : "ended");
     }
   }
   setInterval(check, 30000);
@@ -478,7 +480,7 @@
 
   // The line is back: what failed for want of it is asked again, and "No connection" is not true any more.
   window.addEventListener("online", function () {
-    if (me && trouble) ask();
+    if (me && missed) ask(!trouble);
     else if (!me && signErr === "offline") { signErr = null; render(); }
   });
 
@@ -491,7 +493,7 @@
       next = null; at = "";
       var s = kitHubRead();
       if (dlg && (!s || !me || me.token !== s.token)) closeNews(false);   // the announcements belong to the person who was signed in
-      if (s) { if (!me || me.token !== s.token) unread = 0; me = s; notice = null; trouble = null; render(); } else if (me) signedOut(null);
+      if (s) { if (!me || me.token !== s.token) { unread = 0; askedAt = 0; } me = s; notice = null; trouble = null; render(); } else if (me) signedOut(null);
     }
     else render();
   });
@@ -499,4 +501,9 @@
   start();
   // Counts as activity and signs out after the idle limit, like the tools (the timing is in ui/hub.js).
   kitHubHomePage({ ended: function (why) { signedOut(why === "idle" && !kitHubTouch() ? "idle30" : why); } });
+  // Coming back to the page from another tab or another program: the rights and the unread notices as they are now, asked
+  // at most once a minute. After the idle limit above, which may just have ended the session.
+  function comeBack() { if (me && !asking && !document.hidden && Math.abs(Date.now() - askedAt) >= 60000) ask(!trouble); }
+  document.addEventListener("visibilitychange", comeBack);
+  window.addEventListener("focus", comeBack);
 })();

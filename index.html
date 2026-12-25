@@ -2332,6 +2332,7 @@ function seasonMarkEl(kind) {
   function signedIn(s) {
     me = { token: s.token, name: s.name, expires_at: s.expires_at, tools: s.tools || {}, registry: s.registry };
     unread = unreadOf(s);
+    askedAt = Date.now();
     kitHubWrite(me);
     kitHubTouched();
     if (!get(KIT_HUB_ACTIVE)) set(KIT_HUB_ACTIVE, String(Date.now()));
@@ -2353,7 +2354,7 @@ function seasonMarkEl(kind) {
   function signedOut(why) {
     closeNews(false);
     kitMenuClose();
-    me = null; unread = 0; busy = false; signErr = null; notice = why || null; trouble = null;
+    me = null; unread = 0; busy = false; signErr = null; notice = why || null; trouble = null; missed = false;
     render();
     var p = $("pass"); p.value = "";
     try { p.focus({ preventScroll: true }); } catch (e) { }
@@ -2363,11 +2364,11 @@ function seasonMarkEl(kind) {
     kitHubClear();
     signedOut(null);
   }
-  var asking = false, askNo = 0;
-  function ask() {
+  var asking = false, askNo = 0, askedAt = 0, missed = false;
+  function ask(quiet) {
     if (!me) return;
     var token = me.token, no = ++askNo;
-    asking = true; render();
+    asking = true; askedAt = Date.now(); render();
     inTime(kitHubCall("me", { token: token })).then(function (r) {
       if (no !== askNo) return;
       asking = false;
@@ -2375,20 +2376,20 @@ function seasonMarkEl(kind) {
       var d = r.data;
       if (r.status === 200 && d && d.tools && typeof d.tools === "object") {
         var here = document.activeElement === $("again");
-        trouble = null;
+        trouble = null; missed = false;
         signedIn({ token: token, name: d.name, expires_at: d.expires_at, tools: d.tools, notices_unread: d.notices_unread, registry: d.registry });
         if (here && !dlg) toTiles();
       } else if (r.status === 401) { kitHubClear(); signedOut("ended"); }
-      else { trouble = r.status === 0 ? "offline" : "unanswered"; render(); }
+      else { missed = true; if (!quiet) trouble = r.status === 0 ? "offline" : "unanswered"; render(); }
     });
   }
   function start() {
     var idle = kitHubIdle(), had = !!get(KIT_HUB_KEY), s = kitHubRead();
     if (!s) { if (had) kitHubClear(); signedOut(had ? (idle ? "idle" : "ended") : notice); return; }
     me = s;
-    ask();
+    ask(false);
   }
-  $("again").addEventListener("click", function () { if (!asking) ask(); });
+  $("again").addEventListener("click", function () { if (!asking) ask(false); });
   $("signin").addEventListener("submit", function (ev) {
     ev.preventDefault();
     if (busy) return;
@@ -2425,14 +2426,14 @@ function seasonMarkEl(kind) {
       closeNews(false);
       next = null; at = "";
       if (!s) kitHubClear();
-      if (s) { me = s; render(); } else signedOut(idle ? "idle" : "ended");
+      if (s) { me = s; unread = 0; askedAt = 0; render(); } else signedOut(idle ? "idle" : "ended");
     }
   }
   setInterval(check, 30000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
 
   window.addEventListener("online", function () {
-    if (me && trouble) ask();
+    if (me && missed) ask(!trouble);
     else if (!me && signErr === "offline") { signErr = null; render(); }
   });
 
@@ -2442,13 +2443,16 @@ function seasonMarkEl(kind) {
       next = null; at = "";
       var s = kitHubRead();
       if (dlg && (!s || !me || me.token !== s.token)) closeNews(false);
-      if (s) { if (!me || me.token !== s.token) unread = 0; me = s; notice = null; trouble = null; render(); } else if (me) signedOut(null);
+      if (s) { if (!me || me.token !== s.token) { unread = 0; askedAt = 0; } me = s; notice = null; trouble = null; render(); } else if (me) signedOut(null);
     }
     else render();
   });
 
   start();
   kitHubHomePage({ ended: function (why) { signedOut(why === "idle" && !kitHubTouch() ? "idle30" : why); } });
+  function comeBack() { if (me && !asking && !document.hidden && Math.abs(Date.now() - askedAt) >= 60000) ask(!trouble); }
+  document.addEventListener("visibilitychange", comeBack);
+  window.addEventListener("focus", comeBack);
 })();
 
 </script>
