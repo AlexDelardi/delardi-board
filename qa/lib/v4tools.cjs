@@ -199,7 +199,7 @@ const TOOLS = {
     ready: () => typeof S !== 'undefined' && !!S.doc && !!document.querySelector('main .screen') && !document.querySelector('main [aria-busy=true]'),
     states: tabbed({ my: '#screen-my li.task', team: '#cols .task-open', done: '#screen-done li.task' }).concat([
       { name: 'archive', here: '#archive-list li.task', hash: '#/archive', tab: '#/archive', prep: (m) => m.archive('Old finished floor task', 'Zz Tessa Boss') },
-      { name: 'task', here: ['#cols .task-open', '#task-form'], kind: 'panel', scope: '#task-panel, .panel, #task-form', hash: '#/team', act: steps(wait('.task-open'), click('.task-open'), wait('#task-form')) },
+      { name: 'task', here: ['#cols .task-open', '#task-read'], kind: 'panel', scope: '#task-panel', hash: '#/team', act: steps(wait('.task-open'), click('.task-open'), wait('#task-read')) },
       menu({ here: '#screen-my li.task', hash: '#/my' })]) },
   performance: { title: 'Performance', step: 'V4b', kitTabs: true, pass: 'boss', now: '2031-10-20T08:00:00Z',   // the month its invented sales are in
     api: { 'perf-api': (m, b) => m.handle(b) },
