@@ -501,6 +501,88 @@ module.exports = async (run, browser) => {
     await o.ctx.close();
   });
 
+  // "With" follows the same rule. It is typed, so it is asked about when the person leaves the box or presses Save
+  await run("who may be with a sensitive task", async () => {
+    const SECRET = "Owner salary review", PLAN = "Plan the gifting campaign", TESSA = "Zz Tessa Boss", BORIS = "Zz Boris Back", OLGA = "Zz Olga Sees", says = (who) => who + " cannot see sensitive tasks. Choose another person.";
+    const here = async (page, title) => { await page.evaluate((x) => openTask(S.doc.tasks.find((t) => t.title === x).task_id), title); await reading(page, title); await edit(page); };
+    const said = async (page) => { await page.waitForSelector("#wrong-person"); return page.$eval(".kit-dlg", (d) => [d.querySelector(".kit-dlg-title").textContent, d.querySelector("#wrong-person").textContent]); };
+    const ok = async (page) => { await page.click(".kit-dlg .btn.primary"); await page.waitForSelector(".kit-dlg", { state: "detached" }); };
+    const quiet = async (page) => { await page.waitForTimeout(400); return !(await page.$(".kit-dlg")); };
+    const box = (page) => page.inputValue("#t-helper"), saves = () => callsOf("save").length;
+    mock.PASSCODES.zzOlga = { name: OLGA, floor: false, backoffice: true, manage: false, sensitive: true, crm: false };          // one more who may see them
+    try {
+      const { ctx, page, errors } = await setup(browser, WIDE, { pass: "demo", hash: "#/team" });
+      await here(page, SECRET);
+      await page.focus("#t-helper"); await page.keyboard.type(BORIS); check("with: nothing is asked while the name is typed", await quiet(page) && (await box(page)) === BORIS);
+      await page.keyboard.press("Tab");
+      const w = await said(page); check("with: leaving the box: the same window, with the name", w[0] === "Not the right person" && w[1] === says(BORIS), w); await ok(page);
+      check("with: after OK the box is as it was, the keyboard is in it, nothing is sent, nothing to save", (await box(page)) === "" && await focusIs(page, "#t-helper") && await page.isDisabled("#panel-save") && saves() === 0);
+      await page.fill("#t-helper", " " + OLGA.toLowerCase() + " "); await page.focus("#t-notes"); check("with: somebody who may see it: no window, capitals and spaces do not count", await quiet(page));
+      await page.fill("#t-helper", BORIS); await page.click("#panel-save");
+      check("with: Save with such a name: the window, nothing is sent", (await said(page))[1] === says(BORIS) && saves() === 0); await ok(page);
+      check("with: the name before it is back, not the one on file", (await box(page)).trim() === OLGA.toLowerCase());
+      await page.fill("#t-helper", "Zz Away"); await page.keyboard.press("Enter");
+      check("with: Enter, and a name that is nobody on the list: the same", (await said(page))[1] === says("Zz Away") && saves() === 0); await page.keyboard.press("Escape"); await page.waitForSelector(".kit-dlg", { state: "detached" });
+      check("with: Escape does what OK does", (await box(page)).trim() === OLGA.toLowerCase() && !!(await page.$("#task-form")));
+      await page.fill("#t-helper", BORIS); await page.click("#t-priority [data-v=high]"); check("with: another button of the form: asked too", (await said(page))[1] === says(BORIS)); await ok(page);
+      check("with: what else was changed stays", (await page.getAttribute("#t-priority [data-v=high]", "aria-pressed")) === "true" && (await box(page)).trim() === OLGA.toLowerCase());
+      await page.fill("#t-helper", BORIS); await page.click("#panel-cancel"); await reading(page, SECRET); check("with: Cancel asks nothing", await quiet(page) && !(await page.$("#task-form")) && saves() === 0);
+      await edit(page); await page.fill("#t-helper", OLGA); await page.click("#panel-save"); await reading(page, SECRET); check("with: what is allowed is saved", taskOf(SECRET).helper === OLGA && (await facts(page))[0] === "Owner: " + TESSA + " + " + OLGA, await facts(page));
+      // the mark taken off: any name; and put back while such a name stands there
+      await edit(page); await page.uncheck("#t-sensitive"); await page.fill("#t-helper", BORIS); await page.focus("#t-notes"); check("with: without the mark the same name may stand there", await quiet(page) && (await box(page)) === BORIS);
+      await page.check("#t-sensitive"); check("with: the mark put back: the window", (await said(page))[1] === says(BORIS)); await ok(page);
+      check("with: after OK the mark is off, the name stays", !(await page.isChecked("#t-sensitive")) && (await box(page)) === BORIS);
+      await page.click("#panel-save"); await reading(page, SECRET); check("with: a plain task with him is saved", taskOf(SECRET).helper === BORIS && taskOf(SECRET).sensitive === false);
+      // the owner and the helper wrong at once: one window with both names
+      taskOf(PLAN).helper = "Zz Karina Gone"; await page.evaluate(() => loadTasks(true)); await page.waitForFunction((x) => S.doc.tasks.some((t) => t.helper === x), "Zz Karina Gone");
+      await here(page, PLAN); await page.check("#t-sensitive");
+      const two = await said(page); check("with: both cannot see it: both are named in one window", two[0] === "Not the right people" && two[1] === BORIS + " and Zz Karina Gone cannot see sensitive tasks. Choose other people.", two); await ok(page);
+      check("with: the mark is off, both names stay, nothing is sent", !(await page.isChecked("#t-sensitive")) && (await page.inputValue("#t-owner")) === BORIS && (await box(page)) === "Zz Karina Gone" && !taskOf(PLAN).sensitive);
+      await page.fill("#t-helper", BORIS.toUpperCase()); await page.check("#t-sensitive"); check("with: the same person twice is named once", (await said(page))[1] === says(BORIS)); await ok(page);
+      await page.click("#panel-cancel"); await reading(page, PLAN); await page.click("#panel-close");
+      // a task that stands that way already: the other fields are saved, and "With" is asked about only when it is changed
+      taskOf(SECRET).sensitive = true; await page.evaluate(() => loadTasks(true)); await page.waitForFunction((x) => S.doc.tasks.some((t) => t.title === x && t.sensitive && t.helper), SECRET);
+      await here(page, SECRET); await page.focus("#t-helper"); await page.fill("#t-notes", "Zz other field"); const calm = await quiet(page); await page.click("#panel-save"); await reading(page, SECRET);
+      check("with: a task that stands that way: another field is saved, nobody asks", calm && taskOf(SECRET).notes === "Zz other field" && taskOf(SECRET).helper === BORIS && taskOf(SECRET).sensitive);
+      await edit(page); await page.fill("#t-helper", "Zz Lena Lead"); await page.focus("#t-notes"); check("with: changed to another who cannot: the window", (await said(page))[1] === says("Zz Lena Lead")); await ok(page);
+      check("with: the box is as it was", (await box(page)) === BORIS && await page.isDisabled("#panel-save"));
+      await page.fill("#t-helper", ""); await page.click("#panel-save"); await reading(page, SECRET); check("with: nobody is always fine", taskOf(SECRET).helper === null && taskOf(SECRET).sensitive);
+      // a new task, and Russian
+      await page.click("#panel-close"); await page.evaluate(() => { S.ribbon = "backoffice"; renderAll(); setLang("ru"); }); await page.click("#new-task"); await page.waitForSelector("#task-form"); await page.fill("#t-title", "Zz secret"); await page.check("#t-sensitive");
+      await page.fill("#t-helper", BORIS); await page.click("#panel-save");
+      const r = await said(page); check("with (RU): a new task: the same window", r[0] === "Это не тот человек" && r[1] === BORIS + " не видит конфиденциальные задачи. Выберите другого человека.", r); await ok(page);
+      await page.uncheck("#t-sensitive"); await page.selectOption("#t-owner", BORIS); await page.fill("#t-helper", "Zz Lena Lead"); await page.check("#t-sensitive");
+      const rr = await said(page); check("with (RU): both", rr[0] === "Это не те люди" && rr[1] === BORIS + " и Zz Lena Lead не видят конфиденциальные задачи. Выберите других людей.", rr); await ok(page);
+      await page.selectOption("#t-owner", TESSA); await page.fill("#t-helper", OLGA); await page.check("#t-sensitive"); await page.click("#panel-save"); await reading(page, "Zz secret");
+      check("with: the new task is added", taskOf("Zz secret").sensitive && taskOf("Zz secret").helper === OLGA && saves() > 0);
+      check("with: no script errors", errors.length === 0, errors);
+      await ctx.close();
+
+      // not known who can see them (the service before 6.6): no window; then the service refuses what the page did not know
+      mock.reset(); mock.before = true;
+      const o = await setup(browser, WIDE, { pass: "demo", hash: "#/team", keep: true });
+      await here(o.page, SECRET); await o.page.fill("#t-helper", BORIS); await o.page.focus("#t-notes"); check("with: not known who can see them: no window", await quiet(o.page) && (await box(o.page)) === BORIS);
+      await o.page.fill("#t-notes", "Zz note"); mock.before = false; await o.page.click("#panel-save");
+      check("with: the service refuses it: the same window, with this name and not the owner's", (await said(o.page))[1] === says(BORIS) && !taskOf(SECRET).notes); await ok(o.page);
+      check("with: the box is as on file, the rest of the typing stays", (await box(o.page)) === "" && (await o.page.inputValue("#t-owner")) === TESSA && (await o.page.inputValue("#t-notes")) === "Zz note" && await o.page.evaluate(() => document.querySelector("#panel-err").hidden));
+      await o.page.click("#panel-save"); await reading(o.page, SECRET); check("with: Save then takes the rest", taskOf(SECRET).notes === "Zz note" && taskOf(SECRET).helper === null);
+      // named by somebody else while the form is open, and marked here
+      taskOf(PLAN).owner = TESSA; await o.page.evaluate(() => loadTasks(true)); await o.page.waitForFunction((x) => S.doc.tasks.some((t) => t.title === x && t.owner === "Zz Tessa Boss"), PLAN);
+      await here(o.page, PLAN); await o.page.check("#t-sensitive"); taskOf(PLAN).helper = BORIS; await o.page.click("#panel-save");
+      check("with: named by somebody else meanwhile: the service refuses the mark, the window names him", (await said(o.page))[1] === says(BORIS)); await ok(o.page);
+      check("with: the mark is off again, his name stays", !(await o.page.isChecked("#t-sensitive")) && (await box(o.page)) === BORIS && !taskOf(PLAN).sensitive);
+      check("with: no script errors with the older service", o.errors.length === 0, o.errors);
+      await o.ctx.close();
+
+      // the service of slice 6.6, that holds the rule for the owner alone: the page asks all the same, and what it takes is saved
+      mock.reset(); mock.before = "with";
+      const m = await setup(browser, WIDE, { pass: "demo", hash: "#/team", keep: true });
+      await here(m.page, SECRET); await m.page.fill("#t-helper", BORIS); await m.page.focus("#t-notes"); check("with: the service before this step: the page asks by itself", (await said(m.page))[1] === says(BORIS)); await ok(m.page);
+      await m.page.fill("#t-helper", OLGA); await m.page.click("#panel-save"); await reading(m.page, SECRET); check("with: and saves what is allowed", taskOf(SECRET).helper === OLGA && m.errors.length === 0, m.errors);
+      await m.ctx.close();
+    } finally { delete mock.PASSCODES.zzOlga; }
+  });
+
   await run("history in words", async () => {
     mock.reset();
     mock.logged(FIRST, "created", "Zz Tessa Boss", { changed: ["created"] }); mock.logged(FIRST, "carried_over", "Zz Tessa Boss", { topic: 4 }); mock.logged(FIRST, "changed", "Zz Rita Rep", { changed: ["notes", "status:in_progress", "checklist"] });

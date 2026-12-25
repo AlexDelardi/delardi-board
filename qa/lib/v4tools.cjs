@@ -235,7 +235,7 @@ const TOOLS = {
       ...tasks('task-edit-full task-edit-date task-edit-archived task-pending', { set: OPEN_TASK, frames: 2 }),
       ...tasks('task-new task-new-error task-new-nolist task-gone task-closed task-closed-typed', { set: OPEN_TASK, frames: 1 }),
       // a window over it
-      ...tasks('ask-person ask-clash ask-archive ask-leave'),
+      ...tasks('ask-person ask-persons ask-clash ask-archive ask-leave'),
       ...tasks('menu', { few: false })] },
   performance: { title: 'Performance', step: 'V4b', kitTabs: true, pass: 'boss', now: '2031-10-20T08:00:00Z',   // the month its invented sales are in
     api: { 'perf-api': (m, b) => m.handle(b) },

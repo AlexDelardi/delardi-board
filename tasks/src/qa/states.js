@@ -85,6 +85,7 @@ const STATES = [
   over("task-sensitive", "#t-tags", "#task-panel", wait("#task-read"), SECRETLY),
   over("task-back", "#task-read", "#task-panel", first, { pass: "back" }),
   over("ask-person", "#wrong-person", ".kit-dlg", steps(wait("#task-read"), edit, choose("#t-owner", "Zz Boris Back"), wait("#wrong-person")), SECRETLY),
+  over("ask-persons", "#wrong-person", ".kit-dlg", steps(wait("#task-read"), edit, click("#t-sensitive"), wait("#wrong-person")), { hash: SECRETLY.hash, tab: SECRETLY.tab, prep: (m) => { Object.assign(m.tasks[11], { due_on: m.day(2), sensitive: false, owner: "Zz Boris Back", helper: "Zz Очень Длинное Имя Помощника Двойная-Фамилия" }); } }),
   over("ask-clash", "#clash", ".kit-dlg", steps(first, edit, fill("#t-due", "2026-12-28"), theirs, click("#panel-save"), wait("#clash"))),
   over("task-done", ".kit-undo", "#task-panel", steps(first, click('#t-status [data-v="done"]'), wait(".kit-undo"), (page) => page.waitForFunction(() => document.querySelector(".kit-undo-text").textContent))),
   over("task-step-failed", "#t-checklist .step-waits", "#task-panel", steps(first, fill("#t-step", "Zz Find the box"), (page, m) => { m.failNext = "task"; }, click("#t-step-add"), wait("#panel-err")), { errs: true }),

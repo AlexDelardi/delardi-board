@@ -65,6 +65,7 @@ const RU = {
   "Choose a scope for the task.": "Выберите направление задачи.", "Priority is normal or high.": "Приоритет может быть обычным или высоким.", "That is not a status.": "Такого статуса нет.",
   "This account cannot mark a task sensitive.": "Эта учётная запись не может помечать задачи как конфиденциальные.",
   "That person cannot see sensitive tasks. Choose another person.": "Этот человек не видит конфиденциальные задачи. Выберите другого.",
+  'The person under "With" cannot see sensitive tasks. Choose another person.': "Человек в поле «Вместе с» не видит конфиденциальные задачи. Выберите другого.",
   "A task takes up to 30 clients.": "К задаче можно прикрепить не больше 30 клиентов.", "That client was not found.": "Клиент не найден.",
   "A checklist takes up to 40 steps.": "В чек-листе может быть не больше 40 шагов.", "That is not a valid checklist step.": "Такого шага в чек-листе нет.",
   "The due date must be a date.": "Срок должен быть датой.", "A comment can be at most 4,000 characters.": "Комментарий может быть не длиннее 4000 знаков.",

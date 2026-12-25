@@ -2,7 +2,7 @@
 // (db/functions/tsk_*.sql) closely enough for the page: ribbons, the manage right, sensitive, client names with the CRM right
 // only, the archive for managers. And the same limits (api/index.ts taskIn, then tsk_save, tsk_comment): what is cut, what is
 // refused, and that the database takes only the spaces off the ends of a text, not its line breaks. mock.before = true: the service as it was before slice 6.6 (it tells nobody who may see sensitive
-// tasks, and gives one to anybody). Everything here is invented.
+// tasks, and gives one to anybody); "with": as it was before slice 6.7 (the rule holds for the owner alone). Everything here is invented.
 class Fail extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const fail = (s, m) => { throw new Fail(s, m); };
 const NO_ACCESS = "This account does not have access to the task tracker.";
@@ -76,6 +76,7 @@ function session(token) {
   return u;
 }
 const seesSensitive = (u) => !!(u && u.sensitive && u.backoffice);          // the rule of tsk_me
+const namedSees = (name) => Object.values(PASSCODES).some((u) => u.name.toLowerCase() === name.trim().toLowerCase() && seesSensitive(u));          // "With" is text (tsk_save)
 const canSee = (u, t) => !!u[ribbonOf(t.scope_id)] && (!t.sensitive || u.sensitive);
 function out(u, t) {
   return Object.assign({}, t, { ribbon: ribbonOf(t.scope_id),
@@ -146,8 +147,9 @@ function saveIt(u, p) {
     t.status = p.status; t.done_at = p.status === "done" ? at : null; changed.push("status:" + p.status);
   }
   if ("sensitive" in p && !!p.sensitive !== t.sensitive) { if (ribbon !== "backoffice" || !u.sensitive) fail(409, "This account cannot mark a task sensitive."); t.sensitive = !!p.sensitive; changed.push("sensitive"); }
-  // as tsk_save: asked when this save changes the owner or the mark
-  if (!before && t.sensitive && t.owner && (changed.includes("owner") || changed.includes("sensitive")) && !seesSensitive(userOf(t.owner))) fail(409, "That person cannot see sensitive tasks. Choose another person.");
+  // as tsk_save: asked when this save changes the owner or the mark, then "With" or the mark
+  if (before !== true && t.sensitive && t.owner && (changed.includes("owner") || changed.includes("sensitive")) && !seesSensitive(userOf(t.owner))) fail(409, "That person cannot see sensitive tasks. Choose another person.");
+  if (!before && t.sensitive && t.helper && (changed.includes("helper") || changed.includes("sensitive")) && !namedSees(t.helper)) fail(409, 'The person under "With" cannot see sensitive tasks. Choose another person.');
   if ("clients" in p) {
     if (!u.crm) fail(409, "Tagging a client needs CRM access.");
     for (const id of p.clients) if (!CLIENTS.some((c) => c.client_id === id)) fail(409, "That client was not found.");
@@ -182,7 +184,7 @@ function handle(body) {
       return [200, { me: { name: u.name, floor: u.floor, backoffice: u.backoffice, manage: !!u.manage, sensitive: !!u.sensitive, crm: !!u.crm, inbox: false },   // the database still sends both inbox keys, always false and 0; the page reads neither
         scopes: SCOPES.filter((s) => u[s.ribbon]),
         people: Object.values(PASSCODES).filter((p) => p.floor || p.backoffice)
-          .map((p) => Object.assign({ name: p.name, floor: !!p.floor, backoffice: !!p.backoffice }, !before && seesSensitive(u) ? { sensitive: seesSensitive(p) } : null)).sort((a, b) => a.name.localeCompare(b.name)),
+          .map((p) => Object.assign({ name: p.name, floor: !!p.floor, backoffice: !!p.backoffice }, before !== true && seesSensitive(u) ? { sensitive: seesSensitive(p) } : null)).sort((a, b) => a.name.localeCompare(b.name)),
         tasks: tasks.filter((t) => !t.archived && canSee(u, t) && (t.status !== "done" || Date.parse(t.done_at) > Date.now() - 60 * 86400000)).map((t) => out(u, t)),
         inbox: 0 }];
     }

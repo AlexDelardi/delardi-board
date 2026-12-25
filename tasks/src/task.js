@@ -8,6 +8,7 @@ Object.assign(RU, {
   "Check the date: it needs a day, a month and a year from 2020 to 2099.": "Проверьте дату: нужны день, месяц и год от 2020 до 2099.",
   "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
   "Not the right person": "Это не тот человек", "{who} cannot see sensitive tasks. Choose another person.": "{who} не видит конфиденциальные задачи. Выберите другого человека.", "OK": "Понятно",
+  "Not the right people": "Это не те люди", "{a} and {b} cannot see sensitive tasks. Choose other people.": "{a} и {b} не видят конфиденциальные задачи. Выберите других людей.",
   "The newest changes could not be read.": "Последние изменения не загрузились.",
   "You can no longer see this task.": "Эта задача вам больше не видна.", "Somebody changed who may see it. Ask a manager if you still need it.": "Доступ к ней изменили. Если она вам нужна, спросите руководителя.",
   "What you typed is not saved:": "Введённое не сохранено:",
@@ -48,13 +49,14 @@ function formKey(f) {
      comment, step (typed, not sent, not added), sending, sentAt (the comment on its way and its place in the box),
      cerr (why it was not sent), lost ({ body, known }: a comment whose answer never came, and the comments known before it)
      setting (the status pressed in reading and not answered yet), ticks (steps ticked here and not answered yet)
+     withWas (what stood under "With" when the person came into the box; null: not in it since it was last asked about, withWrong)
      wrong (what is wrong with a field: { "t-title": fn, "t-due": fn }), find, found (the client looked for, those found), hist (the history is unfolded), histErr
      told, said (what is pending after a Save, form: typed in it since; and whether it was read out), bare (drawn while the lists were not there)
      away (it was this person's and somebody has given it to another), going (found not to be seen any more, and something of it is still on its way), gone (not to be seen by this person any more: only what they had
        typed, [[label, text]]; nothing of the task is kept) */
 function newPanel(o) {
   return Object.assign({ id: null, task: null, ribbon: S.ribbon, edit: false, form: null, base: null, orig: "", busy: false, saving: null, running: 0, err: null, again: false, unsure: null, waits: null, stale: false,
-    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), wrong: {}, find: "", found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false, away: false, going: false, gone: null }, o);
+    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), withWas: null, wrong: {}, find: "", found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false, away: false, going: false, gone: null }, o);
 }
 // The task as it was read becomes what the form is compared with.
 function panelBase(p, t) {
@@ -189,7 +191,7 @@ function panelRights() {
 // form, so there it waits in the area), and back on Edit.
 function panelMode(p, on) {
   p.waits = on ? { steps: copyForm(p.form).checklist.filter((c) => !c.item_id), err: p.busy ? null : p.err } : null;
-  p.edit = on; p.wrong = {}; p.find = ""; p.found = null; p.told.form = false;
+  p.edit = on; p.withWas = null; p.wrong = {}; p.find = ""; p.found = null; p.told.form = false;
   renderPanel();
   const side = $("#task-panel"), n = on ? (touchDevice() ? side : $("#t-title")) : $("#panel-edit") || side;
   if (!side) return;
@@ -470,16 +472,40 @@ function fieldSay(n, why) {
 }
 function fieldRight(p, id) { if (p.wrong[id]) { delete p.wrong[id]; fieldSay($("#" + id), null); } }
 
-/* A sensitive task is not given to somebody who cannot see it. The service tells who can (people[].sensitive, to those who can
-   themselves; nothing there: not known), and refuses it too. Either way the same small window says so, and the box goes back. */
-const cannotSee = (name) => ((S.doc && S.doc.people) || []).some((x) => x.name === name && x.sensitive === false);
-const REFUSED_SENSITIVE = "That person cannot see sensitive tasks. Choose another person.";
-const wrongPerson = (who, back) => askWindow({ title: tr("Not the right person"), body: el("p", { class: "kit-calm", id: "wrong-person", text: tr("{who} cannot see sensitive tasks. Choose another person.", { who }) }),
+/* A sensitive task is not given to somebody who cannot see it, and does not name one under "With" either. The service tells who can
+   (people[].sensitive, to those who can themselves; nothing there: not known), and refuses it too. Either way the same small window says
+   so, and the box goes back. "With" is typed: capitals do not count, and a name that is nobody on the list cannot see the task (tsk_save). */
+const peopleAll = () => (S.doc && S.doc.people) || [], nameKey = (v) => plain(v).toLowerCase();
+const cannotSee = (name) => peopleAll().some((x) => x.name === name && x.sensitive === false);
+const withCannotSee = (name) => !!nameKey(name) && peopleAll().some((x) => "sensitive" in x) && !peopleAll().some((x) => nameKey(x.name) === nameKey(name) && x.sensitive);
+// names: one, or the owner and the person under "With"
+const wrongPerson = (names, back) => askWindow({ title: tr(names[1] ? "Not the right people" : "Not the right person"), body: el("p", { class: "kit-calm", id: "wrong-person",
+  text: names[1] ? tr("{a} and {b} cannot see sensitive tasks. Choose other people.", { a: names[0], b: names[1] }) : tr("{who} cannot see sensitive tasks. Choose another person.", { who: names[0] }) }),
   actions: [{ label: tr("OK"), primary: true }], onClose: back });
-// The service refused it: the one of the two that this person has changed goes back to what it was.
-function refusedPerson(p, sent) {
-  const k = plain(sent.owner) !== plain(p.base.owner) ? "owner" : "sensitive";
-  wrongPerson(sent.owner, () => { if (S.panel !== p) return; if (p.form[k] === sent[k]) p.form[k] = p.base[k]; renderPanel(); });
+/* "With" is asked about when the person leaves the box, and on Save; not at every letter. A wrong name goes back to what stood there
+   before (withWas), and the keyboard goes back into the box. → true: the window is open, nothing is to be sent. */
+function withWrong(p) {
+  const was = p.withWas, now = p.form.helper, box = $("#t-helper");
+  if (was === null) return false;
+  if (!p.form.sensitive || plain(now) === plain(was) || !withCannotSee(now)) { p.withWas = document.activeElement === box ? now : null; return false; }
+  box.focus({ preventScroll: true });
+  wrongPerson([plain(now)], () => {
+    p.withWas = null;
+    if (S.panel !== p || !p.form) return;
+    if (p.form.helper === now) p.form.helper = was;
+    const n = $("#t-helper");
+    if (n) { n.value = p.form.helper; grow(n); }
+    formTouch(p);
+  });
+  return true;
+}
+// The box was left: by the press on another button, whose own work comes first (Cancel drops the name, × asks its own question).
+const withLeft = (p) => setTimeout(async () => { await calm(); const box = $("#t-helper"); if (S.panel === p && p.edit && !p.busy && box && document.activeElement !== box && !kitDlgOpen()) withWrong(p); }, 200);
+// The service refused it. what: whom (the owner, or "With"). That name goes back to what it was when this person has changed it, else the mark.
+const REFUSED = { "That person cannot see sensitive tasks. Choose another person.": "owner", 'The person under "With" cannot see sensitive tasks. Choose another person.': "helper" };
+function refusedPerson(p, sent, what) {
+  const k = plain(sent[what]) !== plain(p.base[what]) ? what : "sensitive";
+  wrongPerson([plain(sent[what])], () => { if (S.panel !== p) return; if (p.form[k] === sent[k]) p.form[k] = p.base[k]; p.withWas = null; renderPanel(); });
 }
 
 // Every box writes into p.form as it is at that moment, never into the form it was drawn from: an answer may have put another in its place.
@@ -495,11 +521,13 @@ function drawForm(p, say) {
   if (f.owner && !ownerOptions.includes(f.owner)) ownerOptions.unshift(f.owner);
   const owner = el("select", { id: "t-owner", onchange: (e) => {
     const who = e.target.value;
-    if (p.form.sensitive && cannotSee(who)) { wrongPerson(who, () => { const n = $("#t-owner"); if (n && S.panel === p) n.value = p.form.owner; }); return; }
+    if (p.form.sensitive && cannotSee(who)) { wrongPerson([who], () => { const n = $("#t-owner"); if (n && S.panel === p) n.value = p.form.owner; }); return; }
     p.form.owner = who; touch(); } },
     (me().manage ? [el("option", { value: "", selected: !f.owner ? true : null, text: tr("Nobody") })] : []).concat(
       ownerOptions.map((n) => el("option", { value: n, selected: n === f.owner ? true : null, text: n }))));
   const helper = lineBox(p, "helper", "t-helper", 80, tr("Anyone helping (optional)"));
+  helper.addEventListener("focus", () => { if (p.withWas === null) p.withWas = p.form.helper; });
+  helper.addEventListener("blur", () => withLeft(p));
   const inWords = () => (p.form.due_on && yearFits(p.form.due_on) ? dayWords(p.form.due_on) : ""), words = el("p", { class: "small due-words", id: "t-due-words", text: inWords() });
   const due = el("input", { type: "date", id: "t-due", value: f.due_on, "aria-describedby": "t-due-err t-due-words", oninput: (e) => { p.form.due_on = e.target.value; words.textContent = inWords(); fieldRight(p, "t-due"); touch(); } });
   const seg = (id, label, value, options, on) => el("div", { class: "field" }, el("span", { class: "lbl", id: id + "-l", text: label }),
@@ -510,7 +538,8 @@ function drawForm(p, say) {
   const pieceLink = t && t.piece_ref ? xtLink(el("a", { class: "small link", id: "t-piece-link", href: pieceHref(t.piece_ref), text: tr("Open in the Catalogue") })) : null;
   const sensitive = ribbon === "backoffice" && me().sensitive ? el("label", { class: "check" },
     el("input", { type: "checkbox", id: "t-sensitive", checked: f.sensitive ? true : null, onchange: (e) => {
-      if (e.target.checked && cannotSee(p.form.owner)) { wrongPerson(p.form.owner, () => { const n = $("#t-sensitive"); if (n && S.panel === p) n.checked = p.form.sensitive; }); return; }
+      const o = p.form.owner, w = plain(p.form.helper), who = [cannotSee(o) && o, withCannotSee(w) && !(cannotSee(o) && nameKey(o) === nameKey(w)) && w].filter(Boolean);
+      if (e.target.checked && who.length) { wrongPerson(who, () => { const n = $("#t-sensitive"); if (n && S.panel === p) n.checked = p.form.sensitive; }); return; }
       p.form.sensitive = e.target.checked; touch(); } }), el("span", { text: tr("Sensitive: seen only by those with that right") })) : null;
   const form = el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveTask(); } },
     panelNotes(p),
@@ -730,6 +759,7 @@ function saveTask() {
     for (const id of ["t-title", "t-due"]) { const n = $("#" + id); if (n) fieldSay(n, p.wrong[id]); }
     const first = $("#" + Object.keys(p.wrong)[0]);
     if (first) { first.focus(); return; }
+    if (withWrong(p)) return;
     kitUndoClear();                                // another action: the one before stands
     if (p.task && p.form.status !== p.base.status) last = pressOver(p);
   }
@@ -749,7 +779,7 @@ function saveTask() {
       if (S.panel !== p) { gone(); return; }
       if (p.task) addrNamed(p);
       // a question may be open over the task by now: the window waits for its answer
-      if (e.message === REFUSED_SENSITIVE) { renderPanel(); kitDlgAfter(() => { if (S.panel === p) refusedPerson(p, s.form); else if (!S.locked) gone(); }); return; }
+      if (own(REFUSED, e.message)) { renderPanel(); kitDlgAfter(() => { if (S.panel === p) refusedPerson(p, s.form, REFUSED[e.message]); else if (!S.locked) gone(); }); return; }
       p.err = whyNot(e);
       if (p.unsure) p.unsure.why = p.err;
       if (quiet && p.waits) p.waits.err = p.err;
