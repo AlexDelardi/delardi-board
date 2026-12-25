@@ -654,7 +654,8 @@ th.r .th-in { justify-content: flex-end; }
 
 .pc-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: end; padding: 16px; background: var(--card); }
 .pc-form > .h2, .pc-form > p { margin: 0; }
-.pc-form .pf-field { display: block; min-width: 0; }
+.pc-form .pf-field, .pc-form .pf-field > label { display: block; min-width: 0; }
+.pc-form .date-words { margin: 4px 0 0; min-height: 19px; }
 @media (min-width: 600px) {
   .pc-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pc-form > :not(.pf-field), .pc-form > .pf-field:has(textarea) { grid-column: 1 / -1; }
@@ -703,6 +704,7 @@ th.r .th-in { justify-content: flex-end; }
   .pc-tab:last-child { flex-shrink: 1; }
   .pc-facts { grid-template-columns: minmax(0, 1fr); }
   .pc-form { padding: 12px; }
+  .pc-form .date-words:empty { display: none; }
   .pc-form .pc-form-foot .btn { flex: 1 1 auto; }
 }
 
@@ -878,6 +880,7 @@ const RU = {
   "Marketing": "Маркетинг",
   "Design": "Модель",
   "Import": "Импорт",
+  "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
 };
 const PL = {
   piece: { en: ["piece", "pieces"], ru: ["изделие", "изделия", "изделий"] },
@@ -1044,6 +1047,11 @@ function fmtDate(iso) {
   const t = tashkentDay(iso);
   if (!t) return "—";
   return t.d + " " + MONTHS[LANG === "ru" ? "ru" : "en"][t.m - 1] + " " + t.y;
+}
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+function dayWords(s) {
+  const d = /^[1-9]\d{3}-\d{2}-\d{2}$/.test(s) ? new Date(s + "T00:00:00Z") : null;
+  return d && !isNaN(d.getTime()) ? tr(DAY_NAMES[d.getUTCDay()]) + ", " + fmtDate(s) : "";
 }
 function fmtDateNum(iso) {
   const t = blank(iso) ? null : tashkentDay(iso);
@@ -4117,16 +4125,23 @@ function openForm(state) {
   const f = $("#pf-client") || $("#pf-store") || $("#pf-serial") || $("#pf-note") || $("#pf-submit");
   if (f && !touchDevice()) f.focus();
 }
-const pfField = (id, label, control, optional) => el("label", { class: "pf-field", for: id },
-  el("span", { class: "lbl", text: tr(label) + (optional ? " · " + tr("Optional") : "") }), control);
+const pfField = (id, label, control, optional, under) => {
+  const l = el("label", { class: under ? null : "pf-field", for: id }, el("span", { class: "lbl", text: tr(label) + (optional ? " · " + tr("Optional") : "") }), control);
+  return under ? el("div", { class: "pf-field" }, l, under) : l;
+};
+function dateField(id, label, value, keep, bad, optional) {
+  const words = el("p", { class: "small date-words", id: id + "-words", text: dayWords(value) });
+  const on = (ev) => { keep(ev); words.textContent = dayWords(ev.target.value); };
+  return pfField(id, label, el("input", { type: "date", id, value, "aria-invalid": bad ? "true" : null, "aria-describedby": id + "-words", oninput: on, onchange: on }), optional, words);
+}
+const dateRoom = () => el("p", { class: "small date-words", "aria-hidden": "true" });
 function holdFields(f, pre, st, withClient) {
   const keep = (key) => (ev) => { f.v[key] = ev.target.value; };
   return [
     withClient ? pfField(pre + "-client", "Client reference",
-      el("input", { type: "text", id: pre + "-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: f.v.client, oninput: keep("client") }), true) : null,
-    pfField(pre + "-until", st === "booked_out" ? "Return date" : "Hold until",
-      el("input", { type: "date", id: pre + "-until", value: f.v.until, "aria-invalid": f.bad && f.bad.until ? "true" : null,
-        oninput: f.bad ? keepDate(f, "until") : keep("until"), onchange: f.bad ? keepDate(f, "until") : keep("until") }), true)];
+      el("input", { type: "text", id: pre + "-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: f.v.client, oninput: keep("client") }), true,
+      f.bad ? null : dateRoom()) : null,
+    dateField(pre + "-until", st === "booked_out" ? "Return date" : "Hold until", f.v.until, f.bad ? keepDate(f, "until") : keep("until"), f.bad && f.bad.until, true)];
 }
 function formBlock(pc, p) {
   const f = pc.form, st = f.state;
@@ -4547,11 +4562,11 @@ async function submitEditState() {
 function fieldsBlock(pc, ed, p) {
   const fx = ed.fx, o = ed.opts;
   const sold = p.state === "sold";
-  const text = (k, extra) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
+  const text = (k, extra, under) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
     el("input", Object.assign({ type: "text", id: "pe-" + EDITOR_ID[k], maxlength: "200", autocomplete: "off", spellcheck: "false", value: fx.v[k],
-      oninput: (ev) => { fx.v[k] = ev.target.value; } }, extra)));
-  const date = (k) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
-    el("input", { type: "date", id: "pe-" + EDITOR_ID[k], value: fx.v[k], "aria-invalid": fx.bad[k] ? "true" : null, oninput: keepDate(fx, k), onchange: keepDate(fx, k) }));
+      oninput: (ev) => { fx.v[k] = ev.target.value; } }, extra)), false, under);
+  const date = (k) => dateField("pe-" + EDITOR_ID[k], ED_FIELD[k], fx.v[k], keepDate(fx, k), fx.bad[k]);
+  const arrival = !sold && !p.arrival_doc;
   const price = pfField("pe-price", ED_FIELD.price_uzs, figureBox({ id: "pe-price", maxlength: "200" }, fx.v.price_uzs, (t) => { fx.v.price_uzs = figureBare(t); }));
   const wait = (!o && !ed.optsErr) || (fx.design && !(ed.dcols && ed.dcols.model === fx.design));
   const colours = fx.design ? (ed.dcols ? ed.dcols.list : []) : (o && o.colours) || [];
@@ -4568,8 +4583,8 @@ function fieldsBlock(pc, ed, p) {
     el("h2", { class: "h2", text: tr("Correct details") }),
     sold ? null : text("serial", { placeholder: p.serial_pending && !blank(p.serial) ? p.serial : null }),
     text("barcode"), text("size"),
-    sold ? null : [price, text("shipment"), date("shipped_on"), p.arrival_doc ? null : date("arrived_on")],
-    pfField("pe-colour", "Colour", colour),
+    sold ? null : [price, text("shipment", null, dateRoom()), date("shipped_on"), arrival ? date("arrived_on") : null],
+    pfField("pe-colour", "Colour", colour, false, arrival ? dateRoom() : null),
     ed.optsErr ? el("div", { class: "pc-opts-err" }, el("p", { class: "form-err", role: "alert", text: ed.optsErr }),
       el("button", { type: "button", class: "btn", id: "pe-opts-retry", onclick: () => { ed.optsErr = null; ed.opts = null; renderPiece(); }, text: tr("Try again") })) : null,
     sold ? null : el("div", { class: "pc-design" },

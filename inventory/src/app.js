@@ -93,6 +93,8 @@ const RU = {
   "Marketing": "Маркетинг",
   "Design": "Модель",
   "Import": "Импорт",
+  // the day of a date in words
+  "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
 };
 // Counted nouns: English one/many; Russian one/few/many.
 const PL = {
@@ -281,6 +283,12 @@ function fmtDate(iso) {
   const t = tashkentDay(iso);
   if (!t) return "—";
   return t.d + " " + MONTHS[LANG === "ru" ? "ru" : "en"][t.m - 1] + " " + t.y;
+}
+// "Friday, 20 Nov 2026" for what a date box holds ("2026-11-20"); nothing for an empty or half-typed one
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+function dayWords(s) {
+  const d = /^[1-9]\d{3}-\d{2}-\d{2}$/.test(s) ? new Date(s + "T00:00:00Z") : null;
+  return d && !isNaN(d.getTime()) ? tr(DAY_NAMES[d.getUTCDay()]) + ", " + fmtDate(s) : "";
 }
 function fmtDateNum(iso) {
   const t = blank(iso) ? null : tashkentDay(iso);

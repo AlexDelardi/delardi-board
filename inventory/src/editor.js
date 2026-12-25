@@ -277,11 +277,11 @@ async function submitEditState() {
 function fieldsBlock(pc, ed, p) {
   const fx = ed.fx, o = ed.opts;
   const sold = p.state === "sold";
-  const text = (k, extra) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
+  const text = (k, extra, under) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
     el("input", Object.assign({ type: "text", id: "pe-" + EDITOR_ID[k], maxlength: "200", autocomplete: "off", spellcheck: "false", value: fx.v[k],
-      oninput: (ev) => { fx.v[k] = ev.target.value; } }, extra)));
-  const date = (k) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
-    el("input", { type: "date", id: "pe-" + EDITOR_ID[k], value: fx.v[k], "aria-invalid": fx.bad[k] ? "true" : null, oninput: keepDate(fx, k), onchange: keepDate(fx, k) }));
+      oninput: (ev) => { fx.v[k] = ev.target.value; } }, extra)), false, under);
+  const date = (k) => dateField("pe-" + EDITOR_ID[k], ED_FIELD[k], fx.v[k], keepDate(fx, k), fx.bad[k]);
+  const arrival = !sold && !p.arrival_doc;                   // else the arrival date is the arrival document's
   // what is kept, compared and sent is the figure without its spaces
   const price = pfField("pe-price", ED_FIELD.price_uzs, figureBox({ id: "pe-price", maxlength: "200" }, fx.v.price_uzs, (t) => { fx.v.price_uzs = figureBare(t); }));
   // the colours of the chosen design once they are here, else those of the piece's own design
@@ -302,8 +302,8 @@ function fieldsBlock(pc, ed, p) {
     el("h2", { class: "h2", text: tr("Correct details") }),
     sold ? null : text("serial", { placeholder: p.serial_pending && !blank(p.serial) ? p.serial : null }),
     text("barcode"), text("size"),
-    sold ? null : [price, text("shipment"), date("shipped_on"), p.arrival_doc ? null : date("arrived_on")],
-    pfField("pe-colour", "Colour", colour),
+    sold ? null : [price, text("shipment", null, dateRoom()), date("shipped_on"), arrival ? date("arrived_on") : null],
+    pfField("pe-colour", "Colour", colour, false, arrival ? dateRoom() : null),
     ed.optsErr ? el("div", { class: "pc-opts-err" }, el("p", { class: "form-err", role: "alert", text: ed.optsErr }),
       el("button", { type: "button", class: "btn", id: "pe-opts-retry", onclick: () => { ed.optsErr = null; ed.opts = null; renderPiece(); }, text: tr("Try again") })) : null,
     sold ? null : el("div", { class: "pc-design" },

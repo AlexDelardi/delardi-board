@@ -50,7 +50,9 @@
 /* a form: one field in a row on a phone, two from 600 px; the message, the note, the errors and the buttons take the whole row */
 .pc-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: end; padding: 16px; background: var(--card); }
 .pc-form > .h2, .pc-form > p { margin: 0; }
-.pc-form .pf-field { display: block; min-width: 0; }
+.pc-form .pf-field, .pc-form .pf-field > label { display: block; min-width: 0; }
+/* the date in words under its box; from 600 px its line is kept, there and beside it, so that the boxes of a row stay level */
+.pc-form .date-words { margin: 4px 0 0; min-height: 19px; }
 @media (min-width: 600px) {
   .pc-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pc-form > :not(.pf-field), .pc-form > .pf-field:has(textarea) { grid-column: 1 / -1; }
@@ -106,5 +108,6 @@
   .pc-tab:last-child { flex-shrink: 1; }
   .pc-facts { grid-template-columns: minmax(0, 1fr); }
   .pc-form { padding: 12px; }
+  .pc-form .date-words:empty { display: none; }
   .pc-form .pc-form-foot .btn { flex: 1 1 auto; }
 }

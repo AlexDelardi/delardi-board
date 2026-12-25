@@ -831,6 +831,52 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // the browser writes a date in its box its own way (11/20/2026 on an American device): under the box it stands in words
+  await run("dates in words under their boxes", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const said = (id) => page.evaluate((id) => { const n = document.querySelector(id), w = document.getElementById(id.slice(1) + "-words"); return w && n.getAttribute("aria-describedby") === w.id && w.getBoundingClientRect().top >= n.getBoundingClientRect().bottom ? w.textContent : "no line"; }, id);
+    const label = (id) => page.evaluate((id) => [...document.querySelector(id).labels].map((n) => n.textContent).join("|"), id);
+    const dp = pieceOf("in_stock", (p) => p.barcode && p.variant_id && !p.arrival_doc);
+    dp.shipped_on = "2026-10-14"; dp.arrived_on = null;
+    await openId(page, dp.piece_id);
+    await page.click('#pc-actions [data-act="reserved"]'); await page.waitForSelector("#pf-until");
+    check("date words: an empty box says nothing", (await said("#pf-until")) === "", await said("#pf-until"));
+    await page.fill("#pf-until", "2026-12-24");
+    check("date words: Hold until", (await said("#pf-until")) === "Thursday, 24 Dec 2026", await said("#pf-until"));
+    check("date words: the box keeps its name, without the date", /^Hold until · Optional$/i.test(await label("#pf-until")), await label("#pf-until"));
+    await page.click("#pf-until"); await page.keyboard.press("Backspace");
+    check("date words: half typed, no date is said", (await said("#pf-until")) === "", await said("#pf-until"));
+    await page.click("#pf-cancel");
+    await page.click('#pc-actions [data-act="booked_out"]'); await page.fill("#pf-until", "2027-01-05");
+    check("date words: Return date", (await said("#pf-until")) === "Tuesday, 5 Jan 2027", await said("#pf-until"));
+    await page.click("#pf-cancel");
+    await page.click("#pc-editor-switch"); await page.waitForFunction(() => !document.querySelector("#pe-colour").disabled);
+    check("date words: Shipped on, as it is on file", (await said("#pe-shipped")) === "Wednesday, 14 Oct 2026", await said("#pe-shipped"));
+    await page.fill("#pe-arrived", "2026-11-20");
+    check("date words: Arrival date while it is typed", (await said("#pe-arrived")) === "Friday, 20 Nov 2026", await said("#pe-arrived"));
+    await page.selectOption("#pe-state", "reserved"); await page.fill("#pe-until", "2026-12-06");
+    check("date words: the Editor's Hold until", (await said("#pe-until")) === "Sunday, 6 Dec 2026", await said("#pe-until"));
+    check("date words: the redraw kept the arrival date's", (await said("#pe-arrived")) === "Friday, 20 Nov 2026", await said("#pe-arrived"));
+    // two boxes of one row stay level, and the line is whole, at every width and in both languages
+    const odd = [];
+    for (const l of ["en", "ru"]) {
+      await page.evaluate((l) => setLang(l), l); await page.waitForSelector("#pe-until");
+      for (const width of [360, 599, 600, 768, 1024, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        const o = await page.evaluate(() => { const top = (id) => Math.round(document.querySelector(id).getBoundingClientRect().top), bad = [];
+          if (innerWidth >= 600) for (const [a, b] of [["#pe-state", "#pe-client"], ["#pe-shipment", "#pe-shipped"], ["#pe-arrived", "#pe-colour"], ["#pe-size", "#pe-price"]]) if (top(a) !== top(b)) bad.push(a + " " + top(a) + " " + b + " " + top(b));
+          for (const w of document.querySelectorAll(".date-words")) if (w.textContent && (w.scrollWidth > w.clientWidth + 1 || w.getBoundingClientRect().height > 24)) bad.push(w.id + " " + w.getBoundingClientRect().height);
+          return bad; });
+        if (o.length) odd.push(l + " " + width + ": " + o.join(", "));
+      }
+    }
+    check("date words: the boxes of a row stand level and the words take one line, both languages, 360 to 1280", odd.length === 0, odd.join(" | "));
+    check("date words RU: the day, the date", (await said("#pe-arrived")) === "Пятница, 20 ноя 2026" && (await said("#pe-shipped")) === "Среда, 14 окт 2026", (await said("#pe-arrived")) + " " + (await said("#pe-shipped")));
+    check("date words: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   await run("confirms: the Editor's Status block", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
