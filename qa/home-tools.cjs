@@ -297,16 +297,16 @@ async function openPage(browser, tools, lang) {
   }
   // the title is the page's own, in the guideline's title size, with the line under it; signed in, the bar holds the wordmark
   // alone at its left and keeps the name for a screen reader; signed out it shows the rule and the name as before
-  for (const signed of [true, false]) for (const lang of ['ru', 'en']) for (const w of [1280, 768, 390]) {
+  for (const signed of [true, false]) for (const lang of ['ru', 'en']) for (const w of [1280, 768, 390, 360]) {
     const o = await at(signed, lang, w, 800);
     const t = await o.page.evaluate(() => { const h = document.querySelector('main h1'), c = getComputedStyle(h), l = document.querySelector('main .lede'), k = document.querySelector('.kit-head .kit-rule'), nm = document.querySelector('.kit-head .kit-tool'), hr = h.getBoundingClientRect(), lr = l.getBoundingClientRect();
       const shown = (n) => { const r = document.createRange(); r.selectNodeContents(n); return [...n.querySelectorAll('*')].concat(n).some((x) => { const b = x.getBoundingClientRect(); return b.width > 2 && b.height > 2; }); };
       return { n: document.querySelectorAll('h1').length, text: h.textContent, size: c.fontSize, font: c.fontFamily, weight: c.fontWeight, under: lr.top >= hr.bottom - 1 && lr.top - hr.bottom < 12, first: hr.top < lr.top && lr.height > 0,
-        rule: !!k && k.getClientRects().length > 0, name: shown(nm), words: nm.textContent.trim(), hidden: !!nm.closest('[aria-hidden="true"],[hidden]') || getComputedStyle(nm).display === 'none' || getComputedStyle(nm).visibility === 'hidden' }; });
+        rule: !!k && k.getClientRects().length > 0, name: shown(nm), whole: nm.scrollWidth <= nm.clientWidth, words: nm.textContent.trim(), hidden: !!nm.closest('[aria-hidden="true"],[hidden]') || getComputedStyle(nm).display === 'none' || getComputedStyle(nm).visibility === 'hidden' }; });
     const at2 = (signed ? 'signed in ' : 'signed out ') + lang + ' ' + w + ' px: ';
     ok(t.n === 1 && t.text === (lang === 'en' ? 'Internal tools' : 'Внутренние инструменты') && t.size === (w < 600 ? '24px' : '28px') && /Palatino/.test(t.font) && Number(t.weight) < 600 && t.under, at2 + 'the title with the line under it: ' + JSON.stringify(t));
     if (signed) ok(!t.rule && !t.name && t.words.length > 0 && !t.hidden, at2 + 'no rule and no name in the bar, the name is there for a screen reader: ' + JSON.stringify(t));
-    else ok(t.name && t.rule === (w >= 600), at2 + 'the bar names the page: ' + JSON.stringify(t));
+    else ok(t.name && t.whole && t.rule === (w >= 600), at2 + 'the bar names the page, not cut: ' + JSON.stringify(t));
     await o.ctx.close();
   }
   // everything the page says stands in a frame: the sign-in, a notice under the title; the passcode field has a slate border

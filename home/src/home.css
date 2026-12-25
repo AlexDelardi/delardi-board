@@ -118,6 +118,8 @@ html.season-christmas body.hub main#main.out :is(.title, .lede) { padding-right:
   .tool-desc { padding: 2px 8px 10px; }
   .lock-body { padding: 16px; }
 }
+/* the narrowest phones, signed out: the name in the bar has room beside the language switch */
+@media (max-width: 389px) { .top:not(.in) .kit-tool { font-size: 16px; } }
 /* on paper: the kit leaves out the bar, the buttons and the short message */
 @page { size: A4; margin: 12mm 10mm; }
 @media print {
