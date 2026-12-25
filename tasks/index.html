@@ -409,7 +409,7 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
   .layout:not(.with-task) .col .task[draggable="true"] { cursor: grab; }
 }
 @media (any-pointer: fine) { @container kit-frame (min-width: 1010px) { .layout:not(.with-task) #drag-hint:not([hidden]) { display: block; } } }
-@media print { .filters { display: none; } #filters-said:not(:empty) { display: block; } }
+@media print { .filters { display: none; } #filters-said:not(:empty) { display: block; margin-top: 12px; } }
 #task-panel { display: flex; flex-direction: column; gap: 16px; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 64px; }
 #task-panel:focus { outline: none; }
 #task-panel > * { flex: none; }

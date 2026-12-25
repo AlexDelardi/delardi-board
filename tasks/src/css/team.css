@@ -29,4 +29,4 @@
 /* the hint only where a card can be dragged: in columns, with a mouse (a finger scrolls) */
 @media (any-pointer: fine) { @container kit-frame (min-width: 1010px) { .layout:not(.with-task) #drag-hint:not([hidden]) { display: block; } } }
 /* on paper the filters that are set are said in words */
-@media print { .filters { display: none; } #filters-said:not(:empty) { display: block; } }
+@media print { .filters { display: none; } #filters-said:not(:empty) { display: block; margin-top: 12px; } }
