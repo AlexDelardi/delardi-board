@@ -256,7 +256,7 @@ const todayIso = () => inTashkent(Date.now()).toISOString().slice(0, 10);
 const isoMinusDays = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") - n * 86400e3).toISOString().slice(0, 10);
 const cardContacts = (data) => (data && data.contacts) || [];
 Object.assign(S, { ctAll: false });
-// Removing a logged contact or an important date: the old value is gone, so the kit's confirm asks first (Guideline v3,
+// Removing a logged contact or an important date: the old value is gone, so the kit's confirm asks first (guideline v4,
 // section 7), naming what goes. The verb button is the muted red: it cannot be taken back.
 let personalAsking = false;
 async function removeAsk(title, line, ok, run) {

@@ -494,7 +494,7 @@ async function currency(page, exp) {
   const count = () => page.evaluate(([sel, menuSel, barSel, where]) => {
     const V = window.__v4;
     const groups = new Set(Array.from(document.querySelectorAll(sel)).filter(V.drawn));
-    for (const g of document.querySelectorAll('[role=group], [role=radiogroup], .kit-lang, .seg, .kit-sw')) {
+    for (const g of document.querySelectorAll('[role=group], [role=radiogroup], .kit-lang, .seg')) {
       if (!V.drawn(g)) continue;
       const texts = Array.from(g.querySelectorAll('button, a, [role=radio]')).filter(V.drawn).map(b => b.textContent.trim());
       if (texts.some(x => /^\$$|^usd$/i.test(x)) && texts.some(x => /^(so'?m|сум|uzs)$/i.test(x))) {

@@ -11,7 +11,7 @@ const S = require('./v4sweep.cjs');
 
 // state: what the state is about is still drawn, before and after the checks. signedOut: runSignedOut below.
 const SHELL = ['state', 'signedOut', 'pageErrors', 'pageScroll', 'bar', 'menu', 'currency', 'keyboard', 'tabs', 'phoneTabs', 'pinning'];
-// contrast and rowHeight describe the v4 look (frames, filled heads, tinted 48 px rows), which no tool has before its
+// contrast and rowHeight describe the look of guideline v4 (frames, filled heads, tinted 48 px rows), which no tool has before its
 // step: listing them now would only list every table there is. They run on a tool once its step is on, and must be clean.
 const CONTENT = ['boxScroll', 'spill', 'mixedFrame', 'targets', 'textSize'];
 // errorPanel, fieldSize: one look for what could not be loaded or done; 16 px in a field on phones and tablets (V4.PAGE_CHECKS).

@@ -96,7 +96,7 @@ const loadingBox = (id, text) => el("p", { class: "loading", role: "status", "ar
    null) it is left out of a block. */
 const foldKnown = {};
 function kitTable(o) {
-  const more = (o.level ? ":where(.v4) .tbl." + o.cls + " tr { align-items: end; }\n" : "") + (o.more || ""), mark = o.fold + more;
+  const more = (o.level ? ".tbl." + o.cls + " tr { align-items: end; }\n" : "") + (o.more || ""), mark = o.fold + more;
   if (o.fold && foldKnown[o.cls] !== mark) { foldKnown[o.cls] = mark; kitFold(o.cls, o.fold, more); if (o.paper) document.getElementById("kit-fold-" + o.cls).media = "screen"; }
   const cell = (c, i) => {
     const plain = c !== null && typeof c === "object" && !(c instanceof Node) && !Array.isArray(c), x = plain ? c : { kids: c }, col = o.cols[i];

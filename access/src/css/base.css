@@ -40,7 +40,6 @@ main { padding: 16px 24px 96px; }
 }
 .phead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
 .meta-bit { color: var(--slate); font: 13px/1.4 var(--sans); }
-.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
 .filter { display: flex; flex-direction: column; min-width: 180px; }
 @media (max-width: 599px) { .filter { flex: 1 1 100%; } }
 
@@ -65,14 +64,7 @@ main { padding: 16px 24px 96px; }
 /* a box of no size that keeps an iPad's keyboard up while the page is drawn again (redraw.js) */
 .place-hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; }
 
-/* ---- a table too wide for its frame scrolls in its own box; on a phone its first column stays in place */
-.table-wrap { max-width: 100%; overflow-x: auto; overflow-wrap: normal; }
 .tbl tbody th { font: inherit; }
-@media (max-width: 599px) {
-  :where(.table-wrap) .tbl tbody tr { background: var(--white); }
-  .table-wrap .tbl :is(th, td):first-child { position: sticky; left: 0; z-index: 1; min-width: 104px; max-width: 132px; white-space: normal; overflow-wrap: anywhere; }
-  .table-wrap .tbl tbody :is(th, td):first-child { background: inherit; }
-}
 
 /* ---- a sheet over the page (parts.js modal) */
 .modal-scrim { position: fixed; }

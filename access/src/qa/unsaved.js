@@ -27,7 +27,7 @@ module.exports = async (run, browser) => {
     // the card's own ways out: Close, Escape, another person (in the list, or by script), See rights
     for (const [name, how] of [["Close", () => page.click("#panel-close")], ["Escape", () => page.keyboard.press("Escape")],
       ["another person in the list", () => page.click(`#who-list li[data-id="${person("Zz Lena Lead").person_id}"] .person-open`)],
-      ["another person", () => page.evaluate(() => { openPerson(allPeople().find((x) => x.name === "Zz Rita Rep").person_id); })],
+      ["another person", () => page.evaluate(() => { goWho(allPeople().find((x) => x.name === "Zz Rita Rep").person_id, "people"); })],
       ["See rights", () => tap("#panel-rights")]]) {
       await how();
       const q = await cfInfo(page);

@@ -616,7 +616,7 @@ module.exports = async (run, browser) => {
 
   // ------------------------------------------------------------ guideline v4 switched on
   await run("the v4 look", async () => {
-    check("v4: the built page carries the class and the kit's fold", /<html [^>]*class="v4"/.test(BUILT) && BUILT.includes("function kitFold("));
+    check("v4: the built page carries the kit's fold", BUILT.includes("function kitFold("));
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
     await settled(page);
     const style = (sel, ...ps) => page.$eval(sel, (n, ps) => { const c = getComputedStyle(n); return ps.map((p) => c[p]).join("|"); }, ps);

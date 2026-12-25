@@ -1,5 +1,5 @@
 // Delardi UI kit: the folding table (guideline v4, section 2, G22). No dependencies; functions only, nothing runs at load.
-// Inlined only by a page that has such a table; it needs the v4 look (class="v4" on <html>, ui/kit.css).
+// Inlined only by a page that has such a table.
 // kitFold(cls, px, extra?)      from now on every table.tbl.<cls> on the page turns into one block per row while its .frame
 //                               is px wide or narrower inside, and is a table above that. Called once per kind of table, at
 //                               the tool's start; called again with the same cls it replaces the rule. Tables drawn later
@@ -16,7 +16,7 @@
 function kitFoldCss(cls, px, extra) {
   if (typeof cls !== 'string' || !/^[a-z][a-z0-9-]*$/i.test(cls)) throw new Error('kitFold: a class name is required');
   if (typeof px !== 'number' || !(px > 0)) throw new Error('kitFold: the limit in px is required (' + cls + ')');
-  const t = ':where(.v4) .tbl.' + cls, f = t + '.fields';
+  const t = '.tbl.' + cls, f = t + '.fields';
   return '@container kit-frame (max-width: ' + px + 'px) {\n' + [
     t + ' thead { display: none; }',
     t + ', ' + t + ' tbody, ' + t + ' tfoot { display: block; }',

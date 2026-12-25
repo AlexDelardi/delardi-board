@@ -58,9 +58,9 @@
 .mgr-tick { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); cursor: pointer; }
 .mgr-tick input { width: 22px; height: 22px; min-height: 0; padding: 0; accent-color: var(--navy); }
 .mgr-total-line { margin: 0 0 12px; color: var(--navy); }
-.mgr-total-line.off { color: var(--ink); font-weight: 700; }
+.mgr-total-line.off { color: var(--navy-deep); font-weight: 700; }
 .mgr-end > .mgr-acts:last-child { margin-bottom: 0; }
-#mgr-save-why { color: var(--ink); font-weight: 700; }
+#mgr-save-why { color: var(--navy-deep); font-weight: 700; }
 @media (min-width: 1024px) { .mgr-small { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mgr-small > :only-child { grid-column: 1 / -1; } }
 @media (min-width: 1240px) { .mgr-lineset { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mgr-lineset > :only-child { grid-column: 1 / -1; } }
 @media (max-width: 899px) { .mgr-cards, .mgr-small, .mgr-form, .mgr-lineset { gap: 16px; } }

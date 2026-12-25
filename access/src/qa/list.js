@@ -132,7 +132,7 @@ module.exports = async (run, browser) => {
         await go(page, hash); await page.waitForSelector(wait);
         for (const w of [360, 390, 599, 600, 719, 720, 768, 899, 900, 1024, 1280, 1440, 1850]) {
           await page.setViewportSize({ width: w, height: 900 });
-          const cut = await page.evaluate(() => [...document.querySelectorAll("#main *")].filter((n) => { const r = n.getBoundingClientRect(); return r.width > 0 && !n.closest(".table-wrap, .sr-only") && (r.right > innerWidth + 1 || r.left < -1 || (n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).overflowX !== "visible" && !n.matches("input, select"))); }).length);
+          const cut = await page.evaluate(() => [...document.querySelectorAll("#main *")].filter((n) => { const r = n.getBoundingClientRect(); return r.width > 0 && !n.closest(".sr-only") && (r.right > innerWidth + 1 || r.left < -1 || (n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).overflowX !== "visible" && !n.matches("input, select"))); }).length);
           const left = await page.evaluate(() => Math.round(Math.min(...[...document.querySelectorAll("#main .frame")].filter((n) => n.getClientRects().length).map((n) => n.getBoundingClientRect().left))));
           // in the tables: no cell runs into the next one, no name stands letter under letter
           const cells = await page.evaluate(() => [...document.querySelectorAll("#main :is(th, td)")].filter((n) => n.scrollWidth > n.clientWidth + 1).length + [...document.querySelectorAll(".dev-name")].filter((n) => n.getBoundingClientRect().height > 80).length);

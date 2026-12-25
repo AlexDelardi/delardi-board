@@ -156,7 +156,7 @@ in Tashkent time; money is `31 500 000 so'm` / `сум`.
 - The lock and the idle lock empty the page and keep the address, so signing in again comes back to the same piece.
   Switching Training on or off, or resetting the training data, goes to the list.
 
-### Confirms (Tools Design Guideline v3, slice 3.3)
+### Confirms (guideline v4, section 7)
 
 - **Status.** Both ways to change a status ask first with the kit's `kitConfirm`: the action buttons (Reserve, Marketing,
   Damaged, Back in stock, Arrived) as before, and the Editor's Status block: "Change the status of <serial>?" /

@@ -267,9 +267,9 @@ async function actionSuite(browser) {
   await page.evaluate((id) => openCard(id), prs); await page.waitForFunction((id) => S.cardId === id, prs); await drawerIdle(page);
   await cardTab(page, "cleanup");
   check(P + "a record without purchases is still offered Delete", (await page.isVisible('#drawer .review [data-act="delete"]')) && !(await page.$("#drawer .review .no-delete")));
-  {   // Guideline v3: no red button on the page itself; a deleted record can be restored (3.4-4 review)
+  {   // guideline v4: no red button on the page itself; a deleted record can be restored (3.4-4 review)
     const red = (sel) => page.$eval(sel, (n) => { const cs = getComputedStyle(n); return [cs.color, cs.backgroundColor, cs.borderTopColor].some((c) => /rgb\(140, 47, 47\)|rgb\(172, 52, 52\)/.test(c)) || n.classList.contains("danger") || n.classList.contains("danger-text"); });
-    const crit = await page.evaluate(() => { const d = document.createElement("i"); d.style.color = "var(--critical)"; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; });
+    const crit = await page.evaluate(() => { const d = document.createElement("i"); d.style.color = "var(--alert)"; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; });
     const isCrit = (sel) => page.$eval(sel, (n, c) => { const cs = getComputedStyle(n); return [cs.color, cs.backgroundColor, cs.borderTopColor].includes(c); }, crit);
     check(P + "Delete… on the page is not red", !(await red('#drawer .review [data-act="delete"]')) && !(await isCrit('#drawer .review [data-act="delete"]')));
     await page.click('#drawer .review [data-act="delete"]');

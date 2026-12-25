@@ -26,7 +26,7 @@ const RU = {
   // task fields
   "Title": "Название", "Scope": "Направление", "Owner": "Ответственный", "With": "Вместе с", "Due": "Срок", "Priority": "Приоритет",
   "Status": "Статус", "Notes": "Заметки", "Checklist": "Чек-лист", "Comments": "Комментарии", "History": "История", "Clients": "Клиенты", "Piece": "Изделие",
-  "Normal": "Обычный", "High": "Высокий", "High priority": "Высокий приоритет",
+  "Normal": "Обычный", "High": "Высокий",
   "To do": "К выполнению", "In progress": "В работе", "Waiting": "Ожидание",
   "Nobody": "Никто", "Anyone helping (optional)": "Кто помогает",
   "Catalogue reference (optional)": "Артикул из каталога (необязательно)",
@@ -43,7 +43,7 @@ const RU = {
   "No client found.": "Клиент не найден.",
   "Remove the client": "Убрать клиента", "Open the client's card": "Открыть карточку клиента",
   "Add the task": "Добавить задачу", "Save changes": "Сохранить изменения", "Saved.": "Сохранено.", "Task added.": "Задача добавлена.",
-  "Mark done": "Готово", "Reopen": "Вернуть в работу", "Done.": "Готово.", "Reopened.": "Возвращено в работу.",
+  "Mark done": "Готово", "Reopen": "Вернуть в работу", "Reopened.": "Возвращено в работу.",
   "Archive": "В архив", "Archive this task?": "Убрать задачу в архив?",
   "It leaves every list. It is kept, and a manager can restore it.": "Она исчезнет из всех списков, но сохранится: руководитель может её вернуть.",
   "Archived.": "Убрано в архив.",

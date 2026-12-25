@@ -41,7 +41,7 @@ others in the order of the table. A file of `css/` or a script that the build do
 | `xlsx.js` | the workbook writer: a stored zip and the sheet XML, written by hand so the page still loads nothing from anywhere (v13) |
 | `export.js` | the download dialog, the sheet's columns and the file name (v13, 15 Oct 2026) |
 
-The look is the kit's (`ui/kit.css`, the v4 part); the styles here are what only the CRM has, in this order: `css/base.css`
+The look is the kit's (`ui/kit.css`); the styles here are what only the CRM has, in this order: `css/base.css`
 (what every screen shares), `list.css`, `client.css`, `forms.css`, `cockpit.css`, `insights.css` (also what the Cockpit
 shares with it: cards, tables that fold) and `print.css` (A4). The layout goes by the width only: a phone to 720 px, a
 tablet to 1023, a computer from 1024.

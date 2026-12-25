@@ -37,8 +37,7 @@ Russian, because the later file wins (`qa/shell.js`, "one word"). The styles go 
 the order of `STYLES` in `build.py` (base first); each file holds its own screen's rules, the narrow widths included.
 
 The shared UI kit is inlined too: `build.py` puts `ui/kit.css` where
-`template.html` has the `/*__KIT_CSS__*/` marker. The page is on the v4 look
-(`class="v4"` on `<html>`): frames, tables and the folding table (`ui/fold.js`, `kitFold`) are the kit's. The kit's scripts come first in the list of modules
+`template.html` has the `/*__KIT_CSS__*/` marker. Frames, tables and the folding table (`ui/fold.js`, `kitFold`) are the kit's. The kit's scripts come first in the list of modules
 (`ui/hub.js`, the tool list from `ui/registry.json`, `layer.js`, `dialog.js`, `confirm.js`, `undo.js`,
 `unsaved.js`, `back.js`, `shell.js`, `fold.js`, `season.js`), so they too land just before the init marker,
 after `app.js`'s own top-level code. `app.js` may call kit

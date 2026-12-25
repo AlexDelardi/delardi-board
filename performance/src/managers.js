@@ -741,8 +741,8 @@ function mgrCardEl(c, st) {
 }
 // A line as a block: each figure at the left under its name, two beside each other on every phone, all five where there is room.
 // The names of one line of figures end at one height, and so the figures begin at one, whatever name takes two lines (subgrid).
-const MGR_BLOCKS = [" tr { gap: 10px 12px; }", " td { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; justify-items: start; }", " td::before { align-self: end; }", " td .mgr-cell { align-items: flex-start; text-align: left; }", " .tag { align-self: flex-start; }", " .mgr-cell :is(.num, .small) { white-space: normal; }"].map((x) => ":where(.v4) .tbl.mgr-lines" + x).join("\n")
-  + "\n@container kit-frame (min-width: 640px) { :where(.v4) .tbl.mgr-lines tr { grid-template-columns: 6fr 6fr 6fr 5fr 4fr; gap: 0 12px; } :where(.v4) .tbl.mgr-lines td::before { display: flex; align-items: flex-end; min-height: 2.6em; } }";
+const MGR_BLOCKS = [" tr { gap: 10px 12px; }", " td { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; justify-items: start; }", " td::before { align-self: end; }", " td .mgr-cell { align-items: flex-start; text-align: left; }", " .tag { align-self: flex-start; }", " .mgr-cell :is(.num, .small) { white-space: normal; }"].map((x) => ".tbl.mgr-lines" + x).join("\n")
+  + "\n@container kit-frame (min-width: 640px) { .tbl.mgr-lines tr { grid-template-columns: 6fr 6fr 6fr 5fr 4fr; gap: 0 12px; } .tbl.mgr-lines td::before { display: flex; align-items: flex-end; min-height: 2.6em; } }";
 
 function renderManagers(main) {
   const st = mgrState(), d = st.doc, begun = monthState(st.month) !== "ahead";

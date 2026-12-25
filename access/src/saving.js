@@ -82,7 +82,6 @@ async function settle(kind) {
     cardHeld();
   }
 }
-const savingAt = (key) => !!S.saves[key] && !S.saves[key].unsure;
 const unsureAt = (key) => !!S.saves[key] && S.saves[key].unsure;
 const unsureOf = (key, about) => unsureAt(key) && S.saves[key].o.about === about;
 // What to say of a change that was saved: a lost answer is told apart.

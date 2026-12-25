@@ -416,7 +416,7 @@ function mergeForm(c, other) {
     oninput: (ev) => { e.reason = ev.target.value; } });
   const pick = (v) => { e.keep = v; renderDrawer(); };
   // A merge cannot be undone from the page: the kit's confirm names what stays, what closes and where the purchases go
-  // (Guideline v3, section 7). Its verb button is the muted red, as for anything that cannot be taken back.
+  // (guideline v4, section 7). Its verb button is the muted red, as for anything that cannot be taken back.
   const ask = async () => {
     if (S.busy || e.asking) return;
     e.asking = true;

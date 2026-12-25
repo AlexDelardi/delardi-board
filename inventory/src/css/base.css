@@ -93,9 +93,6 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }   /* a question is open
 @media (max-width: 900px) {
   main { padding: 16px 16px 96px; }
 }
-@media (max-width: 720px) {
-  .hide-sm { display: none !important; }
-}
 /* phone (up to 599 px): the slim header comes from the kit; here Stock's own screens */
 @media (max-width: 599px) {
   main { padding: 12px 16px 96px; }

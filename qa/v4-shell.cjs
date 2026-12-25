@@ -91,6 +91,8 @@ function report(views, ctx, r) {
 // ---- the proof: changed copies, each of which must fail its own check and nothing else ----
 const swap = (from, to) => (html) => { const n = html.split(from).length - 1; if (n !== 1) throw new Error('the edit expects ' + JSON.stringify(from) + ' once in the built page; found ' + n); return html.replace(from, () => to); };
 const css = (text) => (html) => { const i = html.lastIndexOf('</head>'); if (i < 0) throw new Error('no </head>'); return html.slice(0, i) + '<style>' + text + '</style>' + html.slice(i); };
+// a control of a tool's own drawn in the bar, where the kit has no place for one: before the person's label
+const inBar = (node) => swap("  if (o.person) {\n    const who", '  part(' + node + ", 'switches');\n  if (o.person) {\n    const who");
 const tool = (id) => `#kit-menu [data-kit-key="tool:${id}"]`;
 // Every tool is on v4 now. What only concerns a tool that waits for its step (its known list, its bar, faults that end with the step) is
 // proved on a made-up one: Access as if its step were not done, with one fault planted, Edit in Devices 24 px high, and that on its list.
@@ -123,11 +125,11 @@ const PROOF = [
   { fault: 'the bar taken out', tool: 'crm', state: 'clients', sizes: [[1280, 800]], fails: ['bar', 'tabs', 'pinning', 'keyboard'], says: /^no (bar|menu button to compare)/, after: (page) => page.evaluate(() => document.querySelector('header.kit-head').remove()) },
   { fault: 'an extra button in the bar', tool: 'tasks', state: 'my', sizes: [[360, 740], [1280, 800]], fails: ['bar'],
     transform: swap("part(lock, 'lock');", "part(lock, 'lock'); part(kitShellEl('button', 'kit-hbtn', 'Extra'), 'extra');") },
-  { fault: 'a button of its own in the bar of a tool on v4', tool: 'catalogue', state: 'brands', sizes: [[1280, 800]], fails: ['bar'], transform: swap('menuSwitches: () => (closed ? [] : [{ label: tr("With a client")', 'switches: () => [amountsButton()], menuSwitches: () => (closed ? [] : [{ label: tr("With a client")') },
-  { fault: 'a button of its own in the bar of a tool that waits for its step', tool: 'access', waits: true, state: 'people', sizes: [[1280, 800]], fails: ['bar'], transform: swap('kitHeader({ tool: TOOL_ID, lang: LANG,', 'kitHeader({ switches: () => [kitShellEl("button", "kit-hbtn", "Zz")], tool: TOOL_ID, lang: LANG,') },
-  { fault: 'the currency back in the bar of Performance', tool: 'performance', state: 'month', sizes: [[1280, 800]], fails: ['bar', 'currency'], transform: swap('menuSwitches: () => (S.ready && MONEY_TABS', 'switches: () => curButtons(), menuSwitches: () => (S.ready && MONEY_TABS') },
+  { fault: 'a button of its own in the bar of a tool on v4', tool: 'catalogue', state: 'brands', sizes: [[1280, 800]], fails: ['bar'], transform: inBar('amountsButton()') },
+  { fault: 'a button of its own in the bar of a tool that waits for its step', tool: 'access', waits: true, state: 'people', sizes: [[1280, 800]], fails: ['bar'], transform: inBar('kitShellEl("button", "kit-hbtn", "Zz")') },
+  { fault: 'the currency back in the bar of Performance', tool: 'performance', state: 'month', sizes: [[1280, 800]], fails: ['bar', 'currency'], transform: inBar('curButtons().reduce((g, n) => { g.appendChild(n); return g; }, kitShellEl("span", "kit-lang"))') },
   { fault: 'the menu of Performance has lost the currency', tool: 'performance', state: 'year', sizes: [[390, 844], [1280, 800]], fails: ['currency'], transform: swap('menuSwitches: () => (S.ready && MONEY_TABS.includes(r) ?', 'menuSwitches: () => (false ?') },
-  { fault: 'Hide amounts back in the bar of the CRM', tool: 'crm', state: 'clients', sizes: [[1280, 800]], fails: ['bar'], transform: swap('menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : [])', 'switches: () => (on ? [discreetBtn()] : []), menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : [])') },
+  { fault: 'Hide amounts back in the bar of the CRM', tool: 'crm', state: 'clients', sizes: [[1280, 800]], fails: ['bar'], transform: inBar('discreetBtn()') },
   { fault: 'the menu of the CRM has lost Hide amounts', tool: 'crm', state: 'menu', sizes: [[390, 844], [1280, 800]], fails: ['menu'], transform: swap('menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : [])', 'menuSwitches: () => []') },
   { fault: 'the menu of the Catalogue has lost "With a client"', tool: 'catalogue', state: 'menu', sizes: [[390, 844], [1280, 800]], fails: ['menu'], transform: swap('menuSwitches: () => (closed ? [] : [{ label: tr("With a client"), nodes: [selectionMenuLink(), clientMenuButton(), amountsButton()] }])', 'menuSwitches: () => []') },
   // the tools on v4: the look, and their own assertions

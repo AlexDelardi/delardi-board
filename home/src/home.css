@@ -1,4 +1,4 @@
-/* The home page, on top of ui/kit.css (the v4 look): the sign-in (the guideline's lock card) and the tiles from the registry.
+/* The home page, on top of ui/kit.css: the sign-in (the guideline's lock card) and the tiles from the registry.
    White page, square corners, no shadows, no dark mode. Breakpoints 599, 900 and 1100 only.
    Columns: two to 599 px, three from 600 to 1099 px, four from 1100 px; the content is at most 1280 px wide. */
 [hidden] { display: none !important; }

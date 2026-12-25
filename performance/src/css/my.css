@@ -7,9 +7,9 @@
 /* "View as", for a holder of the edit right: a filled row under the title, with a word when somebody else's tab is shown */
 .my-as { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; margin: 0 0 24px; padding: 12px 16px 16px; background: var(--card); }
 .my-as .field { flex: 0 1 280px; }
-.my-preview { display: flex; flex: 1 1 260px; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--tap); margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.my-preview { display: flex; flex: 1 1 260px; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--tap); margin: 0; color: var(--navy-deep); overflow-wrap: anywhere; }
 .my-hero h2.lbl { color: var(--navy); }
-.my-big { padding: 4px 0 2px; font: 400 clamp(34px, 9.6vw, 48px)/1.15 var(--serif); color: var(--ink); overflow-wrap: anywhere; }
+.my-big { padding: 4px 0 2px; font: 400 clamp(34px, 9.6vw, 48px)/1.15 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
 .my-unit { font-size: 22px; }
 .my-usd { color: var(--slate); }
 .my-bar { height: 12px; margin: 16px 0 8px; background: var(--mist); }

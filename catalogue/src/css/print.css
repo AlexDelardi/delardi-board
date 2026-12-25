@@ -1,6 +1,6 @@
 /* ----------------------------------------------------------------- on paper */
 /* A page printed from the browser (A4, the margins of @page in selection.css). The kit takes out the bar, the buttons and
-   what lies over the page (ui/kit.css, the v4 look); here the Catalogue's own controls, and its photos at a paper size.
+   what lies over the page (ui/kit.css); here the Catalogue's own controls, and its photos at a paper size.
    The client's sheet is not this: it prints alone (selection.css). */
 @media print {
   #app.gated, #net, .top, .bigsearch, .listbar .search, .scope-tools, .pick, .seg, .linkbtn, .g-thumbs, .mp-back, .sel-actions, .sel-disc, .reports-link { display: none !important; }

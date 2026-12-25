@@ -31,13 +31,9 @@ js = js.replace(MARK, '\n'.join([kit('hub.js'), registry_js(), kit('layer.js'), 
 for tok, f in [('__WORDMARK_NAVY__', 'wordmark_navy.png'), ('__WORDMARK__', 'wordmark_white.svg')]:
     js = js.replace(tok, uri(f))
 t = t.replace('__FAVICON__', uri('favicon.png'))
-# The kit's styles (ui/kit.css), whole and before the page's own: css/base.css says where. The v4 look in it is off until a
-# page asks for it (class="v4" on <html>, template.html).
-css = kit('kit.css')
-assert '/* ---- the v4 look' in css and '/* ---- end of the v4 look ---- */' in css, 'ui/kit.css: the v4 look is missing'
-assert '<html lang="en" class="v4"' in t, 'template.html: the page must ask for the v4 look'
+# The kit's styles (ui/kit.css), whole and before the page's own: css/base.css says where.
 assert t.count('/*__KIT_CSS__*/') == 1
-t = t.replace('/*__KIT_CSS__*/', css)
+t = t.replace('/*__KIT_CSS__*/', kit('kit.css'))
 out = t.replace('__SCRIPT__', js)
 for tok in ['__WORDMARK__', '__WORDMARK_NAVY__', '__FAVICON__', '__SCRIPT__', '__KIT_CSS__', '__CSS__']:
     assert tok not in out, tok

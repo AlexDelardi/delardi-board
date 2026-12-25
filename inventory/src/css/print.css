@@ -1,6 +1,6 @@
 /* ===========================================================================
    On paper (A4). The kit takes out the bar, the tabs, the buttons and what lies
-   over the page (ui/kit.css, the v4 look); here this tool's own controls. The
+   over the page (ui/kit.css); here this tool's own controls. The
    lists stay tables with their heads, whatever the width of the sheet.
    ========================================================================= */
 @page { size: A4; margin: 12mm; }

@@ -168,7 +168,7 @@ module.exports = async (browser) => {
       // closing while a file is being made: it is dropped, nothing comes back to a closed panel
       const left = await page.evaluate(async () => {
         const o = S.selSheet; document.querySelector("#sheet-prices").click(); const job = o.job;
-        closeSheetOptions();
+        leavePanel();
         await new Promise((r) => setTimeout(r, 700));
         return { stopped: job.signal.aborted, file: o.file, urls: o.urls.length, pics: o.pics.size, panel: !!document.querySelector(".sel-sheet"), state: S.selSheet };
       });

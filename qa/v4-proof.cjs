@@ -34,7 +34,7 @@ const swap = (from, to) => (html) => {
   return html.replace(from, () => to);
 };
 // The pinning is the kit's: its broken copies change ui/shell.js, served in place of the real one.
-// So are the frames, the tables, the matrix (ui/kit.css, "The v4 look") and the folding (ui/fold.js).
+// So are the frames, the tables, the matrix (ui/kit.css) and the folding (ui/fold.js).
 const KITCSS = 'ui/kit.css', FOLD = 'ui/fold.js';
 const SHELL = 'ui/shell.js', RULE = '(barH + tabsH) / winH >= 0.2';
 const view = (w, h, st, lang) => ({ w, h, st, lang });
@@ -101,7 +101,7 @@ const VARIANTS = [
     edit: css('#f-split .note{font-size:10.5px}'),
     views: [view(390, 844, 'default', 'en'), view(1280, 800, 'tab-split', 'ru')] },
   { check: 'contrast', fault: 'every second row of the lines table is left white',
-    file: KITCSS, edit: swap(':where(.v4) .tbl tbody tr:nth-child(even) { background: #EEF1F7; }', ':where(.v4) .tbl:not(.ln) tbody tr:nth-child(even) { background: #EEF1F7; }'),
+    file: KITCSS, edit: swap('.tbl tbody tr:nth-child(even) { background: #EEF1F7; }', '.tbl:not(.ln) tbody tr:nth-child(even) { background: #EEF1F7; }'),
     views: [view(360, 740, 'tab-lines', 'en'), view(1280, 800, 'default', 'ru')] },
   { check: 'contrast', id: 'contrast (white frame)', fault: 'the frames are drawn white on white (their border is white)',
     file: KITCSS, edit: swap('border: 1px solid #8FA8CC; border-top: 3px solid #082966; }', 'border: 1px solid #FFFFFF; border-top: 3px solid #082966; }'),
@@ -116,13 +116,13 @@ const VARIANTS = [
     file: KITCSS, edit: swap('color: #001A4A; border-top: 2px solid #082966;', 'color: #001A4A; border-top: 1px solid #D3DCE9;'),
     views: both(1280, 800, 'default') },
   { check: 'matrix', fault: 'a cell without the right is not hatched (plain white)',
-    file: KITCSS, edit: swap(':where(.v4) .tbl td.nr, :where(.v4) .tbl-key .nr { background:', ':where(.v4) .tbl-key .nr { background:'),
+    file: KITCSS, edit: swap('.tbl td.nr, .tbl-key .nr { background:', '.tbl-key .nr { background:'),
     views: [view(390, 844, 'tab-matrix', 'ru'), view(1280, 800, 'default', 'en')] },
   { check: 'matrix', id: 'matrix (key hidden)', fault: 'the key under the matrix is hidden',
     edit: css('#mkey{display:none}'),
     views: both(1280, 800, 'default') },
   { check: 'rowHeight', fault: 'the rows of a whole table are 40 px high',
-    file: KITCSS, edit: (text) => swap('td { padding: 12px; border-bottom: 1px solid #D3DCE9;', 'td { padding: 8px 12px; line-height: 22px; border-bottom: 1px solid #D3DCE9;')(swap(':where(.v4) .tbl tbody tr { height: 48px; }', ':where(.v4) .tbl tbody tr { height: 40px; }')(text)),
+    file: KITCSS, edit: (text) => swap('td { padding: 12px; border-bottom: 1px solid #D3DCE9;', 'td { padding: 8px 12px; line-height: 22px; border-bottom: 1px solid #D3DCE9;')(swap('.tbl tbody tr { height: 48px; }', '.tbl tbody tr { height: 40px; }')(text)),
     views: [view(1024, 768, 'tab-lines', 'en'), view(1280, 800, 'default', 'ru')] },
   { check: 'folded', fault: 'in the folded split, the target field sits 2 px lower than the share field',
     edit: css('.sp td:nth-of-type(2) input{position:relative;top:2px}'),
@@ -140,11 +140,11 @@ const VARIANTS = [
     file: FOLD, edit: swap("t + ' td.nr .w { display: inline; font-size: 13px; }',", ''),
     views: both(390, 844, 'tab-matrix') },
   { check: 'matrix', id: 'matrix (column lines)', fault: 'the matrix has no column lines',
-    file: KITCSS, edit: swap(':where(.v4) .tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }', ''),
+    file: KITCSS, edit: swap('.tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }', ''),
     views: both(1280, 800, 'tab-matrix') },
   { check: 'currency', id: 'currency (in the bar)', fault: 'the menu\'s Currency section is also drawn in the bar',
-    file: SHELL, edit: swap("const sw = typeof o.switches === 'function' ? o.switches() : null;\n  if (sw && sw.length) {\n    const box",
-      "const sw = typeof o.menuSwitches === 'function' ? [o.menuSwitches()[0].nodes.reduce((g, n) => { g.appendChild(n); return g; }, kitShellEl('span', 'kit-lang'))] : null;\n  if (sw && sw.length) {\n    const box"),
+    file: SHELL, edit: swap("  if (o.person) {\n    const who",
+      "  if (typeof o.menuSwitches === 'function') part(o.menuSwitches()[0].nodes.reduce((g, n) => { g.appendChild(n); return g; }, kitShellEl('span', 'kit-lang')), 'switches');\n  if (o.person) {\n    const who"),
     // a control in the bar that the staff bar does not have is also the bar check's finding
     allowed: [{ check: 'bar', why: 'the bar holds a control it should not' }],
     views: both(1280, 800, 'default') },

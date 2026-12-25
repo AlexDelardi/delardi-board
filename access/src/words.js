@@ -108,7 +108,6 @@ const RU = {
   "This is you": "Это вы", "{n} of {m} rights": "Прав: {n} из {m}", "See rights": "Права",
   // passcodes
   "This passcode was set before this tool and cannot be shown. A new one can be issued.": "Этот код задан до появления инструмента, показать его нельзя. Можно выдать новый.",
-  "Set {d}. It can be looked up here; each look is recorded.": "Задан {d}. Его можно посмотреть здесь; каждый просмотр записывается.",
   "Show passcode": "Показать код", "New passcode": "Новый код", "Hide": "Скрыть",
   "A new passcode for {name}?": "Новый код для: {name}?", "The current passcode stops working at once and they are signed out everywhere.": "Текущий код сразу перестанет работать, сотрудник выйдет из системы везде.",
   "Issue it": "Выдать",
@@ -199,7 +198,6 @@ const RU = {
   "Last {n} days": "Последние {n} дней", "Period": "Период", "Sign-ins by person and tool": "Входы по людям и инструментам", "Last sign-in": "Последний вход", "Total": "Всего",
   "Latest sign-ins": "Последние входы", "When": "Когда", "No sign-ins in this period.": "За этот период входов нет.",
   "The log starts on {d}. Test logins are left out.": "Журнал ведётся с {d}. Тестовые входы не учитываются.",
-  "A dash means no sign-in; a grey cell means the person has no right to that tool.": "Прочерк — входов не было; серая ячейка — у сотрудника нет права на этот инструмент.",
   "never": "ни разу",
 };
 const PL = {
@@ -259,11 +257,6 @@ function fmtDate(iso) {
   const t = tashkentDay(iso);
   if (!t) return "—";
   return t.d + " " + MONTHS[LANG === "ru" ? "ru" : "en"][t.m - 1] + " " + t.y;
-}
-function fmtDateNum(iso) {
-  const t = blank(iso) ? null : tashkentDay(iso);
-  if (!t) return "—";
-  return String(t.d).padStart(2, "0") + "." + String(t.m).padStart(2, "0") + "." + t.y;
 }
 // "14:05" in Tashkent time, so it agrees with fmtDate around midnight
 function fmtTime(iso) {

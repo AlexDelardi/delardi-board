@@ -74,7 +74,7 @@ module.exports = async (run, browser) => {
       const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { touch: true, lang: w === 360 ? "ru" : "en" });
       const small = (sel) => page.$$eval(sel, (xs) => xs.filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && (r.height < 43.5 || r.width < 43.5); }).map((x) => (x.id || x.textContent || x.className).trim().slice(0, 24)));
       const tiny = () => page.$$eval("#app *, #person-panel *", (ns) => ns.filter((n) => n.children.length === 0 && n.textContent.trim() && n.getBoundingClientRect().width > 0 && parseFloat(getComputedStyle(n).fontSize) < 11).map((n) => n.textContent.trim().slice(0, 20)));
-      const cut = () => page.$$eval("#main *", (ns) => ns.filter((n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > window.innerWidth + 1 && !n.closest(".table-wrap"); }).map((n) => (n.className || n.tagName) + " " + n.textContent.trim().slice(0, 16)).slice(0, 4));
+      const cut = () => page.$$eval("#main *", (ns) => ns.filter((n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > window.innerWidth + 1; }).map((n) => (n.className || n.tagName) + " " + n.textContent.trim().slice(0, 16)).slice(0, 4));
       const TAPS = "#app button, #app a.kit-tab, #app select, #app summary, #app input";
       for (const [hash, name, wait] of [["#/people", "People", "#who-list"], ["#/rights/" + person("Zz Lena Lead").person_id, "Rights", "#rights-host > *"], ["#/logins", "Logins", "#usage"]]) {
         await go(page, hash); await page.waitForSelector(wait);

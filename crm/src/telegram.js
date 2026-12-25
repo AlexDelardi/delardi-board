@@ -209,7 +209,7 @@ function tgBasisText(s) {
   return tr("A similar name in Telegram.");
 }
 // Linking a suggested chat moves its details and requests onto this record, and other people rely on that: the kit's
-// confirm asks first (Guideline v3, section 7), with a primary button: nothing is destroyed by it.
+// confirm asks first (guideline v4, section 7), with a primary button: nothing is destroyed by it.
 let tgAsking = false;
 async function tgLinkAsk(c, s) {
   if (S.busy || tgAsking) return;

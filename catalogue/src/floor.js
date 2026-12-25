@@ -44,7 +44,6 @@ Object.assign(RU, {
   "closed by {who}": "закрыл(а): {who}",
   "Only the catalogue owner can see the reports.": "Замечания видит только владелец каталога.",
   "Locked after {n} minutes without use.": "Заблокировано после {n} минут бездействия.",
-  "Model page": "Страница модели",
 });
 const IDLE_MIN = 15;
 const IDLE_KEY = "cat_idle";

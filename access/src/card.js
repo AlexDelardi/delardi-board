@@ -18,7 +18,6 @@ Object.assign(RU, {
 });
 const personKey = (id) => "person|" + id;
 const formFor = (p) => (p ? { role: p.role || "", rep: p.rep || "", sells: !!p.sells } : { name: "", role: "", rep: "", sells: false });
-function openPerson(id) { goWho(id || "new", "people"); }
 // A question about the person on the card. It is about them alone: when their card goes (Back, another person, an answer that closes
 // it), the question goes as Cancel, so that its yes can never fall on somebody else, nor on nothing.
 let askedOf = null;

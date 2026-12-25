@@ -55,7 +55,6 @@ Object.assign(RU, {
   "Discount": "Скидка",
   "On all pieces, %": "На все изделия, %",
   "Discount on {t}, %": "Скидка на {t}, %",
-  "Discount {p}%": "Скидка {p}%",
   "With the discount": "Со скидкой",
   "With the discount, from": "Со скидкой, от",
   "Prices and the discount are indicative only and are confirmed at the boutique.": "Цены и скидка указаны ориентировочно и подтверждаются в бутике.",
@@ -71,7 +70,6 @@ Object.assign(RU, {
   "Sizes to order": "Размеры под заказ",
   "Items marked To order are made to order and are not in the boutique.": "Изделия с пометкой «Под заказ» изготавливаются под заказ, их нет в бутике.",
   "This piece is no longer in the catalogue.": "Этого изделия больше нет в каталоге.",
-  "Watches & jewellery, Tashkent": "Часы и украшения, Ташкент",
   "{n} mm": "{n} мм",
 });
 const CART_KEY = "cat_cart";            // [{ m: model reference, v: colour reference or null }], nothing else
