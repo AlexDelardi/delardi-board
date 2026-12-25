@@ -428,10 +428,8 @@ button.cell.row:hover { background: var(--card); }
 #notices .person-open { flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; padding: 12px; }
 #notices .person.is-unread { border-left-color: var(--navy); }
 #notices .person-name { font: 16px/1.4 var(--sans); }
-.usage td.no-right { color: var(--slate); }
 .usage td.b { font-weight: 700; }
 .usage tbody th[scope="row"] { font-weight: 700; }
-.usage tbody tr td.no-right { background: var(--card); }
 @page { size: A4; margin: 12mm 10mm; }
 @media print {
   main { padding: 0; }
@@ -449,7 +447,7 @@ button.cell.row:hover { background: var(--card); }
   .tbl tbody tr { height: auto; }
   .person, .cell.row, .h-line { break-inside: avoid; }
   .group-head { break-after: avoid; }
-  .tag { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .tag, .nr { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 </style>
 </head>
@@ -3461,7 +3459,7 @@ function renderLogins() {
         el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Person") }), el("th", { scope: "col", text: tr("Last sign-in") }), tools.map((t) => el("th", { scope: "col", class: "r", text: loginToolName(t) })), el("th", { scope: "col", class: "r", text: tr("Total") }))),
         el("tbody", {}, people.map((p) => el("tr", { "data-who": p.name }, el("th", { scope: "row", text: p.name }),
           el("td", { class: "num" }, p.last_at ? fmtDate(p.last_at) + (p.last_tool ? " · " + loginToolName(p.last_tool) : "") : tr("never")),
-          tools.map((t) => { const c = (p.tools || {})[t] || {}; return el("td", { class: "r num" + (c.allowed ? "" : " no-right"), "data-tool": t, text: c.logins ? String(c.logins) : "—" }); }),
+          tools.map((t) => { const c = (p.tools || {})[t] || {}; return el("td", { class: "r num" + (c.allowed ? "" : " no-right nr"), "data-tool": t, text: c.logins ? String(c.logins) : "—" }); }),
           el("td", { class: "r num b", text: String(p.logins_n || 0) })))))),
       el("p", { class: "small", text: tr("A dash means no sign-in; a grey cell means the person has no right to that tool.") + " " + (d.since ? tr("The log starts on {d}. Test logins are left out.", { d: fmtDate(d.since) }) : "") })),
     el("section", { class: "frame" }, el("h2", { class: "h2", text: tr("Latest sign-ins") }),

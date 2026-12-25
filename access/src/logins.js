@@ -12,7 +12,7 @@ function renderLogins() {
         el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Person") }), el("th", { scope: "col", text: tr("Last sign-in") }), tools.map((t) => el("th", { scope: "col", class: "r", text: loginToolName(t) })), el("th", { scope: "col", class: "r", text: tr("Total") }))),
         el("tbody", {}, people.map((p) => el("tr", { "data-who": p.name }, el("th", { scope: "row", text: p.name }),
           el("td", { class: "num" }, p.last_at ? fmtDate(p.last_at) + (p.last_tool ? " · " + loginToolName(p.last_tool) : "") : tr("never")),
-          tools.map((t) => { const c = (p.tools || {})[t] || {}; return el("td", { class: "r num" + (c.allowed ? "" : " no-right"), "data-tool": t, text: c.logins ? String(c.logins) : "—" }); }),
+          tools.map((t) => { const c = (p.tools || {})[t] || {}; return el("td", { class: "r num" + (c.allowed ? "" : " no-right nr"), "data-tool": t, text: c.logins ? String(c.logins) : "—" }); }),
           el("td", { class: "r num b", text: String(p.logins_n || 0) })))))),
       el("p", { class: "small", text: tr("A dash means no sign-in; a grey cell means the person has no right to that tool.") + " " + (d.since ? tr("The log starts on {d}. Test logins are left out.", { d: fmtDate(d.since) }) : "") })),
     el("section", { class: "frame" }, el("h2", { class: "h2", text: tr("Latest sign-ins") }),

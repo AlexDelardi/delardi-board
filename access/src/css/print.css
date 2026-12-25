@@ -17,5 +17,5 @@
   .tbl tbody tr { height: auto; }
   .person, .cell.row, .h-line { break-inside: avoid; }
   .group-head { break-after: avoid; }
-  .tag { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .tag, .nr { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

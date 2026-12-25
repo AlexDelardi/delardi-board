@@ -1,5 +1,3 @@
-/* logins */
-.usage td.no-right { color: var(--slate); }
+/* logins; a cell with no right to the tool is the kit's hatched one (.nr): every second row is tinted already */
 .usage td.b { font-weight: 700; }
 .usage tbody th[scope="row"] { font-weight: 700; }
-.usage tbody tr td.no-right { background: var(--card); }
