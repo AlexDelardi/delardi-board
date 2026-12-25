@@ -534,7 +534,7 @@ function dropAll() {
   sstore(ACTIVE_KEY, null);
   S.locked = true;
   Object.assign(S, emptySlots(), { panel: null, saves: {}, unseen: {}, passBusyFor: {} });
-  whoQ = ""; saveNow = null; drawnScreen = enteredAt = "";
+  whoQ = ""; saveNow = null; locking = false; drawnScreen = enteredAt = "";
   kitMenuClose();
   document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
   $("#app").innerHTML = "";
@@ -2635,9 +2635,21 @@ async function mayLeave(agreed) {
     if (S.locked || saveFails !== fails) return false;
   }
 }
-async function kitLeave() {
+async function kitLeave(to) {
+  if (to === undefined) return lockSoon();
   if (!(await mayLeave(typedKey()))) return false;
   dropTyping();
+  return true;
+}
+const LOCK_WAIT_MS = 2000;
+let locking = false;
+async function lockSoon() {
+  locking = true;
+  codesAway();
+  if (saveNow && !S.locked) {
+    toast(tr("Still saving…"));
+    await Promise.race([saveNow.catch(() => {}), new Promise((done) => setTimeout(done, LOCK_WAIT_MS))]);
+  }
   return true;
 }
 let wayOut = 0;
@@ -3136,6 +3148,11 @@ function codeBox(code, id) {
       try { await navigator.clipboard.writeText(code); toast(tr("Copied.")); }
       catch (e) { const r = document.createRange(); r.selectNodeContents(out); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
     } }));
+}
+function codesAway() {
+  const box = $("#pass-shown"), btn = $("#pass-show");
+  if (box) box.replaceChildren();
+  if (btn) btn.textContent = tr("Show passcode");
 }
 function showCode(title, code, own) {
   const note = own ? "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again."

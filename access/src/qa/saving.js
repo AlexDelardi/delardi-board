@@ -193,5 +193,30 @@ module.exports = async (run, browser) => {
     check("leaving: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
+
+  // Lock is not a question of whether the save went well: at most two seconds, then it locks.
+  await run("Lock always locks", async () => {
+    const press = (page) => page.click("header.kit-head [data-part=lock]");
+    const lockedIn = async (page, ms) => { const t = Date.now(); await page.waitForFunction(() => S.locked, null, { timeout: ms }).catch(() => {}); return (await page.evaluate(() => S.locked)) ? Date.now() - t : null; };
+    for (const [name, how] of [["a save that fails", () => { mock.delay.save_person = 300; mock.failNext = "save_person"; }], ["a save that is refused", () => { mock.delay.save_person = 300; }], ["a save that hangs", () => { mock.delay.save_person = 7000; }]]) {
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+      await openCard(page, "Zz Nina New"); how();
+      await page.fill("#p-role", "Zz one"); if (name.includes("refused")) await page.fill("#p-rep", "Zz Rita R.");
+      await page.click("#panel-save"); await press(page);
+      const ms = await lockedIn(page, 3500);
+      check("Lock during " + name + ": it locks, within two seconds or so", ms !== null && ms < 2800, ms);
+      check("Lock during " + name + ": nothing is asked, nothing of the people is left", !(await page.$(".kit-confirm")) && (await page.$eval("#app", (a) => a.children.length)) === 0 && await page.evaluate(() => !S.snap.data && !S.panel));
+      await page.waitForTimeout(400);
+      check("Lock during " + name + ": no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+    // Leave was said about a second typing while the first is on its way: no question in between
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/devices" });
+    await page.waitForSelector("#devices"); await page.evaluate(() => { saveRun({ key: "zz", kind: "snap", send: () => new Promise((ok, no) => setTimeout(() => no(Object.assign(new Error("Zz"), { status: 409 })), 400)), stands: () => false, took() {}, failed() {}, unsure() {} }); S.devices.editing = 12; S.devices.typed = "Zz desk"; });
+    await press(page); await yes(page); const ms = await lockedIn(page, 3500);
+    check("Leave was said: Lock locks, whatever became of the save, and asks nothing more", ms !== null && !(await page.$(".kit-confirm")), ms);
+    check("Leave and Lock: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
 };
 async function openCardOn(page, n) { await go(page, "#/people"); await page.waitForSelector("#who-list"); await openCard(page, n); }

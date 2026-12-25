@@ -8,6 +8,12 @@ function codeBox(code, id) {
       catch (e) { const r = document.createRange(); r.selectNodeContents(out); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
     } }));
 }
+// A looked-up passcode leaves the card: at once, wherever it is called from.
+function codesAway() {
+  const box = $("#pass-shown"), btn = $("#pass-show");
+  if (box) box.replaceChildren();
+  if (btn) btn.textContent = tr("Show passcode");
+}
 // A passcode on screen: in a dialog of its own, built from the value and dropped with the dialog.
 // own: the passcode is the reader's own, and issuing it ended their session. The page stays as it is while they read
 // it and asks the server for nothing. The box has no ×; the scrim and Escape do nothing; focus starts on its one button

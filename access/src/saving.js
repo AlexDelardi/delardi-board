@@ -5,7 +5,8 @@
    can tell. The page reads again and says what is on file: "It was saved." or "It was not saved. Try again." When that reading does
    not come either, what was pressed is shown as not known, with "Check again": never as on or off. The next reading that
    comes, whoever asked for it, settles it.
-   A way out while a save runs waits for its answer: saved, it goes on; not saved, the person stays with the reason. */
+   A way out while a save runs waits for its answer: saved, it goes on; not saved, the person stays with the reason. Lock alone
+   waits two seconds at most and then locks (lockSoon). */
 Object.assign(RU, {
   "It was saved.": "Это сохранено.", "It was not saved. Try again.": "Это не сохранено. Попробуйте ещё раз.", "Still saving…": "Ещё сохраняю…",
   "Not known": "Неизвестно", "Check again": "Проверить ещё раз", "No answer came. It is not known whether this was saved.": "Ответа не было. Неизвестно, сохранилось ли это.",
@@ -116,9 +117,23 @@ async function mayLeave(agreed) {
   }
 }
 // The ways out of the kit's bar and menu (ui/shell.js), which has asked about the typing by then. to: the address, none for Lock.
-async function kitLeave() {
+async function kitLeave(to) {
+  if (to === undefined) return lockSoon();
   if (!(await mayLeave(typedKey()))) return false;
   dropTyping();
+  return true;
+}
+// Lock always locks. A save on its way gets two seconds, so that it can still be told whether it went; then the page locks, whatever
+// became of it, and asks nothing more. Meanwhile no code comes on screen (codes.js looks at locking). → true, always
+const LOCK_WAIT_MS = 2000;
+let locking = false;
+async function lockSoon() {
+  locking = true;
+  codesAway();                                     // codes.js
+  if (saveNow && !S.locked) {
+    toast(tr("Still saving…"));
+    await Promise.race([saveNow.catch(() => {}), new Promise((done) => setTimeout(done, LOCK_WAIT_MS))]);
+  }
   return true;
 }
 // A way out inside the tool (a tab, another person, Close). Of several taken while one waits, the last one counts.

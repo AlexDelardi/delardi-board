@@ -97,7 +97,7 @@ function dropAll() {
   sstore(ACTIVE_KEY, null);
   S.locked = true;
   Object.assign(S, emptySlots(), { panel: null, saves: {}, unseen: {}, passBusyFor: {} });
-  whoQ = ""; saveNow = null; drawnScreen = enteredAt = "";
+  whoQ = ""; saveNow = null; locking = false; drawnScreen = enteredAt = "";
   kitMenuClose();
   document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
   $("#app").innerHTML = "";
