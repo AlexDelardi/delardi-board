@@ -527,4 +527,20 @@ module.exports = async (run, browser) => {
     check("lock: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
+
+  // A new task puts the caret into the title by itself, and only when no other box has been chosen by then.
+  await run("a new task's first box", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 860 }, { pass: "rep" });
+    const on = () => page.evaluate(() => document.activeElement.id);
+    await page.click("#new-task"); await page.waitForSelector("#task-form"); await page.waitForTimeout(80);
+    check("first box: the caret is in the title", (await on()) === "t-title", await on());
+    await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" }); await page.waitForTimeout(80);
+    await page.evaluate(() => { document.querySelector("#new-task").click(); return new Promise((done) => { const look = () => { const n = document.querySelector("#t-step"); if (!n) return void setTimeout(look, 0); n.focus(); done(); }; look(); }); });
+    await page.waitForTimeout(80);
+    check("first box: another one chosen at once keeps the caret", (await on()) === "t-step", await on());
+    await page.keyboard.type("Zz a step");
+    check("first box: what is typed goes where the caret was put", (await page.inputValue("#t-step")) === "Zz a step" && (await page.inputValue("#t-title")) === "", [await page.inputValue("#t-step"), await page.inputValue("#t-title")]);
+    check("first box: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
 };

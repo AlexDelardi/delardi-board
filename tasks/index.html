@@ -3112,7 +3112,10 @@ function renderPanel() {
   }
   markRow($("#list"), p.id);
   layerFit();
-  if (!p.id && !formDirty(p) && !p.busy && !same && !touchDevice()) setTimeout(() => { const n = $("#t-title"); if (n && S.panel === p) n.focus(); }, 30);
+  if (!p.id && !formDirty(p) && !p.busy && !same && !touchDevice()) setTimeout(() => {
+    const n = $("#t-title"), at = document.activeElement;
+    if (n && S.panel === p && !(at && at.closest("#task-form"))) n.focus();
+  }, 30);
 }
 function drawPanel(p, full) {
   const t = p.task, f = p.form, isNew = !t && !p.id;

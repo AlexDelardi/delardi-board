@@ -143,7 +143,10 @@ function renderPanel() {
   }
   markRow($("#list"), p.id);
   layerFit();
-  if (!p.id && !formDirty(p) && !p.busy && !same && !touchDevice()) setTimeout(() => { const n = $("#t-title"); if (n && S.panel === p) n.focus(); }, 30);
+  if (!p.id && !formDirty(p) && !p.busy && !same && !touchDevice()) setTimeout(() => {
+    const n = $("#t-title"), at = document.activeElement;
+    if (n && S.panel === p && !(at && at.closest("#task-form"))) n.focus();      // another box chosen meanwhile keeps the caret
+  }, 30);
 }
 /* What stands in the area: its parts, one frame under another. full: where the task stands and × are pinned over them (css/task.css),
    else they are the head of the first frame. */
