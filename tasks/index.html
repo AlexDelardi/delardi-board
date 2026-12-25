@@ -3281,7 +3281,8 @@ function setStatus(p, v) {
       over(); putTask(r); renderPanel(); renderAll();
       if (p.hist) panelAgain(p);
       if (v !== "done" || was === "done") { toast(tr("Saved.")); return; }
-      kitUndo({ text: tr("Done: {t}", { t: r.title }), lang: LANG, undo: () => new Promise((ok, no) => saveRun({ send: () => api("save", { task: { task_id: id, status: was } }), look: lookAt(id, (x) => x.status === was),
+      const name = r.title.length > 44 ? r.title.slice(0, 43).trimEnd() + "…" : r.title;
+      kitUndo({ text: tr("Done: {t}", { t: name }), lang: LANG, undo: () => new Promise((ok, no) => saveRun({ send: () => api("save", { task: { task_id: id, status: was } }), look: lookAt(id, (x) => x.status === was),
         took: (x) => { putTask(x); renderAll(); ok(); }, failed: (e) => no(new Error(said(whyNot(e)))) })) });
     },
     failed: (e) => { over(); if (S.panel === p) renderPanel(); toastStay(t.title + ": " + said(whyNot(e))); } });

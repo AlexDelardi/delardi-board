@@ -228,7 +228,9 @@ module.exports = async (run, browser) => {
     check("status (phone): the end of the task comes clear of the bar", await r.page.evaluate(() => { const n = [...document.querySelectorAll("#task-panel .added-by")].pop().getBoundingClientRect(), b = document.querySelector(".kit-undo").getBoundingClientRect(); return n.bottom <= b.top && b.left >= 0 && b.right <= innerWidth; }),
       await r.page.evaluate(() => [[...document.querySelectorAll("#task-panel .added-by")].pop().getBoundingClientRect().bottom, document.querySelector(".kit-undo").getBoundingClientRect().top]));
     await r.ctx.close();
-    const b = await setup(browser, WIDE, { pass: "demo", hash: "#/team" }); await open(b.page, FIRST); await b.page.click("#t-status [data-v=done]"); await b.page.waitForSelector(".kit-undo");
+    mock.reset(); const long = taskOf(FIRST); long.title = "Zz " + "long title ".repeat(17).trim();
+    const b = await setup(browser, WIDE, { pass: "demo", hash: "#/team", keep: true }); await open(b.page, long.title); await b.page.click("#t-status [data-v=done]"); await b.page.waitForFunction(() => (document.querySelector(".kit-undo-text") || {}).textContent);
+    check("status: a long title is cut in the bar, so that it stays one low bar", (await b.page.textContent(".kit-undo-text")).length <= 50 && (await b.page.textContent(".kit-undo-text")).endsWith("…") && await b.page.$eval(".kit-undo", (n) => n.offsetHeight <= 90), await b.page.$eval(".kit-undo", (n) => [n.offsetHeight, n.textContent]));
     check("status (beside the list): the bar stands over the list, not over the task", await b.page.evaluate(() => { const r = document.querySelector(".kit-undo").getBoundingClientRect(); return r.left >= 0 && r.right <= document.querySelector("#task-panel").getBoundingClientRect().left; }));
     await b.ctx.close();
   });
