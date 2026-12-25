@@ -2582,6 +2582,7 @@ function putRow(t) {
     if (outOfLists(t)) { if (i >= 0) list.splice(i, 1); }
     else if (i >= 0) list[i] = lean; else list.push(lean);
   }
+  heldStill();
 }
 
 Object.assign(RU, {
@@ -2895,6 +2896,7 @@ async function loadTasks(silent) {
       if (over()) return;
     } while (n !== changes);
     S.doc = d; S.at = Date.now(); S.staleErr = null;
+    heldStill();
     const saved = sstore(RIBBON_KEY);
     if (!ribbons().includes(S.ribbon)) S.ribbon = ribbons().includes(saved) ? saved : ribbons()[0] || null;
   } catch (e) {
@@ -2929,6 +2931,7 @@ const staleErr = () => (S.doc && S.staleErr ? errorBox("stale-err", said(S.stale
 Object.assign(RU, {
   "Done: {t}": "Готово: {t}", "Undone.": "Отменено.", "Steps: {done} of {all}": "Шаги: {done} из {all}",
   "Show more": "Показать ещё", "{n} of {all}": "{n} из {all}",
+  "The task is not done any more. Nothing was changed.": "Задача уже не «Готово». Ничего не изменено.",
 });
 const held = new Map();
 let heldIn = "";
@@ -2944,13 +2947,30 @@ function standing(list) {
   return list;
 }
 const justMoved = () => performance.now() - movedAt < TAP_MS;
-const openOf = (list) => list.filter((t) => !held.has(t.task_id)).length;
+const heldOn = (id) => { const h = held.get(id); return !!h && !h.off; };
+const openOf = (list) => list.filter((t) => !heldOn(t.task_id)).length;
 const rowNode = (id) => $('#list li[data-id="' + CSS.escape(id) + '"]');
 function hold(t) {
   held.set(t.task_id, { t: Object.assign({}, t), busy: true, at: performance.now(), until: 0 });
   renderAll();
   clearInterval(holdClock);
   holdClock = setInterval(holdLook, 200);
+}
+let presses = 0;
+const pressed = new Map();
+function press(id, status) {
+  const n = ++presses, h = held.get(id), p = S.panel && S.panel.task && S.panel.id === id ? S.panel : null, last = () => pressed.get(id) === n;
+  pressed.set(id, n);
+  if (h) { h.off = (status === "done") === (h.t.status === "done"); h.busy = true; }
+  if (p) { p.setting = status; renderPanel(); }
+  last.over = (keep) => { if (!last()) return; if (p) p.setting = null; if (!keep) held.delete(id); };
+  return last;
+}
+function pressOver(p) { pressed.set(p.id, ++presses); held.delete(p.id); p.setting = null; }
+function heldStill() {
+  const now = (id) => S.doc.tasks.find((t) => t.task_id === id), bar = barFor && now(barFor);
+  for (const [id, h] of held) { const t = now(id); if (!h.busy && (!t || (t.status === "done") === (h.t.status === "done"))) held.delete(id); }
+  if (barFor && !(bar && bar.status === "done") && !$(".kit-undo-btn:disabled")) { kitUndoClear(); barFor = null; }
 }
 function holdLook() {
   const bar = $(".kit-undo"), high = bar ? bar.offsetHeight : 0;
@@ -2966,37 +2986,42 @@ function holdLook() {
   renderAll();
   if (lost) { const n = (next && rowNode(next.getAttribute("data-id")) || document).querySelector(next ? ".quick" : "#list h1.title"); if (n) n.focus({ preventScroll: true }); }
 }
-const notTaken = (t) => (e) => { held.delete(t.task_id); toastStay(t.title + ": " + said(whyNot(e))); renderAll(); };
+const notTaken = (t, last) => (e) => { last.over(); toastStay(t.title + ": " + said(whyNot(e))); renderAll(); renderPanel(); };
 const settled = (t, r, ms) => { const h = held.get(t.task_id); if (h) { h.busy = false; h.until = Date.now() + ms; } putTask(r); };
-function markDone(t, p, answered) {
-  const id = t.task_id, h = held.get(id);
-  if (h && !p) { if (!h.busy && performance.now() - h.at > TAP_MS) takeBack(h.t).then((ok) => { if (ok) toast(tr("Undone.")); }); return; }
-  if (!p && justMoved()) return;
-  if (!p || (rowNode(id) && route().name !== "done")) hold(t);
+function markDone(t, p) {
+  const id = t.task_id, h = held.get(id), was = h ? h.t : t;
+  if (heldOn(id) && !p) { if (!h.busy && performance.now() - h.at > TAP_MS) takeBack(was).then(() => toast(tr("Undone.")), (e) => { if (e) toast(e.message); }); return; }
+  if (!p && !h && justMoved()) return;
+  const last = press(id, "done");
+  if (!p || (rowNode(id) && route().name !== "done")) hold(was);
   saveRun({ panel: p, send: () => api("save", { task: { task_id: id, status: "done" } }), look: lookAt(id, (x) => x.status === "done"),
-    failed: (e) => { if (p) { answered(); renderPanel(); } notTaken(t)(e); },
+    failed: notTaken(t, last),
     took: (r) => {
-      if (p) answered();
-      settled(t, r, 0); barFor = id;
+      const stands = last();
+      last.over(true);
+      if (!stands) { putTask(r); renderAll(); return; }
+      settled(was, r, 0); barFor = id;
       const name = r.title.length > 44 ? r.title.slice(0, 43).trimEnd() + "…" : r.title;
-      kitUndo({ text: tr("Done: {t}", { t: name }), lang: LANG, undo: () => takeBack(t) });
+      kitUndo({ text: tr("Done: {t}", { t: name }), lang: LANG, undo: () => takeBack(was) });
       renderAll();
       if (p && p.hist) panelAgain(p);
     } });
 }
-const undone = (id, before) => async () => { const x = await readFirst(api("task", { task_id: id })); return x.status !== "done" ? x : api("save", { task: { task_id: id, status: statusBefore(x, before) } }); };
+const undone = (id, before, moved) => async () => { const x = await readFirst(api("task", { task_id: id })); if (x.status === "done") return api("save", { task: { task_id: id, status: statusBefore(x, before) } }); if (moved) moved(); return x; };
 function takeBack(t) {
   const id = t.task_id, h = held.get(id), keys = barKeys || ($(".kit-undo") || document.head).contains(document.activeElement);
-  if (h) { h.busy = true; h.at = performance.now(); }
-  return new Promise((over) => saveRun({ send: undone(id, t.status), look: lookAt(id, (x) => x.status !== "done"),
+  let nothing = false;
+  const last = press(id, t.status === "done" ? "todo" : t.status);
+  if (h) h.at = performance.now();
+  return new Promise((over, not) => saveRun({ send: undone(id, t.status, () => { nothing = true; }), look: lookAt(id, (x) => x.status !== "done"),
     took: (r) => {
-      held.delete(id); putTask(r); renderAll();
+      last.over(); putTask(r); renderAll();
       const box = rowNode(id) && rowNode(id).querySelector(".quick");
       if (keys && box) box.focus({ preventScroll: true });
-      over(true);
-      if (barFor === id && !$(".kit-undo-btn:disabled")) kitUndoClear();
+      if (barFor === id) barFor = null;
+      if (nothing) not(new Error(tr("The task is not done any more. Nothing was changed."))); else over();
     },
-    failed: (e) => { if (h) h.busy = false; kitUndoClear(); toastStay(t.title + ": " + said(whyNot(e))); over(false); } }));
+    failed: (e) => { last.over(); kitUndoClear(); toastStay(t.title + ": " + said(whyNot(e))); renderAll(); renderPanel(); not(); } }));
 }
 function statusBefore(t, known) {
   let done = false;
@@ -3004,14 +3029,15 @@ function statusBefore(t, known) {
     const s = String(c).startsWith("status:") ? String(c).slice(7) : null;
     if (s === "done") done = true; else if (s && done) return s;
   }
-  return known || "todo";
+  return known && known !== "done" ? known : "todo";
 }
 function reopen(t) {
   const id = t.task_id;
-  if (held.has(id) || justMoved()) return;
+  if (heldOn(id) || justMoved()) return;
+  const last = press(id, "todo");
   hold(t);
-  saveRun({ look: lookAt(id, (x) => x.status !== "done"), failed: notTaken(t), send: undone(id),
-    took: (r) => { settled(t, r, 3000); toast(tr("Reopened.")); renderAll(); } });
+  saveRun({ look: lookAt(id, (x) => x.status !== "done"), failed: notTaken(t, last), send: undone(id),
+    took: (r) => { if (last()) settled(t, r, 3000); else putTask(r); last.over(true); toast(tr("Reopened.")); renderAll(); } });
 }
 
 const subLine = (parts) => el("span", { class: "sub" }, parts.flat().filter(Boolean).flatMap((x, i) => (i ? ["\u00a0· ", x] : [x])));
@@ -3021,7 +3047,7 @@ function clientWords(t) {
   return cs.map((c) => c.name || c.client_id);
 }
 function taskRow(t, opts) {
-  const o = opts || {}, id = t.task_id, h = held.get(id), done = t.status === "done", struck = done !== !!h;
+  const o = opts || {}, id = t.task_id, h = heldOn(id), done = t.status === "done", struck = done !== h;
   const g = done ? null : dueGroup(t.due_on), steps = t.checklist || [];
   const meta = [
     subLine([o.scope === false ? null : scopeName(t.scope_id), o.owner === false ? null : el("span", { class: "who", text: (t.owner || tr("Nobody")) + (t.helper ? " + " + t.helper : "") }), clientWords(t), t.piece_ref]),
@@ -3528,14 +3554,15 @@ function drawRead(p, say) {
       p.err && !p.busy ? errorBox("panel-err", said(p.err), formDirty(p) || p.unsure ? () => saveTask() : null) : null));
 }
 function setStatus(p, v) {
-  const t = p.task, id = t.task_id, over = () => { if (p.setting === v) p.setting = null; };
+  const t = p.task, id = t.task_id;
   if (v === (p.setting || t.status)) return;
   kitUndoClear();
-  p.setting = v; renderPanel();
-  if (v === "done") { markDone(t, p, over); return; }
+  if (v === "done") { markDone(t, p); return; }
+  const last = press(id, v);
+  if (held.has(id)) renderAll();
   saveRun({ panel: p, send: () => api("save", { task: { task_id: id, status: v } }), look: lookAt(id, (x) => x.status === v),
-    took: (r) => { over(); putTask(r); renderPanel(); renderAll(); if (p.hist) panelAgain(p); toast(tr("Saved.")); },
-    failed: (e) => { over(); if (S.panel === p) renderPanel(); toastStay(t.title + ": " + said(whyNot(e))); } });
+    took: (r) => { last.over(); putTask(r); renderPanel(); renderAll(); if (p.hist) panelAgain(p); toast(tr("Saved.")); },
+    failed: (e) => { last.over(); renderAll(); if (S.panel === p) renderPanel(); toastStay(t.title + ": " + said(whyNot(e))); } });
 }
 
 const field = (id, label, control, more) => el("div", { class: "field" }, el("label", { class: "lbl", for: id, text: label }), control, more);
@@ -3795,6 +3822,7 @@ function saveTask() {
     const first = $("#" + Object.keys(p.wrong)[0]);
     if (first) { first.focus(); return; }
     kitUndoClear();
+    if (p.task && p.form.status !== p.base.status) pressOver(p);
   }
   const isNew = !p.task;
   p.saving = { base: copyForm(p.base), form: copyForm(p.form) };

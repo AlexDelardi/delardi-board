@@ -23,6 +23,7 @@ async function loadTasks(silent) {
       if (over()) return;
     } while (n !== changes);
     S.doc = d; S.at = Date.now(); S.staleErr = null;
+    heldStill();
     const saved = sstore(RIBBON_KEY);
     if (!ribbons().includes(S.ribbon)) S.ribbon = ribbons().includes(saved) ? saved : ribbons()[0] || null;
   } catch (e) {

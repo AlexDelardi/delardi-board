@@ -1,5 +1,5 @@
 // The Task tracker's checks: My tasks, Done, the two ribbons, what the rights show. (node qa/test.js lists)
-const { mock, BUILT, no, check, setup, login, loaded, titles, callsOf, toastText, go, shot, handedOver, other, taskOf, stayed, undoText, doubleTap, focusIs, reading, edit } = require("./lib");
+const { mock, BUILT, yes, no, check, setup, login, loaded, titles, callsOf, toastText, go, shot, handedOver, other, taskOf, stayed, undoText, doubleTap, focusIs, reading, edit } = require("./lib");
 
 const RING = "Call back about the ring size", WINDOW = "Polish the window display", QUOTE = "Send the watch quote", BRACELET = "Collect the repaired bracelet";
 const rowOf = (title) => `main .task:has-text('${title}')`, box = (title) => rowOf(title) + " .quick";
@@ -174,6 +174,102 @@ module.exports = async (run, browser) => {
     await page.evaluate(() => lockDown()); await handedOver(page); await page.waitForTimeout(50); await page.clock.fastForward(1000);
     check("undo: a lock ends the chance, and nothing of the task is kept", !(await page.$(".kit-undo")) && await page.evaluate(() => held.size === 0));
     check("undo: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // Done, and another status before the first answer: the last press stands, and nothing says "Done" any more
+  await run("the status pressed last", async () => {
+    const start = async (title) => { const x = await setup(browser, { width: 1280, height: 800 }, { pass: "rep" }); await x.page.click(rowOf(title) + " .task-open"); await reading(x.page, title); return x; };
+    const press = (page, v) => page.click(`#t-status [data-v=${v}]`), pressed = (page) => page.$eval("#t-status [aria-pressed=true]", (n) => n.getAttribute("data-v"));
+    const bar = (page) => page.$eval(".kit-undo", (n) => n.textContent).catch(() => null), top = (page, title) => page.$eval(rowOf(title), (n) => Math.round(n.getBoundingClientRect().top)).catch(() => null);
+    const looks = (page, title) => page.$eval(rowOf(title), (n) => [n.classList.contains("is-done"), n.querySelector(".quick").getAttribute("aria-checked")].join()).catch(() => null), PLAIN = "false,false";
+    const still = async (page) => { await page.waitForFunction(() => !saveNow); await page.waitForTimeout(300); };
+    // watched on every drawing: was the row away, or ticked, or a bar up, from now on?
+    const watch = (page, title) => page.evaluate((t) => { const w = window.__saw = { away: 0, ticked: 0, bar: 0 }; const look = () => { const li = [...document.querySelectorAll("#list .task")].find((n) => n.textContent.includes(t)); if (!li) w.away++; else if (li.querySelector(".quick").getAttribute("aria-checked") === "true") w.ticked++; if (document.querySelector(".kit-undo")) w.bar++; window.__look = requestAnimationFrame(look); }; look(); }, title);
+    const saw = (page) => page.evaluate(() => { cancelAnimationFrame(window.__look); return window.__saw; });
+    for (const [from, how] of [["the open task", (page) => press(page, "done")], ["its row", (page) => page.click(box(RING))]]) for (const v of ["waiting", "todo"]) {
+      const { ctx, page, errors, net } = await start(RING), y = await top(page, RING), under = await top(page, WINDOW), name = `Done in ${from}, then '${v}' at once`;
+      net.save = [350, 250]; await how(page); await page.waitForTimeout(80);
+      check(`${name}: Done shows in the row and in the open task first`, (await looks(page, RING)) === "true,true" && (await pressed(page)) === "done", [await looks(page, RING), await pressed(page)]);
+      await press(page, v); await watch(page, RING); await still(page);
+      const w = await saw(page);
+      check(`${name}: no bar at any moment, the row never ticked and never away`, w.bar === 0 && w.ticked === 0 && w.away === 0, w);
+      check(`${name}: it stands on file, in the open task and in its row, nothing has moved`, taskOf(RING).status === v && (await pressed(page)) === v && (await looks(page, RING)) === PLAIN && (await top(page, RING)) === y && (await top(page, WINDOW)) === under && (await page.textContent("#tab-my .count")) === "6", [taskOf(RING).status, await pressed(page), await looks(page, RING)]);
+      check(`${name}: both were sent, in that order; no script errors`, callsOf("save").map((c) => c.task.status).join() === "done," + v && errors.length === 0, errors);
+      await ctx.close();
+    }
+    // Done, Waiting, Done: the last one is Done again, with its bar, and Undo gives back what stood before it
+    let { ctx, page, errors, net } = await start(RING);
+    net.save = [200, 200, 200]; await press(page, "done"); await press(page, "waiting"); await press(page, "done"); await page.waitForTimeout(250);
+    check("Done, Waiting, Done: it stands as pressed last while the first ones are answered", (await pressed(page)) === "done" && (await looks(page, RING)) === "true,true" && (await bar(page)) === null, [await pressed(page), await looks(page, RING), await bar(page)]);
+    await still(page); await undoText(page);
+    check("Done, Waiting, Done: done on file, one bar", taskOf(RING).status === "done" && (await page.textContent(".kit-undo-text")) === "Done: " + RING && (await looks(page, RING)) === "true,true");
+    await page.click(".kit-undo-btn"); await still(page);
+    check("Done, Waiting, Done, Undo: Waiting again, and 'Undone.'", taskOf(RING).status === "waiting" && (await page.textContent(".kit-undo-text")) === "Undone." && (await looks(page, RING)) === PLAIN, taskOf(RING).status);
+    // the first is there, the second is not taken: done it is, and the row goes; said, with no Undo for it
+    net.save = [200, "refused"]; net.task = ["refused"]; await press(page, "done"); await press(page, "todo"); await still(page);
+    check("Done, then a status that is not taken: said; it is done, as on file, and its row has gone", taskOf(RING).status === "done" && (await pressed(page)) === "done" && (await stayed(page)).join().startsWith(RING + ": ") && (await top(page, RING)) === null, [await pressed(page), await stayed(page), await looks(page, RING)]);
+    check("the status pressed last: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    // the bar is up and the row held when the other status is pressed: the row stays in its place
+    ({ ctx, page, errors, net } = await start(RING)); const y = await top(page, RING);
+    await page.click(box(RING)); await undoText(page); net.save = [500]; await press(page, "waiting"); await watch(page, RING); await still(page); const w = await saw(page);
+    check("the bar is up, then another status: the bar goes, the row stays where it is, not ticked", w.bar === 0 && w.away === 0 && w.ticked === 0 && (await top(page, RING)) === y && taskOf(RING).status === "waiting", w);
+    // pressed as "Done" again from its row while the other status is on its way
+    net.save = [300, 200]; await press(page, "in_progress"); await page.waitForTimeout(60); await page.click(box(RING)); await undoText(page); await still(page);
+    check("another status, then the box of the row: done, with its bar", taskOf(RING).status === "done" && (await looks(page, RING)) === "true,true" && (await pressed(page)) === "done", [taskOf(RING).status, await looks(page, RING), await pressed(page)]);
+    await ctx.close();
+    // the form: a status chosen there and Save, behind a Done of the row
+    ({ ctx, page, errors, net } = await start(RING)); await edit(page); await page.click("#t-status [data-v=in_progress]");
+    net.save = [350]; await page.click(box(RING)); await page.waitForTimeout(60); await page.click("#panel-save"); await page.waitForSelector("#clash");
+    check("Done in the row, then Save with another status in the form: asked which one, and no bar", (await bar(page)) === null && (await looks(page, RING)) !== "true,true", [await bar(page), await looks(page, RING)]);
+    await page.waitForTimeout(350); await page.click('.kit-dlg-actions button:text-is("Keep mine")'); await still(page);
+    check("Done in the row, then Save with another status: mine stands, no bar, no tick", taskOf(RING).status === "in_progress" && (await pressed(page)) === "in_progress" && (await bar(page)) === null && (await looks(page, RING)) === PLAIN, [taskOf(RING).status, await pressed(page), await bar(page), await looks(page, RING)]);
+    check("the status pressed last, in the form: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // The bar and the ticked row say what is so: they go when the task has become something else
+  await run("the bar follows the task", async () => {
+    const wide = { width: 1280, height: 800 }, none = async (page) => !(await page.$(".kit-undo")) && !(await page.evaluate(() => held.size));
+    const refresh = async (page) => { await page.click("#refresh"); await page.waitForFunction(() => !S.loading); await page.waitForTimeout(250); };
+    // nothing to undo: somebody has moved it on
+    let { ctx, page, errors } = await setup(browser, wide, { pass: "rep" }), n = 0;
+    await page.click(box(RING)); await undoText(page); other("lead", "save", { task: { task_id: taskOf(RING).task_id, status: "waiting" } }); n = callsOf("save").length;
+    await page.click(".kit-undo-btn"); await page.waitForFunction((t) => (document.querySelector(".kit-undo-text") || {}).textContent !== t, "Done: " + RING); const says = await page.textContent(".kit-undo-text");
+    check("Undo of a task that is not done any more: nothing is sent, and 'Undone.' is not said", says === "The task is not done any more. Nothing was changed." && callsOf("save").length === n && taskOf(RING).status === "waiting", says);
+    check("... its row shows how it stands now", /Waiting/.test(await page.textContent(rowOf(RING))) && (await ticked(page, RING)) === "false");
+    // the same by the box of the row
+    await page.evaluate(() => kitUndoClear()); await page.waitForTimeout(600);
+    await page.click(box(WINDOW)); await undoText(page); await page.waitForTimeout(600); other("lead", "save", { task: { task_id: taskOf(WINDOW).task_id, status: "in_progress" } });
+    await page.click(box(WINDOW)); await page.waitForFunction(() => !saveNow); await page.waitForTimeout(100);
+    check("... the same by the box of the row", (await toastText(page)) === "The task is not done any more. Nothing was changed." && !(await page.$(".kit-undo")), await toastText(page));
+    // a Refresh brings the news before anybody presses Undo
+    await page.waitForTimeout(600); await page.click(box(QUOTE)); await undoText(page); other("lead", "save", { task: { task_id: taskOf(QUOTE).task_id, status: "waiting" } }); await refresh(page);
+    check("moved on by somebody else, Refresh: no bar, and the row as it stands", await none(page) && /Waiting/.test(await page.textContent(rowOf(QUOTE))) && (await ticked(page, QUOTE)) === "false", await ticked(page, QUOTE));
+    await page.click(box(QUOTE)); await undoText(page); await refresh(page);
+    check("nothing has happened to it, Refresh: the bar and the ticked row stay", !!(await page.$(".kit-undo-btn")) && (await ticked(page, QUOTE)) === "true");
+    other("lead", "archive", { task_id: taskOf(QUOTE).task_id, on: true }); await refresh(page);
+    check("archived by somebody else, Refresh: the bar goes", await none(page) && !(await page.$(rowOf(QUOTE))));
+    check("the bar follows: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    // archived by me: from the open task, while the bar about it is up
+    ({ ctx, page, errors } = await setup(browser, wide, { pass: "demo", hash: "#/team" }));
+    await page.click(rowOf(RING) + " .task-open"); await reading(page, RING); await page.click("#t-status [data-v=done]"); await undoText(page);
+    await page.click("#panel-archive"); await yes(page); await page.waitForSelector("#task-panel", { state: "detached" }); await page.waitForTimeout(100);
+    check("Archive: the bar about that task goes with it", await none(page) && taskOf(RING).archived);
+    // and not the bar about another one
+    await page.waitForTimeout(600); await page.click(box(WINDOW)); await undoText(page); await page.click(rowOf(QUOTE) + " .task-open"); await reading(page, QUOTE); await page.click("#panel-archive"); await yes(page); await page.waitForSelector("#task-panel", { state: "detached" }); await page.waitForTimeout(100);
+    check("Archive of another task leaves the bar", (await page.textContent(".kit-undo-text")) === "Done: " + WINDOW && (await ticked(page, WINDOW)) === "true");
+    await page.click(".kit-undo-btn"); await page.waitForFunction(() => document.querySelector(".kit-undo-text").textContent === "Undone.");
+    check("... and Undo works", taskOf(WINDOW).status === "todo");
+    check("Archive and the bar: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    // Russian
+    ({ ctx, page } = await setup(browser, wide, { pass: "rep", lang: "ru" }));
+    await page.click(box(RING)); await undoText(page); other("lead", "save", { task: { task_id: taskOf(RING).task_id, status: "waiting" } });
+    await page.click(".kit-undo-btn"); await page.waitForFunction(() => !/^Готово: /.test(document.querySelector(".kit-undo-text").textContent));
+    check("Undo of a task that is not done any more, in Russian", (await page.textContent(".kit-undo-text")) === "Задача уже не «Готово». Ничего не изменено.", await page.textContent(".kit-undo-text"));
     await ctx.close();
   });
 

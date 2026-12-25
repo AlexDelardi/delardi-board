@@ -74,4 +74,5 @@ function putRow(t) {
     if (outOfLists(t)) { if (i >= 0) list.splice(i, 1); }
     else if (i >= 0) list[i] = lean; else list.push(lean);
   }
+  heldStill();
 }

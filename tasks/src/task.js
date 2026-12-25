@@ -342,17 +342,18 @@ function drawRead(p, say) {
       stepList(p), ro && !pendingStep(p) ? null : stepAdd(p, say),
       p.err && !p.busy ? errorBox("panel-err", said(p.err), formDirty(p) || p.unsure ? () => saveTask() : null) : null));
 }
-/* A status pressed in reading goes at once, alone. Until it is answered it stands as it was pressed. "Done" is the list's (markDone,
-   lists.js): its row is held, ticked, and the bar offers Undo. */
+/* A status pressed in reading goes at once, alone. Until it is answered it stands as it was pressed (press, lists.js). "Done" is the
+   list's (markDone): its row is held, ticked, and the bar offers Undo. */
 function setStatus(p, v) {
-  const t = p.task, id = t.task_id, over = () => { if (p.setting === v) p.setting = null; };
+  const t = p.task, id = t.task_id;
   if (v === (p.setting || t.status)) return;
   kitUndoClear();                                  // another action: the one before stands
-  p.setting = v; renderPanel();
-  if (v === "done") { markDone(t, p, over); return; }
+  if (v === "done") { markDone(t, p); return; }
+  const last = press(id, v);
+  if (held.has(id)) renderAll();
   saveRun({ panel: p, send: () => api("save", { task: { task_id: id, status: v } }), look: lookAt(id, (x) => x.status === v),
-    took: (r) => { over(); putTask(r); renderPanel(); renderAll(); if (p.hist) panelAgain(p); toast(tr("Saved.")); },
-    failed: (e) => { over(); if (S.panel === p) renderPanel(); toastStay(t.title + ": " + said(whyNot(e))); } });
+    took: (r) => { last.over(); putTask(r); renderPanel(); renderAll(); if (p.hist) panelAgain(p); toast(tr("Saved.")); },
+    failed: (e) => { last.over(); renderAll(); if (S.panel === p) renderPanel(); toastStay(t.title + ": " + said(whyNot(e))); } });
 }
 
 /* ---------------------------------------------------------------- the form
@@ -656,6 +657,7 @@ function saveTask() {
     const first = $("#" + Object.keys(p.wrong)[0]);
     if (first) { first.focus(); return; }
     kitUndoClear();                                // another action: the one before stands
+    if (p.task && p.form.status !== p.base.status) pressOver(p);
   }
   const isNew = !p.task;
   p.saving = { base: copyForm(p.base), form: copyForm(p.form) };
