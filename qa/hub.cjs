@@ -116,7 +116,7 @@ const dir = (id) => DIR[id] || id;
     w.hubDown = false;
     await signIn(page, "rep");
     await page.waitForSelector("#tools:not([hidden])");
-    check("signed in: the cards, greyed where there is no access, and no Access card", (await shown(page)) === "registry inventory:off crm catalogue tasks performance:off planned:labels:off planned:website:off", await shown(page));
+    check("signed in: the cards, greyed where there is no access, Access too", (await shown(page)) === "registry inventory:off crm catalogue tasks performance:off access:off planned:labels:off planned:website:off", await shown(page));
     check("signed in: name and Lock in the header, the sign-in card gone", (await page.textContent(WHO)) === "Zz Rita Rep" && await vis(page, LOCK) && !(await vis(page, "#signin")));
     check("signed in: each card says whether it opens", (await page.textContent('.tool[data-tool="registry"] .status-text')) === "You have access" && (await page.textContent('.tool[data-tool="inventory"] .status-text')) === "No access"
       && (await page.getAttribute('.tool[data-tool="inventory"]', "aria-disabled")) === "true" && (await page.getAttribute('.tool[data-tool="registry"]', "aria-disabled")) === null);
@@ -941,24 +941,26 @@ const dir = (id) => DIR[id] || id;
     const parts = (page) => page.evaluate(() => { const h = document.querySelector("#top header.kit-head");
       return { n: document.querySelectorAll("header.kit-head").length, h: h.getBoundingClientRect().height, one: h.scrollWidth <= h.clientWidth + 1,
         parts: [...h.querySelectorAll("[data-part]")].filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== "hidden").map((n) => n.getAttribute("data-part")).join(" "),
-        title: [...h.querySelectorAll('[data-part="title"] > span')].filter((n) => n.getClientRects().length).map((n) => n.textContent).join("") }; });
+        title: [...h.querySelectorAll('[data-part="title"] > span')].filter((n) => n.getClientRects().length).map((n) => n.textContent).join(""),
+        seen: [...h.querySelectorAll('[data-part="title"] > span')].filter((n) => { const r = n.getBoundingClientRect(); return r.width > 2 && r.height > 2; }).map((n) => n.textContent).join("") }; });
     const w = world();
     let { ctx, page, errors } = await open(browser, w, "");
     await page.waitForSelector("#signin:not([hidden])");
     let b = await parts(page);
-    check("home bar signed out (1280): wordmark, rule, title, language; nothing else", b.n === 1 && b.h === 56 && b.parts === "brand rule title lang" && b.title === "Tools", b);
+    check("home bar signed out (1280): wordmark, rule, title, language; nothing else", b.n === 1 && b.h === 56 && b.parts === "brand rule title lang" && b.title === "Tools" && b.seen === "Tools", b);
     await page.setViewportSize({ width: 390, height: 780 });
     b = await parts(page);
     check("home bar signed out (390): wordmark, title, language, one 56 px row", b.h === 56 && b.one && b.parts === "brand title lang", b);
     await page.setViewportSize({ width: 1280, height: 800 });
     await signIn(page, "boss"); await page.waitForSelector("#tools:not([hidden])");
-    const want = { 1280: "brand rule title person lock burger", 1024: "brand rule title person lock burger", 768: "brand rule title lock burger", 390: "brand title burger", 360: "brand title burger" };
+    // signed in, the wordmark stands alone at the left: the name of the page is its title, and the bar keeps it for a screen reader
+    const want = { 1280: "brand person lock burger", 1024: "brand person lock burger", 768: "brand lock burger", 390: "brand burger", 360: "brand burger" };
     for (const lang of ["en", "ru"]) {
       if (lang === "ru") { await page.evaluate(() => { localStorage.setItem("delardi_lang", "ru"); }); await page.reload(); await page.waitForSelector("#tools:not([hidden])"); }
       for (const wd of [1280, 1024, 768, 390, 360]) {
         await page.setViewportSize({ width: wd, height: 800 });
         b = await parts(page);
-        check("home bar signed in (" + lang + ", " + wd + "): " + want[wd] + "; one 56 px row; title " + (lang === "ru" ? "«Инструменты»" : "Tools"), b.n === 1 && b.h === 56 && b.one && b.parts === want[wd] && b.title === (lang === "ru" ? "Инструменты" : "Tools"), b);
+        check("home bar signed in (" + lang + ", " + wd + "): " + want[wd] + "; one 56 px row; for a screen reader " + (lang === "ru" ? "«Инструменты»" : "Tools"), b.n === 1 && b.h === 56 && b.one && b.parts === want[wd] && b.title === (lang === "ru" ? "Инструменты" : "Tools") && b.seen === (b.parts.includes("title") ? b.title : ""), b);
       }
     }
     await page.evaluate(() => { localStorage.setItem("delardi_lang", "en"); }); await page.reload(); await page.waitForSelector("#tools:not([hidden])");
@@ -1065,7 +1067,7 @@ const dir = (id) => DIR[id] || id;
       await atHome(page);
       await page.waitForSelector("#tools:not([hidden])");
       check(id + ": without access the person is sent back, told, and stays signed in", /do not have access/.test(await page.textContent("#notice")) && (await stored(page)) !== null && !w.calls.some((c) => c.action === "lock")
-        && (id === "access" ? !(await vis(page, '.tool[data-tool="access"]')) : await page.$eval('.tool[data-tool="' + dir(id) + '"]', (a) => a.classList.contains("off"))));
+        && (await page.$eval('.tool[data-tool="' + dir(id) + '"]', (a) => a.classList.contains("off"))));
       await ctx.close();
     });
   }
@@ -1478,11 +1480,11 @@ const dir = (id) => DIR[id] || id;
       check("badge: " + label + " shows none", await none(page), await badge(page));
       await ctx.close();
     }
-    // a person who is not an administrator has no Access tile, so nothing is drawn even if a count came
+    // a person who is not an administrator sees the Access tile greyed, without the count, even if one came
     const w = world(); w.unread = 4;
     const { ctx, page } = await open(browser, w, "");
     await page.waitForSelector("#signin:not([hidden])"); await rest(page, "rep");
-    check("badge: a person without the Access tile sees none", (await page.$$(".tool .badge:not([hidden])")).length === 0);
+    check("badge: a person without the right to open Access sees none", (await page.$eval('.tool[data-tool="access"]', (a) => a.classList.contains("off"))) && (await page.$$(".tool .badge:not([hidden])")).length === 0);
     await ctx.close();
   });
 

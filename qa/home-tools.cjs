@@ -1,8 +1,8 @@
 // The home page (index.html) is built from home/src with the kit (home/src/build.py) and draws its tiles from the registry
 // (ui/registry.json, inlined by ui/inline_registry.py); it holds no tool id, name or description of its own. It keeps the
 // house rules: white page, square corners, no shadows, 44 px controls, nothing under 11 px, four, three or two columns.
-// After the registry's tiles come the tools still to come (PLANNED in home/src/app.js): greyed, not links, a "Coming soon"
-// badge in normal case, and a tap says they are coming soon.
+// After the registry's tiles, under the heading "Coming soon", come the tools still to come (PLANNED in home/src/app.js):
+// greyed, not links, "Coming soon" in small letters by the name, and a tap says they are coming soon.
 // Run from the repository root:  node qa/home-tools.cjs
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const { chromium } = require('playwright');
@@ -39,7 +39,7 @@ for (const t of registry) {
 }
 // the tools still to come: their pictures are there and small; their names are the page's own (they are in no registry)
 const PLANNED = [
-  { id: 'labels', art: 'labels.webp', short: { en: 'Labels', ru: 'Бирки' }, desc: { en: 'Print the barcode tag for any piece, one by one or a whole delivery.', ru: 'Напечатать бирку со штрихкодом для любого изделия — по одной или на всю поставку.' } },
+  { id: 'labels', art: 'labels.webp', short: { en: 'Labels', ru: 'Бирки' }, desc: { en: 'Print the barcode tag for any piece, one by one or a whole delivery.', ru: 'Напечатать бирку со штрихкодом для любого изделия: по одной или на всю поставку.' } },
   { id: 'website', art: 'website.webp', short: { en: 'Website', ru: 'Сайт' }, desc: { en: 'What delardi.uz shows: pieces, prices, photos and stock.', ru: 'Что показывает delardi.uz: изделия, цены, фото и наличие.' } },
 ];
 for (const p of PLANNED) {
@@ -156,6 +156,9 @@ async function openPage(browser, tools, lang) {
       art: getComputedStyle(a.querySelector('.tool-art')).filter, h: a.getBoundingClientRect().height,
     })));
     ok(soon.length === PLANNED.length, lang + ': ' + PLANNED.length + ' tools still to come are drawn');
+    const head = await page.$eval('#tools .coming', (n) => ({ h: n.querySelector('h2').textContent, by: n.getAttribute('aria-labelledby') === n.querySelector('h2').id, in: n.querySelectorAll('.tool[data-planned]').length, live: n.querySelectorAll('.tool[data-tool]').length,
+      above: n.querySelector('h2').getBoundingClientRect().bottom <= Math.min(...[...n.querySelectorAll('.tool')].map((t) => t.getBoundingClientRect().top)) }));
+    ok(head.h === (lang === 'en' ? 'Coming soon' : 'Скоро') && head.by && head.in === PLANNED.length && head.live === 0 && head.above, lang + ': they stand under a heading of their own: ' + JSON.stringify(head));
     for (const [i, p] of PLANNED.entries()) {
       const x = soon[i];
       ok(x.id === p.id && x.tag !== 'A' && x.href === null, lang + ': ' + p.id + ' (coming soon) is not a link');
@@ -175,21 +178,28 @@ async function openPage(browser, tools, lang) {
     ok(errors.length === 0 && blocked.length === 0, lang + ': no script errors and nothing outside the site: ' + errors.concat(blocked).join(' | '));
     await ctx.close();
   }
-  // without the right: Access is not drawn at all, the others are greyed and say so when tapped
+  // without the right: greyed, "No access" in small letters by the name, and it says so when tapped. Access too: greyed,
+  // not left out, though the registry says no_right "hide" (that word is for the menu)
   const some = Object.assign({}, all, { access: false, inventory: false });
   const { ctx, page } = await openPage(browser, some, 'en');
   const drawn = await page.$$eval('#tools .tool', (as) => as.map((a) => (a.getAttribute('data-tool') || 'planned:' + a.getAttribute('data-planned')) + (a.classList.contains('off') ? ':off' : '')).join(' '));
-  ok(drawn === 'registry inventory:off crm catalogue tasks performance planned:labels:off planned:website:off', 'no right: Access is not drawn, Inventory is greyed, the tools still to come follow: ' + drawn);
-  ok(await page.$('#tools .tool[data-tool="access"]') === null, 'Access has no tile at all without the right');
-  ok((await page.getAttribute('.tool[data-tool="inventory"]', 'aria-disabled')) === 'true', 'a greyed tile is marked disabled');
-  await page.click('.tool[data-tool="inventory"]', { force: true });
-  ok(/do not have access/.test(await page.textContent('#say p')) && new URL(page.url()).pathname === '/delardi-board/', 'a greyed tile says so when tapped and goes nowhere');
+  ok(drawn === 'registry inventory:off crm catalogue tasks performance access:off planned:labels:off planned:website:off', 'no right: Inventory and Access are greyed, the tools still to come follow: ' + drawn);
+  ok(registry.find((t) => t.id === 'access').no_right === 'hide', 'the registry still says "hide" for Access (the menu reads it), and Home draws it greyed all the same');
+  for (const id of ['inventory', 'access']) {
+    const g = await page.$eval('.tool[data-tool="' + id + '"]', (a) => { const st = a.querySelector('.status'), nm = a.querySelector('.tool-name').getBoundingClientRect(), r = st.getBoundingClientRect(), c = getComputedStyle(st), o = document.querySelector('.tool[data-tool="crm"] .status').getBoundingClientRect();
+      return { tag: a.tagName, href: a.getAttribute('href'), disabled: a.getAttribute('aria-disabled'), text: st.textContent, size: c.fontSize, transform: c.textTransform, w: r.width, beside: r.left >= nm.left && r.top < nm.bottom + 2 && r.bottom > nm.top, open: Math.round(o.width) }; });
+    ok(g.tag !== 'A' && g.href === null && g.disabled === 'true', id + ': a greyed tile is no link and marked disabled: ' + JSON.stringify(g));
+    ok(g.text === 'No access' && g.size === '13px' && g.transform === 'none' && g.w > 40 && g.beside && g.open <= 1, id + ': "No access" in small letters by the name, and nothing written on an open tile: ' + JSON.stringify(g));
+    await page.click('.tool[data-tool="' + id + '"]', { force: true });
+    ok(/do not have access/.test(await page.textContent('#say p')) && new URL(page.url()).pathname === '/delardi-board/', id + ': a greyed tile says so when tapped and goes nowhere');
+    await page.keyboard.press('Escape');
+  }
   await ctx.close();
   // a session stored before go-live has only the old labels
   const old = { sales: true, stock: false, crm: true, catalogue: true, tasks: true, perf: true, access: false };
   const o = await openPage(browser, old, 'en');
   const drawnOld = await o.page.$$eval('#tools .tool[data-tool]', (as) => as.map((a) => a.getAttribute('data-tool') + (a.classList.contains('off') ? ':off' : '')).join(' '));
-  ok(drawnOld === 'registry inventory:off crm catalogue tasks performance', 'old labels only: the rights are read through the aliases: ' + drawnOld);
+  ok(drawnOld === 'registry inventory:off crm catalogue tasks performance access:off', 'old labels only: the rights are read through the aliases: ' + drawnOld);
   await o.ctx.close();
 
   // ---- the house rules, in a browser ----
@@ -261,14 +271,77 @@ async function openPage(browser, tools, lang) {
     ok(fit.n === 7 && fit.all && fit.y === 0, lang + ' ' + w + 'x' + h + ' (' + q.slice(8) + '): all seven live tiles fully visible without scrolling (lowest edge ' + fit.low + ')');
     await o.ctx.close();
   }
-  // a tile: picture (5:2 or lower), short name in Palatino 17, one description line in Small, at most two lines
-  for (const w of [1280, 1024, 768, 390]) {
-    const o = await at(true, 'ru', w, 900);
-    const t = await o.page.$$eval('#tools .tool', (as) => as.map((a) => { const img = a.querySelector('.tool-art').getBoundingClientRect(), nm = getComputedStyle(a.querySelector('.tool-name')), d = a.querySelector('.tool-desc'), dc = getComputedStyle(d);
-      return { ratio: img.width / img.height, font: nm.fontFamily, size: nm.fontSize, w: nm.fontWeight, ds: dc.fontSize, lines: Math.round(d.getBoundingClientRect().height / parseFloat(dc.lineHeight)) }; }));
-    ok(t.every((x) => x.ratio >= 2.5 - 0.02), w + ' px: every picture is 5:2 or lower: ' + t.map((x) => x.ratio.toFixed(2)).join(' '));
-    ok(t.every((x) => /Palatino/.test(x.font) && x.size === '17px' && Number(x.w) < 600), w + ' px: tile names in Palatino 17, not bold');
-    ok(t.every((x) => x.ds === '13px' && x.lines >= 1 && x.lines <= 2), w + ' px: descriptions in Small (13 px), one or two lines: ' + t.map((x) => x.lines).join(' '));
+  // all nine, the tools still to come included, on an iPad held sideways (1024 x 768), in both languages
+  for (const lang of ['en', 'ru']) {
+    const o = await at(true, lang, 1024, 768);
+    const fit = await o.page.$$eval('#tools .tool', (as) => ({ n: as.length, y: scrollY, low: Math.max(...as.map((a) => Math.round(a.getBoundingClientRect().bottom))), top: Math.min(...as.map((a) => Math.round(a.getBoundingClientRect().top))) }));
+    ok(fit.n === 9 && fit.y === 0 && fit.top >= 56 && fit.low <= 768, lang + ' 1024x768: all nine tiles in sight without scrolling: ' + JSON.stringify(fit));
+    await o.ctx.close();
+  }
+  // a tile: picture (5:2, and 4:1 from 900 to 1099 px, the whole picture in it), short name in Palatino 22 (18 on a phone) on
+  // at most two lines, the description in Small and whole at every width
+  for (const lang of ['ru', 'en']) for (const w of [1280, 1100, 1099, 1024, 900, 899, 768, 600, 599, 390, 360]) {
+    const o = await at(true, lang, w, 900);
+    const t = await o.page.$$eval('#tools .tool', (as) => as.map((a) => { const pic = a.querySelector('.tool-art'), img = pic.getBoundingClientRect(), name = a.querySelector('.tool-name'), nm = getComputedStyle(name), d = a.querySelector('.tool-desc'), dc = getComputedStyle(d), box = a.getBoundingClientRect();
+      const text = document.createRange(); text.selectNodeContents(d); const tr = text.getBoundingClientRect();
+      const c = getComputedStyle(a), art = getComputedStyle(pic);
+      return { id: a.getAttribute('data-tool') || a.getAttribute('data-planned'), ratio: img.width / img.height, fit: art.objectFit, font: nm.fontFamily, size: nm.fontSize, w: nm.fontWeight, nlines: Math.round(name.getBoundingClientRect().height / parseFloat(nm.lineHeight)),
+        ds: dc.fontSize, whole: d.scrollHeight <= d.clientHeight && tr.right <= box.right && tr.bottom <= box.bottom && dc.webkitLineClamp === 'none' && dc.textOverflow !== 'ellipsis' && dc.whiteSpace === 'normal',
+        line: ['Top', 'Right', 'Bottom', 'Left'].map((k) => c['border' + k + 'Width'] + ' ' + c['border' + k + 'Style'] + ' ' + c['border' + k + 'Color']).join('|') }; }));
+    const want = w >= 900 && w < 1100 ? 4 : 2.5, at2 = lang + ' ' + w + ' px: ';
+    ok(t.length === 9 && t.every((x) => Math.abs(x.ratio - want) < 0.05 && x.fit === 'contain'), at2 + 'every picture stands whole in ' + want + ':1: ' + t.map((x) => x.ratio.toFixed(2) + ' ' + x.fit).join(' '));
+    ok(t.every((x) => /Palatino/.test(x.font) && x.size === (w < 600 ? '18px' : '22px') && Number(x.w) < 600 && x.nlines >= 1 && x.nlines <= 2), at2 + 'tile names in Palatino ' + (w < 600 ? 18 : 22) + ', not bold, at most two lines: ' + t.map((x) => x.size + '/' + x.nlines).join(' '));
+    ok(t.every((x) => x.ds === '13px' && x.whole), at2 + 'descriptions in Small (13 px) and whole: ' + t.filter((x) => !x.whole).map((x) => x.id).join(' '));
+    ok(t.every((x) => x.line === Array(4).fill('1px solid rgb(143, 168, 204)').join('|')), at2 + 'every tile stands in the sky frame, on all four sides: ' + JSON.stringify(t.find((x) => x.line !== t[0].line) || t[0].line));
+    await o.ctx.close();
+  }
+  // the title is the page's own, in the guideline's title size, with the line under it; signed in, the bar holds the wordmark
+  // alone at its left and keeps the name for a screen reader; signed out it shows the rule and the name as before
+  for (const signed of [true, false]) for (const lang of ['ru', 'en']) for (const w of [1280, 768, 390]) {
+    const o = await at(signed, lang, w, 800);
+    const t = await o.page.evaluate(() => { const h = document.querySelector('main h1'), c = getComputedStyle(h), l = document.querySelector('main .lede'), k = document.querySelector('.kit-head .kit-rule'), nm = document.querySelector('.kit-head .kit-tool'), hr = h.getBoundingClientRect(), lr = l.getBoundingClientRect();
+      const shown = (n) => { const r = document.createRange(); r.selectNodeContents(n); return [...n.querySelectorAll('*')].concat(n).some((x) => { const b = x.getBoundingClientRect(); return b.width > 2 && b.height > 2; }); };
+      return { n: document.querySelectorAll('h1').length, text: h.textContent, size: c.fontSize, font: c.fontFamily, weight: c.fontWeight, under: lr.top >= hr.bottom - 1 && lr.top - hr.bottom < 12, first: hr.top < lr.top && lr.height > 0,
+        rule: !!k && k.getClientRects().length > 0, name: shown(nm), words: nm.textContent.trim(), hidden: !!nm.closest('[aria-hidden="true"],[hidden]') || getComputedStyle(nm).display === 'none' || getComputedStyle(nm).visibility === 'hidden' }; });
+    const at2 = (signed ? 'signed in ' : 'signed out ') + lang + ' ' + w + ' px: ';
+    ok(t.n === 1 && t.text === (lang === 'en' ? 'Internal tools' : 'Внутренние инструменты') && t.size === (w < 600 ? '24px' : '28px') && /Palatino/.test(t.font) && Number(t.weight) < 600 && t.under, at2 + 'the title with the line under it: ' + JSON.stringify(t));
+    if (signed) ok(!t.rule && !t.name && t.words.length > 0 && !t.hidden, at2 + 'no rule and no name in the bar, the name is there for a screen reader: ' + JSON.stringify(t));
+    else ok(t.name && t.rule === (w >= 600), at2 + 'the bar names the page: ' + JSON.stringify(t));
+    await o.ctx.close();
+  }
+  // everything the page says stands in a frame: the sign-in, a notice under the title; the passcode field has a slate border
+  // that the eye finds, and one ring when it is chosen; a border that says "wrong" stays red with its ring
+  for (const w of [1280, 390]) {
+    const o = await at(false, 'en', w, 800, null, '?season=off&why=ended');
+    const read = () => o.page.evaluate(() => { const b = (n) => { const c = getComputedStyle(n); return ['Top', 'Right', 'Bottom', 'Left'].map((k) => c['border' + k + 'Width'] + ' ' + c['border' + k + 'Color']).join('|'); };
+      const f = document.querySelector('#signin input'), c = getComputedStyle(f), box = document.getElementById('notice-box');
+      return { card: b(document.getElementById('signin')), notice: box.hidden ? null : getComputedStyle(box).borderRightWidth + ' ' + getComputedStyle(box).borderRightColor, field: b(f), ring: c.outlineStyle === 'none' ? 'none' : c.outlineWidth + ' ' + c.outlineColor + ' ' + c.outlineOffset, on: document.activeElement === f }; });
+    const SKY = Array(4).fill('1px rgb(143, 168, 204)').join('|'), all4 = (x) => Array(4).fill('1px rgb(' + x + ')').join('|');
+    await o.page.evaluate(() => document.activeElement.blur());
+    const a = await read();
+    ok(a.card === SKY && a.notice === '1px rgb(143, 168, 204)' && a.field === all4('91, 100, 120') && a.ring === 'none', w + ' px: the sign-in and what is said over it stand in the sky frame, its field has the slate border: ' + JSON.stringify(a));
+    await o.page.focus('#signin input');
+    const c = await read();
+    ok(c.on && c.field === all4('8, 41, 102') && c.ring === '2px rgb(8, 41, 102) -1px', w + ' px: the chosen field has one ring, its border under it in the same colour: ' + JSON.stringify(c));
+    await o.page.click('#signin button[type=submit]');
+    await o.page.waitForSelector('.signin-err:not([hidden])');
+    await o.page.focus('#signin input');
+    const e = await read();
+    ok(e.field === Array(4).fill('2px rgb(140, 47, 47)').join('|') && /^2px rgb\(140, 47, 47\) -1px$/.test(e.ring), w + ' px: a field that is wrong keeps its red border, with one red ring: ' + JSON.stringify(e));
+    await o.ctx.close();
+    const d = await at(true, 'en', w, 800, null, '?season=off&denied=inventory');
+    const nb = await d.page.evaluate(() => { const box = document.getElementById('notice-box'), c = getComputedStyle(box), t = document.querySelector('main h1').getBoundingClientRect(); return { hidden: box.hidden, line: c.borderTopWidth + ' ' + c.borderLeftWidth, top: c.borderTopStyle, c: c.borderRightColor, under: box.getBoundingClientRect().top >= t.bottom, text: box.textContent.trim() }; });
+    ok(!nb.hidden && nb.top === 'solid' && parseFloat(nb.line) >= 1 && nb.c === 'rgb(143, 168, 204)' && nb.under && /do not have access/.test(nb.text), w + ' px: a notice stands in a frame under the title: ' + JSON.stringify(nb));
+    await d.ctx.close();
+  }
+  // on paper: no bar, no buttons, no short message; the tiles stay, whole and in their frames
+  {
+    const o = await at(true, 'ru', 794, 1123, null, '?season=off&denied=inventory');
+    await o.page.click('.tool[data-planned="labels"]', { force: true });
+    await o.page.waitForSelector('#say p');
+    await o.page.emulateMedia({ media: 'print' });
+    const p = await o.page.evaluate(() => { const seen = (n) => n.getClientRects().length > 0; return { bar: [...document.querySelectorAll('.kit-head')].some(seen), buttons: [...document.querySelectorAll('button, .btn')].filter(seen).map((n) => n.id || n.className), say: [...document.querySelectorAll('#say *')].some(seen), tiles: [...document.querySelectorAll('#tools .tool')].filter(seen).length, title: seen(document.querySelector('main h1')), wide: document.documentElement.scrollWidth > innerWidth }; });
+    ok(!p.bar && p.buttons.length === 0 && !p.say && p.tiles === 9 && p.title && !p.wide, 'on paper: the title and the nine tiles, no bar, no buttons, no short message: ' + JSON.stringify(p));
     await o.ctx.close();
   }
   // content up to 1280 px wide
@@ -307,7 +380,7 @@ async function openPage(browser, tools, lang) {
   for (const signed of [false, true]) {
     const o = await at(signed, 'en', 1280, 800, { theme: 'dark', dark: true });
     const c = await o.page.evaluate(() => ({ body: getComputedStyle(document.body).backgroundColor, html: getComputedStyle(document.documentElement).backgroundColor, theme: document.documentElement.getAttribute('data-theme'),
-      main: getComputedStyle(document.querySelector('main')).backgroundColor, tile: document.querySelector('#tools .tool') ? getComputedStyle(document.querySelector('#tools .tool')).backgroundColor : 'rgb(255, 255, 255)',
+      main: getComputedStyle(document.querySelector('main')).backgroundColor, tile: document.querySelector('#tools .tool:not(.off)') ? getComputedStyle(document.querySelector('#tools .tool:not(.off)')).backgroundColor : 'rgb(255, 255, 255)',
       card: getComputedStyle(document.querySelector('#signin')).backgroundColor }));
     ok(c.body === 'rgb(255, 255, 255)' && ['rgba(0, 0, 0, 0)', 'rgb(255, 255, 255)'].includes(c.html) && ['rgba(0, 0, 0, 0)', 'rgb(255, 255, 255)'].includes(c.main) && c.tile === 'rgb(255, 255, 255)' && c.theme === null,
       (signed ? 'signed in' : 'signed out') + ': with board_theme "dark" stored on a dark device the page is white: ' + JSON.stringify(c));

@@ -39,7 +39,7 @@
       doc: "Delardi · Внутренние инструменты",
       title: "Внутренние инструменты",
       lede_out: "Для команды Delardi. Войдите, чтобы открыть свои инструменты.",
-      lede_in: "Ваши инструменты. Серая карточка — инструмент, к которому у вас нет доступа, или тот, что скоро появится.",
+      lede_in: "Ваши инструменты. Серым показаны те, к которым у вас нет доступа, и те, что скоро появятся.",
       passcode: "Код доступа", sign_in: "Войти", checking: "Проверяю…",
       one_code: "Один код открывает все инструменты, к которым у вас есть доступ.",
       enter: "Введите код доступа.",
@@ -154,16 +154,16 @@
     return typeof v[other] === "string" ? v[other] : "";
   }
   // The tiles, one per registry entry in its order: picture, short name, one description line. A picture is a file of
-  // this site named by the registry; anything else is not drawn. The Access tile (no_right "hide") is not drawn at all
-  // without the right. Redrawn only when the list or the rights that decide it change.
+  // this site named by the registry; anything else is not drawn. A tool without the right is greyed, never left out, also
+  // where the registry says no_right "hide" (that word is for the menu). Redrawn only when the list or the rights change.
   var tilesKey = null;
-  // The tools still to come, drawn greyed after the real tiles for everyone signed in, with a "Coming soon" badge. They
+  // The tools still to come, drawn greyed after the real tiles, under a heading of their own, for everyone signed in. They
   // are kept here, in this page only: a tool not yet built is not in the tool table (app_tools), so it appears in no
   // menu and no rights screen. When one is built it gets its row in app_tools and its entry here is removed.
   var PLANNED = [
     { id: "labels", art: "labels.webp",
       short: { en: "Labels", ru: "Бирки" }, name: { en: "Label Printing", ru: "Печать бирок" },
-      desc: { en: "Print the barcode tag for any piece, one by one or a whole delivery.", ru: "Напечатать бирку со штрихкодом для любого изделия — по одной или на всю поставку." } },
+      desc: { en: "Print the barcode tag for any piece, one by one or a whole delivery.", ru: "Напечатать бирку со штрихкодом для любого изделия: по одной или на всю поставку." } },
     { id: "website", art: "website.webp",
       short: { en: "Website", ru: "Сайт" }, name: { en: "Website Manager", ru: "Управление сайтом" },
       desc: { en: "What delardi.uz shows: pieces, prices, photos and stock.", ru: "Что показывает delardi.uz: изделия, цены, фото и наличие." } }
@@ -183,11 +183,12 @@
     img.setAttribute("src", "ui/cards/" + art); img.setAttribute("alt", "");
     img.setAttribute("width", "900"); img.setAttribute("height", "360"); img.setAttribute("decoding", "async");
     n.appendChild(img);
-    n.appendChild(el("span", "tool-name"));
-    n.appendChild(el("span", "tool-desc"));
-    var st = el("span", "status");
+    var head = el("span", "tool-head"), st = el("span", "status");
     st.appendChild(el("span", "status-text"));
-    n.appendChild(st);
+    head.appendChild(el("span", "tool-name"));
+    head.appendChild(st);
+    n.appendChild(head);
+    n.appendChild(el("span", "tool-desc"));
     return n;
   }
   function drawTiles(tools) {
@@ -195,7 +196,6 @@
     kitTools().forEach(function (t) {
       var href = kitToolHref(t.id, "", ""), open = mayOpen(tools, t);
       if (!href || typeof t.art !== "string" || !/^[a-z0-9-]{1,40}\.(webp|svg)$/.test(t.art)) return;
-      if (t.no_right === "hide" && !open) return;
       list.push({ t: t, href: href, open: open });
     });
     var key = list.map(function (x) { return x.t.id + "|" + x.t.art + "|" + x.open; }).concat(PLANNED.map(function (p) { return "planned:" + p.id + "|" + p.art; })).join(",");
@@ -209,12 +209,20 @@
       if (x.t.id === "access") { var b = el("span", "badge"); b.id = "unread"; b.setAttribute("role", "img"); b.hidden = true; n.insertBefore(b, n.firstChild); }
       nav.appendChild(n);
     });
-    // the tools still to come, after the real ones
+    // The tools still to come, after the real ones: a heading and their tiles. In three columns they stand at the end of the
+    // last row when they fit there exactly (home.css, .beside); the tiles left of them (.by-soon) keep level with them.
+    var soon = el("section", "coming"), h = el("h2", "lbl"), rest = list.length % 3, beside = rest > 0 && PLANNED.length === 3 - rest;
+    h.id = "soon-h"; h.setAttribute("data-i18n", "soon_badge");
+    soon.setAttribute("aria-labelledby", h.id);
+    soon.appendChild(h);
+    nav.style.setProperty("--soon", String(PLANNED.length));
+    nav.classList.toggle("beside", beside);
+    if (beside) for (var i = nav.children.length - rest; i < nav.children.length; i++) nav.children[i].classList.add("by-soon");
+    nav.appendChild(soon);
     PLANNED.forEach(function (p) {
       var d = tile(p.art, null);
-      d.classList.add("soon");
       d.setAttribute("data-planned", p.id);
-      nav.appendChild(d);
+      soon.appendChild(d);
     });
     // a right given or taken while the page is open: the keyboard stays on its tile
     if (had) { var again = nav.querySelector('.tool[data-tool="' + had + '"]'); if (again) { try { again.focus({ preventScroll: true }); } catch (e) { /* ignore */ } } }
@@ -260,6 +268,7 @@
       n.setAttribute("aria-label", t[n.getAttribute("data-i18n-label")]);
     });
     $("main").classList.toggle("out", !signed);
+    $("top").classList.toggle("in", signed);
     $("lede").textContent = signed ? t.lede_in : t.lede_out;
     $("signin").hidden = signed;
     $("tools").hidden = !signed;
@@ -287,7 +296,6 @@
       if (id === "access") accessOk = ok;
       a.querySelector(".tool-name").textContent = kitToolName(id, lang);
       a.querySelector(".tool-desc").textContent = tool ? pickText(tool.desc, lang) : "";
-      a.querySelector(".status").classList.toggle("open", ok);
       a.querySelector(".status-text").textContent = ok ? t.can_open : t.cannot_open;
     });
     Array.prototype.forEach.call(document.querySelectorAll(".tool[data-planned]"), function (d) {
@@ -309,7 +317,7 @@
   // stays on the tile. It stays until it is closed (its x, Escape), or the next tap anywhere.
   var told = null;      // { key, tile } while it is shown; tile: how to find the tile again
   function say(key, tile) {
-    var box = el("div", "toast"), x = el("button");
+    var box = el("div", "toast"), x = el("button", "x");
     x.type = "button"; x.textContent = "\u00D7";
     x.addEventListener("click", hush);
     box.appendChild(el("p")); box.appendChild(x);
