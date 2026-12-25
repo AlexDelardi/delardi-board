@@ -347,6 +347,10 @@ h1.page { margin: 0 0 8px; color: var(--navy-deep); font: 400 28px/1.25 var(--se
 .err-h { color: var(--navy-deep); font: 400 17px/1.35 var(--serif); }
 .err-t { color: var(--slate); }
 .err-panel .btn { margin-top: 4px; }
+.start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
+.start-err p { margin: 0; overflow-wrap: anywhere; }
+#screen-start h1.page { margin-bottom: 16px; }
+#screen-start .loading { margin: 0; padding: 40px 20px; color: var(--slate); text-align: center; }
 .netbar { padding: 12px 24px 12px 22px; background: var(--white); color: var(--navy-deep); border-left: 2px solid var(--alert); border-bottom: 1px solid var(--mist); font: 13px/1.45 var(--sans); }
 .toast { width: max-content; max-width: min(480px, calc(100vw - 32px)); opacity: 0; transition: opacity .2s; pointer-events: none; overflow-wrap: anywhere; }
 .toast.show { opacity: 1; }
@@ -791,6 +795,8 @@ const RU = {
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код ещё раз.",
   "That model is not in the catalogue.": "Такой модели нет в каталоге.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
+  "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
+  "Something went wrong on the server.": "Ошибка на сервере.",
   "No connection — the catalogue will catch up when it is back.": "Нет связи — каталог обновится, когда она появится.",
   "Request failed ({n})": "Запрос не выполнен ({n})",
   "Brands": "Бренды",
@@ -838,6 +844,7 @@ const RU = {
   "Colours": "Цвета",
   "Try again": "Повторить",
   "Could not load this page.": "Не удалось загрузить страницу.",
+  "Loading…": "Загрузка…",
   "With a client": "С клиентом",
   "Colour {n}": "Цвет {n}",
 };
@@ -1021,7 +1028,9 @@ async function call(action, payload = {}) {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch (e) {
     setOffline(true);
-    throw new Error(tr("No connection. Check the Wi-Fi and try again."));
+    const err = new Error(tr("No connection. Check the Wi-Fi and try again."));
+    err.status = 0;
+    throw err;
   }
   setOffline(false);
   let data = {};
@@ -1030,6 +1039,7 @@ async function call(action, payload = {}) {
     if (res.status === 401 || res.status === 403) lockDown();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
+    err.raw = data.error;
     throw err;
   }
   if (S.client) return dropReasons(data);
@@ -1041,7 +1051,7 @@ function setOffline(v) {
   S.offline = v;
   const host = $("#net");
   host.innerHTML = "";
-  if (v) host.appendChild(el("div", { class: "netbar", role: "status", text: tr("No connection — the catalogue will catch up when it is back.") }));
+  if (v && !S.locked) host.appendChild(el("div", { class: "netbar", role: "status", text: tr("No connection — the catalogue will catch up when it is back.") }));
 }
 window.addEventListener("online", () => { if (S.offline && !S.locked) route(); });
 
@@ -1264,13 +1274,14 @@ function render() {
   document.title = "Delardi " + toolName(true);
   const app = $("#app"), refocus = listFocus();
   app.innerHTML = "";
-  app.className = S.locked ? "gated" : "";
-  if (S.locked || !kitLayerOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");
+  const closed = startPage(), gated = S.locked && !closed;
+  app.className = gated ? "gated" : "";
+  if (gated || !kitLayerOpen()) app.setAttribute("aria-hidden", gated ? "true" : "false");
   app.appendChild(el("div", { class: "top" }, [renderHeader()]));
-  document.documentElement.classList.toggle("client", !!S.client && !S.locked);
+  document.documentElement.classList.toggle("client", !!S.client && !gated);
   const main = el("main", { id: "main" });
   app.appendChild(main);
-  if (S.offlineBoot) { app.className = ""; main.append(...renderOffline()); return; }
+  if (closed) { main.append(renderStartFailed()); syncSticky(); return; }
   if (S.locked) { main.appendChild(renderStartShell()); renderGate(); return; }
   const r = parseHash();
   const add = main.append.bind(main);
@@ -1293,13 +1304,14 @@ function render() {
 }
 
 function renderHeader() {
+  const closed = startPage();
   return kitHeader({
     tool: TOOL_ID, lang: LANG,
-    mode: S.locked ? "signedout" : S.client ? "client" : "normal",
-    person: S.session && !S.locked ? S.session.name : null,
-    titleHref: "#/",
+    mode: S.locked && !closed ? "signedout" : S.client ? "client" : "normal",
+    person: S.session && (closed || !S.locked) ? S.session.name : null,
+    titleHref: closed ? null : "#/",
     sections: S.locked ? [] : catSections(),
-    menuSwitches: () => [{ label: tr("With a client"), nodes: [selectionMenuLink(), clientMenuButton(), amountsButton()] }],
+    menuSwitches: () => (closed ? [] : [{ label: tr("With a client"), nodes: [selectionMenuLink(), clientMenuButton(), amountsButton()] }]),
     onLang: (l) => { if (l !== LANG) setLang(l); },
     onLock: lockNow,
     onLeaveClient: () => setClient(false),
@@ -1340,7 +1352,7 @@ function photoUrl(path) {
 function renderGate() { kitHubGate(TOOL_ID); }
 function lockDown() {
   S.session = null; store(SESSION_KEY, null);
-  S.locked = true; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
+  S.locked = true; S.startErr = null; S.startBusy = false; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
   printClear();
   hideToast();
@@ -1353,6 +1365,41 @@ function lockDown() {
 }
 function lockNow() { kitHubNoPlace(); lockDown(); toast(tr("Locked.")); }
 async function loadRef() { S.ref = await call("reference"); }
+
+const startPage = () => S.locked && !!S.session && (!!S.startErr || !!S.startBusy);
+const START_SLOW = { status: 0, slow: true };
+function startInTime(asked) {
+  const ms = Number(window.__API_TIMEOUT_MS);
+  let t = 0;
+  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), ms > 0 && ms < 20000 ? ms : 20000); })]).finally(() => clearTimeout(t));
+}
+const startWords = (e) => (S.client && e.status ? tr("Could not load this page.") : e.raw ? tr(e.raw) : e.status ? tr("Request failed ({n})", { n: e.status })
+  : tr(e.slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
+let starting = false;
+async function start() {
+  if (starting) return;
+  starting = true;
+  const again = !!S.startErr, session = S.session, gone = () => S.session !== session || kitHubLeaving;
+  if (again) { S.startErr = null; S.startBusy = true; render(); }
+  try {
+    const ref = await startInTime(call("reference"));
+    if (!ref || !Array.isArray(ref.brands)) throw START_SLOW;
+    if (gone()) return;
+    S.ref = ref; S.startBusy = false; S.locked = false;
+  } catch (e) {
+    if (gone()) return;
+    S.startErr = e; S.startBusy = false;
+    clientHold(); keepAddress();
+    render();
+    if (again && document.activeElement === document.body) $("#start-again").focus();
+    return;
+  } finally { starting = false; }
+  activeNow(); clientHold(); route();
+}
+const renderStartFailed = () => el("section", { id: "screen-start" }, [el("h1", { class: "page", text: toolName(true) }),
+  S.startErr ? el("div", { class: "notice start-err", role: "alert", id: "start-err" }, [el("p", { text: startWords(S.startErr) }),
+    el("button", { class: "btn", type: "button", id: "start-again", onclick: start, text: tr("Try again") })])
+    : el("p", { class: "loading", role: "status", "aria-busy": "true", text: tr("Loading…") })]);
 
 function applyTheme() {
   document.documentElement.setAttribute("data-theme", "light");
@@ -1669,6 +1716,7 @@ function kitHubIn(tools, id) {
   const keys = [id].concat(t && Array.isArray(t.aliases) ? t.aliases : []);
   return keys.some(function (k) { return tools[k] === true; });
 }
+const KIT_HUB_WAIT_MS = 20000;
 let kitHubAsking = false;
 function kitHubGate(tool, why) {
   if (!kitHubOn()) return false;
@@ -1681,6 +1729,8 @@ function kitHubGate(tool, why) {
   if (kitHubNoPlaceOn) { kitHubCall('lock', { token: h.token }); kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
   if (kitHubAsking) return true;
   kitHubAsking = true;
+  let late = function () { kitHubHome(''); };
+  setTimeout(function () { late(); }, KIT_HUB_WAIT_MS);
   kitHubCall('me', { token: h.token }).then(function (r) {
     if (kitHubLeaving) return;
     const now = kitHubRead();
@@ -1693,7 +1743,7 @@ function kitHubGate(tool, why) {
       return;
     }
     const done = function () { if (kitHubLeaving) return; kitHubClear(); kitHubHome(kitHubNext(tool, tools ? why : 'ended')); };
-    if (tools) kitHubCall('lock', { token: h.token }).then(done); else done();
+    if (tools) { late = done; kitHubCall('lock', { token: h.token }).then(done); } else done();
   });
   return true;
 }
@@ -4578,9 +4628,6 @@ Object.assign(RU, {
   "closed by {who}": "закрыл(а): {who}",
   "Only the catalogue owner can see the reports.": "Замечания видит только владелец каталога.",
   "Locked after {n} minutes without use.": "Заблокировано после {n} минут бездействия.",
-  "No connection": "Нет связи",
-  "The catalogue needs the internet to show pieces. Your session is kept — it opens again as soon as the connection is back.":
-    "Каталогу нужен интернет. Сеанс сохранён — каталог откроется, как только связь появится.",
   "Model page": "Страница модели",
 });
 const IDLE_MIN = 15;
@@ -4635,9 +4682,9 @@ async function heldReasons() {
   await Promise.allSettled(asks);
   if (still()) cartRedraw();
 }
-const clientMark = (step) => (S.client && !S.locked ? { catClient: 1, n: ((history.state && history.state.n) || 0) + (step || 0) } : null);
+const clientMark = (step) => (S.client && (!S.locked || startPage()) ? { catClient: 1, n: ((history.state && history.state.n) || 0) + (step || 0) } : null);
 function clientHold() {
-  if (!S.client || S.locked || (history.state && history.state.catClient)) return;
+  if (!S.client || (S.locked && !startPage()) || (history.state && history.state.catClient)) return;
   try { history.pushState({ catClient: 1, guard: 1 }, "", addrHere()); } catch (e) { }
 }
 
@@ -4838,17 +4885,7 @@ for (const ev of ["pointerdown", "keydown", "touchstart", "scroll"]) window.addE
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkIdle(); });
 setInterval(checkIdle, 20000);
 
-function renderOffline() {
-  const p = errorPanel(tr("No connection"), tr("The catalogue needs the internet to show pieces. Your session is kept — it opens again as soon as the connection is back."), retryBoot);
-  p.classList.add("offline");
-  return [p];
-}
-async function retryBoot() {
-  if (!S.offlineBoot) return;
-  try { await loadRef(); S.offlineBoot = false; S.locked = false; activeNow(); route(); }
-  catch (e) { if (e.status) { S.offlineBoot = false; render(); } else toast(e.message, true); }
-}
-window.addEventListener("online", () => { if (S.offlineBoot) retryBoot(); });
+window.addEventListener("online", () => { if (S.startErr && S.offline) start(); });
 const loadFailed = (text) => errorPanel(tr("Could not load this page."), text, () => { S.list = null; S.model = null; route(); });
 
 Object.assign(RU, {
@@ -5734,7 +5771,7 @@ async function pdfSheet(lines, opts, env) {
   return { blob: pdfFile(jpegs), text: plan.text, pages: plan.pages, photos: plain ? 0 : plan.photos };
 }
 
-(async function boot() {
+(function boot() {
   kitBackHere();
   applyTheme();
   document.documentElement.lang = LANG;
@@ -5749,13 +5786,7 @@ async function pdfSheet(lines, opts, env) {
   if (S.session && idleExpired()) {
     S.session = null; store(SESSION_KEY, null); store(IDLE_KEY, null); store(CLIENT_KEY, null); S.client = false;
   }
-  if (S.session) {
-    try { await loadRef(); S.locked = false; }
-    catch (e) {
-      if (e.status) { S.session = null; store(SESSION_KEY, null); } else S.offlineBoot = true;
-    }
-  }
-  if (S.locked) render(); else { activeNow(); clientHold(); route(); }
+  if (S.session) start(); else render();
 })();
 </script>
 </body>

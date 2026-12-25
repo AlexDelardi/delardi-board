@@ -18,7 +18,7 @@ others in the order of the table. A file of `css/` or a script that the build do
 | File | What is in it |
 |---|---|
 | `words.js` | the Russian words of the core, the list and the client's page, and the counted nouns; the other scripts add their own. A word is written once: before a new one, look whether the English is there |
-| `app.js` | the core: session, state, helpers, the calls, the bar, a save with all that a form needs for one, the lock, and the init block at the end |
+| `app.js` | the core: session, state, helpers, the calls, the bar, a save with all that a form needs for one, the lock, the start (`start()`: refused with 401 or 403 the home page takes over; any other failure keeps the person signed in, `startPage()`: the bar, the menu and Lock, one framed line with the reason, and "Try again"; without a line it opens by itself when the line is back), and the init block at the end |
 | `parts.js` | what every screen is built from: the signs (`icon`), the frame, the strip of figures, a chip, a folded block, a table of the kit that turns into blocks |
 | `list.js` | All clients: what the list asks for, the counts, the search and filter bar, the pills, the rows |
 | `record.js` | the client's page: opening and closing, head, tabs and foot, Details (state, fields, merge), owner, contact preferences, questionnaire, notes and events |
@@ -98,7 +98,7 @@ node qa/shots.js /tmp/shots     # pictures of the page in every state (qa/states
 
 `qa/mock.js` is a stand-in for `crm-api` — invented clients, invented numbers, no
 real data — so the checks run offline, in Chromium through Playwright. They cover
-the list, the card, adding a client (the duplicate guard, what is wrong said at its
+the start and how it can fail (`start.js`), the list, the card, adding a client (the duplicate guard, what is wrong said at its
 field, a name of two letters, what is sent, where the new record lands), downloading a list (the right, the count, the phone tick box,
 do-not-contact kept and marked, the birthday month and its order), a viewer with
 no edit right, a sales rep who edits but cannot download, the Russian page and

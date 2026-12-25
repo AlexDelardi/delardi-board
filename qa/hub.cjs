@@ -46,7 +46,8 @@ async function open(browser, w, url, opts = {}) {
       let body = {}; try { body = JSON.parse(r.request().postData() || "{}"); } catch (e) { /* not JSON */ }
       w.toolCalls.push({ url: u, body });
       if (w.toolDelay) await new Promise((res) => setTimeout(res, w.toolDelay));
-      const err = w.toolStatus === 403 ? "This account does not have access to this tool." : "That session is not valid. Enter your passcode again.";
+      if (w.toolStatus === "abort") return r.abort().catch(() => {});
+      const err = w.toolStatus === 403 ? "This account does not have access to this tool." : w.toolStatus === 401 ? "That session is not valid. Enter your passcode again." : "Something went wrong on the server.";
       return r.fulfill({ status: w.toolStatus, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ error: err }) }).catch(() => {});
     }
     if (u.startsWith(BASE)) {
@@ -1852,6 +1853,40 @@ const dir = (id) => DIR[id] || id;
     check("gate, no line: the home page says so, the session stays", (await saysSoon(page, EN_LINE)) && (await stored(page)) === sd.delardi_session && did(w, "lock") === 0);
     await ctx.close();
   });
+  // A server that takes the question and never answers: 20 seconds, then the home page opens as without a line.
+  await run("gate waits 20 seconds", async () => {
+    const sameOne = async (page, sd) => (JSON.parse((await stored(page)) || "{}").token || "-") === JSON.parse(sd.delardi_session).token;
+    const pressed = (w, page) => page.waitForFunction(() => typeof kitHubAsking !== "undefined" && kitHubAsking && !!document.getElementById("hub-cover")).then(() => page.waitForTimeout(150));
+    {
+      const w = world(), sd = seed(w, "boss"); w.net = { me: ["hang"] };
+      const { ctx, page, navs, errors } = await gateAt(w, sd, GATE, { clock: true }); await pressed(w, page);
+      await page.clock.fastForward(19000); await page.waitForTimeout(250);
+      check("gate, no answer: after 19 seconds it still waits, the page covered", navs.length === 0 && did(w, "me") === 1 && !!(await page.$("#hub-cover")), navs);
+      await page.clock.fastForward(1500); await atHome(page).catch(() => {}); await page.waitForSelector("#tools:not([hidden])", { timeout: 2500 }).catch(() => {});
+      check("gate, no answer: after 20 seconds the home page opens, the session of all tools kept, here and on the server", navs.join() === "/" && (await sameOne(page, sd)) && did(w, "lock") === 0 && Object.keys(w.sessions).length === 1 && (await vis(page, "#tools")), { navs, locks: did(w, "lock") });
+      check("gate, no answer: no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    {
+      // the answer comes after the page has gone on: it changes nothing (a 401 then: the home page asks for itself)
+      const w = world(), sd = seed(w, "boss"); w.net = { me: ["hold"] };
+      const { ctx, page, navs } = await gateAt(w, sd, GATE, { clock: true }); await pressed(w, page);
+      await page.route(BASE, async (r) => { await new Promise((ok) => setTimeout(ok, 600)); return r.fallback(); });   // the way there takes a moment
+      await page.clock.fastForward(20500); (w.held || []).forEach((go) => go());
+      await atHome(page).catch(() => {}); await page.waitForTimeout(400);
+      check("gate, the answer comes just after the 20 seconds: one way to the home page, nothing locked, the session stays", navs.join() === "/" && did(w, "lock") === 0 && (await sameOne(page, sd)), { navs, locks: did(w, "lock") });
+      await ctx.close();
+    }
+    {
+      // the server knows the session, the tool's own service refused it: it ends, also when the server never answers the lock
+      const w = world(), sd = seed(w, "boss"); w.net = { lock: ["hang"] };
+      const { ctx, page, navs } = await gateAt(w, sd, GATE, { clock: true });
+      await page.waitForFunction(() => !!document.getElementById("hub-cover")); await page.waitForTimeout(300);
+      await page.clock.fastForward(20500); await atHome(page).catch(() => {});
+      check("gate, refused by the tool and the lock is never answered: signed out here after 20 seconds, the place kept", navs[0] === "/?next=inventory#at=%23%2Fpiece%2Fzz1" && (await page.waitForSelector("#signin:not([hidden])", { timeout: 2500 }).then(() => true, () => false)), navs);
+      await ctx.close();
+    }
+  });
   await run("gate no circle", async () => {
     // the tool's own service refuses the session and the home page's service fails now and then: at most one hop, whatever the order
     const F = 500, Y = null, turns = [["fails always", Array(30).fill(F)], ["fails, answers, fails, …", Array(30).fill(0).map((_, i) => (i % 2 ? Y : F))], ["answers, fails, answers, …", Array(30).fill(0).map((_, i) => (i % 2 ? F : Y))]];
@@ -1879,6 +1914,32 @@ const dir = (id) => DIR[id] || id;
     await o.page.evaluate("lockNow()").catch(() => {}); await atHome(o.page);
     check(id + ": Lock without a line: signed out here, at the sign-in", await o.page.waitForSelector("#signin:not([hidden])", { timeout: 2500 }).then(() => true, () => false) && (await stored(o.page)) === null, { at: o.page.url() });
     await o.ctx.close();
+  });
+  for (const id of TOOLS) for (const how of [500, 429, 503, "abort"]) await run("start in " + id + " " + how, async () => {
+    // a tool whose own service has a short fault while the home page's service knows the session: that says nothing about the
+    // person. The page stays, says why and offers Try again; nobody is asked who this is and nothing is locked.
+    const w = world(), sd = seed(w, "boss"); w.toolStatus = how;
+    const { ctx, page, errors } = await open(browser, w, dir(id) + "/", { seed: sd });
+    const told = await page.waitForFunction((t) => { const m = document.querySelector("#app main"); return !!m && m.textContent.includes(t) && [...m.querySelectorAll("button")].some((b) => b.textContent === "Try again" && b.getClientRects().length); }, how === "abort" ? "No connection." : "Something went wrong on the server.", { timeout: 5000 }).then(() => true, () => false);
+    await wait(page);
+    check(id + ", its service answers " + how + " at the start: the page stays, with the reason and Try again", told && new URL(page.url()).pathname === "/delardi-board/" + dir(id) + "/" && !(await page.$("#hub-cover")), page.url());
+    check(id + ", its service answers " + how + " at the start: signed in to every tool as before, nothing asked, nothing locked", (await stored(page)) === sd.delardi_session && did(w, "me") === 0 && did(w, "lock") === 0 && Object.keys(w.sessions).length === 1, w.calls.map((c) => c.action));
+    check(id + ", its service answers " + how + " at the start: Lock and the menu are there", (await vis(page, LOCK)) && (await vis(page, ".kit-head .kit-burger")));
+    await page.click(LOCK); await atHome(page);
+    check(id + ", its service answers " + how + " at the start: and Lock signs out", await page.waitForSelector("#signin:not([hidden])", { timeout: 2500 }).then(() => true, () => false) && (await stored(page)) === null && did(w, "lock") === 1, { at: page.url(), locks: did(w, "lock") });
+    check(id + ", its service answers " + how + " at the start: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  for (const id of ["sales", "stock", "crm", "catalogue"]) await run("start idle in " + id, async () => {
+    // the page of a failed start is somebody's open session: an iPad left there locks after 15 minutes like any other page
+    const w = world(), sd = seed(w, "boss"); w.toolStatus = 503;
+    const { ctx, page } = await open(browser, w, dir(id) + "/", { seed: sd, touch: true, clock: true });
+    await page.waitForSelector("#start-err"); const at = page.url();
+    await page.clock.fastForward("14:00"); await wait(page);
+    check(id + ", its start failed: 14 minutes on, still there, signed in", page.url() === at && !!(await page.$("#start-err")) && (await stored(page)) === sd.delardi_session, page.url());
+    await page.clock.fastForward("02:00"); await atHome(page).catch(() => {});
+    check(id + ", its start failed: after 15 minutes without a touch it is locked, everywhere", new URL(page.url()).pathname === "/delardi-board/" && (await stored(page)) === null && did(w, "lock") === 1, { at: page.url(), locks: did(w, "lock") });
+    await ctx.close();
   });
   await run("gate and Lock", async () => {
     for (const how of [500, 403, "abort", "hang", "page", null]) {

@@ -79,6 +79,7 @@ const blankFilters = () => ({
 });
 const S = {
   locked: true, session: null,
+  startErr: null, startBusy: false,      // the start failed, or is asked again (startPage)
   ref: null, stats: null,
   rows: [], total: 0, loading: false, error: null,
   f: blankFilters(),
@@ -196,7 +197,9 @@ async function call(action, payload = {}) {
   } catch (e) {
     // No answer at all: the connection, not the request. Said once, on the banner.
     netDown();
-    throw new Error(tr("No connection. Check the Wi-Fi or mobile data and try again."));
+    const err = new Error(tr("No connection. Check the Wi-Fi or mobile data and try again."));
+    err.status = 0;
+    throw err;
   }
   netUp();
   let data = {};
@@ -213,14 +216,17 @@ async function call(action, payload = {}) {
   }
   return data;
 }
-async function loadAll() {
+// What the page opens with. live(): still the start that asked, nothing is kept otherwise (start).
+async function loadAll(live) {
   const [ref, stats, list] = await Promise.all([
     call("reference"), call("stats"), call("clients", listParams()),
   ]);
-  S.ref = ref; S.stats = stats;
-  const rows = myClientsDefault() ? await call("clients", listParams()) : list;
-  S.rows = rows.rows || []; S.total = rows.total || 0; S.error = null;
-  loadRecent();
+  if (!live()) return;
+  S.ref = ref; S.stats = stats;                    // myClientsDefault reads whose clients these are; chosen already where a start failed after it
+  const rows = myClientsDefault() || S.f.quick === "mine" ? await call("clients", listParams()) : list;
+  if (!live()) return;
+  if (!Array.isArray(rows.rows)) throw START_SLOW;                 // a 200 that is not the service's answer
+  S.rows = rows.rows; S.total = rows.total || 0; S.error = null;
 }
 // After a write: the counts and the list move, quietly, behind the open card.
 async function refreshBehind() {
@@ -244,8 +250,8 @@ async function refreshBehind() {
 const TOOL_ID = "crm";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function renderHeader() {
-  const on = !!(S.session && !S.locked);
-  return kitHeader({ tool: TOOL_ID, lang: LANG, person: on ? S.session.name : null,
+  const on = !!(S.session && !S.locked);           // a start that failed (startPage): the person and Lock, nothing of the tool
+  return kitHeader({ tool: TOOL_ID, lang: LANG, person: on || startPage() ? S.session.name : null,
     personNote: on ? tr(canEdit() ? "can edit" : "view only") : null,
     // asked when the menu opens: on a client's page no section is the current one
     sections: on ? viewList().map(({ view, href, label }) => ({ href, label, get current() { return S.view === view && !S.cardId; } })) : [],
@@ -693,7 +699,7 @@ document.addEventListener("keydown", (e) => {
 /* -------------------------------------------------------------------- gate */
 // Only when locked: this function runs on every redraw, and the home page must not be handed an open page. The tool has
 // no passcode of its own: signing in is the home page's job (ui/hub.js).
-function renderGate() { if (S.locked) kitHubGate(TOOL_ID); }
+function renderGate() { if (S.locked && !startPage()) kitHubGate(TOOL_ID); }
 function lockDown() {
   ++listSeq; S.loading = false; // invalidate reads issued before this lock
   ++insSeq; S.insLoading = false;
@@ -705,6 +711,7 @@ function lockDown() {
   store(SESSION_KEY, "");
   pref(IDLE_KEY, null);
   S.locked = true;
+  S.startErr = null; S.startBusy = false;
   S.ref = null; S.stats = null; S.rows = skeleton(); S.total = 0;
   S.ins = null; S.insError = null; ckForget();
   S.recentRows = null;
@@ -724,6 +731,54 @@ function lockNow() {
   lockDown(); toast(tr("Locked."));
 }
 
+/* --------------------------------------------------------------- the start
+   The lists' words and whose clients these are (`reference`), the counts, the first page of the list; then the view and the
+   client the address names. Refused (401, or 403: no right to Clients): call() has locked, and the home page takes over.
+   Anything else (no line, an error of the service, no answer in 20 seconds, an answer that is not one) says nothing about
+   the person: they stay signed in, and the page says why and offers Try again under the bar, with the menu and Lock in
+   reach (startPage). Without a line it opens by itself when the line is back (netUp, idle.js). */
+const startPage = () => S.locked && !!S.session && (!!S.startErr || S.startBusy);
+const START_SLOW = { status: 0, slow: true };
+// 20 s; window.__API_TIMEOUT_MS is a test-only override that can only shorten it. An answer after that is not taken.
+function startInTime(asked) {
+  const ms = Number(window.__API_TIMEOUT_MS);
+  let t = 0;
+  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), ms > 0 && ms < 20000 ? ms : 20000); })]).finally(() => clearTimeout(t));
+}
+// The reason, in the language on screen: the service's own sentence, else what happened.
+const startWords = (e) => (e.raw ? tr(e.raw) : e.status ? tr("Request failed ({n})", { n: e.status })
+  : tr(e.slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi or mobile data and try again."));
+let starting = false, startSeq = 0;
+async function start() {
+  if (starting) return;                            // Try again pressed twice asks once
+  starting = true;
+  const again = !!S.startErr, session = S.session, n = ++startSeq;
+  const gone = () => S.session !== session || kitHubLeaving;       // locked, or on the way to the home page
+  if (again) { S.startErr = null; S.startBusy = true; renderAll(); }          // at the very first the page is empty until it knows who is there
+  try {
+    await startInTime(loadAll(() => n === startSeq && !gone()));
+    if (gone()) return;
+  } catch (e) {
+    ++startSeq;                                    // what is still on its way belongs to no start
+    if (gone()) return;                            // refused: call() has handed over
+    S.ref = null; S.stats = null; S.rows = []; S.total = 0;        // nothing half read
+    S.startErr = e; S.startBusy = false;
+    renderAll();
+    if (again && document.activeElement === document.body) $("#start-again").focus();
+    return;
+  } finally { starting = false; }
+  S.startBusy = false; S.locked = false;
+  activeNow();
+  renderAll();
+  loadRecent();
+  openFromHash();
+  noteHere();
+}
+const renderStart = () => el("main", {}, [el("section", { id: "screen-start" }, [el("h1", { class: "screen-title", text: toolName(true) }),
+  S.startErr ? el("div", { class: "notice start-err", role: "alert", id: "start-err" }, [el("p", { text: startWords(S.startErr) }),
+    el("button", { type: "button", class: "btn", id: "start-again", onclick: start, text: tr("Try again") })])
+    : el("p", { class: "loading", role: "status", "aria-busy": "true", text: tr("Loading…") })])]);
+
 /* -------------------------------------------------------------------- init */
 function renderAll() {
   if (S.add) renderAddClient();                    // the add form follows the language
@@ -731,9 +786,11 @@ function renderAll() {
   const app = $("#app"), search = searchHeld();
   document.documentElement.lang = LANG;
   document.title = "Delardi " + toolName(true);
+  const closed = startPage(), gated = S.locked && !closed;
   app.innerHTML = "";
-  app.className = S.locked ? "gated" : "";
-  if (S.locked || !kitLayerOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");   // what is open over the page keeps it hidden
+  app.className = gated ? "gated" : "";
+  if (gated || !kitLayerOpen()) app.setAttribute("aria-hidden", gated ? "true" : "false");   // what is open over the page keeps it hidden
+  if (closed) { app.append(el("div", { class: "kit-top" }, [renderHeader()]), renderStart()); renderNet(); syncCardPage(); return; }
   // One layout at every width: the kit's pinned block (the bar, the views, the "no connection" line), then the screen.
   const locked = S.locked, view = locked ? "clients" : S.view;
   const host = (id, cls) => el("div", { id, class: cls });
@@ -766,7 +823,7 @@ function restoreSession() {
     if (s && s.token && new Date(s.expires_at).getTime() > Date.now()) S.session = s;
   } catch (e) { /* ignore */ }
 }
-(async function boot() {
+(function boot() {
   kitBackHere();   // ui/back.js: opened from another tool's page? Read before anything changes the address or the history
   S.cameBack = kitBackReturned();   // Back from a page of another tool that a client's page opened (openFromHash)
   document.documentElement.lang = LANG;
@@ -776,18 +833,8 @@ function restoreSession() {
   // A phone or iPad left unused past the idle lock goes back to the home page's sign-in,
   // even if the page was closed in between.
   if (S.session && idleExpiredOnOpen()) { S.session = null; store(SESSION_KEY, ""); pref(IDLE_KEY, null); }
-  if (S.session) {
-    S.booting = true;
-    try { await loadAll(); S.locked = false; }
-    catch (e) {
-      // Refused: sign in again. No connection: keep the session and try again when it is back.
-      if (e.status || !S.offline) { S.session = null; store(SESSION_KEY, ""); }
-    }
-    S.booting = false;
-  }
-  if (S.locked) S.rows = skeleton();
+  if (S.session) { start(); return; }
+  S.rows = skeleton();
   renderAll();
-  if (!S.locked) activeNow();
-  openFromHash();
   noteHere();
 })();

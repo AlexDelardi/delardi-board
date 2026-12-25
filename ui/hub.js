@@ -247,7 +247,11 @@ function kitHubIn(tools, id) {
 //   anything else (no line, 403, 429, 5xx, a 200 that is not its answer): that says nothing about the person. They stay signed
 //   in and the home page opens, asks again itself, says what is wrong and offers "Try again". It is not told which tool
 //   sent it, so it never leads back there by itself: the two cannot send each other round while the server fails.
+// It waits 20 seconds at most. No answer by then: as for no line, the home page opens and the person stays signed in; an
+// answer that comes later changes nothing. When the session is to be ended and only the server's word on that is
+// missing, it ends here all the same.
 // A Lock the person pressed (kitHubNoPlace) asks nothing: the session ends here at once, whatever the server says.
+const KIT_HUB_WAIT_MS = 20000;
 let kitHubAsking = false;
 function kitHubGate(tool, why) {
   if (!kitHubOn()) return false;
@@ -260,8 +264,10 @@ function kitHubGate(tool, why) {
   if (kitHubNoPlaceOn) { kitHubCall('lock', { token: h.token }); kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
   if (kitHubAsking) return true;                                 // a tool may draw its locked page more than once
   kitHubAsking = true;
+  let late = function () { kitHubHome(''); };                    // what the end of the 20 seconds does
+  setTimeout(function () { late(); }, KIT_HUB_WAIT_MS);
   kitHubCall('me', { token: h.token }).then(function (r) {
-    if (kitHubLeaving) return;                                   // locked or signed in afresh in another tab: on its way already
+    if (kitHubLeaving) return;                                   // on its way already: locked or signed in afresh in another tab, or the 20 seconds are over
     const now = kitHubRead();
     if (!now || now.token !== h.token) { kitHubHome(now ? '' : kitHubNext(tool, why)); return; }   // the same, not heard of yet
     const tools = r.status === 200 && r.data ? r.data.tools : null;
@@ -272,7 +278,7 @@ function kitHubGate(tool, why) {
       return;
     }
     const done = function () { if (kitHubLeaving) return; kitHubClear(); kitHubHome(kitHubNext(tool, tools ? why : 'ended')); };
-    if (tools) kitHubCall('lock', { token: h.token }).then(done); else done();
+    if (tools) { late = done; kitHubCall('lock', { token: h.token }).then(done); } else done();
   });
   return true;
 }
