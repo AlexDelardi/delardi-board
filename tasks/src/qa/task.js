@@ -235,6 +235,64 @@ module.exports = async (run, browser) => {
     await b.ctx.close();
   });
 
+  // "Done" chosen in the form and saved: the same bar and the same held row as "Done" in the reading view
+  await run("Done in the form", async () => {
+    mock.reset();
+    const id = taskOf(FIRST).task_id, box = `#list .task[data-id="${id}"] .tick`, STOCK = "Count the showcase stock";
+    const bar = async (page) => { await page.waitForFunction(() => (document.querySelector(".kit-undo-text") || {}).textContent); return page.evaluate(() => [document.querySelector(".kit-undo-text").textContent, document.querySelector(".kit-undo-btn").textContent]); };
+    const rows = (page) => page.$$eval("#list .task", (n) => n.map((x) => x.getAttribute("data-id")).join()), said = (page) => page.evaluate(() => { const n = document.querySelector("#toast"); return n.classList.contains("show") ? n.textContent : ""; });
+    const done = async (page, fields) => { await edit(page); await page.click("#t-status [data-v=done]"); for (const [k, v] of Object.entries(fields || {})) await page.fill(k, v); await page.click("#panel-save"); };
+    const last = () => JSON.stringify(callsOf("save").pop().task), back = async (page, v) => { await page.click(".kit-undo-btn"); await page.waitForFunction((x) => document.querySelector(`#t-status [data-v=${x}]`).getAttribute("aria-pressed") === "true", v); await still(page); };
+    for (const [w, h] of [[1280, 800], [390, 844]]) {
+      const { ctx, page, errors, net } = await setup(browser, { width: w, height: h }, { pass: "demo", hash: "#/team" }), at = "Done in the form " + w + ": ";
+      other("demo", "save", { task: { task_id: id, status: "in_progress" } }); await page.reload(); await loaded(page);
+      const was = await rows(page);
+      await open(page, FIRST); await done(page); await reading(page, FIRST);
+      check(at + "the bar of 'Done', with Undo and its clock, and no 'Saved.'", (await bar(page)).join() === "Done: " + FIRST + ",Undo" && /^1[45] s$/.test(await page.textContent(".kit-undo-secs")) && (await said(page)) === "" && taskOf(FIRST).status === "done", [await bar(page), await said(page)]);
+      check(at + "its row is held in its place, ticked", (await page.getAttribute(box, "aria-checked").catch(() => null)) === "true" && (await rows(page)) === was);
+      check(at + "read as done, the keyboard is on Edit", (await facts(page))[3] === "Status: Done" && await focusIs(page, "#panel-edit"));
+      await back(page, "in_progress");
+      check(at + "Undo: the status it had, only that is sent; the row is as it was", last() === JSON.stringify({ task_id: id, status: "in_progress" }) && taskOf(FIRST).status === "in_progress" && (await rows(page)) === was && (await page.getAttribute(box, "aria-checked")) === "false", last());
+      // more than the status: the others stay saved, and the button says what it takes back
+      await done(page, { "#t-title": "Zz her ring", "#t-notes": "Zz size 52" }); await reading(page, "Zz her ring");
+      check(at + "with other fields: the button takes back only 'Done', and says so", (await bar(page)).join() === "Done: Zz her ring,Undo Done" && (await said(page)) === "" && taskOf("Zz her ring").status === "done", [await bar(page), await said(page)]);
+      check(at + "with other fields: the row is held with the new title", (await page.getAttribute(box, "aria-checked").catch(() => null)) === "true" && (await page.textContent(`#list .task[data-id="${id}"] .task-title`)) === "Zz her ring" && (await rows(page)) === was);
+      await back(page, "in_progress");
+      check(at + "with other fields: they stay, the status comes back alone", last() === JSON.stringify({ task_id: id, status: "in_progress" }) && taskOf("Zz her ring").notes === "Zz size 52" && (await text(page, "#task-name")) === "Zz her ring", last());
+      // typed on while it was on its way: both are said, one above the other, and Undo leaves the typing alone
+      await page.waitForSelector(".kit-undo", { state: "detached" });
+      net.save = [400]; await done(page); await page.fill("#t-notes", "Zz size 52 or 53"); await page.waitForFunction(() => !S.panel.busy && !saveNow);
+      await bar(page); await page.waitForTimeout(260);
+      check(at + "typed on meanwhile: the bar, and above it that the newer edits are not saved", (await said(page)) === "Earlier changes saved. Save again for the latest edits." && await page.evaluate(() => { const a = document.querySelector("#toast").getBoundingClientRect(), b = document.querySelector(".kit-undo").getBoundingClientRect(); return a.bottom <= b.top; }), await said(page));
+      await back(page, "in_progress");
+      check(at + "typed on meanwhile: Undo leaves the form and its typing, the status in it follows", !!(await page.$("#task-form")) && (await page.inputValue("#t-notes")) === "Zz size 52 or 53" && taskOf("Zz her ring").status === "in_progress" && await page.isVisible("#head-unsaved"));
+      await page.click("#panel-save"); await reading(page);
+      check(at + "typed on meanwhile: then Save sends the rest only", last() === JSON.stringify({ task_id: id, notes: "Zz size 52 or 53" }), last());
+      // not taken: nothing is held and there is no bar; then it is taken, but nobody hears of it: looked for, and the bar comes
+      net.save = [{ then: "refused" }]; await done(page); await page.waitForSelector("#panel-err:not([hidden])");
+      check(at + "refused: no bar, no tick, the form stays", !(await page.$(".kit-undo")) && (await page.getAttribute(box, "aria-checked")) === "false" && !!(await page.$("#task-form")));
+      net.save = ["lost"]; await page.click("#panel-save"); await reading(page);
+      check(at + "the answer was lost, and it is found: the bar", (await bar(page)).join() === "Done: Zz her ring,Undo" && (await page.getAttribute(box, "aria-checked").catch(() => null)) === "true");
+      // the next action ends the chance; a Save that does not touch the status has no bar; a new task that is done has none either
+      await edit(page); await page.fill("#t-notes", "Zz n"); await page.click("#panel-save"); await reading(page);
+      check(at + "another Save on a task that is done: no bar, 'Saved.'", !(await page.$(".kit-undo")) && (await said(page)) === "Saved.");
+      await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" }); await page.click("#new-task"); await page.waitForSelector("#task-form");
+      await page.fill("#t-title", "Zz done already"); await page.click("#t-status [data-v=done]"); await page.click("#panel-save"); await reading(page, "Zz done already");
+      check(at + "a new task that is done: 'Task added.', no bar", !(await page.$(".kit-undo")) && (await said(page)) === "Task added.");
+      // the way out waits for the Save: the bar comes along, and nothing goes on saying "Still saving"
+      await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" }); await open(page, STOCK);
+      net.save = [300]; await done(page); await page.waitForTimeout(40); await page.evaluate(() => document.querySelector("#panel-close").click()); await page.waitForSelector("#task-panel", { state: "detached" });
+      check(at + "closed while it saves: the bar is there over the list, the row is held", (await bar(page)).join() === "Done: " + STOCK + ",Undo" && (await said(page)) === "" && (await page.getAttribute(`#list .task[data-id="${taskOf(STOCK).task_id}"] .tick`, "aria-checked").catch(() => null)) === "true", [await bar(page), await said(page)]);
+      check(at + "no script errors", errors.length === 0, errors);
+      await ctx.close(); mock.reset();
+    }
+    const r = await setup(browser, { width: 360, height: 740 }, { pass: "rep", lang: "ru", hash: "#/my/" + id }); await reading(r.page, FIRST);
+    await done(r.page, { "#t-notes": "Zz n", "#t-comment": "Zz не отправлен" }); await reading(r.page, FIRST);
+    const b = await bar(r.page); await r.page.waitForTimeout(260);
+    check("Done in the form (RU, 360): the bar's words; the message about the comment stands above it", b.join() === "Готово: " + FIRST + ",Вернуть из готовых" && (await said(r.page)) === "Задача сохранена. Комментарий не отправлен." && await r.page.evaluate(() => { const q = (s) => document.querySelector(s).getBoundingClientRect(), a = q("#toast"), u = q(".kit-undo"), n = q(".kit-undo-btn"); return a.bottom <= u.top && a.top >= q(".panel-head").bottom && n.right <= innerWidth && n.height >= 44; }), [b, await said(r.page)]);
+    await r.ctx.close(); mock.reset();
+  });
+
   // Steps in reading: a tick and a new step go at once, alone
   await run("steps at once", async () => {
     const { ctx, page, errors, net, traffic } = await setup(browser, WIDE, { pass: "demo", hash: "#/team" });

@@ -416,7 +416,14 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
 #task-panel:focus { outline: none; }
 #task-panel > * { flex: none; }
 .panel-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--white); }
-.panel-head .crumb { flex: 1 1 auto; min-width: 0; }
+.head-at { display: grid; flex: 1 1 auto; grid-template: minmax(21px, auto) / minmax(0, 1fr); align-content: center; min-width: 0; }
+.head-at :is(.crumb, .head-title) { grid-area: 1 / 1; align-self: center; margin: 0; line-height: 1.3; }
+.head-title { display: none; }
+.head-unsaved { margin: 0; color: var(--navy-deep); font: 700 13px/1.3 var(--sans); }
+@media screen and (max-width: 900px) {
+  .titled .head-title { display: block; overflow: hidden; color: var(--navy-deep); font: 16px/1.3 var(--sans); text-overflow: ellipsis; white-space: nowrap; }
+  .titled .crumb { opacity: 0; }
+}
 .panel-head .btn { flex: none; }
 .panel-head .close { width: var(--tap); padding: 0; font-size: 22px; line-height: 1; }
 @media (min-width: 901px) {
@@ -519,17 +526,13 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
 @media (min-width: 901px) { body:has(#task-panel) .kit-undo { right: auto; left: 24px; margin: 0; max-width: min(560px, calc(100% - 480px - 72px)); } }
 @media (min-width: 1101px) { body:has(#task-panel) .kit-undo { max-width: min(560px, calc(100% - 560px - 72px)); } }
 @media (max-width: 900px) { body:has(.kit-undo) #task-panel { padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)); } }
-@media (max-width: 900px) {
-  body:has(#task-panel) #toast { top: 6px; right: 64px; bottom: auto !important; left: 16px; width: auto; max-width: none; padding: 10px 16px; transform: none;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  body:has(#panel-edit) #toast { right: 176px; padding: 10px 12px; }
-}
+@media (max-width: 900px) { body:has(#toast.show) #task-panel { scroll-padding-bottom: calc(var(--undo-h, 0px) + 104px + env(safe-area-inset-bottom, 0px)); } }
 @media (max-width: 599px) {
   .two { grid-template-columns: minmax(0, 1fr); }
   .task-read .title { font-size: 22px; }
   #panel-archive { margin-left: -12px; padding-left: 12px; }
 }
-@media print { .status-now, .due-words, .step-waits, #t-comments > .small:not(.added-by) { display: none !important; } .tag-link { min-height: 0; } }
+@media print { .status-now, .due-words, .step-waits, .head-unsaved, #t-comments > .small:not(.added-by) { display: none !important; } .tag-link { min-height: 0; } }
 @page { size: A4; margin: 12mm 10mm; }
 @media print {
   main.layout { display: block; padding: 0; }
@@ -2601,6 +2604,9 @@ Object.assign(RU, {
   "While you had the task open, somebody else changed it.": "Пока задача была открыта у вас, её изменил кто-то другой.",
   "Theirs": "Их вариант", "Yours": "Ваш вариант", "Keep mine": "Оставить моё", "Take theirs": "Взять их вариант", "Back": "Назад",
   "(empty)": "(пусто)", "Not sensitive": "Не конфиденциально",
+  "Earlier changes saved. Save again for the latest edits.": "Предыдущие изменения сохранены. Сохраните новые правки ещё раз.",
+  "Task saved. The comment is not sent.": "Задача сохранена. Комментарий не отправлен.", "Task saved. The step is not added.": "Задача сохранена. Шаг не добавлен.",
+  "Task saved. The comment is not sent, the step is not added.": "Задача сохранена. Комментарий не отправлен, шаг не добавлен.",
 });
 
 let saveNow = null;
@@ -2736,6 +2742,11 @@ function askClose() { if (askOpen) askOpen.close(false); }
 const pendingComment = (p) => !!p && !blank(p.comment);
 const pendingStep = (p) => !!p && !blank(p.step);
 const formDirty = (p) => !!p && !!p.form && formKey(p.form) !== p.orig;
+const EARLIER = "Earlier changes saved. Save again for the latest edits.";
+function savedSay(p, plain) {
+  const c = pendingComment(p) && p.comment !== p.sending, s = pendingStep(p);
+  return formDirty(p) ? EARLIER : c && s ? "Task saved. The comment is not sent, the step is not added." : c ? "Task saved. The comment is not sent." : s ? "Task saved. The step is not added." : plain;
+}
 const panelDirty = () => typed().some(Boolean);
 function typed() {
   const p = S.panel;
@@ -2954,7 +2965,7 @@ const staleErr = () => (S.doc && S.staleErr ? errorBox("stale-err", said(S.stale
 
 Object.assign(RU, {
   "Done: {t}": "Готово: {t}", "Undone.": "Отменено.", "Steps: {done} of {all}": "Шаги: {done} из {all}",
-  "Show more": "Показать ещё", "{n} of {all}": "{n} из {all}",
+  "Undo Done": "Вернуть из готовых", "Show more": "Показать ещё", "{n} of {all}": "{n} из {all}",
   "The task is not done any more. Nothing was changed.": "Задача уже не «Готово». Ничего не изменено.",
 });
 const held = new Map();
@@ -2996,7 +3007,7 @@ function press(id, status) {
   last.over = (keep) => { if (!last()) return; if (p) p.setting = null; if (!keep) held.delete(id); };
   return last;
 }
-function pressOver(p) { pressed.set(p.id, ++presses); held.delete(p.id); p.setting = null; }
+function pressOver(p) { const n = ++presses, id = p.id; pressed.set(id, n); held.delete(id); p.setting = null; return () => pressed.get(id) === n; }
 function heldStill() {
   const now = (id) => S.doc.tasks.find((t) => t.task_id === id), bar = barFor && now(barFor);
   for (const [id, h] of held) { const t = now(id); if (!h.busy && (!t || (t.status === "done") === (h.t.status === "done"))) held.delete(id); }
@@ -3017,23 +3028,31 @@ function holdLook() {
   if (lost) { const n = (next && rowNode(next.getAttribute("data-id")) || document).querySelector(next ? ".quick" : "#list h1.title"); if (n) n.focus({ preventScroll: true }); }
 }
 const notTaken = (t, last) => (e) => { last.over(); tellStay(t.task_id, t.title, e); renderAll(); renderPanel(); };
-const settled = (t, r, ms) => { const h = held.get(t.task_id); if (h) { h.busy = false; h.until = Date.now() + ms; } putTask(r); };
+const rest = (id, ms) => { const h = held.get(id); if (h) { h.busy = false; h.until = Date.now() + ms; } };
+const settled = (t, r, ms) => { rest(t.task_id, ms); putTask(r); };
+const holdRow = (t) => { if (rowNode(t.task_id) && route().name !== "done") hold(t); };
+function doneBar(was, r, more) {
+  barFor = r.task_id;
+  toastOff("Still saving…");
+  const name = r.title.length > 44 ? r.title.slice(0, 43).trimEnd() + "…" : r.title;
+  const bar = kitUndo({ text: tr("Done: {t}", { t: name }), lang: LANG, undo: () => takeBack(was) });
+  if (more) bar.el.querySelector(".kit-undo-btn").textContent = tr("Undo Done");
+  clearInterval(holdClock); holdClock = setInterval(holdLook, 200); holdLook();
+}
 function markDone(t, p) {
   const id = t.task_id, h = held.get(id), was = h ? h.t : t;
   if (!p && sameTap(id)) return;
   if (heldOn(id) && !p) { if (!h.busy && performance.now() - h.at > TAP_MS) takeBack(was).then(() => toast(tr("Undone.")), (e) => { if (e) toast(e.message); }); return; }
   if (!p && !h && justMoved()) return;
   const last = press(id, "done");
-  if (!p || (rowNode(id) && route().name !== "done")) hold(was);
+  if (p) holdRow(was); else hold(was);
   saveRun({ panel: p, send: () => api("save", { task: { task_id: id, status: "done" } }), look: lookAt(id, (x) => x.status === "done"),
     failed: notTaken(t, last),
     took: (r) => {
       const stands = last();
       last.over(true);
       if (!stands) { putTask(r); renderAll(); return; }
-      settled(was, r, 0); barFor = id;
-      const name = r.title.length > 44 ? r.title.slice(0, 43).trimEnd() + "…" : r.title;
-      kitUndo({ text: tr("Done: {t}", { t: name }), lang: LANG, undo: () => takeBack(was) });
+      settled(was, r, 0); doneBar(was, r);
       renderAll();
       if (p && p.hist) panelAgain(p);
     } });
@@ -3307,7 +3326,7 @@ function renderTeam(main) {
 }
 
 Object.assign(RU, {
-  "Edit": "Изменить", "Edit the task": "Изменить задачу", "Set the status": "Сменить статус",
+  "Not saved yet": "Ещё не сохранено", "Edit": "Изменить", "Edit the task": "Изменить задачу", "Set the status": "Сменить статус",
   "Adding…": "Добавляю…", "Not added yet": "Ещё не добавлен",
   "Check the date: it needs a day, a month and a year from 2020 to 2099.": "Проверьте дату: нужны день, месяц и год от 2020 до 2099.",
   "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
@@ -3360,7 +3379,7 @@ function panelTake(t) {
   if (lost && !formDirty(p)) {
     p.unsure = null;
     if (p.err === lost.why) p.err = null;
-    if (stands(p.task, lost.out)) toast(tr("Saved."));
+    if (stands(p.task, lost.out)) toast(tr(savedSay(p, "Saved.")));
   }
   if (p.lost && p.sending === null && commentThere(p.task, p.lost)) {
     if (p.comment.trim() === p.lost.body) p.comment = "";
@@ -3449,7 +3468,7 @@ function panelRights() {
 }
 function panelMode(p, on) {
   p.waits = on ? { steps: copyForm(p.form).checklist.filter((c) => !c.item_id), err: p.busy ? null : p.err } : null;
-  p.edit = on; p.wrong = {}; p.find = ""; p.found = null;
+  p.edit = on; p.wrong = {}; p.find = ""; p.found = null; p.told.form = false;
   renderPanel();
   const side = $("#task-panel"), n = on ? (touchDevice() ? side : $("#t-title")) : $("#panel-edit") || side;
   if (!side) return;
@@ -3525,6 +3544,7 @@ function renderPanel() {
   const full = FULL_MQ.matches, same = !!side && side.shows === p, scroll = same ? side.scrollTop : 0;
   if (!side) {
     side = el("aside", { id: "task-panel", tabindex: "-1" });
+    side.addEventListener("scroll", headTitle, { passive: true });
     keepRow(p.id, () => { $("#main").append(side); $("#main").classList.add("with-task"); });
   }
   drawing = true;
@@ -3537,6 +3557,7 @@ function renderPanel() {
     if (full) { side.setAttribute("role", "dialog"); side.setAttribute("aria-modal", "true"); } else { side.removeAttribute("role"); side.removeAttribute("aria-modal"); }
     if (place && !focusGive(side, place)) { side.wanted = place; side.focus({ preventScroll: true }); }
     side.scrollTop = scroll;
+    headTitle();
   } finally {
     if (place && place.hold) place.hold.remove();
     drawing = false;
@@ -3548,6 +3569,10 @@ function renderPanel() {
     if (n && S.panel === p && !(at && at.closest("#task-form"))) n.focus();
   }, 30);
 }
+function headTitle() {
+  const side = $("#task-panel"), head = side && $(".panel-head", side), big = side && $("#task-name, #t-title", side);
+  if (head) head.classList.toggle("titled", !!big && !!$("#head-title") && big.getBoundingClientRect().bottom <= head.getBoundingClientRect().bottom);
+}
 function drawPanel(p) {
   const t = p.task, isNew = !t && !p.id, lists = scopesOf(p.ribbon).length > 0;
   if (!pendingComment(p)) p.told.comment = false;
@@ -3555,7 +3580,9 @@ function drawPanel(p) {
   const say = p.said ? null : "status";
   p.said = true;
   p.bare = !lists;
-  const head = el("div", { class: "panel-head" }, crumb([tr(RIBBON_NAME[p.ribbon] || "Tasks"), t ? scopeName(t.scope_id) : isNew ? tr("New task") : null]),
+  const head = el("div", { class: "panel-head" }, el("div", { class: "head-at" }, crumb([tr(RIBBON_NAME[p.ribbon] || "Tasks"), t ? scopeName(t.scope_id) : isNew ? tr("New task") : null]),
+      t ? el("p", { class: "head-title", id: "head-title", "aria-hidden": "true", title: t.title, text: t.title }) : null,
+      p.told.form ? el("p", { class: "head-unsaved", id: "head-unsaved", hidden: !formDirty(p), text: tr("Not saved yet") }) : null),
     t && !p.edit && !t.archived && lists ? el("button", { type: "button", class: "btn", id: "panel-edit", onclick: () => panelMode(p, true), text: tr("Edit") }) : null,
     el("button", { type: "button", class: "btn subtle close", id: "panel-close", "aria-label": tr("Close"), onclick: () => closePanel(), text: "×" }));
   const body = frame(null, null, [], { cls: "task-main" }), parts = [head, body];
@@ -3633,13 +3660,21 @@ function setStatus(p, v) {
   const last = press(id, v);
   if (held.has(id)) renderAll();
   saveRun({ panel: p, send: () => api("save", { task: { task_id: id, status: v } }), look: lookAt(id, (x) => x.status === v),
-    took: (r) => { last.over(); putTask(r); renderPanel(); renderAll(); if (p.hist) panelAgain(p); toast(tr("Saved.")); },
+    took: (r) => {
+      last.over(); putTask(r);
+      const more = S.panel === p && p.edit && formDirty(p);
+      if (more) p.told.form = true;
+      renderPanel(); renderAll(); if (p.hist) panelAgain(p); toast(tr(more ? EARLIER : "Saved."));
+    },
     failed: (e) => { last.over(); renderAll(); if (S.panel === p) renderPanel(); tellStay(id, t.title, e); } });
 }
 
 const field = (id, label, control, more) => el("div", { class: "field" }, el("label", { class: "lbl", for: id, text: label }), control, more);
 const saveOff = (p) => p.busy || (!!p.task && (!!p.task.archived || !(formDirty(p) || p.unsure)));
-function formTouch(p) { const b = $("#panel-save"); if (b) b.disabled = saveOff(p); }
+function formTouch(p) {
+  const b = $("#panel-save"); if (b) b.disabled = saveOff(p);
+  for (const n of document.querySelectorAll("#head-unsaved, #t-save-pending")) n.hidden = !formDirty(p);
+}
 function lineBox(p, key, id, max, placeholder) {
   const n = el("textarea", { class: "line-box", id, rows: "1", maxlength: String(max), placeholder, "aria-describedby": id + "-err", oninput: (e) => {
     if (/[\r\n]/.test(n.value)) n.value = n.value.replace(/\s*[\r\n]+\s*/g, " ");
@@ -3654,7 +3689,7 @@ function grow(n) {
   n.style.height = n.scrollHeight + n.offsetHeight - n.clientHeight + "px";
   if (side && side.scrollTop !== y) side.scrollTop = y;
 }
-const growAll = () => document.querySelectorAll("#task-form .line-box").forEach(grow);
+const growAll = () => { document.querySelectorAll("#task-form .line-box").forEach(grow); headTitle(); };
 window.addEventListener("resize", growAll);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(growAll);
 const dayWords = (s) => tr(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(s + "T00:00:00Z").getUTCDay()]) + ", " + fmtDate(s);
@@ -3727,7 +3762,7 @@ function drawForm(p, say) {
     el("div", { class: "form-foot" },
       el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: saveOff(p) ? true : null, text: p.busy ? tr("Saving…") : tr(isNew ? "Add the task" : "Save changes") }),
       el("button", { type: "button", class: "btn", id: "panel-cancel", disabled: p.busy ? true : null, onclick: cancelEdit, text: tr("Cancel") })),
-    p.told.form && formDirty(p) && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", text: tr("Changes made while saving are not saved yet") }) : null);
+    p.told.form && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", hidden: !formDirty(p), text: tr("Changes made while saving are not saved yet") }) : null);
   for (const n of [title, due]) if (p.wrong[n.id]) fieldSay(n, p.wrong[n.id]);
   return form;
 }
@@ -3891,20 +3926,21 @@ function saveTask() {
   const p = S.panel;
   if (!p || p.busy || !p.form) return;
   const quiet = !p.edit;
+  let last = null;
   if (!quiet) {
     p.wrong = formWrong(p);
     for (const id of ["t-title", "t-due"]) { const n = $("#" + id); if (n) fieldSay(n, p.wrong[id]); }
     const first = $("#" + Object.keys(p.wrong)[0]);
     if (first) { first.focus(); return; }
     kitUndoClear();
-    if (p.task && p.form.status !== p.base.status) pressOver(p);
+    if (p.task && p.form.status !== p.base.status) last = pressOver(p);
   }
   const isNew = !p.task;
   p.saving = { base: copyForm(p.base), form: copyForm(p.form) };
   p.busy = true; p.err = null;
   renderPanel();
   saveRun({ panel: p, send: () => (p.task ? sendChange(p) : sendNew(p)), look: () => p.saving.sent.look(),
-    took: (r) => saveTook(p, r, isNew, quiet),
+    took: (r) => saveTook(p, r, isNew, quiet, last),
     failed: (e) => {
       const s = p.saving, title = s.form.title.trim();
       p.busy = false;
@@ -3970,8 +4006,10 @@ function readIn(p) {
   if (!p.task) p.base = copyForm(p.unsure.form);
   follow(p, now); p.unsure = null;
 }
-function saveTook(p, r, isNew, quiet) {
+function saveTook(p, r, isNew, quiet, last) {
   const nothing = r.nothing, here = S.panel === p, s = p.saving;
+  const was = !isNew && last && last() && s.base.status !== "done" && s.form.status === "done" && r.status === "done" ? Object.assign({}, r, { status: s.base.status }) : null;
+  const sent = Object.keys(Object.assign({}, p.unsure && p.unsure.out, s.sent && s.sent.out));
   delete r.nothing;
   p.busy = false; p.saving = null; p.unsure = null;
   let more = false, next = false;
@@ -3982,9 +4020,12 @@ function saveTook(p, r, isNew, quiet) {
     addrNamed(p);
     if (!quiet) { p.told = { comment: pendingComment(p), step: pendingStep(p), form: more }; p.said = false; }
   }
+  if (was) { holdRow(was); rest(p.id, 0); }
   putRow(r);
+  if (was) doneBar(was, r, sent.some((k) => k !== "status"));
   if (!quiet && p.waits) p.waits.steps = [];
-  if (!quiet || !here) toast(tr(isNew ? "Task added." : nothing ? "Nothing to save. The task stays as it is." : "Saved."));
+  const plain = isNew ? "Task added." : "Saved.", says = nothing ? (more ? "Changes made while saving are not saved yet" : "Nothing to save. The task stays as it is.") : here ? savedSay(p, plain) : plain;
+  if ((!quiet || !here) && !(was && says === plain)) toast(tr(says));
   renderAll();
   if (!here) return;
   if (p.hist) panelAgain(p);
