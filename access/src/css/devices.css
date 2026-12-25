@@ -15,6 +15,8 @@
 .dev-form { display: flex; flex: 1 1 140px; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .dev-input { flex: 1 1 140px; width: 140px; min-width: 0; max-width: 420px; }
 .dev-do { display: flex; flex: none; gap: 8px; }
+/* held while it saves: the pointer is still on it, and the kit's .btn.primary:hover is stronger than its :disabled */
+.dev-do .dev-save:disabled { background: var(--card); color: var(--slate); border-color: var(--mist); }
 .dev-first.is-open .dev-here { flex: 1 0 100%; }
 /* the columns: words stay whole; only what has no space in it is broken, and no column goes under its heading's width */
 .tbl.devices tr > :is(th, td, [scope]) { padding-left: 8px; padding-right: 8px; }

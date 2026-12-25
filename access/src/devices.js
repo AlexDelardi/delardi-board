@@ -122,7 +122,7 @@ function renderDevices() {
   if (pending(sec, S.doc ? "devices" : "snap", S.doc ? "devices" : "doc")) return sec;
   sec.append(el("p", { class: "small", text: tr("The browsers that signed in here are remembered for 90 days. Give one a name you will recognise.") }));
   if (!st.data.length) return put(sec, el("p", { class: "frame", id: "devices-empty", text: tr("No remembered devices yet. A device appears here after its next sign-in.") }));
-  const cols = ["Name", "What the browser says", "First signed in by", "People", "First seen", "Last used"].map((h) => tr(h)), dash = (v) => (blank(v) ? "—" : v);
+  const cols = ["Name", "What the browser says", "First signed in by", "People", "First seen", "Last used"].map((h, i) => (!i && LANG === "ru" ? "Название" : tr(h))), dash = (v) => (blank(v) ? "—" : v);
   const cell = (i, ...kids) => el("td", { "data-label": cols[i] }, kids);
   return put(sec, el("div", { class: "frame" }, el("table", { class: "tbl devices", id: "devices" },
     el("thead", {}, el("tr", {}, cols.map((h) => el("th", { scope: "col", text: h })), el("th", { scope: "col", class: "act" }, el("span", { class: "sr-only", text: tr("Forget") })))),

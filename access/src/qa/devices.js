@@ -286,6 +286,8 @@ module.exports = async (run, browser) => {
     await page.fill(row(12) + " input.dev-input", "Quick name");
     await page.press(row(12) + " input.dev-input", "Enter");
     check("rename: the field is held while it saves: its text stays, and nothing in the row can be pressed", (await page.inputValue(row(12) + " .dev-input")) === "Quick name" && (await page.$$eval(row(12) + " :is(input, button)", (xs) => xs.length === 4 && xs.every((x) => x.disabled))) && /Saving/.test(await page.textContent(row(12) + " .dev-save")));
+    await page.hover(row(12) + " .dev-save", { force: true });
+    check("rename: Saving… can be read under the pointer too", (await page.$eval(row(12) + " .dev-save", (b) => getComputedStyle(b).backgroundColor)) === "rgb(238, 241, 247)");
     await page.click(row(11) + " .dev-name");
     await page.fill(row(11) + " input.dev-input", "Typing");
     await page.waitForFunction(() => /Quick name/.test(document.querySelector('#devices tr[data-id="12"]').textContent));
