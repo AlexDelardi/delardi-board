@@ -82,7 +82,7 @@ STATES.push(
   st("team-waiting", "#cols .task-open", { act: steps(wait("#f-status"), choose("#f-status", "waiting"), wait("#cols.is-filtered")) }),
   st("team-gone", "#cols .task-open", { prep: left, act: steps(wait("#f-owner"), choose("#f-owner", "Zz Karina Gone"), wait("#cols.is-filtered")) }),
   over("team-task", ["#cols .task-open", "#task-form"], "#task-panel", steps(wait("#cols .task-open"), click("#cols .task-open"), wait("#task-form")), { hash: "#/team", prep: rich }),
-  over("task-undo", ["#task-form", ".kit-undo"], "#task-panel", steps(tick(1), click(".task-open"), wait("#task-form"))),
+  over("task-undo", ["#task-form", ".kit-undo"], "#task-panel", steps(tick(1), click(".task-open"), wait("#task-form")), { prep: rich }),
 );
 const state = (name) => { const s = STATES.find((x) => x.name === name); if (!s) throw new Error("qa/states.js has no state " + name); return s; };
 

@@ -14,7 +14,7 @@
 .due.late { font-weight: 700; }
 .task.is-done .task-title { color: var(--slate); text-decoration: line-through; }
 .task .btn.quick { flex: none; margin-right: 12px; padding: 0 14px; font-size: 13px; }
-.list-note { margin: 12px 0 0; }
+.list-note { margin: 0; padding: 12px 0; border-bottom: 1px solid var(--mist); }
 .list-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 0 0; border-top: 1px solid var(--mist); }
 /* a narrow frame: the date keeps its column and may take two lines; a button goes under the words */
 @container kit-frame (max-width: 480px) {
@@ -29,3 +29,5 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
 @media (min-width: 901px) { body:has(#task-panel) > .kit-undo { right: auto; left: 24px; width: calc(100% - 480px - 72px); margin: 0; } }
 @media (min-width: 1101px) { body:has(#task-panel) > .kit-undo { width: calc(100% - 560px - 72px); } }
 @media (max-width: 900px) { body:has(> .kit-undo) #task-panel { padding-bottom: calc(var(--undo-h, 60px) + 32px + env(safe-area-inset-bottom, 0px)); scroll-padding-bottom: calc(var(--undo-h, 60px) + 32px); } }
+/* on paper a box is an outline, and its tick is drawn: a dark ground is not printed */
+@media print { .tick[aria-checked="true"] .tick-box { background: none; } .tick[aria-checked="true"] .tick-box::after { border-color: var(--navy); } }

@@ -3,7 +3,7 @@
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 16px 0; padding: 12px; background: var(--card); border: 1px solid var(--sky); }
 .filter { display: flex; flex: 1 1 116px; flex-direction: column; gap: 4px; min-width: 0; }
 .filter .lbl { margin: 0; }
-.filter:has(#f-pri) { flex-basis: 152px; }
+.filter:has(#f-pri) { flex-basis: 164px; }
 .filter.grow { flex-basis: 180px; }
 :is(#filters-said, #drag-hint) { display: none; margin: 0 0 12px; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }

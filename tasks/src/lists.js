@@ -58,7 +58,7 @@ function markDone(t) {
   saveRun({ send: () => api("save", { task: { task_id: t.task_id, status: "done" } }), look: lookAt(t.task_id, (x) => x.status === "done"), failed: notTaken(t),
     took: (r) => {
       settled(t, r, 0); barFor = t.task_id;
-      const name = t.title.length > 60 ? t.title.slice(0, 59).trimEnd() + "…" : t.title;
+      const name = t.title.length > 44 ? t.title.slice(0, 43).trimEnd() + "…" : t.title;
       kitUndo({ text: tr("Done: {t}", { t: name }), lang: LANG, undo: () => takeBack(t) });
       renderAll();
     } });

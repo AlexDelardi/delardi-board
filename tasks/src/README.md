@@ -54,9 +54,19 @@ Save reads the task first and sends only the fields this person changed, so what
 
 The snapshot is asked for at the start, on a tab, on coming back to the page, by Refresh, and quietly every four minutes while somebody is using the page (the service counts every request as use, so an iPad left alone must stay quiet to end its session). The lists stay while a new one is on its way and when it fails; "As of" is the time they were read. An open task takes over what others changed where nothing was typed.
 
+## Done, Undo, Reopen
+
+The box at the left of a row marks its task done; the kit's bar offers Undo for 15 seconds, which gives back the status it had. The row is held where it was, ticked, until the bar is gone (`held` in `lists.js`), so nothing moves under a finger and a double tap finishes one task; a press on the ticked box takes it back too. A second task takes the bar over and the first stays done. Another screen, ribbon or filter holds nothing; the bar goes along. For half a second after rows have moved, a press on a box, Reopen or Restore does nothing: it was meant for the row that has gone.
+
+Reopen (Done) puts back the status the task's history names before "done", "To do" when it names none. It has no Undo: the day the task was finished would not come back. Done shows 30 tasks, then "Show more".
+
+## Team
+
+A column for each scope while no task is open and the frame is at least 1010 px wide inside (a window of 1100); else one list by scope (`css/team.css`, by the width of the frame). With a filter the list leaves out the scopes with nothing in them; the columns stay, as places to drop a card on. The Owner filter also has "Nobody" and, apart, the owners of open tasks who are no longer among the people of the ribbon.
+
 ## Paper
 
-Printing leaves out the bar, the tabs and the buttons. An open task is printed alone and whole, its boxes as text; without one the list is printed.
+Printing leaves out the bar, the tabs and the buttons. An open task is printed alone and whole, its boxes as text; without one the list is printed, on Team with the filters that are set in words.
 
 ## The Archive
 
