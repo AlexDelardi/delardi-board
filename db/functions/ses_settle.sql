@@ -14,6 +14,7 @@ declare t public.auth_attempts%rowtype;
         msg text;
         creator text;
         gone record;
+        held int := 0;
 begin
   perform pg_advisory_xact_lock(hashtext('ses_record'));
   select * into t from public.auth_attempts where id = p_try;
@@ -52,10 +53,12 @@ begin
        and not exists (select 1 from public.ses_devices where marker_hash = lower(p_new_marker_hash)) then
       lbl := left(btrim(coalesce(p_label, '')), 60);
       -- At most 8 live devices per creator (see above): make room first, or remember nothing.
-      if nullif(p_person, '') is not null
-         and (select count(*) from public.ses_devices
-               where created_by = p_person and forgotten_at is null
-                 and last_used_at > now() - interval '90 days') >= 8 then
+      if nullif(p_person, '') is not null then
+        held := (select count(*) from public.ses_devices
+                  where created_by = p_person and forgotten_at is null
+                    and last_used_at > now() - interval '90 days');
+      end if;
+      if held >= 8 then
         update public.ses_devices set forgotten_at = now()
          where id = (select x.id from public.ses_devices x
                       where x.created_by = p_person and x.forgotten_at is null
@@ -70,8 +73,8 @@ begin
           if not exists (select 1 from public.sec_notices
                           where kind = 'device_full' and person = p_person and created_at > now() - interval '1 day') then
             perform public.sec_notice('device_full',
-              'A new device was not remembered: this person already has 8 remembered devices, all used by others too. Forget one in Devices.',
-              t.ip, p_person, jsonb_build_object('count', 8, 'label', nullif(lbl, '')));
+              'A new device was not remembered: this person already has ' || held || ' remembered devices, all used by others too. Forget one in Devices.',
+              t.ip, p_person, jsonb_build_object('count', held, 'label', nullif(lbl, '')));
           end if;
           return jsonb_build_object('new_device', false);
         end if;

@@ -61,7 +61,7 @@ Since wave 6 (`20270110_acc_w6_01_access.sql`):
 | `new_device` | `device` (its number), `label` (the browser; can be null) |
 | `device_forgotten` | `device`, `name` (can be null), `label` (can be null) |
 | `device_dropped` (forgotten to make room for a ninth) | `device`, `name`, `label`, as above |
-| `device_full` (a ninth browser was not remembered; one a day per person) | `count` (8), `label` of the new one |
+| `device_full` (a ninth browser was not remembered; one a day per person) | `count` (how many the person has: 8, or more after taking over a colleague's), `label` of the new one |
 | `signin_pause_device` | `device`, `count` |
 | `signin_pause_person`, `signin_pause_address`, `signin_pause_outside` | `count` |
 | `passcode_shown`, `passcode_replaced` | `who` did it, `whose` passcode |

@@ -1,3 +1,3 @@
 # The line qa/drift.sh prints for a database built from this repository (db/dev/local_db.sh start).
 # Production must give the same row to db/checks/drift.sql. After a migration that changes the schema, save the new line here.
-relations=123:d1e3aa91 constraints=362:a48c511b indexes=251:55c3a781 triggers=52:e8d00eba views=14:212f9ca0 sequences=50:2a3814f6 policies=0:d41d8cd9 function_text=320:6c28c6a9 function_settings=320:09401eaa function_rights=320:16045d9a table_rights=123:d6d6c3f2 sequence_rights=50:8378d637 schema_rights=1:4257d5a7 defaults=4:043d54df types=2:27e92b36
+relations=123:d1e3aa91 constraints=362:a48c511b indexes=251:55c3a781 triggers=52:e8d00eba views=14:212f9ca0 sequences=50:2a3814f6 policies=0:d41d8cd9 function_text=320:97773fe1 function_settings=320:09401eaa function_rights=320:16045d9a table_rights=123:d6d6c3f2 sequence_rights=50:8378d637 schema_rights=1:4257d5a7 defaults=4:043d54df types=2:27e92b36

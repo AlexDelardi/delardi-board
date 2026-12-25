@@ -128,6 +128,13 @@ begin
   a := pg_temp.sign_in('Zz T8 Lena', 24);
   assert (select count(*) from sec_notices where kind = 'device_full' and person = 'Zz T8 Lena') = 1, 'each person has their own';
 
+  -- somebody who took over a colleague's browsers can have more than eight: the notice says how many
+  for i in 41 .. 42 loop perform pg_temp.dev(i, 'Zz T8 Lena', array['Zz T8 Rita']); end loop;
+  update sec_notices set created_at = now() - interval '25 hours';
+  a := pg_temp.sign_in('Zz T8 Lena', 26);
+  select to_jsonb(n) into v from sec_notices n where person = 'Zz T8 Lena' order by id desc limit 1;
+  assert v->'data' = '{"count": 10, "label": "Zz label 26"}' and v->>'body' like '%already has 10 remembered devices%', 'ten: ' || coalesce(v::text, 'none');
+
   -- one of the eight used by nobody else: it is dropped to make room, and that is said, beside the notice of the new one
   delete from sec_notices;
   delete from ses_device_people where person = 'Zz T8 Lena' and device_id = (select id from ses_devices where marker_hash = pg_temp.fp(5));
