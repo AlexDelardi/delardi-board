@@ -2166,6 +2166,10 @@ function seasonMarkEl(kind) {
       });
     });
   }
+  function usable(r) {
+    var d = r.status === 200 ? r.data : null;
+    return !!d && !!d.tools && typeof d.tools === "object" && !isNaN(Date.parse(d.expires_at));
+  }
   function unreadOf(data) {
     var n = data ? data.notices_unread : 0;
     return typeof n === "number" && isFinite(n) && n >= 1 && Math.floor(n) === n ? n : 0;
@@ -2446,7 +2450,7 @@ function seasonMarkEl(kind) {
   function lockNow() {
     next = null; at = "";
     if (me) inTime(kitHubCall("lock", { token: me.token })).then(function (r) {
-      if (r.status === 200 || r.status === 401 || me || notice || busy) return;
+      if ((r.status === 200 && r.data && r.data.ok === true) || r.status === 401 || me || notice || busy) return;
       notice = "lock_unheard"; render();
     });
     kitHubClear();
@@ -2464,7 +2468,7 @@ function seasonMarkEl(kind) {
       if (!me || me.token !== token) return;
       if (heldToken() !== token) { trouble = null; notice = null; check(); return; }
       var d = r.data;
-      if (r.status === 200 && d && d.tools && typeof d.tools === "object") {
+      if (usable(r)) {
         var here = document.activeElement === $("again");
         trouble = null; missed = false;
         signedIn({ token: token, name: d.name, expires_at: d.expires_at, tools: d.tools, notices_unread: d.notices_unread, registry: d.registry });
@@ -2488,15 +2492,15 @@ function seasonMarkEl(kind) {
     if (!p.value.trim()) { signErr = "enter"; render(); p.focus(); return; }
     busy = true; signErr = null; render();
     clearTimeout(passClock);
-    inTime(unlockWith(p.value), function (r) { if (r.status === 200 && r.data.token) kitHubCall("lock", { token: r.data.token }); }).then(function (r) {
+    inTime(unlockWith(p.value), function (r) { if (r.status === 200 && r.data && r.data.token) kitHubCall("lock", { token: r.data.token }); }).then(function (r) {
       busy = false;
-      if (r.status === 200 && r.data.token) {
+      if (usable(r) && r.data.token) {
         dropPass(); notice = null;
         kitHubSet(KIT_HUB_ACTIVE, String(Date.now()));
         signedIn(r.data);
         return;
       }
-      signErr = r.status === 0 ? "offline" : r.status === SLOW ? "slow" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
+      signErr = r.status === 0 ? "offline" : r.status === SLOW || r.status === 200 ? "slow" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
       render();
       if (r.status === 401 || r.status === 429) dropPass();
       else { passWaits = true; keepPass(); }

@@ -136,6 +136,12 @@
       });
     });
   }
+  // A yes that is the service's own: who, until when, and what they may open. Any other 200 (the sign-in page of a public Wi-Fi,
+  // an empty body) counts as no answer.
+  function usable(r) {
+    var d = r.status === 200 ? r.data : null;
+    return !!d && !!d.tools && typeof d.tools === "object" && !isNaN(Date.parse(d.expires_at));
+  }
   // The unread-notices count of an unlock or me answer: a whole number from 1 up, else 0 (no badge).
   function unreadOf(data) {
     var n = data ? data.notices_unread : 0;
@@ -453,7 +459,7 @@
   function lockNow() {
     next = null; at = "";
     if (me) inTime(kitHubCall("lock", { token: me.token })).then(function (r) {
-      if (r.status === 200 || r.status === 401 || me || notice || busy) return;
+      if ((r.status === 200 && r.data && r.data.ok === true) || r.status === 401 || me || notice || busy) return;
       notice = "lock_unheard"; render();
     });
     kitHubClear();
@@ -476,7 +482,7 @@
       // Another tab did so and this one has not heard of it yet: the answer is about a session this browser holds no more.
       if (heldToken() !== token) { trouble = null; notice = null; check(); return; }
       var d = r.data;
-      if (r.status === 200 && d && d.tools && typeof d.tools === "object") {
+      if (usable(r)) {
         var here = document.activeElement === $("again");        // the button goes with the trouble
         trouble = null; missed = false;
         signedIn({ token: token, name: d.name, expires_at: d.expires_at, tools: d.tools, notices_unread: d.notices_unread, registry: d.registry });
@@ -502,15 +508,15 @@
     busy = true; signErr = null; render();
     clearTimeout(passClock);                                     // the minute starts again with the answer
     // A yes that comes too late is not followed. The session it opened is ended, so that nobody is left half signed in.
-    inTime(unlockWith(p.value), function (r) { if (r.status === 200 && r.data.token) kitHubCall("lock", { token: r.data.token }); }).then(function (r) {
+    inTime(unlockWith(p.value), function (r) { if (r.status === 200 && r.data && r.data.token) kitHubCall("lock", { token: r.data.token }); }).then(function (r) {
       busy = false;
-      if (r.status === 200 && r.data.token) {
+      if (usable(r) && r.data.token) {
         dropPass(); notice = null;
         kitHubSet(KIT_HUB_ACTIVE, String(Date.now()));
         signedIn(r.data);
         return;
       }
-      signErr = r.status === 0 ? "offline" : r.status === SLOW ? "slow" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
+      signErr = r.status === 0 ? "offline" : r.status === SLOW || r.status === 200 ? "slow" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
       render();
       if (r.status === 401 || r.status === 429) dropPass();       // refused; when only the line or the server failed the passcode stays, and one press tries again
       else { passWaits = true; keepPass(); }
