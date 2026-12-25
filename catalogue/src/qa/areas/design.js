@@ -122,6 +122,8 @@ module.exports = async (browser) => {
     });
     ok(stoneRows === 1, "the stones block collapses to a single line", stoneRows);
     ok((await page.textContent(".spec-grid")).includes("No stones"), "the single line reads No stones");
+    const names = await page.evaluate(() => ["none", "No stones", "Без камней", "", "tourmaline"].map((x) => namesStone(x)));
+    ok(names.join() === "false,false,false,false,true", "only a real stone's name undoes the single line", names);
     // v13: a spec row that does not apply to the kind of piece is dropped when empty
     const earr = MODELS.find((m) => m.retail_category === "earrings" && m.in_stock);
     await page.goto(PAGE + "#/model/" + earr.model_id); await page.waitForSelector(".mp-top");
@@ -205,6 +207,10 @@ module.exports = async (browser) => {
     await page.goto(PAGE + "#/model/ZZ0001"); await page.waitForSelector(".mp-top");
     ok((await page.textContent(".mp-stock .stock.order")) === "To order" && await count(page, ".mp-stock .stock.out") === 0, "a marked colour without pieces says To order");
     ok((await page.textContent(".mp-order")).includes("Sizes to order: 50-60"), "the sizes to order", await page.textContent(".mp-order"));
+    // facts that exist only once a piece is made: no empty row for them on a colour to order, and the ring size is chosen with the order
+    const empty = await page.$$eval(".spec", (ns) => ns.filter((n) => n.querySelector(".tbc")).map((n) => n.querySelector("dt").textContent));
+    ok(empty.length > 0 && !empty.some((t) => ["Certificate", "Ring size", "Total weight", "Colour / clarity"].includes(t)), "to order: no empty rows for what exists only once the piece is made", empty);
+    ok((await page.textContent(".facts")).includes("Chosen when ordering"), "to order: the ring size is chosen when ordering", await page.textContent(".facts"));
     ok(/^Recommended price .*8 000 000/.test(await said(page, ".mp-price")), "its order price, as a recommended price", await page.textContent(".mp-price"));
     await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(".mp-stock .stock.order")) === "Под заказ" && (await page.textContent(".mp-order")).includes("Размеры под заказ: 50-60"), "to order and its sizes in Russian", await page.textContent(".mp-order"));
