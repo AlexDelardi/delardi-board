@@ -24,7 +24,7 @@
     "art": "inventory.webp",
     "desc": {
       "en": "Every piece and where it is: in stock, reserved, out or in transit.",
-      "ru": "Каждое изделие и где оно: в наличии, в резерве, выдано или в пути."
+      "ru": "Каждое изделие и где оно: в наличии, в резерве, в маркетинге или в пути."
     },
     "name": {
       "en": "Inventory Management",

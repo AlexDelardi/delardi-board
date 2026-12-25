@@ -1,10 +1,29 @@
--- Rollback of 20270121_tsk_w6_02_helper_crm_requests: crm_cockpit and tsk_save as they were, byte for byte. Functions only: no task and
--- no client is touched. The Cockpit's requests say no more whether the client may be contacted, and a sensitive task can again name
--- somebody under "With" who cannot see it. The pages may stay: without the word the Cockpit shows no mark, and Tasks still asks in its
--- own window before saving. No service to deploy.
+-- Rollback of 20270121_tsk_w6_02_helper_crm_requests: crm_add_note, crm_cockpit and tsk_save as they were, byte for byte, and Inventory's
+-- description in Russian as it was. No task and no client is touched. The Cockpit's requests say no more whether the client may be
+-- contacted, a sensitive task can again name somebody under "With" who cannot see it, and a note can again be stored on a record that was
+-- merged. The pages may stay: without the word the Cockpit shows no mark, and Tasks still asks in its own window before saving. No service
+-- to deploy.
 -- Safe to run twice.
 begin;
 set local lock_timeout = '5s';
+-- public.crm_add_note(p_id text, p_note text, p_actor text)
+-- Generated from the database by db/dev/export_functions.sh. Change the function here, then make the migration
+-- with db/dev/make_paste.sh — see db/functions/README.md
+CREATE OR REPLACE FUNCTION public.crm_add_note(p_id text, p_note text, p_actor text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare v_note text := crm_blank(p_note);
+begin
+  perform 1 from crm_clients where client_id = p_id;
+  if not found then perform crm_fail('No record with that reference.'); end if;
+  if v_note is null or char_length(v_note) < 2 then perform crm_fail('Write the note first.'); end if;
+  if char_length(v_note) > 1000 then perform crm_fail('Keep a note under 1,000 characters.'); end if;
+  insert into crm_events (client_id, actor, action, note) values (p_id, p_actor, 'note', v_note);
+end $function$;
+revoke execute on function public.crm_add_note(text, text, text) from public, anon, authenticated;
+grant execute on function public.crm_add_note(text, text, text) to service_role;
 -- public.crm_cockpit(p_rep text, p_today date, p_days integer)
 -- Generated from the database by db/dev/export_functions.sh. Change the function here, then make the migration
 -- with db/dev/make_paste.sh — see db/functions/README.md
@@ -236,5 +255,7 @@ begin
 end $function$;
 revoke execute on function public.tsk_save(text, jsonb) from public, anon, authenticated;
 grant execute on function public.tsk_save(text, jsonb) to service_role;
+update public.app_tools set desc_ru = 'Каждое изделие и где оно: в наличии, в резерве, выдано или в пути.'
+ where id = 'inventory' and desc_ru <> 'Каждое изделие и где оно: в наличии, в резерве, выдано или в пути.';
 commit;
 notify pgrst, 'reload schema';

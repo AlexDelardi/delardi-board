@@ -634,9 +634,10 @@ Inventory's rights.
 Order: this migration, the merge, then catalogue-api v25. The page and the service from before work with it.
 Undo: `db/rollback/cat_state_01_labels_rollback.sql`. Test: `db/tests/cat_t12_piece_states.sql`.
 
-## Tasks and the Cockpit: "With" on a sensitive task, "do not contact" beside a request (slice 6.7)
+## Tasks and the CRM: "With" on a sensitive task, "do not contact" beside a request, no note on a merged record (slice 6.7)
 
-`20270121_tsk_w6_02_helper_crm_requests.sql`. Functions only: `tsk_save` and `crm_cockpit`. No table, no data, no right.
+`20270121_tsk_w6_02_helper_crm_requests.sql`. Three functions, `tsk_save`, `crm_cockpit` and `crm_add_note`, and one word in the tool table. No
+table changes, no row of a client or a task, no right.
 
 - **"With" follows the rule of the owner** (the owner, 25 Dec 2026). `tsk_save` refuses a sensitive task with somebody under "With" who
   cannot see sensitive tasks: "The person under "With" cannot see sensitive tasks. Choose another person." It asks when the save changes
@@ -648,10 +649,16 @@ Undo: `db/rollback/cat_state_01_labels_rollback.sql`. Test: `db/tests/cat_t12_pi
   `tsk_carry_over` brings from the Weekly Board, or one that comes back from the Archive.
 - **`crm_cockpit`**: each request in `missed` ("What clients asked for") has the key `do_not_contact`, as each date has. The request stays in
   the list. `to_contact` and `follow_ups` leave such clients out, as before.
+- **`crm_add_note` refuses a merged record**: "This record was merged into {id}. Write the note there." `{id}` is the record that was kept, at
+  the end of a chain of merges. Before, a note written while somebody else merged the client was stored on the merged record and was missing
+  on the one kept. The function takes a lock on the client's row, so a note sent while the merge is still running waits for its end. A deleted
+  record takes a note, as before, and the refusals about the text come first, as before.
+- **The tool table**: Inventory's description in Russian says «в маркетинге» where it said «выдано», the word of `20270120_cat_state_01_labels.sql`.
+  `ui/registry.json` has the same sentence (`qa/registry-parity.sh`).
 
-Order: this migration, the drift check and its record, then the merge. The pages from before work with it (an older Tasks page shows the
+Order: this migration, the drift check and its record, then the merge. The pages from before work with it (an older Tasks or CRM page shows the
 refusal's sentence, in English), and the pages of this slice work with the database from before. No service to deploy: both pass the answers
 on as they are.
 Undo: `db/rollback/tsk_w6_02_helper_crm_requests_rollback.sql`. Tests: `db/tests/tsk_t7_sensitive_helper.sql`, `db/tests/crm_t1_cockpit.sql`,
-`db/tests/tsk_t8_same_answers.sql` (the functions of before beside today's); `ops_t5_freeze_copy.sql` undoes this step first and applies it
-again.
+`db/tests/crm_t6_note_merged.sql`, `db/tests/tool_t1_registry.sql`, `db/tests/tsk_t8_same_answers.sql` (the functions of before beside
+today's); `ops_t5_freeze_copy.sql` undoes this step first and applies it again.

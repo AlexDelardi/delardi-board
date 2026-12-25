@@ -7,9 +7,11 @@
 --   3. the owner is looked at first, with the sentence of before; the person under "With" has a sentence of their own;
 --   4. the other ways a task changes hands: a person switched off, the Weekly Board's topics, the Archive;
 --   5. the row is looked at under the lock: two saves at the same moment (real second sessions, dblink);
---   6. the rollback twice and the migration twice: the texts of before and of now, no task touched.
+--   6. the rollback twice and the migration twice, for everything in the step (the Cockpit, the CRM's note and the tool table too): the
+--      texts of before and of now, no task touched, no other word in the tool table.
 -- The sessions need committed rows, so the test runs in a scratch copy of the local test database (zz_tsk_t7), which is dropped at the
--- end. That every other answer is the same as before: db/tests/tsk_t8_same_answers.sql. The Cockpit's part: crm_t1_cockpit.sql.
+-- end. That every other answer is the same as before: db/tests/tsk_t8_same_answers.sql. The Cockpit's part: crm_t1_cockpit.sql; the
+-- note's: crm_t6_note_merged.sql.
 -- Invented people only ("Zz Sh ..."): Boss manages and sees, Anna and Olga see, Clara manages and does not see, Boris does not see, Dina
 -- has the right to see but no Backoffice, Gus is on the floor, Fay has no Tasks at all, Emil saw and is switched off.
 \set QUIET on
@@ -247,11 +249,15 @@ end $$;
 select dblink_disconnect('a') as x, dblink_disconnect('b') as y \gset
 
 -- ---------------------------------------------------------------- 6. the rollback twice, the migration twice
--- the text and the rights of the two functions, one line
+-- the text and the rights of the three functions, one line
 create function zz_fn() returns text language sql volatile as $$
   select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || p.provolatile::text || ' ' || p.prosecdef || ' ' || p.proconfig::text || ' ' || p.proacl::text, ', ' order by p.proname)
-    from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('tsk_save', 'crm_cockpit') $$;
-create table zz_s (n int primary key, fn text, every text, says text);
+    from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('tsk_save', 'crm_cockpit', 'crm_add_note') $$;
+-- the tool table: Inventory's description in Russian, and the rest of the table
+create function zz_tool() returns text language sql volatile as $$ select desc_ru from app_tools where id = 'inventory' $$;
+create function zz_tools() returns text language sql volatile as $$
+  select md5(string_agg((case when t.id = 'inventory' then to_jsonb(t) - 'desc_ru' else to_jsonb(t) end)::text, '|' order by t.id)) from app_tools t $$;
+create table zz_s (n int primary key, fn text, every text, says text, tool text, tools text);
 -- says: what a sensitive task answers to a name that may not see it; undone again
 create function zz_note(p_n int) returns void language plpgsql as $$
 declare v text; v_id uuid := (select id from zz_t where n = 2);
@@ -261,7 +267,7 @@ begin
     raise exception using errcode = 'ZZRAN', message = 'undone';
   exception when sqlstate 'ZZRAN' then null;
   end;
-  insert into zz_s select p_n, zz_fn(), zz_all(), v;
+  insert into zz_s select p_n, zz_fn(), zz_all(), v, zz_tool(), zz_tools();
 end $$;
 select zz_note(0) as x \gset
 :rollback_body
@@ -281,7 +287,10 @@ begin
   -- the texts of before this step (production's on 25 Dec 2026)
   select fn into v from zz_s where n = 1;
   assert v like '%crm_cockpit bae91e898591c3676e5816d7f257afca %' and v like '%tsk_save 27d4fb488f08ccdc854c11e35a449cb8 %', 'the rollback gives the texts of before: ' || v;
+  assert v like 'crm_add_note 763c3a06ecd3c4ed663154c82197fcf2 %', 'and the CRM''s note: ' || v;
   assert (select count(distinct every) from zz_s) = 1, 'no task is touched';
+  assert (select bool_and(tool = 'Каждое изделие и где оно: в наличии, в резерве, ' || case when n in (1, 2) then 'выдано' else 'в маркетинге' end || ' или в пути.') from zz_s), 'Inventory in Russian, with the step and without it';
+  assert (select count(distinct tools) from zz_s) = 1, 'nothing else in the tool table is touched';
   assert (select count(*) from lock_open_objects()) = 0, 'nothing is open to the outside roles';
 end $$;
 

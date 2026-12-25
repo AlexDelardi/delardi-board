@@ -1,15 +1,16 @@
--- Tasks and the Cockpit, wave 6, slice 6.7: tsk_save and crm_cockpit of 20270121_tsk_w6_02_helper_crm_requests give the answers the
--- ones before gave. The functions of before (their texts in the rollback file) stand beside today's as zz_old_save and zz_old_cockpit.
--- Every person saves every kind of change to every kind of task, and as a new one; each save is undone again. Compared as text: the
+-- Tasks and the CRM, wave 6, slice 6.7: tsk_save, crm_cockpit and crm_add_note of 20270121_tsk_w6_02_helper_crm_requests give the
+-- answers the ones before gave. The functions of before (their texts in the rollback file) stand beside today's as zz_old_save,
+-- zz_old_cockpit and zz_old_note. Every person saves every kind of change to every kind of task, and as a new one; each save is undone again. Compared as text: the
 -- answer or the refusal with its code, the task as it is stored, and its history line. Only these may differ:
 --   * a save that changed "With" or the mark and left a sensitive task with somebody there who may not see it: refused now. Who may see is
 --     written down here by hand ("sees" below), and no other person is told so;
---   * the Cockpit's requests: the key "do_not_contact", as the client's record says it.
+--   * the Cockpit's requests: the key "do_not_contact", as the client's record says it;
+--   * a note that the function of before stored on a merged record: refused now, with the number of the record that was kept.
 -- Invented people and tasks only ("Zz Sa ..."). Everything is rolled back.
--- When one of the two functions is next changed on purpose, this test has done its work and goes. (It took the place of tsk_t6, which did
+-- When one of the three functions is next changed on purpose, this test has done its work and goes. (It took the place of tsk_t6, which did
 -- the same for 20270109_tsk_w6_01_sensitive_owner and went with this change.)
 \set QUIET on
-\set old_functions `sed -E '/^(begin|commit|notify pgrst.*);[[:space:]]*$/d; s/public\.tsk_save\(/public.zz_old_save(/g; s/public\.crm_cockpit\(/public.zz_old_cockpit(/g' db/rollback/tsk_w6_02_helper_crm_requests_rollback.sql`
+\set old_functions `sed -E '/^(begin|commit|notify pgrst.*);[[:space:]]*$/d; s/public\.tsk_save\(/public.zz_old_save(/g; s/public\.crm_cockpit\(/public.zz_old_cockpit(/g; s/public\.crm_add_note\(/public.zz_old_note(/g' db/rollback/tsk_w6_02_helper_crm_requests_rollback.sql`
 begin;
 set local client_min_messages = warning;
 \ir fixtures/frozen_history.sql
@@ -115,6 +116,49 @@ begin
   end loop;
   a := crm_cockpit('Zz Ann', t);
   assert jsonb_array_length(a->'missed') = 2 and jsonb_array_length(a->'dates') = 2 and jsonb_array_length(a->'to_contact') = 1 and jsonb_array_length(a->'follow_ups') = 1, format('there was something to compare: %s', a);
+end $$;
+
+---------------------------------------------------------------- 3. the notes
+-- one note by one of the two functions, undone again: the refusal, or what was stored (without the line's own number)
+create function pg_temp.zz_note(p_fn text, p_id text, p_note text, p_who text) returns jsonb language plpgsql as $$
+declare v jsonb; n bigint := (select coalesce(max(id), 0) from crm_events);
+begin
+  begin
+    execute format('select public.%I($1, $2, $3)', p_fn) using p_id, p_note, p_who;
+    v := jsonb_build_object('stored', (select jsonb_agg(to_jsonb(e) - 'id' order by e.id) from crm_events e where e.id > n));
+    raise exception using errcode = 'ZZRAN', message = 'undone';
+  exception when sqlstate 'ZZRAN' then return v;
+    when others then return jsonb_build_object('refused', sqlerrm, 'code', sqlstate);
+  end;
+end $$;
+do $$
+declare c record; t text; w text; a jsonb; b jsonb; n_same int := 0; n_stored int := 0; n_no int := 0;
+begin
+  insert into crm_clients(client_id, record_type, record_state, merged_into, name_confirmed) values
+    ('ZZSN-open', 'client', 'open', null, 'Zz N1'), ('ZZSN-confirmed', 'client', 'confirmed', null, 'Zz N2'), ('ZZSN-parked', 'prospect', 'parked', null, 'Zz N3'),
+    ('ZZSN-to_delete', 'prospect', 'to_delete', null, 'Zz N4'), ('ZZSN-deleted', 'prospect', 'deleted', null, 'Zz N5'),
+    ('ZZSN-merged', 'client', 'merged', 'ZZSN-open', 'Zz N6'), ('ZZSN-merged-twice', 'client', 'merged', 'ZZSN-merged', 'Zz N7'),
+    ('ZZSN-merged-deleted', 'client', 'merged', 'ZZSN-deleted', 'Zz N8');
+  for c in select x.id, k.record_state, case x.id when 'ZZSN-merged' then 'ZZSN-open' when 'ZZSN-merged-twice' then 'ZZSN-open' when 'ZZSN-merged-deleted' then 'ZZSN-deleted' end kept
+             from (select client_id id from crm_clients where client_id like 'ZZSN-%' union all select unnest(array['ZZSN-nobody', '', null])) x left join crm_clients k on k.client_id = x.id loop
+    foreach t in array array[null, '', '   ', 'z', ' z ', 'zz', '  Zz likes sapphires ', E'Zz one\nZz two', 'Любит сапфиры', repeat('z', 1000), ' ' || repeat('я', 1000) || ' ', repeat('z', 1001)] loop
+      foreach w in array array['Zz Sa Boss', 'Zz nobody', null] loop
+        a := pg_temp.zz_note('zz_old_note', c.id, t, w);
+        b := pg_temp.zz_note('crm_add_note', c.id, t, w);
+        if a ? 'stored' and c.record_state = 'merged' then
+          assert b = jsonb_build_object('refused', 'This record was merged into ' || c.kept || '. Write the note there.', 'code', 'P0001'), format('%s, "%s": it should be refused: %s', c.id, left(t, 30), b);
+          n_no := n_no + 1;
+        else
+          -- (a merged record and nobody's name, which no service sends: the table refused it, the sentence comes first now)
+          continue when c.record_state = 'merged' and w is null and a->>'code' = '23502';
+          assert a::text = b::text, format('%s, "%s" by %s: before %s, now %s', c.id, left(t, 30), w, a, b);
+          n_same := n_same + 1; n_stored := n_stored + (a ? 'stored')::int;
+        end if;
+      end loop;
+    end loop;
+  end loop;
+  assert n_no = 3 * 6 * 2 and n_stored = 5 * 6 * 2 and n_same > 300, format('enough was tried: %s refused now, %s the same, %s of them stored', n_no, n_same, n_stored);
+  raise notice 'tsk_t8: % notes the same (% of them stored), % refused now', n_same, n_stored, n_no;
 end $$;
 rollback;
 \set QUIET off

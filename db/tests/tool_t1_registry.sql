@@ -20,6 +20,7 @@ begin
   assert not exists (select 1 from jsonb_array_elements(r) x where x ? 'open_rights' or x ? 'rights'), 'no rights in the registry';
   assert not exists (select 1 from jsonb_array_elements(r) x where coalesce(x->'desc'->>'en', '') = '' or coalesce(x->'desc'->>'ru', '') = ''), 'every tool has both descriptions';
   assert r->0->'desc'->>'en' = 'Sell a piece, take payment, print the receipt, find any ticket.', 'description kept word for word';
+  assert r->1->'desc'->>'ru' = 'Каждое изделие и где оно: в наличии, в резерве, в маркетинге или в пути.', 'Inventory in Russian says Marketing, as its pages do: ' || (r->1->'desc')::text;
 
   assert tool_id('sales') = 'registry' and tool_id('registry') = 'registry' and tool_id('stock') = 'inventory' and tool_id('perf') = 'performance'
      and tool_id('crm') = 'crm' and tool_id('access') = 'access', 'labels resolve';
