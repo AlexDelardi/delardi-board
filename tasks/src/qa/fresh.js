@@ -156,6 +156,7 @@ module.exports = async (run, browser) => {
     s.net.snapshot = [500];
     await back(s.page); await quiet(s.page, 60);
     await s.page.click(".task:has-text('Polish the window') .quick"); await quiet(s.page, 700);
+    await s.page.evaluate(() => kitUndoClear()); await quiet(s.page, 300);      // the row is held until the undo bar is gone
     check("open task: a list read before 'Mark done' does not bring the task back", !(await names(s.page)).includes("Polish the window display") && taskOf("Polish the window display").status === "done", await names(s.page));
     check("open task: (2) no script errors", s.errors.length === 0, s.errors);
     await s.ctx.close();

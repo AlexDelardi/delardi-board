@@ -1,5 +1,5 @@
 // The Task tracker's checks: saving beside somebody else, a way out while a save runs, an answer that never came. (node qa/test.js saves)
-const { mock, yes, no, cfInfo, check, setup, callsOf, toastText, go, other, taskOf, stayed } = require("./lib");
+const { mock, yes, no, cfInfo, check, setup, callsOf, toastText, go, other, taskOf, stayed, undoText } = require("./lib");
 
 const RING = "Call back about the ring size", STOCK = "Count the showcase stock";
 const openTitle = async (page, title) => { await page.evaluate((t) => { openTask(S.doc.tasks.find((x) => x.title === t).task_id); }, title); await page.waitForSelector("#task-form"); };
@@ -216,8 +216,9 @@ module.exports = async (run, browser) => {
     net.save = [{ ms: 300 }];
     await page.click(".task:has-text('Polish the window') .quick"); await quiet(page, 40);
     await go(page, "#/team"); await quiet(page, 450);
-    check("elsewhere: 'Mark done' and another tab at once: told there, and gone from that list", (await toastText(page)) === "Done." && !(await page.$(".task:has-text('Polish the window')")));
+    check("elsewhere: 'Mark done' and another tab at once: told there, and gone from that list", (await undoText(page)) === "Done: Polish the window display" && !(await page.$(".task:has-text('Polish the window')")));
     net.save = [{ ms: 300, then: "refused" }];
+    await quiet(page, 550);                          // a press right after the rows have moved counts as the second tap of a double tap
     await page.click(".task:has-text('Check the strap') .quick"); await quiet(page, 40);
     await go(page, "#/done"); await quiet(page, 450);
     check("elsewhere: it fails: said there, with the task's name, until it is closed", JSON.stringify(await stayed(page)) === JSON.stringify(["Check the strap order: Something went wrong on the server."]), await stayed(page));
@@ -293,8 +294,7 @@ module.exports = async (run, browser) => {
     // a button of the list
     net.save = ["lost"];
     await page.click(".task:has-text('Polish the window') .quick");
-    await page.waitForFunction(() => !document.querySelector("main .task-title") || ![...document.querySelectorAll("main .task-title")].some((n) => n.textContent === "Polish the window display"));
-    check("lost: 'Mark done' stored without an answer: done, and no error", (await toastText(page)) === "Done." && (await stayed(page)).length === 0);
+    check("lost: 'Mark done' stored without an answer: done, and no error", (await undoText(page)) === "Done: Polish the window display" && taskOf("Polish the window display").status === "done" && (await stayed(page)).length === 0);
     check("lost: no script errors", errors.length === 0, errors);
     await ctx.close();
   });

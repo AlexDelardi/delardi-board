@@ -1,5 +1,5 @@
 // The Task tracker's checks: every refusal has its Russian words; a refusal stays until it is closed; a lock says what was lost. (node qa/test.js words)
-const { fs, path, mock, check, setup, login, loaded, handedOver, openMenu, closeMenu, other, taskOf, stayed, toastOn } = require("./lib");
+const { fs, path, mock, check, setup, login, loaded, handedOver, openMenu, closeMenu, other, taskOf, stayed, toastOn, undoText } = require("./lib");
 
 const ROOT = path.join(__dirname, "..", "..", "..");
 const wide = { width: 1280, height: 800 };
@@ -61,9 +61,10 @@ module.exports = async (run, browser) => {
     check("stays: × closes its own line only", (await stayed(page)).join() === "Check the strap order: Something went wrong on the server.");
     delete net.save;
     await page.evaluate(() => { document.querySelector("#tab-team").click(); }); await page.waitForSelector("#cols .task");
-    await quick("Polish the window"); await page.waitForFunction(() => document.querySelector("#toast").classList.contains("show"));
+    await quick("Polish the window"); await undoText(page); await page.waitForTimeout(600);
+    await quick("Polish the window"); await page.waitForFunction(() => document.querySelector("#toast").classList.contains("show"));          // taken back by its box
     const box = await page.evaluate(() => { const a = document.querySelector("#toast").getBoundingClientRect(), b = document.querySelector("#toast-stay").getBoundingClientRect(); return a.bottom <= b.top; });
-    check("stays: the passing word stands above it", (await toastOn(page)) === "Done." && box);
+    check("stays: the passing word stands above it", (await toastOn(page)) === "Undone." && box);
     await page.waitForTimeout(3300);
     check("stays: a passing word goes after 3 seconds", (await toastOn(page)) === "");
     await page.evaluate(() => lockDown()); await handedOver(page);
