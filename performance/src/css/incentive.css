@@ -38,5 +38,6 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
 .inc-pay .field { flex: 0 1 220px; }
 .inc-err { margin: 8px 0 0; }
 @media (max-width: 599px) { .inc-pay .field, .inc-pay .btn { flex: 1 1 100%; } }
-@media print { .inc-people { display: block; } .inc-person { margin-bottom: 16px; break-inside: avoid; }
+@media print { .inc-heads:lang(ru) .lbl { display: flex; align-items: flex-end; min-height: 2.8em; }      /* one of the four names takes two lines */
+  .inc-people { display: block; } .inc-person { margin-bottom: 16px; break-inside: avoid; }
   .tbl.inc-prog tr { height: auto; } .tbl.inc-prog tr > :is(th, td, [scope]) { padding-top: 4px; padding-bottom: 4px; } .tbl.inc-prog input.inc-count, .inc-pay input { min-height: 28px; height: 28px; } .inc-pay { margin-top: 8px; padding-top: 8px; } }

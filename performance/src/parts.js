@@ -87,16 +87,17 @@ const errorBox = (id, text, again, moreId) => el("div", { class: "notice err-box
 const loadingBox = (id, text) => el("p", { class: "loading", role: "status", "aria-busy": "true", id, text });
 
 /* ------------------------------------------------------- a table that folds
-   kitTable({ cls, fold, more, paper, id, caption, cols, rows, foot }): a table of the kit that turns into a block per row where its
+   kitTable({ cls, fold, more, level, paper, id, caption, cols, rows, foot }): a table of the kit that turns into a block per row where its
    frame is `fold` px wide or narrower inside (ui/fold.js; more: extra rules for that state). Draw it in a frame.
+   level: in a block the figures side by side stand on one line, whether their names take one line or two.
    paper: it fits a sheet of A4 upright as a table (css/print.css), so what is said of the blocks is for a screen only.
    cols: [{ label, r, cls, sr }]: r a figure (right), sr a heading only read out. rows and foot: { cells, attrs } or a plain
    list of cells; the first cell is the row's name. A cell: words, a node, a list of them, or { text, kids, cls, title }; empty ("" or
    null) it is left out of a block. */
 const foldKnown = {};
 function kitTable(o) {
-  const mark = o.fold + (o.more || "");
-  if (o.fold && foldKnown[o.cls] !== mark) { foldKnown[o.cls] = mark; kitFold(o.cls, o.fold, o.more); if (o.paper) document.getElementById("kit-fold-" + o.cls).media = "screen"; }
+  const more = (o.level ? ":where(.v4) .tbl." + o.cls + " tr { align-items: end; }\n" : "") + (o.more || ""), mark = o.fold + more;
+  if (o.fold && foldKnown[o.cls] !== mark) { foldKnown[o.cls] = mark; kitFold(o.cls, o.fold, more); if (o.paper) document.getElementById("kit-fold-" + o.cls).media = "screen"; }
   const cell = (c, i) => {
     const plain = c !== null && typeof c === "object" && !(c instanceof Node) && !Array.isArray(c), x = plain ? c : { kids: c }, col = o.cols[i];
     const cls = [col.r ? "r" : "", col.cls || "", x.cls || ""].filter(Boolean).join(" ") || null;

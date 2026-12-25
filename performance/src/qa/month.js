@@ -24,7 +24,7 @@ module.exports = async (run, browser) => {
     check("kpi: the discount as a sum with its percentage; multi-item is a percentage with no change", rowOf("Discount").slice(1, 4).join("|") === "5 000 000 2.3%|0 0.0%|—" && rowOf("Tickets with 2+ items").slice(1).join("|") === "25.0%|25.0%|—", rowOf("Discount").join("|"));
     check("kpi: large tickets and the base book", rowOf("Large tickets")[1] === "1" && rowOf("Large tickets, value")[1] === "130 000 000" && rowOf("Base book, tickets")[1] === "3" && rowOf("Base book, average")[1] === "26 666 667");
     check("kpi: visits and conversion for this month only", rowOf("Visits").slice(1).join("|") === "16|—|—" && rowOf("Conversion").slice(1).join("|") === "25.0%|—|—", rowOf("Conversion").join("|"));
-    check("kpi: the large-ticket line and appointments are explained", /120 000 000 so'm or more \(USD 10,000 at 12 000\)/.test(norm(await page.textContent("#screen-month"))) && /by appointment 4/.test(norm(await page.textContent("#screen-month"))));
+    check("kpi: the large-ticket line and appointments are explained", /120 000 000 so'm or more \(USD 10 000 at 12 000\)/.test(norm(await page.textContent("#screen-month"))) && /by appointment 4/.test(norm(await page.textContent("#screen-month"))));
     const life = await cells(page, "#life tbody tr");
     check("clients: four lifecycle rows with tickets, value and share", life.slice(0, 4).map((r) => r.join("|")).join(" / ") === "New|1|24 000 000|11.4% / Returning|1|130 000 000|61.9% / Recaptured|1|50 000 000|23.8% / No record|1|16 000 000|7.6%", life.map((r) => r.join("|")).join(" / "));
     // trend: 13 bars, the current one marked, plan tick, a table of the same figures, a tooltip on hover and on focus
@@ -281,7 +281,7 @@ module.exports = async (run, browser) => {
   await run("month: a large ticket and the lifecycle add up", async () => {
     const o = await setup(browser, { width: 1280, height: 900 }, { patch: { month: (d) => Object.assign(d, { fx: 12600, large_from_uzs: 126000000 }) } }), p = o.page;
     await setCurrency(p, "usd"); await p.waitForFunction(() => /\$/.test(document.querySelector("#hl-net .keynum").textContent));
-    check("dollars: a large ticket is 10 000 dollars at the month's rate, not another dollar sum", /A large ticket is 126 000 000 so'm or more \(USD 10,000 at 12 600\)\./.test(await text(p, "#mo-kpi")) && !/10 500/.test(await text(p, "#mo-kpi")), await text(p, "#mo-kpi .note"));
+    check("dollars: a large ticket is 10 000 dollars at the month's rate, not another dollar sum", /A large ticket is 126 000 000 so'm or more \(USD 10 000 at 12 600\)\./.test(await text(p, "#mo-kpi")) && !/10 500/.test(await text(p, "#mo-kpi")), await text(p, "#mo-kpi .note"));
     await setCurrency(p, "uzs");
     const life = await cells(p, "#life tbody tr"), foot = (await cells(p, "#life tfoot tr"))[0], n = (s) => Number(s.replace(/[\s%]/g, "").replace("−", "-"));
     check("lifecycle: the refund has a row of its own, so the shares add up to 100%", life.length === 5 && life[4].join("|") === "Refunds|—|−10 000 000|−4.8%" && Math.abs(life.reduce((a, r) => a + n(r[3]), 0) - 100) < .15 && life.reduce((a, r) => a + n(r[2]), 0) === 210000000, life.map((r) => r.join("|")).join(" / "));

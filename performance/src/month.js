@@ -28,7 +28,7 @@ Object.assign(RU, {
   "Average ticket": "Средний чек", "Average ticket (NSPT)": "Средний чек (NSPT)", "Average item": "Средняя цена изделия", "Tickets with 2+ items": "Чеки с 2+ изделиями",
   "Large tickets": "Крупные чеки", "Large tickets, value": "Крупные чеки, сумма", "Base book, tickets": "Базовые чеки", "Base book, average": "Базовые чеки, средний",
   "Clients": "Клиенты", "Visits": "Визиты", "of which by appointment": "из них по записи", "Conversion": "Конверсия",
-  "A large ticket is {v} or more (USD 10,000 at {fx}).": "Крупный чек: от {v} (10 000 USD по курсу {fx}).",
+  "A large ticket is {v} or more (USD 10 000 at {fx}).": "Крупный чек: от {v} (10 000 USD по курсу {fx}).",
   "Clients by lifecycle": "Клиенты по статусу",
   "New": "Новые", "Returning": "Постоянные", "Recaptured": "Возвращённые", "No record": "Без карточки", "Refunds": "Возвраты", "Other receipts": "Прочие чеки",
   "Value": "Сумма", "Share": "Доля", "Total": "Итого",
@@ -142,12 +142,12 @@ function renderMonth(main) {
   const ytd = [moKpi("kpi-ytd", d.ytd, d.ytd_ly, wasThere, ["This year", "Last year"], ytdNone), roundedNote(moKpiSums(d.ytd, d.ytd_ly, wasThere, ytdNone))], later = (id, title, kids, own) => frame(null, null, folded(id, el("span", { class: "h2", text: tr(title) }), kids), "later", own);
   sec.append(pair(
     frame(tr("Key figures"), asLastYear, [moKpi("kpi", c, ly, wasThere, ["This month", "Last year"], none, d.funnel), roundedNote(moKpiSums(c, ly, wasThere, none)),
-      el("p", { class: "note", text: tr("A large ticket is {v} or more (USD 10,000 at {fx}).", { v: fmtUZS(d.large_from_uzs) + " " + tr("so'm"), fx: fmtUZS(d.fx) })
+      el("p", { class: "note", text: tr("A large ticket is {v} or more (USD 10 000 at {fx}).", { v: fmtUZS(d.large_from_uzs) + " " + tr("so'm"), fx: fmtUZS(d.fx) })
         + (visits !== null ? " " + tr("Visits") + ": " + tr("of which by appointment") + " " + visits + "." : "") })], null, "mo-kpi"),
     frame(tr("Month by month"), tr("Net sales") + " · " + unitWords(), moMonths(back), null, "mo-months"), true),
   isPhone() ? later("mo-ytd-all", "Year to date", [el("p", { class: "note", text: ytdWords }), ...ytd], "mo-ytd") : frame(tr("Year to date"), ytdWords, ytd, null, "mo-ytd"),
   later("mo-all-months", "All figures by month",
-    kitTable({ cls: "every", fold: 785, paper: true, id: "trend", caption: tr("All figures by month"), cols: [{ label: tr("Month") }].concat(["Net sales", "Plan", "Tickets", "NSPT", "UPT", "Discount", "Conversion"].map((h) => ({ label: tr(h), r: true }))),
+    kitTable({ cls: "every", fold: 785, level: true, paper: true, id: "trend", caption: tr("All figures by month"), cols: [{ label: tr("Month") }].concat(["Net sales", "Plan", "Tickets", "NSPT", "UPT", "Discount", "Conversion"].map((h) => ({ label: tr(h), r: true }))),
       rows: back.map((t) => ({ attrs: { "data-month": t.key }, cells: [t.label, fmtAmt(t.net), fmtAmt(t.plan), fmtNum(t.tickets), fmtAmt(t.atv), fmtNum(t.upt, 2), fmtPct(t.discount_pct), fmtPct(t.conversion, 0)] })) }), "mo-all"));
 
   /* the clients, and what is not retail. A receipt that is no sale (a refund) has no client status and is not counted as a

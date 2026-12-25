@@ -47,7 +47,7 @@ function axisUnit(values) {
   if (top >= 3e3) return { by: 1e3 * rate, words: tr(CUR === "usd" ? "thousand $" : "thousand so'm") };
   return { by: rate, words: curUnit() };
 }
-const unitTail = (u) => (u.words ? " ·\u00a0" + u.words.replace(/ /g, "\u00a0") : "");      // "· million so'm" goes over to the next line as one
+const unitTail = (u) => (u.words ? "\u00a0· " + u.words.replace(/ /g, "\u00a0") : "");      // "million so'm" goes over to the next line as one, the dot stays with the words before it
 // "1 000", "0.5", "−250", in the page's language, for the axis and beside a lying bar
 function axisText(v) {
   const x = Math.round(v * 10) / 10, [a, b] = String(Math.abs(x)).split(".");

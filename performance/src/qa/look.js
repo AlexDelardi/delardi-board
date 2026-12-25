@@ -124,6 +124,38 @@ module.exports = async (run, browser) => {
     }
   });
 
+  // A name of two lines beside one of one line: the figures under them stand on one line all the same, in the headline cards and in
+  // the blocks a table folds into. And a title that goes over to a second line does not begin it with the dot before its unit.
+  await run("look: names of two lines", async () => {
+    mock.reset(); const own = mock.handle; rich(mock, { scale: 1 });
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { pass: "boss", keepMock: true }), off = [], dots = [];
+    let rows = 0, two = 0, titles = 0;
+    for (const lang of ["en", "ru"]) {
+      await page.setViewportSize({ width: 1280, height: 900 }); await chooseLang(page, lang);
+      for (const tab of ["month", "year", "brands", "incentive"]) {
+        await page.setViewportSize({ width: 1280, height: 900 }); await go(page, tab, ".head-card"); await page.evaluate(() => document.querySelectorAll("main details").forEach((d) => { d.open = true; }));
+        for (const w of [1180, 1080, 1024, 960, 900, 834, 768, 721, 600, 520, 430, 390, 375, 360]) {
+          await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(60);
+          const r = await page.evaluate(() => { const out = { rows: 0, two: 0, off: [], titles: 0, dots: [] };
+            // the figures side by side: where the first line of each ends, and how high its name is
+            const lineOf = (n) => { const tw = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); while (tw.nextNode()) if (tw.currentNode.data.trim()) { const g = document.createRange(); g.selectNodeContents(tw.currentNode); return g.getClientRects()[0]; } return null; };
+            const look = (name, list) => { const by = {}; list.forEach((x) => { (by[x.row] = by[x.row] || []).push(x); });
+              for (const l of Object.values(by)) if (l.length > 1) { out.rows++; if (l.some((x) => x.tall)) out.two++; const y = l.map((x) => x.fig.top + x.fig.height / 2); if (Math.max(...y) - Math.min(...y) > 3) out.off.push(name + ": " + l.map((x) => x.name).join(" / ") + " " + Math.round(Math.max(...y) - Math.min(...y))); } };
+            for (const h of innerWidth > 720 ? document.querySelectorAll("main .heads") : []) look("cards", [...h.children].map((c) => { const l = c.querySelector(".lbl"); return { row: Math.round(c.getBoundingClientRect().top), name: l.textContent, tall: l.getBoundingClientRect().height > 22, fig: lineOf(c.querySelector(".keynum")) }; }));
+            for (const t of document.querySelectorAll("main .tbl:is(.yr-months, .br-table, .arr-table, .arr-values, .every)")) for (const tr of t.querySelectorAll("tbody tr, tfoot tr")) { if (getComputedStyle(tr).display !== "grid") continue;
+              const cols = getComputedStyle(tr).gridTemplateColumns.split(" ").length; look(t.className, [...tr.querySelectorAll("td")].filter((c) => c.getClientRects().length && lineOf(c)).map((c, i) => ({ row: Math.floor(i / cols), name: c.dataset.label, tall: c.getBoundingClientRect().height > 50, fig: lineOf(c) }))); }
+            for (const h of document.querySelectorAll("main .chart .h2")) { const t = h.firstChild, i = t.data.indexOf("·"); if (i < 0) continue; out.titles++; const g = document.createRange(); g.setStart(t, i); g.setEnd(t, i + 1); if (g.getBoundingClientRect().left - h.getBoundingClientRect().left < 6) out.dots.push(h.textContent); }
+            return out; });
+          rows += r.rows; two += r.two; titles += r.titles; [...new Set(r.off)].forEach((x) => off.push([tab, lang, w, x].join(" "))); r.dots.forEach((x) => dots.push([tab, lang, w, x].join(" ")));
+        }
+      }
+    }
+    check("names of two lines: the figures of a row stand on one line, cards and blocks", off.length === 0 && two > 100, rows + " rows, " + two + " with a name of two lines; off " + off.length + ": " + off.slice(0, 8).join(" | "));
+    check("a chart's title: the unit does not begin its line with a dot", dots.length === 0 && titles > 100, titles + " titles; " + dots.slice(0, 8).join(" | "));
+    check("names of two lines: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close(); mock.handle = own; mock.reset();
+  });
+
   await run("look: a box over the page", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     const box = () => page.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), m = r("#tk-dialog .modal"), f = r("#tk-dialog .modal-foot"); return { l: Math.round(m.left), r: Math.round(innerWidth - m.right), t: Math.round(m.top), b: Math.round(innerHeight - m.bottom), foot: Math.round(innerHeight - f.bottom), inert: document.querySelector("#app").inert, kinds: [...document.querySelectorAll("#tk-dialog .modal-foot .btn")].map((n) => n.id).join(), small: [...document.querySelectorAll("#tk-dialog :is(button, input, select)")].filter((n) => n.getBoundingClientRect().height < 44).length, scroll: document.querySelector("#tk-dialog .modal-body").scrollWidth <= document.querySelector("#tk-dialog .modal-body").clientWidth }; });

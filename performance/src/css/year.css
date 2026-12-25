@@ -1,4 +1,6 @@
 /* the Year screen: its table of eleven columns fits a laptop with tight cells; narrower it is a block a month (year.js, fold) */
+/* a name of two lines beside one of one line: every name has the room of two, so the figures stand on one line (cards narrower than on a laptop, and paper) */
+@media print, (min-width: 721px) and (max-width: 1060px) { #screen-year .head-card .lbl { display: flex; align-items: flex-end; min-height: 2.8em; } }
 .tbl.yr-months { font-size: 14px; }
 .tbl.yr-months :is(th, td), .tbl.yr-months tbody th[scope="row"] { padding-left: 8px; padding-right: 8px; }
 .tbl.yr-months thead th { white-space: normal; letter-spacing: .04em; }

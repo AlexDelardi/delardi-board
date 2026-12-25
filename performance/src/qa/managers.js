@@ -551,6 +551,15 @@ module.exports = async (run, browser) => {
         for (let n = w.nextNode(); n; n = w.nextNode()) for (const m of n.textContent.matchAll(/\d[\d ]*\d/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); if (new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1) out.push(m[0]); }
         return { inner: f.width - parseFloat(cs.paddingLeft) * 2 - 2, table: getComputedStyle(c.querySelector("thead")).display !== "none", broken: out, out: [...c.querySelectorAll("*")].filter((n) => n.getBoundingClientRect().right > f.right - 1).length, side: document.documentElement.scrollWidth <= innerWidth }; });
       seen.push([w, lang, g.inner, g.table].join());
+      // a name of two lines beside one of one line: the figures of a row begin at one height all the same
+      const off = [];
+      for (const v of w === 768 ? [w, 680, 600, 520, 430, 390] : w === 360 ? [w] : []) { await page.setViewportSize({ width: v, height: 800 }); await page.waitForTimeout(60);
+        const r = await page.evaluate(() => { const out = [];
+          for (const tr of document.querySelectorAll("#mgr-card-31 .mgr-lines tbody tr")) { const rows = {};
+            for (const td of tr.querySelectorAll("td")) { const b = document.createRange(); b.selectNodeContents(td); const y = b.getClientRects()[0]; if (!y || !td.getClientRects().length) continue; const k = Math.round(td.getBoundingClientRect().top); (rows[k] = rows[k] || []).push([td.dataset.label, Math.round(y.top)]); }
+            for (const l of Object.values(rows)) if (Math.max(...l.map((x) => x[1])) - Math.min(...l.map((x) => x[1])) > 4) out.push(JSON.stringify(l)); }
+          return out; }); r.forEach((x) => off.push(v + " " + x)); }
+      if (w < 990) check("managers at " + w + " px, " + lang + ": the figures of a row begin at one height, whatever the names above them take", off.length === 0, off.slice(0, 4).join(" | "));
       check("managers at " + w + " px, " + lang + ", sums of eleven digits: " + (table ? "a table" : "blocks") + ", nothing cut, broken or outside its frame", g.table === table && !g.broken.length && !g.out && g.side, JSON.stringify(g));
       await ctx.close();
     }

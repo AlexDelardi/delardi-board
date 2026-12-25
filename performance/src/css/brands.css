@@ -1,4 +1,5 @@
 /* the Brands screen: ten columns fit an iPad on its side with tight cells; narrower, a block a brand (brands.js, fold) */
+@media (min-width: 721px) and (max-width: 743px) { #screen-brands .head-card .lbl { display: flex; align-items: flex-end; min-height: 2.8em; } }      /* as on Year (css/year.css) */
 .tbl.br-table { font-size: 14px; }
 .tbl.br-table :is(th, td), .tbl.br-table tbody th[scope="row"] { padding-left: 8px; padding-right: 8px; }
 .tbl.br-table thead th { white-space: normal; letter-spacing: .04em; }

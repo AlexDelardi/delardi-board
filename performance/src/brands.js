@@ -58,7 +58,7 @@ function renderBrands(main) {
       rows: sold.concat(d.brands.filter((b) => !sells(b))).map((b) => ({ key: b.brand, name: b.brand, v: num(b.net) || 0, v2: had(b.ly_net), more: [[tr("Share"), num(b.net) ? fmtPct(b.share) : "—"]] })) })
     : frame(tr("Net sales by brand"), null, el("p", { class: "note", id: "br-none", text: tr("No sales in this period.") })));
   const cols = (list) => list.map(([text, r]) => ({ label: text, r }));
-  sec.append(frame(tr("Brand by brand"), null, [kitTable({ cls: "br-table", id: "br-table", fold: 910, paper: true, more: ".tbl.br-table { font-size: 15px; }\n.tbl.br-table :is(tbody, tfoot) th[scope=\"row\"], .tbl.br-table td { padding: 0; }", caption: tr("Brand by brand"),
+  sec.append(frame(tr("Brand by brand"), null, [kitTable({ cls: "br-table", id: "br-table", fold: 910, level: true, paper: true, more: ".tbl.br-table { font-size: 15px; }\n.tbl.br-table :is(tbody, tfoot) th[scope=\"row\"], .tbl.br-table td { padding: 0; }", caption: tr("Brand by brand"),
     cols: cols([["Brand"], ["Net sales", 1], ["Share", 1], ["Last year", 1], ["Change", 1], ["Units", 1], ["Average item", 1], ["Discount", 1], ["On hand, units", 1], ["On hand, retail value", 1]].map(([h, r]) => [tr(h), r])),
     rows: d.brands.map((b) => ({ attrs: { "data-brand": b.brand, class: num(b.net) ? null : "off" }, cells: [b.brand, fmtAmt(b.net), num(b.net) ? fmtPct(b.share) : "—", fmtAmt(had(b.ly_net)), change(b.net, b.ly_net),
       fmtNum(b.units), fmtAmt(b.asp), fmtPct(b.discount_pct), fmtNum(b.stock_units), fmtAmt(b.stock_value)] })),
@@ -77,7 +77,7 @@ function renderBrands(main) {
   const arrivals = (id, title, what, rows, open) => valuesUnder(barChart({ id, title, whole: true, main: tr("Arrived"), second: tr("Sold from them, units"), height: 220, open: rows.some((r) => r.state === "running") ? open : null,
     rows: rows.map((r) => ({ key: r.key, label: r.label, name: r.name, open: r.state === "running", v: ahead(r) ? null : num(r.y.units) || 0, v2: ahead(r) ? null : num(r.y.sold_units) || 0,
       more: ahead(r) ? [] : [[tr("Still on hand from them"), fmtNum(r.y.left_units)], [tr("Arrived, retail value, USD"), "$" + fmtUZS(r.y.rrp_usd)]] })) }), id,
-  kitTable({ cls: "arr-values", fold: 420, cols: cols([[tr(what)]].concat(pieces.map(([, h]) => [tr(h), 1]))), rows: rows.map((r) => ({ attrs: { "data-key": r.key }, cells: [r.short || r.name].concat(pieces.map(([k]) => (ahead(r) ? "—" : fmtNum(num(r.y[k]) || 0)))) })),
+  kitTable({ cls: "arr-values", fold: 420, level: true, cols: cols([[tr(what)]].concat(pieces.map(([, h]) => [tr(h), 1]))), rows: rows.map((r) => ({ attrs: { "data-key": r.key }, cells: [r.short || r.name].concat(pieces.map(([k]) => (ahead(r) ? "—" : fmtNum(num(r.y[k]) || 0)))) })),
     foot: [tr("Total")].concat(pieces.map(([k]) => fmtNum(adds(rows.map((r) => r.y), k)))) }));
   const year = Number(String(d.from).slice(0, 4)), byMonth = (d.arrival_months || []).map((m) => ({ key: String(m.month).slice(0, 7), label: monthName(m.month, true).split(" ")[0], name: monthName(m.month), short: monthName(m.month, true), state: monthState(m.month), y: m }));
   sec.append(el("div", { class: "arr-head" }, el("h2", { class: "h2", text: tr("Arrivals") }),
@@ -86,7 +86,7 @@ function renderBrands(main) {
       arrivals("arr-chart", tr("Arrivals by year, units"), "Year", d.arrival_years.map((y) => ({ key: String(y.year), label: String(y.year), name: String(y.year), state: yearState(y.year), y })), tr("{y} so far", { y: thisYear() }))));
   const arr = d.brands.filter((b) => num(b.arr_units) > 0).sort((a, b) => (num(b.arr_rrp_usd) || 0) - (num(a.arr_rrp_usd) || 0)), part = (a, b) => fmtPct(num(b) ? num(a) / num(b) : null, 0);
   const both = pair(frame(tr("Arrivals by brand"), null, !arr.length ? el("p", { class: "note", id: "arr-empty", text: tr("Nothing arrived in this period.") })
-    : kitTable({ cls: "arr-table", id: "arr-table", fold: 540, more: ".tbl.arr-table :is(tbody, tfoot) th[scope=\"row\"], .tbl.arr-table td { padding: 0; }", caption: tr("Arrivals by brand"),
+    : kitTable({ cls: "arr-table", id: "arr-table", fold: 540, level: true, more: ".tbl.arr-table :is(tbody, tfoot) th[scope=\"row\"], .tbl.arr-table td { padding: 0; }", caption: tr("Arrivals by brand"),
       cols: cols([[tr("Brand")], [tr("Arrived in {p}, units", { p: label }), 1], [tr("Arrived, retail value, USD"), 1], [tr("Sold from them"), 1], [tr("Sold from them, %"), 1], [tr("Still on hand from them"), 1]]),
       rows: arr.map((b) => ({ attrs: { "data-brand": b.brand }, cells: [b.brand, fmtNum(b.arr_units), fmtUZS(b.arr_rrp_usd), fmtNum(b.arr_sold_units), part(b.arr_sold_units, b.arr_units), fmtNum(b.arr_left_units)] })),
       foot: { attrs: { id: "arr-total" }, cells: [tr("All brands"), fmtNum(t.arr_units), fmtUZS(t.arr_rrp_usd), fmtNum(adds(arr, "arr_sold_units")), part(adds(arr, "arr_sold_units"), t.arr_units), fmtNum(adds(arr, "arr_left_units"))] } }), null, "arr-table-frame"), onHand);

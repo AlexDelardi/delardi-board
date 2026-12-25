@@ -500,6 +500,7 @@ fieldset.whole { min-width: 0; margin: 0; padding: 0; border: 0; }
 .tbl.tickets .mark-note { overflow-wrap: anywhere; }
 .tbl.tickets td:is(:nth-child(3), :nth-child(4)) { min-width: 80px; overflow-wrap: anywhere; }
 #tk-form { display: flex; flex-direction: column; gap: 12px; }
+@media print, (min-width: 721px) and (max-width: 1060px) { #screen-year .head-card .lbl { display: flex; align-items: flex-end; min-height: 2.8em; } }
 .tbl.yr-months { font-size: 14px; }
 .tbl.yr-months :is(th, td), .tbl.yr-months tbody th[scope="row"] { padding-left: 8px; padding-right: 8px; }
 .tbl.yr-months thead th { white-space: normal; letter-spacing: .04em; }
@@ -514,6 +515,7 @@ fieldset.whole { min-width: 0; margin: 0; padding: 0; border: 0; }
 .tbl.yr-cum :is(th, td), .tbl.yr-cum tbody th[scope="row"] { padding-left: 8px; padding-right: 8px; }
 .tbl.yr-cum td { white-space: nowrap; }
 @container kit-frame (max-width: 510px) { .tbl.yr-cum { font-size: 13px; } .tbl.yr-cum :is(th, td), .tbl.yr-cum tbody th[scope="row"] { padding-left: 5px; padding-right: 5px; } .tbl.yr-cum thead th { letter-spacing: 0; } }
+@media (min-width: 721px) and (max-width: 743px) { #screen-brands .head-card .lbl { display: flex; align-items: flex-end; min-height: 2.8em; } }
 .tbl.br-table { font-size: 14px; }
 .tbl.br-table :is(th, td), .tbl.br-table tbody th[scope="row"] { padding-left: 8px; padding-right: 8px; }
 .tbl.br-table thead th { white-space: normal; letter-spacing: .04em; }
@@ -566,7 +568,8 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
 .inc-pay .field { flex: 0 1 220px; }
 .inc-err { margin: 8px 0 0; }
 @media (max-width: 599px) { .inc-pay .field, .inc-pay .btn { flex: 1 1 100%; } }
-@media print { .inc-people { display: block; } .inc-person { margin-bottom: 16px; break-inside: avoid; }
+@media print { .inc-heads:lang(ru) .lbl { display: flex; align-items: flex-end; min-height: 2.8em; }
+  .inc-people { display: block; } .inc-person { margin-bottom: 16px; break-inside: avoid; }
   .tbl.inc-prog tr { height: auto; } .tbl.inc-prog tr > :is(th, td, [scope]) { padding-top: 4px; padding-bottom: 4px; } .tbl.inc-prog input.inc-count, .inc-pay input { min-height: 28px; height: 28px; } .inc-pay { margin-top: 8px; padding-top: 8px; } }
 .in-body :is(.frame, .pair) { margin: 0 0 24px; }
 .in-body .pair .frame { margin: 0; }
@@ -3396,8 +3399,8 @@ const loadingBox = (id, text) => el("p", { class: "loading", role: "status", "ar
 
 const foldKnown = {};
 function kitTable(o) {
-  const mark = o.fold + (o.more || "");
-  if (o.fold && foldKnown[o.cls] !== mark) { foldKnown[o.cls] = mark; kitFold(o.cls, o.fold, o.more); if (o.paper) document.getElementById("kit-fold-" + o.cls).media = "screen"; }
+  const more = (o.level ? ":where(.v4) .tbl." + o.cls + " tr { align-items: end; }\n" : "") + (o.more || ""), mark = o.fold + more;
+  if (o.fold && foldKnown[o.cls] !== mark) { foldKnown[o.cls] = mark; kitFold(o.cls, o.fold, more); if (o.paper) document.getElementById("kit-fold-" + o.cls).media = "screen"; }
   const cell = (c, i) => {
     const plain = c !== null && typeof c === "object" && !(c instanceof Node) && !Array.isArray(c), x = plain ? c : { kids: c }, col = o.cols[i];
     const cls = [col.r ? "r" : "", col.cls || "", x.cls || ""].filter(Boolean).join(" ") || null;
@@ -3459,7 +3462,7 @@ function axisUnit(values) {
   if (top >= 3e3) return { by: 1e3 * rate, words: tr(CUR === "usd" ? "thousand $" : "thousand so'm") };
   return { by: rate, words: curUnit() };
 }
-const unitTail = (u) => (u.words ? " ·\u00a0" + u.words.replace(/ /g, "\u00a0") : "");
+const unitTail = (u) => (u.words ? "\u00a0· " + u.words.replace(/ /g, "\u00a0") : "");
 function axisText(v) {
   const x = Math.round(v * 10) / 10, [a, b] = String(Math.abs(x)).split(".");
   return (x < 0 ? "−" : "") + a.replace(/\B(?=(\d{3})+(?!\d))/g, " ") + (b ? (LANG === "ru" ? "," : ".") + b : "");
@@ -3666,7 +3669,7 @@ Object.assign(RU, {
   "Average ticket": "Средний чек", "Average ticket (NSPT)": "Средний чек (NSPT)", "Average item": "Средняя цена изделия", "Tickets with 2+ items": "Чеки с 2+ изделиями",
   "Large tickets": "Крупные чеки", "Large tickets, value": "Крупные чеки, сумма", "Base book, tickets": "Базовые чеки", "Base book, average": "Базовые чеки, средний",
   "Clients": "Клиенты", "Visits": "Визиты", "of which by appointment": "из них по записи", "Conversion": "Конверсия",
-  "A large ticket is {v} or more (USD 10,000 at {fx}).": "Крупный чек: от {v} (10 000 USD по курсу {fx}).",
+  "A large ticket is {v} or more (USD 10 000 at {fx}).": "Крупный чек: от {v} (10 000 USD по курсу {fx}).",
   "Clients by lifecycle": "Клиенты по статусу",
   "New": "Новые", "Returning": "Постоянные", "Recaptured": "Возвращённые", "No record": "Без карточки", "Refunds": "Возвраты", "Other receipts": "Прочие чеки",
   "Value": "Сумма", "Share": "Доля", "Total": "Итого",
@@ -3767,12 +3770,12 @@ function renderMonth(main) {
   const ytd = [moKpi("kpi-ytd", d.ytd, d.ytd_ly, wasThere, ["This year", "Last year"], ytdNone), roundedNote(moKpiSums(d.ytd, d.ytd_ly, wasThere, ytdNone))], later = (id, title, kids, own) => frame(null, null, folded(id, el("span", { class: "h2", text: tr(title) }), kids), "later", own);
   sec.append(pair(
     frame(tr("Key figures"), asLastYear, [moKpi("kpi", c, ly, wasThere, ["This month", "Last year"], none, d.funnel), roundedNote(moKpiSums(c, ly, wasThere, none)),
-      el("p", { class: "note", text: tr("A large ticket is {v} or more (USD 10,000 at {fx}).", { v: fmtUZS(d.large_from_uzs) + " " + tr("so'm"), fx: fmtUZS(d.fx) })
+      el("p", { class: "note", text: tr("A large ticket is {v} or more (USD 10 000 at {fx}).", { v: fmtUZS(d.large_from_uzs) + " " + tr("so'm"), fx: fmtUZS(d.fx) })
         + (visits !== null ? " " + tr("Visits") + ": " + tr("of which by appointment") + " " + visits + "." : "") })], null, "mo-kpi"),
     frame(tr("Month by month"), tr("Net sales") + " · " + unitWords(), moMonths(back), null, "mo-months"), true),
   isPhone() ? later("mo-ytd-all", "Year to date", [el("p", { class: "note", text: ytdWords }), ...ytd], "mo-ytd") : frame(tr("Year to date"), ytdWords, ytd, null, "mo-ytd"),
   later("mo-all-months", "All figures by month",
-    kitTable({ cls: "every", fold: 785, paper: true, id: "trend", caption: tr("All figures by month"), cols: [{ label: tr("Month") }].concat(["Net sales", "Plan", "Tickets", "NSPT", "UPT", "Discount", "Conversion"].map((h) => ({ label: tr(h), r: true }))),
+    kitTable({ cls: "every", fold: 785, level: true, paper: true, id: "trend", caption: tr("All figures by month"), cols: [{ label: tr("Month") }].concat(["Net sales", "Plan", "Tickets", "NSPT", "UPT", "Discount", "Conversion"].map((h) => ({ label: tr(h), r: true }))),
       rows: back.map((t) => ({ attrs: { "data-month": t.key }, cells: [t.label, fmtAmt(t.net), fmtAmt(t.plan), fmtNum(t.tickets), fmtAmt(t.atv), fmtNum(t.upt, 2), fmtPct(t.discount_pct), fmtPct(t.conversion, 0)] })) }), "mo-all"));
 
   const life = Object.keys(LIFE_WORD).map((k) => [k, LIFE_WORD[k], c.lifecycle[k]]), rest = num(c.net) - life.reduce((a, [, , x]) => a + num(x.net), 0), share = (v) => (num(c.net) > 0 ? fmtPct(v / num(c.net)) : "—");
@@ -3973,7 +3976,7 @@ function renderYear(main) {
   const own = (text, m) => (m.begun ? text : { text, cls: "none" });
   const opens = (k) => monthIn(k, S.span.first, lastMonth()), fell = (m) => m.inside && m.lyNet && m.net !== null && !f.none && !(m.state === "running" && !m.net && !m.tickets);
   const head = [["Month"], ["Net sales", 1], ["Last year", 1], ["Change", 1], ["Plan", 1], ["Tickets", 1], ["NSPT", 1], ["UPT", 1], ["Discount", 1], ["Large tickets, value", 1], ["Conversion", 1]];
-  sec.append(frame(tr("Month by month"), f.over ? "" : tr("Total: {p}", { p: LANG === "ru" ? period.toLowerCase() : period }), [kitTable({ cls: "yr-months", id: "yr-months", fold: 1000, paper: true, more: ".tbl.yr-months { font-size: 15px; }\n.tbl.yr-months th a { margin: -4px 0; }\n.tbl.yr-months :is(tbody, tfoot) th[scope=\"row\"], .tbl.yr-months td { padding: 0; }\n.tbl.yr-months tr.off td.none { display: none; }", caption: tr("Month by month"),
+  sec.append(frame(tr("Month by month"), f.over ? "" : tr("Total: {p}", { p: LANG === "ru" ? period.toLowerCase() : period }), [kitTable({ cls: "yr-months", id: "yr-months", fold: 1000, level: true, paper: true, more: ".tbl.yr-months { font-size: 15px; }\n.tbl.yr-months th a { margin: -4px 0; }\n.tbl.yr-months :is(tbody, tfoot) th[scope=\"row\"], .tbl.yr-months td { padding: 0; }\n.tbl.yr-months tr.off td.none { display: none; }", caption: tr("Month by month"),
     cols: head.map(([label, r]) => ({ label: tr(label), r })),
     rows: ms.map((m) => ({ attrs: { class: m.begun ? null : "off", "data-month": m.key }, cells: [[opens(m.key) ? el("a", { href: "#/month/" + m.key, text: monthName(m.key, true) }) : monthName(m.key, true), m.state === "running" ? [" ", el("span", { class: "small so-far", text: tr("so far") })] : null],
       own(fmtAmt(m.net), m), fmtAmt(m.lyNet), own(fell(m) ? fmtChange(m.net, m.lyNet) : "—", m), fmtAmt(m.plan)]
@@ -4038,7 +4041,7 @@ function renderBrands(main) {
       rows: sold.concat(d.brands.filter((b) => !sells(b))).map((b) => ({ key: b.brand, name: b.brand, v: num(b.net) || 0, v2: had(b.ly_net), more: [[tr("Share"), num(b.net) ? fmtPct(b.share) : "—"]] })) })
     : frame(tr("Net sales by brand"), null, el("p", { class: "note", id: "br-none", text: tr("No sales in this period.") })));
   const cols = (list) => list.map(([text, r]) => ({ label: text, r }));
-  sec.append(frame(tr("Brand by brand"), null, [kitTable({ cls: "br-table", id: "br-table", fold: 910, paper: true, more: ".tbl.br-table { font-size: 15px; }\n.tbl.br-table :is(tbody, tfoot) th[scope=\"row\"], .tbl.br-table td { padding: 0; }", caption: tr("Brand by brand"),
+  sec.append(frame(tr("Brand by brand"), null, [kitTable({ cls: "br-table", id: "br-table", fold: 910, level: true, paper: true, more: ".tbl.br-table { font-size: 15px; }\n.tbl.br-table :is(tbody, tfoot) th[scope=\"row\"], .tbl.br-table td { padding: 0; }", caption: tr("Brand by brand"),
     cols: cols([["Brand"], ["Net sales", 1], ["Share", 1], ["Last year", 1], ["Change", 1], ["Units", 1], ["Average item", 1], ["Discount", 1], ["On hand, units", 1], ["On hand, retail value", 1]].map(([h, r]) => [tr(h), r])),
     rows: d.brands.map((b) => ({ attrs: { "data-brand": b.brand, class: num(b.net) ? null : "off" }, cells: [b.brand, fmtAmt(b.net), num(b.net) ? fmtPct(b.share) : "—", fmtAmt(had(b.ly_net)), change(b.net, b.ly_net),
       fmtNum(b.units), fmtAmt(b.asp), fmtPct(b.discount_pct), fmtNum(b.stock_units), fmtAmt(b.stock_value)] })),
@@ -4054,7 +4057,7 @@ function renderBrands(main) {
   const arrivals = (id, title, what, rows, open) => valuesUnder(barChart({ id, title, whole: true, main: tr("Arrived"), second: tr("Sold from them, units"), height: 220, open: rows.some((r) => r.state === "running") ? open : null,
     rows: rows.map((r) => ({ key: r.key, label: r.label, name: r.name, open: r.state === "running", v: ahead(r) ? null : num(r.y.units) || 0, v2: ahead(r) ? null : num(r.y.sold_units) || 0,
       more: ahead(r) ? [] : [[tr("Still on hand from them"), fmtNum(r.y.left_units)], [tr("Arrived, retail value, USD"), "$" + fmtUZS(r.y.rrp_usd)]] })) }), id,
-  kitTable({ cls: "arr-values", fold: 420, cols: cols([[tr(what)]].concat(pieces.map(([, h]) => [tr(h), 1]))), rows: rows.map((r) => ({ attrs: { "data-key": r.key }, cells: [r.short || r.name].concat(pieces.map(([k]) => (ahead(r) ? "—" : fmtNum(num(r.y[k]) || 0)))) })),
+  kitTable({ cls: "arr-values", fold: 420, level: true, cols: cols([[tr(what)]].concat(pieces.map(([, h]) => [tr(h), 1]))), rows: rows.map((r) => ({ attrs: { "data-key": r.key }, cells: [r.short || r.name].concat(pieces.map(([k]) => (ahead(r) ? "—" : fmtNum(num(r.y[k]) || 0)))) })),
     foot: [tr("Total")].concat(pieces.map(([k]) => fmtNum(adds(rows.map((r) => r.y), k)))) }));
   const year = Number(String(d.from).slice(0, 4)), byMonth = (d.arrival_months || []).map((m) => ({ key: String(m.month).slice(0, 7), label: monthName(m.month, true).split(" ")[0], name: monthName(m.month), short: monthName(m.month, true), state: monthState(m.month), y: m }));
   sec.append(el("div", { class: "arr-head" }, el("h2", { class: "h2", text: tr("Arrivals") }),
@@ -4063,7 +4066,7 @@ function renderBrands(main) {
       arrivals("arr-chart", tr("Arrivals by year, units"), "Year", d.arrival_years.map((y) => ({ key: String(y.year), label: String(y.year), name: String(y.year), state: yearState(y.year), y })), tr("{y} so far", { y: thisYear() }))));
   const arr = d.brands.filter((b) => num(b.arr_units) > 0).sort((a, b) => (num(b.arr_rrp_usd) || 0) - (num(a.arr_rrp_usd) || 0)), part = (a, b) => fmtPct(num(b) ? num(a) / num(b) : null, 0);
   const both = pair(frame(tr("Arrivals by brand"), null, !arr.length ? el("p", { class: "note", id: "arr-empty", text: tr("Nothing arrived in this period.") })
-    : kitTable({ cls: "arr-table", id: "arr-table", fold: 540, more: ".tbl.arr-table :is(tbody, tfoot) th[scope=\"row\"], .tbl.arr-table td { padding: 0; }", caption: tr("Arrivals by brand"),
+    : kitTable({ cls: "arr-table", id: "arr-table", fold: 540, level: true, more: ".tbl.arr-table :is(tbody, tfoot) th[scope=\"row\"], .tbl.arr-table td { padding: 0; }", caption: tr("Arrivals by brand"),
       cols: cols([[tr("Brand")], [tr("Arrived in {p}, units", { p: label }), 1], [tr("Arrived, retail value, USD"), 1], [tr("Sold from them"), 1], [tr("Sold from them, %"), 1], [tr("Still on hand from them"), 1]]),
       rows: arr.map((b) => ({ attrs: { "data-brand": b.brand }, cells: [b.brand, fmtNum(b.arr_units), fmtUZS(b.arr_rrp_usd), fmtNum(b.arr_sold_units), part(b.arr_sold_units, b.arr_units), fmtNum(b.arr_left_units)] })),
       foot: { attrs: { id: "arr-total" }, cells: [tr("All brands"), fmtNum(t.arr_units), fmtUZS(t.arr_rrp_usd), fmtNum(adds(arr, "arr_sold_units")), part(adds(arr, "arr_sold_units"), t.arr_units), fmtNum(adds(arr, "arr_left_units"))] } }), null, "arr-table-frame"), onHand);
@@ -5646,7 +5649,7 @@ function mgrCardEl(c, st) {
         line("mgr-paid", tr("Paid"), mgrMoney(c.paid, cur)),
         line("mgr-diff", tr("Difference"), num(c.difference) === null ? "—" : cur + " " + signedRaw(Number(c.difference)))))]);
 }
-const MGR_BLOCKS = [" tr { gap: 10px 12px; }", " td .mgr-cell { align-items: flex-start; text-align: left; }", " .tag { align-self: flex-start; }", " .mgr-cell :is(.num, .small) { white-space: normal; }"].map((x) => ":where(.v4) .tbl.mgr-lines" + x).join("\n")
+const MGR_BLOCKS = [" tr { gap: 10px 12px; }", " td { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; justify-items: start; }", " td::before { align-self: end; }", " td .mgr-cell { align-items: flex-start; text-align: left; }", " .tag { align-self: flex-start; }", " .mgr-cell :is(.num, .small) { white-space: normal; }"].map((x) => ":where(.v4) .tbl.mgr-lines" + x).join("\n")
   + "\n@container kit-frame (min-width: 640px) { :where(.v4) .tbl.mgr-lines tr { grid-template-columns: 6fr 6fr 6fr 5fr 4fr; gap: 0 12px; } :where(.v4) .tbl.mgr-lines td::before { display: flex; align-items: flex-end; min-height: 2.6em; } }";
 
 function renderManagers(main) {
