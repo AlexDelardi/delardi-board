@@ -1675,7 +1675,7 @@ module.exports = async (run, browser) => {
     const latin = (t, keep) => keep.reduce((x, k) => x.split(k).join(""), t).replace(/Colibri|CRM|Delardi/g, "").match(/[A-Za-z]+/g);
     const bad = list.map(([s, keep], i) => [s, ru[i], keep]).filter(([s, t, keep]) => t === s || !/[а-яё]/i.test(t) || latin(t, keep) || /[{}]|undefined|null/.test(t));
     check("refusals: every one of them is in Russian on the Russian till", bad.length === 0, bad.length + ": " + bad.map(([s, t]) => s + " → " + t).join(" | "));
-    const lost = list.map(([s, keep], i) => [s, ru[i], keep]).filter(([, t, keep]) => keep.some((k) => !t.includes(k) && !t.includes(fmtN(k))));
+    const lost = list.map(([s, keep], i) => [s, ru[i], keep]).filter(([, t, keep]) => keep.some((k) => !norm(t).includes(k) && !norm(t).includes(fmtN(k))));
     check("refusals: the serial, number, price or name in it is kept", lost.length === 0, lost.map(([s, t]) => s + " → " + t).join(" | "));
     check("refusals: in English as the server sent them", list.every(([s], i) => en[i] === s || s.startsWith("the till was switched")), list.filter(([s], i) => en[i] !== s).map(([s]) => s).join(" | "));
     // what decides the outcome is the sentence as sent
