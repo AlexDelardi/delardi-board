@@ -25,11 +25,11 @@ Object.assign(RU, {
   "Loading tickets…": "Загружаем чеки…",
   "No ticket matches.": "Чеков не найдено.",
   "{n} void": "аннулировано: {n}",
-  "net {x} so'm": "нетто {x} сум",
+  "net {x} so'm": "сумма: {x} сум",
   "Date": "Дата",
   "Ticket": "Чек",
   "Items": "Изделия",
-  "Net": "Нетто",
+  "Net": "Сумма",
   "← Newer": "← Новее",
   "Older →": "Старше →",
   "Page {p} of {n}": "Стр. {p} из {n}",
@@ -170,7 +170,7 @@ function tkStatus(t) {
     t.colibri_check === "differs" ? el("span", { class: "tag alert tk-diff", text: tr("Differs from Colibri") }) : null].filter(Boolean);
 }
 // Colibri tickets carry a date only (stored as midnight UTC), so their "time" would be a fake 05:00.
-const tkWhen = (iso, source) => source === "colibri" ? fmtDate(iso) : fmtDate(iso) + " " + fmtTime(iso);
+const tkWhen = (iso, source) => source === "colibri" ? fmtDate(iso) : fmtStamp(iso);
 // Drawn again after every answer: the button or the ticket that had the keyboard focus gets it back.
 function renderTkList() {
   const box = $("#tk-body");
@@ -199,7 +199,7 @@ function tkListParts(tk) {
       const href = "#/ticket/" + encodeURIComponent(r.ticket_id);
       return el("tr", { class: "tk-row" + (r.status === "void" ? " is-void" : ""), onclick: (ev) => { if (!ev.target.closest("a")) location.hash = href; } },
         el("th", { scope: "row", class: "tk-numcell" }, el("a", { class: "tk-no" + shortNo(shownNo(r)), href, "data-id": r.ticket_id, text: shownNo(r) }), otherNo(r)),
-        td(1, el("span", { text: fmtDate(r.sold_at) }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
+        td(1, el("span", { text: fmtDate(r.sold_at) + (r.source === "colibri" ? "" : ",") }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
         td(2, r.items || "—"),
         td(3, r.client_name || (r.walk_in ? walkInText() : r.client_id || "—")),
         td(4, sellerName(r.seller) || "—"),

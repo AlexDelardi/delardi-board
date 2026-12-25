@@ -607,7 +607,7 @@ module.exports = async (run, browser) => {
     const rows = await page.$$eval("#drafts .draft", (ns) => ns.map((n) => n.innerText.replace(/\s+/g, " ")));
     check("list: all five, newest first", rows.length === 5, rows.join(" | "));
     const other = rows.find((r) => /#20/.test(r)) || "";
-    check("list: another iPad's sale shows who suspended it and when", /Suspended by Zz Rep B\., 15 Nov 2026 14:05/.test(other), other);
+    check("list: another iPad's sale shows who suspended it and when", /Suspended by Zz Rep B\., 15 Nov 2026, 14:05/.test(other), other);
     check("list: its client by name (Clients right), its pieces and its total", /Client: Zz Соколов Игорь Петрович · DLD-9002/.test(other) && /1 piece/.test(other) && /Total 220 500 000 so'm/.test(other), other);
     const first = rows.find((r) => /#8\b/.test(r)) || "";
     check("list: a Walk-in-less sale says no client yet, its seller", /Client: no client yet/.test(first) && /Seller: Zz Rep A\./.test(first), first);

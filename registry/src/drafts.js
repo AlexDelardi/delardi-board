@@ -126,7 +126,7 @@ function draftClient(d) {
 }
 const draftTotal = (d) => d.lines.reduce((t, l) => t + (lineNet(l) || 0), 0);
 function draftSummary(d) {
-  const stamp = isNaN(new Date(d.created_at)) ? "" : fmtDate(d.created_at) + " " + fmtTime(d.created_at);
+  const stamp = isNaN(new Date(d.created_at)) ? "" : fmtStamp(d.created_at);
   return [
     el("div", { class: "draft-t" }, el("h4", { text: tr("Suspended sale #{n}", { n: d.draft_id }) }),
       el("span", { class: "small draft-who", text: tr("Suspended by {who}, {when}", { who: who(d.created_by), when: stamp }) })),

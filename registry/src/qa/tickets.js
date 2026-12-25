@@ -35,7 +35,7 @@ module.exports = async (run, browser) => {
     const sum = norm(await page.textContent("#tk-sum"));
     check("tickets: the count and total line", /4 tickets/.test(sum) && /69 500 000/.test(sum), sum);
     const refund = norm(await page.textContent("#screen-tickets tr.tk-row:has(.tk-no:text-is('C-104230')) .tk-net"));
-    check("tickets: a refund shows negative", refund === "-9 800 000", refund);
+    check("tickets: a refund shows negative", refund === "−9 800 000", refund);
     // the number is a 44 px target; the row's own heading; and it keeps the keyboard focus when the list is drawn again
     const nums = await page.$$eval("#tk-list a.tk-no", (ns) => ns.map((n) => { const b = n.getBoundingClientRect(); return b.width >= 44 && b.height >= 44 && n.closest("th").getAttribute("scope") === "row"; }));
     check("tickets: each number is a target of 44 px and heads its row", nums.length === 4 && nums.every(Boolean), nums.join());
@@ -49,14 +49,18 @@ module.exports = async (run, browser) => {
       return !!th && getComputedStyle(th).backgroundColor === "rgb(211, 220, 233)" && rows.filter((x) => x === "Posted|").length === 3 && rows.includes("PostedDiffers from Colibri|Differs from Colibri");
     }));
     const d0 = norm(await page.textContent("#screen-tickets tr.tk-row >> nth=0 >> .tk-date"));
-    check("tickets: dates read like 15 Nov 2026 14:05", /^\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d\d:\d\d$/.test(d0) && !/\d\.\d\d\.\d{4}/.test(d0), d0);
+    check("tickets: dates read like 15 Nov 2026, 14:05", /^\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}, \d\d:\d\d$/.test(d0) && !/\d\.\d\d\.\d{4}/.test(d0), d0);
     const dC = norm(await page.textContent("#screen-tickets tr.tk-row:has-text('C-104233') .tk-date"));
     check("tickets: Colibri tickets show the date only (Colibri keeps no time)", /^\d{1,2} [A-Z][a-z]{2} \d{4}$/.test(dC), dC);
     check("tickets: count line reads 'N tickets · net … so'm'", /^4 tickets · net 69 500 000 so'm$/.test(sum), sum);
     await page.evaluate(() => { LANG = "ru"; renderTkList(); LANG = "en"; });
     const sumRu = norm(await page.textContent("#tk-sum"));
     await page.evaluate(() => renderTkList());
-    check("tickets: count line in Russian is pluralised", /^4 чека · нетто 69 500 000 сум$/.test(sumRu), sumRu);
+    check("tickets: count line in Russian is pluralised", /^4 чека · сумма: 69 500 000 сум$/.test(sumRu), sumRu);
+    const raw = await page.evaluate(() => ({ list: document.querySelector("#tk-list").innerText, sum: document.querySelector("#tk-sum").innerText, f: [fmtUZS(-1245600000), fmtUZS(0), fmtUZS(999), fmtUZS(null)].join("|") }));
+    check("money: a true minus, and between the thousands a space that does not break a line", raw.f === "\u22121\u00a0245\u00a0600\u00a0000|0|999|—" && raw.list.includes("\u22129\u00a0800\u00a0000") && raw.sum.includes("69\u00a0500\u00a0000"), JSON.stringify(raw.f));
+    const netRu = await page.evaluate(() => { LANG = "ru"; renderTkList(); const t = [...document.querySelectorAll("#tk-list thead th")].map((n) => n.textContent); LANG = "en"; renderTkList(); return t; });
+    check("tickets: in Russian the column of the net says Сумма, and only that one", netRu[netRu.length - 1] === "Сумма" && netRu.filter((x) => x === "Сумма").length === 1, netRu.join());
     check("tickets: test sales offered only while training", (await page.$$eval("#tk-source option", (os) => os.map((o) => o.value))).includes("training"));
     await shot(page, "tickets-1024x768");
     await page.selectOption("#tk-source", "delardi");
@@ -77,7 +81,7 @@ module.exports = async (run, browser) => {
     await page.click("#screen-tickets tr.tk-row:has(.tk-no:text-is('C-104230'))");
     await page.waitForSelector("#screen-ticket .tl-row");
     const det = norm(await page.textContent("#screen-ticket"));
-    check("ticket detail: the refund line shows negative", /-9 800 000/.test(norm(await page.textContent("#screen-ticket .tl-row .tl-net"))), det);
+    check("ticket detail: the refund line shows negative", /−9 800 000/.test(norm(await page.textContent("#screen-ticket .tl-row .tl-net"))), det);
     check("ticket detail: Colibri is read-only (no Void, no Receipt)", !(await page.$("#void")) && !(await page.$("#show-receipt")) && /read-only/i.test(det), det);
     await page.goBack();
     await page.waitForSelector("#screen-tickets tr.tk-row");
@@ -350,7 +354,7 @@ module.exports = async (run, browser) => {
       await page.evaluate((l) => { setLang(l); location.hash = "#/tickets"; }, lang);
       await page.waitForFunction(() => document.querySelectorAll("#tk-list tr.tk-row").length === 9);
       const nets = (await page.$$eval("#tk-list td.tk-net", (ns) => ns.map((n) => n.textContent))).map(norm);
-      check(`tickets fit ${lang}: the refund and the large sale are listed`, nets.includes("-24 600 000") && nets.includes("1 245 600 000") && nets.includes("-1 245 600 000"), nets.join());
+      check(`tickets fit ${lang}: the refund and the large sale are listed`, nets.includes("−24 600 000") && nets.includes("1 245 600 000") && nets.includes("−1 245 600 000"), nets.join());
       // The list folds by the room in its frame (900 px), not by the window: at every width each text is whole in its cell,
       // the net on one line, nothing scrolls sideways; as a table eight columns, folded no head, a label over every value,
       // and the net at the right of the number.

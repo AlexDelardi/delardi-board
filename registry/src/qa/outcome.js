@@ -252,7 +252,7 @@ module.exports = async (run, browser) => {
     check("u1 phone: the refusal is in sight, under the tabs, and has the keyboard", await inSight(page, "#post-outcome") && await page.evaluate(() => document.activeElement.id === "post-outcome"));
     await page.click("#post");
     await page.waitForSelector("#post-outcome.sending");
-    await onTheWire(tap);
+    await onTheWire(tap, 2);                      // the refused post was the first
     check("u1 phone: so is Sending, with no Post on the screen", await inSight(page, "#post-outcome") && !(await page.$("#post")));
     await tap.release("lost");
     await unknownNow(page);

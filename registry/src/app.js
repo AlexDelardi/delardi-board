@@ -244,11 +244,12 @@ function el(tag, attrs, ...kids) {
   return n;
 }
 function blank(v) { return v === null || v === undefined || String(v).trim() === ""; }
-// Whole so'm, grouped by thousands with a plain space — as the receipt prints them.
+// Whole so'm for the screen, as in the other tools: a true minus, and a space that does not break between the thousands.
+// (The receipt's figures are the service's own text.)
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
   const x = Math.round(Number(n));
-  return (x < 0 ? "-" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return (x < 0 ? "\u2212" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
 }
 // Typed text → whole so'm. Grouping by spaces, no-break spaces, dots or commas is
 // fine ("31 500 000", "31.500.000"); a trailing decimal part (".00", ",5") is
@@ -293,6 +294,8 @@ function fmtTime(iso) {
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
+// "15 Nov 2026, 14:05"
+const fmtStamp = (iso) => fmtDate(iso) + ", " + fmtTime(iso);
 // A notice goes by itself after 3 seconds. An error (isErr) stays until it is closed (its button), until the next notice
 // takes its place, or until the page is locked.
 const TOAST_MS = 3000;
