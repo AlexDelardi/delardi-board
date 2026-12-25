@@ -1,0 +1,19 @@
+/* the person panel */
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -8px -8px 8px 0; }
+.panel-head .h2 { margin: 0; overflow-wrap: anywhere; }
+.panel-head .close { font-size: 22px; line-height: 1; }
+.panel-tags { margin-bottom: 16px; }
+.person-form { display: flex; flex-direction: column; gap: 14px; }
+.form-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
+.pass-box, .switch-box { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--mist); }
+.switch-box { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.pass-box p { margin: 4px 0 12px; }
+.pass-act { display: flex; flex-wrap: wrap; gap: 8px; }
+.code-row { display: flex; align-items: stretch; gap: 8px; margin-bottom: 12px; }
+.code { flex: 1 1 auto; min-width: 0; min-height: var(--tap); display: flex; align-items: center; padding: 0 14px; background: var(--card); border: 1px solid var(--mist); color: var(--navy-deep); font: 700 19px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .06em; user-select: all; overflow-wrap: anywhere; }
+@media (max-width: 599px) {
+  .panel { padding: 16px; }
+  .form-foot .btn { flex: 1 1 auto; }
+  .pass-act .btn, .switch-box .btn { flex: 1 1 auto; }
+  .switch-box { display: flex; }
+}

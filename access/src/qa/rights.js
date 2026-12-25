@@ -1,0 +1,202 @@
+// Rights: the switches, narrow screens, the guarded ones. (Run by qa/test.js.)
+const { mock, BUILT, CF, yes, no, cfInfo, rowsAre, check, setup, answer, names, callsOf, toastText, go, shot, person, openCard } = require("./lib");
+
+module.exports = async (run, browser) => {
+  await run("rights", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1440, height: 900 });
+    await go(page, "#/rights"); await page.waitForSelector("#matrix");
+    check("rights: a column per active person, a row per right, grouped by tool", JSON.stringify(await page.$$eval("#matrix thead th.r-person", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Zz Tessa Boss", "Zz Lena Lead", "Zz Rita Rep", "Zz Nina New", "Zz Peter Peek"])
+      && (await page.$$("#matrix tbody tr[data-right]")).length === 25 && JSON.stringify(await page.$$eval("#matrix tr.r-group", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["CRM", "Catalogue", "Cash Registry", "Inventory Management", "Performance Dashboard", "Task Manager", "Access Management"]));
+    check("rights: each row says what the right allows", /Open the CRM: client list, client cards, phone numbers\./.test(await page.textContent('#matrix tr[data-right="can_view_crm"] th')));
+    const cell = (n, k) => `.cell[data-person="${person(n).person_id}"][data-right="${k}"]`;
+    check("rights: the cells show what each person has", (await page.getAttribute(cell("Zz Lena Lead", "can_manage_stock"), "aria-pressed")) === "true" && (await page.getAttribute(cell("Zz Rita Rep", "can_view_stock"), "aria-pressed")) === "false"
+      && (await page.getAttribute(cell("Zz Rita Rep", "can_view_stock"), "aria-label")) === "Zz Rita Rep: See stock");
+    check("rights: the retired Board has no row, and someone who still holds it in the database shows normally", !/can_view_board|retired Board/.test(BUILT) && !(await page.$('#matrix tr[data-right="can_view_board"]')) && !/Old Weekly Board|retired Board/.test(await page.textContent("#matrix")) && (await page.$$eval("#matrix thead th.r-person", (ts) => ts.length)) === 5 && (await page.getAttribute(cell("Zz Rita Rep", "can_view_crm"), "aria-pressed")) === "true" && errors.length === 0, errors);
+    check("rights: Suggestions inbox (the Tasks inbox is gone) has no row though the snapshot still sends the key and people still hold it; it is not counted",
+      mock.RIGHTS.includes("can_view_email_suggestions") && person("Zz Tessa Boss").rights.can_view_email_suggestions === true && !(await page.$('[data-right="can_view_email_suggestions"]'))
+      && !/Suggestions inbox|Task suggestions drafted/.test(await page.textContent("#rights-host")), await page.textContent("#rights-host"));
+    check("rights: every cell is a 44 px target", await page.$$eval("#matrix .cell", (cs) => cs.length === 125 && cs.every((c) => { const r = c.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })));
+    check("rights: the Stock group has the Edit stock records row, after Manage stock", /Editor mode on the piece sheet/.test(await page.textContent('#matrix tr[data-right="can_edit_stock"] th')) && JSON.stringify(await page.$$eval('#matrix tbody tr[data-right]', (rs) => rs.map((r) => r.dataset.right).filter((k) => /_stock$/.test(k)))) === JSON.stringify(["can_view_stock", "can_manage_stock", "can_edit_stock"]) && /Edit stock records/.test(await page.getAttribute(cell("Zz Rita Rep", "can_edit_stock"), "aria-label")));
+    check("rights: Edit stock records is disabled while Manage stock is off, with the hint", await page.isDisabled(cell("Zz Rita Rep", "can_edit_stock")) && (await page.getAttribute(cell("Zz Rita Rep", "can_edit_stock"), "title")) === 'Needs "Manage stock".' && await page.isEnabled(cell("Zz Lena Lead", "can_edit_stock")));
+    const editCalls = callsOf("set_right").length;
+    await page.click(cell("Zz Rita Rep", "can_edit_stock"), { force: true, timeout: 1500 }).catch(() => {});
+    check("rights: a tap on the disabled box sends nothing", callsOf("set_right").length === editCalls && !person("Zz Rita Rep").rights.can_edit_stock);
+    await page.click(cell("Zz Lena Lead", "can_edit_stock"));
+    await page.waitForFunction(() => document.querySelector("#toast").textContent === "Zz Lena Lead: Edit stock records is on.");
+    check("rights: toggling Edit stock records sends can_edit_stock", callsOf("set_right").slice(-1)[0].right === "can_edit_stock" && person("Zz Lena Lead").rights.can_edit_stock === true);
+    await page.click(cell("Zz Lena Lead", "can_manage_stock"));
+    await page.waitForFunction(() => document.querySelector("#toast").textContent === "Zz Lena Lead: Manage stock is off.");
+    check("rights: Manage stock off shows both boxes off, from the server's answer, and the edit box is disabled", (await page.getAttribute(cell("Zz Lena Lead", "can_manage_stock"), "aria-pressed")) === "false" && (await page.getAttribute(cell("Zz Lena Lead", "can_edit_stock"), "aria-pressed")) === "false" && await page.isDisabled(cell("Zz Lena Lead", "can_edit_stock")) && !person("Zz Lena Lead").rights.can_edit_stock);
+    await page.waitForFunction(() => /Edit stock records: off/.test(document.querySelector("#history").textContent));
+    await page.click(cell("Zz Lena Lead", "can_manage_stock"));
+    await page.waitForFunction(() => document.querySelector("#toast").textContent === "Zz Lena Lead: Manage stock is on.");
+    check("rights: Manage stock back on leaves Edit stock records off", (await page.getAttribute(cell("Zz Lena Lead", "can_edit_stock"), "aria-pressed")) === "false" && await page.isEnabled(cell("Zz Lena Lead", "can_edit_stock")));
+    await page.click(cell("Zz Rita Rep", "can_view_stock"));
+    await page.waitForFunction(() => document.querySelector("#toast").textContent === "Zz Rita Rep: See stock is on.");
+    const sent = callsOf("set_right").slice(-1)[0];
+    check("rights: a tap switches it on at once", sent.right === "can_view_stock" && sent.on === true && sent.person_id === person("Zz Rita Rep").person_id && person("Zz Rita Rep").rights.can_view_stock && (await page.getAttribute(cell("Zz Rita Rep", "can_view_stock"), "aria-pressed")) === "true");
+    await page.waitForFunction(() => { const h = document.querySelector("#history"); return !!h && /See stock: on/.test(h.textContent); });
+    check("rights: the change is at the top of the history", /Zz Tessa Boss/.test(await page.textContent("#history .h-line")) && /Zz Rita Rep/.test(await page.textContent("#history .h-line")) && /See stock: on/.test(await page.textContent("#history .h-line")));
+    await page.click(cell("Zz Rita Rep", "can_view_stock"));
+    await page.waitForFunction(() => document.querySelector("#toast").textContent === "Zz Rita Rep: See stock is off.");
+    check("rights: a second tap switches it off", !person("Zz Rita Rep").rights.can_view_stock);
+    check("rights: my own access to this tool cannot be tapped away", await page.isDisabled(cell("Zz Tessa Boss", "can_manage_access")) && /cannot remove your own access/.test(await page.getAttribute(cell("Zz Tessa Boss", "can_manage_access"), "title")) && await page.isEnabled(cell("Zz Peter Peek", "can_manage_access")) && await page.isEnabled(cell("Zz Tessa Boss", "can_view_logins")));
+    mock.failNext = "set_right";
+    await page.click(cell("Zz Nina New", "can_view_crm"));
+    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+    check("rights: a failed switch says so and the cell stays as it was", (await page.getAttribute(cell("Zz Nina New", "can_view_crm"), "aria-pressed")) === "false" && !person("Zz Nina New").rights.can_view_crm && await page.isEnabled(cell("Zz Nina New", "can_view_crm")));
+    mock.delay.set_right = 400;
+    await page.click(cell("Zz Nina New", "can_view_crm"));
+    check("rights: while one switch is being saved it cannot be tapped again", await page.isDisabled(cell("Zz Nina New", "can_view_crm")) && await page.isEnabled(cell("Zz Nina New", "can_edit_crm")));
+    await page.waitForFunction(() => /is on\./.test(document.querySelector("#toast").textContent));
+    delete mock.delay.set_right;
+    check("rights: switched-off people have no column", !(await page.textContent("#matrix thead")).includes("Zz Gone Gary"));
+    const hist = await page.$$eval("#history .h-line", (ls) => ls.map((l) => l.textContent));
+    check("rights: the history reads in words — rights, roles, passcodes", hist.some((t) => /Manage stock: on/.test(t)) && hist.some((t) => /Role: empty → Sales Rep/.test(t)) && hist.some((t) => /new passcode/.test(t)) && hist.every((t) => /\d{1,2} Mar 2031, \d\d:\d\d/.test(t)), hist.slice(0, 4));
+    // from a person's card
+    await go(page, "#/people"); await openCard(page, "Zz Peter Peek"); await page.click("#panel-rights");
+    await page.waitForSelector("#matrix");
+    check("rights: the card's link lands on Rights", (await page.getAttribute("#tab-rights", "aria-current")) === "page" && !(await page.$("#person-panel")));
+    check("rights: no script errors", errors.length === 0, errors);
+    await shot(page, "a03-rights");
+    await ctx.close();
+  });
+
+  await run("rights narrow", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { touch: true });
+    await go(page, "#/rights"); await page.waitForSelector("#who");
+    check("rights (phone): one person at a time, chosen from a list", !(await page.$("#matrix")) && JSON.stringify(await page.$$eval("#who option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["Zz Tessa Boss · Retail Director", "Zz Lena Lead · Head of Sales", "Zz Rita Rep · Sales Rep", "Zz Nina New · Sales Rep", "Zz Peter Peek · Managing Partner"]));
+    await page.selectOption("#who", { label: "Zz Rita Rep · Sales Rep" });
+    check("rights (phone): every right is a row with its words and On or Off", (await page.$$("#rights-host .cell.row")).length === 25 && /See clients/.test(await page.textContent('.cell.row[data-right="can_view_crm"]')) && /On$/.test((await page.textContent('.cell.row[data-right="can_view_crm"]')).trim()) && /Off$/.test((await page.textContent('.cell.row[data-right="can_view_stock"]')).trim()));
+    await page.click('.cell.row[data-right="can_view_stock"]');
+    await page.waitForFunction(() => document.querySelector("#toast").textContent === "Zz Rita Rep: See stock is on.");
+    check("rights (phone): a tap switches it, and the person stays chosen", person("Zz Rita Rep").rights.can_view_stock && (await page.$eval("#who", (s) => s.options[s.selectedIndex].textContent)) === "Zz Rita Rep · Sales Rep" && /On$/.test((await page.textContent('.cell.row[data-right="can_view_stock"]')).trim()));
+    await page.selectOption("#who", { label: "Zz Tessa Boss · Retail Director" });
+    check("rights (phone): my own access row cannot be tapped", await page.isDisabled('.cell.row[data-right="can_manage_access"]'));
+    check("rights (phone): no script errors", errors.length === 0, errors);
+    await shot(page, "a04-rights-phone");
+    await ctx.close();
+  });
+
+  await run("guarded rights", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1440, height: 900 }, { hash: "#/rights" });
+    await page.waitForSelector("#matrix");
+    const cell = (n, k) => `.cell[data-person="${person(n).person_id}"][data-right="${k}"]`;
+    check("rights: Refund a sale is gone", !(await page.$('#matrix tr[data-right="can_refund_sales"]')) && !/Refund a sale/.test(await page.textContent("#matrix")));
+    check("rights: Edit Performance is directly under See Performance, with its hint", JSON.stringify(await page.$$eval('#matrix tbody tr[data-right]', (rs) => rs.map((r) => r.dataset.right).filter((k) => /performance|kpis/.test(k)))) === JSON.stringify(["can_view_performance", "can_edit_performance", "can_view_manager_kpis", "can_view_my_performance"]) && /Edit Performance/.test(await page.textContent('#matrix tr[data-right="can_edit_performance"] th')) && /Change targets and mark tickets\./.test(await page.textContent('#matrix tr[data-right="can_edit_performance"] th'))
+      && (await page.$eval('#matrix tr[data-right="can_view_performance"]', (r) => r.nextElementSibling.dataset.right)) === "can_edit_performance");
+    // the five ask first
+    const guarded = [["can_view_cost", "See cost and margin"], ["can_export_crm", "Export to Excel"], ["can_void_sales", "Void a sale"], ["can_manage_access", "Manage access"], ["can_edit_performance", "Edit Performance"],
+      ["can_view_manager_kpis", "Managers' KPIs"], ["can_view_my_performance", "My performance"]];
+    // give: Zz Peter Peek has can_view_performance already, Zz Lena Lead does not -> use Zz Peter Peek for edit performance
+    let n = callsOf("set_right").length;
+    await page.click(cell("Zz Lena Lead", "can_view_cost"));
+    const gv = await cfInfo(page);
+    check("guarded: the kit's confirm, Give the right on a primary button, Cancel focused, the right Off → On", gv.ok === "Give the right" && gv.primary && !gv.danger && gv.focus &&
+      rowsAre(gv, [["See cost and margin", "Off", "On"]]), gv);
+    check("guarded: giving a sensitive right asks first, naming the person and the right", (await page.textContent(".kit-confirm .kit-dlg-title")) === 'Give Zz Lena Lead the right "See cost and margin"?' && callsOf("set_right").length === n);
+    await no(page);
+    check("guarded: Cancel sends nothing and the switch stays off", callsOf("set_right").length === n && (await page.getAttribute(cell("Zz Lena Lead", "can_view_cost"), "aria-pressed")) === "false" && !person("Zz Lena Lead").rights.can_view_cost && !(await page.$(CF)));
+    await page.click(cell("Zz Lena Lead", "can_view_cost")); await yes(page);
+    await page.waitForFunction(() => document.querySelector("#toast").textContent === "Zz Lena Lead: See cost and margin is on.");
+    check("guarded: Yes gives it", person("Zz Lena Lead").rights.can_view_cost === true && callsOf("set_right").length === n + 1 && (await page.getAttribute(cell("Zz Lena Lead", "can_view_cost"), "aria-pressed")) === "true");
+    await page.click(cell("Zz Lena Lead", "can_view_cost"));
+    const tk = await cfInfo(page);
+    check("guarded: taking away, Take the right away on a danger button, the right On → Off", tk.ok === "Take the right away" && tk.danger && tk.focus && rowsAre(tk, [["See cost and margin", "On", "Off"]]), tk);
+    check("guarded: taking one away asks first, in its own words", (await page.textContent(".kit-confirm .kit-dlg-title")) === 'Take the right "See cost and margin" from Zz Lena Lead?');
+    await no(page);
+    check("guarded: Cancel keeps it on", person("Zz Lena Lead").rights.can_view_cost === true && (await page.getAttribute(cell("Zz Lena Lead", "can_view_cost"), "aria-pressed")) === "true");
+    await page.click(cell("Zz Lena Lead", "can_view_cost")); await yes(page);
+    await page.waitForFunction(() => document.querySelector("#toast").textContent === "Zz Lena Lead: See cost and margin is off.");
+    check("guarded: Yes takes it away", person("Zz Lena Lead").rights.can_view_cost === false);
+    // the others: nothing asked
+    n = callsOf("set_right").length;
+    await page.click(cell("Zz Nina New", "can_view_crm"));
+    await page.waitForFunction(() => /Zz Nina New: See clients is on/.test(document.querySelector("#toast").textContent));
+    check("guarded: an ordinary right is switched at once, no question", !(await page.$(CF)) && callsOf("set_right").length === n + 1 && person("Zz Nina New").rights.can_view_crm);
+    // each of the five asks
+    const asked = [];
+    for (const [k, l] of guarded) {
+      const who = k === "can_manage_access" ? "Zz Nina New" : k === "can_edit_performance" || k === "can_view_manager_kpis" ? "Zz Peter Peek" : "Zz Rita Rep";
+      if (person(who).rights[k]) continue;
+      await page.click(cell(who, k));
+      await page.waitForSelector(CF);
+      asked.push((await page.textContent(".kit-confirm .kit-dlg-title")) === `Give ${who} the right "${l}"?`);
+      await no(page);
+    }
+    check("guarded: all seven sensitive rights ask first, the two new Performance rights among them", asked.length === 7 && asked.every(Boolean), asked);
+    // a database refusal: edit performance without view
+    await page.click(cell("Zz Lena Lead", "can_edit_performance")); await yes(page);
+    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+    check("guarded: a refusal from the database is shown as it is said, and the switch is back as it was", (await toastText(page)) === "Give the right to see Performance first." && (await page.getAttribute(cell("Zz Lena Lead", "can_edit_performance"), "aria-pressed")) === "false" && !person("Zz Lena Lead").rights.can_edit_performance && await page.isEnabled(cell("Zz Lena Lead", "can_edit_performance")));
+    // my own access: still not tappable
+    check("guarded: my own access to this tool is still not tappable", await page.isDisabled(cell("Zz Tessa Boss", "can_manage_access")));
+    // switching See Performance off for someone who has Edit Performance asks first, naming both; Cancel changes nothing
+    await page.click(cell("Zz Peter Peek", "can_edit_performance")); await yes(page);
+    await page.waitForFunction(() => /Zz Peter Peek: Edit Performance is on/.test(document.querySelector("#toast").textContent));
+    let c0 = callsOf("set_right").length;
+    await page.click(cell("Zz Peter Peek", "can_view_performance"));
+    const cs = await cfInfo(page);
+    check("cascade: the kit's confirm, Take both away on a danger button, both rights On → Off", cs.ok === "Take both away" && cs.danger && cs.focus &&
+      rowsAre(cs, [["See Performance", "On", "Off"], ["Edit Performance", "On", "Off"]]), cs);
+    check("cascade: See Performance off for a person with Edit asks first, naming both rights",
+      (await page.textContent(".kit-confirm .kit-dlg-title")) === 'Take "See Performance" from Zz Peter Peek? "Edit Performance" goes too.' && /"Edit Performance" needs "See Performance"\./.test(await page.textContent(CF)) && callsOf("set_right").length === c0, await page.textContent(CF));
+    await no(page);
+    check("cascade: Cancel sends nothing; both stay on", callsOf("set_right").length === c0 && person("Zz Peter Peek").rights.can_view_performance && person("Zz Peter Peek").rights.can_edit_performance && (await page.getAttribute(cell("Zz Peter Peek", "can_view_performance"), "aria-pressed")) === "true");
+    await page.click(cell("Zz Peter Peek", "can_view_performance")); await yes(page);
+    await page.waitForFunction(() => /Zz Peter Peek: See Performance is off/.test(document.querySelector("#toast").textContent));
+    check("cascade: Yes switches See off, and Edit goes with it", callsOf("set_right").length === c0 + 1 && !person("Zz Peter Peek").rights.can_view_performance && !person("Zz Peter Peek").rights.can_edit_performance
+      && (await page.getAttribute(cell("Zz Peter Peek", "can_edit_performance"), "aria-pressed")) === "false");
+    // without Edit, See Performance is an ordinary switch: no question
+    c0 = callsOf("set_right").length;
+    await page.click(cell("Zz Peter Peek", "can_view_performance"));
+    await page.waitForFunction(() => /Zz Peter Peek: See Performance is on/.test(document.querySelector("#toast").textContent));
+    await page.click(cell("Zz Peter Peek", "can_view_performance"));
+    await page.waitForFunction(() => /Zz Peter Peek: See Performance is off/.test(document.querySelector("#toast").textContent));
+    check("cascade: without Edit, See Performance switches at once both ways", !(await page.$(CF)) && callsOf("set_right").length === c0 + 2);
+    // the two new Performance rights: their words; "Managers' KPIs" needs See Performance and goes off with it; "My performance" stands alone
+    check("rights: Managers' KPIs and My performance follow, each with its hint", /Managers' KPIs/.test(await page.textContent('#matrix tr[data-right="can_view_manager_kpis"] th')) && /See and edit the managers' scorecards\./.test(await page.textContent('#matrix tr[data-right="can_view_manager_kpis"] th'))
+      && /My performance/.test(await page.textContent('#matrix tr[data-right="can_view_my_performance"] th')) && /See own target, sales and programmes\./.test(await page.textContent('#matrix tr[data-right="can_view_my_performance"] th')));
+    await page.click(cell("Zz Peter Peek", "can_view_manager_kpis")); await yes(page);
+    await page.waitForFunction(() => /Give the right to see Performance first\./.test(document.querySelector("#toast").textContent));
+    check("managers: refused without See Performance, in the database's words, and the switch stays off", !person("Zz Peter Peek").rights.can_view_manager_kpis && (await page.getAttribute(cell("Zz Peter Peek", "can_view_manager_kpis"), "aria-pressed")) === "false");
+    await page.click(cell("Zz Peter Peek", "can_view_my_performance")); await yes(page);
+    await page.waitForFunction(() => /Zz Peter Peek: My performance is on/.test(document.querySelector("#toast").textContent));
+    check("my performance: given without See Performance", person("Zz Peter Peek").rights.can_view_my_performance && !person("Zz Peter Peek").rights.can_view_performance);
+    await page.click(cell("Zz Peter Peek", "can_view_performance"));
+    await page.waitForFunction(() => /Zz Peter Peek: See Performance is on/.test(document.querySelector("#toast").textContent));
+    await page.click(cell("Zz Peter Peek", "can_view_manager_kpis")); await yes(page);
+    await page.waitForFunction(() => /Zz Peter Peek: Managers' KPIs is on/.test(document.querySelector("#toast").textContent));
+    c0 = callsOf("set_right").length;
+    await page.click(cell("Zz Peter Peek", "can_view_performance"));
+    const cm = await cfInfo(page);
+    check("cascade (managers): See Performance off asks first, naming Managers' KPIs", cm.ok === "Take both away" && cm.danger && rowsAre(cm, [["See Performance", "On", "Off"], ["Managers' KPIs", "On", "Off"]])
+      && (await page.textContent(".kit-confirm .kit-dlg-title")) === 'Take "See Performance" from Zz Peter Peek? "Managers\' KPIs" goes too.' && callsOf("set_right").length === c0, cm);
+    await no(page);
+    await page.click(cell("Zz Peter Peek", "can_edit_performance")); await yes(page);
+    await page.waitForFunction(() => /Zz Peter Peek: Edit Performance is on/.test(document.querySelector("#toast").textContent));
+    c0 = callsOf("set_right").length;
+    await page.click(cell("Zz Peter Peek", "can_view_performance"));
+    const c3 = await cfInfo(page);
+    check("cascade (all three): the question names both rights that go, and lists the three changes", c3.ok === "Take all three away" && c3.danger && c3.focus
+      && rowsAre(c3, [["See Performance", "On", "Off"], ["Edit Performance", "On", "Off"], ["Managers' KPIs", "On", "Off"]])
+      && (await page.textContent(".kit-confirm .kit-dlg-title")) === 'Take "See Performance" from Zz Peter Peek? "Edit Performance" and "Managers\' KPIs" go too.'
+      && /"Edit Performance" and "Managers' KPIs" need "See Performance"\./.test(await page.textContent(CF)), c3);
+    await yes(page);
+    await page.waitForFunction(() => /Zz Peter Peek: See Performance is off/.test(document.querySelector("#toast").textContent));
+    check("cascade (all three): one request; Edit and Managers' KPIs go, My performance stays", callsOf("set_right").length === c0 + 1 && !person("Zz Peter Peek").rights.can_view_performance && !person("Zz Peter Peek").rights.can_edit_performance
+      && !person("Zz Peter Peek").rights.can_view_manager_kpis && person("Zz Peter Peek").rights.can_view_my_performance
+      && (await page.getAttribute(cell("Zz Peter Peek", "can_view_manager_kpis"), "aria-pressed")) === "false" && (await page.getAttribute(cell("Zz Peter Peek", "can_view_my_performance"), "aria-pressed")) === "true");
+    // narrow: the list asks too
+    check("guarded: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    const ph = await setup(browser, { width: 390, height: 844 }, { hash: "#/rights", touch: true });
+    await ph.page.waitForSelector("#who");
+    await ph.page.selectOption("#who", person("Zz Rita Rep").person_id);
+    const m0 = callsOf("set_right").length;
+    await ph.page.click('.cell.row[data-right="can_void_sales"]');
+    await ph.page.waitForSelector(CF);
+    check("guarded (phone): the list asks too, and Cancel sends nothing", /^Give Zz Rita Rep the right "Void a sale"\?$/.test(await ph.page.textContent(".kit-confirm .kit-dlg-title")) && (await no(ph.page), callsOf("set_right").length === m0) && /Off$/.test((await ph.page.textContent('.cell.row[data-right="can_void_sales"]')).trim()));
+    await ph.ctx.close();
+  });
+};

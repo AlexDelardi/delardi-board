@@ -1,0 +1,100 @@
+/* ===========================================================================
+   Delardi Access. The look is the shared UI kit above (ui/kit.css, inlined by
+   build.py); what follows is this tool's layout only, written with kit tokens:
+   palette colours, square corners, no shadows, no dark mode. iPad first:
+   every control is a 44 px target, nothing scrolls sideways at 768 or 1024.
+   ========================================================================= */
+body { overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+html { -webkit-tap-highlight-color: transparent; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: inherit; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ------------------------------------------------------------------ header */
+/* the pinned block (.kit-top), the tab row and its wrapping are the kit's (ui/kit.css) */
+
+/* ----------------------------------------------------------------- buttons */
+.btn { min-width: var(--tap); white-space: nowrap; }
+.btn.subtle { background: transparent; color: var(--slate); border-color: transparent; font-weight: 400; }
+.btn.subtle:hover { background: var(--card); color: var(--navy); }
+
+/* ------------------------------------------------------------------ screens */
+main { padding: 24px 24px 96px; }
+.screen { max-width: 1200px; margin: 0 auto; }
+.screen-head { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 16px; }
+.screen-head .title { margin: 0; flex: 1 1 auto; color: var(--navy); }
+.screen-head { justify-content: flex-end; margin-bottom: 8px; }
+.screen-head .aside { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* ------------------------------------------------------------------- access */
+/* The page is tinted and each person is a white card on it, as in the task tracker. */
+body { background: var(--card); }
+.screen.in-season > .screen-head { padding-right: 150px; min-height: 48px; }
+@media (max-width: 599px) { .screen.in-season > .screen-head { padding-right: 0; } .screen.in-season > .screen-head .title { padding-right: 56px; } }
+.screen.wide { max-width: 1500px; }
+.screen .notice { background: var(--white); }
+.sec-title { display: flex; align-items: center; gap: 10px; margin: 28px 0 8px; color: var(--navy); font: 400 21px/1.3 var(--serif); }
+.meta-bit { color: var(--slate); font: 13px/1.4 var(--sans); }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.field .hint { color: var(--slate); }
+.form-err { margin: 0; color: var(--alert); font-weight: 700; }
+.form-foot a.btn { text-decoration: none; }
+input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(--alert); }
+.table-wrap { max-width: 100%; overflow-x: auto; background: var(--white); border: 1px solid var(--mist); }
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 0 0 8px; padding: 12px 14px; background: var(--white); border: 1px solid var(--mist); }
+.filter { display: flex; flex-direction: column; gap: 4px; min-width: 180px; }
+/* ----------------------------------------------------------------- dialogs */
+.modal-wrap { padding: 24px; }                  /* stacking is the kit's: panel 100, modal 110, dialog 115, toast 120 */
+.modal-scrim { position: fixed; }
+.modal { padding: 0; width: 640px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
+.modal.confirm, .confirm .modal { width: 480px; }
+.modal-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 24px; border-bottom: 1px solid var(--mist); }
+.modal-head h3 { flex: 1; min-width: 0; margin: 0; font: normal 21px/1.3 var(--serif); color: var(--navy-deep); }
+.modal-head .close { font-size: 22px; line-height: 1; }
+.modal-body { padding: 16px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.modal-body p { margin: 0; line-height: 1.5; }
+.modal-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--mist); }
+
+/* ---------------------------------------------------------- lock card */
+
+/* ------------------------------------------------------------------- toast */
+.toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
+.toast.show { opacity: 1; }
+
+/* ---------------------------------------------------- narrower: portrait iPad */
+@media (max-width: 900px) {
+  main { padding: 16px 16px 96px; }
+}
+@media (max-width: 720px) {
+  .modal-wrap { padding: 0; align-items: flex-end; }
+  .modal, .modal.confirm, .confirm .modal { width: 100%; max-height: 92vh; }
+  .hide-sm { display: none !important; }
+}
+/* ---------------------------------------------------------------- seasonal mark
+   One decoration in the top right corner of a screen, on the title's line and never over it. */
+.screen.in-season { position: relative; }
+.screen.in-season > .title { padding-right: 144px; min-height: 48px; }
+.season-mark { position: absolute; top: -6px; right: 0; display: inline-flex; align-items: flex-start; gap: 4px; pointer-events: none; user-select: none; }
+.season-mark img { display: block; pointer-events: none; }
+.season-mark img[data-k="mini"] { margin-top: 12px; }
+@media (max-width: 599px) { .screen.in-season > .title { padding-right: 48px; min-height: 0; } .season-mark { top: 0; } }
+@media print { .season-mark { display: none; } }
+/* ------------------------------------------------------------ phone (up to 599 px)
+   One slim navy row with a menu button; the tabs stay pinned; tables scroll in
+   their own box and keep their first column. */
+@media (max-width: 599px) {
+  main { padding: 12px 16px 96px; }
+  main, .screen, .screen > * { min-width: 0; }
+  .screen { max-width: 100%; }
+  .title { font-size: 24px; }
+  /* a wide table scrolls inside its own box and its first column stays put */
+  .table-wrap { max-width: 100%; }
+  .table-wrap .tbl th:first-child, .table-wrap .tbl td:first-child { position: sticky; left: 0; z-index: 1; background: var(--white); min-width: 104px; max-width: 132px; white-space: normal; overflow-wrap: break-word; }
+  .table-wrap .tbl thead th:first-child { background: var(--card); }
+}
+@media (max-width: 599px) {
+  .screen-head { align-items: stretch; flex-direction: column; gap: 8px; }
+  .screen-head .aside .btn { flex: 1 1 auto; }
+  .filter { flex: 1 1 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }

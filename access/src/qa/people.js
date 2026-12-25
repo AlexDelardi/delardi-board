@@ -1,0 +1,182 @@
+// The list of people, the card and Add, a person without a passcode, Sells. (Run by qa/test.js.)
+const { mock, CF, yes, no, cfInfo, rowsAre, check, setup, login, names, callsOf, toastText, go, shot, person, openCard } = require("./lib");
+
+module.exports = async (run, browser) => {
+  await run("people", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+    check("people: the active people, in order, each a card", JSON.stringify(await names(page, "#people-on")) === JSON.stringify(["Zz Tessa Boss", "Zz Lena Lead", "Zz Rita Rep", "Zz Nina New", "Zz Peter Peek"]));
+    const lena = await page.textContent('.person:has(.person-name:text-is("Zz Lena Lead"))');
+    check("people: a card says the role, the rep name, the last sign-in and how many rights", /Head of Sales/.test(lena) && /Sales rep: Zz Lena L\./.test(lena) && /Last sign-in 2 Mar 2031/.test(lena) && /9 of 25 rights/.test(lena), lena);
+    check("people: it says whether the passcode can be looked up", /Passcode set earlier/.test(lena) && /Passcode can be looked up/.test(await page.textContent('.person:has(.person-name:text-is("Zz Rita Rep"))')));
+    check("people: my own card is marked", /This is you\./.test(await page.textContent('.person:has(.person-name:text-is("Zz Tessa Boss"))')) && !/This is you/.test(lena));
+    check("people: no sign-in is said, not left blank", /No sign-in on record/.test(await page.textContent('.person:has(.person-name:text-is("Zz Nina New"))')));
+    check("people: switched-off and test logins are folded away, counted", (await page.textContent("#people-off summary")) === "Switched off (2)" && !(await page.isVisible('#people-off .person')));
+    await page.click("#people-off summary");
+    check("people: opened, they are listed and marked", JSON.stringify(await names(page, "#people-off")) === JSON.stringify(["Zz Gone Gary", "Claude QA"]) && /Test login/.test(await page.textContent('#people-off .person:has(.person-name:text-is("Claude QA"))')));
+    check("people: no passcode is anywhere on the page", !(await page.content()).includes("opal4821"));
+
+    // change the role and the rep name
+    await openCard(page, "Zz Nina New");
+    check("panel: opens on the person, Save waits for a change", (await page.textContent("#panel-title")) === "Zz Nina New" && await page.isDisabled("#panel-save") && (await page.inputValue("#p-role")) === "Sales Rep");
+    await page.fill("#p-role", "Senior Sales Rep"); await page.fill("#p-rep", "Zz Nina N.");
+    await page.click("#panel-save");
+    await page.waitForFunction(() => document.querySelector("#toast").textContent === "Saved.");
+    await page.waitForFunction(() => /Senior Sales Rep/.test([...document.querySelectorAll(".person")].filter((n) => /Zz Nina New/.test(n.textContent)).map((n) => n.textContent).join()), null, { timeout: 3000 }).catch(() => 0);   // "Saved." comes before the fresh list is drawn; a list that never follows fails below
+    const sent = callsOf("save_person").slice(-1)[0].person;
+    check("panel: only the role, the rep name and Sells are sent", JSON.stringify(Object.keys(sent).sort()) === JSON.stringify(["person_id", "rep", "role", "sells"]) && sent.role === "Senior Sales Rep" && sent.sells === false);
+    check("panel: saved, and the card behind follows", person("Zz Nina New").rep === "Zz Nina N." && /Senior Sales Rep/.test(await page.textContent('.person:has(.person-name:text-is("Zz Nina New"))')) && await page.isDisabled("#panel-save"));
+    check("panel: a link goes to this person's rights", /2 of 25 rights/.test(await page.textContent("#panel-rights")));
+    // a refusal is shown in the panel
+    mock.failNext = "save_person";
+    await page.fill("#p-role", "Other"); await page.click("#panel-save");
+    await page.waitForSelector("#panel-err:not([hidden])");
+    check("panel: a failed save says so and keeps what was typed", (await page.textContent("#panel-err")) === "Something went wrong on the server." && (await page.inputValue("#p-role")) === "Other" && person("Zz Nina New").role === "Senior Sales Rep");
+    // with the kit's menu open over it, Escape closes the menu only
+    await page.evaluate(() => kitShellOpen()); await page.waitForSelector("#kit-menu");
+    await page.keyboard.press("Escape");
+    check("panel: Escape with the kit menu open closes the menu, not the panel", !(await page.$("#kit-menu")) && !!(await page.$("#person-panel")));
+    await page.keyboard.press("Escape");
+    await yes(page);                               // what was typed is not saved: Leave
+    await page.waitForSelector("#person-panel", { state: "detached" });
+    check("panel: Escape closes it", !(await page.$("#person-panel")));
+
+    // switch off, with a question first
+    await openCard(page, "Zz Nina New");
+    await page.click("#panel-switch"); await page.waitForSelector(CF);
+    check("switch off: asks first, in plain words", /Switch Zz Nina New off\?/.test(await page.textContent(CF)) && /signed out at once/.test(await page.textContent(CF)));
+    const so = await cfInfo(page);
+    check("switch off: the kit's confirm, Switch off on a danger button, Cancel focused", so.n === 1 && so.title === "Switch Zz Nina New off?" && so.ok === "Switch off" && so.danger && so.cancel === "Cancel" && so.focus, so);
+    check("switch off: the list of changes: her state, switched on → switched off", rowsAre(so, [["Access", "switched on", "switched off"]]), so.rows);
+    await no(page);
+    check("switch off: No leaves her on", person("Zz Nina New").active && !!(await page.$("#person-panel")));
+    await page.click("#panel-switch"); await yes(page);
+    await page.waitForSelector("#person-panel", { state: "detached" });
+    check("switch off: she leaves the active list and is counted below", !(await names(page, "#people-on")).includes("Zz Nina New") && (await page.textContent("#people-off summary")) === "Switched off (3)" && !person("Zz Nina New").active && (await toastText(page)) === "Zz Nina New is switched off.");
+    check("switch off: no open tasks, so the old question; asked for the counts first, then sent through switch_off with no taker, never through save_person",
+      !so.text.includes("Who takes") && so.rows.length === 1 && callsOf("tasks_of").length === 2 && callsOf("tasks_of").every((c) => c.person_id === person("Zz Nina New").person_id && !("take_id" in c))
+      && callsOf("switch_off").length === 1 && callsOf("switch_off")[0].person_id === person("Zz Nina New").person_id && !("take_id" in callsOf("switch_off")[0]) && !callsOf("save_person").some((c) => c.person && "active" in c.person), mock.calls.slice(-4));
+    await page.click("#people-off summary"); await openCard(page, "Zz Nina New");
+    check("switch on: the same card offers to switch her back on", (await page.textContent("#panel-switch")) === "Switch on" && (await page.textContent("#p-state")) === "Switched off");
+    await page.click("#panel-switch");
+    const sn = await cfInfo(page);
+    check("switch on: the kit's confirm, same words, Switch on on a primary button, the list switched off → switched on", sn.title === "Switch Zz Nina New on?" && sn.ok === "Switch on" && sn.primary && !sn.danger && sn.focus &&
+      sn.text.includes("They can sign in again with their passcode and the rights they had.") && rowsAre(sn, [["Access", "switched off", "switched on"]]), sn);
+    await no(page);
+    check("switch on: Cancel leaves her off", !person("Zz Nina New").active && !!(await page.$("#person-panel")));
+    await page.click("#panel-switch"); await yes(page);
+    await page.waitForSelector("#person-panel", { state: "detached" });
+    check("switch on: back in the active list with her rights", (await names(page, "#people-on")).includes("Zz Nina New") && person("Zz Nina New").rights.can_view_catalogue);
+    check("switch on: still through save_person, and no hand-over button for a switched-off person with no tasks", callsOf("save_person").filter((c) => c.person && c.person.active === true).length === 1 && callsOf("switch_off").length === 1);
+    await openCard(page, "Zz Tessa Boss");
+    check("my own card: no way to switch myself off", !(await page.$("#panel-switch")) && /This is you\./.test(await page.textContent("#person-panel")));
+    await page.click("#panel-close");
+    check("people: no script errors", errors.length === 0, errors);
+    await shot(page, "a01-people");
+    await ctx.close();
+  });
+
+  await run("add", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+    await page.click("#add-person"); await page.waitForSelector("#person-form");
+    check("add: name, role, rep name and whose rights to start from", !!(await page.$("#p-name")) && !!(await page.$("#p-role")) && !!(await page.$("#p-rep")) && JSON.stringify(await page.$$eval("#p-copy option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["Nobody: no rights", "Zz Tessa Boss", "Zz Lena Lead", "Zz Rita Rep", "Zz Nina New", "Zz Peter Peek"]));
+    check("add: it says the name is for good and a passcode is made", /cannot be changed later/.test(await page.textContent("#person-form")) && /A passcode is generated/.test(await page.textContent("#person-form")));
+    await page.click("#panel-save");
+    check("add: no name, no call", (await page.textContent("#panel-err")) === "Give the person a name." && callsOf("save_person").length === 0 && (await page.getAttribute("#p-name", "aria-invalid")) === "true");
+    await page.fill("#p-name", "zz lena lead"); await page.click("#panel-save");
+    await page.waitForFunction(() => /already a person/.test(document.querySelector("#panel-err").textContent));
+    check("add: a name already taken is refused by the server, in its words", !mock.people.some((p) => p.name === "zz lena lead"));
+    await page.fill("#p-name", "Zz Omar Fresh"); await page.fill("#p-role", "Sales Rep"); await page.selectOption("#p-copy", { label: "Zz Rita Rep" });
+    await page.click("#panel-save");
+    await page.waitForSelector("#code-dialog");
+    const code = await page.textContent("#code-out");
+    check("add: the passcode is shown once, to hand over", /^[a-z]+\d{4}$/.test(code) && mock.codes[person("Zz Omar Fresh").person_id] === code && /Passcode for Zz Omar Fresh/.test(await page.textContent("#code-dialog")), code);
+    check("add: the person is in the list with the copied rights", (await names(page, "#people-on")).includes("Zz Omar Fresh") && /4 of 25 rights/.test(await page.textContent('.person:has(.person-name:text-is("Zz Omar Fresh"))')) && person("Zz Omar Fresh").rights.can_edit_crm && !person("Zz Omar Fresh").rights.can_manage_access);
+    check("add: the panel is closed behind the passcode", !(await page.$("#person-panel")));
+    await page.click("#code-ok");
+    check("add: closed, the passcode is nowhere on the page", !(await page.$("#code-dialog")) && !(await page.content()).includes(code) && !(await page.evaluate((c) => JSON.stringify(S).includes(c), code)));
+    check("add: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // A person made without a passcode (a former seller, slice 5.3a): the card and the panel say so, and switching them
+  // on is refused until a passcode is issued.
+  await run("no passcode", async () => {
+    for (const lang of ["en", "ru"]) {
+      const ru = lang === "ru";
+      mock.reset();
+      const gary = person("Zz Gone Gary");
+      gary.passcode = "none"; gary.passcode_set_at = null;
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { keep: true, lang });
+      await page.click("#people-off summary");
+      const card = await page.textContent('#people-off .person:has(.person-name:text-is("Zz Gone Gary"))');
+      check(lang + " no passcode: the card says so", card.includes(ru ? "Нет кода" : "No passcode") && !card.includes(ru ? "Код задан ранее" : "Passcode set earlier"), card);
+      check(lang + " no passcode: the other cards are as before", (await page.textContent('#people-off .person:has(.person-name:text-is("Claude QA"))')).includes(ru ? "Код задан ранее" : "Passcode set earlier"));
+      await openCard(page, "Zz Gone Gary");
+      const st = await page.textContent("#pass-state");
+      check(lang + " no passcode: the panel says one is issued before switching on, offers New passcode, no Show",
+        st === (ru ? "У этого человека нет кода. Выдайте код, прежде чем включать его." : "This person has no passcode. Issue one before switching them on.") && !!(await page.$("#pass-new")) && !(await page.$("#pass-show")), st);
+      await page.click("#panel-switch");
+      await yes(page);
+      await page.waitForFunction(() => document.querySelector("#toast.show.err"));
+      const t = await page.textContent("#toast");
+      check(lang + " no passcode: switching on is refused with the sentence, and they stay off", t === (ru ? "Сначала выдайте код." : "Issue a passcode first.") && !person("Zz Gone Gary").active && !!(await page.$("#person-panel")), t);
+      check(lang + " no passcode: no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+  });
+
+  // Sells (wave 5 slice 5.3b): a tick in the person panel, in the look of a right, saved with the form and logged.
+  await run("sells", async () => {
+    for (const lang of ["en", "ru"]) {
+      const ru = lang === "ru";
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { lang });
+      await openCard(page, "Zz Rita Rep");
+      const tick = async () => page.evaluate(() => { const b = document.querySelector("#p-sells"), r = b.getBoundingClientRect(), cs = getComputedStyle(b);
+        return { pressed: b.getAttribute("aria-pressed"), tag: b.querySelector(".tag").textContent, name: b.querySelector(".row-name").textContent, h: r.height, radius: cs.borderRadius, shadow: cs.boxShadow, inForm: !!b.closest("#person-form") }; });
+      let t = await tick();
+      check(lang + " sells: a tick in the panel's form, on for a seller, in the look of a right (44 px, square, no shadow)",
+        t.inForm && t.pressed === "true" && t.tag === (ru ? "Вкл" : "On") && t.name === (ru ? "Продаёт" : "Sells") && t.h >= 44 && /^0px/.test(t.radius) && t.shadow === "none", t);
+      await page.click("#panel-close");
+      await openCard(page, "Zz Nina New");
+      t = await tick();
+      check(lang + " sells: off for a person who does not sell; Save waits", t.pressed === "false" && t.tag === (ru ? "Выкл" : "Off") && await page.isDisabled("#panel-save"), t);
+      await page.click("#p-sells");
+      t = await tick();
+      check(lang + " sells: a tap ticks it and enables Save, nothing sent yet", t.pressed === "true" && t.tag === (ru ? "Вкл" : "On") && await page.isEnabled("#panel-save") && !callsOf("save_person").length, t);
+      await page.click("#panel-save");
+      await page.waitForFunction(() => document.querySelector("#toast").classList.contains("show") && !document.querySelector("#toast").classList.contains("err"));
+      const sent = callsOf("save_person").slice(-1)[0].person;
+      check(lang + " sells: saved as sells with the form", sent.sells === true && sent.person_id === person("Zz Nina New").person_id && person("Zz Nina New").sells === true && (await tick()).pressed === "true" && await page.isDisabled("#panel-save"), sent);
+      // a label another seller has: the database's refusal, in the panel, in the page's language
+      await page.fill("#p-rep", "zz rita r.");
+      await page.click("#panel-save");
+      await page.waitForSelector("#panel-err:not([hidden])");
+      check(lang + " sells: another seller's sales rep name is refused, in words", (await page.textContent("#panel-err")) === (ru ? "Такое имя продавца уже есть у кого-то другого." : "Someone else already has that sales rep name.") && person("Zz Nina New").rep === null);
+      await page.fill("#p-rep", "Shared (store)");
+      await page.click("#panel-save");
+      await page.waitForFunction((w) => document.querySelector("#panel-err").textContent === w, ru ? "Это имя магазина. Продавцу нужно своё имя." : "That sales rep name is the store's. A seller needs a name of their own.");
+      // untick, then the label goes through (not selling: the name is the person's own business)
+      await page.click("#p-sells");
+      await page.click("#panel-save");
+      await page.waitForFunction(() => !document.querySelector("#panel-save").textContent.includes("…") && document.querySelector("#panel-err").hidden);
+      check(lang + " sells: unticked, saved", person("Zz Nina New").sells === false && person("Zz Nina New").rep === "Shared (store)", person("Zz Nina New"));
+      await page.click("#panel-close");
+      // the history says it
+      await go(page, "#/rights"); await page.waitForSelector("#history .h-line");
+      const lines = await page.$$eval('#history .h-line[data-action="profile"] .h-what', (ns) => ns.map((n) => n.textContent));
+      check(lang + " sells: the history lines read sensibly", lines.includes(ru ? "Продаёт: вкл" : "Sells: on") && lines.includes(ru ? "Продаёт: выкл" : "Sells: off"), lines);
+      // a new person who sells
+      await go(page, "#/people"); await page.waitForSelector("#add-person");
+      await page.click("#add-person"); await page.waitForSelector("#p-sells");
+      check(lang + " sells: the add form has the tick, off", (await tick()).pressed === "false");
+      await page.fill("#p-name", "Zz Sam Seller"); await page.click("#p-sells");
+      await page.click("#panel-save");
+      await page.waitForSelector("#code-dialog");
+      check(lang + " sells: added as a seller", callsOf("save_person").slice(-1)[0].person.sells === true && person("Zz Sam Seller").sells === true);
+      await page.click("#code-ok");
+      check(lang + " sells: no script errors", errors.length === 0, errors);
+      await shot(page, "a20-sells-" + lang);
+      await ctx.close();
+    }
+  });
+};
