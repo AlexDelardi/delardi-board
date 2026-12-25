@@ -154,7 +154,7 @@ module.exports = async (run, browser) => {
     mock.reset(); Object.assign(taskOf(FIRST), { helper: "Zz Lena Lead", notes: "Zz Line one\nZz line two", piece_ref: "ZZ-REF-1" });
     const { ctx, page, errors, net } = await setup(browser, WIDE, { pass: "demo", hash: "#/team", keep: true });
     await open(page, FIRST);
-    check("reading: where it stands, its title, High as a tag", (await text(page, "#task-panel .crumb")) === "Shop floor / CRM" && (await text(page, "#task-name")) === FIRST && (await text(page, "#t-tags")) === "High");
+    check("reading: where it stands, its title; High is said once, among the facts", (await text(page, "#task-panel .crumb")) === "Shop floor / CRM" && (await text(page, "#task-name")) === FIRST && !(await page.$("#t-tags")) && (await facts(page))[2].includes("High"), await facts(page));
     const f = await facts(page);
     check("reading: owner with who helps, due (bold, it is overdue), priority, status", f[0] === "Owner: Zz Rita Rep + Zz Lena Lead" && /^Due: \d+ \w+ \d{4}, Overdue$/.test(f[1]) && f[2] === "Priority: High" && f[3] === "Status: To do"
       && await page.$eval("#t-facts .fact:nth-child(2) dd", (n) => n.classList.contains("strong")), f);

@@ -322,7 +322,7 @@ const pieceHref = (ref) => "../catalogue/#/list?q=" + encodeURIComponent(ref), c
 function drawRead(p, say) {
   const t = p.task, ro = !!t.archived, open = t.status !== "done", steps = p.form.checklist, clients = t.clients || [], named = clients.filter((c) => c.client_id);
   const late = open && dueGroup(t.due_on) === "overdue", high = t.priority === "high", status = p.setting || t.status;
-  const tags = [high && open ? chip(tr("High"), "act") : null, t.sensitive ? chip(tr("Sensitive"), "info") : null].filter(Boolean);
+  const tags = [t.sensitive ? chip(tr("Sensitive"), "info") : null].filter(Boolean);
   const links = named.map((c) => linkTag(clientHref(c.client_id), c.name || c.client_id, tr("Open the client's card")))
     .concat(t.piece_ref ? linkTag(pieceHref(t.piece_ref), t.piece_ref, tr("Open in the Catalogue"), "t-piece-link") : []);
   return el("div", { class: "task-read", id: "task-read" },
