@@ -296,11 +296,19 @@ function fmtTime(iso) {
 }
 // "15 Nov 2026, 14:05"
 const fmtStamp = (iso) => fmtDate(iso) + ", " + fmtTime(iso);
-// A notice goes by itself after 3 seconds. An error (isErr) stays until it is closed (its button), until the next notice
-// takes its place, or until the page is locked.
+// A notice goes by itself after 3 seconds. An error (isErr) stays until it is closed (its button), until another error
+// takes its place, or until the page is locked: a notice that comes meanwhile stands over it (.toast-note, inside its box,
+// so that it is wherever the error is) and does not take it away.
 const TOAST_MS = 3000;
 function toast(msg, isErr) {
   const t = $("#toast");
+  if (!isErr && t.matches(".err.show")) {
+    const old = $(".toast-note", t), note = el("div", { class: "toast-note", "aria-atomic": "false", text: msg });
+    if (old) old.replaceWith(note); else t.append(note);
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => note.remove(), TOAST_MS);
+    return;
+  }
   t.replaceChildren(el("span", { class: "toast-text", text: msg }), ...(isErr ? [toastClose()] : []));
   t.classList.toggle("err", !!isErr);
   t.classList.add("show");
@@ -310,13 +318,14 @@ function toast(msg, isErr) {
 function toastClose() {
   let from = null;                                 // what had the focus before the button: it gets it back
   return el("button", { type: "button", class: "toast-x", "aria-label": tr("Close"), onfocus: (e) => { from = e.relatedTarget; },
-    onclick: (e) => { const held = document.activeElement === e.currentTarget; hideToast(); if (held) kitLayerRefocus(from, from && from.id); } },
+    onclick: (e) => { const held = document.activeElement === e.currentTarget, note = $("#toast .toast-note"); hideToast(); if (note) toast(note.textContent); if (held) kitLayerRefocus(from, from && from.id); } },
     el("span", { "aria-hidden": "true", html: '<svg viewBox="0 0 20 20" width="20" height="20"><path d="m5 5 10 10M15 5 5 15"/></svg>' }));
 }
 function hideToast() {
-  const t = $("#toast"), x = $(".toast-x", t);
+  const t = $("#toast"), x = $(".toast-x", t), note = $(".toast-note", t);
   clearTimeout(toast._t);
   t.classList.remove("show");
+  if (note) note.remove();
   if (x) x.remove();                               // faded out, not taken out of the page: nothing in it may take the focus
 }
 /* The page of a screen (guideline v4): frames on white.

@@ -699,6 +699,18 @@ module.exports = async (run, browser) => {
       await ctx.close();
     });
   }
+  // slice 6.7: the search of the client panel has its magnifier, as the search of the sale
+  await run("client search magnifier", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 });
+    await page.click("#find-client"); await page.waitForSelector("#client-q");
+    const g = await page.evaluate(() => { const i = document.querySelector("#client-q"), s = i.parentElement.querySelector(".glass svg"); if (!s) return null;
+      const a = s.getBoundingClientRect(), b = i.getBoundingClientRect(); return { clear: a.left > b.left && a.right < b.left + parseFloat(getComputedStyle(i).paddingLeft), level: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 1.5, wide: b.width > 300 }; });
+    check("client search: its magnifier, clear of the text, the field as wide as before", !!g && g.clear && g.level && g.wide, JSON.stringify(g));
+    await page.fill("#client-q", "Соколова"); await page.waitForSelector("#client-results .cl-row");
+    check("client search: typing keeps the field and the focus", await page.evaluate(() => document.activeElement.id === "client-q" && document.activeElement.value === "Соколова"));
+    check("client search magnifier: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
   await run("suspend: a broken line and a failed server", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await addLine(page, "2000000000031");
