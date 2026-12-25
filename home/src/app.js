@@ -289,6 +289,7 @@
     $("signed").textContent = signed ? String(me.name || "").slice(0, 40) : "";
     var says = trouble || notice;
     $("notice-box").hidden = !says;
+    $("notice-box").className = trouble ? "err-panel" : "notice frame";      // the server did not say who this is: the kit's error panel; what else is said stands in a frame
     $("notice").hidden = !says;
     $("notice").textContent = says ? t[says] : "";
     $("again").hidden = !trouble;

@@ -88,15 +88,8 @@ h1.page { margin: 0 0 8px; color: var(--navy-deep); font: 400 28px/1.25 var(--se
 .skel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .6), transparent); animation: sh 1.2s infinite; }
 @keyframes sh { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .skel::after { animation: none; } }
-/* something failed (app.js errorPanel): the alert rule on the left, what failed, what is known, the way on */
-.err-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 16px 0; padding: 8px 16px; background: var(--white); border-left: 2px solid var(--alert); text-align: left; }
-.err-panel p { margin: 0; max-width: 640px; overflow-wrap: anywhere; }
-.err-h { color: var(--navy-deep); font: 400 17px/1.35 var(--serif); }
-.err-t { color: var(--slate); }
-.err-panel .btn { margin-top: 4px; }
-/* the catalogue did not open (app.js renderStartFailed): one framed line, the reason and Try again */
-.start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
-.start-err p { margin: 0; overflow-wrap: anywhere; }
+/* something failed (app.js errorPanel, renderStartFailed): the kit's error panel, here with the same space over it */
+.err-panel { margin: 16px 0; }
 #screen-start h1.page { margin-bottom: 16px; }
 #screen-start .loading { margin: 0; padding: 40px 20px; color: var(--slate); text-align: center; }
 /* no connection, over the page while it lasts */

@@ -53,7 +53,7 @@ main > .cards + .section-h { margin-top: 32px; }
 .scope-key svg { width: 16px; height: 16px; }
 /* Client view, one tap above the grid; the words from 1100 px, the icon alone below */
 @media (max-width: 1099px) { .listbar .client-on span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .listbar .client-on { width: 44px; padding: 0; } }
-@media (max-width: 599px) { .listbar h1.page { flex: 1 1 0; } .listbar .search { flex: 1 0 100%; } .listbar .search input { font-size: 16px; }
+@media (max-width: 599px) { .listbar h1.page { flex: 1 1 0; } .listbar .search { flex: 1 0 100%; }
   .scope-tools { gap: 8px; } .scope-tools .seg > * { padding: 4px 12px; } }
 @media (min-width: 1024px) {
   .listbar .search { flex: 1 1 160px; }

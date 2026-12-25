@@ -97,8 +97,6 @@ main { padding: 24px 24px 64px; }
 .empty p { margin: 0 0 12px; }
 .empty > :last-child { margin-bottom: 0; }
 .loading { margin: 0; padding: 40px 20px; background: var(--card); border: 1px solid var(--mist); color: var(--slate); text-align: center; }
-.err-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
-.err-box p { margin: 0; }
 
 /* ---- fields with their names; what is wrong with a form */
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

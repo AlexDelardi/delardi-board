@@ -324,3 +324,21 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
   :where(.v4) :is(.title, .h2, .phead) { break-after: avoid; }
 }
 /* ---- end of the v4 look ---- */
+
+/* ---- the error panel (guideline v4, section 2): what could not be loaded or done, one look in every tool ----
+   White, a 2 px rule of the alert red at its left, no other line. Its first line is the title; then what happened and what did not,
+   then what to do. The names are those the tools give their boxes (errorPanel, errorBox, stateBox, the page that did not open); a
+   tool sets only the space around it. It stands after .notice and .frame, whose names some of the boxes have too, and wins over them. */
+.err-panel, .err-box, .start-err { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; margin: 0 0 16px; padding: 8px 16px; background: var(--white); color: var(--slate); border: 0; border-left: 2px solid var(--alert); font: 15px/1.5 var(--sans); text-align: left; }
+:is(.err-panel, .err-box, .start-err) :is(p, .h2) { max-width: 640px; margin: 0; overflow-wrap: anywhere; }
+:is(.err-panel, .err-box, .start-err) > :is(p, .h2):first-child, .start-err > div > p:first-child { color: var(--navy-deep); font: normal 17px/1.35 var(--serif); }
+:is(.err-panel, .err-box, .start-err) > .btn { margin-top: 4px; }
+
+/* ---- the text of a field on phones and tablets ----
+   16 px up to 1376 px, the widest tablet held sideways (iPad Pro 13): an iPhone and an iPad zoom the page into a field with smaller text.
+   By width alone, so a narrow window with a mouse gets the same; above it 15 px, as the text of the page. A list gives the wider
+   words 4 px of its left padding: the browser keeps 4 px there of its own, so they start where the words of a field start. */
+@media (max-width: 1376px) {
+  input, select, textarea, .kit-choice-sel { font-size: 16px; }
+  select, .kit-choice-sel { padding-left: 8px; }
+}

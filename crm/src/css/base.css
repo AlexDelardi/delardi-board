@@ -82,12 +82,9 @@ button.stat[aria-pressed="true"] { border-color: var(--navy); border-top-width: 
 .fold[open] > summary::after { content: "▴"; }
 
 /* ---- nothing here, on its way, not loaded (stateBox, parts.js) */
-.empty, .loading, .err-box { padding: 40px 20px; text-align: center; color: var(--slate); }
-.err-box { color: var(--alert); }
-.empty p, .err-box p { margin: 0 0 12px; }
-/* the tool did not open (app.js renderStart): one framed line, the reason and Try again */
-.start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
-.start-err p { margin: 0; overflow-wrap: anywhere; }
+.empty, .loading { padding: 40px 20px; text-align: center; color: var(--slate); }
+.empty p { margin: 0 0 12px; }
+/* what could not be loaded (stateBox) and the tool that did not open (app.js renderStart): the kit's error panel */
 
 /* ---- a line that says something about the page or the record */
 .banner { margin-bottom: 12px; padding: 12px 16px; background: var(--card); border: 1px solid var(--mist); border-left: 3px solid var(--navy); color: var(--navy-deep); }

@@ -12,11 +12,13 @@
 //     under the pointer, whatever its kind; the small quiet button (.btn.subtle) is one and the same everywhere; a button
 //     with no font of its own (a close sign) takes the font of the page, not the browser's. And the name of a folded total
 //     row is not in bold.
+//  7. On the styles of every built page: the error panel, in each markup the tools have for it (also the one of a tool that did not
+//     open, which qa/v4-shell.cjs has no state for), is drawn the one way of qa/lib/v4checks.cjs, errorPanel.
 // Invented data only. Run from anywhere:  node qa/kit-parts.cjs
 'use strict';
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
-const S = require('./lib/v4sweep.cjs'), T = require('./lib/v4tools.cjs');
+const S = require('./lib/v4sweep.cjs'), T = require('./lib/v4tools.cjs'), V4 = require('./lib/v4checks.cjs');
 const read = f => fs.readFileSync(path.join(S.ROOT, f), 'utf8');
 let pass = 0, fail = 0;
 const check = (name, ok, got) => { if (ok) pass++; else fail++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  → ' + JSON.stringify(got))); };
@@ -210,6 +212,23 @@ draw();
   await bp.setViewportSize({ width: 390, height: 800 }); await bp.setContent(page0(CSS + kitFoldCss('aa', 5000), 'v4', BODY));
   const total = await bp.evaluate(() => ['tfoot th', 'tbody th', 'tfoot td'].map(q => { const c = getComputedStyle(document.querySelector(q)); return c.fontWeight + ' ' + c.fontFamily.split(',')[0]; }));
   check('a folded total row: its name as the names of the other blocks, Palatino and not bold; its figures bold', total[0] === total[1] && /^400 .*Palatino/.test(total[0]) && /^700/.test(total[2]), total);
+
+  // 7. the error panel under each of its names
+  const again = '<button type="button" class="btn">Try again</button>', ERRS = [
+    `<div class="err-panel" role="alert"><p class="err-h">Zz title</p><p class="err-t">Zz reason</p>${again}</div>`,
+    `<div class="err-box" role="alert"><p>Zz line</p>${again}</div>`, `<div class="err-box" role="alert"><h2 class="h2">Zz title</h2><p>Zz line</p>${again}</div>`,
+    `<div class="notice err-box" role="alert"><p>Zz line</p>${again}</div>`, `<div class="frame err-box" role="alert"><p>Zz line</p>${again}</div>`,
+    `<div class="notice start-err" role="alert"><p>Zz line</p>${again}</div>`, `<div class="notice start-err" role="alert"><div><p>Zz line</p><p id="start-sale">Zz more</p></div>${again}</div>`];
+  for (const id of Object.keys(T.TOOLS)) {
+    const css = [...read((id === 'home' ? '' : id + '/') + 'index.html').matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n'), bad = [];
+    for (const w of [390, 1280]) {
+      await bp.setViewportSize({ width: w, height: 1000 }); await bp.setContent(page0(css, 'v4', `<main id="main">${ERRS.join('')}</main>`));
+      bad.push(...(await V4.PAGE_CHECKS.errorPanel(bp, { expect: { errors: ERRS.length } })).map(f => w + ' ' + f.selector + ': ' + f.detail));
+      const at = await bp.evaluate(() => [...document.querySelectorAll('[role=alert]')].map(n => { const b = n.querySelector('.btn').getBoundingClientRect(), t = [...n.querySelectorAll('p')].pop().getBoundingClientRect(); return b.top >= t.bottom && Math.abs(b.left - t.left) < 1; }));
+      if (at.includes(false)) bad.push(w + ' Try again does not stand under the words: ' + at.join());
+    }
+    check(id + ': the error panel looks the same under each of its ' + ERRS.length + ' markups, at 390 and 1280 px', !bad.length, bad.slice(0, 6));
+  }
   await bp.close();
 
   await browser.close();
