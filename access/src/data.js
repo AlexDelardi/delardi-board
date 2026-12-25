@@ -58,7 +58,7 @@ const emptySlots = () => ({ snap: slot(), devices: slot({ editing: null, typed: 
 const READS = {
   snap: { action: "snapshot", screens: ["people", "rights"], ask: () => ({}) },
   devices: { action: "devices", screens: ["devices"], ask: () => ({}) },
-  notices: { action: "notices", screens: ["notices"], ask: () => ({ kind: S.notices.kind || null, limit: S.notices.limit }) },
+  notices: { action: "notices", screens: ["notices"], ask: () => ({ kind: S.notices.kind || null }), read: readNoticePages },
   logins: { action: "logins", screens: ["logins"], ask: () => ({ days: S.logins.days }) },
 };
 const kindOf = (screen) => Object.keys(READS).find((k) => READS[k].screens.includes(screen));
@@ -72,7 +72,7 @@ async function readNow(kind) {
   try {
     do {
       n = changes; ask = READS[kind].ask();
-      d = await api(READS[kind].action, ask);
+      d = await (READS[kind].read ? READS[kind].read(ask) : api(READS[kind].action, ask));      // notices.js: as many pages as stand there
       if (over()) return false;
     } while (n !== changes);
   } catch (e) {

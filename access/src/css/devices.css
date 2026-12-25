@@ -1,18 +1,51 @@
-/* devices: the name is edited in its own cell */
-/* number, name and Edit share one line and one baseline; a name too long for the line wraps at its spaces first */
-.dev-first { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
-.dev-namebox { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 0 1 auto; }
-.dev-namebox.unsure { flex-wrap: wrap; align-items: center; }
-.dev-num { color: var(--slate); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dev-name, .dev-edit { min-height: 0; padding: 2px 6px; font-size: 15px; line-height: 1.2; }
-.dev-name { font-weight: 700; color: var(--navy-deep); text-align: left; overflow-wrap: anywhere; white-space: normal; min-width: 0; }
-.dev-edit { flex: none; }
-/* the look is one line; the tap area is the kit's 44 px: an invisible layer around the text (the gaps keep two layers from overlapping) */
-.dev-name, .dev-edit { position: relative; }
-.dev-name::after, .dev-edit::after { content: ""; position: absolute; inset: -12px 0; }
-.dev-input { flex: 1 1 100%; width: 100%; min-width: 0; }
-#devices td { overflow-wrap: anywhere; }
-/* room for number, name and Edit side by side, and for a name of a person */
-.table-wrap #devices :is(th, td):first-child { min-width: 200px; }
-#devices td:nth-child(n + 3) { min-width: 96px; }
-@media (max-width: 599px) { .table-wrap #devices :is(th, td):first-child { max-width: 220px; } }
+/* devices: a table (the kit's .tbl); in a frame of 1000 px or less a block for each device */
+/* the first cell: number and name on one line, "This device" under them, Edit at the right */
+.dev-first { display: flex; align-items: center; gap: 8px 12px; min-width: 0; }
+.dev-names { flex: 1 1 auto; min-width: 0; }
+.dev-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dev-num { flex: none; color: var(--slate); font: 13px/1.4 var(--sans); font-variant-numeric: tabular-nums; }
+/* the name itself opens the field too, as before: its tap area is 44 px high */
+.dev-name { display: flex; align-items: center; min-width: 44px; min-height: var(--tap); overflow-wrap: anywhere; cursor: pointer; }
+.dev-name.none { color: var(--slate); font-style: italic; }
+.dev-here { display: block; margin: 0 0 4px; }
+.dev-here .tag { border-color: var(--sky); }         /* every second row is tinted as the tag is */
+.dev-first .btn { flex: none; padding: 0 12px; }
+/* a name being typed: the field with Save and Cancel beside it, under it where there is no room */
+.dev-first.is-open { flex-wrap: wrap; }
+.dev-form { display: flex; flex: 1 1 140px; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.dev-input { flex: 1 1 140px; width: 140px; min-width: 0; max-width: 420px; }
+.dev-do { display: flex; flex: none; gap: 8px; }
+/* held while it saves: the pointer is still on it, and the kit's .btn.primary:hover is stronger than its :disabled */
+.dev-do .dev-save:disabled { background: var(--card); color: var(--slate); border-color: var(--mist); }
+.dev-first.is-open .dev-here { flex: 1 0 100%; }
+/* the columns: words stay whole; only what has no space in it is broken, and no column goes under its heading's width */
+.tbl.devices tr > :is(th, td, [scope]) { padding-left: 8px; padding-right: 8px; }
+.tbl.devices td { overflow-wrap: anywhere; }
+.tbl.devices :is(thead, tbody) th { overflow-wrap: normal; }
+.tbl.devices tr > :where(:first-child) { width: 32%; min-width: 260px; }
+.tbl.devices td:where(:nth-child(-n + 4)) { min-width: 96px; }
+.tbl.devices .act { width: 1%; text-align: right; overflow-wrap: normal; }
+
+/* the kit's folding table (ui/fold.js, its rules): on paper it stays a table */
+@media screen {
+  @container kit-frame (max-width: 1000px) {
+    .tbl.devices thead { display: none; }
+    .tbl.devices, .tbl.devices tbody { display: block; }
+    .tbl.devices tbody tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px 16px; height: auto; padding: 12px; border-bottom: 1px solid var(--mist); }
+    .tbl.devices tbody tr:hover { background: none; }
+    .tbl.devices tbody tr:nth-child(even):hover { background: var(--card); }
+    .tbl.devices tbody tr > :is(th, td, [scope]) { display: flex; flex-direction: column; width: auto; min-width: 0; padding: 0; border: 0; text-align: left; }
+    .tbl.devices tbody tr > :is(th, .act) { grid-column: 1 / -1; }
+    .tbl.devices td:not(.act)::before { content: attr(data-label); color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+    .tbl.devices tbody tr > td.act { flex-direction: row; }
+    .dev-forget { min-width: 120px; }
+    .dev-name { font: normal 17px/1.35 var(--serif); }
+  }
+}
+@container kit-frame (min-width: 1300px) { .tbl.devices td > span { white-space: nowrap; } }     /* room for a date and its time on one line */
+@media print {
+  .tbl.devices .act { display: none; }
+  .tbl.devices tr > :where(:first-child) { width: 28%; min-width: 0; }
+  .tbl.devices td:where(:nth-child(n)) { min-width: 0; }
+  .dev-name { min-height: 0; }
+}
