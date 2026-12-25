@@ -381,26 +381,34 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
 @media (min-width: 901px) { body:has(#task-panel) > .kit-undo { right: auto; left: 24px; width: calc(100% - 480px - 72px); margin: 0; } }
 @media (min-width: 1101px) { body:has(#task-panel) > .kit-undo { width: calc(100% - 560px - 72px); } }
 @media (max-width: 900px) { body:has(> .kit-undo) #task-panel { padding-bottom: calc(var(--undo-h, 60px) + 32px + env(safe-area-inset-bottom, 0px)); scroll-padding-bottom: calc(var(--undo-h, 60px) + 32px); } }
-.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 16px 0; }
-.filter { display: flex; flex: 1 1 140px; flex-direction: column; gap: 4px; min-width: 0; }
-.filter.grow { flex: 1 1 220px; }
-#drag-hint { display: none; margin: 0 0 12px; }
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 16px 0; padding: 12px; background: var(--card); border: 1px solid var(--sky); }
+.filter { display: flex; flex: 1 1 116px; flex-direction: column; gap: 4px; min-width: 0; }
+.filter .lbl { margin: 0; }
+.filter:has(#f-pri) { flex-basis: 152px; }
+.filter.grow { flex-basis: 180px; }
+:is(#filters-said, #drag-hint) { display: none; margin: 0 0 12px; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.cols[hidden] { display: none; }
+.cols.is-filtered .is-empty { display: none; }
 .col { min-width: 0; }
-.col-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 0 0 8px; border-bottom: 2px solid var(--navy); color: var(--navy-deep); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.col-title { margin: 0; color: var(--navy-deep); }
 .col .none { margin: 0; padding: 12px 0; }
 .col.is-over { background: var(--mist); outline: 2px dashed var(--navy); outline-offset: 2px; }
 .col .task.is-dragging { opacity: .45; }
-@media (min-width: 1100px) {
-  .layout:not(.with-task) #drag-hint { display: block; }
-  .layout:not(.with-task) .cols { grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 16px; }
-  .layout:not(.with-task) .col { min-height: 120px; }
-  .layout:not(.with-task) .col .task { flex-direction: column; align-items: stretch; gap: 0; padding-bottom: 12px; }
-  .layout:not(.with-task) .col .task-open { grid-template-columns: minmax(0, 1fr); align-self: auto; padding-left: 8px; }
+@container kit-frame (min-width: 1010px) {
+  .layout:not(.with-task) .cols { grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+  .layout:not(.with-task) .col { min-height: 160px; border: 1px solid var(--sky); border-top: 3px solid var(--navy); }
+  .layout:not(.with-task) .cols.is-filtered .is-empty { display: block; }
+  .layout:not(.with-task) .col-title { justify-content: space-between; padding: 8px 12px; background: var(--mist); border-bottom-color: var(--sky); }
+  .layout:not(.with-task) .col-title .count { color: var(--navy-deep); }
+  .layout:not(.with-task) .col .none { padding: 12px; }
+  .layout:not(.with-task) .col .task { align-items: flex-start; gap: 0; border-left-width: 0; }
+  .layout:not(.with-task) .col .task-open { grid-template-columns: minmax(0, 1fr); padding: 10px 8px 12px 0; }
   .layout:not(.with-task) .col .task-end { grid-column: 1; grid-row: auto; text-align: left; }
-  .layout:not(.with-task) .col .task .quick { align-self: flex-start; margin: 0 0 0 8px; }
-  .col .task[draggable="true"] { cursor: grab; }
+  .layout:not(.with-task) .col .task[draggable="true"] { cursor: grab; }
 }
+@media (any-pointer: fine) { @container kit-frame (min-width: 1010px) { .layout:not(.with-task) #drag-hint:not([hidden]) { display: block; } } }
+@media print { .filters { display: none; } #filters-said:not(:empty) { display: block; } }
 #task-panel { display: flex; flex-direction: column; gap: 16px; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 64px; }
 #task-panel:focus { outline: none; }
 #task-panel > * { flex: none; }
@@ -2906,7 +2914,7 @@ function reopen(t) {
     took: (r) => { settled(t, r, 3000); toast(tr("Reopened.")); renderAll(); } });
 }
 
-const subLine = (parts) => el("span", { class: "sub" }, parts.flat().filter(Boolean).flatMap((x, i) => (i ? [" · ", x] : [x])));
+const subLine = (parts) => el("span", { class: "sub" }, parts.flat().filter(Boolean).flatMap((x, i) => (i ? ["\u00a0· ", x] : [x])));
 function clientWords(t) {
   const cs = t.clients || [];
   if (cs.length && (!me().crm || cs.every((c) => !c.name))) return cs.length === 1 ? tr("Client attached") : tr("{n} clients attached", { n: cs.length });
@@ -3058,22 +3066,44 @@ function renderArchive(main) {
   sec.append(el("ul", { class: "tasks", id: "archive-list" }, standing(st.list).map(archiveRow)));
 }
 
+Object.assign(RU, {
+  "Clear filters": "Сбросить фильтры", "No access any more": "Уже без доступа", "Search": "Поиск",
+});
+const NOBODY = "-";
+const ownersGone = () => { const here = peopleOf(S.ribbon); return [...new Set(tasksHere().filter((t) => t.status !== "done" && t.owner && !here.includes(t.owner)).map((t) => t.owner))].sort((a, b) => a.localeCompare(b)); };
+const ownerKnown = (n) => n === NOBODY || peopleOf(S.ribbon).includes(n) || ownersGone().includes(n);
+const filtered = () => JSON.stringify(S.filters) !== JSON.stringify(noFilters());
+const OPEN = STATUSES.slice(0, 3);
+function filtersSaid() {
+  const f = S.filters, q = f.q.trim();
+  return [f.owner && [tr("Owner"), f.owner === NOBODY ? tr("Nobody") : f.owner], f.status !== "open" && [tr("Status"), statusName(f.status)], f.high && [tr("Priority"), tr("High")], q && [tr("Search"), q]]
+    .filter(Boolean).map((x) => x.join(": ")).join(" · ");
+}
 function renderTeam(main) {
   const f = S.filters;
   const sec = listScreen("screen-team", tr("Team"), [ribbonSwitch(), newTaskButton()]);
   main.append(sec);
   if (pending(sec)) return;
-  const sel = (id, label, value, options, on) => el("label", { class: "filter" }, el("span", { class: "lbl", text: label }),
-    el("select", { id, onchange: (e) => { on(e.target.value); filtersKeep(); renderAll(); } }, options.map(([v, text]) => el("option", { value: v, selected: v === value ? true : null, text }))));
+  const opt = ([v, text]) => el("option", { value: v, text });
+  const sel = (id, label, value, kids, on) => {
+    const box = el("select", { id, onchange: (e) => { on(e.target.value); filtersKeep(); renderAll(); } }, kids);
+    box.value = value;
+    return el("label", { class: "filter" }, el("span", { class: "lbl", text: label }), box);
+  };
+  const gone = ownersGone();
+  if (f.owner && f.owner !== NOBODY && !gone.includes(f.owner) && !peopleOf(S.ribbon).includes(f.owner)) gone.push(f.owner);
+  const owners = [["", tr("Everyone")], [NOBODY, tr("Nobody")]].concat(peopleOf(S.ribbon).map((n) => [n, n])).map(opt).concat(gone.length ? el("optgroup", { label: tr("No access any more") }, gone.map((n) => opt([n, n]))) : []);
   const q = el("input", { type: "search", id: "f-q", value: f.q, placeholder: tr("Search tasks"), "aria-label": tr("Search tasks"),
     oninput: (e) => { f.q = e.target.value; filtersKeep(); drawColumns(); } });
   sec.append(el("div", { class: "filters", role: "group", "aria-label": tr("Filters") },
-    sel("f-owner", tr("Owner"), f.owner, [["", tr("Everyone")]].concat(peopleOf(S.ribbon).map((n) => [n, n])), (v) => { f.owner = v; }),
-    sel("f-status", tr("Status"), f.status, [["open", tr("Open")]].concat(STATUSES.slice(0, 3).map(([v, l]) => [v, tr(l)])), (v) => { f.status = v; }),
-    sel("f-pri", tr("Priority"), f.high ? "high" : "", [["", tr("Any priority")], ["high", tr("High")]], (v) => { f.high = v === "high"; }),
+    sel("f-owner", tr("Owner"), f.owner, owners, (v) => { f.owner = v; }),
+    sel("f-status", tr("Status"), f.status, [["open", tr("Open")]].concat(OPEN.map(([v, l]) => [v, tr(l)])).map(opt), (v) => { f.status = v; }),
+    sel("f-pri", tr("Priority"), f.high ? "high" : "", [["", tr("Any priority")], ["high", tr("High")]].map(opt), (v) => { f.high = v === "high"; }),
     el("label", { class: "filter grow" }, el("span", { class: "lbl", text: tr("Search tasks") }), q)));
+  const said = el("p", { class: "small", id: "filters-said" }), hint = el("p", { class: "small", id: "drag-hint", text: tr("Drag a card to another column to change its scope.") });
   const cols = el("div", { class: "cols", id: "cols", style: "--n:" + scopesOf(S.ribbon).length });
-  sec.append(el("p", { class: "small", id: "drag-hint", text: tr("Drag a card to another column to change its scope.") }), cols);
+  sec.append(said, hint, cols);
+  function clearFilters() { S.filters = noFilters(); filtersKeep(); renderAll(); $("#f-owner").focus({ preventScroll: true }); }
   let dragId = null;
   const clearMarks = () => { for (const n of cols.querySelectorAll(".is-over, .is-dragging")) n.classList.remove("is-over", "is-dragging"); };
   function moveTo(id, s) {
@@ -3082,21 +3112,26 @@ function renderTeam(main) {
     saveQuick(t, { scope_id: s.scope_id }, (x) => x.scope_id === s.scope_id, () => tr("Moved to {s}.", { s: scopeName(s.scope_id) }));
   }
   function drawColumns() {
-    const needle = f.q.trim().toLowerCase();
-    const list = tasksHere().filter((t) => t.status !== "done" && (f.status === "open" || t.status === f.status) && (!f.owner || t.owner === f.owner || t.helper === f.owner)
+    const needle = f.q.trim().toLowerCase(), some = filtered();
+    const open = listed("team " + S.ribbon + JSON.stringify(f)).filter((t) => t.status !== "done");
+    const list = open.filter((t) => (f.status === "open" || t.status === f.status) && (!f.owner || (f.owner === NOBODY ? !t.owner : t.owner === f.owner || t.helper === f.owner))
       && (!f.high || t.priority === "high") && (!needle || (t.title + " " + (t.notes || "") + " " + (t.owner || "")).toLowerCase().includes(needle))).sort(byDue);
+    standing(list);
+    said.textContent = filtersSaid();
     cols.innerHTML = "";
+    cols.classList.toggle("is-filtered", some);
     for (const s of scopesOf(S.ribbon)) {
       const mine = list.filter((t) => t.scope_id === s.scope_id);
       const rows = mine.map((t) => {
         const li = taskRow(t, { scope: false });
-        li.draggable = true;
+        li.draggable = !held.has(t.task_id);
         li.addEventListener("dragstart", (e) => { dragId = t.task_id; li.classList.add("is-dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", t.title); });
         li.addEventListener("dragend", () => { dragId = null; clearMarks(); });
         return li;
       });
-      const col = el("div", { class: "col", "data-scope": s.slug },
-        el("h2", { class: "col-title" }, LANG === "ru" ? s.name_ru : s.name_en, el("span", { class: "count", text: String(mine.length) })),
+      const head = groupHead(LANG === "ru" ? s.name_ru : s.name_en, openOf(mine));
+      head.classList.add("col-title");
+      const col = el("div", { class: "col" + (mine.length ? "" : " is-empty"), "data-scope": s.slug }, head,
         mine.length ? el("ul", { class: "tasks" }, rows) : el("p", { class: "small none", text: "—" }));
       col.addEventListener("dragover", (e) => { if (dragId === null) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; col.classList.add("is-over"); });
       col.addEventListener("dragleave", (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove("is-over"); });
@@ -3104,7 +3139,9 @@ function renderTeam(main) {
       cols.append(col);
     }
     const none = $("#team-empty"); if (none) none.remove();
-    if (!list.length) cols.before(emptyBox("team-empty", tr(tasksHere().some((t) => t.status !== "done") ? "Nothing matches these filters." : "Nothing here. Enjoy it, or add a task.")));
+    cols.hidden = hint.hidden = !list.length;
+    if (!list.length) cols.before(some && open.length ? emptyBox("team-empty", tr("Nothing matches these filters."), "", { label: tr("Clear filters"), run: clearFilters, id: "filters-clear" })
+      : emptyBox("team-empty", tr("Nothing here. Enjoy it, or add a task.")));
   }
   drawColumns();
 }
@@ -3616,7 +3653,7 @@ function filtersBack() {
   let k = null;
   try { k = JSON.parse(sstore(FILTERS_KEY) || "null"); } catch (e) { }
   if (!k || k.who !== S.name || !k.f) { sstore(FILTERS_KEY, null); return; }
-  S.filters = { owner: peopleOf(S.ribbon).includes(k.f.owner) ? k.f.owner : "", status: ["open", "todo", "in_progress", "waiting"].includes(k.f.status) ? k.f.status : "open", high: k.f.high === true, q: String(k.f.q || "").slice(0, 200) };
+  S.filters = { owner: ownerKnown(k.f.owner) ? k.f.owner : "", status: ["open", "todo", "in_progress", "waiting"].includes(k.f.status) ? k.f.status : "open", high: k.f.high === true, q: String(k.f.q || "").slice(0, 200) };
 }
 
 function restoreSession() {

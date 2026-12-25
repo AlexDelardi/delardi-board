@@ -97,7 +97,7 @@ function reopen(t) {
 
 /* --------------------------------------------------------------- task rows */
 // The words under a title: where it stands, whose it is, its clients and its piece
-const subLine = (parts) => el("span", { class: "sub" }, parts.flat().filter(Boolean).flatMap((x, i) => (i ? [" · ", x] : [x])));
+const subLine = (parts) => el("span", { class: "sub" }, parts.flat().filter(Boolean).flatMap((x, i) => (i ? ["\u00a0· ", x] : [x])));
 function clientWords(t) {
   const cs = t.clients || [];
   if (cs.length && (!me().crm || cs.every((c) => !c.name))) return cs.length === 1 ? tr("Client attached") : tr("{n} clients attached", { n: cs.length });

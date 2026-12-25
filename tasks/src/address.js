@@ -111,5 +111,5 @@ function filtersBack() {
   let k = null;
   try { k = JSON.parse(sstore(FILTERS_KEY) || "null"); } catch (e) { /* none */ }
   if (!k || k.who !== S.name || !k.f) { sstore(FILTERS_KEY, null); return; }
-  S.filters = { owner: peopleOf(S.ribbon).includes(k.f.owner) ? k.f.owner : "", status: ["open", "todo", "in_progress", "waiting"].includes(k.f.status) ? k.f.status : "open", high: k.f.high === true, q: String(k.f.q || "").slice(0, 200) };
+  S.filters = { owner: ownerKnown(k.f.owner) ? k.f.owner : "", status: ["open", "todo", "in_progress", "waiting"].includes(k.f.status) ? k.f.status : "open", high: k.f.high === true, q: String(k.f.q || "").slice(0, 200) };
 }
