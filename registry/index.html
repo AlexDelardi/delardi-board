@@ -362,7 +362,7 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 .sale-find { position: relative; display: flex; align-items: flex-end; gap: 12px; }
 .sale-find .search { flex: 1 1 auto; min-width: 0; }
 .sale-find .field-stack { flex: 0 0 220px; min-width: 0; }
-.sale-find .field-stack select { width: 100%; }
+.sale-find .field-stack select { width: 100%; padding-right: 8px; }
 .q-box { position: relative; display: block; }
 .q-box input { font-size: 16px; padding-left: 40px; text-overflow: ellipsis; }
 .q-box .glass { position: absolute; left: 12px; top: 13px; width: 18px; height: 18px; color: var(--slate); pointer-events: none; }
@@ -1221,15 +1221,16 @@ function fmtTime(iso) {
 }
 const fmtStamp = (iso) => fmtDate(iso) + ", " + fmtTime(iso);
 const TOAST_MS = 3000;
-function toast(msg, isErr) {
+function toast(msg, isErr, about) {
   const t = $("#toast");
-  if (!isErr && t.matches(".err.show")) {
+  if (!isErr && t.matches(".err.show") && !(about && about === toast._about)) {
     const old = $(".toast-note", t), note = el("div", { class: "toast-note", "aria-atomic": "false", text: msg });
     if (old) old.replaceWith(note); else t.append(note);
     clearTimeout(toast._t);
     toast._t = setTimeout(() => note.remove(), TOAST_MS);
     return;
   }
+  toast._about = isErr && about ? about : null;
   t.replaceChildren(el("span", { class: "toast-text", text: msg }), ...(isErr ? [toastClose()] : []));
   t.classList.toggle("err", !!isErr);
   t.classList.add("show");
@@ -3262,6 +3263,7 @@ Object.assign(RU, {
   "no price": "нет цены",
   "Seller": "Продавец",
   "Choose the seller…": "Выберите продавца…",
+  "Seller…": "Продавец…",
   "Seller: {s}": "Продавец: {s}",
   "As the sale": "Как у продажи",
   "As the sale: {s}": "Как у продажи: {s}",
@@ -3521,11 +3523,12 @@ document.addEventListener("pointerdown", (ev) => {
 }, true);
 
 const sellerName = (s) => (isShared(s) ? tr(SHARED) : s);
-function sellerOptions(current, emptyLabel) {
+const sellerShort = (s) => (isShared(s) && LANG === "ru" ? "Общий список" : sellerName(s));
+function sellerOptions(current, emptyLabel, name = sellerName) {
   const list = (S.ref && S.ref.sellers) || [];
   const opts = [el("option", { value: "", text: emptyLabel })];
-  for (const s of list) opts.push(el("option", { value: s, text: sellerName(s), selected: s === current ? true : null }));
-  if (current && !list.includes(current)) opts.push(el("option", { value: current, text: sellerName(current), selected: true }));
+  for (const s of list) opts.push(el("option", { value: s, text: name(s), selected: s === current ? true : null }));
+  if (current && !list.includes(current)) opts.push(el("option", { value: current, text: name(current), selected: true }));
   return opts;
 }
 function sellerSelect() {
@@ -3534,6 +3537,10 @@ function sellerSelect() {
   sellerOptions(S.sale.seller, tr("Choose the seller…")));
   sel.value = S.sale.seller || "";
   return el("label", { class: "field-stack" }, el("span", { class: "lbl", text: tr("Seller") }), sel);
+}
+function sellerWords() {
+  const tight = saleWide.matches && window.innerWidth < 1024;
+  for (const o of $("#seller").options) o.textContent = !o.value ? tr(tight ? "Seller…" : "Choose the seller…") : (tight ? sellerShort : sellerName)(o.value);
 }
 const listTotal = () => S.sale.lines.reduce((t, l) => t + (l.price_uzs > 0 ? l.price_uzs : 0), 0);
 const samePctText = () => (S.lastPct === null ? tr("Same % for all lines") : tr("{p}% for all lines", { p: pctText(S.lastPct) || "0" }));
@@ -3575,6 +3582,7 @@ function placeSale() {
     if (held) at.focus({ preventScroll: true });
   }
   $("#q").placeholder = tr(window.innerWidth < 600 || (wide && window.innerWidth < 1280) ? "Scan or find a piece" : "Scan or type: barcode, serial, article, name…");
+  sellerWords();
   sideHeight();
 }
 const sideHeight = () => { const n = $("#sale-side"); if (n) n.style.setProperty("--side-h", n.offsetHeight + "px"); };
@@ -3691,7 +3699,7 @@ function lineSeller(l) {
   const sel = el("select", { class: "l-seller-pick", "aria-label": tr("Seller for this piece") + " " + l.serial,
     onchange: () => { l.seller = sel.value || null; draw(); } });
   const draw = () => {
-    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("As the sale: {s}", { s: sellerName(s) }) : sellerName(s) || tr("As the sale"));
+    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("As the sale: {s}", { s: sellerName(s) }) : sellerShort(s) || tr("As the sale"), sellerShort);
     sel.replaceChildren(...opts.filter((o) => !o.value || o.value !== s || o.value === l.seller));
     sel.value = l.seller || "";
   };
@@ -3788,6 +3796,8 @@ Object.assign(RU, {
     "Неизвестно, отложена ли продажа. Посмотрите «Отложенные», прежде чем повторять.",
   "It is not known whether suspended sale #{n} was cancelled. Look in Suspended before you do it again.":
     "Неизвестно, отменена ли отложенная продажа №{n}. Посмотрите «Отложенные», прежде чем повторять.",
+  "Suspended sale #{n} is no longer in the list. The till cannot tell whether it was cancelled or posted in the meantime. What is on screen is a new sale now: look in Tickets before you post it.":
+    "Отложенной продажи №{n} больше нет в списке. Касса не может определить, отменили её или за это время провели. На экране теперь новая продажа: посмотрите «Чеки», прежде чем проводить её.",
 });
 
 S.drafts = null;
@@ -3795,17 +3805,20 @@ S.draftsErr = null;
 let draftsSeq = 0;
 async function loadDrafts() {
   const seq = ++draftsSeq;
-  let list = [], err = null;
+  let list = [], err = null, mode = null;
   if (S.rights.post && S.token) {
     try {
-      list = (await api("drafts")).drafts;
-      if (!Array.isArray(list)) throw new Error(tr("The answer could not be read."));
+      const r = await api("drafts");
+      if (!Array.isArray(r.drafts)) throw new Error(tr("The answer could not be read."));
+      list = r.drafts; mode = r.mode;
+      list.forEach((d) => { d.mode = mode; });
     } catch (e) { list = null; err = e.message; }
   }
   if (seq === draftsSeq) {
     if (list) S.drafts = list;
     S.draftsErr = err;
     refreshSuspended();
+    if (mode) draftGone(list, mode);
   }
   return list;
 }
@@ -3845,16 +3858,16 @@ async function suspendSale() {
     const r = await api("suspend", { sale, expect_mode: S.mode });
     S.sale = newSale(); S.lastPct = null;
     saveBack();
-    toast(tr("Sale suspended as #{n}.", { n: r.draft_id }));
-    await loadDrafts();
+    toast(tr("Sale suspended as #{n}.", { n: r.draft_id }), false, s);
     go("#/sale");
+    loadDrafts();
   } catch (e) {
     if (!notKnown(e) && S.back && S.back.suspending) { S.back.suspending = undefined; saveBack(); }
     if (LIMIT_RE.test(e.raw || "")) openDrafts(tr("Five sales are already suspended. Resume or cancel one of them first."));
     else if (notKnown(e)) {
-      toast(notKnownText(e, tr("It is not known whether the sale was suspended. Look in Suspended before you do it again.")), true);
+      toast(notKnownText(e, tr("It is not known whether the sale was suspended. Look in Suspended before you do it again.")), true, s);
       loadDrafts();
-    } else if (e.status !== 401) toast(e.message, true);
+    } else if (e.status !== 401) toast(e.message, true, s);
   } finally { suspending = false; }
 }
 function draftClient(d) {
@@ -3917,18 +3930,34 @@ async function resumeDraft(d, ask) {
     try { const c = await call("client", { id }); if (S.sale.client_id === id) { S.sale.client_name = cardName(c); renderAll(); } } catch (e) { }
   }
 }
+function letDraftGo(s, mode) {
+  s.draft_id = null; s.cancel_asked = undefined;
+  s.made_in = s.made_in || mode;
+  s.held_new = null;
+  document.querySelectorAll("#screen-sale .resumed, #held-new-client").forEach((n) => n.remove());
+  saveBack();
+}
+function draftGone(list, mode) {
+  const s = S.sale, n = s.draft_id;
+  if (S.locked || S.attempt || !n || s.cancel_asked !== mode || list.some((d) => d.draft_id === n)) return;
+  letDraftGo(s, mode);
+  toast([tr("Suspended sale #{n} is no longer in the list. The till cannot tell whether it was cancelled or posted in the meantime. What is on screen is a new sale now: look in Tickets before you post it.", { n }),
+    backWarning()].filter(Boolean).join(" "), true);
+}
 async function cancelDraft(d) {
   if (draftHeld(d.draft_id)) { toast(tr("Part of a sale with unknown status: check Tickets first."), true); return false; }
   const yes = await kitConfirm({ title: tr("Cancel suspended sale #{n}?", { n: d.draft_id }), body: tr("Its pieces are released and nothing of it is kept."),
     ok: tr("Cancel the suspended sale"), danger: true, lang: LANG });
   if (!yes) return false;
+  const about = "cancel " + d.draft_id;
+  if (S.sale.draft_id === d.draft_id) { S.sale.cancel_asked = d.mode; saveBack(); }
   try {
     await api("cancel_draft", { draft_id: d.draft_id });
-    if (S.sale.draft_id === d.draft_id) { S.sale.draft_id = null; saveBack(); }
-    toast(tr("Suspended sale #{n} cancelled.", { n: d.draft_id }));
+    if (S.sale.draft_id === d.draft_id) letDraftGo(S.sale, d.mode);
+    toast(tr("Suspended sale #{n} cancelled.", { n: d.draft_id }), false, about);
   } catch (e) {
-    if (notKnown(e)) toast(notKnownText(e, tr("It is not known whether suspended sale #{n} was cancelled. Look in Suspended before you do it again.", { n: d.draft_id })), true);
-    else if (e.status !== 401) toast(e.message, true);
+    if (notKnown(e)) toast(notKnownText(e, tr("It is not known whether suspended sale #{n} was cancelled. Look in Suspended before you do it again.", { n: d.draft_id })), true, about);
+    else if (e.status !== 401) toast(e.message, true, about);
   }
   await loadDrafts();
   return true;
@@ -5556,7 +5585,7 @@ function comeBack(k, refusal) {
   S.sale = saleForNow(k.sale);
   S.lastPct = k.lastPct === undefined ? null : k.lastPct;
   S.refusal = refusal ? Object.assign({}, refusal, { sale: S.sale }) : null;
-  S.back = { id: k.id || newPostRef(), account: k.account, mode: k.mode, at: k.at || new Date().toISOString(), sale: S.sale, written: null, warned: false };
+  S.back = { id: k.id || newPostRef(), account: k.account, mode: k.mode, at: k.at || new Date().toISOString(), sale: S.sale, written: null, warned: false, suspending: k.suspending };
   return saveBack();
 }
 function dropFrozenOf(id) {
@@ -6385,6 +6414,10 @@ Object.assign(RU, {
   "The ticket was changed after you opened it.": "Чек изменили после того, как вы его открыли.",
   "It is not known whether the ticket was voided. Look at it in Tickets before you do it again.":
     "Неизвестно, аннулирован ли чек. Посмотрите его в «Чеках», прежде чем повторять.",
+  "It is not known whether ticket {no} was voided. Look at it in Tickets before you do it again.":
+    "Неизвестно, аннулирован ли чек {no}. Посмотрите его в «Чеках», прежде чем повторять.",
+  "The void of {no} was refused: {why}": "Аннулирование чека {no} отклонено: {why}",
+  "The ticket could not be read again, so this page may be out of date.": "Прочитать чек снова не удалось, поэтому данные на странице могли устареть.",
 });
 PL.ticket = { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] };
 const voidVerb = () => (LANG === "ru" ? "Аннулировать" : "Void");
@@ -6418,11 +6451,12 @@ function tkFilters() {
 }
 async function loadTickets() {
   const tk = S.tk, seq = ++tk.seq;
+  const filters = tkFilters();
   tk.busy = true; tk.err = null; renderTkList();
   try {
-    const r = await api("tickets", { filters: tkFilters() });
+    const r = await api("tickets", { filters });
     if (seq !== tk.seq) return;
-    tk.data = r;
+    tk.data = r; tk.test = !!filters.training;
   } catch (e) {
     if (seq !== tk.seq) return;
     tk.err = e.message; tk.data = null;
@@ -6471,7 +6505,6 @@ function renderTickets(main) {
       sel("tk-source", tr("Source"), f.source, [opt("", tr("All sources")), opt("colibri", tr("Colibri")), opt("delardi", tr("This till")),
         S.mode === "training" ? opt("training", tr("Test sales (training)")) : null].filter(Boolean), "source"),
       sel("tk-status", tr("Status"), f.status, [opt("", tr("Any status")), opt("posted", tr("Posted")), opt("void", tr("Void"))], "status")),
-    f.source === "training" ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
     el("div", { id: "tk-body" }))));
   tkDays();
   renderTkList();
@@ -6503,7 +6536,8 @@ function tkListParts(tk) {
   if (tk.busy) sumParts.push(" · ", el("span", { class: "small", text: tr("Searching…") }));
   const f = tk.f, asked = [(f.from ? fmtDate(f.from) : "…") + " – " + (f.to ? fmtDate(f.to) : "…"), blank(f.q) ? null : "«" + f.q.trim() + "»", sellerName(f.seller),
     f.source ? tr(f.source === "training" ? "Test sales (training)" : SOURCE_LABEL[f.source]) : null, f.status ? tr(f.status === "void" ? "Void" : "Posted") : null];
-  const out = [el("p", { class: "tk-asked", text: asked.filter((x) => !blank(x)).join(" · ") }), el("div", { class: "tk-sum", id: "tk-sum", "aria-live": "polite" }, ...sumParts)];
+  const out = [tk.test ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
+    el("p", { class: "tk-asked", text: asked.filter((x) => !blank(x)).join(" · ") }), el("div", { class: "tk-sum", id: "tk-sum", "aria-live": "polite" }, ...sumParts)].filter(Boolean);
   if (!d.rows.length) {
     const first = tkFirst(), other = Object.keys(first).some((k) => String(f[k] || "").trim() !== first[k]);
     return out.concat(el("div", { class: "tk-pad tk-none", id: "tk-none" }, el("p", { class: "h2", text: tr("No ticket matches.") }), el("p", { text: tr("Change the dates or the filters.") }),
@@ -6564,10 +6598,15 @@ function ticketNotRead(wrap, id, e) {
     e.status === 404 ? frame(null, null, el("p", { class: "form-err tk-pad", role: "alert", text: tr("No ticket with that reference.") }))
       : errorPanel(tr("The ticket could not be read."), e.message, { id: "ticket-err", kids: tryAgain("ticket-again", () => readTicket(wrap, id)) })));
 }
+async function askTicket(id) {
+  const doc = await api("ticket", { ticket_id: id, lang: rcLangFor(id) });
+  if (!doc || !doc.ticket) throw new Error(tr("The answer could not be read."));
+  return doc;
+}
 async function readTicket(wrap, id) {
   drawInside(wrap, () => wrap.replaceChildren(frame(null, null, el("p", { class: "loading", text: tr("Loading…") }))));
   let doc;
-  try { doc = await api("ticket", { ticket_id: id, lang: rcLangFor(id) }); }
+  try { doc = await askTicket(id); }
   catch (e) { ticketNotRead(wrap, id, e); return; }
   if (!wrap.isConnected) return;
   drawInside(wrap, () => drawTicket(wrap, doc, { receipt: false, voidOpen: false, reason: "", err: null, bad: false, note: null, compare: false }));
@@ -6616,22 +6655,30 @@ function drawTicket(wrap, doc, ui) {
       changes, ok: tr("Void this sale"), danger: true, lang: LANG });
     if (!yes) return;
     if (ui.err) { ui.err = null; ui.bad = false; redraw(); }
+    const about = "void " + t.ticket_id;
     try { await api("void", { ticket_id: t.ticket_id, reason }); }
     catch (e) {
       if (e.status === 401) return;
-      if (e.status === 409) {
-        const now = await api("ticket", { ticket_id: t.ticket_id, lang: rcLangFor(t.ticket_id) }).catch(() => null);
+      let said = e.message;
+      if (e.status === 409 && wrap.isConnected) {
+        const now = await askTicket(t.ticket_id).catch(() => null);
         if (now) Object.assign(doc, now);
+        else said += (/[.!?]$/.test(said) ? " " : ". ") + tr("The ticket could not be read again, so this page may be out of date.");
         if (now && now.ticket.status === "void") { ui.voidOpen = false; ui.note = e.message; }
       }
-      if (!wrap.isConnected) return;
-      if (!ui.note) ui.err = notKnown(e) ? notKnownText(e, tr("It is not known whether the ticket was voided. Look at it in Tickets before you do it again.")) : e.message;
+      if (!wrap.isConnected) {
+        const no = shownNo(t);
+        if (!S.locked) toast(notKnown(e) ? notKnownText(e, tr("It is not known whether ticket {no} was voided. Look at it in Tickets before you do it again.", { no }))
+          : tr("The void of {no} was refused: {why}", { no, why: e.message }), true, about);
+        return;
+      }
+      if (!ui.note) ui.err = notKnown(e) ? notKnownText(e, tr("It is not known whether the ticket was voided. Look at it in Tickets before you do it again.")) : said;
       redraw();
       return;
     }
-    toast(tr("{no} voided.", { no: shownNo(t) }));
+    toast(tr("{no} voided.", { no: shownNo(t) }), false, about);
     let now;
-    try { now = await api("ticket", { ticket_id: t.ticket_id, lang: rcLangFor(t.ticket_id) }); }
+    try { now = await askTicket(t.ticket_id); }
     catch (e) { if (e.status !== 401) ticketNotRead(wrap, t.ticket_id, e); return; }
     if (!wrap.isConnected) return;
     Object.assign(doc, now);
