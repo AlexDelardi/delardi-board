@@ -297,8 +297,13 @@ main { padding: 24px 24px 96px; }
 .ribbon-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 16px; border-bottom: 1px solid var(--mist); background: var(--white); }
 input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(--alert); }
 
-.toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
+.toast { width: max-content; opacity: 0; pointer-events: none; transition: opacity .18s; }
 .toast.show { opacity: 1; }
+#toast-stay { max-height: 50vh; padding: 0 0 0 16px; overflow-y: auto; overflow-wrap: anywhere; pointer-events: auto; }
+#toast-stay > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#toast-stay > div + div { border-top: 1px solid var(--mist); }
+#toast-stay p { margin: 10px 0; }
+#toast-stay button { flex: none; width: var(--tap); height: var(--tap); padding: 0; border: 0; background: none; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 
 .screen.in-season { position: relative; }
@@ -399,12 +404,17 @@ textarea { resize: vertical; }
 .history summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; color: var(--navy); font-weight: 700; }
 .history li { padding: 3px 0; overflow-wrap: anywhere; }
 
+.clash dd { display: flex; gap: 12px; margin: 4px 0 0; }
+.clash dd .small { flex: 0 0 88px; padding-top: 3px; }
+.clash dd .kit-change-val { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; }
+
 body:has(#task-panel) .toast { left: 16px; right: auto; transform: none; max-width: calc(100% - 560px - 32px); }
 @media (max-width: 759px) {
   .panel-head { position: sticky; top: -24px; z-index: 2; background: var(--white); }
-  body:has(#task-panel) .toast { top: 3px; bottom: auto; left: max(16px, calc(100% - 544px)); right: 72px; max-width: none; padding: 8px 16px;
+  body:has(#task-panel) #toast { top: 3px; bottom: auto !important; left: max(16px, calc(100% - 544px)); right: 72px; max-width: none; padding: 8px 16px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .panel { scroll-padding-top: 56px; }
+  body:has(#task-panel) #toast-stay { left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); }
 }
 @media (max-width: 599px) {
   .two { grid-template-columns: minmax(0, 1fr); }
@@ -458,15 +468,6 @@ function markInvalid(input, bad) {
   if (!input) return;
   if (bad) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
 }
-function toast(msg, isErr) {
-  const t = $("#toast");
-  t.textContent = msg;
-  t.title = msg;
-  t.classList.toggle("err", !!isErr);
-  t.classList.add("show");
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove("show"), 4200);
-}
 function sstore(key, val) {
   try {
     if (val === undefined) return sessionStorage.getItem(key);
@@ -494,12 +495,6 @@ function ribbonSwitch() {
   return el("div", { class: "seg ribbon-switch", id: "ribbon-switch", role: "group", "aria-label": tr("Ribbon") }, rs.map((r) =>
     el("button", { type: "button", class: "btn", "data-ribbon": r, "aria-pressed": S.ribbon === r ? "true" : "false", onclick: () => setRibbon(r), text: tr(RIBBON_NAME[r]) })));
 }
-function tabGo(e) {
-  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
-  const href = e.currentTarget.getAttribute("href");
-  kitUnsavedAsk(LANG).then((ok) => { if (!ok) return; dropTyping(); location.hash = href; });
-}
 function renderHeader() {
   const r = route().name, phone = isPhone();
   const mineOpen = S.doc ? tasksHere().filter((t) => t.status !== "done" && (t.owner === S.name || t.helper === S.name)).length : 0;
@@ -512,7 +507,7 @@ function renderHeader() {
     phone || !sw ? null : el("div", { class: "kit-tabs-side" }, sw));
   const top = el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
-      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: kitLeave }),
     nav);
   const bar = phone && sw ? el("div", { class: "ribbon-bar", id: "ribbon-bar" }, sw) : null;
   return [top, bar].filter(Boolean);
@@ -531,7 +526,7 @@ function lockDown() {
   S.doc = null; S.err = null; S.panel = null; S.archive = null; restored.clear();
   S.filters = { owner: "", status: "open", high: false, q: "" };
   kitMenuClose();
-  document.querySelectorAll(".panel-wrap").forEach((n) => n.remove());
+  document.querySelectorAll(".panel-wrap, #toast-stay").forEach((n) => n.remove());
   $("#app").innerHTML = "";
   renderGate();
 }
@@ -2347,6 +2342,7 @@ function apiLimit() {
   return ms > 0 && ms < 20000 ? ms : 20000;
 }
 
+const fault = (status, en, vars) => Object.assign(new Error(en), { status, say: () => tr(en, vars) });
 async function api(action, body) {
   const payload = Object.assign({ action }, body || {});
   if (S.token) payload.token = S.token;
@@ -2357,18 +2353,13 @@ async function api(action, body) {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: ctl.signal });
     try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; }
   } catch (e) {
-    const err = new Error(ctl.signal.aborted ? tr("The server did not answer. Try again.") : tr("No connection. Check the Wi-Fi and try again."));
-    err.status = 0;
-    throw err;
+    throw fault(0, ctl.signal.aborted ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again.");
   } finally {
     clearTimeout(timer);
   }
   if (!res.ok) {
     if (res.status === 401 || res.status === 403) lockDown();
-    const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
-    err.status = res.status;
-    err.raw = data.error || "";
-    throw err;
+    throw data.error ? fault(res.status, data.error) : fault(res.status, "Request failed ({n})", { n: res.status });
   }
   return data;
 }
@@ -2396,7 +2387,7 @@ async function loadTasks() {
     S.ribbon = ribbons().includes(saved) ? saved : ribbons()[0] || null;
   } catch (e) {
     if (seq !== loadSeq || S.locked) return;
-    S.err = e.message;
+    S.err = e.say;
   }
   renderAll();
 }
@@ -2406,13 +2397,202 @@ function setRibbon(r) {
   S.filters.owner = "";
   renderAll();
 }
-function putTask(t) {
+const olderThan = (t, x) => String(t.updated_at || "") < String((x && x.updated_at) || "");
+function putTask(t) { putRow(t); return panelTake(t); }
+function putRow(t) {
   if (!S.doc || !t) return;
   const list = S.doc.tasks, i = list.findIndex((x) => x.task_id === t.task_id);
-  const lean = Object.assign({}, t); delete lean.comment_list; delete lean.history;
-  if (t.archived) { if (i >= 0) list.splice(i, 1); }
-  else if (i >= 0) list[i] = lean; else list.push(lean);
+  if (i < 0 || !olderThan(t, list[i])) {
+    const lean = Object.assign({}, t); delete lean.comment_list; delete lean.history;
+    if (t.archived) { if (i >= 0) list.splice(i, 1); }
+    else if (i >= 0) list[i] = lean; else list.push(lean);
+  }
 }
+
+Object.assign(RU, {
+  "Still saving…": "Ещё сохраняю…",
+  "It may have been saved. Press again: the page looks first, so nothing is saved twice.": "Возможно, всё сохранилось. Нажмите ещё раз: страница сначала проверит, и дубля не будет.",
+  "Nothing to save. The task stays as it is.": "Сохранять нечего. Задача остаётся как есть.",
+  "Somebody else changed this too": "Это изменили и вы, и кто-то ещё",
+  "While you had the task open, it was saved by {who}, {when}.": "Пока задача была открыта у вас, её сохранили: {who}, {when}.",
+  "While you had the task open, somebody else changed it.": "Пока задача была открыта у вас, её изменил кто-то другой.",
+  "Theirs": "Их вариант", "Yours": "Ваш вариант", "Keep mine": "Оставить моё", "Take theirs": "Взять их вариант", "Back": "Назад",
+  "(empty)": "(пусто)", "Not sensitive": "Не конфиденциально",
+});
+
+let saveNow = null;
+let saveFails = 0;
+const mayBeSaved = (e) => !e.unsent && (!e.status || e.status >= 500);
+function saveRun(o) {
+  const before = saveNow, token = S.token, p = o.panel || null, over = () => S.locked || S.token !== token;
+  if (p) p.running++;
+  const run = (async () => {
+    if (before) await before;
+    let r = null, err = null;
+    if (!over()) {
+      try { r = await o.send(); } catch (e) {
+        err = e;
+        if (o.look && mayBeSaved(e) && !over()) {
+          try { const seen = await o.look(); if (seen) { r = seen; err = null; } } catch (x) { e.unsure = true; }
+        }
+      }
+    }
+    if (p) p.running--;
+    if (over()) return;
+    if (err) { saveFails++; o.failed(err); }
+    else if (r === false) saveFails++;
+    else o.took(r);
+  })().catch((e) => { saveFails++; console.error(e); });
+  saveNow = run;
+  run.then(() => { if (saveNow === run) saveNow = null; });
+  return run;
+}
+const whyNot = (e) => () => e.say() + (e.unsure ? " " + tr("It may have been saved. Press again: the page looks first, so nothing is saved twice.") : "");
+const said = (w) => (typeof w === "function" ? w() : w || "");
+const lookAt = (id, stands) => async () => { const t = await api("task", { task_id: id }); return stands(t) ? t : null; };
+function saveQuick(t, change, stands, done) {
+  return saveRun({ send: () => api("save", { task: Object.assign({ task_id: t.task_id }, change) }), look: lookAt(t.task_id, stands),
+    took: (r) => { putTask(r); toast(done()); renderAll(); },
+    failed: (e) => { toastStay(t.title + ": " + said(whyNot(e))); renderAll(); } });
+}
+
+const FIELDS = [["title", "Title"], ["scope_id", "Scope"], ["owner", "Owner"], ["helper", "With"], ["due_on", "Due"], ["priority", "Priority"], ["status", "Status"],
+  ["notes", "Notes"], ["piece_ref", "Piece"], ["sensitive", "Sensitive"]];
+const LOGGED = { scope_id: "scope", due_on: "due", piece_ref: "piece" };
+const plain = (v) => (typeof v === "string" ? v.trim() : v === null || v === undefined ? "" : v);
+let stepKey = 0;
+const newStep = (body) => ({ item_id: null, k: ++stepKey, body, done: false });
+const copyForm = (f) => Object.assign({}, f, { clients: f.clients.map((c) => Object.assign({}, c)), checklist: f.checklist.map((c) => Object.assign({}, c)) });
+const newSteps = (f) => (f ? f.checklist.filter((c) => !c.item_id) : []);
+function mergeSteps(base, mine, now, sent, ticks) {
+  const had = new Set(base.map((c) => c.item_id)), got = new Map(), free = now.filter((c) => !had.has(c.item_id));
+  for (const c of sent || []) { const i = free.findIndex((x) => x.body === c.body.trim().slice(0, 300)); if (i >= 0) got.set(c.k, free.splice(i, 1)[0].item_id); }
+  const has = new Set(mine.map((c) => c.item_id || got.get(c.k)));
+  const kept = now.filter((c) => has.has(c.item_id) || !(had.has(c.item_id) || [...got.values()].includes(c.item_id)))
+    .map((c) => ({ item_id: c.item_id, body: c.body, done: ticks && ticks.has(c.item_id) ? ticks.get(c.item_id) : c.done }));
+  const added = mine.filter((c) => !c.item_id && !got.has(c.k)).map((c) => Object.assign({}, c));
+  return { list: kept.concat(added), changed: kept.length !== now.length || added.length > 0 };
+}
+function mergeClients(base, mine, now) {
+  if (now.concat(base).some((c) => !c.client_id)) return { list: now, changed: false };
+  const had = new Set(base.map((c) => c.client_id)), has = new Set(mine.map((c) => c.client_id)), there = new Set(now.map((c) => c.client_id));
+  const kept = now.filter((c) => has.has(c.client_id) || !had.has(c.client_id)), added = mine.filter((c) => !had.has(c.client_id) && !there.has(c.client_id));
+  return { list: kept.concat(added), changed: kept.length !== now.length || added.length > 0 };
+}
+function meet(base, mine, now, sent, answer) {
+  const out = {}, clash = [];
+  for (const [k] of FIELDS) {
+    const m = plain(mine[k]), n = plain(now[k]);
+    if (m === plain(base[k]) || m === n) continue;
+    if (n === plain(base[k]) || (sent && n === plain(sent[k])) || answer === "mine") out[k] = mine[k];
+    else if (!answer) clash.push(k);
+  }
+  const clients = mergeClients(base.clients, mine.clients, now.clients), steps = mergeSteps(base.checklist, mine.checklist, now.checklist, newSteps(sent));
+  if (clients.changed) out.clients = clients.list.map((c) => c.client_id);
+  if (steps.changed) out.checklist = steps.list.map((c) => ({ item_id: c.item_id, body: c.body, done: c.done }));
+  return { out, clash };
+}
+function rebase(base, mine, now, sent, ticks) {
+  const b = Object.assign({}, now), f = Object.assign({}, now);
+  for (const [k] of FIELDS) {
+    if (plain(mine[k]) === plain(base[k])) continue;
+    f[k] = mine[k];
+    if (plain(mine[k]) !== plain(now[k])) b[k] = base[k];
+  }
+  f.clients = mergeClients(base.clients, mine.clients, now.clients).list;
+  f.checklist = mergeSteps(base.checklist, mine.checklist, now.checklist, newSteps(sent), ticks).list;
+  return { base: copyForm(b), form: copyForm(f) };
+}
+function stands(t, out) {
+  const now = formOf(t), line = (list) => list.slice().sort().join("\n");
+  return FIELDS.every(([k]) => !(k in out) || plain(now[k]) === (k === "title" ? plain(out[k]).slice(0, 200) : plain(out[k])))
+    && (!out.clients || line(now.clients.map((c) => c.client_id)) === line(out.clients))
+    && (!out.checklist || line(now.checklist.map((c) => c.body)) === line(out.checklist.map((c) => c.body.trim().slice(0, 300))));
+}
+const fieldWords = (k, v) => (k === "scope_id" ? scopeName(v) : k === "owner" ? v || tr("Nobody") : k === "due_on" ? (v ? fmtDate(v) : tr("(empty)")) : k === "priority" ? tr(v === "high" ? "High" : "Normal")
+  : k === "status" ? statusName(v) : k === "sensitive" ? tr(v ? "Sensitive" : "Not sensitive") : String(v || "").trim() || tr("(empty)"));
+function askClash(keys, mine, t) {
+  const now = formOf(t), names = keys.map((k) => LOGGED[k] || k);
+  const by = (t.history || []).find((h) => h.what && Array.isArray(h.what.changed) && h.what.changed.some((c) => names.includes(String(c).split(":")[0])));
+  const body = el("div", {}, el("p", { class: "kit-calm", text: by ? tr("While you had the task open, it was saved by {who}, {when}.", { who: by.actor, when: fmtDate(by.at) + ", " + fmtTime(by.at) }) : tr("While you had the task open, somebody else changed it.") }),
+    el("dl", { class: "kit-changes clash", id: "clash" }, keys.map((k) => el("div", { class: "kit-change" }, el("dt", { class: "kit-change-lbl", text: tr(FIELDS.find((f) => f[0] === k)[1]) }),
+      el("dd", {}, el("span", { class: "small", text: tr("Theirs") }), el("span", { class: "kit-change-val theirs", text: fieldWords(k, now[k]) })),
+      el("dd", {}, el("span", { class: "small", text: tr("Yours") }), el("span", { class: "kit-change-val mine", text: fieldWords(k, mine[k]) }))))));
+  return new Promise((done) => {
+    let answer = null;
+    const opened = performance.now(), take = (v) => () => { if (performance.now() - opened < 300) return false; answer = v; };
+    const d = kitDialog({ title: tr("Somebody else changed this too"), body, lang: LANG, focus: "cancel", onClose: () => done(answer),
+      actions: [{ label: tr("Back"), cancel: true }, { label: tr("Take theirs"), onClick: take("theirs") }, { label: tr("Keep mine"), primary: true, onClick: take("mine") }] });
+    d.el.querySelector(".kit-dlg").classList.add("kit-confirm");
+  });
+}
+
+const pendingComment = (p) => !!p && !blank(p.comment);
+const pendingStep = (p) => !!p && !blank(p.step);
+const formDirty = (p) => !!p && !!p.form && formKey(p.form) !== p.orig;
+const panelDirty = () => typed().some(Boolean);
+function typed() {
+  const p = S.panel;
+  if (S.locked || !p) return ["", "", ""];
+  return [formDirty(p) && !(p.busy && formKey(p.form) === p.sentKey) ? formKey(p.form) : "", pendingComment(p) && p.comment !== p.sending ? p.comment : "", pendingStep(p) ? p.step : ""];
+}
+const typedMore = (agreed) => typed().some((x, i) => x && !(agreed && (i === 1 ? agreed[i].includes(x) : agreed[i] === x)));
+function dropTyping() { if (panelDirty()) dropPanel(); }
+async function mayLeave(page, agreed) {
+  for (;;) {
+    if (typedMore(agreed)) {
+      if (!(await kitUnsavedAsk(LANG))) return false;
+      agreed = typed();
+    }
+    if (S.locked) return false;
+    if (!saveNow || !(page || (S.panel && S.panel.running))) return true;
+    const fails = saveFails;
+    toast(tr("Still saving…"), 30000);
+    await saveNow;
+    if (S.locked || saveFails !== fails) { toastOff("Still saving…"); return false; }
+  }
+}
+async function kitLeave(to) {
+  const inside = !!to && to.split("#")[0] === location.href.split("#")[0];
+  if (!(await mayLeave(!inside, typed()))) return false;
+  dropTyping();
+  return !to || to !== location.href;
+}
+let wayOut = 0;
+function leaveThen(go) {
+  const mine = ++wayOut;
+  if (!panelDirty() && !(S.panel && S.panel.running)) { go(); return; }
+  mayLeave().then((ok) => { if (ok && mine === wayOut && !S.locked) { dropTyping(); go(); } });
+}
+function tabGo(e) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const href = e.currentTarget.getAttribute("href");
+  leaveThen(() => { if (location.hash !== href) location.hash = href; });
+}
+window.addEventListener("beforeunload", (e) => { if (saveNow && !S.locked && !(typeof kitHubLeaving !== "undefined" && kitHubLeaving)) { e.preventDefault(); e.returnValue = ""; } });
+
+function toast(msg, ms) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.title = msg;
+  toastPlace();
+  t.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove("show"), typeof ms === "number" ? ms : 3000);
+}
+const toastOff = (en) => { const t = $("#toast"); if (t.textContent === tr(en)) t.classList.remove("show"); };
+function toastStay(msg) {
+  let host = $("#toast-stay");
+  if (!host) { host = el("div", { id: "toast-stay", class: "toast err show", role: "alert" }); document.body.appendChild(host); }
+  const old = [...host.children].find((n) => n.firstChild.textContent === msg);
+  if (old) old.remove();
+  host.appendChild(el("div", {}, el("p", { text: msg }), el("button", { type: "button", "aria-label": tr("Close"), text: "×",
+    onclick: (e) => { e.currentTarget.parentElement.remove(); if (!host.children.length) host.remove(); toastPlace(); } })));
+  host.scrollTop = host.scrollHeight;
+  toastPlace();
+}
+function toastPlace() { const host = $("#toast-stay"); $("#toast").style.bottom = host ? Math.round(window.innerHeight - host.getBoundingClientRect().top + 8) + "px" : ""; }
 
 function clientChips(t) {
   const cs = t.clients || [];
@@ -2444,13 +2624,7 @@ function taskRow(t, opts) {
     el("span", { class: "task-meta" }, meta));
   return el("li", { class: "task" + (done ? " is-done" : "") + (g === "overdue" ? " is-late" : "") + (t.priority === "high" && !done ? " is-high" : ""), "data-id": t.task_id }, open, quick);
 }
-async function quickStatus(t, status) {
-  try {
-    putTask(await api("save", { task: { task_id: t.task_id, status } }));
-    toast(tr(status === "done" ? "Done." : "Reopened."));
-  } catch (e) { toast(e.message, true); }
-  if (!S.locked) renderAll();
-}
+const quickStatus = (t, status) => saveQuick(t, { status }, (x) => x.status === status, () => tr(status === "done" ? "Done." : "Reopened."));
 const byDue = (a, b) => (a.due_on || "9999").localeCompare(b.due_on || "9999") || (a.priority === "high" ? 0 : 1) - (b.priority === "high" ? 0 : 1) || a.created_at.localeCompare(b.created_at);
 function newTaskButton() {
   return el("button", { type: "button", class: "btn primary", id: "new-task", onclick: () => openTask(null), text: "+ " + tr("New task") });
@@ -2483,7 +2657,7 @@ function renderDone(main) {
 }
 function pending(sec) {
   if (S.err) {
-    sec.append(el("p", { class: "notice", role: "alert", id: "doc-err" }, S.err + " ", el("button", { type: "button", class: "btn", onclick: loadTasks, text: tr("Try again") })));
+    sec.append(el("p", { class: "notice", role: "alert", id: "doc-err" }, said(S.err) + " ", el("button", { type: "button", class: "btn", onclick: loadTasks, text: tr("Try again") })));
     return true;
   }
   if (!S.doc) { sec.append(el("p", { class: "small", role: "status", id: "doc-loading", text: tr("Loading the tasks…") })); return true; }
@@ -2505,7 +2679,7 @@ async function loadArchive(quiet) {
     st.list = list; st.total = Math.max((Number(r.total) || 0) - (all.length - list.length), list.length); st.err = null;
   } catch (e) {
     if (S.archive !== st || ask !== archiveAsk) return;
-    if (!quiet || !st.list) st.err = e.message;
+    if (!quiet || !st.list) st.err = e.say;
     else return;
   }
   if (S.locked || route().name !== "archive") return;
@@ -2520,29 +2694,26 @@ function focusArchive(i) {
   const n = btns[Math.min(i, btns.length - 1)] || $("#screen-archive h1.title");
   if (n) n.focus();
 }
-async function restoreTask(id, btn) {
+function restoreTask(id, btn, title) {
   if (restoring.has(id)) return;
   restoring.add(id);
   if (btn) btn.disabled = true;
-  let r = null, failed = null;
-  try { r = await api("archive", { task_id: id, on: false }); }
-  catch (e) { failed = e; }
-  restoring.delete(id);
-  if (S.locked) return;
-  if (failed) {
-    toast(failed.message, true);
-    if (btn && btn.isConnected) { btn.disabled = false; btn.focus(); }
-    else if (route().name === "archive") renderAll();
-    return;
-  }
+  saveRun({ send: () => api("archive", { task_id: id, on: false }), look: lookAt(id, (t) => !t.archived), took: (r) => { restoring.delete(id); restoreTook(id, r); },
+    failed: (e) => {
+      restoring.delete(id);
+      toastStay(title + ": " + said(whyNot(e)));
+      if (btn && btn.isConnected) { btn.disabled = false; btn.focus(); }
+      else if (route().name === "archive") renderAll();
+    } });
+}
+function restoreTook(id, r) {
   restored.set(id, performance.now());
   if (!(r.status === "done" && r.done_at && Date.now() - new Date(r.done_at).getTime() > 60 * 86400000)) putTask(r);
   const st = S.archive, i = st && st.list ? st.list.findIndex((x) => x.task_id === id) : -1;
   const more = !!(st && st.list && st.total > st.list.length);
   if (i >= 0) { st.list.splice(i, 1); st.total = Math.max(st.total - 1, st.list.length); }
   toast(tr("Restored."));
-  if (S.panel && (S.panel.id === id || (S.panel.task && S.panel.task.task_id === id))) { S.panel = null; const w = $("#task-panel"); if (w) w.remove(); }
-  renderAll();
+  if (S.panel && S.panel.id === id) dropPanel(); else renderAll();
   if (route().name === "archive") {
     focusArchive(Math.max(i, 0));
     if (more) loadArchive(true);
@@ -2567,7 +2738,7 @@ function archiveRow(t) {
     el("span", { class: "item task-title", text: t.title }),
     el("span", { class: "task-meta" }, meta));
   const restore = el("button", { type: "button", class: "btn quick restore", "data-id": t.task_id, "aria-label": tr("Restore") + ": " + t.title, disabled: restoring.has(t.task_id) ? true : null,
-    onclick: (ev) => { ev.stopPropagation(); restoreTask(t.task_id, ev.currentTarget); }, text: tr("Restore") });
+    onclick: (ev) => { ev.stopPropagation(); restoreTask(t.task_id, ev.currentTarget, t.title); }, text: tr("Restore") });
   return el("li", { class: "task is-archived", "data-id": t.task_id }, open, restore);
 }
 function renderArchive(main) {
@@ -2578,7 +2749,7 @@ function renderArchive(main) {
   if (!me().manage) { location.replace("#/my"); return; }
   if (!S.archive) loadArchive();
   const st = S.archive;
-  if (st.err) { sec.append(el("p", { class: "notice", role: "alert", id: "archive-err" }, st.err + " ", el("button", { type: "button", class: "btn", onclick: () => { S.archive = null; renderAll(); }, text: tr("Try again") }))); return; }
+  if (st.err) { sec.append(el("p", { class: "notice", role: "alert", id: "archive-err" }, said(st.err) + " ", el("button", { type: "button", class: "btn", onclick: () => { S.archive = null; renderAll(); }, text: tr("Try again") }))); return; }
   if (!st.list) { sec.append(el("p", { class: "small", role: "status", id: "archive-loading", text: tr("Loading the archive…") })); return; }
   if (!st.list.length) { sec.append(el("p", { class: "notice", id: "archive-empty", text: tr("Nothing is archived.") })); return; }
   if (st.total > st.list.length) sec.append(el("p", { class: "small", id: "archive-cap", text: tr("Showing the latest {n} of {total}.", { n: st.list.length, total: st.total }) }));
@@ -2603,14 +2774,10 @@ function renderTeam(main) {
   sec.append(el("p", { class: "small", id: "drag-hint", text: tr("Drag a card to another column to change its scope.") }), cols);
   let dragId = null;
   const clearMarks = () => { for (const n of cols.querySelectorAll(".is-over, .is-dragging")) n.classList.remove("is-over", "is-dragging"); };
-  async function moveTo(id, s) {
+  function moveTo(id, s) {
     const t = S.doc && S.doc.tasks.find((x) => x.task_id === id);
     if (!t || t.scope_id === s.scope_id) return;
-    try {
-      putTask(await api("save", { task: { task_id: id, scope_id: s.scope_id } }));
-      toast(tr("Moved to {s}.", { s: LANG === "ru" ? s.name_ru : s.name_en }));
-    } catch (e) { toast(e.message, true); }
-    if (!S.locked && cols.isConnected) drawColumns();
+    saveQuick(t, { scope_id: s.scope_id }, (x) => x.scope_id === s.scope_id, () => tr("Moved to {s}.", { s: scopeName(s.scope_id) }));
   }
   function drawColumns() {
     const needle = f.q.trim().toLowerCase();
@@ -2653,33 +2820,44 @@ function formKey(f) {
   return JSON.stringify(Object.assign({}, f, { checklist: f.checklist.map((c) => [c.item_id, c.body, c.item_id ? null : c.done]) }));
 }
 function newPanel(o) {
-  return Object.assign({ task: null, form: null, busy: false, err: null, dirty: false, found: null, comment: "", step: "", sending: null, sentAt: null, told: { comment: false, step: false, form: false }, said: true, heard: 0, heardAt: "" }, o);
+  return Object.assign({ id: null, task: null, ribbon: S.ribbon, form: null, base: null, orig: "", busy: false, sentKey: "", running: 0, err: null, unsure: null,
+    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, ticks: new Map(), found: null, told: { comment: false, step: false, form: false }, said: true }, o);
 }
-const pendingComment = (p) => !!p && !blank(p.comment);
-const pendingStep = (p) => !!p && !blank(p.step);
-function panelDirty() {
+function panelBase(p, t) {
+  p.task = t; p.id = t.task_id; p.ribbon = t.ribbon;
+  p.base = formOf(t); p.form = formOf(t); p.orig = formKey(p.base);
+}
+function panelTake(t) {
   const p = S.panel;
-  return !S.locked && !!p && ((!!p.form && formKey(p.form) !== p.orig) || pendingComment(p) || pendingStep(p));
-}
-function dropTyping() {
-  if (panelDirty()) closePanel(true);
+  if (!p || !p.task || p.task.task_id !== t.task_id || olderThan(t, p.task)) return false;
+  p.task = Object.assign({}, p.task, t);
+  const at = rebase(p.base, p.form, formOf(p.task), null, p.ticks);
+  p.base = at.base; p.form = at.form; p.orig = formKey(p.base);
+  renderPanel();
+  return true;
 }
 const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "task", lang: () => LANG, keep: () => (S.panel && S.panel.id ? { task: String(S.panel.id) } : null) });
 async function openTask(id) {
-  if (S.panel && !(await kitUnsavedAsk(LANG))) return;
-  if (!id) { const form = blankForm(); S.panel = newPanel({ form, orig: formKey(form) }); renderPanel(); return; }
-  S.panel = newPanel({ busy: true, id });
+  if (S.panel && !(await mayLeave())) return;
+  if (!id) {
+    const p = S.panel = newPanel({ base: blankForm() });
+    p.form = copyForm(p.base); p.orig = formKey(p.base);
+    renderPanel();
+    return;
+  }
+  const p = S.panel = newPanel({ busy: true, id });
   renderPanel();
-  const p = S.panel;
-  try { const t = await api("task", { task_id: id }); if (S.panel !== p) return; p.task = t; p.form = formOf(t); p.orig = formKey(p.form); }
-  catch (e) { if (S.panel !== p) return; p.err = e.message; }
+  try { const t = await api("task", { task_id: id }); if (S.panel !== p) return; panelBase(p, t); }
+  catch (e) { if (S.panel !== p) return; p.err = e.say; }
   p.busy = false;
   renderPanel();
 }
 async function closePanel(force) {
-  if (!S.panel) return;
-  if (!force && !(await kitUnsavedAsk(LANG))) return;
-  if (!S.panel) return;
+  const p = S.panel;
+  if (!p || (!force && !(await mayLeave())) || S.panel !== p) return;
+  dropPanel();
+}
+function dropPanel() {
   S.panel = null;
   const w = $("#task-panel"); if (w) w.remove();
   if (!S.locked) renderAll();
@@ -2700,7 +2878,7 @@ function renderPanel() {
   const say = p.said ? null : "status";
   p.said = true;
   const ro = !!(t && t.archived);
-  const ribbon = t ? t.ribbon : S.ribbon;
+  const ribbon = p.ribbon;
   const body = el("section", { class: "panel", role: "dialog", "aria-modal": "true", "aria-label": isNew ? tr("New task") : (t ? t.title : tr("Tasks")) });
   const wrap = el("div", { class: "panel-wrap", id: "task-panel" }, el("div", { class: "panel-scrim", onclick: () => closePanel() }), body);
   const head = el("div", { class: "panel-head" }, el("h2", { class: "h2", text: isNew ? tr("New task") : tr(RIBBON_NAME[ribbon] || "Tasks") }),
@@ -2708,8 +2886,8 @@ function renderPanel() {
   body.append(head);
   document.body.appendChild(wrap);
   if (p.busy && !f) { body.append(el("p", { class: "small", role: "status", text: tr("Loading the tasks…") })); return; }
-  if (!f) { body.append(el("p", { class: "notice", role: "alert", id: "panel-err", text: p.err || "" })); return; }
-  const touch = () => { p.dirty = true; const b = $("#panel-save"); if (b) b.disabled = false; };
+  if (!f) { body.append(el("p", { class: "notice", role: "alert", id: "panel-err", text: said(p.err) })); return; }
+  const touch = () => { const b = $("#panel-save"); if (b) b.disabled = p.busy || (!isNew && !formDirty(p)); };
   const field = (label, control, cls) => el("label", { class: "field" + (cls ? " " + cls : "") }, el("span", { class: "lbl", text: label }), control);
   const title = el("input", { type: "text", id: "t-title", maxlength: "200", value: f.title, placeholder: tr("What needs doing?"), oninput: (e) => { f.title = e.target.value; touch(); } });
   const scope = el("select", { id: "t-scope", onchange: (e) => { f.scope_id = Number(e.target.value); touch(); } },
@@ -2731,20 +2909,13 @@ function renderPanel() {
 
   const stepRow = (c, i) => {
     const box = el("input", { type: "checkbox", checked: c.done ? true : null, "aria-label": c.body,
-      onchange: async (e) => {
-        c.done = e.target.checked;
-        if (c.item_id && t) {
-          try { const r = await api("tick", { item_id: c.item_id, done: c.done }); putTask(r); t.checklist = r.checklist; }
-          catch (err) { c.done = !c.done; toast(err.message, true); }
-          if (S.panel === p) renderPanel();
-        } else touch();
-      } });
+      onchange: (e) => { c.done = e.target.checked; if (c.item_id) tickStep(p, c.item_id, c.done); else touch(); } });
     return el("li", { class: "step" + (c.done ? " ticked" : "") }, el("label", { class: "step-l" }, box, el("span", { text: c.body })),
       ro ? null : el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { f.checklist.splice(i, 1); touch(); renderPanel(); }, text: "×" }));
   };
   const stepIn = el("input", { type: "text", id: "t-step", maxlength: "300", value: p.step, placeholder: tr("Add a step"), "aria-label": tr("Add a step"),
     oninput: (e) => { p.step = e.target.value; if (!pendingStep(p)) { p.told.step = false; const n = $("#t-step-pending"); if (n) n.remove(); } } });
-  const addStep = () => { const v = p.step.trim(); if (!v) return; f.checklist.push({ item_id: null, body: v, done: false }); p.step = ""; touch(); renderPanel(); const n = $("#t-step"); if (n) n.focus(); };
+  const addStep = () => { const v = p.step.trim(); if (!v) return; f.checklist.push(newStep(v)); p.step = ""; touch(); renderPanel(); const n = $("#t-step"); if (n) n.focus(); };
   stepIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addStep(); } });
   const checklist = el("div", { class: "field", id: "t-checklist" }, el("span", { class: "lbl", text: tr("Checklist") }),
     f.checklist.length ? el("ul", { class: "steps" }, f.checklist.map(stepRow)) : null,
@@ -2771,7 +2942,7 @@ function renderPanel() {
         setTimeout(async () => {
           if (mine !== seq || S.panel !== p) return;
           try { const r = await api("client_search", { q }); if (mine === seq && S.panel === p) { p.found = r.clients || []; drawFound(); } }
-          catch (err) { if (mine === seq) toast(err.message, true); }
+          catch (err) { if (mine === seq && S.panel === p) { res.innerHTML = ""; res.append(el("li", { class: "form-err", role: "alert", text: err.say() })); } }
         }, 250);
       } });
     clients = el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
@@ -2788,8 +2959,8 @@ function renderPanel() {
   const sensitive = ribbon === "backoffice" && me().sensitive ? el("label", { class: "check" },
     el("input", { type: "checkbox", id: "t-sensitive", checked: f.sensitive ? true : null, onchange: (e) => { f.sensitive = e.target.checked; touch(); } }), el("span", { text: tr("Sensitive: seen only by those with that right") })) : null;
 
-  const err = el("p", { class: "form-err", role: "alert", id: "panel-err", hidden: p.err ? null : true, text: p.err || "" });
-  const save = el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: p.busy || (!isNew && !p.dirty) ? true : null, text: p.busy ? tr("Saving…") : tr(isNew ? "Add the task" : "Save changes") });
+  const err = el("p", { class: "form-err", role: "alert", id: "panel-err", hidden: p.err ? null : true, text: said(p.err) });
+  const save = el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: p.busy || (!isNew && !formDirty(p)) ? true : null, text: p.busy ? tr("Saving…") : tr(isNew ? "Add the task" : "Save changes") });
   const archive = t && me().manage ? el("button", { type: "button", class: "btn quiet", id: "panel-archive", onclick: archiveTask, text: tr("Archive") }) : null;
   const fields = [
     field(tr("Title"), title),
@@ -2805,9 +2976,9 @@ function renderPanel() {
   const form = ro
     ? el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => e.preventDefault() }, el("fieldset", { class: "ro", disabled: true }, fields))
     : el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveTask(); } }, fields, err, el("div", { class: "form-foot" }, save, archive),
-      p.told.form && p.dirty && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", text: tr("Changes made while saving are not saved yet") }) : null);
+      p.told.form && formDirty(p) && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", text: tr("Changes made while saving are not saved yet") }) : null);
   if (ro) body.append(el("div", { class: "notice archived-note", id: "panel-archived" }, el("span", { text: tr(me().manage ? "This task is archived. Restore it to change it." : "This task is archived.") }),
-    me().manage ? el("button", { type: "button", class: "btn primary", id: "panel-restore", disabled: restoring.has(t.task_id) ? true : null, onclick: (e) => restoreTask(t.task_id, e.currentTarget), text: tr("Restore") }) : null));
+    me().manage ? el("button", { type: "button", class: "btn primary", id: "panel-restore", disabled: restoring.has(t.task_id) ? true : null, onclick: (e) => restoreTask(t.task_id, e.currentTarget, t.title), text: tr("Restore") }) : null));
   body.append(form);
 
   if (t) {
@@ -2826,6 +2997,7 @@ function renderPanel() {
       (t.comment_list || []).length ? el("ul", { class: "comment-list" }, t.comment_list.map((c) => el("li", { class: "comment" },
         el("div", { class: "small" }, el("b", { text: c.author }), " · " + fmtDate(c.at) + ", " + fmtTime(c.at)), el("p", { text: c.body })))) : el("p", { class: "small", text: tr("No comments yet.") }),
       ro ? null : el("div", { class: "add-row top" }, cIn, send),
+      !ro && p.cerr ? el("p", { class: "form-err", role: "alert", id: "t-comment-err", text: said(p.cerr) }) : null,
       !ro && p.told.comment ? el("p", { class: "small", role: say, id: "t-comment-pending", text: tr(p.sending !== null && p.comment === p.sending ? "Sending…" : "Comment not sent yet") }) : null));
     body.append(el("details", { class: "history", id: "t-history" }, el("summary", { text: tr("History") }),
       el("p", { class: "small", text: tr("Added by {who}, {when}", { who: t.created_by, when: fmtDate(t.created_at) }) }),
@@ -2840,7 +3012,7 @@ function renderPanel() {
     }
   }
   body.scrollTop = scroll;
-  if (isNew && !p.dirty && !touchDevice()) setTimeout(() => { const n = $("#t-title"); if (n) n.focus(); }, 30);
+  if (isNew && !formDirty(p) && !p.busy && !touchDevice()) setTimeout(() => { const n = $("#t-title"); if (n) n.focus(); }, 30);
 }
 function editSpan(was, now, pre, kind) {
   const d = now.length - was.length;
@@ -2860,92 +3032,139 @@ function shiftSpan(r, span, d) {
   if (guess ? span[0] > r.e : span[0] >= r.e) return r;
   return null;
 }
-async function sendComment(p) {
+const commentThere = (t, lost) => (t.comment_list || []).some((c) => c.author === S.name && c.body === lost.body && !lost.known.has(c.comment_id));
+function sendComment(p) {
   const t = p.task;
   if (!t || p.sending !== null || S.panel !== p) return;
   if (blank(p.comment)) { const n = $("#t-comment"); if (n) n.focus(); return; }
-  const sent = p.comment, token = S.token;
-  p.sending = sent; p.sentAt = { s: 0, e: sent.length };
-  const b = $("#t-comment-send"); if (b) b.disabled = true;
-  let r;
-  try { r = await api("comment", { task_id: t.task_id, body: sent }); }
-  catch (e) {
-    p.sending = null; p.sentAt = null;
-    if (S.panel !== p || S.locked) return;
-    toast(e.message, true);
-    const n = $("#t-comment-send"); if (n) n.disabled = false;
-    return;
-  }
-  p.sending = null;
-  const span = p.sentAt; p.sentAt = null;
-  if (S.locked || S.token !== token) return;
-  const row = S.doc ? S.doc.tasks.find((x) => x.task_id === r.task_id) : null;
-  const newer = (x) => !!x && String(x.updated_at || "") > String(r.updated_at || "");
-  if (row && !newer(row)) putTask(r);
-  else if (row) row.comments = r.comments;
-  if (S.panel !== p) return;
-  p.task = newer(p.task) ? Object.assign({}, p.task, { comment_list: r.comment_list, history: r.history, comments: r.comments }) : Object.assign({}, p.task, r);
-  p.heard++; p.heardAt = String(r.updated_at || "");
-  const now = p.comment;
-  let at = -1, cut = 0;
-  if (span && now.slice(span.s, span.e) === sent) at = span.s;
-  if (at >= 0) {
-    const rest = now.slice(at + sent.length);
-    cut = sent.length + (at === 0 || /\s/.test(now[at - 1]) ? rest.length - rest.replace(/^\s+/, "").length : 0);
-    p.comment = now.slice(0, at) + now.slice(at + cut);
-  }
-  const a = document.activeElement, here = a && a.id === "t-comment", s0 = here ? a.selectionStart : 0, e0 = here ? a.selectionEnd : 0;
-  const move = (x) => (at < 0 || x <= at ? x : Math.max(at, x - cut));
-  renderPanel();
-  if (here) { const n = $("#t-comment"); if (n) { n.focus({ preventScroll: true }); try { n.setSelectionRange(move(s0), move(e0)); } catch (e) { } } }
+  const sent = p.comment, body = sent.trim();
+  p.sending = sent; p.sentAt = { s: 0, e: sent.length }; p.cerr = null;
+  const b = $("#t-comment-send"), why = $("#t-comment-err"); if (b) b.disabled = true; if (why) why.remove();
+  const over = () => { p.sending = null; const span = p.sentAt; p.sentAt = null; return span; };
+  saveRun({ panel: p,
+    send: async () => {
+      if (p.lost) {
+        let now;
+        try { now = await api("task", { task_id: t.task_id }); } catch (e) { e.unsent = e.unsure = true; throw e; }
+        const lost = p.lost; p.lost = null;
+        if (commentThere(now, lost) && lost.body === body) return now;
+      }
+      p.lost = { body, known: new Set((p.task.comment_list || []).map((c) => c.comment_id)) };
+      const r = await api("comment", { task_id: t.task_id, body: sent });
+      p.lost = null;
+      return r;
+    },
+    look: async () => { const now = await api("task", { task_id: t.task_id }); if (!commentThere(now, p.lost)) return null; p.lost = null; return now; },
+    failed: (e) => {
+      over();
+      if (!mayBeSaved(e) && !e.unsent) p.lost = null;
+      if (S.panel !== p) { toastStay(t.title + ": " + said(whyNot(e))); return; }
+      p.cerr = whyNot(e);
+      renderPanel();
+    },
+    took: (r) => { commentTook(p, r, sent, over()); } });
 }
-async function saveTask() {
+function commentTook(p, r, sent, span) {
+  const here = S.panel === p, now = p.comment;
+  let at = -1, cut = 0;
+  if (here) {
+    if (span && now.slice(span.s, span.e) === sent) at = span.s;
+    if (at >= 0) {
+      const rest = now.slice(at + sent.length);
+      cut = sent.length + (at === 0 || /\s/.test(now[at - 1]) ? rest.length - rest.replace(/^\s+/, "").length : 0);
+      p.comment = now.slice(0, at) + now.slice(at + cut);
+    }
+  }
+  const a = document.activeElement, in_ = here && a && a.id === "t-comment", s0 = in_ ? a.selectionStart : 0, e0 = in_ ? a.selectionEnd : 0;
+  const move = (x) => (at < 0 || x <= at ? x : Math.max(at, x - cut));
+  const drawn = putTask(r);
+  renderAll();
+  if (!here) return;
+  if (!drawn) renderPanel();
+  if (in_) { const n = $("#t-comment"); if (n) { n.focus({ preventScroll: true }); try { n.setSelectionRange(move(s0), move(e0)); } catch (e) { } } }
+}
+function tickStep(p, id, done) {
+  const t = p.task, over = () => { if (p.ticks.get(id) === done) p.ticks.delete(id); }, step = (x) => x.checklist.find((c) => c.item_id === id);
+  p.ticks.set(id, done);
+  saveRun({ panel: p, send: () => api("tick", { item_id: id, done }), look: lookAt(t.task_id, (x) => !!step(x) && step(x).done === done),
+    took: (r) => { over(); putTask(r); renderAll(); },
+    failed: (e) => {
+      over();
+      const c = p.form.checklist.find((x) => x.item_id === id); if (c && !p.ticks.has(id)) c.done = !done;
+      if (S.panel === p) renderPanel();
+      toastStay((c ? c.body : t.title) + ": " + said(whyNot(e)));
+    } });
+}
+function saveTask() {
   const p = S.panel;
   if (!p || p.busy) return;
-  const f = p.form, t = p.task;
-  if (!f.title.trim()) { p.err = tr("Give the task a title."); renderPanel(); const n = $("#t-title"); if (n) { markInvalid(n, true); n.focus(); } return; }
-  const out = { title: f.title, scope_id: f.scope_id, owner: f.owner, helper: f.helper, due_on: f.due_on, priority: f.priority, status: f.status, notes: f.notes, piece_ref: f.piece_ref,
-    checklist: f.checklist.map((c) => ({ item_id: c.item_id, body: c.body, done: c.done })) };
-  if (t) out.task_id = t.task_id;
-  if (me().crm) out.clients = f.clients.map((c) => c.client_id).filter(Boolean);
-  if ((t ? t.ribbon : S.ribbon) === "backoffice" && me().sensitive) out.sensitive = f.sensitive;
-  p.busy = true; p.err = null;
-  const sentKey = formKey(f), heard = p.heard;
+  if (!p.form.title.trim()) { p.err = () => tr("Give the task a title."); renderPanel(); const n = $("#t-title"); if (n) { markInvalid(n, true); n.focus(); } return; }
+  const sent = copyForm(p.form), isNew = !p.task;
+  p.busy = true; p.err = null; p.sentKey = formKey(sent);
   renderPanel();
-  try {
-    let r = await api("save", { task: out });
-    if (S.panel !== p) return;
-    if (p.heard !== heard && p.task && (String(r.updated_at || "") < p.heardAt || (r.comments || 0) < (p.task.comments || 0)))
-      r = Object.assign({}, r, { comments: p.task.comments, comment_list: p.task.comment_list, history: p.task.history });
-    putTask(r);
-    toast(tr(t ? "Saved." : "Task added."));
-    if (!pendingComment(p) && !pendingStep(p) && formKey(p.form) === sentKey) {
-      S.panel = null;
-      const w = $("#task-panel"); if (w) w.remove();
-      renderAll();
-      return;
+  saveRun({ panel: p, send: () => (p.task ? sendChange(p, sent) : sendNew(p, sent)), look: () => p.unsure && p.unsure.look(),
+    took: (r) => { p.unsure = null; saveTook(p, sent, r, isNew); },
+    failed: (e) => {
+      p.busy = false;
+      if (!mayBeSaved(e) && !e.unsent) p.unsure = null;
+      if (S.panel !== p) { toastStay(sent.title.trim() + ": " + said(whyNot(e))); return; }
+      p.err = whyNot(e);
+      renderPanel();
+    } });
+}
+const readFirst = (action, body, unsure) => api(action, body).catch((e) => { e.unsent = true; e.unsure = !!unsure; throw e; });
+async function sendNew(p, sent) {
+  if (p.unsure) {
+    const got = p.unsure.find(await readFirst("snapshot", {}, true));
+    if (got) {
+      const at = rebase(p.unsure.form, p.form, formOf(got), p.unsure.form), mine = rebase(p.unsure.form, sent, formOf(got), p.unsure.form);
+      p.task = got; p.id = got.task_id; p.base = formOf(got); p.form = at.form; p.orig = formKey(p.base); p.unsure = null;
+      p.sentKey = formKey(p.form);
+      return sendChange(p, mine.form);
     }
-    p.task = Object.assign({}, p.task || {}, r);
-    p.id = r.task_id;
-    const saved = formOf(p.task);
-    if (formKey(p.form) === sentKey) p.form = saved;
-    else {
-      const free = saved.checklist.filter((c) => !p.form.checklist.some((x) => x.item_id === c.item_id));
-      for (const c of p.form.checklist) if (!c.item_id) { const i = free.findIndex((x) => x.body === c.body.trim()); if (i >= 0) { c.item_id = free[i].item_id; free.splice(i, 1); } }
-    }
-    p.orig = formKey(saved);
-    p.dirty = formKey(p.form) !== p.orig;
-    p.busy = false; p.told = { comment: pendingComment(p), step: pendingStep(p), form: formKey(p.form) !== sentKey }; p.said = false;
-    renderAll();
-    renderPanel();
-    const n = $(pendingStep(p) ? "#t-step" : "#t-comment");
-    const act = document.activeElement;
-    if (n && !(act && act.closest && act.closest("#task-panel input, #task-panel textarea, #task-panel select"))) n.focus({ preventScroll: true });
-  } catch (e) {
-    if (S.panel !== p) return;
-    p.busy = false; p.err = e.message;
-    renderPanel();
   }
+  const out = { title: sent.title, scope_id: sent.scope_id, owner: sent.owner, helper: sent.helper, due_on: sent.due_on, priority: sent.priority, status: sent.status, notes: sent.notes, piece_ref: sent.piece_ref,
+    checklist: sent.checklist.map((c) => ({ item_id: null, body: c.body, done: c.done })) };
+  if (me().crm) out.clients = sent.clients.map((c) => c.client_id).filter(Boolean);
+  if (p.ribbon === "backoffice" && me().sensitive) out.sensitive = sent.sensitive;
+  const known = new Set(((S.doc && S.doc.tasks) || []).map((t) => t.task_id)), find = (d) => d.tasks.find((t) => !known.has(t.task_id) && t.created_by === S.name && stands(t, out));
+  p.unsure = { form: sent, find, look: async () => find(await api("snapshot")) };
+  return api("save", { task: out });
+}
+async function sendChange(p, sent) {
+  const id = p.task.task_id, base = p.base, before = p.unsure && p.unsure.form;
+  const now = await readFirst("task", { task_id: id }, before), there = formOf(now);
+  let at = meet(base, sent, there, before);
+  if (at.clash.length) {
+    p.busy = false;
+    if (S.panel === p) renderPanel();
+    const answer = await askClash(at.clash, sent, now);
+    if (!answer || S.locked || S.panel !== p) return false;
+    p.busy = true; renderPanel();
+    at = meet(base, sent, there, before, answer);
+    if (!Object.keys(at.out).length) return Object.assign({}, now, { nothing: true });
+  }
+  if (!Object.keys(at.out).length) return now;
+  const out = Object.assign({ task_id: id }, at.out);
+  p.unsure = { form: sent, look: async () => { const t = await api("task", { task_id: id }); return stands(t, out) ? t : null; } };
+  return Object.assign({}, now, await api("save", { task: out }));
+}
+function saveTook(p, sent, r, isNew) {
+  const nothing = r.nothing, here = S.panel === p, more = here && formKey(p.form) !== p.sentKey;
+  delete r.nothing;
+  if (here) {
+    const now = formOf(r), form = rebase(sent, p.form, now, sent, p.ticks).form;
+    p.task = Object.assign({}, p.task || {}, r); p.id = r.task_id; p.base = now; p.orig = formKey(now); p.form = form;
+    p.busy = false; p.told = { comment: pendingComment(p), step: pendingStep(p), form: more }; p.said = false;
+  }
+  putRow(r);
+  toast(tr(isNew ? "Task added." : nothing ? "Nothing to save. The task stays as it is." : "Saved."));
+  if (!here) { renderAll(); return; }
+  if (!pendingComment(p) && !pendingStep(p) && !formDirty(p)) { dropPanel(); return; }
+  renderAll();
+  renderPanel();
+  const n = $(pendingStep(p) ? "#t-step" : "#t-comment"), act = document.activeElement;
+  if (n && !(act && act.closest && act.closest("#task-panel input, #task-panel textarea, #task-panel select"))) n.focus({ preventScroll: true });
 }
 async function archiveTask() {
   const p = S.panel;
@@ -2953,8 +3172,10 @@ async function archiveTask() {
   if (panelDirty() && !(await kitUnsavedAsk(LANG))) return;
   if (S.panel !== p) return;
   if (!(await kitConfirm({ title: tr("Archive this task?"), body: tr("It leaves every list. It is kept, and a manager can restore it."), ok: tr("Archive"), lang: LANG }))) return;
-  try { const r = await api("archive", { task_id: p.task.task_id, on: true }); restored.delete(r.task_id); putTask(r); toast(tr("Archived.")); closePanel(true); }
-  catch (e) { toast(e.message, true); }
+  const id = p.task.task_id;
+  saveRun({ panel: p, send: () => api("archive", { task_id: id, on: true }), look: lookAt(id, (t) => t.archived),
+    took: (r) => { restored.delete(id); if (S.panel === p) dropPanel(); putTask(r); toast(tr("Archived.")); renderAll(); },
+    failed: (e) => { if (S.panel !== p) { toastStay(p.task.title + ": " + said(whyNot(e))); return; } p.err = whyNot(e); renderPanel(); } });
 }
 
 function renderAll() {

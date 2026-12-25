@@ -1,6 +1,6 @@
 // The Task tracker's checks: the Archive of a manager. (node qa/test.js archive)
 const {
-  mock, CF, yes, no, check, setup, loaded, noHScroll, titles, callsOf, toastText, go, openMenu, closeMenu,
+  mock, CF, yes, no, check, setup, loaded, noHScroll, titles, callsOf, toastText, stayed, go, openMenu, closeMenu,
   chooseLang, shot, archRows, archList, focusIs,
 } = require("./lib");
 
@@ -72,8 +72,8 @@ module.exports = async (run, browser) => {
     // a failed restore: said as the page says other errors, the row stays
     mock.failNext = "archive";
     await page.click(row(0) + " >> .restore");
-    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err") && document.querySelector("#toast").classList.contains("show"));
-    check("archive: a failed restore says so and keeps the row, its button ready and focused", (await toastText(page)) === "Something went wrong on the server." && (await archRows(page)).length === 3 && mock.tasks.find((t) => t.title === "Check the strap order").archived
+    await page.waitForSelector("#toast-stay p");
+    check("archive: a failed restore says so and keeps the row, its button ready and focused", (await stayed(page)).join() === "Check the strap order: Something went wrong on the server." && (await archRows(page)).length === 3 && mock.tasks.find((t) => t.title === "Check the strap order").archived
       && !(await page.isDisabled(row(0) + " >> .restore")) && await focusIs(page, "#archive-list .task .restore"));
     // a double tap: one request; no confirm box, no undo bar
     const before = callsOf("archive").length;
@@ -85,7 +85,7 @@ module.exports = async (run, browser) => {
     delete mock.delay.archive;
     const sent = callsOf("archive").slice(before);
     check("archive: a double tap restores once, with on: false", sent.length === 1 && sent[0].on === false && sent[0].task_id === mock.tasks.find((t) => t.title === "Check the strap order").task_id, sent);
-    check("archive: Restored. is said, with no confirm box and no undo bar", (await toastText(page)) === "Restored." && !(await page.$eval("#toast", (t) => t.classList.contains("err"))) && !(await page.$(CF)) && !(await page.$(".kit-undo")));
+    check("archive: Restored. is said, with no confirm box and no undo bar", (await toastText(page)) === "Restored." && !(await page.$(CF)) && !(await page.$(".kit-undo")));
     check("archive: the row leaves the list and focus moves to the next row's Restore", JSON.stringify(await archRows(page)) === JSON.stringify(["Count the showcase stock", "Learn the new collection"]) && await focusIs(page, "#archive-list .task .restore"));
     check("archive: the task is back in the live tasks, without another load", !mock.tasks.find((t) => t.title === "Check the strap order").archived && callsOf("snapshot").length === 1
       && await page.evaluate(() => S.doc.tasks.filter((t) => t.title === "Check the strap order" && t.archived === false).length === 1));
@@ -141,8 +141,8 @@ module.exports = async (run, browser) => {
     // the manage right taken away while the section is open: the refusal is shown as said
     mock.PASSCODES.lead.manage = false;
     await page.click("#archive-list .task .restore");
-    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err") && document.querySelector("#toast").classList.contains("show"));
-    check("archive: a refusal from the server is shown in its words, and the row stays", (await toastText(page)) === "Only a manager can archive a task." && (await archRows(page)).length === 3);
+    await page.waitForSelector("#toast-stay p");
+    check("archive: a refusal from the server is shown in its words, and the row stays", /: Only a manager can archive a task\.$/.test((await stayed(page)).join()) && (await archRows(page)).length === 3);
     mock.PASSCODES.lead.manage = true;
     check("archive states: no script errors", errors.length === 0, errors);
     await ctx.close();
@@ -308,8 +308,8 @@ module.exports = async (run, browser) => {
     check("archive (RU): Задача возвращена.", (await toastText(page)) === "Задача возвращена.");
     mock.PASSCODES.lead.manage = false;
     await page.click("#archive-list .task .restore");
-    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
-    check("archive (RU): a refusal is in Russian", (await toastText(page)) === "Убрать задачу в архив может только руководитель.");
+    await page.waitForSelector("#toast-stay p");
+    check("archive (RU): a refusal is in Russian", /: Убрать задачу в архив может только руководитель\.$/.test((await stayed(page)).join()));
     mock.PASSCODES.lead.manage = true;
     await page.click("#archive-list .task .restore"); await page.waitForFunction(() => document.querySelectorAll("#archive-list .task").length === 1);
     await page.click("#archive-list .task .restore"); await page.waitForSelector("#archive-empty");

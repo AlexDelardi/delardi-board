@@ -77,7 +77,7 @@ module.exports = async (run, browser) => {
     // the server refuses: the card stays, and it is said
     mock.failNext = "save";
     await card("Learn the new collection").dragTo(col("crm"));
-    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err") || document.querySelector("#toast").textContent.includes("wrong"));
+    await page.waitForSelector("#toast-stay p");
     check("drag: a failed move leaves the card where it was", (await colTitles("brand")).includes("Learn the new collection") && !(await colTitles("crm")).includes("Learn the new collection"));
     // filters stay on after a move
     await page.selectOption("#f-owner", "Zz Rita Rep");

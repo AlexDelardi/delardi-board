@@ -7,6 +7,8 @@ function apiLimit() {
   return ms > 0 && ms < 20000 ? ms : 20000;
 }
 
+// What a request can fail with: status (0: no answer), message in English, say() in the page's language as it is by then.
+const fault = (status, en, vars) => Object.assign(new Error(en), { status, say: () => tr(en, vars) });
 async function api(action, body) {
   const payload = Object.assign({ action }, body || {});
   if (S.token) payload.token = S.token;
@@ -20,9 +22,7 @@ async function api(action, body) {
     // the timer stays on while the body is read
     try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; /* empty body */ }
   } catch (e) {
-    const err = new Error(ctl.signal.aborted ? tr("The server did not answer. Try again.") : tr("No connection. Check the Wi-Fi and try again."));
-    err.status = 0;
-    throw err;
+    throw fault(0, ctl.signal.aborted ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again.");
   } finally {
     clearTimeout(timer);
   }
@@ -30,10 +30,7 @@ async function api(action, body) {
     // A lost session locks the page, and so does lost access (403): a right taken away mid-session must not leave the
     // tasks already loaded, or an open panel, readable behind an error message.
     if (res.status === 401 || res.status === 403) lockDown();
-    const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
-    err.status = res.status;
-    err.raw = data.error || "";            // the server's sentence as sent, before any translation
-    throw err;
+    throw data.error ? fault(res.status, data.error) : fault(res.status, "Request failed ({n})", { n: res.status });
   }
   return data;
 }
@@ -64,7 +61,7 @@ async function loadTasks() {
     S.ribbon = ribbons().includes(saved) ? saved : ribbons()[0] || null;
   } catch (e) {
     if (seq !== loadSeq || S.locked) return;
-    S.err = e.message;
+    S.err = e.say;
   }
   renderAll();
 }
@@ -74,11 +71,16 @@ function setRibbon(r) {
   S.filters.owner = "";
   renderAll();
 }
-// A task as the server now has it goes back into the snapshot (or leaves it, when archived).
-function putTask(t) {
+// A task as the server now has it goes back into the snapshot (or leaves it, when archived), and into the open task when it is
+// the same one. An answer older than what stands there already changes nothing.
+const olderThan = (t, x) => String(t.updated_at || "") < String((x && x.updated_at) || "");
+function putTask(t) { putRow(t); return panelTake(t); }
+function putRow(t) {
   if (!S.doc || !t) return;
   const list = S.doc.tasks, i = list.findIndex((x) => x.task_id === t.task_id);
-  const lean = Object.assign({}, t); delete lean.comment_list; delete lean.history;
-  if (t.archived) { if (i >= 0) list.splice(i, 1); }
-  else if (i >= 0) list[i] = lean; else list.push(lean);
+  if (i < 0 || !olderThan(t, list[i])) {
+    const lean = Object.assign({}, t); delete lean.comment_list; delete lean.history;
+    if (t.archived) { if (i >= 0) list.splice(i, 1); }
+    else if (i >= 0) list[i] = lean; else list.push(lean);
+  }
 }

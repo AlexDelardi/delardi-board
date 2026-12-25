@@ -19,9 +19,7 @@ const S = {
   doc: null, err: null,              // the snapshot: me, scopes, people, tasks
   ribbon: null,                      // "floor" or "backoffice"
   filters: { owner: "", status: "open", high: false, q: "" },   // the Team screen's
-  panel: null,                       // { task (as loaded, or null for a new one), form, busy, err, dirty, found, searching,
-                                     //   comment, step (typed, not yet sent or added), sending (the comment text on its way), told (Save said what is pending, per field: { comment, step }), said (those lines were announced),
-                                     //   heard, heardAt (how many Send answers landed, and the last one's updated_at: a Save answer older than one keeps its comments) }
+  panel: null,                       // the open task: see newPanel (task.js)
   archive: null,                     // { list, total, err } once asked for (managers only); archived tasks are not in the snapshot
 };
 
@@ -50,15 +48,6 @@ function blank(v) { return v === null || v === undefined || String(v).trim() ===
 function markInvalid(input, bad) {
   if (!input) return;
   if (bad) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
-}
-function toast(msg, isErr) {
-  const t = $("#toast");
-  t.textContent = msg;
-  t.title = msg;   // cut to one line over an open panel's heading on a narrow screen: the whole text stays here
-  t.classList.toggle("err", !!isErr);
-  t.classList.add("show");
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove("show"), 4200);
 }
 function sstore(key, val) {
   try {
@@ -93,13 +82,6 @@ function ribbonSwitch() {
   return el("div", { class: "seg ribbon-switch", id: "ribbon-switch", role: "group", "aria-label": tr("Ribbon") }, rs.map((r) =>
     el("button", { type: "button", class: "btn", "data-ribbon": r, "aria-pressed": S.ribbon === r ? "true" : "false", onclick: () => setRibbon(r), text: tr(RIBBON_NAME[r]) })));
 }
-// A tab is a way out of the form: the unsaved question first; on Leave the typing is dropped. A new tab is left alone.
-function tabGo(e) {
-  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
-  const href = e.currentTarget.getAttribute("href");
-  kitUnsavedAsk(LANG).then((ok) => { if (!ok) return; dropTyping(); location.hash = href; });
-}
 function renderHeader() {
   const r = route().name, phone = isPhone();
   const mineOpen = S.doc ? tasksHere().filter((t) => t.status !== "done" && (t.owner === S.name || t.helper === S.name)).length : 0;
@@ -112,7 +94,7 @@ function renderHeader() {
     phone || !sw ? null : el("div", { class: "kit-tabs-side" }, sw));
   const top = el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
-      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: kitLeave }),
     nav);
   const bar = phone && sw ? el("div", { class: "ribbon-bar", id: "ribbon-bar" }, sw) : null;
   return [top, bar].filter(Boolean);
@@ -134,7 +116,7 @@ function lockDown() {
   S.doc = null; S.err = null; S.panel = null; S.archive = null; restored.clear();
   S.filters = { owner: "", status: "open", high: false, q: "" };
   kitMenuClose();
-  document.querySelectorAll(".panel-wrap").forEach((n) => n.remove());
+  document.querySelectorAll(".panel-wrap, #toast-stay").forEach((n) => n.remove());
   $("#app").innerHTML = "";
   renderGate();
 }

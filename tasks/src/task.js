@@ -16,41 +16,60 @@ function formOf(t) {
 function formKey(f) {
   return JSON.stringify(Object.assign({}, f, { checklist: f.checklist.map((c) => [c.item_id, c.body, c.item_id ? null : c.done]) }));
 }
-// A panel's state. The comment box and the "Add a step" field live here, in memory only, so a redraw puts them back.
+/* The open task. Everything typed lives here, in memory only, so a redraw puts it back.
+     id, task (as last read; null for a new one), ribbon
+     form (what stands in the form), base (what it is compared with: the task as it was opened, or as it has moved since where
+       nothing was typed), orig (base as a text: formKey)
+     busy (loading, or its form is being saved), sentKey (the form being saved), running (how many of its requests are on their way),
+     err (why it was not loaded or saved), unsure ({ form, known }: a save whose answer never came, and the tasks known before it)
+     comment, step (typed, not sent, not added), sending, sentAt (the comment on its way and its place in the box),
+     cerr (why it was not sent), lost ({ body, known }: a comment whose answer never came, and the comments known before it)
+     ticks (steps ticked here and not answered yet), found (the clients found), told, said (what is pending after a Save, and
+     whether it was read out) */
 function newPanel(o) {
-  return Object.assign({ task: null, form: null, busy: false, err: null, dirty: false, found: null, comment: "", step: "", sending: null, sentAt: null, told: { comment: false, step: false, form: false }, said: true, heard: 0, heardAt: "" }, o);
+  return Object.assign({ id: null, task: null, ribbon: S.ribbon, form: null, base: null, orig: "", busy: false, sentKey: "", running: 0, err: null, unsure: null,
+    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, ticks: new Map(), found: null, told: { comment: false, step: false, form: false }, said: true }, o);
 }
-// Text in the comment box or the "Add a step" field: not sent, not added.
-const pendingComment = (p) => !!p && !blank(p.comment);
-const pendingStep = (p) => !!p && !blank(p.step);
-// Typed and not saved: the form differs from what was loaded, or a comment or a step is still pending
-// (ui/unsaved.js asks before every way out while it does).
-function panelDirty() {
+// The task as it was read becomes what the form is compared with.
+function panelBase(p, t) {
+  p.task = t; p.id = t.task_id; p.ribbon = t.ribbon;
+  p.base = formOf(t); p.form = formOf(t); p.orig = formKey(p.base);
+}
+// The task on file has moved (a tick, a comment, a button of the list, somebody else): what is typed stays, the rest follows.
+function panelTake(t) {
   const p = S.panel;
-  return !S.locked && !!p && ((!!p.form && formKey(p.form) !== p.orig) || pendingComment(p) || pendingStep(p));
-}
-// Leave was said: the typing is dropped with the panel.
-function dropTyping() {
-  if (panelDirty()) closePanel(true);
+  if (!p || !p.task || p.task.task_id !== t.task_id || olderThan(t, p.task)) return false;
+  p.task = Object.assign({}, p.task, t);
+  const at = rebase(p.base, p.form, formOf(p.task), null, p.ticks);
+  p.base = at.base; p.form = at.form; p.orig = formKey(p.base);
+  renderPanel();
+  return true;
 }
 // A link from a task's panel to another tool's page (the client's page in the CRM, the Catalogue): the page it opens
 // offers "Back to task" (ui/back.js), and Back opens this task again (boot: kitBackReturned). Typing in the panel asks first.
 const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "task", lang: () => LANG, keep: () => (S.panel && S.panel.id ? { task: String(S.panel.id) } : null) });
 async function openTask(id) {
-  if (S.panel && !(await kitUnsavedAsk(LANG))) return;
-  if (!id) { const form = blankForm(); S.panel = newPanel({ form, orig: formKey(form) }); renderPanel(); return; }
-  S.panel = newPanel({ busy: true, id });
+  if (S.panel && !(await mayLeave())) return;
+  if (!id) {
+    const p = S.panel = newPanel({ base: blankForm() });
+    p.form = copyForm(p.base); p.orig = formKey(p.base);
+    renderPanel();
+    return;
+  }
+  const p = S.panel = newPanel({ busy: true, id });
   renderPanel();
-  const p = S.panel;
-  try { const t = await api("task", { task_id: id }); if (S.panel !== p) return; p.task = t; p.form = formOf(t); p.orig = formKey(p.form); }
-  catch (e) { if (S.panel !== p) return; p.err = e.message; }
+  try { const t = await api("task", { task_id: id }); if (S.panel !== p) return; panelBase(p, t); }
+  catch (e) { if (S.panel !== p) return; p.err = e.say; }
   p.busy = false;
   renderPanel();
 }
+// Closed by the person: what is typed is asked about, what is on its way is waited for. force: the answer is known already.
 async function closePanel(force) {
-  if (!S.panel) return;
-  if (!force && !(await kitUnsavedAsk(LANG))) return;
-  if (!S.panel) return;
+  const p = S.panel;
+  if (!p || (!force && !(await mayLeave())) || S.panel !== p) return;
+  dropPanel();
+}
+function dropPanel() {
   S.panel = null;
   const w = $("#task-panel"); if (w) w.remove();
   if (!S.locked) renderAll();
@@ -74,7 +93,7 @@ function renderPanel() {
   const say = p.said ? null : "status";
   p.said = true;
   const ro = !!(t && t.archived);                  // an archived task is read, not changed: Restore first
-  const ribbon = t ? t.ribbon : S.ribbon;
+  const ribbon = p.ribbon;
   const body = el("section", { class: "panel", role: "dialog", "aria-modal": "true", "aria-label": isNew ? tr("New task") : (t ? t.title : tr("Tasks")) });
   const wrap = el("div", { class: "panel-wrap", id: "task-panel" }, el("div", { class: "panel-scrim", onclick: () => closePanel() }), body);
   const head = el("div", { class: "panel-head" }, el("h2", { class: "h2", text: isNew ? tr("New task") : tr(RIBBON_NAME[ribbon] || "Tasks") }),
@@ -82,8 +101,8 @@ function renderPanel() {
   body.append(head);
   document.body.appendChild(wrap);
   if (p.busy && !f) { body.append(el("p", { class: "small", role: "status", text: tr("Loading the tasks…") })); return; }
-  if (!f) { body.append(el("p", { class: "notice", role: "alert", id: "panel-err", text: p.err || "" })); return; }
-  const touch = () => { p.dirty = true; const b = $("#panel-save"); if (b) b.disabled = false; };
+  if (!f) { body.append(el("p", { class: "notice", role: "alert", id: "panel-err", text: said(p.err) })); return; }
+  const touch = () => { const b = $("#panel-save"); if (b) b.disabled = p.busy || (!isNew && !formDirty(p)); };
   const field = (label, control, cls) => el("label", { class: "field" + (cls ? " " + cls : "") }, el("span", { class: "lbl", text: label }), control);
   const title = el("input", { type: "text", id: "t-title", maxlength: "200", value: f.title, placeholder: tr("What needs doing?"), oninput: (e) => { f.title = e.target.value; touch(); } });
   const scope = el("select", { id: "t-scope", onchange: (e) => { f.scope_id = Number(e.target.value); touch(); } },
@@ -107,20 +126,13 @@ function renderPanel() {
   // checklist: a saved step ticks at once; steps added or removed here go with Save
   const stepRow = (c, i) => {
     const box = el("input", { type: "checkbox", checked: c.done ? true : null, "aria-label": c.body,
-      onchange: async (e) => {
-        c.done = e.target.checked;
-        if (c.item_id && t) {
-          try { const r = await api("tick", { item_id: c.item_id, done: c.done }); putTask(r); t.checklist = r.checklist; }
-          catch (err) { c.done = !c.done; toast(err.message, true); }
-          if (S.panel === p) renderPanel();
-        } else touch();
-      } });
+      onchange: (e) => { c.done = e.target.checked; if (c.item_id) tickStep(p, c.item_id, c.done); else touch(); } });
     return el("li", { class: "step" + (c.done ? " ticked" : "") }, el("label", { class: "step-l" }, box, el("span", { text: c.body })),
       ro ? null : el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { f.checklist.splice(i, 1); touch(); renderPanel(); }, text: "×" }));
   };
   const stepIn = el("input", { type: "text", id: "t-step", maxlength: "300", value: p.step, placeholder: tr("Add a step"), "aria-label": tr("Add a step"),
     oninput: (e) => { p.step = e.target.value; if (!pendingStep(p)) { p.told.step = false; const n = $("#t-step-pending"); if (n) n.remove(); } } });
-  const addStep = () => { const v = p.step.trim(); if (!v) return; f.checklist.push({ item_id: null, body: v, done: false }); p.step = ""; touch(); renderPanel(); const n = $("#t-step"); if (n) n.focus(); };
+  const addStep = () => { const v = p.step.trim(); if (!v) return; f.checklist.push(newStep(v)); p.step = ""; touch(); renderPanel(); const n = $("#t-step"); if (n) n.focus(); };
   stepIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addStep(); } });
   const checklist = el("div", { class: "field", id: "t-checklist" }, el("span", { class: "lbl", text: tr("Checklist") }),
     f.checklist.length ? el("ul", { class: "steps" }, f.checklist.map(stepRow)) : null,
@@ -148,7 +160,7 @@ function renderPanel() {
         setTimeout(async () => {
           if (mine !== seq || S.panel !== p) return;
           try { const r = await api("client_search", { q }); if (mine === seq && S.panel === p) { p.found = r.clients || []; drawFound(); } }
-          catch (err) { if (mine === seq) toast(err.message, true); }
+          catch (err) { if (mine === seq && S.panel === p) { res.innerHTML = ""; res.append(el("li", { class: "form-err", role: "alert", text: err.say() })); } }
         }, 250);
       } });
     clients = el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
@@ -165,8 +177,8 @@ function renderPanel() {
   const sensitive = ribbon === "backoffice" && me().sensitive ? el("label", { class: "check" },
     el("input", { type: "checkbox", id: "t-sensitive", checked: f.sensitive ? true : null, onchange: (e) => { f.sensitive = e.target.checked; touch(); } }), el("span", { text: tr("Sensitive: seen only by those with that right") })) : null;
 
-  const err = el("p", { class: "form-err", role: "alert", id: "panel-err", hidden: p.err ? null : true, text: p.err || "" });
-  const save = el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: p.busy || (!isNew && !p.dirty) ? true : null, text: p.busy ? tr("Saving…") : tr(isNew ? "Add the task" : "Save changes") });
+  const err = el("p", { class: "form-err", role: "alert", id: "panel-err", hidden: p.err ? null : true, text: said(p.err) });
+  const save = el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: p.busy || (!isNew && !formDirty(p)) ? true : null, text: p.busy ? tr("Saving…") : tr(isNew ? "Add the task" : "Save changes") });
   const archive = t && me().manage ? el("button", { type: "button", class: "btn quiet", id: "panel-archive", onclick: archiveTask, text: tr("Archive") }) : null;
   const fields = [
     field(tr("Title"), title),
@@ -184,10 +196,10 @@ function renderPanel() {
     ? el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => e.preventDefault() }, el("fieldset", { class: "ro", disabled: true }, fields))
     : el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveTask(); } }, fields, err, el("div", { class: "form-foot" }, save, archive),
       // Save stayed open because the form changed while it ran: that typing is not saved yet
-      p.told.form && p.dirty && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", text: tr("Changes made while saving are not saved yet") }) : null);
+      p.told.form && formDirty(p) && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", text: tr("Changes made while saving are not saved yet") }) : null);
   // Restore is a manager's: anyone else (an archived task opened from a list not yet refreshed) just reads that it is archived.
   if (ro) body.append(el("div", { class: "notice archived-note", id: "panel-archived" }, el("span", { text: tr(me().manage ? "This task is archived. Restore it to change it." : "This task is archived.") }),
-    me().manage ? el("button", { type: "button", class: "btn primary", id: "panel-restore", disabled: restoring.has(t.task_id) ? true : null, onclick: (e) => restoreTask(t.task_id, e.currentTarget), text: tr("Restore") }) : null));
+    me().manage ? el("button", { type: "button", class: "btn primary", id: "panel-restore", disabled: restoring.has(t.task_id) ? true : null, onclick: (e) => restoreTask(t.task_id, e.currentTarget, t.title), text: tr("Restore") }) : null));
   body.append(form);
 
   if (t) {
@@ -207,6 +219,7 @@ function renderPanel() {
       (t.comment_list || []).length ? el("ul", { class: "comment-list" }, t.comment_list.map((c) => el("li", { class: "comment" },
         el("div", { class: "small" }, el("b", { text: c.author }), " · " + fmtDate(c.at) + ", " + fmtTime(c.at)), el("p", { text: c.body })))) : el("p", { class: "small", text: tr("No comments yet.") }),
       ro ? null : el("div", { class: "add-row top" }, cIn, send),
+      !ro && p.cerr ? el("p", { class: "form-err", role: "alert", id: "t-comment-err", text: said(p.cerr) }) : null,
       // the text on its way is not "not sent": it is being sent
       !ro && p.told.comment ? el("p", { class: "small", role: say, id: "t-comment-pending", text: tr(p.sending !== null && p.comment === p.sending ? "Sending…" : "Comment not sent yet") }) : null));
     body.append(el("details", { class: "history", id: "t-history" }, el("summary", { text: tr("History") }),
@@ -222,7 +235,7 @@ function renderPanel() {
     }
   }
   body.scrollTop = scroll;
-  if (isNew && !p.dirty && !touchDevice()) setTimeout(() => { const n = $("#t-title"); if (n) n.focus(); }, 30);
+  if (isNew && !formDirty(p) && !p.busy && !touchDevice()) setTimeout(() => { const n = $("#t-title"); if (n) n.focus(); }, 30);
 }
 // Where an edit fell in the comment box: [x, y) of the text before it, replaced by what is there now. Taken from the
 // selection before the edit when that fits (a letter typed, a delete, a paste over a selection), else from the longest
@@ -252,107 +265,153 @@ function shiftSpan(r, span, d) {
 // Send: the comment goes at once, by itself. The text on its way is marked (a redraw keeps Send off) and its place in the
 // box is followed through every edit (p.sentAt), and only that text leaves the box when it lands: what was typed
 // meanwhile stays. If the sent text itself was edited or replaced meanwhile, the box is kept exactly as it is. A failed
-// Send keeps everything. An answer that lands after the panel was closed, another task opened or the page locked changes
-// nothing on screen.
-async function sendComment(p) {
+// Send keeps everything. After a lost answer the comments are read first: what is there already is not sent again.
+const commentThere = (t, lost) => (t.comment_list || []).some((c) => c.author === S.name && c.body === lost.body && !lost.known.has(c.comment_id));
+function sendComment(p) {
   const t = p.task;
   if (!t || p.sending !== null || S.panel !== p) return;
   if (blank(p.comment)) { const n = $("#t-comment"); if (n) n.focus(); return; }
-  const sent = p.comment, token = S.token;
-  p.sending = sent; p.sentAt = { s: 0, e: sent.length };
-  const b = $("#t-comment-send"); if (b) b.disabled = true;
-  let r;
-  try { r = await api("comment", { task_id: t.task_id, body: sent }); }
-  catch (e) {
-    p.sending = null; p.sentAt = null;
-    if (S.panel !== p || S.locked) return;
-    toast(e.message, true);
-    const n = $("#t-comment-send"); if (n) n.disabled = false;
-    return;
-  }
-  p.sending = null;
-  const span = p.sentAt; p.sentAt = null;
-  if (S.locked || S.token !== token) return;
-  // The answer may be older than what a Save or an Archive answered meanwhile (it is the task as it stood when the comment
-  // was written): then only its comments are taken. A task no longer in the list (archived meanwhile) is not brought back.
-  const row = S.doc ? S.doc.tasks.find((x) => x.task_id === r.task_id) : null;
-  const newer = (x) => !!x && String(x.updated_at || "") > String(r.updated_at || "");
-  if (row && !newer(row)) putTask(r);
-  else if (row) row.comments = r.comments;
-  if (S.panel !== p) return;
-  p.task = newer(p.task) ? Object.assign({}, p.task, { comment_list: r.comment_list, history: r.history, comments: r.comments }) : Object.assign({}, p.task, r);
-  p.heard++; p.heardAt = String(r.updated_at || "");   // a Save on its way meanwhile keeps these comments
-  // Only the text that was sent leaves the box, from where it now stands (with the blank that followed it, when it stood at
-  // the start or after a blank: "x" + sent + " y" leaves "x y"). If the sent
-  // part itself was edited or replaced meanwhile the box is kept exactly as it is.
-  const now = p.comment;
-  let at = -1, cut = 0;
-  if (span && now.slice(span.s, span.e) === sent) at = span.s;
-  if (at >= 0) {
-    const rest = now.slice(at + sent.length);
-    cut = sent.length + (at === 0 || /\s/.test(now[at - 1]) ? rest.length - rest.replace(/^\s+/, "").length : 0);
-    p.comment = now.slice(0, at) + now.slice(at + cut);
-  }
-  const a = document.activeElement, here = a && a.id === "t-comment", s0 = here ? a.selectionStart : 0, e0 = here ? a.selectionEnd : 0;
-  const move = (x) => (at < 0 || x <= at ? x : Math.max(at, x - cut));
-  renderPanel();
-  if (here) { const n = $("#t-comment"); if (n) { n.focus({ preventScroll: true }); try { n.setSelectionRange(move(s0), move(e0)); } catch (e) { /* no caret */ } } }
+  const sent = p.comment, body = sent.trim();
+  p.sending = sent; p.sentAt = { s: 0, e: sent.length }; p.cerr = null;
+  const b = $("#t-comment-send"), why = $("#t-comment-err"); if (b) b.disabled = true; if (why) why.remove();
+  const over = () => { p.sending = null; const span = p.sentAt; p.sentAt = null; return span; };
+  saveRun({ panel: p,
+    send: async () => {
+      if (p.lost) {
+        let now;
+        try { now = await api("task", { task_id: t.task_id }); } catch (e) { e.unsent = e.unsure = true; throw e; }
+        const lost = p.lost; p.lost = null;
+        if (commentThere(now, lost) && lost.body === body) return now;
+      }
+      p.lost = { body, known: new Set((p.task.comment_list || []).map((c) => c.comment_id)) };
+      const r = await api("comment", { task_id: t.task_id, body: sent });
+      p.lost = null;
+      return r;
+    },
+    look: async () => { const now = await api("task", { task_id: t.task_id }); if (!commentThere(now, p.lost)) return null; p.lost = null; return now; },
+    failed: (e) => {
+      over();
+      if (!mayBeSaved(e) && !e.unsent) p.lost = null;                    // refused: it is not there
+      if (S.panel !== p) { toastStay(t.title + ": " + said(whyNot(e))); return; }
+      p.cerr = whyNot(e);
+      renderPanel();
+    },
+    took: (r) => { commentTook(p, r, sent, over()); } });
 }
-// Save saves the task, never a comment. With a comment or a step still pending, or the form changed while Save ran, the
-// panel stays open on the task as saved (a new task takes its id and its steps' ids, so a second Save changes it and makes
-// no other): the saved task is the clean baseline, what was typed meanwhile stays in the form, and the lines say what is pending.
-async function saveTask() {
+// Only the text that was sent leaves the box, from where it now stands (with the blank that followed it, when it stood at
+// the start or after a blank: "x" + sent + " y" leaves "x y"). If the sent
+// part itself was edited or replaced meanwhile the box is kept exactly as it is.
+function commentTook(p, r, sent, span) {
+  const here = S.panel === p, now = p.comment;
+  let at = -1, cut = 0;
+  if (here) {
+    if (span && now.slice(span.s, span.e) === sent) at = span.s;
+    if (at >= 0) {
+      const rest = now.slice(at + sent.length);
+      cut = sent.length + (at === 0 || /\s/.test(now[at - 1]) ? rest.length - rest.replace(/^\s+/, "").length : 0);
+      p.comment = now.slice(0, at) + now.slice(at + cut);
+    }
+  }
+  const a = document.activeElement, in_ = here && a && a.id === "t-comment", s0 = in_ ? a.selectionStart : 0, e0 = in_ ? a.selectionEnd : 0;
+  const move = (x) => (at < 0 || x <= at ? x : Math.max(at, x - cut));
+  const drawn = putTask(r);                        // the list, and the open task with its comments
+  renderAll();
+  if (!here) return;
+  if (!drawn) renderPanel();
+  if (in_) { const n = $("#t-comment"); if (n) { n.focus({ preventScroll: true }); try { n.setSelectionRange(move(s0), move(e0)); } catch (e) { /* no caret */ } } }
+}
+// A tick on a saved step goes at once. Until it is answered it stays as the person put it, whatever is drawn meanwhile.
+function tickStep(p, id, done) {
+  const t = p.task, over = () => { if (p.ticks.get(id) === done) p.ticks.delete(id); }, step = (x) => x.checklist.find((c) => c.item_id === id);
+  p.ticks.set(id, done);
+  saveRun({ panel: p, send: () => api("tick", { item_id: id, done }), look: lookAt(t.task_id, (x) => !!step(x) && step(x).done === done),
+    took: (r) => { over(); putTask(r); renderAll(); },
+    failed: (e) => {
+      over();
+      const c = p.form.checklist.find((x) => x.item_id === id); if (c && !p.ticks.has(id)) c.done = !done;
+      if (S.panel === p) renderPanel();
+      toastStay((c ? c.body : t.title) + ": " + said(whyNot(e)));
+    } });
+}
+/* Save saves the task, never a comment. A new task goes whole. For one that is on file it is read again first, and only what
+   this person changed is sent (saving.js: meet); a field somebody else has changed too is asked about. With a comment or a step
+   still pending, or the form changed while Save ran, the task stays open as saved (a new one takes its id and its steps' ids, so
+   a second Save changes it and makes no other): what was typed meanwhile stays, and the lines say what is pending. */
+function saveTask() {
   const p = S.panel;
   if (!p || p.busy) return;
-  const f = p.form, t = p.task;
-  if (!f.title.trim()) { p.err = tr("Give the task a title."); renderPanel(); const n = $("#t-title"); if (n) { markInvalid(n, true); n.focus(); } return; }
-  const out = { title: f.title, scope_id: f.scope_id, owner: f.owner, helper: f.helper, due_on: f.due_on, priority: f.priority, status: f.status, notes: f.notes, piece_ref: f.piece_ref,
-    checklist: f.checklist.map((c) => ({ item_id: c.item_id, body: c.body, done: c.done })) };
-  if (t) out.task_id = t.task_id;
-  if (me().crm) out.clients = f.clients.map((c) => c.client_id).filter(Boolean);
-  if ((t ? t.ribbon : S.ribbon) === "backoffice" && me().sensitive) out.sensitive = f.sensitive;
-  p.busy = true; p.err = null;
-  const sentKey = formKey(f), heard = p.heard;
+  if (!p.form.title.trim()) { p.err = () => tr("Give the task a title."); renderPanel(); const n = $("#t-title"); if (n) { markInvalid(n, true); n.focus(); } return; }
+  const sent = copyForm(p.form), isNew = !p.task;
+  p.busy = true; p.err = null; p.sentKey = formKey(sent);
   renderPanel();
-  try {
-    let r = await api("save", { task: out });
-    if (S.panel !== p) return;
-    // A comment sent while Save ran may have landed first: Save's answer is then older on comments (it is the task as it
-    // stood when Save arrived), so the panel's comments, their count and the history stay, and the list row keeps that count.
-    if (p.heard !== heard && p.task && (String(r.updated_at || "") < p.heardAt || (r.comments || 0) < (p.task.comments || 0)))
-      r = Object.assign({}, r, { comments: p.task.comments, comment_list: p.task.comment_list, history: p.task.history });
-    putTask(r);
-    toast(tr(t ? "Saved." : "Task added."));
-    // Typing in the form while Save ran keeps the panel open too: that typing is not saved yet.
-    if (!pendingComment(p) && !pendingStep(p) && formKey(p.form) === sentKey) {
-      S.panel = null;
-      const w = $("#task-panel"); if (w) w.remove();
-      renderAll();
-      return;
+  saveRun({ panel: p, send: () => (p.task ? sendChange(p, sent) : sendNew(p, sent)), look: () => p.unsure && p.unsure.look(),
+    took: (r) => { p.unsure = null; saveTook(p, sent, r, isNew); },
+    failed: (e) => {
+      p.busy = false;
+      if (!mayBeSaved(e) && !e.unsent) p.unsure = null;                  // refused: nothing was stored
+      if (S.panel !== p) { toastStay(sent.title.trim() + ": " + said(whyNot(e))); return; }
+      p.err = whyNot(e);
+      renderPanel();
+    } });
+}
+// Read before anything is sent: when that fails nothing has gone out.
+const readFirst = (action, body, unsure) => api(action, body).catch((e) => { e.unsent = true; e.unsure = !!unsure; throw e; });
+async function sendNew(p, sent) {
+  if (p.unsure) {
+    // an earlier press had no answer: the task may be there. Then it is changed to what the form says now, not added again.
+    const got = p.unsure.find(await readFirst("snapshot", {}, true));
+    if (got) {
+      const at = rebase(p.unsure.form, p.form, formOf(got), p.unsure.form), mine = rebase(p.unsure.form, sent, formOf(got), p.unsure.form);
+      p.task = got; p.id = got.task_id; p.base = formOf(got); p.form = at.form; p.orig = formKey(p.base); p.unsure = null;
+      p.sentKey = formKey(p.form);
+      return sendChange(p, mine.form);
     }
-    // Stay open: what the server now holds is the clean baseline.
-    p.task = Object.assign({}, p.task || {}, r);
-    p.id = r.task_id;
-    const saved = formOf(p.task);
-    if (formKey(p.form) === sentKey) p.form = saved;
-    else {
-      // typed into the form while Save ran: that typing stays; new steps take the ids the server gave them
-      const free = saved.checklist.filter((c) => !p.form.checklist.some((x) => x.item_id === c.item_id));
-      for (const c of p.form.checklist) if (!c.item_id) { const i = free.findIndex((x) => x.body === c.body.trim()); if (i >= 0) { c.item_id = free[i].item_id; free.splice(i, 1); } }
-    }
-    p.orig = formKey(saved);
-    p.dirty = formKey(p.form) !== p.orig;
-    p.busy = false; p.told = { comment: pendingComment(p), step: pendingStep(p), form: formKey(p.form) !== sentKey }; p.said = false;
-    renderAll();
-    renderPanel();
-    const n = $(pendingStep(p) ? "#t-step" : "#t-comment");
-    const act = document.activeElement;
-    if (n && !(act && act.closest && act.closest("#task-panel input, #task-panel textarea, #task-panel select"))) n.focus({ preventScroll: true });
-  } catch (e) {
-    if (S.panel !== p) return;
-    p.busy = false; p.err = e.message;
-    renderPanel();
   }
+  const out = { title: sent.title, scope_id: sent.scope_id, owner: sent.owner, helper: sent.helper, due_on: sent.due_on, priority: sent.priority, status: sent.status, notes: sent.notes, piece_ref: sent.piece_ref,
+    checklist: sent.checklist.map((c) => ({ item_id: null, body: c.body, done: c.done })) };
+  if (me().crm) out.clients = sent.clients.map((c) => c.client_id).filter(Boolean);
+  if (p.ribbon === "backoffice" && me().sensitive) out.sensitive = sent.sensitive;
+  // known by what it holds, by who added it, and by not having been there before
+  const known = new Set(((S.doc && S.doc.tasks) || []).map((t) => t.task_id)), find = (d) => d.tasks.find((t) => !known.has(t.task_id) && t.created_by === S.name && stands(t, out));
+  p.unsure = { form: sent, find, look: async () => find(await api("snapshot")) };
+  return api("save", { task: out });
+}
+async function sendChange(p, sent) {
+  const id = p.task.task_id, base = p.base, before = p.unsure && p.unsure.form;
+  const now = await readFirst("task", { task_id: id }, before), there = formOf(now);
+  let at = meet(base, sent, there, before);
+  if (at.clash.length) {
+    p.busy = false;                                // in use again under the question, so that the keyboard finds its place afterwards
+    if (S.panel === p) renderPanel();
+    const answer = await askClash(at.clash, sent, now);
+    if (!answer || S.locked || S.panel !== p) return false;
+    p.busy = true; renderPanel();
+    at = meet(base, sent, there, before, answer);
+    if (!Object.keys(at.out).length) return Object.assign({}, now, { nothing: true });
+  }
+  if (!Object.keys(at.out).length) return now;
+  const out = Object.assign({ task_id: id }, at.out);
+  p.unsure = { form: sent, look: async () => { const t = await api("task", { task_id: id }); return stands(t, out) ? t : null; } };
+  return Object.assign({}, now, await api("save", { task: out }));
+}
+function saveTook(p, sent, r, isNew) {
+  const nothing = r.nothing, here = S.panel === p, more = here && formKey(p.form) !== p.sentKey;
+  delete r.nothing;
+  if (here) {
+    // what the service now holds is what the form is compared with; what was typed while Save ran stays
+    const now = formOf(r), form = rebase(sent, p.form, now, sent, p.ticks).form;
+    p.task = Object.assign({}, p.task || {}, r); p.id = r.task_id; p.base = now; p.orig = formKey(now); p.form = form;
+    p.busy = false; p.told = { comment: pendingComment(p), step: pendingStep(p), form: more }; p.said = false;
+  }
+  putRow(r);
+  toast(tr(isNew ? "Task added." : nothing ? "Nothing to save. The task stays as it is." : "Saved."));
+  if (!here) { renderAll(); return; }
+  // Typing in the form while Save ran keeps the task open too: that typing is not saved yet.
+  if (!pendingComment(p) && !pendingStep(p) && !formDirty(p)) { dropPanel(); return; }
+  renderAll();
+  renderPanel();
+  const n = $(pendingStep(p) ? "#t-step" : "#t-comment"), act = document.activeElement;
+  if (n && !(act && act.closest && act.closest("#task-panel input, #task-panel textarea, #task-panel select"))) n.focus({ preventScroll: true });
 }
 async function archiveTask() {
   const p = S.panel;
@@ -361,6 +420,8 @@ async function archiveTask() {
   if (panelDirty() && !(await kitUnsavedAsk(LANG))) return;
   if (S.panel !== p) return;
   if (!(await kitConfirm({ title: tr("Archive this task?"), body: tr("It leaves every list. It is kept, and a manager can restore it."), ok: tr("Archive"), lang: LANG }))) return;
-  try { const r = await api("archive", { task_id: p.task.task_id, on: true }); restored.delete(r.task_id); putTask(r); toast(tr("Archived.")); closePanel(true); }
-  catch (e) { toast(e.message, true); }
+  const id = p.task.task_id;
+  saveRun({ panel: p, send: () => api("archive", { task_id: id, on: true }), look: lookAt(id, (t) => t.archived),
+    took: (r) => { restored.delete(id); if (S.panel === p) dropPanel(); putTask(r); toast(tr("Archived.")); renderAll(); },
+    failed: (e) => { if (S.panel !== p) { toastStay(p.task.title + ": " + said(whyNot(e))); return; } p.err = whyNot(e); renderPanel(); } });
 }

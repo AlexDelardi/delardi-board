@@ -85,7 +85,7 @@ module.exports = async (run, browser) => {
     mock.failNext = "comment";
     await page.click("#t-comment-send");
     await page.waitForFunction(() => !document.querySelector("#t-comment-send").disabled);
-    check("typing: a failed Send keeps the comment and the step, says why, and Send works again", same(await vals(), "Zz will fail", "Zz step kept") && (await toastText(page)) === "Something went wrong on the server." && (await nComments()) === c0);
+    check("typing: a failed Send keeps the comment and the step, says why, and Send works again", same(await vals(), "Zz will fail", "Zz step kept") && (await page.textContent("#t-comment-err")) === "Something went wrong on the server." && (await nComments()) === c0);
     // typing during Send stays; a redraw meanwhile does not wake Send (one request only)
     mock.delay.comment = 500; mock.delay.tick = 50;
     await page.fill("#t-comment", "Zz part one");
@@ -187,7 +187,7 @@ module.exports = async (run, browser) => {
     await no(page);
     check("typing: cancelling the archive keeps the text", callsOf("archive").length === 0 && (await page.inputValue("#t-comment")) === "Zz before archive");
     await page.click("#panel-close"); await cfInfo(page); await yes(page); await page.waitForSelector("#task-panel", { state: "detached" });
-    // Send finishing during Save, in both orders: one comment, the task saved
+    // Send and Save pressed one after the other, in both orders (one request at a time): one comment, the task saved
     const rowMeta = () => page.textContent(".task:has-text('Count the showcase stock') .task-meta");
     for (const [label, dc, ds, st, stl] of [["Send ends after Save", 500, 100, "waiting", "Waiting"], ["Send ends before Save", 100, 500, "in_progress", "In progress"]]) {
       await openId(t1);
@@ -197,7 +197,7 @@ module.exports = async (run, browser) => {
       mock.delay.comment = dc; mock.delay.save = ds;
       await page.fill("#t-notes", "Zz notes " + label);
       await page.fill("#t-comment", "Zz during save " + label);
-      await page.click("#t-comment-send"); await page.click("#panel-save");
+      if (dc > ds) { await page.click("#panel-save"); await page.click("#t-comment-send"); } else { await page.click("#t-comment-send"); await page.click("#panel-save"); }
       if (dc > ds) {
         await page.waitForFunction(() => S.panel && !S.panel.busy && document.querySelector("#t-comment-pending"));
         check("typing: " + label + ": while the comment is on its way the line says 'Sending…', not 'not sent yet'", (await page.textContent("#t-comment-pending")) === "Sending…", await page.textContent("#t-comment-pending"));
@@ -214,7 +214,7 @@ module.exports = async (run, browser) => {
       check("typing: " + label + ": the box is empty, nothing pending: × closes at once", (await page.inputValue("#t-comment")) === "" && !(await page.$("#t-comment-pending")));
       await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });
     }
-    // A step pending, Save held on its way, a comment sent meanwhile that lands first: Save's older answer does not take it away
+    // A step pending, Save held on its way, a comment sent meanwhile: it waits for its turn, and both are there
     {
       await openId(t1);
       const before = await page.$$eval(".comment-list .comment", (n) => n.length);
@@ -228,8 +228,8 @@ module.exports = async (run, browser) => {
       await page.waitForFunction(() => S.panel && S.panel.busy);
       await page.fill("#t-comment", "Zz sent during held save");
       await page.click("#t-comment-send");
-      await page.waitForFunction(() => S.panel && S.panel.sending === null && S.panel.busy && document.querySelector("#t-comment").value === "");
-      await page.waitForFunction(() => S.panel && !S.panel.busy);
+      check("typing: held Save: the comment waits for its turn", callsOf("comment").length === s0 && (await page.evaluate(() => S.panel.busy && S.panel.sending !== null)));
+      await page.waitForFunction(() => S.panel && !S.panel.busy && S.panel.sending === null && document.querySelector("#t-comment").value === "");
       delete mock.delay.save;
       const shown = await page.$$eval(".comment-list .comment p", (n) => n.map((x) => x.textContent));
       check("typing: held Save landing after a comment: the panel keeps the comment in its list and count",
@@ -249,9 +249,10 @@ module.exports = async (run, browser) => {
     await page.fill("#t-comment", "Zz late comment");
     await page.click("#t-comment-send");
     await page.evaluate((i) => { openTask(i); }, t1);
-    await cfInfo(page); await yes(page);
+    // what is on its way is not asked about: the way out waits for it
     await page.waitForFunction((i) => S.panel && S.panel.task && S.panel.task.task_id === i, t1);
-    await page.waitForTimeout(700);
+    check("typing: Send ending before a switch: nobody was asked, the switch waited", (await confirms()) === 0 && callsOf("comment").length === s2 + 1);
+    await page.waitForTimeout(200);
     delete mock.delay.comment;
     check("typing: Send ending after a switch: the other task shows neither the comment nor the text", (await page.inputValue("#t-comment")) === ""
       && !(await page.$$eval(".comment-list .comment p", (n) => n.map((x) => x.textContent))).includes("Zz late comment") && (await page.evaluate((i) => S.panel.task.task_id === i, t1)));
@@ -264,7 +265,7 @@ module.exports = async (run, browser) => {
     mock.delay.comment = 2500;
     await page.fill("#t-comment", "Zz late archive");
     await page.click("#t-comment-send");
-    await page.click("#panel-archive"); await cfInfo(page); await yes(page);
+    await page.click("#panel-archive");
     await page.waitForFunction(() => { const d = document.querySelector(".kit-confirm .kit-dlg-title"); return d && d.textContent === "Archive this task?"; });
     await yes(page);
     await page.waitForSelector("#task-panel", { state: "detached" });

@@ -38,9 +38,14 @@ main { padding: 24px 24px 96px; }
 .ribbon-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 16px; border-bottom: 1px solid var(--mist); background: var(--white); }
 input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(--alert); }
 
-/* ------------------------------------------------------------------- toast */
-.toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
+/* ------------ messages: the passing one (3 s) and the lines that stay until they are closed (saving.js toast and toastStay) */
+.toast { width: max-content; opacity: 0; pointer-events: none; transition: opacity .18s; }
 .toast.show { opacity: 1; }
+#toast-stay { max-height: 50vh; padding: 0 0 0 16px; overflow-y: auto; overflow-wrap: anywhere; pointer-events: auto; }
+#toast-stay > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#toast-stay > div + div { border-top: 1px solid var(--mist); }
+#toast-stay p { margin: 10px 0; }
+#toast-stay button { flex: none; width: var(--tap); height: var(--tap); padding: 0; border: 0; background: none; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 
 /* ---------------------------------------------------------------- seasonal mark

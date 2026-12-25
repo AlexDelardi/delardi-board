@@ -19,14 +19,10 @@ function renderTeam(main) {
   // Drag and drop: a card dropped on another column takes that scope. The order inside a column stays by due date.
   let dragId = null;
   const clearMarks = () => { for (const n of cols.querySelectorAll(".is-over, .is-dragging")) n.classList.remove("is-over", "is-dragging"); };
-  async function moveTo(id, s) {
+  function moveTo(id, s) {
     const t = S.doc && S.doc.tasks.find((x) => x.task_id === id);
     if (!t || t.scope_id === s.scope_id) return;
-    try {
-      putTask(await api("save", { task: { task_id: id, scope_id: s.scope_id } }));
-      toast(tr("Moved to {s}.", { s: LANG === "ru" ? s.name_ru : s.name_en }));
-    } catch (e) { toast(e.message, true); }
-    if (!S.locked && cols.isConnected) drawColumns();
+    saveQuick(t, { scope_id: s.scope_id }, (x) => x.scope_id === s.scope_id, () => tr("Moved to {s}.", { s: scopeName(s.scope_id) }));
   }
   function drawColumns() {
     const needle = f.q.trim().toLowerCase();

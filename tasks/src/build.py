@@ -27,7 +27,7 @@ t = t.replace('/*__TOOL_CSS__*/', '\n'.join((HERE / 'css' / f).read_text(encodin
 # the tool list (ui/registry.json) goes in as ui/registry.js, after hub.js
 sys.path.insert(0, str(KIT))
 from inline_registry import registry_js
-MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/layer.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/season.js', 'words.js', 'dates.js', 'data.js', 'lists.js', 'team.js', 'task.js']
+MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/layer.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/season.js', 'words.js', 'dates.js', 'data.js', 'saving.js', 'lists.js', 'team.js', 'task.js']
 assert sorted(m for m in MODULES if '/' not in m) == sorted(f.name for f in HERE.glob('*.js') if f.name != 'app.js'), 'MODULES in build.py and the scripts of the folder differ'
 parts = []
 for m in MODULES:

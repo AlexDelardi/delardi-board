@@ -34,6 +34,11 @@ textarea { resize: vertical; }
 .history summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; color: var(--navy); font-weight: 700; }
 .history li { padding: 3px 0; overflow-wrap: anywhere; }
 
+/* the question about a field that two people have changed: theirs and mine under the field's name */
+.clash dd { display: flex; gap: 12px; margin: 4px 0 0; }
+.clash dd .small { flex: 0 0 88px; padding-top: 3px; }
+.clash dd .kit-change-val { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; }
+
 /* With the task panel open (it stays open after a Save while something is pending) the toast keeps off its fields:
    beside the panel, over the dimmed page, where there is room; else at the top, over the panel's heading, which stays
    in place while the panel scrolls (the close button beside it, 48 px wide, is left clear). */
@@ -41,11 +46,12 @@ body:has(#task-panel) .toast { left: 16px; right: auto; transform: none; max-wid
 @media (max-width: 759px) {
   /* sticky from the panel's top edge: minus its padding (24 px, 16 px under 600 px) */
   .panel-head { position: sticky; top: -24px; z-index: 2; background: var(--white); }
-  body:has(#task-panel) .toast { top: 3px; bottom: auto; left: max(16px, calc(100% - 544px)); right: 72px; max-width: none; padding: 8px 16px;
+  body:has(#task-panel) #toast { top: 3px; bottom: auto !important; left: max(16px, calc(100% - 544px)); right: 72px; max-width: none; padding: 8px 16px;
     /* one line, within the heading's height: a long message is cut (its whole text stays in the toast and its title) */
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* a field scrolled into view (focus, Tab) is not left under the sticky heading */
   .panel { scroll-padding-top: 56px; }
+  body:has(#task-panel) #toast-stay { left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); }
 }
 @media (max-width: 599px) {
   .two { grid-template-columns: minmax(0, 1fr); }

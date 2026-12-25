@@ -39,12 +39,19 @@ function recordGates(html) {
   if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
   return out;
 }
+// opts: pass (whose session), hash, query, now (the browser's date stands still there), touch, lang, login: false, keep (the
+//   stand-in's data stays), net[action]: how the next call goes: "abort" (never reaches the service), "lost" (done, but the
+//     answer is lost), "refused" (an error 500, nothing done), "401", a number (ms late), { ms, then: "abort" | "lost" |
+//     "refused" } (the same, ms late), { say: [status, sentence] }, { first: fn } (called just before the service works, for
+//     what somebody else does at that moment); an array is used up one call after the other, anything else goes for every
+//     call. It is given back as net, so a test can change it on the way.
 async function setup(browser, viewport, opts = {}) {
   if (opts.keep !== true) mock.reset();
   const ctx = await browser.newContext({ viewport, locale: "en-GB", hasTouch: !!opts.touch, isMobile: !!opts.touch });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
-  const errors = [], foreign = [];
+  const errors = [], foreign = [], net = Object.assign({}, opts.net);
+  const traffic = { now: 0, max: 0 };                                  // how many requests that change something are on their way at once
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
   // The single sign-in (ui/hub.js) is off here: the page starts from a session seeded in the tab (login below), and every
@@ -55,22 +62,38 @@ async function setup(browser, viewport, opts = {}) {
     if (u.startsWith("data:")) return r.continue();
     if (u.startsWith(PAGE_URL)) return r.fulfill({ status: 200, contentType: "text/html", body: html });
     if (u === API) {
-      const body = JSON.parse(r.request().postData() || "{}");
-      // The server answers at once and the answer is slow on its way: what it says is the task as it stood when the
-      // request arrived, so an answer that lands late may be older than one that landed before it.
-      const [status, data] = mock.handle(body);
-      if (mock.delay[body.action]) await new Promise((res) => setTimeout(res, mock.delay[body.action]));
-      return r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
+      const body = JSON.parse(r.request().postData() || "{}"), writes = ["save", "comment", "tick", "archive"].includes(body.action);
+      if (writes) { traffic.now++; traffic.max = Math.max(traffic.max, traffic.now); }
+      try { await serve(r, body); } finally { if (writes) traffic.now--; }
+      return;
     }
     foreign.push(u);
     return r.fulfill({ status: 404, body: "" });
   });
+  async function serve(r, body) {
+    const answer = (status, data) => r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) }).catch(() => { /* the page is gone */ });
+    const late = (ms) => (ms ? new Promise((res) => setTimeout(res, ms)) : null);
+    let how = net[body.action];
+    if (Array.isArray(how)) how = how.shift();                       // one call after the other
+    const then = how && typeof how === "object" ? how.then : typeof how === "string" ? how : null, ms = typeof how === "number" ? how : (how && how.ms) || 0;
+    if (then === "abort") { await late(ms); return r.abort(); }
+    if (then === "refused") { await late(ms); return answer(500, { error: "Something went wrong on the server." }); }
+    if (then === "401") { await late(ms); return answer(401, { error: "Your session has expired. Enter your passcode again." }); }
+    if (how && how.say) { await late(ms); return answer(how.say[0], { error: how.say[1] }); }
+    if (how && how.first) how.first();
+    // The server answers at once and the answer is slow on its way: what it says is the task as it stood when the
+    // request arrived, so an answer that lands late may be older than one that landed before it.
+    const [status, data] = mock.handle(body);
+    await late(ms || mock.delay[body.action]);
+    if (then === "lost") return r.abort();
+    return answer(status, data);
+  }
   if (opts.login !== false) await page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); sessionStorage.setItem(k, v); } } catch (e) { /* ignore */ } }, [SESSION_KEY, sessionFor(opts.pass || "demo", opts.now)]);
   if (opts.lang) await page.addInitScript((l) => { try { localStorage.setItem("delardi_lang", l); } catch (e) { /* ignore */ } }, opts.lang);
   if (opts.now) await page.clock.setFixedTime(new Date(opts.now));
   await page.goto(PAGE_URL + (opts.query === undefined ? "?season=off" : opts.query) + (opts.hash || ""));
   if (opts.login !== false) await loaded(page);
-  return { ctx, page, errors, foreign };
+  return { ctx, page, errors, foreign, net, traffic };
 }
 // A session for this passcode's person, as the home page would have handed it over: put in the tab once, so a reload
 // after a lock does not bring it back.
@@ -117,6 +140,16 @@ async function shot(page, name, full) {
   fs.mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: !!full });
 }
+// Somebody else at work on another screen: the same service, their own session. → the answer
+function other(pass, action, body) {
+  const [status, data] = mock.handle(Object.assign({ action, token: mock.signIn(pass).token }, body));
+  mock.calls.pop();                                                    // not one of the page's calls
+  if (status !== 200) throw new Error("the other person was refused: " + data.error);
+  return data;
+}
+const taskOf = (title) => mock.tasks.find((t) => t.title === title);
+const stayed = (page) => page.$$eval("#toast-stay p", (n) => n.map((x) => x.textContent));      // the messages that stay until they are closed
+const toastOn = (page) => page.evaluate(() => { const t = document.querySelector("#toast"); return t.classList.contains("show") ? t.textContent : ""; });      // the passing word that is up
 // The archive: its rows, once it is there; and whether the focus is on this one.
 const archRows = (page) => page.$$eval("#archive-list .task", (ns) => ns.map((n) => n.querySelector(".task-title").textContent));
 const archList = (page) => page.waitForFunction(() => document.querySelector("#archive-list, #archive-empty, #archive-err"));
@@ -127,4 +160,5 @@ module.exports = {
   fs, path, mock, HTML_FILE, PAGE_URL, API, SHOTS, BUILT, CF, yes, no, cfInfo, rowsAre, results, check, recordGates,
   setup, SESSION_KEY, sessionFor, login, gates, handedOver, loaded, noHScroll, titles, callsOf, toastText, go,
   barParts, barTitle, openMenu, closeMenu, chooseLang, shot, archRows, archList, focusIs, counts,
+  other, taskOf, stayed, toastOn,
 };

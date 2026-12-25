@@ -31,13 +31,7 @@ function taskRow(t, opts) {
     el("span", { class: "task-meta" }, meta));
   return el("li", { class: "task" + (done ? " is-done" : "") + (g === "overdue" ? " is-late" : "") + (t.priority === "high" && !done ? " is-high" : ""), "data-id": t.task_id }, open, quick);
 }
-async function quickStatus(t, status) {
-  try {
-    putTask(await api("save", { task: { task_id: t.task_id, status } }));
-    toast(tr(status === "done" ? "Done." : "Reopened."));
-  } catch (e) { toast(e.message, true); }
-  if (!S.locked) renderAll();
-}
+const quickStatus = (t, status) => saveQuick(t, { status }, (x) => x.status === status, () => tr(status === "done" ? "Done." : "Reopened."));
 const byDue = (a, b) => (a.due_on || "9999").localeCompare(b.due_on || "9999") || (a.priority === "high" ? 0 : 1) - (b.priority === "high" ? 0 : 1) || a.created_at.localeCompare(b.created_at);
 function newTaskButton() {
   return el("button", { type: "button", class: "btn primary", id: "new-task", onclick: () => openTask(null), text: "+ " + tr("New task") });
@@ -72,7 +66,7 @@ function renderDone(main) {
 // What a screen shows while the tasks are loading or could not be loaded. → true when it should stop there.
 function pending(sec) {
   if (S.err) {
-    sec.append(el("p", { class: "notice", role: "alert", id: "doc-err" }, S.err + " ", el("button", { type: "button", class: "btn", onclick: loadTasks, text: tr("Try again") })));
+    sec.append(el("p", { class: "notice", role: "alert", id: "doc-err" }, said(S.err) + " ", el("button", { type: "button", class: "btn", onclick: loadTasks, text: tr("Try again") })));
     return true;
   }
   if (!S.doc) { sec.append(el("p", { class: "small", role: "status", id: "doc-loading", text: tr("Loading the tasks…") })); return true; }
@@ -101,7 +95,7 @@ async function loadArchive(quiet) {
     st.list = list; st.total = Math.max((Number(r.total) || 0) - (all.length - list.length), list.length); st.err = null;
   } catch (e) {
     if (S.archive !== st || ask !== archiveAsk) return;
-    if (!quiet || !st.list) st.err = e.message;          // a quiet refetch that fails leaves the list as it is
+    if (!quiet || !st.list) st.err = e.say;          // a quiet refetch that fails leaves the list as it is
     else return;
   }
   if (S.locked || route().name !== "archive") return;
@@ -118,21 +112,19 @@ function focusArchive(i) {
   const n = btns[Math.min(i, btns.length - 1)] || $("#screen-archive h1.title");
   if (n) n.focus();
 }
-async function restoreTask(id, btn) {
+function restoreTask(id, btn, title) {
   if (restoring.has(id)) return;
   restoring.add(id);
   if (btn) btn.disabled = true;
-  let r = null, failed = null;
-  try { r = await api("archive", { task_id: id, on: false }); }
-  catch (e) { failed = e; }
-  restoring.delete(id);
-  if (S.locked) return;
-  if (failed) {
-    toast(failed.message, true);
-    if (btn && btn.isConnected) { btn.disabled = false; btn.focus(); }
-    else if (route().name === "archive") renderAll();
-    return;
-  }
+  saveRun({ send: () => api("archive", { task_id: id, on: false }), look: lookAt(id, (t) => !t.archived), took: (r) => { restoring.delete(id); restoreTook(id, r); },
+    failed: (e) => {
+      restoring.delete(id);
+      toastStay(title + ": " + said(whyNot(e)));
+      if (btn && btn.isConnected) { btn.disabled = false; btn.focus(); }
+      else if (route().name === "archive") renderAll();
+    } });
+}
+function restoreTook(id, r) {
   restored.set(id, performance.now());
   // Back in the live lists, unless it is a task finished more than 60 days ago: the lists would not hold it either.
   if (!(r.status === "done" && r.done_at && Date.now() - new Date(r.done_at).getTime() > 60 * 86400000)) putTask(r);
@@ -140,8 +132,7 @@ async function restoreTask(id, btn) {
   const more = !!(st && st.list && st.total > st.list.length);          // the archive holds more than is shown
   if (i >= 0) { st.list.splice(i, 1); st.total = Math.max(st.total - 1, st.list.length); }
   toast(tr("Restored."));
-  if (S.panel && (S.panel.id === id || (S.panel.task && S.panel.task.task_id === id))) { S.panel = null; const w = $("#task-panel"); if (w) w.remove(); }
-  renderAll();
+  if (S.panel && S.panel.id === id) dropPanel(); else renderAll();
   if (route().name === "archive") {
     focusArchive(Math.max(i, 0));
     if (more) loadArchive(true);                   // a hidden task takes the freed place, and the line says what is true
@@ -168,7 +159,7 @@ function archiveRow(t) {
     el("span", { class: "item task-title", text: t.title }),
     el("span", { class: "task-meta" }, meta));
   const restore = el("button", { type: "button", class: "btn quick restore", "data-id": t.task_id, "aria-label": tr("Restore") + ": " + t.title, disabled: restoring.has(t.task_id) ? true : null,
-    onclick: (ev) => { ev.stopPropagation(); restoreTask(t.task_id, ev.currentTarget); }, text: tr("Restore") });
+    onclick: (ev) => { ev.stopPropagation(); restoreTask(t.task_id, ev.currentTarget, t.title); }, text: tr("Restore") });
   return el("li", { class: "task is-archived", "data-id": t.task_id }, open, restore);
 }
 function renderArchive(main) {
@@ -179,7 +170,7 @@ function renderArchive(main) {
   if (!me().manage) { location.replace("#/my"); return; }          // the address typed by hand: back to My tasks
   if (!S.archive) loadArchive();
   const st = S.archive;
-  if (st.err) { sec.append(el("p", { class: "notice", role: "alert", id: "archive-err" }, st.err + " ", el("button", { type: "button", class: "btn", onclick: () => { S.archive = null; renderAll(); }, text: tr("Try again") }))); return; }
+  if (st.err) { sec.append(el("p", { class: "notice", role: "alert", id: "archive-err" }, said(st.err) + " ", el("button", { type: "button", class: "btn", onclick: () => { S.archive = null; renderAll(); }, text: tr("Try again") }))); return; }
   if (!st.list) { sec.append(el("p", { class: "small", role: "status", id: "archive-loading", text: tr("Loading the archive…") })); return; }
   if (!st.list.length) { sec.append(el("p", { class: "notice", id: "archive-empty", text: tr("Nothing is archived.") })); return; }
   if (st.total > st.list.length) sec.append(el("p", { class: "small", id: "archive-cap", text: tr("Showing the latest {n} of {total}.", { n: st.list.length, total: st.total }) }));
