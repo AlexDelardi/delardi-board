@@ -330,6 +330,7 @@ window.addEventListener("pageshow", (e) => {
   ocLeaving = false;
   if (!e.persisted) return;
   pageLeaving = false;
+  if (!S.ref) return;                         // the till never opened on this page: the start reads the tab (app.js start)
   const a = S.attempt || readJSON(ATTEMPT_KEY);
   if (validAttempt(a) && !(S.back && S.back.id === a.id)) {
     if (a.state === "sending" && postingId !== a.id) { a.state = "unknown"; a.why = "reloaded"; }
