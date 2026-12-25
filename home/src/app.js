@@ -82,6 +82,7 @@
   var notice = null;    // a key of T, shown above the cards or the sign-in card
   var trouble = null;   // "offline" or "unanswered" while the server has not said who this is: shown in place of the notice, with Try again
   var signErr = null;   // a key of T, under the passcode field
+  var LINE_ERR = ["offline", "slow", "failed"];   // those of them that say the line or the server failed
   var busy = false;
   var unread = 0;       // unread notices for the Access tile, from the last unlock / me answer (0: no badge)
   function param(name) {
@@ -134,6 +135,12 @@
         done(r);
       });
     });
+  }
+  // A yes that is the service's own: who, until when, and what they may open. Any other 200 (the sign-in page of a public Wi-Fi,
+  // an empty body) counts as no answer.
+  function usable(r) {
+    var d = r.status === 200 ? r.data : null;
+    return !!d && !!d.tools && typeof d.tools === "object" && !isNaN(Date.parse(d.expires_at));
   }
   // The unread-notices count of an unlock or me answer: a whole number from 1 up, else 0 (no badge).
   function unreadOf(data) {
@@ -191,6 +198,11 @@
     n.appendChild(el("span", "tool-desc"));
     return n;
   }
+  // How to find a tile again after the tiles were drawn anew.
+  function tileSel(n) {
+    var k = n.hasAttribute("data-planned") ? "data-planned" : "data-tool";
+    return ".tool[" + k + '="' + n.getAttribute(k) + '"]';
+  }
   function drawTiles(tools) {
     var list = [];
     kitTools().forEach(function (t) {
@@ -201,7 +213,7 @@
     var key = list.map(function (x) { return x.t.id + "|" + x.t.art + "|" + x.open; }).concat(PLANNED.map(function (p) { return "planned:" + p.id + "|" + p.art; })).join(",");
     if (key === tilesKey) return;
     tilesKey = key;
-    var nav = $("tools"), had = nav.contains(document.activeElement) ? document.activeElement.getAttribute("data-tool") : null;
+    var nav = $("tools"), on = document.activeElement, had = nav.contains(on) && on.classList.contains("tool") ? tileSel(on) : null;
     nav.textContent = "";
     list.forEach(function (x) {
       var n = tile(x.t.art, x.open ? x.href : null);
@@ -225,7 +237,7 @@
       soon.appendChild(d);
     });
     // a right given or taken while the page is open: the keyboard stays on its tile
-    if (had) { var again = nav.querySelector('.tool[data-tool="' + had + '"]'); if (again) { try { again.focus({ preventScroll: true }); } catch (e) { /* ignore */ } } }
+    if (had) { var again = nav.querySelector(had); if (again) { try { again.focus({ preventScroll: true }); } catch (e) { /* ignore */ } } }
   }
 
   // The kit's bar: signed out, the wordmark, the title and the language; signed in, the person, Lock and the menu.
@@ -271,6 +283,7 @@
     $("top").classList.toggle("in", signed);
     $("lede").textContent = signed ? t.lede_in : t.lede_out;
     $("signin").hidden = signed;
+    if (signed) dropPass();                                      // signed in from another tab: nothing waits behind the tiles
     $("tools").hidden = !signed;
     $("signed").hidden = !signed;
     $("signed").textContent = signed ? String(me.name || "").slice(0, 40) : "";
@@ -286,7 +299,8 @@
     if (told) { $("say").querySelector("p").textContent = t[told.key]; $("say").querySelector("button").setAttribute("aria-label", t.close); }
     $("signin-err").hidden = !signErr;
     $("signin-err").textContent = signErr ? t[signErr] : "";
-    if (signErr) $("pass").setAttribute("aria-invalid", "true"); else $("pass").removeAttribute("aria-invalid");
+    // red is for the passcode itself: missing, wrong or refused. The line and the server are no fault of what was typed.
+    if (signErr && LINE_ERR.indexOf(signErr) < 0) $("pass").setAttribute("aria-invalid", "true"); else $("pass").removeAttribute("aria-invalid");
     $("signin-btn").disabled = busy;
     $("signin-btn").textContent = busy ? t.checking : t.sign_in;
     var accessOk = false;
@@ -332,10 +346,7 @@
     $("say").replaceChildren();
     if (back) { try { back.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
   }
-  function sayTile(a) {
-    var p = a.getAttribute("data-planned");
-    if (p) say("soon", '.tool[data-planned="' + p + '"]'); else say("no_access", '.tool[data-tool="' + a.getAttribute("data-tool") + '"]');
-  }
+  function sayTile(a) { say(a.hasAttribute("data-planned") ? "soon" : "no_access", tileSel(a)); }
   document.addEventListener("pointerdown", function (ev) { if (!$("say").contains(ev.target)) hush(); }, true);
   document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") hush(); });
   $("notice-x").addEventListener("click", function () { notice = null; render(); toTiles(); });
@@ -427,19 +438,35 @@
     hush();
     me = null; unread = 0; busy = false; signErr = null; notice = why || null; trouble = null; missed = false;
     render();
-    var p = $("pass"); p.value = "";
-    try { p.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    dropPass();
+    try { $("pass").focus({ preventScroll: true }); } catch (e) { /* ignore */ }
   }
+  // A passcode in the field is for the person who typed it, not for the next one at a shared iPad: 60 seconds after the last
+  // key or a failed answer it is taken out, and at once when the page is hidden or left. Nothing is said about it. passWaits:
+  // it stayed after a failed answer; then coming back to the field selects it, so that typing replaces it.
+  var PASS_MS = 60000, passClock = 0, passAt = 0, passWaits = false;
+  function keepPass() { clearTimeout(passClock); passAt = Date.now(); passClock = setTimeout(dropPass, PASS_MS); }
+  function dropPass() { clearTimeout(passClock); passAt = 0; passWaits = false; $("pass").value = ""; }
+  function pickPass() { if (passWaits) $("pass").select(); }
+  $("pass").addEventListener("input", function () { passWaits = false; keepPass(); });
+  $("pass").addEventListener("focus", pickPass);
+  $("pass").addEventListener("click", pickPass);                 // a tap puts the caret in after the focus
+  document.addEventListener("visibilitychange", function () { if (document.hidden) dropPass(); });
+  window.addEventListener("pagehide", dropPass);
   // Lock, from the bar or the menu: the session ends here and on the server. When the server did not hear it, it ends the
-  // session itself after 30 minutes without use, and the sign-in card says so.
+  // session itself after 30 minutes without use, and the sign-in card says so. A tool that was still waiting for this person
+  // does not get the next one.
   function lockNow() {
+    next = null; at = "";
     if (me) inTime(kitHubCall("lock", { token: me.token })).then(function (r) {
-      if (r.status === 200 || r.status === 401 || me || notice || busy) return;
+      if ((r.status === 200 && r.data && r.data.ok === true) || r.status === 401 || me || notice || busy) return;
       notice = "lock_unheard"; render();
     });
     kitHubClear();
     signedOut(null);
   }
+  // The token of the session as the browser holds it now, whichever tab put it there; null for none.
+  function heldToken() { try { return (JSON.parse(get(KIT_HUB_KEY) || "null") || {}).token || null; } catch (e) { return null; } }
   // Asks the server who this is and what they may open. Only its 401 says that the session is over. Any other answer, or
   // none, says nothing about the person: they stay signed in with the tiles as they are, and may ask again.
   // quiet: nobody pressed anything (coming back to the page), so a failure is not said; the line's return asks again.
@@ -452,8 +479,10 @@
       if (no !== askNo) return;                                  // asked again meanwhile: that answer counts
       asking = false;
       if (!me || me.token !== token) return;                     // locked or signed in afresh meanwhile
+      // Another tab did so and this one has not heard of it yet: the answer is about a session this browser holds no more.
+      if (heldToken() !== token) { trouble = null; notice = null; check(); return; }
       var d = r.data;
-      if (r.status === 200 && d && d.tools && typeof d.tools === "object") {
+      if (usable(r)) {
         var here = document.activeElement === $("again");        // the button goes with the trouble
         trouble = null; missed = false;
         signedIn({ token: token, name: d.name, expires_at: d.expires_at, tools: d.tools, notices_unread: d.notices_unread, registry: d.registry });
@@ -474,21 +503,24 @@
     ev.preventDefault();
     if (busy) return;
     var p = $("pass");
+    if (passAt && Date.now() - passAt >= PASS_MS) dropPass();    // the device slept, so the clock above has not run
     if (!p.value.trim()) { signErr = "enter"; render(); p.focus(); return; }
     busy = true; signErr = null; render();
+    clearTimeout(passClock);                                     // the minute starts again with the answer
     // A yes that comes too late is not followed. The session it opened is ended, so that nobody is left half signed in.
-    inTime(unlockWith(p.value), function (r) { if (r.status === 200 && r.data.token) kitHubCall("lock", { token: r.data.token }); }).then(function (r) {
+    inTime(unlockWith(p.value), function (r) { if (r.status === 200 && r.data && r.data.token) kitHubCall("lock", { token: r.data.token }); }).then(function (r) {
       busy = false;
-      if (r.status === 200 && r.data.token) {
-        p.value = ""; notice = null;
+      if (usable(r) && r.data.token) {
+        dropPass(); notice = null;
         kitHubSet(KIT_HUB_ACTIVE, String(Date.now()));
         signedIn(r.data);
         return;
       }
-      signErr = r.status === 0 ? "offline" : r.status === SLOW ? "slow" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
+      signErr = r.status === 0 ? "offline" : r.status === SLOW || r.status === 200 ? "slow" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
       render();
-      if (r.status === 401 || r.status === 429) p.value = "";     // refused; when only the line or the server failed the passcode stays, and one press tries again
-      p.focus();
+      if (r.status === 401 || r.status === 429) dropPass();       // refused; when only the line or the server failed the passcode stays, and one press tries again
+      else { passWaits = true; keepPass(); }
+      p.focus(); pickPass();
     });
   });
   // A greyed tile says why and goes nowhere: no access, or a tool still to come.

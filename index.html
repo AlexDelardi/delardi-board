@@ -602,6 +602,7 @@ function kitHubIn(tools, id) {
   const keys = [id].concat(t && Array.isArray(t.aliases) ? t.aliases : []);
   return keys.some(function (k) { return tools[k] === true; });
 }
+let kitHubAsking = false;
 function kitHubGate(tool, why) {
   if (!kitHubOn()) return false;
   if (!kitHubTool) kitHubTool = tool;
@@ -610,15 +611,22 @@ function kitHubGate(tool, why) {
   if (kitHubLeaving) return true;
   const h = kitHubRead();
   if (!h) { kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
+  if (kitHubNoPlaceOn) { kitHubCall('lock', { token: h.token }); kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
+  if (kitHubAsking) return true;
+  kitHubAsking = true;
   kitHubCall('me', { token: h.token }).then(function (r) {
-    if (r.status === 0) { kitHubHome(''); return; }
-    if (r.status === 200 && r.data.tools && !kitHubIn(r.data.tools, id)) {
-      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools, registry: r.data.registry });
+    if (kitHubLeaving) return;
+    const now = kitHubRead();
+    if (!now || now.token !== h.token) { kitHubHome(now ? '' : kitHubNext(tool, why)); return; }
+    const tools = r.status === 200 && r.data ? r.data.tools : null;
+    if (r.status !== 401 && (!tools || typeof tools !== 'object')) { kitHubHome(''); return; }
+    if (tools && !kitHubIn(tools, id)) {
+      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: tools, registry: r.data.registry });
       kitHubHome('denied=' + id);
       return;
     }
-    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, r.status === 401 ? 'ended' : why)); };
-    if (r.status === 200) kitHubCall('lock', { token: h.token }).then(done); else done();
+    const done = function () { if (kitHubLeaving) return; kitHubClear(); kitHubHome(kitHubNext(tool, tools ? why : 'ended')); };
+    if (tools) kitHubCall('lock', { token: h.token }).then(done); else done();
   });
   return true;
 }
@@ -2122,6 +2130,7 @@ function seasonMarkEl(kind) {
   var notice = null;
   var trouble = null;
   var signErr = null;
+  var LINE_ERR = ["offline", "slow", "failed"];
   var busy = false;
   var unread = 0;
   function param(name) {
@@ -2164,6 +2173,10 @@ function seasonMarkEl(kind) {
         done(r);
       });
     });
+  }
+  function usable(r) {
+    var d = r.status === 200 ? r.data : null;
+    return !!d && !!d.tools && typeof d.tools === "object" && !isNaN(Date.parse(d.expires_at));
   }
   function unreadOf(data) {
     var n = data ? data.notices_unread : 0;
@@ -2210,6 +2223,10 @@ function seasonMarkEl(kind) {
     n.appendChild(el("span", "tool-desc"));
     return n;
   }
+  function tileSel(n) {
+    var k = n.hasAttribute("data-planned") ? "data-planned" : "data-tool";
+    return ".tool[" + k + '="' + n.getAttribute(k) + '"]';
+  }
   function drawTiles(tools) {
     var list = [];
     kitTools().forEach(function (t) {
@@ -2220,7 +2237,7 @@ function seasonMarkEl(kind) {
     var key = list.map(function (x) { return x.t.id + "|" + x.t.art + "|" + x.open; }).concat(PLANNED.map(function (p) { return "planned:" + p.id + "|" + p.art; })).join(",");
     if (key === tilesKey) return;
     tilesKey = key;
-    var nav = $("tools"), had = nav.contains(document.activeElement) ? document.activeElement.getAttribute("data-tool") : null;
+    var nav = $("tools"), on = document.activeElement, had = nav.contains(on) && on.classList.contains("tool") ? tileSel(on) : null;
     nav.textContent = "";
     list.forEach(function (x) {
       var n = tile(x.t.art, x.open ? x.href : null);
@@ -2241,7 +2258,7 @@ function seasonMarkEl(kind) {
       d.setAttribute("data-planned", p.id);
       soon.appendChild(d);
     });
-    if (had) { var again = nav.querySelector('.tool[data-tool="' + had + '"]'); if (again) { try { again.focus({ preventScroll: true }); } catch (e) { } } }
+    if (had) { var again = nav.querySelector(had); if (again) { try { again.focus({ preventScroll: true }); } catch (e) { } } }
   }
 
   var barKey = null;
@@ -2285,6 +2302,7 @@ function seasonMarkEl(kind) {
     $("top").classList.toggle("in", signed);
     $("lede").textContent = signed ? t.lede_in : t.lede_out;
     $("signin").hidden = signed;
+    if (signed) dropPass();
     $("tools").hidden = !signed;
     $("signed").hidden = !signed;
     $("signed").textContent = signed ? String(me.name || "").slice(0, 40) : "";
@@ -2300,7 +2318,7 @@ function seasonMarkEl(kind) {
     if (told) { $("say").querySelector("p").textContent = t[told.key]; $("say").querySelector("button").setAttribute("aria-label", t.close); }
     $("signin-err").hidden = !signErr;
     $("signin-err").textContent = signErr ? t[signErr] : "";
-    if (signErr) $("pass").setAttribute("aria-invalid", "true"); else $("pass").removeAttribute("aria-invalid");
+    if (signErr && LINE_ERR.indexOf(signErr) < 0) $("pass").setAttribute("aria-invalid", "true"); else $("pass").removeAttribute("aria-invalid");
     $("signin-btn").disabled = busy;
     $("signin-btn").textContent = busy ? t.checking : t.sign_in;
     var accessOk = false;
@@ -2343,10 +2361,7 @@ function seasonMarkEl(kind) {
     $("say").replaceChildren();
     if (back) { try { back.focus({ preventScroll: true }); } catch (e) { } }
   }
-  function sayTile(a) {
-    var p = a.getAttribute("data-planned");
-    if (p) say("soon", '.tool[data-planned="' + p + '"]'); else say("no_access", '.tool[data-tool="' + a.getAttribute("data-tool") + '"]');
-  }
+  function sayTile(a) { say(a.hasAttribute("data-planned") ? "soon" : "no_access", tileSel(a)); }
   document.addEventListener("pointerdown", function (ev) { if (!$("say").contains(ev.target)) hush(); }, true);
   document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") hush(); });
   $("notice-x").addEventListener("click", function () { notice = null; render(); toTiles(); });
@@ -2428,17 +2443,28 @@ function seasonMarkEl(kind) {
     hush();
     me = null; unread = 0; busy = false; signErr = null; notice = why || null; trouble = null; missed = false;
     render();
-    var p = $("pass"); p.value = "";
-    try { p.focus({ preventScroll: true }); } catch (e) { }
+    dropPass();
+    try { $("pass").focus({ preventScroll: true }); } catch (e) { }
   }
+  var PASS_MS = 60000, passClock = 0, passAt = 0, passWaits = false;
+  function keepPass() { clearTimeout(passClock); passAt = Date.now(); passClock = setTimeout(dropPass, PASS_MS); }
+  function dropPass() { clearTimeout(passClock); passAt = 0; passWaits = false; $("pass").value = ""; }
+  function pickPass() { if (passWaits) $("pass").select(); }
+  $("pass").addEventListener("input", function () { passWaits = false; keepPass(); });
+  $("pass").addEventListener("focus", pickPass);
+  $("pass").addEventListener("click", pickPass);
+  document.addEventListener("visibilitychange", function () { if (document.hidden) dropPass(); });
+  window.addEventListener("pagehide", dropPass);
   function lockNow() {
+    next = null; at = "";
     if (me) inTime(kitHubCall("lock", { token: me.token })).then(function (r) {
-      if (r.status === 200 || r.status === 401 || me || notice || busy) return;
+      if ((r.status === 200 && r.data && r.data.ok === true) || r.status === 401 || me || notice || busy) return;
       notice = "lock_unheard"; render();
     });
     kitHubClear();
     signedOut(null);
   }
+  function heldToken() { try { return (JSON.parse(get(KIT_HUB_KEY) || "null") || {}).token || null; } catch (e) { return null; } }
   var asking = false, askNo = 0, askedAt = 0, missed = false;
   function ask(quiet) {
     if (!me) return;
@@ -2448,8 +2474,9 @@ function seasonMarkEl(kind) {
       if (no !== askNo) return;
       asking = false;
       if (!me || me.token !== token) return;
+      if (heldToken() !== token) { trouble = null; notice = null; check(); return; }
       var d = r.data;
-      if (r.status === 200 && d && d.tools && typeof d.tools === "object") {
+      if (usable(r)) {
         var here = document.activeElement === $("again");
         trouble = null; missed = false;
         signedIn({ token: token, name: d.name, expires_at: d.expires_at, tools: d.tools, notices_unread: d.notices_unread, registry: d.registry });
@@ -2469,20 +2496,23 @@ function seasonMarkEl(kind) {
     ev.preventDefault();
     if (busy) return;
     var p = $("pass");
+    if (passAt && Date.now() - passAt >= PASS_MS) dropPass();
     if (!p.value.trim()) { signErr = "enter"; render(); p.focus(); return; }
     busy = true; signErr = null; render();
-    inTime(unlockWith(p.value), function (r) { if (r.status === 200 && r.data.token) kitHubCall("lock", { token: r.data.token }); }).then(function (r) {
+    clearTimeout(passClock);
+    inTime(unlockWith(p.value), function (r) { if (r.status === 200 && r.data && r.data.token) kitHubCall("lock", { token: r.data.token }); }).then(function (r) {
       busy = false;
-      if (r.status === 200 && r.data.token) {
-        p.value = ""; notice = null;
+      if (usable(r) && r.data.token) {
+        dropPass(); notice = null;
         kitHubSet(KIT_HUB_ACTIVE, String(Date.now()));
         signedIn(r.data);
         return;
       }
-      signErr = r.status === 0 ? "offline" : r.status === SLOW ? "slow" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
+      signErr = r.status === 0 ? "offline" : r.status === SLOW || r.status === 200 ? "slow" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
       render();
-      if (r.status === 401 || r.status === 429) p.value = "";
-      p.focus();
+      if (r.status === 401 || r.status === 429) dropPass();
+      else { passWaits = true; keepPass(); }
+      p.focus(); pickPass();
     });
   });
   $("tools").addEventListener("click", function (ev) {

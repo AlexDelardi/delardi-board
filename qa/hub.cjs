@@ -26,7 +26,7 @@ async function open(browser, w, url, opts = {}) {
       if (w.hubDown) return r.abort();
       // w.net[action]: what happens to that call instead of a plain answer, or a list of them, used up one call at a time. A
       // number: that status; "abort": no line; "hang": no answer ever; "lost": done on the server, the answer never comes;
-      // "page": a 200 that is somebody else's web page; "hold": answered when the test calls the next of w.held
+      // "page": a 200 that is somebody else's web page; "null": a 200 that holds nothing; "hold": answered when the test calls the next of w.held
       const q = JSON.parse(r.request().postData() || "{}"), plan = w.net && w.net[q.action], how = Array.isArray(plan) ? plan.shift() : plan;
       const cors = { "Access-Control-Allow-Origin": "*" };
       if (how) { if (how === "lost" || how === "hold") { /* the server does its part, below */ } else w.calls.push(q); }
@@ -34,6 +34,7 @@ async function open(browser, w, url, opts = {}) {
       if (how === "hang") return;
       if (typeof how === "number") return r.fulfill({ status: how, contentType: "application/json", headers: cors, body: JSON.stringify({ error: "Zz stand-in failure" }) });
       if (how === "page") return r.fulfill({ status: 200, contentType: "text/html", headers: cors, body: "<!DOCTYPE html><title>Zz Wi-Fi sign-in</title>" });
+      if (how === "null") return r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: "null" });
       const [status, data] = hub(w, q);
       if (how === "lost") return r.abort();
       if (how === "hold") { await new Promise((go) => { (w.held = w.held || []).push(go); }); return r.fulfill({ status, contentType: "application/json", headers: cors, body: JSON.stringify(data) }).catch(() => {}); }
@@ -338,6 +339,166 @@ const dir = (id) => DIR[id] || id;
     }
   });
 
+  const field = (page) => page.inputValue("#pass");
+  await run("home field not red", async () => {
+    // red is for a passcode that is wrong or refused, not for a line or a server that failed
+    const look = (page) => page.evaluate(() => { const n = document.getElementById("pass"); n.blur(); const c = getComputedStyle(n); return { invalid: n.getAttribute("aria-invalid"), edge: c.borderTopColor, wide: c.borderTopWidth }; });
+    for (const lang of ["en", "ru"]) {
+      const w = world(), { ctx, page } = await open(browser, w, "", { lang, clock: true });
+      await page.waitForSelector("#signin:not([hidden])");
+      const calm = await look(page);
+      for (const how of ["abort", 500, 403, "page", "hang"]) {
+        w.net = { unlock: [how] }; await signIn(page, "rep"); await wait(page);
+        if (how === "hang") { await page.clock.fastForward(21000); await wait(page); }
+        const a = await look(page);
+        check(lang + ", the sign-in failed (" + how + "): it is said, and the field looks as before", (await err(page)) !== "" && a.invalid === null && a.edge === calm.edge && a.wide === calm.wide, a);
+      }
+      w.net = {};
+      for (const code of ["nope", "flood", "pause", ""]) {
+        await signIn(page, code); await wait(page);
+        const a = await look(page);
+        check(lang + ", the passcode is refused or missing (" + (code || "empty") + "): the field is red and says so", a.invalid === "true" && a.edge === "rgb(140, 47, 47)", a);
+      }
+      await ctx.close();
+    }
+  });
+  await run("home no usable body", async () => {
+    // a 200 that is not the service's own answer (a Wi-Fi sign-in page, null, half an answer) is no answer
+    const gives = (page, body) => page.context().route(HUB, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body }));
+    const soon = new Date(Date.now() + 8 * 3600e3).toISOString(), tools = { crm: true }, token = "zz-token-" + "x".repeat(40);
+    const J = JSON.stringify;
+    for (const [what, body] of [["a page", "<!DOCTYPE html><title>Zz Wi-Fi sign-in</title>"], ["nothing", ""], ["null", "null"], ["a text", '"ok"'], ["a list", "[]"], ["{}", "{}"],
+      ["no token", J({ name: "Zz Rita Rep", expires_at: soon, tools })], ["no tools", J({ token, name: "Zz Rita Rep", expires_at: soon })], ["no end", J({ token, name: "Zz Rita Rep", tools })]]) {
+      const w = world(), { ctx, page, errors } = await open(browser, w, "");
+      await page.waitForSelector("#signin:not([hidden])"); await gives(page, body);
+      await signIn(page, "rep"); await wait(page);
+      check("sign-in answered with 200 and " + what + ": the server did not answer, and one press tries again", (await err(page)) === SLOW && (await free(page)) && (await field(page)) === "rep" && (await stored(page)) === null && !(await vis(page, "#tools")), { says: await err(page), button: await page.textContent("#signin-btn") });
+      check("sign-in answered with 200 and " + what + ": no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    for (const [what, body] of [["null", "null"], ["a list", "[]"], ["no tools", J({ name: "Zz Rita Rep", expires_at: soon })], ["no end", J({ name: "Zz Rita Rep", tools })]]) {
+      const w = world(), sd = seed(w, "rep"), { ctx, page, errors } = await open(browser, w, "", { seed: sd });
+      await page.waitForSelector("#tools:not([hidden])"); await wait(page); await gives(page, body);
+      const kept = await stored(page);
+      await page.reload(); await saysSoon(page, EN_SERVER);
+      check("who is this, answered with 200 and " + what + ": the tiles and the session stay, it says that the server did not answer", (await said(page)) === EN_SERVER && (await vis(page, "#again")) && (await vis(page, "#tools")) && (await stored(page)) === kept, await said(page));
+      check("who is this, answered with 200 and " + what + ": no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // Lock: only the service's own yes says that it was heard
+    for (const body of ["<!DOCTYPE html><title>Zz Wi-Fi sign-in</title>", "null", "{}"]) {
+      const w = world(), sd = seed(w, "rep"), { ctx, page, errors } = await open(browser, w, "", { seed: sd });
+      await page.waitForSelector("#tools:not([hidden])"); await wait(page); await gives(page, body);
+      await page.click(LOCK);
+      check("Lock answered with 200 and " + body.slice(0, 9) + ": signed out here, and it says that the server did not hear it", (await saysSoon(page, "You are signed out here. The server did not hear it and ends the session within 30 minutes.")) && (await vis(page, "#signin")) && (await stored(page)) === null && errors.length === 0, [await said(page), errors]);
+      await ctx.close();
+    }
+    // a late 200 without a body, after the 20 seconds: nothing breaks
+    const w = world(); w.net = { unlock: ["hang"] };
+    const { ctx, page, errors } = await open(browser, w, "", { clock: true });
+    await page.waitForSelector("#signin:not([hidden])");
+    let go; const held = new Promise((yes) => { go = yes; });
+    await ctx.route(HUB, async (r) => { await held; return r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: "null" }); });
+    await signIn(page, "rep"); await wait(page); await page.clock.fastForward(21000); await wait(page);
+    go(); await wait(page);
+    check("a late 200 without a body: dropped, no script errors", (await err(page)) === SLOW && errors.length === 0, [await err(page), errors]);
+    await ctx.close();
+  });
+  await run("home passcode left", async () => {
+    // a passcode that waits after a failed answer is for the person who typed it, not for the next one at a shared iPad: 60
+    // seconds after the last key or the failed answer the field is empty, and nothing is said about it
+    const iPad = { clock: true, touch: true, viewport: { width: 1024, height: 768 } };
+    const unlocks = (w) => w.calls.filter((c) => c.action === "unlock").length;
+    const failed = async (how, code, more) => {
+      const w = world(); w.net = { unlock: [how] };
+      const o = await open(browser, w, "", Object.assign({}, iPad, more));
+      await o.page.waitForSelector("#signin:not([hidden])");
+      await signIn(o.page, code); await wait(o.page);
+      return Object.assign(o, { w });
+    };
+    for (const how of ["abort", 500]) {
+      const { ctx, page, w, errors } = await failed(how, "boss"), says = await err(page);
+      await page.clock.fastForward(57000); await wait(page);
+      check("passcode left (" + how + "): under a minute it waits for one more press", (await field(page)) === "boss");
+      await page.clock.fastForward(5000); await wait(page);
+      check("passcode left (" + how + "): after a minute the field is empty, and nothing is said about it", (await field(page)) === "" && (await err(page)) === says && says !== "" && (await said(page)) === "", [await field(page), await err(page)]);
+      await page.tap("#signin-btn"); await wait(page);
+      check("passcode left (" + how + "): the next person's press signs nobody in", !(await vis(page, "#tools")) && (await stored(page)) === null && unlocks(w) === 1 && (await err(page)) === "Enter your passcode.", { asked: unlocks(w), says: await err(page) });
+      check("passcode left (" + how + "): no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // every key starts the minute again; so does the failed answer, however long it took
+    {
+      const { ctx, page } = await failed(500, "bos");
+      await page.clock.fastForward(50000); await page.focus("#pass"); await page.keyboard.press("End"); await page.keyboard.type("s");
+      await page.clock.fastForward(50000); await wait(page);
+      check("passcode left: a key starts the minute again", (await field(page)) === "boss", await field(page));
+      await page.clock.fastForward(11000); await wait(page);
+      check("passcode left: a minute after the last key it is gone", (await field(page)) === "", await field(page));
+      await ctx.close();
+      const w = world(); w.net = { unlock: ["hang"] };
+      const o = await open(browser, w, "", iPad); await o.page.waitForSelector("#signin:not([hidden])");
+      await o.page.fill("#pass", "boss"); await o.page.clock.fastForward(50000); await o.page.click("#signin-btn"); await wait(o.page);
+      await o.page.clock.fastForward(21000); await wait(o.page);
+      check("passcode left: typed long ago, sent now, no answer: it still waits for one more press", (await err(o.page)) === SLOW && (await field(o.page)) === "boss", [await err(o.page), await field(o.page)]);
+      await o.page.clock.fastForward(61000); await wait(o.page);
+      check("passcode left: a minute after the failed answer it is gone", (await field(o.page)) === "", await field(o.page));
+      await o.ctx.close();
+    }
+    // typed and never sent
+    {
+      const w = world(), { ctx, page } = await open(browser, w, "", iPad); await page.waitForSelector("#signin:not([hidden])");
+      await page.fill("#pass", "boss"); await page.clock.fastForward(61000); await wait(page);
+      check("passcode typed and never sent: gone after a minute too", (await field(page)) === "" && (await err(page)) === "", await field(page));
+      await ctx.close();
+    }
+    // the page is hidden (another program, the screen off) or left
+    for (const [what, go] of [["hidden", () => { for (const [k, v] of [["hidden", true], ["visibilityState", "hidden"]]) Object.defineProperty(document, k, { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); }],
+      ["left", () => { window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })); }]]) {
+      const { ctx, page } = await failed("abort", "boss");
+      await page.evaluate(go);
+      check("passcode left, the page is " + what + ": the field is empty at once", (await field(page)) === "" && (await err(page)) === EN_LINE, await field(page));
+      await ctx.close();
+    }
+    // the device slept: its clock is on, no timer has run
+    {
+      const { ctx, page, w } = await failed(500, "boss");
+      await page.evaluate(() => { const now = Date.now; Date.now = () => now.call(Date) + 45 * 60000; });
+      await page.tap("#signin-btn"); await wait(page);
+      check("passcode left, the device slept: a press sends nothing", unlocks(w) === 1 && !(await vis(page, "#tools")) && (await field(page)) === "" && (await err(page)) === "Enter your passcode.", { asked: unlocks(w), says: await err(page) });
+      await ctx.close();
+    }
+    // another tab signed in: this one keeps no passcode behind its tiles
+    {
+      const { ctx, page } = await failed(500, "boss");
+      const two = await ctx.newPage(); await two.goto(BASE + "?season=off"); await two.waitForSelector("#signin:not([hidden])");
+      await signIn(two, "rep"); await page.waitForSelector("#tools:not([hidden])");
+      check("passcode left, signed in from another tab: the field behind the tiles is empty", (await field(page)) === "", await field(page));
+      await ctx.close();
+    }
+  });
+  await run("home passcode replaced", async () => {
+    // coming back to a passcode that waits selects it, so that the next person's typing replaces it
+    const pc = {};
+    for (const [how, come] of [["still in the field", async () => {}], ["by the keyboard", async (page) => { await page.keyboard.press("Tab"); await page.keyboard.press("Shift+Tab"); }],
+      ["by a click", async (page) => { await page.click("#lede"); await page.click("#pass"); }], ["by a tap", async (page) => { await page.tap("#lede"); await page.tap("#pass"); }]]) {
+      const w = world(); w.net = { unlock: ["abort"] };
+      const { ctx, page } = await open(browser, w, "", how === "by a tap" ? { touch: true, viewport: { width: 768, height: 1024 } } : pc);
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "boss"); await wait(page);
+      await come(page); await page.keyboard.type("rep");
+      check("a passcode that waits, the focus " + how + ": typing replaces it", (await field(page)) === "rep", await field(page));
+      await ctx.close();
+    }
+    // a half-typed one that was never sent is the same person's: a change of language in between, and they type on
+    const w = world(), { ctx, page } = await open(browser, w, "");
+    await page.waitForSelector("#signin:not([hidden])");
+    await page.click("#pass"); await page.keyboard.type("re");
+    await page.click('.kit-head button[lang="ru"]'); await page.click("#pass"); await page.keyboard.press("End"); await page.keyboard.type("p");
+    check("a half-typed passcode survives a change of language and is typed on", (await field(page)) === "rep", await field(page));
+    await ctx.close();
+  });
+
   const online = (page) => page.evaluate(() => { window.dispatchEvent(new Event("online")); });
   await run("home line back", async () => {
     for (const [how, text] of [["abort", EN_LINE], [500, EN_SERVER]]) {
@@ -417,6 +578,42 @@ const dir = (id) => DIR[id] || id;
     }
   });
 
+  await run("home answer for another", async () => {
+    // the answer to "who is this" speaks of the session it was asked for. When the browser holds another one by then (another
+    // tab signed in or locked, and this tab has not heard of it yet), it neither writes nor clears it
+    for (const [answer, setup] of [["yes", () => {}], ["401", (w) => { w.net.me = [401]; }]]) for (const now of ["another person's session", "no session"]) {
+      const w = world(), sd = seed(w, "rep"); w.net = {};
+      const { ctx, page, errors } = await open(browser, w, "", { seed: sd, clock: true });
+      await page.waitForSelector("#tools:not([hidden])"); await wait(page);
+      let go; const held = new Promise((yes) => { go = yes; }), n = asks(w);
+      await ctx.route(HUB, async (r) => { if (JSON.parse(r.request().postData() || "{}").action === "me") await held; return r.fallback(); });
+      await page.clock.fastForward(61000); await comeBack(page); await wait(page);
+      setup(w);
+      const [, d] = hub(w, { action: "unlock", passcode: "boss" }), other = JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at, tools: d.tools });
+      await page.evaluate((v) => { if (v) localStorage.setItem("delardi_session", v); else localStorage.removeItem("delardi_session"); }, now === "no session" ? null : other);
+      go(); await page.waitForTimeout(300);
+      const has = await stored(page);
+      check("a late " + answer + ", the browser holds " + now + " by then: it is left so", asks(w) === n + 1 && has === (now === "no session" ? null : other), { asked: asks(w) - n, has: has && JSON.parse(has).name });
+      check("a late " + answer + ", the browser holds " + now + " by then: the page shows " + (now === "no session" ? "the sign-in" : "that person"), now === "no session" ? (await vis(page, "#signin")) && !(await vis(page, "#tools")) : (await vis(page, "#tools")) && (await page.textContent(WHO)) === "Zz Tessa Boss");
+      check("a late " + answer + " (" + now + "): no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+  });
+
+  await run("home lock forgets the way", async () => {
+    // a tool sent the person here and wanted them back; they press Lock before that is followed: the next person is not taken there
+    for (const [how, text] of [[500, EN_SERVER], ["abort", EN_LINE], ["hold", ""]]) {
+      const w = world(), sd = seed(w, "boss"); w.net = { me: [how] }; w.toolDelay = 1500;
+      const { ctx, page } = await open(browser, w, "?next=crm#at=%23%2Fclient%2Fzz1", { seed: sd });
+      await page.waitForSelector("#tools:not([hidden])"); if (text) await saysSoon(page, text);
+      await page.click(LOCK); await page.waitForSelector("#signin:not([hidden])");
+      (w.held || []).forEach((go) => go()); await wait(page);
+      await signIn(page, "rep"); await page.waitForTimeout(500);
+      check("Lock while the server has not said yes (" + how + "): the next person stays on the home page", page.url() === BASE && (await vis(page, "#tools")), page.url());
+      await ctx.close();
+    }
+  });
+
   await run("home greyed tile", async () => {
     // a tile without the right is no link: nothing to open in a new tab, copy or drag. The keyboard still reaches it, and it says why
     const w = world(), sd = seed(w, "rep");
@@ -441,6 +638,15 @@ const dir = (id) => DIR[id] || id;
       await page.clock.fastForward(61000); await comeBack(page); await page.waitForTimeout(300);
       const x = await as("inventory");
       check("the right is " + (on ? "given" : "taken") + " while the page is open: the tile is " + (on ? "a link" : "no link") + ", the keyboard stays on it", x.tag === tag && x.off === !on && (await page.evaluate(() => document.activeElement.getAttribute("data-tool"))) === "inventory", x);
+    }
+    // the keyboard on a tile still to come, and what was said about it, stay too
+    for (const id of ["labels", "website"]) {
+      await page.focus('[data-planned="' + id + '"]'); await page.keyboard.press("Enter");
+      w.tools["Zz Rita Rep"].inventory = !w.tools["Zz Rita Rep"].inventory;
+      await page.clock.fastForward(61000); await comeBack(page); await page.waitForTimeout(300);
+      const x = await page.evaluate(() => ({ on: document.activeElement.getAttribute("data-planned") || document.activeElement.tagName, says: (document.querySelector("#say p") || {}).textContent }));
+      check("a right changes while the keyboard is on a tile still to come (" + id + "): it stays there", x.on === id && x.says === "This tool is coming soon." && (await as("inventory")).off === !w.tools["Zz Rita Rep"].inventory, x);
+      await page.keyboard.press("Escape");
     }
     check("greyed tile: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -1615,6 +1821,98 @@ const dir = (id) => DIR[id] || id;
     check("gate: a 401 from `me` is ended even when the tool passes another flag", (await go((w, t) => { delete w.sessions[t]; }, "passcode")) === BASE + "?next=inventory&why=ended");
     check("gate: a session still valid on the server keeps the tool's own flag", (await go(() => {}, "passcode")) === BASE + "?next=inventory&why=passcode");
     check("gate: a valid session and no flag adds none", (await go(() => {})) === BASE + "?next=inventory");
+  });
+
+  // The gate asks the home page's service who this is. Only its 401, or the tool's own service refusing a session that is good
+  // there, ends the session; a server that fails says nothing about the person: they stay signed in and the home page opens.
+  // navs: every page the browser goes to after the first, so that a round trip is seen.
+  const gateAt = async (w, sd, call, opts) => {
+    const o = await open(browser, w, "inventory/blank.html#/piece/zz1", Object.assign({ seed: sd }, opts));
+    const navs = []; o.page.on("framenavigated", (f) => { if (f === o.page.mainFrame()) navs.push(f.url().replace(BASE, "/")); });
+    await o.page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nkitHubAdopt('inventory', 'stock_session', {});" + call }).catch(() => {});   // it may leave at once
+    return Object.assign(o, { navs });
+  };
+  const GATE = "kitHubGate('inventory');", did = (w, a) => w.calls.filter((c) => c.action === a).length;
+  await run("gate server fault", async () => {
+    for (const how of [500, 503, 429, 403, 400, "page", "null"]) {
+      const w = world(), sd = seed(w, "boss");
+      w.net = { me: Array(9).fill(how) };
+      const { ctx, page, errors, navs } = await gateAt(w, sd, GATE);
+      await atHome(page).catch(() => {}); const told = await saysSoon(page, EN_SERVER);
+      check("gate, the server fails (" + how + "): the home page opens, says that the server did not answer, and offers Try again", told && (await vis(page, "#again")) && (await vis(page, "#tools")) && !(await vis(page, "#signin")), { says: await said(page).catch(() => "-"), at: page.url() });
+      check("gate, the server fails (" + how + "): the session of all tools stays, here and on the server", (await stored(page)) === sd.delardi_session && did(w, "lock") === 0 && Object.keys(w.sessions).length === 1, did(w, "lock"));
+      w.net = {}; await page.click("#again", { timeout: 1500 }).catch(() => {}); await page.waitForTimeout(400);
+      check("gate, the server fails (" + how + "): one way to the home page and no way back by itself, also after Try again", navs.join() === "/" && page.url() === BASE && (await said(page)) === "" && (await vis(page, "#tools")), navs);
+      check("gate, the server fails (" + how + "): no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // no line: as before
+    const w = world(), sd = seed(w, "boss"); w.net = { me: ["abort", "abort"] };
+    const { ctx, page } = await gateAt(w, sd, GATE); await atHome(page);
+    check("gate, no line: the home page says so, the session stays", (await saysSoon(page, EN_LINE)) && (await stored(page)) === sd.delardi_session && did(w, "lock") === 0);
+    await ctx.close();
+  });
+  await run("gate no circle", async () => {
+    // the tool's own service refuses the session and the home page's service fails now and then: at most one hop, whatever the order
+    const F = 500, Y = null, turns = [["fails always", Array(30).fill(F)], ["fails, answers, fails, …", Array(30).fill(0).map((_, i) => (i % 2 ? Y : F))], ["answers, fails, answers, …", Array(30).fill(0).map((_, i) => (i % 2 ? F : Y))]];
+    for (const [what, plan] of turns) for (const from of ["the tool", "the home page"]) {
+      const w = world(), sd = seed(w, "boss"); w.net = { me: plan.slice() };
+      const { ctx, page } = await open(browser, w, "blank.html", { seed: sd });
+      const navs = []; page.on("framenavigated", (f) => { if (f === page.mainFrame()) navs.push(f.url().replace(BASE, "/").replace(/[?&]season=off/, "")); });
+      await page.goto(BASE + (from === "the tool" ? "crm/" : "?next=crm#at=%23%2Fclient%2Fzz1")); await page.waitForTimeout(2500);
+      const n = navs.length; await page.waitForTimeout(700);
+      const hops = navs.filter((u, i) => i && (/^\/crm/.test(u) !== /^\/crm/.test(navs[i - 1]))).length;
+      check("no circle, the server " + what + ", opened from " + from + ": at most one way there and one back, then it rests", navs.length === n && hops <= (from === "the tool" ? 1 : 2) && new URL(page.url()).pathname === "/delardi-board/", navs);
+      await ctx.close();
+    }
+  });
+  for (const id of TOOLS) await run("gate in " + id, async () => {
+    // the real page: its own service refuses, the home page's fails. (A page that was not built again with ui/hub.js fails here.)
+    const w = world(), sd = seed(w, "boss"); w.net = { me: Array(9).fill(500) };
+    const { ctx, page, errors } = await open(browser, w, dir(id) + "/", { seed: sd });
+    check(id + ": refused by its own service while the server fails: the home page says so, the session stays", (await atHome(page).then(() => saysSoon(page, EN_SERVER))) && (await vis(page, "#again")) && (await stored(page)) === sd.delardi_session && did(w, "lock") === 0, { at: page.url(), locks: did(w, "lock") });
+    check(id + ": the same, no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+    // Lock pressed in the tool ends the session here, whatever the server says or does not say
+    const w2 = world(), s2 = seed(w2, "boss"); w2.net = { me: "abort", lock: "abort" }; w2.toolDelay = 6000;
+    const o = await open(browser, w2, dir(id) + "/", { seed: s2 }); await o.page.waitForTimeout(150);
+    await o.page.evaluate("lockNow()").catch(() => {}); await atHome(o.page);
+    check(id + ": Lock without a line: signed out here, at the sign-in", await o.page.waitForSelector("#signin:not([hidden])", { timeout: 2500 }).then(() => true, () => false) && (await stored(o.page)) === null, { at: o.page.url() });
+    await o.ctx.close();
+  });
+  await run("gate and Lock", async () => {
+    for (const how of [500, 403, "abort", "hang", "page", null]) {
+      const w = world(), sd = seed(w, "boss"); w.net = { me: how, lock: how };
+      const { ctx, page, navs } = await gateAt(w, sd, "kitHubNoPlace(); " + GATE);
+      const out = await page.waitForSelector("#signin:not([hidden])", { timeout: 3000 }).then(() => true, () => false);
+      check("Lock pressed in a tool (the server: " + (how || "answers") + "): signed out here at once, at the sign-in, the server is told, no place is carried", out && (await stored(page)) === null && did(w, "lock") === 1 && navs.join() === "/?next=inventory,/", { navs, locks: did(w, "lock") });
+      await ctx.close();
+    }
+  });
+  await run("gate one answer", async () => {
+    // a tool may draw its locked page twice: it asks once, and the first answer counts
+    {
+      const w = world(), sd = seed(w, "boss"); w.net = { me: ["hold", 401] };
+      const { ctx, page } = await gateAt(w, sd, GATE + GATE); await wait(page);
+      check("the gate called twice asks once", did(w, "me") === 1, did(w, "me"));
+      (w.held || []).forEach((go) => go()); await atHome(page);
+      await ctx.close();
+    }
+    // somebody else signed in from another tab before the answer came: their session is neither cleared nor overwritten
+    for (const [what, plan] of [["401", (w, r) => r.fulfill({ status: 401, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: "{}" })],
+      ["no access", (w, r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ name: "Zz Rita Rep", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, inventory: false } }) })],
+      ["yes", (w, r) => r.fallback()]]) {
+      const w = world(), sd = seed(w, "rep");
+      let go; const held = new Promise((yes) => { go = yes; });
+      const o = await open(browser, w, "inventory/blank.html", { seed: sd }); let first = true;
+      await o.ctx.route(HUB, async (r) => { if (JSON.parse(r.request().postData() || "{}").action !== "me" || !first) return r.fallback(); first = false; await held; return plan(w, r); });
+      await o.page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\n" + GATE }); await wait(o.page);
+      const [, d] = hub(w, { action: "unlock", passcode: "boss" }), other = JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at, tools: d.tools });
+      await o.page.evaluate((v) => localStorage.setItem("delardi_session", v), other);
+      go(); await atHome(o.page); await o.page.waitForSelector("#tools:not([hidden])", { timeout: 2500 }).catch(() => {});
+      check("a late " + what + " for the session before: the person who signed in meanwhile stays signed in", JSON.parse((await stored(o.page)) || "{}").token === d.token && !!w.sessions[d.token] && (await vis(o.page, "#tools")) && (await o.page.textContent(WHO)) === "Zz Tessa Boss", await stored(o.page));
+      await o.ctx.close();
+    }
   });
 
   // The session is over while a question of the kit is open (6.2, GPT review P3): the cover takes the taps, the question
