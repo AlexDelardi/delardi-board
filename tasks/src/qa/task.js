@@ -527,6 +527,13 @@ module.exports = async (run, browser) => {
       await page.fill("#t-helper", BORIS); await page.click("#t-priority [data-v=high]"); check("with: another button of the form: asked too", (await said(page))[1] === says(BORIS)); await ok(page);
       check("with: what else was changed stays", (await page.getAttribute("#t-priority [data-v=high]", "aria-pressed")) === "true" && (await box(page)).trim() === OLGA.toLowerCase());
       await page.fill("#t-helper", BORIS); await page.click("#panel-cancel"); await reading(page, SECRET); check("with: Cancel asks nothing", await quiet(page) && !(await page.$("#task-form")) && saves() === 0);
+      // a name pasted with a tab or a hard space at its end (from a table, from a message): the plain name is what goes out
+      for (const [tail, what] of [["\t", "a tab"], ["\u00a0", "a hard space"]]) {
+        await edit(page); await page.fill("#t-helper", OLGA + tail); await page.click("#panel-save");
+        await page.waitForFunction(() => !document.querySelector("#task-form") || document.querySelector(".kit-dlg")); const no = await page.$(".kit-dlg"); if (no) { await ok(page); await page.click("#panel-cancel"); await reading(page, SECRET); }
+        check("with: a name pasted with " + what + " at its end is taken as the name", !no && taskOf(SECRET).helper === OLGA && callsOf("save").pop().task.helper === OLGA, [!!no, callsOf("save").pop().task.helper]);
+        await edit(page); await page.fill("#t-helper", ""); await page.click("#panel-save"); await reading(page, SECRET);
+      }
       await edit(page); await page.fill("#t-helper", OLGA); await page.click("#panel-save"); await reading(page, SECRET); check("with: what is allowed is saved", taskOf(SECRET).helper === OLGA && (await facts(page))[0] === "Owner: " + TESSA + " + " + OLGA, await facts(page));
       // the mark taken off: any name; and put back while such a name stands there
       await edit(page); await page.uncheck("#t-sensitive"); await page.fill("#t-helper", BORIS); await page.focus("#t-notes"); check("with: without the mark the same name may stand there", await quiet(page) && (await box(page)) === BORIS);
@@ -553,8 +560,8 @@ module.exports = async (run, browser) => {
       const r = await said(page); check("with (RU): a new task: the same window", r[0] === "Это не тот человек" && r[1] === BORIS + " не видит конфиденциальные задачи. Выберите другого человека.", r); await ok(page);
       await page.uncheck("#t-sensitive"); await page.selectOption("#t-owner", BORIS); await page.fill("#t-helper", "Zz Lena Lead"); await page.check("#t-sensitive");
       const rr = await said(page); check("with (RU): both", rr[0] === "Это не те люди" && rr[1] === BORIS + " и Zz Lena Lead не видят конфиденциальные задачи. Выберите других людей.", rr); await ok(page);
-      await page.selectOption("#t-owner", TESSA); await page.fill("#t-helper", OLGA); await page.check("#t-sensitive"); await page.click("#panel-save"); await reading(page, "Zz secret");
-      check("with: the new task is added", taskOf("Zz secret").sensitive && taskOf("Zz secret").helper === OLGA && saves() > 0);
+      await page.selectOption("#t-owner", TESSA); await page.fill("#t-helper", OLGA + "\u00a0"); await page.check("#t-sensitive"); await page.click("#panel-save"); await reading(page, "Zz secret");
+      check("with: the new task is added, the hard space after the name left out", taskOf("Zz secret").sensitive && taskOf("Zz secret").helper === OLGA && saves() > 0);
       check("with: no script errors", errors.length === 0, errors);
       await ctx.close();
 

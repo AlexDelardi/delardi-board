@@ -207,8 +207,8 @@ module.exports = async (run, browser) => {
         const ru = await items("#ws-basis-list"), rs = await items("#ws-seller-list");
         check("RU: the rules read in Russian", norm(await page.textContent("#screen-rules .title")) === "Чья это продажа"
           && ru[0] === "Продажи клиенту DLD-9103 (Zztest Founder) не входят в розницу (учредитель). | Определяет 1 чек за последние 12 месяцев. | remove"
-          && ru[1] === "Примечание со словами «zzstaff» исключает продажу из розницы (сотрудник). | Определяет 1 чек за последние 12 месяцев. Причина: Zz staff price. Добавил(а): Demo Director, 14 сен 2031. | remove"
-          && rs[0] === "Примечание со словами «zzsold bee» записывает продажу на: Zz Bee. | Определяет 1 чек за последние 12 месяцев. | remove" && norm(await page.textContent("#ws-basis-list .ws-remove")) === "Убрать"
+          && ru[1] === "Заметка со словами «zzstaff» исключает продажу из розницы (сотрудник). | Определяет 1 чек за последние 12 месяцев. Причина: Zz staff price. Добавил(а): Demo Director, 14 сен 2031. | remove"
+          && rs[0] === "Заметка со словами «zzsold bee» записывает продажу на: Zz Bee. | Определяет 1 чек за последние 12 месяцев. | remove" && norm(await page.textContent("#ws-basis-list .ws-remove")) === "Убрать"
           && norm(await page.textContent("#ws-marks")) === "Вручную не исправлен ни один чек." && norm(await page.textContent("#ws-add")) === "Добавить правило", ru.concat(rs).join(" / "));
         await page.click('#ws-basis-list li[data-id="2"] .ws-remove');
         const c = await confirmInfo(page);
@@ -292,10 +292,10 @@ module.exports = async (run, browser) => {
       all: [...document.querySelectorAll("#screen-rules :is(ul, form, #ws-marks, #ws-to-month)")].every((n) => n.closest(".frame")), link: document.querySelector("#ws-to-month").getBoundingClientRect().height }; });
     check("the four blocks are frames, two and two; the way to the Month screen is a 44 px target", at.t === "Left out of retail|Given to another person|Corrected by hand|Add a rule" && at.rows && at.all && at.link >= 44, JSON.stringify(at));
     await page.evaluate(() => setLang("ru")); await page.waitForFunction(() => /Чья/.test(document.querySelector("#screen-rules .title").textContent));
-    check("Russian: one full stop after a name that ends in one", norm(await page.textContent("#ws-seller-list .ws-what")) === "Примечание со словами «zzsold bee» записывает продажу на: Zz Bee K.", await page.textContent("#ws-seller-list .ws-what"));
+    check("Russian: one full stop after a name that ends in one", norm(await page.textContent("#ws-seller-list .ws-what")) === "Заметка со словами «zzsold bee» записывает продажу на: Zz Bee K.", await page.textContent("#ws-seller-list .ws-what"));
     await page.selectOption("#ws-kind", "seller"); await page.fill("#ws-pattern", "zzлист"); await page.selectOption("#ws-person", mock.PEOPLE[2].person_id); await page.click("#ws-add");
     q = await confirmInfo(page);
-    check("Russian: the question", q.title === "Добавить это правило?" && q.ok === "Добавить правило" && JSON.stringify(await lines(page)) === JSON.stringify(["Примечание со словами «zzлист» записывает продажу на: Zz Cee.", "Сколько чеков оно меняет, будет сказано после добавления.",
+    check("Russian: the question", q.title === "Добавить это правило?" && q.ok === "Добавить правило" && JSON.stringify(await lines(page)) === JSON.stringify(["Заметка со словами «zzлист» записывает продажу на: Zz Cee.", "Сколько чеков оно меняет, будет сказано после добавления.",
       "Изменение действует сразу и касается и прошлых месяцев, не только текущего.", "Где выплата уже отмечена, цифры тоже изменятся; выплаченные суммы останутся как введены."]), JSON.stringify([q, await lines(page)]));
     await confirmCancel(page);
     check("rules, the look: no script errors", errors.length === 0, errors.join(" | "));

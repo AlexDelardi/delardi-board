@@ -40,8 +40,15 @@
   .tbl.br-table.paper thead th:first-child { min-width: 0; }
   .tbl.inc-sellers.paper td.r { white-space: nowrap; }
   .tbl.inc-sellers.paper td.words { white-space: normal; }
-  .tbl.yr-months.paper :is(td, tfoot th[scope="row"], thead th):not(:first-child) { padding-left: 1px; }      /* a year of eleven digits: its sums stay on one line and inside the sheet */
-  .tbl.yr-months.paper :is(td, tfoot th[scope="row"], thead th):not(:last-child) { padding-right: 1px; }
+  /* the year and the brands: a hair line between the columns and thinner thousands, so two figures do not read as one */
+  .tbl:is(.yr-months, .br-table, .inc-sellers).paper td.r { word-spacing: -.06em; }
+  .tbl:is(.yr-months, .br-table).paper :is(td, thead th):not(:first-child) { border-left: 1px solid var(--mist); }
+  .tbl:is(.yr-months, .br-table).paper thead th:not(:first-child) { border-left-color: var(--sky); }
+  /* a year of eleven digits: its sums stay on one line and inside the sheet. The long names over short figures are parted (year.js, PARTED) */
+  .tbl.yr-months.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):first-child { padding-left: 4px; }
+  .tbl.yr-months.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):last-child { padding-right: 4px; }
+  .tbl.yr-months.paper thead th { -webkit-hyphens: manual; hyphens: manual; }
+  .tbl.yr-months.paper thead th:is(:first-child, :nth-child(10)) { width: 1px; }      /* as narrow as their words allow: the room that is left goes to the figures */
   .tbl.yr-months th a { display: inline; }
   .tbl.paper .tag { padding: 1px 4px; letter-spacing: 0; }
   .tbl.tickets :is(th, td):last-child:is(.act, :has(.sr-only)) { display: none; }          /* the column of Correct is empty on paper */

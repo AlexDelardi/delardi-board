@@ -10,7 +10,7 @@ const RU = {
   "Something went wrong on the server.": "Ошибка на сервере.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
-  "Request failed ({n})": "Ошибка запроса ({n})",
+  "Request failed ({n})": "Запрос не выполнен ({n})",
   "Cancel": "Отмена", "Close": "Закрыть", "Try again": "Повторить", "Save": "Сохранить", "Saving…": "Сохраняем…",
   "Loading the tasks…": "Загружаем задачи…", "Loading the task…": "Загружаем задачу…",
   // ribbons, tabs
@@ -43,7 +43,7 @@ const RU = {
   "No client found.": "Клиент не найден.",
   "Remove the client": "Убрать клиента", "Open the client's card": "Открыть карточку клиента",
   "Add the task": "Добавить задачу", "Save changes": "Сохранить изменения", "Saved.": "Сохранено.", "Task added.": "Задача добавлена.",
-  "Mark done": "Готово", "Reopen": "Вернуть в работу", "Reopened.": "Возвращено в работу.",
+  "Mark done": "Готово", "Reopen": "Открыть снова", "Reopened.": "Открыто снова.",
   "Archive": "В архив", "Archive this task?": "Убрать задачу в архив?",
   "It leaves every list. It is kept, and a manager can restore it.": "Она исчезнет из всех списков, но сохранится: руководитель может её вернуть.",
   "Archived.": "Убрано в архив.",
@@ -58,7 +58,7 @@ const RU = {
   "Tagging a client needs CRM access.": "Чтобы прикрепить клиента, нужен доступ к CRM.",
   "That person does not use this part of the tracker.": "Этот человек не работает с этим разделом.",
   "Write the comment first.": "Сначала напишите комментарий.",
-  "Comment not sent yet": "Комментарий ещё не отправлен", "Changes made while saving are not saved yet": "Изменения, сделанные во время сохранения, ещё не сохранены", "Sending…": "Отправка…", "Step not added yet": "Шаг ещё не добавлен",
+  "Comment not sent yet": "Комментарий ещё не отправлен", "Changes made while saving are not saved yet": "Изменения, сделанные во время сохранения, ещё не сохранены", "Sending…": "Отправляем…", "Step not added yet": "Шаг ещё не добавлен",
   "This account cannot add tasks there.": "Эта учётная запись не может добавлять сюда задачи.",
   "A task stays on its ribbon: choose one of its scopes.": "Задача остаётся в своём разделе: выберите одно из его направлений.",
   // the rest of what the service can refuse with (qa/words.js reads the list from the database functions and tasks-api)

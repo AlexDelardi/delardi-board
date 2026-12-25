@@ -368,6 +368,41 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // A sensitive task, and in "With" a name that may not stand there: archived meanwhile, nobody asks about it and nothing takes it away.
+  // It is asked about once the task is back and saved.
+  await run("archived while a name is typed", async () => {
+    const SECRET = "Owner salary review", TESSA = "Zz Tessa Boss", BORIS = "Zz Boris Back", gone = async (page) => { other("demo", "archive", { task_id: taskOf(SECRET).task_id, on: true }); await page.evaluate(() => loadTasks(true)); };
+    const box = (page) => page.inputValue("#t-helper"), asked = async (page) => { await page.waitForTimeout(400); return !!(await page.$(".kit-dlg")); }, ok = async (page) => { await page.click(".kit-dlg .btn.primary"); await page.waitForSelector(".kit-dlg", { state: "detached" }); };
+    for (const lang of ["en", "ru"]) {
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { pass: "demo", hash: "#/team", lang });
+      await openTitle(page, SECRET); await page.focus("#t-helper"); await page.keyboard.type(BORIS);
+      await gone(page); await page.waitForSelector("#panel-archived");
+      await page.focus("#t-notes");
+      check("a name typed, " + lang + ": archived meanwhile, the box is left: nobody asks, the name stays to be copied", !(await asked(page)) && (await box(page)) === BORIS, await box(page));
+      await page.focus("#t-helper"); await page.keyboard.press("Enter");
+      check("a name typed, " + lang + ": Enter in the shut form: the same", !(await asked(page)) && (await box(page)) === BORIS && callsOf("save").length === 0, await box(page));
+      await page.click("#panel-restore"); await page.waitForFunction(() => !document.querySelector("#panel-archived"));
+      check("a name typed, " + lang + ": Restore: the name still stands there", (await box(page)) === BORIS, await box(page));
+      await page.click("#panel-save"); await page.waitForSelector("#wrong-person");
+      check("a name typed, " + lang + ": then Save asks about it, nothing is sent", callsOf("save").length === 0); await ok(page);
+      check("a name typed, " + lang + ": and the box is as it was before the name", (await box(page)) === "", await box(page));
+      // the question is open already, and the task is archived under it
+      await page.fill("#t-helper", BORIS); await page.focus("#t-notes"); await page.waitForSelector("#wrong-person");
+      await gone(page); await page.waitForFunction(() => S.panel.task.archived); await ok(page); await page.waitForSelector("#panel-archived");
+      check("a name typed, " + lang + ": archived under the question: OK leaves the name in the shut form", (await box(page)) === BORIS, await box(page));
+      check("a name typed, " + lang + ": no script errors", errors.length === 0, errors);
+      await ctx.close();
+      mock.reset();
+    }
+    // the owner: a choice that is refused never comes into the form, so there is nothing to lose when the task is archived under the question
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { pass: "demo", hash: "#/team" });
+    await openTitle(page, SECRET); await page.fill("#t-notes", "Zz typed before"); await page.selectOption("#t-owner", BORIS); await page.waitForSelector("#wrong-person");
+    await gone(page); await page.waitForFunction(() => S.panel.task.archived); await ok(page); await page.waitForSelector("#panel-archived");
+    check("the owner's box: archived under the question: the owner is the one on file, the box is shut, the notes stay", (await page.inputValue("#t-owner")) === TESSA && await page.isDisabled("#t-owner") && (await page.inputValue("#t-notes")) === "Zz typed before", await page.inputValue("#t-owner"));
+    check("the owner's box: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
   for (const [w, h, label] of [[390, 844, "phone 390"], [820, 1180, "iPad portrait"]]) {
     await run("archive layout " + label, async () => {
       seedArchive();

@@ -86,7 +86,8 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
 .toast-x:hover { background: var(--card); }
 body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }   /* a question is open: only its own buttons answer */
 #toast-over { width: max-content; }   /* a notice over an error that is not read yet; its place is set in app.js toastOver */
-@media (max-width: 720px) { .kit-dlg-on #toast-over { top: var(--under, 12px) !important; } }
+/* on a phone a question comes from the bottom: a notice said while it is open stands at the top, under the error; one from before it is not seen as long as it is open */
+@media (max-width: 720px) { .kit-dlg-on #toast-over { top: var(--under, 12px) !important; } .kit-dlg-on #toast-over:not(.asked) { opacity: 0; transition: none; } }
 .toast-x svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
 /* ---------------------------------------------------- narrower: portrait iPad */

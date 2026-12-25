@@ -326,7 +326,7 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
 .toast-x:hover { background: var(--card); }
 body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 #toast-over { width: max-content; }
-@media (max-width: 720px) { .kit-dlg-on #toast-over { top: var(--under, 12px) !important; } }
+@media (max-width: 720px) { .kit-dlg-on #toast-over { top: var(--under, 12px) !important; } .kit-dlg-on #toast-over:not(.asked) { opacity: 0; transition: none; } }
 .toast-x svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
 @media (max-width: 900px) {
@@ -1063,6 +1063,7 @@ function toastOver(msg) {
   o.textContent = msg;
   o.style.bottom = Math.round(window.innerHeight - r.top + 8) + "px";
   o.style.setProperty("--under", Math.round(r.bottom + 8) + "px");
+  o.classList.toggle("asked", document.documentElement.classList.contains("kit-dlg-on"));
   o.classList.add("show");
   clearTimeout(toastOver._t);
   toastOver._t = setTimeout(hideOver, TOAST_MS);

@@ -381,11 +381,13 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
 @media (max-width: 900px) { body:has(> .kit-undo) #task-panel { padding-bottom: calc(var(--undo-h, 60px) + 32px + env(safe-area-inset-bottom, 0px)); scroll-padding-bottom: calc(var(--undo-h, 60px) + 32px); } }
 @media print { .tick[aria-checked="true"] .tick-box { background: none; } .tick[aria-checked="true"] .tick-box::after { border-color: var(--navy); } }
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 16px 0; padding: 12px; background: var(--card); border: 1px solid var(--sky); }
-.filter { display: flex; flex: 1 1 116px; flex-direction: column; gap: 4px; min-width: 0; }
+.filter { display: flex; flex: 1 1 126px; flex-direction: column; gap: 4px; min-width: 0; }
 .filter .lbl { margin: 0; }
-.filter:has(#f-pri) { flex-basis: 164px; }
-.filter.grow { flex-basis: 180px; }
-@container kit-frame (min-width: 380px) and (max-width: 600px) { .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.filter:has(#f-pri) { flex-basis: 190px; }
+.filter.grow { flex-basis: 206px; }
+.filter :is(select, input), .filter input::placeholder { text-overflow: ellipsis; }
+@container kit-frame (min-width: 420px) and (max-width: 743px) { .filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 1fr); } }
+@container kit-frame (min-width: 744px) { .filter:has(#f-status) { flex-basis: 160px; } }
 :is(#filters-said, #drag-hint) { display: none; margin: 0 0 12px; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .cols[hidden] { display: none; }
@@ -2353,7 +2355,7 @@ const RU = {
   "Something went wrong on the server.": "Ошибка на сервере.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
-  "Request failed ({n})": "Ошибка запроса ({n})",
+  "Request failed ({n})": "Запрос не выполнен ({n})",
   "Cancel": "Отмена", "Close": "Закрыть", "Try again": "Повторить", "Save": "Сохранить", "Saving…": "Сохраняем…",
   "Loading the tasks…": "Загружаем задачи…", "Loading the task…": "Загружаем задачу…",
   "Shop floor": "Бутик", "Backoffice": "Бэк-офис", "Ribbon": "Раздел",
@@ -2383,7 +2385,7 @@ const RU = {
   "No client found.": "Клиент не найден.",
   "Remove the client": "Убрать клиента", "Open the client's card": "Открыть карточку клиента",
   "Add the task": "Добавить задачу", "Save changes": "Сохранить изменения", "Saved.": "Сохранено.", "Task added.": "Задача добавлена.",
-  "Mark done": "Готово", "Reopen": "Вернуть в работу", "Reopened.": "Возвращено в работу.",
+  "Mark done": "Готово", "Reopen": "Открыть снова", "Reopened.": "Открыто снова.",
   "Archive": "В архив", "Archive this task?": "Убрать задачу в архив?",
   "It leaves every list. It is kept, and a manager can restore it.": "Она исчезнет из всех списков, но сохранится: руководитель может её вернуть.",
   "Archived.": "Убрано в архив.",
@@ -2398,7 +2400,7 @@ const RU = {
   "Tagging a client needs CRM access.": "Чтобы прикрепить клиента, нужен доступ к CRM.",
   "That person does not use this part of the tracker.": "Этот человек не работает с этим разделом.",
   "Write the comment first.": "Сначала напишите комментарий.",
-  "Comment not sent yet": "Комментарий ещё не отправлен", "Changes made while saving are not saved yet": "Изменения, сделанные во время сохранения, ещё не сохранены", "Sending…": "Отправка…", "Step not added yet": "Шаг ещё не добавлен",
+  "Comment not sent yet": "Комментарий ещё не отправлен", "Changes made while saving are not saved yet": "Изменения, сделанные во время сохранения, ещё не сохранены", "Sending…": "Отправляем…", "Step not added yet": "Шаг ещё не добавлен",
   "This account cannot add tasks there.": "Эта учётная запись не может добавлять сюда задачи.",
   "A task stays on its ribbon: choose one of its scopes.": "Задача остаётся в своём разделе: выберите одно из его направлений.",
   "Choose a scope for the task.": "Выберите направление задачи.", "Priority is normal or high.": "Приоритет может быть обычным или высоким.", "That is not a status.": "Такого статуса нет.",
@@ -2679,7 +2681,7 @@ function meet(base, mine, now, picked) {
   for (const [k] of FIELDS) {
     const m = plain(mine[k]), n = plain(now[k]), said = picked.get(k), answered = !!said && said.theirs === n;
     if (m === plain(base[k]) || m === n) continue;
-    if (n === plain(base[k]) || (answered && said.mine)) out[k] = mine[k];
+    if (n === plain(base[k]) || (answered && said.mine)) out[k] = k === "owner" || k === "helper" ? m : mine[k];
     else if (!answered) clash.push(k);
   }
   const clients = mergeClients(base.clients, mine.clients, now.clients), steps = mergeSteps(base.checklist, mine.checklist, now.checklist);
@@ -3697,12 +3699,12 @@ const wrongPerson = (names, back) => askWindow({ title: tr(names[1] ? "Not the r
   actions: [{ label: tr("OK"), primary: true }], onClose: back });
 function withWrong(p) {
   const was = p.withWas, now = p.form.helper, box = $("#t-helper");
-  if (was === null) return false;
+  if (was === null || shut(p)) return false;
   if (!p.form.sensitive || plain(now) === plain(was) || !withCannotSee(now)) { p.withWas = document.activeElement === box ? now : null; return false; }
   box.focus({ preventScroll: true });
   wrongPerson([plain(now)], () => {
+    if (S.panel !== p || !p.form || shut(p)) return;
     p.withWas = null;
-    if (S.panel !== p || !p.form) return;
     if (p.form.helper === now) p.form.helper = was;
     const n = $("#t-helper");
     if (n) { n.value = p.form.helper; grow(n); }
@@ -3714,7 +3716,7 @@ const withLeft = (p) => setTimeout(async () => { await calm(); const box = $("#t
 const REFUSED = { "That person cannot see sensitive tasks. Choose another person.": "owner", 'The person under "With" cannot see sensitive tasks. Choose another person.': "helper" };
 function refusedPerson(p, sent, what) {
   const k = plain(sent[what]) !== plain(p.base[what]) ? what : "sensitive";
-  wrongPerson([plain(sent[what])], () => { if (S.panel !== p) return; if (p.form[k] === sent[k]) p.form[k] = p.base[k]; p.withWas = null; renderPanel(); });
+  wrongPerson([plain(sent[what])], () => { if (S.panel !== p || shut(p)) return; if (p.form[k] === sent[k]) p.form[k] = p.base[k]; p.withWas = null; renderPanel(); });
 }
 
 function drawForm(p, say) {
@@ -3973,7 +3975,7 @@ async function sendNew(p) {
     const got = await readFirst(findNew(was), true);
     if (got) { s.id = got.task_id; s.base = copyForm(was.form); return sendChange(p); }
   }
-  const out = { title: f.title, scope_id: f.scope_id, owner: f.owner, helper: f.helper, due_on: f.due_on, priority: f.priority, status: f.status, notes: f.notes, piece_ref: f.piece_ref,
+  const out = { title: f.title, scope_id: f.scope_id, owner: plain(f.owner), helper: plain(f.helper), due_on: f.due_on, priority: f.priority, status: f.status, notes: f.notes, piece_ref: f.piece_ref,
     checklist: f.checklist.map((c) => ({ item_id: null, body: c.body, done: c.done })) };
   if (me().crm) out.clients = f.clients.map((c) => c.client_id).filter(Boolean);
   if (p.ribbon === "backoffice" && me().sensitive) out.sensitive = f.sensitive;

@@ -636,8 +636,8 @@ Undo: `db/rollback/cat_state_01_labels_rollback.sql`. Test: `db/tests/cat_t12_pi
 
 ## Tasks and the CRM: "With" on a sensitive task, "do not contact" beside a request, no note on a merged record (slice 6.7)
 
-`20270121_tsk_w6_02_helper_crm_requests.sql`. Three functions, `tsk_save`, `crm_cockpit` and `crm_add_note`, and one word in the tool table. No
-table changes, no row of a client or a task, no right.
+`20270121_tsk_w6_02_helper_crm_requests.sql`. Three functions, `tsk_save`, `crm_cockpit` and `crm_add_note`, and Inventory's description
+in the tool table, in both languages. No table changes, no row of a client or a task, no right.
 
 - **"With" follows the rule of the owner** (the owner, 25 Dec 2026). `tsk_save` refuses a sensitive task with somebody under "With" who
   cannot see sensitive tasks: "The person under "With" cannot see sensitive tasks. Choose another person." It asks when the save changes
@@ -653,8 +653,8 @@ table changes, no row of a client or a task, no right.
   the end of a chain of merges. Before, a note written while somebody else merged the client was stored on the merged record and was missing
   on the one kept. The function takes a lock on the client's row, so a note sent while the merge is still running waits for its end. A deleted
   record takes a note, as before, and the refusals about the text come first, as before.
-- **The tool table**: Inventory's description in Russian says «в маркетинге» where it said «выдано», the word of `20270120_cat_state_01_labels.sql`.
-  `ui/registry.json` has the same sentence (`qa/registry-parity.sh`).
+- **The tool table**: Inventory's description says "with marketing" where it said "out", and in Russian «в маркетинге» where it said «выдано»: the
+  word of `20270120_cat_state_01_labels.sql`. `ui/registry.json` has the same two sentences (`qa/registry-parity.sh`).
 
 Order: this migration, the drift check and its record, then the merge. The pages from before work with it (an older Tasks or CRM page shows the
 refusal's sentence, in English), and the pages of this slice work with the database from before. No service to deploy: both pass the answers

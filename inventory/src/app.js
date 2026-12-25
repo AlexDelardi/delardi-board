@@ -316,6 +316,7 @@ function toastOver(msg) {
   o.textContent = msg;
   o.style.bottom = Math.round(window.innerHeight - r.top + 8) + "px";
   o.style.setProperty("--under", Math.round(r.bottom + 8) + "px");      // a phone with a question open has both at the top (css/base.css)
+  o.classList.toggle("asked", document.documentElement.classList.contains("kit-dlg-on"));      // said while a question is open (ui/layer.js): its place is the one at the top
   o.classList.add("show");
   clearTimeout(toastOver._t);
   toastOver._t = setTimeout(hideOver, TOAST_MS);

@@ -485,15 +485,16 @@ const wrongPerson = (names, back) => askWindow({ title: tr(names[1] ? "Not the r
   text: names[1] ? tr("{a} and {b} cannot see sensitive tasks. Choose other people.", { a: names[0], b: names[1] }) : tr("{who} cannot see sensitive tasks. Choose another person.", { who: names[0] }) }),
   actions: [{ label: tr("OK"), primary: true }], onClose: back });
 /* "With" is asked about when the person leaves the box, and on Save; not at every letter. A wrong name goes back to what stood there
-   before (withWas), and the keyboard goes back into the box. → true: the window is open, nothing is to be sent. */
+   before (withWas), and the keyboard goes back into the box. In the form of a task that somebody archived meanwhile nobody is asked and
+   the name stays, to be copied; after Restore the next Save asks. → true: the window is open, nothing is to be sent. */
 function withWrong(p) {
   const was = p.withWas, now = p.form.helper, box = $("#t-helper");
-  if (was === null) return false;
+  if (was === null || shut(p)) return false;
   if (!p.form.sensitive || plain(now) === plain(was) || !withCannotSee(now)) { p.withWas = document.activeElement === box ? now : null; return false; }
   box.focus({ preventScroll: true });
   wrongPerson([plain(now)], () => {
+    if (S.panel !== p || !p.form || shut(p)) return;
     p.withWas = null;
-    if (S.panel !== p || !p.form) return;
     if (p.form.helper === now) p.form.helper = was;
     const n = $("#t-helper");
     if (n) { n.value = p.form.helper; grow(n); }
@@ -507,7 +508,7 @@ const withLeft = (p) => setTimeout(async () => { await calm(); const box = $("#t
 const REFUSED = { "That person cannot see sensitive tasks. Choose another person.": "owner", 'The person under "With" cannot see sensitive tasks. Choose another person.': "helper" };
 function refusedPerson(p, sent, what) {
   const k = plain(sent[what]) !== plain(p.base[what]) ? what : "sensitive";
-  wrongPerson([plain(sent[what])], () => { if (S.panel !== p) return; if (p.form[k] === sent[k]) p.form[k] = p.base[k]; p.withWas = null; renderPanel(); });
+  wrongPerson([plain(sent[what])], () => { if (S.panel !== p || shut(p)) return; if (p.form[k] === sent[k]) p.form[k] = p.base[k]; p.withWas = null; renderPanel(); });
 }
 
 // Every box writes into p.form as it is at that moment, never into the form it was drawn from: an answer may have put another in its place.
@@ -804,7 +805,7 @@ async function sendNew(p) {
     const got = await readFirst(findNew(was), true);
     if (got) { s.id = got.task_id; s.base = copyForm(was.form); return sendChange(p); }
   }
-  const out = { title: f.title, scope_id: f.scope_id, owner: f.owner, helper: f.helper, due_on: f.due_on, priority: f.priority, status: f.status, notes: f.notes, piece_ref: f.piece_ref,
+  const out = { title: f.title, scope_id: f.scope_id, owner: plain(f.owner), helper: plain(f.helper), due_on: f.due_on, priority: f.priority, status: f.status, notes: f.notes, piece_ref: f.piece_ref,
     checklist: f.checklist.map((c) => ({ item_id: null, body: c.body, done: c.done })) };
   if (me().crm) out.clients = f.clients.map((c) => c.client_id).filter(Boolean);
   if (p.ribbon === "backoffice" && me().sensitive) out.sensitive = f.sensitive;

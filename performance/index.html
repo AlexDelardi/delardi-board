@@ -493,7 +493,7 @@ fieldset.whole { min-width: 0; margin: 0; padding: 0; border: 0; }
 @media print, (min-width: 721px) and (max-width: 1060px) { #screen-year .head-card .lbl { display: flex; align-items: flex-end; min-height: 2.8em; } }
 .tbl.yr-months { font-size: 14px; }
 .tbl.yr-months :is(th, td), .tbl.yr-months tbody th[scope="row"] { padding-left: 8px; padding-right: 8px; }
-.tbl.yr-months thead th { white-space: normal; letter-spacing: .04em; }
+.tbl.yr-months thead th { white-space: normal; letter-spacing: .04em; -webkit-hyphens: none; hyphens: none; }
 @container kit-frame (max-width: 1110px) { .tbl.yr-months { font-size: 13px; } .tbl.yr-months :is(th, td), .tbl.yr-months tbody th[scope="row"] { padding-left: 6px; padding-right: 6px; } .tbl.yr-months thead th { letter-spacing: .01em; } }
 .tbl.yr-months td { white-space: nowrap; }
 .tbl.yr-months tr.off :is(th, td) { color: var(--slate); }
@@ -770,8 +770,13 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
   .tbl.br-table.paper thead th:first-child { min-width: 0; }
   .tbl.inc-sellers.paper td.r { white-space: nowrap; }
   .tbl.inc-sellers.paper td.words { white-space: normal; }
-  .tbl.yr-months.paper :is(td, tfoot th[scope="row"], thead th):not(:first-child) { padding-left: 1px; }
-  .tbl.yr-months.paper :is(td, tfoot th[scope="row"], thead th):not(:last-child) { padding-right: 1px; }
+  .tbl:is(.yr-months, .br-table, .inc-sellers).paper td.r { word-spacing: -.06em; }
+  .tbl:is(.yr-months, .br-table).paper :is(td, thead th):not(:first-child) { border-left: 1px solid var(--mist); }
+  .tbl:is(.yr-months, .br-table).paper thead th:not(:first-child) { border-left-color: var(--sky); }
+  .tbl.yr-months.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):first-child { padding-left: 4px; }
+  .tbl.yr-months.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):last-child { padding-right: 4px; }
+  .tbl.yr-months.paper thead th { -webkit-hyphens: manual; hyphens: manual; }
+  .tbl.yr-months.paper thead th:is(:first-child, :nth-child(10)) { width: 1px; }
   .tbl.yr-months th a { display: inline; }
   .tbl.paper .tag { padding: 1px 4px; letter-spacing: 0; }
   .tbl.tickets :is(th, td):last-child:is(.act, :has(.sr-only)) { display: none; }
@@ -808,7 +813,7 @@ const RU = {
   "Something went wrong on the server.": "Ошибка на сервере.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
-  "Request failed ({n})": "Ошибка запроса ({n})",
+  "Request failed ({n})": "Запрос не выполнен ({n})",
   "so'm": "сум", "US dollars": "Доллары США",
   "Yes": "Да", "Cancel": "Отмена", "Close": "Закрыть",
   "Month": "Месяц", "Incentive": "Мотивация", "Inputs": "Вводные", "My performance": "Мои результаты",
@@ -819,7 +824,7 @@ const RU = {
   "There are no sales on file yet.": "Продаж в базе пока нет.",
   "Figures at {t}": "Данные на {t}", "Refresh": "Обновить", "Refreshing…": "Обновляем…",
   "The figures below are from {t}.": "Цифры ниже получены в {t}.",
-  "Still saving…": "Ещё сохраняю…",
+  "Still saving…": "Ещё сохраняем…",
 };
 const PL = {
   ticket: { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] },
@@ -3418,7 +3423,7 @@ function kitTable(o) {
   const row = (r) => { const cells = Array.isArray(r) ? r : r.cells; return el("tr", (!Array.isArray(r) && r.attrs) || {}, cells.map(cell)); };
   return el("table", { class: "tbl " + o.cls + (o.paper ? " paper" : ""), id: o.id || null },
     o.caption ? el("caption", { class: "sr-only", text: o.caption }) : null,
-    el("thead", {}, el("tr", {}, o.cols.map((c) => el("th", { scope: "col", class: [c.r ? "r" : "", c.cls || ""].filter(Boolean).join(" ") || null }, c.sr ? el("span", { class: "sr-only", text: c.label }) : c.label)))),
+    el("thead", {}, el("tr", {}, o.cols.map((c) => el("th", { scope: "col", class: [c.r ? "r" : "", c.cls || ""].filter(Boolean).join(" ") || null }, c.sr ? el("span", { class: "sr-only", text: c.label }) : c.head || c.label)))),
     el("tbody", {}, o.rows.map(row)), o.foot ? el("tfoot", {}, row(o.foot)) : null);
 }
 
@@ -3816,7 +3821,7 @@ Object.assign(RU, {
   "Correct ticket {n}": "Исправить чек {n}",
   "As the rules say": "По правилам",
   "As on the ticket": "Как в чеке", "Earlier sellers": "Прежние продавцы", "Choose the seller from the list.": "Выберите продавца из списка.",
-  "Client reference (leave empty for the ticket's own)": "Код клиента (пусто, если как в чеке)",
+  "Client reference (leave empty for the ticket's own)": "Номер клиента (пусто, если как в чеке)",
   "The client's number in the CRM, for example DLD-0123. It stands beside the name in the client list.": "Номер клиента в CRM, например DLD-0123. Он указан рядом с именем в списке клиентов.",
   "Why": "Причина",
   "Save counts this ticket by the rules again. The reason goes with the correction.": "«Сохранить» снова учтёт этот чек по правилам. Причина уйдёт вместе с исправлением.",
@@ -3930,6 +3935,7 @@ function monthsWords(list) {
   list.forEach((m) => { const r = runs[runs.length - 1]; if (r && addMonths(r[1], 1) === m) r[1] = m; else runs.push([m, m]); });
   return runs.map(([a, b]) => (a === b ? monthLow(a) : tr("{a} to {b}", { a: monthLow(a), b: monthLow(b) }))).join(", ");
 }
+const PARTED = { "Conversion": "Conver\u00adsion", "Конверсия": "Конвер\u00adсия", "Изменение": "Изме\u00adнение" };
 const noPlanWords = (list) => tr(list.length > 1 ? "{m} have no plan" : "{m} has no plan", { m: monthsWords(list) });
 function valuesUnder(chart, id, table) { chart.append(folded(id + "-values", tr("Show the values"), table)); return chart; }
 
@@ -3987,7 +3993,7 @@ function renderYear(main) {
   const opens = (k) => monthIn(k, S.span.first, lastMonth()), fell = (m) => m.inside && m.lyNet && m.net !== null && !f.none && !(m.state === "running" && !m.net && !m.tickets);
   const head = [["Month"], ["Net sales", 1], ["Last year", 1], ["Change", 1], ["Plan", 1], ["Tickets", 1], ["NSPT", 1], ["UPT", 1], ["Discount", 1], ["Large tickets, value", 1], ["Conversion", 1]];
   sec.append(frame(tr("Month by month"), f.over ? "" : tr("Total: {p}", { p: LANG === "ru" ? period.toLowerCase() : period }), [kitTable({ cls: "yr-months", id: "yr-months", fold: 1000, level: true, paper: true, more: ".tbl.yr-months { font-size: 15px; }\n.tbl.yr-months th a { margin: -4px 0; }\n.tbl.yr-months :is(tbody, tfoot) th[scope=\"row\"], .tbl.yr-months td { padding: 0; }\n.tbl.yr-months tr.off td.none { display: none; }", caption: tr("Month by month"),
-    cols: head.map(([label, r]) => ({ label: tr(label), r })),
+    cols: head.map(([label, r]) => ({ label: tr(label), r, head: PARTED[tr(label)] })),
     rows: ms.map((m) => ({ attrs: { class: m.begun ? null : "off", "data-month": m.key }, cells: [[opens(m.key) ? el("a", { href: "#/month/" + m.key, text: monthName(m.key, true) }) : monthName(m.key, true), m.state === "running" ? [" ", el("span", { class: "small so-far", text: tr("so far") })] : null],
       own(fmtAmt(m.net), m), fmtAmt(m.lyNet), own(fell(m) ? fmtChange(m.net, m.lyNet) : "—", m), fmtAmt(m.plan)]
       .concat([fmtNum(m.tickets), fmtAmt(m.atv), fmtNum(m.upt, 2), fmtPct(m.discount), fmtAmt(m.large), fmtPct(m.conversion, 0)].map((t) => own(t, m))) })),
@@ -4361,7 +4367,7 @@ function renderIncentive(main) {
 Object.assign(RU, {
   "Inputs for {m}": "Вводные за {m}", "Inputs are always typed in so'm": "Вводные всегда вводятся в сумах", "The month": "Месяц",
   "Store target, so'm": "План магазина, сум", "Planned tickets": "Плановое число чеков", "of which large tickets": "из них крупных", "Planned value of large tickets, so'm": "Плановая сумма крупных чеков, сум",
-  "Visits to the boutique": "Визиты в бутик", "USD rate for the month": "Курс USD на месяц", "Note": "Примечание",
+  "Visits to the boutique": "Визиты в бутик", "USD rate for the month": "Курс USD на месяц", "Note": "Заметка",
   "empty = 12 000": "пусто = 12 000",
   "Planned tickets are needed for the bridge from plan.": "Плановое число чеков нужно для разбора отклонения от плана.",
   "Seller": "Продавец", "Commission applies": "Комиссия начисляется", "Paid, so'm": "Выплачено, сум",
@@ -5127,7 +5133,7 @@ Object.assign(RU, {
   "from {p}: pays {q}": "от {p}: выплата {q}", "up to {p}": "не выше {p}",
   "Reached {p}: pays {q}": "Достигнуто {p}: выплата {q}", "Under the first bracket": "Ниже первой ступени", "No store target set": "План магазина не задан",
   "Met": "Выполнено", "Not met": "Не выполнено", "No sales yet": "Продаж пока нет", "Not typed yet": "Пока не введено",
-  "Note": "Примечание", "Bonus": "Бонус",
+  "Note": "Заметка", "Bonus": "Бонус",
   "Delete the card of {name} for {month}?": "Удалить карточку: {name}, {month}?",
   "The card and its lines are removed.": "Карточка и её строки будут удалены.",
   "The card and its lines are removed, with the record that {v} was paid.": "Карточка и её строки будут удалены вместе с записью о выплате: {v}.", "Only the record goes: the payment itself is not reversed.": "Удаляется только запись, сама выплата не отменяется.",
@@ -5138,10 +5144,10 @@ Object.assign(RU, {
   "That person is switched off.": "Этот сотрудник отключён.",
   "The card must be an object.": "Карточку не удалось прочитать.", "Say which month the card is for.": "Укажите, за какой месяц карточка.",
   "Choose the person the card is for.": "Выберите, для кого карточка.", "That person was not found.": "Этот сотрудник не найден.",
-  "The currency and the note must be text.": "Валюта и примечание должны быть текстом.", "The currency is too long.": "Слишком длинное обозначение валюты.",
+  "The currency and the note must be text.": "Валюта и заметка должны быть текстом.", "The currency is too long.": "Слишком длинное обозначение валюты.",
   "The days counted must be inside the month.": "Засчитанные дни должны быть внутри месяца.", "The first day counted cannot be after the last.": "Первый засчитанный день не может быть позже последнего.",
   "Choose at least one store.": "Выберите хотя бы один магазин.", "That store was not found.": "Этот магазин не найден.",
-  "The note can be at most 500 characters.": "Примечание может быть не длиннее 500 знаков.", "The lines must be a list.": "Строки карточки не удалось прочитать.",
+  "The note can be at most 500 characters.": "Заметка может быть не длиннее 500 знаков.", "The lines must be a list.": "Строки карточки не удалось прочитать.",
   "Type the bonus: the full amount if every KPI is met.": "Введите бонус: полную сумму, если выполнены все KPI.",
   "The weights must add up to 100%. Now they add up to {p}%.": "Веса должны в сумме давать 100%. Сейчас получается {p}%.",
   "Line {n}: {why}": "Строка {n}: {why}",
@@ -5800,8 +5806,8 @@ Object.assign(RU, {
   "No rule gives a sale to another person.": "Правил, передающих продажу другому человеку, нет.",
   "Sales to client {code} are left out of retail ({why}).": "Продажи клиенту {code} не входят в розницу ({why}).",
   "Sales to client {code} ({name}) are left out of retail ({why}).": "Продажи клиенту {code} ({name}) не входят в розницу ({why}).",
-  "A note containing «{words}» leaves the sale out of retail ({why}).": "Примечание со словами «{words}» исключает продажу из розницы ({why}).",
-  "A note containing «{words}» gives the sale to {person}.": "Примечание со словами «{words}» записывает продажу на: {person}.",
+  "A note containing «{words}» leaves the sale out of retail ({why}).": "Заметка со словами «{words}» исключает продажу из розницы ({why}).",
+  "A note containing «{words}» gives the sale to {person}.": "Заметка со словами «{words}» записывает продажу на: {person}.",
   "It decides {n} in the last 12 months.": "Определяет {n} за последние 12 месяцев.",
   "It decides no ticket in the last 12 months.": "За последние 12 месяцев не определило ни одного чека.",
   "Added by {who}, {when}.": "Добавил(а): {who}, {when}.",
@@ -5822,10 +5828,10 @@ Object.assign(RU, {
   "Add a rule": "Добавить правило",
   "What the rule does": "Что делает правило",
   "Leaves a client's sales out of retail": "Исключает продажи клиенту из розницы",
-  "Leaves a sale out of retail by words in its note": "Исключает продажу из розницы по словам в примечании",
-  "Gives a sale to another person by words in its note": "Записывает продажу на другого по словам в примечании",
-  "Client reference": "Код клиента",
-  "Words in the note": "Слова в примечании",
+  "Leaves a sale out of retail by words in its note": "Исключает продажу из розницы по словам в заметке",
+  "Gives a sale to another person by words in its note": "Записывает продажу на другого по словам в заметке",
+  "Client reference": "Номер клиента",
+  "Words in the note": "Слова в заметке",
   "At least 3 characters. Capital and small letters count as the same.": "Не меньше 3 знаков. Заглавные и строчные буквы не различаются.",
   "Why it is left out": "Почему не входит в розницу",
   "Who sold it": "Кто продал",
@@ -5836,7 +5842,7 @@ Object.assign(RU, {
   "It is not certain that the rule is removed.": "Неизвестно, удалено ли правило.",
   "Adding…": "Добавляем…",
   "Choose what the rule does.": "Выберите, что делает правило.",
-  "Type the client's reference.": "Введите код клиента.",
+  "Type the client's reference.": "Введите номер клиента.",
   "The words must be at least 3 characters long.": "Слов должно быть не меньше 3 знаков.",
   "The words cannot contain %, _ or \\.": "В словах не должно быть знаков %, _ и \\.",
   "The words can be at most 80 characters.": "Слов может быть не больше 80 знаков.",
