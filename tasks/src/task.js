@@ -42,6 +42,7 @@ function formKey(f) {
      saving (from the press on Save until it is answered: { form, base }, both as they stood at the press and moved on together when
        another answer moves the task (follow); and what it finds out on its way: read, sent, id, see sendChange)
      unsure (a save whose answer never came: { sent: what it held (saving.js), look; for a new task also form, out, known: the tasks known before it })
+     waits (from Edit on: { steps, err }: the steps added in reading that were not added yet, and why; Cancel gives them back)
      stale (Cancel after such a save, and the task has not been read again yet: what the page knows of it may be old)
      err (why it was not loaded or saved), again (loading it once more may help)
      comment, step (typed, not sent, not added), sending, sentAt (the comment on its way and its place in the box),
@@ -52,7 +53,7 @@ function formKey(f) {
      away (it was this person's and somebody has given it to another), going (found not to be seen any more, and something of it is still on its way), gone (not to be seen by this person any more: only what they had
        typed, [[label, text]]; nothing of the task is kept) */
 function newPanel(o) {
-  return Object.assign({ id: null, task: null, ribbon: S.ribbon, edit: false, form: null, base: null, orig: "", busy: false, saving: null, running: 0, err: null, again: false, unsure: null, stale: false,
+  return Object.assign({ id: null, task: null, ribbon: S.ribbon, edit: false, form: null, base: null, orig: "", busy: false, saving: null, running: 0, err: null, again: false, unsure: null, waits: null, stale: false,
     comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), wrong: {}, find: "", found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false, away: false, going: false, gone: null }, o);
 }
 // The task as it was read becomes what the form is compared with.
@@ -60,6 +61,7 @@ function panelBase(p, t) {
   p.task = t; p.id = t.task_id; p.ribbon = t.ribbon;
   p.base = formOf(t); p.form = formOf(t); p.orig = formKey(p.base);
 }
+const sameStep = (list, c) => (list || []).some((x) => x.k === c.k);           // a step that is not saved yet, among others (newStep)
 // The task on file has moved: what is typed stays, the rest follows. A Save that waits for its turn follows as well, or it would take
 // what somebody else has changed for a change of this person, and put the old values back.
 function follow(p, t) {
@@ -68,6 +70,7 @@ function follow(p, t) {
   if (s) { const x = rebase(s.base, s.form, now, sent, p.ticks); s.base = x.base; s.form = x.form; }
   p.base = at.base; p.form = at.form; p.orig = formKey(p.base);
   if (sent) p.unsure.sent = at.left;
+  if (sent && p.waits) p.waits.steps = p.waits.steps.filter((c) => !sameStep(sent.steps, c) || sameStep(at.left.steps, c));          // on file by now
   if (S.panel === p && !p.task.archived) for (const [id, done] of at.late) tickStep(p, id, done);
 }
 // It has moved by a tick, a comment, a button of the list, or by somebody else: said where it changes what this person can do.
@@ -182,6 +185,7 @@ function panelRights() {
 // From reading to the form and back. The keyboard goes with it: into the title (a touch screen would put its own keyboard over the
 // form, so there it waits in the area), and back on Edit.
 function panelMode(p, on) {
+  p.waits = on ? { steps: copyForm(p.form).checklist.filter((c) => !c.item_id), err: p.busy ? null : p.err } : null;
   p.edit = on; p.wrong = {}; p.find = ""; p.found = null;
   renderPanel();
   const side = $("#task-panel"), n = on ? (touchDevice() ? side : $("#t-title")) : $("#panel-edit") || side;
@@ -190,17 +194,20 @@ function panelMode(p, on) {
   if (n) { n.focus({ preventScroll: true }); if (on && n !== side) n.setSelectionRange(n.value.length, n.value.length); }
 }
 // Cancel asks nothing (guideline, "Unsaved typing"): a new task closes; else what was typed in the form is dropped and the task is read
-// again as it is on file. A comment and a step being written stay in their boxes. A save without an answer may have landed: only the
+// again as it is on file. A comment and a step being written stay in their boxes, and a step added in reading that was not taken stays
+// where it stood, with the reason (p.waits); one that has not been sent goes now. A save without an answer may have landed: only the
 // service can tell what stands now.
 function cancelEdit() {
   const p = S.panel;
   if (!p || p.busy) return;
   if (!p.task) { closePanel(true); return; }
-  const unsure = p.unsure;
-  panelBase(p, p.task); p.err = null; p.unsure = null;
+  const unsure = p.unsure, steps = p.waits ? p.waits.steps : [], doubt = steps.filter((c) => unsure && sameStep(unsure.sent.steps, c)), why = doubt.length ? p.err : steps.length ? p.waits.err : null;
+  panelBase(p, p.task); p.form.checklist.push(...steps);
+  p.err = why; p.unsure = doubt.length ? { sent: { steps: doubt }, out: {}, why } : null;
   for (const c of p.form.checklist) if (p.ticks.has(c.item_id)) c.done = p.ticks.get(c.item_id);
   panelMode(p, false);
   if (unsure) { p.stale = true; panelAgain(p); }
+  if (steps.length && !why) saveTask();
 }
 // The open task as it is on file now. → true when it was read. Not there for this person any more: panelGone, after what is on its way.
 async function panelAgain(p) {
@@ -722,6 +729,7 @@ function saveTask() {
       if (e.message === REFUSED_SENSITIVE) { renderPanel(); kitDlgAfter(() => { if (S.panel === p) refusedPerson(p, s.form); else if (!S.locked) gone(); }); return; }
       p.err = whyNot(e);
       if (p.unsure) p.unsure.why = p.err;
+      if (quiet && p.waits) p.waits.err = p.err;
       renderPanel();
     } });
 }
@@ -797,6 +805,7 @@ function saveTook(p, r, isNew, quiet) {
     if (!quiet) { p.told = { comment: pendingComment(p), step: pendingStep(p), form: more }; p.said = false; }
   }
   putRow(r);
+  if (!quiet && p.waits) p.waits.steps = [];       // what was taken away in the form is taken away for good
   if (!quiet || !here) toast(tr(isNew ? "Task added." : nothing ? "Nothing to save. The task stays as it is." : "Saved."));
   renderAll();
   if (!here) return;
