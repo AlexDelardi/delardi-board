@@ -7,6 +7,7 @@
 --     day, by one seller or two; a second store; a month and the last months of a year without a ticket
 --   beside them 30 fixed tickets: ten clients back after 300 days with two receipts on the day of return, in 2026 and 2027,
 --     by one seller or two, the first without a seller, posted in the order of the numbers and against it, and in Colibri
+--   and seven more of 2021 and 2022: a year that is over and sold nothing after September, after one that sold until December
 --   lines: none, one to four, refunds alone and beside a sale, quantity 2, no price, no net, a brand spelled differently
 --   corrections: basis, seller (a person, a name that is no one), client, blanks, a note alone
 --   rules: two seller rules that both match, a rule for a name that is no one, basis rules by client and by note
@@ -109,6 +110,14 @@ begin
       insert into ops_ticket_lines(ticket_id, line_no, kind, item_name, qty, price_current, net, brand_raw) values (v_id, 1, 'sale', 'Zz9', 1, 7000000, 7000000, 'Zz9 Brand');
     end loop;
   end loop;
+
+  -- 2022 has no ticket after September, 2021 had; every month of 2022 but April has a target
+  for g, v_day, r in select * from (values (1, date '2021-02-03', 40000000), (2, '2021-09-30', 250000000), (3, '2021-11-11', 30000000), (4, '2021-12-31', 170000000),
+      (5, '2022-01-01', 60000000), (6, '2022-04-05', 210000000), (7, '2022-09-30', 90000000)) x loop
+    insert into ops_tickets(store_id, source, ticket_no, sold_at, status, seller, loaded_at) values (1, 'delardi', 'Z9-' || (80000 + g), v_day, 'posted', 'Zz9 Ann', v_day) returning ticket_id into v_id;
+    insert into ops_ticket_lines(ticket_id, line_no, kind, item_name, qty, price_current, net, brand_raw) values (v_id, 1, 'sale', 'Zz9', 1, r, r, 'Zz9 Brand');
+  end loop;
+  insert into perf_months(store_id, month, plan_uzs, updated_by) select 1, make_date(2022, k.n, 1), case when k.n <> 4 then 50000000 end, 'Zz9 Chief' from generate_series(1, 12) k(n);
 
   -- the months: plan, rate, visits, the split
   for m in select x::date from generate_series(date '2023-12-01', date '2028-02-01', interval '1 month') x loop

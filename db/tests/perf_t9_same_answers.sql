@@ -1,9 +1,12 @@
 -- Performance, wave 6, slice 6.5b: the functions of 20270108_perf_w6_01_figures give the answers the ones before gave, to
 -- the last figure (the answers are compared as text, so 1.0 is not 1.00), for every month and year there is, two stores,
 -- every person. Only what the step means to change differs, and it is checked against a count of its own:
---   * the programmes "new client" and "recaptured" (a client back) from January 2027 on; * "complete" of a year that is not
---     over; * dollars in perf_my, and the store's share of its target there, which is cut and no longer rounded up. From
---     January 2027 the sellers' lines are also set beside Managers' count of these clients.
+--   * the programmes "new client" and "recaptured" (a client back) from January 2027 on;
+--   * "complete" of a year that is not over;
+--   * a year that is over and has no ticket in its last months: compared whole, no longer up to its last ticket (only such a
+--     year; its new answer is put together from the parts of the old one, and nothing else in it may differ);
+--   * dollars in perf_my, and the store's share of its target there, which is cut and no longer rounded up.
+-- From January 2027 the sellers' lines are also set beside Managers' count of these clients.
 -- Invented figures only (db/tests/fixtures/perf_many.sql). Everything is rolled back.
 -- The functions of before are slow, so the suite looks at every fourth month and at all from December 2026 on (My performance:
 -- also at every person and month where both the person and the store have a target). Every month, with
@@ -51,7 +54,7 @@ declare
   m date; st smallint; y int; o jsonb; w jsonb; r record; so jsonb; sn jsonb; po jsonb; pw jsonb; i int; j int; v_cnt int; v_paid int; v_before numeric; v_tot numeric;
   v_kind text; v_typed int; v_less jsonb := '{"new":0,"recaptured":0}'; v_same jsonb := '{"new":0,"recaptured":0}'; v_cards int := 0;
   v_today date := (now() at time zone 'Asia/Tashkent')::date; v_rules jsonb; v_from date := '2027-01-01'; a text; b text; e record;
-  v_net numeric; v_plan numeric; v_cut int := 0; v_even int := 0;
+  v_net numeric; v_plan numeric; v_cut int := 0; v_even int := 0; v_whole int := 0;
 begin
   -- the fixtures hold the cases this is about
   assert (select count(*) from (select client_id, sold_at from perf_tickets('2024-01-01', '2028-01-01') where lifecycle = 'new' group by 1, 2 having count(*) > 1 and min(sold_at) < v_from) x) > 1
@@ -75,12 +78,26 @@ begin
   end loop;
 
   foreach st in array array[1, 902]::smallint[] loop
-    -- the years: the same but for "complete", which now also asks that the year is over
+    -- the years: the same but for "complete", which now also asks that the year is over, and for a year that is over and has
+    -- no ticket in its last months, which is now compared whole
     for y in 2022..2029 loop
       continue when st <> 1 and y % 3 <> 0 and current_setting('zz9.step') <> '1';
       o := perf_old.perf_year(y, st); w := perf_year(y, st);
-      perform pg_temp.same('perf_year', y || ' ' || st, (o - 'complete')::text, (w - 'complete')::text);
-      assert (w->>'complete')::boolean = ((o->>'complete')::boolean and v_today > make_date(y, 12, 31)), 'complete ' || y || ' ' || st;
+      if v_today > make_date(y, 12, 31) and (o->>'through')::date < make_date(y, 12, 1) then
+        if o->'ly' <> o->'ly_full' and o->'bridge'->'ly' <> 'null'::jsonb then v_whole := v_whole + 1; end if;
+        -- the old answer with its own whole last year, whole target and all twelve months in the place of those up to the last ticket
+        o := o || jsonb_build_object('through', make_date(y, 12, 1), 'complete', true, 'ly', o->'ly_full',
+          'months', (select jsonb_agg(x || '{"in_period":true}' order by x->>'month') from jsonb_array_elements(o->'months') x),
+          'plan', (select jsonb_build_object('full', o->'plan'->'full', 'to_date', o->'plan'->'full', 'net_planned_months', sum((x->>'net')::numeric),
+                            'attainment', case when (o->'plan'->>'full')::numeric > 0 then round(sum((x->>'net')::numeric) / (o->'plan'->>'full')::numeric, 4) end)
+                     from jsonb_array_elements(o->'months') x where x->>'plan' is not null),
+          'bridge', jsonb_build_object('ly', perf_bridge((o->'ly_full'->>'tickets')::numeric, (o->'ly_full'->'large'->>'tickets')::numeric, (o->'ly_full'->>'net')::numeric, (o->'ly_full'->'large'->>'net')::numeric,
+                                                         (o->'cur'->>'tickets')::numeric, (o->'cur'->'large'->>'tickets')::numeric, (o->'cur'->>'net')::numeric, (o->'cur'->'large'->>'net')::numeric)));
+        perform pg_temp.same('perf_year of a year that is over and ends early, now whole', y || ' ' || st, o::text, w::text);
+      else
+        perform pg_temp.same('perf_year', y || ' ' || st, (o - 'complete')::text, (w - 'complete')::text);
+        assert (w->>'complete')::boolean = ((o->>'complete')::boolean and v_today > make_date(y, 12, 31)), 'complete ' || y || ' ' || st;
+      end if;
       perform pg_temp.same('perf_brands', y || ' ' || st, perf_old.perf_brands(make_date(y, 1, 1), make_date(y + 1, 1, 1), st)::text, perf_brands(make_date(y, 1, 1), make_date(y + 1, 1, 1), st)::text);
     end loop;
 
@@ -147,6 +164,7 @@ begin
     end loop;
   end loop;
   assert (v_less->>'new')::int > 0 and (v_same->>'new')::int > 0 and (v_less->>'recaptured')::int > 0 and (v_same->>'recaptured')::int > 0, format('from 2027 some counts went down (%s), others did not (%s)', v_less, v_same);
+  assert v_whole > 0, 'a year that is over and ends early, after one that sold in its last months';
   assert v_cards = 12, 'Managers and the sellers were compared in six months: ' || v_cards;
   insert into z9_n values ('Managers beside the sellers', v_cards), ('counts of new clients that went down', (v_less->>'new')::int), ('counts of clients back that went down', (v_less->>'recaptured')::int);
 
