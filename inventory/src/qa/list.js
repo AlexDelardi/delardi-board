@@ -709,6 +709,33 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  await run("list: Try again shows that it asks", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const now = () => page.evaluate(() => { const n = document.querySelector("#rows"); return { panel: !!n.querySelector(".err-panel"), rows: n.querySelectorAll(".prow").length, loading: /Loading…/.test(n.textContent), on: !!document.activeElement.closest(".err-panel") }; });
+    // a list that was read before, then one that is lost: a filter, the very same list, and the first list of all
+    for (const how of ["another list", "the same list", "the first list"]) {
+      mock.failWhen = (r) => r.action === "list"; mock.delay.list = 0;
+      if (how === "another list") await page.selectOption("#f-brand", "Zz Jeweller"); else if (how === "the same list") await page.evaluate(() => { loadList(); }); else await page.reload();
+      await page.waitForSelector("#rows .err-panel .btn"); await page.waitForTimeout(300);
+      mock.delay.list = 700;
+      await page.focus("#rows .err-panel .btn"); await page.keyboard.press("Enter"); await page.waitForTimeout(200);
+      const a = await now(); await page.waitForSelector("#rows .err-panel"); const b = await now();
+      check("try again, " + how + ": while it asks it says Loading, without the panel or old rows", !a.panel && a.loading && !a.rows, JSON.stringify(a));
+      check("try again, " + how + ": lost again, the panel is back and the keyboard on its button", b.panel && !b.loading && b.on, JSON.stringify(b));
+      mock.failWhen = null; mock.delay.list = 0;
+      await page.click("#rows .err-panel .btn"); await page.waitForSelector("#rows .prow");
+      check("try again, " + how + ": then the rows", !(await now()).panel && !(await now()).loading);
+    }
+    // a filter typed after the failure says it too, and the keyboard stays in the search
+    mock.failWhen = (r) => r.action === "list";
+    await page.fill("#f-q", "ZZ.00.1"); await page.waitForSelector("#rows .err-panel");
+    await page.fill("#f-q", "ZZ.00.10"); await page.waitForTimeout(700);
+    check("try again: a search that fails twice keeps the keyboard in the box", (await now()).panel && await page.evaluate(() => document.activeElement.id === "f-q"));
+    check("try again: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   await run("Clear all with the keyboard in a price", async () => {
     for (const wait of [450, 0]) for (const touch of [false, true]) {
       const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { touch });

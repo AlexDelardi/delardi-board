@@ -60,7 +60,7 @@ const sameOpen = () => (S.sd && S.sd.open) || [];
 function sameTake(sd, doc) {
   Object.assign(sd, { open: doc.open || [], lately: doc.lately || [], base: doc.photo_base || "" });
 }
-async function loadSame() {
+async function loadSame(opened) {
   if (S.locked || !S.rights.manage) return;
   const sd = S.sd || (S.sd = { open: null, lately: [], base: "", busy: null, fault: null });
   const seq = ++sdSeq;
@@ -68,7 +68,10 @@ async function loadSame() {
     const doc = await api("designs");
     if (S.locked || S.sd !== sd || seq !== sdSeq) return;
     sameTake(sd, doc);
-  } catch (e) { return; }                        // the queue above stands without it; it is asked again with the tab
+  } catch (e) {                                  // the queue above stands without it; it is asked again with the tab
+    if (opened && !S.locked && S.sd === sd && seq === sdSeq && sameOpen().length && $("#sd-host") && !errorUp()) toast(tr("Could not load the reviews.") + " " + e.message, true);
+    return;
+  }
   countReviews(); drawReviews(); drawSame();
 }
 // One reference: its picture, name, reference, gold and price.

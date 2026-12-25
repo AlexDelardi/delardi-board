@@ -584,6 +584,58 @@ module.exports = async (run, browser) => {
     await o.ctx.close();
   });
 
+  // the tab opened without a connection: the lines of before stay, and the page says that they could not be read again
+  await run("no connection when a tab opens", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const line = (on) => page.evaluate((on) => { if (!window.__net) window.__net = window.fetch; window.fetch = on ? window.__net : () => Promise.reject(new TypeError("Failed to fetch")); }, on);
+    const said = () => page.evaluate(() => { const t = document.querySelector("#toast"); return t.matches(".err.show") ? t.textContent.trim() : ""; });
+    const off = async () => { if (await said()) await page.click("#toast .toast-x"); };
+    await page.click("#tab-colibri"); await page.waitForSelector("#df-rows .drow"); await page.waitForTimeout(300);
+    await page.click("#df-rows input[data-diff]");
+    const n = await page.$$eval("#df-rows .drow", (ns) => ns.length);
+    await page.click("#tab-pieces"); await settled(page);
+    await line(false);
+    await page.evaluate(async () => { await loadDiffs(); });
+    check("no connection: behind another screen nothing is said", (await said()) === "", await said());
+    await page.click("#tab-colibri"); await page.waitForTimeout(400);
+    check("no connection: the Colibri tab says so, with the lines and the tick of before", (await said()) === "Could not load the differences. No connection. Check the Wi-Fi and try again." && (await page.$$("#df-rows .drow")).length === n && (await page.textContent("#df-count")) === "1 selected", (await said()) + " " + (await page.textContent("#df-count")));
+    await off(); await line(true);
+    await page.click("#tab-review"); await page.waitForSelector("#rv-rows .rrow"); await page.waitForTimeout(300);
+    await page.click("#tab-pieces"); await settled(page); await line(false);
+    await page.click("#tab-review"); await page.waitForTimeout(400);
+    check("no connection: the Review tab says so, with the questions of before", (await said()) === "Could not load the reviews. No connection. Check the Wi-Fi and try again." && (await page.$$("#rv-rows .rrow")).length === 5, await said());
+    await off();
+    await page.evaluate(() => setLang("ru")); await page.waitForTimeout(400);
+    check("no connection RU", (await said()) === "Не удалось загрузить проверки. Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.", await said());
+    await off(); await line(true);
+    await page.click("#tab-colibri"); await page.waitForTimeout(400);
+    check("no connection: back again, nothing is said", (await said()) === "", await said());
+    check("no connection: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  // Try again: the panel makes way for "Loading…" while it asks, and is there again, with the keyboard on its button, when it fails again
+  await run("Try again shows that it asks (Review, Colibri)", async () => {
+    for (const [name, action, hash, host, ready] of [["Colibri", "diffs", "#/colibri", "#df-host", "#df-rows .drow"], ["Review", "reviews", "#/review", "#rv-host", "#rv-rows .rrow"]]) {
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+      mock.failWhen = (r) => r.action === action;
+      await page.reload(); await settled(page);
+      await page.evaluate((h) => { location.hash = h; }, hash);
+      await page.waitForSelector(host + " .err-panel .btn"); await page.waitForTimeout(300);
+      mock.delay[action] = 700;
+      await page.focus(host + " .err-panel .btn"); await page.keyboard.press("Enter"); await page.waitForTimeout(200);
+      const now = () => page.evaluate((h) => { const n = document.querySelector(h); return { panel: !!n.querySelector(".err-panel"), loading: /Loading…/.test(n.textContent), on: !!document.activeElement.closest(".err-panel") }; }, host);
+      const a = await now(); await page.waitForSelector(host + " .err-panel"); const b = await now();
+      check("try again, " + name + ": while it asks it says Loading, without the panel", !a.panel && a.loading, JSON.stringify(a));
+      check("try again, " + name + ": failed again, the panel is back and the keyboard on its button", b.panel && !b.loading && b.on, JSON.stringify(b));
+      mock.failWhen = null; mock.delay[action] = 0;
+      await page.click(host + " .err-panel .btn"); await page.waitForSelector(ready);
+      check("try again, " + name + ": then the lines", !(await page.$(host + " .err-panel")));
+      check("try again, " + name + ": no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+  });
+
   await run("review queue: a note stays with its question", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page); await openReview(page);

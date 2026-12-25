@@ -176,6 +176,7 @@ const S = {
   filters: { q: "", state: "", brand: "", category: "", store: "", price_min: null, price_max: null },
   page: 1,
   list: null, listBusy: false, listError: null,
+  listTry: null,                     // the list is asked for again after a failure (list.js): "Loading…" stands in place of the rows
   priceTimers: {},                   // pending price-input debounces, cleared by lockDown
   pc: null,                          // the piece on its page (piece.js)
   pieceFrom: null,                   // where the piece on its page was opened from: { id, hash, y } (showPiece), for Back
@@ -344,6 +345,10 @@ function errorPanel(title, text, retry, more) {
     el("p", { class: "err-h", text: title }), blank(text) ? null : el("p", { class: "err-t", text }),
     retry ? el("button", { type: "button", class: "btn", id: m.retryId, onclick: () => retry(), text: tr("Try again") }) : null);
 }
+// Try again makes way for "Loading…" while it asks. tryHeld: the keyboard was on it; tryBack: it failed again, so the keyboard
+// goes back to it, unless the person has moved on.
+const tryHeld = (host) => { const a = document.activeElement; return !!a && !!host && host.contains(a) && !!a.closest(".err-panel"); };
+function tryBack(host) { const b = host && host.querySelector(".err-panel .btn"); if (b && document.activeElement === document.body) b.focus({ preventScroll: true }); }
 function sstore(key, val) {
   try {
     if (val === undefined) return sessionStorage.getItem(key);

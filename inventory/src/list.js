@@ -71,6 +71,7 @@ function dropListAnswers() { listSeq++; }
 async function loadList(clamped) {
   const seq = ++listSeq, key = listKey(), tKey = totalsKey(), moved = stockMoves;
   S.listBusy = true;
+  if (S.listError) { S.listTry = { held: tryHeld($("#rows")) }; S.listError = null; drawResults(); }       // asked again after a failure: "Loading…"
   if (listOld()) { drawChips(); drawFilterFoot(); drawPagerCount(); drawTotals(S.list ? S.list.totals : []); }       // no old number while the answer is on its way
   try {
     const r = await api(act("list"), { filters: listFilters() });
@@ -85,14 +86,17 @@ async function loadList(clamped) {
     }
     r.key = key; r.totalsKey = tKey;
     r.all = stockCount(r, moved === stockMoves);
-    S.list = r; S.listError = null;
+    S.list = r; S.listError = null; S.listTry = null;
   } catch (e) {
     if (seq !== listSeq) return;
     if (S.locked) { S.listBusy = false; return; }
     S.listError = e.message;
   }
   S.listBusy = false;
+  const held = S.listTry && S.listTry.held;
+  S.listTry = null;
   drawResults();
+  if (held) tryBack($("#rows"));
 }
 // The filters that decide how many pieces there are: the page and the order do not.
 function listKey() { const f = listFilters(); delete f.page; delete f.sort; return JSON.stringify(f); }
@@ -188,7 +192,7 @@ function drawResults() {
   rows.innerHTML = "";
   const whole = (...kids) => rows.append(el("tr", { class: "empty" }, el("td", { colspan: String(listCols().length) }, ...kids)));
   if (S.listError) whole(errorPanel(tr("Could not load the list."), S.listError, () => loadList()));
-  else if (!L) whole(tr("Loading…"));
+  else if (!L || S.listTry) whole(tr("Loading…"));
   else if (L.rows.length) for (const p of L.rows) rows.append(pieceRow(p));
   else if (filtersOn()) {
     whole(el("p", { class: "h2", text: tr("No pieces match these filters.") }), el("p", { text: tr("Change the search or take a filter off.") }),

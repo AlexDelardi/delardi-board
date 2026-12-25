@@ -956,6 +956,7 @@ const S = {
   filters: { q: "", state: "", brand: "", category: "", store: "", price_min: null, price_max: null },
   page: 1,
   list: null, listBusy: false, listError: null,
+  listTry: null,
   priceTimers: {},
   pc: null,
   pieceFrom: null,
@@ -1106,6 +1107,8 @@ function errorPanel(title, text, retry, more) {
     el("p", { class: "err-h", text: title }), blank(text) ? null : el("p", { class: "err-t", text }),
     retry ? el("button", { type: "button", class: "btn", id: m.retryId, onclick: () => retry(), text: tr("Try again") }) : null);
 }
+const tryHeld = (host) => { const a = document.activeElement; return !!a && !!host && host.contains(a) && !!a.closest(".err-panel"); };
+function tryBack(host) { const b = host && host.querySelector(".err-panel .btn"); if (b && document.activeElement === document.body) b.focus({ preventScroll: true }); }
 function sstore(key, val) {
   try {
     if (val === undefined) return sessionStorage.getItem(key);
@@ -3164,6 +3167,7 @@ function dropListAnswers() { listSeq++; }
 async function loadList(clamped) {
   const seq = ++listSeq, key = listKey(), tKey = totalsKey(), moved = stockMoves;
   S.listBusy = true;
+  if (S.listError) { S.listTry = { held: tryHeld($("#rows")) }; S.listError = null; drawResults(); }
   if (listOld()) { drawChips(); drawFilterFoot(); drawPagerCount(); drawTotals(S.list ? S.list.totals : []); }
   try {
     const r = await api(act("list"), { filters: listFilters() });
@@ -3176,14 +3180,17 @@ async function loadList(clamped) {
     }
     r.key = key; r.totalsKey = tKey;
     r.all = stockCount(r, moved === stockMoves);
-    S.list = r; S.listError = null;
+    S.list = r; S.listError = null; S.listTry = null;
   } catch (e) {
     if (seq !== listSeq) return;
     if (S.locked) { S.listBusy = false; return; }
     S.listError = e.message;
   }
   S.listBusy = false;
+  const held = S.listTry && S.listTry.held;
+  S.listTry = null;
   drawResults();
+  if (held) tryBack($("#rows"));
 }
 function listKey() { const f = listFilters(); delete f.page; delete f.sort; return JSON.stringify(f); }
 function totalsKey() { const f = listFilters(); delete f.page; delete f.sort; delete f.states; return JSON.stringify(f); }
@@ -3269,7 +3276,7 @@ function drawResults() {
   rows.innerHTML = "";
   const whole = (...kids) => rows.append(el("tr", { class: "empty" }, el("td", { colspan: String(listCols().length) }, ...kids)));
   if (S.listError) whole(errorPanel(tr("Could not load the list."), S.listError, () => loadList()));
-  else if (!L) whole(tr("Loading…"));
+  else if (!L || S.listTry) whole(tr("Loading…"));
   else if (L.rows.length) for (const p of L.rows) rows.append(pieceRow(p));
   else if (filtersOn()) {
     whole(el("p", { class: "h2", text: tr("No pieces match these filters.") }), el("p", { text: tr("Change the search or take a filter off.") }),
@@ -5150,10 +5157,11 @@ function rvState() { return S.rv || (S.rv = { items: null, err: null, ans: null,
 const countReviews = () => { S.reviewCount = ((S.rv && S.rv.items) || []).length + sameOpen().length; setReviewTab(); };
 function setReviewTab() { setTabCount("review", "Review", S.reviewCount); }
 
-async function loadReviews() {
+async function loadReviews(opened) {
   if (S.locked) return;
   const rv = rvState();
-  const seq = ++rvSeq;
+  const seq = ++rvSeq, held = !!rv.err && tryHeld($("#rv-host"));
+  if (rv.err) { rv.err = null; drawReviews(); }
   try {
     const items = await api("reviews");
     if (S.locked || S.rv !== rv || seq !== rvSeq) return;
@@ -5166,16 +5174,18 @@ async function loadReviews() {
   } catch (e) {
     if (S.locked || S.rv !== rv || seq !== rvSeq) return;
     if (!rv.items) rv.err = e.message;
+    else if (opened && $("#rv-host")) toast(tr("Could not load the reviews.") + " " + e.message, true);
   }
   countReviews();
   drawReviews();
+  if (held) tryBack($("#rv-host"));
 }
 
 function renderReview(main) {
   main.append(el("section", { class: "screen", id: "screen-review" },
     el("div", { id: "rv-host" }), el("div", { id: "sd-host" })));
   drawReviews(); drawSame();
-  loadReviews(); loadSame();
+  loadReviews(true); loadSame(true);
 }
 
 function drawReviews() {
@@ -5377,7 +5387,7 @@ const sameOpen = () => (S.sd && S.sd.open) || [];
 function sameTake(sd, doc) {
   Object.assign(sd, { open: doc.open || [], lately: doc.lately || [], base: doc.photo_base || "" });
 }
-async function loadSame() {
+async function loadSame(opened) {
   if (S.locked || !S.rights.manage) return;
   const sd = S.sd || (S.sd = { open: null, lately: [], base: "", busy: null, fault: null });
   const seq = ++sdSeq;
@@ -5385,7 +5395,10 @@ async function loadSame() {
     const doc = await api("designs");
     if (S.locked || S.sd !== sd || seq !== sdSeq) return;
     sameTake(sd, doc);
-  } catch (e) { return; }
+  } catch (e) {
+    if (opened && !S.locked && S.sd === sd && seq === sdSeq && sameOpen().length && $("#sd-host") && !errorUp()) toast(tr("Could not load the reviews.") + " " + e.message, true);
+    return;
+  }
   countReviews(); drawReviews(); drawSame();
 }
 function sameFace(d, base, label, count) {
@@ -5538,7 +5551,8 @@ async function loadDiffs(asked) {
   if (S.locked || !S.rights.manage || S.training) return;
   const df = dfState();
   if (asked === true) { df.asking = true; dfHold(df); }
-  const seq = ++dfSeq, filters = dfFilters(df);
+  const seq = ++dfSeq, filters = dfFilters(df), held = !!df.err && tryHeld($("#df-host"));
+  if (df.err) { df.err = null; drawDiffs(); }
   try {
     const data = await dfAsk(filters, df.page);
     if (S.locked || S.df !== df || seq !== dfSeq) return;
@@ -5551,11 +5565,13 @@ async function loadDiffs(asked) {
       df.filters = { brand: df.shown.brand || "", field: df.shown.field || "" };
       df.page = Number(df.data.page) || 1;
       if (df.asking) toast(e.message, true);
+      else if (asked === "opened" && $("#df-host")) toast(tr("Could not load the differences.") + " " + e.message, true);
     }
   }
   df.asking = false;
   setDiffTab();
   drawDiffs();
+  if (held) tryBack($("#df-host"));
 }
 async function dfTurn(page) {
   const df = S.df;
@@ -5573,7 +5589,7 @@ function renderDiffs(main) {
     el("h1", { class: "title", id: "df-title", tabindex: "-1", text: tr("Colibri differences") }),
     el("div", { id: "df-host" })));
   drawDiffs();
-  loadDiffs();
+  loadDiffs("opened");
 }
 
 function drawDiffs() {

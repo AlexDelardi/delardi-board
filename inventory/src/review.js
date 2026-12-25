@@ -55,11 +55,13 @@ function rvState() { return S.rv || (S.rv = { items: null, err: null, ans: null,
 const countReviews = () => { S.reviewCount = ((S.rv && S.rv.items) || []).length + sameOpen().length; setReviewTab(); };
 function setReviewTab() { setTabCount("review", "Review", S.reviewCount); }
 
-// Ask for the open items: on login, when the tab opens, after a resolve or a refusal.
-async function loadReviews() {
+// Ask for the open items: on login, when the tab opens (opened: a failure is then said, the questions of before stay), after a
+// resolve or a refusal.
+async function loadReviews(opened) {
   if (S.locked) return;
   const rv = rvState();
-  const seq = ++rvSeq;
+  const seq = ++rvSeq, held = !!rv.err && tryHeld($("#rv-host"));
+  if (rv.err) { rv.err = null; drawReviews(); }                   // asked again after a failure: "Loading…"
   try {
     const items = await api("reviews");
     if (S.locked || S.rv !== rv || seq !== rvSeq) return;
@@ -72,16 +74,18 @@ async function loadReviews() {
   } catch (e) {
     if (S.locked || S.rv !== rv || seq !== rvSeq) return;
     if (!rv.items) rv.err = e.message;
+    else if (opened && $("#rv-host")) toast(tr("Could not load the reviews.") + " " + e.message, true);
   }
   countReviews();
   drawReviews();
+  if (held) tryBack($("#rv-host"));
 }
 
 function renderReview(main) {
   main.append(el("section", { class: "screen", id: "screen-review" },
     el("div", { id: "rv-host" }), el("div", { id: "sd-host" })));
   drawReviews(); drawSame();
-  loadReviews(); loadSame();
+  loadReviews(true); loadSame(true);
 }
 
 function drawReviews() {
