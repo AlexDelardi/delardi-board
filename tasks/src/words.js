@@ -12,7 +12,7 @@ const RU = {
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
   "Request failed ({n})": "Ошибка запроса ({n})",
   "Cancel": "Отмена", "Close": "Закрыть", "Try again": "Повторить", "Save": "Сохранить", "Saving…": "Сохраняю…",
-  "Loading the tasks…": "Загружаю задачи…",
+  "Loading the tasks…": "Загружаю задачи…", "Loading the task…": "Загружаю задачу…",
   // ribbons, tabs
   "Shop floor": "Бутик", "Backoffice": "Бэк-офис", "Ribbon": "Раздел",
   "My tasks": "Мои задачи", "Team": "Команда", "Done": "Готово",

@@ -476,7 +476,7 @@ module.exports = async (run, browser) => {
     const t1 = mock.tasks.find((t) => t.title === "Count the showcase stock").task_id;
     await page.evaluate((i) => openTask(i), t1); await page.waitForSelector("#t-title");
     const long = "Не удалось сохранить задачу: сервер не ответил вовремя. Проверьте соединение с интернетом и попробуйте ещё раз через минуту.";
-    await page.evaluate((m) => toast(m, true), long);
+    await page.evaluate((m) => toast(m), long);
     await page.waitForTimeout(250);
     const r = await page.evaluate(() => {
       const box = (n) => n.getBoundingClientRect(), t = document.querySelector("#toast"), tb = box(t), hb = box(document.querySelector("#task-panel .panel-head"));
@@ -489,6 +489,19 @@ module.exports = async (run, browser) => {
     check("ux-03 toast long error 390: over neither the Title field nor the close button", !r.overTitle && !r.overClose, r);
     const sp = await page.evaluate(() => [parseFloat(getComputedStyle(document.querySelector("#task-panel .panel")).scrollPaddingTop) || 0, document.querySelector("#task-panel .panel-head").getBoundingClientRect().height]);
     check("ux-03 panel 390: scroll-padding-top keeps a focused field clear of the sticky heading", sp[0] >= sp[1] - 1, sp);
+    // the same as an error: it stays until it is closed, whole, and still covers neither
+    await page.evaluate((m) => { document.querySelector("#toast").classList.remove("show"); toastStay(m); }, long);
+    await page.waitForTimeout(3300);
+    const e = await page.evaluate(() => {
+      const box = (n) => n.getBoundingClientRect(), t = document.querySelector("#toast-stay"), tb = box(t), hit = (b) => tb.left < b.right && b.left < tb.right && tb.top < b.bottom && b.top < tb.bottom;
+      const p = t.querySelector("p"), x = box(t.querySelector("button"));
+      return { text: p.textContent, whole: p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight + 1 && t.scrollHeight <= t.clientHeight + 1, inView: tb.left >= 0 && tb.right <= innerWidth && tb.bottom <= innerHeight, x: [x.width, x.height],
+        over: hit(box(document.querySelector("#t-title"))) || hit(box(document.querySelector("#panel-close"))) };
+    });
+    check("ux-03 error 390: after 3 s it is still there, the whole text to be read, with a × of 44 px", e.text === long && e.whole && e.inView && e.x[0] >= 44 && e.x[1] >= 44, e);
+    check("ux-03 error 390: over neither the Title field nor the close button", !e.over, e);
+    await page.click("#toast-stay button");
+    check("ux-03 error 390: × closes it", !(await page.$("#toast-stay")));
     check("ux-03 toast long error 390: no script errors", errors.length === 0, errors);
     await ctx.close();
   });

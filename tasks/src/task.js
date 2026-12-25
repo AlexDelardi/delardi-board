@@ -76,15 +76,25 @@ function dropPanel() {
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !document.querySelector(".kit-confirm") && !document.querySelector("#kit-menu")) { e.preventDefault(); closePanel(); } });
 function renderPanel() {
-  const old = $("#task-panel");
-  const scroll = old ? (old.querySelector(".panel") || {}).scrollTop || 0 : 0;
-  // A field being typed in keeps the focus and the caret through the redraw (a tick or a Send answered meanwhile).
-  const a = document.activeElement;
-  const keep = old && a && old.contains(a) && a.id && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && /^(text|search|date)$/.test(a.type)))
-    ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
-  if (old) old.remove();
-  const p = S.panel;
-  if (!p || S.locked) return;
+  const old = $("#task-panel"), p = S.panel;
+  if (holds && old && old.shows === p) { later.task = true; return; }
+  // what has the focus keeps it, with the caret, through the redraw (a tick or a Send answered meanwhile)
+  drawing = true;
+  const place = focusTake(old), scroll = old && old.shows === p ? (old.querySelector(".panel") || {}).scrollTop || 0 : 0;
+  try {
+    if (old) old.remove();
+    if (!p || S.locked) return;
+    const wrap = drawPanel(p);
+    wrap.shows = p;
+    if (place) focusGive(wrap, place);
+    wrap.querySelector(".panel").scrollTop = scroll;
+  } finally {
+    if (place && place.hold) place.hold.remove();
+    drawing = false;
+  }
+  if (!p.id && !formDirty(p) && !p.busy && !touchDevice()) setTimeout(() => { const n = $("#t-title"); if (n) n.focus(); }, 30);
+}
+function drawPanel(p) {
   const t = p.task, f = p.form, isNew = !t && !p.id;
   // "not sent yet" / "not added yet": said after a Save with that text pending, until that text is sent, added or cleared;
   // announced (role=status) on the first drawing after that Save only, not again on every redraw
@@ -100,8 +110,8 @@ function renderPanel() {
     el("button", { type: "button", class: "btn subtle close", id: "panel-close", "aria-label": tr("Close"), onclick: () => closePanel(), text: "×" }));
   body.append(head);
   document.body.appendChild(wrap);
-  if (p.busy && !f) { body.append(el("p", { class: "small", role: "status", text: tr("Loading the tasks…") })); return; }
-  if (!f) { body.append(el("p", { class: "notice", role: "alert", id: "panel-err", text: said(p.err) })); return; }
+  if (p.busy && !f) { body.append(el("p", { class: "small", role: "status", text: tr("Loading the task…") })); return wrap; }
+  if (!f) { body.append(el("p", { class: "notice", role: "alert", id: "panel-err", text: said(p.err) })); return wrap; }
   const touch = () => { const b = $("#panel-save"); if (b) b.disabled = p.busy || (!isNew && !formDirty(p)); };
   const field = (label, control, cls) => el("label", { class: "field" + (cls ? " " + cls : "") }, el("span", { class: "lbl", text: label }), control);
   const title = el("input", { type: "text", id: "t-title", maxlength: "200", value: f.title, placeholder: tr("What needs doing?"), oninput: (e) => { f.title = e.target.value; touch(); } });
@@ -227,15 +237,7 @@ function renderPanel() {
       el("ul", {}, (t.history || []).map((h) => el("li", { class: "small", text: fmtDate(h.at) + ", " + fmtTime(h.at) + " · " + h.actor + " · " + tr(h.action)
         + (h.what && h.what.changed ? ": " + h.what.changed.filter((x) => x !== "created").join(", ") : "") })))));
   }
-  if (keep) {
-    const n = document.getElementById(keep.id);
-    if (n && wrap.contains(n) && !n.disabled) {
-      n.focus({ preventScroll: true });
-      if (keep.s !== null && keep.s !== undefined) { try { n.setSelectionRange(keep.s, keep.e); } catch (e) { /* no caret */ } }
-    }
-  }
-  body.scrollTop = scroll;
-  if (isNew && !formDirty(p) && !p.busy && !touchDevice()) setTimeout(() => { const n = $("#t-title"); if (n) n.focus(); }, 30);
+  return wrap;
 }
 // Where an edit fell in the comment box: [x, y) of the text before it, replaced by what is there now. Taken from the
 // selection before the edit when that fits (a letter typed, a delete, a paste over a selection), else from the longest

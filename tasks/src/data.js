@@ -48,23 +48,6 @@ const STATUSES = [["todo", "To do"], ["in_progress", "In progress"], ["waiting",
 const statusName = (s) => tr((STATUSES.find((x) => x[0] === s) || ["", s])[1]);
 const tasksHere = () => ((S.doc && S.doc.tasks) || []).filter((t) => t.ribbon === S.ribbon);
 
-let loadSeq = 0;
-async function loadTasks() {
-  const seq = ++loadSeq;
-  S.err = null;
-  renderAll();
-  try {
-    const d = await api("snapshot");
-    if (seq !== loadSeq || S.locked) return;
-    S.doc = d;
-    const saved = sstore(RIBBON_KEY);
-    S.ribbon = ribbons().includes(saved) ? saved : ribbons()[0] || null;
-  } catch (e) {
-    if (seq !== loadSeq || S.locked) return;
-    S.err = e.say;
-  }
-  renderAll();
-}
 function setRibbon(r) {
   if (!ribbons().includes(r) || r === S.ribbon) return;
   S.ribbon = r; sstore(RIBBON_KEY, r);
@@ -75,8 +58,10 @@ function setRibbon(r) {
 // the same one. An answer older than what stands there already changes nothing.
 const olderThan = (t, x) => String(t.updated_at || "") < String((x && x.updated_at) || "");
 function putTask(t) { putRow(t); return panelTake(t); }
+let changes = 0;                   // how many answers were put in: a list asked for before the last of them is asked for again
 function putRow(t) {
   if (!S.doc || !t) return;
+  changes++;
   const list = S.doc.tasks, i = list.findIndex((x) => x.task_id === t.task_id);
   if (i < 0 || !olderThan(t, list[i])) {
     const lean = Object.assign({}, t); delete lean.comment_list; delete lean.history;

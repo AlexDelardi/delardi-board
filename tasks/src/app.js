@@ -16,7 +16,8 @@ const IDLE_MIN = 15;                      // touch devices only
 const S = {
   token: null, name: null, expires_at: null,
   locked: true,
-  doc: null, err: null,              // the snapshot: me, scopes, people, tasks
+  doc: null, err: null,              // the snapshot: me, scopes, people, tasks; why the first one did not come
+  at: 0, askedAt: 0, loading: false, staleErr: null,             // when it was read, when it was last asked for (fresh.js), is it being asked for, why the last one did not come
   ribbon: null,                      // "floor" or "backoffice"
   filters: { owner: "", status: "open", high: false, q: "" },   // the Team screen's
   panel: null,                       // the open task: see newPanel (task.js)
@@ -65,8 +66,8 @@ function route() {
   const m = /^#\/([a-z]+)/.exec(location.hash || "");
   return { name: m && ROUTES[m[1]] ? m[1] : "my" };
 }
-// The archive is asked for afresh each time its section is opened.
-window.addEventListener("hashchange", () => { if (route().name === "archive") S.archive = null; if (!S.locked) renderAll(); });
+// The lists are asked for again on every tab, the archive's own too.
+window.addEventListener("hashchange", () => { if (route().name === "archive") S.archive = null; if (S.locked) return; if (S.doc && route().name !== drawnScreen) loadTasks(); else renderAll(); });
 
 /* ------------------------------------------------------------------ header */
 // The kit's top bar and menu (ui/shell.js kitHeader); the tabs sit under it, and the menu repeats them as this tool's
@@ -113,7 +114,7 @@ function lockDown() {
   sstore(ACTIVE_KEY, null);
   S.locked = true;
   loadSeq++;
-  S.doc = null; S.err = null; S.panel = null; S.archive = null; restored.clear();
+  S.doc = null; S.err = S.staleErr = null; S.loading = false; S.panel = null; S.archive = null; restored.clear();
   S.filters = { owner: "", status: "open", high: false, q: "" };
   kitMenuClose();
   document.querySelectorAll(".panel-wrap, #toast-stay").forEach((n) => n.remove());
@@ -146,22 +147,6 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
 
 /* -------------------------------------------------------------------- init */
-function renderAll() {
-  const app = $("#app");
-  document.documentElement.lang = LANG;
-  document.title = "Delardi " + toolName(true);
-  if (S.locked) return;                            // nothing behind the gate
-  const r = route();
-  const y = window.scrollY;
-  app.innerHTML = "";
-  if (!kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }   // an open kit dialog keeps the page inert
-  const main = el("main", { id: "main" });
-  app.append(...renderHeader(), main);
-  ROUTES[r.name](main);
-  const sec = main.querySelector(".screen"), mark = sec && typeof seasonMarkEl === "function" ? seasonMarkEl("flake") : null;
-  if (mark) { sec.classList.add("in-season"); sec.prepend(mark); }
-  window.scrollTo(0, y);
-}
 function restoreSession() {
   kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow });          // the home page's sign-in, taken as this tool's own (ui/hub.js)
   try {

@@ -39,7 +39,8 @@ function recordGates(html) {
   if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
   return out;
 }
-// opts: pass (whose session), hash, query, now (the browser's date stands still there), touch, lang, login: false, keep (the
+// opts: pass (whose session), hash, query, now (the browser's date stands still there), clock (the browser's date starts there
+//   and goes on; page.clock.fastForward moves it, with the timers), touch, lang, login: false, keep (the
 //   stand-in's data stays), net[action]: how the next call goes: "abort" (never reaches the service), "lost" (done, but the
 //     answer is lost), "refused" (an error 500, nothing done), "401", a number (ms late), { ms, then: "abort" | "lost" |
 //     "refused" } (the same, ms late), { say: [status, sentence] }, { first: fn } (called just before the service works, for
@@ -88,9 +89,10 @@ async function setup(browser, viewport, opts = {}) {
     if (then === "lost") return r.abort();
     return answer(status, data);
   }
-  if (opts.login !== false) await page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); sessionStorage.setItem(k, v); } } catch (e) { /* ignore */ } }, [SESSION_KEY, sessionFor(opts.pass || "demo", opts.now)]);
+  if (opts.login !== false) await page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); sessionStorage.setItem(k, v); } } catch (e) { /* ignore */ } }, [SESSION_KEY, sessionFor(opts.pass || "demo", opts.now || opts.clock)]);
   if (opts.lang) await page.addInitScript((l) => { try { localStorage.setItem("delardi_lang", l); } catch (e) { /* ignore */ } }, opts.lang);
   if (opts.now) await page.clock.setFixedTime(new Date(opts.now));
+  if (opts.clock) { await page.clock.install({ time: new Date(opts.clock) }); }
   await page.goto(PAGE_URL + (opts.query === undefined ? "?season=off" : opts.query) + (opts.hash || ""));
   if (opts.login !== false) await loaded(page);
   return { ctx, page, errors, foreign, net, traffic };

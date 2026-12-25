@@ -156,7 +156,7 @@ function handle(body) {
       return [200, { me: { name: u.name, floor: u.floor, backoffice: u.backoffice, manage: !!u.manage, sensitive: !!u.sensitive, crm: !!u.crm, inbox: false },   // the database still sends both inbox keys, always false and 0; the page reads neither
         scopes: SCOPES.filter((s) => u[s.ribbon]),
         people: Object.values(PASSCODES).filter((p) => p.floor || p.backoffice).map((p) => ({ name: p.name, floor: !!p.floor, backoffice: !!p.backoffice })).sort((a, b) => a.name.localeCompare(b.name)),
-        tasks: tasks.filter((t) => !t.archived && canSee(u, t)).map((t) => out(u, t)),
+        tasks: tasks.filter((t) => !t.archived && canSee(u, t) && (t.status !== "done" || Date.parse(t.done_at) > Date.now() - 60 * 86400000)).map((t) => out(u, t)),
         inbox: 0 }];
     }
     if (action === "task") return [200, detail(u, find(u, body.task_id))];

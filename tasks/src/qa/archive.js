@@ -79,6 +79,7 @@ module.exports = async (run, browser) => {
     const before = callsOf("archive").length;
     mock.delay.archive = 300;
     await page.evaluate(() => { const b = document.querySelector("#archive-list .task .restore"); b.click(); b.click(); });
+    const loads = callsOf("snapshot").length;
     check("archive: Restore is disabled while it runs, and asks nothing", (await page.isDisabled(row(0) + " >> .restore")) && !(await page.$(CF)));
     await page.evaluate(() => restoreTask(document.querySelector("#archive-list .task").getAttribute("data-id")));   // and a third, past the button
     await page.waitForFunction(() => document.querySelectorAll("#archive-list .task").length === 2);
@@ -87,7 +88,7 @@ module.exports = async (run, browser) => {
     check("archive: a double tap restores once, with on: false", sent.length === 1 && sent[0].on === false && sent[0].task_id === mock.tasks.find((t) => t.title === "Check the strap order").task_id, sent);
     check("archive: Restored. is said, with no confirm box and no undo bar", (await toastText(page)) === "Restored." && !(await page.$(CF)) && !(await page.$(".kit-undo")));
     check("archive: the row leaves the list and focus moves to the next row's Restore", JSON.stringify(await archRows(page)) === JSON.stringify(["Count the showcase stock", "Learn the new collection"]) && await focusIs(page, "#archive-list .task .restore"));
-    check("archive: the task is back in the live tasks, without another load", !mock.tasks.find((t) => t.title === "Check the strap order").archived && callsOf("snapshot").length === 1
+    check("archive: the task is back in the live tasks, without another load", !mock.tasks.find((t) => t.title === "Check the strap order").archived && callsOf("snapshot").length === loads
       && await page.evaluate(() => S.doc.tasks.filter((t) => t.title === "Check the strap order" && t.archived === false).length === 1));
     await go(page, "#/team");
     check("archive: and on the Team board again", (await titles(page, "#cols")).includes("Check the strap order"));

@@ -37,7 +37,7 @@ function newTaskButton() {
   return el("button", { type: "button", class: "btn primary", id: "new-task", onclick: () => openTask(null), text: "+ " + tr("New task") });
 }
 function screenHead(title, aside) {
-  return el("div", { class: "screen-head" }, el("h1", { class: "title", text: title }), el("div", { class: "aside" }, aside));
+  return el("div", { class: "screen-head" }, el("h1", { class: "title", text: title }), el("div", { class: "aside" }, freshBox(), aside));
 }
 
 /* ----------------------------------------------------------------- screens */
@@ -66,10 +66,11 @@ function renderDone(main) {
 // What a screen shows while the tasks are loading or could not be loaded. → true when it should stop there.
 function pending(sec) {
   if (S.err) {
-    sec.append(el("p", { class: "notice", role: "alert", id: "doc-err" }, said(S.err) + " ", el("button", { type: "button", class: "btn", onclick: loadTasks, text: tr("Try again") })));
+    sec.append(el("p", { class: "notice", role: "alert", id: "doc-err" }, said(S.err) + " ", el("button", { type: "button", class: "btn", onclick: () => loadTasks(), text: tr("Try again") })));
     return true;
   }
   if (!S.doc) { sec.append(el("p", { class: "small", role: "status", id: "doc-loading", text: tr("Loading the tasks…") })); return true; }
+  const old = staleErr(); if (old) sec.append(old);
   return false;
 }
 
@@ -99,12 +100,7 @@ async function loadArchive(quiet) {
     else return;
   }
   if (S.locked || route().name !== "archive") return;
-  // A quiet refetch redraws under the reader: focus goes back to the same button of the same row (or the heading).
-  const a = quiet ? document.activeElement : null, row = a && a.closest ? a.closest("#archive-list .task") : null;
-  const sel = row ? `#archive-list .task[data-id="${row.getAttribute("data-id")}"] ${a.classList.contains("restore") ? ".restore" : ".task-open"}` : (a && a.matches && a.matches("#screen-archive h1.title") ? "#screen-archive h1.title" : null);
   renderAll();
-  const n = sel ? $(sel) : null;
-  if (n) n.focus();
 }
 // After a row has left the list: the Restore of the row now in its place, else of the last row, else the heading.
 function focusArchive(i) {

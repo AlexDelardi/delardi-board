@@ -38,6 +38,11 @@ main { padding: 24px 24px 96px; }
 .ribbon-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 16px; border-bottom: 1px solid var(--mist); background: var(--white); }
 input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(--alert); }
 
+/* how old the lists are, with Refresh (fresh.js) */
+.fresh { display: flex; align-items: center; gap: 4px; }
+/* a box of no size that keeps an iPad's keyboard up while the page is drawn again (redraw.js) */
+.place-hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; }
+
 /* ------------ messages: the passing one (3 s) and the lines that stay until they are closed (saving.js toast and toastStay) */
 .toast { width: max-content; opacity: 0; pointer-events: none; transition: opacity .18s; }
 .toast.show { opacity: 1; }
