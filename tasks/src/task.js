@@ -35,14 +35,14 @@ function formKey(f) {
      form (what stands in the form), base (what it is compared with: the task as it was opened, or as it has moved since where
        nothing was typed), orig (base as a text: formKey)
      busy (loading, or its form is being saved), sentKey (the form being saved), running (how many of its requests are on their way),
-     err (why it was not loaded or saved), unsure ({ form, known }: a save whose answer never came, and the tasks known before it)
+     err (why it was not loaded or saved), again (loading it once more may help), unsure ({ form, known }: a save whose answer never came, and the tasks known before it)
      comment, step (typed, not sent, not added), sending, sentAt (the comment on its way and its place in the box),
      cerr (why it was not sent), lost ({ body, known }: a comment whose answer never came, and the comments known before it)
      setting (the status pressed in reading and not answered yet), ticks (steps ticked here and not answered yet)
      wrong (what is wrong with a field: { "t-title": fn, "t-due": fn }), found (the clients found), hist (the history is unfolded), histErr
      told, said (what is pending after a Save, and whether it was read out), bare (drawn while the lists were not there) */
 function newPanel(o) {
-  return Object.assign({ id: null, task: null, ribbon: S.ribbon, edit: false, form: null, base: null, orig: "", busy: false, sentKey: "", running: 0, err: null, unsure: null,
+  return Object.assign({ id: null, task: null, ribbon: S.ribbon, edit: false, form: null, base: null, orig: "", busy: false, sentKey: "", running: 0, err: null, again: false, unsure: null,
     comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), wrong: {}, found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false }, o);
 }
 // The task as it was read becomes what the form is compared with.
@@ -81,7 +81,7 @@ async function panelOpen(id) {
     panelBase(p, t);
     // the list beside it is the one it stands in
     if (t.ribbon !== S.ribbon && ribbons().includes(t.ribbon) && route().name !== "archive") { S.ribbon = t.ribbon; sstore(RIBBON_KEY, t.ribbon); renderAll(); }
-  } catch (e) { if (S.panel !== p) return; p.err = e.say || (() => String(e)); }
+  } catch (e) { if (S.panel !== p) return; p.err = e.say || (() => String(e)); p.again = mayBeSaved(e); }        // refused, or no such task: asking again would not help
   p.busy = false;
   renderPanel();
 }
@@ -219,7 +219,7 @@ function drawPanel(p) {
     return parts;
   }
   if (p.busy && !p.form) { body.append(loadingBox("panel-loading", tr("Loading the task…"))); return parts; }
-  if (!p.form) { body.append(errorBox("panel-err", said(p.err), UUID.test(p.id) ? () => panelOpen(p.id) : null)); return parts; }
+  if (!p.form) { body.append(errorBox("panel-err", said(p.err), p.again ? () => panelOpen(p.id) : null)); return parts; }
   body.append(p.edit ? drawForm(p, say) : drawRead(p, say));
   if (t) parts.push(drawComments(p, say));
   return parts;
@@ -466,7 +466,7 @@ function drawComments(p, say) {
     el("details", { class: "history", id: "t-history", open: p.hist ? true : null, ontoggle: (e) => { if (e.target.open !== p.hist) histOpen(p, e.target.open); } }, el("summary", { text: tr("History") }),
       p.histErr ? el("p", { class: "small", role: "status", text: said(p.histErr) }) : null,
       el("ul", {}, (t.history || []).map((h) => el("li", { class: "small", text: fmtDate(h.at) + ", " + fmtTime(h.at) + " · " + h.actor + " · " + histWords(h) })))),
-    el("p", { class: "small added-by", text: tr("Added by {who}, {when}", { who: t.created_by, when: fmtDate(t.created_at) }) + (t.from_board ? ". " + tr("From the Weekly Board.") : "") }),
+    el("p", { class: "small added-by" }, tr("Added by {who}, {when}", { who: t.created_by, when: fmtDate(t.created_at) }), t.from_board ? [". ", el("span", { class: "from-board", text: tr("From the Weekly Board.") })] : null),
     !ro && me().manage ? el("button", { type: "button", class: "btn quiet", id: "panel-archive", onclick: archiveTask, text: tr("Archive") }) : null], { id: "t-comments" });
 }
 // Unfolded, the history is asked for again: an answer to a save does not bring its newest line.
