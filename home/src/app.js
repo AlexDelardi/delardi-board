@@ -476,6 +476,12 @@
   setInterval(check, 30000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
 
+  // The line is back: what failed for want of it is asked again, and "No connection" is not true any more.
+  window.addEventListener("online", function () {
+    if (me && trouble) ask();
+    else if (!me && signErr === "offline") { signErr = null; render(); }
+  });
+
   // Coming back with the Back button (the page may be shown from the browser's memory), or after locking or
   // signing in from another tab.
   window.addEventListener("pageshow", function (e) { if (e.persisted) start(); });

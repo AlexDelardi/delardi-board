@@ -338,6 +338,31 @@ const dir = (id) => DIR[id] || id;
     }
   });
 
+  const online = (page) => page.evaluate(() => { window.dispatchEvent(new Event("online")); });
+  await run("home line back", async () => {
+    for (const [how, text] of [["abort", EN_LINE], [500, EN_SERVER]]) {
+      const w = world(), sd = seed(w, "boss"); w.net = { me: [how] }; w.unread = 3;
+      const { ctx, page } = await open(browser, w, "", { seed: sd });
+      await saysSoon(page, text);
+      await online(page); await page.waitForTimeout(300);
+      check("the line is back (" + how + "): it asks again by itself, the sentence goes and the unread count comes", (await said(page)) === "" && asks(w) === 2 && (await page.textContent("#unread")) === "3", { says: await said(page), asked: asks(w) });
+      await online(page); await online(page); await page.waitForTimeout(200);
+      check("the line is back (" + how + "): nothing is asked when nothing is wrong", asks(w) === 2, asks(w));
+      await ctx.close();
+    }
+    // signed out: "No connection." is not true any more
+    const w = world(); w.net = { unlock: ["abort"] };
+    const { ctx, page } = await open(browser, w, "");
+    await page.waitForSelector("#signin:not([hidden])");
+    await signIn(page, "rep"); await page.waitForFunction(() => !document.getElementById("signin-err").hidden);
+    await online(page); await page.waitForTimeout(150);
+    check("the line is back, signed out: the sentence goes, the passcode stays, nothing is sent", (await err(page)) === "" && (await page.inputValue("#pass")) === "rep" && w.calls.length === 1, [await err(page), w.calls.length]);
+    await signIn(page, "nope"); await page.waitForFunction(() => !document.getElementById("signin-err").hidden);
+    await online(page); await page.waitForTimeout(150);
+    check("the line is back: a refused passcode is still said", (await err(page)) === "That passcode is not right.");
+    await ctx.close();
+  });
+
   await run("home next", async () => {
     const w = world();
     let { ctx, page } = await open(browser, w, "?next=sales");

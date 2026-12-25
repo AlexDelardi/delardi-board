@@ -2431,6 +2431,11 @@ function seasonMarkEl(kind) {
   setInterval(check, 30000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
 
+  window.addEventListener("online", function () {
+    if (me && trouble) ask();
+    else if (!me && signErr === "offline") { signErr = null; render(); }
+  });
+
   window.addEventListener("pageshow", function (e) { if (e.persisted) start(); });
   window.addEventListener("storage", function (e) {
     if (e.key === KIT_HUB_KEY) {
