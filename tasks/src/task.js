@@ -9,7 +9,7 @@ Object.assign(RU, {
   "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
   "Not the right person": "Это не тот человек", "{who} cannot see sensitive tasks. Choose another person.": "{who} не видит конфиденциальные задачи. Выберите другого человека.", "OK": "Понятно",
   "The newest changes could not be read.": "Последние изменения не загрузились.",
-  "You can no longer see this task.": "Эта задача вам больше не видна.", "Somebody changed who may see it. Ask a manager if you still need it.": "Кто-то изменил, кому она видна. Если она вам нужна, спросите руководителя.",
+  "You can no longer see this task.": "Эта задача вам больше не видна.", "Somebody changed who may see it. Ask a manager if you still need it.": "Доступ к ней изменили. Если она вам нужна, спросите руководителя.",
   "What you typed is not saved:": "Введённое не сохранено:",
   "{who} has this task now.": "Теперь задачу ведёт {who}.", "Nobody has this task now.": "Теперь у задачи нет ответственного.",
   "This step is no longer in the checklist.": "Этого шага больше нет в чек-листе.",

@@ -5,6 +5,8 @@
 .filter .lbl { margin: 0; }
 .filter:has(#f-pri) { flex-basis: 164px; }
 .filter.grow { flex-basis: 180px; }
+/* beside an open task the four stand two and two, their columns in line */
+@container kit-frame (min-width: 380px) and (max-width: 600px) { .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 :is(#filters-said, #drag-hint) { display: none; margin: 0 0 12px; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .cols[hidden] { display: none; }

@@ -288,7 +288,7 @@ main { padding: 16px 24px 96px; }
 .page-name .title:focus { outline: none; }
 .page-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .fresh { display: flex; align-items: center; gap: 4px; }
-.fresh .btn { padding: 0 8px; }
+.fresh .btn { padding: 0 8px; text-decoration: underline; text-underline-offset: 3px; }
 .season-mark { display: inline-flex; align-items: flex-start; gap: 4px; pointer-events: none; user-select: none; }
 .season-mark img { display: block; }
 .season-mark img[data-k="mini"] { margin-top: 12px; }
@@ -338,7 +338,7 @@ main { padding: 16px 24px 96px; }
 
 .empty { padding: 32px 12px; color: var(--slate); text-align: center; }
 .empty p { margin: 0 0 12px; }
-.empty .h2 { color: var(--navy-deep); }
+.empty .h2 { color: var(--navy-deep); text-wrap: balance; }
 .empty > :last-child { margin-bottom: 0; }
 .loading { margin: 0; padding: 32px 12px; color: var(--slate); text-align: center; }
 .err-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 12px 0 0; padding: 8px 0 8px 16px; border-left: 2px solid var(--alert); color: var(--navy-deep); }
@@ -387,6 +387,7 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
 .filter .lbl { margin: 0; }
 .filter:has(#f-pri) { flex-basis: 164px; }
 .filter.grow { flex-basis: 180px; }
+@container kit-frame (min-width: 380px) and (max-width: 600px) { .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 :is(#filters-said, #drag-hint) { display: none; margin: 0 0 12px; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .cols[hidden] { display: none; }
@@ -451,13 +452,19 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field .lbl { margin: 0; }
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 14px 12px; }
+#t-notes { max-height: 50vh; field-sizing: content; }
 .line-box { min-height: var(--tap); overflow: hidden; resize: none; }
 .due-words { margin: 0; }
 .due-words:empty { display: none; }
 .steps, .chips, .found, .comment-list, .history ul { list-style: none; margin: 0; padding: 0; }
 .step { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--mist); }
 .step-l { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; box-sizing: border-box; min-width: 0; min-height: var(--tap); padding: 8px 0; overflow-wrap: anywhere; }
-:is(.step-l, .check) input { flex: none; }
+:is(.step-l, .check) input { position: relative; flex: none; width: 22px; min-height: 22px; height: 22px; margin: 0; appearance: none; -webkit-appearance: none; background: var(--white); border: 1.5px solid var(--navy); border-radius: 0; cursor: pointer; }
+:is(.step-l, .check) input:checked { background: var(--navy); }
+:is(.step-l, .check) input:checked::after { content: ""; position: absolute; top: 2px; left: 6px; box-sizing: border-box; width: 8px; height: 13px; border: solid var(--white); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+:is(.step-l, .check) input:disabled { background: var(--card); border-color: var(--slate); cursor: not-allowed; }
+:is(.step-l, .check) input:disabled:checked::after { border-color: var(--slate); }
+@media print { :is(.step-l, .check) input:checked { background: none; } :is(.step-l, .check) input:checked::after { border-color: var(--navy); } }
 .step.ticked .step-l span { color: var(--slate); text-decoration: line-through; }
 .step-x, .chip-x { flex: none; min-width: var(--tap); min-height: var(--tap); padding: 0; font-size: 20px; line-height: 1; }
 .add-row { display: flex; gap: 8px; margin-top: 6px; }
@@ -475,7 +482,8 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
 .check { display: flex; align-items: center; gap: 10px; min-height: var(--tap); }
 .form-err { margin: 0; color: var(--alert); font-weight: 700; }
 .form-foot { display: flex; gap: 12px; padding-top: 12px; border-top: 1px solid var(--mist); }
-@media (max-width: 599px) { .form-foot .btn { flex: 1 1 0; padding: 0 8px; } }
+@media (max-width: 599px) { .form-foot .btn { flex: 1 1 auto; padding: 0 8px; } }
+.task-main > .err-box:only-child { margin-top: 0; }
 .archived-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .task-form > .notice { margin: 4px 0 0; }
 #panel-gone p { margin: 0; }
@@ -2370,7 +2378,7 @@ const RU = {
   "Status": "Статус", "Notes": "Заметки", "Checklist": "Чек-лист", "Comments": "Комментарии", "History": "История", "Clients": "Клиенты", "Piece": "Изделие",
   "Normal": "Обычный", "High": "Высокий", "High priority": "Высокий приоритет",
   "To do": "К выполнению", "In progress": "В работе", "Waiting": "Ожидание",
-  "Nobody": "Никто", "Anyone helping (optional)": "Кто помогает (необязательно)",
+  "Nobody": "Никто", "Anyone helping (optional)": "Кто помогает",
   "Catalogue reference (optional)": "Артикул из каталога (необязательно)",
   "Open in the Catalogue": "Открыть в каталоге",
   "Sensitive: seen only by those with that right": "Конфиденциально: видно только тем, у кого есть это право",
@@ -2379,7 +2387,7 @@ const RU = {
   "Add a step": "Добавить шаг", "Add": "Добавить", "Remove": "Убрать", "Remove the step": "Убрать шаг",
   "Add a comment": "Добавить комментарий", "Write a comment…": "Напишите комментарий…", "Send": "Отправить",
   "No comments yet.": "Комментариев пока нет.",
-  "Find a client by name or reference": "Найти клиента по имени или номеру",
+  "Find a client by name or reference": "Имя или номер клиента",
   "Client attached": "Клиент прикреплён", "{n} clients attached": "Клиентов прикреплено: {n}",
   "Client names are shown to people with CRM access.": "Имена клиентов видны тем, у кого есть доступ к CRM.",
   "No client found.": "Клиент не найден.",
@@ -3191,7 +3199,7 @@ function renderTeam(main) {
     sel("f-owner", tr("Owner"), f.owner, owners, (v) => { f.owner = v; }),
     sel("f-status", tr("Status"), f.status, [["open", tr("Open")]].concat(OPEN.map(([v, l]) => [v, tr(l)])).map(opt), (v) => { f.status = v; }),
     sel("f-pri", tr("Priority"), f.high ? "high" : "", [["", tr("Any priority")], ["high", tr("High")]].map(opt), (v) => { f.high = v === "high"; }),
-    el("label", { class: "filter grow" }, el("span", { class: "lbl", text: tr("Search tasks") }), q)));
+    el("label", { class: "filter grow" }, el("span", { class: "lbl", text: tr("Search") }), q)));
   const said = el("p", { class: "small", id: "filters-said" }), hint = el("p", { class: "small", id: "drag-hint", text: tr("Drag a card to another column to change its scope.") });
   const cols = el("div", { class: "cols", id: "cols", style: "--n:" + scopesOf(S.ribbon).length });
   sec.append(said, hint, cols);
@@ -3245,7 +3253,7 @@ Object.assign(RU, {
   "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
   "Not the right person": "Это не тот человек", "{who} cannot see sensitive tasks. Choose another person.": "{who} не видит конфиденциальные задачи. Выберите другого человека.", "OK": "Понятно",
   "The newest changes could not be read.": "Последние изменения не загрузились.",
-  "You can no longer see this task.": "Эта задача вам больше не видна.", "Somebody changed who may see it. Ask a manager if you still need it.": "Кто-то изменил, кому она видна. Если она вам нужна, спросите руководителя.",
+  "You can no longer see this task.": "Эта задача вам больше не видна.", "Somebody changed who may see it. Ask a manager if you still need it.": "Доступ к ней изменили. Если она вам нужна, спросите руководителя.",
   "What you typed is not saved:": "Введённое не сохранено:",
   "{who} has this task now.": "Теперь задачу ведёт {who}.", "Nobody has this task now.": "Теперь у задачи нет ответственного.",
   "This step is no longer in the checklist.": "Этого шага больше нет в чек-листе.",

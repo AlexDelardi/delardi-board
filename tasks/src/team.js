@@ -36,7 +36,7 @@ function renderTeam(main) {
     sel("f-owner", tr("Owner"), f.owner, owners, (v) => { f.owner = v; }),
     sel("f-status", tr("Status"), f.status, [["open", tr("Open")]].concat(OPEN.map(([v, l]) => [v, tr(l)])).map(opt), (v) => { f.status = v; }),
     sel("f-pri", tr("Priority"), f.high ? "high" : "", [["", tr("Any priority")], ["high", tr("High")]].map(opt), (v) => { f.high = v === "high"; }),
-    el("label", { class: "filter grow" }, el("span", { class: "lbl", text: tr("Search tasks") }), q)));
+    el("label", { class: "filter grow" }, el("span", { class: "lbl", text: tr("Search") }), q)));
   const said = el("p", { class: "small", id: "filters-said" }), hint = el("p", { class: "small", id: "drag-hint", text: tr("Drag a card to another column to change its scope.") });
   const cols = el("div", { class: "cols", id: "cols", style: "--n:" + scopesOf(S.ribbon).length });
   sec.append(said, hint, cols);

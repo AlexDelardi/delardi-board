@@ -47,13 +47,20 @@
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field .lbl { margin: 0; }
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 14px 12px; }
+#t-notes { max-height: 50vh; field-sizing: content; }      /* as tall as what is written; a browser that does not know this keeps four lines and scrolls */
 .line-box { min-height: var(--tap); overflow: hidden; resize: none; }
 .due-words { margin: 0; }
 .due-words:empty { display: none; }
 .steps, .chips, .found, .comment-list, .history ul { list-style: none; margin: 0; padding: 0; }
 .step { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--mist); }
 .step-l { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; box-sizing: border-box; min-width: 0; min-height: var(--tap); padding: 8px 0; overflow-wrap: anywhere; }
-:is(.step-l, .check) input { flex: none; }
+/* the same square box as in the lists (.tick-box, css/lists.css), here a checkbox of the browser's own: only its look is ours */
+:is(.step-l, .check) input { position: relative; flex: none; width: 22px; min-height: 22px; height: 22px; margin: 0; appearance: none; -webkit-appearance: none; background: var(--white); border: 1.5px solid var(--navy); border-radius: 0; cursor: pointer; }
+:is(.step-l, .check) input:checked { background: var(--navy); }
+:is(.step-l, .check) input:checked::after { content: ""; position: absolute; top: 2px; left: 6px; box-sizing: border-box; width: 8px; height: 13px; border: solid var(--white); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+:is(.step-l, .check) input:disabled { background: var(--card); border-color: var(--slate); cursor: not-allowed; }
+:is(.step-l, .check) input:disabled:checked::after { border-color: var(--slate); }
+@media print { :is(.step-l, .check) input:checked { background: none; } :is(.step-l, .check) input:checked::after { border-color: var(--navy); } }      /* an outline and its tick: a dark ground is not printed */
 .step.ticked .step-l span { color: var(--slate); text-decoration: line-through; }
 .step-x, .chip-x { flex: none; min-width: var(--tap); min-height: var(--tap); padding: 0; font-size: 20px; line-height: 1; }
 .add-row { display: flex; gap: 8px; margin-top: 6px; }
@@ -71,8 +78,9 @@
 .check { display: flex; align-items: center; gap: 10px; min-height: var(--tap); }
 .form-err { margin: 0; color: var(--alert); font-weight: 700; }
 .form-foot { display: flex; gap: 12px; padding-top: 12px; border-top: 1px solid var(--mist); }
-@media (max-width: 599px) { .form-foot .btn { flex: 1 1 0; padding: 0 8px; } }
+@media (max-width: 599px) { .form-foot .btn { flex: 1 1 auto; padding: 0 8px; } }
 /* an archived task: the line that says so with Restore beside it */
+.task-main > .err-box:only-child { margin-top: 0; }
 .archived-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .task-form > .notice { margin: 4px 0 0; }
 /* a task this person can no longer see: what they had typed, each under its name, to copy */

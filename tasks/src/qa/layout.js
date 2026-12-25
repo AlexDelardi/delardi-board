@@ -144,6 +144,27 @@ module.exports = async (run, browser) => {
   });
 
   // ---- paper: an open task whole, or the list; no bar, no tabs, no buttons
+  // what stands side by side is of one height and in line; a box to tick looks the same in the list and in the task
+  await run("in line", async () => {
+    for (const w of [360, 390, 1024]) {
+      const { ctx, page, errors } = await setup(browser, { width: w, height: 800 }, { pass: "demo", hash: "#/team", lang: "ru" });
+      await open(page, FIRST);
+      if (w === 1024) {
+        const at = await page.$$eval(".filters > .filter", (l) => l.map((n) => { const r = n.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; }));
+        check("in line " + w + ": beside a task the filters stand two and two, one under the other", at.length === 4 && String(at[0]) === String(at[2]) && String(at[1]) === String(at[3]), at);
+      }
+      await page.fill("#t-step", "Zz step"); await page.click("#t-step-add"); await page.waitForSelector(".step-l input:not(:disabled):not(:checked)");
+      const look = (sel) => page.$eval(sel, (n) => { const c = getComputedStyle(n), r = n.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), c.borderTopColor, c.borderTopLeftRadius, c.backgroundColor].join(" "); });
+      const box = [await look("#list .tick-box"), await look("#task-panel .step-l input:not(:checked)")];
+      check("in line " + w + ": the box of a step looks like the box of a task", box[0] === box[1], box);
+      await edit(page);
+      const foot = await page.$$eval(".form-foot .btn", (l) => l.map((n) => { const g = document.createRange(); g.selectNodeContents(n); return [n.textContent, Math.round(n.getBoundingClientRect().height), g.getClientRects().length, n.scrollWidth - n.clientWidth]; }));
+      check("in line " + w + ": Save and Cancel each on one line", foot.length === 2 && foot.every((x) => x[1] === 44 && x[2] === 1 && x[3] <= 0), foot);
+      check("in line " + w + ": no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+  });
+
   await run("paper", async () => {
     mock.reset(); const t = rich(mock), dayIn = (d) => Number(d.slice(8)) + " " + "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[Number(d.slice(5, 7)) - 1];
     for (const [w, h] of [[1280, 800], [390, 844]]) {

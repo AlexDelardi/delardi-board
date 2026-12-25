@@ -322,6 +322,7 @@ a.tool:hover { border-color: var(--navy); background: var(--card); }
 .tool .badge { position: absolute; top: 8px; right: 8px; z-index: 1; min-width: 28px; height: 28px; padding: 0 8px; background: var(--navy); color: var(--white); border: 2px solid var(--white); font: 700 13px/24px var(--sans); text-align: center; }
 .coming { grid-column: 1 / -1; row-gap: 0; }
 .coming > .lbl { grid-column: 1 / -1; height: 24px; margin: 0; padding-top: 4px; line-height: 16px; }
+@media (max-width: 599px), (min-width: 1100px) { .coming > .lbl { height: 36px; padding-top: 8px; } }
 
 footer { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; color: var(--slate); font: 13px/1.45 var(--sans); }
 footer img { display: block; height: 22px; width: auto; }

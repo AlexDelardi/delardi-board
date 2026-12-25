@@ -66,6 +66,8 @@ a.tool:hover { border-color: var(--navy); background: var(--card); }
 /* the tools still to come: a heading and a row of their own */
 .coming { grid-column: 1 / -1; row-gap: 0; }
 .coming > .lbl { grid-column: 1 / -1; height: 24px; margin: 0; padding-top: 4px; line-height: 16px; }
+/* the tools still to come under all the others: a little more air over and under their heading */
+@media (max-width: 599px), (min-width: 1100px) { .coming > .lbl { height: 36px; padding-top: 8px; } }
 
 footer { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; color: var(--slate); font: 13px/1.45 var(--sans); }
 footer img { display: block; height: 22px; width: auto; }
