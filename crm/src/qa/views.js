@@ -129,6 +129,12 @@ const resize = async (page, width, height) => { await page.setViewportSize({ wid
 const WIDTHS = [360, 390, 430, 720, 721, 768, 1024, 1099, 1100, 1280, 1399, 1400, 1699, 1700, 1850];
 const list = (a, n = 5) => a.slice(0, n).join(" | ") + (a.length > n ? " +" + (a.length - n) : "");
 
+// What was changed on purpose since that page (25 Dec 2026, slice 6.7), text by text: a long dash between two sentences is a comma,
+// and in the clients by value one who is not to be contacted is marked. The figures stay the evidence's own.
+const SINCE = [["47 dates on file — 23 of them", "47 dates on file, 23 of them"], ["47 дат в базе — из них 23", "47 дат в базе, из них 23"], ["купили один раз — это 6,20", "купили один раз, это 6,20"], ["из них в базе — 41.", "из них в базе 41."],
+  ...["DLD-0005", "DLD-0007"].flatMap((id) => [["My clients by value", "do not contact"], ["Мои клиенты по ценности", "не беспокоить"]].map(([card, mark]) => [id + ":", id + " · " + mark + ":", card]))];
+const since = (card, x) => SINCE.reduce((s, [was, now, only]) => (only && only !== card ? s : s.replace(was, now)), x);
+
 module.exports = async (run, browser) => {
   // ---------------------------------------------------------------- 1. the figures
   await run("views 1: every figure as it was", async () => {
@@ -143,7 +149,7 @@ module.exports = async (run, browser) => {
     const was = JSON.parse(fs.readFileSync(FIGURES, "utf8"));
     for (const [view] of VIEWS) for (const lang of ["en", "ru"]) {
       const a = was[view][lang], b = now[view][lang], gone = [];
-      for (const [card, list] of Object.entries(a)) { const left = [...(b[card] || [])]; for (const x of list) { const i = left.indexOf(x); if (i < 0) gone.push(card + " › " + x); else left.splice(i, 1); } }
+      for (const [card, list] of Object.entries(a)) { const left = [...(b[card] || [])]; for (const x of list.map((t) => since(card, t))) { const i = left.indexOf(x); if (i < 0) gone.push(card + " › " + x); else left.splice(i, 1); } }
       const n = Object.values(a).flat().length;
       check(`${view}, ${lang}: every figure reads as before, in its own card, row and column (${n} texts)`, n > 100 && !gone.length, gone.length + " gone: " + gone.slice(0, 4).join(" || "));
     }

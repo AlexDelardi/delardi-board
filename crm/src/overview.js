@@ -148,7 +148,7 @@ function ovClient(data) {
     c.added_by_hand && !blank(c.how_met) ? ovRow(tr("How we met"), [tr(c.how_met)]) : null,
     ...telegramRows(data),
     mayReachOut(c) ? row("Preferred contact", c.channel_raw) : null,      // the questionnaire's own answer stays in the full record
-    c.related_party ? ovRow(tr("Related party"), [tr("Yes — kept out of retail figures")]) : null,
+    c.related_party ? ovRow(tr("Related party"), [tr("Yes, kept out of retail figures")]) : null,
   ];
   // where the frame has two columns, a short fact with no short one beside it takes the whole line
   const shown = rows.filter(Boolean), wide = (n) => !n || n.classList.contains("wide");
@@ -272,7 +272,7 @@ function ovPurchases(data) {
 const OV_TIMELINE = 5;
 function timelineItems(data) {
   const notes = (data.events || []).filter((e) => e.client_id && e.action === "note" && !blank(e.note))
-    .map((e) => ({ kind: "note", on: String(e.at).slice(0, 10), at: e.at, text: e.note, by: who(e.actor) }));
+    .map((e) => ({ kind: "note", on: boutiqueDay(e.at), at: e.at, text: e.note, by: who(e.actor) }));
   const contacts = cardContacts(data).map((x) => ({ kind: "contact", on: x.contacted_on, at: x.contacted_on, text: x.note, by: who(x.by) || "—", x }));
   return notes.concat(contacts).sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : a.kind === b.kind ? (a.at < b.at ? 1 : -1) : a.kind === "note" ? -1 : 1));
 }

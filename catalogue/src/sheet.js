@@ -44,9 +44,8 @@ function sheetCanShare(file) {
 // Delardi_Selection_<who>_<dd.mm.yyyy>.pdf. Of the name only letters (Cyrillic too), digits, "-" and "_" stay, a space
 // becomes "_", 40 characters at most: a name that every phone and messenger takes. No name typed, no name in it.
 function sheetFileName(who) {
-  const d = new Date(), two = (n) => String(n).padStart(2, "0");
   const safe = [...String(who || "").trim().replace(/\s+/g, "_").replace(/[^\p{L}\p{N}_-]/gu, "")].slice(0, 40).join("");
-  return "Delardi_Selection_" + (safe ? safe + "_" : "") + two(d.getDate()) + "." + two(d.getMonth() + 1) + "." + d.getFullYear() + ".pdf";
+  return "Delardi_Selection_" + (safe ? safe + "_" : "") + dayFrom(0).split("-").reverse().join(".") + ".pdf";
 }
 // The file on hand no longer says what the panel says: it is let go and the button waits. A making still under way is
 // stopped, and its answer is not taken even if it comes (o.job tells whose turn it is).

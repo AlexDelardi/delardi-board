@@ -30,7 +30,7 @@ Object.assign(RU, {
   "The selection is full ({n} pieces). Take one out first.": "Подборка заполнена ({n}). Сначала уберите одно изделие.",
   "The selection is empty.": "Подборка пуста.",
   "Tick pieces on the cards or on a model page, and they gather here: to show side by side, to share as a PDF, or to send as a message.":
-    "Отмечайте изделия на карточках или на странице модели — они соберутся здесь: показать рядом, поделиться в PDF, отправить сообщением.",
+    "Отмечайте изделия на карточках или на странице модели, они соберутся здесь: показать рядом, поделиться в PDF, отправить сообщением.",
   "Browse the catalogue": "Открыть каталог",
   "Total": "Итого",
   "Total, from": "Итого, от",
@@ -283,7 +283,7 @@ function selTotal(lines) {
 // The mark beside the reference on the sheet and in the message. Both go to the client, whoever makes them: a held piece
 // is "On request" there too, never the reason.
 const sheetMark = (L) => (L.state === "order" ? tr("To order") : ["in", "transit", "out"].includes(L.state) ? null : tr("On request"));
-const today = () => new Date().toLocaleDateString(LOC(), { day: "numeric", month: "long", year: "numeric" });
+const today = () => fmtDate(new Date().toISOString());
 
 /* ---------------------------------------------------------------- the page */
 function renderSelection() {

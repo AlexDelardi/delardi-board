@@ -105,7 +105,7 @@ Object.assign(RU, {
   "Same collection": "Из той же коллекции",
   "Not yet confirmed": "Ещё не подтверждено",
   "Check": "Проверить",
-  "The brand's page and Colibri differ — check the piece": "Данные бренда и Colibri расходятся — проверьте изделие",
+  "The brand's page and Colibri differ. Check the piece": "Данные бренда и Colibri расходятся. Проверьте изделие",
   "Taken from another colour of this model": "Взято из другого цвета этой модели",
   "{a} of {b} details on file": "Заполнено: {a} из {b}",
   "Data and sources": "Данные и источники",
@@ -245,7 +245,7 @@ function attrsFor(variants, v, model) {
 function mark(a) {
   if (!a || S.client || !["conflict", "unconfirmed"].includes(a.flag)) return null;
   const conflict = a.flag === "conflict";
-  const word = tr(conflict ? "Check" : "TBC"), why = tr(conflict ? "The brand's page and Colibri differ — check the piece" : "Not yet confirmed");
+  const word = tr(conflict ? "Check" : "TBC"), why = tr(conflict ? "The brand's page and Colibri differ. Check the piece" : "Not yet confirmed");
   return el("button", { type: "button", class: "unv" + (conflict ? " conflict" : ""), title: why, "aria-label": word + ": " + why, onclick: () => toast(why), text: word });
 }
 function valueNode(key, a) {
@@ -470,7 +470,7 @@ function renderModel() {
   // v8 (26 Oct 2026): pieces shipped by the brand, not in Colibri yet.
   const transit = v.transit || [];
   const tSizes = [...new Set(transit.map((p) => p.size).filter(Boolean))];
-  const shipped = [...new Set(transit.map((p) => p.shipped_on).filter(Boolean))].map((d) => d.split("-").reverse().join("."));
+  const shipped = [...new Set(transit.map((p) => p.shipped_on).filter(Boolean))].map(fmtDate);
   const transitLine = transit.length && !S.client
     ? el("span", { class: "mp-transit", text: [tr("{n} in transit", { n: transit.length }), tSizes.length && !v.in_stock ? tr("Sizes") + ": " + tSizes.join(", ") : null,
         shipped.length ? tr("Shipped {date}", { date: shipped.join(", ") }) : null].filter(Boolean).join(" · ") }) : null;
@@ -690,7 +690,6 @@ function buyersBlock(d, variants, v) {
     return (LANG === "ru" && x.colour_name_ru) || x.colour_name_en || x.colour_code || null;
   };
   const many = wide || variants.length > 1;
-  const date = (s) => s ? new Date(s + (String(s).length === 10 ? "T00:00:00" : "")).toLocaleDateString(LOC(), { day: "numeric", month: "short", year: "numeric" }) : "—";
   const line = (b) => {
     const here = many && b.variant_id && b.variant_id === v.variant_id;
     const bits = [many ? colourOf(b.variant_id) : null, b.size ? tr("size {s}", { s: b.size }) : null, b.serial, b.seller].filter(Boolean);
@@ -699,7 +698,7 @@ function buyersBlock(d, variants, v) {
     const price = fmtUZS(b.net_uzs);
     return el("li", { class: "buyer" + (here ? " here" : "") + (b.refund ? " refund" : "") }, [
       el("div", { class: "b-main" }, [
-        el("span", { class: "b-date", text: date(b.sold_at) }),
+        el("span", { class: "b-date", text: fmtDate(b.sold_at) }),
         b.client_id ? xtLink(el("a", { class: "b-client", href: "../crm/#" + encodeURIComponent(b.client_id), text: b.client_name || b.client_id })) : el("span", { class: "b-client", text: b.client_name || tr("Unknown client") }),
         b.related_party ? el("span", { class: "tag info b-rel", text: tr("Related party") }) : null,
         b.refund ? el("span", { class: "tag info b-ret", text: tr("Return") }) : null,

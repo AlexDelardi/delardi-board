@@ -84,7 +84,7 @@ async function overviewSuite(browser) {
     check(P + "the bars are navy on mist, thin", barCss[0] === "rgb(211, 220, 233)" && barCss[1] === "rgb(8, 41, 102)" && barCss[2] <= 4, barCss.join("|"));
     check(P + "the latest five purchases, then a link to all nine", (await page.$$("#drawer .ov-lines li")).length === 5 && norm(await page.textContent('#drawer [data-act="all-purchases"]')).startsWith("All 9 purchases"));
     const tl = await page.$$eval("#drawer .timeline li", (ls) => ls.map((l) => l.className + ":" + l.querySelector(".cl1 .on").textContent));
-    check(P + "notes and contacts are one line of time, the newest first, five of them", JSON.stringify(tl) === JSON.stringify(["note:11 Dec 2026", "contact:9 Dec 2026", "contact:21 Nov 2026", "note:2 Nov 2026", "contact:18 Oct 2026"]), tl.join("|"));
+    check(P + "notes and contacts are one line of time, the newest first, five of them", JSON.stringify(tl) === JSON.stringify(["note:11 Dec 2026", "contact:9 Dec 2026", "contact:21 Nov 2026", "note:3 Nov 2026", "contact:18 Oct 2026"]), tl.join("|"));   // the note was written on 2 Nov at 19:05 UTC: 3 Nov, 00:05 in Tashkent
     await page.click("#drawer .contact-log .show-all");
     check(P + "Show all gives the eight", (await page.$$("#drawer .timeline li")).length === 8);
     await page.click("#drawer .contact-log .show-all");

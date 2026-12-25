@@ -99,9 +99,7 @@ function closeExport(fromHistory, then) {
 }
 // What the file is called. "Delardi_clients_cannot-lose_2026-10-15.xlsx"
 function exportFilename(meta) {
-  const today = (meta && meta.exported_at ? new Date(meta.exported_at) : new Date());
-  const day = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"),
-    String(today.getDate()).padStart(2, "0")].join("-");
+  const day = meta && meta.exported_at ? boutiqueDay(meta.exported_at) : todayIso();
   const slug = String(S.exp && S.exp.name ? S.exp.name : describeFilters().replace(/^·\s*/, ""))
     .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40);
   const base = S.exp && S.exp.kind === "birthdays" ? "Delardi_birthdays" : "Delardi_clients";
@@ -110,14 +108,14 @@ function exportFilename(meta) {
 // The second sheet: what made this file, and the line that should make anyone
 // think twice before forwarding it.
 function aboutSheet(meta, scope) {
-  const when = meta.exported_at ? new Date(meta.exported_at) : new Date();
+  const when = meta.exported_at || new Date().toISOString();
   const rows = [
     [tr("Filters"), scope || tr("Everything on file")],
     [tr("Sort"), S.exp.kind === "birthdays" ? tr("Birthday") : tr((SORTS.find((s) => s[0] === S.f.sort) || ["", ""])[1])],
     [trSheet("Records"), String(meta.total)],
     [tr("Phone numbers"), meta.with_phones ? tr("Included") : tr("Left out")],
     [tr("Exported by"), meta.exported_by || ""],
-    [tr("Exported at"), when.toLocaleString(LOC())],
+    [tr("Exported at"), isoToDmy(boutiqueDay(when)) + ", " + fmtTime(when)],
     ["", ""],
     [tr("Delardi client data — internal. Do not forward outside the company."), ""],
   ];
@@ -130,7 +128,7 @@ async function runExport() {
   try {
     const base = S.exp.params ? { ...S.exp.params } : listParams();
     delete base.limit; delete base.offset;
-    const data = await call("export", { ...base, kind: S.exp.kind, phones: S.exp.phones });
+    const data = await call("export", { ...base, kind: S.exp.kind, phones: S.exp.phones }, 60000);
     if (!S.exp) return;                              // locked meanwhile: no file
     const cols = EXPORT_COLS().filter((c) => (S.exp.phones ? true : !c.phone));
     const rows = (data.rows || []).map((r) => cols.map((c) => c.get(r)));

@@ -78,7 +78,7 @@ Object.assign(RU, {
   "A similar name in Telegram.": "Похожее имя в Telegram.",
   "Till: {n} items, last {d}": "Касса: изделий {n}, последняя покупка {d}",
   "{n} would move to this record.": "В эту запись перейдут: {n}.",
-  "Same client — link": "Тот же клиент — связать",
+  "Same client, link": "Тот же клиент, связать",
   "Not this client": "Не этот клиент",
   "Link this chat to {id}?": "Связать этот чат с {id}?",
   "Link chat": "Связать чат",
@@ -86,7 +86,7 @@ Object.assign(RU, {
   "Marked as not this client.": "Отмечено: не этот клиент.",
   "Unnamed chat": "Чат без имени",
   // card: purchases
-  "What the client asked for that the boutique could not offer at the time, in the client's own words. From the Telegram summary of {d}.": "Что клиент просил, а бутик не смог предложить в тот момент, — словами клиента. По сводке Telegram на {d}.",
+  "What the client asked for that the boutique could not offer at the time, in the client's own words. From the Telegram summary of {d}.": "Что клиент просил, а бутик не смог предложить в тот момент, словами клиента. По сводке Telegram на {d}.",
   "Asked for a brand we don't carry": "Бренд, которого у нас нет",
   "Not in stock": "Нет в наличии",
   "Waiting for a delivery": "Ждёт поступления",
@@ -246,7 +246,7 @@ function sectionTgSuggest(data) {
       !editable(c) ? null
         : el("div", { class: "actions" }, [
             el("button", { class: "btn", type: "button", disabled: S.busy ? true : null, "data-act": "tg-link",
-              onclick: () => tgLinkAsk(c, s), text: tr("Same client — link") }),
+              onclick: () => tgLinkAsk(c, s), text: tr("Same client, link") }),
             el("button", { class: "btn quiet", type: "button", disabled: S.busy ? true : null, "data-act": "tg-reject",
               onclick: () => act("telegram_reject", { chat: s.ref }, tr("Marked as not this client.")), text: tr("Not this client") }),
           ]),
@@ -295,7 +295,7 @@ function tgEventText(e) {
       return [el("b", { text: tr("Linked to a Telegram chat by phone number.") })];
     case "telegram_rejected": return [el("b", { text: tr("Suggested Telegram chat: not this client.") })];
     case "created_from_telegram":
-      return [el("b", { text: tr("Created from the Telegram chats") + " — " + tr(e.new_value === "chat_buyer" ? "the chat suggests a purchase" : "a lead") + ". " }),
+      return [el("b", { text: tr("Created from the Telegram chats") + ", " + tr(e.new_value === "chat_buyer" ? "the chat suggests a purchase" : "a lead") + ". " }),
         /^\d{4}-\d\d-\d\d$/.test(String(e.note || "")) ? tr("Client last wrote {d}.", { d: fmtDate(e.note) }) : ""];
     case "missed_demand_set": {
       const [kind, brand] = String(e.note || "").split(":");

@@ -21,7 +21,7 @@ function recordGates(html) {
   return out;
 }
 async function open(browser, opts = {}) {
-  const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 900 }, hasTouch: !!opts.touch, isMobile: !!opts.mobile, locale: opts.locale || "en-GB" });
+  const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 900 }, hasTouch: !!opts.touch, isMobile: !!opts.mobile, locale: opts.locale || "en-GB", ...(opts.tz ? { timezoneId: opts.tz } : {}) });
   if (opts.init) await ctx.addInitScript(opts.init);   // what a test puts in the page before its script runs (a stand-in for the share sheet)
   // The single sign-in (ui/hub.js) is off here: the page starts from a session kept on the device (unlock below), and
   // every call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
@@ -34,6 +34,7 @@ async function open(browser, opts = {}) {
     return route.fulfill({ status: 200, body: require("fs").readFileSync(f), contentType: /\.png$/.test(f) ? "image/png" : "application/octet-stream" });
   });
   const page = await ctx.newPage();
+  if (opts.now) await page.clock.setFixedTime(new Date(opts.now));
   const log = [], errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   // A refused request is part of the checks; the browser's own note about it is not a script error.

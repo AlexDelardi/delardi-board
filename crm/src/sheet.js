@@ -3,7 +3,7 @@
    merge and "Merge with another record" take the whole screen. The panel stands above the keyboard.
    ========================================================================= */
 Object.assign(RU, {
-  "{field} — {action}": "{field} — {action}",
+  "{field}, {action}": "{field}, {action}",
   "decide": "решить",
   "confirm": "подтвердить",
   "add": "добавить",
@@ -21,7 +21,7 @@ function sheetTitle(c) {
   if (e.kind === "field") {
     const flag = c[e.field + "_flag"] || "none";
     const action = flag === "conflict" ? "decide" : flag === "gap" ? "confirm" : flag === "none" ? "add" : "change";
-    return tr("{field} — {action}", { field: tr(FIELD_LABEL[e.field]), action: tr(action) });
+    return tr("{field}, {action}", { field: tr(FIELD_LABEL[e.field]), action: tr(action) });
   }
   if (e.kind === "park") return tr("Set {id} aside", { id: c.client_id });
   if (e.kind === "delete") return tr("Delete {id}?", { id: c.client_id });

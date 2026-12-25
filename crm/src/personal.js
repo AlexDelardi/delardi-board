@@ -94,7 +94,7 @@ Object.assign(RU, {
   "Modern": "Современный",
   "Statement": "Яркий, заметный",
   "Use the questionnaire's answer": "Взять ответ из анкеты",
-  "Ring size — tap every size that fits": "Размер кольца — отметьте все подходящие",
+  "Ring size. Tap every size that fits": "Размер кольца. Отметьте все подходящие",
   "Other sizes": "Другие размеры",
   "E.g. 12.5 or 23": "Например, 12,5 или 23",
   "Wrist, cm": "Запястье, см",
@@ -123,7 +123,7 @@ Object.assign(RU, {
   "Choose up to six ring sizes.": "Не больше шести размеров кольца.",
   "Ring sizes run from 12 to 25, in halves.": "Размеры колец — от 12 до 25, с шагом 0,5.",
   "A wrist is 12 to 25 cm.": "Запястье — от 12 до 25 см.",
-  "Personal data — {group} updated": "Личные данные — изменено: {group}",
+  "Personal data, {group} updated": "Личные данные, изменено: {group}",
   "sizes": "размеры",
   "preferences": "предпочтения",
   "address": "адрес",
@@ -252,7 +252,7 @@ function phoneTypedError(e) {
 const pair = (a, b, cls) => el("div", { class: "two pair" + (cls ? " " + cls : "") }, [el("div", {}, a), el("div", {}, b)]);
 const CONTACT_CHANNELS = [["visit", "Visit"], ["call", "Phone call"], ["telegram", "Telegram"], ["whatsapp", "WhatsApp"], ["email", "Email"], ["other", "Other"]];
 const channelLabel = (ch) => tr((CONTACT_CHANNELS.find((x) => x[0] === ch) || ["", ch || "—"])[1]);
-const todayIso = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);     // Tashkent
+const todayIso = () => inTashkent(Date.now()).toISOString().slice(0, 10);
 const isoMinusDays = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") - n * 86400e3).toISOString().slice(0, 10);
 const cardContacts = (data) => (data && data.contacts) || [];
 Object.assign(S, { ctAll: false });
@@ -400,7 +400,7 @@ function sizesForm(e) {
     act("personal_set", { group: "sizes", values: { ring_sizes: rings, wrist_cm: wrist, necklace_cm: blank(e.neck) ? null : Number(e.neck), note: e.note } }, tr("Saved."));
   };
   return el("form", { class: "editor p-form", "data-form": "sizes", onsubmit: submit }, [
-    el("fieldset", { id: "ps-rings" }, [el("legend", { text: tr("Ring size — tap every size that fits") }),
+    el("fieldset", { id: "ps-rings" }, [el("legend", { text: tr("Ring size. Tap every size that fits") }),
       el("div", { class: "ring-chips" }, chips.map((r) => el("button", { type: "button", class: "qchip ring", "aria-pressed": e.rings.includes(r) ? "true" : "false",
         onclick: (ev) => { toggleIn(e.rings, r, !e.rings.includes(r)); ev.currentTarget.setAttribute("aria-pressed", e.rings.includes(r) ? "true" : "false"); },
         text: numText(r) })))]),
@@ -520,7 +520,7 @@ function personalEventText(e) {
       return [el("b", { text: tr("Contact removed: {how}, {d}.", { how: channelLabel(e.new_value), d: fmtDate(e.note) }) })];
     case "personal_set": {
       const keys = String(e.note || "").split(",").filter((k) => PERSONAL_KEY[k]).map((k) => tr(PERSONAL_KEY[k]));
-      return [el("b", { text: tr("Personal data — {group} updated", { group: tr(GROUP_WORD[e.field] || e.field || "") }) + (keys.length ? ": " : ".") }),
+      return [el("b", { text: tr("Personal data, {group} updated", { group: tr(GROUP_WORD[e.field] || e.field || "") }) + (keys.length ? ": " : ".") }),
         keys.length ? [...new Set(keys)].join(", ") + "." : ""];
     }
     case "date_added":

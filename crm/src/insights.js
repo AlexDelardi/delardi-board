@@ -87,7 +87,7 @@ Object.assign(RU, {
   "Returning clients": "Вернувшиеся клиенты",
   "New clients": "Новые клиенты",
   "One purchase or more": "Одна покупка или больше",
-  "{n} clients ({pct}) bought once, holding {spend}. The second purchase is the biggest lever in the book.": "{n} клиентов ({pct}) купили один раз — это {spend}. Вторая покупка — самый сильный рычаг в базе.",
+  "{n} clients ({pct}) bought once, holding {spend}. The second purchase is the biggest lever in the book.": "{n} клиентов ({pct}) купили один раз, это {spend}. Вторая покупка — самый сильный рычаг в базе.",
   "Share of clients": "Доля клиентов",
   "Share of lifetime spend": "Доля суммы покупок",
   "{a} of clients · {b} of spend": "{a} клиентов · {b} суммы",
@@ -141,7 +141,7 @@ Object.assign(RU, {
   "Birthday in {m}": "День рождения: {m}",
   "Month": "Месяц",
   "every date on file · do-not-contact left out": "все даты в базе · «не беспокоить» не учитываются",
-  "{a} dates on file — {b} of them still to confirm · {c} with no date at all": "{a} дат в базе — из них {b} ещё подтвердить · {c} без даты вовсе",
+  "{a} dates on file, {b} of them still to confirm · {c} with no date at all": "{a} дат в базе, из них {b} ещё подтвердить · {c} без даты вовсе",
   "{n} marked do-not-contact are left out.": "{n} с отметкой «не беспокоить» не учитываются.",
   "When": "Когда",
   "From insights": "Из аналитики",
@@ -517,7 +517,7 @@ function ownersCard(d) {
 function yearsCards(d) {
   const years = (d.years || []).slice().sort((a, b) => a.year - b.year);
   if (!years.length) return [];
-  const thisYear = Number(String(d.as_of || "").slice(0, 4)) || new Date().getFullYear();
+  const thisYear = Number(String(d.as_of || todayIso()).slice(0, 4));
   const yl = (y) => y === thisYear ? tr("{y} to date", { y }) : String(y);
   const peak = years.reduce((a, b) => (num(b.new_clients) > num(a.new_clients) ? b : a), years[0]);
   const lastFull = years.filter((y) => y.year < thisYear).slice(-1)[0];
@@ -591,7 +591,7 @@ function brandCards(d) {
     onclick: () => drill({ brand: UNASSIGNED }, tr("Bought {b}", { b: tr("Brand not identified") })) });
 
   // Brand by year: the top five, the rest folded, as a table.
-  const thisYear = Number(String(d.as_of || "").slice(0, 4)) || new Date().getFullYear();
+  const thisYear = Number(String(d.as_of || todayIso()).slice(0, 4));
   const yrs = [...new Set((d.brand_years || []).map((r) => r.year))].sort();
   const top5 = named.slice(0, 5).map((b) => b.brand);
   const cell = (brandSet, y) => (d.brand_years || []).filter((r) => r.year === y && brandSet(r.brand)).reduce((a, r) => a + num(r.revenue), 0);
@@ -651,7 +651,7 @@ const nearCell = (day, rel, near) => el("div", {}, [el("div", { class: "bd" + (n
 function birthdayCards(d) {
   const b = d.birthdays || {};
   const up = b.upcoming || [];
-  const nowMonth = Number(String(d.as_of || "").slice(5, 7)) || (new Date().getMonth() + 1);
+  const nowMonth = Number(String(d.as_of || todayIso()).slice(5, 7));
   const list = up.length ? kitTable("bdays", 700, [tr("Client"), tr("When"), tr("Owner"), "ABC", tr("Segment")].map((label) => ({ label })), up.map((u) => {
     const name = blank(u.display_name) ? tr("Unnamed record") : u.display_name;
     return { id: u.client_id, open: () => openCard(u.client_id), name: tr("Open {id}", { id: u.client_id }) + " — " + name, cells: [
@@ -672,7 +672,7 @@ function birthdayCards(d) {
     card(tr("Coming up in the next 30 days"), null, [list], "far"),
     card(tr("Birthdays by month"), tr("Every date we hold; the ones nobody has confirmed are marked. Clients marked do-not-contact are left out."), [
       columnChart(months),
-      el("p", { class: "note", text: tr("{a} dates on file — {b} of them still to confirm · {c} with no date at all",
+      el("p", { class: "note", text: tr("{a} dates on file, {b} of them still to confirm · {c} with no date at all",
         { a: num(b.on_file), b: num(b.to_confirm), c: num(b.missing) }) + (num(b.do_not_contact) ? " · " + tr("{n} marked do-not-contact are left out.", { n: num(b.do_not_contact) }) : "") }),
       birthdayDownload(b, nowMonth),
       numbers([tr("Month"), tr("Clients"), tr("To confirm"), tr("Lifetime spend")],

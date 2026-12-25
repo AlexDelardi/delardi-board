@@ -18,7 +18,7 @@ Object.assign(RU, {
   "Wrote more than 180 days ago": "Писали более 180 дней назад",
   "Open the {n} leads": "Открыть лиды ({n})",
   "What clients asked for and did not get": "Что клиенты просили и не получили",
-  "{total} times between {a} and {b} a client asked for something the boutique could not offer, or waited more than a day for a reply: {clients} people, {in_file} of them in the client file.": "{total} раз с {a} по {b} клиент просил то, чего бутик не мог предложить, или ждал ответа больше суток: {clients} человек, из них в базе — {in_file}.",
+  "{total} times between {a} and {b} a client asked for something the boutique could not offer, or waited more than a day for a reply: {clients} people, {in_file} of them in the client file.": "{total} раз с {a} по {b} клиент просил то, чего бутик не мог предложить, или ждал ответа больше суток: {clients} человек, из них в базе {in_file}.",
   "{n} · {c} people": "{n} · людей: {c}",
   "Click a bar to open the records in the file.": "Нажмите на полосу, чтобы открыть записи из базы.",
   "Brands asked for that we don't carry": "Бренды, которых у нас нет, но их спрашивали",
