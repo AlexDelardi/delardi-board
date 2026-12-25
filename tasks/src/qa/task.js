@@ -306,6 +306,10 @@ module.exports = async (run, browser) => {
     await page.press("#t-title", "Enter"); await reading(page, "Zz one Zz two");
     check("form: Enter in the title saves", taskOf("Zz one Zz two") && callsOf("save").length === 1 && JSON.stringify(Object.keys(callsOf("save")[0].task).sort()) === '["task_id","title"]');
     await page.click("#panel-close");
+    // a comment that was begun and not sent: after Save the keyboard is in it, and the line that says so is in sight
+    await open(page, "Zz one Zz two"); await page.fill("#t-comment", "Zz draft"); await edit(page); await page.fill("#t-notes", "Zz note"); await page.click("#panel-save"); await reading(page, "Zz one Zz two"); await page.waitForSelector("#t-comment-pending");
+    check("form: saved with a comment not sent yet: said, and in sight", await focusIs(page, "#t-comment") && await page.evaluate(() => { const r = document.querySelector("#t-comment-pending").getBoundingClientRect(), b = document.querySelector("#task-panel").getBoundingClientRect(); return r.top >= b.top + 59 && r.bottom <= b.bottom + 1; }));
+    await page.fill("#t-comment", ""); await page.click("#panel-close");
     // a new task: Cancel closes it, and asks when something is typed
     await page.click("#new-task"); await page.waitForSelector("#task-form"); await page.click("#panel-cancel"); await page.waitForSelector("#task-panel", { state: "detached" });
     check("form: a new task with nothing typed: Cancel closes it", !(await page.$(CF)));

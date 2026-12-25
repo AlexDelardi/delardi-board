@@ -93,6 +93,11 @@ module.exports = async (run, browser) => {
     await page.$eval(sel, (n) => n.scrollIntoView({ block: "center", behavior: "instant" })); await quiet(page);
     await page.click(sel); await page.waitForSelector("#task-read"); await quiet(page);
     check("row: with a task open they are one list, and the pressed row is in sight", (await cols()) === 1 && await seen(sel), await page.$eval(sel, (n) => n.getBoundingClientRect().top));
+    // the list scrolled to its end: the task does not slide under the bar
+    const y = await page.evaluate(() => scrollY); await page.evaluate(() => scrollTo({ top: 1e6, behavior: "instant" })); await quiet(page);
+    check("row: at the end of a long list Edit and × are still in sight", await page.evaluate(() => scrollY > 0 && ["#panel-edit", "#panel-close"].every((s) => { const r = document.querySelector(s).getBoundingClientRect(), on = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!on && !!on.closest(s); }) && document.querySelector("#task-panel").getBoundingClientRect().bottom <= innerHeight),
+      await page.evaluate(() => [scrollY, document.querySelector("#panel-close").getBoundingClientRect().top]));
+    await page.evaluate((v) => scrollTo({ top: v, behavior: "instant" }), y); await quiet(page);
     await page.click("#panel-close"); await closed(page); await quiet(page);
     check("row: closed: the columns are back, the row is in sight", (await cols()) === 5 && await seen(sel), await page.$eval(sel, (n) => n.getBoundingClientRect().top));
     check("row: no script errors", errors.length === 0, errors);

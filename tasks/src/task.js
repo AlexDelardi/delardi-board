@@ -676,7 +676,10 @@ function saveTook(p, sent, r, isNew, quiet) {
   const at = document.activeElement, typing = !!at && at.id === "t-comment";      // a comment begun meanwhile: the caret stays in it
   if (typing) { p.edit = false; renderPanel(); return; }
   panelMode(p, false);
-  if (pendingStep(p)) $("#t-step").focus(); else if (pendingComment(p)) $("#t-comment").focus();
+  // what is not sent or added yet: the keyboard is in it, and the line that says so is in sight
+  const left = pendingStep(p) ? "#t-step" : pendingComment(p) ? "#t-comment" : null, line = left && $(left + "-pending");
+  if (left) $(left).focus();
+  if (line) line.scrollIntoView({ block: "nearest" });
 }
 async function archiveTask() {
   const p = S.panel;

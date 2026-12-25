@@ -9,7 +9,8 @@
 .panel-head .btn { flex: none; }
 .panel-head .close { width: var(--tap); padding: 0; font-size: 22px; line-height: 1; }
 @media (min-width: 901px) {
-  #task-panel { position: sticky; top: calc(var(--kit-pin-h, 113px) + 8px); max-height: calc(100vh - var(--kit-pin-h, 113px) - 24px); max-height: calc(100dvh - var(--kit-pin-h, 113px) - 24px); }
+  #task-panel { position: sticky; top: calc(var(--kit-pin-h, 113px) + 8px); max-height: calc(100vh - var(--kit-pin-h, 113px) - 24px); max-height: calc(100dvh - var(--kit-pin-h, 113px) - 24px);
+    margin-bottom: -80px; }      /* the page ends 96 px under the list; the task may use all but 16 of them, else it would slide under the bar there */
   /* it lies over the top of the first frame (59 px of its own and the gap of 16), and stays there however far the comments go */
   .panel-head { min-height: 59px; margin-bottom: -75px; padding: 0 8px 0 20px; border: 1px solid var(--sky); border-top: 3px solid var(--navy); border-bottom-color: var(--mist); }
   :where(#task-panel) > .task-main { padding-top: 72px; }
@@ -51,7 +52,7 @@
 .due-words:empty { display: none; }
 .steps, .chips, .found, .comment-list, .history ul { list-style: none; margin: 0; padding: 0; }
 .step { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--mist); }
-.step-l { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; min-height: var(--tap); overflow-wrap: anywhere; }
+.step-l { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; box-sizing: border-box; min-width: 0; min-height: var(--tap); padding: 8px 0; overflow-wrap: anywhere; }
 :is(.step-l, .check) input { flex: none; }
 .step.ticked .step-l span { color: var(--slate); text-decoration: line-through; }
 .step-x, .chip-x { flex: none; min-width: var(--tap); min-height: var(--tap); padding: 0; font-size: 20px; line-height: 1; }
