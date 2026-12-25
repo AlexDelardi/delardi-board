@@ -2576,7 +2576,7 @@ function setRibbon(r) {
   leaveThen(() => {
     S.ribbon = r; sstore(RIBBON_KEY, r);
     S.filters.owner = ""; filtersKeep();
-    if (S.panel) dropPanel(); else renderAll();
+    toList();
   });
 }
 const olderThan = (t, x) => String(t.updated_at || "") < String((x && x.updated_at) || "");
@@ -4130,6 +4130,8 @@ function dropPanel(away) {
   leftUnsure(p);
 }
 
+function toList() { if (S.panel) { dropPanel(); return; } addrClose(); renderAll(); }
+
 function arrive() {
   const r = route(), have = S.panel ? S.panel.id || "new" : null;
   under = history.state && history.state.tsk === 1 ? 1 : 0;
@@ -4145,7 +4147,7 @@ window.addEventListener("hashchange", () => {
   if (kitUnsavedAsking()) return;
   const list = listAddr(), name = drawnScreen, mine = "#/" + name + "/" + (p.id || "new"), closes = to === "#/" + name;
   addrPush(mine, closes ? 1 : 0);
-  leaveThen(() => { if (closes) { if (S.panel) dropPanel(); } else if (location.hash === to) arrive(); else location.hash = to; });
+  leaveThen(() => { if (closes) toList(); else if (location.hash === to) arrive(); else location.hash = to; });
 });
 
 const FILTERS_KEY = "tasks_filters";

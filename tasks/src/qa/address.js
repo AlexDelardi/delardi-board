@@ -137,6 +137,27 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // Leave said about what is typed: the task goes with its address, or a reload would open it again (Codex on PR #133)
+  await run("left with something typed", async () => {
+    const { ctx, page, errors } = await setup(browser, wide, { pass: "demo" });
+    const ring = taskOf(RING).task_id;
+    const typing = async (text) => { await page.evaluate((i) => { location.hash = "#/team/" + i; }, ring); await opened(page, RING); await edit(page); await page.fill("#t-title", text); await page.waitForFunction(() => history.state && history.state.kitUnsavedGuard); };
+    const other = (await page.getAttribute("[data-ribbon=floor]", "aria-pressed")) === "true" ? "backoffice" : "floor";
+    await typing("Zz left for the other ribbon");
+    await page.click("[data-ribbon=" + other + "]"); await cfInfo(page); await yes(page); await closed(page); await quiet(page);
+    check("left: the other ribbon stands there, and the address is the list's", (await page.getAttribute("[data-ribbon=" + other + "]", "aria-pressed")) === "true" && (await hash(page)) === "#/team", await hash(page));
+    await page.reload(); await loaded(page); await quiet(page);
+    check("left: a reload keeps the other ribbon and opens no task", !(await isOpen(page)) && (await page.getAttribute("[data-ribbon=" + other + "]", "aria-pressed")) === "true" && (await hash(page)) === "#/team", await hash(page));
+    await typing("Zz left by hand");
+    await page.evaluate(() => { location.hash = "#/team"; }); await cfInfo(page); await yes(page); await closed(page); await quiet(page);
+    check("left: the list's address typed by hand: the list, and its address", (await hash(page)) === "#/team" && !!(await page.$("#screen-team")), await hash(page));
+    await page.reload(); await loaded(page); await quiet(page);
+    check("left: a reload stays on the list", !(await isOpen(page)) && (await hash(page)) === "#/team", await hash(page));
+    check("left: nothing was saved", !mock.tasks.some((t) => /^Zz left/.test(t.title)));
+    check("left: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
   await run("the filters stay", async () => {
     const { ctx, page, errors } = await setup(browser, wide, { pass: "lead", hash: "#/team" });
     await page.selectOption("#f-owner", "Zz Rita Rep"); await page.selectOption("#f-status", "in_progress"); await page.selectOption("#f-pri", ""); await page.fill("#f-q", "quote");
