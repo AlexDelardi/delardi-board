@@ -1,0 +1,42 @@
+// first run against the old page: the faults, asked as the old page can be asked
+const { mock, check, setup, callsOf, taskOf, go } = require("./lib");
+module.exports = async (run, browser) => {
+  const wide = { width: 1280, height: 800 };
+  const open = async (page, t) => { await page.evaluate((x) => { openTask(S.doc.tasks.find((y) => y.title === x).task_id); }, t); await page.waitForTimeout(150); const e = await page.$("#panel-edit"); if (e) await e.click(); await page.waitForTimeout(50); };
+  await run("faults", async () => {
+    let { ctx, page } = await setup(browser, wide, { pass: "demo", hash: "#/team", lang: "ru" });
+    const T = "Call back about the ring size";
+    mock.logged(T, "changed", "Zz Rita Rep", { changed: ["notes", "status:in_progress", "checklist"] }); mock.logged(T, "carried_over", "Zz Tessa Boss", { topic: 4 });
+    await open(page, T); await page.evaluate(() => { document.querySelector("#t-history").open = true; });
+    const h = await page.$$eval("#t-history li", (n) => n.map((x) => x.textContent));
+    check("B12 history: no codes, no English on the Russian page", !/notes|status:|checklist|carried_over|in_progress/.test(h.join()), h);
+    await page.fill("#t-due", "0026-12-30"); await page.click("#panel-save"); await page.waitForTimeout(200);
+    check("B14: the year 26 is not saved", taskOf(T).due_on !== "0026-12-30", taskOf(T).due_on);
+    await ctx.close();
+    ({ ctx, page } = await setup(browser, wide, { pass: "demo", hash: "#/team", net: { task: ["abort"] } }));
+    await page.click("#list .task-open"); await page.waitForTimeout(200);
+    check("B15: a task that did not load can be asked for again", (await page.$$eval("#task-panel button", (b) => b.map((x) => x.textContent))).includes("Try again"));
+    await ctx.close();
+    ({ ctx, page } = await setup(browser, wide, { pass: "demo", login: true, net: { snapshot: "refused" } }).catch((e) => ({ err: e })));
+    if (page) await ctx.close();
+    ({ ctx, page } = await setup(browser, wide, { pass: "demo" }));
+    await page.evaluate(() => { S.doc = null; S.err = () => "Zz no list"; renderAll(); openTask(null); }); await page.waitForTimeout(100);
+    check("B15: no form without a list of scopes", !(await page.$("#task-form")));
+    await ctx.close();
+    ({ ctx, page } = await setup(browser, wide, { pass: "demo", hash: "#/team" }));
+    await page.evaluate(() => { S.ribbon = "backoffice"; renderAll(); });
+    await open(page, "Plan the gifting campaign");
+    await page.check("#t-sensitive"); await page.waitForTimeout(100);
+    check("B7: marking a task sensitive whose owner cannot see it opens a window", !!(await page.$(".kit-dlg")));
+    await ctx.close();
+    ({ ctx, page } = await setup(browser, wide, { pass: "demo", hash: "#/archive" }));
+    mock.archive("Check the strap order", "Zz Tessa Boss"); await page.reload(); await page.waitForSelector("#archive-list .task-open"); await page.click("#archive-list .task-open"); await page.waitForTimeout(200);
+    const lbl = await page.$$eval("#task-panel .lbl, #task-panel h3", (n) => n.map((x) => x.textContent));
+    check("archived: no empty Checklist or Clients label", !lbl.includes("Checklist") && !lbl.includes("Clients"), lbl);
+    await ctx.close();
+    ({ ctx, page } = await setup(browser, wide, { pass: "demo" }));
+    await page.click("#new-task"); await page.waitForSelector("#task-form"); await page.click("#panel-save"); await page.waitForTimeout(100);
+    check("a missing title is said at the title", await page.evaluate(() => { const n = document.querySelector("#t-title").nextElementSibling; return !!n && n.textContent === "Give the task a title."; }));
+    await ctx.close();
+  });
+};

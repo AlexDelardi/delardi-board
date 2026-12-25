@@ -35,7 +35,8 @@ function rich(m) {
 }
 
 // ---- the ways to a state
-const open = (sel) => steps(wait(sel + " .task-open"), click(sel + " .task-open"), wait("#task-form"));
+const open = (sel) => steps(wait(sel + " .task-open"), click(sel + " .task-open"), wait("#task-read"));
+const edit = steps(click("#panel-edit"), wait("#task-form"));
 const first = open(".task"), full = open('.task[data-id="' + FIRST + '"]');
 const newTask = steps(wait("#new-task"), click("#new-task"), wait("#task-form"));
 const three = (m) => { m.archive("Old finished floor task", "Zz Tessa Boss"); m.archive("Learn the new collection", "Zz Lena Lead"); m.archive("Plan the gifting campaign"); };
@@ -58,15 +59,15 @@ const STATES = [
   st("archive-empty", "#archive-empty"),
   st("error", "#doc-err", { hash: "#/my", tab: "#/my", prep: (m) => { m.failNext = "snapshot"; }, errs: true, noDoc: true }),
   // one task
-  over("task", "#task-form", "#task-panel", first),
-  over("task-full", "#task-form", "#task-panel", full, { prep: rich }),
+  over("task", "#task-read", "#task-panel", first),
+  over("task-full", "#task-read", "#task-panel", full, { prep: rich }),
   over("task-new", "#task-form", "#task-panel", newTask),
-  over("task-new-error", "#panel-err", "#task-panel", steps(newTask, click("#panel-save"), wait("#panel-err:not([hidden])"))),
-  over("task-nocrm", "#task-form", "#task-panel", first, { hash: "#/team", pass: "fresh" }),
+  over("task-new-error", "#t-title-err", "#task-panel", steps(newTask, click("#panel-save"), wait("#t-title-err"))),
+  over("task-nocrm", "#task-read", "#task-panel", first, { hash: "#/team", pass: "fresh" }),
   over("task-archived", "#panel-archived", "#task-panel", steps(wait(".task-open"), click(".task-open"), wait("#panel-archived")), { hash: "#/archive", prep: (m) => { m.archive("Learn the new collection", "Zz Lena Lead"); } }),
-  over("task-pending", "#t-comment-pending", "#task-panel", steps(first, fill("#t-comment", "Zz draft"), fill("#t-title", "Zz title"), click("#panel-save"), wait("#t-comment-pending"))),
+  over("task-pending", "#t-comment-pending", "#task-panel", steps(first, edit, fill("#t-comment", "Zz draft"), fill("#t-title", "Zz title"), click("#panel-save"), wait("#t-comment-pending"))),
   over("ask-archive", ".kit-confirm", ".kit-confirm", steps(first, click("#panel-archive"), wait(".kit-confirm"))),
-  over("ask-leave", ".kit-confirm", ".kit-confirm", steps(first, fill("#t-title", "Zz x"), click("#panel-close"), wait(".kit-confirm"))),
+  over("ask-leave", ".kit-confirm", ".kit-confirm", steps(first, edit, fill("#t-title", "Zz x"), click("#panel-close"), wait(".kit-confirm"))),
   { name: "menu", hash: "#/my", here: ["#screen-my li.task"], kind: "menu", scope: "#kit-menu", act: steps(wait(".kit-burger"), click(".kit-burger"), wait("#kit-menu .kit-shell-panel")) },
 ];
 const state = (name) => { const s = STATES.find((x) => x.name === name); if (!s) throw new Error("qa/states.js has no state " + name); return s; };

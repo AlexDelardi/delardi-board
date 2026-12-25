@@ -31,6 +31,7 @@ async function loadTasks(silent) {
   }
   S.loading = false;
   renderAll();
+  panelBare();
   taskFollow();
 }
 // The open task, read again when the list says it has moved.

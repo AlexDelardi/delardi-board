@@ -387,7 +387,9 @@ main { padding: 16px 24px 96px; }
 #task-panel:focus { outline: none; }
 #task-panel > * { flex: none; }
 .panel-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--white); }
-.panel-head .close { flex: none; width: var(--tap); padding: 0; font-size: 22px; line-height: 1; }
+.panel-head .crumb { flex: 1 1 auto; min-width: 0; }
+.panel-head .btn { flex: none; }
+.panel-head .close { width: var(--tap); padding: 0; font-size: 22px; line-height: 1; }
 @media (min-width: 901px) {
   #task-panel { position: sticky; top: calc(var(--kit-pin-h, 113px) + 8px); max-height: calc(100vh - var(--kit-pin-h, 113px) - 24px); max-height: calc(100dvh - var(--kit-pin-h, 113px) - 24px); }
   .panel-head { margin: -20px -20px 0; padding: 8px 8px 4px 20px; }
@@ -397,9 +399,31 @@ main { padding: 16px 24px 96px; }
   .panel-head { min-height: 56px; margin: 0 -16px; padding: 0 4px 0 16px; border-top: 3px solid var(--navy); border-bottom: 1px solid var(--mist); }
 }
 
+.task-read { display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
+.task-read > * { margin: 0; }
+.task-read .title { font-size: 26px; overflow-wrap: anywhere; }
+.task-read .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; }
+@media (min-width: 1101px) { #t-facts { grid-template-columns: minmax(max-content, 1.2fr) repeat(3, minmax(0, 1fr)); } }
+.status-now { display: flex; }
+.status-now .btn { flex: 1 1 auto; }
+.tag-links { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.tag-link { display: inline-flex; align-items: center; min-width: var(--tap); min-height: var(--tap); max-width: 100%; text-decoration: none; }
+.tag-link .tag { min-height: 28px; padding: 4px 10px; border-color: var(--sky); font-weight: 400; font-size: 14px; line-height: 1.3; letter-spacing: 0; text-transform: none; white-space: normal; overflow-wrap: anywhere; }
+.tag-link:hover .tag { border-color: var(--navy); text-decoration: underline; text-underline-offset: 3px; }
+.read-notes p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.read-steps { margin-top: 4px; }
+.read-steps .phead { margin-bottom: 0; }
+.read-steps .err-box { margin-top: 12px; }
+.step-waits { flex: none; }
+
 .task-form { display: flex; flex-direction: column; gap: 14px; }
+.task-form > .h2 { margin: 0; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.field .lbl { margin: 0; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 14px 12px; }
+.line-box { min-height: var(--tap); overflow: hidden; resize: none; }
+.due-words { margin: 0; }
+.due-words:empty { display: none; }
 .steps, .chips, .found, .comment-list, .history ul { list-style: none; margin: 0; padding: 0; }
 .step { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--mist); }
 .step-l { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; min-height: var(--tap); overflow-wrap: anywhere; }
@@ -418,17 +442,21 @@ main { padding: 16px 24px 96px; }
 .found-pick { justify-content: space-between; gap: 12px; width: 100%; font-weight: 400; text-align: left; }
 .check { display: flex; align-items: center; gap: 10px; min-height: var(--tap); }
 .form-err { margin: 0; color: var(--alert); font-weight: 700; }
-.form-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; }
-.archived-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 16px; }
-fieldset.ro { display: flex; flex-direction: column; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.form-foot { display: flex; gap: 12px; padding-top: 12px; border-top: 1px solid var(--mist); }
+@media (max-width: 599px) { .form-foot .btn { flex: 1 1 0; padding: 0 8px; } }
+.archived-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+
 .comment { padding: 12px 0; border-bottom: 1px solid var(--mist); }
 .comment .small { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
 .comment .small b { color: var(--navy-deep); }
 .comment p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 #t-comments .add-row { margin-top: 12px; }
-.from-board { margin: 16px 0 0; }
-.history summary { display: flex; align-items: center; min-height: var(--tap); color: var(--navy); font-weight: 700; cursor: pointer; }
-.history { margin-top: 12px; }
+.history { margin-top: 16px; border-top: 1px solid var(--mist); }
+.history summary { display: list-item; width: fit-content; min-height: var(--tap); padding: 11px 8px 11px 0; color: var(--navy); font-weight: 700; line-height: 22px; cursor: pointer; }
+.history[open] { padding-bottom: 12px; }
+.added-by { margin: 0; }
+#panel-archive { margin: 8px 0 0 -16px; }
+#t-comments { padding-bottom: 12px; }
 .history li { padding: 3px 0; overflow-wrap: anywhere; }
 
 .clash dd { display: flex; gap: 12px; margin: 4px 0 0; }
@@ -439,11 +467,19 @@ fieldset.ro { display: flex; flex-direction: column; gap: 14px; min-width: 0; ma
   body:has(#task-panel) :is(#toast, #toast-stay) { right: auto; left: 24px; transform: none; max-width: calc(100% - 480px - 72px); }
 }
 @media (min-width: 1101px) { body:has(#task-panel) :is(#toast, #toast-stay) { max-width: calc(100% - 560px - 72px); } }
+@media (min-width: 901px) { body:has(#task-panel) .kit-undo { right: auto; left: 24px; margin: 0; max-width: min(560px, calc(100% - 480px - 72px)); } }
+@media (min-width: 1101px) { body:has(#task-panel) .kit-undo { max-width: min(560px, calc(100% - 560px - 72px)); } }
+@media (max-width: 900px) { body:has(.kit-undo) #task-panel { padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)); } }
 @media (max-width: 900px) {
   body:has(#task-panel) #toast { top: 6px; right: 64px; bottom: auto !important; left: 16px; width: auto; max-width: none; padding: 10px 16px; transform: none;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body:has(#panel-edit) #toast { right: 176px; padding: 10px 12px; }
 }
-@media (max-width: 599px) { .two { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 599px) {
+  .two { grid-template-columns: minmax(0, 1fr); }
+  .task-read .title { font-size: 22px; }
+}
+@media print { .status-now, .due-words, .step-waits, #t-comments > .small:not(.added-by) { display: none !important; } .tag-link { min-height: 0; } }
 @page { size: A4; margin: 12mm 10mm; }
 @media print {
   main.layout { display: block; padding: 0; }
@@ -2780,6 +2816,7 @@ async function loadTasks(silent) {
   }
   S.loading = false;
   renderAll();
+  panelBare();
   taskFollow();
 }
 async function taskFollow() {
@@ -3001,6 +3038,18 @@ function renderTeam(main) {
   drawColumns();
 }
 
+Object.assign(RU, {
+  "Edit": "Изменить", "Edit the task": "Изменить задачу", "Set the status": "Сменить статус",
+  "Adding…": "Добавляю…", "Not added yet": "Ещё не добавлен",
+  "Check the date: it needs a day, a month and a year from 2020 to 2099.": "Проверьте дату: нужны день, месяц и год от 2020 до 2099.",
+  "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
+  "Not the right person": "Это не тот человек", "{who} cannot see sensitive tasks. Choose another person.": "{who} не видит конфиденциальные задачи. Выберите другого человека.", "OK": "Понятно",
+  "Done: {t}": "Готово: {t}",
+  "The newest changes could not be read.": "Последние изменения не загрузились.",
+  "title": "название", "scope": "направление", "owner": "ответственный", "who helps": "помощник", "due date": "срок", "priority": "приоритет", "status": "статус", "notes": "заметки",
+  "piece": "изделие", "sensitive mark": "отметка «Конфиденциально»", "clients": "клиенты", "checklist": "чек-лист",
+  "brought over from the Weekly Board": "перенесено с еженедельной доски", "added from a suggestion": "добавлено из предложения",
+});
 function blankForm() {
   return { title: "", scope_id: (scopesOf(S.ribbon)[0] || {}).scope_id, owner: S.name, helper: "", due_on: "", priority: "normal", status: "todo", notes: "", piece_ref: "",
     sensitive: false, clients: [], checklist: [] };
@@ -3014,8 +3063,8 @@ function formKey(f) {
   return JSON.stringify(Object.assign({}, f, { checklist: f.checklist.map((c) => [c.item_id, c.body, c.item_id ? null : c.done]) }));
 }
 function newPanel(o) {
-  return Object.assign({ id: null, task: null, ribbon: S.ribbon, form: null, base: null, orig: "", busy: false, sentKey: "", running: 0, err: null, unsure: null,
-    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, ticks: new Map(), found: null, told: { comment: false, step: false, form: false }, said: true }, o);
+  return Object.assign({ id: null, task: null, ribbon: S.ribbon, edit: false, form: null, base: null, orig: "", busy: false, sentKey: "", running: 0, err: null, unsure: null,
+    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), wrong: {}, found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false }, o);
 }
 function panelBase(p, t) {
   p.task = t; p.id = t.task_id; p.ribbon = t.ribbon;
@@ -3034,8 +3083,8 @@ const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "task", lang: () =>
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 async function panelOpen(id) {
   if (!id) {
-    const p = S.panel = newPanel({ base: blankForm() });
-    p.form = copyForm(p.base); p.orig = formKey(p.base);
+    const p = S.panel = newPanel({ edit: true });
+    if (scopesOf(S.ribbon).length) { p.base = blankForm(); p.form = copyForm(p.base); p.orig = formKey(p.base); }
     renderPanel();
     return;
   }
@@ -3050,6 +3099,34 @@ async function panelOpen(id) {
   } catch (e) { if (S.panel !== p) return; p.err = e.say || (() => String(e)); }
   p.busy = false;
   renderPanel();
+}
+function panelBare() {
+  const p = S.panel;
+  if (!p || !p.bare) return;
+  if (!p.form && !p.id && scopesOf(S.ribbon).length) panelOpen(null); else renderPanel();
+}
+function panelMode(p, on) {
+  p.edit = on; p.wrong = {}; p.found = null;
+  renderPanel();
+  const side = $("#task-panel"), n = on ? (touchDevice() ? side : $("#t-title")) : $("#panel-edit") || side;
+  if (!side) return;
+  side.scrollTop = 0; side.wanted = null;
+  if (n) { n.focus({ preventScroll: true }); if (on && n !== side) n.setSelectionRange(n.value.length, n.value.length); }
+}
+async function cancelEdit() {
+  const p = S.panel;
+  if (!p || p.busy) return;
+  if (!p.task) { closePanel(); return; }
+  if (formDirty(p) && !(await kitUnsavedAsk(LANG))) return;
+  if (S.panel !== p || p.busy) return;
+  const unsure = p.unsure;
+  panelBase(p, p.task); p.err = null; p.unsure = null;
+  for (const c of p.form.checklist) if (p.ticks.has(c.item_id)) c.done = p.ticks.get(c.item_id);
+  panelMode(p, false);
+  if (unsure) panelAgain(p);
+}
+async function panelAgain(p) {
+  try { const t = await api("task", { task_id: p.id }); if (S.panel !== p) return false; if (!p.busy) { putTask(t); renderAll(); } return true; } catch (e) { return false; }
 }
 const FULL_MQ = window.matchMedia("(max-width: 900px)");
 let taskLayer = null, onPaper = false;
@@ -3118,137 +3195,257 @@ function renderPanel() {
   }, 30);
 }
 function drawPanel(p, full) {
-  const t = p.task, f = p.form, isNew = !t && !p.id;
+  const t = p.task, isNew = !t && !p.id, lists = scopesOf(p.ribbon).length > 0;
   if (!pendingComment(p)) p.told.comment = false;
   if (!pendingStep(p)) p.told.step = false;
   const say = p.said ? null : "status";
   p.said = true;
-  const ro = !!(t && t.archived);
-  const ribbon = p.ribbon;
-  const head = el("div", { class: "panel-head" }, crumb([tr(RIBBON_NAME[ribbon] || "Tasks"), t ? scopeName(t.scope_id) : isNew ? tr("New task") : null]),
+  p.bare = !lists;
+  const head = el("div", { class: "panel-head" }, crumb([tr(RIBBON_NAME[p.ribbon] || "Tasks"), t ? scopeName(t.scope_id) : isNew ? tr("New task") : null]),
+    t && !p.edit && !t.archived && lists ? el("button", { type: "button", class: "btn", id: "panel-edit", onclick: () => panelMode(p, true), text: tr("Edit") }) : null,
     el("button", { type: "button", class: "btn subtle close", id: "panel-close", "aria-label": tr("Close"), onclick: () => closePanel(), text: "×" }));
   const body = frame(null, null, full ? null : head, { cls: "task-main" }), parts = full ? [head, body] : [body];
-  if (p.busy && !f) { body.append(loadingBox("panel-loading", tr("Loading the task…"))); return parts; }
-  if (!f) { body.append(errorBox("panel-err", said(p.err))); return parts; }
-  const touch = () => { const b = $("#panel-save"); if (b) b.disabled = p.busy || (!isNew && !formDirty(p)); };
-  const field = (label, control, cls) => el("label", { class: "field" + (cls ? " " + cls : "") }, el("span", { class: "lbl", text: label }), control);
-  const title = el("input", { type: "text", id: "t-title", maxlength: "200", value: f.title, placeholder: tr("What needs doing?"), oninput: (e) => { f.title = e.target.value; touch(); } });
+  if (isNew && !p.form) {
+    body.append(S.err ? errorBox("panel-err", said(S.err), () => { loadTasks(); renderPanel(); }) : loadingBox("panel-loading", tr("Loading the tasks…")));
+    return parts;
+  }
+  if (p.busy && !p.form) { body.append(loadingBox("panel-loading", tr("Loading the task…"))); return parts; }
+  if (!p.form) { body.append(errorBox("panel-err", said(p.err), UUID.test(p.id) ? () => panelOpen(p.id) : null)); return parts; }
+  body.append(p.edit ? drawForm(p, say) : drawRead(p, say));
+  if (t) parts.push(drawComments(p, say));
+  return parts;
+}
+
+function stepRow(p, c, i) {
+  const ro = !!(p.task && p.task.archived), waits = !p.edit && !c.item_id;
+  return el("li", { class: "step" + (c.done ? " ticked" : "") }, el("label", { class: "step-l" },
+      el("input", { type: "checkbox", checked: c.done ? true : null, disabled: ro || waits ? true : null, "aria-label": c.body,
+        onchange: (e) => { c.done = e.target.checked; if (c.item_id) tickStep(p, c.item_id, c.done); else formTouch(p); } }), el("span", { text: c.body })),
+    waits ? el("span", { class: "small step-waits", text: tr(p.busy ? "Adding…" : "Not added yet") }) : null,
+    p.edit ? el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { p.form.checklist.splice(i, 1); renderPanel(); }, text: "×" }) : null);
+}
+const stepList = (p) => (p.form.checklist.length ? el("ul", { class: "steps" }, p.form.checklist.map((c, i) => stepRow(p, c, i))) : null);
+function stepAdd(p, say) {
+  const box = el("input", { type: "text", id: "t-step", maxlength: "300", value: p.step, placeholder: tr("Add a step"), "aria-label": tr("Add a step"),
+    oninput: (e) => { p.step = e.target.value; if (!pendingStep(p)) { p.told.step = false; const n = $("#t-step-pending"); if (n) n.remove(); } } });
+  const add = () => {
+    const v = p.step.trim();
+    if (v) { p.form.checklist.push(newStep(v)); p.step = ""; renderPanel(); if (!p.edit) saveTask(); }
+    const n = $("#t-step"); if (n) n.focus();
+  };
+  box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add(); } });
+  return [el("div", { class: "add-row" }, box, el("button", { type: "button", class: "btn", id: "t-step-add", onclick: add, text: tr("Add") })),
+    p.told.step ? el("p", { class: "small", role: say, id: "t-step-pending", text: tr("Step not added yet") }) : null];
+}
+
+const linkTag = (href, text, says, id) => xtLink(el("a", { class: "tag-link", id: id || null, href, title: says, "aria-label": text + ". " + says }, el("span", { class: "tag info", text })));
+const pieceHref = (ref) => "../catalogue/#/list?q=" + encodeURIComponent(ref), clientHref = (id) => "../crm/#" + encodeURIComponent(id);
+function drawRead(p, say) {
+  const t = p.task, ro = !!t.archived, open = t.status !== "done", steps = p.form.checklist, clients = t.clients || [], named = clients.filter((c) => c.client_id);
+  const late = open && dueGroup(t.due_on) === "overdue", high = t.priority === "high", status = p.setting || t.status;
+  const tags = [high && open ? chip(tr("High"), "act") : null, t.sensitive ? chip(tr("Sensitive"), "info") : null].filter(Boolean);
+  const links = named.map((c) => linkTag(clientHref(c.client_id), c.name || c.client_id, tr("Open the client's card")))
+    .concat(t.piece_ref ? linkTag(pieceHref(t.piece_ref), t.piece_ref, tr("Open in the Catalogue"), "t-piece-link") : []);
+  return el("div", { class: "task-read", id: "task-read" },
+    ro ? el("div", { class: "notice archived-note", id: "panel-archived" }, el("span", { text: tr(me().manage ? "This task is archived. Restore it to change it." : "This task is archived.") }),
+      me().manage ? el("button", { type: "button", class: "btn primary", id: "panel-restore", disabled: restoring.has(t.task_id) ? true : null, onclick: (e) => restoreTask(t.task_id, e.currentTarget, t.title), text: tr("Restore") }) : null) : null,
+    el("h2", { class: "title", id: "task-name", text: t.title }),
+    tags.length ? el("div", { class: "tags", id: "t-tags" }, tags) : null,
+    facts([fact(tr("Owner"), (t.owner || tr("Nobody")) + (t.helper ? " + " + t.helper : "")),
+      fact(tr("Due"), t.due_on ? [fmtDate(t.due_on), late ? el("span", { class: "sr-only", text: ", " + tr("Overdue") }) : null] : tr("No date"), late),
+      fact(tr("Priority"), tr(high ? "High" : "Normal"), high), fact(tr("Status"), statusName(status))], "t-facts"),
+    ro ? null : el("div", { class: "seg status-now", id: "t-status", role: "group", "aria-label": tr("Set the status") }, STATUSES.map(([v, l]) =>
+      el("button", { type: "button", class: "btn", "data-v": v, "aria-pressed": v === status ? "true" : "false", onclick: () => setStatus(p, v), text: tr(l) }))),
+    links.length ? el("div", { class: "tag-links", id: "t-links" }, links) : null,
+    clients.length > named.length ? el("p", { class: "small", id: "t-clients" }, el("span", { class: "tag info client-tag", text: clients.length === 1 ? tr("Client attached") : tr("{n} clients attached", { n: clients.length }) }), " ", tr("Client names are shown to people with CRM access.")) : null,
+    t.notes ? el("div", { class: "read-notes", id: "t-notes-read" }, el("h3", { class: "lbl", text: tr("Notes") }), el("p", { text: t.notes })) : null,
+    ro && !steps.length ? null : el("section", { class: "read-steps", id: "t-checklist" },
+      el("div", { class: "phead" }, el("h3", { class: "h2", text: tr("Checklist") }), steps.length ? el("span", { class: "aside", text: tr("{done} of {all}", { done: steps.filter((c) => c.done).length, all: steps.length }) }) : null),
+      stepList(p), ro ? null : stepAdd(p, say),
+      p.err && !p.busy ? errorBox("panel-err", said(p.err), formDirty(p) ? () => saveTask() : null) : null));
+}
+function setStatus(p, v) {
+  const t = p.task, id = t.task_id, over = () => { if (p.setting === v) p.setting = null; };
+  if (v === (p.setting || t.status)) return;
+  kitUndoClear();
+  p.setting = v; renderPanel();
+  let was = t.status;
+  saveRun({ panel: p, send: () => { was = p.task.status; return api("save", { task: { task_id: id, status: v } }); }, look: lookAt(id, (x) => x.status === v),
+    took: (r) => {
+      over(); putTask(r); renderPanel(); renderAll();
+      if (p.hist) panelAgain(p);
+      if (v !== "done" || was === "done") { toast(tr("Saved.")); return; }
+      kitUndo({ text: tr("Done: {t}", { t: r.title }), lang: LANG, undo: () => new Promise((ok, no) => saveRun({ send: () => api("save", { task: { task_id: id, status: was } }), look: lookAt(id, (x) => x.status === was),
+        took: (x) => { putTask(x); renderAll(); ok(); }, failed: (e) => no(new Error(said(whyNot(e)))) })) });
+    },
+    failed: (e) => { over(); if (S.panel === p) renderPanel(); toastStay(t.title + ": " + said(whyNot(e))); } });
+}
+
+const field = (id, label, control, more) => el("div", { class: "field" }, el("label", { class: "lbl", for: id, text: label }), control, more);
+function formTouch(p) { const b = $("#panel-save"); if (b) b.disabled = p.busy || (!!p.id && !formDirty(p)); }
+function lineBox(p, key, id, max, placeholder) {
+  const n = el("textarea", { class: "line-box", id, rows: "1", maxlength: String(max), placeholder, "aria-describedby": id + "-err", oninput: (e) => {
+    if (/[\r\n]/.test(n.value)) n.value = n.value.replace(/\s*[\r\n]+\s*/g, " ");
+    p.form[key] = n.value; grow(n); fieldRight(p, id); formTouch(p); } });
+  n.value = p.form[key];
+  n.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!$("#panel-save").disabled) saveTask(); } });
+  return n;
+}
+function grow(n) {
+  const side = $("#task-panel"), y = side ? side.scrollTop : 0;
+  n.style.height = "auto";
+  n.style.height = n.scrollHeight + n.offsetHeight - n.clientHeight + "px";
+  if (side && side.scrollTop !== y) side.scrollTop = y;
+}
+const growAll = () => document.querySelectorAll("#task-form .line-box").forEach(grow);
+window.addEventListener("resize", growAll);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(growAll);
+const dayWords = (s) => tr(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(s + "T00:00:00Z").getUTCDay()]) + ", " + fmtDate(s);
+const yearFits = (s) => { const y = Number(String(s).slice(0, -6)); return y >= 2020 && y <= 2099; };
+function formWrong(p) {
+  const out = {}, due = $("#t-due");
+  if (blank(p.form.title)) out["t-title"] = () => tr("Give the task a title.");
+  if ((due && due.validity.badInput) || (p.form.due_on && p.form.due_on !== p.base.due_on && !yearFits(p.form.due_on))) out["t-due"] = () => tr("Check the date: it needs a day, a month and a year from 2020 to 2099.");
+  return out;
+}
+function fieldSay(n, why) {
+  const old = n.parentNode.querySelector(".form-err");
+  if (old) old.remove();
+  markInvalid(n, !!why);
+  if (why) n.after(el("p", { class: "form-err", role: "alert", id: n.id + "-err", text: said(why) }));
+}
+function fieldRight(p, id) { if (p.wrong[id]) { delete p.wrong[id]; fieldSay($("#" + id), null); } }
+
+const cannotSee = (name) => ((S.doc && S.doc.people) || []).some((x) => x.name === name && x.sensitive === false);
+const REFUSED_SENSITIVE = "That person cannot see sensitive tasks. Choose another person.";
+function wrongPerson(who, back) {
+  kitDialog({ title: tr("Not the right person"), body: el("p", { class: "kit-calm", id: "wrong-person", text: tr("{who} cannot see sensitive tasks. Choose another person.", { who }) }), lang: LANG,
+    actions: [{ label: tr("OK"), primary: true }], onClose: back });
+}
+function refusedPerson(p, sent) {
+  const k = plain(sent.owner) !== plain(p.base.owner) ? "owner" : "sensitive";
+  wrongPerson(sent.owner, () => { if (S.panel !== p) return; if (p.form[k] === sent[k]) p.form[k] = p.base[k]; renderPanel(); });
+}
+
+function drawForm(p, say) {
+  const t = p.task, f = p.form, isNew = !t, ribbon = p.ribbon, touch = () => formTouch(p);
+  const title = lineBox(p, "title", "t-title", 200, tr("What needs doing?"));
+  title.setAttribute("aria-required", "true");
   const scope = el("select", { id: "t-scope", onchange: (e) => { f.scope_id = Number(e.target.value); touch(); } },
     scopesOf(ribbon).map((s) => el("option", { value: String(s.scope_id), selected: s.scope_id === f.scope_id ? true : null, text: LANG === "ru" ? s.name_ru : s.name_en })));
   const names = peopleOf(ribbon);
   const ownerOptions = me().manage ? names.slice() : [S.name];
   if (f.owner && !ownerOptions.includes(f.owner)) ownerOptions.unshift(f.owner);
-  const owner = el("select", { id: "t-owner", onchange: (e) => { f.owner = e.target.value; touch(); } },
+  const owner = el("select", { id: "t-owner", onchange: (e) => {
+    const who = e.target.value;
+    if (f.sensitive && cannotSee(who)) { wrongPerson(who, () => { const n = $("#t-owner"); if (n && S.panel === p) n.value = f.owner; }); return; }
+    f.owner = who; touch(); } },
     (me().manage ? [el("option", { value: "", selected: !f.owner ? true : null, text: tr("Nobody") })] : []).concat(
       ownerOptions.map((n) => el("option", { value: n, selected: n === f.owner ? true : null, text: n }))));
-  const helper = el("input", { type: "text", id: "t-helper", maxlength: "80", value: f.helper, placeholder: tr("Anyone helping (optional)"), oninput: (e) => { f.helper = e.target.value; touch(); } });
-  const due = el("input", { type: "date", id: "t-due", value: f.due_on, oninput: (e) => { f.due_on = e.target.value; touch(); } });
+  const helper = lineBox(p, "helper", "t-helper", 80, tr("Anyone helping (optional)"));
+  const inWords = () => (f.due_on && yearFits(f.due_on) ? dayWords(f.due_on) : ""), words = el("p", { class: "small due-words", id: "t-due-words", text: inWords() });
+  const due = el("input", { type: "date", id: "t-due", value: f.due_on, "aria-describedby": "t-due-err t-due-words", oninput: (e) => { f.due_on = e.target.value; words.textContent = inWords(); fieldRight(p, "t-due"); touch(); } });
   const seg = (id, label, value, options, on) => el("div", { class: "field" }, el("span", { class: "lbl", id: id + "-l", text: label }),
     el("div", { class: "seg", id, role: "group", "aria-labelledby": id + "-l" }, options.map(([v, text]) =>
-      el("button", { type: "button", class: "btn", "data-v": v, "aria-pressed": v === value ? "true" : "false", onclick: () => { on(v); touch(); renderPanel(); }, text }))));
+      el("button", { type: "button", class: "btn", "data-v": v, "aria-pressed": v === value ? "true" : "false", onclick: () => { on(v); renderPanel(); }, text }))));
   const notes = el("textarea", { id: "t-notes", rows: "4", maxlength: "8000", oninput: (e) => { f.notes = e.target.value; touch(); } }); notes.value = f.notes;
-  const piece = el("input", { type: "text", id: "t-piece", maxlength: "80", value: f.piece_ref, placeholder: tr("Catalogue reference (optional)"), oninput: (e) => { f.piece_ref = e.target.value; touch(); } });
-  const pieceLink = t && t.piece_ref ? xtLink(el("a", { class: "small link", id: "t-piece-link", href: "../catalogue/#/list?q=" + encodeURIComponent(t.piece_ref), text: tr("Open in the Catalogue") })) : null;
-
-  const stepRow = (c, i) => {
-    const box = el("input", { type: "checkbox", checked: c.done ? true : null, "aria-label": c.body,
-      onchange: (e) => { c.done = e.target.checked; if (c.item_id) tickStep(p, c.item_id, c.done); else touch(); } });
-    return el("li", { class: "step" + (c.done ? " ticked" : "") }, el("label", { class: "step-l" }, box, el("span", { text: c.body })),
-      ro ? null : el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { f.checklist.splice(i, 1); touch(); renderPanel(); }, text: "×" }));
-  };
-  const stepIn = el("input", { type: "text", id: "t-step", maxlength: "300", value: p.step, placeholder: tr("Add a step"), "aria-label": tr("Add a step"),
-    oninput: (e) => { p.step = e.target.value; if (!pendingStep(p)) { p.told.step = false; const n = $("#t-step-pending"); if (n) n.remove(); } } });
-  const addStep = () => { const v = p.step.trim(); if (!v) return; f.checklist.push(newStep(v)); p.step = ""; touch(); renderPanel(); const n = $("#t-step"); if (n) n.focus(); };
-  stepIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addStep(); } });
-  const checklist = el("div", { class: "field", id: "t-checklist" }, el("span", { class: "lbl", text: tr("Checklist") }),
-    f.checklist.length ? el("ul", { class: "steps" }, f.checklist.map(stepRow)) : null,
-    ro ? null : el("div", { class: "add-row" }, stepIn, el("button", { type: "button", class: "btn", id: "t-step-add", onclick: addStep, text: tr("Add") })),
-    !ro && p.told.step ? el("p", { class: "small", role: say, id: "t-step-pending", text: tr("Step not added yet") }) : null);
-
-  let clients;
-  if (me().crm) {
-    const res = el("ul", { class: "found", id: "t-found" });
-    const drawFound = () => {
-      res.innerHTML = "";
-      if (!p.found) return;
-      if (!p.found.length) { res.append(el("li", { class: "small", text: tr("No client found.") })); return; }
-      for (const c of p.found.filter((x) => !f.clients.some((y) => y.client_id === x.client_id))) {
-        res.append(el("li", {}, el("button", { type: "button", class: "btn found-pick", onclick: () => { f.clients.push({ client_id: c.client_id, name: c.name }); p.found = null; touch(); renderPanel(); } },
-          el("span", { text: c.name || c.client_id }), el("span", { class: "small", text: c.client_id }))));
-      }
-    };
-    let seq = 0;
-    const find = el("input", { type: "search", id: "t-client-q", placeholder: tr("Find a client by name or reference"), "aria-label": tr("Find a client by name or reference"), autocomplete: "off",
-      oninput: (e) => {
-        const q = e.target.value.trim(), mine = ++seq;
-        if (q.length < 2) { p.found = null; drawFound(); return; }
-        setTimeout(async () => {
-          if (mine !== seq || S.panel !== p) return;
-          try { const r = await api("client_search", { q }); if (mine === seq && S.panel === p) { p.found = r.clients || []; drawFound(); } }
-          catch (err) { if (mine === seq && S.panel === p) { res.innerHTML = ""; res.append(el("li", { class: "form-err", role: "alert", text: err.say() })); } }
-        }, 250);
-      } });
-    clients = el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
-      f.clients.length ? el("ul", { class: "chips" }, f.clients.map((c, i) => el("li", { class: "chip" },
-        c.client_id ? xtLink(el("a", { href: "../crm/#" + encodeURIComponent(c.client_id), title: tr("Open the client's card"), text: c.name || c.client_id })) : el("span", { text: tr("Client attached") }),
-        ro ? null : el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { f.clients.splice(i, 1); touch(); renderPanel(); }, text: "×" })))) : null,
-      ro ? null : find, ro ? null : res);
-    drawFound();
-  } else {
-    const n = f.clients.length;
-    clients = n ? el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
-      el("p", { class: "small" }, el("span", { class: "tag info client-tag", text: n === 1 ? tr("Client attached") : tr("{n} clients attached", { n }) }), " ", tr("Client names are shown to people with CRM access."))) : null;
-  }
+  const piece = lineBox(p, "piece_ref", "t-piece", 80, tr("Catalogue reference (optional)"));
+  const pieceLink = t && t.piece_ref ? xtLink(el("a", { class: "small link", id: "t-piece-link", href: pieceHref(t.piece_ref), text: tr("Open in the Catalogue") })) : null;
   const sensitive = ribbon === "backoffice" && me().sensitive ? el("label", { class: "check" },
-    el("input", { type: "checkbox", id: "t-sensitive", checked: f.sensitive ? true : null, onchange: (e) => { f.sensitive = e.target.checked; touch(); } }), el("span", { text: tr("Sensitive: seen only by those with that right") })) : null;
-
-  const err = el("p", { class: "form-err", role: "alert", id: "panel-err", hidden: p.err ? null : true, text: said(p.err) });
-  const save = el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: p.busy || (!isNew && !formDirty(p)) ? true : null, text: p.busy ? tr("Saving…") : tr(isNew ? "Add the task" : "Save changes") });
-  const archive = t && me().manage ? el("button", { type: "button", class: "btn quiet", id: "panel-archive", onclick: archiveTask, text: tr("Archive") }) : null;
-  const fields = [
-    field(tr("Title"), title),
-    el("div", { class: "two" }, field(tr("Scope"), scope), field(tr("Owner"), owner)),
-    el("div", { class: "two" }, field(tr("Due"), due), field(tr("With"), helper)),
+    el("input", { type: "checkbox", id: "t-sensitive", checked: f.sensitive ? true : null, onchange: (e) => {
+      if (e.target.checked && cannotSee(f.owner)) { wrongPerson(f.owner, () => { const n = $("#t-sensitive"); if (n && S.panel === p) n.checked = f.sensitive; }); return; }
+      f.sensitive = e.target.checked; touch(); } }), el("span", { text: tr("Sensitive: seen only by those with that right") })) : null;
+  const form = el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveTask(); } },
+    el("h2", { class: "h2", text: tr(isNew ? "New task" : "Edit the task") }),
+    field("t-title", tr("Title"), title),
+    el("div", { class: "two" }, field("t-scope", tr("Scope"), scope), field("t-owner", tr("Owner"), owner)),
+    el("div", { class: "two" }, field("t-due", tr("Due"), due, words), field("t-helper", tr("With"), helper)),
     seg("t-status", tr("Status"), f.status, STATUSES.map(([v, l]) => [v, tr(l)]), (v) => { f.status = v; }),
     seg("t-priority", tr("Priority"), f.priority, [["normal", tr("Normal")], ["high", tr("High")]], (v) => { f.priority = v; }),
-    field(tr("Notes"), notes),
-    checklist,
-    clients,
-    el("div", { class: "field" }, el("label", { class: "lbl", for: "t-piece", text: tr("Piece") }), piece, pieceLink),
-    sensitive];
-  const form = ro
-    ? el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => e.preventDefault() }, el("fieldset", { class: "ro", disabled: true }, fields))
-    : el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveTask(); } }, fields, err, el("div", { class: "form-foot" }, save, archive),
-      p.told.form && formDirty(p) && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", text: tr("Changes made while saving are not saved yet") }) : null);
-  if (ro) body.append(el("div", { class: "notice archived-note", id: "panel-archived" }, el("span", { text: tr(me().manage ? "This task is archived. Restore it to change it." : "This task is archived.") }),
-    me().manage ? el("button", { type: "button", class: "btn primary", id: "panel-restore", disabled: restoring.has(t.task_id) ? true : null, onclick: (e) => restoreTask(t.task_id, e.currentTarget, t.title), text: tr("Restore") }) : null));
-  body.append(form);
-
-  if (t) {
-    if (t.from_board) body.append(el("p", { class: "small from-board", text: tr("From the Weekly Board.") }));
-    const list = t.comment_list || [];
-    let pre = null;
-    const cIn = el("textarea", { id: "t-comment", rows: "2", maxlength: "4000", placeholder: tr("Write a comment…"), "aria-label": tr("Add a comment"),
-      oninput: (e) => {
-        const was = p.comment, now = e.target.value;
-        if (p.sentAt) p.sentAt = shiftSpan(p.sentAt, editSpan(was, now, pre, e.inputType), now.length - was.length);
-        pre = null;
-        p.comment = now; if (!pendingComment(p)) { p.told.comment = false; const n = $("#t-comment-pending"); if (n) n.remove(); } } });
-    cIn.value = p.comment;
-    cIn.addEventListener("beforeinput", (e) => { pre = { v: e.target.value, a: e.target.selectionStart, b: e.target.selectionEnd }; });
-    const send = el("button", { type: "button", class: "btn", id: "t-comment-send", disabled: p.sending !== null ? true : null, text: tr("Send"), onclick: () => sendComment(p) });
-    parts.push(frame(tr("Comments"), list.length ? String(list.length) : null, [
-      list.length ? el("ul", { class: "comment-list" }, list.map((c) => el("li", { class: "comment" },
-        el("div", { class: "small" }, el("b", { text: c.author }), el("span", { text: fmtDate(c.at) + ", " + fmtTime(c.at) })), el("p", { text: c.body })))) : el("p", { class: "small", text: tr("No comments yet.") }),
-      ro ? null : el("div", { class: "add-row top" }, cIn, send),
-      !ro && p.cerr ? el("p", { class: "form-err", role: "alert", id: "t-comment-err", text: said(p.cerr) }) : null,
-      !ro && p.told.comment ? el("p", { class: "small", role: say, id: "t-comment-pending", text: tr(p.sending !== null && p.comment === p.sending ? "Sending…" : "Comment not sent yet") }) : null], { id: "t-comments" }));
-    parts[parts.length - 1].append(el("details", { class: "history", id: "t-history" }, el("summary", { text: tr("History") }),
-      el("p", { class: "small", text: tr("Added by {who}, {when}", { who: t.created_by, when: fmtDate(t.created_at) }) }),
-      el("ul", {}, (t.history || []).map((h) => el("li", { class: "small", text: fmtDate(h.at) + ", " + fmtTime(h.at) + " · " + h.actor + " · " + tr(h.action)
-        + (h.what && h.what.changed ? ": " + h.what.changed.filter((x) => x !== "created").join(", ") : "") })))));
+    field("t-notes", tr("Notes"), notes),
+    el("div", { class: "field", id: "t-checklist" }, el("span", { class: "lbl", text: tr("Checklist") }), stepList(p), stepAdd(p, say)),
+    clientField(p, touch),
+    field("t-piece", tr("Piece"), piece, pieceLink),
+    sensitive,
+    el("p", { class: "form-err", role: "alert", id: "panel-err", hidden: p.err ? null : true, text: said(p.err) }),
+    el("div", { class: "form-foot" },
+      el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: p.busy || (!isNew && !formDirty(p)) ? true : null, text: p.busy ? tr("Saving…") : tr(isNew ? "Add the task" : "Save changes") }),
+      el("button", { type: "button", class: "btn", id: "panel-cancel", disabled: p.busy ? true : null, onclick: cancelEdit, text: tr("Cancel") })),
+    p.told.form && formDirty(p) && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", text: tr("Changes made while saving are not saved yet") }) : null);
+  for (const n of [title, due]) if (p.wrong[n.id]) fieldSay(n, p.wrong[n.id]);
+  return form;
+}
+function clientField(p, touch) {
+  const f = p.form;
+  if (!me().crm) {
+    const n = f.clients.length;
+    return n ? el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
+      el("p", { class: "small" }, el("span", { class: "tag info client-tag", text: n === 1 ? tr("Client attached") : tr("{n} clients attached", { n }) }), " ", tr("Client names are shown to people with CRM access."))) : null;
   }
-  return parts;
+  const res = el("ul", { class: "found", id: "t-found" });
+  const drawFound = () => {
+    res.innerHTML = "";
+    if (!p.found) return;
+    if (!p.found.length) { res.append(el("li", { class: "small", text: tr("No client found.") })); return; }
+    for (const c of p.found.filter((x) => !f.clients.some((y) => y.client_id === x.client_id))) {
+      res.append(el("li", {}, el("button", { type: "button", class: "btn found-pick", onclick: () => { f.clients.push({ client_id: c.client_id, name: c.name }); p.found = null; touch(); renderPanel(); } },
+        el("span", { text: c.name || c.client_id }), el("span", { class: "small", text: c.client_id }))));
+    }
+  };
+  let seq = 0;
+  const find = el("input", { type: "search", id: "t-client-q", placeholder: tr("Find a client by name or reference"), "aria-label": tr("Find a client by name or reference"), autocomplete: "off",
+    oninput: (e) => {
+      const q = e.target.value.trim(), mine = ++seq;
+      if (q.length < 2) { p.found = null; drawFound(); return; }
+      setTimeout(async () => {
+        if (mine !== seq || S.panel !== p) return;
+        try { const r = await api("client_search", { q }); if (mine === seq && S.panel === p) { p.found = r.clients || []; drawFound(); } }
+        catch (err) { if (mine === seq && S.panel === p) { res.innerHTML = ""; res.append(el("li", { class: "form-err", role: "alert", text: err.say() })); } }
+      }, 250);
+    } });
+  drawFound();
+  return el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
+    f.clients.length ? el("ul", { class: "chips" }, f.clients.map((c, i) => el("li", { class: "chip" },
+      xtLink(el("a", { href: clientHref(c.client_id), title: tr("Open the client's card"), text: c.name || c.client_id })),
+      el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { f.clients.splice(i, 1); touch(); renderPanel(); }, text: "×" })))) : null,
+    find, res);
+}
+
+function drawComments(p, say) {
+  const t = p.task, ro = !!t.archived, list = t.comment_list || [];
+  let pre = null;
+  const cIn = el("textarea", { id: "t-comment", rows: "2", maxlength: "4000", placeholder: tr("Write a comment…"), "aria-label": tr("Add a comment"),
+    oninput: (e) => {
+      const was = p.comment, now = e.target.value;
+      if (p.sentAt) p.sentAt = shiftSpan(p.sentAt, editSpan(was, now, pre, e.inputType), now.length - was.length);
+      pre = null;
+      p.comment = now; if (!pendingComment(p)) { p.told.comment = false; const n = $("#t-comment-pending"); if (n) n.remove(); } } });
+  cIn.value = p.comment;
+  cIn.addEventListener("beforeinput", (e) => { pre = { v: e.target.value, a: e.target.selectionStart, b: e.target.selectionEnd }; });
+  const send = el("button", { type: "button", class: "btn primary", id: "t-comment-send", disabled: p.sending !== null ? true : null, text: tr("Send"), onclick: () => sendComment(p) });
+  return frame(el("h3", { class: "h2", text: tr("Comments") }), list.length ? String(list.length) : null, [
+    list.length ? el("ul", { class: "comment-list" }, list.map((c) => el("li", { class: "comment" },
+      el("div", { class: "small" }, el("b", { text: c.author }), el("span", { text: fmtDate(c.at) + ", " + fmtTime(c.at) })), el("p", { text: c.body })))) : el("p", { class: "small", text: tr("No comments yet.") }),
+    ro ? null : el("div", { class: "add-row top" }, cIn, send),
+    !ro && p.cerr ? el("p", { class: "form-err", role: "alert", id: "t-comment-err", text: said(p.cerr) }) : null,
+    !ro && p.told.comment ? el("p", { class: "small", role: say, id: "t-comment-pending", text: tr(p.sending !== null && p.comment === p.sending ? "Sending…" : "Comment not sent yet") }) : null,
+    el("details", { class: "history", id: "t-history", open: p.hist ? true : null, ontoggle: (e) => { if (e.target.open !== p.hist) histOpen(p, e.target.open); } }, el("summary", { text: tr("History") }),
+      p.histErr ? el("p", { class: "small", role: "status", text: said(p.histErr) }) : null,
+      el("ul", {}, (t.history || []).map((h) => el("li", { class: "small", text: fmtDate(h.at) + ", " + fmtTime(h.at) + " · " + h.actor + " · " + histWords(h) })))),
+    el("p", { class: "small added-by", text: tr("Added by {who}, {when}", { who: t.created_by, when: fmtDate(t.created_at) }) + (t.from_board ? ". " + tr("From the Weekly Board.") : "") }),
+    !ro && me().manage ? el("button", { type: "button", class: "btn quiet", id: "panel-archive", onclick: archiveTask, text: tr("Archive") }) : null], { id: "t-comments" });
+}
+async function histOpen(p, open) {
+  p.hist = open; p.histErr = null;
+  if (open && !(await panelAgain(p)) && S.panel === p) { p.histErr = () => tr("The newest changes could not be read."); renderPanel(); }
+}
+const HIST_DID = { created: "created", changed: "changed", archived: "archived", restored: "restored", carried_over: "brought over from the Weekly Board", suggestion_accepted: "added from a suggestion" };
+const HIST_WHAT = { title: "title", scope: "scope", owner: "owner", helper: "who helps", due: "due date", priority: "priority", status: "status", notes: "notes", piece: "piece", sensitive: "sensitive mark", clients: "clients", checklist: "checklist" };
+const own = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);
+function histWords(h) {
+  const list = (h.what && Array.isArray(h.what.changed) ? h.what.changed : []).map((x) => String(x).split(":")).filter(([k]) => own(HIST_WHAT, k))
+    .map(([k, v]) => tr(HIST_WHAT[k]) + (k === "status" && STATUSES.some((s) => s[0] === v) ? " (" + statusName(v) + ")" : ""));
+  return tr(own(HIST_DID, h.action) || "changed") + (list.length ? ": " + list.join(", ") : "");
 }
 function editSpan(was, now, pre, kind) {
   const d = now.length - was.length;
@@ -3333,17 +3530,26 @@ function tickStep(p, id, done) {
 }
 function saveTask() {
   const p = S.panel;
-  if (!p || p.busy) return;
-  if (!p.form.title.trim()) { p.err = () => tr("Give the task a title."); renderPanel(); const n = $("#t-title"); if (n) { markInvalid(n, true); n.focus(); } return; }
+  if (!p || p.busy || !p.form) return;
+  const quiet = !p.edit;
+  if (!quiet) {
+    p.wrong = formWrong(p);
+    for (const id of ["t-title", "t-due"]) { const n = $("#" + id); if (n) fieldSay(n, p.wrong[id]); }
+    const first = $("#" + Object.keys(p.wrong)[0]);
+    if (first) { first.focus(); return; }
+    kitUndoClear();
+  }
   const sent = copyForm(p.form), isNew = !p.task;
   p.busy = true; p.err = null; p.sentKey = formKey(sent);
   renderPanel();
   saveRun({ panel: p, send: () => (p.task ? sendChange(p, sent) : sendNew(p, sent)), look: () => p.unsure && p.unsure.look(),
-    took: (r) => { p.unsure = null; saveTook(p, sent, r, isNew); },
+    took: (r) => { p.unsure = null; saveTook(p, sent, r, isNew, quiet); },
     failed: (e) => {
       p.busy = false;
       if (!mayBeSaved(e) && !e.unsent) p.unsure = null;
-      if (S.panel !== p) { toastStay(sent.title.trim() + ": " + said(whyNot(e))); return; }
+      const gone = () => toastStay(sent.title.trim() + ": " + said(whyNot(e)));
+      if (S.panel !== p) { gone(); return; }
+      if (e.message === REFUSED_SENSITIVE) { renderPanel(); kitDlgAfter(() => { if (S.panel === p) refusedPerson(p, sent); else if (!S.locked) gone(); }); return; }
       p.err = whyNot(e);
       renderPanel();
     } });
@@ -3385,23 +3591,27 @@ async function sendChange(p, sent) {
   p.unsure = { form: sent, look: async () => { const t = await api("task", { task_id: id }); return stands(t, out) ? t : null; } };
   return Object.assign({}, now, await api("save", { task: out }));
 }
-function saveTook(p, sent, r, isNew) {
+function saveTook(p, sent, r, isNew, quiet) {
   const nothing = r.nothing, here = S.panel === p, more = here && formKey(p.form) !== p.sentKey;
   delete r.nothing;
   if (here) {
     const now = formOf(r), form = rebase(sent, p.form, now, sent, p.ticks).form;
     p.task = Object.assign({}, p.task || {}, r); p.id = r.task_id; p.base = now;
-    if (isNew && route().id === "new") addrPut(taskAddr(p), under); p.orig = formKey(now); p.form = form;
-    p.busy = false; p.told = { comment: pendingComment(p), step: pendingStep(p), form: more }; p.said = false;
+    p.orig = formKey(now); p.form = form;
+    p.busy = false;
+    if (isNew) addrNamed(p);
+    if (!quiet) { p.told = { comment: pendingComment(p), step: pendingStep(p), form: more }; p.said = false; }
   }
   putRow(r);
-  toast(tr(isNew ? "Task added." : nothing ? "Nothing to save. The task stays as it is." : "Saved."));
-  if (!here) { renderAll(); return; }
-  if (!pendingComment(p) && !pendingStep(p) && !formDirty(p)) { dropPanel(); return; }
+  if (!quiet || !here) toast(tr(isNew ? "Task added." : nothing ? "Nothing to save. The task stays as it is." : "Saved."));
   renderAll();
-  renderPanel();
-  const n = $(pendingStep(p) ? "#t-step" : "#t-comment"), act = document.activeElement;
-  if (n && !(act && act.closest && act.closest("#task-panel input, #task-panel textarea, #task-panel select"))) n.focus({ preventScroll: true });
+  if (!here) return;
+  if (p.hist) panelAgain(p);
+  if (quiet || more) { renderPanel(); if (quiet && !p.edit && formDirty(p)) saveTask(); return; }
+  const at = document.activeElement, typing = !!at && at.id === "t-comment";
+  if (typing) { p.edit = false; renderPanel(); return; }
+  panelMode(p, false);
+  if (pendingStep(p)) $("#t-step").focus(); else if (pendingComment(p)) $("#t-comment").focus();
 }
 async function archiveTask() {
   const p = S.panel;
@@ -3451,6 +3661,13 @@ function addrClose() {
   if (!onGuard()) { addrPut(list, 0); return; }
   unsavedBack.off();
   stepBack(() => !onGuard()).then(() => { if (!S.panel) addrPut(list, 0); unsavedStart(); });
+}
+function addrNamed(p) {
+  const put = () => { if (S.panel === p && route().id === "new") addrPut(taskAddr(p), under); };
+  if (route().id !== "new") return;
+  if (!onGuard()) { put(); return; }
+  unsavedBack.off();
+  stepBack(() => !onGuard()).then(() => { put(); unsavedStart(); });
 }
 let unsavedBack = null;
 function unsavedStart() { unsavedBack = kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping }); }
