@@ -120,7 +120,7 @@ begin
   assert (select ok and device_id is null from auth_attempts where id = (g->>'try')::bigint), '(d) the try is right, with no device';
   assert not exists (select 1 from ses_devices where marker_hash = pg_temp.fp(29)), '(d) no device row for the 9th browser';
   assert (select count(*) from ses_devices where forgotten_at is not null) = 0, '(d) nothing forgotten';
-  assert (select count(*) from sec_notices) = 0, '(d) no notice';
+  assert (select count(*) from sec_notices) = 1 and (select kind || ' ' || person from sec_notices) = 'device_full Zz Dana', '(d) since wave 6 one notice says that it is not remembered, and no other';
   for i in 21..28 loop assert ses_device_of(pg_temp.fp(i)) is not null, '(d) shared device ' || i || ' still remembered'; end loop;
   -- another person (fewer than 8 devices of their own) still gets a new device.
   r := pg_temp.right('198.51.100.31', pg_temp.fp(30), 'Zz Emil', 'Zz Phone 30');

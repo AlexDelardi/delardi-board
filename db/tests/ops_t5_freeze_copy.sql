@@ -43,9 +43,12 @@
 -- and the figures' step of Performance (20270108_perf_w6_01_figures), undone before all of these
 \set perf_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/perf_w6_01_figures_rollback.sql`
 \set perf_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270108_perf_w6_01_figures.sql db/migrations/archive/20270108_perf_w6_01_figures.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
--- and the step of Tasks after it (20270109_tsk_w6_01_sensitive_owner), undone first of all
+-- and the step of Tasks after it (20270109_tsk_w6_01_sensitive_owner), undone before them
 \set tsk_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/tsk_w6_01_sensitive_owner_rollback.sql`
 \set tsk_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270109_tsk_w6_01_sensitive_owner.sql db/migrations/archive/20270109_tsk_w6_01_sensitive_owner.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+-- and the step of Access after it (20270110_acc_w6_01_access), undone before that one
+\set accw_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w6_01_access_rollback.sql`
+\set accw_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270110_acc_w6_01_access.sql db/migrations/archive/20270110_acc_w6_01_access.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 \ir fixtures/frozen_history.sql
 select set_config('zz.drift_q', :'drift_q', true) as a, set_config('zz.drift_before', :'drift_before', true) as b \gset zz_
@@ -558,6 +561,8 @@ begin
 end $$;
 
 -- ---- the rollback file (here inside the transaction, its own begin and commit left out), the later steps undone first
+:accw_rollback
+;
 :tsk_rollback
 ;
 :perf_rollback
@@ -637,6 +642,8 @@ set local check_function_bodies = off;
 :perf_body
 ;
 :tsk_body
+;
+:accw_body
 ;
 set local check_function_bodies = on;
 do $$
