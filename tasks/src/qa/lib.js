@@ -152,6 +152,14 @@ function other(pass, action, body) {
 const taskOf = (title) => mock.tasks.find((t) => t.title === title);
 const stayed = (page) => page.$$eval("#toast-stay p", (n) => n.map((x) => x.textContent));      // the messages that stay until they are closed
 const toastOn = (page) => page.evaluate(() => { const t = document.querySelector("#toast"); return t.classList.contains("show") ? t.textContent : ""; });      // the passing word that is up
+// The undo bar (ui/undo.js): what it says, once it has said it. And: a press with the mouse on the middle of something, then a
+// second one at the same place after gap ms, whatever stands there by then.
+const undoText = async (page) => { await page.waitForFunction(() => (document.querySelector(".kit-undo-text") || {}).textContent); return page.textContent(".kit-undo-text"); };
+async function doubleTap(page, sel, gap) {
+  await page.locator(sel).first().scrollIntoViewIfNeeded();
+  const b = await page.locator(sel).first().boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+  await page.mouse.click(x, y); await page.waitForTimeout(gap); await page.mouse.click(x, y);
+}
 // The archive: its rows, once it is there; and whether the focus is on this one.
 const archRows = (page) => page.$$eval("#archive-list .task", (ns) => ns.map((n) => n.querySelector(".task-title").textContent));
 const archList = (page) => page.waitForFunction(() => document.querySelector("#archive-list, #archive-empty, #archive-err"));
@@ -162,5 +170,5 @@ module.exports = {
   fs, path, mock, HTML_FILE, PAGE_URL, API, SHOTS, BUILT, CF, yes, no, cfInfo, rowsAre, results, check, recordGates,
   setup, SESSION_KEY, sessionFor, login, gates, handedOver, loaded, noHScroll, titles, callsOf, toastText, go,
   barParts, barTitle, openMenu, closeMenu, chooseLang, shot, archRows, archList, focusIs, counts,
-  other, taskOf, stayed, toastOn,
+  other, taskOf, stayed, toastOn, undoText, doubleTap,
 };

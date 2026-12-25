@@ -1,9 +1,31 @@
 /* My tasks, Done, the Archive (lists.js): what their rows hold. The row itself is base.css, and Team's rows are the same. */
+/* the box that marks a task done: drawn 22 px in a square of 44 at the row's left */
+.tick { display: flex; flex: none; align-items: center; justify-content: center; width: var(--tap); height: var(--tap); padding: 0; background: none; border: 0; }
+.tick-box { display: block; position: relative; width: 22px; height: 22px; background: var(--white); border: 1.5px solid var(--navy); }
+.tick:hover .tick-box { outline: 1px solid var(--navy); }
+.tick[aria-checked="true"] .tick-box { background: var(--navy); }
+.tick[aria-checked="true"] .tick-box::after { content: ""; position: absolute; top: 2px; left: 6px; width: 6px; height: 11px; border: solid var(--white); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.tick + .task-open { padding-left: 0; }
+/* under the title: where it stands, whose, for whom, in words; then the tags and the counts */
+.sub { min-width: 0; color: var(--slate); font: 13px/1.4 var(--sans); overflow-wrap: anywhere; }
 .meta-bit { color: var(--slate); font: 13px/1.4 var(--sans); }
+.arch .when { white-space: nowrap; }
+.task-end { padding-right: 12px; }
 .due.late { font-weight: 700; }
 .task.is-done .task-title { color: var(--slate); text-decoration: line-through; }
-.task .quick { flex: none; margin-right: 12px; padding: 0 14px; font-size: 13px; }
-.client-tag { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 13px; }
-.is-archived .arch .when { white-space: nowrap; }
+.task .btn.quick { flex: none; margin-right: 12px; padding: 0 14px; font-size: 13px; }
 .list-note { margin: 12px 0 0; }
-@container kit-frame (max-width: 480px) { .task .quick { margin-right: 8px; padding: 0 10px; } }
+.list-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 0 0; border-top: 1px solid var(--mist); }
+/* a narrow frame: the date keeps its column and may take two lines; a button goes under the words */
+@container kit-frame (max-width: 480px) {
+  .tick + .task-open { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
+  .tick + .task-open .task-end { grid-column: 2; grid-row: 1 / span 2; width: min-content; padding-right: 4px; text-align: right; white-space: normal; }
+  .task:has(> .btn.quick) { flex-wrap: wrap; gap: 0; padding-bottom: 12px; }
+  .task:has(> .btn.quick) .task-open { flex-basis: 100%; }
+  .task .btn.quick { margin: 0 0 0 12px; }
+}
+/* the undo bar keeps off the open task: under the list beside it; over the page the task can be scrolled clear of it. The messages stand above the bar (--undo-h: lists.js) */
+body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 901px) { body:has(#task-panel) > .kit-undo { right: auto; left: 24px; width: calc(100% - 480px - 72px); margin: 0; } }
+@media (min-width: 1101px) { body:has(#task-panel) > .kit-undo { width: calc(100% - 560px - 72px); } }
+@media (max-width: 900px) { body:has(> .kit-undo) #task-panel { padding-bottom: calc(var(--undo-h, 60px) + 32px + env(safe-area-inset-bottom, 0px)); scroll-padding-bottom: calc(var(--undo-h, 60px) + 32px); } }

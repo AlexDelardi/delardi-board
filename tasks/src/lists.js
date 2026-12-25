@@ -1,34 +1,126 @@
 /* Delardi Task tracker — lists.js
    The rows of a task and the lists they stand in: My tasks, Done, and the Archive of a manager. */
+Object.assign(RU, {
+  "Done: {t}": "Готово: {t}", "Undone.": "Отменено.", "Steps: {done} of {all}": "Шаги: {done} из {all}",
+  "Show more": "Показать ещё", "{n} of {all}": "{n} из {all}",
+});
+/* --------------------------------------------------------------- done, and back
+   A press on the box of a row marks its task done, and a bar offers Undo for 15 seconds (ui/undo.js): the status it had comes back.
+   The row is held in its place, ticked, until the bar is gone, so nothing moves under a finger and a double tap finishes one task.
+   A second task takes the bar over; the first stays done. Reopen (Done) puts back the status the task's history names, asks nothing
+   and has no Undo (the day it was finished would not come back); its row is held for as long as the page says so. */
+const held = new Map();            // task id → { t: the task as it stood when it was pressed, busy, at: when, until: shown at least so long }
+let heldIn = "";                   // the list they stand in (its screen and what chooses its rows): another list holds nothing
+let rowsWere = null, movedAt = -1e6;           // the rows of that list, and when others came to stand in their places
+let holdClock = null, barFor = null, barKeys = false, barHigh = 0;          // the bar: whose task it is about, is the keyboard on it, its height
+const TAP_MS = 500;                // a second tap within this time belongs to the first
+function inList(name) { if (name !== heldIn) { held.clear(); heldIn = name; rowsWere = null; movedAt = -1e6; } }
+// The tasks a list is made of, one that is held as it stood; and the rows as they are drawn, in their order.
+const listed = (name) => { inList(name); return tasksHere().map((t) => (held.has(t.task_id) ? held.get(t.task_id).t : t)); };
+function standing(list) {
+  const now = list.map((t) => t.task_id).join();
+  if (rowsWere !== null && now !== rowsWere) movedAt = performance.now();
+  rowsWere = now;
+  return list;
+}
+const justMoved = () => performance.now() - movedAt < TAP_MS;       // the second tap was meant for the row that has gone
+const openOf = (list) => list.filter((t) => !held.has(t.task_id)).length;
+const rowNode = (id) => $('#list li[data-id="' + CSS.escape(id) + '"]');
+function hold(t) {
+  held.set(t.task_id, { t: Object.assign({}, t), busy: true, at: performance.now(), until: 0 });
+  renderAll();
+  clearInterval(holdClock);
+  holdClock = setInterval(holdLook, 200);
+}
+// Is the bar still up, or something on its way? Else the held rows go.
+function holdLook() {
+  const bar = $(".kit-undo"), high = bar ? bar.offsetHeight : 0;
+  if (high !== barHigh) { barHigh = high; document.documentElement.style.setProperty("--undo-h", high + "px"); toastPlace(); }       // the messages stand above it
+  if (bar) barKeys = bar.contains(document.activeElement);
+  if (!S.locked && (bar || [...held.values()].some((h) => h.busy || h.until > Date.now()))) return;
+  clearInterval(holdClock);
+  // the keyboard goes on to the next row that stays
+  const a = document.activeElement, li = a && a.closest("#list .task") || (barKeys && barFor && rowNode(barFor)), rows = [...document.querySelectorAll("#list .task")], i = rows.indexOf(li);
+  const stays = (n) => !held.has(n.getAttribute("data-id")), next = i < 0 || stays(li) ? null : rows.slice(i).find(stays) || rows.slice(0, i).reverse().find(stays);
+  const lost = i >= 0 && !stays(li), any = held.size > 0;
+  held.clear(); barFor = null; barKeys = false;
+  if (S.locked || !any) return;
+  renderAll();
+  if (lost) { const n = (next && rowNode(next.getAttribute("data-id")) || document).querySelector(next ? ".quick" : "#list h1.title"); if (n) n.focus({ preventScroll: true }); }
+}
+const notTaken = (t) => (e) => { held.delete(t.task_id); toastStay(t.title + ": " + said(whyNot(e))); renderAll(); };
+const settled = (t, r, ms) => { const h = held.get(t.task_id); if (h) { h.busy = false; h.until = Date.now() + ms; } putTask(r); };
+function markDone(t) {
+  const h = held.get(t.task_id);
+  if (h) { if (!h.busy && performance.now() - h.at > TAP_MS) takeBack(h.t).then((ok) => { if (ok) toast(tr("Undone.")); }); return; }
+  if (justMoved()) return;
+  hold(t);
+  saveRun({ send: () => api("save", { task: { task_id: t.task_id, status: "done" } }), look: lookAt(t.task_id, (x) => x.status === "done"), failed: notTaken(t),
+    took: (r) => {
+      settled(t, r, 0); barFor = t.task_id;
+      const name = t.title.length > 60 ? t.title.slice(0, 59).trimEnd() + "…" : t.title;
+      kitUndo({ text: tr("Done: {t}", { t: name }), lang: LANG, undo: () => takeBack(t) });
+      renderAll();
+    } });
+}
+// The task as it stood before the press gets its status back. → a promise: did it? (After a lock nobody hears of it.)
+function takeBack(t) {
+  const id = t.task_id, h = held.get(id), keys = barKeys || ($(".kit-undo") || document.head).contains(document.activeElement);
+  if (h) { h.busy = true; h.at = performance.now(); }
+  return new Promise((over) => saveRun({ send: () => api("save", { task: { task_id: id, status: t.status } }), look: lookAt(id, (x) => x.status === t.status),
+    took: (r) => {
+      held.delete(id); putTask(r); renderAll();
+      const box = rowNode(id) && rowNode(id).querySelector(".quick");
+      if (keys && box) box.focus({ preventScroll: true });
+      over(true);
+      if (barFor === id && !$(".kit-undo-btn:disabled")) kitUndoClear();            // taken back by the box: the bar has nothing left to offer
+    },
+    failed: (e) => { if (h) h.busy = false; kitUndoClear(); toastStay(t.title + ": " + said(whyNot(e))); over(false); } }));
+}
+// The status a finished task had before: the last one its history names before "done". None named (never moved, or it came from the Board): To do.
+function statusBefore(t) {
+  let done = false;
+  for (const h of t.history || []) for (const c of (h.what && Array.isArray(h.what.changed) ? h.what.changed : [])) {
+    const s = String(c).startsWith("status:") ? String(c).slice(7) : null;
+    if (s === "done") done = true; else if (s && done) return s;
+  }
+  return "todo";
+}
+function reopen(t) {
+  const id = t.task_id;
+  if (held.has(id) || justMoved()) return;
+  hold(t);
+  saveRun({ look: lookAt(id, (x) => x.status !== "done"), failed: notTaken(t),
+    send: async () => { const x = await api("task", { task_id: id }); return x.status !== "done" ? x : api("save", { task: { task_id: id, status: statusBefore(x) } }); },
+    took: (r) => { settled(t, r, 3000); toast(tr("Reopened.")); renderAll(); } });
+}
+
 /* --------------------------------------------------------------- task rows */
-function clientChips(t) {
+// The words under a title: where it stands, whose it is, its clients and its piece
+const subLine = (parts) => el("span", { class: "sub" }, parts.flat().filter(Boolean).flatMap((x, i) => (i ? [" · ", x] : [x])));
+function clientWords(t) {
   const cs = t.clients || [];
-  if (!cs.length) return null;
-  if (!me().crm || cs.every((c) => !c.name)) return chip(cs.length === 1 ? tr("Client attached") : tr("{n} clients attached", { n: cs.length }), "info", "client-tag");
-  return cs.map((c) => chip(c.name || c.client_id, "info", "client-tag"));
+  if (cs.length && (!me().crm || cs.every((c) => !c.name))) return cs.length === 1 ? tr("Client attached") : tr("{n} clients attached", { n: cs.length });
+  return cs.map((c) => c.name || c.client_id);
 }
 function taskRow(t, opts) {
-  const o = opts || {};
-  const done = t.status === "done";
-  const g = done ? null : dueGroup(t.due_on);
-  const steps = t.checklist || [], ticked = steps.filter((c) => c.done).length;
+  const o = opts || {}, id = t.task_id, h = held.get(id), done = t.status === "done", struck = done !== !!h;
+  const g = done ? null : dueGroup(t.due_on), steps = t.checklist || [];
   const meta = [
-    o.scope === false ? null : chip(scopeName(t.scope_id), "line"),
+    subLine([o.scope === false ? null : scopeName(t.scope_id), o.owner === false ? null : el("span", { class: "who", text: (t.owner || tr("Nobody")) + (t.helper ? " + " + t.helper : "") }), clientWords(t), t.piece_ref]),
     t.priority === "high" && !done ? chip(tr("High"), "act") : null,
-    done ? null : t.status !== "todo" ? chip(statusName(t.status), "info") : null,
+    !done && t.status !== "todo" ? chip(statusName(t.status), "info") : null,
     t.sensitive ? chip(tr("Sensitive"), "info") : null,
-    o.owner === false ? null : el("span", { class: "meta-bit who", text: (t.owner || tr("Nobody")) + (t.helper ? " + " + t.helper : "") }),
-    steps.length ? el("span", { class: "meta-bit", text: tr("{done} of {all}", { done: ticked, all: steps.length }) + " ✓" }) : null,
+    steps.length ? el("span", { class: "meta-bit", text: tr("Steps: {done} of {all}", { done: steps.filter((c) => c.done).length, all: steps.length }) }) : null,
     t.comments ? el("span", { class: "meta-bit", text: pl(t.comments, "comment") }) : null,
-    clientChips(t),
   ];
-  const quick = el("button", { type: "button", class: "btn quick", "data-id": t.task_id,
-    onclick: (ev) => { ev.stopPropagation(); quickStatus(t, done ? "todo" : "done"); }, text: tr(done ? "Reopen" : "Mark done") });
-  return listRow({ id: t.task_id, cls: [done ? "is-done" : "", g === "overdue" ? "is-late" : ""].filter(Boolean).join(" "), label: t.title, title: t.title, meta, after: quick, current: isOpen(t.task_id), open: () => openTask(t.task_id),
-    end: done ? tr("done {d}", { d: fmtDate(t.done_at) }) : t.due_on ? el("span", { class: "due" + (g === "overdue" ? " late" : ""), text: tr("due {d}", { d: dayLabel(t.due_on) }) }) : null });
+  const what = tr(done ? "Reopen" : "Mark done"), label = what + ": " + t.title;
+  const box = done ? null : el("button", { type: "button", class: "tick quick", role: "checkbox", "aria-checked": h ? "true" : "false", "aria-label": label, title: what, onclick: () => markDone(t) }, el("span", { class: "tick-box" }));
+  const back = done ? el("button", { type: "button", class: "btn quick", "aria-label": label, "aria-disabled": h ? "true" : null, onclick: () => reopen(t), text: what }) : null;
+  return listRow({ id, cls: [struck ? "is-done" : "", g === "overdue" ? "is-late" : ""].filter(Boolean).join(" "), label: t.title, title: t.title, meta, before: box, after: back, current: isOpen(id), open: () => openTask(id),
+    end: done ? tr("done {d}", { d: fmtDate(t.done_at) }) : t.due_on ? el("span", { class: "due" + (g === "overdue" ? " late" : ""), text: tr("due {d}", { d: dayLabel(t.due_on).replace(/ /g, "\u00a0") }) }) : null });
 }
 const isOpen = (id) => !!S.panel && S.panel.id === id;
-const quickStatus = (t, status) => saveQuick(t, { status }, (x) => x.status === status, () => tr(status === "done" ? "Done." : "Reopened."));
 const byDue = (a, b) => (a.due_on || "9999").localeCompare(b.due_on || "9999") || (a.priority === "high" ? 0 : 1) - (b.priority === "high" ? 0 : 1) || a.created_at.localeCompare(b.created_at);
 function newTaskButton() {
   return el("button", { type: "button", class: "btn primary", id: "new-task", onclick: () => openTask(null), text: tr("New task") });
@@ -41,23 +133,32 @@ function renderMy(main) {
   const sec = listScreen("screen-my", tr("My tasks"), [ribbonSwitch(), newTaskButton()]);
   main.append(sec);
   if (pending(sec)) return;
-  const mine = tasksHere().filter((t) => t.status !== "done" && (t.owner === S.name || t.helper === S.name)).sort(byDue);
+  const mine = standing(listed("my " + S.ribbon).filter((t) => t.status !== "done" && (t.owner === S.name || t.helper === S.name)).sort(byDue));
   if (!mine.length) { sec.append(emptyBox("my-empty", tr("Nothing here. Enjoy it, or add a task."))); return; }
   for (const [key, label] of [["overdue", "Overdue"], ["today", "Today"], ["week", "This week"], ["later", "Later"], ["none", "No date"]]) {
     const list = mine.filter((t) => dueGroup(t.due_on) === key);
     if (!list.length) continue;
-    sec.append(groupHead(tr(label), list.length, { key, late: key === "overdue" }),
+    sec.append(groupHead(tr(label), openOf(list), { key, late: key === "overdue" }),
       el("ul", { class: "tasks", "data-group": key }, list.map((t) => taskRow(t, { owner: t.owner !== S.name }))));
   }
 }
+const DONE_STEP = 30;
+let doneShown = DONE_STEP;         // how many of the finished tasks are shown; Done opened again starts afresh
 function renderDone(main) {
-  const sec = listScreen("screen-done", tr("Done"), ribbonSwitch());
+  const sec = listScreen("screen-done", tr("Done"), ribbonSwitch()), name = "done " + S.ribbon;
   main.append(sec);
   if (pending(sec)) return;
-  const list = tasksHere().filter((t) => t.status === "done").sort((a, b) => String(b.done_at).localeCompare(String(a.done_at)));
-  if (!list.length) { sec.append(emptyBox("done-empty", tr("No finished tasks in the last 60 days."))); return; }
+  if (name !== heldIn) doneShown = DONE_STEP;
+  const all = listed(name).filter((t) => t.status === "done").sort((a, b) => String(b.done_at).localeCompare(String(a.done_at)));
+  if (!all.length) { sec.append(emptyBox("done-empty", tr("No finished tasks in the last 60 days."))); return; }
+  const list = standing(all.slice(0, doneShown));
   sec.append(el("p", { class: "small list-note", text: tr("Finished tasks stay here for 60 days.") }));
   sec.append(el("ul", { class: "tasks" }, list.map((t) => taskRow(t))));
+  if (all.length > list.length) sec.append(el("div", { class: "list-more" }, el("button", { type: "button", class: "btn", id: "done-more", onclick: () => {
+    doneShown += DONE_STEP; renderAll();
+    const first = document.querySelectorAll("#screen-done .task-open")[list.length];          // the keyboard goes on where the list went on
+    if (first) first.focus({ preventScroll: true });
+  }, text: tr("Show more") }), el("span", { class: "small", id: "done-count", text: tr("{n} of {all}", { n: list.length, all: all.length }) })));
 }
 // What a screen shows while the tasks are loading or could not be loaded. → true when it should stop there.
 function pending(sec) {
@@ -138,13 +239,12 @@ function archiveRow(t) {
   const parts = dated ? tr("Archived by {who}, {when}", { who: t.archived_by, when: "\u0001" }).split("\u0001") : [tr("Archived")];
   const when = dated ? fmtDate(t.archived_at) : "";
   const meta = [
-    chip(tr(RIBBON_NAME[t.ribbon] || "") + " · " + scopeName(t.scope_id), "line"),
+    subLine([el("span", { class: "where", text: tr(RIBBON_NAME[t.ribbon] || "") + " / " + scopeName(t.scope_id) }), el("span", { class: "who", text: owner }),
+      dated ? el("span", { class: "arch" }, parts[0], el("span", { class: "when", text: when }), parts[1] || "") : el("span", { class: "arch", text: parts[0] })]),
     t.sensitive ? chip(tr("Sensitive"), "info") : null,
-    el("span", { class: "meta-bit who", text: owner }),
-    dated ? el("span", { class: "meta-bit arch" }, parts[0], el("span", { class: "when", text: when }), parts[1] || "") : el("span", { class: "meta-bit arch", text: parts[0] }),
   ];
   const restore = el("button", { type: "button", class: "btn quick restore", "data-id": t.task_id, "aria-label": tr("Restore") + ": " + t.title, disabled: restoring.has(t.task_id) ? true : null,
-    onclick: (ev) => { ev.stopPropagation(); restoreTask(t.task_id, ev.currentTarget, t.title); }, text: tr("Restore") });
+    onclick: (ev) => { if (!justMoved()) restoreTask(t.task_id, ev.currentTarget, t.title); }, text: tr("Restore") });
   return listRow({ id: t.task_id, cls: "is-archived", label: [t.title, owner, parts.join(when)].join(", "), title: t.title, meta, after: restore, current: isOpen(t.task_id), open: () => openTask(t.task_id) });
 }
 function renderArchive(main) {
@@ -152,11 +252,12 @@ function renderArchive(main) {
   main.append(sec);
   if (pending(sec)) return;
   if (!me().manage) { location.replace("#/my"); return; }          // the address typed by hand: back to My tasks
+  inList("archive");
   if (!S.archive) loadArchive();
   const st = S.archive;
   if (st.err) { sec.append(errorBox("archive-err", said(st.err), () => { S.archive = null; renderAll(); })); return; }
   if (!st.list) { sec.append(loadingBox("archive-loading", tr("Loading the archive…"))); return; }
   if (!st.list.length) { sec.append(emptyBox("archive-empty", tr("Nothing is archived."))); return; }
   if (st.total > st.list.length) sec.append(el("p", { class: "small list-note", id: "archive-cap", text: tr("Showing the latest {n} of {total}.", { n: st.list.length, total: st.total }) }));
-  sec.append(el("ul", { class: "tasks", id: "archive-list" }, st.list.map(archiveRow)));
+  sec.append(el("ul", { class: "tasks", id: "archive-list" }, standing(st.list).map(archiveRow)));
 }
