@@ -5,7 +5,7 @@ const { mock, check, BUILT, norm, setup, login, gates, handedOver, loaded, noHSc
 module.exports = async (run, browser) => {
   await run("the house's words, sums and dates", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { pass: "boss" });
-    const first = await page.evaluate(() => Object.entries(RU).filter(([, v]) => /(Загружаю|Обновляю|Сохраняю|Добавляю|Проверяю|Отправляю|Удаляю|Загрузка)(?!м)/.test([].concat(v).join(" "))).map(([k, v]) => k + ": " + v));
+    const first = await page.evaluate(() => Object.entries(RU).filter(([, v]) => /(Загружаю|Обновляю|Сохраняю|Добавляю|Проверяю|Отправляю|Удаляю|Загрузка)(?![мт])|(Отправка|Проверка|Обновление|Сохранение)…/i.test([].concat(v).join(" "))).map(([k, v]) => k + ": " + v));
     check("words: what is under way is said as the other tools say it (Загружаем…, Сохраняем…)", first.length === 0, first.join(" | "));
     // a sum never breaks over two lines: the space in it does not break, and the so'm keeps to it
     const sums = await page.evaluate(() => [fmtUZS(1234567), fmtMoney(1234567), fmtOther(1234567), signedMoney(-1234567), myMoney(1234567), soms(1234567)]);
