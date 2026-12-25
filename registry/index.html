@@ -433,6 +433,8 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .l-ctl { grid-area: ctl; min-width: 0; display: flex; align-items: flex-end; gap: 8px 12px; }
 .l-ctl .lbl { margin: 0 0 4px; }
 .l-seller { flex: 0 1 168px; min-width: 0; }
+@media (min-width: 700px) and (max-width: 899px), (min-width: 1180px) { .l-seller { flex-basis: 232px; } }
+.l-seller-pick { padding-right: 8px; }
 .l-pct { flex: 0 0 88px; }
 .pct { position: relative; display: block; }
 .pct input { width: 100%; padding-right: 28px; text-align: right; font-variant-numeric: tabular-nums; }
@@ -3284,8 +3286,8 @@ Object.assign(RU, {
   "Seller": "Продавец",
   "Choose the seller…": "Выберите продавца…",
   "Seller: {s}": "Продавец: {s}",
-  "Same as the sale": "Как у продажи",
-  "Same as the sale: {s}": "Как у продажи: {s}",
+  "As the sale": "Как у продажи",
+  "As the sale: {s}": "Как у продажи: {s}",
   "Seller for this piece": "Продавец этого изделия",
   "Discount": "Скидка",
   "List price": "Цена по прайсу",
@@ -3712,7 +3714,7 @@ function lineSeller(l) {
   const sel = el("select", { class: "l-seller-pick", "aria-label": tr("Seller for this piece") + " " + l.serial,
     onchange: () => { l.seller = sel.value || null; draw(); } });
   const draw = () => {
-    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("Same as the sale: {s}", { s: sellerName(s) }) : sellerName(s) || tr("Same as the sale"));
+    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("As the sale: {s}", { s: sellerName(s) }) : sellerName(s) || tr("As the sale"));
     sel.replaceChildren(...opts.filter((o) => !o.value || o.value !== s || o.value === l.seller));
     sel.value = l.seller || "";
   };
