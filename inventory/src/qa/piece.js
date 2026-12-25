@@ -117,7 +117,7 @@ module.exports = async (run, browser) => {
     check("cost: invoice price with its currency, the landed-cost parts and landed cost", f["Invoice price"] === "743.11 EUR" && f["Invoice value"] === "6 500 000 so'm"
       && f["VAT paid at customs"] === "130 000 so'm" && f["Landed cost"] === "6 665 000 so'm", JSON.stringify(f));
     check("cost: shelf price, price without VAT and the estimated margin", f["Shelf price"] === money(full.price_uzs) + " so'm" && f["Price without VAT (12%)"] === money(net) + " so'm"
-      && f["Estimated margin"].startsWith(money(net - 6665000) + " so'm") && /%/.test(f["Estimated margin"]), JSON.stringify(f));
+      && f["Estimated margin"].startsWith(money(net - 6665000).replace("-", "\u2212") + " so'm") && /%/.test(f["Estimated margin"]), JSON.stringify(f));
     check("cost: says the cost is estimated", (await page.$eval("#pc-cost-quality", (n) => n.textContent.trim())) === "Estimated");
     check("tabs: each block is asked for once", calls("origin") === 1 && calls("cost") === 1, calls("origin") + "/" + calls("cost"));
     await page.click("#pc-tab-overview");

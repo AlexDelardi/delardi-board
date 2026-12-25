@@ -802,6 +802,20 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // A sum: a space that does not break between its thousands and before its unit, and a true minus
+  await run("sums", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const s = await page.evaluate(() => [fmtUZS(31500000), fmtUZS(-1234567), fmtUZS(0), fmtUZS(null), fmtMoney(-500), fmtMoney(1000), fmtAmount(12345.5), fmtAmount(-12345), fmtAmount(7)].join("|"));
+    check("sums: thousands, minus, unit", s === "31\u00a0500\u00a0000|\u22121\u00a0234\u00a0567|0|\u2014|\u2212500\u00a0so'm|1\u00a0000\u00a0so'm|12\u00a0345.50|\u221212\u00a0345|7", JSON.stringify(s));
+    const m = await page.evaluate(() => originBody({ receipt: {} }, { match_quality: "exact", vat_pct: 12, invoice_price: 12500, currency: "EUR", margin_uzs: -1000000, margin_pct: -5.2 }).map((n) => n.textContent).join(" "));
+    check("sums: a loss on the cost tab, the share too", m.includes("\u22121\u00a0000\u00a0000\u00a0so'm \u00b7 \u22125.2%") && m.includes("12\u00a0500\u00a0EUR"), m);
+    const cell = await page.$eval("#rows td.c-price", (n) => n.textContent);
+    check("sums: in the list too, the unit with its number", /^[\d\u00a0]+\u00a0so'm$/.test(cell), JSON.stringify(cell));
+    check("sums: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   // One Russian word for a thing: each source file adds its own words, and a key stands in one of them, once.
   await run("one translation a key", async () => {
     const fs = require("fs"), path = require("path"), vm = require("vm"), dir = path.join(__dirname, "..");

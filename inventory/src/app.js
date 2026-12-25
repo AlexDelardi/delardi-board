@@ -209,16 +209,16 @@ function el(tag, attrs, ...kids) {
   return n;
 }
 function blank(v) { return v === null || v === undefined || String(v).trim() === ""; }
-// Whole so'm, grouped by thousands with a plain space.
+// Whole so'm, grouped by thousands with a space that does not break, a true minus. (What is typed has plain spaces: figureText.)
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
   const x = Math.round(Number(n));
-  return (x < 0 ? "-" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return (x < 0 ? "\u2212" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
 }
 // "31 500 000 so'm" / "31 500 000 сум"
 function fmtMoney(n) {
   const s = fmtUZS(n);
-  return s === "—" ? s : s + " " + tr("so'm");
+  return s === "—" ? s : s + "\u00a0" + tr("so'm");
 }
 // Typed text → whole so'm. Grouping by spaces, dots or commas is fine; a trailing
 // decimal part is dropped; a minus sign or letters make it invalid.

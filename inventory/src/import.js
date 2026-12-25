@@ -219,7 +219,6 @@ kitFold("imp-cols", 640);           // the guide's columns
 // The piece of a row of the file: brand and reference in the serif over the serial as the file has it.
 const importPieceName = (r) => [r.brand, r.article].filter((x) => !blank(x)).join(" · ") || "—";
 // A price in a sentence: with its unit, and never broken over two lines.
-const importMoney = (n) => fmtMoney(n).replace(/ /g, "\u00a0");
 const importSerial = (r) => el("span", { class: "serial" }, blank(r.serial) ? tr("Serial") + ": —" : r.serial);
 Object.assign(RU, {
   "How to fill the file": "Как заполнить файл",
@@ -604,7 +603,7 @@ function importPreview(im) {
   const rowText = (r) => {
     if (r.status === "error") return (r.errors || []).map((e) => (IMPORT_ERR[e.code] ? IMPORT_ERR[e.code](e) : e.code));
     const warn = (r.warnings || []).map((w) => (IMPORT_WARN[w.code] ? IMPORT_WARN[w.code](w) : w.code));
-    if (r.status === "order") return [blank(r.order_price_uzs) ? tr("Price on request") : tr("Order price {p}.", { p: importMoney(r.order_price_uzs) }),
+    if (r.status === "order") return [blank(r.order_price_uzs) ? tr("Price on request") : tr("Order price {p}.", { p: fmtMoney(r.order_price_uzs) }),
       blank(r.order_sizes) ? null : tr("Sizes to order: {s}", { s: r.order_sizes }),
       r.new_design ? tr("The design will be created in the Catalogue, not marked new.") : null, importDesignSay(r),
       r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null];
@@ -614,8 +613,8 @@ function importPreview(im) {
       r.serial_pending ? tr("No serial number yet: it gets a temporary number until it arrives.") : null,
       r.new_design ? tr((r.design || {}).result === "joins" ? "The reference will be created in the Catalogue, marked new." : "The design will be created in the Catalogue, marked new.") : null, importDesignSay(r),
       r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null,
-      blank(r.price_uzs) ? tr("No retail price in the file.") : tr("Retail price {p}.", { p: importMoney(r.price_uzs) })];
-    const priced = r.price ? [tr("Retail price {a} → {b}.", { a: blank(r.price.old) ? "—" : fmtUZS(r.price.old).replace(/ /g, "\u00a0"), b: importMoney(r.price.new) })] : [];
+      blank(r.price_uzs) ? tr("No retail price in the file.") : tr("Retail price {p}.", { p: fmtMoney(r.price_uzs) })];
+    const priced = r.price ? [tr("Retail price {a} → {b}.", { a: blank(r.price.old) ? "—" : fmtUZS(r.price.old), b: fmtMoney(r.price.new) })] : [];
     if (r.status === "same") return [tr("Already on file.")].concat(warn);
     return (r.arrives ? [tr("Arrived: the piece moves to In stock.")] : []).concat(priced, [importChangeWords(r.changes)], warn);
   };

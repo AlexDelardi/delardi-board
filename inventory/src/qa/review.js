@@ -60,7 +60,7 @@ module.exports = async (run, browser) => {
     // an answer opens the note field; Cancel closes it
     await page.click('#rv-rows tr.rrow[data-review="1"] button[data-answer="still_in_stock"]');
     await page.waitForSelector("#rv-form");
-    check("review: an answer opens a note field and Confirm under the row", !!(await page.$("#rv-note")) && /Confirm/.test(await page.textContent("#rv-confirm")));
+    check("review: an answer opens a note field and Close the review under the row", !!(await page.$("#rv-note")) && (await page.textContent("#rv-confirm")) === "Close the review");
     await page.click("#rv-cancel");
     check("review: Cancel closes it without a request", !(await page.$("#rv-form")) && resolveCalls().length === 0);
     // resolve with a note
@@ -68,9 +68,9 @@ module.exports = async (run, browser) => {
     await page.fill("#rv-note", "Clasp found bent");
     await page.click("#rv-confirm");
     await page.waitForSelector(CF);
-    check("review: Confirm asks \"Close this review?\"", /Close this review\?/.test(await page.textContent(CF)));
+    check("review: Close the review asks \"Close this review?\"", /Close this review\?/.test(await page.textContent(CF)));
     const rvi = await cfInfo(page);
-    check("review: the kit's confirm, same lines, Confirm on a primary button, Cancel focused, no list", rvi.title === "Close this review?" && rvi.ok === "Confirm" && rvi.primary && rvi.focus &&
+    check("review: the kit's confirm, same lines, the verb on a primary button, Cancel focused, no list", rvi.title === "Close this review?" && rvi.ok === "Close the review" && rvi.primary && rvi.focus &&
       rvi.text.includes("Answer: Damaged") && rvi.text.includes("Clasp found bent") && rvi.rows.length === 0, JSON.stringify(rvi));
     await no(page);
     check("review: Cancel in the confirm sends nothing and keeps the answer form", resolveCalls().length === 0 && !!(await page.$("#rv-note")) && (await page.inputValue("#rv-note")) === "Clasp found bent");
@@ -579,7 +579,7 @@ module.exports = async (run, browser) => {
     await p.click("#df-take-sel"); q = await cfInfo(p); await no(p);
     check("colibri ticks: so does Take Colibri's", q.title === "Take Colibri's value on 4 lines?" && q.rows.length === 4, JSON.stringify(q));
     await p.click("#df-keep-sel"); await yes(p); await p.waitForFunction(() => !S.df.busy && S.df.sel.size === 0);
-    check("colibri ticks: Yes decides the four", decidedCalls().pop().ids.length === 4 && /^Kept ours: 4\.?$/.test(await p.textContent("#toast .toast-text")));
+    check("colibri ticks: Yes decides the four", decidedCalls().pop().ids.length === 4 && /^Kept ours: 4\.?$/.test(await p.textContent("#toast-over")) && (await p.$("#toast.err.show")) !== null);     // the failure of before was not closed: it stays
     check("colibri ticks: no script errors", o.errors.length === 0, o.errors.join(" | "));
     await o.ctx.close();
   });
@@ -802,6 +802,7 @@ module.exports = async (run, browser) => {
     await page.click("#rv-confirm");
     await page.waitForSelector(CF);
     check("review RU: the confirmation asks «Закрыть проверку?»", /Закрыть проверку\?/.test(await page.textContent(CF)));
+    check("review RU: and both buttons say it", (await cfInfo(page)).ok === "Закрыть проверку" && (await page.textContent("#rv-confirm")) === "Закрыть проверку", (await cfInfo(page)).ok);
     check("review 768 RU: no sideways scroll with the form open", await noHScroll(page));
     // a late answer after the lock draws nothing
     mock.delay.resolve = 600;

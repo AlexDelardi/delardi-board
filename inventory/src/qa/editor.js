@@ -15,7 +15,7 @@ module.exports = async (run, browser) => {
     check("editor: the switch shows with the edit right, off at the start", (await page.textContent("#pc-editor-switch")).trim() === "Editor mode" && !(await page.$("#pc-editor-band")) && !(await page.$("#pc-edit-state")) && !(await page.$("#pc-edit-fields")));
     check("editor: S.editor starts false", await page.evaluate(() => S.editor === false));
     await page.click("#pc-editor-switch");
-    check("editor: on shows the band and both blocks", /Editor mode — changes are recorded under your name/.test(await page.textContent("#pc-editor-band")) && !!(await page.$("#pc-edit-state")) && !!(await page.$("#pc-edit-fields")));
+    check("editor: on shows the band and both blocks", /^Editor mode\. Changes are recorded under your name\.$/.test(await page.textContent("#pc-editor-band")) && !!(await page.$("#pc-edit-state")) && !!(await page.$("#pc-edit-fields")));
     check("editor: the normal buttons stay", (await actionLabels(page)).join() === "Reserve,Marketing,Damaged");
     check("editor: the statuses offered exclude the current one", (await page.$$eval("#pe-state option", (ns) => ns.map((n) => n.value))).join() === ",in_transit,reserved,booked_out,damaged,not_received");
     check("editor: the status words are the page's own", (await page.$$eval("#pe-state option", (ns) => ns.map((n) => n.textContent.trim()))).join() === "Choose…,In transit,Reserved,Marketing,Damaged,Not received");
@@ -106,6 +106,9 @@ module.exports = async (run, browser) => {
     check("editor fields: a 409 is shown in the Correct details block, in the page's words", (await page.textContent("#pe-fields-err")).trim() === "This serial number is already on another piece." && !!(await page.$("#pc-edit-fields #pe-fields-err:not([hidden])")));
     // design: search, pick, save
     await page.fill("#pe-serial", other.serial);
+    const find = await page.evaluate(() => { const q = document.querySelector("#pe-design-q"), i = q.parentElement.querySelector("svg"), b = q.getBoundingClientRect(), r = i && i.getBoundingClientRect(), go = document.querySelector("#pe-design-go").getBoundingClientRect();
+      return { icon: !!r && r.width === 20 && r.left > b.left && r.right <= b.left + 40 && Math.abs((r.top + r.bottom) / 2 - (b.top + b.bottom) / 2) <= 2, room: parseFloat(getComputedStyle(q).paddingLeft) >= 40, wide: b.width > 200 && Math.abs(go.top - b.top) < 2 && go.left > b.right }; });
+    check("editor design: Find a design has the magnifier, its text beside it, Search in the same row", find.icon && find.room && find.wide, JSON.stringify(find));
     await page.fill("#pe-design-q", "zz-");
     await page.click("#pe-design-go");
     await page.waitForSelector("#pe-design option[value^='ZM-']", { state: "attached" });

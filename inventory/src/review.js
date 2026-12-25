@@ -3,7 +3,7 @@
    Open items raised by the database (a piece missing from the export, a serial
    used twice, a sale that contradicts the stock, a late or dropped arrival).
    Anyone with the view right sees the list; with the manage right each row
-   offers the answers its kind allows, then a note and Confirm, and `resolve`
+   offers the answers its kind allows, then a note and Close the review, and `resolve`
    closes it. The tab label carries the open count (loadReviews on login and
    after every resolve). Every late answer checks S.locked and that S.rv is
    still the object it started with, as piece.js does.
@@ -18,14 +18,14 @@ Object.assign(RU, {
   "Still in transit": "Всё ещё в пути",
   "Not delivered": "Не поставлено",
   "Close this review?": "Закрыть проверку?",
-  "Confirm": "Подтвердить",
+  "Close the review": "Закрыть проверку",
   "Review closed.": "Проверка закрыта.",
   "No open reviews.": "Открытых проверок нет.",
   "Could not load the reviews.": "Не удалось загрузить проверки.",
   "Answer: {a}": "Ответ: {a}",
   "Things the stock check could not settle by itself.": "То, что сверка остатков не может решить сама.",
-  "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then confirm to close the review.":
-    "То, что сверка остатков не может решить сама. Выберите ответ, при необходимости добавьте заметку и подтвердите закрытие проверки.",
+  "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then close the review.":
+    "То, что сверка остатков не может решить сама. Выберите ответ, при необходимости добавьте заметку и закройте проверку.",
 });
 
 // kind → the answers ops_resolve_review allows for it
@@ -109,7 +109,7 @@ function drawReviews() {
   if (!rv.items) { host.append(el("p", { class: "loading-line", text: tr("Loading…") })); return; }
   if (!rv.items.length && sameOpen().length) return;                // the questions under it are all there is
   if (!rv.items.length) { host.append(el("p", { class: "rv-empty", id: "rv-empty", text: tr("No open reviews.") })); return; }
-  host.append(el("p", { class: "rv-lede", text: tr(manage ? "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then confirm to close the review."
+  host.append(el("p", { class: "rv-lede", text: tr(manage ? "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then close the review."
     : "Things the stock check could not settle by itself.") }));
   // one body per question, its answer form inside it: the open question is one tinted block, and no other row changes
   const bodies = rv.items.map((r) => {
@@ -175,7 +175,7 @@ function answerForm(r, a) {
         el("textarea", { id: "rv-note", maxlength: "500", rows: "2", value: a.note, oninput: keep })),
       el("p", { class: "form-err rv-err", role: "alert", hidden: a.err ? null : true, text: a.err || "" }),
       el("div", { class: "pc-form-foot" },
-        el("button", { type: "submit", class: "btn primary", id: "rv-confirm", disabled: a.busy ? true : null, text: tr("Confirm") }),
+        el("button", { type: "submit", class: "btn primary", id: "rv-confirm", disabled: a.busy ? true : null, text: tr("Close the review") }),
         el("button", { type: "button", class: "btn", id: "rv-cancel", disabled: a.busy ? true : null,
           onclick: () => { const x = rvState().ans; rvState().ans = null; delete rvState().notes[x.id]; drawReviews(); focusAfter(x.id, x.resolution); }, text: tr("Cancel") })))));
 }
@@ -216,7 +216,7 @@ async function confirmAnswer() {
   const body = [kindWord(item.kind) + " · " + serialSaid(piece.serial), tr("Answer: {a}", { a: answerWord(a.resolution) })];
   if (note) body.push(note);
   a.confirming = true;
-  const ok = await kitConfirm({ title: tr("Close this review?"), body, ok: tr("Confirm"), cancel: tr("Cancel"), lang: LANG });
+  const ok = await kitConfirm({ title: tr("Close this review?"), body, ok: tr("Close the review"), cancel: tr("Cancel"), lang: LANG });
   a.confirming = false;
   if (!ok && !S.locked && S.rv === rv && rv.ans === a) { const n = $("#rv-note"); if (n && !touchDevice()) n.focus(); }   // back to the form
   if (!ok || S.locked || S.rv !== rv || rv.ans !== a) return;

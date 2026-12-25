@@ -196,7 +196,7 @@ function drawResults() {
   else if (L.rows.length) for (const p of L.rows) rows.append(pieceRow(p));
   else if (filtersOn()) {
     whole(el("p", { class: "h2", text: tr("No pieces match these filters.") }), el("p", { text: tr("Change the search or take a filter off.") }),
-      el("button", { type: "button", class: "btn", id: "rows-clear", onclick: clearFilters, text: tr("Clear all") }));
+      el("button", { type: "button", class: "btn", id: "rows-clear", onclick: clearFilters, text: tr("Clear filters") }));
   } else whole(el("p", { class: "h2", text: tr("No pieces here yet.") }));
   if (keep) { const n = pieceOpener(keep); if (n) n.focus({ preventScroll: true }); }
   drawPager(L);
@@ -247,7 +247,7 @@ function pieceRow(p) {
     el("td", { class: "c-state" }, stateTag(p.state)),
     S.training ? el("td", { class: "c-since", text: fmtDate(p.state_since) }) : arrivedCell(p),
     // the unit is in the heading; the narrow rows have none, so there it stands by the number
-    el("td", { class: "c-price r" }, priced ? [fmtUZS(p.price_uzs), el("span", { class: "unit", text: " " + tr("so'm") })] : el("span", { class: "noprice", text: tr("No price yet") })));
+    el("td", { class: "c-price r" }, priced ? [fmtUZS(p.price_uzs), el("span", { class: "unit", text: "\u00a0" + tr("so'm") })] : el("span", { class: "noprice", text: tr("No price yet") })));
 }
 
 // The pieces by state in one line, without money: each is a button that shows that state only, and pressed again all of them.
@@ -291,6 +291,8 @@ function drawPager(L) {
   if (!box) return;
   box.innerHTML = "";
   const count = L ? Number(L.count) : 0;
+  box.hidden = !!L && !count;                      // nothing found: no pages to turn
+  if (box.hidden) return;
   const size = L ? Number(L.page_size) || 50 : 50;
   const pages = Math.max(1, Math.ceil(count / size));
   const page = Math.min(S.page, pages);

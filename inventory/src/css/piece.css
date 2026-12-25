@@ -65,7 +65,6 @@
 .pc-design { display: flex; flex-direction: column; gap: 8px; }
 .pc-design .lbl { margin: 0; }
 .pc-design-find { display: flex; gap: 8px; }
-.pc-design-find input { flex: 1 1 auto; min-width: 0; }
 .pc-opts-err { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 
 /* Photos (photos.js) */

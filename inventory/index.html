@@ -283,7 +283,7 @@ main { padding: 24px 24px 96px; }
 .screen { margin: 0 auto; }
 .piece-page, #screen-import { max-width: 1200px; }
 .screen-head { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 16px; }
-.screen-head .title { margin: 0; flex: 1 1 auto; color: var(--navy); }
+.screen-head .title { margin: 0; flex: 1 1 auto; }
 .screen-head { justify-content: flex-end; margin-bottom: 8px; }
 .screen-head .aside { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 
@@ -311,7 +311,14 @@ main { padding: 24px 24px 96px; }
 
 .tbl-wrap { border: 1px solid var(--mist); border-bottom: 0; background: var(--white); }
 
+.lic { flex: none; display: inline-flex; }
+.lic svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.ctl-q { position: relative; flex: 1 1 0; min-width: 0; }
+.ctl-q .lic { position: absolute; left: 12px; top: 12px; color: var(--slate); pointer-events: none; }
+.ctl-q input { padding-left: 40px; text-overflow: ellipsis; }
+
 .pager { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--mist); }
+.pager[hidden] { display: none; }
 .pager .pg-count { color: var(--slate); font-size: 13px; flex: 1 1 auto; }
 .pager .pg-n { color: var(--navy); font-variant-numeric: tabular-nums; }
 
@@ -358,13 +365,7 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 
-.lic { flex: none; display: inline-flex; }
-.lic svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
-
 .ctl { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-.ctl-q { position: relative; flex: 1 1 0; min-width: 0; }
-.ctl-q .lic { position: absolute; left: 12px; top: 12px; color: var(--slate); pointer-events: none; }
-.ctl-q input { padding-left: 40px; text-overflow: ellipsis; }
 .ctl select { flex: none; width: 200px; text-overflow: ellipsis; }
 .ctl .btn { flex: none; }
 
@@ -669,7 +670,6 @@ th.r .th-in { justify-content: flex-end; }
 .pc-design { display: flex; flex-direction: column; gap: 8px; }
 .pc-design .lbl { margin: 0; }
 .pc-design-find { display: flex; gap: 8px; }
-.pc-design-find input { flex: 1 1 auto; min-width: 0; }
 .pc-opts-err { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 
 .ph-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
@@ -990,11 +990,11 @@ function blank(v) { return v === null || v === undefined || String(v).trim() ===
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
   const x = Math.round(Number(n));
-  return (x < 0 ? "-" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return (x < 0 ? "\u2212" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
 }
 function fmtMoney(n) {
   const s = fmtUZS(n);
-  return s === "—" ? s : s + " " + tr("so'm");
+  return s === "—" ? s : s + "\u00a0" + tr("so'm");
 }
 function readAmount(s) {
   const t = String(s === null || s === undefined ? "" : s).trim();
@@ -3280,7 +3280,7 @@ function drawResults() {
   else if (L.rows.length) for (const p of L.rows) rows.append(pieceRow(p));
   else if (filtersOn()) {
     whole(el("p", { class: "h2", text: tr("No pieces match these filters.") }), el("p", { text: tr("Change the search or take a filter off.") }),
-      el("button", { type: "button", class: "btn", id: "rows-clear", onclick: clearFilters, text: tr("Clear all") }));
+      el("button", { type: "button", class: "btn", id: "rows-clear", onclick: clearFilters, text: tr("Clear filters") }));
   } else whole(el("p", { class: "h2", text: tr("No pieces here yet.") }));
   if (keep) { const n = pieceOpener(keep); if (n) n.focus({ preventScroll: true }); }
   drawPager(L);
@@ -3322,7 +3322,7 @@ function pieceRow(p) {
     store === null ? null : el("td", { class: "c-store", text: store }),
     el("td", { class: "c-state" }, stateTag(p.state)),
     S.training ? el("td", { class: "c-since", text: fmtDate(p.state_since) }) : arrivedCell(p),
-    el("td", { class: "c-price r" }, priced ? [fmtUZS(p.price_uzs), el("span", { class: "unit", text: " " + tr("so'm") })] : el("span", { class: "noprice", text: tr("No price yet") })));
+    el("td", { class: "c-price r" }, priced ? [fmtUZS(p.price_uzs), el("span", { class: "unit", text: "\u00a0" + tr("so'm") })] : el("span", { class: "noprice", text: tr("No price yet") })));
 }
 
 function drawTotals(totals) {
@@ -3363,6 +3363,8 @@ function drawPager(L) {
   if (!box) return;
   box.innerHTML = "";
   const count = L ? Number(L.count) : 0;
+  box.hidden = !!L && !count;
+  if (box.hidden) return;
   const size = L ? Number(L.page_size) || 50 : 50;
   const pages = Math.max(1, Math.ceil(count / size));
   const page = Math.min(S.page, pages);
@@ -3381,7 +3383,7 @@ Object.assign(RU, {
   "Select all": "Выбрать все",
   "Apply": "Применить",
   "Clear filter": "Сбросить фильтр",
-  "Clear all": "Сбросить всё",
+  "Clear filters": "Сбросить фильтры",
   "Search the values": "Поиск по значениям",
   "Loading the values…": "Загружаю значения…",
   "Could not load the values.": "Не удалось загрузить значения.",
@@ -3523,7 +3525,8 @@ function drawChips() {
           if (next) next.focus({ preventScroll: true });
         } }, listIcon("x"))));
     }
-    if (chips.length || narrowed) box.append(el("button", { type: "button", class: "btn quiet", id: "f-clear", onclick: clearFilters, text: tr("Clear all") }));
+    const below = narrowed && L && !S.listError && !S.listTry && !L.rows.length;
+    if ((chips.length || narrowed) && !below) box.append(el("button", { type: "button", class: "btn quiet", id: "f-clear", onclick: clearFilters, text: tr("Clear filters") }));
     if (L && !S.listError) {
       const n = Number(L.count);
       box.append(el("span", { class: "found-n", id: "found-n", text: listOld() ? "…" : narrowed && L.all >= n ? foundWord(n, L.all) : pl(n, "piece") }));
@@ -3694,7 +3697,7 @@ function drawFilterPanel() {
       field("Sort by", sort)),
     el("div", { class: "fl-foot" },
       el("button", { type: "button", class: "btn primary", id: "fl-show", onclick: showFiltered }),
-      el("button", { type: "button", class: "btn", id: "fl-clear", onclick: clearFilters, text: tr("Clear all") })));
+      el("button", { type: "button", class: "btn", id: "fl-clear", onclick: clearFilters, text: tr("Clear filters") })));
   drawFilterFoot();
   const back = at && document.getElementById(at);
   if (back) back.focus({ preventScroll: true });
@@ -3720,7 +3723,7 @@ function priceField(field, id, key, label) {
 function drawFilterFoot() {
   const b = $("#fl-show"), L = S.list;
   if (!b) return;
-  b.textContent = L && !S.listError && !listOld() ? tr("Show {n}", { n: pl(Number(L.count), "piece") }) : tr("Show the pieces");
+  b.textContent = L && !S.listError && !S.listTry && !listOld() ? tr("Show {n}", { n: pl(Number(L.count), "piece") }) : tr("Show the pieces");
   for (const r of document.querySelectorAll("#fl-state .fp-row")) {
     const t = L && (L.totals || []).find((x) => x.state === r.dataset.value);
     r.querySelector(".fp-n").textContent = L ? String(t ? t.pieces : 0) : "";
@@ -4344,7 +4347,7 @@ async function submitForm() {
 
 Object.assign(RU, {
   "Editor mode": "Режим редактора",
-  "Editor mode — changes are recorded under your name": "Режим редактора — изменения записываются на ваше имя",
+  "Editor mode. Changes are recorded under your name.": "Режим редактора. Изменения записываются на ваше имя.",
   "Status": "Статус",
   "New status": "Новый статус",
   "Change status": "Изменить статус",
@@ -4422,7 +4425,7 @@ function editorDirty() {
   return Object.keys(fx.v).some((k) => fx.v[k] !== fx.base[k] || fx.bad[k]) || !!fx.design || fx.colour !== fx.colour0;
 }
 function editorBand() {
-  return el("p", { class: "ed-band", id: "pc-editor-band", role: "status", text: tr("Editor mode — changes are recorded under your name") });
+  return el("p", { class: "ed-band", id: "pc-editor-band", role: "status", text: tr("Editor mode. Changes are recorded under your name.") });
 }
 
 const dateOf = (x) => (blank(x) ? "" : String(x).slice(0, 10));
@@ -4613,9 +4616,9 @@ function fieldsBlock(pc, ed, p) {
     sold ? null : el("div", { class: "pc-design" },
       el("span", { class: "lbl", text: tr("Move to another design") }),
       el("div", { class: "pc-design-find" },
-        el("input", { type: "search", id: "pe-design-q", maxlength: "80", autocomplete: "off", spellcheck: "false", value: ed.q, "aria-label": tr("Find a design"), placeholder: tr("Find a design"),
+        el("div", { class: "ctl-q" }, listIcon("search"), el("input", { type: "search", id: "pe-design-q", maxlength: "80", autocomplete: "off", spellcheck: "false", value: ed.q, "aria-label": tr("Find a design"), placeholder: tr("Find a design"),
           oninput: (ev) => { ed.q = ev.target.value; },
-          onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); searchDesigns(pc); } } }),
+          onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); searchDesigns(pc); } } })),
         el("button", { type: "button", class: "btn", id: "pe-design-go", disabled: ed.designsBusy ? true : null, onclick: () => searchDesigns(pc), text: tr("Search") })),
       ed.designs ? (designs.length
         ? el("select", { id: "pe-design", "aria-label": tr("Move to another design"), onchange: (ev) => chooseDesign(pc, ev.target.value) },
@@ -5030,7 +5033,7 @@ function fmtAmount(n) {
   const x = Number(n);
   if (isNaN(x)) return String(n);
   const [i, d] = (Math.round(x * 100) / 100).toString().split(".");
-  return i.replace(/\B(?=(\d{3})+(?!\d))/g, " ") + (d ? "." + d.padEnd(2, "0") : "");
+  return i.replace("-", "\u2212").replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0") + (d ? "." + d.padEnd(2, "0") : "");
 }
 const moneyOrTbd = (n) => (n === null || n === undefined || n === "" ? null : fmtMoney(n));
 
@@ -5106,13 +5109,13 @@ function originBody(o, cost) {
     out.push(el("section", { class: "frame pc-sec" },
       el("h2", { class: "h2" }, tr("Cost") + " ", el("span", { class: "tag " + (cost.match_quality === "exact" ? "info" : "done"), id: "pc-cost-quality", text: tr(q) })),
       el("dl", { class: "pc-facts", id: "pc-cost" },
-        moreFact("Invoice price", blank(cost.invoice_price) ? null : fmtAmount(cost.invoice_price) + (blank(cost.currency) ? "" : " " + cost.currency)),
+        moreFact("Invoice price", blank(cost.invoice_price) ? null : fmtAmount(cost.invoice_price) + (blank(cost.currency) ? "" : "\u00a0" + cost.currency)),
         moreFact("Invoice value", moneyOrTbd(cost.invoice_uzs)), moreFact("VAT paid at customs", moneyOrTbd(cost.customs_vat_uzs)),
         moreFact("Customs clearance", moneyOrTbd(cost.clearance_uzs)), moreFact("Assay", moneyOrTbd(cost.assay_uzs)),
         moreFact("Customs fee", moneyOrTbd(cost.customs_fee_uzs)), moreFact("Other costs", moneyOrTbd(cost.other_uzs)),
         moreFact("Landed cost", moneyOrTbd(cost.landed_uzs)), moreFact("Shelf price", moneyOrTbd(cost.shelf_price_uzs)),
         el("div", { class: "pc-fact" }, el("dt", { class: "lbl", text: tr("Price without VAT ({p}%)", { p: cost.vat_pct }) }), el("dd", { text: tbd(moneyOrTbd(cost.net_price_uzs)) })),
-        moreFact("Estimated margin", margin === null ? null : margin + (blank(cost.margin_pct) ? "" : " · " + cost.margin_pct + "%")))));
+        moreFact("Estimated margin", margin === null ? null : margin + (blank(cost.margin_pct) ? "" : " · " + String(cost.margin_pct).replace("-", "\u2212") + "%")))));
   }
   return out;
 }
@@ -5125,14 +5128,14 @@ Object.assign(RU, {
   "Still in transit": "Всё ещё в пути",
   "Not delivered": "Не поставлено",
   "Close this review?": "Закрыть проверку?",
-  "Confirm": "Подтвердить",
+  "Close the review": "Закрыть проверку",
   "Review closed.": "Проверка закрыта.",
   "No open reviews.": "Открытых проверок нет.",
   "Could not load the reviews.": "Не удалось загрузить проверки.",
   "Answer: {a}": "Ответ: {a}",
   "Things the stock check could not settle by itself.": "То, что сверка остатков не может решить сама.",
-  "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then confirm to close the review.":
-    "То, что сверка остатков не может решить сама. Выберите ответ, при необходимости добавьте заметку и подтвердите закрытие проверки.",
+  "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then close the review.":
+    "То, что сверка остатков не может решить сама. Выберите ответ, при необходимости добавьте заметку и закройте проверку.",
 });
 
 const REVIEW_ANSWERS = {
@@ -5207,7 +5210,7 @@ function drawReviews() {
   if (!rv.items) { host.append(el("p", { class: "loading-line", text: tr("Loading…") })); return; }
   if (!rv.items.length && sameOpen().length) return;
   if (!rv.items.length) { host.append(el("p", { class: "rv-empty", id: "rv-empty", text: tr("No open reviews.") })); return; }
-  host.append(el("p", { class: "rv-lede", text: tr(manage ? "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then confirm to close the review."
+  host.append(el("p", { class: "rv-lede", text: tr(manage ? "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then close the review."
     : "Things the stock check could not settle by itself.") }));
   const bodies = rv.items.map((r) => {
     const open = manage && rv.ans && rv.ans.id === r.review_id;
@@ -5269,7 +5272,7 @@ function answerForm(r, a) {
         el("textarea", { id: "rv-note", maxlength: "500", rows: "2", value: a.note, oninput: keep })),
       el("p", { class: "form-err rv-err", role: "alert", hidden: a.err ? null : true, text: a.err || "" }),
       el("div", { class: "pc-form-foot" },
-        el("button", { type: "submit", class: "btn primary", id: "rv-confirm", disabled: a.busy ? true : null, text: tr("Confirm") }),
+        el("button", { type: "submit", class: "btn primary", id: "rv-confirm", disabled: a.busy ? true : null, text: tr("Close the review") }),
         el("button", { type: "button", class: "btn", id: "rv-cancel", disabled: a.busy ? true : null,
           onclick: () => { const x = rvState().ans; rvState().ans = null; delete rvState().notes[x.id]; drawReviews(); focusAfter(x.id, x.resolution); }, text: tr("Cancel") })))));
 }
@@ -5308,7 +5311,7 @@ async function confirmAnswer() {
   const body = [kindWord(item.kind) + " · " + serialSaid(piece.serial), tr("Answer: {a}", { a: answerWord(a.resolution) })];
   if (note) body.push(note);
   a.confirming = true;
-  const ok = await kitConfirm({ title: tr("Close this review?"), body, ok: tr("Confirm"), cancel: tr("Cancel"), lang: LANG });
+  const ok = await kitConfirm({ title: tr("Close this review?"), body, ok: tr("Close the review"), cancel: tr("Cancel"), lang: LANG });
   a.confirming = false;
   if (!ok && !S.locked && S.rv === rv && rv.ans === a) { const n = $("#rv-note"); if (n && !touchDevice()) n.focus(); }
   if (!ok || S.locked || S.rv !== rv || rv.ans !== a) return;
@@ -6289,7 +6292,6 @@ kitFold("imp", 600);
 kitFold("imp-wait", 640);
 kitFold("imp-cols", 640);
 const importPieceName = (r) => [r.brand, r.article].filter((x) => !blank(x)).join(" · ") || "—";
-const importMoney = (n) => fmtMoney(n).replace(/ /g, "\u00a0");
 const importSerial = (r) => el("span", { class: "serial" }, blank(r.serial) ? tr("Serial") + ": —" : r.serial);
 Object.assign(RU, {
   "How to fill the file": "Как заполнить файл",
@@ -6646,7 +6648,7 @@ function importPreview(im) {
   const rowText = (r) => {
     if (r.status === "error") return (r.errors || []).map((e) => (IMPORT_ERR[e.code] ? IMPORT_ERR[e.code](e) : e.code));
     const warn = (r.warnings || []).map((w) => (IMPORT_WARN[w.code] ? IMPORT_WARN[w.code](w) : w.code));
-    if (r.status === "order") return [blank(r.order_price_uzs) ? tr("Price on request") : tr("Order price {p}.", { p: importMoney(r.order_price_uzs) }),
+    if (r.status === "order") return [blank(r.order_price_uzs) ? tr("Price on request") : tr("Order price {p}.", { p: fmtMoney(r.order_price_uzs) }),
       blank(r.order_sizes) ? null : tr("Sizes to order: {s}", { s: r.order_sizes }),
       r.new_design ? tr("The design will be created in the Catalogue, not marked new.") : null, importDesignSay(r),
       r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null];
@@ -6656,8 +6658,8 @@ function importPreview(im) {
       r.serial_pending ? tr("No serial number yet: it gets a temporary number until it arrives.") : null,
       r.new_design ? tr((r.design || {}).result === "joins" ? "The reference will be created in the Catalogue, marked new." : "The design will be created in the Catalogue, marked new.") : null, importDesignSay(r),
       r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null,
-      blank(r.price_uzs) ? tr("No retail price in the file.") : tr("Retail price {p}.", { p: importMoney(r.price_uzs) })];
-    const priced = r.price ? [tr("Retail price {a} → {b}.", { a: blank(r.price.old) ? "—" : fmtUZS(r.price.old).replace(/ /g, "\u00a0"), b: importMoney(r.price.new) })] : [];
+      blank(r.price_uzs) ? tr("No retail price in the file.") : tr("Retail price {p}.", { p: fmtMoney(r.price_uzs) })];
+    const priced = r.price ? [tr("Retail price {a} → {b}.", { a: blank(r.price.old) ? "—" : fmtUZS(r.price.old), b: fmtMoney(r.price.new) })] : [];
     if (r.status === "same") return [tr("Already on file.")].concat(warn);
     return (r.arrives ? [tr("Arrived: the piece moves to In stock.")] : []).concat(priced, [importChangeWords(r.changes)], warn);
   };

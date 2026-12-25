@@ -63,7 +63,7 @@ function fmtAmount(n) {
   const x = Number(n);
   if (isNaN(x)) return String(n);
   const [i, d] = (Math.round(x * 100) / 100).toString().split(".");
-  return i.replace(/\B(?=(\d{3})+(?!\d))/g, " ") + (d ? "." + d.padEnd(2, "0") : "");
+  return i.replace("-", "\u2212").replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0") + (d ? "." + d.padEnd(2, "0") : "");
 }
 const moneyOrTbd = (n) => (n === null || n === undefined || n === "" ? null : fmtMoney(n));
 
@@ -143,13 +143,13 @@ function originBody(o, cost) {
     out.push(el("section", { class: "frame pc-sec" },
       el("h2", { class: "h2" }, tr("Cost") + " ", el("span", { class: "tag " + (cost.match_quality === "exact" ? "info" : "done"), id: "pc-cost-quality", text: tr(q) })),
       el("dl", { class: "pc-facts", id: "pc-cost" },
-        moreFact("Invoice price", blank(cost.invoice_price) ? null : fmtAmount(cost.invoice_price) + (blank(cost.currency) ? "" : " " + cost.currency)),
+        moreFact("Invoice price", blank(cost.invoice_price) ? null : fmtAmount(cost.invoice_price) + (blank(cost.currency) ? "" : "\u00a0" + cost.currency)),
         moreFact("Invoice value", moneyOrTbd(cost.invoice_uzs)), moreFact("VAT paid at customs", moneyOrTbd(cost.customs_vat_uzs)),
         moreFact("Customs clearance", moneyOrTbd(cost.clearance_uzs)), moreFact("Assay", moneyOrTbd(cost.assay_uzs)),
         moreFact("Customs fee", moneyOrTbd(cost.customs_fee_uzs)), moreFact("Other costs", moneyOrTbd(cost.other_uzs)),
         moreFact("Landed cost", moneyOrTbd(cost.landed_uzs)), moreFact("Shelf price", moneyOrTbd(cost.shelf_price_uzs)),
         el("div", { class: "pc-fact" }, el("dt", { class: "lbl", text: tr("Price without VAT ({p}%)", { p: cost.vat_pct }) }), el("dd", { text: tbd(moneyOrTbd(cost.net_price_uzs)) })),
-        moreFact("Estimated margin", margin === null ? null : margin + (blank(cost.margin_pct) ? "" : " · " + cost.margin_pct + "%")))));
+        moreFact("Estimated margin", margin === null ? null : margin + (blank(cost.margin_pct) ? "" : " · " + String(cost.margin_pct).replace("-", "\u2212") + "%")))));
   }
   return out;
 }
