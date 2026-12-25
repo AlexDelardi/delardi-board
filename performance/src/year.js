@@ -1,7 +1,7 @@
 /* Delardi Performance — year.js
    The year: to date against the same months last year and against the plans typed in, the charts, and the months in a
    table. One document per year (perf_year). What has begun and what is over is decided by the boutique's day (dates.js),
-   not by the service: it counts a year whole when December has a ticket, or when there is no ticket at all.
+   not by the service: until step 20270108 that counted a finished year only up to its last month with a ticket.
    Four things stay apart: a figure, a zero (a month without a sale), a month that has not begun, and a month from before
    the records; the last two are a dash in the table and nothing in a chart. */
 Object.assign(RU, {

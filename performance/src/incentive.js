@@ -129,14 +129,14 @@ function payChanges(s, r) {
     if (now !== null) counts[p.key] = now;
     if (was !== now) changes.push({ key: p.key, label: tr("Counted: {p}", { p: (LANG === "ru" && p.label_ru) || p.label || p.key }), was: n(was, p.auto), becomes: n(now, p.auto) });
   }
-  const paid = readAmount(r.paid), uncounted = bad.length > 0;
+  const paid = readAmount(r.paid), unread = bad.length;
   if (paid.invalid) bad.push(".inc-paid");
   // the amounts carry their unit: the question is read on its own, away from the labelled box
   const soms = (v) => (v === null ? "—" : fmtUZS(v) + " " + tr("so'm"));
   // only the part that has changed is sent, the counts or "Paid": the service leaves the other as it is on file
   if (changes.length) part.programme_counts = counts;
   if (!paid.invalid && num(s.paid) !== paid.value) { part.paid_uzs = paid.value; changes.push({ key: "paid", label: tr("Paid"), was: soms(num(s.paid)), becomes: soms(paid.value) }); }
-  return { bad, uncounted, changes, part };
+  return { bad, uncounted: unread > 0 && !paid.invalid, changes, part };
 }
 async function savePayout(seller) {
   const find = (d) => (d && d.incentive ? d.incentive.sellers.find((x) => x.seller === seller) : null), s = find(S.doc), r = s && S.pay ? S.pay.rows[seller] : null;

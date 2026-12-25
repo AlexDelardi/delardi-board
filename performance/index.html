@@ -3066,7 +3066,8 @@ function whyIn(root, form, say) {
 function showWhy(form) {
   const bad = form.bad || [], why = form.root.querySelector(".form-err"), text = form.say(form.err);
   let marks = 0;
-  form.root.querySelectorAll("input, select, textarea").forEach((n) => { const at = n.boxFor && bad.some(([row, key, was]) => row === n.boxFor[0] && key === n.boxFor[1] && was === n.value); markInvalid(n, at); if (at) marks++; });
+  const same = (a, b) => { const x = readAmount(a), y = readAmount(b); return a === b || (!x.invalid && !y.invalid && x.value === y.value); };
+  form.root.querySelectorAll("input, select, textarea").forEach((n) => { const at = n.boxFor && bad.some(([row, key, was]) => row === n.boxFor[0] && key === n.boxFor[1] && same(was, n.value)); markInvalid(n, at); if (at) marks++; });
   if (why.textContent !== text) why.textContent = text;
   why.hidden = !text || (bad.length > 0 && !marks);
 }
@@ -3770,8 +3771,8 @@ function renderMonth(main) {
   const ytd = [moKpi("kpi-ytd", d.ytd, d.ytd_ly, wasThere, ["This year", "Last year"], ytdNone), roundedNote(moKpiSums(d.ytd, d.ytd_ly, wasThere, ytdNone))], later = (id, title, kids, own) => frame(null, null, folded(id, el("span", { class: "h2", text: tr(title) }), kids), "later", own);
   sec.append(pair(
     frame(tr("Key figures"), asLastYear, [moKpi("kpi", c, ly, wasThere, ["This month", "Last year"], none, d.funnel), roundedNote(moKpiSums(c, ly, wasThere, none)),
-      el("p", { class: "note", text: tr("A large ticket is {v} or more (USD 10 000 at {fx}).", { v: fmtUZS(d.large_from_uzs) + " " + tr("so'm"), fx: fmtUZS(d.fx) })
-        + (visits !== null ? " " + tr("Visits") + ": " + tr("of which by appointment") + " " + visits + "." : "") })], null, "mo-kpi"),
+      el("p", { class: "note" }, figures(tr("A large ticket is {v} or more (USD 10 000 at {fx}).", { v: fmtUZS(d.large_from_uzs) + " " + tr("so'm"), fx: fmtUZS(d.fx) })
+        + (visits !== null ? " " + tr("Visits") + ": " + tr("of which by appointment") + " " + visits + "." : "")))], null, "mo-kpi"),
     frame(tr("Month by month"), tr("Net sales") + " · " + unitWords(), moMonths(back), null, "mo-months"), true),
   isPhone() ? later("mo-ytd-all", "Year to date", [el("p", { class: "note", text: ytdWords }), ...ytd], "mo-ytd") : frame(tr("Year to date"), ytdWords, ytd, null, "mo-ytd"),
   later("mo-all-months", "All figures by month",
@@ -4180,12 +4181,12 @@ function payChanges(s, r) {
     if (now !== null) counts[p.key] = now;
     if (was !== now) changes.push({ key: p.key, label: tr("Counted: {p}", { p: (LANG === "ru" && p.label_ru) || p.label || p.key }), was: n(was, p.auto), becomes: n(now, p.auto) });
   }
-  const paid = readAmount(r.paid), uncounted = bad.length > 0;
+  const paid = readAmount(r.paid), unread = bad.length;
   if (paid.invalid) bad.push(".inc-paid");
   const soms = (v) => (v === null ? "—" : fmtUZS(v) + " " + tr("so'm"));
   if (changes.length) part.programme_counts = counts;
   if (!paid.invalid && num(s.paid) !== paid.value) { part.paid_uzs = paid.value; changes.push({ key: "paid", label: tr("Paid"), was: soms(num(s.paid)), becomes: soms(paid.value) }); }
-  return { bad, uncounted, changes, part };
+  return { bad, uncounted: unread > 0 && !paid.invalid, changes, part };
 }
 async function savePayout(seller) {
   const find = (d) => (d && d.incentive ? d.incentive.sellers.find((x) => x.seller === seller) : null), s = find(S.doc), r = s && S.pay ? S.pay.rows[seller] : null;
@@ -4386,8 +4387,9 @@ Object.assign(RU, {
   "Target split: {name}": "Распределение: {name}",
   "The store target is now {v}, not {w}.": "План магазина теперь {v}, а не {w}.", "The store target is now {v}.": "План магазина теперь {v}.", "The store target is now empty.": "План магазина теперь не задан.",
   "The shares are now {list}.": "Доли теперь: {list}.", "Nobody is in the target split now.": "В распределении плана теперь никого нет.",
+  "The month is now split by shares: {list}.": "Месяц теперь распределён по долям: {list}.",
   "The personal targets follow it.": "Личные планы меняются вслед за ним.", "That changes these personal targets:": "От этого меняются личные планы:",
-  "on your screen {v}": "на вашем экране {v}", "not on your screen": "на вашем экране не было", "will be saved {v}": "будет сохранено {v}",
+  "on your screen {v}": "на вашем экране {v}", "not on your screen": "на вашем экране не было", "will be saved {v}": "будет сохранено {v}", "now {v}": "теперь {v}",
 });
 
 function readShare(raw) {
@@ -4759,21 +4761,21 @@ const savedShare = (s) => (num(s.share_pct) === null ? null : Math.round(num(s.s
 const personOf = (s) => s.person_id || (inPeople().find((p) => p.seller === s.seller) || {}).person_id || s.seller;
 
 function splitStands(f) {
-  const shares = (key) => JSON.stringify((JSON.parse(key)[1] || []).map((r) => r.slice(0, 2)));
-  return { store: readAmount(f.v.plan_uzs).value, mine: shares(inputsKey(f)) !== shares(f.orig),
+  const stand = (key) => { const [v, rows] = JSON.parse(key); return JSON.stringify([v[0], (rows || []).map((r) => r.slice(0, 2))]); };
+  return { store: readAmount(f.v.plan_uzs).value, mine: stand(inputsKey(f)) !== stand(f.orig), typed: !f.split.edit,
     rows: f.split.edit ? splitCalc(f).rows.filter((x) => x.r.person_id).map((x) => ({ id: x.r.person_id, name: personName(x.r), s100: x.s100, target: x.target }))
       : S.inDoc.doc.inputs.sellers.map((s) => ({ id: personOf(s), name: s.name || s.seller, s100: savedShare(s), target: num(s.plan_uzs) })) };
 }
-function targetsMoved(was, now) {
+function targetsMoved(was, now, words) {
   const by = (x, p) => x.rows.find((r) => r.id === p.id), sum = (r) => (r ? r.target : null), say = [];
   const moved = now.rows.concat(was.rows.filter((p) => !by(now, p))).map((p) => [p.name, by(was, p), by(now, p)]).filter(([, a, b]) => sum(a) !== sum(b));
   if (!moved.length) return null;
-  const others = JSON.stringify(was.rows.map((r) => [r.id, r.s100])) !== JSON.stringify(now.rows.map((r) => [r.id, r.s100]));
+  const others = JSON.stringify(was.rows.map((r) => [r.id, r.s100])) !== JSON.stringify(now.rows.map((r) => [r.id, r.s100])), turned = was.typed && !now.typed;
   if (was.store !== now.store) say.push(tr(now.store === null ? "The store target is now empty." : was.store === null ? "The store target is now {v}." : "The store target is now {v}, not {w}.", { v: soms(now.store), w: soms(was.store) }));
-  if (others) say.push(now.rows.length ? tr("The shares are now {list}.", { list: now.rows.map((r) => r.name + " " + sharePct(r.s100)).join(", ") }) : tr("Nobody is in the target split now."));
-  const list = others || was.mine;
+  if (others || turned) say.push(now.rows.length ? tr(turned ? "The month is now split by shares: {list}." : "The shares are now {list}.", { list: now.rows.map((r) => r.name + " " + sharePct(r.s100)).join(", ") }) : tr("Nobody is in the target split now."));
+  const list = others || turned || was.mine;
   return { text: say.concat(tr(list ? "That changes these personal targets:" : "The personal targets follow it.")).join(" "),
-    rows: list ? moved.map(([label, a, b]) => ({ label, was: a ? tr("on your screen {v}", { v: soms(a.target) }) : tr("not on your screen"), becomes: b ? tr("will be saved {v}", { v: soms(b.target) }) : tr("removed from the split") })) : [] };
+    rows: list ? moved.map(([label, a, b]) => ({ label, was: a ? tr("on your screen {v}", { v: soms(a.target) }) : tr("not on your screen"), becomes: b ? tr(words || "will be saved {v}", { v: soms(b.target) }) : tr("removed from the split") })) : [] };
 }
 
 function targetChanges(f, d, inputs) {
@@ -4854,7 +4856,13 @@ async function saveInputs() {
   if (inputsKey(f) === f.orig) { nothing("Nothing has changed."); return; }
   showSaved(null);
   const look = monthLook(month, (d) => inputsKey(inputsForm(d)) === inputsKey(f));
-  saveRun(f, { action: "save_month", month, look: Object.assign({}, look, { put: (d) => inMeet(f, d) }), meet: async (d) => {
+  const put = (d) => {
+    const stood = splitStands(f), why = f.err;
+    inMeet(f, d);
+    const stand = splitStands(f), words = (m) => [m.text].concat(m.rows.map((r) => r.label + ": " + r.becomes + ".")).join(" ");
+    if (d && targetsMoved(stood, stand)) f.err = () => said(why) + " " + words(targetsMoved(stood, stand, "now {v}"));
+  };
+  saveRun(f, { action: "save_month", month, look: Object.assign({}, look, { put }), meet: async (d) => {
     if (S.form !== f || !S.canEdit) return false;
     const stood = splitStands(f);
     inMeet(f, d);

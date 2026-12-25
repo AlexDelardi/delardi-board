@@ -95,8 +95,9 @@ Object.assign(RU, {
   /* what somebody else's save does to the personal targets typed here */
   "The store target is now {v}, not {w}.": "План магазина теперь {v}, а не {w}.", "The store target is now {v}.": "План магазина теперь {v}.", "The store target is now empty.": "План магазина теперь не задан.",
   "The shares are now {list}.": "Доли теперь: {list}.", "Nobody is in the target split now.": "В распределении плана теперь никого нет.",
+  "The month is now split by shares: {list}.": "Месяц теперь распределён по долям: {list}.",
   "The personal targets follow it.": "Личные планы меняются вслед за ним.", "That changes these personal targets:": "От этого меняются личные планы:",
-  "on your screen {v}": "на вашем экране {v}", "not on your screen": "на вашем экране не было", "will be saved {v}": "будет сохранено {v}",
+  "on your screen {v}": "на вашем экране {v}", "not on your screen": "на вашем экране не было", "will be saved {v}": "будет сохранено {v}", "now {v}": "теперь {v}",
 });
 
 /* ------------------------------------------------------------ shares
@@ -532,27 +533,27 @@ const savedShare = (s) => (num(s.share_pct) === null ? null : Math.round(num(s.s
 // a row saved before the split had people in it is known by its name in the reports
 const personOf = (s) => s.person_id || (inPeople().find((p) => p.seller === s.seller) || {}).person_id || s.seller;
 
-/* The store target and the split as they stand on the screen: { store, rows: [{ id, name, s100, target }], mine }. mine: the
-   shares are typed here, not as they were on file when the form was built. */
+/* The store target and the split as they stand on the screen: { store, rows: [{ id, name, s100, target }], mine, typed }. mine: the
+   store target or the shares are typed here, not as they were on file when the form was built. typed: a month of typed targets. */
 function splitStands(f) {
-  const shares = (key) => JSON.stringify((JSON.parse(key)[1] || []).map((r) => r.slice(0, 2)));
-  return { store: readAmount(f.v.plan_uzs).value, mine: shares(inputsKey(f)) !== shares(f.orig),
+  const stand = (key) => { const [v, rows] = JSON.parse(key); return JSON.stringify([v[0], (rows || []).map((r) => r.slice(0, 2))]); };      // v[0]: plan_uzs
+  return { store: readAmount(f.v.plan_uzs).value, mine: stand(inputsKey(f)) !== stand(f.orig), typed: !f.split.edit,
     rows: f.split.edit ? splitCalc(f).rows.filter((x) => x.r.person_id).map((x) => ({ id: x.r.person_id, name: personName(x.r), s100: x.s100, target: x.target }))
       : S.inDoc.doc.inputs.sellers.map((s) => ({ id: personOf(s), name: s.name || s.seller, s100: savedShare(s), target: num(s.plan_uzs) })) };
 }
 /* The store target or the shares were taken from the file under what is typed (inMeet), so a personal target is another sum than the
    one that stood on the screen (was) when Save was pressed: { text: what was taken over, rows: whose target, there and now }, or null.
-   Another store target alone moves everybody the same way: said without the list. */
-function targetsMoved(was, now) {
+   Another store target alone moves everybody the same way: said without the list, unless the targets were typed ones until now. */
+function targetsMoved(was, now, words) {
   const by = (x, p) => x.rows.find((r) => r.id === p.id), sum = (r) => (r ? r.target : null), say = [];
   const moved = now.rows.concat(was.rows.filter((p) => !by(now, p))).map((p) => [p.name, by(was, p), by(now, p)]).filter(([, a, b]) => sum(a) !== sum(b));
   if (!moved.length) return null;
-  const others = JSON.stringify(was.rows.map((r) => [r.id, r.s100])) !== JSON.stringify(now.rows.map((r) => [r.id, r.s100]));
+  const others = JSON.stringify(was.rows.map((r) => [r.id, r.s100])) !== JSON.stringify(now.rows.map((r) => [r.id, r.s100])), turned = was.typed && !now.typed;
   if (was.store !== now.store) say.push(tr(now.store === null ? "The store target is now empty." : was.store === null ? "The store target is now {v}." : "The store target is now {v}, not {w}.", { v: soms(now.store), w: soms(was.store) }));
-  if (others) say.push(now.rows.length ? tr("The shares are now {list}.", { list: now.rows.map((r) => r.name + " " + sharePct(r.s100)).join(", ") }) : tr("Nobody is in the target split now."));
-  const list = others || was.mine;
+  if (others || turned) say.push(now.rows.length ? tr(turned ? "The month is now split by shares: {list}." : "The shares are now {list}.", { list: now.rows.map((r) => r.name + " " + sharePct(r.s100)).join(", ") }) : tr("Nobody is in the target split now."));
+  const list = others || turned || was.mine;
   return { text: say.concat(tr(list ? "That changes these personal targets:" : "The personal targets follow it.")).join(" "),
-    rows: list ? moved.map(([label, a, b]) => ({ label, was: a ? tr("on your screen {v}", { v: soms(a.target) }) : tr("not on your screen"), becomes: b ? tr("will be saved {v}", { v: soms(b.target) }) : tr("removed from the split") })) : [] };
+    rows: list ? moved.map(([label, a, b]) => ({ label, was: a ? tr("on your screen {v}", { v: soms(a.target) }) : tr("not on your screen"), becomes: b ? tr(words || "will be saved {v}", { v: soms(b.target) }) : tr("removed from the split") })) : [] };
 }
 
 // What a save of the store target or the split changes, for the confirm: one row per change, in the page's language. key: which
@@ -577,7 +578,7 @@ function targetChanges(f, d, inputs) {
 
 // The question before the save (d: the month as it is on file now; stood: splitStands before it was read): what both have changed, whose
 // personal target comes out otherwise than it stood on the screen, then what else changes in the store target and the split, which is
-// money. Nothing of the first and the last: no question, unless it is the shares typed here that make another sum. → true: save
+// money. Nothing of the first and the last: no question, unless it is a store target or shares typed here that make another sum. → true: save
 function inputsAsk(f, d, inputs, stood) {
   const money = targetChanges(f, d, inputs), now = inputsForm(d), names = Object.fromEntries(IN_FIGURES.map(([, k, label]) => [k, label]).concat([["fx", "USD rate for the month"], ["note", "Note"]]));
   const shown = (x, k) => (k === "note" ? x.v[k].trim() : k === "fx" ? fmtNum(rateText(x.v[k]), Number(rateText(x.v[k])) % 1 ? 2 : 0) : fmtUZS(readAmount(x.v[k]).value)) || "—";
@@ -647,7 +648,14 @@ async function saveInputs() {
   if (inputsKey(f) === f.orig) { nothing("Nothing has changed."); return; }
   showSaved(null);
   const look = monthLook(month, (d) => inputsKey(inputsForm(d)) === inputsKey(f));
-  saveRun(f, { action: "save_month", month, look: Object.assign({}, look, { put: (d) => inMeet(f, d) }), meet: async (d) => {
+  // not saved, and somebody else was there first: the targets on the screen are other sums from here on, so that is said with the reason
+  const put = (d) => {
+    const stood = splitStands(f), why = f.err;
+    inMeet(f, d);
+    const stand = splitStands(f), words = (m) => [m.text].concat(m.rows.map((r) => r.label + ": " + r.becomes + ".")).join(" ");
+    if (d && targetsMoved(stood, stand)) f.err = () => said(why) + " " + words(targetsMoved(stood, stand, "now {v}"));
+  };
+  saveRun(f, { action: "save_month", month, look: Object.assign({}, look, { put }), meet: async (d) => {
     if (S.form !== f || !S.canEdit) return false;
     const stood = splitStands(f);
     inMeet(f, d);

@@ -216,7 +216,21 @@ module.exports = async (run, browser) => {
     // the very shares I have typed are on file by now, under another store target: my sums come out otherwise, so it is asked
     await page.fill(R(1) + ".in-p-target", "140000000"); await page.fill(R(2) + ".in-p-target", "140000000"); await page.fill("#in-visits", "22"); other({ plan_uzs: 300000000, sellers: share(50, 50) }); q = await ask(page);
     check("personal targets: the same shares under another store target: asked", q.s.rows.join(" | ") === "Zz Ann: on your screen 140 000 000 so'm→will be saved 150 000 000 so'm | Zz Bee: on your screen 140 000 000 so'm→will be saved 150 000 000 so'm" && q.own.length === 0, JSON.stringify(q)); if (await asks(page)) await confirmCancel(page);
+    // both have typed the very same store target, theirs with other shares: the sums on my screen are not those on file
+    await page.evaluate(() => { S.form = null; renderAll(); }); await page.fill("#in-plan", "360000000"); await page.fill("#in-visits", "23"); other({ plan_uzs: 360000000, sellers: share(70, 30) }); q = await ask(page);
+    check("personal targets: the same store target with other shares: asked", /The shares are now Zz Ann 70%, Zz Bee 30%\. That changes these personal targets:$/.test(q.all) && q.s.rows.length === 2 && q.own.length === 0, JSON.stringify(q)); if (await asks(page)) await confirmCancel(page);
     ok("personal targets, the store target alone"); await ctx.close();
+    // not saved, and somebody else's target is on file by then: the reason says what the screen shows from here on
+    let net; ({ page, net, ctx, ok } = await open(browser, "#/inputs/2031-10", "#in-split")); await page.fill(R(1) + ".in-p-target", "140000000"); await page.fill(R(2) + ".in-p-target", "60000000"); await ask(page);
+    net.save_month = ["abort"]; other({ plan_uzs: 300000000 }); await confirmOk(page); await errOn(page, "#in-err"); const why = await text(page, "#in-err");
+    check("personal targets: not saved, and moved by somebody else meanwhile: said with the reason", /^No connection\..* The store target is now 300 000 000 so'm, not 200 000 000 so'm\. That changes these personal targets: Zz Ann: now 210 000 000 so'm\. Zz Bee: now 90 000 000 so'm\.$/.test(why) && (await at(page, 1)) === "210 000 000", why);
+    await page.evaluate(() => setLang("ru")); check("personal targets, RU: the same", /План магазина теперь 300 000 000 сум, а не 200 000 000 сум\. От этого меняются личные планы: Zz Ann: теперь 210 000 000 сум\. Zz Bee: теперь 90 000 000 сум\.$/.test(await text(page, "#in-err")), await text(page, "#in-err"));
+    ok("personal targets, not saved"); await ctx.close();
+    // a month of typed targets: my store target alone leaves them; split by shares by somebody else meanwhile, they follow it
+    ({ page, ctx, ok } = await open(browser, "#/inputs/2031-10", "#in-visits")); mock.seedLegacy("2031-10"); mine().sellers[1] = Object.assign(mine().sellers[1], { seller: "Zz Bee", commission: true }); await page.evaluate(() => { S.inDoc = null; S.form = null; renderAll(); }); await page.waitForSelector("#in-convert"); await page.fill("#in-plan", "300000000");
+    other({ sellers: [0, 1].map((k) => ({ seller: ["Zz Ann", "Zz Bee"][k], person_id: mock.PEOPLE[k].person_id, share_pct: [60, 40][k], commission: true, eligible: true, programme_counts: {}, paid_uzs: null })) }); q = await ask(page);
+    check("personal targets: typed ones, turned into shares by somebody else: said, and listed", /The month is now split by shares: Zz Ann 60%, Zz Bee 40%\. That changes these personal targets:$/.test(q.all) && q.s.rows.join(" | ") === "Zz Ann: on your screen 60 000 000 so'm→will be saved 180 000 000 so'm | Zz Bee: on your screen 40 000 000 so'm→will be saved 120 000 000 so'm", JSON.stringify(q));
+    await confirmOk(page); await savedNote(page); check("personal targets: and so they are saved", saved() === "Zz Ann,60,180000000 | Zz Bee,40,120000000", saved()); ok("personal targets, typed ones"); await ctx.close(); mock.reset();
   });
 
   // The box that is wrong is held in the form with the reason, not on the page: drawn again, both are there.
@@ -245,10 +259,13 @@ module.exports = async (run, browser) => {
     await page.fill(R(2) + ".in-p-target", "80000000"); check("marks, split: a personal target typed gives the share: right again, the mark goes", (await bad(page)) === "" && (await why(page, "#in-err")) === "", await bad(page) + await page.inputValue(R(2) + ".in-p-share"));
     // refused by the service for one figure
     await page.evaluate(() => { S.form = null; renderAll(); }); await page.fill("#in-appt", "90"); await page.click("#in-save"); await errOn(page, "#in-err"); await page.evaluate(() => setLang("ru")); check("marks, Inputs: what the service refuses a figure for stays marked too", (await bad(page)) === "in-appt" && (await why(page, "#in-err")) === "Визитов по записи не может быть больше, чем визитов всего.", await bad(page));
+    // a figure typed with dots is written anew when its box is left: it is the same figure, so it stays marked
+    await page.evaluate(() => { setLang("en"); S.form = null; renderAll(); }); await page.fill("#in-plan-large-uzs", "900.000.000"); await page.press("#in-plan-large-uzs", "Enter"); await errOn(page, "#in-err"); await page.focus("#in-note"); await page.evaluate(() => setLang("ru"));
+    check("marks, Inputs: a figure written anew by its box stays marked", (await page.inputValue("#in-plan-large-uzs")) === "900 000 000" && (await bad(page)) === "in-plan-large-uzs" && (await why(page, "#in-err")) !== "", await page.inputValue("#in-plan-large-uzs") + " " + await bad(page));
     ok("marks, Inputs"); await ctx.close();
     // a payout: Refresh, a phone turned, another person's row left alone
     ({ page, ctx, ok } = await open(browser, "#/incentive/2031-10", ".inc-paid")); await page.fill(BEE + '.inc-count[data-key="focus"]', "x"); await page.fill(BEE + ".inc-paid", "y"); await page.click(BEE + ".inc-save");
-    const two = await bad(page), said = "A count is a whole number up to 9999."; check("marks, payout: the count and Paid", two.split(",").length === 2 && (await why(page, BEE + ".inc-err")) === said, two);
+    const two = await bad(page), said = TEXT; check("marks, payout: the count and Paid", two.split(",").length === 2 && (await why(page, BEE + ".inc-err")) === said, two);
     await page.click("#refresh"); await page.waitForFunction(() => /^Refresh$/.test(document.querySelector("#refresh").textContent)); await drawn(page); check("marks, payout: Refresh leaves them", (await bad(page)) === two && (await why(page, BEE + ".inc-err")) === said, await bad(page));
     check("marks, payout: turned to a phone's width and back", (await turned(page)) === two + " / " + two);
     await page.fill(BEE + '.inc-count[data-key="focus"]', "1"); await page.fill(BEE + ".inc-paid", "100000"); check("marks, payout: typed in, they go, and the reason with the last", (await bad(page)) === "" && (await why(page, BEE + ".inc-err")) === "", await why(page, BEE + ".inc-err"));

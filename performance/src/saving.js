@@ -52,7 +52,8 @@ function whyIn(root, form, say) {
 function showWhy(form) {
   const bad = form.bad || [], why = form.root.querySelector(".form-err"), text = form.say(form.err);
   let marks = 0;
-  form.root.querySelectorAll("input, select, textarea").forEach((n) => { const at = n.boxFor && bad.some(([row, key, was]) => row === n.boxFor[0] && key === n.boxFor[1] && was === n.value); markInvalid(n, at); if (at) marks++; });
+  const same = (a, b) => { const x = readAmount(a), y = readAmount(b); return a === b || (!x.invalid && !y.invalid && x.value === y.value); };      // a figure is written anew when its box is left
+  form.root.querySelectorAll("input, select, textarea").forEach((n) => { const at = n.boxFor && bad.some(([row, key, was]) => row === n.boxFor[0] && key === n.boxFor[1] && same(was, n.value)); markInvalid(n, at); if (at) marks++; });
   if (why.textContent !== text) why.textContent = text;
   why.hidden = !text || (bad.length > 0 && !marks);
 }

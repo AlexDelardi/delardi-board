@@ -282,6 +282,7 @@ module.exports = async (run, browser) => {
     const o = await setup(browser, { width: 1280, height: 900 }, { patch: { month: (d) => Object.assign(d, { fx: 12600, large_from_uzs: 126000000 }) } }), p = o.page;
     await setCurrency(p, "usd"); await p.waitForFunction(() => /\$/.test(document.querySelector("#hl-net .keynum").textContent));
     check("dollars: a large ticket is 10 000 dollars at the month's rate, not another dollar sum", /A large ticket is 126 000 000 so'm or more \(USD 10 000 at 12 600\)\./.test(await text(p, "#mo-kpi")) && !/10 500/.test(await text(p, "#mo-kpi")), await text(p, "#mo-kpi .note"));
+    check("a large ticket: no figure of the line is broken over two lines", (await p.$$eval("#mo-kpi p.note .nb", (n) => n.map((x) => x.textContent).join())).includes("10 000,12 600"), await p.$$eval("#mo-kpi p.note", (n) => n.map((x) => x.innerHTML).join()));
     await setCurrency(p, "uzs");
     const life = await cells(p, "#life tbody tr"), foot = (await cells(p, "#life tfoot tr"))[0], n = (s) => Number(s.replace(/[\s%]/g, "").replace("−", "-"));
     check("lifecycle: the refund has a row of its own, so the shares add up to 100%", life.length === 5 && life[4].join("|") === "Refunds|—|−10 000 000|−4.8%" && Math.abs(life.reduce((a, r) => a + n(r[3]), 0) - 100) < .15 && life.reduce((a, r) => a + n(r[2]), 0) === 210000000, life.map((r) => r.join("|")).join(" / "));
