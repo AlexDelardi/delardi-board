@@ -71,6 +71,28 @@ begin
   -- open requests of her clients only
   assert jsonb_array_length(d->'missed') = 1 and d->'missed'->0->>'client_id' = 'ZZC-2' and d->'missed'->0->>'excerpt' = 'asked for a ring', 'open requests: ' || (d->'missed')::text;
 
+  -- do not contact (wave 6, slice 6.7): a request of such a client stays in the list and says so, as a date does; under "to
+  -- contact" and "follow-ups" the client is not there at all. The same client, purchase and request, marked and not marked.
+  insert into crm_missed_demand(telegram_id, client_id, asked_at, kind, brand, excerpt, status, source) values ('zz4', 'ZZC-4', t - 4, 'not_carried', 'Zz', 'asked for a necklace', 'open', 'zz');
+  insert into crm_important_dates(client_id, kind, label, month, day, year, created_by) values ('ZZC-4', 'anniversary', null, 6, 18, null, 'Zz Ann');
+  perform pg_temp.zz_history_open();
+  insert into crm_purchase_history(client_id, sold_at, brand, item, qty, net_uzs) values ('ZZC-4', t - 15, 'Zz', 'Ring', 1, 10000000);
+  perform pg_temp.zz_history_close();
+  d := crm_cockpit('Zz Ann', t);
+  assert (select string_agg((z->>'client_id') || ':' || coalesce(z->>'do_not_contact', 'none'), ',' order by ord) from jsonb_array_elements(d->'missed') with ordinality as q(z, ord))
+       = 'ZZC-4:true,ZZC-2:false', 'every request says whether its client may be contacted: ' || (d->'missed')::text;
+  assert (select string_agg(distinct (select string_agg(k, ',' order by k) from jsonb_object_keys(z) k), ' / ') from jsonb_array_elements(d->'missed') z)
+       = 'asked_at,brand,client_id,do_not_contact,excerpt,id,kind,name', 'one new key and nothing else: ' || (d->'missed')::text;
+  assert (select z->'do_not_contact' from jsonb_array_elements(d->'dates') z where z->>'client_id' = 'ZZC-4') = 'true', 'the date of the same client says the same: ' || (d->'dates')::text;
+  assert (d->'summary'->>'missed_open')::int = 2, 'the request is counted: ' || (d->'summary')::text;
+  assert not exists (select 1 from jsonb_array_elements(d->'to_contact') z where z->>'client_id' = 'ZZC-4')
+     and not exists (select 1 from jsonb_array_elements(d->'follow_ups') z where z->>'client_id' = 'ZZC-4'), 'marked: neither to contact nor to follow up: ' || (d->'to_contact')::text || (d->'follow_ups')::text;
+  update crm_clients set do_not_contact = false where client_id = 'ZZC-4';
+  d := crm_cockpit('Zz Ann', t);
+  assert exists (select 1 from jsonb_array_elements(d->'to_contact') z where z->>'client_id' = 'ZZC-4')
+     and exists (select 1 from jsonb_array_elements(d->'follow_ups') z where z->>'client_id' = 'ZZC-4'), 'not marked: in both, so only the mark kept the client out: ' || (d->'to_contact')::text || (d->'follow_ups')::text;
+  assert (select z->'do_not_contact' from jsonb_array_elements(d->'missed') z where z->>'client_id' = 'ZZC-4') = 'false', 'the mark taken off: the request follows at once';
+
   -- another rep, and nobody
   assert (crm_cockpit('Zz Bob', t)->'summary'->>'clients')::int = 1, 'Bob has his own';
   begin perform crm_cockpit('Zz Nobody', t); assert false, 'not reached';

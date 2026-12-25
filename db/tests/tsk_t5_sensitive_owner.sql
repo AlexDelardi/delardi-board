@@ -6,7 +6,7 @@
 --   3. the row is looked at under the lock: two saves at the same moment (real second sessions, dblink);
 --   4. the rollback twice and the migration twice: the texts of before and of now, no task touched.
 -- The sessions need committed rows, so the test runs in a scratch copy of the local test database (zz_tsk_t5), which is dropped at
--- the end. That every other answer is the same as before: db/tests/tsk_t6_same_answers.sql.
+-- the end. The same rule for "With" (slice 6.7): db/tests/tsk_t7_sensitive_helper.sql.
 -- Invented people only ("Zz Sn ..."): Boss manages and sees, Anna sees, Clara manages and does not see, Boris does not see, Dina has
 -- the right to see but no Backoffice, Gus is on the floor, Fay has no Tasks at all, Emil saw and is switched off.
 \set QUIET on
@@ -146,7 +146,7 @@ begin
   -- ---- a task that already stands that way: Anna loses the right and keeps a sensitive task
   t := zz_stand('Zz old', 'Zz Sn Anna', true);
   update board_users set can_view_sensitive = false where name = 'Zz Sn Anna';
-  foreach x in array array['{"title": "Zz old, renamed"}', '{"status": "waiting"}', '{"status": "done"}', '{"priority": "high"}', '{"due_on": "2031-06-20"}', '{"notes": "Zz note"}', '{"helper": "Zz Sn Boris"}',
+  foreach x in array array['{"title": "Zz old, renamed"}', '{"status": "waiting"}', '{"status": "done"}', '{"priority": "high"}', '{"due_on": "2031-06-20"}', '{"notes": "Zz note"}', '{"helper": "Zz Sn Boss"}',
                            '{"piece_ref": "ZZ-1"}', '{"scope_id": 12}', '{"clients": []}', '{"checklist": [{"body": "Zz step"}]}']::jsonb[] loop
     perform zz_saved('it stands that way: ' || x::text, 'Zz Sn Boss', t, x, 'Zz Sn Anna', true);
     -- a page that sends every field: owner and mark as they are
