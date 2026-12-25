@@ -403,6 +403,51 @@ async function openPage(browser, tools, lang) {
     await o.ctx.close();
   }
 
+  // the two v4 assertions for Home (qa/lib/v4checks.cjs, home.tiles and home.accessBadge; the v4 shell suite runs them at
+  // every size): clean on the page as it is, and each fails on every broken copy made for it, and there alone
+  {
+    const V4 = require('./lib/v4checks.cjs'), T = require('./lib/v4tools.cjs');
+    const run = async (x) => { const [w, h] = x.size || [1280, 800], o = await T.open(browser, { tool: 'home', state: x.state, lang: x.lang || 'en', w, h, transform: x.css ? (html) => html.replace('</head>', '<style>' + x.css + '</style></head>') : x.swap && ((html) => { ok(html.split(x.swap[0]).length === 2, 'the edit finds its place once: ' + x.swap[0]); return html.replace(x.swap[0], () => x.swap[1]); }) });
+      try { if (x.after) await o.page.evaluate(x.after); const r = await V4.runToolSet('home', o.page, o.tool.setExp(o.state, o.mock), { step: 'V5' });
+        return { bad: r.findings, not: r.notProved, errors: o.errors.slice() }; } finally { await o.close(); } };
+    const say = (r) => r.bad.map((f) => f.check + ' ' + f.selector + ': ' + f.detail).slice(0, 3).join(' | ');
+    for (const state of ['tiles', 'tiles-few-rights', 'tiles-no-notices', 'tiles-99-more']) for (const [size, lang] of [[[360, 740], 'ru'], [[599, 900], 'en'], [[600, 900], 'ru'], [[899, 900], 'en'], [[900, 900], 'ru'], [[1099, 900], 'en'], [[1100, 900], 'ru'], [[1920, 1080], 'en']]) {
+      const r = await run({ state, size, lang });
+      ok(r.bad.length === 0 && r.not.length === 0 && r.errors.length === 0, 'v4 home, ' + state + ', ' + lang + ' ' + size.join('x') + ': tiles and accessBadge are proved and clean: ' + say(r) + r.errors.join(' | '));
+    }
+    const TILES = 'home.tiles', BADGE = 'home.accessBadge';
+    for (const x of [
+      { fault: 'three columns still at 1100 px', check: TILES, state: 'tiles', size: [1100, 900], css: '.tools{--cols:3!important}', says: /3 tiles in the first row/ },
+      { fault: 'three columns on a phone', check: TILES, state: 'tiles', size: [390, 844], css: '.tools{--cols:3!important}', says: /3 tiles in the first row/ },
+      { fault: 'the picture 5:2 at 1024 px', check: TILES, state: 'tiles', size: [1024, 768], css: '.tool-art{aspect-ratio:5/2!important}', says: /2\.50:1 at 1024 px; expected 4:1/ },
+      { fault: 'the picture 4:1 on a phone', check: TILES, state: 'tiles', size: [390, 844], css: '.tool-art{aspect-ratio:4/1!important}', says: /4\.00:1 at 390 px; expected 5:2/ },
+      { fault: 'the picture cut at 1024 px', check: TILES, state: 'tiles', size: [1024, 768], css: '.tool-art{object-fit:cover!important}', says: /cut or stretched/ },
+      { fault: 'a name on three lines', check: TILES, state: 'tiles', size: [390, 844], after: () => { document.querySelector('.tool-name').textContent = 'Zz a name that is far too long for a tile here'; }, says: /the name takes [3-9] lines/ },
+      { fault: 'names 17 px as before', check: TILES, state: 'tiles', css: '.tool-name{font-size:17px!important}', says: /the name is 17px/ },
+      { fault: 'descriptions cut after one line', check: TILES, state: 'tiles', lang: 'ru', css: '.tool-desc{height:20px;overflow:hidden;padding:0 16px!important}', says: /the description is cut/ },
+      { fault: 'a navy line on the top of the tiles', check: TILES, state: 'tiles', css: '.tool{border-top:3px solid #082966!important}', says: /expected the sky line on all four sides/ },
+      { fault: 'the pale frame, white on white', check: TILES, state: 'tiles', size: [390, 844], css: '.tool{border-color:#D3DCE9!important}', says: /expected the sky line on all four sides/ },
+      { fault: 'Access left out for a person who may not open it', check: TILES, state: 'tiles-few-rights', after: () => document.querySelector('.tool[data-tool="access"]').remove(), says: /8 tiles drawn; expected 9/, also: BADGE },
+      { fault: 'a greyed tile that is a link', check: TILES, state: 'tiles-few-rights', after: () => { const t = document.querySelector('.tool[data-tool="inventory"]'), a = document.createElement('a'); for (const k of t.attributes) a.setAttribute(k.name, k.value); a.href = 'inventory/'; a.append(...t.childNodes); t.replaceWith(a); }, says: /does not open, and is a, inventory/ },
+      { fault: 'a greyed tile without a word why', check: TILES, state: 'tiles-few-rights', size: [390, 844], css: '.tool.off .status{display:none!important}', says: /by its name stands ""; expected "No access"/ },
+      { fault: 'a greyed tile as white as the others', check: TILES, state: 'tiles-few-rights', css: '.tool.off{background:#fff!important}', says: /as white as one that does/ },
+      { fault: 'the tools still to come without their heading', check: TILES, state: 'tiles', css: '.coming h2{display:none!important}', says: /0 headings in the tiles/ },
+      { fault: 'the tools in another order', check: TILES, state: 'tiles', after: () => { const a = document.querySelectorAll('#tools > .tool'); a[1].after(a[0]); }, says: /the tiles are Inventory, Registry/ },
+      { fault: 'a badge for a person who may not open Access', check: BADGE, state: 'tiles-few-rights', after: () => { const b = document.createElement('span'); b.className = 'badge'; b.textContent = '4'; b.setAttribute('aria-label', '4 unread notices'); document.querySelector('.tool[data-tool="access"]').append(b); }, says: /for a person who may not open Access/ },
+      { fault: 'the page forgets to ask for the right', check: BADGE, state: 'tiles-few-rights', swap: ['shownN = signed && accessOk && unread > 0', 'shownN = signed && unread > 0'], says: /for a person who may not open Access/ },
+      { fault: 'the badge is gone', check: BADGE, state: 'tiles', after: () => { document.querySelector('.badge').hidden = true; }, says: /0 badges drawn/ },
+      { fault: 'a badge with 0', check: BADGE, state: 'tiles-no-notices', after: () => { const b = document.querySelector('.tool[data-tool="access"] .badge') || document.querySelector('.tool[data-tool="access"]').appendChild(document.createElement('span')); b.className = 'badge'; b.hidden = false; b.textContent = '0'; }, says: /no notice waits/ },
+      { fault: 'a badge with another number', check: BADGE, state: 'tiles', after: () => { document.querySelector('.badge').textContent = '2'; }, says: /says "2"; expected "3"/ },
+      { fault: '120 written out', check: BADGE, state: 'tiles-99-more', after: () => { document.querySelector('.badge').textContent = '120'; }, says: /says "120"; expected "99\+"/ },
+      { fault: 'the badge on another tile', check: BADGE, state: 'tiles', after: () => { document.querySelector('.tool[data-tool="crm"]').append(document.querySelector('.badge')); }, says: /does not lie on the Access tile/ },
+      { fault: 'a badge that a screen reader hears as a bare number', check: BADGE, state: 'tiles', after: () => { document.querySelector('.badge').setAttribute('aria-label', '3'); }, says: /a screen reader hears "3"/ },
+      { fault: 'a pale badge', check: BADGE, state: 'tiles', css: '.badge{background:#D3DCE9!important}', says: /expected white on navy/ },
+    ]) {
+      const r = await run(x);
+      ok(r.bad.some((f) => f.check === x.check && x.says.test(f.detail)) && r.bad.every((f) => f.check === x.check || f.check === x.also), 'v4 home, a broken copy (' + x.fault + ') fails ' + x.check + ' and nothing else: ' + say(r));
+    }
+  }
+
   await browser.close();
   console.log(n + ' home page checks passed.');
 })().catch((e) => { console.error(e); process.exit(1); });
