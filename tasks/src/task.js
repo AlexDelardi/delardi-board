@@ -180,7 +180,7 @@ function renderPanel() {
   drawing = true;
   const place = same && side.wanted && document.activeElement === side ? side.wanted : focusTake(side);
   try {
-    side.replaceChildren(...drawPanel(p, full));
+    side.replaceChildren(...drawPanel(p));
     growAll();
     side.shows = p; side.full = full; side.wanted = null;
     side.setAttribute("aria-label", !p.task && !p.id ? tr("New task") : p.task ? p.task.title : tr("Tasks"));
@@ -198,9 +198,9 @@ function renderPanel() {
     if (n && S.panel === p && !(at && at.closest("#task-form"))) n.focus();      // another box chosen meanwhile keeps the caret
   }, 30);
 }
-/* What stands in the area: its parts, one frame under another. full: where the task stands, Edit and × are pinned over them
-   (css/task.css), else they are the head of the first frame. First the task (read, or its form), then its comments. */
-function drawPanel(p, full) {
+/* What stands in the area: its head (where the task stands, Edit and ×; pinned at the top, css/task.css) and its parts, one frame
+   under another: first the task (read, or its form), then its comments. */
+function drawPanel(p) {
   const t = p.task, isNew = !t && !p.id, lists = scopesOf(p.ribbon).length > 0;
   // "not sent yet" / "not added yet": said after a Save with that text pending, until that text is sent, added or cleared;
   // announced (role=status) on the first drawing after that Save only, not again on every redraw
@@ -212,7 +212,7 @@ function drawPanel(p, full) {
   const head = el("div", { class: "panel-head" }, crumb([tr(RIBBON_NAME[p.ribbon] || "Tasks"), t ? scopeName(t.scope_id) : isNew ? tr("New task") : null]),
     t && !p.edit && !t.archived && lists ? el("button", { type: "button", class: "btn", id: "panel-edit", onclick: () => panelMode(p, true), text: tr("Edit") }) : null,
     el("button", { type: "button", class: "btn subtle close", id: "panel-close", "aria-label": tr("Close"), onclick: () => closePanel(), text: "×" }));
-  const body = frame(null, null, full ? null : head, { cls: "task-main" }), parts = full ? [head, body] : [body];
+  const body = frame(null, null, [], { cls: "task-main" }), parts = [head, body];
   if (isNew && !p.form) {
     // the lists did not come, or are on their way: there is no scope to choose yet
     body.append(S.err ? errorBox("panel-err", said(S.err), () => { loadTasks(); renderPanel(); }) : loadingBox("panel-loading", tr("Loading the tasks…")));

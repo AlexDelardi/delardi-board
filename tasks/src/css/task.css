@@ -10,7 +10,9 @@
 .panel-head .close { width: var(--tap); padding: 0; font-size: 22px; line-height: 1; }
 @media (min-width: 901px) {
   #task-panel { position: sticky; top: calc(var(--kit-pin-h, 113px) + 8px); max-height: calc(100vh - var(--kit-pin-h, 113px) - 24px); max-height: calc(100dvh - var(--kit-pin-h, 113px) - 24px); }
-  .panel-head { margin: -20px -20px 0; padding: 8px 8px 4px 20px; }      /* pinned as long as its frame is in sight */
+  /* it lies over the top of the first frame (59 px of its own and the gap of 16), and stays there however far the comments go */
+  .panel-head { min-height: 59px; margin-bottom: -75px; padding: 0 8px 0 20px; border: 1px solid var(--sky); border-top: 3px solid var(--navy); border-bottom-color: var(--mist); }
+  :where(#task-panel) > .task-main { padding-top: 72px; }
 }
 @media (max-width: 900px) {
   #task-panel { position: fixed; inset: 0; z-index: 100; padding: 0 16px calc(24px + env(safe-area-inset-bottom, 0px)); background: var(--white); }
