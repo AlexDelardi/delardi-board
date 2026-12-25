@@ -89,10 +89,16 @@ const heldBoxes = () => [S.list, S.recent, S.arrivals, S.model, S.cartData, S.sh
 // Client view left: what was read, or cleared, in it has no reasons. They are asked for again, for the designs that are held;
 // until they come, and if they do not, the word is "Held".
 async function heldReasons() {
-  if (!heldOn() || S.locked) return;
-  const sess = S.session, still = () => S.session === sess && !S.locked && !S.client;
+  if (!heldOn()) return;
   const has = (m) => !!m && (isHeld(m) || (m.colours || []).some(isHeld) || ((m.fold && m.fold.versions) || []).some(isHeld));
   const inData = (d) => !!d && (has(d.model) || (d.variants || []).some(isHeld) || (d.linked || []).some(has));
+  await askAgain(has, inData, piecesOn());   // the design on screen has its pieces again, held or not
+}
+// Asks again for what the page keeps: the cards `has` says yes to, and the designs (the one on screen, the selection's)
+// `inData` says yes to; the page is drawn again when the answers are in.
+async function askAgain(has, inData, shown) {
+  if (S.locked) return;
+  const sess = S.session, still = () => S.session === sess && !S.locked && !S.client;
   const rows = [S.list, S.recent, S.arrivals].flatMap((b) => (b && b.rows) || []).filter(has);
   const ids = [...new Set(rows.map((m) => m.model_id))];
   const asks = [];
@@ -104,7 +110,7 @@ async function heldReasons() {
     }));
   }
   const again = (box, id) => asks.push(call("model", { model_id: id }).then((d) => { if (still() && (!box.id || box.id === id)) box.data = d; }));   // the design page may show another version by now
-  if (S.model && inData(S.model.data)) again(S.model, S.model.id);
+  if (S.model && S.model.data && (shown || inData(S.model.data))) again(S.model, S.model.id);
   for (const [id, box] of Object.entries(S.cartData)) if (box && inData(box.data)) again(box, id);
   if (!asks.length) return;
   await Promise.allSettled(asks);
@@ -192,7 +198,7 @@ function reportButton() {
 }
 // What is typed is not lost without a question (Escape, a tap beside the panel, Close, Cancel, Back); a lock asks nothing.
 const reportTyped = () => !!(S.report && S.report.message.trim());
-kitUnsaved(reportTyped);
+kitUnsaved(() => reportTyped() || pieceTyped());   // the tool has one say: a label's form too (pieces.js)
 function openReport() {
   const { model: m, variants } = S.model.data, v = colourShown(variants, parseHash().params.get("v"));
   // the design and the colour the report is about are the ones on the screen now
