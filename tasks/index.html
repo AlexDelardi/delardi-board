@@ -344,6 +344,11 @@ main { padding: 16px 24px 96px; }
 .err-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 12px 0 0; padding: 8px 0 8px 16px; border-left: 2px solid var(--alert); color: var(--navy-deep); }
 .err-box p { margin: 0; overflow-wrap: anywhere; }
 
+.find { display: block; position: relative; }
+.find input { width: 100%; padding-left: 40px; }
+.find span { position: absolute; top: calc(50% - 10px); left: 12px; height: 20px; color: var(--slate); pointer-events: none; }
+.find svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; }
+
 .place-hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; }
 .on-paper { display: none; }
 
@@ -462,6 +467,8 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 14px 12px; }
 #t-notes { max-height: 50vh; field-sizing: content; }
 .line-box { min-height: var(--tap); overflow: hidden; resize: none; }
+.task-form :is(input, textarea)[readonly] { background: var(--card); border-color: var(--mist); }
+.task-form select:disabled { opacity: 1; }
 .due-words { margin: 0; }
 .due-words:empty { display: none; }
 .steps, .chips, .found, .comment-list, .history ul { list-style: none; margin: 0; padding: 0; }
@@ -483,7 +490,7 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 2px; min-height: var(--tap); padding-left: 12px; background: var(--card); }
 .chip a { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); color: var(--navy); overflow-wrap: anywhere; }
-.chip > span { padding-right: 12px; }
+.chip > span, .chip > a:last-child { padding-right: 12px; }
 #t-piece-link { display: inline-flex; align-items: center; align-self: flex-start; min-height: var(--tap); }
 .found:empty { display: none; }
 .found { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
@@ -541,7 +548,7 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
   #task-panel .frame + .frame { margin-top: 16px; }
   .panel-head { position: static; min-height: 0; margin: 0 0 8px; padding: 0; border: 0; }
   .frame { padding: 12px; }
-  .season-mark, #refresh, #drag-hint, .add-row, #t-client-q, .check:not(:has(:checked)), .history:not([open]) { display: none !important; }
+  .season-mark, #refresh, #drag-hint, .add-row, .find, .check:not(:has(:checked)), .history:not([open]) { display: none !important; }
   .seg .btn[aria-pressed="true"] { display: block !important; flex: none; min-height: 0; margin: 0; padding: 0; background: none; border: 0; color: var(--navy-deep); font-weight: 400; line-height: 1.5; }
   .page-tools .seg .btn[aria-pressed="true"] { color: var(--slate); }
   .tag.act { background: var(--white); border-width: 2px; color: var(--navy); }
@@ -2346,6 +2353,7 @@ const chip = (text, kind, cls) => el("span", { class: "tag" + (kind ? " " + kind
 const facts = (list, id) => el("dl", { class: "facts", id: id || null }, list.filter(Boolean));
 const fact = (label, value, bold) => el("div", { class: "fact" }, el("dt", { class: "lbl", text: label }), el("dd", { class: bold ? "strong" : null }, value));
 const crumb = (parts) => el("p", { class: "crumb", text: parts.filter(Boolean).join(" / ") });
+const findBox = (input) => el("span", { class: "find" }, el("span", { "aria-hidden": "true", html: '<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.5 12.5 17 17"/></svg>' }), input);
 const emptyBox = (id, title, text, button) => el("div", { class: "empty", id }, el("p", { class: "h2", text: title }), text ? el("p", { text }) : null,
   button ? el("button", { type: "button", class: "btn", id: button.id || null, onclick: button.run, text: button.label }) : null);
 const errorBox = (id, text, again) => el("div", { class: "err-box", role: "alert", id }, el("p", { text }), again ? el("button", { type: "button", class: "btn", onclick: again, text: tr("Try again") }) : null);
@@ -2372,8 +2380,8 @@ const RU = {
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
   "Request failed ({n})": "Ошибка запроса ({n})",
-  "Cancel": "Отмена", "Close": "Закрыть", "Try again": "Повторить", "Save": "Сохранить", "Saving…": "Сохраняю…",
-  "Loading the tasks…": "Загружаю задачи…", "Loading the task…": "Загружаю задачу…",
+  "Cancel": "Отмена", "Close": "Закрыть", "Try again": "Повторить", "Save": "Сохранить", "Saving…": "Сохраняем…",
+  "Loading the tasks…": "Загружаем задачи…", "Loading the task…": "Загружаем задачу…",
   "Shop floor": "Бутик", "Backoffice": "Бэк-офис", "Ribbon": "Раздел",
   "My tasks": "Мои задачи", "Team": "Команда", "Done": "Готово",
   "New task": "Новая задача",
@@ -2436,7 +2444,7 @@ const RU = {
   "due {d}": "срок {d}", "today": "сегодня", "tomorrow": "завтра", "yesterday": "вчера",
   "done {d}": "готово {d}",
   "Archive | section": "Архив",
-  "Loading the archive…": "Загружаю архив…",
+  "Loading the archive…": "Загружаем архив…",
   "Nothing is archived.": "В архиве пусто.",
   "Showing the latest {n} of {total}.": "Показаны последние {n} из {total}.",
   "Archived by {who}, {when}": "Отправлено в архив: {who}, {when}", "Archived": "В архиве",
@@ -2597,7 +2605,7 @@ function putRow(t) {
 }
 
 Object.assign(RU, {
-  "Still saving…": "Ещё сохраняю…",
+  "Still saving…": "Ещё сохраняем…",
   "It may have been saved. Press again: the page looks first, so nothing is saved twice.": "Возможно, всё сохранилось. Нажмите ещё раз: страница сначала проверит, и дубля не будет.",
   "Nothing to save. The task stays as it is.": "Сохранять нечего. Задача остаётся как есть.",
   "Somebody else changed this too": "Это изменили и вы, и кто-то ещё",
@@ -2909,7 +2917,7 @@ function renderAll() {
 }
 
 Object.assign(RU, {
-  "As of {t}": "На {t}", "Refresh": "Обновить", "Refreshing…": "Обновляю…", "The list below is from {t}.": "Список ниже загружен в {t}.",
+  "As of {t}": "На {t}", "Refresh": "Обновить", "Refreshing…": "Обновляем…", "The list below is from {t}.": "Список ниже загружен в {t}.",
 });
 const FRESH_MS = 4 * 60000;
 let loadSeq = 0;
@@ -3279,7 +3287,7 @@ function renderTeam(main) {
     sel("f-owner", tr("Owner"), f.owner, owners, (v) => { f.owner = v; }),
     sel("f-status", tr("Status"), f.status, [["open", tr("Open")]].concat(OPEN.map(([v, l]) => [v, tr(l)])).map(opt), (v) => { f.status = v; }),
     sel("f-pri", tr("Priority"), f.high ? "high" : "", [["", tr("Any priority")], ["high", tr("High")]].map(opt), (v) => { f.high = v === "high"; }),
-    el("label", { class: "filter grow" }, el("span", { class: "lbl", text: tr("Search") }), q)));
+    el("label", { class: "filter grow" }, el("span", { class: "lbl", text: tr("Search") }), findBox(q))));
   const said = el("p", { class: "small", id: "filters-said" }), hint = el("p", { class: "small", id: "drag-hint", text: tr("Drag a card to another column to change its scope.") });
   const cols = el("div", { class: "cols", id: "cols", style: "--n:" + scopesOf(S.ribbon).length });
   sec.append(said, hint, cols);
@@ -3328,7 +3336,7 @@ function renderTeam(main) {
 
 Object.assign(RU, {
   "Not saved yet": "Ещё не сохранено", "Edit": "Изменить", "Edit the task": "Изменить задачу", "Set the status": "Сменить статус",
-  "Adding…": "Добавляю…", "Not added yet": "Ещё не добавлен",
+  "Adding…": "Добавляем…", "Not added yet": "Ещё не добавлен",
   "Check the date: it needs a day, a month and a year from 2020 to 2099.": "Проверьте дату: нужны день, месяц и год от 2020 до 2099.",
   "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
   "Not the right person": "Это не тот человек", "{who} cannot see sensitive tasks. Choose another person.": "{who} не видит конфиденциальные задачи. Выберите другого человека.", "OK": "Понятно",
@@ -3607,19 +3615,21 @@ const drawGone = (p) => el("div", { class: "task-read" },
   el("div", { class: "notice", role: "alert", id: "panel-gone" }, el("p", {}, el("b", { text: tr("You can no longer see this task.") }), " ", tr("Somebody changed who may see it. Ask a manager if you still need it."))),
   p.gone.length ? [el("p", { class: "gone-said", text: tr("What you typed is not saved:") }), el("dl", { class: "kept", id: "panel-kept" }, p.gone.map(([k, v]) => el("div", {}, el("dt", { class: "lbl", text: tr(k) }), el("dd", { text: v }))))] : null);
 
+const shut = (p) => !!(p.task && p.task.archived);
 function stepRow(p, c) {
-  const ro = !!(p.task && p.task.archived), waits = !p.edit && !c.item_id;
+  const ro = shut(p), waits = !p.edit && !c.item_id;
   return el("li", { class: "step" + (c.done ? " ticked" : "") }, el("label", { class: "step-l" },
       el("input", { type: "checkbox", checked: c.done ? true : null, disabled: ro || waits ? true : null, "aria-label": c.body,
         onchange: (e) => { c.done = e.target.checked; if (c.item_id) tickStep(p, c.item_id, c.done); else formTouch(p); } }), el("span", { text: c.body })),
     waits ? el("span", { class: "small step-waits", text: tr(p.busy ? "Adding…" : "Not added yet") }) : null,
-    p.edit ? el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { p.form.checklist = p.form.checklist.filter((x) => x !== c); renderPanel(); }, text: "×" }) : null);
+    p.edit && !ro ? el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { p.form.checklist = p.form.checklist.filter((x) => x !== c); renderPanel(); }, text: "×" }) : null);
 }
 const stepList = (p) => (p.form.checklist.length ? el("ul", { class: "steps" }, p.form.checklist.map((c) => stepRow(p, c))) : null);
 function stepAdd(p, say) {
   const box = el("input", { type: "text", id: "t-step", maxlength: "300", value: p.step, placeholder: tr("Add a step"), "aria-label": tr("Add a step"),
     oninput: (e) => { p.step = e.target.value; if (!pendingStep(p)) { p.told.step = false; const n = $("#t-step-pending"); if (n) n.remove(); } } });
   const add = () => {
+    if (p.edit && shut(p)) return;
     const v = p.step.trim();
     if (v) { p.form.checklist.push(newStep(v)); p.step = ""; renderPanel(); if (!p.edit) saveTask(); }
     const n = $("#t-step"); if (n) n.focus();
@@ -3778,7 +3788,7 @@ function drawForm(p, say) {
     seg("t-status", tr("Status"), f.status, STATUSES.map(([v, l]) => [v, tr(l)]), (v) => { p.form.status = v; }),
     seg("t-priority", tr("Priority"), f.priority, [["normal", tr("Normal")], ["high", tr("High")]], (v) => { p.form.priority = v; }),
     field("t-notes", tr("Notes"), notes),
-    el("div", { class: "field", id: "t-checklist" }, el("span", { class: "lbl", text: tr("Checklist") }), stepList(p), stepAdd(p, say)),
+    el("div", { class: "field", id: "t-checklist" }, el("span", { class: "lbl", text: tr("Checklist") }), stepList(p), shut(p) && !pendingStep(p) ? null : stepAdd(p, say)),
     clientField(p, touch),
     field("t-piece", tr("Piece"), piece, pieceLink),
     sensitive,
@@ -3788,7 +3798,12 @@ function drawForm(p, say) {
       el("button", { type: "button", class: "btn", id: "panel-cancel", disabled: p.busy ? true : null, onclick: cancelEdit, text: tr("Cancel") })),
     p.told.form && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", hidden: !formDirty(p), text: tr("Changes made while saving are not saved yet") }) : null);
   for (const n of [title, due]) if (p.wrong[n.id]) fieldSay(n, p.wrong[n.id]);
+  if (shut(p)) formShut(form);
   return form;
+}
+function formShut(form) {
+  for (const n of form.querySelectorAll("input, textarea, select, button"))
+    if (n.matches("textarea, input:not([type=checkbox])")) n.readOnly = true; else if (!n.matches("#panel-cancel, #panel-restore")) n.disabled = true;
 }
 function clientField(p, touch) {
   const f = p.form;
@@ -3802,7 +3817,7 @@ function clientField(p, touch) {
     const res = list || $("#t-found");
     if (!res) return;
     res.innerHTML = "";
-    if (!p.found) return;
+    if (!p.found || shut(p)) return;
     if (!p.found.length) { res.append(el("li", { class: "small", text: tr("No client found.") })); return; }
     for (const c of p.found.filter((x) => !p.form.clients.some((y) => y.client_id === x.client_id))) {
       res.append(el("li", {}, el("button", { type: "button", class: "btn found-pick", onclick: () => { p.form.clients.push({ client_id: c.client_id, name: c.name }); p.find = ""; p.found = null; touch(); renderPanel(); } },
@@ -3823,8 +3838,8 @@ function clientField(p, touch) {
   return el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
     f.clients.length ? el("ul", { class: "chips" }, f.clients.map((c) => el("li", { class: "chip" },
       xtLink(el("a", { href: clientHref(c.client_id), title: tr("Open the client's card"), text: c.name || c.client_id })),
-      el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { p.form.clients = p.form.clients.filter((x) => x.client_id !== c.client_id); touch(); renderPanel(); }, text: "×" })))) : null,
-    find, first);
+      shut(p) ? null : el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { p.form.clients = p.form.clients.filter((x) => x.client_id !== c.client_id); touch(); renderPanel(); }, text: "×" })))) : null,
+    findBox(find), first);
 }
 
 function drawComments(p, say) {

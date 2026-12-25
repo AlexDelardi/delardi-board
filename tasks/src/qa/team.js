@@ -2,6 +2,17 @@
 const { mock, yes, no, cfInfo, check, setup, loaded, titles, callsOf, toastText, go, shot, undoText, doubleTap, focusIs, reading, edit } = require("./lib");
 
 module.exports = async (run, browser) => {
+  await run("searches have their magnifier", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/team" }), bad = [];
+    const glass = (id) => page.evaluate((id) => { const i = document.querySelector(id), f = i.getBoundingClientRect(), s = i.parentNode.querySelector("svg"), r = s && s.getBoundingClientRect(), box = i.closest(".filter, .field").getBoundingClientRect();
+      return !r ? "none" : [r.left >= f.left && r.right <= f.left + parseFloat(getComputedStyle(i).paddingLeft), Math.abs(r.top + r.height / 2 - f.top - f.height / 2) < 2, r.width >= 16, f.height >= 44, Math.abs(f.width - box.width) < 2].join(); }, id);
+    await page.waitForSelector("#f-q");
+    for (const w of [390, 820, 1280]) { await page.setViewportSize({ width: w, height: 800 }); const g = await glass("#f-q"); if (g !== "true,true,true,true,true") bad.push(w + " Team " + g); }
+    await page.click("#new-task"); await page.waitForSelector("#t-client-q");
+    for (const w of [390, 820, 1280]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForSelector("#t-client-q"); const g = await glass("#t-client-q"); if (g !== "true,true,true,true,true") bad.push(w + " client " + g); }
+    check("a magnifier stands in the search of Team and of the clients, before what is typed", bad.length === 0, bad);
+    await ctx.close();
+  });
   await run("manager", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { pass: "lead" });
     await go(page, "#/team");

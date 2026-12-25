@@ -11,8 +11,8 @@ const RU = {
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
   "Request failed ({n})": "Ошибка запроса ({n})",
-  "Cancel": "Отмена", "Close": "Закрыть", "Try again": "Повторить", "Save": "Сохранить", "Saving…": "Сохраняю…",
-  "Loading the tasks…": "Загружаю задачи…", "Loading the task…": "Загружаю задачу…",
+  "Cancel": "Отмена", "Close": "Закрыть", "Try again": "Повторить", "Save": "Сохранить", "Saving…": "Сохраняем…",
+  "Loading the tasks…": "Загружаем задачи…", "Loading the task…": "Загружаем задачу…",
   // ribbons, tabs
   "Shop floor": "Бутик", "Backoffice": "Бэк-офис", "Ribbon": "Раздел",
   "My tasks": "Мои задачи", "Team": "Команда", "Done": "Готово",
@@ -82,7 +82,7 @@ const RU = {
   "done {d}": "готово {d}",
   // the archive (the section's name is a noun, the button's a verb: see trc)
   "Archive | section": "Архив",
-  "Loading the archive…": "Загружаю архив…",
+  "Loading the archive…": "Загружаем архив…",
   "Nothing is archived.": "В архиве пусто.",
   "Showing the latest {n} of {total}.": "Показаны последние {n} из {total}.",
   "Archived by {who}, {when}": "Отправлено в архив: {who}, {when}", "Archived": "В архиве",

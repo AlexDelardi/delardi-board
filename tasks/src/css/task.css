@@ -58,6 +58,9 @@
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 14px 12px; }
 #t-notes { max-height: 50vh; field-sizing: content; }      /* as tall as what is written; a browser that does not know this keeps four lines and scrolls */
 .line-box { min-height: var(--tap); overflow: hidden; resize: none; }
+/* archived meanwhile: what was typed can be read and copied, not changed (formShut) */
+.task-form :is(input, textarea)[readonly] { background: var(--card); border-color: var(--mist); }
+.task-form select:disabled { opacity: 1; }
 .due-words { margin: 0; }
 .due-words:empty { display: none; }
 .steps, .chips, .found, .comment-list, .history ul { list-style: none; margin: 0; padding: 0; }
@@ -80,7 +83,7 @@
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 2px; min-height: var(--tap); padding-left: 12px; background: var(--card); }
 .chip a { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); color: var(--navy); overflow-wrap: anywhere; }
-.chip > span { padding-right: 12px; }
+.chip > span, .chip > a:last-child { padding-right: 12px; }
 #t-piece-link { display: inline-flex; align-items: center; align-self: flex-start; min-height: var(--tap); }
 .found:empty { display: none; }
 .found { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }

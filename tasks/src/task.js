@@ -4,7 +4,7 @@
    place of the first frame, with Save and Cancel; a new task starts as the form. Leaving with something typed asks first. */
 Object.assign(RU, {
   "Not saved yet": "Ещё не сохранено", "Edit": "Изменить", "Edit the task": "Изменить задачу", "Set the status": "Сменить статус",
-  "Adding…": "Добавляю…", "Not added yet": "Ещё не добавлен",
+  "Adding…": "Добавляем…", "Not added yet": "Ещё не добавлен",
   "Check the date: it needs a day, a month and a year from 2020 to 2099.": "Проверьте дату: нужны день, месяц и год от 2020 до 2099.",
   "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
   "Not the right person": "Это не тот человек", "{who} cannot see sensitive tasks. Choose another person.": "{who} не видит конфиденциальные задачи. Выберите другого человека.", "OK": "Понятно",
@@ -357,19 +357,21 @@ const drawGone = (p) => el("div", { class: "task-read" },
 /* ----------------------------------------------------------- the checklist
    In reading and in the form. A tick on a step that is on file goes at once in both. In reading a new step goes at once too, by the
    same Save as the form's (saveTask: only the steps are sent). In the form it goes with Save, and only there a step is taken away. */
+const shut = (p) => !!(p.task && p.task.archived);
 function stepRow(p, c) {
-  const ro = !!(p.task && p.task.archived), waits = !p.edit && !c.item_id;
+  const ro = shut(p), waits = !p.edit && !c.item_id;
   return el("li", { class: "step" + (c.done ? " ticked" : "") }, el("label", { class: "step-l" },
       el("input", { type: "checkbox", checked: c.done ? true : null, disabled: ro || waits ? true : null, "aria-label": c.body,
         onchange: (e) => { c.done = e.target.checked; if (c.item_id) tickStep(p, c.item_id, c.done); else formTouch(p); } }), el("span", { text: c.body })),
     waits ? el("span", { class: "small step-waits", text: tr(p.busy ? "Adding…" : "Not added yet") }) : null,
-    p.edit ? el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { p.form.checklist = p.form.checklist.filter((x) => x !== c); renderPanel(); }, text: "×" }) : null);
+    p.edit && !ro ? el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { p.form.checklist = p.form.checklist.filter((x) => x !== c); renderPanel(); }, text: "×" }) : null);
 }
 const stepList = (p) => (p.form.checklist.length ? el("ul", { class: "steps" }, p.form.checklist.map((c) => stepRow(p, c))) : null);
 function stepAdd(p, say) {
   const box = el("input", { type: "text", id: "t-step", maxlength: "300", value: p.step, placeholder: tr("Add a step"), "aria-label": tr("Add a step"),
     oninput: (e) => { p.step = e.target.value; if (!pendingStep(p)) { p.told.step = false; const n = $("#t-step-pending"); if (n) n.remove(); } } });
   const add = () => {
+    if (p.edit && shut(p)) return;                 // formShut: Enter in the box as well
     const v = p.step.trim();
     if (v) { p.form.checklist.push(newStep(v)); p.step = ""; renderPanel(); if (!p.edit) saveTask(); }
     const n = $("#t-step"); if (n) n.focus();
@@ -550,7 +552,7 @@ function drawForm(p, say) {
     seg("t-status", tr("Status"), f.status, STATUSES.map(([v, l]) => [v, tr(l)]), (v) => { p.form.status = v; }),
     seg("t-priority", tr("Priority"), f.priority, [["normal", tr("Normal")], ["high", tr("High")]], (v) => { p.form.priority = v; }),
     field("t-notes", tr("Notes"), notes),
-    el("div", { class: "field", id: "t-checklist" }, el("span", { class: "lbl", text: tr("Checklist") }), stepList(p), stepAdd(p, say)),
+    el("div", { class: "field", id: "t-checklist" }, el("span", { class: "lbl", text: tr("Checklist") }), stepList(p), shut(p) && !pendingStep(p) ? null : stepAdd(p, say)),
     clientField(p, touch),
     field("t-piece", tr("Piece"), piece, pieceLink),
     sensitive,
@@ -561,7 +563,14 @@ function drawForm(p, say) {
     // Save stayed open because the form changed while it ran: that typing is not saved yet (the head says so too, #head-unsaved)
     p.told.form && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", hidden: !formDirty(p), text: tr("Changes made while saving are not saved yet") }) : null);
   for (const n of [title, due]) if (p.wrong[n.id]) fieldSay(n, p.wrong[n.id]);
+  if (shut(p)) formShut(form);
   return form;
+}
+// Archived by somebody else while the form is open: what was typed stays, to be read and copied, and nothing can be changed. Cancel
+// leads back to reading; Restore, for a manager, opens it all again (the form is drawn anew).
+function formShut(form) {
+  for (const n of form.querySelectorAll("input, textarea, select, button"))
+    if (n.matches("textarea, input:not([type=checkbox])")) n.readOnly = true; else if (!n.matches("#panel-cancel, #panel-restore")) n.disabled = true;
 }
 // The clients in the form: names and the search only with CRM access.
 function clientField(p, touch) {
@@ -576,7 +585,7 @@ function clientField(p, touch) {
     const res = list || $("#t-found");               // the form may have been drawn again since the search went out
     if (!res) return;
     res.innerHTML = "";
-    if (!p.found) return;
+    if (!p.found || shut(p)) return;
     if (!p.found.length) { res.append(el("li", { class: "small", text: tr("No client found.") })); return; }
     for (const c of p.found.filter((x) => !p.form.clients.some((y) => y.client_id === x.client_id))) {
       res.append(el("li", {}, el("button", { type: "button", class: "btn found-pick", onclick: () => { p.form.clients.push({ client_id: c.client_id, name: c.name }); p.find = ""; p.found = null; touch(); renderPanel(); } },
@@ -597,8 +606,8 @@ function clientField(p, touch) {
   return el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
     f.clients.length ? el("ul", { class: "chips" }, f.clients.map((c) => el("li", { class: "chip" },
       xtLink(el("a", { href: clientHref(c.client_id), title: tr("Open the client's card"), text: c.name || c.client_id })),
-      el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { p.form.clients = p.form.clients.filter((x) => x.client_id !== c.client_id); touch(); renderPanel(); }, text: "×" })))) : null,
-    find, first);
+      shut(p) ? null : el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { p.form.clients = p.form.clients.filter((x) => x.client_id !== c.client_id); touch(); renderPanel(); }, text: "×" })))) : null,
+    findBox(find), first);
 }
 
 /* ------------------------------------------ comments, history, the archive */

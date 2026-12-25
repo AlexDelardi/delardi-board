@@ -43,6 +43,8 @@ const facts = (list, id) => el("dl", { class: "facts", id: id || null }, list.fi
 const fact = (label, value, bold) => el("div", { class: "fact" }, el("dt", { class: "lbl", text: label }), el("dd", { class: bold ? "strong" : null }, value));
 // Where a thing stands: "Shop floor / CRM"
 const crumb = (parts) => el("p", { class: "crumb", text: parts.filter(Boolean).join(" / ") });
+// A search box with its magnifier, before what is typed; a press on it is a press on the box (css/base.css)
+const findBox = (input) => el("span", { class: "find" }, el("span", { "aria-hidden": "true", html: '<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.5 12.5 17 17"/></svg>' }), input);
 // Nothing there: a line, a sentence, one thing to do. button: { label, run, id }
 const emptyBox = (id, title, text, button) => el("div", { class: "empty", id }, el("p", { class: "h2", text: title }), text ? el("p", { text }) : null,
   button ? el("button", { type: "button", class: "btn", id: button.id || null, onclick: button.run, text: button.label }) : null);
