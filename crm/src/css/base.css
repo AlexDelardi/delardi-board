@@ -23,12 +23,9 @@ main { padding: 16px 24px 64px; }
 .kit-tabs .season-mark img { display: block; }
 .kit-tabs .season-mark img[data-k="mini"] { margin-top: 12px; }
 
-/* ---- buttons: the kit's .btn, .primary, .quiet, .danger; .sm closer at the sides, as high as the others; .subtle is .quiet under its older name */
+/* ---- buttons: the kit's .btn, .primary, .quiet, .danger; .sm closer at the sides, as high as the others */
 .btn { white-space: nowrap; }
 .btn.sm { padding: 0 12px; font-size: 13px; }
-.btn.subtle { background: transparent; border-color: transparent; font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
-.btn.subtle:hover { background: var(--card); }
-.btn.subtle:disabled { color: var(--slate); border-color: transparent; background: transparent; }
 .icon-btn { min-width: var(--tap); padding: 0 8px; text-decoration: none; }
 /* a button that reads as a link */
 .linkish { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); padding: 0 4px; margin: 0; background: none; border: 0; font: inherit; color: var(--navy); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -85,12 +82,9 @@ button.stat[aria-pressed="true"] { border-color: var(--navy); border-top-width: 
 .fold[open] > summary::after { content: "▴"; }
 
 /* ---- nothing here, on its way, not loaded (stateBox, parts.js) */
-.empty, .loading, .err-box { padding: 40px 20px; text-align: center; color: var(--slate); }
-.err-box { color: var(--alert); }
-.empty p, .err-box p { margin: 0 0 12px; }
-/* the tool did not open (app.js renderStart): one framed line, the reason and Try again */
-.start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
-.start-err p { margin: 0; overflow-wrap: anywhere; }
+.empty, .loading { padding: 40px 20px; text-align: center; color: var(--slate); }
+.empty p { margin: 0 0 12px; }
+/* what could not be loaded (stateBox) and the tool that did not open (app.js renderStart): the kit's error panel */
 
 /* ---- a line that says something about the page or the record */
 .banner { margin-bottom: 12px; padding: 12px 16px; background: var(--card); border: 1px solid var(--mist); border-left: 3px solid var(--navy); color: var(--navy-deep); }

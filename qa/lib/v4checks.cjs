@@ -18,7 +18,7 @@ const EPS = 0.01;
 
 const COLORS = {
   navy: 'rgb(8, 41, 102)', navyDeep: 'rgb(0, 26, 74)', sky: 'rgb(143, 168, 204)', mist: 'rgb(211, 220, 233)',
-  card: 'rgb(238, 241, 247)', white: 'rgb(255, 255, 255)'
+  card: 'rgb(238, 241, 247)', white: 'rgb(255, 255, 255)', alert: 'rgb(140, 47, 47)'
 };
 
 const DEFAULTS = {
@@ -1272,6 +1272,47 @@ async function keyboard(page, exp) {
 
 const CHECKS = { pageScroll, boxScroll, spill, mixedFrame, bar, tabs, menu, currency, phoneTabs, pinning, bottomBar, targets, textSize, contrast, matrix, rowHeight, folded, foldPoints, keyboard };
 
+// ---- two more, for the real pages only (qa/v4-shell.cjs, which also proves them): the model page has neither ----
+// Section 2, "Error panel": every panel that says what could not be loaded or done, under whichever name its tool has for it, is drawn
+// one way: white, 2 px of the alert red at its left and no other line, its first line the title (Palatino 17, navy-deep, not bold), the
+// rest in slate or navy, at the left. Red inside it only for what is wrong with a field in it (.form-err). exp.expect.errors: at least
+// so many are drawn.
+const ERROR_PANEL = '.err-panel, .err-box, .start-err';
+async function errorPanel(page, exp) {
+  const e = cfg(exp);
+  await ensure(page);
+  const out = await page.evaluate(([sel, C, least]) => {
+    const V = window.__v4, o = [], all = Array.from(document.querySelectorAll(sel)).filter(V.drawn);
+    if (all.length < least) o.push([sel, all.length + ' drawn; expected at least ' + least]);
+    for (const p of all) {
+      const at = V.desc(p), cs = getComputedStyle(p), line = (s) => parseFloat(cs['border' + s + 'Width']) + ' ' + cs['border' + s + 'Style'] + ' ' + cs['border' + s + 'Color'];
+      if (cs.backgroundColor !== C.white) o.push([at, 'on ' + cs.backgroundColor + '; expected white']);
+      if (line('Left') !== '2 solid ' + C.alert) o.push([at, 'at its left ' + line('Left') + '; expected 2 px in the alert red']);
+      const more = ['Top', 'Right', 'Bottom'].filter(s => parseFloat(cs['border' + s + 'Width']) > 0 && cs['border' + s + 'Style'] !== 'none');
+      if (more.length) o.push([at, 'has a line at ' + more.join(', ').toLowerCase() + ' too']);
+      if (!/^(left|start)$/.test(cs.textAlign)) o.push([at, 'its text is ' + cs.textAlign]);
+      const words = Array.from(p.querySelectorAll('*')).filter(n => V.drawn(n) && !n.closest('button, a, .btn') && Array.from(n.childNodes).some(x => x.nodeType === 3 && x.data.trim()));
+      if (!words.length) { o.push([at, 'says nothing']); continue; }
+      const t = getComputedStyle(words[0]), title = [t.color, t.fontSize, t.fontWeight, /^"?Palatino/.test(t.fontFamily)].join(' ');
+      if (title !== C.navyDeep + ' 17px 400 true') o.push([at, 'its first line is ' + title + '; expected navy-deep, Palatino 17, not bold']);
+      const red = words.filter(n => getComputedStyle(n).color === C.alert && !n.closest('.form-err'));
+      if (red.length) o.push([at, 'words in red: ' + red[0].textContent.trim().slice(0, 40)]);
+    }
+    return o;
+  }, [ERROR_PANEL, COLORS, e.expect.errors || 0]);
+  return out.map(([s, d]) => mk('errorPanel')(s, d));
+}
+// Section 4: an iPhone and an iPad zoom the page into a field whose text is under 16 px, so every field has 16 px up to the width of the
+// widest tablet held sideways (iPad Pro 13: 1376 px), with a mouse as with a finger: one layout by width.
+const FIELD_TEXT = { px: 16, to: 1376 };
+async function fieldSize(page) {
+  await ensure(page);
+  const out = await page.evaluate(([least, to]) => (innerWidth > to ? [] : Array.from(document.querySelectorAll('input:not([type=checkbox], [type=radio], [type=range], [type=hidden]), select, textarea'))
+    .filter(n => window.__v4.drawn(n) && n.getBoundingClientRect().width > 2 && parseFloat(getComputedStyle(n).fontSize) < least).map(n => [window.__v4.desc(n), getComputedStyle(n).fontSize])), [FIELD_TEXT.px, FIELD_TEXT.to]);
+  return out.map(([s, d]) => mk('fieldSize')(s, d + '; at least ' + FIELD_TEXT.px + ' px to ' + FIELD_TEXT.to));
+}
+const PAGE_CHECKS = { errorPanel, fieldSize };
+
 // =====================================================================================================================
 // Tool assertions (section 8, "Tool assertions"; task 6.1-5). One named set per tool page, each tagged with the step
 // that switches it on (section 9: V2 Catalogue and Inventory, V3 Cash Registry, V4a CRM, V4b Performance, V5 Tasks,
@@ -1753,6 +1794,16 @@ async function chartTableParity(page, exp) {
   return out.map(([s, d]) => f(s, d));
 }
 
+// Performance (section 2, "Folding table"): the target split of Inputs folds at 800 px inside its frame, a manager's lines at 900: the
+// shared foldPoints check, at the limit minus one, the limit and the limit plus one, and as the page stands. The state names which of
+// them it shows: exp.performance.folds: ['inputs'] or ['managers']; a state that names none, or one that is not here, is a finding.
+const PERF_FOLDS = { inputs: { table: '.tbl.in-split', frame: '.frame:has(.tbl.in-split)', limit: 800 }, managers: { table: '.tbl.mgr-lines', frame: '.frame:has(.tbl.mgr-lines)', limit: 900 } };
+async function performanceFolds(page, exp) {
+  const ids = (exp && exp.performance && exp.performance.folds) || [], f = mk('performanceFolds');
+  const o = ids.length ? ids.filter(x => !PERF_FOLDS[x]).map(x => f('exp.performance.folds', 'no fold "' + x + '" here (' + Object.keys(PERF_FOLDS).join(', ') + ')')) : [f('exp.performance.folds', 'the state does not say which table folds')];
+  return o.concat((await foldPoints(page, { folds: ids.filter(x => PERF_FOLDS[x]).map(x => PERF_FOLDS[x]) })).map(x => Object.assign(x, { check: 'performanceFolds' })));
+}
+
 // Performance Managers (section 2, "Sums box", and section 8): under the lines of every card stands the box of its sums, on card with a
 // 3 px navy rule over it; one of its lines, the estimate, is in Bold with its figure, and no other is. While the month runs the line is
 // called an estimate; once it is over it is the total. exp.performance: { card, sums, over (the month is over) }
@@ -1944,7 +1995,8 @@ const TOOL_SETS = {
     { id: 'bottomBar', text: 'Bottom bar to 720', status: 'proved', data: CRM_BAR, run: crmBottomBar }] },
   performance: { title: 'Performance', step: 'V4b', screens: ['performance', 'perf-year', 'perf-brands', 'perf-incentive', 'perf-inputs', 'perf-managers', 'perf-my'], assertions: [
     { id: 'chartTableParity', text: 'Chart/table parity: every chart value in the table at its width, named omissions only, drawn as long as the figure', status: 'proved', data: { tables: CHART_TABLES }, run: chartTableParity },
-    { id: 'managersEstimate', text: 'Managers: the estimate alone in Bold in the sums box', status: 'proved', data: { words: ESTIMATE }, run: managersEstimate }] },
+    { id: 'managersEstimate', text: 'Managers: the estimate alone in Bold in the sums box', status: 'proved', data: { words: ESTIMATE }, run: managersEstimate },
+    { id: 'folds', text: 'Fold points on the frame\'s inner width: the target split of Inputs 800, a manager\'s lines 900', status: 'proved', data: { folds: PERF_FOLDS }, run: performanceFolds }] },
   tasks: { title: 'Tasks', step: 'V5', screens: ['tasks'], assertions: [
     { id: 'panelWidths', text: 'The open task: a view over the whole window to 900; beside its list 480 px from 901, 560 px from 1101', status: 'proved', data: { width: TASK_WIDTH }, run: tasksPanelWidths },
     { id: 'factsColumns', text: 'Facts columns: two at 1100 and under, four from 1101', status: 'proved', data: { columns: TASK_FACTS }, run: tasksFactsColumns }] },
@@ -1994,4 +2046,4 @@ async function runToolSet(name, page, exp, opts) {
   return { findings, notProved };
 }
 
-module.exports = Object.assign({ CHECKS, DEFAULTS, COLORS, SLACK, barList, ensure, STEPS, TOOL_SETS, toolSet, runToolSet }, CHECKS);
+module.exports = Object.assign({ CHECKS, PAGE_CHECKS, DEFAULTS, COLORS, SLACK, barList, ensure, STEPS, TOOL_SETS, toolSet, runToolSet }, CHECKS);

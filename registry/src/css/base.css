@@ -21,8 +21,6 @@ a { color: inherit; }
 
 /* ----------------------------------------------------------------- buttons */
 .btn { min-width: var(--tap); white-space: nowrap; }
-.btn.subtle { background: transparent; color: var(--slate); border-color: transparent; font-weight: 400; }
-.btn.subtle:hover { background: var(--card); color: var(--navy); }
 .btn.sm { font-size: 13px; }
 .btn[aria-pressed="true"] { background: var(--navy); color: var(--white); border-color: var(--navy); }
 .linkish {
@@ -42,15 +40,8 @@ main { padding: 24px 24px 120px; }
 .screen-head .title { margin: 0; }
 .screen-head .aside, .phead .aside { margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .frame .phead { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
-/* the error panel (app.js errorPanel), across the top of a screen */
-.err-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 0 16px; padding: 16px 20px; background: var(--white); border: 1px solid var(--mist); border-left: 2px solid var(--alert); text-align: left; }
-.err-panel p { margin: 0; overflow-wrap: anywhere; }
-.err-panel .err-h { color: var(--navy-deep); font: normal 21px/1.3 var(--serif); }
-.err-panel .err-t { color: var(--alert); }
-/* the till did not open (app.js renderStart): one framed line, the reason and Try again */
-.start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
-.start-err p { margin: 0; overflow-wrap: anywhere; }
-.start-err #start-sale { margin-top: 8px; color: var(--navy); }
+/* the error panel (app.js errorPanel, across the top of a screen; renderStart, the till that did not open) is the kit's */
+.start-err #start-sale { margin-top: 8px; }
 select { padding-right: 28px; }
 select.unset { color: var(--slate); }
 
@@ -115,7 +106,6 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }   /* a question is open
   .modal-wrap { padding: 0; align-items: flex-end; }
   .modal, .modal.confirm, .confirm .modal { width: 100%; max-height: 92vh; }
   main { padding: 12px 12px 120px; }
-  .err-panel { padding: 12px 16px; }
   .tk-meta { padding-left: 16px; padding-right: 16px; }
   .total .keynum { font-size: 28px; }
 }

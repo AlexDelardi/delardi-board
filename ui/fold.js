@@ -29,7 +29,6 @@ function kitFoldCss(cls, px, extra) {
     t + ' td::before { content: attr(data-label); color: #5B6478; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }',
     t + ' td:empty { display: none; }',
     t + ' tfoot tr { background: #EEF1F7; border-bottom: 0; border-top: 2px solid #082966; }',
-    t + ' tfoot th[scope="row"] { font-weight: 700; }',
     t + ' td.nr { padding: 4px 8px; }',
     t + ' td.nr .w { display: inline; font-size: 13px; }',
     t + ' td.act { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; }',

@@ -19,8 +19,6 @@ a { color: inherit; }
 
 /* ----------------------------------------------------------------- buttons */
 .btn { min-width: var(--tap); white-space: nowrap; }
-.btn.subtle { background: transparent; color: var(--slate); border-color: transparent; font-weight: 400; }
-.btn.subtle:hover { background: var(--card); color: var(--navy); }
 
 /* ------------------------------------------------------------------ screens */
 main { padding: 24px 24px 96px; }
@@ -42,14 +40,7 @@ main { padding: 24px 24px 96px; }
 .state-ic { flex: none; width: 20px; height: 20px; }
 .state-ic svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
-/* the error panel (app.js errorPanel): the alert rule on the left, what failed, what is known, the way on */
-.err-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 0 16px; padding: 8px 16px; background: var(--white); border-left: 2px solid var(--alert); text-align: left; }
-.err-panel p { margin: 0; overflow-wrap: anywhere; }
-.err-h { color: var(--navy-deep); font: normal 17px/1.35 var(--serif); }
-.err-t { color: var(--slate); }
-/* the tool did not open (app.js renderStart): one framed line, the reason and Try again */
-.start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
-.start-err p { margin: 0; overflow-wrap: anywhere; }
+/* the error panel (app.js errorPanel, renderStart) is the kit's */
 
 /* training: the switch, and a band under the tabs on every screen */
 .kit-tabs .train-toggle { padding: 0 14px; font-size: 13px; }
