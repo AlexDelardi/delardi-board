@@ -2,7 +2,7 @@
 // One of the files qa/test.js runs; alone:  node qa/test.js clients
 const { mock, ROOT, PAGE_URL, API, check, norm, CF, yes, no, cfInfo, setup, login, addLine, lineText, valOf, toPay,
   addPay, postEnabled, toReview, post, noHScroll, smallButtons, chooseLang, shot, draftOf, openClientPanel,
-  niceDay, openSokolova, holdNew, actionTap, errorSaid, waitOutcome } = require("./lib");
+  niceDay, openSokolova, holdNew, actionTap, errorSaid, waitOutcome, CORS } = require("./lib");
 
 module.exports = async (run, browser) => {
   // ------------------------------------------ an answer that comes while a question is open (6.2, GPT review P1)
@@ -784,6 +784,25 @@ module.exports = async (run, browser) => {
     await page.click("#drafts-panel-close");
     mock.switchModeBehind("live"); await page.evaluate(() => api("ping"));
     check(N + "and a test sale freed of its number is still asked about before it becomes a real one", await page.evaluate(() => S.sale.made_in === "training" && S.mode === "live"));
+    check(N + "no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  // the list is opened again while the answer to Cancel is still on its way: the answer says it, not the list
+  await run("cancelled, the list read before the answer comes", async () => {
+    const { ctx, page, errors } = await resumed7(), N = "cancel, the list first: ";
+    let answer; const gate = new Promise((ok) => { answer = ok; });
+    await page.route(API, async (r) => {
+      const b = JSON.parse(r.request().postData() || "{}");
+      if (b.action !== "cancel_draft") return r.fallback();
+      const [status, data] = mock.handle(b);
+      await gate;
+      return r.fulfill({ status, contentType: "application/json", headers: CORS, body: JSON.stringify(data) });
+    });
+    await cancelIn(page, 7); await page.click("#drafts-panel-close");
+    await page.click("#suspended"); await page.waitForFunction(() => /No sale is suspended/.test((document.querySelector("#drafts") || {}).textContent));
+    check(N + "nothing is said before the answer", !/^err|no longer/.test(await toastText(page)) && (await onScreen(page)) === "7,1,true", await toastText(page) + " " + await onScreen(page));
+    answer(); await said(page, /#7 cancelled/);
+    check(N + "then that it is cancelled, and the sale is a new one", (await toastText(page)) === "Suspended sale #7 cancelled." && (await onScreen(page)) === ",1,false", await toastText(page) + " " + await onScreen(page));
     check(N + "no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });

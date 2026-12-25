@@ -52,7 +52,7 @@ async function loadDrafts() {
   if (S.rights.post && S.token) {
     try {
       const r = await api("drafts");
-      if (!Array.isArray(r.drafts)) throw new Error(tr("The answer could not be read."));
+      if (!r || !Array.isArray(r.drafts)) throw new Error(tr("The answer could not be read."));
       list = r.drafts; mode = r.mode;
       list.forEach((d) => { d.mode = mode; });
     } catch (e) { list = null; err = e.message; }
@@ -199,10 +199,12 @@ function letDraftGo(s, mode) {
    arrive. A number not in it never comes back (pos_cancel_draft, pos_post_sale and pos_clear_training delete it, nothing
    else does), and the server refuses every Suspend and Post that names it. Which of them it was, the list does not say:
    so the words do not either. Without the number the pieces guard the sale: one that a colleague posted is sold, and the
-   database refuses to sell it again (in Training no piece is sold, and nothing is real). */
+   database refuses to sell it again (in Training no piece is sold, and nothing is real).
+   cancelling: how many answers to Cancel are awaited. Each reads the list again when it has come or was lost. */
+let cancelling = 0;
 function draftGone(list, mode) {
   const s = S.sale, n = s.draft_id;
-  if (S.locked || S.attempt || !n || s.cancel_asked !== mode || list.some((d) => d.draft_id === n)) return;
+  if (cancelling || S.locked || S.attempt || !n || s.cancel_asked !== mode || list.some((d) => d.draft_id === n)) return;
   letDraftGo(s, mode);
   toast([tr("Suspended sale #{n} is no longer in the list. The till cannot tell whether it was cancelled or posted in the meantime. What is on screen is a new sale now: look in Tickets before you post it.", { n }),
     backWarning()].filter(Boolean).join(" "), true);
@@ -214,6 +216,7 @@ async function cancelDraft(d) {
   if (!yes) return false;
   const about = "cancel " + d.draft_id;
   if (S.sale.draft_id === d.draft_id) { S.sale.cancel_asked = d.mode; saveBack(); }   // until the answer, or draftGone
+  cancelling++;
   try {
     await api("cancel_draft", { draft_id: d.draft_id });
     if (S.sale.draft_id === d.draft_id) letDraftGo(S.sale, d.mode);
@@ -221,7 +224,7 @@ async function cancelDraft(d) {
   } catch (e) {
     if (notKnown(e)) toast(notKnownText(e, tr("It is not known whether suspended sale #{n} was cancelled. Look in Suspended before you do it again.", { n: d.draft_id })), true, about);
     else if (e.status !== 401) toast(e.message, true, about);
-  }
+  } finally { cancelling--; }
   await loadDrafts();
   return true;
 }
