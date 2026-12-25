@@ -53,6 +53,7 @@ const RU = {
   "Something went wrong on the server.": "Ошибка на сервере.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
+  "No answer came.": "Ответ не пришёл.",
   "Try again": "Повторить",
   "A sale was sent, and it is not known yet whether it was posted. Keep this page open and press Try again: the till then checks it.":
     "Продажа отправлена, но пока неизвестно, проведена ли она. Не закрывайте эту страницу и нажмите «Повторить»: касса это проверит.",
@@ -334,6 +335,8 @@ function errorPanel(title, text, extra) {
   return el("div", { class: "err-panel" + (o.class ? " " + o.class : ""), role: "alert", id: o.id },
     el("p", { class: "err-h", text: title }), blank(text) ? null : el("p", { class: "err-t", text }), o.kids);
 }
+// The way on in an error panel about something that could not be read.
+const tryAgain = (id, run) => el("button", { type: "button", class: "btn", id, onclick: () => run() }, tr("Try again"));
 function sstore(key, val) {
   try {
     if (val === undefined) return sessionStorage.getItem(key);
@@ -379,19 +382,38 @@ function paidTotal(sale) {
 }
 
 /* --------------------------------------------------------------------- api */
+// 20 s for every request but the posting (POSTING), which has its own 30 seconds and its own words (attempt.js, pay.js).
+// window.__API_TIMEOUT_MS is a test-only override that can only shorten it.
+function apiLimit() {
+  const ms = Number(window.__API_TIMEOUT_MS);
+  return ms > 0 && ms < 20000 ? ms : 20000;
+}
+const POSTING = /^post(_once|_check)?$/;
+// One request and its whole answer, { res, data }. limit: it is cut after that many ms, and an answer that comes later is
+// not taken; 0: none. Without an answer: an error with status 0 (slow: the time was up).
+async function sendRequest(url, payload, limit) {
+  const ctl = new AbortController(), timer = limit ? setTimeout(() => ctl.abort(), limit) : 0;
+  try {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: ctl.signal });
+    let data = {};
+    // an empty body, or no JSON, is an empty answer; one that broke off on its way is none (the timer runs until it is read)
+    try { data = await res.json(); } catch (e) { if (limit && !(e instanceof SyntaxError)) throw e; }
+    return { res, data };
+  } catch (e) {
+    const slow = ctl.signal.aborted, err = new Error(tr(slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
+    err.status = 0; err.slow = slow;
+    throw err;
+  } finally { clearTimeout(timer); }
+}
+// Suspend, Void, Cancel of a suspended sale: without an answer, or with a server that failed on the way (408, 5xx), nobody
+// knows whether it was done. Then the words say so and where to look, never that nothing happened. A refusal (any other
+// status) is the service's own word that it was not done.
+const notKnown = (e) => !e.status || e.status === 408 || e.status >= 500;
+const notKnownText = (e, look) => (e.status ? tr("The server answered with an error ({n}).", { n: e.status }) : tr("No answer came.")) + " " + look;
 async function api(action, body) {
   const payload = Object.assign({ action }, body || {});
   if (S.token) payload.token = S.token;
-  let res;
-  try {
-    res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-  } catch (e) {
-    const err = new Error(tr("No connection. Check the Wi-Fi and try again."));
-    err.status = 0;
-    throw err;
-  }
-  let data = {};
-  try { data = await res.json(); } catch (e) { /* empty body */ }
+  const { res, data } = await sendRequest(API, payload, POSTING.test(action) ? 0 : apiLimit());
   if (!res.ok) {
     // A lost session locks the page; the sale on screen is kept. Only for the session this page still holds: a late 401
     // to a request from before a lock or another sign-in says nothing about the session now (UX-03 F2).
@@ -674,13 +696,7 @@ function takeReference(r) {
    tab keeps of a sale is taken or written, so Try again gives back exactly what a reload does; the page only says that there
    is one, and closing the tab asks (tabHolds, outcome.js). */
 const startPage = () => S.locked && (!!S.startErr || S.startBusy);
-const START_SLOW = { status: 0, slow: true };
-// 20 s; window.__API_TIMEOUT_MS is a test-only override that can only shorten it. An answer after that is not taken.
-function startInTime(asked) {
-  const ms = Number(window.__API_TIMEOUT_MS);
-  let t = 0;
-  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), ms > 0 && ms < 20000 ? ms : 20000); })]).finally(() => clearTimeout(t));
-}
+const START_SLOW = { status: 0, slow: true };      // as after the 20 seconds (sendRequest): an answer that is not one
 // The reason, in the language on screen: the service's own sentence, else what happened.
 const startWords = (e) => (e.raw ? serverText(e.raw) : e.status ? tr("Request failed ({n})", { n: e.status })
   : tr(e.slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
@@ -692,7 +708,7 @@ async function start() {
   if (again) { S.startErr = null; S.startBusy = true; renderAll(); }          // at the very first the page is empty until it knows who is there
   let r = null;
   try {
-    r = await startInTime(api("reference"));
+    r = await api("reference");
     if (!r || !r.rights || !r.mode) throw START_SLOW;
   } catch (e) {
     if (gone()) return;                            // a 401 too: api() has handed over

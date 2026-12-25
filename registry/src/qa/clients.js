@@ -2,7 +2,7 @@
 // One of the files qa/test.js runs; alone:  node qa/test.js clients
 const { mock, ROOT, PAGE_URL, API, check, norm, CF, yes, no, cfInfo, setup, login, addLine, lineText, valOf, toPay,
   addPay, postEnabled, toReview, post, noHScroll, smallButtons, chooseLang, shot, draftOf, openClientPanel,
-  niceDay, openSokolova, holdNew } = require("./lib");
+  niceDay, openSokolova, holdNew, actionTap, errorSaid } = require("./lib");
 
 module.exports = async (run, browser) => {
   // ------------------------------------------ an answer that comes while a question is open (6.2, GPT review P1)
@@ -662,6 +662,96 @@ module.exports = async (run, browser) => {
     check("suspend: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
+
+  // ------------------------------------------------------ wave 6, slice 6.7: no answer to Suspend and to Cancel
+  // The till never says that nothing happened: it says that no answer came and where to look, and an answer that comes
+  // after the limit changes nothing on the screen.
+  for (const lang of ["en", "ru"]) {
+    await run(`suspend without an answer ${lang}`, async () => {
+      const N = `suspend without an answer ${lang}: `, L = (en, ru) => (lang === "ru" ? ru : en);
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+      await page.evaluate((l) => setLang(l), lang);
+      await addLine(page, "2000000000031");
+      const tap = await actionTap(page, "suspend", (b, n) => (n === 1 ? "hold" : "pass"), 500);
+      await page.click("#suspend");
+      const said = await errorSaid(page);
+      check(N + "said after the time limit, with where to look", said === L("No answer came. It is not known whether the sale was suspended. Look in Suspended before you do it again.",
+        "Ответ не пришёл. Неизвестно, отложена ли продажа. Посмотрите «Отложенные», прежде чем повторять."), said);
+      check(N + "the sale stays on the screen", (await page.$$("#lines .line")).length === 1);
+      const d = await tap.late();                    // the server did it after all, and its answer comes too late
+      await page.waitForTimeout(150);
+      check(N + "the late answer changes nothing on the screen", (await page.$$("#lines .line")).length === 1 && (await errorSaid(page)) === said && mock.state.drafts.length === 1);
+      await page.click("#suspended"); await page.waitForSelector("#drafts .draft");
+      check(N + "where the words point the sale is found", /ZZ\.00\.30001/.test(await page.textContent("#drafts")) && /\(1\)/.test(await page.textContent("#suspended")));
+      await page.click("#drafts-panel-close");
+      await page.click("#suspend");                  // pressed again without looking
+      await page.waitForFunction((no) => new RegExp("(sale |№)" + no).test(document.querySelector("#toast").textContent), d.draft_id);
+      check(N + "pressed again the service refuses it: never suspended twice", tap.n === 2 && mock.state.drafts.length === 1 && (await page.$$("#lines .line")).length === 1);
+      const tap2 = await actionTap(page, "cancel_draft", "hold");
+      await page.click("#suspended"); await page.waitForSelector(".draft-cancel"); await page.click(".draft-cancel"); await yes(page);
+      await page.waitForFunction((t) => document.querySelector("#toast").textContent.includes(t), L("was cancelled", "отменена ли"));
+      const c = await errorSaid(page);
+      check(N + "Cancel without an answer: the same", c === L("No answer came. It is not known whether suspended sale #", "Ответ не пришёл. Неизвестно, отменена ли отложенная продажа №") + d.draft_id +
+        L(" was cancelled. Look in Suspended before you do it again.", ". Посмотрите «Отложенные», прежде чем повторять."), c);
+      check(N + "and the list is read again", (await page.$$("#drafts .draft")).length === 1);
+      await tap2.late();
+      check(N + "no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
+  await run("suspend: a broken line and a failed server", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    const how = ["abort", { status: 504, body: {} }];
+    await actionTap(page, "suspend", (b, n) => how[n - 1]);
+    await page.click("#suspend");
+    const t1 = await errorSaid(page);
+    check("suspend: a cut connection proves nothing either", /^No answer came\. It is not known whether/.test(t1), t1);
+    await page.click("#toast .toast-x");
+    await page.click("#suspend");
+    const t2 = await errorSaid(page);
+    check("suspend: nor does a server that failed on the way", /^The server answered with an error \(504\)\. It is not known whether/.test(t2), t2);
+    check("suspend, a broken line: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("client search without an answer", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await actionTap(page, "crm:clients", "hold", 500);
+    await page.click("#find-client"); await page.fill("#client-q", "Соколова");
+    const t = await page.waitForSelector("#client-panel .form-err", { timeout: 4000 }).then((n) => n.textContent()).catch(() => "");
+    check("client search: no answer in the time limit is said", t === "The server did not answer. Try again.", t);
+    check("client search: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  // ------------------------------------------------------ suspended sales that could not be read are not "Suspended (0)"
+  for (const lang of ["en", "ru"]) {
+    await run(`suspended not read ${lang}`, async () => {
+      const N = `suspended not read ${lang}: `, L = (en, ru) => (lang === "ru" ? ru : en);
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+      mock.state.drafts.push(draftOf(7, "ZZ.00.40001"));
+      let how = "abort";
+      await actionTap(page, "drafts", () => how);
+      await page.evaluate((l) => { S.drafts = null; setLang(l); return loadDrafts(); }, lang);      // the first reading, lost
+      const word = async () => norm(await page.textContent("#suspended"));
+      check(N + "the button gives no number", (await word()) === L("Suspended", "Отложенные"), await word());
+      await page.click("#suspended");
+      await page.waitForSelector("#drafts-err", { timeout: 4000 });
+      const parts = async () => (await page.$$eval("#drafts-err p", (ns) => ns.map((n) => n.textContent))).join("|");
+      const t = await parts();
+      check(N + "the panel says so, and why", t === L("The suspended sales could not be read.|No connection. Check the Wi-Fi and try again.", "Отложенные продажи не удалось прочитать.|Нет связи. Проверьте Wi-Fi и попробуйте ещё раз."), t);
+      check(N + "and never that there are none", !(await page.textContent("#drafts")).includes(L("No sale is suspended.", "Отложенных продаж нет.")));
+      how = "pass";
+      await page.click("#drafts-again"); await page.waitForSelector("#drafts .draft");
+      check(N + "Try again reads them", !(await page.$("#drafts-err")) && (await word()) === L("Suspended (1)", "Отложенные (1)"), await word());
+      await page.click("#drafts-panel-close");
+      how = { status: 500, body: { error: "Something went wrong on the server." } };
+      await page.click("#suspended"); await page.waitForSelector("#drafts-err");
+      check(N + "an older list stays under the same line, said to be older; the number goes", (await page.$$("#drafts .draft")).length === 1 &&
+        (await parts()).endsWith(L("|Below is the list as it was last read.", "|Ниже список, прочитанный раньше.")) && (await word()) === L("Suspended", "Отложенные"), await parts());
+      check(N + "no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
 
   // ------------------------------------------ I3: Sales rights, no CRM view right
   await run("sales only, no crm", async () => {

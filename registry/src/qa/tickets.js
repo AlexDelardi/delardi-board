@@ -1,7 +1,7 @@
 // Tickets: the list, one ticket, the void.
 // One of the files qa/test.js runs; alone:  node qa/test.js tickets
 const { mock, PAGE_URL, API, check, norm, CF, yes, no, cfInfo, rowsAre, setup, login, handedOver, addLine, valOf,
-  noHScroll, shot, openSokolova, postTap, unknownNow, readyToPost, runCheckUI } = require("./lib");
+  noHScroll, shot, openSokolova, postTap, unknownNow, readyToPost, runCheckUI, actionTap } = require("./lib");
 
 module.exports = async (run, browser) => {
   // ---------------------------------------------- wave 6, slice 6.4, part A: five faults of the live till
@@ -152,6 +152,97 @@ module.exports = async (run, browser) => {
     await b.page.waitForSelector("#screen-ticket .tl-row");
     check("void: no button without the void right", !(await b.page.$("#void")) && !!(await b.page.$("#show-receipt")));
     await b.ctx.close();
+  });
+
+  // ------------------------------------------------------------------- wave 6, slice 6.7
+  const T3 = "#/ticket/30000000-0000-4000-8000-000000000003";
+  const askVoid = async (page, reason) => { await page.click("#void"); await page.fill("#void-reason", reason); await page.click("#void-go"); await yes(page); };
+  for (const lang of ["en", "ru"]) {
+    await run(`tickets not read ${lang}`, async () => {
+      const N = `tickets not read ${lang}: `, L = (en, ru) => (lang === "ru" ? ru : en);
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+      let how = "abort";
+      const tap = await actionTap(page, "tickets", () => how, 500);
+      await page.evaluate((l) => { setLang(l); location.hash = "#/tickets"; }, lang);
+      const parts = async () => { await page.waitForSelector("#tk-err", { timeout: 4000 }); return (await page.$$eval("#tk-err p", (ns) => ns.map((n) => n.textContent))).join("|"); };
+      const t = await parts();
+      check(N + "the panel: what failed and why", t === L("The list of tickets could not be read.|No connection. Check the Wi-Fi and try again.", "Список чеков не удалось прочитать.|Нет связи. Проверьте Wi-Fi и попробуйте ещё раз."), t);
+      check(N + "it is an alert in the look of the till's other error panels", await page.$eval("#tk-err", (n) => n.matches(".err-panel[role=alert]")));
+      how = "hold";
+      await page.click("#tk-again");
+      check(N + "while it asks again the page says so", !(await page.$("#tk-err")) && norm(await page.textContent("#tk-body")) === L("Loading tickets…", "Загружаем чеки…"));
+      const t2 = await parts();
+      check(N + "no answer in the time limit: the panel again", t2.endsWith(L("|The server did not answer. Try again.", "|Сервер не ответил. Попробуйте ещё раз.")), t2);
+      await tap.late();
+      how = "pass";
+      await page.click("#tk-again"); await page.waitForSelector("#tk-list .tk-row");
+      check(N + "Try again brings the list", !(await page.$("#tk-err")));
+      // one ticket, the same
+      const one = await actionTap(page, "ticket", (b, n) => (n === 1 ? "abort" : "pass"));
+      await page.evaluate((h) => { location.hash = h; }, T3);
+      await page.waitForSelector("#ticket-err");
+      check(N + "a ticket that could not be read: the panel, Try again and the way back", (await page.textContent("#ticket-err .err-h")) === L("The ticket could not be read.", "Чек не удалось прочитать.") && !!(await page.$("#screen-ticket .aside a")));
+      await page.click("#ticket-again"); await page.waitForSelector("#screen-ticket .tl-row");
+      check(N + "Try again opens it", one.n === 2 && !(await page.$("#ticket-err")));
+      check(N + "no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+    await run(`void without an answer ${lang}`, async () => {
+      const N = `void without an answer ${lang}: `, L = (en, ru) => (lang === "ru" ? ru : en);
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: T3 });
+      await page.evaluate((l) => setLang(l), lang);
+      await page.waitForSelector("#void");
+      const tap = await actionTap(page, "void", (b, n) => (n === 1 ? "hold" : "pass"), 500);
+      await askVoid(page, "Zz wrong ring");
+      const t = await page.waitForSelector("#void-err", { timeout: 4000 }).then((n) => n.textContent()).catch(() => "");
+      check(N + "said, with where to look", t === L("No answer came. It is not known whether the ticket was voided. Look at it in Tickets before you do it again.",
+        "Ответ не пришёл. Неизвестно, аннулирован ли чек. Посмотрите его в «Чеках», прежде чем повторять."), t);
+      check(N + "the reason stays as typed, and its field is not marked: nothing is wrong with it", (await valOf(page, "#void-reason")) === "Zz wrong ring" && (await page.getAttribute("#void-reason", "aria-invalid")) === null);
+      await tap.late();                              // voided after all, the answer too late
+      await page.waitForTimeout(150);
+      check(N + "the late answer changes nothing on the screen", (await page.textContent("#void-err").catch(() => "")) === t);
+      await page.evaluate(() => { location.hash = "#/tickets"; }); await page.waitForSelector("#tk-list .tk-row");
+      check(N + "in Tickets it is seen to be void", await page.evaluate(() => [...document.querySelectorAll("#tk-list .tk-row")].some((r) => /D-000001/.test(r.textContent) && !!r.querySelector(".tag.alert"))));
+      check(N + "no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+    await run(`voided elsewhere ${lang}`, async () => {
+      const N = `voided elsewhere ${lang}: `, L = (en, ru) => (lang === "ru" ? ru : en);
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: T3 });
+      await page.evaluate((l) => setLang(l), lang);
+      await page.waitForSelector("#void");
+      const token = await page.evaluate(() => S.token);
+      mock.handle({ action: "void", token, ticket_id: T3.slice(9), reason: "Zz on another iPad" });
+      await askVoid(page, "Zz wrong ring");
+      await page.waitForSelector("#era-reminder", { timeout: 4000 }).catch(() => {});
+      check(N + "the ticket is read again: void, no Void button", norm(await page.textContent("#screen-ticket .tk-status")) === L("VOIDED", "АННУЛИРОВАН") && !(await page.$("#void")) && !(await page.$("#void-form")));
+      check(N + "with the reason it was voided for", /Zz on another iPad/.test(await page.textContent("#screen-ticket .tk-meta")));
+      const s = (await page.$$eval("#ticket-changed p", (ns) => ns.map((n) => n.textContent))).join("|");
+      check(N + "the refusal stands over it", s === L("The ticket was changed after you opened it.|already void", "Чек изменили после того, как вы его открыли.|Чек уже аннулирован."), s);
+      check(N + "no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
+  await run("void: other refusals", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: T3 });
+    await page.waitForSelector("#void");
+    let how = { status: 403, body: { error: "Your account cannot void sales." } };
+    await actionTap(page, "void", () => how);
+    await askVoid(page, "Zz wrong ring");
+    await page.waitForSelector("#void-err");
+    const f = () => page.$eval("#void-reason", (n) => [n.getAttribute("aria-invalid"), n.value, getComputedStyle(n).borderTopColor].join("|"));
+    check("void: a refusal of the service leaves the reason field as it was, the sentence stands over the button", (await f()) === "|Zz wrong ring|rgb(91, 100, 120)" && (await page.textContent("#void-err")) === "Your account cannot void sales.", await f());
+    await page.click("#void-cancel");
+    // voided, but the ticket could not be read again: never "not voided"
+    how = "pass";
+    await actionTap(page, "ticket", (b, n) => (n === 1 ? "abort" : "pass"));
+    await askVoid(page, "Zz wrong ring");
+    await page.waitForSelector("#ticket-err", { timeout: 4000 });
+    check("void: done, but the ticket could not be read again: the notice says voided, the page that it could not be read", /D-000001 voided\./.test(await page.textContent("body")) && !(await page.$("#void-err")) && !(await page.$("#void")));
+    await page.click("#ticket-again"); await page.waitForSelector("#era-reminder");
+    check("void: Try again shows it void", /VOIDED/.test(await page.textContent("#screen-ticket .tk-status")));
+    check("void, other refusals: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
   });
 
   /* ============================================== final whole-branch review */

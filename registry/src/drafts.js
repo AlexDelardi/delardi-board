@@ -25,6 +25,13 @@ Object.assign(RU, {
   "Client: {c}": "Клиент: {c}",
   "New client: {n}": "Новый клиент: {n}",
   "Total {x} so'm": "Итого {x} сум",
+  "Suspended": "Отложенные",
+  "The suspended sales could not be read.": "Отложенные продажи не удалось прочитать.",
+  "Below is the list as it was last read.": "Ниже список, прочитанный раньше.",
+  "It is not known whether the sale was suspended. Look in Suspended before you do it again.":
+    "Неизвестно, отложена ли продажа. Посмотрите «Отложенные», прежде чем повторять.",
+  "It is not known whether suspended sale #{n} was cancelled. Look in Suspended before you do it again.":
+    "Неизвестно, отменена ли отложенная продажа №{n}. Посмотрите «Отложенные», прежде чем повторять.",
 });
 
 /* ========================================================= suspended sales
@@ -33,19 +40,31 @@ Object.assign(RU, {
    Every iPad sees them all: "Suspended (n)" lists who suspended each one and when, its pieces, total and client.
    Resume puts one back on the screen, keeping its draft_id, so posting it (or suspending it again) is that same
    sale; posting deletes only that one. Cancel asks first (the kit's confirm). Resume and suspend are not asked. */
-S.drafts = null;
+S.drafts = null;                                   // the list as it was last read; null: never yet
+S.draftsErr = null;                                // the last reading failed: why. The list is then the one before it, or none
+let draftsSeq = 0;
+// Reads them. Returns the list, or null when it could not be read: that never counts as "none".
 async function loadDrafts() {
-  if (!S.rights.post || !S.token) { S.drafts = []; refreshSuspended(); return S.drafts; }
-  try {
-    const r = await api("drafts");
-    S.drafts = r.drafts || [];
-  } catch (e) { if (S.drafts === null) S.drafts = []; }
-  refreshSuspended();
-  return S.drafts;
+  const seq = ++draftsSeq;
+  let list = [], err = null;
+  if (S.rights.post && S.token) {
+    try {
+      list = (await api("drafts")).drafts;
+      if (!Array.isArray(list)) throw new Error(tr("The answer could not be read."));
+    } catch (e) { list = null; err = e.message; }
+  }
+  if (seq === draftsSeq) {                         // not one that was asked before a newer one
+    if (list) S.drafts = list;
+    S.draftsErr = err;
+    refreshSuspended();
+  }
+  return list;
 }
+// The number only when it is known.
+const suspendedText = () => (S.drafts && !S.draftsErr ? tr("Suspended ({n})", { n: S.drafts.length }) : tr("Suspended"));
 function refreshSuspended() {
   const b = $("#suspended");
-  if (b) b.textContent = tr("Suspended ({n})", { n: (S.drafts || []).length });
+  if (b) b.textContent = suspendedText();
 }
 const LIMIT_RE = /^Five sales are already suspended|another sale is suspended/;   // the second: the database before 4.2b
 // What a suspended sale is sent as: the sale on screen without payments; a held new client goes with it (wave 4.2b).
@@ -88,10 +107,13 @@ async function suspendSale() {
     await loadDrafts();
     go("#/sale");
   } catch (e) {
-    // refused: it is not suspended. No answer (the connection, a reload): not known, and the mark stays
-    if (e.status && S.back && S.back.suspending) { S.back.suspending = undefined; saveBack(); }
+    // refused: it is not suspended. No answer (the connection, the time limit, a reload), a failed server: not known, and the mark stays
+    if (!notKnown(e) && S.back && S.back.suspending) { S.back.suspending = undefined; saveBack(); }
     if (LIMIT_RE.test(e.raw || "")) openDrafts(tr("Five sales are already suspended. Resume or cancel one of them first."));
-    else if (e.status !== 401) toast(e.message, true);
+    else if (notKnown(e)) {
+      toast(notKnownText(e, tr("It is not known whether the sale was suspended. Look in Suspended before you do it again.")), true);
+      loadDrafts();                                // the number on the button, as it is now
+    } else if (e.status !== 401) toast(e.message, true);
   } finally { suspending = false; }
 }
 // The client of a suspended sale in words: the name (with the Clients right), the reference, the new client or Walk-in.
@@ -166,24 +188,30 @@ async function cancelDraft(d) {
     await api("cancel_draft", { draft_id: d.draft_id });
     if (S.sale.draft_id === d.draft_id) { S.sale.draft_id = null; saveBack(); }
     toast(tr("Suspended sale #{n} cancelled.", { n: d.draft_id }));
-  } catch (e) { if (e.status !== 401) toast(e.message, true); }
+  } catch (e) {
+    if (notKnown(e)) toast(notKnownText(e, tr("It is not known whether suspended sale #{n} was cancelled. Look in Suspended before you do it again.", { n: d.draft_id })), true);
+    else if (e.status !== 401) toast(e.message, true);
+  }
   await loadDrafts();
   return true;
 }
 // The list of suspended sales, read fresh each time it opens. note: a message above the list (the limit reached).
 let draftsNote = "";
 function drawDrafts(loading) {
-  const list = S.drafts || [], note = draftsNote;
+  const list = S.drafts || [], note = draftsNote, err = loading ? null : S.draftsErr;
   modal("drafts-panel", tr("Suspended sales"), el("div", { id: "drafts" },
     note ? el("p", { class: "notice drafts-note", id: "drafts-note", role: "alert", text: note }) : null,
     el("p", { class: "small drafts-hint", text: tr("Up to five sales can be suspended. Every iPad sees them all.") }),
+    err ? errorPanel(tr("The suspended sales could not be read."), err, { id: "drafts-err", kids: [
+      list.length ? el("p", { text: tr("Below is the list as it was last read.") }) : null,
+      tryAgain("drafts-again", () => openDrafts(note))] }) : null,
     loading && !list.length ? el("p", { class: "small", text: tr("Loading…") })
       : list.length ? list.map((d) => el("div", { class: "draft", "data-draft": d.draft_id }, draftSummary(d),
         draftHeld(d.draft_id) ? el("p", { class: "small draft-held", text: tr("Part of a sale with unknown status: check Tickets first.") })
           : el("div", { class: "draft-act" },
             el("button", { type: "button", class: "btn primary draft-resume", id: "draft-resume-" + d.draft_id, onclick: () => resumeDraft(d, true) }, tr("Resume")),
             el("button", { type: "button", class: "btn draft-cancel", id: "draft-cancel-" + d.draft_id, onclick: async () => { if (await cancelDraft(d)) redrawDrafts(); } }, tr("Cancel it")))))
-        : el("p", { class: "small", text: tr("No sale is suspended.") })), null, "drafts");
+        : err ? null : el("p", { class: "small", text: tr("No sale is suspended.") })), null, "drafts");
 }
 // A fresh list is drawn only while the panel is open (one the person closed stays closed), and never under an open
 // question: it waits until that is answered (ui/dialog.js: kitDlgAfter).

@@ -1,7 +1,7 @@
 // The sale: lines, prices, discounts and their reasons, photos, Set total, and the guardrails.
 // One of the files qa/test.js runs; alone:  node qa/test.js sale
 const { fs, path, mock, PHOTOS, check, norm, fmtN, setup, scan, addLine, lineText, valOf, toPay, addPay, postEnabled,
-  toReview, post, outcomeText, waitOutcome, noHScroll, smallButtons, chooseLang, shot, tid } = require("./lib");
+  toReview, post, outcomeText, waitOutcome, noHScroll, smallButtons, chooseLang, shot, tid, actionTap, errorSaid } = require("./lib");
 
 module.exports = async (run, browser) => {
   // ---------------------------------------------- wave 4.2a: price, reason, 40%, review
@@ -32,6 +32,37 @@ module.exports = async (run, browser) => {
     return "";
   }); };
   const D1 = "#lines .line:nth-child(1) input.l-disc";
+  // ------------------------------------------------------------ wave 6, slice 6.7: a request that is never answered
+  await run("search without an answer", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    const tap = await actionTap(page, "search", (b, n) => (n === 1 ? "hold" : "pass"), 500);
+    await scan(page, "2000000000031");
+    const said = await errorSaid(page);
+    check("search: no answer in the time limit is said", said === "The server did not answer. Try again.", said);
+    await tap.late();
+    await page.waitForTimeout(150);
+    check("search: the late answer adds nothing", (await page.$$("#lines .line")).length === 0);
+    await page.press("#q", "Enter");
+    await page.waitForSelector("#lines .line");
+    check("search: Enter again asks again and adds the piece", (await page.$$("#lines .line")).length === 1 && tap.n === 2);
+    // the page's own limit is 20 seconds, for everything but the posting, which has its 30 seconds and its words
+    const limits = await page.evaluate(async () => {
+      window.__API_TIMEOUT_MS = undefined;
+      const was = { fetch: window.fetch, setTimeout: window.setTimeout }, out = {};
+      for (const a of ["search", "tickets", "ticket", "drafts", "suspend", "void", "cancel_draft", "reference", "set_mode", "post", "post_once", "post_check"]) {
+        const set = [];
+        window.setTimeout = (fn, ms) => { set.push(ms); return 0; };
+        window.fetch = () => Promise.resolve(new Response("{}", { status: 200 }));
+        await api(a, {}).catch(() => {});
+        out[a] = set.join();
+      }
+      Object.assign(window, was);
+      return out;
+    });
+    check("limit: 20 seconds for every request, none of these for the posting", Object.entries(limits).every(([a, ms]) => ms === (/^post/.test(a) ? "" : "20000")), JSON.stringify(limits));
+    check("search without an answer: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
   // ------------------------------------------------------------ the sale
   await run("sale", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });

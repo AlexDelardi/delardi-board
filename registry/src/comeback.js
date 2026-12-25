@@ -104,7 +104,7 @@ function takeBack(k) {
 // Loaded again while the sale was being suspended: if its pieces are in a suspended sale now, that is where it is.
 async function stillSuspending(id) {
   const list = await loadDrafts(), b = S.back;
-  if (!b || b.id !== id || S.sale !== b.sale || S.locked) return;
+  if (!list || !b || b.id !== id || S.sale !== b.sale || S.locked) return;   // not read (list null): still not known, the mark stays
   b.suspending = undefined;
   const mine = S.sale.lines.map((l) => l.piece_id).sort().join();
   const d = list.find((x) => x.draft_id !== S.sale.draft_id && x.lines.map((l) => l.piece_id).sort().join() === mine);
