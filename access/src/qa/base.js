@@ -91,7 +91,7 @@ module.exports = async (run, browser) => {
         check(label + ": everything in the menu is 44 px", (await small("#kit-menu button, #kit-menu a")).length === 0, (await small("#kit-menu button, #kit-menu a")).join());
         await page.click('#kit-menu [data-kit-key="close"]');
         check(label + ": its close button closes it", !(await page.$("#kit-menu")) && await page.evaluate(() => document.activeElement.matches("header.kit-head .kit-burger")));
-        check(label + ": the usage table scrolls in its own box with the names in place", await page.evaluate(async () => { const w = document.querySelector("#usage").closest(".table-wrap"); const c = () => document.querySelector("#usage tbody th").getBoundingClientRect().left; const a = c(); w.scrollLeft = 150; await new Promise((r) => requestAnimationFrame(r)); const ok = w.scrollLeft > 50 && Math.abs(c() - a) < 1.5; w.scrollLeft = 0; return ok; }));
+        check(label + ": the usage table stands in blocks, each led by its name", await page.evaluate(() => [...document.querySelectorAll("#usage tbody tr")].every((r) => { const h = r.querySelector("th").getBoundingClientRect(); return getComputedStyle(r).display === "grid" && [...r.querySelectorAll("td")].every((c) => c.getBoundingClientRect().top >= h.bottom - 1); })));
       } else {
         check(label + ": the header holds wordmark, rule, full name, " + (w >= 900 ? "person, " : "") + "Lock and the burger", (await barParts(page)) === (w >= 900 ? "brand,rule,title,person,lock,burger" : "brand,rule,title,lock,burger") &&
           (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56, await barParts(page));

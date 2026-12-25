@@ -10,7 +10,7 @@ module.exports = async (run, browser) => {
     const lena = await row("Zz Lena Lead");
     await openCard(page, "Zz Lena Lead");
     const card = await page.textContent("#person-panel");
-    check("people: the row says the role and how many rights, the card the rep name, the last sign-in and the rights in words", /Head of Sales/.test(lena) && /9 \/ 25/.test(lena) && (await page.getAttribute('.person:has(.person-name:text-is("Zz Lena Lead")) .num', "aria-label")) === "9 of 25 rights" && (await page.inputValue("#p-rep")) === "Zz Lena L." && /Last sign-in 2 Mar 2031/.test(card) && /9 of 25 rights/.test(card), lena + card);
+    check("people: the row says the role and how many rights, the card the rep name, the last sign-in and the rights in words", /Head of Sales/.test(lena) && /9 \/ 25/.test(lena) && (await page.getAttribute('.person:has(.person-name:text-is("Zz Lena Lead")) .num', "aria-label")) === "9 of 25 rights" && (await page.inputValue("#p-rep")) === "Zz Lena L." && /Last sign-in 2 Mar 2031/.test(card) && /Rights: 9 of 25/.test(card), lena + card);
     check("people: the chosen person is marked in the list", await page.evaluate(() => [...document.querySelectorAll(".person.is-chosen, .person-open[aria-current]")].map((n) => n.closest(".person").querySelector(".person-name").textContent).join() === "Zz Lena Lead,Zz Lena Lead"));
     check("people: it says whether the passcode can be looked up", /Passcode set earlier/.test(card) && (await openCard(page, "Zz Rita Rep"), /Passcode can be looked up/.test(await page.textContent("#person-panel"))));
     check("people: my own row is marked", /This is you\./.test(await row("Zz Tessa Boss")) && !/This is you/.test(lena));
@@ -29,9 +29,9 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Saved.");
     await page.waitForFunction(() => /Senior Sales Rep/.test([...document.querySelectorAll(".person")].filter((n) => /Zz Nina New/.test(n.textContent)).map((n) => n.textContent).join()), null, { timeout: 3000 }).catch(() => 0);   // "Saved." comes before the fresh list is drawn; a list that never follows fails below
     const sent = callsOf("save_person").slice(-1)[0].person;
-    check("panel: only the role, the rep name and Sells are sent", JSON.stringify(Object.keys(sent).sort()) === JSON.stringify(["person_id", "rep", "role", "sells"]) && sent.role === "Senior Sales Rep" && sent.sells === false);
+    check("panel: only what was changed is sent, the role and the rep name, with what the form had seen", JSON.stringify(Object.keys(sent).sort()) === JSON.stringify(["person_id", "rep", "role", "was"]) && sent.role === "Senior Sales Rep" && JSON.stringify(sent.was) === JSON.stringify({ role: "Sales Rep", rep: null, sells: false }), sent);
     check("panel: saved, and the card behind follows", person("Zz Nina New").rep === "Zz Nina N." && /Senior Sales Rep/.test(await page.textContent('.person:has(.person-name:text-is("Zz Nina New"))')) && await page.isDisabled("#panel-save"));
-    check("panel: a link goes to this person's rights", /2 of 25 rights/.test(await page.textContent("#panel-rights")));
+    check("panel: a link goes to this person's rights", (await page.textContent("#panel-rights")) === "Rights: 2 of 25" && (await page.getAttribute("#panel-rights", "href")) === "#/rights/" + person("Zz Nina New").person_id);
     // a refusal is shown in the panel
     mock.failNext = "save_person";
     await page.fill("#p-role", "Other"); await page.click("#panel-save");
@@ -97,10 +97,60 @@ module.exports = async (run, browser) => {
     const code = await page.textContent("#code-out");
     check("add: the passcode is shown once, to hand over", /^[a-z]+\d{4}$/.test(code) && mock.codes[person("Zz Omar Fresh").person_id] === code && /Passcode for Zz Omar Fresh/.test(await page.textContent("#code-dialog")), code);
     check("add: the person is in the list with no right at all, and nothing about rights was sent", (await names(page, "#people-on")).includes("Zz Omar Fresh") && /0 \/ 25/.test(await page.textContent('.person:has(.person-name:text-is("Zz Omar Fresh"))')) && !Object.values(person("Zz Omar Fresh").rights).some(Boolean) && JSON.stringify(Object.keys(callsOf("save_person").slice(-1)[0].person).sort()) === JSON.stringify(["name", "rep", "role", "sells"]));
-    check("add: the panel is closed behind the passcode", !(await page.$("#person-panel")));
+    check("add: the form is gone, their own card stands behind the passcode; the box leads on to their rights", !(await page.$("#p-name")) && (await page.textContent("#panel-title")) === "Zz Omar Fresh" && /no right yet/.test(await page.textContent("#code-next")) && (await page.getAttribute("#code-rights", "href")) === "#/rights/" + person("Zz Omar Fresh").person_id);
     await page.click("#code-ok");
     check("add: closed, the passcode is nowhere on the page", !(await page.$("#code-dialog")) && !(await page.content()).includes(code) && !(await page.evaluate((c) => JSON.stringify(S).includes(c), code)));
+    check("add: the card leads on to their rights too", (await page.textContent("#panel-rights")) === "Give rights" && /No right yet/.test(await page.textContent("#no-rights")));
+    await page.click("#add-person"); await page.waitForSelector("#p-name"); await page.fill("#p-name", "Zz Vera Next"); await page.click("#panel-save"); await page.waitForSelector("#code-dialog");
+    const code2 = await page.textContent("#code-out"); await page.click("#code-rights"); await page.waitForSelector("#rights-host");
+    check("add: Give rights closes the passcode and opens this person's rights", (await page.evaluate(() => location.hash)) === "#/rights/" + person("Zz Vera Next").person_id && !(await page.$("#code-dialog")) && !(await page.content()).includes(code2));
     check("add: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // Two administrators, one person (A1): only what was changed is sent, with what the form had seen first; a clash shows both.
+  await run("two administrators", async () => {
+    const other = (o) => mock.handle({ action: "save_person", token: mock.signIn("nolog").token, person: { person_id: person("Zz Rita Rep").person_id, ...o } });
+    const sent = () => callsOf("save_person").filter((c) => !c.token.includes("ZzPeterPeek")).slice(-1)[0].person;
+    const said = (page, w) => page.waitForFunction((w) => document.querySelector("#toast").textContent === w, w);
+    for (const old of [false, true]) {
+      const L = old ? "old service: " : "";
+      let { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }); mock.old = old;
+      const refresh = async () => { await page.click("#refresh"); await page.waitForFunction(() => !S.snap.busy); };
+      await openCard(page, "Zz Rita Rep"); await page.fill("#p-role", "Senior Rep");
+      other({ rep: "Zz Rita Q.", sells: false });
+      await page.click("#panel-save"); await said(page, "Saved.");
+      const s = sent();
+      check(L + "only the changed field is sent, with what the form had seen", JSON.stringify(Object.keys(s).sort()) === JSON.stringify(["person_id", "role", "was"]) && JSON.stringify(s.was) === JSON.stringify({ role: "Sales Rep", rep: "Zz Rita R.", sells: true }), s);
+      check(L + "what the other administrator changed stands, in the file and in the card", person("Zz Rita Rep").rep === "Zz Rita Q." && !person("Zz Rita Rep").sells && person("Zz Rita Rep").role === "Senior Rep" && (await page.inputValue("#p-rep")) === "Zz Rita Q.");
+      // the same field, and a reading in between: what was seen when the typing began is kept, the clash is shown before anything is sent
+      await page.fill("#p-role", "Zz mine"); other({ role: "Zz theirs" }); const n = callsOf("save_person").length;
+      await refresh(); await page.waitForSelector("#panel-clash");
+      const box = (await page.textContent("#panel-clash")).replace(/\s+/g, " ");
+      check(L + "a reading does not hide the clash: what is on file and what was typed, side by side", /On file now ?Zz theirs/.test(box) && /You typed ?Zz mine/.test(box) && (await page.inputValue("#p-role")) === "Zz mine", box);
+      await refresh();
+      check(L + "nor does the next one, and Save waits for the choice", !!(await page.$("#panel-clash")) && await page.isDisabled("#panel-save") && callsOf("save_person").length === n && person("Zz Rita Rep").role === "Zz theirs");
+      await page.click("#clash-mine");
+      check(L + "keep mine: the line goes, the typing stays, Save can be pressed", !(await page.$("#panel-clash")) && (await page.inputValue("#p-role")) === "Zz mine" && await page.isEnabled("#panel-save"));
+      await page.click("#panel-save"); await said(page, "Saved."); await page.waitForFunction(() => !S.panel.busy);
+      check(L + "keep mine: saved over what was shown", person("Zz Rita Rep").role === "Zz mine" && sent().was.role === "Zz theirs", sent());
+      check(L + "two administrators: no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+    // no reading in between: the service refuses, the page reads again
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+    await openCard(page, "Zz Rita Rep"); await page.fill("#p-role", "Zz mine"); await page.fill("#p-rep", "Zz Rita M."); other({ role: "Zz theirs" });
+    await page.click("#panel-save"); await page.waitForSelector("#panel-clash");
+    check("refused: said in the service's words, nothing of it is saved, nothing typed is lost", /Somebody else has changed this person\. Look at it again\./.test(await page.textContent("#panel-err")) && person("Zz Rita Rep").role === "Zz theirs" && person("Zz Rita Rep").rep === "Zz Rita R." && (await page.inputValue("#p-role")) === "Zz mine" && (await page.inputValue("#p-rep")) === "Zz Rita M.");
+    check("refused: only the field that clashes is named", (await page.$$("#panel-clash .clash-row")).length === 1 && /Role/.test(await page.textContent("#panel-clash .clash-row")));
+    await page.click("#clash-file");
+    check("take what is on file: that field follows, the rest of the typing stays", (await page.inputValue("#p-role")) === "Zz theirs" && (await page.inputValue("#p-rep")) === "Zz Rita M." && !(await page.$("#panel-clash")) && await page.isHidden("#panel-err"));
+    await page.click("#panel-save"); await said(page, "Saved.");
+    check("and only that rest is sent", JSON.stringify(Object.keys(sent()).sort()) === JSON.stringify(["person_id", "rep", "was"]) && person("Zz Rita Rep").rep === "Zz Rita M." && person("Zz Rita Rep").role === "Zz theirs", sent());
+    // both typed the same: no clash
+    await page.fill("#p-role", "Zz same"); other({ role: "Zz same" }); await page.click("#refresh"); await page.waitForFunction(() => !S.snap.busy);
+    check("the same value from both is no clash and nothing to save", !(await page.$("#panel-clash")) && await page.isDisabled("#panel-save"));
+    check("refused: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
 
@@ -121,14 +171,53 @@ module.exports = async (run, browser) => {
       const st = await page.textContent("#pass-state");
       check(lang + " no passcode: the panel says one is issued before switching on, offers New passcode, no Show",
         st === (ru ? "У этого человека нет кода. Выдайте код, прежде чем включать его." : "This person has no passcode. Issue one before switching them on.") && !!(await page.$("#pass-new")) && !(await page.$("#pass-show")), st);
-      await page.click("#panel-switch");
-      await yes(page);
-      await page.waitForFunction(() => document.querySelector("#toast.show.err"));
-      const t = await page.textContent("#toast");
-      check(lang + " no passcode: switching on is refused with the sentence, and they stay off", t === (ru ? "Сначала выдайте код." : "Issue a passcode first.") && !person("Zz Gone Gary").active && !!(await page.$("#person-panel")), t);
+      // no question that ends in a refusal (A18): Switch on waits, a line says what comes first, and the service refuses all the same
+      check(lang + " no passcode: Switch on waits and says that a passcode comes first; nothing is asked or sent", await page.isDisabled("#panel-switch") && (await page.textContent("#switch-first")) === (ru ? "Сначала выдайте код: без него войти нельзя." : "Issue a passcode first: without one they cannot sign in.") && !(await page.$(CF)) && callsOf("save_person").length === 0, await page.textContent(".switch-box"));
+      check(lang + " no passcode: the service refuses it too", mock.handle({ action: "save_person", token: mock.signIn("demo").token, person: { person_id: gary.person_id, active: true } })[0] === 409 && !gary.active);
+      await page.click("#pass-new"); await yes(page); await page.waitForSelector("#code-dialog"); await page.click("#code-ok");
+      check(lang + " no passcode: with one issued Switch on is free", await page.isEnabled("#panel-switch") && !(await page.$("#switch-first")));
+      await page.click("#panel-switch"); await yes(page); await page.waitForSelector("#person-panel", { state: "detached" });
+      check(lang + " no passcode: and switches on", person("Zz Gone Gary").active);
       check(lang + " no passcode: no script errors", errors.length === 0, errors);
       await ctx.close();
     }
+  });
+
+  // By keyboard (A17): into the card, back to the row, and never on nothing after a change.
+  await run("keyboard", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+    const at = () => page.evaluate(() => { const a = document.activeElement; return a.id || (a.closest("li[data-id]") ? a.closest("li[data-id]").querySelector(".person-name").textContent : a.localName); });
+    const key = async (n) => { await page.focus(`#who-list li[data-id="${person(n).person_id}"] .person-open`); await page.keyboard.press("Enter"); await page.waitForFunction((n) => (document.querySelector("#panel-title") || {}).textContent === n, n); };
+    await key("Zz Nina New");
+    check("Enter on a row: the focus is on the card's heading", (await at()) === "panel-title", await at());
+    await page.keyboard.press("Tab"); const next = await page.evaluate(() => !!document.activeElement.closest("#person-panel"));
+    check("Tab goes on into the card", next, await at());
+    await page.keyboard.press("Escape"); await page.waitForSelector("#person-panel", { state: "detached" });
+    check("Escape: back on the row", (await at()) === "Zz Nina New", await at());
+    await key("Zz Nina New"); await page.focus("#panel-close"); await page.keyboard.press("Enter"); await page.waitForSelector("#person-panel", { state: "detached" });
+    check("Close: back on the row", (await at()) === "Zz Nina New", await at());
+    // a pointer leaves the focus where it was put
+    await page.click(`#who-list li[data-id="${person("Zz Nina New").person_id}"] .person-open`); await page.waitForSelector("#panel-title");
+    check("a click on a row does not move the focus into the card", (await at()) === "Zz Nina New", await at());
+    // after each change
+    mock.delay.save_person = 200; await page.fill("#p-role", "Zz one"); await page.focus("#panel-save"); await page.keyboard.press("Enter"); await page.waitForTimeout(80);
+    check("while it is saved the focus is in the card", (await at()) === "panel-title", await at());
+    await page.waitForFunction(() => document.querySelector("#toast").textContent === "Saved."); delete mock.delay.save_person;
+    check("saved: the focus is in the card", (await at()) === "panel-title", await at());
+    await page.fill("#p-role", "Zz two"); mock.failNext = "save_person"; await page.focus("#panel-save"); await page.keyboard.press("Enter"); await page.waitForSelector("#panel-err:not([hidden])");
+    check("not saved: the focus is on Save again", (await at()) === "panel-save", await at());
+    await page.focus("#panel-cancel"); await page.keyboard.press("Enter");
+    check("Cancel puts the card back to what is on file and keeps the focus in it", (await page.inputValue("#p-role")) === "Zz one" && !(await page.$("#panel-cancel")) && (await at()) === "panel-title", await at());
+    await page.focus("#p-sells"); await page.keyboard.press("Space"); check("Sells: the focus stays on it", (await at()) === "p-sells"); await page.keyboard.press("Space");
+    await page.focus("#panel-switch"); await page.keyboard.press("Enter"); await yes(page); await page.waitForSelector("#person-panel", { state: "detached" }); await page.waitForTimeout(150);
+    check("switched off: the focus is on their row, in its new place", (await at()) === "Zz Nina New" && await page.evaluate(() => !!document.activeElement.closest("#people-off")), await at());
+    await page.focus("#add-person"); await page.keyboard.press("Enter"); await page.waitForSelector("#p-name");
+    check("Add: the focus is on the name", (await at()) === "p-name", await at());
+    await page.keyboard.press("Escape"); await page.waitForSelector("#person-panel", { state: "detached" }); check("Add closed: back on its button", (await at()) === "add-person", await at());
+    await key("Zz Rita Rep"); await page.focus("#pass-new"); await page.keyboard.press("Enter"); await yes(page); await page.waitForSelector("#code-dialog"); await page.keyboard.press("Enter"); await page.waitForSelector("#code-dialog", { state: "detached" }); await page.waitForTimeout(60);
+    check("the box with a new passcode closed: the focus is on New passcode", (await at()) === "pass-new", await at());
+    check("keyboard: no script errors", errors.length === 0, errors);
+    await ctx.close();
   });
 
   // Sells (wave 5 slice 5.3b): a tick in the person panel, in the look of a right, saved with the form and logged.
@@ -138,7 +227,7 @@ module.exports = async (run, browser) => {
       const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { lang });
       await openCard(page, "Zz Rita Rep");
       const tick = async () => page.evaluate(() => { const b = document.querySelector("#p-sells"), r = b.getBoundingClientRect(), cs = getComputedStyle(b);
-        return { pressed: b.getAttribute("aria-pressed"), tag: b.querySelector(".tag").textContent, name: b.querySelector(".row-name").textContent, h: r.height, radius: cs.borderRadius, shadow: cs.boxShadow, inForm: !!b.closest("#person-form") }; });
+        return { pressed: b.getAttribute("aria-pressed"), tag: b.querySelector(".tick-word").textContent, name: b.querySelector(".row-name").textContent, h: r.height, radius: cs.borderRadius, shadow: cs.boxShadow, inForm: !!b.closest("#person-form") }; });
       let t = await tick();
       check(lang + " sells: a tick in the panel's form, on for a seller, in the look of a right (44 px, square, no shadow)",
         t.inForm && t.pressed === "true" && t.tag === (ru ? "Вкл" : "On") && t.name === (ru ? "Продаёт" : "Sells") && t.h >= 44 && /^0px/.test(t.radius) && t.shadow === "none", t);

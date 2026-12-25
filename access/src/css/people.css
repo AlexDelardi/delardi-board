@@ -8,7 +8,9 @@
 }
 @media (min-width: 900px) { .with-one { grid-template-columns: 320px minmax(0, 1fr); gap: 24px; } }
 @media (max-width: 899px) { .who-frame { padding: 12px; } }
-.who-frame .group-head { margin-top: 20px; }
+.who-frame > .phead { flex-wrap: nowrap; }
+.who-frame > .phead .count { color: var(--slate); }
+.who-frame .group-head { justify-content: space-between; margin-top: 16px; padding: 8px 12px; background: var(--mist); border-bottom: 0; color: var(--navy-deep); }
 #people-none { margin: 16px 0 0; }
 
 /* a row: white over a rule; the chosen one is tinted, with a navy edge */
@@ -24,5 +26,6 @@
 .person.is-chosen .person-name { font-weight: 700; }
 .person.is-off .person-name { color: var(--slate); }
 .person-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; max-width: 45%; text-align: right; }
+.person .tag { padding-block: 4px; line-height: 1.3; white-space: normal; }
 .person-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .person:is(:hover, .is-chosen) .tag.info { background: var(--white); border-color: var(--mist); }

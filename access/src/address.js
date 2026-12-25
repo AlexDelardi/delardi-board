@@ -10,9 +10,11 @@ function route() {
 }
 const addr = (name, id) => "#/" + name + (id ? "/" + id : "");
 // Another person, Add (id "new"), or nobody (null), on the screen that stands there or on another one.
-function goWho(id, name) {
+// byKey: chosen with the keyboard, so the focus goes into the card, to its heading (Add: to the name).
+let intoCard = false;
+function goWho(id, name, byKey) {
   const to = addr(name || route().name, id);
-  if (location.hash !== to) leaveThen(() => { location.hash = to; });
+  if (location.hash !== to) leaveThen(() => { intoCard = !!byKey; location.hash = to; });
 }
 // Another address in the place of this one: a card that was closed, a person who was just added. The kit's step for Back (while
 // something is typed) is let go with it: it remembers its address, and would take the same person, opened again, for a Back.
@@ -34,16 +36,23 @@ function arrive() {
   if (entered && r.name === "notices") { S.notices.kind = ""; S.notices.limit = NOTICE_PAGE; }
   if (r.name === "logins" && S.doc && !me().logins) { location.hash = "#/people"; return; }
   panelFor(r.name === "people" ? r.id : null);     // card.js
+  askOver();
   renderAll();
   if (r.id) oneInSight();
+  if (intoCard && r.name === "people") { const n = $("#p-name") || $("#panel-title"); if (n) n.focus({ preventScroll: true }); }
+  intoCard = false;
   if (entered && S[kindOf(r.name)].data) askAgain();       // what was never read is asked for where it is drawn (pending, parts.js)
 }
 window.addEventListener("hashchange", () => {
   if (S.locked) return;
   const to = location.hash;
+  // Back closes the open question, and nothing of it is done (the question about what is typed has its own rule in the kit)
+  if (to !== drawnAt && !kitUnsavedAsking()) kitConfirmCancel();
   if (to === drawnAt || (!typingDirty() && !saveNow)) { arrive(); return; }
   if (kitUnsavedAsking()) return;                  // Back, held by the kit: its question decides
-  // an address typed by hand, or Back while a save runs: what stands there keeps its address, and the way out is taken once it may be
-  try { history.pushState(null, "", drawnAt || "#/people"); } catch (e) { /* the address stays as it is */ }
-  leaveThen(() => { if (location.hash === to) arrive(); else location.hash = to; });
+  // An address typed by hand, or Back while a save runs: what stands there is put over it, with its address, and the way out is taken
+  // once it may be, as a step back onto it: so the next Back goes one further, not round again.
+  let over = true;
+  try { history.pushState(null, "", drawnAt || "#/people"); } catch (e) { over = false; }
+  leaveThen(() => { if (location.hash === to) arrive(); if (over) history.back(); else if (location.hash !== to) location.hash = to; });
 });

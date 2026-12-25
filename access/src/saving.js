@@ -5,7 +5,8 @@
    can tell. The page reads again and says what is on file: "It was saved." or "It was not saved. Try again." When that reading does
    not come either, what was pressed is shown as not known, with "Check again": never as on or off. The next reading that
    comes, whoever asked for it, settles it.
-   A way out while a save runs waits for its answer: saved, it goes on; not saved, the person stays with the reason. */
+   A way out while a save runs waits for its answer: saved, it goes on; not saved, the person stays with the reason. Lock alone
+   waits two seconds at most and then locks (lockSoon). */
 Object.assign(RU, {
   "It was saved.": "Это сохранено.", "It was not saved. Try again.": "Это не сохранено. Попробуйте ещё раз.", "Still saving…": "Ещё сохраняю…",
   "Not known": "Неизвестно", "Check again": "Проверить ещё раз", "No answer came. It is not known whether this was saved.": "Ответа не было. Неизвестно, сохранилось ли это.",
@@ -24,6 +25,7 @@ function inTurn(work) {
 /* saveRun({ key, kind, send, stands, took, failed, unsure }) → a promise that ends when the outcome is said
      key     what is being changed ("right|<person>|<right>", "person|<id>", "add", "device|<id>", "read|…"): held until it is known
      kind    the slot that shows it (data.js READS)
+     about   what of the person it changes, when one key stands for several ("form", "active", "tasks"): "Not known" is said of that alone
      send()  the request
      stands() after a reading: does the file hold it? May ask the service itself (a promise); one that fails leaves it not known
      took(r) saved; r is null when the answer was lost and the file says so
@@ -73,6 +75,7 @@ async function settle(kind) {
 }
 const savingAt = (key) => !!S.saves[key] && !S.saves[key].unsure;
 const unsureAt = (key) => !!S.saves[key] && S.saves[key].unsure;
+const unsureOf = (key, about) => unsureAt(key) && S.saves[key].o.about === about;
 // What to say of a change that was saved: a lost answer is told apart.
 const savedSay = (r, text) => (r ? text : tr("It was saved.") + (text ? " " + text : ""));
 const againBtn = (kind) => el("button", { type: "button", class: "btn again", disabled: S[kind].busy ? true : null, onclick: () => load(kind), text: tr("Check again") });
@@ -96,7 +99,7 @@ const typingDirty = () => panelDirty() || deviceDirty();
 const typedKey = () => JSON.stringify([panelDirty() && S.panel.form, deviceDirty() && [S.devices.editing, S.devices.typed]]);
 // Leave was said: the typing is dropped (the card shows what is on file, the device name goes back).
 function dropTyping() {
-  if (panelDirty()) { S.panel.form = JSON.parse(S.panel.orig); S.panel.err = null; renderPanel(); }
+  if (panelDirty()) { const P = S.panel; P.form = P.person ? formFor(P.person) : JSON.parse(P.orig); P.orig = JSON.stringify(P.form); P.err = null; renderPanel(); }
   if (deviceDirty()) { S.devices.editing = null; renderAll(); }
 }
 // May the person go? The question about what is typed, then the answer to the save on its way, then the question again if
@@ -116,15 +119,30 @@ async function mayLeave(agreed) {
   }
 }
 // The ways out of the kit's bar and menu (ui/shell.js), which has asked about the typing by then. to: the address, none for Lock.
-async function kitLeave() {
+async function kitLeave(to) {
+  codesAway();
+  if (to === undefined) return lockSoon();
   if (!(await mayLeave(typedKey()))) return false;
   dropTyping();
+  return true;
+}
+// Lock always locks. A save on its way gets two seconds, so that it can still be told whether it went; then the page locks, whatever
+// became of it, and asks nothing more. Meanwhile no code comes on screen (codes.js looks at locking). → true, always
+const LOCK_WAIT_MS = 2000;
+let locking = false;
+async function lockSoon() {
+  locking = true;
+  if (saveNow && !S.locked) {
+    toast(tr("Still saving…"));
+    await Promise.race([saveNow.catch(() => {}), new Promise((done) => setTimeout(done, LOCK_WAIT_MS))]);
+  }
   return true;
 }
 // A way out inside the tool (a tab, another person, Close). Of several taken while one waits, the last one counts.
 let wayOut = 0;
 function leaveThen(go) {
   const mine = ++wayOut;
+  codesAway();                                     // codes.js: gone at once, also while the question stands
   if (!typingDirty() && !saveNow) { go(); return; }
   mayLeave().then((ok) => { if (ok && mine === wayOut && !S.locked) { dropTyping(); go(); } });
 }

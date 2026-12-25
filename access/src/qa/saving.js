@@ -90,7 +90,7 @@ module.exports = async (run, browser) => {
     mock.failNext = "save_person"; await page.fill("#p-role", "Zz three"); await page.click("#panel-save"); await page.waitForSelector("#panel-err:not([hidden])");
     check("card: not saved: said, what was typed stays, Save can be pressed", /It was not saved\. Try again\./.test(await page.textContent("#panel-err")) && (await page.inputValue("#p-role")) === "Zz three" && await page.isEnabled("#panel-save"));
     drop("save_person", "snapshot"); await page.click("#panel-save"); await page.waitForSelector("#panel-unsure");
-    check("card: not known: said, with Check again; the boxes stay held", (await held()).every(Boolean) && /not known whether this was saved/.test(await page.textContent("#panel-unsure")) && (await page.textContent("#p-state")) === "Not known");
+    check("card: not known: said, with Check again; the boxes stay held", (await held()).every(Boolean) && /not known whether this was saved/.test(await page.textContent("#panel-unsure")) && !!(await page.$("#person-form #panel-unsure")));
     await page.click("#panel-unsure .again"); await page.waitForSelector("#panel-unsure", { state: "detached" });
     check("card: Check again shows what is on file", (await page.inputValue("#p-role")) === "Zz three" && person("Zz Nina New").role === "Zz three" && (await held()).join() === "false,false,false,true,false");
     // switching off and on, handing over
@@ -191,6 +191,114 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => S.locked);
     check("and locks then, with nothing left behind", person("Zz Nina New").role === "Zz three" && (await page.$eval("#app", (a) => a.children.length)) === 0);
     check("leaving: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // Lock is not a question of whether the save went well: at most two seconds, then it locks.
+  await run("Lock always locks", async () => {
+    const press = (page) => page.click("header.kit-head [data-part=lock]");
+    const lockedIn = async (page, ms) => { const t = Date.now(); await page.waitForFunction(() => S.locked, null, { timeout: ms }).catch(() => {}); return (await page.evaluate(() => S.locked)) ? Date.now() - t : null; };
+    for (const [name, how] of [["a save that fails", () => { mock.delay.save_person = 300; mock.failNext = "save_person"; }], ["a save that is refused", () => { mock.delay.save_person = 300; }], ["a save that hangs", () => { mock.delay.save_person = 7000; }]]) {
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+      await openCard(page, "Zz Nina New"); how();
+      await page.fill("#p-role", "Zz one"); if (name.includes("refused")) await page.fill("#p-rep", "Zz Rita R.");
+      await page.click("#panel-save"); await press(page);
+      const ms = await lockedIn(page, 3500);
+      check("Lock during " + name + ": it locks, within two seconds or so", ms !== null && ms < 2800, ms);
+      check("Lock during " + name + ": nothing is asked, nothing of the people is left", !(await page.$(".kit-confirm")) && (await page.$eval("#app", (a) => a.children.length)) === 0 && await page.evaluate(() => !S.snap.data && !S.panel));
+      await page.waitForTimeout(400);
+      check("Lock during " + name + ": no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+    // Leave was said about a second typing while the first is on its way: no question in between
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/devices" });
+    await page.waitForSelector("#devices"); await page.evaluate(() => { saveRun({ key: "zz", kind: "snap", send: () => new Promise((ok, no) => setTimeout(() => no(Object.assign(new Error("Zz"), { status: 409 })), 400)), stands: () => false, took() {}, failed() {}, unsure() {} }); S.devices.editing = 12; S.devices.typed = "Zz desk"; });
+    await press(page); await yes(page); const ms = await lockedIn(page, 3500);
+    check("Leave was said: Lock locks, whatever became of the save, and asks nothing more", ms !== null && !(await page.$(".kit-confirm")), ms);
+    check("Leave and Lock: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // Back while a question is open: the question goes, nothing is done; and no question about one person acts on another.
+  await run("Back closes a question", async () => {
+    const at = () => page.evaluate(() => location.hash);
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+    const rita = "#/people/" + person("Zz Rita Rep").person_id;
+    for (const [name, who, sel] of [["switch off", "Zz Lena Lead", "#panel-switch"], ["switch on", "Zz Gone Gary", "#panel-switch"], ["hand over", "Zz Gone Gary", "#panel-handover"], ["a new passcode", "Zz Lena Lead", "#pass-new"], ["one's own new passcode", "Zz Tessa Boss", "#pass-new"]]) {
+      await go(page, "#/people"); await openCard(page, "Zz Rita Rep"); await openCard(page, who);
+      const n = mock.calls.length, asked = () => mock.calls.slice(n).filter((c) => ["switch_off", "save_person", "new_passcode"].includes(c.action)).length;
+      await page.click(sel); await page.waitForSelector(".kit-confirm"); await page.waitForTimeout(350);
+      await page.goBack().catch(() => {}); await page.waitForFunction((h) => location.hash === h, rita); await page.waitForTimeout(60);
+      check("Back over the question, " + name + ": it is gone and nothing was done", !(await page.$(".kit-confirm")) && asked() === 0 && (await page.textContent("#panel-title")) === "Zz Rita Rep", await at());
+      check("Back over the question, " + name + ": the page can be used, its buttons are free", await page.evaluate(() => !document.querySelector("#app").inert && !document.querySelector("#panel-switch").disabled && !document.querySelector("#pass-new").disabled));
+    }
+    // the card goes by itself under an open question (its switching off is answered): the question goes with it
+    await openCard(page, "Zz Nina New"); mock.delay.switch_off = 600;
+    await page.click("#panel-switch"); await yes(page); await page.waitForTimeout(80); await page.click("#pass-new"); await page.waitForSelector(".kit-confirm");
+    await toastHas(page, /Zz Nina New is switched off/); await page.waitForTimeout(80);
+    check("the card closed by an answer: the question about it is closed too", !(await page.$(".kit-confirm")) && !callsOf("new_passcode").length);
+    delete mock.delay.switch_off;
+    check("Back over a question: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // Add, and the answer that was lost was a refusal: somebody of that name was there. They are never taken for the new person.
+  await run("Add, a refusal lost", async () => {
+    const other = (name) => mock.handle({ action: "save_person", token: mock.signIn("nolog").token, person: { name } });
+    for (const [name, prep, re] of [
+      ["added by somebody else since the list was read", () => other("Zz Omar Fresh"), /^There is already a person with that name\. Zz Peter Peek added them\.$/],
+      ["there, and nothing says who added them", () => { other("Zz Omar Fresh"); mock.history.splice(0, mock.history.length); }, /^There is a person with that name now\. It is not known whether you added them or somebody else did\. Look at their card\.$/],
+      ["in the list all the time", null, /^There is already a person with that name\.$/]]) {
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }), who = prep ? "Zz Omar Fresh" : "Zz Lena Lead";
+      await page.click("#add-person"); await page.waitForSelector("#p-name"); if (prep) prep();
+      drop("save_person"); await page.fill("#p-name", who); await page.click("#panel-save"); await page.waitForSelector("#panel-err:not([hidden])"); await settled(page);
+      check("a name " + name + ": not told as added", !/was added|is added|добавлен/.test(await toastText(page)) && !(await page.$("#pass-unseen")) && (await page.textContent("#panel-title")) === "Add a person" && !(await page.evaluate(() => Object.keys(S.unseen).length)), await toastText(page));
+      check("a name " + name + ": it says what is known", re.test(await page.textContent("#panel-err")) && (await page.inputValue("#p-name")) === who && mock.people.filter((p) => p.name === who).length === 1, await page.textContent("#panel-err"));
+      check("a name " + name + ": no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+  });
+
+  await run("Add, then Lock", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+    await page.evaluate(() => { window.__codes = 0; new MutationObserver(() => { if (document.querySelector(".code, #code-dialog")) window.__codes++; }).observe(document.body, { childList: true, subtree: true }); });
+    await page.click("#add-person"); await page.waitForSelector("#p-name"); await page.fill("#p-name", "Zz Omar Fresh");
+    mock.delay.save_person = 500; await page.click("#panel-save"); await page.click("header.kit-head [data-part=lock]");
+    await page.waitForFunction(() => S.locked); await page.waitForTimeout(100); delete mock.delay.save_person;
+    check("Add, then Lock: the passcode never comes on screen, not for a moment", !!person("Zz Omar Fresh") && (await page.evaluate(() => window.__codes)) === 0);
+    check("Add, then Lock: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  await run("Back during a save", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+    const at = () => page.evaluate(() => location.hash), of = (n) => "#/people/" + person(n).person_id;
+    await go(page, "#/rights"); await go(page, "#/people"); await openCard(page, "Zz Lena Lead"); await openCard(page, "Zz Nina New");
+    mock.delay.save_person = 400; await page.fill("#p-role", "Zz one"); await page.click("#panel-save");
+    await page.goBack().catch(() => {}); await page.waitForTimeout(80);
+    check("Back during a save: the card waits for the answer", (await at()) === of("Zz Nina New"));
+    await page.waitForFunction((h) => location.hash === h, of("Zz Lena Lead")); await page.waitForTimeout(80); delete mock.delay.save_person;
+    check("then it is the person before", (await page.textContent("#panel-title")) === "Zz Lena Lead" && person("Zz Nina New").role === "Zz one");
+    await page.goBack().catch(() => {}); await page.waitForTimeout(120);
+    check("and the next Back goes one further, not round again", (await at()) === "#/people", await at());
+    // the change closes the card itself
+    await openCard(page, "Zz Lena Lead"); await openCard(page, "Zz Nina New"); mock.delay.switch_off = 500;
+    await page.click("#panel-switch"); await yes(page); await page.waitForTimeout(80); await page.goBack().catch(() => {});
+    await toastHas(page, /Zz Nina New is switched off/); await page.waitForTimeout(200); delete mock.delay.switch_off;
+    check("Back during a switching off: said, and the person before stands there", (await at()) === of("Zz Lena Lead") && (await page.textContent("#panel-title")) === "Zz Lena Lead", await at());
+    check("Back during a save: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  await run("not known, of what", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+    const row = () => page.textContent('.person:has(.person-name:text-is("Zz Nina New"))');
+    await openCard(page, "Zz Nina New"); drop("save_person", "snapshot"); await page.fill("#p-role", "Zz one"); await page.click("#panel-save"); await page.waitForSelector("#panel-unsure");
+    check("only the role is not known: it is said at the form; the person stays active, in the card and in the list", !!(await page.$("#person-form #panel-unsure")) && (await page.textContent("#p-state")) === "Active" && !/Not known/.test(await row()));
+    await page.click("#panel-unsure .again"); await page.waitForSelector("#panel-unsure", { state: "detached" }); await settled(page);
+    drop("switch_off", "snapshot"); await page.click("#panel-switch"); await yes(page); await page.waitForSelector("#panel-unsure");
+    check("the switching off is not known: said at the switch and of the person, not at the form", !!(await page.$(".switch-box #panel-unsure")) && !(await page.$("#person-form #panel-unsure")) && (await page.textContent("#p-state")) === "Not known" && /Not known/.test(await row()));
+    check("not known, of what: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
 };

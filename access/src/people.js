@@ -10,16 +10,16 @@ const noKeyNote = () => (S.doc && S.doc.passcode_key === false
   ? el("p", { class: "notice", id: "no-key", role: "note", text: tr("Passcodes cannot be issued or shown yet: the passcode key is not set up.") }) : null);
 // What is said of the passcode: one that can be looked up, one set before this tool, or none at all (a person
 // made without one, such as a former seller: a passcode is issued before they can be switched on).
-const passcodeTag = (p) => (p.passcode === "viewable" ? "Passcode can be looked up" : p.passcode === "none" ? "No passcode" : "Passcode set earlier");
+const passcodeTag = (p) => (p.passcode === "viewable" ? (mayLook(p) ? "Passcode can be looked up" : "Passcode set") : p.passcode === "none" ? "No passcode" : "Passcode set earlier");
 // Test logins are a group of their own, switched on or not: one that is on says so.
 const WHO_GROUPS = [["on", "Active people", (p) => p.active && !p.test], ["off", "Switched off", (p) => !p.active && !p.test], ["test", "Test logins", (p) => p.test]];
 // Where a person stands, in the same words in the list and in the picker; nothing for the ordinary case.
-const whoState = (p) => (unsureAt("person|" + p.person_id) ? tr("Not known") : p.test ? tr(p.active ? "switched on, test login" : "switched off, test login") : p.active ? "" : tr("switched off"));
+const whoState = (p) => (unsureOf("person|" + p.person_id, "active") ? tr("Not known") : p.test ? tr(p.active ? "switched on, test login" : "switched off, test login") : p.active ? "" : tr("switched off"));
 
 function whoRow(p, id) {
   const state = whoState(p), chosen = p.person_id === id;
   return el("li", { class: "person" + (p.active ? "" : " is-off") + (chosen ? " is-chosen" : ""), "data-id": p.person_id },
-    el("button", { type: "button", class: "person-open", "aria-label": p.name + (state ? ", " + state : ""), "aria-current": chosen ? "true" : null, onclick: () => goWho(p.person_id) },
+    el("button", { type: "button", class: "person-open", "aria-label": p.name + (state ? ", " + state : ""), "aria-current": chosen ? "true" : null, onclick: (e) => goWho(p.person_id, null, e.detail === 0) },
       el("span", { class: "person-l" }, el("span", { class: "person-name", text: p.name }), el("span", { class: "small", text: p.role || tr("No role") }),
         isMe(p) || p.passcode === "none" ? el("span", { class: "person-meta" }, isMe(p) ? el("span", { class: "tag info", text: tr("This is you.") }) : null, p.passcode === "none" ? el("span", { class: "tag line", text: tr("No passcode") }) : null) : null),
       el("span", { class: "small person-end" }, state ? el("span", { class: "person-state", text: state }) : null,
@@ -45,7 +45,7 @@ function whoList(id, more = {}) {
     known ? null : el("option", { value: "", selected: true, text: tr("Choose a person") }),
     known && !only(one) ? el("option", { value: id, selected: true, text: one.name + " · " + tr("does not have it") }) : null,
     WHO_GROUPS.map(([, label, has]) => { const list = allPeople().filter((p) => has(p) && only(p)); return list.length ? el("optgroup", { label: groupLabel(label) }, list.map((p) => el("option", { value: p.person_id, selected: p.person_id === id ? true : null, text: [p.name, p.role, whoState(p)].filter(Boolean).join(" · ") }))) : null; }));
-  return el("div", { id: "who-list" }, more.over, el("div", { class: "frame who-frame" }, search, box), el("label", { class: "field who-pick" }, el("span", { class: "lbl", text: tr("Person") }), pick));
+  return el("div", { id: "who-list" }, more.over, el("div", { class: "frame who-frame" }, el("div", { class: "phead" }, el("h2", { class: "h2", text: tr("People") }), el("span", { class: "count num", text: String(allPeople().filter(only).length) })), search, box), el("label", { class: "field who-pick" }, el("span", { class: "lbl", text: tr("Person") }), pick));
 }
 // Nobody is chosen, or an id nobody has: said so. Never somebody else instead.
 const nobody = () => el("div", { class: "frame empty", id: "one-none" }, el("p", { class: "h2", text: tr("Choose a person") }));
@@ -58,7 +58,7 @@ function oneInSight() {
 }
 
 function renderPeople() {
-  const sec = screenBox("people", tr("People"), "snap", S.doc ? el("button", { type: "button", class: "btn primary", id: "add-person", onclick: () => goWho("new"), text: tr("+ Add a person") }) : null);
+  const sec = screenBox("people", tr("People"), "snap", S.doc ? el("button", { type: "button", class: "btn primary", id: "add-person", onclick: (e) => goWho("new", null, e.detail === 0), text: tr("+ Add a person") }) : null);
   if (pending(sec, "snap", "doc")) return sec;
   return put(sec, noKeyNote(), el("div", { class: "with-one" }, whoList(route().id), el("div", { id: "one" })));
 }

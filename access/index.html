@@ -356,7 +356,9 @@ main { padding: 16px 24px 96px; }
 }
 @media (min-width: 900px) { .with-one { grid-template-columns: 320px minmax(0, 1fr); gap: 24px; } }
 @media (max-width: 899px) { .who-frame { padding: 12px; } }
-.who-frame .group-head { margin-top: 20px; }
+.who-frame > .phead { flex-wrap: nowrap; }
+.who-frame > .phead .count { color: var(--slate); }
+.who-frame .group-head { justify-content: space-between; margin-top: 16px; padding: 8px 12px; background: var(--mist); border-bottom: 0; color: var(--navy-deep); }
 #people-none { margin: 16px 0 0; }
 
 .people { list-style: none; margin: 0; padding: 0; }
@@ -371,28 +373,56 @@ main { padding: 16px 24px 96px; }
 .person.is-chosen .person-name { font-weight: 700; }
 .person.is-off .person-name { color: var(--slate); }
 .person-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; max-width: 45%; text-align: right; }
+.person .tag { padding-block: 4px; line-height: 1.3; white-space: normal; }
 .person-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .person:is(:hover, .is-chosen) .tag.info { background: var(--white); border-color: var(--mist); }
 .one > .phead { flex-wrap: nowrap; align-items: flex-start; }
 .one > .phead .h2 { align-self: center; min-width: 0; overflow-wrap: anywhere; }
 .one > .phead .close { flex: none; margin: -8px -8px -8px 0; }
-.panel-tags { margin-bottom: 16px; }
-.person-form { display: flex; flex-direction: column; gap: 16px; max-width: 640px; }
-.person-form > p { margin: 0; }
-.form-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.form-foot a.btn { text-decoration: none; text-align: center; }
-.pass-box, .switch-box { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--mist); }
-.pass-box > p { margin: 4px 0 12px; }
-.pass-act, .switch-box { display: flex; flex-wrap: wrap; gap: 8px; }
-.code-row { display: flex; align-items: stretch; gap: 8px; max-width: 480px; margin-bottom: 12px; }
-.code { flex: 1 1 auto; display: flex; align-items: center; min-width: 0; min-height: var(--tap); padding: 0 14px; background: var(--card); border: 1px solid var(--mist); color: var(--navy-deep); font: 700 19px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .06em; user-select: all; overflow-wrap: anywhere; }
-@media (max-width: 599px) { :is(.form-foot, .pass-act, .switch-box) .btn { flex: 1 1 auto; } }
+.person-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; margin-bottom: 20px; }
+.panel-tags { flex: 1 1 260px; }
+.person-rights { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+
+.part { margin-top: 24px; }
+.person-form > .part { margin-top: 0; }
+.part-head { margin: 0; padding: 8px 12px; background: var(--mist); color: var(--navy-deep); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.part-body { display: flex; flex-direction: column; gap: 16px; padding: 16px 12px 0; }
+.part-body > p, .part-body p { margin: 0; }
+.part-body > :empty { display: none; }
+.part-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.part-act a.btn { text-align: center; }
+
+.fields { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
+@container kit-frame (min-width: 600px) { .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.tick { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; width: 100%; min-height: 56px; padding: 8px 12px; background: var(--white); border: 1px solid var(--slate); text-align: left; }
+.tick:not(:disabled):hover { background: var(--card); }
+.tick:disabled { background: var(--card); border-color: var(--mist); cursor: default; }
+.tick-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tick .row-name { color: var(--navy-deep); font: 15px/1.35 var(--sans); }
+.tick-r { flex: none; display: flex; align-items: center; gap: 12px; }
+.tick-box { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; background: var(--white); border: 1px solid var(--navy); color: transparent; }
+.tick[aria-pressed="true"] .tick-box { background: var(--navy); color: var(--white); }
+
+.clash { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; background: var(--card); border: 1px solid var(--sky); border-left: 3px solid var(--navy); }
+.clash-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; margin: 0; }
+.clash-row > .lbl { grid-column: 1 / -1; margin: 0; }
+.clash-row dt { color: var(--slate); font: 13px/1.45 var(--sans); }
+.clash-row dd { margin: 0; color: var(--navy-deep); font: normal 17px/1.35 var(--serif); overflow-wrap: anywhere; }
+
+.code-row { display: flex; align-items: stretch; gap: 8px; max-width: 480px; }
+#pass-shown > .code-row { margin-bottom: 8px; }
+.code { flex: 1 1 auto; display: flex; align-items: center; min-width: 0; min-height: var(--tap); padding: 0 14px; background: var(--card); border: 1px solid var(--sky); color: var(--navy-deep); font: 700 19px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .06em; user-select: all; overflow-wrap: anywhere; }
+@media (max-width: 599px) {
+  .part-body { padding: 12px 0 0; }
+  .part-act .btn, .person-rights .btn { flex: 1 1 auto; }
+  .person-rights { flex: 1 1 100%; }
+}
 .cell.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; background: var(--white); border: 0; border-bottom: 1px solid var(--mist); color: inherit; text-align: left; }
 button.cell.row:not(:disabled):hover { background: var(--card); }
 .cell.row:disabled { cursor: default; }
 .cell.row:disabled .tag { opacity: .55; }
 .cell.row:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
-.cell.row.sells-row { border: 1px solid var(--slate); }
 .row-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .row-name { color: var(--navy-deep); font: 700 15px/1.35 var(--sans); }
 .row-why { display: block; margin-top: 2px; color: var(--navy-deep); }
@@ -475,25 +505,109 @@ button.cell.row:not(:disabled):hover { background: var(--card); }
   .h-person::before { content: none; }
 }
 @media print { .h-pick { display: none; } .h-line { padding: 4px 8px; font-size: 12px; } }
-.dev-first { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
-.dev-namebox { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 0 1 auto; }
-.dev-namebox.unsure { flex-wrap: wrap; align-items: center; }
-.dev-num { color: var(--slate); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dev-name, .dev-edit { min-height: 0; padding: 2px 6px; font-size: 15px; line-height: 1.2; }
-.dev-name { font-weight: 700; color: var(--navy-deep); text-align: left; overflow-wrap: anywhere; white-space: normal; min-width: 0; }
-.dev-edit { flex: none; }
-.dev-name, .dev-edit { position: relative; }
-.dev-name::after, .dev-edit::after { content: ""; position: absolute; inset: -12px 0; }
-.dev-input { flex: 1 1 100%; width: 100%; min-width: 0; }
-#devices td { overflow-wrap: anywhere; }
-.table-wrap #devices :is(th, td):first-child { min-width: 200px; }
-#devices td:nth-child(n + 3) { min-width: 96px; }
-@media (max-width: 599px) { .table-wrap #devices :is(th, td):first-child { max-width: 220px; } }
-#notices .person-open { flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; padding: 12px; }
-#notices .person.is-unread { border-left-color: var(--navy); }
-#notices .person-name { font: 16px/1.4 var(--sans); }
+.dev-first { display: flex; align-items: center; gap: 8px 12px; min-width: 0; }
+.dev-names { flex: 1 1 auto; min-width: 0; }
+.dev-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dev-num { flex: none; color: var(--slate); font: 13px/1.4 var(--sans); font-variant-numeric: tabular-nums; }
+.dev-name { display: flex; align-items: center; min-width: 44px; min-height: var(--tap); overflow-wrap: anywhere; cursor: pointer; }
+.dev-name.none { color: var(--slate); font-style: italic; }
+.dev-here { display: block; margin: 0 0 4px; }
+.dev-here .tag { border-color: var(--sky); }
+.dev-first .btn { flex: none; padding: 0 12px; }
+.dev-first.is-open { flex-wrap: wrap; }
+.dev-form { display: flex; flex: 1 1 140px; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.dev-input { flex: 1 1 140px; width: 140px; min-width: 0; max-width: 420px; }
+.dev-do { display: flex; flex: none; gap: 8px; }
+.dev-do .dev-save:disabled { background: var(--card); color: var(--slate); border-color: var(--mist); }
+.dev-first.is-open .dev-here { flex: 1 0 100%; }
+.tbl.devices tr > :is(th, td, [scope]) { padding-left: 8px; padding-right: 8px; }
+.tbl.devices td { overflow-wrap: anywhere; }
+.tbl.devices :is(thead, tbody) th { overflow-wrap: normal; }
+.tbl.devices tr > :where(:first-child) { width: 32%; min-width: 260px; }
+.tbl.devices td:where(:nth-child(-n + 4)) { min-width: 96px; }
+.tbl.devices .act { width: 1%; text-align: right; overflow-wrap: normal; }
+
+@media screen {
+  @container kit-frame (max-width: 1000px) {
+    .tbl.devices thead { display: none; }
+    .tbl.devices, .tbl.devices tbody { display: block; }
+    .tbl.devices tbody tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px 16px; height: auto; padding: 12px; border-bottom: 1px solid var(--mist); }
+    .tbl.devices tbody tr:hover { background: none; }
+    .tbl.devices tbody tr:nth-child(even):hover { background: var(--card); }
+    .tbl.devices tbody tr > :is(th, td, [scope]) { display: flex; flex-direction: column; width: auto; min-width: 0; padding: 0; border: 0; text-align: left; }
+    .tbl.devices tbody tr > :is(th, .act) { grid-column: 1 / -1; }
+    .tbl.devices td:not(.act)::before { content: attr(data-label); color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+    .tbl.devices tbody tr > td.act { flex-direction: row; }
+    .dev-forget { min-width: 120px; }
+    .dev-name { font: normal 17px/1.35 var(--serif); }
+  }
+}
+@container kit-frame (min-width: 1300px) { .tbl.devices td > span { white-space: nowrap; } }
+@media print {
+  .tbl.devices .act { display: none; }
+  .tbl.devices tr > :where(:first-child) { width: 28%; min-width: 0; }
+  .tbl.devices td:where(:nth-child(n)) { min-width: 0; }
+  .dev-name { min-height: 0; }
+}
+#screen-notices { max-width: 880px; }
+@media (min-width: 600px) { #screen-notices .filter { width: 240px; } }
+.ntc-frame { padding: 0; }
+.ntc-list { margin: 0; padding: 0; list-style: none; }
+.ntc { border-bottom: 1px solid var(--mist); break-inside: avoid; }
+.ntc:last-child { border-bottom: 0; }
+.ntc .ntc-open { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; width: 100%; min-height: var(--tap); padding: 12px 16px 12px 17px; background: none; border: 0; border-left: 3px solid transparent; text-align: left; }
+.ntc .ntc-open:hover { background: var(--card); }
+.ntc.is-unread .ntc-open { background: var(--card); border-left-color: var(--navy); }
+.ntc.is-unread .ntc-open:hover { background: var(--mist); }
+.ntc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; max-width: 100%; color: var(--slate); font: 13px/1.4 var(--sans); }
+.ntc-kind { margin: 0; min-width: 0; }
+.ntc-ip { font-variant-numeric: tabular-nums; }
+.ntc-body { max-width: 100%; color: var(--navy-deep); font: 15px/1.45 var(--sans); overflow-wrap: anywhere; }
+.ntc:not(.is-unread) .ntc-body { color: var(--slate); }
+@media print { .ntc .ntc-open { padding: 8px 0 8px 9px; } .ntc.is-unread .ntc-open { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+.logins-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.logins-two > .frame:last-child { max-width: 760px; }
+@media (min-width: 1800px) {
+  .logins-two { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); align-items: start; }
+  .logins-two > .frame:last-child { max-width: none; }
+}
 .usage td.b { font-weight: 700; }
-.usage tbody th[scope="row"] { font-weight: 700; }
+.usage :is(th, td), .recent :is(th, td) { overflow-wrap: normal; }
+.usage tbody th[scope="row"], .recent td { overflow-wrap: break-word; }
+.usage .w { white-space: nowrap; }
+.logins-two .small { margin: 8px 0 0; }
+
+@media screen {
+  @container kit-frame (max-width: 1130px) {
+    .tbl.usage tr > :is(th, td, [scope]) { padding-left: 6px; padding-right: 6px; }
+    .tbl.usage thead th { letter-spacing: .02em; }
+  }
+  @container kit-frame (max-width: 900px) {
+    .tbl.usage thead { display: none; }
+    .tbl.usage, .tbl.usage tbody { display: block; }
+    .tbl.usage tbody tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px 16px; height: auto; padding: 12px; border-bottom: 1px solid var(--mist); }
+    .tbl.usage tbody tr:hover { background: none; }
+    .tbl.usage tbody tr:nth-child(even):hover { background: var(--card); }
+    .tbl.usage tbody tr > :is(th, td, [scope]) { display: flex; flex-direction: column; min-width: 0; padding: 0; border: 0; text-align: left; }
+    .tbl.usage tbody tr > [scope] { grid-column: 1 / -1; order: -3; font: normal 17px/1.35 var(--serif); }
+    .tbl.usage tbody tr > td.lst { order: -2; }
+    .tbl.usage tbody tr > td.b { order: -1; }
+    .tbl.usage tbody tr > td.nr { align-self: start; padding: 4px 8px; }
+    .tbl.usage td.nr .w { display: inline; font-size: 13px; }
+    .tbl.usage td::before { content: attr(data-label); color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+  }
+  @container kit-frame (min-width: 520.1px) and (max-width: 900px) { .tbl.usage tbody tr > td.lst { grid-column: span 2; } }
+  @container kit-frame (max-width: 520px) {
+    .tbl.recent thead { display: none; }
+    .tbl.recent, .tbl.recent tbody { display: block; }
+    .tbl.recent tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 16px; height: auto; padding: 12px; border-bottom: 1px solid var(--mist); }
+    .tbl.recent tbody tr:hover { background: none; }
+    .tbl.recent tbody tr:nth-child(even):hover { background: var(--card); }
+    .tbl.recent tbody tr > :is(th, td, [scope]) { display: flex; flex-direction: column; min-width: 0; padding: 0; border: 0; text-align: left; }
+    .tbl.recent tbody tr > [scope] { grid-column: 1 / -1; font: normal 17px/1.35 var(--serif); }
+    .tbl.recent td::before { content: attr(data-label); color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+  }
+}
 @page { size: A4; margin: 12mm 10mm; }
 @media print {
   main { padding: 0; }
@@ -535,6 +649,7 @@ const S = {
   get doc() { return this.snap && this.snap.data; },
   panel: null,
   saves: {},
+  noLook: {},
   unseen: {},
   passBusyFor: {},
 };
@@ -593,12 +708,16 @@ function lockDown(why) {
   renderGate(why);
 }
 function dropAll() {
-  S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
+  clearPage();
+}
+function clearPage() {
+  S.token = null;
   S.locked = true;
-  Object.assign(S, emptySlots(), { panel: null, saves: {}, unseen: {}, passBusyFor: {} });
-  whoQ = ""; saveNow = null; drawnScreen = enteredAt = "";
+  codesAway();
+  Object.assign(S, emptySlots(), { panel: null, saves: {}, noLook: {}, unseen: {}, passBusyFor: {} });
+  whoQ = ""; saveNow = null; locking = false; drawnScreen = enteredAt = "";
   kitMenuClose();
   document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
   $("#app").innerHTML = "";
@@ -623,7 +742,9 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { if (!S.locked) sstore(ACTIVE_KEY, lastActive); return; }
   idleCheck();
 });
-window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
+let wentAway = false;
+window.addEventListener("pagehide", () => { wentAway = true; clearPage(); });
+window.addEventListener("pageshow", () => { if (wentAway && !(typeof kitHubLeaving !== "undefined" && kitHubLeaving)) location.reload(); });
 
 const KIT_HUB_API = 'https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api';
 const KIT_HUB_KEY = 'delardi_session';
@@ -2554,7 +2675,7 @@ const emptySlots = () => ({ snap: slot(), devices: slot({ editing: null, typed: 
 const READS = {
   snap: { action: "snapshot", screens: ["people", "rights"], ask: () => ({}) },
   devices: { action: "devices", screens: ["devices"], ask: () => ({}) },
-  notices: { action: "notices", screens: ["notices"], ask: () => ({ kind: S.notices.kind || null, limit: S.notices.limit }) },
+  notices: { action: "notices", screens: ["notices"], ask: () => ({ kind: S.notices.kind || null }), read: readNoticePages },
   logins: { action: "logins", screens: ["logins"], ask: () => ({ days: S.logins.days }) },
 };
 const kindOf = (screen) => Object.keys(READS).find((k) => READS[k].screens.includes(screen));
@@ -2565,7 +2686,7 @@ async function readNow(kind) {
   try {
     do {
       n = changes; ask = READS[kind].ask();
-      d = await api(READS[kind].action, ask);
+      d = await (READS[kind].read ? READS[kind].read(ask) : api(READS[kind].action, ask));
       if (over()) return false;
     } while (n !== changes);
   } catch (e) {
@@ -2666,6 +2787,7 @@ async function settle(kind) {
 }
 const savingAt = (key) => !!S.saves[key] && !S.saves[key].unsure;
 const unsureAt = (key) => !!S.saves[key] && S.saves[key].unsure;
+const unsureOf = (key, about) => unsureAt(key) && S.saves[key].o.about === about;
 const savedSay = (r, text) => (r ? text : tr("It was saved.") + (text ? " " + text : ""));
 const againBtn = (kind) => el("button", { type: "button", class: "btn again", disabled: S[kind].busy ? true : null, onclick: () => load(kind), text: tr("Check again") });
 const unsureBox = (kind, id) => el("div", { class: "unsure-box", role: "alert", id: id || null }, el("p", { text: tr("No answer came. It is not known whether this was saved.") }), againBtn(kind));
@@ -2682,7 +2804,7 @@ function deviceDirty() {
 const typingDirty = () => panelDirty() || deviceDirty();
 const typedKey = () => JSON.stringify([panelDirty() && S.panel.form, deviceDirty() && [S.devices.editing, S.devices.typed]]);
 function dropTyping() {
-  if (panelDirty()) { S.panel.form = JSON.parse(S.panel.orig); S.panel.err = null; renderPanel(); }
+  if (panelDirty()) { const P = S.panel; P.form = P.person ? formFor(P.person) : JSON.parse(P.orig); P.orig = JSON.stringify(P.form); P.err = null; renderPanel(); }
   if (deviceDirty()) { S.devices.editing = null; renderAll(); }
 }
 async function mayLeave(agreed) {
@@ -2699,14 +2821,27 @@ async function mayLeave(agreed) {
     if (S.locked || saveFails !== fails) return false;
   }
 }
-async function kitLeave() {
+async function kitLeave(to) {
+  codesAway();
+  if (to === undefined) return lockSoon();
   if (!(await mayLeave(typedKey()))) return false;
   dropTyping();
+  return true;
+}
+const LOCK_WAIT_MS = 2000;
+let locking = false;
+async function lockSoon() {
+  locking = true;
+  if (saveNow && !S.locked) {
+    toast(tr("Still saving…"));
+    await Promise.race([saveNow.catch(() => {}), new Promise((done) => setTimeout(done, LOCK_WAIT_MS))]);
+  }
   return true;
 }
 let wayOut = 0;
 function leaveThen(go) {
   const mine = ++wayOut;
+  codesAway();
   if (!typingDirty() && !saveNow) { go(); return; }
   mayLeave().then((ok) => { if (ok && mine === wayOut && !S.locked) { dropTyping(); go(); } });
 }
@@ -2860,14 +2995,14 @@ Object.assign(RU, {
 const groupLabel = (label) => (label === "Active people" ? (LANG === "ru" ? "Активные" : "Active") : tr(label));
 const noKeyNote = () => (S.doc && S.doc.passcode_key === false
   ? el("p", { class: "notice", id: "no-key", role: "note", text: tr("Passcodes cannot be issued or shown yet: the passcode key is not set up.") }) : null);
-const passcodeTag = (p) => (p.passcode === "viewable" ? "Passcode can be looked up" : p.passcode === "none" ? "No passcode" : "Passcode set earlier");
+const passcodeTag = (p) => (p.passcode === "viewable" ? (mayLook(p) ? "Passcode can be looked up" : "Passcode set") : p.passcode === "none" ? "No passcode" : "Passcode set earlier");
 const WHO_GROUPS = [["on", "Active people", (p) => p.active && !p.test], ["off", "Switched off", (p) => !p.active && !p.test], ["test", "Test logins", (p) => p.test]];
-const whoState = (p) => (unsureAt("person|" + p.person_id) ? tr("Not known") : p.test ? tr(p.active ? "switched on, test login" : "switched off, test login") : p.active ? "" : tr("switched off"));
+const whoState = (p) => (unsureOf("person|" + p.person_id, "active") ? tr("Not known") : p.test ? tr(p.active ? "switched on, test login" : "switched off, test login") : p.active ? "" : tr("switched off"));
 
 function whoRow(p, id) {
   const state = whoState(p), chosen = p.person_id === id;
   return el("li", { class: "person" + (p.active ? "" : " is-off") + (chosen ? " is-chosen" : ""), "data-id": p.person_id },
-    el("button", { type: "button", class: "person-open", "aria-label": p.name + (state ? ", " + state : ""), "aria-current": chosen ? "true" : null, onclick: () => goWho(p.person_id) },
+    el("button", { type: "button", class: "person-open", "aria-label": p.name + (state ? ", " + state : ""), "aria-current": chosen ? "true" : null, onclick: (e) => goWho(p.person_id, null, e.detail === 0) },
       el("span", { class: "person-l" }, el("span", { class: "person-name", text: p.name }), el("span", { class: "small", text: p.role || tr("No role") }),
         isMe(p) || p.passcode === "none" ? el("span", { class: "person-meta" }, isMe(p) ? el("span", { class: "tag info", text: tr("This is you.") }) : null, p.passcode === "none" ? el("span", { class: "tag line", text: tr("No passcode") }) : null) : null),
       el("span", { class: "small person-end" }, state ? el("span", { class: "person-state", text: state }) : null,
@@ -2891,7 +3026,7 @@ function whoList(id, more = {}) {
     known ? null : el("option", { value: "", selected: true, text: tr("Choose a person") }),
     known && !only(one) ? el("option", { value: id, selected: true, text: one.name + " · " + tr("does not have it") }) : null,
     WHO_GROUPS.map(([, label, has]) => { const list = allPeople().filter((p) => has(p) && only(p)); return list.length ? el("optgroup", { label: groupLabel(label) }, list.map((p) => el("option", { value: p.person_id, selected: p.person_id === id ? true : null, text: [p.name, p.role, whoState(p)].filter(Boolean).join(" · ") }))) : null; }));
-  return el("div", { id: "who-list" }, more.over, el("div", { class: "frame who-frame" }, search, box), el("label", { class: "field who-pick" }, el("span", { class: "lbl", text: tr("Person") }), pick));
+  return el("div", { id: "who-list" }, more.over, el("div", { class: "frame who-frame" }, el("div", { class: "phead" }, el("h2", { class: "h2", text: tr("People") }), el("span", { class: "count num", text: String(allPeople().filter(only).length) })), search, box), el("label", { class: "field who-pick" }, el("span", { class: "lbl", text: tr("Person") }), pick));
 }
 const nobody = () => el("div", { class: "frame empty", id: "one-none" }, el("p", { class: "h2", text: tr("Choose a person") }));
 function oneInSight() {
@@ -2902,7 +3037,7 @@ function oneInSight() {
 }
 
 function renderPeople() {
-  const sec = screenBox("people", tr("People"), "snap", S.doc ? el("button", { type: "button", class: "btn primary", id: "add-person", onclick: () => goWho("new"), text: tr("+ Add a person") }) : null);
+  const sec = screenBox("people", tr("People"), "snap", S.doc ? el("button", { type: "button", class: "btn primary", id: "add-person", onclick: (e) => goWho("new", null, e.detail === 0), text: tr("+ Add a person") }) : null);
   if (pending(sec, "snap", "doc")) return sec;
   return put(sec, noKeyNote(), el("div", { class: "with-one" }, whoList(route().id), el("div", { id: "one" })));
 }
@@ -2910,10 +3045,23 @@ function renderPeople() {
 Object.assign(RU, {
   "{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.": "{name}: добавлен, но ответ потерян, и код доступа никто не видел. Выдайте новый код.",
   "It is not known whether {name} was added.": "Неизвестно, добавлен ли человек: {name}.",
+  "Details": "Данные", "Rights: {n} of {m}": "Права: {n} из {m}", "Give rights": "Выдать права", "No right yet: every tool is closed to them.": "Прав пока нет: все инструменты закрыты.",
+  "They are signed out at once and cannot sign in. Their rights are kept, nothing is deleted.": "Человек сразу выйдет из системы и не сможет войти. Права сохраняются, ничего не удаляется.",
+  "Issue a passcode first: without one they cannot sign in.": "Сначала выдайте код: без него войти нельзя.",
+  "{who} added them.": "Добавил(а): {who}.",
+  "There is a person with that name now. It is not known whether you added them or somebody else did. Look at their card.": "Человек с таким именем теперь есть. Неизвестно, добавили его вы или кто-то другой. Посмотрите карточку.",
+  "Somebody else has changed the same thing meanwhile. Choose what is to stand.": "Тем временем кто-то другой изменил то же самое. Выберите, что оставить.",
+  "On file now": "Сейчас записано", "You typed": "Вы ввели", "Keep what I typed": "Оставить моё", "Take what is on file": "Взять записанное",
 });
 const personKey = (id) => "person|" + id;
 const formFor = (p) => (p ? { role: p.role || "", rep: p.rep || "", sells: !!p.sells } : { name: "", role: "", rep: "", sells: false });
 function openPerson(id) { goWho(id || "new", "people"); }
+let askedOf = null;
+async function askOf(P, question) {
+  askedOf = P;
+  try { return await kitConfirm(question); } finally { if (askedOf === P) askedOf = null; }
+}
+function askOver() { if (askedOf && S.panel !== askedOf) kitConfirmCancel(); }
 function panelFor(id) {
   const P = S.panel, have = P ? (P.person ? P.person.person_id : "new") : null;
   if (P && have === id) return;
@@ -2927,6 +3075,33 @@ function panelFor(id) {
   renderPanel();
   if (S.panel) askLeftTasks(S.panel);
 }
+function followFile(P) {
+  const seen = JSON.parse(P.orig), now = formFor(P.person);
+  for (const k of Object.keys(now)) if (P.form[k] === seen[k] || P.form[k] === now[k]) P.form[k] = seen[k] = now[k];
+  P.orig = JSON.stringify(seen);
+}
+const typedIn = (P) => { const seen = JSON.parse(P.orig); return Object.keys(seen).filter((k) => P.form[k] !== seen[k]); };
+function clashOf(P) {
+  if (!P.person) return [];
+  const seen = JSON.parse(P.orig), now = formFor(P.person);
+  return typedIn(P).filter((k) => !sameText(now[k], seen[k]) && !sameText(now[k], P.form[k]));
+}
+function clashBox(P) {
+  const list = clashOf(P), now = P.person && formFor(P.person), say = (v) => (typeof v === "boolean" ? tr(v ? "On" : "Off") : blank(v) ? tr("empty") : v);
+  if (!list.length || P.held) return null;
+  const settle = (mine) => {
+    const seen = JSON.parse(P.orig);
+    for (const k of list) { seen[k] = now[k]; if (!mine) P.form[k] = now[k]; }
+    P.orig = JSON.stringify(seen); P.err = null;
+    renderPanel();
+  };
+  return el("div", { class: "clash", id: "panel-clash", role: "group", "aria-labelledby": "clash-say" },
+    el("p", { id: "clash-say", text: tr("Somebody else has changed the same thing meanwhile. Choose what is to stand.") }),
+    list.map((k) => el("dl", { class: "clash-row" }, el("div", { class: "lbl", text: tr({ role: "Role", rep: "Sales rep name in the CRM", sells: "Sells" }[k]) }),
+      el("div", {}, el("dt", { text: tr("On file now") }), " ", el("dd", { text: say(now[k]) })), " ", el("div", {}, el("dt", { text: tr("You typed") }), " ", el("dd", { text: say(P.form[k]) })))),
+    el("div", { class: "part-act" }, el("button", { type: "button", class: "btn", id: "clash-mine", onclick: () => settle(true), text: tr("Keep what I typed") }),
+      el("button", { type: "button", class: "btn", id: "clash-file", onclick: () => settle(false), text: tr("Take what is on file") })));
+}
 function panelFollow() {
   const P = S.panel, id = route().name === "people" ? route().id : null;
   if (!P) { if (id) panelFor(id); return; }
@@ -2935,11 +3110,8 @@ function panelFollow() {
   if (!p) return;
   P.person = p;
   if (P.busy) return;
-  const orig = JSON.parse(P.orig), now = formFor(p);
-  for (const k of Object.keys(now)) if (P.form[k] === orig[k]) P.form[k] = now[k];
-  P.orig = JSON.stringify(now);
-  if (JSON.stringify(p) === was) return;
-  if ($("#pass-shown") && $("#pass-shown").firstChild) P.paint(); else renderPanel();
+  followFile(P);
+  if (JSON.stringify(p) !== was) renderPanel(); else historyFollow();
 }
 function cardHeld() { const P = S.panel; if (P && P.held !== (P.busy || !!S.saves[P.person ? personKey(P.person.person_id) : "add"])) renderPanel(); }
 async function askLeftTasks(P) {
@@ -2949,7 +3121,7 @@ async function askLeftTasks(P) {
   try { t = await api("tasks_of", { person_id: p.person_id }); } catch (e) { return; }
   if (S.panel !== P || S.locked || !P.person || P.person.active) return;
   P.left = (Number(t.owns) || 0) + (Number(t.helps) || 0) > 0;
-  const box = $("#person-panel .switch-box");
+  const box = $("#switch-box .part-act");
   if (P.left && box && !$("#panel-handover")) box.append(handOverBtn());
 }
 const handOverBtn = () => el("button", { type: "button", class: "btn quiet", id: "panel-handover", disabled: S.panel && (S.panel.asking || S.panel.held) ? true : null, onclick: () => switchOff(true), text: tr("Hand over open tasks") });
@@ -2958,104 +3130,129 @@ function closePanel() {
   const id = S.panel && S.panel.person && S.panel.person.person_id;
   S.panel = null;
   putAddr(addr(route().name));
-  const back = id ? $('#who-list li[data-id="' + CSS.escape(id) + '"] .person-open') : $("#add-person");
-  if (back && back.getClientRects().length && (!document.activeElement || document.activeElement === document.body)) back.focus({ preventScroll: true });
+  focusCard(id ? '#who-list li[data-id="' + CSS.escape(id) + '"] .person-open' : "#add-person");
 }
+const focusLost = () => { const a = document.activeElement; return !a || a === document.body || a.localName === "main"; };
+function focusCard(sel) {
+  if (S.locked || !focusLost()) return;
+  for (const s of [sel, "#panel-title", "#who-list [aria-current]", "#who", "#add-person"]) {
+    const n = s && $(s);
+    if (n && !n.disabled && n.getClientRects().length) { n.focus({ preventScroll: true }); return; }
+  }
+}
+let panelDrawn = null, panelWants = null;
 function renderPanel() {
   const one = route().name === "people" ? $("#one") : null, P = S.panel;
   if (!one || S.locked) return;
-  const place = focusTake(one), wasDrawing = drawing;
+  const onTitle = document.activeElement && document.activeElement.id === "panel-title";
+  const place = focusTake(one), wasDrawing = drawing, shown = codeKept(P);
+  if (panelDrawn !== P) panelWants = null;
+  const back = !place || panelDrawn !== P ? null : onTitle ? panelWants : place;
+  panelDrawn = P;
   drawing = true;
   one.replaceChildren(P ? panelBox(P) : nobody());
-  if (place) { if (place.hold) place.hold.remove(); focusGive(one, place); }
+  codeBack(shown);
+  if (place && place.hold) place.hold.remove();
+  if (place && P) { if (back && focusGive(one, back)) panelWants = null; else { panelWants = back; focusCard(); } }
   drawing = wasDrawing;
 }
+const part = (cls, id, name, ...kids) => el("section", { class: "part " + cls, id, "aria-labelledby": id + "-h" }, el("h3", { class: "part-head", id: id + "-h", text: name }), el("div", { class: "part-body" }, kids));
 function panelBox(P) {
   const p = P.person, f = P.form, adding = !p, key = adding ? "add" : personKey(p.person_id), unsure = unsureAt(key);
   const held = P.held = P.busy || !!S.saves[key], off = held ? true : null;
-  const touch = () => { const b = $("#panel-save"); if (b) b.disabled = P.held || (!adding && !panelDirty()); };
+  const clash = el("div", { id: "clash-host" }, clashBox(P)), foot = el("div", { class: "part-act form-foot" });
+  const touch = () => {
+    const typed = !adding && panelDirty(), save = $("#panel-save"), cancel = $("#panel-cancel");
+    if (save) save.disabled = P.held || (!adding && (!typed || clashOf(P).length > 0));
+    if (typed && !cancel) foot.append(cancelBtn()); else if (!typed && cancel) cancel.remove();
+    if (clash.firstChild || clashOf(P).length) clash.replaceChildren(clashBox(P) || "");
+  };
+  const cancelBtn = () => el("button", { type: "button", class: "btn quiet", id: "panel-cancel", onclick: () => { dropTyping(); }, text: tr("Cancel") });
   const field = (label, input, hint) => el("label", { class: "field" }, el("span", { class: "lbl", text: label }), input, hint ? el("span", { class: "small hint", text: hint }) : null);
-  const role = el("input", { type: "text", id: "p-role", disabled: off, maxlength: "80", value: f.role, autocomplete: "off", oninput: (e) => { f.role = e.target.value; touch(); } });
-  const rep = el("input", { type: "text", id: "p-rep", disabled: off, maxlength: "40", value: f.rep, autocomplete: "off", oninput: (e) => { f.rep = e.target.value; touch(); } });
-  const sellsTag = el("span", { class: "tag " + (f.sells ? "act" : "line"), text: tr(f.sells ? "On" : "Off") });
-  const sells = el("button", { type: "button", class: "cell row sells-row", id: "p-sells", disabled: off, "aria-pressed": f.sells ? "true" : "false",
-    onclick: () => { f.sells = !f.sells; P.paint(); touch(); } },
-    el("span", { class: "row-l" }, el("span", { class: "row-name", text: tr("Sells") }), el("span", { class: "small row-what", text: tr("They are on the lists where a seller is chosen: the till, client owners, targets.") })),
-    sellsTag);
-  P.paint = () => { role.value = f.role; rep.value = f.rep; sells.setAttribute("aria-pressed", f.sells ? "true" : "false"); sellsTag.className = "tag " + (f.sells ? "act" : "line"); sellsTag.textContent = tr(f.sells ? "On" : "Off"); };
-  const err = [el("p", { class: "form-err", id: "panel-err", role: "alert", hidden: P.err ? null : true, text: P.err || "" }), unsure ? unsureBox("snap", "panel-unsure") : null];
+  const role = field(tr("Role"), el("input", { type: "text", id: "p-role", disabled: off, maxlength: "80", value: f.role, autocomplete: "off", oninput: (e) => { f.role = e.target.value; touch(); } }));
+  const rep = field(tr("Sales rep name in the CRM"), el("input", { type: "text", id: "p-rep", disabled: off, maxlength: "40", value: f.rep, autocomplete: "off", oninput: (e) => { f.rep = e.target.value; touch(); } }),
+    tr("The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep."));
+  const word = el("span", { class: "small tick-word", text: tr(f.sells ? "On" : "Off") });
+  const sells = el("button", { type: "button", class: "tick", id: "p-sells", disabled: off, "aria-pressed": f.sells ? "true" : "false",
+    onclick: () => { f.sells = !f.sells; sells.setAttribute("aria-pressed", f.sells ? "true" : "false"); word.textContent = tr(f.sells ? "On" : "Off"); touch(); } },
+    el("span", { class: "tick-l" }, el("span", { class: "row-name", text: tr("Sells") }), el("span", { class: "small", text: tr("They are on the lists where a seller is chosen: the till, client owners, targets.") })),
+    el("span", { class: "tick-r" }, word, el("span", { class: "tick-box", "aria-hidden": "true", html: '<svg viewBox="0 0 20 20" width="16" height="16"><path d="m4 10.5 4 4 8-9" fill="none" stroke="currentColor" stroke-width="2"/></svg>' })));
+  const err = [el("p", { class: "form-err", id: "panel-err", role: "alert", hidden: P.err ? null : true, text: P.err || "" }), unsure && (adding || unsureOf(key, "form")) ? unsureBox("snap", "panel-unsure") : null];
   let body;
   if (adding) {
     const name = el("input", { type: "text", id: "p-name", disabled: off, maxlength: "60", value: f.name, autocomplete: "off", oninput: (e) => { f.name = e.target.value; touch(); markInvalid(e.target, false); } });
+    foot.append(el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: off, text: tr(P.busy ? "Adding…" : "Add") }));
     body = el("form", { class: "person-form", id: "person-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); addPerson(); } },
-      field(tr("Name"), name, tr("The name cannot be changed later: it goes on this person's tickets, tasks and notes.")),
-      field(tr("Role"), role),
-      field(tr("Sales rep name in the CRM"), rep, tr("The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep.")),
-      sells,
-      el("p", { class: "small", text: tr("A passcode is generated for them. They start without any right: give them their rights one by one in Rights.") }),
-      err,
-      el("div", { class: "form-foot" }, el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: off, text: tr(P.busy ? "Adding…" : "Add") })));
+      part("part-form", "part-form", tr("Details"),
+        field(tr("Name"), name, tr("The name cannot be changed later: it goes on this person's tickets, tasks and notes.")),
+        el("div", { class: "fields" }, role, rep), sells,
+        el("p", { class: "notice", id: "add-note", text: tr("A passcode is generated for them. They start without any right: give them their rights one by one in Rights.") }),
+        err, foot));
   } else {
-    const mine = isMe(p);
-    const pass = el("div", { class: "pass-box", id: "pass-box" },
-      el("span", { class: "lbl", text: tr("Passcode") }),
-      S.unseen[p.person_id] ? el("p", { class: "notice", role: "alert", id: "pass-unseen", text: tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }) }) : null,
-      el("p", { class: "small", id: "pass-state", text: p.passcode === "viewable" ? tr("Set {d}. It can be looked up here; each look is recorded.", { d: fmtDate(p.passcode_set_at) })
-        : p.passcode === "none" ? tr("This person has no passcode. Issue one before switching them on.")
-        : tr("This passcode was set before this tool and cannot be shown. A new one can be issued.") }),
-      el("div", { id: "pass-shown" }),
-      el("div", { class: "pass-act" },
-        p.passcode === "viewable" ? el("button", { type: "button", class: "btn", id: "pass-show", onclick: showPasscode, text: tr("Show passcode") }) : null,
-        el("button", { type: "button", class: "btn", id: "pass-new", onclick: newPasscode, disabled: S.passBusyFor[p.person_id] ? true : null, text: tr("New passcode") })));
+    const mine = isMe(p), lostState = unsureOf(key, "active"), rights = { n: rightsOn(p), m: rightKeys().length }, none = p.active && !rights.n, first = !p.active && p.passcode === "none";
+    foot.append(el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: held || !panelDirty() || clashOf(P).length ? true : null, text: tr(P.saving ? "Saving…" : "Save") }));
+    if (!held && panelDirty()) foot.append(cancelBtn());
+    const past = historyBox(p.person_id);
     body = [
-      el("div", { class: "person-meta panel-tags" },
-        el("span", { class: "tag " + (p.active && !unsure ? "info" : "line"), id: "p-state", text: tr(unsure ? "Not known" : p.active ? "Active" : "Switched off") }),
-        mine ? el("span", { class: "tag info", text: tr("This is you.") }) : null,
-        p.test ? el("span", { class: "tag line", text: tr("Test login") }) : null,
-        el("span", { class: "tag " + (p.passcode === "viewable" ? "info" : "line"), text: tr(passcodeTag(p)) }),
-        el("span", { class: "meta-bit", text: p.last_login ? tr("Last sign-in {d}", { d: fmtDate(p.last_login) }) : tr("No sign-in on record") })),
+      el("div", { class: "person-top" },
+        el("div", { class: "person-meta panel-tags" },
+          el("span", { class: "tag " + (p.active && !lostState ? "info" : "line"), id: "p-state", text: lostState ? tr("Not known") : p.active ? tr("Active") : LANG === "ru" ? "Отключён" : "Switched off" }),
+          mine ? el("span", { class: "tag info", text: tr("This is you.") }) : null,
+          p.test ? el("span", { class: "tag line", text: tr("Test login") }) : null,
+          el("span", { class: "tag " + (p.passcode === "viewable" ? "info" : "line"), text: tr(passcodeTag(p)) }),
+          el("span", { class: "meta-bit", text: p.last_login ? tr("Last sign-in {d}", { d: fmtDate(p.last_login) }) : tr("No sign-in on record") })),
+        el("div", { class: "person-rights" }, none ? el("span", { class: "small", id: "no-rights", text: tr("No right yet: every tool is closed to them.") }) : null,
+          el("a", { class: "btn" + (none ? " primary" : ""), id: "panel-rights", href: addr("rights", p.person_id), onclick: linkGo, text: tr(none ? "Give rights" : "Rights: {n} of {m}", rights) }))),
       el("form", { class: "person-form", id: "person-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePerson(); } },
-        field(tr("Role"), role),
-        field(tr("Sales rep name in the CRM"), rep, tr("The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep.")),
-        sells,
-        err,
-        el("div", { class: "form-foot" },
-          el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: held || !panelDirty() ? true : null, text: tr(P.saving ? "Saving…" : "Save") }),
-          el("a", { class: "btn", id: "panel-rights", href: addr("rights", p.person_id), onclick: linkGo, text: tr("See rights") + " · " + tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }))),
-      pass,
-      mine ? null : el("div", { class: "switch-box" },
-        el("button", { type: "button", class: "btn" + (p.active ? " danger" : ""), id: "panel-switch", disabled: P.asking || held ? true : null, onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") }),
-        !p.active && P.left ? handOverBtn() : null),
+        part("part-form", "part-form", tr("Details"), el("div", { class: "fields" }, role, rep), sells, err, clash, foot)),
+      part("pass-box", "pass-box", tr("Passcode"),
+        S.unseen[p.person_id] ? el("p", { class: "notice", role: "alert", id: "pass-unseen", text: tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }) }) : null,
+        el("p", { class: "small", id: "pass-state", text: passSay(p) }),
+        el("div", { id: "pass-shown" }),
+        el("div", { class: "part-act" },
+          mayLook(p) ? el("button", { type: "button", class: "btn", id: "pass-show", onclick: showPasscode, text: tr("Show passcode") }) : null,
+          el("button", { type: "button", class: "btn", id: "pass-new", onclick: newPasscode, disabled: S.passBusyFor[p.person_id] ? true : null, text: tr("New passcode") }))),
+      mine ? null : part("switch-box", "switch-box", tr(p.active ? "Switch off" : "Switch on"),
+        unsure && !unsureOf(key, "form") ? unsureBox("snap", "panel-unsure") : null,
+        el("p", { class: "small", id: first ? "switch-first" : "switch-say", text: tr(first ? "Issue a passcode first: without one they cannot sign in." : p.active ? "They are signed out at once and cannot sign in. Their rights are kept, nothing is deleted."
+          : "They can sign in again with their passcode and the rights they had.") }),
+        el("div", { class: "part-act" },
+          el("button", { type: "button", class: "btn", id: "panel-switch", "aria-describedby": first ? "switch-first" : "switch-say", disabled: P.asking || held || first ? true : null, onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") }),
+          !p.active && P.left ? handOverBtn() : null)),
+      past,
     ];
   }
   return el("section", { id: "person-panel", class: "frame one", "aria-labelledby": "panel-title" },
     el("div", { class: "phead" },
-      el("h2", { class: "h2", id: "panel-title", text: adding ? tr("Add a person") : p.name }),
+      el("h2", { class: "h2", id: "panel-title", tabindex: "-1", text: adding ? tr("Add a person") : p.name }),
       el("button", { class: "btn quiet close", type: "button", id: "panel-close", "aria-label": tr("Close"), onclick: leavePanel, text: "×" })),
     body);
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !e.target.closest("#who-list") && !document.querySelector(".kit-confirm") && !$("#code-dialog") && !$("#pass-unknown") && !document.querySelector("#kit-menu")) leavePanel(); });
 const sameText = (a, b) => String(a || "").trim() === String(b || "").trim();
+const CHANGED = "Somebody else has changed this person. Look at it again.";
 const panelFree = (P) => { P.busy = P.saving = false; };
-function panelFail(P, why) { panelFree(P); if (S.panel !== P) { toast(why, true); return; } P.err = why; renderPanel(); }
+function panelFail(P, why) { panelFree(P); if (S.panel !== P) { toast(why, true); return; } P.err = why; if (P.person) followFile(P); renderPanel(); }
 function savePerson() {
   const P = S.panel;
-  if (!P || !P.person || P.busy || !panelDirty()) return;
-  const id = P.person.person_id, want = Object.assign({}, P.form);
+  if (!P || !P.person || P.busy || !panelDirty() || clashOf(P).length) return;
+  const id = P.person.person_id, want = Object.assign({}, P.form), typed = typedIn(P), seen = JSON.parse(P.orig);
+  const person = { person_id: id, was: { role: seen.role || null, rep: seen.rep || null, sells: seen.sells } };
+  for (const k of typed) person[k] = want[k];
   P.busy = P.saving = true; P.err = null;
-  const run = saveRun({ key: personKey(id), kind: "snap",
-    send: () => api("save_person", { person: { person_id: id, role: want.role, rep: want.rep, sells: want.sells } }),
-    stands: () => { const p = personById(id); return !!p && sameText(p.role, want.role) && sameText(p.rep, want.rep) && !!p.sells === want.sells; },
+  const run = saveRun({ key: personKey(id), about: "form", kind: "snap",
+    send: () => api("save_person", { person }),
+    stands: () => { const p = personById(id), now = p && formFor(p); return !!p && typed.every((k) => (k === "sells" ? now[k] === want[k] : sameText(now[k], want[k]))); },
     took: (r) => {
       if (r) putPerson(r.person);
       const p = personById(id);
       panelFree(P);
       toast(r ? tr("Saved.") : tr("It was saved."));
-      if (S.panel === P) { P.person = p; P.form = formFor(p); P.orig = JSON.stringify(P.form); renderPanel(); }
+      if (S.panel === P) { P.person = p; P.form = formFor(p); P.orig = JSON.stringify(P.form); panelWants = null; renderPanel(); }
       renderAll();
       if (r) load("snap", true);
     },
-    failed: (e, why) => panelFail(P, why),
+    failed: (e, why) => { panelFail(P, why); if (e.raw === CHANGED) load("snap", true); },
     unsure: () => { panelFree(P); if (S.panel === P) renderPanel(); } });
   renderPanel();
   return run;
@@ -3065,8 +3262,16 @@ function addPerson() {
   if (!P || P.person || P.busy || S.saves.add) return;
   if (blank(P.form.name)) { P.err = tr("Give the person a name."); renderPanel(); markInvalid($("#p-name"), true); const n = $("#p-name"); if (n) n.focus(); return; }
   const person = { name: P.form.name, role: P.form.role, rep: P.form.rep, sells: P.form.sells }, name = person.name.trim();
-  const before = new Set(allPeople().map((p) => p.person_id));
-  const added = () => allPeople().find((p) => !before.has(p.person_id) && p.name.toLowerCase() === name.toLowerCase()) || null;
+  const before = new Set(allPeople().map((p) => p.person_id)), seen = Math.max(0, ...S.doc.history.map((h) => Number(h.log_id) || 0));
+  const named = () => allPeople().find((p) => sameText(p.name.toLowerCase(), name.toLowerCase())) || null;
+  const adder = (p) => (S.doc.history.find((h) => h.action === "add" && h.person_id === p.person_id && Number(h.log_id) > seen) || {}).actor || null;
+  const added = () => { const p = named(); return p && !before.has(p.person_id) && adder(p) === me().name ? p : null; };
+  const taken = (why) => {
+    const p = named(), who = p && adder(p);
+    if (!p) return why;
+    if (!who && !before.has(p.person_id)) return tr("There is a person with that name now. It is not known whether you added them or somebody else did. Look at their card.");
+    return tr("There is already a person with that name.") + (who ? " " + tr("{who} added them.", { who }) : "");
+  };
   P.busy = P.saving = true; P.err = null;
   const run = saveRun({ key: "add", kind: "snap",
     send: () => api("save_person", { person }),
@@ -3076,14 +3281,13 @@ function addPerson() {
       const p = r ? r.person : added(), code = r && typeof r.passcode === "string" ? r.passcode : "";
       panelFree(P);
       if (!code) S.unseen[p.person_id] = true;
-      if (S.panel === P) { P.orig = JSON.stringify(P.form); if (code) closePanel(); else if (route().name === "people") putAddr(addr("people", p.person_id)); else S.panel = null; }
-      if (code) toast(tr("{name} is added.", { name: p.name }));
-      else toast(tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }), true);
+      if (S.panel === P) { P.orig = JSON.stringify(P.form); if (route().name === "people") putAddr(addr("people", p.person_id)); else S.panel = null; }
+      if (!code) toast(tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }), true);
       renderAll();
-      if (code) showCode(tr("Passcode for {name}", { name: p.name }), code);
+      if (code) showCode(tr("Passcode for {name}", { name: p.name }), code, false, p);
       if (r) load("snap", true);
     },
-    failed: (e, why) => panelFail(P, why),
+    failed: (e, why) => panelFail(P, mayBeSaved(e) ? taken(why) : why),
     unsure: () => { panelFree(P); if (S.panel === P) { P.err = tr("It is not known whether {name} was added.", { name }); renderPanel(); } } });
   renderPanel();
   return run;
@@ -3093,15 +3297,15 @@ async function switchPerson() {
   if (!P || !P.person) return;
   const p = P.person;
   if (p.active) return switchOff(false);
-  if (P.asking) return;
+  if (P.asking || p.passcode === "none") return;
   flowLock(P, true);
   try { await switchOn(P, p); } finally { flowLock(P, false, "panel-switch"); }
 }
 async function switchOn(P, p) {
-  const yes = await kitConfirm({ title: tr("Switch {name} on?", { name: p.name }), body: tr("They can sign in again with their passcode and the rights they had."),
+  const yes = await askOf(P, { title: tr("Switch {name} on?", { name: p.name }), body: tr("They can sign in again with their passcode and the rights they had."),
     changes: [{ label: tr("Access"), was: tr("switched off"), becomes: tr("switched on") }], ok: tr("Switch on"), lang: LANG });
   if (!yes || S.panel !== P || S.saves[personKey(p.person_id)]) return;
-  await saveRun({ key: personKey(p.person_id), kind: "snap",
+  await saveRun({ key: personKey(p.person_id), about: "active", kind: "snap",
     send: () => api("save_person", { person: { person_id: p.person_id, active: true } }),
     stands: () => { const x = personById(p.person_id); return !!x && x.active; },
     took: (r) => switchSaid(P, r, tr("{name} is switched on.", { name: p.name })),
@@ -3119,7 +3323,7 @@ const NO_TAKER = "none";
 function flowLock(P, on, id) {
   P.asking = on;
   if (S.panel !== P) return;
-  for (const b of document.querySelectorAll("#panel-switch, #panel-handover")) b.disabled = on || P.held;
+  for (const b of document.querySelectorAll("#panel-switch, #panel-handover")) b.disabled = on || P.held || (b.id === "panel-switch" && !P.person.active && P.person.passcode === "none");
   if (on || !id) return;
   const b = $("#" + id), a = document.activeElement;
   if (b && (!a || a === document.body || a === $("main, [role=main]"))) b.focus({ preventScroll: true });
@@ -3130,6 +3334,11 @@ async function switchOff(already) {
   flowLock(P, true);
   try { await switchOffFlow(P, already); } finally { flowLock(P, false, already ? "panel-handover" : "panel-switch"); }
 }
+Object.assign(PL, {
+  kept: { en: ["browser stays remembered, a colleague uses it too.", "browsers stay remembered, colleagues use them too."], ru: ["браузер останется в списке: им пользуется и коллега.", "браузера останутся в списке: ими пользуются и коллеги.", "браузеров останутся в списке: ими пользуются и коллеги."] },
+  forgotten: { en: ["browser is forgotten; the next sign-in on it counts as new.", "browsers are forgotten; the next sign-in on them counts as new."], ru: ["браузер будет забыт: следующий вход на нём считается новым.", "браузера будут забыты: следующий вход на них считается новым.", "браузеров будут забыты: следующий вход на них считается новым."] },
+});
+const browsersSaid = (t) => [[t.devices_kept, "kept"], [t.devices_gone, "forgotten"]].filter(([n]) => Number(n) > 0).map(([n, key]) => pl(Number(n), key));
 async function switchOffFlow(P, already) {
   const p = P.person;
   let t;
@@ -3152,13 +3361,13 @@ async function switchOffFlow(P, already) {
   ].filter(Boolean);
   const ask = {
     title: tr(already ? "Hand over {name}'s open tasks?" : "Switch {name} off?", { name: p.name }),
-    body: tr(already ? "They are switched off, and these tasks are still in their name."
-      : "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes."),
+    body: [tr(already ? "They are switched off, and these tasks are still in their name."
+      : "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes.")].concat(already ? [] : browsersSaid(t)),
     ok: tr(already ? "Hand over" : "Switch off"), danger: !already, lang: LANG,
   };
   let take = null;
   if (owns) {
-    const v = await kitConfirm(Object.assign(ask, { changes: rows,
+    const v = await askOf(P, Object.assign(ask, { changes: rows,
       choice: { label: tr("Who takes their open tasks?"),
         options: takers.map((x) => ({ value: x.person_id, label: x.name })).concat([{ value: NO_TAKER, label: tr("Leave unassigned") }]),
         onChange: async (v) => {
@@ -3170,11 +3379,11 @@ async function switchOffFlow(P, already) {
         } } }));
     if (v === false) return;
     take = v === NO_TAKER ? null : v;
-  } else if (!(await kitConfirm(Object.assign(ask, { changes: rows("") })))) return;
+  } else if (!(await askOf(P, Object.assign(ask, { changes: rows("") })))) return;
   if (S.panel !== P || S.locked || S.saves[personKey(p.person_id)]) return;
   const body = { person_id: p.person_id };
   if (take) body.take_id = take;
-  await saveRun({ key: personKey(p.person_id), kind: "snap",
+  await saveRun({ key: personKey(p.person_id), about: already ? "tasks" : "active", kind: "snap",
     send: () => api("switch_off", body),
     stands: async () => {
       if (!already) { const x = personById(p.person_id); return !!x && !x.active; }
@@ -3194,6 +3403,13 @@ function handOverSaid(p, already, taker, r) {
   return said.join(" ");
 }
 
+Object.assign(RU, {
+  "Hides in 60 seconds.": "Скроется через 60 секунд.",
+  "Set {d}. It can be looked up here; each look is recorded and leaves a notice.": "Задан {d}. Его можно посмотреть здесь; каждый просмотр записывается и оставляет уведомление.",
+  "Set {d}. An administrator's passcode is shown to nobody else; a new one can be issued.": "Задан {d}. Код администратора видит только он сам; можно выдать новый.",
+  "Give it to them now. It cannot be looked up later: an administrator's passcode is shown to nobody else.": "Передайте его сейчас. Позже посмотреть его нельзя: код администратора видит только он сам.",
+  "Passcode set": "Код задан", "They have no right yet. Give rights next.": "Прав у человека пока нет. Следующий шаг: выдать права.",
+});
 function codeBox(code, id) {
   const out = el("output", { class: "code", id, text: code });
   return el("div", { class: "code-row" }, out,
@@ -3202,13 +3418,64 @@ function codeBox(code, id) {
       catch (e) { const r = document.createRange(); r.selectNodeContents(out); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
     } }));
 }
-function showCode(title, code, own) {
+const CODE_SHOWN_MS = 60000;
+let codeOf = null, codeClock = null;
+function codesAway() {
+  const box = $("#pass-shown"), btn = $("#pass-show"), had = box && box.contains(document.activeElement);
+  codeOf = null; clearInterval(codeClock); codeClock = null;
+  if (box) box.replaceChildren();
+  if (btn) { btn.textContent = tr("Show passcode"); if (had) btn.focus({ preventScroll: true }); }
+}
+function codeShow(P, code) {
+  codesAway();
+  codeOf = codeStamp(P.person);
+  $("#pass-shown").append(codeBox(code, "pass-out"), el("p", { class: "small", id: "pass-hides", text: tr("Hides in 60 seconds.") }));
+  $("#pass-show").textContent = tr("Hide");
+  const since = Date.now(); let n = 0;
+  codeClock = setInterval(() => { if (++n * 1000 >= CODE_SHOWN_MS || Date.now() - since >= CODE_SHOWN_MS) codesAway(); }, 1000);
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") codesAway(); });
+window.addEventListener("popstate", codesAway);
+document.addEventListener("click", (e) => { if (e.target instanceof Element && e.target.closest(".kit-top, #kit-menu")) codesAway(); }, true);
+const ADMIN_CODE = "An administrator's passcode cannot be shown. Issue a new one.";
+const adminCode = (p) => !isMe(p) && (p.rights.can_manage_access === true || S.noLook[p.person_id] === codeStamp(p));
+const mayLook = (p) => p.passcode === "viewable" && !adminCode(p);
+const passSay = (p) => (p.passcode === "none" ? tr("This person has no passcode. Issue one before switching them on.")
+  : p.passcode !== "viewable" ? tr("This passcode was set before this tool and cannot be shown. A new one can be issued.")
+  : tr(adminCode(p) ? "Set {d}. An administrator's passcode is shown to nobody else; a new one can be issued." : "Set {d}. It can be looked up here; each look is recorded and leaves a notice.", { d: fmtDate(p.passcode_set_at) }));
+const codeStamp = (p) => p.person_id + "|" + p.passcode_set_at;
+function codeKept(P) {
+  const box = $("#pass-shown");
+  if (codeOf && P && P.person && box && box.firstChild && codeOf === codeStamp(P.person)) return box;
+  codesAway();
+  return null;
+}
+function codeBack(box) {
+  const now = $("#pass-shown"), btn = $("#pass-show");
+  if (!box) return;
+  if (!now || !btn) { codeOf = null; return; }
+  now.replaceWith(box); btn.textContent = tr("Hide");
+}
+function showCode(title, code, own, next, once) {
+  if (S.locked || locking) return;
   const note = own ? "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again."
-    : "Give it to them now. You can look it up again on their card.";
+    : once ? "Give it to them now. It cannot be looked up later: an administrator's passcode is shown to nobody else." : "Give it to them now. You can look it up again on their card.";
   const ok = el("button", { type: "button", class: "btn primary", id: "code-ok", onclick: () => { const h = $("#code-dialog"); if (h) h.remove(); }, text: tr(own ? "I have noted it. Back to sign-in" : "Close") });
   if (own) kitMenuClose();
-  const { host } = modal("code-dialog", title, [codeBox(code, "code-out"), el("p", { class: "small", id: "code-note", text: tr(note) })], [ok], "confirm", own);
-  if (!own) return;
+  const { host } = modal("code-dialog", title, [codeBox(code, "code-out"), el("p", { class: "small", id: "code-note", text: tr(note) }), next ? el("p", { class: "small", id: "code-next", text: tr("{name} is added.", { name: next.name }) + " " + tr("They have no right yet. Give rights next.") }) : null],
+    [ok, next ? el("a", { class: "btn", id: "code-rights", href: addr("rights", next.person_id), onclick: (e) => { const h = $("#code-dialog"); if (h) h.remove(); linkGo(e); }, text: tr("Give rights") }) : null], "confirm", own);
+  host.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const f = [...host.querySelectorAll("button:not([disabled]), a[href]")], i = f.indexOf(document.activeElement);
+    e.preventDefault();
+    f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+  });
+  if (!own) {
+    kitDlgAfter(() => { if (ok.isConnected) ok.focus(); });
+    const shut = new MutationObserver(() => { if (host.isConnected) return; shut.disconnect(); focusCard("#pass-new"); });
+    shut.observe(document.body, { childList: true });
+    return;
+  }
   host.dataset.own = "1";
   const app = $("#app"), changed = [];
   for (const n of [...document.body.children]) {
@@ -3217,15 +3484,7 @@ function showCode(title, code, own) {
     n.inert = true; n.setAttribute("aria-hidden", "true");
   }
   app.inert = true; app.setAttribute("aria-hidden", "true");
-  host.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return; }
-    if (e.key !== "Tab") return;
-    const f = [...host.querySelectorAll("button:not([disabled])")];
-    if (!f.length) return;
-    const i = f.indexOf(document.activeElement);
-    e.preventDefault();
-    f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
-  });
+  host.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); } });
   const keepIn = (e) => { if (host.isConnected && !host.contains(e.target)) ok.focus(); };
   document.addEventListener("focusin", keepIn);
   ok.focus();
@@ -3246,16 +3505,18 @@ async function showPasscode() {
   const P = S.panel;
   if (!P || !P.person) return;
   const box = $("#pass-shown"), btn = $("#pass-show");
-  if (box.firstChild) { box.innerHTML = ""; btn.textContent = tr("Show passcode"); return; }
+  if (box.firstChild) { codesAway(); return; }
   btn.disabled = true;
   try {
     const tok = S.token;
     const r = await api("show_passcode", { person_id: P.person.person_id });
-    if (gone(tok) || S.panel !== P || !$("#pass-shown")) return;
-    $("#pass-shown").append(codeBox(r.passcode, "pass-out"));
-    $("#pass-show").textContent = tr("Hide");
+    if (gone(tok)) return;
+    if (S.panel === P && $("#pass-shown") && $("#pass-show") && document.visibilityState !== "hidden" && !locking && !kitUnsavedAsking()) codeShow(P, r.passcode);
     load("snap", true);
-  } catch (e) { toast(e.message, true); }
+  } catch (e) {
+    toast(e.message, true);
+    if (e.raw === ADMIN_CODE && S.panel === P) { S.noLook[P.person.person_id] = codeStamp(P.person); renderPanel(); }
+  }
   const b = $("#pass-show"); if (b) b.disabled = false;
 }
 function passBusy(id, mark) {
@@ -3271,7 +3532,7 @@ async function newPasscode() {
   passBusy(id, mark);
   const free = () => { if (S.passBusyFor[id] === mark) passBusy(id, null); };
   try {
-    const yes = await kitConfirm({ title: tr("A new passcode for {name}?", { name: p.name }),
+    const yes = await askOf(P, { title: tr("A new passcode for {name}?", { name: p.name }),
       body: tr(own ? "Your current passcode stops working at once and you are signed out everywhere. Note the new one before you close the next box."
         : "The current passcode stops working at once and they are signed out everywhere."), ok: tr("Issue it"), lang: LANG });
     if (!yes || S.panel !== P) return;
@@ -3295,7 +3556,7 @@ async function newPasscode() {
     const Q = S.panel;
     if (Q && Q.person && Q.person.person_id === id) { Q.person = r.person; renderPanel(); }
     renderAll();
-    showCode(tr("New passcode for {name}", { name: p.name }), r.passcode, own);
+    showCode(tr("New passcode for {name}", { name: p.name }), r.passcode, own, null, adminCode(r.person));
     if (!own) load("snap", true);
   } finally { free(); }
 }
@@ -3512,23 +3773,76 @@ function renderRights() {
     historyFrame(p));
 }
 
-const deviceTitle = (d) => (blank(d.name) ? d.label : d.name) || tr("this device");
+Object.assign(RU, {
+  "This device": "Это устройство", "the device": "устройство",
+  "You are using it now. Its next sign-in will count as a new device.": "Вы сейчас работаете с него. Следующий вход с него будет считаться новым устройством.",
+});
+const deviceTitle = (d) => (blank(d.name) ? d.label : d.name) || tr("the device");
+const deviceNamed = (d) => deviceTitle(d) + " (#" + d.id + ")";
 const deviceKey = (d) => "device|" + d.id;
 const deviceById = (id) => (S.devices.data || []).find((x) => x.id === id) || null;
 const deviceName = (v) => String(v || "").replace(/\s+/g, " ").trim().slice(0, 40).trim();
+const isMine = (d) => !!S.devices.mine && S.devices.mine === d.id;
+async function askMine() {
+  const st = S.devices, token = S.token, marker = kitHubGet("delardi_device") || "";
+  if (st.mine !== undefined || st.mineBusy || st.mineAt === st.at || !/^[0-9a-f]{64}$/i.test(marker)) return;
+  st.mineBusy = true; st.mineAt = st.at;
+  let id;
+  try { id = Number((await api("this_device", { marker })).id) || null; } catch (e) { if (e.status === 400) id = null; }
+  if (gone(token) || S.devices !== st) return;
+  st.mineBusy = false; st.mine = id;
+  if (id && route().name === "devices") renderAll();
+}
+async function nameMayGo() {
+  if (!deviceDirty()) return true;
+  if (!(await kitUnsavedAsk(LANG)) || S.locked) return false;
+  dropTyping();
+  return true;
+}
+function toEdit(id) {
+  const a = document.activeElement, b = $('#devices tr[data-id="' + id + '"] .dev-edit');
+  if (b && !b.disabled && (!a || a === document.body)) b.focus({ preventScroll: true });
+}
+async function editName(d) {
+  const st = S.devices;
+  if (S.saves[deviceKey(d)] || st.editing === d.id) return;
+  if (deviceDirty() && !(await nameMayGo())) return;
+  const x = deviceById(d.id);
+  if (!x || S.saves[deviceKey(d)]) return;
+  st.editing = d.id; st.typed = x.name || "";
+  renderAll();
+  const i = $("#dev-input");
+  if (i) { i.focus(); i.select(); }
+}
+function dropName(d) {
+  if (S.devices.editing !== d.id) return;
+  S.devices.editing = null;
+  renderAll(); toEdit(d.id);
+}
+function saveName(d) {
+  const st = S.devices, x = deviceById(d.id) || d;
+  if (st.editing !== d.id) return;
+  if (deviceName(st.typed) === (x.name || "")) { dropName(d); return; }
+  st.editing = null;
+  renameDevice(x, st.typed);
+  renderAll();
+}
 function renameDevice(d, name) {
-  const want = deviceName(name);
-  return saveRun({ key: deviceKey(d), kind: "devices", name: want,
+  const want = deviceName(name), done = () => { renderAll(); toEdit(d.id); load("devices", true); };
+  return saveRun({ key: deviceKey(d), kind: "devices", typed: name,
     send: () => api("device_rename", { id: d.id, name }),
     stands: () => { const x = deviceById(d.id); return !!x && (x.name || "") === want; },
-    took: (r) => { const x = deviceById(d.id); if (x) x.name = want || null; toast(savedSay(r, tr("Device renamed."))); renderAll(); if (r) load("devices", true); },
-    failed: (e, why) => { toast(why, true); renderAll(); load("devices", true); },
+    took: (r) => { const x = deviceById(d.id); if (x) x.name = want || null; toast(savedSay(r, tr("Device renamed."))); if (r) done(); else { renderAll(); toEdit(d.id); } },
+    failed: (e, why) => { toast(why, true); done(); },
     unsure: renderAll });
 }
 async function forgetDevice(d) {
+  if (!(await nameMayGo())) return;
   const t = deviceTitle(d);
-  const yes = await kitConfirm({ title: tr("Forget {name}?", { name: t + " (#" + d.id + ")" }), body: tr("Its next sign-in will count as a new device."), ok: tr("Forget"), danger: true, lang: LANG });
+  const yes = await kitConfirm({ title: tr("Forget {name}?", { name: deviceNamed(d) }), body: tr(isMine(d) ? "You are using it now. Its next sign-in will count as a new device." : "Its next sign-in will count as a new device."),
+    ok: tr("Forget"), danger: true, lang: LANG });
   if (!yes || S.locked) return;
+  if (S.devices.editing === d.id) S.devices.editing = null;
   const done = saveRun({ key: deviceKey(d), kind: "devices",
     send: () => api("device_forget", { id: d.id }),
     stands: () => !deviceById(d.id),
@@ -3539,60 +3853,124 @@ async function forgetDevice(d) {
   await done;
 }
 function nameCell(d) {
-  const st = S.devices, save = S.saves[deviceKey(d)], off = save ? true : null;
-  if (st.editing === d.id) {
-    const finish = (keep) => {
-      if (st.editing !== d.id) return;
-      const v = st.typed;
-      st.editing = null;
-      if (keep && v.trim() !== (d.name || "")) renameDevice(d, v);
-      renderAll();
-    };
-    return el("input", { type: "text", class: "dev-input", id: "dev-input", maxlength: "40", value: st.typed, autocomplete: "off", "aria-label": tr("Name this device"),
-      oninput: (e) => { st.typed = e.target.value; },
-      onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } },
-      onblur: () => { if (!document.querySelector(".kit-dlg-wrap")) finish(true); } });
+  const st = S.devices, save = S.saves[deviceKey(d)], held = !!save && !save.unsure && save.o.typed !== undefined, open = st.editing === d.id;
+  const num = el("span", { class: "dev-num", title: tr("The number the notices use"), text: "#" + d.id });
+  const here = isMine(d) ? el("span", { class: "dev-here" }, el("span", { class: "tag info", text: tr("This device") })) : null;
+  if (open || held) {
+    return el("div", { class: "dev-first is-open", onkeydown: (e) => { if (open && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); dropName(d); } } },
+      num, el("span", { class: "dev-form" }, el("input", { type: "text", class: "dev-input", id: open ? "dev-input" : null, maxlength: "40", value: open ? st.typed : save.o.typed, disabled: held ? true : null, autocomplete: "off", "aria-label": tr("Name this device"),
+        oninput: (e) => { st.typed = e.target.value; },
+        onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveName(d); } } }),
+      el("span", { class: "dev-do" },
+        el("button", { type: "button", class: "btn primary dev-save", disabled: held ? true : null, onclick: () => saveName(d), text: tr(held ? "Saving…" : "Save") }),
+        el("button", { type: "button", class: "btn dev-cancel", disabled: held ? true : null, onclick: () => dropName(d), text: tr("Cancel") }))), here);
   }
-  if (save && save.unsure) return el("span", { class: "dev-namebox unsure" }, el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), againBtn("devices"));
-  const start = () => { st.editing = d.id; st.typed = d.name || ""; renderAll(); const i = $("#dev-input"); if (i) { i.focus(); i.select(); } };
-  const name = save && save.o.name !== undefined ? save.o.name : d.name;
-  return el("span", { class: "dev-namebox" },
-    el("button", { type: "button", class: "btn subtle dev-name", disabled: off, onclick: start, text: blank(name) ? tr("Not named") : name }),
-    el("button", { type: "button", class: "btn subtle dev-edit", disabled: off, onclick: start, "aria-label": tr("Edit") + ": " + deviceTitle(d), text: tr("Edit") }));
+  if (save && save.unsure) return el("div", { class: "dev-first" }, num, el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), againBtn("devices"));
+  return el("div", { class: "dev-first" },
+    el("div", { class: "dev-names" }, el("div", { class: "dev-line" }, num,
+      el("span", { class: "dev-name" + (blank(d.name) ? " none" : ""), onclick: () => editName(d), text: blank(d.name) ? tr("Not named") : d.name })), here),
+    el("button", { type: "button", class: "btn dev-edit", disabled: save ? true : null, onclick: () => editName(d), "aria-label": tr("Edit") + ": " + deviceNamed(d), text: tr("Edit") }));
 }
+const whenCell = (iso) => (blank(iso) ? "—" : el("span", {}, el("span", { class: "num", text: fmtDate(iso) + "," }), " ", el("span", { class: "num", text: fmtTime(iso) })));
 function renderDevices() {
   const st = S.devices, sec = screenBox("devices", tr("Devices"), "devices");
+  sec.addEventListener("click", (e) => { if (e.target.id === "refresh" && deviceDirty()) { e.stopPropagation(); nameMayGo().then((ok) => { if (ok) askAgain(); }); } }, true);
+  if (S.doc) queueMicrotask(askMine);
   if (pending(sec, S.doc ? "devices" : "snap", S.doc ? "devices" : "doc")) return sec;
   sec.append(el("p", { class: "small", text: tr("The browsers that signed in here are remembered for 90 days. Give one a name you will recognise.") }));
   if (!st.data.length) return put(sec, el("p", { class: "frame", id: "devices-empty", text: tr("No remembered devices yet. A device appears here after its next sign-in.") }));
-  const dash = (v) => (blank(v) ? "—" : v);
-  return put(sec, el("div", { class: "frame" }, el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "devices" },
-    el("thead", {}, el("tr", {}, ["Name", "What the browser says", "First signed in by", "People", "First seen", "Last used"].map((h) => el("th", { scope: "col", text: tr(h) })), el("th", { scope: "col", "aria-label": tr("Forget") }))),
+  const cols = ["Name", "What the browser says", "First signed in by", "People", "First seen", "Last used"].map((h, i) => (!i && LANG === "ru" ? "Название" : tr(h))), dash = (v) => (blank(v) ? "—" : v);
+  const cell = (i, ...kids) => el("td", { "data-label": cols[i] }, kids);
+  return put(sec, el("div", { class: "frame" }, el("table", { class: "tbl devices", id: "devices" },
+    el("thead", {}, el("tr", {}, cols.map((h) => el("th", { scope: "col", text: h })), el("th", { scope: "col", class: "act" }, el("span", { class: "sr-only", text: tr("Forget") })))),
     el("tbody", {}, st.data.map((d) => el("tr", { "data-id": String(d.id) },
-      el("td", {}, el("span", { class: "dev-first" }, el("span", { class: "dev-num", title: tr("The number the notices use"), text: "#" + d.id }), nameCell(d))),
-      el("td", { text: dash(d.label) }),
-      el("td", { text: dash(d.created_by) }),
-      el("td", { text: (d.people || []).length ? d.people.join(", ") : "—" }),
-      el("td", { class: "num", text: when(d.first_seen_at) }),
-      el("td", { class: "num", text: when(d.last_used_at) }),
-      el("td", {}, el("button", { type: "button", class: "btn dev-forget", disabled: S.saves[deviceKey(d)] ? true : null, "aria-label": tr("Forget") + ": " + deviceTitle(d), onclick: () => forgetDevice(d), text: tr("Forget") })))))))));
+      el("th", { scope: "row" }, nameCell(d)),
+      cell(1, dash(d.label)), cell(2, dash(d.created_by)), cell(3, (d.people || []).length ? d.people.join(", ") : "—"),
+      cell(4, whenCell(d.first_seen_at)), cell(5, whenCell(d.last_used_at)),
+      el("td", { class: "act" }, el("button", { type: "button", class: "btn dev-forget", disabled: S.saves[deviceKey(d)] ? true : null, "aria-label": tr("Forget") + ": " + deviceNamed(d), onclick: () => forgetDevice(d), text: tr("Forget") }))))))));
 }
 
-const NOTICE_KINDS = ["signin_pause_address", "signin_pause_outside", "signin_pause_device", "signin_pause_person", "new_device", "device_forgotten", "admin_recovery", "signin_pause_cleared", "crm_export", "discount"];
+Object.assign(RU, {
+  "Device forgotten to make room": "Устройство забыто ради нового", "New device not remembered": "Новое устройство не запомнено",
+  "Passcode looked up": "Просмотр кода доступа", "Administrator's passcode replaced": "Новый код администратора",
+  "Signed in on a new device: {what}.": "Вход с нового устройства: {what}.", "Device forgotten: {what}.": "Устройство забыто: {what}.",
+  "An old device was forgotten to make room for a new one: {what}.": "Старое устройство забыто, чтобы запомнить новое: {what}.",
+  "A new device was not remembered: this person already has {count} remembered devices, all used by others too. Forget one in Devices.": "Новое устройство не запомнено: у этого человека их уже {count}, и всеми пользуются и другие. Забудьте одно из них в разделе «Устройства».",
+  "A new device ({label}) was not remembered: this person already has {count} remembered devices, all used by others too. Forget one in Devices.": "Новое устройство ({label}) не запомнено: у этого человека их уже {count}, и всеми пользуются и другие. Забудьте одно из них в разделе «Устройства».",
+  "{count} wrong passcodes on one remembered device (#{device}); that device is paused for 15 minutes.": "Неверных кодов с одного запомненного устройства (#{device}): {count}. Вход с него приостановлен на 15 минут.",
+  "{count} wrong passcodes across the devices one person first signed in on in the last 24 hours; those devices are paused for 15 minutes.": "Неверных кодов с устройств, появившихся у одного человека за 24 часа: {count}. Вход с них приостановлен на 15 минут.",
+  "{count} wrong passcodes from one address; that address is paused for 15 minutes.": "Неверных кодов с одного адреса: {count}. Вход с него приостановлен на 15 минут.",
+  "{count} wrong passcodes from unknown addresses; sign-in from unknown addresses is paused for 15 minutes.": "Неверных кодов с неизвестных адресов: {count}. Вход с неизвестных адресов приостановлен на 15 минут.",
+  "Passcode looked up: {whose}, by {who}.": "Просмотрен код доступа: {whose}. Кто смотрел: {who}.",
+  "New passcode for an administrator: {whose}, issued by {who}.": "Новый код доступа администратора: {whose}. Кто выдал: {who}.",
+  "CRM export by {who}: {what}, {rows}, {phones}.": "Выгрузка CRM, {who}: {what}, {rows}, {phones}.",
+  "client list": "список клиентов", "birthday list": "список дней рождения", "with phone numbers": "с телефонами", "without phone numbers": "без телефонов",
+});
+PL.rows = { en: ["row", "rows"], ru: ["строка", "строки", "строк"] };
+const NOTICE_KINDS = ["signin_pause_address", "signin_pause_outside", "signin_pause_device", "signin_pause_person", "new_device", "device_forgotten", "device_dropped", "device_full", "passcode_shown", "passcode_replaced", "admin_recovery", "signin_pause_cleared", "crm_export", "discount"];
 const NOTICE_LABEL = {
   signin_pause_address: "Sign-in paused (one address)", signin_pause_outside: "Sign-in paused (unknown senders)", signin_pause_device: "Sign-in paused (one device)",
-  signin_pause_person: "Sign-in paused (one person's new devices)", new_device: "New device", device_forgotten: "Device forgotten", admin_recovery: "Administrator recovery", signin_pause_cleared: "Pause cleared",
+  signin_pause_person: "Sign-in paused (one person's new devices)", new_device: "New device", device_forgotten: "Device forgotten",
+  device_dropped: "Device forgotten to make room", device_full: "New device not remembered",
+  passcode_shown: "Passcode looked up", passcode_replaced: "Administrator's passcode replaced",
+  admin_recovery: "Administrator recovery", signin_pause_cleared: "Pause cleared",
   crm_export: "CRM export",
   discount: "Discount above 10%",
 };
+const kindLabel = (k) => (blank(k) ? "—" : Object.prototype.hasOwnProperty.call(NOTICE_LABEL, k) ? tr(NOTICE_LABEL[k]) : String(k));
+const whatDevice = (d) => (blank(d.name) && blank(d.label) ? "#" + d.device : (blank(d.name) ? d.label : d.name) + " (#" + d.device + ")");
+const says = (need, sentence, more) => ({ need, say: (d) => tr(typeof sentence === "function" ? sentence(d) : sentence, { ...d, ...(more ? more(d) : {}) }) });
+const NOTICE_SAYS = {
+  new_device: says(["device"], "Signed in on a new device: {what}.", (d) => ({ what: whatDevice(d) })),
+  device_forgotten: says(["device"], "Device forgotten: {what}.", (d) => ({ what: whatDevice(d) })),
+  device_dropped: says(["device"], "An old device was forgotten to make room for a new one: {what}.", (d) => ({ what: whatDevice(d) })),
+  device_full: says(["count"], (d) => (blank(d.label) ? "A new device was not remembered: this person already has {count} remembered devices, all used by others too. Forget one in Devices."
+    : "A new device ({label}) was not remembered: this person already has {count} remembered devices, all used by others too. Forget one in Devices.")),
+  signin_pause_device: says(["device", "count"], "{count} wrong passcodes on one remembered device (#{device}); that device is paused for 15 minutes."),
+  signin_pause_person: says(["count"], "{count} wrong passcodes across the devices one person first signed in on in the last 24 hours; those devices are paused for 15 minutes."),
+  signin_pause_address: says(["count"], "{count} wrong passcodes from one address; that address is paused for 15 minutes."),
+  signin_pause_outside: says(["count"], "{count} wrong passcodes from unknown addresses; sign-in from unknown addresses is paused for 15 minutes."),
+  passcode_shown: says(["who", "whose"], "Passcode looked up: {whose}, by {who}."),
+  passcode_replaced: says(["who", "whose"], "New passcode for an administrator: {whose}, issued by {who}."),
+  crm_export: says(["who", "list", "rows"], "CRM export by {who}: {what}, {rows}, {phones}.", (d) => ({ what: tr(d.list === "birthdays" ? "birthday list" : "client list"), rows: pl(Number(d.rows), "rows"), phones: tr(d.phones ? "with phone numbers" : "without phone numbers") })),
+};
+function noticeText(n) {
+  const s = Object.prototype.hasOwnProperty.call(NOTICE_SAYS, n.kind) ? NOTICE_SAYS[n.kind] : null, d = n.data;
+  return s && d && typeof d === "object" && s.need.every((k) => !blank(d[k])) ? s.say(d) : n.body;
+}
 const NOTICE_PAGE = 100, NOTICE_MAX = 200;
-const readSave = (n) => S.saves["read|" + n.id] || (S.saves["read|all"] && S.saves["read|all"].o.ids.includes(n.id) ? S.saves["read|all"] : null);
+async function readNoticePages(ask, until) {
+  const rows = [], seen = new Set(), want = until ? Infinity : S.notices.limit;
+  for (;;) {
+    const last = rows[rows.length - 1], limit = Math.min(NOTICE_MAX, want - rows.length);
+    const page = await api("notices", { ...ask, limit, ...(last ? { before: last.id } : {}) }), fresh = page.rows.filter((n) => !seen.has(n.id));
+    fresh.forEach((n) => { seen.add(n.id); rows.push(n); });
+    const full = page.rows.length >= limit, capped = full && !("data" in page.rows[0]) && rows.length >= NOTICE_MAX;
+    if (!full || capped || !fresh.length || rows.length >= want || (until && until(rows))) return { unread: page.unread, rows, more: full && !!fresh.length, capped };
+  }
+}
+async function showOlder() {
+  const st = S.notices;
+  st.limit += NOTICE_PAGE;
+  await load("notices");
+  if (S.notices === st && st.err) { st.limit = Math.max(NOTICE_PAGE, st.limit - NOTICE_PAGE); toast(st.err, true); }
+}
+const readSaves = () => Object.entries(S.saves).filter(([k]) => k.startsWith("read|")).map(([, save]) => save);
+const readSave = (n) => readSaves().find((save) => save.o.ids.includes(n.id)) || null;
 const isUnread = (n) => !n.read && !readSave(n);
+async function noticesOnFile(ids, kind) {
+  const among = (rows) => rows.filter((n) => ids.includes(n.id)), here = among(S.notices.data ? S.notices.data.rows : []);
+  if (here.length === ids.length) return here;
+  const found = await readNoticePages({ kind }, (rows) => among(rows).length === ids.length);
+  if (among(found.rows).length < ids.length) throw new Error("not found");
+  return among(found.rows);
+}
 function readNotices(key, ids) {
+  const kind = S.notices.data && S.notices.of ? JSON.parse(S.notices.of).kind : null;
   const done = saveRun({ key: "read|" + key, kind: "notices", ids,
     send: () => api("notices_read", { ids }),
-    stands: () => (S.notices.data ? S.notices.data.rows.filter((n) => ids.includes(n.id)) : []).every((n) => n.read),
-    took: (r) => { if (S.notices.data) { const rows = S.notices.data.rows.filter((n) => ids.includes(n.id) && !n.read); rows.forEach((n) => { n.read = true; }); S.notices.data.unread = Math.max(0, (S.notices.data.unread || 0) - rows.length); }
+    stands: async () => (await noticesOnFile(ids, kind)).every((n) => n.read),
+    took: (r) => { const d = S.notices.data; if (d) { d.rows.forEach((n) => { if (ids.includes(n.id)) n.read = true; }); if (r) d.unread = Math.max(0, (d.unread || 0) - r.changed); }
       if (!r) toast(savedSay(null, "")); renderAll(); if (r) load("notices", true); },
     failed: (e, why) => { toast(why, true); renderAll(); load("notices", true); },
     unsure: renderAll });
@@ -3604,62 +3982,77 @@ function markListed() {
   const ids = S.notices.data ? S.notices.data.rows.filter(isUnread).map((n) => n.id) : [];
   if (ids.length) readNotices("all", ids);
 }
-const kindLabel = (k) => (blank(k) ? "—" : Object.prototype.hasOwnProperty.call(NOTICE_LABEL, k) ? tr(NOTICE_LABEL[k]) : String(k));
 function noticeRow(n) {
-  const meta = [n.person ? el("span", { class: "meta-bit", text: n.person }) : null, !blank(n.ip) ? el("span", { class: "meta-bit num", text: tr("Address {ip}", { ip: n.ip }) }) : null];
+  const meta = [n.person ? el("span", { text: n.person }) : null, !blank(n.ip) ? el("span", { class: "ntc-ip", text: tr("Address {ip}", { ip: n.ip }) }) : null];
   const save = n.read ? null : readSave(n), unsure = !!save && save.unsure, unread = isUnread(n);
-  return el("li", { class: "person" + (unread ? " is-unread" : unsure ? "" : " is-off"), "data-id": String(n.id) },
-    el("button", { type: "button", class: "person-open", onclick: () => openNotice(n) },
-      el("span", { class: "person-meta" },
+  return el("li", { class: "ntc" + (unread ? " is-unread" : ""), "data-id": String(n.id) },
+    el("button", { type: "button", class: "person-open ntc-open", onclick: () => openNotice(n) },
+      el("span", { class: "ntc-meta" },
         unread ? el("span", { class: "tag act", text: tr("Unread") }) : unsure ? el("span", { class: "tag line unsure" }, "?\u00a0", tr("Not known")) : null,
-        el("span", { class: "tag line", text: kindLabel(n.kind) }),
-        el("span", { class: "meta-bit num", text: when(n.created_at) })),
-      el("span", { class: "item person-name", text: n.body }),
-      meta.some(Boolean) ? el("span", { class: "person-meta" }, meta) : null));
+        el("span", { class: "lbl ntc-kind", text: kindLabel(n.kind) }),
+        el("span", { class: "num", text: when(n.created_at) })),
+      el("span", { class: "ntc-body", text: noticeText(n) }),
+      meta.some(Boolean) ? el("span", { class: "ntc-meta" }, meta) : null));
 }
 function renderNotices() {
-  const st = S.notices, d = st.data, waiting = d ? d.rows.filter((n) => !n.read && readSave(n)).length : 0;
+  const st = S.notices, d = st.data, shown = !!S.doc && !!d && !(st.err && isOld("notices"));
+  const going = shown ? new Set(readSaves().flatMap((save) => save.o.ids)) : null;
+  if (going) d.rows.forEach((n) => { if (n.read) going.delete(n.id); });
+  const kinds = NOTICE_KINDS.concat(st.kind && !NOTICE_KINDS.includes(st.kind) ? [st.kind] : []);
   const sec = screenBox("notices", tr("Notices"), "notices", [
-    d ? el("span", { class: "meta-bit", id: "notices-unread", text: tr("Unread: {n}", { n: Math.max(0, d.unread - waiting) }) }) : null,
-    el("button", { type: "button", class: "btn", id: "notices-all", disabled: d && d.rows.some(isUnread) && !S.saves["read|all"] ? null : true, onclick: markListed, text: tr("Mark these as read") })]);
+    shown ? el("span", { class: "meta-bit", id: "notices-unread", text: tr("Unread: {n}", { n: Math.max(0, d.unread - going.size) }) }) : null,
+    S.doc ? el("label", { class: "filter" }, el("span", { class: "lbl", text: tr("Kind") }),
+      el("select", { id: "n-kind", onchange: (e) => { st.kind = e.target.value; st.limit = NOTICE_PAGE; load("notices"); } },
+        el("option", { value: "", text: tr("All kinds") }), kinds.map((k) => el("option", { value: k, selected: st.kind === k ? true : null, text: kindLabel(k) })))) : null,
+    el("button", { type: "button", class: "btn", id: "notices-all", disabled: shown && d.rows.some(isUnread) && !S.saves["read|all"] ? null : true, onclick: markListed, text: tr("Mark these as read") })]);
   if (!S.doc) { pending(sec, "snap", "doc"); return sec; }
-  sec.append(el("div", { class: "filters" }, el("label", { class: "filter" }, el("span", { class: "lbl", text: tr("Kind") }),
-    el("select", { id: "n-kind", onchange: (e) => { st.kind = e.target.value; st.limit = NOTICE_PAGE; load("notices"); } },
-      [el("option", { value: "", text: tr("All kinds") })].concat(NOTICE_KINDS.map((k) => el("option", { value: k, selected: st.kind === k ? true : null, text: kindLabel(k) })),
-        st.kind && !NOTICE_KINDS.includes(st.kind) ? [el("option", { value: st.kind, selected: true, text: String(st.kind) })] : [])))));
   if (pending(sec, "notices", "notices")) return sec;
-  if (d.rows.some((n) => !n.read && readSave(n) && readSave(n).unsure)) sec.append(unsureBox("notices", "notices-unsure"));
+  if (readSaves().some((save) => save.unsure)) sec.append(unsureBox("notices", "notices-unsure"));
   put(sec, oldNote("notices"));
   if (!d.rows.length) return put(sec, el("p", { class: "frame", id: "notices-empty", text: tr("No notices.") }));
-  sec.append(el("div", { class: "frame" + (isOld("notices") ? " is-old" : "") }, el("ul", { class: "people", id: "notices" }, d.rows.map(noticeRow))));
-  if (d.rows.length >= st.limit) {
-    const atMax = st.limit >= NOTICE_MAX;
-    put(sec, el("p", { class: "small", id: "notices-more-note", text: atMax ? tr("Showing the latest {n}. Older notices are not shown.", { n: st.limit }) : tr("Showing the latest {n}.", { n: st.limit }) }),
-      atMax ? null : el("button", { type: "button", class: "btn", id: "notices-older", onclick: () => { st.limit = NOTICE_MAX; load("notices"); }, text: tr("Show older") }));
-  }
+  sec.append(el("div", { class: "frame ntc-frame" + (isOld("notices") ? " is-old" : "") }, el("ul", { class: "ntc-list", id: "notices" }, d.rows.map(noticeRow))));
+  if (d.more) put(sec, el("p", { class: "small", id: "notices-more-note", text: tr(d.capped ? "Showing the latest {n}. Older notices are not shown." : "Showing the latest {n}.", { n: d.rows.length }) }),
+    d.capped ? null : el("button", { type: "button", class: "btn", id: "notices-older", disabled: st.busy ? true : null, onclick: showOlder, text: tr(st.busy ? "Loading…" : "Show older") }));
   return sec;
 }
 
+Object.assign(RU, {
+  "From {a} to {b}: the last {n} days.": "С {a} по {b}: последние {n} дней.", "No right": "Нет права",
+  "No right to that tool": "Нет права на этот инструмент", "Has the right, no sign-in in the period": "Право есть, входов за период не было",
+});
+function loginsFrom(d) {
+  const day = Date.parse(d.today + "T00:00:00Z") - (Number(d.days) - 1) * 86400e3;
+  return Number.isFinite(day) ? { day: new Date(day).toISOString(), at: day - 5 * 3600e3 } : null;
+}
+function loginCell(p, t) {
+  const c = (p.tools || {})[t] || {}, n = c.logins ? String(c.logins) : "";
+  return el("td", { class: "r" + (c.allowed ? "" : " nr"), "data-tool": t, "data-label": loginToolName(t) },
+    c.allowed ? n || "—" : [n, el("span", { class: "w", "aria-hidden": "true", text: tr("No right") }), el("span", { class: "sr-only", text: tr("No right") })]);
+}
 function renderLogins() {
   const st = S.logins, sec = screenBox("logins", tr("Logins"), "logins", el("label", { class: "filter" }, el("span", { class: "lbl", text: tr("Period") }),
     el("select", { id: "l-days", onchange: (e) => { S.logins.days = Number(e.target.value); load("logins"); } }, [7, 30, 90].map((n) => el("option", { value: String(n), selected: n === st.days ? true : null, text: tr("Last {n} days", { n }) })))));
   if (pending(sec, S.doc ? "logins" : "snap", S.doc ? "logins" : "doc")) return sec;
-  const d = st.data, tools = d.tools || [];
+  const d = st.data, tools = d.tools || [], from = loginsFrom(d);
   const people = (d.people || []).filter((p) => p.active || p.logins_n > 0);
-  return put(sec, oldNote("logins"), el("div", { class: "figures" + (isOld("logins") ? " is-old" : "") },
-    el("section", { class: "frame" }, el("h2", { class: "h2", text: tr("Sign-ins by person and tool") }),
-      el("div", { class: "table-wrap" }, el("table", { class: "tbl usage", id: "usage" },
-        el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Person") }), el("th", { scope: "col", text: tr("Last sign-in") }), tools.map((t) => el("th", { scope: "col", class: "r", text: loginToolName(t) })), el("th", { scope: "col", class: "r", text: tr("Total") }))),
-        el("tbody", {}, people.map((p) => el("tr", { "data-who": p.name }, el("th", { scope: "row", text: p.name }),
-          el("td", { class: "num" }, p.last_at ? fmtDate(p.last_at) + (p.last_tool ? " · " + loginToolName(p.last_tool) : "") : tr("never")),
-          tools.map((t) => { const c = (p.tools || {})[t] || {}; return el("td", { class: "r num" + (c.allowed ? "" : " no-right nr"), "data-tool": t, text: c.logins ? String(c.logins) : "—" }); }),
-          el("td", { class: "r num b", text: String(p.logins_n || 0) })))))),
-      el("p", { class: "small", text: tr("A dash means no sign-in; a grey cell means the person has no right to that tool.") + " " + (d.since ? tr("The log starts on {d}. Test logins are left out.", { d: fmtDate(d.since) }) : "") })),
-    el("section", { class: "frame" }, el("h2", { class: "h2", text: tr("Latest sign-ins") }),
-      (d.recent || []).length ? el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "recent" },
-        el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("When") }), el("th", { scope: "col", text: tr("Person") }), el("th", { scope: "col", text: tr("Tool") }))),
-        el("tbody", {}, d.recent.map((r) => el("tr", {}, el("td", { class: "num", text: fmtDate(r.at) + ", " + fmtTime(r.at) }), el("td", { text: r.who }), el("td", { text: loginToolName(r.tool) }))))))
-        : el("p", { class: "small", id: "recent-empty", text: tr("No sign-ins in this period.") }))));
+  const recent = (d.recent || []).filter((r) => !from || Date.parse(r.at) >= from.at);
+  const col = (h, cls) => el("th", { scope: "col", class: cls || null, text: h }), cell = (h, cls, text) => el("td", { class: cls || null, "data-label": h, text });
+  const H = { who: tr("Person"), last: tr("Last sign-in"), all: tr("Total"), at: tr("When"), tool: tr("Tool") };
+  return put(sec, from ? el("p", { class: "small", id: "logins-period", text: tr("From {a} to {b}: the last {n} days.", { a: fmtDate(from.day), b: fmtDate(d.today), n: d.days }) }) : null,
+    oldNote("logins"), el("div", { class: "logins-two" + (isOld("logins") ? " is-old" : "") },
+      el("section", { class: "frame" }, el("h2", { class: "h2", text: tr("Sign-ins by person and tool") }),
+        el("table", { class: "tbl tbl-matrix usage", id: "usage" },
+          el("thead", {}, el("tr", {}, col(H.who), col(H.last), tools.map((t) => col(loginToolName(t), "r")), col(H.all, "r"))),
+          el("tbody", {}, people.map((p) => el("tr", { "data-who": p.name }, el("th", { scope: "row", text: p.name }),
+            cell(H.last, "lst", p.last_at ? fmtDate(p.last_at) + (p.last_tool ? " · " + loginToolName(p.last_tool) : "") : tr("never")),
+            tools.map((t) => loginCell(p, t)), cell(H.all, "r b", String(p.logins_n || 0)))))),
+        el("p", { class: "tbl-key" }, el("span", {}, el("span", { class: "nr" }), tr("No right to that tool")), el("span", {}, "— ", tr("Has the right, no sign-in in the period"))),
+        d.since ? el("p", { class: "small", text: tr("The log starts on {d}. Test logins are left out.", { d: fmtDate(d.since) }) }) : null),
+      el("section", { class: "frame" }, el("h2", { class: "h2", text: tr("Latest sign-ins") }),
+        recent.length ? el("table", { class: "tbl recent", id: "recent" },
+          el("thead", {}, el("tr", {}, col(H.at), col(H.who), col(H.tool))),
+          el("tbody", {}, recent.map((r) => el("tr", {}, el("th", { scope: "row", class: "num", text: when(r.at) }), cell(H.who, "", r.who), cell(H.tool, "", loginToolName(r.tool))))))
+          : el("p", { class: "small", id: "recent-empty", text: tr("No sign-ins in this period.") }))));
 }
 
 const ROUTES = { people: renderPeople, rights: renderRights, devices: renderDevices, notices: renderNotices, logins: renderLogins };
@@ -3669,9 +4062,10 @@ function route() {
   return { name, id: known && m[2] && (name === "people" || name === "rights") ? m[2] : null };
 }
 const addr = (name, id) => "#/" + name + (id ? "/" + id : "");
-function goWho(id, name) {
+let intoCard = false;
+function goWho(id, name, byKey) {
   const to = addr(name || route().name, id);
-  if (location.hash !== to) leaveThen(() => { location.hash = to; });
+  if (location.hash !== to) leaveThen(() => { intoCard = !!byKey; location.hash = to; });
 }
 function putAddr(a) {
   try { history.replaceState(null, "", a); } catch (e) { }
@@ -3690,17 +4084,22 @@ function arrive() {
   if (entered && r.name === "notices") { S.notices.kind = ""; S.notices.limit = NOTICE_PAGE; }
   if (r.name === "logins" && S.doc && !me().logins) { location.hash = "#/people"; return; }
   panelFor(r.name === "people" ? r.id : null);
+  askOver();
   renderAll();
   if (r.id) oneInSight();
+  if (intoCard && r.name === "people") { const n = $("#p-name") || $("#panel-title"); if (n) n.focus({ preventScroll: true }); }
+  intoCard = false;
   if (entered && S[kindOf(r.name)].data) askAgain();
 }
 window.addEventListener("hashchange", () => {
   if (S.locked) return;
   const to = location.hash;
+  if (to !== drawnAt && !kitUnsavedAsking()) kitConfirmCancel();
   if (to === drawnAt || (!typingDirty() && !saveNow)) { arrive(); return; }
   if (kitUnsavedAsking()) return;
-  try { history.pushState(null, "", drawnAt || "#/people"); } catch (e) { }
-  leaveThen(() => { if (location.hash === to) arrive(); else location.hash = to; });
+  let over = true;
+  try { history.pushState(null, "", drawnAt || "#/people"); } catch (e) { over = false; }
+  leaveThen(() => { if (location.hash === to) arrive(); if (over) history.back(); else if (location.hash !== to) location.hash = to; });
 });
 
 function restoreSession() {

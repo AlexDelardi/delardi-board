@@ -5,7 +5,6 @@ button.cell.row:not(:disabled):hover { background: var(--card); }
 .cell.row:disabled { cursor: default; }
 .cell.row:disabled .tag { opacity: .55; }
 .cell.row:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
-.cell.row.sells-row { border: 1px solid var(--slate); }
 .row-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .row-name { color: var(--navy-deep); font: 700 15px/1.35 var(--sans); }
 .row-why { display: block; margin-top: 2px; color: var(--navy-deep); }
