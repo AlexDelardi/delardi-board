@@ -2,15 +2,17 @@
 --   1. Two administrators, one person: acc_save_person compares "was" (role, rep, sells as the form saw them) and refuses the
 --      whole save when somebody else changed a field meanwhile. Without "was", the page of before, nothing is compared.
 --   2. Rights are not copied: "copy_from" is refused. A new person starts with every right off.
---   3. Another administrator's passcode cannot be looked up, only replaced. A look-up (passcode_shown) and a new passcode for
---      another administrator (passcode_replaced) leave a notice; when the one who acts is the only active administrator, as read.
+--   3. Another administrator's passcode cannot be looked up, only replaced; also when the right was taken away after the passcode
+--      was set. A look-up (passcode_shown) and a new passcode for another administrator (passcode_replaced) leave a notice; a
+--      look-up by the only active administrator is written as read.
 --   4. Notices carry the values of their sentence (sec_notices.data), so that a page can say it in its own language; the
 --      sentence in "body" stays. The till's discount notice has none: its function is the one that posts a sale and stays as it is.
 --   5. ntc_list and the new acc_history reach the older lines; acc_snapshot says how many lines the history has.
 --   6. Logins: the latest sign-ins keep to the period; logins named "QA ..." and "Claude ..." are left out everywhere.
 --   7. A browser that is not remembered because the person has 8 already (device_full, one a day per person), and an old one
 --      dropped to make room (device_dropped), leave a notice. Sign-in itself is the same.
---   8. Switching a person off: browsers that other active people use stay remembered, under the one who used them last.
+--   8. Switching a person off: browsers that other active people use stay remembered, under the one who used them last
+--      (ses_devices.handed_over: they do not count towards that person's own eight).
 --   9. dev_this: which remembered browser is asking.
 --  10. The tool table: Access is greyed for those without the right, not hidden; Tasks in Russian without the long dash.
 -- No right of anybody changes. The pages and services from before work with it.
@@ -19,6 +21,7 @@
 set local lock_timeout = '5s';
 
 alter table public.sec_notices add column if not exists data jsonb;
+alter table public.ses_devices add column if not exists handed_over boolean not null default false;
 
 -- two functions get one more argument at the end, with a default: the one without it goes, or a call with the old arguments
 -- would fit both
@@ -27,6 +30,7 @@ drop function if exists public.ntc_list(text, text, integer);
 
 -- include: db/functions/sec_notice.sql
 -- include: db/functions/ntc_list.sql
+-- include: db/functions/acc_admin_code.sql
 -- include: db/functions/acc_passcode_notice.sql
 -- include: db/functions/acc_passcode.sql
 -- include: db/functions/acc_set_passcode.sql

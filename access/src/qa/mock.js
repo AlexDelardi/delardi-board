@@ -35,16 +35,19 @@ function note(kind, body, o = {}) {
   notices.unshift(n);
   return n;
 }
-// A passcode looked up, or another administrator's replaced: told to the administrators; as read when there is no other one.
+// Is this passcode an administrator's? While they hold "manage access", and after it was taken away until a new one is issued.
+const adminCodes = new Set();
+const adminCode = (p) => p.rights.can_manage_access || adminCodes.has(p.person_id);
+// A passcode looked up, or another administrator's replaced: told to the administrators; a look-up as read when there is no other one.
 function passcodeNote(kind, u, p) {
   if (old) return;
   const others = people.some((x) => x !== u && x.active && x.rights.can_manage_access);
   note(kind, kind === "passcode_shown" ? "Passcode looked up: " + p.name + ", by " + u.name + "." : "New passcode for an administrator: " + p.name + ", issued by " + u.name + ".",
-    { at: new Date().toISOString(), person: u.name, data: { who: u.name, whose: p.name }, read: !others });
+    { at: new Date().toISOString(), person: u.name, data: { who: u.name, whose: p.name }, read: kind === "passcode_shown" && !others });
 }
 const log = (actor, p, action, field, o, n) => history.unshift({ log_id: ++hseq, at: new Date(Date.UTC(2031, 2, 3, 8, 0, hseq)).toISOString(), actor, person_id: p.person_id, person: p.name, action, field: field || null, old_value: o === undefined ? null : o, new_value: n === undefined ? null : n });
 function reset() {
-  old = false;
+  old = false; adminCodes.clear();
   people = []; history = []; sessions = new Map(); calls = []; failNext = null; seq = 0; hseq = 0; keyReady = true; codes = {}; codeSeq = 0;
   // remembered devices and security notices, as the database would list them (newest first)
   devices = [
@@ -171,6 +174,7 @@ function handle(body) {
       if (body.right === "can_manage_access" && !on && p === u) fail(409, "You cannot remove your own access to this tool. Ask for it to be done for you.");
       if (body.right === "can_edit_stock" && on && !p.rights.can_manage_stock) fail(409, '"Edit stock records" needs "Manage stock".');
       if ((body.right === "can_edit_performance" || body.right === "can_view_manager_kpis") && on && !p.rights.can_view_performance) fail(409, "Give the right to see Performance first.");
+      if (body.right === "can_manage_access" && !on && p.rights.can_manage_access) adminCodes.add(p.person_id);
       if (p.rights[body.right] !== on) { log(u.name, p, "right", body.right, String(p.rights[body.right]), String(on)); p.rights[body.right] = on; }
       if (body.right === "can_view_performance" && !on) for (const k of ["can_edit_performance", "can_view_manager_kpis"]) if (p.rights[k]) { log(u.name, p, "right", k, "true", "false"); p.rights[k] = false; }
       if (body.right === "can_manage_stock" && !on && p.rights.can_edit_stock) { log(u.name, p, "right", "can_edit_stock", "true", "false"); p.rights.can_edit_stock = false; }
@@ -249,12 +253,13 @@ function handle(body) {
       codes[p.person_id] = passcode; p.passcode = "viewable"; p.passcode_set_at = new Date().toISOString();
       for (const [t, n] of sessions) if (n === p.name) sessions.delete(t);   // their own too, as the database does
       log(u.name, p, "passcode");
-      if (p !== u && p.rights.can_manage_access) passcodeNote("passcode_replaced", u, p);
+      if (p !== u && adminCode(p)) passcodeNote("passcode_replaced", u, p);
+      adminCodes.delete(p.person_id);
       return [200, { person: clone(p), passcode }];
     }
     if (action === "show_passcode") {
       const p = find(body.person_id);
-      if (!old && p !== u && p.rights.can_manage_access) fail(409, "An administrator's passcode cannot be shown. Issue a new one.");
+      if (!old && p !== u && adminCode(p)) fail(409, "An administrator's passcode cannot be shown. Issue a new one.");
       if (!codes[p.person_id]) fail(409, "This passcode was set earlier and cannot be shown. Issue a new one.");
       log(u.name, p, "passcode_view");
       passcodeNote("passcode_shown", u, p);

@@ -71,8 +71,8 @@ Since wave 6 (`20270110_acc_w6_01_access.sql`):
 - **`was`** in `save_person` is `{ role, rep, sells }` as the form had seen them, at least for the fields it changes (text or null, text or null, true or false; another shape is 400). When somebody else changed a field meanwhile that this save would change, the whole save is refused: "Somebody else has changed this person. Look at it again." A value that is already what is asked for is no conflict. Without `was` nothing is compared.
 - **Rights are not copied.** `copy_from` with a value is refused: "Rights are given one by one. Add the person without them." A new person starts with every right off.
 - **`active: false`** in `save_person` is refused: "Use Switch off."
-- **An administrator's passcode** is shown to its owner only: "An administrator's passcode cannot be shown. Issue a new one." Every look at a passcode leaves the notice `passcode_shown`, a new passcode for another administrator `passcode_replaced`. When the one who acts is the only active administrator, the notice is written as already read.
-- **Switching off**: a remembered browser that other active people use goes over to the one of them who used it last and stays remembered (`devices_kept`); the others go with the person (`devices_gone`). For a person who is already off both are 0.
+- **An administrator's passcode** is shown to its owner only: "An administrator's passcode cannot be shown. Issue a new one." That holds while they have "manage access", switched on or off, and after it was taken away until a new passcode is issued. Every look at a passcode leaves the notice `passcode_shown`, a new passcode for another administrator `passcode_replaced`. When the one who looks is the only active administrator, `passcode_shown` is written as already read; `passcode_replaced` never is.
+- **Switching off**: a remembered browser that other active people use goes over to the one of them who used it last and stays remembered (`devices_kept`; it does not count towards that person's own eight); the others go with the person (`devices_gone`). For a person who is already off both are 0.
 - **`this_device`** sends the browser's marker. The service hashes it as the home service does and passes on the hash only; the marker is not stored, logged or sent back.
 - **`data` of a notice** holds the values of its sentence, so that the page can say it in its own language. It is null for an old notice and for one written by hand; then `body` is what there is. `person` is who signed in or who acted.
 
@@ -81,7 +81,7 @@ Since wave 6 (`20270110_acc_w6_01_access.sql`):
 | `new_device` | `device` (its number), `label` (the browser; can be null) |
 | `device_forgotten` | `device`, `name` (can be null), `label` (can be null) |
 | `device_dropped` (forgotten to make room for a ninth) | `device`, `name`, `label`, as above |
-| `device_full` (a ninth browser was not remembered; one a day per person) | `count` (how many the person has: 8, or more after taking over a colleague's), `label` of the new one |
+| `device_full` (a ninth browser was not remembered; one a day per person) | `count` (how many the person has: 8; a browser taken over from a colleague does not count), `label` of the new one |
 | `signin_pause_device` | `device`, `count` |
 | `signin_pause_person`, `signin_pause_address`, `signin_pause_outside` | `count` |
 | `passcode_shown`, `passcode_replaced` | `who` did it, `whose` passcode |

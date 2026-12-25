@@ -128,12 +128,16 @@ begin
   a := pg_temp.sign_in('Zz T8 Lena', 24);
   assert (select count(*) from sec_notices where kind = 'device_full' and person = 'Zz T8 Lena') = 1, 'each person has their own';
 
-  -- somebody who took over a colleague's browsers can have more than eight: the notice says how many
-  for i in 41 .. 42 loop perform pg_temp.dev(i, 'Zz T8 Lena', array['Zz T8 Rita']); end loop;
-  update sec_notices set created_at = now() - interval '25 hours';
+  -- browsers taken over from a colleague (part 9) do not count towards one's own eight, and are not dropped to make room
+  delete from sec_notices;
+  update ses_devices set handed_over = true where marker_hash in (pg_temp.fp(37), pg_temp.fp(38));
+  delete from ses_device_people where person = 'Zz T8 Rita' and device_id = (select id from ses_devices where marker_hash = pg_temp.fp(37));
   a := pg_temp.sign_in('Zz T8 Lena', 26);
-  select to_jsonb(n) into v from sec_notices n where person = 'Zz T8 Lena' order by id desc limit 1;
-  assert v->'data' = '{"count": 10, "label": "Zz label 26"}' and v->>'body' like '%already has 10 remembered devices%', 'ten: ' || coalesce(v::text, 'none');
+  assert a = '{"new_device": true}' and ses_device_of(pg_temp.fp(26)) is not null, 'six of her own and two taken over: there is room: ' || a::text;
+  a := pg_temp.sign_in('Zz T8 Lena', 27);
+  assert a = '{"new_device": true}' and (select count(*) from ses_devices where created_by = 'Zz T8 Lena' and forgotten_at is null) = 10, 'and for one more';
+  a := pg_temp.sign_in('Zz T8 Lena', 28);
+  assert (select forgotten_at is not null from ses_devices where marker_hash = pg_temp.fp(26)) and ses_device_of(pg_temp.fp(37)) is not null, 'then one of her own goes, not the one taken over';
 
   -- one of the eight used by nobody else: it is dropped to make room, and that is said, beside the notice of the new one
   delete from sec_notices;
@@ -168,6 +172,7 @@ begin
   a := acc_switch_off('Zz T8 Boss', r);
   assert (a->>'devices_kept')::int = 1 and (a->>'devices_gone')::int = 2 and a->>'moved' = '0', 'the answer: ' || a::text;
   assert (select created_by from ses_devices where id = d_two) = 'Zz T8 Boss' and ses_device_of(pg_temp.fp(1)) = d_two, 'it goes to the one who used it last, and stays remembered';
+  assert (select string_agg(id::text, ',') from ses_devices where handed_over) = d_two::text, 'and is marked as taken over, it alone';
   assert ses_device_of(pg_temp.fp(2)) is null and ses_device_of(pg_temp.fp(3)) is null, 'those nobody else uses go';
   assert ses_device_of(pg_temp.fp(4)) = d_boss, 'another person''s stays theirs';
   assert ses_device_of(pg_temp.fp(5)) is null and ses_device_of(pg_temp.fp(6)) is null
@@ -181,6 +186,11 @@ begin
   -- switched on again: the ones that went come back, as before; the one handed over stays with the other
   perform acc_save_person('Zz T8 Boss', jsonb_build_object('person_id', r, 'active', true));
   assert ses_device_of(pg_temp.fp(2)) = d_own and (select created_by from ses_devices where id = d_two) = 'Zz T8 Boss', 'switched on again';
+  -- its new holder is switched off too: on to the next one, still taken over
+  update board_users set can_manage_access = true where name = 'Zz T8 Lena';
+  update ses_device_people set last_at = now() - interval '3 days' where person = 'Zz T8 Rita';
+  perform acc_switch_off('Zz T8 Lena', pg_temp.zz_id('Zz T8 Boss'));
+  assert (select created_by || handed_over::text from ses_devices where id = d_two) = 'Zz T8 Lenatrue' and ses_device_of(pg_temp.fp(1)) = d_two, 'handed on: ' || (select created_by from ses_devices where id = d_two);
   raise notice 'part 9 ok';
 end $$;
 rollback;

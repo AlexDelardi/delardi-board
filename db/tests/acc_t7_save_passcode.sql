@@ -147,12 +147,34 @@ begin
   assert x.kind = 'passcode_replaced' and x.person = 'Zz T7 Boss' and x.data = '{"who": "Zz T7 Boss", "whose": "Zz T7 Lena"}' and x.read_at is null
      and x.body = 'New passcode for an administrator: Zz T7 Lena, issued by Zz T7 Boss.', 'the notice: ' || to_jsonb(x)::text;
 
-  -- the only active administrator: written as already read, nobody else could read it
+  -- the only active administrator: a look-up is written as already read, nobody else could read it. A new passcode for somebody
+  -- who may be an administrator again (here: switched off, with the right) stays unread: that person can read it then
   update board_users set can_manage_access = false where id = lena;
   delete from sec_notices;
   perform acc_passcode('Zz T7 Boss', rita);
+  assert (select count(*) from sec_notices where read_at is not null) = 1 and ntc_unread('Zz T7 Boss') = 0, 'the only administrator is not told of a look of his own';
   perform acc_set_passcode('Zz T7 Boss', gone, 'zz-t7-hash-41', 'zz-t7-enc-41');
-  assert (select count(*) from sec_notices where read_at is not null) = 2 and ntc_unread('Zz T7 Boss') = 0, 'the only administrator is not told of what he did himself';
+  assert ntc_unread('Zz T7 Boss') = 1 and (select kind from sec_notices where read_at is null) = 'passcode_replaced', 'a new passcode for an administrator who is switched off stays unread';
+  update board_users set can_manage_access = true where id = lena;
+
+  -- the right taken away, the passcode looked at, the right given back: the passcode is still an administrator's
+  delete from sec_notices; delete from acc_log;
+  update board_users set passcode_set_at = now() - interval '40 days' where id in (lena, rita);
+  perform acc_set_right('Zz T7 Boss', lena, 'can_manage_access', false);
+  e := pg_temp.zz_err(format('select acc_passcode(%L, %L)', 'Zz T7 Boss', lena));
+  assert e = adm, 'a passcode from the time as an administrator is not shown: ' || coalesce(e, 'shown');
+  assert not exists (select 1 from sec_notices) and (select count(*) from acc_log) = 1, 'that refusal writes nothing either';
+  perform acc_set_passcode('Zz T7 Boss', lena, 'zz-t7-hash-22', 'zz-t7-enc-22');
+  perform acc_set_right('Zz T7 Boss', lena, 'can_manage_access', true);
+  assert ntc_unread('Zz T7 Lena') = 1 and (select n.kind || n.body from sec_notices n) = 'passcode_replacedNew passcode for an administrator: Zz T7 Lena, issued by Zz T7 Boss.', 'replaced meanwhile: she finds the notice unread';
+  -- once a new one was issued without the right, it is anybody's passcode again
+  perform acc_set_right('Zz T7 Boss', lena, 'can_manage_access', false);
+  update acc_log set at = at - interval '1 minute' where field = 'can_manage_access';
+  perform acc_set_passcode('Zz T7 Boss', lena, 'zz-t7-hash-23', 'zz-t7-enc-23');
+  assert acc_passcode('Zz T7 Boss', lena) = 'zz-t7-enc-23', 'issued after the right was taken away: shown';
+  -- another right that changed hands makes nobody an administrator
+  perform acc_set_right('Zz T7 Boss', rita, 'can_view_cost', true);
+  assert acc_passcode('Zz T7 Boss', rita) is not null, 'a seller''s stays as it was';
 
   -- no passcode in any form
   assert not exists (select 1 from sec_notices n where to_jsonb(n)::text ~ 'zz-t7-(enc|hash)') and not exists (select 1 from acc_log l where to_jsonb(l)::text ~ 'zz-t7-(enc|hash)'), 'no notice and no line holds a passcode';

@@ -354,6 +354,18 @@ const UID = "11111111-2222-4333-8444-555555555555";
   [st, d] = await w.post({ action: "drop_everything", token });
   check("an unknown action: 400", st === 400, d);
 
+  // Every sentence with which the database or the service refuses what the page can ask has its Russian (words.js and the screens'
+  // own files). Left out: a sentence only a broken caller could get, never this page.
+  const ROOT = path.join(__dirname, "..", "..", ".."), read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8"), said = new Set();
+  for (const f of fs.readdirSync(path.join(ROOT, "db/functions")).filter((x) => /^(acc|dev|ntc)_/.test(x))) for (const m of read("db/functions/" + f).matchAll(/raise exception '((?:[^']|'')*)'/g)) said.add(m[1].replace(/''/g, "'"));
+  for (const m of read("access/src/api/index.ts").matchAll(/HttpErr\(\s*4\d\d\s*,\s*"((?:[^"\\]|\\.)*)"/g)) said.add(m[1]);
+  for (const m of read("access/src/api/index.ts").matchAll(/^const (?:MSG_\w+|NO_\w+) = "([^"]*)";/gm)) said.add(m[1]);
+  const NEVER = ["person must be an object.", "A new person needs a passcode.", "A passcode is needed.", "ids must be a short list of notice numbers.", "was must hold the role, sales rep name and Sells as the form had seen them.",
+    "That is not a valid notice kind.", "A device name must be text.", "acc_person_of: the kind is seller or person", "acc_fill_seller_list_links: not made for %", "%"];
+  const pageWords = fs.readdirSync(path.join(ROOT, "access/src")).filter((x) => x.endsWith(".js")).map((x) => read("access/src/" + x)).concat(read("ui/hub.js"), read("ui/shell.js")).join("\n");
+  const bare = [...said].filter((x) => !NEVER.includes(x) && !new RegExp("(?:" + [JSON.stringify(x), "'" + x + "'"].map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + "):\\s*[\"'][^\n]*[а-яё]", "i").test(pageWords));
+  check("every refusal the page can meet has its Russian", said.size > 30 && bare.length === 0, bare);
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

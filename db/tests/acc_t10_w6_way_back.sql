@@ -33,9 +33,10 @@ begin
     assert (select md5(prosrc) from pg_proc where oid = to_regprocedure('public.' || r.fn)) = r.md, format('%s: %s is not the text of before', p_when, r.fn);
     assert not has_function_privilege('anon', 'public.' || r.fn, 'execute') and has_function_privilege('service_role', 'public.' || r.fn, 'execute'), format('%s: who may run %s', p_when, r.fn);
   end loop;
-  assert not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname in ('acc_history', 'acc_passcode_notice', 'dev_heirs', 'dev_this')), p_when || ': the new functions are gone';
+  assert not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname in ('acc_history', 'acc_admin_code', 'acc_passcode_notice', 'dev_heirs', 'dev_this')), p_when || ': the new functions are gone';
   assert (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in ('sec_notice', 'ntc_list')) = 2, p_when || ': one of each';
   assert not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'sec_notices' and column_name = 'data'), p_when || ': the column is gone';
+  assert not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'ses_devices' and column_name = 'handed_over'), p_when || ': the mark of a browser taken over is gone';
   assert (select no_right from app_tools where id = 'access') = 'hide', p_when || ': the tool table';
   assert (select body from sec_notices where kind = 'zz_back') = 'Zz way back.', p_when || ': a notice keeps its sentence';
 end $$;

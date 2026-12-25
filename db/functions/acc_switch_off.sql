@@ -59,7 +59,7 @@ begin
       if r.heir is null then
         v_gone := v_gone + 1;
       else
-        update ses_devices set created_by = r.heir where id = r.device_id;
+        update ses_devices set created_by = r.heir, handed_over = true where id = r.device_id;
         v_kept := v_kept + 1;
       end if;
     end loop;

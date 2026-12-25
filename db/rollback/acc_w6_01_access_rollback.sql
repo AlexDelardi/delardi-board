@@ -569,9 +569,11 @@ revoke execute on function public.usage_report(integer) from public, anon, authe
 grant execute on function public.usage_report(integer) to service_role;
 drop function if exists public.acc_history(text, uuid, bigint);
 drop function if exists public.acc_passcode_notice(text, text, text);
+drop function if exists public.acc_admin_code(uuid);
 drop function if exists public.dev_heirs(text);
 drop function if exists public.dev_this(text, text);
 alter table public.sec_notices drop column if exists data;
+alter table public.ses_devices drop column if exists handed_over;
 update public.app_tools set no_right = 'hide' where id = 'access' and no_right <> 'hide';
 update public.app_tools set desc_ru = 'Кто что делает и к какому сроку — в бутике и в бэк-офисе.'
  where id = 'tasks' and desc_ru <> 'Кто что делает и к какому сроку — в бутике и в бэк-офисе.';

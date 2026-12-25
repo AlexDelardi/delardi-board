@@ -52,16 +52,17 @@ begin
     if p_new_marker_hash ~ '^[0-9a-fA-F]{64}$'
        and not exists (select 1 from public.ses_devices where marker_hash = lower(p_new_marker_hash)) then
       lbl := left(btrim(coalesce(p_label, '')), 60);
-      -- At most 8 live devices per creator (see above): make room first, or remember nothing.
+      -- At most 8 live devices per creator (see above): make room first, or remember nothing. One taken over from a colleague
+      -- who was switched off (wave 6) is beside the eight.
       if nullif(p_person, '') is not null then
         held := (select count(*) from public.ses_devices
-                  where created_by = p_person and forgotten_at is null
+                  where created_by = p_person and forgotten_at is null and not handed_over
                     and last_used_at > now() - interval '90 days');
       end if;
       if held >= 8 then
         update public.ses_devices set forgotten_at = now()
          where id = (select x.id from public.ses_devices x
-                      where x.created_by = p_person and x.forgotten_at is null
+                      where x.created_by = p_person and x.forgotten_at is null and not x.handed_over
                         and x.last_used_at > now() - interval '90 days'
                         and not exists (select 1 from public.ses_device_people p
                                          where p.device_id = x.id and p.person <> p_person)
