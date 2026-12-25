@@ -88,7 +88,8 @@ function figureSpaces(n, was, how) {
 /* -------------------------------------------- counts and "Paid", per person
    S.pay holds what is typed for the month on screen: { month, rows: { seller: { counts: { key: text }, paid: text, busy, err, both, kept } } }.
    A count left empty means "use the tickets". both: what somebody else has typed too, another way (a programme's key, "paid").
-   kept: what only somebody else has typed (keptMark; held: the programme or the sum as it was). */
+   kept: what only somebody else has typed (keptMark; held: the programme or the sum as it was), "eligible" from the inputs, and
+   "auto:" with a programme's key where the tickets make another count by now. */
 function payOf(s) {
   const counts = {};
   s.programmes.forEach((p) => { counts[p.key] = p.overridden ? String(p.count) : ""; });
@@ -113,6 +114,9 @@ function payKeep(was, now) {
     r.paid = box("paid", r.paid, old.paid, to.paid, s.paid);
     for (const k of Object.keys(to.counts)) if (k in r.counts) to.counts[k] = box(k, r.counts[k], old.counts[k], to.counts[k], s.programmes.find((p) => p.key === k));
     r.counts = to.counts;
+    const stood = (k, a, b) => keptMark(r.kept, k, a, a, b, a);
+    stood("eligible", s.eligible !== false, on.eligible !== false);
+    on.programmes.forEach((p) => { const o = s.programmes.find((x) => x.key === p.key); if (o) stood("auto:" + p.key, o.auto, p.auto); });
   }
 }
 const payKey = (r) => JSON.stringify([Object.keys(r.counts).sort().map((k) => [k, String(r.counts[k]).trim()]), String(r.paid).replace(/\s/g, "")]);
@@ -161,14 +165,18 @@ function payChanges(s, r) {
 function payKept(s, r) {
   return [...r.kept].map(([k, { held }]) => {
     if (k === "paid") return { label: tr("Paid"), was: soms(held), becomes: soms(s.paid) };
-    const p = s.programmes.find((x) => x.key === k);
+    if (k === "eligible") return { label: tr("Eligible for programmes: {name}", { name: s.seller }), was: tr(held ? "yes" : "no"), becomes: tr(held ? "no" : "yes") };
+    const auto = k.startsWith("auto:"), p = s.programmes.find((x) => x.key === (auto ? k.slice(5) : k));
+    if (auto) return p && s.eligible !== false && !p.overridden && !r.kept.has(p.key) && String(r.counts[p.key]).trim() === "" ? { label: countLabel(p), was: countWords(null, held), becomes: countWords(null, p.auto) } : null;
     return p && held ? { label: countLabel(p), was: countWords(countTyped(held), held.auto), becomes: countWords(countTyped(p), p.auto) } : null;
   }).filter(Boolean);
 }
-// What comes out of the save: the estimate, as it stands on the screen (stood) and with the counts typed, and what is paid over or under it.
-function payAfter(inc, s, r, stood) {
+// What comes out of the save: the estimate, as it stood on the screen (was: the person's figures then) and with the counts typed, the
+// commission in it when that is another one by now, and what is paid over or under it.
+function payAfter(inc, s, r, was) {
   const total = payEstimate(inc, s, r).total, paid = readAmount(r.paid).value, over = paid - total;
-  return el("div", { class: "inc-after" }, el("p", { class: "kit-calm", text: tr("After saving:") }), kitChanges([{ label: tr("Incentive estimate"), was: stood === total ? "" : soms(stood), becomes: soms(total) }]
+  return el("div", { class: "inc-after" }, el("p", { class: "kit-calm", text: tr("After saving:") }), kitChanges((num(was.commission) === num(s.commission) ? [] : [{ label: tr("Commission"), was: soms(was.commission), becomes: soms(s.commission) }])
+    .concat({ label: tr("Incentive estimate"), was: num(was.total) === total ? "" : soms(was.total), becomes: soms(total) })
     .concat(paid === null ? [] : [{ label: tr("Paid minus the estimate"), becomes: (over > 0 ? "+" : over < 0 ? "−" : "") + soms(Math.abs(over)) }])));
 }
 async function savePayout(seller) {
@@ -197,14 +205,14 @@ async function savePayout(seller) {
       return false;
     }
     takeDoc(month, d);
-    const now = payChanges(on, r), stood = num(s.total);
+    const now = payChanges(on, r);
     if (!now.changes.length) delete S.pay.rows[seller];
     drawAt(home + ".inc-save");
     if (!now.changes.length) { toast(tr("This is already on file. Nothing was sent.")); return null; }
     part = now.part;
     // money: the kit's confirm lists what changes before anything is sent
-    const theirs = now.changes.filter((c) => r.both.has(c.key)), rest = now.changes.filter((c) => !theirs.includes(c));
-    const yes = await kitConfirm({ title: tr("Save the payout for {name}?", { name: seller }), body: [sinceBox(theirs, null, null, payKept(on, r)), rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null, payAfter(d.incentive, on, r, stood)],
+    const theirs = now.changes.filter((c) => r.both.has(c.key)), rest = now.changes.filter((c) => !theirs.includes(c)), since = sinceBox(theirs);
+    const yes = await kitConfirm({ title: tr("Save the payout for {name}?", { name: seller }), body: [since, rest.length ? ownLine(since, theirs) : null, rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null, payAfter(d.incentive, on, r, s), keptBox(payKept(on, r), null, since)],
       ok: tr("Save"), lang: LANG });
     return yes && mine() ? Object.assign({ month, seller }, part) : false;
   },

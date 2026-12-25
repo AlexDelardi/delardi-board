@@ -15,9 +15,10 @@ Object.assign(RU, {
   "Checking…": "Проверяю…", "Nothing was saved.": "Ничего не сохранено.",
   "This is already on file. Nothing was sent.": "Это уже сохранено. Ничего не отправлено.",
   "This month was saved meanwhile by {who}, {when}.": "Пока форма была открыта, этот месяц уже сохранили: {who}, {when}.", "Other figures were saved here meanwhile.": "Пока форма была открыта, здесь уже сохранили другие значения.",
-  "You have both changed this. If you save, yours replaces theirs:": "Вы оба изменили это. Если сохранить, ваше значение заменит значение коллеги:",
-  "You have both changed these. If you save, yours replace theirs:": "Вы оба изменили эти значения. Если сохранить, ваши заменят значения коллеги:",
-  "Your colleague's change is kept:": "Изменение коллеги сохранится:", "Your colleague's changes are kept:": "Изменения коллеги сохранятся:",
+  "Another value was saved for this. If you save, yours replaces it:": "Для этой строки сохранили другое значение. Если сохранить, ваше его заменит:",
+  "Other values were saved for these. If you save, yours replace them:": "Для этих строк сохранили другие значения. Если сохранить, ваши их заменят:",
+  "This stays as saved:": "Это останется, как сохранено:", "This was saved meanwhile too, and stays:": "Это тоже сохранено за это время и останется:",
+  "Your changes:": "Ваши изменения:", "Your other changes:": "Другие ваши изменения:",
   "This account can no longer edit Performance, so nothing was saved.": "У этой учётной записи больше нет права изменять показатели, поэтому ничего не сохранено.",
   "This account no longer has access to the managers' KPIs, so nothing was saved.": "У этой учётной записи больше нет доступа к KPI руководителей, поэтому ничего не сохранено.",
 });
@@ -137,16 +138,19 @@ function keptMark(kept, key, mine, was, now, held) {
   else if (now !== was && !kept.has(key)) kept.set(key, { held, by: was });
   if (kept.has(key) && kept.get(key).by === now) kept.delete(key);
 }
-// For the question of Save: what somebody else has changed too, theirs → mine, under who saved last and when, where the service says so.
-// more: { text, rows }, what else their save means for this one, said after it. kept: what only they have changed, there and now: this
-// save leaves it as it is.
-function sinceBox(rows, i, more, kept) {
-  const parts = [rows.length ? [tr(rows.length > 1 ? "You have both changed these. If you save, yours replace theirs:" : "You have both changed this. If you save, yours replaces theirs:"), rows] : null, more ? [more.text, more.rows] : null,
-    kept && kept.length ? [tr(kept.length > 1 ? "Your colleague's changes are kept:" : "Your colleague's change is kept:"), kept, " since-kept"] : null].filter(Boolean);
-  if (!parts.length) return null;
-  const who = i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Other figures were saved here meanwhile.");
-  return el("div", { class: "since" }, parts.map(([text, list, cls], k) => [el("p", { class: "kit-calm" + (cls || "") }, figures((k ? "" : who + " ") + text)), list.length ? kitChanges(list) : null]));
+// For the question of Save, under who saved last and when, where the service says so. "Somebody else" may be the same person on another
+// screen, so nobody is called a colleague.
+const savedBy = (i) => (i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Other figures were saved here meanwhile."));
+const sinceLine = (text) => el("p", { class: "kit-calm" }, figures(text));
+// First what somebody else has changed too, theirs → mine. more: { text, rows }, what else their save means for this one, said after it.
+function sinceBox(rows, i, more) {
+  const parts = [rows.length ? [tr(rows.length > 1 ? "Other values were saved for these. If you save, yours replace them:" : "Another value was saved for this. If you save, yours replaces it:"), rows] : null, more ? [more.text, more.rows] : null].filter(Boolean);
+  return parts.length ? el("div", { class: "since" }, parts.map(([text, list], k) => [sinceLine((k ? "" : savedBy(i) + " ") + text), list.length ? kitChanges(list) : null])) : null;
 }
+// Last what only they have changed, there and now: this save leaves it as it is. told: a sinceBox stands above.
+const keptBox = (rows, i, told) => (rows.length ? el("div", { class: "since kept" }, sinceLine(told ? tr("This was saved meanwhile too, and stays:") : savedBy(i) + " " + tr("This stays as saved:")), kitChanges(rows)) : null);
+// Between the two the person's own changes: under a sinceBox they need a name, or they would read as part of it.
+const ownLine = (since, theirs) => (since ? tr(theirs.length ? "Your other changes:" : "Your changes:") : "");
 
 // Not saved because the right to edit is gone: the form goes with it, so the reason stays on the page.
 function refused(e) { renderAll(); if (e.status === 403) toastStay(tr(whyNot(e))).focus({ preventScroll: true }); }

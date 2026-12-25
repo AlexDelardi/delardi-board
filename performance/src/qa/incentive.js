@@ -288,7 +288,7 @@ module.exports = async (run, browser) => {
     ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/incentive" }));
     await page.waitForSelector("#inc-sellers");
     const sum = (t) => (/\d/.test(t) ? Number(t.replace(/^.*→/, "").replace(/^[^:]*:/, "").replace("−", "-").replace(/[^\d-]/g, "")) : null), told = [];
-    for (const [name, counts, paid] of [["Zz Ann", { focus: "9" }, "2 000 000"], ["Zz Ann", { focus: "0", newc: "0" }, "2 000 000"], ["Zz Bee", { focus: "0", newc: "1" }, "250 000"], ["Zz Bee", { focus: "", newc: "" }, "3 000 000"]]) {
+    for (const [name, counts, paid] of [["Zz Ann", { focus: "9" }, "2 000 000"], ["Zz Ann", { focus: "0", newc: "0" }, "2 000 000"], ["Zz Bee", { focus: "0", newc: "1" }, "250 000"], ["Zz Bee", { focus: "0", two_piece: "0", recaptured: "0", newc: "4" }, "260 000"], ["Zz Bee", { focus: "", newc: "" }, "3 000 000"]]) {
       const box = '.inc-person[data-seller="' + name + '"] ', of = () => page.evaluate((n) => { const s = S.doc.incentive.sellers.find((x) => x.seller === n); return { total: s.total, paid: s.paid, prog: s.programmes_total }; }, name), was = await of();
       for (const [k, v] of Object.entries(counts)) await page.fill(box + '.inc-count[data-key="' + k + '"]', v);
       await page.fill(box + ".inc-paid", paid);
@@ -297,7 +297,7 @@ module.exports = async (run, browser) => {
       const now = await of(), nums = (line.match(/\d[\d ]*(?= so'm)/g) || []).map((x) => Number(x.replace(/ /g, "")));
       told.push(q.after.length === 2 && sum(q.after[0]) === now.total && sum(q.after[1]) === now.paid - now.total && /→/.test(q.after[0]) === (was.total !== now.total) && nums.join() === [now.prog, now.total].join() ? "" : JSON.stringify([name, counts, q.after, line, was, now]));
     }
-    check("payout: the estimate and the difference in the question, and the line on the screen, are what is saved", told.length === 4 && told.every((x) => x === ""), told.filter(Boolean).join(" // "));
+    check("payout: the estimate and the difference in the question, and the line on the screen, are what is saved", told.length === 5 && told.every((x) => x === ""), told.filter(Boolean).join(" // "));
     await ctx.close();
 
     // not eligible this month: the counts stay on show, greyed, the amount is nil; Paid can still be typed

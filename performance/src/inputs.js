@@ -176,7 +176,7 @@ function inputsDirty() {
    person has not changed follows the file: a figure, the people with their shares (one thing: they add up to 100%), a tick. What
    both have changed, each another way, stays as typed and is remembered in f.both (the figure's name, "share:" and the person)
    until it is saved or is the same again: Save names it (inputsAsk). What only the file has changed is in f.kept (keptMark): a
-   figure's name, or a tick with the person ("eligible:" and the person). */
+   figure's name, or a tick or "share" with the person ("eligible:" and the person). */
 function inMeet(f, d) {
   const was = S.inDoc && S.inDoc.key === f.month && S.inDoc.doc ? inputsForm() : null, both = f.both;
   if (d) takeDoc(f.month, d); else markOld("monthDoc", "yearDoc", "brandDoc", "rulesDoc", "inDoc");
@@ -191,14 +191,17 @@ function inMeet(f, d) {
   const rows = (x) => (x.split.edit ? x.split.rows.filter((r) => r.person_id || !blank(r.share)) : []), row = (x, id) => rows(x).find((r) => id && r.person_id === id);
   const share = (r) => (r ? readShare(r.share).value : null), shares = (x) => x.split.edit && JSON.stringify(rows(x).map((r) => [r.person_id, share(r)])), TICKS = ["commission", "eligible"];
   for (const n of rows(now)) { const r = row(f, n.person_id), w = row(was, n.person_id); if (r && w) TICKS.forEach((k) => keptMark(f.kept, k + ":" + n.person_id, r[k], w[k], n[k], w[k])); }
+  const everybody = new Set([was, now, f].flatMap(rows).map((r) => r.person_id).filter(Boolean));
   const ticked = rows(f).flatMap((r) => { const w = row(was, r.person_id); return w ? TICKS.filter((k) => r[k] !== w[k]).map((k) => [r, k]) : []; });
   if (shares(f) === shares(was) && ticked.every(([r]) => row(now, r.person_id))) {
     Object.assign(f.split, now.split);             // the same object: Undo of the copy writes into it
     ticked.forEach(([r, k]) => { row(f, r.person_id)[k] = r[k]; });
     both.forEach((k) => { if (k.startsWith("share:")) both.delete(k); });
+    everybody.forEach((id) => { const w = share(row(was, id)); keptMark(f.kept, "share:" + id, w, w, share(row(now, id)), { s100: w, name: personName(row(was, id) || row(now, id) || {}) }); });
   } else {
     rows(f).forEach((r) => { const w = row(was, r.person_id), n = row(now, r.person_id); r.typed = null; if (w && n) TICKS.forEach((k) => { if (r[k] === w[k]) r[k] = n[k]; }); });
-    for (const id of new Set(rows(f).concat(rows(now)).map((r) => r.person_id).filter(Boolean))) {
+    for (const id of everybody) {
+      f.kept.delete("share:" + id);                // the shares are typed here: they all go as they are in the form
       const mine = share(row(f, id)), there = share(row(now, id));
       if (mine === there) both.delete("share:" + id); else if (there !== share(row(was, id))) both.add("share:" + id);
     }
@@ -556,7 +559,7 @@ function targetsMoved(was, now, words) {
   if (was.store !== now.store) say.push(tr(now.store === null ? "The store target is now empty." : was.store === null ? "The store target is now {v}." : "The store target is now {v}, not {w}.", { v: soms(now.store), w: soms(was.store) }));
   if (others || turned) say.push(now.rows.length ? tr(turned ? "The month is now split by shares: {list}." : "The shares are now {list}.", { list: now.rows.map((r) => r.name + " " + sharePct(r.s100)).join(", ") }) : tr("Nobody is in the target split now."));
   const list = others || turned || was.mine;
-  return { text: say.concat(tr(list ? "That changes these personal targets:" : "The personal targets follow it.")).join(" "),
+  return { store: was.store !== now.store, shares: others || turned, text: say.concat(tr(list ? "That changes these personal targets:" : "The personal targets follow it.")).join(" "),
     rows: list ? moved.map(([label, a, b]) => ({ label, was: a ? tr("on your screen {v}", { v: soms(a.target) }) : tr("not on your screen"), becomes: b ? tr(words || "will be saved {v}", { v: soms(b.target) }) : tr("removed from the split") })) : [] };
 }
 
@@ -580,14 +583,15 @@ function targetChanges(f, d, inputs) {
   return rows;
 }
 
-// What only somebody else has changed and this save keeps, for the question: the figures, there and now, and the ticks. A store target
-// that moves the personal ones is told with them (targetsMoved).
+// What only somebody else has changed and this save keeps, for the question: the figures, the shares and the ticks, there and now. What
+// is told with the personal targets it moves (targetsMoved) is not said twice.
 function inputsKept(f, now, shown, moved) {
   const yn = (v) => tr(v ? "yes" : "no"), sum = (t) => soms(readAmount(t).value);
   return [...f.kept].map(([key, { held }]) => {
-    const [tick, id] = key.split(":"), r = id && now.split.rows.find((x) => x.person_id === id);
-    if (id) return r ? { label: tr(tick === "commission" ? "Commission applies: {name}" : "Eligible for programmes: {name}", { name: personName(r) }), was: yn(held), becomes: yn(r[tick]) } : null;
-    if (key === "plan_uzs") return moved ? null : { label: tr("Store target"), was: sum(held), becomes: sum(now.v.plan_uzs) };
+    const [tick, id] = key.split(":"), of = (x) => id && x.split.rows.find((r) => r.person_id === id), r = of(now);
+    if (tick === "share") return moved && moved.shares ? null : { label: tr("Target split: {name}", { name: held.name }), was: held.s100 === null ? "" : sharePct(held.s100), becomes: r ? sharePct(readShare(r.share).value) : tr("removed from the split") };
+    if (id) return r && of(f) ? { label: tr(tick === "commission" ? "Commission applies: {name}" : "Eligible for programmes: {name}", { name: personName(r) }), was: yn(held), becomes: yn(r[tick]) } : null;
+    if (key === "plan_uzs") return moved && moved.store ? null : { label: tr("Store target"), was: sum(held), becomes: sum(now.v.plan_uzs) };
     return { label: tr(IN_NAMES[key]), was: shown({ v: { [key]: held } }, key), becomes: shown(now, key) };
   }).filter(Boolean);
 }
@@ -601,9 +605,10 @@ function inputsAsk(f, d, inputs, stood) {
     .concat(money.filter((r) => r.key !== "plan_uzs" && f.both.has(r.key)));
   const moved = targetsMoved(stood, splitStands(f));
   if (!money.length && !theirs.length && !(moved && stood.mine)) return true;
-  const rest = money.filter((r) => !theirs.includes(r));
+  const rest = money.filter((r) => !theirs.includes(r)), since = sinceBox(theirs, d.inputs, moved);
   return kitConfirm({ title: tr(money.length ? "Save the targets for {m}?" : "Save the inputs for {m}?", { m: incMonth(f.month) }), ok: tr("Save"), lang: LANG,
-    body: [sinceBox(theirs, d.inputs, moved, inputsKept(f, now, shown, moved)), money.length ? tr("The personal targets and the incentive estimate follow at once.") : null, rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null] });
+    body: [since, money.length ? tr("The personal targets and the incentive estimate follow at once.") + (rest.length && since ? " " + ownLine(since, theirs) : "") : null, rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null,
+      keptBox(inputsKept(f, now, shown, moved), d.inputs, since)] });
 }
 // The form as it is sent, each box that cannot be read marked and the reason by Save: null then, and the first box at fault has the cursor.
 function inputsRead(f) {

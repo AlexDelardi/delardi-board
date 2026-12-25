@@ -536,9 +536,23 @@ async function mgrCatchUp(st, f, card) {
   renderAll();
   focusWhy($("#mgr-err"));
 }
-async function mgrDelete(card) {
+async function mgrDelete(shown) {
   const st = mgrState(), month = st.month;
   if (st.busy || S.locked) return;
+  const seq = ++mgrSeq;
+  // The month is read before the question, as before a save: somebody may have written down a payment on the card since.
+  st.busy = true;
+  renderAll();
+  let d = null, no = null;
+  try { d = await api("managers", { month }); } catch (e) { no = e; }
+  if (S.locked || S.mgr !== st || seq !== mgrSeq) return;                  // another month chosen meanwhile is loading: it is left alone
+  st.busy = false;
+  if (d) { st.doc = d; st.at = Date.now(); }
+  renderAll();
+  mgrFocus("mgr-delete-" + shown.card_id);
+  if (no) { toastStay(oneStop(tr("The card of {name} is not deleted.", { name: shown.name })) + " " + tr(no.raw || no.message)); return; }
+  const card = (d.cards || []).find((c) => c.card_id === shown.card_id);
+  if (!card) { mgrFocus("mgr-add-person"); toast(tr("This card was already deleted.")); return; }
   const yes = await kitConfirm({ title: tr("Delete the card of {name} for {month}?", { name: card.name, month: mgrMonth(month) }), body: num(card.paid) ? el("p", { class: "kit-calm" },
       figures(tr("The card and its lines are removed, with the record that {v} was paid.", { v: mgrMoney(card.paid, card.currency).replace(/ /g, "\u00a0") }) + " " + tr("Only the record goes: the payment itself is not reversed."))) : tr("The card and its lines are removed."),
     ok: tr("Delete card"), danger: true, lang: LANG });

@@ -3034,9 +3034,10 @@ Object.assign(RU, {
   "Checking…": "Проверяю…", "Nothing was saved.": "Ничего не сохранено.",
   "This is already on file. Nothing was sent.": "Это уже сохранено. Ничего не отправлено.",
   "This month was saved meanwhile by {who}, {when}.": "Пока форма была открыта, этот месяц уже сохранили: {who}, {when}.", "Other figures were saved here meanwhile.": "Пока форма была открыта, здесь уже сохранили другие значения.",
-  "You have both changed this. If you save, yours replaces theirs:": "Вы оба изменили это. Если сохранить, ваше значение заменит значение коллеги:",
-  "You have both changed these. If you save, yours replace theirs:": "Вы оба изменили эти значения. Если сохранить, ваши заменят значения коллеги:",
-  "Your colleague's change is kept:": "Изменение коллеги сохранится:", "Your colleague's changes are kept:": "Изменения коллеги сохранятся:",
+  "Another value was saved for this. If you save, yours replaces it:": "Для этой строки сохранили другое значение. Если сохранить, ваше его заменит:",
+  "Other values were saved for these. If you save, yours replace them:": "Для этих строк сохранили другие значения. Если сохранить, ваши их заменят:",
+  "This stays as saved:": "Это останется, как сохранено:", "This was saved meanwhile too, and stays:": "Это тоже сохранено за это время и останется:",
+  "Your changes:": "Ваши изменения:", "Your other changes:": "Другие ваши изменения:",
   "This account can no longer edit Performance, so nothing was saved.": "У этой учётной записи больше нет права изменять показатели, поэтому ничего не сохранено.",
   "This account no longer has access to the managers' KPIs, so nothing was saved.": "У этой учётной записи больше нет доступа к KPI руководителей, поэтому ничего не сохранено.",
 });
@@ -3144,13 +3145,14 @@ function keptMark(kept, key, mine, was, now, held) {
   else if (now !== was && !kept.has(key)) kept.set(key, { held, by: was });
   if (kept.has(key) && kept.get(key).by === now) kept.delete(key);
 }
-function sinceBox(rows, i, more, kept) {
-  const parts = [rows.length ? [tr(rows.length > 1 ? "You have both changed these. If you save, yours replace theirs:" : "You have both changed this. If you save, yours replaces theirs:"), rows] : null, more ? [more.text, more.rows] : null,
-    kept && kept.length ? [tr(kept.length > 1 ? "Your colleague's changes are kept:" : "Your colleague's change is kept:"), kept, " since-kept"] : null].filter(Boolean);
-  if (!parts.length) return null;
-  const who = i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Other figures were saved here meanwhile.");
-  return el("div", { class: "since" }, parts.map(([text, list, cls], k) => [el("p", { class: "kit-calm" + (cls || "") }, figures((k ? "" : who + " ") + text)), list.length ? kitChanges(list) : null]));
+const savedBy = (i) => (i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Other figures were saved here meanwhile."));
+const sinceLine = (text) => el("p", { class: "kit-calm" }, figures(text));
+function sinceBox(rows, i, more) {
+  const parts = [rows.length ? [tr(rows.length > 1 ? "Other values were saved for these. If you save, yours replace them:" : "Another value was saved for this. If you save, yours replaces it:"), rows] : null, more ? [more.text, more.rows] : null].filter(Boolean);
+  return parts.length ? el("div", { class: "since" }, parts.map(([text, list], k) => [sinceLine((k ? "" : savedBy(i) + " ") + text), list.length ? kitChanges(list) : null])) : null;
 }
+const keptBox = (rows, i, told) => (rows.length ? el("div", { class: "since kept" }, sinceLine(told ? tr("This was saved meanwhile too, and stays:") : savedBy(i) + " " + tr("This stays as saved:")), kitChanges(rows)) : null);
+const ownLine = (since, theirs) => (since ? tr(theirs.length ? "Your other changes:" : "Your changes:") : "");
 
 function refused(e) { renderAll(); if (e.status === 403) toastStay(tr(whyNot(e))).focus({ preventScroll: true }); }
 function focusWhy(why) {
@@ -4175,6 +4177,9 @@ function payKeep(was, now) {
     r.paid = box("paid", r.paid, old.paid, to.paid, s.paid);
     for (const k of Object.keys(to.counts)) if (k in r.counts) to.counts[k] = box(k, r.counts[k], old.counts[k], to.counts[k], s.programmes.find((p) => p.key === k));
     r.counts = to.counts;
+    const stood = (k, a, b) => keptMark(r.kept, k, a, a, b, a);
+    stood("eligible", s.eligible !== false, on.eligible !== false);
+    on.programmes.forEach((p) => { const o = s.programmes.find((x) => x.key === p.key); if (o) stood("auto:" + p.key, o.auto, p.auto); });
   }
 }
 const payKey = (r) => JSON.stringify([Object.keys(r.counts).sort().map((k) => [k, String(r.counts[k]).trim()]), String(r.paid).replace(/\s/g, "")]);
@@ -4214,13 +4219,16 @@ function payChanges(s, r) {
 function payKept(s, r) {
   return [...r.kept].map(([k, { held }]) => {
     if (k === "paid") return { label: tr("Paid"), was: soms(held), becomes: soms(s.paid) };
-    const p = s.programmes.find((x) => x.key === k);
+    if (k === "eligible") return { label: tr("Eligible for programmes: {name}", { name: s.seller }), was: tr(held ? "yes" : "no"), becomes: tr(held ? "no" : "yes") };
+    const auto = k.startsWith("auto:"), p = s.programmes.find((x) => x.key === (auto ? k.slice(5) : k));
+    if (auto) return p && s.eligible !== false && !p.overridden && !r.kept.has(p.key) && String(r.counts[p.key]).trim() === "" ? { label: countLabel(p), was: countWords(null, held), becomes: countWords(null, p.auto) } : null;
     return p && held ? { label: countLabel(p), was: countWords(countTyped(held), held.auto), becomes: countWords(countTyped(p), p.auto) } : null;
   }).filter(Boolean);
 }
-function payAfter(inc, s, r, stood) {
+function payAfter(inc, s, r, was) {
   const total = payEstimate(inc, s, r).total, paid = readAmount(r.paid).value, over = paid - total;
-  return el("div", { class: "inc-after" }, el("p", { class: "kit-calm", text: tr("After saving:") }), kitChanges([{ label: tr("Incentive estimate"), was: stood === total ? "" : soms(stood), becomes: soms(total) }]
+  return el("div", { class: "inc-after" }, el("p", { class: "kit-calm", text: tr("After saving:") }), kitChanges((num(was.commission) === num(s.commission) ? [] : [{ label: tr("Commission"), was: soms(was.commission), becomes: soms(s.commission) }])
+    .concat({ label: tr("Incentive estimate"), was: num(was.total) === total ? "" : soms(was.total), becomes: soms(total) })
     .concat(paid === null ? [] : [{ label: tr("Paid minus the estimate"), becomes: (over > 0 ? "+" : over < 0 ? "−" : "") + soms(Math.abs(over)) }])));
 }
 async function savePayout(seller) {
@@ -4247,13 +4255,13 @@ async function savePayout(seller) {
       return false;
     }
     takeDoc(month, d);
-    const now = payChanges(on, r), stood = num(s.total);
+    const now = payChanges(on, r);
     if (!now.changes.length) delete S.pay.rows[seller];
     drawAt(home + ".inc-save");
     if (!now.changes.length) { toast(tr("This is already on file. Nothing was sent.")); return null; }
     part = now.part;
-    const theirs = now.changes.filter((c) => r.both.has(c.key)), rest = now.changes.filter((c) => !theirs.includes(c));
-    const yes = await kitConfirm({ title: tr("Save the payout for {name}?", { name: seller }), body: [sinceBox(theirs, null, null, payKept(on, r)), rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null, payAfter(d.incentive, on, r, stood)],
+    const theirs = now.changes.filter((c) => r.both.has(c.key)), rest = now.changes.filter((c) => !theirs.includes(c)), since = sinceBox(theirs);
+    const yes = await kitConfirm({ title: tr("Save the payout for {name}?", { name: seller }), body: [since, rest.length ? ownLine(since, theirs) : null, rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null, payAfter(d.incentive, on, r, s), keptBox(payKept(on, r), null, since)],
       ok: tr("Save"), lang: LANG });
     return yes && mine() ? Object.assign({ month, seller }, part) : false;
   },
@@ -4503,14 +4511,17 @@ function inMeet(f, d) {
   const rows = (x) => (x.split.edit ? x.split.rows.filter((r) => r.person_id || !blank(r.share)) : []), row = (x, id) => rows(x).find((r) => id && r.person_id === id);
   const share = (r) => (r ? readShare(r.share).value : null), shares = (x) => x.split.edit && JSON.stringify(rows(x).map((r) => [r.person_id, share(r)])), TICKS = ["commission", "eligible"];
   for (const n of rows(now)) { const r = row(f, n.person_id), w = row(was, n.person_id); if (r && w) TICKS.forEach((k) => keptMark(f.kept, k + ":" + n.person_id, r[k], w[k], n[k], w[k])); }
+  const everybody = new Set([was, now, f].flatMap(rows).map((r) => r.person_id).filter(Boolean));
   const ticked = rows(f).flatMap((r) => { const w = row(was, r.person_id); return w ? TICKS.filter((k) => r[k] !== w[k]).map((k) => [r, k]) : []; });
   if (shares(f) === shares(was) && ticked.every(([r]) => row(now, r.person_id))) {
     Object.assign(f.split, now.split);
     ticked.forEach(([r, k]) => { row(f, r.person_id)[k] = r[k]; });
     both.forEach((k) => { if (k.startsWith("share:")) both.delete(k); });
+    everybody.forEach((id) => { const w = share(row(was, id)); keptMark(f.kept, "share:" + id, w, w, share(row(now, id)), { s100: w, name: personName(row(was, id) || row(now, id) || {}) }); });
   } else {
     rows(f).forEach((r) => { const w = row(was, r.person_id), n = row(now, r.person_id); r.typed = null; if (w && n) TICKS.forEach((k) => { if (r[k] === w[k]) r[k] = n[k]; }); });
-    for (const id of new Set(rows(f).concat(rows(now)).map((r) => r.person_id).filter(Boolean))) {
+    for (const id of everybody) {
+      f.kept.delete("share:" + id);
       const mine = share(row(f, id)), there = share(row(now, id));
       if (mine === there) both.delete("share:" + id); else if (there !== share(row(was, id))) both.add("share:" + id);
     }
@@ -4819,7 +4830,7 @@ function targetsMoved(was, now, words) {
   if (was.store !== now.store) say.push(tr(now.store === null ? "The store target is now empty." : was.store === null ? "The store target is now {v}." : "The store target is now {v}, not {w}.", { v: soms(now.store), w: soms(was.store) }));
   if (others || turned) say.push(now.rows.length ? tr(turned ? "The month is now split by shares: {list}." : "The shares are now {list}.", { list: now.rows.map((r) => r.name + " " + sharePct(r.s100)).join(", ") }) : tr("Nobody is in the target split now."));
   const list = others || turned || was.mine;
-  return { text: say.concat(tr(list ? "That changes these personal targets:" : "The personal targets follow it.")).join(" "),
+  return { store: was.store !== now.store, shares: others || turned, text: say.concat(tr(list ? "That changes these personal targets:" : "The personal targets follow it.")).join(" "),
     rows: list ? moved.map(([label, a, b]) => ({ label, was: a ? tr("on your screen {v}", { v: soms(a.target) }) : tr("not on your screen"), becomes: b ? tr(words || "will be saved {v}", { v: soms(b.target) }) : tr("removed from the split") })) : [] };
 }
 
@@ -4844,9 +4855,10 @@ function targetChanges(f, d, inputs) {
 function inputsKept(f, now, shown, moved) {
   const yn = (v) => tr(v ? "yes" : "no"), sum = (t) => soms(readAmount(t).value);
   return [...f.kept].map(([key, { held }]) => {
-    const [tick, id] = key.split(":"), r = id && now.split.rows.find((x) => x.person_id === id);
-    if (id) return r ? { label: tr(tick === "commission" ? "Commission applies: {name}" : "Eligible for programmes: {name}", { name: personName(r) }), was: yn(held), becomes: yn(r[tick]) } : null;
-    if (key === "plan_uzs") return moved ? null : { label: tr("Store target"), was: sum(held), becomes: sum(now.v.plan_uzs) };
+    const [tick, id] = key.split(":"), of = (x) => id && x.split.rows.find((r) => r.person_id === id), r = of(now);
+    if (tick === "share") return moved && moved.shares ? null : { label: tr("Target split: {name}", { name: held.name }), was: held.s100 === null ? "" : sharePct(held.s100), becomes: r ? sharePct(readShare(r.share).value) : tr("removed from the split") };
+    if (id) return r && of(f) ? { label: tr(tick === "commission" ? "Commission applies: {name}" : "Eligible for programmes: {name}", { name: personName(r) }), was: yn(held), becomes: yn(r[tick]) } : null;
+    if (key === "plan_uzs") return moved && moved.store ? null : { label: tr("Store target"), was: sum(held), becomes: sum(now.v.plan_uzs) };
     return { label: tr(IN_NAMES[key]), was: shown({ v: { [key]: held } }, key), becomes: shown(now, key) };
   }).filter(Boolean);
 }
@@ -4857,9 +4869,10 @@ function inputsAsk(f, d, inputs, stood) {
     .concat(money.filter((r) => r.key !== "plan_uzs" && f.both.has(r.key)));
   const moved = targetsMoved(stood, splitStands(f));
   if (!money.length && !theirs.length && !(moved && stood.mine)) return true;
-  const rest = money.filter((r) => !theirs.includes(r));
+  const rest = money.filter((r) => !theirs.includes(r)), since = sinceBox(theirs, d.inputs, moved);
   return kitConfirm({ title: tr(money.length ? "Save the targets for {m}?" : "Save the inputs for {m}?", { m: incMonth(f.month) }), ok: tr("Save"), lang: LANG,
-    body: [sinceBox(theirs, d.inputs, moved, inputsKept(f, now, shown, moved)), money.length ? tr("The personal targets and the incentive estimate follow at once.") : null, rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null] });
+    body: [since, money.length ? tr("The personal targets and the incentive estimate follow at once.") + (rest.length && since ? " " + ownLine(since, theirs) : "") : null, rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null,
+      keptBox(inputsKept(f, now, shown, moved), d.inputs, since)] });
 }
 function inputsRead(f) {
   const off = [], fail = (msg) => { setWhy(f, msg, off); const at = $('#inputs-form [aria-invalid="true"]'); if (at) at.focus(); return null; };
@@ -5542,9 +5555,22 @@ async function mgrCatchUp(st, f, card) {
   renderAll();
   focusWhy($("#mgr-err"));
 }
-async function mgrDelete(card) {
+async function mgrDelete(shown) {
   const st = mgrState(), month = st.month;
   if (st.busy || S.locked) return;
+  const seq = ++mgrSeq;
+  st.busy = true;
+  renderAll();
+  let d = null, no = null;
+  try { d = await api("managers", { month }); } catch (e) { no = e; }
+  if (S.locked || S.mgr !== st || seq !== mgrSeq) return;
+  st.busy = false;
+  if (d) { st.doc = d; st.at = Date.now(); }
+  renderAll();
+  mgrFocus("mgr-delete-" + shown.card_id);
+  if (no) { toastStay(oneStop(tr("The card of {name} is not deleted.", { name: shown.name })) + " " + tr(no.raw || no.message)); return; }
+  const card = (d.cards || []).find((c) => c.card_id === shown.card_id);
+  if (!card) { mgrFocus("mgr-add-person"); toast(tr("This card was already deleted.")); return; }
   const yes = await kitConfirm({ title: tr("Delete the card of {name} for {month}?", { name: card.name, month: mgrMonth(month) }), body: num(card.paid) ? el("p", { class: "kit-calm" },
       figures(tr("The card and its lines are removed, with the record that {v} was paid.", { v: mgrMoney(card.paid, card.currency).replace(/ /g, "\u00a0") }) + " " + tr("Only the record goes: the payment itself is not reversed."))) : tr("The card and its lines are removed."),
     ok: tr("Delete card"), danger: true, lang: LANG });

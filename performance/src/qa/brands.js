@@ -75,6 +75,14 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  await run("brands: a brand sold last year and not now, in the chart", async () => {
+    const none = (d) => { const b = d.brands.find((x) => x.brand === "Zz Brand"); Object.assign(b, { net: 0, share: 0, units: 0, asp: null, discount_pct: null }); return d; };
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/brands", patch: { brands: none } });
+    await page.waitForSelector("#br-table"); await page.hover('#br-chart .bar[data-key="Zz Brand"]'); const tip = norm(await page.textContent("#br-chart .chart-tip"));
+    check("brands: its tooltip has a share of nothing, as the table has", /^Zz Brand/.test(tip) && /Share0\.0%$/.test(tip) && errors.length === 0, tip + errors.join());
+    await ctx.close();
+  });
+
   // Nothing sold is a zero, sold last year or not is a figure or a dash; the chart says what it leaves out (P20).
   await run("brands: what sold, what did not, and what the chart leaves out", async () => {
     const own = mock.handle; rich(mock, { neg: true });

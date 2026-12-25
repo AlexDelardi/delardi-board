@@ -217,12 +217,12 @@ module.exports = async (run, browser) => {
     check("delete: Cancel deletes nothing", callsOf("delete_manager_card").length === 0 && !!(await page.$("#mgr-card-" + effId)));
     // a card with what was paid on it: the sum is named, and that only its record goes
     const boss = mock.mgrCards.find((c) => c.month === "2031-10" && c.person_id !== EFF), bossId = boss.card_id, paidWas = boss.paid;
-    await page.evaluate((id) => { S.mgr.doc.cards.find((c) => c.card_id === id).paid = 1300; }, bossId);
+    boss.paid = 1300;                              // written down by somebody else since this page was read
     await page.click("#mgr-delete-" + bossId); q = await confirmInfo(page); const said = () => page.$$eval(".kit-confirm .kit-calm", (n) => n.map((x) => x.textContent.replace(/\s+/g, " ").trim()).join(" "));
     check("delete: what was paid is named, and that only the record of it goes", (await said()) === "The card and its lines are removed, with the record that USD 1 300 was paid. Only the record goes: the payment itself is not reversed.", await said());
     await confirmCancel(page); await page.evaluate(() => setLang("ru")); await page.click("#mgr-delete-" + bossId); await page.waitForSelector(".kit-confirm");
     check("delete, RU: the same", (await said()) === "Карточка и её строки будут удалены вместе с записью о выплате: USD 1 300. Удаляется только запись, сама выплата не отменяется.", await said());
-    await confirmCancel(page); await page.evaluate(([id, was]) => { S.mgr.doc.cards.find((c) => c.card_id === id).paid = was; setLang("en"); }, [bossId, paidWas]);
+    await confirmCancel(page); await page.evaluate(() => setLang("en")); boss.paid = paidWas;
     await page.click("#mgr-delete-" + effId); await confirmOk(page);
     await page.waitForSelector("#mgr-card-" + effId, { state: "detached" });
     check("delete: the card's reference is sent and the card goes", JSON.stringify(callsOf("delete_manager_card").map((c) => c.card_id)) === JSON.stringify([effId]) && (await page.$$eval(".mgr-card", (cs) => cs.length)) === 2
@@ -416,12 +416,23 @@ module.exports = async (run, browser) => {
     await page.click("#mgr-delete-31"); await confirmOk(page); await page.waitForSelector("#toast-stay p");
     check("a delete that did not reach the service: the card stays and that is said", !!(await page.$("#mgr-card-31")) && (await page.$eval("#toast-stay p", (n) => n.textContent)) === "The card of Zz Manager Dee is not deleted. No connection. Check the Wi-Fi and try again.");
     await page.click("#toast-stay button");
-    mock.mgrCards.splice(mock.mgrCards.findIndex((c) => c.card_id === 31), 1);
-    await page.click("#mgr-delete-31"); await confirmOk(page); await page.waitForSelector("#mgr-card-31", { state: "detached" });
+    // the month is read before the question: it cannot be, and it can but another month is chosen meanwhile
+    net.managers = ["abort"]; await page.click("#mgr-delete-31"); await page.waitForSelector("#toast-stay p");
+    check("delete: the month cannot be read: said, nothing asked, nothing sent", (await page.$eval("#toast-stay p", (n) => n.textContent)) === "The card of Zz Manager Dee is not deleted. No connection. Check the Wi-Fi and try again." && !(await page.$(".kit-confirm")) && callsOf("delete_manager_card").length === 1 && !!(await page.$("#mgr-card-31")) && await page.isEnabled("#mgr-delete-31") && (await page.evaluate(() => document.activeElement.id)) !== "", JSON.stringify(callsOf("delete_manager_card")));
+    await page.click("#toast-stay button");
+    net.managers = [300]; await page.click("#mgr-delete-31"); await page.waitForTimeout(60); const offs = await page.isDisabled("#mgr-delete-31"); await page.click("#mgr-month-prev").catch(() => {}); await page.waitForTimeout(500); if (await page.$(".kit-confirm")) await confirmCancel(page); await mgrLoaded(page);
+    check("delete: while the month is read the button is off, and the page is in use again after it", offs && !(await page.evaluate(() => S.mgr.busy)), String(offs));
+    if (await page.evaluate(() => S.mgr.month !== "2031-10")) { await page.click("#mgr-month-next"); await mgrLoaded(page); }
+    // deleted by somebody else before the button is pressed: no question; while the question stands there: said after it
+    const dee = mock.mgrCards.find((c) => c.card_id === 31), gone31 = () => mock.mgrCards.splice(mock.mgrCards.findIndex((c) => c.card_id === 31), 1), no = callsOf("delete_manager_card").length;
+    gone31(); await page.click("#mgr-delete-31"); await page.waitForSelector("#mgr-card-31", { state: "detached" });
+    check("a card somebody else has deleted before: said without a question, and nothing is sent", (await page.$eval("#toast", (n) => n.textContent)) === "This card was already deleted." && !(await page.$(".kit-confirm")) && callsOf("delete_manager_card").length === no);
+    mock.mgrCards.push(dee); await page.click("#mgr-month-prev"); await mgrLoaded(page); await page.click("#mgr-month-next"); await mgrLoaded(page);
+    await page.click("#mgr-delete-31"); await page.waitForSelector(".kit-confirm"); gone31(); await confirmOk(page); await page.waitForSelector("#mgr-card-31", { state: "detached" });
     check("a card somebody else has deleted goes, and that is said", (await page.$eval("#toast", (n) => n.textContent)) === "This card was already deleted." && !(await page.$("#toast-stay")) && !!(await page.$("#mgr-empty")));
     await ctx.close();
     ({ ctx, page, errors, net } = await openAt());
-    net.delete_manager_card = ["lost"]; net.managers = ["abort"];
+    net.delete_manager_card = ["lost"]; net.managers = [0, "abort"];
     await page.click("#mgr-delete-32"); await confirmOk(page); await page.waitForSelector("#toast-stay p");
     check("neither answer comes: it is said that it is not certain, and the month can be read again", (await page.$eval("#toast-stay p", (n) => n.textContent)) === "No answer came. It is not certain that the card of Boss Zz is deleted." && !!(await page.$("#mgr-retry")));
     check("delete, answers lost: no script errors", errors.length === 0, errors.join(" | "));
