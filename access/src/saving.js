@@ -34,8 +34,10 @@ function inTurn(work) {
    After a lock, or in another session, none of them is called. */
 function saveRun(o) {
   if (S.locked || S.saves[o.key]) return Promise.resolve();
+  stayOff((n) => n.dataset.key === o.key);         // what was said of it before
   const token = S.token, over = () => gone(token), save = S.saves[o.key] = { o, lost: false, unsure: false };
   cardHeld();                                      // card.js
+  const said = (say) => { sayingOf = o.key; try { say(); } finally { sayingOf = null; } };
   const run = inTurn(async () => {
     if (over()) return;
     let r = null, err = null;
@@ -44,7 +46,7 @@ function saveRun(o) {
     changes++;
     if (!err || !mayBeSaved(err)) {
       delete S.saves[o.key];
-      if (!err) o.took(r); else { saveFails++; o.failed(err, err.message); }
+      if (!err) o.took(r); else { saveFails++; said(() => o.failed(err, err.message)); }
       cardHeld();
       return;
     }
@@ -55,6 +57,10 @@ function saveRun(o) {
     cardHeld();
     renderAll();
   });
+  return waitFor(run);
+}
+// A way out waits for this (a change, a new passcode).
+function waitFor(run) {
   saveNow = run;
   run.then(() => {}, () => {}).then(() => { if (saveNow === run) saveNow = null; });
   return run;
@@ -68,8 +74,8 @@ async function settle(kind) {
     if (S.saves[key] !== save) continue;
     delete S.saves[key];
     if (on) { save.o.took(null); cardHeld(); continue; }
-    saveFails++;
-    save.o.failed(save.err, save.err.status ? save.err.message + " " + tr(NOT_SAVED) : tr(NOT_SAVED));
+    saveFails++; sayingOf = key;
+    try { save.o.failed(save.err, save.err.status ? save.err.message + " " + tr(NOT_SAVED) : tr(NOT_SAVED)); } finally { sayingOf = null; }
     cardHeld();
   }
 }
@@ -80,8 +86,8 @@ const unsureOf = (key, about) => unsureAt(key) && S.saves[key].o.about === about
 const savedSay = (r, text) => (r ? text : tr("It was saved.") + (text ? " " + text : ""));
 const againBtn = (kind) => el("button", { type: "button", class: "btn again", disabled: S[kind].busy ? true : null, onclick: () => load(kind), text: tr("Check again") });
 const unsureBox = (kind, id) => el("div", { class: "unsure-box", role: "alert", id: id || null }, el("p", { text: tr("No answer came. It is not known whether this was saved.") }), againBtn(kind));
-// the browser's own warning while an answer is on its way (what is typed and not sent has the kit's)
-window.addEventListener("beforeunload", (e) => { if (saveNow && !S.locked && !(typeof kitHubLeaving !== "undefined" && kitHubLeaving)) { e.preventDefault(); e.returnValue = ""; } });
+// the browser's own warning while an answer is on its way or one's own new passcode is on show (what is typed and not sent has the kit's)
+window.addEventListener("beforeunload", (e) => { if ((saveNow || ownNew) && !S.locked && !(typeof kitHubLeaving !== "undefined" && kitHubLeaving)) { e.preventDefault(); e.returnValue = ""; } });
 
 /* ------------------------------------------------------------ the ways out
    Typed and not saved (ui/unsaved.js asks before every way out while it is): the person form differs from what was
@@ -103,7 +109,7 @@ function dropTyping() {
   if (deviceDirty()) { S.devices.editing = null; renderAll(); }
 }
 // May the person go? The question about what is typed, then the answer to the save on its way, then the question again if
-// more was typed meanwhile. agreed: the typing (typedKey) the person has already said Leave about. → a promise of true / false
+// more was typed meanwhile. A passcode that came on screen while one waited is to be read first: one stays. agreed: the typing (typedKey) the person has already said Leave about. → a promise of true / false
 async function mayLeave(agreed) {
   for (;;) {
     if (typingDirty() && typedKey() !== agreed) {
@@ -112,10 +118,11 @@ async function mayLeave(agreed) {
     }
     if (S.locked) return false;
     if (!saveNow) return true;
-    const fails = saveFails;
-    toast(tr("Still saving…"));
+    const fails = saveFails, word = tr("Still saving…");
+    toast(word, false, true);
     await saveNow.catch(() => {});
-    if (S.locked || saveFails !== fails) return false;
+    if ($("#toast").textContent === word) toastOff();
+    if (S.locked || saveFails !== fails || codeOpen()) return false;
   }
 }
 // The ways out of the kit's bar and menu (ui/shell.js), which has asked about the typing by then. to: the address, none for Lock.
@@ -127,13 +134,21 @@ async function kitLeave(to) {
   return true;
 }
 // Lock always locks. A save on its way gets two seconds, so that it can still be told whether it went; then the page locks, whatever
-// became of it, and asks nothing more. Meanwhile no code comes on screen (codes.js looks at locking). → true, always
+// became of it, and asks nothing more. Meanwhile no code comes on screen (codes.js looks at locking). The one exception: one's own new
+// passcode is on its way. The old one is dead by then, and locked now nobody would ever see the new one: Lock waits for its box, and
+// the box's button locks. → true; false when that box stands there
 const LOCK_WAIT_MS = 2000;
 let locking = false;
 async function lockSoon() {
+  if (ownRun && !S.locked) {
+    toast(tr("Your new passcode is on its way. Wait for it."), false, true);
+    await ownRun.catch(() => {});
+    toastOff();
+    if (S.locked || codeOpen()) return S.locked;
+  }
   locking = true;
   if (saveNow && !S.locked) {
-    toast(tr("Still saving…"));
+    toast(tr("Still saving…"), false, true);
     await Promise.race([saveNow.catch(() => {}), new Promise((done) => setTimeout(done, LOCK_WAIT_MS))]);
   }
   return true;
@@ -154,12 +169,38 @@ function linkGo(e) {
   leaveThen(() => { location.hash = href; });
 }
 
-/* ------------------------------------------------------------- the message */
-function toast(msg, isErr) {
+/* ------------------------------------------------------------ the messages
+   toast(text): a passing word, 4 seconds; with hold it stands until the next one or toastOff().
+   toast(text, true): what was refused or failed. It stays until it is closed (×), the page is locked, or the same thing is
+   changed again (key: what the change is about, as in saveRun); said again it is still one line. */
+let sayingOf = null;               // what the change is about whose outcome is being said (saveRun)
+function toast(msg, isErr, hold) {
+  if (isErr) return toastStay(msg, sayingOf);
   const t = $("#toast");
   t.textContent = msg;
-  t.classList.toggle("err", !!isErr);
+  toastPlace();
   t.classList.add("show");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove("show"), 4200);
+  if (!hold) toast._t = setTimeout(toastOff, 4200);
 }
+function toastOff() { clearTimeout(toast._t); $("#toast").classList.remove("show"); }
+function toastStay(msg, key) {
+  let host = $("#toast-stay");
+  if (!host) { host = el("div", { id: "toast-stay", class: "toast err show", role: "alert" }); document.body.appendChild(host); }
+  toastOff();
+  [...host.children].filter((n) => n.firstChild.textContent === msg || (key && n.dataset.key === key)).forEach((n) => n.remove());
+  host.appendChild(el("div", { "data-key": key || null }, el("p", { text: msg }), el("button", { type: "button", "aria-label": tr("Close"), text: "×", onclick: (e) => stayOff((n) => n === e.currentTarget.parentElement) })));
+  host.scrollTop = host.scrollHeight;
+  toastPlace();
+}
+// takes away the lines this says yes to; the keyboard goes on on the page
+function stayOff(which) {
+  const host = $("#toast-stay");
+  if (!host) return;
+  const had = host.contains(document.activeElement);
+  [...host.children].filter(which).forEach((n) => n.remove());
+  if (!host.firstChild) host.remove();
+  if (had && !document.activeElement.closest("#toast-stay")) focusCard("#main button:not(:disabled), #main a[href]");
+  toastPlace();
+}
+function toastPlace() { const host = $("#toast-stay"); $("#toast").style.bottom = host ? Math.round(window.innerHeight - host.getBoundingClientRect().top + 8) + "px" : ""; }

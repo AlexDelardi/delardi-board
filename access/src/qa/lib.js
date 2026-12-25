@@ -139,7 +139,9 @@ const loaded = (page) => page.waitForFunction(() => typeof S !== "undefined" && 
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const names = (page, sel) => page.$$eval(sel + " .person-name", (ns) => ns.map((n) => n.textContent));
 const callsOf = (a) => mock.calls.filter((c) => c.action === a);
-const toastText = (page) => page.textContent("#toast");
+// What the page said last: the passing word while it stands (a refusal puts it away), else the refusal that stays until it is closed.
+const stayText = (page) => page.evaluate(() => { const l = document.querySelector("#toast-stay > :last-child p"); return l ? l.textContent : ""; });
+const toastText = async (page) => ((await page.$("#toast.show")) ? "" : await stayText(page)) || page.textContent("#toast");
 async function go(page, hash) { await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForTimeout(60); }
 // The kit's top bar and menu (ui/shell.js). barParts: the bar's visible parts, in order; barTitle: the name it shows.
 const barParts = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part]")]
@@ -184,5 +186,5 @@ const counts = () => ({ pass, fail });
 module.exports = {
   results, counts,
   fs, path, mock, HTML_FILE, PAGE_URL, API, SHOTS, BUILT, CF, yes, no, cfInfo, rowsAre, check, recordGates, setup, answer, HOME, HUB_API, setupHub,
-  SESSION_KEY, sessionFor, login, gates, handedOver, loaded, noHScroll, names, callsOf, toastText, go, barParts, barTitle, openMenu, closeMenu, chooseLang, shot, person, choose, openCard, cell,
+  SESSION_KEY, sessionFor, login, gates, handedOver, loaded, noHScroll, names, callsOf, toastText, stayText, go, barParts, barTitle, openMenu, closeMenu, chooseLang, shot, person, choose, openCard, cell,
 };

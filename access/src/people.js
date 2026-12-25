@@ -45,7 +45,7 @@ function whoList(id, more = {}) {
   const pick = el("select", { id: "who", onchange: (e) => { const v = e.target.value; e.target.value = known ? id : ""; if (v) goWho(v); } },
     known ? null : el("option", { value: "", selected: true, text: tr("Choose a person") }),
     known && !only(one) ? el("option", { value: id, selected: true, text: one.name + " · " + tr("does not have it") }) : null,
-    WHO_GROUPS.map(([, label, has]) => { const list = allPeople().filter((p) => has(p) && only(p)); return list.length ? el("optgroup", { label: groupLabel(label) }, list.map((p) => el("option", { value: p.person_id, selected: p.person_id === id ? true : null, text: [p.name, p.role, whoState(p)].filter(Boolean).join(" · ") }))) : null; }));
+    WHO_GROUPS.map(([, label, has]) => { const list = allPeople().filter((p) => has(p) && only(p)); return list.length ? el("optgroup", { label: groupLabel(label) }, list.map((p) => el("option", { value: p.person_id, selected: p.person_id === id ? true : null, text: [p.name, whoState(p, true), p.role].filter(Boolean).join(" · ") }))) : null; }));
   return el("div", { id: "who-list" }, more.over, el("div", { class: "frame who-frame" }, el("div", { class: "phead" }, el("h2", { class: "h2", text: tr("People") }), el("span", { class: "count num", text: String(allPeople().filter(only).length) })), search, box), el("label", { class: "field who-pick" }, el("span", { class: "lbl", text: tr("Person") }), pick));
 }
 // Nobody is chosen, or an id nobody has: said so. Never somebody else instead.

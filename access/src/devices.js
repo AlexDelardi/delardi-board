@@ -6,6 +6,7 @@
    row, typed: the text), so that the list may be read and drawn again under it; while it is saved the field is held.
    Names and labels are written by people and browsers, so they only ever go onto the page as text. */
 Object.assign(RU, {
+  "{name}: the new name is not saved.": "{name}: новое название не сохранено.",
   "This device": "Это устройство", "the device": "устройство",
   "You are using it now. Its next sign-in will count as a new device.": "Вы сейчас работаете с него. Следующий вход с него будет считаться новым устройством.",
 });
@@ -39,8 +40,8 @@ async function nameMayGo() {
 }
 // The keyboard goes on at the row's Edit, unless the person is somewhere else by now.
 function toEdit(id) {
-  const a = document.activeElement, b = $('#devices tr[data-id="' + id + '"] .dev-edit');
-  if (b && !b.disabled && (!a || a === document.body)) b.focus({ preventScroll: true });
+  const b = $('#devices tr[data-id="' + id + '"] .dev-edit');
+  if (b && !b.disabled && focusLost()) b.focus({ preventScroll: true });
 }
 async function editName(d) {
   const st = S.devices;
@@ -48,7 +49,7 @@ async function editName(d) {
   if (deviceDirty() && !(await nameMayGo())) return;                 // nothing typed: no waiting, or an iPad keeps its keyboard down
   const x = deviceById(d.id);
   if (!x || S.saves[deviceKey(d)]) return;
-  st.editing = d.id; st.typed = x.name || "";
+  st.editing = d.id; st.typed = x.name || ""; st.editErr = null;
   renderAll();
   const i = $("#dev-input");
   if (i) { i.focus(); i.select(); }
@@ -66,15 +67,29 @@ function saveName(d) {
   renameDevice(x, st.typed);
   renderAll();
 }
-// Saved, the new name stands there; refused, the name on file; never what was only typed.
+// Saved, the new name stands there. Refused or not on file: the field is open again with what was typed, and the reason under it;
+// from another screen, or when another row is being typed in by then, it is said in a message.
 function renameDevice(d, name) {
   const want = deviceName(name), done = () => { renderAll(); toEdit(d.id); load("devices", true); };
+  const again = (why) => {
+    const st = S.devices, row = route().name === "devices" && deviceById(d.id) && (st.editing === null || !deviceDirty());
+    if (!row) { toast(tr("{name}: the new name is not saved.", { name: deviceNamed(deviceById(d.id) || d) }) + " " + why, true); renderAll(); return; }
+    st.editing = d.id; st.typed = name; st.editErr = why;
+    renderAll();
+    const i = $("#dev-input"); if (i && focusLost()) i.focus({ preventScroll: true });
+  };
   return saveRun({ key: deviceKey(d), kind: "devices", typed: name,
     send: () => api("device_rename", { id: d.id, name }),
     stands: () => { const x = deviceById(d.id); return !!x && (x.name || "") === want; },
     took: (r) => { const x = deviceById(d.id); if (x) x.name = want || null; toast(savedSay(r, tr("Device renamed."))); if (r) done(); else { renderAll(); toEdit(d.id); } },
-    failed: (e, why) => { toast(why, true); done(); },
-    unsure: renderAll });
+    failed: async (e, why) => {
+      const st = S.devices;
+      again(why);
+      await load("devices", true);                 // the row itself may be gone by now, and the reason with it
+      if (S.devices !== st || st.editing !== d.id || !st.data || deviceById(d.id)) return;
+      st.editing = null; toast(tr("{name}: the new name is not saved.", { name: deviceNamed(d) }) + " " + why, true);
+    },
+    unsure: () => { renderAll(); const b = $('#devices tr[data-id="' + d.id + '"] .again'); if (b && focusLost()) b.focus({ preventScroll: true }); } });
 }
 async function forgetDevice(d) {
   if (!(await nameMayGo())) return;
@@ -83,14 +98,21 @@ async function forgetDevice(d) {
     ok: tr("Forget"), danger: true, lang: LANG });
   if (!yes || S.locked) return;
   if (S.devices.editing === d.id) S.devices.editing = null;
+  let after = null;
   const done = saveRun({ key: deviceKey(d), kind: "devices",
     send: () => api("device_forget", { id: d.id }),
     stands: () => !deviceById(d.id),
-    took: (r) => { if (S.devices.data) S.devices.data = S.devices.data.filter((x) => x.id !== d.id); toast(savedSay(r, tr("{name} is forgotten.", { name: t }))); renderAll(); if (r) load("devices", true); },
+    took: (r) => {
+      const all = S.devices.data || [], next = all[all.findIndex((x) => x.id === d.id) + 1];
+      S.devices.data = all.filter((x) => x.id !== d.id);
+      toast(savedSay(r, tr("{name} is forgotten.", { name: t }))); renderAll();
+      after = (next || S.devices.data[S.devices.data.length - 1] || {}).id;
+      if (r) load("devices", true); },
     failed: (e, why) => { toast(why, true); renderAll(); load("devices", true); },
     unsure: renderAll });
   renderAll();
   await done;
+  if (after && route().name === "devices" && !S.locked) toEdit(after);          // its row is gone: the keyboard goes on at the next one
 }
 /* -------------------------------------------------------------- the table */
 function nameCell(d) {
@@ -100,13 +122,15 @@ function nameCell(d) {
   if (open || held) {
     return el("div", { class: "dev-first is-open", onkeydown: (e) => { if (open && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); dropName(d); } } },
       num, el("span", { class: "dev-form" }, el("input", { type: "text", class: "dev-input", id: open ? "dev-input" : null, maxlength: "40", value: open ? st.typed : save.o.typed, disabled: held ? true : null, autocomplete: "off", "aria-label": tr("Name this device"),
-        oninput: (e) => { st.typed = e.target.value; },
+        "aria-invalid": open && st.editErr ? "true" : null, "aria-describedby": open && st.editErr ? "dev-err" : null, oninput: (e) => { st.typed = e.target.value; },
         onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveName(d); } } }),
       el("span", { class: "dev-do" },
         el("button", { type: "button", class: "btn primary dev-save", disabled: held ? true : null, onclick: () => saveName(d), text: tr(held ? "Saving…" : "Save") }),
-        el("button", { type: "button", class: "btn dev-cancel", disabled: held ? true : null, onclick: () => dropName(d), text: tr("Cancel") }))), here);
+        el("button", { type: "button", class: "btn dev-cancel", disabled: held ? true : null, onclick: () => dropName(d), text: tr("Cancel") }))), open && st.editErr ? el("p", { class: "form-err dev-err", id: "dev-err", role: "alert", text: st.editErr }) : null, here);
   }
-  if (save && save.unsure) return el("div", { class: "dev-first" }, num, el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), againBtn("devices"));
+  // not known: whose row it is, what it was to be named, and that nobody can tell yet
+  if (save && save.unsure) return el("div", { class: "dev-first is-open" }, num, el("span", { class: "dev-was", text: deviceTitle(d) + (save.o.typed === undefined ? "" : " → " + (deviceName(save.o.typed) || tr("Not named"))) }),
+    el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), againBtn("devices"), el("span", { class: "small dev-say", text: tr("No answer came. It is not known whether this was saved.") }), here);
   return el("div", { class: "dev-first" },
     el("div", { class: "dev-names" }, el("div", { class: "dev-line" }, num,
       el("span", { class: "dev-name" + (blank(d.name) ? " none" : ""), onclick: () => editName(d), text: blank(d.name) ? tr("Not named") : d.name })), here),

@@ -589,14 +589,16 @@ again.
 
 ## Access: two administrators, no copied rights, notices with values (slice 6.6b)
 
-`20270110_acc_w6_01_access.sql`. One new column (`sec_notices.data`), four new functions, twelve changed, two texts of the tool table. No
+`20270110_acc_w6_01_access.sql`. Two new columns (`sec_notices.data`, `ses_devices.handed_over`), five new functions, twelve changed, two texts of the tool table. No
 right of anybody changes.
 
 - **Two administrators, one person.** `acc_save_person` takes `was`: role, rep and sells as the form had seen them. A field that the
   save would change and that is no longer so refuses the whole save. The page from before sends no `was`; nothing is compared then.
 - **Rights are given one by one** (the owner, 25 Dec 2026): `copy_from` is refused, a new person starts with every right off.
-- **Another administrator's passcode** cannot be looked up, only replaced. Looking one up and replacing an administrator's leave a notice
-  (`passcode_shown`, `passcode_replaced`), as already read when the one who acts is the only active administrator. (`acc_passcode_notice`.)
+- **Another administrator's passcode** cannot be looked up, only replaced. It is one while the person holds "manage access", and also when
+  the right was taken away after the passcode was issued (`acc_admin_code`). Looking one up and replacing an administrator's leave a notice
+  (`acc_passcode_notice`): `passcode_shown` as already read when the one who acts is the only active administrator, `passcode_replaced`
+  always unread.
 - **Notices carry the values of their sentence** in `data`, so that a page can say it in Russian too. `body` stays. `sec_notice` and
   `ntc_list` got one argument more, with a default; the functions without it are dropped. `pos_post_sale` posts sales and was left as it
   is, so the notice `discount` has no `data`. `ntc_list` takes `p_before` for older notices.

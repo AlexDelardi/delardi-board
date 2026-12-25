@@ -24,7 +24,16 @@ const ITS_OWN = {
   devices: Array.isArray, this_device: (d) => d.id === null || isCount(d.id), device_rename: (d) => d.ok === true, device_forget: (d) => d.ok === true,
   notices: (d) => Array.isArray(d.rows), notices_read: (d) => isCount(d.changed), logins: (d) => Array.isArray(d.people),
 };
+/* One's own new passcode ends the session it was asked in. Whatever is asked after that is refused (401), a refusal locks the page, and
+   the box with the passcode would go before anybody noted it. So from the moment it is sent (ownNewStart) nothing else is sent, and a
+   refusal of something sent before does not lock: it all waits until it is known that the session still stands (ownNewEnd: the
+   new passcode was refused, or its box was closed), or for ever when the page is locked. */
+let ownNew = null;                 // { over: the promise they wait for, end }
+function ownNewStart() { let end; const over = new Promise((done) => { end = done; }); ownNew = { over, end }; ownTouched(); }
+function ownNewEnd() { const was = ownNew; ownNew = null; if (was) was.end(); }
+const ownWait = async (action) => { while (ownNew && action !== "new_passcode") await ownNew.over; };
 async function api(action, body) {
+  await ownWait(action);
   const payload = Object.assign({ action }, body || {});
   if (S.token) payload.token = S.token;
   // A request that hangs is cut after 20 s (window.__API_TIMEOUT_MS: test-only override),
@@ -45,7 +54,7 @@ async function api(action, body) {
   if (!res.ok) {
     // A lost session locks the page, and so does lost access (403): a right taken away mid-session must not leave the
     // people already loaded, or an open panel, readable behind an error message.
-    if (res.status === 401 || res.status === 403) lockDown();
+    if (res.status === 401 || res.status === 403) { await ownWait(action); lockDown(); }
     throw fault(res.status, data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }), data.error);
   }
   if (ITS_OWN[action] && !ITS_OWN[action](data)) throw fault(0, tr(NO_ANSWER));
@@ -95,9 +104,9 @@ async function load(kind, quiet) {
   if (!gone(token)) redrawFor(kind);
 }
 const redrawFor = (kind) => { if (READS[kind].screens.includes(route().name) || !S.doc) renderAll(); };
-// Entering a screen, coming back to the page, "Refresh". While one's own new passcode is on show nothing is asked: its session is over.
+// Entering a screen, coming back to the page, "Refresh". While one's own new passcode is issued or on show nothing is asked: its session is over.
 function askAgain() {
-  if (S.locked || ownCodeOpen()) return;
+  if (S.locked || ownNew) return;
   load(S.doc ? kindOf(route().name) : "snap");
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.snap.data) askAgain(); });

@@ -8,6 +8,9 @@ Object.assign(RU, {
   "Set {d}. It can be looked up here; each look is recorded and leaves a notice.": "Задан {d}. Его можно посмотреть здесь; каждый просмотр записывается и оставляет уведомление.",
   "Set {d}. An administrator's passcode is shown to nobody else; a new one can be issued.": "Задан {d}. Код администратора видит только он сам; можно выдать новый.",
   "Give it to them now. It cannot be looked up later: an administrator's passcode is shown to nobody else.": "Передайте его сейчас. Позже посмотреть его нельзя: код администратора видит только он сам.",
+  "Your new passcode is on its way. Wait for it.": "Ваш новый код доступа уже создаётся. Дождитесь его.",
+  "A new passcode was issued, but the answer was lost, so nobody has seen it.": "Новый код выдан, но ответ потерялся, и его никто не видел.",
+  "You can look it up here.": "Его можно посмотреть здесь.", "Issue a new one.": "Выдайте новый.",
   "Passcode set": "Код задан", "They have no right yet. Give rights next.": "Прав у человека пока нет. Следующий шаг: выдать права.",
 });
 function codeBox(code, id) {
@@ -118,11 +121,13 @@ function showCode(title, code, own, next, once) {
   });
   seen.observe(document.body, { childList: true });
 }
+// Whether a new passcode is on show, or the box that says that one's own is not known.
+const codeOpen = () => !!document.querySelector("#code-dialog, #pass-unknown");
 // Whether one's own new passcode is on show (its session is over).
 const ownCodeOpen = () => !!document.querySelector('#code-dialog[data-own="1"]');
-// While it is: the shared "the server heard from this session" time is kept fresh, so no "still here" call goes out for a
-// session that is over (its 401 would send the page to the sign-in and take the code away before it was noted).
-function ownTouched() { if (ownCodeOpen() && typeof kitHubTouched === "function") kitHubTouched(); }
+// From the moment it is asked for: the shared "the server heard from this session" time is kept fresh, so no "still here" call goes out
+// for a session that is over (its 401 would send the page to the sign-in and take the code away before it was noted).
+function ownTouched() { if (ownNew && typeof kitHubTouched === "function") kitHubTouched(); }
 async function showPasscode() {
   const P = S.panel;
   if (!P || !P.person) return;
@@ -134,7 +139,10 @@ async function showPasscode() {
     const r = await api("show_passcode", { person_id: P.person.person_id });
     if (gone(tok)) return;
     // shown only while somebody looks at this card and nothing leads away from it
-    if (S.panel === P && $("#pass-shown") && $("#pass-show") && document.visibilityState !== "hidden" && !locking && !kitUnsavedAsking()) codeShow(P, r.passcode);
+    if (S.panel === P && $("#pass-shown") && $("#pass-show") && document.visibilityState !== "hidden" && !locking && !kitUnsavedAsking()) {
+      codeShow(P, r.passcode);
+      delete S.unseen[P.person.person_id]; const u = $("#pass-unseen"); if (u) u.remove();
+    }
     load("snap", true);
   } catch (e) {
     toast(e.message, true);
@@ -143,9 +151,11 @@ async function showPasscode() {
   const b = $("#pass-show"); if (b) b.disabled = false;
 }
 // New passcode is off from the press until the whole flow has ended (the question, the call), for that person on the
-// whole page: closing the card and opening it again does not free it. An answer that is lost (no connection, no answer
-// in time) or cannot be read is said, never asked again by itself: the change may have gone through. For one's own
-// passcode a server error (5xx, or anything but a 4xx refusal) is taken the same way: the old one may no longer work.
+// whole page: closing the card and opening it again does not free it. It goes behind the changes on their way, and a way out waits
+// for it as for them (waitFor), until its box stands there. An answer that is lost (no connection, no answer in time) or cannot be
+// read is never asked again by itself: the change may have gone through (passUnsure). For one's own passcode a server error (5xx, or
+// anything but a 4xx refusal) is taken the same way: the old one may no longer work.
+let ownRun = null;                 // one's own on its way: Lock waits for it (saving.js)
 function passBusy(id, mark) {
   if (mark) S.passBusyFor[id] = mark;
   else if (S.passBusyFor[id]) delete S.passBusyFor[id];
@@ -164,41 +174,62 @@ async function newPasscode() {
       body: tr(own ? "Your current passcode stops working at once and you are signed out everywhere. Note the new one before you close the next box."
         : "The current passcode stops working at once and they are signed out everywhere."), ok: tr("Issue it"), lang: LANG });
     if (!yes || S.panel !== P) return;
-    const tok = S.token;
-    let r;
-    try {
-      r = await inTurn(() => (gone(tok) ? null : api("new_passcode", { person_id: id })));   // after a change that is on its way
-    } catch (e) {
-      if (gone(tok)) return;                       // locked, or signed in afresh: nothing is said to the session that follows
-      free();
-      if (e.status === 0 || (own && !(e.status >= 400 && e.status < 500))) return passUnsure(p, own, e.message);
-      toast(e.message, true);
-      return;
-    }
-    if (gone(tok)) return;                         // locked while the answer was on its way: the passcode is not shown
-    free();
-    changes++;
-    if (!r || !r.person || typeof r.passcode !== "string" || !r.passcode) return passUnsure(p, own);
-    putPerson(r.person);
-    delete S.unseen[id];
-    const Q = S.panel;                             // the card open now, if it is theirs (it may have been closed and opened again)
-    if (Q && Q.person && Q.person.person_id === id) { Q.person = r.person; renderPanel(); }
-    renderAll();
-    showCode(tr("New passcode for {name}", { name: p.name }), r.passcode, own, null, adminCode(r.person));
-    if (!own) load("snap", true);                       // their own session ended with the old passcode: nothing more to ask
+    const run = waitFor(issueCode(p, own, free));
+    if (own) { ownRun = run; run.then(() => {}, () => {}).then(() => { if (ownRun === run) ownRun = null; }); }
+    await run;
   } finally { free(); }
 }
-// The answer to a new passcode was lost or could not be read. One's own: a box that says so and stays until it is
-// closed (the session may be over, so nothing is asked of the server). Someone else's: the error, and their card is read again.
-function passUnsure(p, own, msg) {
-  if (!own) {
-    const may = tr("The change may have gone through. Look at their card before you issue another.");
-    toast(msg ? msg + " " + may : may, true);      // a lost answer: the connection first, then what it means
-    load("snap", true);
+async function issueCode(p, own, free) {
+  const tok = S.token, id = p.person_id;
+  let r;
+  try {
+    r = await inTurn(() => { if (gone(tok)) return null; if (own) ownNewStart(); return api("new_passcode", { person_id: id }); });
+  } catch (e) {
+    if (gone(tok)) return;                       // locked, or signed in afresh: nothing is said to the session that follows
+    free();
+    if (own ? !(e.status >= 400 && e.status < 500) : mayBeSaved(e)) return passUnsure(p, own, e);
+    if (own) ownNewEnd();
+    saveFails++;
+    toast(e.message, true);
     return;
   }
-  const ok = el("button", { type: "button", class: "btn primary", id: "pass-unknown-ok", onclick: () => { const h = $("#pass-unknown"); if (h) h.remove(); }, text: tr("Close") });
+  if (gone(tok)) return;                         // locked while the answer was on its way: the passcode is not shown
+  free();
+  changes++;
+  if (!r || !r.person || typeof r.passcode !== "string" || !r.passcode) return passUnsure(p, own);
+  putPerson(r.person);
+  delete S.unseen[id];
+  const Q = S.panel;                             // the card open now, if it is theirs (it may have been closed and opened again)
+  if (Q && Q.person && Q.person.person_id === id) { Q.person = r.person; renderPanel(); }
+  renderAll();
+  showCode(tr("New passcode for {name}", { name: p.name }), r.passcode, own, null, adminCode(r.person));
+  if (!own) load("snap", true);                       // their own session ended with the old passcode: nothing more to ask
+}
+/* The answer to a new passcode was lost or could not be read. One's own: a box that says so and stays until it is closed (the session
+   may be over, so nothing is asked of the server until then). Somebody else's: the page reads again and sees whether a new one
+   was issued. It was: nobody has seen it, and the card says so until it is looked up or another one is issued (S.unseen). */
+async function passUnsure(p, own, e) {
+  if (!own) {
+    const id = p.person_id, tok = S.token, was = codeStamp(p), about = e && e.status ? e.message + " " : "";
+    changes++; saveFails++;
+    try { await readNow("snap"); } catch (x) {
+      if (!gone(tok)) toast((e ? e.message + " " : "") + tr("The change may have gone through. Look at their card before you issue another."), true);
+      return;
+    }
+    const now = !gone(tok) && personById(id);
+    if (!now) return;
+    if (codeStamp(now) === was) { toast(about + tr(NOT_SAVED), true); renderAll(); return; }
+    S.unseen[id] = "new";
+    if (S.panel && S.panel.person && S.panel.person.person_id === id) renderPanel(); else toast(p.name + ": " + unseenSay(now), true);
+    renderAll();
+    return;
+  }
+  const ok = el("button", { type: "button", class: "btn primary", id: "pass-unknown-ok", onclick: () => { const h = $("#pass-unknown"); if (h) h.remove(); ownNewEnd(); }, text: tr("Close") });
   modal("pass-unknown", tr("New passcode for {name}", { name: p.name }),
-    [el("p", { id: "pass-unknown-note", role: "alert", text: tr("The change may have gone through. Your old passcode may no longer work. If you cannot sign in, use the administrator recovery steps.") })], [ok], "confirm");
+    [el("p", { id: "pass-unknown-note", role: "alert", text: tr("The change may have gone through. Your old passcode may no longer work. If you cannot sign in, use the administrator recovery steps.") })], [ok], "confirm", true);
   kitDlgAfter(() => { if (ok.isConnected) ok.focus(); });   // under an open dialog of the kit it takes the focus when that closes
 }
+// Nobody has seen this person's passcode: they were added, or a new one was issued, and the answer was lost.
+const unseenSay = (p) => (S.unseen[p.person_id] === "new"
+  ? tr("A new passcode was issued, but the answer was lost, so nobody has seen it.") + " " + tr(mayLook(p) ? "You can look it up here." : "Issue a new one.")
+  : tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }));

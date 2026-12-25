@@ -9,6 +9,7 @@
 .ntc .ntc-open:hover { background: var(--card); }
 .ntc.is-unread .ntc-open { background: var(--card); border-left-color: var(--navy); }
 .ntc.is-unread .ntc-open:hover { background: var(--mist); }
+.ntc.is-unread .ntc-open:hover :is(.ntc-meta, .lbl) { color: var(--navy-deep); }
 .ntc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; max-width: 100%; color: var(--slate); font: 13px/1.4 var(--sans); }
 .ntc-kind { margin: 0; min-width: 0; }
 .ntc-ip { font-variant-numeric: tabular-nums; }

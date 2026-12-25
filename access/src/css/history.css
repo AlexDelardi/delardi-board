@@ -21,7 +21,7 @@
 #rights-history > .notice, .h-one > .notice { margin: 12px 0 0; }
 .h-one-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; }
 .h-one-head h3 { margin: 0; font: inherit; letter-spacing: inherit; }
-.h-one-head .small { letter-spacing: 0; text-transform: none; font-weight: 400; }
+.h-one-head .small { color: var(--navy-deep); letter-spacing: 0; text-transform: none; font-weight: 400; }
 .h-one > p { margin: 12px 0 0; padding: 0 12px; }
 @container kit-frame (min-width: 640px) {
   .h-head, .h-line { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) minmax(0, 5fr) 172px; gap: 16px; }

@@ -112,7 +112,7 @@ module.exports = async (run, browser) => {
     await page.waitForSelector(CF);
     const rg = await cfInfo(page);
     check("russian guarded: Отмена and the list of changes in Russian", rg.cancel === "Отмена" && rowsAre(rg, [["Отменять продажу", "Выкл", "Вкл"]]), rg);
-    check("russian guarded: the question is Russian", (await page.textContent(".kit-confirm .kit-dlg-title")) === "Дать: Zz Lena Lead — право «Отменять продажу»?" && /Дать/.test(await page.textContent(CF + " [data-kit-ok]")), await page.textContent(".kit-confirm .kit-dlg-title"));
+    check("russian guarded: the question is Russian", (await page.textContent(".kit-confirm .kit-dlg-title")) === "Дать право «Отменять продажу»: Zz Lena Lead?" && /Дать/.test(await page.textContent(CF + " [data-kit-ok]")), await page.textContent(".kit-confirm .kit-dlg-title"));
     await no(page);
     await page.click(await cell(page, "Zz Tessa Boss", "can_view_performance"));
     await page.waitForSelector(CF);

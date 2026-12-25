@@ -107,13 +107,13 @@ module.exports = async (run, browser) => {
     await openCard(page, "Zz Rita Rep");
     mock.failNext = "tasks_of";
     await page.click("#panel-switch");
-    await page.waitForFunction(() => document.querySelector("#toast.show.err"));
+    await page.waitForFunction(() => document.querySelector("#toast-stay"));
     check("hand-over: when the counts cannot be read the error is shown and nothing is asked or switched", !(await page.$(CF)) && (await toastText(page)) === "Something went wrong on the server." && callsOf("switch_off").length === 0 && person("Zz Rita Rep").active && !!(await page.$("#person-panel")));
     await page.click("#panel-switch"); await cfInfo(page);
     await choose(id("Zz Lena Lead"));
     person("Zz Lena Lead").active = false;            // switched off by someone else meanwhile
     await yes(page);
-    await page.waitForFunction(() => /cannot take tasks/.test(document.querySelector("#toast").textContent));
+    await page.waitForFunction(() => /cannot take tasks/.test((document.querySelector("#toast-stay") || {}).textContent));
     check("hand-over: a refusal is shown as said, and the person stays on, panel open", (await toastText(page)) === "That person is switched off and cannot take tasks. Choose someone else." && person("Zz Rita Rep").active
       && mock.tasks.filter((t) => t.owner === "Zz Rita Rep").length === 7 && !!(await page.$("#person-panel")) && (await page.textContent("#panel-switch")) === "Switch off");
     person("Zz Lena Lead").active = true;
@@ -204,7 +204,7 @@ module.exports = async (run, browser) => {
     await yes(page);
     const w2 = await offs();
     await tap2("#panel-handover");
-    await page.waitForFunction(() => document.querySelector("#toast.show.err"));
+    await page.waitForFunction(() => document.querySelector("#toast-stay"));
     check("busy: disabled while switch_off is on its way; an error enables both again, nothing was sent twice", w2 === "true,true" && (await offs()) === "false,false" && callsOf("switch_off").length === 1 && !!(await page.$("#person-panel")), { w2, o: await offs(), c: callsOf("switch_off").length });
     mock.delay.switch_off = 0;
     await page.click("#panel-switch"); await cfInfo(page);

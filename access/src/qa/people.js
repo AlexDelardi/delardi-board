@@ -240,7 +240,7 @@ module.exports = async (run, browser) => {
       t = await tick();
       check(lang + " sells: a tap ticks it and enables Save, nothing sent yet", t.pressed === "true" && t.tag === (ru ? "Вкл" : "On") && await page.isEnabled("#panel-save") && !callsOf("save_person").length, t);
       await page.click("#panel-save");
-      await page.waitForFunction(() => document.querySelector("#toast").classList.contains("show") && !document.querySelector("#toast").classList.contains("err"));
+      await page.waitForFunction(() => document.querySelector("#toast").classList.contains("show") && !document.querySelector("#toast-stay"));
       const sent = callsOf("save_person").slice(-1)[0].person;
       check(lang + " sells: saved as sells with the form", sent.sells === true && sent.person_id === person("Zz Nina New").person_id && person("Zz Nina New").sells === true && (await tick()).pressed === "true" && await page.isDisabled("#panel-save"), sent);
       // a label another seller has: the database's refusal, in the panel, in the page's language

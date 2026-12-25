@@ -29,3 +29,4 @@
 .person .tag { padding-block: 4px; line-height: 1.3; white-space: normal; }
 .person-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .person:is(:hover, .is-chosen) .tag.info { background: var(--white); border-color: var(--mist); }
+.person-open { scroll-margin: 120px 0 24px; }          /* the bar and the tabs are pinned above it */

@@ -2,7 +2,7 @@
 // save runs; the ways out. (Run by qa/test.js.)
 const { mock, yes, check, setup, callsOf, toastText, go, person, choose, openCard, cell } = require("./lib");
 
-const toastHas = (page, re) => page.waitForFunction((s) => new RegExp(s).test(document.querySelector("#toast").textContent), re.source);
+const toastHas = (page, re) => page.waitForFunction((s) => [...document.querySelectorAll("#toast, #toast-stay p")].some((n) => new RegExp(s).test(n.textContent)), re.source);
 const drop = (...actions) => actions.forEach((a) => { mock.lost[a] = "drop"; });
 const settled = (page) => page.waitForFunction(() => !saveNow && !Object.keys(S.saves).length);
 const onScreen = (page, sel) => page.$eval(sel, (n) => ({ pressed: n.getAttribute("aria-pressed"), text: n.textContent }));
@@ -140,10 +140,11 @@ module.exports = async (run, browser) => {
     drop("device_rename"); await rename(12, "Zz  Desk "); await toastHas(page, /^It was saved\./); await settled(page);
     check("rename: a lost answer is looked up: saved", (await page.textContent(row(12) + " .dev-name")).replace(/\s+/g, " ").trim() === "Zz Desk", d(12));
     const was = d(12).name;
-    mock.failNext = "device_rename"; await rename(12, "Zz Other"); await toastHas(page, /It was not saved\. Try again\.$/); await settled(page);
-    check("rename that did not happen: the name on file stands there", (await page.textContent(row(12) + " .dev-name")) === was);
+    mock.failNext = "device_rename"; await rename(12, "Zz Other"); await page.waitForSelector("#dev-err"); await settled(page);
+    check("rename that did not happen: what was typed is still there to try again, with the reason", (await page.inputValue("#dev-input")) === "Zz Other" && /It was not saved\. Try again\.$/.test(await page.textContent("#dev-err")));
+    await page.click(row(12) + " .dev-cancel"); check("and after Cancel the name on file", (await page.textContent(row(12) + " .dev-name")) === was);
     drop("device_rename", "devices"); await rename(12, "Zz Third"); await page.waitForSelector(row(12) + " .again");
-    check("rename not known: neither the old name nor the new one, and it cannot be forgotten meanwhile", /Not known/.test(await page.textContent(row(12))) && !/Zz (Third|Desk|Other)/.test(await page.textContent(row(12) + " .dev-first")) && await page.isDisabled(row(12) + " .dev-forget"));
+    check("rename not known: neither the old name nor the new one is shown as its name, and it cannot be forgotten meanwhile", /Zz Desk → Zz Third.*Not known/.test(await page.textContent(row(12))) && !(await page.$(row(12) + " .dev-name")) && await page.isDisabled(row(12) + " .dev-forget"));
     await page.click(row(12) + " .again"); await page.waitForSelector(row(12) + " .dev-name");
     check("rename not known: Check again shows the name on file", (await page.textContent(row(12) + " .dev-name")) === "Zz Third" && d(12).name === "Zz Third");
     drop("device_forget", "devices"); await page.click(row(11) + " .dev-forget"); await yes(page); await page.waitForSelector(row(11) + " .again");

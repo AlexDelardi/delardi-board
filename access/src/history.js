@@ -44,6 +44,7 @@ async function histLoad(id) {
   if (was && was.busy) return;
   const st = slot.hist[id || ""] = Object.assign(was || { rows: [], total: null, top: 0, upto: 0 }, { busy: true, err: null });
   const newest = Math.max(0, ...S.doc.history.map((h) => h.log_id));
+  const a = document.activeElement, older = !!a && a.classList.contains("h-older");
   histDraw();
   try {
     const r = await api("history", Object.assign(id ? { person_id: id } : {}, !first && rows.length ? { before: rows[rows.length - 1].log_id } : {}));
@@ -58,6 +59,9 @@ async function histLoad(id) {
   }
   st.busy = false;
   histDraw();
+  // the last ones have come and "Show older" is gone: the keyboard goes on at the first of them
+  const next = older && focusLost() && document.querySelectorAll(".history > li")[rows.length];
+  if (next) { next.tabIndex = -1; next.focus({ preventScroll: true }); }
 }
 // Only what shows the history is drawn: Rights, and the box in a card (a passcode may be on show beside it).
 function histDraw() {

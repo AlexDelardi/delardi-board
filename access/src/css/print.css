@@ -3,6 +3,7 @@
 @page { size: A4; margin: 12mm 10mm; }
 @media print {
   main { padding: 0; }
+  .as-of-day { display: inline; }
   .page-tools, .season-mark, .filters, .who-pick, #who-q, #rights-hint, #one-none, .unsure-box, #person-panel, .pass-box, .code-row { display: none !important; }
   .with-one { display: block; }
   .who-frame { display: block; }

@@ -169,9 +169,16 @@ begin
   assert ntc_unread('Zz T7 Lena') = 1 and (select n.kind || n.body from sec_notices n) = 'passcode_replacedNew passcode for an administrator: Zz T7 Lena, issued by Zz T7 Boss.', 'replaced meanwhile: she finds the notice unread';
   -- once a new one was issued without the right, it is anybody's passcode again
   perform acc_set_right('Zz T7 Boss', lena, 'can_manage_access', false);
-  update acc_log set at = at - interval '1 minute' where field = 'can_manage_access';
   perform acc_set_passcode('Zz T7 Boss', lena, 'zz-t7-hash-23', 'zz-t7-enc-23');
   assert acc_passcode('Zz T7 Boss', lena) = 'zz-t7-enc-23', 'issued after the right was taken away: shown';
+  -- two at once: the change that takes the right away began before the new passcode and waited for it. Its time is the older one, its
+  -- line in the log is the later one, and that counts
+  perform acc_set_right('Zz T7 Boss', lena, 'can_manage_access', true);
+  perform acc_set_passcode('Zz T7 Boss', lena, 'zz-t7-hash-24', 'zz-t7-enc-24');
+  perform acc_set_right('Zz T7 Boss', lena, 'can_manage_access', false);
+  update acc_log set at = at - interval '1 minute' where log_id = (select max(log_id) from acc_log where field = 'can_manage_access');
+  e := pg_temp.zz_err(format('select acc_passcode(%L, %L)', 'Zz T7 Boss', lena));
+  assert e = adm, 'the order of the lines counts, not their times: ' || coalesce(e, 'shown');
   -- another right that changed hands makes nobody an administrator
   perform acc_set_right('Zz T7 Boss', rita, 'can_view_cost', true);
   assert acc_passcode('Zz T7 Boss', rita) is not null, 'a seller''s stays as it was';

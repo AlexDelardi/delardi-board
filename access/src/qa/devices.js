@@ -53,7 +53,7 @@ module.exports = async (run, browser) => {
     await page.click(row(13) + " .dev-name");
     await page.fill(row(13) + " input.dev-input", "Late");
     await page.press(row(13) + " input.dev-input", "Enter");
-    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+    await page.waitForFunction(() => document.querySelector("#toast-stay"));
     await page.waitForFunction(() => !document.querySelector('#devices tr[data-id="13"]'));
     check("devices rename: a refusal is shown as the page's ordinary error and the list is read again", /not on the list/.test(await toastText(page)) && !(await page.$(row(13))));
     // markup in a name is text
@@ -123,7 +123,7 @@ module.exports = async (run, browser) => {
     await page.waitForSelector("#devices");
     mock.failNext = "device_forget";
     await page.click('#devices tr[data-id="11"] .dev-forget'); await yes(page);
-    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+    await page.waitForFunction(() => document.querySelector("#toast-stay"));
     check("devices forget: a failure says so and the row stays", /Something went wrong/.test(await toastText(page)) && !!(await page.$('#devices tr[data-id="11"]')));
     await ctx.close();
     mock.reset(); mock.failNext = "devices";
@@ -173,7 +173,7 @@ module.exports = async (run, browser) => {
     mock.delay.device_rename = 300; mock.failNext = "device_rename";
     await page.tap(row(11) + " .dev-edit"); await page.fill("#dev-input", "Front iPad"); await page.press("#dev-input", "Enter");
     await page.tap(row(12) + " .dev-edit"); await page.fill("#dev-input", "Zz next");
-    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err")); await page.waitForFunction(() => !S.devices.busy && !Object.keys(S.saves).length);
+    await page.waitForFunction(() => document.querySelector("#toast-stay")); await page.waitForFunction(() => !S.devices.busy && !Object.keys(S.saves).length);
     check("ways out: a refused rename never leaves its name on the screen, and the next one goes on", (await page.textContent(row(11) + " .dev-name")) === "Counter iPad" && !(await page.evaluate(() => [...document.querySelectorAll("#devices input")].some((i) => i.value === "Front iPad"))) && (await typed()) === "Zz next");
     check("ways out: no script errors", errors.length === 0, errors);
     await ctx.close();
@@ -300,7 +300,7 @@ module.exports = async (run, browser) => {
     await page.click(row(13) + " .dev-name");
     await page.fill(row(13) + " input.dev-input", "Ghost");
     await page.press(row(13) + " input.dev-input", "Enter");
-    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+    await page.waitForFunction(() => document.querySelector("#toast-stay"));
     check("rename: a refusal shows the message", /not on the list/.test(await toastText(page)));
     await page.waitForSelector(row(13), { state: "detached" });
     // double click on Forget's confirm

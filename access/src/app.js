@@ -103,9 +103,10 @@ function clearPage() {
   S.locked = true;
   codesAway();
   Object.assign(S, emptySlots(), { panel: null, saves: {}, noLook: {}, unseen: {}, passBusyFor: {} });
-  whoQ = ""; saveNow = null; locking = false; drawnScreen = enteredAt = "";
+  whoQ = ""; saveNow = null; locking = false; ownNew = null; drawnScreen = enteredAt = "";
   kitMenuClose();
-  document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
+  document.querySelectorAll(".modal-wrap, .panel-wrap, #toast-stay").forEach((n) => n.remove());
+  toastOff();
   $("#app").innerHTML = "";
 }
 // The person pressed Lock: the hand-over to the home page carries no place (the idle lock and a 401 keep it).

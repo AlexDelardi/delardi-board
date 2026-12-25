@@ -61,6 +61,9 @@ async function setRight(id, key, on) {
     unsure: renderAll });
   renderAll();
   await done;
+  // after a question the keyboard goes on at the right it was about
+  const n = $('.cell[data-person="' + id + '"][data-right="' + key + '"]');
+  if (n && !n.disabled && !S.locked && focusLost()) n.focus({ preventScroll: true });
 }
 // fixed markup, never data: the tick in the box, the lock of a right that asks first
 const TICK = '<svg viewBox="0 0 16 16" width="16" height="16" focusable="false"><path d="M2.5 8.5l3.7 3.7 7.3-8.2" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';

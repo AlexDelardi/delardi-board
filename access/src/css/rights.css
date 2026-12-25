@@ -9,7 +9,7 @@ button.cell.row:not(:disabled):hover { background: var(--card); }
 .row-name { color: var(--navy-deep); font: 700 15px/1.35 var(--sans); }
 .row-why { display: block; margin-top: 2px; color: var(--navy-deep); }
 .cell.row > .tag { flex: none; justify-content: center; min-width: 48px; }
-.row-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.row-end { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .r-lock { display: inline-block; width: 16px; height: 16px; margin-left: 6px; color: var(--navy); vertical-align: -2px; }
 .r-lock svg, .r-box svg { display: block; }
 /* on: filled, with a tick. off: empty, a full navy line. It cannot be pressed: a dashed line on a tinted ground, and the row says why */
@@ -45,7 +45,7 @@ button.cell.row:not(:disabled):hover { background: var(--card); }
 
 /* one person's rights on one sheet of A4, with the date; the history starts on the next */
 @media print {
-  .screen:has(#rights-host) > .page-head, .row-goes { display: none; }          /* the sheet has its own title and date */
+  .screen:has(#rights-host) > .page-head, .row-goes, .unsure .row-why { display: none; }          /* the sheet has its own title and date */
   .r-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
   .r-col { gap: 8px; }
   .r-group { break-inside: avoid; }

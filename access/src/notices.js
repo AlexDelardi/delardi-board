@@ -71,8 +71,11 @@ async function readNoticePages(ask, until) {
 }
 async function showOlder() {
   const st = S.notices;
+  const n = st.data ? st.data.rows.length : 0;
   st.limit += NOTICE_PAGE;
   await load("notices");
+  const next = S.notices === st && !st.err && route().name === "notices" && focusLost() && document.querySelectorAll("#notices .ntc-open")[n];
+  if (next && !$("#notices-older")) next.focus({ preventScroll: true });          // the last ones: the keyboard goes on at the first of them
   if (S.notices === st && st.err) { st.limit = Math.max(NOTICE_PAGE, st.limit - NOTICE_PAGE); toast(st.err, true); }
 }
 /* ---------------------------------------------------------------- read
@@ -104,6 +107,7 @@ function readNotices(key, ids) {
 function openNotice(n) { if (isUnread(n)) readNotices(String(n.id), [n.id]); }
 // Marks the unread notices that are on the screen (the kind filter respected), never ones the person has not seen.
 function markListed() {
+  if (isOld("notices")) return;                    // another kind is chosen and not there yet: these are not "these" any more
   const ids = S.notices.data ? S.notices.data.rows.filter(isUnread).map((n) => n.id) : [];
   if (ids.length) readNotices("all", ids);
 }
@@ -126,16 +130,16 @@ function renderNotices() {
   if (going) d.rows.forEach((n) => { if (n.read) going.delete(n.id); });
   const kinds = NOTICE_KINDS.concat(st.kind && !NOTICE_KINDS.includes(st.kind) ? [st.kind] : []);
   const sec = screenBox("notices", tr("Notices"), "notices", [
-    shown ? el("span", { class: "meta-bit", id: "notices-unread", text: tr("Unread: {n}", { n: Math.max(0, d.unread - going.size) }) }) : null,
+    shown ? el("span", { class: "meta-bit", id: "notices-unread", text: tr(st.kind ? "Unread, all kinds: {n}" : "Unread: {n}", { n: Math.max(0, d.unread - going.size) }) }) : null,
     S.doc ? el("label", { class: "filter" }, el("span", { class: "lbl", text: tr("Kind") }),
       el("select", { id: "n-kind", onchange: (e) => { st.kind = e.target.value; st.limit = NOTICE_PAGE; load("notices"); } },
         el("option", { value: "", text: tr("All kinds") }), kinds.map((k) => el("option", { value: k, selected: st.kind === k ? true : null, text: kindLabel(k) })))) : null,
-    el("button", { type: "button", class: "btn", id: "notices-all", disabled: shown && d.rows.some(isUnread) && !S.saves["read|all"] ? null : true, onclick: markListed, text: tr("Mark these as read") })]);
+    el("button", { type: "button", class: "btn", id: "notices-all", disabled: shown && !isOld("notices") && d.rows.some(isUnread) && !S.saves["read|all"] ? null : true, onclick: markListed, text: tr("Mark these as read") })]);
   if (!S.doc) { pending(sec, "snap", "doc"); return sec; }
   if (pending(sec, "notices", "notices")) return sec;
   if (readSaves().some((save) => save.unsure)) sec.append(unsureBox("notices", "notices-unsure"));
   put(sec, oldNote("notices"));
-  if (!d.rows.length) return put(sec, el("p", { class: "frame", id: "notices-empty", text: tr("No notices.") }));
+  if (!d.rows.length) return put(sec, el("p", { class: "frame", id: "notices-empty", text: tr(st.kind ? "No notices of this kind." : "No notices.") }));
   sec.append(el("div", { class: "frame ntc-frame" + (isOld("notices") ? " is-old" : "") }, el("ul", { class: "ntc-list", id: "notices" }, d.rows.map(noticeRow))));
   if (d.more) put(sec, el("p", { class: "small", id: "notices-more-note", text: tr(d.capped ? "Showing the latest {n}. Older notices are not shown." : "Showing the latest {n}.", { n: d.rows.length }) }),
     d.capped ? null : el("button", { type: "button", class: "btn", id: "notices-older", disabled: st.busy ? true : null, onclick: showOlder, text: tr(st.busy ? "Loading…" : "Show older") }));

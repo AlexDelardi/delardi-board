@@ -53,13 +53,16 @@ On paper one person's rights are one sheet of A4 with the role and the date; the
 
 ## The saving rule (`saving.js`)
 
-Every change goes through `saveRun()`: a right, the card, Add, switching on and off, the hand-over, a device's name, Forget, notices read. (A new passcode has its own rules, see Passcodes; it only takes its turn in the same queue.)
+Every change goes through `saveRun()`: a right, the card, Add, switching on and off, the hand-over, a device's name, Forget, notices read. (A new passcode has its own rules, see Passcodes; it takes its turn in the same queue, and a way out waits for it as for the others.)
 
 - Changes are sent one after the other. A reading that started before a change was answered is asked again, so an older answer never paints over a newer one.
 - A refusal of the service is shown as it is said. No answer, an answer that is not the service's own (`ITS_OWN` in `data.js`: a 200 with anything else in it) and a 5xx mean that nobody knows: the page reads again and says "It was saved." or "It was not saved. Try again."
 - When that reading fails too, what was pressed is shown as "Not known" with "Check again", never as on or off, and stays held. Any later reading that comes settles it.
 - A person who was added while the answer was lost: their card opens and says that nobody has seen the passcode and that a new one has to be issued. The line stays until that is done or the page is locked.
 - While the card is saved its boxes are held. A way out (a tab, another person, Back, the menu) waits for the answer: saved, it goes on; not saved, the person stays with the reason and the typing. **Lock always locks**: it waits two seconds at most, then locks whatever became of the save, and asks nothing more; no passcode comes on screen meanwhile.
+- What was refused or failed and has no place of its own (a form, a field) is said in a line at the foot of the page that stays until it is closed, the page is locked or the same thing is changed again (`toast(text, true)`). A passing word goes after 4 seconds.
+- A device's name that was not saved: its field is open again with what was typed and the reason under it.
+- Switching somebody off or on while their card is still being saved waits for that save; the question says when something typed will be dropped.
 - "Not known" is said of what was pressed (`about` in `saveRun`): at the form when the role, the rep name or Sells is not known, of the person only when it is their switching on or off.
 - Add with a lost answer: somebody of that name is taken for the new person only when the history says that this administrator added them after the press. Else the page says that the name is taken, by whom, or that nobody knows who added them.
 
@@ -130,8 +133,11 @@ One's own new passcode (slice 6.0, U1-4): issuing it ends the reader's own sessi
 - The question before it says "Your current passcode stops working at once and you are signed out everywhere. Note the new one before you close the next box." Someone else's keeps "they are signed out everywhere".
 - The box that shows it has no ×; a tap on the scrim and Escape do nothing; focus starts on its one button, "I have noted it. Back to sign-in", and Tab and Shift+Tab stay in the box (the Copy button and that one). The page behind is inert. The button locks the page and hands over to the home page's sign-in, as before.
 - The idle lock, a lock or a new sign-in in another tab, and the single sign-in's own idle check still take the box away, and the code with it (`dropAll`, passed to `kitHubAdopt` as `leaving`). While the box is open the page keeps the shared "server heard from this session" time fresh, so no "still here" call goes out for the ended session: its 401 would otherwise send the page to the sign-in before the code was noted.
+- From the moment it is sent until its box is closed the page sends **nothing else** (`ownNew` in `data.js`), and a refusal of something sent before does not lock: a reading after Back, a tab, Refresh or coming back to the window would answer 401 and take the box away. What was asked meanwhile waits; it goes on only when the new passcode was refused, and the session stands.
+- **Lock** waits for that box, the one exception to "Lock always locks": the old passcode is dead by then, and nobody would ever see the new one. The box's button locks. The browser warns when the tab is closed meanwhile.
 - Scrolling now counts as activity for the idle lock, so a scroll while one's own new code is on show does not leave the page idle and set off a "still here" call for the ended session.
-- New passcode is off from the press until the question and the call have ended. If the answer is lost (no connection, no answer in 20 s) or cannot be read, nothing is issued again: for one's own passcode a box says "The change may have gone through. Your old passcode may no longer work. If you cannot sign in, use the administrator recovery steps."; for someone else the error is shown and their card is read again.
+- New passcode is off from the press until the question and the call have ended. If the answer is lost (no connection, no answer in 20 s) or cannot be read, nothing is issued again: for one's own passcode a box says "The change may have gone through. Your old passcode may no longer work. If you cannot sign in, use the administrator recovery steps."; for someone else the page reads again and sees whether a new one was issued. If so, their card says that nobody has seen it until it is looked up or another one is issued; if not, "It was not saved. Try again."
+- A way out (another tool, a tab, Close) waits for a passcode that is on its way and then stays: the box is to be read first. The same after Add.
 - Someone else's passcode box: ×, the scrim and Close close it; the focus starts on Close and Tab stays in the box.
 
 ## Files
@@ -141,7 +147,7 @@ One's own new passcode (slice 6.0, U1-4): issuing it ends the reader's own sessi
 | `app.js` | the state, helpers, the header, the gate, locking, the start |
 | `words.js` | the language, the names of rights and tools, the Russian |
 | `data.js` | requests, what counts as an answer, reading and reading again |
-| `saving.js` | the saving rule, the ways out, the toast |
+| `saving.js` | the saving rule, the ways out, the messages |
 | `redraw.js` | drawing a screen again without taking the focus, the caret or the place |
 | `parts.js` | the sheet over the page, the head of a screen, loading and errors |
 | `people.js` | the shared list and picker, the screen People |
@@ -158,6 +164,7 @@ One's own new passcode (slice 6.0, U1-4): issuing it ends the reader's own sessi
 | `qa/states_more.js` | the same for Devices, Notices and Logins |
 | `qa/states_rights.js` | the states of Rights and its history on invented data, for the checks and for pictures: `node qa/states_rights.js <folder> [states] [widths] [languages]` |
 | `qa/states.js`, `qa/looks.js` | the screens with the steps to them, and a look at each in three widths (`SHOTS=` for pictures) |
+| `qa/owncode.js`, `qa/review.js` | a new passcode is always seen by the one who issued it; what the review of the whole found |
 | `qa/api.test.cjs` | `access-api` itself, compiled and run in Node against a stand-in database: `node qa/api.test.cjs` |
 
 The rules live in the database: `db/migrations/archive/20261125_acc_1_access.sql`, `20261125_acc_2_session.sql` and, for the hand-over of open tasks, `20261218_tsk_w3_2_archive_handover.sql`, checked by `db/tests/acc_t1_access.sql` (`db/dev/run_sql_tests.sh acc_`).

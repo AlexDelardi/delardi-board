@@ -5,10 +5,12 @@
 Object.assign(RU, {
   "{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.": "{name}: добавлен, но ответ потерян, и код доступа никто не видел. Выдайте новый код.",
   "It is not known whether {name} was added.": "Неизвестно, добавлен ли человек: {name}.",
+  "What you typed in the card is not saved and will be dropped.": "То, что вы ввели в карточке, не сохранено и пропадёт.",
+  "Nothing was switched: what you saved just before did not go through, or it is not known. Look at the card first.": "Ничего не переключено: предыдущее сохранение не прошло, или о нём ничего не известно. Сначала проверьте карточку.",
   "Details": "Данные", "Rights: {n} of {m}": "Права: {n} из {m}", "Give rights": "Выдать права", "No right yet: every tool is closed to them.": "Прав пока нет: все инструменты закрыты.",
   "They are signed out at once and cannot sign in. Their rights are kept, nothing is deleted.": "Человек сразу выйдет из системы и не сможет войти. Права сохраняются, ничего не удаляется.",
   "Issue a passcode first: without one they cannot sign in.": "Сначала выдайте код: без него войти нельзя.",
-  "{who} added them.": "Добавил(а): {who}.",
+  "{who} added them.": "Кто добавил: {who}.",
   "There is a person with that name now. It is not known whether you added them or somebody else did. Look at their card.": "Человек с таким именем теперь есть. Неизвестно, добавили его вы или кто-то другой. Посмотрите карточку.",
   "Somebody else has changed the same thing meanwhile. Choose what is to stand.": "Тем временем кто-то другой изменил то же самое. Выберите, что оставить.",
   "On file now": "Сейчас записано", "You typed": "Вы ввели", "Keep what I typed": "Оставить моё", "Take what is on file": "Взять записанное",
@@ -104,6 +106,8 @@ function closePanel() {
   S.panel = null;
   putAddr(addr(route().name));
   focusCard(id ? '#who-list li[data-id="' + CSS.escape(id) + '"] .person-open' : "#add-person");
+  const a = document.activeElement;
+  if (a && a.matches(".person-open")) a.scrollIntoView({ block: "nearest", behavior: "instant" });       // far down the list: in sight again
 }
 // The focus is never left on nothing: after a change it goes to the control named here, else to the card's heading, the chosen row, Add.
 const focusLost = () => { const a = document.activeElement; return !a || a === document.body || a.localName === "main"; };
@@ -186,7 +190,7 @@ function panelBox(P) {
       el("form", { class: "person-form", id: "person-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePerson(); } },
         part("part-form", "part-form", tr("Details"), el("div", { class: "fields" }, role, rep), sells, err, clash, foot)),
       part("pass-box", "pass-box", tr("Passcode"),
-        S.unseen[p.person_id] ? el("p", { class: "notice", role: "alert", id: "pass-unseen", text: tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }) }) : null,
+        S.unseen[p.person_id] ? el("p", { class: "notice", role: "alert", id: "pass-unseen", text: unseenSay(p) }) : null,
         el("p", { class: "small", id: "pass-state", text: passSay(p) }),
         el("div", { id: "pass-shown" }),
         el("div", { class: "part-act" },
@@ -289,9 +293,9 @@ async function switchPerson() {
   try { await switchOn(P, p); } finally { flowLock(P, false, "panel-switch"); }
 }
 async function switchOn(P, p) {
-  const yes = await askOf(P, { title: tr("Switch {name} on?", { name: p.name }), body: tr("They can sign in again with their passcode and the rights they had."),
+  const yes = await askOf(P, { title: tr("Switch {name} on?", { name: p.name }), body: [tr("They can sign in again with their passcode and the rights they had.")].concat(typedGoes()),
     changes: [{ label: tr("Access"), was: tr("switched off"), becomes: tr("switched on") }], ok: tr("Switch on"), lang: LANG });
-  if (!yes || S.panel !== P || S.saves[personKey(p.person_id)]) return;
+  if (!yes || !(await cardFree(P))) return;
   await saveRun({ key: personKey(p.person_id), about: "active", kind: "snap",
     send: () => api("save_person", { person: { person_id: p.person_id, active: true } }),
     stands: () => { const x = personById(p.person_id); return !!x && x.active; },
@@ -305,6 +309,17 @@ function switchSaid(P, r, text) {
   if (S.panel === P) { P.orig = JSON.stringify(P.form); closePanel(); }
   renderAll();
   if (r) load("snap", true);
+}
+// The card closes after it, and what is typed in it goes: said in the question.
+const typedGoes = () => (panelDirty() ? [tr("What you typed in the card is not saved and will be dropped.")] : []);
+// After a yes: a save of this person that is still on its way is waited for. Not known, or refused: nothing is switched, and that is said.
+async function cardFree(P) {
+  const key = P.person ? personKey(P.person.person_id) : "", fails = saveFails, held = !!S.saves[key];
+  if (held) await queue;
+  if (S.panel !== P || S.locked) return false;
+  if (!S.saves[key] && (!held || saveFails === fails)) return true;
+  toast(tr("Nothing was switched: what you saved just before did not go through, or it is not known. Look at the card first."), true);
+  return false;
 }
 function switchFail(why) { toast(why, true); renderPanel(); renderAll(); }
 // Switch a person off, or (already: they are off) hand over what is still in their name. First the counts of their open
@@ -359,7 +374,7 @@ async function switchOffFlow(P, already) {
   const ask = {
     title: tr(already ? "Hand over {name}'s open tasks?" : "Switch {name} off?", { name: p.name }),
     body: [tr(already ? "They are switched off, and these tasks are still in their name."
-      : "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes.")].concat(already ? [] : browsersSaid(t)),
+      : "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes.")].concat(already ? [] : browsersSaid(t), typedGoes()),
     ok: tr(already ? "Hand over" : "Switch off"), danger: !already, lang: LANG,
   };
   let take = null;
@@ -378,7 +393,7 @@ async function switchOffFlow(P, already) {
     if (v === false) return;                       // false alone is Cancel (see ui/confirm.js)
     take = v === NO_TAKER ? null : v;
   } else if (!(await askOf(P, Object.assign(ask, { changes: rows("") })))) return;
-  if (S.panel !== P || S.locked || S.saves[personKey(p.person_id)]) return;
+  if (!(await cardFree(P))) return;
   const body = { person_id: p.person_id };
   if (take) body.take_id = take;
   await saveRun({ key: personKey(p.person_id), about: already ? "tasks" : "active", kind: "snap",

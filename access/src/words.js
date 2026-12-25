@@ -168,9 +168,9 @@ const RU = {
   "Give a task to someone else, archive tasks.": "Передавать задачу другому, убирать в архив.",
   "Backoffice tasks marked sensitive.": "Задачи бэк-офиса с отметкой «закрытая».",
   "This tool: people, rights and passcodes.": "Этот инструмент: люди, права и коды.",
-  "Who signed in to what, in this tool.": "Кто и куда входил — в этом инструменте.",
+  "Who signed in to what, in this tool.": "Кто и куда входил, в этом инструменте.",
   // guarded rights
-  'Give {name} the right "{right}"?': "Дать: {name} — право «{right}»?", 'Take the right "{right}" from {name}?': "Забрать право «{right}»: {name}?",
+  'Give {name} the right "{right}"?': "Дать право «{right}»: {name}?", 'Take the right "{right}" from {name}?': "Забрать право «{right}»: {name}?",
   "Give the right": "Дать право", "Take the right away": "Забрать право",
   "Give the right to see Performance first.": "Сначала дайте право видеть показатели.",
   'Take "{right}" from {name}? "{also}" goes too.': "Забрать право «{right}»: {name}? Право «{also}» уйдёт тоже.",
@@ -185,7 +185,7 @@ const RU = {
   "The browsers that signed in here are remembered for 90 days. Give one a name you will recognise.": "Браузеры, с которых входили, запоминаются на 90 дней. Дайте устройству название, по которому его легко узнать.",
   "That device is not on the list.": "Этого устройства нет в списке.", "{name} is forgotten.": "{name}: забыто.", "Device renamed.": "Название сохранено.", "this device": "это устройство",
   // notices
-  "Notices": "Уведомления", "All kinds": "Все виды", "Kind": "Вид", "Unread: {n}": "Непрочитанных: {n}", "Unread": "Не прочитано", "Mark these as read": "Отметить эти как прочитанные", "Show older": "Показать более старые",
+  "Notices": "Уведомления", "All kinds": "Все виды", "Kind": "Вид", "Unread: {n}": "Непрочитанных: {n}", "Unread, all kinds: {n}": "Непрочитанных, все виды: {n}", "No notices of this kind.": "Уведомлений этого вида нет.", "Unread": "Не прочитано", "Mark these as read": "Отметить эти как прочитанные", "Show older": "Показать более старые",
   "Showing the latest {n}.": "Показаны последние: {n}.", "Showing the latest {n}. Older notices are not shown.": "Показаны последние: {n}. Более старые уведомления не показаны.", "No notices.": "Уведомлений нет.",
   "Sign-in paused (one address)": "Вход приостановлен (один адрес)", "Sign-in paused (unknown senders)": "Вход приостановлен (неизвестные отправители)", "Sign-in paused (one device)": "Вход приостановлен (одно устройство)",
   "Sign-in paused (one person's new devices)": "Вход приостановлен (новые устройства одного человека)",

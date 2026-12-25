@@ -32,7 +32,7 @@ function screenBox(name, title, kind, tools) {
   return put(el("section", { class: "screen", id: "screen-" + name }),
     el("div", { class: "page-head" },
       el("div", { class: "page-name" }, el("h1", { class: "title", text: title }), mark,
-        at ? el("span", { class: "fresh" }, el("span", { class: "small", id: "as-of", text: tr("As of {t}", at) }),
+        at ? el("span", { class: "fresh" }, el("span", { class: "small", id: "as-of", text: tr("As of {t}", at) }), el("span", { class: "small as-of-day", text: fmtDate(st.at) }),
           el("button", { type: "button", class: "btn quiet", id: "refresh", disabled: st.busy ? true : null, onclick: askAgain, text: tr(st.busy ? "Refreshing…" : "Refresh") })) : null),
       tools ? el("div", { class: "page-tools" }, tools) : null),
     at && st.err && !isOld(kind) ? el("p", { class: "notice", role: "alert", id: "stale-err", text: st.err + " " + tr("What stands below is from {t}.", at) }) : null);

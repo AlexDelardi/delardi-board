@@ -35,7 +35,7 @@ module.exports = async (run, browser) => {
     await openCard(page, "Zz Rita Rep");
     mock.failNext = "show_passcode";
     await page.click("#pass-show");
-    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+    await page.waitForFunction(() => document.querySelector("#toast-stay"));
     check("show: a failure is said and nothing is shown", !(await page.$("#pass-out")) && (await page.isEnabled("#pass-show")));
     await page.click("#panel-close");
     // no key on the server
@@ -43,7 +43,7 @@ module.exports = async (run, browser) => {
     await page.reload(); await loaded(page);
     check("no key: the page says passcodes cannot be issued yet", /passcode key is not set up/.test(await page.textContent("#no-key")));
     await openCard(page, "Zz Peter Peek"); await page.click("#pass-new"); await yes(page);
-    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+    await page.waitForFunction(() => document.querySelector("#toast-stay"));
     check("no key: asking for one says why, and shows none", /passcode key is not set up/.test(await toastText(page)) && !(await page.$("#code-dialog")));
     check("passcode: no script errors", errors.length === 0, errors);
     await shot(page, "a02-passcode");
@@ -210,7 +210,7 @@ module.exports = async (run, browser) => {
       person("Zz Peter Peek").rights.can_manage_access = true;
       mock.handle({ action: "set_right", token: mock.signIn("demo").token, person_id: person("Zz Peter Peek").person_id, right: "can_manage_access", on: false });
       await page.click("#refresh"); await page.waitForFunction(() => !S.snap.busy); await openCard(page, "Zz Peter Peek");
-      await page.click("#pass-show"); await page.waitForFunction(() => document.querySelector("#toast.show.err"));
+      await page.click("#pass-show"); await page.waitForFunction(() => document.querySelector("#toast-stay"));
       check(lang + " once an administrator: the service refuses, and the card says it from then on", !(await page.$("#pass-out")) && !(await page.$("#pass-show")) && !!(await page.$("#pass-new")));
       check(lang + " an administrator's code: no script errors", errors.length === 0, errors);
       await ctx.close();
@@ -385,35 +385,34 @@ module.exports = async (run, browser) => {
     // someone else's answer lost: said, the card is read again, nothing issued by itself
     mock.lost.new_passcode = "garble";
     await page.click("#pass-new"); await yes(page);
-    await page.waitForFunction(() => document.querySelector("#toast.show.err"));
-    check("other's answer unreadable: said in a toast, no box, nothing issued again", /may have gone through/.test(await toastText(page)) && !(await page.$("#code-dialog")) && callsOf("new_passcode").length === 3 && await page.isEnabled("#pass-new"), await toastText(page));
+    await page.waitForSelector("#pass-unseen");
+    check("other's answer unreadable: read again, the card says that nobody has seen it, no box, nothing issued again", /nobody has seen it/.test(await page.textContent("#pass-unseen")) && !(await page.$("#code-dialog")) && callsOf("new_passcode").length === 3 && await page.isEnabled("#pass-new"), await toastText(page));
     check("busy: no script errors", errors.length === 0, errors);
     await ctx.close();
 
-    // a second press after the card was closed and opened again while the change is running
+    // Close, and a second press, while the change is running
     ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }));
     await openCard(page, "Zz Lena Lead");
     mock.delay.new_passcode = 800;
     await page.click("#pass-new"); await yes(page);
     await page.waitForTimeout(100);
     await page.click("#panel-close");
-    await page.waitForFunction(() => !document.querySelector("#person-panel"));
-    await openCard(page, "Zz Lena Lead");
-    check("busy, card reopened: the button is still off", await page.isDisabled("#pass-new"));
+    await page.waitForTimeout(60);
+    check("busy, the card closed meanwhile: it waits for the passcode and says so, the button is still off", !!(await page.$("#person-panel")) && (await toastText(page)) === "Still saving…" && await page.isDisabled("#pass-new"));
     await page.evaluate(() => { newPasscode(); document.querySelector("#pass-new").click(); });
     await page.waitForTimeout(150);
-    check("busy, card reopened: a second press asks nothing and sends nothing", !(await page.$(CF)) && callsOf("new_passcode").length === 1);
+    check("busy, Close pressed: a second press asks nothing and sends nothing", !(await page.$(CF)) && callsOf("new_passcode").length === 1);
     await page.waitForSelector("#code-dialog");
     delete mock.delay.new_passcode;
-    check("busy, card reopened: one passcode issued, the button is on again", callsOf("new_passcode").length === 1 && await page.isEnabled("#pass-new"));
+    check("busy, Close pressed: one passcode issued, the button is on again", callsOf("new_passcode").length === 1 && await page.isEnabled("#pass-new"));
     await page.click("#code-dialog-close");
-    // someone else's answer lost on the way: the connection is said, and that the change may have gone through
-    mock.lost.new_passcode = "drop";
+    // someone else's answer lost on the way, and the reading after it too: the connection is said, and that the change may have gone through
+    mock.lost.new_passcode = mock.lost.snapshot = "drop";
     await page.click("#pass-new"); await yes(page);
-    await page.waitForFunction(() => document.querySelector("#toast.show.err"));
+    await page.waitForFunction(() => document.querySelector("#toast-stay"));
     const lostSaid = await toastText(page);
     check("other's answer lost: the connection, and that the change may have gone through", /No connection/.test(lostSaid) && lostSaid.includes("The change may have gone through. Look at their card before you issue another.") && !(await page.$("#code-dialog")) && callsOf("new_passcode").length === 2 && await page.isEnabled("#pass-new"), lostSaid);
-    check("busy, card reopened: no script errors", errors.length === 0, errors);
+    check("busy, Close pressed: no script errors", errors.length === 0, errors);
     await ctx.close();
 
     // the idle lock while the own box is open (an iPad)

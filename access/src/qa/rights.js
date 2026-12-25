@@ -57,7 +57,7 @@ module.exports = async (run, browser) => {
     check("rights: my own access to this tool cannot be tapped away", await page.isDisabled(await cell(page, "Zz Tessa Boss", "can_manage_access")) && /cannot remove your own access/.test(await page.getAttribute(await cell(page, "Zz Tessa Boss", "can_manage_access"), "title")) && await page.isEnabled(await cell(page, "Zz Peter Peek", "can_manage_access")) && await page.isEnabled(await cell(page, "Zz Tessa Boss", "can_view_logins")));
     mock.failNext = "set_right";
     await page.click(await cell(page, "Zz Nina New", "can_view_crm"));
-    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+    await page.waitForFunction(() => document.querySelector("#toast-stay"));
     check("rights: a failed switch says so and the cell stays as it was", (await page.getAttribute(await cell(page, "Zz Nina New", "can_view_crm"), "aria-pressed")) === "false" && !person("Zz Nina New").rights.can_view_crm && await page.isEnabled(await cell(page, "Zz Nina New", "can_view_crm")));
     mock.delay.set_right = 400;
     await page.click(await cell(page, "Zz Nina New", "can_view_crm"));
@@ -83,7 +83,7 @@ module.exports = async (run, browser) => {
   await run("rights narrow", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { touch: true });
     await go(page, "#/rights"); await page.waitForSelector("#who");
-    check("rights (phone): one person at a time, chosen from a list", !(await page.isVisible(".who-frame")) && JSON.stringify(await page.$$eval("#who option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["Choose a person", "Zz Tessa Boss · Retail Director", "Zz Lena Lead · Head of Sales", "Zz Rita Rep · Sales Rep", "Zz Nina New · Sales Rep", "Zz Peter Peek · Managing Partner", "Zz Gone Gary · Junior Consultant · switched off", "Claude QA · switched off, test login"]));
+    check("rights (phone): one person at a time, chosen from a list", !(await page.isVisible(".who-frame")) && JSON.stringify(await page.$$eval("#who option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["Choose a person", "Zz Tessa Boss · Retail Director", "Zz Lena Lead · Head of Sales", "Zz Rita Rep · Sales Rep", "Zz Nina New · Sales Rep", "Zz Peter Peek · Managing Partner", "Zz Gone Gary · switched off · Junior Consultant", "Claude QA · switched off"]));
     await page.selectOption("#who", { label: "Zz Rita Rep · Sales Rep" });
     check("rights (phone): every right is a row with its words and a box, ticked when it is on", (await page.$$("#rights-host .cell.row .r-box")).length === 25 && /See clients/.test(await page.textContent('.cell.row[data-right="can_view_crm"]')) && (await box(page, '.cell.row[data-right="can_view_crm"]')) === "tick" && (await box(page, '.cell.row[data-right="can_view_stock"]')) === "empty");
     await page.click('.cell.row[data-right="can_view_stock"]');
@@ -154,7 +154,7 @@ module.exports = async (run, browser) => {
       const see = await cell(page, "Zz Peter Peek", "can_view_performance"), sel = await cell(page, "Zz Peter Peek", k);
       person("Zz Peter Peek").rights.can_view_performance = false;
       await page.click(sel); await yes(page);
-      await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+      await page.waitForFunction(() => document.querySelector("#toast-stay"));
       const said = await toastText(page);
       await page.waitForSelector(see + '[aria-pressed="false"]');
       return said === "Give the right to see Performance first." && (await page.getAttribute(sel, "aria-pressed")) === "false" && !person("Zz Peter Peek").rights[k];

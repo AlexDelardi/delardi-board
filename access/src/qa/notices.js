@@ -43,7 +43,7 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => /Signed in on a new device/.test(document.querySelector("#notices").textContent));
     await page.selectOption("#n-kind", "signin_pause_device");
     await page.waitForSelector("#notices-empty");
-    check("notices: a kind with nothing says so", (await page.textContent("#notices-empty")) === "No notices.");
+    check("notices: a kind with nothing says so", (await page.textContent("#notices-empty")) === "No notices of this kind.");
     await page.selectOption("#n-kind", "");
     await page.waitForSelector("#notices");
     // mark all
@@ -71,7 +71,7 @@ module.exports = async (run, browser) => {
     check("notices: a list that cannot be read says so, and Try again reads it", (await page.$$("#notices > li")).length === 6);
     mock.failNext = "notices_read";
     await page.click('#notices > li.is-unread .person-open');
-    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+    await page.waitForFunction(() => document.querySelector("#toast-stay"));
     await page.waitForFunction(() => document.querySelectorAll("#notices > li.is-unread").length === 4);
     check("notices: a failed mark says so, and the list read again shows the row unread", mock.notices.filter((n) => !n.read).length === 4);
     await ctx.close();
@@ -118,19 +118,19 @@ module.exports = async (run, browser) => {
     await page.waitForSelector("#notices");
     const id = (kind) => mock.notices.find((n) => n.kind === kind).id, li = (n) => `#notices > li[data-id="${n}"]`, unread = () => mock.notices.filter((n) => !n.read).length;
     const idle = () => page.waitForFunction(() => !S.notices.busy && !Object.keys(S.saves).length);
-    const said = async (re) => { await page.waitForFunction((r) => new RegExp(r).test(document.querySelector("#toast").textContent), re.source); return toastText(page); };
+    const said = async (re) => { await page.waitForFunction((r) => [...document.querySelectorAll("#toast, #toast-stay p")].some((n) => new RegExp(r).test(n.textContent)), re.source); return toastText(page); };
     // the service breaks before the change: nothing was saved
     mock.delay.notices_read = 300; mock.failNext = "notices_read";
     await page.click(li(id("new_device")) + " .person-open"); await page.selectOption("#n-kind", "device_forgotten");
     const t1 = await said(/saved/); await idle();
-    check("read, another kind chosen, not saved: said so", /It was not saved\. Try again\.$/.test(t1) && !mock.notices.find((n) => n.kind === "new_device").read && (await page.textContent("#notices-unread")) === "Unread: " + unread(), t1);
+    check("read, another kind chosen, not saved: said so", /It was not saved\. Try again\.$/.test(t1) && !mock.notices.find((n) => n.kind === "new_device").read && (await page.textContent("#notices-unread")) === "Unread, all kinds: " + unread(), t1);
     await page.selectOption("#n-kind", ""); await page.waitForSelector(li(id("new_device")) + ".is-unread"); await idle();
     check("read, another kind chosen, not saved: it stands there unread", true);
     // the answer is lost after the change: saved, and the count follows
     await page.waitForTimeout(4300); mock.lost.notices_read = "drop";
     await page.click(li(id("new_device")) + " .person-open"); await page.selectOption("#n-kind", "device_forgotten");
     await page.waitForFunction(() => /^It was saved\./.test(document.querySelector("#toast").textContent) && document.querySelector("#toast").classList.contains("show")); await idle();
-    check("read, another kind chosen, the answer lost: saved, looked up where it stands", mock.notices.find((n) => n.kind === "new_device").read && (await page.textContent("#notices-unread")) === "Unread: " + unread());
+    check("read, another kind chosen, the answer lost: saved, looked up where it stands", mock.notices.find((n) => n.kind === "new_device").read && (await page.textContent("#notices-unread")) === "Unread, all kinds: " + unread());
     delete mock.delay.notices_read;
     // the count stands only beside an answer, and nothing that is not on the screen can be marked
     mock.failNext = "notices"; await page.selectOption("#n-kind", "crm_export"); await page.waitForSelector("#notices-err");
@@ -196,7 +196,7 @@ module.exports = async (run, browser) => {
     check("older: one of the last marked read: every row stays", mock.notices.find((x) => x.id === old).read && !(await page.$(`#notices > li[data-id="${old}"].is-unread`)) && await page.evaluate(() => scrollY > 1000));
     // a page that does not come: what is there stays, and the reason is said
     await page.click("#refresh"); await n(333); await go(page, "#/devices"); await go(page, "#/notices"); await n(100);
-    mock.failNext = "notices"; await page.click("#notices-older"); await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+    mock.failNext = "notices"; await page.click("#notices-older"); await page.waitForFunction(() => document.querySelector("#toast-stay"));
     check("older: one that cannot be read is said, and what stands there stays", (await ids()).length === 100 && await page.isEnabled("#notices-older"));
     check("older: no script errors", errors.length === 0, errors);
     await ctx.close();
