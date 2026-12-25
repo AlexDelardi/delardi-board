@@ -721,6 +721,17 @@ module.exports = async (run, browser) => {
     const b4 = await both();
     check("toast: a phone with a question open: neither lies over the other nor over the question's buttons", !!b4.err && !!b4.over && b4.over.top >= b4.err.bottom && b4.over.bottom < 400, JSON.stringify(b4));
     await page.keyboard.press("Escape"); await page.waitForFunction(() => !document.querySelector(".kit-dlg"));
+    // the question opens after the notice: its sheet comes from the bottom, where the notice stands over the error
+    await page.evaluate(() => { toast("Zz failed.", true); toast("Zz saved."); }); await page.waitForTimeout(250);
+    const over = () => page.evaluate(() => { const n = document.querySelector("#toast-over"), r = n.getBoundingClientRect(), lies = [...document.querySelectorAll(".kit-dlg button")].some((b) => { const q = b.getBoundingClientRect(); return q.width && r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top; }); return { seen: n.classList.contains("show") && getComputedStyle(n).opacity !== "0", lies }; });
+    const b5 = await over();
+    await page.evaluate(() => { kitConfirm({ title: "Zz?", ok: "Zz it", lang: "en" }); }); await page.waitForSelector(".kit-dlg"); await page.waitForTimeout(400);
+    const b6 = await over();
+    check("toast: a phone, the question opens after the notice: the notice is not seen over its buttons", b5.seen && !b6.seen, JSON.stringify([b5, b6]));
+    await page.evaluate(() => toast("Zz saved again.")); await page.waitForTimeout(250);
+    const b7 = await over(), b8 = await both();
+    check("toast: a notice that comes while the question is open is seen, clear of its buttons and of the error", b7.seen && !b7.lies && b8.over.top >= b8.err.bottom, JSON.stringify([b7, b8]));
+    await page.keyboard.press("Escape"); await page.waitForFunction(() => !document.querySelector(".kit-dlg"));
     await page.setViewportSize({ width: 1024, height: 768 });
     await page.click("#toast .toast-x"); await page.clock.fastForward(3100);
     await page.evaluate(() => { toast("Zz saved."); }); await page.clock.fastForward(2000);
