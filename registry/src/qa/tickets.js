@@ -1,7 +1,7 @@
 // Tickets: the list, one ticket, the void.
 // One of the files qa/test.js runs; alone:  node qa/test.js tickets
 const { mock, PAGE_URL, API, check, norm, CF, yes, no, cfInfo, rowsAre, setup, login, handedOver, addLine, valOf,
-  noHScroll, shot, openSokolova, postTap, unknownNow, readyToPost, runCheckUI, actionTap } = require("./lib");
+  noHScroll, shot, openSokolova, postTap, unknownNow, readyToPost, runCheckUI, actionTap, post } = require("./lib");
 
 module.exports = async (run, browser) => {
   // ---------------------------------------------- wave 6, slice 6.4, part A: five faults of the live till
@@ -291,6 +291,89 @@ module.exports = async (run, browser) => {
       await ctx.close();
     });
   }
+  // slice 6.7, second round: the ticket's page was left before the answer to Void came
+  const toastIs = (page) => page.$eval("#toast", (n) => (n.matches(".err.show") ? "err: " : "") + n.textContent).then(norm);
+  for (const lang of ["en", "ru"]) await run(`void, the page left meanwhile ${lang}`, async () => {
+    const N = `void, page left ${lang}: `, L = (en, ru) => (lang === "ru" ? ru : en);
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 1366 }, { hash: T3 });
+    await page.evaluate((l) => setLang(l), lang);
+    let how = "hold";
+    const tap = await actionTap(page, "void", () => how, 500);
+    const leave = async () => {
+      for (let k = 0; !tap.held.length && k < 100; k++) await page.waitForTimeout(5);
+      await page.evaluate(() => { location.hash = "#/sale"; }); await page.waitForSelector("#screen-sale");
+    };
+    await page.waitForSelector("#void"); await askVoid(page, "Zz wrong ring"); await leave();
+    await page.waitForSelector("#toast.err.show", { timeout: 4000 }).catch(() => {});
+    check(N + "no answer: said where the person is now, with the ticket's number", (await toastIs(page)) === "err: " + L("No answer came. It is not known whether ticket D-000001 was voided. Look at it in Tickets before you do it again.",
+      "Ответ не пришёл. Неизвестно, аннулирован ли чек D-000001. Посмотрите его в «Чеках», прежде чем повторять."), await toastIs(page));
+    tap.held.length = 0;
+    // the next try works: that error goes
+    how = "pass";
+    await page.evaluate((h) => { location.hash = h; }, T3); await page.waitForSelector("#void"); await askVoid(page, "Zz wrong ring");
+    await page.waitForSelector("#era-reminder");
+    check(N + "voided on the next try: the error goes", (await toastIs(page)) === L("D-000001 voided.", "D-000001 аннулирован."), await toastIs(page));
+    // refused, the page left: here with the ticket's number too
+    how = "hold";
+    await page.evaluate(() => { location.hash = "#/ticket/30000000-0000-4000-8000-000000000004"; }); await page.waitForSelector("#void"); await askVoid(page, "Zz wrong ring");
+    for (let k = 0; !tap.held.length && k < 100; k++) await page.waitForTimeout(5);
+    mock.state.tickets.find((x) => x.ticket.ticket_no === "D-000002").ticket.status = "void";      // on another till, just before
+    await leave(); await tap.late();
+    await page.waitForSelector("#toast.err.show", { timeout: 4000 }).catch(() => {});
+    check(N + "refused: the same, with the reason", (await toastIs(page)) === "err: " + L("The void of D-000002 was refused: already void", "Аннулирование чека D-000002 отклонено: Чек уже аннулирован."), await toastIs(page));
+    check(N + "no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  // Refused because the ticket changed meanwhile, and the ticket cannot be read again: the page still says "Posted"
+  for (const [what, answer] of [["an empty answer", { status: 200, body: {} }], ["a broken line", "abort"]]) for (const lang of ["en", "ru"]) await run(`voided elsewhere, not read again: ${what} ${lang}`, async () => {
+    const N = `voided elsewhere, ${what} ${lang}: `, L = (en, ru) => (lang === "ru" ? ru : en);
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: T3 });
+    await page.evaluate((l) => setLang(l), lang);
+    await page.waitForSelector("#void");
+    mock.state.tickets.find((x) => x.ticket.ticket_no === "D-000001").ticket.status = "void";
+    let how = answer;
+    await actionTap(page, "ticket", () => how);
+    await askVoid(page, "Zz wrong ring");
+    const t = await page.waitForSelector("#void-err", { timeout: 4000 }).then((n) => n.textContent()).catch(() => "");
+    check(N + "the refusal is shown, and that the page may be old", t === L("already void. The ticket could not be read again, so this page may be out of date.",
+      "Чек уже аннулирован. Прочитать чек снова не удалось, поэтому данные на странице могли устареть."), t);
+    // voided here, and the reading after it is empty: never shown as posted again
+    how = "pass"; mock.state.tickets.find((x) => x.ticket.ticket_no === "D-000001").ticket.status = "posted";
+    await page.click("#void-cancel"); how = answer; await askVoid(page, "Zz wrong ring");
+    await page.waitForSelector("#ticket-err", { timeout: 4000 }).catch(() => {});
+    check(N + "voided here, then the same: it could not be read, never Posted", !!(await page.$("#ticket-err")) && !(await page.$("#screen-ticket .tk-posted")));
+    how = "pass"; await page.click("#ticket-again"); await page.waitForSelector("#era-reminder");
+    check(N + "no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("test sales listed apart", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await readyToPost(page); await post(page); await page.waitForSelector("#screen-receipt");
+    const NOTE = "Test sales are listed apart: nothing in them is real.";
+    const state = () => page.evaluate((t) => { const n = [...document.querySelectorAll("#screen-tickets p")].find((x) => x.textContent === t && x.getClientRects().length); return !!n; }, NOTE);
+    const listed = (re) => page.waitForFunction((s) => !S.tk.busy && !!S.tk.data && new RegExp(s).test(document.querySelector("#tk-body").textContent), re.source);
+    await page.evaluate(() => { location.hash = "#/tickets"; }); await listed(/D-000001/);
+    check("test sales note: not over real tickets", !(await state()));
+    await page.selectOption("#tk-source", "training"); await listed(/T-000001/);
+    check("test sales note: over test sales, when Source is changed by hand", await state());
+    await page.selectOption("#tk-source", "delardi"); await listed(/D-000001/);
+    check("test sales note: gone when Source is changed back", !(await state()));
+    await page.selectOption("#tk-source", "training"); await listed(/T-000001/);
+    await page.evaluate(() => renderAll()); await listed(/T-000001/);
+    check("test sales note: there once, when the screen is drawn again", (await page.$$eval("#screen-tickets p", (ns, t) => ns.filter((n) => n.textContent === t).length, NOTE)) === 1);
+    await page.fill("#tk-q", "zz no such ticket"); await page.press("#tk-q", "Enter"); await page.waitForSelector("#tk-clear");
+    await page.click("#tk-clear"); await listed(/D-000001/);
+    check("test sales note: gone after Clear filters", !(await state()));
+    // while the answer to another source is awaited the old list still stands, and the note belongs to it
+    const tap = await actionTap(page, "tickets", (b) => (b.filters.training ? "hold" : "pass"));
+    await page.selectOption("#tk-source", "training");
+    for (let k = 0; !tap.held.length && k < 100; k++) await page.waitForTimeout(5);
+    check("test sales note: not over the real tickets still shown while the test sales are awaited", !(await state()) && /D-000001/.test(await page.textContent("#tk-body")));
+    await tap.late(); await listed(/T-000001/);
+    check("test sales note: with their answer", await state());
+    check("test sales note: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
   await run("void: other refusals", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: T3 });
     await page.waitForSelector("#void");

@@ -77,6 +77,11 @@ Object.assign(RU, {
   "The ticket was changed after you opened it.": "Чек изменили после того, как вы его открыли.",
   "It is not known whether the ticket was voided. Look at it in Tickets before you do it again.":
     "Неизвестно, аннулирован ли чек. Посмотрите его в «Чеках», прежде чем повторять.",
+  // the same, said when the ticket is not on screen any more
+  "It is not known whether ticket {no} was voided. Look at it in Tickets before you do it again.":
+    "Неизвестно, аннулирован ли чек {no}. Посмотрите его в «Чеках», прежде чем повторять.",
+  "The void of {no} was refused: {why}": "Аннулирование чека {no} отклонено: {why}",
+  "The ticket could not be read again, so this page may be out of date.": "Прочитать чек снова не удалось, поэтому данные на странице могли устареть.",
 });
 PL.ticket = { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] };
 // "Void" is the state in RU ("Аннулирован": the list's filter, the comparison), so the button that voids has its own word.
@@ -115,11 +120,12 @@ function tkFilters() {
 }
 async function loadTickets() {
   const tk = S.tk, seq = ++tk.seq;
+  const filters = tkFilters();
   tk.busy = true; tk.err = null; renderTkList();
   try {
-    const r = await api("tickets", { filters: tkFilters() });
+    const r = await api("tickets", { filters });
     if (seq !== tk.seq) return;
-    tk.data = r;
+    tk.data = r; tk.test = !!filters.training;     // whether the list on screen is of test sales; the filter may be ahead of it
   } catch (e) {
     if (seq !== tk.seq) return;
     tk.err = e.message; tk.data = null;            // the list before it answered another question
@@ -170,7 +176,6 @@ function renderTickets(main) {
       sel("tk-source", tr("Source"), f.source, [opt("", tr("All sources")), opt("colibri", tr("Colibri")), opt("delardi", tr("This till")),
         S.mode === "training" ? opt("training", tr("Test sales (training)")) : null].filter(Boolean), "source"),
       sel("tk-status", tr("Status"), f.status, [opt("", tr("Any status")), opt("posted", tr("Posted")), opt("void", tr("Void"))], "status")),
-    f.source === "training" ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
     el("div", { id: "tk-body" }))));
   tkDays();
   renderTkList();
@@ -209,7 +214,8 @@ function tkListParts(tk) {
   // what was asked for, in words: on paper only, where the fields are not printed
   const f = tk.f, asked = [(f.from ? fmtDate(f.from) : "…") + " – " + (f.to ? fmtDate(f.to) : "…"), blank(f.q) ? null : "«" + f.q.trim() + "»", sellerName(f.seller),
     f.source ? tr(f.source === "training" ? "Test sales (training)" : SOURCE_LABEL[f.source]) : null, f.status ? tr(f.status === "void" ? "Void" : "Posted") : null];
-  const out = [el("p", { class: "tk-asked", text: asked.filter((x) => !blank(x)).join(" · ") }), el("div", { class: "tk-sum", id: "tk-sum", "aria-live": "polite" }, ...sumParts)];
+  const out = [tk.test ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
+    el("p", { class: "tk-asked", text: asked.filter((x) => !blank(x)).join(" · ") }), el("div", { class: "tk-sum", id: "tk-sum", "aria-live": "polite" }, ...sumParts)].filter(Boolean);
   if (!d.rows.length) {
     const first = tkFirst(), other = Object.keys(first).some((k) => String(f[k] || "").trim() !== first[k]);
     return out.concat(el("div", { class: "tk-pad tk-none", id: "tk-none" }, el("p", { class: "h2", text: tr("No ticket matches.") }), el("p", { text: tr("Change the dates or the filters.") }),
@@ -279,10 +285,16 @@ function ticketNotRead(wrap, id, e) {
     e.status === 404 ? frame(null, null, el("p", { class: "form-err tk-pad", role: "alert", text: tr("No ticket with that reference.") }))
       : errorPanel(tr("The ticket could not be read."), e.message, { id: "ticket-err", kids: tryAgain("ticket-again", () => readTicket(wrap, id)) })));
 }
+// One ticket. An answer without it (an empty body) is no answer: never drawn, and never put over the one on the page.
+async function askTicket(id) {
+  const doc = await api("ticket", { ticket_id: id, lang: rcLangFor(id) });
+  if (!doc || !doc.ticket) throw new Error(tr("The answer could not be read."));
+  return doc;
+}
 async function readTicket(wrap, id) {
   drawInside(wrap, () => wrap.replaceChildren(frame(null, null, el("p", { class: "loading", text: tr("Loading…") }))));
   let doc;
-  try { doc = await api("ticket", { ticket_id: id, lang: rcLangFor(id) }); }
+  try { doc = await askTicket(id); }
   catch (e) { ticketNotRead(wrap, id, e); return; }
   if (!wrap.isConnected) return;
   drawInside(wrap, () => drawTicket(wrap, doc, { receipt: false, voidOpen: false, reason: "", err: null, bad: false, note: null, compare: false }));
@@ -338,22 +350,30 @@ function drawTicket(wrap, doc, ui) {
       changes, ok: tr("Void this sale"), danger: true, lang: LANG });
     if (!yes) return;
     if (ui.err) { ui.err = null; ui.bad = false; redraw(); }     // of the time before
+    const about = "void " + t.ticket_id;
     try { await api("void", { ticket_id: t.ticket_id, reason }); }
     catch (e) {
       if (e.status === 401) return;
-      if (e.status === 409) {                      // it is not what this page shows (voided on another till): read again
-        const now = await api("ticket", { ticket_id: t.ticket_id, lang: rcLangFor(t.ticket_id) }).catch(() => null);
+      let said = e.message;
+      if (e.status === 409 && wrap.isConnected) {  // it is not what this page shows (voided on another till): read again
+        const now = await askTicket(t.ticket_id).catch(() => null);
         if (now) Object.assign(doc, now);
+        else said += (/[.!?]$/.test(said) ? " " : ". ") + tr("The ticket could not be read again, so this page may be out of date.");
         if (now && now.ticket.status === "void") { ui.voidOpen = false; ui.note = e.message; }
       }
-      if (!wrap.isConnected) return;
-      if (!ui.note) ui.err = notKnown(e) ? notKnownText(e, tr("It is not known whether the ticket was voided. Look at it in Tickets before you do it again.")) : e.message;
+      if (!wrap.isConnected) {                     // the person is somewhere else by now: a notice, with the ticket's number
+        const no = shownNo(t);
+        if (!S.locked) toast(notKnown(e) ? notKnownText(e, tr("It is not known whether ticket {no} was voided. Look at it in Tickets before you do it again.", { no }))
+          : tr("The void of {no} was refused: {why}", { no, why: e.message }), true, about);
+        return;
+      }
+      if (!ui.note) ui.err = notKnown(e) ? notKnownText(e, tr("It is not known whether the ticket was voided. Look at it in Tickets before you do it again.")) : said;
       redraw();
       return;
     }
-    toast(tr("{no} voided.", { no: shownNo(t) }));
+    toast(tr("{no} voided.", { no: shownNo(t) }), false, about);
     let now;
-    try { now = await api("ticket", { ticket_id: t.ticket_id, lang: rcLangFor(t.ticket_id) }); }
+    try { now = await askTicket(t.ticket_id); }
     catch (e) { if (e.status !== 401) ticketNotRead(wrap, t.ticket_id, e); return; }     // it is void: never shown as posted again
     if (!wrap.isConnected) return;
     Object.assign(doc, now);
