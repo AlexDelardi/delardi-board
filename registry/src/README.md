@@ -57,7 +57,9 @@ The brand marks (`brand/`) are substituted as data URIs.
   At the start a 403 (no right to the till) does too. A start that fails in any other way (no line, 429, 5xx, no answer in
   20 seconds, an answer that is not one) keeps the person signed in: the bar, the menu and Lock, one framed line with the
   reason, and "Try again" (`start()`, `renderStart()`). Until `reference` has answered, nothing the tab keeps of a sale is
-  read, taken or written, so Try again gives back exactly what a reload does.
+  taken or written, so Try again gives back exactly what a reload does. When the tab keeps one (sent and not known, come
+  back, or set aside), the page says so in a second line and closing the tab gets the browser's question (`tabHolds()` in
+  `outcome.js`, which only looks). Another account's refused sale stays unseen, as on the open till.
 - **Idle lock:** on a touch device, 15 minutes without a touch sends the
   page to the home page's sign-in. The sale on screen is kept in the tab; the token is dropped.
 - **Training** shows on every screen while the till is in training: a band under the tabs.

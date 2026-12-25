@@ -9,6 +9,11 @@ const SAYS = {
   en: { line: "No connection. Check the Wi-Fi and try again.", slow: "The server did not answer. Try again.", fault: "Something went wrong on the server.", n: "Request failed (503)", again: "Try again" },
   ru: { line: "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.", slow: "Сервер не ответил. Попробуйте ещё раз.", fault: "Ошибка на сервере.", n: "Ошибка запроса (503)", again: "Повторить" },
 };
+// What the page of a failed start says of a sale the tab keeps: sent and not known, or not posted.
+const HOLDS = {
+  en: { sent: "A sale was sent, and it is not known yet whether it was posted. Keep this page open and press Try again: the till then checks it.", kept: "A sale that was not posted is kept in this tab. Keep this page open and press Try again." },
+  ru: { sent: "Продажа отправлена, но пока неизвестно, проведена ли она. Не закрывайте эту страницу и нажмите «Повторить»: касса это проверит.", kept: "В этой вкладке сохранена непроведённая продажа. Не закрывайте эту страницу и нажмите «Повторить»." },
+};
 const FAULT = { status: 500, body: { error: SAYS.en.fault } };
 // What happens to the next calls of `reference`, one after another; none left: the stand-in answers. "abort": no line; "hang":
 // no answer ever; "hold": answered when the test calls the next of net.held; "page": a 200 that is not the service's answer;
@@ -186,5 +191,69 @@ module.exports = async (run, browser) => {
     const plain = (t) => t.replace(/"(ref|id|at|when|since|sent_at|post_ref)":"[^"]*"/g, '"$1":"-"').replace(/\d\d:\d\d(:\d\d)?/g, "-");
     check(`start fails, ${what}: after Try again the till stands exactly as after a reload`, plain(ends[0]) === plain(ends[1]), ends.map(plain).join("\n   "));
     if (what.startsWith("a sale set aside")) check("start fails, a sale set aside: it is on screen, the page says so, and the suspended sale is counted", /sale in progress is kept: 1 piece/.test(ends[1]) && JSON.parse(ends[1]).sale.lines.length === 1 && JSON.parse(ends[1]).drafts === 1 && /Suspended \(1\)/.test(ends[1]), ends[1]);
+  });
+
+  // the page of a failed start shows nothing of a sale the tab keeps, so it says that there is one, and closing the tab asks:
+  // with the tab the sale is gone. Another account's refused sale stays unseen, as on the open till.
+  const entry = (o) => async (page) => { await page.evaluate((o) => {
+    const l = { piece_id: "zz", serial: "ZZ.00.30001", price_uzs: 31500000, discount_pct: 0 }, k = Object.assign({ id: "zz-1", account: S.name, mode: S.mode, sale: Object.assign(newSale(), { lines: [l] }), lastPct: null, text: "Zz refused", at: new Date().toISOString() }, o);
+    if (k.ref) Object.assign(k, { ref: newPostRef(), state: "unknown", why: "session", total: 31500000, draft_id: null, sent: 1 });
+    sessionStorage.setItem("sales_refused_sale", JSON.stringify([k])); }, o);
+    if (o.ref) await page.route(API, (r) => (/"post_check"/.test(r.request().postData() || "") ? r.abort("failed") : r.fallback())); };
+  const both = async (page) => { await KEPT["a sale sent, its answer lost"](page); await page.evaluate(() => sessionStorage.setItem("sales_kept_sale", JSON.stringify({ mode: S.mode, sale: Object.assign(newSale(), { lines: [{ piece_id: "zz" }] }), lastPct: null }))); };
+  for (const [what, make, says] of [["nothing", async () => {}, null], ["a sale set aside at the lock", KEPT["a sale set aside at the lock"], "kept"], ["a sale sent, its answer lost", KEPT["a sale sent, its answer lost"], "sent"],
+    ["a sale sent, and one set aside", both, "sent"], ["a sale the server refused", KEPT["a sale the server refused"], "kept"], ["a sale refused when the session ended", entry({}), "kept"],
+    ["a sale refused when the session ended, sent under a reference", entry({ ref: true }), "sent"], ["a sale waiting for another account", KEPT["a sale waiting for another account"], null],
+    ["another account's sale, sent under a reference", entry({ account: "Zz Somebody", ref: true }), null], ["what cannot be read", async (page) => { await page.evaluate(() => ["sales_post_attempt", "sales_returned_sale", "sales_refused_sale", "sales_kept_sale"].forEach((k) => sessionStorage.setItem(k, "{broken"))); }, null]])
+    await run("start fails, the tab holds: " + what, async () => {
+      const N = `start fails, the tab holds ${what}: `, s = await setup(browser, IPAD, { hub: true, login: false, hash: "#/sale", mode: "live" }), { page } = s;
+      page.setDefaultTimeout(8000);
+      page.on("dialog", (d) => d.accept().catch(() => {}));
+      const line = () => page.evaluate(() => { const n = document.querySelector("#start-err #start-sale"); return n && n.getClientRects().length ? n.textContent : null; });
+      const asks = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+      await page.waitForSelector("#lines"); await make(page);
+      const net = await wire(page); net.next = [FAULT, "hold"];
+      await page.reload(); await failed(page);
+      check(N + (says ? "the page says so, after the reason" : "nothing is said"), (await line()) === (says && HOLDS.en[says]) && (await seen(page)).words === SAYS.en.fault, await line());
+      check(N + (says ? "closing the tab asks" : "closing the tab does not ask"), (await asks()) === !!says);
+      await chooseLang(page, "ru"); await shot(page, "start-holds-" + (says || "none") + "-ru");
+      check(N + "in Russian", (await line()) === (says && HOLDS.ru[says]), await line());
+      await chooseLang(page, "en");
+      await page.click("#start-again"); await page.waitForSelector("#main [aria-busy=true]");
+      check(N + "the same while it asks again", (await asks()) === !!says);
+      net.held.forEach((go) => go());
+      await page.waitForFunction(() => !S.locked && !!S.ref); await page.waitForTimeout(150);
+      check(N + "on the open till closing asks only for a sale whose status is unknown, as before", (await asks()) === (says === "sent"));
+      check(N + "no script errors", s.errors.length === 0, s.errors.join(" | "));
+      await s.ctx.close();
+    });
+  await run("start fails, the tab holds: Lock, closing", async () => {
+    for (const how of ["Lock", "closing"]) {
+      const s = await setup(browser, IPAD, { hub: true, login: false, hash: "#/sale", mode: "live" }), { page } = s;
+      page.setDefaultTimeout(8000);
+      const asked = []; let answer = "accept"; page.on("dialog", (d) => { asked.push(d.type()); d[answer]().catch(() => {}); });
+      await page.waitForSelector("#lines"); await KEPT["a sale sent, its answer lost"](page);
+      const net = await wire(page); net.next = [FAULT]; await page.reload(); await failed(page);
+      const had = await tab(page); asked.length = 0; answer = "dismiss";
+      if (how === "Lock") {
+        await page.click(".kit-head [data-part=lock]"); await page.waitForURL((u) => u.href.startsWith(ROOT + "?next="));
+        check("start fails, a sale sent, Lock: the browser does not ask, the tab keeps the sale", asked.length === 0 && (await tab(page)) === had, asked.join());
+      } else {
+        await openMenu(page); await closeMenu(page);                              // the browser asks only on a page that was used
+        await page.close({ runBeforeUnload: true }); await page.waitForTimeout(400);
+        check("start fails, a sale sent, closing the tab: the browser asks, and Stay leaves it all there", asked.join() === "beforeunload" && !page.isClosed() && !!(await page.$("#start-sale")) && (await tab(page)) === had, asked.join());
+        answer = "accept";
+      }
+      await s.ctx.close();
+    }
+  });
+  await run("start fails, the tab holds: the line fits", async () => {
+    for (const w of [360, 768]) for (const lang of ["en", "ru"]) {
+      const { ctx, page, errors } = await failing([FAULT], { lang, vp: { width: w, height: 800 }, setup: { touch: true }, before: (p) => addLine(p, "2000000000031").then(() => p.evaluate(() => keepSale())) });
+      await failed(page); await shot(page, `start-holds-${w}-${lang}`);
+      check(`start fails, the tab holds, ${w} ${lang}: no sideways scroll, 44 px, one frame, the line apart from the reason`, await noHScroll(page) && (await smallButtons(page)).length === 0 && (await seen(page)).boxes === 1
+        && await page.evaluate(() => { const [a, b] = document.querySelectorAll("#start-err p"), r = a.getBoundingClientRect(), t = b.getBoundingClientRect(); return t.top >= r.bottom && getComputedStyle(a).color !== getComputedStyle(b).color; }) && errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
   });
 };
