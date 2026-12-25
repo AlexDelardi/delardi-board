@@ -27,6 +27,7 @@
       idle: "Locked after 15 minutes without use.",
       idle30: "Locked after 30 minutes without use.",
       ended: "Your session has ended. Sign in again.",
+      lock_unheard: "You are signed out here. The server did not hear it and ends the session within 30 minutes.",
       can_open: "You have access", cannot_open: "No access",
       soon: "This tool is coming soon.", soon_badge: "Coming soon",
       unread_one: "1 unread notice", unread_n: "{n} unread notices", unread_more: "More than 99 unread notices",
@@ -53,6 +54,7 @@
       idle: "Заблокировано: 15 минут без действий.",
       idle30: "Заблокировано: 30 минут без действий.",
       ended: "Сеанс завершён. Войдите снова.",
+      lock_unheard: "Здесь вы вышли. Сервер об этом не узнал и завершит сеанс в течение 30 минут.",
       can_open: "Доступ есть", cannot_open: "Нет доступа",
       soon: "Этот инструмент скоро появится.", soon_badge: "Скоро",
       unread_one: "Непрочитанных уведомлений: 1", unread_n: "Непрочитанных уведомлений: {n}", unread_more: "Непрочитанных уведомлений: больше 99",
@@ -420,9 +422,13 @@
     var p = $("pass"); p.value = "";
     try { p.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
   }
-  // Lock, from the bar or the menu: the session ends here and on the server.
+  // Lock, from the bar or the menu: the session ends here and on the server. When the server did not hear it, it ends the
+  // session itself after 30 minutes without use, and the sign-in card says so.
   function lockNow() {
-    if (me) kitHubCall("lock", { token: me.token });
+    if (me) inTime(kitHubCall("lock", { token: me.token })).then(function (r) {
+      if (r.status === 200 || r.status === 401 || me || notice || busy) return;
+      notice = "lock_unheard"; render();
+    });
     kitHubClear();
     signedOut(null);
   }

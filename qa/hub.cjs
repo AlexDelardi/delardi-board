@@ -504,6 +504,30 @@ const dir = (id) => DIR[id] || id;
     await o.ctx.close();
   });
 
+  await run("home lock without a line", async () => {
+    const EN = "You are signed out here. The server did not hear it and ends the session within 30 minutes.", RU = "Здесь вы вышли. Сервер об этом не узнал и завершит сеанс в течение 30 минут.";
+    for (const [how, lang, text] of [["abort", "en", EN], [500, "ru", RU], ["hang", "en", EN], [null, "en", ""]]) {
+      const w = world(), sd = seed(w, "rep"); w.net = { lock: how };
+      const { ctx, page } = await open(browser, w, "", { seed: sd, lang, clock: true });
+      await page.waitForSelector("#tools:not([hidden])"); await page.waitForTimeout(150);
+      await page.click(LOCK); await page.waitForTimeout(200);
+      if (how === "hang") { check("Lock, no answer yet: signed out here at once, nothing said", (await vis(page, "#signin")) && (await said(page)) === ""); await page.clock.fastForward(21000); await page.waitForTimeout(150); }
+      check("Lock (" + (how || "the server hears it") + ", " + lang + "): signed out here, and " + (text ? "it says that the session on the server is still open" : "nothing more to say"), (await vis(page, "#signin")) && (await stored(page)) === null && (await said(page)) === text
+        && await page.evaluate(() => document.activeElement.id === "pass"), await said(page));
+      await signIn(page, "rep"); await page.waitForSelector("#tools:not([hidden])");
+      check("Lock (" + (how || "the server hears it") + "): the next sign-in takes the sentence away", (await said(page)) === "");
+      await ctx.close();
+    }
+    // the next person is in before the answer: the sentence does not come any more
+    const w = world(), sd = seed(w, "rep"); w.net = { lock: ["hang"] };
+    const { ctx, page } = await open(browser, w, "", { seed: sd, clock: true });
+    await page.waitForSelector("#tools:not([hidden])"); await page.waitForTimeout(150);
+    await page.click(LOCK); await signIn(page, "boss"); await page.waitForSelector("#tools:not([hidden])");
+    await page.clock.fastForward(21000); await page.waitForTimeout(150);
+    check("Lock, no answer, and the next person is signed in: nothing is said to them", (await said(page)) === "" && (await vis(page, "#tools")));
+    await ctx.close();
+  });
+
   await run("home next", async () => {
     const w = world();
     let { ctx, page } = await open(browser, w, "?next=sales");
