@@ -182,12 +182,12 @@ module.exports = Object.assign(async (run, browser) => {
       await o.ctx.close(); return r; };
     const all = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
     const sep = await at(all.filter((m) => m !== 9));
-    check("plan: September without one is passed level, October to December go on, and it is named, on the card too", sep.n === 12 && /September has no plan, so the plan line stays level there\./.test(sep.head) && !/ends with/.test(sep.head) && /September has no plan/.test(sep.card)
+    check("plan: September without one is passed level, October to December go on, and it is named, on the card too", sep.n === 12 && /September has no plan, so the plan line stays level there\. The line of this year counts all sales\./.test(sep.head) && !/ends with/.test(sep.head) && /September has no plan/.test(sep.card)
       && sep.values.slice(7).join("|") === "800 000 000|800 000 000|900 000 000|1 000 000 000|1 100 000 000", JSON.stringify(sep));
     const ru = await at(all.filter((m) => m !== 9 && m !== 11 && m !== 12), "ru");
-    check("plan: in Russian, months in small letters, one after another as a range", /Нет плана: сентябрь\. Линия плана в это время не растёт\. Нет плана: ноябрь – декабрь\. Последний месяц на линии плана: октябрь\./.test(ru.head) && ru.n === 10 && /Нет плана: сентябрь(?!,)/.test(ru.card), JSON.stringify(ru));
+    check("plan: in Russian, months in small letters, one after another as a range", /Нет плана: сентябрь\. Линия плана в это время не растёт, а линия этого года включает все продажи\. Нет плана: ноябрь – декабрь\. Последний месяц на линии плана: октябрь\./.test(ru.head) && ru.n === 10 && /Нет плана: сентябрь(?!,)/.test(ru.card), JSON.stringify(ru));
     const two = await at([1, 2, 5, 6, 7, 9]);
-    check("plan: two gaps and an open end: both are named, the line ends with the last month planned", two.n === 9 && /March to April, August have no plan, so the plan line stays level there\. October to December have no plan, so the plan line ends with September\./.test(two.head)
+    check("plan: two gaps and an open end: both are named, the line ends with the last month planned", two.n === 9 && /March to April, August have no plan, so the plan line stays level there\. The line of this year counts all sales\. October to December have no plan, so the plan line ends with September\./.test(two.head)
       && two.values.slice(1, 5).join("|") === "200 000 000|200 000 000|200 000 000|300 000 000" && two.values.slice(9).join("") === "———", JSON.stringify(two));
     const late = await at([10, 11, 12]);
     check("plan: only the last months planned gives no line, and says why", late.n === 0 && !/Plan/.test(late.legend) && /January to September have no plan, so there is no plan line\./.test(late.head), JSON.stringify(late));

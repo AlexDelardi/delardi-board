@@ -3918,7 +3918,7 @@ Object.assign(RU, {
   "{m} so far, against the whole month last year": "{m} ещё идёт, сравнение с целым месяцем прошлого года",
   "Against plan, planned months": "К плану, месяцы с планом", "plan to date {v}": "план на сегодня: {v}", "sales of those months {v}": "продажи этих месяцев: {v}", "plan of the year {v}": "план на год: {v}",
   "{m} counts with its whole plan": "{m}: план учтён за весь месяц", "{m} has no plan": "Нет плана: {m}", "{m} have no plan": "Нет плана: {m}",
-  "{no}, so the plan line stays level there.": "{no}. Линия плана в это время не растёт.", "{no}, so the plan line ends with {m}.": "{no}. Последний месяц на линии плана: {m}.", "{no}, so there is no plan line.": "{no}. Поэтому линии плана нет.",
+  "{no}, so the plan line stays level there. The line of this year counts all sales.": "{no}. Линия плана в это время не растёт, а линия этого года включает все продажи.", "{no}, so the plan line ends with {m}.": "{no}. Последний месяц на линии плана: {m}.", "{no}, so there is no plan line.": "{no}. Поэтому линии плана нет.",
   "No plan typed in for this year.": "На этот год план не введён.", "No sales in the same months last year.": "В те же месяцы прошлого года продаж не было.", "No sales on file for last year.": "За прошлый год продаж в базе нет.",
   "No sales yet in {y}.": "В {y} году продаж пока нет.",
   "Net sales by month, this year and last": "Чистые продажи по месяцам, этот год и прошлый", "Cumulative net sales": "Чистые продажи накопительно",
@@ -3977,7 +3977,7 @@ function renderYear(main) {
     now: m.inside && m.net !== null ? (sum += m.net) : null, last: m.lyNet !== null ? (sumLy += m.lyNet) : null, plan: i <= planEnd ? (sumPlan += m.plan || 0) : null }));
   const gapSay = (text, list) => (list.length ? tr(text, { no: noPlanWords(list.map((i) => ms[i].key)), m: planEnd < 0 ? "" : monthLow(ms[planEnd].key) }) : null);
   const gapWords = bare.length === ms.length ? null : planEnd < 0 ? gapSay("{no}, so there is no plan line.", bare)
-    : [gapSay("{no}, so the plan line stays level there.", bare.filter((i) => i < planEnd)), gapSay("{no}, so the plan line ends with {m}.", bare.filter((i) => i > planEnd))].filter(Boolean).join(" ") || null;
+    : [gapSay("{no}, so the plan line stays level there. The line of this year counts all sales.", bare.filter((i) => i < planEnd)), gapSay("{no}, so the plan line ends with {m}.", bare.filter((i) => i > planEnd))].filter(Boolean).join(" ") || null;
   const lines = [["main", "This year", "now"], ["second", "Last year", "last"]].concat(planEnd < 0 ? [] : [["plan", "Plan", "plan"]]).filter(([, , k]) => cum.some((x) => x[k] !== null));
   const cumChart = valuesUnder(lineChart({ id: "yr-chart-cum", title: tr("Cumulative net sales"), sub: gapWords, money: true, rows: ms.map(base), series: lines.map(([kind, name, k]) => ({ kind, name: tr(name), values: cum.map((x) => x[k]) })) }), "yr-chart-cum",
     kitTable({ cls: "yr-cum", fold: 425, cols: [{ label: tr("Month") }].concat(lines.map(([, name]) => ({ label: tr(name), r: true }))), rows: ms.map((m, i) => ({ attrs: { "data-key": m.key }, cells: [monthName(m.key, true)].concat(lines.map(([, , k]) => fmtAmt(cum[i][k]))) })) }));
