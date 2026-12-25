@@ -447,7 +447,8 @@
       }
       signErr = r.status === 0 ? "offline" : r.status === SLOW ? "slow" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
       render();
-      p.value = ""; p.focus();
+      if (r.status === 401 || r.status === 429) p.value = "";     // refused; when only the line or the server failed the passcode stays, and one press tries again
+      p.focus();
     });
   });
   // A greyed tile says why and goes nowhere: no access, or a tool still to come.

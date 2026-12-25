@@ -306,6 +306,38 @@ const dir = (id) => DIR[id] || id;
     }
   });
 
+  await run("home passcode kept", async () => {
+    // the passcode stays in the field when it was not the passcode that failed: one press tries again
+    for (const [how, text] of [["abort", EN_LINE], ["lost", EN_LINE], [500, "Something went wrong. Try again."], [403, "Something went wrong. Try again."]]) {
+      const w = world(); w.net = { unlock: [how] };
+      const { ctx, page } = await open(browser, w, "");
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "rep");
+      await page.waitForFunction(() => !document.getElementById("signin-err").hidden);
+      const kept = await page.inputValue("#pass");
+      check("passcode kept (" + how + "): it is still in the field, the keyboard too, and it says why", kept === "rep" && (await err(page)) === text && await page.evaluate(() => document.activeElement.id === "pass"), { kept, says: await err(page) });
+      if (!kept) await page.fill("#pass", "rep");
+      await page.click("#signin-btn"); await page.waitForSelector("#tools:not([hidden])");
+      check("passcode kept (" + how + "): one more press signs in, and the field is empty", (await page.inputValue("#pass")) === "" && !(await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage))).includes('"rep"'));
+      await ctx.close();
+    }
+    {
+      const w = world(); w.net = { unlock: ["hang"] };
+      const { ctx, page } = await open(browser, w, "", { clock: true });
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "rep"); await wait(page); await page.clock.fastForward(21000); await wait(page);
+      check("passcode kept (no answer): it is still in the field", (await page.inputValue("#pass")) === "rep");
+      await ctx.close();
+    }
+    for (const code of ["nope", "flood", "pause"]) {
+      const w = world(), { ctx, page } = await open(browser, w, "");
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, code); await page.waitForFunction(() => !document.getElementById("signin-err").hidden);
+      check("passcode refused (" + code + "): the field is empty, as before", (await page.inputValue("#pass")) === "" && await page.evaluate(() => document.activeElement.id === "pass"));
+      await ctx.close();
+    }
+  });
+
   await run("home next", async () => {
     const w = world();
     let { ctx, page } = await open(browser, w, "?next=sales");
