@@ -5,6 +5,9 @@
 Object.assign(RU, {
   "{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.": "{name}: добавлен, но ответ потерян, и код доступа никто не видел. Выдайте новый код.",
   "It is not known whether {name} was added.": "Неизвестно, добавлен ли человек: {name}.",
+  "Details": "Данные", "Rights: {n} of {m}": "Права: {n} из {m}", "Give rights": "Выдать права", "No right yet: every tool is closed to them.": "Прав пока нет: все инструменты закрыты.",
+  "They are signed out at once and cannot sign in. Their rights are kept, nothing is deleted.": "Человек сразу выйдет из системы и не сможет войти. Права сохраняются, ничего не удаляется.",
+  "Issue a passcode first: without one they cannot sign in.": "Сначала выдайте код: без него войти нельзя.",
   "{who} added them.": "Добавил(а): {who}.",
   "There is a person with that name now. It is not known whether you added them or somebody else did. Look at their card.": "Человек с таким именем теперь есть. Неизвестно, добавили его вы или кто-то другой. Посмотрите карточку.",
   "Somebody else has changed the same thing meanwhile. Choose what is to stand.": "Тем временем кто-то другой изменил то же самое. Выберите, что оставить.",
@@ -90,7 +93,7 @@ async function askLeftTasks(P) {
   try { t = await api("tasks_of", { person_id: p.person_id }); } catch (e) { return; }
   if (S.panel !== P || S.locked || !P.person || P.person.active) return;
   P.left = (Number(t.owns) || 0) + (Number(t.helps) || 0) > 0;
-  const box = $("#person-panel .switch-box");
+  const box = $("#switch-box .part-act");
   if (P.left && box && !$("#panel-handover")) box.append(handOverBtn());
 }
 const handOverBtn = () => el("button", { type: "button", class: "btn quiet", id: "panel-handover", disabled: S.panel && (S.panel.asking || S.panel.held) ? true : null, onclick: () => switchOff(true), text: tr("Hand over open tasks") });
@@ -100,88 +103,104 @@ function closePanel() {
   const id = S.panel && S.panel.person && S.panel.person.person_id;
   S.panel = null;
   putAddr(addr(route().name));
-  const back = id ? $('#who-list li[data-id="' + CSS.escape(id) + '"] .person-open') : $("#add-person");
-  if (back && back.getClientRects().length && (!document.activeElement || document.activeElement === document.body)) back.focus({ preventScroll: true });
+  focusCard(id ? '#who-list li[data-id="' + CSS.escape(id) + '"] .person-open' : "#add-person");
 }
 // The focus is never left on nothing: after a change it goes to the control named here, else to the card's heading, the chosen row, Add.
 const focusLost = () => { const a = document.activeElement; return !a || a === document.body || a.localName === "main"; };
 function focusCard(sel) {
   if (S.locked || !focusLost()) return;
-  for (const s of [sel, "#panel-title", "#who-list [aria-current] ", "#add-person"]) {
+  for (const s of [sel, "#panel-title", "#who-list [aria-current]", "#who", "#add-person"]) {
     const n = s && $(s);
     if (n && !n.disabled && n.getClientRects().length) { n.focus({ preventScroll: true }); return; }
   }
 }
-// The card of the person the address names, in its place beside the list. The box in use keeps the focus and the caret.
+// The card of the person the address names, in its place beside the list. The box in use keeps the focus and the caret; a control that is
+// held meanwhile (Save, while it saves) has it back when it is free, and until then the heading has it.
+let panelDrawn = null, panelWants = null;
 function renderPanel() {
   const one = route().name === "people" ? $("#one") : null, P = S.panel;
   if (!one || S.locked) return;
+  const onTitle = document.activeElement && document.activeElement.id === "panel-title";
   const place = focusTake(one), wasDrawing = drawing, shown = codeKept(P);        // codes.js: a passcode on show stays with its card
+  if (panelDrawn !== P) panelWants = null;
+  const back = !place || panelDrawn !== P ? null : onTitle ? panelWants : place;
+  panelDrawn = P;
   drawing = true;
   one.replaceChildren(P ? panelBox(P) : nobody());
   codeBack(shown);
-  if (place) { if (place.hold) place.hold.remove(); focusGive(one, place); }
+  if (place && place.hold) place.hold.remove();
+  if (place && P) { if (back && focusGive(one, back)) panelWants = null; else { panelWants = back; focusCard(); } }
   drawing = wasDrawing;
 }
+// a group of the card: its name on a tinted line, and what it holds
+const part = (cls, id, name, ...kids) => el("section", { class: "part " + cls, id, "aria-labelledby": id + "-h" }, el("h3", { class: "part-head", id: id + "-h", text: name }), el("div", { class: "part-body" }, kids));
 function panelBox(P) {
   const p = P.person, f = P.form, adding = !p, key = adding ? "add" : personKey(p.person_id), unsure = unsureAt(key);
   // held while what was pressed is on its way, and until it is known when the answer was lost
   const held = P.held = P.busy || !!S.saves[key], off = held ? true : null;
-  const touch = () => { const b = $("#panel-save"); if (b) b.disabled = P.held || (!adding && (!panelDirty() || clashOf(P).length > 0)); };
+  const clash = el("div", { id: "clash-host" }, clashBox(P)), foot = el("div", { class: "part-act form-foot" });
+  // Save waits for something typed, and for the choice in a clash; Cancel is there while something is typed
+  const touch = () => {
+    const typed = !adding && panelDirty(), save = $("#panel-save"), cancel = $("#panel-cancel");
+    if (save) save.disabled = P.held || (!adding && (!typed || clashOf(P).length > 0));
+    if (typed && !cancel) foot.append(cancelBtn()); else if (!typed && cancel) cancel.remove();
+    if (clash.firstChild || clashOf(P).length) clash.replaceChildren(clashBox(P) || "");
+  };
+  const cancelBtn = () => el("button", { type: "button", class: "btn quiet", id: "panel-cancel", onclick: () => { dropTyping(); }, text: tr("Cancel") });
   const field = (label, input, hint) => el("label", { class: "field" }, el("span", { class: "lbl", text: label }), input, hint ? el("span", { class: "small hint", text: hint }) : null);
-  const role = el("input", { type: "text", id: "p-role", disabled: off, maxlength: "80", value: f.role, autocomplete: "off", oninput: (e) => { f.role = e.target.value; touch(); } });
-  const rep = el("input", { type: "text", id: "p-rep", disabled: off, maxlength: "40", value: f.rep, autocomplete: "off", oninput: (e) => { f.rep = e.target.value; touch(); } });
-  // "Sells": a tick in the look of a right (a row with On / Off), part of the form, saved with Save or Add
-  const sellsTag = el("span", { class: "tag " + (f.sells ? "act" : "line"), text: tr(f.sells ? "On" : "Off") });
-  const sells = el("button", { type: "button", class: "cell row sells-row", id: "p-sells", disabled: off, "aria-pressed": f.sells ? "true" : "false",
-    onclick: () => { f.sells = !f.sells; P.paint(); touch(); } },
-    el("span", { class: "row-l" }, el("span", { class: "row-name", text: tr("Sells") }), el("span", { class: "small row-what", text: tr("They are on the lists where a seller is chosen: the till, client owners, targets.") })),
-    sellsTag);
-  // the boxes as the form has them, where the card itself is not drawn again
-  P.paint = () => { role.value = f.role; rep.value = f.rep; sells.setAttribute("aria-pressed", f.sells ? "true" : "false"); sellsTag.className = "tag " + (f.sells ? "act" : "line"); sellsTag.textContent = tr(f.sells ? "On" : "Off"); };
+  const role = field(tr("Role"), el("input", { type: "text", id: "p-role", disabled: off, maxlength: "80", value: f.role, autocomplete: "off", oninput: (e) => { f.role = e.target.value; touch(); } }));
+  const rep = field(tr("Sales rep name in the CRM"), el("input", { type: "text", id: "p-rep", disabled: off, maxlength: "40", value: f.rep, autocomplete: "off", oninput: (e) => { f.rep = e.target.value; touch(); } }),
+    tr("The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep."));
+  // "Sells": a tick box, part of the form, saved with Save or Add
+  const word = el("span", { class: "small tick-word", text: tr(f.sells ? "On" : "Off") });
+  const sells = el("button", { type: "button", class: "tick", id: "p-sells", disabled: off, "aria-pressed": f.sells ? "true" : "false",
+    onclick: () => { f.sells = !f.sells; sells.setAttribute("aria-pressed", f.sells ? "true" : "false"); word.textContent = tr(f.sells ? "On" : "Off"); touch(); } },
+    el("span", { class: "tick-l" }, el("span", { class: "row-name", text: tr("Sells") }), el("span", { class: "small", text: tr("They are on the lists where a seller is chosen: the till, client owners, targets.") })),
+    el("span", { class: "tick-r" }, word, el("span", { class: "tick-box", "aria-hidden": "true", html: '<svg viewBox="0 0 20 20" width="16" height="16"><path d="m4 10.5 4 4 8-9" fill="none" stroke="currentColor" stroke-width="2"/></svg>' })));
   const err = [el("p", { class: "form-err", id: "panel-err", role: "alert", hidden: P.err ? null : true, text: P.err || "" }), unsure && (adding || unsureOf(key, "form")) ? unsureBox("snap", "panel-unsure") : null];
   let body;
   if (adding) {
     const name = el("input", { type: "text", id: "p-name", disabled: off, maxlength: "60", value: f.name, autocomplete: "off", oninput: (e) => { f.name = e.target.value; touch(); markInvalid(e.target, false); } });
+    foot.append(el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: off, text: tr(P.busy ? "Adding…" : "Add") }));
     body = el("form", { class: "person-form", id: "person-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); addPerson(); } },
-      field(tr("Name"), name, tr("The name cannot be changed later: it goes on this person's tickets, tasks and notes.")),
-      field(tr("Role"), role),
-      field(tr("Sales rep name in the CRM"), rep, tr("The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep.")),
-      sells,
-      el("p", { class: "small", text: tr("A passcode is generated for them. They start without any right: give them their rights one by one in Rights.") }),
-      err,
-      el("div", { class: "form-foot" }, el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: off, text: tr(P.busy ? "Adding…" : "Add") })));
+      part("part-form", "part-form", tr("Details"),
+        field(tr("Name"), name, tr("The name cannot be changed later: it goes on this person's tickets, tasks and notes.")),
+        el("div", { class: "fields" }, role, rep), sells,
+        el("p", { class: "notice", id: "add-note", text: tr("A passcode is generated for them. They start without any right: give them their rights one by one in Rights.") }),
+        err, foot));
   } else {
-    const mine = isMe(p), lostState = unsureOf(key, "active");
-    const pass = el("div", { class: "pass-box", id: "pass-box" },
-      el("span", { class: "lbl", text: tr("Passcode") }),
-      S.unseen[p.person_id] ? el("p", { class: "notice", role: "alert", id: "pass-unseen", text: tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }) }) : null,
-      el("p", { class: "small", id: "pass-state", text: passSay(p) }),
-      el("div", { id: "pass-shown" }),
-      el("div", { class: "pass-act" },
-        mayLook(p) ? el("button", { type: "button", class: "btn", id: "pass-show", onclick: showPasscode, text: tr("Show passcode") }) : null,
-        el("button", { type: "button", class: "btn", id: "pass-new", onclick: newPasscode, disabled: S.passBusyFor[p.person_id] ? true : null, text: tr("New passcode") })));
+    const mine = isMe(p), lostState = unsureOf(key, "active"), rights = { n: rightsOn(p), m: rightKeys().length }, none = p.active && !rights.n, first = !p.active && p.passcode === "none";
+    foot.append(el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: held || !panelDirty() || clashOf(P).length ? true : null, text: tr(P.saving ? "Saving…" : "Save") }));
+    if (!held && panelDirty()) foot.append(cancelBtn());
+    const past = historyBox(p.person_id);          // history.js: this person's own lines, a group like the others; nothing while it has none to show
     body = [
-      el("div", { class: "person-meta panel-tags" },
-        el("span", { class: "tag " + (p.active && !lostState ? "info" : "line"), id: "p-state", text: tr(lostState ? "Not known" : p.active ? "Active" : "Switched off") }),
-        mine ? el("span", { class: "tag info", text: tr("This is you.") }) : null,
-        p.test ? el("span", { class: "tag line", text: tr("Test login") }) : null,
-        el("span", { class: "tag " + (p.passcode === "viewable" ? "info" : "line"), text: tr(passcodeTag(p)) }),
-        el("span", { class: "meta-bit", text: p.last_login ? tr("Last sign-in {d}", { d: fmtDate(p.last_login) }) : tr("No sign-in on record") })),
+      el("div", { class: "person-top" },
+        el("div", { class: "person-meta panel-tags" },
+          el("span", { class: "tag " + (p.active && !lostState ? "info" : "line"), id: "p-state", text: tr(lostState ? "Not known" : p.active ? "Active" : "Switched off") }),
+          mine ? el("span", { class: "tag info", text: tr("This is you.") }) : null,
+          p.test ? el("span", { class: "tag line", text: tr("Test login") }) : null,
+          el("span", { class: "tag " + (p.passcode === "viewable" ? "info" : "line"), text: tr(passcodeTag(p)) }),
+          el("span", { class: "meta-bit", text: p.last_login ? tr("Last sign-in {d}", { d: fmtDate(p.last_login) }) : tr("No sign-in on record") })),
+        el("div", { class: "person-rights" }, none ? el("span", { class: "small", id: "no-rights", text: tr("No right yet: every tool is closed to them.") }) : null,
+          el("a", { class: "btn" + (none ? " primary" : ""), id: "panel-rights", href: addr("rights", p.person_id), onclick: linkGo, text: tr(none ? "Give rights" : "Rights: {n} of {m}", rights) }))),
       el("form", { class: "person-form", id: "person-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePerson(); } },
-        field(tr("Role"), role),
-        field(tr("Sales rep name in the CRM"), rep, tr("The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep.")),
-        sells,
-        err,
-        clashBox(P),
-        el("div", { class: "form-foot" },
-          el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: held || !panelDirty() || clashOf(P).length ? true : null, text: tr(P.saving ? "Saving…" : "Save") }),
-          el("a", { class: "btn", id: "panel-rights", href: addr("rights", p.person_id), onclick: linkGo, text: tr("See rights") + " · " + tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }))),
-      pass,
-      mine ? null : el("div", { class: "switch-box" },
+        part("part-form", "part-form", tr("Details"), el("div", { class: "fields" }, role, rep), sells, err, clash, foot)),
+      part("pass-box", "pass-box", tr("Passcode"),
+        S.unseen[p.person_id] ? el("p", { class: "notice", role: "alert", id: "pass-unseen", text: tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }) }) : null,
+        el("p", { class: "small", id: "pass-state", text: passSay(p) }),
+        el("div", { id: "pass-shown" }),
+        el("div", { class: "part-act" },
+          mayLook(p) ? el("button", { type: "button", class: "btn", id: "pass-show", onclick: showPasscode, text: tr("Show passcode") }) : null,
+          el("button", { type: "button", class: "btn", id: "pass-new", onclick: newPasscode, disabled: S.passBusyFor[p.person_id] ? true : null, text: tr("New passcode") }))),
+      past,
+      mine ? null : part("switch-box", "switch-box", tr(p.active ? "Switch off" : "Switch on"),
         unsure && !unsureOf(key, "form") ? unsureBox("snap", "panel-unsure") : null,
-        el("button", { type: "button", class: "btn" + (p.active ? " danger" : ""), id: "panel-switch", disabled: P.asking || held ? true : null, onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") }),
-        !p.active && P.left ? handOverBtn() : null),
+        el("p", { class: "small", id: first ? "switch-first" : "switch-say", text: tr(first ? "Issue a passcode first: without one they cannot sign in." : p.active ? "They are signed out at once and cannot sign in. Their rights are kept, nothing is deleted."
+          : "They can sign in again with their passcode and the rights they had.") }),
+        el("div", { class: "part-act" },
+          // without a passcode there is nothing to switch on: the service would refuse it, so nothing is asked
+          el("button", { type: "button", class: "btn", id: "panel-switch", "aria-describedby": first ? "switch-first" : "switch-say", disabled: P.asking || held || first ? true : null, onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") }),
+          !p.active && P.left ? handOverBtn() : null)),
     ];
   }
   return el("section", { id: "person-panel", class: "frame one", "aria-labelledby": "panel-title" },
@@ -212,7 +231,7 @@ function savePerson() {
       const p = personById(id);
       panelFree(P);
       toast(r ? tr("Saved.") : tr("It was saved."));
-      if (S.panel === P) { P.person = p; P.form = formFor(p); P.orig = JSON.stringify(P.form); renderPanel(); }
+      if (S.panel === P) { P.person = p; P.form = formFor(p); P.orig = JSON.stringify(P.form); panelWants = null; renderPanel(); }
       renderAll();
       if (r) load("snap", true);
     },
@@ -248,11 +267,11 @@ function addPerson() {
       panelFree(P);
       // nobody has seen the passcode: said here, and in their card until a new one is issued
       if (!code) S.unseen[p.person_id] = true;
-      if (S.panel === P) { P.orig = JSON.stringify(P.form); if (code) closePanel(); else if (route().name === "people") putAddr(addr("people", p.person_id)); else S.panel = null; }
+      if (S.panel === P) { P.orig = JSON.stringify(P.form); if (route().name === "people") putAddr(addr("people", p.person_id)); else S.panel = null; }
       if (code) toast(tr("{name} is added.", { name: p.name }));
       else toast(tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }), true);
       renderAll();
-      if (code) showCode(tr("Passcode for {name}", { name: p.name }), code);
+      if (code) showCode(tr("Passcode for {name}", { name: p.name }), code, false, p.person_id);
       if (r) load("snap", true);
     },
     failed: (e, why) => panelFail(P, mayBeSaved(e) ? taken(why) : why),
@@ -266,7 +285,7 @@ async function switchPerson() {
   if (!P || !P.person) return;
   const p = P.person;
   if (p.active) return switchOff(false);
-  if (P.asking) return;
+  if (P.asking || p.passcode === "none") return;
   flowLock(P, true);
   try { await switchOn(P, p); } finally { flowLock(P, false, "panel-switch"); }
 }
@@ -301,7 +320,7 @@ const NO_TAKER = "none";
 function flowLock(P, on, id) {
   P.asking = on;
   if (S.panel !== P) return;
-  for (const b of document.querySelectorAll("#panel-switch, #panel-handover")) b.disabled = on || P.held;
+  for (const b of document.querySelectorAll("#panel-switch, #panel-handover")) b.disabled = on || P.held || (b.id === "panel-switch" && !P.person.active && P.person.passcode === "none");
   if (on || !id) return;
   const b = $("#" + id), a = document.activeElement;
   if (b && (!a || a === document.body || a === $("main, [role=main]"))) b.focus({ preventScroll: true });
@@ -312,6 +331,12 @@ async function switchOff(already) {
   flowLock(P, true);
   try { await switchOffFlow(P, already); } finally { flowLock(P, false, already ? "panel-handover" : "panel-switch"); }
 }
+// What becomes of the browsers that are remembered under their name; a service from before does not say, then neither does the page.
+Object.assign(PL, {
+  kept: { en: ["browser stays remembered, a colleague uses it too.", "browsers stay remembered, colleagues use them too."], ru: ["браузер останется в списке: им пользуется и коллега.", "браузера останутся в списке: ими пользуются и коллеги.", "браузеров останутся в списке: ими пользуются и коллеги."] },
+  forgotten: { en: ["browser is forgotten; the next sign-in on it counts as new.", "browsers are forgotten; the next sign-in on them counts as new."], ru: ["браузер будет забыт: следующий вход на нём считается новым.", "браузера будут забыты: следующий вход на них считается новым.", "браузеров будут забыты: следующий вход на них считается новым."] },
+});
+const browsersSaid = (t) => [[t.devices_kept, "kept"], [t.devices_gone, "forgotten"]].filter(([n]) => Number(n) > 0).map(([n, key]) => pl(Number(n), key));
 async function switchOffFlow(P, already) {
   const p = P.person;
   let t;
@@ -334,8 +359,8 @@ async function switchOffFlow(P, already) {
   ].filter(Boolean);
   const ask = {
     title: tr(already ? "Hand over {name}'s open tasks?" : "Switch {name} off?", { name: p.name }),
-    body: tr(already ? "They are switched off, and these tasks are still in their name."
-      : "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes."),
+    body: [tr(already ? "They are switched off, and these tasks are still in their name."
+      : "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes.")].concat(already ? [] : browsersSaid(t)),
     ok: tr(already ? "Hand over" : "Switch off"), danger: !already, lang: LANG,
   };
   let take = null;

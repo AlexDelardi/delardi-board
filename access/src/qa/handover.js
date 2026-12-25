@@ -3,6 +3,21 @@ const { path, mock, CF, yes, no, cfInfo, rowsAre, check, setup, login, loaded, n
 
 module.exports = async (run, browser) => {
   // Open tasks on switch-off: the counts are asked first; with tasks the question also asks who takes them.
+  // What becomes of the browsers remembered under their name (A23): said before the yes, when the service says it.
+  await run("switch off, the browsers", async () => {
+    for (const lang of ["en", "ru"]) for (const old of [false, true]) {
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { lang }), ru = lang === "ru"; mock.old = old;
+      Object.assign(mock.devices[2], { created_by: "Zz Lena Lead", people: ["Zz Lena Lead", "Zz Rita Rep"] });
+      await openCard(page, "Zz Lena Lead"); await page.click("#panel-switch"); const i = await cfInfo(page), L = lang + (old ? " old service: " : ": ");
+      const both = i.text.includes(ru ? "1 браузер останется в списке: им пользуется и коллега." : "1 browser stays remembered, a colleague uses it too.") && i.text.includes(ru ? "1 браузер будет забыт: следующий вход на нём считается новым." : "1 browser is forgotten; the next sign-in on it counts as new.");
+      check(L + (old ? "nothing is said of the browsers, for the service does not tell" : "how many browsers stay remembered and how many go"), old ? !/browser|браузер|undefined|NaN/.test(i.text) : both, i.text);
+      await no(page); await openCard(page, "Zz Nina New"); await page.click("#panel-switch");
+      check(L + "with none of theirs no line", !/browser|браузер/.test((await cfInfo(page)).text)); await no(page);
+      check(L + "no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+  });
+
   await run("hand-over", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
     const id = (n) => person(n).person_id;

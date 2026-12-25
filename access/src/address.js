@@ -10,9 +10,11 @@ function route() {
 }
 const addr = (name, id) => "#/" + name + (id ? "/" + id : "");
 // Another person, Add (id "new"), or nobody (null), on the screen that stands there or on another one.
-function goWho(id, name) {
+// byKey: chosen with the keyboard, so the focus goes into the card, to its heading (Add: to the name).
+let intoCard = false;
+function goWho(id, name, byKey) {
   const to = addr(name || route().name, id);
-  if (location.hash !== to) leaveThen(() => { location.hash = to; });
+  if (location.hash !== to) leaveThen(() => { intoCard = !!byKey; location.hash = to; });
 }
 // Another address in the place of this one: a card that was closed, a person who was just added. The kit's step for Back (while
 // something is typed) is let go with it: it remembers its address, and would take the same person, opened again, for a Back.
@@ -37,6 +39,8 @@ function arrive() {
   askOver();
   renderAll();
   if (r.id) oneInSight();
+  if (intoCard && r.name === "people") { const n = $("#p-name") || $("#panel-title"); if (n) n.focus({ preventScroll: true }); }
+  intoCard = false;
   if (entered && S[kindOf(r.name)].data) askAgain();       // what was never read is asked for where it is drawn (pending, parts.js)
 }
 window.addEventListener("hashchange", () => {

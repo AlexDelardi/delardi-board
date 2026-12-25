@@ -7,7 +7,7 @@ Object.assign(RU, {
   "Hides in 60 seconds.": "Скроется через 60 секунд.",
   "Set {d}. It can be looked up here; each look is recorded and leaves a notice.": "Задан {d}. Его можно посмотреть здесь; каждый просмотр записывается и оставляет уведомление.",
   "Set {d}. An administrator's passcode is shown to nobody else; a new one can be issued.": "Задан {d}. Код администратора видит только он сам; можно выдать новый.",
-  "Passcode set": "Код задан",
+  "Passcode set": "Код задан", "They have no right yet. Give rights next.": "Прав у человека пока нет. Следующий шаг: выдать права.",
 });
 function codeBox(code, id) {
   const out = el("output", { class: "code", id, text: code });
@@ -66,7 +66,8 @@ function codeBack(box) {
 // it and asks the server for nothing. The box has no ×; the scrim and Escape do nothing; focus starts on its one button
 // and stays in the box. The button ("I have noted it. Back to sign-in") hands over to the home page's sign-in. The idle
 // lock, a lock in another tab and the shared idle check (dropAll) still take the box away, and the code with it.
-function showCode(title, code, own) {
+// next: somebody just added; the box also leads on to their rights, for they start without any.
+function showCode(title, code, own, next) {
   if (S.locked || locking) return;                 // Lock was pressed and waits for a save (saving.js): nothing comes on screen any more
   const note = own ? "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again."
     : "Give it to them now. You can look it up again on their card.";
@@ -74,7 +75,8 @@ function showCode(title, code, own) {
   // whatever of the kit is open (Help, the menu, a question) goes: this box must be read and closed now. It goes before the
   // box is put in, so that the kit frees the page first and the page is shut again below, not freed under the box.
   if (own) kitMenuClose();
-  const { host } = modal("code-dialog", title, [codeBox(code, "code-out"), el("p", { class: "small", id: "code-note", text: tr(note) })], [ok], "confirm", own);
+  const { host } = modal("code-dialog", title, [codeBox(code, "code-out"), el("p", { class: "small", id: "code-note", text: tr(note) }), next ? el("p", { class: "small", id: "code-next", text: tr("They have no right yet. Give rights next.") }) : null],
+    [ok, next ? el("a", { class: "btn", id: "code-rights", href: addr("rights", next), onclick: (e) => { const h = $("#code-dialog"); if (h) h.remove(); linkGo(e); }, text: tr("Give rights") }) : null], "confirm", own);
   // Tab and Shift+Tab go round the box's own buttons
   host.addEventListener("keydown", (e) => {
     if (e.key !== "Tab") return;
