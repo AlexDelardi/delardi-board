@@ -2,7 +2,7 @@
 // One of the files qa/test.js runs; alone:  node qa/test.js clients
 const { mock, ROOT, PAGE_URL, API, check, norm, CF, yes, no, cfInfo, setup, login, addLine, lineText, valOf, toPay,
   addPay, postEnabled, toReview, post, noHScroll, smallButtons, chooseLang, shot, draftOf, openClientPanel,
-  niceDay, openSokolova, holdNew, actionTap, errorSaid } = require("./lib");
+  niceDay, openSokolova, holdNew, actionTap, errorSaid, waitOutcome } = require("./lib");
 
 module.exports = async (run, browser) => {
   // ------------------------------------------ an answer that comes while a question is open (6.2, GPT review P1)
@@ -699,6 +699,123 @@ module.exports = async (run, browser) => {
       await ctx.close();
     });
   }
+  // ------------------------------------------------------ slice 6.7, second round: what a lost answer leaves behind
+  const lostAnswer = (b) => { mock.handle(b); return "abort"; };          // the server does it, and its answer is lost
+  const NOT_KNOWN = /It is not known whether|Неизвестно,/;
+  const toastText = (page) => page.$eval("#toast", (n) => (n.classList.contains("show") ? (n.classList.contains("err") ? "err: " : "") + n.textContent : "")).then(norm);
+  const said = (page, re) => page.waitForFunction((s) => { const n = document.querySelector("#toast"); return n.classList.contains("show") && new RegExp(s).test(n.textContent); }, re.source, { timeout: 4000 }).catch(() => {});
+  const cancelIn = async (page, id) => { if (!(await page.$("#drafts-panel"))) await page.click("#suspended"); await page.waitForSelector("#draft-cancel-" + id); await page.click("#draft-cancel-" + id); await yes(page); };
+  await run("a lost answer, then it works", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 1366 });      // the notice stands clear of the list's buttons
+    mock.state.drafts.push(draftOf(7, "ZZ.00.40001"));
+    let cancel = "abort", suspend = "abort";
+    await actionTap(page, "suspend", () => suspend);
+    await actionTap(page, "cancel_draft", () => cancel);
+    await addLine(page, "2000000000031");
+    await page.click("#suspend"); await said(page, NOT_KNOWN);
+    suspend = "pass";
+    await page.click("#suspend"); await said(page, /Sale suspended as #8/);
+    check("lost, then suspended: the error that it is not known has gone", (await toastText(page)) === "Sale suspended as #8.", await toastText(page));
+    // an error about something else stays, the notice over it
+    await cancelIn(page, 7); await said(page, NOT_KNOWN); await page.click("#drafts-panel-close");
+    await addLine(page, "2000000000086");
+    await page.click("#suspend"); await said(page, /Sale suspended as #9/);
+    const both = await toastText(page);
+    check("lost, then suspended: an error about another suspended sale stays", /^err: /.test(both) && /suspended sale #7 was cancelled/.test(both) && /Sale suspended as #9\./.test(both), both);
+    cancel = "pass";
+    await cancelIn(page, 7); await said(page, /#7 cancelled/);
+    check("lost, then cancelled: the error that it is not known has gone", (await toastText(page)) === "Suspended sale #7 cancelled.", await toastText(page));
+    check("a lost answer, then it works: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  // The sale on screen came from suspended sale 7, and nobody knows whether Cancel worked. Only a list that was really read,
+  // in the mode of that sale, and without 7 in it frees the sale; the words fit a cancelled and a posted one.
+  const GONE = { en: "Suspended sale #7 is no longer in the list. The till cannot tell whether it was cancelled or posted in the meantime. What is on screen is a new sale now: look in Tickets before you post it.",
+    ru: "Отложенной продажи №7 больше нет в списке. Касса не может определить, отменили её или за это время провели. На экране теперь новая продажа: посмотрите «Чеки», прежде чем проводить её." };
+  const onScreen = (page) => page.evaluate(() => [S.sale.draft_id, S.sale.lines.length, !!document.querySelector(".resumed")].join());
+  const resumed7 = async (o = {}) => {
+    const s = await setup(browser, { width: 1024, height: 768 }, o);
+    mock.state.drafts.push(Object.assign(draftOf(7, "ZZ.00.40001"), { mode: o.mode || "training" }));
+    await s.page.click("#suspended"); await s.page.click("#draft-resume-7"); await s.page.waitForSelector(".resumed");
+    return s;
+  };
+  for (const lang of ["en", "ru"]) await run(`cancelled, the answer lost, that sale on screen ${lang}`, async () => {
+    const { ctx, page, errors } = await resumed7(), N = `cancel lost, on screen ${lang}: `;
+    await page.evaluate((l) => setLang(l), lang);
+    await actionTap(page, "cancel_draft", lostAnswer);
+    await cancelIn(page, 7); await said(page, /№7 больше нет|#7 is no longer/);
+    check(N + "said that it is gone, and that the till cannot tell why", (await toastText(page)) === "err: " + GONE[lang], await toastText(page));
+    check(N + "the sale stays, as a new one", (await onScreen(page)) === ",1,false", await onScreen(page));
+    await page.click("#drafts-panel-close");
+    await page.click("#suspend"); await page.waitForFunction(() => !S.sale.lines.length, null, { timeout: 3000 }).catch(() => {});
+    check(N + "it can be suspended again, under a new number", mock.state.drafts.map((d) => d.draft_id).join() === "8", JSON.stringify(mock.state.drafts.map((d) => d.draft_id)));
+    check(N + "no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("cancel not known, the sale on screen: when it stays as it is", async () => {
+    const { ctx, page, errors } = await resumed7(), N = "cancel not known, on screen: ";
+    let drafts = "pass";
+    await actionTap(page, "drafts", () => drafts);
+    let cancel = "abort";
+    await actionTap(page, "cancel_draft", () => cancel);
+    await cancelIn(page, 7); await said(page, NOT_KNOWN);
+    check(N + "still in the list: nothing changes, and it is said to be not known", (await onScreen(page)) === "7,1,true" && NOT_KNOWN.test(await toastText(page)), await onScreen(page) + " " + await toastText(page));
+    drafts = "abort"; cancel = "abort";
+    mock.state.drafts = [];                          // it arrives after all; the list cannot be read
+    await cancelIn(page, 7); await page.waitForSelector("#drafts-err");
+    check(N + "the list was not read: the same", (await onScreen(page)) === "7,1,true" && NOT_KNOWN.test(await toastText(page)), await onScreen(page) + " " + await toastText(page));
+    drafts = "pass";
+    await page.click("#drafts-again"); await said(page, /#7 is no longer/);
+    check(N + "read again, and it is not there: the sale is free", (await onScreen(page)) === ",1,false" && (await toastText(page)) === "err: " + GONE.en, await onScreen(page) + " " + await toastText(page));
+    check(N + "no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("cancel not known, the till in the other mode since", async () => {
+    const { ctx, page, errors } = await resumed7(), N = "cancel not known, other mode: ";
+    await actionTap(page, "cancel_draft", () => "abort");
+    await page.click("#suspended"); await page.waitForSelector("#draft-cancel-7");
+    mock.switchModeBehind("live");
+    await cancelIn(page, 7); await said(page, NOT_KNOWN); await page.waitForFunction(() => S.mode === "live");
+    check(N + "the Live list says nothing about a test sale: the sale keeps its number", (await onScreen(page)) === "7,1,true" && mock.state.drafts.length === 1, await onScreen(page));
+    await page.click("#drafts-panel-close");
+    mock.switchModeBehind("training"); mock.state.drafts = [];
+    await page.click("#suspended"); await said(page, /#7 is no longer/);
+    check(N + "the training list does", (await onScreen(page)) === ",1,false", await onScreen(page));
+    await page.click("#drafts-panel-close");
+    mock.switchModeBehind("live"); await page.evaluate(() => api("ping"));
+    check(N + "and a test sale freed of its number is still asked about before it becomes a real one", await page.evaluate(() => S.sale.made_in === "training" && S.mode === "live"));
+    check(N + "no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("posted on another iPad, Cancel not known", async () => {
+    const { ctx, page, errors } = await resumed7({ mode: "live" }), N = "posted elsewhere, cancel not known: ", had = mock.state.tickets.length;
+    const token = await page.evaluate(() => S.token), l = mock.state.drafts[0].lines[0];
+    await actionTap(page, "cancel_draft", () => "abort");
+    await page.click("#suspended"); await page.waitForSelector("#draft-cancel-7");
+    mock.handle({ action: "post", token, expect_mode: "live", sale: { draft_id: 7, seller: "Zz Rep B.", walk_in: true, lines: [{ piece_id: l.piece_id, price_uzs: l.price_uzs, discount_pct: 0 }], payments: [{ method: "cash", amount: l.price_uzs }] } });
+    await cancelIn(page, 7); await said(page, /#7 is no longer/);
+    check(N + "the colleague's sale is there; never said to be cancelled", mock.state.tickets.length === had + 1 && (await toastText(page)) === "err: " + GONE.en, await toastText(page));
+    await page.click("#drafts-panel-close"); await page.click("#toast .toast-x");
+    await toPay(page, { walkIn: false }); await addPay(page, "cash", "245 000 000"); await post(page);
+    await waitOutcome(page, /not in stock/);
+    check(N + "pressing Post all the same is refused: one ticket", mock.state.tickets.length === had + 1, String(mock.state.tickets.length - had));
+    check(N + "no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("suspended, and the list does not come", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    const list = await actionTap(page, "drafts", (b, n) => (n === 1 ? "hold" : "pass"));
+    await page.click("#suspend"); await said(page, /Sale suspended as #8/);
+    for (let k = 0; !list.held.length && k < 100; k++) await page.waitForTimeout(10);
+    await page.waitForTimeout(100);
+    check("suspended, list late: the old lines are off the screen at once", (await page.$$("#lines .line")).length === 0 && !!(await page.$("#lines .empty")) && list.held.length === 1);
+    await addLine(page, "2000000000048"); await page.click("#suspend"); await said(page, /Sale suspended as #9/);
+    check("suspended, list late: the next sale can be suspended meanwhile", mock.state.drafts.length === 2, String(mock.state.drafts.length));
+    await list.late();
+    check("suspended, list late: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
   // slice 6.7: the search of the client panel has its magnifier, as the search of the sale
   await run("client search magnifier", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 });

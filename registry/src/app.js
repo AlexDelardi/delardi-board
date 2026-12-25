@@ -299,16 +299,19 @@ const fmtStamp = (iso) => fmtDate(iso) + ", " + fmtTime(iso);
 // A notice goes by itself after 3 seconds. An error (isErr) stays until it is closed (its button), until another error
 // takes its place, or until the page is locked: a notice that comes meanwhile stands over it (.toast-note, inside its box,
 // so that it is wherever the error is) and does not take it away.
+// about (optional): what was being done and to what. A notice about the same thing says that it has worked now, so it takes
+// the place of its error ("It is not known whether…"); an error about anything else stays.
 const TOAST_MS = 3000;
-function toast(msg, isErr) {
+function toast(msg, isErr, about) {
   const t = $("#toast");
-  if (!isErr && t.matches(".err.show")) {
+  if (!isErr && t.matches(".err.show") && !(about && about === toast._about)) {
     const old = $(".toast-note", t), note = el("div", { class: "toast-note", "aria-atomic": "false", text: msg });
     if (old) old.replaceWith(note); else t.append(note);
     clearTimeout(toast._t);
     toast._t = setTimeout(() => note.remove(), TOAST_MS);
     return;
   }
+  toast._about = isErr && about ? about : null;
   t.replaceChildren(el("span", { class: "toast-text", text: msg }), ...(isErr ? [toastClose()] : []));
   t.classList.toggle("err", !!isErr);
   t.classList.add("show");

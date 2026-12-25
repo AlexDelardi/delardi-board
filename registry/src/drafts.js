@@ -32,6 +32,8 @@ Object.assign(RU, {
     "Неизвестно, отложена ли продажа. Посмотрите «Отложенные», прежде чем повторять.",
   "It is not known whether suspended sale #{n} was cancelled. Look in Suspended before you do it again.":
     "Неизвестно, отменена ли отложенная продажа №{n}. Посмотрите «Отложенные», прежде чем повторять.",
+  "Suspended sale #{n} is no longer in the list. The till cannot tell whether it was cancelled or posted in the meantime. What is on screen is a new sale now: look in Tickets before you post it.":
+    "Отложенной продажи №{n} больше нет в списке. Касса не может определить, отменили её или за это время провели. На экране теперь новая продажа: посмотрите «Чеки», прежде чем проводить её.",
 });
 
 /* ========================================================= suspended sales
@@ -46,17 +48,20 @@ let draftsSeq = 0;
 // Reads them. Returns the list, or null when it could not be read: that never counts as "none".
 async function loadDrafts() {
   const seq = ++draftsSeq;
-  let list = [], err = null;
+  let list = [], err = null, mode = null;           // mode: of the list, once it was really read
   if (S.rights.post && S.token) {
     try {
-      list = (await api("drafts")).drafts;
-      if (!Array.isArray(list)) throw new Error(tr("The answer could not be read."));
+      const r = await api("drafts");
+      if (!Array.isArray(r.drafts)) throw new Error(tr("The answer could not be read."));
+      list = r.drafts; mode = r.mode;
+      list.forEach((d) => { d.mode = mode; });
     } catch (e) { list = null; err = e.message; }
   }
   if (seq === draftsSeq) {                         // not one that was asked before a newer one
     if (list) S.drafts = list;
     S.draftsErr = err;
     refreshSuspended();
+    if (mode) draftGone(list, mode);
   }
   return list;
 }
@@ -103,17 +108,17 @@ async function suspendSale() {
     const r = await api("suspend", { sale, expect_mode: S.mode });
     S.sale = newSale(); S.lastPct = null;
     saveBack();                                    // comeback.js: its copy goes at once
-    toast(tr("Sale suspended as #{n}.", { n: r.draft_id }));
-    await loadDrafts();
-    go("#/sale");
+    toast(tr("Sale suspended as #{n}.", { n: r.draft_id }), false, s);
+    go("#/sale");                                  // the old lines go at once; the list may take its time
+    loadDrafts();
   } catch (e) {
     // refused: it is not suspended. No answer (the connection, the time limit, a reload), a failed server: not known, and the mark stays
     if (!notKnown(e) && S.back && S.back.suspending) { S.back.suspending = undefined; saveBack(); }
     if (LIMIT_RE.test(e.raw || "")) openDrafts(tr("Five sales are already suspended. Resume or cancel one of them first."));
     else if (notKnown(e)) {
-      toast(notKnownText(e, tr("It is not known whether the sale was suspended. Look in Suspended before you do it again.")), true);
+      toast(notKnownText(e, tr("It is not known whether the sale was suspended. Look in Suspended before you do it again.")), true, s);
       loadDrafts();                                // the number on the button, as it is now
-    } else if (e.status !== 401) toast(e.message, true);
+    } else if (e.status !== 401) toast(e.message, true, s);
   } finally { suspending = false; }
 }
 // The client of a suspended sale in words: the name (with the Clients right), the reference, the new client or Walk-in.
@@ -179,18 +184,43 @@ async function resumeDraft(d, ask) {
     try { const c = await call("client", { id }); if (S.sale.client_id === id) { S.sale.client_name = cardName(c); renderAll(); } } catch (e) { /* the reference will do */ }
   }
 }
+/* The suspended sale of the sale on screen is no more: from now on it is a sale of its own. It keeps the mode it was
+   suspended in (pay.js otherModeOk), and a new client that only the suspended sale held is gone with it. The page is not
+   drawn again: something may be half typed there. */
+function letDraftGo(s, mode) {
+  s.draft_id = null; s.cancel_asked = undefined;
+  s.made_in = s.made_in || mode;
+  s.held_new = null;
+  document.querySelectorAll("#screen-sale .resumed, #held-new-client").forEach((n) => n.remove());
+  saveBack();
+}
+/* Cancel was asked for the suspended sale on screen and never answered with a yes (s.cancel_asked: the mode it is suspended
+   in). list: the suspended sales of that mode, really read now. A number in it: nothing is known yet, the request may still
+   arrive. A number not in it never comes back (pos_cancel_draft, pos_post_sale and pos_clear_training delete it, nothing
+   else does), and the server refuses every Suspend and Post that names it. Which of them it was, the list does not say:
+   so the words do not either. Without the number the pieces guard the sale: one that a colleague posted is sold, and the
+   database refuses to sell it again (in Training no piece is sold, and nothing is real). */
+function draftGone(list, mode) {
+  const s = S.sale, n = s.draft_id;
+  if (S.locked || S.attempt || !n || s.cancel_asked !== mode || list.some((d) => d.draft_id === n)) return;
+  letDraftGo(s, mode);
+  toast([tr("Suspended sale #{n} is no longer in the list. The till cannot tell whether it was cancelled or posted in the meantime. What is on screen is a new sale now: look in Tickets before you post it.", { n }),
+    backWarning()].filter(Boolean).join(" "), true);
+}
 async function cancelDraft(d) {
   if (draftHeld(d.draft_id)) { toast(tr("Part of a sale with unknown status: check Tickets first."), true); return false; }   // kept with the case
   const yes = await kitConfirm({ title: tr("Cancel suspended sale #{n}?", { n: d.draft_id }), body: tr("Its pieces are released and nothing of it is kept."),
     ok: tr("Cancel the suspended sale"), danger: true, lang: LANG });
   if (!yes) return false;
+  const about = "cancel " + d.draft_id;
+  if (S.sale.draft_id === d.draft_id) { S.sale.cancel_asked = d.mode; saveBack(); }   // until the answer, or draftGone
   try {
     await api("cancel_draft", { draft_id: d.draft_id });
-    if (S.sale.draft_id === d.draft_id) { S.sale.draft_id = null; saveBack(); }
-    toast(tr("Suspended sale #{n} cancelled.", { n: d.draft_id }));
+    if (S.sale.draft_id === d.draft_id) letDraftGo(S.sale, d.mode);
+    toast(tr("Suspended sale #{n} cancelled.", { n: d.draft_id }), false, about);
   } catch (e) {
-    if (notKnown(e)) toast(notKnownText(e, tr("It is not known whether suspended sale #{n} was cancelled. Look in Suspended before you do it again.", { n: d.draft_id })), true);
-    else if (e.status !== 401) toast(e.message, true);
+    if (notKnown(e)) toast(notKnownText(e, tr("It is not known whether suspended sale #{n} was cancelled. Look in Suspended before you do it again.", { n: d.draft_id })), true, about);
+    else if (e.status !== 401) toast(e.message, true, about);
   }
   await loadDrafts();
   return true;
