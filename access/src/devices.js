@@ -6,7 +6,7 @@
    row, typed: the text), so that the list may be read and drawn again under it; while it is saved the field is held.
    Names and labels are written by people and browsers, so they only ever go onto the page as text. */
 Object.assign(RU, {
-  "{name}: the new name is not saved.": "{name}: новое название не сохранено.",
+  "{name}: the new name is not saved.": "{name}: новое название не сохранено.", "{name}: the new name, {want}, is not saved.": "{name}: новое название, {want}, не сохранено.",
   "This device": "Это устройство", "the device": "устройство",
   "You are using it now. Its next sign-in will count as a new device.": "Вы сейчас работаете с него. Следующий вход с него будет считаться новым устройством.",
 });
@@ -68,12 +68,13 @@ function saveName(d) {
   renderAll();
 }
 // Saved, the new name stands there. Refused or not on file: the field is open again with what was typed, and the reason under it;
-// from another screen, or when another row is being typed in by then, it is said in a message.
+// from another screen, or when another row is open by then, it is said in a message, with the name that was typed.
+const notNamed = (d, want) => (want ? tr("{name}: the new name, {want}, is not saved.", { name: deviceNamed(d), want }) : tr("{name}: the new name is not saved.", { name: deviceNamed(d) }));
 function renameDevice(d, name) {
   const want = deviceName(name), done = () => { renderAll(); toEdit(d.id); load("devices", true); };
   const again = (why) => {
-    const st = S.devices, row = route().name === "devices" && deviceById(d.id) && (st.editing === null || !deviceDirty());
-    if (!row) { toast(tr("{name}: the new name is not saved.", { name: deviceNamed(deviceById(d.id) || d) }) + " " + why, true); renderAll(); return; }
+    const st = S.devices, row = route().name === "devices" && deviceById(d.id) && (st.editing === null || st.editing === d.id);
+    if (!row) { toast(notNamed(deviceById(d.id) || d, want) + " " + why, true); renderAll(); return; }
     st.editing = d.id; st.typed = name; st.editErr = why;
     renderAll();
     const i = $("#dev-input"); if (i && focusLost()) i.focus({ preventScroll: true });
@@ -87,7 +88,7 @@ function renameDevice(d, name) {
       again(why);
       await load("devices", true);                 // the row itself may be gone by now, and the reason with it
       if (S.devices !== st || st.editing !== d.id || !st.data || deviceById(d.id)) return;
-      st.editing = null; toast(tr("{name}: the new name is not saved.", { name: deviceNamed(d) }) + " " + why, true);
+      st.editing = null; toast(notNamed(d, want) + " " + why, true);
     },
     unsure: () => { renderAll(); const b = $('#devices tr[data-id="' + d.id + '"] .again'); if (b && focusLost()) b.focus({ preventScroll: true }); } });
 }

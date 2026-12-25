@@ -55,6 +55,12 @@ module.exports = async (run, browser) => {
     check("Check again: it was saved, the keyboard goes on at Edit", /dev-edit\|12/.test(await at(page)), await at(page));
     await page.click(row(12) + " .dev-forget"); await yes(page); await page.waitForSelector(row(12), { state: "detached" });
     check("forgotten: the keyboard goes on at the next one", /dev-edit\|13/.test(await at(page)), await at(page));
+    // another row was opened meanwhile: the keyboard stays there
+    mock.delay.device_rename = 500; mock.failNext = "device_rename"; await name(13, "Zz For Thirteen"); await page.click(row(11) + " .dev-edit"); await wait(page, 900);
+    const eleven = mock.devices.find((d) => d.id === 11).name;
+    check("another row opened before the refusal, nothing typed there yet: it stays open, the name that was not saved is said", (await at(page)) === "dev-input|11" && /Back office.*Zz For Thirteen/.test(await stayText(page)), [await at(page), await stayText(page)]);
+    await page.keyboard.press("Escape"); mock.delay.device_rename = 0;
+    check("and nobody else got that name", mock.devices.find((d) => d.id === 11).name === eleven && !(await page.$("#dev-input")));
     // gone from the list meanwhile
     mock.devices.splice(mock.devices.findIndex((d) => d.id === 13), 1); await name(13, "Zz Late"); await page.waitForSelector(row(13), { state: "detached" }); await wait(page, 100);
     check("the row itself is gone: the reason is said all the same", /#13/.test(await stayText(page)) && /not on the list/.test(await stayText(page)) && await page.evaluate(() => S.devices.editing === null), await stayText(page));

@@ -93,10 +93,12 @@ main { padding: 16px 24px 96px; }
 .toast { width: max-content; opacity: 0; pointer-events: none; transition: opacity .18s; }
 .toast.show { opacity: 1; }
 /* what was refused or failed: a line for each, until it is closed (saving.js) */
-#toast-stay { max-height: 50vh; padding: 0 0 0 16px; overflow-y: auto; overflow-wrap: anywhere; pointer-events: auto; }
+/* under a box or a question (110 and up), over the card (100): it is still there when they are closed, and does not jump meanwhile */
+#toast-stay { z-index: 106; max-height: 50vh; padding: 0 0 0 16px; overflow-y: auto; overflow-wrap: anywhere; pointer-events: auto; }
 #toast-stay > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #toast-stay > div + div { border-top: 1px solid var(--mist); }
 #toast-stay p { margin: 10px 0; }
+.kit-dlg-on #toast-stay { top: auto !important; bottom: 24px !important; }
 #toast-stay button { flex: none; width: var(--tap); height: var(--tap); padding: 0; border: 0; background: none; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 .as-of-day { display: none; }          /* on paper the day stands with the time (css/print.css) */

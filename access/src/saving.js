@@ -134,9 +134,9 @@ async function kitLeave(to) {
   return true;
 }
 // Lock always locks. A save on its way gets two seconds, so that it can still be told whether it went; then the page locks, whatever
-// became of it, and asks nothing more. Meanwhile no code comes on screen (codes.js looks at locking). The one exception: one's own new
-// passcode is on its way. The old one is dead by then, and locked now nobody would ever see the new one: Lock waits for its box, and
-// the box's button locks. → true; false when that box stands there
+// became of it, and asks nothing more. Meanwhile no code comes on screen and none is issued any more (codes.js looks at locking). The one
+// exception: one's own new passcode was sent already. The old one is dead by then, and locked now nobody would ever see the new one:
+// Lock waits for its box, and the box's button locks. → true; false when that box stands there
 const LOCK_WAIT_MS = 2000;
 let locking = false;
 async function lockSoon() {
@@ -144,6 +144,8 @@ async function lockSoon() {
     toast(tr("Your new passcode is on its way. Wait for it."), false, true);
     await ownRun.catch(() => {});
     toastOff();
+    const lost = $("#pass-unknown");
+    if (lost) lost.dataset.lock = "1";              // closed, it locks (codes.js)
     if (S.locked || codeOpen()) return S.locked;
   }
   locking = true;
@@ -172,7 +174,7 @@ function linkGo(e) {
 /* ------------------------------------------------------------ the messages
    toast(text): a passing word, 4 seconds; with hold it stands until the next one or toastOff().
    toast(text, true): what was refused or failed. It stays until it is closed (×), the page is locked, or the same thing is
-   changed again (key: what the change is about, as in saveRun); said again it is still one line. */
+   changed again (key: what the change is about, as in saveRun); said again it is still one line. A box or a question lies over it. */
 let sayingOf = null;               // what the change is about whose outcome is being said (saveRun)
 function toast(msg, isErr, hold) {
   if (isErr) return toastStay(msg, sayingOf);

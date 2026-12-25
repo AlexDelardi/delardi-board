@@ -346,10 +346,11 @@ main { padding: 16px 24px 96px; }
 
 .toast { width: max-content; opacity: 0; pointer-events: none; transition: opacity .18s; }
 .toast.show { opacity: 1; }
-#toast-stay { max-height: 50vh; padding: 0 0 0 16px; overflow-y: auto; overflow-wrap: anywhere; pointer-events: auto; }
+#toast-stay { z-index: 106; max-height: 50vh; padding: 0 0 0 16px; overflow-y: auto; overflow-wrap: anywhere; pointer-events: auto; }
 #toast-stay > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #toast-stay > div + div { border-top: 1px solid var(--mist); }
 #toast-stay p { margin: 10px 0; }
+.kit-dlg-on #toast-stay { top: auto !important; bottom: 24px !important; }
 #toast-stay button { flex: none; width: var(--tap); height: var(--tap); padding: 0; border: 0; background: none; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 .as-of-day { display: none; }
@@ -2861,6 +2862,8 @@ async function lockSoon() {
     toast(tr("Your new passcode is on its way. Wait for it."), false, true);
     await ownRun.catch(() => {});
     toastOff();
+    const lost = $("#pass-unknown");
+    if (lost) lost.dataset.lock = "1";
     if (S.locked || codeOpen()) return S.locked;
   }
   locking = true;
@@ -3264,7 +3267,7 @@ function panelBox(P) {
       el("form", { class: "person-form", id: "person-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePerson(); } },
         part("part-form", "part-form", tr("Details"), el("div", { class: "fields" }, role, rep), sells, err, clash, foot)),
       part("pass-box", "pass-box", tr("Passcode"),
-        S.unseen[p.person_id] ? el("p", { class: "notice", role: "alert", id: "pass-unseen", text: unseenSay(p) }) : null,
+        unseenOf(p) ? el("p", { class: "notice", role: "alert", id: "pass-unseen", text: unseenSay(p) }) : null,
         el("p", { class: "small", id: "pass-state", text: passSay(p) }),
         el("div", { id: "pass-shown" }),
         el("div", { class: "part-act" },
@@ -3338,7 +3341,7 @@ function addPerson() {
       if (r) putPerson(r.person);
       const p = r ? r.person : added(), code = r && typeof r.passcode === "string" ? r.passcode : "";
       panelFree(P);
-      if (!code) S.unseen[p.person_id] = true;
+      if (!code) unseenIs(p, "added");
       if (S.panel === P) { P.orig = JSON.stringify(P.form); if (route().name === "people") putAddr(addr("people", p.person_id)); else S.panel = null; }
       if (!code) toast(tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }), true);
       renderAll();
@@ -3360,9 +3363,10 @@ async function switchPerson() {
   try { await switchOn(P, p); } finally { flowLock(P, false, "panel-switch"); }
 }
 async function switchOn(P, p) {
+  const was = cardWas(P);
   const yes = await askOf(P, { title: tr("Switch {name} on?", { name: p.name }), body: [tr("They can sign in again with their passcode and the rights they had.")].concat(typedGoes()),
     changes: [{ label: tr("Access"), was: tr("switched off"), becomes: tr("switched on") }], ok: tr("Switch on"), lang: LANG });
-  if (!yes || !(await cardFree(P))) return;
+  if (!yes || !(await cardFree(P, was))) return;
   await saveRun({ key: personKey(p.person_id), about: "active", kind: "snap",
     send: () => api("save_person", { person: { person_id: p.person_id, active: true } }),
     stands: () => { const x = personById(p.person_id); return !!x && x.active; },
@@ -3377,11 +3381,13 @@ function switchSaid(P, r, text) {
   if (r) load("snap", true);
 }
 const typedGoes = () => (panelDirty() ? [tr("What you typed in the card is not saved and will be dropped.")] : []);
-async function cardFree(P) {
-  const key = P.person ? personKey(P.person.person_id) : "", fails = saveFails, held = !!S.saves[key];
-  if (held) await queue;
+const cardKey = (P) => (P.person ? personKey(P.person.person_id) : "");
+const cardWas = (P) => ({ fails: saveFails, held: !!S.saves[cardKey(P)] });
+async function cardFree(P, was) {
+  const key = cardKey(P);
+  if (S.saves[key]) await queue;
   if (S.panel !== P || S.locked) return false;
-  if (!S.saves[key] && (!held || saveFails === fails)) return true;
+  if (!S.saves[key] && (!was.held || saveFails === was.fails)) return true;
   toast(tr("Nothing was switched: what you saved just before did not go through, or it is not known. Look at the card first."), true);
   return false;
 }
@@ -3432,6 +3438,7 @@ async function switchOffFlow(P, already) {
       : "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes.")].concat(already ? [] : browsersSaid(t), typedGoes()),
     ok: tr(already ? "Hand over" : "Switch off"), danger: !already, lang: LANG,
   };
+  const was = cardWas(P);
   let take = null;
   if (owns) {
     const v = await askOf(P, Object.assign(ask, { changes: rows,
@@ -3447,7 +3454,7 @@ async function switchOffFlow(P, already) {
     if (v === false) return;
     take = v === NO_TAKER ? null : v;
   } else if (!(await askOf(P, Object.assign(ask, { changes: rows("") })))) return;
-  if (!(await cardFree(P))) return;
+  if (!(await cardFree(P, was))) return;
   const body = { person_id: p.person_id };
   if (take) body.take_id = take;
   await saveRun({ key: personKey(p.person_id), about: already ? "tasks" : "active", kind: "snap",
@@ -3526,6 +3533,14 @@ function codeBack(box) {
   if (!now || !btn) { codeOf = null; return; }
   now.replaceWith(box); btn.textContent = tr("Hide");
 }
+function tabRound(host) {
+  host.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const f = [...host.querySelectorAll("button:not([disabled]), a[href]")], i = f.indexOf(document.activeElement);
+    e.preventDefault();
+    f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+  });
+}
 function showCode(title, code, own, next, once) {
   if (S.locked || locking) return;
   const note = own ? "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again."
@@ -3534,12 +3549,7 @@ function showCode(title, code, own, next, once) {
   if (own) kitMenuClose();
   const { host } = modal("code-dialog", title, [codeBox(code, "code-out"), el("p", { class: "small", id: "code-note", text: tr(note) }), next ? el("p", { class: "small", id: "code-next", text: tr("{name} is added.", { name: next.name }) + " " + tr("They have no right yet. Give rights next.") }) : null],
     [ok, next ? el("a", { class: "btn", id: "code-rights", href: addr("rights", next.person_id), onclick: (e) => { const h = $("#code-dialog"); if (h) h.remove(); linkGo(e); }, text: tr("Give rights") }) : null], "confirm", own);
-  host.addEventListener("keydown", (e) => {
-    if (e.key !== "Tab") return;
-    const f = [...host.querySelectorAll("button:not([disabled]), a[href]")], i = f.indexOf(document.activeElement);
-    e.preventDefault();
-    f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
-  });
+  tabRound(host);
   if (!own) {
     kitDlgAfter(() => { if (ok.isConnected) ok.focus(); });
     const shut = new MutationObserver(() => { if (host.isConnected) return; shut.disconnect(); focusCard("#pass-new"); });
@@ -3584,16 +3594,18 @@ async function showPasscode() {
     if (gone(tok)) return;
     if (S.panel === P && $("#pass-shown") && $("#pass-show") && document.visibilityState !== "hidden" && !locking && !kitUnsavedAsking()) {
       codeShow(P, r.passcode);
+      stayOff((n) => n.dataset.key === passKey(P.person.person_id));
       delete S.unseen[P.person.person_id]; const u = $("#pass-unseen"); if (u) u.remove();
     }
     load("snap", true);
   } catch (e) {
-    toast(e.message, true);
+    toastStay(e.message, passKey(P.person.person_id));
     if (e.raw === ADMIN_CODE && S.panel === P) { S.noLook[P.person.person_id] = codeStamp(P.person); renderPanel(); }
   }
   const b = $("#pass-show"); if (b) b.disabled = false;
 }
 let ownRun = null;
+const passKey = (id) => "pass|" + id;
 function passBusy(id, mark) {
   if (mark) S.passBusyFor[id] = mark;
   else if (S.passBusyFor[id]) delete S.passBusyFor[id];
@@ -3611,29 +3623,30 @@ async function newPasscode() {
       body: tr(own ? "Your current passcode stops working at once and you are signed out everywhere. Note the new one before you close the next box."
         : "The current passcode stops working at once and they are signed out everywhere."), ok: tr("Issue it"), lang: LANG });
     if (!yes || S.panel !== P) return;
-    const run = waitFor(issueCode(p, own, free));
-    if (own) { ownRun = run; run.then(() => {}, () => {}).then(() => { if (ownRun === run) ownRun = null; }); }
-    await run;
+    stayOff((n) => n.dataset.key === passKey(id));
+    const run = waitFor(issueCode(p, own, free, () => { if (own) ownRun = run; }));
+    try { await run; } finally { if (ownRun === run) ownRun = null; }
   } finally { free(); }
 }
-async function issueCode(p, own, free) {
-  const tok = S.token, id = p.person_id;
-  let r;
+async function issueCode(p, own, free, onSent) {
+  const tok = S.token, id = p.person_id, seen = lastLine();
+  let r, sent = false;
   try {
-    r = await inTurn(() => { if (gone(tok)) return null; if (own) ownNewStart(); return api("new_passcode", { person_id: id }); });
+    r = await inTurn(() => { if (gone(tok) || locking) return null; sent = true; onSent(); if (own) ownNewStart(); return api("new_passcode", { person_id: id }); });
   } catch (e) {
     if (gone(tok)) return;
     free();
-    if (own ? !(e.status >= 400 && e.status < 500) : mayBeSaved(e)) return passUnsure(p, own, e);
+    if (own ? !(e.status >= 400 && e.status < 500) : mayBeSaved(e)) return passUnsure(p, own, seen, e);
     if (own) ownNewEnd();
     saveFails++;
-    toast(e.message, true);
+    toastStay(e.message, passKey(id));
     return;
   }
+  if (!sent) return free();
   if (gone(tok)) return;
   free();
   changes++;
-  if (!r || !r.person || typeof r.passcode !== "string" || !r.passcode) return passUnsure(p, own);
+  if (!r || !r.person || typeof r.passcode !== "string" || !r.passcode) return passUnsure(p, own, seen);
   putPerson(r.person);
   delete S.unseen[id];
   const Q = S.panel;
@@ -3642,28 +3655,35 @@ async function issueCode(p, own, free) {
   showCode(tr("New passcode for {name}", { name: p.name }), r.passcode, own, null, adminCode(r.person));
   if (!own) load("snap", true);
 }
-async function passUnsure(p, own, e) {
+const lastLine = () => Math.max(0, ...S.doc.history.map((h) => Number(h.log_id) || 0));
+async function passUnsure(p, own, seen, e) {
   if (!own) {
-    const id = p.person_id, tok = S.token, was = codeStamp(p), about = e && e.status ? e.message + " " : "";
+    const id = p.person_id, tok = S.token, say = (text) => toastStay(text, passKey(id));
+    const maybe = () => say((e ? e.message + " " : "") + tr("The change may have gone through. Look at their card before you issue another."));
     changes++; saveFails++;
-    try { await readNow("snap"); } catch (x) {
-      if (!gone(tok)) toast((e ? e.message + " " : "") + tr("The change may have gone through. Look at their card before you issue another."), true);
-      return;
-    }
+    try { while (!(await readNow("snap"))) if (gone(tok)) return; } catch (x) { if (!gone(tok)) maybe(); return; }
     const now = !gone(tok) && personById(id);
     if (!now) return;
-    if (codeStamp(now) === was) { toast(about + tr(NOT_SAVED), true); renderAll(); return; }
-    S.unseen[id] = "new";
-    if (S.panel && S.panel.person && S.panel.person.person_id === id) renderPanel(); else toast(p.name + ": " + unseenSay(now), true);
+    const line = S.doc.history.find((h) => h.action === "passcode" && h.person_id === id && Number(h.log_id) > seen);
+    if (!line) say((e && e.status ? e.message + " " : "") + tr(NOT_SAVED));
+    else if (line.actor !== me().name) maybe();
+    else {
+      unseenIs(now, "new");
+      if (S.panel && S.panel.person && S.panel.person.person_id === id) renderPanel(); else say(p.name + ": " + unseenSay(now));
+    }
     renderAll();
     return;
   }
-  const ok = el("button", { type: "button", class: "btn primary", id: "pass-unknown-ok", onclick: () => { const h = $("#pass-unknown"); if (h) h.remove(); ownNewEnd(); }, text: tr("Close") });
-  modal("pass-unknown", tr("New passcode for {name}", { name: p.name }),
+  const close = () => { const h = $("#pass-unknown"), lock = h && h.dataset.lock; if (h) h.remove(); if (lock) { lockNow(); return; } ownNewEnd(); focusCard("#pass-new"); };
+  const ok = el("button", { type: "button", class: "btn primary", id: "pass-unknown-ok", onclick: close, text: tr("Close") });
+  const { host } = modal("pass-unknown", tr("New passcode for {name}", { name: p.name }),
     [el("p", { id: "pass-unknown-note", role: "alert", text: tr("The change may have gone through. Your old passcode may no longer work. If you cannot sign in, use the administrator recovery steps.") })], [ok], "confirm", true);
+  tabRound(host);
   kitDlgAfter(() => { if (ok.isConnected) ok.focus(); });
 }
-const unseenSay = (p) => (S.unseen[p.person_id] === "new"
+const unseenIs = (p, how) => { S.unseen[p.person_id] = { how, code: codeStamp(p) }; };
+const unseenOf = (p) => { const u = S.unseen[p.person_id]; return u && u.code === codeStamp(p) ? u.how : null; };
+const unseenSay = (p) => (unseenOf(p) === "new"
   ? tr("A new passcode was issued, but the answer was lost, so nobody has seen it.") + " " + tr(mayLook(p) ? "You can look it up here." : "Issue a new one.")
   : tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }));
 
@@ -3873,7 +3893,7 @@ function renderRights() {
 }
 
 Object.assign(RU, {
-  "{name}: the new name is not saved.": "{name}: новое название не сохранено.",
+  "{name}: the new name is not saved.": "{name}: новое название не сохранено.", "{name}: the new name, {want}, is not saved.": "{name}: новое название, {want}, не сохранено.",
   "This device": "Это устройство", "the device": "устройство",
   "You are using it now. Its next sign-in will count as a new device.": "Вы сейчас работаете с него. Следующий вход с него будет считаться новым устройством.",
 });
@@ -3927,11 +3947,12 @@ function saveName(d) {
   renameDevice(x, st.typed);
   renderAll();
 }
+const notNamed = (d, want) => (want ? tr("{name}: the new name, {want}, is not saved.", { name: deviceNamed(d), want }) : tr("{name}: the new name is not saved.", { name: deviceNamed(d) }));
 function renameDevice(d, name) {
   const want = deviceName(name), done = () => { renderAll(); toEdit(d.id); load("devices", true); };
   const again = (why) => {
-    const st = S.devices, row = route().name === "devices" && deviceById(d.id) && (st.editing === null || !deviceDirty());
-    if (!row) { toast(tr("{name}: the new name is not saved.", { name: deviceNamed(deviceById(d.id) || d) }) + " " + why, true); renderAll(); return; }
+    const st = S.devices, row = route().name === "devices" && deviceById(d.id) && (st.editing === null || st.editing === d.id);
+    if (!row) { toast(notNamed(deviceById(d.id) || d, want) + " " + why, true); renderAll(); return; }
     st.editing = d.id; st.typed = name; st.editErr = why;
     renderAll();
     const i = $("#dev-input"); if (i && focusLost()) i.focus({ preventScroll: true });
@@ -3945,7 +3966,7 @@ function renameDevice(d, name) {
       again(why);
       await load("devices", true);
       if (S.devices !== st || st.editing !== d.id || !st.data || deviceById(d.id)) return;
-      st.editing = null; toast(tr("{name}: the new name is not saved.", { name: deviceNamed(d) }) + " " + why, true);
+      st.editing = null; toast(notNamed(d, want) + " " + why, true);
     },
     unsure: () => { renderAll(); const b = $('#devices tr[data-id="' + d.id + '"] .again'); if (b && focusLost()) b.focus({ preventScroll: true }); } });
 }

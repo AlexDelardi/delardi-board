@@ -190,7 +190,7 @@ function panelBox(P) {
       el("form", { class: "person-form", id: "person-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePerson(); } },
         part("part-form", "part-form", tr("Details"), el("div", { class: "fields" }, role, rep), sells, err, clash, foot)),
       part("pass-box", "pass-box", tr("Passcode"),
-        S.unseen[p.person_id] ? el("p", { class: "notice", role: "alert", id: "pass-unseen", text: unseenSay(p) }) : null,
+        unseenOf(p) ? el("p", { class: "notice", role: "alert", id: "pass-unseen", text: unseenSay(p) }) : null,
         el("p", { class: "small", id: "pass-state", text: passSay(p) }),
         el("div", { id: "pass-shown" }),
         el("div", { class: "part-act" },
@@ -270,7 +270,7 @@ function addPerson() {
       const p = r ? r.person : added(), code = r && typeof r.passcode === "string" ? r.passcode : "";
       panelFree(P);
       // nobody has seen the passcode: said here, and in their card until a new one is issued
-      if (!code) S.unseen[p.person_id] = true;
+      if (!code) unseenIs(p, "added");
       if (S.panel === P) { P.orig = JSON.stringify(P.form); if (route().name === "people") putAddr(addr("people", p.person_id)); else S.panel = null; }
       if (!code) toast(tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }), true);
       renderAll();
@@ -293,9 +293,10 @@ async function switchPerson() {
   try { await switchOn(P, p); } finally { flowLock(P, false, "panel-switch"); }
 }
 async function switchOn(P, p) {
+  const was = cardWas(P);
   const yes = await askOf(P, { title: tr("Switch {name} on?", { name: p.name }), body: [tr("They can sign in again with their passcode and the rights they had.")].concat(typedGoes()),
     changes: [{ label: tr("Access"), was: tr("switched off"), becomes: tr("switched on") }], ok: tr("Switch on"), lang: LANG });
-  if (!yes || !(await cardFree(P))) return;
+  if (!yes || !(await cardFree(P, was))) return;
   await saveRun({ key: personKey(p.person_id), about: "active", kind: "snap",
     send: () => api("save_person", { person: { person_id: p.person_id, active: true } }),
     stands: () => { const x = personById(p.person_id); return !!x && x.active; },
@@ -312,12 +313,15 @@ function switchSaid(P, r, text) {
 }
 // The card closes after it, and what is typed in it goes: said in the question.
 const typedGoes = () => (panelDirty() ? [tr("What you typed in the card is not saved and will be dropped.")] : []);
-// After a yes: a save of this person that is still on its way is waited for. Not known, or refused: nothing is switched, and that is said.
-async function cardFree(P) {
-  const key = P.person ? personKey(P.person.person_id) : "", fails = saveFails, held = !!S.saves[key];
-  if (held) await queue;
+// After a yes: a save of this person that is still on its way is waited for. Not known, or refused (also while the question stood; was: how
+// it was before the question): nothing is switched, and that is said.
+const cardKey = (P) => (P.person ? personKey(P.person.person_id) : "");
+const cardWas = (P) => ({ fails: saveFails, held: !!S.saves[cardKey(P)] });
+async function cardFree(P, was) {
+  const key = cardKey(P);
+  if (S.saves[key]) await queue;
   if (S.panel !== P || S.locked) return false;
-  if (!S.saves[key] && (!held || saveFails === fails)) return true;
+  if (!S.saves[key] && (!was.held || saveFails === was.fails)) return true;
   toast(tr("Nothing was switched: what you saved just before did not go through, or it is not known. Look at the card first."), true);
   return false;
 }
@@ -377,6 +381,7 @@ async function switchOffFlow(P, already) {
       : "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes.")].concat(already ? [] : browsersSaid(t), typedGoes()),
     ok: tr(already ? "Hand over" : "Switch off"), danger: !already, lang: LANG,
   };
+  const was = cardWas(P);
   let take = null;
   if (owns) {
     const v = await askOf(P, Object.assign(ask, { changes: rows,
@@ -393,7 +398,7 @@ async function switchOffFlow(P, already) {
     if (v === false) return;                       // false alone is Cancel (see ui/confirm.js)
     take = v === NO_TAKER ? null : v;
   } else if (!(await askOf(P, Object.assign(ask, { changes: rows("") })))) return;
-  if (!(await cardFree(P))) return;
+  if (!(await cardFree(P, was))) return;
   const body = { person_id: p.person_id };
   if (take) body.take_id = take;
   await saveRun({ key: personKey(p.person_id), about: already ? "tasks" : "active", kind: "snap",

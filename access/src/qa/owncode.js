@@ -143,4 +143,71 @@ module.exports = async (run, browser) => {
     check("switch off confirmed, the save before it not known: said, nobody is switched off", callsOf("switch_off").length === 0 && /Nothing was switched/.test(await stayText(page)), [callsOf("switch_off").length, await stayText(page)]);
     await ctx.close();
   });
+  await run("switch off while the save is refused under the question", async () => {
+    const { page, ctx } = await setup(browser, D);
+    await openCard(page, "Zz Nina New"); mock.delay.tasks_of = 200; mock.delay.save_person = 900;
+    await page.click("#panel-switch"); await page.fill("#p-role", "Zz Typed"); person("Zz Nina New").role = "Zz Changed by another"; await page.click("#panel-save");
+    await page.waitForSelector(CF); await wait(page, 1000); await yes(page); await wait(page, 500);
+    check("switch off, the save refused while the question stood: nobody is switched off, what was typed is still there", callsOf("switch_off").length === 0 && /Nothing was switched/.test(await stayText(page)) && (await page.inputValue("#p-role")) === "Zz Typed", [callsOf("switch_off").length, await stayText(page)]);
+    await ctx.close();
+  });
+
+  /* the second look at the cures */
+  await run("a line that stays, then a passcode, on a phone", async () => {
+    for (const who of [BOSS, "Zz Rita Rep"]) {
+      const { page, ctx } = await setup(browser, { width: 360, height: 640 }, { touch: true });
+      await openCard(page, who); mock.keyReady = false; await issue(page); await page.waitForSelector("#toast-stay"); mock.keyReady = true;
+      await page.evaluate(() => { for (const n of [1, 2, 3]) toast("Zz another thing, number " + n + ", was refused for a reason that takes two lines on a phone.", true); });
+      await issue(page); await page.waitForSelector("#code-dialog"); await wait(page, 300);
+      check("phone, a line that stays and the passcode of " + who + ": nothing lies over the box", await page.evaluate(() => ["#code-out", "#code-note", "#code-ok"].every((q) => { const n = document.querySelector(q), r = n.getBoundingClientRect(); return [.1, .5, .9].every((x) => { const e = document.elementFromPoint(r.left + r.width * x, r.top + r.height / 2); return !!e && !!e.closest("#code-dialog"); }); })));
+      check("issued now: that it cannot be issued is no longer said (" + who + ")", !/key is not set up/.test(await stayText(page)) && /number 3/.test(await stayText(page)), await stayText(page));
+      await page.click("#code-ok"); await ctx.close();
+    }
+    const { page, ctx } = await setup(browser, { width: 360, height: 640 }, { touch: true, lang: "ru" });
+    await openCard(page, "Zz Rita Rep"); await page.evaluate(() => { for (const n of [1, 2, 3, 4]) toast("Zz another thing, number " + n + ", was refused for a reason that takes two lines on a phone.", true); });
+    await page.evaluate(() => document.querySelector("#panel-switch").click()); await page.waitForSelector(CF); await wait(page, 300);
+    check("phone, a line that stays and a question: the question lies over it", await page.evaluate(() => { const r = document.querySelector(".kit-dlg-title").getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && !!e.closest(".kit-dlg"); }));
+    await ctx.close();
+  });
+  for (const [name, meanwhile] of [["Refresh pressed", (p) => p.click("#refresh")], ["the window left and come back to", away]]) await run("lost answer, " + name + " during the reading", async () => {
+    const { page, ctx } = await setup(browser, D);
+    await openCard(page, "Zz Rita Rep"); mock.lost.new_passcode = "drop"; mock.delay.snapshot = 500; await issue(page); await wait(page, 250); await meanwhile(page); await wait(page, 1500);
+    check("lost answer, " + name + " during the reading after it: the card says that nobody has seen it", await has(page, "#pass-unseen") && !/not saved/.test(await stayText(page)), await stayText(page));
+    check("and the reading has ended", (await page.textContent("#refresh")) === "Refresh");
+    await ctx.close();
+  });
+  await run("lost answer, and another administrator", async () => {
+    const { page, ctx } = await setup(browser, D), rita = person("Zz Rita Rep"), byOther = (at) => { rita.passcode_set_at = at; mock.history.unshift({ log_id: mock.history[0].log_id + 1, at, actor: "Zz Peter Peek", person_id: rita.person_id, person: rita.name, action: "passcode", field: null, old_value: null, new_value: null }); };
+    await openCard(page, "Zz Rita Rep"); byOther("2031-04-03T10:00:00Z"); mock.failNext = "new_passcode"; await issue(page); await wait(page, 500);
+    check("somebody else issued one, mine did not go through: it is not said that nobody has seen it", !(await has(page, "#pass-unseen")) && /Look at their card before you issue another/.test(await stayText(page)), await stayText(page));
+    mock.lost.new_passcode = "drop"; await issue(page); await page.waitForSelector("#pass-unseen");
+    byOther("2031-04-04T10:00:00Z"); await page.click("#refresh"); await wait(page, 300);
+    check("somebody else issued a newer one since: the line goes", !(await has(page, "#pass-unseen")));
+    await ctx.close();
+  });
+  await run("own passcode not sent yet, Lock", async () => {
+    const { page, ctx } = await setup(browser, D), id = person(BOSS).person_id, was = mock.codes[id];
+    await openCard(page, BOSS); mock.delay.save_person = 1200; await page.fill("#p-role", "Zz Slow"); await page.click("#panel-save"); await issue(page); await wait(page, 100);
+    await page.click('header.kit-head [data-part="lock"]'); await wait(page, 2600);
+    check("own passcode still waiting behind a save, Lock: locked, and no passcode was issued", (await gates(page)).length === 1 && callsOf("new_passcode").length === 0 && mock.codes[id] === was, [await gates(page), callsOf("new_passcode").length]);
+    await ctx.close();
+  });
+  for (const how of ["drop", "500"]) await run("own passcode lost (" + how + "), Lock", async () => {
+    const { page, ctx } = await setup(browser, D);
+    await openCard(page, BOSS); mock.delay.new_passcode = 500; if (how === "drop") mock.lost.new_passcode = "drop"; else mock.failNext = "new_passcode";
+    await issue(page); await wait(page, 100); await page.click('header.kit-head [data-part="lock"]'); await page.waitForSelector("#pass-unknown"); await wait(page, 200);
+    check("Lock, the answer lost (" + how + "): first that it may have gone through", !(await gates(page)).length);
+    await page.click("#pass-unknown-ok"); await wait(page, 300);
+    check("and then it locks (" + how + ")", (await gates(page)).length === 1 && !(await has(page, "#person-panel")), await gates(page));
+    await ctx.close();
+  });
+  await run("own passcode lost: the box holds the keyboard", async () => {
+    const { page, ctx } = await setup(browser, D);
+    await openCard(page, BOSS); mock.failNext = "new_passcode"; await issue(page); await page.waitForSelector("#pass-unknown"); await wait(page, 200);
+    for (const k of ["Shift+Tab", "Shift+Tab", "Tab", "Escape"]) await page.keyboard.press(k);
+    check("may have gone through: the keyboard stays in the box", await page.evaluate(() => document.activeElement.id) === "pass-unknown-ok" && await has(page, "#pass-unknown"), await page.evaluate(() => document.activeElement.id));
+    await page.click("#pass-unknown-ok"); await wait(page, 200);
+    check("closed: the page is free again", await page.evaluate(() => !document.querySelector("#app").inert && document.activeElement.id) === "pass-new", await page.evaluate(() => [document.querySelector("#app").inert, document.activeElement.id]));
+    await ctx.close();
+  });
 };

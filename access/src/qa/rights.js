@@ -343,8 +343,8 @@ module.exports = async (run, browser) => {
     await page.click('.cell[data-right="can_view_sales"]'); await page.waitForFunction(() => /See tickets is on/.test(document.querySelector("#toast").textContent));
     check("look: with See tickets the line is gone", !/"See tickets" is off/.test(await text("can_post_sales")));
     await choose(page, "Zz Gone Gary"); await page.waitForSelector("#rights-off");
-    await page.click('.cell[data-right="can_view_catalogue"]'); await page.waitForFunction(() => /See the Catalogue is on/.test(document.querySelector("#toast").textContent));
-    check("look: rights of somebody switched off are the real ones and can be changed", (await box(page, '.cell[data-right="can_view_crm"]')) === "tick" && gary.rights.can_view_catalogue && !gary.active && (await page.textContent("#rights-n")) === "2 of 25 rights");
+    await page.click('.cell[data-right="can_view_catalogue"]'); await page.waitForFunction(() => /See the Catalogue is on/.test(document.querySelector("#toast").textContent)); await page.waitForTimeout(250);      // the reading after it draws the list again
+    check("look: rights of somebody switched off are the real ones and can be changed", (await box(page, '.cell[data-right="can_view_crm"]')) === "tick" && gary.rights.can_view_catalogue && !gary.active && (await page.textContent("#rights-n")) === "2 of 25 rights", [await box(page, '.cell[data-right="can_view_crm"]'), gary.rights.can_view_catalogue, gary.active, await page.textContent("#rights-n")]);
     // paper: one sheet for the rights, the history after it
     await choose(page, "Zz Lena Lead"); await page.emulateMedia({ media: "print" }); await page.setViewportSize({ width: 718, height: 1032 });
     const paper = await page.evaluate(() => ({ h: Math.round(document.querySelector("#rights-host").getBoundingClientRect().bottom), date: document.querySelector("#rights-date").textContent, shown: !!document.querySelector("#rights-date").getClientRects().length, next: getComputedStyle(document.querySelector("#rights-history")).breakBefore, list: !!document.querySelector("#who-list").getClientRects().length }));
