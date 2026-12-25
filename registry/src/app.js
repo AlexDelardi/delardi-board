@@ -333,6 +333,10 @@ function frame(title, opts, ...kids) {
   return el("section", { class: "frame" + (o.class ? " " + o.class : ""), id: o.id },
     h && o.aside ? el("div", { class: "phead" }, h, el("div", { class: "aside" }, o.aside)) : h, kids);
 }
+// A search field with its magnifier.
+function searchBox(q) {
+  return el("span", { class: "q-box" }, el("span", { class: "glass", "aria-hidden": "true", html: '<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="7.5" cy="7.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M11.6 11.6 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>' }), q);
+}
 function errorPanel(title, text, extra) {
   const o = extra && !Array.isArray(extra) && !(extra instanceof Node) ? extra : { kids: extra };
   return el("div", { class: "err-panel" + (o.class ? " " + o.class : ""), role: "alert", id: o.id },

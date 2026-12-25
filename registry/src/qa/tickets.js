@@ -89,6 +89,70 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // slice 6.7: the dates in words (the browser writes the box its own way), the names in the name face, the magnifier, and a
+  // way out when nothing is found
+  for (const lang of ["en", "ru"]) await run(`tickets filters ${lang}`, async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }), L = (en, ru) => (lang === "ru" ? ru : en), N = `tickets filters ${lang}: `;
+    await page.evaluate((l) => setLang(l), lang);
+    await page.click("a.kit-tab[href='#/tickets']");
+    await page.waitForSelector("#screen-tickets tr.tk-row");
+    const words = () => page.$$eval(".tk-date-f", (ns) => ns.map((n) => { const w = n.querySelector(".tk-day"); return w && w.offsetParent ? w.textContent : ""; }));
+    const day = async (sel, v) => { await page.fill(sel, v); await page.dispatchEvent(sel, "change"); };
+    await day("#tk-from", "2026-11-20"); await day("#tk-to", "2026-12-06");
+    check(N + "the day of From and of To in words", (await words()).join("|") === L("Friday, 20 Nov 2026|Sunday, 6 Dec 2026", "Пятница, 20 ноя 2026|Воскресенье, 6 дек 2026"), (await words()).join("|"));
+    check(N + "a screen reader says the words with their field", await page.$$eval(".tk-date-f input", (ns) => ns.every((n) => { const w = document.getElementById(n.getAttribute("aria-describedby")); return !!w && w.classList.contains("tk-day"); })));
+    await day("#tk-to", "");
+    check(N + "an empty date has no words", (await words())[1] === "" && (await words())[0] !== "", (await words()).join("|"));
+    await day("#tk-to", mock.tkDate(0));
+    await page.waitForFunction(() => !S.tk.busy && document.querySelector("tr.tk-row"));
+    // the names: a piece and a client in the kit's name class; a Walk-in is no name
+    const faces = await page.$$eval("#tk-list tbody tr", (rows) => rows.map((r) => {
+      const face = (sel) => { const n = r.querySelector(sel + " .item"), c = n && getComputedStyle(n); return c ? (/Palatino/.test(c.fontFamily) && c.fontWeight === "400" ? "name" : "other") : "plain"; };
+      return [face(".tk-items"), face(".tk-client"), r.querySelector(".tk-client").textContent.trim()].join("/");
+    }));
+    const walkIn = await page.evaluate(() => walkInText());
+    check(N + "pieces and clients in the name face, a Walk-in not", faces.length > 2 && faces.every((x) => x.startsWith("name/")) && faces.some((x) => x.startsWith("name/name/Zz")) &&
+      faces.every((x) => x.endsWith("/" + walkIn) === x.startsWith("name/plain/")), faces.join(" ; "));
+    const glass = await page.evaluate(() => {
+      const i = document.querySelector("#tk-q"), g = i.parentElement.querySelector(".glass svg");
+      if (!g) return null;
+      const a = g.getBoundingClientRect(), b = i.getBoundingClientRect();
+      return { clear: a.left > b.left && a.right < b.left + parseFloat(getComputedStyle(i).paddingLeft), level: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 1.5, hidden: !!g.closest("[aria-hidden=true]") };
+    });
+    check(N + "the search has its magnifier, clear of the text", !!glass && glass.clear && glass.level && glass.hidden, JSON.stringify(glass));
+    // nothing found
+    await page.selectOption("#tk-status", "void");
+    await page.fill("#tk-q", "zz no such ticket"); await page.press("#tk-q", "Enter");
+    await page.waitForSelector("#tk-body .tk-pad");
+    const none = await page.evaluate(() => {
+      const n = document.querySelector("#tk-none"), b = document.querySelector("#tk-clear");
+      return n && b ? { t: n.innerText.replace(/\s+/g, " ").trim(), mid: getComputedStyle(n).textAlign === "center", h: b.getBoundingClientRect().height } : null;
+    });
+    check(N + "nothing found: what, what to do, and Clear filters", !!none && none.mid && none.h >= 44 &&
+      none.t === L("No ticket matches. Change the dates or the filters. Clear filters", "Чеков не найдено. Измените даты или фильтры. Сбросить фильтры"), JSON.stringify(none));
+    if (none) await page.click("#tk-clear");
+    await page.waitForFunction(() => !S.tk.busy && document.querySelectorAll("tr.tk-row").length === 4, null, { timeout: 3000 }).catch(() => {});
+    const back = await page.evaluate(() => ["#tk-q", "#tk-from", "#tk-to", "#tk-seller", "#tk-source", "#tk-status"].map((q) => document.querySelector(q).value).join("|"));
+    check(N + "Clear filters: the last 30 days again, every other field empty, the list is back", back === `|${mock.tkDate(29)}|${mock.tkDate(0)}|||` && (await page.$$("tr.tk-row")).length === 4 && (await words()).every(Boolean), back);
+    check(N + "after it the keyboard is not lost", await page.evaluate(() => document.activeElement.id === "tk-body"), await page.evaluate(() => document.activeElement.id || document.activeElement.tagName));
+    // the filters as they are at first and nothing there: no button that would change nothing
+    await page.evaluate(() => { S.tk.data = { rows: [], count: 0, void_count: 0, net_total: 0, page_size: 50 }; renderTkList(); });
+    check(N + "nothing with the filters as they are at first: no Clear filters", !!(await page.$("#tk-none")) && !(await page.$("#tk-clear")), await page.$eval("#tk-body", (n) => n.innerText));
+    for (const w of [360, 390, 600, 768, 900, 901, 1024, 1180, 1280, 1440, 1850]) {
+      await page.setViewportSize({ width: w, height: 800 });
+      const r = await page.evaluate(() => {
+        const box = (n) => n.getBoundingClientRect(), all = [...document.querySelectorAll(".tk-filters :is(input, select)")], out = [];
+        if (document.documentElement.scrollWidth > innerWidth) out.push("sideways");
+        for (const n of all) for (const m of all) { const d = Math.abs(box(n).top - box(m).top); if (d > 1 && d < 40) out.push(n.id + " and " + m.id + " are not level"); }
+        for (const n of document.querySelectorAll(".tk-day")) if (n.scrollWidth > n.clientWidth + 1 || box(n).top < box(n.parentElement.querySelector("input")).bottom) out.push("the words are cut or over the field");
+        return [...new Set(out)].join(", ");
+      });
+      check(`${N}${w}: the fields of a row stand level, the words whole`, r === "", r);
+    }
+    check(N + "no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   // ------------------------------------------------------------------- void
   await run("void", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/ticket/30000000-0000-4000-8000-000000000003" });

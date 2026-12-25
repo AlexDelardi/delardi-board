@@ -733,20 +733,22 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .tk-pad { padding: 12px 0; margin: 0; }
 #screen-tickets > .oc-band { margin: 0 0 16px; }
 
-.tk-filters { display: grid; grid-template-columns: 165px 165px repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.tk-filters { display: grid; grid-template-columns: 165px 165px repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .tk-filters .tk-q { grid-column: 1 / -1; min-width: 0; }
 .tk-filters :is(.tk-q input, select) { width: 100%; text-overflow: ellipsis; }
 .tk-date-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.tk-date-f span { font: 700 12px/1.4 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: var(--slate); }
+.tk-date-f label { font: 700 12px/1.4 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: var(--slate); }
 .tk-date-f input { width: 100%; }
+.tk-date-f .tk-day { margin: 0; font-size: 13px; line-height: 1.45; color: var(--slate); }
+.tk-filters > select { margin-top: calc(12px * 1.4 + 4px); }
 @container kit-frame (min-width: 1200px) {
   .tk-filters { grid-template-columns: minmax(0, 1fr) 165px 165px repeat(3, 200px); }
-  .tk-filters .tk-q { grid-column: auto; }
+  .tk-filters .tk-q { grid-column: auto; margin-top: calc(12px * 1.4 + 4px); }
 }
 @media (max-width: 900px) {
   .tk-filters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .tk-filters > .tk-date-f { grid-column: span 3; }
-  .tk-filters > select { grid-column: span 2; }
+  .tk-filters > select { grid-column: span 2; margin-top: 0; }
 }
 @media (max-width: 599px) {
   .tk-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -756,6 +758,10 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 #screen-tickets .tk-train-note { margin: 12px 0 0; }
 .tk-asked { display: none; margin: 0; }
 .tk-sum { padding: 16px 0 12px; font-size: 15px; }
+.tk-none { padding: 48px 12px; text-align: center; color: var(--slate); }
+.tk-none p { margin: 0; }
+.tk-none .h2 { margin: 0 0 4px; }
+.tk-none .btn { margin-top: 16px; }
 
 .tk-list tbody tr { cursor: pointer; }
 .tbl.tk-list tr > :is(th, td) { padding-left: 8px; padding-right: 8px; }
@@ -1252,6 +1258,9 @@ function frame(title, opts, ...kids) {
   const o = opts || {}, h = blank(title) ? null : el(o.level || "h2", { class: "h2", text: title });
   return el("section", { class: "frame" + (o.class ? " " + o.class : ""), id: o.id },
     h && o.aside ? el("div", { class: "phead" }, h, el("div", { class: "aside" }, o.aside)) : h, kids);
+}
+function searchBox(q) {
+  return el("span", { class: "q-box" }, el("span", { class: "glass", "aria-hidden": "true", html: '<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="7.5" cy="7.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M11.6 11.6 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>' }), q);
 }
 function errorPanel(title, text, extra) {
   const o = extra && !Array.isArray(extra) && !(extra instanceof Node) ? extra : { kids: extra };
@@ -3736,9 +3745,7 @@ function renderSale(main) {
     } }, samePctText()) : null;
   const lines = frame(null, { id: "sale-lines", class: "sale-lines" },
     el("div", { class: "sale-find" },
-      el("div", { class: "search" }, el("span", { class: "q-box" },
-        el("span", { class: "glass", "aria-hidden": "true", html: '<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="7.5" cy="7.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M11.6 11.6 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>' }),
-        q), el("div", { class: "sugg", id: "sugg", hidden: true })),
+      el("div", { class: "search" }, searchBox(q), el("div", { class: "sugg", id: "sugg", hidden: true })),
       sellerSelect()),
     el("ol", { class: "lines", id: "lines" }, n ? s.lines.map(renderLine)
       : el("li", { class: "empty" }, el("p", { class: "h2", text: tr("Scan or find the first piece.") }), el("p", { text: tr("Scan a barcode, or type at least two characters.") }))),
@@ -6311,7 +6318,7 @@ function renderClientPanel() {
       el("h3", { id: "cp-title", text: tr("Client for this sale") }),
       el("button", { class: "btn subtle close", type: "button", id: "client-close", "aria-label": tr("Close"), onclick: closeClientPanel, text: "×" })),
     el("div", { class: "cp-body" },
-      el("div", { class: "cp-search" }, q),
+      el("div", { class: "cp-search" }, searchBox(q)),
       results ? el("div", { id: "client-results", class: "cl-list" }, results) : el("div", { id: "client-results", class: "cl-list" }),
       body),
     el("div", { class: "cp-foot" },
@@ -6346,6 +6353,9 @@ Object.assign(RU, {
   "Status": "Статус",
   "Loading tickets…": "Загружаем чеки…",
   "No ticket matches.": "Чеков не найдено.",
+  "Change the dates or the filters.": "Измените даты или фильтры.",
+  "Clear filters": "Сбросить фильтры",
+  "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
   "{n} void": "аннулировано: {n}",
   "net {x} so'm": "сумма: {x} сум",
   "Date": "Дата",
@@ -6411,8 +6421,9 @@ function otherNo(r) {
   const text = shownNo(r) === r.colibri_no ? tr("Till {n}", { n: r.ticket_no }) : tr("Colibri {n}", { n: r.colibri_no });
   return el("span", { class: "tk-no2 small" + shortNo(shownNo(r) === r.colibri_no ? r.ticket_no : r.colibri_no), text });
 }
+const tkFirst = () => ({ q: "", from: tkToday(29), to: tkToday(0), seller: "", source: "", status: "" });
 function tkState() {
-  if (!S.tk) S.tk = { f: { q: "", from: tkToday(29), to: tkToday(0), seller: "", source: "", status: "" }, page: 1, data: null, err: null, seq: 0 };
+  if (!S.tk) S.tk = { f: tkFirst(), page: 1, data: null, err: null, seq: 0 };
   if (S.tk.f.source === "training" && S.mode !== "training") { S.tk.f.source = ""; S.tk.page = 1; }
   return S.tk;
 }
@@ -6442,6 +6453,19 @@ async function loadTickets() {
 }
 function tkSet(patch) { Object.assign(S.tk.f, patch); S.tk.page = 1; loadTickets(); }
 let tkTimer = null;
+function tkClear() {
+  const f = tkFirst();
+  clearTimeout(tkTimer);
+  for (const key of Object.keys(f)) { const n = $("#tk-" + key); if (n) n.value = f[key]; }
+  S.tk.data = null;
+  tkSet(f);
+  tkDays();
+}
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const dayWords = (s) => /^20\d\d-\d\d-\d\d$/.test(s || "") ? tr(DAY_NAMES[new Date(s + "T00:00:00Z").getUTCDay()]) + ", " + fmtDate(s) : "";
+function tkDays() {
+  for (const key of ["from", "to"]) { const n = $("#tk-" + key + "-day"); if (n) { n.textContent = dayWords(S.tk.f[key]); n.hidden = !n.textContent; } }
+}
 function renderTickets(main) {
   if (!S.rights.view) { main.append(el("div", { class: "notice", text: tr("Your account cannot look up sales.") })); return; }
   const tk = tkState(), f = tk.f;
@@ -6455,13 +6479,14 @@ function renderTickets(main) {
     placeholder: tr(S.rights.crm ? "Search: ticket no., client, serial, article, brand" : "Search: ticket no., serial, article, brand"), "aria-label": tr("Search tickets"),
     oninput: (ev) => { f.q = ev.target.value; clearTimeout(tkTimer); tkTimer = setTimeout(() => tkSet({}), 400); },
     onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); clearTimeout(tkTimer); tkSet({ q: ev.target.value }); } } });
-  const date = (id, label, key) => el("label", { class: "tk-date-f" }, el("span", { text: tr(label) }),
-    el("input", { type: "date", id, value: f[key], onchange: (ev) => tkSet({ [key]: ev.target.value }) }));
+  const date = (id, label, key) => el("div", { class: "tk-date-f" }, el("label", { for: id, text: tr(label) }),
+    el("input", { type: "date", id, value: f[key], "aria-describedby": id + "-day", onchange: (ev) => { tkSet({ [key]: ev.target.value }); tkDays(); } }),
+    el("p", { class: "tk-day", id: id + "-day", hidden: true }));
   main.append(screenBox("screen-tickets", true,
     el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Tickets") })),
     checkBand(),
     frame(null, { class: "tk-frame" }, el("div", { class: "tk-filters" },
-      el("div", { class: "tk-q" }, q),
+      el("div", { class: "tk-q" }, searchBox(q)),
       date("tk-from", "From", "from"), date("tk-to", "To", "to"),
       sel("tk-seller", tr("Seller"), f.seller, [opt("", tr("All sellers"), f.seller), ...((S.ref && S.ref.sellers) || []).map((x) => opt(x, sellerName(x), f.seller))], "seller"),
       sel("tk-source", tr("Source"), f.source, [opt("", tr("All sources")), opt("colibri", tr("Colibri")), opt("delardi", tr("This till")),
@@ -6469,6 +6494,7 @@ function renderTickets(main) {
       sel("tk-status", tr("Status"), f.status, [opt("", tr("Any status")), opt("posted", tr("Posted")), opt("void", tr("Void"))], "status")),
     f.source === "training" ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
     el("div", { id: "tk-body" }))));
+  tkDays();
   renderTkList();
   loadTickets();
 }
@@ -6499,9 +6525,14 @@ function tkListParts(tk) {
   const f = tk.f, asked = [(f.from ? fmtDate(f.from) : "…") + " – " + (f.to ? fmtDate(f.to) : "…"), blank(f.q) ? null : "«" + f.q.trim() + "»", sellerName(f.seller),
     f.source ? tr(f.source === "training" ? "Test sales (training)" : SOURCE_LABEL[f.source]) : null, f.status ? tr(f.status === "void" ? "Void" : "Posted") : null];
   const out = [el("p", { class: "tk-asked", text: asked.filter((x) => !blank(x)).join(" · ") }), el("div", { class: "tk-sum", id: "tk-sum", "aria-live": "polite" }, ...sumParts)];
-  if (!d.rows.length) return out.concat(el("p", { class: "h2 tk-pad", text: tr("No ticket matches.") }));
+  if (!d.rows.length) {
+    const first = tkFirst(), other = Object.keys(first).some((k) => String(f[k] || "").trim() !== first[k]);
+    return out.concat(el("div", { class: "tk-pad tk-none", id: "tk-none" }, el("p", { class: "h2", text: tr("No ticket matches.") }), el("p", { text: tr("Change the dates or the filters.") }),
+      other ? el("button", { type: "button", class: "btn", id: "tk-clear", onclick: tkClear }, tr("Clear filters")) : null));
+  }
   const cols = [["Ticket", "tk-numcell"], ["Date", "tk-date"], ["Items", "tk-items"], ["Client", "tk-client"], ["Seller", "tk-seller"],
     ["Source", "tk-src"], ["Status", "tk-st"], ["Net", "tk-net r"]];
+  const name = (text) => el("span", { class: "item", text });
   const td = (i, ...kids) => el("td", { class: cols[i][1], "data-label": tr(cols[i][0]) }, kids);
   out.push(el("div", { class: "tk-scroll" }, el("table", { class: "tbl tk-list", id: "tk-list", "aria-label": tr("Tickets") },
     el("thead", {}, el("tr", {}, cols.map(([h, c]) => el("th", { scope: "col", class: "tk-h " + c, text: tr(h) })))),
@@ -6510,8 +6541,8 @@ function tkListParts(tk) {
       return el("tr", { class: "tk-row" + (r.status === "void" ? " is-void" : ""), onclick: (ev) => { if (!ev.target.closest("a")) location.hash = href; } },
         el("th", { scope: "row", class: "tk-numcell" }, el("a", { class: "tk-no" + shortNo(shownNo(r)), href, "data-id": r.ticket_id, text: shownNo(r) }), otherNo(r)),
         td(1, el("span", { text: fmtDate(r.sold_at) + (r.source === "colibri" ? "" : ",") }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
-        td(2, r.items || "—"),
-        td(3, r.client_name || (r.walk_in ? walkInText() : r.client_id || "—")),
+        td(2, r.items ? name(r.items) : "—"),
+        td(3, r.client_name ? name(r.client_name) : (r.walk_in ? walkInText() : r.client_id || "—")),
         td(4, sellerName(r.seller) || "—"),
         td(5, tr(SOURCE_LABEL[r.source] || r.source)),
         td(6, el("div", { class: "tk-tags" }, tkStatus(r))),

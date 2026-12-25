@@ -6,20 +6,22 @@
 #screen-tickets > .oc-band { margin: 0 0 16px; }
 
 /* the search, the dates and the lists: two rows, one from a wide frame */
-.tk-filters { display: grid; grid-template-columns: 165px 165px repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.tk-filters { display: grid; grid-template-columns: 165px 165px repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .tk-filters .tk-q { grid-column: 1 / -1; min-width: 0; }
 .tk-filters :is(.tk-q input, select) { width: 100%; text-overflow: ellipsis; }
 .tk-date-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.tk-date-f span { font: 700 12px/1.4 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: var(--slate); }
+.tk-date-f label { font: 700 12px/1.4 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: var(--slate); }
 .tk-date-f input { width: 100%; }
+.tk-date-f .tk-day { margin: 0; font-size: 13px; line-height: 1.45; color: var(--slate); }
+.tk-filters > select { margin-top: calc(12px * 1.4 + 4px); }      /* level with the dates: the height of their label */
 @container kit-frame (min-width: 1200px) {
   .tk-filters { grid-template-columns: minmax(0, 1fr) 165px 165px repeat(3, 200px); }
-  .tk-filters .tk-q { grid-column: auto; }
+  .tk-filters .tk-q { grid-column: auto; margin-top: calc(12px * 1.4 + 4px); }
 }
 @media (max-width: 900px) {
   .tk-filters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .tk-filters > .tk-date-f { grid-column: span 3; }
-  .tk-filters > select { grid-column: span 2; }
+  .tk-filters > select { grid-column: span 2; margin-top: 0; }
 }
 @media (max-width: 599px) {       /* a phone: the dates side by side, every list on its own row */
   .tk-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -29,6 +31,10 @@
 #screen-tickets .tk-train-note { margin: 12px 0 0; }
 .tk-asked { display: none; margin: 0; }
 .tk-sum { padding: 16px 0 12px; font-size: 15px; }
+.tk-none { padding: 48px 12px; text-align: center; color: var(--slate); }
+.tk-none p { margin: 0; }
+.tk-none .h2 { margin: 0 0 4px; }
+.tk-none .btn { margin-top: 16px; }
 
 /* the list. A name wraps inside its column and a number breaks only when it is longer than its column, so the list is never
    wider than its frame and the net is always whole: the least widths below leave room for that at 900 px */
