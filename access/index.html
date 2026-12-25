@@ -314,7 +314,7 @@ main { padding: 16px 24px 96px; }
 .form-err { margin: 0; color: var(--alert); font-weight: 700; }
 
 .empty { padding: 48px 20px; text-align: center; }
-.empty .h2 { margin: 0; padding: 0; border: 0; }
+.frame.empty > .h2 { margin: 0; padding: 0; border: 0; }
 .loading { padding: 32px 20px; color: var(--slate); text-align: center; }
 .err-box, .unsure-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .err-box p, .unsure-box p { margin: 0; flex: 1 1 200px; }
@@ -327,7 +327,7 @@ main { padding: 16px 24px 96px; }
 .tbl tbody th { font: inherit; }
 @media (max-width: 599px) {
   :where(.table-wrap) .tbl tbody tr { background: var(--white); }
-  .table-wrap .tbl :is(th, td):first-child { position: sticky; left: 0; z-index: 1; min-width: 104px; max-width: 132px; overflow-wrap: anywhere; }
+  .table-wrap .tbl :is(th, td):first-child { position: sticky; left: 0; z-index: 1; min-width: 104px; max-width: 132px; white-space: normal; overflow-wrap: anywhere; }
   .table-wrap .tbl tbody :is(th, td):first-child { background: inherit; }
 }
 
@@ -422,9 +422,9 @@ button.cell.row:hover { background: var(--card); }
 .dev-name::after, .dev-edit::after { content: ""; position: absolute; inset: -12px 0; }
 .dev-input { flex: 1 1 100%; width: 100%; min-width: 0; }
 #devices td { overflow-wrap: anywhere; }
-@media (max-width: 599px) {
-  .table-wrap #devices :is(th, td):first-child { min-width: 200px; max-width: 220px; }
-}
+.table-wrap #devices :is(th, td):first-child { min-width: 200px; }
+#devices td:nth-child(n + 3) { min-width: 96px; }
+@media (max-width: 599px) { .table-wrap #devices :is(th, td):first-child { max-width: 220px; } }
 #notices .person-open { flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; padding: 12px; }
 #notices .person.is-unread { border-left-color: var(--navy); }
 #notices .person-name { font: 16px/1.4 var(--sans); }
@@ -2261,8 +2261,8 @@ const RU = {
   "Cancel": "Отмена", "Close": "Закрыть", "Save": "Сохранить", "Saving…": "Сохраняю…", "Saved.": "Сохранено.", "Copy": "Копировать", "Copied.": "Скопировано.",
   "As of {t}": "На {t}", "Refresh": "Обновить", "Refreshing…": "Обновляю…", "What stands below is from {t}.": "Ниже данные на {t}.",
   "Loading… What stands below is still the choice before.": "Загружаю… Ниже пока то, что было выбрано раньше.",
-  "+ Add a person": "+ Добавить человека", "Switched off": "Отключены", "Switched off ({n})": "Отключены ({n})", "Active": "Активен", "Test login": "Тестовый вход",
-  "No role": "Роль не указана", "Sales rep: {r}": "Продавец: {r}", "Last sign-in {d}": "Последний вход {d}", "No sign-in on record": "Входов не записано",
+  "+ Add a person": "+ Добавить человека", "Switched off": "Отключены", "Active": "Активен", "Test login": "Тестовый вход",
+  "No role": "Роль не указана", "Last sign-in {d}": "Последний вход {d}", "No sign-in on record": "Входов не записано",
   "Passcode can be looked up": "Код можно посмотреть", "Passcode set earlier": "Код задан ранее", "No passcode": "Нет кода",
   "Name": "Имя", "Role": "Роль", "Sales rep name": "Имя продавца", "Sales rep name in the CRM": "Имя продавца в CRM",
   "The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep.": "Имя, под которым человек значится продавцом и ответственным за клиентов в CRM. Оставьте пустым, если он не продавец.",
@@ -2309,7 +2309,6 @@ const RU = {
   "That passcode is already in use. Generate another.": "Такой код уже используется. Создайте другой.",
   "This is the last administrator. Give the right to someone else first.": "Это последний администратор. Сначала передайте право другому.",
   "Person": "Человек", "Right": "Право", "Tool": "Инструмент", "On": "Вкл", "Off": "Выкл",
-  "Tap a cell to switch a right on or off. It takes effect at once.": "Нажмите на ячейку, чтобы включить или выключить право. Изменение действует сразу.",
   "{name}: {right} is on.": "{name}: «{right}» включено.", "{name}: {right} is off.": "{name}: «{right}» выключено.",
   "You cannot remove your own access to this tool. Ask for it to be done for you.": "Нельзя убрать собственный доступ к этому инструменту. Попросите сделать это за вас.",
   "You cannot remove your own access to this tool.": "Собственный доступ к этому инструменту убрать нельзя.",

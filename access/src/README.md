@@ -6,8 +6,8 @@ Five screens:
 
 | Screen | What |
 |---|---|
-| People | add a person, role, sales rep name, switch off or on, show or issue a passcode |
-| Rights | the matrix: people across, the 25 rights down, a tap switches one at once (the seven sensitive ones, `can_manage_access`, `can_view_cost`, `can_export_crm`, `can_void_sales`, `can_edit_performance`, `can_view_manager_kpis`, `can_view_my_performance`, ask first; so does switching See Performance off for a person who has Edit Performance or Managers' KPIs, which go with it); the change history under it. On a narrow screen: one person at a time, as a list |
+| People | the list of people and beside it one person: role, sales rep name, Sells, switch off or on, show or issue a passcode; "+ Add a person" |
+| Rights | the same list and beside it the 25 rights of one person, in groups; a tap switches one at once (the seven sensitive ones, `can_manage_access`, `can_view_cost`, `can_export_crm`, `can_void_sales`, `can_edit_performance`, `can_view_manager_kpis`, `can_view_my_performance`, ask first; so does switching See Performance off for a person who has Edit Performance or Managers' KPIs, which go with it); the change history under it. Somebody switched off stands here with the rights they will have again |
 | Devices | the browsers remembered from earlier sign-ins: its number (#12, the one the pause notices name) and name (edited in the row), what the browser says, who first signed in on it, who used it, first seen, last used; Forget (asks first) |
 | Notices | security notices, newest first, unread marked, a filter by kind (a pause of one device and a pause of one person's new devices are separate kinds), "Mark these as read"; opening a notice marks it read |
 | Logins | who signed in to what (needs `can_view_logins`) |
@@ -21,10 +21,30 @@ Rules worth knowing:
 - The toast after a hand-over never says a count of 0 ("0 tasks moved to"): with nothing moved it says only what was left, and with nothing to say at all, "{name} has no open tasks left."
 - Every switch-off goes through `switch_off` (one step in the database: tasks, then the person); switching on stays on `save_person`.
 - A person who is already switched off and still has open tasks in their name gets a quiet "Hand over open tasks" button in their panel (asked for when the panel opens; no button when there is nothing, or when the question fails). It runs the same question under the title "Hand over {name}'s open tasks?" and calls `switch_off`, which for such a person only hands over what is left.
-- Nobody removes their own access to the tool or switches themselves off. Access to the tool is never copied to a new person.
+- Nobody removes their own access to the tool or switches themselves off. A new person starts without any right: nobody's rights can be copied, they are given one by one in Rights.
 - Every change is written to `acc_log`, and so is every look at a passcode.
 - "Sells" ("Продаёт", wave 5 slice 5.3b) is a tick in the person panel, in the look of a right, saved with the form (Save, or Add for a new person) and written to the history ("Sells: on" / "off"). It puts the person on the one list of sellers the till, the CRM and Performance pick from. While a person sells, their sales rep name (else their name) may not be the store's ("Shared (store)", "Unassigned"); and anyone's sales rep name may not be someone else's name or sales rep name, or a seller list spelling of someone else: the database refuses with "That sales rep name is the store's. A seller needs a name of their own." or "Someone else already has that sales rep name." (the page has the Russian).
 - A person made without a passcode (the former sellers, added from the old seller list in slice 5.3a) shows "No passcode" on the card and in the panel. They cannot be switched on until a passcode is issued ("New passcode"): the database refuses with "Issue a passcode first."
+
+## The list, the addresses
+
+People and Rights share one list (`people.js`): search by name, role or sales rep name, and the groups "Active", "Switched off" and "Test logins" with their counts (a test login that is switched on says so). From 720 px it stands beside the person (320 px, 240 px below 900), below that a picker stands over the person. The layout follows the width alone.
+
+`#/people`, `#/people/<id>`, `#/people/new`, `#/rights`, `#/rights/<id>`, `#/devices`, `#/notices`, `#/logins` (`address.js`). Choosing a person is a step in the history, so Back goes to the one before; closing the card puts the list's address in the place of its own. Without an id, and with an id nobody has, the page says "Choose a person". It never shows somebody else instead.
+
+## The saving rule (`saving.js`)
+
+Every change goes through `saveRun()`: a right, the card, Add, switching on and off, the hand-over, a device's name, Forget, notices read. (A new passcode has its own rules, see Passcodes; it only takes its turn in the same queue.)
+
+- Changes are sent one after the other. A reading that started before a change was answered is asked again, so an older answer never paints over a newer one.
+- A refusal of the service is shown as it is said. No answer, an answer that is not the service's own (`ITS_OWN` in `data.js`: a 200 with anything else in it) and a 5xx mean that nobody knows: the page reads again and says "It was saved." or "It was not saved. Try again."
+- When that reading fails too, what was pressed is shown as "Not known" with "Check again", never as on or off, and stays held. Any later reading that comes settles it.
+- A person who was added while the answer was lost: their card opens and says that nobody has seen the passcode and that a new one has to be issued. The line stays until that is done or the page is locked.
+- While the card is saved its boxes are held. A way out (a tab, another person, Back, the menu, Lock) waits for the answer: saved, it goes on; not saved, the person stays with the reason and the typing.
+
+## Reading (`data.js`)
+
+The people with their rights and history, the devices, the notices and the logins are read when their screen is entered, when one comes back to the page and by "Refresh"; "As of 14:05" stands beside the title. When a reading fails the old one stays and the page says from when it is. After another period or another kind was chosen, what stands there is marked as the choice before until the answer comes. A reading never touches what is being typed, nor a passcode on show (`redraw.js`, `panelFollow` in `card.js`).
 
 ## Service actions (`api/index.ts`)
 
@@ -40,7 +60,7 @@ Every action but `health` needs the session token and is asked in the session's 
 | `notices` | `kind` (optional, up to 60 characters), `limit` (optional number) | `ntc_list` | `{ unread, rows }` |
 | `notices_read` | `ids` (optional list of up to 500 whole numbers; none means every unread notice) | `ntc_read` | `{ changed }` |
 
-`can_view_email_suggestions` ("Suggestions inbox") opens nothing since the Tasks inbox was removed, so the page has no row for it: it is not in the matrix, the lists or the counts and cannot be switched here. The database and the service still know the key, the snapshot may still send it, and old history lines about it keep their words. `can_refund_sales` is no longer a right this tool manages; `can_edit_performance` is (it needs `can_view_performance`; the database says so). Since wave 4.1 so are `can_view_manager_kpis` ("Managers' KPIs": it needs `can_view_performance` too, and is never copied by "Start with the rights of") and `can_view_my_performance` ("My performance": it stands alone, and opens the Performance tool on its one tab).
+`can_view_email_suggestions` ("Suggestions inbox") opens nothing since the Tasks inbox was removed, so the page has no row for it: it is not in the lists or the counts and cannot be switched here. The database and the service still know the key, the snapshot may still send it, and old history lines about it keep their words. `can_refund_sales` is no longer a right this tool manages; `can_edit_performance` is (it needs `can_view_performance`; the database says so). Since wave 4.1 so are `can_view_manager_kpis` ("Managers' KPIs": it needs `can_view_performance` too) and `can_view_my_performance` ("My performance": it stands alone, and opens the Performance tool on its one tab).
 
 ## Passcodes
 
@@ -61,11 +81,22 @@ One's own new passcode (slice 6.0, U1-4): issuing it ends the reader's own sessi
 
 | File | What |
 |---|---|
-| `app.js` | the page: language, People, the person panel, Rights, Logins, header, gate |
-| `template.html` | the stylesheet around the shared kit (`ui/kit.css`) |
-| `build.py` | builds `../index.html`: `python3 build.py` |
+| `app.js` | the state, helpers, the header, the gate, locking, the start |
+| `words.js` | the language, the names of rights and tools, the Russian |
+| `data.js` | requests, what counts as an answer, reading and reading again |
+| `saving.js` | the saving rule, the ways out, the toast |
+| `redraw.js` | drawing a screen again without taking the focus, the caret or the place |
+| `parts.js` | the sheet over the page, the head of a screen, loading and errors |
+| `people.js` | the shared list and picker, the screen People |
+| `card.js` | one person: the card, Add, switching on and off, the hand-over |
+| `codes.js` | passcodes on screen, looking one up, a new one |
+| `rights.js`, `devices.js`, `notices.js`, `logins.js` | the other screens |
+| `address.js` | the addresses, Back |
+| `css/` | the tool's own styles on top of the kit (`ui/kit.css`): `base.css`, a file per screen, `print.css` (paper: no bar, tabs, buttons, passcodes or cards) |
+| `template.html` | the page around them |
+| `build.py` | builds `../index.html`: `python3 build.py`; it stops when a script or a style in the folder is not in its lists |
 | `api/index.ts` | `access-api`, the only route to the data; a session gives a name, the database decides |
-| `qa/mock.js`, `qa/test.js` | a stand-in for the API and the page's checks: `node qa/test.js` (`ONLY=`, `SHOTS=`) |
+| `qa/mock.js`, `qa/test.js`, `qa/lib.js` | a stand-in for the API and the page's checks, a file per part: `node qa/test.js` for all, `node qa/test.js people rights` for some (`ONLY=`, `SHOTS=`); parts can run side by side |
 | `qa/api.test.cjs` | `access-api` itself, compiled and run in Node against a stand-in database: `node qa/api.test.cjs` |
 
 The rules live in the database: `db/migrations/archive/20261125_acc_1_access.sql`, `20261125_acc_2_session.sql` and, for the hand-over of open tasks, `20261218_tsk_w3_2_archive_handover.sql`, checked by `db/tests/acc_t1_access.sql` (`db/dev/run_sql_tests.sh acc_`).

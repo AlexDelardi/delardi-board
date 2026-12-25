@@ -12,7 +12,7 @@
 .dev-name::after, .dev-edit::after { content: ""; position: absolute; inset: -12px 0; }
 .dev-input { flex: 1 1 100%; width: 100%; min-width: 0; }
 #devices td { overflow-wrap: anywhere; }
-@media (max-width: 599px) {
-  /* devices: room for number, name and Edit side by side */
-  .table-wrap #devices :is(th, td):first-child { min-width: 200px; max-width: 220px; }
-}
+/* room for number, name and Edit side by side, and for a name of a person */
+.table-wrap #devices :is(th, td):first-child { min-width: 200px; }
+#devices td:nth-child(n + 3) { min-width: 96px; }
+@media (max-width: 599px) { .table-wrap #devices :is(th, td):first-child { max-width: 220px; } }

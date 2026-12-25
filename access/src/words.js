@@ -71,8 +71,8 @@ const RU = {
   "As of {t}": "На {t}", "Refresh": "Обновить", "Refreshing…": "Обновляю…", "What stands below is from {t}.": "Ниже данные на {t}.",
   "Loading… What stands below is still the choice before.": "Загружаю… Ниже пока то, что было выбрано раньше.",
   // people
-  "+ Add a person": "+ Добавить человека", "Switched off": "Отключены", "Switched off ({n})": "Отключены ({n})", "Active": "Активен", "Test login": "Тестовый вход",
-  "No role": "Роль не указана", "Sales rep: {r}": "Продавец: {r}", "Last sign-in {d}": "Последний вход {d}", "No sign-in on record": "Входов не записано",
+  "+ Add a person": "+ Добавить человека", "Switched off": "Отключены", "Active": "Активен", "Test login": "Тестовый вход",
+  "No role": "Роль не указана", "Last sign-in {d}": "Последний вход {d}", "No sign-in on record": "Входов не записано",
   "Passcode can be looked up": "Код можно посмотреть", "Passcode set earlier": "Код задан ранее", "No passcode": "Нет кода",
   "Name": "Имя", "Role": "Роль", "Sales rep name": "Имя продавца", "Sales rep name in the CRM": "Имя продавца в CRM",
   "The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep.": "Имя, под которым человек значится продавцом и ответственным за клиентов в CRM. Оставьте пустым, если он не продавец.",
@@ -123,7 +123,6 @@ const RU = {
   "This is the last administrator. Give the right to someone else first.": "Это последний администратор. Сначала передайте право другому.",
   // rights
   "Person": "Человек", "Right": "Право", "Tool": "Инструмент", "On": "Вкл", "Off": "Выкл",
-  "Tap a cell to switch a right on or off. It takes effect at once.": "Нажмите на ячейку, чтобы включить или выключить право. Изменение действует сразу.",
   "{name}: {right} is on.": "{name}: «{right}» включено.", "{name}: {right} is off.": "{name}: «{right}» выключено.",
   "You cannot remove your own access to this tool. Ask for it to be done for you.": "Нельзя убрать собственный доступ к этому инструменту. Попросите сделать это за вас.",
   "You cannot remove your own access to this tool.": "Собственный доступ к этому инструменту убрать нельзя.",

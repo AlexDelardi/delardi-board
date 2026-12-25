@@ -57,7 +57,7 @@ main { padding: 16px 24px 96px; }
 
 /* ---- nothing there, on its way, not loaded, not known */
 .empty { padding: 48px 20px; text-align: center; }
-.empty .h2 { margin: 0; padding: 0; border: 0; }
+.frame.empty > .h2 { margin: 0; padding: 0; border: 0; }
 .loading { padding: 32px 20px; color: var(--slate); text-align: center; }
 .err-box, .unsure-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .err-box p, .unsure-box p { margin: 0; flex: 1 1 200px; }
@@ -72,7 +72,7 @@ main { padding: 16px 24px 96px; }
 .tbl tbody th { font: inherit; }
 @media (max-width: 599px) {
   :where(.table-wrap) .tbl tbody tr { background: var(--white); }
-  .table-wrap .tbl :is(th, td):first-child { position: sticky; left: 0; z-index: 1; min-width: 104px; max-width: 132px; overflow-wrap: anywhere; }
+  .table-wrap .tbl :is(th, td):first-child { position: sticky; left: 0; z-index: 1; min-width: 104px; max-width: 132px; white-space: normal; overflow-wrap: anywhere; }
   .table-wrap .tbl tbody :is(th, td):first-child { background: inherit; }
 }
 

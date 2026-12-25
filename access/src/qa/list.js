@@ -134,6 +134,9 @@ module.exports = async (run, browser) => {
           await page.setViewportSize({ width: w, height: 900 });
           const cut = await page.evaluate(() => [...document.querySelectorAll("#main *")].filter((n) => { const r = n.getBoundingClientRect(); return r.width > 0 && !n.closest(".table-wrap") && (r.right > innerWidth + 1 || r.left < -1 || (n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).overflowX !== "visible" && !n.matches("input, select"))); }).length);
           const left = await page.evaluate(() => Math.round(Math.min(...[...document.querySelectorAll("#main .frame")].filter((n) => n.getClientRects().length).map((n) => n.getBoundingClientRect().left))));
+          // in the tables: no cell runs into the next one, no name stands letter under letter
+          const cells = await page.evaluate(() => [...document.querySelectorAll("#main :is(th, td)")].filter((n) => n.scrollWidth > n.clientWidth + 1).length + [...document.querySelectorAll(".dev-name")].filter((n) => n.getBoundingClientRect().height > 80).length);
+          if (cells) bad.push([hash, w, "cells", cells].join(" "));
           if (cut || !(await noHScroll(page)) || left !== (w < 900 ? 16 : 24)) bad.push([hash, w, cut, left].join(" "));
         }
       }
