@@ -200,6 +200,9 @@ select setval('public.crm_client_prs_seq', :prs_last, :'prs_called'::boolean) as
 -- of that slice's function files: its rollback file runs first of all (the copy is crm_transactions again, which every
 -- older file here names), the slice's migration runs with those six files as they were before 5.5 (commit b62b3c1),
 -- and 5.5's migration runs again last (as production gets it: db/dev/make_paste.sh --body).
+-- Wave 6, slice 6.6b (20270110_acc_w6_01_access.sql) changed crm_export_record after all of these: it is undone before
+-- them and applied again after them, in the same way.
+\set accw_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270110_acc_w6_01_access.sql db/migrations/archive/20270110_acc_w6_01_access.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 \set m55_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270101_ops_w5_05_freeze_copy.sql db/migrations/archive/20270101_ops_w5_05_freeze_copy.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 \set later_body `perl -pe 's{^-- include: (db/functions/([a-z0-9_]+)[.]sql)[ ]*$}{my ($f, $n) = ($1, $2); ($n =~ /^(?:crm_assign_owner|crm_client_add|crm_merge|crm_cockpit|crm_insights|crm_attention_ids|cat_model_buyers)$/) ? qx(git show 3ad4626:$f) : ($n =~ /^(?:pos_void_ticket|crm_brand_canon|ops_sales_compare|ops_sales_compare_detail|ops_load_tickets|ops_link_crm_tickets)$/) ? qx(git show b62b3c1:$f) : qx(cat $f)}e' "$(ls db/migrations/20261228_ops_w5_02b2_switch_readers.sql db/migrations/archive/20261228_ops_w5_02b2_switch_readers.sql 2>/dev/null | head -1)"`
 \set b4_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b4_crm.sql db/migrations/archive/20261230_acc_w5_03b4_crm.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
@@ -207,10 +210,12 @@ select setval('public.crm_client_prs_seq', :prs_last, :'prs_called'::boolean) as
 select string_agg(x, ', ' order by x) as later_start from (
   select p.proname || ' ' || md5(p.prosrc) x from pg_proc p where p.pronamespace = 'public'::regnamespace
      and p.proname in ('crm_recompute_purchases', 'crm_merge', 'crm_set_state', 'crm_cockpit', 'cat_model_buyers', 'crm_insights', 'crm_health',
-                       'crm_attention_ids', 'crm_brand_canon', 'ops_sales_compare_detail', 'ops_sales_compare', 'crm_category_word')
+                       'crm_attention_ids', 'crm_brand_canon', 'ops_sales_compare_detail', 'ops_sales_compare', 'crm_category_word', 'crm_export_record')
   union all
   select c.relname || ' ' || md5(pg_get_viewdef(c.oid)) from pg_class c where c.relnamespace = 'public'::regnamespace
      and c.relname in ('crm_lines', 'crm_lines_copy', 'crm_lines_next', 'crm_sale_facts', 'crm_client_now', 'crm_client_totals_next', 'crm_queue')) f \gset
+set client_min_messages = warning;
+\i db/rollback/acc_w6_01_access_rollback.sql
 \i db/rollback/ops_w5_05_freeze_copy_rollback.sql
 \i db/rollback/acc_w5_03b5_tasks_list_rollback.sql
 \i db/rollback/acc_w5_03b4_crm_rollback.sql
@@ -260,10 +265,14 @@ begin;
 :m55_body
 ;
 commit;
+begin;
+:accw_body
+;
+commit;
 select string_agg(x, ', ' order by x) as later_end from (
   select p.proname || ' ' || md5(p.prosrc) x from pg_proc p where p.pronamespace = 'public'::regnamespace
      and p.proname in ('crm_recompute_purchases', 'crm_merge', 'crm_set_state', 'crm_cockpit', 'cat_model_buyers', 'crm_insights', 'crm_health',
-                       'crm_attention_ids', 'crm_brand_canon', 'ops_sales_compare_detail', 'ops_sales_compare', 'crm_category_word')
+                       'crm_attention_ids', 'crm_brand_canon', 'ops_sales_compare_detail', 'ops_sales_compare', 'crm_category_word', 'crm_export_record')
   union all
   select c.relname || ' ' || md5(pg_get_viewdef(c.oid)) from pg_class c where c.relnamespace = 'public'::regnamespace
      and c.relname in ('crm_lines', 'crm_lines_copy', 'crm_lines_next', 'crm_sale_facts', 'crm_client_now', 'crm_client_totals_next', 'crm_queue')) f \gset

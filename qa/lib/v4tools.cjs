@@ -100,6 +100,7 @@ const design = (pred, colour) => (m) => { const x = m.MODELS.find(pred); if (!x)
 const onDesign = (name, pred, more) => Object.assign({ name, few: true, here: 'main .mp-top .mp-info', hash: design(pred), act: wait('.mp-gallery, .mp-photo, .g-strip') }, more);
 const tabbed = (screens) => Object.entries(screens).map(([n, here]) => ({ name: n, here, hash: '#/' + n, tab: '#/' + n }));
 
+const accPerson = (n, sel) => async (page) => { await page.waitForSelector('#who-list'); await page.evaluate((n) => { location.hash = location.hash.split('/').slice(0, 2).join('/') + '/' + allPeople().find((p) => p.name === n).person_id; }, n); await page.waitForSelector(sel); };
 const TOOLS = {
   registry: { title: 'Cash Registry', step: 'V3', kitTabs: true, pass: 'demo',
     api: { 'sales-api': (m, b) => m.handle(b), 'crm-api': (m, b) => m.crmHandle(b) },
@@ -239,9 +240,10 @@ const TOOLS = {
     api: { 'access-api': (m, b) => m.handle(b) },
     seed: (m, pass) => ({ session: session('access_session', m.signIn(pass)) }),
     ready: () => typeof S !== 'undefined' && !!S.doc && !!document.querySelector('main .screen') && !document.querySelector('main [aria-busy=true]'),
-    states: tabbed({ people: '#people-on li.person', rights: '#matrix, #rights-host .rows .cell', devices: '#devices', notices: '#notices li.person', logins: ['#usage', '#recent'] }).concat([
-      { name: 'person', here: ['#people-on li.person', '#person-panel #panel-title'], kind: 'panel', scope: '#person-panel', hash: '#/people', act: steps(wait('.person'), async (page) => { await page.locator('.person', { hasText: 'Zz Nina New' }).locator('button').first().click(); }, wait('#person-panel #panel-title')) },
-      menu({ here: '#people-on li.person', hash: '#/people' })]) },
+    states: tabbed({ people: '#who-list', rights: '#who-list', devices: '#devices', notices: '#notices li.person', logins: ['#usage', '#recent'] }).concat([
+      { name: 'person', here: ['#person-panel #panel-title'], frames: 1, hash: '#/people', tab: '#/people', act: accPerson('Zz Nina New', '#person-panel #panel-title') },
+      { name: 'rights-of', here: ['#rights-host .cell'], frames: 2, hash: '#/rights', tab: '#/rights', act: accPerson('Zz Nina New', '#rights-host .cell') },
+      menu({ here: '#who-list', hash: '#/people' })]) },
   home: { title: 'Home', step: 'V5', kitTabs: false, home: true, pass: 'boss', menuHere: [],
     api: { 'hub-api': (m, b) => m.handle(b) },
     seed: (m, pass) => (pass ? { local: { delardi_session: m.signIn(pass) } } : {}),

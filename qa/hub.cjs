@@ -1203,14 +1203,14 @@ const dir = (id) => DIR[id] || id;
     check("home menu: a tool in the menu opens it", true);
     check("home bar and menu: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
-    // a person without some rights: greyed and not a link; Access not listed
+    // a person without some rights: greyed and not a link, Access too
     const w2 = world();
     ({ ctx, page } = await open(browser, w2, "", { seed: seed(w2, "rep") }));
     await page.waitForSelector("#tools:not([hidden])");
     await page.click('.kit-head [data-part="burger"]');
     const t2 = await page.$$eval('#kit-menu [data-part="tools"] li > *', (as) => as.map((n) => n.tagName + ":" + n.firstChild.textContent + (n.getAttribute("aria-disabled") ? ":off" : "")).join("|"));
-    const off = { inventory: 1, performance: 1 };
-    check("home menu (rep): no right: greyed, not a link; Access not listed", t2 === REG.filter((t) => t.id !== "access").map((t) => (off[t.id] ? "SPAN:" : "A:") + t.short.en + (off[t.id] ? ":off" : "")).join("|"), t2);
+    const off = { inventory: 1, performance: 1, access: 1 };
+    check("home menu (rep): no right: greyed, not a link; Access too", t2 === REG.map((t) => (off[t.id] ? "SPAN:" : "A:") + t.short.en + (off[t.id] ? ":off" : "")).join("|"), t2);
     // Lock in the menu signs out on the page, as the bar's Lock does
     await page.click('#kit-menu [data-part="lock"]');
     await page.waitForSelector("#signin:not([hidden])");
@@ -2021,10 +2021,10 @@ const dir = (id) => DIR[id] || id;
     // the Tools part of the kit's menu (ui/shell.js), as the bar of the tool id opens it; a greyed entry's name without its spoken "no access"
     await page.addScriptTag({ content: ["ui/hub.js", null, "ui/layer.js", "ui/dialog.js", "ui/shell.js"].map((f) => (f ? fs.readFileSync(path.join(ROOT, f), "utf8") : regJs)).join("\n")
       + "\nwindow.__menu = (id, lang) => { document.body.appendChild(kitHeader({ tool: id, lang })); kitShellOpen(); const out = [...document.querySelectorAll('#kit-menu [data-part=tools] li > *')].map((n) => n.tagName + ':' + n.firstChild.textContent + (n.getAttribute('aria-disabled') ? ':off' : '') + (n.getAttribute('aria-current') ? ':here' : '')).join('|'); kitMenuClose(); document.querySelector('header.kit-head').remove(); return out; };" });
-    const off = { inventory: 1, performance: 1 };   // the rep's rights: stock and perf are false, access is false
-    const want = (here) => REG.filter((t) => t.id !== "access").map((t) => (t.id === here ? "SPAN:" : off[t.id] ? "SPAN:" : "A:") + t.short.en + (t.id === here ? ":here" : off[t.id] ? ":off" : "")).join("|");
+    const off = { inventory: 1, performance: 1, access: 1 };   // the rep's rights: stock, perf and access are false
+    const want = (here) => REG.map((t) => (t.id === here ? "SPAN:" : off[t.id] ? "SPAN:" : "A:") + t.short.en + (t.id === here ? ":here" : off[t.id] ? ":off" : "")).join("|");
     const m = await page.evaluate(() => window.__menu("sales", "en"));
-    check("Tools menu: tools without access are listed, greyed, and are not links; Access (hidden without the right) is not listed", m === want("registry"), m);
+    check("Tools menu: tools without access are listed, greyed, and are not links; Access too", m === want("registry"), m);
     const ask = () => page.evaluate(() => ["sales", "registry", "stock", "inventory", "perf", "performance", "crm"].map((l) => l + "=" + kitHubAllowed(l)).join(" "));
     const ALLOWED = "sales=true registry=true stock=false inventory=false perf=false performance=false crm=true";
     let a = await ask();

@@ -81,7 +81,7 @@ begin
   perform acc_save_person('Zz Boss', jsonb_build_object('person_id', v_rep, 'active', true));
   assert (select active from board_users where id = v_rep), 'back on';
 
-  -- a new person: a name, a passcode, and optionally someone's rights to start from
+  -- a new person: a name and a passcode; no rights to start from (wave 6: they are given one by one)
   begin perform acc_save_person('Zz Boss', '{"name": "Zz New"}'); ok := false; exception when others then ok := sqlerrm like '%needs a passcode%'; end;
   assert ok, 'a new person needs a passcode';
   begin perform acc_save_person('Zz Boss', '{"name": "  "}', 'zz-hash-9', 'zz-enc-9'); ok := false; exception when others then ok := sqlerrm like '%Give the person a name%'; end;
@@ -90,15 +90,17 @@ begin
   assert ok, 'a name already taken (in any case) is refused';
   begin perform acc_save_person('Zz Boss', '{"name": "Zz New"}', 'zz-hash-2', 'zz-enc-9'); ok := false; exception when others then ok := sqlerrm like '%passcode is already in use%'; end;
   assert ok, 'a passcode someone has is refused';
-  p := acc_save_person('Zz Boss', jsonb_build_object('name', ' Zz New ', 'role', 'Trainee', 'copy_from', v_rep), 'zz-hash-9', 'zz-enc-9');
+  begin perform acc_save_person('Zz Boss', jsonb_build_object('name', ' Zz New ', 'role', 'Trainee', 'copy_from', v_rep), 'zz-hash-9', 'zz-enc-9'); ok := false; exception when others then ok := sqlerrm = 'Rights are given one by one. Add the person without them.'; end;
+  assert ok and not exists (select 1 from board_users where name = 'Zz New'), 'the rights of another person are not copied, and nobody is added';
+  p := acc_save_person('Zz Boss', jsonb_build_object('name', ' Zz New ', 'role', 'Trainee'), 'zz-hash-9', 'zz-enc-9');
   v_new := (p->>'person_id')::uuid;
-  assert p->>'name' = 'Zz New' and (p->>'active')::boolean and p->>'role' = 'Trainee' and (p->'rights'->>'can_view_crm')::boolean and p->>'rep' is null and p->>'passcode' = 'viewable', 'added with the rights copied, not the rep name: ' || p::text;
-  assert not (p->'rights'->>'can_manage_access')::boolean and not (p->'rights'->>'can_view_stock')::boolean, 'and no right the other person lacks';
+  assert p->>'name' = 'Zz New' and (p->>'active')::boolean and p->>'role' = 'Trainee' and p->>'rep' is null and p->>'passcode' = 'viewable', 'added: ' || p::text;
+  assert (select count(*) from jsonb_each_text(p->'rights') e where e.value = 'true') = 0, 'with no right';
   x := acc_save_person('Zz Boss', '{"name": "Zz Plain"}', 'zz-hash-11', 'zz-enc-11');
-  assert (select count(*) from jsonb_each_text(x->'rights') e where e.value = 'true') = 0 and not (select can_view_board from board_users where name = 'Zz Plain'), 'without a copy a new person has no right at all, whatever the column defaults are';
-  assert (select count(*) from acc_log where person_id = v_new and action = 'add') = 1 and (select count(*) from acc_log where person_id = v_new and action = 'right' and field = 'can_view_crm') = 1, 'the add and each copied right are logged';
-  p := acc_save_person('Zz Boss', jsonb_build_object('name', 'Zz Copy', 'copy_from', v_boss), 'zz-hash-10', 'zz-enc-10');
-  assert not (p->'rights'->>'can_manage_access')::boolean and (p->'rights'->>'can_view_logins')::boolean, 'access to this tool is never copied';
+  assert (select count(*) from jsonb_each_text(x->'rights') e where e.value = 'true') = 0 and not (select can_view_board from board_users where name = 'Zz Plain'), 'a new person has no right at all, whatever the column defaults are';
+  assert (select count(*) from acc_log where person_id = v_new and action = 'add') = 1 and (select count(*) from acc_log where person_id = v_new and action = 'right') = 0, 'the add is logged, and no right';
+  begin perform acc_save_person('Zz Boss', jsonb_build_object('name', 'Zz Copy', 'copy_from', v_boss), 'zz-hash-10', 'zz-enc-10'); ok := false; exception when others then ok := sqlerrm = 'Rights are given one by one. Add the person without them.'; end;
+  assert ok and not exists (select 1 from board_users where name = 'Zz Copy'), 'an administrator''s least of all';
 
   -- the profile fields given with a new person are honoured, and logged like any other change
   p := acc_save_person('Zz Boss', '{"name": "Zz Full", "role": "Sales Rep", "rep": " Zz Full ", "active": false}', 'zz-hash-12', 'zz-enc-12');

@@ -149,12 +149,12 @@ async function main() {
       const f = await active(page);
       check(tag + ": focus goes to the close button", f && f.key === "close", f);
       const tools = await page.evaluate(() => Array.from(document.querySelectorAll("#kit-menu [data-part=tools] li > *")).map((n) => ({ tag: n.tagName, text: n.firstChild.textContent, sr: n.textContent, cur: n.getAttribute("aria-current"), dis: n.getAttribute("aria-disabled"), href: n.getAttribute("href"), op: getComputedStyle(n).opacity, bold: getComputedStyle(n).fontWeight })));
-      const T = lang === "ru" ? ["Касса", "Склад", "Клиенты", "Каталог", "Задачи", "Показатели"] : ["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance"];
-      check(tag + ": the tools by short name, Access not listed", JSON.stringify(tools.map((t) => t.text)) === JSON.stringify(T), tools.map((t) => t.text));
+      const T = lang === "ru" ? ["Касса", "Склад", "Клиенты", "Каталог", "Задачи", "Показатели", "Доступ"] : ["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Access"];
+      check(tag + ": the tools by short name, Access last", JSON.stringify(tools.map((t) => t.text)) === JSON.stringify(T), tools.map((t) => t.text));
       const cur = tools.find((t) => t.cur === "page");
       check(tag + ": the current tool is marked aria-current and bold", cur && cur.text === T[5] && Number(cur.bold) >= 600, cur);
-      const dis = tools[1];
-      check(tag + ": the tool without the right is greyed and not a link, and says so to a screen reader", dis && dis.tag !== "A" && !dis.href && dis.dis === "true" && Number(dis.op) < 0.7 && dis.sr.includes(lang === "ru" ? "Нет доступа" : "No access"), dis);
+      for (const dis of [tools[1], tools[6]])
+      check(tag + ": " + (dis && dis.text) + ", without the right, is greyed and not a link, and says so to a screen reader", dis && dis.tag !== "A" && !dis.href && dis.dis === "true" && Number(dis.op) < 0.7 && dis.sr.includes(lang === "ru" ? "Нет доступа" : "No access"), dis);
       check(tag + ": the other tools are links to their addresses", tools.filter((t) => t.tag === "A").map((t) => t.href).join() === "../registry/,../crm/,../catalogue/,../tasks/", tools.map((t) => t.href));
       const secs = await page.evaluate(() => Array.from(document.querySelectorAll("#kit-menu [data-part=sections] a")).map((n) => ({ text: n.textContent, cur: n.getAttribute("aria-current"), href: n.getAttribute("href") })));
       check(tag + ": the four sections, the current one marked", secs.length === 4 && secs[0].cur === "page" && secs.slice(1).every((s) => !s.cur) && secs[3].href === "#/plans", secs);

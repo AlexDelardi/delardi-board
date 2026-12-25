@@ -13,6 +13,8 @@ declare t public.auth_attempts%rowtype;
         new_id bigint;
         msg text;
         creator text;
+        gone record;
+        held int := 0;
 begin
   perform pg_advisory_xact_lock(hashtext('ses_record'));
   select * into t from public.auth_attempts where id = p_try;
@@ -49,11 +51,14 @@ begin
 
     if p_new_marker_hash ~ '^[0-9a-fA-F]{64}$'
        and not exists (select 1 from public.ses_devices where marker_hash = lower(p_new_marker_hash)) then
+      lbl := left(btrim(coalesce(p_label, '')), 60);
       -- At most 8 live devices per creator (see above): make room first, or remember nothing.
-      if nullif(p_person, '') is not null
-         and (select count(*) from public.ses_devices
-               where created_by = p_person and forgotten_at is null
-                 and last_used_at > now() - interval '90 days') >= 8 then
+      if nullif(p_person, '') is not null then
+        held := (select count(*) from public.ses_devices
+                  where created_by = p_person and forgotten_at is null
+                    and last_used_at > now() - interval '90 days');
+      end if;
+      if held >= 8 then
         update public.ses_devices set forgotten_at = now()
          where id = (select x.id from public.ses_devices x
                       where x.created_by = p_person and x.forgotten_at is null
@@ -61,10 +66,22 @@ begin
                         and not exists (select 1 from public.ses_device_people p
                                          where p.device_id = x.id and p.person <> p_person)
                       order by x.last_used_at, x.id
-                      limit 1);
-        if not found then return jsonb_build_object('new_device', false); end if;
+                      limit 1)
+         returning id, name, label into gone;
+        -- wave 6: neither happens in silence. Not remembered: at most one notice a day per person.
+        if not found then
+          if not exists (select 1 from public.sec_notices
+                          where kind = 'device_full' and person = p_person and created_at > now() - interval '1 day') then
+            perform public.sec_notice('device_full',
+              'A new device was not remembered: this person already has ' || held || ' remembered devices, all used by others too. Forget one in Devices.',
+              t.ip, p_person, jsonb_build_object('count', held, 'label', nullif(lbl, '')));
+          end if;
+          return jsonb_build_object('new_device', false);
+        end if;
+        perform public.sec_notice('device_dropped',
+          'An old device was forgotten to make room for a new one: ' || coalesce(gone.name, gone.label, 'unnamed') || '.',
+          t.ip, p_person, jsonb_build_object('device', gone.id, 'name', gone.name, 'label', gone.label));
       end if;
-      lbl := left(btrim(coalesce(p_label, '')), 60);
       insert into public.ses_devices (marker_hash, label, created_by)
       values (lower(p_new_marker_hash), nullif(lbl, ''), nullif(p_person, ''))
       on conflict (marker_hash) do nothing returning id into new_id;
@@ -74,7 +91,8 @@ begin
         end if;
         update public.auth_attempts set device_id = new_id where id = p_try;
         perform public.sec_notice('new_device',
-          'Signed in on a new device: ' || coalesce(nullif(lbl, ''), 'unnamed') || '.', t.ip, nullif(p_person, ''));
+          'Signed in on a new device: ' || coalesce(nullif(lbl, ''), 'unnamed') || '.', t.ip, nullif(p_person, ''),
+          jsonb_build_object('device', new_id, 'label', nullif(lbl, '')));
         return jsonb_build_object('new_device', true);
       end if;
     end if;
@@ -91,7 +109,7 @@ begin
            and created_at > now() - interval '15 minutes') >= 5
        and not exists (select 1 from public.sec_notices
                         where kind = 'signin_pause_device' and body = msg and created_at > now() - interval '15 minutes') then
-      perform public.sec_notice('signin_pause_device', msg, t.ip, null);
+      perform public.sec_notice('signin_pause_device', msg, t.ip, null, jsonb_build_object('device', t.device_id, 'count', 5));
     end if;
     -- The person's shared allowance (devices first seen in the last 24 hours only; null for an older device):
     -- 40 or more wrong tries, its own kind of notice, once per 15 minutes per person.
@@ -102,7 +120,7 @@ begin
                           and created_at > now() - interval '15 minutes') then
       perform public.sec_notice('signin_pause_person',
         '40 wrong passcodes across the devices one person first signed in on in the last 24 hours; those devices are paused for 15 minutes.',
-        t.ip, creator);
+        t.ip, creator, jsonb_build_object('count', 40));
     end if;
     return jsonb_build_object('new_device', false);
   end if;
@@ -113,7 +131,7 @@ begin
      and not exists (select 1 from public.sec_notices
                       where kind = 'signin_pause_address' and ip = t.ip and created_at > now() - interval '15 minutes') then
     perform public.sec_notice('signin_pause_address',
-      '5 wrong passcodes from one address; that address is paused for 15 minutes.', t.ip, null);
+      '5 wrong passcodes from one address; that address is paused for 15 minutes.', t.ip, null, jsonb_build_object('count', 5));
   end if;
   select outside_limit into lim from public.ses_settings;
   lim := coalesce(lim, 20);
@@ -121,7 +139,7 @@ begin
      and not exists (select 1 from public.sec_notices
                       where kind = 'signin_pause_outside' and created_at > now() - interval '15 minutes') then
     perform public.sec_notice('signin_pause_outside',
-      lim || ' wrong passcodes from unknown addresses; sign-in from unknown addresses is paused for 15 minutes.', t.ip, null);
+      lim || ' wrong passcodes from unknown addresses; sign-in from unknown addresses is paused for 15 minutes.', t.ip, null, jsonb_build_object('count', lim));
   end if;
   return jsonb_build_object('new_device', false);
 end $function$;
