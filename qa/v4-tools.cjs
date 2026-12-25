@@ -2,7 +2,8 @@
 // proved on small invented copies of the R15 screens under qa/fixtures/v4/. Live tools are not checked here: each set
 // is switched off until its own step (V2 to V5), and this suite gives the step flag explicitly, for the proof only. From
 // its step a tool's sets run on the real page in qa/v4-shell.cjs, which also proves, on changed copies, the assertions
-// that have no fixture here (the Catalogue's scope row and client view, Inventory's row groups, the CRM's, the till's and Performance's).
+// that have no fixture here (the Catalogue's scope row and client view, Inventory's row groups, the CRM's, the till's, Performance's and
+// Tasks', Home's, and of Access a name being changed, an unread notice and the cells without a right).
 //  1. Every set refuses to run without the step flag, and with a flag before its step; it runs with its own step.
 //  2. The sets proved now pass on their fixtures, in English and Russian, on both sides of each width they name:
 //     Catalogue column counts, and the Access fold points (People and Rights 720, Devices 1000, Logins 900 and 520 on
@@ -42,14 +43,14 @@ const CASES = [
     broken: [
       { assertion: 'picker', fault: 'the picker still replaces the list at 720', edit: swap('@media (max-width:719px)', '@media (max-width:720px)'), widths: [720] },
       { assertion: 'picker', fault: 'the list shows at 719 (no picker)', edit: swap('@media (max-width:719px)', '@media (max-width:718px)'), widths: [719] }] },
-  { set: 'accessDevices', page: FIX + 'access-devices.html', exp: { access: { folds: [{ id: 'devices', table: '.tbl.dv', frame: '#f-devices' }] } },
+  { set: 'accessDevices', only: ['folds'], page: FIX + 'access-devices.html', exp: { access: { folds: [{ id: 'devices', table: '.tbl.dv', frame: '#f-devices' }] } },
     widths: [360, 768, 1024, 1100, 1280, 1850],
     broken: [
       { assertion: 'folds', fault: 'the devices table folds at 1040 px of frame width (folded at 1001)', edit: swap("kitFold('dv', 1000", "kitFold('dv', 1040"), widths: [1280] },
       { assertion: 'folds', fault: 'the devices table folds at 960 px of frame width (whole at 1000)', edit: swap("kitFold('dv', 1000", "kitFold('dv', 960"), widths: [360] }] },
   // the folds assertion is given no `beside` pair here: "the matrix whole while Latest sign-ins is beside it" is the
   // beside assertion's own (section 8, Access Logins), so a matrix that folds beside it fails that one only
-  { set: 'accessLogins', page: FIX + 'access-logins.html',
+  { set: 'accessLogins', only: ['folds', 'beside'], page: FIX + 'access-logins.html',
     exp: { access: { folds: [{ id: 'matrix', table: '.tbl.us', frame: '#f-logins' }, { id: 'latest', table: '.tbl.rc', frame: '#f-latest', limit: LOGINS.latest }],
       matrixFrame: '#f-logins', matrixTable: '.tbl.us', latest: '#f-latest' } },
     widths: [360, 768, 1024, 1280, 1799, 1800, 1850],
@@ -90,15 +91,17 @@ async function main() {
 
   // 1b. an empty or incomplete fold configuration never passes on nothing (VIS-18 F7): each expected fold id without
   // a spec is reported as missing configuration, with the guideline's limit; nothing is measured, so no page is needed
-  for (const [name, cfg, want] of [
+  // (and so with what the other assertions of Access look at)
+  for (const [name, cfg, want, id = 'folds'] of [
     ['accessDevices', {}, [/missing configuration for fold "devices" \(guideline limit 1000 px\)/]],
     ['accessLogins', {}, [/missing configuration for fold "matrix" \(guideline limit 900 px\)/, /missing configuration for fold "latest" \(guideline limit 520 px\)/]],
-    ['accessLogins', { access: { folds: [{ id: 'matrix', table: '.tbl.us' }] } }, [/missing configuration for fold "matrix"/, /missing configuration for fold "latest"/]]]) {
+    ['accessLogins', { access: { folds: [{ id: 'matrix', table: '.tbl.us' }] } }, [/missing configuration for fold "matrix"/, /missing configuration for fold "latest"/]],
+    ['accessDevices', {}, [/missing configuration/], 'rename'], ['accessNotices', {}, [/missing configuration/], 'unreadRow'], ['accessLogins', {}, [/missing configuration/], 'denied']]) {
     let res = null, err = null;
-    try { res = await V4.runToolSet(name, null, cfg, { step: 'V5', only: ['folds'] }); } catch (e) { err = e.message.split('\n')[0]; }
+    try { res = await V4.runToolSet(name, null, cfg, { step: 'V5', only: [id] }); } catch (e) { err = e.message.split('\n')[0]; }
     const got = res ? res.findings.map(x => x.detail) : [];
-    const ok = !err && got.length === want.length && want.every(re => got.some(d => re.test(d))) && res.findings.every(x => x.check === name + '.folds');
-    line(ok, 'set ' + name + ' folds with configuration ' + JSON.stringify(cfg) + ': ' + (err ? 'threw: ' + err : got.length + ' finding(s): ' + got.join(' / ')));
+    const ok = !err && got.length === want.length && want.every(re => got.some(d => re.test(d))) && res.findings.every(x => x.check === name + '.' + id);
+    line(ok, 'set ' + name + ' ' + id + ' with configuration ' + JSON.stringify(cfg) + ': ' + (err ? 'threw: ' + err : got.length + ' finding(s): ' + got.join(' / ')));
   }
 
   // 2 and 3, in the browser
