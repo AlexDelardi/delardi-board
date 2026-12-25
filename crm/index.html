@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="v4" translate="no">
+<html lang="en" translate="no">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
@@ -21,10 +21,6 @@
   --serif: "Palatino Linotype", "Book Antiqua", Palatino, serif;
   --sans: "Evolventa", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --tap: 44px; --radius: 0;
-  --page: #FFFFFF; --surface: #FFFFFF; --surface-2: #EEF1F7;
-  --ink: #001A4A; --ink-2: #5B6478; --muted: #5B6478;
-  --line: #D3DCE9; --grid: #D3DCE9; --border: #D3DCE9;
-  --focus: #082966; --critical: #8C2F2F;
 }
 * { box-sizing: border-box; border-radius: 0; }
 html { -webkit-text-size-adjust: 100%; }
@@ -100,13 +96,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .keynum { font: normal 32px/1.1 var(--serif); color: var(--navy-deep); font-variant-numeric: tabular-nums; }
 .small { font: 13px/1.45 var(--sans); color: var(--slate); }
 
-.tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
-.tbl thead th { padding: 12px; background: var(--card); color: var(--slate); text-align: left; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; border-bottom: 1px solid var(--mist); }
-.tbl tbody tr { height: 48px; }
-.tbl td { padding: 12px; border-bottom: 1px solid var(--mist); vertical-align: middle; }
-.tbl th.r, .tbl td.r, .tbl .r { text-align: right; font-variant-numeric: tabular-nums; }
-.tbl tbody tr:hover { background: var(--card); }
-
 .tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border: 1px solid var(--navy); color: var(--navy); background: var(--white); font: 700 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .tag.act { background: var(--navy); color: var(--white); border-color: var(--navy); }
 .tag.info { background: var(--card); color: var(--navy); border-color: var(--card); }
@@ -145,7 +134,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .kit-bar .kit-spacer { flex: 1 1 0; min-width: 0; }
 .kit-bar .kit-staff { flex: 0 1 auto; }
 .kit-brand-word { font: 18px/1 var(--serif); letter-spacing: .08em; text-transform: uppercase; }
-.kit-sw { display: inline-flex; align-items: center; gap: 8px; }
 .kit-burger { width: 44px; padding: 0; }
 .kit-bar .kit-leave { flex: 0 1 auto; min-width: 44px; }
 .kit-leave-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -154,7 +142,7 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 @media (max-width: 899px) { .kit-bar .kit-staff { display: none; } }
 @media (max-width: 599px) {
   .kit-bar { padding: 0 8px 0 16px; gap: 10px; }
-  .kit-bar .kit-rule, .kit-bar .kit-sw, .kit-bar .kit-lock { display: none; }
+  .kit-bar .kit-rule, .kit-bar .kit-lock { display: none; }
   .kit-bar .kit-tool-full { display: none; }
   .kit-bar .kit-tool-short { display: inline; }
   .kit-bar.kit-client .kit-tool { display: none; }
@@ -179,8 +167,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-p-item[aria-current="page"] { color: #8FA8CC; font-weight: 700; cursor: default; }
 .kit-p-item[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
-.kit-p-sw { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (min-width: 600px) { .kit-shell-panel .kit-p-sw { display: none; } }
 .kit-p-lang { display: flex; }
 .kit-p-lang .kit-hbtn { flex: 1 1 0; }
 .kit-p-rows { padding: 4px 16px; }
@@ -205,12 +191,6 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 }
 .kit-calm { margin: 0; padding: 4px 0 8px; font: 15px/1.5 var(--sans); }
 .kit-confirm .kit-dlg-actions .btn { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
-.kit-confirm .kit-dlg-actions .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; background: #FFFFFF; color: #082966; border: 1px solid #082966; font: 700 15px/1.2 var(--sans); cursor: pointer; opacity: 1; }
-.kit-confirm .kit-dlg-actions .btn:hover { background: #EEF1F7; }
-.kit-confirm .kit-dlg-actions .btn.primary { background: #082966; color: #FFFFFF; border-color: #082966; }
-.kit-confirm .kit-dlg-actions .btn.primary:hover { background: #001A4A; border-color: #001A4A; }
-.kit-confirm .kit-dlg-actions .btn.danger { background: #FFFFFF; color: #8C2F2F; border-color: #8C2F2F; }
-.kit-confirm .kit-dlg-actions .btn.danger:hover { background: #8C2F2F; color: #FFFFFF; }
 @media (max-width: 720px) {
   .kit-confirm .kit-dlg-actions { flex-direction: column-reverse; }
   .kit-confirm .kit-dlg-actions .btn { width: 100%; }
@@ -219,7 +199,6 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-choice-lbl { display: block; margin: 0 0 4px; color: #5B6478; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; overflow-wrap: anywhere; }
 .kit-choice-sel { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; background-color: #FFFFFF; color: #001A4A; border: 1px solid #5B6478; border-radius: 0; font: 15px/1.5 var(--sans); }
 .kit-choice-sel:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
-.kit-confirm .kit-dlg-actions .btn:is(:disabled, [aria-disabled="true"]), .kit-confirm .kit-dlg-actions .btn:is(:disabled, [aria-disabled="true"]):hover { background: #EEF1F7; color: #5B6478; border-color: #D3DCE9; cursor: not-allowed; }
 .kit-confirm-note { padding: 0 0 8px; color: #5B6478; font: 13px/1.45 var(--sans); }
 .kit-changes { margin: 4px 0 8px; padding: 0; }
 .kit-change { padding: 8px 0; border-top: 1px solid #D3DCE9; }
@@ -245,38 +224,37 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-undo-said { min-height: 60px; padding: 8px 16px; }
 @media (prefers-reduced-motion: reduce) { .kit-undo-rule { transition: none; } }
 @media (max-width: 599px) { .kit-undo { left: 8px; right: 8px; padding-left: 12px; gap: 8px; } }
-
-:where(.v4) .frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
-:where(.v4) .frame > .h2:first-child, :where(.v4) .frame .phead { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #D3DCE9; }
-:where(.v4) .frame .phead .h2 { margin: 0; }
-@media (max-width: 599px) { :where(.v4) .frame { padding: 12px; } }
-:where(.v4) .tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
-:where(.v4) .tbl thead th { padding: 12px; background: #D3DCE9; color: #001A4A; border-bottom: 1px solid #8FA8CC; text-align: left; vertical-align: bottom; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
-:where(.v4) .tbl tbody tr { height: 48px; }
-:where(.v4) .tbl tbody th[scope="row"], :where(.v4) .tbl td { padding: 12px; border-bottom: 1px solid #D3DCE9; vertical-align: middle; }
-:where(.v4) .tbl tbody th[scope="row"] { color: #001A4A; text-align: left; font-weight: 400; }
-:where(.v4) .tbl tbody tr:nth-child(even) { background: #EEF1F7; }
-:where(.v4) .tbl tbody tr:hover { background: #D3DCE9; }
-:where(.v4) .tbl tfoot th, :where(.v4) .tbl tfoot td { padding: 12px; color: #001A4A; border-top: 2px solid #082966; border-bottom: 0; text-align: left; font-weight: 700; }
-:where(.v4) .tbl th.r, :where(.v4) .tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
-:where(.v4) .tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }
-:where(.v4) .tbl-matrix tr > :first-child { border-left: 0; }
-:where(.v4) .tbl td.nr, :where(.v4) .tbl-key .nr { background: repeating-linear-gradient(135deg, #EEF1F7 0 6px, #D3DCE9 6px 7px); color: #5B6478; }
-:where(.v4) .tbl td.nr .w { display: none; }
-:where(.v4) .tbl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
-:where(.v4) .tbl-key > span { display: inline-flex; align-items: center; gap: 6px; }
-:where(.v4) .tbl-key .nr { flex: none; width: 28px; height: 16px; border: 1px solid #D3DCE9; }
-:where(.v4) .sums { margin: 12px 0 0; padding: 4px 16px; background: #EEF1F7; border-top: 3px solid #082966; }
-:where(.v4) .sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D3DCE9; color: #5B6478; font: 15px/1.4 var(--sans); }
-:where(.v4) .sums > div:last-child { border-bottom: 0; }
-:where(.v4) .sums dt, :where(.v4) .sums dd { margin: 0; }
-:where(.v4) .sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
-:where(.v4) .sums > .main { color: #001A4A; font-weight: 700; }
+.frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
+.frame > .h2:first-child, .frame .phead { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #D3DCE9; }
+.frame .phead .h2 { margin: 0; }
+@media (max-width: 599px) { .frame { padding: 12px; } }
+.tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
+.tbl thead th { padding: 12px; background: #D3DCE9; color: #001A4A; border-bottom: 1px solid #8FA8CC; text-align: left; vertical-align: bottom; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.tbl tbody tr { height: 48px; }
+.tbl tbody th[scope="row"], .tbl td { padding: 12px; border-bottom: 1px solid #D3DCE9; vertical-align: middle; }
+.tbl tbody th[scope="row"] { color: #001A4A; text-align: left; font-weight: 400; }
+.tbl tbody tr:nth-child(even) { background: #EEF1F7; }
+.tbl tbody tr:hover { background: #D3DCE9; }
+.tbl tfoot th, .tbl tfoot td { padding: 12px; color: #001A4A; border-top: 2px solid #082966; border-bottom: 0; text-align: left; font-weight: 700; }
+.tbl th.r, .tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }
+.tbl-matrix tr > :first-child { border-left: 0; }
+.tbl td.nr, .tbl-key .nr { background: repeating-linear-gradient(135deg, #EEF1F7 0 6px, #D3DCE9 6px 7px); color: #5B6478; }
+.tbl td.nr .w { display: none; }
+.tbl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
+.tbl-key > span { display: inline-flex; align-items: center; gap: 6px; }
+.tbl-key .nr { flex: none; width: 28px; height: 16px; border: 1px solid #D3DCE9; }
+.sums { margin: 12px 0 0; padding: 4px 16px; background: #EEF1F7; border-top: 3px solid #082966; }
+.sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D3DCE9; color: #5B6478; font: 15px/1.4 var(--sans); }
+.sums > div:last-child { border-bottom: 0; }
+.sums dt, .sums dd { margin: 0; }
+.sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
+.sums > .main { color: #001A4A; font-weight: 700; }
 @media print {
-  :where(.v4) :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
-  :where(.v4) .kit-top { position: static; }
-  :where(.v4) :is(.tbl tr, .sums) { break-inside: avoid; }
-  :where(.v4) :is(.title, .h2, .phead) { break-after: avoid; }
+  :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
+  .kit-top { position: static; }
+  :is(.tbl tr, .sums) { break-inside: avoid; }
+  :is(.title, .h2, .phead) { break-after: avoid; }
 }
 
 .err-panel, .err-box, .start-err { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; margin: 0 0 16px; padding: 8px 16px; background: var(--white); color: var(--slate); border: 0; border-left: 2px solid var(--alert); font: 15px/1.5 var(--sans); text-align: left; }
@@ -1085,7 +1063,7 @@ button.hbar:hover { background: var(--card); }
   "No record with that reference.": "Записи с таким номером нет.",
   "That is not a valid client reference.": "Это не номер клиента.",
   "This record was merged into another one and cannot be changed.": "Эта запись объединена с другой, изменить её нельзя.",
-  "This record is deleted. Restore it before changing it.": "Запись удалена. Сначала восстановите её.",
+  "This record is deleted. Restore it before changing it.": "Запись удалена. Сначала верните её.",
   "Say how the value was confirmed.": "Укажите, как подтверждено значение.",
   "Choose where the value comes from.": "Выберите, откуда взять значение.",
   "There is no value to confirm.": "Нечего подтверждать.",
@@ -1111,7 +1089,7 @@ button.hbar:hover { background: var(--card); }
     "У клиента есть покупки, поэтому запись нельзя удалить. Объедините её с верной записью или отложите.",
   "This client has purchases, so the record cannot be deleted. Merge it into the right record.":
     "У клиента есть покупки, поэтому запись нельзя удалить. Объедините её с верной записью.",
-  "Request failed ({n})": "Ошибка запроса ({n})",
+  "Request failed ({n})": "Запрос не выполнен ({n})",
   "Needs a decision": "Нужно решение",
   "Needs confirming": "Нужно подтвердить",
   "Set aside": "Отложено",
@@ -1143,7 +1121,7 @@ button.hbar:hover { background: var(--card); }
   "Prospects": "Потенциальные клиенты",
   "Related parties": "Связанные лица", "Record": "Запись", "Details": "Данные клиента", "Edit": "Изменить", "Merge": "Объединить",
   "Enter a value.": "Введите значение.", "Which number is the main one?": "Какой номер основной?",
-  "A Telegram lead. If it is someone already in the file, merge it with their record; if it is not a client, delete it.": "Лид из Telegram. Если этот человек уже есть в базе, объедините записи; если это не клиент, удалите запись.", "kept out of the retail figures": "не входят в розничные показатели",
+  "A Telegram lead. If it is someone already in the file, merge it with their record; if it is not a client, delete it.": "Обращение из Telegram. Если этот человек уже есть в базе, объедините записи; если это не клиент, удалите запись.", "kept out of the retail figures": "не входят в розничные показатели",
   "ABC": "ABC",
   "Lifecycle": "Жизненный цикл",
   "Sort": "Сортировка",
@@ -1158,7 +1136,7 @@ button.hbar:hover { background: var(--card); }
   "Segment": "Сегмент",
   "Last purchase": "Последняя покупка",
   "Lifetime spend": "Покупки за всё время",
-  "Loading…": "Загрузка…",
+  "Loading…": "Загружаем…",
   "Showing": "Показано",
   "of": "из",
   "No records match these filters.": "Нет записей по этим фильтрам.",
@@ -1185,13 +1163,13 @@ button.hbar:hover { background: var(--card); }
   "Related party": "Связанное лицо",
   "Set aside…": "Отложить…",
   "Delete…": "Удалить…",
-  "Reopen": "Вернуть в работу",
-  "Restore": "Восстановить",
+  "Reopen": "Открыть снова",
+  "Restore": "Вернуть",
   "Set aside by {by}, {d}": "Отложено: {by}, {d}",
   "Deleted by {by}, {d}": "Удалено: {by}, {d}",
   "Reason": "Причина",
   "Deleted records drop out of every list and figure. They can be restored.":
-    "Удалённые записи пропадают из списков и цифр. Их можно восстановить.",
+    "Удалённые записи пропадают из списков и цифр. Их можно вернуть.",
   "Cancel": "Отмена",
   "Save": "Сохранить",
   "Saving…": "Сохраняем…",
@@ -1310,8 +1288,8 @@ button.hbar:hover { background: var(--card); }
   "Marked as checked.": "Отмечено как проверенная.",
   "Set aside.": "Отложено.",
   "Deleted.": "Удалено.",
-  "Reopened.": "Возвращено в работу.",
-  "Restored.": "Восстановлено.",
+  "Reopened.": "Открыто снова.",
+  "Restored.": "Возвращено.",
   "Do not contact: on": "Не беспокоить: включено",
   "Do not contact: off": "Не беспокоить: выключено",
   "Contact note changed": "Изменена заметка о контакте",
@@ -3309,13 +3287,6 @@ function kitHeader(opts) {
     return head;
   }
 
-  const sw = typeof o.switches === 'function' ? o.switches() : null;
-  if (sw && sw.length) {
-    const box = kitShellEl('span', 'kit-sw');
-    sw.forEach(n => { if (n) box.appendChild(n); });
-    Array.from(box.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
-    part(box, 'switches');
-  }
   if (o.person) {
     const who = kitShellEl('span', 'kit-staff', o.person);
     who.title = o.person;
@@ -3496,17 +3467,6 @@ function kitShellFill() {
     s.appendChild(list);
   }
 
-  const sw = typeof o.switches === 'function' ? o.switches() : null;
-  if (sw && sw.length) {
-    const s = sec('switches', null);
-    s.classList.add('kit-p-sw');
-    sw.forEach(n => { if (n) s.appendChild(n); });
-    Array.from(s.querySelectorAll('a[href], button, input, select, textarea')).forEach((n, i) => {
-      if (!n.hasAttribute('data-kit-key')) n.setAttribute('data-kit-key', 'sw:' + i);
-    });
-    Array.from(s.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
-  }
-
   const groups = typeof o.menuSwitches === 'function' ? o.menuSwitches() : null;
   (Array.isArray(groups) ? groups : []).forEach((g, gi) => {
     const nodes = g && Array.isArray(g.nodes) ? g.nodes.filter(Boolean) : [];
@@ -3611,7 +3571,7 @@ function kitShellNews(lang) {
 function kitFoldCss(cls, px, extra) {
   if (typeof cls !== 'string' || !/^[a-z][a-z0-9-]*$/i.test(cls)) throw new Error('kitFold: a class name is required');
   if (typeof px !== 'number' || !(px > 0)) throw new Error('kitFold: the limit in px is required (' + cls + ')');
-  const t = ':where(.v4) .tbl.' + cls, f = t + '.fields';
+  const t = '.tbl.' + cls, f = t + '.fields';
   return '@container kit-frame (max-width: ' + px + 'px) {\n' + [
     t + ' thead { display: none; }',
     t + ', ' + t + ' tbody, ' + t + ' tfoot { display: block; }',
@@ -6319,9 +6279,9 @@ window.addEventListener("online", () => { if (startPage() && S.startErr && S.off
 if (navigator.onLine === false) S.offline = true;
 
 Object.assign(RU, {
-  "Telegram lead": "Лид из Telegram",
-  "Telegram leads": "Лиды из Telegram",
-  "telegram leads": "лиды из Telegram",
+  "Telegram lead": "Обращение из Telegram",
+  "Telegram leads": "Обращения из Telegram",
+  "telegram leads": "обращения из Telegram",
   "Missed requests": "Упущенные запросы",
   "missed requests": "упущенные запросы",
   "Telegram only": "Только Telegram",
@@ -6330,7 +6290,7 @@ Object.assign(RU, {
   "Client last wrote {d}": "Клиент писал {d}",
   "{n} open": "открытых: {n}",
   "Show": "Показать",
-  "A lead from the boutique's Telegram: in neither Colibri nor the questionnaire yet.": "Лид из Telegram бутика: пока нет ни в Colibri, ни в анкете.",
+  "A lead from the boutique's Telegram: in neither Colibri nor the questionnaire yet.": "Обращение из Telegram бутика: пока нет ни в Colibri, ни в анкете.",
   "The chat suggests they have bought before, but no purchase matches in Colibri.": "По переписке клиент уже покупал, но в Colibri покупка не найдена.",
   "summary of {d}": "сводка на {d}",
   "Segment in the chat summary": "Сегмент по переписке",
@@ -6370,10 +6330,10 @@ Object.assign(RU, {
   "Service issue": "Вопрос по сервису",
   "Unanswered": "Без ответа",
   "Telegram chat to confirm": "Чат Telegram на подтверждение",
-  "A Telegram lead: no purchase on record in Colibri.": "Лид из Telegram: покупок в Colibri нет.",
+  "A Telegram lead: no purchase on record in Colibri.": "Обращение из Telegram: покупок в Colibri нет.",
   "Not in the questionnaire.": "Нет в анкете.",
   "Brand we don't carry": "Бренда нет в ассортименте",
-  "Each lead is counted once: those who bought first, the rest by when they last wrote.": "Каждый лид учтён один раз: сначала покупавшие, остальные — по дате последнего сообщения.",
+  "Each lead is counted once: those who bought first, the rest by when they last wrote.": "Каждое обращение учтено один раз: сначала покупавшие, остальные — по дате последнего сообщения.",
   "The boutique's Telegram has a chat that may be this client. Link it only if you are sure: the chat's details and requests then join this record.": "В Telegram бутика есть чат, который может принадлежать этому клиенту. Связывайте, только если уверены: данные чата и запросы перейдут в эту запись.",
   "Same phone number as this record.": "Тот же номер телефона, что у этой записи.",
   "Same phone number as this record and as {ids}.": "Тот же номер телефона, что у этой записи и у {ids}.",
@@ -6408,7 +6368,7 @@ Object.assign(RU, {
   "Suggested Telegram chat: not this client.": "Предложенный чат Telegram: не этот клиент.",
   "Created from the Telegram chats": "Создан из чатов Telegram",
   "the chat suggests a purchase": "по переписке была покупка",
-  "a lead": "лид",
+  "a lead": "обращение",
   "Client last wrote {d}.": "Клиент писал {d}.",
   "Missed request: {a} → {b}": "Упущенный запрос: {a} → {b}",
   "from the Telegram chats": "из чатов Telegram",
@@ -6601,20 +6561,20 @@ function tgEventText(e) {
 const TG_SYSTEM_ACTIONS = ["telegram_linked", "created_from_telegram"];
 
 Object.assign(RU, {
-  "Telegram: leads and missed demand": "Telegram: лиды и упущенный спрос",
+  "Telegram: leads and missed demand": "Telegram: обращения и упущенный спрос",
   "Chats in the summary": "Чатов в сводке",
   "{n} linked to a record": "связано с записями: {n}",
   "Chats to confirm": "Чаты на подтверждение",
   "may be a client in the file": "возможно, клиент из базы",
   "Open missed requests": "Открытые упущенные запросы",
   "{n} people · {f} in the file": "людей: {n} · в базе: {f}",
-  "Leads from Telegram": "Лиды из Telegram",
+  "Leads from Telegram": "Обращения из Telegram",
   "{total} people wrote to the boutique on Telegram but are in neither Colibri nor the questionnaire. By the chat, {buyers} of them have bought before.": "{total} человек писали бутику в Telegram, но их нет ни в Colibri, ни в анкете. По переписке {buyers} из них уже покупали.",
   "Bought before, by the chat": "Уже покупали, по переписке",
   "Wrote in the last 30 days": "Писали за последние 30 дней",
   "Wrote 31–180 days ago": "Писали 31–180 дней назад",
   "Wrote more than 180 days ago": "Писали более 180 дней назад",
-  "Open the {n} leads": "Открыть лиды ({n})",
+  "Open the {n} leads": "Открыть обращения ({n})",
   "What clients asked for and did not get": "Что клиенты просили и не получили",
   "{total} times between {a} and {b} a client asked for something the boutique could not offer, or waited more than a day for a reply: {clients} people, {in_file} of them in the client file.": "{total} раз с {a} по {b} клиент просил то, чего бутик не мог предложить, или ждал ответа больше суток: {clients} человек, из них в базе {in_file}.",
   "{n} · {c} people": "{n} · людей: {c}",
@@ -7519,7 +7479,7 @@ Object.assign(RU, {
   "Apply": "Применить",
   "Clear filter": "Сбросить фильтр",
   "Search the values": "Поиск по значениям",
-  "Loading the values…": "Загружаю значения…",
+  "Loading the values…": "Загружаем значения…",
   "No values under these filters.": "При этих фильтрах значений нет.",
   "Nothing matches.": "Ничего не найдено.",
   "{n} chosen": "выбрано: {n}",
