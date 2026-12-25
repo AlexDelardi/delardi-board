@@ -1,7 +1,7 @@
 // Tickets: the list, one ticket, the void.
 // One of the files qa/test.js runs; alone:  node qa/test.js tickets
 const { mock, PAGE_URL, API, check, norm, CF, yes, no, cfInfo, rowsAre, setup, login, handedOver, addLine, valOf,
-  noHScroll, shot, openSokolova, postTap, unknownNow, readyToPost, runCheckUI } = require("./lib");
+  noHScroll, shot, openSokolova, postTap, unknownNow, readyToPost, runCheckUI, actionTap } = require("./lib");
 
 module.exports = async (run, browser) => {
   // ---------------------------------------------- wave 6, slice 6.4, part A: five faults of the live till
@@ -35,7 +35,7 @@ module.exports = async (run, browser) => {
     const sum = norm(await page.textContent("#tk-sum"));
     check("tickets: the count and total line", /4 tickets/.test(sum) && /69 500 000/.test(sum), sum);
     const refund = norm(await page.textContent("#screen-tickets tr.tk-row:has(.tk-no:text-is('C-104230')) .tk-net"));
-    check("tickets: a refund shows negative", refund === "-9 800 000", refund);
+    check("tickets: a refund shows negative", refund === "−9 800 000", refund);
     // the number is a 44 px target; the row's own heading; and it keeps the keyboard focus when the list is drawn again
     const nums = await page.$$eval("#tk-list a.tk-no", (ns) => ns.map((n) => { const b = n.getBoundingClientRect(); return b.width >= 44 && b.height >= 44 && n.closest("th").getAttribute("scope") === "row"; }));
     check("tickets: each number is a target of 44 px and heads its row", nums.length === 4 && nums.every(Boolean), nums.join());
@@ -49,14 +49,18 @@ module.exports = async (run, browser) => {
       return !!th && getComputedStyle(th).backgroundColor === "rgb(211, 220, 233)" && rows.filter((x) => x === "Posted|").length === 3 && rows.includes("PostedDiffers from Colibri|Differs from Colibri");
     }));
     const d0 = norm(await page.textContent("#screen-tickets tr.tk-row >> nth=0 >> .tk-date"));
-    check("tickets: dates read like 15 Nov 2026 14:05", /^\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d\d:\d\d$/.test(d0) && !/\d\.\d\d\.\d{4}/.test(d0), d0);
+    check("tickets: dates read like 15 Nov 2026, 14:05", /^\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}, \d\d:\d\d$/.test(d0) && !/\d\.\d\d\.\d{4}/.test(d0), d0);
     const dC = norm(await page.textContent("#screen-tickets tr.tk-row:has-text('C-104233') .tk-date"));
     check("tickets: Colibri tickets show the date only (Colibri keeps no time)", /^\d{1,2} [A-Z][a-z]{2} \d{4}$/.test(dC), dC);
     check("tickets: count line reads 'N tickets · net … so'm'", /^4 tickets · net 69 500 000 so'm$/.test(sum), sum);
     await page.evaluate(() => { LANG = "ru"; renderTkList(); LANG = "en"; });
     const sumRu = norm(await page.textContent("#tk-sum"));
     await page.evaluate(() => renderTkList());
-    check("tickets: count line in Russian is pluralised", /^4 чека · нетто 69 500 000 сум$/.test(sumRu), sumRu);
+    check("tickets: count line in Russian is pluralised", /^4 чека · сумма: 69 500 000 сум$/.test(sumRu), sumRu);
+    const raw = await page.evaluate(() => ({ list: document.querySelector("#tk-list").innerText, sum: document.querySelector("#tk-sum").innerText, f: [fmtUZS(-1245600000), fmtUZS(0), fmtUZS(999), fmtUZS(null)].join("|") }));
+    check("money: a true minus, and between the thousands a space that does not break a line", raw.f === "\u22121\u00a0245\u00a0600\u00a0000|0|999|—" && raw.list.includes("\u22129\u00a0800\u00a0000") && raw.sum.includes("69\u00a0500\u00a0000"), JSON.stringify(raw.f));
+    const netRu = await page.evaluate(() => { LANG = "ru"; renderTkList(); const t = [...document.querySelectorAll("#tk-list thead th")].map((n) => n.textContent); LANG = "en"; renderTkList(); return t; });
+    check("tickets: in Russian the column of the net says Сумма, and only that one", netRu[netRu.length - 1] === "Сумма" && netRu.filter((x) => x === "Сумма").length === 1, netRu.join());
     check("tickets: test sales offered only while training", (await page.$$eval("#tk-source option", (os) => os.map((o) => o.value))).includes("training"));
     await shot(page, "tickets-1024x768");
     await page.selectOption("#tk-source", "delardi");
@@ -77,11 +81,75 @@ module.exports = async (run, browser) => {
     await page.click("#screen-tickets tr.tk-row:has(.tk-no:text-is('C-104230'))");
     await page.waitForSelector("#screen-ticket .tl-row");
     const det = norm(await page.textContent("#screen-ticket"));
-    check("ticket detail: the refund line shows negative", /-9 800 000/.test(norm(await page.textContent("#screen-ticket .tl-row .tl-net"))), det);
+    check("ticket detail: the refund line shows negative", /−9 800 000/.test(norm(await page.textContent("#screen-ticket .tl-row .tl-net"))), det);
     check("ticket detail: Colibri is read-only (no Void, no Receipt)", !(await page.$("#void")) && !(await page.$("#show-receipt")) && /read-only/i.test(det), det);
     await page.goBack();
     await page.waitForSelector("#screen-tickets tr.tk-row");
     check("tickets: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // slice 6.7: the dates in words (the browser writes the box its own way), the names in the name face, the magnifier, and a
+  // way out when nothing is found
+  for (const lang of ["en", "ru"]) await run(`tickets filters ${lang}`, async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }), L = (en, ru) => (lang === "ru" ? ru : en), N = `tickets filters ${lang}: `;
+    await page.evaluate((l) => setLang(l), lang);
+    await page.click("a.kit-tab[href='#/tickets']");
+    await page.waitForSelector("#screen-tickets tr.tk-row");
+    const words = () => page.$$eval(".tk-date-f", (ns) => ns.map((n) => { const w = n.querySelector(".tk-day"); return w && w.offsetParent ? w.textContent : ""; }));
+    const day = async (sel, v) => { await page.fill(sel, v); await page.dispatchEvent(sel, "change"); };
+    await day("#tk-from", "2026-11-20"); await day("#tk-to", "2026-12-06");
+    check(N + "the day of From and of To in words", (await words()).join("|") === L("Friday, 20 Nov 2026|Sunday, 6 Dec 2026", "Пятница, 20 ноя 2026|Воскресенье, 6 дек 2026"), (await words()).join("|"));
+    check(N + "a screen reader says the words with their field", await page.$$eval(".tk-date-f input", (ns) => ns.every((n) => { const w = document.getElementById(n.getAttribute("aria-describedby")); return !!w && w.classList.contains("tk-day"); })));
+    await day("#tk-to", "");
+    check(N + "an empty date has no words", (await words())[1] === "" && (await words())[0] !== "", (await words()).join("|"));
+    await day("#tk-to", mock.tkDate(0));
+    await page.waitForFunction(() => !S.tk.busy && document.querySelector("tr.tk-row"));
+    // the names: a piece and a client in the kit's name class; a Walk-in is no name
+    const faces = await page.$$eval("#tk-list tbody tr", (rows) => rows.map((r) => {
+      const face = (sel) => { const n = r.querySelector(sel + " .item"), c = n && getComputedStyle(n); return c ? (/Palatino/.test(c.fontFamily) && c.fontWeight === "400" ? "name" : "other") : "plain"; };
+      return [face(".tk-items"), face(".tk-client"), r.querySelector(".tk-client").textContent.trim()].join("/");
+    }));
+    const walkIn = await page.evaluate(() => walkInText());
+    check(N + "pieces and clients in the name face, a Walk-in not", faces.length > 2 && faces.every((x) => x.startsWith("name/")) && faces.some((x) => x.startsWith("name/name/Zz")) &&
+      faces.every((x) => x.endsWith("/" + walkIn) === x.startsWith("name/plain/")), faces.join(" ; "));
+    const glass = await page.evaluate(() => {
+      const i = document.querySelector("#tk-q"), g = i.parentElement.querySelector(".glass svg");
+      if (!g) return null;
+      const a = g.getBoundingClientRect(), b = i.getBoundingClientRect();
+      return { clear: a.left > b.left && a.right < b.left + parseFloat(getComputedStyle(i).paddingLeft), level: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 1.5, hidden: !!g.closest("[aria-hidden=true]") };
+    });
+    check(N + "the search has its magnifier, clear of the text", !!glass && glass.clear && glass.level && glass.hidden, JSON.stringify(glass));
+    // nothing found
+    await page.selectOption("#tk-status", "void");
+    await page.fill("#tk-q", "zz no such ticket"); await page.press("#tk-q", "Enter");
+    await page.waitForSelector("#tk-body .tk-pad");
+    const none = await page.evaluate(() => {
+      const n = document.querySelector("#tk-none"), b = document.querySelector("#tk-clear");
+      return n && b ? { t: n.innerText.replace(/\s+/g, " ").trim(), mid: getComputedStyle(n).textAlign === "center", h: b.getBoundingClientRect().height } : null;
+    });
+    check(N + "nothing found: what, what to do, and Clear filters", !!none && none.mid && none.h >= 44 &&
+      none.t === L("No ticket matches. Change the dates or the filters. Clear filters", "Чеков не найдено. Измените даты или фильтры. Сбросить фильтры"), JSON.stringify(none));
+    if (none) await page.click("#tk-clear");
+    await page.waitForFunction(() => !S.tk.busy && document.querySelectorAll("tr.tk-row").length === 4, null, { timeout: 3000 }).catch(() => {});
+    const back = await page.evaluate(() => ["#tk-q", "#tk-from", "#tk-to", "#tk-seller", "#tk-source", "#tk-status"].map((q) => document.querySelector(q).value).join("|"));
+    check(N + "Clear filters: the last 30 days again, every other field empty, the list is back", back === `|${mock.tkDate(29)}|${mock.tkDate(0)}|||` && (await page.$$("tr.tk-row")).length === 4 && (await words()).every(Boolean), back);
+    check(N + "after it the keyboard is not lost", await page.evaluate(() => document.activeElement.id === "tk-body"), await page.evaluate(() => document.activeElement.id || document.activeElement.tagName));
+    // the filters as they are at first and nothing there: no button that would change nothing
+    await page.evaluate(() => { S.tk.data = { rows: [], count: 0, void_count: 0, net_total: 0, page_size: 50 }; renderTkList(); });
+    check(N + "nothing with the filters as they are at first: no Clear filters", !!(await page.$("#tk-none")) && !(await page.$("#tk-clear")), await page.$eval("#tk-body", (n) => n.innerText));
+    for (const w of [360, 390, 600, 768, 900, 901, 1024, 1180, 1280, 1440, 1850]) {
+      await page.setViewportSize({ width: w, height: 800 });
+      const r = await page.evaluate(() => {
+        const box = (n) => n.getBoundingClientRect(), all = [...document.querySelectorAll(".tk-filters :is(input, select)")], out = [];
+        if (document.documentElement.scrollWidth > innerWidth) out.push("sideways");
+        for (const n of all) for (const m of all) { const d = Math.abs(box(n).top - box(m).top); if (d > 1 && d < 40) out.push(n.id + " and " + m.id + " are not level"); }
+        for (const n of document.querySelectorAll(".tk-day")) if (n.scrollWidth > n.clientWidth + 1 || box(n).top < box(n.parentElement.querySelector("input")).bottom) out.push("the words are cut or over the field");
+        return [...new Set(out)].join(", ");
+      });
+      check(`${N}${w}: the fields of a row stand level, the words whole`, r === "", r);
+    }
+    check(N + "no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 
@@ -152,6 +220,97 @@ module.exports = async (run, browser) => {
     await b.page.waitForSelector("#screen-ticket .tl-row");
     check("void: no button without the void right", !(await b.page.$("#void")) && !!(await b.page.$("#show-receipt")));
     await b.ctx.close();
+  });
+
+  // ------------------------------------------------------------------- wave 6, slice 6.7
+  const T3 = "#/ticket/30000000-0000-4000-8000-000000000003";
+  const askVoid = async (page, reason) => { await page.click("#void"); await page.fill("#void-reason", reason); await page.click("#void-go"); await yes(page); };
+  for (const lang of ["en", "ru"]) {
+    await run(`tickets not read ${lang}`, async () => {
+      const N = `tickets not read ${lang}: `, L = (en, ru) => (lang === "ru" ? ru : en);
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+      let how = "abort";
+      const tap = await actionTap(page, "tickets", () => how, 500);
+      await page.evaluate((l) => { setLang(l); location.hash = "#/tickets"; }, lang);
+      const parts = async () => { await page.waitForSelector("#tk-err", { timeout: 4000 }); return (await page.$$eval("#tk-err p", (ns) => ns.map((n) => n.textContent))).join("|"); };
+      const t = await parts();
+      check(N + "the panel: what failed and why", t === L("The list of tickets could not be read.|No connection. Check the Wi-Fi and try again.", "Список чеков не удалось прочитать.|Нет связи. Проверьте Wi-Fi и попробуйте ещё раз."), t);
+      check(N + "it is an alert in the look of the till's other error panels", await page.$eval("#tk-err", (n) => n.matches(".err-panel[role=alert]")));
+      how = "hold";
+      await page.click("#tk-again");
+      check(N + "while it asks again the page says so", !(await page.$("#tk-err")) && norm(await page.textContent("#tk-body")) === L("Loading tickets…", "Загружаем чеки…"));
+      const t2 = await parts();
+      check(N + "no answer in the time limit: the panel again", t2.endsWith(L("|The server did not answer. Try again.", "|Сервер не ответил. Попробуйте ещё раз.")), t2);
+      await tap.late();
+      how = "pass";
+      await page.click("#tk-again"); await page.waitForSelector("#tk-list .tk-row");
+      check(N + "Try again brings the list", !(await page.$("#tk-err")));
+      // one ticket, the same
+      const one = await actionTap(page, "ticket", (b, n) => (n === 1 ? "abort" : "pass"));
+      await page.evaluate((h) => { location.hash = h; }, T3);
+      await page.waitForSelector("#ticket-err");
+      check(N + "a ticket that could not be read: the panel, Try again and the way back", (await page.textContent("#ticket-err .err-h")) === L("The ticket could not be read.", "Чек не удалось прочитать.") && !!(await page.$("#screen-ticket .aside a")));
+      await page.click("#ticket-again"); await page.waitForSelector("#screen-ticket .tl-row");
+      check(N + "Try again opens it", one.n === 2 && !(await page.$("#ticket-err")));
+      check(N + "no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+    await run(`void without an answer ${lang}`, async () => {
+      const N = `void without an answer ${lang}: `, L = (en, ru) => (lang === "ru" ? ru : en);
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: T3 });
+      await page.evaluate((l) => setLang(l), lang);
+      await page.waitForSelector("#void");
+      const tap = await actionTap(page, "void", (b, n) => (n === 1 ? "hold" : "pass"), 500);
+      await askVoid(page, "Zz wrong ring");
+      const t = await page.waitForSelector("#void-err", { timeout: 4000 }).then((n) => n.textContent()).catch(() => "");
+      check(N + "said, with where to look", t === L("No answer came. It is not known whether the ticket was voided. Look at it in Tickets before you do it again.",
+        "Ответ не пришёл. Неизвестно, аннулирован ли чек. Посмотрите его в «Чеках», прежде чем повторять."), t);
+      check(N + "the reason stays as typed, and its field is not marked: nothing is wrong with it", (await valOf(page, "#void-reason")) === "Zz wrong ring" && (await page.getAttribute("#void-reason", "aria-invalid")) === null);
+      await tap.late();                              // voided after all, the answer too late
+      await page.waitForTimeout(150);
+      check(N + "the late answer changes nothing on the screen", (await page.textContent("#void-err").catch(() => "")) === t);
+      await page.evaluate(() => { location.hash = "#/tickets"; }); await page.waitForSelector("#tk-list .tk-row");
+      check(N + "in Tickets it is seen to be void", await page.evaluate(() => [...document.querySelectorAll("#tk-list .tk-row")].some((r) => /D-000001/.test(r.textContent) && !!r.querySelector(".tag.alert"))));
+      check(N + "no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+    await run(`voided elsewhere ${lang}`, async () => {
+      const N = `voided elsewhere ${lang}: `, L = (en, ru) => (lang === "ru" ? ru : en);
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: T3 });
+      await page.evaluate((l) => setLang(l), lang);
+      await page.waitForSelector("#void");
+      const token = await page.evaluate(() => S.token);
+      mock.handle({ action: "void", token, ticket_id: T3.slice(9), reason: "Zz on another iPad" });
+      await askVoid(page, "Zz wrong ring");
+      await page.waitForSelector("#era-reminder", { timeout: 4000 }).catch(() => {});
+      check(N + "the ticket is read again: void, no Void button", norm(await page.textContent("#screen-ticket .tk-status")) === L("VOIDED", "АННУЛИРОВАН") && !(await page.$("#void")) && !(await page.$("#void-form")));
+      check(N + "with the reason it was voided for", /Zz on another iPad/.test(await page.textContent("#screen-ticket .tk-meta")));
+      const s = (await page.$$eval("#ticket-changed p", (ns) => ns.map((n) => n.textContent))).join("|");
+      check(N + "the refusal stands over it", s === L("The ticket was changed after you opened it.|already void", "Чек изменили после того, как вы его открыли.|Чек уже аннулирован."), s);
+      check(N + "no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
+  await run("void: other refusals", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: T3 });
+    await page.waitForSelector("#void");
+    let how = { status: 403, body: { error: "Your account cannot void sales." } };
+    await actionTap(page, "void", () => how);
+    await askVoid(page, "Zz wrong ring");
+    await page.waitForSelector("#void-err");
+    const f = () => page.$eval("#void-reason", (n) => [n.getAttribute("aria-invalid"), n.value, getComputedStyle(n).borderTopColor].join("|"));
+    check("void: a refusal of the service leaves the reason field as it was, the sentence stands over the button", (await f()) === "|Zz wrong ring|rgb(91, 100, 120)" && (await page.textContent("#void-err")) === "Your account cannot void sales.", await f());
+    await page.click("#void-cancel");
+    // voided, but the ticket could not be read again: never "not voided"
+    how = "pass";
+    await actionTap(page, "ticket", (b, n) => (n === 1 ? "abort" : "pass"));
+    await askVoid(page, "Zz wrong ring");
+    await page.waitForSelector("#ticket-err", { timeout: 4000 });
+    check("void: done, but the ticket could not be read again: the notice says voided, the page that it could not be read", /D-000001 voided\./.test(await page.textContent("body")) && !(await page.$("#void-err")) && !(await page.$("#void")));
+    await page.click("#ticket-again"); await page.waitForSelector("#era-reminder");
+    check("void: Try again shows it void", /VOIDED/.test(await page.textContent("#screen-ticket .tk-status")));
+    check("void, other refusals: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
   });
 
   /* ============================================== final whole-branch review */
@@ -259,7 +418,7 @@ module.exports = async (run, browser) => {
       await page.evaluate((l) => { setLang(l); location.hash = "#/tickets"; }, lang);
       await page.waitForFunction(() => document.querySelectorAll("#tk-list tr.tk-row").length === 9);
       const nets = (await page.$$eval("#tk-list td.tk-net", (ns) => ns.map((n) => n.textContent))).map(norm);
-      check(`tickets fit ${lang}: the refund and the large sale are listed`, nets.includes("-24 600 000") && nets.includes("1 245 600 000") && nets.includes("-1 245 600 000"), nets.join());
+      check(`tickets fit ${lang}: the refund and the large sale are listed`, nets.includes("−24 600 000") && nets.includes("1 245 600 000") && nets.includes("−1 245 600 000"), nets.join());
       // The list folds by the room in its frame (900 px), not by the window: at every width each text is whole in its cell,
       // the net on one line, nothing scrolls sideways; as a table eight columns, folded no head, a label over every value,
       // and the net at the right of the number.

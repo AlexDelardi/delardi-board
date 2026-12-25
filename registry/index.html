@@ -354,6 +354,8 @@ main > .notice { max-width: 640px; margin: 24px auto; }
 .toast-x:hover { background: var(--card); }
 body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 .toast-x svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.toast-note { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); width: max-content; max-width: min(480px, calc(100vw - 32px)); padding: 12px 16px; background: var(--navy-deep); color: var(--white); overflow-wrap: anywhere; pointer-events: none; }
+@media (max-width: 720px) { .kit-dlg-on .toast-note { top: calc(100% + 8px); bottom: auto; } }
 .loading { padding: 48px 24px; text-align: center; color: var(--slate); }
 
 @media (max-width: 899px) {
@@ -441,6 +443,8 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .l-ctl { grid-area: ctl; min-width: 0; display: flex; align-items: flex-end; gap: 8px 12px; }
 .l-ctl .lbl { margin: 0 0 4px; }
 .l-seller { flex: 0 1 168px; min-width: 0; }
+@media (min-width: 700px) and (max-width: 899px), (min-width: 1180px) { .l-seller { flex-basis: 232px; } }
+.l-seller-pick { padding-right: 8px; }
 .l-pct { flex: 0 0 88px; }
 .pct { position: relative; display: block; }
 .pct input { width: 100%; padding-right: 28px; text-align: right; font-variant-numeric: tabular-nums; }
@@ -741,20 +745,22 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .tk-pad { padding: 12px 0; margin: 0; }
 #screen-tickets > .oc-band { margin: 0 0 16px; }
 
-.tk-filters { display: grid; grid-template-columns: 165px 165px repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.tk-filters { display: grid; grid-template-columns: 165px 165px repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .tk-filters .tk-q { grid-column: 1 / -1; min-width: 0; }
 .tk-filters :is(.tk-q input, select) { width: 100%; text-overflow: ellipsis; }
 .tk-date-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.tk-date-f span { font: 700 12px/1.4 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: var(--slate); }
+.tk-date-f label { font: 700 12px/1.4 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: var(--slate); }
 .tk-date-f input { width: 100%; }
+.tk-date-f .tk-day { margin: 0; font-size: 13px; line-height: 1.45; color: var(--slate); }
+.tk-filters > select { margin-top: calc(12px * 1.4 + 4px); }
 @container kit-frame (min-width: 1200px) {
   .tk-filters { grid-template-columns: minmax(0, 1fr) 165px 165px repeat(3, 200px); }
-  .tk-filters .tk-q { grid-column: auto; }
+  .tk-filters .tk-q { grid-column: auto; margin-top: calc(12px * 1.4 + 4px); }
 }
 @media (max-width: 900px) {
   .tk-filters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .tk-filters > .tk-date-f { grid-column: span 3; }
-  .tk-filters > select { grid-column: span 2; }
+  .tk-filters > select { grid-column: span 2; margin-top: 0; }
 }
 @media (max-width: 599px) {
   .tk-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -764,6 +770,10 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 #screen-tickets .tk-train-note { margin: 12px 0 0; }
 .tk-asked { display: none; margin: 0; }
 .tk-sum { padding: 16px 0 12px; font-size: 15px; }
+.tk-none { padding: 48px 12px; text-align: center; color: var(--slate); }
+.tk-none p { margin: 0; }
+.tk-none .h2 { margin: 0 0 4px; }
+.tk-none .btn { margin-top: 16px; }
 
 .tk-list tbody tr { cursor: pointer; }
 .tbl.tk-list tr > :is(th, td) { padding-left: 8px; padding-right: 8px; }
@@ -1024,6 +1034,7 @@ const RU = {
   "Something went wrong on the server.": "Ошибка на сервере.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
+  "No answer came.": "Ответ не пришёл.",
   "Try again": "Повторить",
   "A sale was sent, and it is not known yet whether it was posted. Keep this page open and press Try again: the till then checks it.":
     "Продажа отправлена, но пока неизвестно, проведена ли она. Не закрывайте эту страницу и нажмите «Повторить»: касса это проверит.",
@@ -1194,7 +1205,7 @@ function blank(v) { return v === null || v === undefined || String(v).trim() ===
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
   const x = Math.round(Number(n));
-  return (x < 0 ? "-" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return (x < 0 ? "\u2212" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
 }
 function readAmount(s) {
   const t = String(s === null || s === undefined ? "" : s).trim();
@@ -1230,9 +1241,17 @@ function fmtTime(iso) {
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
+const fmtStamp = (iso) => fmtDate(iso) + ", " + fmtTime(iso);
 const TOAST_MS = 3000;
 function toast(msg, isErr) {
   const t = $("#toast");
+  if (!isErr && t.matches(".err.show")) {
+    const old = $(".toast-note", t), note = el("div", { class: "toast-note", "aria-atomic": "false", text: msg });
+    if (old) old.replaceWith(note); else t.append(note);
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => note.remove(), TOAST_MS);
+    return;
+  }
   t.replaceChildren(el("span", { class: "toast-text", text: msg }), ...(isErr ? [toastClose()] : []));
   t.classList.toggle("err", !!isErr);
   t.classList.add("show");
@@ -1242,13 +1261,14 @@ function toast(msg, isErr) {
 function toastClose() {
   let from = null;
   return el("button", { type: "button", class: "toast-x", "aria-label": tr("Close"), onfocus: (e) => { from = e.relatedTarget; },
-    onclick: (e) => { const held = document.activeElement === e.currentTarget; hideToast(); if (held) kitLayerRefocus(from, from && from.id); } },
+    onclick: (e) => { const held = document.activeElement === e.currentTarget, note = $("#toast .toast-note"); hideToast(); if (note) toast(note.textContent); if (held) kitLayerRefocus(from, from && from.id); } },
     el("span", { "aria-hidden": "true", html: '<svg viewBox="0 0 20 20" width="20" height="20"><path d="m5 5 10 10M15 5 5 15"/></svg>' }));
 }
 function hideToast() {
-  const t = $("#toast"), x = $(".toast-x", t);
+  const t = $("#toast"), x = $(".toast-x", t), note = $(".toast-note", t);
   clearTimeout(toast._t);
   t.classList.remove("show");
+  if (note) note.remove();
   if (x) x.remove();
 }
 function screenBox(id, wide, ...kids) {
@@ -1259,11 +1279,15 @@ function frame(title, opts, ...kids) {
   return el("section", { class: "frame" + (o.class ? " " + o.class : ""), id: o.id },
     h && o.aside ? el("div", { class: "phead" }, h, el("div", { class: "aside" }, o.aside)) : h, kids);
 }
+function searchBox(q) {
+  return el("span", { class: "q-box" }, el("span", { class: "glass", "aria-hidden": "true", html: '<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="7.5" cy="7.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M11.6 11.6 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>' }), q);
+}
 function errorPanel(title, text, extra) {
   const o = extra && !Array.isArray(extra) && !(extra instanceof Node) ? extra : { kids: extra };
   return el("div", { class: "err-panel" + (o.class ? " " + o.class : ""), role: "alert", id: o.id },
     el("p", { class: "err-h", text: title }), blank(text) ? null : el("p", { class: "err-t", text }), o.kids);
 }
+const tryAgain = (id, run) => el("button", { type: "button", class: "btn", id, onclick: () => run() }, tr("Try again"));
 function sstore(key, val) {
   try {
     if (val === undefined) return sessionStorage.getItem(key);
@@ -1298,19 +1322,30 @@ function paidTotal(sale) {
   return (sale || S.sale).payments.reduce((t, p) => t + (p.amount || 0), 0);
 }
 
+function apiLimit() {
+  const ms = Number(window.__API_TIMEOUT_MS);
+  return ms > 0 && ms < 20000 ? ms : 20000;
+}
+const POSTING = /^post(_once|_check)?$/;
+async function sendRequest(url, payload, limit) {
+  const ctl = new AbortController(), timer = limit ? setTimeout(() => ctl.abort(), limit) : 0;
+  try {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: ctl.signal });
+    let data = {};
+    try { data = await res.json(); } catch (e) { if (limit && !(e instanceof SyntaxError)) throw e; }
+    return { res, data };
+  } catch (e) {
+    const slow = ctl.signal.aborted, err = new Error(tr(slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
+    err.status = 0; err.slow = slow;
+    throw err;
+  } finally { clearTimeout(timer); }
+}
+const notKnown = (e) => !e.status || e.status === 408 || e.status >= 500;
+const notKnownText = (e, look) => (e.status ? tr("The server answered with an error ({n}).", { n: e.status }) : tr("No answer came.")) + " " + look;
 async function api(action, body) {
   const payload = Object.assign({ action }, body || {});
   if (S.token) payload.token = S.token;
-  let res;
-  try {
-    res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-  } catch (e) {
-    const err = new Error(tr("No connection. Check the Wi-Fi and try again."));
-    err.status = 0;
-    throw err;
-  }
-  let data = {};
-  try { data = await res.json(); } catch (e) { }
+  const { res, data } = await sendRequest(API, payload, POSTING.test(action) ? 0 : apiLimit());
   if (!res.ok) {
     if (res.status === 401 && (payload.token || null) === S.token) lockDown();
     const sw = res.status === 409 && /^the till was switched to (training|live) — reload$/.exec(data.error || "");
@@ -1523,11 +1558,6 @@ function takeReference(r) {
 
 const startPage = () => S.locked && (!!S.startErr || S.startBusy);
 const START_SLOW = { status: 0, slow: true };
-function startInTime(asked) {
-  const ms = Number(window.__API_TIMEOUT_MS);
-  let t = 0;
-  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), ms > 0 && ms < 20000 ? ms : 20000); })]).finally(() => clearTimeout(t));
-}
 const startWords = (e) => (e.raw ? serverText(e.raw) : e.status ? tr("Request failed ({n})", { n: e.status })
   : tr(e.slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
 let starting = false;
@@ -1538,7 +1568,7 @@ async function start() {
   if (again) { S.startErr = null; S.startBusy = true; renderAll(); }
   let r = null;
   try {
-    r = await startInTime(api("reference"));
+    r = await api("reference");
     if (!r || !r.rights || !r.mode) throw START_SLOW;
   } catch (e) {
     if (gone()) return;
@@ -3273,8 +3303,8 @@ Object.assign(RU, {
   "Seller": "Продавец",
   "Choose the seller…": "Выберите продавца…",
   "Seller: {s}": "Продавец: {s}",
-  "Same as the sale": "Как у продажи",
-  "Same as the sale: {s}": "Как у продажи: {s}",
+  "As the sale": "Как у продажи",
+  "As the sale: {s}": "Как у продажи: {s}",
   "Seller for this piece": "Продавец этого изделия",
   "Discount": "Скидка",
   "List price": "Цена по прайсу",
@@ -3701,7 +3731,7 @@ function lineSeller(l) {
   const sel = el("select", { class: "l-seller-pick", "aria-label": tr("Seller for this piece") + " " + l.serial,
     onchange: () => { l.seller = sel.value || null; draw(); } });
   const draw = () => {
-    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("Same as the sale: {s}", { s: sellerName(s) }) : sellerName(s) || tr("Same as the sale"));
+    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("As the sale: {s}", { s: sellerName(s) }) : sellerName(s) || tr("As the sale"));
     sel.replaceChildren(...opts.filter((o) => !o.value || o.value !== s || o.value === l.seller));
     sel.value = l.seller || "";
   };
@@ -3709,7 +3739,7 @@ function lineSeller(l) {
   return el("label", { class: "l-seller" }, el("span", { class: "lbl", text: tr("Seller") }), sel);
 }
 
-const suspendedTool = () => el("button", { type: "button", class: "btn", id: "suspended", onclick: () => openDrafts() }, tr("Suspended ({n})", { n: (S.drafts || []).length }));
+const suspendedTool = () => el("button", { type: "button", class: "btn", id: "suspended", onclick: () => openDrafts() }, suspendedText());
 const suspendTool = () => el("button", { type: "button", class: "btn quiet", id: "suspend", disabled: S.sale.lines.length ? null : true,
   title: tr("Sets this sale aside; its pieces are held for it until it is resumed or cancelled."), onclick: suspendSale }, tr("Suspend"));
 
@@ -3734,9 +3764,7 @@ function renderSale(main) {
     } }, samePctText()) : null;
   const lines = frame(null, { id: "sale-lines", class: "sale-lines" },
     el("div", { class: "sale-find" },
-      el("div", { class: "search" }, el("span", { class: "q-box" },
-        el("span", { class: "glass", "aria-hidden": "true", html: '<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="7.5" cy="7.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M11.6 11.6 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>' }),
-        q), el("div", { class: "sugg", id: "sugg", hidden: true })),
+      el("div", { class: "search" }, searchBox(q), el("div", { class: "sugg", id: "sugg", hidden: true })),
       sellerSelect()),
     el("ol", { class: "lines", id: "lines" }, n ? s.lines.map(renderLine)
       : el("li", { class: "empty" }, el("p", { class: "h2", text: tr("Scan or find the first piece.") }), el("p", { text: tr("Scan a barcode, or type at least two characters.") }))),
@@ -3793,21 +3821,38 @@ Object.assign(RU, {
   "Client: {c}": "Клиент: {c}",
   "New client: {n}": "Новый клиент: {n}",
   "Total {x} so'm": "Итого {x} сум",
+  "Suspended": "Отложенные",
+  "The suspended sales could not be read.": "Отложенные продажи не удалось прочитать.",
+  "Below is the list as it was last read.": "Ниже список, прочитанный раньше.",
+  "It is not known whether the sale was suspended. Look in Suspended before you do it again.":
+    "Неизвестно, отложена ли продажа. Посмотрите «Отложенные», прежде чем повторять.",
+  "It is not known whether suspended sale #{n} was cancelled. Look in Suspended before you do it again.":
+    "Неизвестно, отменена ли отложенная продажа №{n}. Посмотрите «Отложенные», прежде чем повторять.",
 });
 
 S.drafts = null;
+S.draftsErr = null;
+let draftsSeq = 0;
 async function loadDrafts() {
-  if (!S.rights.post || !S.token) { S.drafts = []; refreshSuspended(); return S.drafts; }
-  try {
-    const r = await api("drafts");
-    S.drafts = r.drafts || [];
-  } catch (e) { if (S.drafts === null) S.drafts = []; }
-  refreshSuspended();
-  return S.drafts;
+  const seq = ++draftsSeq;
+  let list = [], err = null;
+  if (S.rights.post && S.token) {
+    try {
+      list = (await api("drafts")).drafts;
+      if (!Array.isArray(list)) throw new Error(tr("The answer could not be read."));
+    } catch (e) { list = null; err = e.message; }
+  }
+  if (seq === draftsSeq) {
+    if (list) S.drafts = list;
+    S.draftsErr = err;
+    refreshSuspended();
+  }
+  return list;
 }
+const suspendedText = () => (S.drafts && !S.draftsErr ? tr("Suspended ({n})", { n: S.drafts.length }) : tr("Suspended"));
 function refreshSuspended() {
   const b = $("#suspended");
-  if (b) b.textContent = tr("Suspended ({n})", { n: (S.drafts || []).length });
+  if (b) b.textContent = suspendedText();
 }
 const LIMIT_RE = /^Five sales are already suspended|another sale is suspended/;
 function suspendBody(s) {
@@ -3844,9 +3889,12 @@ async function suspendSale() {
     await loadDrafts();
     go("#/sale");
   } catch (e) {
-    if (e.status && S.back && S.back.suspending) { S.back.suspending = undefined; saveBack(); }
+    if (!notKnown(e) && S.back && S.back.suspending) { S.back.suspending = undefined; saveBack(); }
     if (LIMIT_RE.test(e.raw || "")) openDrafts(tr("Five sales are already suspended. Resume or cancel one of them first."));
-    else if (e.status !== 401) toast(e.message, true);
+    else if (notKnown(e)) {
+      toast(notKnownText(e, tr("It is not known whether the sale was suspended. Look in Suspended before you do it again.")), true);
+      loadDrafts();
+    } else if (e.status !== 401) toast(e.message, true);
   } finally { suspending = false; }
 }
 function draftClient(d) {
@@ -3858,7 +3906,7 @@ function draftClient(d) {
 }
 const draftTotal = (d) => d.lines.reduce((t, l) => t + (lineNet(l) || 0), 0);
 function draftSummary(d) {
-  const stamp = isNaN(new Date(d.created_at)) ? "" : fmtDate(d.created_at) + " " + fmtTime(d.created_at);
+  const stamp = isNaN(new Date(d.created_at)) ? "" : fmtStamp(d.created_at);
   return [
     el("div", { class: "draft-t" }, el("h4", { text: tr("Suspended sale #{n}", { n: d.draft_id }) }),
       el("span", { class: "small draft-who", text: tr("Suspended by {who}, {when}", { who: who(d.created_by), when: stamp }) })),
@@ -3918,23 +3966,29 @@ async function cancelDraft(d) {
     await api("cancel_draft", { draft_id: d.draft_id });
     if (S.sale.draft_id === d.draft_id) { S.sale.draft_id = null; saveBack(); }
     toast(tr("Suspended sale #{n} cancelled.", { n: d.draft_id }));
-  } catch (e) { if (e.status !== 401) toast(e.message, true); }
+  } catch (e) {
+    if (notKnown(e)) toast(notKnownText(e, tr("It is not known whether suspended sale #{n} was cancelled. Look in Suspended before you do it again.", { n: d.draft_id })), true);
+    else if (e.status !== 401) toast(e.message, true);
+  }
   await loadDrafts();
   return true;
 }
 let draftsNote = "";
 function drawDrafts(loading) {
-  const list = S.drafts || [], note = draftsNote;
+  const list = S.drafts || [], note = draftsNote, err = loading ? null : S.draftsErr;
   modal("drafts-panel", tr("Suspended sales"), el("div", { id: "drafts" },
     note ? el("p", { class: "notice drafts-note", id: "drafts-note", role: "alert", text: note }) : null,
     el("p", { class: "small drafts-hint", text: tr("Up to five sales can be suspended. Every iPad sees them all.") }),
+    err ? errorPanel(tr("The suspended sales could not be read."), err, { id: "drafts-err", kids: [
+      list.length ? el("p", { text: tr("Below is the list as it was last read.") }) : null,
+      tryAgain("drafts-again", () => openDrafts(note))] }) : null,
     loading && !list.length ? el("p", { class: "small", text: tr("Loading…") })
       : list.length ? list.map((d) => el("div", { class: "draft", "data-draft": d.draft_id }, draftSummary(d),
         draftHeld(d.draft_id) ? el("p", { class: "small draft-held", text: tr("Part of a sale with unknown status: check Tickets first.") })
           : el("div", { class: "draft-act" },
             el("button", { type: "button", class: "btn primary draft-resume", id: "draft-resume-" + d.draft_id, onclick: () => resumeDraft(d, true) }, tr("Resume")),
             el("button", { type: "button", class: "btn draft-cancel", id: "draft-cancel-" + d.draft_id, onclick: async () => { if (await cancelDraft(d)) redrawDrafts(); } }, tr("Cancel it")))))
-        : el("p", { class: "small", text: tr("No sale is suspended.") })), null, "drafts");
+        : err ? null : el("p", { class: "small", text: tr("No sale is suspended.") })), null, "drafts");
 }
 function freshDrafts() { if ($("#drafts-panel")) drawDrafts(false); }
 function redrawDrafts() { kitDlgAfter(freshDrafts); }
@@ -3998,7 +4052,7 @@ Object.assign(RU, {
   "Review the sale": "Проверьте продажу",
   "Check everything. Posting cannot be undone here: a mistake needs a void.": "Проверьте всё. Проведённую продажу здесь не отменить: ошибку исправляет аннулирование.",
   "List price": "Цена по прайсу",
-  "Net": "Нетто",
+  "Net": "Сумма",
   "Payments": "Оплата",
   "Change the payment": "Изменить оплату",
   "Test sale: nothing real changes.": "Тестовая продажа: ничего настоящего не меняется.",
@@ -4773,7 +4827,7 @@ async function readDraft(subj) {
     setDraftNote(subj, tr("Suspended sale #{n} could not be read: {e}", { n: id, e: tr("The answer could not be read.") }), true);
     return false;
   }
-  S.drafts = r.drafts; refreshSuspended();
+  S.drafts = r.drafts; S.draftsErr = null; refreshSuspended();
   const d = r.drafts.find((x) => x.draft_id === id);
   if (!d) { setDraftNote(subj, tr("Suspended sale #{n} is no longer on file. That does not prove this sale was posted.", { n: id }), false); return true; }
   setDraftNote(subj, draftNoteText(id, draftDiffs(d, subj.sale)), false);
@@ -5087,7 +5141,7 @@ PL.unknownSale = { en: ["sale with unknown status", "sales with unknown status"]
 PL.difference = { en: ["point", "points"], ru: ["пункт", "пункта", "пунктов"] };
 PL.tkRead = { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] };
 
-const ocStamp = (iso) => fmtDate(iso) + " " + fmtTime(iso);
+const ocStamp = (iso) => fmtStamp(iso);
 function ocBtn(id, text, onclick, cls) { return el("button", { type: "button", class: "btn" + (cls ? " " + cls : ""), id, onclick }, text); }
 const WHY = {
   timeout: "No answer came within 30 seconds.",
@@ -5607,7 +5661,7 @@ function takeBack(k) {
 }
 async function stillSuspending(id) {
   const list = await loadDrafts(), b = S.back;
-  if (!b || b.id !== id || S.sale !== b.sale || S.locked) return;
+  if (!list || !b || b.id !== id || S.sale !== b.sale || S.locked) return;
   b.suspending = undefined;
   const mine = S.sale.lines.map((l) => l.piece_id).sort().join();
   const d = list.find((x) => x.draft_id !== S.sale.draft_id && x.lines.map((l) => l.piece_id).sort().join() === mine);
@@ -5686,14 +5740,7 @@ async function call(action, payload = {}) {
   if (!S.crm) throw new Error(tr("No CRM access — Walk-in only"));
   if (action === "client_add") throw new Error(tr("Saved in the CRM only when the sale is posted. Nothing is saved before that."));
   const body = Object.assign({ action }, payload, { token: S.crm.token });
-  let res;
-  try {
-    res = await fetch(CRM_API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  } catch (e) {
-    throw new Error(tr("No connection. Check the Wi-Fi and try again."));
-  }
-  let data = {};
-  try { data = await res.json(); } catch (e) { }
+  const { res, data } = await sendRequest(CRM_API, body, apiLimit());
   if (!res.ok) {
     if (res.status === 401) {
       crmDrop();
@@ -6290,7 +6337,7 @@ function renderClientPanel() {
       el("h3", { id: "cp-title", text: tr("Client for this sale") }),
       el("button", { class: "btn subtle close", type: "button", id: "client-close", "aria-label": tr("Close"), onclick: closeClientPanel, text: "×" })),
     el("div", { class: "cp-body" },
-      el("div", { class: "cp-search" }, q),
+      el("div", { class: "cp-search" }, searchBox(q)),
       results ? el("div", { id: "client-results", class: "cl-list" }, results) : el("div", { id: "client-results", class: "cl-list" }),
       body),
     el("div", { class: "cp-foot" },
@@ -6325,12 +6372,15 @@ Object.assign(RU, {
   "Status": "Статус",
   "Loading tickets…": "Загружаем чеки…",
   "No ticket matches.": "Чеков не найдено.",
+  "Change the dates or the filters.": "Измените даты или фильтры.",
+  "Clear filters": "Сбросить фильтры",
+  "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
   "{n} void": "аннулировано: {n}",
-  "net {x} so'm": "нетто {x} сум",
+  "net {x} so'm": "сумма: {x} сум",
   "Date": "Дата",
   "Ticket": "Чек",
   "Items": "Изделия",
-  "Net": "Нетто",
+  "Net": "Сумма",
   "← Newer": "← Новее",
   "Older →": "Старше →",
   "Page {p} of {n}": "Стр. {p} из {n}",
@@ -6371,6 +6421,10 @@ Object.assign(RU, {
   "Cancel the fiscal receipt in Era as well.": "Отмените также фискальный чек в Era.",
   "No ticket with that reference.": "Чека с таким номером нет.",
   "seller": "продавец",
+  "The ticket could not be read.": "Чек не удалось прочитать.",
+  "The ticket was changed after you opened it.": "Чек изменили после того, как вы его открыли.",
+  "It is not known whether the ticket was voided. Look at it in Tickets before you do it again.":
+    "Неизвестно, аннулирован ли чек. Посмотрите его в «Чеках», прежде чем повторять.",
 });
 PL.ticket = { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] };
 const voidVerb = () => (LANG === "ru" ? "Аннулировать" : "Void");
@@ -6386,8 +6440,9 @@ function otherNo(r) {
   const text = shownNo(r) === r.colibri_no ? tr("Till {n}", { n: r.ticket_no }) : tr("Colibri {n}", { n: r.colibri_no });
   return el("span", { class: "tk-no2 small" + shortNo(shownNo(r) === r.colibri_no ? r.ticket_no : r.colibri_no), text });
 }
+const tkFirst = () => ({ q: "", from: tkToday(29), to: tkToday(0), seller: "", source: "", status: "" });
 function tkState() {
-  if (!S.tk) S.tk = { f: { q: "", from: tkToday(29), to: tkToday(0), seller: "", source: "", status: "" }, page: 1, data: null, err: null, seq: 0 };
+  if (!S.tk) S.tk = { f: tkFirst(), page: 1, data: null, err: null, seq: 0 };
   if (S.tk.f.source === "training" && S.mode !== "training") { S.tk.f.source = ""; S.tk.page = 1; }
   return S.tk;
 }
@@ -6403,20 +6458,33 @@ function tkFilters() {
 }
 async function loadTickets() {
   const tk = S.tk, seq = ++tk.seq;
-  tk.busy = true; renderTkList();
+  tk.busy = true; tk.err = null; renderTkList();
   try {
     const r = await api("tickets", { filters: tkFilters() });
     if (seq !== tk.seq) return;
-    tk.data = r; tk.err = null;
+    tk.data = r;
   } catch (e) {
     if (seq !== tk.seq) return;
-    tk.err = e.message;
+    tk.err = e.message; tk.data = null;
   }
   tk.busy = false;
   renderTkList();
 }
 function tkSet(patch) { Object.assign(S.tk.f, patch); S.tk.page = 1; loadTickets(); }
 let tkTimer = null;
+function tkClear() {
+  const f = tkFirst();
+  clearTimeout(tkTimer);
+  for (const key of Object.keys(f)) { const n = $("#tk-" + key); if (n) n.value = f[key]; }
+  S.tk.data = null;
+  tkSet(f);
+  tkDays();
+}
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const dayWords = (s) => /^20\d\d-\d\d-\d\d$/.test(s || "") ? tr(DAY_NAMES[new Date(s + "T00:00:00Z").getUTCDay()]) + ", " + fmtDate(s) : "";
+function tkDays() {
+  for (const key of ["from", "to"]) { const n = $("#tk-" + key + "-day"); if (n) { n.textContent = dayWords(S.tk.f[key]); n.hidden = !n.textContent; } }
+}
 function renderTickets(main) {
   if (!S.rights.view) { main.append(el("div", { class: "notice", text: tr("Your account cannot look up sales.") })); return; }
   const tk = tkState(), f = tk.f;
@@ -6430,13 +6498,14 @@ function renderTickets(main) {
     placeholder: tr(S.rights.crm ? "Search: ticket no., client, serial, article, brand" : "Search: ticket no., serial, article, brand"), "aria-label": tr("Search tickets"),
     oninput: (ev) => { f.q = ev.target.value; clearTimeout(tkTimer); tkTimer = setTimeout(() => tkSet({}), 400); },
     onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); clearTimeout(tkTimer); tkSet({ q: ev.target.value }); } } });
-  const date = (id, label, key) => el("label", { class: "tk-date-f" }, el("span", { text: tr(label) }),
-    el("input", { type: "date", id, value: f[key], onchange: (ev) => tkSet({ [key]: ev.target.value }) }));
+  const date = (id, label, key) => el("div", { class: "tk-date-f" }, el("label", { for: id, text: tr(label) }),
+    el("input", { type: "date", id, value: f[key], "aria-describedby": id + "-day", onchange: (ev) => { tkSet({ [key]: ev.target.value }); tkDays(); } }),
+    el("p", { class: "tk-day", id: id + "-day", hidden: true }));
   main.append(screenBox("screen-tickets", true,
     el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Tickets") })),
     checkBand(),
     frame(null, { class: "tk-frame" }, el("div", { class: "tk-filters" },
-      el("div", { class: "tk-q" }, q),
+      el("div", { class: "tk-q" }, searchBox(q)),
       date("tk-from", "From", "from"), date("tk-to", "To", "to"),
       sel("tk-seller", tr("Seller"), f.seller, [opt("", tr("All sellers"), f.seller), ...((S.ref && S.ref.sellers) || []).map((x) => opt(x, sellerName(x), f.seller))], "seller"),
       sel("tk-source", tr("Source"), f.source, [opt("", tr("All sources")), opt("colibri", tr("Colibri")), opt("delardi", tr("This till")),
@@ -6444,6 +6513,7 @@ function renderTickets(main) {
       sel("tk-status", tr("Status"), f.status, [opt("", tr("Any status")), opt("posted", tr("Posted")), opt("void", tr("Void"))], "status")),
     f.source === "training" ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
     el("div", { id: "tk-body" }))));
+  tkDays();
   renderTkList();
   loadTickets();
 }
@@ -6457,14 +6527,14 @@ function tkStatus(t) {
     : t.source === "training" ? el("span", { class: "tag info", text: tr("Training") }) : el("span", { class: "tk-posted", text: tr("Posted") }),
     t.colibri_check === "differs" ? el("span", { class: "tag alert tk-diff", text: tr("Differs from Colibri") }) : null].filter(Boolean);
 }
-const tkWhen = (iso, source) => source === "colibri" ? fmtDate(iso) : fmtDate(iso) + " " + fmtTime(iso);
+const tkWhen = (iso, source) => source === "colibri" ? fmtDate(iso) : fmtStamp(iso);
 function renderTkList() {
   const box = $("#tk-body");
   if (box && S.tk) drawInside(box, () => box.replaceChildren(...tkListParts(S.tk)));
 }
 function tkListParts(tk) {
   const d = tk.data;
-  if (tk.err) return [el("p", { class: "form-err tk-pad", role: "alert", text: tk.err })];
+  if (tk.err) return [errorPanel(tr("The list of tickets could not be read."), tk.err, { id: "tk-err", kids: tryAgain("tk-again", loadTickets) })];
   if (!d) return [el("p", { class: "loading", text: tr("Loading tickets…") })];
   const pages = Math.max(1, Math.ceil(d.count / (d.page_size || 50)));
   const sumParts = [el("b", { text: pl(d.count, "ticket") })];
@@ -6474,9 +6544,14 @@ function tkListParts(tk) {
   const f = tk.f, asked = [(f.from ? fmtDate(f.from) : "…") + " – " + (f.to ? fmtDate(f.to) : "…"), blank(f.q) ? null : "«" + f.q.trim() + "»", sellerName(f.seller),
     f.source ? tr(f.source === "training" ? "Test sales (training)" : SOURCE_LABEL[f.source]) : null, f.status ? tr(f.status === "void" ? "Void" : "Posted") : null];
   const out = [el("p", { class: "tk-asked", text: asked.filter((x) => !blank(x)).join(" · ") }), el("div", { class: "tk-sum", id: "tk-sum", "aria-live": "polite" }, ...sumParts)];
-  if (!d.rows.length) return out.concat(el("p", { class: "h2 tk-pad", text: tr("No ticket matches.") }));
+  if (!d.rows.length) {
+    const first = tkFirst(), other = Object.keys(first).some((k) => String(f[k] || "").trim() !== first[k]);
+    return out.concat(el("div", { class: "tk-pad tk-none", id: "tk-none" }, el("p", { class: "h2", text: tr("No ticket matches.") }), el("p", { text: tr("Change the dates or the filters.") }),
+      other ? el("button", { type: "button", class: "btn", id: "tk-clear", onclick: tkClear }, tr("Clear filters")) : null));
+  }
   const cols = [["Ticket", "tk-numcell"], ["Date", "tk-date"], ["Items", "tk-items"], ["Client", "tk-client"], ["Seller", "tk-seller"],
     ["Source", "tk-src"], ["Status", "tk-st"], ["Net", "tk-net r"]];
+  const name = (text) => el("span", { class: "item", text });
   const td = (i, ...kids) => el("td", { class: cols[i][1], "data-label": tr(cols[i][0]) }, kids);
   out.push(el("div", { class: "tk-scroll" }, el("table", { class: "tbl tk-list", id: "tk-list", "aria-label": tr("Tickets") },
     el("thead", {}, el("tr", {}, cols.map(([h, c]) => el("th", { scope: "col", class: "tk-h " + c, text: tr(h) })))),
@@ -6484,9 +6559,9 @@ function tkListParts(tk) {
       const href = "#/ticket/" + encodeURIComponent(r.ticket_id);
       return el("tr", { class: "tk-row" + (r.status === "void" ? " is-void" : ""), onclick: (ev) => { if (!ev.target.closest("a")) location.hash = href; } },
         el("th", { scope: "row", class: "tk-numcell" }, el("a", { class: "tk-no" + shortNo(shownNo(r)), href, "data-id": r.ticket_id, text: shownNo(r) }), otherNo(r)),
-        td(1, el("span", { text: fmtDate(r.sold_at) }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
-        td(2, r.items || "—"),
-        td(3, r.client_name || (r.walk_in ? walkInText() : r.client_id || "—")),
+        td(1, el("span", { text: fmtDate(r.sold_at) + (r.source === "colibri" ? "" : ",") }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
+        td(2, r.items ? name(r.items) : "—"),
+        td(3, r.client_name ? name(r.client_name) : (r.walk_in ? walkInText() : r.client_id || "—")),
         td(4, sellerName(r.seller) || "—"),
         td(5, tr(SOURCE_LABEL[r.source] || r.source)),
         td(6, el("div", { class: "tk-tags" }, tkStatus(r))),
@@ -6517,19 +6592,25 @@ function ticketClient(t, text) {
 }
 async function renderTicket(main, id) {
   if (!S.rights.view && !S.rights.post) { main.append(el("div", { class: "notice", text: tr("Your account cannot look up sales.") })); return; }
-  const wrap = screenBox("screen-ticket", false, frame(null, null, el("p", { class: "loading", text: tr("Loading…") })));
+  const wrap = screenBox("screen-ticket", false);
   main.append(wrap);
   S.rcLang = null;
+  await readTicket(wrap, id);
+}
+function ticketNotRead(wrap, id, e) {
+  if (!wrap.isConnected) return;
+  drawInside(wrap, () => wrap.replaceChildren(
+    el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Ticket") }), el("div", { class: "aside" }, ticketBack())),
+    e.status === 404 ? frame(null, null, el("p", { class: "form-err tk-pad", role: "alert", text: tr("No ticket with that reference.") }))
+      : errorPanel(tr("The ticket could not be read."), e.message, { id: "ticket-err", kids: tryAgain("ticket-again", () => readTicket(wrap, id)) })));
+}
+async function readTicket(wrap, id) {
+  drawInside(wrap, () => wrap.replaceChildren(frame(null, null, el("p", { class: "loading", text: tr("Loading…") }))));
   let doc;
   try { doc = await api("ticket", { ticket_id: id, lang: rcLangFor(id) }); }
-  catch (e) {
-    if (!wrap.isConnected) return;
-    wrap.replaceChildren(el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Ticket") }), el("div", { class: "aside" }, ticketBack())),
-      frame(null, null, el("p", { class: "form-err tk-pad", role: "alert", text: e.status === 404 ? tr("No ticket with that reference.") : e.message })));
-    return;
-  }
+  catch (e) { ticketNotRead(wrap, id, e); return; }
   if (!wrap.isConnected) return;
-  drawTicket(wrap, doc, { receipt: false, voidOpen: false, reason: "", err: null, compare: false });
+  drawInside(wrap, () => drawTicket(wrap, doc, { receipt: false, voidOpen: false, reason: "", err: null, bad: false, note: null, compare: false }));
 }
 function drawTicket(wrap, doc, ui) {
   const t = doc.ticket, lines = doc.lines || [], pays = doc.payments || [];
@@ -6563,10 +6644,10 @@ function drawTicket(wrap, doc, ui) {
   if (subj) actions.push(el("button", { type: "button", class: "btn", id: "tk-back-sale", onclick: () => backToSubject(subj) }, tr("Back to the sale")));
   const to = (sel) => { const n = $(sel, wrap); if (n) n.focus(); };
   if (canVoid && !ui.voidOpen) actions.push(el("button", { type: "button", class: "btn", id: "void",
-    onclick: () => { ui.voidOpen = true; ui.err = null; redraw(); to("#void-reason"); } }, voidVerb()));
+    onclick: () => { ui.voidOpen = true; ui.err = null; ui.bad = false; redraw(); to("#void-reason"); } }, voidVerb()));
   const submitVoid = async () => {
     const reason = ui.reason.trim();
-    if (!reason) { ui.err = tr("Write the reason for the void."); redraw(); to("#void-reason"); return; }
+    if (!reason) { ui.err = tr("Write the reason for the void."); ui.bad = true; redraw(); to("#void-reason"); return; }
     const changes = [{ label: tr("Ticket"), becomes: shownNo(t) }, { label: tr("Total"), becomes: fmtUZS(total) + " " + tr("so'm") }];
     if (t.source !== "training") changes.push({ label: tr("Back in stock"), becomes: pl(lines.filter((l) => l.kind !== "refund").length, "piece") });
     const yes = await kitConfirm({ title: tr("Void {no}?", { no: shownNo(t) }),
@@ -6574,18 +6655,28 @@ function drawTicket(wrap, doc, ui) {
         tr("Reason: {r}", { r: reason })],
       changes, ok: tr("Void this sale"), danger: true, lang: LANG });
     if (!yes) return;
-    try {
-      await api("void", { ticket_id: t.ticket_id, reason });
-      toast(tr("{no} voided.", { no: shownNo(t) }));
-      const fresh = await api("ticket", { ticket_id: t.ticket_id, lang: rcLangFor(t.ticket_id) });
-      if (!wrap.isConnected) return;
-      Object.assign(doc, fresh);
-      ui.voidOpen = false; ui.err = null;
-      redraw();
-    } catch (e) {
+    if (ui.err) { ui.err = null; ui.bad = false; redraw(); }
+    try { await api("void", { ticket_id: t.ticket_id, reason }); }
+    catch (e) {
       if (e.status === 401) return;
-      ui.err = e.message; redraw();
+      if (e.status === 409) {
+        const now = await api("ticket", { ticket_id: t.ticket_id, lang: rcLangFor(t.ticket_id) }).catch(() => null);
+        if (now) Object.assign(doc, now);
+        if (now && now.ticket.status === "void") { ui.voidOpen = false; ui.note = e.message; }
+      }
+      if (!wrap.isConnected) return;
+      if (!ui.note) ui.err = notKnown(e) ? notKnownText(e, tr("It is not known whether the ticket was voided. Look at it in Tickets before you do it again.")) : e.message;
+      redraw();
+      return;
     }
+    toast(tr("{no} voided.", { no: shownNo(t) }));
+    let now;
+    try { now = await api("ticket", { ticket_id: t.ticket_id, lang: rcLangFor(t.ticket_id) }); }
+    catch (e) { if (e.status !== 401) ticketNotRead(wrap, t.ticket_id, e); return; }
+    if (!wrap.isConnected) return;
+    Object.assign(doc, now);
+    ui.voidOpen = false; ui.err = null;
+    redraw();
   };
   const status = tkStatus(t);
   const facts = el("dl", { class: "tk-meta" },
@@ -6605,18 +6696,19 @@ function drawTicket(wrap, doc, ui) {
     voided ? kv("Voided by", [t.voided_by ? who(t.voided_by) : null, t.voided_at ? tkWhen(t.voided_at) : null].filter(Boolean).join(", "), true) : null);
   const voidForm = !ui.voidOpen ? null : el("form", { class: "void-form", id: "void-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitVoid(); } },
     el("label", { for: "void-reason", class: "lbl", text: tr("Why is this sale being voided?") }),
-    el("textarea", { id: "void-reason", rows: "3", maxlength: "500", value: ui.reason, "aria-invalid": ui.err ? "true" : null, "aria-describedby": ui.err ? "void-err" : null,
-      oninput: (ev) => { ui.reason = ev.target.value; if (ui.err && ui.reason.trim()) { ui.err = null; const x = $("#void-err"); if (x) x.remove(); ev.target.removeAttribute("aria-invalid"); ev.target.removeAttribute("aria-describedby"); } } }),
+    el("textarea", { id: "void-reason", rows: "3", maxlength: "500", value: ui.reason, "aria-invalid": ui.bad ? "true" : null, "aria-describedby": ui.err ? "void-err" : null,
+      oninput: (ev) => { ui.reason = ev.target.value; if (ui.bad && ui.reason.trim()) { ui.err = null; ui.bad = false; const x = $("#void-err"); if (x) x.remove(); ev.target.removeAttribute("aria-invalid"); ev.target.removeAttribute("aria-describedby"); } } }),
     ui.err ? el("p", { class: "form-err", id: "void-err", role: "alert", text: ui.err }) : null,
     el("p", { class: "small", text: tr("Cancel the fiscal receipt in Era as well.") }),
     el("div", { class: "form-actions" },
       el("button", { type: "submit", class: "btn primary", id: "void-go" }, tr("Void this sale")),
-      el("button", { type: "button", class: "btn subtle", id: "void-cancel", onclick: () => { ui.voidOpen = false; ui.err = null; redraw(); to("#void"); } }, tr("Cancel"))));
+      el("button", { type: "button", class: "btn subtle", id: "void-cancel", onclick: () => { ui.voidOpen = false; ui.err = null; ui.bad = false; redraw(); to("#void"); } }, tr("Cancel"))));
   wrap.replaceChildren(...[
     el("div", { class: "screen-head" },
       el("h1", { class: "title", text: shownNo(t) }),
       el("span", { class: "tk-status" }, status),
       el("div", { class: "aside" }, ticketBack())),
+    ui.note ? errorPanel(tr("The ticket was changed after you opened it."), ui.note, { id: "ticket-changed" }) : null,
     t.source === "training" ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
     voided && mine ? el("p", { class: "notice era-reminder", id: "era-reminder", role: "note", text: tr("Cancel the fiscal receipt in Era as well.") }) : null,
     el("div", { class: "tk-two" },

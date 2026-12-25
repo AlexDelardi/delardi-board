@@ -30,8 +30,8 @@ Object.assign(RU, {
   "Seller": "Продавец",
   "Choose the seller…": "Выберите продавца…",
   "Seller: {s}": "Продавец: {s}",
-  "Same as the sale": "Как у продажи",
-  "Same as the sale: {s}": "Как у продажи: {s}",
+  "As the sale": "Как у продажи",
+  "As the sale: {s}": "Как у продажи: {s}",
   "Seller for this piece": "Продавец этого изделия",
   "Discount": "Скидка",
   "List price": "Цена по прайсу",
@@ -514,7 +514,7 @@ function lineSeller(l) {
   const sel = el("select", { class: "l-seller-pick", "aria-label": tr("Seller for this piece") + " " + l.serial,
     onchange: () => { l.seller = sel.value || null; draw(); } });
   const draw = () => {
-    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("Same as the sale: {s}", { s: sellerName(s) }) : sellerName(s) || tr("Same as the sale"));
+    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("As the sale: {s}", { s: sellerName(s) }) : sellerName(s) || tr("As the sale"));
     sel.replaceChildren(...opts.filter((o) => !o.value || o.value !== s || o.value === l.seller));
     sel.value = l.seller || "";
   };
@@ -523,7 +523,7 @@ function lineSeller(l) {
 }
 
 /* ------------------------------------ the two buttons of the suspended sales (drafts.js opens, sends and reads them) */
-const suspendedTool = () => el("button", { type: "button", class: "btn", id: "suspended", onclick: () => openDrafts() }, tr("Suspended ({n})", { n: (S.drafts || []).length }));
+const suspendedTool = () => el("button", { type: "button", class: "btn", id: "suspended", onclick: () => openDrafts() }, suspendedText());
 const suspendTool = () => el("button", { type: "button", class: "btn quiet", id: "suspend", disabled: S.sale.lines.length ? null : true,
   title: tr("Sets this sale aside; its pieces are held for it until it is resumed or cancelled."), onclick: suspendSale }, tr("Suspend"));
 
@@ -551,9 +551,7 @@ function renderSale(main) {
     } }, samePctText()) : null;
   const lines = frame(null, { id: "sale-lines", class: "sale-lines" },
     el("div", { class: "sale-find" },
-      el("div", { class: "search" }, el("span", { class: "q-box" },
-        el("span", { class: "glass", "aria-hidden": "true", html: '<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="7.5" cy="7.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M11.6 11.6 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>' }),
-        q), el("div", { class: "sugg", id: "sugg", hidden: true })),
+      el("div", { class: "search" }, searchBox(q), el("div", { class: "sugg", id: "sugg", hidden: true })),
       sellerSelect()),
     el("ol", { class: "lines", id: "lines" }, n ? s.lines.map(renderLine)
       : el("li", { class: "empty" }, el("p", { class: "h2", text: tr("Scan or find the first piece.") }), el("p", { text: tr("Scan a barcode, or type at least two characters.") }))),

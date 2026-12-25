@@ -12,6 +12,7 @@
 .sale-find .search { flex: 1 1 auto; min-width: 0; }
 .sale-find .field-stack { flex: 0 0 220px; min-width: 0; }
 .sale-find .field-stack select { width: 100%; }
+/* a search field with its magnifier (app.js searchBox): also in Tickets and in the client panel */
 .q-box { position: relative; display: block; }
 .q-box input { font-size: 16px; padding-left: 40px; text-overflow: ellipsis; }
 .q-box .glass { position: absolute; left: 12px; top: 13px; width: 18px; height: 18px; color: var(--slate); pointer-events: none; }
@@ -73,6 +74,8 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .l-ctl { grid-area: ctl; min-width: 0; display: flex; align-items: flex-end; gap: 8px 12px; }
 .l-ctl .lbl { margin: 0 0 4px; }
 .l-seller { flex: 0 1 168px; min-width: 0; }   /* the room beside the longest price on a lying iPad: the fields of all lines stand level */
+@media (min-width: 700px) and (max-width: 899px), (min-width: 1180px) { .l-seller { flex-basis: 232px; } }   /* where there is room for the longest name */
+.l-seller-pick { padding-right: 8px; }          /* the browser keeps the room of its arrow by itself */
 .l-pct { flex: 0 0 88px; }
 .pct { position: relative; display: block; }
 .pct input { width: 100%; padding-right: 28px; text-align: right; font-variant-numeric: tabular-nums; }

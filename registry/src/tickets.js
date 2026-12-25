@@ -24,12 +24,15 @@ Object.assign(RU, {
   "Status": "Статус",
   "Loading tickets…": "Загружаем чеки…",
   "No ticket matches.": "Чеков не найдено.",
+  "Change the dates or the filters.": "Измените даты или фильтры.",
+  "Clear filters": "Сбросить фильтры",
+  "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
   "{n} void": "аннулировано: {n}",
-  "net {x} so'm": "нетто {x} сум",
+  "net {x} so'm": "сумма: {x} сум",
   "Date": "Дата",
   "Ticket": "Чек",
   "Items": "Изделия",
-  "Net": "Нетто",
+  "Net": "Сумма",
   "← Newer": "← Новее",
   "Older →": "Старше →",
   "Page {p} of {n}": "Стр. {p} из {n}",
@@ -70,6 +73,10 @@ Object.assign(RU, {
   "Cancel the fiscal receipt in Era as well.": "Отмените также фискальный чек в Era.",
   "No ticket with that reference.": "Чека с таким номером нет.",
   "seller": "продавец",
+  "The ticket could not be read.": "Чек не удалось прочитать.",
+  "The ticket was changed after you opened it.": "Чек изменили после того, как вы его открыли.",
+  "It is not known whether the ticket was voided. Look at it in Tickets before you do it again.":
+    "Неизвестно, аннулирован ли чек. Посмотрите его в «Чеках», прежде чем повторять.",
 });
 PL.ticket = { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] };
 // "Void" is the state in RU ("Аннулирован": the list's filter, the comparison), so the button that voids has its own word.
@@ -89,8 +96,9 @@ function otherNo(r) {
   const text = shownNo(r) === r.colibri_no ? tr("Till {n}", { n: r.ticket_no }) : tr("Colibri {n}", { n: r.colibri_no });
   return el("span", { class: "tk-no2 small" + shortNo(shownNo(r) === r.colibri_no ? r.ticket_no : r.colibri_no), text });
 }
+const tkFirst = () => ({ q: "", from: tkToday(29), to: tkToday(0), seller: "", source: "", status: "" });   // the last 30 days, everything else open
 function tkState() {
-  if (!S.tk) S.tk = { f: { q: "", from: tkToday(29), to: tkToday(0), seller: "", source: "", status: "" }, page: 1, data: null, err: null, seq: 0 };
+  if (!S.tk) S.tk = { f: tkFirst(), page: 1, data: null, err: null, seq: 0 };
   // test sales are offered only while the till is in training
   if (S.tk.f.source === "training" && S.mode !== "training") { S.tk.f.source = ""; S.tk.page = 1; }
   return S.tk;
@@ -107,20 +115,35 @@ function tkFilters() {
 }
 async function loadTickets() {
   const tk = S.tk, seq = ++tk.seq;
-  tk.busy = true; renderTkList();
+  tk.busy = true; tk.err = null; renderTkList();
   try {
     const r = await api("tickets", { filters: tkFilters() });
     if (seq !== tk.seq) return;
-    tk.data = r; tk.err = null;
+    tk.data = r;
   } catch (e) {
     if (seq !== tk.seq) return;
-    tk.err = e.message;
+    tk.err = e.message; tk.data = null;            // the list before it answered another question
   }
   tk.busy = false;
   renderTkList();
 }
 function tkSet(patch) { Object.assign(S.tk.f, patch); S.tk.page = 1; loadTickets(); }
 let tkTimer = null;
+// Back to the filters as they are at first, in the fields too (they are not drawn again with the list).
+function tkClear() {
+  const f = tkFirst();
+  clearTimeout(tkTimer);
+  for (const key of Object.keys(f)) { const n = $("#tk-" + key); if (n) n.value = f[key]; }
+  S.tk.data = null;                                // the answer to the filters before
+  tkSet(f);
+  tkDays();
+}
+// "Friday, 20 Nov 2026" under From and To: the browser writes the date in the box its own way (11/20/2026 on an American device).
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const dayWords = (s) => /^20\d\d-\d\d-\d\d$/.test(s || "") ? tr(DAY_NAMES[new Date(s + "T00:00:00Z").getUTCDay()]) + ", " + fmtDate(s) : "";
+function tkDays() {
+  for (const key of ["from", "to"]) { const n = $("#tk-" + key + "-day"); if (n) { n.textContent = dayWords(S.tk.f[key]); n.hidden = !n.textContent; } }
+}
 function renderTickets(main) {
   if (!S.rights.view) { main.append(el("div", { class: "notice", text: tr("Your account cannot look up sales.") })); return; }
   const tk = tkState(), f = tk.f;
@@ -134,13 +157,14 @@ function renderTickets(main) {
     placeholder: tr(S.rights.crm ? "Search: ticket no., client, serial, article, brand" : "Search: ticket no., serial, article, brand"), "aria-label": tr("Search tickets"),
     oninput: (ev) => { f.q = ev.target.value; clearTimeout(tkTimer); tkTimer = setTimeout(() => tkSet({}), 400); },
     onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); clearTimeout(tkTimer); tkSet({ q: ev.target.value }); } } });
-  const date = (id, label, key) => el("label", { class: "tk-date-f" }, el("span", { text: tr(label) }),
-    el("input", { type: "date", id, value: f[key], onchange: (ev) => tkSet({ [key]: ev.target.value }) }));
+  const date = (id, label, key) => el("div", { class: "tk-date-f" }, el("label", { for: id, text: tr(label) }),
+    el("input", { type: "date", id, value: f[key], "aria-describedby": id + "-day", onchange: (ev) => { tkSet({ [key]: ev.target.value }); tkDays(); } }),
+    el("p", { class: "tk-day", id: id + "-day", hidden: true }));
   main.append(screenBox("screen-tickets", true,
     el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Tickets") })),
     checkBand(),                                   // U1-1: the sale with unknown status being checked, and Back to it
     frame(null, { class: "tk-frame" }, el("div", { class: "tk-filters" },
-      el("div", { class: "tk-q" }, q),
+      el("div", { class: "tk-q" }, searchBox(q)),
       date("tk-from", "From", "from"), date("tk-to", "To", "to"),
       sel("tk-seller", tr("Seller"), f.seller, [opt("", tr("All sellers"), f.seller), ...((S.ref && S.ref.sellers) || []).map((x) => opt(x, sellerName(x), f.seller))], "seller"),
       sel("tk-source", tr("Source"), f.source, [opt("", tr("All sources")), opt("colibri", tr("Colibri")), opt("delardi", tr("This till")),
@@ -148,6 +172,7 @@ function renderTickets(main) {
       sel("tk-status", tr("Status"), f.status, [opt("", tr("Any status")), opt("posted", tr("Posted")), opt("void", tr("Void"))], "status")),
     f.source === "training" ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
     el("div", { id: "tk-body" }))));
+  tkDays();
   renderTkList();
   loadTickets();
 }
@@ -166,7 +191,7 @@ function tkStatus(t) {
     t.colibri_check === "differs" ? el("span", { class: "tag alert tk-diff", text: tr("Differs from Colibri") }) : null].filter(Boolean);
 }
 // Colibri tickets carry a date only (stored as midnight UTC), so their "time" would be a fake 05:00.
-const tkWhen = (iso, source) => source === "colibri" ? fmtDate(iso) : fmtDate(iso) + " " + fmtTime(iso);
+const tkWhen = (iso, source) => source === "colibri" ? fmtDate(iso) : fmtStamp(iso);
 // Drawn again after every answer: the button or the ticket that had the keyboard focus gets it back.
 function renderTkList() {
   const box = $("#tk-body");
@@ -174,7 +199,7 @@ function renderTkList() {
 }
 function tkListParts(tk) {
   const d = tk.data;
-  if (tk.err) return [el("p", { class: "form-err tk-pad", role: "alert", text: tk.err })];
+  if (tk.err) return [errorPanel(tr("The list of tickets could not be read."), tk.err, { id: "tk-err", kids: tryAgain("tk-again", loadTickets) })];
   if (!d) return [el("p", { class: "loading", text: tr("Loading tickets…") })];
   const pages = Math.max(1, Math.ceil(d.count / (d.page_size || 50)));
   const sumParts = [el("b", { text: pl(d.count, "ticket") })];
@@ -185,9 +210,14 @@ function tkListParts(tk) {
   const f = tk.f, asked = [(f.from ? fmtDate(f.from) : "…") + " – " + (f.to ? fmtDate(f.to) : "…"), blank(f.q) ? null : "«" + f.q.trim() + "»", sellerName(f.seller),
     f.source ? tr(f.source === "training" ? "Test sales (training)" : SOURCE_LABEL[f.source]) : null, f.status ? tr(f.status === "void" ? "Void" : "Posted") : null];
   const out = [el("p", { class: "tk-asked", text: asked.filter((x) => !blank(x)).join(" · ") }), el("div", { class: "tk-sum", id: "tk-sum", "aria-live": "polite" }, ...sumParts)];
-  if (!d.rows.length) return out.concat(el("p", { class: "h2 tk-pad", text: tr("No ticket matches.") }));
+  if (!d.rows.length) {
+    const first = tkFirst(), other = Object.keys(first).some((k) => String(f[k] || "").trim() !== first[k]);
+    return out.concat(el("div", { class: "tk-pad tk-none", id: "tk-none" }, el("p", { class: "h2", text: tr("No ticket matches.") }), el("p", { text: tr("Change the dates or the filters.") }),
+      other ? el("button", { type: "button", class: "btn", id: "tk-clear", onclick: tkClear }, tr("Clear filters")) : null));
+  }
   const cols = [["Ticket", "tk-numcell"], ["Date", "tk-date"], ["Items", "tk-items"], ["Client", "tk-client"], ["Seller", "tk-seller"],
     ["Source", "tk-src"], ["Status", "tk-st"], ["Net", "tk-net r"]];
+  const name = (text) => el("span", { class: "item", text });
   const td = (i, ...kids) => el("td", { class: cols[i][1], "data-label": tr(cols[i][0]) }, kids);
   out.push(el("div", { class: "tk-scroll" }, el("table", { class: "tbl tk-list", id: "tk-list", "aria-label": tr("Tickets") },
     el("thead", {}, el("tr", {}, cols.map(([h, c]) => el("th", { scope: "col", class: "tk-h " + c, text: tr(h) })))),
@@ -195,9 +225,9 @@ function tkListParts(tk) {
       const href = "#/ticket/" + encodeURIComponent(r.ticket_id);
       return el("tr", { class: "tk-row" + (r.status === "void" ? " is-void" : ""), onclick: (ev) => { if (!ev.target.closest("a")) location.hash = href; } },
         el("th", { scope: "row", class: "tk-numcell" }, el("a", { class: "tk-no" + shortNo(shownNo(r)), href, "data-id": r.ticket_id, text: shownNo(r) }), otherNo(r)),
-        td(1, el("span", { text: fmtDate(r.sold_at) }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
-        td(2, r.items || "—"),
-        td(3, r.client_name || (r.walk_in ? walkInText() : r.client_id || "—")),
+        td(1, el("span", { text: fmtDate(r.sold_at) + (r.source === "colibri" ? "" : ",") }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
+        td(2, r.items ? name(r.items) : "—"),
+        td(3, r.client_name ? name(r.client_name) : (r.walk_in ? walkInText() : r.client_id || "—")),
         td(4, sellerName(r.seller) || "—"),
         td(5, tr(SOURCE_LABEL[r.source] || r.source)),
         td(6, el("div", { class: "tk-tags" }, tkStatus(r))),
@@ -236,20 +266,29 @@ function ticketClient(t, text) {
 async function renderTicket(main, id) {
   // wave 4.2b (backlog 17): the post right alone opens a ticket too (the CRM's "Ticket" button points here)
   if (!S.rights.view && !S.rights.post) { main.append(el("div", { class: "notice", text: tr("Your account cannot look up sales.") })); return; }
-  const wrap = screenBox("screen-ticket", false, frame(null, null, el("p", { class: "loading", text: tr("Loading…") })));
+  const wrap = screenBox("screen-ticket", false);
   main.append(wrap);
   S.rcLang = null;                                // a reprint starts in the screen language
+  await readTicket(wrap, id);
+}
+// Not read: why, and Try again (not for a number that does not exist).
+function ticketNotRead(wrap, id, e) {
+  if (!wrap.isConnected) return;
+  drawInside(wrap, () => wrap.replaceChildren(
+    el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Ticket") }), el("div", { class: "aside" }, ticketBack())),
+    e.status === 404 ? frame(null, null, el("p", { class: "form-err tk-pad", role: "alert", text: tr("No ticket with that reference.") }))
+      : errorPanel(tr("The ticket could not be read."), e.message, { id: "ticket-err", kids: tryAgain("ticket-again", () => readTicket(wrap, id)) })));
+}
+async function readTicket(wrap, id) {
+  drawInside(wrap, () => wrap.replaceChildren(frame(null, null, el("p", { class: "loading", text: tr("Loading…") }))));
   let doc;
   try { doc = await api("ticket", { ticket_id: id, lang: rcLangFor(id) }); }
-  catch (e) {
-    if (!wrap.isConnected) return;
-    wrap.replaceChildren(el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Ticket") }), el("div", { class: "aside" }, ticketBack())),
-      frame(null, null, el("p", { class: "form-err tk-pad", role: "alert", text: e.status === 404 ? tr("No ticket with that reference.") : e.message })));
-    return;
-  }
+  catch (e) { ticketNotRead(wrap, id, e); return; }
   if (!wrap.isConnected) return;
-  drawTicket(wrap, doc, { receipt: false, voidOpen: false, reason: "", err: null, compare: false });
+  drawInside(wrap, () => drawTicket(wrap, doc, { receipt: false, voidOpen: false, reason: "", err: null, bad: false, note: null, compare: false }));
 }
+// ui: what is open and typed on the ticket. err stands over the button of the void form; bad: it is about the reason itself, so
+// its field is marked; note stands over the whole ticket.
 function drawTicket(wrap, doc, ui) {
   const t = doc.ticket, lines = doc.lines || [], pays = doc.payments || [];
   const mine = ours(t), voided = t.status === "void";
@@ -286,10 +325,10 @@ function drawTicket(wrap, doc, ui) {
   // the muted red is for the last button of the question (kitConfirm) only
   const to = (sel) => { const n = $(sel, wrap); if (n) n.focus(); };
   if (canVoid && !ui.voidOpen) actions.push(el("button", { type: "button", class: "btn", id: "void",
-    onclick: () => { ui.voidOpen = true; ui.err = null; redraw(); to("#void-reason"); } }, voidVerb()));
+    onclick: () => { ui.voidOpen = true; ui.err = null; ui.bad = false; redraw(); to("#void-reason"); } }, voidVerb()));
   const submitVoid = async () => {
     const reason = ui.reason.trim();
-    if (!reason) { ui.err = tr("Write the reason for the void."); redraw(); to("#void-reason"); return; }
+    if (!reason) { ui.err = tr("Write the reason for the void."); ui.bad = true; redraw(); to("#void-reason"); return; }
     // the list of what changes: the ticket and its total as on the page, and (not for a test sale) the pieces back in stock
     const changes = [{ label: tr("Ticket"), becomes: shownNo(t) }, { label: tr("Total"), becomes: fmtUZS(total) + " " + tr("so'm") }];
     if (t.source !== "training") changes.push({ label: tr("Back in stock"), becomes: pl(lines.filter((l) => l.kind !== "refund").length, "piece") });
@@ -298,18 +337,28 @@ function drawTicket(wrap, doc, ui) {
         tr("Reason: {r}", { r: reason })],
       changes, ok: tr("Void this sale"), danger: true, lang: LANG });
     if (!yes) return;
-    try {
-      await api("void", { ticket_id: t.ticket_id, reason });
-      toast(tr("{no} voided.", { no: shownNo(t) }));
-      const fresh = await api("ticket", { ticket_id: t.ticket_id, lang: rcLangFor(t.ticket_id) });
-      if (!wrap.isConnected) return;
-      Object.assign(doc, fresh);
-      ui.voidOpen = false; ui.err = null;
-      redraw();
-    } catch (e) {
+    if (ui.err) { ui.err = null; ui.bad = false; redraw(); }     // of the time before
+    try { await api("void", { ticket_id: t.ticket_id, reason }); }
+    catch (e) {
       if (e.status === 401) return;
-      ui.err = e.message; redraw();
+      if (e.status === 409) {                      // it is not what this page shows (voided on another till): read again
+        const now = await api("ticket", { ticket_id: t.ticket_id, lang: rcLangFor(t.ticket_id) }).catch(() => null);
+        if (now) Object.assign(doc, now);
+        if (now && now.ticket.status === "void") { ui.voidOpen = false; ui.note = e.message; }
+      }
+      if (!wrap.isConnected) return;
+      if (!ui.note) ui.err = notKnown(e) ? notKnownText(e, tr("It is not known whether the ticket was voided. Look at it in Tickets before you do it again.")) : e.message;
+      redraw();
+      return;
     }
+    toast(tr("{no} voided.", { no: shownNo(t) }));
+    let now;
+    try { now = await api("ticket", { ticket_id: t.ticket_id, lang: rcLangFor(t.ticket_id) }); }
+    catch (e) { if (e.status !== 401) ticketNotRead(wrap, t.ticket_id, e); return; }     // it is void: never shown as posted again
+    if (!wrap.isConnected) return;
+    Object.assign(doc, now);
+    ui.voidOpen = false; ui.err = null;
+    redraw();
   };
   const status = tkStatus(t);
   const facts = el("dl", { class: "tk-meta" },
@@ -329,13 +378,13 @@ function drawTicket(wrap, doc, ui) {
     voided ? kv("Voided by", [t.voided_by ? who(t.voided_by) : null, t.voided_at ? tkWhen(t.voided_at) : null].filter(Boolean).join(", "), true) : null);
   const voidForm = !ui.voidOpen ? null : el("form", { class: "void-form", id: "void-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitVoid(); } },
     el("label", { for: "void-reason", class: "lbl", text: tr("Why is this sale being voided?") }),
-    el("textarea", { id: "void-reason", rows: "3", maxlength: "500", value: ui.reason, "aria-invalid": ui.err ? "true" : null, "aria-describedby": ui.err ? "void-err" : null,
-      oninput: (ev) => { ui.reason = ev.target.value; if (ui.err && ui.reason.trim()) { ui.err = null; const x = $("#void-err"); if (x) x.remove(); ev.target.removeAttribute("aria-invalid"); ev.target.removeAttribute("aria-describedby"); } } }),
+    el("textarea", { id: "void-reason", rows: "3", maxlength: "500", value: ui.reason, "aria-invalid": ui.bad ? "true" : null, "aria-describedby": ui.err ? "void-err" : null,
+      oninput: (ev) => { ui.reason = ev.target.value; if (ui.bad && ui.reason.trim()) { ui.err = null; ui.bad = false; const x = $("#void-err"); if (x) x.remove(); ev.target.removeAttribute("aria-invalid"); ev.target.removeAttribute("aria-describedby"); } } }),
     ui.err ? el("p", { class: "form-err", id: "void-err", role: "alert", text: ui.err }) : null,
     el("p", { class: "small", text: tr("Cancel the fiscal receipt in Era as well.") }),
     el("div", { class: "form-actions" },
       el("button", { type: "submit", class: "btn primary", id: "void-go" }, tr("Void this sale")),
-      el("button", { type: "button", class: "btn subtle", id: "void-cancel", onclick: () => { ui.voidOpen = false; ui.err = null; redraw(); to("#void"); } }, tr("Cancel"))));
+      el("button", { type: "button", class: "btn subtle", id: "void-cancel", onclick: () => { ui.voidOpen = false; ui.err = null; ui.bad = false; redraw(); to("#void"); } }, tr("Cancel"))));
   // what was sold and paid, and beside it (from 900 px) the facts and what can be done; the receipt and the comparison
   // are frames of their own under both. replaceChildren would print a null as "null": filter(Boolean)
   wrap.replaceChildren(...[
@@ -343,6 +392,7 @@ function drawTicket(wrap, doc, ui) {
       el("h1", { class: "title", text: shownNo(t) }),
       el("span", { class: "tk-status" }, status),
       el("div", { class: "aside" }, ticketBack())),
+    ui.note ? errorPanel(tr("The ticket was changed after you opened it."), ui.note, { id: "ticket-changed" }) : null,
     t.source === "training" ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
     voided && mine ? el("p", { class: "notice era-reminder", id: "era-reminder", role: "note", text: tr("Cancel the fiscal receipt in Era as well.") }) : null,
     el("div", { class: "tk-two" },

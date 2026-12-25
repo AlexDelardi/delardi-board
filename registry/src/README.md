@@ -60,6 +60,13 @@ The brand marks (`brand/`) are substituted as data URIs.
   taken or written, so Try again gives back exactly what a reload does. When the tab keeps one (sent and not known, come
   back, or set aside), the page says so in a second line and closing the tab gets the browser's question (`tabHolds()` in
   `outcome.js`, which only looks). Another account's refused sale stays unseen, as on the open till.
+- **A time limit for every request but the posting** (`sendRequest` in `app.js`, 20 seconds, the CRM's requests too; `POSTING`
+  names the three that have none there: the posting and its check keep their own rules, below). When no answer came, the
+  line was cut, or the server failed (408, 5xx), a request that changes something may still have worked (`notKnown`):
+  Suspend, Cancel of a suspended sale and Void then say that it is not known and where to look, never that nothing
+  happened. A refusal (4xx) is said as it is.
+- **What could not be read** is never shown as empty: the list of tickets, a ticket and the suspended sales say so in the error
+  panel (`errorPanel`) with "Try again".
 - **Idle lock:** on a touch device, 15 minutes without a touch sends the
   page to the home page's sign-in. The sale on screen is kept in the tab; the token is dropped.
 - **Training** shows on every screen while the till is in training: a band under the tabs.
@@ -76,7 +83,7 @@ The brand marks (`brand/`) are substituted as data URIs.
   before a changed amount is thrown away. Lock closes all of them without asking. A sheet that a late answer opens under
   Help or a question waits there until that is closed. `modal()` with the id of an open sheet draws it afresh in place;
   close one with its `close()` or `closeModal(id)`, never by taking it out of the page.
-- **Notices** (`toast(text)`) go after 3 seconds; on the sale they stand clear of the total and Payment. An error (`toast(text, true)`) stays until its ✕, the next notice or Lock.
+- **Notices** (`toast(text)`) go after 3 seconds; on the sale they stand clear of the total and Payment. An error (`toast(text, true)`) stays until its ✕, the next error or Lock; a notice that comes meanwhile stands over it for its 3 seconds.
 - **Leaving the till:** a tool in the menu and the wordmark ask "Leave the till?"
   («Уйти из кассы?») when the sale on screen has lines — Leave / Stay. With no
   lines they just go. While locked, `#app` is `inert`.
@@ -96,6 +103,8 @@ The brand marks (`brand/`) are substituted as data URIs.
 - **Suspended sales:** one per mode. Suspend sets the sale aside (its pieces
   are held) and clears the screen; "Suspended (n)" lists it with Resume and
   Cancel (Cancel asks first). Resume puts it back, keeping its `draft_id`.
+  When the list could not be read the button says "Suspended" without a number, and the sheet says why, over the list as it
+  was last read.
   When Suspend or Post is refused with "another sale is suspended", a pop-up
   offers to resume or cancel that sale.
 - **A discount that cannot be read** stays in its field with a sentence under the
@@ -110,11 +119,14 @@ The brand marks (`brand/`) are substituted as data URIs.
   one has none.
 - **Tickets:** with more than 900 px of room in its frame a table that always fits (the names wrap, the net
   stays whole); with less each ticket is folded into a block (`kitFold`), so also on an iPad held upright. Search (a login without the CRM view right cannot search by client name: the service asks `pos_ticket_find` with `p_match_client` false, and the search hint omits "client"), a date range (last 30 days, Tashkent, by default),
-  seller, source and status, with the count and net total. Colibri tickets are
+  seller, source and status, with the count and net total. Under From and To stands the day in words, because the browser
+  writes the date in the box its own way. Nothing found: a sentence and, when a filter is set, "Clear filters". Colibri tickets are
   read-only; refund lines show negative. Sales from this till show their
   receipt, and a login with the void right can void a posted one, with a
   reason and a confirm; the page then reminds you to cancel the fiscal receipt
-  in Era as well. Test sales are offered only while the till is in training.
+  in Era as well. A void refused because the ticket changed meanwhile (409) reads the ticket again: one voided elsewhere is
+  shown as void, with a line saying so. Only a missing reason marks the reason field. Test sales are offered only while the
+  till is in training.
 - **Admin:** Training / Live with a confirm that says what Live means, the
   go-live date, and "Clear test sales" (confirm), which says how many test
   tickets and suspended test sales it removed.
@@ -124,7 +136,8 @@ The brand marks (`brand/`) are substituted as data URIs.
   says so and adds nothing. Several sellable pieces on one barcode always open
   the list, so the seller taps the serial — a re-scan never picks the other copy. Pieces that cannot be sold are greyed with their state in
   words, or "in suspended sale #n".
-- **Money:** whole so'm. Line net = round(price × (1 − discount/100)), half away
+- **Money:** whole so'm, on the screen with a true minus and spaces that do not break (`fmtUZS`); the receipt's text is the
+  service's. Line net = round(price × (1 − discount/100)), half away
   from zero, computed in integers (BigInt) exactly as the database rounds; the
   total is the sum of the nets. A discount is 0–99.9999 % with at most four
   decimals (`numeric(6,4)`); more is capped, with a message.

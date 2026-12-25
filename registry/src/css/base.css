@@ -93,6 +93,9 @@ main > .notice { max-width: 640px; margin: 24px auto; }
 .toast-x:hover { background: var(--card); }
 body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }   /* a question is open: only its own buttons answer */
 .toast-x svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; }
+/* a notice while an error is still unread: over the error, in the look of a notice; under it where the kit puts the box at the top */
+.toast-note { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); width: max-content; max-width: min(480px, calc(100vw - 32px)); padding: 12px 16px; background: var(--navy-deep); color: var(--white); overflow-wrap: anywhere; pointer-events: none; }
+@media (max-width: 720px) { .kit-dlg-on .toast-note { top: calc(100% + 8px); bottom: auto; } }
 .loading { padding: 48px 24px; text-align: center; color: var(--slate); }
 
 /* a bar at the bottom of the window (the sale's .foot, .rv-foot after a refusal) is the end of its page: the page is at least

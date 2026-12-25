@@ -1265,8 +1265,34 @@ module.exports = async (run, browser) => {
     check("toast: an error stays until it is closed, inside the screen, its button 44 px", (await shown()) && box.in && box.x && box.bg === "rgb(255, 255, 255)", JSON.stringify(box));
     await page.click("#toast .toast-x");
     check("toast: its button closes it and is gone with it", !(await shown()) && !(await page.$("#toast .toast-x")));
+    // slice 6.7: a notice does not take away an error nobody has closed yet; it stands over it for its 3 seconds
+    const both = () => page.evaluate(() => {
+      const t = document.querySelector("#toast"), e = t.querySelector(".toast-text"), n = t.querySelector(".toast-note"), b = n && n.getBoundingClientRect(), r = t.getBoundingClientRect();
+      return { error: t.classList.contains("err") && t.classList.contains("show") ? e.textContent : "", x: !!t.querySelector(".toast-x"), note: n ? n.textContent : "",
+        clear: !!n && (b.bottom <= r.top - 4 || b.top >= r.bottom + 4) && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight };
+    });
     await page.evaluate(() => { toast("Zz error", true); toast("Zz notice"); });
-    check("toast: a notice takes the place of an error and has no button", !(await page.$("#toast .toast-x")) && !(await page.$eval("#toast", (n) => n.classList.contains("err"))));
+    let two = await both();
+    check("toast: an error stays when a notice comes, the notice stands clear of it", two.error === "Zz error" && two.x && two.note === "Zz notice" && two.clear, JSON.stringify(two));
+    await page.evaluate(() => toast("Zz a second notice, and this sentence is long enough to take two lines on a phone"));
+    two = await both();
+    check("toast: the next notice takes the place of the notice, not of the error", two.error === "Zz error" && /^Zz a second/.test(two.note) && two.clear, JSON.stringify(two));
+    await page.evaluate(() => document.documentElement.classList.add("kit-dlg-on"));      // a question on a phone: the notices are at the top
+    two = await both();
+    check("toast: both on the screen while a question is open too", two.clear, JSON.stringify(two));
+    await page.evaluate(() => document.documentElement.classList.remove("kit-dlg-on"));
+    await page.clock.runFor(3200);
+    two = await both();
+    check("toast: after 3 seconds the notice is gone, the error is not", two.error === "Zz error" && two.x && !two.note, JSON.stringify(two));
+    await page.evaluate(() => toast("Zz notice"));
+    await page.click("#toast .toast-x");
+    check("toast: the error closed while a notice stands: the notice stays its 3 seconds", (await shown()) && !(await both()).error && norm(await page.textContent("#toast")) === "Zz notice" && !(await page.$("#toast .toast-x")));
+    await page.clock.runFor(3200);
+    check("toast: then it is gone too", !(await shown()));
+    await page.evaluate(() => { toast("Zz error", true); toast("Zz another error", true); });
+    check("toast: a newer error takes the place of an error", (await both()).error === "Zz another error");
+    await page.evaluate(() => { toast("Zz Typed notice"); lockDown(); });
+    check("toast: Lock takes both away", !(await shown()) && (await page.textContent("#toast")) === "");
     check("toast: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
