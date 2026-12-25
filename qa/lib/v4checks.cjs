@@ -1347,7 +1347,7 @@ async function catalogueScopeRow(page, exp) {
 // its elements) holds no brand, no reference, no number of pieces and no internal state; a stock word is one of the allowed.
 // exp.catalogue: { client: the page's content, stock: a stock word, secrets: the brands and references }
 const CLIENT_WORDS = ['In stock', 'In transit', 'To order', 'On request', 'В наличии', 'В пути', 'Под заказ', 'По запросу'];
-const INTERNAL = '(^|[^\\p{L}])(Damaged|Reserved|Booked out|Sold out|Not received|TBC|Check|Повреждено|В резерве|Выдано|Нет в наличии|Уточняется|Проверить)(?![\\p{L}])';
+const INTERNAL = '(^|[^\\p{L}])(Damaged|Reserved|Booked out|Marketing|Sold out|Not received|TBC|Check|Повреждено|В резерве|Выдано|Маркетинг|Нет в наличии|Уточняется|Проверить)(?![\\p{L}])';
 const PIECES = '(\\d+\\s+(in stock|in transit|to order|pcs)|\\d+\\s+(в наличии|в пути|под заказ|шт))';
 async function catalogueClientView(page, exp) {
   const c = Object.assign({ page: 'main', stock: '.stock', secrets: [] }, (exp && exp.catalogue) || {}), f = mk('catalogueClientView');

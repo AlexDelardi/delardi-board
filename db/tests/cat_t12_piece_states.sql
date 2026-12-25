@@ -18,9 +18,10 @@ create function pg_temp.zz_ids(p text) returns text language sql as $$
 create function pg_temp.zz_avail(p jsonb) returns jsonb language sql as $$
   select jsonb_object_agg(o->>'value', (o->>'count')::int) from jsonb_array_elements(p->'facets') g, jsonb_array_elements(g->'options') o where g->>'key' = 'availability' $$;
 -- the message a change is refused with, or 'done'
-create function pg_temp.zz_set(p text, p_from text, p_to text, p_actor text, p_note text default null, p_client text default null, p_until date default null) returns text language plpgsql as $$
+create function pg_temp.zz_set(p text, p_from text, p_to text, p_actor text, p_note text default null, p_client text default null, p_until date default null, p_since timestamptz default null) returns text language plpgsql as $$
 begin
-  perform public.cat_set_piece_state(pg_temp.zz_p(p), p_from, p_to, p_actor, p_note, p_client, p_until); return 'done';
+  perform public.cat_set_piece_state(pg_temp.zz_p(p), p_from, p_to, p_actor, p_note, p_client, p_until,
+    coalesce(p_since, (select state_since from public.ops_pieces where serial = 'ZZ.ST.' || p))); return 'done';
 exception when raise_exception then return sqlerrm; end $$;
 
 do $$
@@ -35,7 +36,7 @@ begin
   assert ops_has_right('Zz Holder', 'reserve_pieces') and ops_has_right('Zz Stock', 'reserve_pieces'), 'the right, or Manage stock';
   assert not ops_has_right('Zz Looker', 'reserve_pieces') and not ops_has_right('Zz Blind', 'reserve_pieces') and not ops_has_right('Zz Off', 'reserve_pieces') and not ops_has_right('Zz Nobody', 'reserve_pieces'), 'nobody else';
   assert not ops_has_right('Zz Holder', 'manage_stock'), 'it opens nothing of Inventory';
-  assert not has_function_privilege('anon', 'public.cat_set_piece_state(uuid,text,text,text,text,text,date)', 'execute') and (select count(*) from lock_open_objects()) = 0, 'closed to the outside';
+  assert not has_function_privilege('anon', 'public.cat_set_piece_state(uuid,text,text,text,text,text,date,timestamptz)', 'execute') and (select count(*) from lock_open_objects()) = 0, 'closed to the outside';
 
   -- ---- fixtures
   insert into crm_clients(client_id, record_type, name_colibri) values ('ZZ-ST-C1', 'client', 'Zz State Client');
@@ -66,11 +67,28 @@ begin
   assert pg_temp.zz_set('B1', 'in_stock', 'booked_out', 'Zz Stock', 'Zz shoot', 'ZZ-ST-C1', today + 5) = 'done', 'Manage stock does it too';
   assert (select state = 'booked_out' and hold_client_id is null and hold_until = today + 5 from ops_pieces where serial = 'ZZ.ST.B1'), 'marketing keeps no client';
 
+  -- released and reserved again for somebody else since the page was read: the same state, another hold
+  assert pg_temp.zz_set('A1', 'reserved', 'in_stock', 'Zz Holder', null, null, null, now() - interval '1 hour') = 'The piece has changed meanwhile. Look again.', 'another hold than the one seen';
+  assert (select hold_client_id = 'ZZ-ST-C1' and state_note = 'Zz note' from ops_pieces where serial = 'ZZ.ST.A1'), 'and it stands';
+  begin perform cat_set_piece_state(pg_temp.zz_p('A1'), 'reserved', 'in_stock', 'Zz Holder'); assert false, 'a caller must say since when'; exception when raise_exception then assert sqlerrm = 'The piece has changed meanwhile. Look again.'; end;
+
   -- ---- the tags: each state, whatever else of the design can be had; "held" as before
   perform cat_refresh_if_dirty();
   assert pg_temp.zz_tags('ZZ-ST-A') = 'boutique,reserved', format('one in stock, one reserved: %s', pg_temp.zz_tags('ZZ-ST-A'));
   assert pg_temp.zz_tags('ZZ-ST-B') = 'held,marketing' and pg_temp.zz_tags('ZZ-ST-C') = 'damaged,transit' and pg_temp.zz_tags('ZZ-ST-D') = 'out', 'the others';
   assert pg_temp.zz_ids('reserved') = 'ZZ-ST-A' and pg_temp.zz_ids('marketing') = 'ZZ-ST-B' and pg_temp.zz_ids('damaged') = 'ZZ-ST-C' and pg_temp.zz_ids('boutique') = 'ZZ-ST-A' and pg_temp.zz_ids('held') = 'ZZ-ST-B', 'the lists';
+  -- ---- a label with a size and a price: they are the labelled piece's own, and no other list moves
+  update ops_pieces set size = '52' where serial = 'ZZ.ST.A2';
+  update ops_pieces set size = '54', price_uzs = 9000000 where serial = 'ZZ.ST.A1';
+  perform cat_refresh_if_dirty();
+  for r in select * from (values ('reserved', '54', 0, 'ZZ-ST-A'), ('reserved', '52', 0, ''), ('boutique', '52', 0, 'ZZ-ST-A'), ('boutique', '54', 0, ''), ('all', '54', 0, ''), ('all', '52', 0, 'ZZ-ST-A'),
+      ('reserved', null, 8000000, 'ZZ-ST-A'), ('reserved', null, 9500000, ''), ('all', null, 8000000, ''), ('boutique', null, 8000000, '')) x(av, sz, pmin, want) loop
+    assert (select coalesce(string_agg(e->>'model_id', ','), '') from jsonb_array_elements(pg_temp.zz_req('list', jsonb_build_object('brands', jsonb_build_array('Zz Statebrand'), 'availability', r.av,
+        'sizes', coalesce((select jsonb_agg(size_key) from cat_size_options where size_meta->>'value' = r.sz and size_meta->>'product_type' = 'ring'), '[]'), 'price_min_uzs', nullif(r.pmin, 0)))->'rows') e) = r.want,
+      format('%s, size %s, from %s', r.av, r.sz, r.pmin);
+  end loop;
+  assert (select bool_and(serial is null) and count(*) = 3 from cat_filter_candidates_v2 where origin = 'label' and model_id like 'ZZ-ST-%'), 'a row each, without its serial';
+  assert (select (e->>'price_min_uzs')::bigint = 5000000 and (e->>'price_max_uzs')::bigint = 5000000 from jsonb_array_elements(pg_temp.zz_req('list', '{"brands":["Zz Statebrand"],"q":"ZZ-ST-A"}')->'rows') e), 'the price of the design in a plain list';
   -- ---- who is told: the three to piece_states, "held" to held_reasons alone; the ready answer and the counted one alike
   foreach k in array array['{}', '{"brands":["Zz Statebrand"]}'] loop
     f := pg_temp.zz_avail(pg_temp.zz_req('facets', k::jsonb));
@@ -100,7 +118,7 @@ do $$ begin assert (select can_reserve_pieces from board_users where name = 'Zz 
 ;
 do $$
 begin
-  assert to_regprocedure('public.cat_set_piece_state(uuid,text,text,text,text,text,date)') is null and not 'can_reserve_pieces' = any (acc_right_keys()), 'undo: the function and the right are gone';
+  assert to_regprocedure('public.cat_set_piece_state(uuid,text,text,text,text,text,date,timestamptz)') is null and not 'can_reserve_pieces' = any (acc_right_keys()), 'undo: the function and the right are gone';
   assert (select count(*) from pg_proc p join zz_fns z on z.n = p.oid::regprocedure::text where p.pronamespace = 'public'::regnamespace and z.h <> md5(p.prosrc)) = 4, 'undo: four texts of before';
   assert cat_refresh_if_dirty() and pg_temp.zz_tags('ZZ-ST-C') = 'transit', 'undo: the tags of before';
 end $$;

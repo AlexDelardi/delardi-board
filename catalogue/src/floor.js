@@ -65,6 +65,7 @@ const clientViewButton = () => (S.client ? null : clientOn("btn client-on"));
 // guard back off; after steps inside client view it stays as one more step at the same address, which Back passes.
 function setClient(on) {
   const was = !!S.client;
+  pieceUnask();
   if (on && !was) { searchNow(); S.clientQ = new Set(); }   // what staff typed is searched for, and not shown to the client
   S.client = !!on;
   store(CLIENT_KEY, S.client ? "1" : null);

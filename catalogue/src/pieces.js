@@ -106,7 +106,7 @@ function pieceFocus() {
 /* ----------------------------------------------- what is asked for a label */
 // Half a date reads as none, and the browser says nothing of it while it is typed: the field itself is asked.
 const halfDate = (P) => { const v = P.els && P.els.until.validity; return !!v && v.badInput; };
-const pieceTyped = () => !!(S.piece && !S.piece.done && (S.piece.until !== S.piece.until0 || halfDate(S.piece) || S.piece.client.trim() || S.piece.note.trim()));
+const pieceTyped = () => !!(S.piece && !S.piece.sending && !S.piece.done && (S.piece.until !== S.piece.until0 || halfDate(S.piece) || S.piece.client.trim() || S.piece.note.trim()));
 function openPiece(p, state) {
   const until0 = state === "reserved" ? dayFrom(RESERVE_DAYS) : "";
   const P = S.piece = { p, state, until: until0, until0, client: "", note: "", sending: false, done: false, wrong: null, error: null, design: S.model.id };
@@ -126,7 +126,7 @@ async function savePiece(P) {
   P.wrong = pieceWrong(P); P.error = null;
   if (P.wrong) { syncPiece(P); P.els[P.wrong[0]].focus(); return; }
   P.sending = true; syncPiece(P);
-  const failed = await setPiece(P.design, { piece_id: P.p.piece_id, from: P.p.state, state: P.state, until: P.until || null, client: P.state === "reserved" ? P.client.trim() || null : null, note: P.note.trim() || null }, () => { P.done = true; });
+  const failed = await setPiece(P.design, { piece_id: P.p.piece_id, from: P.p.state, since: P.p.since, state: P.state, until: P.until || null, client: P.state === "reserved" ? P.client.trim() || null : null, note: P.note.trim() || null }, () => { P.done = true; });
   P.sending = false;
   if (S.locked) return;
   if (failed) {
@@ -137,14 +137,19 @@ async function savePiece(P) {
   staffToast(tr(P.state === "reserved" ? "Reserved." : "Lent to marketing."));
 }
 const pieceBusy = new Set();   // the pieces whose answer is on its way
+// The question is about the page it was asked on: another page, or client view, takes it away.
+let pieceAsking = false;
+const pieceUnask = () => { if (pieceAsking) kitConfirmCancel(); };
 async function pieceBack(p) {
   if (pieceBusy.has(p.piece_id)) return;
   const design = S.model.id;
+  pieceAsking = true;
   const yes = await kitConfirm({ title: tr("Put this piece back in stock?"), lang: LANG, ok: tr("Back in stock"),
     body: [pieceLine(p), [tr(STOCK_WORD[PIECE_KEY[p.state]]), pieceDay(p)].filter(Boolean).join(", "), tr("It can be sold again. The date, the client and the note are taken off.")] });
+  pieceAsking = false;
   if (!yes || S.locked || S.client || pieceBusy.has(p.piece_id)) return;
   pieceBusy.add(p.piece_id);
-  const failed = await setPiece(design, { piece_id: p.piece_id, from: p.state, state: "in_stock" });
+  const failed = await setPiece(design, { piece_id: p.piece_id, from: p.state, since: p.since, state: "in_stock" });
   pieceBusy.delete(p.piece_id);
   if (S.locked) return;
   staffToast(failed ? tr("The label was not saved.") + " " + failed : tr("The piece is back in stock."), !!failed);

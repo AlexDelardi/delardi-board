@@ -508,6 +508,7 @@ function goBack(fallbackHash) {
 // scroll the list, because the page no longer shows A.
 async function route() {
   S.versionSeq = (S.versionSeq || 0) + 1;   // a version still on its way (openVersion) is not wanted any more
+  pieceUnask();
   if (S.locked) return render();
   keepAddress();
   if (S.client && parseHash().view === "reports") {   // the error reports are the owner's: in client view their address is the start page

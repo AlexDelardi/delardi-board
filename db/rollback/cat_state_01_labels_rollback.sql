@@ -492,7 +492,7 @@ $function$;
 revoke execute on function public.cat_filter_v2(jsonb) from public, anon, authenticated;
 grant execute on function public.cat_filter_v2(jsonb) to service_role;
 
-drop function if exists public.cat_set_piece_state(uuid, text, text, text, text, text, date);
+drop function if exists public.cat_set_piece_state(uuid, text, text, text, text, text, date, timestamp with time zone);
 alter table public.board_users drop column if exists can_reserve_pieces;
 update public.cat_facet_revision set dirty = true where singleton and not dirty;
 commit;

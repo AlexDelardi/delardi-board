@@ -45,6 +45,9 @@ pieces as materialized (
     v.price_uzs::numeric from variant_facts v
     where not exists(select 1 from public.cat_live_pieces p where p.variant_id=v.variant_id)
       and not exists(select 1 from public.cat_live_incoming i where i.variant_id=v.variant_id and not exists(select 1 from public.cat_live_pieces p where p.serial=i.serial))
+  union all
+  -- here but not offered: known by its id, for its size only
+  select v.model_id,v.variant_id,'label',o.piece_id::text,o.size,null::numeric from variant_facts v join public.ops_pieces o using(variant_id) where o.state in ('damaged','reserved','booked_out')
 ),
 source as materialized (
   select v.*,p.origin,p.serial,p.price,p.size raw_size,
@@ -144,33 +147,37 @@ normalised as materialized (
   delete from public.cat_filter_candidates_v2 where true;
   with variant_facts as materialized (
   select v.variant_id,v.model_id,v.sort_order,case when v.to_order then v.order_price_uzs else v.price_uzs end price_uzs,f.materials,f.stone_types,f.stone_presence,f.case_mm,f.movement,f.spec_size_key,f.spec_size_meta,v.to_order,
-    v.qty_damaged+v.qty_reserved+v.qty_booked_out>0 has_held,
-    case when v.qty_damaged>0 then '["damaged"]'::jsonb else '[]'::jsonb end || case when v.qty_reserved>0 then '["reserved"]'::jsonb else '[]'::jsonb end
-      || case when v.qty_booked_out>0 then '["marketing"]'::jsonb else '[]'::jsonb end states
+    v.qty_damaged+v.qty_reserved+v.qty_booked_out>0 has_held
   from public.cat_variants v left join public.cat_variant_facets f using(variant_id)
   union all
   select null,m.model_id,null,null,
     array(select jsonb_array_elements_text(o.materials)),array(select jsonb_array_elements_text(o.stones)),
-    o.stone_presence_v2,o.case_mm_v2,o.movement_v2,o.size_key,o.size_meta,false,false,'[]'::jsonb
+    o.stone_presence_v2,o.case_mm_v2,o.movement_v2,o.size_key,o.size_meta,false,false
   from public.cat_models m join pg_temp._cat_facet_stage_v2 o using(model_id)
   where o.variant_id is null and not exists(select 1 from public.cat_variants v where v.model_id=m.model_id)
 ),
 pieces as materialized (
-  select v.model_id,p.variant_id,'boutique'::text origin,p.serial,p.price_uzs::numeric price,ps.size_key,ps.size_meta
+  select v.model_id,p.variant_id,'boutique'::text origin,p.serial,p.price_uzs::numeric price,ps.size_key,ps.size_meta,null::text label
   from public.cat_live_pieces p join variant_facts v using(variant_id)
     left join public.cat_piece_sizes ps on ps.source_kind='boutique' and ps.source_id=p.id::text
   union all
-  select v.model_id,i.variant_id,'transit',i.serial,null::numeric,ps.size_key,ps.size_meta
+  select v.model_id,i.variant_id,'transit',i.serial,null::numeric,ps.size_key,ps.size_meta,null
   from public.cat_live_incoming i join variant_facts v using(variant_id)
     left join public.cat_piece_sizes ps on ps.source_kind='transit' and ps.source_id=i.serial
   where not exists(select 1 from public.cat_live_pieces p where p.serial=i.serial)
   union all
-  select v.model_id,v.variant_id,'historical',null,v.price_uzs::numeric,v.spec_size_key,v.spec_size_meta
+  select v.model_id,v.variant_id,'historical',null,v.price_uzs::numeric,v.spec_size_key,v.spec_size_meta,null
   from variant_facts v where not exists(select 1 from public.cat_live_pieces p where p.variant_id=v.variant_id)
     and not exists(select 1 from public.cat_live_incoming i where i.variant_id=v.variant_id and not exists(select 1 from public.cat_live_pieces p where p.serial=i.serial))
+  union all
+  -- each piece that is damaged, reserved or lent (booked out reads "Marketing"), with its own size and price: found under its
+  -- label and nowhere else (cat_filter_v2); without its serial, which would hide the design from a search for it
+  select distinct v.model_id,v.variant_id,'label',null,coalesce(o.price_uzs,v.price_uzs)::numeric,n.size_key,n.size_meta,case o.state when 'booked_out' then 'marketing' else o.state end
+  from variant_facts v join public.ops_pieces o using(variant_id) join pg_temp._cat_facet_stage_v2 n on n.origin='label' and n.serial=o.piece_id::text
+  where o.state in ('damaged','reserved','booked_out')
 ),
 normalised as materialized (
-  select v.model_id,v.variant_id,v.sort_order,p.origin,p.serial,p.price,p.size_key,p.size_meta,coalesce(v.to_order,false) to_order,coalesce(v.has_held,false) has_held,v.states,
+  select v.model_id,v.variant_id,v.sort_order,p.origin,p.serial,p.price,p.size_key,p.size_meta,coalesce(v.to_order,false) to_order,coalesce(v.has_held,false) has_held,p.label,
     to_jsonb(coalesce(v.materials,'{}'::text[])) materials,to_jsonb(coalesce(v.stone_types,'{}'::text[])) stones,
     coalesce(v.stone_presence,'unspecified') stone_presence_v2,v.case_mm case_mm_v2,v.movement movement_v2
   from variant_facts v join pieces p on p.model_id=v.model_id and p.variant_id is not distinct from v.variant_id
@@ -180,16 +187,14 @@ facts as materialized (
     jsonb_build_object('category',jsonb_build_array(m.category),'types',jsonb_build_array(m.retail_category),
       'brands',jsonb_build_array(m.brand),'collections',case when m.collection is null then '[]'::jsonb else jsonb_build_array(jsonb_build_object('brand',m.brand,'collection',m.collection)) end,
       'genders',case when m.gender is null then '[]'::jsonb else jsonb_build_array(m.gender) end,
-      'availability',jsonb_build_array('all') || case when n.origin<>'historical' then jsonb_build_array(n.origin) else '[]'::jsonb end ||
+      'availability',case when n.label is not null then jsonb_build_array(n.label) else jsonb_build_array('all') || case when n.origin<>'historical' then jsonb_build_array(n.origin) else '[]'::jsonb end ||
         case when n.to_order then '["order"]'::jsonb else '[]'::jsonb end ||
         -- nothing in the boutique, on its way or to order: "held" on the colours whose pieces are here but not offered
         -- (damaged, reserved, booked out), "out" only when the design has no such piece at all
-        case when m.to_order or m.model_id in(select pp.model_id from pieces pp where pp.origin<>'historical') then '[]'::jsonb
+        case when m.to_order or m.model_id in(select pp.model_id from pieces pp where pp.origin in ('boutique','transit')) then '[]'::jsonb
           when n.has_held then '["held"]'::jsonb
           when m.model_id in(select vh.model_id from variant_facts vh where vh.has_held) then '[]'::jsonb
-          else '["out"]'::jsonb end ||
-        -- and each state a piece of this colour is in (booked out reads "Marketing"), whatever else of the design can be had
-        n.states,
+          else '["out"]'::jsonb end end,
       'materials',n.materials,'stone_types',n.stones,
       'stone_presence',jsonb_build_array(n.stone_presence_v2),
       'movements',case when n.movement_v2 is null then '[]'::jsonb else jsonb_build_array(n.movement_v2) end,
@@ -239,7 +244,7 @@ checks as materialized (select facts.*,array_remove(array[case when ((f->'catego
 case when ((f->'types' is null or f->'types'='null'::jsonb or f->'types'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'types')='array' then f->'types' else jsonb_build_array(f->'types') end) x where (c->'types') @> jsonb_build_array(x.value)))) is not true then 'types'::text end,
 case when ((f->'brands' is null or f->'brands'='null'::jsonb or f->'brands'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'brands')='array' then f->'brands' else jsonb_build_array(f->'brands') end) x where (c->'brands') @> jsonb_build_array(x.value)))) is not true then 'brands'::text end,
 case when ((f->'collections' is null or f->'collections'='null'::jsonb or f->'collections'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'collections')='array' then f->'collections' else jsonb_build_array(f->'collections') end) x where (c->'collections') @> jsonb_build_array(x.value)))) is not true then 'collections'::text end,
-case when ((f->'availability' is null or f->'availability'='null'::jsonb or f->'availability'='[]'::jsonb or f->'availability'='"all"'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'availability')='array' then f->'availability' else jsonb_build_array(f->'availability') end) x where (c->'availability') @> jsonb_build_array(x.value)))) is not true then 'availability'::text end,
+case when (((f->'availability' is null or f->'availability'='null'::jsonb or f->'availability'='[]'::jsonb or f->'availability'='"all"'::jsonb) and c->'availability' ? 'all' or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'availability')='array' then f->'availability' else jsonb_build_array(f->'availability') end) x where (c->'availability') @> jsonb_build_array(x.value)))) is not true then 'availability'::text end,
 case when ((f->'materials' is null or f->'materials'='null'::jsonb or f->'materials'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'materials')='array' then f->'materials' else jsonb_build_array(f->'materials') end) x where (c->'materials') @> jsonb_build_array(x.value)))) is not true then 'materials'::text end,
 case when ((f->'stone_types' is null or f->'stone_types'='null'::jsonb or f->'stone_types'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'stone_types')='array' then f->'stone_types' else jsonb_build_array(f->'stone_types') end) x where (c->'stone_types') @> jsonb_build_array(x.value)))) is not true then 'stone_types'::text end,
 case when ((f->'stone_presence' is null or f->'stone_presence'='null'::jsonb or f->'stone_presence'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'stone_presence')='array' then f->'stone_presence' else jsonb_build_array(f->'stone_presence') end) x where (c->'stone_presence') @> jsonb_build_array(x.value)))) is not true then 'stone_presence'::text end,

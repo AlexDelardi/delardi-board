@@ -237,7 +237,9 @@ function card(m) {
   const tbc = !S.client && m.missing_crucial && m.missing_crucial.length;
   // brand, reference, what is still to complete: staff only. The word for stock only where it is not simply in stock.
   // for a client a button, not a link: a link's address carries the reference
-  const hash = "#/model/" + encodeURIComponent(m.model_id), cls = "card" + (out ? " out" : "");
+  // found by its label: it opens on the colour that has the piece (the filter's own answer)
+  const at = asked && S.list.pref && S.list.pref[m.model_id];
+  const hash = "#/model/" + encodeURIComponent(m.model_id) + (at ? "?v=" + encodeURIComponent(at) : ""), cls = "card" + (out ? " out" : "");
   const link = el(S.client ? "button" : "a", S.client ? { class: cls, type: "button", onclick: () => go(hash) } : { class: cls, href: hash }, [
     photoBox(m),
     el("div", { class: "b" }, [

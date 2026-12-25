@@ -32,14 +32,15 @@ let HELD = false;
 // Reserved and Marketing (25 Dec 2026). setPieces(true), after setHeld("new"): the service is catalogue-api v25, which knows
 // the pieces one by one (piece_states), the three labels as filters and set_piece_state. The pieces are made from the counts of
 // each HD colour, plus one in stock where the colour is; set_piece_state changes a piece and the counts with it.
-let PIECES = false, REFUSE = null, CAN_RESERVE = true;
+let PIECES = false, REFUSE = null, CAN_RESERVE = true, changes = 0;
+const mayReserve = (on) => { CAN_RESERVE = on; };   // the tick taken off while the page is open
 const uid = (n) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 function setPieces(on, o = {}) {
   CAN_RESERVE = o.can !== false; REFUSE = null; PIECES = false;
   if (!on) return;
   let n = 0;
   PIECES = MODELS.filter((m) => m.model_id.startsWith("HD")).flatMap((m) => (m.colours || [{ ...m, variant_id: m.model_id }]).flatMap((c) => {
-    const of = (state, k, over) => Array.from({ length: k || 0 }, () => { n++; return { piece_id: uid(n), model_id: m.model_id, variant_id: c.variant_id, serial: "HS-" + n, size: "5" + (n % 9), state, until: null, client: null, note: null, ...over }; });
+    const of = (state, k, over) => Array.from({ length: k || 0 }, () => { n++; return { piece_id: uid(n), model_id: m.model_id, variant_id: c.variant_id, serial: "HS-" + n, size: "5" + (n % 9), state, since: "s0", until: null, client: null, note: null, ...over }; });
     return [...of("in_stock", c.in_stock ? o.many || 1 : 0), ...of("reserved", c.qty_reserved, { until: "2099-01-05", client: "DLD-0007", client_name: "Zz Pieces Client", note: "Zz on approval" }), ...of("booked_out", c.qty_booked_out, { note: "Zz photo shoot" }), ...of("damaged", c.qty_damaged)];
   }));
 }
@@ -50,9 +51,9 @@ function setPieceState(b) {
   const p = PIECES.find((x) => x.piece_id === b.piece_id);
   if (!CAN_RESERVE) return [409, { error: "Your account cannot reserve or lend pieces." }];
   if (!p) return [409, { error: "The piece was not found." }];
-  if (p.state !== b.from) return [409, { error: "The piece has changed meanwhile. Look again." }];
+  if (p.state !== b.from || p.since !== b.since) return [409, { error: "The piece has changed meanwhile. Look again." }];
   if (b.client && !/^DLD-000\d$/i.test(b.client)) return [409, { error: "No client with that reference." }];
-  Object.assign(p, { state: b.state, until: b.until || null, client: b.client || null, client_name: b.client ? "Zz Pieces Client" : undefined, note: b.note || null });
+  Object.assign(p, { since: "s" + ++changes, state: b.state, until: b.until || null, client: b.client || null, client_name: b.client ? "Zz Pieces Client" : undefined, note: b.note || null });
   const m = MODELS.find((x) => x.model_id === p.model_id), count = (rows, st) => rows.filter((x) => x.state === st).length;
   for (const c of [m, ...(m.colours || [])]) {
     const rows = PIECES.filter((x) => (c === m ? x.model_id === m.model_id : x.variant_id === c.variant_id));
@@ -316,7 +317,7 @@ function v2list(b) {
     filter_version: 2, total: r.length, limit, offset, adjustments: [], revision: "0".repeat(32), normalised_filters: F,
     rows: r.slice(offset, offset + limit).map((m) => ({
       model_id: m.model_id, ...(b.folds === true ? { matched_models: by.get(gidOf(m, b)).map((x) => x.model_id) } : {}), matched_variant_ids: m.colours ? m.colours.map((c) => c.variant_id) : [m.model_id],
-      preferred_variant_id: m.colours ? m.colours[0].variant_id : m.model_id, eligible_attributes: {}, eligible_availability: { boutique: !!m.in_stock, transit: m.qty_transit > 0, order: !!m.to_order },
+      preferred_variant_id: m.colours ? (m.colours.find((c) => c[LABEL_QTY[F.availability]] > 0) || m.colours[0]).variant_id : m.model_id, eligible_attributes: {}, eligible_availability: { boutique: !!m.in_stock, transit: m.qty_transit > 0, order: !!m.to_order },
     })),
   };
 }
@@ -438,7 +439,7 @@ function model(b) {
     transit: m.qty_transit ? [1, 2].map((k) => ({ serial: "TR" + m.model_id + k, size: m.retail_category === "ring" ? "14" : null, shipment: "VES26-0641", shipped_on: "2026-10-14" })) : [],
     attributes: attrsOf(m, i === 0),
     ...(PIECES && b.piece_states === true ? { piece_states: PIECES.filter((p) => p.variant_id === c.variant_id).map(({ model_id: _m, variant_id: _v, client_name, ...p }) => (
-      p.state === "in_stock" || p.state === "damaged" ? { piece_id: p.piece_id, serial: p.serial, size: p.size, state: p.state } : { ...p, ...(client_name && !floorLogin ? { client_name } : {}) })) } : {}),
+      p.state === "in_stock" || p.state === "damaged" ? { piece_id: p.piece_id, serial: p.serial, size: p.size, state: p.state, since: p.since } : { ...p, ...(client_name && !floorLogin ? { client_name } : {}) })) } : {}),
   }));
   const fold = foldFor(m, b).fold;
   if (FOLD_OF[m.model_id]) { const at = vs[0].attributes; if (at.total_stone_carat) { if (m._carat) at.total_stone_carat.value = String(m._carat); else delete at.total_stone_carat; } if (fold) { delete at.setting; delete at.collection; } }
@@ -513,4 +514,4 @@ function handle(b, log) {
   }
   return [400, { error: "Unknown action: " + b.action }];
 }
-module.exports = { handle, signIn, MODELS, setV2, setGone, setHeld, setPieces, pieceAt, refusePiece, setFolds, FOLD_OF, holdFacets, facetsWaiting, releaseFacets, failFacets, facetsGate };
+module.exports = { handle, signIn, MODELS, setV2, setGone, setHeld, setPieces, mayReserve, pieceAt, refusePiece, setFolds, FOLD_OF, holdFacets, facetsWaiting, releaseFacets, failFacets, facetsGate };

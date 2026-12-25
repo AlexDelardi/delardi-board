@@ -379,14 +379,14 @@ const PIECE_STATES = ["in_stock", "reserved", "booked_out", "damaged"];
 async function pieceStatesOf(vids: string[], names: boolean): Promise<Record<string, Row[]>> {
   if (!vids.length) return {};
   const rows: Row[] = await select(`ops_pieces?variant_id=in.${inList(vids)}&state=in.${inList(PIECE_STATES)}` +
-    `&select=piece_id,variant_id,serial,size,state,hold_until,hold_client_id,state_note&order=size.asc.nullslast,serial,piece_id`);
+    `&select=piece_id,variant_id,serial,size,state,state_since,hold_until,hold_client_id,state_note&order=size.asc.nullslast,serial,piece_id`);
   const ids = names ? [...new Set(rows.map((p) => p.hold_client_id).filter(Boolean))] as string[] : [];
   const who = ids.length ? await select(`crm_queue?client_id=in.${inList(ids)}&select=client_id,display_name`) : [];
   const name = new Map(who.map((c: { client_id: string; display_name: string }) => [c.client_id, c.display_name]));
   const by: Record<string, Row[]> = {};
   for (const p of rows) {
     const lent = p.state === "reserved" || p.state === "booked_out", client = p.hold_client_id as string | null;
-    (by[p.variant_id as string] ??= []).push({ piece_id: p.piece_id, serial: p.serial, size: p.size, state: p.state,
+    (by[p.variant_id as string] ??= []).push({ piece_id: p.piece_id, serial: p.serial, size: p.size, state: p.state, since: p.state_since,
       ...(lent ? { until: p.hold_until, client, note: p.state_note, ...(client && name.has(client) ? { client_name: name.get(client) } : {}) } : {}) });
   }
   return by;
@@ -634,19 +634,21 @@ if (body.filter_version === 2 || action === "facets") {
     return { ok: true, id: rows?.[0]?.id };
   }
 
-  // Reserved, Marketing (the database's "booked_out") or back in stock. `from` is what the person saw: when the piece has
-  // changed since, the database refuses.
+  // Reserved, Marketing (the database's "booked_out") or back in stock. `from` and `since` are what the person saw: when the
+  // piece has changed since, or stands reserved anew for somebody else, the database refuses.
   if (action === "set_piece_state") {
     const s = await requireSession(body.token);
     const piece = str(body.piece_id, 40);
     if (!piece || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(piece)) throw new HttpErr(400, "Say which piece.");
     const from = enumOrNull(body.from, ["in_stock", "reserved", "booked_out"], "state"), state = enumOrNull(body.state, ["in_stock", "reserved", "booked_out"], "state");
     if (!from || !state) throw new HttpErr(400, "Unknown state.");
+    const since = str(body.since, 40);
+    if (since && isNaN(Date.parse(since))) throw new HttpErr(400, "Unknown state.");
     const until = str(body.until, 40);
     // a day that is not one (31 June) would otherwise be the database's fault, not the person's
     if (until && !isDay(until)) throw new HttpErr(400, "That is not a date.");
     await rpcSays("cat_set_piece_state", { p_piece: piece, p_from: from, p_state: state, p_actor: s.name,
-      p_note: str(body.note, 2000), p_client: str(body.client, 40), p_until: until });
+      p_note: str(body.note, 2000), p_client: str(body.client, 40), p_until: until, p_since: since });
     return { ok: true };
   }
 

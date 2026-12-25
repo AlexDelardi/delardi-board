@@ -1,6 +1,6 @@
 // Reserved and Marketing: the pieces on the design page, their labels, the three filters.
 //   node qa/test.js pieces
-const { ok, open, unlock, count, settle, openFilters, lastF, setLangUI, PAGE, setHeld, setPieces, pieceAt, refusePiece } = require("../page");
+const { ok, open, unlock, count, settle, openFilters, lastF, setLangUI, PAGE, setHeld, setPieces, pieceAt, refusePiece, mayReserve } = require("../page");
 
 const day = (n) => new Date(Date.now() + (5 + 24 * n) * 3600e3).toISOString().slice(0, 10);   // Tashkent's day
 const text = (iso, months) => { const [y, m, d] = iso.split("-").map(Number); return d + " " + months.split(" ")[m - 1] + " " + y; };
@@ -55,7 +55,7 @@ module.exports = async (browser) => {
     await page.fill("#pc-client", "XX-1"); await page.click(".piece-form footer .btn.primary"); await page.waitForSelector(".piece-form .err-panel");
     ok(/No client with that reference/.test(await page.textContent(".piece-form .err-panel")) && await page.inputValue("#pc-note") === "Zz ask" && !(await page.evaluate(() => S.locked)), "reserve: a refusal is said in the panel, what was typed stays, the tool is not locked", await page.textContent(".piece-form"));
     await page.fill("#pc-client", " DLD-0002 "); await page.click(".piece-form footer .btn.primary"); await x.gone();
-    ok(JSON.stringify(x.sent().at(-1)) === JSON.stringify({ piece_id: one.piece_id, from: "in_stock", state: "reserved", until: day(5), client: "DLD-0002", note: "Zz ask" }), "reserve: what is sent", x.sent().at(-1));
+    ok(JSON.stringify(x.sent().at(-1)) === JSON.stringify({ piece_id: one.piece_id, from: "in_stock", since: "s0", state: "reserved", until: day(5), client: "DLD-0002", note: "Zz ask" }), "reserve: what is sent", x.sent().at(-1));
     ok((await x.toast()).startsWith("Reserved."), "reserve: said when done", await x.toast());
     await page.waitForFunction(() => /Reserved/.test(document.querySelector(".piece").innerText));
     ok((await x.rows())[0] === "HS-7 · Size 57|Reserved|until " + en(day(5)) + "|For Zz Pieces Client|Zz ask|Back in stock", "reserve: the page follows", await x.rows());
@@ -67,7 +67,7 @@ module.exports = async (browser) => {
     await page.keyboard.press("Escape"); await settle(page); ok(x.sent().length === 2, "back: Cancel sends nothing");
     await page.click(".piece button:has-text('Back in stock')"); await page.waitForTimeout(400); await page.click(".kit-dlg .btn.primary");
     await page.waitForFunction(() => /In stock\s*Reserve/.test(document.querySelector(".piece").innerText.replace(/\n/g, " ")));
-    ok(JSON.stringify(x.sent().at(-1)) === JSON.stringify({ piece_id: one.piece_id, from: "reserved", state: "in_stock" }) && one.note === null, "back: what is sent; the note and the client are off", x.sent().at(-1));
+    ok(JSON.stringify(x.sent().at(-1)) === JSON.stringify({ piece_id: one.piece_id, from: "reserved", since: "s1", state: "in_stock" }) && one.note === null, "back: what is sent; the note and the client are off", x.sent().at(-1));
     await page.click(".piece button:has-text('Marketing')"); await page.waitForSelector(".piece-form");
     ok(await page.inputValue("#pc-until") === "" && await count(page, "#pc-client") === 0 && await page.evaluate(() => document.activeElement.id) === "pc-note", "marketing: no day filled in, no client asked");
     await page.click(".piece-form footer .btn.primary"); await settle(page);
@@ -85,11 +85,23 @@ module.exports = async (browser) => {
     // somebody else was first: the panel says it, and the page behind shows the piece as it is
     Object.assign(one, { state: "in_stock", until: null, note: null }); await x.mp("HD0001"); await x.mp("HD0005");
     await page.click(".piece button:has-text('Reserve')"); await page.waitForSelector(".piece-form");
-    Object.assign(one, { state: "reserved", note: "Zz colleague" });
+    Object.assign(one, { state: "reserved", since: "sx", note: "Zz colleague" });
     await page.click(".piece-form footer .btn.primary"); await page.waitForSelector(".piece-form .err-panel");
     ok(/changed meanwhile/.test(await page.textContent(".piece-form .err-panel")), "a colleague was first: said so");
     await page.keyboard.press("Escape"); await x.gone();
     ok((await x.rows())[0].includes("Zz colleague"), "a colleague was first: the page shows theirs", await x.rows());
+    // released and reserved again for another client meanwhile: the same state, another hold, and it is not taken off
+    Object.assign(one, { since: "sy", note: "Zz second client" });
+    await page.click(".piece button:has-text('Back in stock')"); await page.waitForTimeout(400); await page.click(".kit-dlg .btn.primary"); await page.waitForFunction(() => /second client/.test(document.querySelector(".piece").innerText));
+    ok(one.state === "reserved" && /changed meanwhile/.test(await x.toast()), "another hold than the one seen is not released", await x.toast());
+    // the question goes with the page it was asked on
+    await page.click(".piece button:has-text('Back in stock')"); await page.waitForSelector(".kit-dlg"); await page.goBack(); await page.waitForFunction(() => !document.querySelector(".kit-dlg")); await x.mp("HD0005");
+    ok(one.state === "reserved", "Back takes the question away, and nothing is sent");
+    // the right taken away while the page is open: the panel says it, the buttons go
+    await x.mp("HD0001"); await x.mp("HD0005");
+    mayReserve(false); await page.click(".piece button:has-text('Back in stock')"); await page.waitForTimeout(400); await page.click(".kit-dlg .btn.primary"); await page.waitForFunction(() => !document.querySelector(".p-act"));
+    ok(/cannot reserve or lend/.test(await x.toast()) && !(await page.evaluate(() => S.locked)), "the right taken away meanwhile: said, the buttons go, the tool stays open", await x.toast());
+    mayReserve(true); await x.mp("HD0001"); await x.mp("HD0005");
     // saved, and the answer lost: the page shows what is true
     refusePiece("lost"); await page.click(".piece button:has-text('Back in stock')"); await page.waitForTimeout(400); await page.click(".kit-dlg .btn.primary");
     await page.waitForFunction(() => /In stock\s*Reserve/.test(document.querySelector(".piece").innerText.replace(/\n/g, " ")));
@@ -119,6 +131,8 @@ module.exports = async (browser) => {
     ok(lastF(log).availability === "damaged" && await cards() === "HD0001:Damaged,HD0004:Damaged,HD0005:Damaged,HD0006:Damaged", "filter: also a design with another piece in stock, and its card says why it is here", await cards());
     ok(log.filter((b) => b.action === "list" && b.filter_version === 2).at(-1).piece_states === true, "filter: the list asks as staff's page");
     ok((await page.textContent(".pills .chip")).startsWith("Damaged"), "filter: its pill");
+    await page.click(".cards .card[href*='HD0005']"); await page.waitForSelector(".piece");
+    ok(/Damaged/.test((await x.rows()).join()), "filter: its card opens on the colour that has the piece", await x.rows()); await page.goBack(); await page.waitForSelector(".cards .card");
     for (const [k, title, ru] of [["reserved", "Reserved", "В резерве"], ["marketing", "Marketing", "Маркетинг"], ["damaged", "Damaged", "Повреждено"]]) {
       await page.goto(PAGE + "#/list?avail=" + k); await settle(page); ok((await page.textContent("h1.page")) === title, "filter: the list's title: " + k);
       await setLangUI(page, "ru"); ok((await page.textContent("h1.page")) === ru, "filter: in Russian: " + k); await setLangUI(page, "en"); }
