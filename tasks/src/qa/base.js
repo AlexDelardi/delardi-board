@@ -1,7 +1,7 @@
 // The Task tracker's checks: the way in and out, the bar, the menu, the languages, the sizes, the season. (node qa/test.js base)
 const {
-  fs, path, mock, API, BUILT, no, check, setup, login, gates, handedOver, loaded, noHScroll, titles, go, barParts,
-  barTitle, openMenu, closeMenu, chooseLang, shot, reading, edit } = require("./lib");
+  fs, path, mock, API, BUILT, yes, no, check, setup, login, gates, handedOver, loaded, noHScroll, titles, go, barParts,
+  barTitle, openMenu, closeMenu, chooseLang, shot, reading, edit, taskOf } = require("./lib");
 
 module.exports = async (run, browser) => {
   await run("gate", async () => {
@@ -205,6 +205,56 @@ module.exports = async (run, browser) => {
     await f.page.click("#doc-err .btn"); await loaded(f.page);
     check("load: trying again loads the tasks", (await titles(f.page, "#screen-my")).length === 6);
     await f.ctx.close();
+  });
+
+  // A 200 that is not the service's own answer (the sign-in page of a public Wi-Fi, an empty body) is no answer
+  await run("an answer that is not the service's", async () => {
+    const PAGE = "<!doctype html><title>Wi-Fi</title><p>Sign in to go on</p>", NONE = "The server did not answer. Try again.";
+    const words = (page, sel) => page.$eval(sel, (n) => n.textContent).catch(() => null), still = (page) => page.waitForFunction(() => !saveNow && !S.loading && (!S.panel || (!S.panel.busy && !S.panel.running)));
+    for (const [name, foreign] of [["a page", PAGE], ["{}", "{}"], ["null", "null"], ["nothing", ""], ["a list", "[]"], ["half a snapshot", '{"me":{"name":"Zz Rita Rep","floor":true},"tasks":[]}'], ["a snapshot without tasks", '{"me":{"name":"Zz Rita Rep","floor":true},"scopes":[],"people":[],"tasks":null}']]) {
+      mock.reset();
+      const x = await setup(browser, { width: 1024, height: 768 }, { login: false }); x.net.snapshot = [{ foreign }];
+      await login(x.page, "rep"); await x.page.waitForSelector("#doc-err", { timeout: 3000 }).catch(() => {});
+      check(`not the service's (${name}): the start says that the server did not answer, with Try again; no empty list, nothing left loading`, (await words(x.page, "#doc-err p")) === NONE && (await words(x.page, "#doc-err .btn")) === "Try again" && !(await x.page.$("#my-empty, #doc-loading")), await words(x.page, "main"));
+      if (await x.page.$("#doc-err .btn")) await x.page.click("#doc-err .btn"); await x.page.waitForSelector("#screen-my .task", { timeout: 3000 }).catch(() => {});
+      check(`not the service's (${name}): Try again loads the tasks; the person stayed signed in; no script errors`, (await titles(x.page, "#screen-my")).length === 6 && (await gates(x.page)).length === 0 && x.errors.length === 0, x.errors);
+      await x.ctx.close();
+    }
+    mock.reset();
+    const { ctx, page, errors, net } = await setup(browser, { width: 1280, height: 800 }, { pass: "demo", keep: true, hash: "#/team" }), RING = "Call back about the ring size", t = taskOf(RING);
+    // later on: the lists stay, and why nothing new has come is said
+    net.snapshot = [{ foreign: PAGE }]; await page.click("#refresh"); await page.waitForSelector("#stale-err", { timeout: 3000 }).catch(() => {});
+    check("not the service's: Refresh: the lists stay, and it is said", ((await words(page, "#stale-err p")) || "").startsWith(NONE) && (await titles(page, "#cols")).length === 8, await words(page, "#screen-team"));
+    await page.click("#refresh"); await still(page);
+    // a task
+    net.task = [{ foreign: "{}" }]; await page.click(`.task:has-text('${RING}') .task-open`); await page.waitForSelector("#panel-err", { timeout: 3000 }).catch(() => {});
+    check("not the service's: a task: said, with Try again", (await words(page, "#panel-err p")) === NONE && (await words(page, "#panel-err .btn")) === "Try again", await words(page, "#task-panel"));
+    if (await page.$("#panel-err .btn")) await page.click("#panel-err .btn"); await reading(page, RING);
+    // what changes something: the page looks whether it is on file, and says that it is not
+    const file = JSON.stringify(t), lines = () => page.$$eval("#toast-stay p", (n) => n.map((x) => x.textContent));
+    net.save = [{ foreign: "{}" }]; await page.click("#t-status [data-v=waiting]"); await still(page);
+    check("not the service's: a status: back to what is on file, and it is said", (await page.getAttribute("#t-status [data-v=todo]", "aria-pressed")) === "true" && (await lines()).join() === RING + ": " + NONE, await lines());
+    net.comment = [{ foreign: PAGE }]; await page.fill("#t-comment", "Zz words"); await page.click("#t-comment-send"); await still(page);
+    check("not the service's: a comment: it stays in its box, and it is said", (await page.inputValue("#t-comment")) === "Zz words" && (await words(page, "#t-comment-err")) === NONE, await words(page, "#t-comment-err"));
+    await page.fill("#t-comment", ""); net.tick = [{ foreign: "null" }]; await page.click(".step:has-text('Call') input"); await still(page);
+    check("not the service's: a tick: taken back, and it is said", !(await page.isChecked(".step:has-text('Call') input")) && (await lines()).pop() === "Call: " + NONE, await lines());
+    await edit(page); net.save = [{ foreign: PAGE }]; await page.fill("#t-notes", "Zz note"); await page.click("#panel-save"); await still(page);
+    check("not the service's: Save: the form stays with the typing and the reason", (await words(page, "#panel-err")) === NONE && (await page.inputValue("#t-notes").catch(() => "")) === "Zz note", await words(page, "#panel-err"));
+    net.client_search = [{ foreign: "{}" }]; await page.fill("#t-client-q", "Vale"); await page.waitForFunction(() => document.querySelector("#t-found").textContent);
+    check("not the service's: looking for a client: said, not 'No client found.'", (await words(page, "#t-found")) === NONE, await words(page, "#t-found"));
+    await page.click("#panel-cancel"); net.archive = [{ foreign: "{}" }]; await page.click("#panel-archive"); await yes(page); await still(page);
+    check("not the service's: Archive: the task stays, and it is said", !!(await page.$("#task-panel")) && (await words(page, "#panel-err p")) === NONE, await words(page, "#panel-err p"));
+    check("not the service's: nothing has changed on file", JSON.stringify(t) === file);
+    await page.click("#panel-close"); net.archived = [{ foreign: "{}" }]; await page.click("#tab-archive"); await page.waitForSelector("#archive-err, #archive-empty");
+    check("not the service's: the Archive: said, not 'Nothing is archived.'", (await words(page, "#archive-err p")) === NONE && !(await page.$("#archive-empty")), await words(page, "#screen-archive"));
+    // an error without the service's words
+    await go(page, "#/team"); await still(page); net.snapshot = [{ foreign: "null", status: 502 }]; await page.click("#refresh"); await page.waitForSelector("#stale-err", { timeout: 3000 }).catch(() => {});
+    check("an error without words: its number is said", ((await words(page, "#stale-err p")) || "").startsWith("Request failed (502)"), await words(page, "#stale-err"));
+    check("not the service's: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    const r = await setup(browser, { width: 1024, height: 768 }, { login: false, lang: "ru" }); r.net.snapshot = [{ foreign: PAGE }]; await login(r.page, "rep"); await r.page.waitForSelector("#doc-err", { timeout: 3000 }).catch(() => {});
+    check("not the service's, in Russian", (await words(r.page, "#doc-err")) === "Сервер не ответил. Попробуйте ещё раз.Повторить", await words(r.page, "#doc-err"));
+    await r.ctx.close();
   });
 
   await run("season", async () => {
