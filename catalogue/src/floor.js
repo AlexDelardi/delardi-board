@@ -29,6 +29,7 @@ Object.assign(RU, {
   "Thank you. The report is in.": "Спасибо. Замечание отправлено.",
   "Say what is wrong.": "Опишите, что не так.",
   "The report was not sent.": "Замечание не отправлено.",
+  "Not saved yet: the earlier save has not answered. Try again in a moment.": "Ещё не сохранено: предыдущее сохранение пока без ответа. Попробуйте ещё раз чуть позже.",
   "No answer came: the report may or may not be in.": "Ответа нет: замечание, возможно, отправлено, возможно, нет.",
   "You can send it again.": "Можно отправить ещё раз.",
   "Cancel": "Отмена",
@@ -263,7 +264,7 @@ function syncReport(R) {
   if (R.blank) text.setAttribute("aria-invalid", "true"); else text.removeAttribute("aria-invalid");
   const line = R.blank ? tr("Say what is wrong.") : "";
   if (err.textContent !== line) err.textContent = line;
-  if (R.said !== R.error) { R.said = R.error; fail.replaceChildren(...(R.error ? [errorPanel(tr(R.error.title), tr(R.error.text))] : [])); if (R.error) fail.scrollIntoView({ block: "nearest" }); }
+  if (R.said !== R.error) { R.said = R.error; fail.replaceChildren(...(R.error ? [errorPanel(tr(R.error.title), tr(...R.error.text))] : [])); if (R.error) fail.scrollIntoView({ block: "nearest" }); }
   send.textContent = tr(R.sending ? "Sending…" : "Send");
   if (R.sending) send.setAttribute("aria-disabled", "true"); else send.removeAttribute("aria-disabled");
 }
@@ -276,10 +277,59 @@ async function loadReports(status) {
   S.reports = { status, rows: null };
   render();
   try { const d = await call("reports_list", { status }); if (S.reports && S.reports.status === status) S.reports.rows = d.rows; }
-  catch (e) { if (S.reports) S.reports.error = e.message; }
+  catch (e) { if (S.reports) S.reports.error = e; }
   render();
 }
 const closing = new Set();   // the reports whose answer is on its way
+// One answer to a report at a time: a second tap, on its button or the neighbour, does nothing until the first is in. The
+// service takes whatever comes last, without asking what the report was. So an answer is not cut at the limit (apiLimit, 20
+// seconds): the buttons are free again, with the words of any request without an answer, and it stays under way six times
+// as long. The next answer to that report waits for it, 15 seconds and no longer: an old one never lands on a newer one.
+const CLOSE_TIMES = 6, closeSent = new Map();        // by report: { status, over (it has ended), saved, end }
+let closeSaid = {};                                  // what was said last about an answer that failed: { key, text }
+const waitFor = (p, ms) => Promise.race([p, new Promise((done) => setTimeout(done, ms))]);
+async function answerReport(id, status, from) {
+  const key = String(id), sess = S.session, gone = () => S.locked || S.session !== sess;
+  if (closing.has(key)) return;
+  closing.add(key); markClosing();
+  const before = closeSent.get(key);
+  const counted = (was) => { if (S.ref && was !== status) S.ref.open_reports = Math.max(0, (S.ref.open_reports || 0) + (status === "open" ? 1 : was === "open" ? -1 : 0)); };
+  const send = () => new Promise((ok, no) => {
+    const w = { status };
+    const timer = setTimeout(() => { w.cut = true; no(failure([NO_ANSWER], { status: 0, slow: true })); }, apiLimit());
+    const ended = (e) => {
+      Object.assign(w, { over: true, saved: !e }); clearTimeout(timer);
+      if (closeSent.get(key) === w) closeSent.delete(key);
+      if (!w.cut) { if (e) no(e); else ok(); return; }
+      if (gone() || (e && (!e.status || e.status >= 500))) return;               // still not known whether it is in
+      if (closeSaid.key === key && $("#toast").textContent === closeSaid.text) hideToast();
+      if (e) { staffToast(e.message, true); return; }
+      counted(from);
+      if (!closing.has(key)) reportsAgain();         // else the next answer, which waits for this one, does it
+    };
+    w.end = call("report_close", { id, status }, CLOSE_TIMES).then(() => ended(null), ended);
+    closeSent.set(key, w);
+  });
+  let failed = null;
+  try {
+    if (before) {
+      await waitFor(before.end, apiLimit() * 0.75);
+      if (gone()) return;
+      if (!before.over) throw failure(["Not saved yet: the earlier save has not answered. Try again in a moment."]);
+      if (before.saved) from = before.status;
+    }
+    if (from !== status) { await send(); if (!gone()) counted(from); }
+  } catch (e) { failed = e; } finally { closing.delete(key); }
+  if (gone()) return;
+  if (!failed || (before && before.saved)) reportsAgain(); else markClosing();
+  if (failed) { closeSaid = { key, text: failed.message }; staffToast(failed.message, true); }
+}
+// The reports as they are now: on their page at once, else when it is opened. The start page shows how many are open.
+function reportsAgain() {
+  if (S.reports && parseHash().view === "reports") { loadReports(S.reports.status); return; }
+  S.reports = null;
+  if (parseHash().view === "start" && !S.client) render();
+}
 function markClosing() {
   for (const b of document.querySelectorAll(".rep-actions .btn")) { if (closing.has(b.closest(".rep").dataset.id)) b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled"); }
 }
@@ -288,20 +338,9 @@ function renderReports() {
   const tabs = el("div", { class: "seg", role: "group", "aria-label": tr("Error reports") }, [["open", "Open"], ["fixed", "Fixed"], ["rejected", "Rejected"]].map(([k, l]) =>
     el("a", { class: "segbtn", href: "#/reports?status=" + k, "aria-pressed": R.status === k ? "true" : "false", text: tr(l) })));
   const out = [...pageHead(tr("Error reports"), null), tabs];
-  if (R.error) { out.push(errorPanel(tr("Could not load this page."), R.error, () => loadReports(R.status))); return out; }
+  if (R.error) { out.push(errorPanel(tr("Could not load this page."), whyText(R.error), () => loadReports(R.status))); return out; }
   if (!R.rows) { out.push(el("div", { class: "skel", style: "height:160px;margin-top:16px" })); return out; }
   if (!R.rows.length) { out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("No reports here.") })])); return out; }
-  // one answer to a report at a time: a second tap, on this button or its neighbour, does nothing until the first is in
-  const act = async (id, status) => {
-    if (closing.has(String(id))) return;
-    closing.add(String(id)); markClosing();
-    try {
-      await call("report_close", { id, status });
-      if (S.ref) S.ref.open_reports = Math.max(0, (S.ref.open_reports || 0) + (status === "open" ? 1 : -1));
-      closing.delete(String(id));
-      loadReports(R.status);
-    } catch (e) { closing.delete(String(id)); markClosing(); staffToast(e.message, true); }
-  };
   // one frame per report: the design, what the report is about, the words, who and when, and what the owner can do with it
   out.push(el("div", { class: "reports" }, R.rows.map((r) => {
     const m = r.model || {};
@@ -317,9 +356,9 @@ function renderReports() {
       el("div", { class: "rep-f" }, [
         el("span", { class: "rep-by", text: tr("by {who}, {when}", { who: r.reported_by, when }) + (r.closed_by ? " · " + tr("closed by {who}", { who: r.closed_by }) : "") }),
         R.status === "open"
-          ? el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => act(r.id, "rejected"), text: tr("Not an error") }),
-              el("button", { class: "btn primary", type: "button", onclick: () => act(r.id, "fixed"), text: tr("Fixed") })])
-          : el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => act(r.id, "open"), text: tr("Reopen") })]),
+          ? el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => answerReport(r.id, "rejected", "open"), text: tr("Not an error") }),
+              el("button", { class: "btn primary", type: "button", onclick: () => answerReport(r.id, "fixed", "open"), text: tr("Fixed") })])
+          : el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => answerReport(r.id, "open", R.status), text: tr("Reopen") })]),
       ]),
     ]);
   })));
@@ -357,4 +396,4 @@ setInterval(checkIdle, 20000);
 // The page could not open without a line: it opens by itself when the line is back (app.js start).
 window.addEventListener("online", () => { if (S.startErr && S.offline) start(); });
 // A list or a design page that did not load: what the service said, and the same thing asked again.
-const loadFailed = (text) => errorPanel(tr("Could not load this page."), text, () => { S.list = null; S.model = null; route(); });
+const loadFailed = (e) => errorPanel(tr("Could not load this page."), whyText(e), () => { S.list = null; S.model = null; route(); });

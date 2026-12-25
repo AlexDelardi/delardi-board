@@ -176,7 +176,7 @@ module.exports = async (browser) => {
     // the marks: a word, and why on a tap
     await go(ring.model_id);
     const marks = await page.$$eval(".spec .unv", (ns) => ns.map((n) => n.textContent + "|" + n.getAttribute("aria-label")));
-    ok(marks.join("; ") === "Check|Check: The brand's page and Colibri differ. Check the piece; TBC|TBC: Not yet confirmed", "a mark is a word", marks);
+    ok(marks.join("; ") === "Check|Check: The brand's page and Colibri differ. Check the piece.; TBC|TBC: Not yet confirmed", "a mark is a word", marks);
     await page.click(".spec .unv.conflict");
     ok(await page.isVisible("#toast.show") && (await text("#toast")).startsWith("The brand's page and Colibri differ"), "a tap on the mark says why");
 

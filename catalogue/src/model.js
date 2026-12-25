@@ -104,7 +104,7 @@ Object.assign(RU, {
   "Same collection": "Из той же коллекции",
   "Not yet confirmed": "Ещё не подтверждено",
   "Check": "Проверить",
-  "The brand's page and Colibri differ. Check the piece": "Данные бренда и Colibri расходятся. Проверьте изделие",
+  "The brand's page and Colibri differ. Check the piece.": "Данные бренда и Colibri расходятся. Проверьте изделие.",
   "Taken from another colour of this model": "Взято из другого цвета этой модели",
   "{a} of {b} details on file": "Заполнено: {a} из {b}",
   "Data and sources": "Данные и источники",
@@ -243,7 +243,7 @@ function attrsFor(variants, v, model) {
 function mark(a) {
   if (!a || S.client || !["conflict", "unconfirmed"].includes(a.flag)) return null;
   const conflict = a.flag === "conflict";
-  const word = tr(conflict ? "Check" : "TBC"), why = tr(conflict ? "The brand's page and Colibri differ. Check the piece" : "Not yet confirmed");
+  const word = tr(conflict ? "Check" : "TBC"), why = tr(conflict ? "The brand's page and Colibri differ. Check the piece." : "Not yet confirmed");
   return el("button", { type: "button", class: "unv" + (conflict ? " conflict" : ""), title: why, "aria-label": word + ": " + why, onclick: () => toast(why), text: word });
 }
 function valueNode(key, a) {
@@ -351,7 +351,7 @@ function backLink(fallbackHash) {
 function renderModel() {
   const M = S.model;
   if (!M || (!M.data && !M.error)) return [el("div", { class: "mp-skel" }, [el("div", { class: "skel" }), el("div", { class: "skel" })])];
-  if (M.error) return [backLink("#/"), M.gone ? el("div", { class: "empty" }, [el("div", { class: "serif", text: M.error })]) : loadFailed(M.error)];
+  if (M.error) return [backLink("#/"), M.gone ? el("div", { class: "empty" }, [el("div", { class: "serif", text: whyText(M.error) })]) : loadFailed(M.error)];
   const { model: m, variants, expected, linked, reports } = M.data;
   if (!variants.length) return [backLink("#/"), el("div", { class: "empty", text: S.client ? tr("On request") : tr("TBC") })];
   const v = colourShown(variants, parseHash().params.get("v"));

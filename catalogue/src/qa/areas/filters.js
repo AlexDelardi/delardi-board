@@ -341,7 +341,7 @@ module.exports = async (browser) => {
     await page.keyboard.press("Escape"); await page.waitForSelector(".sheet", { state: "detached" });
     await setLangUI(page, "ru"); await page.waitForSelector(".cards .card");
     holdFacets(true); await page.click(".listbar .btn:has-text('Фильтры')"); await waitHeld(1);
-    ok((await go()).text === "Обновление…", T("Russian: Обновление…"), await go());
+    ok((await go()).text === "Обновляем…", T("Russian: Обновляем…"), await go());
     releaseFacets(0, "fail"); await goState("error");
     ok((await go()).text === "Не удалось посчитать. Повторить", T("Russian: Не удалось посчитать. Повторить"), await go());
     {

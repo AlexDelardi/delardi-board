@@ -233,6 +233,11 @@ function hideToast() {
 }
 // A notice for staff that comes when its answer does: by then the screen may be the client's.
 const staffToast = (msg, isErr) => { if (!S.client) toast(msg, isErr); };
+// What went wrong. An error keeps the sentence itself (said: the sentence, its figures), not its translation: it is put into
+// words where it is shown, in the language on screen. Without one it is an answer that nobody can read: no answer.
+const NO_ANSWER = "The server did not answer. Try again.";
+const failure = (said, more) => Object.assign(new Error(tr(...said)), { said }, more);
+const saidOf = (e) => e.said || [NO_ANSWER], whyText = (e) => tr(...saidOf(e));
 // The error panel (guideline v4): what failed, what is known about it, and a way on.
 function errorPanel(title, text, retry) {
   return el("div", { class: "err-panel", role: "alert" }, [el("p", { class: "err-h", text: title }), text && text !== title ? el("p", { class: "err-t", text }) : null,
@@ -240,8 +245,8 @@ function errorPanel(title, text, retry) {
 }
 // A save that failed, as { title, text } for that panel. Cut by the time limit it may have arrived all the same: nobody is
 // told that it was not saved (lost: what is said then, and what to do). Put into words where it is shown, in the language on screen.
-const saveFailed = (e, title, lost) => (e.slow ? { title: lost[0], text: lost[1] } : { title, text: e.message });
-const failedWords = (f) => tr(f.title) + " " + tr(f.text);
+const saveFailed = (e, title, lost) => (e.slow ? { title: lost[0], text: [lost[1]] } : { title, text: saidOf(e) });
+const failedWords = (f) => tr(f.title) + " " + tr(...f.text);
 const cap = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : s);
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "") return null;
@@ -323,11 +328,13 @@ function apiLimit() {
   const ms = Number(window.__API_TIMEOUT_MS);
   return ms > 0 && ms < 20000 ? ms : 20000;
 }
-// A request that hangs is cut after apiLimit: no answer (status 0, slow). That says nothing about the line, so the band stays
-// off; and a save may have arrived all the same (saveFailed).
-async function call(action, payload = {}) {
-  const body = { action, ...payload };
-  if (S.session) body.token = S.session.token;
+// A request that hangs is cut after apiLimit (times: how often that is waited for, answerReport in floor.js): no answer (status 0,
+// slow). That says nothing about the line, so the band stays off; and a save may have arrived all the same (saveFailed). An
+// answer that breaks off midway is none either; only of a save it says enough: the service took it.
+const SAVES = ["report_create", "report_close", "set_piece_state", "clear_new"];
+async function call(action, payload = {}, times = 1) {
+  const body = { action, ...payload }, session = S.session;
+  if (session) body.token = session.token;
   // why a piece is held: asked by staff's page only, and only of a service that knows the question
   const hasReasons = heldOn() && (action === "model" || action === "facets" || (action === "list" && !payload.filter_version));
   if (hasReasons && !S.client) body.held_reasons = true;
@@ -335,27 +342,25 @@ async function call(action, payload = {}) {
   const byPiece = piecesOn() && (action === "model" || action === "facets" || (action === "list" && LABELS.includes((payload.filters || {}).availability)));
   if (byPiece && !S.client) body.piece_states = true;
   if (foldsOn() && (action === "model" || (action === "list" && !payload.filter_version))) body.folds = true;   // with each design its versions (the filtered list: v2Req)
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit());
-  let res, data = {};
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit() * times);
+  let res, data = {}, whole = true;
   try {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal });
     // the timer stays on while the body is read
-    try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; /* empty */ }
+    try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; whole = false; }
   } catch (e) {
     const slow = ctl.signal.aborted;
     if (!slow) setOffline(true);
-    const err = new Error(tr(slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
-    err.status = 0; err.slow = slow;
-    throw err;
+    throw failure([slow ? NO_ANSWER : "No connection. Check the Wi-Fi and try again."], { status: 0, slow });
   } finally { clearTimeout(timer); }
   setOffline(false);
   if (!res.ok) {
-    if (res.status === 401 || res.status === 403) lockDown();
-    const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
-    err.status = res.status;
-    err.raw = data.error;                          // the sentence as the service sent it (startWords)
-    throw err;
+    // refused for a session that has left since: whoever is here now stays
+    if ((res.status === 401 || res.status === 403) && S.session === session) lockDown();
+    // raw: the sentence as the service sent it (startWords)
+    throw failure(data.error ? [data.error] : ["Request failed ({n})", { n: res.status }], { status: res.status, raw: data.error });
   }
+  if (!whole && !SAVES.includes(action)) throw failure([NO_ANSWER], { status: 0, slow: true });
   // the view changed while the answer was on its way: client view takes no reason; staff's page asks again for it
   if (S.client) return dropReasons(data);
   if (hasReasons && !body.held_reasons && !S.locked) return call(action, payload);
@@ -589,7 +594,7 @@ async function route() {
           const d = await v2List(o, 0, PAGE);
           if (!live() || S.list !== mine) return;
           mine.rows = d.rows; mine.ids = d.ids; mine.total = d.total; mine.pref = d.pref; mine.soldGone = d.soldGone;
-        } catch (e) { if (live() && S.list === mine) mine.error = e.message; }
+        } catch (e) { if (live() && S.list === mine) mine.error = e; }
         if (!live() || S.list !== mine) return;
         mine.loading = false;
         if (!stillHere()) return;
@@ -602,7 +607,7 @@ async function route() {
       let d = null, err = null;
       try { d = await call("model", { model_id: r.arg }); } catch (e) { err = e; }
       if (!live() || S.model !== mine) return;
-      if (err) { mine.error = err.message; mine.gone = err.status === 404; } else { mine.data = d; rememberModel(r.arg); }
+      if (err) { mine.error = err; mine.gone = err.status === 404; } else { mine.data = d; rememberModel(r.arg); }
       if (!stillHere()) return;
     }
   } else if (r.view === "start") {
@@ -632,7 +637,7 @@ function rememberModel(id) {
 }
 async function loadStart() {
   // a list that failed is said on the page (renderStart) and asked for again when the page is opened again
-  const failed = (key, mine) => (e) => { if (S[key] !== mine) return; mine.error = e.message; if (parseHash().view === "start") render(); };
+  const failed = (key, mine) => (e) => { if (S[key] !== mine) return; mine.error = e; if (parseHash().view === "start") render(); };
   for (const key of ["recent", "arrivals"]) if (S[key] && S[key].error) S[key] = null;
   const ids = recentIds();
   if (ids.length && !S.recent) {
@@ -782,7 +787,7 @@ function startInTime(asked) {
 }
 // The reason, in the language on screen: the service's own sentence (staff's page only), else what happened.
 const startWords = (e) => (S.client && e.status ? tr("Could not load this page.") : e.raw ? tr(e.raw) : e.status ? tr("Request failed ({n})", { n: e.status })
-  : tr(e.slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
+  : tr(e.slow ? NO_ANSWER : "No connection. Check the Wi-Fi and try again."));
 let starting = false;
 async function start() {
   if (starting) return;                            // Try again pressed twice asks once
