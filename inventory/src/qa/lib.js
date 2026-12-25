@@ -161,9 +161,9 @@ async function shot(page, name) {
 }
 const categoryOf = (k) => { const t = String(k).replace(/_/g, " ").trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
 const ORDER = ["in_stock", "reserved", "booked_out", "in_transit", "damaged", "not_received", "sold"];
-const WORDS = { in_stock: "In stock", reserved: "Reserved", booked_out: "Booked out", in_transit: "In transit",
+const WORDS = { in_stock: "In stock", reserved: "Reserved", booked_out: "Marketing", in_transit: "In transit",
   damaged: "Damaged", not_received: "Not received", sold: "Sold" };
-const WORDS_RU = { in_stock: "В наличии", reserved: "В резерве", booked_out: "Выдано", in_transit: "В пути",
+const WORDS_RU = { in_stock: "В наличии", reserved: "В резерве", booked_out: "Маркетинг", in_transit: "В пути",
   damaged: "Повреждено", not_received: "Не получено", sold: "Продано" };
 
 // The browser's only proxy is this local one, which writes down and refuses every connection: nothing the browser opens

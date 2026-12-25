@@ -64,7 +64,7 @@ const RU = {
   "To order": "Под заказ",
   "Damaged": "Повреждено",
   "Reserved": "В резерве",
-  "Booked out": "Выдано",
+  "Marketing": "Маркетинг",
   "Held": "Не в продаже",
   "On request": "По запросу",
   "Price on request": "Цена по запросу",
@@ -250,16 +250,18 @@ const oneLine = (s) => String(s).replace(/(\d) (?=\d|so'm|сум)/g, "$1\u00a0")
 // Like fmtUZS but always shows the number (for filter pills), ignoring the hide-amounts toggle.
 const fmtAmt = (n) => Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " so'm");
 // What a design is on a card and in the page header, first match wins: in stock, in transit, to order (marked, with nothing
-// in stock or on its way), held (its only pieces are damaged, reserved or booked out) or sold out.
+// in stock or on its way), held (its only pieces are damaged, reserved or lent to marketing) or sold out.
 // The same fields come on a colour (variant), so the design page asks it of a colour too.
 const availOf = (m) => (m.in_stock ? "in" : m.qty_transit > 0 ? "transit" : m.to_order ? "order" : heldState(m) || "out");
 // The one word for each, on the card, the design page, a colour's chip and the selection.
-const STOCK_WORD = { in: "In stock", transit: "In transit", order: "To order", damaged: "Damaged", reserved: "Reserved", booked: "Booked out", held: "Held", request: "On request", out: "Sold out" };
+const STOCK_WORD = { in: "In stock", transit: "In transit", order: "To order", damaged: "Damaged", reserved: "Reserved", booked: "Marketing", held: "Held", request: "On request", out: "Sold out" };
 // Held pieces (22 Dec 2026). The service says `held`; why (the three counts) it says only to a page that asks, and the page
 // asks out of client view only (call). In client view a held design is "On request", whatever is known of it. "Held" is the
 // neutral word for staff while the reason is not there yet (client view just left). A service from before says neither: "Sold out".
 const HELD_COUNTS = [["qty_damaged", "damaged"], ["qty_reserved", "reserved"], ["qty_booked_out", "booked"]];
 const heldOn = () => !!(S.ref && S.ref.capabilities && S.ref.capabilities.held_reasons);
+// The labels piece by piece, and the three of them as filters (25 Dec 2026, pieces.js): with a service that knows them.
+const piecesOn = () => !!(S.ref && S.ref.capabilities && S.ref.capabilities.piece_states);
 const isHeld = (m) => !!m.held || HELD_COUNTS.some(([k]) => m[k] > 0);
 // In client view a sold-out design or colour that is opened reads "On request" too, exactly as a held one: no price stands without a
 // word, and nothing tells the two apart (the grid leaves sold-out designs out altogether: list.js forView).
@@ -277,6 +279,8 @@ const colourShown = (variants, want) => variants.find((x) => x.variant_id === wa
 function dropReasons(x) {
   if (!x || typeof x !== "object") return x;
   for (const [k] of HELD_COUNTS) if (k in x) delete x[k];
+  if (Array.isArray(x.piece_states)) delete x.piece_states;   // a colour's pieces; the word itself stays among the service's capabilities
+  delete x.can_reserve;
   for (const v of Object.values(x)) dropReasons(v);
   return x;
 }
@@ -305,6 +309,9 @@ async function call(action, payload = {}) {
   // why a piece is held: asked by staff's page only, and only of a service that knows the question
   const hasReasons = heldOn() && (action === "model" || action === "facets" || (action === "list" && !payload.filter_version));
   if (hasReasons && !S.client) body.held_reasons = true;
+  // the pieces with their labels, and the labels as filters: the same rule
+  const byPiece = piecesOn() && (action === "model" || action === "facets" || (action === "list" && LABELS.includes((payload.filters || {}).availability)));
+  if (byPiece && !S.client) body.piece_states = true;
   if (foldsOn() && (action === "model" || (action === "list" && !payload.filter_version))) body.folds = true;   // with each design its versions (the filtered list: v2Req)
   let res;
   try {
@@ -367,7 +374,7 @@ function realHash(hash) {
   return n ? addrs()[n[1] - 1] || "#/" : hash;   // not kept here (another tab): the start page
 }
 const tellsStaff = (hash) => {
-  if (/^#\/model\/|^#\/selection\?.|[?&](avail=(held|out)|stock=out|incomplete=|sort=(reference|completeness))/.test(hash)) return true;
+  if (/^#\/model\/|^#\/selection\?.|[?&](avail=(held|out|damaged|reserved|marketing)|stock=out|incomplete=|sort=(reference|completeness))/.test(hash)) return true;
   const q = new URLSearchParams(hash.split("?")[1] || "").get("q");
   return !!q && !saysQ(q);
 };
@@ -387,8 +394,9 @@ function keepAddress() {
 // Catalogue opens on the floor. A choice the person makes (the All / In stock switch, the Stock chips, taking the
 // pill off) holds for the session; a search with text looks in everything, so a reference not in stock is found.
 const AVAIL_KEY = "cat_avail";
-const AVAILS = ["all", "boutique", "transit", "order", "out", "held"];
-const isAvail = (v) => AVAILS.includes(v) && (v !== "held" || heldOn()) && !(v === "out" && S.client);   // "held": only with a service that knows it; "out": never the client's list
+const LABELS = ["reserved", "marketing", "damaged"];   // every design with such a piece, whatever else of it is in stock
+const AVAILS = ["all", "boutique", "transit", "order", "out", "held", ...LABELS];
+const isAvail = (v) => AVAILS.includes(v) && (v !== "held" || heldOn()) && (!LABELS.includes(v) || piecesOn()) && !(S.client && (v === "out" || LABELS.includes(v)));   // "held", the labels: only with a service that knows them; "out", the labels: never the client's list
 // a staff member's "Held" does not become the client's list
 function availPref() { try { const v = sessionStorage.getItem(AVAIL_KEY); return isAvail(v) && !(v === "held" && S.client) ? v : null; } catch (e) { return null; } }
 function chooseAvail(v) { if (!isAvail(v)) return; try { sessionStorage.setItem(AVAIL_KEY, v); } catch (e) { /* private mode: the default stays */ } }
@@ -506,6 +514,7 @@ function goBack(fallbackHash) {
 // scroll the list, because the page no longer shows A.
 async function route() {
   S.versionSeq = (S.versionSeq || 0) + 1;   // a version still on its way (openVersion) is not wanted any more
+  pieceUnask();
   if (S.locked) return render();
   keepAddress();
   if (S.client && parseHash().view === "reports") {   // the error reports are the owner's: in client view their address is the start page
@@ -611,7 +620,7 @@ const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function render() {
   document.documentElement.lang = LANG;
   document.title = "Delardi " + toolName(true);
-  const app = $("#app"), refocus = listFocus();
+  const app = $("#app"), refocus = listFocus() || pieceFocus();
   app.innerHTML = "";
   const closed = startPage(), gated = S.locked && !closed;
   app.className = gated ? "gated" : "";
@@ -639,6 +648,7 @@ function render() {
   // (a list that arrives after Filters opened, the connection coming back, Show more). The language drawn again only.
   if (S.sheet) { if (S.sheetEls && S.sheetEls.goBtn.isConnected) syncSheetV2(); else renderSheetV2(); }
   if (S.report) renderReport();
+  if (S.piece) renderPieceForm();
   if (S.selSheet) renderSheetOptions();
   syncSticky();
   if (refocus) refocus();
@@ -773,8 +783,8 @@ function applyTheme() {
      * matching is variant-consistent, done on the server;
      * the filter sheet shows live counts from the `facets` action, ruled-out
        options greyed, groups that do not apply hidden;
-     * availability is all / boutique ("In stock") / transit / order / out / held
-       (offered to staff only; "On request" in client view), beside
+     * availability is all / boutique ("In stock") / transit / order / out and,
+       for staff, reserved / marketing / damaged (a service from before: held, "On request" in client view), beside
        stone presence (with/without/unspecified), discrete case diameters and typed sizes.
    The filtered `list` returns matches as model ids only, so the cards are fetched
    through the plain `list` by ids (v2List).
@@ -782,7 +792,8 @@ function applyTheme() {
    so (route, renderList) and the rest of the page works as usual. */
 function v2on() { return !!(S.ref && S.ref.capabilities && S.ref.capabilities.filter_version === 2); }
 const AVAIL_NAMES = { all: ["All", "Все"], boutique: ["In stock", "В наличии"], transit: ["In transit", "В пути"], order: ["To order", "Под заказ"], out: ["Sold out", "Нет в наличии"],
-  held: ["Held (damaged, reserved, booked out)", "Не в продаже (повреждено, в резерве, выдано)"] };
+  reserved: ["Reserved", "В резерве"], marketing: ["Marketing", "Маркетинг"], damaged: ["Damaged", "Повреждено"],
+  held: ["Held (damaged, reserved, marketing)", "Не в продаже (повреждено, в резерве, маркетинг)"] };
 const availName = (v) => (v === "held" && S.client ? tr("On request") : nmL(AVAIL_NAMES, v));
 const PRESENCE_NAMES = { with_stones: ["With stones", "С камнями"], without_stones: ["No stones", "Без камней"], unspecified: ["Unspecified", "Не указано"] };
 const nmL = (map, k) => (map[k] ? map[k][LANG === "ru" ? 1 : 0] : k);

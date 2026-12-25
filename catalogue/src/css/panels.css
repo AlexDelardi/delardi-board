@@ -12,14 +12,16 @@
 .sheet .range { display: flex; gap: 8px; align-items: center; }
 .sheet .err { margin: 4px 0 0; color: var(--alert); font-size: 13px; }
 .sheet .err:empty { display: none; }
+.sheet .hint { margin: 4px 0 0; color: var(--slate); font-size: 13px; line-height: 1.45; }
 .sheet .page-sub { margin: 16px 0 0; }
 .sheet footer { display: flex; flex: none; gap: 12px; padding: 16px 24px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--mist); }
 .sheet footer .btn { flex: 1; min-width: 0; padding: 4px 8px; text-align: center; }
 .check { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; }
 .check input { flex: none; width: 20px; height: 20px; }
 /* 16 px in a field: an iPad does not zoom in on it */
-.sheet input[type="text"], .sheet select, .sheet textarea { font-size: 16px; }
+.sheet input[type="text"], .sheet input[type="date"], .sheet select, .sheet textarea { font-size: 16px; }
 .sheet textarea { display: block; min-height: 144px; }
+.piece-form textarea { min-height: 96px; }
 @media (max-width: 599px) { .sheet header, .sheet footer { padding-left: 16px; padding-right: 16px; } .sheet .scroll { padding: 0 16px 16px; } }
 
 /* --------------------------------------------------- the reports' page */

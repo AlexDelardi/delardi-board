@@ -1,5 +1,5 @@
 # Production's own answer to db/checks/drift.sql, with the day it was read. Written only after the query was run on
 # production (SQL Editor or the read-only connector); db/dev/refresh_baseline.sh requires it to equal drift.expected.
-# after 20270110_acc_w6_01_access was applied (25 Dec 2026, through the connector)
+# after 20270120_cat_state_01_labels was applied (25 Dec 2026, through the connector)
 # read: 2026-12-25
-relations=123:e5d45b99 constraints=362:a48c511b indexes=251:55c3a781 triggers=52:e8d00eba views=14:212f9ca0 sequences=50:2a3814f6 policies=0:d41d8cd9 function_text=321:d1440393 function_settings=321:165accf3 function_rights=321:33713b6d table_rights=123:d6d6c3f2 sequence_rights=50:8378d637 schema_rights=1:4257d5a7 defaults=4:043d54df types=2:27e92b36
+relations=123:710c50c3 constraints=362:a48c511b indexes=251:55c3a781 triggers=52:e8d00eba views=14:212f9ca0 sequences=50:2a3814f6 policies=0:d41d8cd9 function_text=322:93fc38f8 function_settings=322:68e0f91f function_rights=322:02118249 table_rights=123:d6d6c3f2 sequence_rights=50:8378d637 schema_rights=1:4257d5a7 defaults=4:043d54df types=2:27e92b36

@@ -90,7 +90,7 @@ const RU = {
   "HS code": "Код ТН ВЭД",
   "ИКПУ": "ИКПУ",
   "Sold": "Продано",
-  "Booked out": "Выдано",
+  "Marketing": "Маркетинг",
   "Design": "Модель",
   "Import": "Импорт",
 };
@@ -139,7 +139,7 @@ const stateOrder = () => (S.training ? TRAIN_STATE_ORDER : STATE_ORDER);
 const STATE_WORDS = {
   in_stock: { en: "In stock", ru: "В наличии" },
   reserved: { en: "Reserved", ru: "В резерве" },
-  booked_out: { en: "Booked out", ru: "Выдано" },
+  booked_out: { en: "Marketing", ru: "Маркетинг" },
   in_transit: { en: "In transit", ru: "В пути" },
   damaged: { en: "Damaged", ru: "Повреждено" },
   not_received: { en: "Not received", ru: "Не получено" },

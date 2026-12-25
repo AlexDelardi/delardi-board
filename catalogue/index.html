@@ -517,6 +517,19 @@ button.card { width: 100%; padding-left: 0; padding-right: 0; background: transp
 .mp-stock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; color: var(--slate); font-size: 15px; }
 .mp-stock .stock { font-size: 15px; }
 
+.mp-pieces { margin: 16px 0 0; }
+.mp-pieces > .lbl { margin: 0 0 4px; color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.piece-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--mist); }
+.piece { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 12px; font-size: 15px; }
+.piece + .piece { border-top: 1px solid var(--mist); }
+.p-main { flex: 1 1 200px; min-width: 0; }
+.p-name { color: var(--navy-deep); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.p-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; color: var(--slate); font-size: 13px; }
+.p-state .stock { font-size: 13px; }
+.p-note { color: var(--slate); font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-act { display: flex; flex-wrap: wrap; gap: 8px; }
+.mp-pieces > .btn { margin-top: 8px; }
+
 .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin: 16px 0; padding: 16px 0; border-top: 1px solid var(--mist); border-bottom: 1px solid var(--mist); }
 .fact { min-width: 0; }
 .fact dt, .adv .lbl { margin: 0 0 4px; color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
@@ -728,13 +741,15 @@ button.card { width: 100%; padding-left: 0; padding-right: 0; background: transp
 .sheet .range { display: flex; gap: 8px; align-items: center; }
 .sheet .err { margin: 4px 0 0; color: var(--alert); font-size: 13px; }
 .sheet .err:empty { display: none; }
+.sheet .hint { margin: 4px 0 0; color: var(--slate); font-size: 13px; line-height: 1.45; }
 .sheet .page-sub { margin: 16px 0 0; }
 .sheet footer { display: flex; flex: none; gap: 12px; padding: 16px 24px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--mist); }
 .sheet footer .btn { flex: 1; min-width: 0; padding: 4px 8px; text-align: center; }
 .check { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; }
 .check input { flex: none; width: 20px; height: 20px; }
-.sheet input[type="text"], .sheet select, .sheet textarea { font-size: 16px; }
+.sheet input[type="text"], .sheet input[type="date"], .sheet select, .sheet textarea { font-size: 16px; }
 .sheet textarea { display: block; min-height: 144px; }
+.piece-form textarea { min-height: 96px; }
 @media (max-width: 599px) { .sheet header, .sheet footer { padding-left: 16px; padding-right: 16px; } .sheet .scroll { padding: 0 16px 16px; } }
 
 .reports-link { margin-top: 12px; }
@@ -813,7 +828,7 @@ const RU = {
   "To order": "Под заказ",
   "Damaged": "Повреждено",
   "Reserved": "В резерве",
-  "Booked out": "Выдано",
+  "Marketing": "Маркетинг",
   "Held": "Не в продаже",
   "On request": "По запросу",
   "Price on request": "Цена по запросу",
@@ -984,9 +999,10 @@ function fmtUZS(n) {
 const oneLine = (s) => String(s).replace(/(\d) (?=\d|so'm|сум)/g, "$1\u00a0");
 const fmtAmt = (n) => Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " so'm");
 const availOf = (m) => (m.in_stock ? "in" : m.qty_transit > 0 ? "transit" : m.to_order ? "order" : heldState(m) || "out");
-const STOCK_WORD = { in: "In stock", transit: "In transit", order: "To order", damaged: "Damaged", reserved: "Reserved", booked: "Booked out", held: "Held", request: "On request", out: "Sold out" };
+const STOCK_WORD = { in: "In stock", transit: "In transit", order: "To order", damaged: "Damaged", reserved: "Reserved", booked: "Marketing", held: "Held", request: "On request", out: "Sold out" };
 const HELD_COUNTS = [["qty_damaged", "damaged"], ["qty_reserved", "reserved"], ["qty_booked_out", "booked"]];
 const heldOn = () => !!(S.ref && S.ref.capabilities && S.ref.capabilities.held_reasons);
+const piecesOn = () => !!(S.ref && S.ref.capabilities && S.ref.capabilities.piece_states);
 const isHeld = (m) => !!m.held || HELD_COUNTS.some(([k]) => m[k] > 0);
 const stateShown = (m) => { const a = availOf(m); return S.client && a === "out" ? "request" : a; };
 const heldState = (m) => (!isHeld(m) ? null : S.client ? "request" : (HELD_COUNTS.find(([k]) => m[k] > 0) || [null, "held"])[1]);
@@ -999,6 +1015,8 @@ const colourShown = (variants, want) => variants.find((x) => x.variant_id === wa
 function dropReasons(x) {
   if (!x || typeof x !== "object") return x;
   for (const [k] of HELD_COUNTS) if (k in x) delete x[k];
+  if (Array.isArray(x.piece_states)) delete x.piece_states;
+  delete x.can_reserve;
   for (const v of Object.values(x)) dropReasons(v);
   return x;
 }
@@ -1022,6 +1040,8 @@ async function call(action, payload = {}) {
   if (S.session) body.token = S.session.token;
   const hasReasons = heldOn() && (action === "model" || action === "facets" || (action === "list" && !payload.filter_version));
   if (hasReasons && !S.client) body.held_reasons = true;
+  const byPiece = piecesOn() && (action === "model" || action === "facets" || (action === "list" && LABELS.includes((payload.filters || {}).availability)));
+  if (byPiece && !S.client) body.piece_states = true;
   if (foldsOn() && (action === "model" || (action === "list" && !payload.filter_version))) body.folds = true;
   let res;
   try {
@@ -1073,7 +1093,7 @@ function realHash(hash) {
   return n ? addrs()[n[1] - 1] || "#/" : hash;
 }
 const tellsStaff = (hash) => {
-  if (/^#\/model\/|^#\/selection\?.|[?&](avail=(held|out)|stock=out|incomplete=|sort=(reference|completeness))/.test(hash)) return true;
+  if (/^#\/model\/|^#\/selection\?.|[?&](avail=(held|out|damaged|reserved|marketing)|stock=out|incomplete=|sort=(reference|completeness))/.test(hash)) return true;
   const q = new URLSearchParams(hash.split("?")[1] || "").get("q");
   return !!q && !saysQ(q);
 };
@@ -1089,8 +1109,9 @@ function keepAddress() {
   if (location.hash && addrHere() !== location.hash) { try { history.replaceState(history.state, "", addrHere()); } catch (e) { } }
 }
 const AVAIL_KEY = "cat_avail";
-const AVAILS = ["all", "boutique", "transit", "order", "out", "held"];
-const isAvail = (v) => AVAILS.includes(v) && (v !== "held" || heldOn()) && !(v === "out" && S.client);
+const LABELS = ["reserved", "marketing", "damaged"];
+const AVAILS = ["all", "boutique", "transit", "order", "out", "held", ...LABELS];
+const isAvail = (v) => AVAILS.includes(v) && (v !== "held" || heldOn()) && (!LABELS.includes(v) || piecesOn()) && !(S.client && (v === "out" || LABELS.includes(v)));
 function availPref() { try { const v = sessionStorage.getItem(AVAIL_KEY); return isAvail(v) && !(v === "held" && S.client) ? v : null; } catch (e) { return null; } }
 function chooseAvail(v) { if (!isAvail(v)) return; try { sessionStorage.setItem(AVAIL_KEY, v); } catch (e) { } }
 const defaultAvail = (q) => (q ? "all" : availPref() || "boutique");
@@ -1173,6 +1194,7 @@ function goBack(fallbackHash) {
 
 async function route() {
   S.versionSeq = (S.versionSeq || 0) + 1;
+  pieceUnask();
   if (S.locked) return render();
   keepAddress();
   if (S.client && parseHash().view === "reports") {
@@ -1272,7 +1294,7 @@ const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function render() {
   document.documentElement.lang = LANG;
   document.title = "Delardi " + toolName(true);
-  const app = $("#app"), refocus = listFocus();
+  const app = $("#app"), refocus = listFocus() || pieceFocus();
   app.innerHTML = "";
   const closed = startPage(), gated = S.locked && !closed;
   app.className = gated ? "gated" : "";
@@ -1298,6 +1320,7 @@ function render() {
   else main.append(...renderStart());
   if (S.sheet) { if (S.sheetEls && S.sheetEls.goBtn.isConnected) syncSheetV2(); else renderSheetV2(); }
   if (S.report) renderReport();
+  if (S.piece) renderPieceForm();
   if (S.selSheet) renderSheetOptions();
   syncSticky();
   if (refocus) refocus();
@@ -1407,7 +1430,8 @@ function applyTheme() {
 
 function v2on() { return !!(S.ref && S.ref.capabilities && S.ref.capabilities.filter_version === 2); }
 const AVAIL_NAMES = { all: ["All", "Все"], boutique: ["In stock", "В наличии"], transit: ["In transit", "В пути"], order: ["To order", "Под заказ"], out: ["Sold out", "Нет в наличии"],
-  held: ["Held (damaged, reserved, booked out)", "Не в продаже (повреждено, в резерве, выдано)"] };
+  reserved: ["Reserved", "В резерве"], marketing: ["Marketing", "Маркетинг"], damaged: ["Damaged", "Повреждено"],
+  held: ["Held (damaged, reserved, marketing)", "Не в продаже (повреждено, в резерве, маркетинг)"] };
 const availName = (v) => (v === "held" && S.client ? tr("On request") : nmL(AVAIL_NAMES, v));
 const PRESENCE_NAMES = { with_stones: ["With stones", "С камнями"], without_stones: ["No stones", "Без камней"], unspecified: ["Unspecified", "Не указано"] };
 const nmL = (map, k) => (map[k] ? map[k][LANG === "ru" ? 1 : 0] : k);
@@ -3357,9 +3381,16 @@ function renderCollections(brandSel) {
   return out;
 }
 
+function labelAsked(m) {
+  const want = !S.client && parseHash().view === "list" && S.list && S.list.f && LABELS.includes(S.list.f.availability) ? S.list.f.availability : null;
+  if (!want) return null;
+  const [count, state] = HELD_COUNTS.find(([, st]) => st === (want === "marketing" ? "booked" : want));
+  return [m, ...((m.fold && m.fold.versions) || [])].some((x) => x[count] > 0) ? state : null;
+}
 function card(m) {
   const avail = stateShown(m);
   const out = avail === "out";
+  const asked = labelAsked(m);
   const vs = versionsOf(m), golds = vs ? GOLD_ORDER.filter((g) => vs.some((v) => v.gold === g)) : [];
   const dots = golds.length > 1 ? el("div", { class: "dots", "aria-label": tr("Colours") }, golds.map((g) => el("span", { class: "dot " + g, title: goldName(g) })))
     : (m.colours && m.colours.length > 1) ? el("div", { class: "dots", "aria-label": tr("Colours") }, m.colours.map((c, i) => {
@@ -3368,7 +3399,8 @@ function card(m) {
     return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (stateShown(c) === "out" ? " out" : ""), title: name });
   })) : null;
   const tbc = !S.client && m.missing_crucial && m.missing_crucial.length;
-  const hash = "#/model/" + encodeURIComponent(m.model_id), cls = "card" + (out ? " out" : "");
+  const at = asked && S.list.pref && S.list.pref[m.model_id];
+  const hash = "#/model/" + encodeURIComponent(m.model_id) + (at ? "?v=" + encodeURIComponent(at) : ""), cls = "card" + (out ? " out" : "");
   const link = el(S.client ? "button" : "a", S.client ? { class: cls, type: "button", onclick: () => go(hash) } : { class: cls, href: hash }, [
     photoBox(m),
     el("div", { class: "b" }, [
@@ -3382,7 +3414,7 @@ function card(m) {
         avail === "order"
           ? el("span", { class: "price", "data-order-price": "1", text: cardPrice(m) })
           : cardPrice(m) ? el("span", { class: "price", text: cardPrice(m) }) : null,
-        avail === "in" ? null : stockWord(avail),
+        asked || avail !== "in" ? stockWord(asked || avail) : null,
       ]),
     ]),
   ]);
@@ -3557,6 +3589,7 @@ function listTitleV2(o) {
   if (o.availability === "boutique") return tr("Everything in stock");
   if (o.availability === "transit") return tr("In transit");
   if (o.availability === "order") return tr("To order");
+  if (LABELS.includes(o.availability)) return availName(o.availability);
   if (o.availability === "held") return tr(S.client ? "On request" : "Held");
   return tr("Catalogue");
 }
@@ -4386,6 +4419,7 @@ function renderModel() {
       switcher,
       price ? el("div", { class: "mp-price" + (v.in_stock || toOrder ? "" : " out"), text: price }) : null,
       stock,
+      piecesBlock(M.data, v),
       facts,
       el("div", { class: "mp-actions" }, [pick, report]),
     ]),
@@ -4599,6 +4633,192 @@ async function clearNew(m, btn) {
 }
 
 Object.assign(RU, {
+  "Pieces": "Изделия",
+  "No serial number": "Без серийного номера",
+  "Reserve": "В резерв",
+  "Back in stock": "Вернуть в наличие",
+  "Reserve {p}": "В резерв: {p}",
+  "Marketing: {p}": "Маркетинг: {p}",
+  "Back in stock: {p}": "Вернуть в наличие: {p}",
+  "until {d}": "до {d}",
+  "back {d}": "вернуть {d}",
+  "was until {d}": "срок был до {d}",
+  "For {who}": "Для: {who}",
+  "Show all {n} pieces": "Показать все изделия: {n}",
+  "Reserve a piece": "Поставить в резерв",
+  "Lend to marketing": "Выдать в маркетинг",
+  "Until when": "До какого дня",
+  "Return date": "Когда вернут",
+  "Client reference": "Код клиента",
+  "Who has it and why": "У кого и зачем",
+  "Note": "Заметка",
+  "Optional": "Необязательно",
+  "After this day the piece stays reserved until somebody puts it back in stock.": "После этого дня изделие остаётся в резерве, пока его не вернут в наличие.",
+  "The whole team can read this. Write the client's reference, not the name.": "Это видит вся команда. Указывайте код клиента, а не имя.",
+  "Save": "Сохранить",
+  "Saving…": "Сохраняем…",
+  "The label was not saved.": "Отметка не сохранена.",
+  "Reserved.": "В резерве.",
+  "Lent to marketing.": "Выдано в маркетинг.",
+  "The piece is back in stock.": "Изделие снова в наличии.",
+  "Put this piece back in stock?": "Вернуть изделие в наличие?",
+  "It can be sold again. The date, the client and the note are taken off.": "Его снова можно продать. Дата, клиент и заметка снимаются.",
+  "That is not a date.": "Это не дата.",
+  "The date is in the past.": "Эта дата уже прошла.",
+  "Write who has it and why.": "Напишите, у кого изделие и зачем.",
+  "Your account cannot reserve or lend pieces.": "Вам не разрешено резервировать и выдавать изделия.",
+  "That change is not made in the Catalogue.": "Это изменение делается не в каталоге.",
+  "The piece was not found.": "Изделие не найдено.",
+  "The piece has changed meanwhile. Look again.": "Изделие тем временем изменилось. Посмотрите ещё раз.",
+  "The note can be at most 500 characters.": "Заметка: не больше 500 знаков.",
+  "No client with that reference.": "Клиента с таким кодом нет.",
+});
+const PIECES_SHOWN = 6, RESERVE_DAYS = 3;
+const PIECE_KEY = { in_stock: "in", reserved: "reserved", booked_out: "booked", damaged: "damaged" };
+
+const dayFrom = (n) => new Date(Date.now() + (5 + 24 * n) * 3600e3).toISOString().slice(0, 10);
+const PIECE_MONTHS = { en: "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" "), ru: "янв фев мар апр мая июн июл авг сен окт ноя дек".split(" ") };
+const dayText = (iso) => { const [y, m, d] = String(iso).split("-").map(Number); return d + " " + PIECE_MONTHS[LANG === "ru" ? "ru" : "en"][m - 1] + " " + y; };
+const pieceName = (p) => p.serial || tr("No serial number");
+const pieceLine = (p) => [pieceName(p), p.size ? tr("Size {s}", { s: p.size }) : null].filter(Boolean).join(" · ");
+const pieceDay = (p) => (!p.until ? null : tr(p.until < dayFrom(0) ? "was until {d}" : p.state === "booked_out" ? "back {d}" : "until {d}", { d: dayText(p.until) }));
+
+function piecesBlock(d, v) {
+  const all = v.piece_states;
+  if (S.client || !Array.isArray(all) || !all.length) return null;
+  const sorted = [...all.filter((p) => p.state !== "in_stock"), ...all.filter((p) => p.state === "in_stock")];
+  const open = S.piecesAll === v.variant_id, shown = open || sorted.length <= PIECES_SHOWN ? sorted : sorted.slice(0, PIECES_SHOWN);
+  const button = (p, label, name, act) => el("button", { class: "btn", type: "button", "aria-label": tr(name, { p: pieceName(p) }), onclick: act, text: tr(label) });
+  const row = (p) => {
+    const day = pieceDay(p), who = p.client_name || p.client;
+    return el("li", { class: "piece", "data-piece": p.piece_id }, [
+      el("div", { class: "p-main" }, [
+        el("div", { class: "p-name", text: pieceLine(p) }),
+        el("div", { class: "p-state" }, [stockWord(PIECE_KEY[p.state]), day ? el("span", { class: "p-day", text: day }) : null]),
+        who ? el("div", { class: "p-note", text: tr("For {who}", { who }) }) : null,
+        p.note ? el("div", { class: "p-note", text: p.note }) : null,
+      ]),
+      !d.can_reserve || p.state === "damaged" ? null : el("div", { class: "p-act" }, p.state === "in_stock"
+        ? [button(p, "Reserve", "Reserve {p}", () => openPiece(p, "reserved")), button(p, "Marketing", "Marketing: {p}", () => openPiece(p, "booked_out"))]
+        : [button(p, "Back in stock", "Back in stock: {p}", () => pieceBack(p))]),
+    ]);
+  };
+  return el("section", { class: "mp-pieces", "aria-label": tr("Pieces") }, [
+    el("div", { class: "lbl", text: tr("Pieces") }),
+    el("ul", { class: "piece-list" }, shown.map(row)),
+    shown.length < sorted.length ? el("button", { class: "btn quiet", id: "pieces-all", type: "button", text: tr("Show all {n} pieces", { n: sorted.length }),
+      onclick: () => { S.piecesAll = v.variant_id; render(); const next = document.querySelectorAll(".piece")[PIECES_SHOWN], b = next && $("button", next); if (b) b.focus({ preventScroll: true }); } }) : null,
+  ]);
+}
+function pieceFocus() {
+  const n = document.activeElement, li = n && n.closest && n.closest(".piece");
+  if (!li) return null;
+  const id = li.dataset.piece;
+  return () => {
+    if (S.locked || document.activeElement !== document.body) return;
+    const to = [...document.querySelectorAll(".piece")].find((x) => x.dataset.piece === id), b = to && $("button", to);
+    if (b) b.focus({ preventScroll: true });
+  };
+}
+
+const halfDate = (P) => { const v = P.els && P.els.until.validity; return !!v && v.badInput; };
+const pieceTyped = () => !!(S.piece && !S.piece.sending && !S.piece.done && (S.piece.until !== S.piece.until0 || halfDate(S.piece) || S.piece.client.trim() || S.piece.note.trim()));
+function openPiece(p, state) {
+  const until0 = state === "reserved" ? dayFrom(RESERVE_DAYS) : "";
+  const P = S.piece = { p, state, until: until0, until0, client: "", note: "", sending: false, done: false, wrong: null, error: null, design: S.model.id };
+  P.form = el("form", { class: "panel sheet piece-form", role: "dialog", "aria-modal": "true", novalidate: "novalidate", onsubmit: (e) => { e.preventDefault(); savePiece(P); } });
+  renderPieceForm();
+  openPanel(P.form, { focus: state === "reserved" ? "#pc-until" : "#pc-note", opener: '.piece[data-piece="' + p.piece_id + '"] button', closed: () => { S.piece = null; }, holds: pieceTyped });
+}
+function pieceWrong(P) {
+  if (halfDate(P)) return ["until", "That is not a date."];
+  if (P.until && P.until < dayFrom(0)) return ["until", "The date is in the past."];
+  if (P.state === "booked_out" && !P.note.trim()) return ["note", "Write who has it and why."];
+  return null;
+}
+async function savePiece(P) {
+  if (P.sending) return;
+  P.wrong = pieceWrong(P); P.error = null;
+  if (P.wrong) { syncPiece(P); P.els[P.wrong[0]].focus(); return; }
+  P.sending = true; syncPiece(P);
+  const failed = await setPiece(P.design, { piece_id: P.p.piece_id, from: P.p.state, since: P.p.since, state: P.state, until: P.until || null, client: P.state === "reserved" ? P.client.trim() || null : null, note: P.note.trim() || null }, () => { P.done = true; });
+  P.sending = false;
+  if (S.locked) return;
+  if (failed) {
+    if (S.piece !== P) { staffToast(tr("The label was not saved.") + " " + failed, true); return; }
+    P.error = failed; syncPiece(P); return;
+  }
+  if (S.piece === P) { kitConfirmCancel(); S.panel.close(true, "sent"); }
+  staffToast(tr(P.state === "reserved" ? "Reserved." : "Lent to marketing."));
+}
+const pieceBusy = new Set();
+let pieceAsking = false;
+const pieceUnask = () => { if (pieceAsking) kitConfirmCancel(); };
+async function pieceBack(p) {
+  if (pieceBusy.has(p.piece_id)) return;
+  const design = S.model.id;
+  pieceAsking = true;
+  const yes = await kitConfirm({ title: tr("Put this piece back in stock?"), lang: LANG, ok: tr("Back in stock"),
+    body: [pieceLine(p), [tr(STOCK_WORD[PIECE_KEY[p.state]]), pieceDay(p)].filter(Boolean).join(", "), tr("It can be sold again. The date, the client and the note are taken off.")] });
+  pieceAsking = false;
+  if (!yes || S.locked || S.client || pieceBusy.has(p.piece_id)) return;
+  pieceBusy.add(p.piece_id);
+  const failed = await setPiece(design, { piece_id: p.piece_id, from: p.state, since: p.since, state: "in_stock" });
+  pieceBusy.delete(p.piece_id);
+  if (S.locked) return;
+  staffToast(failed ? tr("The label was not saved.") + " " + failed : tr("The piece is back in stock."), !!failed);
+}
+async function setPiece(design, change, saved) {
+  const sess = S.session;
+  let failed = null;
+  try { await call("set_piece_state", change); if (saved) saved(); } catch (e) { failed = e.message; }
+  if (S.locked || S.client || S.session !== sess) return failed;
+  const it = (m) => !!m && (m.model_id === design || ((m.fold && m.fold.versions) || []).some((x) => x.model_id === design));
+  if (S.model) S.model.sisters = null;
+  await askAgain(it, (d) => !!d && (it(d.model) || (d.linked || []).some(it)));
+  return failed;
+}
+function renderPieceForm() {
+  const P = S.piece;
+  if (!P) return;
+  if (P.lang === LANG) { syncPiece(P); return; }
+  P.lang = LANG;
+  const reserve = P.state === "reserved", title = tr(reserve ? "Reserve a piece" : "Lend to marketing");
+  const typed = (key) => (e) => { P[key] = e.target.value; if (P.wrong && P.wrong[0] === key) { P.wrong = null; syncPiece(P); } };
+  const until = el("input", { type: "date", id: "pc-until", min: dayFrom(0), "aria-describedby": "pc-until-err", oninput: typed("until"), onchange: typed("until") });
+  const client = reserve ? el("input", { type: "text", id: "pc-client", maxlength: "20", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", placeholder: "DLD-…", oninput: typed("client") }) : null;
+  const note = el("textarea", { id: "pc-note", rows: "3", maxlength: "500", "aria-required": reserve ? null : "true", "aria-describedby": "pc-note-err pc-note-hint", oninput: typed("note") });
+  until.value = P.until; note.value = P.note; if (client) client.value = P.client;
+  const err = (id) => el("p", { class: "err", id, role: "alert" });
+  const untilErr = err("pc-until-err"), noteErr = err("pc-note-err"), fail = el("div"), send = el("button", { class: "btn primary", type: "submit" });
+  const label = (id, text, optional) => el("label", { class: "lbl", for: id, text: tr(text) + (optional ? " · " + tr("Optional") : "") });
+  P.els = { until, client, note, untilErr, noteErr, fail, send };
+  const when = el("div", { class: "grp" }, [label("pc-until", reserve ? "Until when" : "Return date", true), until, untilErr,
+    reserve ? el("p", { class: "hint", text: tr("After this day the piece stays reserved until somebody puts it back in stock.") }) : null]);
+  const why = el("div", { class: "grp" }, [label("pc-note", reserve ? "Note" : "Who has it and why", reserve), note, noteErr,
+    el("p", { class: "hint", id: "pc-note-hint", text: tr("The whole team can read this. Write the client's reference, not the name.") })]);
+  P.form.setAttribute("aria-label", title);
+  P.form.replaceChildren(panelHead(title),
+    el("div", { class: "scroll" }, [el("p", { class: "page-sub", text: pieceLine(P.p) }),
+      ...(reserve ? [when, el("div", { class: "grp" }, [label("pc-client", "Client reference", true), client]), why] : [why, when]), fail]),
+    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: leavePanel, text: tr("Cancel") }), send]));
+  P.said = undefined;
+  syncPiece(P);
+}
+function syncPiece(P) {
+  const { until, client, note, untilErr, noteErr, fail, send } = P.els;
+  for (const n of [until, client, note]) if (n) n.readOnly = P.sending;
+  for (const [key, n, line] of [["until", until, untilErr], ["note", note, noteErr]]) {
+    const bad = !!P.wrong && P.wrong[0] === key, text = bad ? tr(P.wrong[1]) : "";
+    if (bad) n.setAttribute("aria-invalid", "true"); else n.removeAttribute("aria-invalid");
+    if (line.textContent !== text) line.textContent = text;
+  }
+  if (P.said !== P.error) { P.said = P.error; fail.replaceChildren(...(P.error ? [errorPanel(tr("The label was not saved."), P.error)] : [])); if (P.error) fail.scrollIntoView({ block: "nearest" }); }
+  send.textContent = tr(P.sending ? "Saving…" : P.state === "reserved" ? "Reserve" : "Save");
+  if (P.sending) send.setAttribute("aria-disabled", "true"); else send.removeAttribute("aria-disabled");
+}
+
+Object.assign(RU, {
   "Show to a client": "Показать клиенту",
   "Leave client view": "Выйти из режима клиента",
   "Leave": "Выйти",
@@ -4640,6 +4860,7 @@ const clientMenuButton = () => clientOn("kit-hbtn");
 const clientViewButton = () => (S.client ? null : clientOn("btn client-on"));
 function setClient(on) {
   const was = !!S.client;
+  pieceUnask();
   if (on && !was) { searchNow(); S.clientQ = new Set(); }
   S.client = !!on;
   store(CLIENT_KEY, S.client ? "1" : null);
@@ -4661,10 +4882,14 @@ function setClient(on) {
 }
 const heldBoxes = () => [S.list, S.recent, S.arrivals, S.model, S.cartData, S.sheetF];
 async function heldReasons() {
-  if (!heldOn() || S.locked) return;
-  const sess = S.session, still = () => S.session === sess && !S.locked && !S.client;
+  if (!heldOn()) return;
   const has = (m) => !!m && (isHeld(m) || (m.colours || []).some(isHeld) || ((m.fold && m.fold.versions) || []).some(isHeld));
   const inData = (d) => !!d && (has(d.model) || (d.variants || []).some(isHeld) || (d.linked || []).some(has));
+  await askAgain(has, inData, piecesOn());
+}
+async function askAgain(has, inData, shown) {
+  if (S.locked) return;
+  const sess = S.session, still = () => S.session === sess && !S.locked && !S.client;
   const rows = [S.list, S.recent, S.arrivals].flatMap((b) => (b && b.rows) || []).filter(has);
   const ids = [...new Set(rows.map((m) => m.model_id))];
   const asks = [];
@@ -4676,7 +4901,7 @@ async function heldReasons() {
     }));
   }
   const again = (box, id) => asks.push(call("model", { model_id: id }).then((d) => { if (still() && (!box.id || box.id === id)) box.data = d; }));
-  if (S.model && inData(S.model.data)) again(S.model, S.model.id);
+  if (S.model && S.model.data && (shown || inData(S.model.data))) again(S.model, S.model.id);
   for (const [id, box] of Object.entries(S.cartData)) if (box && inData(box.data)) again(box, id);
   if (!asks.length) return;
   await Promise.allSettled(asks);
@@ -4740,7 +4965,7 @@ function reportButton() {
   return el("button", { class: "btn report-btn", id: "report-btn", type: "button", onclick: openReport }, [svg(["M4 21V4h13l-2 4 2 4H4"]), tr("Report an error")]);
 }
 const reportTyped = () => !!(S.report && S.report.message.trim());
-kitUnsaved(reportTyped);
+kitUnsaved(() => reportTyped() || pieceTyped());
 function openReport() {
   const { model: m, variants } = S.model.data, v = colourShown(variants, parseHash().params.get("v"));
   const R = S.report = { field: "", message: "", sending: false, blank: false, error: null, model: m, variant: v, many: variants.length > 1 };

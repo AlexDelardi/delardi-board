@@ -25,12 +25,13 @@ function choice(v: unknown, values: string[], field: string): string {
 }
 export function normaliseFilterRequest(input: unknown) {
   const b = object(input, 'request');
-  for (const k of Object.keys(b)) if (!['action','filter_version','token','filters','sort','limit','offset','held_reasons','folds','offered'].includes(k)) fail(k);
+  for (const k of Object.keys(b)) if (!['action','filter_version','token','filters','sort','limit','offset','held_reasons','piece_states','folds','offered'].includes(k)) fail(k);
   if (b.filter_version !== 2) fail('filter_version');
   choice(b.action, ['list','facets'], 'action');
   // the staff's page asks for the "held" option among the facets; a caller that does not (client view, an older page) never sees it
   // folds: one row per design (all its references); offered: without what is sold out (client view)
-  for (const k of ['held_reasons','folds','offered']) if (b[k] !== undefined && typeof b[k] !== 'boolean') fail(k);
+  // piece_states: the three labels (damaged, reserved, marketing) as choices of their own, in place of "held"; staff's page only
+  for (const k of ['held_reasons','piece_states','folds','offered']) if (b[k] !== undefined && typeof b[k] !== 'boolean') fail(k);
   const raw = object(b.filters === undefined ? {} : b.filters, 'filters');
   for (const k of Object.keys(raw)) if (!allowed.includes(k)) fail(`filters.${k}`);
   const f: Record<string, any> = {};
@@ -45,7 +46,7 @@ export function normaliseFilterRequest(input: unknown) {
     }))].sort();
   }
   f.category = raw.category == null ? null : choice(raw.category, categories, 'category');
-  f.availability = choice(raw.availability === undefined ? 'all' : raw.availability, ['all','boutique','transit','order','out','held'], 'availability');
+  f.availability = choice(raw.availability === undefined ? 'all' : raw.availability, ['all','boutique','transit','order','out','held',...(b.piece_states === true ? ['damaged','reserved','marketing'] : [])], 'availability');
   f.stone_presence = raw.stone_presence == null ? null : choice(raw.stone_presence,['with_stones','without_stones','unspecified'],'stone_presence');
   if (f.stone_types.length && f.stone_presence && f.stone_presence !== 'with_stones') fail('stone_presence');
   const col = raw.collections === undefined ? [] : raw.collections;
@@ -96,5 +97,5 @@ export function normaliseFilterRequest(input: unknown) {
     if (typeof n!=='number' || !Number.isSafeInteger(n) || n<min || n>max) fail(k);
     return n;
   }
-  return {action:b.action,filter_version:2,filters:f,adjustments,sort,limit:integer('limit',60,1,200),offset:integer('offset',0,0,100000),held_reasons:b.held_reasons===true,folds:b.folds===true,offered:b.offered===true};
+  return {action:b.action,filter_version:2,filters:f,adjustments,sort,limit:integer('limit',60,1,200),offset:integer('offset',0,0,100000),held_reasons:b.held_reasons===true,piece_states:b.piece_states===true,folds:b.folds===true,offered:b.offered===true};
 }

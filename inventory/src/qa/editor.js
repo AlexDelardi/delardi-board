@@ -16,9 +16,9 @@ module.exports = async (run, browser) => {
     check("editor: S.editor starts false", await page.evaluate(() => S.editor === false));
     await page.click("#pc-editor-switch");
     check("editor: on shows the band and both blocks", /Editor mode — changes are recorded under your name/.test(await page.textContent("#pc-editor-band")) && !!(await page.$("#pc-edit-state")) && !!(await page.$("#pc-edit-fields")));
-    check("editor: the normal buttons stay", (await actionLabels(page)).join() === "Reserve,Book out,Damaged");
+    check("editor: the normal buttons stay", (await actionLabels(page)).join() === "Reserve,Marketing,Damaged");
     check("editor: the statuses offered exclude the current one", (await page.$$eval("#pe-state option", (ns) => ns.map((n) => n.value))).join() === ",in_transit,reserved,booked_out,damaged,not_received");
-    check("editor: the status words are the page's own", (await page.$$eval("#pe-state option", (ns) => ns.map((n) => n.textContent.trim()))).join() === "Choose…,In transit,Reserved,Booked out,Damaged,Not received");
+    check("editor: the status words are the page's own", (await page.$$eval("#pe-state option", (ns) => ns.map((n) => n.textContent.trim()))).join() === "Choose…,In transit,Reserved,Marketing,Damaged,Not received");
     // a status change needs a note
     let n0 = editCalls("edit_state").length;
     await page.selectOption("#pe-state", "damaged");

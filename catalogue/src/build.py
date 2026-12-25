@@ -14,7 +14,7 @@ js = (HERE / 'app.js').read_text(encoding='utf-8')
 # the tool list (ui/registry.json), inlined after hub.js
 sys.path.insert(0, str(HERE.parent.parent / 'ui'))
 from inline_registry import registry_js
-MODULES = ['list.js', 'filters.js', 'folds.js', 'model.js', 'floor.js', 'selection.js', 'sheet.js', 'pdf.js']
+MODULES = ['list.js', 'filters.js', 'folds.js', 'model.js', 'pieces.js', 'floor.js', 'selection.js', 'sheet.js', 'pdf.js']
 # the styles, one file per part of the tool, in this order (a later file wins over an earlier one)
 STYLES = ['base.css', 'grid.css', 'design.css', 'selection.css', 'panels.css', 'print.css']
 assert t.count('/*__CSS__*/') == 1

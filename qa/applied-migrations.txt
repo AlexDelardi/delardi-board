@@ -5,3 +5,4 @@
 # the private-word check) and db/dev/refresh_baseline.sh.
 20270109_tsk_w6_01_sensitive_owner.sql
 20270110_acc_w6_01_access.sql
+20270120_cat_state_01_labels.sql

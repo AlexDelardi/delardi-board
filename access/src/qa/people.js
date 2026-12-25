@@ -10,7 +10,7 @@ module.exports = async (run, browser) => {
     const lena = await row("Zz Lena Lead");
     await openCard(page, "Zz Lena Lead");
     const card = await page.textContent("#person-panel");
-    check("people: the row says the role and how many rights, the card the rep name, the last sign-in and the rights in words", /Head of Sales/.test(lena) && /9 \/ 25/.test(lena) && (await page.getAttribute('.person:has(.person-name:text-is("Zz Lena Lead")) .num', "aria-label")) === "9 of 25 rights" && (await page.inputValue("#p-rep")) === "Zz Lena L." && /Last sign-in 2 Mar 2031/.test(card) && /Rights: 9 of 25/.test(card), lena + card);
+    check("people: the row says the role and how many rights, the card the rep name, the last sign-in and the rights in words", /Head of Sales/.test(lena) && /9 \/ 26/.test(lena) && (await page.getAttribute('.person:has(.person-name:text-is("Zz Lena Lead")) .num', "aria-label")) === "9 of 26 rights" && (await page.inputValue("#p-rep")) === "Zz Lena L." && /Last sign-in 2 Mar 2031/.test(card) && /Rights: 9 of 26/.test(card), lena + card);
     check("people: the chosen person is marked in the list", await page.evaluate(() => [...document.querySelectorAll(".person.is-chosen, .person-open[aria-current]")].map((n) => n.closest(".person").querySelector(".person-name").textContent).join() === "Zz Lena Lead,Zz Lena Lead"));
     check("people: it says whether the passcode can be looked up", /Passcode set earlier/.test(card) && (await openCard(page, "Zz Rita Rep"), /Passcode can be looked up/.test(await page.textContent("#person-panel"))));
     check("people: my own row is marked", /This is you(?!\.)/.test(await row("Zz Tessa Boss")) && !/This is you/.test(lena));
@@ -31,7 +31,7 @@ module.exports = async (run, browser) => {
     const sent = callsOf("save_person").slice(-1)[0].person;
     check("panel: only what was changed is sent, the role and the rep name, with what the form had seen", JSON.stringify(Object.keys(sent).sort()) === JSON.stringify(["person_id", "rep", "role", "was"]) && sent.role === "Senior Sales Rep" && JSON.stringify(sent.was) === JSON.stringify({ role: "Sales Rep", rep: null, sells: false }), sent);
     check("panel: saved, and the card behind follows", person("Zz Nina New").rep === "Zz Nina N." && /Senior Sales Rep/.test(await page.textContent('.person:has(.person-name:text-is("Zz Nina New"))')) && await page.isDisabled("#panel-save"));
-    check("panel: a link goes to this person's rights", (await page.textContent("#panel-rights")) === "Rights: 2 of 25" && (await page.getAttribute("#panel-rights", "href")) === "#/rights/" + person("Zz Nina New").person_id);
+    check("panel: a link goes to this person's rights", (await page.textContent("#panel-rights")) === "Rights: 2 of 26" && (await page.getAttribute("#panel-rights", "href")) === "#/rights/" + person("Zz Nina New").person_id);
     // a refusal is shown in the panel
     mock.failNext = "save_person";
     await page.fill("#p-role", "Other"); await page.click("#panel-save");
@@ -96,7 +96,7 @@ module.exports = async (run, browser) => {
     await page.waitForSelector("#code-dialog");
     const code = await page.textContent("#code-out");
     check("add: the passcode is shown once, to hand over", /^[a-z]+\d{4}$/.test(code) && mock.codes[person("Zz Omar Fresh").person_id] === code && /Passcode for Zz Omar Fresh/.test(await page.textContent("#code-dialog")), code);
-    check("add: the person is in the list with no right at all, and nothing about rights was sent", (await names(page, "#people-on")).includes("Zz Omar Fresh") && /0 \/ 25/.test(await page.textContent('.person:has(.person-name:text-is("Zz Omar Fresh"))')) && !Object.values(person("Zz Omar Fresh").rights).some(Boolean) && JSON.stringify(Object.keys(callsOf("save_person").slice(-1)[0].person).sort()) === JSON.stringify(["name", "rep", "role", "sells"]));
+    check("add: the person is in the list with no right at all, and nothing about rights was sent", (await names(page, "#people-on")).includes("Zz Omar Fresh") && /0 \/ 26/.test(await page.textContent('.person:has(.person-name:text-is("Zz Omar Fresh"))')) && !Object.values(person("Zz Omar Fresh").rights).some(Boolean) && JSON.stringify(Object.keys(callsOf("save_person").slice(-1)[0].person).sort()) === JSON.stringify(["name", "rep", "role", "sells"]));
     check("add: the form is gone, their own card stands behind the passcode; the box leads on to their rights", !(await page.$("#p-name")) && (await page.textContent("#panel-title")) === "Zz Omar Fresh" && /no right yet/.test(await page.textContent("#code-next")) && (await page.getAttribute("#code-rights", "href")) === "#/rights/" + person("Zz Omar Fresh").person_id);
     await page.click("#code-ok");
     check("add: closed, the passcode is nowhere on the page", !(await page.$("#code-dialog")) && !(await page.content()).includes(code) && !(await page.evaluate((c) => JSON.stringify(S).includes(c), code)));

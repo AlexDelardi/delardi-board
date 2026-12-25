@@ -875,7 +875,7 @@ const RU = {
   "HS code": "Код ТН ВЭД",
   "ИКПУ": "ИКПУ",
   "Sold": "Продано",
-  "Booked out": "Выдано",
+  "Marketing": "Маркетинг",
   "Design": "Модель",
   "Import": "Импорт",
 };
@@ -919,7 +919,7 @@ const stateOrder = () => (S.training ? TRAIN_STATE_ORDER : STATE_ORDER);
 const STATE_WORDS = {
   in_stock: { en: "In stock", ru: "В наличии" },
   reserved: { en: "Reserved", ru: "В резерве" },
-  booked_out: { en: "Booked out", ru: "Выдано" },
+  booked_out: { en: "Marketing", ru: "Маркетинг" },
   in_transit: { en: "In transit", ru: "В пути" },
   damaged: { en: "Damaged", ru: "Повреждено" },
   not_received: { en: "Not received", ru: "Не получено" },
@@ -3681,12 +3681,11 @@ Object.assign(RU, {
   "since {d}": "с {d}",
   "Colour": "Цвет",
   "First seen": "Впервые в базе",
-  "Hold": "Резерв и выдача",
+  "Hold": "Резерв и маркетинг",
   "Damage": "Повреждение",
   "Client": "Клиент",
   "Until": "До",
   "Reserve": "Резервировать",
-  "Book out": "Выдать",
   "Back in stock": "Вернуть в наличие",
   "Client reference": "Номер клиента",
   "Hold until": "Держать до",
@@ -3719,11 +3718,11 @@ Object.assign(RU, {
   "Training": "Учебный",
   "Sale voided": "Продажа аннулирована",
   "Reserve {s}?": "Резервировать {s}?",
-  "Book out {s}?": "Выдать {s}?",
+  "Lend {s} to marketing?": "Выдать {s} в маркетинг?",
   "Mark {s} as damaged?": "Отметить {s} как повреждённое?",
   "Return {s} to stock?": "Вернуть {s} в наличие?",
   "Reserved {s}.": "{s}: зарезервировано.",
-  "Booked out {s}.": "{s}: выдано.",
+  "{s} is with marketing.": "{s}: маркетинг.",
   "Marked {s} as damaged.": "{s}: отмечено как повреждённое.",
   "{s} is back in stock.": "{s}: снова в наличии.",
   "Client: {c}": "Клиент: {c}",
@@ -3792,7 +3791,7 @@ Object.assign(RU, {
 const REASON_WORDS = {
   initial_load: ["First load", "Первичная загрузка"], arrived: ["Arrived", "Поступило"], shipped: ["Shipped", "Отгружено"], sold: ["Sold", "Продано"],
   refunded: ["Refunded", "Возврат"], reserved: ["Reserved", "В резерве"], released: ["Released", "Снят резерв"],
-  booked_out: ["Booked out", "Выдано"], returned_from_loan: ["Returned", "Возвращено"], damaged: ["Damaged", "Повреждено"],
+  booked_out: ["Marketing", "Маркетинг"], returned_from_loan: ["Returned", "Возвращено"], damaged: ["Damaged", "Повреждено"],
   repaired: ["Repaired", "Отремонтировано"], review_resolved: ["Review resolved", "Проверка закрыта"],
   serial_reused: ["Serial reused", "Повторное использование серийного номера"],
   transfer_sent: ["Sent to another store", "Отправлено в другой магазин"], transfer_received: ["Received", "Принято"],
@@ -3893,7 +3892,7 @@ const formsFor = (state) => actionsFor(state).concat(!S.training && state === "i
 const ARRIVE_ERR = { "serial needed": "Enter the serial number.", "serial already on file": "This serial number is already on another piece." };
 const arriveError = (msg) => (ARRIVE_ERR[msg] ? tr(ARRIVE_ERR[msg]) : msg);
 const serialShown = (p) => (p.serial_pending ? tr("No serial yet") + (blank(p.serial) ? "" : " · " + p.serial) : p.serial);
-const ACTION_LABEL = { reserved: "Reserve", booked_out: "Book out", damaged: "Damaged", in_stock: "Back in stock",
+const ACTION_LABEL = { reserved: "Reserve", booked_out: "Marketing", damaged: "Damaged", in_stock: "Back in stock",
   transfer: "Transfer", receive: "Receive", cancel_transfer: "Cancel transfer" };
 const TRANSFER_ACTS = ["transfer", "receive", "cancel_transfer"];
 const otherStores = (p) => ((S.facets && S.facets.stores) || []).filter((x) => x.code !== p.store_code);
@@ -4185,8 +4184,8 @@ async function submitArrive() {
 function stateChanges(serial, was, becomes, more) {
   return [{ label: tr("Serial number"), becomes: serial }, { label: tr("Status"), was: stateWord(was), becomes: stateWord(becomes) }].concat(more || []);
 }
-const CONFIRM_TITLE = { reserved: "Reserve {s}?", booked_out: "Book out {s}?", damaged: "Mark {s} as damaged?", in_stock: "Return {s} to stock?" };
-const DONE_TOAST = { reserved: "Reserved {s}.", booked_out: "Booked out {s}.", damaged: "Marked {s} as damaged.", in_stock: "{s} is back in stock." };
+const CONFIRM_TITLE = { reserved: "Reserve {s}?", booked_out: "Lend {s} to marketing?", damaged: "Mark {s} as damaged?", in_stock: "Return {s} to stock?" };
+const DONE_TOAST = { reserved: "Reserved {s}.", booked_out: "{s} is with marketing.", damaged: "Marked {s} as damaged.", in_stock: "{s} is back in stock." };
 
 async function submitTransfer() {
   const pc = S.pc, f = pc.form, st = f.state, p = pc.d.piece;
@@ -5077,7 +5076,7 @@ const REVIEW_ANSWERS = {
   overdue_in_transit: ["still_in_transit", "not_delivered"],
   dropped_from_incoming: ["still_in_transit", "not_delivered"],
 };
-const ANSWER_WORD = { sold: "Sold", damaged: "Damaged", booked_out: "Booked out", still_in_stock: "Still in stock", still_in_transit: "Still in transit", not_delivered: "Not delivered" };
+const ANSWER_WORD = { sold: "Sold", damaged: "Damaged", booked_out: "Marketing", still_in_stock: "Still in stock", still_in_transit: "Still in transit", not_delivered: "Not delivered" };
 const kindWord = (k) => tr(REVIEW_KIND[k] || humanKey(k));
 const answerWord = (a) => tr(ANSWER_WORD[a] || humanKey(a));
 
