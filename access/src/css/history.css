@@ -20,11 +20,14 @@
 .h-older { margin-top: 12px; }
 #rights-history > .notice, .h-one > .notice { margin: 12px 0 0; }
 .h-one-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; }
-.h-one > p { margin: 0; }
+.h-one-head h3 { margin: 0; font: inherit; letter-spacing: inherit; }
+.h-one-head .small { letter-spacing: 0; text-transform: none; font-weight: 400; }
+.h-one > p { margin: 12px 0 0; padding: 0 12px; }
 @container kit-frame (min-width: 640px) {
   .h-head, .h-line { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) minmax(0, 5fr) 172px; gap: 16px; }
-  .short > .h-head, .short .h-line { grid-template-columns: minmax(0, 3fr) minmax(0, 5fr) 172px; }
+  .short .h-line { grid-template-columns: minmax(0, 3fr) minmax(0, 5fr) 172px; }
   .h-head { padding: 9px 12px; background: var(--mist); border-bottom: 1px solid var(--sky); color: var(--navy-deep); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+  .short > .h-head { display: none; }
   .h-what { order: 0; }
   .h-person::before { content: none; }
 }

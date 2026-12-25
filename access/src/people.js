@@ -14,15 +14,16 @@ const passcodeTag = (p) => (p.passcode === "viewable" ? (mayLook(p) ? "Passcode 
 // Test logins are a group of their own, switched on or not: one that is on says so.
 const WHO_GROUPS = [["on", "Active people", (p) => p.active && !p.test], ["off", "Switched off", (p) => !p.active && !p.test], ["test", "Test logins", (p) => p.test]];
 // Where a person stands, in the same words in the list and in the picker; nothing for the ordinary case.
-const whoState = (p) => (unsureOf("person|" + p.person_id, "active") ? tr("Not known") : p.test ? tr(p.active ? "switched on, test login" : "switched off, test login") : p.active ? "" : tr("switched off"));
+// Under its group's head a test login needs only "switched off" (short).
+const whoState = (p, short) => (unsureOf("person|" + p.person_id, "active") ? tr("Not known") : p.test ? tr(short ? (p.active ? "switched on" : "switched off") : p.active ? "switched on, test login" : "switched off, test login") : p.active ? "" : tr("switched off"));
 
 function whoRow(p, id) {
-  const state = whoState(p), chosen = p.person_id === id;
+  const state = whoState(p), said = whoState(p, true), chosen = p.person_id === id;
   return el("li", { class: "person" + (p.active ? "" : " is-off") + (chosen ? " is-chosen" : ""), "data-id": p.person_id },
     el("button", { type: "button", class: "person-open", "aria-label": p.name + (state ? ", " + state : ""), "aria-current": chosen ? "true" : null, onclick: (e) => goWho(p.person_id, null, e.detail === 0) },
       el("span", { class: "person-l" }, el("span", { class: "person-name", text: p.name }), el("span", { class: "small", text: p.role || tr("No role") }),
-        isMe(p) || p.passcode === "none" ? el("span", { class: "person-meta" }, isMe(p) ? el("span", { class: "tag info", text: tr("This is you.") }) : null, p.passcode === "none" ? el("span", { class: "tag line", text: tr("No passcode") }) : null) : null),
-      el("span", { class: "small person-end" }, state ? el("span", { class: "person-state", text: state }) : null,
+        isMe(p) || p.passcode === "none" ? el("span", { class: "person-meta" }, isMe(p) ? el("span", { class: "tag info", text: tr("This is you") }) : null, p.passcode === "none" ? el("span", { class: "tag line", text: tr("No passcode") }) : null) : null),
+      el("span", { class: "small person-end" }, state ? el("span", { class: "person-state", text: said }) : null,
         el("span", { class: "num", title: tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }), "aria-label": tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }), text: rightsOn(p) + " / " + rightKeys().length }))));
 }
 let whoQ = "";                     // what is typed in the search; it stays from screen to screen

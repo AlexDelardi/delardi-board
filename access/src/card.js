@@ -157,7 +157,7 @@ function panelBox(P) {
     onclick: () => { f.sells = !f.sells; sells.setAttribute("aria-pressed", f.sells ? "true" : "false"); word.textContent = tr(f.sells ? "On" : "Off"); touch(); } },
     el("span", { class: "tick-l" }, el("span", { class: "row-name", text: tr("Sells") }), el("span", { class: "small", text: tr("They are on the lists where a seller is chosen: the till, client owners, targets.") })),
     el("span", { class: "tick-r" }, word, el("span", { class: "tick-box", "aria-hidden": "true", html: '<svg viewBox="0 0 20 20" width="16" height="16"><path d="m4 10.5 4 4 8-9" fill="none" stroke="currentColor" stroke-width="2"/></svg>' })));
-  const err = [el("p", { class: "form-err", id: "panel-err", role: "alert", hidden: P.err ? null : true, text: P.err || "" }), unsure && (adding || unsureOf(key, "form")) ? unsureBox("snap", "panel-unsure") : null];
+  const err = [el("p", { class: "form-err" + (P.err === tr(CHANGED) && clashOf(P).length ? " sr-only" : ""), id: "panel-err", role: "alert", hidden: P.err ? null : true, text: P.err || "" }), unsure && (adding || unsureOf(key, "form")) ? unsureBox("snap", "panel-unsure") : null];
   let body;
   if (adding) {
     const name = el("input", { type: "text", id: "p-name", disabled: off, maxlength: "60", value: f.name, autocomplete: "off", oninput: (e) => { f.name = e.target.value; touch(); markInvalid(e.target, false); } });
@@ -177,7 +177,7 @@ function panelBox(P) {
       el("div", { class: "person-top" },
         el("div", { class: "person-meta panel-tags" },
           el("span", { class: "tag " + (p.active && !lostState ? "info" : "line"), id: "p-state", text: lostState ? tr("Not known") : p.active ? tr("Active") : LANG === "ru" ? "Отключён" : "Switched off" }),       // the group's word is for several
-          mine ? el("span", { class: "tag info", text: tr("This is you.") }) : null,
+          mine ? el("span", { class: "tag info", text: tr("This is you") }) : null,
           p.test ? el("span", { class: "tag line", text: tr("Test login") }) : null,
           el("span", { class: "tag " + (p.passcode === "viewable" ? "info" : "line"), text: tr(passcodeTag(p)) }),
           el("span", { class: "meta-bit", text: p.last_login ? tr("Last sign-in {d}", { d: fmtDate(p.last_login) }) : tr("No sign-in on record") })),

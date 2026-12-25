@@ -96,14 +96,14 @@ function historyBox(personId) {
   if (!S.doc || !personById(personId)) return null;
   const first = histOf(personId);
   if (!first.rows.length && !first.more) return null;
-  const box = el("section", { class: "h-one", "aria-label": tr("History") });
+  const box = el("section", { class: "part h-one", "aria-label": tr("History") });
   box.paint = () => {
     if (!S.doc) return;
     const h = histOf(personId), open = S.snap.histOpen === personId, less = !open && (h.rows.length > CARD_LINES || h.more);
     if (h.rows.length < CARD_LINES) histAsk(personId, h);
     const had = box.contains(document.activeElement) ? document.activeElement.id : "";
     box.replaceChildren();
-    put(box, el("div", { class: "h-one-head" }, el("h3", { class: "lbl", text: tr("History") }), el("span", { class: "small", text: less ? "" : histCount(h, personId) || "" })),
+    put(box, el("div", { class: "part-head h-one-head" }, el("h3", { text: tr("History") }), el("span", { class: "small", text: less ? "" : histCount(h, personId) || "" })),
       historyList(personId, h, "card-history", true, less ? CARD_LINES : 0),
       less && h.rows.length ? el("button", { type: "button", class: "btn h-older", id: "card-history-all", onclick: () => { S.snap.histOpen = personId; if (h.total === null && !h.st) histLoad(personId); else box.paint(); },
         text: tr("Show all") + (h.total === null ? "" : " (" + h.total + ")") }) : null);

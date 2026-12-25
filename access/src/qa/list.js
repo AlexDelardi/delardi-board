@@ -10,7 +10,7 @@ module.exports = async (run, browser) => {
     const qa = mock.people.find((p) => p.name === "Claude QA"); qa.active = true;
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { keep: true });
     const heads = () => page.$$eval("#who-groups .group-head", (hs) => hs.map((h) => h.textContent).join("|"));
-    check("groups: a test login that is switched on stands with the test logins and says so, not among the active", (await heads()) === "Active5|Switched off1|Test logins1" && /switched on, test login/.test(await page.textContent("#people-test .person")) && !(await names(page, "#people-on")).includes("Claude QA"), await heads());
+    check("groups: a test login that is switched on stands with the test logins and says so, not among the active", (await heads()) === "Active5|Switched off1|Test logins1" && (await page.textContent("#people-test .person-state")) === "switched on" && /switched on, test login/.test(await page.getAttribute("#people-test .person-open", "aria-label")) && !(await names(page, "#people-on")).includes("Claude QA"), await heads());
     await page.fill("#who-q", "sales rep");
     check("search: by role, over the groups, with their counts", (await heads()) === "Active2" && (await names(page, "#who-groups")).join() === "Zz Rita Rep,Zz Nina New", await heads());
     await page.fill("#who-q", "GARY");

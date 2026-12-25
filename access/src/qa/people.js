@@ -13,12 +13,12 @@ module.exports = async (run, browser) => {
     check("people: the row says the role and how many rights, the card the rep name, the last sign-in and the rights in words", /Head of Sales/.test(lena) && /9 \/ 25/.test(lena) && (await page.getAttribute('.person:has(.person-name:text-is("Zz Lena Lead")) .num', "aria-label")) === "9 of 25 rights" && (await page.inputValue("#p-rep")) === "Zz Lena L." && /Last sign-in 2 Mar 2031/.test(card) && /Rights: 9 of 25/.test(card), lena + card);
     check("people: the chosen person is marked in the list", await page.evaluate(() => [...document.querySelectorAll(".person.is-chosen, .person-open[aria-current]")].map((n) => n.closest(".person").querySelector(".person-name").textContent).join() === "Zz Lena Lead,Zz Lena Lead"));
     check("people: it says whether the passcode can be looked up", /Passcode set earlier/.test(card) && (await openCard(page, "Zz Rita Rep"), /Passcode can be looked up/.test(await page.textContent("#person-panel"))));
-    check("people: my own row is marked", /This is you\./.test(await row("Zz Tessa Boss")) && !/This is you/.test(lena));
+    check("people: my own row is marked", /This is you(?!\.)/.test(await row("Zz Tessa Boss")) && !/This is you/.test(lena));
     await openCard(page, "Zz Nina New");
     check("people: no sign-in is said, not left blank", /No sign-in on record/.test(await page.textContent("#person-panel")));
     await page.click("#panel-close");
     check("people: three groups with their counts: active, switched off, test logins", JSON.stringify(await page.$$eval("#who-groups .group-head", (hs) => hs.map((h) => h.textContent))) === JSON.stringify(["Active5", "Switched off1", "Test logins1"]));
-    check("people: they are listed and marked", JSON.stringify(await names(page, "#people-off")) === JSON.stringify(["Zz Gone Gary"]) && JSON.stringify(await names(page, "#people-test")) === JSON.stringify(["Claude QA"]) && /switched off/.test(await row("Zz Gone Gary")) && /switched off, test login/.test(await row("Claude QA")));
+    check("people: they are listed and marked", JSON.stringify(await names(page, "#people-off")) === JSON.stringify(["Zz Gone Gary"]) && JSON.stringify(await names(page, "#people-test")) === JSON.stringify(["Claude QA"]) && /switched off/.test(await row("Zz Gone Gary")) && (await page.textContent("#people-test .person-state")) === "switched off" && /switched off, test login/.test(await page.getAttribute("#people-test .person-open", "aria-label")));
     check("people: no passcode is anywhere on the page", !(await page.content()).includes("opal4821"));
 
     // change the role and the rep name
@@ -74,7 +74,7 @@ module.exports = async (run, browser) => {
     check("switch on: back in the active list with her rights", (await names(page, "#people-on")).includes("Zz Nina New") && person("Zz Nina New").rights.can_view_catalogue);
     check("switch on: still through save_person, and no hand-over button for a switched-off person with no tasks", callsOf("save_person").filter((c) => c.person && c.person.active === true).length === 1 && callsOf("switch_off").length === 1);
     await openCard(page, "Zz Tessa Boss");
-    check("my own card: no way to switch myself off", !(await page.$("#panel-switch")) && /This is you\./.test(await page.textContent("#person-panel")));
+    check("my own card: no way to switch myself off", !(await page.$("#panel-switch")) && /This is you(?!\.)/.test(await page.textContent("#person-panel")));
     await page.click("#panel-close");
     check("people: no script errors", errors.length === 0, errors);
     await shot(page, "a01-people");
@@ -142,6 +142,7 @@ module.exports = async (run, browser) => {
     await openCard(page, "Zz Rita Rep"); await page.fill("#p-role", "Zz mine"); await page.fill("#p-rep", "Zz Rita M."); other({ role: "Zz theirs" });
     await page.click("#panel-save"); await page.waitForSelector("#panel-clash");
     check("refused: said in the service's words, nothing of it is saved, nothing typed is lost", /Somebody else has changed this person\. Look at it again\./.test(await page.textContent("#panel-err")) && person("Zz Rita Rep").role === "Zz theirs" && person("Zz Rita Rep").rep === "Zz Rita R." && (await page.inputValue("#p-role")) === "Zz mine" && (await page.inputValue("#p-rep")) === "Zz Rita M.");
+    check("refused: on the screen it is said once, by the choice itself", (await page.$eval("#panel-err", (n) => n.getBoundingClientRect().height)) <= 1 && await page.isVisible("#clash-say"));
     check("refused: only the field that clashes is named", (await page.$$("#panel-clash .clash-row")).length === 1 && /Role/.test(await page.textContent("#panel-clash .clash-row")));
     await page.click("#clash-file");
     check("take what is on file: that field follows, the rest of the typing stays", (await page.inputValue("#p-role")) === "Zz theirs" && (await page.inputValue("#p-rep")) === "Zz Rita M." && !(await page.$("#panel-clash")) && await page.isHidden("#panel-err"));

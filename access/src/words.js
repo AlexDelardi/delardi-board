@@ -104,7 +104,7 @@ const RU = {
   "The person to take the tasks was not found.": "Человек, которому передаются задачи, не найден.",
   "That person is switched off and cannot take tasks. Choose someone else.": "Этот человек отключён и не может принять задачи. Выберите другого.",
   "That person does not use the task tracker. Choose someone else.": "Этот человек не работает с задачами. Выберите другого.",
-  "This is you.": "Это вы.", "{n} of {m} rights": "Прав: {n} из {m}", "See rights": "Права",
+  "This is you": "Это вы", "{n} of {m} rights": "Прав: {n} из {m}", "See rights": "Права",
   // passcodes
   "This passcode was set before this tool and cannot be shown. A new one can be issued.": "Этот код задан до появления инструмента, показать его нельзя. Можно выдать новый.",
   "Set {d}. It can be looked up here; each look is recorded.": "Задан {d}. Его можно посмотреть здесь; каждый просмотр записывается.",
