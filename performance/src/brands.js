@@ -1,7 +1,8 @@
 /* Delardi Performance — brands.js
    Brands for the month on screen or for the year: sales, share, last year, what is on hand, and what arrived.
    Arrivals come from Colibri's arrival report, by the date of arrival. One document per period (perf_brands).
-   A brand that sold nothing is a zero without a share; a brand not sold last year has a dash there. */
+   A brand that sold nothing is a zero, its share too; a brand not sold last year has a dash there, and so has every share while
+   nothing is sold at all. */
 Object.assign(RU, {
   "Brands": "Бренды", "Brands, {p}": "Бренды, {p}", "Loading the brands…": "Загружаем бренды…", "Period": "Период",
   "Net sales by brand": "Чистые продажи по брендам", "Brand by brand": "По брендам", "Brand": "Бренд", "Share": "Доля", "Average item": "Средняя цена изделия",
@@ -55,12 +56,12 @@ function renderBrands(main) {
   sec.append(sold.length ? lyingChart({ id: "br-chart", title: tr("Net sales by brand"), money: true, second: tr("Last year"), most: Math.min(14, sold.length), mostPhone: Math.min(6, sold.length),
       main: !running ? (byYear ? String(S.year) : monthName(S.month)) : byYear ? tr("{y} so far", { y: S.year }) : tr("{m} so far", { m: monthName(S.month).split(" ")[0] }),
       left: (n, all) => tr("Showing {n} of {all} brands. Every brand is in the table below.", { n, all }),
-      rows: sold.concat(d.brands.filter((b) => !sells(b))).map((b) => ({ key: b.brand, name: b.brand, v: num(b.net) || 0, v2: had(b.ly_net), more: [[tr("Share"), num(b.net) ? fmtPct(b.share) : "—"]] })) })
+      rows: sold.concat(d.brands.filter((b) => !sells(b))).map((b) => ({ key: b.brand, name: b.brand, v: num(b.net) || 0, v2: had(b.ly_net), more: [[tr("Share"), fmtPct(b.share)]] })) })
     : frame(tr("Net sales by brand"), null, el("p", { class: "note", id: "br-none", text: tr("No sales in this period.") })));
   const cols = (list) => list.map(([text, r]) => ({ label: text, r }));
   sec.append(frame(tr("Brand by brand"), null, [kitTable({ cls: "br-table", id: "br-table", fold: 910, level: true, paper: true, more: ".tbl.br-table { font-size: 15px; }\n.tbl.br-table :is(tbody, tfoot) th[scope=\"row\"], .tbl.br-table td { padding: 0; }", caption: tr("Brand by brand"),
     cols: cols([["Brand"], ["Net sales", 1], ["Share", 1], ["Last year", 1], ["Change", 1], ["Units", 1], ["Average item", 1], ["Discount", 1], ["On hand, units", 1], ["On hand, retail value", 1]].map(([h, r]) => [tr(h), r])),
-    rows: d.brands.map((b) => ({ attrs: { "data-brand": b.brand, class: num(b.net) ? null : "off" }, cells: [b.brand, fmtAmt(b.net), num(b.net) ? fmtPct(b.share) : "—", fmtAmt(had(b.ly_net)), change(b.net, b.ly_net),
+    rows: d.brands.map((b) => ({ attrs: { "data-brand": b.brand, class: num(b.net) ? null : "off" }, cells: [b.brand, fmtAmt(b.net), fmtPct(b.share), fmtAmt(had(b.ly_net)), change(b.net, b.ly_net),
       fmtNum(b.units), fmtAmt(b.asp), fmtPct(b.discount_pct), fmtNum(b.stock_units), fmtAmt(b.stock_value)] })),
     // the discount of all brands would need their prices before it, which are not sent
     foot: { attrs: { id: "br-total" }, cells: [tr("All brands"), fmtAmt(t.net), num(t.net) ? fmtPct(1) : "—", fmtAmt(had(t.ly_net)), change(t.net, t.ly_net),

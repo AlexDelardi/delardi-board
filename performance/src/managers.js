@@ -50,6 +50,7 @@ Object.assign(RU, {
   "Note": "Примечание", "Bonus": "Бонус",
   "Delete the card of {name} for {month}?": "Удалить карточку: {name}, {month}?",
   "The card and its lines are removed.": "Карточка и её строки будут удалены.",
+  "The card and its lines are removed, with the record that {v} was paid.": "Карточка и её строки будут удалены вместе с записью о выплате: {v}.", "Only the record goes: the payment itself is not reversed.": "Удаляется только запись, сама выплата не отменяется.",
   "Card deleted.": "Карточка удалена.",
   // the database's own sentences a person can meet (two people editing at once)
   "This person already has a card for this month.": "У этого сотрудника уже есть карточка на этот месяц.",
@@ -538,7 +539,8 @@ async function mgrCatchUp(st, f, card) {
 async function mgrDelete(card) {
   const st = mgrState(), month = st.month;
   if (st.busy || S.locked) return;
-  const yes = await kitConfirm({ title: tr("Delete the card of {name} for {month}?", { name: card.name, month: mgrMonth(month) }), body: tr("The card and its lines are removed."),
+  const yes = await kitConfirm({ title: tr("Delete the card of {name} for {month}?", { name: card.name, month: mgrMonth(month) }), body: num(card.paid) ? el("p", { class: "kit-calm" },
+      figures(tr("The card and its lines are removed, with the record that {v} was paid.", { v: mgrMoney(card.paid, card.currency).replace(/ /g, "\u00a0") }) + " " + tr("Only the record goes: the payment itself is not reversed."))) : tr("The card and its lines are removed."),
     ok: tr("Delete card"), danger: true, lang: LANG });
   if (!yes || S.locked || !S.tabs.managers || S.mgr !== st || st.month !== month || st.busy || st.form) return;
   const gone = (d) => { mgrTake(st, d); renderAll(); mgrFocus("mgr-add-person"); };

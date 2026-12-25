@@ -45,7 +45,7 @@
 .in-saved-note:empty { display: none; }
 .in-tick { color: var(--navy); font-weight: 700; }
 /* the question of Save: what will be saved goes over to the next line as one, a share with its sum */
-.kit-confirm :is(.since, .in-changes) .kit-change-new { display: inline-block; max-width: 100%; }
+.kit-confirm :is(.since, .in-changes, .inc-after) .kit-change-new { display: inline-block; max-width: 100%; }
 /* the bands and the guardrail end at the same height */
 .in-two { align-items: stretch; }
 @media (max-width: 999px) { .in-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

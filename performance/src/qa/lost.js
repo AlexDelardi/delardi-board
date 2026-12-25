@@ -103,7 +103,9 @@ module.exports = async (run, browser) => {
 
   // the block of the question that says what somebody else has changed too: its words, and its rows (theirs → mine)
   const since = (page) => page.evaluate(() => { const b = document.querySelector(".kit-confirm .since"), t = (n) => n.textContent.replace(/\s+/g, " ").trim(); return b ? { text: t(b.querySelector("p")), rows: [...b.querySelectorAll(".kit-change")].map((r) => t(r.querySelector("dt")) + ": " + t(r.querySelector("dd"))) } : { text: "", rows: [] }; });
-  const own = (page) => page.$$eval(".kit-confirm .kit-change", (n) => n.filter((x) => !x.closest(".since")).map((r) => (r.querySelector("dt").textContent + ": " + r.querySelector("dd").textContent).replace(/\s+/g, " ").trim()));
+  // the last part of it: what a colleague has changed and this save keeps
+  const kept = (page) => page.$$eval(".kit-confirm .since-kept", (n) => n.map((x) => x.textContent.replace(/\s+/g, " ").trim() + " " + [...x.nextElementSibling.querySelectorAll(".kit-change")].map((r) => r.querySelector("dt").textContent + ": " + r.querySelector("dd").textContent.replace(/\s+/g, " ").trim()).join(" | ")).join());
+  const own = (page) => page.$$eval(".kit-confirm .kit-change", (n) => n.filter((x) => !x.closest(".since, .inc-after")).map((r) => (r.querySelector("dt").textContent + ": " + r.querySelector("dd").textContent).replace(/\s+/g, " ").trim()));
   const savedNote = (page) => page.waitForFunction(() => /Saved/.test((document.querySelector("#in-saved-note") || {}).textContent), null, { timeout: 3000 }).catch(() => {});
   const sends = (page) => callsOf("save_month").length;
   // what the service does with every save of the month (perf_save_month): the personal targets follow the store target and the shares
@@ -120,17 +122,20 @@ module.exports = async (run, browser) => {
     // typed by both: listed, with the name and the time
     n = sends(page); other({ visits: 88 }); await page.fill("#in-visits", "16"); await page.click("#in-save"); await page.waitForSelector(".kit-confirm", { timeout: 2000 }).catch(() => {});
     let q = (await asks(page)) ? await confirmInfo(page) : { title: "" }, s = await since(page);
-    check("month: a figure both have changed is asked about: theirs, mine, who and when", q.title === "Save the inputs for October 2031?" && /Zz Other, 17 Oct 2031 12:45/.test(s.text) && s.rows.join() === "Visits to the boutique: 88→16" && (await own(page)).length === 0 && sends(page) === n, JSON.stringify([q.title, s]));
+    check("month: a figure both have changed is asked about: theirs, mine, who and when", q.title === "Save the inputs for October 2031?" && /Zz Other, 17 Oct 2031 12:45/.test(s.text) && /You have both changed this\. If you save, yours replaces theirs:$/.test(s.text) && s.rows.join() === "Visits to the boutique: 88→16" && (await own(page)).length === 0 && (await kept(page)) === "" && sends(page) === n, JSON.stringify([q.title, s]));
     if (await asks(page)) await confirmCancel(page);
     check("month: Cancel sends nothing, the typing stays, and the page says who saved last", sends(page) === n && (await page.inputValue("#in-visits")) === "16" && /Zz Other/.test(await text(page, "#inputs-saved")) && (await page.isEnabled("#in-save")) && (await focusOn(page)) === "#in-save", await focusOn(page));
     await page.evaluate(() => setLang("ru")); await page.click("#in-save"); await page.waitForSelector(".kit-confirm", { timeout: 2000 }).catch(() => {}); s = await since(page);
-    check("month, RU: Save again still says so, in Russian", /Zz Other, 17 окт 2031 12:45/.test(s.text) && !/[A-Za-z]{4}/.test(s.text.replace("Zz Other", "")) && !/—/.test(s.text) && s.rows.join() === "Визиты в бутик: 88→16", JSON.stringify(s));
+    check("month, RU: Save again still says so, in Russian", /Zz Other, 17 окт 2031 12:45\. Вы оба изменили это\. Если сохранить, ваше значение заменит значение коллеги:$/.test(s.text) && !/[A-Za-z]{4}/.test(s.text.replace("Zz Other", "")) && !/—/.test(s.text) && s.rows.join() === "Визиты в бутик: 88→16", JSON.stringify(s));
     if (await asks(page)) await confirmOk(page); await page.waitForFunction(() => /Сохранено/.test(document.querySelector("#in-saved-note").textContent), null, { timeout: 3000 }).catch(() => {}); await page.evaluate(() => setLang("en"));
     check("month: Save puts mine in place, and leaves the rest of theirs", mine().visits === 16 && mine().visits_appointment === 9 && mine().note === "Zz mine");
     // all kinds of figures in one question; the target stands in it once, with its currency
     other({ plan_uzs: 240000000, fx: 12500, note: "Zz theirs", plan_tickets: 7 }); await page.fill("#in-plan", "230000000"); await page.fill("#in-fx", "12600"); await page.fill("#in-note", "Zz again"); await page.click("#in-save"); await page.waitForSelector(".kit-confirm"); s = await since(page);
-    check("month: target, rate and note, each changed by both", (await confirmInfo(page)).title === "Save the targets for October 2031?" && s.rows.join(" | ") === "Store target: 240 000 000 so'm→230 000 000 so'm | USD rate for the month: 12 500→12 600 | Note: Zz theirs→Zz again" && (await own(page)).length === 0, JSON.stringify([s.rows, await own(page)]));
-    await confirmCancel(page); await page.fill("#in-plan", "240000000"); await page.fill("#in-fx", "12500"); await page.fill("#in-note", "Zz theirs");
+    check("month: target, rate and note, each changed by both", (await confirmInfo(page)).title === "Save the targets for October 2031?" && /You have both changed these\. If you save, yours replace theirs:$/.test(s.text) && s.rows.slice(0, 3).join(" | ") === "Store target: 240 000 000 so'm→230 000 000 so'm | USD rate for the month: 12 500→12 600 | Note: Zz theirs→Zz again" && (await own(page)).length === 0, JSON.stringify([s, await own(page)]));
+    check("month: what only the colleague has changed is named too, and that it is kept", (await kept(page)) === "Your colleague's change is kept: Planned tickets: 5→7" && s.rows.length === 4, JSON.stringify([await kept(page), s.rows]));
+    await confirmCancel(page); other({ plan_tickets: 8, visits_appointment: 3 }); await page.evaluate(() => setLang("ru")); await page.click("#in-save"); await page.waitForSelector(".kit-confirm");
+    check("month, RU: two such changes", (await kept(page)) === "Изменения коллеги сохранятся: Плановое число чеков: 5→8 | из них по записи: 9→3", await kept(page)); await confirmCancel(page); await page.evaluate(() => setLang("en"));
+    await page.fill("#in-plan", "240000000"); await page.fill("#in-fx", "12500"); await page.fill("#in-note", "Zz theirs");
     // the same as the colleague's by now: nothing of one's own is left
     n = sends(page); const m = callsOf("month").length; await page.click("#in-save"); await drawn(page);
     check("month: typed back to what is on file: said, nothing asked, nothing sent", (await seen()) === "Nothing has changed." && sends(page) === n && callsOf("month").length === m && (await asks(page)) === 0, await seen());
@@ -153,6 +158,7 @@ module.exports = async (run, browser) => {
     let { page, ctx, ok } = await open(browser, "#/inputs/2031-10", "#in-split");
     // mine: the shares; theirs: the target and a tick
     mine().plan_uzs = 240000000; spread(); row("Zz Bee").eligible = false; await page.fill(R(1) + ".in-p-share", "70"); await page.fill(R(2) + ".in-p-share", "30"); await page.click("#in-save"); await page.waitForSelector(".kit-confirm");
+    check("split: the colleague's tick is named, and the store target is in the sentence, not said twice", (await kept(page)) === "Your colleague's change is kept: Eligible for programmes: Zz Bee: yes→no", await kept(page));
     check("split: only mine is listed, against what is on file now", (await own(page)).join(" | ") === "Target split: Zz Ann: 75%, 180 000 000 so'm→70%, 168 000 000 so'm | Target split: Zz Bee: 25%, 60 000 000 so'm→30%, 72 000 000 so'm", (await own(page)).join(" | "));
     await confirmOk(page); await savedNote(page); check("split: my shares are saved with the colleague's target and tick", mine().plan_uzs === 240000000 && split() === "Zz Ann,70,true,true | Zz Bee,30,false,false", split() + mine().plan_uzs);
     // mine: a tick; theirs: the shares, and a person more
@@ -205,7 +211,7 @@ module.exports = async (run, browser) => {
     // both have typed the store target, theirs are other people too
     await page.fill("#in-plan", "400000000"); other({ plan_uzs: 320000000, sellers: [share(60)[0], Object.assign({}, mine().sellers[1], { seller: "Zz Cee", person_id: mock.PEOPLE[2].person_id, share_pct: 40 })] }); q = await ask(page);
     check("personal targets: somebody came into the split and somebody left it", q.s.rows.join(" | ") === "Store target: 320 000 000 so'm→400 000 000 so'm | Zz Ann: on your screen 200 000 000 so'm→will be saved 240 000 000 so'm | Zz Cee: not on your screen→will be saved 160 000 000 so'm | Zz Bee: on your screen 200 000 000 so'm→removed from the split" && q.own.length === 0
-      && /You have both changed what follows.*The shares are now Zz Ann 60%, Zz Cee 40%\. That changes these personal targets:$/.test(q.all), JSON.stringify([q.all, q.s.rows, q.own]));
+      && /You have both changed this\. If you save, yours replaces theirs:.*The shares are now Zz Ann 60%, Zz Cee 40%\. That changes these personal targets:$/.test(q.all), JSON.stringify([q.all, q.s.rows, q.own]));
     ok("personal targets, the shares"); await ctx.close();
     // only the store target is another one, the shares are nobody's change: no list of people
     ({ page, ctx, ok } = await open(browser, "#/inputs/2031-10", "#in-split")); await page.fill("#in-plan", "300000000"); q = await ask(page);
@@ -303,11 +309,12 @@ module.exports = async (run, browser) => {
     const { page, net, ctx, ok } = await open(browser, "#/incentive", ".inc-paid"), cnt = (k) => BEE + `.inc-count[data-key="${k}"]`, n = () => callsOf("save_payout").length, m = () => callsOf("month").length;
     const saved = () => page.waitForFunction(() => /Saved|file/.test(document.querySelector("#toast").textContent) && S.pay && !(S.pay.rows["Zz Bee"] || {}).busy, null, { timeout: 3000 }).catch(() => {});
     oct("Zz Bee").programme_counts = { focus: 2 }; await page.fill(cnt("newc"), "1"); let k = m(); await page.click(BEE + ".inc-save"); await page.waitForSelector(".kit-confirm");
-    check("counts: the month is read before the question, which lists only mine", m() === k + 1 && (await own(page)).join() === "Counted: New client: 0 (from tickets)→1 (typed in)" && !(await page.$(".since")), (await own(page)).join());
+    check("counts: the month is read before the question, which lists mine", m() === k + 1 && (await own(page)).join() === "Counted: New client: 0 (from tickets)→1 (typed in)", (await own(page)).join());
+    check("counts: a colleague's count that is kept is named", (await since(page)).text === "Other figures were saved here meanwhile. Your colleague's change is kept:" && (await kept(page)).endsWith("is kept: Counted: Watch focus: 1 (from tickets)→2 (typed in)"), JSON.stringify([await since(page), await kept(page)]));
     await confirmOk(page); await saved(); check("counts: a colleague's count for another programme is kept", JSON.stringify(oct("Zz Bee").programme_counts) === '{"focus":2,"newc":1}' || JSON.stringify(oct("Zz Bee").programme_counts) === '{"newc":1,"focus":2}', JSON.stringify(oct("Zz Bee").programme_counts));
     // the same count typed by both
     oct("Zz Bee").programme_counts = { focus: 2, newc: 2 }; oct("Zz Bee").paid_uzs = 300000; await page.fill(cnt("newc"), "0"); await page.fill(BEE + ".inc-paid", "400000"); await page.click(BEE + ".inc-save"); await page.waitForSelector(".kit-confirm"); let s = await since(page);
-    check("counts: what both have typed is named", s.text !== "" && s.rows.join(" | ") === "Counted: New client: 2 (typed in)→0 (typed in) | Paid: 300 000 so'm→400 000 so'm" && (await own(page)).length === 0, JSON.stringify([s, await own(page)]));
+    check("counts: what both have typed is named", /You have both changed these\./.test(s.text) && s.rows.join(" | ") === "Counted: New client: 2 (typed in)→0 (typed in) | Paid: 300 000 so'm→400 000 so'm" && (await own(page)).length === 0 && (await kept(page)) === "", JSON.stringify([s, await own(page)]));
     await confirmCancel(page); await page.click(BEE + ".inc-save"); await page.waitForSelector(".kit-confirm"); check("counts: after Cancel it is named again", (await since(page)).rows.length === 2); await confirmCancel(page);
     // refreshed with it typed: still known at Save
     k = n(); oct("Zz Bee").paid_uzs = 400000; oct("Zz Bee").programme_counts = { focus: 2, newc: 0 }; await page.click(BEE + ".inc-save"); await saved(); await drawn(page);
@@ -316,6 +323,15 @@ module.exports = async (run, browser) => {
     check("counts: Refresh brought it while mine was typed: Save still names it", (await since(page)).rows.join() === "Counted: New client: 1 (typed in)→2 (typed in)", JSON.stringify(await since(page))); await confirmCancel(page);
     net.month = ["abort"]; await page.click(BEE + ".inc-save"); await errOn(page, BEE + ".inc-err");
     check("counts: the month cannot be read: said that nothing was saved, nothing asked, the typing stays", (await text(page, BEE + ".inc-err")) === "No connection. Check the Wi-Fi and try again. Nothing was saved." && (await asks(page)) === 0 && n() === k && (await page.inputValue(cnt("newc"))) === "2" && await page.evaluate(() => document.activeElement.matches(".inc-err")), await text(page, BEE + ".inc-err"));
+    // a colleague's count moves the estimate while only Paid is typed here: the question shows from what to what
+    await page.evaluate(() => dropTyping()); oct("Zz Bee").programme_counts = { focus: 0, newc: 0 }; oct("Zz Bee").paid_uzs = null; await page.reload(); await page.waitForSelector(BEE + ".inc-paid"); const est = () => page.evaluate(() => S.doc.incentive.sellers.find((x) => x.seller === "Zz Bee").total), one = await est();
+    oct("Zz Bee").programme_counts = { focus: 0, newc: 1 }; await page.fill(BEE + ".inc-paid", "500000"); await page.click(BEE + ".inc-save"); let q = await confirmInfo(page); const g = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, " "), two = await est();
+    check("counts: the estimate that stood on the screen and the one it is now, with the colleague's count named", two === one + 220000 && q.after.join(" / ") === `Incentive estimate: ${g(one)} so'm → ${g(two)} so'm / Paid minus the estimate: ${two > 500000 ? "−" : "+"}${g(Math.abs(500000 - two))} so'm` && (await kept(page)).endsWith(" Your colleague's change is kept: Counted: New client: 0 (typed in)→1 (typed in)"), JSON.stringify([one, two, q.after, await kept(page)]));
+    await confirmCancel(page); await page.click(BEE + ".inc-save"); q = await confirmInfo(page);
+    check("counts: after Cancel the colleague's count is named again, the estimate stands as the screen shows it by now", q.after[0] === `Incentive estimate: ${g(two)} so'm` && /is kept: Counted: New client: 0 .*→1 /.test(await kept(page)), JSON.stringify([q.after, await kept(page)]));
+    await confirmCancel(page); await page.fill(cnt("newc"), "2"); await page.click(BEE + ".inc-save"); await page.waitForSelector(".kit-confirm");
+    check("counts: typed over the colleague's count: it is mine now, not one that is kept", (await kept(page)) === "" && (await own(page)).join(" | ") === "Counted: New client: 1 (typed in)→2 (typed in) | Paid: —→500 000 so'm", JSON.stringify([await kept(page), await own(page)]));
+    await confirmCancel(page);
     // out of the split meanwhile: said beside the person before anything is asked, and the typing stays
     mock.inputs["2031-10"].sellers = mock.inputs["2031-10"].sellers.filter((x) => x.seller !== "Zz Bee"); await page.click(BEE + ".inc-save"); await page.waitForFunction((s) => /target split/.test(document.querySelector(s).textContent), BEE + ".inc-err");
     check("counts: the person has left the split meanwhile: said, nothing asked, nothing sent, the typing stays", n() === k && (await asks(page)) === 0 && (await page.inputValue(cnt("newc"))) === "2" && await page.isEnabled(BEE + ".inc-save") && await page.evaluate(() => document.activeElement.matches(".inc-err")), await text(page, BEE + ".inc-err"));

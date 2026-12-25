@@ -32,7 +32,7 @@ module.exports = async (run, browser) => {
       && norm(await page.textContent("#br-stock")) === "On hand today21 piecesretail value 696 000 000 so'mand 2 on the way" && !(await page.$("#brand-period")), norm(await page.textContent("#br-stock")) + " / " + norm(await page.textContent("#br-top")) + " / " + norm(await page.textContent("#br-count")));
     const rows = await cells(page, "#br-table tbody tr");
     check("brands: every brand with sales, share, last year, units, discount and stock", rows.length === 4 && rows[0].join("|") === "Zz Other|150 000 000|71.4%|—|—|3|50 000 000|2.0%|4|96 000 000"
-      && rows[1].slice(0, 5).join("|") === "Zz Brand|40 000 000|19.1%|190 000 000|−78.9%" && rows[3].slice(0, 3).join("|") === "Zz Sleeping House|0|—", rows[0].join("|") + " // " + rows[1].join("|") + " // " + rows[3].join("|"));
+      && rows[1].slice(0, 5).join("|") === "Zz Brand|40 000 000|19.1%|190 000 000|−78.9%" && rows[3].slice(0, 3).join("|") === "Zz Sleeping House|0|0.0%", rows[0].join("|") + " // " + rows[1].join("|") + " // " + rows[3].join("|"));
     check("brands: the total line", (await cells(page, "#br-total"))[0].join("|") === "All brands|210 000 000|100.0%|190 000 000|+10.5%|5|42 000 000|—|21|696 000 000", (await cells(page, "#br-total"))[0].join("|"));
     check("brands: the chart shows brands that sold now or last year, largest first", (await page.$$eval("#br-chart .bar", (gs) => gs.map((g) => g.dataset.key))).join() === "Zz Other,Zz Brand,Zz Focus");
     await page.hover('#br-chart .bar[data-key="Zz Brand"]');
@@ -63,6 +63,7 @@ module.exports = async (run, browser) => {
     await page.click("#year-prev");
     await page.waitForFunction(() => S.brandDoc && S.brandDoc.doc && S.brandDoc.key === "y2030");
     check("brands: a whole year carries no such note", !(await page.$("#brand-period")));
+    { const sh = await cells(page, "#br-table tbody tr, #br-total"); check("brands: nothing sold at all: no share can be worked out, a dash", sh.length > 1 && sh.every((r) => r[2] === "—"), JSON.stringify(sh.map((r) => r.slice(0, 3)))); }
     check("brands: a year with no sales says so and still shows stock and arrivals", /No sales in this period/.test(await page.textContent("#screen-brands")) && !(await page.$("#br-chart"))
       && (await cells(page, "#arr-table tbody tr")).map((r) => r.join("|")).join() === "Zz Brand|3|30 000|3|100%|0");
     await page.reload(); await loaded(page); await page.waitForSelector("#br-table");
@@ -82,7 +83,7 @@ module.exports = async (run, browser) => {
       await page.waitForSelector("#br-table");
       const rows = await cells(page, "#br-table tbody tr"), by = (n) => rows.find((r) => r[0] === n);
       check("brands: a brand not sold last year has a dash there, and no change", by("Zz Brisa")[3] === "—" && by("Zz Brisa")[4] === "—", by("Zz Brisa").join("|"));
-      check("brands: a brand that sold nothing is a zero without a share", by("Zz Ardent").slice(1, 8).join("|") === "0|—|65 500 000|−100.0%|0|—|—" && by("Zz Ilva").slice(1, 8).join("|") === "0|—|—|—|0|—|—", by("Zz Ardent").join("|") + " // " + by("Zz Ilva").join("|"));
+      check("brands: a brand that sold nothing is a zero, with a share of nothing", by("Zz Ardent").slice(1, 8).join("|") === "0|0.0%|65 500 000|−100.0%|0|—|—" && by("Zz Ilva").slice(1, 8).join("|") === "0|0.0%|—|—|0|—|—", by("Zz Ardent").join("|") + " // " + by("Zz Ilva").join("|"));
       const total = (await cells(page, "#br-total"))[0];
       check("brands: the average item of all brands is their sales by their pieces", total[6] === String(Math.round(999400000 / 37)).replace(/\B(?=(\d{3})+$)/g, " ") && total[7] === "—", total.join("|"));
       const chart = () => page.evaluate(() => ({ rows: [...document.querySelectorAll("#br-chart .ly-row")].map((n) => [n.dataset.key, n.querySelector(".ly-name").textContent, n.querySelector(".ly-vals").children[1].textContent, !!n.querySelector(".ly-bar.second"), n.querySelector(".ly-name").scrollWidth <= n.querySelector(".ly-name").clientWidth + 1]), note: document.querySelector("#br-chart-frame > .note").textContent }));

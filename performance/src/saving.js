@@ -15,7 +15,9 @@ Object.assign(RU, {
   "Checking…": "Проверяю…", "Nothing was saved.": "Ничего не сохранено.",
   "This is already on file. Nothing was sent.": "Это уже сохранено. Ничего не отправлено.",
   "This month was saved meanwhile by {who}, {when}.": "Пока форма была открыта, этот месяц уже сохранили: {who}, {when}.", "Other figures were saved here meanwhile.": "Пока форма была открыта, здесь уже сохранили другие значения.",
-  "You have both changed what follows. Yours takes the place of what is on file:": "Изменено и там, и у вас. Ваше значение заменит сохранённое:",
+  "You have both changed this. If you save, yours replaces theirs:": "Вы оба изменили это. Если сохранить, ваше значение заменит значение коллеги:",
+  "You have both changed these. If you save, yours replace theirs:": "Вы оба изменили эти значения. Если сохранить, ваши заменят значения коллеги:",
+  "Your colleague's change is kept:": "Изменение коллеги сохранится:", "Your colleague's changes are kept:": "Изменения коллеги сохранятся:",
   "This account can no longer edit Performance, so nothing was saved.": "У этой учётной записи больше нет права изменять показатели, поэтому ничего не сохранено.",
   "This account no longer has access to the managers' KPIs, so nothing was saved.": "У этой учётной записи больше нет доступа к KPI руководителей, поэтому ничего не сохранено.",
 });
@@ -128,13 +130,22 @@ function drawAt(sel) {
   if (was !== null && Math.abs(top() - was) >= 1) window.scrollBy({ left: 0, top: top() - was, behavior: "instant" });
   if (!a || a === document.body) n.focus({ preventScroll: true });
 }
+// What only somebody else has changed is kept by a save, and its question says so. kept (of the form): key → { held: what stood here
+// before, by }. Called with each reading: mine, was, now: what is typed, what was on file and what is by now, in a form to compare.
+function keptMark(kept, key, mine, was, now, held) {
+  if (mine !== was) kept.delete(key);              // typed here: no longer theirs alone
+  else if (now !== was && !kept.has(key)) kept.set(key, { held, by: was });
+  if (kept.has(key) && kept.get(key).by === now) kept.delete(key);
+}
 // For the question of Save: what somebody else has changed too, theirs → mine, under who saved last and when, where the service says so.
-// more: { text, rows }, what else their save means for this one, said after it.
-function sinceBox(rows, i, more) {
-  const parts = [rows.length ? [tr("You have both changed what follows. Yours takes the place of what is on file:"), rows] : null, more ? [more.text, more.rows] : null].filter(Boolean);
+// more: { text, rows }, what else their save means for this one, said after it. kept: what only they have changed, there and now: this
+// save leaves it as it is.
+function sinceBox(rows, i, more, kept) {
+  const parts = [rows.length ? [tr(rows.length > 1 ? "You have both changed these. If you save, yours replace theirs:" : "You have both changed this. If you save, yours replaces theirs:"), rows] : null, more ? [more.text, more.rows] : null,
+    kept && kept.length ? [tr(kept.length > 1 ? "Your colleague's changes are kept:" : "Your colleague's change is kept:"), kept, " since-kept"] : null].filter(Boolean);
   if (!parts.length) return null;
   const who = i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Other figures were saved here meanwhile.");
-  return el("div", { class: "since" }, parts.map(([text, list], k) => [el("p", { class: "kit-calm" }, figures((k ? "" : who + " ") + text)), list.length ? kitChanges(list) : null]));
+  return el("div", { class: "since" }, parts.map(([text, list, cls], k) => [el("p", { class: "kit-calm" + (cls || "") }, figures((k ? "" : who + " ") + text)), list.length ? kitChanges(list) : null]));
 }
 
 // Not saved because the right to edit is gone: the form goes with it, so the reason stays on the page.

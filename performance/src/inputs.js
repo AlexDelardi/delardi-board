@@ -149,7 +149,7 @@ function inputsForm(doc) {
   const rowOf = (s) => ({ person_id: s.person_id || "", name: s.name || s.seller, share: shareText(num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100)),
     target: num(s.plan_uzs) === null ? "" : fmtUZS(num(s.plan_uzs)), commission: s.commission !== false, eligible: s.eligible !== false });
   return {
-    month: S.inMonth, busy: false, err: null, both: new Set(),
+    month: S.inMonth, busy: false, err: null, both: new Set(), kept: new Map(),
     v: { plan_uzs: txt(i.plan_uzs), plan_tickets: txt(i.plan_tickets), plan_large_tickets: txt(i.plan_large_tickets), plan_large_uzs: txt(i.plan_large_uzs),
       visits: txt(i.visits), visits_appointment: txt(i.visits_appointment), fx: num(i.fx) === null ? "" : String(num(i.fx)), note: i.note || "" },
     // edit: the rows are in the form and are sent with Save. hand: a share was set on purpose (typed, saved or copied), so
@@ -175,7 +175,8 @@ function inputsDirty() {
 /* The month was read again under what is typed (d; null: it could not be). A save writes every figure of the form, so what the
    person has not changed follows the file: a figure, the people with their shares (one thing: they add up to 100%), a tick. What
    both have changed, each another way, stays as typed and is remembered in f.both (the figure's name, "share:" and the person)
-   until it is saved or is the same again: Save names it (inputsAsk). */
+   until it is saved or is the same again: Save names it (inputsAsk). What only the file has changed is in f.kept (keptMark): a
+   figure's name, or a tick with the person ("eligible:" and the person). */
 function inMeet(f, d) {
   const was = S.inDoc && S.inDoc.key === f.month && S.inDoc.doc ? inputsForm() : null, both = f.both;
   if (d) takeDoc(f.month, d); else markOld("monthDoc", "yearDoc", "brandDoc", "rulesDoc", "inDoc");
@@ -184,10 +185,12 @@ function inMeet(f, d) {
   f.orig = inputsKey(now);                         // before the form takes over parts of it
   if (f.orig !== inputsKey(was)) kitUndoClear();       // what the bar would bring back stood beside other figures
   for (const k of Object.keys(f.v)) {
+    keptMark(f.kept, k, fig(f, k), fig(was, k), fig(now, k), f.v[k]);
     if (fig(f, k) === fig(now, k) || fig(f, k) === fig(was, k)) { f.v[k] = now.v[k]; both.delete(k); } else if (fig(now, k) !== fig(was, k)) both.add(k);
   }
   const rows = (x) => (x.split.edit ? x.split.rows.filter((r) => r.person_id || !blank(r.share)) : []), row = (x, id) => rows(x).find((r) => id && r.person_id === id);
   const share = (r) => (r ? readShare(r.share).value : null), shares = (x) => x.split.edit && JSON.stringify(rows(x).map((r) => [r.person_id, share(r)])), TICKS = ["commission", "eligible"];
+  for (const n of rows(now)) { const r = row(f, n.person_id), w = row(was, n.person_id); if (r && w) TICKS.forEach((k) => keptMark(f.kept, k + ":" + n.person_id, r[k], w[k], n[k], w[k])); }
   const ticked = rows(f).flatMap((r) => { const w = row(was, r.person_id); return w ? TICKS.filter((k) => r[k] !== w[k]).map((k) => [r, k]) : []; });
   if (shares(f) === shares(was) && ticked.every(([r]) => row(now, r.person_id))) {
     Object.assign(f.split, now.split);             // the same object: Undo of the copy writes into it
@@ -427,6 +430,7 @@ function renderInputs(main) {
 // The month's own figures, each under its name.
 const IN_FIGURES = [["in-plan", "plan_uzs", "Store target, so'm"], ["in-plan-tickets", "plan_tickets", "Planned tickets", "Planned tickets are needed for the bridge from plan."], ["in-plan-large", "plan_large_tickets", "of which large tickets"],
   ["in-plan-large-uzs", "plan_large_uzs", "Planned value of large tickets, so'm"], ["in-visits", "visits", "Visits to the boutique"], ["in-appt", "visits_appointment", "of which by appointment"]];
+const IN_NAMES = Object.fromEntries(IN_FIGURES.map(([, k, label]) => [k, label]).concat([["fx", "USD rate for the month"], ["note", "Note"]]));
 function monthFrame(f) {
   const field = (id, label, node, hint) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), node, hint ? el("span", { class: "small", text: tr(hint) }) : null);
   return frame(tr("The month"), null, el("div", { class: "in-grid" },
@@ -576,19 +580,30 @@ function targetChanges(f, d, inputs) {
   return rows;
 }
 
+// What only somebody else has changed and this save keeps, for the question: the figures, there and now, and the ticks. A store target
+// that moves the personal ones is told with them (targetsMoved).
+function inputsKept(f, now, shown, moved) {
+  const yn = (v) => tr(v ? "yes" : "no"), sum = (t) => soms(readAmount(t).value);
+  return [...f.kept].map(([key, { held }]) => {
+    const [tick, id] = key.split(":"), r = id && now.split.rows.find((x) => x.person_id === id);
+    if (id) return r ? { label: tr(tick === "commission" ? "Commission applies: {name}" : "Eligible for programmes: {name}", { name: personName(r) }), was: yn(held), becomes: yn(r[tick]) } : null;
+    if (key === "plan_uzs") return moved ? null : { label: tr("Store target"), was: sum(held), becomes: sum(now.v.plan_uzs) };
+    return { label: tr(IN_NAMES[key]), was: shown({ v: { [key]: held } }, key), becomes: shown(now, key) };
+  }).filter(Boolean);
+}
 // The question before the save (d: the month as it is on file now; stood: splitStands before it was read): what both have changed, whose
 // personal target comes out otherwise than it stood on the screen, then what else changes in the store target and the split, which is
 // money. Nothing of the first and the last: no question, unless it is a store target or shares typed here that make another sum. → true: save
 function inputsAsk(f, d, inputs, stood) {
-  const money = targetChanges(f, d, inputs), now = inputsForm(d), names = Object.fromEntries(IN_FIGURES.map(([, k, label]) => [k, label]).concat([["fx", "USD rate for the month"], ["note", "Note"]]));
+  const money = targetChanges(f, d, inputs), now = inputsForm(d);
   const shown = (x, k) => (k === "note" ? x.v[k].trim() : k === "fx" ? fmtNum(rateText(x.v[k]), Number(rateText(x.v[k])) % 1 ? 2 : 0) : fmtUZS(readAmount(x.v[k]).value)) || "—";
-  const theirs = Object.keys(f.v).filter((k) => f.both.has(k)).map((k) => money.find((r) => r.key === k) || { label: tr(names[k]), was: shown(now, k), becomes: shown(f, k) })
+  const theirs = Object.keys(f.v).filter((k) => f.both.has(k)).map((k) => money.find((r) => r.key === k) || { label: tr(IN_NAMES[k]), was: shown(now, k), becomes: shown(f, k) })
     .concat(money.filter((r) => r.key !== "plan_uzs" && f.both.has(r.key)));
   const moved = targetsMoved(stood, splitStands(f));
   if (!money.length && !theirs.length && !(moved && stood.mine)) return true;
   const rest = money.filter((r) => !theirs.includes(r));
   return kitConfirm({ title: tr(money.length ? "Save the targets for {m}?" : "Save the inputs for {m}?", { m: incMonth(f.month) }), ok: tr("Save"), lang: LANG,
-    body: [sinceBox(theirs, d.inputs, moved), money.length ? tr("The personal targets and the incentive estimate follow at once.") : null, rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null] });
+    body: [sinceBox(theirs, d.inputs, moved, inputsKept(f, now, shown, moved)), money.length ? tr("The personal targets and the incentive estimate follow at once.") : null, rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null] });
 }
 // The form as it is sent, each box that cannot be read marked and the reason by Save: null then, and the first box at fault has the cursor.
 function inputsRead(f) {

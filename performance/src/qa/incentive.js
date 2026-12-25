@@ -220,16 +220,20 @@ module.exports = async (run, browser) => {
     // a count that is not a number
     await page.fill(BEE + '.inc-count[data-key="newc"]', "two");
     await page.click(BEE + ".inc-save");
+    const typed = (box) => page.$eval(box + ".inc-typed", (n) => (n.hidden ? "" : n.textContent.replace(/\s+/g, " ").trim())).catch(() => "none");
+    check("payout: a count that cannot be read: the amounts are said to be the saved ones, without a new sum", (await typed(BEE)) === "The amounts above are as last saved." && (await typed(ANN)) === "", (await typed(BEE)) + "|" + (await typed(ANN)));
     check("payout: a count that is not a whole number is refused in the page", (await errText(BEE)) === "A count is a whole number up to 9999." && callsOf("save_payout").length === 0 && !(await page.$(".kit-confirm"))
       && (await page.getAttribute(BEE + '.inc-count[data-key="newc"]', "aria-invalid")) === "true");
     // a count and Paid: the question lists both, Cancel sends nothing
     await page.fill(BEE + '.inc-count[data-key="newc"]', "2");
     await page.fill(BEE + ".inc-paid", "1 000 000");
     check("payout: typed and not saved: leaving is stopped", (await unloadPrevented()) === true);
+    check("payout: beside a count typed, the amounts are said to be the saved ones, with what the typed one makes", (await typed(BEE)) === "The amounts above are as last saved. With the counts typed: programmes 1 100 000 so'm, whole estimate 1 100 000 so'm.", await typed(BEE));
     await page.click(BEE + ".inc-save");
     let q = await confirmInfo(page);
     check("payout: the question names the person and lists each change", q.title === "Save the payout for Zz Bee?" && q.ok === "Save"
       && q.rows.join(" / ") === "Counted: New client: 0 (from tickets) → 2 (typed in) / Paid: — → 1 000 000 so'm", JSON.stringify(q));
+    check("payout: the question says what comes out: the estimate, capped, and what is paid over or under it", q.after.join(" / ") === "Incentive estimate: 1 100 000 so'm / Paid minus the estimate: −100 000 so'm", JSON.stringify(q.after));
     await confirmCancel(page);
     check("payout: Cancel sends nothing and keeps what was typed", callsOf("save_payout").length === 0 && (await vals(BEE)).join() === ",,,2" && (await page.$eval(BEE + ".inc-paid", (n) => n.value)) === "1 000 000");
     // typed for another person too: saving one keeps the other's typing
@@ -253,12 +257,14 @@ module.exports = async (run, browser) => {
     check("payout: Stay keeps the screen and the typing", !!(await page.$("#screen-incentive")) && (await vals(ANN)).join() === ",3,,");
     await page.fill(ANN + '.inc-count[data-key="focus"]', "");
     check("payout: typed back to what is saved: leaving is not stopped", (await unloadPrevented()) === false);
+    check("payout: typed back to what is saved: nothing is said about the amounts", (await typed(ANN)) === "" && (await typed(BEE)) === "", await typed(ANN));
     // emptied: back to the tickets, Paid cleared
     await page.fill(BEE + '.inc-count[data-key="newc"]', "");
     await page.fill(BEE + ".inc-paid", "");
     await page.click(BEE + ".inc-save");
     q = await confirmInfo(page);
     check("payout: an emptied count goes back to the tickets, and the question says so", q.rows.join(" / ") === "Counted: New client: 2 (typed in) → 0 (from tickets) / Paid: 1 000 000 so'm → —", JSON.stringify(q.rows));
+    check("payout: nothing paid: the estimate alone, without a difference", q.after.join(" / ") === "Incentive estimate: 1 100 000 so'm", JSON.stringify(q.after));
     await confirmOk(page);
     await page.waitForFunction(() => !document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-save').disabled && document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-prog tfoot').textContent.includes("before the cap 1 340 000"));
     check("payout: sent with no count and no Paid", JSON.stringify(callsOf("save_payout")[1].programme_counts) === "{}" && callsOf("save_payout")[1].paid_uzs === null && mock.inputs["2031-10"].sellers[1].paid_uzs === null);
@@ -277,6 +283,23 @@ module.exports = async (run, browser) => {
       && norm(await page.textContent(BEE + ".inc-outside")) === "Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first." && (await page.$$(ANN + ".inc-count")).length === 4);
     await ctx.close();
 
+    // what the question says comes out is what the service then works out: over a programme's limit, under and over the person's
+    // cap, with a commission beside it, back to the tickets
+    ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/incentive" }));
+    await page.waitForSelector("#inc-sellers");
+    const sum = (t) => (/\d/.test(t) ? Number(t.replace(/^.*→/, "").replace(/^[^:]*:/, "").replace("−", "-").replace(/[^\d-]/g, "")) : null), told = [];
+    for (const [name, counts, paid] of [["Zz Ann", { focus: "9" }, "2 000 000"], ["Zz Ann", { focus: "0", newc: "0" }, "2 000 000"], ["Zz Bee", { focus: "0", newc: "1" }, "250 000"], ["Zz Bee", { focus: "", newc: "" }, "3 000 000"]]) {
+      const box = '.inc-person[data-seller="' + name + '"] ', of = () => page.evaluate((n) => { const s = S.doc.incentive.sellers.find((x) => x.seller === n); return { total: s.total, paid: s.paid, prog: s.programmes_total }; }, name), was = await of();
+      for (const [k, v] of Object.entries(counts)) await page.fill(box + '.inc-count[data-key="' + k + '"]', v);
+      await page.fill(box + ".inc-paid", paid);
+      const line = await typed(box); await page.click(box + ".inc-save"); q = await confirmInfo(page); await confirmOk(page);
+      await page.waitForFunction((n) => S.pay && !(S.pay.rows[n] && S.pay.rows[n].busy) && document.querySelector("#toast").textContent === "Saved.", name);
+      const now = await of(), nums = (line.match(/\d[\d ]*(?= so'm)/g) || []).map((x) => Number(x.replace(/ /g, "")));
+      told.push(q.after.length === 2 && sum(q.after[0]) === now.total && sum(q.after[1]) === now.paid - now.total && /→/.test(q.after[0]) === (was.total !== now.total) && nums.join() === [now.prog, now.total].join() ? "" : JSON.stringify([name, counts, q.after, line, was, now]));
+    }
+    check("payout: the estimate and the difference in the question, and the line on the screen, are what is saved", told.length === 4 && told.every((x) => x === ""), told.filter(Boolean).join(" // "));
+    await ctx.close();
+
     // not eligible this month: the counts stay on show, greyed, the amount is nil; Paid can still be typed
     ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/incentive" }));
     mock.inputs["2031-10"].sellers[1].eligible = false;
@@ -293,6 +316,7 @@ module.exports = async (run, browser) => {
     await page.fill(BEE + ".inc-paid", "70000");
     await page.click(BEE + ".inc-save");
     q = await confirmInfo(page);
+    check("not eligible: the estimate in the question has no programmes in it", q.after.join(" / ") === "Incentive estimate: 0 so'm / Paid minus the estimate: +70 000 so'm", JSON.stringify(q.after));
     await confirmOk(page);
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Saved.");
     check("not eligible: saving Paid keeps the count typed earlier", q.rows.join() === "Paid: — → 70 000 so'm" && !("programme_counts" in callsOf("save_payout")[0]) && callsOf("save_payout")[0].paid_uzs === 70000 && JSON.stringify(mock.inputs["2031-10"].sellers.find((s) => s.seller === "Zz Bee").programme_counts) === '{"focus":2}', JSON.stringify(callsOf("save_payout")[0]));
@@ -315,6 +339,8 @@ module.exports = async (run, browser) => {
     await page.fill(ANN + '.inc-count[data-key="newc"]', "1");
     await page.click(ANN + ".inc-save");
     q = await confirmInfo(page);
+    const ruLine = await typed(ANN);
+    check("payout RU: the line and what comes out are in Russian", /^Суммы выше взяты из последнего сохранения\. С введённым количеством: программы \d[\d ]* сум, вся оценка \d[\d ]* сум\.$/.test(ruLine) && /^Оценка мотивации: .* сум$/.test(q.after[0]) && /^Выплачено минус оценка: [+−]?\d[\d ]* сум$/.test(q.after[1]) && q.after.length === 2, ruLine + JSON.stringify(q.after));
     check("payout RU: the question is in Russian", q.title === "Сохранить выплату для Zz Ann?" && q.ok === "Сохранить" && /^Засчитано: Новый клиент: \d+ \(по чекам\) → 1 \(введено вручную\)$/.test(q.rows.join(" / ")), JSON.stringify(q));
     await confirmCancel(page);
     await page.evaluate(() => { dropTyping(); setLang("en"); });

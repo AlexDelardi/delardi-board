@@ -612,7 +612,7 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
 .in-saved-note { color: var(--navy-deep); font-weight: 400; }
 .in-saved-note:empty { display: none; }
 .in-tick { color: var(--navy); font-weight: 700; }
-.kit-confirm :is(.since, .in-changes) .kit-change-new { display: inline-block; max-width: 100%; }
+.kit-confirm :is(.since, .in-changes, .inc-after) .kit-change-new { display: inline-block; max-width: 100%; }
 .in-two { align-items: stretch; }
 @media (max-width: 999px) { .in-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 899px) {
@@ -3034,7 +3034,9 @@ Object.assign(RU, {
   "Checking…": "Проверяю…", "Nothing was saved.": "Ничего не сохранено.",
   "This is already on file. Nothing was sent.": "Это уже сохранено. Ничего не отправлено.",
   "This month was saved meanwhile by {who}, {when}.": "Пока форма была открыта, этот месяц уже сохранили: {who}, {when}.", "Other figures were saved here meanwhile.": "Пока форма была открыта, здесь уже сохранили другие значения.",
-  "You have both changed what follows. Yours takes the place of what is on file:": "Изменено и там, и у вас. Ваше значение заменит сохранённое:",
+  "You have both changed this. If you save, yours replaces theirs:": "Вы оба изменили это. Если сохранить, ваше значение заменит значение коллеги:",
+  "You have both changed these. If you save, yours replace theirs:": "Вы оба изменили эти значения. Если сохранить, ваши заменят значения коллеги:",
+  "Your colleague's change is kept:": "Изменение коллеги сохранится:", "Your colleague's changes are kept:": "Изменения коллеги сохранятся:",
   "This account can no longer edit Performance, so nothing was saved.": "У этой учётной записи больше нет права изменять показатели, поэтому ничего не сохранено.",
   "This account no longer has access to the managers' KPIs, so nothing was saved.": "У этой учётной записи больше нет доступа к KPI руководителей, поэтому ничего не сохранено.",
 });
@@ -3137,11 +3139,17 @@ function drawAt(sel) {
   if (was !== null && Math.abs(top() - was) >= 1) window.scrollBy({ left: 0, top: top() - was, behavior: "instant" });
   if (!a || a === document.body) n.focus({ preventScroll: true });
 }
-function sinceBox(rows, i, more) {
-  const parts = [rows.length ? [tr("You have both changed what follows. Yours takes the place of what is on file:"), rows] : null, more ? [more.text, more.rows] : null].filter(Boolean);
+function keptMark(kept, key, mine, was, now, held) {
+  if (mine !== was) kept.delete(key);
+  else if (now !== was && !kept.has(key)) kept.set(key, { held, by: was });
+  if (kept.has(key) && kept.get(key).by === now) kept.delete(key);
+}
+function sinceBox(rows, i, more, kept) {
+  const parts = [rows.length ? [tr(rows.length > 1 ? "You have both changed these. If you save, yours replace theirs:" : "You have both changed this. If you save, yours replaces theirs:"), rows] : null, more ? [more.text, more.rows] : null,
+    kept && kept.length ? [tr(kept.length > 1 ? "Your colleague's changes are kept:" : "Your colleague's change is kept:"), kept, " since-kept"] : null].filter(Boolean);
   if (!parts.length) return null;
   const who = i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Other figures were saved here meanwhile.");
-  return el("div", { class: "since" }, parts.map(([text, list], k) => [el("p", { class: "kit-calm" }, figures((k ? "" : who + " ") + text)), list.length ? kitChanges(list) : null]));
+  return el("div", { class: "since" }, parts.map(([text, list, cls], k) => [el("p", { class: "kit-calm" + (cls || "") }, figures((k ? "" : who + " ") + text)), list.length ? kitChanges(list) : null]));
 }
 
 function refused(e) { renderAll(); if (e.status === 403) toastStay(tr(whyNot(e))).focus({ preventScroll: true }); }
@@ -4039,12 +4047,12 @@ function renderBrands(main) {
   sec.append(sold.length ? lyingChart({ id: "br-chart", title: tr("Net sales by brand"), money: true, second: tr("Last year"), most: Math.min(14, sold.length), mostPhone: Math.min(6, sold.length),
       main: !running ? (byYear ? String(S.year) : monthName(S.month)) : byYear ? tr("{y} so far", { y: S.year }) : tr("{m} so far", { m: monthName(S.month).split(" ")[0] }),
       left: (n, all) => tr("Showing {n} of {all} brands. Every brand is in the table below.", { n, all }),
-      rows: sold.concat(d.brands.filter((b) => !sells(b))).map((b) => ({ key: b.brand, name: b.brand, v: num(b.net) || 0, v2: had(b.ly_net), more: [[tr("Share"), num(b.net) ? fmtPct(b.share) : "—"]] })) })
+      rows: sold.concat(d.brands.filter((b) => !sells(b))).map((b) => ({ key: b.brand, name: b.brand, v: num(b.net) || 0, v2: had(b.ly_net), more: [[tr("Share"), fmtPct(b.share)]] })) })
     : frame(tr("Net sales by brand"), null, el("p", { class: "note", id: "br-none", text: tr("No sales in this period.") })));
   const cols = (list) => list.map(([text, r]) => ({ label: text, r }));
   sec.append(frame(tr("Brand by brand"), null, [kitTable({ cls: "br-table", id: "br-table", fold: 910, level: true, paper: true, more: ".tbl.br-table { font-size: 15px; }\n.tbl.br-table :is(tbody, tfoot) th[scope=\"row\"], .tbl.br-table td { padding: 0; }", caption: tr("Brand by brand"),
     cols: cols([["Brand"], ["Net sales", 1], ["Share", 1], ["Last year", 1], ["Change", 1], ["Units", 1], ["Average item", 1], ["Discount", 1], ["On hand, units", 1], ["On hand, retail value", 1]].map(([h, r]) => [tr(h), r])),
-    rows: d.brands.map((b) => ({ attrs: { "data-brand": b.brand, class: num(b.net) ? null : "off" }, cells: [b.brand, fmtAmt(b.net), num(b.net) ? fmtPct(b.share) : "—", fmtAmt(had(b.ly_net)), change(b.net, b.ly_net),
+    rows: d.brands.map((b) => ({ attrs: { "data-brand": b.brand, class: num(b.net) ? null : "off" }, cells: [b.brand, fmtAmt(b.net), fmtPct(b.share), fmtAmt(had(b.ly_net)), change(b.net, b.ly_net),
       fmtNum(b.units), fmtAmt(b.asp), fmtPct(b.discount_pct), fmtNum(b.stock_units), fmtAmt(b.stock_value)] })),
     foot: { attrs: { id: "br-total" }, cells: [tr("All brands"), fmtAmt(t.net), num(t.net) ? fmtPct(1) : "—", fmtAmt(had(t.ly_net)), change(t.net, t.ly_net),
       fmtNum(t.units), num(t.units) > 0 ? fmtAmt(num(t.net) / num(t.units)) : "—", "—", fmtNum(t.stock_units), fmtAmt(t.stock_value)] } }),
@@ -4093,7 +4101,9 @@ Object.assign(RU, {
   "Counted: {p}": "Засчитано: {p}", "Counted for {p}": "Засчитано по программе «{p}»",
   "{n} (from tickets)": "{n} (по чекам)", "{n} (typed in)": "{n} (введено вручную)",
   "Save the payout": "Сохранить выплату", "Save the payout for {name}?": "Сохранить выплату для {name}?",
-  "The incentive estimate follows at once.": "Оценка мотивации пересчитается сразу.",
+  "The amounts above are as last saved.": "Суммы выше взяты из последнего сохранения.",
+  "With the counts typed: programmes {a}, whole estimate {b}.": "С введённым количеством: программы {a}, вся оценка {b}.",
+  "After saving:": "После сохранения:", "Paid minus the estimate": "Выплачено минус оценка",
   "Nothing has changed.": "Ничего не изменилось.",
   "Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.": "Нет в распределении плана за этот месяц, поэтому количество и выплату ввести нельзя. Сначала добавьте сотрудника на экране «Вводные».",
   "That person is not in this month's target split. Add them on the Inputs screen first.": "Этого сотрудника нет в распределении плана за этот месяц. Сначала добавьте его на экране «Вводные».",
@@ -4146,7 +4156,7 @@ function figureSpaces(n, was, how) {
 function payOf(s) {
   const counts = {};
   s.programmes.forEach((p) => { counts[p.key] = p.overridden ? String(p.count) : ""; });
-  return { counts, paid: num(s.paid) === null ? "" : fmtUZS(s.paid), busy: false, err: null, both: new Set() };
+  return { counts, paid: num(s.paid) === null ? "" : fmtUZS(s.paid), busy: false, err: null, both: new Set(), kept: new Map() };
 }
 function payRow(s) {
   if (!S.pay || S.pay.month !== S.month) S.pay = { month: S.month, rows: {} };
@@ -4155,15 +4165,15 @@ function payRow(s) {
 }
 function payKeep(was, now) {
   if (!S.pay || !was.incentive || was.month !== now.month) return;
-  const same = (a, b) => String(a).replace(/\s/g, "") === String(b).replace(/\s/g, "");
+  const bare = (t) => String(t).replace(/\s/g, ""), same = (a, b) => bare(a) === bare(b);
   for (const s of was.incentive.sellers) {
     const r = S.pay.rows[s.seller], old = payOf(s), on = now.incentive && now.incentive.sellers.find((x) => x.seller === s.seller), to = on && payOf(on);
     if (!r) continue;
     if (!r.busy && !r.err && payKey(r) === payKey(old)) { delete S.pay.rows[s.seller]; continue; }
     if (!to) continue;
-    const box = (k, mine, before, there) => { if (same(mine, before) || same(mine, there)) { r.both.delete(k); return there; } if (!same(before, there)) r.both.add(k); return mine; };
-    r.paid = box("paid", r.paid, old.paid, to.paid);
-    for (const k of Object.keys(to.counts)) if (k in r.counts) to.counts[k] = box(k, r.counts[k], old.counts[k], to.counts[k]);
+    const box = (k, mine, before, there, held) => { keptMark(r.kept, k, bare(mine), bare(before), bare(there), held); if (same(mine, before) || same(mine, there)) { r.both.delete(k); return there; } if (!same(before, there)) r.both.add(k); return mine; };
+    r.paid = box("paid", r.paid, old.paid, to.paid, s.paid);
+    for (const k of Object.keys(to.counts)) if (k in r.counts) to.counts[k] = box(k, r.counts[k], old.counts[k], to.counts[k], s.programmes.find((p) => p.key === k));
     r.counts = to.counts;
   }
 }
@@ -4173,20 +4183,45 @@ function payTyped() {
   if (!S.pay || !S.canEdit || !S.doc || !S.doc.incentive || S.pay.month !== S.month || S.screen !== "incentive") return [];
   return S.doc.incentive.sellers.map((s) => [s.seller, S.pay.rows[s.seller], s]).filter(([, r, s]) => r && !r.saving && payKey(r) !== payKey(payOf(s)));
 }
-function payChanges(s, r) {
-  const bad = [], counts = {}, changes = [], part = {}, n = (v, auto) => (v === null ? tr("{n} (from tickets)", { n: fmtNum(auto) }) : tr("{n} (typed in)", { n: fmtNum(v) }));
+const countWords = (v, auto) => (v === null ? tr("{n} (from tickets)", { n: fmtNum(auto) }) : tr("{n} (typed in)", { n: fmtNum(v) }));
+const countLabel = (p) => tr("Counted: {p}", { p: (LANG === "ru" && p.label_ru) || p.label || p.key });
+const countTyped = (p) => (p.overridden ? Number(p.count) : null);
+const badCount = (raw) => raw !== "" && !/^\d{1,4}$/.test(raw);
+function payEstimate(inc, s, r) {
+  const cap = num(inc.scheme.rules.person_cap), most = (n, max) => (num(max) === null ? n : Math.min(n, num(max)));
+  let sum = 0;
   for (const p of s.programmes) {
-    const raw = String(r.counts[p.key]).trim(), now = raw === "" ? null : Number(raw), was = p.overridden ? Number(p.count) : null;
-    if (raw !== "" && !/^\d{1,4}$/.test(raw)) { bad.push('.inc-count[data-key="' + p.key + '"]'); continue; }
+    const raw = String(r.counts[p.key]).trim();
+    if (badCount(raw)) return null;
+    if (s.eligible !== false) sum += most(raw === "" ? num(p.auto) : Number(raw), p.max) * num(p.pays);
+  }
+  return { programmes: most(sum, cap), total: num(s.commission) + most(sum, cap) };
+}
+function payChanges(s, r) {
+  const bad = [], counts = {}, changes = [], part = {};
+  for (const p of s.programmes) {
+    const raw = String(r.counts[p.key]).trim(), now = raw === "" ? null : Number(raw), was = countTyped(p);
+    if (badCount(raw)) { bad.push('.inc-count[data-key="' + p.key + '"]'); continue; }
     if (now !== null) counts[p.key] = now;
-    if (was !== now) changes.push({ key: p.key, label: tr("Counted: {p}", { p: (LANG === "ru" && p.label_ru) || p.label || p.key }), was: n(was, p.auto), becomes: n(now, p.auto) });
+    if (was !== now) changes.push({ key: p.key, label: countLabel(p), was: countWords(was, p.auto), becomes: countWords(now, p.auto) });
   }
   const paid = readAmount(r.paid), unread = bad.length;
   if (paid.invalid) bad.push(".inc-paid");
-  const soms = (v) => (v === null ? "—" : fmtUZS(v) + " " + tr("so'm"));
   if (changes.length) part.programme_counts = counts;
   if (!paid.invalid && num(s.paid) !== paid.value) { part.paid_uzs = paid.value; changes.push({ key: "paid", label: tr("Paid"), was: soms(num(s.paid)), becomes: soms(paid.value) }); }
   return { bad, uncounted: unread > 0 && !paid.invalid, changes, part };
+}
+function payKept(s, r) {
+  return [...r.kept].map(([k, { held }]) => {
+    if (k === "paid") return { label: tr("Paid"), was: soms(held), becomes: soms(s.paid) };
+    const p = s.programmes.find((x) => x.key === k);
+    return p && held ? { label: countLabel(p), was: countWords(countTyped(held), held.auto), becomes: countWords(countTyped(p), p.auto) } : null;
+  }).filter(Boolean);
+}
+function payAfter(inc, s, r, stood) {
+  const total = payEstimate(inc, s, r).total, paid = readAmount(r.paid).value, over = paid - total;
+  return el("div", { class: "inc-after" }, el("p", { class: "kit-calm", text: tr("After saving:") }), kitChanges([{ label: tr("Incentive estimate"), was: stood === total ? "" : soms(stood), becomes: soms(total) }]
+    .concat(paid === null ? [] : [{ label: tr("Paid minus the estimate"), becomes: (over > 0 ? "+" : over < 0 ? "−" : "") + soms(Math.abs(over)) }])));
 }
 async function savePayout(seller) {
   const find = (d) => (d && d.incentive ? d.incentive.sellers.find((x) => x.seller === seller) : null), s = find(S.doc), r = s && S.pay ? S.pay.rows[seller] : null;
@@ -4212,13 +4247,14 @@ async function savePayout(seller) {
       return false;
     }
     takeDoc(month, d);
-    const now = payChanges(on, r);
+    const now = payChanges(on, r), stood = num(s.total);
     if (!now.changes.length) delete S.pay.rows[seller];
     drawAt(home + ".inc-save");
     if (!now.changes.length) { toast(tr("This is already on file. Nothing was sent.")); return null; }
     part = now.part;
-    const theirs = now.changes.filter((c) => r.both.has(c.key));
-    const yes = await kitConfirm({ title: tr("Save the payout for {name}?", { name: seller }), body: [sinceBox(theirs), tr("The incentive estimate follows at once.")], changes: now.changes.filter((c) => !theirs.includes(c)), ok: tr("Save"), lang: LANG });
+    const theirs = now.changes.filter((c) => r.both.has(c.key)), rest = now.changes.filter((c) => !theirs.includes(c));
+    const yes = await kitConfirm({ title: tr("Save the payout for {name}?", { name: seller }), body: [sinceBox(theirs, null, null, payKept(on, r)), rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null, payAfter(d.incentive, on, r, stood)],
+      ok: tr("Save"), lang: LANG });
     return yes && mine() ? Object.assign({ month, seller }, part) : false;
   },
     took: (d) => {
@@ -4260,11 +4296,16 @@ function incPerson(s) {
   const inSplit = s.in_split !== false, eligible = s.eligible !== false, edit = S.canEdit && inSplit, r = edit ? payRow(s) : null, ru = LANG === "ru";
   if (!s.programmes.length && !edit) return null;
   const off = r && r.busy ? true : null, kids = [];
+  const typed = edit ? el("p", { class: "note inc-typed", "aria-live": "polite" }) : null, tell = () => {
+    const on = payOf(s).counts, est = payEstimate(S.doc.incentive, s, r);
+    typed.hidden = Object.keys(on).every((k) => String(r.counts[k]).trim() === on[k]);
+    typed.replaceChildren(...(typed.hidden ? [] : figures([tr("The amounts above are as last saved."), est && tr("With the counts typed: programmes {a}, whole estimate {b}.", { a: fmtMoney(est.programmes), b: fmtMoney(est.total) })].filter(Boolean).join(" ")).filter(Boolean)));
+  };
   if (!eligible) kids.push(el("p", { class: "notice inc-note inc-not-eligible", text: tr("Not eligible for programmes this month") }));
   if (s.programmes.length) {
     const counted = (p, name) => (edit && (eligible || p.overridden)
       ? boxFor(el("input", { type: "text", inputmode: "numeric", class: "inc-count", "data-key": p.key, maxlength: "4", autocomplete: "off", "aria-label": tr("Counted for {p}", { p: name }), placeholder: fmtNum(p.auto),
-        value: r.counts[p.key], disabled: off, oninput: (e) => { r.counts[p.key] = e.target.value; } }), r, p.key)
+        value: r.counts[p.key], disabled: off, oninput: (e) => { r.counts[p.key] = e.target.value; tell(); } }), r, p.key)
       : el("span", {}, fmtNum(p.count), p.overridden ? el("span", { class: "small", text: " (" + tr("typed in") + ")" }) : null));
     const t = kitTable({ cls: "inc-prog", caption: s.seller + " · " + tr("Programmes"), fold: 540, more: ":where(.v4) .tbl.inc-prog tfoot td { grid-column: 1 / -1; }\n:where(.v4) .tbl.inc-prog .inc-count { margin-top: 4px; }\n" + incTwo("inc-prog"),
       cols: ["Programme", "From tickets", "Counted", "Cap", "Pays", "Amount"].map((h, i) => ({ label: tr(h), r: i > 0 })),
@@ -4273,7 +4314,8 @@ function incPerson(s) {
     const last = t.tFoot.rows[0]; while (last.cells.length > 2) last.cells[1].remove(); last.cells[1].colSpan = 5;
     t.setAttribute("data-seller", s.seller);
     if (!eligible) t.classList.add("inc-off");
-    kids.push(t, roundedNote([[s.programmes.map((p) => p.amount), num(s.programmes_before_cap) > num(s.programmes_total) ? s.programmes_before_cap : s.programmes_total]]));
+    kids.push(t, roundedNote([[s.programmes.map((p) => p.amount), num(s.programmes_before_cap) > num(s.programmes_total) ? s.programmes_before_cap : s.programmes_total]]), typed);
+    if (typed) tell();
   }
   if (edit) {
     const id = "inc-paid-" + (s.person_id || encodeURIComponent(s.seller));
@@ -4429,7 +4471,7 @@ function inputsForm(doc) {
   const rowOf = (s) => ({ person_id: s.person_id || "", name: s.name || s.seller, share: shareText(num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100)),
     target: num(s.plan_uzs) === null ? "" : fmtUZS(num(s.plan_uzs)), commission: s.commission !== false, eligible: s.eligible !== false });
   return {
-    month: S.inMonth, busy: false, err: null, both: new Set(),
+    month: S.inMonth, busy: false, err: null, both: new Set(), kept: new Map(),
     v: { plan_uzs: txt(i.plan_uzs), plan_tickets: txt(i.plan_tickets), plan_large_tickets: txt(i.plan_large_tickets), plan_large_uzs: txt(i.plan_large_uzs),
       visits: txt(i.visits), visits_appointment: txt(i.visits_appointment), fx: num(i.fx) === null ? "" : String(num(i.fx)), note: i.note || "" },
     split: { legacy, edit: !legacy, rows: legacy ? [] : i.sellers.map(rowOf), hand: i.sellers.length > 0, skipped: [] },
@@ -4455,10 +4497,12 @@ function inMeet(f, d) {
   f.orig = inputsKey(now);
   if (f.orig !== inputsKey(was)) kitUndoClear();
   for (const k of Object.keys(f.v)) {
+    keptMark(f.kept, k, fig(f, k), fig(was, k), fig(now, k), f.v[k]);
     if (fig(f, k) === fig(now, k) || fig(f, k) === fig(was, k)) { f.v[k] = now.v[k]; both.delete(k); } else if (fig(now, k) !== fig(was, k)) both.add(k);
   }
   const rows = (x) => (x.split.edit ? x.split.rows.filter((r) => r.person_id || !blank(r.share)) : []), row = (x, id) => rows(x).find((r) => id && r.person_id === id);
   const share = (r) => (r ? readShare(r.share).value : null), shares = (x) => x.split.edit && JSON.stringify(rows(x).map((r) => [r.person_id, share(r)])), TICKS = ["commission", "eligible"];
+  for (const n of rows(now)) { const r = row(f, n.person_id), w = row(was, n.person_id); if (r && w) TICKS.forEach((k) => keptMark(f.kept, k + ":" + n.person_id, r[k], w[k], n[k], w[k])); }
   const ticked = rows(f).flatMap((r) => { const w = row(was, r.person_id); return w ? TICKS.filter((k) => r[k] !== w[k]).map((k) => [r, k]) : []; });
   if (shares(f) === shares(was) && ticked.every(([r]) => row(now, r.person_id))) {
     Object.assign(f.split, now.split);
@@ -4668,6 +4712,7 @@ function renderInputs(main) {
 
 const IN_FIGURES = [["in-plan", "plan_uzs", "Store target, so'm"], ["in-plan-tickets", "plan_tickets", "Planned tickets", "Planned tickets are needed for the bridge from plan."], ["in-plan-large", "plan_large_tickets", "of which large tickets"],
   ["in-plan-large-uzs", "plan_large_uzs", "Planned value of large tickets, so'm"], ["in-visits", "visits", "Visits to the boutique"], ["in-appt", "visits_appointment", "of which by appointment"]];
+const IN_NAMES = Object.fromEntries(IN_FIGURES.map(([, k, label]) => [k, label]).concat([["fx", "USD rate for the month"], ["note", "Note"]]));
 function monthFrame(f) {
   const field = (id, label, node, hint) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), node, hint ? el("span", { class: "small", text: tr(hint) }) : null);
   return frame(tr("The month"), null, el("div", { class: "in-grid" },
@@ -4796,16 +4841,25 @@ function targetChanges(f, d, inputs) {
   return rows;
 }
 
+function inputsKept(f, now, shown, moved) {
+  const yn = (v) => tr(v ? "yes" : "no"), sum = (t) => soms(readAmount(t).value);
+  return [...f.kept].map(([key, { held }]) => {
+    const [tick, id] = key.split(":"), r = id && now.split.rows.find((x) => x.person_id === id);
+    if (id) return r ? { label: tr(tick === "commission" ? "Commission applies: {name}" : "Eligible for programmes: {name}", { name: personName(r) }), was: yn(held), becomes: yn(r[tick]) } : null;
+    if (key === "plan_uzs") return moved ? null : { label: tr("Store target"), was: sum(held), becomes: sum(now.v.plan_uzs) };
+    return { label: tr(IN_NAMES[key]), was: shown({ v: { [key]: held } }, key), becomes: shown(now, key) };
+  }).filter(Boolean);
+}
 function inputsAsk(f, d, inputs, stood) {
-  const money = targetChanges(f, d, inputs), now = inputsForm(d), names = Object.fromEntries(IN_FIGURES.map(([, k, label]) => [k, label]).concat([["fx", "USD rate for the month"], ["note", "Note"]]));
+  const money = targetChanges(f, d, inputs), now = inputsForm(d);
   const shown = (x, k) => (k === "note" ? x.v[k].trim() : k === "fx" ? fmtNum(rateText(x.v[k]), Number(rateText(x.v[k])) % 1 ? 2 : 0) : fmtUZS(readAmount(x.v[k]).value)) || "—";
-  const theirs = Object.keys(f.v).filter((k) => f.both.has(k)).map((k) => money.find((r) => r.key === k) || { label: tr(names[k]), was: shown(now, k), becomes: shown(f, k) })
+  const theirs = Object.keys(f.v).filter((k) => f.both.has(k)).map((k) => money.find((r) => r.key === k) || { label: tr(IN_NAMES[k]), was: shown(now, k), becomes: shown(f, k) })
     .concat(money.filter((r) => r.key !== "plan_uzs" && f.both.has(r.key)));
   const moved = targetsMoved(stood, splitStands(f));
   if (!money.length && !theirs.length && !(moved && stood.mine)) return true;
   const rest = money.filter((r) => !theirs.includes(r));
   return kitConfirm({ title: tr(money.length ? "Save the targets for {m}?" : "Save the inputs for {m}?", { m: incMonth(f.month) }), ok: tr("Save"), lang: LANG,
-    body: [sinceBox(theirs, d.inputs, moved), money.length ? tr("The personal targets and the incentive estimate follow at once.") : null, rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null] });
+    body: [sinceBox(theirs, d.inputs, moved, inputsKept(f, now, shown, moved)), money.length ? tr("The personal targets and the incentive estimate follow at once.") : null, rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null] });
 }
 function inputsRead(f) {
   const off = [], fail = (msg) => { setWhy(f, msg, off); const at = $('#inputs-form [aria-invalid="true"]'); if (at) at.focus(); return null; };
@@ -5059,6 +5113,7 @@ Object.assign(RU, {
   "Note": "Примечание", "Bonus": "Бонус",
   "Delete the card of {name} for {month}?": "Удалить карточку: {name}, {month}?",
   "The card and its lines are removed.": "Карточка и её строки будут удалены.",
+  "The card and its lines are removed, with the record that {v} was paid.": "Карточка и её строки будут удалены вместе с записью о выплате: {v}.", "Only the record goes: the payment itself is not reversed.": "Удаляется только запись, сама выплата не отменяется.",
   "Card deleted.": "Карточка удалена.",
   "This person already has a card for this month.": "У этого сотрудника уже есть карточка на этот месяц.",
   "This card has changed since the page was opened. Open the month again.": "Карточка изменилась с момента открытия страницы. Откройте месяц заново.",
@@ -5490,7 +5545,8 @@ async function mgrCatchUp(st, f, card) {
 async function mgrDelete(card) {
   const st = mgrState(), month = st.month;
   if (st.busy || S.locked) return;
-  const yes = await kitConfirm({ title: tr("Delete the card of {name} for {month}?", { name: card.name, month: mgrMonth(month) }), body: tr("The card and its lines are removed."),
+  const yes = await kitConfirm({ title: tr("Delete the card of {name} for {month}?", { name: card.name, month: mgrMonth(month) }), body: num(card.paid) ? el("p", { class: "kit-calm" },
+      figures(tr("The card and its lines are removed, with the record that {v} was paid.", { v: mgrMoney(card.paid, card.currency).replace(/ /g, "\u00a0") }) + " " + tr("Only the record goes: the payment itself is not reversed."))) : tr("The card and its lines are removed."),
     ok: tr("Delete card"), danger: true, lang: LANG });
   if (!yes || S.locked || !S.tabs.managers || S.mgr !== st || st.month !== month || st.busy || st.form) return;
   const gone = (d) => { mgrTake(st, d); renderAll(); mgrFocus("mgr-add-person"); };

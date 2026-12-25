@@ -120,7 +120,8 @@ async function chooseLang(page, l) {
 // The confirming button ignores a click for its first 300 ms.
 const confirmInfo = async (page) => { await page.waitForSelector(".kit-confirm"); return page.evaluate(() => { const d = document.querySelector(".kit-confirm"), t = (n) => (n ? n.textContent : "").replace(/\s+/g, " ").trim();
   return { title: t(d.querySelector(".kit-dlg-title")), ok: t(d.querySelector("[data-kit-ok]")), body: t(d.querySelector(".kit-calm")),
-    rows: [...d.querySelectorAll(".kit-change")].map((r) => t(r.querySelector(".kit-change-lbl")) + ": " + (r.querySelector(".kit-change-was") ? t(r.querySelector(".kit-change-was")) + " → " : "") + t(r.querySelector(".kit-change-new"))) }; }); };
+    // rows: what changes; after: what comes out of it (a payout's estimate and what is paid over or under it)
+    ...Object.fromEntries([["rows", (n) => !n.closest(".inc-after")], ["after", (n) => !!n.closest(".inc-after")]].map(([k, keep]) => [k, [...d.querySelectorAll(".kit-change")].filter(keep).map((r) => t(r.querySelector(".kit-change-lbl")) + ": " + (r.querySelector(".kit-change-was") ? t(r.querySelector(".kit-change-was")) + " → " : "") + t(r.querySelector(".kit-change-new")))])) }; }); };
 const confirmOk = async (page) => { await page.waitForSelector(".kit-confirm [data-kit-ok]"); await page.waitForTimeout(350); await page.click(".kit-confirm [data-kit-ok]"); await page.waitForSelector(".kit-confirm", { state: "detached" }); };
 const confirmCancel = async (page) => { await page.waitForSelector(".kit-confirm [data-kit-cancel]"); await page.click(".kit-confirm [data-kit-cancel]"); await page.waitForSelector(".kit-confirm", { state: "detached" }); };
 async function shot(page, name, full) {

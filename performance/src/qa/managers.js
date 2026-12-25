@@ -215,6 +215,14 @@ module.exports = async (run, browser) => {
       && (await page.$eval(".kit-confirm [data-kit-ok]", (b) => b.classList.contains("danger"))), JSON.stringify(q));
     await confirmCancel(page);
     check("delete: Cancel deletes nothing", callsOf("delete_manager_card").length === 0 && !!(await page.$("#mgr-card-" + effId)));
+    // a card with what was paid on it: the sum is named, and that only its record goes
+    const boss = mock.mgrCards.find((c) => c.month === "2031-10" && c.person_id !== EFF), bossId = boss.card_id, paidWas = boss.paid;
+    await page.evaluate((id) => { S.mgr.doc.cards.find((c) => c.card_id === id).paid = 1300; }, bossId);
+    await page.click("#mgr-delete-" + bossId); q = await confirmInfo(page); const said = () => page.$$eval(".kit-confirm .kit-calm", (n) => n.map((x) => x.textContent.replace(/\s+/g, " ").trim()).join(" "));
+    check("delete: what was paid is named, and that only the record of it goes", (await said()) === "The card and its lines are removed, with the record that USD 1 300 was paid. Only the record goes: the payment itself is not reversed.", await said());
+    await confirmCancel(page); await page.evaluate(() => setLang("ru")); await page.click("#mgr-delete-" + bossId); await page.waitForSelector(".kit-confirm");
+    check("delete, RU: the same", (await said()) === "Карточка и её строки будут удалены вместе с записью о выплате: USD 1 300. Удаляется только запись, сама выплата не отменяется.", await said());
+    await confirmCancel(page); await page.evaluate(([id, was]) => { S.mgr.doc.cards.find((c) => c.card_id === id).paid = was; setLang("en"); }, [bossId, paidWas]);
     await page.click("#mgr-delete-" + effId); await confirmOk(page);
     await page.waitForSelector("#mgr-card-" + effId, { state: "detached" });
     check("delete: the card's reference is sent and the card goes", JSON.stringify(callsOf("delete_manager_card").map((c) => c.card_id)) === JSON.stringify([effId]) && (await page.$$eval(".mgr-card", (cs) => cs.length)) === 2
