@@ -186,39 +186,52 @@ function store(key, val) {
 /* --------------------------------------------------------------------- api */
 // The cockpit is served by its own small function, crm-cockpit, beside crm-api: same session, same rules.
 const API_COCKPIT = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-cockpit";
-async function call(action, payload = {}) {
+// 20 s, or a call's own `base` (the workbook: 60 s); window.__API_TIMEOUT_MS is a test-only override that can only shorten it.
+function apiLimit(base = 20000) {
+  const ms = Number(window.__API_TIMEOUT_MS);
+  return ms > 0 && ms < base ? ms : base;
+}
+// limit: this call's own time limit. A request that hangs is cut then: no answer (status 0), as when the line is lost, and
+// a save may have arrived all the same (lostAnswer). It says nothing about the line (slow): the "no connection" band stays off.
+async function call(action, payload = {}, limit) {
   const body = { action, ...payload };
   if (S.session) body.token = S.session.token;
   // asked by a start that has failed since: whether this one is answered says nothing about the line any more (start)
   const asked = S.locked ? startSeq : 0, late = () => asked !== 0 && asked !== startSeq;
-  let res;
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit(limit));
+  let res, data = {};
   try {
     res = await fetch(action === "cockpit" ? API_COCKPIT : API, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal,
     });
+    // the timer stays on while the body is read
+    try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; /* empty body */ }
   } catch (e) {
     // No answer at all: the connection, not the request. Said once, on the banner.
-    if (!late()) netDown();
-    const err = new Error(tr("No connection. Check the Wi-Fi or mobile data and try again."));
-    err.status = 0;
+    const slow = ctl.signal.aborted;
+    if (!slow && !late()) netDown();
+    const err = new Error(tr(slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi or mobile data and try again."));
+    err.status = 0; err.slow = slow;
     throw err;
-  }
+  } finally { clearTimeout(timer); }
   if (!late()) netUp();
-  let data = {};
-  try { data = await res.json(); } catch (e) { /* empty body */ }
   if (!res.ok && !data) data = {};
   if (!res.ok) {
     // A failed session locks the page. A refused write does not: the person
     // is still signed in and can keep reading.
     const sessionGone = res.status === 401 || (res.status === 403 && READ_ACTIONS.includes(action));
     if (sessionGone) lockDown();
-    const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
+    const err = new Error(data.error ? serverWords(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error;                          // the sentence as the service sent it (addclient.js)
     throw err;
   }
   return data;
 }
+// A sentence of the service's in the language on screen; one of them names a record.
+const MERGED_NOTE = "This record was merged into {id}. Write the note there.";
+const mergedNote = (raw) => /^This record was merged into (\S+)\. Write the note there\.$/.exec(raw || "");
+const serverWords = (raw) => { const m = mergedNote(raw); return m ? tr(MERGED_NOTE, { id: m[1] }) : tr(raw); };
 const isList = (d) => !!d && Array.isArray(d.rows);
 // What the page opens with. live(): still the start that asked, nothing is kept otherwise (start).
 async function loadAll(live) {
@@ -234,16 +247,22 @@ async function loadAll(live) {
   if (!isList(rows)) throw START_SLOW;
   S.rows = rows.rows; S.total = rows.total || 0; S.error = null;
 }
+// The lists' words and the figures over the list. S.figuresOld: how often in a row they could not be read. After the first
+// time they are asked for once more when the list has come (loadList); from the second on the page says it (renderFiguresOld).
+Object.assign(S, { figuresOld: 0 });
+async function readFigures() {
+  const session = S.session;
+  // both to their end: an answer that came after this reading would pass for the line coming back once more (netUp, idle.js)
+  const [ref, stats] = await Promise.allSettled([call("reference"), call("stats")]);
+  if (S.locked || S.session !== session) return;     // locked meanwhile: these answers belong to the session that left
+  if (ref.value && stats.value) { S.ref = ref.value; S.stats = stats.value; S.figuresOld = 0; } else S.figuresOld++;
+  renderScoreboard();
+}
 // After a write: the counts and the list move, quietly, behind the open card. Done when every answer is in.
 async function refreshBehind() {
   const session = S.session;
   if (S.locked) return;
-  try {
-    const [ref, stats] = await Promise.all([call("reference"), call("stats")]);
-    if (S.locked || S.session !== session) return;   // locked meanwhile: these answers belong to the session that left
-    S.ref = ref; S.stats = stats;
-    renderScoreboard();
-  } catch (e) { /* the list reload below reports trouble */ }
+  await readFigures();
   if (S.locked || S.session !== session) return;
   const view = S.view === "insights" ? loadInsights() : S.view === "cockpit" ? loadCockpit() : null;
   if (S.view !== "insights") S.ins = null;
@@ -448,6 +467,7 @@ async function act(action, payload, okMsg) {
       renderDrawer();
     });
   }
+  if (err && mergedNote(err.raw)) S.cardStale = true;      // the page does not know yet that the record was merged
   if (S.cardStale) { S.cardStale = false; const reading = refreshCard(); if (S.edit) S.edit.reading = reading; }
 }
 // Is it on the record after all? Only what is new since the first try (u.ids: what the page knew before it), with the same
@@ -509,10 +529,12 @@ const copyOf = (v) => (Array.isArray(v) ? v.slice() : v);
 // unless that is what the form holds or the person's own earlier try. How a value is known was said of the one before.
 // A form about the record as a whole closes when the record was merged or deleted elsewhere: it has no place any more
 // (not while the menu or another form lies over it: its history step is not the last one then).
-// True: the form holds something else now.
+// True: the form holds something else now, or says something else.
 function takeFresh(d) {
   const e = S.edit;
   if (e && recordClosed(d.client) && ["park", "delete", "lookup", "merge"].includes(e.kind) && S.ov[S.ov.length - 1] === "edit") { kitConfirmCancel(); cancelEdit(); return false; }
+  // a note: the page behind and the form say that the record was merged meanwhile (noteForm)
+  if (e && e.kind === "note" && mergedInto(d.client) !== (e.merged || null)) { e.merged = mergedInto(d.client); if (e.merged) S.formError = null; return true; }
   if (!e || !e.opened) return false;
   const now = LOADED[e.kind](e, d), moved = Object.keys(now).filter((k) => !sameValue(k, e.opened[k], now[k]));
   if (!moved.length) return false;
@@ -622,7 +644,7 @@ const REFUSED_AT = {
   contact: [[/contact note/, "contact-note"], [/referred by/, "referred-by"]],
 };
 function refusedAt(e, err) {
-  if (!e || !err.raw || lostAnswer(err)) return null;
+  if (!e || !err.raw || lostAnswer(err) || mergedNote(err.raw)) return null;      // a merged record: nothing is wrong with the words
   const hit = (REFUSED_AT[e.kind] || []).find(([re]) => re.test(err.raw));
   return hit ? (typeof hit[1] === "function" ? hit[1](e) : hit[1]) : null;
 }
@@ -659,11 +681,11 @@ function placeError(d) {
   const hidden = (x) => { const r = x.getBoundingClientRect(), t = document.elementFromPoint(r.left + 8, r.top + r.height / 2); return !t || !(x.contains(t) || t.contains(x)); };
   if (form.closest(".sheet") || hidden(p) || hidden(to)) p.scrollIntoView({ block: "center" });
 }
-function formButtons(saveLabel) {
+function formButtons(saveLabel, off) {
   const out = document.createDocumentFragment(), under = underNote(S.edit);
   if (under) out.append(under);
   out.append(el("div", { class: "form-actions" }, [
-    el("button", { class: "btn primary", type: "submit", disabled: S.busy ? true : null,
+    el("button", { class: "btn primary", type: "submit", disabled: S.busy || off ? true : null,
       text: S.busy ? tr("Saving…") : saveLabel }),
     el("button", { class: "btn subtle", type: "button", onclick: cancelEdit, disabled: S.busy ? true : null, text: tr("Cancel") }),
   ]));
@@ -708,7 +730,7 @@ document.addEventListener("keydown", (e) => {
 // no passcode of its own: signing in is the home page's job (ui/hub.js).
 function renderGate() { if (S.locked && !startPage()) kitHubGate(TOOL_ID); }
 function lockDown() {
-  ++listSeq; S.loading = false; // invalidate reads issued before this lock
+  ++listSeq; S.loading = false; S.figuresOld = 0; // invalidate reads issued before this lock
   ++insSeq; S.insLoading = false;
   const stay = $("#toast-stay");
   if (stay) { stay.remove(); toastPlace(); }
@@ -747,11 +769,10 @@ function lockNow() {
    comes after the start has failed changes nothing (call). */
 const startPage = () => S.locked && !!S.session && (!!S.startErr || S.startBusy);
 const START_SLOW = { status: 0, slow: true };
-// 20 s; window.__API_TIMEOUT_MS is a test-only override that can only shorten it. An answer after that is not taken.
+// 20 s for all that the start asks together (apiLimit). An answer after that is not taken.
 function startInTime(asked) {
-  const ms = Number(window.__API_TIMEOUT_MS);
   let t = 0;
-  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), ms > 0 && ms < 20000 ? ms : 20000); })]).finally(() => clearTimeout(t));
+  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), apiLimit()); })]).finally(() => clearTimeout(t));
 }
 // The reason, in the language on screen: the service's own sentence, else what happened.
 const startWords = (e) => (e.raw ? tr(e.raw) : e.status ? tr("Request failed ({n})", { n: e.status })
@@ -804,7 +825,7 @@ function renderAll() {
   const host = (id, cls) => el("div", { id, class: cls });
   app.append(el("div", { class: "kit-top" }, [renderHeader(), renderViews()]), el("main", {},
     view === "insights" ? [host("ins-host", "ins")] : view === "cockpit" ? [host("cockpit-host", "ins ck")]
-      : [el("h1", { class: "screen-title", text: tr("All clients") }), host("scoreboard", "scoreboard"), renderToolbar(), el("div", { class: "list-line" }, [host("quick-host", "quick"), el("div", { class: "listbar", id: "list-count", role: "status", "aria-live": "polite" })]), host("list-host", "list-wrap")]));
+      : [el("h1", { class: "screen-title", text: tr("All clients") }), host("scoreboard", "scoreboard"), host("figures-old", "figures-old"), renderToolbar(), el("div", { class: "list-line" }, [host("quick-host", "quick"), el("div", { class: "listbar", id: "list-count", role: "status", "aria-live": "polite" })]), host("list-host", "list-wrap")]));
   renderNet();
   if (view === "insights") {
     renderInsights();

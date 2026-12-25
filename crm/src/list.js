@@ -11,6 +11,7 @@ Object.assign(RU, {
   "Never contacted": "Контакта не было",
   "Bought {d}": "Покупка {d}",
   "The list could not be loaded.": "Список не загрузился.",
+  "The figures above the list could not be read again.": "Цифры над списком не удалось обновить.",
 });
 
 /* -------------------------------------------------------- what is asked for */
@@ -50,7 +51,7 @@ function listParams() {
 let listSeq = 0;
 async function loadList() {
   const seq = ++listSeq, session = S.session;
-  S.loading = true; renderListHost();
+  S.loading = true; S.error = null; renderListHost();
   try {
     const list = await call("clients", listParams());
     if (seq !== listSeq || S.locked || S.session !== session) return;          // a newer request has superseded this one
@@ -58,10 +59,12 @@ async function loadList() {
   } catch (e) {
     if (seq !== listSeq || S.locked || S.session !== session) return;
     S.error = e.message;
+    if (S.figuresOld) S.figuresOld++;                // no list to ask once more after: said now
   }
   S.loading = false;
   renderListHost();
   renderScoreboard();
+  if (S.figuresOld && !S.error) await readFigures();
 }
 function setFilter(patch) {
   patch = multiPatch(patch);
@@ -112,8 +115,17 @@ function ownerTile(st, f, locked) {
     subTitle: locked ? "" : tr("Retail clients on the shared win-back list, worked by the whole team"),
     pressed, onclick });
 }
+// The line under the figures when they could not be read again (S.figuresOld, app.js).
+function renderFiguresOld() {
+  const host = $("#figures-old");
+  if (!host) return;
+  host.hidden = S.locked || S.figuresOld < 2;
+  host.replaceChildren(...(host.hidden ? [] : [el("span", { role: "status", text: tr("The figures above the list could not be read again.") }), " ",
+    el("button", { type: "button", class: "btn sm", onclick: (e) => { const b = e.currentTarget; if (b.getAttribute("aria-disabled")) return; b.setAttribute("aria-disabled", "true"); b.textContent = tr("Loading…"); readFigures(); }, text: tr("Try again") })]));
+}
 // Three figures over the list; a click on one filters it.
 function renderScoreboard() {
+  renderFiguresOld();
   const host = $("#scoreboard");
   if (!host) return;
   host.innerHTML = "";
@@ -264,9 +276,8 @@ function renderPills() {
         onclick: p.clear, text: "×" }),
     ]));
   }
-  if (host.children.length > 1) {
-    host.appendChild(el("button", { type: "button", class: "linkish clear-all", onclick: resetFilters, text: tr("Clear all") }));
-  }
+  // not while the list under it is empty: that says it itself, with the same button
+  if (host.children.length > 1) host.appendChild(el("button", { type: "button", class: "linkish clear-all", hidden: noneMatch() ? true : null, onclick: resetFilters, text: tr("Clear filters") }));
 }
 function renderToolbarValues() {
   refreshSelects();
@@ -339,6 +350,7 @@ function renderRow(r) {
     el("td", { class: "col-spend num" + none(r.lifetime_spend_uzs) }, blank(r.lifetime_spend_uzs) ? "—" : [fmtSum(r.lifetime_spend_uzs, false), el("span", { class: "unit", text: "\u00a0" + SUM_UNIT() })]),
   ]);
 }
+const noneMatch = () => !S.locked && !S.loading && !S.error && !S.rows.length;
 function renderListHost() {
   const host = $("#list-host");
   if (!host) return;
@@ -346,10 +358,11 @@ function renderListHost() {
   host.innerHTML = "";
   host.setAttribute("aria-busy", S.loading ? "true" : "false");
 
-  const from = S.total ? S.f.offset + 1 : 0, to = Math.min(S.f.offset + PAGE, S.total);
-  // how many are shown, at the end of the shortcuts (app.js); that it is loading is read aloud only: the list itself goes pale
+  const from = S.f.offset + 1, to = Math.min(S.f.offset + PAGE, S.total), clear = $("#fpills .clear-all");
+  if (clear) clear.hidden = noneMatch();
+  // how many are shown, at the end of the shortcuts (app.js); that it is loading, or that nothing matches, is read aloud only: the list itself goes pale, or says it
   $("#list-count").replaceChildren(...(S.locked ? [] : [S.loading ? el("span", { class: "sr-only", text: tr("Loading…") + " " }) : "",
-    el("span", {}, [tr("Showing") + " ", el("b", { text: from + "–" + to }), " " + tr("of") + " ", el("b", { text: String(S.total) })])]));
+    noneMatch() ? el("span", { class: "sr-only", text: tr("No records match these filters.") }) : !S.total ? "" : el("span", {}, [tr("Showing") + " ", el("b", { text: from + "–" + to }), " " + tr("of") + " ", el("b", { text: String(S.total) })])]));
 
   const panel = el("div", { class: "frame list-frame" });
   if (S.error && !S.locked) {
@@ -357,7 +370,7 @@ function renderListHost() {
     panel.querySelector(".err-box").prepend(el("h2", { class: "h2", text: tr("The list could not be loaded.") }));
   } else if (S.loading && !S.rows.length) {
     panel.append(stateBox("loading", tr("Loading…")));
-  } else if (!S.rows.length && !S.locked) {
+  } else if (noneMatch()) {
     panel.append(stateBox("empty", tr("No records match these filters."), { label: tr("Clear filters"), run: resetFilters }));
   } else {
     const table = el("table", { class: "tbl clients" + (S.loading ? " loading-list" : "") }, [

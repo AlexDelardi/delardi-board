@@ -43,7 +43,7 @@ Object.assign(RU, {
   "Already on file": "Уже есть в базе",
   "Checking…": "Проверяем…",
   "Open {id}": "Открыть {id}",
-  "This is a different person — add anyway": "Это другой человек — всё равно добавить",
+  "This is a different person, add anyway": "Это другой человек, всё равно добавить",
   "Client added. Fill in the rest on the card.": "Клиент добавлен. Остальное заполните в его записи.",
   "A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.":
     "Новая запись — потенциальный клиент, пока не появится первая покупка. Остальное можно заполнить в его записи.",
@@ -194,13 +194,13 @@ async function addSubmit(force) {
     if (S.locked || S.session !== session) return;
     // The server says which records already hold this number or name.
     const refs = String(x.message || "").match(/\b(?:DLD|PRS)-\d{3,4}\b/g), why = refs ? tr("Already on file") + ": " + refs.join(", ") : x.message;
-    // left, and no answer came: the server may have saved it all the same
+    // left, or the request was cut, and no answer came: the server may have saved it all the same
     const lost = !refs && !x.unsent && (!x.status || x.status >= 500);
     if (S.add !== e) { toastStay(lost ? tr(NO_ANSWER) : tr("Add a client") + ": " + why); return; }
     S.addBusy = false;
     S.add.onFile = refs && refs.length ? refs : null;
     const about = refs ? null : addServerBad(x.raw);
-    addShowBad(about, about ? null : why);
+    addShowBad(about, about ? null : x.slow ? tr(NO_ANSWER) : why);
   }
 }
 function renderAddClient() {
@@ -267,7 +267,7 @@ function renderAddClient() {
         ...e.onFile.map((id) => el("button", { type: "button", class: "btn sm subtle", "data-open": id,
           onclick: () => closeAddAsk(() => openCard(id)), text: tr("Open {id}", { id }) })),
         el("button", { type: "button", class: "btn sm", "data-act": "add-force", disabled: S.addBusy ? true : null,
-          onclick: () => addSubmit(true), text: tr("This is a different person — add anyway") }),
+          onclick: () => addSubmit(true), text: tr("This is a different person, add anyway") }),
       ]) : null,
       el("div", { class: "form-actions" }, [
         el("button", { class: "btn primary", id: "add-ok", type: "submit", disabled: S.addBusy ? true : null,

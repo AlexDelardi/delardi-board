@@ -65,7 +65,7 @@ The filter bar, the pills and the filter panel live in `list.js` and `listx.js`;
   data as a band under them; two columns from 721 px (Client and Personal data · Purchases and the notes); one on a
   phone. A client marked do-not-contact has no Call / Telegram / WhatsApp on the page (`mayReachOut` in `overview.js`); a band
   under the tabs says so on all four, also on a set-aside, merged or deleted record (`dncBand`). The Cockpit marks such a client
-  in the dates and in what clients asked for; its lists of whom to contact leave the client out (`crm_cockpit`).
+  in the dates, in what clients asked for and in the clients by value; its lists of whom to contact leave the client out (`crm_cockpit`).
   Personal groups that are empty are one row of "+" buttons, never a section each. The commercial figures, the contact
   preferences, the questionnaire and the Telegram summary in full are behind "Full record" (the last block), closed until asked for. A note typed from the Overview opens there; from another tab, on History. The same
   record is now about 1.3 screens.
@@ -82,6 +82,14 @@ The filter bar, the pills and the filter panel live in `list.js` and `listx.js`;
   red only on the merge and the removals. Set aside is a form with a reason and no confirm; Restore is its reverse.
   Every form on the client's page asks "Leave without saving?" (`ui/unsaved.js`) on every way out but its own Cancel. Back while a confirm is
   open closes it as Cancel along with the page under it.
+- **Every wait has an end.** `call()` (`app.js`) cuts a request after 20 seconds, the workbook's after 60 (`apiLimit`). A save that
+  was cut counts as one without an answer (`lostAnswer`): the form is free with its text, the next Save looks first, and
+  nobody is told that it was not saved. It says nothing about the line: the "No connection" band stays off. Figures over the
+  list that could not be read again are asked for once more after the list; if that fails too, a line under them says so.
+- **Merged while a note is written.** The form says into which record, with the way there; Save is off and the text stays
+  (`takeFresh`, `noteForm`). The same when the service refuses the note ("This record was merged into … Write the note there.").
+- **Days are Tashkent's,** whatever the device says, in one form: "18 Nov 2026, 01:30", «18 ноя 2026, 01:30» (`parts.js`); in the
+  workbook 18.11.2026.
 - **Export.** The phone numbers are off until ticked; the dialog says the download is logged and the administrator is
   told (an Access notice of kind `crm_export`).
 
@@ -109,8 +117,8 @@ with openpyxl — a file that only opens in the thing that wrote it is not a fil
 3,377 checks as of 24 December 2026 (588 on 13 December), also covering the client's page and Back, its head and Overview at
 every width (the mock's richest record, `DLD-0901`, and its barest, `DLD-0902`), unsaved typing, the brand at read time and
 the ticket button, the delete rule, the kit's confirms in English and Russian, what every state shows and says (`seen.js`,
-`answers.js`, `forms.js`, `rights.js`) the page as one whole (`whole.js`) and what the last
-reviews found (`points.js`). The checks that all tools share are in
+`answers.js`, `forms.js`, `rights.js`) the page as one whole (`whole.js`) what the last
+reviews found (`points.js`) and that every wait has an end (`ends.js`). The checks that all tools share are in
 `qa/` at the root: `node qa/v4-shell.cjs`, `node qa/v4-print.cjs`; `TOOLS=crm` for this one.
 
 ## The API

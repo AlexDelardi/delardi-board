@@ -25,7 +25,7 @@ module.exports = async (run, browser) => {
     const pills = await page.$$eval("#fpills .fpill", (ns) => ns.map((n) => n.textContent.replace(/×$/, "").trim()));
     check("bar: a pill for each, saying what it is", pills.length === 2
       && pills.some((p) => /^Status\s*Telegram leads$/.test(p)) && pills.some((p) => /^ABC\s*A, B$/.test(p)), pills.join(" | "));
-    const narrowed = Number((await page.textContent(".listbar")).match(/of\s+(\d+)/)[1]);
+    const count = await page.textContent(".listbar"), counted = /of\s+(\d+)/.exec(count), narrowed = counted ? Number(counted[1]) : /No records match/.test(count) ? 0 : 99;
     check("bar: and the list is actually narrowed", narrowed < 48, String(narrowed));
     check("bar: the list bar no longer repeats them on a desktop", !(await page.$(".listbar .scope")));
 
@@ -35,6 +35,7 @@ module.exports = async (run, browser) => {
     check("bar: removing a pill removes that filter",
       (await page.$$("#fpills .fpill")).length === 1 && (await page.textContent(".filters-toggle")).includes("(1)"));
     check("bar: Clear all shows only when there is more than one", !(await page.$("#fpills .clear-all")));
+    await page.evaluate(() => setFilter({ status: "", lifecycle_status: "Active" })); await settled(page);      // two that some clients meet: an empty list has the button itself (qa/ends.js)
     await setColumnFilter(page, "abc", ["A"]);
     await settled(page);
     check("bar: Clear all is back with two", !!(await page.$("#fpills .clear-all")));

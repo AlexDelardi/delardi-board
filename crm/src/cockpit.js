@@ -74,7 +74,7 @@ function ckTable(id, px, title, heads, rows, cells, right) {
   return t;
 }
 const ckWho = (r, extra) => whoCell(ckName(r), r.client_id, extra);
-// Said beside the client in the dates and the requests; the database leaves such a client out of the lists that ask for a contact.
+// Said beside the client in the dates, the requests and the clients by value; the database leaves such a client out of the lists that ask for a contact.
 const ckDnc = (r) => (r.do_not_contact ? " · " + tr("do not contact") : null);
 const ckDay = (iso) => el("span", { class: "day", text: fmtDate(iso) });
 const ckCount = (n, unit) => pl(n, unit).replace(" ", "\u00a0");   // «716 дней» stays on one line
@@ -126,7 +126,7 @@ function ckClients(d, own) {
   const all = () => drill({ owner: d.rep }, "", "client");
   return card(tr(own ? "My clients by value" : "Clients by value"), m.rows.length ? tr("The first {n}, highest lifetime spend first.", { n: m.rows.length }) : null, [
     m.rows.length ? ckTable("ck-clients", 560, tr("Clients by value"), [tr("Last purchase"), tr("Last contact"), tr("Lifetime spend")], m.rows, (r) => [
-      ckWho(r), r.last_purchase_at ? fmtDate(r.last_purchase_at) : "—", r.last_contact_on ? fmtDate(r.last_contact_on) : "—",
+      ckWho(r, [ckDnc(r)]), r.last_purchase_at ? fmtDate(r.last_purchase_at) : "—", r.last_contact_on ? fmtDate(r.last_contact_on) : "—",
       el("span", { title: fmtSum(r.lifetime_spend_uzs), text: fmtShort(r.lifetime_spend_uzs) })], 3)
       : ckNone("ck-clients", tr("No clients are attached yet.")),
     el("button", { class: "btn card-act", type: "button", id: "ck-clients-all", onclick: all, text: tr("Open all {n} in the list", { n: num(m.total) }) }),

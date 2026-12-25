@@ -39,6 +39,7 @@
 .editor fieldset[aria-invalid="true"] { outline: 1px solid var(--alert); outline-offset: 4px; }
 .form-under { padding: 8px 12px; background: var(--white); border: 1px solid var(--mist); border-left: 3px solid var(--navy); }
 .form-under p { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.form-under .form-way { display: inline-flex; align-items: center; min-height: 44px; margin-left: 8px; }
 .form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 
 /* ---- the panel from the bottom, to 720 px: over the page, 40% navy between; Save and Cancel stay in sight */
