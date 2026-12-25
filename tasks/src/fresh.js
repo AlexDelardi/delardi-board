@@ -2,7 +2,7 @@
    The one snapshot of the tasks, asked for at the start and again on a tab, on coming back to the page, by Refresh, and quietly
    every few minutes. While a new one is asked for the lists stay; when it does not come they stay too, and the reason is said
    ("As of" is always the time they were read). The open task follows: what others changed comes in where nothing was typed.
-   After midnight in Tashkent the lists are drawn again, so that "Today" is today. */
+   After midnight in Tashkent the lists and the open task are drawn again, so that "Today" is today. */
 Object.assign(RU, {
   "As of {t}": "На {t}", "Refresh": "Обновить", "Refreshing…": "Обновляю…", "The list below is from {t}.": "Список ниже загружен в {t}.",
 });
@@ -11,6 +11,7 @@ let loadSeq = 0;                   // the latest request: an older answer is dro
 // silent: by the clock, not by the person: when it fails nothing is said.
 async function loadTasks(silent) {
   const seq = ++loadSeq, over = () => seq !== loadSeq || S.locked;
+  const rights = JSON.stringify(me());
   let came = false;
   S.askedAt = Date.now(); S.err = null; S.loading = !silent;
   if (!silent) renderAll();
@@ -34,6 +35,7 @@ async function loadTasks(silent) {
   S.loading = false;
   renderAll();
   panelBare();
+  if (came && rights !== JSON.stringify(me())) panelRights();
   taskFollow();
   leftLook(came);
   if (came) linesStill();

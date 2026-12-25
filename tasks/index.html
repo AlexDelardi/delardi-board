@@ -2871,7 +2871,7 @@ function renderAll() {
   document.title = "Delardi " + toolName(true);
   if (S.locked) { holds = null; later = { page: false, task: false }; return; }
   if (holds && drawnScreen === screen) { later.page = true; return; }
-  const same = drawnScreen === screen, was = placeWanted && placeWanted.screen === screen ? placeWanted : null;
+  const turned = !!drawnDay && drawnDay !== todayStr(), same = drawnScreen === screen, was = placeWanted && placeWanted.screen === screen ? placeWanted : null;
   const x = window.scrollX, y = same ? (was && was.y > window.scrollY ? was.y : window.scrollY) : 0;
   drawing = true;
   const a = document.activeElement, task = $("#task-panel");
@@ -2891,6 +2891,7 @@ function renderAll() {
     drawnScreen = screen; drawnDay = todayStr();
     drawing = false;
   }
+  if (turned) renderPanel();
 }
 
 Object.assign(RU, {
@@ -2900,6 +2901,7 @@ const FRESH_MS = 4 * 60000;
 let loadSeq = 0;
 async function loadTasks(silent) {
   const seq = ++loadSeq, over = () => seq !== loadSeq || S.locked;
+  const rights = JSON.stringify(me());
   let came = false;
   S.askedAt = Date.now(); S.err = null; S.loading = !silent;
   if (!silent) renderAll();
@@ -2923,6 +2925,7 @@ async function loadTasks(silent) {
   S.loading = false;
   renderAll();
   panelBare();
+  if (came && rights !== JSON.stringify(me())) panelRights();
   taskFollow();
   leftLook(came);
   if (came) linesStill();
@@ -3419,6 +3422,17 @@ function panelBare() {
   const p = S.panel;
   if (!p || !p.bare) return;
   if (!p.form && !p.id && scopesOf(S.ribbon).length) panelOpen(null); else renderPanel();
+}
+function panelRights() {
+  const p = S.panel;
+  if (!p) return;
+  if (!me().crm) {
+    for (const x of [p.task, p.base, p.saving && p.saving.base, p.unsure && p.unsure.form]) if (x) x.clients = (x.clients || []).map(() => ({ client_id: null, name: null }));
+    for (const x of [p, p.saving]) if (x && x.base) x.form.clients = copyForm(x.base).clients;
+    if (p.base) p.orig = formKey(p.base);
+    p.find = ""; p.found = null;
+  }
+  renderPanel();
 }
 function panelMode(p, on) {
   p.edit = on; p.wrong = {}; p.find = ""; p.found = null;

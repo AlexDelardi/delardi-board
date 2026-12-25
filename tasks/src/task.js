@@ -166,6 +166,19 @@ function panelBare() {
   if (!p || !p.bare) return;
   if (!p.form && !p.id && scopesOf(S.ribbon).length) panelOpen(null); else renderPanel();
 }
+// This person's rights have changed: the open task shows what they may see and do now. Without the right to clients' names those go from
+// it at once, on the screen and in memory; on file the clients stay as they are (mergeClients), and one chosen here cannot be sent any more.
+function panelRights() {
+  const p = S.panel;
+  if (!p) return;
+  if (!me().crm) {
+    for (const x of [p.task, p.base, p.saving && p.saving.base, p.unsure && p.unsure.form]) if (x) x.clients = (x.clients || []).map(() => ({ client_id: null, name: null }));
+    for (const x of [p, p.saving]) if (x && x.base) x.form.clients = copyForm(x.base).clients;
+    if (p.base) p.orig = formKey(p.base);
+    p.find = ""; p.found = null;
+  }
+  renderPanel();
+}
 // From reading to the form and back. The keyboard goes with it: into the title (a touch screen would put its own keyboard over the
 // form, so there it waits in the area), and back on Edit.
 function panelMode(p, on) {
