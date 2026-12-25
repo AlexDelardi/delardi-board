@@ -1,0 +1,18 @@
+/* notices: one frame, a row for each with a line between; an unread one is filled, with a navy edge. The whole row is one target */
+#screen-notices { max-width: 880px; }
+@media (min-width: 600px) { #screen-notices .filter { width: 240px; } }
+.ntc-frame { padding: 0; }
+.ntc-list { margin: 0; padding: 0; list-style: none; }
+.ntc { border-bottom: 1px solid var(--mist); break-inside: avoid; }
+.ntc:last-child { border-bottom: 0; }
+.ntc .ntc-open { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; width: 100%; min-height: var(--tap); padding: 12px 16px 12px 17px; background: none; border: 0; border-left: 3px solid transparent; text-align: left; }
+.ntc .ntc-open:hover { background: var(--card); }
+.ntc.is-unread .ntc-open { background: var(--card); border-left-color: var(--navy); }
+.ntc.is-unread .ntc-open:hover { background: var(--mist); }
+.ntc.is-unread .ntc-open:hover :is(.ntc-meta, .lbl) { color: var(--navy-deep); }
+.ntc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; max-width: 100%; color: var(--slate); font: 13px/1.4 var(--sans); }
+.ntc-kind { margin: 0; min-width: 0; }
+.ntc-ip { font-variant-numeric: tabular-nums; }
+.ntc-body { max-width: 100%; color: var(--navy-deep); font: 15px/1.45 var(--sans); overflow-wrap: anywhere; }
+.ntc:not(.is-unread) .ntc-body { color: var(--slate); }
+@media print { .ntc .ntc-open { padding: 8px 0 8px 9px; } .ntc.is-unread .ntc-open { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }

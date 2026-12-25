@@ -10,7 +10,7 @@ AS $function$
 declare
   me jsonb := acc_me(p_actor); u board_users%rowtype; k board_users%rowtype; v_take text; v_rights jsonb; r record;
   v_name text; v_owner text; v_owner_id uuid; v_helper text; v_changed text[];
-  v_moved integer := 0; v_unassigned integer := 0; v_cleared integer := 0; v_person jsonb;
+  v_moved integer := 0; v_unassigned integer := 0; v_cleared integer := 0; v_person jsonb; v_kept integer := 0; v_gone integer := 0;
 begin
   select * into u from board_users where id = p_person for update;
   if not found then raise exception 'That person was not found.'; end if;
@@ -52,8 +52,21 @@ begin
     insert into tsk_log(task_id, action, actor, payload) values (r.task_id, 'changed', p_actor, jsonb_build_object('changed', to_jsonb(v_changed)));
   end loop;
 
+  -- the browsers this person was the first to sign in on (wave 6): one that other active people use goes over to the
+  -- one of them who used it last, and stays remembered; the others go with the person, as before
+  if u.active then
+    for r in select h.device_id, h.heir from dev_heirs(u.name) h order by h.device_id loop
+      if r.heir is null then
+        v_gone := v_gone + 1;
+      else
+        update ses_devices set created_by = r.heir, handed_over = true where id = r.device_id;
+        v_kept := v_kept + 1;
+      end if;
+    end loop;
+  end if;
+
   v_person := acc_save_person(p_actor, jsonb_build_object('person_id', u.id, 'active', false));
-  return jsonb_build_object('person', v_person, 'moved', v_moved, 'unassigned', v_unassigned, 'helper_cleared', v_cleared);
+  return jsonb_build_object('person', v_person, 'moved', v_moved, 'unassigned', v_unassigned, 'helper_cleared', v_cleared, 'devices_kept', v_kept, 'devices_gone', v_gone);
 end $function$;
 revoke execute on function public.acc_switch_off(text, uuid, uuid) from public, anon, authenticated;
 grant execute on function public.acc_switch_off(text, uuid, uuid) to service_role;

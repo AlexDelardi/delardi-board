@@ -47,6 +47,7 @@ const steps = (...fns) => async (page, m) => { for (const f of fns) await f(page
 // width and wider; here: what only this state draws, one selector or
 // several, all of which must be drawn (with the scope, for a panel or the menu) before and after the checks at every size; set: the tool's own
 // assertions this state shows (v4checks.cjs TOOL_SETS, 'set.assertion'), run once the tool is on v4, with the tool's setExp;
+// waits: what is on its way is what the state shows, so it is not waited for;
 // refuses, errs: the service answers 409, or 500, on purpose (any other answer of 400 and over is an error of the page).
 const menu = (over) => Object.assign({ name: 'menu', kind: 'menu', scope: '#kit-menu', act: steps(click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) }, over || {});
 // Home: what the seller of its stand-in may not open, both of Home's assertions, invented news, the passcode typed and sent, and what a state's tiles must be.
@@ -79,6 +80,22 @@ const TASKS = require(path.join(ROOT, 'tasks/src/qa/states.js')), tasksNamed = n
 const tasks = (names, more) => names.split(' ').map(n => { tasksNamed.add(n); return Object.assign({ few: true }, TASKS.state(n), more); });
 const beside = (name, of, hash, more) => tasks(of, Object.assign({ name, kind: 'page', scope: undefined, tab: hash, hash, from: 901, frames: 3, set: OPEN_TASK }, more));
 const OPEN_TASK = ['tasks.panelWidths'], READ_TASK = OPEN_TASK.concat('tasks.factsColumns');
+// Access's states by their names: People (access/src/qa/states.js), Rights (states_rights.js), Devices, Notices and Logins
+// (states_more.js). `mine` there: this browser is one of the remembered ones, known by its marker. All of them must be named below, too.
+const ACCESS = ['states.js', 'states_rights.js', 'states_more.js'].flatMap(f => { const m = require(path.join(ROOT, 'access/src/qa', f)); return m.STATES || m; }), accessNamed = new Set();
+const MINE = { delardi_device: require(path.join(ROOT, 'access/src/qa/mock.js')).MARKER };
+const acc = (names, more) => names.split(' ').map(n => { accessNamed.add(n); const s = ACCESS.find(x => x.name === n); if (!s) throw new Error('access/src/qa has no state ' + n); return Object.assign({ few: true }, s, s.mine ? { local: MINE } : {}, more); });
+const ASK = { kind: 'panel', scope: '.kit-confirm' };
+const PICKER = { set: ['accessPeople.picker'] }, DEVICES = { tables: 1, set: ['accessDevices.folds'] }, UNREAD = { set: ['accessNotices.unreadRow'] };
+const LOGINS = { frames: 2, tables: 2, set: ['accessLogins.folds', 'accessLogins.beside'] };
+// What Access's own assertions look at (accessPeople to accessLogins in V4.TOOL_SETS): Devices and Logins each have folds of their own.
+const LOGIN_FRAME = ['.logins-two > .frame:first-child', '.logins-two > .frame:last-child'];
+const accessExp = (st) => ({ access: { picker: '.who-pick #who', list: '.who-frame', detail: '#one > .frame',
+  folds: st.hash === '#/devices' ? [{ id: 'devices', table: '#devices', frame: '#screen-devices > .frame' }] : [{ id: 'matrix', table: '#usage', frame: LOGIN_FRAME[0] }, { id: 'latest', table: '#recent', frame: LOGIN_FRAME[1] }],
+  matrixFrame: LOGIN_FRAME[0], matrixTable: '#usage', latest: LOGIN_FRAME[1],
+  rename: { table: '#devices', field: '.dev-input', save: '.dev-save', cancel: '.dev-cancel', name: '.dev-name', edit: '.dev-edit' },
+  notices: { list: '#notices', unread: '.is-unread', tag: '.tag', word: { en: 'Unread', ru: 'Не прочитано' } },
+  matrix: { table: '#usage', denied: 'td.nr', key: '.tbl-key', deniedName: { en: 'No right', ru: 'Нет права' } } } });
 // The till's states (registry/src/qa/states.js): these by their names, or all that no earlier call took.
 const TILL = require(path.join(ROOT, 'registry/src/qa/states.js')).slice();
 const till = (names) => (names || TILL.map(s => s.name)).map((n) => { const i = TILL.findIndex(s => s.name === n); if (i < 0) throw new Error('registry/src/qa/states.js has no state ' + n); return Object.assign({}, TILL.splice(i, 1)[0], tillSet(n)); });
@@ -100,6 +117,7 @@ const design = (pred, colour) => (m) => { const x = m.MODELS.find(pred); if (!x)
 const onDesign = (name, pred, more) => Object.assign({ name, few: true, here: 'main .mp-top .mp-info', hash: design(pred), act: wait('.mp-gallery, .mp-photo, .g-strip') }, more);
 const tabbed = (screens) => Object.entries(screens).map(([n, here]) => ({ name: n, here, hash: '#/' + n, tab: '#/' + n }));
 
+const accPerson = (n, sel) => async (page) => { await page.waitForSelector('#who-list'); await page.evaluate((n) => { location.hash = location.hash.split('/').slice(0, 2).join('/') + '/' + allPeople().find((p) => p.name === n).person_id; }, n); await page.waitForSelector(sel); };
 const TOOLS = {
   registry: { title: 'Cash Registry', step: 'V3', kitTabs: true, pass: 'demo',
     api: { 'sales-api': (m, b) => m.handle(b), 'crm-api': (m, b) => m.crmHandle(b) },
@@ -238,10 +256,30 @@ const TOOLS = {
   access: { title: 'Access', step: 'V5', kitTabs: true, pass: 'demo', now: '2031-03-03T06:00:00Z',               // the days its invented sign-ins are in
     api: { 'access-api': (m, b) => m.handle(b) },
     seed: (m, pass) => ({ session: session('access_session', m.signIn(pass)) }),
-    ready: () => typeof S !== 'undefined' && !!S.doc && !!document.querySelector('main .screen') && !document.querySelector('main [aria-busy=true]'),
-    states: tabbed({ people: '#people-on li.person', rights: '#matrix, #rights-host .rows .cell', devices: '#devices', notices: '#notices li.person', logins: ['#usage', '#recent'] }).concat([
-      { name: 'person', here: ['#people-on li.person', '#person-panel #panel-title'], kind: 'panel', scope: '#person-panel', hash: '#/people', act: steps(wait('.person'), async (page) => { await page.locator('.person', { hasText: 'Zz Nina New' }).locator('button').first().click(); }, wait('#person-panel #panel-title')) },
-      menu({ here: '#people-on li.person', hash: '#/people' })]) },
+    // waits: the state is one of waiting (`waits` below), so what is on its way is what it shows
+    ready: (waits) => typeof S !== 'undefined' && !!S.doc && !!document.querySelector('main .screen') && (waits || !document.querySelector('main [aria-busy=true]')),
+    setExp: accessExp,
+    states: [
+      // People: the list and one person
+      ...acc('people', { few: false }), ...acc('person', { few: false, ...PICKER }),
+      ...acc('people-full people-search-none', PICKER),
+      ...acc('person-long person-long-name person-me person-off person-no-code person-test person-admin person-no-rights person-typed person-saving person-not-known person-switch-not-known person-refused person-clash', PICKER),
+      ...acc('add add-error', PICKER),
+      ...acc('code-shown', { kind: 'panel', scope: '#pass-box' }),      // a press on the bar or the menu hides it, as it should: only its box is looked at
+      ...acc('add-done code-new code-own ask-code ask-off ask-on ask-leave'),
+      // Rights: the frame over the list, one person's rights, the history under both
+      ...acc('rights-lead', { few: false, ...PICKER }), ...acc('rights-nobody rights-own rights-off rights-rich rights-paper rights-unsure rights-who history-all history-one', PICKER),
+      ...acc('rights-who-none', { ...PICKER, here: '#who-has-n, #people-none',       // said under the picker, or in the list where it stands
+        act: async (page) => { await page.selectOption('#who-right', 'can_import_crm'); await page.waitForSelector('#who-has-n', { state: 'attached' }); } }),
+      ...acc('rights-ask', ASK),
+      // Devices
+      ...acc('devices', { few: false, ...DEVICES }), ...acc('devices-many', DEVICES), ...acc('devices-saving', DEVICES),
+      ...acc('devices-rename', { tables: 1, set: ['accessDevices.folds', 'accessDevices.rename'] }), ...acc('devices-forget', ASK), ...acc('devices-empty devices-error'), ...acc('devices-loading', { waits: true }),
+      // Notices
+      ...acc('notices', { few: false, ...UNREAD }), ...acc('notices-many', UNREAD), ...acc('notices-kind notices-empty notices-error'), ...acc('notices-loading', { waits: true }),
+      // Logins
+      ...acc('logins', { few: false, ...LOGINS }), ...acc('logins-many', { ...LOGINS, set: LOGINS.set.concat('accessLogins.denied') }), ...acc('logins-none', { frames: 2, tables: 1 }), ...acc('logins-error'), ...acc('logins-loading', { waits: true }),
+      menu({ here: '#who-list', hash: '#/people' })] },
   home: { title: 'Home', step: 'V5', kitTabs: false, home: true, pass: 'boss', menuHere: [],
     api: { 'hub-api': (m, b) => m.handle(b) },
     seed: (m, pass) => (pass ? { local: { delardi_session: m.signIn(pass) } } : {}),
@@ -264,7 +302,7 @@ const TOOLS = {
       menu({ here: '#tools a.tool', act: steps(wait('#tools:not([hidden]) .tool'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) }),
       menu({ name: 'menu-few-rights', here: '#tools .tool.off', pass: 'rep', noRight: HOME_NO, act: steps(wait('#tools:not([hidden]) .tool'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) })] }
 };
-for (const [id, all, named] of [['performance', PERF, perfNamed], ['tasks', TASKS, tasksNamed]]) { const out = all.filter(s => !named.has(s.name)); if (out.length) throw new Error(id + '/src/qa/states.js has states nobody looks at: ' + out.map(s => s.name).join(', ')); }
+for (const [id, all, named] of [['performance', PERF, perfNamed], ['tasks', TASKS, tasksNamed], ['access', ACCESS, accessNamed]]) { const out = all.filter(s => !named.has(s.name)); if (out.length) throw new Error(id + '/src/qa has states nobody looks at: ' + out.map(s => s.name).join(', ')); }
 for (const [id, t] of Object.entries(TOOLS)) { t.id = id; t.states.forEach(s => {
   s.kind = s.kind || 'page';
   s.here = [].concat(s.here || []);
@@ -291,9 +329,9 @@ function pageText(id) {
   return (pages[id] = out);
 }
 
-// Wait until the page has nothing on its way and has been drawn twice.
-async function settle(page, tool) {
-  await page.waitForFunction(tool.ready);
+// Wait until the page has nothing on its way and has been drawn twice. waits: the state is what stands there meanwhile.
+async function settle(page, tool, waits) {
+  await page.waitForFunction(tool.ready, !!waits);
   if (tool.settleMs) await page.waitForTimeout(tool.settleMs);
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
@@ -329,7 +367,10 @@ async function open(browser, { tool: id, state, lang, w, h, transform, init }) {
         const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, api = tool.api[u.slice(FN.length)];
         if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors, body: 'ok' });
         if (api) {
-          const [status, data] = api(mock, JSON.parse(q.postData() || '{}'));
+          const body = JSON.parse(q.postData() || '{}'), [status, data] = api(mock, body);
+          // Access's stand-in may hold an answer back (it does not come while the page is open) or lose it once, the change made
+          if (id === 'access' && mock.delay[body.action]) return;
+          if (id === 'access' && mock.lost[body.action] === 'drop') { delete mock.lost[body.action]; return r.abort('connectionreset'); }
           // a refused post is the one answer of 409 that a state asks for
           if (status >= 400 && !(st.refuses && status === 409) && !(st.errs && status === 500)) errors.push(u.slice(FN.length) + ' answers ' + status + ': ' + JSON.stringify(data));
           return r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(data) });
@@ -352,9 +393,9 @@ async function open(browser, { tool: id, state, lang, w, h, transform, init }) {
     await page.clock.setFixedTime(new Date(now));
     const hash = typeof st.hash === 'function' ? st.hash(mock) : st.hash || '';
     await page.goto(base + '?season=off' + (st.query ? '&' + st.query : '') + hash);
-    await settle(page, tool);
+    await settle(page, tool, st.waits);
     if (st.act) await st.act(page, mock);
-    await settle(page, tool);
+    await settle(page, tool, st.waits);
     const now2 = await page.evaluate(() => document.documentElement.lang);
     if (now2 !== lang) throw new Error('the page is in "' + now2 + '", asked for ' + lang);
     return { page, errors, mock, close, tool, state: st };
@@ -369,7 +410,7 @@ async function resize(o, w, h) {
   await o.page.mouse.move(0, 0);
   await o.page.setViewportSize({ width: w, height: h });
   await o.page.evaluate(() => window.scrollTo(0, 0));
-  await settle(o.page, o.tool);
+  await settle(o.page, o.tool, o.state.waits);
 }
 
 // A tool opened by somebody who is not signed in (the single sign-in is on here, as in the live page). left: the tool's own

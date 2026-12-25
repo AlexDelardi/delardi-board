@@ -8,10 +8,12 @@ CREATE OR REPLACE FUNCTION public.acc_save_person(p_actor text, p_person jsonb, 
  SET search_path TO 'public', 'pg_temp'
 AS $function$
 declare
-  me jsonb := acc_me(p_actor); u board_users%rowtype; v_id uuid; v_name text; v_txt text; v_on boolean; src board_users%rowtype; k text; v_new boolean := false;
-  v_rep text; v_sells boolean; v_label text; v_check boolean; v_taken boolean;
+  me jsonb := acc_me(p_actor); u board_users%rowtype; v_id uuid; v_name text; v_txt text; v_on boolean; k text; v_new boolean := false;
+  v_rep text; v_sells boolean; v_label text; v_check boolean; v_taken boolean; v_was jsonb;
 begin
   if p_person is null or jsonb_typeof(p_person) <> 'object' then raise exception 'person must be an object.'; end if;
+  -- the owner, 25 Dec 2026: rights are not copied from one person to another
+  if coalesce(p_person->>'copy_from', '') <> '' then raise exception 'Rights are given one by one. Add the person without them.'; end if;
   if not (p_person ? 'person_id') or p_person->>'person_id' is null then
     v_name := btrim(coalesce(p_person->>'name', ''));
     if v_name = '' then raise exception 'Give the person a name.'; end if;
@@ -19,24 +21,12 @@ begin
     if exists (select 1 from board_users where lower(name) = lower(v_name)) then raise exception 'There is already a person with that name.'; end if;
     if coalesce(p_hash, '') = '' or coalesce(p_enc, '') = '' then raise exception 'A new person needs a passcode.'; end if;
     if exists (select 1 from board_users where signin_hash = p_hash) then raise exception 'That passcode is already in use. Generate another.'; end if;
-    -- every switch off, whatever the column defaults are: a new person has only what is given here
+    -- every right off, whatever the column defaults are and whatever was sent
     insert into board_users(name, signin_hash, passcode_enc, passcode_set_at, active, role) values (v_name, p_hash, p_enc, now(), true, nullif(btrim(coalesce(p_person->>'role', '')), ''))
       returning id into v_id;
     foreach k in array acc_right_keys() loop execute format('update board_users set %I = false where id = $1', k) using v_id; end loop;
     insert into acc_log(actor, person_id, person, action, field, new_value) values (p_actor, v_id, v_name, 'add', 'role', nullif(btrim(coalesce(p_person->>'role', '')), ''));
     v_new := true;
-    if p_person ? 'copy_from' and p_person->>'copy_from' is not null then
-      select * into src from board_users where id = (p_person->>'copy_from')::uuid;
-      if not found then raise exception 'The person to copy rights from was not found.'; end if;
-      foreach k in array acc_right_keys() loop
-        -- access to this tool and the managers' scorecards are given by hand, never copied
-        if k not in ('can_manage_access', 'can_view_manager_kpis') and coalesce((to_jsonb(src)->>k)::boolean, false)
-           and not (k = 'can_edit_stock' and not coalesce(src.can_manage_stock, false)) then
-          execute format('update board_users set %I = true where id = $1', k) using v_id;
-          insert into acc_log(actor, person_id, person, action, field, old_value, new_value) values (p_actor, v_id, v_name, 'right', k, 'false', 'true');
-        end if;
-      end loop;
-    end if;
   else
     v_id := (p_person->>'person_id')::uuid;
   end if;
@@ -59,6 +49,21 @@ begin
   --     so a label a person was known by before a rename stays theirs.
   v_rep := case when p_person ? 'rep' then nullif(btrim(coalesce(p_person->>'rep', '')), '') else u.crm_rep_label end;
   v_sells := case when p_person ? 'sells' then coalesce(p_person->'sells' = 'true'::jsonb, false) else u.sells end;
+  -- Two administrators, one person (wave 6): "was" holds role, rep and sells as the form had seen them. A field this save
+  -- would change and that is no longer so was changed by somebody else meanwhile: the whole save is refused. A field "was"
+  -- does not name counts as not seen. The row is locked, so nothing changes between this look and the write. Without
+  -- "was" (the page before wave 6) nothing is compared.
+  if not v_new and p_person ? 'was' then
+    v_was := case when jsonb_typeof(p_person->'was') = 'object' then p_person->'was' else '{}'::jsonb end;
+    v_txt := nullif(btrim(coalesce(u.role, '')), '');
+    if (p_person ? 'role' and nullif(btrim(coalesce(p_person->>'role', '')), '') is distinct from v_txt
+          and (not v_was ? 'role' or nullif(btrim(coalesce(v_was->>'role', '')), '') is distinct from v_txt))
+       or (p_person ? 'rep' and v_rep is distinct from nullif(btrim(coalesce(u.crm_rep_label, '')), '')
+          and (not v_was ? 'rep' or nullif(btrim(coalesce(v_was->>'rep', '')), '') is distinct from nullif(btrim(coalesce(u.crm_rep_label, '')), '')))
+       or (p_person ? 'sells' and v_sells is distinct from u.sells and v_was->'sells' is distinct from to_jsonb(u.sells)) then
+      raise exception 'Somebody else has changed this person. Look at it again.';
+    end if;
+  end if;
   v_check := (v_sells and v_sells is distinct from u.sells) or (v_rep is distinct from nullif(btrim(u.crm_rep_label), ''));
   if v_check then
     v_label := lower(btrim(coalesce(nullif(btrim(v_rep), ''), case when v_sells then u.name end)));

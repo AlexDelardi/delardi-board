@@ -161,8 +161,8 @@
     return typeof v[other] === "string" ? v[other] : "";
   }
   // The tiles, one per registry entry in its order: picture, short name, one description line. A picture is a file of
-  // this site named by the registry; anything else is not drawn. A tool without the right is greyed, never left out, also
-  // where the registry says no_right "hide" (that word is for the menu). Redrawn only when the list or the rights change.
+  // this site named by the registry; anything else is not drawn. A tool without the right is greyed, never left out (nor
+  // would one be whose row says no_right "hide": that word is for the menu). Redrawn only when the list or the rights change.
   var tilesKey = null;
   // The tools still to come, drawn greyed after the real tiles, under a heading of their own, for everyone signed in. They
   // are kept here, in this page only: a tool not yet built is not in the tool table (app_tools), so it appears in no
@@ -170,7 +170,7 @@
   var PLANNED = [
     { id: "labels", art: "labels.webp",
       short: { en: "Labels", ru: "Бирки" }, name: { en: "Label Printing", ru: "Печать бирок" },
-      desc: { en: "Print the barcode tag for any piece, one by one or a whole delivery.", ru: "Напечатать бирку со штрихкодом для любого изделия: по одной или на всю поставку." } },
+      desc: { en: "Print the barcode tag for any piece, one by one or a whole delivery.", ru: "Напечатать бирку со штрихкодом: по одной или на всю поставку." } },
     { id: "website", art: "website.webp",
       short: { en: "Website", ru: "Сайт" }, name: { en: "Website Manager", ru: "Управление сайтом" },
       desc: { en: "What delardi.uz shows: pieces, prices, photos and stock.", ru: "Что показывает delardi.uz: изделия, цены, фото и наличие." } }

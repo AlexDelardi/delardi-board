@@ -256,7 +256,8 @@ begin
   for i in 24..29 loop assert ses_device_of(pg_temp.fp(i)) is not null, '(m) device ' || i || ' still remembered'; end loop;
   assert ses_device_of(pg_temp.fp(31)) is not null, '(m) another person''s device untouched';
   assert (select count(*) from sec_notices where kind = 'new_device' and body like '%Zz Phone 29%') = 1
-     and (select count(*) from sec_notices where body like '%forgot%') = 0, '(m) only the new_device notice, none for the forgetting';
+     and (select count(*) from sec_notices where kind = 'device_dropped' and person = 'Zz Anna' and body like '%Zz Phone 23.') = 1
+     and (select count(*) from sec_notices where body like '%forgot%') = 1, '(m) the new_device notice, and since wave 6 one that names the device that made room';
   -- a null creator is remembered as before.
   perform pg_temp.right('203.0.113.141', pg_temp.fp(32), null, 'Zz Laptop');
   assert (select created_by from ses_devices where marker_hash = pg_temp.fp(32)) is null and ses_device_of(pg_temp.fp(32)) is not null, '(m) null creator: remembered';

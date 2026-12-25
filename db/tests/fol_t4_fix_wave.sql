@@ -35,17 +35,22 @@ begin
          format('F1 answer: kept_by_hand 1, serial_completed 2, arrived 1: %s', res);
   assert (select count(*) from ops_pieces where brand = 'Zz Fol4') = 2, 'F1 no extra piece';
 
-  -- F3 copying rights from a person who has "Edit stock records" without "Manage stock" (forced by a direct update)
+  -- F3 rights are not copied (wave 6), so "Edit stock records" cannot reach a new person without "Manage stock" that way: not from
+  -- a person who has the one without the other (forced by a direct update), nor from one who has both
   insert into board_users(name, signin_hash, active, can_manage_access) values ('ZZ F4 Boss', 'not-a-real-hash-fol-4b', true, true) returning id into v_boss;
   insert into board_users(name, signin_hash, active, can_manage_stock, can_edit_stock, can_view_crm) values ('ZZ F4 Src', 'not-a-real-hash-fol-4c', true, true, true, true) returning id into v_src;
   update board_users set can_manage_stock = false where id = v_src;
-  p := acc_save_person('ZZ F4 Boss', jsonb_build_object('name', 'ZZ F4 Copy', 'copy_from', v_src), 'zz-hash-f4-1', 'zz-enc-f4-1');
-  assert (p->'rights'->>'can_view_crm')::boolean, 'F3 other rights are copied';
-  assert not (p->'rights'->>'can_edit_stock')::boolean and not (p->'rights'->>'can_manage_stock')::boolean, format('F3 edit not copied without manage: %s', p);
-  -- with both, both are copied
-  update board_users set can_manage_stock = true where id = v_src;
-  p := acc_save_person('ZZ F4 Boss', jsonb_build_object('name', 'ZZ F4 Copy2', 'copy_from', v_src), 'zz-hash-f4-2', 'zz-enc-f4-2');
-  assert (p->'rights'->>'can_edit_stock')::boolean and (p->'rights'->>'can_manage_stock')::boolean, 'F3 both copied when the source has both';
+  for i in 1 .. 2 loop
+    begin
+      p := acc_save_person('ZZ F4 Boss', jsonb_build_object('name', 'ZZ F4 Copy', 'copy_from', v_src), 'zz-hash-f4-1', 'zz-enc-f4-1');
+      raise exception 'F3 the rights were copied: %', p;
+    exception when raise_exception then
+      if sqlerrm <> 'Rights are given one by one. Add the person without them.' then raise; end if;
+    end;
+    update board_users set can_manage_stock = true where id = v_src;
+  end loop;
+  p := acc_save_person('ZZ F4 Boss', jsonb_build_object('name', 'ZZ F4 Copy'), 'zz-hash-f4-1', 'zz-enc-f4-1');
+  assert not (p->'rights'->>'can_edit_stock')::boolean and not (p->'rights'->>'can_manage_stock')::boolean, format('F3 a new person has neither: %s', p);
 end $$;
 select 'fol_t4_fix_wave ok' as result;
 rollback;

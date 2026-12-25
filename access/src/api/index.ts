@@ -15,7 +15,8 @@
 // (board_users.signin_hash). When this function issues a passcode it also stores a copy encrypted with AES-256-GCM (board_users.passcode_enc), so the access
 // manager can look it up later. The key is derived from the secret ACCESS_PASSCODE_KEY, which lives with the function
 // and never in the database: a copy of the database alone does not give the passcodes. Passcodes are generated here,
-// never chosen by the page, and are returned only to the access manager who asked.
+// never chosen by the page, and are returned only to the access manager who asked. Another administrator's passcode is
+// never shown, only replaced (Dec 2026); the database refuses it and leaves a notice of every look.
 //
 // The source lives in the repository at access/src/api/index.ts.
 
@@ -261,6 +262,25 @@ async function issue(save: (hash: string, enc: string) => Promise<unknown>): Pro
   throw new HttpErr(500, "could not find a free passcode");
 }
 
+// What the form had seen when it was opened: role, rep and sells, as far as it names them. The database refuses the save when
+// somebody else changed one of them meanwhile. Another shape is refused here: passed over, the save would go unprotected.
+function wasIn(v: unknown): Record<string, unknown> {
+  const bad = new HttpErr(400, "was must hold the role, sales rep name and Sells as the form had seen them.");
+  if (typeof v !== "object" || v === null || Array.isArray(v)) throw bad;
+  const o = v as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [k, max] of [["role", 120], ["rep", 80]] as const) {
+    if (!(k in o)) continue;
+    if (o[k] !== null && typeof o[k] !== "string") throw bad;
+    out[k] = o[k] === null ? null : (o[k] as string).replace(NUL_RE, "").slice(0, max);
+  }
+  if ("sells" in o) {
+    if (typeof o.sells !== "boolean") throw bad;
+    out.sells = o.sells;
+  }
+  return out;
+}
+
 // Only the keys the page may set, each checked for shape. What they may be set to is the database's call.
 function personIn(v: unknown): Record<string, unknown> {
   const o = obj(v, "person");
@@ -269,16 +289,27 @@ function personIn(v: unknown): Record<string, unknown> {
   for (const [k, max] of [["name", 100], ["role", 120], ["rep", 80]] as const) {
     if (k in o) out[k] = o[k] === null ? "" : String(o[k]).replace(NUL_RE, "").slice(0, max);
   }
-  if ("active" in o) out.active = o.active === true;
+  // Switched on here; off only by switch_off, which hands the person's open tasks over and keeps the browsers others use.
+  if ("active" in o) {
+    if (o.active !== true) throw new HttpErr(409, "Use Switch off.");
+    out.active = true;
+  }
   // "Sells" (wave 5 slice 5.3b): only a real true sells; the database checks the seller's name
   if ("sells" in o) out.sells = o.sells === true;
-  if ("copy_from" in o && o.copy_from !== null && o.copy_from !== "") out.copy_from = uuid(o.copy_from, "person");
+  if ("was" in o) out.was = wasIn(o.was);
+  // The owner, 25 Dec 2026: rights are not copied from one person to another. The database says the same.
+  if (o.copy_from !== undefined && o.copy_from !== null && o.copy_from !== "") throw new HttpErr(409, "Rights are given one by one. Add the person without them.");
   return out;
 }
 
 // Who takes a person's open tasks: a person reference, or nothing (absent, null, empty) for "leave unassigned".
 function takeIn(v: unknown): string | null {
   return v === undefined || v === null || v === "" ? null : uuid(v, "person");
+}
+
+// The number of the last line already shown, or nothing (absent, null) for "from the newest".
+function beforeIn(v: unknown, what: string): number | null {
+  return v === undefined || v === null ? null : posInt(v, what);
 }
 
 // ------------------------------------------------------------------ actions
@@ -300,6 +331,16 @@ async function handle(body: Record<string, unknown>) {
     return await call("acc_set_right", { p_actor: name, p_person: uuid(body.person_id, "person"), p_right: str(body.right, 60) ?? "", p_on: body.on === true });
   }
 
+  // The history of changes, 100 lines, newest first: everybody's or one person's (person_id), and older than a line (before,
+  // its log_id). → { total, rows }.
+  if (action === "history") {
+    return await call("acc_history", {
+      p_actor: name,
+      p_person: body.person_id === undefined || body.person_id === null || body.person_id === "" ? null : uuid(body.person_id, "person"),
+      p_before: beforeIn(body.before, "history"),
+    });
+  }
+
   // Add a person (no person_id: a passcode is generated and returned once here) or change one. → { person, passcode? }.
   if (action === "save_person") {
     const p = personIn(body.person);
@@ -308,13 +349,15 @@ async function handle(body: Record<string, unknown>) {
   }
 
   // The open tasks (not done, not archived) in a person's name: { owns, helps }; with take_id also cannot_see, the ones
-  // that person owns and the taker could not see (a hand-over leaves those unassigned).
+  // that person owns and the taker could not see (a hand-over leaves those unassigned). And the remembered browsers this
+  // person was the first to use: devices_kept (others use them too, they stay) and devices_gone.
   if (action === "tasks_of") {
     return await call("acc_tasks_of", { p_actor: name, p_person: uuid(body.person_id, "person"), p_take: takeIn(body.take_id) });
   }
 
   // Switch a person off and hand their open tasks to take_id (none: they are left unassigned). For a person who is
-  // already off it only hands over what is still in their name. → { person, moved, unassigned, helper_cleared }.
+  // already off it only hands over what is still in their name.
+  // → { person, moved, unassigned, helper_cleared, devices_kept, devices_gone }.
   if (action === "switch_off") {
     return await call("acc_switch_off", { p_actor: name, p_person: uuid(body.person_id, "person"), p_take: takeIn(body.take_id) });
   }
@@ -325,7 +368,7 @@ async function handle(body: Record<string, unknown>) {
     return await issue((hash, enc) => call("acc_set_passcode", { p_actor: name, p_person: id, p_hash: hash, p_enc: enc }));
   }
 
-  // Look a passcode up. The database logs the look before the copy leaves it.
+  // Look a passcode up. The database logs the look, and leaves a notice of it, before the copy leaves it.
   if (action === "show_passcode") {
     await aesKey();
     const enc = await call("acc_passcode", { p_actor: name, p_person: uuid(body.person_id, "person") });
@@ -341,6 +384,15 @@ async function handle(body: Record<string, unknown>) {
   // Remembered devices (dev_*) and security notices (ntc_*). Each is asked in the session's name; the database decides
   // who may and what is allowed. Here only the shape of the request is checked.
   if (action === "devices") return await call("dev_list", { p_actor: name });
+
+  // Which of them is asking: { id }, or { id: null } when this browser is not remembered. The page sends its marker; only the
+  // marker's SHA-256 goes to the database, made as the home service makes it (lower case first). The marker itself is not
+  // stored, not logged and not sent back.
+  if (action === "this_device") {
+    const m = body.marker;
+    if (typeof m !== "string" || !/^[0-9a-fA-F]{64}$/.test(m)) throw new HttpErr(400, "That is not a valid device marker.");
+    return await call("dev_this", { p_actor: name, p_marker_hash: await sha256hex(m.toLowerCase()) });
+  }
 
   // A name for a device; empty or null clears it (the page then shows the browser's label). The database trims it.
   if (action === "device_rename") {
@@ -359,7 +411,8 @@ async function handle(body: Record<string, unknown>) {
     return { ok: true };
   }
 
-  // Notices, newest first: { unread, rows }. kind (optional) is one notice kind; limit (optional) is 1..200, else 100.
+  // Notices, newest first: { unread, rows }. kind (optional) is one notice kind; limit (optional) is 1..200, else 100;
+  // before (optional) is the id of the last one already shown: the older ones after it.
   if (action === "notices") {
     if (body.kind !== null && body.kind !== undefined && typeof body.kind !== "string") throw new HttpErr(400, "That is not a valid notice kind.");
     const kind = str(body.kind, 61);
@@ -367,7 +420,9 @@ async function handle(body: Record<string, unknown>) {
     // 1..200 (the database's own cap); anything else, or nothing, is the default 100
     const lim = typeof body.limit === "number" && Number.isFinite(body.limit) ? Math.trunc(body.limit) : 100;
     const limit = lim >= 1 && lim <= 200 ? lim : 100;
-    return await call("ntc_list", { p_actor: name, p_kind: kind, p_limit: limit });
+    const before = beforeIn(body.before, "notice");
+    // named only when it is asked for, so that this service also reads a database from before it
+    return await call("ntc_list", { p_actor: name, p_kind: kind, p_limit: limit, ...(before === null ? {} : { p_before: before }) });
   }
 
   // Mark notices read: the ids given, or every unread one when no ids are sent. → { changed }.

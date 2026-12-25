@@ -488,6 +488,7 @@ async function tools(browser) {
 
 // The tools' own toast with an open confirm on a phone: one already up when it opens, one that comes while it is open, over a
 // tool's own panel (Tasks) and with the place the Catalogue writes on it beside its undo bar; afterwards it is back.
+// In Access what was refused is another line, which stays and lies under a question (access/src/qa/owncode.js): its passing word is looked at here.
 const SAY = { en: ['Zz saved.', 'Zz the connection was lost while the list was read again; what is on the screen may be old.'], ru: ['Zz сохранено.', 'Zz связь прервалась, пока список читался снова; на экране могут быть старые данные.'] };
 async function toasts(browser, only, transform) {
   const bad = {};
@@ -496,7 +497,7 @@ async function toasts(browser, only, transform) {
     const states = [t.states[0]].concat(id === 'tasks' ? t.states.filter(s => s.name === 'task') : id === 'crm' ? t.states.filter(s => s.name === 'client-overview') : []);
     for (const st of states) {
       const o = await T.open(browser, { tool: id, state: st, lang, w: 390, h: 844, transform }), page = o.page, wrong = [];
-      const say = (n) => page.evaluate((m) => toast(m, true), SAY[lang][n]), rest = () => page.waitForTimeout(260);
+      const say = (n) => page.evaluate(([m, err]) => toast(m, err), [SAY[lang][n], id !== 'access']), rest = () => page.waitForTimeout(260);
       const ask = () => page.evaluate((ru) => { kitConfirm({ title: ru ? 'Zz удалить?' : 'Zz delete?', body: 'Zz', ok: ru ? 'Удалить' : 'Delete', danger: true, lang: ru ? 'ru' : 'en' }); }, lang === 'ru');
       const look = async (what) => { const a = await toastAt(page); if (!toastOk(a) || !/ 1$/.test(a.look)) wrong.push({ what, a }); return a; };
       for (const w of [390, 360]) {

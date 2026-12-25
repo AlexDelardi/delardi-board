@@ -1,0 +1,104 @@
+/* ===========================================================================
+   Delardi Access: its own styles on top of the kit (ui/kit.css, put in whole before them by build.py): what several screens
+   share. Colours, buttons, fields, frames, tables, tags, tabs, the bar, the menu and the dialogs are the kit's; only its variables
+   are used here. The files after this one hold one part each, print.css comes last. The layout follows the width alone, never
+   the kind of pointer; everything to tap is 44 px.
+   ========================================================================= */
+html { -webkit-tap-highlight-color: transparent; }
+body { -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: inherit; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.btn { min-width: var(--tap); }
+/* the quiet button under its older name */
+.btn.subtle { background: transparent; border-color: transparent; font-weight: 400; }
+.btn.subtle:hover { background: var(--card); }
+
+/* ---- the page: from the left edge, every block in a frame */
+main { padding: 16px 24px 96px; }
+.screen > *, .figures > * { margin: 0 0 16px; }
+.screen > :last-child, .figures > :last-child { margin-bottom: 0; }
+.frame { overflow-wrap: anywhere; }
+.frame > :last-child { margin-bottom: 0; }
+@media (max-width: 899px) { main { padding: 16px 16px 96px; } }
+@media (max-width: 599px) { main { padding-top: 12px; } }
+
+/* ---- the head of a screen (parts.js screenBox): the title with how old it is, at the right what chooses or adds */
+.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--mist); }
+.page-name { display: flex; flex: 1 1 140px; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; }
+.page-name .title { margin: 0; overflow-wrap: anywhere; }
+.page-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.page-tools .meta-bit { align-self: center; }
+.fresh { display: flex; align-items: center; gap: 4px; }
+.fresh .btn { padding: 0 8px; text-underline-offset: 3px; }
+/* the seasonal mark ends the title's line; decoration only */
+.season-mark { display: inline-flex; align-items: flex-start; gap: 4px; pointer-events: none; user-select: none; }
+.season-mark img { display: block; }
+.season-mark img[data-k="mini"] { margin-top: 12px; }
+@media (max-width: 599px) {
+  .title { font-size: 24px; }
+  .page-tools { width: 100%; }
+  .page-tools > * { flex: 1 1 auto; }
+}
+.phead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.meta-bit { color: var(--slate); font: 13px/1.4 var(--sans); }
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.filter { display: flex; flex-direction: column; min-width: 180px; }
+@media (max-width: 599px) { .filter { flex: 1 1 100%; } }
+
+/* ---- a grouped list: the group's name and how many, over a rule */
+.group-head { display: flex; align-items: baseline; gap: 8px; margin: 20px 0 0; padding: 0 0 8px; border-bottom: 1px solid var(--mist); color: var(--slate); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.count { font: 13px/1 var(--sans); letter-spacing: 0; }
+
+/* ---- forms */
+.field { display: flex; flex-direction: column; min-width: 0; }
+.field .hint { margin-top: 4px; }
+.form-err { margin: 0; color: var(--alert); font-weight: 700; }
+
+/* ---- nothing there, on its way, not loaded, not known */
+.empty { padding: 48px 20px; text-align: center; }
+.frame.empty > .h2 { margin: 0; padding: 0; border: 0; }
+.loading { padding: 32px 20px; color: var(--slate); text-align: center; }
+.err-box, .unsure-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.err-box p, .unsure-box p { margin: 0; flex: 1 1 200px; }
+.unsure-box { padding: 12px 16px; background: var(--card); border: 1px solid var(--sky); color: var(--navy-deep); }
+.old-note { color: var(--slate); font: 13px/1.45 var(--sans); }
+.is-old { opacity: .55; }
+/* a box of no size that keeps an iPad's keyboard up while the page is drawn again (redraw.js) */
+.place-hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; }
+
+/* ---- a table too wide for its frame scrolls in its own box; on a phone its first column stays in place */
+.table-wrap { max-width: 100%; overflow-x: auto; overflow-wrap: normal; }
+.tbl tbody th { font: inherit; }
+@media (max-width: 599px) {
+  :where(.table-wrap) .tbl tbody tr { background: var(--white); }
+  .table-wrap .tbl :is(th, td):first-child { position: sticky; left: 0; z-index: 1; min-width: 104px; max-width: 132px; white-space: normal; overflow-wrap: anywhere; }
+  .table-wrap .tbl tbody :is(th, td):first-child { background: inherit; }
+}
+
+/* ---- a sheet over the page (parts.js modal) */
+.modal-scrim { position: fixed; }
+.modal { display: flex; flex-direction: column; max-height: calc(100vh - 48px); padding: 0; }
+.modal-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 24px; border-bottom: 1px solid var(--mist); }
+.modal-head h3 { flex: 1; min-width: 0; margin: 0; color: var(--navy-deep); font: normal 21px/1.3 var(--serif); overflow-wrap: anywhere; }
+.btn.close { font-size: 22px; line-height: 1; text-decoration: none; }
+.modal-body { display: flex; flex-direction: column; gap: 12px; padding: 16px 24px; overflow-y: auto; }
+.modal-body p { margin: 0; }
+.modal-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--mist); }
+@media (max-width: 720px) {
+  .modal-wrap { align-items: flex-end; padding: 0; }
+  .modal, .modal.confirm { width: 100%; max-height: 92vh; }
+}
+
+.toast { width: max-content; opacity: 0; pointer-events: none; transition: opacity .18s; }
+.toast.show { opacity: 1; }
+/* what was refused or failed: a line for each, until it is closed (saving.js) */
+/* under a box or a question (110 and up), over the card (100): it is still there when they are closed, and does not jump meanwhile */
+#toast-stay { z-index: 106; max-height: 50vh; padding: 0 0 0 16px; overflow-y: auto; overflow-wrap: anywhere; pointer-events: auto; }
+#toast-stay > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#toast-stay > div + div { border-top: 1px solid var(--mist); }
+#toast-stay p { margin: 10px 0; }
+.kit-dlg-on #toast-stay { top: auto !important; bottom: 24px !important; }
+#toast-stay button { flex: none; width: var(--tap); height: var(--tap); padding: 0; border: 0; background: none; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+.as-of-day { display: none; }          /* on paper the day stands with the time (css/print.css) */

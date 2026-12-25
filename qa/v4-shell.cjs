@@ -14,7 +14,7 @@
 // Run from anywhere:  node qa/v4-shell.cjs                 everything (qa/run-all.sh runs this)
 //                     node qa/v4-shell.cjs --fast          the 8 main sizes (or V4_FAST=1); stale entries are not checked
 //                     node qa/v4-shell.cjs --update-known  writes qa/v4-known.json from a full run (read the difference!)
-// Options: TOOLS=tasks,crm some tools; ONLY=check,check some checks; V4_JOBS=n pages at once (default 6); V4_FRESH=1
+// Options: TOOLS=tasks,crm some tools; STATES=my,team some states of them; ONLY=check,check some checks; V4_JOBS=n pages at once (default 6); V4_FRESH=1
 // opens every size afresh instead of resizing the page; V4_VERBOSE=1 prints every finding; V4_STEP=V2 as if that step
 // were on; V4_PROOF=0 leaves the proof out, V4_PROOF=only runs nothing else (with TOOLS: the changed copies of those tools).
 'use strict';
@@ -26,7 +26,7 @@ const L = require('./lib/v4shell.cjs');
 const KNOWN = path.join(__dirname, 'v4-known.json');
 const list = (v) => (v || '').split(',').map(s => s.trim()).filter(Boolean);
 const FAST = process.argv.includes('--fast') || process.env.V4_FAST === '1', UPDATE = process.argv.includes('--update-known');
-const TOOLS = list(process.env.TOOLS), ONLY = list(process.env.ONLY), VERBOSE = process.env.V4_VERBOSE === '1';
+const TOOLS = list(process.env.TOOLS), STATES = list(process.env.STATES), ONLY = list(process.env.ONLY), VERBOSE = process.env.V4_VERBOSE === '1';
 const stop = (m) => { console.error('v4-shell: ' + m); console.log('0 passed, 1 failed'); process.exit(1); };
 
 function readKnown() {
@@ -85,13 +85,18 @@ function report(views, ctx, r) {
   show('PENDING, NOT PASSING: shell faults left to a task of the slice, which must fix them and take them off the list', here.filter(p => /^6\./.test(p.task)));
   show('FOUND, NOT PASSING: shell faults no task of this slice fixes. The tool\'s own step ends them', here.filter(p => !/^6\./.test(p.task) && p.task !== 'open'));
   show('FOUND, NOT PASSING: shell faults that need a decision', here.filter(p => p.task === 'open'));
-  if (!r.full) console.log('stale entries not checked: that needs every size, state and check (a run without --fast or ONLY)');
+  if (!r.full) console.log('stale entries not checked: that needs every size, state and check (a run without --fast, STATES or ONLY)');
 }
 
 // ---- the proof: changed copies, each of which must fail its own check and nothing else ----
 const swap = (from, to) => (html) => { const n = html.split(from).length - 1; if (n !== 1) throw new Error('the edit expects ' + JSON.stringify(from) + ' once in the built page; found ' + n); return html.replace(from, () => to); };
 const css = (text) => (html) => { const i = html.lastIndexOf('</head>'); if (i < 0) throw new Error('no </head>'); return html.slice(0, i) + '<style>' + text + '</style>' + html.slice(i); };
 const tool = (id) => `#kit-menu [data-kit-key="tool:${id}"]`;
+// Every tool is on v4 now. What only concerns a tool that waits for its step (its known list, its bar, faults that end with the step) is
+// proved on a made-up one: Access as if its step were not done, with one fault planted, Edit in Devices 24 px high, and that on its list.
+const OLD_EDIT = (h) => css('.dev-first .dev-edit{height:' + h + 'px!important;min-height:0!important;padding-top:0!important;padding-bottom:0!important;line-height:16px!important}');
+const OLD_LIST = { targets: { 'tr th div.dev-first button.btn.dev-edit': 'devices PSTLDW = 44×24' } };
+// waits: judged as that made-up tool
 const PROOF = [
   { fault: 'a panel that goes away when the window is resized', tool: 'tasks', state: 'task', sizes: [[1280, 800], [768, 1024], [360, 740]], fails: ['state', 'mixedFrame', 'contrast', 'toolSet'], from: 1,
     after: (page) => page.evaluate(() => addEventListener('resize', () => document.querySelectorAll('#task-panel, .panel, #task-form').forEach(x => x.remove()))) },
@@ -109,20 +114,22 @@ const PROOF = [
   { fault: 'the wordmark of Home leads elsewhere', tool: 'home', state: 'tiles', sizes: [[1280, 800]], fails: ['bar'], after: (page) => page.evaluate(() => document.querySelector('.kit-head a.kit-brand').setAttribute('href', '../')) },
   { fault: 'the wordmark is a link in client view', tool: 'catalogue', state: 'client-start', sizes: [[1280, 800]], fails: ['bar'], transform: swap("brand = kitShellEl('span', 'kit-brand');", "brand = kitShellEl('a', 'kit-brand'); brand.href = '../';") },
   { fault: 'a tab marked current on the page of a piece', tool: 'inventory', state: 'piece', sizes: [[1280, 800]], fails: ['tabs'], after: (page) => page.evaluate(() => document.querySelector('.kit-tab').setAttribute('aria-current', 'page')) },
-  { fault: 'a control on the known list drawn smaller', tool: 'access', state: 'devices', sizes: [[360, 740], [1280, 800]], fails: ['targets'], transform: css('button.dev-edit{height:18px!important;min-height:0!important;padding-top:0!important;padding-bottom:0!important;line-height:16px!important}') },
+  { fault: 'control: a control on the known list as large as it is listed', tool: 'access', waits: true, state: 'devices', sizes: [[360, 740], [1280, 800]], fails: [], transform: OLD_EDIT(24) },
+  { fault: 'a control on the known list drawn smaller', tool: 'access', waits: true, state: 'devices', sizes: [[360, 740], [1280, 800]], fails: ['targets'], transform: OLD_EDIT(18) },
+  { fault: 'the same small control once the tool is on v4', tool: 'access', state: 'devices', sizes: [[360, 740], [1280, 800]], fails: ['targets'], transform: OLD_EDIT(24) },
   { fault: 'a tab with a short word drawn 20 px wide', tool: 'performance', state: 'my', sizes: [[1280, 800]], fails: ['tabs'], transform: css('#tab-year{width:20px!important;min-width:0!important;overflow:hidden;text-overflow:ellipsis}') },
   { fault: 'the tab row taken out on a phone', tool: 'access', state: 'people', sizes: [[360, 740]], fails: ['tabs', 'phoneTabs', 'keyboard'], says: 'no tab row', after: (page) => page.evaluate(() => document.querySelector('nav.kit-tabs').remove()) },
   { fault: 'the tab row taken out on a wide screen', tool: 'access', state: 'people', sizes: [[1280, 800]], fails: ['tabs', 'pinning', 'keyboard'], says: 'no tab row', after: (page) => page.evaluate(() => document.querySelector('nav.kit-tabs').remove()) },
   { fault: 'the bar taken out', tool: 'crm', state: 'clients', sizes: [[1280, 800]], fails: ['bar', 'tabs', 'pinning', 'keyboard'], says: /^no (bar|menu button to compare)/, after: (page) => page.evaluate(() => document.querySelector('header.kit-head').remove()) },
   { fault: 'an extra button in the bar', tool: 'tasks', state: 'my', sizes: [[360, 740], [1280, 800]], fails: ['bar'],
     transform: swap("part(lock, 'lock');", "part(lock, 'lock'); part(kitShellEl('button', 'kit-hbtn', 'Extra'), 'extra');") },
-  { fault: 'a button of its own in the bar of a tool on v4', tool: 'catalogue', state: 'brands', sizes: [[1280, 800]], fails: ['bar'], transform: swap('menuSwitches: () => [{ label: tr("With a client")', 'switches: () => [amountsButton()], menuSwitches: () => [{ label: tr("With a client")') },
-  { fault: 'a button of its own in the bar of a tool that waits for its step', tool: 'access', state: 'people', sizes: [[1280, 800]], fails: ['bar'], transform: swap('kitHeader({ tool: TOOL_ID, lang: LANG,', 'kitHeader({ switches: () => [kitShellEl("button", "kit-hbtn", "Zz")], tool: TOOL_ID, lang: LANG,') },
+  { fault: 'a button of its own in the bar of a tool on v4', tool: 'catalogue', state: 'brands', sizes: [[1280, 800]], fails: ['bar'], transform: swap('menuSwitches: () => (closed ? [] : [{ label: tr("With a client")', 'switches: () => [amountsButton()], menuSwitches: () => (closed ? [] : [{ label: tr("With a client")') },
+  { fault: 'a button of its own in the bar of a tool that waits for its step', tool: 'access', waits: true, state: 'people', sizes: [[1280, 800]], fails: ['bar'], transform: swap('kitHeader({ tool: TOOL_ID, lang: LANG,', 'kitHeader({ switches: () => [kitShellEl("button", "kit-hbtn", "Zz")], tool: TOOL_ID, lang: LANG,') },
   { fault: 'the currency back in the bar of Performance', tool: 'performance', state: 'month', sizes: [[1280, 800]], fails: ['bar', 'currency'], transform: swap('menuSwitches: () => (S.ready && MONEY_TABS', 'switches: () => curButtons(), menuSwitches: () => (S.ready && MONEY_TABS') },
   { fault: 'the menu of Performance has lost the currency', tool: 'performance', state: 'year', sizes: [[390, 844], [1280, 800]], fails: ['currency'], transform: swap('menuSwitches: () => (S.ready && MONEY_TABS.includes(r) ?', 'menuSwitches: () => (false ?') },
   { fault: 'Hide amounts back in the bar of the CRM', tool: 'crm', state: 'clients', sizes: [[1280, 800]], fails: ['bar'], transform: swap('menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : [])', 'switches: () => (on ? [discreetBtn()] : []), menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : [])') },
   { fault: 'the menu of the CRM has lost Hide amounts', tool: 'crm', state: 'menu', sizes: [[390, 844], [1280, 800]], fails: ['menu'], transform: swap('menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : [])', 'menuSwitches: () => []') },
-  { fault: 'the menu of the Catalogue has lost "With a client"', tool: 'catalogue', state: 'menu', sizes: [[390, 844], [1280, 800]], fails: ['menu'], transform: swap('menuSwitches: () => [{ label: tr("With a client"), nodes: [selectionMenuLink(), clientMenuButton(), amountsButton()] }]', 'menuSwitches: () => []') },
+  { fault: 'the menu of the Catalogue has lost "With a client"', tool: 'catalogue', state: 'menu', sizes: [[390, 844], [1280, 800]], fails: ['menu'], transform: swap('menuSwitches: () => (closed ? [] : [{ label: tr("With a client"), nodes: [selectionMenuLink(), clientMenuButton(), amountsButton()] }])', 'menuSwitches: () => []') },
   // the tools on v4: the look, and their own assertions
   { fault: 'one frame drawn white on white', tool: 'catalogue', state: 'model', sizes: [[390, 844], [1280, 800]], fails: ['contrast'], transform: css('main .frame:first-of-type{border-left-color:#fff!important;border-right-color:#fff!important}') },
   { fault: 'every row of the pieces white', tool: 'inventory', state: 'pieces', sizes: [[390, 844], [1280, 800]], fails: ['contrast'], transform: css('.tbl.pieces tbody tr{background:#fff!important}') },
@@ -178,6 +185,27 @@ const PROOF = [
   { fault: 'the four facts of a task beside each other at 1100 px', tool: 'tasks', state: 'task', sizes: [[1100, 800]], fails: ['toolSet'], transform: css('@media (min-width:1100px){#t-facts{grid-template-columns:repeat(4,minmax(0,1fr))!important}}') },
   { fault: 'the facts of a task two beside each other at 1101 px', tool: 'tasks', state: 'task-full', sizes: [[1101, 800], [1280, 800]], fails: ['toolSet'], transform: css('#t-facts{grid-template-columns:repeat(2,minmax(0,1fr))!important}') },
   { fault: 'a list without its frame beside the framed task', tool: 'tasks', state: 'my-beside', sizes: [[1024, 768]], fails: ['mixedFrame', 'contrast'], transform: css('#list>.screen{border-color:transparent!important;border-width:0!important}') },
+  // Access (accessPeople to accessLogins in qa/lib/v4checks.cjs): list or picker, a name being changed, an unread notice, the folds and the hatched cells
+  { fault: 'the list of people and the picker both at 719 px', tool: 'access', state: 'person', sizes: [[390, 844], [719, 1024]], fails: ['toolSet'], transform: css('@media (max-width:719px){.who-frame{display:block!important}}') },
+  { fault: 'the picker in place of the list still at 720 px', tool: 'access', state: 'rights-lead', sizes: [[720, 1024]], fails: ['toolSet'], transform: css('@media (max-width:720px){.who-frame{display:none!important}.who-pick{display:flex!important}}') },
+  { fault: 'the devices still a table in a frame of 1000 px', tool: 'access', state: 'devices', sizes: [[1280, 800]], fails: ['toolSet'], transform: swap('@container kit-frame (max-width: 1000px) {', '@container kit-frame (max-width: 960px) {') },
+  { fault: 'a name saved because its field was left', tool: 'access', state: 'devices-rename', sizes: [[390, 844]], fails: ['state', 'toolSet'], transform: swap('oninput: (e) => { st.typed = e.target.value; },', 'oninput: (e) => { st.typed = e.target.value; }, onblur: () => saveName(d),') },
+  { fault: 'the old name still beside the field that changes it', tool: 'access', state: 'devices-rename', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], after: (page) => page.evaluate(() => { const n = document.createElement('span'); n.className = 'dev-name'; n.textContent = 'Zz'; document.querySelector('.dev-first.is-open').append(n); }) },
+  { fault: 'Cancel under Save', tool: 'access', state: 'devices-rename', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], transform: css('.dev-do{flex-direction:column}') },
+  { fault: 'Cancel as strong as Save', tool: 'access', state: 'devices-rename', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], transform: css('.dev-do .btn{background:#082966!important;color:#fff!important}') },
+  { fault: 'an unread notice that does not say so', tool: 'access', state: 'notices', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], transform: css('.ntc .tag{display:none!important}') },
+  { fault: 'an unread notice as white as the read ones', tool: 'access', state: 'notices', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], transform: css('.ntc.is-unread .ntc-open{background:#fff!important}') },
+  { fault: 'a notice that can be pressed on its words only', tool: 'access', state: 'notices', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], transform: css('.ntc .ntc-open{width:70%!important}') },
+  { fault: 'a second button in a notice', tool: 'access', state: 'notices-many', sizes: [[1280, 800]], fails: ['toolSet'], after: (page) => page.evaluate(() => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Zz'; document.querySelector('#notices li').append(b); }) },
+  { fault: 'the matrix of sign-ins whole in a frame of 900 px', tool: 'access', state: 'logins', sizes: [[1280, 800]], fails: ['toolSet'], transform: swap('@container kit-frame (max-width: 900px) {', '@container kit-frame (max-width: 880px) {') },
+  { fault: 'the latest sign-ins in blocks already at 521 px of their frame', tool: 'access', state: 'logins', sizes: [[1280, 800]], fails: ['toolSet'], transform: swap('@container kit-frame (max-width: 520px) {', '@container kit-frame (max-width: 560px) {') },
+  { fault: 'the latest sign-ins beside the matrix from 1700 px', tool: 'access', state: 'logins', sizes: [[1799, 800]], fails: ['toolSet'], transform: swap('@media (min-width: 1800px) {', '@media (min-width: 1700px) {') },
+  { fault: 'the latest sign-ins still under the matrix at 1800 px', tool: 'access', state: 'logins', sizes: [[1800, 800]], fails: ['toolSet'], transform: swap('@media (min-width: 1800px) {', '@media (min-width: 1801px) {') },
+  { fault: 'the cells without a right not hatched', tool: 'access', state: 'logins-many', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], transform: css('#usage .nr{background-image:none!important}') },
+  { fault: 'a dash, "no sign-in", where there is no right', tool: 'access', state: 'logins-many', sizes: [[1280, 800]], fails: ['toolSet'], transform: swap('c.allowed ? n || "—" : [n,', 'c.allowed ? n || "—" : [n || "—",') },
+  { fault: 'a cell without a right that a screen reader hears nothing of', tool: 'access', state: 'logins-many', sizes: [[1280, 800]], fails: ['toolSet'], transform: css('#usage .nr .sr-only{display:none!important}') },
+  { fault: 'a block that does not say "No right" in words', tool: 'access', state: 'logins-many', sizes: [[390, 844]], fails: ['toolSet'], transform: css('#usage .nr .w{display:none!important}') },
+  { fault: 'the key of the matrix gone', tool: 'access', state: 'logins-many', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], transform: css('.tbl-key{display:none!important}') },
   { fault: 'control: the tab row as it is (nothing pending)', tool: 'tasks', state: 'my', sizes: [[360, 740], [1024, 768]], fails: [], nothingPending: true },
   { fault: 'a tab row that swipes sideways (nothing pending)', tool: 'tasks', state: 'my', sizes: [[360, 740], [1024, 768]], fails: ['tabs'], nothingPending: true,
     transform: css('.kit-tabs{flex-wrap:nowrap!important;overflow-x:auto!important}') },
@@ -199,11 +227,13 @@ async function proof(browser, ctx, copies) {
   const say = (ok, what, more) => { (ok ? pass++ : fail++); console.log((ok ? 'PASS ' : 'FAIL ') + 'proof: ' + what + (more ? ' — ' + more : '')); };
   const state = (p) => L.TOOLS[p.tool].states.find(s => s.name === p.state);
   const jobs = copies.map(p => ({ tool: p.tool, state: state(p), lang: 'ru', sizes: p.sizes, transform: p.transform, after: p.after, proof: p }));
-  // one more, unchanged: a page with findings on the known list, for the verdict's own proofs
-  const plain = { tool: 'access', state: L.TOOLS.access.states.find(s => s.name === 'devices'), lang: 'en', sizes: [[360, 740], [1280, 800]] };
-  const views = await L.runJobs(browser, jobs.concat([plain]), Object.assign({}, ctx, { only: [], fresh: false }));
+  const waitCtx = Object.assign({}, ctx, { step: 'V1', known: { tools: Object.assign({}, ctx.known.tools, { access: { step: 'V5', done: false, known: OLD_LIST } }) } });
+  // one more, for the verdict's own proofs: the made-up tool that waits, a page with a finding on the known list
+  const plain = { tool: 'access', state: L.TOOLS.access.states.find(s => s.name === 'devices'), lang: 'en', sizes: [[360, 740], [1280, 800]], transform: OLD_EDIT(24) };
+  const run = (js, c) => L.runJobs(browser, js, Object.assign({}, c, { only: [], fresh: false }));
+  const views = (await run(jobs.filter(j => !j.proof.waits), ctx)).concat(await run(jobs.filter(j => j.proof.waits).concat([plain]), waitCtx));
   for (const p of copies) {
-    const mine = views.filter(v => v.job.proof === p), r = L.judge(mine, ctx, { pending: p.nothingPending ? [] : undefined });
+    const mine = views.filter(v => v.job.proof === p), r = L.judge(mine, p.waits ? waitCtx : ctx, { pending: p.nothingPending ? [] : undefined });
     const failing = Object.entries(r.stats[p.tool]).filter(([, s]) => s.failed).map(([c]) => c);
     const everywhere = mine.length === p.sizes.length && p.fails.every(c => mine.slice(p.from || 0).every(v => (v.checks[c] || []).length))
       && mine.slice(0, p.from || 0).every(v => p.fails.every(c => !v.checks[c].length)) && (!p.says || p.fails.every(c => mine.every(v => (v.checks[c] || []).every(f => (p.says.test ? p.says.test(f.detail) : f.detail === p.says)))));
@@ -225,19 +255,20 @@ async function proof(browser, ctx, copies) {
   const gone = judged(ids, { full: true, pending: [{ tool: 'access', check: 'bar', match: /never/, why: 'x', task: '6.x' }] });
   say(gone.lapsed.length === 1, 'a pending fault that no longer occurs', 'fails until its entry is taken out');
   // the pending and found entries cover what was seen and no more: the same words at another size, language or box fail.
-  // The lists are empty today, so two entries are made up for it, on Access, which waits for its step.
+  // The lists are empty today, so two entries are made up for it, on the made-up tool that waits.
   const waiting = [
     { tool: 'access', check: 'keyboard', match: /Tab order 0,,1,2,3,4;/, sizes: (w) => w === 600, at: 'people S/ru', full: true, task: 'V5', why: 'zz one stop too many' },
     { tool: 'access', check: 'pageScroll', match: /page is (\d+) px wide/, max: 725, sizes: (w) => w >= 600 && w <= 721, at: 'people S', full: true, task: 'V5', why: 'zz a wide table' }];
-  const alone = (tool, st, w, lang, check, selector, detail) => L.judge([{ tool, state: st, lang, w, h: 800, checks: { [check]: [{ check, selector, detail }] } }], ctx, { pending: waiting }).stats[tool][check].failed;
+  const alone = (tool, st, w, lang, check, selector, detail) => L.judge([{ tool, state: st, lang, w, h: 800, checks: { [check]: [{ check, selector, detail }] } }], waitCtx, { pending: waiting }).stats[tool][check].failed;
   const stop = 'Tab order 0,,1,2,3,4; expected 0,1,2,3,4,5', wide = (px) => 'page is ' + px + ' px wide in a 600 px window';
   say(!alone('access', 'people', 600, 'ru', 'keyboard', 'bar', stop) && [['people', 1280, 'ru', stop], ['people', 600, 'en', stop], ['notices', 600, 'ru', stop], ['people', 600, 'ru', 'Tab order 1,0,2; expected 0,1,2']].every(([st, w, l, d]) => alone('access', st, w, l, 'keyboard', 'bar', d)),
     'a found fault at another size, in the other language, in another state, or another fault of the same check', 'fails keyboard');
   say(!alone('access', 'people', 600, 'ru', 'pageScroll', 'html', wide(725)) && alone('access', 'people', 600, 'ru', 'pageScroll', 'html', wide(726)), 'a page wider than the widest seen', 'fails pageScroll');
   // an entry ends with its tool's step, and a tool on v4 has every assertion of its set run by some state
-  const over = L.judge([{ tool: 'access', state: 'people', lang: 'ru', w: 600, h: 800, checks: { keyboard: [{ check: 'keyboard', selector: 'bar', detail: stop }] } }], Object.assign({}, ctx, { step: 'V5' }), { pending: waiting });
+  const over = L.judge([{ tool: 'access', state: 'people', lang: 'ru', w: 600, h: 800, checks: { keyboard: [{ check: 'keyboard', selector: 'bar', detail: stop }] } }], Object.assign({}, waitCtx, { step: 'V5' }), { pending: waiting });
   say(over.stats.access.keyboard.failed === 1 && over.lapsed.length === 0, 'a found fault still there once the step of its tool is on', 'fails');
-  say(L.unrun('access', Object.assign({}, ctx, { step: 'V5' })).length > 0 && !L.unrun('access', ctx).length && !['catalogue', 'inventory', 'registry', 'crm', 'performance', 'tasks', 'home'].flatMap(t => L.unrun(t, ctx)).length, 'a tool on v4 whose own assertions no state runs', 'fails; the Catalogue, Inventory, the till, the CRM, Performance, Tasks and Home run all of theirs');
+  const bare = L.TOOLS.access.states.filter(s => !(s.set || []).includes('accessLogins.denied'));
+  say(L.unrun('access', ctx, bare).join() === 'accessLogins.denied' && L.unrun('access', ctx, []).length === 7 && !L.unrun('access', waitCtx, []).length && !Object.keys(L.TOOLS).flatMap(t => L.unrun(t, ctx)).length, 'a tool on v4 with an assertion of its own that no state runs', 'fails, by its name; the seven tools and Home run all of theirs');
   // a signed-out tool that does not hand over: it stays open on its old session, or nothing covers it on the way out
   for (const [fault, transform, says] of [
     ['a signed-out tool that opens with its old session', swap('if (!h) { kitHubCover(); kitHubHome(kitHubNext(tool)); return false; }', 'if (!h) return false;'), /does not go to the home page/],
@@ -251,13 +282,15 @@ async function proof(browser, ctx, copies) {
 
 async function main() {
   const t0 = Date.now(), known = readKnown(), step = L.stepOf();
-  const bad = TOOLS.filter(t => !L.TOOLS[t]).concat(ONLY.filter(c => !L.SHELL.concat(L.CONTENT, L.LOOK).includes(c)));
-  if (bad.length) stop('unknown name(s) in TOOLS or ONLY: ' + bad.join(', '));
-  if (UPDATE && (FAST || TOOLS.length || ONLY.length || step !== 'V1')) stop('--update-known needs a full run: no --fast, TOOLS, ONLY or V4_STEP');
+  const names = Object.entries(L.TOOLS).filter(([t]) => !TOOLS.length || TOOLS.includes(t)).flatMap(([, t]) => t.states.map(s => s.name));
+  const bad = TOOLS.filter(t => !L.TOOLS[t]).concat(STATES.filter(s => !names.includes(s))).concat(ONLY.filter(c => !L.SHELL.concat(L.CONTENT, L.LOOK).includes(c)));
+  if (bad.length) stop('unknown name(s) in TOOLS, STATES or ONLY: ' + bad.join(', '));
+  const PART = ONLY.length || STATES.length;      // a part of the tools' checks: nothing is said of stale entries and of assertions nobody runs
+  if (UPDATE && (FAST || TOOLS.length || PART || step !== 'V1')) stop('--update-known needs a full run: no --fast, TOOLS, STATES, ONLY or V4_STEP');
   const ctx = { known, step, only: ONLY, jobs: Math.max(1, Number(process.env.V4_JOBS) || 6), fresh: process.env.V4_FRESH === '1' };
   const alone = process.env.V4_PROOF === 'only', sizes = S.sizes(FAST), browser = await chromium.launch();
-  const views = alone ? [] : await L.runJobs(browser, L.allJobs(sizes, TOOLS), ctx);
-  if (!alone && (!ONLY.length || ONLY.includes('signedOut'))) views.push(...await L.runSignedOut(browser, ctx, { tools: TOOLS }));
+  const views = alone ? [] : await L.runJobs(browser, L.allJobs(sizes, TOOLS).filter(j => !STATES.length || STATES.includes(j.state.name)), ctx);
+  if (!alone && (!PART || ONLY.includes('signedOut'))) views.push(...await L.runSignedOut(browser, ctx, { tools: TOOLS }));
   if (UPDATE) {
     const un = views.filter(v => v.unopened || Object.values(v.checks).flat().some(f => f.broken));
     if (un.length) { un.slice(0, 10).forEach(v => console.log('       ' + [v.tool, v.state, v.lang, v.w + 'x' + v.h].join(' ') + ': ' + Object.values(v.checks).flat().map(f => f.detail)[0])); stop('the known list is not written: ' + un.length + ' views did not open or a check did not end'); }
@@ -265,9 +298,9 @@ async function main() {
     ctx.known = readKnown();
     console.log('v4-shell: qa/v4-known.json written. Read the difference before it is committed: a new entry is a new fault.');
   }
-  const r = L.judge(views, ctx, { full: !alone && !FAST && !ONLY.length, fast: !alone && FAST && !ONLY.length });
+  const r = L.judge(views, ctx, { full: !alone && !FAST && !PART, fast: !alone && FAST && !PART });
   report(views, ctx, r);
-  const p = !alone && (process.env.V4_PROOF === '0' || ONLY.length || TOOLS.length) ? { pass: 0, fail: 0, views: 0 } : await proof(browser, ctx, PROOF.filter(x => !TOOLS.length || TOOLS.includes(x.tool)));
+  const p = !alone && (process.env.V4_PROOF === '0' || PART || TOOLS.length) ? { pass: 0, fail: 0, views: 0 } : await proof(browser, ctx, PROOF.filter(x => !TOOLS.length || TOOLS.includes(x.tool)));
   await browser.close();
   console.log('v4-shell' + (FAST ? ' (fast)' : '') + ': ' + Object.keys(r.stats).length + ' pages, ' + sizes.length + ' sizes × 2 languages, ' + views.length + ' views and ' + p.views + ' of the proof in ' + Math.round((Date.now() - t0) / 1000) + ' s');
   console.log((r.passes + p.pass) + ' passed, ' + (r.fails + p.fail) + ' failed, ' + r.known + ' known');

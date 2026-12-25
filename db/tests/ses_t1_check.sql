@@ -94,8 +94,8 @@ begin
 
   assert not has_function_privilege('anon', 'ses_check(text,text)', 'execute'), 'ses_check closed to anon';
   assert not has_function_privilege('authenticated', 'ses_check(text,text)', 'execute'), 'ses_check closed to signed-in';
-  assert not has_function_privilege('anon', 'sec_notice(text,text,text,text)', 'execute'), 'sec_notice closed to anon';
-  assert not has_function_privilege('authenticated', 'sec_notice(text,text,text,text)', 'execute'), 'sec_notice closed to signed-in';
+  assert not has_function_privilege('anon', 'sec_notice(text,text,text,text,jsonb)', 'execute'), 'sec_notice closed to anon';
+  assert not has_function_privilege('authenticated', 'sec_notice(text,text,text,text,jsonb)', 'execute'), 'sec_notice closed to signed-in';
   assert not has_table_privilege('anon', 'sec_notices', 'select'), 'notices closed to anon';
   assert not has_table_privilege('authenticated', 'sec_notices', 'select'), 'notices closed to signed-in';
 end $$;

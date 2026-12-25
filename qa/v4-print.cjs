@@ -2,7 +2,8 @@
 // lists and the design / piece pages (PRINT below; a tool that is on v4 and has none here fails) are opened on their
 // invented data (qa/lib/v4tools.cjs), in English and Russian, on a wide screen and on an iPad held upright, and looked at
 // as the paper shows them: print styles, the width of the sheet inside its margins (the page's own @page).
-//   content   what the page is about is on the paper, and the browser makes a PDF of A4 sheets of it
+//   content   what the page is about is on the paper, what must never be there is not (NEVER: Access's cards and passcodes), and the
+//             browser makes a PDF of A4 sheets of it
 //   cut       nothing reaches over the right edge, no box holds more than it shows (at its side or at its foot), nothing sticks out of its frame or cell
 //   ink       no navy bar and no other large dark ground; the bar, the tabs, the buttons and whatever is fixed to the
 //             window are not printed. Of a few buttons beside each other the chosen one may stand there as plain words (no line, no ground:
@@ -30,13 +31,17 @@ const PRINT = {
   registry: ['tickets', 'tickets-long', 'ticket', 'ticket-long', 'ticket-voided', 'ticket-compare', 'receipt', 'receipt-posted', 'receipt-training', 'ticket-receipt'],
   tasks: ['my', 'my-full', 'my-undo', 'team', 'team-full', 'team-back', 'team-waiting', 'done-full', 'archive', 'task', 'task-full', 'task-edit', 'task-edit-full', 'task-new', 'task-archived', 'task-history'],
   home: ['tiles', 'tiles-few-rights'],
+  access: ['people', 'people-full', 'person', 'code-shown', 'code-new', 'rights-nobody', 'rights-lead', 'rights-off', 'rights-rich', 'rights-paper', 'rights-unsure', 'rights-who', 'history-all', 'history-one', 'devices', 'devices-many', 'devices-rename', 'notices', 'notices-many', 'logins', 'logins-many', 'logins-none'],
   performance: ['month', 'month-usd', 'month-neg', 'month-empty', 'year', 'year-neg', 'brands', 'brands-neg', 'incentive', 'incentive-viewer', 'inputs', 'inputs-viewer', 'managers', 'managers-past', 'my-seller', 'rules']
 };
 const RECEIPT = { of: ['receipt', 'receipt-posted', 'receipt-training', 'ticket-receipt'], sel: '.receipt', dark: '.rc-mast, .rc-train', roll: 76 };
 // what must be on the paper, where it is not what the state must show on the screen: a window over the page, or an answer
 // being given, is not printed
-const CLIENT = ['#drawer-title', '#card-panel .frame'];
-const PAPER = { 'my-undo': ['#screen-my li.task'], 'done-full': ['#screen-done li.task'], 'pieces-totals': ['#rows tr.prow'], 'review-answer': ['#rv-rows tr.rrow.open'], 'client-overview': CLIENT, 'client-purchases': CLIENT, 'client-cleanup': CLIENT, 'client-history': CLIENT };
+const CLIENT = ['#drawer-title', '#card-panel .frame'], WHO = ['#who-list .person-name'];
+const PAPER = { 'my-undo': ['#screen-my li.task'], 'done-full': ['#screen-done li.task'], 'pieces-totals': ['#rows tr.prow'], 'review-answer': ['#rv-rows tr.rrow.open'], 'client-overview': CLIENT, 'client-purchases': CLIENT, 'client-cleanup': CLIENT, 'client-history': CLIENT,
+  // Access: of People the list alone, never a card, and never a passcode, wherever it stands
+  people: WHO, 'people-full': WHO, person: WHO, 'code-shown': WHO, 'code-new': WHO, 'rights-nobody': [...WHO, '#history'], 'history-all': [...WHO, '#history'], 'rights-unsure': ['#rights-host .unsure'], 'rights-who': ['#rights-host'], 'devices-rename': ['#devices .dev-num'], 'notices-many': ['#notices .ntc-body', '#notices-more-note'] };
+const NEVER = { access: '#person-panel, .code, .code-row, #code-dialog' };
 // the grounds that are the figure itself
 const DATA = { crm: '.heat, .heat-scale i, .part, .sw, .fill, .brand-bars i, .abc', performance: '.key, .ly-bar, .br-fill, .meter, .meter-fill, .my-bar, .my-fill' };
 const WINDOWS = [[1280, 800], [768, 1024]], A4 = 210 / 25.4 * 96, MM = 96 / 25.4;
@@ -72,6 +77,8 @@ async function onPaper(o) {
   await V4.ensure(page);
   const gone = await page.evaluate((sels) => sels.filter(s => !Array.from(document.querySelectorAll(s)).some(window.__v4.drawn)), PAPER[o.state.name] || o.state.here.filter(s => !s.startsWith('.kit-head')));
   gone.forEach(s => out.content.push(s + ': not on the paper'));
+  const never = NEVER[o.tool.id];
+  if (never && await page.evaluate((s) => Array.from(document.querySelectorAll(s)).some(window.__v4.drawn), never)) out.content.push('a card or a passcode is on the paper');      // not said which, nor what it reads
   for (const c of ['pageScroll', 'boxScroll', 'spill']) add('cut', await V4.CHECKS[c](page, { spillOuter: true }));
   if (slip) {
     const beside = await page.evaluate((sel) => Array.from(document.querySelectorAll('body *')).filter(n => window.__v4.drawn(n) && !n.closest(sel) && Array.from(n.childNodes).some(t => t.nodeType === 3 && t.data.trim())).map(window.__v4.desc), slip.sel);
@@ -151,6 +158,9 @@ const PROOF = [
   { fault: 'the ribbon printed as a button', tool: 'tasks', state: 'my', fails: ['ink'], edit: css('@media print{.seg .btn[aria-pressed="true"]{border:1px solid #082966!important}}') },
   { fault: 'Edit and × printed over a task', tool: 'tasks', state: 'task', fails: ['ink'], edit: css('@media print{.panel-head .btn{display:inline-flex!important}}') },
   { fault: 'the greyed tiles of Home wider than the sheet', tool: 'home', state: 'tiles-few-rights', fails: ['cut'], edit: css('@media print{#tools{width:900px!important}}') },
+  { fault: 'a looked-up passcode printed with its card', tool: 'access', state: 'code-shown', fails: ['content'], edit: css('@media print{#one #person-panel{display:block!important}#one #person-panel .btn{display:none!important}}') },
+  { fault: 'the devices folded into blocks, as in a narrow frame, without their labels', tool: 'access', state: 'devices', fails: ['heads'], edit: css('@media print{.tbl.devices thead{display:none!important}}') },
+  { fault: 'the matrix of sign-ins as wide as a screen', tool: 'access', state: 'logins-many', fails: ['cut'], edit: css('@media print{.tbl.usage{width:1100px!important}}') },
   { fault: 'a page laid on its side', tool: 'inventory', state: 'piece', fails: ['content'], edit: css('@page{size:A4 landscape}') }
 ];
 

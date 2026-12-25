@@ -15,8 +15,8 @@ begin
   assert r->1 @> '{"aliases":["stock"],"name":{"en":"Inventory Management","ru":"Склад"}}'::jsonb, 'second entry';
   assert r->5 @> '{"aliases":["perf"],"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"}}'::jsonb, 'sixth entry';
   assert r->4 @> '{"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"}}'::jsonb, 'tasks names';
-  assert r->6 @> '{"id":"access","no_right":"hide","art":"access.svg"}'::jsonb, 'access is hidden without the right';
-  assert (select count(*) from jsonb_array_elements(r) x where x->>'no_right' = 'grey') = 6, 'all others grey';
+  assert r->6 @> '{"id":"access","no_right":"grey","art":"access.svg"}'::jsonb, 'access is greyed without the right (since wave 6; it was hidden)';
+  assert (select count(*) from jsonb_array_elements(r) x where x->>'no_right' = 'grey') = 7, 'and so is every other tool';
   assert not exists (select 1 from jsonb_array_elements(r) x where x ? 'open_rights' or x ? 'rights'), 'no rights in the registry';
   assert not exists (select 1 from jsonb_array_elements(r) x where coalesce(x->'desc'->>'en', '') = '' or coalesce(x->'desc'->>'ru', '') = ''), 'every tool has both descriptions';
   assert r->0->'desc'->>'en' = 'Sell a piece, take payment, print the receipt, find any ticket.', 'description kept word for word';

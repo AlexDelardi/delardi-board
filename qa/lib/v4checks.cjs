@@ -1280,9 +1280,8 @@ const CHECKS = { pageScroll, boxScroll, spill, mixedFrame, bar, tabs, menu, curr
 // a proof on invented fixtures passes the flag (qa/v4-tools.cjs). From a tool's own step qa/v4-shell.cjs runs its sets on the
 // real page (v4tools.cjs `set`) and proves there, on changed copies, what no fixture proves.
 // Each assertion is data (the guideline's numbers, under `data`) and, once proved, a function (page, exp) → findings.
-// An assertion without a function is "not proved yet": it is proved and switched on in its own step.
+// An assertion without a function is "not proved yet": it is proved and switched on in its own step (none is left since V5).
 const STEPS = ['V0', 'V1', 'V2', 'V3', 'V4a', 'V4b', 'V5', 'V6'];
-const NOT_PROVED = 'not proved yet';
 
 // the width the page is laid out for (the media queries' width) and the document's width
 const widths = (page) => page.evaluate(() => ({ w: innerWidth, cw: document.documentElement.clientWidth }));
@@ -1449,6 +1448,85 @@ async function accessLoginsBeside(page, exp) {
   if (w >= LOGINS_BESIDE_FROM && !g.beside) o.push(f(a.latest, 'not beside the matrix at ' + w + ' px (beside from ' + LOGINS_BESIDE_FROM + ')'));
   if (w >= LOGINS_BESIDE_FROM - 1 && g.folded) o.push(f(a.matrixTable, 'the matrix is folded at ' + w + ' px; it stays whole on both sides of ' + LOGINS_BESIDE_FROM));
   return o;
+}
+
+// Access Devices, a name being changed (section 2, Devices table, with Alex's ruling of 25 Dec 2026: Save and Cancel, and leaving
+// the field does neither). In one row, and only there, the name and its Edit give way to a field with a name of its own; Save, the one
+// filled button, and Cancel follow it in reading order, level with each other, beside the field or under it; all in the row's first
+// cell and 44 px high. The rest of the row stays. exp.access.rename: { table, field, save, cancel, name, edit }
+async function accessRename(page, exp) {
+  const c = (exp && exp.access && exp.access.rename) || {}, f = mk('accessRename');
+  if (!c.table || !c.field || !c.save || !c.cancel || !c.name || !c.edit) return [f('exp.access.rename', 'missing configuration: give { table, field, save, cancel, name, edit }')];
+  await ensure(page);
+  const out = await page.evaluate(async ([c, TARGET, SLACK, C]) => {
+    const V = window.__v4, t = document.querySelector(c.table), o = [], all = (box, s) => Array.from(box.querySelectorAll(s)).filter(V.drawn), n1 = (x) => Math.round(x * 10) / 10;
+    if (!t || !V.drawn(t)) return [[c.table, 'the devices are not drawn']];
+    const fields = all(t, c.field), rows = all(t, 'tbody > tr');
+    if (fields.length !== 1) return [[c.field, fields.length + ' fields for a name; expected one']];
+    const i = fields[0], row = i.closest('tr'), cell = row.cells[0], save = all(row, c.save), cancel = all(row, c.cancel);
+    if (!cell.contains(i)) o.push([c.field, 'is not where the name stood, in the first cell of its row']);
+    if (!(i.getAttribute('aria-label') || (i.labels && i.labels.length))) o.push([c.field, 'has no name for a screen reader']);
+    for (const s of [c.name, c.edit]) if (all(row, s).length) o.push([s, 'still stands in the row whose name is being changed']);
+    for (const r of rows) if (r !== row && (all(r, c.name).length !== 1 || all(r, c.edit).length !== 1 || all(r, c.save).length)) o.push([V.desc(r), 'another row than the one being changed does not show its name and Edit']);
+    if (save.length !== 1 || cancel.length !== 1) return o.concat([[c.save + ', ' + c.cancel, save.length + ' Save and ' + cancel.length + ' Cancel in the row; expected one of each']]);
+    const [r, a, b] = [i, save[0], cancel[0]].map(n => n.getBoundingClientRect()), after = (x, y) => !!(x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING);
+    if (!cell.contains(save[0]) || !cell.contains(cancel[0])) o.push([c.save, 'Save and Cancel do not stand in the cell of the field']);
+    if (!after(i, save[0]) || !after(save[0], cancel[0])) o.push([c.save, 'the keyboard does not go from the field to Save and then to Cancel']);
+    for (const [s, x] of [[c.field, r], [c.save, a], [c.cancel, b]]) if (x.height < TARGET - 0.5 || x.width < TARGET - 0.5) o.push([s, n1(x.width) + ' × ' + n1(x.height) + ' px; at least ' + TARGET]);
+    if (Math.abs(a.top - b.top) > 1 || b.left < a.right - 0.5) o.push([c.cancel, 'does not stand beside Save']);
+    const beside = a.left >= r.right - 0.5 && Math.abs((a.top + a.bottom) - (r.top + r.bottom)) / 2 <= SLACK, under = a.top >= r.bottom - 0.5 && Math.abs(a.left - r.left) <= SLACK;
+    if (!beside && !under) o.push([c.save, 'stands neither beside the field nor under its start']);
+    const fill = (n) => getComputedStyle(n).backgroundColor;
+    if (fill(save[0]) !== C.navy || fill(cancel[0]) === C.navy) o.push([c.save, 'Save is ' + fill(save[0]) + ', Cancel ' + fill(cancel[0]) + '; Save alone is the filled one']);
+    // the field is left, for the page itself: what is typed is neither saved nor dropped
+    const typed = i.value, on = document.activeElement === i;
+    i.focus({ preventScroll: true }); i.blur();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const still = all(t, c.field)[0];
+    if (!still || still.disabled || still.value !== typed) o.push([c.field, 'leaving the field ' + (still && still.disabled ? 'saves' : 'closes it') + '; only Save or Enter, Cancel or Escape may']);
+    else if (on) still.focus({ preventScroll: true });
+    return o;
+  }, [c, DEFAULTS.target, SLACK, COLORS]);
+  return out.map(([s, d]) => f(s, d));
+}
+
+// Access Notices (section 2, List row): an unread row is on card with a 3 px navy rule at its left and says "Unread"; a read one has
+// none of the three; in either the whole row is one target, and nothing else in it can be pressed. Both kinds must be there.
+// exp.access.notices: { list, unread: what marks an unread row, tag, word: { en, ru } }
+async function accessUnreadRow(page, exp) {
+  const c = (exp && exp.access && exp.access.notices) || {}, f = mk('accessUnreadRow');
+  if (!c.list || !c.unread || !c.tag || !c.word) return [f('exp.access.notices', 'missing configuration: give { list, unread, tag, word }')];
+  await ensure(page);
+  const out = await page.evaluate(([c, TARGET, C]) => {
+    const V = window.__v4, list = document.querySelector(c.list), o = [], word = c.word[document.documentElement.lang] || c.word.en;
+    if (!list || !V.drawn(list)) return [[c.list, 'the notices are not drawn']];
+    const rows = Array.from(list.children).filter(V.drawn), n = rows.filter(r => r.matches(c.unread)).length;
+    if (!n || n === rows.length) return [[c.list, n + ' of ' + rows.length + ' rows unread; both kinds are needed to tell them apart']];
+    const none = (bg) => bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent';
+    for (const r of rows) {
+      const unread = r.matches(c.unread), box = r.getBoundingClientRect(), hit = V.focusables(r), t = hit[0], what = unread ? 'an unread row ' : 'a read row ';
+      if (hit.length !== 1) { o.push([V.desc(r), hit.length + ' things to press in the row; expected the row itself alone']); continue; }
+      const b = t.getBoundingClientRect();
+      if (b.left - box.left > 1 || box.right - b.right > 1 || b.top - box.top > 1 || box.bottom - b.bottom > 2 || b.height < TARGET - 0.5) o.push([V.desc(t), 'the target is ' + Math.round(b.width) + ' × ' + Math.round(b.height) + ' px in a row of ' + Math.round(box.width) + ' × ' + Math.round(box.height)]);
+      let bg = 'rgba(0, 0, 0, 0)', rule = false;
+      for (const x of [t, r]) { const cs = getComputedStyle(x); if (none(bg)) bg = cs.backgroundColor; if (cs.borderLeftWidth === '3px' && cs.borderLeftStyle === 'solid' && cs.borderLeftColor === C.navy) rule = true; }
+      const tag = Array.from(r.querySelectorAll(c.tag)).filter(V.drawn).map(x => x.textContent.trim()).filter(x => x === word).length;
+      if (unread ? bg !== C.card : !(none(bg) || bg === C.white)) o.push([V.desc(r), what + 'on ' + bg + '; expected ' + (unread ? 'card' : 'white')]);
+      if (rule !== unread) o.push([V.desc(r), what + (rule ? 'with' : 'without') + ' the 3 px navy rule at its left']);
+      if (tag !== (unread ? 1 : 0)) o.push([V.desc(r), what + 'says "' + word + '" ' + tag + ' times']);
+    }
+    return o.slice(0, 8);
+  }, [c, DEFAULTS.target, COLORS]);
+  return out.map(([s, d]) => f(s, d));
+}
+
+// Access Logins, the cells of a tool a person has no right to: the shared matrix check with the page's own selectors and words.
+// exp.access.matrix: { table, denied, key, deniedName: { en, ru } }
+async function accessDenied(page, exp) {
+  const m = exp && exp.access && exp.access.matrix, f = mk('accessDenied');
+  if (!m || !m.table || !m.denied || !m.key || !m.deniedName) return [f('exp.access.matrix', 'missing configuration: give { table, denied, key, deniedName }')];
+  const lang = await page.evaluate(() => document.documentElement.lang);
+  return (await matrix(page, { matrix: Object.assign({}, m, { deniedName: m.deniedName[lang] || m.deniedName.en }) })).map(x => f(x.selector, x.detail));
 }
 
 // The CRM's client page (section 4, "CRM client page"): the Overview in one column to 720 px, two framed columns from 721,
@@ -1874,13 +1952,13 @@ const TOOL_SETS = {
     { id: 'picker', text: 'Picker below 720, list + one person from 720', status: 'proved', data: { listFrom: PEOPLE_LIST_FROM }, run: accessPeoplePicker }] },
   accessDevices: { title: 'Access Devices', step: 'V5', screens: ['access-devices'], assertions: [
     { id: 'folds', text: 'Table and folded blocks: folds at 1000 px of frame width', status: 'proved', data: { limit: ACCESS_FOLDS.devices, folds: DEVICES_FOLDS }, run: accessFolds(DEVICES_FOLDS) },
-    { id: 'rename', text: 'The rename state (the name becomes a field in the row)', status: NOT_PROVED }] },
+    { id: 'rename', text: 'The rename state: the name becomes a field in the row, with Save and Cancel; leaving it does neither', status: 'proved', run: accessRename }] },
   accessNotices: { title: 'Access Notices', step: 'V5', screens: ['access-notices'], assertions: [
-    { id: 'unreadRow', text: 'Unread tag, fill and rule, one target per row', status: NOT_PROVED }] },
+    { id: 'unreadRow', text: 'Unread tag, fill and rule, one target per row', status: 'proved', run: accessUnreadRow }] },
   accessLogins: { title: 'Access Logins', step: 'V5', screens: ['access-logins'], assertions: [
     { id: 'folds', text: 'Fold points on the frame\'s inner width: matrix 900, Latest sign-ins 520', status: 'proved', data: { matrix: ACCESS_FOLDS.logins, latest: ACCESS_FOLDS.latest, folds: LOGINS_FOLDS }, run: accessFolds(LOGINS_FOLDS) },
     { id: 'beside', text: 'Latest sign-ins below the matrix through 1799 px of screen width, beside it from 1800; the matrix whole at both', status: 'proved', data: { besideFrom: LOGINS_BESIDE_FROM }, run: accessLoginsBeside },
-    { id: 'denied', text: 'Denied state blank and hatched in the table, worded in the fold, one accessible label, both states on one tinted row, key visible (the shared matrix check; proved on the model page, on Access in V5)', status: NOT_PROVED, uses: 'matrix' }] }
+    { id: 'denied', text: 'Denied state blank and hatched in the table, worded in the fold, one accessible label, both states on one tinted row, key visible (the shared matrix check)', status: 'proved', uses: 'matrix', run: accessDenied }] }
 };
 
 // The step flag: opts.step, else the environment's V4_STEP. Unset means the slice's own step, V0, where every tool set

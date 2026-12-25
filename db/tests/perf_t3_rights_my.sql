@@ -62,12 +62,12 @@ begin
   begin perform acc_set_right('Zz Person Ann', pa, 'can_view_manager_kpis', true); e := null; exception when raise_exception then e := sqlerrm; end;
   assert e like '%does not have access%', 'only the Access tool''s people switch rights';
 
-  -- "start with the rights of": everything the boss has but the Access tool and the managers' right
-  p := acc_save_person('Zz Boss', jsonb_build_object('name', 'Zz Copy', 'copy_from', boss), 'zz-hash-my-h', 'zz-enc-my-h');
+  -- the boss's rights are not copied to a new person (wave 6: they are given one by one): not those of Performance either
+  begin perform acc_save_person('Zz Boss', jsonb_build_object('name', 'Zz Copy', 'copy_from', boss), 'zz-hash-my-h', 'zz-enc-my-h'); e := null; exception when raise_exception then e := sqlerrm; end;
+  assert e = 'Rights are given one by one. Add the person without them.' and not exists (select 1 from board_users where name = 'Zz Copy'), 'copying is refused: ' || coalesce(e, 'added');
+  p := acc_save_person('Zz Boss', jsonb_build_object('name', 'Zz Copy'), 'zz-hash-my-h', 'zz-enc-my-h');
   v_new := (p->>'person_id')::uuid;
-  assert (p->'rights'->>'can_view_performance')::boolean and (p->'rights'->>'can_edit_performance')::boolean and (p->'rights'->>'can_view_my_performance')::boolean
-     and (p->'rights'->>'can_view_cost')::boolean and not (p->'rights'->>'can_view_manager_kpis')::boolean and not (p->'rights'->>'can_manage_access')::boolean,
-     'copied: my performance yes, managers and access never: ' || (p->'rights')::text;
+  assert not exists (select 1 from jsonb_each_text(p->'rights') r where r.value <> 'false'), 'a new person has none of them: ' || (p->'rights')::text;
   assert not exists (select 1 from acc_log where person_id = v_new and field = 'can_view_manager_kpis'), 'and no log line says otherwise';
 
   -- the tool opens with either right; the log names the tool

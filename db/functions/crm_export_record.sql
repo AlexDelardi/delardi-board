@@ -23,7 +23,7 @@ begin
            case v_kind when 'birthdays' then 'birthday list' else 'client list' end,
            v_rows, case when v_rows = 1 then 'row' else 'rows' end,
            case when v_phones then 'with phone numbers' else 'without phone numbers' end),
-    null, v_actor);
+    null, v_actor, jsonb_build_object('who', v_actor, 'list', v_kind, 'rows', v_rows, 'phones', v_phones));
   return v_id;
 end
 $function$;
