@@ -93,7 +93,6 @@ const STATES = [
 const finished = (m) => { rich(m); for (let i = 0; i < 40; i++) m.mk({ scope_id: (i % 5) + 1, title: "Zz finished " + TITLES[i % 4], owner: "Zz Rita Rep", status: "done", done_at: new Date(Date.now() - (i + 1) * 9 * 3600000).toISOString() }); };
 const left = (m) => { rich(m); for (const t of m.tasks) if (t.owner === "Zz Lena Lead") t.owner = "Zz Karina Gone"; };
 const tick = (n) => steps(wait(".tick"), (page) => page.evaluate((i) => document.querySelectorAll(".tick")[i].click(), n), wait(".kit-undo-text:not(:empty)"));
-const choose = (sel, value) => (page) => page.selectOption(sel, value);
 STATES.push(
   st("my-undo", ["#screen-my li.task", ".kit-undo"], { prep: rich, act: tick(1) }),
   st("done-full", ["#screen-done li.task", "#done-more"], { prep: finished }),
@@ -101,8 +100,8 @@ STATES.push(
   st("team-undo", ["#cols .task-open", ".kit-undo"], { prep: rich, act: tick(1) }),
   st("team-waiting", "#cols .task-open", { act: steps(wait("#f-status"), choose("#f-status", "waiting"), wait("#cols.is-filtered")) }),
   st("team-gone", "#cols .task-open", { prep: left, act: steps(wait("#f-owner"), choose("#f-owner", "Zz Karina Gone"), wait("#cols.is-filtered")) }),
-  over("team-task", ["#cols .task-open", "#task-form"], "#task-panel", steps(wait("#cols .task-open"), click("#cols .task-open"), wait("#task-form")), { hash: "#/team", prep: rich }),
-  over("task-undo", ["#task-form", ".kit-undo"], "#task-panel", steps(tick(1), click(".task-open"), wait("#task-form")), { prep: rich }),
+  over("team-task", ["#cols .task-open", "#task-read"], "#task-panel", steps(wait("#cols .task-open"), click("#cols .task-open"), wait("#task-read")), { hash: "#/team", prep: rich }),
+  over("task-undo", ["#task-read", ".kit-undo"], "#task-panel", steps(tick(1), click(".task-open"), wait("#task-read")), { prep: rich }),
 );
 const state = (name) => { const s = STATES.find((x) => x.name === name); if (!s) throw new Error("qa/states.js has no state " + name); return s; };
 
