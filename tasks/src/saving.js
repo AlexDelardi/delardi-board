@@ -53,7 +53,7 @@ function saveRun(o) {
     if (err) {
       saveFails++;
       if (notThere(err) || err.message === ARCHIVED) loadTasks(true);
-      if (p && notThere(err)) { await panelAgain(p); if (p.gone || over()) return; }
+      if (p && S.panel === p && notThere(err)) { await panelAgain(p); if (p.gone || over()) return; }
       o.failed(err);
     } else if (r === false) saveFails++;
     else o.took(r);
@@ -212,6 +212,7 @@ async function mayLeave(page, agreed) {
     if (!saveNow || !(page || (S.panel && S.panel.running))) return true;
     const fails = saveFails;
     toast(tr("Still saving…"), 30000);
+    holdOff();                                     // the way out ends a word that stands open: the answer would wait for it
     await saveNow;
     if (S.locked || saveFails !== fails) { toastOff("Still saving…"); return false; }
   }

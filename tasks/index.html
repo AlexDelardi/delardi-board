@@ -2601,7 +2601,7 @@ function saveRun(o) {
     if (err) {
       saveFails++;
       if (notThere(err) || err.message === ARCHIVED) loadTasks(true);
-      if (p && notThere(err)) { await panelAgain(p); if (p.gone || over()) return; }
+      if (p && S.panel === p && notThere(err)) { await panelAgain(p); if (p.gone || over()) return; }
       o.failed(err);
     } else if (r === false) saveFails++;
     else o.took(r);
@@ -2728,6 +2728,7 @@ async function mayLeave(page, agreed) {
     if (!saveNow || !(page || (S.panel && S.panel.running))) return true;
     const fails = saveFails;
     toast(tr("Still saving…"), 30000);
+    holdOff();
     await saveNow;
     if (S.locked || saveFails !== fails) { toastOff("Still saving…"); return false; }
   }
@@ -3101,6 +3102,7 @@ function restoreTask(id, btn, title) {
       toastStay(title + ": " + said(whyNot(e)));
       if (btn && btn.isConnected) { btn.disabled = false; btn.focus(); }
       else if (route().name === "archive") renderAll();
+      if (S.panel && S.panel.id === id) renderPanel();
     } });
 }
 function restoreTook(id, r) {
@@ -3235,9 +3237,9 @@ Object.assign(RU, {
   "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
   "Not the right person": "Это не тот человек", "{who} cannot see sensitive tasks. Choose another person.": "{who} не видит конфиденциальные задачи. Выберите другого человека.", "OK": "Понятно",
   "The newest changes could not be read.": "Последние изменения не загрузились.",
-  "You can no longer see this task.": "Эта задача вам больше не видна.", "Who may see it has changed. Ask a manager if you still need it.": "Изменилось, кто может её видеть. Если она вам нужна, спросите руководителя.",
-  "What you typed is not saved:": "Введённое вами не сохранено:",
-  "{who} has this task now.": "Теперь эта задача у другого: {who}.", "Nobody has this task now.": "У этой задачи теперь нет ответственного.",
+  "You can no longer see this task.": "Эта задача вам больше не видна.", "Somebody changed who may see it. Ask a manager if you still need it.": "Кто-то изменил, кому она видна. Если она вам нужна, спросите руководителя.",
+  "What you typed is not saved:": "Введённое не сохранено:",
+  "{who} has this task now.": "Теперь задачу ведёт {who}.", "Nobody has this task now.": "Теперь у задачи нет ответственного.",
   "This step is no longer in the checklist.": "Этого шага больше нет в чек-листе.",
   "title": "название", "scope": "направление", "owner": "ответственный", "who helps": "помощник", "due date": "срок", "priority": "приоритет", "status": "статус", "notes": "заметки",
   "piece": "изделие", "sensitive mark": "отметка «Конфиденциально»", "clients": "клиенты", "checklist": "чек-лист",
@@ -3257,7 +3259,7 @@ function formKey(f) {
 }
 function newPanel(o) {
   return Object.assign({ id: null, task: null, ribbon: S.ribbon, edit: false, form: null, base: null, orig: "", busy: false, saving: null, running: 0, err: null, again: false, unsure: null,
-    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), wrong: {}, found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false, away: false, gone: null }, o);
+    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), wrong: {}, find: "", found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false, away: false, gone: null }, o);
 }
 function panelBase(p, t) {
   p.task = t; p.id = t.task_id; p.ribbon = t.ribbon;
@@ -3269,7 +3271,7 @@ function follow(p, t) {
   if (s) { const x = rebase(s.base, s.form, now, sent, p.ticks); s.base = x.base; s.form = x.form; }
   p.base = at.base; p.form = at.form; p.orig = formKey(p.base);
   if (sent) p.unsure.sent = at.left;
-  if (!p.task.archived) for (const [id, done] of at.late) tickStep(p, id, done);
+  if (S.panel === p && !p.task.archived) for (const [id, done] of at.late) tickStep(p, id, done);
 }
 function panelTake(t) {
   const p = S.panel, mine = (x) => x.owner === S.name || x.helper === S.name;
@@ -3280,6 +3282,10 @@ function panelTake(t) {
     p.unsure = null;
     if (p.err === lost.why) p.err = null;
     if (stands(p.task, lost.out)) toast(tr("Saved."));
+  }
+  if (p.lost && p.sending === null && commentThere(p.task, p.lost)) {
+    if (p.comment.trim() === p.lost.body) p.comment = "";
+    p.lost = p.cerr = null;
   }
   p.away = mine(p.task) ? false : p.away || mine(was);
   if (p.task.archived && !was.archived) { if (!formDirty(p)) p.edit = false; if (p.err && p.err.en === ARCHIVED) p.err = null; toast(tr("This task is archived.")); }
@@ -3292,6 +3298,7 @@ function panelGone(p) {
   if (S.doc) S.doc.tasks = S.doc.tasks.filter((t) => t.task_id !== id);
   Object.assign(p, newPanel({ id, ribbon: p.ribbon }), { gone: kept });
   renderAll(); renderPanel();
+  if ($("#task-panel")) $("#task-panel").scrollTop = 0;
 }
 function keptOf(p) {
   const text = (k) => { const was = p.base[k], now = p.form[k]; let [x, y] = editSpan(was, now, null); y += now.length - was.length;
@@ -3326,7 +3333,7 @@ function panelBare() {
   if (!p.form && !p.id && scopesOf(S.ribbon).length) panelOpen(null); else renderPanel();
 }
 function panelMode(p, on) {
-  p.edit = on; p.wrong = {}; p.found = null;
+  p.edit = on; p.wrong = {}; p.find = ""; p.found = null;
   renderPanel();
   const side = $("#task-panel"), n = on ? (touchDevice() ? side : $("#t-title")) : $("#panel-edit") || side;
   if (!side) return;
@@ -3451,7 +3458,7 @@ const panelNotes = (p) => [p.task && p.task.archived ? el("div", { class: "notic
   me().manage ? el("button", { type: "button", class: "btn primary", id: "panel-restore", disabled: restoring.has(p.task.task_id) ? true : null, onclick: (e) => restoreTask(p.task.task_id, e.currentTarget, p.task.title), text: tr("Restore") }) : null) : null,
   p.task && p.away ? el("p", { class: "notice", id: "panel-note", role: "status", text: p.task.owner ? tr("{who} has this task now.", { who: p.task.owner }) : tr("Nobody has this task now.") }) : null];
 const drawGone = (p) => el("div", { class: "task-read" },
-  el("div", { class: "notice", role: "alert", id: "panel-gone" }, el("p", {}, el("b", { text: tr("You can no longer see this task.") }), " ", tr("Who may see it has changed. Ask a manager if you still need it."))),
+  el("div", { class: "notice", role: "alert", id: "panel-gone" }, el("p", {}, el("b", { text: tr("You can no longer see this task.") }), " ", tr("Somebody changed who may see it. Ask a manager if you still need it."))),
   p.gone.length ? [el("p", { class: "gone-said", text: tr("What you typed is not saved:") }), el("dl", { class: "kept", id: "panel-kept" }, p.gone.map(([k, v]) => el("div", {}, el("dt", { class: "lbl", text: tr(k) }), el("dd", { text: v }))))] : null);
 
 function stepRow(p, c) {
@@ -3499,7 +3506,7 @@ function drawRead(p, say) {
     ro && !steps.length && !pendingStep(p) ? null : el("section", { class: "read-steps", id: "t-checklist" },
       el("div", { class: "phead" }, el("h3", { class: "h2", text: tr("Checklist") }), steps.length ? el("span", { class: "aside", text: tr("{done} of {all}", { done: steps.filter((c) => c.done).length, all: steps.length }) }) : null),
       stepList(p), ro && !pendingStep(p) ? null : stepAdd(p, say),
-      p.err && !p.busy ? errorBox("panel-err", said(p.err), formDirty(p) ? () => saveTask() : null) : null));
+      p.err && !p.busy ? errorBox("panel-err", said(p.err), formDirty(p) || p.unsure ? () => saveTask() : null) : null));
 }
 function setStatus(p, v) {
   const t = p.task, id = t.task_id, over = () => { if (p.setting === v) p.setting = null; };
@@ -3513,7 +3520,7 @@ function setStatus(p, v) {
 }
 
 const field = (id, label, control, more) => el("div", { class: "field" }, el("label", { class: "lbl", for: id, text: label }), control, more);
-const saveOff = (p) => p.busy || (!!p.task && (!!p.task.archived || !formDirty(p)));
+const saveOff = (p) => p.busy || (!!p.task && (!!p.task.archived || !(formDirty(p) || p.unsure)));
 function formTouch(p) { const b = $("#panel-save"); if (b) b.disabled = saveOff(p); }
 function lineBox(p, key, id, max, placeholder) {
   const n = el("textarea", { class: "line-box", id, rows: "1", maxlength: String(max), placeholder, "aria-describedby": id + "-err", oninput: (e) => {
@@ -3613,33 +3620,34 @@ function clientField(p, touch) {
     return n ? el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
       el("p", { class: "small" }, el("span", { class: "tag info client-tag", text: n === 1 ? tr("Client attached") : tr("{n} clients attached", { n }) }), " ", tr("Client names are shown to people with CRM access."))) : null;
   }
-  const res = el("ul", { class: "found", id: "t-found" });
-  const drawFound = () => {
+  const first = el("ul", { class: "found", id: "t-found" });
+  const drawFound = (list) => {
+    const res = list || $("#t-found");
+    if (!res) return;
     res.innerHTML = "";
     if (!p.found) return;
     if (!p.found.length) { res.append(el("li", { class: "small", text: tr("No client found.") })); return; }
     for (const c of p.found.filter((x) => !p.form.clients.some((y) => y.client_id === x.client_id))) {
-      res.append(el("li", {}, el("button", { type: "button", class: "btn found-pick", onclick: () => { p.form.clients.push({ client_id: c.client_id, name: c.name }); p.found = null; touch(); renderPanel(); } },
+      res.append(el("li", {}, el("button", { type: "button", class: "btn found-pick", onclick: () => { p.form.clients.push({ client_id: c.client_id, name: c.name }); p.find = ""; p.found = null; touch(); renderPanel(); } },
         el("span", { text: c.name || c.client_id }), el("span", { class: "small", text: c.client_id }))));
     }
   };
-  let seq = 0;
-  const find = el("input", { type: "search", id: "t-client-q", placeholder: tr("Find a client by name or reference"), "aria-label": tr("Find a client by name or reference"), autocomplete: "off",
+  const find = el("input", { type: "search", id: "t-client-q", value: p.find, placeholder: tr("Find a client by name or reference"), "aria-label": tr("Find a client by name or reference"), autocomplete: "off",
     oninput: (e) => {
-      const q = e.target.value.trim(), mine = ++seq;
+      const said = p.find = e.target.value, q = said.trim(), last = () => p.find === said && S.panel === p;
       if (q.length < 2) { p.found = null; drawFound(); return; }
       setTimeout(async () => {
-        if (mine !== seq || S.panel !== p) return;
-        try { const r = await api("client_search", { q }); if (mine === seq && S.panel === p) { p.found = r.clients || []; drawFound(); } }
-        catch (err) { if (mine === seq && S.panel === p) { res.innerHTML = ""; res.append(el("li", { class: "form-err", role: "alert", text: err.say() })); } }
+        if (!last()) return;
+        try { const r = await api("client_search", { q }); if (last()) { p.found = r.clients || []; drawFound(); } }
+        catch (err) { const res = $("#t-found"); if (last() && res) { res.innerHTML = ""; res.append(el("li", { class: "form-err", role: "alert", text: err.say() })); } }
       }, 250);
     } });
-  drawFound();
+  drawFound(first);
   return el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
     f.clients.length ? el("ul", { class: "chips" }, f.clients.map((c) => el("li", { class: "chip" },
       xtLink(el("a", { href: clientHref(c.client_id), title: tr("Open the client's card"), text: c.name || c.client_id })),
       el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { p.form.clients = p.form.clients.filter((x) => x.client_id !== c.client_id); touch(); renderPanel(); }, text: "×" })))) : null,
-    find, res);
+    find, first);
 }
 
 function drawComments(p, say) {

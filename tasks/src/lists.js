@@ -222,6 +222,7 @@ function restoreTask(id, btn, title) {
       toastStay(title + ": " + said(whyNot(e)));
       if (btn && btn.isConnected) { btn.disabled = false; btn.focus(); }
       else if (route().name === "archive") renderAll();
+      if (S.panel && S.panel.id === id) renderPanel();
     } });
 }
 function restoreTook(id, r) {

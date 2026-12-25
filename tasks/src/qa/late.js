@@ -108,10 +108,22 @@ module.exports = async (run, browser) => {
     check("a word begun while Save runs: the form stays open with it", (await val(page, "#t-notes")) === "Моё дальше" && t.title === "Zz t", await val(page, "#t-notes"));
     await page.click("#panel-save"); await still(page);
     check("a word begun while Save runs: the next Save takes it", t.notes === "Моё дальше", t.notes);
+    // a client being looked for while a tick is answered
+    await edit(page); net.tick = [300]; net.client_search = [200]; await page.click(".step:has-text('Call') input"); await page.fill("#t-client-q", "Vale"); await still(page); await quiet(page, 700);
+    check("a client being looked for while a tick is answered: the words stay, and who was found is shown", (await val(page, "#t-client-q")) === "Vale" && (await text(page, "#t-found")) === "Zz Clara ValeZZC-0003", [await val(page, "#t-client-q"), await text(page, "#t-found")]);
+    net.tick = [500]; net.client_search = [600]; await page.click(".step:has-text('Call') input"); await page.fill("#t-client-q", "Boris"); await still(page); await quiet(page, 700);
+    check("a client being looked for: the answer comes after the redraw: shown all the same", (await text(page, "#t-found")) === "Zz Boris StoneZZC-0002", await text(page, "#t-found"));
+    await page.click("#t-found .found-pick"); check("a client picked: the search is empty again", (await val(page, "#t-client-q")) === "" && !(await text(page, "#t-found")));
+    await page.click("#panel-cancel");
     // the comment on its way, and the next words
     net.comment = [400]; await page.fill("#t-comment", "Zz one"); await page.click("#t-comment-send"); await page.focus("#t-comment"); await page.keyboard.press("End");
     await compose(page, c, [" д", " дв", " два"], 60); await quiet(page, 400); await compose(page, c, [" два с", " два сл"]); await finish(page, c, " два слова"); await still(page);
     check("the next words of a comment while one is sent: they stay, and the sent ones do not come back", (await val(page, "#t-comment")).trim() === "два слова", await val(page, "#t-comment"));
+    // a way out while a word stands open and an answer waits for it: it is not held up
+    await page.fill("#t-comment", ""); net.tick = [200]; await edit(page); await page.click(".step:has-text('Call') input"); await page.focus("#t-comment"); await compose(page, c, ["З"]); await quiet(page, 400);
+    await page.evaluate(() => { const n = document.querySelector("#t-comment"); n.value = ""; n.dispatchEvent(new Event("input", { bubbles: true })); location.hash = "#/team"; });
+    await page.waitForFunction(() => location.hash === "#/team" && !document.querySelector("#task-panel"), null, { timeout: 3000 }).catch(() => {});
+    check("a way out while a word stands open: it goes on", !(await page.$("#task-panel")) && (await page.evaluate(() => location.hash)) === "#/team");
     check("a word: no script errors", errors.length === 0, errors);
     await ctx.close();
     // a list of choices is open
@@ -140,6 +152,9 @@ module.exports = async (run, browser) => {
     net.comment = ["lost"]; net.task = ["abort"]; await page.fill("#t-comment", "\nZz heard twice?\n\n"); await page.click("#t-comment-send"); await page.waitForSelector("#t-comment-err");
     await page.click("#t-comment-send"); await still(page);
     check("line break: Send again finds it, once", (await shown("Zz heard twice?")) === 1 && callsOf("comment").length === 2, [await shown("Zz heard twice?"), callsOf("comment").length]);
+    // found by a Refresh instead: the box is empty and nothing is in doubt any more
+    net.comment = ["lost"]; net.task = ["abort"]; await page.fill("#t-comment", "Zz found by Refresh"); await page.click("#t-comment-send"); await page.waitForSelector("#t-comment-err"); await still(page); await refresh(page);
+    check("a lost comment, Refresh: it is in the list, not in the box, and no reason stands there", (await shown("Zz found by Refresh")) === 1 && (await val(page, "#t-comment")) === "" && !(await page.$("#t-comment-err")), [await val(page, "#t-comment"), await text(page, "#t-comment-err")]);
     check("line break: no script errors", errors.length === 0 && t.title === RING, errors);
     await ctx.close();
   });
@@ -183,6 +198,12 @@ module.exports = async (run, browser) => {
     await page.fill("#t-due", was); await page.click(".chip:has-text('Vale') .chip-x"); await page.fill("#t-notes", "Zz note"); await page.click("#panel-save"); await still(page);
     check("put back: the date and the clients are as the form says, with the note", t.due_on === was && t.clients.join() === "ZZC-0001" && t.notes === "Zz note", [t.due_on, t.clients, t.notes]);
     check("put back: 'Saved.', and that is what is read", (await toastText(page)) === "Saved." && t.due_on === await page.evaluate(() => S.panel.task.due_on));
+    // put back, and nothing else to save: the file may still hold what was sent, so Save is on
+    await edit(page); net.save = ["lost"]; net.task = [undefined, "abort"];
+    await page.fill("#t-due", "2031-12-27"); await page.click("#panel-save"); await page.waitForSelector("#panel-err:not([hidden])"); await still(page);
+    await page.fill("#t-due", was); check("put back, nothing else typed: Save stays on", !(await page.isDisabled("#panel-save")));
+    if (!(await page.isDisabled("#panel-save"))) { await page.click("#panel-save"); await still(page); }
+    check("put back, nothing else typed: Save puts it back on file too", t.due_on === was, t.due_on);
     // the same with a Refresh in between, and a colleague's change of something else
     await edit(page); net.save = ["lost"]; net.task = [undefined, "abort"];
     await page.fill("#t-due", "2031-12-29"); await page.click("#panel-save"); await page.waitForSelector("#panel-err:not([hidden])"); await still(page);
@@ -258,7 +279,7 @@ module.exports = async (run, browser) => {
     const show = () => { t.sensitive = false; t.owner = "Zz Boris Back"; t.updated_at = new Date().toISOString(); };
     // read, nothing typed
     await readTitle(page, GIFTS); hide(); await refresh(page);
-    check("gone: it is said in words", (await text(page, "#panel-gone")) === "You can no longer see this task. Who may see it has changed. Ask a manager if you still need it.", await text(page, "#panel-gone"));
+    check("gone: it is said in words", (await text(page, "#panel-gone")) === "You can no longer see this task. Somebody changed who may see it. Ask a manager if you still need it.", await text(page, "#panel-gone"));
     let all = await visible(page);
     check("gone: none of its text is on the page any more", !/gifting|secret/.test(all) && !(await page.$("#task-read, #t-comments, #panel-edit")), all.slice(0, 400));
     check("gone: nothing of it is kept in the page either", await page.evaluate(() => !/gifting|secret/.test(JSON.stringify([S.panel, S.doc]))));
@@ -298,6 +319,7 @@ module.exports = async (run, browser) => {
     await ctx.close();
     // Russian, on a phone: nothing in English
     ({ ctx, page, errors, net } = await setup(browser, { width: 390, height: 844 }, { pass: "back", lang: "ru", touch: true, hash: "#/my" })); t = taskOf(GIFTS); await page.evaluate((id) => { openTask(id); }, t.task_id); await reading(page); await page.fill("#t-comment", "Зз слова"); hide(); await page.evaluate(() => { askAgain(); }); await page.waitForSelector("#panel-gone").catch(() => {});
+    check("gone (phone): it is read from its top", await page.$eval("#task-panel", (n) => n.scrollTop === 0));
     check("gone (RU, phone): in Russian, nothing sideways", !/[A-Za-z]{3,}/.test((await text(page, "#task-panel .task-main")) || "English") && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector("#task-panel").scrollWidth <= document.querySelector("#task-panel").clientWidth), await text(page, "#task-panel .task-main"));
     await ctx.close();
   });

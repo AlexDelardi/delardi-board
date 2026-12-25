@@ -44,6 +44,9 @@ const SECRET = "00000000-0000-4000-8000-000000000012";         // the stand-in's
 const SECRETLY = { hash: "#/my/" + SECRET, tab: "#/my", prep: (m) => { Object.assign(m.tasks[11], { due_on: m.day(2), notes: "Zz Seen by those with the right only." }); } };
 // somebody else moves the date of the open task
 const theirs = async (page, m) => { const id = await page.evaluate(() => S.panel.id); m.handle({ action: "save", token: m.signIn("lead").token, task: { task_id: id, due_on: "2026-12-26" } }); };
+// Zz Tessa Boss does something to the open task, and the lists are asked for again
+const does = (action, change) => async (page, m) => { const id = await page.evaluate(() => S.panel.id), token = m.signIn("demo").token; m.handle({ action, token, ...(action === "save" ? { task: { task_id: id, ...change } } : { task_id: id, ...change }) }); const t = m.tasks.find((x) => x.task_id === id); t.updated_at = new Date(Date.parse(t.updated_at) + 1000).toISOString(); };      // the clock stands still in these states
+const again = (page) => page.evaluate(() => { askAgain(); });
 const three = (m) => { m.archive("Old finished floor task", "Zz Tessa Boss"); m.archive("Learn the new collection", "Zz Lena Lead"); m.archive("Plan the gifting campaign"); };
 const none = (m) => { m.tasks.length = 0; };
 
@@ -87,6 +90,12 @@ const STATES = [
   over("task-step-failed", "#t-checklist .step-waits", "#task-panel", steps(first, fill("#t-step", "Zz Find the box"), (page, m) => { m.failNext = "task"; }, click("#t-step-add"), wait("#panel-err")), { errs: true }),
   over("task-history", "#t-history[open]", "#task-panel", steps(full, click("#t-history summary"), wait("#t-history[open]"), (page) => page.evaluate(() => document.querySelector("#t-history").scrollIntoView())), { prep: rich }),
   over("task-gone", "#panel-err", "#task-panel", steps(wait(".task-open"), (page, m) => { m.failNext = "task"; }, click(".task-open"), wait("#panel-err")), { errs: true }),
+  // what somebody else did to the open task: nobody here may see it any more, with and without something typed; it was given away; it
+  // was archived while its form was open
+  over("task-closed", "#panel-gone", "#task-panel", steps(first, does("save", { sensitive: true, owner: "Zz Tessa Boss" }), again, wait("#panel-gone")), { pass: "back", refuses: true }),
+  over("task-closed-typed", "#panel-kept", "#task-panel", steps(first, edit, fill("#t-title", LONG), fill("#t-notes", "Zz Bring the boxes.\nSecond line of the note."), fill("#t-step", "Zz Half a step"), fill("#t-comment", WORD), does("save", { sensitive: true, owner: "Zz Tessa Boss" }), again, wait("#panel-kept")), { pass: "back", refuses: true }),
+  over("task-given", "#panel-note", "#task-panel", steps(first, does("save", { owner: "Zz Nina New" }), again, wait("#panel-note")), { pass: "rep" }),
+  over("task-edit-archived", "#panel-archived", "#task-panel", steps(first, edit, fill("#t-notes", "Zz Typed"), does("archive", { on: true }), again, wait("#panel-archived")), { hash: "#/team" }),
   over("task-new-nolist", "#panel-err", "#task-panel", steps(wait("#new-task"), click("#new-task"), wait("#panel-err")), { prep: (m) => { m.failNext = "snapshot"; }, errs: true, noDoc: true }),
 ];
 // ---- the lists (T2) and Team (T4)
