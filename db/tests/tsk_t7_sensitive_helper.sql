@@ -253,8 +253,8 @@ select dblink_disconnect('a') as x, dblink_disconnect('b') as y \gset
 create function zz_fn() returns text language sql volatile as $$
   select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || p.provolatile::text || ' ' || p.prosecdef || ' ' || p.proconfig::text || ' ' || p.proacl::text, ', ' order by p.proname)
     from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('tsk_save', 'crm_cockpit', 'crm_add_note') $$;
--- the tool table: Inventory's description in Russian, and the rest of the table
-create function zz_tool() returns text language sql volatile as $$ select desc_ru from app_tools where id = 'inventory' $$;
+-- the tool table: Inventory's description in both languages, and the rest of the table
+create function zz_tool() returns text language sql volatile as $$ select desc_en || ' | ' || desc_ru from app_tools where id = 'inventory' $$;
 create function zz_tools() returns text language sql volatile as $$
   select md5(string_agg((case when t.id = 'inventory' then to_jsonb(t) - 'desc_ru' - 'desc_en' else to_jsonb(t) end)::text, '|' order by t.id)) from app_tools t $$;
 create table zz_s (n int primary key, fn text, every text, says text, tool text, tools text);
@@ -289,7 +289,10 @@ begin
   assert v like '%crm_cockpit bae91e898591c3676e5816d7f257afca %' and v like '%tsk_save 27d4fb488f08ccdc854c11e35a449cb8 %', 'the rollback gives the texts of before: ' || v;
   assert v like 'crm_add_note 763c3a06ecd3c4ed663154c82197fcf2 %', 'and the CRM''s note: ' || v;
   assert (select count(distinct every) from zz_s) = 1, 'no task is touched';
-  assert (select bool_and(tool = 'Каждое изделие и где оно: в наличии, в резерве, ' || case when n in (1, 2) then 'выдано' else 'в маркетинге' end || ' или в пути.') from zz_s), 'Inventory in Russian, with the step and without it';
+  select string_agg(n || ' ' || coalesce(tool, 'nothing'), '; ' order by n) into v from zz_s where tool is distinct from
+    'Every piece and where it is: in stock, reserved, ' || case when n in (1, 2) then 'out' else 'with marketing' end || ' or in transit. | '
+    || 'Каждое изделие и где оно: в наличии, в резерве, ' || case when n in (1, 2) then 'выдано' else 'в маркетинге' end || ' или в пути.';
+  assert v is null, 'Inventory in both languages, with the step and without it: ' || v;
   assert (select count(distinct tools) from zz_s) = 1, 'nothing else in the tool table is touched';
   assert (select count(*) from lock_open_objects()) = 0, 'nothing is open to the outside roles';
 end $$;

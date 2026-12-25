@@ -1,8 +1,8 @@
 -- Rollback of 20270121_tsk_w6_02_helper_crm_requests: crm_add_note, crm_cockpit and tsk_save as they were, byte for byte, and Inventory's
--- description in Russian as it was. No task and no client is touched. The Cockpit's requests say no more whether the client may be
--- contacted, a sensitive task can again name somebody under "With" who cannot see it, and a note can again be stored on a record that was
--- merged. The pages may stay: without the word the Cockpit shows no mark, and Tasks still asks in its own window before saving. No service
--- to deploy.
+-- description in the tool table as it was, in both languages. No task and no client is touched. The Cockpit's requests say no more
+-- whether the client may be contacted, a sensitive task can again name somebody under "With" who cannot see it, and a note can again be
+-- stored on a record that was merged. The pages may stay: without the word the Cockpit shows no mark, and Tasks still asks in its own
+-- window before saving. No service to deploy.
 -- Safe to run twice.
 begin;
 set local lock_timeout = '5s';
