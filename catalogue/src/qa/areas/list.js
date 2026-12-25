@@ -23,7 +23,7 @@ module.exports = async (browser) => {
       const makers = MODELS.filter((m) => m.to_order), names = [...new Set(makers.map((m) => m.brand))];
       const says = await page.$eval(".entry-order", (n) => [n.querySelector(".n").textContent, n.querySelector(".c").textContent]);
       ok(says[0] === `${makers.length} models` && names.slice(0, 4).some((b) => says[1].includes(b)), "the To order card counts the designs and names the brands", says);
-      await page.click(".entry-order"); await page.waitForSelector(".cards .card");
+      await page.click(".entry-order"); await page.waitForFunction(() => S.list && S.list.rows); await page.waitForSelector(".cards .card");   // the start page has cards of its own
       ok(lastF(log).availability === "order" && !lastF(log).brands && (await page.textContent("h1")).trim() === "To order", "the To order card opens the list of every brand's designs to order", lastF(log));
       await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
       ok(lastF(log).availability === "boutique", "the next list is on In stock again", lastF(log));
