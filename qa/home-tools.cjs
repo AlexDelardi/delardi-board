@@ -166,11 +166,12 @@ async function openPage(browser, tools, lang) {
     }
     const soonText = lang === 'en' ? 'This tool is coming soon.' : 'Этот инструмент скоро появится.';
     await page.click('.tool[data-planned="labels"]', { force: true });
-    ok((await page.textContent('#notice')) === soonText && new URL(page.url()).pathname === '/delardi-board/', lang + ': a tap on a tool still to come says so and goes nowhere');
-    await page.evaluate(() => { document.getElementById('notice').hidden = true; document.getElementById('notice').textContent = ''; });
+    ok((await page.textContent('#say p')) === soonText && new URL(page.url()).pathname === '/delardi-board/', lang + ': a tap on a tool still to come says so and goes nowhere');
+    await page.keyboard.press('Escape');
+    ok((await page.$('#say p')) === null, lang + ': Escape closes the message');
     await page.focus('.tool[data-planned="website"]');
     await page.keyboard.press('Enter');
-    ok((await page.textContent('#notice')) === soonText && new URL(page.url()).pathname === '/delardi-board/', lang + ': Enter on a tool still to come says so too');
+    ok((await page.textContent('#say p')) === soonText && new URL(page.url()).pathname === '/delardi-board/', lang + ': Enter on a tool still to come says so too');
     ok(errors.length === 0 && blocked.length === 0, lang + ': no script errors and nothing outside the site: ' + errors.concat(blocked).join(' | '));
     await ctx.close();
   }
@@ -182,7 +183,7 @@ async function openPage(browser, tools, lang) {
   ok(await page.$('#tools .tool[data-tool="access"]') === null, 'Access has no tile at all without the right');
   ok((await page.getAttribute('.tool[data-tool="inventory"]', 'aria-disabled')) === 'true', 'a greyed tile is marked disabled');
   await page.click('.tool[data-tool="inventory"]', { force: true });
-  ok(/do not have access/.test(await page.textContent('#notice')) && new URL(page.url()).pathname === '/delardi-board/', 'a greyed tile says so when tapped and goes nowhere');
+  ok(/do not have access/.test(await page.textContent('#say p')) && new URL(page.url()).pathname === '/delardi-board/', 'a greyed tile says so when tapped and goes nowhere');
   await ctx.close();
   // a session stored before go-live has only the old labels
   const old = { sales: true, stock: false, crm: true, catalogue: true, tasks: true, perf: true, access: false };

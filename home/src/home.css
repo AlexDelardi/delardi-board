@@ -12,7 +12,12 @@ main { flex: 1 0 auto; width: 100%; max-width: calc(1280px + 64px); margin: 0 au
 .signed { margin: 0; color: #001A4A; font: 15px/1.5 var(--sans); overflow-wrap: anywhere; }
 .intro .notice { flex: none; width: 100%; margin: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .notice p { flex: 1 1 200px; min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.notice p:focus { outline: none; }
+.notice .x { flex: none; width: 44px; height: 44px; margin: -11px -15px -11px auto; padding: 0; border: 0; background: none; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+/* why a tile does not open: the kit's short message, with an x */
+#say .toast { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: max-content; padding: 0 0 0 16px; }
+#say p { min-width: 0; margin: 10px 0; overflow-wrap: anywhere; }
+#say button { flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+#say :focus-visible { outline-color: #8FA8CC; outline-offset: -4px; }
 
 /* signed out: one column in the middle, the lock card under the line that says what this is */
 main.out .intro, main.out .signin { max-width: 400px; margin-left: auto; margin-right: auto; }

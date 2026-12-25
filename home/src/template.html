@@ -24,8 +24,9 @@
     <p class="lede" id="lede">For the Delardi team. Sign in to open your tools.</p>
     <p class="signed" id="signed" hidden></p>
     <div class="notice" id="notice-box" hidden>
-      <p id="notice" role="status" tabindex="-1" hidden></p>
+      <p id="notice" role="status" hidden></p>
       <button type="button" class="btn" id="again" hidden>Try again</button>
+      <button type="button" class="x" id="notice-x" aria-label="Close" hidden>&times;</button>
     </div>
   </div>
 
@@ -43,6 +44,9 @@
 
   <nav class="tools" id="tools" aria-label="Tools" data-i18n-label="tools" hidden></nav>
 </main>
+
+<!-- why a greyed tile does not open (app.js, say): the kit's short message at the foot of the window -->
+<div id="say" role="status"></div>
 
 <footer>
   <img src="__MONO_NAVY__" alt="" height="22">

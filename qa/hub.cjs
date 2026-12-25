@@ -124,7 +124,7 @@ const dir = (id) => DIR[id] || id;
     check("signed in: the session is kept for every tab, and the passcode nowhere", /^tok/.test(st.token) && st.name === "Zz Rita Rep" && st.tools.registry === true && !("sales" in st.tools)
       && !(await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + document.documentElement.outerHTML)).includes('"rep"') && (await page.inputValue("#pass")) === "");
     await page.click('.tool[data-tool="inventory"]', { force: true });
-    check("greyed card: says why and goes nowhere", (await page.textContent("#notice")) === "You do not have access to this tool. Ask the administrator." && page.url().startsWith(BASE + "?") || page.url() === BASE, page.url());
+    check("greyed card: says why and goes nowhere", (await page.textContent("#say p")) === "You do not have access to this tool. Ask the administrator." && page.url().startsWith(BASE + "?") || page.url() === BASE, page.url());
     check("greyed card: still on the home page", new URL(page.url()).pathname === "/delardi-board/");
     await page.click(LOCK);
     await page.waitForSelector("#signin:not([hidden])");
@@ -444,6 +444,64 @@ const dir = (id) => DIR[id] || id;
     }
     check("greyed tile: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
+  });
+
+  await run("home why not", async () => {
+    // why a tile does not open is said in the kit's short message, where one looks: the page does not jump, the keyboard stays, and it can be closed
+    const EN_NO = "You do not have access to this tool. Ask the administrator.", EN_SOON = "This tool is coming soon.";
+    const now = (page) => page.evaluate(() => { const n = document.querySelector("#say .toast"), r = n && n.getBoundingClientRect(), x = n && n.querySelector("button"), k = x && x.getBoundingClientRect(), a = document.activeElement;
+      return { says: n ? n.querySelector("p").textContent : "", seen: !!r && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, x: k ? k.width >= 44 && k.height >= 44 && x.getAttribute("aria-label") : null,
+        live: document.getElementById("say") && document.getElementById("say").getAttribute("role"), y: Math.round(scrollY), h: document.documentElement.scrollHeight, on: a.getAttribute("data-tool") || a.getAttribute("data-planned") || a.id || a.tagName, notice: document.getElementById("notice").hidden }; });
+    for (const lang of ["en", "ru"]) {
+      const w = world(), sd = seed(w, "rep");
+      const { ctx, page, errors } = await open(browser, w, "", { seed: sd, lang, touch: true, viewport: { width: 360, height: 568 } });
+      await page.waitForSelector("#tools:not([hidden])"); await page.waitForTimeout(200);
+      const no = lang === "en" ? EN_NO : "У вас нет доступа к этому инструменту. Обратитесь к администратору.", soon = lang === "en" ? EN_SOON : "Этот инструмент скоро появится.", close = lang === "en" ? "Close" : "Закрыть";
+      for (const [sel, id, text] of [['[data-planned="website"]', "website", soon], ['[data-tool="performance"]', "performance", no]]) {
+        await page.locator(sel).scrollIntoViewIfNeeded();
+        const b = await now(page);
+        await page.tap(sel, { force: true }); await page.waitForTimeout(150);
+        const a = await now(page);
+        check(lang + ", a tap on " + id + " low on a small phone: it is said in sight, in a message that can be closed", a.says === text && a.seen && a.x === close && a.live === "status" && a.notice, a);
+        check(lang + ", a tap on " + id + ": the page does not jump and does not grow", a.y === b.y && a.h === b.h, { before: [b.y, b.h], after: [a.y, a.h] });
+        check(lang + ", a tap on " + id + ": the keyboard is on the tile", a.on === id, a.on);
+        await page.tap("#say button", { timeout: 1500 }).catch(() => {}); await page.waitForTimeout(100);
+        const c = await now(page);
+        check(lang + ", closed: the message is gone and the keyboard is on the tile again", c.says === "" && c.on === id && c.y === b.y, c);
+      }
+      check(lang + ", why a tile does not open: no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // with the keyboard; then what ends the message
+    const w = world(), sd = seed(w, "rep");
+    const { ctx, page } = await open(browser, w, "", { seed: sd });
+    await page.waitForSelector("#tools:not([hidden])"); await page.waitForTimeout(200);
+    const next = () => page.evaluate(() => { const all = [...document.querySelectorAll("#tools .tool")], i = all.indexOf(document.activeElement); return i; });
+    for (const key of ["Enter", "Space"]) {
+      await page.focus('[data-tool="inventory"]'); await page.keyboard.press(key); await page.waitForTimeout(100);
+      const a = await now(page);
+      check(key + " on a greyed tile: it is said, the keyboard stays there", a.says === EN_NO && a.on === "inventory" && a.y === 0, a);
+      const i = await next(); await page.keyboard.press("Tab");
+      check(key + ": Tab goes on to the next tile, not back to the first", i >= 0 && (await next()) === i + 1);
+      await page.keyboard.press("Escape"); await page.waitForTimeout(100);
+      check(key + ": Escape closes the message", (await now(page)).says === "");
+    }
+    const tap = (sel) => page.click(sel, { force: true }).then(() => page.waitForTimeout(100));
+    await tap('[data-planned="labels"]'); await tap('[data-tool="performance"]');
+    check("a second greyed tile: one message, the new one", (await page.$$("#say .toast")).length === 1 && (await now(page)).says === EN_NO);
+    await page.mouse.click(640, 5); await page.waitForTimeout(100);
+    check("a tap elsewhere: the message goes", (await now(page)).says === "");
+    await page.focus('[data-tool="inventory"]'); await page.keyboard.press("Enter");
+    await page.evaluate((s) => document.querySelector(s).click(), LOCK); await page.waitForSelector("#signin:not([hidden])");
+    check("Lock: the message goes", (await now(page)).says === "");
+    await ctx.close();
+    // sent back by a tool: that stands under the title, and can be closed
+    const w2 = world(), o = await open(browser, w2, "?denied=stock", { seed: seed(w2, "rep") });
+    await o.page.waitForSelector("#tools:not([hidden])"); await o.page.waitForTimeout(200);
+    check("sent back by a tool: the sentence stands above the tiles and can be closed", (await said(o.page)) === EN_NO && (await o.page.getAttribute("#notice-x", "aria-label").catch(() => "")) === "Close");
+    await o.page.click("#notice-x", { timeout: 1500 }).catch(() => {}); await o.page.waitForTimeout(100);
+    check("sent back by a tool, closed: it is gone and the keyboard is on the first tile", (await said(o.page)) === "" && !(await vis(o.page, "#notice-box")) && await o.page.evaluate(() => document.activeElement === document.querySelector("#tools .tool")));
+    await o.ctx.close();
   });
 
   await run("home next", async () => {
@@ -849,7 +907,7 @@ const dir = (id) => DIR[id] || id;
     check("RU: sign-in paused", (await page.textContent("#signin-err")) === "Вход приостановлен на 15 минут. Попробуйте позже.", await page.textContent("#signin-err"));
     await signIn(page, "rep"); await page.waitForSelector("#tools:not([hidden])");
     await page.click('.tool[data-tool="performance"]', { force: true });
-    check("RU: cards and the no-access message", (await page.textContent('.tool[data-tool="performance"] .status-text')) === "Нет доступа" && /нет доступа к этому инструменту/.test(await page.textContent("#notice")) && (await page.textContent(LOCK)).trim() === "Заблокировать");
+    check("RU: cards and the no-access message", (await page.textContent('.tool[data-tool="performance"] .status-text')) === "Нет доступа" && /нет доступа к этому инструменту/.test(await page.textContent("#say p")) && (await page.textContent(LOCK)).trim() === "Заблокировать");
     await ctx.close();
   });
 

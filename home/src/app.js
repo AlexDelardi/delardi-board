@@ -31,7 +31,7 @@
       soon: "This tool is coming soon.", soon_badge: "Coming soon",
       unread_one: "1 unread notice", unread_n: "{n} unread notices", unread_more: "More than 99 unread notices",
       tools: "Tools",
-      news_title: "What's new", news_ok: "Got it",
+      news_title: "What's new", news_ok: "Got it", close: "Close",
       footer: "Watches & Jewellery"
     },
     ru: {
@@ -57,7 +57,7 @@
       soon: "Этот инструмент скоро появится.", soon_badge: "Скоро",
       unread_one: "Непрочитанных уведомлений: 1", unread_n: "Непрочитанных уведомлений: {n}", unread_more: "Непрочитанных уведомлений: больше 99",
       tools: "Инструменты",
-      news_title: "Что нового", news_ok: "Понятно",
+      news_title: "Что нового", news_ok: "Понятно", close: "Закрыть",
       footer: "Часы и ювелирные украшения"
     }
   };
@@ -270,6 +270,9 @@
     $("again").hidden = !trouble;
     $("again").textContent = asking ? t.checking : t.again;
     if (asking) $("again").setAttribute("aria-disabled", "true"); else $("again").removeAttribute("aria-disabled");
+    $("notice-x").hidden = !signed || !!trouble;
+    $("notice-x").setAttribute("aria-label", t.close);
+    if (told) { $("say").querySelector("p").textContent = t[told.key]; $("say").querySelector("button").setAttribute("aria-label", t.close); }
     $("signin-err").hidden = !signErr;
     $("signin-err").textContent = signErr ? t[signErr] : "";
     if (signErr) $("pass").setAttribute("aria-invalid", "true"); else $("pass").removeAttribute("aria-invalid");
@@ -300,7 +303,32 @@
       } else { bd.textContent = ""; bd.removeAttribute("aria-label"); }
     }
   }
-  function say(key) { notice = key; render(); var n = $("notice"); if (key) { n.focus(); if (n.scrollIntoView) n.scrollIntoView({ block: "nearest" }); } }
+  // Why a tile does not open, in the kit's short message at the foot of the window: the page does not move and the keyboard
+  // stays on the tile. It stays until it is closed (its x, Escape), or the next tap anywhere.
+  var told = null;      // { key, tile } while it is shown; tile: how to find the tile again
+  function say(key, tile) {
+    var box = el("div", "toast"), x = el("button");
+    x.type = "button"; x.textContent = "\u00D7";
+    x.addEventListener("click", hush);
+    box.appendChild(el("p")); box.appendChild(x);
+    told = { key: key, tile: tile };
+    $("say").replaceChildren(box);
+    render();
+  }
+  function hush() {
+    if (!told) return;
+    var back = $("say").contains(document.activeElement) ? document.querySelector(told.tile) : null;
+    told = null;
+    $("say").replaceChildren();
+    if (back) { try { back.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  }
+  function sayTile(a) {
+    var p = a.getAttribute("data-planned");
+    if (p) say("soon", '.tool[data-planned="' + p + '"]'); else say("no_access", '.tool[data-tool="' + a.getAttribute("data-tool") + '"]');
+  }
+  document.addEventListener("pointerdown", function (ev) { if (!$("say").contains(ev.target)) hush(); }, true);
+  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") hush(); });
+  $("notice-x").addEventListener("click", function () { notice = null; render(); toTiles(); });
 
   /* ------------------------------------------------------------ what's new
      The announcements the sign-in service brings (news), in the kit's dialog with the kit's list, before the person goes
@@ -386,6 +414,7 @@
   function signedOut(why) {
     closeNews(false);
     kitMenuClose();
+    hush();
     me = null; unread = 0; busy = false; signErr = null; notice = why || null; trouble = null; missed = false;
     render();
     var p = $("pass"); p.value = "";
@@ -451,12 +480,12 @@
   // A greyed tile says why and goes nowhere: no access, or a tool still to come.
   $("tools").addEventListener("click", function (ev) {
     var a = ev.target.closest ? ev.target.closest(".tool") : null;
-    if (a && a.classList.contains("off")) { ev.preventDefault(); say(a.hasAttribute("data-planned") ? "soon" : "no_access"); }
+    if (a && a.classList.contains("off")) { ev.preventDefault(); sayTile(a); }
   });
   // A greyed tile is not a link, so Enter and Space are its own: they say the same as a tap.
   $("tools").addEventListener("keydown", function (ev) {
     var a = ev.target.closest ? ev.target.closest(".tool.off") : null;
-    if (a && (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar")) { ev.preventDefault(); say(a.hasAttribute("data-planned") ? "soon" : "no_access"); }
+    if (a && (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar")) { ev.preventDefault(); sayTile(a); }
   });
   // Left idle on a touch device, or the 8 hours are up: back to the sign-in card without a reload.
   function check() {
