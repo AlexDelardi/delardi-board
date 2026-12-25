@@ -163,7 +163,7 @@ function typed() {
 // Is there more than a person has agreed to drop? (A comment that was on its way has left the box by then.)
 const typedMore = (agreed) => typed().some((x, i) => x && !(agreed && (i === 1 ? agreed[i].includes(x) : agreed[i] === x)));
 // Leave was said: the typing is dropped with the open task.
-function dropTyping() { if (panelDirty()) dropPanel(); }
+function dropTyping() { if (panelDirty()) dropPanel(true); }
 // May the person go? The question about what is typed, then the answer to the save on its way, then the question again if more was
 // typed meanwhile. page: the page itself is left, so whatever is on its way is waited for; inside the tool only the open task's own.
 // agreed: the typing (typed) the person has already said Leave about. → a promise of true / false
@@ -185,6 +185,7 @@ async function mayLeave(page, agreed) {
 async function kitLeave(to) {
   const inside = !!to && to.split("#")[0] === location.href.split("#")[0];
   if (!(await mayLeave(!inside, typed()))) return false;
+  await moving;
   dropTyping();
   return !to || to !== location.href;                // the place that is open is no way out: no step to go back over
 }
@@ -193,7 +194,7 @@ let wayOut = 0;
 function leaveThen(go) {
   const mine = ++wayOut;
   if (!panelDirty() && !(S.panel && S.panel.running)) { go(); return; }
-  mayLeave().then((ok) => { if (ok && mine === wayOut && !S.locked) { dropTyping(); go(); } });
+  mayLeave().then(async (ok) => { if (!ok) return; await moving; if (mine === wayOut && !S.locked) { dropTyping(); go(); } });
 }
 // A tab: a new browser tab is left alone.
 function tabGo(e) {

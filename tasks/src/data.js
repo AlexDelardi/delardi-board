@@ -30,7 +30,8 @@ async function api(action, body) {
     // A lost session locks the page, and so does lost access (403): a right taken away mid-session must not leave the
     // tasks already loaded, or an open panel, readable behind an error message.
     if (res.status === 401 || res.status === 403) lockDown();
-    throw data.error ? fault(res.status, data.error) : fault(res.status, "Request failed ({n})", { n: res.status });
+    const what = /^Unknown action: (.*)$/.exec(data.error || "");
+    throw what ? fault(res.status, "Unknown action: {a}", { a: what[1] }) : data.error ? fault(res.status, data.error) : fault(res.status, "Request failed ({n})", { n: res.status });
   }
   return data;
 }
@@ -48,11 +49,14 @@ const STATUSES = [["todo", "To do"], ["in_progress", "In progress"], ["waiting",
 const statusName = (s) => tr((STATUSES.find((x) => x[0] === s) || ["", s])[1]);
 const tasksHere = () => ((S.doc && S.doc.tasks) || []).filter((t) => t.ribbon === S.ribbon);
 
+// The other ribbon is another list: the open task goes with its own.
 function setRibbon(r) {
   if (!ribbons().includes(r) || r === S.ribbon) return;
-  S.ribbon = r; sstore(RIBBON_KEY, r);
-  S.filters.owner = "";
-  renderAll();
+  leaveThen(() => {
+    S.ribbon = r; sstore(RIBBON_KEY, r);
+    S.filters.owner = ""; filtersKeep();
+    if (S.panel) dropPanel(); else renderAll();
+  });
 }
 // A task as the server now has it goes back into the snapshot (or leaves it, when archived), and into the open task when it is
 // the same one. An answer older than what stands there already changes nothing.

@@ -17,6 +17,8 @@ module.exports = async (run, browser) => {
     check("unsaved: nothing typed: a tab goes at once", (await confirms()) === 0 && (await page.evaluate(() => location.hash)) === "#/team");
     await go(page, "#/my");
     if (!(await page.$("#task-form"))) await open();
+    const place = await page.evaluate(() => location.hash);
+    check("unsaved: the open task has its address", /^#\/my\/[0-9a-f-]{36}$/.test(place), place);
     const was = await page.inputValue("#t-title");
     await page.fill("#t-title", was + " Zz");
     check("unsaved: a changed title: beforeunload is prevented", (await unloadPrevented()) === true);
@@ -29,7 +31,7 @@ module.exports = async (run, browser) => {
     const q1 = await cfInfo(page);
     check("unsaved: a tab asks once, with the kit's question", kitQ(q1) && (await confirms()) === 1, q1);
     await no(page);
-    check("unsaved: Stay on a tab keeps the text, the focus and the address", (await page.inputValue("#t-title")) === "Zz typed" && (await page.evaluate(() => document.activeElement && document.activeElement.id)) === "t-title" && (await page.evaluate(() => location.hash)) === "#/my");
+    check("unsaved: Stay on a tab keeps the text, the focus and the address", (await page.inputValue("#t-title")) === "Zz typed" && (await page.evaluate(() => document.activeElement && document.activeElement.id)) === "t-title" && (await page.evaluate(() => location.hash)) === place);
     // the wordmark, a tool in the burger, a section in the burger, Lock: each asks once; Stay stays
     for (const [name, how] of [["the wordmark", async () => tap("header.kit-head .kit-brand")],
       ["a tool in the burger", async () => { await tap("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu"); await tap('#kit-menu [data-kit-key^="tool:"]'); }],
@@ -39,7 +41,7 @@ module.exports = async (run, browser) => {
       const q = await cfInfo(page);
       check("unsaved: " + name + " asks once", kitQ(q), q);
       await no(page);
-      check("unsaved: Stay on " + name + " keeps the text and the place", (await page.inputValue("#t-title")) === "Zz typed" && (await page.evaluate(() => location.hash)) === "#/my" && (await gates(page)).length === 0);
+      check("unsaved: Stay on " + name + " keeps the text and the place", (await page.inputValue("#t-title")) === "Zz typed" && (await page.evaluate(() => location.hash)) === place && (await gates(page)).length === 0);
     }
     // opening another task asks too
     await page.evaluate(() => { openTask(tasksHere().find((t) => t.task_id !== S.panel.task.task_id).task_id); });
@@ -86,7 +88,7 @@ module.exports = async (run, browser) => {
     check("unsaved: Stay on Back keeps the address, the history and the text", afterStay.hash === before.hash && afterStay.len === before.len && (await page.inputValue("#t-title")) === "Zz typed", { before, afterStay });
     await page.goBack().catch(() => {});
     await cfInfo(page); await yes(page);
-    await page.waitForFunction(() => location.hash === "#/done");
+    await page.waitForFunction(() => location.hash === "#/my");              // one Back from an open task: its list
     await page.waitForTimeout(150);
     check("unsaved: Leave on Back goes where one Back would have gone and drops the typing", !(await page.$("#task-panel")) && (await confirms()) === 0 && (await unloadPrevented()) === false);
     // a change made by a click alone (a Priority button): Back asks all the same
@@ -107,7 +109,7 @@ module.exports = async (run, browser) => {
     check("unsaved: Stay on Back after a Priority button keeps the address, the history and the choice", afterPrio.hash === beforePrio.hash && afterPrio.len === beforePrio.len && (await prio()) !== prio0, { beforePrio, afterPrio });
     await page.goBack().catch(() => {});
     await cfInfo(page); await yes(page);
-    await page.waitForFunction(() => location.hash === "#/done");
+    await page.waitForFunction(() => location.hash === "#/my");
     await page.waitForTimeout(150);
     check("unsaved: Leave on Back after a Priority button goes back, closes the panel, saves nothing", !(await page.$("#task-panel")) && (await confirms()) === 0 && (await unloadPrevented()) === false && callsOf("save").length === 0);
     // after a save nothing asks; after a failed save it still asks

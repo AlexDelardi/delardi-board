@@ -47,9 +47,10 @@ function panelTake(t) {
 }
 // A link from a task's panel to another tool's page (the client's page in the CRM, the Catalogue): the page it opens
 // offers "Back to task" (ui/back.js), and Back opens this task again (boot: kitBackReturned). Typing in the panel asks first.
-const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "task", lang: () => LANG, keep: () => (S.panel && S.panel.id ? { task: String(S.panel.id) } : null) });
-async function openTask(id) {
-  if (S.panel && !(await mayLeave())) return;
+const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "task", lang: () => LANG, before: () => mayLeave(true, typed()).then((ok) => moving.then(() => ok)), keep: () => (S.panel && S.panel.id ? { task: String(S.panel.id) } : null) });
+// Opened (address.js: openTask, or an address that names it). id: the task's, or null for a new one
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+async function panelOpen(id) {
   if (!id) {
     const p = S.panel = newPanel({ base: blankForm() });
     p.form = copyForm(p.base); p.orig = formKey(p.base);
@@ -58,21 +59,16 @@ async function openTask(id) {
   }
   const p = S.panel = newPanel({ busy: true, id });
   renderPanel();
-  try { const t = await api("task", { task_id: id }); if (S.panel !== p) return; panelBase(p, t); }
-  catch (e) { if (S.panel !== p) return; p.err = e.say; }
+  try {
+    if (!UUID.test(id)) throw fault(400, "That task was not found.");
+    const t = await api("task", { task_id: id });
+    if (S.panel !== p) return;
+    panelBase(p, t);
+    // the list beside it is the one it stands in
+    if (t.ribbon !== S.ribbon && ribbons().includes(t.ribbon) && route().name !== "archive") { S.ribbon = t.ribbon; sstore(RIBBON_KEY, t.ribbon); renderAll(); }
+  } catch (e) { if (S.panel !== p) return; p.err = e.say || (() => String(e)); }
   p.busy = false;
   renderPanel();
-}
-// Closed by the person: what is typed is asked about, what is on its way is waited for. force: the answer is known already.
-async function closePanel(force) {
-  const p = S.panel;
-  if (!p || (!force && !(await mayLeave())) || S.panel !== p) return;
-  dropPanel();
-}
-function dropPanel() {
-  S.panel = null;
-  const w = $("#task-panel"); if (w) w.remove();
-  if (!S.locked) renderAll();
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !document.querySelector(".kit-confirm") && !document.querySelector("#kit-menu")) { e.preventDefault(); closePanel(); } });
 function renderPanel() {
@@ -402,7 +398,8 @@ function saveTook(p, sent, r, isNew) {
   if (here) {
     // what the service now holds is what the form is compared with; what was typed while Save ran stays
     const now = formOf(r), form = rebase(sent, p.form, now, sent, p.ticks).form;
-    p.task = Object.assign({}, p.task || {}, r); p.id = r.task_id; p.base = now; p.orig = formKey(now); p.form = form;
+    p.task = Object.assign({}, p.task || {}, r); p.id = r.task_id; p.base = now;
+    if (isNew && route().id === "new") addrPut(taskAddr(p), under); p.orig = formKey(now); p.form = form;
     p.busy = false; p.told = { comment: pendingComment(p), step: pendingStep(p), form: more }; p.said = false;
   }
   putRow(r);

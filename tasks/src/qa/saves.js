@@ -241,7 +241,7 @@ module.exports = async (run, browser) => {
     const why = await page.textContent("#panel-err");
     check("lost: the look fails too: said, with what a second press does", why.startsWith("No connection.") && why.endsWith("It may have been saved. Press again: the page looks first, so nothing is saved twice."), why);
     await page.click("#panel-save"); await closed(page);
-    check("lost: the second press finds it and sends nothing", all("Zz lost twice").length === 1 && callsOf("save").length === 2 && (await toastText(page)) === "Task added.");
+    check("lost: the second press finds it and sends nothing", all("Zz lost twice").length === 1 && callsOf("save").length === 2 && (await toastText(page)) === "Task added.", [all("Zz lost twice").length, callsOf("save").length, await toastText(page)]);
     // it never got there: the second press sends it
     net.save = ["abort"];
     await add("Zz never got there"); await page.waitForSelector("#panel-err:not([hidden])");

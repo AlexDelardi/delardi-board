@@ -481,13 +481,6 @@ function sstore(key, val) {
 }
 const touchDevice = () => window.matchMedia("(pointer: coarse)").matches;
 
-const ROUTES = { my: renderMy, team: renderTeam, done: renderDone, archive: renderArchive };
-function route() {
-  const m = /^#\/([a-z]+)/.exec(location.hash || "");
-  return { name: m && ROUTES[m[1]] ? m[1] : "my" };
-}
-window.addEventListener("hashchange", () => { if (route().name === "archive") S.archive = null; if (S.locked) return; if (S.doc && route().name !== drawnScreen) loadTasks(); else renderAll(); });
-
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
 const isPhone = () => PHONE_MQ.matches;
 const TOOL_ID = "tasks";
@@ -521,14 +514,20 @@ function renderGate() {
   if (!S.locked) return;
   if (kitHubGate(TOOL_ID)) return;
 }
+const LOST_KEY = "tasks_lost";
+const LOST = "The page was locked before what you typed was saved. Look at the task and type again what is missing.";
+function lostKeep() { const p = S.panel; if (p && S.name && (formDirty(p) || pendingComment(p) || pendingStep(p))) sstore(LOST_KEY, S.name); }
+function lostTell() { const who = sstore(LOST_KEY); sstore(LOST_KEY, null); if (who && who === S.name) toastStay(tr(LOST)); }
+window.addEventListener("pagehide", () => { if (typeof kitHubLeaving !== "undefined" && kitHubLeaving && !S.locked) lostKeep(); });
 function lockDown() {
+  if (!S.locked) lostKeep();
   S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true;
   loadSeq++;
   S.doc = null; S.err = S.staleErr = null; S.loading = false; S.panel = null; S.archive = null; restored.clear();
-  S.filters = { owner: "", status: "open", high: false, q: "" };
+  S.filters = noFilters(); sstore(FILTERS_KEY, null);
   kitMenuClose();
   document.querySelectorAll(".panel-wrap, #toast-stay").forEach((n) => n.remove());
   $("#app").innerHTML = "";
@@ -2243,6 +2242,17 @@ const RU = {
   "Comment not sent yet": "Комментарий ещё не отправлен", "Changes made while saving are not saved yet": "Изменения, сделанные во время сохранения, ещё не сохранены", "Sending…": "Отправка…", "Step not added yet": "Шаг ещё не добавлен",
   "This account cannot add tasks there.": "Эта учётная запись не может добавлять сюда задачи.",
   "A task stays on its ribbon: choose one of its scopes.": "Задача остаётся в своём разделе: выберите одно из его направлений.",
+  "Choose a scope for the task.": "Выберите направление задачи.", "Priority is normal or high.": "Приоритет может быть обычным или высоким.", "That is not a status.": "Такого статуса нет.",
+  "This account cannot mark a task sensitive.": "Эта учётная запись не может помечать задачи как конфиденциальные.",
+  "That person cannot see sensitive tasks. Choose another person.": "Этот человек не видит конфиденциальные задачи. Выберите другого.",
+  "A task takes up to 30 clients.": "К задаче можно прикрепить не больше 30 клиентов.", "That client was not found.": "Клиент не найден.",
+  "A checklist takes up to 40 steps.": "В чек-листе может быть не больше 40 шагов.", "That is not a valid checklist step.": "Такого шага в чек-листе нет.",
+  "The due date must be a date.": "Срок должен быть датой.", "A comment can be at most 4,000 characters.": "Комментарий может быть не длиннее 4000 знаков.",
+  "That is not a valid task reference.": "Такой задачи нет.", "Open the tools from the Delardi tools page.": "Откройте инструмент со страницы инструментов Delardi.",
+  "clients must be a list.": "Страница отправила неверный список клиентов.", "checklist must be a list.": "Страница отправила неверный чек-лист.", "task must be an object.": "Страница отправила неверный запрос: задача.",
+  "checklist step must be an object.": "Страница отправила неверный запрос: шаг чек-листа.", "on must be true or false.": "Страница отправила неверный запрос: в архив или обратно.", "Unknown action: {a}": "Сервис не знает такого действия: {a}",
+  "Use POST.": "Страница отправила неверный запрос.", "Body must be a JSON object.": "Страница отправила неверный запрос.", "Body must be JSON.": "Страница отправила неверный запрос.",
+  "The page was locked before what you typed was saved. Look at the task and type again what is missing.": "Страница заблокировалась раньше, чем сохранилось введённое. Проверьте задачу и введите недостающее ещё раз.",
   "Everyone": "Все", "Open": "Открытые", "Any priority": "Любой приоритет", "Search tasks": "Поиск по задачам", "Filters": "Фильтры",
   "{done} of {all}": "{done} из {all}",
   "due {d}": "срок {d}", "today": "сегодня", "tomorrow": "завтра", "yesterday": "вчера",
@@ -2363,7 +2373,8 @@ async function api(action, body) {
   }
   if (!res.ok) {
     if (res.status === 401 || res.status === 403) lockDown();
-    throw data.error ? fault(res.status, data.error) : fault(res.status, "Request failed ({n})", { n: res.status });
+    const what = /^Unknown action: (.*)$/.exec(data.error || "");
+    throw what ? fault(res.status, "Unknown action: {a}", { a: what[1] }) : data.error ? fault(res.status, data.error) : fault(res.status, "Request failed ({n})", { n: res.status });
   }
   return data;
 }
@@ -2380,9 +2391,11 @@ const tasksHere = () => ((S.doc && S.doc.tasks) || []).filter((t) => t.ribbon ==
 
 function setRibbon(r) {
   if (!ribbons().includes(r) || r === S.ribbon) return;
-  S.ribbon = r; sstore(RIBBON_KEY, r);
-  S.filters.owner = "";
-  renderAll();
+  leaveThen(() => {
+    S.ribbon = r; sstore(RIBBON_KEY, r);
+    S.filters.owner = ""; filtersKeep();
+    if (S.panel) dropPanel(); else renderAll();
+  });
 }
 const olderThan = (t, x) => String(t.updated_at || "") < String((x && x.updated_at) || "");
 function putTask(t) { putRow(t); return panelTake(t); }
@@ -2526,7 +2539,7 @@ function typed() {
   return [formDirty(p) && !(p.busy && formKey(p.form) === p.sentKey) ? formKey(p.form) : "", pendingComment(p) && p.comment !== p.sending ? p.comment : "", pendingStep(p) ? p.step : ""];
 }
 const typedMore = (agreed) => typed().some((x, i) => x && !(agreed && (i === 1 ? agreed[i].includes(x) : agreed[i] === x)));
-function dropTyping() { if (panelDirty()) dropPanel(); }
+function dropTyping() { if (panelDirty()) dropPanel(true); }
 async function mayLeave(page, agreed) {
   for (;;) {
     if (typedMore(agreed)) {
@@ -2544,6 +2557,7 @@ async function mayLeave(page, agreed) {
 async function kitLeave(to) {
   const inside = !!to && to.split("#")[0] === location.href.split("#")[0];
   if (!(await mayLeave(!inside, typed()))) return false;
+  await moving;
   dropTyping();
   return !to || to !== location.href;
 }
@@ -2551,7 +2565,7 @@ let wayOut = 0;
 function leaveThen(go) {
   const mine = ++wayOut;
   if (!panelDirty() && !(S.panel && S.panel.running)) { go(); return; }
-  mayLeave().then((ok) => { if (ok && mine === wayOut && !S.locked) { dropTyping(); go(); } });
+  mayLeave().then(async (ok) => { if (!ok) return; await moving; if (mine === wayOut && !S.locked) { dropTyping(); go(); } });
 }
 function tabGo(e) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -2749,7 +2763,7 @@ function newTaskButton() {
   return el("button", { type: "button", class: "btn primary", id: "new-task", onclick: () => openTask(null), text: "+ " + tr("New task") });
 }
 function screenHead(title, aside) {
-  return el("div", { class: "screen-head" }, el("h1", { class: "title", text: title }), el("div", { class: "aside" }, freshBox(), aside));
+  return el("div", { class: "screen-head" }, el("h1", { class: "title", tabindex: "-1", text: title }), el("div", { class: "aside" }, freshBox(), aside));
 }
 
 function renderMy(main) {
@@ -2836,7 +2850,7 @@ function restoreTook(id, r) {
   } else if (!S.panel) {
     let n = null;
     for (const li of document.querySelectorAll("main .task")) if (li.getAttribute("data-id") === id) { n = li.querySelector(".task-open"); break; }
-    if (!n) { n = $("main h1.title"); if (n) n.setAttribute("tabindex", "-1"); }
+    if (!n) n = $("main h1.title");
     if (n) n.focus();
   }
 }
@@ -2859,7 +2873,6 @@ function archiveRow(t) {
 }
 function renderArchive(main) {
   const sec = el("section", { class: "screen", id: "screen-archive" }, screenHead(trc("Archive", "section"), null));
-  sec.querySelector("h1.title").setAttribute("tabindex", "-1");
   main.append(sec);
   if (pending(sec)) return;
   if (!me().manage) { location.replace("#/my"); return; }
@@ -2878,9 +2891,9 @@ function renderTeam(main) {
   main.append(sec);
   if (pending(sec)) return;
   const sel = (id, label, value, options, on) => el("label", { class: "filter" }, el("span", { class: "lbl", text: label }),
-    el("select", { id, onchange: (e) => { on(e.target.value); renderAll(); } }, options.map(([v, text]) => el("option", { value: v, selected: v === value ? true : null, text }))));
+    el("select", { id, onchange: (e) => { on(e.target.value); filtersKeep(); renderAll(); } }, options.map(([v, text]) => el("option", { value: v, selected: v === value ? true : null, text }))));
   const q = el("input", { type: "search", id: "f-q", value: f.q, placeholder: tr("Search tasks"), "aria-label": tr("Search tasks"),
-    oninput: (e) => { f.q = e.target.value; drawColumns(); } });
+    oninput: (e) => { f.q = e.target.value; filtersKeep(); drawColumns(); } });
   sec.append(el("div", { class: "filters", role: "group", "aria-label": tr("Filters") },
     sel("f-owner", tr("Owner"), f.owner, [["", tr("Everyone")]].concat(peopleOf(S.ribbon).map((n) => [n, n])), (v) => { f.owner = v; }),
     sel("f-status", tr("Status"), f.status, [["open", tr("Open")]].concat(STATUSES.slice(0, 3).map(([v, l]) => [v, tr(l)])), (v) => { f.status = v; }),
@@ -2952,9 +2965,9 @@ function panelTake(t) {
   renderPanel();
   return true;
 }
-const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "task", lang: () => LANG, keep: () => (S.panel && S.panel.id ? { task: String(S.panel.id) } : null) });
-async function openTask(id) {
-  if (S.panel && !(await mayLeave())) return;
+const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "task", lang: () => LANG, before: () => mayLeave(true, typed()).then((ok) => moving.then(() => ok)), keep: () => (S.panel && S.panel.id ? { task: String(S.panel.id) } : null) });
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+async function panelOpen(id) {
   if (!id) {
     const p = S.panel = newPanel({ base: blankForm() });
     p.form = copyForm(p.base); p.orig = formKey(p.base);
@@ -2963,20 +2976,15 @@ async function openTask(id) {
   }
   const p = S.panel = newPanel({ busy: true, id });
   renderPanel();
-  try { const t = await api("task", { task_id: id }); if (S.panel !== p) return; panelBase(p, t); }
-  catch (e) { if (S.panel !== p) return; p.err = e.say; }
+  try {
+    if (!UUID.test(id)) throw fault(400, "That task was not found.");
+    const t = await api("task", { task_id: id });
+    if (S.panel !== p) return;
+    panelBase(p, t);
+    if (t.ribbon !== S.ribbon && ribbons().includes(t.ribbon) && route().name !== "archive") { S.ribbon = t.ribbon; sstore(RIBBON_KEY, t.ribbon); renderAll(); }
+  } catch (e) { if (S.panel !== p) return; p.err = e.say || (() => String(e)); }
   p.busy = false;
   renderPanel();
-}
-async function closePanel(force) {
-  const p = S.panel;
-  if (!p || (!force && !(await mayLeave())) || S.panel !== p) return;
-  dropPanel();
-}
-function dropPanel() {
-  S.panel = null;
-  const w = $("#task-panel"); if (w) w.remove();
-  if (!S.locked) renderAll();
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !document.querySelector(".kit-confirm") && !document.querySelector("#kit-menu")) { e.preventDefault(); closePanel(); } });
 function renderPanel() {
@@ -3272,7 +3280,8 @@ function saveTook(p, sent, r, isNew) {
   delete r.nothing;
   if (here) {
     const now = formOf(r), form = rebase(sent, p.form, now, sent, p.ticks).form;
-    p.task = Object.assign({}, p.task || {}, r); p.id = r.task_id; p.base = now; p.orig = formKey(now); p.form = form;
+    p.task = Object.assign({}, p.task || {}, r); p.id = r.task_id; p.base = now;
+    if (isNew && route().id === "new") addrPut(taskAddr(p), under); p.orig = formKey(now); p.form = form;
     p.busy = false; p.told = { comment: pendingComment(p), step: pendingStep(p), form: more }; p.said = false;
   }
   putRow(r);
@@ -3296,6 +3305,100 @@ async function archiveTask() {
     failed: (e) => { if (S.panel !== p) { toastStay(p.task.title + ": " + said(whyNot(e))); return; } p.err = whyNot(e); renderPanel(); } });
 }
 
+const ROUTES = { my: renderMy, team: renderTeam, done: renderDone, archive: renderArchive };
+function route() {
+  const m = /^#\/([a-z]+)(?:\/([^/?#]+))?/.exec(location.hash || ""), known = !!m && Object.prototype.hasOwnProperty.call(ROUTES, m[1]);
+  return { name: known ? m[1] : "my", id: known && m[2] ? m[2] : null };
+}
+const listAddr = () => "#/" + route().name;
+const taskAddr = (p) => listAddr() + "/" + (p.id || "new");
+let under = 0;
+const marked = (state, tsk) => kitBackState(Object.assign({}, state, { tsk }), kitBackHere(), 0);
+function addrPush(a, tsk) { under = tsk; try { history.pushState(kitBackState({ tsk }, kitBackHere(), 1), "", a); } catch (e) { } }
+function addrPut(a, tsk) { under = tsk; try { history.replaceState(marked(history.state, tsk), "", a); } catch (e) { } }
+const onGuard = () => !!(history.state && history.state.kitUnsavedGuard);
+function markGuard() { if (onGuard() && history.state.tsk === undefined && route().id) addrPut(location.hash, under); }
+function markLater() { setTimeout(markGuard, 0); }
+
+let moving = Promise.resolve(), stepping = false;
+function stepBack(there) {
+  stepping = true;
+  return moving = new Promise((done) => {
+    const end = () => { window.removeEventListener("popstate", look); clearTimeout(limit); stepping = false; done(); };
+    const look = () => { if (there()) setTimeout(end, 0); };
+    const limit = setTimeout(end, 1000);
+    window.addEventListener("popstate", look);
+    history.back();
+  });
+}
+function addrClose() {
+  if (!route().id) return;
+  const list = listAddr();
+  if ((history.state && history.state.tsk !== undefined ? history.state.tsk : under) === 1) {
+    stepBack(() => !route().id).then(() => { if (S.panel || S.locked) return; if (route().id) addrPut(listAddr(), 0); if (route().name !== drawnScreen) arrive(); });
+    return;
+  }
+  if (!onGuard()) { addrPut(list, 0); return; }
+  unsavedBack.off();
+  stepBack(() => !onGuard()).then(() => { if (!S.panel) addrPut(list, 0); unsavedStart(); });
+}
+let unsavedBack = null;
+function unsavedStart() { unsavedBack = kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping }); }
+
+async function openTask(id) {
+  await moving;
+  const p = S.panel, want = id || "new";
+  if (p && !(p.err && !p.task) && (p.id || "new") === want) { if (!id) { const n = $("#t-title"); if (n) n.focus(); } return; }
+  if (p) {
+    if (!(await mayLeave())) return;
+    S.panel = null;
+    if (onGuard()) addrClose();
+    await moving;
+  }
+  const a = listAddr() + "/" + want;
+  if (!route().id) addrPush(a, 1); else if (location.hash !== a) addrPut(a, under);
+  panelOpen(id);
+}
+async function closePanel(force) {
+  const p = S.panel;
+  if (!p || (!force && !(await mayLeave())) || S.panel !== p) return;
+  dropPanel();
+}
+function dropPanel(away) {
+  S.panel = null;
+  const w = $("#task-panel"); if (w) w.remove();
+  if (!away) addrClose();
+  if (!S.locked) renderAll();
+}
+
+function arrive() {
+  const r = route(), have = S.panel ? S.panel.id || "new" : null;
+  under = history.state && history.state.tsk === 1 ? 1 : 0;
+  if (!r.id && location.hash !== listAddr()) addrPut(listAddr(), under);
+  if (r.name === "archive" && drawnScreen !== "archive") S.archive = null;
+  if (r.id !== have) { if (r.id) panelOpen(r.id === "new" ? null : r.id); else dropPanel(true); }
+  if (r.name !== drawnScreen && S.doc) loadTasks(); else renderAll();
+}
+window.addEventListener("hashchange", () => {
+  if (S.locked || stepping) return;
+  const p = S.panel, to = location.hash;
+  if (!p || to === taskAddr(p) || (!panelDirty() && !p.running)) { arrive(); return; }
+  if (kitUnsavedAsking()) return;
+  const list = listAddr(), name = drawnScreen, mine = "#/" + name + "/" + (p.id || "new"), closes = to === "#/" + name;
+  addrPush(mine, closes ? 1 : 0);
+  leaveThen(() => { if (closes) { if (S.panel) dropPanel(); } else if (location.hash === to) arrive(); else location.hash = to; });
+});
+
+const FILTERS_KEY = "tasks_filters";
+const noFilters = () => ({ owner: "", status: "open", high: false, q: "" });
+function filtersKeep() { const f = S.filters, any = JSON.stringify(f) !== JSON.stringify(noFilters()); sstore(FILTERS_KEY, any ? JSON.stringify({ who: S.name, f }) : null); }
+function filtersBack() {
+  let k = null;
+  try { k = JSON.parse(sstore(FILTERS_KEY) || "null"); } catch (e) { }
+  if (!k || k.who !== S.name || !k.f) { sstore(FILTERS_KEY, null); return; }
+  S.filters = { owner: peopleOf(S.ribbon).includes(k.f.owner) ? k.f.owner : "", status: ["open", "todo", "in_progress", "waiting"].includes(k.f.status) ? k.f.status : "open", high: k.f.high === true, q: String(k.f.q || "").slice(0, 200) };
+}
+
 function restoreSession() {
   kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow });
   try {
@@ -3313,16 +3416,20 @@ function restoreSession() {
   const cameBack = kitBackReturned();
   document.documentElement.lang = LANG;
   kitUnsaved(panelDirty);
-  kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
+  unsavedStart();
+  ["input", "change", "click", "keyup"].forEach((t) => document.addEventListener(t, markLater, true));
+  window.addEventListener("popstate", markGuard);
   if (restoreSession()) {
     S.locked = false; activeNow();
     await loadTasks();
-    if (!S.locked && S.doc && S.doc.me) S.name = S.doc.me.name;
+    if (!S.locked && S.doc && S.doc.me) { S.name = S.doc.me.name; filtersBack(); }
+    if (!S.locked) lostTell();
   }
   if (S.locked) $("#app").innerHTML = "";
-  renderAll();
   renderGate();
-  if (!S.locked && cameBack && typeof cameBack.task === "string" && /^[0-9a-zA-Z-]{1,64}$/.test(cameBack.task)) openTask(cameBack.task);
+  if (S.locked) return;
+  arrive();
+  if (!route().id && cameBack && typeof cameBack.task === "string" && UUID.test(cameBack.task)) openTask(cameBack.task);
 })();
 </script>
 </body>

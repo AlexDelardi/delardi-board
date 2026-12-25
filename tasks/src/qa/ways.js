@@ -30,11 +30,15 @@ module.exports = async (run, browser) => {
     await page.goBack();
     await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.panel && S.panel.form);
     await page.waitForSelector("#task-form");
-    // a refresh after that does not open it again: what was put aside is used once
+    // what was put aside is used once; a refresh opens the task its address names, and once it is closed none
+    await page.reload();
+    await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.panel && S.panel.form);
+    check("cross-tool: a refresh opens the task of the address, nothing is left aside", (await page.evaluate(() => S.panel.id)) === id && (await page.evaluate(() => sessionStorage.getItem("delardi_back_left"))) === null);
+    await page.click("#panel-close"); await page.waitForFunction(() => location.hash === "#/my");
     await page.reload();
     await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.doc);
     await page.waitForTimeout(200);
-    check("cross-tool: a refresh opens no task by itself", !(await page.$("#task-panel")) && (await page.evaluate(() => sessionStorage.getItem("delardi_back_left"))) === null);
+    check("cross-tool: a refresh of the list opens no task by itself", !(await page.$("#task-panel")));
     // typing in the task: the question first
     await page.click(".task:has-text('Send the watch quote') .task-open"); await page.waitForSelector("#t-piece-link");
     await page.evaluate(() => sessionStorage.removeItem("delardi_back"));

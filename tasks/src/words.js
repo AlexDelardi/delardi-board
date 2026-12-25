@@ -61,6 +61,19 @@ const RU = {
   "Comment not sent yet": "Комментарий ещё не отправлен", "Changes made while saving are not saved yet": "Изменения, сделанные во время сохранения, ещё не сохранены", "Sending…": "Отправка…", "Step not added yet": "Шаг ещё не добавлен",
   "This account cannot add tasks there.": "Эта учётная запись не может добавлять сюда задачи.",
   "A task stays on its ribbon: choose one of its scopes.": "Задача остаётся в своём разделе: выберите одно из его направлений.",
+  // the rest of what the service can refuse with (qa/words.js reads the list from the database functions and tasks-api)
+  "Choose a scope for the task.": "Выберите направление задачи.", "Priority is normal or high.": "Приоритет может быть обычным или высоким.", "That is not a status.": "Такого статуса нет.",
+  "This account cannot mark a task sensitive.": "Эта учётная запись не может помечать задачи как конфиденциальные.",
+  "That person cannot see sensitive tasks. Choose another person.": "Этот человек не видит конфиденциальные задачи. Выберите другого.",
+  "A task takes up to 30 clients.": "К задаче можно прикрепить не больше 30 клиентов.", "That client was not found.": "Клиент не найден.",
+  "A checklist takes up to 40 steps.": "В чек-листе может быть не больше 40 шагов.", "That is not a valid checklist step.": "Такого шага в чек-листе нет.",
+  "The due date must be a date.": "Срок должен быть датой.", "A comment can be at most 4,000 characters.": "Комментарий может быть не длиннее 4000 знаков.",
+  "That is not a valid task reference.": "Такой задачи нет.", "Open the tools from the Delardi tools page.": "Откройте инструмент со страницы инструментов Delardi.",
+  "clients must be a list.": "Страница отправила неверный список клиентов.", "checklist must be a list.": "Страница отправила неверный чек-лист.", "task must be an object.": "Страница отправила неверный запрос: задача.",
+  "checklist step must be an object.": "Страница отправила неверный запрос: шаг чек-листа.", "on must be true or false.": "Страница отправила неверный запрос: в архив или обратно.", "Unknown action: {a}": "Сервис не знает такого действия: {a}",
+  "Use POST.": "Страница отправила неверный запрос.", "Body must be a JSON object.": "Страница отправила неверный запрос.", "Body must be JSON.": "Страница отправила неверный запрос.",
+  // a lock takes what is typed with it
+  "The page was locked before what you typed was saved. Look at the task and type again what is missing.": "Страница заблокировалась раньше, чем сохранилось введённое. Проверьте задачу и введите недостающее ещё раз.",
   // filters
   "Everyone": "Все", "Open": "Открытые", "Any priority": "Любой приоритет", "Search tasks": "Поиск по задачам", "Filters": "Фильтры",
   "{done} of {all}": "{done} из {all}",

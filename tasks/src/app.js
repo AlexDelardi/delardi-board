@@ -19,7 +19,7 @@ const S = {
   doc: null, err: null,              // the snapshot: me, scopes, people, tasks; why the first one did not come
   at: 0, askedAt: 0, loading: false, staleErr: null,             // when it was read, when it was last asked for (fresh.js), is it being asked for, why the last one did not come
   ribbon: null,                      // "floor" or "backoffice"
-  filters: { owner: "", status: "open", high: false, q: "" },   // the Team screen's
+  filters: { owner: "", status: "open", high: false, q: "" },   // the Team screen's (address.js keeps them for the tab)
   panel: null,                       // the open task: see newPanel (task.js)
   archive: null,                     // { list, total, err } once asked for (managers only); archived tasks are not in the snapshot
 };
@@ -59,16 +59,6 @@ function sstore(key, val) {
 }
 const touchDevice = () => window.matchMedia("(pointer: coarse)").matches;
 
-/* ------------------------------------------------------------------ routes
-   #/my (default)  #/team  #/done  #/archive (managers) */
-const ROUTES = { my: renderMy, team: renderTeam, done: renderDone, archive: renderArchive };
-function route() {
-  const m = /^#\/([a-z]+)/.exec(location.hash || "");
-  return { name: m && ROUTES[m[1]] ? m[1] : "my" };
-}
-// The lists are asked for again on every tab, the archive's own too.
-window.addEventListener("hashchange", () => { if (route().name === "archive") S.archive = null; if (S.locked) return; if (S.doc && route().name !== drawnScreen) loadTasks(); else renderAll(); });
-
 /* ------------------------------------------------------------------ header */
 // The kit's top bar and menu (ui/shell.js kitHeader); the tabs sit under it, and the menu repeats them as this tool's
 // sections. What stays pinned is the kit's rule (.kit-top). On a phone the ribbon switch moves under the tabs.
@@ -107,15 +97,24 @@ function renderGate() {
   if (!S.locked) return;
   if (kitHubGate(TOOL_ID)) return;                // signing in is the home page's job (ui/hub.js)
 }
+/* A lock asks nothing (an iPad left alone, a session that ended), so what is typed is gone with it. The page says so once the same
+   person is back; what it was is not kept, only that there was something and whose it was. */
+const LOST_KEY = "tasks_lost";            // sessionStorage
+const LOST = "The page was locked before what you typed was saved. Look at the task and type again what is missing.";
+function lostKeep() { const p = S.panel; if (p && S.name && (formDirty(p) || pendingComment(p) || pendingStep(p))) sstore(LOST_KEY, S.name); }
+function lostTell() { const who = sstore(LOST_KEY); sstore(LOST_KEY, null); if (who && who === S.name) toastStay(tr(LOST)); }
+// Locked in another tab: the sign-in code takes the page away by itself (ui/hub.js)
+window.addEventListener("pagehide", () => { if (typeof kitHubLeaving !== "undefined" && kitHubLeaving && !S.locked) lostKeep(); });
 // Drop the token and hand over to the home page's sign-in. No task stays in memory or on screen.
 function lockDown() {
+  if (!S.locked) lostKeep();
   S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true;
   loadSeq++;
   S.doc = null; S.err = S.staleErr = null; S.loading = false; S.panel = null; S.archive = null; restored.clear();
-  S.filters = { owner: "", status: "open", high: false, q: "" };
+  S.filters = noFilters(); sstore(FILTERS_KEY, null);
   kitMenuClose();
   document.querySelectorAll(".panel-wrap, #toast-stay").forEach((n) => n.remove());
   $("#app").innerHTML = "";
@@ -164,14 +163,18 @@ function restoreSession() {
   const cameBack = kitBackReturned();   // Back from a page of another tool that a task's link opened: that task opens again
   document.documentElement.lang = LANG;
   kitUnsaved(panelDirty);
-  kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
+  unsavedStart();
+  ["input", "change", "click", "keyup"].forEach((t) => document.addEventListener(t, markLater, true));       // after the kit's own, which add the step
+  window.addEventListener("popstate", markGuard);
   if (restoreSession()) {
     S.locked = false; activeNow();
     await loadTasks();                             // a session that is no longer good locks the page from inside api()
-    if (!S.locked && S.doc && S.doc.me) S.name = S.doc.me.name;
+    if (!S.locked && S.doc && S.doc.me) { S.name = S.doc.me.name; filtersBack(); }
+    if (!S.locked) lostTell();
   }
   if (S.locked) $("#app").innerHTML = "";
-  renderAll();
   renderGate();
-  if (!S.locked && cameBack && typeof cameBack.task === "string" && /^[0-9a-zA-Z-]{1,64}$/.test(cameBack.task)) openTask(cameBack.task);
+  if (S.locked) return;
+  arrive();                                        // with the task its address names
+  if (!route().id && cameBack && typeof cameBack.task === "string" && UUID.test(cameBack.task)) openTask(cameBack.task);
 })();

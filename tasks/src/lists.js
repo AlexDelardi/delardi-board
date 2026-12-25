@@ -37,7 +37,7 @@ function newTaskButton() {
   return el("button", { type: "button", class: "btn primary", id: "new-task", onclick: () => openTask(null), text: "+ " + tr("New task") });
 }
 function screenHead(title, aside) {
-  return el("div", { class: "screen-head" }, el("h1", { class: "title", text: title }), el("div", { class: "aside" }, freshBox(), aside));
+  return el("div", { class: "screen-head" }, el("h1", { class: "title", tabindex: "-1", text: title }), el("div", { class: "aside" }, freshBox(), aside));
 }
 
 /* ----------------------------------------------------------------- screens */
@@ -136,7 +136,7 @@ function restoreTook(id, r) {
     // Restored from the panel over a live list: focus to the task's row there, else to the section's heading.
     let n = null;
     for (const li of document.querySelectorAll("main .task")) if (li.getAttribute("data-id") === id) { n = li.querySelector(".task-open"); break; }
-    if (!n) { n = $("main h1.title"); if (n) n.setAttribute("tabindex", "-1"); }
+    if (!n) n = $("main h1.title");
     if (n) n.focus();
   }
 }
@@ -160,7 +160,6 @@ function archiveRow(t) {
 }
 function renderArchive(main) {
   const sec = el("section", { class: "screen", id: "screen-archive" }, screenHead(trc("Archive", "section"), null));
-  sec.querySelector("h1.title").setAttribute("tabindex", "-1");
   main.append(sec);
   if (pending(sec)) return;
   if (!me().manage) { location.replace("#/my"); return; }          // the address typed by hand: back to My tasks

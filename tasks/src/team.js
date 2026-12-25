@@ -6,9 +6,9 @@ function renderTeam(main) {
   main.append(sec);
   if (pending(sec)) return;
   const sel = (id, label, value, options, on) => el("label", { class: "filter" }, el("span", { class: "lbl", text: label }),
-    el("select", { id, onchange: (e) => { on(e.target.value); renderAll(); } }, options.map(([v, text]) => el("option", { value: v, selected: v === value ? true : null, text }))));
+    el("select", { id, onchange: (e) => { on(e.target.value); filtersKeep(); renderAll(); } }, options.map(([v, text]) => el("option", { value: v, selected: v === value ? true : null, text }))));
   const q = el("input", { type: "search", id: "f-q", value: f.q, placeholder: tr("Search tasks"), "aria-label": tr("Search tasks"),
-    oninput: (e) => { f.q = e.target.value; drawColumns(); } });
+    oninput: (e) => { f.q = e.target.value; filtersKeep(); drawColumns(); } });
   sec.append(el("div", { class: "filters", role: "group", "aria-label": tr("Filters") },
     sel("f-owner", tr("Owner"), f.owner, [["", tr("Everyone")]].concat(peopleOf(S.ribbon).map((n) => [n, n])), (v) => { f.owner = v; }),
     sel("f-status", tr("Status"), f.status, [["open", tr("Open")]].concat(STATUSES.slice(0, 3).map(([v, l]) => [v, tr(l)])), (v) => { f.status = v; }),

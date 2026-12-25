@@ -163,6 +163,7 @@ module.exports = async (run, browser) => {
     check("lock: the page hands over to the home page", (await gates(page)).join() === "tasks");
     check("lock: nothing of the tasks stays on screen or in memory", (await page.$eval("#app", (a) => a.children.length)) === 0 && !(await page.$("#task-panel")) && await page.evaluate(() => S.doc === null && S.panel === null && S.token === null));
     await login(page, "rep"); await loaded(page);
+    await page.waitForSelector("#task-form"); await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });      // its address opened it again
     mock.expire();
     await page.click("ul[data-group=today] .quick");
     await page.waitForFunction(() => (window.__gates || []).length > 0);
