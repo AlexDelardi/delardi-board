@@ -11,12 +11,27 @@ module.exports = async (browser) => {
     const { ctx, page, log, errors } = await open(browser);
     await unlock(page);
     // --------------------------------------------------------------- start
-    ok(await count(page, ".entry a") === 4 && await count(page, ".entry a[href='#/types']") === 0 && await count(page, ".entry a[href='#/selection']") === 1,
-      "the start screen offers brands, category, collections and the selection; Retail category is gone");
+    ok(await count(page, ".entry a") === 5 && await count(page, ".entry a[href='#/types']") === 0 && await count(page, ".entry a[href='#/selection']") === 1,
+      "the start screen offers brands, category, collections, what can be ordered and the selection; Retail category is gone");
     await page.waitForSelector(".cards .card");
     ok(await count(page, ".cards .card") === 8, "eight new arrivals");
     ok((await page.textContent(".hero p")).includes(String(inStock)), "the start screen counts the pieces in stock");
     ok(await count(page, ".foot-note") === 0 && !/Data as of|23 October 2026/.test(await page.textContent("#app")), "no date of the last load on the start screen: stock and sales are live");
+
+    // 25 Dec 2026: "To order" opens the list of everything that can be ordered, and leaves the lists after it on what is in stock
+    {
+      const makers = MODELS.filter((m) => m.to_order), names = [...new Set(makers.map((m) => m.brand))];
+      const says = await page.$eval(".entry-order", (n) => [n.querySelector(".n").textContent, n.querySelector(".c").textContent]);
+      ok(says[0] === `${makers.length} models` && names.slice(0, 4).some((b) => says[1].includes(b)), "the To order card counts the designs and names the brands", says);
+      await page.click(".entry-order"); await page.waitForSelector(".cards .card");
+      ok(lastF(log).availability === "order" && !lastF(log).brands && (await page.textContent("h1")).trim() === "To order", "the To order card opens the list of every brand's designs to order", lastF(log));
+      await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
+      ok(lastF(log).availability === "boutique", "the next list is on In stock again", lastF(log));
+      await page.goto(PAGE + "#/"); await page.waitForSelector(".cards .card");
+      await page.evaluate(() => { S.ref.brands.forEach((b) => { b.was = b.to_order; b.to_order = 0; }); render(); });
+      ok(await count(page, ".entry a") === 4 && await count(page, ".entry-order") === 0, "nothing to order: no card");
+      await page.evaluate(() => { S.ref.brands.forEach((b) => { b.to_order = b.was; }); render(); });
+    }
 
     // -------------------------------------------------------------- brands
     await page.click(".entry a[href='#/brands']"); await settle(page);
@@ -363,7 +378,7 @@ module.exports = async (browser) => {
       const { ctx, page, log, errors } = await open(browser);
       await unlock(page);
       await page.waitForSelector(".entry a");
-      ok(await count(page, ".entry a") === 4 && await count(page, ".section-h h2:has-text('New arrivals')") === 0, "version 1: the start screen opens, without the head of the list");
+      ok(await count(page, ".entry a") === 5 && await count(page, ".section-h h2:has-text('New arrivals')") === 0, "version 1: the start screen opens, without the head of the list");
       await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector("#list-off");
       ok((await page.textContent("#list-off")) === "The catalogue list is being updated.Please try again in a few minutes, or tell the administrator.", "version 1: the list area says the list is being updated", await page.textContent("#list-off"));
       ok(await count(page, ".listbar") === 0 && await count(page, ".cards .card") === 0 && !log.some((b) => b.action === "list" || b.action === "facets"), "version 1: no list is asked for, and no other engine steps in", log.map((b) => b.action));

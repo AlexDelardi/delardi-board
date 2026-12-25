@@ -6,7 +6,8 @@
 .bigsearch input { height: 52px; padding: 0 120px 0 48px; font-size: 17px; -webkit-appearance: none; }
 .bigsearch .ico { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--slate); width: 20px; height: 20px; pointer-events: none; }
 .bigsearch .go { position: absolute; right: 0; top: 0; height: 52px; }
-.entry { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 16px; margin-bottom: 32px; }
+/* four ways in, five while something can be ordered */
+.entry { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 16px; margin-bottom: 32px; }
 .entry a {
   display: block; min-width: 0; min-height: 124px; padding: 16px 20px; background: var(--white); border: 1px solid var(--mist);
   text-decoration: none; overflow-wrap: anywhere;
@@ -111,7 +112,10 @@ button.card { width: 100%; padding-left: 0; padding-right: 0; background: transp
 .pick:hover svg { fill: var(--card); }
 .pick.on svg { fill: currentColor; }
 
-@media (max-width: 1099px) { .entry { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media (max-width: 1099px) {
+  .entry { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .entry a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 @media (max-width: 599px) {
   .hero h1 { font-size: 24px; }
   .bigsearch { margin: 12px 0 16px; }

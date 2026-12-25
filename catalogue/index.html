@@ -369,7 +369,7 @@ input:placeholder-shown { text-overflow: ellipsis; }
 .bigsearch input { height: 52px; padding: 0 120px 0 48px; font-size: 17px; -webkit-appearance: none; }
 .bigsearch .ico { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--slate); width: 20px; height: 20px; pointer-events: none; }
 .bigsearch .go { position: absolute; right: 0; top: 0; height: 52px; }
-.entry { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 16px; margin-bottom: 32px; }
+.entry { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 16px; margin-bottom: 32px; }
 .entry a {
   display: block; min-width: 0; min-height: 124px; padding: 16px 20px; background: var(--white); border: 1px solid var(--mist);
   text-decoration: none; overflow-wrap: anywhere;
@@ -461,7 +461,10 @@ button.card { width: 100%; padding-left: 0; padding-right: 0; background: transp
 .pick:hover svg { fill: var(--card); }
 .pick.on svg { fill: currentColor; }
 
-@media (max-width: 1099px) { .entry { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media (max-width: 1099px) {
+  .entry { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .entry a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 @media (max-width: 599px) {
   .hero h1 { font-size: 24px; }
   .bigsearch { margin: 12px 0 16px; }
@@ -1304,11 +1307,12 @@ function renderHeader() {
   });
 }
 function catSections() {
-  const view = parseHash().view;
-  const cur = { start: "", brands: "brands", categories: "categories", cat: "categories", types: "categories", collections: "collections", reports: "reports" }[view];
+  const { view, params } = parseHash();
+  const cur = view === "list" && params.get("avail") === "order" ? "order" : { start: "", brands: "brands", categories: "categories", cat: "categories", types: "categories", collections: "collections", reports: "reports" }[view];
   const list = [["", "Home"], ["brands", "Brands"], ["categories", "Category"], ["collections", "Collections"]];
+  if (((S.ref && S.ref.brands) || []).some((b) => b.to_order > 0)) list.push(["order", "To order"]);
   if (S.ref && S.ref.can_manage) list.push(["reports", "Error reports"]);
-  return list.map(([k, label]) => ({ label: tr(label), href: "#/" + k, current: cur === k }));
+  return list.map(([k, label]) => ({ label: tr(label), href: k === "order" ? listHash({ availability: "order" }) : "#/" + k, current: cur === k }));
 }
 function amountsButton() {
   const label = tr(S.hide ? "Show amounts" : "Hide amounts");
@@ -3163,6 +3167,13 @@ function searchBox(initial) {
 function renderStartShell() {
   return el("div", { class: "hero" }, [el("h1", { text: tr("Find a piece") })]);
 }
+function orderEntry(brands) {
+  const some = brands.filter((b) => b.to_order > 0).sort((a, b) => b.to_order - a.to_order);
+  if (!some.length) return null;
+  return el("a", { href: listHash({ availability: "order" }), class: "entry-order" }, [el("div", { class: "k", text: tr("To order") }),
+    el("div", { class: "n", text: trN("{n} models", some.reduce((a, b) => a + b.to_order, 0)) }),
+    el("div", { class: "c", text: some.slice(0, 4).map((b) => b.brand).join(" · ") + (some.length > 4 ? " …" : "") })]);
+}
 function renderStart() {
   const ref = S.ref || {};
   const brands = ref.brands || [];
@@ -3172,6 +3183,7 @@ function renderStart() {
     el("a", { href: "#/brands" }, [el("div", { class: "k", text: tr("Brands") }), el("div", { class: "n", text: trN("{n} brands", brands.filter(brandShown).length) }), el("div", { class: "c", text: brands.filter(brandShown).slice(0, 4).map((b) => b.brand).join(" · ") + (brands.filter(brandShown).length > 4 ? " …" : "") })]),
     el("a", { href: "#/categories" }, [el("div", { class: "k", text: tr("Category") }), el("div", { class: "n", text: tr("{n} categories", { n: Object.values(catCounts()).filter((c) => c.in_stock > 0).length }) }), el("div", { class: "c", text: CAT_ORDER.filter((c) => (catCounts()[c] || {}).in_stock > 0).map(catName).join(" · ") })]),
     el("a", { href: "#/collections" }, [el("div", { class: "k", text: tr("Collections") }), el("div", { class: "n", text: trN("{n} collections", collections.filter((c) => c.in_stock > 0).length) }), el("div", { class: "c", text: collections.filter((c) => c.in_stock).slice(0, 3).map((c) => c.collection).join(" · ") + " …" })]),
+    orderEntry(brands),
     selectionEntry(),
   ]);
   const out = [
