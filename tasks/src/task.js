@@ -313,7 +313,6 @@ function headTitle() {
   const side = $("#task-panel"), head = side && $(".panel-head", side), big = side && $("#task-name, #t-title", side);
   if (head) head.classList.toggle("titled", !!big && !!$("#head-title") && big.getBoundingClientRect().bottom <= head.getBoundingClientRect().bottom);
 }
-window.addEventListener("resize", headTitle);
 /* What stands in the area: its head (where the task stands, Edit and ×; pinned at the top, css/task.css) and its parts, one frame
    under another: first the task (read, or its form), then its comments. */
 function drawPanel(p) {
@@ -449,7 +448,7 @@ function grow(n) {
   n.style.height = n.scrollHeight + n.offsetHeight - n.clientHeight + "px";
   if (side && side.scrollTop !== y) side.scrollTop = y;
 }
-const growAll = () => document.querySelectorAll("#task-form .line-box").forEach(grow);
+const growAll = () => { document.querySelectorAll("#task-form .line-box").forEach(grow); headTitle(); };
 window.addEventListener("resize", growAll);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(growAll);
 // "Friday, 25 Dec 2026": the browser writes the date in the box its own way (12/25/2026 on an American device)

@@ -3573,7 +3573,6 @@ function headTitle() {
   const side = $("#task-panel"), head = side && $(".panel-head", side), big = side && $("#task-name, #t-title", side);
   if (head) head.classList.toggle("titled", !!big && !!$("#head-title") && big.getBoundingClientRect().bottom <= head.getBoundingClientRect().bottom);
 }
-window.addEventListener("resize", headTitle);
 function drawPanel(p) {
   const t = p.task, isNew = !t && !p.id, lists = scopesOf(p.ribbon).length > 0;
   if (!pendingComment(p)) p.told.comment = false;
@@ -3690,7 +3689,7 @@ function grow(n) {
   n.style.height = n.scrollHeight + n.offsetHeight - n.clientHeight + "px";
   if (side && side.scrollTop !== y) side.scrollTop = y;
 }
-const growAll = () => document.querySelectorAll("#task-form .line-box").forEach(grow);
+const growAll = () => { document.querySelectorAll("#task-form .line-box").forEach(grow); headTitle(); };
 window.addEventListener("resize", growAll);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(growAll);
 const dayWords = (s) => tr(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(s + "T00:00:00Z").getUTCDay()]) + ", " + fmtDate(s);
