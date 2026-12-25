@@ -114,7 +114,7 @@ module.exports = async (run, browser) => {
     check("numbers (Russian): the Forget question names the number", (await ru.page.textContent(".kit-confirm .kit-dlg-title")) === "Забыть: Chrome on Windows (#12)?", await ru.page.textContent(".kit-confirm .kit-dlg-title"));
     await no(ru.page);
     await go(ru.page, "#/notices"); await ru.page.waitForSelector("#notices");
-    check("kinds (Russian): the across-devices pause in Russian", /Вход приостановлен \(новые устройства одного человека\)/.test(await ru.page.textContent('#notices > li[data-id="902"] .ntc-kind')));
+    check("kinds (Russian): the across-devices pause in Russian", /Вход приостановлен \(новые устройства одного сотрудника\)/.test(await ru.page.textContent('#notices > li[data-id="902"] .ntc-kind')));
     await ru.ctx.close();
   });
 
@@ -261,6 +261,9 @@ module.exports = async (run, browser) => {
       }
       check(lang + " devices layout: 360 to 1850 px, with and without a name being typed: whole words, nothing sideways, 44 px, Forget on its own line in a block", bad.length === 0, bad);
       check(lang + " devices layout: a table above 1000 px of frame, blocks from there down", folds[1280][1] === false && folds[1024][1] === true && Object.values(folds).some(([w, f]) => f && w > 980) && Object.values(folds).some(([w, f]) => !f && w < 1020), folds);
+      const field = [];
+      for (const w of [1180, 1280, 1366, 1440]) { await page.setViewportSize({ width: w, height: 900 }); field.push([w, Math.round(await page.$eval("#dev-input", (i) => i.getBoundingClientRect().width))]); }
+      check(lang + " devices layout: the field for a name has room to read it, 240 px or more", field.every(([, n]) => n >= 240), field);
       await page.setViewportSize({ width: 820, height: 900 });
       check(lang + " devices layout: in a block a date and its time stand on one line, and every Edit at the same edge", await page.evaluate(() => { const top = (n) => Math.round(n.getBoundingClientRect().top), right = [...document.querySelectorAll("#devices .dev-edit")].map((b) => Math.round(b.getBoundingClientRect().right)); return [...document.querySelectorAll("#devices td > span")].every((s) => top(s.children[0]) === top(s.children[1])) && new Set(right).size === 1; }));
       await page.setViewportSize({ width: 390, height: 900 });

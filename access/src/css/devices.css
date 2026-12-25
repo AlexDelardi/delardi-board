@@ -12,8 +12,8 @@
 .dev-first .btn { flex: none; padding: 0 12px; }
 /* a name being typed: the field with Save and Cancel beside it, under it where there is no room */
 .dev-first.is-open { flex-wrap: wrap; }
-.dev-form { display: flex; flex: 1 1 140px; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.dev-input { flex: 1 1 140px; width: 140px; min-width: 0; max-width: 420px; }
+.dev-form { display: flex; flex: 1 1 240px; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.dev-input { flex: 1 1 240px; width: 240px; min-width: 0; max-width: 420px; }
 .dev-do { display: flex; flex: none; gap: 8px; }
 /* held while it saves: the pointer is still on it, and the kit's .btn.primary:hover is stronger than its :disabled */
 .dev-do .dev-save:disabled { background: var(--card); color: var(--slate); border-color: var(--mist); }

@@ -165,6 +165,21 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // The same words for the same thing as the other tools; a passing word stands for three seconds.
+  await run("the house's words", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { lang: "ru" });
+    const said = { "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.", "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
+      "Something went wrong on the server.": "Ошибка на сервере.", "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.", "Saving…": "Сохраняем…", "Still saving…": "Ещё сохраняем…", "Loading…": "Загружаем…", "Refreshing…": "Обновляем…", "Person": "Сотрудник", "Choose a person": "Выберите сотрудника" };
+    const got = await page.evaluate((ks) => ks.map((k) => tr(k)), Object.keys(said));
+    check("ru: session, connection, server, saving, loading and a colleague in the words of the other tools", JSON.stringify(got) === JSON.stringify(Object.values(said)), got);
+    check("ru: no other word for them is left in the table", await page.evaluate(() => !Object.values(RU).some((v) => /Сесси|Нет соединения|пошло не так|(Сохраняю|Загружаю|Обновляю|Добавляю|Проверяю)…/.test(v))));
+    await page.clock.install(); await page.evaluate(() => toast("Zz passing"));
+    const on = () => page.evaluate(() => document.querySelector("#toast").classList.contains("show"));
+    await page.clock.runFor(2800); const at28 = await on(); await page.clock.runFor(300);
+    check("a passing word goes after three seconds, as in every tool", at28 && !(await on()), at28);
+    await ctx.close();
+  });
+
   // The confirms are the kit's: the tool's own box is gone; lock while one is open cancels it, nothing is sent.
   await run("confirms on the kit", async () => {
     check("kit confirm: the built page has no confirm box of its own", !BUILT.includes("confirm-dialog") && !BUILT.includes("function confirmBox") && BUILT.includes("function kitConfirm("));

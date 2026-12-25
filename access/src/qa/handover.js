@@ -271,7 +271,7 @@ module.exports = async (run, browser) => {
     check("ru: the hand-over button", (await rp.textContent("#panel-handover")) === "Передать открытые задачи");
     await rp.tap("#panel-handover");
     i = await cfInfo(rp);
-    check("ru: the hand-over question", i.title === "Передать открытые задачи: Zz Gone Gary?" && i.ok === "Передать" && i.text.includes("Человек отключён, а эти задачи всё ещё числятся за ним."), i);
+    check("ru: the hand-over question", i.title === "Передать открытые задачи: Zz Gone Gary?" && i.ok === "Передать" && i.text.includes("Сотрудник отключён, а эти задачи всё ещё числятся за ним."), i);
     await ruChoose("none");
     await yes(rp); await ruGone();
     check("ru: toast, 2 left (2-4 form), no first sentence for a person already off", (await toastText(rp)) === "2 задачи остались без ответственного.", await toastText(rp));

@@ -286,7 +286,7 @@ main { padding: 16px 24px 96px; }
 @media (max-width: 599px) { main { padding-top: 12px; } }
 
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--mist); }
-.page-name { display: flex; flex: 1 1 140px; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; }
+.page-name { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; }
 .page-name .title { margin: 0; overflow-wrap: anywhere; }
 .page-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
 .page-tools .meta-bit { align-self: center; }
@@ -366,6 +366,10 @@ main { padding: 16px 24px 96px; }
 .who-frame > .phead { flex-wrap: nowrap; }
 .who-frame > .phead .count { color: var(--slate); }
 .who-frame .group-head { justify-content: space-between; margin-top: 16px; padding: 8px 12px; background: var(--mist); border-bottom: 0; color: var(--navy-deep); }
+.find { position: relative; }
+.find input { width: 100%; padding-left: 40px; }
+.find span { position: absolute; top: calc(50% - 10px); left: 12px; height: 20px; color: var(--slate); pointer-events: none; }
+.find svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; }
 #people-none { margin: 16px 0 0; }
 
 .people { list-style: none; margin: 0; padding: 0; }
@@ -383,10 +387,15 @@ main { padding: 16px 24px 96px; }
 .person .tag { padding-block: 4px; line-height: 1.3; white-space: normal; }
 .person-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .person:is(:hover, .is-chosen) .tag.info { background: var(--white); border-color: var(--mist); }
-.to-row { display: none; }
+.to-row, .to-row-sign { display: none; }
 @media (min-width: 720px) {
   .to-row { display: inline-flex; flex: none; visibility: hidden; margin: -10px auto -10px 0; white-space: nowrap; }
   .to-row.is-needed { visibility: visible; }
+}
+@media (min-width: 720px) and (max-width: 959px) {
+  .one .to-row { justify-content: center; width: var(--tap); padding: 0; font-size: 20px; text-decoration: none; }
+  .one .to-row-words { display: none; }
+  .one .to-row-sign { display: block; }
 }
 @media (min-height: 480px) {
   :is(#rights-host, .one) > .phead { position: sticky; z-index: 5; top: calc(var(--kit-pin-h, 8px) - 8px); margin-top: -12px; padding-top: 12px; background: var(--white); }
@@ -537,8 +546,8 @@ button.cell.row:not(:disabled):hover { background: var(--card); }
 .dev-here .tag { border-color: var(--sky); }
 .dev-first .btn { flex: none; padding: 0 12px; }
 .dev-first.is-open { flex-wrap: wrap; }
-.dev-form { display: flex; flex: 1 1 140px; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.dev-input { flex: 1 1 140px; width: 140px; min-width: 0; max-width: 420px; }
+.dev-form { display: flex; flex: 1 1 240px; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.dev-input { flex: 1 1 240px; width: 240px; min-width: 0; max-width: 420px; }
 .dev-do { display: flex; flex: none; gap: 8px; }
 .dev-do .dev-save:disabled { background: var(--card); color: var(--slate); border-color: var(--mist); }
 .dev-first.is-open :is(.dev-here, .dev-err, .dev-say) { flex: 1 0 100%; margin: 0; }
@@ -636,7 +645,7 @@ button.cell.row:not(:disabled):hover { background: var(--card); }
 @media print {
   main { padding: 0; }
   .as-of-day { display: inline; }
-  .page-tools, .season-mark, .filters, .who-pick, #who-q, #rights-hint, #one-none, .unsure-box, #person-panel, .pass-box, .code-row { display: none !important; }
+  .page-tools, .season-mark, .filters, .who-pick, .find, #rights-hint, #one-none, .unsure-box, #person-panel, .pass-box, .code-row { display: none !important; }
   .with-one { display: block; }
   .who-frame { display: block; }
   .with-one:has(#rights-host) #who-list { display: none; }
@@ -646,6 +655,7 @@ button.cell.row:not(:disabled):hover { background: var(--card); }
   .table-wrap { overflow: visible; }
   .table-wrap .tbl :is(th, td):first-child { position: static; }
   .tbl :is(th, td), .tbl tbody th[scope="row"] { padding: 5px 6px; font-size: 12px; }
+  .tbl.usage :is(th, td), .tbl.usage tbody th[scope="row"] { padding-inline: 4px; }
   .tbl thead th { font-size: 11px; letter-spacing: 0; text-transform: none; }
   .tbl tbody tr { height: auto; }
   .person, .cell.row, .h-line { break-inside: avoid; }
@@ -2463,67 +2473,67 @@ const RU = {
   "Passcode": "Код доступа", "Locked.": "Заблокировано.",
   "This account does not have access to the Access tool.": "У этой учётной записи нет доступа к управлению доступом.",
   "This account does not have access to the login log.": "У этой учётной записи нет доступа к журналу входов.",
-  "That session is not valid. Enter your passcode again.": "Сессия недействительна. Введите код доступа ещё раз.",
-  "Your session has expired. Enter your passcode again.": "Сессия истекла. Введите код доступа ещё раз.",
-  "Something went wrong on the server.": "На сервере что-то пошло не так.",
-  "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.", "No connection. Check the Wi-Fi and try again.": "Нет соединения. Проверьте Wi-Fi и попробуйте ещё раз.",
-  "Request failed ({n})": "Запрос не выполнен ({n})", "Try again": "Повторить", "Loading…": "Загружаю…",
-  "Cancel": "Отмена", "Close": "Закрыть", "Save": "Сохранить", "Saving…": "Сохраняю…", "Saved.": "Сохранено.", "Copy": "Копировать", "Copied.": "Скопировано.",
-  "As of {t}": "На {t}", "Refresh": "Обновить", "Refreshing…": "Обновляю…", "What stands below is from {t}.": "Ниже данные на {t}.",
-  "Loading… What stands below is still the choice before.": "Загружаю… Ниже пока то, что было выбрано раньше.",
-  "+ Add a person": "+ Добавить человека", "Switched off": "Отключены", "Active": "Активен", "Test login": "Тестовый вход",
+  "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
+  "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.",
+  "Something went wrong on the server.": "Ошибка на сервере.",
+  "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.", "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
+  "Request failed ({n})": "Запрос не выполнен ({n})", "Try again": "Повторить", "Loading…": "Загружаем…",
+  "Cancel": "Отмена", "Close": "Закрыть", "Save": "Сохранить", "Saving…": "Сохраняем…", "Saved.": "Сохранено.", "Copy": "Копировать", "Copied.": "Скопировано.",
+  "As of {t}": "На {t}", "Refresh": "Обновить", "Refreshing…": "Обновляем…", "What stands below is from {t}.": "Ниже данные на {t}.",
+  "Loading… What stands below is still the choice before.": "Загружаем… Ниже пока то, что было выбрано раньше.",
+  "+ Add a person": "+ Добавить сотрудника", "Switched off": "Отключены", "Active": "Активен", "Test login": "Тестовый вход",
   "No role": "Роль не указана", "Last sign-in {d}": "Последний вход {d}", "No sign-in on record": "Входов не записано",
   "Passcode can be looked up": "Код можно посмотреть", "Passcode set earlier": "Код задан ранее", "No passcode": "Нет кода",
   "Name": "Имя", "Role": "Роль", "Sales rep name": "Имя продавца", "Sales rep name in the CRM": "Имя продавца в CRM",
-  "The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep.": "Имя, под которым человек значится продавцом и ответственным за клиентов в CRM. Оставьте пустым, если он не продавец.",
-  "Sells": "Продаёт", "They are on the lists where a seller is chosen: the till, client owners, targets.": "Человек есть в списках, где выбирают продавца: касса, ответственные за клиентов, планы.",
+  "The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep.": "Имя, под которым сотрудник значится продавцом и ответственным за клиентов в CRM. Оставьте пустым, если он не продавец.",
+  "Sells": "Продаёт", "They are on the lists where a seller is chosen: the till, client owners, targets.": "Сотрудник есть в списках, где выбирают продавца: касса, ответственные за клиентов, планы.",
   "Someone else already has that sales rep name.": "Такое имя продавца уже есть у кого-то другого.",
   "That sales rep name is the store's. A seller needs a name of their own.": "Это имя магазина. Продавцу нужно своё имя.",
-  "Add a person": "Добавить человека", "Add": "Добавить", "Adding…": "Добавляю…", "A passcode is generated for them. They start without any right: give them their rights one by one in Rights.": "Код доступа будет создан автоматически. Сначала прав нет никаких: выдайте их по одному в разделе «Права».",
-  "The name cannot be changed later: it goes on this person's tickets, tasks and notes.": "Имя нельзя будет изменить: оно остаётся на чеках, задачах и заметках этого человека.",
-  "Give the person a name.": "Укажите имя.", "There is already a person with that name.": "Человек с таким именем уже есть.",
-  "A name cannot be changed: it is on this person's tickets, tasks and notes. Switch the person off and add a new one.": "Имя изменить нельзя: оно стоит на чеках, задачах и заметках этого человека. Отключите его и добавьте нового.",
-  "That person was not found.": "Человек не найден.",
-  "Somebody else has changed this person. Look at it again.": "Карточку этого человека уже изменил кто-то другой. Проверьте её ещё раз.",
-  "Rights are given one by one. Add the person without them.": "Права выдаются по одному. Добавьте человека без них.",
+  "Add a person": "Добавить сотрудника", "Add": "Добавить", "Adding…": "Добавляем…", "A passcode is generated for them. They start without any right: give them their rights one by one in Rights.": "Код доступа будет создан автоматически. Сначала прав нет никаких: выдайте их по одному в разделе «Права».",
+  "The name cannot be changed later: it goes on this person's tickets, tasks and notes.": "Имя нельзя будет изменить: оно остаётся на чеках, задачах и заметках этого сотрудника.",
+  "Give the person a name.": "Укажите имя.", "There is already a person with that name.": "Сотрудник с таким именем уже есть.",
+  "A name cannot be changed: it is on this person's tickets, tasks and notes. Switch the person off and add a new one.": "Имя изменить нельзя: оно стоит на чеках, задачах и заметках этого сотрудника. Отключите его и добавьте нового.",
+  "That person was not found.": "Сотрудник не найден.",
+  "Somebody else has changed this person. Look at it again.": "Карточку этого сотрудника уже изменил кто-то другой. Проверьте её ещё раз.",
+  "Rights are given one by one. Add the person without them.": "Права выдаются по одному. Добавьте сотрудника без них.",
   "That name is too long.": "Слишком длинное имя.", "That role is too long.": "Слишком длинная роль.", "That sales rep name is too long.": "Слишком длинное имя продавца.",
   "Use Switch off.": "Для этого есть кнопка «Отключить».",
   "Switch off": "Отключить", "Switch on": "Включить", "Switch {name} off?": "Отключить: {name}?", "Switch {name} on?": "Включить: {name}?",
-  "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes.": "Человек сразу выйдет из системы и не сможет войти. Права сохраняются, имя остаётся на чеках, задачах и заметках.",
-  "They can sign in again with their passcode and the rights they had.": "Человек снова сможет входить со своим кодом и прежними правами.",
+  "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes.": "Сотрудник сразу выйдет из системы и не сможет войти. Права сохраняются, имя остаётся на чеках, задачах и заметках.",
+  "They can sign in again with their passcode and the rights they had.": "Сотрудник снова сможет входить со своим кодом и прежними правами.",
   "{name} is switched off.": "{name}: отключён.", "{name} is switched on.": "{name}: включён.", "You cannot switch yourself off.": "Себя отключить нельзя.",
   "Who takes their open tasks?": "Кому передать открытые задачи?", "Leave unassigned": "Оставить без ответственного",
   "Open tasks ({n})": "Открытые задачи ({n})", "unassigned": "без ответственного", "Helper on {t}": "Помощник в {t}", "removed": "снят",
   "{taker} cannot see {n} of them; those are left unassigned.": "{taker} не видит {n} из них: такие останутся без ответственного.",
   "Hand over open tasks": "Передать открытые задачи", "Hand over {name}'s open tasks?": "Передать открытые задачи: {name}?", "Hand over": "Передать",
-  "They are switched off, and these tasks are still in their name.": "Человек отключён, а эти задачи всё ещё числятся за ним.",
+  "They are switched off, and these tasks are still in their name.": "Сотрудник отключён, а эти задачи всё ещё числятся за ним.",
   "{name} is no longer a helper on {t}.": "{name} больше не помощник в {t}.", "{name} has no open tasks left.": "{name}: открытых задач не осталось.",
-  "A person cannot take their own tasks. Choose someone else.": "Человек не может принять собственные задачи. Выберите другого.",
-  "The person to take the tasks was not found.": "Человек, которому передаются задачи, не найден.",
-  "That person is switched off and cannot take tasks. Choose someone else.": "Этот человек отключён и не может принять задачи. Выберите другого.",
-  "That person does not use the task tracker. Choose someone else.": "Этот человек не работает с задачами. Выберите другого.",
+  "A person cannot take their own tasks. Choose someone else.": "Сотрудник не может принять собственные задачи. Выберите другого.",
+  "The person to take the tasks was not found.": "Сотрудник, которому передаются задачи, не найден.",
+  "That person is switched off and cannot take tasks. Choose someone else.": "Этот сотрудник отключён и не может принять задачи. Выберите другого.",
+  "That person does not use the task tracker. Choose someone else.": "Этот сотрудник не работает с задачами. Выберите другого.",
   "This is you": "Это вы", "{n} of {m} rights": "Прав: {n} из {m}", "See rights": "Права",
   "This passcode was set before this tool and cannot be shown. A new one can be issued.": "Этот код задан до появления инструмента, показать его нельзя. Можно выдать новый.",
   "Set {d}. It can be looked up here; each look is recorded.": "Задан {d}. Его можно посмотреть здесь; каждый просмотр записывается.",
   "Show passcode": "Показать код", "New passcode": "Новый код", "Hide": "Скрыть",
-  "A new passcode for {name}?": "Новый код для: {name}?", "The current passcode stops working at once and they are signed out everywhere.": "Текущий код сразу перестанет работать, человек выйдет из системы везде.",
+  "A new passcode for {name}?": "Новый код для: {name}?", "The current passcode stops working at once and they are signed out everywhere.": "Текущий код сразу перестанет работать, сотрудник выйдет из системы везде.",
   "Issue it": "Выдать",
   "Your current passcode stops working at once and you are signed out everywhere. Note the new one before you close the next box.": "Ваш текущий код сразу перестанет работать, и вы выйдете из системы везде. Запишите новый код, прежде чем закрыть следующее окно.",
   "I have noted it. Back to sign-in": "Код записан. Вернуться ко входу", "I have noted it": "Код записан",
   "The change may have gone through. Your old passcode may no longer work. If you cannot sign in, use the administrator recovery steps.": "Код мог уже смениться. Ваш прежний код может больше не работать. Если не получается войти, воспользуйтесь шагами восстановления администратора.",
   "The change may have gone through. Look at their card before you issue another.": "Код мог уже смениться. Проверьте карточку, прежде чем выдавать новый код.", "Passcode for {name}": "Код доступа: {name}", "New passcode for {name}": "Новый код доступа: {name}",
-  "Give it to them now. You can look it up again on their card.": "Передайте его сейчас. Позже код можно посмотреть в карточке человека.",
+  "Give it to them now. You can look it up again on their card.": "Передайте его сейчас. Позже код можно посмотреть в карточке сотрудника.",
   "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again.": "Это ваш собственный код доступа, и вы уже вышли из системы. Запишите его до закрытия окна: он понадобится для входа.",
   "{name} is added.": "{name}: добавлен.",
   "Passcodes cannot be issued or shown yet: the passcode key is not set up.": "Коды пока нельзя выдавать и показывать: ключ для кодов не настроен.",
   "This passcode was set earlier and cannot be shown. Issue a new one.": "Этот код задан ранее, показать его нельзя. Выдайте новый.",
   "This passcode can no longer be shown. Issue a new one.": "Этот код больше нельзя показать. Выдайте новый.",
-  "This person has no passcode. Issue one before switching them on.": "У этого человека нет кода. Выдайте код, прежде чем включать его.",
+  "This person has no passcode. Issue one before switching them on.": "У этого сотрудника нет кода. Выдайте код, прежде чем включать его.",
   "Issue a passcode first.": "Сначала выдайте код.",
   "An administrator's passcode cannot be shown. Issue a new one.": "Код администратора показать нельзя. Выдайте новый.",
   "That passcode is already in use. Generate another.": "Такой код уже используется. Создайте другой.",
   "This is the last administrator. Give the right to someone else first.": "Это последний администратор. Сначала передайте право другому.",
-  "Person": "Человек", "Right": "Право", "Tool": "Инструмент", "On": "Вкл", "Off": "Выкл",
+  "Person": "Сотрудник", "Right": "Право", "Tool": "Инструмент", "On": "Вкл", "Off": "Выкл",
   "{name}: {right} is on.": "{name}: «{right}» включено.", "{name}: {right} is off.": "{name}: «{right}» выключено.",
   "You cannot remove your own access to this tool. Ask for it to be done for you.": "Нельзя убрать собственный доступ к этому инструменту. Попросите сделать это за вас.",
   "You cannot remove your own access to this tool.": "Собственный доступ к этому инструменту убрать нельзя.",
@@ -2581,7 +2591,7 @@ const RU = {
   "Notices": "Уведомления", "All kinds": "Все виды", "Kind": "Вид", "Unread: {n}": "Непрочитанных: {n}", "Unread, all kinds: {n}": "Непрочитанных, все виды: {n}", "No notices of this kind.": "Уведомлений этого вида нет.", "Unread": "Не прочитано", "Mark these as read": "Отметить эти как прочитанные", "Show older": "Показать более старые",
   "Showing the latest {n}.": "Показаны последние: {n}.", "Showing the latest {n}. Older notices are not shown.": "Показаны последние: {n}. Более старые уведомления не показаны.", "No notices.": "Уведомлений нет.",
   "Sign-in paused (one address)": "Вход приостановлен (один адрес)", "Sign-in paused (unknown senders)": "Вход приостановлен (неизвестные отправители)", "Sign-in paused (one device)": "Вход приостановлен (одно устройство)",
-  "Sign-in paused (one person's new devices)": "Вход приостановлен (новые устройства одного человека)",
+  "Sign-in paused (one person's new devices)": "Вход приостановлен (новые устройства одного сотрудника)",
   "New device": "Новое устройство", "Device forgotten": "Устройство забыто", "Administrator recovery": "Восстановление администратора", "Pause cleared": "Пауза снята",
   "CRM export": "Выгрузка CRM",
   "Discount above 10%": "Скидка больше 10%",
@@ -2589,7 +2599,7 @@ const RU = {
   "Last {n} days": "Последние {n} дней", "Period": "Период", "Sign-ins by person and tool": "Входы по людям и инструментам", "Last sign-in": "Последний вход", "Total": "Всего",
   "Latest sign-ins": "Последние входы", "When": "Когда", "No sign-ins in this period.": "За этот период входов нет.",
   "The log starts on {d}. Test logins are left out.": "Журнал ведётся с {d}. Тестовые входы не учитываются.",
-  "A dash means no sign-in; a grey cell means the person has no right to that tool.": "Прочерк — входов не было; серая ячейка — у человека нет права на этот инструмент.",
+  "A dash means no sign-in; a grey cell means the person has no right to that tool.": "Прочерк — входов не было; серая ячейка — у сотрудника нет права на этот инструмент.",
   "never": "ни разу",
 };
 const PL = {
@@ -2764,7 +2774,7 @@ function putPerson(p) {
 const gone = (tok) => S.locked || S.token !== tok;
 
 Object.assign(RU, {
-  "It was saved.": "Это сохранено.", "It was not saved. Try again.": "Это не сохранено. Попробуйте ещё раз.", "Still saving…": "Ещё сохраняю…",
+  "It was saved.": "Это сохранено.", "It was not saved. Try again.": "Это не сохранено. Попробуйте ещё раз.", "Still saving…": "Ещё сохраняем…",
   "{what}: {why}": "{what}. {why}",
   "Not known": "Неизвестно", "Check again": "Проверить ещё раз", "No answer came. It is not known whether this was saved.": "Ответа не было. Неизвестно, сохранилось ли это.",
 });
@@ -2909,7 +2919,7 @@ function toast(msg, isErr, hold) {
   toastPlace();
   t.classList.add("show");
   clearTimeout(toast._t);
-  if (!hold) toast._t = setTimeout(toastOff, 4200);
+  if (!hold) toast._t = setTimeout(toastOff, 3000);
 }
 function toastOff() { clearTimeout(toast._t); $("#toast").classList.remove("show"); }
 function toastStay(msg, key) {
@@ -3061,7 +3071,7 @@ function pending(sec, kind, ids) {
 const oldNote = (kind) => (isOld(kind) ? el("p", { class: "old-note", role: "status", "aria-busy": "true", text: tr("Loading… What stands below is still the choice before.") }) : null);
 
 Object.assign(RU, {
-  "Find a person": "Найти человека", "Nobody by that name.": "Никого с таким именем нет.", "Choose a person": "Выберите человека", "Test logins": "Тестовые входы", "does not have it": "этого права нет", "Show in the list": "Показать в списке",
+  "Find a person": "Найти сотрудника", "Nobody by that name.": "Никого с таким именем нет.", "Choose a person": "Выберите сотрудника", "Test logins": "Тестовые входы", "does not have it": "этого права нет", "Show in the list": "Показать в списке",
   "switched off, test login": "отключён, тестовый вход", "switched on, test login": "включён, тестовый вход",
 });
 const groupLabel = (label) => (label === "Active people" ? (LANG === "ru" ? "Активные" : "Active") : tr(label));
@@ -3080,6 +3090,7 @@ function whoRow(p, id) {
       el("span", { class: "small person-end" }, state ? el("span", { class: "person-state", text: said }) : null,
         el("span", { class: "num", title: tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }), "aria-label": tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }), text: rightsOn(p) + " / " + rightKeys().length }))));
 }
+const GLASS = '<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.5 12.5 17 17"/></svg>';
 let whoQ = "";
 function whoGroups(id, { only, none } = {}) {
   const q = whoQ.trim().toLowerCase(), hit = (p) => !q || [p.name, p.role, p.rep].some((x) => String(x || "").toLowerCase().includes(q));
@@ -3098,7 +3109,7 @@ function whoList(id, more = {}) {
     known ? null : el("option", { value: "", selected: true, text: tr("Choose a person") }),
     known && !only(one) ? el("option", { value: id, selected: true, text: one.name + " · " + tr("does not have it") }) : null,
     WHO_GROUPS.map(([, label, has]) => { const list = allPeople().filter((p) => has(p) && only(p)); return list.length ? el("optgroup", { label: groupLabel(label) }, list.map((p) => el("option", { value: p.person_id, selected: p.person_id === id ? true : null, text: [p.name, whoState(p, true), p.role].filter(Boolean).join(" · ") }))) : null; }));
-  return el("div", { id: "who-list" }, more.over, el("div", { class: "frame who-frame" }, el("div", { class: "phead" }, el("h2", { class: "h2", text: tr("People") }), el("span", { class: "count num", text: String(allPeople().filter(only).length) })), search, box), el("label", { class: "field who-pick" }, el("span", { class: "lbl", text: tr("Person") }), pick));
+  return el("div", { id: "who-list" }, more.over, el("div", { class: "frame who-frame" }, el("div", { class: "phead" }, el("h2", { class: "h2", text: tr("People") }), el("span", { class: "count num", text: String(allPeople().filter(only).length) })), el("div", { class: "find" }, el("span", { "aria-hidden": "true", html: GLASS }), search), box), el("label", { class: "field who-pick" }, el("span", { class: "lbl", text: tr("Person") }), pick));
 }
 const nobody = () => el("div", { class: "frame empty", id: "one-none" }, el("p", { class: "h2", text: tr("Choose a person") }));
 function oneInSight() {
@@ -3108,10 +3119,10 @@ function oneInSight() {
   if (top < edge) window.scrollBy({ top: top - edge - 12, behavior: "instant" });
 }
 const chosenRow = () => $("#who-list .is-chosen .person-open");
-const rowBack = () => el("button", { type: "button", class: "btn quiet to-row", text: tr("Show in the list"), onclick: () => {
+const rowBack = () => el("button", { type: "button", class: "btn quiet to-row", "aria-label": tr("Show in the list"), title: tr("Show in the list"), onclick: () => {
   const row = chosenRow();
   if (row) { row.scrollIntoView({ block: "center", behavior: "instant" }); row.focus({ preventScroll: true }); }
-} });
+} }, el("span", { class: "to-row-words", text: tr("Show in the list") }), el("span", { class: "to-row-sign", text: "↑" }));
 function rowSight() {
   const btn = $(".to-row"), row = btn && chosenRow(), r = row && row.getBoundingClientRect(), pinned = document.querySelector(".kit-top");
   if (btn) btn.classList.toggle("is-needed", !!r && r.height > 0 && (r.top >= window.innerHeight || r.bottom <= (pinned ? pinned.getBoundingClientRect().bottom : 0)));
@@ -3126,15 +3137,15 @@ function renderPeople() {
 
 Object.assign(RU, {
   "{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.": "{name}: добавлен, но ответ потерян, и код доступа никто не видел. Выдайте новый код.",
-  "It is not known whether {name} was added.": "Неизвестно, добавлен ли человек: {name}.",
+  "It is not known whether {name} was added.": "Неизвестно, добавлен ли сотрудник: {name}.",
   "What you typed in the card is not saved and will be dropped.": "То, что вы ввели в карточке, не сохранено и пропадёт.",
   "Nothing was switched: what you saved just before did not go through, or it is not known. Look at the card first.": "Ничего не переключено: предыдущее сохранение не прошло, или о нём ничего не известно. Сначала проверьте карточку.",
   "Switching on {name}": "Включение: {name}", "Switching off {name}": "Отключение: {name}", "Open tasks of {name}": "Открытые задачи: {name}", "Details of {name}": "Данные: {name}",
   "Details": "Данные", "Rights: {n} of {m}": "Права: {n} из {m}", "Give rights": "Выдать права", "No right yet: every tool is closed to them.": "Прав пока нет: все инструменты закрыты.",
-  "They are signed out at once and cannot sign in. Their rights are kept, nothing is deleted.": "Человек сразу выйдет из системы и не сможет войти. Права сохраняются, ничего не удаляется.",
+  "They are signed out at once and cannot sign in. Their rights are kept, nothing is deleted.": "Сотрудник сразу выйдет из системы и не сможет войти. Права сохраняются, ничего не удаляется.",
   "Issue a passcode first: without one they cannot sign in.": "Сначала выдайте код: без него войти нельзя.",
   "{who} added them.": "Кто добавил: {who}.",
-  "There is a person with that name now. It is not known whether you added them or somebody else did. Look at their card.": "Человек с таким именем теперь есть. Неизвестно, добавили его вы или кто-то другой. Посмотрите карточку.",
+  "There is a person with that name now. It is not known whether you added them or somebody else did. Look at their card.": "Сотрудник с таким именем теперь есть. Неизвестно, добавили его вы или кто-то другой. Посмотрите карточку.",
   "Somebody else has changed the same thing meanwhile. Choose what is to stand.": "Тем временем кто-то другой изменил то же самое. Выберите, что оставить.",
   "On file now": "Сейчас записано", "You typed": "Вы ввели", "Keep what I typed": "Оставить моё", "Take what is on file": "Взять записанное",
 });
@@ -3512,7 +3523,7 @@ Object.assign(RU, {
   "Your new passcode is on its way. Wait for it.": "Ваш новый код доступа уже создаётся. Дождитесь его.",
   "A new passcode was issued, but the answer was lost, so nobody has seen it.": "Новый код выдан, но ответ потерялся, и его никто не видел.",
   "You can look it up here.": "Его можно посмотреть здесь.", "Issue a new one.": "Выдайте новый.",
-  "Passcode set": "Код задан", "They have no right yet. Give rights next.": "Прав у человека пока нет. Следующий шаг: выдать права.",
+  "Passcode set": "Код задан", "They have no right yet. Give rights next.": "Прав у сотрудника пока нет. Следующий шаг: выдать права.",
 });
 function codeBox(code, id) {
   const out = el("output", { class: "code", id, text: code });
@@ -3716,7 +3727,7 @@ const unseenSay = (p) => (unseenOf(p) === "new"
   : tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }));
 
 Object.assign(RU, {
-  "Who": "Кто", "Whom": "Кому", "What": "Что", "This person": "Этот человек", "History of {name}": "История: {name}", "Whose history": "Чья история",
+  "Who": "Кто", "Whom": "Кому", "What": "Что", "This person": "Этот сотрудник", "History of {name}": "История: {name}", "Whose history": "Чья история",
   "The latest {n} of {m} changes.": "Последние изменения: {n} из {m}.", "Those among the latest {n} changes.": "Из последних изменений ({n}).", "Show all": "Показать все",
   "a right that is no longer used ({k})": "право, которого больше нет ({k})",
 });
@@ -3823,11 +3834,11 @@ Object.assign(RU, {
   'Needs "{right}".': "Нужно право «{right}».", 'Waits for "{right}".': "Ждёт ответа по праву «{right}».", 'It goes with "{right}", and that is not known.': "Зависит от права «{right}», а о нём ничего не известно.",
   '"{also}" goes off with it.': "Вместе с ним выключается «{also}».", '"{also}" and "{also2}" go off with it.': "Вместе с ним выключаются «{also}» и «{also2}».",
   'Needs "{right}" and goes off with it.': "Требует права «{right}» и выключается вместе с ним.",
-  '"See tickets" is off: this person can sell, but cannot look up past tickets.': "Право «Видеть чеки» выключено: человек может продавать, но не может искать прошлые чеки.",
-  "{name} is switched off. These rights come back when the person is switched on.": "{name}: отключён. Эти права вернутся, когда человека включат.",
+  '"See tickets" is off: this person can sell, but cannot look up past tickets.': "Право «Видеть чеки» выключено: сотрудник может продавать, но не может искать прошлые чеки.",
+  "{name} is switched off. These rights come back when the person is switched on.": "{name}: отключён. Эти права вернутся, когда сотрудника включат.",
   "Who has this right?": "У кого есть это право?", "Everybody": "Все", "Nobody has this right.": "Этого права нет ни у кого.", "{n} of them switched off": "из них отключено: {n}", "not known: {n}": "неизвестно: {n}",
 });
-PL.haveIt = { en: ["person has it", "people have it"], ru: ["человек с этим правом", "человека с этим правом", "человек с этим правом"] };
+PL.haveIt = { en: ["person has it", "people have it"], ru: ["сотрудник с этим правом", "сотрудника с этим правом", "сотрудников с этим правом"] };
 const rightKey = (p, key) => "right|" + p.person_id + "|" + key;
 const GOES_WITH = { can_view_performance: NEEDS_PERF, can_manage_stock: ["can_edit_stock"] };
 const NEEDS = Object.fromEntries(Object.entries(GOES_WITH).flatMap(([k, ks]) => ks.map((x) => [x, k])));
@@ -4066,10 +4077,10 @@ Object.assign(RU, {
   "Passcode looked up": "Просмотр кода доступа", "Administrator's passcode replaced": "Новый код администратора",
   "Signed in on a new device: {what}.": "Вход с нового устройства: {what}.", "Device forgotten: {what}.": "Устройство забыто: {what}.",
   "An old device was forgotten to make room for a new one: {what}.": "Старое устройство забыто, чтобы запомнить новое: {what}.",
-  "A new device was not remembered: this person already has {count} remembered devices, all used by others too. Forget one in Devices.": "Новое устройство не запомнено: у этого человека их уже {count}, и всеми пользуются и другие. Забудьте одно из них в разделе «Устройства».",
-  "A new device ({label}) was not remembered: this person already has {count} remembered devices, all used by others too. Forget one in Devices.": "Новое устройство ({label}) не запомнено: у этого человека их уже {count}, и всеми пользуются и другие. Забудьте одно из них в разделе «Устройства».",
+  "A new device was not remembered: this person already has {count} remembered devices, all used by others too. Forget one in Devices.": "Новое устройство не запомнено: у этого сотрудника их уже {count}, и всеми пользуются и другие. Забудьте одно из них в разделе «Устройства».",
+  "A new device ({label}) was not remembered: this person already has {count} remembered devices, all used by others too. Forget one in Devices.": "Новое устройство ({label}) не запомнено: у этого сотрудника их уже {count}, и всеми пользуются и другие. Забудьте одно из них в разделе «Устройства».",
   "{count} wrong passcodes on one remembered device (#{device}); that device is paused for 15 minutes.": "Неверных кодов с одного запомненного устройства (#{device}): {count}. Вход с него приостановлен на 15 минут.",
-  "{count} wrong passcodes across the devices one person first signed in on in the last 24 hours; those devices are paused for 15 minutes.": "Неверных кодов с устройств, появившихся у одного человека за 24 часа: {count}. Вход с них приостановлен на 15 минут.",
+  "{count} wrong passcodes across the devices one person first signed in on in the last 24 hours; those devices are paused for 15 minutes.": "Неверных кодов с устройств, появившихся у одного сотрудника за 24 часа: {count}. Вход с них приостановлен на 15 минут.",
   "{count} wrong passcodes from one address; that address is paused for 15 minutes.": "Неверных кодов с одного адреса: {count}. Вход с него приостановлен на 15 минут.",
   "{count} wrong passcodes from unknown addresses; sign-in from unknown addresses is paused for 15 minutes.": "Неверных кодов с неизвестных адресов: {count}. Вход с неизвестных адресов приостановлен на 15 минут.",
   "Passcode looked up: {whose}, by {who}.": "Просмотрен код доступа: {whose}. Кто смотрел: {who}.",
@@ -4139,11 +4150,21 @@ async function noticesOnFile(ids, kind) {
   if (among(found.rows).length < ids.length) throw new Error("not found");
   return among(found.rows);
 }
+function nowRead(ids, changed) {
+  const d = S.notices.data, those = new Set(ids);
+  if (!d) return;
+  d.rows.forEach((n) => { if (those.has(n.id)) n.read = true; });
+  d.unread = Math.max(0, (d.unread || 0) - changed);
+}
 const READ_MAX = 500;
 async function sendRead(ids) {
   const token = S.token;
   let changed = 0;
-  for (let i = 0; i < ids.length && !gone(token); i += READ_MAX) changed += (await api("notices_read", { ids: ids.slice(i, i + READ_MAX) })).changed;
+  for (let i = 0; i < ids.length && !gone(token); i += READ_MAX) {
+    const part = ids.slice(i, i + READ_MAX), r = await api("notices_read", { ids: part });
+    changed += r.changed; changes++;
+    if (!gone(token)) nowRead(part, r.changed);
+  }
   return { changed };
 }
 function readNotices(key, ids) {
@@ -4151,8 +4172,7 @@ function readNotices(key, ids) {
   const done = saveRun({ key: "read|" + key, kind: "notices", ids,
     send: () => sendRead(ids),
     stands: async () => (await noticesOnFile(ids, kind)).every((n) => n.read),
-    took: (r) => { const d = S.notices.data; if (d) { d.rows.forEach((n) => { if (ids.includes(n.id)) n.read = true; }); if (r) d.unread = Math.max(0, (d.unread || 0) - r.changed); }
-      if (!r) toast(savedSay(null, "")); renderAll(); if (r) load("notices", true); },
+    took: (r) => { nowRead(ids, 0); if (!r) toast(savedSay(null, "")); renderAll(); if (r) load("notices", true); },
     failed: (e, why) => { toast(refused(tr("Notices"), why), true); renderAll(); load("notices", true); },
     unsure: renderAll });
   renderAll();

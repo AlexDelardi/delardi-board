@@ -3,7 +3,7 @@
    in the card (historyBox) one person's. The snapshot brings the latest 200 lines; older ones are asked for (action "history"), 100
    at a time. The service from before wave 6 has no such action and sends no total (log_total): there is no "Show older" then. */
 Object.assign(RU, {
-  "Who": "Кто", "Whom": "Кому", "What": "Что", "This person": "Этот человек", "History of {name}": "История: {name}", "Whose history": "Чья история",
+  "Who": "Кто", "Whom": "Кому", "What": "Что", "This person": "Этот сотрудник", "History of {name}": "История: {name}", "Whose history": "Чья история",
   "The latest {n} of {m} changes.": "Последние изменения: {n} из {m}.", "Those among the latest {n} changes.": "Из последних изменений ({n}).", "Show all": "Показать все",
   "a right that is no longer used ({k})": "право, которого больше нет ({k})",
 });
