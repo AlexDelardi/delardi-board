@@ -303,6 +303,15 @@ module.exports = async (run, browser) => {
     check("reopen: 'Waiting' comes back, as the history says", (await again("Learn the new collection")) === "waiting", taskOf("Learn the new collection").status);
     check("reopen: with nothing said about it, 'To do'", (await again(WINDOW)) === "todo");
     check("reopen: it is said, with no question and no bar", (await toastText(page)) === "Reopened." && !(await page.$(".kit-undo")));
+    // the task is open beside the list: it follows, too, and the press on another status meanwhile stands
+    await page.waitForTimeout(550); await page.click(rowOf("Old finished floor task") + " .task-open"); await reading(page, "Old finished floor task"); const o = taskOf("Old finished floor task"), stand = () => page.$eval("#t-status [aria-pressed=true]", (n) => n.getAttribute("data-v"));
+    mock.logged(o.title, "changed", "Zz Lena Lead", { changed: ["status:waiting"] }); mock.logged(o.title, "changed", "Zz Lena Lead", { changed: ["status:done"] });
+    await page.click(box(o.title)); await page.waitForFunction(() => !saveNow); await page.waitForTimeout(80);
+    check("reopen, the task is open beside: it shows the status that came back", o.status === "waiting" && (await stand()) === "waiting", [o.status, await stand()]);
+    await page.click("#t-status [data-v=done]"); await undoText(page); await page.evaluate(() => kitUndoClear()); await page.waitForTimeout(700);
+    net.save = [250, 150]; await page.click(box(o.title)); await page.waitForTimeout(60); await page.click("#t-status [data-v=in_progress]"); await page.waitForFunction(() => !saveNow); await page.waitForTimeout(80);
+    check("reopen, then another status at once: that one stands", o.status === "in_progress" && (await stand()) === "in_progress", [o.status, await stand()]);
+    await page.click("#panel-close"); net.save = [];
     // finished and opened again in the meantime: nothing is sent
     other("lead", "save", { task: { task_id: taskOf(BRACELET).task_id, status: "in_progress" } });
     const n = callsOf("save").length;

@@ -131,7 +131,7 @@ function reopen(t) {
   const last = press(id, "todo");
   hold(t);
   saveRun({ look: lookAt(id, (x) => x.status !== "done"), failed: notTaken(t, last), send: undone(id),
-    took: (r) => { if (last()) settled(t, r, 3000); else putTask(r); last.over(true); toast(tr("Reopened.")); renderAll(); } });
+    took: (r) => { const stands = last(); last.over(true); if (stands) settled(t, r, 3000); else putTask(r); toast(tr("Reopened.")); renderAll(); } });
 }
 
 /* --------------------------------------------------------------- task rows */

@@ -332,6 +332,9 @@ module.exports = async (run, browser) => {
     // a step added in reading
     await readTitle(page, "Zz ring, newer name"); net.save = ["lost"]; net.task = [undefined, "abort"]; await page.fill("#t-step", "Zz one more"); await page.click("#t-step-add"); await page.waitForSelector("#panel-err"); await leave(); await settled();
     check("left: a step that is stored, × and Leave: its row counts it", /Steps: 1 of 3/.test(await page.textContent("#list .task:has-text('Zz ring, newer name')")), await page.textContent("#list .task:has-text('Zz ring, newer name')"));
+    // a comment
+    await readTitle(page, "Zz ring, newer name"); net.comment = ["lost"]; net.task = ["abort"]; await page.fill("#t-comment", "Zz words"); await page.click("#t-comment-send"); await page.waitForSelector("#t-comment-err"); await leave(); await settled();
+    check("left: a comment that is stored, × and Leave: its row counts it", /2 comments/.test(await page.textContent("#list .task:has-text('Zz ring, newer name')")), await page.textContent("#list .task:has-text('Zz ring, newer name')"));
     // nothing in doubt: nothing more is asked
     const n = callsOf("snapshot").length; await openTitle(page, "Zz ring, newer name"); await page.fill("#t-notes", "Zz dropped"); await leave(); await settled();
     check("left: with nothing in doubt the lists are not asked again", callsOf("snapshot").length === n);
