@@ -4,8 +4,8 @@
 function clientChips(t) {
   const cs = t.clients || [];
   if (!cs.length) return null;
-  if (!me().crm || cs.every((c) => !c.name)) return el("span", { class: "tag info client-tag", text: cs.length === 1 ? tr("Client attached") : tr("{n} clients attached", { n: cs.length }) });
-  return cs.map((c) => el("span", { class: "tag info client-tag", text: c.name || c.client_id }));
+  if (!me().crm || cs.every((c) => !c.name)) return chip(cs.length === 1 ? tr("Client attached") : tr("{n} clients attached", { n: cs.length }), "info", "client-tag");
+  return cs.map((c) => chip(c.name || c.client_id, "info", "client-tag"));
 }
 function taskRow(t, opts) {
   const o = opts || {};
@@ -13,12 +13,10 @@ function taskRow(t, opts) {
   const g = done ? null : dueGroup(t.due_on);
   const steps = t.checklist || [], ticked = steps.filter((c) => c.done).length;
   const meta = [
-    o.scope === false ? null : el("span", { class: "tag line", text: scopeName(t.scope_id) }),
-    t.priority === "high" && !done ? el("span", { class: "tag act", text: tr("High") }) : null,
-    done ? null : t.status !== "todo" ? el("span", { class: "tag info", text: statusName(t.status) }) : null,
-    t.sensitive ? el("span", { class: "tag alert", text: tr("Sensitive") }) : null,
-    done ? el("span", { class: "meta-bit", text: tr("done {d}", { d: fmtDate(t.done_at) }) })
-      : t.due_on ? el("span", { class: "meta-bit due" + (g === "overdue" ? " late" : ""), text: tr("due {d}", { d: dayLabel(t.due_on) }) }) : null,
+    o.scope === false ? null : chip(scopeName(t.scope_id), "line"),
+    t.priority === "high" && !done ? chip(tr("High"), "act") : null,
+    done ? null : t.status !== "todo" ? chip(statusName(t.status), "info") : null,
+    t.sensitive ? chip(tr("Sensitive"), "info") : null,
     o.owner === false ? null : el("span", { class: "meta-bit who", text: (t.owner || tr("Nobody")) + (t.helper ? " + " + t.helper : "") }),
     steps.length ? el("span", { class: "meta-bit", text: tr("{done} of {all}", { done: ticked, all: steps.length }) + " ✓" }) : null,
     t.comments ? el("span", { class: "meta-bit", text: pl(t.comments, "comment") }) : null,
@@ -26,50 +24,48 @@ function taskRow(t, opts) {
   ];
   const quick = el("button", { type: "button", class: "btn quick", "data-id": t.task_id,
     onclick: (ev) => { ev.stopPropagation(); quickStatus(t, done ? "todo" : "done"); }, text: tr(done ? "Reopen" : "Mark done") });
-  const open = el("button", { type: "button", class: "task-open", "aria-label": t.title, onclick: () => openTask(t.task_id) },
-    el("span", { class: "item task-title", text: t.title }),
-    el("span", { class: "task-meta" }, meta));
-  return el("li", { class: "task" + (done ? " is-done" : "") + (g === "overdue" ? " is-late" : "") + (t.priority === "high" && !done ? " is-high" : ""), "data-id": t.task_id }, open, quick);
+  return listRow({ id: t.task_id, cls: [done ? "is-done" : "", g === "overdue" ? "is-late" : ""].filter(Boolean).join(" "), label: t.title, title: t.title, meta, after: quick, current: isOpen(t.task_id), open: () => openTask(t.task_id),
+    end: done ? tr("done {d}", { d: fmtDate(t.done_at) }) : t.due_on ? el("span", { class: "due" + (g === "overdue" ? " late" : ""), text: tr("due {d}", { d: dayLabel(t.due_on) }) }) : null });
 }
+const isOpen = (id) => !!S.panel && S.panel.id === id;
 const quickStatus = (t, status) => saveQuick(t, { status }, (x) => x.status === status, () => tr(status === "done" ? "Done." : "Reopened."));
 const byDue = (a, b) => (a.due_on || "9999").localeCompare(b.due_on || "9999") || (a.priority === "high" ? 0 : 1) - (b.priority === "high" ? 0 : 1) || a.created_at.localeCompare(b.created_at);
 function newTaskButton() {
-  return el("button", { type: "button", class: "btn primary", id: "new-task", onclick: () => openTask(null), text: "+ " + tr("New task") });
+  return el("button", { type: "button", class: "btn primary", id: "new-task", onclick: () => openTask(null), text: tr("New task") });
 }
-function screenHead(title, aside) {
-  return el("div", { class: "screen-head" }, el("h1", { class: "title", tabindex: "-1", text: title }), el("div", { class: "aside" }, freshBox(), aside));
-}
+// A screen is a frame. Its head: the title with how old the list is, the ribbon (the Archive is one list for both), a button.
+const listScreen = (id, title, tools) => el("section", { class: "screen frame", id }, pageHead({ title, meta: freshBox(), tools }));
 
 /* ----------------------------------------------------------------- screens */
 function renderMy(main) {
-  const sec = el("section", { class: "screen", id: "screen-my" }, screenHead(tr("My tasks"), newTaskButton()));
+  const sec = listScreen("screen-my", tr("My tasks"), [ribbonSwitch(), newTaskButton()]);
   main.append(sec);
   if (pending(sec)) return;
   const mine = tasksHere().filter((t) => t.status !== "done" && (t.owner === S.name || t.helper === S.name)).sort(byDue);
-  if (!mine.length) { sec.append(el("p", { class: "notice", id: "my-empty", text: tr("Nothing here. Enjoy it, or add a task.") })); return; }
+  if (!mine.length) { sec.append(emptyBox("my-empty", tr("Nothing here. Enjoy it, or add a task."))); return; }
   for (const [key, label] of [["overdue", "Overdue"], ["today", "Today"], ["week", "This week"], ["later", "Later"], ["none", "No date"]]) {
     const list = mine.filter((t) => dueGroup(t.due_on) === key);
     if (!list.length) continue;
-    sec.append(el("h2", { class: "sec-title" + (key === "overdue" ? " late" : ""), "data-group": key }, tr(label), el("span", { class: "count", text: String(list.length) })),
+    sec.append(groupHead(tr(label), list.length, { key, late: key === "overdue" }),
       el("ul", { class: "tasks", "data-group": key }, list.map((t) => taskRow(t, { owner: t.owner !== S.name }))));
   }
 }
 function renderDone(main) {
-  const sec = el("section", { class: "screen", id: "screen-done" }, screenHead(tr("Done"), null));
+  const sec = listScreen("screen-done", tr("Done"), ribbonSwitch());
   main.append(sec);
   if (pending(sec)) return;
   const list = tasksHere().filter((t) => t.status === "done").sort((a, b) => String(b.done_at).localeCompare(String(a.done_at)));
-  sec.append(el("p", { class: "small", text: tr("Finished tasks stay here for 60 days.") }));
-  if (!list.length) { sec.append(el("p", { class: "notice", id: "done-empty", text: tr("No finished tasks in the last 60 days.") })); return; }
+  if (!list.length) { sec.append(emptyBox("done-empty", tr("No finished tasks in the last 60 days."))); return; }
+  sec.append(el("p", { class: "small list-note", text: tr("Finished tasks stay here for 60 days.") }));
   sec.append(el("ul", { class: "tasks" }, list.map((t) => taskRow(t))));
 }
 // What a screen shows while the tasks are loading or could not be loaded. → true when it should stop there.
 function pending(sec) {
   if (S.err) {
-    sec.append(el("p", { class: "notice", role: "alert", id: "doc-err" }, said(S.err) + " ", el("button", { type: "button", class: "btn", onclick: () => loadTasks(), text: tr("Try again") })));
+    sec.append(errorBox("doc-err", said(S.err), () => loadTasks()));
     return true;
   }
-  if (!S.doc) { sec.append(el("p", { class: "small", role: "status", id: "doc-loading", text: tr("Loading the tasks…") })); return true; }
+  if (!S.doc) { sec.append(loadingBox("doc-loading", tr("Loading the tasks…"))); return true; }
   const old = staleErr(); if (old) sec.append(old);
   return false;
 }
@@ -133,11 +129,7 @@ function restoreTook(id, r) {
     focusArchive(Math.max(i, 0));
     if (more) loadArchive(true);                   // a hidden task takes the freed place, and the line says what is true
   } else if (!S.panel) {
-    // Restored from the panel over a live list: focus to the task's row there, else to the section's heading.
-    let n = null;
-    for (const li of document.querySelectorAll("main .task")) if (li.getAttribute("data-id") === id) { n = li.querySelector(".task-open"); break; }
-    if (!n) n = $("main h1.title");
-    if (n) n.focus();
+    focusRow({ id });                              // restored from the panel over a live list
   }
 }
 function archiveRow(t) {
@@ -146,28 +138,25 @@ function archiveRow(t) {
   const parts = dated ? tr("Archived by {who}, {when}", { who: t.archived_by, when: "\u0001" }).split("\u0001") : [tr("Archived")];
   const when = dated ? fmtDate(t.archived_at) : "";
   const meta = [
-    el("span", { class: "tag line", text: tr(RIBBON_NAME[t.ribbon] || "") + " · " + scopeName(t.scope_id) }),
-    t.sensitive ? el("span", { class: "tag alert", text: tr("Sensitive") }) : null,
+    chip(tr(RIBBON_NAME[t.ribbon] || "") + " · " + scopeName(t.scope_id), "line"),
+    t.sensitive ? chip(tr("Sensitive"), "info") : null,
     el("span", { class: "meta-bit who", text: owner }),
     dated ? el("span", { class: "meta-bit arch" }, parts[0], el("span", { class: "when", text: when }), parts[1] || "") : el("span", { class: "meta-bit arch", text: parts[0] }),
   ];
-  const open = el("button", { type: "button", class: "task-open", "aria-label": [t.title, owner, parts.join(when)].join(", "), onclick: () => openTask(t.task_id) },
-    el("span", { class: "item task-title", text: t.title }),
-    el("span", { class: "task-meta" }, meta));
   const restore = el("button", { type: "button", class: "btn quick restore", "data-id": t.task_id, "aria-label": tr("Restore") + ": " + t.title, disabled: restoring.has(t.task_id) ? true : null,
     onclick: (ev) => { ev.stopPropagation(); restoreTask(t.task_id, ev.currentTarget, t.title); }, text: tr("Restore") });
-  return el("li", { class: "task is-archived", "data-id": t.task_id }, open, restore);
+  return listRow({ id: t.task_id, cls: "is-archived", label: [t.title, owner, parts.join(when)].join(", "), title: t.title, meta, after: restore, current: isOpen(t.task_id), open: () => openTask(t.task_id) });
 }
 function renderArchive(main) {
-  const sec = el("section", { class: "screen", id: "screen-archive" }, screenHead(trc("Archive", "section"), null));
+  const sec = listScreen("screen-archive", trc("Archive", "section"));
   main.append(sec);
   if (pending(sec)) return;
   if (!me().manage) { location.replace("#/my"); return; }          // the address typed by hand: back to My tasks
   if (!S.archive) loadArchive();
   const st = S.archive;
-  if (st.err) { sec.append(el("p", { class: "notice", role: "alert", id: "archive-err" }, said(st.err) + " ", el("button", { type: "button", class: "btn", onclick: () => { S.archive = null; renderAll(); }, text: tr("Try again") }))); return; }
-  if (!st.list) { sec.append(el("p", { class: "small", role: "status", id: "archive-loading", text: tr("Loading the archive…") })); return; }
-  if (!st.list.length) { sec.append(el("p", { class: "notice", id: "archive-empty", text: tr("Nothing is archived.") })); return; }
-  if (st.total > st.list.length) sec.append(el("p", { class: "small", id: "archive-cap", text: tr("Showing the latest {n} of {total}.", { n: st.list.length, total: st.total }) }));
+  if (st.err) { sec.append(errorBox("archive-err", said(st.err), () => { S.archive = null; renderAll(); })); return; }
+  if (!st.list) { sec.append(loadingBox("archive-loading", tr("Loading the archive…"))); return; }
+  if (!st.list.length) { sec.append(emptyBox("archive-empty", tr("Nothing is archived."))); return; }
+  if (st.total > st.list.length) sec.append(el("p", { class: "small list-note", id: "archive-cap", text: tr("Showing the latest {n} of {total}.", { n: st.list.length, total: st.total }) }));
   sec.append(el("ul", { class: "tasks", id: "archive-list" }, st.list.map(archiveRow)));
 }

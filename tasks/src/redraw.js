@@ -1,5 +1,6 @@
 /* Delardi Task tracker — redraw.js
-   renderAll() draws the page again from the state, renderPanel() (task.js) the open task. Neither takes anything from the person:
+   renderAll() draws the header and the list again from the state, renderPanel() (task.js) the open task beside or over it, which
+   renderAll() leaves alone. Neither takes anything from the person:
    the box in use keeps the focus, the caret and the marked text, the keyboard keeps its place on a button or a row, and the page
    stays scrolled where it was. A new screen starts at its top. Both wait while a word is being put together in a box (a Russian or
    Android keyboard, the suggestions of a phone), while a list of choices is open and while a card is dragged: all would be lost
@@ -72,15 +73,15 @@ function renderAll() {
   const same = drawnScreen === screen, was = placeWanted && placeWanted.screen === screen ? placeWanted : null;
   const x = window.scrollX, y = same ? (was && was.y > window.scrollY ? was.y : window.scrollY) : 0;
   drawing = true;
-  const a = document.activeElement, place = focusTake(app) || (was && (!a || a === document.body) ? { sel: was.sel, from: was.from, to: was.to } : null);
+  const a = document.activeElement, task = $("#task-panel");
+  const place = task && task.contains(a) ? null : focusTake(app) || (was && (!a || a === document.body) ? { sel: was.sel, from: was.from, to: was.to } : null);
   try {
-    app.innerHTML = "";
     if (!kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }   // an open kit dialog keeps the page inert
-    const main = el("main", { id: "main" });
-    app.append(...renderHeader(), main);
-    ROUTES[screen](main);
-    const sec = main.querySelector(".screen"), mark = sec && typeof seasonMarkEl === "function" ? seasonMarkEl("flake") : null;
-    if (mark) { sec.classList.add("in-season"); sec.prepend(mark); }
+    const top = renderHeader(), old = app.querySelector(".kit-top");
+    if (old) old.replaceWith(top); else app.append(top, el("main", { id: "main", class: "layout" }, el("div", { id: "list" })));
+    const list = $("#list");
+    list.innerHTML = "";
+    ROUTES[screen](list);
     const there = !place || focusGive(app, place);
     if (window.scrollY !== y || window.scrollX !== x) window.scrollTo({ left: x, top: y, behavior: "instant" });
     // not there, or the page still too short: tried again at the next drawing, until the person goes somewhere else

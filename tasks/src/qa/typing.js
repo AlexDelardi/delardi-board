@@ -58,7 +58,7 @@ module.exports = async (run, browser) => {
       await openId(t0);
       await page.fill(sel, "Zz pending");
       check("typing: " + what + " alone: beforeunload is prevented", (await unloadPrevented()) === true);
-      for (const [name, how] of [["×", () => page.click("#panel-close")], ["the scrim", () => page.click(".panel-scrim", { position: { x: 10, y: 10 } })],
+      for (const [name, how] of [["×", () => page.click("#panel-close")], ["another row of the list", () => page.click("#list .task:not(.is-open) .task-open")],
         ["Escape", async () => { await page.focus(sel); await page.keyboard.press("Escape"); }],
         ["opening another task", () => page.evaluate((i) => { openTask(i); }, t1)]]) {
         await how();
@@ -449,7 +449,7 @@ module.exports = async (run, browser) => {
         return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom ? [a.left, a.right, b.left, b.right] : null; });
       check("ux-03 toast " + w + ": it does not cover the close button", !cl, cl);
       // scrolled the other way: still over none of them
-      await page.evaluate(() => { document.querySelector("#task-panel .panel").scrollTop = 0; });
+      await page.evaluate(() => { document.querySelector("#task-panel").scrollTop = 0; });
       await page.waitForTimeout(50);
       const r2 = await page.evaluate(() => {
         const box = (n) => n.getBoundingClientRect();
@@ -487,7 +487,7 @@ module.exports = async (run, browser) => {
     check("ux-03 toast long error 390: the whole text is kept (text and title)", r.text === long && r.title === long, r);
     check("ux-03 toast long error 390: one line, within the heading, ellipsis", r.bottom <= r.headBottom + 1 && r.h < 48 && r.ell === "ellipsis", r);
     check("ux-03 toast long error 390: over neither the Title field nor the close button", !r.overTitle && !r.overClose, r);
-    const sp = await page.evaluate(() => [parseFloat(getComputedStyle(document.querySelector("#task-panel .panel")).scrollPaddingTop) || 0, document.querySelector("#task-panel .panel-head").getBoundingClientRect().height]);
+    const sp = await page.evaluate(() => [parseFloat(getComputedStyle(document.querySelector("#task-panel")).scrollPaddingTop) || 0, document.querySelector("#task-panel .panel-head").getBoundingClientRect().height]);
     check("ux-03 panel 390: scroll-padding-top keeps a focused field clear of the sticky heading", sp[0] >= sp[1] - 1, sp);
     // the same as an error: it stays until it is closed, whole, and still covers neither
     await page.evaluate((m) => { document.querySelector("#toast").classList.remove("show"); toastStay(m); }, long);

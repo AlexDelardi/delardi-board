@@ -1,37 +1,53 @@
-/* One task (task.js): the panel, the form, the steps, the clients, the comments, the history. */
-.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -8px -8px 8px 0; }
-.panel-head .h2 { margin: 0; }
-.panel-head .close { font-size: 22px; line-height: 1; }
+/* One task (task.js): where it stands, its form, the steps, the clients, the comments, the history. */
+/* Beside the list from 901 px: it stays in sight while the page scrolls and scrolls by itself when it is longer. At 900 px and under
+   it is a view over the whole page (kitLayer), with where it stands and × pinned at its top. */
+#task-panel { display: flex; flex-direction: column; gap: 16px; min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
+#task-panel:focus { outline: none; }
+#task-panel > * { flex: none; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.panel-head .close { flex: none; width: var(--tap); padding: 0; font-size: 22px; line-height: 1; }
+@media (min-width: 901px) {
+  #task-panel { position: sticky; top: calc(var(--kit-pin-h, 113px) + 8px); max-height: calc(100vh - var(--kit-pin-h, 113px) - 24px); max-height: calc(100dvh - var(--kit-pin-h, 113px) - 24px); }
+  .panel-head { margin: -8px -8px 8px 0; }
+}
+@media (max-width: 900px) {
+  #task-panel { position: fixed; inset: 0; z-index: 100; padding: 0 16px calc(24px + env(safe-area-inset-bottom, 0px)); background: var(--white); scroll-padding-top: 64px; }
+  .panel-head { position: sticky; top: 0; z-index: 2; min-height: 56px; margin: 0 -16px; padding: 0 4px 0 16px; background: var(--white); border-top: 3px solid var(--navy); border-bottom: 1px solid var(--mist); }
+}
+
 .task-form { display: flex; flex-direction: column; gap: 14px; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-textarea { resize: vertical; }
 .steps, .chips, .found, .comment-list, .history ul { list-style: none; margin: 0; padding: 0; }
 .step { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--mist); }
-.step-l { flex: 1 1 auto; min-width: 0; min-height: var(--tap); display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
+.step-l { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; min-height: var(--tap); overflow-wrap: anywhere; }
+:is(.step-l, .check) input { flex: none; }
 .step.ticked .step-l span { color: var(--slate); text-decoration: line-through; }
-.step-x, .chip-x { flex: 0 0 auto; min-width: var(--tap); min-height: var(--tap); padding: 0; font-size: 20px; line-height: 1; }
+.step-x, .chip-x { flex: none; min-width: var(--tap); min-height: var(--tap); padding: 0; font-size: 20px; line-height: 1; }
 .add-row { display: flex; gap: 8px; margin-top: 6px; }
 .add-row.top { align-items: flex-start; }
-.add-row input, .add-row textarea { flex: 1 1 auto; min-width: 0; }
+.add-row :is(input, textarea) { flex: 1 1 auto; min-width: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-.chip { display: inline-flex; align-items: center; gap: 2px; padding-left: 12px; background: var(--card); min-height: var(--tap); }
-.chip a { color: var(--navy); }
+.chip { display: inline-flex; align-items: center; gap: 2px; min-height: var(--tap); padding-left: 12px; background: var(--card); }
+.chip a { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); color: var(--navy); overflow-wrap: anywhere; }
+.chip > span { padding-right: 12px; }
+#t-piece-link { display: inline-flex; align-items: center; align-self: flex-start; min-height: var(--tap); }
 .found { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
-.found-pick { width: 100%; justify-content: space-between; gap: 12px; font-weight: 400; text-align: left; }
+.found-pick { justify-content: space-between; gap: 12px; width: 100%; font-weight: 400; text-align: left; }
 .check { display: flex; align-items: center; gap: 10px; min-height: var(--tap); }
 .form-err { margin: 0; color: var(--alert); font-weight: 700; }
 .form-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; }
-.from-board { margin: 16px 0 0; }
-/* an archived task in the panel: the line that says so with Restore beside it, the fields as they were */
+/* an archived task: the line that says so with Restore beside it, the fields as they were */
 .archived-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 16px; }
-.task-form fieldset.ro { display: flex; flex-direction: column; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.comments { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--mist); }
-.comments .lbl { margin: 0 0 8px; }
-.comment { padding: 8px 0; border-bottom: 1px solid var(--mist); }
+fieldset.ro { display: flex; flex-direction: column; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.comment { padding: 12px 0; border-bottom: 1px solid var(--mist); }
+.comment .small { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+.comment .small b { color: var(--navy-deep); }
 .comment p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.history { margin-top: 20px; }
-.history summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; color: var(--navy); font-weight: 700; }
+#t-comments .add-row { margin-top: 12px; }
+.from-board { margin: 16px 0 0; }
+.history summary { display: flex; align-items: center; min-height: var(--tap); color: var(--navy); font-weight: 700; cursor: pointer; }
+.history { margin-top: 12px; }
 .history li { padding: 3px 0; overflow-wrap: anywhere; }
 
 /* the question about a field that two people have changed: theirs and mine under the field's name */
@@ -39,22 +55,15 @@ textarea { resize: vertical; }
 .clash dd .small { flex: 0 0 88px; padding-top: 3px; }
 .clash dd .kit-change-val { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; }
 
-/* With the task panel open (it stays open after a Save while something is pending) the toast keeps off its fields:
-   beside the panel, over the dimmed page, where there is room; else at the top, over the panel's heading, which stays
-   in place while the panel scrolls (the close button beside it, 48 px wide, is left clear). */
-body:has(#task-panel) .toast { left: 16px; right: auto; transform: none; max-width: calc(100% - 560px - 32px); }
-@media (max-width: 759px) {
-  /* sticky from the panel's top edge: minus its padding (24 px, 16 px under 600 px) */
-  .panel-head { position: sticky; top: -24px; z-index: 2; background: var(--white); }
-  body:has(#task-panel) #toast { top: 3px; bottom: auto !important; left: max(16px, calc(100% - 544px)); right: 72px; width: auto; max-width: none; padding: 8px 16px;
+/* A message keeps off the fields of the open task (it stays open after a Save while something is pending): beside the list, over
+   the list; in a view of its own at the top, over where the task stands, which is pinned there (× is left clear). */
+@media (min-width: 901px) {
+  body:has(#task-panel) :is(#toast, #toast-stay) { right: auto; left: 24px; transform: none; max-width: calc(100% - 480px - 72px); }
+}
+@media (min-width: 1101px) { body:has(#task-panel) :is(#toast, #toast-stay) { max-width: calc(100% - 560px - 72px); } }
+@media (max-width: 900px) {
+  body:has(#task-panel) #toast { top: 6px; right: 64px; bottom: auto !important; left: 16px; width: auto; max-width: none; padding: 10px 16px; transform: none;
     /* one line, within the heading's height: a long message is cut (its whole text stays in the toast and its title) */
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* a field scrolled into view (focus, Tab) is not left under the sticky heading */
-  .panel { scroll-padding-top: 56px; }
-  body:has(#task-panel) #toast-stay { left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); }
 }
-@media (max-width: 599px) {
-  .two { grid-template-columns: minmax(0, 1fr); }
-  .panel { padding: 16px; }
-  .panel-head { top: -16px; }
-}
+@media (max-width: 599px) { .two { grid-template-columns: minmax(0, 1fr); } }

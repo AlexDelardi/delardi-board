@@ -335,7 +335,7 @@ module.exports = async (run, browser) => {
       check("archive " + label + ": everything to tap is 44 px", (await small("#app button, #app a.kit-tab")).length === 0, await small("#app button, #app a.kit-tab"));
       check("archive " + label + ": Restore stays inside its row", await page.$$eval("#archive-list .task", (ns) => ns.every((n) => { const a = n.getBoundingClientRect(), b = n.querySelector(".restore").getBoundingClientRect(); return b.right <= a.right + 1 && b.left >= a.left; })));
       await page.click("#archive-list .task .task-open"); await page.waitForSelector("#panel-archived");
-      check("archive " + label + ": the read-only panel fits, its Restore 44 px", await page.$eval("#task-panel .panel", (n) => { const r = n.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 1 && n.scrollWidth <= n.clientWidth + 1; })
+      check("archive " + label + ": the read-only panel fits, its Restore 44 px", await page.$eval("#task-panel", (n) => { const r = n.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 1 && n.scrollWidth <= n.clientWidth + 1; })
         && (await small("#task-panel button")).length === 0, await small("#task-panel button"));
       await shot(page, "t13-archive-panel-" + w);
       await page.click("#panel-close");

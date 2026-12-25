@@ -45,7 +45,8 @@ module.exports = async (run, browser) => {
   await run("quietly", async () => {
     const { ctx, page, errors, net } = await setup(browser, wide, { pass: "rep", clock: "2031-10-14T06:10:00Z" });
     const pass = async (t) => { await page.clock.fastForward(t); await quiet(page, 120); };
-    const touch = () => page.mouse.wheel(0, 1);
+    // a turn of the wheel, and the page has heard of it (the browser may tell it a moment later)
+    const touch = async () => { const heard = page.evaluate(() => new Promise((r) => addEventListener("wheel", () => r(), { once: true, capture: true, passive: true }))); await page.waitForTimeout(20); await page.mouse.wheel(0, 1); await heard; };
     await quiet(page, 50); const n0 = snaps();
     await page.clock.fastForward("01:00"); await touch(); await pass("01:00");
     check("quietly: not asked again within a few minutes", snaps() === n0);
@@ -131,15 +132,15 @@ module.exports = async (run, browser) => {
     const t = taskOf("Call back about the ring size"), id = t.task_id;
     await page.evaluate((i) => openTask(i), id); await page.waitForSelector("#task-form");
     await page.fill("#t-title", "Zz being typed"); await page.fill("#t-step", "Zz half a step"); await page.fill("#t-comment", "Zz half a comment");
-    await page.evaluate(() => { const n = document.querySelector("#t-comment"); n.focus(); n.setSelectionRange(2, 4); document.querySelector("#task-panel .panel").scrollTop = 120; });
-    const top = await page.evaluate(() => document.querySelector("#task-panel .panel").scrollTop);
+    await page.evaluate(() => { const n = document.querySelector("#t-comment"); n.focus(); n.setSelectionRange(2, 4); document.querySelector("#task-panel").scrollTop = 120; });
+    const top = await page.evaluate(() => document.querySelector("#task-panel").scrollTop);
     other("demo", "save", { task: { task_id: id, due_on: "2031-12-26", title: "Zz their title" } });
     other("demo", "comment", { task_id: id, body: "Zz she rang" });
     await back(page);
     await page.waitForFunction(() => [...document.querySelectorAll(".comment p")].some((n) => n.textContent === "Zz she rang"));
     check("open task: what others changed comes in, where nothing was typed", (await page.inputValue("#t-due")) === "2031-12-26");
     check("open task: everything typed stays", (await page.inputValue("#t-title")) === "Zz being typed" && (await page.inputValue("#t-step")) === "Zz half a step" && (await page.inputValue("#t-comment")) === "Zz half a comment");
-    check("open task: the keyboard, the marked part and the scroll stay", JSON.stringify(await page.evaluate(() => { const a = document.activeElement; return [a.id, a.selectionStart, a.selectionEnd]; })) === '["t-comment",2,4]' && Math.abs((await page.evaluate(() => document.querySelector("#task-panel .panel").scrollTop)) - top) < 2);
+    check("open task: the keyboard, the marked part and the scroll stay", JSON.stringify(await page.evaluate(() => { const a = document.activeElement; return [a.id, a.selectionStart, a.selectionEnd]; })) === '["t-comment",2,4]' && Math.abs((await page.evaluate(() => document.querySelector("#task-panel").scrollTop)) - top) < 2);
     await page.fill("#t-step", ""); await page.fill("#t-comment", "");
     await page.click("#panel-save"); await page.waitForSelector("#clash");
     check("open task: the title both changed is still asked about", (await page.textContent("#clash .theirs")) === "Zz their title");

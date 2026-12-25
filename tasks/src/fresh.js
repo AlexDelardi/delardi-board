@@ -55,6 +55,6 @@ function byTheClock() {
 setInterval(byTheClock, 30000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") askAgain(); });
 // For the top of a screen: how old the lists are, with Refresh; and under it, why the last one brought nothing.
-const freshBox = () => (S.doc ? el("div", { class: "fresh" }, el("span", { class: "small", id: "as-of", text: tr("As of {t}", { t: fmtTime(S.at) }) }),
+const freshBox = () => (S.doc ? el("span", { class: "fresh" }, el("span", { class: "small", id: "as-of", text: tr("As of {t}", { t: fmtTime(S.at) }) }),
   el("button", { type: "button", class: "btn subtle", id: "refresh", disabled: S.loading ? true : null, onclick: askAgain, text: tr(S.loading ? "Refreshing…" : "Refresh") })) : null);
-const staleErr = () => (S.doc && S.staleErr ? el("p", { class: "notice", role: "alert", id: "stale-err", text: said(S.staleErr) + " " + tr("The list below is from {t}.", { t: fmtTime(S.at) }) }) : null);
+const staleErr = () => (S.doc && S.staleErr ? errorBox("stale-err", said(S.staleErr) + " " + tr("The list below is from {t}.", { t: fmtTime(S.at) })) : null);

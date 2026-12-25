@@ -65,7 +65,7 @@ module.exports = async (run, browser) => {
     const page_src = ["", "css"].flatMap((d) => fs.readdirSync(path.join(__dirname, "..", d)).filter((f) => /\.(js|css|html)$/.test(f)).map((f) => src(path.join(d, f)))).join("\n"), api_src = src(path.join("api", "index.ts"));
     check("no inbox: the page's source does not name it", !/inbox|suggestions drafted|\.sug\b|sug-act/i.test(page_src));
     check("no inbox: the service has no inbox action and calls no inbox function", !/inbox/i.test(api_src) && /action === "archived"/.test(api_src) && /call\("tsk_archived", \{ p_user: name \}\)/.test(api_src));
-    check("no inbox: the old modal's styles and selector are gone, the panel's stay", !/modal-wrap/.test(page_src) && /\.panel-wrap/.test(src("app.js")));
+    check("no inbox: the old modal's styles and selector are gone, the panel's stay", !/modal-wrap/.test(page_src) && /#task-panel/.test(src("app.js")) && /#task-panel \{/.test(src("css/task.css")));
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
     await page.click("#ribbon-switch [data-ribbon=backoffice]");
     check("no inbox: no Inbox tab on Backoffice, for the login that had it", !(await page.$("#tab-inbox")) && !/Inbox/.test(await page.textContent(".kit-tabs")));
@@ -106,7 +106,7 @@ module.exports = async (run, browser) => {
       check(label + ": no text under 11 px", (await tiny()).length === 0, await tiny());
       if (phone) {
         check(label + ": the header is one slim row with a menu button", (await barParts(page)) === "brand,title,burger" && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56, await barParts(page));
-        check(label + ": the ribbon switch sits under the tabs, across the width", await page.$eval("#ribbon-bar .ribbon-switch", (n) => n.getBoundingClientRect().width > window.innerWidth * 0.8));
+        check(label + ": the ribbon switch stands in the head of the list, with New task across its width", await page.$eval(".page-head .page-tools:has(.ribbon-switch):has(#new-task)", (n) => n.getBoundingClientRect().width > window.innerWidth * 0.8));
         await openMenu(page);
         check(label + ": the menu holds the person, the tools, the sections, the language and the lock", !!(await page.$("#kit-menu [data-part=tools]")) && !!(await page.$("#kit-menu [data-part=sections]")) && !!(await page.$("#kit-menu .kit-lang")) &&
           /Zz Tessa Boss/.test(await page.textContent("#kit-menu [data-part=person]")) && /Lock/.test(await page.textContent("#kit-menu [data-part=lock]")));
@@ -126,7 +126,7 @@ module.exports = async (run, browser) => {
       check(label + ": Team's filters and buttons are 44 px", (await small("#screen-team select, #screen-team input, #screen-team button")).length === 0, await small("#screen-team select, #screen-team input, #screen-team button"));
       await shot(page, "t10-team-" + w);
       await page.click(".task:has-text('Call back about the ring') .task-open"); await page.waitForSelector("#task-form");
-      check(label + ": the task panel fits the screen", await page.$eval("#task-panel .panel", (n) => { const r = n.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 1 && n.scrollWidth <= n.clientWidth + 1; }));
+      check(label + ": the task panel fits the screen", await page.$eval("#task-panel", (n) => { const r = n.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 1 && n.scrollWidth <= n.clientWidth + 1; }));
       check(label + ": everything to tap in the panel is 44 px", (await small("#task-panel button, #task-panel input:not([type=checkbox]), #task-panel select, #task-panel textarea, #task-panel .step-l")).length === 0,
         await small("#task-panel button, #task-panel input:not([type=checkbox]), #task-panel select, #task-panel textarea, #task-panel .step-l"));
       check(label + ": no text under 11 px in the panel", (await tiny()).length === 0, await tiny());

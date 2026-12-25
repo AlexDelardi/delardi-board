@@ -11,14 +11,15 @@ module.exports = async (run, browser) => {
     check("my: done tasks and other people's are not listed", !(await titles(page, "#screen-my")).some((t) => /Old finished|Count the showcase|VIP evening/.test(t)));
     check("my: the tab counts my open tasks", (await page.textContent("#tab-my .count")) === "6");
     const row = "ul[data-group=overdue] .task";
-    const meta = await page.textContent(row + " .task-meta");
+    const meta = await page.textContent(row + " .task-open");
     check("my: an overdue task shows its scope, priority, due day, checklist progress, comments and client", /CRM/.test(meta) && /High/.test(meta) && /due/.test(meta) && /1 of 2/.test(meta) && /1 comment/.test(meta) && /Zz Amira Stone/.test(meta), meta);
-    const paint = await page.evaluate(() => { const c = (n) => getComputedStyle(n); const row = document.querySelector("ul[data-group=today] .task"), late = document.querySelector("ul[data-group=overdue] .task");
-      return { page: c(document.body).backgroundColor, card: c(row).backgroundColor, edge: c(row).borderLeftColor, late: c(late).borderLeftColor, gap: parseFloat(c(row.parentElement).rowGap) }; });
-    check("my: tasks are white cards on a tinted page, set apart from each other", paint.page === "rgb(238, 241, 247)" && paint.card === "rgb(255, 255, 255)" && paint.gap >= 8, paint);
-    check("my: a late task's edge is the alert colour, an ordinary one's is not", paint.late === "rgb(140, 47, 47)" && paint.edge !== paint.late, paint);
-    check("my: an overdue date is marked late", await page.$eval(row + " .due", (n) => n.classList.contains("late")));
-    check("my: today's task reads 'due today'", /due today/.test(await page.textContent("ul[data-group=today] .task-meta")));
+    const paint = await page.evaluate(() => { const c = (n, p) => getComputedStyle(n, p), side = (n, s) => [c(n)["border" + s + "Width"], c(n)["border" + s + "Color"]].join(" "), list = document.querySelector("#screen-my"), rows = document.querySelectorAll("ul[data-group=week] .task");
+      return { page: c(document.body).backgroundColor, frame: [side(list, "Top"), side(list, "Left"), c(list).backgroundColor], rule: side(rows[0], "Bottom"), square: c(document.querySelector("h2[data-group=overdue]"), "::before").backgroundColor,
+        red: [...document.querySelectorAll("#app *")].filter((n) => n.getClientRects().length && [c(n).color, c(n).borderLeftColor, c(n).borderTopColor, c(n).backgroundColor].includes("rgb(140, 47, 47)")).length }; });
+    check("my: the list stands in a frame on a white page, its rows apart by a rule", paint.page === "rgb(255, 255, 255)" && JSON.stringify(paint.frame) === JSON.stringify(["3px rgb(8, 41, 102)", "1px rgb(143, 168, 204)", "rgb(255, 255, 255)"]) && paint.rule === "1px rgb(211, 220, 233)", paint);
+    check("my: Overdue has a small navy square, and nothing in the list is red (red is for errors)", paint.square === "rgb(0, 26, 74)" && paint.red === 0, paint);
+    check("my: an overdue date is marked late, in bold", await page.$eval(row + " .due", (n) => n.classList.contains("late") && getComputedStyle(n).fontWeight === "700"));
+    check("my: today's task reads 'due today'", /due today/.test(await page.textContent("ul[data-group=today] .task-open")));
     check("my: a floor-only login has no ribbon switch; without the manage right no Archive tab", !(await page.$("#ribbon-switch")) && !(await page.$("#tab-archive")));
     // done from the row
     await page.click(row + " .quick");

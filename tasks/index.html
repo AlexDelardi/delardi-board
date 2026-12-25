@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" translate="no">
+<html lang="en" translate="no" class="v4">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
@@ -268,37 +268,84 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
   :where(.v4) :is(.title, .h2, .phead) { break-after: avoid; }
 }
 
-body { overflow-x: hidden; -webkit-font-smoothing: antialiased; }
 html { -webkit-tap-highlight-color: transparent; }
+body { -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; cursor: pointer; }
 a { color: inherit; }
-
-.btn { min-width: var(--tap); white-space: nowrap; }
-.btn.subtle { background: transparent; color: var(--slate); border-color: transparent; font-weight: 400; }
-.btn.subtle:hover { background: var(--card); color: var(--navy); }
 .link { color: var(--navy); text-decoration: underline; text-underline-offset: 3px; }
-.seg { display: inline-flex; flex-wrap: wrap; }
-.seg .btn { min-height: var(--tap); padding: 0 14px; font-size: 13px; font-weight: 700; }
-.seg .btn + .btn { margin-left: -1px; }
-.seg .btn[aria-pressed="true"] { position: relative; background: var(--navy); border-color: var(--navy); color: #fff; }
+.btn { min-width: var(--tap); }
 
-body { background: var(--card); }
-main { padding: 24px 24px 96px; }
-.screen { max-width: 1200px; margin: 0 auto; }
-.screen.wide { max-width: 1500px; }
-.screen-head { display: flex; align-items: flex-end; justify-content: flex-end; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 8px; }
-.screen-head .title { margin: 0; flex: 1 1 auto; color: var(--navy); }
-.screen-head .aside { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.screen h1.title:focus { outline: none; }
-.screen .notice { background: var(--white); }
-.count { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 6px; border: 1px solid var(--mist); color: var(--slate); font: 700 12px/1 var(--sans); }
-.kit-tab .count { margin-left: 8px; border-color: currentColor; color: inherit; }
-.ribbon-switch { padding: 4px 0; }
-.ribbon-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 16px; border-bottom: 1px solid var(--mist); background: var(--white); }
-input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(--alert); }
+main { padding: 16px 24px 96px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 24px; }
+@media (min-width: 901px) { .layout.with-task { grid-template-columns: minmax(0, 1fr) 480px; } }
+@media (min-width: 1101px) { .layout.with-task { grid-template-columns: minmax(0, 1fr) 560px; } }
+@media (max-width: 900px) { main { padding: 16px 16px 96px; } }
+@media (max-width: 599px) { main { padding-top: 12px; } }
 
+.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--mist); }
+.page-name { display: flex; flex: 1 1 140px; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; }
+.page-name .title { margin: 0; overflow-wrap: anywhere; }
+.page-name .title:focus { outline: none; }
+.page-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .fresh { display: flex; align-items: center; gap: 4px; }
-.place-hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; }
+.fresh .btn { padding: 0 8px; }
+.season-mark { display: inline-flex; align-items: flex-start; gap: 4px; pointer-events: none; user-select: none; }
+.season-mark img { display: block; }
+.season-mark img[data-k="mini"] { margin-top: 12px; }
+@media (max-width: 599px) {
+  .title { font-size: 24px; }
+  .page-tools { width: 100%; gap: 12px; }
+  .page-tools > * { flex: 1 1 auto; }
+}
+
+.seg { display: inline-flex; flex-wrap: wrap; padding: 0 0 1px 1px; }
+.seg .btn { flex: 1 0 auto; margin: 0 0 -1px -1px; font-weight: 400; }
+.seg .btn[aria-pressed="true"] { position: relative; background: var(--navy); color: var(--white); font-weight: 700; }
+.seg .btn:focus-visible { z-index: 1; }
+@media (max-width: 599px) { .seg .btn { padding: 0 10px; } }
+.btn.subtle { background: transparent; border-color: transparent; font-weight: 400; }
+.btn.subtle:hover { background: var(--card); }
+.count { color: var(--slate); font: 13px/1 var(--sans); letter-spacing: 0; }
+.kit-tab .count { margin-left: 6px; }
+
+.group-head { display: flex; align-items: baseline; gap: 8px; margin: 20px 0 0; padding: 0 0 8px; border-bottom: 1px solid var(--mist); color: var(--slate); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.group-head.late { color: var(--navy-deep); }
+.group-head.late::before { content: ""; align-self: center; width: 8px; height: 8px; background: var(--navy-deep); }
+.page-head + .group-head { margin-top: 12px; }
+
+.tasks { list-style: none; margin: 0; padding: 0; }
+.task { display: flex; align-items: center; gap: 8px; min-height: 64px; border-bottom: 1px solid var(--mist); border-left: 3px solid transparent; }
+.tasks > :last-child { border-bottom-color: transparent; }
+.task:hover { background: var(--card); }
+.task.is-open { background: var(--card); border-left-color: var(--navy); }
+.task:is(:hover, .is-open) .tag.info { background: var(--white); border-color: var(--mist); }
+.task-open { display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-self: stretch; gap: 4px 12px; min-width: 0; min-height: var(--tap); padding: 10px 0 10px 12px; background: none; border: 0; text-align: left; }
+.task-title { color: var(--navy-deep); font: 16px/1.35 var(--sans); overflow-wrap: anywhere; }
+.task-open:hover .task-title { text-decoration: underline; text-underline-offset: 3px; }
+.task-meta { display: flex; grid-column: 1; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.task-end { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--navy-deep); font: 14px/1.3 var(--sans); text-align: right; white-space: nowrap; }
+@container kit-frame (max-width: 480px) { .task-open { grid-template-columns: minmax(0, 1fr); } .task-end { grid-column: 1; grid-row: auto; text-align: left; } }
+
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
+@media (min-width: 1101px) { .facts { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.fact { min-width: 0; }
+.fact .lbl { margin: 0 0 2px; }
+.fact dd { margin: 0; overflow-wrap: anywhere; }
+.fact .strong { font-weight: 700; }
+.crumb { margin: 0; color: var(--slate); font: 13px/1.4 var(--sans); overflow-wrap: anywhere; }
+.phead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.phead .aside { color: var(--slate); }
+
+.empty { padding: 32px 12px; color: var(--slate); text-align: center; }
+.empty p { margin: 0 0 12px; }
+.empty .h2 { color: var(--navy-deep); }
+.empty > :last-child { margin-bottom: 0; }
+.loading { margin: 0; padding: 32px 12px; color: var(--slate); text-align: center; }
+.err-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 12px 0 0; padding: 8px 0 8px 16px; border-left: 2px solid var(--alert); color: var(--navy-deep); }
+.err-box p { margin: 0; overflow-wrap: anywhere; }
+
+.place-hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; }
+.on-paper { display: none; }
 
 .toast { width: max-content; opacity: 0; pointer-events: none; transition: opacity .18s; }
 .toast.show { opacity: 1; }
@@ -308,123 +355,113 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 #toast-stay p { margin: 10px 0; }
 #toast-stay button { flex: none; width: var(--tap); height: var(--tap); padding: 0; border: 0; background: none; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
-
-.screen.in-season { position: relative; }
-.screen.in-season > .screen-head { padding-right: 150px; min-height: 48px; }
-.season-mark { position: absolute; top: -6px; right: 0; display: inline-flex; align-items: flex-start; gap: 4px; pointer-events: none; user-select: none; }
-.season-mark img { display: block; pointer-events: none; }
-.season-mark img[data-k="mini"] { margin-top: 12px; }
-
-@media (max-width: 900px) { main { padding: 16px 16px 96px; } }
-@media (max-width: 599px) {
-  main { padding: 12px 16px 96px; }
-  main, .screen, .screen > * { min-width: 0; }
-  .screen { max-width: 100%; }
-  .title { font-size: 24px; }
-  .screen-head { align-items: stretch; flex-direction: column; gap: 8px; }
-  .screen-head .aside .btn { flex: 1 1 auto; }
-  .screen.in-season > .screen-head { padding-right: 0; }
-  .screen.in-season > .screen-head .title { padding-right: 56px; }
-  .season-mark { top: 0; }
-  .seg .btn { padding: 0 10px; }
-  #ribbon-bar .ribbon-switch { display: flex; width: 100%; }
-  #ribbon-bar .ribbon-switch .btn { flex: 1 1 0; }
-}
-.sec-title { display: flex; align-items: center; gap: 10px; margin: 28px 0 8px; color: var(--navy); font: 400 21px/1.3 var(--serif); }
-.sec-title.late { color: var(--alert); }
-.sec-title .count { background: var(--white); }
-.tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.task { display: flex; align-items: stretch; gap: 8px; padding: 0 12px 0 14px; background: var(--white); border: 1px solid var(--mist); border-left: 4px solid var(--sky); }
-.task.is-high { border-left-color: var(--navy); }
-.task.is-late { border-left-color: var(--alert); }
-.task.is-done { border-left-color: var(--mist); background: transparent; }
-.task-open { flex: 1 1 auto; min-width: 0; min-height: var(--tap); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 8px 12px 0; background: none; border: 0; text-align: left; }
-.task-open:hover .task-title, .task-open:focus-visible .task-title { text-decoration: underline; text-underline-offset: 3px; }
-.task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .meta-bit { color: var(--slate); font: 13px/1.4 var(--sans); }
-.meta-bit.late { color: var(--alert); font-weight: 700; }
+.due.late { font-weight: 700; }
 .task.is-done .task-title { color: var(--slate); text-decoration: line-through; }
-.task .quick { flex: 0 0 auto; align-self: center; min-height: var(--tap); padding: 0 14px; font-size: 13px; }
+.task .quick { flex: none; margin-right: 12px; padding: 0 14px; font-size: 13px; }
 .client-tag { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 13px; }
-.task.is-archived { border-left-color: var(--mist); }
-.task.is-archived .arch .when { white-space: nowrap; }
-#archive-cap { margin: 0 0 12px; }
-@media (max-width: 599px) { .task .quick { padding: 0 10px; } }
-.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 0 0 16px; padding: 12px 14px; background: var(--white); border: 1px solid var(--mist); }
-.filter { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+.is-archived .arch .when { white-space: nowrap; }
+.list-note { margin: 12px 0 0; }
+@container kit-frame (max-width: 480px) { .task .quick { margin-right: 8px; padding: 0 10px; } }
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 16px 0; }
+.filter { display: flex; flex: 1 1 140px; flex-direction: column; gap: 4px; min-width: 0; }
 .filter.grow { flex: 1 1 220px; }
-#drag-hint { margin: 12px 0 0; }
-.cols { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 20px; align-items: start; }
-.col { min-width: 0; min-height: 120px; margin: 0 -6px; padding: 0 6px 12px; border-radius: 4px; }
-.col-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 10px 0; border-bottom: 2px solid var(--navy); color: var(--navy); font: 700 13px/1.2 var(--sans); letter-spacing: .08em; text-transform: uppercase; }
-.col-title .count { background: var(--white); }
-.col .tasks { margin-top: 10px; }
-.col .task { flex-direction: column; gap: 0; padding-bottom: 12px; }
-.col .task .quick { align-self: flex-start; }
-.col .empty { padding: 12px 0; }
+#drag-hint { display: none; margin: 0 0 12px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.col { min-width: 0; }
+.col-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 0 0 8px; border-bottom: 2px solid var(--navy); color: var(--navy-deep); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.col .none { margin: 0; padding: 12px 0; }
 .col.is-over { background: var(--mist); outline: 2px dashed var(--navy); outline-offset: 2px; }
-.col .task[draggable="true"] { cursor: grab; }
 .col .task.is-dragging { opacity: .45; }
-@media (max-width: 1099px) {
-  .cols { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .col { min-height: 0; }
-  #drag-hint { display: none; }
-  .col .task { flex-direction: row; gap: 8px; padding-bottom: 0; }
-  .col .task .quick { align-self: center; }
+@media (min-width: 1100px) {
+  .layout:not(.with-task) #drag-hint { display: block; }
+  .layout:not(.with-task) .cols { grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 16px; }
+  .layout:not(.with-task) .col { min-height: 120px; }
+  .layout:not(.with-task) .col .task { flex-direction: column; align-items: stretch; gap: 0; padding-bottom: 12px; }
+  .layout:not(.with-task) .col .task-open { grid-template-columns: minmax(0, 1fr); align-self: auto; padding-left: 8px; }
+  .layout:not(.with-task) .col .task-end { grid-column: 1; grid-row: auto; text-align: left; }
+  .layout:not(.with-task) .col .task .quick { align-self: flex-start; margin: 0 0 0 8px; }
+  .col .task[draggable="true"] { cursor: grab; }
 }
-@media (max-width: 599px) { .filter { flex: 1 1 140px; min-width: 0; } }
-.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -8px -8px 8px 0; }
-.panel-head .h2 { margin: 0; }
-.panel-head .close { font-size: 22px; line-height: 1; }
+#task-panel { display: flex; flex-direction: column; gap: 16px; min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
+#task-panel:focus { outline: none; }
+#task-panel > * { flex: none; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.panel-head .close { flex: none; width: var(--tap); padding: 0; font-size: 22px; line-height: 1; }
+@media (min-width: 901px) {
+  #task-panel { position: sticky; top: calc(var(--kit-pin-h, 113px) + 8px); max-height: calc(100vh - var(--kit-pin-h, 113px) - 24px); max-height: calc(100dvh - var(--kit-pin-h, 113px) - 24px); }
+  .panel-head { margin: -8px -8px 8px 0; }
+}
+@media (max-width: 900px) {
+  #task-panel { position: fixed; inset: 0; z-index: 100; padding: 0 16px calc(24px + env(safe-area-inset-bottom, 0px)); background: var(--white); scroll-padding-top: 64px; }
+  .panel-head { position: sticky; top: 0; z-index: 2; min-height: 56px; margin: 0 -16px; padding: 0 4px 0 16px; background: var(--white); border-top: 3px solid var(--navy); border-bottom: 1px solid var(--mist); }
+}
+
 .task-form { display: flex; flex-direction: column; gap: 14px; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-textarea { resize: vertical; }
 .steps, .chips, .found, .comment-list, .history ul { list-style: none; margin: 0; padding: 0; }
 .step { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--mist); }
-.step-l { flex: 1 1 auto; min-width: 0; min-height: var(--tap); display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
+.step-l { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; min-height: var(--tap); overflow-wrap: anywhere; }
+:is(.step-l, .check) input { flex: none; }
 .step.ticked .step-l span { color: var(--slate); text-decoration: line-through; }
-.step-x, .chip-x { flex: 0 0 auto; min-width: var(--tap); min-height: var(--tap); padding: 0; font-size: 20px; line-height: 1; }
+.step-x, .chip-x { flex: none; min-width: var(--tap); min-height: var(--tap); padding: 0; font-size: 20px; line-height: 1; }
 .add-row { display: flex; gap: 8px; margin-top: 6px; }
 .add-row.top { align-items: flex-start; }
-.add-row input, .add-row textarea { flex: 1 1 auto; min-width: 0; }
+.add-row :is(input, textarea) { flex: 1 1 auto; min-width: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-.chip { display: inline-flex; align-items: center; gap: 2px; padding-left: 12px; background: var(--card); min-height: var(--tap); }
-.chip a { color: var(--navy); }
+.chip { display: inline-flex; align-items: center; gap: 2px; min-height: var(--tap); padding-left: 12px; background: var(--card); }
+.chip a { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); color: var(--navy); overflow-wrap: anywhere; }
+.chip > span { padding-right: 12px; }
+#t-piece-link { display: inline-flex; align-items: center; align-self: flex-start; min-height: var(--tap); }
 .found { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
-.found-pick { width: 100%; justify-content: space-between; gap: 12px; font-weight: 400; text-align: left; }
+.found-pick { justify-content: space-between; gap: 12px; width: 100%; font-weight: 400; text-align: left; }
 .check { display: flex; align-items: center; gap: 10px; min-height: var(--tap); }
 .form-err { margin: 0; color: var(--alert); font-weight: 700; }
 .form-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; }
-.from-board { margin: 16px 0 0; }
 .archived-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 16px; }
-.task-form fieldset.ro { display: flex; flex-direction: column; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.comments { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--mist); }
-.comments .lbl { margin: 0 0 8px; }
-.comment { padding: 8px 0; border-bottom: 1px solid var(--mist); }
+fieldset.ro { display: flex; flex-direction: column; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.comment { padding: 12px 0; border-bottom: 1px solid var(--mist); }
+.comment .small { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+.comment .small b { color: var(--navy-deep); }
 .comment p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.history { margin-top: 20px; }
-.history summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; color: var(--navy); font-weight: 700; }
+#t-comments .add-row { margin-top: 12px; }
+.from-board { margin: 16px 0 0; }
+.history summary { display: flex; align-items: center; min-height: var(--tap); color: var(--navy); font-weight: 700; cursor: pointer; }
+.history { margin-top: 12px; }
 .history li { padding: 3px 0; overflow-wrap: anywhere; }
 
 .clash dd { display: flex; gap: 12px; margin: 4px 0 0; }
 .clash dd .small { flex: 0 0 88px; padding-top: 3px; }
 .clash dd .kit-change-val { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; }
 
-body:has(#task-panel) .toast { left: 16px; right: auto; transform: none; max-width: calc(100% - 560px - 32px); }
-@media (max-width: 759px) {
-  .panel-head { position: sticky; top: -24px; z-index: 2; background: var(--white); }
-  body:has(#task-panel) #toast { top: 3px; bottom: auto !important; left: max(16px, calc(100% - 544px)); right: 72px; width: auto; max-width: none; padding: 8px 16px;
+@media (min-width: 901px) {
+  body:has(#task-panel) :is(#toast, #toast-stay) { right: auto; left: 24px; transform: none; max-width: calc(100% - 480px - 72px); }
+}
+@media (min-width: 1101px) { body:has(#task-panel) :is(#toast, #toast-stay) { max-width: calc(100% - 560px - 72px); } }
+@media (max-width: 900px) {
+  body:has(#task-panel) #toast { top: 6px; right: 64px; bottom: auto !important; left: 16px; width: auto; max-width: none; padding: 10px 16px; transform: none;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .panel { scroll-padding-top: 56px; }
-  body:has(#task-panel) #toast-stay { left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); }
 }
-@media (max-width: 599px) {
-  .two { grid-template-columns: minmax(0, 1fr); }
-  .panel { padding: 16px; }
-  .panel-head { top: -16px; }
+@media (max-width: 599px) { .two { grid-template-columns: minmax(0, 1fr); } }
+@page { size: A4; margin: 12mm 10mm; }
+@media print {
+  main.layout { display: block; padding: 0; }
+  main.with-task #list { display: none; }
+  #task-panel { position: static; display: block; max-height: none; padding: 0; overflow: visible; }
+  #task-panel .frame + .frame { margin-top: 16px; }
+  .panel-head { position: static; min-height: 0; margin: 0 0 8px; padding: 0; border: 0; }
+  .frame { padding: 12px; }
+  .season-mark, #refresh, #drag-hint, .add-row, #t-client-q, .check:not(:has(:checked)), .history:not([open]) { display: none !important; }
+  .seg .btn[aria-pressed="true"] { display: block !important; flex: none; min-height: 0; margin: 0; padding: 0; background: none; border: 0; color: var(--navy-deep); font-weight: 400; line-height: 1.5; }
+  .page-tools .seg .btn[aria-pressed="true"] { color: var(--slate); }
+  .tag.act { background: var(--white); border-width: 2px; color: var(--navy); }
+  .on-paper { display: block; color: var(--navy-deep); white-space: pre-wrap; overflow-wrap: anywhere; }
+  :has(+ .on-paper) { display: none !important; }
+  .task, .comment, .step { break-inside: avoid; }
+  .task { min-height: 0; }
+  .group-head, .col-title { break-after: avoid; }
 }
-@media print { .season-mark { display: none; } }
 </style>
 </head>
 <body>
@@ -481,11 +518,8 @@ function sstore(key, val) {
 }
 const touchDevice = () => window.matchMedia("(pointer: coarse)").matches;
 
-const PHONE_MQ = window.matchMedia("(max-width: 599px)");
-const isPhone = () => PHONE_MQ.matches;
 const TOOL_ID = "tasks";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
-PHONE_MQ.addEventListener("change", () => { if (!S.locked) renderAll(); });
 function ribbonSwitch() {
   const rs = ribbons();
   if (rs.length < 2) return null;
@@ -493,21 +527,17 @@ function ribbonSwitch() {
     el("button", { type: "button", class: "btn", "data-ribbon": r, "aria-pressed": S.ribbon === r ? "true" : "false", onclick: () => setRibbon(r), text: tr(RIBBON_NAME[r]) })));
 }
 function renderHeader() {
-  const r = route().name, phone = isPhone();
+  const r = route().name;
   const mineOpen = S.doc ? tasksHere().filter((t) => t.status !== "done" && (t.owner === S.name || t.helper === S.name)).length : 0;
   const tabs = [["my", tr("My tasks"), mineOpen, true], ["team", tr("Team"), 0, true], ["done", tr("Done"), 0, true],
     ["archive", trc("Archive", "section"), 0, !!me().manage]]
     .filter((t) => t[3]).map(([name, label, n]) => ({ name, href: "#/" + name, label, count: n, current: r === name }));
-  const sw = r === "archive" ? null : ribbonSwitch();
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo }, t.label, t.count ? el("span", { class: "count", text: String(t.count) }) : null)),
-    phone || !sw ? null : el("div", { class: "kit-tabs-side" }, sw));
-  const top = el("div", { class: "top kit-top" },
+    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo }, t.label, t.count ? el("span", { class: "count", text: String(t.count) }) : null)));
+  return el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: kitLeave }),
     nav);
-  const bar = phone && sw ? el("div", { class: "ribbon-bar", id: "ribbon-bar" }, sw) : null;
-  return [top, bar].filter(Boolean);
 }
 
 function renderGate() {
@@ -529,7 +559,7 @@ function lockDown() {
   S.doc = null; S.err = S.staleErr = null; S.loading = false; S.panel = null; S.archive = null; restored.clear();
   S.filters = noFilters(); sstore(FILTERS_KEY, null);
   kitMenuClose();
-  document.querySelectorAll(".panel-wrap, #toast-stay").forEach((n) => n.remove());
+  document.querySelectorAll("#task-panel, #toast-stay").forEach((n) => n.remove());
   $("#app").innerHTML = "";
   renderGate();
 }
@@ -2185,6 +2215,52 @@ function seasonMarkEl(kind) {
   return box;
 }
 
+
+function pageHead(o) {
+  const tools = [].concat(o.tools || []).filter(Boolean), mark = typeof seasonMarkEl === "function" ? seasonMarkEl("flake") : null;
+  return el("div", { class: "page-head" },
+    el("div", { class: "page-name" }, el("h1", { class: "title", tabindex: "-1", text: o.title }), mark, o.meta),
+    tools.length ? el("div", { class: "page-tools" }, tools) : null);
+}
+function frame(title, aside, kids, o) {
+  const x = o || {};
+  return el("section", { class: "frame" + (x.cls ? " " + x.cls : ""), id: x.id || null },
+    title ? el("div", { class: "phead" }, typeof title === "string" ? el("h" + (x.level || 2), { class: "h2", text: title }) : title, typeof aside === "string" ? el("span", { class: "aside", text: aside }) : aside) : null,
+    kids);
+}
+const groupHead = (label, n, o) => el("h2", { class: "group-head" + (o && o.late ? " late" : ""), "data-group": (o && o.key) || null }, label, el("span", { class: "count", text: String(n) }));
+function listRow(o) {
+  return el("li", { class: "task" + (o.cls ? " " + o.cls : "") + (o.current ? " is-open" : ""), "data-id": o.id }, o.before,
+    el("button", { type: "button", class: "task-open", "aria-label": o.label, "aria-current": o.current ? "true" : null, onclick: o.open },
+      el("span", { class: "task-title", text: o.title }), el("span", { class: "task-meta" }, o.meta), o.end ? el("span", { class: "task-end" }, o.end) : null), o.after);
+}
+function markRow(list, id) {
+  for (const li of list.querySelectorAll(".task")) {
+    const on = !!id && li.getAttribute("data-id") === id, b = li.querySelector(".task-open");
+    li.classList.toggle("is-open", on);
+    if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+  }
+}
+const chip = (text, kind, cls) => el("span", { class: "tag" + (kind ? " " + kind : "") + (cls ? " " + cls : ""), text });
+const facts = (list, id) => el("dl", { class: "facts", id: id || null }, list.filter(Boolean));
+const fact = (label, value, bold) => el("div", { class: "fact" }, el("dt", { class: "lbl", text: label }), el("dd", { class: bold ? "strong" : null }, value));
+const crumb = (parts) => el("p", { class: "crumb", text: parts.filter(Boolean).join(" / ") });
+const emptyBox = (id, title, text, button) => el("div", { class: "empty", id }, el("p", { class: "h2", text: title }), text ? el("p", { text }) : null,
+  button ? el("button", { type: "button", class: "btn", id: button.id || null, onclick: button.run, text: button.label }) : null);
+const errorBox = (id, text, again) => el("div", { class: "err-box", role: "alert", id }, el("p", { text }), again ? el("button", { type: "button", class: "btn", onclick: again, text: tr("Try again") }) : null);
+const loadingBox = (id, text) => el("p", { class: "loading", role: "status", "aria-busy": "true", id, text });
+
+let paperTwins = [];
+window.addEventListener("beforeprint", () => {
+  paperTwins = [...document.querySelectorAll("main :is(textarea, input[type=text], input[type=date], select)")].filter((n) => !n.closest(".add-row, .filters")).map((n) => {
+    const text = n.localName === "select" ? (n.selectedOptions[0] || {}).textContent : n.type === "date" ? (n.value ? fmtDate(n.value + "T12:00:00Z") : "") : n.value;
+    const twin = el("div", { class: "on-paper", text: text || "–" });
+    n.after(twin);
+    return twin;
+  });
+});
+window.addEventListener("afterprint", () => { paperTwins.forEach((n) => n.remove()); paperTwins = []; });
+
 const RU = {
   "Tasks": "Задачи", "Task tracker": "Задачи",
   "Locked.": "Заблокировано.",
@@ -2658,15 +2734,15 @@ function renderAll() {
   const same = drawnScreen === screen, was = placeWanted && placeWanted.screen === screen ? placeWanted : null;
   const x = window.scrollX, y = same ? (was && was.y > window.scrollY ? was.y : window.scrollY) : 0;
   drawing = true;
-  const a = document.activeElement, place = focusTake(app) || (was && (!a || a === document.body) ? { sel: was.sel, from: was.from, to: was.to } : null);
+  const a = document.activeElement, task = $("#task-panel");
+  const place = task && task.contains(a) ? null : focusTake(app) || (was && (!a || a === document.body) ? { sel: was.sel, from: was.from, to: was.to } : null);
   try {
-    app.innerHTML = "";
     if (!kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
-    const main = el("main", { id: "main" });
-    app.append(...renderHeader(), main);
-    ROUTES[screen](main);
-    const sec = main.querySelector(".screen"), mark = sec && typeof seasonMarkEl === "function" ? seasonMarkEl("flake") : null;
-    if (mark) { sec.classList.add("in-season"); sec.prepend(mark); }
+    const top = renderHeader(), old = app.querySelector(".kit-top");
+    if (old) old.replaceWith(top); else app.append(top, el("main", { id: "main", class: "layout" }, el("div", { id: "list" })));
+    const list = $("#list");
+    list.innerHTML = "";
+    ROUTES[screen](list);
     const there = !place || focusGive(app, place);
     if (window.scrollY !== y || window.scrollX !== x) window.scrollTo({ left: x, top: y, behavior: "instant" });
     placeWanted = !there || window.scrollY < y - 1 ? { screen, sel: there ? null : place.sel, from: place && place.from, to: place && place.to, y } : null;
@@ -2723,15 +2799,15 @@ function byTheClock() {
 }
 setInterval(byTheClock, 30000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") askAgain(); });
-const freshBox = () => (S.doc ? el("div", { class: "fresh" }, el("span", { class: "small", id: "as-of", text: tr("As of {t}", { t: fmtTime(S.at) }) }),
+const freshBox = () => (S.doc ? el("span", { class: "fresh" }, el("span", { class: "small", id: "as-of", text: tr("As of {t}", { t: fmtTime(S.at) }) }),
   el("button", { type: "button", class: "btn subtle", id: "refresh", disabled: S.loading ? true : null, onclick: askAgain, text: tr(S.loading ? "Refreshing…" : "Refresh") })) : null);
-const staleErr = () => (S.doc && S.staleErr ? el("p", { class: "notice", role: "alert", id: "stale-err", text: said(S.staleErr) + " " + tr("The list below is from {t}.", { t: fmtTime(S.at) }) }) : null);
+const staleErr = () => (S.doc && S.staleErr ? errorBox("stale-err", said(S.staleErr) + " " + tr("The list below is from {t}.", { t: fmtTime(S.at) })) : null);
 
 function clientChips(t) {
   const cs = t.clients || [];
   if (!cs.length) return null;
-  if (!me().crm || cs.every((c) => !c.name)) return el("span", { class: "tag info client-tag", text: cs.length === 1 ? tr("Client attached") : tr("{n} clients attached", { n: cs.length }) });
-  return cs.map((c) => el("span", { class: "tag info client-tag", text: c.name || c.client_id }));
+  if (!me().crm || cs.every((c) => !c.name)) return chip(cs.length === 1 ? tr("Client attached") : tr("{n} clients attached", { n: cs.length }), "info", "client-tag");
+  return cs.map((c) => chip(c.name || c.client_id, "info", "client-tag"));
 }
 function taskRow(t, opts) {
   const o = opts || {};
@@ -2739,12 +2815,10 @@ function taskRow(t, opts) {
   const g = done ? null : dueGroup(t.due_on);
   const steps = t.checklist || [], ticked = steps.filter((c) => c.done).length;
   const meta = [
-    o.scope === false ? null : el("span", { class: "tag line", text: scopeName(t.scope_id) }),
-    t.priority === "high" && !done ? el("span", { class: "tag act", text: tr("High") }) : null,
-    done ? null : t.status !== "todo" ? el("span", { class: "tag info", text: statusName(t.status) }) : null,
-    t.sensitive ? el("span", { class: "tag alert", text: tr("Sensitive") }) : null,
-    done ? el("span", { class: "meta-bit", text: tr("done {d}", { d: fmtDate(t.done_at) }) })
-      : t.due_on ? el("span", { class: "meta-bit due" + (g === "overdue" ? " late" : ""), text: tr("due {d}", { d: dayLabel(t.due_on) }) }) : null,
+    o.scope === false ? null : chip(scopeName(t.scope_id), "line"),
+    t.priority === "high" && !done ? chip(tr("High"), "act") : null,
+    done ? null : t.status !== "todo" ? chip(statusName(t.status), "info") : null,
+    t.sensitive ? chip(tr("Sensitive"), "info") : null,
     o.owner === false ? null : el("span", { class: "meta-bit who", text: (t.owner || tr("Nobody")) + (t.helper ? " + " + t.helper : "") }),
     steps.length ? el("span", { class: "meta-bit", text: tr("{done} of {all}", { done: ticked, all: steps.length }) + " ✓" }) : null,
     t.comments ? el("span", { class: "meta-bit", text: pl(t.comments, "comment") }) : null,
@@ -2752,48 +2826,45 @@ function taskRow(t, opts) {
   ];
   const quick = el("button", { type: "button", class: "btn quick", "data-id": t.task_id,
     onclick: (ev) => { ev.stopPropagation(); quickStatus(t, done ? "todo" : "done"); }, text: tr(done ? "Reopen" : "Mark done") });
-  const open = el("button", { type: "button", class: "task-open", "aria-label": t.title, onclick: () => openTask(t.task_id) },
-    el("span", { class: "item task-title", text: t.title }),
-    el("span", { class: "task-meta" }, meta));
-  return el("li", { class: "task" + (done ? " is-done" : "") + (g === "overdue" ? " is-late" : "") + (t.priority === "high" && !done ? " is-high" : ""), "data-id": t.task_id }, open, quick);
+  return listRow({ id: t.task_id, cls: [done ? "is-done" : "", g === "overdue" ? "is-late" : ""].filter(Boolean).join(" "), label: t.title, title: t.title, meta, after: quick, current: isOpen(t.task_id), open: () => openTask(t.task_id),
+    end: done ? tr("done {d}", { d: fmtDate(t.done_at) }) : t.due_on ? el("span", { class: "due" + (g === "overdue" ? " late" : ""), text: tr("due {d}", { d: dayLabel(t.due_on) }) }) : null });
 }
+const isOpen = (id) => !!S.panel && S.panel.id === id;
 const quickStatus = (t, status) => saveQuick(t, { status }, (x) => x.status === status, () => tr(status === "done" ? "Done." : "Reopened."));
 const byDue = (a, b) => (a.due_on || "9999").localeCompare(b.due_on || "9999") || (a.priority === "high" ? 0 : 1) - (b.priority === "high" ? 0 : 1) || a.created_at.localeCompare(b.created_at);
 function newTaskButton() {
-  return el("button", { type: "button", class: "btn primary", id: "new-task", onclick: () => openTask(null), text: "+ " + tr("New task") });
+  return el("button", { type: "button", class: "btn primary", id: "new-task", onclick: () => openTask(null), text: tr("New task") });
 }
-function screenHead(title, aside) {
-  return el("div", { class: "screen-head" }, el("h1", { class: "title", tabindex: "-1", text: title }), el("div", { class: "aside" }, freshBox(), aside));
-}
+const listScreen = (id, title, tools) => el("section", { class: "screen frame", id }, pageHead({ title, meta: freshBox(), tools }));
 
 function renderMy(main) {
-  const sec = el("section", { class: "screen", id: "screen-my" }, screenHead(tr("My tasks"), newTaskButton()));
+  const sec = listScreen("screen-my", tr("My tasks"), [ribbonSwitch(), newTaskButton()]);
   main.append(sec);
   if (pending(sec)) return;
   const mine = tasksHere().filter((t) => t.status !== "done" && (t.owner === S.name || t.helper === S.name)).sort(byDue);
-  if (!mine.length) { sec.append(el("p", { class: "notice", id: "my-empty", text: tr("Nothing here. Enjoy it, or add a task.") })); return; }
+  if (!mine.length) { sec.append(emptyBox("my-empty", tr("Nothing here. Enjoy it, or add a task."))); return; }
   for (const [key, label] of [["overdue", "Overdue"], ["today", "Today"], ["week", "This week"], ["later", "Later"], ["none", "No date"]]) {
     const list = mine.filter((t) => dueGroup(t.due_on) === key);
     if (!list.length) continue;
-    sec.append(el("h2", { class: "sec-title" + (key === "overdue" ? " late" : ""), "data-group": key }, tr(label), el("span", { class: "count", text: String(list.length) })),
+    sec.append(groupHead(tr(label), list.length, { key, late: key === "overdue" }),
       el("ul", { class: "tasks", "data-group": key }, list.map((t) => taskRow(t, { owner: t.owner !== S.name }))));
   }
 }
 function renderDone(main) {
-  const sec = el("section", { class: "screen", id: "screen-done" }, screenHead(tr("Done"), null));
+  const sec = listScreen("screen-done", tr("Done"), ribbonSwitch());
   main.append(sec);
   if (pending(sec)) return;
   const list = tasksHere().filter((t) => t.status === "done").sort((a, b) => String(b.done_at).localeCompare(String(a.done_at)));
-  sec.append(el("p", { class: "small", text: tr("Finished tasks stay here for 60 days.") }));
-  if (!list.length) { sec.append(el("p", { class: "notice", id: "done-empty", text: tr("No finished tasks in the last 60 days.") })); return; }
+  if (!list.length) { sec.append(emptyBox("done-empty", tr("No finished tasks in the last 60 days."))); return; }
+  sec.append(el("p", { class: "small list-note", text: tr("Finished tasks stay here for 60 days.") }));
   sec.append(el("ul", { class: "tasks" }, list.map((t) => taskRow(t))));
 }
 function pending(sec) {
   if (S.err) {
-    sec.append(el("p", { class: "notice", role: "alert", id: "doc-err" }, said(S.err) + " ", el("button", { type: "button", class: "btn", onclick: () => loadTasks(), text: tr("Try again") })));
+    sec.append(errorBox("doc-err", said(S.err), () => loadTasks()));
     return true;
   }
-  if (!S.doc) { sec.append(el("p", { class: "small", role: "status", id: "doc-loading", text: tr("Loading the tasks…") })); return true; }
+  if (!S.doc) { sec.append(loadingBox("doc-loading", tr("Loading the tasks…"))); return true; }
   const old = staleErr(); if (old) sec.append(old);
   return false;
 }
@@ -2848,10 +2919,7 @@ function restoreTook(id, r) {
     focusArchive(Math.max(i, 0));
     if (more) loadArchive(true);
   } else if (!S.panel) {
-    let n = null;
-    for (const li of document.querySelectorAll("main .task")) if (li.getAttribute("data-id") === id) { n = li.querySelector(".task-open"); break; }
-    if (!n) n = $("main h1.title");
-    if (n) n.focus();
+    focusRow({ id });
   }
 }
 function archiveRow(t) {
@@ -2859,35 +2927,32 @@ function archiveRow(t) {
   const parts = dated ? tr("Archived by {who}, {when}", { who: t.archived_by, when: "\u0001" }).split("\u0001") : [tr("Archived")];
   const when = dated ? fmtDate(t.archived_at) : "";
   const meta = [
-    el("span", { class: "tag line", text: tr(RIBBON_NAME[t.ribbon] || "") + " · " + scopeName(t.scope_id) }),
-    t.sensitive ? el("span", { class: "tag alert", text: tr("Sensitive") }) : null,
+    chip(tr(RIBBON_NAME[t.ribbon] || "") + " · " + scopeName(t.scope_id), "line"),
+    t.sensitive ? chip(tr("Sensitive"), "info") : null,
     el("span", { class: "meta-bit who", text: owner }),
     dated ? el("span", { class: "meta-bit arch" }, parts[0], el("span", { class: "when", text: when }), parts[1] || "") : el("span", { class: "meta-bit arch", text: parts[0] }),
   ];
-  const open = el("button", { type: "button", class: "task-open", "aria-label": [t.title, owner, parts.join(when)].join(", "), onclick: () => openTask(t.task_id) },
-    el("span", { class: "item task-title", text: t.title }),
-    el("span", { class: "task-meta" }, meta));
   const restore = el("button", { type: "button", class: "btn quick restore", "data-id": t.task_id, "aria-label": tr("Restore") + ": " + t.title, disabled: restoring.has(t.task_id) ? true : null,
     onclick: (ev) => { ev.stopPropagation(); restoreTask(t.task_id, ev.currentTarget, t.title); }, text: tr("Restore") });
-  return el("li", { class: "task is-archived", "data-id": t.task_id }, open, restore);
+  return listRow({ id: t.task_id, cls: "is-archived", label: [t.title, owner, parts.join(when)].join(", "), title: t.title, meta, after: restore, current: isOpen(t.task_id), open: () => openTask(t.task_id) });
 }
 function renderArchive(main) {
-  const sec = el("section", { class: "screen", id: "screen-archive" }, screenHead(trc("Archive", "section"), null));
+  const sec = listScreen("screen-archive", trc("Archive", "section"));
   main.append(sec);
   if (pending(sec)) return;
   if (!me().manage) { location.replace("#/my"); return; }
   if (!S.archive) loadArchive();
   const st = S.archive;
-  if (st.err) { sec.append(el("p", { class: "notice", role: "alert", id: "archive-err" }, said(st.err) + " ", el("button", { type: "button", class: "btn", onclick: () => { S.archive = null; renderAll(); }, text: tr("Try again") }))); return; }
-  if (!st.list) { sec.append(el("p", { class: "small", role: "status", id: "archive-loading", text: tr("Loading the archive…") })); return; }
-  if (!st.list.length) { sec.append(el("p", { class: "notice", id: "archive-empty", text: tr("Nothing is archived.") })); return; }
-  if (st.total > st.list.length) sec.append(el("p", { class: "small", id: "archive-cap", text: tr("Showing the latest {n} of {total}.", { n: st.list.length, total: st.total }) }));
+  if (st.err) { sec.append(errorBox("archive-err", said(st.err), () => { S.archive = null; renderAll(); })); return; }
+  if (!st.list) { sec.append(loadingBox("archive-loading", tr("Loading the archive…"))); return; }
+  if (!st.list.length) { sec.append(emptyBox("archive-empty", tr("Nothing is archived."))); return; }
+  if (st.total > st.list.length) sec.append(el("p", { class: "small list-note", id: "archive-cap", text: tr("Showing the latest {n} of {total}.", { n: st.list.length, total: st.total }) }));
   sec.append(el("ul", { class: "tasks", id: "archive-list" }, st.list.map(archiveRow)));
 }
 
 function renderTeam(main) {
   const f = S.filters;
-  const sec = el("section", { class: "screen wide", id: "screen-team" }, screenHead(tr("Team"), newTaskButton()));
+  const sec = listScreen("screen-team", tr("Team"), [ribbonSwitch(), newTaskButton()]);
   main.append(sec);
   if (pending(sec)) return;
   const sel = (id, label, value, options, on) => el("label", { class: "filter" }, el("span", { class: "lbl", text: label }),
@@ -2924,14 +2989,14 @@ function renderTeam(main) {
       });
       const col = el("div", { class: "col", "data-scope": s.slug },
         el("h2", { class: "col-title" }, LANG === "ru" ? s.name_ru : s.name_en, el("span", { class: "count", text: String(mine.length) })),
-        mine.length ? el("ul", { class: "tasks" }, rows) : el("p", { class: "small empty", text: "—" }));
+        mine.length ? el("ul", { class: "tasks" }, rows) : el("p", { class: "small none", text: "—" }));
       col.addEventListener("dragover", (e) => { if (dragId === null) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; col.classList.add("is-over"); });
       col.addEventListener("dragleave", (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove("is-over"); });
       col.addEventListener("drop", (e) => { if (dragId === null) return; e.preventDefault(); const id = dragId; dragId = null; clearMarks(); moveTo(id, s); });
       cols.append(col);
     }
     const none = $("#team-empty"); if (none) none.remove();
-    if (!list.length) cols.before(el("p", { class: "notice", id: "team-empty", text: tr(tasksHere().some((t) => t.status !== "done") ? "Nothing matches these filters." : "Nothing here. Enjoy it, or add a task.") }));
+    if (!list.length) cols.before(emptyBox("team-empty", tr(tasksHere().some((t) => t.status !== "done") ? "Nothing matches these filters." : "Nothing here. Enjoy it, or add a task.")));
   }
   drawColumns();
 }
@@ -2986,26 +3051,70 @@ async function panelOpen(id) {
   p.busy = false;
   renderPanel();
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !document.querySelector(".kit-confirm") && !document.querySelector("#kit-menu")) { e.preventDefault(); closePanel(); } });
+const FULL_MQ = window.matchMedia("(max-width: 900px)");
+let taskLayer = null, onPaper = false;
+["beforeprint", "afterprint"].forEach((ev) => window.addEventListener(ev, () => { onPaper = ev === "beforeprint"; if (!onPaper) setTimeout(widthChanged, 0); }));
+function widthChanged() { if (!onPaper && S.panel && !S.locked && $("#task-panel") && FULL_MQ.matches !== $("#task-panel").full) renderPanel(); }
+FULL_MQ.addEventListener("change", widthChanged);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !S.panel || e.defaultPrevented || kitLayerOpen() || document.querySelector("#kit-menu")) return;
+  if (kitUnsavedEditable(e.target) && !$("#task-panel").contains(e.target)) return;
+  e.preventDefault(); closePanel();
+});
+function layerFit() {
+  const side = $("#task-panel"), full = !!side && FULL_MQ.matches;
+  if (!full) { const l = taskLayer; taskLayer = null; if (l) l.close(false); return; }
+  if (taskLayer) return;
+  if (kitDlgOpen()) { kitDlgAfter(layerFit); return; }
+  const a = document.activeElement, l = taskLayer = kitLayer(side, { focus: a && side.contains(a) ? a : side, remove: false, canClose: () => { closePanel(); return false; }, onClose: () => { if (taskLayer === l) taskLayer = null; } });
+}
+const rowOf = (id) => (id ? document.querySelector('#list .task[data-id="' + CSS.escape(id) + '"] .task-open') : null);
+function focusRow(p) { const n = rowOf(p.id) || (!p.id && $("#new-task")) || $("#list h1.title"); if (n) n.focus({ preventScroll: true }); }
+function keepRow(id, change) {
+  const at = () => { const n = rowOf(id); return n && n.getBoundingClientRect(); }, pinned = () => $(".kit-top").getBoundingClientRect().bottom;
+  const seen = (r) => !!r && r.top >= pinned() && r.bottom <= window.innerHeight, was = at();
+  change();
+  const now = at();
+  if (seen(was) && !seen(now)) window.scrollBy({ top: now.top - was.top, behavior: "instant" });
+}
+function panelAway(p) {
+  const side = $("#task-panel"), a = document.activeElement;
+  if (!side) return false;
+  const back = !a || a === document.body || side.contains(a);
+  keepRow(p && p.id, () => { side.remove(); $("#main").classList.remove("with-task"); });
+  layerFit();
+  markRow($("#list"), null);
+  return back;
+}
 function renderPanel() {
-  const old = $("#task-panel"), p = S.panel;
-  if (holds && old && old.shows === p) { later.task = true; return; }
+  const p = S.panel;
+  let side = $("#task-panel");
+  if (holds && side && side.shows === p) { later.task = true; return; }
+  if (!p || S.locked) { if (side) panelAway(p); return; }
+  if (!$("#main")) renderAll();
+  const full = FULL_MQ.matches, same = !!side && side.shows === p, scroll = same ? side.scrollTop : 0;
+  if (!side) {
+    side = el("aside", { id: "task-panel", tabindex: "-1" });
+    keepRow(p.id, () => { $("#main").append(side); $("#main").classList.add("with-task"); });
+  }
   drawing = true;
-  const place = focusTake(old), scroll = old && old.shows === p ? (old.querySelector(".panel") || {}).scrollTop || 0 : 0;
+  const place = same && side.wanted && document.activeElement === side ? side.wanted : focusTake(side);
   try {
-    if (old) old.remove();
-    if (!p || S.locked) return;
-    const wrap = drawPanel(p);
-    wrap.shows = p;
-    if (place) focusGive(wrap, place);
-    wrap.querySelector(".panel").scrollTop = scroll;
+    side.replaceChildren(...drawPanel(p, full));
+    side.shows = p; side.full = full; side.wanted = null;
+    side.setAttribute("aria-label", !p.task && !p.id ? tr("New task") : p.task ? p.task.title : tr("Tasks"));
+    if (full) { side.setAttribute("role", "dialog"); side.setAttribute("aria-modal", "true"); } else { side.removeAttribute("role"); side.removeAttribute("aria-modal"); }
+    if (place && !focusGive(side, place)) { side.wanted = place; side.focus({ preventScroll: true }); }
+    side.scrollTop = scroll;
   } finally {
     if (place && place.hold) place.hold.remove();
     drawing = false;
   }
-  if (!p.id && !formDirty(p) && !p.busy && !touchDevice()) setTimeout(() => { const n = $("#t-title"); if (n) n.focus(); }, 30);
+  markRow($("#list"), p.id);
+  layerFit();
+  if (!p.id && !formDirty(p) && !p.busy && !same && !touchDevice()) setTimeout(() => { const n = $("#t-title"); if (n && S.panel === p) n.focus(); }, 30);
 }
-function drawPanel(p) {
+function drawPanel(p, full) {
   const t = p.task, f = p.form, isNew = !t && !p.id;
   if (!pendingComment(p)) p.told.comment = false;
   if (!pendingStep(p)) p.told.step = false;
@@ -3013,14 +3122,11 @@ function drawPanel(p) {
   p.said = true;
   const ro = !!(t && t.archived);
   const ribbon = p.ribbon;
-  const body = el("section", { class: "panel", role: "dialog", "aria-modal": "true", "aria-label": isNew ? tr("New task") : (t ? t.title : tr("Tasks")) });
-  const wrap = el("div", { class: "panel-wrap", id: "task-panel" }, el("div", { class: "panel-scrim", onclick: () => closePanel() }), body);
-  const head = el("div", { class: "panel-head" }, el("h2", { class: "h2", text: isNew ? tr("New task") : tr(RIBBON_NAME[ribbon] || "Tasks") }),
+  const head = el("div", { class: "panel-head" }, crumb([tr(RIBBON_NAME[ribbon] || "Tasks"), t ? scopeName(t.scope_id) : isNew ? tr("New task") : null]),
     el("button", { type: "button", class: "btn subtle close", id: "panel-close", "aria-label": tr("Close"), onclick: () => closePanel(), text: "×" }));
-  body.append(head);
-  document.body.appendChild(wrap);
-  if (p.busy && !f) { body.append(el("p", { class: "small", role: "status", text: tr("Loading the task…") })); return wrap; }
-  if (!f) { body.append(el("p", { class: "notice", role: "alert", id: "panel-err", text: said(p.err) })); return wrap; }
+  const body = frame(null, null, full ? null : head, { cls: "task-main" }), parts = full ? [head, body] : [body];
+  if (p.busy && !f) { body.append(loadingBox("panel-loading", tr("Loading the task…"))); return parts; }
+  if (!f) { body.append(errorBox("panel-err", said(p.err))); return parts; }
   const touch = () => { const b = $("#panel-save"); if (b) b.disabled = p.busy || (!isNew && !formDirty(p)); };
   const field = (label, control, cls) => el("label", { class: "field" + (cls ? " " + cls : "") }, el("span", { class: "lbl", text: label }), control);
   const title = el("input", { type: "text", id: "t-title", maxlength: "200", value: f.title, placeholder: tr("What needs doing?"), oninput: (e) => { f.title = e.target.value; touch(); } });
@@ -3117,6 +3223,7 @@ function drawPanel(p) {
 
   if (t) {
     if (t.from_board) body.append(el("p", { class: "small from-board", text: tr("From the Weekly Board.") }));
+    const list = t.comment_list || [];
     let pre = null;
     const cIn = el("textarea", { id: "t-comment", rows: "2", maxlength: "4000", placeholder: tr("Write a comment…"), "aria-label": tr("Add a comment"),
       oninput: (e) => {
@@ -3127,18 +3234,18 @@ function drawPanel(p) {
     cIn.value = p.comment;
     cIn.addEventListener("beforeinput", (e) => { pre = { v: e.target.value, a: e.target.selectionStart, b: e.target.selectionEnd }; });
     const send = el("button", { type: "button", class: "btn", id: "t-comment-send", disabled: p.sending !== null ? true : null, text: tr("Send"), onclick: () => sendComment(p) });
-    body.append(el("div", { class: "comments", id: "t-comments" }, el("h3", { class: "lbl", text: tr("Comments") }),
-      (t.comment_list || []).length ? el("ul", { class: "comment-list" }, t.comment_list.map((c) => el("li", { class: "comment" },
-        el("div", { class: "small" }, el("b", { text: c.author }), " · " + fmtDate(c.at) + ", " + fmtTime(c.at)), el("p", { text: c.body })))) : el("p", { class: "small", text: tr("No comments yet.") }),
+    parts.push(frame(tr("Comments"), list.length ? String(list.length) : null, [
+      list.length ? el("ul", { class: "comment-list" }, list.map((c) => el("li", { class: "comment" },
+        el("div", { class: "small" }, el("b", { text: c.author }), el("span", { text: fmtDate(c.at) + ", " + fmtTime(c.at) })), el("p", { text: c.body })))) : el("p", { class: "small", text: tr("No comments yet.") }),
       ro ? null : el("div", { class: "add-row top" }, cIn, send),
       !ro && p.cerr ? el("p", { class: "form-err", role: "alert", id: "t-comment-err", text: said(p.cerr) }) : null,
-      !ro && p.told.comment ? el("p", { class: "small", role: say, id: "t-comment-pending", text: tr(p.sending !== null && p.comment === p.sending ? "Sending…" : "Comment not sent yet") }) : null));
-    body.append(el("details", { class: "history", id: "t-history" }, el("summary", { text: tr("History") }),
+      !ro && p.told.comment ? el("p", { class: "small", role: say, id: "t-comment-pending", text: tr(p.sending !== null && p.comment === p.sending ? "Sending…" : "Comment not sent yet") }) : null], { id: "t-comments" }));
+    parts[parts.length - 1].append(el("details", { class: "history", id: "t-history" }, el("summary", { text: tr("History") }),
       el("p", { class: "small", text: tr("Added by {who}, {when}", { who: t.created_by, when: fmtDate(t.created_at) }) }),
       el("ul", {}, (t.history || []).map((h) => el("li", { class: "small", text: fmtDate(h.at) + ", " + fmtTime(h.at) + " · " + h.actor + " · " + tr(h.action)
         + (h.what && h.what.changed ? ": " + h.what.changed.filter((x) => x !== "created").join(", ") : "") })))));
   }
-  return wrap;
+  return parts;
 }
 function editSpan(was, now, pre, kind) {
   const d = now.length - was.length;
@@ -3365,10 +3472,12 @@ async function closePanel(force) {
   dropPanel();
 }
 function dropPanel(away) {
+  const p = S.panel, back = panelAway(p);
   S.panel = null;
-  const w = $("#task-panel"); if (w) w.remove();
   if (!away) addrClose();
-  if (!S.locked) renderAll();
+  if (S.locked) return;
+  renderAll();
+  if (back && !away) focusRow(p);
 }
 
 function arrive() {

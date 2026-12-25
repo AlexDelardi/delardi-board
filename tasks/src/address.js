@@ -73,10 +73,12 @@ async function closePanel(force) {
 }
 // Away with the open task, and with its address, unless the page is on its way to another one (away).
 function dropPanel(away) {
+  const p = S.panel, back = panelAway(p);
   S.panel = null;
-  const w = $("#task-panel"); if (w) w.remove();
   if (!away) addrClose();
-  if (!S.locked) renderAll();
+  if (S.locked) return;
+  renderAll();
+  if (back && !away) focusRow(p);
 }
 
 /* --------------------------------------- the address says where to go

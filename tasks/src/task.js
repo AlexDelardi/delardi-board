@@ -70,27 +70,84 @@ async function panelOpen(id) {
   p.busy = false;
   renderPanel();
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !document.querySelector(".kit-confirm") && !document.querySelector("#kit-menu")) { e.preventDefault(); closePanel(); } });
+/* Where the open task stands: beside the list from 901 px, both in sight and in use; at 900 px and under a view of its own over the
+   page (ui/layer.js kitLayer: the keyboard stays in it, the page behind is shut). Turning an iPad changes one into the other and
+   takes nothing away: the area stays, only what is in it is drawn again. */
+const FULL_MQ = window.matchMedia("(max-width: 900px)");
+let taskLayer = null, onPaper = false;
+["beforeprint", "afterprint"].forEach((ev) => window.addEventListener(ev, () => { onPaper = ev === "beforeprint"; if (!onPaper) setTimeout(widthChanged, 0); }));
+function widthChanged() { if (!onPaper && S.panel && !S.locked && $("#task-panel") && FULL_MQ.matches !== $("#task-panel").full) renderPanel(); }        // a sheet is narrow too: that is no turn of the device
+FULL_MQ.addEventListener("change", widthChanged);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !S.panel || e.defaultPrevented || kitLayerOpen() || document.querySelector("#kit-menu")) return;
+  if (kitUnsavedEditable(e.target) && !$("#task-panel").contains(e.target)) return;      // a search box of the list has its own use for it
+  e.preventDefault(); closePanel();
+});
+// Over the page or beside the list, as the width has it. Turned while a question stands over it: the question stays on top, and the
+// page is shut behind the task once it is answered.
+function layerFit() {
+  const side = $("#task-panel"), full = !!side && FULL_MQ.matches;
+  if (!full) { const l = taskLayer; taskLayer = null; if (l) l.close(false); return; }
+  if (taskLayer) return;
+  if (kitDlgOpen()) { kitDlgAfter(layerFit); return; }
+  const a = document.activeElement, l = taskLayer = kitLayer(side, { focus: a && side.contains(a) ? a : side, remove: false, canClose: () => { closePanel(); return false; }, onClose: () => { if (taskLayer === l) taskLayer = null; } });
+}
+// The row of a task in the list, or null
+const rowOf = (id) => (id ? document.querySelector('#list .task[data-id="' + CSS.escape(id) + '"] .task-open') : null);
+// The keyboard goes back to the list: to the task's row, to "New task" after a new one, else to the heading.
+function focusRow(p) { const n = rowOf(p.id) || (!p.id && $("#new-task")) || $("#list h1.title"); if (n) n.focus({ preventScroll: true }); }
+// The list gets narrower or wider beside the task, and Team's columns one list: a row that was in sight and is no longer comes back to
+// where it was on the screen.
+function keepRow(id, change) {
+  const at = () => { const n = rowOf(id); return n && n.getBoundingClientRect(); }, pinned = () => $(".kit-top").getBoundingClientRect().bottom;
+  const seen = (r) => !!r && r.top >= pinned() && r.bottom <= window.innerHeight, was = at();
+  change();
+  const now = at();
+  if (seen(was) && !seen(now)) window.scrollBy({ top: now.top - was.top, behavior: "instant" });
+}
+// The area goes. → true when the keyboard was in it, or nowhere: it is then to be given a place (focusRow)
+function panelAway(p) {
+  const side = $("#task-panel"), a = document.activeElement;
+  if (!side) return false;
+  const back = !a || a === document.body || side.contains(a);
+  keepRow(p && p.id, () => { side.remove(); $("#main").classList.remove("with-task"); });
+  layerFit();
+  markRow($("#list"), null);
+  return back;
+}
 function renderPanel() {
-  const old = $("#task-panel"), p = S.panel;
-  if (holds && old && old.shows === p) { later.task = true; return; }
-  // what has the focus keeps it, with the caret, through the redraw (a tick or a Send answered meanwhile)
+  const p = S.panel;
+  let side = $("#task-panel");
+  if (holds && side && side.shows === p) { later.task = true; return; }
+  if (!p || S.locked) { if (side) panelAway(p); return; }
+  if (!$("#main")) renderAll();
+  const full = FULL_MQ.matches, same = !!side && side.shows === p, scroll = same ? side.scrollTop : 0;
+  if (!side) {
+    side = el("aside", { id: "task-panel", tabindex: "-1" });
+    keepRow(p.id, () => { $("#main").append(side); $("#main").classList.add("with-task"); });
+  }
+  // what has the focus keeps it, with the caret, through the redraw (a tick or a Send answered meanwhile). A button that is off while a
+  // save runs gives it to the area, and gets it back when it is on again.
   drawing = true;
-  const place = focusTake(old), scroll = old && old.shows === p ? (old.querySelector(".panel") || {}).scrollTop || 0 : 0;
+  const place = same && side.wanted && document.activeElement === side ? side.wanted : focusTake(side);
   try {
-    if (old) old.remove();
-    if (!p || S.locked) return;
-    const wrap = drawPanel(p);
-    wrap.shows = p;
-    if (place) focusGive(wrap, place);
-    wrap.querySelector(".panel").scrollTop = scroll;
+    side.replaceChildren(...drawPanel(p, full));
+    side.shows = p; side.full = full; side.wanted = null;
+    side.setAttribute("aria-label", !p.task && !p.id ? tr("New task") : p.task ? p.task.title : tr("Tasks"));
+    if (full) { side.setAttribute("role", "dialog"); side.setAttribute("aria-modal", "true"); } else { side.removeAttribute("role"); side.removeAttribute("aria-modal"); }
+    if (place && !focusGive(side, place)) { side.wanted = place; side.focus({ preventScroll: true }); }
+    side.scrollTop = scroll;
   } finally {
     if (place && place.hold) place.hold.remove();
     drawing = false;
   }
-  if (!p.id && !formDirty(p) && !p.busy && !touchDevice()) setTimeout(() => { const n = $("#t-title"); if (n) n.focus(); }, 30);
+  markRow($("#list"), p.id);
+  layerFit();
+  if (!p.id && !formDirty(p) && !p.busy && !same && !touchDevice()) setTimeout(() => { const n = $("#t-title"); if (n && S.panel === p) n.focus(); }, 30);
 }
-function drawPanel(p) {
+/* What stands in the area: its parts, one frame under another. full: where the task stands and × are pinned over them (css/task.css),
+   else they are the head of the first frame. */
+function drawPanel(p, full) {
   const t = p.task, f = p.form, isNew = !t && !p.id;
   // "not sent yet" / "not added yet": said after a Save with that text pending, until that text is sent, added or cleared;
   // announced (role=status) on the first drawing after that Save only, not again on every redraw
@@ -100,14 +157,11 @@ function drawPanel(p) {
   p.said = true;
   const ro = !!(t && t.archived);                  // an archived task is read, not changed: Restore first
   const ribbon = p.ribbon;
-  const body = el("section", { class: "panel", role: "dialog", "aria-modal": "true", "aria-label": isNew ? tr("New task") : (t ? t.title : tr("Tasks")) });
-  const wrap = el("div", { class: "panel-wrap", id: "task-panel" }, el("div", { class: "panel-scrim", onclick: () => closePanel() }), body);
-  const head = el("div", { class: "panel-head" }, el("h2", { class: "h2", text: isNew ? tr("New task") : tr(RIBBON_NAME[ribbon] || "Tasks") }),
+  const head = el("div", { class: "panel-head" }, crumb([tr(RIBBON_NAME[ribbon] || "Tasks"), t ? scopeName(t.scope_id) : isNew ? tr("New task") : null]),
     el("button", { type: "button", class: "btn subtle close", id: "panel-close", "aria-label": tr("Close"), onclick: () => closePanel(), text: "×" }));
-  body.append(head);
-  document.body.appendChild(wrap);
-  if (p.busy && !f) { body.append(el("p", { class: "small", role: "status", text: tr("Loading the task…") })); return wrap; }
-  if (!f) { body.append(el("p", { class: "notice", role: "alert", id: "panel-err", text: said(p.err) })); return wrap; }
+  const body = frame(null, null, full ? null : head, { cls: "task-main" }), parts = full ? [head, body] : [body];
+  if (p.busy && !f) { body.append(loadingBox("panel-loading", tr("Loading the task…"))); return parts; }
+  if (!f) { body.append(errorBox("panel-err", said(p.err))); return parts; }
   const touch = () => { const b = $("#panel-save"); if (b) b.disabled = p.busy || (!isNew && !formDirty(p)); };
   const field = (label, control, cls) => el("label", { class: "field" + (cls ? " " + cls : "") }, el("span", { class: "lbl", text: label }), control);
   const title = el("input", { type: "text", id: "t-title", maxlength: "200", value: f.title, placeholder: tr("What needs doing?"), oninput: (e) => { f.title = e.target.value; touch(); } });
@@ -210,6 +264,7 @@ function drawPanel(p) {
 
   if (t) {
     if (t.from_board) body.append(el("p", { class: "small from-board", text: tr("From the Weekly Board.") }));
+    const list = t.comment_list || [];
     // While a comment is on its way, each edit moves its place in the box (p.sentAt) or, when it falls inside it, drops it.
     let pre = null;
     const cIn = el("textarea", { id: "t-comment", rows: "2", maxlength: "4000", placeholder: tr("Write a comment…"), "aria-label": tr("Add a comment"),
@@ -221,19 +276,19 @@ function drawPanel(p) {
     cIn.value = p.comment;
     cIn.addEventListener("beforeinput", (e) => { pre = { v: e.target.value, a: e.target.selectionStart, b: e.target.selectionEnd }; });
     const send = el("button", { type: "button", class: "btn", id: "t-comment-send", disabled: p.sending !== null ? true : null, text: tr("Send"), onclick: () => sendComment(p) });
-    body.append(el("div", { class: "comments", id: "t-comments" }, el("h3", { class: "lbl", text: tr("Comments") }),
-      (t.comment_list || []).length ? el("ul", { class: "comment-list" }, t.comment_list.map((c) => el("li", { class: "comment" },
-        el("div", { class: "small" }, el("b", { text: c.author }), " · " + fmtDate(c.at) + ", " + fmtTime(c.at)), el("p", { text: c.body })))) : el("p", { class: "small", text: tr("No comments yet.") }),
+    parts.push(frame(tr("Comments"), list.length ? String(list.length) : null, [
+      list.length ? el("ul", { class: "comment-list" }, list.map((c) => el("li", { class: "comment" },
+        el("div", { class: "small" }, el("b", { text: c.author }), el("span", { text: fmtDate(c.at) + ", " + fmtTime(c.at) })), el("p", { text: c.body })))) : el("p", { class: "small", text: tr("No comments yet.") }),
       ro ? null : el("div", { class: "add-row top" }, cIn, send),
       !ro && p.cerr ? el("p", { class: "form-err", role: "alert", id: "t-comment-err", text: said(p.cerr) }) : null,
       // the text on its way is not "not sent": it is being sent
-      !ro && p.told.comment ? el("p", { class: "small", role: say, id: "t-comment-pending", text: tr(p.sending !== null && p.comment === p.sending ? "Sending…" : "Comment not sent yet") }) : null));
-    body.append(el("details", { class: "history", id: "t-history" }, el("summary", { text: tr("History") }),
+      !ro && p.told.comment ? el("p", { class: "small", role: say, id: "t-comment-pending", text: tr(p.sending !== null && p.comment === p.sending ? "Sending…" : "Comment not sent yet") }) : null], { id: "t-comments" }));
+    parts[parts.length - 1].append(el("details", { class: "history", id: "t-history" }, el("summary", { text: tr("History") }),
       el("p", { class: "small", text: tr("Added by {who}, {when}", { who: t.created_by, when: fmtDate(t.created_at) }) }),
       el("ul", {}, (t.history || []).map((h) => el("li", { class: "small", text: fmtDate(h.at) + ", " + fmtTime(h.at) + " · " + h.actor + " · " + tr(h.action)
         + (h.what && h.what.changed ? ": " + h.what.changed.filter((x) => x !== "created").join(", ") : "") })))));
   }
-  return wrap;
+  return parts;
 }
 // Where an edit fell in the comment box: [x, y) of the text before it, replaced by what is there now. Taken from the
 // selection before the edit when that fits (a letter typed, a delete, a paste over a selection), else from the longest

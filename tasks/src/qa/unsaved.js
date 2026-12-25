@@ -6,7 +6,7 @@ module.exports = async (run, browser) => {
   await run("unsaved typing", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "rep" });
     const unloadPrevented = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
-    // the panel's scrim covers the bar: a click is sent to the element itself, as Enter on it with the keyboard would
+    // a click is sent to the element itself, as Enter on it with the keyboard would
     const tap = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
     const confirms = () => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
     const open = async () => { await page.click("ul[data-group=overdue] .task-open"); await page.waitForSelector("#task-form"); };
@@ -48,8 +48,9 @@ module.exports = async (run, browser) => {
     check("unsaved: opening another task asks once", kitQ(await cfInfo(page)));
     await no(page);
     check("unsaved: Stay keeps the task being typed in", (await page.inputValue("#t-title")) === "Zz typed");
-    // the panel's own ways out: the scrim, Close, Escape; each asks once, Stay keeps the panel and the text
-    for (const [name, how] of [["the scrim", () => page.click(".panel-scrim", { position: { x: 10, y: 10 } })], ["Close", () => page.click("#panel-close")],
+    // the open task's own ways out: another row of the list beside it, Close, Escape; each asks once, Stay keeps the panel and the text
+    const other = () => page.click("#screen-my .task:not(.is-open) .task-open");
+    for (const [name, how] of [["another row", other], ["Close", () => page.click("#panel-close")],
       ["Escape", async () => { await page.focus("#t-title"); await page.keyboard.press("Escape"); }]]) {
       await how();
       const q = await cfInfo(page);
@@ -71,12 +72,14 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => location.hash === "#/done");
     await page.waitForTimeout(100);
     check("unsaved: Leave on a tab goes there and drops the typing", !(await page.$("#task-panel")) && (await unloadPrevented()) === false && (await confirms()) === 0);
-    // Leave on the scrim: the panel closes, nothing is saved
+    // Leave on another row: that task opens in its place, nothing is saved
     await go(page, "#/my");
     await open(); await page.fill("#t-title", "Zz typed");
-    await page.click(".panel-scrim", { position: { x: 10, y: 10 } }); await cfInfo(page); await yes(page);
-    await page.waitForSelector("#task-panel", { state: "detached" });
-    check("unsaved: Leave on the scrim closes the panel and saves nothing", callsOf("save").length === 0 && (await unloadPrevented()) === false && (await confirms()) === 0);
+    const typedIn = await page.evaluate(() => S.panel.id);
+    await other(); await cfInfo(page); await yes(page);
+    await page.waitForFunction((id) => S.panel && S.panel.task && S.panel.id !== id && document.querySelector("#t-title"), typedIn);
+    check("unsaved: Leave on another row opens that task and saves nothing", callsOf("save").length === 0 && (await unloadPrevented()) === false && (await confirms()) === 0 && (await page.inputValue("#t-title")) !== "Zz typed");
+    await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });
     // the browser's Back: Stay keeps address and history; Leave goes back where Back would have gone, in one Back
     await go(page, "#/my");
     await open(); await page.fill("#t-title", "Zz typed"); await page.waitForTimeout(50);

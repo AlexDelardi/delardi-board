@@ -61,12 +61,10 @@ const touchDevice = () => window.matchMedia("(pointer: coarse)").matches;
 
 /* ------------------------------------------------------------------ header */
 // The kit's top bar and menu (ui/shell.js kitHeader); the tabs sit under it, and the menu repeats them as this tool's
-// sections. What stays pinned is the kit's rule (.kit-top). On a phone the ribbon switch moves under the tabs.
-const PHONE_MQ = window.matchMedia("(max-width: 599px)");
-const isPhone = () => PHONE_MQ.matches;
+// sections. What stays pinned is the kit's rule (.kit-top).
 const TOOL_ID = "tasks";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
-PHONE_MQ.addEventListener("change", () => { if (!S.locked) renderAll(); });
+// In the head of a list (lists.js screenHead)
 function ribbonSwitch() {
   const rs = ribbons();
   if (rs.length < 2) return null;
@@ -74,21 +72,17 @@ function ribbonSwitch() {
     el("button", { type: "button", class: "btn", "data-ribbon": r, "aria-pressed": S.ribbon === r ? "true" : "false", onclick: () => setRibbon(r), text: tr(RIBBON_NAME[r]) })));
 }
 function renderHeader() {
-  const r = route().name, phone = isPhone();
+  const r = route().name;
   const mineOpen = S.doc ? tasksHere().filter((t) => t.status !== "done" && (t.owner === S.name || t.helper === S.name)).length : 0;
   const tabs = [["my", tr("My tasks"), mineOpen, true], ["team", tr("Team"), 0, true], ["done", tr("Done"), 0, true],
     ["archive", trc("Archive", "section"), 0, !!me().manage]]
     .filter((t) => t[3]).map(([name, label, n]) => ({ name, href: "#/" + name, label, count: n, current: r === name }));
-  const sw = r === "archive" ? null : ribbonSwitch();   // the archive is one list for both ribbons
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo }, t.label, t.count ? el("span", { class: "count", text: String(t.count) }) : null)),
-    phone || !sw ? null : el("div", { class: "kit-tabs-side" }, sw));
-  const top = el("div", { class: "top kit-top" },
+    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo }, t.label, t.count ? el("span", { class: "count", text: String(t.count) }) : null)));
+  return el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: kitLeave }),
     nav);
-  const bar = phone && sw ? el("div", { class: "ribbon-bar", id: "ribbon-bar" }, sw) : null;
-  return [top, bar].filter(Boolean);
 }
 
 /* -------------------------------------------------------------------- gate
@@ -115,8 +109,8 @@ function lockDown() {
   loadSeq++;
   S.doc = null; S.err = S.staleErr = null; S.loading = false; S.panel = null; S.archive = null; restored.clear();
   S.filters = noFilters(); sstore(FILTERS_KEY, null);
-  kitMenuClose();
-  document.querySelectorAll(".panel-wrap, #toast-stay").forEach((n) => n.remove());
+  kitMenuClose();                                  // the menu, and the open task where it lies over the page
+  document.querySelectorAll("#task-panel, #toast-stay").forEach((n) => n.remove());
   $("#app").innerHTML = "";
   renderGate();
 }

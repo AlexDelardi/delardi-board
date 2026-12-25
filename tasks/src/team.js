@@ -2,7 +2,7 @@
    Team: everybody's open tasks on this ribbon, by scope, with the filters; a card dropped on another scope takes it. */
 function renderTeam(main) {
   const f = S.filters;
-  const sec = el("section", { class: "screen wide", id: "screen-team" }, screenHead(tr("Team"), newTaskButton()));
+  const sec = listScreen("screen-team", tr("Team"), [ribbonSwitch(), newTaskButton()]);
   main.append(sec);
   if (pending(sec)) return;
   const sel = (id, label, value, options, on) => el("label", { class: "filter" }, el("span", { class: "lbl", text: label }),
@@ -40,14 +40,14 @@ function renderTeam(main) {
       });
       const col = el("div", { class: "col", "data-scope": s.slug },
         el("h2", { class: "col-title" }, LANG === "ru" ? s.name_ru : s.name_en, el("span", { class: "count", text: String(mine.length) })),
-        mine.length ? el("ul", { class: "tasks" }, rows) : el("p", { class: "small empty", text: "—" }));
+        mine.length ? el("ul", { class: "tasks" }, rows) : el("p", { class: "small none", text: "—" }));
       col.addEventListener("dragover", (e) => { if (dragId === null) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; col.classList.add("is-over"); });
       col.addEventListener("dragleave", (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove("is-over"); });
       col.addEventListener("drop", (e) => { if (dragId === null) return; e.preventDefault(); const id = dragId; dragId = null; clearMarks(); moveTo(id, s); });
       cols.append(col);
     }
     const none = $("#team-empty"); if (none) none.remove();
-    if (!list.length) cols.before(el("p", { class: "notice", id: "team-empty", text: tr(tasksHere().some((t) => t.status !== "done") ? "Nothing matches these filters." : "Nothing here. Enjoy it, or add a task.") }));
+    if (!list.length) cols.before(emptyBox("team-empty", tr(tasksHere().some((t) => t.status !== "done") ? "Nothing matches these filters." : "Nothing here. Enjoy it, or add a task.")));
   }
   drawColumns();
 }
