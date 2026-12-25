@@ -118,13 +118,16 @@ const shareTarget = (store, v100) => Number((BigInt(Math.round(store)) * BigInt(
 // 100% spread equally over n rows, to two decimals; the last row takes what is left
 const equalShares = (n) => Array.from({ length: n }, (_, k) => (k < n - 1 ? Math.floor(10000 / n) : 10000 - Math.floor(10000 / n) * (n - 1)));
 
+// The store target as typed in the form.
+const storeOf = (f) => planOf(readAmount(f.v.plan_uzs).value);
+
 // The split as it stands in the form: the store target, each row's share and personal target, and the sum of the shares.
 // When the shares total exactly 100% the last row takes the rounding, so the targets add up to the store target.
 function splitCalc(f) {
-  const store = readAmount(f.v.plan_uzs).value;
+  const store = storeOf(f);
   const rows = f.split.rows.map((r) => { const s = readShare(r.share); return { r, s100: s.value, bad: s.invalid, target: null }; });
   const sum = rows.reduce((a, x) => a + (x.s100 || 0), 0);
-  if (store !== null && store > 0) {
+  if (store !== null) {
     const whole = rows.length > 0 && sum === 10000 && rows.every((x) => x.s100 !== null);
     let left = store;
     rows.forEach((x, k) => { if (x.s100 === null) return; x.target = whole && k === rows.length - 1 ? left : shareTarget(store, x.s100); left -= x.target; });
@@ -150,7 +153,7 @@ function inputsForm(doc) {
     target: num(s.plan_uzs) === null ? "" : fmtUZS(num(s.plan_uzs)), commission: s.commission !== false, eligible: s.eligible !== false });
   return {
     month: S.inMonth, busy: false, err: null, both: new Set(), kept: new Map(),
-    v: { plan_uzs: txt(i.plan_uzs), plan_tickets: txt(i.plan_tickets), plan_large_tickets: txt(i.plan_large_tickets), plan_large_uzs: txt(i.plan_large_uzs),
+    v: { plan_uzs: txt(planOf(i.plan_uzs)), plan_tickets: txt(i.plan_tickets), plan_large_tickets: txt(i.plan_large_tickets), plan_large_uzs: txt(i.plan_large_uzs),
       visits: txt(i.visits), visits_appointment: txt(i.visits_appointment), fx: num(i.fx) === null ? "" : String(num(i.fx)), note: i.note || "" },
     // edit: the rows are in the form and are sent with Save. hand: a share was set on purpose (typed, saved or copied), so
     // a new row no longer spreads the shares equally. skipped: names "Copy last month" or "Change the split" left out.
@@ -161,8 +164,8 @@ function inputsForm(doc) {
 // What the form holds, to tell a change from what was loaded: a row added and left empty is not a change.
 function inputsKey(f) {
   const rows = f.split.edit ? f.split.rows.filter((r) => r.person_id || !blank(r.share)).map((r) => { const s = readShare(r.share); return [r.person_id, s.invalid ? "?" + r.share : s.value, r.commission, r.eligible]; }) : null;
-  // by value: the same figure typed with other spaces is no change
-  const v = Object.keys(f.v).map((k) => { if (k === "note") return f.v[k].trim(); if (k === "fx") { const t = rateText(f.v[k]); return t && Number(t) > 0 ? Number(t) : t; } const r = readAmount(f.v[k]); return r.invalid ? "?" + f.v[k] : r.value; });
+  // by value: the same figure typed with other spaces is no change, nor is a store target of 0 where there is none
+  const v = Object.keys(f.v).map((k) => { if (k === "note") return f.v[k].trim(); if (k === "fx") { const t = rateText(f.v[k]); return t && Number(t) > 0 ? Number(t) : t; } const r = readAmount(f.v[k]); return r.invalid ? "?" + f.v[k] : k === "plan_uzs" ? planOf(r.value) : r.value; });
   return JSON.stringify([v, rows]);
 }
 const rateText = (t) => String(t).trim().replace(/\s/g, "").replace(",", ".");
@@ -387,7 +390,7 @@ function inDecide() {
   if (since === S.inSince && monthIn(kept, S.span.first, inputsLast())) S.inMonth = kept;
   else {
     const here = [S.monthDoc, S.inDoc].filter((x) => x && x.key === now), st = here.find((x) => x.doc);
-    if (st) S.inMonth = num(st.doc.inputs.plan_uzs) === null ? now : addMonths(now, 1);
+    if (st) S.inMonth = planOf(st.doc.inputs.plan_uzs) === null ? now : addMonths(now, 1);
     else if (!here.length || (here[0] === S.monthDoc && !S.monthDoc.busy)) need("inDoc", now);
   }
   if (S.inMonth && S.screen === "inputs") addressPut();
@@ -416,7 +419,7 @@ function renderInputs(main) {
     monthFrame(f),
     sp.edit ? [splitFrame(f, c, copy, button), splitPreview(formPeople(c), rules, c.store)] : [
       frame(tr("Target split"), null, [splitText(d), el("p", { class: "in-actions" }, button("in-convert", () => fillSplit(d.inputs.sellers), "Change the split"), copy)]),
-      splitPreview(savedPeople(d), rules, num(d.inputs.plan_uzs)),
+      splitPreview(savedPeople(d), rules, planOf(d.inputs.plan_uzs)),
     ],
     el("p", { class: "form-err", id: "in-err", role: "alert", tabindex: "-1", hidden: f.err ? null : true, text: said(f.err) }),
     el("div", { class: "in-save-row" },
@@ -485,7 +488,7 @@ function splitRows(f, people) {
   const target = (r) => {
     const n = figureBox({ class: "in-p-target", "aria-label": tr("Personal target, so'm") }, blank(r.typed) ? r.target : r.typed, (v) => {
       r.typed = v;
-      const t = readAmount(v).value, store = readAmount(f.v.plan_uzs).value;
+      const t = readAmount(v).value, store = storeOf(f);
       if (t !== null && store) { r.share = shareText(Math.round(t / store * 10000)); sp.hand = true; } else if (blank(v)) r.share = "";
       refreshSplit(n);
     }, () => { r.typed = null; refreshSplit(); });
@@ -516,7 +519,7 @@ function readOnlyInputs(d) {
   return [
     frame(tr("The month"), null, el("div", { class: "in-grid" }, IN_FIGURES.map(([, key, label]) => plain(label, f.v[key])), plain("USD rate for the month", f.v.fx), plain("Note", f.v.note))),
     frame(tr("Target split"), null, splitText(d)),
-    splitPreview(savedPeople(d), d.incentive ? d.incentive.scheme.rules : null, num(i.plan_uzs)),
+    splitPreview(savedPeople(d), d.incentive ? d.incentive.scheme.rules : null, planOf(i.plan_uzs)),
     el("p", { class: "form-err", id: "in-err", role: "alert", tabindex: "-1", hidden: err ? null : true, text: said(err) }),
     schemeBlock(d),
   ];
@@ -545,7 +548,7 @@ const personOf = (s) => s.person_id || (inPeople().find((p) => p.seller === s.se
    store target or the shares are typed here, not as they were on file when the form was built. typed: a month of typed targets. */
 function splitStands(f) {
   const stand = (key) => { const [v, rows] = JSON.parse(key); return JSON.stringify([v[0], (rows || []).map((r) => r.slice(0, 2))]); };      // v[0]: plan_uzs
-  return { store: readAmount(f.v.plan_uzs).value, mine: stand(inputsKey(f)) !== stand(f.orig), typed: !f.split.edit,
+  return { store: storeOf(f), mine: stand(inputsKey(f)) !== stand(f.orig), typed: !f.split.edit,
     rows: f.split.edit ? splitCalc(f).rows.filter((x) => x.r.person_id).map((x) => ({ id: x.r.person_id, name: personName(x.r), s100: x.s100, target: x.target }))
       : S.inDoc.doc.inputs.sellers.map((s) => ({ id: personOf(s), name: s.name || s.seller, s100: savedShare(s), target: num(s.plan_uzs) })) };
 }
@@ -568,7 +571,7 @@ function targetsMoved(was, now, words) {
 // figure or whose share it is, as in f.both.
 function targetChanges(f, d, inputs) {
   const i = d.inputs, rows = [], yn = (v) => (v ? tr("yes") : tr("no"));
-  if (num(i.plan_uzs) !== inputs.plan_uzs) rows.push({ key: "plan_uzs", label: tr("Store target"), was: soms(i.plan_uzs), becomes: soms(inputs.plan_uzs) });
+  if (planOf(i.plan_uzs) !== inputs.plan_uzs) rows.push({ key: "plan_uzs", label: tr("Store target"), was: soms(planOf(i.plan_uzs)), becomes: soms(inputs.plan_uzs) });
   if (!inputs.sellers) return rows;
   const c = splitCalc(f), before = i.sellers, s100 = savedShare, same = (s, x) => personOf(s) === x.r.person_id;
   c.rows.forEach((x) => {
@@ -619,7 +622,7 @@ function inputsRead(f) {
   const amount = (sel, raw) => { const r = readAmount(raw); if (r.invalid) { bad = true; off.push($(sel)); } return r.value; };
   const v = f.v;
   const inputs = {
-    plan_uzs: amount("#in-plan", v.plan_uzs), plan_tickets: amount("#in-plan-tickets", v.plan_tickets), plan_large_tickets: amount("#in-plan-large", v.plan_large_tickets),
+    plan_uzs: planOf(amount("#in-plan", v.plan_uzs)), plan_tickets: amount("#in-plan-tickets", v.plan_tickets), plan_large_tickets: amount("#in-plan-large", v.plan_large_tickets),
     plan_large_uzs: amount("#in-plan-large-uzs", v.plan_large_uzs), visits: amount("#in-visits", v.visits), visits_appointment: amount("#in-appt", v.visits_appointment),
     note: v.note.trim() || null, fx: null,
   };

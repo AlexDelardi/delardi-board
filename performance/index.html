@@ -1054,6 +1054,7 @@ function addMonths(m, n) {
   return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0");
 }
 const num = (v) => (v === null || v === undefined || v === "" || isNaN(Number(v)) ? null : Number(v));
+const planOf = (v) => num(v) || null;
 const fixed = (n, digits) => n.toFixed(digits).replace(/^-(?=[0.]*$)/, "").replace("-", "−").replace(".", LANG === "ru" ? "," : ".");
 function fmtPct(v, digits) {
   const n = num(v);
@@ -3780,7 +3781,7 @@ function renderMonth(main) {
       num(ly.atv) === null ? null : tr("last year {v}", { v: money(ly.atv) }), num(c.atv) === null ? null : fmtOther(c.atv)])]));
 
   const trend = d.trend.map((t) => { const key = String(t.month).slice(0, 7), on = key >= S.span.first || !!num(t.net) || !!num(t.tickets);
-    return Object.assign({}, t, { key, label: monthName(key, true), running: monthState(key) === "running" }, on ? null : { net: null, tickets: null, atv: null, upt: null, discount_pct: null, conversion: null }); });
+    return Object.assign({}, t, { key, label: monthName(key, true), running: monthState(key) === "running", plan: planOf(t.plan) }, on ? null : { net: null, tickets: null, atv: null, upt: null, discount_pct: null, conversion: null }); });
   sec.append(barChart({ id: "trend-chart", title: tr("Net sales by month"), sub: (a, b) => monthName(a.key, true) + " – " + monthName(b.key, true), money: true,
     main: tr("Net sales"), plan: trend.some((t) => num(t.plan) !== null) ? tr("Plan") : null, open: trend.some((t) => t.running) ? tr("{m} so far", { m: monthName(thisMonth()).split(" ")[0] }) : null,
     most: 12, left: (n, all) => tr("Showing the last {n} of {all} months. Every month is in the table below.", { n, all }),
@@ -3953,11 +3954,12 @@ function yearFigures(d) {
   const months = d.months.map((m) => {
     const key = String(m.month).slice(0, 7), state = monthState(key), begun = state !== "ahead" || !!num(m.net) || !!num(m.tickets), has = begun && onFile(key, m.net, m.tickets), had = onFile(addMonths(key, -12), m.ly_net, m.ly_tickets), v = (x) => (has ? num(x) : null);
     return { key, state, begun, inside: begun && (over || none || m.in_period), net: has ? num(m.net) || 0 : null, tickets: has ? num(m.tickets) || 0 : null, atv: v(m.atv), upt: v(m.upt), discount: v(m.discount_pct),
-      large: has ? num(m.large_net) || 0 : null, conversion: v(m.conversion), plan: num(m.plan), lyNet: had ? num(m.ly_net) || 0 : null, lyTickets: had ? num(m.ly_tickets) || 0 : null, lyAtv: had ? num(m.ly_atv) : null };
+      large: has ? num(m.large_net) || 0 : null, conversion: v(m.conversion), plan: planOf(m.plan), lyNet: had ? num(m.ly_net) || 0 : null, lyTickets: had ? num(m.ly_tickets) || 0 : null, lyAtv: had ? num(m.ly_atv) : null };
   });
   const some = months.filter((m) => m.inside), inside = some.length ? some : months.slice(0, 1), add = (k) => inside.reduce((s, m) => s + (m[k] || 0), 0);
   return { over, none, months, inside, end: inside[inside.length - 1].key, running: inside.find((m) => m.state === "running") || null, lyNet: over ? num(d.ly_full.net) : none ? add("lyNet") : num(d.ly.net),
-    planTo: none ? add("plan") : num(over ? d.plan.full : d.plan.to_date), noPlan: inside.filter((m) => m.plan === null).map((m) => m.key) };
+    planTo: none ? add("plan") : num(over ? d.plan.full : d.plan.to_date),
+    planNet: none ? 0 : num(d.plan.net_planned_months) - d.months.reduce((s, m) => s + (m.in_period && num(m.plan) === 0 ? num(m.net) || 0 : 0), 0), noPlan: inside.filter((m) => m.plan === null).map((m) => m.key) };
 }
 function renderYear(main) {
   const sec = el("section", { class: "screen", id: "screen-year" });
@@ -3971,8 +3973,8 @@ function renderYear(main) {
   const against = f.over ? "Against last year, whole" : "Against the same months last year", ahead = d.plan && num(d.plan.full);
   sec.append(headCards([
     headCard("yr-net", f.over ? "Net sales, the year" : "Net sales, year to date", fmtMoney(c.net), [fmtOther(c.net), tr("{n} tickets", { n: fmtNum(c.tickets) })]),
-    f.planTo ? headCard("yr-plan", "Against plan, planned months", f.none ? fmtReached(0, f.planTo) : fmtReached(d.plan.net_planned_months, f.planTo, d.plan.attainment),
-        [tr(f.over ? "plan of the year {v}" : "plan to date {v}", { v: fmtMoney(f.planTo) }), tr("sales of those months {v}", { v: fmtMoney(f.none ? 0 : d.plan.net_planned_months) }),
+    f.planTo ? headCard("yr-plan", "Against plan, planned months", fmtReached(f.planNet, f.planTo),
+        [tr(f.over ? "plan of the year {v}" : "plan to date {v}", { v: fmtMoney(f.planTo) }), tr("sales of those months {v}", { v: fmtMoney(f.planNet) }),
           f.running && f.running.plan !== null ? tr("{m} counts with its whole plan", { m: monthName(f.running.key).split(" ")[0] }) : null, f.noPlan.length ? noPlanWords(f.noPlan) : null])
       : headCard("yr-plan", "Against plan, planned months", "—", [ahead ? noPlanWords(f.noPlan) : tr("No plan typed in for this year."), ahead ? tr("plan of the year {v}", { v: fmtMoney(ahead) }) : null]),
     f.none ? headCard("yr-ly", against, "—", [tr("No sales yet in {y}.", { y: S.year }), num(d.ly_full.net) ? tr("last year in full {v}", { v: fmtMoney(d.ly_full.net) }) : null])
@@ -4362,7 +4364,7 @@ function renderIncentive(main) {
   if (!inc) { sec.append(emptyBox(tr("No incentive scheme is on file for this month."), null, null, "inc-none")); return; }
   sec.append(el("p", { class: "note inc-scheme", id: "inc-scheme", text: tr("Scheme") + ": " + inc.scheme.name + ", " + tr("in force from {m}", { m: incMonthFrom(inc.scheme.valid_from) }) + ". "
     + tr("An estimate from the tickets. Check each programme count before paying.") }));
-  const store = headCards([headCard("inc-net", "Store", fmtMoney(inc.store.net)), headCard("inc-plan", "Plan", num(inc.store.plan) === null ? "—" : fmtMoney(inc.store.plan)),
+  const store = headCards([headCard("inc-net", "Store", fmtMoney(inc.store.net)), headCard("inc-plan", "Plan", planOf(inc.store.plan) === null ? "—" : fmtMoney(inc.store.plan)),
     headCard("inc-att", "Attainment", fmtReached(inc.store.net, inc.store.plan, inc.store.attainment)), headCard("inc-guard", "Guardrail factor", "×" + fmtNum(inc.store.guardrail, 2))]);
   store.id = "inc-store"; store.classList.add("inc-heads");
   sec.append(store, incSellers(inc));
@@ -4470,11 +4472,13 @@ const sharePct = (v100) => shareText(v100) + "%";
 const shareTarget = (store, v100) => Number((BigInt(Math.round(store)) * BigInt(v100) + 5000n) / 10000n);
 const equalShares = (n) => Array.from({ length: n }, (_, k) => (k < n - 1 ? Math.floor(10000 / n) : 10000 - Math.floor(10000 / n) * (n - 1)));
 
+const storeOf = (f) => planOf(readAmount(f.v.plan_uzs).value);
+
 function splitCalc(f) {
-  const store = readAmount(f.v.plan_uzs).value;
+  const store = storeOf(f);
   const rows = f.split.rows.map((r) => { const s = readShare(r.share); return { r, s100: s.value, bad: s.invalid, target: null }; });
   const sum = rows.reduce((a, x) => a + (x.s100 || 0), 0);
-  if (store !== null && store > 0) {
+  if (store !== null) {
     const whole = rows.length > 0 && sum === 10000 && rows.every((x) => x.s100 !== null);
     let left = store;
     rows.forEach((x, k) => { if (x.s100 === null) return; x.target = whole && k === rows.length - 1 ? left : shareTarget(store, x.s100); left -= x.target; });
@@ -4496,7 +4500,7 @@ function inputsForm(doc) {
     target: num(s.plan_uzs) === null ? "" : fmtUZS(num(s.plan_uzs)), commission: s.commission !== false, eligible: s.eligible !== false });
   return {
     month: S.inMonth, busy: false, err: null, both: new Set(), kept: new Map(),
-    v: { plan_uzs: txt(i.plan_uzs), plan_tickets: txt(i.plan_tickets), plan_large_tickets: txt(i.plan_large_tickets), plan_large_uzs: txt(i.plan_large_uzs),
+    v: { plan_uzs: txt(planOf(i.plan_uzs)), plan_tickets: txt(i.plan_tickets), plan_large_tickets: txt(i.plan_large_tickets), plan_large_uzs: txt(i.plan_large_uzs),
       visits: txt(i.visits), visits_appointment: txt(i.visits_appointment), fx: num(i.fx) === null ? "" : String(num(i.fx)), note: i.note || "" },
     split: { legacy, edit: !legacy, rows: legacy ? [] : i.sellers.map(rowOf), hand: i.sellers.length > 0, skipped: [] },
   };
@@ -4504,7 +4508,7 @@ function inputsForm(doc) {
 
 function inputsKey(f) {
   const rows = f.split.edit ? f.split.rows.filter((r) => r.person_id || !blank(r.share)).map((r) => { const s = readShare(r.share); return [r.person_id, s.invalid ? "?" + r.share : s.value, r.commission, r.eligible]; }) : null;
-  const v = Object.keys(f.v).map((k) => { if (k === "note") return f.v[k].trim(); if (k === "fx") { const t = rateText(f.v[k]); return t && Number(t) > 0 ? Number(t) : t; } const r = readAmount(f.v[k]); return r.invalid ? "?" + f.v[k] : r.value; });
+  const v = Object.keys(f.v).map((k) => { if (k === "note") return f.v[k].trim(); if (k === "fx") { const t = rateText(f.v[k]); return t && Number(t) > 0 ? Number(t) : t; } const r = readAmount(f.v[k]); return r.invalid ? "?" + f.v[k] : k === "plan_uzs" ? planOf(r.value) : r.value; });
   return JSON.stringify([v, rows]);
 }
 const rateText = (t) => String(t).trim().replace(/\s/g, "").replace(",", ".");
@@ -4697,7 +4701,7 @@ function inDecide() {
   if (since === S.inSince && monthIn(kept, S.span.first, inputsLast())) S.inMonth = kept;
   else {
     const here = [S.monthDoc, S.inDoc].filter((x) => x && x.key === now), st = here.find((x) => x.doc);
-    if (st) S.inMonth = num(st.doc.inputs.plan_uzs) === null ? now : addMonths(now, 1);
+    if (st) S.inMonth = planOf(st.doc.inputs.plan_uzs) === null ? now : addMonths(now, 1);
     else if (!here.length || (here[0] === S.monthDoc && !S.monthDoc.busy)) need("inDoc", now);
   }
   if (S.inMonth && S.screen === "inputs") addressPut();
@@ -4723,7 +4727,7 @@ function renderInputs(main) {
     monthFrame(f),
     sp.edit ? [splitFrame(f, c, copy, button), splitPreview(formPeople(c), rules, c.store)] : [
       frame(tr("Target split"), null, [splitText(d), el("p", { class: "in-actions" }, button("in-convert", () => fillSplit(d.inputs.sellers), "Change the split"), copy)]),
-      splitPreview(savedPeople(d), rules, num(d.inputs.plan_uzs)),
+      splitPreview(savedPeople(d), rules, planOf(d.inputs.plan_uzs)),
     ],
     el("p", { class: "form-err", id: "in-err", role: "alert", tabindex: "-1", hidden: f.err ? null : true, text: said(f.err) }),
     el("div", { class: "in-save-row" },
@@ -4784,7 +4788,7 @@ function splitRows(f, people) {
   const target = (r) => {
     const n = figureBox({ class: "in-p-target", "aria-label": tr("Personal target, so'm") }, blank(r.typed) ? r.target : r.typed, (v) => {
       r.typed = v;
-      const t = readAmount(v).value, store = readAmount(f.v.plan_uzs).value;
+      const t = readAmount(v).value, store = storeOf(f);
       if (t !== null && store) { r.share = shareText(Math.round(t / store * 10000)); sp.hand = true; } else if (blank(v)) r.share = "";
       refreshSplit(n);
     }, () => { r.typed = null; refreshSplit(); });
@@ -4811,7 +4815,7 @@ function readOnlyInputs(d) {
   return [
     frame(tr("The month"), null, el("div", { class: "in-grid" }, IN_FIGURES.map(([, key, label]) => plain(label, f.v[key])), plain("USD rate for the month", f.v.fx), plain("Note", f.v.note))),
     frame(tr("Target split"), null, splitText(d)),
-    splitPreview(savedPeople(d), d.incentive ? d.incentive.scheme.rules : null, num(i.plan_uzs)),
+    splitPreview(savedPeople(d), d.incentive ? d.incentive.scheme.rules : null, planOf(i.plan_uzs)),
     el("p", { class: "form-err", id: "in-err", role: "alert", tabindex: "-1", hidden: err ? null : true, text: said(err) }),
     schemeBlock(d),
   ];
@@ -4834,7 +4838,7 @@ const personOf = (s) => s.person_id || (inPeople().find((p) => p.seller === s.se
 
 function splitStands(f) {
   const stand = (key) => { const [v, rows] = JSON.parse(key); return JSON.stringify([v[0], (rows || []).map((r) => r.slice(0, 2))]); };
-  return { store: readAmount(f.v.plan_uzs).value, mine: stand(inputsKey(f)) !== stand(f.orig), typed: !f.split.edit,
+  return { store: storeOf(f), mine: stand(inputsKey(f)) !== stand(f.orig), typed: !f.split.edit,
     rows: f.split.edit ? splitCalc(f).rows.filter((x) => x.r.person_id).map((x) => ({ id: x.r.person_id, name: personName(x.r), s100: x.s100, target: x.target }))
       : S.inDoc.doc.inputs.sellers.map((s) => ({ id: personOf(s), name: s.name || s.seller, s100: savedShare(s), target: num(s.plan_uzs) })) };
 }
@@ -4852,7 +4856,7 @@ function targetsMoved(was, now, words) {
 
 function targetChanges(f, d, inputs) {
   const i = d.inputs, rows = [], yn = (v) => (v ? tr("yes") : tr("no"));
-  if (num(i.plan_uzs) !== inputs.plan_uzs) rows.push({ key: "plan_uzs", label: tr("Store target"), was: soms(i.plan_uzs), becomes: soms(inputs.plan_uzs) });
+  if (planOf(i.plan_uzs) !== inputs.plan_uzs) rows.push({ key: "plan_uzs", label: tr("Store target"), was: soms(planOf(i.plan_uzs)), becomes: soms(inputs.plan_uzs) });
   if (!inputs.sellers) return rows;
   const c = splitCalc(f), before = i.sellers, s100 = savedShare, same = (s, x) => personOf(s) === x.r.person_id;
   c.rows.forEach((x) => {
@@ -4896,7 +4900,7 @@ function inputsRead(f) {
   const amount = (sel, raw) => { const r = readAmount(raw); if (r.invalid) { bad = true; off.push($(sel)); } return r.value; };
   const v = f.v;
   const inputs = {
-    plan_uzs: amount("#in-plan", v.plan_uzs), plan_tickets: amount("#in-plan-tickets", v.plan_tickets), plan_large_tickets: amount("#in-plan-large", v.plan_large_tickets),
+    plan_uzs: planOf(amount("#in-plan", v.plan_uzs)), plan_tickets: amount("#in-plan-tickets", v.plan_tickets), plan_large_tickets: amount("#in-plan-large", v.plan_large_tickets),
     plan_large_uzs: amount("#in-plan-large-uzs", v.plan_large_uzs), visits: amount("#in-visits", v.visits), visits_appointment: amount("#in-appt", v.visits_appointment),
     note: v.note.trim() || null, fx: null,
   };

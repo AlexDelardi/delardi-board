@@ -8,6 +8,22 @@ const fuller = (opts) => { const m = { handle: mock.handle.bind(mock) }; rich(m,
 const text = async (page, sel) => norm(await page.textContent(sel));
 
 module.exports = async (run, browser) => {
+  await run("month: a plan of 0 is no plan", async () => {
+    mock.reset(); mock.inputs["2031-06"] = Object.assign(JSON.parse(JSON.stringify(mock.inputs["2031-10"])), { plan_uzs: 0, sellers: [] });
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { keepMock: true });
+    const row = (await cells(page, '#months tr[data-month="2031-06"]'))[0], all = (await cells(page, '#trend tr[data-month="2031-06"]'))[0];
+    check("plan of 0: a dash for the plan in both tables of the months, as for a month without one", row[2] === "—" && row[3] === "—" && all[2] === "—", row.join("|") + " / " + all.join("|"));
+    await page.hover('#trend-chart g.bar[data-key="2031-06"]');
+    check("plan of 0: a dash in the values of its bar", /Plan—/.test(norm(await page.textContent(".chart-tip"))), norm(await page.textContent(".chart-tip")));
+    await ctx.close();
+    // nothing but a 0: the chart has no plan in its legend
+    mock.reset(); Object.assign(mock.inputs["2031-10"], { plan_uzs: 0, sellers: [] });
+    const none = await setup(browser, { width: 1280, height: 900 }, { keepMock: true });
+    check("only a plan of 0: the chart does not speak of a plan", !/Plan/.test(await none.page.textContent("#trend-chart-frame .legend")) && !(await none.page.$("#hl-plan .num")) && errors.length + none.errors.length === 0, await none.page.textContent("#trend-chart-frame .legend"));
+    await none.page.evaluate(() => { location.hash = "#/incentive/2031-10"; }); await none.page.waitForSelector("#inc-plan");
+    check("only a plan of 0: a dash on Incentive too", norm(await none.page.textContent("#inc-plan")) === "Plan—", norm(await none.page.textContent("#inc-plan")));
+    await none.ctx.close();
+  });
   await run("month screen", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     const hl = async (id) => norm(await page.textContent(id));

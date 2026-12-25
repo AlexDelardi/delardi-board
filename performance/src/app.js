@@ -307,6 +307,7 @@ function addMonths(m, n) {
   return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0");
 }
 const num = (v) => (v === null || v === undefined || v === "" || isNaN(Number(v)) ? null : Number(v));
+const planOf = (v) => num(v) || null;        // a store plan typed as 0 is no plan
 // "5.6%" from 0.0555; "—" when there is nothing to show
 // "4.6", "−1.2", "4,6": so many decimals, the house's minus, the page's own point
 const fixed = (n, digits) => n.toFixed(digits).replace(/^-(?=[0.]*$)/, "").replace("-", "−").replace(".", LANG === "ru" ? "," : ".");
