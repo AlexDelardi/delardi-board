@@ -1,6 +1,5 @@
 /* logins */
-.tbl.usage th, .tbl.usage td, #recent th, #recent td { padding: 10px 12px; }
-.tbl.usage td.r, .tbl.usage th.r { text-align: right; }
-.tbl.usage td.no-right { background: var(--card); color: var(--slate); }
-.tbl.usage td.b { font-weight: 700; }
-.tbl.usage tbody th { text-align: left; text-transform: none; letter-spacing: 0; color: var(--navy-deep); font: 700 14px/1.3 var(--sans); background: var(--white); }
+.usage td.no-right { color: var(--slate); }
+.usage td.b { font-weight: 700; }
+.usage tbody th[scope="row"] { font-weight: 700; }
+.usage tbody tr td.no-right { background: var(--card); }

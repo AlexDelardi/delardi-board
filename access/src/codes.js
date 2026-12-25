@@ -73,7 +73,7 @@ async function showPasscode() {
     if (gone(tok) || S.panel !== P || !$("#pass-shown")) return;
     $("#pass-shown").append(codeBox(r.passcode, "pass-out"));
     $("#pass-show").textContent = tr("Hide");
-    loadDoc(true);
+    load("snap", true);
   } catch (e) { toast(e.message, true); }
   const b = $("#pass-show"); if (b) b.disabled = false;
 }
@@ -102,7 +102,7 @@ async function newPasscode() {
     const tok = S.token;
     let r;
     try {
-      r = await api("new_passcode", { person_id: id });
+      r = await inTurn(() => (gone(tok) ? null : api("new_passcode", { person_id: id })));   // after a change that is on its way
     } catch (e) {
       if (gone(tok)) return;                       // locked, or signed in afresh: nothing is said to the session that follows
       free();
@@ -112,13 +112,15 @@ async function newPasscode() {
     }
     if (gone(tok)) return;                         // locked while the answer was on its way: the passcode is not shown
     free();
+    changes++;
     if (!r || !r.person || typeof r.passcode !== "string" || !r.passcode) return passUnsure(p, own);
     putPerson(r.person);
+    delete S.unseen[id];
     const Q = S.panel;                             // the card open now, if it is theirs (it may have been closed and opened again)
     if (Q && Q.person && Q.person.person_id === id) { Q.person = r.person; renderPanel(); }
     renderAll();
     showCode(tr("New passcode for {name}", { name: p.name }), r.passcode, own);
-    if (!own) loadDoc(true);                       // their own session ended with the old passcode: nothing more to ask
+    if (!own) load("snap", true);                       // their own session ended with the old passcode: nothing more to ask
   } finally { free(); }
 }
 // The answer to a new passcode was lost or could not be read. One's own: a box that says so and stays until it is
@@ -127,7 +129,7 @@ function passUnsure(p, own, msg) {
   if (!own) {
     const may = tr("The change may have gone through. Look at their card before you issue another.");
     toast(msg ? msg + " " + may : may, true);      // a lost answer: the connection first, then what it means
-    loadDoc(true);
+    load("snap", true);
     return;
   }
   const ok = el("button", { type: "button", class: "btn primary", id: "pass-unknown-ok", onclick: () => { const h = $("#pass-unknown"); if (h) h.remove(); }, text: tr("Close") });

@@ -1,5 +1,5 @@
 // Logins; and the newer screens in Russian, on small screens, and read again on entering. (Run by qa/test.js.)
-const { mock, CF, no, cfInfo, rowsAre, check, setup, noHScroll, names, callsOf, go, shot, person } = require("./lib");
+const { mock, CF, no, cfInfo, rowsAre, check, setup, noHScroll, names, callsOf, go, shot, person, choose, cell } = require("./lib");
 
 module.exports = async (run, browser) => {
   await run("logins", async () => {
@@ -47,18 +47,18 @@ module.exports = async (run, browser) => {
     const t = await page.textContent(".screen");
     check("russian notices: kinds and controls are Russian", (await page.textContent(".screen .title")) === "Уведомления" && /Новое устройство/.test(t) && /Устройство забыто/.test(t) && /Отметить эти как прочитанные/.test(t) && !/New device/.test(t.replace(/A new device signed in/, "")));
     await page.click('#notices > li.is-unread .person-open'); await page.waitForTimeout(100);
-    await go(page, "#/rights"); await page.waitForSelector("#matrix");
-    await page.click(`.cell[data-person="${person("Zz Lena Lead").person_id}"][data-right="can_void_sales"]`);
+    await go(page, "#/rights"); await page.waitForSelector("#who-list");
+    await page.click(await cell(page, "Zz Lena Lead", "can_void_sales"));
     await page.waitForSelector(CF);
     const rg = await cfInfo(page);
     check("russian guarded: Отмена and the list of changes in Russian", rg.cancel === "Отмена" && rowsAre(rg, [["Отменять продажу", "Выкл", "Вкл"]]), rg);
     check("russian guarded: the question is Russian", (await page.textContent(".kit-confirm .kit-dlg-title")) === "Дать: Zz Lena Lead — право «Отменять продажу»?" && /Дать/.test(await page.textContent(CF + " [data-kit-ok]")), await page.textContent(".kit-confirm .kit-dlg-title"));
     await no(page);
-    await page.click(`.cell[data-person="${person("Zz Tessa Boss").person_id}"][data-right="can_view_performance"]`);
+    await page.click(await cell(page, "Zz Tessa Boss", "can_view_performance"));
     await page.waitForSelector(CF);
     check("russian cascade: the question names both rights in Russian", (await page.textContent(".kit-confirm .kit-dlg-title")) === "Забрать право «Видеть показатели»: Zz Tessa Boss? Права «Редактировать показатели» и «KPI руководителей» уйдут тоже." && /Права «Редактировать показатели» и «KPI руководителей» требуют права «Видеть показатели»\./.test(await page.textContent(CF)) && /Забрать все три/.test(await page.textContent(CF)), await page.textContent(CF));
     await no(page);
-    check("russian: the new right is in Russian", /Редактировать показатели/.test(await page.textContent('#matrix tr[data-right="can_edit_performance"] th')) && /Менять цели и отмечать чеки\./.test(await page.textContent('#matrix tr[data-right="can_edit_performance"] th')));
+    check("russian: the new right is in Russian", /Редактировать показатели/.test(await page.textContent('#rights-host .cell[data-right="can_edit_performance"]')) && /Менять цели и отмечать чеки\./.test(await page.textContent('#rights-host .cell[data-right="can_edit_performance"]')));
     check("russian: no script errors", errors.length === 0, errors);
     await ctx.close();
     for (const [w, h, label] of [[390, 844, "phone"], [820, 1180, "iPad"]]) {
@@ -88,7 +88,7 @@ module.exports = async (run, browser) => {
     check("entering twice quickly: the screen ends up right, no script errors", (await page.$$("#devices tbody tr")).length === 4 && callsOf("devices").length >= n0 + 1);
     mock.delay.devices = 300;
     await go(page, "#/people"); await go(page, "#/devices");
-    check("entering shows the loading state while it reads", !!(await page.$("#screen-devices [role=status]")));
+    check("entering shows the loading state while it reads", await page.isDisabled("#screen-devices #refresh") && (await page.textContent("#refresh")) === "Refreshing…");
     delete mock.delay.devices;
     await ctx.close();
   });

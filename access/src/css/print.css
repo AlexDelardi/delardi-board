@@ -1,0 +1,21 @@
+/* On paper (A4), as in Performance: the kit leaves out the bar, the tabs, the buttons and whatever lies over the page; here what is
+   only for choosing goes too, and a person's card with everything of a passcode is never printed. */
+@page { size: A4; margin: 12mm 10mm; }
+@media print {
+  main { padding: 0; }
+  .page-tools, .season-mark, .filters, .who-pick, #who-q, #rights-hint, #one-none, .unsure-box, #person-panel, .pass-box, .code-row { display: none !important; }
+  .with-one { display: block; }
+  .who-frame { display: block; }
+  .with-one:has(#rights-host) #who-list { display: none; }      /* one person's rights: that sheet is about them alone */
+  .person.is-chosen { background: none; border-left-color: transparent; }
+  .person.is-chosen .person-name { font-weight: 400; }
+  .frame { padding: 12px; }
+  .table-wrap { overflow: visible; }
+  .table-wrap .tbl :is(th, td):first-child { position: static; }
+  .tbl :is(th, td), .tbl tbody th[scope="row"] { padding: 5px 6px; font-size: 12px; }
+  .tbl thead th { font-size: 11px; letter-spacing: 0; text-transform: none; }
+  .tbl tbody tr { height: auto; }
+  .person, .cell.row, .h-line { break-inside: avoid; }
+  .group-head { break-after: avoid; }
+  .tag { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

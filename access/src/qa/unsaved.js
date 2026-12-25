@@ -6,11 +6,11 @@ module.exports = async (run, browser) => {
   await run("unsaved typing", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
     const unloadPrevented = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
-    // the panel's scrim covers the bar: a click is sent to the element itself, as Enter on it with the keyboard would
+    // a click sent to the element itself, as Enter on it with the keyboard would
     const tap = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
     const confirms = () => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
     const kitQ = (i) => i.n === 1 && i.title === "Leave without saving?" && i.ok === "Leave" && i.cancel === "Stay" && i.focus;
-    const hash = () => page.evaluate(() => location.hash);
+    const hash = () => page.evaluate(() => location.hash), nina = "#/people/" + person("Zz Nina New").person_id;
     await go(page, "#/people");
     await openCard(page, "Zz Nina New");
     check("unsaved: nothing typed: beforeunload is not prevented", (await unloadPrevented()) === false);
@@ -24,9 +24,9 @@ module.exports = async (run, browser) => {
     check("unsaved: typed back to what was loaded: not dirty (by value)", (await unloadPrevented()) === false);
     await page.fill("#p-role", "Zz typed");
     await page.focus("#p-role");
-    // the panel's own ways out: Close, Escape, the scrim, another person, See rights
+    // the card's own ways out: Close, Escape, another person (in the list, or by script), See rights
     for (const [name, how] of [["Close", () => page.click("#panel-close")], ["Escape", () => page.keyboard.press("Escape")],
-      ["the scrim", () => page.mouse.click(40, 400)],
+      ["another person in the list", () => page.click(`#who-list li[data-id="${person("Zz Lena Lead").person_id}"] .person-open`)],
       ["another person", () => page.evaluate(() => { openPerson(allPeople().find((x) => x.name === "Zz Rita Rep").person_id); })],
       ["See rights", () => tap("#panel-rights")]]) {
       await how();
@@ -34,7 +34,7 @@ module.exports = async (run, browser) => {
       check("unsaved: " + name + " asks once, with the kit's question", kitQ(q) && (await confirms()) === 1, q);
       await no(page);
       check("unsaved: Stay on " + name + " keeps the text, the focus and the panel", (await page.inputValue("#p-role")) === "Zz typed" && (await page.textContent("#panel-title")) === "Zz Nina New"
-        && (await page.evaluate(() => document.activeElement && document.activeElement.id)) === "p-role" && (await hash()) === "#/people");
+        && (await page.evaluate(() => document.activeElement && document.activeElement.id)) === "p-role" && (await hash()) === nina);
     }
     // the bar: a tab (two fast taps, one question), the wordmark, a tool and a section in the burger, Lock
     for (const [name, how] of [["a tab", () => page.evaluate(() => { const a = document.querySelector("#tab-rights"); a.click(); a.click(); })],
@@ -46,7 +46,7 @@ module.exports = async (run, browser) => {
       const q = await cfInfo(page);
       check("unsaved: " + name + " asks once", kitQ(q) && (await confirms()) === 1, q);
       await no(page);
-      check("unsaved: Stay on " + name + " keeps the text and the place", (await page.inputValue("#p-role")) === "Zz typed" && (await hash()) === "#/people" && (await gates(page)).length === 0);
+      check("unsaved: Stay on " + name + " keeps the text and the place", (await page.inputValue("#p-role")) === "Zz typed" && (await hash()) === nina && (await gates(page)).length === 0);
     }
     // Leave on a tab: the typing is dropped, the panel closes, the tab shows, nothing is sent
     const saves = callsOf("save_person").length;
@@ -66,8 +66,8 @@ module.exports = async (run, browser) => {
     check("unsaved: a name typed in Add asks on Close", kitQ(await cfInfo(page)));
     await yes(page); await page.waitForSelector("#person-panel", { state: "detached" });
     // the browser's Back: Stay keeps address and history; Leave goes back where one Back would have gone
-    await go(page, "#/rights"); await go(page, "#/people");
-    await openCard(page, "Zz Nina New"); await page.fill("#p-role", "Zz typed"); await page.waitForTimeout(50);
+    await go(page, "#/rights"); await go(page, nina); await page.waitForSelector("#person-panel");
+    await page.fill("#p-role", "Zz typed"); await page.waitForTimeout(50);
     const before = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
     await page.goBack().catch(() => {});
     check("unsaved: Back asks once", kitQ(await cfInfo(page)));
@@ -92,7 +92,7 @@ module.exports = async (run, browser) => {
     check("unsaved: after a save nothing is dirty", (await unloadPrevented()) === false);
     await tap("#tab-rights"); await page.waitForTimeout(150);
     check("unsaved: after a save a tab goes at once", (await confirms()) === 0 && (await hash()) === "#/rights");
-    await page.click("#panel-close"); await page.waitForSelector("#person-panel", { state: "detached" });
+    check("unsaved: the card stays behind on People", !(await page.$("#person-panel")));
     // a device name being typed
     await go(page, "#/devices"); await page.waitForSelector("#devices");
     const row = (id) => `#devices tr[data-id="${id}"]`;

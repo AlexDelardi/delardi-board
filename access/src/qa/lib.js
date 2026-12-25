@@ -167,11 +167,22 @@ async function shot(page, name, full) {
   await page.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: !!full });
 }
 const person = (n) => mock.people.find((p) => p.name === n);
-const openCard = async (page, n) => { await page.click(`.person:has(.person-name:text-is("${n}")) .person-open`); await page.waitForSelector("#person-panel"); };
+// Chooses a person on the screen that stands there (People or Rights): in the list from 720 px, in the picker below. A list that
+// a new reading is just drawing again gets the click on its next row.
+async function choose(page, n) {
+  const id = person(n).person_id;
+  if (await page.evaluate((id) => location.hash.endsWith("/" + id), id)) return id;
+  if (await page.isVisible("#who")) await page.selectOption("#who", id); else await page.click(`#who-list li[data-id="${id}"] .person-open`);
+  await page.waitForFunction((id) => location.hash.endsWith("/" + id), id);
+  return id;
+}
+const openCard = async (page, n) => { await choose(page, n); await page.waitForFunction((n) => { const t = document.querySelector("#panel-title"); return !!t && t.textContent === n; }, n); };
+// A right of a person on Rights: chooses the person first → the selector of its row.
+const cell = async (page, n, k) => { const id = await choose(page, n), sel = `.cell[data-person="${id}"][data-right="${k}"]`; await page.waitForSelector(sel); return sel; };
 
 const counts = () => ({ pass, fail });
 module.exports = {
   results, counts,
   fs, path, mock, HTML_FILE, PAGE_URL, API, SHOTS, BUILT, CF, yes, no, cfInfo, rowsAre, check, recordGates, setup, answer, HOME, HUB_API, setupHub,
-  SESSION_KEY, sessionFor, login, gates, handedOver, loaded, noHScroll, names, callsOf, toastText, go, barParts, barTitle, openMenu, closeMenu, chooseLang, shot, person, openCard,
+  SESSION_KEY, sessionFor, login, gates, handedOver, loaded, noHScroll, names, callsOf, toastText, go, barParts, barTitle, openMenu, closeMenu, chooseLang, shot, person, choose, openCard, cell,
 };

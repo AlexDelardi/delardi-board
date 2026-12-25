@@ -4,15 +4,21 @@ const { mock, CF, yes, no, cfInfo, rowsAre, check, setup, login, names, callsOf,
 module.exports = async (run, browser) => {
   await run("people", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
-    check("people: the active people, in order, each a card", JSON.stringify(await names(page, "#people-on")) === JSON.stringify(["Zz Tessa Boss", "Zz Lena Lead", "Zz Rita Rep", "Zz Nina New", "Zz Peter Peek"]));
-    const lena = await page.textContent('.person:has(.person-name:text-is("Zz Lena Lead"))');
-    check("people: a card says the role, the rep name, the last sign-in and how many rights", /Head of Sales/.test(lena) && /Sales rep: Zz Lena L\./.test(lena) && /Last sign-in 2 Mar 2031/.test(lena) && /9 of 25 rights/.test(lena), lena);
-    check("people: it says whether the passcode can be looked up", /Passcode set earlier/.test(lena) && /Passcode can be looked up/.test(await page.textContent('.person:has(.person-name:text-is("Zz Rita Rep"))')));
-    check("people: my own card is marked", /This is you\./.test(await page.textContent('.person:has(.person-name:text-is("Zz Tessa Boss"))')) && !/This is you/.test(lena));
-    check("people: no sign-in is said, not left blank", /No sign-in on record/.test(await page.textContent('.person:has(.person-name:text-is("Zz Nina New"))')));
-    check("people: switched-off and test logins are folded away, counted", (await page.textContent("#people-off summary")) === "Switched off (2)" && !(await page.isVisible('#people-off .person')));
-    await page.click("#people-off summary");
-    check("people: opened, they are listed and marked", JSON.stringify(await names(page, "#people-off")) === JSON.stringify(["Zz Gone Gary", "Claude QA"]) && /Test login/.test(await page.textContent('#people-off .person:has(.person-name:text-is("Claude QA"))')));
+    const row = (n) => page.textContent(`.person:has(.person-name:text-is("${n}"))`);
+    check("people: nobody is chosen for the reader: the page says to choose", !!(await page.$("#one-none")) && (await page.textContent("#one-none")) === "Choose a person" && !(await page.$("#person-panel")));
+    check("people: the active people, in order, each a row", JSON.stringify(await names(page, "#people-on")) === JSON.stringify(["Zz Tessa Boss", "Zz Lena Lead", "Zz Rita Rep", "Zz Nina New", "Zz Peter Peek"]));
+    const lena = await row("Zz Lena Lead");
+    await openCard(page, "Zz Lena Lead");
+    const card = await page.textContent("#person-panel");
+    check("people: the row says the role and how many rights, the card the rep name, the last sign-in and the rights in words", /Head of Sales/.test(lena) && /9 \/ 25/.test(lena) && (await page.getAttribute('.person:has(.person-name:text-is("Zz Lena Lead")) .num', "aria-label")) === "9 of 25 rights" && (await page.inputValue("#p-rep")) === "Zz Lena L." && /Last sign-in 2 Mar 2031/.test(card) && /9 of 25 rights/.test(card), lena + card);
+    check("people: the chosen person is marked in the list", await page.evaluate(() => [...document.querySelectorAll(".person.is-chosen, .person-open[aria-current]")].map((n) => n.closest(".person").querySelector(".person-name").textContent).join() === "Zz Lena Lead,Zz Lena Lead"));
+    check("people: it says whether the passcode can be looked up", /Passcode set earlier/.test(card) && (await openCard(page, "Zz Rita Rep"), /Passcode can be looked up/.test(await page.textContent("#person-panel"))));
+    check("people: my own row is marked", /This is you\./.test(await row("Zz Tessa Boss")) && !/This is you/.test(lena));
+    await openCard(page, "Zz Nina New");
+    check("people: no sign-in is said, not left blank", /No sign-in on record/.test(await page.textContent("#person-panel")));
+    await page.click("#panel-close");
+    check("people: three groups with their counts: active, switched off, test logins", JSON.stringify(await page.$$eval("#who-groups .group-head", (hs) => hs.map((h) => h.textContent))) === JSON.stringify(["Active5", "Switched off1", "Test logins1"]));
+    check("people: they are listed and marked", JSON.stringify(await names(page, "#people-off")) === JSON.stringify(["Zz Gone Gary"]) && JSON.stringify(await names(page, "#people-test")) === JSON.stringify(["Claude QA"]) && /switched off/.test(await row("Zz Gone Gary")) && /switched off, test login/.test(await row("Claude QA")));
     check("people: no passcode is anywhere on the page", !(await page.content()).includes("opal4821"));
 
     // change the role and the rep name
@@ -30,7 +36,7 @@ module.exports = async (run, browser) => {
     mock.failNext = "save_person";
     await page.fill("#p-role", "Other"); await page.click("#panel-save");
     await page.waitForSelector("#panel-err:not([hidden])");
-    check("panel: a failed save says so and keeps what was typed", (await page.textContent("#panel-err")) === "Something went wrong on the server." && (await page.inputValue("#p-role")) === "Other" && person("Zz Nina New").role === "Senior Sales Rep");
+    check("panel: a failed save says so and keeps what was typed", (await page.textContent("#panel-err")) === "Something went wrong on the server. It was not saved. Try again." && (await page.inputValue("#p-role")) === "Other" && person("Zz Nina New").role === "Senior Sales Rep");
     // with the kit's menu open over it, Escape closes the menu only
     await page.evaluate(() => kitShellOpen()); await page.waitForSelector("#kit-menu");
     await page.keyboard.press("Escape");
@@ -51,11 +57,11 @@ module.exports = async (run, browser) => {
     check("switch off: No leaves her on", person("Zz Nina New").active && !!(await page.$("#person-panel")));
     await page.click("#panel-switch"); await yes(page);
     await page.waitForSelector("#person-panel", { state: "detached" });
-    check("switch off: she leaves the active list and is counted below", !(await names(page, "#people-on")).includes("Zz Nina New") && (await page.textContent("#people-off summary")) === "Switched off (3)" && !person("Zz Nina New").active && (await toastText(page)) === "Zz Nina New is switched off.");
+    check("switch off: she leaves the active list and is counted below", !(await names(page, "#people-on")).includes("Zz Nina New") && (await page.textContent("#people-off .group-head")) === "Switched off2" && !person("Zz Nina New").active && (await toastText(page)) === "Zz Nina New is switched off.");
     check("switch off: no open tasks, so the old question; asked for the counts first, then sent through switch_off with no taker, never through save_person",
       !so.text.includes("Who takes") && so.rows.length === 1 && callsOf("tasks_of").length === 2 && callsOf("tasks_of").every((c) => c.person_id === person("Zz Nina New").person_id && !("take_id" in c))
       && callsOf("switch_off").length === 1 && callsOf("switch_off")[0].person_id === person("Zz Nina New").person_id && !("take_id" in callsOf("switch_off")[0]) && !callsOf("save_person").some((c) => c.person && "active" in c.person), mock.calls.slice(-4));
-    await page.click("#people-off summary"); await openCard(page, "Zz Nina New");
+    await openCard(page, "Zz Nina New");
     check("switch on: the same card offers to switch her back on", (await page.textContent("#panel-switch")) === "Switch on" && (await page.textContent("#p-state")) === "Switched off");
     await page.click("#panel-switch");
     const sn = await cfInfo(page);
@@ -78,19 +84,19 @@ module.exports = async (run, browser) => {
   await run("add", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
     await page.click("#add-person"); await page.waitForSelector("#person-form");
-    check("add: name, role, rep name and whose rights to start from", !!(await page.$("#p-name")) && !!(await page.$("#p-role")) && !!(await page.$("#p-rep")) && JSON.stringify(await page.$$eval("#p-copy option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["Nobody: no rights", "Zz Tessa Boss", "Zz Lena Lead", "Zz Rita Rep", "Zz Nina New", "Zz Peter Peek"]));
+    check("add: name, role, rep name; nobody's rights can be copied, and it says so", !!(await page.$("#p-name")) && !!(await page.$("#p-role")) && !!(await page.$("#p-rep")) && !(await page.$("#person-form select")) && /start without any right/.test(await page.textContent("#person-form")));
     check("add: it says the name is for good and a passcode is made", /cannot be changed later/.test(await page.textContent("#person-form")) && /A passcode is generated/.test(await page.textContent("#person-form")));
     await page.click("#panel-save");
     check("add: no name, no call", (await page.textContent("#panel-err")) === "Give the person a name." && callsOf("save_person").length === 0 && (await page.getAttribute("#p-name", "aria-invalid")) === "true");
     await page.fill("#p-name", "zz lena lead"); await page.click("#panel-save");
     await page.waitForFunction(() => /already a person/.test(document.querySelector("#panel-err").textContent));
     check("add: a name already taken is refused by the server, in its words", !mock.people.some((p) => p.name === "zz lena lead"));
-    await page.fill("#p-name", "Zz Omar Fresh"); await page.fill("#p-role", "Sales Rep"); await page.selectOption("#p-copy", { label: "Zz Rita Rep" });
+    await page.fill("#p-name", "Zz Omar Fresh"); await page.fill("#p-role", "Sales Rep");
     await page.click("#panel-save");
     await page.waitForSelector("#code-dialog");
     const code = await page.textContent("#code-out");
     check("add: the passcode is shown once, to hand over", /^[a-z]+\d{4}$/.test(code) && mock.codes[person("Zz Omar Fresh").person_id] === code && /Passcode for Zz Omar Fresh/.test(await page.textContent("#code-dialog")), code);
-    check("add: the person is in the list with the copied rights", (await names(page, "#people-on")).includes("Zz Omar Fresh") && /4 of 25 rights/.test(await page.textContent('.person:has(.person-name:text-is("Zz Omar Fresh"))')) && person("Zz Omar Fresh").rights.can_edit_crm && !person("Zz Omar Fresh").rights.can_manage_access);
+    check("add: the person is in the list with no right at all, and nothing about rights was sent", (await names(page, "#people-on")).includes("Zz Omar Fresh") && /0 \/ 25/.test(await page.textContent('.person:has(.person-name:text-is("Zz Omar Fresh"))')) && !Object.values(person("Zz Omar Fresh").rights).some(Boolean) && JSON.stringify(Object.keys(callsOf("save_person").slice(-1)[0].person).sort()) === JSON.stringify(["name", "rep", "role", "sells"]));
     check("add: the panel is closed behind the passcode", !(await page.$("#person-panel")));
     await page.click("#code-ok");
     check("add: closed, the passcode is nowhere on the page", !(await page.$("#code-dialog")) && !(await page.content()).includes(code) && !(await page.evaluate((c) => JSON.stringify(S).includes(c), code)));
@@ -107,10 +113,10 @@ module.exports = async (run, browser) => {
       const gary = person("Zz Gone Gary");
       gary.passcode = "none"; gary.passcode_set_at = null;
       const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { keep: true, lang });
-      await page.click("#people-off summary");
       const card = await page.textContent('#people-off .person:has(.person-name:text-is("Zz Gone Gary"))');
       check(lang + " no passcode: the card says so", card.includes(ru ? "Нет кода" : "No passcode") && !card.includes(ru ? "Код задан ранее" : "Passcode set earlier"), card);
-      check(lang + " no passcode: the other cards are as before", (await page.textContent('#people-off .person:has(.person-name:text-is("Claude QA"))')).includes(ru ? "Код задан ранее" : "Passcode set earlier"));
+      await openCard(page, "Claude QA");
+      check(lang + " no passcode: the others are as before", (await page.textContent("#person-panel .panel-tags")).includes(ru ? "Код задан ранее" : "Passcode set earlier") && !(await page.textContent('#people-test .person')).includes(ru ? "Нет кода" : "No passcode"));
       await openCard(page, "Zz Gone Gary");
       const st = await page.textContent("#pass-state");
       check(lang + " no passcode: the panel says one is issued before switching on, offers New passcode, no Show",

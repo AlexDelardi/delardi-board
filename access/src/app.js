@@ -20,15 +20,13 @@ const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 const S = {
   token: null, name: null, expires_at: null,
   locked: true,
-  doc: null, err: null,              // the snapshot: me, rights, people, history, passcode_key
-  panel: null,                       // { person (null: adding), form, busy, err, dirty }
-  who: null,                         // the Rights screen on a narrow screen: whose rights are listed
-  busy: {},                          // "person|right" → true while that switch is being saved
+  snap: null, devices: null, notices: null, logins: null,      // what was read (data.js: slot)
+  get doc() { return this.snap && this.snap.data; },           // the snapshot: me, rights, people, history, passcode_key
+  panel: null,                       // the card (card.js): { person (null: adding), form, orig, busy, held, err }
+  saves: {},                         // the changes on their way, or not known: by what they change (saving.js)
+  unseen: {},                        // person_id → true: added, but the answer with the passcode was lost
   passBusyFor: {},                   // person_id → a mark while a new passcode for them is being asked or issued (page-wide: a
                                      // card closed and opened again still has New passcode off)
-  logins: null,                      // { days, data, err } once asked for
-  devices: null,                     // { rows, err, busy, editing } once asked for
-  notices: null,                     // { kind, data, err, busy } once asked for
 };
 
 /* ----------------------------------------------------------------- helpers */
@@ -66,22 +64,6 @@ function sstore(key, val) {
 }
 const touchDevice = () => window.matchMedia("(pointer: coarse)").matches;
 
-/* ------------------------------------------------------------------ routes
-   #/people (default)  #/rights  #/devices  #/notices  #/logins */
-const ROUTES = { people: renderPeople, rights: renderRights, devices: renderDevices, notices: renderNotices, logins: renderLogins };
-function route() {
-  const m = /^#\/([a-z]+)/.exec(location.hash || "");
-  return { name: m && ROUTES[m[1]] ? m[1] : "people" };
-}
-// Devices and Notices are read again every time their tab is entered; an answer to an earlier visit is ignored.
-window.addEventListener("hashchange", () => {
-  if (S.locked) return;
-  const n = route().name;
-  if (n === "devices") S.devices = null;
-  if (n === "notices") S.notices = null;
-  renderAll();
-});
-
 /* ------------------------------------------------------------------ header */
 // The kit's top bar and menu (ui/shell.js kitHeader); the tabs sit under it, and the menu repeats them as this tool's
 // sections. What stays pinned is the kit's rule (.kit-top in ui/kit.css, kitPin in ui/shell.js).
@@ -90,10 +72,10 @@ function renderHeader() {
   const tabs = [["people", "People", true], ["rights", "Rights", true], ["devices", "Devices", true], ["notices", "Notices", true], ["logins", "Logins", me().logins]]
     .filter((t) => t[2]).map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name }));
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: (e) => linkGo(e), text: t.label })));
+    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: linkGo, text: t.label })));
   return el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
-      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: kitLeave }),
     nav);
 }
 
@@ -114,8 +96,8 @@ function dropAll() {
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true;
-  loadSeq++;
-  S.doc = null; S.err = null; S.panel = null; S.logins = null; S.devices = null; S.notices = null; S.who = null; S.busy = {}; S.passBusyFor = {};
+  Object.assign(S, emptySlots(), { panel: null, saves: {}, unseen: {}, passBusyFor: {} });
+  whoQ = ""; saveNow = null; drawnScreen = enteredAt = "";
   kitMenuClose();
   document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
   $("#app").innerHTML = "";
@@ -147,23 +129,6 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
 
 /* -------------------------------------------------------------------- init */
-function renderAll() {
-  const app = $("#app");
-  document.documentElement.lang = LANG;
-  document.title = "Delardi " + toolName(true);
-  if (S.locked) return;                            // nothing behind the gate
-  const r = route();
-  const y = window.scrollY, mx = $("#matrix-wrap") ? $("#matrix-wrap").scrollLeft : 0;
-  app.innerHTML = "";
-  if (!kitDlgOpen() && !ownCodeOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }   // an open kit dialog, or one's own new passcode, keeps the page inert
-  const main = el("main", { id: "main" });
-  app.append(renderHeader(), main);
-  ROUTES[r.name](main);
-  const sec = main.querySelector(".screen"), mark = sec && typeof seasonMarkEl === "function" ? seasonMarkEl("flake") : null;
-  if (mark) { sec.classList.add("in-season"); sec.prepend(mark); }
-  window.scrollTo(0, y);
-  if (mx && $("#matrix-wrap")) $("#matrix-wrap").scrollLeft = mx;
-}
 function restoreSession() {
   // leaving: another tab locked or signed in afresh, or the shared idle check ended the session: nothing stays behind
   kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow, leaving: () => { if (!S.locked) dropAll(); } });          // the home page's sign-in, taken as this tool's own (ui/hub.js)
@@ -180,13 +145,14 @@ function restoreSession() {
 (async function boot() {
   document.documentElement.lang = LANG;
   kitUnsaved(typingDirty);
-  kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
+  watchBack();
+  Object.assign(S, emptySlots());
   if (restoreSession()) {
     S.locked = false; activeNow();
-    await loadDoc();                               // a session that is no longer good locks the page from inside api()
+    await load("snap");                            // a session that is no longer good locks the page from inside api()
     if (!S.locked && S.doc && S.doc.me) S.name = S.doc.me.name;
   }
-  if (S.locked) $("#app").innerHTML = "";
-  renderAll();
-  renderGate();
+  if (S.locked) { $("#app").innerHTML = ""; renderGate(); return; }
+  if (kindOf(route().name) === "snap") enteredAt = route().name;       // read just now: not asked for twice
+  arrive();
 })();

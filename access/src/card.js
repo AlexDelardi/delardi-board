@@ -1,21 +1,46 @@
 /* Delardi Access — card.js
-   One person: the card, Add, switching on and off, handing over open tasks. */
-/* ------------------------------------------------------------ person panel
-   One panel to add a person and to change one. Role and sales rep name are a form with a Save button; switching off
-   and passcodes act at once, each after a question. A passcode on screen lives in the panel's own nodes only. */
-async function openPerson(id) {
-  if (S.panel && !(await kitUnsavedAsk(LANG))) return;
-  if (id) {
-    const p = allPeople().find((x) => x.person_id === id);
-    if (!p) return;
-    S.panel = { person: p, form: { role: p.role || "", rep: p.rep || "", sells: !!p.sells }, busy: false, err: null, dirty: false };
-  } else {
-    S.panel = { person: null, form: { name: "", role: "", rep: "", sells: false, copy_from: "" }, busy: false, err: null, dirty: false };
+   One person beside the list: the card, Add, switching on and off, handing over open tasks. Role, sales rep name and Sells are
+   a form with a Save button; switching off and passcodes act at once, each after a question. A passcode on screen lives in the
+   card's own nodes only, so the card is drawn again by renderPanel() alone, never by a reading (redraw.js). */
+Object.assign(RU, {
+  "{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.": "{name}: добавлен, но ответ потерян, и код доступа никто не видел. Выдайте новый код.",
+  "It is not known whether {name} was added.": "Неизвестно, добавлен ли человек: {name}.",
+});
+const personKey = (id) => "person|" + id;
+const formFor = (p) => (p ? { role: p.role || "", rep: p.rep || "", sells: !!p.sells } : { name: "", role: "", rep: "", sells: false });
+function openPerson(id) { goWho(id || "new", "people"); }
+// The address names a person, Add ("new"), or nobody: the card that belongs to it. An id nobody has opens nothing.
+function panelFor(id) {
+  const P = S.panel, have = P ? (P.person ? P.person.person_id : "new") : null;
+  if (P && have === id) return;
+  S.panel = null;
+  if (!id || !S.doc) { renderPanel(); return; }
+  const person = id === "new" ? null : personById(id);
+  if (id === "new" || person) {
+    S.panel = { person, form: formFor(person), busy: false, err: null };      // left: open tasks in the name of somebody switched off; asking: a question is open
+    S.panel.orig = JSON.stringify(S.panel.form);
   }
-  S.panel.orig = JSON.stringify(S.panel.form);
   renderPanel();
-  askLeftTasks(S.panel);
+  if (S.panel) askLeftTasks(S.panel);
 }
+// The snapshot was read again: what was not touched in the card follows it, what is typed stays. A card whose person stands
+// differently is drawn again, unless a passcode is on show in it.
+function panelFollow() {
+  const P = S.panel, id = route().name === "people" ? route().id : null;
+  if (!P) { if (id) panelFor(id); return; }
+  if (!P.person) return;
+  const p = personById(P.person.person_id), was = JSON.stringify(P.person);
+  if (!p) return;
+  P.person = p;
+  if (P.busy) return;                              // the answer to its save decides
+  const orig = JSON.parse(P.orig), now = formFor(p);
+  for (const k of Object.keys(now)) if (P.form[k] === orig[k]) P.form[k] = now[k];
+  P.orig = JSON.stringify(now);
+  if (JSON.stringify(p) === was) return;
+  if ($("#pass-shown") && $("#pass-shown").firstChild) P.paint(); else renderPanel();
+}
+// What holds the card has changed (saving.js): a change of this person is on its way, not known, or answered.
+function cardHeld() { const P = S.panel; if (P && P.held !== (P.busy || !!S.saves[P.person ? personKey(P.person.person_id) : "add"])) renderPanel(); }
 // A person who is switched off may still have open tasks in their name (switched off before the hand-over existed, or a
 // save in the tracker that crossed the switch-off). Asked when their panel opens; the answer adds a quiet button. A
 // failed question adds nothing. The panel is not redrawn for it (a passcode may be on show).
@@ -29,51 +54,59 @@ async function askLeftTasks(P) {
   const box = $("#person-panel .switch-box");
   if (P.left && box && !$("#panel-handover")) box.append(handOverBtn());
 }
-const handOverBtn = () => el("button", { type: "button", class: "btn quiet", id: "panel-handover", disabled: S.panel && S.panel.asking ? true : null, onclick: () => switchOff(true), text: tr("Hand over open tasks") });
-// Close, Escape and the scrim: the unsaved question first.
-async function leavePanel() {
-  if (!S.panel || !(await kitUnsavedAsk(LANG))) return;
-  closePanel();
-}
+const handOverBtn = () => el("button", { type: "button", class: "btn quiet", id: "panel-handover", disabled: S.panel && (S.panel.asking || S.panel.held) ? true : null, onclick: () => switchOff(true), text: tr("Hand over open tasks") });
+// Close and Escape: what is typed is asked about, what is on its way is waited for.
+function leavePanel() { if (S.panel) leaveThen(closePanel); }
 function closePanel() {
+  const id = S.panel && S.panel.person && S.panel.person.person_id;
   S.panel = null;
-  const h = $("#person-panel"); if (h) h.remove();
+  putAddr(addr(route().name));
+  const back = id ? $('#who-list li[data-id="' + CSS.escape(id) + '"] .person-open') : $("#add-person");
+  if (back && back.getClientRects().length && (!document.activeElement || document.activeElement === document.body)) back.focus({ preventScroll: true });
 }
+// The card of the person the address names, in its place beside the list. The box in use keeps the focus and the caret.
 function renderPanel() {
-  const old = $("#person-panel");
-  if (old) old.remove();
-  const P = S.panel;
-  if (!P || S.locked) return;
-  const p = P.person, f = P.form, adding = !p;
-  const touch = () => { P.dirty = true; const b = $("#panel-save"); if (b) b.disabled = false; };
+  const one = route().name === "people" ? $("#one") : null, P = S.panel;
+  if (!one || S.locked) return;
+  const place = focusTake(one), wasDrawing = drawing;
+  drawing = true;
+  one.replaceChildren(P ? panelBox(P) : nobody());
+  if (place) { if (place.hold) place.hold.remove(); focusGive(one, place); }
+  drawing = wasDrawing;
+}
+function panelBox(P) {
+  const p = P.person, f = P.form, adding = !p, key = adding ? "add" : personKey(p.person_id), unsure = unsureAt(key);
+  // held while what was pressed is on its way, and until it is known when the answer was lost
+  const held = P.held = P.busy || !!S.saves[key], off = held ? true : null;
+  const touch = () => { const b = $("#panel-save"); if (b) b.disabled = P.held || (!adding && !panelDirty()); };
   const field = (label, input, hint) => el("label", { class: "field" }, el("span", { class: "lbl", text: label }), input, hint ? el("span", { class: "small hint", text: hint }) : null);
-  const role = el("input", { type: "text", id: "p-role", maxlength: "80", value: f.role, autocomplete: "off", oninput: (e) => { f.role = e.target.value; touch(); } });
-  const rep = el("input", { type: "text", id: "p-rep", maxlength: "40", value: f.rep, autocomplete: "off", oninput: (e) => { f.rep = e.target.value; touch(); } });
+  const role = el("input", { type: "text", id: "p-role", disabled: off, maxlength: "80", value: f.role, autocomplete: "off", oninput: (e) => { f.role = e.target.value; touch(); } });
+  const rep = el("input", { type: "text", id: "p-rep", disabled: off, maxlength: "40", value: f.rep, autocomplete: "off", oninput: (e) => { f.rep = e.target.value; touch(); } });
   // "Sells": a tick in the look of a right (a row with On / Off), part of the form, saved with Save or Add
   const sellsTag = el("span", { class: "tag " + (f.sells ? "act" : "line"), text: tr(f.sells ? "On" : "Off") });
-  const sells = el("button", { type: "button", class: "cell row sells-row", id: "p-sells", "aria-pressed": f.sells ? "true" : "false",
-    onclick: (e) => { f.sells = !f.sells; touch(); e.currentTarget.setAttribute("aria-pressed", f.sells ? "true" : "false"); sellsTag.className = "tag " + (f.sells ? "act" : "line"); sellsTag.textContent = tr(f.sells ? "On" : "Off"); } },
+  const sells = el("button", { type: "button", class: "cell row sells-row", id: "p-sells", disabled: off, "aria-pressed": f.sells ? "true" : "false",
+    onclick: () => { f.sells = !f.sells; P.paint(); touch(); } },
     el("span", { class: "row-l" }, el("span", { class: "row-name", text: tr("Sells") }), el("span", { class: "small row-what", text: tr("They are on the lists where a seller is chosen: the till, client owners, targets.") })),
     sellsTag);
-  const err = el("p", { class: "form-err", id: "panel-err", role: "alert", hidden: P.err ? null : true, text: P.err || "" });
+  // the boxes as the form has them, where the card itself is not drawn again
+  P.paint = () => { role.value = f.role; rep.value = f.rep; sells.setAttribute("aria-pressed", f.sells ? "true" : "false"); sellsTag.className = "tag " + (f.sells ? "act" : "line"); sellsTag.textContent = tr(f.sells ? "On" : "Off"); };
+  const err = [el("p", { class: "form-err", id: "panel-err", role: "alert", hidden: P.err ? null : true, text: P.err || "" }), unsure ? unsureBox("snap", "panel-unsure") : null];
   let body;
   if (adding) {
-    const name = el("input", { type: "text", id: "p-name", maxlength: "60", value: f.name, autocomplete: "off", oninput: (e) => { f.name = e.target.value; touch(); markInvalid(e.target, false); } });
-    const copy = el("select", { id: "p-copy", onchange: (e) => { f.copy_from = e.target.value; touch(); } },
-      [el("option", { value: "", text: tr("Nobody: no rights") })].concat(activePeople().map((x) => el("option", { value: x.person_id, selected: f.copy_from === x.person_id ? true : null, text: x.name }))));
+    const name = el("input", { type: "text", id: "p-name", disabled: off, maxlength: "60", value: f.name, autocomplete: "off", oninput: (e) => { f.name = e.target.value; touch(); markInvalid(e.target, false); } });
     body = el("form", { class: "person-form", id: "person-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); addPerson(); } },
       field(tr("Name"), name, tr("The name cannot be changed later: it goes on this person's tickets, tasks and notes.")),
       field(tr("Role"), role),
       field(tr("Sales rep name in the CRM"), rep, tr("The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep.")),
       sells,
-      field(tr("Start with the rights of"), copy),
-      el("p", { class: "small", text: tr("A passcode is generated for them.") }),
+      el("p", { class: "small", text: tr("A passcode is generated for them. They start without any right: give them their rights one by one in Rights.") }),
       err,
-      el("div", { class: "form-foot" }, el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: P.busy ? true : null, text: tr(P.busy ? "Adding…" : "Add") })));
+      el("div", { class: "form-foot" }, el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: off, text: tr(P.busy ? "Adding…" : "Add") })));
   } else {
     const mine = isMe(p);
     const pass = el("div", { class: "pass-box", id: "pass-box" },
       el("span", { class: "lbl", text: tr("Passcode") }),
+      S.unseen[p.person_id] ? el("p", { class: "notice", role: "alert", id: "pass-unseen", text: tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }) }) : null,
       el("p", { class: "small", id: "pass-state", text: p.passcode === "viewable" ? tr("Set {d}. It can be looked up here; each look is recorded.", { d: fmtDate(p.passcode_set_at) })
         : p.passcode === "none" ? tr("This person has no passcode. Issue one before switching them on.")
         : tr("This passcode was set before this tool and cannot be shown. A new one can be issued.") }),
@@ -83,9 +116,10 @@ function renderPanel() {
         el("button", { type: "button", class: "btn", id: "pass-new", onclick: newPasscode, disabled: S.passBusyFor[p.person_id] ? true : null, text: tr("New passcode") })));
     body = [
       el("div", { class: "person-meta panel-tags" },
-        el("span", { class: "tag " + (p.active ? "info" : "line"), id: "p-state", text: tr(p.active ? "Active" : "Switched off") }),
+        el("span", { class: "tag " + (p.active && !unsure ? "info" : "line"), id: "p-state", text: tr(unsure ? "Not known" : p.active ? "Active" : "Switched off") }),
         mine ? el("span", { class: "tag info", text: tr("This is you.") }) : null,
         p.test ? el("span", { class: "tag line", text: tr("Test login") }) : null,
+        el("span", { class: "tag " + (p.passcode === "viewable" ? "info" : "line"), text: tr(passcodeTag(p)) }),
         el("span", { class: "meta-bit", text: p.last_login ? tr("Last sign-in {d}", { d: fmtDate(p.last_login) }) : tr("No sign-in on record") })),
       el("form", { class: "person-form", id: "person-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePerson(); } },
         field(tr("Role"), role),
@@ -93,56 +127,75 @@ function renderPanel() {
         sells,
         err,
         el("div", { class: "form-foot" },
-          el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: P.busy || !P.dirty ? true : null, text: tr(P.busy ? "Saving…" : "Save") }),
-          el("a", { class: "btn", id: "panel-rights", href: "#/rights", onclick: (e) => linkGo(e, () => { S.who = p.person_id; closePanel(); }), text: tr("See rights") + " · " + tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }))),
+          el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: held || !panelDirty() ? true : null, text: tr(P.saving ? "Saving…" : "Save") }),
+          el("a", { class: "btn", id: "panel-rights", href: addr("rights", p.person_id), onclick: linkGo, text: tr("See rights") + " · " + tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }))),
       pass,
       mine ? null : el("div", { class: "switch-box" },
-        el("button", { type: "button", class: "btn" + (p.active ? " danger" : ""), id: "panel-switch", disabled: P.asking ? true : null, onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") }),
+        el("button", { type: "button", class: "btn" + (p.active ? " danger" : ""), id: "panel-switch", disabled: P.asking || held ? true : null, onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") }),
         !p.active && P.left ? handOverBtn() : null),
     ];
   }
-  const host = el("div", { id: "person-panel", class: "panel-wrap" },
-    el("div", { class: "panel-scrim", onclick: leavePanel }),
-    el("section", { class: "panel", role: "dialog", "aria-modal": "true", "aria-labelledby": "panel-title" },
-      el("div", { class: "panel-head" },
-        el("h2", { class: "h2", id: "panel-title", text: adding ? tr("Add a person") : p.name }),
-        el("button", { class: "btn subtle close", type: "button", id: "panel-close", "aria-label": tr("Close"), onclick: leavePanel, text: "×" })),
-      body));
-  document.body.appendChild(host);
-  if (adding && !touchDevice()) setTimeout(() => { const n = $("#p-name"); if (n && !n.value) n.focus(); }, 30);
+  return el("section", { id: "person-panel", class: "frame one", "aria-labelledby": "panel-title" },
+    el("div", { class: "phead" },
+      el("h2", { class: "h2", id: "panel-title", text: adding ? tr("Add a person") : p.name }),
+      el("button", { class: "btn quiet close", type: "button", id: "panel-close", "aria-label": tr("Close"), onclick: leavePanel, text: "×" })),
+    body);
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !document.querySelector(".kit-confirm") && !$("#code-dialog") && !$("#pass-unknown") && !document.querySelector("#kit-menu")) leavePanel(); });
-function panelFail(P, e) { if (S.panel !== P) return; P.busy = false; P.err = e.message; renderPanel(); }
-async function savePerson() {
+// Escape closes the card, unless something of the kit or a passcode lies over the page, or a box beside it is being used.
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !e.target.closest("#who-list") && !document.querySelector(".kit-confirm") && !$("#code-dialog") && !$("#pass-unknown") && !document.querySelector("#kit-menu")) leavePanel(); });
+const sameText = (a, b) => String(a || "").trim() === String(b || "").trim();
+const panelFree = (P) => { P.busy = P.saving = false; };
+function panelFail(P, why) { panelFree(P); if (S.panel !== P) { toast(why, true); return; } P.err = why; renderPanel(); }
+function savePerson() {
   const P = S.panel;
-  if (!P || !P.person || P.busy) return;
-  P.busy = true; P.err = null; renderPanel();
-  try {
-    const r = await api("save_person", { person: { person_id: P.person.person_id, role: P.form.role, rep: P.form.rep, sells: P.form.sells } });
-    putPerson(r.person);
-    toast(tr("Saved."));
-    if (S.panel === P) { P.busy = false; P.dirty = false; P.person = r.person; P.form = { role: r.person.role || "", rep: r.person.rep || "", sells: !!r.person.sells }; P.orig = JSON.stringify(P.form); renderPanel(); }
-    loadDoc(true);
-  } catch (e) { panelFail(P, e); }
+  if (!P || !P.person || P.busy || !panelDirty()) return;
+  const id = P.person.person_id, want = Object.assign({}, P.form);
+  P.busy = P.saving = true; P.err = null;
+  const run = saveRun({ key: personKey(id), kind: "snap",
+    send: () => api("save_person", { person: { person_id: id, role: want.role, rep: want.rep, sells: want.sells } }),
+    stands: () => { const p = personById(id); return !!p && sameText(p.role, want.role) && sameText(p.rep, want.rep) && !!p.sells === want.sells; },
+    took: (r) => {
+      if (r) putPerson(r.person);
+      const p = personById(id);
+      panelFree(P);
+      toast(r ? tr("Saved.") : tr("It was saved."));
+      if (S.panel === P) { P.person = p; P.form = formFor(p); P.orig = JSON.stringify(P.form); renderPanel(); }
+      renderAll();
+      if (r) load("snap", true);
+    },
+    failed: (e, why) => panelFail(P, why),
+    unsure: () => { panelFree(P); if (S.panel === P) renderPanel(); } });
+  renderPanel();
+  return run;
 }
-async function addPerson() {
+function addPerson() {
   const P = S.panel;
-  if (!P || P.person || P.busy) return;
+  if (!P || P.person || P.busy || S.saves.add) return;
   if (blank(P.form.name)) { P.err = tr("Give the person a name."); renderPanel(); markInvalid($("#p-name"), true); const n = $("#p-name"); if (n) n.focus(); return; }
-  P.busy = true; P.err = null; renderPanel();
-  try {
-    const person = { name: P.form.name, role: P.form.role, rep: P.form.rep, sells: P.form.sells };
-    if (P.form.copy_from) person.copy_from = P.form.copy_from;
-    const tok = S.token;
-    const r = await api("save_person", { person });
-    if (gone(tok)) return;                         // locked while the answer was on its way: the passcode is not shown
-    putPerson(r.person);
-    if (S.panel === P) closePanel();
-    toast(tr("{name} is added.", { name: r.person.name }));
-    renderAll();
-    showCode(tr("Passcode for {name}", { name: r.person.name }), r.passcode);
-    loadDoc(true);
-  } catch (e) { panelFail(P, e); }
+  const person = { name: P.form.name, role: P.form.role, rep: P.form.rep, sells: P.form.sells }, name = person.name.trim();
+  const before = new Set(allPeople().map((p) => p.person_id));      // who was there already is not the one added now
+  const added = () => allPeople().find((p) => !before.has(p.person_id) && p.name.toLowerCase() === name.toLowerCase()) || null;
+  P.busy = P.saving = true; P.err = null;
+  const run = saveRun({ key: "add", kind: "snap",
+    send: () => api("save_person", { person }),
+    stands: () => !!added(),
+    took: (r) => {
+      if (r) putPerson(r.person);
+      const p = r ? r.person : added(), code = r && typeof r.passcode === "string" ? r.passcode : "";
+      panelFree(P);
+      // nobody has seen the passcode: said here, and in their card until a new one is issued
+      if (!code) S.unseen[p.person_id] = true;
+      if (S.panel === P) { P.orig = JSON.stringify(P.form); if (code) closePanel(); else if (route().name === "people") putAddr(addr("people", p.person_id)); else S.panel = null; }
+      if (code) toast(tr("{name} is added.", { name: p.name }));
+      else toast(tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }), true);
+      renderAll();
+      if (code) showCode(tr("Passcode for {name}", { name: p.name }), code);
+      if (r) load("snap", true);
+    },
+    failed: (e, why) => panelFail(P, why),
+    unsure: () => { panelFree(P); if (S.panel === P) { P.err = tr("It is not known whether {name} was added.", { name }); renderPanel(); } } });
+  renderPanel();
+  return run;
 }
 // Switching on asks and saves through save_person. Switching off always goes through switchOff (the switch_off action).
 async function switchPerson() {
@@ -157,16 +210,22 @@ async function switchPerson() {
 async function switchOn(P, p) {
   const yes = await kitConfirm({ title: tr("Switch {name} on?", { name: p.name }), body: tr("They can sign in again with their passcode and the rights they had."),
     changes: [{ label: tr("Access"), was: tr("switched off"), becomes: tr("switched on") }], ok: tr("Switch on"), lang: LANG });
-  if (!yes || S.panel !== P) return;
-  try {
-    const r = await api("save_person", { person: { person_id: p.person_id, active: true } });
-    putPerson(r.person);
-    toast(tr("{name} is switched on.", { name: p.name }));
-    if (S.panel === P) closePanel();
-    renderAll();
-    loadDoc(true);
-  } catch (e) { toast(e.message, true); }
+  if (!yes || S.panel !== P || S.saves[personKey(p.person_id)]) return;
+  await saveRun({ key: personKey(p.person_id), kind: "snap",
+    send: () => api("save_person", { person: { person_id: p.person_id, active: true } }),
+    stands: () => { const x = personById(p.person_id); return !!x && x.active; },
+    took: (r) => switchSaid(P, r, tr("{name} is switched on.", { name: p.name })),
+    failed: (e, why) => switchFail(why), unsure: () => { if (S.panel === P) renderPanel(); } });
 }
+// A person was switched on or off, or their tasks were handed over: said, and the card is closed.
+function switchSaid(P, r, text) {
+  if (r) putPerson(r.person);
+  toast(savedSay(r, text));
+  if (S.panel === P) { P.orig = JSON.stringify(P.form); closePanel(); }
+  renderAll();
+  if (r) load("snap", true);
+}
+function switchFail(why) { toast(why, true); renderPanel(); renderAll(); }
 // Switch a person off, or (already: they are off) hand over what is still in their name. First the counts of their open
 // tasks. None: the plain question. Tasks they own: the question also asks who takes them (a required pick; "Leave
 // unassigned" is one of the answers), and says what the taker cannot see. Tasks they only help on need no taker: the
@@ -179,7 +238,7 @@ const NO_TAKER = "none";
 function flowLock(P, on, id) {
   P.asking = on;
   if (S.panel !== P) return;
-  for (const b of document.querySelectorAll("#panel-switch, #panel-handover")) b.disabled = on;
+  for (const b of document.querySelectorAll("#panel-switch, #panel-handover")) b.disabled = on || P.held;
   if (on || !id) return;
   const b = $("#" + id), a = document.activeElement;
   if (b && (!a || a === document.body || a === $("main, [role=main]"))) b.focus({ preventScroll: true });
@@ -232,17 +291,19 @@ async function switchOffFlow(P, already) {
     if (v === false) return;                       // false alone is Cancel (see ui/confirm.js)
     take = v === NO_TAKER ? null : v;
   } else if (!(await kitConfirm(Object.assign(ask, { changes: rows("") })))) return;
-  if (S.panel !== P || S.locked) return;
-  try {
-    const body = { person_id: p.person_id };
-    if (take) body.take_id = take;
-    const r = await api("switch_off", body);
-    putPerson(r.person);
-    toast(handOverSaid(p, already, take ? nameOf(take) : "", r));
-    if (S.panel === P) closePanel();
-    renderAll();
-    loadDoc(true);
-  } catch (e) { toast(e.message, true); }
+  if (S.panel !== P || S.locked || S.saves[personKey(p.person_id)]) return;
+  const body = { person_id: p.person_id };
+  if (take) body.take_id = take;
+  await saveRun({ key: personKey(p.person_id), kind: "snap",
+    send: () => api("switch_off", body),
+    // a person who was off already: only their tasks can tell
+    stands: async () => {
+      if (!already) { const x = personById(p.person_id); return !!x && !x.active; }
+      const t = await api("tasks_of", { person_id: p.person_id });
+      return !Number(t.owns) && !Number(t.helps);
+    },
+    took: (r) => switchSaid(P, r, handOverSaid(p, already, take ? nameOf(take) : "", r || {})),
+    failed: (e, why) => switchFail(why), unsure: () => { if (S.panel === P) renderPanel(); } });
 }
 // "{name} is switched off. 3 tasks moved to {taker}, 2 left unassigned." With no taker: "… 5 tasks left unassigned."
 // For a person who was already off the first sentence is left out. A count of 0 is never said ("0 tasks moved to"):

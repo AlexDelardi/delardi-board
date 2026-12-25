@@ -1,11 +1,28 @@
-/* people */
-.people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.person { background: var(--white); border: 1px solid var(--mist); border-left: 4px solid var(--navy); }
-.person.is-off { border-left-color: var(--mist); }
-.person-open { width: 100%; min-height: var(--tap); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px; background: none; border: 0; text-align: left; }
-.person-open:hover .person-name, .person-open:focus-visible .person-name { text-decoration: underline; text-underline-offset: 3px; }
+/* the list of people, shared by People and Rights: 320 px beside one person, 240 below 900, a picker below 720 */
+.with-one { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
+.who-frame { display: none; }
+@media (min-width: 720px) {
+  .with-one { grid-template-columns: 240px minmax(0, 1fr); }
+  .who-frame { display: block; }
+  .who-pick { display: none; }
+}
+@media (min-width: 900px) { .with-one { grid-template-columns: 320px minmax(0, 1fr); gap: 24px; } }
+@media (max-width: 899px) { .who-frame { padding: 12px; } }
+.who-frame .group-head { margin-top: 20px; }
+#people-none { margin: 16px 0 0; }
+
+/* a row: white over a rule; the chosen one is tinted, with a navy edge */
+.people { list-style: none; margin: 0; padding: 0; }
+.person { border-bottom: 1px solid var(--mist); border-left: 3px solid transparent; }
+.person:last-child { border-bottom-color: transparent; }
+.person:hover { background: var(--card); }
+.person.is-chosen { background: var(--card); border-left-color: var(--navy); }
+.person-open { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; width: 100%; min-height: 56px; padding: 8px 8px 8px 9px; background: none; border: 0; text-align: left; }
+.person-open:hover .person-name { text-decoration: underline; text-underline-offset: 3px; }
+.person-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.person-name { color: var(--navy-deep); font: 16px/1.35 var(--sans); overflow-wrap: anywhere; }
+.person.is-chosen .person-name { font-weight: 700; }
 .person.is-off .person-name { color: var(--slate); }
-.person-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.off-box { margin-top: 24px; }
-.off-box > summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; color: var(--navy); font-weight: 700; }
-.off-box .people { margin-top: 8px; }
+.person-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; max-width: 45%; text-align: right; }
+.person-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.person:is(:hover, .is-chosen) .tag.info { background: var(--white); border-color: var(--mist); }

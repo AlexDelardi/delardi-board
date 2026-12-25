@@ -1,5 +1,5 @@
 // Devices: names, Forget, failures, the layout. (Run by qa/test.js.)
-const { path, mock, CF, yes, no, cfInfo, check, setup, names, callsOf, toastText, go, person } = require("./lib");
+const { path, mock, CF, yes, no, cfInfo, check, setup, names, callsOf, toastText, go, person, cell } = require("./lib");
 
 module.exports = async (run, browser) => {
   await run("devices", async () => {
@@ -247,9 +247,9 @@ module.exports = async (run, browser) => {
     check("forget: a double click on Confirm sends one request", callsOf("device_forget").length === f0 + 1);
     await ctx.close();
     const g = await setup(browser, { width: 1440, height: 900 }, { hash: "#/rights" });
-    await g.page.waitForSelector("#matrix");
+    await g.page.waitForSelector("#who-list");
     const c0 = callsOf("set_right").length;
-    await g.page.click(`.cell[data-person="${person("Zz Lena Lead").person_id}"][data-right="can_view_cost"]`);
+    await g.page.click(await cell(g.page, "Zz Lena Lead", "can_view_cost"));
     await g.page.waitForSelector(CF + " [data-kit-ok]");
     await g.page.waitForTimeout(350);
     await g.page.dblclick(CF + " [data-kit-ok]");

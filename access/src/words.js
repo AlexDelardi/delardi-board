@@ -68,6 +68,8 @@ const RU = {
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.", "No connection. Check the Wi-Fi and try again.": "Нет соединения. Проверьте Wi-Fi и попробуйте ещё раз.",
   "Request failed ({n})": "Запрос не выполнен ({n})", "Try again": "Повторить", "Loading…": "Загружаю…",
   "Cancel": "Отмена", "Close": "Закрыть", "Save": "Сохранить", "Saving…": "Сохраняю…", "Saved.": "Сохранено.", "Copy": "Копировать", "Copied.": "Скопировано.",
+  "As of {t}": "На {t}", "Refresh": "Обновить", "Refreshing…": "Обновляю…", "What stands below is from {t}.": "Ниже данные на {t}.",
+  "Loading… What stands below is still the choice before.": "Загружаю… Ниже пока то, что было выбрано раньше.",
   // people
   "+ Add a person": "+ Добавить человека", "Switched off": "Отключены", "Switched off ({n})": "Отключены ({n})", "Active": "Активен", "Test login": "Тестовый вход",
   "No role": "Роль не указана", "Sales rep: {r}": "Продавец: {r}", "Last sign-in {d}": "Последний вход {d}", "No sign-in on record": "Входов не записано",
@@ -78,8 +80,7 @@ const RU = {
   "Sells": "Продаёт", "They are on the lists where a seller is chosen: the till, client owners, targets.": "Человек есть в списках, где выбирают продавца: касса, ответственные за клиентов, планы.",
   "Someone else already has that sales rep name.": "Такое имя продавца уже есть у кого-то другого.",
   "That sales rep name is the store's. A seller needs a name of their own.": "Это имя магазина. Продавцу нужно своё имя.",
-  "Start with the rights of": "Взять права как у", "Nobody: no rights": "Ни у кого: без прав",
-  "Add a person": "Добавить человека", "Add": "Добавить", "Adding…": "Добавляю…", "A passcode is generated for them.": "Код доступа будет создан автоматически.",
+  "Add a person": "Добавить человека", "Add": "Добавить", "Adding…": "Добавляю…", "A passcode is generated for them. They start without any right: give them their rights one by one in Rights.": "Код доступа будет создан автоматически. Сначала прав нет никаких: выдайте их по одному в разделе «Права».",
   "The name cannot be changed later: it goes on this person's tickets, tasks and notes.": "Имя нельзя будет изменить: оно остаётся на чеках, задачах и заметках этого человека.",
   "Give the person a name.": "Укажите имя.", "There is already a person with that name.": "Человек с таким именем уже есть.",
   "A name cannot be changed: it is on this person's tickets, tasks and notes. Switch the person off and add a new one.": "Имя изменить нельзя: оно стоит на чеках, задачах и заметках этого человека. Отключите его и добавьте нового.",
@@ -228,7 +229,7 @@ function setLang(l) {
   try { localStorage.setItem(LANG_KEY, l); } catch (e) { /* ignore */ }
   document.documentElement.lang = l;
   renderAll();
-  if (S.panel) renderPanel();
+  renderPanel();
   if (S.locked) renderGate();
 }
 // Dates on screens: "16 Nov 2026" / "16 ноя 2026", always the boutique's day (Tashkent).

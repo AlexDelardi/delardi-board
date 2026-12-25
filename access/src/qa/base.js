@@ -1,5 +1,5 @@
 // The gate, the name, Russian, the layout on small screens, the lock, the session, the idle lock, the kit's confirms. (Run by qa/test.js.)
-const { mock, API, BUILT, CF, no, check, setup, login, gates, handedOver, loaded, noHScroll, names, callsOf, toastText, go, barParts, barTitle, openMenu, shot, person, openCard } = require("./lib");
+const { mock, API, BUILT, CF, no, check, setup, login, gates, handedOver, loaded, noHScroll, names, callsOf, toastText, go, barParts, barTitle, openMenu, shot, person, choose, openCard, cell } = require("./lib");
 
 module.exports = async (run, browser) => {
   await run("gate", async () => {
@@ -29,7 +29,7 @@ module.exports = async (run, browser) => {
     const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + "=" + n.getAttribute("href") + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
     check("menu: this tool's sections are its tabs, People current", (await secs()) === "People=#/people*,Rights=#/rights,Devices=#/devices,Notices=#/notices,Logins=#/logins", await secs());
     await page.click("#kit-menu [data-part=sections] a[href='#/rights']");
-    await page.waitForSelector("#matrix");
+    await page.waitForSelector("#screen-rights");
     await openMenu(page);
     check("menu: a section chosen in it is shown, and marked next time", /Rights=#\/rights\*/.test(await secs()) && (await page.getAttribute(".kit-tab[href='#/rights']", "aria-current")) === "page", await secs());
     await page.evaluate(() => lockDown());
@@ -53,12 +53,13 @@ module.exports = async (run, browser) => {
   await run("russian", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { lang: "ru" });
     check("russian: the tabs and the title", JSON.stringify(await page.$$eval(".kit-tab", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Люди", "Права", "Устройства", "Уведомления", "Входы"]) && (await barTitle(page)) === "Управление доступом" && (await page.title()) === "Delardi Управление доступом");
-    check("russian: a card", /Продавец: Zz Lena L\./.test(await page.textContent('.person:has(.person-name:text-is("Zz Lena Lead"))')) && /Последний вход 2 мар 2031/.test(await page.textContent('.person:has(.person-name:text-is("Zz Lena Lead"))')));
+    await openCard(page, "Zz Lena Lead");
+    check("russian: a card, and the groups of the list", (await page.inputValue("#p-rep")) === "Zz Lena L." && /Последний вход 2 мар 2031/.test(await page.textContent("#person-panel")) && JSON.stringify(await page.$$eval("#who-groups .group-head", (hs) => hs.map((h) => h.textContent))) === JSON.stringify(["Активные5", "Отключены1", "Тестовые входы1"]));
     check("russian: the service's last-administrator message has its Russian pair", (await page.evaluate(() => tr("This is the last administrator. Give the right to someone else first."))) === "Это последний администратор. Сначала передайте право другому.", await page.evaluate(() => tr("This is the last administrator. Give the right to someone else first.")));
-    await go(page, "#/rights"); await page.waitForSelector("#matrix");
-    const left = await page.$$eval("#matrix tbody th", (ts) => ts.flatMap((t) => [...t.querySelectorAll(".r-name, .r-what")].map((n) => n.textContent)).filter((x) => /^[A-Za-z]/.test(x) && !/^(Colibri|CRM|Excel|KPI)/.test(x)));
+    await go(page, "#/rights"); await choose(page, "Zz Rita Rep"); await page.waitForSelector("#rights-host");
+    const left = await page.$$eval("#rights-host .cell", (ts) => ts.flatMap((t) => [...t.querySelectorAll(".row-name, .row-what")].map((n) => n.textContent)).filter((x) => /^[A-Za-z]/.test(x) && !/^(Colibri|CRM|Excel|KPI)/.test(x)));
     check("russian: every right and what it allows is in Russian", left.length === 0, left);
-    check("russian: the groups too", JSON.stringify(await page.$$eval("#matrix tr.r-group", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Клиенты", "Каталог", "Касса", "Склад", "Панель показателей", "Менеджер задач", "Управление доступом"]));
+    check("russian: the groups too", JSON.stringify(await page.$$eval("#rights-host .group-head", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Клиенты", "Каталог", "Касса", "Склад", "Панель показателей", "Менеджер задач", "Управление доступом"]));
     await page.click(`.cell[data-person="${person("Zz Rita Rep").person_id}"][data-right="can_view_stock"]`);
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Zz Rita Rep: «Видеть склад» включено.");
     await page.waitForFunction(() => { const h = document.querySelector("#history .h-line"); return !!h && /Видеть склад: вкл/.test(h.textContent); });
@@ -74,8 +75,8 @@ module.exports = async (run, browser) => {
       const small = (sel) => page.$$eval(sel, (xs) => xs.filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && (r.height < 43.5 || r.width < 43.5); }).map((x) => (x.id || x.textContent || x.className).trim().slice(0, 24)));
       const tiny = () => page.$$eval("#app *, #person-panel *", (ns) => ns.filter((n) => n.children.length === 0 && n.textContent.trim() && n.getBoundingClientRect().width > 0 && parseFloat(getComputedStyle(n).fontSize) < 11).map((n) => n.textContent.trim().slice(0, 20)));
       const cut = () => page.$$eval("#main *", (ns) => ns.filter((n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > window.innerWidth + 1 && !n.closest(".table-wrap"); }).map((n) => (n.className || n.tagName) + " " + n.textContent.trim().slice(0, 16)).slice(0, 4));
-      const TAPS = "#app button, #app a.kit-tab, #app select, #app summary";
-      for (const [hash, name, wait] of [["#/people", "People", "#people-on"], ["#/rights", "Rights", "#rights-host > *"], ["#/logins", "Logins", "#usage"]]) {
+      const TAPS = "#app button, #app a.kit-tab, #app select, #app summary, #app input";
+      for (const [hash, name, wait] of [["#/people", "People", "#who-list"], ["#/rights/" + person("Zz Lena Lead").person_id, "Rights", "#rights-host > *"], ["#/logins", "Logins", "#usage"]]) {
         await go(page, hash); await page.waitForSelector(wait);
         check(label + ": " + name + " does not scroll sideways, nothing cut off", await noHScroll(page) && (await cut()).length === 0, (await cut()).join(" | "));
         check(label + ": everything to tap on " + name + " is 44 px", (await small(TAPS)).length === 0, (await small(TAPS)).join());
@@ -95,13 +96,14 @@ module.exports = async (run, browser) => {
         check(label + ": the header holds wordmark, rule, full name, " + (w >= 900 ? "person, " : "") + "Lock and the burger", (await barParts(page)) === (w >= 900 ? "brand,rule,title,person,lock,burger" : "brand,rule,title,lock,burger") &&
           (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56, await barParts(page));
       }
-      if (w >= 900) {
-        await go(page, "#/rights"); await page.waitForSelector("#matrix");
-        check(label + ": the matrix scrolls inside its own box and the rights' names stay in place", await page.evaluate(async () => { const w = document.querySelector("#matrix-wrap"); const c = () => document.querySelector("#matrix tbody th.r-right").getBoundingClientRect().left; const a = c(); w.scrollLeft = 120; await new Promise((r) => requestAnimationFrame(r)); const moved = w.scrollLeft; const ok = moved === 0 || Math.abs(c() - a) < 1.5; w.scrollLeft = 0; return ok; }));
-      }
+      await go(page, "#/rights/" + person("Zz Lena Lead").person_id); await page.waitForSelector("#rights-host");
+      check(label + (w >= 720 ? ": the list stands beside the person's rights, " + (w >= 900 ? 320 : 240) + " px wide" : ": a picker stands over the person's rights, the list is not there"), await page.evaluate((side) => {
+        const r = (s) => document.querySelector(s).getBoundingClientRect(), one = r("#rights-host");
+        return side ? r(".who-frame").width === side && r(".who-frame").right < one.left && !r("#who").width : !r(".who-frame").width && r("#who").bottom < one.top && Math.abs(r("#who").width - one.width) < 1;
+      }, w >= 900 ? 320 : w >= 720 ? 240 : 0));
       await go(page, "#/people");
-      await page.click('.person:has(.person-name:text-is("Zz Rita Rep")) .person-open'); await page.waitForSelector("#person-panel");
-      check(label + ": the person panel fits the screen", await page.evaluate(() => { const n = document.querySelector("#person-panel .panel"); const r = n.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 1 && n.scrollWidth <= n.clientWidth + 1; }));
+      await openCard(page, "Zz Rita Rep");
+      check(label + ": the person panel fits the screen", await page.evaluate(() => { const n = document.querySelector("#person-panel"); const r = n.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 1 && n.scrollWidth <= n.clientWidth + 1; }));
       check(label + ": everything to tap in the panel is 44 px", (await small("#person-panel button, #person-panel input, #person-panel a.btn")).length === 0, (await small("#person-panel button, #person-panel input, #person-panel a.btn")).join());
       await shot(page, "a11-panel-" + w);
       check(label + ": no script errors", errors.length === 0, errors);
@@ -144,9 +146,10 @@ module.exports = async (run, browser) => {
     check("session: one that is no longer good ends at the home page's sign-in, nothing left behind", (await gates(page)).join() === "access" && (await page.$eval("#app", (a) => a.children.length)) === 0);
     await login(page, "demo"); await loaded(page);
     // the right is taken away while the page is open
+    await go(page, "#/rights"); const box = await cell(page, "Zz Rita Rep", "can_view_stock");
+    await page.waitForFunction(() => !S.snap.busy);
     mock.people.find((p) => p.name === "Zz Tessa Boss").rights.can_manage_access = false;
-    await go(page, "#/rights"); await page.waitForSelector("#matrix");
-    await page.click(`.cell[data-right="can_view_stock"]:not([aria-pressed="true"])`);
+    await page.click(box);
     await handedOver(page);
     check("session: access taken away mid-session locks the page and hands over", (await gates(page)).join() === "access" && (await page.$eval("#app", (a) => a.children.length)) === 0);
     check("session: no script errors", errors.length === 0, errors);

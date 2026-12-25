@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" translate="no">
+<html lang="en" translate="no" class="v4">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
@@ -268,139 +268,141 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
   :where(.v4) :is(.title, .h2, .phead) { break-after: avoid; }
 }
 
-body { overflow-x: hidden; -webkit-font-smoothing: antialiased; }
 html { -webkit-tap-highlight-color: transparent; }
+body { -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; cursor: pointer; }
 a { color: inherit; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.btn { min-width: var(--tap); }
+.btn.subtle { background: transparent; border-color: transparent; font-weight: 400; }
+.btn.subtle:hover { background: var(--card); }
 
+main { padding: 16px 24px 96px; }
+.screen > *, .figures > * { margin: 0 0 16px; }
+.screen > :last-child, .figures > :last-child { margin-bottom: 0; }
+.frame { overflow-wrap: anywhere; }
+.frame > :last-child { margin-bottom: 0; }
+@media (max-width: 899px) { main { padding: 16px 16px 96px; } }
+@media (max-width: 599px) { main { padding-top: 12px; } }
 
-.btn { min-width: var(--tap); white-space: nowrap; }
-.btn.subtle { background: transparent; color: var(--slate); border-color: transparent; font-weight: 400; }
-.btn.subtle:hover { background: var(--card); color: var(--navy); }
-
-main { padding: 24px 24px 96px; }
-.screen { max-width: 1200px; margin: 0 auto; }
-.screen-head { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 16px; }
-.screen-head .title { margin: 0; flex: 1 1 auto; color: var(--navy); }
-.screen-head { justify-content: flex-end; margin-bottom: 8px; }
-.screen-head .aside { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-
-body { background: var(--card); }
-.screen.in-season > .screen-head { padding-right: 150px; min-height: 48px; }
-@media (max-width: 599px) { .screen.in-season > .screen-head { padding-right: 0; } .screen.in-season > .screen-head .title { padding-right: 56px; } }
-.screen.wide { max-width: 1500px; }
-.screen .notice { background: var(--white); }
-.sec-title { display: flex; align-items: center; gap: 10px; margin: 28px 0 8px; color: var(--navy); font: 400 21px/1.3 var(--serif); }
+.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--mist); }
+.page-name { display: flex; flex: 1 1 140px; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; }
+.page-name .title { margin: 0; overflow-wrap: anywhere; }
+.page-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.page-tools .meta-bit { align-self: center; }
+.fresh { display: flex; align-items: center; gap: 4px; }
+.fresh .btn { padding: 0 8px; text-underline-offset: 3px; }
+.season-mark { display: inline-flex; align-items: flex-start; gap: 4px; pointer-events: none; user-select: none; }
+.season-mark img { display: block; }
+.season-mark img[data-k="mini"] { margin-top: 12px; }
+@media (max-width: 599px) {
+  .title { font-size: 24px; }
+  .page-tools { width: 100%; }
+  .page-tools > * { flex: 1 1 auto; }
+}
+.phead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
 .meta-bit { color: var(--slate); font: 13px/1.4 var(--sans); }
-.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.field .hint { color: var(--slate); }
-.form-err { margin: 0; color: var(--alert); font-weight: 700; }
-.form-foot a.btn { text-decoration: none; }
-input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(--alert); }
-.table-wrap { max-width: 100%; overflow-x: auto; background: var(--white); border: 1px solid var(--mist); }
-.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 0 0 8px; padding: 12px 14px; background: var(--white); border: 1px solid var(--mist); }
-.filter { display: flex; flex-direction: column; gap: 4px; min-width: 180px; }
-.modal-wrap { padding: 24px; }
-.modal-scrim { position: fixed; }
-.modal { padding: 0; width: 640px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
-.modal.confirm, .confirm .modal { width: 480px; }
-.modal-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 24px; border-bottom: 1px solid var(--mist); }
-.modal-head h3 { flex: 1; min-width: 0; margin: 0; font: normal 21px/1.3 var(--serif); color: var(--navy-deep); }
-.modal-head .close { font-size: 22px; line-height: 1; }
-.modal-body { padding: 16px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
-.modal-body p { margin: 0; line-height: 1.5; }
-.modal-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--mist); }
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.filter { display: flex; flex-direction: column; min-width: 180px; }
+@media (max-width: 599px) { .filter { flex: 1 1 100%; } }
 
+.group-head { display: flex; align-items: baseline; gap: 8px; margin: 20px 0 0; padding: 0 0 8px; border-bottom: 1px solid var(--mist); color: var(--slate); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.count { font: 13px/1 var(--sans); letter-spacing: 0; }
+
+.field { display: flex; flex-direction: column; min-width: 0; }
+.field .hint { margin-top: 4px; }
+.form-err { margin: 0; color: var(--alert); font-weight: 700; }
+
+.empty { padding: 48px 20px; text-align: center; }
+.empty .h2 { margin: 0; padding: 0; border: 0; }
+.loading { padding: 32px 20px; color: var(--slate); text-align: center; }
+.err-box, .unsure-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.err-box p, .unsure-box p { margin: 0; flex: 1 1 200px; }
+.unsure-box { padding: 12px 16px; background: var(--card); border: 1px solid var(--sky); color: var(--navy-deep); }
+.old-note { color: var(--slate); font: 13px/1.45 var(--sans); }
+.is-old { opacity: .55; }
+.place-hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; }
+
+.table-wrap { max-width: 100%; overflow-x: auto; overflow-wrap: normal; }
+.tbl tbody th { font: inherit; }
+@media (max-width: 599px) {
+  :where(.table-wrap) .tbl tbody tr { background: var(--white); }
+  .table-wrap .tbl :is(th, td):first-child { position: sticky; left: 0; z-index: 1; min-width: 104px; max-width: 132px; overflow-wrap: anywhere; }
+  .table-wrap .tbl tbody :is(th, td):first-child { background: inherit; }
+}
+
+.modal-scrim { position: fixed; }
+.modal { display: flex; flex-direction: column; max-height: calc(100vh - 48px); padding: 0; }
+.modal-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 24px; border-bottom: 1px solid var(--mist); }
+.modal-head h3 { flex: 1; min-width: 0; margin: 0; color: var(--navy-deep); font: normal 21px/1.3 var(--serif); overflow-wrap: anywhere; }
+.btn.close { font-size: 22px; line-height: 1; text-decoration: none; }
+.modal-body { display: flex; flex-direction: column; gap: 12px; padding: 16px 24px; overflow-y: auto; }
+.modal-body p { margin: 0; }
+.modal-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--mist); }
+@media (max-width: 720px) {
+  .modal-wrap { align-items: flex-end; padding: 0; }
+  .modal, .modal.confirm { width: 100%; max-height: 92vh; }
+}
 
 .toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
 .toast.show { opacity: 1; }
-
-@media (max-width: 900px) {
-  main { padding: 16px 16px 96px; }
-}
-@media (max-width: 720px) {
-  .modal-wrap { padding: 0; align-items: flex-end; }
-  .modal, .modal.confirm, .confirm .modal { width: 100%; max-height: 92vh; }
-  .hide-sm { display: none !important; }
-}
-.screen.in-season { position: relative; }
-.screen.in-season > .title { padding-right: 144px; min-height: 48px; }
-.season-mark { position: absolute; top: -6px; right: 0; display: inline-flex; align-items: flex-start; gap: 4px; pointer-events: none; user-select: none; }
-.season-mark img { display: block; pointer-events: none; }
-.season-mark img[data-k="mini"] { margin-top: 12px; }
-@media (max-width: 599px) { .screen.in-season > .title { padding-right: 48px; min-height: 0; } .season-mark { top: 0; } }
-@media print { .season-mark { display: none; } }
-@media (max-width: 599px) {
-  main { padding: 12px 16px 96px; }
-  main, .screen, .screen > * { min-width: 0; }
-  .screen { max-width: 100%; }
-  .title { font-size: 24px; }
-  .table-wrap { max-width: 100%; }
-  .table-wrap .tbl th:first-child, .table-wrap .tbl td:first-child { position: sticky; left: 0; z-index: 1; background: var(--white); min-width: 104px; max-width: 132px; white-space: normal; overflow-wrap: break-word; }
-  .table-wrap .tbl thead th:first-child { background: var(--card); }
-}
-@media (max-width: 599px) {
-  .screen-head { align-items: stretch; flex-direction: column; gap: 8px; }
-  .screen-head .aside .btn { flex: 1 1 auto; }
-  .filter { flex: 1 1 100%; }
-}
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
-.people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.person { background: var(--white); border: 1px solid var(--mist); border-left: 4px solid var(--navy); }
-.person.is-off { border-left-color: var(--mist); }
-.person-open { width: 100%; min-height: var(--tap); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px; background: none; border: 0; text-align: left; }
-.person-open:hover .person-name, .person-open:focus-visible .person-name { text-decoration: underline; text-underline-offset: 3px; }
-.person.is-off .person-name { color: var(--slate); }
-.person-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.off-box { margin-top: 24px; }
-.off-box > summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; color: var(--navy); font-weight: 700; }
-.off-box .people { margin-top: 8px; }
-.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -8px -8px 8px 0; }
-.panel-head .h2 { margin: 0; overflow-wrap: anywhere; }
-.panel-head .close { font-size: 22px; line-height: 1; }
-.panel-tags { margin-bottom: 16px; }
-.person-form { display: flex; flex-direction: column; gap: 14px; }
-.form-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
-.pass-box, .switch-box { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--mist); }
-.switch-box { display: flex; flex-wrap: wrap; gap: 8px 12px; }
-.pass-box p { margin: 4px 0 12px; }
-.pass-act { display: flex; flex-wrap: wrap; gap: 8px; }
-.code-row { display: flex; align-items: stretch; gap: 8px; margin-bottom: 12px; }
-.code { flex: 1 1 auto; min-width: 0; min-height: var(--tap); display: flex; align-items: center; padding: 0 14px; background: var(--card); border: 1px solid var(--mist); color: var(--navy-deep); font: 700 19px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .06em; user-select: all; overflow-wrap: anywhere; }
-@media (max-width: 599px) {
-  .panel { padding: 16px; }
-  .form-foot .btn { flex: 1 1 auto; }
-  .pass-act .btn, .switch-box .btn { flex: 1 1 auto; }
-  .switch-box { display: flex; }
+.with-one { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
+.who-frame { display: none; }
+@media (min-width: 720px) {
+  .with-one { grid-template-columns: 240px minmax(0, 1fr); }
+  .who-frame { display: block; }
+  .who-pick { display: none; }
 }
-.tbl.matrix { width: auto; min-width: 100%; border-collapse: separate; border-spacing: 0; table-layout: auto; }
-.tbl.matrix th, .tbl.matrix td { padding: 0; border-bottom: 1px solid var(--mist); height: auto; }
-.tbl.matrix thead th { position: sticky; top: 0; z-index: 2; background: var(--card); vertical-align: bottom; }
-.tbl.matrix th.r-person { width: 52px; min-width: 52px; height: 124px; padding: 8px 0; text-transform: none; letter-spacing: 0; }
-.tbl.matrix th.r-person span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; color: var(--navy-deep); font: 700 13px/1.2 var(--sans); }
-.tbl.matrix th.r-right { position: sticky; left: 0; z-index: 1; min-width: 250px; max-width: 320px; padding: 8px 12px; background: var(--white); border-right: 1px solid var(--mist); text-align: left; text-transform: none; letter-spacing: 0; white-space: normal; }
-.tbl.matrix thead th.r-right { z-index: 3; background: var(--card); text-transform: uppercase; letter-spacing: .1em; }
-.tbl.matrix .r-name { display: block; color: var(--navy-deep); font: 700 14px/1.3 var(--sans); }
-.tbl.matrix .r-what { display: block; color: var(--slate); font-weight: 400; }
-.tbl.matrix tr.r-group th { position: sticky; left: 0; padding: 8px 12px; background: var(--card); color: var(--navy); border-top: 2px solid var(--navy); text-align: left; }
-.tbl.matrix td { text-align: center; border-right: 1px solid var(--mist); }
-.tbl.matrix tbody tr:hover td, .tbl.matrix tbody tr:hover th.r-right { background: var(--card); }
-.cell { width: 100%; min-width: var(--tap); min-height: var(--tap); display: flex; align-items: center; justify-content: center; padding: 0; background: transparent; border: 0; color: var(--white); }
-.cell .tick { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--sky); font: 700 15px/1 var(--sans); }
-.cell[aria-pressed="true"] .tick { background: var(--navy); border-color: var(--navy); }
-.cell:disabled { cursor: default; }
-.cell:disabled .tick { opacity: .55; }
-.cell:focus-visible { outline: 2px solid var(--navy); outline-offset: -3px; }
-.field.who { margin: 12px 0 0; }
-.rows { display: flex; flex-direction: column; gap: 6px; }
-.cell.row { justify-content: space-between; gap: 12px; padding: 8px 12px; background: var(--white); border: 1px solid var(--mist); color: inherit; text-align: left; }
-.cell.row .row-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.cell.row .row-name { color: var(--navy-deep); font-weight: 700; }
-.cell.row .row-what { color: var(--slate); }
-.cell.row .tag { flex: 0 0 auto; min-width: 44px; justify-content: center; text-align: center; }
-.history { list-style: none; margin: 8px 0 0; padding: 0; background: var(--white); border: 1px solid var(--mist); }
-.h-line { display: grid; grid-template-columns: 150px 140px 160px minmax(0, 1fr); gap: 4px 16px; padding: 8px 12px; border-bottom: 1px solid var(--mist); font-size: 14px; }
+@media (min-width: 900px) { .with-one { grid-template-columns: 320px minmax(0, 1fr); gap: 24px; } }
+@media (max-width: 899px) { .who-frame { padding: 12px; } }
+.who-frame .group-head { margin-top: 20px; }
+#people-none { margin: 16px 0 0; }
+
+.people { list-style: none; margin: 0; padding: 0; }
+.person { border-bottom: 1px solid var(--mist); border-left: 3px solid transparent; }
+.person:last-child { border-bottom-color: transparent; }
+.person:hover { background: var(--card); }
+.person.is-chosen { background: var(--card); border-left-color: var(--navy); }
+.person-open { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; width: 100%; min-height: 56px; padding: 8px 8px 8px 9px; background: none; border: 0; text-align: left; }
+.person-open:hover .person-name { text-decoration: underline; text-underline-offset: 3px; }
+.person-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.person-name { color: var(--navy-deep); font: 16px/1.35 var(--sans); overflow-wrap: anywhere; }
+.person.is-chosen .person-name { font-weight: 700; }
+.person.is-off .person-name { color: var(--slate); }
+.person-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; max-width: 45%; text-align: right; }
+.person-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.person:is(:hover, .is-chosen) .tag.info { background: var(--white); border-color: var(--mist); }
+.one > .phead { flex-wrap: nowrap; align-items: flex-start; }
+.one > .phead .h2 { align-self: center; min-width: 0; overflow-wrap: anywhere; }
+.one > .phead .close { flex: none; margin: -8px -8px -8px 0; }
+.panel-tags { margin-bottom: 16px; }
+.person-form { display: flex; flex-direction: column; gap: 16px; max-width: 640px; }
+.person-form > p { margin: 0; }
+.form-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.form-foot a.btn { text-decoration: none; text-align: center; }
+.pass-box, .switch-box { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--mist); }
+.pass-box > p { margin: 4px 0 12px; }
+.pass-act, .switch-box { display: flex; flex-wrap: wrap; gap: 8px; }
+.code-row { display: flex; align-items: stretch; gap: 8px; max-width: 480px; margin-bottom: 12px; }
+.code { flex: 1 1 auto; display: flex; align-items: center; min-width: 0; min-height: var(--tap); padding: 0 14px; background: var(--card); border: 1px solid var(--mist); color: var(--navy-deep); font: 700 19px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .06em; user-select: all; overflow-wrap: anywhere; }
+@media (max-width: 599px) { :is(.form-foot, .pass-act, .switch-box) .btn { flex: 1 1 auto; } }
+.r-group .group-head { margin-top: 20px; }
+.r-group:first-of-type .group-head { margin-top: 0; }
+.cell.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; background: var(--white); border: 0; border-bottom: 1px solid var(--mist); color: inherit; text-align: left; }
+.rows > :last-child { border-bottom-color: transparent; }
+button.cell.row:hover { background: var(--card); }
+.cell.row:disabled { cursor: default; }
+.cell.row:disabled .tag { opacity: .55; }
+.cell.row:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+.cell.row.sells-row { border: 1px solid var(--slate); }
+.row-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.row-name { color: var(--navy-deep); font: 700 15px/1.35 var(--sans); }
+.cell.row > .tag { flex: none; justify-content: center; min-width: 48px; }
+.row-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.cell.row.unsure { background: var(--card); }
+.history { list-style: none; margin: 0; padding: 0; }
+.h-line { display: grid; grid-template-columns: 150px 140px 160px minmax(0, 1fr); gap: 4px 16px; padding: 8px 0; border-bottom: 1px solid var(--mist); font: 14px/1.45 var(--sans); }
 .h-line:last-child { border-bottom: 0; }
 .h-when, .h-who { color: var(--slate); }
 .h-person { color: var(--navy-deep); font-weight: 700; }
@@ -411,7 +413,8 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 }
 .dev-first { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
 .dev-namebox { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 0 1 auto; }
-.dev-num { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dev-namebox.unsure { flex-wrap: wrap; align-items: center; }
+.dev-num { color: var(--slate); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dev-name, .dev-edit { min-height: 0; padding: 2px 6px; font-size: 15px; line-height: 1.2; }
 .dev-name { font-weight: 700; color: var(--navy-deep); text-align: left; overflow-wrap: anywhere; white-space: normal; min-width: 0; }
 .dev-edit { flex: none; }
@@ -420,13 +423,34 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 .dev-input { flex: 1 1 100%; width: 100%; min-width: 0; }
 #devices td { overflow-wrap: anywhere; }
 @media (max-width: 599px) {
-  .table-wrap #devices th:first-child, .table-wrap #devices td:first-child { min-width: 200px; max-width: 220px; }
+  .table-wrap #devices :is(th, td):first-child { min-width: 200px; max-width: 220px; }
 }
-.tbl.usage th, .tbl.usage td, #recent th, #recent td { padding: 10px 12px; }
-.tbl.usage td.r, .tbl.usage th.r { text-align: right; }
-.tbl.usage td.no-right { background: var(--card); color: var(--slate); }
-.tbl.usage td.b { font-weight: 700; }
-.tbl.usage tbody th { text-align: left; text-transform: none; letter-spacing: 0; color: var(--navy-deep); font: 700 14px/1.3 var(--sans); background: var(--white); }
+#notices .person-open { flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; padding: 12px; }
+#notices .person.is-unread { border-left-color: var(--navy); }
+#notices .person-name { font: 16px/1.4 var(--sans); }
+.usage td.no-right { color: var(--slate); }
+.usage td.b { font-weight: 700; }
+.usage tbody th[scope="row"] { font-weight: 700; }
+.usage tbody tr td.no-right { background: var(--card); }
+@page { size: A4; margin: 12mm 10mm; }
+@media print {
+  main { padding: 0; }
+  .page-tools, .season-mark, .filters, .who-pick, #who-q, #rights-hint, #one-none, .unsure-box, #person-panel, .pass-box, .code-row { display: none !important; }
+  .with-one { display: block; }
+  .who-frame { display: block; }
+  .with-one:has(#rights-host) #who-list { display: none; }
+  .person.is-chosen { background: none; border-left-color: transparent; }
+  .person.is-chosen .person-name { font-weight: 400; }
+  .frame { padding: 12px; }
+  .table-wrap { overflow: visible; }
+  .table-wrap .tbl :is(th, td):first-child { position: static; }
+  .tbl :is(th, td), .tbl tbody th[scope="row"] { padding: 5px 6px; font-size: 12px; }
+  .tbl thead th { font-size: 11px; letter-spacing: 0; text-transform: none; }
+  .tbl tbody tr { height: auto; }
+  .person, .cell.row, .h-line { break-inside: avoid; }
+  .group-head { break-after: avoid; }
+  .tag { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
 </style>
 </head>
 <body>
@@ -445,14 +469,12 @@ const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 const S = {
   token: null, name: null, expires_at: null,
   locked: true,
-  doc: null, err: null,
+  snap: null, devices: null, notices: null, logins: null,
+  get doc() { return this.snap && this.snap.data; },
   panel: null,
-  who: null,
-  busy: {},
+  saves: {},
+  unseen: {},
   passBusyFor: {},
-  logins: null,
-  devices: null,
-  notices: null,
 };
 
 function $(sel, root) { return (root || document).querySelector(sel); }
@@ -488,28 +510,15 @@ function sstore(key, val) {
 }
 const touchDevice = () => window.matchMedia("(pointer: coarse)").matches;
 
-const ROUTES = { people: renderPeople, rights: renderRights, devices: renderDevices, notices: renderNotices, logins: renderLogins };
-function route() {
-  const m = /^#\/([a-z]+)/.exec(location.hash || "");
-  return { name: m && ROUTES[m[1]] ? m[1] : "people" };
-}
-window.addEventListener("hashchange", () => {
-  if (S.locked) return;
-  const n = route().name;
-  if (n === "devices") S.devices = null;
-  if (n === "notices") S.notices = null;
-  renderAll();
-});
-
 function renderHeader() {
   const r = route().name;
   const tabs = [["people", "People", true], ["rights", "Rights", true], ["devices", "Devices", true], ["notices", "Notices", true], ["logins", "Logins", me().logins]]
     .filter((t) => t[2]).map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name }));
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: (e) => linkGo(e), text: t.label })));
+    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: linkGo, text: t.label })));
   return el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
-      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: kitLeave }),
     nav);
 }
 
@@ -526,8 +535,8 @@ function dropAll() {
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true;
-  loadSeq++;
-  S.doc = null; S.err = null; S.panel = null; S.logins = null; S.devices = null; S.notices = null; S.who = null; S.busy = {}; S.passBusyFor = {};
+  Object.assign(S, emptySlots(), { panel: null, saves: {}, unseen: {}, passBusyFor: {} });
+  whoQ = ""; saveNow = null; drawnScreen = enteredAt = "";
   kitMenuClose();
   document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
   $("#app").innerHTML = "";
@@ -2250,6 +2259,8 @@ const RU = {
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.", "No connection. Check the Wi-Fi and try again.": "Нет соединения. Проверьте Wi-Fi и попробуйте ещё раз.",
   "Request failed ({n})": "Запрос не выполнен ({n})", "Try again": "Повторить", "Loading…": "Загружаю…",
   "Cancel": "Отмена", "Close": "Закрыть", "Save": "Сохранить", "Saving…": "Сохраняю…", "Saved.": "Сохранено.", "Copy": "Копировать", "Copied.": "Скопировано.",
+  "As of {t}": "На {t}", "Refresh": "Обновить", "Refreshing…": "Обновляю…", "What stands below is from {t}.": "Ниже данные на {t}.",
+  "Loading… What stands below is still the choice before.": "Загружаю… Ниже пока то, что было выбрано раньше.",
   "+ Add a person": "+ Добавить человека", "Switched off": "Отключены", "Switched off ({n})": "Отключены ({n})", "Active": "Активен", "Test login": "Тестовый вход",
   "No role": "Роль не указана", "Sales rep: {r}": "Продавец: {r}", "Last sign-in {d}": "Последний вход {d}", "No sign-in on record": "Входов не записано",
   "Passcode can be looked up": "Код можно посмотреть", "Passcode set earlier": "Код задан ранее", "No passcode": "Нет кода",
@@ -2258,8 +2269,7 @@ const RU = {
   "Sells": "Продаёт", "They are on the lists where a seller is chosen: the till, client owners, targets.": "Человек есть в списках, где выбирают продавца: касса, ответственные за клиентов, планы.",
   "Someone else already has that sales rep name.": "Такое имя продавца уже есть у кого-то другого.",
   "That sales rep name is the store's. A seller needs a name of their own.": "Это имя магазина. Продавцу нужно своё имя.",
-  "Start with the rights of": "Взять права как у", "Nobody: no rights": "Ни у кого: без прав",
-  "Add a person": "Добавить человека", "Add": "Добавить", "Adding…": "Добавляю…", "A passcode is generated for them.": "Код доступа будет создан автоматически.",
+  "Add a person": "Добавить человека", "Add": "Добавить", "Adding…": "Добавляю…", "A passcode is generated for them. They start without any right: give them their rights one by one in Rights.": "Код доступа будет создан автоматически. Сначала прав нет никаких: выдайте их по одному в разделе «Права».",
   "The name cannot be changed later: it goes on this person's tickets, tasks and notes.": "Имя нельзя будет изменить: оно остаётся на чеках, задачах и заметках этого человека.",
   "Give the person a name.": "Укажите имя.", "There is already a person with that name.": "Человек с таким именем уже есть.",
   "A name cannot be changed: it is on this person's tickets, tasks and notes. Switch the person off and add a new one.": "Имя изменить нельзя: оно стоит на чеках, задачах и заметках этого человека. Отключите его и добавьте нового.",
@@ -2399,7 +2409,7 @@ function setLang(l) {
   try { localStorage.setItem(LANG_KEY, l); } catch (e) { }
   document.documentElement.lang = l;
   renderAll();
-  if (S.panel) renderPanel();
+  renderPanel();
   if (S.locked) renderGate();
 }
 const MONTHS = {
@@ -2437,63 +2447,206 @@ function apiLimit() {
   return ms > 0 && ms < 20000 ? ms : 20000;
 }
 
+const NO_ANSWER = "The server did not answer. Try again.";
+const isPerson = (p) => !!p && typeof p.person_id === "string" && !!p.rights;
+const isCount = (n) => n !== null && n !== undefined && Number.isFinite(Number(n));
+const ITS_OWN = {
+  snapshot: (d) => !!d.me && Array.isArray(d.people) && Array.isArray(d.rights),
+  set_right: isPerson, save_person: (d) => isPerson(d.person), switch_off: (d) => isPerson(d.person), tasks_of: (d) => isCount(d.owns) && isCount(d.helps),
+  show_passcode: (d) => typeof d.passcode === "string" && !!d.passcode,
+  devices: Array.isArray, device_rename: (d) => d.ok === true, device_forget: (d) => d.ok === true,
+  notices: (d) => Array.isArray(d.rows), notices_read: (d) => isCount(d.changed), logins: (d) => Array.isArray(d.people),
+};
 async function api(action, body) {
   const payload = Object.assign({ action }, body || {});
   if (S.token) payload.token = S.token;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), apiLimit());
+  const fault = (status, message, raw) => Object.assign(new Error(message), { status, raw: raw || "" });
   let res, data = {};
   try {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: ctl.signal });
-    try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; }
+    try { data = (await res.json()) || {}; } catch (e) { if (ctl.signal.aborted) throw e; }
   } catch (e) {
-    const err = new Error(ctl.signal.aborted ? tr("The server did not answer. Try again.") : tr("No connection. Check the Wi-Fi and try again."));
-    err.status = 0;
-    throw err;
+    throw fault(0, tr(ctl.signal.aborted ? NO_ANSWER : "No connection. Check the Wi-Fi and try again."));
   } finally {
     clearTimeout(timer);
   }
   if (!res.ok) {
     if (res.status === 401 || res.status === 403) lockDown();
-    const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
-    err.status = res.status;
-    err.raw = data.error || "";
-    throw err;
+    throw fault(res.status, data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }), data.error);
   }
+  if (ITS_OWN[action] && !ITS_OWN[action](data)) throw fault(0, tr(NO_ANSWER));
   return data;
 }
 
+const slot = (more) => Object.assign({ data: null, of: "", at: 0, busy: false, err: null, run: null }, more);
+const emptySlots = () => ({ snap: slot(), devices: slot({ editing: null, typed: "" }), notices: slot({ kind: "", limit: NOTICE_PAGE }), logins: slot({ days: 30 }) });
+const READS = {
+  snap: { action: "snapshot", screens: ["people", "rights"], ask: () => ({}) },
+  devices: { action: "devices", screens: ["devices"], ask: () => ({}) },
+  notices: { action: "notices", screens: ["notices"], ask: () => ({ kind: S.notices.kind || null, limit: S.notices.limit }) },
+  logins: { action: "logins", screens: ["logins"], ask: () => ({ days: S.logins.days }) },
+};
+const kindOf = (screen) => Object.keys(READS).find((k) => READS[k].screens.includes(screen));
+const isOld = (kind) => !!S[kind].data && S[kind].of !== JSON.stringify(READS[kind].ask());
+async function readNow(kind) {
+  const st = S[kind], token = S.token, run = st.run = {}, over = () => gone(token) || S[kind] !== st || st.run !== run;
+  let d, n, ask;
+  try {
+    do {
+      n = changes; ask = READS[kind].ask();
+      d = await api(READS[kind].action, ask);
+      if (over()) return false;
+    } while (n !== changes);
+  } catch (e) {
+    if (over()) return false;
+    st.busy = false; st.err = e.message;
+    throw e;
+  }
+  Object.assign(st, { data: d, of: JSON.stringify(ask), at: Date.now(), busy: false, err: null });
+  if (kind === "snap") panelFollow();
+  await settle(kind);
+  return true;
+}
+async function load(kind, quiet) {
+  const st = S[kind], token = S.token, err = st.err, unasked = quiet && !st.busy;
+  if (!quiet) { st.busy = true; st.err = null; redrawFor(kind); }
+  await queue;
+  if (gone(token) || S[kind] !== st) return;
+  try { await readNow(kind); } catch (e) { if (unasked) st.err = err; }
+  if (!gone(token)) redrawFor(kind);
+}
+const redrawFor = (kind) => { if (READS[kind].screens.includes(route().name) || !S.doc) renderAll(); };
+function askAgain() {
+  if (S.locked || ownCodeOpen()) return;
+  load(S.doc ? kindOf(route().name) : "snap");
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.snap.data) askAgain(); });
+
 const me = () => (S.doc && S.doc.me) || {};
 const allPeople = () => (S.doc && S.doc.people) || [];
+const personById = (id) => allPeople().find((p) => p.person_id === id) || null;
 const activePeople = () => allPeople().filter((p) => p.active && !p.test);
-const offPeople = () => allPeople().filter((p) => !p.active || p.test);
 const rightKeys = () => GROUPS.flatMap(([, rs]) => rs.map(([k]) => k)).filter((k) => !S.doc || S.doc.rights.includes(k));
 const isMe = (p) => p && p.person_id === me().person_id;
 const usesTasks = (p) => !!(p.rights && (p.rights.can_use_floor_tasks || p.rights.can_use_backoffice_tasks));
 const takersFor = (p) => activePeople().filter((x) => x.person_id !== p.person_id && usesTasks(x));
 const rightsOn = (p) => rightKeys().filter((k) => p.rights[k]).length;
-
-let loadSeq = 0;
-async function loadDoc(quiet) {
-  const seq = ++loadSeq;
-  if (!quiet) { S.err = null; renderAll(); }
-  try {
-    const d = await api("snapshot");
-    if (seq !== loadSeq || S.locked) return;
-    S.doc = d; S.err = null;
-  } catch (e) {
-    if (seq !== loadSeq || S.locked) return;
-    if (!quiet) S.err = e.message;
-  }
-  if (S.panel && S.panel.person) { const p = allPeople().find((x) => x.person_id === S.panel.person.person_id); if (p) S.panel.person = p; }
-  renderAll();
-}
 function putPerson(p) {
   if (!S.doc || !p) return;
   const i = S.doc.people.findIndex((x) => x.person_id === p.person_id);
   if (i >= 0) S.doc.people[i] = p; else S.doc.people.push(p);
 }
 const gone = (tok) => S.locked || S.token !== tok;
+
+Object.assign(RU, {
+  "It was saved.": "Это сохранено.", "It was not saved. Try again.": "Это не сохранено. Попробуйте ещё раз.", "Still saving…": "Ещё сохраняю…",
+  "Not known": "Неизвестно", "Check again": "Проверить ещё раз", "No answer came. It is not known whether this was saved.": "Ответа не было. Неизвестно, сохранилось ли это.",
+});
+let queue = Promise.resolve();
+let saveNow = null;
+let saveFails = 0;
+let changes = 0;
+const mayBeSaved = (e) => !e.status || e.status >= 500;
+const NOT_SAVED = "It was not saved. Try again.";
+function inTurn(work) {
+  const run = queue.then(work);
+  queue = run.then(() => {}, (e) => { if (e.status === undefined) console.error(e); });
+  return run;
+}
+function saveRun(o) {
+  if (S.locked || S.saves[o.key]) return Promise.resolve();
+  const token = S.token, over = () => gone(token), save = S.saves[o.key] = { o, lost: false, unsure: false };
+  cardHeld();
+  const run = inTurn(async () => {
+    if (over()) return;
+    let r = null, err = null;
+    try { r = await o.send(); } catch (e) { err = e; }
+    if (over()) return;
+    changes++;
+    if (!err || !mayBeSaved(err)) {
+      delete S.saves[o.key];
+      if (!err) o.took(r); else { saveFails++; o.failed(err, err.message); }
+      cardHeld();
+      return;
+    }
+    save.lost = true; save.err = err;
+    try { await readNow(o.kind); } catch (e) { }
+    if (over()) return;
+    if (S.saves[o.key] === save) { saveFails++; save.unsure = true; o.unsure(); }
+    cardHeld();
+    renderAll();
+  });
+  saveNow = run;
+  run.then(() => {}, () => {}).then(() => { if (saveNow === run) saveNow = null; });
+  return run;
+}
+async function settle(kind) {
+  for (const [key, save] of Object.entries(S.saves)) {
+    if (!save.lost || save.o.kind !== kind) continue;
+    let on;
+    try { on = await save.o.stands(); } catch (e) { continue; }
+    if (S.saves[key] !== save) continue;
+    delete S.saves[key];
+    if (on) { save.o.took(null); cardHeld(); continue; }
+    saveFails++;
+    save.o.failed(save.err, save.err.status ? save.err.message + " " + tr(NOT_SAVED) : tr(NOT_SAVED));
+    cardHeld();
+  }
+}
+const savingAt = (key) => !!S.saves[key] && !S.saves[key].unsure;
+const unsureAt = (key) => !!S.saves[key] && S.saves[key].unsure;
+const savedSay = (r, text) => (r ? text : tr("It was saved.") + (text ? " " + text : ""));
+const againBtn = (kind) => el("button", { type: "button", class: "btn again", disabled: S[kind].busy ? true : null, onclick: () => load(kind), text: tr("Check again") });
+const unsureBox = (kind, id) => el("div", { class: "unsure-box", role: "alert", id: id || null }, el("p", { text: tr("No answer came. It is not known whether this was saved.") }), againBtn(kind));
+window.addEventListener("beforeunload", (e) => { if (saveNow && !S.locked && !(typeof kitHubLeaving !== "undefined" && kitHubLeaving)) { e.preventDefault(); e.returnValue = ""; } });
+
+function panelDirty() {
+  const P = S.panel;
+  return !S.locked && !!P && !P.busy && JSON.stringify(P.form) !== P.orig;
+}
+function deviceDirty() {
+  const st = S.devices, d = st.editing !== null && (st.data || []).find((x) => x.id === st.editing);
+  return !S.locked && !!d && st.typed.trim() !== (d.name || "");
+}
+const typingDirty = () => panelDirty() || deviceDirty();
+const typedKey = () => JSON.stringify([panelDirty() && S.panel.form, deviceDirty() && [S.devices.editing, S.devices.typed]]);
+function dropTyping() {
+  if (panelDirty()) { S.panel.form = JSON.parse(S.panel.orig); S.panel.err = null; renderPanel(); }
+  if (deviceDirty()) { S.devices.editing = null; renderAll(); }
+}
+async function mayLeave(agreed) {
+  for (;;) {
+    if (typingDirty() && typedKey() !== agreed) {
+      if (!(await kitUnsavedAsk(LANG))) return false;
+      agreed = typedKey();
+    }
+    if (S.locked) return false;
+    if (!saveNow) return true;
+    const fails = saveFails;
+    toast(tr("Still saving…"));
+    await saveNow.catch(() => {});
+    if (S.locked || saveFails !== fails) return false;
+  }
+}
+async function kitLeave() {
+  if (!(await mayLeave(typedKey()))) return false;
+  dropTyping();
+  return true;
+}
+let wayOut = 0;
+function leaveThen(go) {
+  const mine = ++wayOut;
+  if (!typingDirty() && !saveNow) { go(); return; }
+  mayLeave().then((ok) => { if (ok && mine === wayOut && !S.locked) { dropTyping(); go(); } });
+}
+function linkGo(e) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const href = e.currentTarget.getAttribute("href");
+  leaveThen(() => { location.hash = href; });
+}
 
 function toast(msg, isErr) {
   const t = $("#toast");
@@ -2503,24 +2656,89 @@ function toast(msg, isErr) {
   clearTimeout(toast._t);
   toast._t = setTimeout(() => t.classList.remove("show"), 4200);
 }
-function panelDirty() {
-  const P = S.panel;
-  return !S.locked && !!P && JSON.stringify(P.form) !== P.orig;
+
+const PLACE_KEYS = ["data-group", "data-id", "data-right", "data-kit-key"];
+let drawing = false;
+let drawnScreen = "";
+let placeWanted = null;
+function placeName(n, root) {
+  const parts = [];
+  for (; n && n !== root; n = n.parentElement) {
+    if (n.id) { parts.unshift("#" + CSS.escape(n.id)); break; }
+    const like = [...n.parentElement.children].filter((x) => x.localName === n.localName);
+    const own = n.localName + PLACE_KEYS.filter((k) => n.hasAttribute(k)).map((k) => "[" + k + '="' + CSS.escape(n.getAttribute(k)) + '"]').join("");
+    parts.unshift(like.filter((x) => x.matches(own)).length === 1 ? own : n.localName + ":nth-of-type(" + (like.indexOf(n) + 1) + ")");
+  }
+  return parts.join(" > ");
 }
-function deviceDirty() {
-  const st = S.devices;
-  return !S.locked && !!st && st.editing !== null && !!st.edit && st.edit.dirty();
+function focusTake(root) {
+  const a = document.activeElement;
+  if (!root || !a || a === root || !root.contains(a)) return null;
+  const p = { sel: placeName(a, root), from: null, to: null };
+  try { p.from = a.selectionStart; p.to = a.selectionEnd; } catch (e) { }
+  if (kitUnsavedEditable(a)) { p.hold = el("input", { class: "place-hold", tabindex: "-1", "aria-hidden": "true" }); document.body.appendChild(p.hold); p.hold.focus({ preventScroll: true }); }
+  return p;
 }
-const typingDirty = () => panelDirty() || deviceDirty();
-function dropTyping() {
-  if (panelDirty()) closePanel();
-  if (deviceDirty()) S.devices.edit.drop();
+function focusGive(root, p) {
+  let n = null;
+  try { n = p.sel ? root.querySelector(p.sel) : null; } catch (e) { }
+  if (!n || n.matches(":disabled")) return false;
+  n.focus({ preventScroll: true });
+  if (p.from !== null && p.from !== undefined) { try { n.setSelectionRange(p.from, p.to); } catch (e) { } }
+  return true;
 }
-function linkGo(e, then) {
-  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
-  const href = e.currentTarget.getAttribute("href");
-  kitUnsavedAsk(LANG).then((ok) => { if (!ok) return; dropTyping(); if (then) then(); location.hash = href; });
+["blur", "focusout", "change"].forEach((ev) => window.addEventListener(ev, (e) => { if (drawing && e.target !== window) e.stopImmediatePropagation(); }, true));
+["pointerdown", "focusin", "wheel", "touchstart"].forEach((ev) => window.addEventListener(ev, () => { if (!drawing) placeWanted = null; }, { capture: true, passive: true }));
+
+let holds = null, holdTimer = null, later = false;
+function holdOn(what) { holds = what; clearTimeout(holdTimer); if (what !== "word") holdTimer = setTimeout(holdOff, 15000); }
+function holdOff() {
+  if (!holds) return;
+  holds = null; clearTimeout(holdTimer);
+  setTimeout(() => { if (!holds && later) { later = false; renderAll(); } }, 0);
+}
+window.addEventListener("compositionstart", () => holdOn("word"), true);
+window.addEventListener("compositionend", holdOff, true);
+["pointerdown", "pointermove", "keydown", "pointercancel", "wheel", "change", "focusout"].forEach((ev) => window.addEventListener(ev, (e) => {
+  const list = e.target.localName === "select" && !!e.target.closest("#app");
+  if (ev === "pointerdown" && list && holds !== "list") holdOn("list");
+  else if (holds === "list" && (ev === "focusout" ? list : ev !== "pointermove" || !list)) holdOff();
+}, { capture: true, passive: true }));
+
+function swapAround(keep, slot, was, now) {
+  for (let a = keep, b = slot; a !== was; a = a.parentNode, b = b.parentNode) {
+    const box = a.parentNode, kids = [...b.parentNode.childNodes], at = kids.indexOf(b);
+    for (const n of [...box.childNodes]) if (n !== a) n.remove();
+    kids.slice(0, at).forEach((n) => box.insertBefore(n, a));
+    kids.slice(at + 1).forEach((n) => box.appendChild(n));
+  }
+}
+function renderAll() {
+  const app = $("#app"), screen = route().name;
+  document.documentElement.lang = LANG;
+  document.title = "Delardi " + toolName(true);
+  if (S.locked) { holds = null; later = false; return; }
+  if (holds && drawnScreen === screen) { later = true; return; }
+  const same = drawnScreen === screen, was = placeWanted && placeWanted.screen === screen ? placeWanted : null, a = document.activeElement;
+  const x = window.scrollX, y = same ? (was && was.y > window.scrollY ? was.y : window.scrollY) : 0;
+  drawing = true;
+  const one = same && screen === "people" ? $("#one") : null;
+  const place = one && one.contains(a) ? null : focusTake(app) || (was && (!a || a === document.body) ? { sel: was.sel, from: was.from, to: was.to } : null);
+  try {
+    if (!kitDlgOpen() && !ownCodeOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
+    const top = renderHeader(), old = app.querySelector(".kit-top");
+    if (old) old.replaceWith(top); else app.append(top, el("main", { id: "main" }));
+    const main = $("#main"), sec = ROUTES[screen](), kept = one && sec.querySelector("#one"), oldSec = main.querySelector(".screen");
+    if (kept) swapAround(one, kept, oldSec, sec); else main.replaceChildren(sec);
+    drawnScreen = screen;
+    if (screen === "people" && !kept) renderPanel();
+    const there = !place || focusGive(app, place);
+    if (window.scrollY !== y || window.scrollX !== x) window.scrollTo({ left: x, top: y, behavior: "instant" });
+    placeWanted = !there || window.scrollY < y - 1 ? { screen, sel: there ? null : place.sel, from: place && place.from, to: place && place.to, y } : null;
+  } finally {
+    if (place && place.hold) place.hold.remove();
+    drawing = false;
+  }
 }
 
 function modal(id, title, body, foot, cls, fixed) {
@@ -2543,64 +2761,117 @@ function put(parent, ...kids) {
   for (const k of kids.flat(Infinity)) if (k !== null && k !== undefined && k !== false) parent.append(k);
   return parent;
 }
-function screenHead(title, aside) {
-  return el("div", { class: "screen-head" }, el("h1", { class: "title", text: title }), aside ? el("div", { class: "aside" }, aside) : null);
+function screenBox(name, title, kind, tools) {
+  const st = S[kind], mark = typeof seasonMarkEl === "function" ? seasonMarkEl("flake") : null, at = st.data && { t: fmtTime(st.at) };
+  return put(el("section", { class: "screen", id: "screen-" + name }),
+    el("div", { class: "page-head" },
+      el("div", { class: "page-name" }, el("h1", { class: "title", text: title }), mark,
+        at ? el("span", { class: "fresh" }, el("span", { class: "small", id: "as-of", text: tr("As of {t}", at) }),
+          el("button", { type: "button", class: "btn quiet", id: "refresh", disabled: st.busy ? true : null, onclick: askAgain, text: tr(st.busy ? "Refreshing…" : "Refresh") })) : null),
+      tools ? el("div", { class: "page-tools" }, tools) : null),
+    at && st.err && !isOld(kind) ? el("p", { class: "notice", role: "alert", id: "stale-err", text: st.err + " " + tr("What stands below is from {t}.", at) }) : null);
 }
-function pending(sec) {
-  if (S.err) {
-    sec.append(el("p", { class: "notice", role: "alert", id: "doc-err" }, S.err + " ", el("button", { type: "button", class: "btn", onclick: () => loadDoc(), text: tr("Try again") })));
+function pending(sec, kind, ids) {
+  const st = S[kind];
+  if (st.err && (!st.data || isOld(kind))) {
+    sec.append(el("div", { class: "frame err-box", role: "alert", id: ids + "-err" }, el("p", { text: st.err }), el("button", { type: "button", class: "btn", onclick: () => load(kind), text: tr("Try again") })));
     return true;
   }
-  if (!S.doc) { sec.append(el("p", { class: "small", role: "status", id: "doc-loading", text: tr("Loading…") })); return true; }
-  return false;
+  if (st.data) return false;
+  if (!st.busy) { st.busy = true; queueMicrotask(() => load(kind)); }
+  sec.append(el("p", { class: "frame loading", role: "status", "aria-busy": "true", id: ids + "-loading", text: tr("Loading…") }));
+  return true;
 }
+const oldNote = (kind) => (isOld(kind) ? el("p", { class: "old-note", role: "status", "aria-busy": "true", text: tr("Loading… What stands below is still the choice before.") }) : null);
 
+Object.assign(RU, {
+  "Find a person": "Найти человека", "Nobody by that name.": "Никого с таким именем нет.", "Choose a person": "Выберите человека", "Test logins": "Тестовые входы",
+  "switched off, test login": "отключён, тестовый вход", "switched on, test login": "включён, тестовый вход",
+});
+const groupLabel = (label) => (label === "Active people" ? (LANG === "ru" ? "Активные" : "Active") : tr(label));
 const noKeyNote = () => (S.doc && S.doc.passcode_key === false
   ? el("p", { class: "notice", id: "no-key", role: "note", text: tr("Passcodes cannot be issued or shown yet: the passcode key is not set up.") }) : null);
-
 const passcodeTag = (p) => (p.passcode === "viewable" ? "Passcode can be looked up" : p.passcode === "none" ? "No passcode" : "Passcode set earlier");
-function personCard(p) {
-  const meta = [
-    el("span", { class: "meta-bit", text: p.role || tr("No role") }),
-    p.rep ? el("span", { class: "meta-bit", text: tr("Sales rep: {r}", { r: p.rep }) }) : null,
-    el("span", { class: "meta-bit", text: p.last_login ? tr("Last sign-in {d}", { d: fmtDate(p.last_login) }) : tr("No sign-in on record") }),
-    el("span", { class: "meta-bit", text: tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }),
-  ];
-  const tags = [
-    isMe(p) ? el("span", { class: "tag info", text: tr("This is you.") }) : null,
-    p.test ? el("span", { class: "tag line", text: tr("Test login") }) : null,
-    !p.active ? el("span", { class: "tag line", text: tr("Switched off") }) : null,
-    el("span", { class: "tag " + (p.passcode === "viewable" ? "info" : "line"), text: tr(passcodeTag(p)) }),
-  ];
-  return el("li", { class: "person" + (p.active ? "" : " is-off"), "data-id": p.person_id },
-    el("button", { type: "button", class: "person-open", "aria-label": p.name, onclick: () => openPerson(p.person_id) },
-      el("span", { class: "item person-name", text: p.name }),
-      el("span", { class: "person-meta" }, meta),
-      el("span", { class: "person-meta" }, tags)));
+const WHO_GROUPS = [["on", "Active people", (p) => p.active && !p.test], ["off", "Switched off", (p) => !p.active && !p.test], ["test", "Test logins", (p) => p.test]];
+const whoState = (p) => (unsureAt("person|" + p.person_id) ? tr("Not known") : p.test ? tr(p.active ? "switched on, test login" : "switched off, test login") : p.active ? "" : tr("switched off"));
+
+function whoRow(p, id) {
+  const state = whoState(p), chosen = p.person_id === id;
+  return el("li", { class: "person" + (p.active ? "" : " is-off") + (chosen ? " is-chosen" : ""), "data-id": p.person_id },
+    el("button", { type: "button", class: "person-open", "aria-label": p.name + (state ? ", " + state : ""), "aria-current": chosen ? "true" : null, onclick: () => goWho(p.person_id) },
+      el("span", { class: "person-l" }, el("span", { class: "person-name", text: p.name }), el("span", { class: "small", text: p.role || tr("No role") }),
+        isMe(p) || p.passcode === "none" ? el("span", { class: "person-meta" }, isMe(p) ? el("span", { class: "tag info", text: tr("This is you.") }) : null, p.passcode === "none" ? el("span", { class: "tag line", text: tr("No passcode") }) : null) : null),
+      el("span", { class: "small person-end" }, state ? el("span", { class: "person-state", text: state }) : null,
+        el("span", { class: "num", title: tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }), "aria-label": tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }), text: rightsOn(p) + " / " + rightKeys().length }))));
 }
-function renderPeople(main) {
-  const sec = el("section", { class: "screen", id: "screen-people" },
-    screenHead(tr("People"), S.doc ? el("button", { type: "button", class: "btn primary", id: "add-person", onclick: () => openPerson(null), text: tr("+ Add a person") }) : null));
-  main.append(sec);
-  if (pending(sec)) return;
-  put(sec, noKeyNote(), el("ul", { class: "people", id: "people-on" }, activePeople().map(personCard)));
-  const off = offPeople();
-  if (off.length) sec.append(el("details", { class: "off-box", id: "people-off" }, el("summary", { text: tr("Switched off ({n})", { n: off.length }) }), el("ul", { class: "people" }, off.map(personCard))));
+let whoQ = "";
+function whoGroups(id) {
+  const q = whoQ.trim().toLowerCase(), hit = (p) => !q || [p.name, p.role, p.rep].some((x) => String(x || "").toLowerCase().includes(q));
+  const groups = WHO_GROUPS.map(([key, label, has]) => {
+    const list = allPeople().filter((p) => has(p) && hit(p));
+    return list.length ? el("section", { id: "people-" + key }, el("h2", { class: "group-head" }, groupLabel(label), el("span", { class: "count", text: String(list.length) })), el("ul", { class: "people" }, list.map((p) => whoRow(p, id)))) : null;
+  }).filter(Boolean);
+  return groups.length ? groups : [el("p", { class: "small", id: "people-none", role: "status", text: tr("Nobody by that name.") })];
+}
+function whoList(id) {
+  const box = el("div", { id: "who-groups" }, whoGroups(id));
+  const search = el("input", { type: "search", id: "who-q", value: whoQ, autocomplete: "off", placeholder: tr("Find a person"), "aria-label": tr("Find a person"),
+    oninput: (e) => { whoQ = e.target.value; box.replaceChildren(...whoGroups(id)); } });
+  const known = !!personById(id);
+  const pick = el("select", { id: "who", onchange: (e) => { const v = e.target.value; e.target.value = known ? id : ""; if (v) goWho(v); } },
+    known ? null : el("option", { value: "", selected: true, text: tr("Choose a person") }),
+    WHO_GROUPS.map(([, label, has]) => { const list = allPeople().filter(has); return list.length ? el("optgroup", { label: groupLabel(label) }, list.map((p) => el("option", { value: p.person_id, selected: p.person_id === id ? true : null, text: [p.name, p.role, whoState(p)].filter(Boolean).join(" · ") }))) : null; }));
+  return el("div", { id: "who-list" }, el("div", { class: "frame who-frame" }, search, box), el("label", { class: "field who-pick" }, el("span", { class: "lbl", text: tr("Person") }), pick));
+}
+const nobody = () => el("div", { class: "frame empty", id: "one-none" }, el("p", { class: "h2", text: tr("Choose a person") }));
+function oneInSight() {
+  const one = $("#one"), pinned = document.querySelector(".kit-top");
+  if (!one) return;
+  const top = one.getBoundingClientRect().top, edge = pinned ? Math.max(0, pinned.getBoundingClientRect().bottom) : 0;
+  if (top < edge) window.scrollBy({ top: top - edge - 12, behavior: "instant" });
 }
 
-async function openPerson(id) {
-  if (S.panel && !(await kitUnsavedAsk(LANG))) return;
-  if (id) {
-    const p = allPeople().find((x) => x.person_id === id);
-    if (!p) return;
-    S.panel = { person: p, form: { role: p.role || "", rep: p.rep || "", sells: !!p.sells }, busy: false, err: null, dirty: false };
-  } else {
-    S.panel = { person: null, form: { name: "", role: "", rep: "", sells: false, copy_from: "" }, busy: false, err: null, dirty: false };
-  }
-  S.panel.orig = JSON.stringify(S.panel.form);
-  renderPanel();
-  askLeftTasks(S.panel);
+function renderPeople() {
+  const sec = screenBox("people", tr("People"), "snap", S.doc ? el("button", { type: "button", class: "btn primary", id: "add-person", onclick: () => goWho("new"), text: tr("+ Add a person") }) : null);
+  if (pending(sec, "snap", "doc")) return sec;
+  return put(sec, noKeyNote(), el("div", { class: "with-one" }, whoList(route().id), el("div", { id: "one" })));
 }
+
+Object.assign(RU, {
+  "{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.": "{name}: добавлен, но ответ потерян, и код доступа никто не видел. Выдайте новый код.",
+  "It is not known whether {name} was added.": "Неизвестно, добавлен ли человек: {name}.",
+});
+const personKey = (id) => "person|" + id;
+const formFor = (p) => (p ? { role: p.role || "", rep: p.rep || "", sells: !!p.sells } : { name: "", role: "", rep: "", sells: false });
+function openPerson(id) { goWho(id || "new", "people"); }
+function panelFor(id) {
+  const P = S.panel, have = P ? (P.person ? P.person.person_id : "new") : null;
+  if (P && have === id) return;
+  S.panel = null;
+  if (!id || !S.doc) { renderPanel(); return; }
+  const person = id === "new" ? null : personById(id);
+  if (id === "new" || person) {
+    S.panel = { person, form: formFor(person), busy: false, err: null };
+    S.panel.orig = JSON.stringify(S.panel.form);
+  }
+  renderPanel();
+  if (S.panel) askLeftTasks(S.panel);
+}
+function panelFollow() {
+  const P = S.panel, id = route().name === "people" ? route().id : null;
+  if (!P) { if (id) panelFor(id); return; }
+  if (!P.person) return;
+  const p = personById(P.person.person_id), was = JSON.stringify(P.person);
+  if (!p) return;
+  P.person = p;
+  if (P.busy) return;
+  const orig = JSON.parse(P.orig), now = formFor(p);
+  for (const k of Object.keys(now)) if (P.form[k] === orig[k]) P.form[k] = now[k];
+  P.orig = JSON.stringify(now);
+  if (JSON.stringify(p) === was) return;
+  if ($("#pass-shown") && $("#pass-shown").firstChild) P.paint(); else renderPanel();
+}
+function cardHeld() { const P = S.panel; if (P && P.held !== (P.busy || !!S.saves[P.person ? personKey(P.person.person_id) : "add"])) renderPanel(); }
 async function askLeftTasks(P) {
   const p = P && P.person;
   if (!p || p.active || isMe(p)) return;
@@ -2611,49 +2882,54 @@ async function askLeftTasks(P) {
   const box = $("#person-panel .switch-box");
   if (P.left && box && !$("#panel-handover")) box.append(handOverBtn());
 }
-const handOverBtn = () => el("button", { type: "button", class: "btn quiet", id: "panel-handover", disabled: S.panel && S.panel.asking ? true : null, onclick: () => switchOff(true), text: tr("Hand over open tasks") });
-async function leavePanel() {
-  if (!S.panel || !(await kitUnsavedAsk(LANG))) return;
-  closePanel();
-}
+const handOverBtn = () => el("button", { type: "button", class: "btn quiet", id: "panel-handover", disabled: S.panel && (S.panel.asking || S.panel.held) ? true : null, onclick: () => switchOff(true), text: tr("Hand over open tasks") });
+function leavePanel() { if (S.panel) leaveThen(closePanel); }
 function closePanel() {
+  const id = S.panel && S.panel.person && S.panel.person.person_id;
   S.panel = null;
-  const h = $("#person-panel"); if (h) h.remove();
+  putAddr(addr(route().name));
+  const back = id ? $('#who-list li[data-id="' + CSS.escape(id) + '"] .person-open') : $("#add-person");
+  if (back && back.getClientRects().length && (!document.activeElement || document.activeElement === document.body)) back.focus({ preventScroll: true });
 }
 function renderPanel() {
-  const old = $("#person-panel");
-  if (old) old.remove();
-  const P = S.panel;
-  if (!P || S.locked) return;
-  const p = P.person, f = P.form, adding = !p;
-  const touch = () => { P.dirty = true; const b = $("#panel-save"); if (b) b.disabled = false; };
+  const one = route().name === "people" ? $("#one") : null, P = S.panel;
+  if (!one || S.locked) return;
+  const place = focusTake(one), wasDrawing = drawing;
+  drawing = true;
+  one.replaceChildren(P ? panelBox(P) : nobody());
+  if (place) { if (place.hold) place.hold.remove(); focusGive(one, place); }
+  drawing = wasDrawing;
+}
+function panelBox(P) {
+  const p = P.person, f = P.form, adding = !p, key = adding ? "add" : personKey(p.person_id), unsure = unsureAt(key);
+  const held = P.held = P.busy || !!S.saves[key], off = held ? true : null;
+  const touch = () => { const b = $("#panel-save"); if (b) b.disabled = P.held || (!adding && !panelDirty()); };
   const field = (label, input, hint) => el("label", { class: "field" }, el("span", { class: "lbl", text: label }), input, hint ? el("span", { class: "small hint", text: hint }) : null);
-  const role = el("input", { type: "text", id: "p-role", maxlength: "80", value: f.role, autocomplete: "off", oninput: (e) => { f.role = e.target.value; touch(); } });
-  const rep = el("input", { type: "text", id: "p-rep", maxlength: "40", value: f.rep, autocomplete: "off", oninput: (e) => { f.rep = e.target.value; touch(); } });
+  const role = el("input", { type: "text", id: "p-role", disabled: off, maxlength: "80", value: f.role, autocomplete: "off", oninput: (e) => { f.role = e.target.value; touch(); } });
+  const rep = el("input", { type: "text", id: "p-rep", disabled: off, maxlength: "40", value: f.rep, autocomplete: "off", oninput: (e) => { f.rep = e.target.value; touch(); } });
   const sellsTag = el("span", { class: "tag " + (f.sells ? "act" : "line"), text: tr(f.sells ? "On" : "Off") });
-  const sells = el("button", { type: "button", class: "cell row sells-row", id: "p-sells", "aria-pressed": f.sells ? "true" : "false",
-    onclick: (e) => { f.sells = !f.sells; touch(); e.currentTarget.setAttribute("aria-pressed", f.sells ? "true" : "false"); sellsTag.className = "tag " + (f.sells ? "act" : "line"); sellsTag.textContent = tr(f.sells ? "On" : "Off"); } },
+  const sells = el("button", { type: "button", class: "cell row sells-row", id: "p-sells", disabled: off, "aria-pressed": f.sells ? "true" : "false",
+    onclick: () => { f.sells = !f.sells; P.paint(); touch(); } },
     el("span", { class: "row-l" }, el("span", { class: "row-name", text: tr("Sells") }), el("span", { class: "small row-what", text: tr("They are on the lists where a seller is chosen: the till, client owners, targets.") })),
     sellsTag);
-  const err = el("p", { class: "form-err", id: "panel-err", role: "alert", hidden: P.err ? null : true, text: P.err || "" });
+  P.paint = () => { role.value = f.role; rep.value = f.rep; sells.setAttribute("aria-pressed", f.sells ? "true" : "false"); sellsTag.className = "tag " + (f.sells ? "act" : "line"); sellsTag.textContent = tr(f.sells ? "On" : "Off"); };
+  const err = [el("p", { class: "form-err", id: "panel-err", role: "alert", hidden: P.err ? null : true, text: P.err || "" }), unsure ? unsureBox("snap", "panel-unsure") : null];
   let body;
   if (adding) {
-    const name = el("input", { type: "text", id: "p-name", maxlength: "60", value: f.name, autocomplete: "off", oninput: (e) => { f.name = e.target.value; touch(); markInvalid(e.target, false); } });
-    const copy = el("select", { id: "p-copy", onchange: (e) => { f.copy_from = e.target.value; touch(); } },
-      [el("option", { value: "", text: tr("Nobody: no rights") })].concat(activePeople().map((x) => el("option", { value: x.person_id, selected: f.copy_from === x.person_id ? true : null, text: x.name }))));
+    const name = el("input", { type: "text", id: "p-name", disabled: off, maxlength: "60", value: f.name, autocomplete: "off", oninput: (e) => { f.name = e.target.value; touch(); markInvalid(e.target, false); } });
     body = el("form", { class: "person-form", id: "person-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); addPerson(); } },
       field(tr("Name"), name, tr("The name cannot be changed later: it goes on this person's tickets, tasks and notes.")),
       field(tr("Role"), role),
       field(tr("Sales rep name in the CRM"), rep, tr("The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep.")),
       sells,
-      field(tr("Start with the rights of"), copy),
-      el("p", { class: "small", text: tr("A passcode is generated for them.") }),
+      el("p", { class: "small", text: tr("A passcode is generated for them. They start without any right: give them their rights one by one in Rights.") }),
       err,
-      el("div", { class: "form-foot" }, el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: P.busy ? true : null, text: tr(P.busy ? "Adding…" : "Add") })));
+      el("div", { class: "form-foot" }, el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: off, text: tr(P.busy ? "Adding…" : "Add") })));
   } else {
     const mine = isMe(p);
     const pass = el("div", { class: "pass-box", id: "pass-box" },
       el("span", { class: "lbl", text: tr("Passcode") }),
+      S.unseen[p.person_id] ? el("p", { class: "notice", role: "alert", id: "pass-unseen", text: tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }) }) : null,
       el("p", { class: "small", id: "pass-state", text: p.passcode === "viewable" ? tr("Set {d}. It can be looked up here; each look is recorded.", { d: fmtDate(p.passcode_set_at) })
         : p.passcode === "none" ? tr("This person has no passcode. Issue one before switching them on.")
         : tr("This passcode was set before this tool and cannot be shown. A new one can be issued.") }),
@@ -2663,9 +2939,10 @@ function renderPanel() {
         el("button", { type: "button", class: "btn", id: "pass-new", onclick: newPasscode, disabled: S.passBusyFor[p.person_id] ? true : null, text: tr("New passcode") })));
     body = [
       el("div", { class: "person-meta panel-tags" },
-        el("span", { class: "tag " + (p.active ? "info" : "line"), id: "p-state", text: tr(p.active ? "Active" : "Switched off") }),
+        el("span", { class: "tag " + (p.active && !unsure ? "info" : "line"), id: "p-state", text: tr(unsure ? "Not known" : p.active ? "Active" : "Switched off") }),
         mine ? el("span", { class: "tag info", text: tr("This is you.") }) : null,
         p.test ? el("span", { class: "tag line", text: tr("Test login") }) : null,
+        el("span", { class: "tag " + (p.passcode === "viewable" ? "info" : "line"), text: tr(passcodeTag(p)) }),
         el("span", { class: "meta-bit", text: p.last_login ? tr("Last sign-in {d}", { d: fmtDate(p.last_login) }) : tr("No sign-in on record") })),
       el("form", { class: "person-form", id: "person-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePerson(); } },
         field(tr("Role"), role),
@@ -2673,56 +2950,73 @@ function renderPanel() {
         sells,
         err,
         el("div", { class: "form-foot" },
-          el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: P.busy || !P.dirty ? true : null, text: tr(P.busy ? "Saving…" : "Save") }),
-          el("a", { class: "btn", id: "panel-rights", href: "#/rights", onclick: (e) => linkGo(e, () => { S.who = p.person_id; closePanel(); }), text: tr("See rights") + " · " + tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }))),
+          el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: held || !panelDirty() ? true : null, text: tr(P.saving ? "Saving…" : "Save") }),
+          el("a", { class: "btn", id: "panel-rights", href: addr("rights", p.person_id), onclick: linkGo, text: tr("See rights") + " · " + tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }))),
       pass,
       mine ? null : el("div", { class: "switch-box" },
-        el("button", { type: "button", class: "btn" + (p.active ? " danger" : ""), id: "panel-switch", disabled: P.asking ? true : null, onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") }),
+        el("button", { type: "button", class: "btn" + (p.active ? " danger" : ""), id: "panel-switch", disabled: P.asking || held ? true : null, onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") }),
         !p.active && P.left ? handOverBtn() : null),
     ];
   }
-  const host = el("div", { id: "person-panel", class: "panel-wrap" },
-    el("div", { class: "panel-scrim", onclick: leavePanel }),
-    el("section", { class: "panel", role: "dialog", "aria-modal": "true", "aria-labelledby": "panel-title" },
-      el("div", { class: "panel-head" },
-        el("h2", { class: "h2", id: "panel-title", text: adding ? tr("Add a person") : p.name }),
-        el("button", { class: "btn subtle close", type: "button", id: "panel-close", "aria-label": tr("Close"), onclick: leavePanel, text: "×" })),
-      body));
-  document.body.appendChild(host);
-  if (adding && !touchDevice()) setTimeout(() => { const n = $("#p-name"); if (n && !n.value) n.focus(); }, 30);
+  return el("section", { id: "person-panel", class: "frame one", "aria-labelledby": "panel-title" },
+    el("div", { class: "phead" },
+      el("h2", { class: "h2", id: "panel-title", text: adding ? tr("Add a person") : p.name }),
+      el("button", { class: "btn quiet close", type: "button", id: "panel-close", "aria-label": tr("Close"), onclick: leavePanel, text: "×" })),
+    body);
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !document.querySelector(".kit-confirm") && !$("#code-dialog") && !$("#pass-unknown") && !document.querySelector("#kit-menu")) leavePanel(); });
-function panelFail(P, e) { if (S.panel !== P) return; P.busy = false; P.err = e.message; renderPanel(); }
-async function savePerson() {
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !e.target.closest("#who-list") && !document.querySelector(".kit-confirm") && !$("#code-dialog") && !$("#pass-unknown") && !document.querySelector("#kit-menu")) leavePanel(); });
+const sameText = (a, b) => String(a || "").trim() === String(b || "").trim();
+const panelFree = (P) => { P.busy = P.saving = false; };
+function panelFail(P, why) { panelFree(P); if (S.panel !== P) { toast(why, true); return; } P.err = why; renderPanel(); }
+function savePerson() {
   const P = S.panel;
-  if (!P || !P.person || P.busy) return;
-  P.busy = true; P.err = null; renderPanel();
-  try {
-    const r = await api("save_person", { person: { person_id: P.person.person_id, role: P.form.role, rep: P.form.rep, sells: P.form.sells } });
-    putPerson(r.person);
-    toast(tr("Saved."));
-    if (S.panel === P) { P.busy = false; P.dirty = false; P.person = r.person; P.form = { role: r.person.role || "", rep: r.person.rep || "", sells: !!r.person.sells }; P.orig = JSON.stringify(P.form); renderPanel(); }
-    loadDoc(true);
-  } catch (e) { panelFail(P, e); }
+  if (!P || !P.person || P.busy || !panelDirty()) return;
+  const id = P.person.person_id, want = Object.assign({}, P.form);
+  P.busy = P.saving = true; P.err = null;
+  const run = saveRun({ key: personKey(id), kind: "snap",
+    send: () => api("save_person", { person: { person_id: id, role: want.role, rep: want.rep, sells: want.sells } }),
+    stands: () => { const p = personById(id); return !!p && sameText(p.role, want.role) && sameText(p.rep, want.rep) && !!p.sells === want.sells; },
+    took: (r) => {
+      if (r) putPerson(r.person);
+      const p = personById(id);
+      panelFree(P);
+      toast(r ? tr("Saved.") : tr("It was saved."));
+      if (S.panel === P) { P.person = p; P.form = formFor(p); P.orig = JSON.stringify(P.form); renderPanel(); }
+      renderAll();
+      if (r) load("snap", true);
+    },
+    failed: (e, why) => panelFail(P, why),
+    unsure: () => { panelFree(P); if (S.panel === P) renderPanel(); } });
+  renderPanel();
+  return run;
 }
-async function addPerson() {
+function addPerson() {
   const P = S.panel;
-  if (!P || P.person || P.busy) return;
+  if (!P || P.person || P.busy || S.saves.add) return;
   if (blank(P.form.name)) { P.err = tr("Give the person a name."); renderPanel(); markInvalid($("#p-name"), true); const n = $("#p-name"); if (n) n.focus(); return; }
-  P.busy = true; P.err = null; renderPanel();
-  try {
-    const person = { name: P.form.name, role: P.form.role, rep: P.form.rep, sells: P.form.sells };
-    if (P.form.copy_from) person.copy_from = P.form.copy_from;
-    const tok = S.token;
-    const r = await api("save_person", { person });
-    if (gone(tok)) return;
-    putPerson(r.person);
-    if (S.panel === P) closePanel();
-    toast(tr("{name} is added.", { name: r.person.name }));
-    renderAll();
-    showCode(tr("Passcode for {name}", { name: r.person.name }), r.passcode);
-    loadDoc(true);
-  } catch (e) { panelFail(P, e); }
+  const person = { name: P.form.name, role: P.form.role, rep: P.form.rep, sells: P.form.sells }, name = person.name.trim();
+  const before = new Set(allPeople().map((p) => p.person_id));
+  const added = () => allPeople().find((p) => !before.has(p.person_id) && p.name.toLowerCase() === name.toLowerCase()) || null;
+  P.busy = P.saving = true; P.err = null;
+  const run = saveRun({ key: "add", kind: "snap",
+    send: () => api("save_person", { person }),
+    stands: () => !!added(),
+    took: (r) => {
+      if (r) putPerson(r.person);
+      const p = r ? r.person : added(), code = r && typeof r.passcode === "string" ? r.passcode : "";
+      panelFree(P);
+      if (!code) S.unseen[p.person_id] = true;
+      if (S.panel === P) { P.orig = JSON.stringify(P.form); if (code) closePanel(); else if (route().name === "people") putAddr(addr("people", p.person_id)); else S.panel = null; }
+      if (code) toast(tr("{name} is added.", { name: p.name }));
+      else toast(tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }), true);
+      renderAll();
+      if (code) showCode(tr("Passcode for {name}", { name: p.name }), code);
+      if (r) load("snap", true);
+    },
+    failed: (e, why) => panelFail(P, why),
+    unsure: () => { panelFree(P); if (S.panel === P) { P.err = tr("It is not known whether {name} was added.", { name }); renderPanel(); } } });
+  renderPanel();
+  return run;
 }
 async function switchPerson() {
   const P = S.panel;
@@ -2736,21 +3030,26 @@ async function switchPerson() {
 async function switchOn(P, p) {
   const yes = await kitConfirm({ title: tr("Switch {name} on?", { name: p.name }), body: tr("They can sign in again with their passcode and the rights they had."),
     changes: [{ label: tr("Access"), was: tr("switched off"), becomes: tr("switched on") }], ok: tr("Switch on"), lang: LANG });
-  if (!yes || S.panel !== P) return;
-  try {
-    const r = await api("save_person", { person: { person_id: p.person_id, active: true } });
-    putPerson(r.person);
-    toast(tr("{name} is switched on.", { name: p.name }));
-    if (S.panel === P) closePanel();
-    renderAll();
-    loadDoc(true);
-  } catch (e) { toast(e.message, true); }
+  if (!yes || S.panel !== P || S.saves[personKey(p.person_id)]) return;
+  await saveRun({ key: personKey(p.person_id), kind: "snap",
+    send: () => api("save_person", { person: { person_id: p.person_id, active: true } }),
+    stands: () => { const x = personById(p.person_id); return !!x && x.active; },
+    took: (r) => switchSaid(P, r, tr("{name} is switched on.", { name: p.name })),
+    failed: (e, why) => switchFail(why), unsure: () => { if (S.panel === P) renderPanel(); } });
 }
+function switchSaid(P, r, text) {
+  if (r) putPerson(r.person);
+  toast(savedSay(r, text));
+  if (S.panel === P) { P.orig = JSON.stringify(P.form); closePanel(); }
+  renderAll();
+  if (r) load("snap", true);
+}
+function switchFail(why) { toast(why, true); renderPanel(); renderAll(); }
 const NO_TAKER = "none";
 function flowLock(P, on, id) {
   P.asking = on;
   if (S.panel !== P) return;
-  for (const b of document.querySelectorAll("#panel-switch, #panel-handover")) b.disabled = on;
+  for (const b of document.querySelectorAll("#panel-switch, #panel-handover")) b.disabled = on || P.held;
   if (on || !id) return;
   const b = $("#" + id), a = document.activeElement;
   if (b && (!a || a === document.body || a === $("main, [role=main]"))) b.focus({ preventScroll: true });
@@ -2802,17 +3101,18 @@ async function switchOffFlow(P, already) {
     if (v === false) return;
     take = v === NO_TAKER ? null : v;
   } else if (!(await kitConfirm(Object.assign(ask, { changes: rows("") })))) return;
-  if (S.panel !== P || S.locked) return;
-  try {
-    const body = { person_id: p.person_id };
-    if (take) body.take_id = take;
-    const r = await api("switch_off", body);
-    putPerson(r.person);
-    toast(handOverSaid(p, already, take ? nameOf(take) : "", r));
-    if (S.panel === P) closePanel();
-    renderAll();
-    loadDoc(true);
-  } catch (e) { toast(e.message, true); }
+  if (S.panel !== P || S.locked || S.saves[personKey(p.person_id)]) return;
+  const body = { person_id: p.person_id };
+  if (take) body.take_id = take;
+  await saveRun({ key: personKey(p.person_id), kind: "snap",
+    send: () => api("switch_off", body),
+    stands: async () => {
+      if (!already) { const x = personById(p.person_id); return !!x && !x.active; }
+      const t = await api("tasks_of", { person_id: p.person_id });
+      return !Number(t.owns) && !Number(t.helps);
+    },
+    took: (r) => switchSaid(P, r, handOverSaid(p, already, take ? nameOf(take) : "", r || {})),
+    failed: (e, why) => switchFail(why), unsure: () => { if (S.panel === P) renderPanel(); } });
 }
 function handOverSaid(p, already, taker, r) {
   const moved = Number(r.moved) || 0, left = Number(r.unassigned) || 0, cleared = Number(r.helper_cleared) || 0;
@@ -2884,7 +3184,7 @@ async function showPasscode() {
     if (gone(tok) || S.panel !== P || !$("#pass-shown")) return;
     $("#pass-shown").append(codeBox(r.passcode, "pass-out"));
     $("#pass-show").textContent = tr("Hide");
-    loadDoc(true);
+    load("snap", true);
   } catch (e) { toast(e.message, true); }
   const b = $("#pass-show"); if (b) b.disabled = false;
 }
@@ -2908,7 +3208,7 @@ async function newPasscode() {
     const tok = S.token;
     let r;
     try {
-      r = await api("new_passcode", { person_id: id });
+      r = await inTurn(() => (gone(tok) ? null : api("new_passcode", { person_id: id })));
     } catch (e) {
       if (gone(tok)) return;
       free();
@@ -2918,20 +3218,22 @@ async function newPasscode() {
     }
     if (gone(tok)) return;
     free();
+    changes++;
     if (!r || !r.person || typeof r.passcode !== "string" || !r.passcode) return passUnsure(p, own);
     putPerson(r.person);
+    delete S.unseen[id];
     const Q = S.panel;
     if (Q && Q.person && Q.person.person_id === id) { Q.person = r.person; renderPanel(); }
     renderAll();
     showCode(tr("New passcode for {name}", { name: p.name }), r.passcode, own);
-    if (!own) loadDoc(true);
+    if (!own) load("snap", true);
   } finally { free(); }
 }
 function passUnsure(p, own, msg) {
   if (!own) {
     const may = tr("The change may have gone through. Look at their card before you issue another.");
     toast(msg ? msg + " " + may : may, true);
-    loadDoc(true);
+    load("snap", true);
     return;
   }
   const ok = el("button", { type: "button", class: "btn primary", id: "pass-unknown-ok", onclick: () => { const h = $("#pass-unknown"); if (h) h.remove(); }, text: tr("Close") });
@@ -2940,11 +3242,14 @@ function passUnsure(p, own, msg) {
   kitDlgAfter(() => { if (ok.isConnected) ok.focus(); });
 }
 
-const NARROW_MQ = window.matchMedia("(max-width: 899px)");
-NARROW_MQ.addEventListener("change", () => { if (!S.locked && route().name === "rights") renderAll(); });
+Object.assign(RU, {
+  "Rights of {name}": "Права: {name}", "Tap a right to switch it on or off. It takes effect at once.": "Нажмите на право, чтобы включить или выключить его. Изменение действует сразу.",
+  "{name} is switched off. These rights come back when the person is switched on.": "{name}: отключён. Эти права вернутся, когда человека включат.",
+});
+const rightKey = (p, key) => "right|" + p.person_id + "|" + key;
 async function setRight(p, key, on) {
-  const id = p.person_id + "|" + key;
-  if (S.busy[id]) return;
+  const id = rightKey(p, key);
+  if (S.saves[id]) return;
   const also = key === "can_view_performance" && !on ? NEEDS_PERF.filter((k) => p.rights[k]) : [];
   if (also.length) {
     const vars = { name: p.name, right: tr(RIGHT_LABEL.can_view_performance), also: tr(RIGHT_LABEL[also[0]]), also2: also[1] ? tr(RIGHT_LABEL[also[1]]) : "" };
@@ -2953,69 +3258,45 @@ async function setRight(p, key, on) {
       body: tr(two ? '"{also}" and "{also2}" need "{right}".' : '"{also}" needs "{right}".', vars),
       changes: [{ label: vars.right, was: tr("On"), becomes: tr("Off") }].concat(also.map((k) => ({ label: tr(RIGHT_LABEL[k]), was: tr("On"), becomes: tr("Off") }))),
       ok: tr(two ? "Take all three away" : "Take both away"), danger: true, lang: LANG });
-    if (!yes || S.locked || S.busy[id]) return;
+    if (!yes || S.locked || S.saves[id]) return;
   } else if (GUARDED.has(key)) {
     const vars = { name: p.name, right: tr(RIGHT_LABEL[key]) };
     const yes = await kitConfirm({ title: on ? tr('Give {name} the right "{right}"?', vars) : tr('Take the right "{right}" from {name}?', vars),
       body: tr(RIGHT_HINT[key]), changes: [{ label: vars.right, was: tr(on ? "Off" : "On"), becomes: tr(on ? "On" : "Off") }],
       ok: tr(on ? "Give the right" : "Take the right away"), danger: !on, lang: LANG });
-    if (!yes || S.locked || S.busy[id]) return;
+    if (!yes || S.locked || S.saves[id]) return;
   }
-  S.busy[id] = true;
-  drawRights();
-  try {
-    putPerson(await api("set_right", { person_id: p.person_id, right: key, on }));
-    toast(tr(on ? "{name}: {right} is on." : "{name}: {right} is off.", { name: p.name, right: tr(RIGHT_LABEL[key]) }));
-  } catch (e) { toast(e.message, true); }
-  delete S.busy[id];
-  if (S.locked) return;
-  drawRights();
-  loadDoc(true);
+  const said = tr(on ? "{name}: {right} is on." : "{name}: {right} is off.", { name: p.name, right: tr(RIGHT_LABEL[key]) });
+  const done = saveRun({ key: id, kind: "snap",
+    send: () => api("set_right", { person_id: p.person_id, right: key, on }),
+    stands: () => { const x = personById(p.person_id); return !!x && !!x.rights[key] === on; },
+    took: (r) => { if (r) putPerson(r); toast(savedSay(r, said)); renderAll(); if (r) load("snap", true); },
+    failed: (e, why) => { toast(why, true); renderAll(); load("snap", true); },
+    unsure: renderAll });
+  renderAll();
+  await done;
 }
-function rightCell(p, key, wide) {
-  const on = !!p.rights[key], lockedOn = key === "can_manage_access" && isMe(p) && on;
+function rightRow(p, key) {
+  const on = !!p.rights[key], lockedOn = key === "can_manage_access" && isMe(p) && on, id = rightKey(p, key);
   const needsManage = key === "can_edit_stock" && !p.rights.can_manage_stock;
   const label = p.name + ": " + tr(RIGHT_LABEL[key]);
-  const b = el("button", { type: "button", class: "cell" + (wide ? "" : " row"), "aria-pressed": on ? "true" : "false", "aria-label": label, "data-person": p.person_id, "data-right": key,
+  const words = (what) => el("span", { class: "row-l" }, el("span", { class: "row-name", text: tr(RIGHT_LABEL[key]) }), el("span", { class: "small row-what", text: what }));
+  if (unsureAt(id)) return el("div", { class: "cell row unsure", role: "group", "aria-label": label + ": " + tr("Not known"), "data-person": p.person_id, "data-right": key },
+    words(tr("No answer came. It is not known whether this was saved.")), el("span", { class: "row-end" }, el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), againBtn("snap")));
+  return el("button", { type: "button", class: "cell row", "aria-pressed": on ? "true" : "false", "aria-label": label, "data-person": p.person_id, "data-right": key,
     title: lockedOn ? tr("You cannot remove your own access to this tool.") : needsManage ? tr('Needs "Manage stock".') : label,
-    disabled: lockedOn || needsManage || S.busy[p.person_id + "|" + key] ? true : null, onclick: () => setRight(p, key, !on) },
-    wide ? el("span", { class: "tick", "aria-hidden": "true", text: on ? "✓" : "" })
-      : [el("span", { class: "row-l" }, el("span", { class: "row-name", text: tr(RIGHT_LABEL[key]) }), el("span", { class: "small row-what", text: needsManage ? tr('Needs "Manage stock".') : tr(GROUPS.flatMap(([, rs]) => rs).find((r) => r[0] === key)[2]) })),
-         el("span", { class: "tag " + (on ? "act" : "line"), text: tr(on ? "On" : "Off") })]);
-  return b;
+    disabled: lockedOn || needsManage || S.saves[id] ? true : null, onclick: () => setRight(p, key, !on) },
+    words(needsManage ? tr('Needs "Manage stock".') : tr(RIGHT_HINT[key])), el("span", { class: "tag " + (on ? "act" : "line"), text: tr(on ? "On" : "Off") }));
 }
-function drawRights() {
-  const host = $("#rights-host");
-  if (!host || !S.doc) return;
-  const keep = host.querySelector(".table-wrap") ? host.querySelector(".table-wrap").scrollLeft : 0;
-  const focus = document.activeElement && document.activeElement.dataset ? [document.activeElement.dataset.person, document.activeElement.dataset.right] : null;
-  host.innerHTML = "";
-  const people = activePeople(), keys = rightKeys();
-  if (!NARROW_MQ.matches) {
-    const head = el("tr", {}, el("th", { scope: "col", class: "r-right", text: tr("Right") }), people.map((p) => el("th", { scope: "col", class: "r-person" }, el("span", { text: p.name }))));
-    const rows = [];
-    for (const [g, rs] of GROUPS) {
+function rightsBox(p) {
+  const keys = rightKeys();
+  return el("div", { class: "frame", id: "rights-host" },
+    el("div", { class: "phead" }, el("h2", { class: "h2", id: "rights-of", text: tr("Rights of {name}", { name: p.name }) }), el("span", { class: "small", id: "rights-n", text: tr("{n} of {m} rights", { n: rightsOn(p), m: keys.length }) })),
+    p.active ? null : el("p", { class: "notice", id: "rights-off", text: tr("{name} is switched off. These rights come back when the person is switched on.", { name: p.name }) }),
+    GROUPS.map(([g, rs]) => {
       const mine = rs.filter(([k]) => keys.includes(k));
-      if (!mine.length) continue;
-      rows.push(el("tr", { class: "r-group" }, el("th", { scope: "colgroup", colspan: String(people.length + 1), text: groupName(g) })));
-      for (const [k, l, what] of mine) rows.push(el("tr", { "data-right": k }, el("th", { scope: "row", class: "r-right" }, el("span", { class: "r-name", text: tr(l) }), el("span", { class: "small r-what", text: tr(what) })),
-        people.map((p) => el("td", {}, rightCell(p, k, true)))));
-    }
-    const wrap = el("div", { class: "table-wrap", id: "matrix-wrap", tabindex: "0", role: "region", "aria-label": tr("Rights") }, el("table", { class: "tbl matrix", id: "matrix" }, el("thead", {}, head), el("tbody", {}, rows)));
-    host.append(wrap);
-    wrap.scrollLeft = keep;
-  } else {
-    if (!people.some((p) => p.person_id === S.who)) S.who = (people[0] || {}).person_id || null;
-    const p = people.find((x) => x.person_id === S.who);
-    host.append(el("label", { class: "field who" }, el("span", { class: "lbl", text: tr("Person") }),
-      el("select", { id: "who", onchange: (e) => { S.who = e.target.value; drawRights(); const w = $("#who"); if (w) w.focus(); } }, people.map((x) => el("option", { value: x.person_id, selected: x.person_id === S.who ? true : null, text: x.name + (x.role ? " · " + x.role : "") })))));
-    if (p) for (const [g, rs] of GROUPS) {
-      const mine = rs.filter(([k]) => keys.includes(k));
-      if (!mine.length) continue;
-      host.append(el("h2", { class: "sec-title", text: groupName(g) }), el("div", { class: "rows", "data-group": g }, mine.map(([k]) => rightCell(p, k, false))));
-    }
-  }
-  if (focus && focus[0]) { const n = host.querySelector('[data-person="' + focus[0] + '"][data-right="' + focus[1] + '"]'); if (n && !n.disabled) n.focus({ preventScroll: true }); }
+      return mine.length ? el("section", { class: "r-group", "data-group": g }, el("h3", { class: "group-head", text: groupName(g) }), el("div", { class: "rows" }, mine.map(([k]) => rightRow(p, k)))) : null;
+    }));
 }
 function historyLine(h) {
   const v = (x) => (blank(x) ? tr("empty") : x);
@@ -3031,94 +3312,80 @@ function historyLine(h) {
   return el("li", { class: "h-line", "data-action": h.action },
     el("span", { class: "h-when num", text: fmtDate(h.at) + ", " + fmtTime(h.at) }), el("span", { class: "h-who", text: h.actor }), el("span", { class: "h-person", text: h.person }), el("span", { class: "h-what", text: what }));
 }
-function renderRights(main) {
-  const sec = el("section", { class: "screen wide", id: "screen-rights" }, screenHead(tr("Rights")));
-  main.append(sec);
-  if (pending(sec)) return;
-  const hist = S.doc.history || [];
-  put(sec, el("p", { class: "small", id: "rights-hint", text: tr("Tap a cell to switch a right on or off. It takes effect at once.") }),
-    el("div", { id: "rights-host" }),
-    el("h2", { class: "sec-title", text: tr("History") }),
-    hist.length ? [el("p", { class: "small", text: tr("The latest {n} changes.", { n: hist.length }) }), el("ul", { class: "history", id: "history" }, hist.map(historyLine))]
-      : el("p", { class: "small", id: "history-empty", text: tr("No changes yet.") }));
-  drawRights();
+function renderRights() {
+  const sec = screenBox("rights", tr("Rights"), "snap");
+  if (pending(sec, "snap", "doc")) return sec;
+  const p = personById(route().id), hist = S.doc.history || [];
+  return put(sec, el("p", { class: "small", id: "rights-hint", text: tr("Tap a right to switch it on or off. It takes effect at once.") }),
+    el("div", { class: "with-one" }, whoList(route().id), el("div", { id: "one" }, p ? rightsBox(p) : nobody())),
+    el("section", { class: "frame", id: "rights-history" }, el("div", { class: "phead" }, el("h2", { class: "h2", text: tr("History") }), hist.length ? el("span", { class: "small", text: tr("The latest {n} changes.", { n: hist.length }) }) : null),
+      hist.length ? el("ul", { class: "history", id: "history" }, hist.map(historyLine)) : el("p", { class: "small", id: "history-empty", text: tr("No changes yet.") })));
 }
 
 const deviceTitle = (d) => (blank(d.name) ? d.label : d.name) || tr("this device");
-async function loadDevices(quiet) {
-  const old = S.devices;
-  const st = S.devices = { rows: old && old.rows ? old.rows : null, err: null, editing: quiet && old ? old.editing : null };
-  if (!quiet && route().name === "devices") renderAll();
-  try { const r = await api("devices"); if (S.devices !== st) return; st.rows = Array.isArray(r) ? r : []; }
-  catch (e) { if (S.devices !== st) return; st.err = e.message; }
-  if (!S.locked && route().name === "devices" && st.editing === null) renderAll();
-}
-async function renameDevice(d, name) {
-  const st = S.devices, old = d.name;
-  d.name = name.replace(/\s+/g, " ").trim().slice(0, 40).trim() || null;
-  try {
-    await api("device_rename", { id: d.id, name });
-    toast(tr("Device renamed."));
-  } catch (e) { d.name = old; toast(e.message, true); }
-  if (S.locked || S.devices !== st) return;
-  if (st.editing === null) { renderAll(); loadDevices(true); }
+const deviceKey = (d) => "device|" + d.id;
+const deviceById = (id) => (S.devices.data || []).find((x) => x.id === id) || null;
+const deviceName = (v) => String(v || "").replace(/\s+/g, " ").trim().slice(0, 40).trim();
+function renameDevice(d, name) {
+  const want = deviceName(name);
+  return saveRun({ key: deviceKey(d), kind: "devices", name: want,
+    send: () => api("device_rename", { id: d.id, name }),
+    stands: () => { const x = deviceById(d.id); return !!x && (x.name || "") === want; },
+    took: (r) => { const x = deviceById(d.id); if (x) x.name = want || null; toast(savedSay(r, tr("Device renamed."))); renderAll(); if (r) load("devices", true); },
+    failed: (e, why) => { toast(why, true); renderAll(); load("devices", true); },
+    unsure: renderAll });
 }
 async function forgetDevice(d) {
   const t = deviceTitle(d);
   const yes = await kitConfirm({ title: tr("Forget {name}?", { name: t + " (#" + d.id + ")" }), body: tr("Its next sign-in will count as a new device."), ok: tr("Forget"), danger: true, lang: LANG });
   if (!yes || S.locked) return;
-  const st = S.devices;
-  try {
-    await api("device_forget", { id: d.id });
-    toast(tr("{name} is forgotten.", { name: t }));
-    if (S.devices === st && st.rows) st.rows = st.rows.filter((x) => x !== d);
-  } catch (e) { toast(e.message, true); }
-  if (S.locked || S.devices !== st) return;
-  if (st.editing === null) { renderAll(); loadDevices(true); }
+  const done = saveRun({ key: deviceKey(d), kind: "devices",
+    send: () => api("device_forget", { id: d.id }),
+    stands: () => !deviceById(d.id),
+    took: (r) => { if (S.devices.data) S.devices.data = S.devices.data.filter((x) => x.id !== d.id); toast(savedSay(r, tr("{name} is forgotten.", { name: t }))); renderAll(); if (r) load("devices", true); },
+    failed: (e, why) => { toast(why, true); renderAll(); load("devices", true); },
+    unsure: renderAll });
+  renderAll();
+  await done;
 }
 function nameCell(d) {
-  const st = S.devices;
+  const st = S.devices, save = S.saves[deviceKey(d)], off = save ? true : null;
   if (st.editing === d.id) {
-    let done = false;
-    const finish = (save) => {
-      if (done) return; done = true;
-      const v = input.value;
-      st.editing = null; st.edit = null;
-      if (save && v.trim() !== (d.name || "")) { renameDevice(d, v); renderAll(); } else renderAll();
+    const finish = (keep) => {
+      if (st.editing !== d.id) return;
+      const v = st.typed;
+      st.editing = null;
+      if (keep && v.trim() !== (d.name || "")) renameDevice(d, v);
+      renderAll();
     };
-    const input = el("input", { type: "text", class: "dev-input", maxlength: "40", value: d.name || "", autocomplete: "off", "aria-label": tr("Name this device"),
+    return el("input", { type: "text", class: "dev-input", id: "dev-input", maxlength: "40", value: st.typed, autocomplete: "off", "aria-label": tr("Name this device"),
+      oninput: (e) => { st.typed = e.target.value; },
       onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } },
       onblur: () => { if (!document.querySelector(".kit-dlg-wrap")) finish(true); } });
-    st.edit = { dirty: () => input.isConnected && input.value.trim() !== (d.name || ""), drop: () => finish(false) };
-    setTimeout(() => { if (input.isConnected) { input.focus(); input.select(); } }, 0);
-    return input;
   }
-  const start = () => { st.editing = d.id; renderAll(); };
+  if (save && save.unsure) return el("span", { class: "dev-namebox unsure" }, el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), againBtn("devices"));
+  const start = () => { st.editing = d.id; st.typed = d.name || ""; renderAll(); const i = $("#dev-input"); if (i) { i.focus(); i.select(); } };
+  const name = save && save.o.name !== undefined ? save.o.name : d.name;
   return el("span", { class: "dev-namebox" },
-    el("button", { type: "button", class: "btn subtle dev-name", onclick: start, text: blank(d.name) ? tr("Not named") : d.name }),
-    el("button", { type: "button", class: "btn subtle dev-edit", onclick: start, "aria-label": tr("Edit") + ": " + deviceTitle(d), text: tr("Edit") }));
+    el("button", { type: "button", class: "btn subtle dev-name", disabled: off, onclick: start, text: blank(name) ? tr("Not named") : name }),
+    el("button", { type: "button", class: "btn subtle dev-edit", disabled: off, onclick: start, "aria-label": tr("Edit") + ": " + deviceTitle(d), text: tr("Edit") }));
 }
-function renderDevices(main) {
-  const sec = el("section", { class: "screen wide", id: "screen-devices" }, screenHead(tr("Devices")));
-  main.append(sec);
-  if (pending(sec)) return;
-  if (!S.devices) { loadDevices(); return; }
-  const st = S.devices;
-  if (st.err) { sec.append(el("p", { class: "notice", role: "alert", id: "devices-err" }, st.err + " ", el("button", { type: "button", class: "btn", onclick: () => loadDevices(), text: tr("Try again") }))); return; }
-  if (!st.rows) { sec.append(el("p", { class: "small", role: "status", text: tr("Loading…") })); return; }
+function renderDevices() {
+  const st = S.devices, sec = screenBox("devices", tr("Devices"), "devices");
+  if (pending(sec, S.doc ? "devices" : "snap", S.doc ? "devices" : "doc")) return sec;
   sec.append(el("p", { class: "small", text: tr("The browsers that signed in here are remembered for 90 days. Give one a name you will recognise.") }));
-  if (!st.rows.length) { sec.append(el("p", { class: "notice", id: "devices-empty", text: tr("No remembered devices yet. A device appears here after its next sign-in.") })); return; }
+  if (!st.data.length) return put(sec, el("p", { class: "frame", id: "devices-empty", text: tr("No remembered devices yet. A device appears here after its next sign-in.") }));
   const dash = (v) => (blank(v) ? "—" : v);
-  sec.append(el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "devices" },
+  return put(sec, el("div", { class: "frame" }, el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "devices" },
     el("thead", {}, el("tr", {}, ["Name", "What the browser says", "First signed in by", "People", "First seen", "Last used"].map((h) => el("th", { scope: "col", text: tr(h) })), el("th", { scope: "col", "aria-label": tr("Forget") }))),
-    el("tbody", {}, st.rows.map((d) => el("tr", { "data-id": String(d.id) },
+    el("tbody", {}, st.data.map((d) => el("tr", { "data-id": String(d.id) },
       el("td", {}, el("span", { class: "dev-first" }, el("span", { class: "dev-num", title: tr("The number the notices use"), text: "#" + d.id }), nameCell(d))),
       el("td", { text: dash(d.label) }),
       el("td", { text: dash(d.created_by) }),
       el("td", { text: (d.people || []).length ? d.people.join(", ") : "—" }),
       el("td", { class: "num", text: when(d.first_seen_at) }),
       el("td", { class: "num", text: when(d.last_used_at) }),
-      el("td", {}, el("button", { type: "button", class: "btn dev-forget", "aria-label": tr("Forget") + ": " + deviceTitle(d), onclick: () => forgetDevice(d), text: tr("Forget") }))))))));
+      el("td", {}, el("button", { type: "button", class: "btn dev-forget", disabled: S.saves[deviceKey(d)] ? true : null, "aria-label": tr("Forget") + ": " + deviceTitle(d), onclick: () => forgetDevice(d), text: tr("Forget") })))))))));
 }
 
 const NOTICE_KINDS = ["signin_pause_address", "signin_pause_outside", "signin_pause_device", "signin_pause_person", "new_device", "device_forgotten", "admin_recovery", "signin_pause_cleared", "crm_export", "discount"];
@@ -3129,126 +3396,123 @@ const NOTICE_LABEL = {
   discount: "Discount above 10%",
 };
 const NOTICE_PAGE = 100, NOTICE_MAX = 200;
-async function loadNotices(kind, quiet, limit) {
-  const old = S.notices;
-  const st = S.notices = { kind: kind === undefined ? (old ? old.kind : "") : kind, limit: limit || (old && kind === undefined ? old.limit : NOTICE_PAGE), data: old && old.data ? old.data : null, err: null, marking: false };
-  if (!quiet && route().name === "notices") renderAll();
-  try { const r = await api("notices", { kind: st.kind || null, limit: st.limit }); if (S.notices !== st) return; st.data = r; }
-  catch (e) { if (S.notices !== st) return; st.err = e.message; }
-  if (!S.locked && route().name === "notices") renderAll();
-}
-async function readNotices(ids) {
-  try { await api("notices_read", { ids }); }
-  catch (e) { toast(e.message, true); }
-  if (!S.locked) loadNotices(undefined, true);
-}
-function openNotice(n) {
-  if (n.read) return;
-  n.read = true;
-  if (S.notices && S.notices.data) S.notices.data.unread = Math.max(0, (S.notices.data.unread || 0) - 1);
+const readSave = (n) => S.saves["read|" + n.id] || (S.saves["read|all"] && S.saves["read|all"].o.ids.includes(n.id) ? S.saves["read|all"] : null);
+const isUnread = (n) => !n.read && !readSave(n);
+function readNotices(key, ids) {
+  const done = saveRun({ key: "read|" + key, kind: "notices", ids,
+    send: () => api("notices_read", { ids }),
+    stands: () => (S.notices.data ? S.notices.data.rows.filter((n) => ids.includes(n.id)) : []).every((n) => n.read),
+    took: (r) => { if (S.notices.data) { const rows = S.notices.data.rows.filter((n) => ids.includes(n.id) && !n.read); rows.forEach((n) => { n.read = true; }); S.notices.data.unread = Math.max(0, (S.notices.data.unread || 0) - rows.length); }
+      if (!r) toast(savedSay(null, "")); renderAll(); if (r) load("notices", true); },
+    failed: (e, why) => { toast(why, true); renderAll(); load("notices", true); },
+    unsure: renderAll });
   renderAll();
-  readNotices([n.id]);
+  return done;
 }
+function openNotice(n) { if (isUnread(n)) readNotices(String(n.id), [n.id]); }
 function markListed() {
-  const st = S.notices;
-  if (!st || !st.data || st.marking) return;
-  const rows = st.data.rows.filter((r) => !r.read);
-  if (!rows.length) return;
-  st.marking = true;
-  rows.forEach((r) => { r.read = true; });
-  st.data.unread = Math.max(0, (st.data.unread || 0) - rows.length);
-  renderAll();
-  readNotices(rows.map((r) => r.id));
+  const ids = S.notices.data ? S.notices.data.rows.filter(isUnread).map((n) => n.id) : [];
+  if (ids.length) readNotices("all", ids);
 }
 const kindLabel = (k) => (blank(k) ? "—" : Object.prototype.hasOwnProperty.call(NOTICE_LABEL, k) ? tr(NOTICE_LABEL[k]) : String(k));
 function noticeRow(n) {
   const meta = [n.person ? el("span", { class: "meta-bit", text: n.person }) : null, !blank(n.ip) ? el("span", { class: "meta-bit num", text: tr("Address {ip}", { ip: n.ip }) }) : null];
-  return el("li", { class: "person" + (n.read ? " is-off" : " is-unread"), "data-id": String(n.id) },
+  const save = n.read ? null : readSave(n), unsure = !!save && save.unsure, unread = isUnread(n);
+  return el("li", { class: "person" + (unread ? " is-unread" : unsure ? "" : " is-off"), "data-id": String(n.id) },
     el("button", { type: "button", class: "person-open", onclick: () => openNotice(n) },
       el("span", { class: "person-meta" },
-        n.read ? null : el("span", { class: "tag act", text: tr("Unread") }),
+        unread ? el("span", { class: "tag act", text: tr("Unread") }) : unsure ? el("span", { class: "tag line unsure" }, "?\u00a0", tr("Not known")) : null,
         el("span", { class: "tag line", text: kindLabel(n.kind) }),
         el("span", { class: "meta-bit num", text: when(n.created_at) })),
       el("span", { class: "item person-name", text: n.body }),
       meta.some(Boolean) ? el("span", { class: "person-meta" }, meta) : null));
 }
-function renderNotices(main) {
-  const sec = el("section", { class: "screen", id: "screen-notices" }, screenHead(tr("Notices")));
-  main.append(sec);
-  if (pending(sec)) return;
-  if (!S.notices) { loadNotices("", false, NOTICE_PAGE); return; }
-  const st = S.notices, d = st.data;
-  const all = el("button", { type: "button", class: "btn", id: "notices-all", disabled: d && d.rows.some((r) => !r.read) && !st.marking ? null : true, onclick: markListed, text: tr("Mark these as read") });
-  sec.querySelector(".screen-head").append(el("div", { class: "aside" }, d ? el("span", { class: "meta-bit", id: "notices-unread", text: tr("Unread: {n}", { n: d.unread }) }) : null, all));
+function renderNotices() {
+  const st = S.notices, d = st.data, waiting = d ? d.rows.filter((n) => !n.read && readSave(n)).length : 0;
+  const sec = screenBox("notices", tr("Notices"), "notices", [
+    d ? el("span", { class: "meta-bit", id: "notices-unread", text: tr("Unread: {n}", { n: Math.max(0, d.unread - waiting) }) }) : null,
+    el("button", { type: "button", class: "btn", id: "notices-all", disabled: d && d.rows.some(isUnread) && !S.saves["read|all"] ? null : true, onclick: markListed, text: tr("Mark these as read") })]);
+  if (!S.doc) { pending(sec, "snap", "doc"); return sec; }
   sec.append(el("div", { class: "filters" }, el("label", { class: "filter" }, el("span", { class: "lbl", text: tr("Kind") }),
-    el("select", { id: "n-kind", onchange: (e) => loadNotices(e.target.value, false, NOTICE_PAGE) },
+    el("select", { id: "n-kind", onchange: (e) => { st.kind = e.target.value; st.limit = NOTICE_PAGE; load("notices"); } },
       [el("option", { value: "", text: tr("All kinds") })].concat(NOTICE_KINDS.map((k) => el("option", { value: k, selected: st.kind === k ? true : null, text: kindLabel(k) })),
         st.kind && !NOTICE_KINDS.includes(st.kind) ? [el("option", { value: st.kind, selected: true, text: String(st.kind) })] : [])))));
-  if (st.err) { sec.append(el("p", { class: "notice", role: "alert", id: "notices-err" }, st.err + " ", el("button", { type: "button", class: "btn", onclick: () => loadNotices(), text: tr("Try again") }))); return; }
-  if (!d) { sec.append(el("p", { class: "small", role: "status", text: tr("Loading…") })); return; }
-  if (!d.rows.length) { sec.append(el("p", { class: "notice", id: "notices-empty", text: tr("No notices.") })); return; }
-  sec.append(el("ul", { class: "people", id: "notices" }, d.rows.map(noticeRow)));
+  if (pending(sec, "notices", "notices")) return sec;
+  if (d.rows.some((n) => !n.read && readSave(n) && readSave(n).unsure)) sec.append(unsureBox("notices", "notices-unsure"));
+  put(sec, oldNote("notices"));
+  if (!d.rows.length) return put(sec, el("p", { class: "frame", id: "notices-empty", text: tr("No notices.") }));
+  sec.append(el("div", { class: "frame" + (isOld("notices") ? " is-old" : "") }, el("ul", { class: "people", id: "notices" }, d.rows.map(noticeRow))));
   if (d.rows.length >= st.limit) {
     const atMax = st.limit >= NOTICE_MAX;
-    sec.append(el("p", { class: "small", id: "notices-more-note", text: atMax ? tr("Showing the latest {n}. Older notices are not shown.", { n: st.limit }) : tr("Showing the latest {n}.", { n: st.limit }) }),
-      atMax ? null : el("button", { type: "button", class: "btn", id: "notices-older", onclick: () => loadNotices(undefined, true, NOTICE_MAX), text: tr("Show older") }));
+    put(sec, el("p", { class: "small", id: "notices-more-note", text: atMax ? tr("Showing the latest {n}. Older notices are not shown.", { n: st.limit }) : tr("Showing the latest {n}.", { n: st.limit }) }),
+      atMax ? null : el("button", { type: "button", class: "btn", id: "notices-older", onclick: () => { st.limit = NOTICE_MAX; load("notices"); }, text: tr("Show older") }));
   }
+  return sec;
 }
 
-async function loadLogins(days) {
-  S.logins = { days, data: S.logins && S.logins.data ? S.logins.data : null, err: null, busy: true };
-  const st = S.logins;
-  if (route().name === "logins") renderAll();
-  try { const d = await api("logins", { days }); if (S.logins !== st) return; st.data = d; }
-  catch (e) { if (S.logins !== st) return; st.err = e.message; }
-  st.busy = false;
-  if (!S.locked && route().name === "logins") renderAll();
-}
-function renderLogins(main) {
-  const sec = el("section", { class: "screen wide", id: "screen-logins" }, screenHead(tr("Logins")));
-  main.append(sec);
-  if (pending(sec)) return;
-  if (!me().logins) { location.hash = "#/people"; return; }
-  if (!S.logins) { loadLogins(30); return; }
-  const st = S.logins;
-  sec.append(el("div", { class: "filters" }, el("label", { class: "filter" }, el("span", { class: "lbl", text: tr("Period") }),
-    el("select", { id: "l-days", onchange: (e) => loadLogins(Number(e.target.value)) }, [7, 30, 90].map((n) => el("option", { value: String(n), selected: n === st.days ? true : null, text: tr("Last {n} days", { n }) }))))));
-  if (st.err) { sec.append(el("p", { class: "notice", role: "alert", id: "logins-err" }, st.err + " ", el("button", { type: "button", class: "btn", onclick: () => loadLogins(st.days), text: tr("Try again") }))); return; }
-  if (!st.data) { sec.append(el("p", { class: "small", role: "status", text: tr("Loading…") })); return; }
+function renderLogins() {
+  const st = S.logins, sec = screenBox("logins", tr("Logins"), "logins", el("label", { class: "filter" }, el("span", { class: "lbl", text: tr("Period") }),
+    el("select", { id: "l-days", onchange: (e) => { S.logins.days = Number(e.target.value); load("logins"); } }, [7, 30, 90].map((n) => el("option", { value: String(n), selected: n === st.days ? true : null, text: tr("Last {n} days", { n }) })))));
+  if (pending(sec, S.doc ? "logins" : "snap", S.doc ? "logins" : "doc")) return sec;
   const d = st.data, tools = d.tools || [];
   const people = (d.people || []).filter((p) => p.active || p.logins_n > 0);
-  put(sec, el("h2", { class: "sec-title", text: tr("Sign-ins by person and tool") }),
-    el("div", { class: "table-wrap" }, el("table", { class: "tbl usage", id: "usage" },
-      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Person") }), el("th", { scope: "col", text: tr("Last sign-in") }), tools.map((t) => el("th", { scope: "col", class: "r", text: loginToolName(t) })), el("th", { scope: "col", class: "r", text: tr("Total") }))),
-      el("tbody", {}, people.map((p) => el("tr", { "data-who": p.name }, el("th", { scope: "row", text: p.name }),
-        el("td", { class: "num" }, p.last_at ? fmtDate(p.last_at) + (p.last_tool ? " · " + loginToolName(p.last_tool) : "") : tr("never")),
-        tools.map((t) => { const c = (p.tools || {})[t] || {}; return el("td", { class: "r num" + (c.allowed ? "" : " no-right"), "data-tool": t, text: c.logins ? String(c.logins) : "—" }); }),
-        el("td", { class: "r num b", text: String(p.logins_n || 0) })))))),
-    el("p", { class: "small", text: tr("A dash means no sign-in; a grey cell means the person has no right to that tool.") + " " + (d.since ? tr("The log starts on {d}. Test logins are left out.", { d: fmtDate(d.since) }) : "") }),
-    el("h2", { class: "sec-title", text: tr("Latest sign-ins") }),
-    (d.recent || []).length ? el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "recent" },
-      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("When") }), el("th", { scope: "col", text: tr("Person") }), el("th", { scope: "col", text: tr("Tool") }))),
-      el("tbody", {}, d.recent.map((r) => el("tr", {}, el("td", { class: "num", text: fmtDate(r.at) + ", " + fmtTime(r.at) }), el("td", { text: r.who }), el("td", { text: loginToolName(r.tool) }))))))
-      : el("p", { class: "small", id: "recent-empty", text: tr("No sign-ins in this period.") }));
+  return put(sec, oldNote("logins"), el("div", { class: "figures" + (isOld("logins") ? " is-old" : "") },
+    el("section", { class: "frame" }, el("h2", { class: "h2", text: tr("Sign-ins by person and tool") }),
+      el("div", { class: "table-wrap" }, el("table", { class: "tbl usage", id: "usage" },
+        el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Person") }), el("th", { scope: "col", text: tr("Last sign-in") }), tools.map((t) => el("th", { scope: "col", class: "r", text: loginToolName(t) })), el("th", { scope: "col", class: "r", text: tr("Total") }))),
+        el("tbody", {}, people.map((p) => el("tr", { "data-who": p.name }, el("th", { scope: "row", text: p.name }),
+          el("td", { class: "num" }, p.last_at ? fmtDate(p.last_at) + (p.last_tool ? " · " + loginToolName(p.last_tool) : "") : tr("never")),
+          tools.map((t) => { const c = (p.tools || {})[t] || {}; return el("td", { class: "r num" + (c.allowed ? "" : " no-right"), "data-tool": t, text: c.logins ? String(c.logins) : "—" }); }),
+          el("td", { class: "r num b", text: String(p.logins_n || 0) })))))),
+      el("p", { class: "small", text: tr("A dash means no sign-in; a grey cell means the person has no right to that tool.") + " " + (d.since ? tr("The log starts on {d}. Test logins are left out.", { d: fmtDate(d.since) }) : "") })),
+    el("section", { class: "frame" }, el("h2", { class: "h2", text: tr("Latest sign-ins") }),
+      (d.recent || []).length ? el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "recent" },
+        el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("When") }), el("th", { scope: "col", text: tr("Person") }), el("th", { scope: "col", text: tr("Tool") }))),
+        el("tbody", {}, d.recent.map((r) => el("tr", {}, el("td", { class: "num", text: fmtDate(r.at) + ", " + fmtTime(r.at) }), el("td", { text: r.who }), el("td", { text: loginToolName(r.tool) }))))))
+        : el("p", { class: "small", id: "recent-empty", text: tr("No sign-ins in this period.") }))));
 }
 
-function renderAll() {
-  const app = $("#app");
-  document.documentElement.lang = LANG;
-  document.title = "Delardi " + toolName(true);
-  if (S.locked) return;
-  const r = route();
-  const y = window.scrollY, mx = $("#matrix-wrap") ? $("#matrix-wrap").scrollLeft : 0;
-  app.innerHTML = "";
-  if (!kitDlgOpen() && !ownCodeOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
-  const main = el("main", { id: "main" });
-  app.append(renderHeader(), main);
-  ROUTES[r.name](main);
-  const sec = main.querySelector(".screen"), mark = sec && typeof seasonMarkEl === "function" ? seasonMarkEl("flake") : null;
-  if (mark) { sec.classList.add("in-season"); sec.prepend(mark); }
-  window.scrollTo(0, y);
-  if (mx && $("#matrix-wrap")) $("#matrix-wrap").scrollLeft = mx;
+const ROUTES = { people: renderPeople, rights: renderRights, devices: renderDevices, notices: renderNotices, logins: renderLogins };
+function route() {
+  const m = /^#\/([a-z]+)(?:\/([^/?#]+))?/.exec(location.hash || ""), known = !!m && Object.prototype.hasOwnProperty.call(ROUTES, m[1]);
+  const name = known ? m[1] : "people";
+  return { name, id: known && m[2] && (name === "people" || name === "rights") ? m[2] : null };
 }
+const addr = (name, id) => "#/" + name + (id ? "/" + id : "");
+function goWho(id, name) {
+  const to = addr(name || route().name, id);
+  if (location.hash !== to) leaveThen(() => { location.hash = to; });
+}
+function putAddr(a) {
+  try { history.replaceState(null, "", a); } catch (e) { }
+  watchBack();
+  arrive();
+}
+let backWatch = null;
+function watchBack() { if (backWatch) backWatch.off(); backWatch = kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping }); }
+
+let drawnAt = "";
+let enteredAt = "";
+function arrive() {
+  const r = route(), entered = r.name !== enteredAt;
+  drawnAt = location.hash; enteredAt = r.name;
+  if (r.name !== "devices") S.devices.editing = null;
+  if (entered && r.name === "notices") { S.notices.kind = ""; S.notices.limit = NOTICE_PAGE; }
+  if (r.name === "logins" && S.doc && !me().logins) { location.hash = "#/people"; return; }
+  panelFor(r.name === "people" ? r.id : null);
+  renderAll();
+  if (r.id) oneInSight();
+  if (entered && S[kindOf(r.name)].data) askAgain();
+}
+window.addEventListener("hashchange", () => {
+  if (S.locked) return;
+  const to = location.hash;
+  if (to === drawnAt || (!typingDirty() && !saveNow)) { arrive(); return; }
+  if (kitUnsavedAsking()) return;
+  try { history.pushState(null, "", drawnAt || "#/people"); } catch (e) { }
+  leaveThen(() => { if (location.hash === to) arrive(); else location.hash = to; });
+});
+
 function restoreSession() {
   kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow, leaving: () => { if (!S.locked) dropAll(); } });
   try {
@@ -3264,15 +3528,16 @@ function restoreSession() {
 (async function boot() {
   document.documentElement.lang = LANG;
   kitUnsaved(typingDirty);
-  kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
+  watchBack();
+  Object.assign(S, emptySlots());
   if (restoreSession()) {
     S.locked = false; activeNow();
-    await loadDoc();
+    await load("snap");
     if (!S.locked && S.doc && S.doc.me) S.name = S.doc.me.name;
   }
-  if (S.locked) $("#app").innerHTML = "";
-  renderAll();
-  renderGate();
+  if (S.locked) { $("#app").innerHTML = ""; renderGate(); return; }
+  if (kindOf(route().name) === "snap") enteredAt = route().name;
+  arrive();
 })();
 </script>
 </body>

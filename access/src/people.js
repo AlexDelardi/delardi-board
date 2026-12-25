@@ -1,37 +1,62 @@
 /* Delardi Access — people.js
-   The list of people. */
+   The list of people that People and Rights share, and the screen People: the list and beside it one person (card.js).
+   From 720 px the list with search and groups; below, a picker above the person. One layout by width only (css/people.css). */
+Object.assign(RU, {
+  "Find a person": "Найти человека", "Nobody by that name.": "Никого с таким именем нет.", "Choose a person": "Выберите человека", "Test logins": "Тестовые входы",
+  "switched off, test login": "отключён, тестовый вход", "switched on, test login": "включён, тестовый вход",
+});
+const groupLabel = (label) => (label === "Active people" ? (LANG === "ru" ? "Активные" : "Active") : tr(label));      // "Active" alone is said of one person
 const noKeyNote = () => (S.doc && S.doc.passcode_key === false
   ? el("p", { class: "notice", id: "no-key", role: "note", text: tr("Passcodes cannot be issued or shown yet: the passcode key is not set up.") }) : null);
-
-/* ------------------------------------------------------------------ people */
-// What a card says of the passcode: one that can be looked up, one set before this tool, or none at all (a person
+// What is said of the passcode: one that can be looked up, one set before this tool, or none at all (a person
 // made without one, such as a former seller: a passcode is issued before they can be switched on).
 const passcodeTag = (p) => (p.passcode === "viewable" ? "Passcode can be looked up" : p.passcode === "none" ? "No passcode" : "Passcode set earlier");
-function personCard(p) {
-  const meta = [
-    el("span", { class: "meta-bit", text: p.role || tr("No role") }),
-    p.rep ? el("span", { class: "meta-bit", text: tr("Sales rep: {r}", { r: p.rep }) }) : null,
-    el("span", { class: "meta-bit", text: p.last_login ? tr("Last sign-in {d}", { d: fmtDate(p.last_login) }) : tr("No sign-in on record") }),
-    el("span", { class: "meta-bit", text: tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }),
-  ];
-  const tags = [
-    isMe(p) ? el("span", { class: "tag info", text: tr("This is you.") }) : null,
-    p.test ? el("span", { class: "tag line", text: tr("Test login") }) : null,
-    !p.active ? el("span", { class: "tag line", text: tr("Switched off") }) : null,
-    el("span", { class: "tag " + (p.passcode === "viewable" ? "info" : "line"), text: tr(passcodeTag(p)) }),
-  ];
-  return el("li", { class: "person" + (p.active ? "" : " is-off"), "data-id": p.person_id },
-    el("button", { type: "button", class: "person-open", "aria-label": p.name, onclick: () => openPerson(p.person_id) },
-      el("span", { class: "item person-name", text: p.name }),
-      el("span", { class: "person-meta" }, meta),
-      el("span", { class: "person-meta" }, tags)));
+// Test logins are a group of their own, switched on or not: one that is on says so.
+const WHO_GROUPS = [["on", "Active people", (p) => p.active && !p.test], ["off", "Switched off", (p) => !p.active && !p.test], ["test", "Test logins", (p) => p.test]];
+// Where a person stands, in the same words in the list and in the picker; nothing for the ordinary case.
+const whoState = (p) => (unsureAt("person|" + p.person_id) ? tr("Not known") : p.test ? tr(p.active ? "switched on, test login" : "switched off, test login") : p.active ? "" : tr("switched off"));
+
+function whoRow(p, id) {
+  const state = whoState(p), chosen = p.person_id === id;
+  return el("li", { class: "person" + (p.active ? "" : " is-off") + (chosen ? " is-chosen" : ""), "data-id": p.person_id },
+    el("button", { type: "button", class: "person-open", "aria-label": p.name + (state ? ", " + state : ""), "aria-current": chosen ? "true" : null, onclick: () => goWho(p.person_id) },
+      el("span", { class: "person-l" }, el("span", { class: "person-name", text: p.name }), el("span", { class: "small", text: p.role || tr("No role") }),
+        isMe(p) || p.passcode === "none" ? el("span", { class: "person-meta" }, isMe(p) ? el("span", { class: "tag info", text: tr("This is you.") }) : null, p.passcode === "none" ? el("span", { class: "tag line", text: tr("No passcode") }) : null) : null),
+      el("span", { class: "small person-end" }, state ? el("span", { class: "person-state", text: state }) : null,
+        el("span", { class: "num", title: tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }), "aria-label": tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }), text: rightsOn(p) + " / " + rightKeys().length }))));
 }
-function renderPeople(main) {
-  const sec = el("section", { class: "screen", id: "screen-people" },
-    screenHead(tr("People"), S.doc ? el("button", { type: "button", class: "btn primary", id: "add-person", onclick: () => openPerson(null), text: tr("+ Add a person") }) : null));
-  main.append(sec);
-  if (pending(sec)) return;
-  put(sec, noKeyNote(), el("ul", { class: "people", id: "people-on" }, activePeople().map(personCard)));
-  const off = offPeople();
-  if (off.length) sec.append(el("details", { class: "off-box", id: "people-off" }, el("summary", { text: tr("Switched off ({n})", { n: off.length }) }), el("ul", { class: "people" }, off.map(personCard))));
+let whoQ = "";                     // what is typed in the search; it stays from screen to screen
+function whoGroups(id) {
+  const q = whoQ.trim().toLowerCase(), hit = (p) => !q || [p.name, p.role, p.rep].some((x) => String(x || "").toLowerCase().includes(q));
+  const groups = WHO_GROUPS.map(([key, label, has]) => {
+    const list = allPeople().filter((p) => has(p) && hit(p));
+    return list.length ? el("section", { id: "people-" + key }, el("h2", { class: "group-head" }, groupLabel(label), el("span", { class: "count", text: String(list.length) })), el("ul", { class: "people" }, list.map((p) => whoRow(p, id)))) : null;
+  }).filter(Boolean);
+  return groups.length ? groups : [el("p", { class: "small", id: "people-none", role: "status", text: tr("Nobody by that name.") })];
+}
+// The list and the picker, for the screen that stands there; id: who is chosen
+function whoList(id) {
+  const box = el("div", { id: "who-groups" }, whoGroups(id));
+  const search = el("input", { type: "search", id: "who-q", value: whoQ, autocomplete: "off", placeholder: tr("Find a person"), "aria-label": tr("Find a person"),
+    oninput: (e) => { whoQ = e.target.value; box.replaceChildren(...whoGroups(id)); } });
+  const known = !!personById(id);
+  const pick = el("select", { id: "who", onchange: (e) => { const v = e.target.value; e.target.value = known ? id : ""; if (v) goWho(v); } },
+    known ? null : el("option", { value: "", selected: true, text: tr("Choose a person") }),
+    WHO_GROUPS.map(([, label, has]) => { const list = allPeople().filter(has); return list.length ? el("optgroup", { label: groupLabel(label) }, list.map((p) => el("option", { value: p.person_id, selected: p.person_id === id ? true : null, text: [p.name, p.role, whoState(p)].filter(Boolean).join(" · ") }))) : null; }));
+  return el("div", { id: "who-list" }, el("div", { class: "frame who-frame" }, search, box), el("label", { class: "field who-pick" }, el("span", { class: "lbl", text: tr("Person") }), pick));
+}
+// Nobody is chosen, or an id nobody has: said so. Never somebody else instead.
+const nobody = () => el("div", { class: "frame empty", id: "one-none" }, el("p", { class: "h2", text: tr("Choose a person") }));
+// The person is in sight when chosen far down the list.
+function oneInSight() {
+  const one = $("#one"), pinned = document.querySelector(".kit-top");
+  if (!one) return;
+  const top = one.getBoundingClientRect().top, edge = pinned ? Math.max(0, pinned.getBoundingClientRect().bottom) : 0;
+  if (top < edge) window.scrollBy({ top: top - edge - 12, behavior: "instant" });
+}
+
+function renderPeople() {
+  const sec = screenBox("people", tr("People"), "snap", S.doc ? el("button", { type: "button", class: "btn primary", id: "add-person", onclick: () => goWho("new"), text: tr("+ Add a person") }) : null);
+  if (pending(sec, "snap", "doc")) return sec;
+  return put(sec, noKeyNote(), el("div", { class: "with-one" }, whoList(route().id), el("div", { id: "one" })));
 }

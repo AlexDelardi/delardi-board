@@ -15,7 +15,7 @@ module.exports = async (run, browser) => {
     const gone = () => page.waitForSelector("#person-panel", { state: "detached" });
     const OFF = "They are signed out at once and cannot sign in.";
     // a card in the folded "Switched off" list: unfolded first when a redraw has folded it again
-    const openOff = async (pg, n) => { if (!(await pg.evaluate(() => document.querySelector("#people-off").open))) await pg.click("#people-off summary"); await openCard(pg, n); };
+    const openOff = openCard;
 
     // tasks: the pick list, required
     await openCard(page, "Zz Rita Rep");
@@ -51,7 +51,7 @@ module.exports = async (run, browser) => {
     let c = callsOf("switch_off");
     check("hand-over: the switch-off is sent once, with the person and the taker", c.length === 1 && c[0].person_id === id("Zz Rita Rep") && c[0].take_id === id("Zz Lena Lead") && !person("Zz Rita Rep").active, c);
     check("hand-over: the toast counts what moved and what was left", (await toastText(page)) === "Zz Rita Rep is switched off. 3 tasks moved to Zz Lena Lead, 2 left unassigned.", await toastText(page));
-    check("hand-over: she is in the switched-off list", !(await names(page, "#people-on")).includes("Zz Rita Rep") && (await page.textContent("#people-off summary")) === "Switched off (3)");
+    check("hand-over: she is in the switched-off list", !(await names(page, "#people-on")).includes("Zz Rita Rep") && (await names(page, "#people-off")).includes("Zz Rita Rep") && (await page.textContent("#people-off .group-head")) === "Switched off2");
     // one task: singular, and the taker list no longer offers the person just switched off
     await openCard(page, "Zz Lena Lead");
     await page.click("#panel-switch");
@@ -112,7 +112,6 @@ module.exports = async (run, browser) => {
     await page.click("#panel-close"); await gone();
 
     // a person who is already off, with tasks still in his name
-    await page.click("#people-off summary");
     await openCard(page, "Zz Gone Gary");
     await page.waitForSelector("#panel-handover");
     check("already off: his panel asks for the counts and offers a quiet button beside Switch on", (await page.textContent("#panel-handover")) === "Hand over open tasks" && (await page.getAttribute("#panel-handover", "class")) === "btn quiet"
@@ -141,7 +140,6 @@ module.exports = async (run, browser) => {
     // the question failing: no button, no error
     mock.reset(); await login(page); await loaded(page);
     mock.failNext = "tasks_of";
-    await page.click("#people-off summary");
     await openCard(page, "Zz Gone Gary");
     await page.waitForTimeout(200);
     check("already off: when the counts cannot be read there is no button and no error", !(await page.$("#panel-handover")) && !(await page.$("#toast.show")) && callsOf("tasks_of").length === 1);
@@ -253,7 +251,6 @@ module.exports = async (run, browser) => {
     await ruChoose("none");
     await yes(rp); await ruGone();
     check("ru: toast, 5 left unassigned", (await toastText(rp)) === "Zz Rita Rep: отключён. 5 задач осталось без ответственного.", await toastText(rp));
-    await rp.tap("#people-off summary");
     await openCard(rp, "Zz Gone Gary");
     await rp.waitForSelector("#panel-handover");
     check("ru: the hand-over button", (await rp.textContent("#panel-handover")) === "Передать открытые задачи");
@@ -264,7 +261,6 @@ module.exports = async (run, browser) => {
     await yes(rp); await ruGone();
     check("ru: toast, 2 left (2-4 form), no first sentence for a person already off", (await toastText(rp)) === "2 задачи остались без ответственного.", await toastText(rp));
     mock.reset(); await login(rp); await loaded(rp);
-    await rp.tap("#people-off summary");
     await openCard(rp, "Zz Gone Gary"); await rp.waitForSelector("#panel-handover");
     await rp.tap("#panel-handover"); await cfInfo(rp);
     await ruChoose(id("Zz Nina New"));
