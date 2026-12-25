@@ -37,7 +37,7 @@ const opened = (page) => page.waitForFunction(() => !S.locked, null, { timeout: 
 const seen = (page) => page.evaluate(() => {
   const box = document.querySelector("#start-err"), cs = box && getComputedStyle(box), app = document.querySelector("#app"), net = document.querySelector("#net");
   return { words: box ? box.querySelector("p").textContent : null, again: box ? box.querySelector("button").textContent : null, role: box && box.getAttribute("role"),
-    frame: !!cs && ["Top", "Right", "Bottom", "Left"].every((s) => parseFloat(cs["border" + s + "Width"]) >= 1), title: document.querySelectorAll("main h1").length,
+    frame: !!cs && cs.borderLeftWidth + cs.borderLeftColor === "2pxrgb(140, 47, 47)" && ["Top", "Right", "Bottom"].every((s) => parseFloat(cs["border" + s + "Width"]) === 0), title: document.querySelectorAll("main h1").length,
     drawn: document.querySelectorAll(".kit-tab, #toolbar, #scoreboard, #list-host, #quick-host, #ins-host, #cockpit-host, .discreet, table").length,
     shut: app.classList.contains("gated") || app.inert || app.getAttribute("aria-hidden") === "true", band: !!net && !net.hidden,
     data: !!(S.ref || S.stats), kept: !!JSON.parse(localStorage.getItem("crm_session") || "null"), token: !!S.session };

@@ -33,7 +33,7 @@ const failed = (page) => page.waitForSelector("#start-err", { timeout: 5000 }).t
 const seen = (page) => page.evaluate((key) => {
   const box = document.querySelector("#start-err"), cs = box && getComputedStyle(box), app = document.querySelector("#app");
   return { words: box ? box.querySelector("p").textContent : null, again: box ? box.querySelector("button").textContent : null, role: box && box.getAttribute("role"),
-    frame: !!cs && ["Top", "Right", "Bottom", "Left"].every((s) => parseFloat(cs["border" + s + "Width"]) >= 1), title: document.querySelectorAll("#main h1").length,
+    frame: !!cs && cs.borderLeftWidth + cs.borderLeftColor === "2pxrgb(140, 47, 47)" && ["Top", "Right", "Bottom"].every((s) => parseFloat(cs["border" + s + "Width"]) === 0), title: document.querySelectorAll("#main h1").length,
     drawn: document.querySelectorAll(".kit-tab, #train-toggle, #train-band, #rows, .screen:not(#screen-start)").length, shut: app.inert || app.getAttribute("aria-hidden") === "true",
     kept: !!sessionStorage.getItem(key), token: !!S.token };
 }, SESSION_KEY);

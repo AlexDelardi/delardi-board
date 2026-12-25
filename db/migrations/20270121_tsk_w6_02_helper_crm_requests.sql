@@ -9,9 +9,9 @@
 --   3. crm_add_note: a record that was merged into another one takes no note any more: "This record was merged into {id}. Write the note
 --      there.", where {id} is the record that was kept, at the end of a chain of merges. Before, the note was stored on the merged record
 --      and was missing on the one kept. A deleted record still takes a note.
---   4. The tool table: Inventory's description in Russian says "Marketing" for a piece lent to marketing, as Inventory does since
+--   4. The tool table: Inventory's description says "marketing" for a piece lent to marketing, in both languages, as Inventory does since
 --      20270120_cat_state_01_labels.sql (the same sentence as ui/registry.json).
--- Three functions and one word in the tool table: no table changes, no row of a client or a task, no right. The pages and the services
+-- Three functions and two sentences in the tool table: no table changes, no row of a client or a task, no right. The pages and the services
 -- from before work with it: both services pass the answers on as they are, an older Cockpit does not read the new key, and an older
 -- Tasks or CRM page shows the refusal's sentence.
 -- Safe to run twice. Undo: db/rollback/tsk_w6_02_helper_crm_requests_rollback.sql.
@@ -25,3 +25,5 @@ set local lock_timeout = '5s';
 
 update public.app_tools set desc_ru = 'Каждое изделие и где оно: в наличии, в резерве, в маркетинге или в пути.'
  where id = 'inventory' and desc_ru <> 'Каждое изделие и где оно: в наличии, в резерве, в маркетинге или в пути.';
+update public.app_tools set desc_en = 'Every piece and where it is: in stock, reserved, with marketing or in transit.'
+ where id = 'inventory' and desc_en <> 'Every piece and where it is: in stock, reserved, with marketing or in transit.';

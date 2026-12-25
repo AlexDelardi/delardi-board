@@ -23,7 +23,7 @@
     "id": "inventory",
     "art": "inventory.webp",
     "desc": {
-      "en": "Every piece and where it is: in stock, reserved, out or in transit.",
+      "en": "Every piece and where it is: in stock, reserved, with marketing or in transit.",
       "ru": "Каждое изделие и где оно: в наличии, в резерве, в маркетинге или в пути."
     },
     "name": {

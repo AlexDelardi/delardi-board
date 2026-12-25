@@ -43,7 +43,7 @@ const did = (a) => hubCalls.filter((c) => c.action === a).length;
 const seen = (page) => page.evaluate(() => {
   const box = document.querySelector("#start-err"), cs = box && getComputedStyle(box);
   return { words: box ? box.querySelector("p").textContent : null, again: box ? box.querySelector("button").textContent : null, role: box && box.getAttribute("role"),
-    frame: !!cs && ["Top", "Right", "Bottom", "Left"].every((s) => parseFloat(cs["border" + s + "Width"]) >= 1), boxes: document.querySelectorAll("#main .notice, #main .err-panel, #main .frame").length,
+    frame: !!cs && cs.borderLeftWidth + cs.borderLeftColor === "2pxrgb(140, 47, 47)" && ["Top", "Right", "Bottom"].every((s) => parseFloat(cs["border" + s + "Width"]) === 0), boxes: document.querySelectorAll("#main .notice, #main .err-panel, #main .frame").length,
     tabs: document.querySelectorAll(".kit-tab, .training-band, .screen:not(#screen-start)").length, title: document.querySelectorAll("#main h1").length,
     shut: document.querySelector("#app").inert || document.querySelector("#app").getAttribute("aria-hidden") === "true" || !!document.querySelector("#hub-cover"),
     kept: !!sessionStorage.getItem("sales_session"), token: !!S.token };

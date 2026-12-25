@@ -257,5 +257,7 @@ revoke execute on function public.tsk_save(text, jsonb) from public, anon, authe
 grant execute on function public.tsk_save(text, jsonb) to service_role;
 update public.app_tools set desc_ru = 'Каждое изделие и где оно: в наличии, в резерве, выдано или в пути.'
  where id = 'inventory' and desc_ru <> 'Каждое изделие и где оно: в наличии, в резерве, выдано или в пути.';
+update public.app_tools set desc_en = 'Every piece and where it is: in stock, reserved, out or in transit.'
+ where id = 'inventory' and desc_en <> 'Every piece and where it is: in stock, reserved, out or in transit.';
 commit;
 notify pgrst, 'reload schema';

@@ -256,7 +256,7 @@ create function zz_fn() returns text language sql volatile as $$
 -- the tool table: Inventory's description in Russian, and the rest of the table
 create function zz_tool() returns text language sql volatile as $$ select desc_ru from app_tools where id = 'inventory' $$;
 create function zz_tools() returns text language sql volatile as $$
-  select md5(string_agg((case when t.id = 'inventory' then to_jsonb(t) - 'desc_ru' else to_jsonb(t) end)::text, '|' order by t.id)) from app_tools t $$;
+  select md5(string_agg((case when t.id = 'inventory' then to_jsonb(t) - 'desc_ru' - 'desc_en' else to_jsonb(t) end)::text, '|' order by t.id)) from app_tools t $$;
 create table zz_s (n int primary key, fn text, every text, says text, tool text, tools text);
 -- says: what a sensitive task answers to a name that may not see it; undone again
 create function zz_note(p_n int) returns void language plpgsql as $$
