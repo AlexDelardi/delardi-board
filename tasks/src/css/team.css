@@ -1,12 +1,14 @@
 /* Team (team.js): the filters; a column for each scope from 1100 px (1010 inside the frame) while no task is open beside it, else one
    list in groups. The width of the frame decides, not the window's. */
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 16px 0; padding: 12px; background: var(--card); border: 1px solid var(--sky); }
-.filter { display: flex; flex: 1 1 116px; flex-direction: column; gap: 4px; min-width: 0; }
+.filter { display: flex; flex: 1 1 126px; flex-direction: column; gap: 4px; min-width: 0; }
 .filter .lbl { margin: 0; }
-.filter:has(#f-pri) { flex-basis: 164px; }
-.filter.grow { flex-basis: 180px; }
-/* beside an open task the four stand two and two, their columns in line */
-@container kit-frame (min-width: 380px) and (max-width: 600px) { .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.filter:has(#f-pri) { flex-basis: 190px; }      /* "Любой приоритет" and "Поиск по задачам", whole */
+.filter.grow { flex-basis: 206px; }
+.filter :is(select, input), .filter input::placeholder { text-overflow: ellipsis; }
+/* where the four have no room in one row (an upright iPad, beside an open task) they stand two and two, their columns in line */
+@container kit-frame (min-width: 420px) and (max-width: 743px) { .filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 1fr); } }
+@container kit-frame (min-width: 744px) { .filter:has(#f-status) { flex-basis: 160px; } }      /* "К выполнению" */
 :is(#filters-said, #drag-hint) { display: none; margin: 0 0 12px; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .cols[hidden] { display: none; }

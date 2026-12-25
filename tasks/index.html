@@ -381,11 +381,13 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
 @media (max-width: 900px) { body:has(> .kit-undo) #task-panel { padding-bottom: calc(var(--undo-h, 60px) + 32px + env(safe-area-inset-bottom, 0px)); scroll-padding-bottom: calc(var(--undo-h, 60px) + 32px); } }
 @media print { .tick[aria-checked="true"] .tick-box { background: none; } .tick[aria-checked="true"] .tick-box::after { border-color: var(--navy); } }
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 16px 0; padding: 12px; background: var(--card); border: 1px solid var(--sky); }
-.filter { display: flex; flex: 1 1 116px; flex-direction: column; gap: 4px; min-width: 0; }
+.filter { display: flex; flex: 1 1 126px; flex-direction: column; gap: 4px; min-width: 0; }
 .filter .lbl { margin: 0; }
-.filter:has(#f-pri) { flex-basis: 164px; }
-.filter.grow { flex-basis: 180px; }
-@container kit-frame (min-width: 380px) and (max-width: 600px) { .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.filter:has(#f-pri) { flex-basis: 190px; }
+.filter.grow { flex-basis: 206px; }
+.filter :is(select, input), .filter input::placeholder { text-overflow: ellipsis; }
+@container kit-frame (min-width: 420px) and (max-width: 743px) { .filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 1fr); } }
+@container kit-frame (min-width: 744px) { .filter:has(#f-status) { flex-basis: 160px; } }
 :is(#filters-said, #drag-hint) { display: none; margin: 0 0 12px; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .cols[hidden] { display: none; }
