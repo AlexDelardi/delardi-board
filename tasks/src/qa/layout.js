@@ -154,15 +154,30 @@ module.exports = async (run, browser) => {
         check("in line " + w + ": beside a task the filters stand two and two, one under the other", at.length === 4 && String(at[0]) === String(at[2]) && String(at[1]) === String(at[3]), at);
       }
       await page.fill("#t-step", "Zz step"); await page.click("#t-step-add"); await page.waitForSelector(".step-l input:not(:disabled):not(:checked)");
-      const look = (sel) => page.$eval(sel, (n) => { const c = getComputedStyle(n), r = n.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), c.borderTopColor, c.borderTopLeftRadius, c.backgroundColor].join(" "); });
+      const look = (sel) => page.evaluate((q) => { const n = document.querySelector(q), c = getComputedStyle(n), r = n.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), c.borderTopColor, c.borderTopLeftRadius, c.backgroundColor].join(" "); }, sel);
       const box = [await look("#list .tick-box"), await look("#task-panel .step-l input:not(:checked)")];
       check("in line " + w + ": the box of a step looks like the box of a task", box[0] === box[1], box);
       await edit(page);
       const foot = await page.$$eval(".form-foot .btn", (l) => l.map((n) => { const g = document.createRange(); g.selectNodeContents(n); return [n.textContent, Math.round(n.getBoundingClientRect().height), g.getClientRects().length, n.scrollWidth - n.clientWidth]; }));
+      const gap = await page.evaluate(() => { const at = (s) => document.querySelector(s).closest(".field").getBoundingClientRect(), all = [at("#t-notes"), at("#t-checklist"), document.querySelector("#t-clients").getBoundingClientRect(), at("#t-piece")];
+        const q = document.querySelector("#t-client-q").getBoundingClientRect(); return [Math.round(all[1].top - all[0].bottom), Math.round(all[3].top - q.bottom)]; });
+      check("in line " + w + ": the same space under the search for a client as under the notes", gap[0] === gap[1], gap);
       check("in line " + w + ": Save and Cancel each on one line", foot.length === 2 && foot.every((x) => x[1] === 44 && x[2] === 1 && x[3] <= 0), foot);
       check("in line " + w + ": no script errors", errors.length === 0, errors);
       await ctx.close();
     }
+  });
+
+  // a piece's number stays whole at every width: it goes to the next line with all of it
+  await run("a piece in a row", async () => {
+    mock.reset(); const t = taskOf(FIRST); t.piece_ref = "RING-0057";
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 800 }, { pass: "demo", hash: "#/team", keep: true });
+    const broken = await page.evaluate(async (title) => { const out = []; for (let w = 360; w >= 215; w -= 5) { document.querySelector("#list").style.width = w + "px"; const n = [...document.querySelectorAll("#list .task")].find((x) => x.textContent.includes(title)).querySelector(".sub"), k = n.textContent.indexOf("RING-0057");
+      const walk = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let x, at = 0; const r = document.createRange(); while ((x = walk.nextNode())) { if (at + x.length > k) { r.setStart(x, k - at); r.setEnd(x, k - at + 9); break; } at += x.length; }
+      if (r.getClientRects().length > 1 && new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1) out.push(w); } return out; }, FIRST);
+    check("a piece in a row: its number never breaks at the hyphen", broken.length === 0, broken);
+    check("a piece in a row: no script errors", errors.length === 0, errors);
+    await ctx.close(); mock.reset();
   });
 
   await run("paper", async () => {

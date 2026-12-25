@@ -154,7 +154,7 @@ function taskRow(t, opts) {
   const o = opts || {}, id = t.task_id, h = heldOn(id), done = t.status === "done", struck = done !== h;
   const g = done ? null : dueGroup(t.due_on), steps = t.checklist || [];
   const meta = [
-    subLine([o.scope === false ? null : scopeName(t.scope_id), o.owner === false ? null : el("span", { class: "who", text: (t.owner || tr("Nobody")) + (t.helper ? " + " + t.helper : "") }), clientWords(t), t.piece_ref]),
+    subLine([o.scope === false ? null : scopeName(t.scope_id), o.owner === false ? null : el("span", { class: "who", text: (t.owner || tr("Nobody")) + (t.helper ? " + " + t.helper : "") }), clientWords(t), t.piece_ref ? el("span", { class: "ref", text: t.piece_ref }) : null]),
     t.priority === "high" && !done ? chip(tr("High"), "act") : null,
     !done && t.status !== "todo" ? chip(statusName(t.status), "info") : null,
     t.sensitive ? chip(tr("Sensitive"), "info") : null,
@@ -283,7 +283,7 @@ function restoreTook(id, r) {
   }
 }
 function archiveRow(t) {
-  const owner = t.owner || tr("Unassigned"), dated = !!(t.archived_by && t.archived_at);
+  const owner = t.owner || tr("Nobody"), dated = !!(t.archived_by && t.archived_at);
   // The date keeps to one line ("9 Dec 2026" never breaks after the 9): the words around it are the translation's.
   const parts = dated ? tr("Archived by {who}, {when}", { who: t.archived_by, when: "\u0001" }).split("\u0001") : [tr("Archived")];
   const when = dated ? fmtDate(t.archived_at) : "";

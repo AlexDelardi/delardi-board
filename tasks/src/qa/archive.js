@@ -53,10 +53,10 @@ module.exports = async (run, browser) => {
     const meta0 = await page.textContent(row(0) + " >> .task-meta");
     check("archive: a row shows ribbon and scope, the owner, who archived it and when (9 Dec 2026)", (await page.textContent(row(0) + " >> .where")) === "Shop floor / Aftersales" && (await page.textContent(row(0) + " >> .who")) === "Zz Rita Rep"
       && (await page.textContent(row(0) + " >> .arch")) === "Archived by Zz Lena Lead, 9 Dec 2026", meta0);
-    check("archive: a task with no owner reads Unassigned", (await page.textContent(row(1) + " >> .who")) === "Unassigned" && (await page.textContent(row(1) + " >> .arch")) === "Archived by Zz Tessa Boss, 3 Nov 2026");
+    check("archive: a task with no owner reads Nobody", (await page.textContent(row(1) + " >> .who")) === "Nobody" && (await page.textContent(row(1) + " >> .arch")) === "Archived by Zz Tessa Boss, 3 Nov 2026");
     check("archive: with no record of who and when, just Archived", (await page.textContent(row(2) + " >> .arch")) === "Archived");
     check("archive: a row is named by its title, owner and archive line", (await page.getAttribute(row(0) + " >> .task-open", "aria-label")) === "Check the strap order, Zz Rita Rep, Archived by Zz Lena Lead, 9 Dec 2026"
-      && (await page.getAttribute(row(1) + " >> .task-open", "aria-label")) === "Count the showcase stock, Unassigned, Archived by Zz Tessa Boss, 3 Nov 2026" && (await page.getAttribute(row(2) + " >> .task-open", "aria-label")) === "Learn the new collection, Zz Rita Rep, Archived",
+      && (await page.getAttribute(row(1) + " >> .task-open", "aria-label")) === "Count the showcase stock, Nobody, Archived by Zz Tessa Boss, 3 Nov 2026" && (await page.getAttribute(row(2) + " >> .task-open", "aria-label")) === "Learn the new collection, Zz Rita Rep, Archived",
       await page.getAttribute(row(0) + " >> .task-open", "aria-label"));
     check("archive: the date is one piece that does not wrap", (await page.textContent(row(0) + " >> .arch .when")) === "9 Dec 2026" && (await page.$eval(row(0) + " >> .arch .when", (n) => getComputedStyle(n).whiteSpace)) === "nowrap" && !(await page.$(row(2) + " >> .arch .when")));
     check("archive: every row has Restore, 44 px, named for its task; no Mark done", await page.$$eval("#archive-list .task", (ns) => ns.length === 3 && ns.every((n) => { const b = n.querySelectorAll("button.btn"); if (b.length !== 1) return false;
@@ -305,7 +305,7 @@ module.exports = async (run, browser) => {
     await page.click("#tab-archive"); await archList(page);
     check("archive (RU): the heading, the row and the button", (await page.textContent("h1.title")) === "Архив" && (await page.textContent("#archive-list .task .where")) === "Бутик / Сервис"
       && (await page.textContent("#archive-list .task .arch")) === "Отправлено в архив: Zz Lena Lead, 9 дек 2026" && (await page.textContent("#archive-list .task .restore")) === "Вернуть"
-      && (await page.textContent("#archive-list .task >> nth=1 >> .who")) === "Без ответственного" && (await page.textContent("#archive-list .task >> nth=2 >> .arch")) === "В архиве", await page.textContent("#archive-list"));
+      && (await page.textContent("#archive-list .task >> nth=1 >> .who")) === "Никто" && (await page.textContent("#archive-list .task >> nth=2 >> .arch")) === "В архиве", await page.textContent("#archive-list"));
     await page.click("#archive-list .task .task-open"); await page.waitForSelector("#panel-archived");
     check("archive (RU): the panel's line and button", (await page.textContent("#panel-archived span")) === "Задача в архиве. Верните её, чтобы изменить." && (await page.textContent("#panel-restore")) === "Вернуть");
     await page.click("#panel-restore"); await page.waitForSelector("#task-panel", { state: "detached" });

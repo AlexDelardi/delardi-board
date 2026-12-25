@@ -85,7 +85,7 @@ const RU = {
   "Nothing is archived.": "В архиве пусто.",
   "Showing the latest {n} of {total}.": "Показаны последние {n} из {total}.",
   "Archived by {who}, {when}": "Отправлено в архив: {who}, {when}", "Archived": "В архиве",
-  "Unassigned": "Без ответственного",
+
   "Restore": "Вернуть", "Restored.": "Задача возвращена.",
   "Only a manager can see the archive.": "Архив виден только руководителю.",
   // history words
