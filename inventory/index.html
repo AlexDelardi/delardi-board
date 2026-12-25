@@ -997,6 +997,32 @@ function readAmount(s) {
   if (!d || d.length > 15) return { value: null, invalid: true };
   return { value: Number(d), invalid: false };
 }
+const figureText = (t) => (/^[\d\s]*$/.test(t) ? t.replace(/\s/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, " ") : t);
+const figureBare = (t) => (/^[\d\s]*$/.test(t) ? t.replace(/\s/g, "") : t);
+function figureBox(attrs, value, put) {
+  let was = figureText(value);
+  const n = el("input", Object.assign({ type: "text", inputmode: "numeric", autocomplete: "off", value: was }, attrs));
+  const typed = (how) => { figureSpaces(n, was, how); was = n.value; put(was); };
+  n.addEventListener("input", (e) => { if (e.isComposing) put(n.value); else typed(e.inputType); });
+  n.addEventListener("compositionend", () => typed());
+  return n;
+}
+function figureSpaces(n, was, how) {
+  const text = n.value;
+  if (!/^[\d\s]*$/.test(text)) return;
+  let d = figureBare(text), at = figureBare(text.slice(0, n.selectionStart)).length;
+  if (text.length < was.length && d === figureBare(was)) {
+    if (how === "deleteContentBackward" && at) { d = d.slice(0, at - 1) + d.slice(at); at--; }
+    if (how === "deleteContentForward") d = d.slice(0, at) + d.slice(at + 1);
+  }
+  const out = figureText(d);
+  if (out === text) return;
+  n.value = out;
+  if (document.activeElement !== n) return;
+  let k = 0;
+  for (let left = at; left > 0; k++) if (out[k] !== " ") left--;
+  n.setSelectionRange(k, k);
+}
 function markInvalid(input, bad) {
   if (!input) return;
   if (bad) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
@@ -3332,6 +3358,8 @@ Object.assign(RU, {
   "Nothing matches.": "Ничего не найдено.",
   "Price from": "Цена от",
   "Price to": "Цена до",
+  "Price from, so'm": "Цена от, сум",
+  "Price to, so'm": "Цена до, сум",
   "Take off: {x}": "Снять: {x}",
   "{col}: {n} chosen": "{col}: выбрано {n}",
   "Show {n}": "Показать {n}",
@@ -3631,7 +3659,7 @@ function drawFilterPanel() {
       ticks("brand", "Brand"),
       S.training ? ticks("store", "Store") : null,
       field("Category", categorySelect("fl-cat")),
-      el("div", { class: "fl-pair" }, priceField(field, "f-min", "price_min", "Price from"), priceField(field, "f-max", "price_max", "Price to")),
+      el("div", { class: "fl-pair" }, priceField(field, "f-min", "price_min", "Price from, so'm"), priceField(field, "f-max", "price_max", "Price to, so'm")),
       field("Sort by", sort)),
     el("div", { class: "fl-foot" },
       el("button", { type: "button", class: "btn primary", id: "fl-show", onclick: showFiltered }),
@@ -3642,8 +3670,8 @@ function drawFilterPanel() {
 }
 function priceField(field, id, key, label) {
   const fp = S.fp, typed = fp.typed;
-  const input = el("input", { type: "text", inputmode: "numeric", id, class: "price", autocomplete: "off", "aria-describedby": id + "-err",
-    value: key in typed ? typed[key] : S.filters[key] === null ? "" : fmtUZS(S.filters[key]) });
+  const input = figureBox({ id, class: "price", "aria-describedby": id + "-err" }, key in typed ? typed[key] : S.filters[key] === null ? "" : String(S.filters[key]),
+    (t) => { typed[key] = t; clearTimeout(S.priceTimers[key]); S.priceTimers[key] = setTimeout(apply, LIST_DEBOUNCE); });
   const err = el("span", { class: "form-err", id: id + "-err", hidden: true, text: tr("Write a whole number.") });
   const apply = () => {
     clearTimeout(S.priceTimers[key]);
@@ -3655,7 +3683,6 @@ function priceField(field, id, key, label) {
     S.filters[key] = r.value;
     filtersChanged();
   };
-  input.addEventListener("input", () => { typed[key] = input.value; clearTimeout(S.priceTimers[key]); S.priceTimers[key] = setTimeout(apply, LIST_DEBOUNCE); });
   input.addEventListener("change", apply);
   return field(label, input, err);
 }
@@ -4325,7 +4352,7 @@ Object.assign(RU, {
   "Another piece already carries this serial.": "Этот серийный номер уже у другого изделия.",
 });
 
-const ED_FIELD = { serial: "Serial number", barcode: "Barcode", size: "Size", price_uzs: "Price", shipment: "Shipment",
+const ED_FIELD = { serial: "Serial number", barcode: "Barcode", size: "Size", price_uzs: "Price, so'm", shipment: "Shipment",
   shipped_on: "Shipped on", arrived_on: "Arrival date" };
 const ED_CHANGE = { serial: "Serial", barcode: "Barcode", size: "Size", price: "Price", shipment: "Shipment",
   shipped_on: "Shipped on", arrived_on: "Arrival date", colour: "Colour", design: "Design" };
@@ -4525,6 +4552,7 @@ function fieldsBlock(pc, ed, p) {
       oninput: (ev) => { fx.v[k] = ev.target.value; } }, extra)));
   const date = (k) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
     el("input", { type: "date", id: "pe-" + EDITOR_ID[k], value: fx.v[k], "aria-invalid": fx.bad[k] ? "true" : null, oninput: keepDate(fx, k), onchange: keepDate(fx, k) }));
+  const price = pfField("pe-price", ED_FIELD.price_uzs, figureBox({ id: "pe-price", maxlength: "200" }, fx.v.price_uzs, (t) => { fx.v.price_uzs = figureBare(t); }));
   const wait = (!o && !ed.optsErr) || (fx.design && !(ed.dcols && ed.dcols.model === fx.design));
   const colours = fx.design ? (ed.dcols ? ed.dcols.list : []) : (o && o.colours) || [];
   const lead = fx.design ? (colours.length === 1 ? null : el("option", { value: "", text: tr("Choose the colour") }))
@@ -4540,7 +4568,7 @@ function fieldsBlock(pc, ed, p) {
     el("h2", { class: "h2", text: tr("Correct details") }),
     sold ? null : text("serial", { placeholder: p.serial_pending && !blank(p.serial) ? p.serial : null }),
     text("barcode"), text("size"),
-    sold ? null : [text("price_uzs", { inputmode: "numeric" }), text("shipment"), date("shipped_on"), p.arrival_doc ? null : date("arrived_on")],
+    sold ? null : [price, text("shipment"), date("shipped_on"), p.arrival_doc ? null : date("arrived_on")],
     pfField("pe-colour", "Colour", colour),
     ed.optsErr ? el("div", { class: "pc-opts-err" }, el("p", { class: "form-err", role: "alert", text: ed.optsErr }),
       el("button", { type: "button", class: "btn", id: "pe-opts-retry", onclick: () => { ed.optsErr = null; ed.opts = null; renderPiece(); }, text: tr("Try again") })) : null,

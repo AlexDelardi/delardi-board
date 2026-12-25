@@ -678,6 +678,37 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  await run("filters: the prices stand in thousands while they are typed", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    await page.click("#f-more"); await page.waitForSelector("#f-min");
+    const box = (id) => page.inputValue(id), labels = () => page.$$eval("#filters-panel .fl-pair .lbl", (ns) => ns.map((n) => n.textContent).join());
+    check("filter prices: each names its unit", (await labels()) === "Price from, so'm,Price to, so'm", await labels());
+    await page.click("#f-min"); await page.keyboard.type("20000000");
+    check("filter prices: typed figures stand in thousands", (await box("#f-min")) === "20 000 000" && await page.$eval("#f-min", (n) => n.selectionStart === 10), await box("#f-min"));
+    await page.$eval("#f-min", (n) => n.setSelectionRange(1, 1)); await page.keyboard.type("5");
+    check("filter prices: in the middle the caret stays behind its digit", (await box("#f-min")) === "250 000 000" && await page.$eval("#f-min", (n) => n.selectionStart === 2), await box("#f-min"));
+    await page.waitForTimeout(350); await settled(page);
+    check("filter prices: asked as a whole number", listCalls().pop().filters.price_min === 250000000, JSON.stringify(listCalls().pop().filters));
+    // the number that holds, against readAmount of the very text that was pasted
+    const odd = [];
+    for (const [t, want] of [["31500000", 31500000], ["31 500 000", 31500000], ["31\u00a0500\u00a0000", 31500000], ["31,500,000", 31500000], ["31.500.000", 31500000], ["31500000.00", 31500000], ["1500,5", 1500], ["0", 0], ["", null],
+      ["007", 7], ["123456789012345", 123456789012345], ["1234567890123456", "bad"], ["-5", "bad"], ["abc", "bad"]]) {
+      await page.$eval("#f-max", (n, t) => { n.focus(); n.select(); document.execCommand("insertText", false, t); n.dispatchEvent(new Event("change")); }, t);
+      const got = await page.evaluate(() => (document.querySelector("#f-max").getAttribute("aria-invalid") ? "bad" : S.filters.price_max));
+      if (got !== want) odd.push(JSON.stringify(t) + ": " + got);
+    }
+    check("filter prices: pasted with spaces, commas or dots, empty, 0, very long: the same number as before", odd.length === 0, odd.join(" | "));
+    await page.fill("#f-max", "900000000"); await page.waitForTimeout(350); await settled(page);
+    await page.click("#fl-show"); await page.waitForSelector("#filters-panel", { state: "detached" }); await page.click("#f-more"); await page.waitForSelector("#f-min");
+    check("filter prices: opened again they stand as they were", (await box("#f-min")) === "250 000 000" && (await box("#f-max")) === "900 000 000", (await box("#f-min")) + " " + (await box("#f-max")));
+    await page.evaluate(() => setLang("ru"));
+    await page.evaluate(() => drawFilterPanel());
+    check("filter prices RU: the unit in Russian", (await labels()) === "Цена от, сум,Цена до, сум", await labels());
+    check("filter prices: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   await run("Clear all with the keyboard in a price", async () => {
     for (const wait of [450, 0]) for (const touch of [false, true]) {
       const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { touch });

@@ -32,6 +32,8 @@ Object.assign(RU, {
   "Nothing matches.": "Ничего не найдено.",
   "Price from": "Цена от",
   "Price to": "Цена до",
+  "Price from, so'm": "Цена от, сум",
+  "Price to, so'm": "Цена до, сум",
   "Take off: {x}": "Снять: {x}",
   "{col}: {n} chosen": "{col}: выбрано {n}",
   "Show {n}": "Показать {n}",
@@ -356,7 +358,7 @@ function drawFilterPanel() {
       ticks("brand", "Brand"),
       S.training ? ticks("store", "Store") : null,
       field("Category", categorySelect("fl-cat")),
-      el("div", { class: "fl-pair" }, priceField(field, "f-min", "price_min", "Price from"), priceField(field, "f-max", "price_max", "Price to")),
+      el("div", { class: "fl-pair" }, priceField(field, "f-min", "price_min", "Price from, so'm"), priceField(field, "f-max", "price_max", "Price to, so'm")),
       field("Sort by", sort)),
     el("div", { class: "fl-foot" },
       el("button", { type: "button", class: "btn primary", id: "fl-show", onclick: showFiltered }),
@@ -368,8 +370,8 @@ function drawFilterPanel() {
 // A price asks 300 ms after the last key, or when the field is left. What is not a number is marked and asks nothing.
 function priceField(field, id, key, label) {
   const fp = S.fp, typed = fp.typed;
-  const input = el("input", { type: "text", inputmode: "numeric", id, class: "price", autocomplete: "off", "aria-describedby": id + "-err",
-    value: key in typed ? typed[key] : S.filters[key] === null ? "" : fmtUZS(S.filters[key]) });
+  const input = figureBox({ id, class: "price", "aria-describedby": id + "-err" }, key in typed ? typed[key] : S.filters[key] === null ? "" : String(S.filters[key]),
+    (t) => { typed[key] = t; clearTimeout(S.priceTimers[key]); S.priceTimers[key] = setTimeout(apply, LIST_DEBOUNCE); });
   const err = el("span", { class: "form-err", id: id + "-err", hidden: true, text: tr("Write a whole number.") });
   const apply = () => {
     clearTimeout(S.priceTimers[key]);
@@ -381,7 +383,6 @@ function priceField(field, id, key, label) {
     S.filters[key] = r.value;
     filtersChanged();
   };
-  input.addEventListener("input", () => { typed[key] = input.value; clearTimeout(S.priceTimers[key]); S.priceTimers[key] = setTimeout(apply, LIST_DEBOUNCE); });
   input.addEventListener("change", apply);
   return field(label, input, err);
 }

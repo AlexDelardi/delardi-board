@@ -1,7 +1,7 @@
 // Editor mode on the piece page: status, details, photos, their questions, and the typing it asks about.
 // One of the files qa/test.js runs; alone:  node qa/test.js editor
 const { fs, path, mock, SHOTS, check, norm, CF, yes, no, cfInfo, rowsAre, setup, gates, handedOver, settled, rowCount,
-  toList, shot, pieceOf, openId, actionLabels, trainOn } = require("./lib");
+  toList, shot, pieceOf, openId, actionLabels, trainOn, money } = require("./lib");
 
 module.exports = async (run, browser) => {
   // ------------------------------------------- Editor mode: status by hand and field corrections
@@ -57,7 +57,7 @@ module.exports = async (run, browser) => {
     await openId(page, other.piece_id, true);
     check("editor: the switch survives opening another piece", !!(await page.$("#pc-editor-band")) && !!(await page.$("#pc-edit-fields")));
     check("editor fields: the inputs start with the piece's values", await page.$eval("#pe-serial", (n) => n.value) === other.serial && await page.$eval("#pe-barcode", (n) => n.value) === other.barcode
-      && await page.$eval("#pe-price", (n) => n.value) === String(other.price_uzs));
+      && await page.$eval("#pe-price", (n) => n.value) === money(other.price_uzs));
     await page.waitForFunction(() => document.querySelectorAll("#pe-colour option").length >= 3);
     check("editor fields: the colour select comes from edit_options, with the piece's colour chosen", editCalls("edit_options").length >= 1 && (await page.$$eval("#pe-colour option", (ns) => ns.map((n) => n.textContent.trim()))).join() === "White gold,Yellow gold,Rose gold"
       && await page.$eval("#pe-colour", (n) => n.value) === "ZV-" + other.colour);
@@ -775,6 +775,59 @@ module.exports = async (run, browser) => {
     await page.fill("#pe-price", "20 000 000");
     await page.evaluate(() => setLang("en"));
     check("price: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // the price box says its unit and stands in thousands while it is typed; what is sent is the number it always was
+  await run("price box: thousands apart while typing", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const edits = () => mock.calls.filter((c) => c.action === "edit_piece");
+    const pp = pieceOf("in_stock", (p) => p.barcode && p.variant_id && p.price_uzs);
+    pp.price_uzs = 10000000;
+    await openId(page, pp.piece_id);
+    await page.click("#pc-editor-switch");
+    await page.waitForFunction(() => !document.querySelector("#pe-colour").disabled);
+    const box = () => page.$eval("#pe-price", (n) => n.value), caret = () => page.$eval("#pe-price", (n) => n.selectionStart);
+    const at = (k) => page.$eval("#pe-price", (n, k) => { n.focus(); n.setSelectionRange(k, k); }, k);
+    const label = () => page.evaluate(() => document.querySelector('label[for="pe-price"] .lbl, label.lbl[for="pe-price"]').textContent);
+    check("price box: it names its unit and shows the price in thousands", (await label()) === "Price, so'm" && (await box()) === "10 000 000", (await label()) + " " + (await box()));
+    check("price box: nothing typed, nothing to leave", !(await page.evaluate(() => editorDirty())));
+    await page.click("#pe-price"); await page.keyboard.press("Control+A"); await page.keyboard.type("12500000");
+    check("price box: typed figures stand in thousands, the caret at the end", (await box()) === "12 500 000" && (await caret()) === 10, (await box()) + " " + (await caret()));
+    await at(4); await page.keyboard.type("7");
+    check("price box: a digit in the middle: the caret stays behind it", (await box()) === "125 700 000" && (await caret()) === 5, (await box()) + " " + (await caret()));
+    await page.keyboard.type("8");
+    check("price box: and the next one goes in after it", (await box()) === "1 257 800 000" && (await caret()) === 7, (await box()) + " " + (await caret()));
+    await page.keyboard.press("Backspace"); await page.keyboard.press("Backspace");
+    check("price box: Backspace takes them away again", (await box()) === "12 500 000" && (await caret()) === 4, (await box()) + " " + (await caret()));
+    await at(3); await page.keyboard.press("Backspace");
+    check("price box: Backspace behind a space takes the digit before it", (await box()) === "1 500 000" && (await caret()) === 1, (await box()) + " " + (await caret()));
+    await page.keyboard.press("Delete");
+    check("price box: Delete before a space takes the digit behind it", (await box()) === "100 000" && (await caret()) === 1, (await box()) + " " + (await caret()));
+    await page.keyboard.press("Control+A"); await page.keyboard.type("10000000");
+    check("price box: typed back to what it was is nothing to save", (await box()) === "10 000 000" && !(await page.evaluate(() => editorDirty())));
+    // what would be sent, against the rule as it was before the box was in thousands: spaces out, digits only, an empty box is no price
+    const before = (t) => { const v = t.trim().replace(/[\s\u00a0\u202f]/g, ""); return v === "10000000" ? "nothing" : v && !/^\d+$/.test(v) ? "refused" : JSON.stringify(v === "" ? null : Number(v)); };
+    const paste = (t) => page.$eval("#pe-price", (n, t) => { n.focus(); n.select(); document.execCommand("insertText", false, t); }, t);
+    const sends = () => page.evaluate(() => { const r = changedFields(S.pc, S.pc.ed, S.pc.d.piece); return r.err ? "refused" : "price_uzs" in r.fields ? JSON.stringify(r.fields.price_uzs) : "nothing"; });
+    const odd = [];
+    for (const t of ["31500000", "31 500 000", "31\u00a0500\u00a0000", " 31500000 ", "31,500,000", "31.500.000", "31500000.00", "7000.5", "-5000", "5 mln", "", " ", "0", "007", "5", "1000", "10 000 000", "1 0 0 0", "123456789012345", "12345678901234567890"]) {
+      await paste(t);
+      const got = await sends(), was = before(t);
+      if (got !== was) odd.push(JSON.stringify(t) + ": " + got + ", before " + was);
+      if (/[^\d\s\u00a0]/.test(t) && (await box()) !== t) odd.push(JSON.stringify(t) + " was rewritten: " + (await box()));
+    }
+    check("price box: pasted with spaces, commas or dots, empty, 0, very long: the same number as before, and what is not a figure stays as typed", odd.length === 0, odd.join(" | "));
+    await paste("1234567890123"); check("price box: a very long figure is whole and in thousands", (await box()) === "1 234 567 890 123", await box());
+    // on the way to the service
+    const save = async (t) => { await paste(t); const n = edits().length; await page.click("#pe-fields-submit"); if (t !== "") await yes(page); await page.waitForFunction(() => S.pc.d && S.pc.ed && !S.pc.ed.busy); return edits().length === n + 1 ? JSON.stringify(edits().pop().fields) : "not sent"; };
+    check("price box: sent as a number", (await save("48600000")) === '{"price_uzs":48600000}' && (await box()) === "48 600 000", await box());
+    check("price box: 0 is sent as 0", (await save("0")) === '{"price_uzs":0}' && (await box()) === "0", await box());
+    check("price box: emptied, no price is sent", (await save("")) === '{"price_uzs":null}' && (await box()) === "", await box());
+    await paste("7250000"); await page.evaluate(() => setLang("ru"));
+    check("price box RU: the unit in Russian, what was typed still in thousands", (await label()) === "Цена, сум" && (await box()) === "7 250 000", (await label()) + " " + (await box()));
+    check("price box: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 

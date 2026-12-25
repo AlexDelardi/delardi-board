@@ -228,6 +228,36 @@ function readAmount(s) {
   if (!d || d.length > 15) return { value: null, invalid: true };
   return { value: Number(d), invalid: false };
 }
+// A box for a sum: its thousands stand apart, on file and while it is typed, and the cursor stays behind the digit it was
+// behind. Only a text of digits and spaces is touched; anything else stays as typed, so what is read from it is the same as
+// without the spaces. put(text): what the box holds now, after every change.
+const figureText = (t) => (/^[\d\s]*$/.test(t) ? t.replace(/\s/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, " ") : t);
+const figureBare = (t) => (/^[\d\s]*$/.test(t) ? t.replace(/\s/g, "") : t);
+function figureBox(attrs, value, put) {
+  let was = figureText(value);
+  const n = el("input", Object.assign({ type: "text", inputmode: "numeric", autocomplete: "off", value: was }, attrs));
+  const typed = (how) => { figureSpaces(n, was, how); was = n.value; put(was); };
+  n.addEventListener("input", (e) => { if (e.isComposing) put(n.value); else typed(e.inputType); });
+  n.addEventListener("compositionend", () => typed());
+  return n;
+}
+function figureSpaces(n, was, how) {
+  const text = n.value;
+  if (!/^[\d\s]*$/.test(text)) return;
+  let d = figureBare(text), at = figureBare(text.slice(0, n.selectionStart)).length;
+  // only a space was deleted: the digit beyond it goes, or the key would do nothing
+  if (text.length < was.length && d === figureBare(was)) {
+    if (how === "deleteContentBackward" && at) { d = d.slice(0, at - 1) + d.slice(at); at--; }
+    if (how === "deleteContentForward") d = d.slice(0, at) + d.slice(at + 1);
+  }
+  const out = figureText(d);
+  if (out === text) return;
+  n.value = out;
+  if (document.activeElement !== n) return;        // Safari would bring the focus along with the cursor
+  let k = 0;
+  for (let left = at; left > 0; k++) if (out[k] !== " ") left--;
+  n.setSelectionRange(k, k);
+}
 function markInvalid(input, bad) {
   if (!input) return;
   if (bad) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");

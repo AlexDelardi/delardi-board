@@ -62,7 +62,7 @@ Object.assign(RU, {
 });
 
 // the editable fields, in the order of the form
-const ED_FIELD = { serial: "Serial number", barcode: "Barcode", size: "Size", price_uzs: "Price", shipment: "Shipment",
+const ED_FIELD = { serial: "Serial number", barcode: "Barcode", size: "Size", price_uzs: "Price, so'm", shipment: "Shipment",
   shipped_on: "Shipped on", arrived_on: "Arrival date" };
 // ops_piece_changes.field → words
 const ED_CHANGE = { serial: "Serial", barcode: "Barcode", size: "Size", price: "Price", shipment: "Shipment",
@@ -282,6 +282,8 @@ function fieldsBlock(pc, ed, p) {
       oninput: (ev) => { fx.v[k] = ev.target.value; } }, extra)));
   const date = (k) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
     el("input", { type: "date", id: "pe-" + EDITOR_ID[k], value: fx.v[k], "aria-invalid": fx.bad[k] ? "true" : null, oninput: keepDate(fx, k), onchange: keepDate(fx, k) }));
+  // what is kept, compared and sent is the figure without its spaces
+  const price = pfField("pe-price", ED_FIELD.price_uzs, figureBox({ id: "pe-price", maxlength: "200" }, fx.v.price_uzs, (t) => { fx.v.price_uzs = figureBare(t); }));
   // the colours of the chosen design once they are here, else those of the piece's own design
   const wait = (!o && !ed.optsErr) || (fx.design && !(ed.dcols && ed.dcols.model === fx.design));
   const colours = fx.design ? (ed.dcols ? ed.dcols.list : []) : (o && o.colours) || [];
@@ -300,7 +302,7 @@ function fieldsBlock(pc, ed, p) {
     el("h2", { class: "h2", text: tr("Correct details") }),
     sold ? null : text("serial", { placeholder: p.serial_pending && !blank(p.serial) ? p.serial : null }),
     text("barcode"), text("size"),
-    sold ? null : [text("price_uzs", { inputmode: "numeric" }), text("shipment"), date("shipped_on"), p.arrival_doc ? null : date("arrived_on")],
+    sold ? null : [price, text("shipment"), date("shipped_on"), p.arrival_doc ? null : date("arrived_on")],
     pfField("pe-colour", "Colour", colour),
     ed.optsErr ? el("div", { class: "pc-opts-err" }, el("p", { class: "form-err", role: "alert", text: ed.optsErr }),
       el("button", { type: "button", class: "btn", id: "pe-opts-retry", onclick: () => { ed.optsErr = null; ed.opts = null; renderPiece(); }, text: tr("Try again") })) : null,
