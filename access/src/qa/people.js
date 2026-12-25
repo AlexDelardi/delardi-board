@@ -29,7 +29,7 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Saved.");
     await page.waitForFunction(() => /Senior Sales Rep/.test([...document.querySelectorAll(".person")].filter((n) => /Zz Nina New/.test(n.textContent)).map((n) => n.textContent).join()), null, { timeout: 3000 }).catch(() => 0);   // "Saved." comes before the fresh list is drawn; a list that never follows fails below
     const sent = callsOf("save_person").slice(-1)[0].person;
-    check("panel: only the role, the rep name and Sells are sent", JSON.stringify(Object.keys(sent).sort()) === JSON.stringify(["person_id", "rep", "role", "sells"]) && sent.role === "Senior Sales Rep" && sent.sells === false);
+    check("panel: only what was changed is sent, the role and the rep name, with what the form had seen", JSON.stringify(Object.keys(sent).sort()) === JSON.stringify(["person_id", "rep", "role", "was"]) && sent.role === "Senior Sales Rep" && JSON.stringify(sent.was) === JSON.stringify({ role: "Sales Rep", rep: null, sells: false }), sent);
     check("panel: saved, and the card behind follows", person("Zz Nina New").rep === "Zz Nina N." && /Senior Sales Rep/.test(await page.textContent('.person:has(.person-name:text-is("Zz Nina New"))')) && await page.isDisabled("#panel-save"));
     check("panel: a link goes to this person's rights", /2 of 25 rights/.test(await page.textContent("#panel-rights")));
     // a refusal is shown in the panel
@@ -101,6 +101,52 @@ module.exports = async (run, browser) => {
     await page.click("#code-ok");
     check("add: closed, the passcode is nowhere on the page", !(await page.$("#code-dialog")) && !(await page.content()).includes(code) && !(await page.evaluate((c) => JSON.stringify(S).includes(c), code)));
     check("add: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // Two administrators, one person (A1): only what was changed is sent, with what the form had seen first; a clash shows both.
+  await run("two administrators", async () => {
+    const other = (o) => mock.handle({ action: "save_person", token: mock.signIn("nolog").token, person: { person_id: person("Zz Rita Rep").person_id, ...o } });
+    const sent = () => callsOf("save_person").filter((c) => !c.token.includes("ZzPeterPeek")).slice(-1)[0].person;
+    const said = (page, w) => page.waitForFunction((w) => document.querySelector("#toast").textContent === w, w);
+    for (const old of [false, true]) {
+      const L = old ? "old service: " : "";
+      let { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }); mock.old = old;
+      const refresh = async () => { await page.click("#refresh"); await page.waitForFunction(() => !S.snap.busy); };
+      await openCard(page, "Zz Rita Rep"); await page.fill("#p-role", "Senior Rep");
+      other({ rep: "Zz Rita Q.", sells: false });
+      await page.click("#panel-save"); await said(page, "Saved.");
+      const s = sent();
+      check(L + "only the changed field is sent, with what the form had seen", JSON.stringify(Object.keys(s).sort()) === JSON.stringify(["person_id", "role", "was"]) && JSON.stringify(s.was) === JSON.stringify({ role: "Sales Rep", rep: "Zz Rita R.", sells: true }), s);
+      check(L + "what the other administrator changed stands, in the file and in the card", person("Zz Rita Rep").rep === "Zz Rita Q." && !person("Zz Rita Rep").sells && person("Zz Rita Rep").role === "Senior Rep" && (await page.inputValue("#p-rep")) === "Zz Rita Q.");
+      // the same field, and a reading in between: what was seen when the typing began is kept, the clash is shown before anything is sent
+      await page.fill("#p-role", "Zz mine"); other({ role: "Zz theirs" }); const n = callsOf("save_person").length;
+      await refresh(); await page.waitForSelector("#panel-clash");
+      const box = (await page.textContent("#panel-clash")).replace(/\s+/g, " ");
+      check(L + "a reading does not hide the clash: what is on file and what was typed, side by side", /On file now ?Zz theirs/.test(box) && /You typed ?Zz mine/.test(box) && (await page.inputValue("#p-role")) === "Zz mine", box);
+      await refresh();
+      check(L + "nor does the next one, and Save waits for the choice", !!(await page.$("#panel-clash")) && await page.isDisabled("#panel-save") && callsOf("save_person").length === n && person("Zz Rita Rep").role === "Zz theirs");
+      await page.click("#clash-mine");
+      check(L + "keep mine: the line goes, the typing stays, Save can be pressed", !(await page.$("#panel-clash")) && (await page.inputValue("#p-role")) === "Zz mine" && await page.isEnabled("#panel-save"));
+      await page.click("#panel-save"); await said(page, "Saved."); await page.waitForFunction(() => !S.panel.busy);
+      check(L + "keep mine: saved over what was shown", person("Zz Rita Rep").role === "Zz mine" && sent().was.role === "Zz theirs", sent());
+      check(L + "two administrators: no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+    // no reading in between: the service refuses, the page reads again
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+    await openCard(page, "Zz Rita Rep"); await page.fill("#p-role", "Zz mine"); await page.fill("#p-rep", "Zz Rita M."); other({ role: "Zz theirs" });
+    await page.click("#panel-save"); await page.waitForSelector("#panel-clash");
+    check("refused: said in the service's words, nothing of it is saved, nothing typed is lost", /Somebody else has changed this person\. Look at it again\./.test(await page.textContent("#panel-err")) && person("Zz Rita Rep").role === "Zz theirs" && person("Zz Rita Rep").rep === "Zz Rita R." && (await page.inputValue("#p-role")) === "Zz mine" && (await page.inputValue("#p-rep")) === "Zz Rita M.");
+    check("refused: only the field that clashes is named", (await page.$$("#panel-clash .clash-row")).length === 1 && /Role/.test(await page.textContent("#panel-clash .clash-row")));
+    await page.click("#clash-file");
+    check("take what is on file: that field follows, the rest of the typing stays", (await page.inputValue("#p-role")) === "Zz theirs" && (await page.inputValue("#p-rep")) === "Zz Rita M." && !(await page.$("#panel-clash")) && await page.isHidden("#panel-err"));
+    await page.click("#panel-save"); await said(page, "Saved.");
+    check("and only that rest is sent", JSON.stringify(Object.keys(sent()).sort()) === JSON.stringify(["person_id", "rep", "was"]) && person("Zz Rita Rep").rep === "Zz Rita M." && person("Zz Rita Rep").role === "Zz theirs", sent());
+    // both typed the same: no clash
+    await page.fill("#p-role", "Zz same"); other({ role: "Zz same" }); await page.click("#refresh"); await page.waitForFunction(() => !S.snap.busy);
+    check("the same value from both is no clash and nothing to save", !(await page.$("#panel-clash")) && await page.isDisabled("#panel-save"));
+    check("refused: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
 

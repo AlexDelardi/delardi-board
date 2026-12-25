@@ -97,7 +97,7 @@ const typingDirty = () => panelDirty() || deviceDirty();
 const typedKey = () => JSON.stringify([panelDirty() && S.panel.form, deviceDirty() && [S.devices.editing, S.devices.typed]]);
 // Leave was said: the typing is dropped (the card shows what is on file, the device name goes back).
 function dropTyping() {
-  if (panelDirty()) { S.panel.form = JSON.parse(S.panel.orig); S.panel.err = null; renderPanel(); }
+  if (panelDirty()) { const P = S.panel; P.form = P.person ? formFor(P.person) : JSON.parse(P.orig); P.orig = JSON.stringify(P.form); P.err = null; renderPanel(); }
   if (deviceDirty()) { S.devices.editing = null; renderAll(); }
 }
 // May the person go? The question about what is typed, then the answer to the save on its way, then the question again if

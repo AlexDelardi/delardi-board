@@ -5,6 +5,8 @@
 Object.assign(RU, {
   "{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.": "{name}: добавлен, но ответ потерян, и код доступа никто не видел. Выдайте новый код.",
   "It is not known whether {name} was added.": "Неизвестно, добавлен ли человек: {name}.",
+  "Somebody else has changed the same thing meanwhile. Choose what is to stand.": "Тем временем кто-то другой изменил то же самое. Выберите, что оставить.",
+  "On file now": "Сейчас записано", "You typed": "Вы ввели", "Keep what I typed": "Оставить моё", "Take what is on file": "Взять записанное",
 });
 const personKey = (id) => "person|" + id;
 const formFor = (p) => (p ? { role: p.role || "", rep: p.rep || "", sells: !!p.sells } : { name: "", role: "", rep: "", sells: false });
@@ -31,8 +33,38 @@ function panelFor(id) {
   renderPanel();
   if (S.panel) askLeftTasks(S.panel);
 }
+/* Two administrators, one person. P.orig holds each box as it was when its typing began: that is what goes to the service as "was",
+   and no reading moves it. What was not typed in follows the file; so does a box whose value on file has become what was typed. */
+function followFile(P) {
+  const seen = JSON.parse(P.orig), now = formFor(P.person);
+  for (const k of Object.keys(now)) if (P.form[k] === seen[k] || P.form[k] === now[k]) P.form[k] = seen[k] = now[k];
+  P.orig = JSON.stringify(seen);
+}
+const typedIn = (P) => { const seen = JSON.parse(P.orig); return Object.keys(seen).filter((k) => P.form[k] !== seen[k]); };
+// The boxes somebody else has changed since their typing began: both values are shown, and Save waits for the choice.
+function clashOf(P) {
+  if (!P.person) return [];
+  const seen = JSON.parse(P.orig), now = formFor(P.person);
+  return typedIn(P).filter((k) => !sameText(now[k], seen[k]) && !sameText(now[k], P.form[k]));
+}
+function clashBox(P) {
+  const list = clashOf(P), now = P.person && formFor(P.person), say = (v) => (typeof v === "boolean" ? tr(v ? "On" : "Off") : blank(v) ? tr("empty") : v);
+  if (!list.length || P.held) return null;
+  const settle = (mine) => {
+    const seen = JSON.parse(P.orig);
+    for (const k of list) { seen[k] = now[k]; if (!mine) P.form[k] = now[k]; }
+    P.orig = JSON.stringify(seen); P.err = null;
+    renderPanel();
+  };
+  return el("div", { class: "clash", id: "panel-clash", role: "group", "aria-labelledby": "clash-say" },
+    el("p", { id: "clash-say", text: tr("Somebody else has changed the same thing meanwhile. Choose what is to stand.") }),
+    list.map((k) => el("dl", { class: "clash-row" }, el("div", { class: "lbl", text: tr({ role: "Role", rep: "Sales rep name in the CRM", sells: "Sells" }[k]) }),
+      el("div", {}, el("dt", { text: tr("On file now") }), " ", el("dd", { text: say(now[k]) })), " ", el("div", {}, el("dt", { text: tr("You typed") }), " ", el("dd", { text: say(P.form[k]) })))),
+    el("div", { class: "part-act" }, el("button", { type: "button", class: "btn", id: "clash-mine", onclick: () => settle(true), text: tr("Keep what I typed") }),
+      el("button", { type: "button", class: "btn", id: "clash-file", onclick: () => settle(false), text: tr("Take what is on file") })));
+}
 // The snapshot was read again: what was not touched in the card follows it, what is typed stays. A card whose person stands
-// differently is drawn again, unless a passcode is on show in it.
+// differently is drawn again; a passcode on show in it stays (renderPanel).
 function panelFollow() {
   const P = S.panel, id = route().name === "people" ? route().id : null;
   if (!P) { if (id) panelFor(id); return; }
@@ -41,11 +73,8 @@ function panelFollow() {
   if (!p) return;
   P.person = p;
   if (P.busy) return;                              // the answer to its save decides
-  const orig = JSON.parse(P.orig), now = formFor(p);
-  for (const k of Object.keys(now)) if (P.form[k] === orig[k]) P.form[k] = now[k];
-  P.orig = JSON.stringify(now);
-  if (JSON.stringify(p) === was) return;
-  if ($("#pass-shown") && $("#pass-shown").firstChild) P.paint(); else renderPanel();
+  followFile(P);
+  if (JSON.stringify(p) !== was) renderPanel();
 }
 // What holds the card has changed (saving.js): a change of this person is on its way, not known, or answered.
 function cardHeld() { const P = S.panel; if (P && P.held !== (P.busy || !!S.saves[P.person ? personKey(P.person.person_id) : "add"])) renderPanel(); }
@@ -76,9 +105,10 @@ function closePanel() {
 function renderPanel() {
   const one = route().name === "people" ? $("#one") : null, P = S.panel;
   if (!one || S.locked) return;
-  const place = focusTake(one), wasDrawing = drawing;
+  const place = focusTake(one), wasDrawing = drawing, shown = codeKept(P);        // codes.js: a passcode on show stays with its card
   drawing = true;
   one.replaceChildren(P ? panelBox(P) : nobody());
+  codeBack(shown);
   if (place) { if (place.hold) place.hold.remove(); focusGive(one, place); }
   drawing = wasDrawing;
 }
@@ -86,7 +116,7 @@ function panelBox(P) {
   const p = P.person, f = P.form, adding = !p, key = adding ? "add" : personKey(p.person_id), unsure = unsureAt(key);
   // held while what was pressed is on its way, and until it is known when the answer was lost
   const held = P.held = P.busy || !!S.saves[key], off = held ? true : null;
-  const touch = () => { const b = $("#panel-save"); if (b) b.disabled = P.held || (!adding && !panelDirty()); };
+  const touch = () => { const b = $("#panel-save"); if (b) b.disabled = P.held || (!adding && (!panelDirty() || clashOf(P).length > 0)); };
   const field = (label, input, hint) => el("label", { class: "field" }, el("span", { class: "lbl", text: label }), input, hint ? el("span", { class: "small hint", text: hint }) : null);
   const role = el("input", { type: "text", id: "p-role", disabled: off, maxlength: "80", value: f.role, autocomplete: "off", oninput: (e) => { f.role = e.target.value; touch(); } });
   const rep = el("input", { type: "text", id: "p-rep", disabled: off, maxlength: "40", value: f.rep, autocomplete: "off", oninput: (e) => { f.rep = e.target.value; touch(); } });
@@ -134,8 +164,9 @@ function panelBox(P) {
         field(tr("Sales rep name in the CRM"), rep, tr("The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep.")),
         sells,
         err,
+        clashBox(P),
         el("div", { class: "form-foot" },
-          el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: held || !panelDirty() ? true : null, text: tr(P.saving ? "Saving…" : "Save") }),
+          el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: held || !panelDirty() || clashOf(P).length ? true : null, text: tr(P.saving ? "Saving…" : "Save") }),
           el("a", { class: "btn", id: "panel-rights", href: addr("rights", p.person_id), onclick: linkGo, text: tr("See rights") + " · " + tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }))),
       pass,
       mine ? null : el("div", { class: "switch-box" },
@@ -152,16 +183,20 @@ function panelBox(P) {
 // Escape closes the card, unless something of the kit or a passcode lies over the page, or a box beside it is being used.
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !e.target.closest("#who-list") && !document.querySelector(".kit-confirm") && !$("#code-dialog") && !$("#pass-unknown") && !document.querySelector("#kit-menu")) leavePanel(); });
 const sameText = (a, b) => String(a || "").trim() === String(b || "").trim();
+const CHANGED = "Somebody else has changed this person. Look at it again.";      // the service's sentence, as sent
 const panelFree = (P) => { P.busy = P.saving = false; };
-function panelFail(P, why) { panelFree(P); if (S.panel !== P) { toast(why, true); return; } P.err = why; renderPanel(); }
+function panelFail(P, why) { panelFree(P); if (S.panel !== P) { toast(why, true); return; } P.err = why; if (P.person) followFile(P); renderPanel(); }
 function savePerson() {
   const P = S.panel;
-  if (!P || !P.person || P.busy || !panelDirty()) return;
-  const id = P.person.person_id, want = Object.assign({}, P.form);
+  if (!P || !P.person || P.busy || !panelDirty() || clashOf(P).length) return;
+  const id = P.person.person_id, want = Object.assign({}, P.form), typed = typedIn(P), seen = JSON.parse(P.orig);
+  // only what was changed goes, with what the form had seen: the service refuses when somebody else has changed the same meanwhile
+  const person = { person_id: id, was: { role: seen.role || null, rep: seen.rep || null, sells: seen.sells } };
+  for (const k of typed) person[k] = want[k];
   P.busy = P.saving = true; P.err = null;
   const run = saveRun({ key: personKey(id), kind: "snap",
-    send: () => api("save_person", { person: { person_id: id, role: want.role, rep: want.rep, sells: want.sells } }),
-    stands: () => { const p = personById(id); return !!p && sameText(p.role, want.role) && sameText(p.rep, want.rep) && !!p.sells === want.sells; },
+    send: () => api("save_person", { person }),
+    stands: () => { const p = personById(id), now = p && formFor(p); return !!p && typed.every((k) => (k === "sells" ? now[k] === want[k] : sameText(now[k], want[k]))); },
     took: (r) => {
       if (r) putPerson(r.person);
       const p = personById(id);
@@ -171,7 +206,7 @@ function savePerson() {
       renderAll();
       if (r) load("snap", true);
     },
-    failed: (e, why) => panelFail(P, why),
+    failed: (e, why) => { panelFail(P, why); if (e.raw === CHANGED) load("snap", true); },        // read again: the card shows both
     unsure: () => { panelFree(P); if (S.panel === P) renderPanel(); } });
   renderPanel();
   return run;

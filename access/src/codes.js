@@ -8,11 +8,28 @@ function codeBox(code, id) {
       catch (e) { const r = document.createRange(); r.selectNodeContents(out); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
     } }));
 }
-// A looked-up passcode leaves the card: at once, wherever it is called from.
+/* A looked-up passcode stands in the card (#pass-shown) and nowhere else. codeOf: whose it is and from when, never the code itself;
+   a card that is drawn again takes the box over as it is, unless another passcode has been issued meanwhile. */
+let codeOf = null;
+// it leaves the card at once, wherever this is called from
 function codesAway() {
   const box = $("#pass-shown"), btn = $("#pass-show");
+  codeOf = null;
   if (box) box.replaceChildren();
   if (btn) btn.textContent = tr("Show passcode");
+}
+const codeStamp = (p) => p.person_id + "|" + p.passcode_set_at;
+function codeKept(P) {
+  const box = $("#pass-shown");
+  if (codeOf && P && P.person && box && box.firstChild && codeOf === codeStamp(P.person)) return box;
+  codesAway();
+  return null;
+}
+function codeBack(box) {
+  const now = $("#pass-shown"), btn = $("#pass-show");
+  if (!box) return;
+  if (!now || !btn) { codeOf = null; return; }
+  now.replaceWith(box); btn.textContent = tr("Hide");
 }
 // A passcode on screen: in a dialog of its own, built from the value and dropped with the dialog.
 // own: the passcode is the reader's own, and issuing it ended their session. The page stays as it is while they read
@@ -71,12 +88,13 @@ async function showPasscode() {
   const P = S.panel;
   if (!P || !P.person) return;
   const box = $("#pass-shown"), btn = $("#pass-show");
-  if (box.firstChild) { box.innerHTML = ""; btn.textContent = tr("Show passcode"); return; }
+  if (box.firstChild) { codesAway(); return; }
   btn.disabled = true;
   try {
     const tok = S.token;
     const r = await api("show_passcode", { person_id: P.person.person_id });
     if (gone(tok) || S.panel !== P || !$("#pass-shown")) return;
+    codesAway(); codeOf = codeStamp(P.person);
     $("#pass-shown").append(codeBox(r.passcode, "pass-out"));
     $("#pass-show").textContent = tr("Hide");
     load("snap", true);
