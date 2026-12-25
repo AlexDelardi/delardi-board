@@ -91,7 +91,7 @@ module.exports = async (run, browser) => {
     check("Refresh reads again", n("snapshot") === 4);
     // a reading that fails: the old one stays, with its time
     mock.lost.snapshot = "drop"; await page.click("#refresh"); await page.waitForSelector("#stale-err");
-    check("a reading that fails is said, what stands there keeps its time", /What stands below is from \d\d:\d\d\./.test(await page.textContent("#stale-err")) && (await page.$$(".cell[data-right]")).length === 25);
+    check("a reading that fails is said, what stands there keeps its time", /What stands below is from \d\d:\d\d\./.test(await page.textContent("#stale-err")) && (await page.$$(".cell[data-right]")).length === 26);
     await page.click("#refresh"); await page.waitForSelector("#stale-err", { state: "detached" });
     // typing stays through a reading, and what was not touched follows the file
     await go(page, "#/people"); await openCard(page, "Zz Nina New"); await idle(page);

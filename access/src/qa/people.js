@@ -10,7 +10,7 @@ module.exports = async (run, browser) => {
     const lena = await row("Zz Lena Lead");
     await openCard(page, "Zz Lena Lead");
     const card = await page.textContent("#person-panel");
-    check("people: the row says the role and how many rights, the card the rep name, the last sign-in and the rights in words", /Head of Sales/.test(lena) && /9 \/ 26/.test(lena) && (await page.getAttribute('.person:has(.person-name:text-is("Zz Lena Lead")) .num', "aria-label")) === "9 of 26 rights" && (await page.inputValue("#p-rep")) === "Zz Lena L." && /Last sign-in 2 Mar 2031/.test(card) && /Rights: 9 of 25/.test(card), lena + card);
+    check("people: the row says the role and how many rights, the card the rep name, the last sign-in and the rights in words", /Head of Sales/.test(lena) && /9 \/ 26/.test(lena) && (await page.getAttribute('.person:has(.person-name:text-is("Zz Lena Lead")) .num', "aria-label")) === "9 of 26 rights" && (await page.inputValue("#p-rep")) === "Zz Lena L." && /Last sign-in 2 Mar 2031/.test(card) && /Rights: 9 of 26/.test(card), lena + card);
     check("people: the chosen person is marked in the list", await page.evaluate(() => [...document.querySelectorAll(".person.is-chosen, .person-open[aria-current]")].map((n) => n.closest(".person").querySelector(".person-name").textContent).join() === "Zz Lena Lead,Zz Lena Lead"));
     check("people: it says whether the passcode can be looked up", /Passcode set earlier/.test(card) && (await openCard(page, "Zz Rita Rep"), /Passcode can be looked up/.test(await page.textContent("#person-panel"))));
     check("people: my own row is marked", /This is you(?!\.)/.test(await row("Zz Tessa Boss")) && !/This is you/.test(lena));
