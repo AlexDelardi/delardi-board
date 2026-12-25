@@ -15,17 +15,48 @@ Two ribbons, each with its scopes:
 
 | File | What |
 |---|---|
-| `app.js` | the page: language, lists (My tasks, Team, Done, and for managers the Archive), the task panel, header, gate |
-| `template.html` | the stylesheet around the shared kit (`ui/kit.css`) |
+| `app.js` | the start: the state, the session and the lock, the header, the routes |
+| `parts.js` | what every screen is built from: page head, frame, group head, list row, tag, facts, empty, loading and error lines, and the text twins for paper |
+| `words.js` | the Russian for every English sentence of the page (`saving.js` and `fresh.js` bring their own) |
+| `dates.js` | the boutique's day, dates as they are written, the groups by due date |
+| `data.js` | the requests to `tasks-api` and the one snapshot the lists are drawn from |
+| `saving.js` | every request that changes something: one at a time, its result, a lost answer, a field changed by two people |
+| `redraw.js` | drawing the page again without taking anything from the person: focus, caret, scroll, an open dialog |
+| `fresh.js` | asking for the lists again, "As of" and Refresh, the open task following what others change |
+| `address.js` | the addresses, and the open task as a step in the history |
+| `lists.js`, `team.js`, `task.js` | My tasks, Done and the Archive · Team · one task: where it stands, the form, the comment, Save |
+| `css/` | the styles around the shared kit (`ui/kit.css`), a file per part; `build.py` holds their order (STYLES) and the scripts' (MODULES) |
+| `template.html` | the shell the build fills |
 | `build.py` | builds `../index.html`: `python3 build.py` |
 | `api/index.ts` | `tasks-api`, the only route to the data; thin: a session gives a name, the database decides |
-| `qa/mock.js`, `qa/test.js` | a stand-in for the API and the page's checks: `node qa/test.js` (`ONLY=`, `SHOTS=`) |
+| `qa/mock.js`, `qa/lib.js`, `qa/test.js` | a stand-in for the API, what the checks share, and their runner: `node qa/test.js [parts]` (`ONLY=`, `SHOTS=`); a part is a file (its list is in the runner), and parts can run side by side |
+| `qa/states.js`, `qa/shots.js` | every screen with the steps that lead to it, on fuller data, and pictures of them: `node qa/shots.js <folder> [states] [widths] [languages]` |
 
 The rules live in the database: `db/migrations/archive/20261124_tsk_1_tasks.sql` and `20261218_tsk_w3_2_archive_handover.sql`, checked by the `db/tests/tsk_t*` files (`db/dev/run_sql_tests.sh tsk_`).
 
-## Typing in the task panel
+## The open task
 
-The comment box and the "Add a step" field are kept in the panel's state (memory only, never browser storage), so a redraw (a tick, a failed check, a Stay) puts the text, focus and caret back, and they count as unsaved typing for every way out (×, scrim, Escape, Back, another task, leaving the page, and Archive, which asks the unsaved question before its own). Save never sends a comment: with a comment or step still pending it saves the task, stays open on it (a new task takes its id, so a second Save makes no other task) and says "Comment not sent yet" / "Step not added yet". It also stays open when the form was changed while Save ran: the saved task becomes the clean baseline and the newer typing stays in the form, unsaved. Send clears only the text it sent: its place in the box is followed through every edit made while it is on its way (typing in front of it or after it keeps that typing), and if the sent text itself was edited or replaced meanwhile the box is kept exactly as it is; a failed Send keeps everything; cancelling either of Archive's two questions keeps every draft; Lock or another sign-in drops the text with the panel. While the panel is open the toast keeps off its fields: beside the panel where there is room (760 px and wider), else at the top over the panel's heading, which stays in place as the panel scrolls.
+From 901 px it stands beside its list (480 px wide, 560 from 1101), with a scroll of its own; the list stays in use and shows which row is open. At 900 px and under it is a full view of its own over the page (`kitLayer`). One layout by width only: turning an iPad moves the same task, with what is typed in it, from one to the other, and waits while a question is open. The line with where the task stands and × stays in sight in both. Closing it gives the focus back to its row. `#list` and `#task-panel` are drawn apart: a list drawn again leaves the open task alone.
+
+Addresses: `#/my`, `#/team`, `#/done`, `#/archive`, and the open task on them, `#/my/<task id>` or `#/my/new`. Opening one from a list is one step in the history, so Back closes the task and not the tool. A link and a reload open it again.
+
+## Typing in the open task
+
+The comment box and the "Add a step" field are kept in the panel's state (memory only, never browser storage), so a redraw (a tick, a failed check, a Stay) puts the text, focus and caret back, and they count as unsaved typing for every way out (×, another task of the list, a tab, Escape, Back, leaving the page, and Archive, which asks the unsaved question before its own). Save never sends a comment: with a comment or step still pending it saves the task, stays open on it (a new task takes its id, so a second Save makes no other task) and says "Comment not sent yet" / "Step not added yet". It also stays open when the form was changed while Save ran: the saved task becomes the clean baseline and the newer typing stays in the form, unsaved. Send clears only the text it sent: its place in the box is followed through every edit made while it is on its way (typing in front of it or after it keeps that typing), and if the sent text itself was edited or replaced meanwhile the box is kept exactly as it is; a failed Send keeps everything; cancelling either of Archive's two questions keeps every draft; Lock or another sign-in drops the text with the panel, and the next sign-in of the same person says so. The toast keeps off the fields: beside the open task it stands over the list, in the full view at the top over the pinned line.
+
+## Saving
+
+Every request that changes something goes through `saveRun()`: one after the other, never two at once, and its result is always told, in the open task or, when that is gone, in a line at the foot of the page. A reason stays until it is closed. A way out of a task whose save is on its way waits for the answer.
+
+Save reads the task first and sends only the fields this person changed, so what somebody else saved meanwhile stays. A field both have changed is asked about once ("Theirs" / "Yours"). When no answer came, the page asks the service whether the change is on file; if that fails too, the next press looks before it sends, so nothing is stored twice.
+
+## Fresh lists
+
+The snapshot is asked for at the start, on a tab, on coming back to the page, by Refresh, and quietly every four minutes while somebody is using the page (the service counts every request as use, so an iPad left alone must stay quiet to end its session). The lists stay while a new one is on its way and when it fails; "As of" is the time they were read. An open task takes over what others changed where nothing was typed.
+
+## Paper
+
+Printing leaves out the bar, the tabs and the buttons. An open task is printed alone and whole, its boxes as text; without one the list is printed.
 
 ## The Archive
 

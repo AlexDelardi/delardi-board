@@ -1,0 +1,9 @@
+/* My tasks, Done, the Archive (lists.js): what their rows hold. The row itself is base.css, and Team's rows are the same. */
+.meta-bit { color: var(--slate); font: 13px/1.4 var(--sans); }
+.due.late { font-weight: 700; }
+.task.is-done .task-title { color: var(--slate); text-decoration: line-through; }
+.task .quick { flex: none; margin-right: 12px; padding: 0 14px; font-size: 13px; }
+.client-tag { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 13px; }
+.is-archived .arch .when { white-space: nowrap; }
+.list-note { margin: 12px 0 0; }
+@container kit-frame (max-width: 480px) { .task .quick { margin-right: 8px; padding: 0 10px; } }

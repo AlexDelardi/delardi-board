@@ -1,0 +1,21 @@
+/* Team (team.js): the filters; a column per scope from 1100 px while no task is open beside it, else one list under another. */
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 16px 0; }
+.filter { display: flex; flex: 1 1 140px; flex-direction: column; gap: 4px; min-width: 0; }
+.filter.grow { flex: 1 1 220px; }
+#drag-hint { display: none; margin: 0 0 12px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.col { min-width: 0; }
+.col-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 0 0 8px; border-bottom: 2px solid var(--navy); color: var(--navy-deep); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.col .none { margin: 0; padding: 12px 0; }
+.col.is-over { background: var(--mist); outline: 2px dashed var(--navy); outline-offset: 2px; }
+.col .task.is-dragging { opacity: .45; }
+@media (min-width: 1100px) {
+  .layout:not(.with-task) #drag-hint { display: block; }
+  .layout:not(.with-task) .cols { grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 16px; }
+  .layout:not(.with-task) .col { min-height: 120px; }
+  .layout:not(.with-task) .col .task { flex-direction: column; align-items: stretch; gap: 0; padding-bottom: 12px; }
+  .layout:not(.with-task) .col .task-open { grid-template-columns: minmax(0, 1fr); align-self: auto; padding-left: 8px; }
+  .layout:not(.with-task) .col .task-end { grid-column: 1; grid-row: auto; text-align: left; }
+  .layout:not(.with-task) .col .task .quick { align-self: flex-start; margin: 0 0 0 8px; }
+  .col .task[draggable="true"] { cursor: grab; }
+}

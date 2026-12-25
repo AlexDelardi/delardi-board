@@ -30,7 +30,8 @@ const ribbonOf = (scope) => (SCOPES.find((s) => s.scope_id === scope) || {}).rib
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
 const day = (n) => { const d = new Date(today() + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
-let tasks, comments, logs, sessions, calls, failNext, expired, seq;
+let tasks, comments, logs, sessions, calls, failNext, expired, seq, steps;
+let lastComment = 1;
 const delay = {};
 function mk(o) {
   seq++;
@@ -43,7 +44,7 @@ function mk(o) {
   return t;
 }
 function reset() {
-  tasks = []; comments = {}; logs = {}; sessions = new Map(); calls = []; failNext = null; expired = false; seq = 0;
+  tasks = []; comments = {}; logs = {}; sessions = new Map(); calls = []; failNext = null; expired = false; seq = 0; steps = 900000;
   for (const k of Object.keys(delay)) delete delay[k];
   mk({ scope_id: 2, title: "Call back about the ring size", owner: "Zz Rita Rep", due_on: day(-2), priority: "high", clients: ["ZZC-0001"], checklist: [{ body: "Find the size", done: true }, { body: "Call" }] });
   mk({ scope_id: 1, title: "Polish the window display", owner: "Zz Rita Rep", due_on: day(0) });
@@ -82,7 +83,12 @@ function find(u, id) {
   if (!t || !canSee(u, t)) fail(409, "That task was not found.");
   return t;
 }
+// A save that is refused changes nothing, as in the database.
 function save(u, p) {
+  const t = p && p.task_id && tasks.find((x) => x.task_id === p.task_id), was = t && Object.assign({}, t), n = tasks.length;
+  try { return saveIt(u, p); } catch (e) { if (t) Object.assign(t, was); tasks.length = n; throw e; }
+}
+function saveIt(u, p) {
   let t, changed = [];
   if (!p || typeof p !== "object") fail(400, "task must be an object.");
   if (!p.task_id) {
@@ -95,7 +101,7 @@ function save(u, p) {
   } else {
     t = find(u, p.task_id);
     if (t.archived) fail(409, "This task is archived. Restore it to change it.");
-    if ("title" in p) { if (!String(p.title || "").trim()) fail(409, "Give the task a title."); t.title = String(p.title).trim(); changed.push("title"); }
+    if ("title" in p) { if (!String(p.title || "").trim()) fail(409, "Give the task a title."); const v = String(p.title).trim().slice(0, 200); if (v !== t.title) { t.title = v; changed.push("title"); } }
     if ("scope_id" in p && p.scope_id !== t.scope_id) { if (ribbonOf(p.scope_id) !== ribbonOf(t.scope_id)) fail(409, "A task stays on its ribbon: choose one of its scopes."); t.scope_id = p.scope_id; changed.push("scope"); }
   }
   const ribbon = ribbonOf(t.scope_id);
@@ -118,10 +124,14 @@ function save(u, p) {
   if ("clients" in p) {
     if (!u.crm) fail(409, "Tagging a client needs CRM access.");
     for (const id of p.clients) if (!CLIENTS.some((c) => c.client_id === id)) fail(409, "That client was not found.");
-    t.clients = [...new Set(p.clients)]; changed.push("clients");
+    const ids = [...new Set(p.clients)], same = ids.length === t.clients.length && ids.every((x) => t.clients.includes(x));
+    if (!same) { t.clients = ids; changed.push("clients"); }
   }
   if ("checklist" in p) {
-    t.checklist = p.checklist.filter((c) => String(c.body || "").trim()).map((c, i) => ({ item_id: c.item_id || Date.now() % 1e9 * 10 + i, body: String(c.body).trim(), done: !!c.done }));
+    if (p.checklist.length > 40) fail(409, "A checklist takes up to 40 steps.");
+    // as tsk_save: a step not in the list is deleted; one with an id that is no longer there is written anew
+    const known = new Set(t.checklist.map((c) => c.item_id));
+    t.checklist = p.checklist.filter((c) => String(c.body || "").trim()).map((c) => ({ item_id: known.has(c.item_id) ? c.item_id : ++steps, body: String(c.body).trim(), done: !!c.done }));
     changed.push("checklist");
   }
   t.updated_at = new Date().toISOString();
@@ -146,7 +156,7 @@ function handle(body) {
       return [200, { me: { name: u.name, floor: u.floor, backoffice: u.backoffice, manage: !!u.manage, sensitive: !!u.sensitive, crm: !!u.crm, inbox: false },   // the database still sends both inbox keys, always false and 0; the page reads neither
         scopes: SCOPES.filter((s) => u[s.ribbon]),
         people: Object.values(PASSCODES).filter((p) => p.floor || p.backoffice).map((p) => ({ name: p.name, floor: !!p.floor, backoffice: !!p.backoffice })).sort((a, b) => a.name.localeCompare(b.name)),
-        tasks: tasks.filter((t) => !t.archived && canSee(u, t)).map((t) => out(u, t)),
+        tasks: tasks.filter((t) => !t.archived && canSee(u, t) && (t.status !== "done" || Date.parse(t.done_at) > Date.now() - 60 * 86400000)).map((t) => out(u, t)),
         inbox: 0 }];
     }
     if (action === "task") return [200, detail(u, find(u, body.task_id))];
@@ -154,20 +164,23 @@ function handle(body) {
     if (action === "tick") {
       const t = tasks.find((x) => x.checklist.some((c) => c.item_id === body.item_id));
       if (!t || !canSee(u, t)) fail(409, "That task was not found.");
+      if (t.archived) fail(409, "This task is archived. Restore it to change it.");
       t.checklist.find((c) => c.item_id === body.item_id).done = body.done === true;
+      t.updated_at = new Date().toISOString();   // as tsk_tick does
       return [200, out(u, t)];
     }
     if (action === "comment") {
       const t = find(u, body.task_id);
       if (!String(body.body || "").trim()) fail(409, "Write the comment first.");
-      (comments[t.task_id] = comments[t.task_id] || []).push({ comment_id: Date.now(), body: String(body.body).trim(), author: u.name, at: new Date().toISOString() });
+      lastComment = Math.max(lastComment + 1, Date.now());
+      (comments[t.task_id] = comments[t.task_id] || []).push({ comment_id: lastComment, body: String(body.body).trim(), author: u.name, at: new Date().toISOString() });
       t.updated_at = new Date().toISOString();   // as tsk_comment does
       return [200, detail(u, t)];
     }
     if (action === "archive") {
       const t = find(u, body.task_id);
       if (!u.manage) fail(409, "Only a manager can archive a task.");
-      t.archived = body.on !== false; log(t, t.archived ? "archived" : "restored", u.name);
+      t.archived = body.on !== false; t.updated_at = new Date().toISOString(); log(t, t.archived ? "archived" : "restored", u.name);
       return [200, out(u, t)];
     }
     if (action === "client_search") {

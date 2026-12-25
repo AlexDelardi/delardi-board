@@ -1,0 +1,69 @@
+/* One task (task.js): where it stands, its form, the steps, the clients, the comments, the history. */
+/* Beside the list from 901 px: it stays in sight while the page scrolls and scrolls by itself when it is longer. At 900 px and under
+   it is a view over the whole page (kitLayer), with where it stands and × pinned at its top. */
+#task-panel { display: flex; flex-direction: column; gap: 16px; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 64px; }
+#task-panel:focus { outline: none; }
+#task-panel > * { flex: none; }
+.panel-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--white); }
+.panel-head .close { flex: none; width: var(--tap); padding: 0; font-size: 22px; line-height: 1; }
+@media (min-width: 901px) {
+  #task-panel { position: sticky; top: calc(var(--kit-pin-h, 113px) + 8px); max-height: calc(100vh - var(--kit-pin-h, 113px) - 24px); max-height: calc(100dvh - var(--kit-pin-h, 113px) - 24px); }
+  .panel-head { margin: -20px -20px 0; padding: 8px 8px 4px 20px; }      /* pinned as long as its frame is in sight */
+}
+@media (max-width: 900px) {
+  #task-panel { position: fixed; inset: 0; z-index: 100; padding: 0 16px calc(24px + env(safe-area-inset-bottom, 0px)); background: var(--white); }
+  .panel-head { min-height: 56px; margin: 0 -16px; padding: 0 4px 0 16px; border-top: 3px solid var(--navy); border-bottom: 1px solid var(--mist); }
+}
+
+.task-form { display: flex; flex-direction: column; gap: 14px; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.steps, .chips, .found, .comment-list, .history ul { list-style: none; margin: 0; padding: 0; }
+.step { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--mist); }
+.step-l { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; min-height: var(--tap); overflow-wrap: anywhere; }
+:is(.step-l, .check) input { flex: none; }
+.step.ticked .step-l span { color: var(--slate); text-decoration: line-through; }
+.step-x, .chip-x { flex: none; min-width: var(--tap); min-height: var(--tap); padding: 0; font-size: 20px; line-height: 1; }
+.add-row { display: flex; gap: 8px; margin-top: 6px; }
+.add-row.top { align-items: flex-start; }
+.add-row :is(input, textarea) { flex: 1 1 auto; min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 2px; min-height: var(--tap); padding-left: 12px; background: var(--card); }
+.chip a { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); color: var(--navy); overflow-wrap: anywhere; }
+.chip > span { padding-right: 12px; }
+#t-piece-link { display: inline-flex; align-items: center; align-self: flex-start; min-height: var(--tap); }
+.found { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.found-pick { justify-content: space-between; gap: 12px; width: 100%; font-weight: 400; text-align: left; }
+.check { display: flex; align-items: center; gap: 10px; min-height: var(--tap); }
+.form-err { margin: 0; color: var(--alert); font-weight: 700; }
+.form-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; }
+/* an archived task: the line that says so with Restore beside it, the fields as they were */
+.archived-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 16px; }
+fieldset.ro { display: flex; flex-direction: column; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.comment { padding: 12px 0; border-bottom: 1px solid var(--mist); }
+.comment .small { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+.comment .small b { color: var(--navy-deep); }
+.comment p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#t-comments .add-row { margin-top: 12px; }
+.from-board { margin: 16px 0 0; }
+.history summary { display: flex; align-items: center; min-height: var(--tap); color: var(--navy); font-weight: 700; cursor: pointer; }
+.history { margin-top: 12px; }
+.history li { padding: 3px 0; overflow-wrap: anywhere; }
+
+/* the question about a field that two people have changed: theirs and mine under the field's name */
+.clash dd { display: flex; gap: 12px; margin: 4px 0 0; }
+.clash dd .small { flex: 0 0 88px; padding-top: 3px; }
+.clash dd .kit-change-val { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; }
+
+/* A message keeps off the fields of the open task (it stays open after a Save while something is pending): beside the list, over
+   the list; in a view of its own at the top, over where the task stands, which is pinned there (× is left clear). */
+@media (min-width: 901px) {
+  body:has(#task-panel) :is(#toast, #toast-stay) { right: auto; left: 24px; transform: none; max-width: calc(100% - 480px - 72px); }
+}
+@media (min-width: 1101px) { body:has(#task-panel) :is(#toast, #toast-stay) { max-width: calc(100% - 560px - 72px); } }
+@media (max-width: 900px) {
+  body:has(#task-panel) #toast { top: 6px; right: 64px; bottom: auto !important; left: 16px; width: auto; max-width: none; padding: 10px 16px; transform: none;
+    /* one line, within the heading's height: a long message is cut (its whole text stays in the toast and its title) */
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 599px) { .two { grid-template-columns: minmax(0, 1fr); } }
