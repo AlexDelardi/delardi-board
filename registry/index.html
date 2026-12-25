@@ -1465,6 +1465,7 @@ function renderGate() {
   if (document.activeElement && app.contains(document.activeElement)) document.activeElement.blur();
 }
 function lockDown() {
+  if (!S.ref) $("#app").innerHTML = "";
   S.token = null;
   crmDrop();
   sstore(SESSION_KEY, null);

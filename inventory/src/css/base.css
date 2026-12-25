@@ -47,6 +47,9 @@ main { padding: 24px 24px 96px; }
 .err-panel p { margin: 0; overflow-wrap: anywhere; }
 .err-h { color: var(--navy-deep); font: normal 17px/1.35 var(--serif); }
 .err-t { color: var(--slate); }
+/* the tool did not open (app.js renderStart): one framed line, the reason and Try again */
+.start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
+.start-err p { margin: 0; overflow-wrap: anywhere; }
 
 /* training: the switch, and a band under the tabs on every screen */
 .kit-tabs .train-toggle { padding: 0 14px; font-size: 13px; }

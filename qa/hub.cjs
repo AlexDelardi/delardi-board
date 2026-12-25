@@ -46,7 +46,8 @@ async function open(browser, w, url, opts = {}) {
       let body = {}; try { body = JSON.parse(r.request().postData() || "{}"); } catch (e) { /* not JSON */ }
       w.toolCalls.push({ url: u, body });
       if (w.toolDelay) await new Promise((res) => setTimeout(res, w.toolDelay));
-      const err = w.toolStatus === 403 ? "This account does not have access to this tool." : "That session is not valid. Enter your passcode again.";
+      if (w.toolStatus === "abort") return r.abort().catch(() => {});
+      const err = w.toolStatus === 403 ? "This account does not have access to this tool." : w.toolStatus === 401 ? "That session is not valid. Enter your passcode again." : "Something went wrong on the server.";
       return r.fulfill({ status: w.toolStatus, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ error: err }) }).catch(() => {});
     }
     if (u.startsWith(BASE)) {
@@ -1913,6 +1914,21 @@ const dir = (id) => DIR[id] || id;
     await o.page.evaluate("lockNow()").catch(() => {}); await atHome(o.page);
     check(id + ": Lock without a line: signed out here, at the sign-in", await o.page.waitForSelector("#signin:not([hidden])", { timeout: 2500 }).then(() => true, () => false) && (await stored(o.page)) === null, { at: o.page.url() });
     await o.ctx.close();
+  });
+  for (const id of TOOLS) for (const how of [500, 429, 503, "abort"]) await run("start in " + id + " " + how, async () => {
+    // a tool whose own service has a short fault while the home page's service knows the session: that says nothing about the
+    // person. The page stays, says why and offers Try again; nobody is asked who this is and nothing is locked.
+    const w = world(), sd = seed(w, "boss"); w.toolStatus = how;
+    const { ctx, page, errors } = await open(browser, w, dir(id) + "/", { seed: sd });
+    const told = await page.waitForFunction((t) => { const m = document.querySelector("#app main"); return !!m && m.textContent.includes(t) && [...m.querySelectorAll("button")].some((b) => b.textContent === "Try again" && b.getClientRects().length); }, how === "abort" ? "No connection." : "Something went wrong on the server.", { timeout: 5000 }).then(() => true, () => false);
+    await wait(page);
+    check(id + ", its service answers " + how + " at the start: the page stays, with the reason and Try again", told && new URL(page.url()).pathname === "/delardi-board/" + dir(id) + "/" && !(await page.$("#hub-cover")), page.url());
+    check(id + ", its service answers " + how + " at the start: signed in to every tool as before, nothing asked, nothing locked", (await stored(page)) === sd.delardi_session && did(w, "me") === 0 && did(w, "lock") === 0 && Object.keys(w.sessions).length === 1, w.calls.map((c) => c.action));
+    check(id + ", its service answers " + how + " at the start: Lock and the menu are there", (await vis(page, LOCK)) && (await vis(page, ".kit-head .kit-burger")));
+    await page.click(LOCK); await atHome(page);
+    check(id + ", its service answers " + how + " at the start: and Lock signs out", await page.waitForSelector("#signin:not([hidden])", { timeout: 2500 }).then(() => true, () => false) && (await stored(page)) === null && did(w, "lock") === 1, { at: page.url(), locks: did(w, "lock") });
+    check(id + ", its service answers " + how + " at the start: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
   });
   await run("gate and Lock", async () => {
     for (const how of [500, 403, "abort", "hang", "page", null]) {

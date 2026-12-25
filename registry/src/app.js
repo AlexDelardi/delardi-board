@@ -606,6 +606,7 @@ function renderGate() {
 }
 // Drop the token and hand over to the home page's sign-in. The sale on screen is set aside (keepSale).
 function lockDown() {
+  if (!S.ref) $("#app").innerHTML = "";            // never opened (startPage): nothing behind the gate
   S.token = null;
   crmDrop();
   sstore(SESSION_KEY, null);
