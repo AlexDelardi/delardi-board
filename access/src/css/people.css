@@ -32,7 +32,7 @@
 /* whose rights these are, whose card this is: the name stays under the bar and the tabs while one scrolls (not in a low window) */
 .to-row { display: none; }
 @media (min-width: 720px) {
-  .to-row { display: inline-flex; visibility: hidden; margin: -10px auto -10px 0; white-space: nowrap; }
+  .to-row { display: inline-flex; flex: none; visibility: hidden; margin: -10px auto -10px 0; white-space: nowrap; }
   .to-row.is-needed { visibility: visible; }
 }
 @media (min-height: 480px) {
