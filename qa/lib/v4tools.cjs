@@ -247,15 +247,15 @@ const TOOLS = {
     api: { 'perf-api': (m, b) => m.handle(b) },
     seed: (m, pass) => ({ session: session('perf_session', m.signIn(pass)) }),
     ready: () => typeof S !== 'undefined' && !S.busy && !!document.querySelector('main .screen') && !document.querySelector('main [aria-busy=true]') && !document.querySelector('#month-loading'),
-    setExp: (st) => ({ performance: { over: st.name === 'managers-past' } }),
+    setExp: (st) => ({ performance: { over: st.name === 'managers-past', folds: st.name === 'inputs' ? ['inputs'] : st.name.startsWith('managers') ? ['managers'] : [] } }),
     states: [
       ...perf(10, 7, 'month', { few: false, ...CHARTS }), ...perf(10, 7, 'month-usd month-neg', CHARTS), ...perf(10, 7, 'month-viewer'), ...perf(10, 5, 'month-empty'), ...perf(0, 0, 'month-error', { errors: 1 }),
       ...perf(0, 0, 'month-ticket month-unsaved'),       // a box over the page: only what is in it is looked at
       ...perf(6, 4, 'year', { few: false, ...CHARTS }), ...perf(6, 4, 'year-neg year-prev year-usd', CHARTS), ...perf(0, 0, 'year-error', { errors: 1 }),
       ...perf(6, 5, 'brands', { few: false, ...CHARTS }), ...perf(6, 5, 'brands-year brands-neg', CHARTS), ...perf(6, 4, 'brands-empty', CHARTS), ...perf(0, 0, 'brands-error', { errors: 1 }),
       ...perf(7, 7, 'incentive', { few: false }), ...perf(7, 7, 'incentive-usd incentive-viewer incentive-err'), ...perf(0, 0, 'incentive-none incentive-confirm'),
-      ...perf(6, 8, 'inputs', { few: false }), ...perf(6, 8, 'inputs-viewer inputs-off inputs-err'), ...perf(5, 3, 'inputs-next'), ...perf(6, 7, 'inputs-undo'), ...perf(6, 5, 'inputs-legacy'), ...perf(0, 0, 'inputs-confirm'),
-      ...perf(3, 1, 'managers', { few: false, set: ['performance.managersEstimate'] }), ...perf(2, 1, 'managers-past', { set: ['performance.managersEstimate'] }), ...perf(1, 0, 'managers-empty'), ...perf(6, 0, 'managers-edit'), ...perf(0, 0, 'managers-delete'),
+      ...perf(6, 8, 'inputs', { few: false, set: ['performance.folds'] }), ...perf(6, 8, 'inputs-viewer inputs-off inputs-err'), ...perf(5, 3, 'inputs-next'), ...perf(6, 7, 'inputs-undo'), ...perf(6, 5, 'inputs-legacy'), ...perf(0, 0, 'inputs-confirm'),
+      ...perf(3, 1, 'managers', { few: false, set: ['performance.managersEstimate', 'performance.folds'] }), ...perf(2, 1, 'managers-past', { set: ['performance.managersEstimate', 'performance.folds'] }), ...perf(1, 0, 'managers-empty'), ...perf(6, 0, 'managers-edit'), ...perf(0, 0, 'managers-delete'),
       ...perf(2, 0, 'my-seller', { few: false }), ...perf(2, 0, 'my-as my-reached my-noelig'), ...perf(1, 0, 'my'),
       ...perf(4, 0, 'rules', { few: false }), ...perf(4, 0, 'rules-form'), ...perf(3, 0, 'rules-viewer'), ...perf(0, 0, 'rules-remove'),
       ...perf(10, 7, 'menu', { few: false }), ...perf(3, 1, 'menu-managers')] },

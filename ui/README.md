@@ -8,7 +8,9 @@ One shared stylesheet (`kit.css`), top bar and menu (`shell.js`), the controller
 - `.kit-tabs` / `.kit-tab` tab row; active tab `[aria-current="page"]` (navy bold, 2 px navy underline). The row **wraps**, it never scrolls sideways; a tab is never squeezed and is at least 44 px each way (48 px high and 28 px apart; on a phone 44 px high and 20 px apart, 12 px under 390 px so that seven Russian tabs take two rows, 89 px). A tool adds no overflow or nowrap rules of its own.
 - `.kit-tabs-side` the tool's own control at the end of the tab row (a switch, a period picker): at the right, and on the next line as a whole when it does not fit beside the tabs.
 - `.kit-top` the block that stays while the page scrolls: `<div class="top kit-top">` with `kitHeader(...)`, `nav.kit-tabs` and, if any, a band; see "What stays pinned" below.
-- `.btn` with `.primary`, `.quiet`, `.danger`, `.big`.
+- `.btn` with `.primary`, `.quiet`, `.danger`, `.big`, and `.subtle`: text alone in navy, underlined under the pointer; with `.close` (or a class of its own that ends in `-x`) a sign without the line. Switched off, by `disabled` or `aria-disabled="true"`, a button does not change under the pointer.
+- `.err-panel`, `.err-box`, `.start-err`: the error panel, one look under the three names the tools have for it: its first line is the title, then what happened, then the button. A tool sets only the space around it.
+- `input`, `select`, `textarea`: 16 px up to 1376 px (the widest tablet held sideways: smaller text makes an iPhone and an iPad zoom in), 15 px above.
 - `input`, `select`, `textarea` styled by element, with a `slate` border (5.9:1 on white; at least 3:1 is checked by `qa/kit.cjs`, and in the tools by `qa/kit-parts.cjs`); disabled: `mist`; `[aria-invalid="true"]` for errors: `alert`; `.lbl` field label. Home keeps its `sky` line in `home.css` until its own step.
 - `.title` page title, `.h2` section title, `.item` item name (Palatino 17/1.35, normal weight, never bold), `.keynum` key number, `.small` small text.
 - `.tbl` table (`thead`, `th`, `td`, `.r` right-aligned); body rows are at least 48 px high (`.tbl tbody tr { height: 48px }`: a row height is a minimum in a table, `td` min-height does nothing).
@@ -21,7 +23,7 @@ One shared stylesheet (`kit.css`), top bar and menu (`shell.js`), the controller
 
 - The v4 look (`.frame`, the filled `.tbl`, `.tbl-matrix`, `.tbl-key`, `.sums`, folding tables, paper) is off until a page asks for it: see "The v4 look" below.
 
-Legacy variables `--muted`, `--page`, `--surface-2` (and the other aliases) are kept with literal hex values; `qa/ui-foundations.cjs` reads them.
+Legacy variables `--muted`, `--page`, `--surface-2` (and the other aliases) are kept with literal hex values; `qa/kit.cjs` reads them.
 
 ## Stacking order
 

@@ -5,7 +5,7 @@
   --serif: "Palatino Linotype", "Book Antiqua", Palatino, serif;
   --sans: "Evolventa", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --tap: 44px; --radius: 0;
-  /* legacy aliases, literal hex on purpose (qa/ui-foundations.cjs reads them) */
+  /* legacy aliases, literal hex on purpose (qa/kit.cjs reads them) */
   --page: #FFFFFF; --surface: #FFFFFF; --surface-2: #EEF1F7;
   --ink: #001A4A; --ink-2: #5B6478; --muted: #5B6478;
   --line: #D3DCE9; --grid: #D3DCE9; --border: #D3DCE9;

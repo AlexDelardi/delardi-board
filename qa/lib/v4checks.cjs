@@ -1794,6 +1794,16 @@ async function chartTableParity(page, exp) {
   return out.map(([s, d]) => f(s, d));
 }
 
+// Performance (section 2, "Folding table"): the target split of Inputs folds at 800 px inside its frame, a manager's lines at 900: the
+// shared foldPoints check, at the limit minus one, the limit and the limit plus one, and as the page stands. The state names which of
+// them it shows: exp.performance.folds: ['inputs'] or ['managers']; a state that names none, or one that is not here, is a finding.
+const PERF_FOLDS = { inputs: { table: '.tbl.in-split', frame: '.frame:has(.tbl.in-split)', limit: 800 }, managers: { table: '.tbl.mgr-lines', frame: '.frame:has(.tbl.mgr-lines)', limit: 900 } };
+async function performanceFolds(page, exp) {
+  const ids = (exp && exp.performance && exp.performance.folds) || [], f = mk('performanceFolds');
+  const o = ids.length ? ids.filter(x => !PERF_FOLDS[x]).map(x => f('exp.performance.folds', 'no fold "' + x + '" here (' + Object.keys(PERF_FOLDS).join(', ') + ')')) : [f('exp.performance.folds', 'the state does not say which table folds')];
+  return o.concat((await foldPoints(page, { folds: ids.filter(x => PERF_FOLDS[x]).map(x => PERF_FOLDS[x]) })).map(x => Object.assign(x, { check: 'performanceFolds' })));
+}
+
 // Performance Managers (section 2, "Sums box", and section 8): under the lines of every card stands the box of its sums, on card with a
 // 3 px navy rule over it; one of its lines, the estimate, is in Bold with its figure, and no other is. While the month runs the line is
 // called an estimate; once it is over it is the total. exp.performance: { card, sums, over (the month is over) }
@@ -1985,7 +1995,8 @@ const TOOL_SETS = {
     { id: 'bottomBar', text: 'Bottom bar to 720', status: 'proved', data: CRM_BAR, run: crmBottomBar }] },
   performance: { title: 'Performance', step: 'V4b', screens: ['performance', 'perf-year', 'perf-brands', 'perf-incentive', 'perf-inputs', 'perf-managers', 'perf-my'], assertions: [
     { id: 'chartTableParity', text: 'Chart/table parity: every chart value in the table at its width, named omissions only, drawn as long as the figure', status: 'proved', data: { tables: CHART_TABLES }, run: chartTableParity },
-    { id: 'managersEstimate', text: 'Managers: the estimate alone in Bold in the sums box', status: 'proved', data: { words: ESTIMATE }, run: managersEstimate }] },
+    { id: 'managersEstimate', text: 'Managers: the estimate alone in Bold in the sums box', status: 'proved', data: { words: ESTIMATE }, run: managersEstimate },
+    { id: 'folds', text: 'Fold points on the frame\'s inner width: the target split of Inputs 800, a manager\'s lines 900', status: 'proved', data: { folds: PERF_FOLDS }, run: performanceFolds }] },
   tasks: { title: 'Tasks', step: 'V5', screens: ['tasks'], assertions: [
     { id: 'panelWidths', text: 'The open task: a view over the whole window to 900; beside its list 480 px from 901, 560 px from 1101', status: 'proved', data: { width: TASK_WIDTH }, run: tasksPanelWidths },
     { id: 'factsColumns', text: 'Facts columns: two at 1100 and under, four from 1101', status: 'proved', data: { columns: TASK_FACTS }, run: tasksFactsColumns }] },
