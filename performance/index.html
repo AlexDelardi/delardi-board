@@ -1365,6 +1365,7 @@ function kitHubIn(tools, id) {
   const keys = [id].concat(t && Array.isArray(t.aliases) ? t.aliases : []);
   return keys.some(function (k) { return tools[k] === true; });
 }
+let kitHubAsking = false;
 function kitHubGate(tool, why) {
   if (!kitHubOn()) return false;
   if (!kitHubTool) kitHubTool = tool;
@@ -1373,15 +1374,22 @@ function kitHubGate(tool, why) {
   if (kitHubLeaving) return true;
   const h = kitHubRead();
   if (!h) { kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
+  if (kitHubNoPlaceOn) { kitHubCall('lock', { token: h.token }); kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
+  if (kitHubAsking) return true;
+  kitHubAsking = true;
   kitHubCall('me', { token: h.token }).then(function (r) {
-    if (r.status === 0) { kitHubHome(''); return; }
-    if (r.status === 200 && r.data.tools && !kitHubIn(r.data.tools, id)) {
-      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools, registry: r.data.registry });
+    if (kitHubLeaving) return;
+    const now = kitHubRead();
+    if (!now || now.token !== h.token) { kitHubHome(now ? '' : kitHubNext(tool, why)); return; }
+    const tools = r.status === 200 && r.data ? r.data.tools : null;
+    if (r.status !== 401 && (!tools || typeof tools !== 'object')) { kitHubHome(''); return; }
+    if (tools && !kitHubIn(tools, id)) {
+      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: tools, registry: r.data.registry });
       kitHubHome('denied=' + id);
       return;
     }
-    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, r.status === 401 ? 'ended' : why)); };
-    if (r.status === 200) kitHubCall('lock', { token: h.token }).then(done); else done();
+    const done = function () { if (kitHubLeaving) return; kitHubClear(); kitHubHome(kitHubNext(tool, tools ? why : 'ended')); };
+    if (tools) kitHubCall('lock', { token: h.token }).then(done); else done();
   });
   return true;
 }

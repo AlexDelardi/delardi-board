@@ -240,8 +240,15 @@ function kitHubIn(tools, id) {
   return keys.some(function (k) { return tools[k] === true; });
 }
 // The tool is locked (no session, or its API refused it). → true: the home page takes over (the tool draws
-// nothing). The home page's API says which case it is: the person has no access to this tool (they stay signed in and
-// are told so), or the session is over or was locked (signed out everywhere, sign in again and come back).
+// nothing). The home page's API says which case it is:
+//   200, no right to this tool: the person stays signed in and is told so;
+//   200, although the tool's own API refused: the session is ended everywhere, sign in again and come back;
+//   401: the server ended the session: the same, and the home page says so;
+//   anything else (no line, 403, 429, 5xx, a 200 that is not its answer): that says nothing about the person. They stay signed
+//   in and the home page opens, asks again itself, says what is wrong and offers "Try again". It is not told which tool
+//   sent it, so it never leads back there by itself: the two cannot send each other round while the server fails.
+// A Lock the person pressed (kitHubNoPlace) asks nothing: the session ends here at once, whatever the server says.
+let kitHubAsking = false;
 function kitHubGate(tool, why) {
   if (!kitHubOn()) return false;
   if (!kitHubTool) kitHubTool = tool;
@@ -250,16 +257,22 @@ function kitHubGate(tool, why) {
   if (kitHubLeaving) return true;
   const h = kitHubRead();
   if (!h) { kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
+  if (kitHubNoPlaceOn) { kitHubCall('lock', { token: h.token }); kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
+  if (kitHubAsking) return true;                                 // a tool may draw its locked page more than once
+  kitHubAsking = true;
   kitHubCall('me', { token: h.token }).then(function (r) {
-    if (r.status === 0) { kitHubHome(''); return; }              // no connection: the home page says so
-    if (r.status === 200 && r.data.tools && !kitHubIn(r.data.tools, id)) {
-      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools, registry: r.data.registry });
+    if (kitHubLeaving) return;                                   // locked or signed in afresh in another tab: on its way already
+    const now = kitHubRead();
+    if (!now || now.token !== h.token) { kitHubHome(now ? '' : kitHubNext(tool, why)); return; }   // the same, not heard of yet
+    const tools = r.status === 200 && r.data ? r.data.tools : null;
+    if (r.status !== 401 && (!tools || typeof tools !== 'object')) { kitHubHome(''); return; }
+    if (tools && !kitHubIn(tools, id)) {
+      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: tools, registry: r.data.registry });
       kitHubHome('denied=' + id);
       return;
     }
-    // a 401 means the server ended the session: the home page says so
-    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, r.status === 401 ? 'ended' : why)); };
-    if (r.status === 200) kitHubCall('lock', { token: h.token }).then(done); else done();
+    const done = function () { if (kitHubLeaving) return; kitHubClear(); kitHubHome(kitHubNext(tool, tools ? why : 'ended')); };
+    if (tools) kitHubCall('lock', { token: h.token }).then(done); else done();
   });
   return true;
 }
