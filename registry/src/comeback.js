@@ -32,7 +32,8 @@ function comeBack(k, refusal) {
   S.sale = saleForNow(k.sale);
   S.lastPct = k.lastPct === undefined ? null : k.lastPct;
   S.refusal = refusal ? Object.assign({}, refusal, { sale: S.sale }) : null;
-  S.back = { id: k.id || newPostRef(), account: k.account, mode: k.mode, at: k.at || new Date().toISOString(), sale: S.sale, written: null, warned: false };
+  // k.suspending: read back from the tab, and still not known; the mark goes only once the list was read (stillSuspending)
+  S.back = { id: k.id || newPostRef(), account: k.account, mode: k.mode, at: k.at || new Date().toISOString(), sale: S.sale, written: null, warned: false, suspending: k.suspending };
   return saveBack();
 }
 // The frozen copy of the same sale, once the newer one is safe or the sale is over.

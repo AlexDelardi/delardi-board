@@ -11,7 +11,7 @@
 .sale-find { position: relative; display: flex; align-items: flex-end; gap: 12px; }
 .sale-find .search { flex: 1 1 auto; min-width: 0; }
 .sale-find .field-stack { flex: 0 0 220px; min-width: 0; }
-.sale-find .field-stack select { width: 100%; }
+.sale-find .field-stack select { width: 100%; padding-right: 8px; }   /* the browser keeps the room of its arrow by itself */
 /* a search field with its magnifier (app.js searchBox): also in Tickets and in the client panel */
 .q-box { position: relative; display: block; }
 .q-box input { font-size: 16px; padding-left: 40px; text-overflow: ellipsis; }

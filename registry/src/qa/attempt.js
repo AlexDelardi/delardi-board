@@ -488,6 +488,33 @@ module.exports = async (run, browser) => {
       (await s.page.evaluate(() => S.drafts.length)) === (done ? 1 : 0) && ((await backIn(s.page)) === null) === done);
     await end(N, s, 0);
   });
+  // slice 6.7, second round: the list cannot be read after the reload, so the mark must still be there for the next one
+  await run("back: loaded again while it is being suspended, the list not read", async () => {
+    const s = await start({ mode: "live", plan: { post_once: "lost" } }), N = "back suspending, list not read: ", held = [];
+    await s.page.click("#post");
+    await back(s.page);
+    await s.page.click("#back");
+    let list = "abort";
+    await s.page.route(API, async (r) => {
+      const b = JSON.parse(r.request().postData() || "{}");
+      if (b.action === "drafts" && list === "abort") return r.abort("failed");
+      if (b.action !== "suspend") return r.fallback();
+      mock.handle(b);                                              // done, and the page goes before the answer
+      held.push(r);
+    });
+    await s.page.click("#suspend");
+    for (let k = 0; !held.length && k < 200; k++) await s.page.waitForTimeout(5);
+    for (const n of [1, 2]) {
+      await s.page.reload();
+      await s.page.waitForFunction(() => !S.locked && S.ref && S.draftsErr);
+      check(N + `loaded again (${n}): not known yet, the sale on screen, and the tab still says so`, (await s.page.evaluate(() => S.sale.lines.length)) === 1 && (await backIn(s.page) || {}).suspending === true, JSON.stringify((await backIn(s.page) || {}).suspending));
+    }
+    list = "pass";
+    await s.page.reload();
+    await s.page.waitForFunction(() => !S.locked && S.ref && Array.isArray(S.drafts) && !S.sale.lines.length, null, { timeout: 3000 }).catch(() => {});
+    check(N + "once the list is read: it is there, not on screen as well", (await s.page.evaluate(() => S.drafts.length + "/" + S.sale.lines.length)) === "1/0" && (await backIn(s.page)) === null, await s.page.evaluate(() => S.drafts.length + "/" + S.sale.lines.length));
+    await end(N, s, 0);
+  });
   await run("back: two copies of one sale in the tab", async () => {
     const s = await start({ mode: "training", plan: { post_once: "lost" } }), N = "back twice: ";
     await s.page.click("#post");

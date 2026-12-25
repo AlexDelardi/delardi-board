@@ -63,7 +63,8 @@ The brand marks (`brand/`) are substituted as data URIs.
   names the three that have none there: the posting and its check keep their own rules, below). When no answer came, the
   line was cut, or the server failed (408, 5xx), a request that changes something may still have worked (`notKnown`):
   Suspend, Cancel of a suspended sale and Void then say that it is not known and where to look, never that nothing
-  happened. A refusal (4xx) is said as it is.
+  happened. A refusal (4xx) is said as it is. When the page of the ticket was left before the answer to Void, both are said
+  in a notice, with the ticket's number.
 - **What could not be read** is never shown as empty: the list of tickets, a ticket and the suspended sales say so in the error
   panel (`errorPanel`) with "Try again".
 - **Idle lock:** on a touch device, 15 minutes without a touch sends the
@@ -82,7 +83,8 @@ The brand marks (`brand/`) are substituted as data URIs.
   before a changed amount is thrown away. Lock closes all of them without asking. A sheet that a late answer opens under
   Help or a question waits there until that is closed. `modal()` with the id of an open sheet draws it afresh in place;
   close one with its `close()` or `closeModal(id)`, never by taking it out of the page.
-- **Notices** (`toast(text)`) go after 3 seconds; on the sale they stand clear of the total and Payment. An error (`toast(text, true)`) stays until its ✕, the next error or Lock; a notice that comes meanwhile stands over it for its 3 seconds.
+- **Notices** (`toast(text)`) go after 3 seconds; on the sale they stand clear of the total and Payment. An error (`toast(text, true)`) stays until its ✕, the next error or Lock; a notice that comes meanwhile stands over it for its 3 seconds. Only the notice that the same
+  thing has worked now takes its place (`toast(text, false, about)`: the same sale suspended, the same number cancelled, the same ticket voided).
 - **Leaving the till:** a tool in the menu and the wordmark ask "Leave the till?"
   («Уйти из кассы?») when the sale on screen has lines — Leave / Stay. With no
   lines they just go. While locked, `#app` is `inert`.
@@ -106,6 +108,11 @@ The brand marks (`brand/`) are substituted as data URIs.
   was last read.
   When Suspend or Post is refused with "another sale is suspended", a pop-up
   offers to resume or cancel that sale.
+  When Cancel was not answered and that sale is on screen, the next list that was really read, in the mode the sale is
+  suspended in, decides (`draftGone`): its number is there, nothing changes; it is not there, the sale is freed of the number (the
+  server would refuse every Suspend and Post with it) and the page says that the till cannot tell whether it was cancelled or
+  posted by a colleague. It cannot be sold twice: what a colleague posted is sold, and the database refuses a sold piece.
+  Only in Training, where no piece is sold, can a second test ticket come of it.
 - **A discount that cannot be read** stays in its field with a sentence under the
   line; the total, Payment and "{p}% for all lines" wait for it: the button leads to the
   field and never puts an earlier discount in its place.
@@ -124,7 +131,7 @@ The brand marks (`brand/`) are substituted as data URIs.
   receipt, and a login with the void right can void a posted one, with a
   reason and a confirm; the page then reminds you to cancel the fiscal receipt
   in Era as well. A void refused because the ticket changed meanwhile (409) reads the ticket again: one voided elsewhere is
-  shown as void, with a line saying so. Only a missing reason marks the reason field. Test sales are offered only while the
+  shown as void, with a line saying so; when it cannot be read again, the refusal says that the page may be out of date. Only a missing reason marks the reason field. Test sales are offered only while the
   till is in training.
 - **Admin:** Training / Live with a confirm that says what Live means, the
   go-live date, and "Clear test sales" (confirm), which says how many test

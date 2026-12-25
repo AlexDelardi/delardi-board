@@ -678,6 +678,37 @@ module.exports = async (run, browser) => {
     check("seller of a piece: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
+  // slice 6.7, second round: the seller of the sale, and the store's shared list in both pickers
+  await run("seller of the sale is whole", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    for (const c of LONG.slice(0, 2)) await addLine(page, c);
+    // the page hears of a new width with the next frame
+    const wide = async (w) => { await page.setViewportSize({ width: w, height: 800 }); await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))); };
+    for (const lang of ["en", "ru"]) for (const seller of ["", "Shared (store)"]) {
+      await page.evaluate(([l, s]) => { LANG = l; S.sale.seller = s; renderAll(); }, [lang, seller]);
+      const cut = [], words = new Set();
+      for (const w of [360, 390, 600, 768, 899, 900, 1023, 1024, 1180, 1280, 1440, 1850]) {
+        await wide(w);
+        const r = await page.evaluate(() => [...document.querySelectorAll("#seller, .l-seller-pick")].map((n) => {
+          const cs = getComputedStyle(n), c = document.createElement("canvas").getContext("2d"), t = n.selectedOptions[0].textContent;
+          c.font = `${cs.fontWeight} ${Math.max(16, parseFloat(cs.fontSize))}px ${cs.fontFamily}`;
+          return { id: n.id || "line", t, need: c.measureText(t).width + 22, room: n.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), h: n.getBoundingClientRect().height };
+        }));
+        words.add(r[0].t);
+        cut.push(...r.filter((x) => x.need > x.room + 0.5 || x.h < 43.5).map((x) => `${w} ${x.id} «${x.t}»: ${Math.round(x.need)} in ${Math.round(x.room)}`));
+      }
+      check(`seller of the sale ${lang} ${seller || "none"}: the text is whole at every width`, cut.length === 0, cut.join("; "));
+      if (!seller) check(`seller of the sale ${lang}: the long words where there is room, the short ones where there is none`, [...words].sort().join("|") === (lang === "ru" ? "Выберите продавца…|Продавец…" : "Choose the seller…|Seller…"), [...words].join("|"));
+    }
+    // an iPad turned: the words follow, what was chosen stays
+    await page.evaluate(() => { LANG = "ru"; S.sale.seller = ""; renderAll(); });
+    await wide(900);
+    await page.selectOption("#seller", "Shared (store)");
+    await wide(1180);
+    check("seller of the sale: turned, the seller chosen stays", await page.evaluate(() => S.sale.seller === "Shared (store)" && document.querySelector("#seller").value === "Shared (store)" && document.querySelector("#seller").selectedOptions[0].textContent === "Общий список (бутик)"));
+    check("seller of the sale: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
   await run("sellers of the pieces", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     for (const c of LONG.slice(0, 3)) await addLine(page, c);

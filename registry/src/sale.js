@@ -29,6 +29,7 @@ Object.assign(RU, {
   "no price": "нет цены",
   "Seller": "Продавец",
   "Choose the seller…": "Выберите продавца…",
+  "Seller…": "Продавец…",                          // the same where the field is narrow (sellerWords)
   "Seller: {s}": "Продавец: {s}",
   "As the sale": "Как у продажи",
   "As the sale: {s}": "Как у продажи: {s}",
@@ -313,11 +314,13 @@ document.addEventListener("pointerdown", (ev) => {
 /* ------------------------------------------------------------------- lines */
 // The store's shared list is a seller too: its name in the language on screen, the value as the server knows it.
 const sellerName = (s) => (isShared(s) ? tr(SHARED) : s);
-function sellerOptions(current, emptyLabel) {
+// The same where a field has no room for it: in Russian the store's list without "(бутик)".
+const sellerShort = (s) => (isShared(s) && LANG === "ru" ? "Общий список" : sellerName(s));
+function sellerOptions(current, emptyLabel, name = sellerName) {
   const list = (S.ref && S.ref.sellers) || [];
   const opts = [el("option", { value: "", text: emptyLabel })];
-  for (const s of list) opts.push(el("option", { value: s, text: sellerName(s), selected: s === current ? true : null }));
-  if (current && !list.includes(current)) opts.push(el("option", { value: current, text: sellerName(current), selected: true }));
+  for (const s of list) opts.push(el("option", { value: s, text: name(s), selected: s === current ? true : null }));
+  if (current && !list.includes(current)) opts.push(el("option", { value: current, text: name(current), selected: true }));
   return opts;
 }
 // The sale's seller: chosen once per sale, starts empty.
@@ -327,6 +330,12 @@ function sellerSelect() {
   sellerOptions(S.sale.seller, tr("Choose the seller…")));
   sel.value = S.sale.seller || "";
   return el("label", { class: "field-stack" }, el("span", { class: "lbl", text: tr("Seller") }), sel);
+}
+// From 900 to 1023 px the frame of the lines is at its narrowest, and the field beside the search too (css/sale.css): the
+// short words, under the label "Seller". Elsewhere the long ones. Called by placeSale, so an iPad turned gets them too.
+function sellerWords() {
+  const tight = saleWide.matches && window.innerWidth < 1024;
+  for (const o of $("#seller").options) o.textContent = !o.value ? tr(tight ? "Seller…" : "Choose the seller…") : (tight ? sellerShort : sellerName)(o.value);
 }
 // The figures of the summary: what the pieces cost by the price list, and what the discounts take off.
 const listTotal = () => S.sale.lines.reduce((t, l) => t + (l.price_uzs > 0 ? l.price_uzs : 0), 0);
@@ -377,6 +386,7 @@ function placeSale() {
     if (held) at.focus({ preventScroll: true });
   }
   $("#q").placeholder = tr(window.innerWidth < 600 || (wide && window.innerWidth < 1280) ? "Scan or find a piece" : "Scan or type: barcode, serial, article, name…");
+  sellerWords();
   sideHeight();
 }
 const sideHeight = () => { const n = $("#sale-side"); if (n) n.style.setProperty("--side-h", n.offsetHeight + "px"); };
@@ -514,7 +524,7 @@ function lineSeller(l) {
   const sel = el("select", { class: "l-seller-pick", "aria-label": tr("Seller for this piece") + " " + l.serial,
     onchange: () => { l.seller = sel.value || null; draw(); } });
   const draw = () => {
-    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("As the sale: {s}", { s: sellerName(s) }) : sellerName(s) || tr("As the sale"));
+    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("As the sale: {s}", { s: sellerName(s) }) : sellerShort(s) || tr("As the sale"), sellerShort);
     sel.replaceChildren(...opts.filter((o) => !o.value || o.value !== s || o.value === l.seller));
     sel.value = l.seller || "";
   };
