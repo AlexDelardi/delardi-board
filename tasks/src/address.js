@@ -91,6 +91,9 @@ function dropPanel(away) {
   leftUnsure(p);
 }
 
+// The list alone. After "Leave" the task is gone already (dropTyping, saving.js), its address is not.
+function toList() { if (S.panel) { dropPanel(); return; } addrClose(); renderAll(); }
+
 /* --------------------------------------- the address says where to go
    at the start, after a tab, a link, Back and Forward. */
 function arrive() {
@@ -109,7 +112,7 @@ window.addEventListener("hashchange", () => {
   // Back while a save runs, or an address typed by hand: the task's own goes back at once, and the way out is taken again once it may be
   const list = listAddr(), name = drawnScreen, mine = "#/" + name + "/" + (p.id || "new"), closes = to === "#/" + name;
   addrPush(mine, closes ? 1 : 0);
-  leaveThen(() => { if (closes) { if (S.panel) dropPanel(); } else if (location.hash === to) arrive(); else location.hash = to; });
+  leaveThen(() => { if (closes) toList(); else if (location.hash === to) arrive(); else location.hash = to; });
 });
 
 /* --------------------------------------------- the filters of Team

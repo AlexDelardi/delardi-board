@@ -104,6 +104,59 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // On a phone and an upright iPad the pinned head names the task once its title has gone under it: one line, nothing moves
+  await run("the title in the head", async () => {
+    for (const [w, h, lang] of [[390, 844, "en"], [360, 740, "ru"], [768, 1024, "ru"]]) {
+      mock.reset(); const t = rich(mock), at = "head " + w + " " + lang + ": "; t.notes = Array.from({ length: 40 }, (_, i) => "Zz line " + (i + 1)).join("\n");
+      const { ctx, page, errors, net } = await setup(browser, { width: w, height: h }, { pass: "demo", hash: "#/my/" + t.task_id, keep: true, lang });
+      await opened(page, t.title);
+      const long = "Zz Послепродажное обслуживание и ремонт";
+      if (lang === "ru") { await page.evaluate((x) => { S.doc.scopes.forEach((s) => { s.name_ru = x; }); renderPanel(); }, long); }      // an area with a long name
+      const head = () => page.evaluate(() => { const g = (q) => { const r = document.querySelector(q); return r ? (({ left, top, width, height }) => [left, top, width, height].map((x) => Math.round(x * 10) / 10).join())(r.getBoundingClientRect()) : ""; }, n = document.querySelector("#head-title"), v = (x) => !!x && !!x.getClientRects().length && getComputedStyle(x).visibility === "visible" && getComputedStyle(x).opacity !== "0";
+        return { at: [".panel-head", "#panel-edit", "#panel-close"].map(g).join(" "), title: v(n) ? n.textContent : "", crumb: v(document.querySelector(".panel-head .crumb")), lines: n ? Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)) : 0, cut: !!n && n.scrollWidth > n.clientWidth, dots: n && getComputedStyle(n).textOverflow, hidden: n && n.getAttribute("aria-hidden"), inside: !!n && n.getBoundingClientRect().right <= document.querySelector("#panel-edit, #panel-close").getBoundingClientRect().left && n.getBoundingClientRect().left >= 0 }; });
+      const to = async (y) => { await page.evaluate((v) => { document.querySelector("#task-panel").scrollTop = v; }, y); await quiet(page); };
+      const under = () => page.evaluate(() => Math.round(document.querySelector("#task-name, #t-title").getBoundingClientRect().bottom - document.querySelector(".panel-head").getBoundingClientRect().bottom));      // how far the title still reaches out from under the head
+      const a = await head(), reach = await under();
+      check(at + "the title in sight: the head shows where the task stands", a.title === "" && a.crumb, a);
+      await to(reach - 6); const b = await head();
+      check(at + "a last line of it in sight: still so", b.title === "" && b.crumb && (await under()) > 0, b);
+      const place = await page.evaluate(() => document.querySelector("#t-facts").getBoundingClientRect().top);
+      await to(reach + 4); const c = await head();
+      check(at + "gone under the head: the head has the title, on one line, cut, clear of the buttons", c.title === t.title && !c.crumb && c.lines === 1 && c.cut && c.dots === "ellipsis" && c.inside, c);
+      check(at + "nothing jumps: the head, Edit and × are where they were, the task has moved by the scroll alone", c.at === a.at && Math.abs(await page.evaluate(() => document.querySelector("#t-facts").getBoundingClientRect().top) - (place - 10)) <= 1, [a.at, c.at]);
+      check(at + "Edit and × are 44 px", await page.evaluate(() => ["#panel-edit", "#panel-close"].every((q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })));
+      check(at + "read once: the title of the task is whole for a screen reader, the one in the head is only seen", c.hidden === "true" && (await page.getAttribute("#task-panel", "aria-label")) === t.title && (await page.textContent("#task-name")) === t.title);
+      // a redraw where it stands, and back up
+      await to(900); await page.evaluate(() => renderPanel());
+      check(at + "drawn again further down: the title stays in the head at once", (await head()).title === t.title);
+      await page.evaluate(() => toast("Zz a message")); await quiet(page, 250);
+      check(at + "a message leaves the head free", await page.evaluate(() => { const r = document.querySelector("#toast").getBoundingClientRect(); return r.height > 0 && r.top >= document.querySelector(".panel-head").getBoundingClientRect().bottom && r.bottom <= innerHeight; }));
+      await to(0); const d = await head();
+      check(at + "back at the top: as at first", d.title === "" && d.crumb && d.at === a.at, d);
+      // in the form: the title as it is on file, whatever is typed
+      await edit(page); await page.fill("#t-title", "Zz typed, not saved"); await to(0); const e = await head();
+      check(at + "in the form: its box in sight: where it stands", e.title === "" && e.crumb, e);
+      await to((await under()) + 4); const f = await head();
+      check(at + "in the form: its box gone: the title as saved, × where it was", f.title === t.title && !f.crumb && f.lines === 1 && f.inside && f.at.split(" ").pop() === a.at.split(" ").pop() && f.at.split(" ")[0] === e.at.split(" ")[0], [f, e.at]);
+      // with the word that something is not saved: both, and the head no higher
+      net.save = [250]; await page.click("#panel-save"); await page.fill("#t-notes", "Zz typed on"); await page.waitForFunction(() => !S.panel.busy && !saveNow); await to(300); const g = await head();
+      check(at + "with 'Not saved yet' under it: the title now saved, the head as high as before", g.title === "Zz typed, not saved" && await page.isVisible("#head-unsaved") && g.at === f.at && await page.evaluate(() => { const q = (s) => document.querySelector(s).getBoundingClientRect(), n = q("#head-title"), u = q("#head-unsaved"), p = q(".panel-head"); return n.bottom <= u.top + 1 && u.bottom <= p.bottom && n.top >= p.top; }), [g, f.at]);
+      // on paper the title is there once; at 901 px and more the list says which task it is
+      await page.evaluate(() => window.dispatchEvent(new Event("beforeprint"))); await page.emulateMedia({ media: "print" }); const pr = await head();
+      check(at + "on paper: where it stands, not the title a second time", pr.title === "" && pr.crumb && !(await page.isVisible("#head-unsaved")), pr);
+      await page.emulateMedia({ media: null }); await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+      await page.setViewportSize({ width: 1024, height: 768 }); await quiet(page, 150); await to(300); const wide = await head();
+      check(at + "beside the list: where it stands stays", wide.title === "" && wide.crumb, wide);
+      check(at + "no sideways scroll, no script errors", await noHScroll(page) && errors.length === 0, errors);
+      await ctx.close();
+    }
+    mock.reset();
+    const { ctx, page } = await setup(browser, { width: 390, height: 600 }, { pass: "demo" });
+    await page.click("#new-task"); await page.waitForSelector("#task-form"); await page.evaluate(() => { document.querySelector("#task-panel").scrollTop = 400; }); await quiet(page);
+    check("head, a new task: it has no title yet: 'New task' stays", !(await page.$("#head-title")) && /New task$/.test(await page.textContent(".panel-head .crumb")) && await page.evaluate(() => getComputedStyle(document.querySelector(".panel-head .crumb")).opacity === "1"));
+    await ctx.close();
+  });
+
   // an iPad is turned: beside the list ⇄ a view of its own, and nothing is lost
   await run("turned", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "lead", hash: "#/team" });

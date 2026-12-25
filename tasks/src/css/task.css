@@ -5,7 +5,16 @@
 #task-panel:focus { outline: none; }
 #task-panel > * { flex: none; }
 .panel-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--white); }
-.panel-head .crumb { flex: 1 1 auto; min-width: 0; }
+/* where the task stands, or its title, in the one place (headTitle, task.js): nothing moves when one takes the place of the other; and
+   under it, that something typed is not saved yet */
+.head-at { display: grid; flex: 1 1 auto; grid-template: minmax(21px, auto) / minmax(0, 1fr); align-content: center; min-width: 0; }      /* 21: a line of the title */
+.head-at :is(.crumb, .head-title) { grid-area: 1 / 1; align-self: center; margin: 0; line-height: 1.3; }
+.head-title { display: none; }
+.head-unsaved { margin: 0; color: var(--navy-deep); font: 700 13px/1.3 var(--sans); }
+@media screen and (max-width: 900px) {
+  .titled .head-title { display: block; overflow: hidden; color: var(--navy-deep); font: 16px/1.3 var(--sans); text-overflow: ellipsis; white-space: nowrap; }
+  .titled .crumb { opacity: 0; }      /* still there for a screen reader */
+}
 .panel-head .btn { flex: none; }
 .panel-head .close { width: var(--tap); padding: 0; font-size: 22px; line-height: 1; }
 @media (min-width: 901px) {
@@ -111,8 +120,9 @@
 .clash dd .small { flex: 0 0 88px; padding-top: 3px; }
 .clash dd .kit-change-val { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; }
 
-/* A message keeps off the fields of the open task (it stays open after a Save while something is pending): beside the list, over
-   the list; in a view of its own at the top, over where the task stands, which is pinned there (× is left clear). */
+/* A message keeps off the open task (it stays open after a Save while something is pending): beside the list, over the list. In a view
+   of its own it stands where the kit has it, at the foot, above the bar with Undo and clear of the head; the line that says what is
+   pending is scrolled above it. */
 @media (min-width: 901px) {
   body:has(#task-panel) :is(#toast, #toast-stay) { right: auto; left: 24px; transform: none; max-width: calc(100% - 480px - 72px); }
 }
@@ -121,15 +131,10 @@
 @media (min-width: 901px) { body:has(#task-panel) .kit-undo { right: auto; left: 24px; margin: 0; max-width: min(560px, calc(100% - 480px - 72px)); } }
 @media (min-width: 1101px) { body:has(#task-panel) .kit-undo { max-width: min(560px, calc(100% - 560px - 72px)); } }
 @media (max-width: 900px) { body:has(.kit-undo) #task-panel { padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)); } }
-@media (max-width: 900px) {
-  body:has(#task-panel) #toast { top: 6px; right: 64px; bottom: auto !important; left: 16px; width: auto; max-width: none; padding: 10px 16px; transform: none;
-    /* one line, within the heading's height: a long message is cut (its whole text stays in the toast and its title) */
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  body:has(#panel-edit) #toast { right: 176px; padding: 10px 12px; }      /* Edit stands beside × */
-}
+@media (max-width: 900px) { body:has(#toast.show) #task-panel { scroll-padding-bottom: calc(var(--undo-h, 0px) + 104px + env(safe-area-inset-bottom, 0px)); } }
 @media (max-width: 599px) {
   .two { grid-template-columns: minmax(0, 1fr); }
   .task-read .title { font-size: 22px; }
   #panel-archive { margin-left: -12px; padding-left: 12px; }      /* the frame's padding is 12 px here */
 }
-@media print { .status-now, .due-words, .step-waits, #t-comments > .small:not(.added-by) { display: none !important; } .tag-link { min-height: 0; } }      /* the status is one of the facts */
+@media print { .status-now, .due-words, .step-waits, .head-unsaved, #t-comments > .small:not(.added-by) { display: none !important; } .tag-link { min-height: 0; } }      /* the status is one of the facts */

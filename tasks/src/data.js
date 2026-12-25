@@ -62,7 +62,7 @@ function setRibbon(r) {
   leaveThen(() => {
     S.ribbon = r; sstore(RIBBON_KEY, r);
     S.filters.owner = ""; filtersKeep();
-    if (S.panel) dropPanel(); else renderAll();
+    toList();                                      // address.js
   });
 }
 // A task as the server now has it goes back into the snapshot (or leaves it, when archived), and into the open task when it is

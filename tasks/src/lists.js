@@ -2,7 +2,7 @@
    The rows of a task and the lists they stand in: My tasks, Done, and the Archive of a manager. */
 Object.assign(RU, {
   "Done: {t}": "Готово: {t}", "Undone.": "Отменено.", "Steps: {done} of {all}": "Шаги: {done} из {all}",
-  "Show more": "Показать ещё", "{n} of {all}": "{n} из {all}",
+  "Undo Done": "Вернуть из готовых", "Show more": "Показать ещё", "{n} of {all}": "{n} из {all}",
   "The task is not done any more. Nothing was changed.": "Задача уже не «Готово». Ничего не изменено.",
 });
 /* --------------------------------------------------------------- done, and back
@@ -56,8 +56,8 @@ function press(id, status) {
   last.over = (keep) => { if (!last()) return; if (p) p.setting = null; if (!keep) held.delete(id); };
   return last;
 }
-// The form is saved with another status: it goes by itself (saveTask), and what was pressed before it says no more.
-function pressOver(p) { pressed.set(p.id, ++presses); held.delete(p.id); p.setting = null; }
+// The form is saved with another status: it goes by itself (saveTask), and what was pressed before it says no more. → last(), as press
+function pressOver(p) { const n = ++presses, id = p.id; pressed.set(id, n); held.delete(id); p.setting = null; return () => pressed.get(id) === n; }
 // The bar and the held rows speak of a task as their button has left it. It has moved on, is archived, or is not in the lists any more: they go.
 function heldStill() {
   const now = (id) => S.doc.tasks.find((t) => t.task_id === id), bar = barFor && now(barFor);
@@ -81,7 +81,20 @@ function holdLook() {
   if (lost) { const n = (next && rowNode(next.getAttribute("data-id")) || document).querySelector(next ? ".quick" : "#list h1.title"); if (n) n.focus({ preventScroll: true }); }
 }
 const notTaken = (t, last) => (e) => { last.over(); tellStay(t.task_id, t.title, e); renderAll(); renderPanel(); };
-const settled = (t, r, ms) => { const h = held.get(t.task_id); if (h) { h.busy = false; h.until = Date.now() + ms; } putTask(r); };
+const rest = (id, ms) => { const h = held.get(id); if (h) { h.busy = false; h.until = Date.now() + ms; } };
+const settled = (t, r, ms) => { rest(t.task_id, ms); putTask(r); };
+// The row of a task that was done from the open task is held where it stands in the list beside or behind it.
+const holdRow = (t) => { if (rowNode(t.task_id) && route().name !== "done") hold(t); };
+// The bar once "Done" is on file. was: the task with the status it had; more: the form has saved other fields with it, which stay, so the
+// button says that it takes back "Done" alone.
+function doneBar(was, r, more) {
+  barFor = r.task_id;
+  toastOff("Still saving…");                       // a way out that waited for it: the bar is the answer
+  const name = r.title.length > 44 ? r.title.slice(0, 43).trimEnd() + "…" : r.title;
+  const bar = kitUndo({ text: tr("Done: {t}", { t: name }), lang: LANG, undo: () => takeBack(was) });
+  if (more) bar.el.querySelector(".kit-undo-btn").textContent = tr("Undo Done");
+  clearInterval(holdClock); holdClock = setInterval(holdLook, 200); holdLook();
+}
 // One way for both: a press on the box of its row, and "Done" in the open task (p).
 function markDone(t, p) {
   const id = t.task_id, h = held.get(id), was = h ? h.t : t;          // as it stood before the first of several presses
@@ -89,16 +102,14 @@ function markDone(t, p) {
   if (heldOn(id) && !p) { if (!h.busy && performance.now() - h.at > TAP_MS) takeBack(was).then(() => toast(tr("Undone.")), (e) => { if (e) toast(e.message); }); return; }
   if (!p && !h && justMoved()) return;
   const last = press(id, "done");
-  if (!p || (rowNode(id) && route().name !== "done")) hold(was);      // its row stands in the list beside the open task
+  if (p) holdRow(was); else hold(was);
   saveRun({ panel: p, send: () => api("save", { task: { task_id: id, status: "done" } }), look: lookAt(id, (x) => x.status === "done"),
     failed: notTaken(t, last),
     took: (r) => {
       const stands = last();
       last.over(true);
       if (!stands) { putTask(r); renderAll(); return; }
-      settled(was, r, 0); barFor = id;
-      const name = r.title.length > 44 ? r.title.slice(0, 43).trimEnd() + "…" : r.title;
-      kitUndo({ text: tr("Done: {t}", { t: name }), lang: LANG, undo: () => takeBack(was) });
+      settled(was, r, 0); doneBar(was, r);
       renderAll();
       if (p && p.hist) panelAgain(p);
     } });
