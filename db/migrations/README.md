@@ -568,3 +568,19 @@ Test: `db/tests/cat_t11_fold_arrivals.sql`.
 
 Order: this migration, the drift check and its record, then the merge. The page and the service from before work with it.
 Undo: `db/rollback/perf_w6_01_figures_rollback.sql`. Test: `db/tests/perf_t8_figures.sql`.
+
+## Catalogue: Reserved and Marketing
+
+`20270120_cat_state_01_labels.sql` (Alex, 25 Dec 2026). Staff reserve a piece or lend it to marketing in the Catalogue, without
+Inventory's rights.
+
+- **A right of its own**, `board_users.can_reserve_pieces` ("Reserve and lend pieces" in Access), false for everybody at first.
+  `ops_has_right(…, 'reserve_pieces')`: that right or `can_manage_stock`, and in both cases `can_view_catalogue`.
+- **`cat_set_piece_state`** does four changes only: in stock to reserved or booked out, and back. It writes through
+  `ops_move_state`, as Inventory's buttons do. The caller says what it saw (`p_from`); if the piece has changed since, it refuses.
+- **"Marketing" is the word for `booked_out`.** The state keeps its name in the database.
+- **Three filters**, `reserved`, `marketing`, `damaged`, find every design with such a piece, whatever else of it is in stock.
+  `cat_filter_v2` offers them to a request with `piece_states: true`; without it every answer is as before (`held` too).
+
+Order: this migration, the merge, then catalogue-api v25. The page and the service from before work with it.
+Undo: `db/rollback/cat_state_01_labels_rollback.sql`. Test: `db/tests/cat_t12_piece_states.sql`.

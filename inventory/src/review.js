@@ -36,7 +36,7 @@ const REVIEW_ANSWERS = {
   overdue_in_transit: ["still_in_transit", "not_delivered"],
   dropped_from_incoming: ["still_in_transit", "not_delivered"],
 };
-const ANSWER_WORD = { sold: "Sold", damaged: "Damaged", booked_out: "Booked out", still_in_stock: "Still in stock", still_in_transit: "Still in transit", not_delivered: "Not delivered" };
+const ANSWER_WORD = { sold: "Sold", damaged: "Damaged", booked_out: "Marketing", still_in_stock: "Still in stock", still_in_transit: "Still in transit", not_delivered: "Not delivered" };
 const kindWord = (k) => tr(REVIEW_KIND[k] || humanKey(k));          // REVIEW_KIND, humanKey: piece.js
 const answerWord = (a) => tr(ANSWER_WORD[a] || humanKey(a));
 

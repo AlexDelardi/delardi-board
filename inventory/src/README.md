@@ -92,12 +92,12 @@ login's rights (contract: `api/README.md`):
 | Right | Opens |
 |---|---|
 | `view` (`can_view_stock`) | the list, the piece page, the review queue (read), the export. Without it: 403 at unlock. |
-| `manage` (`can_manage_stock`) | Reserve, Book out, Damaged, Back in stock, Arrived, answering review items, Colibri differences, Import |
+| `manage` (`can_manage_stock`) | Reserve, Marketing, Damaged, Back in stock, Arrived, answering review items, Colibri differences, Import |
 | `edit` (`can_edit_stock` and `can_manage_stock`) | Editor mode on the piece page |
 | `crm` (`can_view_crm`) | a held piece's client **name**; without it the client reference |
 | `cost` | the money on the Origin & cost tab |
 
-Book out and Damaged need a note; Reserve and Back in stock take an optional one.
+Marketing and Damaged need a note; Reserve and Back in stock take an optional one.
 A request that takes longer than 20 seconds is cut and the page says "The server
 did not answer. Try again."; the busy form is released.
 
@@ -109,7 +109,7 @@ did not answer. Try again."; the busy form is released.
 - Filters live in `S.filters` and `S.page` and nowhere else: not in the URL, not in storage. A change goes back to page 1.
 - **Chips** under the row: one a filter (and the sort), each with a button that takes it off, then "Clear all" and the number
   found, "4 of 60 pieces". While the answer to a new filter is on its way the number reads "…", never the old one.
-- **The pieces by state** stand in one line without money (in stock, reserved, booked out, in transit, damaged, not received,
+- **The pieces by state** stand in one line without money (in stock, reserved, marketing, in transit, damaged, not received,
   sold, and "N without price"). Each is a button that shows that state only; pressed again, all. **Totals** opens the values
   in so'm, in a window that goes with the lock, the Training switch and another screen.
 - **Columns:** Piece (photo; the name, under it brand · reference) · Size · Serial · Store (Training only) · State · Arrived
@@ -135,7 +135,7 @@ in Tashkent time; money is `31 500 000 so'm` / `сум`.
 - **Overview** is two frames, side by side from 1024 px, one under the other below that: the piece (photos, the facts with
   Arrived and First seen, hold, actions, the Editor blocks), and what happened to it (History, Open reviews, Sales, Who bought
   it). The other two tabs have a frame for each section.
-- **A form** (Reserve, Book out, Arrived, the Editor's blocks) opens inside its frame on the `card` ground: one field in a row
+- **A form** (Reserve, Marketing, Arrived, the Editor's blocks) opens inside its frame on the `card` ground: one field in a row
   up to 599 px, two from 600 px; the note, the errors and the buttons take the whole row.
 - **Back** returns to where the piece was opened from, through the browser's history, so the list comes back with
   its filters, its scroll and the focus on the row that was opened (the import, Review or Colibri screen as it was,
@@ -158,7 +158,7 @@ in Tashkent time; money is `31 500 000 so'm` / `сум`.
 
 ### Confirms (Tools Design Guideline v3, slice 3.3)
 
-- **Status.** Both ways to change a status ask first with the kit's `kitConfirm`: the action buttons (Reserve, Book out,
+- **Status.** Both ways to change a status ask first with the kit's `kitConfirm`: the action buttons (Reserve, Marketing,
   Damaged, Back in stock, Arrived) as before, and the Editor's Status block: "Change the status of <serial>?" /
   «Изменить статус <serial>?», the row Status: was → becomes in the page's status words, the client and date of a hold
   and "Reason: …" as plain lines, **Change status** / **Изменить статус**. Cancel keeps the choice and the reason.

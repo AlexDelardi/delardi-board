@@ -3,7 +3,7 @@
    page) and the four state changes (spec 2026-11-16; Wave 3 slice 3: the page
    replaced the right-hand panel). renderPiecePage(main, id) is the route;
    showPiece(id) starts it and asks stock-api `piece`; closePiece() drops it
-   and anything in it; pieceBack() is its Back. Changes (Reserve, Book out,
+   and anything in it; pieceBack() is its Back. Changes (Reserve, Marketing,
    Damaged, Back in stock) go through an inline form, the kit's kitConfirm and
    `set_state`; the page then redraws from the answer. Every late answer checks
    S.locked and whether this piece is still the one on screen before it draws.
@@ -15,12 +15,11 @@ Object.assign(RU, {
   "since {d}": "с {d}",
   "Colour": "Цвет",
   "First seen": "Впервые в базе",
-  "Hold": "Резерв и выдача",
+  "Hold": "Резерв и маркетинг",
   "Damage": "Повреждение",
   "Client": "Клиент",
   "Until": "До",
   "Reserve": "Резервировать",
-  "Book out": "Выдать",
   "Back in stock": "Вернуть в наличие",
   "Client reference": "Номер клиента",
   "Hold until": "Держать до",
@@ -53,11 +52,11 @@ Object.assign(RU, {
   "Training": "Учебный",
   "Sale voided": "Продажа аннулирована",
   "Reserve {s}?": "Резервировать {s}?",
-  "Book out {s}?": "Выдать {s}?",
+  "Lend {s} to marketing?": "Выдать {s} в маркетинг?",
   "Mark {s} as damaged?": "Отметить {s} как повреждённое?",
   "Return {s} to stock?": "Вернуть {s} в наличие?",
   "Reserved {s}.": "{s}: зарезервировано.",
-  "Booked out {s}.": "{s}: выдано.",
+  "{s} is with marketing.": "{s}: маркетинг.",
   "Marked {s} as damaged.": "{s}: отмечено как повреждённое.",
   "{s} is back in stock.": "{s}: снова в наличии.",
   "Client: {c}": "Клиент: {c}",
@@ -131,7 +130,7 @@ Object.assign(RU, {
 const REASON_WORDS = {
   initial_load: ["First load", "Первичная загрузка"], arrived: ["Arrived", "Поступило"], shipped: ["Shipped", "Отгружено"], sold: ["Sold", "Продано"],
   refunded: ["Refunded", "Возврат"], reserved: ["Reserved", "В резерве"], released: ["Released", "Снят резерв"],
-  booked_out: ["Booked out", "Выдано"], returned_from_loan: ["Returned", "Возвращено"], damaged: ["Damaged", "Повреждено"],
+  booked_out: ["Marketing", "Маркетинг"], returned_from_loan: ["Returned", "Возвращено"], damaged: ["Damaged", "Повреждено"],
   repaired: ["Repaired", "Отремонтировано"], review_resolved: ["Review resolved", "Проверка закрыта"],
   serial_reused: ["Serial reused", "Повторное использование серийного номера"],
   transfer_sent: ["Sent to another store", "Отправлено в другой магазин"], transfer_received: ["Received", "Принято"],
@@ -253,7 +252,7 @@ const ARRIVE_ERR = { "serial needed": "Enter the serial number.", "serial alread
 const arriveError = (msg) => (ARRIVE_ERR[msg] ? tr(ARRIVE_ERR[msg]) : msg);
 // A piece uploaded in transit without its serial carries a temporary number (T-000123) until it arrives.
 const serialShown = (p) => (p.serial_pending ? tr("No serial yet") + (blank(p.serial) ? "" : " · " + p.serial) : p.serial);
-const ACTION_LABEL = { reserved: "Reserve", booked_out: "Book out", damaged: "Damaged", in_stock: "Back in stock",
+const ACTION_LABEL = { reserved: "Reserve", booked_out: "Marketing", damaged: "Damaged", in_stock: "Back in stock",
   transfer: "Transfer", receive: "Receive", cancel_transfer: "Cancel transfer" };
 const TRANSFER_ACTS = ["transfer", "receive", "cancel_transfer"];
 // the stores a piece can be sent to: every training store but its own
@@ -464,7 +463,7 @@ function openForm(state) {
   if (f && !touchDevice()) f.focus();
 }
 // A labelled form control, and the client and until-date fields of a hold (f.v.client, f.v.until). The Reserve and
-// Book out form and the editor's Status block both use them; `pre` is the id prefix (pf-…, pe-…).
+// Marketing form and the editor's Status block both use them; `pre` is the id prefix (pf-…, pe-…).
 const pfField = (id, label, control, optional) => el("label", { class: "pf-field", for: id },
   el("span", { class: "lbl", text: tr(label) + (optional ? " · " + tr("Optional") : "") }), control);
 function holdFields(f, pre, st, withClient) {
@@ -562,8 +561,8 @@ async function submitArrive() {
 function stateChanges(serial, was, becomes, more) {
   return [{ label: tr("Serial number"), becomes: serial }, { label: tr("Status"), was: stateWord(was), becomes: stateWord(becomes) }].concat(more || []);
 }
-const CONFIRM_TITLE = { reserved: "Reserve {s}?", booked_out: "Book out {s}?", damaged: "Mark {s} as damaged?", in_stock: "Return {s} to stock?" };
-const DONE_TOAST = { reserved: "Reserved {s}.", booked_out: "Booked out {s}.", damaged: "Marked {s} as damaged.", in_stock: "{s} is back in stock." };
+const CONFIRM_TITLE = { reserved: "Reserve {s}?", booked_out: "Lend {s} to marketing?", damaged: "Mark {s} as damaged?", in_stock: "Return {s} to stock?" };
+const DONE_TOAST = { reserved: "Reserved {s}.", booked_out: "{s} is with marketing.", damaged: "Marked {s} as damaged.", in_stock: "{s} is back in stock." };
 
 // Training only: send, receive or call back a transfer. Same steps as submitForm: confirm, send, redraw from the answer.
 async function submitTransfer() {

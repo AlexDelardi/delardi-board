@@ -215,7 +215,7 @@ module.exports = async (run, browser) => {
     check("hold: with crm the client name is shown", h2.includes("Zz Соколова Мария Андреевна") && /1 Dec 2026/.test(h2), h2);
     check("rights: a reserved piece offers Back in stock only", (await actionLabels(t.page)).join() === "Back in stock", (await actionLabels(t.page)).join());
     await openId(t.page, pieceOf("in_stock").piece_id);
-    check("rights: an in-stock piece offers Reserve / Book out / Damaged", (await actionLabels(t.page)).join() === "Reserve,Book out,Damaged", (await actionLabels(t.page)).join());
+    check("rights: an in-stock piece offers Reserve / Marketing / Damaged", (await actionLabels(t.page)).join() === "Reserve,Marketing,Damaged", (await actionLabels(t.page)).join());
     await openId(t.page, pieceOf("in_transit").piece_id);
     check("rights: an in-transit piece offers no change", (await actionLabels(t.page)).length === 0);
     await openId(t.page, pieceOf("damaged").piece_id);
@@ -233,7 +233,7 @@ module.exports = async (run, browser) => {
     const cardN = async (s) => { const n = await page.$(`#totals .tot[data-state="${s}"]`); return n ? Number((await n.textContent()).match(/\d+/)[0]) : 0; };
     const before = { in_stock: await cardN("in_stock"), reserved: await cardN("reserved"), booked_out: await cardN("booked_out") };
     await openId(page, piece.piece_id);
-    // Book out with an empty note is refused on the page
+    // Marketing with an empty note is refused on the page
     await page.click('#pc-actions button[data-act="booked_out"]');
     await page.waitForSelector("#pc-form");
     const n0 = setCalls().length;
@@ -288,13 +288,13 @@ module.exports = async (run, browser) => {
     check("back in stock: confirm names the piece", /ZZ\.00\.\d+/.test(norm(await page.textContent(".kit-confirm .kit-dlg-title"))) && norm(await page.textContent(".kit-confirm .kit-dlg-title")).includes(piece.serial));
     await yes(page);
     await page.waitForFunction(() => /In stock/.test(document.querySelector("#piece-page .pc-state .state").textContent) && !document.querySelector("#pc-form"));
-    check("back in stock: the page is In stock again, the note went along", setCalls().pop().note === "Client declined" && (await actionLabels(page)).join() === "Reserve,Book out,Damaged");
-    // Book out with a note, no client, no date
+    check("back in stock: the page is In stock again, the note went along", setCalls().pop().note === "Client declined" && (await actionLabels(page)).join() === "Reserve,Marketing,Damaged");
+    // Marketing with a note, no client, no date
     await page.click('#pc-actions button[data-act="booked_out"]');
     await page.fill("#pf-note", "Showing to Zz Invented Client Two");
     await page.click("#pf-submit");
     await yes(page);
-    await page.waitForFunction(() => /Booked out/.test(document.querySelector("#piece-page .pc-state .state").textContent));
+    await page.waitForFunction(() => /Marketing/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     const bc = setCalls().pop();
     check("book out: client and until are empty, the note is sent", bc.state === "booked_out" && !bc.client_id && !bc.until && bc.note === "Showing to Zz Invented Client Two", JSON.stringify(bc));
     // 409: an unknown client from the database
@@ -479,7 +479,7 @@ module.exports = async (run, browser) => {
       /Учебный/.test(norm(await page.textContent("#pc-sales"))));
     const ins = pieceOf("in_stock");
     await openId(page, ins.piece_id);
-    check("RU: the action buttons", (await actionLabels(page)).join() === "Резервировать,Выдать,Повреждено", (await actionLabels(page)).join());
+    check("RU: the action buttons", (await actionLabels(page)).join() === "Резервировать,Маркетинг,Повреждено", (await actionLabels(page)).join());
     await page.click('#pc-actions button[data-act="reserved"]');
     await page.fill("#pf-client", "DLD-9001");
     await page.click("#pf-submit");
@@ -741,7 +741,7 @@ module.exports = async (run, browser) => {
     check("training piece: asked through train_piece, no tabs, no origin or cost", callsOf("train_piece").length === 1 && !(await page.$("#pc-tabs"))
       && mock.calls.slice(b0).every((c) => c.action === "train_piece"), mock.calls.slice(b0).map((c) => c.action).join());
     check("training piece: the Store fact", /Store\s*Training store A/.test(norm(await page.textContent("#pc-facts"))), norm(await page.textContent("#pc-facts")));
-    check("training piece: actions are Reserve, Book out, Damaged, Transfer", (await actionLabels(page)).join("|") === "Reserve|Book out|Damaged|Transfer", (await actionLabels(page)).join("|"));
+    check("training piece: actions are Reserve, Marketing, Damaged, Transfer", (await actionLabels(page)).join("|") === "Reserve|Marketing|Damaged|Transfer", (await actionLabels(page)).join("|"));
     await page.click('#pc-actions button[data-act="transfer"]');
     const opts = await page.$$eval("#pf-store option", (ns) => ns.map((n) => n.value + ":" + n.textContent.trim()));
     check("transfer: only the other store can be chosen", opts.join("|") === "TRN-B:Training store B", opts.join("|"));
@@ -870,7 +870,7 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => !document.querySelector("#pc-form") && /In stock/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     const a1 = arriveCalls().pop();
     check("arrived: sent with the piece and no serial; the page is redrawn as in stock", a1 && a1.piece_id === tq.piece_id && !("serial" in a1) && !(await page.$("#pc-arrive"))
-      && (await actionLabels(page)).join() === "Reserve,Book out,Damaged", JSON.stringify(a1));
+      && (await actionLabels(page)).join() === "Reserve,Marketing,Damaged", JSON.stringify(a1));
     check("arrived: its history starts with the arrival", /Arrived/.test(await page.textContent("#pc-history li:first-child")));
     // a piece without its serial: the form asks for it, refuses an empty one, says when it is taken
     await openId(page, tp.piece_id);
