@@ -154,7 +154,7 @@ const TOOLS = {
         'client-park', 'client-delete', 'client-lookup'].map(n => crmForm(n)))
       .concat([menu({ here: '#list-host [data-id]', tab: './', act: steps(wait('#list-host[aria-busy="false"] [data-id]'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) })]) },
   catalogue: { title: 'Catalogue', step: 'V2', kitTabs: false, pass: '1234',
-    menuHere: ['#/', '#/brands', '#/categories', '#/collections', '#/reports'],   // the selection stands under "With a client", with its count
+    menuHere: ['#/', '#/brands', '#/categories', '#/collections', '#/list?avail=order', '#/reports'],   // the selection stands under "With a client", with its count
     api: { 'catalogue-api': (m, b) => m.handle(b, []) },
     seed: (m, pass) => ({ local: { cat_session: JSON.stringify(m.signIn(pass)), cat_cart: JSON.stringify(m.MODELS.slice(0, 3).map(x => ({ m: x.model_id, v: null }))) } }),
     ready: () => typeof S !== 'undefined' && !S.locked && !!document.querySelector('main > *') && !document.querySelector('main [aria-busy=true]'),
