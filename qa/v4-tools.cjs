@@ -2,7 +2,7 @@
 // proved on small invented copies of the R15 screens under qa/fixtures/v4/. Live tools are not checked here: each set
 // is switched off until its own step (V2 to V5), and this suite gives the step flag explicitly, for the proof only. From
 // its step a tool's sets run on the real page in qa/v4-shell.cjs, which also proves, on changed copies, the assertions
-// that have no fixture here (the Catalogue's scope row and client view, Inventory's row groups, the CRM's, the till's, Performance's and
+// that have no fixture here (the Catalogue's scope row and client view, Inventory's row groups, the CRM's, the till's, Performance's,
 // Tasks', Home's, and of Access a name being changed, an unread notice and the cells without a right).
 //  1. Every set refuses to run without the step flag, and with a flag before its step; it runs with its own step.
 //  2. The sets proved now pass on their fixtures, in English and Russian, on both sides of each width they name:
