@@ -157,7 +157,7 @@ module.exports = async (run, browser) => {
       await page.waitForFunction(() => document.querySelector("#toast-stay"));
       const said = await toastText(page);
       await page.waitForSelector(see + '[aria-pressed="false"]');
-      return said === "Give the right to see Performance first." && (await page.getAttribute(sel, "aria-pressed")) === "false" && !person("Zz Peter Peek").rights[k];
+      return said === 'Zz Peter Peek, "' + { can_edit_performance: "Edit Performance", can_view_manager_kpis: "Managers' KPIs" }[k] + '": Give the right to see Performance first.' && (await page.getAttribute(sel, "aria-pressed")) === "false" && !person("Zz Peter Peek").rights[k];
     };
     const wasRefused = await refused("can_edit_performance");
     person("Zz Peter Peek").rights.can_view_performance = true;
