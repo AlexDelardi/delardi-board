@@ -2210,6 +2210,10 @@ function seasonMarkEl(kind) {
     n.appendChild(el("span", "tool-desc"));
     return n;
   }
+  function tileSel(n) {
+    var k = n.hasAttribute("data-planned") ? "data-planned" : "data-tool";
+    return ".tool[" + k + '="' + n.getAttribute(k) + '"]';
+  }
   function drawTiles(tools) {
     var list = [];
     kitTools().forEach(function (t) {
@@ -2220,7 +2224,7 @@ function seasonMarkEl(kind) {
     var key = list.map(function (x) { return x.t.id + "|" + x.t.art + "|" + x.open; }).concat(PLANNED.map(function (p) { return "planned:" + p.id + "|" + p.art; })).join(",");
     if (key === tilesKey) return;
     tilesKey = key;
-    var nav = $("tools"), had = nav.contains(document.activeElement) ? document.activeElement.getAttribute("data-tool") : null;
+    var nav = $("tools"), on = document.activeElement, had = nav.contains(on) && on.classList.contains("tool") ? tileSel(on) : null;
     nav.textContent = "";
     list.forEach(function (x) {
       var n = tile(x.t.art, x.open ? x.href : null);
@@ -2241,7 +2245,7 @@ function seasonMarkEl(kind) {
       d.setAttribute("data-planned", p.id);
       soon.appendChild(d);
     });
-    if (had) { var again = nav.querySelector('.tool[data-tool="' + had + '"]'); if (again) { try { again.focus({ preventScroll: true }); } catch (e) { } } }
+    if (had) { var again = nav.querySelector(had); if (again) { try { again.focus({ preventScroll: true }); } catch (e) { } } }
   }
 
   var barKey = null;
@@ -2344,10 +2348,7 @@ function seasonMarkEl(kind) {
     $("say").replaceChildren();
     if (back) { try { back.focus({ preventScroll: true }); } catch (e) { } }
   }
-  function sayTile(a) {
-    var p = a.getAttribute("data-planned");
-    if (p) say("soon", '.tool[data-planned="' + p + '"]'); else say("no_access", '.tool[data-tool="' + a.getAttribute("data-tool") + '"]');
-  }
+  function sayTile(a) { say(a.hasAttribute("data-planned") ? "soon" : "no_access", tileSel(a)); }
   document.addEventListener("pointerdown", function (ev) { if (!$("say").contains(ev.target)) hush(); }, true);
   document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") hush(); });
   $("notice-x").addEventListener("click", function () { notice = null; render(); toTiles(); });
@@ -2442,6 +2443,7 @@ function seasonMarkEl(kind) {
   document.addEventListener("visibilitychange", function () { if (document.hidden) dropPass(); });
   window.addEventListener("pagehide", dropPass);
   function lockNow() {
+    next = null; at = "";
     if (me) inTime(kitHubCall("lock", { token: me.token })).then(function (r) {
       if (r.status === 200 || r.status === 401 || me || notice || busy) return;
       notice = "lock_unheard"; render();

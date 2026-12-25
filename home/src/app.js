@@ -191,6 +191,11 @@
     n.appendChild(el("span", "tool-desc"));
     return n;
   }
+  // How to find a tile again after the tiles were drawn anew.
+  function tileSel(n) {
+    var k = n.hasAttribute("data-planned") ? "data-planned" : "data-tool";
+    return ".tool[" + k + '="' + n.getAttribute(k) + '"]';
+  }
   function drawTiles(tools) {
     var list = [];
     kitTools().forEach(function (t) {
@@ -201,7 +206,7 @@
     var key = list.map(function (x) { return x.t.id + "|" + x.t.art + "|" + x.open; }).concat(PLANNED.map(function (p) { return "planned:" + p.id + "|" + p.art; })).join(",");
     if (key === tilesKey) return;
     tilesKey = key;
-    var nav = $("tools"), had = nav.contains(document.activeElement) ? document.activeElement.getAttribute("data-tool") : null;
+    var nav = $("tools"), on = document.activeElement, had = nav.contains(on) && on.classList.contains("tool") ? tileSel(on) : null;
     nav.textContent = "";
     list.forEach(function (x) {
       var n = tile(x.t.art, x.open ? x.href : null);
@@ -225,7 +230,7 @@
       soon.appendChild(d);
     });
     // a right given or taken while the page is open: the keyboard stays on its tile
-    if (had) { var again = nav.querySelector('.tool[data-tool="' + had + '"]'); if (again) { try { again.focus({ preventScroll: true }); } catch (e) { /* ignore */ } } }
+    if (had) { var again = nav.querySelector(had); if (again) { try { again.focus({ preventScroll: true }); } catch (e) { /* ignore */ } } }
   }
 
   // The kit's bar: signed out, the wordmark, the title and the language; signed in, the person, Lock and the menu.
@@ -333,10 +338,7 @@
     $("say").replaceChildren();
     if (back) { try { back.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
   }
-  function sayTile(a) {
-    var p = a.getAttribute("data-planned");
-    if (p) say("soon", '.tool[data-planned="' + p + '"]'); else say("no_access", '.tool[data-tool="' + a.getAttribute("data-tool") + '"]');
-  }
+  function sayTile(a) { say(a.hasAttribute("data-planned") ? "soon" : "no_access", tileSel(a)); }
   document.addEventListener("pointerdown", function (ev) { if (!$("say").contains(ev.target)) hush(); }, true);
   document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") hush(); });
   $("notice-x").addEventListener("click", function () { notice = null; render(); toTiles(); });
@@ -444,8 +446,10 @@
   document.addEventListener("visibilitychange", function () { if (document.hidden) dropPass(); });
   window.addEventListener("pagehide", dropPass);
   // Lock, from the bar or the menu: the session ends here and on the server. When the server did not hear it, it ends the
-  // session itself after 30 minutes without use, and the sign-in card says so.
+  // session itself after 30 minutes without use, and the sign-in card says so. A tool that was still waiting for this person
+  // does not get the next one.
   function lockNow() {
+    next = null; at = "";
     if (me) inTime(kitHubCall("lock", { token: me.token })).then(function (r) {
       if (r.status === 200 || r.status === 401 || me || notice || busy) return;
       notice = "lock_unheard"; render();

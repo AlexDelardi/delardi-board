@@ -535,6 +535,20 @@ const dir = (id) => DIR[id] || id;
     }
   });
 
+  await run("home lock forgets the way", async () => {
+    // a tool sent the person here and wanted them back; they press Lock before that is followed: the next person is not taken there
+    for (const [how, text] of [[500, EN_SERVER], ["abort", EN_LINE], ["hold", ""]]) {
+      const w = world(), sd = seed(w, "boss"); w.net = { me: [how] }; w.toolDelay = 1500;
+      const { ctx, page } = await open(browser, w, "?next=crm#at=%23%2Fclient%2Fzz1", { seed: sd });
+      await page.waitForSelector("#tools:not([hidden])"); if (text) await saysSoon(page, text);
+      await page.click(LOCK); await page.waitForSelector("#signin:not([hidden])");
+      (w.held || []).forEach((go) => go()); await wait(page);
+      await signIn(page, "rep"); await page.waitForTimeout(500);
+      check("Lock while the server has not said yes (" + how + "): the next person stays on the home page", page.url() === BASE && (await vis(page, "#tools")), page.url());
+      await ctx.close();
+    }
+  });
+
   await run("home greyed tile", async () => {
     // a tile without the right is no link: nothing to open in a new tab, copy or drag. The keyboard still reaches it, and it says why
     const w = world(), sd = seed(w, "rep");
@@ -559,6 +573,15 @@ const dir = (id) => DIR[id] || id;
       await page.clock.fastForward(61000); await comeBack(page); await page.waitForTimeout(300);
       const x = await as("inventory");
       check("the right is " + (on ? "given" : "taken") + " while the page is open: the tile is " + (on ? "a link" : "no link") + ", the keyboard stays on it", x.tag === tag && x.off === !on && (await page.evaluate(() => document.activeElement.getAttribute("data-tool"))) === "inventory", x);
+    }
+    // the keyboard on a tile still to come, and what was said about it, stay too
+    for (const id of ["labels", "website"]) {
+      await page.focus('[data-planned="' + id + '"]'); await page.keyboard.press("Enter");
+      w.tools["Zz Rita Rep"].inventory = !w.tools["Zz Rita Rep"].inventory;
+      await page.clock.fastForward(61000); await comeBack(page); await page.waitForTimeout(300);
+      const x = await page.evaluate(() => ({ on: document.activeElement.getAttribute("data-planned") || document.activeElement.tagName, says: (document.querySelector("#say p") || {}).textContent }));
+      check("a right changes while the keyboard is on a tile still to come (" + id + "): it stays there", x.on === id && x.says === "This tool is coming soon." && (await as("inventory")).off === !w.tools["Zz Rita Rep"].inventory, x);
+      await page.keyboard.press("Escape");
     }
     check("greyed tile: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
