@@ -2861,6 +2861,12 @@ Object.assign(RU, {
 const personKey = (id) => "person|" + id;
 const formFor = (p) => (p ? { role: p.role || "", rep: p.rep || "", sells: !!p.sells } : { name: "", role: "", rep: "", sells: false });
 function openPerson(id) { goWho(id || "new", "people"); }
+let askedOf = null;
+async function askOf(P, question) {
+  askedOf = P;
+  try { return await kitConfirm(question); } finally { if (askedOf === P) askedOf = null; }
+}
+function askOver() { if (askedOf && S.panel !== askedOf) kitConfirmCancel(); }
 function panelFor(id) {
   const P = S.panel, have = P ? (P.person ? P.person.person_id : "new") : null;
   if (P && have === id) return;
@@ -3045,7 +3051,7 @@ async function switchPerson() {
   try { await switchOn(P, p); } finally { flowLock(P, false, "panel-switch"); }
 }
 async function switchOn(P, p) {
-  const yes = await kitConfirm({ title: tr("Switch {name} on?", { name: p.name }), body: tr("They can sign in again with their passcode and the rights they had."),
+  const yes = await askOf(P, { title: tr("Switch {name} on?", { name: p.name }), body: tr("They can sign in again with their passcode and the rights they had."),
     changes: [{ label: tr("Access"), was: tr("switched off"), becomes: tr("switched on") }], ok: tr("Switch on"), lang: LANG });
   if (!yes || S.panel !== P || S.saves[personKey(p.person_id)]) return;
   await saveRun({ key: personKey(p.person_id), kind: "snap",
@@ -3105,7 +3111,7 @@ async function switchOffFlow(P, already) {
   };
   let take = null;
   if (owns) {
-    const v = await kitConfirm(Object.assign(ask, { changes: rows,
+    const v = await askOf(P, Object.assign(ask, { changes: rows,
       choice: { label: tr("Who takes their open tasks?"),
         options: takers.map((x) => ({ value: x.person_id, label: x.name })).concat([{ value: NO_TAKER, label: tr("Leave unassigned") }]),
         onChange: async (v) => {
@@ -3117,7 +3123,7 @@ async function switchOffFlow(P, already) {
         } } }));
     if (v === false) return;
     take = v === NO_TAKER ? null : v;
-  } else if (!(await kitConfirm(Object.assign(ask, { changes: rows("") })))) return;
+  } else if (!(await askOf(P, Object.assign(ask, { changes: rows("") })))) return;
   if (S.panel !== P || S.locked || S.saves[personKey(p.person_id)]) return;
   const body = { person_id: p.person_id };
   if (take) body.take_id = take;
@@ -3223,7 +3229,7 @@ async function newPasscode() {
   passBusy(id, mark);
   const free = () => { if (S.passBusyFor[id] === mark) passBusy(id, null); };
   try {
-    const yes = await kitConfirm({ title: tr("A new passcode for {name}?", { name: p.name }),
+    const yes = await askOf(P, { title: tr("A new passcode for {name}?", { name: p.name }),
       body: tr(own ? "Your current passcode stops working at once and you are signed out everywhere. Note the new one before you close the next box."
         : "The current passcode stops working at once and they are signed out everywhere."), ok: tr("Issue it"), lang: LANG });
     if (!yes || S.panel !== P) return;
@@ -3524,6 +3530,7 @@ function arrive() {
   if (entered && r.name === "notices") { S.notices.kind = ""; S.notices.limit = NOTICE_PAGE; }
   if (r.name === "logins" && S.doc && !me().logins) { location.hash = "#/people"; return; }
   panelFor(r.name === "people" ? r.id : null);
+  askOver();
   renderAll();
   if (r.id) oneInSight();
   if (entered && S[kindOf(r.name)].data) askAgain();
@@ -3531,6 +3538,7 @@ function arrive() {
 window.addEventListener("hashchange", () => {
   if (S.locked) return;
   const to = location.hash;
+  if (to !== drawnAt && !kitUnsavedAsking()) kitConfirmCancel();
   if (to === drawnAt || (!typingDirty() && !saveNow)) { arrive(); return; }
   if (kitUnsavedAsking()) return;
   try { history.pushState(null, "", drawnAt || "#/people"); } catch (e) { }

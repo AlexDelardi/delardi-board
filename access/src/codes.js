@@ -101,7 +101,7 @@ async function newPasscode() {
   // freed on every way out, unless the page let go of it meanwhile (a lock) and a new press holds it now
   const free = () => { if (S.passBusyFor[id] === mark) passBusy(id, null); };
   try {
-    const yes = await kitConfirm({ title: tr("A new passcode for {name}?", { name: p.name }),
+    const yes = await askOf(P, { title: tr("A new passcode for {name}?", { name: p.name }),
       body: tr(own ? "Your current passcode stops working at once and you are signed out everywhere. Note the new one before you close the next box."
         : "The current passcode stops working at once and they are signed out everywhere."), ok: tr("Issue it"), lang: LANG });
     if (!yes || S.panel !== P) return;

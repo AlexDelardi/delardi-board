@@ -34,6 +34,7 @@ function arrive() {
   if (entered && r.name === "notices") { S.notices.kind = ""; S.notices.limit = NOTICE_PAGE; }
   if (r.name === "logins" && S.doc && !me().logins) { location.hash = "#/people"; return; }
   panelFor(r.name === "people" ? r.id : null);     // card.js
+  askOver();
   renderAll();
   if (r.id) oneInSight();
   if (entered && S[kindOf(r.name)].data) askAgain();       // what was never read is asked for where it is drawn (pending, parts.js)
@@ -41,6 +42,8 @@ function arrive() {
 window.addEventListener("hashchange", () => {
   if (S.locked) return;
   const to = location.hash;
+  // Back closes the open question, and nothing of it is done (the question about what is typed has its own rule in the kit)
+  if (to !== drawnAt && !kitUnsavedAsking()) kitConfirmCancel();
   if (to === drawnAt || (!typingDirty() && !saveNow)) { arrive(); return; }
   if (kitUnsavedAsking()) return;                  // Back, held by the kit: its question decides
   // an address typed by hand, or Back while a save runs: what stands there keeps its address, and the way out is taken once it may be

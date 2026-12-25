@@ -218,5 +218,28 @@ module.exports = async (run, browser) => {
     check("Leave and Lock: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
+
+  // Back while a question is open: the question goes, nothing is done; and no question about one person acts on another.
+  await run("Back closes a question", async () => {
+    const at = () => page.evaluate(() => location.hash);
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+    const rita = "#/people/" + person("Zz Rita Rep").person_id;
+    for (const [name, who, sel] of [["switch off", "Zz Lena Lead", "#panel-switch"], ["switch on", "Zz Gone Gary", "#panel-switch"], ["hand over", "Zz Gone Gary", "#panel-handover"], ["a new passcode", "Zz Lena Lead", "#pass-new"], ["one's own new passcode", "Zz Tessa Boss", "#pass-new"]]) {
+      await go(page, "#/people"); await openCard(page, "Zz Rita Rep"); await openCard(page, who);
+      const n = mock.calls.length, asked = () => mock.calls.slice(n).filter((c) => ["switch_off", "save_person", "new_passcode"].includes(c.action)).length;
+      await page.click(sel); await page.waitForSelector(".kit-confirm"); await page.waitForTimeout(350);
+      await page.goBack().catch(() => {}); await page.waitForFunction((h) => location.hash === h, rita); await page.waitForTimeout(60);
+      check("Back over the question, " + name + ": it is gone and nothing was done", !(await page.$(".kit-confirm")) && asked() === 0 && (await page.textContent("#panel-title")) === "Zz Rita Rep", await at());
+      check("Back over the question, " + name + ": the page can be used, its buttons are free", await page.evaluate(() => !document.querySelector("#app").inert && !document.querySelector("#panel-switch").disabled && !document.querySelector("#pass-new").disabled));
+    }
+    // the card goes by itself under an open question (its switching off is answered): the question goes with it
+    await openCard(page, "Zz Nina New"); mock.delay.switch_off = 600;
+    await page.click("#panel-switch"); await yes(page); await page.waitForTimeout(80); await page.click("#pass-new"); await page.waitForSelector(".kit-confirm");
+    await toastHas(page, /Zz Nina New is switched off/); await page.waitForTimeout(80);
+    check("the card closed by an answer: the question about it is closed too", !(await page.$(".kit-confirm")) && !callsOf("new_passcode").length);
+    delete mock.delay.switch_off;
+    check("Back over a question: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
 };
 async function openCardOn(page, n) { await go(page, "#/people"); await page.waitForSelector("#who-list"); await openCard(page, n); }

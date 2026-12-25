@@ -9,6 +9,14 @@ Object.assign(RU, {
 const personKey = (id) => "person|" + id;
 const formFor = (p) => (p ? { role: p.role || "", rep: p.rep || "", sells: !!p.sells } : { name: "", role: "", rep: "", sells: false });
 function openPerson(id) { goWho(id || "new", "people"); }
+// A question about the person on the card. It is about them alone: when their card goes (Back, another person, an answer that closes
+// it), the question goes as Cancel, so that its yes can never fall on somebody else, nor on nothing.
+let askedOf = null;
+async function askOf(P, question) {
+  askedOf = P;
+  try { return await kitConfirm(question); } finally { if (askedOf === P) askedOf = null; }
+}
+function askOver() { if (askedOf && S.panel !== askedOf) kitConfirmCancel(); }
 // The address names a person, Add ("new"), or nobody: the card that belongs to it. An id nobody has opens nothing.
 function panelFor(id) {
   const P = S.panel, have = P ? (P.person ? P.person.person_id : "new") : null;
@@ -208,7 +216,7 @@ async function switchPerson() {
   try { await switchOn(P, p); } finally { flowLock(P, false, "panel-switch"); }
 }
 async function switchOn(P, p) {
-  const yes = await kitConfirm({ title: tr("Switch {name} on?", { name: p.name }), body: tr("They can sign in again with their passcode and the rights they had."),
+  const yes = await askOf(P, { title: tr("Switch {name} on?", { name: p.name }), body: tr("They can sign in again with their passcode and the rights they had."),
     changes: [{ label: tr("Access"), was: tr("switched off"), becomes: tr("switched on") }], ok: tr("Switch on"), lang: LANG });
   if (!yes || S.panel !== P || S.saves[personKey(p.person_id)]) return;
   await saveRun({ key: personKey(p.person_id), kind: "snap",
@@ -277,7 +285,7 @@ async function switchOffFlow(P, already) {
   };
   let take = null;
   if (owns) {
-    const v = await kitConfirm(Object.assign(ask, { changes: rows,
+    const v = await askOf(P, Object.assign(ask, { changes: rows,
       choice: { label: tr("Who takes their open tasks?"),
         options: takers.map((x) => ({ value: x.person_id, label: x.name })).concat([{ value: NO_TAKER, label: tr("Leave unassigned") }]),
         // what the chosen person cannot see stays unassigned: said before anything happens. A failed question says nothing.
@@ -290,7 +298,7 @@ async function switchOffFlow(P, already) {
         } } }));
     if (v === false) return;                       // false alone is Cancel (see ui/confirm.js)
     take = v === NO_TAKER ? null : v;
-  } else if (!(await kitConfirm(Object.assign(ask, { changes: rows("") })))) return;
+  } else if (!(await askOf(P, Object.assign(ask, { changes: rows("") })))) return;
   if (S.panel !== P || S.locked || S.saves[personKey(p.person_id)]) return;
   const body = { person_id: p.person_id };
   if (take) body.take_id = take;
