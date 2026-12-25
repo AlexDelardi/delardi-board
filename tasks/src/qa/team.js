@@ -1,5 +1,5 @@
 // The Task tracker's checks: Team: the columns, the filters, a card moved; what only a manager does. (node qa/test.js team)
-const { mock, yes, no, cfInfo, check, setup, titles, callsOf, toastText, go, shot } = require("./lib");
+const { mock, yes, no, cfInfo, check, setup, titles, callsOf, toastText, go, shot, reading, edit } = require("./lib");
 
 module.exports = async (run, browser) => {
   await run("manager", async () => {
@@ -25,7 +25,7 @@ module.exports = async (run, browser) => {
     await page.click("#new-task"); await page.waitForSelector("#task-form");
     check("manager: the owner list is everyone on the floor, and nobody", JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["", "Zz Lena Lead", "Zz Nina New", "Zz Rita Rep", "Zz Tessa Boss"]));
     await page.fill("#t-title", "Unpack the delivery"); await page.selectOption("#t-owner", "Zz Nina New"); await page.click("#panel-save");
-    await page.waitForSelector("#task-panel", { state: "detached" });
+    await reading(page, "Unpack the delivery");
     check("manager: a task given to someone else lands on the team board, not in my list", mock.tasks.some((t) => t.title === "Unpack the delivery" && t.owner === "Zz Nina New") && (await titles(page, "#cols")).includes("Unpack the delivery"));
     await page.click(".task:has-text('Unpack the delivery') .task-open"); await page.waitForSelector("#panel-archive");
     await page.click("#panel-archive");
@@ -85,7 +85,7 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Moved to CRM.");
     check("drag: the filters stay as they were after a move", (await page.inputValue("#f-owner")) === "Zz Rita Rep" && (await colTitles("crm")).includes("Check the strap order") && !(await titles(page, "#cols")).includes("Count the showcase stock"));
     // opening a card by click still works
-    await card("Check the strap order").locator(".task-open").click(); await page.waitForSelector("#task-form");
+    await card("Check the strap order").locator(".task-open").click(); await reading(page, "Check the strap order"); await edit(page);
     check("drag: a click still opens the card, on its new scope", (await page.inputValue("#t-scope")) === "2");
     check("drag: no script errors", errors.length === 0, errors);
     await shot(page, "t09-team-drag");

@@ -1,5 +1,5 @@
 // The Task tracker's checks: My tasks, Done, the two ribbons, what the rights show. (node qa/test.js lists)
-const { mock, BUILT, no, check, setup, login, loaded, titles, callsOf, toastText, go, shot } = require("./lib");
+const { mock, BUILT, no, check, setup, login, loaded, titles, callsOf, toastText, go, shot, reading, edit } = require("./lib");
 
 module.exports = async (run, browser) => {
   await run("my tasks", async () => {
@@ -41,10 +41,12 @@ module.exports = async (run, browser) => {
     const meta = await page.textContent(".task:has-text('Call back about the ring') .task-meta");
     check("no CRM access: a tag says a client is attached, without the name", /Client attached/.test(meta) && !/Amira/.test(meta), meta);
     check("no CRM access: two clients are counted, not named", /2 clients attached/.test(await page.textContent(".task:has-text('Collect the repaired') .task-meta")));
-    await page.click(".task:has-text('Call back about the ring') .task-open"); await page.waitForSelector("#task-form");
+    await page.click(".task:has-text('Call back about the ring') .task-open"); await reading(page);
+    check("no CRM access: the task as it is read explains it too", /CRM access/.test(await page.textContent("#t-clients")) && !(await page.$("#t-links")));
+    await edit(page);
     check("no CRM access: the panel has no client search and explains why", !(await page.$("#t-client-q")) && /CRM access/.test(await page.textContent("#t-clients")));
     await page.fill("#t-notes", "seen"); await page.click("#panel-save");
-    await page.waitForSelector("#task-panel", { state: "detached" });
+    await reading(page);
     check("no CRM access: a save leaves the tags alone", !("clients" in callsOf("save")[0].task) && mock.tasks[0].clients.length === 1);
     check("crm right: no script errors", errors.length === 0, errors);
     await ctx.close();
@@ -62,9 +64,9 @@ module.exports = async (run, browser) => {
     await page.click("#new-task"); await page.waitForSelector("#task-form");
     check("ribbons: a new Backoffice task offers the sensitive box and Backoffice people", !!(await page.$("#t-sensitive")) && JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["", "Zz Boris Back", "Zz Tessa Boss"]));
     await page.fill("#t-title", "Private thing"); await page.check("#t-sensitive"); await page.click("#panel-save");
-    await page.waitForSelector("#task-panel", { state: "detached" });
+    await reading(page, "Private thing");
     check("ribbons: sensitive goes with the save", callsOf("save")[0].task.sensitive === true && callsOf("save")[0].task.scope_id === 11);
-    await page.click(".task:has-text('Review the incentive') .task-open"); await page.waitForSelector("#task-form");
+    await page.click(".task:has-text('Review the incentive') .task-open"); await reading(page, "Review the incentive scheme");
     check("ribbons: a task carried from the Board says so in both languages and has no link to a page that is gone", (await page.textContent(".from-board")).trim() === "From the Weekly Board." && !(await page.$(".from-board a")) && !(await page.$('a[href*="board"]')) && !/Open the Weekly Board|earlier history is there|\.\.\/board\//.test(BUILT)
       && (await page.evaluate(() => { return RU["From the Weekly Board."] === "Перенесено с еженедельной доски."; })), await page.textContent(".from-board"));
     await page.click("#panel-close");
