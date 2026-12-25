@@ -13,6 +13,7 @@ Object.assign(RU, {
   "What you typed is not saved:": "Введённое не сохранено:",
   "{who} has this task now.": "Теперь задачу ведёт {who}.", "Nobody has this task now.": "Теперь у задачи нет ответственного.",
   "This step is no longer in the checklist.": "Этого шага больше нет в чек-листе.",
+  "The new task may have been saved. Look for it in the list before you add it again.": "Новая задача, возможно, сохранилась. Поищите её в списке, прежде чем добавлять снова.",
   // the history (histWords)
   "title": "название", "scope": "направление", "owner": "ответственный", "who helps": "помощник", "due date": "срок", "priority": "приоритет", "status": "статус", "notes": "заметки",
   "piece": "изделие", "sensitive mark": "отметка «Конфиденциально»", "clients": "клиенты", "checklist": "чек-лист",
@@ -41,6 +42,7 @@ function formKey(f) {
      saving (from the press on Save until it is answered: { form, base }, both as they stood at the press and moved on together when
        another answer moves the task (follow); and what it finds out on its way: read, sent, id, see sendChange)
      unsure (a save whose answer never came: { sent: what it held (saving.js), look; for a new task also form, out, known: the tasks known before it })
+     stale (Cancel after such a save, and the task has not been read again yet: what the page knows of it may be old)
      err (why it was not loaded or saved), again (loading it once more may help)
      comment, step (typed, not sent, not added), sending, sentAt (the comment on its way and its place in the box),
      cerr (why it was not sent), lost ({ body, known }: a comment whose answer never came, and the comments known before it)
@@ -50,7 +52,7 @@ function formKey(f) {
      away (it was this person's and somebody has given it to another), gone (not to be seen by this person any more: only what they had
        typed, [[label, text]]; nothing of the task is kept) */
 function newPanel(o) {
-  return Object.assign({ id: null, task: null, ribbon: S.ribbon, edit: false, form: null, base: null, orig: "", busy: false, saving: null, running: 0, err: null, again: false, unsure: null,
+  return Object.assign({ id: null, task: null, ribbon: S.ribbon, edit: false, form: null, base: null, orig: "", busy: false, saving: null, running: 0, err: null, again: false, unsure: null, stale: false,
     comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), wrong: {}, find: "", found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false, away: false, gone: null }, o);
 }
 // The task as it was read becomes what the form is compared with.
@@ -73,7 +75,7 @@ function panelTake(t) {
   const p = S.panel, mine = (x) => x.owner === S.name || x.helper === S.name;
   if (!p || !p.task || p.task.task_id !== t.task_id || olderThan(t, p.task)) return false;
   const was = p.task, lost = p.unsure;
-  follow(p, t);
+  follow(p, t); p.stale = false;
   if (lost && !formDirty(p)) {                     // the save without an answer is on file, or there is nothing left of it
     p.unsure = null;
     if (p.err === lost.why) p.err = null;
@@ -105,12 +107,32 @@ function keptOf(p) {
   return [["Title", text("title")], ["With", text("helper")], ["Notes", text("notes")], ["Piece", text("piece_ref")]].concat(newSteps(p.form).map((c) => ["Checklist", c.body]), [["Checklist", p.step], ["Comments", p.comment]])
     .map(([k, v]) => [k, v.trim()]).filter(([, v]) => v);
 }
+/* The open task goes while nobody knows whether its last save, or a comment, is on file (Cancel of a new task, ×, any way out with
+   Leave): the lists are read again, so that they show what is. A new task is looked for in them (leftLook, when they have come or
+   have not: fresh.js). There: that is said. Not there: it was not stored, and the person has dropped it. They have not come: nobody
+   knows, and that is said. */
+let leftNew = [];                  // the new tasks that were left like that (p.unsure)
+function leftUnsure(p) {
+  if (!p || S.locked || !(p.unsure || p.lost || p.stale)) return;
+  if (!p.task && p.unsure) leftNew.push(p.unsure);
+  loadTasks(true);
+}
+async function leftLook(came) {
+  const all = leftNew; leftNew = [];
+  for (const u of all) {
+    let t = null, known = came;
+    if (came) try { t = await findNew(u, S.doc.tasks); } catch (e) { known = false; }
+    if (S.locked) return;
+    if (t) toast(tr("Task added.")); else if (!known) toastStay(tr("The new task may have been saved. Look for it in the list before you add it again."));
+  }
+}
 // A link from a task's panel to another tool's page (the client's page in the CRM, the Catalogue): the page it opens
 // offers "Back to task" (ui/back.js), and Back opens this task again (boot: kitBackReturned). Typing in the panel asks first.
 const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "task", lang: () => LANG, before: () => mayLeave(true, typed()).then((ok) => moving.then(() => ok)), keep: () => (S.panel && S.panel.id ? { task: String(S.panel.id) } : null) });
 // Opened (address.js: openTask, or an address that names it). id: the task's, or null for a new one
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 async function panelOpen(id) {
+  leftUnsure(S.panel);
   if (!id) {
     const p = S.panel = newPanel({ edit: true });
     if (scopesOf(S.ribbon).length) { p.base = blankForm(); p.form = copyForm(p.base); p.orig = formKey(p.base); }        // without the lists there is nothing to choose a scope from
@@ -157,7 +179,7 @@ function cancelEdit() {
   panelBase(p, p.task); p.err = null; p.unsure = null;
   for (const c of p.form.checklist) if (p.ticks.has(c.item_id)) c.done = p.ticks.get(c.item_id);
   panelMode(p, false);
-  if (unsure) panelAgain(p);
+  if (unsure) { p.stale = true; panelAgain(p); }
 }
 // The open task as it is on file now. → true when it was read. Not there for this person any more: panelGone, after what is on its way.
 async function panelAgain(p) {
@@ -699,9 +721,9 @@ async function sendNew(p) {
   return api("save", { task: out });
 }
 /* The new task whose answer never came: added by this person, not there before, and with everything it was sent with, but for what its
-   history says was changed since (by a colleague, or by this person in the list). */
-async function findNew(u) {
-  const mine = (await api("snapshot")).tasks.filter((t) => !u.known.has(t.task_id) && t.created_by === S.name);
+   history says was changed since (by a colleague, or by this person in the list). tasks: the lists as they have just been read */
+async function findNew(u, tasks) {
+  const mine = (tasks || (await api("snapshot")).tasks).filter((t) => !u.known.has(t.task_id) && t.created_by === S.name);
   for (const t of mine) if (stands(t, u.out)) return t;
   for (const t of mine) { const x = await api("task", { task_id: t.task_id }); if (stands(x, u.out, changedSince(x))) return x; }
   return null;

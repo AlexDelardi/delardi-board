@@ -11,6 +11,7 @@ let loadSeq = 0;                   // the latest request: an older answer is dro
 // silent: by the clock, not by the person: when it fails nothing is said.
 async function loadTasks(silent) {
   const seq = ++loadSeq, over = () => seq !== loadSeq || S.locked;
+  let came = false;
   S.askedAt = Date.now(); S.err = null; S.loading = !silent;
   if (!silent) renderAll();
   try {
@@ -22,7 +23,7 @@ async function loadTasks(silent) {
       d = await api("snapshot");
       if (over()) return;
     } while (n !== changes);
-    S.doc = d; S.at = Date.now(); S.staleErr = null;
+    S.doc = d; S.at = Date.now(); S.staleErr = null; came = true;
     heldStill();
     const saved = sstore(RIBBON_KEY);
     if (!ribbons().includes(S.ribbon)) S.ribbon = ribbons().includes(saved) ? saved : ribbons()[0] || null;
@@ -34,6 +35,7 @@ async function loadTasks(silent) {
   renderAll();
   panelBare();
   taskFollow();
+  leftLook(came);
 }
 // The open task, read again when the list says it has moved, and when the list does not hold it (archived, finished long ago, or not for
 // this person any more: only the service can tell which).

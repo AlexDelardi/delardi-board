@@ -66,7 +66,7 @@ async function openTask(id) {
   if (p && !p.gone && !(p.err && !p.task) && (p.id || "new") === want) { if (!id) { const n = $("#t-title"); if (n) n.focus(); } return; }      // it is open
   if (p) {
     if (!(await mayLeave())) return;
-    S.panel = null;
+    S.panel = null; leftUnsure(p);
     if (onGuard()) addrClose();
     await moving;
   }
@@ -88,6 +88,7 @@ function dropPanel(away) {
   if (S.locked) return;
   renderAll();
   if (back && !away) focusRow(p);
+  leftUnsure(p);
 }
 
 /* --------------------------------------- the address says where to go
