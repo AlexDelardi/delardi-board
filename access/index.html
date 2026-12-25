@@ -387,30 +387,95 @@ main { padding: 16px 24px 96px; }
 .code-row { display: flex; align-items: stretch; gap: 8px; max-width: 480px; margin-bottom: 12px; }
 .code { flex: 1 1 auto; display: flex; align-items: center; min-width: 0; min-height: var(--tap); padding: 0 14px; background: var(--card); border: 1px solid var(--mist); color: var(--navy-deep); font: 700 19px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .06em; user-select: all; overflow-wrap: anywhere; }
 @media (max-width: 599px) { :is(.form-foot, .pass-act, .switch-box) .btn { flex: 1 1 auto; } }
-.r-group .group-head { margin-top: 20px; }
-.r-group:first-of-type .group-head { margin-top: 0; }
 .cell.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; background: var(--white); border: 0; border-bottom: 1px solid var(--mist); color: inherit; text-align: left; }
-.rows > :last-child { border-bottom-color: transparent; }
-button.cell.row:hover { background: var(--card); }
+button.cell.row:not(:disabled):hover { background: var(--card); }
 .cell.row:disabled { cursor: default; }
 .cell.row:disabled .tag { opacity: .55; }
 .cell.row:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
 .cell.row.sells-row { border: 1px solid var(--slate); }
 .row-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .row-name { color: var(--navy-deep); font: 700 15px/1.35 var(--sans); }
+.row-why { display: block; margin-top: 2px; color: var(--navy-deep); }
 .cell.row > .tag { flex: none; justify-content: center; min-width: 48px; }
 .row-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
-.cell.row.unsure { background: var(--card); }
-.history { list-style: none; margin: 0; padding: 0; }
-.h-line { display: grid; grid-template-columns: 150px 140px 160px minmax(0, 1fr); gap: 4px 16px; padding: 8px 0; border-bottom: 1px solid var(--mist); font: 14px/1.45 var(--sans); }
-.h-line:last-child { border-bottom: 0; }
-.h-when, .h-who { color: var(--slate); }
-.h-person { color: var(--navy-deep); font-weight: 700; }
-.h-what { overflow-wrap: anywhere; }
-@media (max-width: 899px) {
-  .h-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .h-what { grid-column: 1 / -1; }
+.r-lock { display: inline-block; width: 16px; height: 16px; margin-left: 6px; color: var(--navy); vertical-align: -2px; }
+.r-lock svg, .r-box svg { display: block; }
+.r-box { display: flex; flex: none; align-items: center; justify-content: center; width: 22px; height: 22px; background: var(--white); border: 2px solid var(--navy); color: var(--white); }
+.r-box svg { visibility: hidden; }
+[aria-pressed="true"] > .r-box { background: var(--navy); }
+[aria-pressed="true"] > .r-box svg { visibility: visible; }
+.cell.row.locked { background: var(--card); }
+.locked .row-name { color: var(--slate); }
+.locked > .r-box { background: transparent; border: 2px dashed var(--slate); color: var(--navy-deep); }
+.held > .r-box { opacity: .5; }
+.cell.row.unsure { flex-wrap: wrap; background: var(--card); }
+.unsure .row-l { flex: 1 1 200px; }
+
+.r-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.r-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.r-group { border: 1px solid var(--mist); }
+.r-group .group-head { margin: 0; padding: 9px 12px; background: var(--mist); border-bottom-color: var(--sky); color: var(--navy-deep); }
+.r-group .rows > :last-child { border-bottom: 0; }
+@media (min-width: 1100px) { .r-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#rights-host > .notice { margin: 0 0 12px; }
+.r-key { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 0 0 12px; }
+#rights-lock { white-space: nowrap; }
+#rights-lock .r-lock { margin: 0 6px 0 0; }
+#rights-date { display: none; }
+
+#who-has { margin-bottom: 16px; }
+#who-has-n { margin: 8px 0 0; color: var(--navy-deep); }
+@media (min-width: 720px) { #who-has-n.none { display: none; } }
+@media (max-width: 899px) { #who-has { padding: 12px; } }
+
+@media print {
+  .r-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+  .r-col { gap: 8px; }
+  .r-group { break-inside: avoid; }
+  .r-group .group-head { padding: 4px 8px; font-size: 11px; }
+  .cell.row { gap: 8px; min-height: 0; padding: 4px 8px; }
+  .cell.row .row-name { font-size: 12px; }
+  .cell.row .small { font-size: 11px; line-height: 1.3; }
+  .cell.row.locked, .cell.row.unsure { background: none; }
+  .r-box, [aria-pressed="true"] > .r-box { width: 16px; height: 16px; background: none; border-width: 1px; color: var(--navy-deep); opacity: 1; }
+  .r-box svg { width: 14px; height: 14px; }
+  #rights-date { display: block; margin: 0 0 8px; }
+  #rights-host > .notice { margin-bottom: 8px; padding: 4px 8px; font-size: 12px; }
+  .r-key { margin-bottom: 8px; }
+  .with-one:has(#rights-host) + #rights-history { break-before: page; }
 }
+.h-pick { display: flex; flex-wrap: wrap; margin: 0 0 12px; padding: 0 0 1px 1px; }
+.h-pick .btn { margin: 0 0 -1px -1px; font-weight: 400; }
+.h-pick .btn[aria-pressed="true"] { position: relative; background: var(--navy); color: var(--white); font-weight: 700; }
+.h-pick .btn:focus-visible { z-index: 1; }
+.h-table { border: 1px solid var(--mist); }
+.history { list-style: none; margin: 0; padding: 0; }
+.h-head { display: none; }
+.h-line { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px 16px; padding: 8px 12px; border-bottom: 1px solid var(--mist); font: 14px/1.45 var(--sans); overflow-wrap: anywhere; }
+.h-line:nth-child(even) { background: var(--card); }
+.h-line:last-child { border-bottom: 0; }
+.h-what { order: -1; color: var(--navy-deep); font-weight: 700; }
+.h-who, .h-when { color: var(--slate); }
+.h-when { font-variant-numeric: tabular-nums; }
+.h-person { color: var(--navy-deep); }
+.h-person::before { content: "→ "; content: "→ " / ""; color: var(--slate); }
+.h-older { margin-top: 12px; }
+#rights-history > .notice, .h-one > .notice { margin: 12px 0 0; }
+.h-one-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; }
+.h-one > p { margin: 0; }
+@container kit-frame (min-width: 440px) {
+  .h-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .h-line > :is(.h-who, .h-person) { grid-column: 1; }
+  .h-line > .h-when { grid-column: 2; grid-row: 1; }
+}
+@container kit-frame (min-width: 640px) {
+  .h-head, .h-line { grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) minmax(0, 5fr) 172px; gap: 16px; }
+  .short > .h-head, .short .h-line { grid-template-columns: minmax(0, 3fr) minmax(0, 5fr) 172px; }
+  .h-head { display: grid; padding: 9px 12px; background: var(--mist); border-bottom: 1px solid var(--sky); color: var(--navy-deep); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+  .h-line > * { order: 0; grid-column: auto !important; grid-row: auto !important; }
+  .h-person::before { content: none; }
+}
+@media print { .h-pick { display: none; } .h-line { padding: 4px 8px; font-size: 12px; } }
 .dev-first { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
 .dev-namebox { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 0 1 auto; }
 .dev-namebox.unsure { flex-wrap: wrap; align-items: center; }
@@ -2790,7 +2855,7 @@ function pending(sec, kind, ids) {
 const oldNote = (kind) => (isOld(kind) ? el("p", { class: "old-note", role: "status", "aria-busy": "true", text: tr("Loading… What stands below is still the choice before.") }) : null);
 
 Object.assign(RU, {
-  "Find a person": "Найти человека", "Nobody by that name.": "Никого с таким именем нет.", "Choose a person": "Выберите человека", "Test logins": "Тестовые входы",
+  "Find a person": "Найти человека", "Nobody by that name.": "Никого с таким именем нет.", "Choose a person": "Выберите человека", "Test logins": "Тестовые входы", "does not have it": "этого права нет",
   "switched off, test login": "отключён, тестовый вход", "switched on, test login": "включён, тестовый вход",
 });
 const groupLabel = (label) => (label === "Active people" ? (LANG === "ru" ? "Активные" : "Active") : tr(label));
@@ -2810,23 +2875,24 @@ function whoRow(p, id) {
         el("span", { class: "num", title: tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }), "aria-label": tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }), text: rightsOn(p) + " / " + rightKeys().length }))));
 }
 let whoQ = "";
-function whoGroups(id) {
+function whoGroups(id, { only, none } = {}) {
   const q = whoQ.trim().toLowerCase(), hit = (p) => !q || [p.name, p.role, p.rep].some((x) => String(x || "").toLowerCase().includes(q));
   const groups = WHO_GROUPS.map(([key, label, has]) => {
-    const list = allPeople().filter((p) => has(p) && hit(p));
+    const list = allPeople().filter((p) => has(p) && (!only || only(p)) && hit(p));
     return list.length ? el("section", { id: "people-" + key }, el("h2", { class: "group-head" }, groupLabel(label), el("span", { class: "count", text: String(list.length) })), el("ul", { class: "people" }, list.map((p) => whoRow(p, id)))) : null;
   }).filter(Boolean);
-  return groups.length ? groups : [el("p", { class: "small", id: "people-none", role: "status", text: tr("Nobody by that name.") })];
+  return groups.length ? groups : [el("p", { class: "small", id: "people-none", role: "status", text: none && !q && only ? none : tr("Nobody by that name.") })];
 }
-function whoList(id) {
-  const box = el("div", { id: "who-groups" }, whoGroups(id));
+function whoList(id, more = {}) {
+  const box = el("div", { id: "who-groups" }, whoGroups(id, more)), one = personById(id), only = more.only || (() => true);
   const search = el("input", { type: "search", id: "who-q", value: whoQ, autocomplete: "off", placeholder: tr("Find a person"), "aria-label": tr("Find a person"),
-    oninput: (e) => { whoQ = e.target.value; box.replaceChildren(...whoGroups(id)); } });
-  const known = !!personById(id);
+    oninput: (e) => { whoQ = e.target.value; box.replaceChildren(...whoGroups(id, more)); } });
+  const known = !!one;
   const pick = el("select", { id: "who", onchange: (e) => { const v = e.target.value; e.target.value = known ? id : ""; if (v) goWho(v); } },
     known ? null : el("option", { value: "", selected: true, text: tr("Choose a person") }),
-    WHO_GROUPS.map(([, label, has]) => { const list = allPeople().filter(has); return list.length ? el("optgroup", { label: groupLabel(label) }, list.map((p) => el("option", { value: p.person_id, selected: p.person_id === id ? true : null, text: [p.name, p.role, whoState(p)].filter(Boolean).join(" · ") }))) : null; }));
-  return el("div", { id: "who-list" }, el("div", { class: "frame who-frame" }, search, box), el("label", { class: "field who-pick" }, el("span", { class: "lbl", text: tr("Person") }), pick));
+    known && !only(one) ? el("option", { value: id, selected: true, text: one.name + " · " + tr("does not have it") }) : null,
+    WHO_GROUPS.map(([, label, has]) => { const list = allPeople().filter((p) => has(p) && only(p)); return list.length ? el("optgroup", { label: groupLabel(label) }, list.map((p) => el("option", { value: p.person_id, selected: p.person_id === id ? true : null, text: [p.name, p.role, whoState(p)].filter(Boolean).join(" · ") }))) : null; }));
+  return el("div", { id: "who-list" }, more.over, el("div", { class: "frame who-frame" }, search, box), el("label", { class: "field who-pick" }, el("span", { class: "lbl", text: tr("Person") }), pick));
 }
 const nobody = () => el("div", { class: "frame empty", id: "one-none" }, el("p", { class: "h2", text: tr("Choose a person") }));
 function oneInSight() {
@@ -3247,28 +3313,115 @@ function passUnsure(p, own, msg) {
   kitDlgAfter(() => { if (ok.isConnected) ok.focus(); });
 }
 
-function historyLine(h) {
-  const v = (x) => (blank(x) ? tr("empty") : x);
-  let what;
-  if (h.action === "right") what = tr(RIGHT_LABEL[h.field] || h.field) + ": " + tr(h.new_value === "true" ? "On" : "Off").toLowerCase();
-  else if (h.action === "profile" && h.field === "sells") what = tr("Sells") + ": " + tr(h.new_value === "true" ? "On" : "Off").toLowerCase();
-  else if (h.action === "profile") what = tr(h.field === "rep" ? "Sales rep name" : "Role") + ": " + v(h.old_value) + " → " + v(h.new_value);
-  else if (h.action === "active") what = tr(h.new_value === "true" ? "switched on" : "switched off");
-  else if (h.action === "add") what = tr("added");
-  else if (h.action === "passcode") what = tr("new passcode");
-  else if (h.action === "passcode_view") what = tr("passcode looked up");
-  else what = h.action;
-  return el("li", { class: "h-line", "data-action": h.action },
-    el("span", { class: "h-when num", text: fmtDate(h.at) + ", " + fmtTime(h.at) }), el("span", { class: "h-who", text: h.actor }), el("span", { class: "h-person", text: h.person }), el("span", { class: "h-what", text: what }));
+Object.assign(RU, {
+  "Who": "Кто", "Whom": "Кому", "What": "Что", "This person": "Этот человек", "History of {name}": "История: {name}", "Whose history": "Чья история",
+  "The latest {n} of {m} changes.": "Последние изменения: {n} из {m}.", "Those among the latest {n} changes.": "Из последних изменений ({n}).", "Show all": "Показать все",
+  "a right that is no longer used ({k})": "право, которого больше нет ({k})",
+});
+PL.changes = { en: ["change", "changes"], ru: ["изменение", "изменения", "изменений"] };
+const CARD_LINES = 10;
+function historyWhat(h) {
+  const v = (x) => (blank(x) ? tr("empty") : x), onOff = tr(h.new_value === "true" ? "On" : "Off").toLowerCase();
+  if (h.action === "right") return (RIGHT_LABEL[h.field] ? tr(RIGHT_LABEL[h.field]) : tr("a right that is no longer used ({k})", { k: String(h.field || "").replace(/^can_/, "").replace(/_/g, " ") })) + ": " + onOff;
+  if (h.action === "profile" && h.field === "sells") return tr("Sells") + ": " + onOff;
+  if (h.action === "profile") return tr(h.field === "rep" ? "Sales rep name" : "Role") + ": " + v(h.old_value) + " → " + v(h.new_value);
+  if (h.action === "active") return tr(h.new_value === "true" ? "switched on" : "switched off");
+  return { add: tr("added"), passcode: tr("new passcode"), passcode_view: tr("passcode looked up") }[h.action] || h.action;
 }
-function historyBox(personId) { return null; }
+function historyLine(h, short) {
+  return el("li", { class: "h-line", "data-action": h.action, "data-id": h.log_id },
+    el("span", { class: "h-who", text: h.actor }), short ? null : el("span", { class: "h-person", text: h.person }), el("span", { class: "h-what", text: historyWhat(h) }), el("span", { class: "h-when", text: when(h.at) }));
+}
+function histOf(id) {
+  const snap = (S.doc && S.doc.history) || [], mine = id ? snap.filter((h) => h.person_id === id) : snap, log = S.doc && S.doc.log_total;
+  if (!isCount(log)) return { rows: mine, total: null, more: false, old: true, st: null };
+  const asked = S.snap.hist || (S.snap.hist = {}), key = id || "";
+  if (asked[key] && snap.length && asked[key].rows.length && Math.min(...snap.map((h) => h.log_id)) > asked[key].upto) delete asked[key];
+  const st = asked[key] || null, have = new Set(mine.map((h) => h.log_id));
+  const rows = st ? mine.concat(st.rows.filter((h) => !have.has(h.log_id))).sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.log_id - a.log_id) : mine;
+  const total = !id ? Math.max(Number(log), rows.length) : st && isCount(st.total) ? st.total + rows.filter((h) => h.log_id > st.top).length : log <= snap.length ? rows.length : null;
+  return { rows, total, more: total === null || rows.length < total, old: false, st };
+}
+async function histLoad(id) {
+  const slot = S.snap, token = S.token, { rows, total, st: was } = histOf(id), first = !!id && total === null;
+  if (was && was.busy) return;
+  const st = slot.hist[id || ""] = Object.assign(was || { rows: [], total: null, top: 0, upto: 0 }, { busy: true, err: null });
+  const newest = Math.max(0, ...S.doc.history.map((h) => h.log_id));
+  histDraw();
+  try {
+    const r = await api("history", Object.assign(id ? { person_id: id } : {}, !first && rows.length ? { before: rows[rows.length - 1].log_id } : {}));
+    if (gone(token) || slot.hist[id || ""] !== st) return;
+    const got = new Set(r.rows.map((h) => h.log_id)), top = Math.max(newest, ...r.rows.map((h) => h.log_id));
+    st.rows = rows.concat(st.rows).filter((h) => !got.has(h.log_id) && got.add(h.log_id)).concat(r.rows);
+    st.upto = Math.max(st.upto, top);
+    if (first) { st.total = Number(r.total); st.top = r.rows.length ? Math.max(...r.rows.map((h) => h.log_id)) : top; }
+  } catch (e) {
+    if (gone(token)) return;
+    st.err = e.message;
+  }
+  st.busy = false;
+  histDraw();
+}
+function histDraw() {
+  if (route().name === "rights") renderAll();
+  historyFollow();
+}
+function historyFollow() { document.querySelectorAll(".h-one").forEach((n) => n.paint()); }
+function historyList(id, h, listId, short, shown) {
+  const rows = shown ? h.rows.slice(0, shown) : h.rows, st = h.st || {};
+  return [
+    rows.length ? el("div", { class: "h-table" + (short ? " short" : "") },
+      el("div", { class: "h-head", "aria-hidden": "true" }, ["Who", short ? null : "Whom", "What", "When"].filter(Boolean).map((t) => el("span", { text: tr(t) }))),
+      el("ul", { class: "history", id: listId }, rows.map((x) => historyLine(x, short)))) : h.total === null && !h.old ? null : el("p", { class: "small", id: listId + "-empty", text: tr("No changes yet.") }),
+    st.err ? el("p", { class: "notice", role: "alert", id: listId + "-err", text: st.err }) : null,
+    h.more && !shown ? el("button", { type: "button", class: "btn h-older", id: listId + "-older", disabled: st.busy ? true : null, onclick: () => histLoad(id), text: tr(st.busy ? "Loading…" : st.err ? "Try again" : "Show older") }) : null,
+  ];
+}
+const histCount = (h, id) => (h.old ? (h.rows.length || id ? tr(id ? "Those among the latest {n} changes." : "The latest {n} changes.", { n: S.doc.history.length }) : null)
+  : h.total === null ? null : h.rows.length < h.total ? tr("The latest {n} of {m} changes.", { n: h.rows.length, m: h.total }) : h.total ? pl(h.total, "changes") : null);
+const histAsk = (id, h) => { if (id && h.total === null && !h.old && !h.st) queueMicrotask(() => { if (!S.locked && S.doc && !histOf(id).st) histLoad(id); }); };
+function historyFrame(p) {
+  const all = !p || S.snap.histAll === p.person_id, id = all ? null : p.person_id, h = histOf(id);
+  const pick = (key, label, on, to) => el("button", { type: "button", class: "btn", id: key, "aria-pressed": on ? "true" : "false", onclick: () => { S.snap.histAll = to; renderAll(); }, text: tr(label) });
+  histAsk(id, h);
+  return el("section", { class: "frame", id: "rights-history", "aria-labelledby": "history-title" },
+    el("div", { class: "phead" }, el("h2", { class: "h2", id: "history-title", text: id ? tr("History of {name}", { name: p.name }) : tr("History") }), el("span", { class: "small", id: "history-n", text: histCount(h, id) || "" })),
+    p ? el("div", { class: "h-pick", role: "group", "aria-label": tr("Whose history") }, pick("history-one", "This person", !all, null), pick("history-all", "Everybody", all, p.person_id)) : null,
+    historyList(id, h, "history"));
+}
+function historyBox(personId) {
+  if (!S.doc || !personById(personId)) return null;
+  const first = histOf(personId);
+  if (!first.rows.length && !first.more) return null;
+  const box = el("section", { class: "h-one", "aria-label": tr("History") });
+  box.paint = () => {
+    if (!S.doc) return;
+    const h = histOf(personId), open = S.snap.histOpen === personId, less = !open && (h.rows.length > CARD_LINES || h.more);
+    if (h.rows.length < CARD_LINES) histAsk(personId, h);
+    const had = box.contains(document.activeElement) ? document.activeElement.id : "";
+    box.replaceChildren();
+    put(box, el("div", { class: "h-one-head" }, el("h3", { class: "lbl", text: tr("History") }), el("span", { class: "small", text: less ? "" : histCount(h, personId) || "" })),
+      historyList(personId, h, "card-history", true, less ? CARD_LINES : 0),
+      less && h.rows.length ? el("button", { type: "button", class: "btn h-older", id: "card-history-all", onclick: () => { S.snap.histOpen = personId; if (h.total === null && !h.st) histLoad(personId); else box.paint(); },
+        text: tr("Show all") + (h.total === null ? "" : " (" + h.total + ")") }) : null);
+    const back = had && (box.querySelector("#" + had) || box.querySelector(".h-older"));
+    if (back) back.focus({ preventScroll: true });
+  };
+  box.paint();
+  return box;
+}
 
 Object.assign(RU, {
   "Rights of {name}": "Права: {name}", "Tap a right to switch it on or off. It takes effect at once.": "Нажмите на право, чтобы включить или выключить его. Изменение действует сразу.",
+  "asks before it changes": "спрашивает, прежде чем изменить",
   'Needs "{right}".': "Нужно право «{right}».", 'Waits for "{right}".': "Ждёт ответа по праву «{right}».", 'It goes with "{right}", and that is not known.': "Зависит от права «{right}», а о нём ничего не известно.",
-  '"{right}"': "«{right}»", "and": "и",
+  '"{also}" goes off with it.': "Вместе с ним выключается «{also}».", '"{also}" and "{also2}" go off with it.': "Вместе с ним выключаются «{also}» и «{also2}».",
+  'Needs "{right}" and goes off with it.': "Требует права «{right}» и выключается вместе с ним.",
+  '"See tickets" is off: this person can sell, but cannot look up past tickets.': "Право «Видеть чеки» выключено: человек может продавать, но не может искать прошлые чеки.",
   "{name} is switched off. These rights come back when the person is switched on.": "{name}: отключён. Эти права вернутся, когда человека включат.",
+  "Who has this right?": "У кого есть это право?", "Everybody": "Все", "Nobody has this right.": "Этого права нет ни у кого.", "{n} of them switched off": "из них отключено: {n}", "not known: {n}": "неизвестно: {n}",
 });
+PL.haveIt = { en: ["person has it", "people have it"], ru: ["человек с этим правом", "человека с этим правом", "человек с этим правом"] };
 const rightKey = (p, key) => "right|" + p.person_id + "|" + key;
 const GOES_WITH = { can_view_performance: NEEDS_PERF, can_manage_stock: ["can_edit_stock"] };
 const NEEDS = Object.fromEntries(Object.entries(GOES_WITH).flatMap(([k, ks]) => ks.map((x) => [x, k])));
@@ -3276,7 +3429,7 @@ const goesWith = (p, key) => (GOES_WITH[key] || []).filter((k) => p.rights[k]);
 const rightUnsure = (p, key) => unsureAt(rightKey(p, key)) || (!!NEEDS[key] && unsureAt(rightKey(p, NEEDS[key])));
 const waitsFor = (p, key) => [NEEDS[key]].concat(GOES_WITH[key] || []).find((k) => k && S.saves[rightKey(p, k)]) || null;
 const rightName = (key) => tr(RIGHT_LABEL[key]);
-const named = (keys) => keys.map((k) => tr('"{right}"', { right: rightName(k) })).join(" " + tr("and") + " ");
+const goesSaid = (keys) => tr(keys.length > 1 ? '"{also}" and "{also2}" go off with it.' : '"{also}" goes off with it.', { also: rightName(keys[0]), also2: keys[1] ? rightName(keys[1]) : "" });
 async function setRight(id, key, on) {
   const p = personById(id), held = () => S.locked || !personById(id) || S.saves[rightKey(p, key)] || waitsFor(p, key);
   if (!p || held()) return;
@@ -3309,39 +3462,55 @@ async function setRight(id, key, on) {
   renderAll();
   await done;
 }
+const TICK = '<svg viewBox="0 0 16 16" width="16" height="16" focusable="false"><path d="M2.5 8.5l3.7 3.7 7.3-8.2" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
+const LOCK = '<svg viewBox="0 0 20 20" width="16" height="16" focusable="false"><rect x="4" y="9" width="12" height="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+const lockMark = () => el("span", { class: "r-lock", "aria-hidden": "true", html: LOCK });
 function rightRow(p, key) {
-  const on = !!p.rights[key], own = key === "can_manage_access" && isMe(p) && on, wait = waitsFor(p, key), needs = !on && NEEDS[key] && !p.rights[NEEDS[key]] ? NEEDS[key] : null;
-  const label = p.name + ": " + rightName(key);
-  const words = (why) => el("span", { class: "row-l" }, el("span", { class: "row-name", text: rightName(key) }), el("span", { class: "small row-what", text: tr(RIGHT_HINT[key]) }), why ? el("span", { class: "small row-what row-why", text: why }) : null);
-  if (rightUnsure(p, key)) {
-    const mine = unsureAt(rightKey(p, key));
-    return el("div", { class: "cell row unsure", role: "group", "aria-label": label + ": " + tr("Not known"), "data-person": p.person_id, "data-right": key },
-      words(mine ? tr("No answer came. It is not known whether this was saved.") : tr('It goes with "{right}", and that is not known.', { right: rightName(NEEDS[key]) })),
-      el("span", { class: "row-end" }, el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), mine ? againBtn("snap") : null));
-  }
-  const why = own ? tr("You cannot remove your own access to this tool.") : wait ? tr('Waits for "{right}".', { right: rightName(wait) }) : needs ? tr('Needs "{right}".', { right: rightName(needs) }) : null;
-  return el("button", { type: "button", class: "cell row", "aria-pressed": on ? "true" : "false", "aria-label": label, "data-person": p.person_id, "data-right": key, title: why || label,
-    disabled: why || S.saves[rightKey(p, key)] ? true : null, onclick: () => setRight(p.person_id, key, !on) },
-    words(why), el("span", { class: "tag " + (on ? "act" : "line"), text: tr(on ? "On" : "Off") }));
+  const on = !!p.rights[key], id = rightKey(p, key), own = key === "can_manage_access" && isMe(p) && on, unsure = rightUnsure(p, key), wait = waitsFor(p, key);
+  const needs = !on && NEEDS[key] && !p.rights[NEEDS[key]] ? NEEDS[key] : null, label = p.name + ": " + rightName(key);
+  const why = unsure ? (unsureAt(id) ? tr("No answer came. It is not known whether this was saved.") : tr('It goes with "{right}", and that is not known.', { right: rightName(NEEDS[key]) }))
+    : own ? tr("You cannot remove your own access to this tool.") : wait ? tr('Waits for "{right}".', { right: rightName(wait) }) : needs ? tr('Needs "{right}".', { right: rightName(needs) }) : null;
+  const goes = GOES_WITH[key] ? goesSaid(GOES_WITH[key]) : NEEDS[key] && !why ? tr('Needs "{right}" and goes off with it.', { right: rightName(NEEDS[key]) }) : null;
+  const alone = key === "can_post_sales" && on && !unsure && !p.rights.can_view_sales && !S.saves[rightKey(p, "can_view_sales")];
+  const words = el("span", { class: "row-l" }, el("span", { class: "row-name" }, rightName(key), GUARDED.has(key) ? lockMark() : null),
+    el("span", { class: "small row-what", id: "what-" + key }, tr(RIGHT_HINT[key]), goes ? " " + goes : null, GUARDED.has(key) ? el("span", { class: "sr-only", text: " (" + tr("asks before it changes") + ")" }) : null,
+      why ? el("span", { class: "row-why", text: why }) : null, alone ? el("span", { class: "row-why row-alone", text: tr('"See tickets" is off: this person can sell, but cannot look up past tickets.') }) : null));
+  const same = { "aria-label": label + (unsure ? ": " + tr("Not known") : ""), "aria-describedby": "what-" + key, "data-person": p.person_id, "data-right": key };
+  if (unsure) return el("div", { class: "cell row unsure", role: "group", ...same }, words, el("span", { class: "row-end" }, el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), unsureAt(id) ? againBtn("snap") : null));
+  return el("button", { type: "button", class: "cell row" + (own || needs ? " locked" : wait || S.saves[id] ? " held" : ""), "aria-pressed": on ? "true" : "false", ...same, title: why || label,
+    disabled: why || S.saves[id] ? true : null, onclick: () => setRight(p.person_id, key, !on) }, words, el("span", { class: "r-box", "aria-hidden": "true", html: TICK }));
 }
+const RIGHT_COLS = [GROUPS.slice(0, 3), GROUPS.slice(3)];
 function rightsBox(p) {
   const keys = rightKeys();
+  const group = ([g, rs]) => {
+    const mine = rs.filter(([k]) => keys.includes(k));
+    return mine.length ? el("section", { class: "r-group", "data-group": g }, el("h3", { class: "group-head", text: groupName(g) }), el("div", { class: "rows" }, mine.map(([k]) => rightRow(p, k)))) : null;
+  };
   return el("div", { class: "frame", id: "rights-host" },
     el("div", { class: "phead" }, el("h2", { class: "h2", id: "rights-of", text: tr("Rights of {name}", { name: p.name }) }), el("span", { class: "small", id: "rights-n", text: tr("{n} of {m} rights", { n: rightsOn(p), m: keys.length }) })),
+    el("p", { class: "small", id: "rights-date", text: [p.role, tr("As of {t}", { t: when(S.snap.at) })].filter(Boolean).join(" · ") }),
     p.active ? null : el("p", { class: "notice", id: "rights-off", text: tr("{name} is switched off. These rights come back when the person is switched on.", { name: p.name }) }),
-    GROUPS.map(([g, rs]) => {
-      const mine = rs.filter(([k]) => keys.includes(k));
-      return mine.length ? el("section", { class: "r-group", "data-group": g }, el("h3", { class: "group-head", text: groupName(g) }), el("div", { class: "rows" }, mine.map(([k]) => rightRow(p, k)))) : null;
-    }));
+    el("p", { class: "small r-key" }, el("span", { id: "rights-hint", text: tr("Tap a right to switch it on or off. It takes effect at once.") }), el("span", { id: "rights-lock" }, lockMark(), tr("asks before it changes"))),
+    el("div", { class: "r-cols" }, RIGHT_COLS.map((gs, i) => el("div", { class: "r-col", "data-group": "col" + i }, gs.map(group)))));
+}
+const hasKey = () => (rightKeys().includes(S.snap.has) ? S.snap.has : "");
+const mayHave = (p, key) => !!p.rights[key] || rightUnsure(p, key);
+function hasBox(key) {
+  const all = key ? allPeople().filter((p) => mayHave(p, key)) : [], unsure = all.filter((p) => rightUnsure(p, key)).length, have = all.length - unsure, off = all.filter((p) => !p.active && !rightUnsure(p, key)).length;
+  const said = [have ? pl(have, "haveIt") : null, off ? tr("{n} of them switched off", { n: off }) : null, unsure ? tr("not known: {n}", { n: unsure }) : null].filter(Boolean).join(", ");
+  return el("div", { class: "frame", id: "who-has" }, el("label", { class: "field" }, el("span", { class: "lbl", text: tr("Who has this right?") }),
+    el("select", { id: "who-right", onchange: (e) => { S.snap.has = e.target.value; renderAll(); } },
+      el("option", { value: "", selected: key ? null : true, text: tr("Everybody") }),
+      GROUPS.map(([g, rs]) => { const mine = rs.filter(([k]) => rightKeys().includes(k)); return mine.length ? el("optgroup", { label: groupName(g) }, mine.map(([k]) => el("option", { value: k, selected: k === key ? true : null, text: rightName(k) }))) : null; }))),
+    key ? el("p", { class: "small" + (all.length ? "" : " none"), id: "who-has-n", role: "status", text: all.length ? said : tr("Nobody has this right.") }) : null);
 }
 function renderRights() {
   const sec = screenBox("rights", tr("Rights"), "snap");
   if (pending(sec, "snap", "doc")) return sec;
-  const p = personById(route().id), hist = S.doc.history || [];
-  return put(sec, el("p", { class: "small", id: "rights-hint", text: tr("Tap a right to switch it on or off. It takes effect at once.") }),
-    el("div", { class: "with-one" }, whoList(route().id), el("div", { id: "one" }, p ? rightsBox(p) : nobody())),
-    el("section", { class: "frame", id: "rights-history" }, el("div", { class: "phead" }, el("h2", { class: "h2", text: tr("History") }), hist.length ? el("span", { class: "small", text: tr("The latest {n} changes.", { n: hist.length }) }) : null),
-      hist.length ? el("ul", { class: "history", id: "history" }, hist.map(historyLine)) : el("p", { class: "small", id: "history-empty", text: tr("No changes yet.") })));
+  const p = personById(route().id), key = hasKey();
+  return put(sec, el("div", { class: "with-one" }, whoList(route().id, { over: hasBox(key), only: key ? (x) => mayHave(x, key) : null, none: tr("Nobody has this right.") }), el("div", { id: "one" }, p ? rightsBox(p) : nobody())),
+    historyFrame(p));
 }
 
 const deviceTitle = (d) => (blank(d.name) ? d.label : d.name) || tr("this device");

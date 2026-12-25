@@ -1,13 +1,18 @@
 /* Delardi Access — rights.js
-   Who may do what: the list of people (people.js) and beside it the rights of one person, in groups, and the history of changes
-   under both. A tap saves at once; a right that is being saved cannot be tapped again, and one whose answer was lost is shown as
-   not known. Somebody switched off stands here with the rights they will have again. */
+   Who may do what: the list of people (people.js), above it "Who has this right?", beside it the rights of one person, in groups,
+   and the history of changes (history.js) under both. A tap saves at once; a right that is being saved cannot be tapped again, and
+   one whose answer was lost is shown as not known. Somebody switched off stands here with the rights they will have again. */
 Object.assign(RU, {
   "Rights of {name}": "Права: {name}", "Tap a right to switch it on or off. It takes effect at once.": "Нажмите на право, чтобы включить или выключить его. Изменение действует сразу.",
+  "asks before it changes": "спрашивает, прежде чем изменить",
   'Needs "{right}".': "Нужно право «{right}».", 'Waits for "{right}".': "Ждёт ответа по праву «{right}».", 'It goes with "{right}", and that is not known.': "Зависит от права «{right}», а о нём ничего не известно.",
-  '"{right}"': "«{right}»", "and": "и",
+  '"{also}" goes off with it.': "Вместе с ним выключается «{also}».", '"{also}" and "{also2}" go off with it.': "Вместе с ним выключаются «{also}» и «{also2}».",
+  'Needs "{right}" and goes off with it.': "Требует права «{right}» и выключается вместе с ним.",
+  '"See tickets" is off: this person can sell, but cannot look up past tickets.': "Право «Видеть чеки» выключено: человек может продавать, но не может искать прошлые чеки.",
   "{name} is switched off. These rights come back when the person is switched on.": "{name}: отключён. Эти права вернутся, когда человека включат.",
+  "Who has this right?": "У кого есть это право?", "Everybody": "Все", "Nobody has this right.": "Этого права нет ни у кого.", "{n} of them switched off": "из них отключено: {n}", "not known: {n}": "неизвестно: {n}",
 });
+PL.haveIt = { en: ["person has it", "people have it"], ru: ["человек с этим правом", "человека с этим правом", "человек с этим правом"] };
 const rightKey = (p, key) => "right|" + p.person_id + "|" + key;
 /* Rights that go with another one: switched off with it, and not to be had without it (acc_set_right in the database).
    What is on its way, or not known, of one of them holds the others: the question before "off" names what goes too, and that can
@@ -20,8 +25,8 @@ const rightUnsure = (p, key) => unsureAt(rightKey(p, key)) || (!!NEEDS[key] && u
 // The right this one waits for, or none
 const waitsFor = (p, key) => [NEEDS[key]].concat(GOES_WITH[key] || []).find((k) => k && S.saves[rightKey(p, k)]) || null;
 const rightName = (key) => tr(RIGHT_LABEL[key]);
-// "A", or "A" and "B"
-const named = (keys) => keys.map((k) => tr('"{right}"', { right: rightName(k) })).join(" " + tr("and") + " ");
+// "A" goes off with it; "A" and "B" go off with it
+const goesSaid = (keys) => tr(keys.length > 1 ? '"{also}" and "{also2}" go off with it.' : '"{also}" goes off with it.', { also: rightName(keys[0]), also2: keys[1] ? rightName(keys[1]) : "" });
 async function setRight(id, key, on) {
   const p = personById(id), held = () => S.locked || !personById(id) || S.saves[rightKey(p, key)] || waitsFor(p, key);
   if (!p || held()) return;
@@ -57,38 +62,60 @@ async function setRight(id, key, on) {
   renderAll();
   await done;
 }
+// fixed markup, never data: the tick in the box, the lock of a right that asks first
+const TICK = '<svg viewBox="0 0 16 16" width="16" height="16" focusable="false"><path d="M2.5 8.5l3.7 3.7 7.3-8.2" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
+const LOCK = '<svg viewBox="0 0 20 20" width="16" height="16" focusable="false"><rect x="4" y="9" width="12" height="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+const lockMark = () => el("span", { class: "r-lock", "aria-hidden": "true", html: LOCK });
+/* A right: its name (a lock when it asks first), what it allows, what goes with it, and a box with a tick when it is on. What cannot
+   be pressed has a dashed box and says why, so that it is not taken for "off". */
 function rightRow(p, key) {
-  const on = !!p.rights[key], own = key === "can_manage_access" && isMe(p) && on, wait = waitsFor(p, key), needs = !on && NEEDS[key] && !p.rights[NEEDS[key]] ? NEEDS[key] : null;
-  const label = p.name + ": " + rightName(key);
-  const words = (why) => el("span", { class: "row-l" }, el("span", { class: "row-name", text: rightName(key) }), el("span", { class: "small row-what", text: tr(RIGHT_HINT[key]) }), why ? el("span", { class: "small row-what row-why", text: why }) : null);
+  const on = !!p.rights[key], id = rightKey(p, key), own = key === "can_manage_access" && isMe(p) && on, unsure = rightUnsure(p, key), wait = waitsFor(p, key);
+  const needs = !on && NEEDS[key] && !p.rights[NEEDS[key]] ? NEEDS[key] : null, label = p.name + ": " + rightName(key);
+  const why = unsure ? (unsureAt(id) ? tr("No answer came. It is not known whether this was saved.") : tr('It goes with "{right}", and that is not known.', { right: rightName(NEEDS[key]) }))
+    : own ? tr("You cannot remove your own access to this tool.") : wait ? tr('Waits for "{right}".', { right: rightName(wait) }) : needs ? tr('Needs "{right}".', { right: rightName(needs) }) : null;
+  const goes = GOES_WITH[key] ? goesSaid(GOES_WITH[key]) : NEEDS[key] && !why ? tr('Needs "{right}" and goes off with it.', { right: rightName(NEEDS[key]) }) : null;
+  const alone = key === "can_post_sales" && on && !unsure && !p.rights.can_view_sales && !S.saves[rightKey(p, "can_view_sales")];       // a hint only, nothing is held
+  const words = el("span", { class: "row-l" }, el("span", { class: "row-name" }, rightName(key), GUARDED.has(key) ? lockMark() : null),
+    el("span", { class: "small row-what", id: "what-" + key }, tr(RIGHT_HINT[key]), goes ? " " + goes : null, GUARDED.has(key) ? el("span", { class: "sr-only", text: " (" + tr("asks before it changes") + ")" }) : null,
+      why ? el("span", { class: "row-why", text: why }) : null, alone ? el("span", { class: "row-why row-alone", text: tr('"See tickets" is off: this person can sell, but cannot look up past tickets.') }) : null));
+  const same = { "aria-label": label + (unsure ? ": " + tr("Not known") : ""), "aria-describedby": "what-" + key, "data-person": p.person_id, "data-right": key };
   // neither on nor off: the answer was lost and the reading after it did not come
-  if (rightUnsure(p, key)) {
-    const mine = unsureAt(rightKey(p, key));
-    return el("div", { class: "cell row unsure", role: "group", "aria-label": label + ": " + tr("Not known"), "data-person": p.person_id, "data-right": key },
-      words(mine ? tr("No answer came. It is not known whether this was saved.") : tr('It goes with "{right}", and that is not known.', { right: rightName(NEEDS[key]) })),
-      el("span", { class: "row-end" }, el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), mine ? againBtn("snap") : null));
-  }
-  const why = own ? tr("You cannot remove your own access to this tool.") : wait ? tr('Waits for "{right}".', { right: rightName(wait) }) : needs ? tr('Needs "{right}".', { right: rightName(needs) }) : null;
-  return el("button", { type: "button", class: "cell row", "aria-pressed": on ? "true" : "false", "aria-label": label, "data-person": p.person_id, "data-right": key, title: why || label,
-    disabled: why || S.saves[rightKey(p, key)] ? true : null, onclick: () => setRight(p.person_id, key, !on) },
-    words(why), el("span", { class: "tag " + (on ? "act" : "line"), text: tr(on ? "On" : "Off") }));
+  if (unsure) return el("div", { class: "cell row unsure", role: "group", ...same }, words, el("span", { class: "row-end" }, el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), unsureAt(id) ? againBtn("snap") : null));
+  return el("button", { type: "button", class: "cell row" + (own || needs ? " locked" : wait || S.saves[id] ? " held" : ""), "aria-pressed": on ? "true" : "false", ...same, title: why || label,
+    disabled: why || S.saves[id] ? true : null, onclick: () => setRight(p.person_id, key, !on) }, words, el("span", { class: "r-box", "aria-hidden": "true", html: TICK }));
 }
+// The groups stand in two columns from 1100 px (css/rights.css), always the same ones in each: nothing jumps from one to the other.
+const RIGHT_COLS = [GROUPS.slice(0, 3), GROUPS.slice(3)];
 function rightsBox(p) {
   const keys = rightKeys();
+  const group = ([g, rs]) => {
+    const mine = rs.filter(([k]) => keys.includes(k));
+    return mine.length ? el("section", { class: "r-group", "data-group": g }, el("h3", { class: "group-head", text: groupName(g) }), el("div", { class: "rows" }, mine.map(([k]) => rightRow(p, k)))) : null;
+  };
   return el("div", { class: "frame", id: "rights-host" },
     el("div", { class: "phead" }, el("h2", { class: "h2", id: "rights-of", text: tr("Rights of {name}", { name: p.name }) }), el("span", { class: "small", id: "rights-n", text: tr("{n} of {m} rights", { n: rightsOn(p), m: keys.length }) })),
+    el("p", { class: "small", id: "rights-date", text: [p.role, tr("As of {t}", { t: when(S.snap.at) })].filter(Boolean).join(" · ") }),          // on paper only
     p.active ? null : el("p", { class: "notice", id: "rights-off", text: tr("{name} is switched off. These rights come back when the person is switched on.", { name: p.name }) }),
-    GROUPS.map(([g, rs]) => {
-      const mine = rs.filter(([k]) => keys.includes(k));
-      return mine.length ? el("section", { class: "r-group", "data-group": g }, el("h3", { class: "group-head", text: groupName(g) }), el("div", { class: "rows" }, mine.map(([k]) => rightRow(p, k)))) : null;
-    }));
+    el("p", { class: "small r-key" }, el("span", { id: "rights-hint", text: tr("Tap a right to switch it on or off. It takes effect at once.") }), el("span", { id: "rights-lock" }, lockMark(), tr("asks before it changes"))),
+    el("div", { class: "r-cols" }, RIGHT_COLS.map((gs, i) => el("div", { class: "r-col", "data-group": "col" + i }, gs.map(group)))));
+}
+/* "Who has this right?": chosen above the list, which then holds only who has it (and whose answer is not known). It stays while one
+   goes from person to person; it lives in the tab's memory with what was read, and goes with it when the page is locked. */
+const hasKey = () => (rightKeys().includes(S.snap.has) ? S.snap.has : "");
+const mayHave = (p, key) => !!p.rights[key] || rightUnsure(p, key);
+function hasBox(key) {
+  const all = key ? allPeople().filter((p) => mayHave(p, key)) : [], unsure = all.filter((p) => rightUnsure(p, key)).length, have = all.length - unsure, off = all.filter((p) => !p.active && !rightUnsure(p, key)).length;
+  const said = [have ? pl(have, "haveIt") : null, off ? tr("{n} of them switched off", { n: off }) : null, unsure ? tr("not known: {n}", { n: unsure }) : null].filter(Boolean).join(", ");
+  return el("div", { class: "frame", id: "who-has" }, el("label", { class: "field" }, el("span", { class: "lbl", text: tr("Who has this right?") }),
+    el("select", { id: "who-right", onchange: (e) => { S.snap.has = e.target.value; renderAll(); } },
+      el("option", { value: "", selected: key ? null : true, text: tr("Everybody") }),
+      GROUPS.map(([g, rs]) => { const mine = rs.filter(([k]) => rightKeys().includes(k)); return mine.length ? el("optgroup", { label: groupName(g) }, mine.map(([k]) => el("option", { value: k, selected: k === key ? true : null, text: rightName(k) }))) : null; }))),
+    key ? el("p", { class: "small" + (all.length ? "" : " none"), id: "who-has-n", role: "status", text: all.length ? said : tr("Nobody has this right.") }) : null);
 }
 function renderRights() {
   const sec = screenBox("rights", tr("Rights"), "snap");
   if (pending(sec, "snap", "doc")) return sec;
-  const p = personById(route().id), hist = S.doc.history || [];
-  return put(sec, el("p", { class: "small", id: "rights-hint", text: tr("Tap a right to switch it on or off. It takes effect at once.") }),
-    el("div", { class: "with-one" }, whoList(route().id), el("div", { id: "one" }, p ? rightsBox(p) : nobody())),
-    el("section", { class: "frame", id: "rights-history" }, el("div", { class: "phead" }, el("h2", { class: "h2", text: tr("History") }), hist.length ? el("span", { class: "small", text: tr("The latest {n} changes.", { n: hist.length }) }) : null),
-      hist.length ? el("ul", { class: "history", id: "history" }, hist.map(historyLine)) : el("p", { class: "small", id: "history-empty", text: tr("No changes yet.") })));
+  const p = personById(route().id), key = hasKey();
+  return put(sec, el("div", { class: "with-one" }, whoList(route().id, { over: hasBox(key), only: key ? (x) => mayHave(x, key) : null, none: tr("Nobody has this right.") }), el("div", { id: "one" }, p ? rightsBox(p) : nobody())),
+    historyFrame(p));
 }

@@ -2,7 +2,7 @@
    The list of people that People and Rights share, and the screen People: the list and beside it one person (card.js).
    From 720 px the list with search and groups; below, a picker above the person. One layout by width only (css/people.css). */
 Object.assign(RU, {
-  "Find a person": "Найти человека", "Nobody by that name.": "Никого с таким именем нет.", "Choose a person": "Выберите человека", "Test logins": "Тестовые входы",
+  "Find a person": "Найти человека", "Nobody by that name.": "Никого с таким именем нет.", "Choose a person": "Выберите человека", "Test logins": "Тестовые входы", "does not have it": "этого права нет",
   "switched off, test login": "отключён, тестовый вход", "switched on, test login": "включён, тестовый вход",
 });
 const groupLabel = (label) => (label === "Active people" ? (LANG === "ru" ? "Активные" : "Active") : tr(label));      // "Active" alone is said of one person
@@ -26,24 +26,26 @@ function whoRow(p, id) {
         el("span", { class: "num", title: tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }), "aria-label": tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }), text: rightsOn(p) + " / " + rightKeys().length }))));
 }
 let whoQ = "";                     // what is typed in the search; it stays from screen to screen
-function whoGroups(id) {
+function whoGroups(id, { only, none } = {}) {
   const q = whoQ.trim().toLowerCase(), hit = (p) => !q || [p.name, p.role, p.rep].some((x) => String(x || "").toLowerCase().includes(q));
   const groups = WHO_GROUPS.map(([key, label, has]) => {
-    const list = allPeople().filter((p) => has(p) && hit(p));
+    const list = allPeople().filter((p) => has(p) && (!only || only(p)) && hit(p));
     return list.length ? el("section", { id: "people-" + key }, el("h2", { class: "group-head" }, groupLabel(label), el("span", { class: "count", text: String(list.length) })), el("ul", { class: "people" }, list.map((p) => whoRow(p, id)))) : null;
   }).filter(Boolean);
-  return groups.length ? groups : [el("p", { class: "small", id: "people-none", role: "status", text: tr("Nobody by that name.") })];
+  return groups.length ? groups : [el("p", { class: "small", id: "people-none", role: "status", text: none && !q && only ? none : tr("Nobody by that name.") })];
 }
-// The list and the picker, for the screen that stands there; id: who is chosen
-function whoList(id) {
-  const box = el("div", { id: "who-groups" }, whoGroups(id));
+/* The list and the picker, for the screen that stands there; id: who is chosen. more: over, something above both; only, who is listed
+   at all (none: what to say when that is nobody). Somebody chosen who is not among them stays named in the picker. */
+function whoList(id, more = {}) {
+  const box = el("div", { id: "who-groups" }, whoGroups(id, more)), one = personById(id), only = more.only || (() => true);
   const search = el("input", { type: "search", id: "who-q", value: whoQ, autocomplete: "off", placeholder: tr("Find a person"), "aria-label": tr("Find a person"),
-    oninput: (e) => { whoQ = e.target.value; box.replaceChildren(...whoGroups(id)); } });
-  const known = !!personById(id);
+    oninput: (e) => { whoQ = e.target.value; box.replaceChildren(...whoGroups(id, more)); } });
+  const known = !!one;
   const pick = el("select", { id: "who", onchange: (e) => { const v = e.target.value; e.target.value = known ? id : ""; if (v) goWho(v); } },
     known ? null : el("option", { value: "", selected: true, text: tr("Choose a person") }),
-    WHO_GROUPS.map(([, label, has]) => { const list = allPeople().filter(has); return list.length ? el("optgroup", { label: groupLabel(label) }, list.map((p) => el("option", { value: p.person_id, selected: p.person_id === id ? true : null, text: [p.name, p.role, whoState(p)].filter(Boolean).join(" · ") }))) : null; }));
-  return el("div", { id: "who-list" }, el("div", { class: "frame who-frame" }, search, box), el("label", { class: "field who-pick" }, el("span", { class: "lbl", text: tr("Person") }), pick));
+    known && !only(one) ? el("option", { value: id, selected: true, text: one.name + " · " + tr("does not have it") }) : null,
+    WHO_GROUPS.map(([, label, has]) => { const list = allPeople().filter((p) => has(p) && only(p)); return list.length ? el("optgroup", { label: groupLabel(label) }, list.map((p) => el("option", { value: p.person_id, selected: p.person_id === id ? true : null, text: [p.name, p.role, whoState(p)].filter(Boolean).join(" · ") }))) : null; }));
+  return el("div", { id: "who-list" }, more.over, el("div", { class: "frame who-frame" }, search, box), el("label", { class: "field who-pick" }, el("span", { class: "lbl", text: tr("Person") }), pick));
 }
 // Nobody is chosen, or an id nobody has: said so. Never somebody else instead.
 const nobody = () => el("div", { class: "frame empty", id: "one-none" }, el("p", { class: "h2", text: tr("Choose a person") }));

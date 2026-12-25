@@ -1,6 +1,9 @@
 // Rights: the switches, narrow screens, the guarded ones. (Run by qa/test.js.)
 const { mock, BUILT, CF, yes, no, cfInfo, rowsAre, check, setup, answer, names, callsOf, toastText, go, shot, person, choose, openCard, cell } = require("./lib");
 
+// The box of a right as it is drawn: "tick", "empty", with "dashed" when it cannot be had now.
+const box = (page, sel) => page.$eval(sel + " .r-box", (b) => { const c = getComputedStyle(b), r = b.getBoundingClientRect(); return (getComputedStyle(b.firstElementChild).visibility === "visible" ? "tick" : "empty") + (c.borderTopStyle === "dashed" ? " dashed" : "") + (Math.round(r.width) === 22 && Math.round(r.height) === 22 ? "" : " " + r.width + "x" + r.height); });
+
 module.exports = async (run, browser) => {
   await run("rights", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1440, height: 900 });
@@ -64,6 +67,8 @@ module.exports = async (run, browser) => {
     check("rights: switched-off people stand in a group of their own, not among the active", !(await names(page, "#people-on")).includes("Zz Gone Gary") && (await names(page, "#people-off")).includes("Zz Gone Gary"));
     await choose(page, "Zz Gone Gary"); await page.waitForSelector("#rights-off");
     check("rights: somebody switched off shows the rights they have, and that these come back", /come back when the person is switched on/.test(await page.textContent("#rights-off")) && (await page.$$('#rights-host .cell[aria-pressed="true"]')).length === mock.RIGHTS.filter((k) => person("Zz Gone Gary").rights[k] && k !== "can_view_email_suggestions").length);
+    check("rights: the history is that of the person who stands there: nothing yet for this one", /History of Zz Gone Gary/.test(await page.textContent("#rights-history")) && /No changes yet\./.test(await page.textContent("#rights-history")) && !(await page.$("#history .h-line")));
+    await page.click("#history-all"); await page.waitForSelector("#history .h-line");
     const hist = await page.$$eval("#history .h-line", (ls) => ls.map((l) => l.textContent));
     check("rights: the history reads in words — rights, roles, passcodes", hist.some((t) => /Manage stock: on/.test(t)) && hist.some((t) => /Role: empty → Sales Rep/.test(t)) && hist.some((t) => /new passcode/.test(t)) && hist.every((t) => /\d{1,2} Mar 2031, \d\d:\d\d/.test(t)), hist.slice(0, 4));
     // from a person's card
@@ -80,10 +85,10 @@ module.exports = async (run, browser) => {
     await go(page, "#/rights"); await page.waitForSelector("#who");
     check("rights (phone): one person at a time, chosen from a list", !(await page.isVisible(".who-frame")) && JSON.stringify(await page.$$eval("#who option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["Choose a person", "Zz Tessa Boss · Retail Director", "Zz Lena Lead · Head of Sales", "Zz Rita Rep · Sales Rep", "Zz Nina New · Sales Rep", "Zz Peter Peek · Managing Partner", "Zz Gone Gary · Junior Consultant · switched off", "Claude QA · switched off, test login"]));
     await page.selectOption("#who", { label: "Zz Rita Rep · Sales Rep" });
-    check("rights (phone): every right is a row with its words and On or Off", (await page.$$("#rights-host .cell.row")).length === 25 && /See clients/.test(await page.textContent('.cell.row[data-right="can_view_crm"]')) && /On$/.test((await page.textContent('.cell.row[data-right="can_view_crm"]')).trim()) && /Off$/.test((await page.textContent('.cell.row[data-right="can_view_stock"]')).trim()));
+    check("rights (phone): every right is a row with its words and a box, ticked when it is on", (await page.$$("#rights-host .cell.row .r-box")).length === 25 && /See clients/.test(await page.textContent('.cell.row[data-right="can_view_crm"]')) && (await box(page, '.cell.row[data-right="can_view_crm"]')) === "tick" && (await box(page, '.cell.row[data-right="can_view_stock"]')) === "empty");
     await page.click('.cell.row[data-right="can_view_stock"]');
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Zz Rita Rep: See stock is on.");
-    check("rights (phone): a tap switches it, and the person stays chosen", person("Zz Rita Rep").rights.can_view_stock && (await page.$eval("#who", (s) => s.options[s.selectedIndex].textContent)) === "Zz Rita Rep · Sales Rep" && /On$/.test((await page.textContent('.cell.row[data-right="can_view_stock"]')).trim()));
+    check("rights (phone): a tap switches it, and the person stays chosen", person("Zz Rita Rep").rights.can_view_stock && (await page.$eval("#who", (s) => s.options[s.selectedIndex].textContent)) === "Zz Rita Rep · Sales Rep" && (await box(page, '.cell.row[data-right="can_view_stock"]')) === "tick");
     await page.selectOption("#who", { label: "Zz Tessa Boss · Retail Director" });
     check("rights (phone): my own access row cannot be tapped", await page.isDisabled('.cell.row[data-right="can_manage_access"]'));
     check("rights (phone): no script errors", errors.length === 0, errors);
@@ -225,7 +230,7 @@ module.exports = async (run, browser) => {
     const m0 = callsOf("set_right").length;
     await ph.page.click('.cell.row[data-right="can_void_sales"]');
     await ph.page.waitForSelector(CF);
-    check("guarded (phone): the list asks too, and Cancel sends nothing", /^Give Zz Rita Rep the right "Void a sale"\?$/.test(await ph.page.textContent(".kit-confirm .kit-dlg-title")) && (await no(ph.page), callsOf("set_right").length === m0) && /Off$/.test((await ph.page.textContent('.cell.row[data-right="can_void_sales"]')).trim()));
+    check("guarded (phone): the list asks too, and Cancel sends nothing", /^Give Zz Rita Rep the right "Void a sale"\?$/.test(await ph.page.textContent(".kit-confirm .kit-dlg-title")) && (await no(ph.page), callsOf("set_right").length === m0) && (await box(ph.page, '.cell.row[data-right="can_void_sales"]')) === "empty");
     await ph.ctx.close();
   });
 
