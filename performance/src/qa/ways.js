@@ -73,7 +73,7 @@ module.exports = async (run, browser) => {
     await o.page.selectOption("#in-month-select", "2031-10"); await o.page.waitForSelector("#in-visits");
     o.net.save_month = 250; await o.page.fill("#in-visits", "18"); await o.page.dblclick("#in-save"); await o.page.waitForTimeout(500);
     check("one press, one save: Inputs, without a question", callsOf("save_month").length === 1, String(callsOf("save_month").length));
-    await o.page.fill("#in-plan", "210 000 000"); await o.page.dblclick("#in-save"); await o.page.waitForTimeout(150);
+    await o.page.fill("#in-plan", "210 000 000"); await o.page.dblclick("#in-save"); await o.page.waitForSelector(".kit-confirm", { timeout: 4000 }).catch(() => {}); await o.page.waitForTimeout(150);
     check("one press, one save: Inputs, with a question: one question, nothing sent", (await asks(o.page)) === 1 && callsOf("save_month").length === 1);
     await o.ctx.close();
     o = await setup(browser, W, { hash: "#/incentive", now: NOW });

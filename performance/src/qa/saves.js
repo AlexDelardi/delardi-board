@@ -25,7 +25,7 @@ module.exports = async (run, browser) => {
       && /Something went wrong/.test(await text(page, ".inc-err")) && (await asks(page)) === 0, [await place(page), await gates(page), await text(page, "main .inc-person")].join(" | "));
     check(`two payouts, the first refused: ${way}: the second is saved`, onFile()[0] === was[0] && onFile()[1] === 222000 && errors.length === 0, onFile().join() + errors.join());
     // corrected and saved again, the way is free
-    net.save_payout = 0; await page.locator(".inc-save").nth(0).click().catch(() => {}); if (await asks(page)) { await confirmOk(page); await page.waitForTimeout(100); await go(page); await page.waitForTimeout(400); }
+    net.save_payout = 0; await page.locator(".inc-save").nth(0).click(); await confirmOk(page); await page.waitForTimeout(100); await go(page); await page.waitForTimeout(400);      // the question comes once the month is read
     check(`two payouts, the first refused: ${way}: saved again, the way out is free`, onFile()[0] === 111000 && ((await gates(page)).length > 0 || !/^#\/incentive/.test(await place(page)) || page.url().indexOf("/performance/") < 0), [onFile(), page.url()].join());
     await ctx.close();
   });
@@ -36,7 +36,7 @@ module.exports = async (run, browser) => {
       await page.click("#tab-incentive"); await page.waitForSelector(".inc-paid");
       net.save_payout = 600; await pay(page, 0, "123000"); await go(page); await page.waitForTimeout(80);
       check(`typed while a way out waits: ${way}: Still saving is said`, /Still saving/.test(await toastOn(page)), await toastOn(page));
-      await paid(page, 1).fill("777000"); await page.waitForTimeout(900);
+      await paid(page, 1).fill("777000"); await page.waitForSelector(".kit-confirm", { timeout: 4000 }).catch(() => {}); await page.waitForTimeout(150);
       const n = await asks(page); if (n) await confirmCancel(page);
       check(`typed while a way out waits: ${way}: it is asked about once, and Stay keeps it`, n === 1 && (await paid(page, 1).inputValue().catch(() => "gone")) === "777 000" && /^#\/incentive/.test(await place(page)) && !(await gates(page)).length, [n, await place(page)].join());
       if (n) { await go(page); await page.waitForSelector(".kit-confirm"); await confirmOk(page); await page.waitForTimeout(300); }

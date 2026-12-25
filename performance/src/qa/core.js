@@ -107,7 +107,7 @@ module.exports = async (run, browser) => {
     await o.ctx.close();
     o = await setup(browser, W, { now: NOW, hash: "#/rules", wait: (p) => p.waitForSelector("#ws-form") });
     await o.page.selectOption("#ws-kind", "client"); await o.page.fill("#ws-pattern", "DLD-9102"); await o.page.selectOption("#ws-basis", "trade"); o.net.rule_add = { ms: 500, then: "never" }; await o.page.click("#ws-add");
-    if (await o.page.waitForSelector(".kit-confirm", { timeout: 300 }).then(() => true, () => false)) await confirmOk(o.page);
+    await confirmOk(o.page);
     await o.page.waitForTimeout(40);
     check("a rule: its boxes are off while it is saved", await o.page.$$eval("#ws-form input, #ws-form select, #ws-form button", (n) => n.length > 3 && n.every((x) => x.matches(":disabled"))));
     await o.page.click("#tab-month"); await o.page.waitForTimeout(700);
