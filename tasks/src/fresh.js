@@ -36,6 +36,7 @@ async function loadTasks(silent) {
   panelBare();
   taskFollow();
   leftLook(came);
+  if (came) linesStill();
 }
 // The open task, read again when the list says it has moved, and when the list does not hold it (archived, finished long ago, or not for
 // this person any more: only the service can tell which).

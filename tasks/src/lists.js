@@ -73,7 +73,7 @@ function holdLook() {
   renderAll();
   if (lost) { const n = (next && rowNode(next.getAttribute("data-id")) || document).querySelector(next ? ".quick" : "#list h1.title"); if (n) n.focus({ preventScroll: true }); }
 }
-const notTaken = (t, last) => (e) => { last.over(); toastStay(t.title + ": " + said(whyNot(e))); renderAll(); renderPanel(); };
+const notTaken = (t, last) => (e) => { last.over(); tellStay(t.task_id, t.title, e); renderAll(); renderPanel(); };
 const settled = (t, r, ms) => { const h = held.get(t.task_id); if (h) { h.busy = false; h.until = Date.now() + ms; } putTask(r); };
 // One way for both: a press on the box of its row, and "Done" in the open task (p).
 function markDone(t, p) {
@@ -113,7 +113,7 @@ function takeBack(t) {
       if (barFor === id) barFor = null;                                             // what the bar says now is no longer about a task that is done
       if (nothing) not(new Error(tr("The task is not done any more. Nothing was changed."))); else over();
     },
-    failed: (e) => { last.over(); kitUndoClear(); toastStay(t.title + ": " + said(whyNot(e))); renderAll(); renderPanel(); not(); } }));
+    failed: (e) => { last.over(); kitUndoClear(); tellStay(id, t.title, e); renderAll(); renderPanel(); not(); } }));
 }
 // The status a finished task had before: the last one its history names before "done". None named (never moved, or it came from the
 // Board): the one the page knows, else To do.
@@ -251,7 +251,7 @@ function restoreTask(id, btn, title) {
   saveRun({ send: () => api("archive", { task_id: id, on: false }), look: lookAt(id, (t) => !t.archived), took: (r) => { restoring.delete(id); restoreTook(id, r); },
     failed: (e) => {
       restoring.delete(id);
-      toastStay(title + ": " + said(whyNot(e)));
+      tellStay(id, title, e);
       if (btn && btn.isConnected) { btn.disabled = false; btn.focus(); }
       else if (route().name === "archive") renderAll();
       if (S.panel && S.panel.id === id) renderPanel();

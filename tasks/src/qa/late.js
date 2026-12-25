@@ -3,6 +3,7 @@
 const { mock, yes, no, cfInfo, check, setup, callsOf, toastText, go, login, loaded, other, taskOf, stayed, undoText, reading, edit, readTitle, openTitle, clash, answer } = require("./lib");
 
 const RING = "Call back about the ring size", WINDOW = "Polish the window display", GIFTS = "Plan the gifting campaign", SALARY = "Owner salary review";
+const GONE = "You can no longer see this task.";
 const wide = { width: 1280, height: 800 };
 const sent = () => callsOf("save").map((c) => c.task);
 const quiet = (page, ms = 250) => page.waitForTimeout(ms);
@@ -314,13 +315,53 @@ module.exports = async (run, browser) => {
     // a button of the list on a task that has gone
     await page.click("#panel-close"); await yes(page); await closed(page); show(); await refresh(page); await go(page, "#/team"); await quiet(page, 700); hide();
     await page.click(".task:has-text('gifting') .quick"); await still(page); await quiet(page, 400);
-    check("gone: 'Mark done' on its row: said, and the row goes", (await stayed(page)).join() === GIFTS + ": That task was not found." && !(await page.$(".task:has-text('gifting')")), await stayed(page));
+    check("gone: 'Mark done' on its row: said without its name, and the row goes", (await stayed(page)).join() === GONE && !(await page.$(".task:has-text('gifting')")), await stayed(page));
     check("gone: no script errors", errors.length === 0, errors);
     await ctx.close();
     // Russian, on a phone: nothing in English
     ({ ctx, page, errors, net } = await setup(browser, { width: 390, height: 844 }, { pass: "back", lang: "ru", touch: true, hash: "#/my" })); t = taskOf(GIFTS); await page.evaluate((id) => { openTask(id); }, t.task_id); await reading(page); await page.fill("#t-comment", "Зз слова"); hide(); await page.evaluate(() => { askAgain(); }); await page.waitForSelector("#panel-gone").catch(() => {});
     check("gone (phone): it is read from its top", await page.$eval("#task-panel", (n) => n.scrollTop === 0));
     check("gone (RU, phone): in Russian, nothing sideways", !/[A-Za-z]{3,}/.test((await text(page, "#task-panel .task-main")) || "English") && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector("#task-panel").scrollWidth <= document.querySelector("#task-panel").clientWidth), await text(page, "#task-panel .task-main"));
+    await ctx.close();
+  });
+
+  // What was said about it by its name goes as well: the lines that stay, the bar with Undo
+  await run("none of its words stay", async () => {
+    let { ctx, page, errors, net } = await setup(browser, wide, { pass: "back" }), t = taskOf(GIFTS);
+    const NAMES = /gifting|Zz secret/, all = async () => (await visible(page)) + await page.evaluate(() => JSON.stringify([S.panel, S.doc, [...held.values()]]) + document.body.innerText + (document.querySelector("#toast") || {}).title);
+    const hide = () => { t.sensitive = true; t.updated_at = new Date().toISOString(); }, show = async () => { t.sensitive = false; t.status = "waiting"; t.updated_at = new Date().toISOString(); await refresh(page); };
+    const hasBar = () => page.$(".kit-undo").then(Boolean), shut = async () => { for (const b of await page.$$("#toast-stay button")) await b.click(); };
+    other("demo", "save", { task: { task_id: t.task_id, owner: "", checklist: [{ body: "Zz secret step one" }, { body: "Zz secret step two" }] } }); await refresh(page); await page.click("#tab-team"); await still(page); await quiet(page);
+    // two ticks: the second one is still waiting when the first is refused
+    await readTitle(page, GIFTS); net.tick = [250]; hide(); await page.click(".step:has-text('step one') input"); await page.click(".step:has-text('step two') input"); await still(page); await quiet(page);
+    check("no words: two ticks refused: the open task says it, and no line names a step", ((await text(page, "#panel-gone")) || "").startsWith(GONE) && !(await stayed(page)).length && !NAMES.test(await all()), await stayed(page));
+    await shut(); await page.click("#panel-close"); await closed(page);
+    // the same with a tick, a comment and a status one behind the other, and something typed
+    await show(); await readTitle(page, GIFTS); await page.fill("#t-comment", "Zz my words"); net.tick = [200]; hide(); await page.click(".step:has-text('step one') input"); await page.click("#t-comment-send"); await page.click("#t-status [data-v=done]"); await still(page); await quiet(page);
+    check("no words: a tick, a comment and Done refused: no line, no bar, and my own words are still there", !(await stayed(page)).length && !(await hasBar()) && (await text(page, "#panel-kept")) === "CommentsZz my words" && !NAMES.test(await all()), [await stayed(page), await text(page, "#panel-kept")]);
+    await shut(); await page.click("#panel-close"); await yes(page); await closed(page);
+    // and nothing goes on waiting for it: a row that is ticked next leaves with its bar
+    await show(); await quiet(page, 600); await page.click(".task:has-text('incentive') .quick"); await undoText(page); await page.evaluate(() => kitUndoClear()); await quiet(page, 500);
+    check("no words: a row ticked after that leaves with its bar", !(await page.$(".task:has-text('incentive')")));
+    // a line that is there already, from before
+    await quiet(page, 600); net.save = ["abort"]; net.task = ["abort"]; await page.click(".task:has-text('gifting') .quick"); await still(page); const before = await stayed(page); hide(); await refresh(page); await quiet(page);
+    check("no words: a line from before goes with the next Refresh", before.length === 1 && before[0].startsWith(GIFTS + ": No connection.") && !(await stayed(page)).length && !NAMES.test(await all()), [before, await stayed(page)]);
+    // the bar is up
+    await shut(); await show(); await quiet(page, 600); await page.click(".task:has-text('gifting') .quick"); await undoText(page); hide(); await refresh(page);
+    check("no words: the bar goes with the next Refresh, and the row", !(await hasBar()) && !NAMES.test(await all()));
+    // Undo is refused
+    await show(); await quiet(page, 600); await page.click(".task:has-text('gifting') .quick"); await undoText(page); hide(); await page.click(".kit-undo-btn"); await still(page); await quiet(page);
+    check("no words: Undo refused: said without its name, no bar", (await stayed(page)).join() === GONE && !(await hasBar()) && !NAMES.test(await all()), await stayed(page));
+    check("no words: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    // a line about a task that this person may still see stays: archived, or refused for another reason
+    ({ ctx, page, errors, net } = await setup(browser, wide, { pass: "rep" }));
+    other("lead", "archive", { task_id: taskOf(WINDOW).task_id, on: true }); await page.click(".task:has-text('Polish the window') .quick"); await still(page); await quiet(page, 600);
+    net.save = ["abort"]; net.task = ["abort"]; await page.click(".task:has-text('ring size') .quick"); await still(page); net.task = []; await refresh(page); await quiet(page);
+    const lines = await stayed(page);
+    check("a line about a task that can still be seen stays, also an archived one", lines.length === 2 && lines[0].startsWith(WINDOW + ": This task is archived.") && lines[1].startsWith(RING + ": No connection."), lines);
+    net.task = "abort"; await refresh(page); check("... and while nobody can be asked", (await stayed(page)).length === 2);
+    check("a line stays: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
 

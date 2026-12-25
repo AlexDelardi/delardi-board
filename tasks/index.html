@@ -2626,7 +2626,7 @@ function saveRun(o) {
     if (err) {
       saveFails++;
       if (notThere(err) || err.message === ARCHIVED) loadTasks(true);
-      if (p && S.panel === p && notThere(err)) { await panelAgain(p); if (p.gone || over()) return; }
+      if (p && S.panel === p && notThere(err)) { await panelAgain(p); if (p.gone || p.going || over()) return; }
       o.failed(err);
     } else if (r === false) saveFails++;
     else o.took(r);
@@ -2641,7 +2641,7 @@ const lookAt = (id, stands) => async () => { const t = await api("task", { task_
 function saveQuick(t, change, stands, done) {
   return saveRun({ send: () => api("save", { task: Object.assign({ task_id: t.task_id }, change) }), look: lookAt(t.task_id, stands),
     took: (r) => { putTask(r); toast(done()); renderAll(); },
-    failed: (e) => { toastStay(t.title + ": " + said(whyNot(e))); renderAll(); } });
+    failed: (e) => { tellStay(t.task_id, t.title, e); renderAll(); } });
 }
 
 const FIELDS = [["title", "Title"], ["scope_id", "Scope"], ["owner", "Owner"], ["helper", "With"], ["due_on", "Due"], ["priority", "Priority"], ["status", "Status"],
@@ -2789,15 +2789,26 @@ function toast(msg, ms) {
   toast._t = setTimeout(() => t.classList.remove("show"), typeof ms === "number" ? ms : 3000);
 }
 const toastOff = (en) => { const t = $("#toast"); if (t.textContent === tr(en)) t.classList.remove("show"); };
-function toastStay(msg) {
+function toastStay(msg, id) {
   let host = $("#toast-stay");
   if (!host) { host = el("div", { id: "toast-stay", class: "toast err show", role: "alert" }); document.body.appendChild(host); }
   const old = [...host.children].find((n) => n.firstChild.textContent === msg);
   if (old) old.remove();
-  host.appendChild(el("div", {}, el("p", { text: msg }), el("button", { type: "button", "aria-label": tr("Close"), text: "×",
-    onclick: (e) => { e.currentTarget.parentElement.remove(); if (!host.children.length) host.remove(); toastPlace(); } })));
+  host.appendChild(el("div", { "data-task": id || null }, el("p", { text: msg }), el("button", { type: "button", "aria-label": tr("Close"), text: "×", onclick: (e) => lineOff(e.currentTarget.parentElement) })));
   host.scrollTop = host.scrollHeight;
   toastPlace();
+}
+function lineOff(n) { const host = n.parentElement; n.remove(); if (!host.children.length) host.remove(); toastPlace(); }
+function tellStay(id, name, e) {
+  if (!notThere(e)) { toastStay(name + ": " + said(whyNot(e)), id); return; }
+  forget(id); renderAll();
+  toastStay(tr("You can no longer see this task."));
+}
+async function linesStill() {
+  for (const id of new Set([...document.querySelectorAll("#toast-stay [data-task]")].map((n) => n.getAttribute("data-task")))) {
+    if (S.locked) return;
+    if (!S.doc.tasks.some((t) => t.task_id === id)) try { await api("task", { task_id: id }); } catch (e) { if (notThere(e)) forget(id); }
+  }
 }
 function toastPlace() { const host = $("#toast-stay"); $("#toast").style.bottom = host ? Math.round(window.innerHeight - host.getBoundingClientRect().top + 8) + "px" : ""; }
 
@@ -2914,6 +2925,7 @@ async function loadTasks(silent) {
   panelBare();
   taskFollow();
   leftLook(came);
+  if (came) linesStill();
 }
 function taskFollow() {
   const p = S.panel, t = p && p.task, row = t && S.doc && S.doc.tasks.find((x) => x.task_id === t.task_id);
@@ -2993,7 +3005,7 @@ function holdLook() {
   renderAll();
   if (lost) { const n = (next && rowNode(next.getAttribute("data-id")) || document).querySelector(next ? ".quick" : "#list h1.title"); if (n) n.focus({ preventScroll: true }); }
 }
-const notTaken = (t, last) => (e) => { last.over(); toastStay(t.title + ": " + said(whyNot(e))); renderAll(); renderPanel(); };
+const notTaken = (t, last) => (e) => { last.over(); tellStay(t.task_id, t.title, e); renderAll(); renderPanel(); };
 const settled = (t, r, ms) => { const h = held.get(t.task_id); if (h) { h.busy = false; h.until = Date.now() + ms; } putTask(r); };
 function markDone(t, p) {
   const id = t.task_id, h = held.get(id), was = h ? h.t : t;
@@ -3028,7 +3040,7 @@ function takeBack(t) {
       if (barFor === id) barFor = null;
       if (nothing) not(new Error(tr("The task is not done any more. Nothing was changed."))); else over();
     },
-    failed: (e) => { last.over(); kitUndoClear(); toastStay(t.title + ": " + said(whyNot(e))); renderAll(); renderPanel(); not(); } }));
+    failed: (e) => { last.over(); kitUndoClear(); tellStay(id, t.title, e); renderAll(); renderPanel(); not(); } }));
 }
 function statusBefore(t, known) {
   let done = false;
@@ -3151,7 +3163,7 @@ function restoreTask(id, btn, title) {
   saveRun({ send: () => api("archive", { task_id: id, on: false }), look: lookAt(id, (t) => !t.archived), took: (r) => { restoring.delete(id); restoreTook(id, r); },
     failed: (e) => {
       restoring.delete(id);
-      toastStay(title + ": " + said(whyNot(e)));
+      tellStay(id, title, e);
       if (btn && btn.isConnected) { btn.disabled = false; btn.focus(); }
       else if (route().name === "archive") renderAll();
       if (S.panel && S.panel.id === id) renderPanel();
@@ -3312,7 +3324,7 @@ function formKey(f) {
 }
 function newPanel(o) {
   return Object.assign({ id: null, task: null, ribbon: S.ribbon, edit: false, form: null, base: null, orig: "", busy: false, saving: null, running: 0, err: null, again: false, unsure: null, stale: false,
-    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), wrong: {}, find: "", found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false, away: false, gone: null }, o);
+    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), wrong: {}, find: "", found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false, away: false, going: false, gone: null }, o);
 }
 function panelBase(p, t) {
   p.task = t; p.id = t.task_id; p.ribbon = t.ribbon;
@@ -3347,11 +3359,18 @@ function panelTake(t) {
 }
 function panelGone(p) {
   const kept = keptOf(p), id = p.id;
-  if (barFor === id) kitUndoClear();
-  if (S.doc) S.doc.tasks = S.doc.tasks.filter((t) => t.task_id !== id);
+  forget(id);
   Object.assign(p, newPanel({ id, ribbon: p.ribbon }), { gone: kept });
   renderAll(); renderPanel();
   if ($("#task-panel")) $("#task-panel").scrollTop = 0;
+}
+function forget(id) {
+  const others = (list) => list.filter((t) => t.task_id !== id), a = S.archive;
+  held.delete(id);
+  if (barFor === id) { kitUndoClear(); barFor = null; }
+  document.querySelectorAll("#toast-stay [data-task]").forEach((n) => { if (n.getAttribute("data-task") === id) lineOff(n); });
+  if (S.doc) S.doc.tasks = others(S.doc.tasks);
+  if (a && a.list) { a.total -= a.list.length; a.list = others(a.list); a.total += a.list.length; }
 }
 function keptOf(p) {
   const text = (k) => { const was = p.base[k], now = p.form[k]; let [x, y] = editSpan(was, now, null); y += now.length - was.length;
@@ -3425,9 +3444,8 @@ async function panelAgain(p) {
   await calm();
   if (S.panel !== p || !p.task) return false;
   if (gone) {
-    const shut = () => { if (S.panel === p && p.task && !p.running) panelGone(p); };
-    askClose();
-    if (p.running) saveNow.then(shut); else shut();
+    const shut = () => { if (S.panel !== p || !p.task) return; if (p.running) saveNow.then(shut); else panelGone(p); };
+    p.going = true; askClose(); shut();
   }
   if (t && !p.busy) { putTask(t); renderAll(); }
   return !!t;
@@ -3586,7 +3604,7 @@ function setStatus(p, v) {
   if (held.has(id)) renderAll();
   saveRun({ panel: p, send: () => api("save", { task: { task_id: id, status: v } }), look: lookAt(id, (x) => x.status === v),
     took: (r) => { last.over(); putTask(r); renderPanel(); renderAll(); if (p.hist) panelAgain(p); toast(tr("Saved.")); },
-    failed: (e) => { last.over(); renderAll(); if (S.panel === p) renderPanel(); toastStay(t.title + ": " + said(whyNot(e))); } });
+    failed: (e) => { last.over(); renderAll(); if (S.panel === p) renderPanel(); tellStay(id, t.title, e); } });
 }
 
 const field = (id, label, control, more) => el("div", { class: "field" }, el("label", { class: "lbl", for: id, text: label }), control, more);
@@ -3799,7 +3817,7 @@ function sendComment(p) {
     failed: (e) => {
       over();
       if (!mayBeSaved(e) && !e.unsent) p.lost = null;
-      if (S.panel !== p) { toastStay(t.title + ": " + said(whyNot(e))); return; }
+      if (S.panel !== p) { tellStay(t.task_id, t.title, e); return; }
       p.cerr = whyNot(e);
       renderPanel();
     },
@@ -3833,7 +3851,10 @@ function tickStep(p, id, done) {
       over();
       const c = p.form.checklist.find((x) => x.item_id === id); if (c && !p.ticks.has(id)) c.done = !done;
       if (S.panel === p) renderPanel();
-      toastStay((c || step(t) || { body: t.title }).body + ": " + (notThere(e) && !step(p.task) ? tr("This step is no longer in the checklist.") : said(whyNot(e))));
+      const what = (c || step(t) || { body: t.title }).body;
+      if (!notThere(e)) tellStay(t.task_id, what, e);
+      else if (!step(p.task)) toastStay(what + ": " + tr("This step is no longer in the checklist."), t.task_id);
+      else toastStay(tr(NOT_THERE));
     } });
 }
 function saveTask() {
@@ -3860,7 +3881,7 @@ function saveTask() {
       readIn(p);
       if (s.sent) p.unsure = mayBeSaved(e) && !e.unsent ? s.sent : null;
       p.saving = null;
-      const gone = () => toastStay(title + ": " + said(whyNot(e)));
+      const gone = () => tellStay(p.id, title, e);
       if (S.panel !== p) { gone(); return; }
       if (p.task) addrNamed(p);
       if (e.message === REFUSED_SENSITIVE) { renderPanel(); kitDlgAfter(() => { if (S.panel === p) refusedPerson(p, s.form); else if (!S.locked) gone(); }); return; }
@@ -3957,7 +3978,7 @@ async function archiveTask() {
       if (S.panel === p) { if (typedMore(agreed)) { p.told = { comment: pendingComment(p), step: pendingStep(p), form: false }; p.said = false; } else dropPanel(); }
       putTask(r); toast(tr("Archived.")); renderAll();
     },
-    failed: (e) => { if (S.panel !== p) { toastStay(t.title + ": " + said(whyNot(e))); return; } p.err = whyNot(e); renderPanel(); } });
+    failed: (e) => { if (S.panel !== p) { tellStay(id, t.title, e); return; } p.err = whyNot(e); renderPanel(); } });
 }
 
 const ROUTES = { my: renderMy, team: renderTeam, done: renderDone, archive: renderArchive };

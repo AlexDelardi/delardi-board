@@ -310,7 +310,7 @@ module.exports = async (run, browser) => {
     await page.waitForTimeout(550);
     net.task = [{ say: [409, "That task was not found."] }];
     await page.click(box(QUOTE)); await page.waitForSelector("#toast-stay p");
-    check("reopen: refused: said, and the row stays with its button", (await stayed(page)).join() === QUOTE + ": That task was not found." && taskOf(QUOTE).status === "done" && !(await page.isDisabled(box(QUOTE))));
+    check("reopen: refused as not to be seen: said without its name; the lists still hold it, so its row stands there with its button", (await stayed(page)).join() === "You can no longer see this task." && taskOf(QUOTE).status === "done" && !(await page.isDisabled(box(QUOTE))));
     check("reopen: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
