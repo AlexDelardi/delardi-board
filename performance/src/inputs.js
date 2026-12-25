@@ -92,6 +92,11 @@ Object.assign(RU, {
   "Store target": "План магазина", "removed from the split": "убран из распределения", "yes": "да", "no": "нет",
   "Commission applies: {name}": "Комиссия начисляется: {name}", "Eligible for programmes: {name}": "Участвует в программах: {name}",
   "Target split: {name}": "Распределение: {name}",
+  /* what somebody else's save does to the personal targets typed here */
+  "The store target is now {v}, not {w}.": "План магазина теперь {v}, а не {w}.", "The store target is now {v}.": "План магазина теперь {v}.", "The store target is now empty.": "План магазина теперь не задан.",
+  "The shares are now {list}.": "Доли теперь: {list}.", "Nobody is in the target split now.": "В распределении плана теперь никого нет.",
+  "The personal targets follow it.": "Личные планы меняются вслед за ним.", "That changes these personal targets:": "От этого меняются личные планы:",
+  "on your screen {v}": "на вашем экране {v}", "not on your screen": "на вашем экране не было", "will be saved {v}": "будет сохранено {v}",
 });
 
 /* ------------------------------------------------------------ shares
@@ -184,7 +189,7 @@ function inMeet(f, d) {
   const share = (r) => (r ? readShare(r.share).value : null), shares = (x) => x.split.edit && JSON.stringify(rows(x).map((r) => [r.person_id, share(r)])), TICKS = ["commission", "eligible"];
   const ticked = rows(f).flatMap((r) => { const w = row(was, r.person_id); return w ? TICKS.filter((k) => r[k] !== w[k]).map((k) => [r, k]) : []; });
   if (shares(f) === shares(was) && ticked.every(([r]) => row(now, r.person_id))) {
-    f.split = now.split;
+    Object.assign(f.split, now.split);             // the same object: Undo of the copy writes into it
     ticked.forEach(([r, k]) => { row(f, r.person_id)[k] = r[k]; });
     both.forEach((k) => { if (k.startsWith("share:")) both.delete(k); });
   } else {
@@ -414,7 +419,7 @@ function renderInputs(main) {
     schemeBlock(d));
   // the next edit takes the confirmation away
   form.addEventListener("input", () => showSaved(null));
-  sec.append(form, rulesLink("in-rules"));          // rules.js: the way to "Whose sale it is"
+  sec.append(whyIn(form, f), rulesLink("in-rules"));          // rules.js: the way to "Whose sale it is"
   noteGrow($("#in-note", form));
 }
 
@@ -424,8 +429,8 @@ const IN_FIGURES = [["in-plan", "plan_uzs", "Store target, so'm"], ["in-plan-tic
 function monthFrame(f) {
   const field = (id, label, node, hint) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), node, hint ? el("span", { class: "small", text: tr(hint) }) : null);
   return frame(tr("The month"), null, el("div", { class: "in-grid" },
-    IN_FIGURES.map(([id, key, label, hint]) => field(id, label, figureBox({ id }, f.v[key], (v) => { f.v[key] = v; if (key === "plan_uzs") refreshSplit(); }), hint)),
-    field("in-fx", "USD rate for the month", el("input", { type: "text", inputmode: "decimal", id: "in-fx", class: "figure", autocomplete: "off", placeholder: tr("empty = 12 000"), value: f.v.fx, oninput: (e) => { f.v.fx = e.target.value; markInvalid(e.target, false); } })),
+    IN_FIGURES.map(([id, key, label, hint]) => field(id, label, boxFor(figureBox({ id }, f.v[key], (v) => { f.v[key] = v; if (key === "plan_uzs") refreshSplit(); }), f.v, key), hint)),
+    field("in-fx", "USD rate for the month", boxFor(el("input", { type: "text", inputmode: "decimal", id: "in-fx", class: "figure", autocomplete: "off", placeholder: tr("empty = 12 000"), value: f.v.fx, oninput: (e) => { f.v.fx = e.target.value; } }), f.v, "fx")),
     field("in-note", "Note", noteArea("in-note", f.v.note, (v) => { f.v.note = v; }, () => { if (!$("#in-save").disabled) saveInputs(); }))));
 }
 // A note grows with its words, so a long one is never cut. It is one line of text: Enter saves, as in the other boxes. (On a
@@ -462,11 +467,11 @@ function splitRows(f, people) {
     const taken = used(k), opts = people.filter((p) => !taken.has(p.person_id)).map((p) => ({ id: p.person_id, label: p.label }));
     // a person saved in this row who has since left the list stays choosable here, under the saved name
     if (r.person_id && !opts.some((o) => o.id === r.person_id)) opts.unshift({ id: r.person_id, label: r.name || "—" });
-    return el("select", { class: "in-p-person", "aria-label": tr("Person"), onchange: (e) => { r.person_id = e.target.value; r.name = personName(r); renderAll(); } },
-      el("option", { value: "", text: tr("Choose…") }), opts.map((o) => el("option", { value: o.id, selected: o.id === r.person_id ? true : null, text: o.label })));
+    return boxFor(el("select", { class: "in-p-person", "aria-label": tr("Person"), onchange: (e) => { r.person_id = e.target.value; r.name = personName(r); renderAll(); } },
+      el("option", { value: "", text: tr("Choose…") }), opts.map((o) => el("option", { value: o.id, selected: o.id === r.person_id ? true : null, text: o.label }))), r, "person_id");
   };
-  const share = (r) => el("input", { type: "text", inputmode: "decimal", class: "figure in-p-share", autocomplete: "off", maxlength: "7", "aria-label": tr("Share, %"), value: r.share,
-    oninput: (e) => { r.share = e.target.value; sp.hand = true; markInvalid(e.target, false); refreshSplit(); } });
+  const share = (r) => boxFor(el("input", { type: "text", inputmode: "decimal", class: "figure in-p-share", autocomplete: "off", maxlength: "7", "aria-label": tr("Share, %"), value: r.share,
+    oninput: (e) => { r.share = e.target.value; sp.hand = true; refreshSplit(); } }), r, "share");
   // a typed personal target sets the share (two decimals); leaving the box shows the target that share gives
   const target = (r) => {
     const n = figureBox({ class: "in-p-target", "aria-label": tr("Personal target, so'm") }, blank(r.typed) ? r.target : r.typed, (v) => {
@@ -520,44 +525,76 @@ function showSaved(month, words) {
   if (month) savedTimer = setTimeout(() => showSaved(null), 4000);
 }
 
+// A sum in the question, and a share with the sum it stands for: "70%, 210 000 000 so'm". A sum is never broken over two lines.
+const soms = (v) => (num(v) === null ? "—" : (fmtUZS(v) + " " + tr("so'm")).replace(/ /g, "\u00a0"));
+const shareSum = (v100, uzs) => (v100 === null ? "—" : sharePct(v100) + (num(uzs) === null ? "" : ", " + soms(uzs)));
+const savedShare = (s) => (num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100));
+// a row saved before the split had people in it is known by its name in the reports
+const personOf = (s) => s.person_id || (inPeople().find((p) => p.seller === s.seller) || {}).person_id || s.seller;
+
+/* The store target and the split as they stand on the screen: { store, rows: [{ id, name, s100, target }], mine }. mine: the
+   shares are typed here, not as they were on file when the form was built. */
+function splitStands(f) {
+  const shares = (key) => JSON.stringify((JSON.parse(key)[1] || []).map((r) => r.slice(0, 2)));
+  return { store: readAmount(f.v.plan_uzs).value, mine: shares(inputsKey(f)) !== shares(f.orig),
+    rows: f.split.edit ? splitCalc(f).rows.filter((x) => x.r.person_id).map((x) => ({ id: x.r.person_id, name: personName(x.r), s100: x.s100, target: x.target }))
+      : S.inDoc.doc.inputs.sellers.map((s) => ({ id: personOf(s), name: s.name || s.seller, s100: savedShare(s), target: num(s.plan_uzs) })) };
+}
+/* The store target or the shares were taken from the file under what is typed (inMeet), so a personal target is another sum than the
+   one that stood on the screen (was) when Save was pressed: { text: what was taken over, rows: whose target, there and now }, or null.
+   Another store target alone moves everybody the same way: said without the list. */
+function targetsMoved(was, now) {
+  const by = (x, p) => x.rows.find((r) => r.id === p.id), sum = (r) => (r ? r.target : null), say = [];
+  const moved = now.rows.concat(was.rows.filter((p) => !by(now, p))).map((p) => [p.name, by(was, p), by(now, p)]).filter(([, a, b]) => sum(a) !== sum(b));
+  if (!moved.length) return null;
+  const others = JSON.stringify(was.rows.map((r) => [r.id, r.s100])) !== JSON.stringify(now.rows.map((r) => [r.id, r.s100]));
+  if (was.store !== now.store) say.push(tr(now.store === null ? "The store target is now empty." : was.store === null ? "The store target is now {v}." : "The store target is now {v}, not {w}.", { v: soms(now.store), w: soms(was.store) }));
+  if (others) say.push(now.rows.length ? tr("The shares are now {list}.", { list: now.rows.map((r) => r.name + " " + sharePct(r.s100)).join(", ") }) : tr("Nobody is in the target split now."));
+  const list = others || was.mine;
+  return { text: say.concat(tr(list ? "That changes these personal targets:" : "The personal targets follow it.")).join(" "),
+    rows: list ? moved.map(([label, a, b]) => ({ label, was: a ? tr("on your screen {v}", { v: soms(a.target) }) : tr("not on your screen"), becomes: b ? tr("will be saved {v}", { v: soms(b.target) }) : tr("removed from the split") })) : [] };
+}
+
 // What a save of the store target or the split changes, for the confirm: one row per change, in the page's language. key: which
 // figure or whose share it is, as in f.both.
 function targetChanges(f, d, inputs) {
-  const i = d.inputs, rows = [], shown = (v) => (num(v) === null ? "—" : fmtUZS(v) + " " + tr("so'm")), yn = (v) => (v ? tr("yes") : tr("no"));
-  if (num(i.plan_uzs) !== inputs.plan_uzs) rows.push({ key: "plan_uzs", label: tr("Store target"), was: shown(i.plan_uzs), becomes: shown(inputs.plan_uzs) });
+  const i = d.inputs, rows = [], yn = (v) => (v ? tr("yes") : tr("no"));
+  if (num(i.plan_uzs) !== inputs.plan_uzs) rows.push({ key: "plan_uzs", label: tr("Store target"), was: soms(i.plan_uzs), becomes: soms(inputs.plan_uzs) });
   if (!inputs.sellers) return rows;
-  const c = splitCalc(f), before = i.sellers, s100 = (s) => (num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100));
-  const same = (s, x) => (s.person_id ? s.person_id === x.r.person_id : (inPeople().find((p) => p.person_id === x.r.person_id) || {}).seller === s.seller);
+  const c = splitCalc(f), before = i.sellers, s100 = savedShare, same = (s, x) => personOf(s) === x.r.person_id;
   c.rows.forEach((x) => {
     const name = personName(x.r), old = before.find((s) => same(s, x)), key = "share:" + x.r.person_id;
-    if (!old) { rows.push({ key, label: tr("Target split: {name}", { name }), becomes: sharePct(x.s100) + (x.target === null ? "" : ", " + fmtUZS(x.target) + " " + tr("so'm")) }); }
-    else if (s100(old) !== x.s100) rows.push({ key, label: tr("Target split: {name}", { name }), was: s100(old) === null ? "—" : sharePct(s100(old)), becomes: sharePct(x.s100) });
+    if (!old) { rows.push({ key, label: tr("Target split: {name}", { name }), becomes: shareSum(x.s100, x.target) }); }
+    else if (s100(old) !== x.s100) rows.push({ key, label: tr("Target split: {name}", { name }), was: shareSum(s100(old), old.plan_uzs), becomes: shareSum(x.s100, x.target) });
     const oc = old ? old.commission !== false : true, oe = old ? old.eligible !== false : true;
     if (oc !== !!x.r.commission) rows.push({ label: tr("Commission applies: {name}", { name }), was: old ? yn(oc) : "", becomes: yn(x.r.commission) });
     if (oe !== !!x.r.eligible) rows.push({ label: tr("Eligible for programmes: {name}", { name }), was: old ? yn(oe) : "", becomes: yn(x.r.eligible) });
   });
   before.filter((s) => !c.rows.some((x) => same(s, x))).forEach((s) => rows.push({ key: "share:" + s.person_id, label: tr("Target split: {name}", { name: s.name || s.seller }),
-    was: s100(s) === null ? "—" : sharePct(s100(s)), becomes: tr("removed from the split") }));
+    was: shareSum(s100(s), s.plan_uzs), becomes: tr("removed from the split") }));
   return rows;
 }
 
-// The question before the save (d: the month as it is on file now): what both have changed, then what else changes in the store
-// target and the split, which is money. Nothing of either: no question. → true: save
-function inputsAsk(f, d, inputs) {
+// The question before the save (d: the month as it is on file now; stood: splitStands before it was read): what both have changed, whose
+// personal target comes out otherwise than it stood on the screen, then what else changes in the store target and the split, which is
+// money. Nothing of the first and the last: no question, unless it is the shares typed here that make another sum. → true: save
+function inputsAsk(f, d, inputs, stood) {
   const money = targetChanges(f, d, inputs), now = inputsForm(d), names = Object.fromEntries(IN_FIGURES.map(([, k, label]) => [k, label]).concat([["fx", "USD rate for the month"], ["note", "Note"]]));
   const shown = (x, k) => (k === "note" ? x.v[k].trim() : k === "fx" ? fmtNum(rateText(x.v[k]), Number(rateText(x.v[k])) % 1 ? 2 : 0) : fmtUZS(readAmount(x.v[k]).value)) || "—";
   const theirs = Object.keys(f.v).filter((k) => f.both.has(k)).map((k) => money.find((r) => r.key === k) || { label: tr(names[k]), was: shown(now, k), becomes: shown(f, k) })
     .concat(money.filter((r) => r.key !== "plan_uzs" && f.both.has(r.key)));
-  if (!money.length && !theirs.length) return true;
-  return kitConfirm({ title: tr(money.length ? "Save the targets for {m}?" : "Save the inputs for {m}?", { m: incMonth(f.month) }), ok: tr("Save"), lang: LANG, changes: money.filter((r) => !theirs.includes(r)),
-    body: [sinceBox(theirs, d.inputs), money.length ? tr("The personal targets and the incentive estimate follow at once.") : null] });
+  const moved = targetsMoved(stood, splitStands(f));
+  if (!money.length && !theirs.length && !(moved && stood.mine)) return true;
+  const rest = money.filter((r) => !theirs.includes(r));
+  return kitConfirm({ title: tr(money.length ? "Save the targets for {m}?" : "Save the inputs for {m}?", { m: incMonth(f.month) }), ok: tr("Save"), lang: LANG,
+    body: [sinceBox(theirs, d.inputs, moved), money.length ? tr("The personal targets and the incentive estimate follow at once.") : null, rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null] });
 }
 // The form as it is sent, each box that cannot be read marked and the reason by Save: null then, and the first box at fault has the cursor.
 function inputsRead(f) {
-  const fail = (msg) => { f.err = msg; const e = $("#in-err"), at = $('#inputs-form [aria-invalid="true"]'); e.textContent = tr(msg); e.hidden = false; if (at) at.focus(); return null; };
+  const off = [], fail = (msg) => { setWhy(f, msg, off); const at = $('#inputs-form [aria-invalid="true"]'); if (at) at.focus(); return null; };
   // every figure is read the same way as in the other tools: spaces, dots and commas group; letters or a minus are refused
   let bad = false, badRate = false;
-  const amount = (sel, raw) => { const r = readAmount(raw); markInvalid($(sel), r.invalid); if (r.invalid) bad = true; return r.value; };
+  const amount = (sel, raw) => { const r = readAmount(raw); if (r.invalid) { bad = true; off.push($(sel)); } return r.value; };
   const v = f.v;
   const inputs = {
     plan_uzs: amount("#in-plan", v.plan_uzs), plan_tickets: amount("#in-plan-tickets", v.plan_tickets), plan_large_tickets: amount("#in-plan-large", v.plan_large_tickets),
@@ -566,8 +603,7 @@ function inputsRead(f) {
   };
   // so'm for one dollar: "12,1" would be twelve so'm
   const fx = rateText(v.fx), rate = Number(fx);
-  if (fx) { if (/^\d+(\.\d{1,2})?$/.test(fx) && rate >= 1000 && rate <= 100000) inputs.fx = rate; else badRate = true; }
-  markInvalid($("#in-fx"), badRate);
+  if (fx) { if (/^\d+(\.\d{1,2})?$/.test(fx) && rate >= 1000 && rate <= 100000) inputs.fx = rate; else { badRate = true; off.push($("#in-fx")); } }
   // the split is sent only when its rows are in the form: a month saved with typed targets keeps them until "Change the split"
   let noPerson = false;
   if (f.split.edit) {
@@ -577,21 +613,20 @@ function inputsRead(f) {
     if (drawn().length !== c.rows.length) renderAll();
     const trs = drawn();
     c.rows.forEach((x, k) => {
-      const row = trs[k];
-      markInvalid(row && row.querySelector(".in-p-share"), x.s100 === null);
-      markInvalid(row && row.querySelector(".in-p-person"), !x.r.person_id);
-      if (x.s100 === null) bad = true;
-      if (!x.r.person_id) noPerson = true;
+      const at = (cls) => off.push(trs[k] && trs[k].querySelector(cls));
+      if (!x.r.person_id) { noPerson = true; at(".in-p-person"); }
+      if (x.s100 === null) { bad = true; at(".in-p-share"); }
     });
     inputs.sellers = c.rows.map((x) => ({ person_id: x.r.person_id, share_pct: x.s100 === null ? null : x.s100 / 100, commission: !!x.r.commission, eligible: !!x.r.eligible }));
     if (!bad && !badRate && !noPerson && c.rows.length) {
-      if (!(inputs.plan_uzs > 0)) { markInvalid($("#in-plan"), true); return fail("Set the store target before splitting it between people."); }
+      if (!(inputs.plan_uzs > 0)) { off.push($("#in-plan")); return fail("Set the store target before splitting it between people."); }
       if (c.sum !== 10000) return fail("Shares must add up to 100%.");
     }
   }
   if (bad) return fail("Check the figures marked.");
   if (badRate) return fail("The rate is how many so'm one dollar costs: from 1 000 to 100 000.");
   if (noPerson) return fail("Choose a person in every row.");
+  setWhy(f);
   return inputs;
 }
 async function saveInputs() {
@@ -603,7 +638,7 @@ async function saveInputs() {
   if (S.oldService) {
     await refreshRights();
     if (S.form !== f || f.busy || S.locked || !S.canEdit) return;
-    if (S.oldService) { f.err = "The tool is being updated. Nothing was saved. Try again in a few minutes."; const e = $("#in-err"); e.textContent = tr(f.err); e.hidden = false; return; }
+    if (S.oldService) { setWhy(f, "The tool is being updated. Nothing was saved. Try again in a few minutes."); return; }
   }
   if (!inputsRead(f)) return;
   const month = f.month;
@@ -614,11 +649,12 @@ async function saveInputs() {
   const look = monthLook(month, (d) => inputsKey(inputsForm(d)) === inputsKey(f));
   saveRun(f, { action: "save_month", month, look: Object.assign({}, look, { put: (d) => inMeet(f, d) }), meet: async (d) => {
     if (S.form !== f || !S.canEdit) return false;
+    const stood = splitStands(f);
     inMeet(f, d);
     if (inputsKey(f) === f.orig) return nothing("This is already on file. Nothing was sent.");
     drawAt("#in-save");
     const inputs = inputsRead(f);                  // again: what is on file by now may not go with what is typed
-    return inputs && (await inputsAsk(f, d, inputs)) && S.form === f ? { month, inputs } : false;
+    return inputs && (await inputsAsk(f, d, inputs, stood)) && S.form === f ? { month, inputs } : false;
   }, took: (d) => {
     if (S.form === f) S.form = null;               // built again from the month as saved
     takeDoc(month, d);                             // the targets feed the month, the year, the brands and the incentive
@@ -628,7 +664,8 @@ async function saveInputs() {
     if (saveWaits) toast(tr("Saved."));            // the person is on the way out: said on the page they go to
   }, failed: (e) => {
     renderAll();
-    focusWhy($("#in-err"), IN_REFUSED[e.raw] && $(IN_REFUSED[e.raw]));       // what the service refuses one figure for is marked like the rest
+    if (IN_REFUSED[e.raw]) setWhy(f, f.err, [$(IN_REFUSED[e.raw])]);         // what the service refuses one figure for is marked like the rest
+    focusWhy($("#in-err"));
   } });
 }
 const IN_REFUSED = { "Planned large tickets cannot be more than planned tickets.": "#in-plan-large", "The planned value of large tickets cannot be more than the plan.": "#in-plan-large-uzs",

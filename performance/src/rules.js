@@ -138,7 +138,7 @@ async function wsAdd() {
   const f = S.ruleForm;
   if (!f || f.busy) return;
   // refused: why, and the box it is about, marked and with the focus
-  const fail = (m, id) => { f.err = m; f.bad = id; renderAll(); const n = $("#ws-err"), box = document.getElementById(id); if (box) box.focus(); if (n) n.scrollIntoView({ block: "nearest" }); };
+  const fail = (m, id) => { setWhy(f, m, [document.getElementById(id)]); focusWhy($("#ws-err")); };
   const words = f.pattern.trim();
   if (!f.kind) return fail("Choose what the rule does.", "ws-kind");
   if (f.kind === "client" && !words) return fail("Type the client's reference.", "ws-pattern");
@@ -147,7 +147,7 @@ async function wsAdd() {
   if (f.kind !== "seller" && !f.basis) return fail("Choose why the sale is left out of retail.", "ws-basis");
   if (f.kind === "seller" && !f.person) return fail("Choose the person from the list.", "ws-person");
   const rule = f.kind === "seller" ? { kind: f.kind, pattern: words, person_id: f.person } : { kind: f.kind, pattern: words, basis: f.basis, note: f.note.trim() || null };
-  f.err = f.bad = null;
+  setWhy(f);
   // past months and pay move: asked first, like Remove. How many tickets it is about only the service can tell, once the rule is there
   const who = ((S.rulesDoc && S.rulesDoc.doc && S.rulesDoc.doc.people) || []).find((p) => p.person_id === f.person);
   const yes = await kitConfirm({ title: tr("Add this rule?"),
@@ -165,9 +165,9 @@ async function wsAdd() {
     // "already a rule" may be this very one, added when an answer was lost: the list is read again and shows it
     if (/already a rule/.test(e.raw || "") && S.rulesDoc && !S.rulesDoc.busy) docLoad("rulesDoc");
     if (e.status === 409 || !e.status) wsMoved();
-    if (e.status === 409) f.bad = f.kind === "seller" && /person/.test(e.raw || "") ? "ws-person" : "ws-pattern";
     refused(e);
-    if (e.status !== 403) focusWhy($("#ws-err"), f.bad && document.getElementById(f.bad));
+    if (e.status === 409) setWhy(f, f.err, [$(f.kind === "seller" && /person/.test(e.raw || "") ? "#ws-person" : "#ws-pattern")]);
+    if (e.status !== 403) focusWhy($("#ws-err"));
   } });
 }
 function wsList(id, list, rows, emptyText, canEdit) {
@@ -184,17 +184,17 @@ function wsList(id, list, rows, emptyText, canEdit) {
 function wsForm(d) {
   if (!S.ruleForm) S.ruleForm = wsBlankForm();
   const f = S.ruleForm, people = d.people || [];
-  const keep = (key, redraw) => (e) => { f[key] = e.target.value; if (f.bad === e.target.id) f.bad = null; markInvalid(e.target, false); if (redraw) { f.err = null; renderAll(); const n = document.getElementById(e.target.id); if (n) n.focus(); } };
+  const keep = (key, redraw) => (e) => { f[key] = e.target.value; if (redraw) { setWhy(f); renderAll(); const n = document.getElementById(e.target.id); if (n) n.focus(); } };
   const field = (id, label, node, hint) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), node, hint ? el("span", { class: "small", text: tr(hint) }) : null);
   const kinds = [["client", "Leaves a client's sales out of retail"], ["note", "Leaves a sale out of retail by words in its note"], ["seller", "Gives a sale to another person by words in its note"]];
-  const pick = (id, key, opts) => el("select", { id, onchange: keep(key) }, el("option", { value: "", text: tr("Choose…") }), opts.map(([v, label]) => el("option", { value: v, selected: f[key] === v ? true : null, text: label })));
-  const words = () => el("input", { type: "text", id: "ws-pattern", maxlength: "80", autocomplete: "off", spellcheck: "false", value: f.pattern, oninput: keep("pattern") });
+  const pick = (id, key, opts) => boxFor(el("select", { id, onchange: keep(key) }, el("option", { value: "", text: tr("Choose…") }), opts.map(([v, label]) => el("option", { value: v, selected: f[key] === v ? true : null, text: label }))), f, key);
+  const words = (more) => boxFor(el("input", Object.assign({ type: "text", id: "ws-pattern", maxlength: "80", autocomplete: "off", spellcheck: "false", value: f.pattern, oninput: keep("pattern") }, more)), f, "pattern");
   const form = el("form", { id: "ws-form", class: "ws-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); wsAdd(); } }, el("fieldset", { class: "whole", disabled: f.busy ? true : null },
     el("div", { class: "ws-fields" },
-      field("ws-kind", "What the rule does", [el("select", { id: "ws-kind", onchange: keep("kind", true) }, el("option", { value: "", text: tr("Choose…") }),
-        kinds.map(([v, label]) => el("option", { value: v, selected: f.kind === v ? true : null, text: tr(label) }))),
+      field("ws-kind", "What the rule does", [boxFor(el("select", { id: "ws-kind", onchange: keep("kind", true) }, el("option", { value: "", text: tr("Choose…") }),
+        kinds.map(([v, label]) => el("option", { value: v, selected: f.kind === v ? true : null, text: tr(label) }))), f, "kind"),
         f.kind ? el("span", { class: "small ws-kind-full", "aria-hidden": "true", text: tr(kinds.find(([v]) => v === f.kind)[1]) + "." }) : null]),
-      f.kind === "client" ? field("ws-pattern", "Client reference", el("input", { type: "text", id: "ws-pattern", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: f.pattern, oninput: keep("pattern") })) : null,
+      f.kind === "client" ? field("ws-pattern", "Client reference", words({ maxlength: "20", placeholder: "DLD-…" })) : null,
       f.kind === "note" || f.kind === "seller" ? field("ws-pattern", "Words in the note", words(), "At least 3 characters. Capital and small letters count as the same.") : null,
       f.kind === "client" || f.kind === "note" ? field("ws-basis", "Why it is left out", pick("ws-basis", "basis", WS_BASES.map((b) => [b, basisWord(b)]))) : null,
       f.kind === "seller" ? field("ws-person", "Who sold it", pick("ws-person", "person", people.map((p) => [p.person_id, p.label]))) : null,
@@ -202,8 +202,7 @@ function wsForm(d) {
     f.kind === "seller" && !people.length ? el("p", { class: "notice", id: "ws-nobody", text: tr("Nobody can be named yet. A person needs the Sells tick in Access. Ask the administrator.") }) : null,
     el("p", { class: "form-err", id: "ws-err", role: "alert", tabindex: "-1", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
     el("button", { type: "submit", class: "btn primary", id: "ws-add", disabled: f.busy ? true : null, text: f.busy ? tr("Adding…") : tr("Add rule") })));
-  if (f.bad) markInvalid(form.querySelector("#" + f.bad), true);
-  return form;
+  return whyIn(form, f);
 }
 function renderRules(main) {
   const st = need("rulesDoc", "rules"), broken = !!(st.doc && st.err);

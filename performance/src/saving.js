@@ -9,7 +9,8 @@
    file (null: that could not be read either), and the typing stays with the reason.
    meet(doc): for a form that writes over figures more than one person types (the inputs, a payout). The month (o.month) is read
    before the save, with the boxes off, and what it says is brought together with what is typed; a question is asked from
-   there. It gives what to send, null when there is nothing to send any more, or false: not sent, the person stays at the form. */
+   there. It gives what to send, null when there is nothing to send any more, or false: not sent, the person stays at the form.
+   What is wrong with a form is held in it, both parts: form.err the reason, form.bad the boxes it is about (setWhy, whyIn below). */
 Object.assign(RU, {
   "Checking…": "Проверяю…", "Nothing was saved.": "Ничего не сохранено.",
   "This is already on file. Nothing was sent.": "Это уже сохранено. Ничего не отправлено.",
@@ -26,9 +27,41 @@ const said = (m) => (typeof m === "function" ? m() : m ? tr(m) : "");          /
 let saveNow = null;                // the save on its way, the last one pressed: a promise that ends when it is answered
 let saveFails = 0;                 // how many saves were not taken: a way out that waited looks whether it has grown
 let saveWaits = false;             // a way out is waiting for the save
+/* A box that is wrong is known by what it holds (boxFor: the row, or the form, and the key), not by its place: so it is marked again
+   wherever it stands the next time the form is drawn. A mark goes when its box is typed in, or holds something else than what was
+   wrong; the reason goes with the last mark there is to see. A reason that is about no box stays until the next save. */
+const boxFor = (n, row, key) => { n.boxFor = [row, key]; return n; };
+function setWhy(form, err, boxes) {
+  form.err = err || null;
+  form.bad = (boxes || []).filter(Boolean).map((n) => [...n.boxFor, n.value]);
+  if (form.root && form.root.isConnected) showWhy(form);
+}
+// The form is drawn (root: with its boxes and its .form-err in it). say: how its reason is put into words.
+function whyIn(root, form, say) {
+  form.root = root; form.say = say || said;
+  root.addEventListener("input", (e) => {
+    if (!form.bad || !form.bad.length) return;
+    const [row, key] = e.target.boxFor || [];
+    form.bad = form.bad.filter((b) => b[0] !== row || b[1] !== key);
+    if (!form.bad.length) form.err = null;
+    showWhy(form);
+  });
+  showWhy(form);
+  return root;
+}
+function showWhy(form) {
+  const bad = form.bad || [], why = form.root.querySelector(".form-err"), text = form.say(form.err);
+  let marks = 0;
+  form.root.querySelectorAll("input, select, textarea").forEach((n) => { const at = n.boxFor && bad.some(([row, key, was]) => row === n.boxFor[0] && key === n.boxFor[1] && was === n.value); markInvalid(n, at); if (at) marks++; });
+  if (why.textContent !== text) why.textContent = text;
+  why.hidden = !text || (bad.length > 0 && !marks);
+}
+// Something in the form was changed by a button: a reason that is about boxes stays with them.
+const dropWhy = (form) => { if (!form.bad || !form.bad.length) form.err = null; };
+
 function saveRun(form, o) {
   if (S.locked || form.busy) return;
-  form.busy = true; form.saving = true; form.reading = !!o.meet; form.err = null;
+  form.busy = true; form.saving = true; form.reading = !!o.meet; form.err = form.bad = null;
   const before = saveNow, free = () => { form.busy = form.saving = form.reading = false; };
   const run = (async () => {
     if (before) await before;                      // two payouts pressed one after the other: one request at a time
@@ -95,18 +128,22 @@ function drawAt(sel) {
   if (!a || a === document.body) n.focus({ preventScroll: true });
 }
 // For the question of Save: what somebody else has changed too, theirs → mine, under who saved last and when, where the service says so.
-const sinceBox = (rows, i) => (rows.length ? el("div", { class: "since" }, el("p", { class: "kit-calm", text: (i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Other figures were saved here meanwhile."))
-  + " " + tr("You have both changed what follows. Yours takes the place of what is on file:") }), kitChanges(rows)) : null);
+// more: { text, rows }, what else their save means for this one, said after it.
+function sinceBox(rows, i, more) {
+  const parts = [rows.length ? [tr("You have both changed what follows. Yours takes the place of what is on file:"), rows] : null, more ? [more.text, more.rows] : null].filter(Boolean);
+  if (!parts.length) return null;
+  const who = i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Other figures were saved here meanwhile.");
+  return el("div", { class: "since" }, parts.map(([text, list], k) => [el("p", { class: "kit-calm" }, figures((k ? "" : who + " ") + text)), list.length ? kitChanges(list) : null]));
+}
 
 // Not saved because the right to edit is gone: the form goes with it, so the reason stays on the page.
 function refused(e) { renderAll(); if (e.status === 403) toastStay(tr(whyNot(e))).focus({ preventScroll: true }); }
-/* After a refusal the keyboard is at the box it is about, marked, or at the reason (tabindex -1), and that is in sight. Somebody
-   who types in another form by then, or has a question open, is left alone. */
-function focusWhy(why, box) {
+/* After a refusal the keyboard is at the box it is about, the first one marked, or at the reason (tabindex -1), and that is in
+   sight. Somebody who types in another form by then, or has a question open, is left alone. */
+function focusWhy(why) {
   const a = document.activeElement, home = why && why.closest("form, .inc-person, .screen");
   if (!why || (kitLayerOpen() && !why.closest(".modal")) || (kitUnsavedEditable(a) && !home.contains(a))) return;
-  if (box) markInvalid(box, true);
-  (box || why).focus();
+  (home.querySelector('[aria-invalid="true"]') || why).focus();
   why.scrollIntoView({ block: "nearest" });
 }
 

@@ -609,6 +609,7 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
 .in-saved-note { color: var(--navy-deep); font-weight: 400; }
 .in-saved-note:empty { display: none; }
 .in-tick { color: var(--navy); font-weight: 700; }
+.kit-confirm :is(.since, .in-changes) .kit-change-new { display: inline-block; max-width: 100%; }
 .in-two { align-items: stretch; }
 @media (max-width: 999px) { .in-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 899px) {
@@ -3041,9 +3042,36 @@ const said = (m) => (typeof m === "function" ? m() : m ? tr(m) : "");
 let saveNow = null;
 let saveFails = 0;
 let saveWaits = false;
+const boxFor = (n, row, key) => { n.boxFor = [row, key]; return n; };
+function setWhy(form, err, boxes) {
+  form.err = err || null;
+  form.bad = (boxes || []).filter(Boolean).map((n) => [...n.boxFor, n.value]);
+  if (form.root && form.root.isConnected) showWhy(form);
+}
+function whyIn(root, form, say) {
+  form.root = root; form.say = say || said;
+  root.addEventListener("input", (e) => {
+    if (!form.bad || !form.bad.length) return;
+    const [row, key] = e.target.boxFor || [];
+    form.bad = form.bad.filter((b) => b[0] !== row || b[1] !== key);
+    if (!form.bad.length) form.err = null;
+    showWhy(form);
+  });
+  showWhy(form);
+  return root;
+}
+function showWhy(form) {
+  const bad = form.bad || [], why = form.root.querySelector(".form-err"), text = form.say(form.err);
+  let marks = 0;
+  form.root.querySelectorAll("input, select, textarea").forEach((n) => { const at = n.boxFor && bad.some(([row, key, was]) => row === n.boxFor[0] && key === n.boxFor[1] && was === n.value); markInvalid(n, at); if (at) marks++; });
+  if (why.textContent !== text) why.textContent = text;
+  why.hidden = !text || (bad.length > 0 && !marks);
+}
+const dropWhy = (form) => { if (!form.bad || !form.bad.length) form.err = null; };
+
 function saveRun(form, o) {
   if (S.locked || form.busy) return;
-  form.busy = true; form.saving = true; form.reading = !!o.meet; form.err = null;
+  form.busy = true; form.saving = true; form.reading = !!o.meet; form.err = form.bad = null;
   const before = saveNow, free = () => { form.busy = form.saving = form.reading = false; };
   const run = (async () => {
     if (before) await before;
@@ -3105,15 +3133,18 @@ function drawAt(sel) {
   if (was !== null && Math.abs(top() - was) >= 1) window.scrollBy({ left: 0, top: top() - was, behavior: "instant" });
   if (!a || a === document.body) n.focus({ preventScroll: true });
 }
-const sinceBox = (rows, i) => (rows.length ? el("div", { class: "since" }, el("p", { class: "kit-calm", text: (i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Other figures were saved here meanwhile."))
-  + " " + tr("You have both changed what follows. Yours takes the place of what is on file:") }), kitChanges(rows)) : null);
+function sinceBox(rows, i, more) {
+  const parts = [rows.length ? [tr("You have both changed what follows. Yours takes the place of what is on file:"), rows] : null, more ? [more.text, more.rows] : null].filter(Boolean);
+  if (!parts.length) return null;
+  const who = i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Other figures were saved here meanwhile.");
+  return el("div", { class: "since" }, parts.map(([text, list], k) => [el("p", { class: "kit-calm" }, figures((k ? "" : who + " ") + text)), list.length ? kitChanges(list) : null]));
+}
 
 function refused(e) { renderAll(); if (e.status === 403) toastStay(tr(whyNot(e))).focus({ preventScroll: true }); }
-function focusWhy(why, box) {
+function focusWhy(why) {
   const a = document.activeElement, home = why && why.closest("form, .inc-person, .screen");
   if (!why || (kitLayerOpen() && !why.closest(".modal")) || (kitUnsavedEditable(a) && !home.contains(a))) return;
-  if (box) markInvalid(box, true);
-  (box || why).focus();
+  (home.querySelector('[aria-invalid="true"]') || why).focus();
   why.scrollIntoView({ block: "nearest" });
 }
 
@@ -3854,7 +3885,7 @@ function correctTicket(t) {
       look: Object.assign({}, look, { put: (d) => { look.put(d); t = (d && onFile(d)) || t; renderAll(); } }),
       took: (d) => { takeDoc(month, d); renderAll(); m.close(); toast(tr(back ? "Ticket {n} is counted by the rules again." : "Ticket {n} is corrected.", { n: t.ticket_no })); },
       failed: (e) => { boxes(); if (e.raw === NO_EDIT) save.remove();
-        focusWhy(err, e.raw === "No client with that reference." ? client : e.raw === "Choose the seller from the list." ? seller : null); } });
+        markInvalid(e.raw === "No client with that reference." ? client : e.raw === "Choose the seller from the list." ? seller : null, true); focusWhy(err); } });
   } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller", seller),
     field("tk-client", "Client reference (leave empty for the ticket's own)", client, "The client's number in the CRM, for example DLD-0123. It stands beside the name in the client list."), field("tk-note", "Why", note), goes, err);
   const text = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);
@@ -4082,7 +4113,6 @@ function figureBox(attrs, value, put, left) {
   n.addEventListener("input", (e) => {
     if (!e.isComposing) figureSpaces(n, was, e.inputType);
     was = n.value;
-    markInvalid(n, false);
     put(n.value);
   });
   n.addEventListener("blur", () => {
@@ -4159,11 +4189,12 @@ async function savePayout(seller) {
   if (!s || !r || r.busy || S.locked || !S.canEdit) return;
   const home = '.inc-person[data-seller="' + CSS.escape(seller) + '"] ', first = payChanges(s, r), month = S.month;
   if (first.bad.length) {
-    r.err = first.uncounted ? "A count is a whole number up to 9999." : "Check the figures marked."; renderAll();
-    first.bad.forEach((q, k) => { const n = document.querySelector(home + q); markInvalid(n, true); if (n && !k) n.focus(); });
+    const boxes = first.bad.map((q) => document.querySelector(home + q)).filter(Boolean);
+    setWhy(r, first.uncounted ? "A count is a whole number up to 9999." : "Check the figures marked.", boxes);
+    if (boxes.length) boxes[0].focus();
     return;
   }
-  if (!first.changes.length) { r.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
+  if (!first.changes.length) { setWhy(r); renderAll(); toast(tr("Nothing has changed.")); return; }
   const mine = () => S.canEdit && S.month === month && !!S.pay && S.pay.rows[seller] === r;
   let part = {};
   const stands = (d) => { const x = find(d), counts = part.programme_counts;
@@ -4228,8 +4259,8 @@ function incPerson(s) {
   if (!eligible) kids.push(el("p", { class: "notice inc-note inc-not-eligible", text: tr("Not eligible for programmes this month") }));
   if (s.programmes.length) {
     const counted = (p, name) => (edit && (eligible || p.overridden)
-      ? el("input", { type: "text", inputmode: "numeric", class: "inc-count", "data-key": p.key, maxlength: "4", autocomplete: "off", "aria-label": tr("Counted for {p}", { p: name }), placeholder: fmtNum(p.auto),
-        value: r.counts[p.key], disabled: off, oninput: (e) => { r.counts[p.key] = e.target.value; markInvalid(e.target, false); } })
+      ? boxFor(el("input", { type: "text", inputmode: "numeric", class: "inc-count", "data-key": p.key, maxlength: "4", autocomplete: "off", "aria-label": tr("Counted for {p}", { p: name }), placeholder: fmtNum(p.auto),
+        value: r.counts[p.key], disabled: off, oninput: (e) => { r.counts[p.key] = e.target.value; } }), r, p.key)
       : el("span", {}, fmtNum(p.count), p.overridden ? el("span", { class: "small", text: " (" + tr("typed in") + ")" }) : null));
     const t = kitTable({ cls: "inc-prog", caption: s.seller + " · " + tr("Programmes"), fold: 540, more: ":where(.v4) .tbl.inc-prog tfoot td { grid-column: 1 / -1; }\n:where(.v4) .tbl.inc-prog .inc-count { margin-top: 4px; }\n" + incTwo("inc-prog"),
       cols: ["Programme", "From tickets", "Counted", "Cap", "Pays", "Amount"].map((h, i) => ({ label: tr(h), r: i > 0 })),
@@ -4243,13 +4274,13 @@ function incPerson(s) {
   if (edit) {
     const id = "inc-paid-" + (s.person_id || encodeURIComponent(s.seller));
     kids.push(el("form", { class: "inc-pay", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePayout(s.seller); } },
-      el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr("Paid, so'm") }), figureBox({ id, class: "inc-paid", disabled: off }, r.paid, (v) => { r.paid = v; })),
+      el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr("Paid, so'm") }), boxFor(figureBox({ id, class: "inc-paid", disabled: off }, r.paid, (v) => { r.paid = v; }), r, "paid")),
       el("button", { type: "submit", class: "btn primary inc-save", disabled: off, "aria-label": tr("Save the payout") + ": " + s.seller, text: tr(r.reading ? "Checking…" : off ? "Saving…" : "Save the payout") })),
     el("p", { class: "form-err inc-err", role: "alert", tabindex: "-1", hidden: r.err ? null : true, text: said(r.err) }));
   } else if (S.canEdit) kids.push(el("p", { class: "note inc-outside", text: tr("Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.") }));
   const box = frame(s.seller + " · " + tr("Programmes"), null, kids, "inc-person");
   box.setAttribute("data-seller", s.seller);
-  return box;
+  return edit ? whyIn(box, r) : box;
 }
 
 function renderIncentive(main) {
@@ -4350,6 +4381,10 @@ Object.assign(RU, {
   "Store target": "План магазина", "removed from the split": "убран из распределения", "yes": "да", "no": "нет",
   "Commission applies: {name}": "Комиссия начисляется: {name}", "Eligible for programmes: {name}": "Участвует в программах: {name}",
   "Target split: {name}": "Распределение: {name}",
+  "The store target is now {v}, not {w}.": "План магазина теперь {v}, а не {w}.", "The store target is now {v}.": "План магазина теперь {v}.", "The store target is now empty.": "План магазина теперь не задан.",
+  "The shares are now {list}.": "Доли теперь: {list}.", "Nobody is in the target split now.": "В распределении плана теперь никого нет.",
+  "The personal targets follow it.": "Личные планы меняются вслед за ним.", "That changes these personal targets:": "От этого меняются личные планы:",
+  "on your screen {v}": "на вашем экране {v}", "not on your screen": "на вашем экране не было", "will be saved {v}": "будет сохранено {v}",
 });
 
 function readShare(raw) {
@@ -4421,7 +4456,7 @@ function inMeet(f, d) {
   const share = (r) => (r ? readShare(r.share).value : null), shares = (x) => x.split.edit && JSON.stringify(rows(x).map((r) => [r.person_id, share(r)])), TICKS = ["commission", "eligible"];
   const ticked = rows(f).flatMap((r) => { const w = row(was, r.person_id); return w ? TICKS.filter((k) => r[k] !== w[k]).map((k) => [r, k]) : []; });
   if (shares(f) === shares(was) && ticked.every(([r]) => row(now, r.person_id))) {
-    f.split = now.split;
+    Object.assign(f.split, now.split);
     ticked.forEach(([r, k]) => { row(f, r.person_id)[k] = r[k]; });
     both.forEach((k) => { if (k.startsWith("share:")) both.delete(k); });
   } else {
@@ -4622,7 +4657,7 @@ function renderInputs(main) {
       el("span", { class: "small", id: "in-save-how", text: tr("Changed targets are listed before they are saved.") })))),
     schemeBlock(d));
   form.addEventListener("input", () => showSaved(null));
-  sec.append(form, rulesLink("in-rules"));
+  sec.append(whyIn(form, f), rulesLink("in-rules"));
   noteGrow($("#in-note", form));
 }
 
@@ -4631,8 +4666,8 @@ const IN_FIGURES = [["in-plan", "plan_uzs", "Store target, so'm"], ["in-plan-tic
 function monthFrame(f) {
   const field = (id, label, node, hint) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), node, hint ? el("span", { class: "small", text: tr(hint) }) : null);
   return frame(tr("The month"), null, el("div", { class: "in-grid" },
-    IN_FIGURES.map(([id, key, label, hint]) => field(id, label, figureBox({ id }, f.v[key], (v) => { f.v[key] = v; if (key === "plan_uzs") refreshSplit(); }), hint)),
-    field("in-fx", "USD rate for the month", el("input", { type: "text", inputmode: "decimal", id: "in-fx", class: "figure", autocomplete: "off", placeholder: tr("empty = 12 000"), value: f.v.fx, oninput: (e) => { f.v.fx = e.target.value; markInvalid(e.target, false); } })),
+    IN_FIGURES.map(([id, key, label, hint]) => field(id, label, boxFor(figureBox({ id }, f.v[key], (v) => { f.v[key] = v; if (key === "plan_uzs") refreshSplit(); }), f.v, key), hint)),
+    field("in-fx", "USD rate for the month", boxFor(el("input", { type: "text", inputmode: "decimal", id: "in-fx", class: "figure", autocomplete: "off", placeholder: tr("empty = 12 000"), value: f.v.fx, oninput: (e) => { f.v.fx = e.target.value; } }), f.v, "fx")),
     field("in-note", "Note", noteArea("in-note", f.v.note, (v) => { f.v.note = v; }, () => { if (!$("#in-save").disabled) saveInputs(); }))));
 }
 function noteArea(id, value, put, save, off) {
@@ -4664,11 +4699,11 @@ function splitRows(f, people) {
   const who = (r, k) => {
     const taken = used(k), opts = people.filter((p) => !taken.has(p.person_id)).map((p) => ({ id: p.person_id, label: p.label }));
     if (r.person_id && !opts.some((o) => o.id === r.person_id)) opts.unshift({ id: r.person_id, label: r.name || "—" });
-    return el("select", { class: "in-p-person", "aria-label": tr("Person"), onchange: (e) => { r.person_id = e.target.value; r.name = personName(r); renderAll(); } },
-      el("option", { value: "", text: tr("Choose…") }), opts.map((o) => el("option", { value: o.id, selected: o.id === r.person_id ? true : null, text: o.label })));
+    return boxFor(el("select", { class: "in-p-person", "aria-label": tr("Person"), onchange: (e) => { r.person_id = e.target.value; r.name = personName(r); renderAll(); } },
+      el("option", { value: "", text: tr("Choose…") }), opts.map((o) => el("option", { value: o.id, selected: o.id === r.person_id ? true : null, text: o.label }))), r, "person_id");
   };
-  const share = (r) => el("input", { type: "text", inputmode: "decimal", class: "figure in-p-share", autocomplete: "off", maxlength: "7", "aria-label": tr("Share, %"), value: r.share,
-    oninput: (e) => { r.share = e.target.value; sp.hand = true; markInvalid(e.target, false); refreshSplit(); } });
+  const share = (r) => boxFor(el("input", { type: "text", inputmode: "decimal", class: "figure in-p-share", autocomplete: "off", maxlength: "7", "aria-label": tr("Share, %"), value: r.share,
+    oninput: (e) => { r.share = e.target.value; sp.hand = true; refreshSplit(); } }), r, "share");
   const target = (r) => {
     const n = figureBox({ class: "in-p-target", "aria-label": tr("Personal target, so'm") }, blank(r.typed) ? r.target : r.typed, (v) => {
       r.typed = v;
@@ -4715,38 +4750,62 @@ function showSaved(month, words) {
   if (month) savedTimer = setTimeout(() => showSaved(null), 4000);
 }
 
+const soms = (v) => (num(v) === null ? "—" : (fmtUZS(v) + " " + tr("so'm")).replace(/ /g, "\u00a0"));
+const shareSum = (v100, uzs) => (v100 === null ? "—" : sharePct(v100) + (num(uzs) === null ? "" : ", " + soms(uzs)));
+const savedShare = (s) => (num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100));
+const personOf = (s) => s.person_id || (inPeople().find((p) => p.seller === s.seller) || {}).person_id || s.seller;
+
+function splitStands(f) {
+  const shares = (key) => JSON.stringify((JSON.parse(key)[1] || []).map((r) => r.slice(0, 2)));
+  return { store: readAmount(f.v.plan_uzs).value, mine: shares(inputsKey(f)) !== shares(f.orig),
+    rows: f.split.edit ? splitCalc(f).rows.filter((x) => x.r.person_id).map((x) => ({ id: x.r.person_id, name: personName(x.r), s100: x.s100, target: x.target }))
+      : S.inDoc.doc.inputs.sellers.map((s) => ({ id: personOf(s), name: s.name || s.seller, s100: savedShare(s), target: num(s.plan_uzs) })) };
+}
+function targetsMoved(was, now) {
+  const by = (x, p) => x.rows.find((r) => r.id === p.id), sum = (r) => (r ? r.target : null), say = [];
+  const moved = now.rows.concat(was.rows.filter((p) => !by(now, p))).map((p) => [p.name, by(was, p), by(now, p)]).filter(([, a, b]) => sum(a) !== sum(b));
+  if (!moved.length) return null;
+  const others = JSON.stringify(was.rows.map((r) => [r.id, r.s100])) !== JSON.stringify(now.rows.map((r) => [r.id, r.s100]));
+  if (was.store !== now.store) say.push(tr(now.store === null ? "The store target is now empty." : was.store === null ? "The store target is now {v}." : "The store target is now {v}, not {w}.", { v: soms(now.store), w: soms(was.store) }));
+  if (others) say.push(now.rows.length ? tr("The shares are now {list}.", { list: now.rows.map((r) => r.name + " " + sharePct(r.s100)).join(", ") }) : tr("Nobody is in the target split now."));
+  const list = others || was.mine;
+  return { text: say.concat(tr(list ? "That changes these personal targets:" : "The personal targets follow it.")).join(" "),
+    rows: list ? moved.map(([label, a, b]) => ({ label, was: a ? tr("on your screen {v}", { v: soms(a.target) }) : tr("not on your screen"), becomes: b ? tr("will be saved {v}", { v: soms(b.target) }) : tr("removed from the split") })) : [] };
+}
+
 function targetChanges(f, d, inputs) {
-  const i = d.inputs, rows = [], shown = (v) => (num(v) === null ? "—" : fmtUZS(v) + " " + tr("so'm")), yn = (v) => (v ? tr("yes") : tr("no"));
-  if (num(i.plan_uzs) !== inputs.plan_uzs) rows.push({ key: "plan_uzs", label: tr("Store target"), was: shown(i.plan_uzs), becomes: shown(inputs.plan_uzs) });
+  const i = d.inputs, rows = [], yn = (v) => (v ? tr("yes") : tr("no"));
+  if (num(i.plan_uzs) !== inputs.plan_uzs) rows.push({ key: "plan_uzs", label: tr("Store target"), was: soms(i.plan_uzs), becomes: soms(inputs.plan_uzs) });
   if (!inputs.sellers) return rows;
-  const c = splitCalc(f), before = i.sellers, s100 = (s) => (num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100));
-  const same = (s, x) => (s.person_id ? s.person_id === x.r.person_id : (inPeople().find((p) => p.person_id === x.r.person_id) || {}).seller === s.seller);
+  const c = splitCalc(f), before = i.sellers, s100 = savedShare, same = (s, x) => personOf(s) === x.r.person_id;
   c.rows.forEach((x) => {
     const name = personName(x.r), old = before.find((s) => same(s, x)), key = "share:" + x.r.person_id;
-    if (!old) { rows.push({ key, label: tr("Target split: {name}", { name }), becomes: sharePct(x.s100) + (x.target === null ? "" : ", " + fmtUZS(x.target) + " " + tr("so'm")) }); }
-    else if (s100(old) !== x.s100) rows.push({ key, label: tr("Target split: {name}", { name }), was: s100(old) === null ? "—" : sharePct(s100(old)), becomes: sharePct(x.s100) });
+    if (!old) { rows.push({ key, label: tr("Target split: {name}", { name }), becomes: shareSum(x.s100, x.target) }); }
+    else if (s100(old) !== x.s100) rows.push({ key, label: tr("Target split: {name}", { name }), was: shareSum(s100(old), old.plan_uzs), becomes: shareSum(x.s100, x.target) });
     const oc = old ? old.commission !== false : true, oe = old ? old.eligible !== false : true;
     if (oc !== !!x.r.commission) rows.push({ label: tr("Commission applies: {name}", { name }), was: old ? yn(oc) : "", becomes: yn(x.r.commission) });
     if (oe !== !!x.r.eligible) rows.push({ label: tr("Eligible for programmes: {name}", { name }), was: old ? yn(oe) : "", becomes: yn(x.r.eligible) });
   });
   before.filter((s) => !c.rows.some((x) => same(s, x))).forEach((s) => rows.push({ key: "share:" + s.person_id, label: tr("Target split: {name}", { name: s.name || s.seller }),
-    was: s100(s) === null ? "—" : sharePct(s100(s)), becomes: tr("removed from the split") }));
+    was: shareSum(s100(s), s.plan_uzs), becomes: tr("removed from the split") }));
   return rows;
 }
 
-function inputsAsk(f, d, inputs) {
+function inputsAsk(f, d, inputs, stood) {
   const money = targetChanges(f, d, inputs), now = inputsForm(d), names = Object.fromEntries(IN_FIGURES.map(([, k, label]) => [k, label]).concat([["fx", "USD rate for the month"], ["note", "Note"]]));
   const shown = (x, k) => (k === "note" ? x.v[k].trim() : k === "fx" ? fmtNum(rateText(x.v[k]), Number(rateText(x.v[k])) % 1 ? 2 : 0) : fmtUZS(readAmount(x.v[k]).value)) || "—";
   const theirs = Object.keys(f.v).filter((k) => f.both.has(k)).map((k) => money.find((r) => r.key === k) || { label: tr(names[k]), was: shown(now, k), becomes: shown(f, k) })
     .concat(money.filter((r) => r.key !== "plan_uzs" && f.both.has(r.key)));
-  if (!money.length && !theirs.length) return true;
-  return kitConfirm({ title: tr(money.length ? "Save the targets for {m}?" : "Save the inputs for {m}?", { m: incMonth(f.month) }), ok: tr("Save"), lang: LANG, changes: money.filter((r) => !theirs.includes(r)),
-    body: [sinceBox(theirs, d.inputs), money.length ? tr("The personal targets and the incentive estimate follow at once.") : null] });
+  const moved = targetsMoved(stood, splitStands(f));
+  if (!money.length && !theirs.length && !(moved && stood.mine)) return true;
+  const rest = money.filter((r) => !theirs.includes(r));
+  return kitConfirm({ title: tr(money.length ? "Save the targets for {m}?" : "Save the inputs for {m}?", { m: incMonth(f.month) }), ok: tr("Save"), lang: LANG,
+    body: [sinceBox(theirs, d.inputs, moved), money.length ? tr("The personal targets and the incentive estimate follow at once.") : null, rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null] });
 }
 function inputsRead(f) {
-  const fail = (msg) => { f.err = msg; const e = $("#in-err"), at = $('#inputs-form [aria-invalid="true"]'); e.textContent = tr(msg); e.hidden = false; if (at) at.focus(); return null; };
+  const off = [], fail = (msg) => { setWhy(f, msg, off); const at = $('#inputs-form [aria-invalid="true"]'); if (at) at.focus(); return null; };
   let bad = false, badRate = false;
-  const amount = (sel, raw) => { const r = readAmount(raw); markInvalid($(sel), r.invalid); if (r.invalid) bad = true; return r.value; };
+  const amount = (sel, raw) => { const r = readAmount(raw); if (r.invalid) { bad = true; off.push($(sel)); } return r.value; };
   const v = f.v;
   const inputs = {
     plan_uzs: amount("#in-plan", v.plan_uzs), plan_tickets: amount("#in-plan-tickets", v.plan_tickets), plan_large_tickets: amount("#in-plan-large", v.plan_large_tickets),
@@ -4754,8 +4813,7 @@ function inputsRead(f) {
     note: v.note.trim() || null, fx: null,
   };
   const fx = rateText(v.fx), rate = Number(fx);
-  if (fx) { if (/^\d+(\.\d{1,2})?$/.test(fx) && rate >= 1000 && rate <= 100000) inputs.fx = rate; else badRate = true; }
-  markInvalid($("#in-fx"), badRate);
+  if (fx) { if (/^\d+(\.\d{1,2})?$/.test(fx) && rate >= 1000 && rate <= 100000) inputs.fx = rate; else { badRate = true; off.push($("#in-fx")); } }
   let noPerson = false;
   if (f.split.edit) {
     f.split.rows = f.split.rows.filter((r) => r.person_id || !blank(r.share));
@@ -4763,21 +4821,20 @@ function inputsRead(f) {
     if (drawn().length !== c.rows.length) renderAll();
     const trs = drawn();
     c.rows.forEach((x, k) => {
-      const row = trs[k];
-      markInvalid(row && row.querySelector(".in-p-share"), x.s100 === null);
-      markInvalid(row && row.querySelector(".in-p-person"), !x.r.person_id);
-      if (x.s100 === null) bad = true;
-      if (!x.r.person_id) noPerson = true;
+      const at = (cls) => off.push(trs[k] && trs[k].querySelector(cls));
+      if (!x.r.person_id) { noPerson = true; at(".in-p-person"); }
+      if (x.s100 === null) { bad = true; at(".in-p-share"); }
     });
     inputs.sellers = c.rows.map((x) => ({ person_id: x.r.person_id, share_pct: x.s100 === null ? null : x.s100 / 100, commission: !!x.r.commission, eligible: !!x.r.eligible }));
     if (!bad && !badRate && !noPerson && c.rows.length) {
-      if (!(inputs.plan_uzs > 0)) { markInvalid($("#in-plan"), true); return fail("Set the store target before splitting it between people."); }
+      if (!(inputs.plan_uzs > 0)) { off.push($("#in-plan")); return fail("Set the store target before splitting it between people."); }
       if (c.sum !== 10000) return fail("Shares must add up to 100%.");
     }
   }
   if (bad) return fail("Check the figures marked.");
   if (badRate) return fail("The rate is how many so'm one dollar costs: from 1 000 to 100 000.");
   if (noPerson) return fail("Choose a person in every row.");
+  setWhy(f);
   return inputs;
 }
 async function saveInputs() {
@@ -4786,7 +4843,7 @@ async function saveInputs() {
   if (S.oldService) {
     await refreshRights();
     if (S.form !== f || f.busy || S.locked || !S.canEdit) return;
-    if (S.oldService) { f.err = "The tool is being updated. Nothing was saved. Try again in a few minutes."; const e = $("#in-err"); e.textContent = tr(f.err); e.hidden = false; return; }
+    if (S.oldService) { setWhy(f, "The tool is being updated. Nothing was saved. Try again in a few minutes."); return; }
   }
   if (!inputsRead(f)) return;
   const month = f.month;
@@ -4796,11 +4853,12 @@ async function saveInputs() {
   const look = monthLook(month, (d) => inputsKey(inputsForm(d)) === inputsKey(f));
   saveRun(f, { action: "save_month", month, look: Object.assign({}, look, { put: (d) => inMeet(f, d) }), meet: async (d) => {
     if (S.form !== f || !S.canEdit) return false;
+    const stood = splitStands(f);
     inMeet(f, d);
     if (inputsKey(f) === f.orig) return nothing("This is already on file. Nothing was sent.");
     drawAt("#in-save");
     const inputs = inputsRead(f);
-    return inputs && (await inputsAsk(f, d, inputs)) && S.form === f ? { month, inputs } : false;
+    return inputs && (await inputsAsk(f, d, inputs, stood)) && S.form === f ? { month, inputs } : false;
   }, took: (d) => {
     if (S.form === f) S.form = null;
     takeDoc(month, d);
@@ -4810,7 +4868,8 @@ async function saveInputs() {
     if (saveWaits) toast(tr("Saved."));
   }, failed: (e) => {
     renderAll();
-    focusWhy($("#in-err"), IN_REFUSED[e.raw] && $(IN_REFUSED[e.raw]));
+    if (IN_REFUSED[e.raw]) setWhy(f, f.err, [$(IN_REFUSED[e.raw])]);
+    focusWhy($("#in-err"));
   } });
 }
 const IN_REFUSED = { "Planned large tickets cannot be more than planned tickets.": "#in-plan-large", "The planned value of large tickets cannot be more than the plan.": "#in-plan-large-uzs",
@@ -5195,7 +5254,7 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   mgrCancel();
 });
-function mgrRedraw(focusId) { const f = S.mgr && S.mgr.form; if (f) { f.err = null; f.said = null; } renderAll(); if (focusId) mgrFocus(focusId); }
+function mgrRedraw(focusId) { const f = S.mgr && S.mgr.form; if (f) { dropWhy(f); f.said = null; } renderAll(); if (focusId) mgrFocus(focusId); }
 const mgrBlock = (f) => (f.lines.length && mgrWeightSum(f) !== 10000 ? "Save is off until the weights add up to exactly 100%." : null);
 function mgrSumLine(f) {
   const sum = mgrWeightSum(f);
@@ -5233,14 +5292,14 @@ async function mgrCopyPrev() {
   const st = mgrState(), f = st.form;
   if (!f || f.busy || S.locked) return;
   const prev = addMonths(st.month, -1);
-  f.busy = true; f.err = null; f.said = null;
+  f.busy = true; dropWhy(f); f.said = null;
   renderAll();
   try {
     const d = await api("managers", { month: prev });
     if (S.locked || !S.mgr || S.mgr.form !== f) return;
     f.busy = false;
     const card = (d.cards || []).find((c) => c.person_id === f.person_id);
-    if (!card) { f.err = () => oneStop(tr("{name} has no card last month.", { name: f.name })); renderAll(); mgrFocus("mgr-copy"); return; }
+    if (!card) { setWhy(f, () => oneStop(tr("{name} has no card last month.", { name: f.name }))); renderAll(); mgrFocus("mgr-copy"); return; }
     const { currency, bonus, paid, start, end, stores: ticks, lines, hand } = f, before = { currency, bonus, paid, start, end, stores: ticks, lines, hand };
     const held = mgrKey(Object.assign({}, f, { note: "" })) !== mgrFormOf(null, f).was;
     f.currency = card.currency || f.currency;
@@ -5256,7 +5315,7 @@ async function mgrCopyPrev() {
     if (held) mgrUndo(f, tr("Copied from {m}.", { m: mgrMonth(prev) }), () => { Object.assign(f, before); });
   } catch (e) {
     if (S.locked || !S.mgr || S.mgr.form !== f) return;
-    f.busy = false; f.err = e.raw || e.message;
+    f.busy = false; setWhy(f, e.raw || e.message);
     renderAll();
   }
 }
@@ -5344,18 +5403,18 @@ async function mgrSave() {
   const st = mgrState(), f = st.form, month = st.month;
   if (!f || f.busy || S.locked || !st.doc) return;
   const why = mgrBlock(f);
-  if (why) { f.err = why; f.said = null; renderAll(); return; }
+  if (why) { setWhy(f, why); f.said = null; renderAll(); return; }
   const { card, bad } = mgrRead(f, month);
   if (bad.length) {
-    f.err = "Check the fields marked."; f.said = null;
-    renderAll();
-    bad.forEach((id, k) => { const n = document.getElementById(id); markInvalid(n, true); if (n && !k) n.focus(); });
+    f.said = null; renderAll();
+    setWhy(f, "Check the fields marked.", bad.map((id) => document.getElementById(id)));
+    mgrFocus(bad[0]);
     return;
   }
   const known = f.card_id ? (st.doc.cards || []).find((c) => c.card_id === f.card_id) : null;
-  if (known && !mgrChanges(mgrStored(known), card, st.doc).length) { f.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
+  if (known && !mgrChanges(mgrStored(known), card, st.doc).length) { setWhy(f); renderAll(); toast(tr("Nothing has changed.")); return; }
   const mine = () => !S.locked && S.tabs.managers && S.mgr === st && st.form === f && st.month === month;
-  f.busy = f.reading = true; f.err = null; f.said = null;
+  f.busy = f.reading = true; setWhy(f); f.said = null;
   renderAll();
   let d = null, not = null;
   try { d = await api("managers", { month }); } catch (e) { not = e; }
@@ -5449,8 +5508,8 @@ async function mgrDelete(card) {
 function mgrFormEl(st) {
   const f = st.form, off = f.busy ? true : null, first = st.month + "-01", lastDay = st.month + "-" + String(new Date(Date.UTC(Number(st.month.slice(0, 4)), Number(st.month.slice(5, 7)), 0)).getUTCDate()).padStart(2, "0");
   const box = (id, label, obj, key, attrs, hintText, cls, after) => el("label", { class: "field" + (cls ? " " + cls : ""), for: id }, el("span", { class: "lbl", text: tr(label) }),
-    el("input", Object.assign({ type: "text", id, autocomplete: "off", value: obj[key], disabled: off, "aria-describedby": hintText ? id + "-hint" : null,
-      oninput: (e) => { obj[key] = e.target.value; markInvalid(e.target, false); if (after) after(); } }, attrs || {})),
+    boxFor(el("input", Object.assign({ type: "text", id, autocomplete: "off", value: obj[key], disabled: off, "aria-describedby": hintText ? id + "-hint" : null,
+      oninput: (e) => { obj[key] = e.target.value; if (after) after(); } }, attrs || {})), obj, key),
     hintText ? el("span", { class: "small mgr-hint", id: id + "-hint", text: tr(hintText) }) : null);
   const pct = { inputmode: "decimal", class: "mgr-num", maxlength: "7" }, whole = { inputmode: "numeric", class: "mgr-num", maxlength: "7" };
   const amount = (key) => ({ inputmode: "numeric", class: "mgr-num", maxlength: "19", onchange: (e) => { f[key] = e.target.value = mgrGroup(e.target.value); } });
@@ -5504,7 +5563,7 @@ function mgrFormEl(st) {
   };
 
   const full = f.lines.length >= MGR_MAX_LINES, why = mgrBlock(f);
-  return el("form", { id: "mgr-form", class: "mgr-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); mgrSave(); } },
+  return whyIn(el("form", { id: "mgr-form", class: "mgr-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); mgrSave(); } },
     frame(tr("The card"), null, [el("div", { class: "mgr-grid three" },
       box("mgr-f-currency", "Currency of the amounts", f, "currency", { maxlength: "8", spellcheck: "false", autocapitalize: "characters" }, "For example USD."),
       box("mgr-f-bonus", "Bonus", f, "bonus", amount("bonus"), "The full amount if every KPI is met."),
@@ -5527,7 +5586,7 @@ function mgrFormEl(st) {
       el("div", { class: "mgr-acts mgr-save-row" },
         el("button", { type: "submit", class: "btn primary", id: "mgr-save", disabled: off || why ? true : null, text: tr(f.reading ? "Checking…" : f.busy ? "Saving…" : "Save card") }),
         el("button", { type: "button", class: "btn", id: "mgr-cancel", disabled: off, onclick: mgrCancel, text: tr("Cancel") }),
-        el("span", { class: "small", id: "mgr-save-why", hidden: why ? null : true, text: why ? tr(why) : "" }))], "mgr-end"));
+        el("span", { class: "small", id: "mgr-save-why", hidden: why ? null : true, text: why ? tr(why) : "" }))], "mgr-end")), f, mgrSay);
 }
 
 function mgrCardEl(c, st) {
@@ -5745,7 +5804,7 @@ async function wsRemove(list, r) {
 async function wsAdd() {
   const f = S.ruleForm;
   if (!f || f.busy) return;
-  const fail = (m, id) => { f.err = m; f.bad = id; renderAll(); const n = $("#ws-err"), box = document.getElementById(id); if (box) box.focus(); if (n) n.scrollIntoView({ block: "nearest" }); };
+  const fail = (m, id) => { setWhy(f, m, [document.getElementById(id)]); focusWhy($("#ws-err")); };
   const words = f.pattern.trim();
   if (!f.kind) return fail("Choose what the rule does.", "ws-kind");
   if (f.kind === "client" && !words) return fail("Type the client's reference.", "ws-pattern");
@@ -5754,7 +5813,7 @@ async function wsAdd() {
   if (f.kind !== "seller" && !f.basis) return fail("Choose why the sale is left out of retail.", "ws-basis");
   if (f.kind === "seller" && !f.person) return fail("Choose the person from the list.", "ws-person");
   const rule = f.kind === "seller" ? { kind: f.kind, pattern: words, person_id: f.person } : { kind: f.kind, pattern: words, basis: f.basis, note: f.note.trim() || null };
-  f.err = f.bad = null;
+  setWhy(f);
   const who = ((S.rulesDoc && S.rulesDoc.doc && S.rulesDoc.doc.people) || []).find((p) => p.person_id === f.person);
   const yes = await kitConfirm({ title: tr("Add this rule?"),
     body: [wsSentence(f.kind === "seller" ? "seller" : "basis", { kind: f.kind, pattern: words, basis: f.basis, seller_name: who ? who.label : "" }), tr("How many tickets it changes is said once it is added."),
@@ -5770,9 +5829,9 @@ async function wsAdd() {
   }, failed: (e) => {
     if (/already a rule/.test(e.raw || "") && S.rulesDoc && !S.rulesDoc.busy) docLoad("rulesDoc");
     if (e.status === 409 || !e.status) wsMoved();
-    if (e.status === 409) f.bad = f.kind === "seller" && /person/.test(e.raw || "") ? "ws-person" : "ws-pattern";
     refused(e);
-    if (e.status !== 403) focusWhy($("#ws-err"), f.bad && document.getElementById(f.bad));
+    if (e.status === 409) setWhy(f, f.err, [$(f.kind === "seller" && /person/.test(e.raw || "") ? "#ws-person" : "#ws-pattern")]);
+    if (e.status !== 403) focusWhy($("#ws-err"));
   } });
 }
 function wsList(id, list, rows, emptyText, canEdit) {
@@ -5789,17 +5848,17 @@ function wsList(id, list, rows, emptyText, canEdit) {
 function wsForm(d) {
   if (!S.ruleForm) S.ruleForm = wsBlankForm();
   const f = S.ruleForm, people = d.people || [];
-  const keep = (key, redraw) => (e) => { f[key] = e.target.value; if (f.bad === e.target.id) f.bad = null; markInvalid(e.target, false); if (redraw) { f.err = null; renderAll(); const n = document.getElementById(e.target.id); if (n) n.focus(); } };
+  const keep = (key, redraw) => (e) => { f[key] = e.target.value; if (redraw) { setWhy(f); renderAll(); const n = document.getElementById(e.target.id); if (n) n.focus(); } };
   const field = (id, label, node, hint) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), node, hint ? el("span", { class: "small", text: tr(hint) }) : null);
   const kinds = [["client", "Leaves a client's sales out of retail"], ["note", "Leaves a sale out of retail by words in its note"], ["seller", "Gives a sale to another person by words in its note"]];
-  const pick = (id, key, opts) => el("select", { id, onchange: keep(key) }, el("option", { value: "", text: tr("Choose…") }), opts.map(([v, label]) => el("option", { value: v, selected: f[key] === v ? true : null, text: label })));
-  const words = () => el("input", { type: "text", id: "ws-pattern", maxlength: "80", autocomplete: "off", spellcheck: "false", value: f.pattern, oninput: keep("pattern") });
+  const pick = (id, key, opts) => boxFor(el("select", { id, onchange: keep(key) }, el("option", { value: "", text: tr("Choose…") }), opts.map(([v, label]) => el("option", { value: v, selected: f[key] === v ? true : null, text: label }))), f, key);
+  const words = (more) => boxFor(el("input", Object.assign({ type: "text", id: "ws-pattern", maxlength: "80", autocomplete: "off", spellcheck: "false", value: f.pattern, oninput: keep("pattern") }, more)), f, "pattern");
   const form = el("form", { id: "ws-form", class: "ws-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); wsAdd(); } }, el("fieldset", { class: "whole", disabled: f.busy ? true : null },
     el("div", { class: "ws-fields" },
-      field("ws-kind", "What the rule does", [el("select", { id: "ws-kind", onchange: keep("kind", true) }, el("option", { value: "", text: tr("Choose…") }),
-        kinds.map(([v, label]) => el("option", { value: v, selected: f.kind === v ? true : null, text: tr(label) }))),
+      field("ws-kind", "What the rule does", [boxFor(el("select", { id: "ws-kind", onchange: keep("kind", true) }, el("option", { value: "", text: tr("Choose…") }),
+        kinds.map(([v, label]) => el("option", { value: v, selected: f.kind === v ? true : null, text: tr(label) }))), f, "kind"),
         f.kind ? el("span", { class: "small ws-kind-full", "aria-hidden": "true", text: tr(kinds.find(([v]) => v === f.kind)[1]) + "." }) : null]),
-      f.kind === "client" ? field("ws-pattern", "Client reference", el("input", { type: "text", id: "ws-pattern", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: f.pattern, oninput: keep("pattern") })) : null,
+      f.kind === "client" ? field("ws-pattern", "Client reference", words({ maxlength: "20", placeholder: "DLD-…" })) : null,
       f.kind === "note" || f.kind === "seller" ? field("ws-pattern", "Words in the note", words(), "At least 3 characters. Capital and small letters count as the same.") : null,
       f.kind === "client" || f.kind === "note" ? field("ws-basis", "Why it is left out", pick("ws-basis", "basis", WS_BASES.map((b) => [b, basisWord(b)]))) : null,
       f.kind === "seller" ? field("ws-person", "Who sold it", pick("ws-person", "person", people.map((p) => [p.person_id, p.label]))) : null,
@@ -5807,8 +5866,7 @@ function wsForm(d) {
     f.kind === "seller" && !people.length ? el("p", { class: "notice", id: "ws-nobody", text: tr("Nobody can be named yet. A person needs the Sells tick in Access. Ask the administrator.") }) : null,
     el("p", { class: "form-err", id: "ws-err", role: "alert", tabindex: "-1", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
     el("button", { type: "submit", class: "btn primary", id: "ws-add", disabled: f.busy ? true : null, text: f.busy ? tr("Adding…") : tr("Add rule") })));
-  if (f.bad) markInvalid(form.querySelector("#" + f.bad), true);
-  return form;
+  return whyIn(form, f);
 }
 function renderRules(main) {
   const st = need("rulesDoc", "rules"), broken = !!(st.doc && st.err);

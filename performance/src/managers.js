@@ -291,7 +291,7 @@ document.addEventListener("keydown", (e) => {
   mgrCancel();
 });
 // The form is drawn again after a line or a bracket is added or taken away; the focus goes to what follows.
-function mgrRedraw(focusId) { const f = S.mgr && S.mgr.form; if (f) { f.err = null; f.said = null; } renderAll(); if (focusId) mgrFocus(focusId); }
+function mgrRedraw(focusId) { const f = S.mgr && S.mgr.form; if (f) { dropWhy(f); f.said = null; } renderAll(); if (focusId) mgrFocus(focusId); }
 // Why Save is off, or null: with at least one line the weights must total exactly 100%.
 const mgrBlock = (f) => (f.lines.length && mgrWeightSum(f) !== 10000 ? "Save is off until the weights add up to exactly 100%." : null);
 // "Weights add up to …", under the lines.
@@ -336,14 +336,14 @@ async function mgrCopyPrev() {
   const st = mgrState(), f = st.form;
   if (!f || f.busy || S.locked) return;
   const prev = addMonths(st.month, -1);
-  f.busy = true; f.err = null; f.said = null;
+  f.busy = true; dropWhy(f); f.said = null;
   renderAll();
   try {
     const d = await api("managers", { month: prev });
     if (S.locked || !S.mgr || S.mgr.form !== f) return;
     f.busy = false;
     const card = (d.cards || []).find((c) => c.person_id === f.person_id);
-    if (!card) { f.err = () => oneStop(tr("{name} has no card last month.", { name: f.name })); renderAll(); mgrFocus("mgr-copy"); return; }
+    if (!card) { setWhy(f, () => oneStop(tr("{name} has no card last month.", { name: f.name }))); renderAll(); mgrFocus("mgr-copy"); return; }
     const { currency, bonus, paid, start, end, stores: ticks, lines, hand } = f, before = { currency, bonus, paid, start, end, stores: ticks, lines, hand };
     const held = mgrKey(Object.assign({}, f, { note: "" })) !== mgrFormOf(null, f).was;
     f.currency = card.currency || f.currency;
@@ -359,7 +359,7 @@ async function mgrCopyPrev() {
     if (held) mgrUndo(f, tr("Copied from {m}.", { m: mgrMonth(prev) }), () => { Object.assign(f, before); });
   } catch (e) {
     if (S.locked || !S.mgr || S.mgr.form !== f) return;
-    f.busy = false; f.err = e.raw || e.message;
+    f.busy = false; setWhy(f, e.raw || e.message);
     renderAll();
   }
 }
@@ -451,20 +451,20 @@ async function mgrSave() {
   const st = mgrState(), f = st.form, month = st.month;
   if (!f || f.busy || S.locked || !st.doc) return;
   const why = mgrBlock(f);
-  if (why) { f.err = why; f.said = null; renderAll(); return; }
+  if (why) { setWhy(f, why); f.said = null; renderAll(); return; }
   const { card, bad } = mgrRead(f, month);
   if (bad.length) {
-    f.err = "Check the fields marked."; f.said = null;
-    renderAll();
-    bad.forEach((id, k) => { const n = document.getElementById(id); markInvalid(n, true); if (n && !k) n.focus(); });
+    f.said = null; renderAll();
+    setWhy(f, "Check the fields marked.", bad.map((id) => document.getElementById(id)));
+    mgrFocus(bad[0]);
     return;
   }
   const known = f.card_id ? (st.doc.cards || []).find((c) => c.card_id === f.card_id) : null;
-  if (known && !mgrChanges(mgrStored(known), card, st.doc).length) { f.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
+  if (known && !mgrChanges(mgrStored(known), card, st.doc).length) { setWhy(f); renderAll(); toast(tr("Nothing has changed.")); return; }
   // Somebody else may have been at this card since it was opened: the month is read before the question, so that it lists
   // what is on file now, and nothing of theirs goes without a word.
   const mine = () => !S.locked && S.tabs.managers && S.mgr === st && st.form === f && st.month === month;
-  f.busy = f.reading = true; f.err = null; f.said = null;
+  f.busy = f.reading = true; setWhy(f); f.said = null;
   renderAll();
   let d = null, not = null;
   try { d = await api("managers", { month }); } catch (e) { not = e; }
@@ -569,8 +569,8 @@ function mgrFormEl(st) {
   const f = st.form, off = f.busy ? true : null, first = st.month + "-01", lastDay = st.month + "-" + String(new Date(Date.UTC(Number(st.month.slice(0, 4)), Number(st.month.slice(5, 7)), 0)).getUTCDate()).padStart(2, "0");
   // one labelled box: what is typed goes straight into the form's state; a hint, when there is one, is read with the box
   const box = (id, label, obj, key, attrs, hintText, cls, after) => el("label", { class: "field" + (cls ? " " + cls : ""), for: id }, el("span", { class: "lbl", text: tr(label) }),
-    el("input", Object.assign({ type: "text", id, autocomplete: "off", value: obj[key], disabled: off, "aria-describedby": hintText ? id + "-hint" : null,
-      oninput: (e) => { obj[key] = e.target.value; markInvalid(e.target, false); if (after) after(); } }, attrs || {})),
+    boxFor(el("input", Object.assign({ type: "text", id, autocomplete: "off", value: obj[key], disabled: off, "aria-describedby": hintText ? id + "-hint" : null,
+      oninput: (e) => { obj[key] = e.target.value; if (after) after(); } }, attrs || {})), obj, key),
     hintText ? el("span", { class: "small mgr-hint", id: id + "-hint", text: tr(hintText) }) : null);
   const pct = { inputmode: "decimal", class: "mgr-num", maxlength: "7" }, whole = { inputmode: "numeric", class: "mgr-num", maxlength: "7" };
   const amount = (key) => ({ inputmode: "numeric", class: "mgr-num", maxlength: "19", onchange: (e) => { f[key] = e.target.value = mgrGroup(e.target.value); } });
@@ -626,7 +626,7 @@ function mgrFormEl(st) {
   };
 
   const full = f.lines.length >= MGR_MAX_LINES, why = mgrBlock(f);
-  return el("form", { id: "mgr-form", class: "mgr-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); mgrSave(); } },
+  return whyIn(el("form", { id: "mgr-form", class: "mgr-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); mgrSave(); } },
     frame(tr("The card"), null, [el("div", { class: "mgr-grid three" },
       box("mgr-f-currency", "Currency of the amounts", f, "currency", { maxlength: "8", spellcheck: "false", autocapitalize: "characters" }, "For example USD."),
       box("mgr-f-bonus", "Bonus", f, "bonus", amount("bonus"), "The full amount if every KPI is met."),
@@ -649,7 +649,7 @@ function mgrFormEl(st) {
       el("div", { class: "mgr-acts mgr-save-row" },
         el("button", { type: "submit", class: "btn primary", id: "mgr-save", disabled: off || why ? true : null, text: tr(f.reading ? "Checking…" : f.busy ? "Saving…" : "Save card") }),
         el("button", { type: "button", class: "btn", id: "mgr-cancel", disabled: off, onclick: mgrCancel, text: tr("Cancel") }),
-        el("span", { class: "small", id: "mgr-save-why", hidden: why ? null : true, text: why ? tr(why) : "" }))], "mgr-end"));
+        el("span", { class: "small", id: "mgr-save-why", hidden: why ? null : true, text: why ? tr(why) : "" }))], "mgr-end")), f, mgrSay);
 }
 
 /* ------------------------------------------------------------------ a card */
@@ -713,6 +713,7 @@ function mgrCardEl(c, st) {
         line("mgr-diff", tr("Difference"), num(c.difference) === null ? "—" : cur + " " + signedRaw(Number(c.difference)))))]);
 }
 // A line as a block: each figure at the left under its name, two beside each other on every phone, all five where there is room.
+// The names of one line of figures end at one height, and so the figures begin at one, whatever name takes two lines (subgrid).
 const MGR_BLOCKS = [" tr { gap: 10px 12px; }", " td .mgr-cell { align-items: flex-start; text-align: left; }", " .tag { align-self: flex-start; }", " .mgr-cell :is(.num, .small) { white-space: normal; }"].map((x) => ":where(.v4) .tbl.mgr-lines" + x).join("\n")
   + "\n@container kit-frame (min-width: 640px) { :where(.v4) .tbl.mgr-lines tr { grid-template-columns: 6fr 6fr 6fr 5fr 4fr; gap: 0 12px; } :where(.v4) .tbl.mgr-lines td::before { display: flex; align-items: flex-end; min-height: 2.6em; } }";
 

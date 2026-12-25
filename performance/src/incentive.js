@@ -56,7 +56,6 @@ function figureBox(attrs, value, put, left) {
   n.addEventListener("input", (e) => {
     if (!e.isComposing) figureSpaces(n, was, e.inputType);
     was = n.value;
-    markInvalid(n, false);
     put(n.value);
   });
   n.addEventListener("blur", () => {
@@ -144,12 +143,12 @@ async function savePayout(seller) {
   if (!s || !r || r.busy || S.locked || !S.canEdit) return;
   const home = '.inc-person[data-seller="' + CSS.escape(seller) + '"] ', first = payChanges(s, r), month = S.month;
   if (first.bad.length) {
-    // the screen is drawn again with the message, so the boxes at fault are marked after that
-    r.err = first.uncounted ? "A count is a whole number up to 9999." : "Check the figures marked."; renderAll();
-    first.bad.forEach((q, k) => { const n = document.querySelector(home + q); markInvalid(n, true); if (n && !k) n.focus(); });
+    const boxes = first.bad.map((q) => document.querySelector(home + q)).filter(Boolean);
+    setWhy(r, first.uncounted ? "A count is a whole number up to 9999." : "Check the figures marked.", boxes);
+    if (boxes.length) boxes[0].focus();
     return;
   }
-  if (!first.changes.length) { r.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
+  if (!first.changes.length) { setWhy(r); renderAll(); toast(tr("Nothing has changed.")); return; }
   const mine = () => S.canEdit && S.month === month && !!S.pay && S.pay.rows[seller] === r;
   let part = {};
   const stands = (d) => { const x = find(d), counts = part.programme_counts;
@@ -226,8 +225,8 @@ function incPerson(s) {
   if (!eligible) kids.push(el("p", { class: "notice inc-note inc-not-eligible", text: tr("Not eligible for programmes this month") }));
   if (s.programmes.length) {
     const counted = (p, name) => (edit && (eligible || p.overridden)
-      ? el("input", { type: "text", inputmode: "numeric", class: "inc-count", "data-key": p.key, maxlength: "4", autocomplete: "off", "aria-label": tr("Counted for {p}", { p: name }), placeholder: fmtNum(p.auto),
-        value: r.counts[p.key], disabled: off, oninput: (e) => { r.counts[p.key] = e.target.value; markInvalid(e.target, false); } })
+      ? boxFor(el("input", { type: "text", inputmode: "numeric", class: "inc-count", "data-key": p.key, maxlength: "4", autocomplete: "off", "aria-label": tr("Counted for {p}", { p: name }), placeholder: fmtNum(p.auto),
+        value: r.counts[p.key], disabled: off, oninput: (e) => { r.counts[p.key] = e.target.value; } }), r, p.key)
       : el("span", {}, fmtNum(p.count), p.overridden ? el("span", { class: "small", text: " (" + tr("typed in") + ")" }) : null));
     const t = kitTable({ cls: "inc-prog", caption: s.seller + " · " + tr("Programmes"), fold: 540, more: ":where(.v4) .tbl.inc-prog tfoot td { grid-column: 1 / -1; }\n:where(.v4) .tbl.inc-prog .inc-count { margin-top: 4px; }\n" + incTwo("inc-prog"),
       cols: ["Programme", "From tickets", "Counted", "Cap", "Pays", "Amount"].map((h, i) => ({ label: tr(h), r: i > 0 })),
@@ -242,13 +241,13 @@ function incPerson(s) {
   if (edit) {
     const id = "inc-paid-" + (s.person_id || encodeURIComponent(s.seller));      // the person's, not the place in the list: new figures may change the order
     kids.push(el("form", { class: "inc-pay", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePayout(s.seller); } },
-      el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr("Paid, so'm") }), figureBox({ id, class: "inc-paid", disabled: off }, r.paid, (v) => { r.paid = v; })),
+      el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr("Paid, so'm") }), boxFor(figureBox({ id, class: "inc-paid", disabled: off }, r.paid, (v) => { r.paid = v; }), r, "paid")),
       el("button", { type: "submit", class: "btn primary inc-save", disabled: off, "aria-label": tr("Save the payout") + ": " + s.seller, text: tr(r.reading ? "Checking…" : off ? "Saving…" : "Save the payout") })),
     el("p", { class: "form-err inc-err", role: "alert", tabindex: "-1", hidden: r.err ? null : true, text: said(r.err) }));
   } else if (S.canEdit) kids.push(el("p", { class: "note inc-outside", text: tr("Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.") }));
   const box = frame(s.seller + " · " + tr("Programmes"), null, kids, "inc-person");
   box.setAttribute("data-seller", s.seller);
-  return box;
+  return edit ? whyIn(box, r) : box;
 }
 
 function renderIncentive(main) {

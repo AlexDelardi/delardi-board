@@ -106,7 +106,7 @@ function correctTicket(t) {
       look: Object.assign({}, look, { put: (d) => { look.put(d); t = (d && onFile(d)) || t; renderAll(); } }),
       took: (d) => { takeDoc(month, d); renderAll(); m.close(); toast(tr(back ? "Ticket {n} is counted by the rules again." : "Ticket {n} is corrected.", { n: t.ticket_no })); },
       failed: (e) => { boxes(); if (e.raw === NO_EDIT) save.remove();          // no right any more: nothing left to press
-        focusWhy(err, e.raw === "No client with that reference." ? client : e.raw === "Choose the seller from the list." ? seller : null); } });
+        markInvalid(e.raw === "No client with that reference." ? client : e.raw === "Choose the seller from the list." ? seller : null, true); focusWhy(err); } });
   } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller", seller),
     field("tk-client", "Client reference (leave empty for the ticket's own)", client, "The client's number in the CRM, for example DLD-0123. It stands beside the name in the client list."), field("tk-note", "Why", note), goes, err);
   const text = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);

@@ -58,6 +58,19 @@ module.exports = async (run, browser) => {
     check("copy: nothing was sent, no script errors", callsOf("save_month").length === 0 && errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
+  await run("inputs faults: Undo of the copy after a save that did not go", async () => {
+    // the same people and shares last month, one tick another: the month is read again before the question, and the copy can still be undone
+    for (const [way, go] of [["Cancel", async (page) => { await confirmCancel(page); }], ["a failed save", async (page, net) => { net.save_month = ["abort"]; await confirmOk(page); await page.waitForFunction(() => !document.querySelector("#in-err").hidden); }]]) {
+      const { ctx, page, net, errors } = await setup(browser, { width: 1280, height: 850 }, { hash: "#/inputs/2031-10", wait: (p) => p.waitForSelector("#in-split") });
+      mock.inputs["2031-09"] = JSON.parse(JSON.stringify(mock.inputs["2031-10"])); mock.inputs["2031-09"].sellers.forEach((s) => { s.commission = true; });
+      await page.evaluate(() => { S.inDoc = null; S.form = null; renderAll(); }); await page.waitForSelector("#in-copy");
+      const ticks = () => page.$$eval("#in-split input[type=checkbox]", (n) => n.map((x) => x.checked).join()), was = await ticks();
+      await page.click("#in-copy"); const copied = await ticks(); await page.click("#in-save"); await page.waitForSelector(".kit-confirm"); await go(page, net);
+      await page.waitForSelector(".kit-undo .kit-undo-btn"); await page.click(".kit-undo .kit-undo-btn"); await page.waitForTimeout(120);
+      check("copy, then " + way + ": Undo brings back what stood there", copied !== was && (await ticks()) === was && !(await page.evaluate(() => inputsDirty())) && errors.length === 0, [was, copied, await ticks()].join(" | "));
+      await ctx.close();
+    }
+  });
   await run("inputs faults: the month is read again", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs/2031-10" });
     await page.waitForSelector("#in-visits");
@@ -326,7 +339,7 @@ module.exports = async (run, browser) => {
     await page.click("#in-save");
     const cf = await confirmInfo(page);
     check("inputs: Save asks first, listing what changes", cf.title === "Save the targets for October 2031?" && cf.ok === "Save"
-      && cf.rows.join(" | ") === "Store target: 200 000 000 so'm → 250 000 000 so'm | Target split: Zz Ann: 75% → 65% | Target split: Zz Cee: 10%, 25 000 000 so'm" && callsOf("save_month").length === 0, JSON.stringify(cf));
+      && cf.rows.join(" | ") === "Store target: 200 000 000 so'm → 250 000 000 so'm | Target split: Zz Ann: 75%, 150 000 000 so'm → 65%, 162 500 000 so'm | Target split: Zz Cee: 10%, 25 000 000 so'm" && callsOf("save_month").length === 0, JSON.stringify(cf));
     await confirmCancel(page);
     check("inputs: Cancel on the confirm sends nothing and keeps what was typed", callsOf("save_month").length === 0 && (await val("#in-plan")) === "250 000 000" && (await col(".in-p-share")).join() === "65,25,10");
     await page.click("#in-save"); await confirmOk(page);
@@ -361,7 +374,7 @@ module.exports = async (run, browser) => {
     await page.click("#in-save");
     const cfRu = await confirmInfo(page);
     check("inputs RU: the confirm is in Russian and names the person who leaves", cfRu.title === "Сохранить планы за октябрь 2031?" && cfRu.ok === "Сохранить"
-      && cfRu.rows.join(" | ") === "Распределение: Zz Ann: 65% → 75% | Распределение: Zz Cee: 10% → убран из распределения", JSON.stringify(cfRu));
+      && cfRu.rows.join(" | ") === "Распределение: Zz Ann: 65%, 162 500 000 сум → 75%, 187 500 000 сум | Распределение: Zz Cee: 10%, 25 000 000 сум → убран из распределения", JSON.stringify(cfRu));
     await confirmOk(page);
     await page.waitForFunction(() => S.doc.inputs.sellers.length === 2 && !S.busy);
     check("inputs: a removed person is not sent", callsOf("save_month").pop().inputs.sellers.map((x) => x.person_id).join() === A + "," + B);
