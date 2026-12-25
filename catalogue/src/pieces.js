@@ -132,7 +132,7 @@ async function savePiece(P) {
   P.sending = false;
   if (S.locked) return;
   if (failed) {
-    if (S.piece !== P) { staffToast(failed.title + " " + failed.text, true); return; }   // the panel was left meanwhile
+    if (S.piece !== P) { staffToast(failedWords(failed), true); return; }   // the panel was left meanwhile
     P.error = failed; syncPiece(P); return;
   }
   if (S.piece === P) { kitConfirmCancel(); S.panel.close(true, "sent"); }
@@ -154,7 +154,7 @@ async function pieceBack(p) {
   const failed = await setPiece(design, { piece_id: p.piece_id, from: p.state, since: p.since, state: "in_stock" });
   pieceBusy.delete(p.piece_id);
   if (S.locked) return;
-  staffToast(failed ? failed.title + " " + failed.text : tr("The piece is back in stock."), !!failed);
+  staffToast(failed ? failedWords(failed) : tr("The piece is back in stock."), !!failed);
 }
 // Sends one change, then asks again for the design and for the cards that show it, also when it was refused: the piece may
 // not be what the page says. Answers with the words of a refusal (saveFailed), or null.
@@ -204,7 +204,7 @@ function syncPiece(P) {
     if (bad) n.setAttribute("aria-invalid", "true"); else n.removeAttribute("aria-invalid");
     if (line.textContent !== text) line.textContent = text;
   }
-  if (P.said !== P.error) { P.said = P.error; fail.replaceChildren(...(P.error ? [errorPanel(P.error.title, P.error.text)] : [])); if (P.error) fail.scrollIntoView({ block: "nearest" }); }
+  if (P.said !== P.error) { P.said = P.error; fail.replaceChildren(...(P.error ? [errorPanel(tr(P.error.title), tr(P.error.text))] : [])); if (P.error) fail.scrollIntoView({ block: "nearest" }); }
   send.textContent = tr(P.sending ? "Saving…" : P.state === "reserved" ? "Reserve" : "Save");   // never disabled: it would drop the focus
   if (P.sending) send.setAttribute("aria-disabled", "true"); else send.removeAttribute("aria-disabled");
 }

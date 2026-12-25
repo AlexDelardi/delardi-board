@@ -63,6 +63,7 @@ module.exports = async (browser) => {
       await page.click("#report-btn"); await page.fill("#rep-msg", "Zz never answered"); await page.click(".sheet.report button[type=submit]");
       const up = await until(page, () => !!document.querySelector(".sheet.report .err-panel"));
       ok(up && (await text(page, ".sheet.report .err-panel")) === said && await page.inputValue("#rep-msg") === "Zz never answered" && !(await page.getAttribute(".sheet.report button[type=submit]", "aria-disabled")), `a report without an answer, ${lang}: it may be in, the words stay, the button is back`, await text(page, ".sheet.report .err-panel"));
+      if (lang === "en") { await x.lang("ru"); ok((await text(page, ".sheet.report .err-panel")).startsWith("Ответа нет: замечание, возможно, отправлено"), "a report without an answer: said in the other language at once", await text(page, ".sheet.report .err-panel")); await x.lang("en"); }
       st.on = null; await page.click(".sheet.report button[type=submit]"); await page.waitForSelector(".sheet.report", { state: "detached" });
     }
     await x.lang("en"); st.on = (b) => (b.action === "report_create" ? "never" : null); await page.click("#report-btn"); await page.fill("#rep-msg", "Zz left"); await page.click(".sheet.report button[type=submit]");

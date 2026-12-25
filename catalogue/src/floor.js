@@ -224,7 +224,7 @@ async function sendReport(R) {
   const say = (text, isErr) => { if (!S.client) toast(text, isErr); };
   if (failed) {
     // the panel was left while the report was on its way: nobody is there to read its line
-    if (S.report !== R) { say(failed.title + " " + failed.text, true); return; }
+    if (S.report !== R) { say(failedWords(failed), true); return; }
     R.error = failed; syncReport(R); return;
   }
   if (S.ref && S.session && S.session.can_manage) S.ref.open_reports = (S.ref.open_reports || 0) + 1;
@@ -253,6 +253,7 @@ function renderReport() {
       fail,
     ]),
     el("footer", {}, [el("button", { class: "btn", type: "button", onclick: leavePanel, text: tr("Cancel") }), send]));
+  R.said = undefined;                              // the panel of a report that did not go is drawn again too
   syncReport(R);
 }
 // The panel as things stand: a line under the field when nothing was said, the error panel when the report did not go.
@@ -263,7 +264,7 @@ function syncReport(R) {
   if (R.blank) text.setAttribute("aria-invalid", "true"); else text.removeAttribute("aria-invalid");
   const line = R.blank ? tr("Say what is wrong.") : "";
   if (err.textContent !== line) err.textContent = line;
-  if (R.said !== R.error) { R.said = R.error; fail.replaceChildren(...(R.error ? [errorPanel(R.error.title, R.error.text)] : [])); if (R.error) fail.scrollIntoView({ block: "nearest" }); }
+  if (R.said !== R.error) { R.said = R.error; fail.replaceChildren(...(R.error ? [errorPanel(tr(R.error.title), tr(R.error.text))] : [])); if (R.error) fail.scrollIntoView({ block: "nearest" }); }
   send.textContent = tr(R.sending ? "Sending…" : "Send");
   if (R.sending) send.setAttribute("aria-disabled", "true"); else send.removeAttribute("aria-disabled");
 }

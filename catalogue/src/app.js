@@ -239,8 +239,9 @@ function errorPanel(title, text, retry) {
     retry ? el("button", { class: "btn", type: "button", onclick: retry, text: tr("Try again") }) : null]);
 }
 // A save that failed, as { title, text } for that panel. Cut by the time limit it may have arrived all the same: nobody is
-// told that it was not saved (lost: what is said then, and what to do).
-const saveFailed = (e, title, lost) => (e.slow ? { title: tr(lost[0]), text: tr(lost[1]) } : { title: tr(title), text: e.message });
+// told that it was not saved (lost: what is said then, and what to do). Put into words where it is shown, in the language on screen.
+const saveFailed = (e, title, lost) => (e.slow ? { title: lost[0], text: lost[1] } : { title, text: e.message });
+const failedWords = (f) => tr(f.title) + " " + tr(f.text);
 const cap = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : s);
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "") return null;

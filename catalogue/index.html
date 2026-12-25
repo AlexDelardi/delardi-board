@@ -990,7 +990,8 @@ function errorPanel(title, text, retry) {
   return el("div", { class: "err-panel", role: "alert" }, [el("p", { class: "err-h", text: title }), text && text !== title ? el("p", { class: "err-t", text }) : null,
     retry ? el("button", { class: "btn", type: "button", onclick: retry, text: tr("Try again") }) : null]);
 }
-const saveFailed = (e, title, lost) => (e.slow ? { title: tr(lost[0]), text: tr(lost[1]) } : { title: tr(title), text: e.message });
+const saveFailed = (e, title, lost) => (e.slow ? { title: lost[0], text: lost[1] } : { title, text: e.message });
+const failedWords = (f) => tr(f.title) + " " + tr(f.text);
 const cap = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : s);
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "") return null;
@@ -4777,7 +4778,7 @@ async function savePiece(P) {
   P.sending = false;
   if (S.locked) return;
   if (failed) {
-    if (S.piece !== P) { staffToast(failed.title + " " + failed.text, true); return; }
+    if (S.piece !== P) { staffToast(failedWords(failed), true); return; }
     P.error = failed; syncPiece(P); return;
   }
   if (S.piece === P) { kitConfirmCancel(); S.panel.close(true, "sent"); }
@@ -4798,7 +4799,7 @@ async function pieceBack(p) {
   const failed = await setPiece(design, { piece_id: p.piece_id, from: p.state, since: p.since, state: "in_stock" });
   pieceBusy.delete(p.piece_id);
   if (S.locked) return;
-  staffToast(failed ? failed.title + " " + failed.text : tr("The piece is back in stock."), !!failed);
+  staffToast(failed ? failedWords(failed) : tr("The piece is back in stock."), !!failed);
 }
 async function setPiece(design, change, saved) {
   const sess = S.session;
@@ -4845,7 +4846,7 @@ function syncPiece(P) {
     if (bad) n.setAttribute("aria-invalid", "true"); else n.removeAttribute("aria-invalid");
     if (line.textContent !== text) line.textContent = text;
   }
-  if (P.said !== P.error) { P.said = P.error; fail.replaceChildren(...(P.error ? [errorPanel(P.error.title, P.error.text)] : [])); if (P.error) fail.scrollIntoView({ block: "nearest" }); }
+  if (P.said !== P.error) { P.said = P.error; fail.replaceChildren(...(P.error ? [errorPanel(tr(P.error.title), tr(P.error.text))] : [])); if (P.error) fail.scrollIntoView({ block: "nearest" }); }
   send.textContent = tr(P.sending ? "Saving…" : P.state === "reserved" ? "Reserve" : "Save");
   if (P.sending) send.setAttribute("aria-disabled", "true"); else send.removeAttribute("aria-disabled");
 }
@@ -5023,7 +5024,7 @@ async function sendReport(R) {
   if (S.locked) return;
   const say = (text, isErr) => { if (!S.client) toast(text, isErr); };
   if (failed) {
-    if (S.report !== R) { say(failed.title + " " + failed.text, true); return; }
+    if (S.report !== R) { say(failedWords(failed), true); return; }
     R.error = failed; syncReport(R); return;
   }
   if (S.ref && S.session && S.session.can_manage) S.ref.open_reports = (S.ref.open_reports || 0) + 1;
@@ -5051,6 +5052,7 @@ function renderReport() {
       fail,
     ]),
     el("footer", {}, [el("button", { class: "btn", type: "button", onclick: leavePanel, text: tr("Cancel") }), send]));
+  R.said = undefined;
   syncReport(R);
 }
 function syncReport(R) {
@@ -5059,7 +5061,7 @@ function syncReport(R) {
   if (R.blank) text.setAttribute("aria-invalid", "true"); else text.removeAttribute("aria-invalid");
   const line = R.blank ? tr("Say what is wrong.") : "";
   if (err.textContent !== line) err.textContent = line;
-  if (R.said !== R.error) { R.said = R.error; fail.replaceChildren(...(R.error ? [errorPanel(R.error.title, R.error.text)] : [])); if (R.error) fail.scrollIntoView({ block: "nearest" }); }
+  if (R.said !== R.error) { R.said = R.error; fail.replaceChildren(...(R.error ? [errorPanel(tr(R.error.title), tr(R.error.text))] : [])); if (R.error) fail.scrollIntoView({ block: "nearest" }); }
   send.textContent = tr(R.sending ? "Sending…" : "Send");
   if (R.sending) send.setAttribute("aria-disabled", "true"); else send.removeAttribute("aria-disabled");
 }
