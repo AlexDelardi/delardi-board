@@ -39,7 +39,7 @@ for (const t of registry) {
 }
 // the tools still to come: their pictures are there and small; their names are the page's own (they are in no registry)
 const PLANNED = [
-  { id: 'labels', art: 'labels.webp', short: { en: 'Labels', ru: 'Бирки' }, desc: { en: 'Print the barcode tag for any piece, one by one or a whole delivery.', ru: 'Напечатать бирку со штрихкодом для любого изделия: по одной или на всю поставку.' } },
+  { id: 'labels', art: 'labels.webp', short: { en: 'Labels', ru: 'Бирки' }, desc: { en: 'Print the barcode tag for any piece, one by one or a whole delivery.', ru: 'Напечатать бирку со штрихкодом: по одной или на всю поставку.' } },
   { id: 'website', art: 'website.webp', short: { en: 'Website', ru: 'Сайт' }, desc: { en: 'What delardi.uz shows: pieces, prices, photos and stock.', ru: 'Что показывает delardi.uz: изделия, цены, фото и наличие.' } },
 ];
 for (const p of PLANNED) {
@@ -179,12 +179,12 @@ async function openPage(browser, tools, lang) {
     await ctx.close();
   }
   // without the right: greyed, "No access" in small letters by the name, and it says so when tapped. Access too: greyed,
-  // not left out, though the registry says no_right "hide" (that word is for the menu)
+  // not left out
   const some = Object.assign({}, all, { access: false, inventory: false });
   const { ctx, page } = await openPage(browser, some, 'en');
   const drawn = await page.$$eval('#tools .tool', (as) => as.map((a) => (a.getAttribute('data-tool') || 'planned:' + a.getAttribute('data-planned')) + (a.classList.contains('off') ? ':off' : '')).join(' '));
   ok(drawn === 'registry inventory:off crm catalogue tasks performance access:off planned:labels:off planned:website:off', 'no right: Inventory and Access are greyed, the tools still to come follow: ' + drawn);
-  ok(registry.find((t) => t.id === 'access').no_right === 'hide', 'the registry still says "hide" for Access (the menu reads it), and Home draws it greyed all the same');
+  ok(registry.find((t) => t.id === 'access').no_right === 'grey', 'the registry says "grey" for Access too, so the menu lists it as Home does');
   for (const id of ['inventory', 'access']) {
     const g = await page.$eval('.tool[data-tool="' + id + '"]', (a) => { const st = a.querySelector('.status'), nm = a.querySelector('.tool-name').getBoundingClientRect(), r = st.getBoundingClientRect(), c = getComputedStyle(st), o = document.querySelector('.tool[data-tool="crm"] .status').getBoundingClientRect();
       return { tag: a.tagName, href: a.getAttribute('href'), disabled: a.getAttribute('aria-disabled'), text: st.textContent, size: c.fontSize, transform: c.textTransform, w: r.width, beside: r.left >= nm.left && r.top < nm.bottom + 2 && r.bottom > nm.top, open: Math.round(o.width) }; });

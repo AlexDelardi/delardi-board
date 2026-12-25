@@ -32,15 +32,45 @@ Every action but `health` needs the session token and is asked in the session's 
 
 | Action | Body | Database function | Answer |
 |---|---|---|---|
-| `tasks_of` | `person_id`, `take_id` (optional: who would take the tasks) | `acc_tasks_of` | `{ owns, helps }`, and with `take_id` also `cannot_see` |
-| `switch_off` | `person_id`, `take_id` (optional; none: the tasks are left unassigned) | `acc_switch_off` | `{ person, moved, unassigned, helper_cleared }` |
+| `snapshot` | none | `acc_snapshot` | `{ me, rights, people, history, log_total, passcode_key }`: the latest 200 lines of the history and how many there are |
+| `history` | `person_id` (optional: one person's lines), `before` (optional: the `log_id` of the last line already shown) | `acc_history` | `{ total, rows }`: 100 lines, newest first, each as in `history` above; `total` is of that choice |
+| `save_person` | `person`: `person_id` (none: a new person), `name`, `role`, `rep`, `sells`, `active` (only `true`), `was` (optional, see below) | `acc_save_person` | `{ person }`, for a new person also `passcode`, once |
+| `show_passcode` | `person_id` | `acc_passcode` | `{ passcode }`; another administrator's is refused |
+| `new_passcode` | `person_id` | `acc_set_passcode` | `{ person, passcode }` |
+| `tasks_of` | `person_id`, `take_id` (optional: who would take the tasks) | `acc_tasks_of` | `{ owns, helps, devices_kept, devices_gone }`, and with `take_id` also `cannot_see` |
+| `switch_off` | `person_id`, `take_id` (optional; none: the tasks are left unassigned) | `acc_switch_off` | `{ person, moved, unassigned, helper_cleared, devices_kept, devices_gone }` |
 | `devices` | none | `dev_list` | the list of devices |
+| `this_device` | `marker` (this browser's `delardi_device`: exactly 64 hex characters, else 400) | `dev_this` | `{ id }`, or `{ id: null }` when this browser is not remembered |
 | `device_rename` | `id` (whole number above 0), `name` (text up to 200 characters; empty or null clears it) | `dev_rename` | `{ ok: true }` |
 | `device_forget` | `id` | `dev_forget` | `{ ok: true }` |
-| `notices` | `kind` (optional, up to 60 characters), `limit` (optional number) | `ntc_list` | `{ unread, rows }` |
+| `notices` | `kind` (optional, up to 60 characters), `limit` (optional number, up to 200, else 100), `before` (optional: the `id` of the last notice already shown) | `ntc_list` | `{ unread, rows }`; a row is `{ id, created_at, kind, body, data, ip, person, read }` |
 | `notices_read` | `ids` (optional list of up to 500 whole numbers; none means every unread notice) | `ntc_read` | `{ changed }` |
 
-`can_view_email_suggestions` ("Suggestions inbox") opens nothing since the Tasks inbox was removed, so the page has no row for it: it is not in the matrix, the lists or the counts and cannot be switched here. The database and the service still know the key, the snapshot may still send it, and old history lines about it keep their words. `can_refund_sales` is no longer a right this tool manages; `can_edit_performance` is (it needs `can_view_performance`; the database says so). Since wave 4.1 so are `can_view_manager_kpis` ("Managers' KPIs": it needs `can_view_performance` too, and is never copied by "Start with the rights of") and `can_view_my_performance` ("My performance": it stands alone, and opens the Performance tool on its one tab).
+Since wave 6 (`20270110_acc_w6_01_access.sql`):
+
+- **`was`** in `save_person` is `{ role, rep, sells }` as the form had seen them, at least for the fields it changes (text or null, text or null, true or false; another shape is 400). When somebody else changed a field meanwhile that this save would change, the whole save is refused: "Somebody else has changed this person. Look at it again." A value that is already what is asked for is no conflict. Without `was` nothing is compared.
+- **Rights are not copied.** `copy_from` with a value is refused: "Rights are given one by one. Add the person without them." A new person starts with every right off.
+- **`active: false`** in `save_person` is refused: "Use Switch off."
+- **An administrator's passcode** is shown to its owner only: "An administrator's passcode cannot be shown. Issue a new one." Every look at a passcode leaves the notice `passcode_shown`, a new passcode for another administrator `passcode_replaced`. When the one who acts is the only active administrator, the notice is written as already read.
+- **Switching off**: a remembered browser that other active people use goes over to the one of them who used it last and stays remembered (`devices_kept`); the others go with the person (`devices_gone`). For a person who is already off both are 0.
+- **`this_device`** sends the browser's marker. The service hashes it as the home service does and passes on the hash only; the marker is not stored, logged or sent back.
+- **`data` of a notice** holds the values of its sentence, so that the page can say it in its own language. It is null for an old notice and for one written by hand; then `body` is what there is. `person` is who signed in or who acted.
+
+| Kind | `data` |
+|---|---|
+| `new_device` | `device` (its number), `label` (the browser; can be null) |
+| `device_forgotten` | `device`, `name` (can be null), `label` (can be null) |
+| `device_dropped` (forgotten to make room for a ninth) | `device`, `name`, `label`, as above |
+| `device_full` (a ninth browser was not remembered; one a day per person) | `count` (8), `label` of the new one |
+| `signin_pause_device` | `device`, `count` |
+| `signin_pause_person`, `signin_pause_address`, `signin_pause_outside` | `count` |
+| `passcode_shown`, `passcode_replaced` | `who` did it, `whose` passcode |
+| `crm_export` | `who`, `list` (`list` or `birthdays`), `rows`, `phones` (true or false) |
+| `discount` | null: written by the function that posts a sale, which was left alone |
+
+For a page's tests `qa/mock.js` answers in this way; `mock.old = true` makes it the service from before, `mock.note(kind, body, { data, person })` adds a notice, and `mock.MARKER` is the marker of device 11.
+
+`can_view_email_suggestions` ("Suggestions inbox") opens nothing since the Tasks inbox was removed, so the page has no row for it: it is not in the matrix, the lists or the counts and cannot be switched here. The database and the service still know the key, the snapshot may still send it, and old history lines about it keep their words. `can_refund_sales` is no longer a right this tool manages; `can_edit_performance` is (it needs `can_view_performance`; the database says so). Since wave 4.1 so are `can_view_manager_kpis` ("Managers' KPIs": it needs `can_view_performance` too) and `can_view_my_performance` ("My performance": it stands alone, and opens the Performance tool on its one tab).
 
 ## Passcodes
 

@@ -586,3 +586,31 @@ service needs no deploy: it passes both answers on as they are.
 Undo: `db/rollback/tsk_w6_01_sensitive_owner_rollback.sql`. Tests: `db/tests/tsk_t5_sensitive_owner.sql`,
 `db/tests/tsk_t6_same_answers.sql` (the functions of before beside today's); `tsk_t2_archive.sql` undoes this step first and applies it
 again.
+
+## Access: two administrators, no copied rights, notices with values (slice 6.6b)
+
+`20270110_acc_w6_01_access.sql`. One new column (`sec_notices.data`), four new functions, twelve changed, two texts of the tool table. No
+right of anybody changes.
+
+- **Two administrators, one person.** `acc_save_person` takes `was`: role, rep and sells as the form had seen them. A field that the
+  save would change and that is no longer so refuses the whole save. The page from before sends no `was`; nothing is compared then.
+- **Rights are given one by one** (the owner, 25 Dec 2026): `copy_from` is refused, a new person starts with every right off.
+- **Another administrator's passcode** cannot be looked up, only replaced. Looking one up and replacing an administrator's leave a notice
+  (`passcode_shown`, `passcode_replaced`), as already read when the one who acts is the only active administrator. (`acc_passcode_notice`.)
+- **Notices carry the values of their sentence** in `data`, so that a page can say it in Russian too. `body` stays. `sec_notice` and
+  `ntc_list` got one argument more, with a default; the functions without it are dropped. `pos_post_sale` posts sales and was left as it
+  is, so the notice `discount` has no `data`. `ntc_list` takes `p_before` for older notices.
+- **History**: `acc_snapshot` says `log_total`, `acc_history` gives 100 lines at a time, of everybody or of one person.
+- **Logins** (`usage_report`): the latest sign-ins keep to the period; logins named "QA ..." and "Claude ..." are left out of every figure.
+- **A ninth browser** (`ses_settle`): not remembered leaves the notice `device_full`, at most one a day per person; an old one forgotten to
+  make room leaves `device_dropped`. Sign-in answers, counts and refuses as before.
+- **Switching a person off** (`acc_switch_off`, with `dev_heirs`): a browser that other active people use goes over to the one who used it
+  last and stays remembered. Both `acc_switch_off` and the question before it (`acc_tasks_of`) count them.
+- **`dev_this`**: which remembered browser is asking, by the fingerprint of its marker; only for an administrator.
+- **The tool table**: Access is greyed in the menu for a person without the right, no longer hidden; Tasks in Russian without the long dash.
+
+Order: this migration, the drift check and its record, then the merge, then `access-api`. The page and the service from before work with
+the database after it, except that they can no longer copy rights or show another administrator's passcode: they show the refusal.
+Undo: `db/rollback/acc_w6_01_access_rollback.sql`, after the older page and service. Tests: `db/tests/acc_t7_save_passcode.sql`,
+`acc_t8_devices_notices.sql`, `acc_t9_history_logins_tools.sql`, `acc_t10_w6_way_back.sql`. `ops_t5_freeze_copy.sql`, `crm_t2_...` and
+`crm_t3_...` undo this step first and run it again last.

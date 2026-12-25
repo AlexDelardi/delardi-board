@@ -277,10 +277,14 @@ async function shot(page, name, full) {
     check("add: a name already taken is refused by the server, in its words", !mock.people.some((p) => p.name === "zz lena lead"));
     await page.fill("#p-name", "Zz Omar Fresh"); await page.fill("#p-role", "Sales Rep"); await page.selectOption("#p-copy", { label: "Zz Rita Rep" });
     await page.click("#panel-save");
+    await page.waitForFunction(() => /given one by one/.test(document.querySelector("#panel-err").textContent));
+    check("add: the rights of another person are not copied: refused by the server, in its words, and nobody is added", (await page.textContent("#panel-err")) === "Rights are given one by one. Add the person without them." && !person("Zz Omar Fresh") && !(await page.$("#code-dialog")));
+    await page.selectOption("#p-copy", { label: "Nobody: no rights" });
+    await page.click("#panel-save");
     await page.waitForSelector("#code-dialog");
     const code = await page.textContent("#code-out");
     check("add: the passcode is shown once, to hand over", /^[a-z]+\d{4}$/.test(code) && mock.codes[person("Zz Omar Fresh").person_id] === code && /Passcode for Zz Omar Fresh/.test(await page.textContent("#code-dialog")), code);
-    check("add: the person is in the list with the copied rights", (await names(page, "#people-on")).includes("Zz Omar Fresh") && /4 of 25 rights/.test(await page.textContent('.person:has(.person-name:text-is("Zz Omar Fresh"))')) && person("Zz Omar Fresh").rights.can_edit_crm && !person("Zz Omar Fresh").rights.can_manage_access);
+    check("add: the person is in the list, with no right", (await names(page, "#people-on")).includes("Zz Omar Fresh") && /0 of 25 rights/.test(await page.textContent('.person:has(.person-name:text-is("Zz Omar Fresh"))')) && Object.values(person("Zz Omar Fresh").rights).every((v) => !v));
     check("add: the panel is closed behind the passcode", !(await page.$("#person-panel")));
     await page.click("#code-ok");
     check("add: closed, the passcode is nowhere on the page", !(await page.$("#code-dialog")) && !(await page.content()).includes(code) && !(await page.evaluate((c) => JSON.stringify(S).includes(c), code)));
