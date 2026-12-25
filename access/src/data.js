@@ -20,7 +20,8 @@ const ITS_OWN = {
   snapshot: (d) => !!d.me && Array.isArray(d.people) && Array.isArray(d.rights),
   set_right: isPerson, save_person: (d) => isPerson(d.person), switch_off: (d) => isPerson(d.person), tasks_of: (d) => isCount(d.owns) && isCount(d.helps),
   show_passcode: (d) => typeof d.passcode === "string" && !!d.passcode,
-  devices: Array.isArray, device_rename: (d) => d.ok === true, device_forget: (d) => d.ok === true,
+  history: (d) => Array.isArray(d.rows) && isCount(d.total),
+  devices: Array.isArray, this_device: (d) => d.id === null || isCount(d.id), device_rename: (d) => d.ok === true, device_forget: (d) => d.ok === true,
   notices: (d) => Array.isArray(d.rows), notices_read: (d) => isCount(d.changed), logins: (d) => Array.isArray(d.people),
 };
 async function api(action, body) {

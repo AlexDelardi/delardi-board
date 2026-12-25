@@ -120,6 +120,7 @@ One's own new passcode (slice 6.0, U1-4): issuing it ends the reader's own sessi
 | `people.js` | the shared list and picker, the screen People |
 | `card.js` | one person: the card, Add, switching on and off, the hand-over |
 | `codes.js` | passcodes on screen, looking one up, a new one |
+| `history.js` | the lines of the history: under Rights, and in a person's card |
 | `rights.js`, `devices.js`, `notices.js`, `logins.js` | the other screens |
 | `address.js` | the addresses, Back |
 | `css/` | the tool's own styles on top of the kit (`ui/kit.css`): `base.css`, a file per screen, `print.css` (paper: no bar, tabs, buttons, passcodes or cards) |

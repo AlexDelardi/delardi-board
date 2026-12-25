@@ -1,0 +1,11 @@
+/* the lines of the history (history.js) */
+.history { list-style: none; margin: 0; padding: 0; }
+.h-line { display: grid; grid-template-columns: 150px 140px 160px minmax(0, 1fr); gap: 4px 16px; padding: 8px 0; border-bottom: 1px solid var(--mist); font: 14px/1.45 var(--sans); }
+.h-line:last-child { border-bottom: 0; }
+.h-when, .h-who { color: var(--slate); }
+.h-person { color: var(--navy-deep); font-weight: 700; }
+.h-what { overflow-wrap: anywhere; }
+@media (max-width: 899px) {
+  .h-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .h-what { grid-column: 1 / -1; }
+}
