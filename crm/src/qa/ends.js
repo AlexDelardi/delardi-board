@@ -116,7 +116,7 @@ module.exports = async (run, browser) => {
       await page.evaluate(() => setLang("ru")); d = await figures(page);
       check(N + "twice: in Russian too", d.says === "Цифры над списком не удалось обновить. Повторить", d.says);
       left = 0; st.on = (b) => (b.action === lost ? "slow" : null); await page.click("#figures-old button"); await page.waitForTimeout(150); const asks = await text(page, "#figures-old button");
-      check(N + "Try again says that it asks", asks === "Загрузка…", asks); st.on = (b) => (b.action === lost && left-- > 0 ? "lost" : null);
+      check(N + "Try again says that it asks", asks === "Загружаем…", asks); st.on = (b) => (b.action === lost && left-- > 0 ? "lost" : null);
       check(N + "Try again brings them, the line goes", await until(page, () => !document.querySelector("#figures-old:not([hidden])")) && !(await figures(page)).old);
       left = 99; await page.evaluate(() => refreshBehind()); await until(page, () => !S.loading); const said = (await figures(page)).says; left = 0;
       await page.evaluate(() => setFilter({ q: "zz" }));

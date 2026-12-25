@@ -24,12 +24,12 @@ Object.assign(RU, {
   "Lend to marketing": "Выдать в маркетинг",
   "Until when": "До какого дня",
   "Return date": "Когда вернут",
-  "Client reference": "Код клиента",
+  "Client reference": "Номер клиента",
   "Who has it and why": "У кого и зачем",
   "Note": "Заметка",
   "Optional": "Необязательно",
   "After this day the piece stays reserved until somebody puts it back in stock.": "После этого дня изделие остаётся в резерве, пока его не вернут в наличие.",
-  "The whole team can read this. Write the client's reference, not the name.": "Это видит вся команда. Указывайте код клиента, а не имя.",
+  "The whole team can read this. Write the client's reference, not the name.": "Это видит вся команда. Указывайте номер клиента, а не имя.",
   "Save": "Сохранить",
   "Saving…": "Сохраняем…",
   "The label was not saved.": "Отметка не сохранена.",
@@ -49,7 +49,7 @@ Object.assign(RU, {
   "The piece was not found.": "Изделие не найдено.",
   "The piece has changed meanwhile. Look again.": "Изделие тем временем изменилось. Посмотрите ещё раз.",
   "The note can be at most 500 characters.": "Заметка: не больше 500 знаков.",
-  "No client with that reference.": "Клиента с таким кодом нет.",
+  "No client with that reference.": "Клиента с таким номером нет.",
 });
 const PIECES_SHOWN = 6, RESERVE_DAYS = 3;
 const PIECE_KEY = { in_stock: "in", reserved: "reserved", booked_out: "booked", damaged: "damaged" };

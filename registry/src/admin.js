@@ -4,7 +4,7 @@
    change is logged by the server with who and when.
    ========================================================================= */
 Object.assign(RU, {
-  "Loading…": "Загрузка…",
+  "Loading…": "Загружаем…",
   "Till mode": "Режим кассы",
   "Training": "Обучение",
   "Live": "Боевой режим",

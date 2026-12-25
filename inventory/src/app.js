@@ -38,7 +38,7 @@ const RU = {
   "Something went wrong on the server.": "Ошибка на сервере.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
-  "Request failed ({n})": "Ошибка запроса ({n})",
+  "Request failed ({n})": "Запрос не выполнен ({n})",
   // money
   "so'm": "сум",
   // dialogs
@@ -545,9 +545,8 @@ function renderHeader() {
     el("span", { class: "lbl", text: tr("TRAINING") }),
     el("span", { class: "tb-text", text: tr("made-up pieces in two made-up stores: nothing here touches real stock") }),
     S.rights.manage ? el("button", { type: "button", class: "btn", id: "train-reset", onclick: resetTraining, text: tr("Reset training data") }) : null) : null;
-  // not tr(): "Training" is also a ticket source word
   const toggle = S.token && !closed ? el("button", { class: "btn train-toggle", type: "button", id: "train-toggle", "aria-pressed": S.training ? "true" : "false",
-    onclick: () => setTraining(!S.training), text: LANG === "ru" ? "Обучение" : "Training" }) : null;
+    onclick: () => setTraining(!S.training), text: tr("Training") }) : null;
   const top = el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),   // without the counts, which review.js and diffs.js keep up to date on the tabs only
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),

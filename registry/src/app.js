@@ -59,7 +59,7 @@ const RU = {
     "Продажа отправлена, но пока неизвестно, проведена ли она. Не закрывайте эту страницу и нажмите «Повторить»: касса это проверит.",
   "A sale that was not posted is kept in this tab. Keep this page open and press Try again.":
     "В этой вкладке сохранена непроведённая продажа. Не закрывайте эту страницу и нажмите «Повторить».",
-  "Request failed ({n})": "Ошибка запроса ({n})",
+  "Request failed ({n})": "Запрос не выполнен ({n})",
   // client slot (client.js)
   "Client": "Клиент",
   // dialogs

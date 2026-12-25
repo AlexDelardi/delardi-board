@@ -26,7 +26,7 @@ Object.assign(RU, {
   "Remove photo": "Удалить фото",
   "Keep photo": "Оставить фото",
   "Add photo": "Добавить фото",
-  "Uploading…": "Загрузка…",
+  "Uploading…": "Загружаем…",
   "Choose a photo.": "Выберите фотографию.",
   "Make this the main photo?": "Сделать это фото главным?",
   "Main photo": "Главное фото",

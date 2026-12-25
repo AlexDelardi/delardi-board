@@ -23,7 +23,7 @@ Object.assign(RU, {
   "Apply": "Применить",
   "Clear filter": "Сбросить фильтр",
   "Search the values": "Поиск по значениям",
-  "Loading the values…": "Загружаю значения…",
+  "Loading the values…": "Загружаем значения…",
   "No values under these filters.": "При этих фильтрах значений нет.",
   "Nothing matches.": "Ничего не найдено.",
   "{n} chosen": "выбрано: {n}",

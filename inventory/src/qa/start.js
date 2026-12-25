@@ -6,7 +6,7 @@ const { mock, API, SESSION_KEY, check, setup, gates, handedOver, settled, noHScr
 
 const SAYS = {
   en: { line: "No connection. Check the Wi-Fi and try again.", slow: "The server did not answer. Try again.", fault: "Something went wrong on the server.", n: "Request failed (503)", again: "Try again" },
-  ru: { line: "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.", slow: "Сервер не ответил. Попробуйте ещё раз.", fault: "Ошибка на сервере.", n: "Ошибка запроса (503)", again: "Повторить" },
+  ru: { line: "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.", slow: "Сервер не ответил. Попробуйте ещё раз.", fault: "Ошибка на сервере.", n: "Запрос не выполнен (503)", again: "Повторить" },
 };
 const CORS = { "Access-Control-Allow-Origin": "*" }, FAULT = { status: 500, body: { error: SAYS.en.fault } };
 // What happens to the next calls of `ping`, one after another; none left: the stand-in answers. "abort": no line; "hang": no

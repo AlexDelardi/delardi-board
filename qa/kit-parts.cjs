@@ -13,6 +13,7 @@
 //     row is not in bold.
 //  7. On the styles of every built page: the error panel, in each markup the tools have for it (also the one of a tool that did not
 //     open, which qa/v4-shell.cjs has no state for), is drawn the one way of qa/lib/v4checks.cjs, errorPanel.
+//  8. One meaning, one Russian word: what several tools say, they say alike.
 // Invented data only. Run from anywhere:  node qa/kit-parts.cjs
 'use strict';
 const { chromium } = require('playwright');
@@ -212,6 +213,18 @@ draw();
     check(id + ': the error panel looks the same under each of its ' + ERRS.length + ' markups, at 390 and 1280 px', !bad.length, bad.slice(0, 6));
   }
   await bp.close();
+
+  // 8. one Russian word for one meaning, read from the word lists in the built pages (Home keeps its own under names, so it has the second check only)
+  const SAID = { 'Your session has expired. Enter your passcode again.': 'Сеанс истёк. Введите код доступа ещё раз.', 'That session is not valid. Enter your passcode again.': 'Сеанс недействителен. Введите код доступа ещё раз.',
+    'Something went wrong on the server.': 'Ошибка на сервере.', 'Request failed ({n})': 'Запрос не выполнен ({n})', 'Loading…': 'Загружаем…', 'Saving…': 'Сохраняем…', 'Sending…': 'Отправляем…', 'Client reference': 'Номер клиента',
+    'Reopen': 'Открыть снова', 'Restore': 'Вернуть', 'Arrived': 'Поступило', 'Note': 'Заметка', 'Training': 'Обучение', 'Telegram lead': 'Обращение из Telegram' };
+  const GONE = /Сесси[яию]|Нет соединения|Ошибка запроса|[Кк]од клиента|(Загружаю|Проверяю|Сохраняю|Отправляю)(?!м)|(Загрузка|Отправка|Проверка)…|Лиды? из Telegram/g;
+  for (const id of ['registry', 'inventory', 'crm', 'catalogue', 'access', 'home']) {
+    const html = read((id === 'home' ? '' : id + '/') + 'index.html'), other = []; let n = 0;
+    for (const [en, ru] of Object.entries(SAID)) for (const bit of html.split(JSON.stringify(en) + ': "').slice(1)) { n++; if (!bit.startsWith(ru + '"')) other.push(en + ': ' + bit.slice(0, bit.indexOf('"'))); }
+    check(id + ': ' + n + ' words that several tools share are the shared ones in Russian', (id === 'home' || n >= 5) && !other.length, other);
+    check(id + ': none of the wordings that were given up is left', !(html.match(GONE) || []).length, html.match(GONE));
+  }
 
   await browser.close();
   console.log(pass + ' passed, ' + fail + ' failed');

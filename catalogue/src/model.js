@@ -121,7 +121,7 @@ Object.assign(RU, {
   "Sizes": "Размеры",
   "No stones": "Без камней",
   "Case size, mm": "Размер корпуса, мм",
-  "Arrived": "Поступление",
+  "Arrived": "Поступило",
   "Open reports": "Открытые замечания",
   "Photos": "Фото",
   "Breadcrumbs": "Навигационная цепочка",

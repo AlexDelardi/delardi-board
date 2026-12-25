@@ -90,7 +90,7 @@ module.exports = async (run, browser) => {
         const own = [...document.querySelectorAll("table.clients .col-owner")].map((n) => n.getBoundingClientRect().width)[0], lead = S.rows.find((r) => r.review_status === "lead"), at = lead && document.querySelector('[data-id="' + lead.client_id + '"] .fo-status');
         return { own: Math.round(own), name: Math.round(document.querySelector("table.clients .col-ref").getBoundingClientRect().width), lead: at && at.getClientRects().length ? at.textContent : null };
       });
-      check(`density, ${w}: the owner takes no more than it needs, the client the rest; the status is written under the name`, got.own <= 176 && got.name >= 300 && got.lead === "Лид из Telegram", JSON.stringify(got));
+      check(`density, ${w}: the owner takes no more than it needs, the client the rest; the status is written under the name`, got.own <= 176 && got.name >= 300 && got.lead === "Обращение из Telegram", JSON.stringify(got));
     }
     await size(p, 1024, 768);
     // Status in the panel: one at once, several at once, and its sort

@@ -49,7 +49,7 @@ Object.assign(RU, {
   "Show all {n}": "Показать все {n}",
   "Show fewer": "Свернуть",
   "Till": "Касса",
-  "Training": "Учебный",
+  "Training": "Обучение",
   "Sale voided": "Продажа аннулирована",
   "Reserve {s}?": "Резервировать {s}?",
   "Lend {s} to marketing?": "Выдать {s} в маркетинг?",

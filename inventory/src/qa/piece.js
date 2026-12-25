@@ -476,7 +476,7 @@ module.exports = async (run, browser) => {
     const hist = norm(await page.textContent("#pc-history"));
     check("RU: history in Russian (reason word, state words)", /Первичная загрузка/.test(hist) && /Продано/.test(hist) && /В наличии → Продано/.test(hist), hist);
     check("RU: ticket link and Void tag", /Чек D-0000/.test(norm(await page.textContent("#pc-history li a"))) && /Аннулирован/.test(norm(await page.textContent("#pc-sales"))) &&
-      /Учебный/.test(norm(await page.textContent("#pc-sales"))));
+      /Обучение/.test(norm(await page.textContent("#pc-sales"))));
     const ins = pieceOf("in_stock");
     await openId(page, ins.piece_id);
     check("RU: the action buttons", (await actionLabels(page)).join() === "Резервировать,Маркетинг,Повреждено", (await actionLabels(page)).join());

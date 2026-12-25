@@ -27,7 +27,7 @@ Object.assign(RU, {
   "Clear filter": "Сбросить фильтр",
   "Clear filters": "Сбросить фильтры",
   "Search the values": "Поиск по значениям",
-  "Loading the values…": "Загружаю значения…",
+  "Loading the values…": "Загружаем значения…",
   "Could not load the values.": "Не удалось загрузить значения.",
   "No values under these filters.": "При этих фильтрах значений нет.",
   "Nothing matches.": "Ничего не найдено.",

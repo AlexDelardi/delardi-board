@@ -14,9 +14,9 @@
    ========================================================================= */
 Object.assign(RU, {
   // list and filters
-  "Telegram lead": "Лид из Telegram",
-  "Telegram leads": "Лиды из Telegram",
-  "telegram leads": "лиды из Telegram",
+  "Telegram lead": "Обращение из Telegram",
+  "Telegram leads": "Обращения из Telegram",
+  "telegram leads": "обращения из Telegram",
   "Missed requests": "Упущенные запросы",
   "missed requests": "упущенные запросы",
   "Telegram only": "Только Telegram",
@@ -26,7 +26,7 @@ Object.assign(RU, {
   "Client last wrote {d}": "Клиент писал {d}",
   "{n} open": "открытых: {n}",
   "Show": "Показать",
-  "A lead from the boutique's Telegram: in neither Colibri nor the questionnaire yet.": "Лид из Telegram бутика: пока нет ни в Colibri, ни в анкете.",
+  "A lead from the boutique's Telegram: in neither Colibri nor the questionnaire yet.": "Обращение из Telegram бутика: пока нет ни в Colibri, ни в анкете.",
   "The chat suggests they have bought before, but no purchase matches in Colibri.": "По переписке клиент уже покупал, но в Colibri покупка не найдена.",
   "summary of {d}": "сводка на {d}",
   "Segment in the chat summary": "Сегмент по переписке",
@@ -67,10 +67,10 @@ Object.assign(RU, {
   "Unanswered": "Без ответа",
   // card: clean-up
   "Telegram chat to confirm": "Чат Telegram на подтверждение",
-  "A Telegram lead: no purchase on record in Colibri.": "Лид из Telegram: покупок в Colibri нет.",
+  "A Telegram lead: no purchase on record in Colibri.": "Обращение из Telegram: покупок в Colibri нет.",
   "Not in the questionnaire.": "Нет в анкете.",
   "Brand we don't carry": "Бренда нет в ассортименте",
-  "Each lead is counted once: those who bought first, the rest by when they last wrote.": "Каждый лид учтён один раз: сначала покупавшие, остальные — по дате последнего сообщения.",
+  "Each lead is counted once: those who bought first, the rest by when they last wrote.": "Каждое обращение учтено один раз: сначала покупавшие, остальные — по дате последнего сообщения.",
   "The boutique's Telegram has a chat that may be this client. Link it only if you are sure: the chat's details and requests then join this record.": "В Telegram бутика есть чат, который может принадлежать этому клиенту. Связывайте, только если уверены: данные чата и запросы перейдут в эту запись.",
   "Same phone number as this record.": "Тот же номер телефона, что у этой записи.",
   "Same phone number as this record and as {ids}.": "Тот же номер телефона, что у этой записи и у {ids}.",
@@ -107,7 +107,7 @@ Object.assign(RU, {
   "Suggested Telegram chat: not this client.": "Предложенный чат Telegram: не этот клиент.",
   "Created from the Telegram chats": "Создан из чатов Telegram",
   "the chat suggests a purchase": "по переписке была покупка",
-  "a lead": "лид",
+  "a lead": "обращение",
   "Client last wrote {d}.": "Клиент писал {d}.",
   "Missed request: {a} → {b}": "Упущенный запрос: {a} → {b}",
   "from the Telegram chats": "из чатов Telegram",

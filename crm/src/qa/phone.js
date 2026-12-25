@@ -18,7 +18,7 @@ module.exports = async (run, browser) => {
     const ruPills = await page.evaluate(async () => { setFilter({ status: "lead" }); return true; });
     await page.waitForSelector("#list-host[aria-busy='false']");
     const ruPill = await page.textContent("#fpills .fpill");
-    check("ru: the pill", ruPills && /Статус/.test(ruPill) && /Лиды из Telegram/.test(ruPill), ruPill);
+    check("ru: the pill", ruPills && /Статус/.test(ruPill) && /Обращения из Telegram/.test(ruPill), ruPill);
     check("ru: the filters button counts in Russian", (await page.textContent(".filters-toggle")).includes("Фильтры (1)"),
       await page.textContent(".filters-toggle"));
     await page.click(".filters-toggle");
