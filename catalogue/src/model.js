@@ -166,6 +166,9 @@ const SPEC_ONLY_FOR = {
   chain_or_bracelet_length_cm: ["necklace", "bracelet"], adjustable_length: ["necklace", "bracelet"],
   earring_fastening: ["earrings"], clasp_type: ["necklace", "bracelet"],
 };
+// The words the database reads as "no stones" (cat_rebuild_facets_v2). Any other text names a stone, also one the filters do not know (tourmaline).
+const STONELESS = new Set(["", "none", "no stones", "without stones", "без камней", "нет камней"]);
+const namesStone = (text) => !STONELESS.has(String(text || "").trim().toLowerCase());
 // 25 Dec 2026: facts that exist only once a piece is made. A colour shown as "to order" leaves their empty rows out;
 // a value on file (the brand's standard) is shown.
 const ONCE_MADE = new Set(["certificate", "ring_size", "total_weight_g", "centre_stone_colour_clarity"]);
@@ -424,7 +427,7 @@ function renderModel() {
   // v13: a piece with no stones (the app's convention is an empty stone_keys —
   // the same as the "no stones" filter) reads one "No stones" line instead of a
   // column of empty stone rows. Watches and accessories have no stones block.
-  const noStones = m.category === "jewellery" && (m.stone_keys || []).length === 0 && !(A.stones && A.stones.value);   // a stone the filters do not know (tourmaline) is still a stone
+  const noStones = m.category === "jewellery" && (m.stone_keys || []).length === 0 && !namesStone(A.stones && A.stones.value);
   const orderedOnly = availOf(v) === "order";
   const sizeFact = (() => {
     if (m.retail_category === "ring") return sizes.length ? { value: sizes.join(", "), flag: "colibri_only" } : A.ring_size || (orderedOnly ? { value: tr("Chosen when ordering") } : null);

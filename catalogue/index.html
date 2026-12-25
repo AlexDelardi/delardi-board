@@ -4019,6 +4019,8 @@ const SPEC_ONLY_FOR = {
   chain_or_bracelet_length_cm: ["necklace", "bracelet"], adjustable_length: ["necklace", "bracelet"],
   earring_fastening: ["earrings"], clasp_type: ["necklace", "bracelet"],
 };
+const STONELESS = new Set(["", "none", "no stones", "without stones", "без камней", "нет камней"]);
+const namesStone = (text) => !STONELESS.has(String(text || "").trim().toLowerCase());
 const ONCE_MADE = new Set(["certificate", "ring_size", "total_weight_g", "centre_stone_colour_clarity"]);
 const VALUE_RU = {
   yes: "да", no: "нет", women: "женское", men: "мужское", unisex: "унисекс", automatic: "автоматический", quartz: "кварцевый",
@@ -4244,7 +4246,7 @@ function renderModel() {
     const words = s ? ruA(s) : null;
     return { value: [words, ct ? withUnit("total_stone_carat", ct.value) : null].filter(Boolean).join(", "), flag: worst([s, ct]), inherited: (s && s.inherited) || (ct && ct.inherited) };
   })();
-  const noStones = m.category === "jewellery" && (m.stone_keys || []).length === 0 && !(A.stones && A.stones.value);
+  const noStones = m.category === "jewellery" && (m.stone_keys || []).length === 0 && !namesStone(A.stones && A.stones.value);
   const orderedOnly = availOf(v) === "order";
   const sizeFact = (() => {
     if (m.retail_category === "ring") return sizes.length ? { value: sizes.join(", "), flag: "colibri_only" } : A.ring_size || (orderedOnly ? { value: tr("Chosen when ordering") } : null);

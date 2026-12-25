@@ -122,6 +122,8 @@ module.exports = async (browser) => {
     });
     ok(stoneRows === 1, "the stones block collapses to a single line", stoneRows);
     ok((await page.textContent(".spec-grid")).includes("No stones"), "the single line reads No stones");
+    const names = await page.evaluate(() => ["none", "No stones", "Без камней", "", "tourmaline"].map((x) => namesStone(x)));
+    ok(names.join() === "false,false,false,false,true", "only a real stone's name undoes the single line", names);
     // v13: a spec row that does not apply to the kind of piece is dropped when empty
     const earr = MODELS.find((m) => m.retail_category === "earrings" && m.in_stock);
     await page.goto(PAGE + "#/model/" + earr.model_id); await page.waitForSelector(".mp-top");
