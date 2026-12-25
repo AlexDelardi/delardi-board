@@ -95,7 +95,7 @@ function renderGate() {
    person is back; what it was is not kept, only that there was something and whose it was. */
 const LOST_KEY = "tasks_lost";            // sessionStorage
 const LOST = "The page was locked before what you typed was saved. Look at the task and type again what is missing.";
-function lostKeep() { const p = S.panel; if (p && S.name && (formDirty(p) || pendingComment(p) || pendingStep(p))) sstore(LOST_KEY, S.name); }
+function lostKeep() { const p = S.panel; if (p && S.name && (formDirty(p) || pendingComment(p) || pendingStep(p) || (p.gone && p.gone.length))) sstore(LOST_KEY, S.name); }
 function lostTell() { const who = sstore(LOST_KEY); sstore(LOST_KEY, null); if (who && who === S.name) toastStay(tr(LOST)); }
 // Locked in another tab: the sign-in code takes the page away by itself (ui/hub.js)
 window.addEventListener("pagehide", () => { if (typeof kitHubLeaving !== "undefined" && kitHubLeaving && !S.locked) lostKeep(); });
@@ -110,6 +110,7 @@ function lockDown() {
   S.doc = null; S.err = S.staleErr = null; S.loading = false; S.panel = null; S.archive = null; restored.clear();
   S.filters = noFilters(); sstore(FILTERS_KEY, null);
   kitMenuClose();                                  // the menu, and the open task where it lies over the page
+  askClose(); holdOff();                           // a question with the text of a task in it; a word half put together
   document.querySelectorAll("#task-panel, #toast-stay").forEach((n) => n.remove());
   $("#app").innerHTML = "";
   renderGate();

@@ -16,7 +16,7 @@ async function loadTasks(silent) {
   try {
     let d, n;
     do {
-      if (saveNow) await saveNow;                  // read after what is being saved, or the list would show it as it was
+      if (saveNow && !askOpen) await saveNow;      // read after what is being saved, or the list would show it as it was; a question that stands open sends nothing
       if (over()) return;
       n = changes;
       d = await api("snapshot");
@@ -34,11 +34,11 @@ async function loadTasks(silent) {
   panelBare();
   taskFollow();
 }
-// The open task, read again when the list says it has moved.
-async function taskFollow() {
-  const p = S.panel, t = p && p.task, row = t && S.doc.tasks.find((x) => x.task_id === t.task_id);
-  if (!row || !olderThan(t, row)) return;
-  try { const r = await api("task", { task_id: t.task_id }); if (S.panel === p && !p.busy) panelTake(r); } catch (e) { /* it stays as it is; Save reads it again */ }
+// The open task, read again when the list says it has moved, and when the list does not hold it (archived, finished long ago, or not for
+// this person any more: only the service can tell which).
+function taskFollow() {
+  const p = S.panel, t = p && p.task, row = t && S.doc && S.doc.tasks.find((x) => x.task_id === t.task_id);
+  if (t && !(row && !olderThan(t, row))) panelAgain(p);
 }
 // Asked for by the person: a tab, coming back, Refresh. The archive has a list of its own.
 function askAgain() {

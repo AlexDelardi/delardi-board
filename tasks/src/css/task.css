@@ -74,6 +74,13 @@
 @media (max-width: 599px) { .form-foot .btn { flex: 1 1 0; padding: 0 8px; } }
 /* an archived task: the line that says so with Restore beside it */
 .archived-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.task-form > .notice { margin: 4px 0 0; }
+/* a task this person can no longer see: what they had typed, each under its name, to copy */
+#panel-gone p { margin: 0; }
+.kept { margin: 0; border: 1px solid var(--sky); }
+.kept > div { padding: 10px 12px; border-top: 1px solid var(--mist); }
+.kept > div:first-child { border-top: 0; }
+.kept dd { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---- the comments, and under them the history, who added it, Archive */
 .comment { padding: 12px 0; border-bottom: 1px solid var(--mist); }

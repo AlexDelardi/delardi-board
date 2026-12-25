@@ -477,6 +477,12 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
 .form-foot { display: flex; gap: 12px; padding-top: 12px; border-top: 1px solid var(--mist); }
 @media (max-width: 599px) { .form-foot .btn { flex: 1 1 0; padding: 0 8px; } }
 .archived-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.task-form > .notice { margin: 4px 0 0; }
+#panel-gone p { margin: 0; }
+.kept { margin: 0; border: 1px solid var(--sky); }
+.kept > div { padding: 10px 12px; border-top: 1px solid var(--mist); }
+.kept > div:first-child { border-top: 0; }
+.kept dd { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .comment { padding: 12px 0; border-bottom: 1px solid var(--mist); }
 .comment:first-child { padding-top: 0; }
@@ -616,7 +622,7 @@ function renderGate() {
 }
 const LOST_KEY = "tasks_lost";
 const LOST = "The page was locked before what you typed was saved. Look at the task and type again what is missing.";
-function lostKeep() { const p = S.panel; if (p && S.name && (formDirty(p) || pendingComment(p) || pendingStep(p))) sstore(LOST_KEY, S.name); }
+function lostKeep() { const p = S.panel; if (p && S.name && (formDirty(p) || pendingComment(p) || pendingStep(p) || (p.gone && p.gone.length))) sstore(LOST_KEY, S.name); }
 function lostTell() { const who = sstore(LOST_KEY); sstore(LOST_KEY, null); if (who && who === S.name) toastStay(tr(LOST)); }
 window.addEventListener("pagehide", () => { if (typeof kitHubLeaving !== "undefined" && kitHubLeaving && !S.locked) lostKeep(); });
 function lockDown() {
@@ -629,6 +635,7 @@ function lockDown() {
   S.doc = null; S.err = S.staleErr = null; S.loading = false; S.panel = null; S.archive = null; restored.clear();
   S.filters = noFilters(); sstore(FILTERS_KEY, null);
   kitMenuClose();
+  askClose(); holdOff();
   document.querySelectorAll("#task-panel, #toast-stay").forEach((n) => n.remove());
   $("#app").innerHTML = "";
   renderGate();
@@ -2545,6 +2552,7 @@ function setRibbon(r) {
 }
 const olderThan = (t, x) => String(t.updated_at || "") < String((x && x.updated_at) || "");
 function putTask(t) { putRow(t); return panelTake(t); }
+const outOfLists = (t) => t.archived || (t.status === "done" && !!t.done_at && Date.now() - new Date(t.done_at).getTime() > 60 * 86400000);
 let changes = 0;
 function putRow(t) {
   if (!S.doc || !t) return;
@@ -2552,7 +2560,7 @@ function putRow(t) {
   const list = S.doc.tasks, i = list.findIndex((x) => x.task_id === t.task_id);
   if (i < 0 || !olderThan(t, list[i])) {
     const lean = Object.assign({}, t); delete lean.comment_list; delete lean.history;
-    if (t.archived) { if (i >= 0) list.splice(i, 1); }
+    if (outOfLists(t)) { if (i >= 0) list.splice(i, 1); }
     else if (i >= 0) list[i] = lean; else list.push(lean);
   }
 }
@@ -2571,6 +2579,8 @@ Object.assign(RU, {
 let saveNow = null;
 let saveFails = 0;
 const mayBeSaved = (e) => !e.unsent && (!e.status || e.status >= 500);
+const NOT_THERE = "That task was not found.", ARCHIVED = "This task is archived. Restore it to change it.";
+const notThere = (e) => e.status === 409 && e.message === NOT_THERE;
 function saveRun(o) {
   const before = saveNow, token = S.token, p = o.panel || null, over = () => S.locked || S.token !== token;
   if (p) p.running++;
@@ -2585,17 +2595,22 @@ function saveRun(o) {
         }
       }
     }
+    if (!over()) await calm();
     if (p) p.running--;
     if (over()) return;
-    if (err) { saveFails++; o.failed(err); }
-    else if (r === false) saveFails++;
+    if (err) {
+      saveFails++;
+      if (notThere(err) || err.message === ARCHIVED) loadTasks(true);
+      if (p && notThere(err)) { await panelAgain(p); if (p.gone || over()) return; }
+      o.failed(err);
+    } else if (r === false) saveFails++;
     else o.took(r);
   })().catch((e) => { saveFails++; console.error(e); });
   saveNow = run;
   run.then(() => { if (saveNow === run) saveNow = null; });
   return run;
 }
-const whyNot = (e) => () => e.say() + (e.unsure ? " " + tr("It may have been saved. Press again: the page looks first, so nothing is saved twice.") : "");
+const whyNot = (e) => Object.assign(() => e.say() + (e.unsure ? " " + tr("It may have been saved. Press again: the page looks first, so nothing is saved twice.") : ""), { en: e.message });
 const said = (w) => (typeof w === "function" ? w() : w || "");
 const lookAt = (id, stands) => async () => { const t = await api("task", { task_id: id }); return stands(t) ? t : null; };
 function saveQuick(t, change, stands, done) {
@@ -2612,51 +2627,62 @@ let stepKey = 0;
 const newStep = (body) => ({ item_id: null, k: ++stepKey, body, done: false });
 const copyForm = (f) => Object.assign({}, f, { clients: f.clients.map((c) => Object.assign({}, c)), checklist: f.checklist.map((c) => Object.assign({}, c)) });
 const newSteps = (f) => (f ? f.checklist.filter((c) => !c.item_id) : []);
+const LONGEST = { title: 200, helper: 80, notes: 8000, piece_ref: 80, step: 300 };
+const filed = (k, v) => (LONGEST[k] ? plain(v).slice(0, LONGEST[k]).trim() : plain(v));
 function mergeSteps(base, mine, now, sent, ticks) {
-  const had = new Set(base.map((c) => c.item_id)), got = new Map(), free = now.filter((c) => !had.has(c.item_id));
-  for (const c of sent || []) { const i = free.findIndex((x) => x.body === c.body.trim().slice(0, 300)); if (i >= 0) got.set(c.k, free.splice(i, 1)[0].item_id); }
-  const has = new Set(mine.map((c) => c.item_id || got.get(c.k)));
-  const kept = now.filter((c) => has.has(c.item_id) || !(had.has(c.item_id) || [...got.values()].includes(c.item_id)))
-    .map((c) => ({ item_id: c.item_id, body: c.body, done: ticks && ticks.has(c.item_id) ? ticks.get(c.item_id) : c.done }));
+  const had = new Set(base.map((c) => c.item_id)), got = new Map(), was = new Map(), late = [], free = now.filter((c) => !had.has(c.item_id));
+  for (const c of sent || []) { const i = free.findIndex((x) => x.body === filed("step", c.body)); if (i >= 0) { const id = free.splice(i, 1)[0].item_id; got.set(c.k, id); was.set(id, c); } }
+  const has = new Map(mine.map((c) => [c.item_id || got.get(c.k), c]));
+  const kept = now.filter((c) => has.has(c.item_id) || !(had.has(c.item_id) || was.has(c.item_id))).map((c) => {
+    const w = was.get(c.item_id), m = has.get(c.item_id);
+    if (w && m && m.done !== w.done && m.done !== c.done) late.push([c.item_id, m.done]);
+    return { item_id: c.item_id, body: c.body, done: w && m && m.done !== w.done ? m.done : ticks && ticks.has(c.item_id) ? ticks.get(c.item_id) : c.done };
+  });
   const added = mine.filter((c) => !c.item_id && !got.has(c.k)).map((c) => Object.assign({}, c));
-  return { list: kept.concat(added), changed: kept.length !== now.length || added.length > 0 };
+  return { list: kept.concat(added), changed: kept.length !== now.length || added.length > 0, got, late };
 }
-function mergeClients(base, mine, now) {
+function mergeClients(base, mine, now, sent) {
   if (now.concat(base).some((c) => !c.client_id)) return { list: now, changed: false };
-  const had = new Set(base.map((c) => c.client_id)), has = new Set(mine.map((c) => c.client_id)), there = new Set(now.map((c) => c.client_id));
+  const ids = (list) => new Set(list.map((c) => c.client_id)), had = ids(base), has = ids(mine), there = ids(now);
+  if (sent) for (const id of new Set([...had, ...sent])) if (there.has(id) === sent.includes(id)) { if (there.has(id)) had.add(id); else had.delete(id); }
   const kept = now.filter((c) => has.has(c.client_id) || !had.has(c.client_id)), added = mine.filter((c) => !had.has(c.client_id) && !there.has(c.client_id));
   return { list: kept.concat(added), changed: kept.length !== now.length || added.length > 0 };
 }
-function meet(base, mine, now, sent, answer) {
+function rebase(base, mine, now, sent, ticks) {
+  const b = Object.assign({}, now), f = Object.assign({}, now), left = Object.assign({}, sent);
+  for (const [k] of FIELDS) {
+    const landed = k in left && plain(now[k]) === filed(k, left[k]) && plain(now[k]) !== plain(base[k]), was = landed ? left[k] : base[k];
+    if (landed) delete left[k];
+    if (mine[k] === was) continue;
+    f[k] = mine[k];
+    if (!landed && plain(mine[k]) !== plain(now[k])) b[k] = base[k];
+  }
+  const steps = mergeSteps(base.checklist, mine.checklist, now.checklist, left.steps, ticks);
+  f.clients = mergeClients(base.clients, mine.clients, now.clients, left.clients).list;
+  f.checklist = steps.list;
+  if (left.steps) left.steps = left.steps.filter((c) => !steps.got.has(c.k));
+  return { base: copyForm(b), form: copyForm(f), left, late: steps.late };
+}
+function meet(base, mine, now, picked) {
   const out = {}, clash = [];
   for (const [k] of FIELDS) {
-    const m = plain(mine[k]), n = plain(now[k]);
+    const m = plain(mine[k]), n = plain(now[k]), said = picked.get(k), answered = !!said && said.theirs === n;
     if (m === plain(base[k]) || m === n) continue;
-    if (n === plain(base[k]) || (sent && n === plain(sent[k])) || answer === "mine") out[k] = mine[k];
-    else if (!answer) clash.push(k);
+    if (n === plain(base[k]) || (answered && said.mine)) out[k] = mine[k];
+    else if (!answered) clash.push(k);
   }
-  const clients = mergeClients(base.clients, mine.clients, now.clients), steps = mergeSteps(base.checklist, mine.checklist, now.checklist, newSteps(sent));
+  const clients = mergeClients(base.clients, mine.clients, now.clients), steps = mergeSteps(base.checklist, mine.checklist, now.checklist);
   if (clients.changed) out.clients = clients.list.map((c) => c.client_id);
   if (steps.changed) out.checklist = steps.list.map((c) => ({ item_id: c.item_id, body: c.body, done: c.done }));
   return { out, clash };
 }
-function rebase(base, mine, now, sent, ticks) {
-  const b = Object.assign({}, now), f = Object.assign({}, now);
-  for (const [k] of FIELDS) {
-    if (plain(mine[k]) === plain(base[k])) continue;
-    f[k] = mine[k];
-    if (plain(mine[k]) !== plain(now[k])) b[k] = base[k];
-  }
-  f.clients = mergeClients(base.clients, mine.clients, now.clients).list;
-  f.checklist = mergeSteps(base.checklist, mine.checklist, now.checklist, newSteps(sent), ticks).list;
-  return { base: copyForm(b), form: copyForm(f) };
+function stands(t, out, but) {
+  const now = formOf(t), line = (list) => list.slice().sort().join("\n"), free = (name) => !!but && but.has(name);
+  return FIELDS.every(([k]) => !(k in out) || free(LOGGED[k] || k) || plain(now[k]) === filed(k, out[k]))
+    && (!out.clients || free("clients") || line(now.clients.map((c) => c.client_id)) === line(out.clients))
+    && (!out.checklist || free("checklist") || line(now.checklist.map((c) => c.body)) === line(out.checklist.map((c) => filed("step", c.body))));
 }
-function stands(t, out) {
-  const now = formOf(t), line = (list) => list.slice().sort().join("\n");
-  return FIELDS.every(([k]) => !(k in out) || plain(now[k]) === (k === "title" ? plain(out[k]).slice(0, 200) : plain(out[k])))
-    && (!out.clients || line(now.clients.map((c) => c.client_id)) === line(out.clients))
-    && (!out.checklist || line(now.checklist.map((c) => c.body)) === line(out.checklist.map((c) => c.body.trim().slice(0, 300))));
-}
+const changedSince = (t) => new Set((t.history || []).filter((h) => h.action === "changed" && h.what && Array.isArray(h.what.changed)).flatMap((h) => h.what.changed.map((c) => String(c).split(":")[0])));
 const fieldWords = (k, v) => (k === "scope_id" ? scopeName(v) : k === "owner" ? v || tr("Nobody") : k === "due_on" ? (v ? fmtDate(v) : tr("(empty)")) : k === "priority" ? tr(v === "high" ? "High" : "Normal")
   : k === "status" ? statusName(v) : k === "sensitive" ? tr(v ? "Sensitive" : "Not sensitive") : String(v || "").trim() || tr("(empty)"));
 function askClash(keys, mine, t) {
@@ -2669,11 +2695,16 @@ function askClash(keys, mine, t) {
   return new Promise((done) => {
     let answer = null;
     const opened = performance.now(), take = (v) => () => { if (performance.now() - opened < 300) return false; answer = v; };
-    const d = kitDialog({ title: tr("Somebody else changed this too"), body, lang: LANG, focus: "cancel", onClose: () => done(answer),
+    askWindow({ title: tr("Somebody else changed this too"), body, focus: "cancel", onClose: () => done(answer),
       actions: [{ label: tr("Back"), cancel: true }, { label: tr("Take theirs"), onClick: take("theirs") }, { label: tr("Keep mine"), primary: true, onClick: take("mine") }] });
-    d.el.querySelector(".kit-dlg").classList.add("kit-confirm");
   });
 }
+let askOpen = null;
+function askWindow(o) {
+  const d = askOpen = kitDialog(Object.assign({ lang: LANG }, o, { onClose: () => { if (askOpen === d) askOpen = null; o.onClose(); } }));
+  d.el.querySelector(".kit-dlg").classList.add("kit-confirm");
+}
+function askClose() { if (askOpen) askOpen.close(false); }
 
 const pendingComment = (p) => !!p && !blank(p.comment);
 const pendingStep = (p) => !!p && !blank(p.step);
@@ -2682,7 +2713,8 @@ const panelDirty = () => typed().some(Boolean);
 function typed() {
   const p = S.panel;
   if (S.locked || !p) return ["", "", ""];
-  return [formDirty(p) && !(p.busy && formKey(p.form) === p.sentKey) ? formKey(p.form) : "", pendingComment(p) && p.comment !== p.sending ? p.comment : "", pendingStep(p) ? p.step : ""];
+  if (p.gone) return [p.gone.length ? JSON.stringify(p.gone) : "", "", ""];
+  return [formDirty(p) && !(p.busy && p.saving && formKey(p.form) === formKey(p.saving.form)) ? formKey(p.form) : "", pendingComment(p) && p.comment !== p.sending ? p.comment : "", pendingStep(p) ? p.step : ""];
 }
 const typedMore = (agreed) => typed().some((x, i) => x && !(agreed && (i === 1 ? agreed[i].includes(x) : agreed[i] === x)));
 function dropTyping() { if (panelDirty()) dropPanel(true); }
@@ -2778,20 +2810,21 @@ function focusGive(root, p) {
 ["blur", "focusout", "change"].forEach((ev) => window.addEventListener(ev, (e) => { if (drawing && e.target !== window) e.stopImmediatePropagation(); }, true));
 ["pointerdown", "focusin", "wheel", "touchstart"].forEach((ev) => window.addEventListener(ev, () => { if (!drawing) placeWanted = null; }, { capture: true, passive: true }));
 
-let holds = null, holdTimer = null, later = { page: false, task: false };
-function holdOn(what) { holds = what; clearTimeout(holdTimer); if (what !== "word") holdTimer = setTimeout(holdOff, 15000); }
+let holds = null, holdAt = null, holdTimer = null, later = { page: false, task: false }, calmed = [];
+function holdOn(what, at) { holds = what; holdAt = at; clearTimeout(holdTimer); if (what !== "word") holdTimer = setTimeout(holdOff, 15000); }
 function holdOff() {
   if (!holds) return;
   holds = null; clearTimeout(holdTimer);
-  setTimeout(() => { if (holds) return; const l = later; later = { page: false, task: false }; if (l.page) renderAll(); if (l.task) renderPanel(); }, 0);
+  setTimeout(() => { if (holds) return; const l = later, go = calmed; later = { page: false, task: false }; calmed = []; if (l.page) renderAll(); if (l.task) renderPanel(); go.forEach((f) => f()); }, 0);
 }
-window.addEventListener("compositionstart", () => holdOn("word"), true);
+const calm = () => (holds && $("#task-panel") && $("#task-panel").contains(holdAt) ? new Promise((go) => calmed.push(go)) : null);
+window.addEventListener("compositionstart", (e) => holdOn("word", e.target), true);
 window.addEventListener("compositionend", holdOff, true);
-window.addEventListener("dragstart", () => holdOn("card"), true);
+window.addEventListener("dragstart", (e) => holdOn("card", e.target), true);
 ["dragend", "drop"].forEach((ev) => window.addEventListener(ev, () => { if (holds === "card") holdOff(); }, true));
 ["pointerdown", "pointermove", "keydown", "pointercancel", "wheel", "change", "focusout"].forEach((ev) => window.addEventListener(ev, (e) => {
   const list = e.target.localName === "select";
-  if (ev === "pointerdown" && list && holds !== "list") holdOn("list");
+  if (ev === "pointerdown" && list && holds !== "list") holdOn("list", e.target);
   else if (holds === "list" && (ev === "focusout" ? list : ev !== "pointermove" || !list)) holdOff();
 }, { capture: true, passive: true }));
 
@@ -2835,7 +2868,7 @@ async function loadTasks(silent) {
   try {
     let d, n;
     do {
-      if (saveNow) await saveNow;
+      if (saveNow && !askOpen) await saveNow;
       if (over()) return;
       n = changes;
       d = await api("snapshot");
@@ -2853,10 +2886,9 @@ async function loadTasks(silent) {
   panelBare();
   taskFollow();
 }
-async function taskFollow() {
-  const p = S.panel, t = p && p.task, row = t && S.doc.tasks.find((x) => x.task_id === t.task_id);
-  if (!row || !olderThan(t, row)) return;
-  try { const r = await api("task", { task_id: t.task_id }); if (S.panel === p && !p.busy) panelTake(r); } catch (e) { }
+function taskFollow() {
+  const p = S.panel, t = p && p.task, row = t && S.doc && S.doc.tasks.find((x) => x.task_id === t.task_id);
+  if (t && !(row && !olderThan(t, row))) panelAgain(p);
 }
 function askAgain() {
   if (S.locked || (!S.doc && !S.err)) return;
@@ -2916,23 +2948,27 @@ function holdLook() {
 }
 const notTaken = (t) => (e) => { held.delete(t.task_id); toastStay(t.title + ": " + said(whyNot(e))); renderAll(); };
 const settled = (t, r, ms) => { const h = held.get(t.task_id); if (h) { h.busy = false; h.until = Date.now() + ms; } putTask(r); };
-function markDone(t) {
-  const h = held.get(t.task_id);
-  if (h) { if (!h.busy && performance.now() - h.at > TAP_MS) takeBack(h.t).then((ok) => { if (ok) toast(tr("Undone.")); }); return; }
-  if (justMoved()) return;
-  hold(t);
-  saveRun({ send: () => api("save", { task: { task_id: t.task_id, status: "done" } }), look: lookAt(t.task_id, (x) => x.status === "done"), failed: notTaken(t),
+function markDone(t, p, answered) {
+  const id = t.task_id, h = held.get(id);
+  if (h && !p) { if (!h.busy && performance.now() - h.at > TAP_MS) takeBack(h.t).then((ok) => { if (ok) toast(tr("Undone.")); }); return; }
+  if (!p && justMoved()) return;
+  if (!p || (rowNode(id) && route().name !== "done")) hold(t);
+  saveRun({ panel: p, send: () => api("save", { task: { task_id: id, status: "done" } }), look: lookAt(id, (x) => x.status === "done"),
+    failed: (e) => { if (p) { answered(); renderPanel(); } notTaken(t)(e); },
     took: (r) => {
-      settled(t, r, 0); barFor = t.task_id;
-      const name = t.title.length > 44 ? t.title.slice(0, 43).trimEnd() + "…" : t.title;
+      if (p) answered();
+      settled(t, r, 0); barFor = id;
+      const name = r.title.length > 44 ? r.title.slice(0, 43).trimEnd() + "…" : r.title;
       kitUndo({ text: tr("Done: {t}", { t: name }), lang: LANG, undo: () => takeBack(t) });
       renderAll();
+      if (p && p.hist) panelAgain(p);
     } });
 }
+const undone = (id, before) => async () => { const x = await readFirst(api("task", { task_id: id })); return x.status !== "done" ? x : api("save", { task: { task_id: id, status: statusBefore(x, before) } }); };
 function takeBack(t) {
   const id = t.task_id, h = held.get(id), keys = barKeys || ($(".kit-undo") || document.head).contains(document.activeElement);
   if (h) { h.busy = true; h.at = performance.now(); }
-  return new Promise((over) => saveRun({ send: () => api("save", { task: { task_id: id, status: t.status } }), look: lookAt(id, (x) => x.status === t.status),
+  return new Promise((over) => saveRun({ send: undone(id, t.status), look: lookAt(id, (x) => x.status !== "done"),
     took: (r) => {
       held.delete(id); putTask(r); renderAll();
       const box = rowNode(id) && rowNode(id).querySelector(".quick");
@@ -2942,20 +2978,19 @@ function takeBack(t) {
     },
     failed: (e) => { if (h) h.busy = false; kitUndoClear(); toastStay(t.title + ": " + said(whyNot(e))); over(false); } }));
 }
-function statusBefore(t) {
+function statusBefore(t, known) {
   let done = false;
   for (const h of t.history || []) for (const c of (h.what && Array.isArray(h.what.changed) ? h.what.changed : [])) {
     const s = String(c).startsWith("status:") ? String(c).slice(7) : null;
     if (s === "done") done = true; else if (s && done) return s;
   }
-  return "todo";
+  return known || "todo";
 }
 function reopen(t) {
   const id = t.task_id;
   if (held.has(id) || justMoved()) return;
   hold(t);
-  saveRun({ look: lookAt(id, (x) => x.status !== "done"), failed: notTaken(t),
-    send: async () => { const x = await api("task", { task_id: id }); return x.status !== "done" ? x : api("save", { task: { task_id: id, status: statusBefore(x) } }); },
+  saveRun({ look: lookAt(id, (x) => x.status !== "done"), failed: notTaken(t), send: undone(id),
     took: (r) => { settled(t, r, 3000); toast(tr("Reopened.")); renderAll(); } });
 }
 
@@ -3070,12 +3105,14 @@ function restoreTask(id, btn, title) {
 }
 function restoreTook(id, r) {
   restored.set(id, performance.now());
-  if (!(r.status === "done" && r.done_at && Date.now() - new Date(r.done_at).getTime() > 60 * 86400000)) putTask(r);
+  putTask(r);
   const st = S.archive, i = st && st.list ? st.list.findIndex((x) => x.task_id === id) : -1;
   const more = !!(st && st.list && st.total > st.list.length);
   if (i >= 0) { st.list.splice(i, 1); st.total = Math.max(st.total - 1, st.list.length); }
   toast(tr("Restored."));
-  if (S.panel && S.panel.id === id) dropPanel(); else renderAll();
+  const stays = S.panel && S.panel.id === id && panelDirty();
+  if (S.panel && S.panel.id === id && !stays) dropPanel(); else renderAll();
+  if (stays) return;
   if (route().name === "archive") {
     focusArchive(Math.max(i, 0));
     if (more) loadArchive(true);
@@ -3197,8 +3234,11 @@ Object.assign(RU, {
   "Check the date: it needs a day, a month and a year from 2020 to 2099.": "Проверьте дату: нужны день, месяц и год от 2020 до 2099.",
   "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
   "Not the right person": "Это не тот человек", "{who} cannot see sensitive tasks. Choose another person.": "{who} не видит конфиденциальные задачи. Выберите другого человека.", "OK": "Понятно",
-  "Done: {t}": "Готово: {t}",
   "The newest changes could not be read.": "Последние изменения не загрузились.",
+  "You can no longer see this task.": "Эта задача вам больше не видна.", "Who may see it has changed. Ask a manager if you still need it.": "Изменилось, кто может её видеть. Если она вам нужна, спросите руководителя.",
+  "What you typed is not saved:": "Введённое вами не сохранено:",
+  "{who} has this task now.": "Теперь эта задача у другого: {who}.", "Nobody has this task now.": "У этой задачи теперь нет ответственного.",
+  "This step is no longer in the checklist.": "Этого шага больше нет в чек-листе.",
   "title": "название", "scope": "направление", "owner": "ответственный", "who helps": "помощник", "due date": "срок", "priority": "приоритет", "status": "статус", "notes": "заметки",
   "piece": "изделие", "sensitive mark": "отметка «Конфиденциально»", "clients": "клиенты", "checklist": "чек-лист",
   "brought over from the Weekly Board": "перенесено с еженедельной доски", "added from a suggestion": "добавлено из предложения",
@@ -3216,21 +3256,48 @@ function formKey(f) {
   return JSON.stringify(Object.assign({}, f, { checklist: f.checklist.map((c) => [c.item_id, c.body, c.item_id ? null : c.done]) }));
 }
 function newPanel(o) {
-  return Object.assign({ id: null, task: null, ribbon: S.ribbon, edit: false, form: null, base: null, orig: "", busy: false, sentKey: "", running: 0, err: null, again: false, unsure: null,
-    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), wrong: {}, found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false }, o);
+  return Object.assign({ id: null, task: null, ribbon: S.ribbon, edit: false, form: null, base: null, orig: "", busy: false, saving: null, running: 0, err: null, again: false, unsure: null,
+    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), wrong: {}, found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false, away: false, gone: null }, o);
 }
 function panelBase(p, t) {
   p.task = t; p.id = t.task_id; p.ribbon = t.ribbon;
   p.base = formOf(t); p.form = formOf(t); p.orig = formKey(p.base);
 }
-function panelTake(t) {
-  const p = S.panel;
-  if (!p || !p.task || p.task.task_id !== t.task_id || olderThan(t, p.task)) return false;
-  p.task = Object.assign({}, p.task, t);
-  const at = rebase(p.base, p.form, formOf(p.task), null, p.ticks);
+function follow(p, t) {
+  p.task = Object.assign({}, p.task, t); p.id = t.task_id; p.ribbon = t.ribbon;
+  const now = formOf(p.task), sent = p.unsure && p.unsure.sent, s = p.saving, at = rebase(p.base, p.form, now, sent, p.ticks);
+  if (s) { const x = rebase(s.base, s.form, now, sent, p.ticks); s.base = x.base; s.form = x.form; }
   p.base = at.base; p.form = at.form; p.orig = formKey(p.base);
+  if (sent) p.unsure.sent = at.left;
+  if (!p.task.archived) for (const [id, done] of at.late) tickStep(p, id, done);
+}
+function panelTake(t) {
+  const p = S.panel, mine = (x) => x.owner === S.name || x.helper === S.name;
+  if (!p || !p.task || p.task.task_id !== t.task_id || olderThan(t, p.task)) return false;
+  const was = p.task, lost = p.unsure;
+  follow(p, t);
+  if (lost && !formDirty(p)) {
+    p.unsure = null;
+    if (p.err === lost.why) p.err = null;
+    if (stands(p.task, lost.out)) toast(tr("Saved."));
+  }
+  p.away = mine(p.task) ? false : p.away || mine(was);
+  if (p.task.archived && !was.archived) { if (!formDirty(p)) p.edit = false; if (p.err && p.err.en === ARCHIVED) p.err = null; toast(tr("This task is archived.")); }
   renderPanel();
   return true;
+}
+function panelGone(p) {
+  const kept = keptOf(p), id = p.id;
+  if (barFor === id) kitUndoClear();
+  if (S.doc) S.doc.tasks = S.doc.tasks.filter((t) => t.task_id !== id);
+  Object.assign(p, newPanel({ id, ribbon: p.ribbon }), { gone: kept });
+  renderAll(); renderPanel();
+}
+function keptOf(p) {
+  const text = (k) => { const was = p.base[k], now = p.form[k]; let [x, y] = editSpan(was, now, null); y += now.length - was.length;
+    if (x < y) { while (x > 0 && /\S/.test(now[x - 1])) x--; while (y < now.length && /\S/.test(now[y])) y++; } return now.slice(x, y); };
+  return [["Title", text("title")], ["With", text("helper")], ["Notes", text("notes")], ["Piece", text("piece_ref")]].concat(newSteps(p.form).map((c) => ["Checklist", c.body]), [["Checklist", p.step], ["Comments", p.comment]])
+    .map(([k, v]) => [k, v.trim()]).filter(([, v]) => v);
 }
 const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "task", lang: () => LANG, before: () => mayLeave(true, typed()).then((ok) => moving.then(() => ok)), keep: () => (S.panel && S.panel.id ? { task: String(S.panel.id) } : null) });
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -3266,12 +3333,10 @@ function panelMode(p, on) {
   side.scrollTop = 0; side.wanted = null;
   if (n) { n.focus({ preventScroll: true }); if (on && n !== side) n.setSelectionRange(n.value.length, n.value.length); }
 }
-async function cancelEdit() {
+function cancelEdit() {
   const p = S.panel;
   if (!p || p.busy) return;
-  if (!p.task) { closePanel(); return; }
-  if (formDirty(p) && !(await kitUnsavedAsk(LANG))) return;
-  if (S.panel !== p || p.busy) return;
+  if (!p.task) { closePanel(true); return; }
   const unsure = p.unsure;
   panelBase(p, p.task); p.err = null; p.unsure = null;
   for (const c of p.form.checklist) if (p.ticks.has(c.item_id)) c.done = p.ticks.get(c.item_id);
@@ -3279,7 +3344,17 @@ async function cancelEdit() {
   if (unsure) panelAgain(p);
 }
 async function panelAgain(p) {
-  try { const t = await api("task", { task_id: p.id }); if (S.panel !== p) return false; if (!p.busy) { putTask(t); renderAll(); } return true; } catch (e) { return false; }
+  let t = null, gone = false;
+  try { t = await api("task", { task_id: p.id }); } catch (e) { gone = notThere(e); }
+  await calm();
+  if (S.panel !== p || !p.task) return false;
+  if (gone) {
+    const shut = () => { if (S.panel === p && p.task && !p.running) panelGone(p); };
+    askClose();
+    if (p.running) saveNow.then(shut); else shut();
+  }
+  if (t && !p.busy) { putTask(t); renderAll(); }
+  return !!t;
 }
 const FULL_MQ = window.matchMedia("(max-width: 900px)");
 let taskLayer = null, onPaper = false;
@@ -3310,6 +3385,7 @@ function keepRow(id, change) {
 function panelAway(p) {
   const side = $("#task-panel"), a = document.activeElement;
   if (!side) return false;
+  if (side.contains(holdAt)) holdOff();
   const back = !a || a === document.body || side.contains(a);
   keepRow(p && p.id, () => { side.remove(); $("#main").classList.remove("with-task"); });
   layerFit();
@@ -3363,6 +3439,7 @@ function drawPanel(p) {
     body.append(S.err ? errorBox("panel-err", said(S.err), () => { loadTasks(); renderPanel(); }) : loadingBox("panel-loading", tr("Loading the tasks…")));
     return parts;
   }
+  if (p.gone) { body.append(drawGone(p)); return parts; }
   if (p.busy && !p.form) { body.append(loadingBox("panel-loading", tr("Loading the task…"))); return parts; }
   if (!p.form) { body.append(errorBox("panel-err", said(p.err), p.again ? () => panelOpen(p.id) : null)); return parts; }
   body.append(p.edit ? drawForm(p, say) : drawRead(p, say));
@@ -3370,15 +3447,22 @@ function drawPanel(p) {
   return parts;
 }
 
-function stepRow(p, c, i) {
+const panelNotes = (p) => [p.task && p.task.archived ? el("div", { class: "notice archived-note", id: "panel-archived" }, el("span", { text: tr(me().manage ? ARCHIVED : "This task is archived.") }),
+  me().manage ? el("button", { type: "button", class: "btn primary", id: "panel-restore", disabled: restoring.has(p.task.task_id) ? true : null, onclick: (e) => restoreTask(p.task.task_id, e.currentTarget, p.task.title), text: tr("Restore") }) : null) : null,
+  p.task && p.away ? el("p", { class: "notice", id: "panel-note", role: "status", text: p.task.owner ? tr("{who} has this task now.", { who: p.task.owner }) : tr("Nobody has this task now.") }) : null];
+const drawGone = (p) => el("div", { class: "task-read" },
+  el("div", { class: "notice", role: "alert", id: "panel-gone" }, el("p", {}, el("b", { text: tr("You can no longer see this task.") }), " ", tr("Who may see it has changed. Ask a manager if you still need it."))),
+  p.gone.length ? [el("p", { class: "gone-said", text: tr("What you typed is not saved:") }), el("dl", { class: "kept", id: "panel-kept" }, p.gone.map(([k, v]) => el("div", {}, el("dt", { class: "lbl", text: tr(k) }), el("dd", { text: v }))))] : null);
+
+function stepRow(p, c) {
   const ro = !!(p.task && p.task.archived), waits = !p.edit && !c.item_id;
   return el("li", { class: "step" + (c.done ? " ticked" : "") }, el("label", { class: "step-l" },
       el("input", { type: "checkbox", checked: c.done ? true : null, disabled: ro || waits ? true : null, "aria-label": c.body,
         onchange: (e) => { c.done = e.target.checked; if (c.item_id) tickStep(p, c.item_id, c.done); else formTouch(p); } }), el("span", { text: c.body })),
     waits ? el("span", { class: "small step-waits", text: tr(p.busy ? "Adding…" : "Not added yet") }) : null,
-    p.edit ? el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { p.form.checklist.splice(i, 1); renderPanel(); }, text: "×" }) : null);
+    p.edit ? el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { p.form.checklist = p.form.checklist.filter((x) => x !== c); renderPanel(); }, text: "×" }) : null);
 }
-const stepList = (p) => (p.form.checklist.length ? el("ul", { class: "steps" }, p.form.checklist.map((c, i) => stepRow(p, c, i))) : null);
+const stepList = (p) => (p.form.checklist.length ? el("ul", { class: "steps" }, p.form.checklist.map((c) => stepRow(p, c))) : null);
 function stepAdd(p, say) {
   const box = el("input", { type: "text", id: "t-step", maxlength: "300", value: p.step, placeholder: tr("Add a step"), "aria-label": tr("Add a step"),
     oninput: (e) => { p.step = e.target.value; if (!pendingStep(p)) { p.told.step = false; const n = $("#t-step-pending"); if (n) n.remove(); } } });
@@ -3401,8 +3485,7 @@ function drawRead(p, say) {
   const links = named.map((c) => linkTag(clientHref(c.client_id), c.name || c.client_id, tr("Open the client's card")))
     .concat(t.piece_ref ? linkTag(pieceHref(t.piece_ref), t.piece_ref, tr("Open in the Catalogue"), "t-piece-link") : []);
   return el("div", { class: "task-read", id: "task-read" },
-    ro ? el("div", { class: "notice archived-note", id: "panel-archived" }, el("span", { text: tr(me().manage ? "This task is archived. Restore it to change it." : "This task is archived.") }),
-      me().manage ? el("button", { type: "button", class: "btn primary", id: "panel-restore", disabled: restoring.has(t.task_id) ? true : null, onclick: (e) => restoreTask(t.task_id, e.currentTarget, t.title), text: tr("Restore") }) : null) : null,
+    panelNotes(p),
     el("h2", { class: "title", id: "task-name", text: t.title }),
     tags.length ? el("div", { class: "tags", id: "t-tags" }, tags) : null,
     facts([fact(tr("Owner"), (t.owner || tr("Nobody")) + (t.helper ? " + " + t.helper : "")),
@@ -3413,9 +3496,9 @@ function drawRead(p, say) {
     links.length ? el("div", { class: "tag-links", id: "t-links" }, links) : null,
     clients.length > named.length ? el("p", { class: "small", id: "t-clients" }, el("span", { class: "tag info client-tag", text: clients.length === 1 ? tr("Client attached") : tr("{n} clients attached", { n: clients.length }) }), " ", tr("Client names are shown to people with CRM access.")) : null,
     t.notes ? el("div", { class: "read-notes", id: "t-notes-read" }, el("h3", { class: "lbl", text: tr("Notes") }), el("p", { text: t.notes })) : null,
-    ro && !steps.length ? null : el("section", { class: "read-steps", id: "t-checklist" },
+    ro && !steps.length && !pendingStep(p) ? null : el("section", { class: "read-steps", id: "t-checklist" },
       el("div", { class: "phead" }, el("h3", { class: "h2", text: tr("Checklist") }), steps.length ? el("span", { class: "aside", text: tr("{done} of {all}", { done: steps.filter((c) => c.done).length, all: steps.length }) }) : null),
-      stepList(p), ro ? null : stepAdd(p, say),
+      stepList(p), ro && !pendingStep(p) ? null : stepAdd(p, say),
       p.err && !p.busy ? errorBox("panel-err", said(p.err), formDirty(p) ? () => saveTask() : null) : null));
 }
 function setStatus(p, v) {
@@ -3423,21 +3506,15 @@ function setStatus(p, v) {
   if (v === (p.setting || t.status)) return;
   kitUndoClear();
   p.setting = v; renderPanel();
-  let was = t.status;
-  saveRun({ panel: p, send: () => { was = p.task.status; return api("save", { task: { task_id: id, status: v } }); }, look: lookAt(id, (x) => x.status === v),
-    took: (r) => {
-      over(); putTask(r); renderPanel(); renderAll();
-      if (p.hist) panelAgain(p);
-      if (v !== "done" || was === "done") { toast(tr("Saved.")); return; }
-      const name = r.title.length > 44 ? r.title.slice(0, 43).trimEnd() + "…" : r.title;
-      kitUndo({ text: tr("Done: {t}", { t: name }), lang: LANG, undo: () => new Promise((ok, no) => saveRun({ send: () => api("save", { task: { task_id: id, status: was } }), look: lookAt(id, (x) => x.status === was),
-        took: (x) => { putTask(x); renderAll(); ok(); }, failed: (e) => no(new Error(said(whyNot(e)))) })) });
-    },
+  if (v === "done") { markDone(t, p, over); return; }
+  saveRun({ panel: p, send: () => api("save", { task: { task_id: id, status: v } }), look: lookAt(id, (x) => x.status === v),
+    took: (r) => { over(); putTask(r); renderPanel(); renderAll(); if (p.hist) panelAgain(p); toast(tr("Saved.")); },
     failed: (e) => { over(); if (S.panel === p) renderPanel(); toastStay(t.title + ": " + said(whyNot(e))); } });
 }
 
 const field = (id, label, control, more) => el("div", { class: "field" }, el("label", { class: "lbl", for: id, text: label }), control, more);
-function formTouch(p) { const b = $("#panel-save"); if (b) b.disabled = p.busy || (!!p.id && !formDirty(p)); }
+const saveOff = (p) => p.busy || (!!p.task && (!!p.task.archived || !formDirty(p)));
+function formTouch(p) { const b = $("#panel-save"); if (b) b.disabled = saveOff(p); }
 function lineBox(p, key, id, max, placeholder) {
   const n = el("textarea", { class: "line-box", id, rows: "1", maxlength: String(max), placeholder, "aria-describedby": id + "-err", oninput: (e) => {
     if (/[\r\n]/.test(n.value)) n.value = n.value.replace(/\s*[\r\n]+\s*/g, " ");
@@ -3473,11 +3550,8 @@ function fieldRight(p, id) { if (p.wrong[id]) { delete p.wrong[id]; fieldSay($("
 
 const cannotSee = (name) => ((S.doc && S.doc.people) || []).some((x) => x.name === name && x.sensitive === false);
 const REFUSED_SENSITIVE = "That person cannot see sensitive tasks. Choose another person.";
-function wrongPerson(who, back) {
-  const d = kitDialog({ title: tr("Not the right person"), body: el("p", { class: "kit-calm", id: "wrong-person", text: tr("{who} cannot see sensitive tasks. Choose another person.", { who }) }), lang: LANG,
-    actions: [{ label: tr("OK"), primary: true }], onClose: back });
-  d.el.querySelector(".kit-dlg").classList.add("kit-confirm");
-}
+const wrongPerson = (who, back) => askWindow({ title: tr("Not the right person"), body: el("p", { class: "kit-calm", id: "wrong-person", text: tr("{who} cannot see sensitive tasks. Choose another person.", { who }) }),
+  actions: [{ label: tr("OK"), primary: true }], onClose: back });
 function refusedPerson(p, sent) {
   const k = plain(sent.owner) !== plain(p.base.owner) ? "owner" : "sensitive";
   wrongPerson(sent.owner, () => { if (S.panel !== p) return; if (p.form[k] === sent[k]) p.form[k] = p.base[k]; renderPanel(); });
@@ -3487,37 +3561,38 @@ function drawForm(p, say) {
   const t = p.task, f = p.form, isNew = !t, ribbon = p.ribbon, touch = () => formTouch(p);
   const title = lineBox(p, "title", "t-title", 200, tr("What needs doing?"));
   title.setAttribute("aria-required", "true");
-  const scope = el("select", { id: "t-scope", onchange: (e) => { f.scope_id = Number(e.target.value); touch(); } },
+  const scope = el("select", { id: "t-scope", onchange: (e) => { p.form.scope_id = Number(e.target.value); touch(); } },
     scopesOf(ribbon).map((s) => el("option", { value: String(s.scope_id), selected: s.scope_id === f.scope_id ? true : null, text: LANG === "ru" ? s.name_ru : s.name_en })));
   const names = peopleOf(ribbon);
   const ownerOptions = me().manage ? names.slice() : [S.name];
   if (f.owner && !ownerOptions.includes(f.owner)) ownerOptions.unshift(f.owner);
   const owner = el("select", { id: "t-owner", onchange: (e) => {
     const who = e.target.value;
-    if (f.sensitive && cannotSee(who)) { wrongPerson(who, () => { const n = $("#t-owner"); if (n && S.panel === p) n.value = f.owner; }); return; }
-    f.owner = who; touch(); } },
+    if (p.form.sensitive && cannotSee(who)) { wrongPerson(who, () => { const n = $("#t-owner"); if (n && S.panel === p) n.value = p.form.owner; }); return; }
+    p.form.owner = who; touch(); } },
     (me().manage ? [el("option", { value: "", selected: !f.owner ? true : null, text: tr("Nobody") })] : []).concat(
       ownerOptions.map((n) => el("option", { value: n, selected: n === f.owner ? true : null, text: n }))));
   const helper = lineBox(p, "helper", "t-helper", 80, tr("Anyone helping (optional)"));
-  const inWords = () => (f.due_on && yearFits(f.due_on) ? dayWords(f.due_on) : ""), words = el("p", { class: "small due-words", id: "t-due-words", text: inWords() });
-  const due = el("input", { type: "date", id: "t-due", value: f.due_on, "aria-describedby": "t-due-err t-due-words", oninput: (e) => { f.due_on = e.target.value; words.textContent = inWords(); fieldRight(p, "t-due"); touch(); } });
+  const inWords = () => (p.form.due_on && yearFits(p.form.due_on) ? dayWords(p.form.due_on) : ""), words = el("p", { class: "small due-words", id: "t-due-words", text: inWords() });
+  const due = el("input", { type: "date", id: "t-due", value: f.due_on, "aria-describedby": "t-due-err t-due-words", oninput: (e) => { p.form.due_on = e.target.value; words.textContent = inWords(); fieldRight(p, "t-due"); touch(); } });
   const seg = (id, label, value, options, on) => el("div", { class: "field" }, el("span", { class: "lbl", id: id + "-l", text: label }),
     el("div", { class: "seg", id, role: "group", "aria-labelledby": id + "-l" }, options.map(([v, text]) =>
       el("button", { type: "button", class: "btn", "data-v": v, "aria-pressed": v === value ? "true" : "false", onclick: () => { on(v); renderPanel(); }, text }))));
-  const notes = el("textarea", { id: "t-notes", rows: "4", maxlength: "8000", oninput: (e) => { f.notes = e.target.value; touch(); } }); notes.value = f.notes;
+  const notes = el("textarea", { id: "t-notes", rows: "4", maxlength: "8000", oninput: (e) => { p.form.notes = e.target.value; touch(); } }); notes.value = f.notes;
   const piece = lineBox(p, "piece_ref", "t-piece", 80, tr("Catalogue reference (optional)"));
   const pieceLink = t && t.piece_ref ? xtLink(el("a", { class: "small link", id: "t-piece-link", href: pieceHref(t.piece_ref), text: tr("Open in the Catalogue") })) : null;
   const sensitive = ribbon === "backoffice" && me().sensitive ? el("label", { class: "check" },
     el("input", { type: "checkbox", id: "t-sensitive", checked: f.sensitive ? true : null, onchange: (e) => {
-      if (e.target.checked && cannotSee(f.owner)) { wrongPerson(f.owner, () => { const n = $("#t-sensitive"); if (n && S.panel === p) n.checked = f.sensitive; }); return; }
-      f.sensitive = e.target.checked; touch(); } }), el("span", { text: tr("Sensitive: seen only by those with that right") })) : null;
+      if (e.target.checked && cannotSee(p.form.owner)) { wrongPerson(p.form.owner, () => { const n = $("#t-sensitive"); if (n && S.panel === p) n.checked = p.form.sensitive; }); return; }
+      p.form.sensitive = e.target.checked; touch(); } }), el("span", { text: tr("Sensitive: seen only by those with that right") })) : null;
   const form = el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveTask(); } },
+    panelNotes(p),
     el("h2", { class: "h2", text: tr(isNew ? "New task" : "Edit the task") }),
     field("t-title", tr("Title"), title),
     el("div", { class: "two" }, field("t-scope", tr("Scope"), scope), field("t-owner", tr("Owner"), owner)),
     el("div", { class: "two" }, field("t-due", tr("Due"), due, words), field("t-helper", tr("With"), helper)),
-    seg("t-status", tr("Status"), f.status, STATUSES.map(([v, l]) => [v, tr(l)]), (v) => { f.status = v; }),
-    seg("t-priority", tr("Priority"), f.priority, [["normal", tr("Normal")], ["high", tr("High")]], (v) => { f.priority = v; }),
+    seg("t-status", tr("Status"), f.status, STATUSES.map(([v, l]) => [v, tr(l)]), (v) => { p.form.status = v; }),
+    seg("t-priority", tr("Priority"), f.priority, [["normal", tr("Normal")], ["high", tr("High")]], (v) => { p.form.priority = v; }),
     field("t-notes", tr("Notes"), notes),
     el("div", { class: "field", id: "t-checklist" }, el("span", { class: "lbl", text: tr("Checklist") }), stepList(p), stepAdd(p, say)),
     clientField(p, touch),
@@ -3525,7 +3600,7 @@ function drawForm(p, say) {
     sensitive,
     el("p", { class: "form-err", role: "alert", id: "panel-err", hidden: p.err ? null : true, text: said(p.err) }),
     el("div", { class: "form-foot" },
-      el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: p.busy || (!isNew && !formDirty(p)) ? true : null, text: p.busy ? tr("Saving…") : tr(isNew ? "Add the task" : "Save changes") }),
+      el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: saveOff(p) ? true : null, text: p.busy ? tr("Saving…") : tr(isNew ? "Add the task" : "Save changes") }),
       el("button", { type: "button", class: "btn", id: "panel-cancel", disabled: p.busy ? true : null, onclick: cancelEdit, text: tr("Cancel") })),
     p.told.form && formDirty(p) && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", text: tr("Changes made while saving are not saved yet") }) : null);
   for (const n of [title, due]) if (p.wrong[n.id]) fieldSay(n, p.wrong[n.id]);
@@ -3543,8 +3618,8 @@ function clientField(p, touch) {
     res.innerHTML = "";
     if (!p.found) return;
     if (!p.found.length) { res.append(el("li", { class: "small", text: tr("No client found.") })); return; }
-    for (const c of p.found.filter((x) => !f.clients.some((y) => y.client_id === x.client_id))) {
-      res.append(el("li", {}, el("button", { type: "button", class: "btn found-pick", onclick: () => { f.clients.push({ client_id: c.client_id, name: c.name }); p.found = null; touch(); renderPanel(); } },
+    for (const c of p.found.filter((x) => !p.form.clients.some((y) => y.client_id === x.client_id))) {
+      res.append(el("li", {}, el("button", { type: "button", class: "btn found-pick", onclick: () => { p.form.clients.push({ client_id: c.client_id, name: c.name }); p.found = null; touch(); renderPanel(); } },
         el("span", { text: c.name || c.client_id }), el("span", { class: "small", text: c.client_id }))));
     }
   };
@@ -3561,14 +3636,14 @@ function clientField(p, touch) {
     } });
   drawFound();
   return el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
-    f.clients.length ? el("ul", { class: "chips" }, f.clients.map((c, i) => el("li", { class: "chip" },
+    f.clients.length ? el("ul", { class: "chips" }, f.clients.map((c) => el("li", { class: "chip" },
       xtLink(el("a", { href: clientHref(c.client_id), title: tr("Open the client's card"), text: c.name || c.client_id })),
-      el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { f.clients.splice(i, 1); touch(); renderPanel(); }, text: "×" })))) : null,
+      el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { p.form.clients = p.form.clients.filter((x) => x.client_id !== c.client_id); touch(); renderPanel(); }, text: "×" })))) : null,
     find, res);
 }
 
 function drawComments(p, say) {
-  const t = p.task, ro = !!t.archived, list = t.comment_list || [];
+  const t = p.task, ro = !!t.archived, box = !ro || pendingComment(p), list = t.comment_list || [];
   let pre = null;
   const cIn = el("textarea", { id: "t-comment", rows: "2", maxlength: "4000", placeholder: tr("Write a comment…"), "aria-label": tr("Add a comment"),
     oninput: (e) => {
@@ -3582,9 +3657,9 @@ function drawComments(p, say) {
   return frame(el("h3", { class: "h2", text: tr("Comments") }), list.length ? String(list.length) : null, [
     list.length ? el("ul", { class: "comment-list" }, list.map((c) => el("li", { class: "comment" },
       el("div", { class: "small" }, el("b", { text: c.author }), el("span", { text: fmtDate(c.at) + ", " + fmtTime(c.at) })), el("p", { text: c.body })))) : el("p", { class: "small", text: tr("No comments yet.") }),
-    ro ? null : el("div", { class: "add-row top" }, cIn, send),
-    !ro && p.cerr ? el("p", { class: "form-err", role: "alert", id: "t-comment-err", text: said(p.cerr) }) : null,
-    !ro && p.told.comment ? el("p", { class: "small", role: say, id: "t-comment-pending", text: tr(p.sending !== null && p.comment === p.sending ? "Sending…" : "Comment not sent yet") }) : null,
+    box ? el("div", { class: "add-row top" }, cIn, send) : null,
+    box && p.cerr ? el("p", { class: "form-err", role: "alert", id: "t-comment-err", text: said(p.cerr) }) : null,
+    box && p.told.comment ? el("p", { class: "small", role: say, id: "t-comment-pending", text: tr(p.sending !== null && p.comment === p.sending ? "Sending…" : "Comment not sent yet") }) : null,
     el("details", { class: "history", id: "t-history", open: p.hist ? true : null, ontoggle: (e) => { if (e.target.open !== p.hist) histOpen(p, e.target.open); } }, el("summary", { text: tr("History") }),
       p.histErr ? el("p", { class: "small", role: "status", text: said(p.histErr) }) : null,
       el("ul", {}, (t.history || []).map((h) => el("li", { class: "small", text: fmtDate(h.at) + ", " + fmtTime(h.at) + " · " + h.actor + " · " + histWords(h) })))),
@@ -3621,7 +3696,7 @@ function shiftSpan(r, span, d) {
   if (guess ? span[0] > r.e : span[0] >= r.e) return r;
   return null;
 }
-const commentThere = (t, lost) => (t.comment_list || []).some((c) => c.author === S.name && c.body === lost.body && !lost.known.has(c.comment_id));
+const commentThere = (t, lost) => (t.comment_list || []).some((c) => c.author === S.name && c.body.trim() === lost.body && !lost.known.has(c.comment_id));
 function sendComment(p) {
   const t = p.task;
   if (!t || p.sending !== null || S.panel !== p) return;
@@ -3633,8 +3708,7 @@ function sendComment(p) {
   saveRun({ panel: p,
     send: async () => {
       if (p.lost) {
-        let now;
-        try { now = await api("task", { task_id: t.task_id }); } catch (e) { e.unsent = e.unsure = true; throw e; }
+        const now = await readFirst(api("task", { task_id: t.task_id }), true);
         const lost = p.lost; p.lost = null;
         if (commentThere(now, lost) && lost.body === body) return now;
       }
@@ -3681,7 +3755,7 @@ function tickStep(p, id, done) {
       over();
       const c = p.form.checklist.find((x) => x.item_id === id); if (c && !p.ticks.has(id)) c.done = !done;
       if (S.panel === p) renderPanel();
-      toastStay((c ? c.body : t.title) + ": " + said(whyNot(e)));
+      toastStay((c || step(t) || { body: t.title }).body + ": " + (notThere(e) && !step(p.task) ? tr("This step is no longer in the checklist.") : said(whyNot(e))));
     } });
 }
 function saveTask() {
@@ -3695,67 +3769,86 @@ function saveTask() {
     if (first) { first.focus(); return; }
     kitUndoClear();
   }
-  const sent = copyForm(p.form), isNew = !p.task;
-  p.busy = true; p.err = null; p.sentKey = formKey(sent);
+  const isNew = !p.task;
+  p.saving = { base: copyForm(p.base), form: copyForm(p.form) };
+  p.busy = true; p.err = null;
   renderPanel();
-  saveRun({ panel: p, send: () => (p.task ? sendChange(p, sent) : sendNew(p, sent)), look: () => p.unsure && p.unsure.look(),
-    took: (r) => { p.unsure = null; saveTook(p, sent, r, isNew, quiet); },
+  saveRun({ panel: p, send: () => (p.task ? sendChange(p) : sendNew(p)), look: () => p.saving.sent.look(),
+    took: (r) => saveTook(p, r, isNew, quiet),
     failed: (e) => {
+      const s = p.saving, title = s.form.title.trim();
       p.busy = false;
-      if (!mayBeSaved(e) && !e.unsent) p.unsure = null;
-      const gone = () => toastStay(sent.title.trim() + ": " + said(whyNot(e)));
+      readIn(p);
+      if (s.sent) p.unsure = mayBeSaved(e) && !e.unsent ? s.sent : null;
+      p.saving = null;
+      const gone = () => toastStay(title + ": " + said(whyNot(e)));
       if (S.panel !== p) { gone(); return; }
-      if (e.message === REFUSED_SENSITIVE) { renderPanel(); kitDlgAfter(() => { if (S.panel === p) refusedPerson(p, sent); else if (!S.locked) gone(); }); return; }
+      if (p.task) addrNamed(p);
+      if (e.message === REFUSED_SENSITIVE) { renderPanel(); kitDlgAfter(() => { if (S.panel === p) refusedPerson(p, s.form); else if (!S.locked) gone(); }); return; }
       p.err = whyNot(e);
+      if (p.unsure) p.unsure.why = p.err;
       renderPanel();
     } });
 }
-const readFirst = (action, body, unsure) => api(action, body).catch((e) => { e.unsent = true; e.unsure = !!unsure; throw e; });
-async function sendNew(p, sent) {
-  if (p.unsure) {
-    const got = p.unsure.find(await readFirst("snapshot", {}, true));
-    if (got) {
-      const at = rebase(p.unsure.form, p.form, formOf(got), p.unsure.form), mine = rebase(p.unsure.form, sent, formOf(got), p.unsure.form);
-      p.task = got; p.id = got.task_id; p.base = formOf(got); p.form = at.form; p.orig = formKey(p.base); p.unsure = null;
-      p.sentKey = formKey(p.form);
-      return sendChange(p, mine.form);
-    }
+const readFirst = (asked, unsure) => asked.catch((e) => { e.unsent = true; e.unsure = !!unsure && !notThere(e); throw e; });
+async function sendNew(p) {
+  const s = p.saving, was = p.unsure, f = s.form;
+  if (was) {
+    const got = await readFirst(findNew(was), true);
+    if (got) { s.id = got.task_id; s.base = copyForm(was.form); return sendChange(p); }
   }
-  const out = { title: sent.title, scope_id: sent.scope_id, owner: sent.owner, helper: sent.helper, due_on: sent.due_on, priority: sent.priority, status: sent.status, notes: sent.notes, piece_ref: sent.piece_ref,
-    checklist: sent.checklist.map((c) => ({ item_id: null, body: c.body, done: c.done })) };
-  if (me().crm) out.clients = sent.clients.map((c) => c.client_id).filter(Boolean);
-  if (p.ribbon === "backoffice" && me().sensitive) out.sensitive = sent.sensitive;
-  const known = new Set(((S.doc && S.doc.tasks) || []).map((t) => t.task_id)), find = (d) => d.tasks.find((t) => !known.has(t.task_id) && t.created_by === S.name && stands(t, out));
-  p.unsure = { form: sent, find, look: async () => find(await api("snapshot")) };
+  const out = { title: f.title, scope_id: f.scope_id, owner: f.owner, helper: f.helper, due_on: f.due_on, priority: f.priority, status: f.status, notes: f.notes, piece_ref: f.piece_ref,
+    checklist: f.checklist.map((c) => ({ item_id: null, body: c.body, done: c.done })) };
+  if (me().crm) out.clients = f.clients.map((c) => c.client_id).filter(Boolean);
+  if (p.ribbon === "backoffice" && me().sensitive) out.sensitive = f.sensitive;
+  const known = was ? was.known : new Set(((S.doc && S.doc.tasks) || []).map((t) => t.task_id));
+  s.sent = { form: f, sent: { steps: newSteps(f) }, out, known, look: () => findNew(s.sent) };
   return api("save", { task: out });
 }
-async function sendChange(p, sent) {
-  const id = p.task.task_id, base = p.base, before = p.unsure && p.unsure.form;
-  const now = await readFirst("task", { task_id: id }, before), there = formOf(now);
-  let at = meet(base, sent, there, before);
-  if (at.clash.length) {
-    p.busy = false;
-    if (S.panel === p) renderPanel();
-    const answer = await askClash(at.clash, sent, now);
-    if (!answer || S.locked || S.panel !== p) return false;
-    p.busy = true; renderPanel();
-    at = meet(base, sent, there, before, answer);
-    if (!Object.keys(at.out).length) return Object.assign({}, now, { nothing: true });
-  }
-  if (!Object.keys(at.out).length) return now;
-  const out = Object.assign({ task_id: id }, at.out);
-  p.unsure = { form: sent, look: async () => { const t = await api("task", { task_id: id }); return stands(t, out) ? t : null; } };
-  return Object.assign({}, now, await api("save", { task: out }));
+async function findNew(u) {
+  const mine = (await api("snapshot")).tasks.filter((t) => !u.known.has(t.task_id) && t.created_by === S.name);
+  for (const t of mine) if (stands(t, u.out)) return t;
+  for (const t of mine) { const x = await api("task", { task_id: t.task_id }); if (stands(x, u.out, changedSince(x))) return x; }
+  return null;
 }
-function saveTook(p, sent, r, isNew, quiet) {
-  const nothing = r.nothing, here = S.panel === p, more = here && formKey(p.form) !== p.sentKey;
+async function sendChange(p) {
+  const id = p.saving.id || p.task.task_id, picked = new Map();
+  for (;;) {
+    const lost = p.unsure && p.unsure.sent, now = await readFirst(api("task", { task_id: id }), lost), s = p.saving, there = formOf(now);
+    s.read = now;
+    const at = rebase(s.base, s.form, there, lost), { out, clash } = meet(at.base, at.form, there, picked);
+    if (!clash.length) {
+      if (!Object.keys(out).length) return Object.assign({}, now, { nothing: picked.size > 0 });
+      s.sent = { sent: Object.assign({}, out, { steps: newSteps(at.form) }), out, look: async () => { const t = await api("task", { task_id: id }); return stands(t, out) ? t : null; } };
+      return Object.assign({}, now, await api("save", { task: Object.assign({ task_id: id }, out) }));
+    }
+    await calm();
+    if (S.locked || S.panel !== p) return false;
+    readIn(p);
+    p.busy = false; renderPanel();
+    const answer = await askClash(clash, at.form, now);
+    if (!answer || S.locked || S.panel !== p) { p.saving = null; return false; }
+    p.busy = true; renderPanel();
+    for (const k of clash) picked.set(k, { theirs: plain(there[k]), mine: answer === "mine" });
+  }
+}
+function readIn(p) {
+  const now = p.saving.read;
+  if (!now) return;
+  p.saving.read = null;
+  if (!p.task) p.base = copyForm(p.unsure.form);
+  follow(p, now); p.unsure = null;
+}
+function saveTook(p, r, isNew, quiet) {
+  const nothing = r.nothing, here = S.panel === p, s = p.saving;
   delete r.nothing;
+  p.busy = false; p.saving = null; p.unsure = null;
+  let more = false, next = false;
   if (here) {
-    const now = formOf(r), form = rebase(sent, p.form, now, sent, p.ticks).form;
-    p.task = Object.assign({}, p.task || {}, r); p.id = r.task_id; p.base = now;
-    p.orig = formKey(now); p.form = form;
-    p.busy = false;
-    if (isNew) addrNamed(p);
+    p.base = s.form; p.unsure = { sent: { steps: newSteps(s.form) } };
+    follow(p, r); p.unsure = null;
+    more = formDirty(p); next = newSteps(p.form).some((c) => !newSteps(s.form).some((x) => x.k === c.k));
+    addrNamed(p);
     if (!quiet) { p.told = { comment: pendingComment(p), step: pendingStep(p), form: more }; p.said = false; }
   }
   putRow(r);
@@ -3763,7 +3856,7 @@ function saveTook(p, sent, r, isNew, quiet) {
   renderAll();
   if (!here) return;
   if (p.hist) panelAgain(p);
-  if (quiet || more) { renderPanel(); if (quiet && !p.edit && formDirty(p)) saveTask(); return; }
+  if (quiet || more) { renderPanel(); if (quiet && !p.edit && next) saveTask(); return; }
   const at = document.activeElement, typing = !!at && at.id === "t-comment";
   if (typing) { p.edit = false; renderPanel(); return; }
   panelMode(p, false);
@@ -3777,10 +3870,15 @@ async function archiveTask() {
   if (panelDirty() && !(await kitUnsavedAsk(LANG))) return;
   if (S.panel !== p) return;
   if (!(await kitConfirm({ title: tr("Archive this task?"), body: tr("It leaves every list. It is kept, and a manager can restore it."), ok: tr("Archive"), lang: LANG }))) return;
-  const id = p.task.task_id;
-  saveRun({ panel: p, send: () => api("archive", { task_id: id, on: true }), look: lookAt(id, (t) => t.archived),
-    took: (r) => { restored.delete(id); if (S.panel === p) dropPanel(); putTask(r); toast(tr("Archived.")); renderAll(); },
-    failed: (e) => { if (S.panel !== p) { toastStay(p.task.title + ": " + said(whyNot(e))); return; } p.err = whyNot(e); renderPanel(); } });
+  if (S.panel !== p || !p.task) return;
+  const t = p.task, id = t.task_id, agreed = typed();
+  saveRun({ panel: p, send: () => api("archive", { task_id: id, on: true }), look: lookAt(id, (x) => x.archived),
+    took: (r) => {
+      restored.delete(id);
+      if (S.panel === p) { if (typedMore(agreed)) { p.told = { comment: pendingComment(p), step: pendingStep(p), form: false }; p.said = false; } else dropPanel(); }
+      putTask(r); toast(tr("Archived.")); renderAll();
+    },
+    failed: (e) => { if (S.panel !== p) { toastStay(t.title + ": " + said(whyNot(e))); return; } p.err = whyNot(e); renderPanel(); } });
 }
 
 const ROUTES = { my: renderMy, team: renderTeam, done: renderDone, archive: renderArchive };
@@ -3833,7 +3931,7 @@ function unsavedStart() { unsavedBack = kitUnsavedBack({ lang: () => LANG, onLea
 async function openTask(id) {
   await moving;
   const p = S.panel, want = id || "new";
-  if (p && !(p.err && !p.task) && (p.id || "new") === want) { if (!id) { const n = $("#t-title"); if (n) n.focus(); } return; }
+  if (p && !p.gone && !(p.err && !p.task) && (p.id || "new") === want) { if (!id) { const n = $("#t-title"); if (n) n.focus(); } return; }
   if (p) {
     if (!(await mayLeave())) return;
     S.panel = null;

@@ -290,13 +290,14 @@ module.exports = async (run, browser) => {
     await page.fill("#t-comment", "Zz half a comment");
     await page.click("#panel-cancel");
     check("form: Cancel with nothing typed in the form asks nothing; the comment being written stays; the keyboard is on Edit", !(await page.$(CF)) && !!(await page.$("#task-read")) && (await page.inputValue("#t-comment")) === "Zz half a comment" && await focusIs(page, "#panel-edit"));
-    await page.fill("#t-comment", ""); await edit(page);
-    await page.fill("#t-title", "Zz other"); await page.click("#t-priority [data-v=normal]"); await page.fill("#t-step", "Zz step"); await page.press("#t-step", "Enter");
+    await edit(page);
+    await page.fill("#t-title", "Zz other"); await page.click("#t-priority [data-v=normal]"); await page.fill("#t-step", "Zz step"); await page.press("#t-step", "Enter"); await page.fill("#t-step", "Zz half a step");
     await page.click("#panel-cancel");
-    check("form: Cancel with something typed asks", (await cfInfo(page)).title === "Leave without saving?"); await no(page);
-    check("form: Stay keeps it all", (await page.inputValue("#t-title")) === "Zz other" && (await steps(page)).pop() === "Zz step");
-    await page.click("#panel-cancel"); await yes(page); await page.waitForSelector("#task-read");
-    check("form: Leave: it is read again as it is on file, nothing was sent", (await text(page, "#task-name")) === FIRST && (await facts(page))[2] === "Priority: High" && (await steps(page)).length === 2 && callsOf("save").length === 0);
+    check("form: Cancel with something typed asks nothing either (guideline, Unsaved typing)", !(await page.$(CF)) && !!(await page.$("#task-read")));
+    check("form: Cancel: the comment and the step being written stay in their boxes", (await page.inputValue("#t-comment")) === "Zz half a comment" && (await page.inputValue("#t-step")) === "Zz half a step");
+    await page.click("#panel-close"); check("form: Cancel: closing then asks about those two", (await cfInfo(page)).title === "Leave without saving?"); await no(page);
+    await page.fill("#t-comment", ""); await page.fill("#t-step", "");
+    check("form: Cancel: it is read again as it is on file, nothing was sent", (await text(page, "#task-name")) === FIRST && (await facts(page))[2] === "Priority: High" && (await steps(page)).length === 2 && callsOf("save").length === 0);
     await edit(page); check("form: opened again it is as on file", (await page.inputValue("#t-title")) === FIRST && await page.isDisabled("#panel-save"));
     // a tick in the form goes at once, and is no reason to ask
     await page.check(".steps .step:nth-child(2) input"); await still(page); await page.click("#panel-cancel");
@@ -310,11 +311,14 @@ module.exports = async (run, browser) => {
     await open(page, "Zz one Zz two"); await page.fill("#t-comment", "Zz draft"); await edit(page); await page.fill("#t-notes", "Zz note"); await page.click("#panel-save"); await reading(page, "Zz one Zz two"); await page.waitForSelector("#t-comment-pending");
     check("form: saved with a comment not sent yet: said, and in sight", await focusIs(page, "#t-comment") && await page.evaluate(() => { const r = document.querySelector("#t-comment-pending").getBoundingClientRect(), b = document.querySelector("#task-panel").getBoundingClientRect(); return r.top >= b.top + 59 && r.bottom <= b.bottom + 1; }));
     await page.fill("#t-comment", ""); await page.click("#panel-close");
-    // a new task: Cancel closes it, and asks when something is typed
+    // a new task: Cancel closes it, whatever is typed; × asks
+    const saves = callsOf("save").length;
     await page.click("#new-task"); await page.waitForSelector("#task-form"); await page.click("#panel-cancel"); await page.waitForSelector("#task-panel", { state: "detached" });
     check("form: a new task with nothing typed: Cancel closes it", !(await page.$(CF)));
-    await page.click("#new-task"); await page.waitForSelector("#task-form"); await page.fill("#t-title", "Zz x"); await page.click("#panel-cancel");
-    check("form: a new task with something typed: Cancel asks", (await cfInfo(page)).title === "Leave without saving?"); await yes(page); await page.waitForSelector("#task-panel", { state: "detached" });
+    await page.click("#new-task"); await page.waitForSelector("#task-form"); await page.fill("#t-title", "Zz x"); await page.click("#panel-close");
+    check("form: a new task with something typed: × asks", (await cfInfo(page)).title === "Leave without saving?"); await no(page);
+    await page.fill("#t-step", "Zz half a step"); await page.click("#panel-cancel"); await page.waitForSelector("#task-panel", { state: "detached" });
+    check("form: a new task with something typed: Cancel closes it without a question, back on the list", !(await page.$(CF)) && (await page.evaluate(() => location.hash)) === "#/team" && callsOf("save").length === saves);
     // added, and × at once: the list, and no empty form behind it
     await page.click("#new-task"); await page.waitForSelector("#task-form"); await page.fill("#t-title", "Zz new and gone"); await page.click("#panel-save"); await reading(page, "Zz new and gone"); await page.click("#panel-close");
     await page.waitForSelector("#task-panel", { state: "detached" }); await page.waitForTimeout(120);

@@ -63,7 +63,7 @@ function unsavedStart() { unsavedBack = kitUnsavedBack({ lang: () => LANG, onLea
 async function openTask(id) {
   await moving;
   const p = S.panel, want = id || "new";
-  if (p && !(p.err && !p.task) && (p.id || "new") === want) { if (!id) { const n = $("#t-title"); if (n) n.focus(); } return; }      // it is open
+  if (p && !p.gone && !(p.err && !p.task) && (p.id || "new") === want) { if (!id) { const n = $("#t-title"); if (n) n.focus(); } return; }      // it is open
   if (p) {
     if (!(await mayLeave())) return;
     S.panel = null;

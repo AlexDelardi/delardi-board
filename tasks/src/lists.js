@@ -50,24 +50,31 @@ function holdLook() {
 }
 const notTaken = (t) => (e) => { held.delete(t.task_id); toastStay(t.title + ": " + said(whyNot(e))); renderAll(); };
 const settled = (t, r, ms) => { const h = held.get(t.task_id); if (h) { h.busy = false; h.until = Date.now() + ms; } putTask(r); };
-function markDone(t) {
-  const h = held.get(t.task_id);
-  if (h) { if (!h.busy && performance.now() - h.at > TAP_MS) takeBack(h.t).then((ok) => { if (ok) toast(tr("Undone.")); }); return; }
-  if (justMoved()) return;
-  hold(t);
-  saveRun({ send: () => api("save", { task: { task_id: t.task_id, status: "done" } }), look: lookAt(t.task_id, (x) => x.status === "done"), failed: notTaken(t),
+// One way for both: a press on the box of its row, and "Done" in the open task (p; answered: the press there has its answer).
+function markDone(t, p, answered) {
+  const id = t.task_id, h = held.get(id);
+  if (h && !p) { if (!h.busy && performance.now() - h.at > TAP_MS) takeBack(h.t).then((ok) => { if (ok) toast(tr("Undone.")); }); return; }
+  if (!p && justMoved()) return;
+  if (!p || (rowNode(id) && route().name !== "done")) hold(t);        // its row stands in the list beside the open task
+  saveRun({ panel: p, send: () => api("save", { task: { task_id: id, status: "done" } }), look: lookAt(id, (x) => x.status === "done"),
+    failed: (e) => { if (p) { answered(); renderPanel(); } notTaken(t)(e); },
     took: (r) => {
-      settled(t, r, 0); barFor = t.task_id;
-      const name = t.title.length > 44 ? t.title.slice(0, 43).trimEnd() + "…" : t.title;
+      if (p) answered();
+      settled(t, r, 0); barFor = id;
+      const name = r.title.length > 44 ? r.title.slice(0, 43).trimEnd() + "…" : r.title;
       kitUndo({ text: tr("Done: {t}", { t: name }), lang: LANG, undo: () => takeBack(t) });
       renderAll();
+      if (p && p.hist) panelAgain(p);
     } });
 }
-// The task as it stood before the press gets its status back. → a promise: did it? (After a lock nobody hears of it.)
+// The task gets back the status it had before "done", as its history names it: the list the press was made in may have been old. Not
+// done any more: somebody has moved it on since, and it stays as it is.
+const undone = (id, before) => async () => { const x = await readFirst(api("task", { task_id: id })); return x.status !== "done" ? x : api("save", { task: { task_id: id, status: statusBefore(x, before) } }); };
+// Undo. → a promise: did it? (After a lock nobody hears of it.)
 function takeBack(t) {
   const id = t.task_id, h = held.get(id), keys = barKeys || ($(".kit-undo") || document.head).contains(document.activeElement);
   if (h) { h.busy = true; h.at = performance.now(); }
-  return new Promise((over) => saveRun({ send: () => api("save", { task: { task_id: id, status: t.status } }), look: lookAt(id, (x) => x.status === t.status),
+  return new Promise((over) => saveRun({ send: undone(id, t.status), look: lookAt(id, (x) => x.status !== "done"),
     took: (r) => {
       held.delete(id); putTask(r); renderAll();
       const box = rowNode(id) && rowNode(id).querySelector(".quick");
@@ -77,21 +84,21 @@ function takeBack(t) {
     },
     failed: (e) => { if (h) h.busy = false; kitUndoClear(); toastStay(t.title + ": " + said(whyNot(e))); over(false); } }));
 }
-// The status a finished task had before: the last one its history names before "done". None named (never moved, or it came from the Board): To do.
-function statusBefore(t) {
+// The status a finished task had before: the last one its history names before "done". None named (never moved, or it came from the
+// Board): the one the page knows, else To do.
+function statusBefore(t, known) {
   let done = false;
   for (const h of t.history || []) for (const c of (h.what && Array.isArray(h.what.changed) ? h.what.changed : [])) {
     const s = String(c).startsWith("status:") ? String(c).slice(7) : null;
     if (s === "done") done = true; else if (s && done) return s;
   }
-  return "todo";
+  return known || "todo";
 }
 function reopen(t) {
   const id = t.task_id;
   if (held.has(id) || justMoved()) return;
   hold(t);
-  saveRun({ look: lookAt(id, (x) => x.status !== "done"), failed: notTaken(t),
-    send: async () => { const x = await api("task", { task_id: id }); return x.status !== "done" ? x : api("save", { task: { task_id: id, status: statusBefore(x) } }); },
+  saveRun({ look: lookAt(id, (x) => x.status !== "done"), failed: notTaken(t), send: undone(id),
     took: (r) => { settled(t, r, 3000); toast(tr("Reopened.")); renderAll(); } });
 }
 
@@ -219,13 +226,14 @@ function restoreTask(id, btn, title) {
 }
 function restoreTook(id, r) {
   restored.set(id, performance.now());
-  // Back in the live lists, unless it is a task finished more than 60 days ago: the lists would not hold it either.
-  if (!(r.status === "done" && r.done_at && Date.now() - new Date(r.done_at).getTime() > 60 * 86400000)) putTask(r);
+  putTask(r);
   const st = S.archive, i = st && st.list ? st.list.findIndex((x) => x.task_id === id) : -1;
   const more = !!(st && st.list && st.total > st.list.length);          // the archive holds more than is shown
   if (i >= 0) { st.list.splice(i, 1); st.total = Math.max(st.total - 1, st.list.length); }
   toast(tr("Restored."));
-  if (S.panel && S.panel.id === id) dropPanel(); else renderAll();
+  const stays = S.panel && S.panel.id === id && panelDirty();           // typed before it was archived: it can be saved now
+  if (S.panel && S.panel.id === id && !stays) dropPanel(); else renderAll();
+  if (stays) return;
   if (route().name === "archive") {
     focusArchive(Math.max(i, 0));
     if (more) loadArchive(true);                   // a hidden task takes the freed place, and the line says what is true

@@ -159,7 +159,7 @@ module.exports = async (run, browser) => {
     check("undo: a press on the ticked box does the same, and the bar goes", taskOf(QUOTE).status === "in_progress" && !(await page.$(".kit-undo")) && (await ticked(page, QUOTE)) === "false");
     // it fails
     await page.click(box(QUOTE)); await undoText(page);
-    net.save = ["abort"]; net.task = ["abort"];
+    net.task = [undefined, "abort"]; net.save = ["abort"];                 // it is read first (what was it before?), then sent, then looked for
     await page.click(".kit-undo-btn"); await page.waitForSelector("#toast-stay p");
     check("undo: when it does not get through it is said, with the task's name, and the task is done", /^Send the watch quote: No connection\./.test((await stayed(page)).join()) && taskOf(QUOTE).status === "done" && !(await page.$(".kit-undo")), await stayed(page));
     await page.click("#toast-stay button");

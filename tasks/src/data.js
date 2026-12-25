@@ -62,6 +62,8 @@ function setRibbon(r) {
 // the same one. An answer older than what stands there already changes nothing.
 const olderThan = (t, x) => String(t.updated_at || "") < String((x && x.updated_at) || "");
 function putTask(t) { putRow(t); return panelTake(t); }
+// The lists hold what is finished for 60 days, and nothing that is archived.
+const outOfLists = (t) => t.archived || (t.status === "done" && !!t.done_at && Date.now() - new Date(t.done_at).getTime() > 60 * 86400000);
 let changes = 0;                   // how many answers were put in: a list asked for before the last of them is asked for again
 function putRow(t) {
   if (!S.doc || !t) return;
@@ -69,7 +71,7 @@ function putRow(t) {
   const list = S.doc.tasks, i = list.findIndex((x) => x.task_id === t.task_id);
   if (i < 0 || !olderThan(t, list[i])) {
     const lean = Object.assign({}, t); delete lean.comment_list; delete lean.history;
-    if (t.archived) { if (i >= 0) list.splice(i, 1); }
+    if (outOfLists(t)) { if (i >= 0) list.splice(i, 1); }
     else if (i >= 0) list[i] = lean; else list.push(lean);
   }
 }

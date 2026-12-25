@@ -4,7 +4,8 @@
    the box in use keeps the focus, the caret and the marked text, the keyboard keeps its place on a button or a row, and the page
    stays scrolled where it was. A new screen starts at its top. Both wait while a word is being put together in a box (a Russian or
    Android keyboard, the suggestions of a phone), while a list of choices is open and while a card is dragged: all would be lost
-   with the element they stand on. */
+   with the element they stand on. An answer that changes the open task waits with them (calm): what its boxes hold and what they show
+   are changed together or not at all, or the next letter would be written over what has just come in. */
 // what tells one of several alike apart, when it has no id
 const PLACE_KEYS = ["data-group", "data-scope", "data-v", "data-ribbon", "data-kit-key"];
 let drawing = false;               // something is being drawn: what the browser says about focus is not the person's doing
@@ -47,20 +48,22 @@ function focusGive(root, p) {
 
 /* What the drawing waits for: the word being put together, the card on its way, the list that is open (from the press that opens
    it until something is chosen or the person does anything else; at the longest a quarter of a minute). */
-let holds = null, holdTimer = null, later = { page: false, task: false };
-function holdOn(what) { holds = what; clearTimeout(holdTimer); if (what !== "word") holdTimer = setTimeout(holdOff, 15000); }
+let holds = null, holdAt = null, holdTimer = null, later = { page: false, task: false }, calmed = [];
+function holdOn(what, at) { holds = what; holdAt = at; clearTimeout(holdTimer); if (what !== "word") holdTimer = setTimeout(holdOff, 15000); }
 function holdOff() {
   if (!holds) return;
   holds = null; clearTimeout(holdTimer);
-  setTimeout(() => { if (holds) return; const l = later; later = { page: false, task: false }; if (l.page) renderAll(); if (l.task) renderPanel(); }, 0);          // after what the event itself does
+  setTimeout(() => { if (holds) return; const l = later, go = calmed; later = { page: false, task: false }; calmed = []; if (l.page) renderAll(); if (l.task) renderPanel(); go.forEach((f) => f()); }, 0);          // after what the event itself does
 }
-window.addEventListener("compositionstart", () => holdOn("word"), true);
+// for an answer: wait until no word and no list is open in the open task any more
+const calm = () => (holds && $("#task-panel") && $("#task-panel").contains(holdAt) ? new Promise((go) => calmed.push(go)) : null);
+window.addEventListener("compositionstart", (e) => holdOn("word", e.target), true);
 window.addEventListener("compositionend", holdOff, true);
-window.addEventListener("dragstart", () => holdOn("card"), true);
+window.addEventListener("dragstart", (e) => holdOn("card", e.target), true);
 ["dragend", "drop"].forEach((ev) => window.addEventListener(ev, () => { if (holds === "card") holdOff(); }, true));
 ["pointerdown", "pointermove", "keydown", "pointercancel", "wheel", "change", "focusout"].forEach((ev) => window.addEventListener(ev, (e) => {
   const list = e.target.localName === "select";
-  if (ev === "pointerdown" && list && holds !== "list") holdOn("list");
+  if (ev === "pointerdown" && list && holds !== "list") holdOn("list", e.target);
   else if (holds === "list" && (ev === "focusout" ? list : ev !== "pointermove" || !list)) holdOff();        // the press itself takes the focus from another box
 }, { capture: true, passive: true }));
 

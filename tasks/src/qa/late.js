@@ -230,9 +230,9 @@ module.exports = async (run, browser) => {
     const all = (title) => mock.tasks.filter((t) => t.title === title);
     const add = async (title) => { net.save = ["lost"]; net.snapshot = ["abort"]; await page.click("#new-task"); await page.waitForSelector("#task-form"); await page.fill("#t-title", title); await addStep(page, "Zz a step"); await page.click("#panel-save"); await page.waitForSelector("#panel-err:not([hidden])"); await still(page); };
     // I marked it done in the list myself
-    await add("Zz new one"); await refresh(page); await page.click(".task:has-text('Zz new one') .quick"); await still(page);
+    await add("Zz new one"); await refresh(page); await quiet(page, 600); await page.click(".task:has-text('Zz new one') .quick"); await still(page);
     await page.click("#panel-save"); await still(page);
-    check("new, done in the list, Add again: one task on file, and it stays done", all("Zz new one").length === 1 && all("Zz new one")[0].status === "done" && all("Zz new one")[0].checklist.length === 1, all("Zz new one").length);
+    check("new, done in the list, Add again: one task on file, and it stays done", all("Zz new one").length === 1 && all("Zz new one")[0].status === "done" && all("Zz new one")[0].checklist.length === 1, all("Zz new one"));
     check("new, Add again: 'Task added.', it is open under its own address", (await toastText(page)) === "Task added." && (await page.evaluate(() => location.hash)) === "#/my/" + all("Zz new one")[0].task_id, await page.evaluate(() => location.hash));
     await page.click("#panel-close"); await closed(page);
     // a colleague changed three things on it, and I changed one more in the form
@@ -289,7 +289,7 @@ module.exports = async (run, browser) => {
     // while the question about two changes stands open
     show(); await refresh(page); await openTitle(page, GIFTS); other("demo", "save", { task: { task_id: t.task_id, notes: "Zz their secret" } }); await page.fill("#t-notes", "Zz mine"); await page.click("#panel-save"); await clash(page); hide();
     await page.evaluate(() => { askAgain(); }); await page.waitForSelector("#panel-gone").catch(() => {});
-    check("gone: a question open over it goes too", !(await page.$("#clash")) && !/secret|gifting/.test(await visible(page)) && (await text(page, "#panel-kept")) === "NotesZz mine", await text(page, "#task-panel"));
+    check("gone: a question open over it goes too", !(await page.$("#clash")) && !/secret|gifting/.test(await visible(page)) && (await text(page, "#panel-kept")) === "Notesmine", await text(page, "#task-panel"));
     // a button of the list on a task that has gone
     await page.click("#panel-close"); await yes(page); await closed(page); show(); await refresh(page); await go(page, "#/team"); await quiet(page, 700); hide();
     await page.click(".task:has-text('gifting') .quick"); await still(page); await quiet(page, 400);

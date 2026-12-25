@@ -24,10 +24,15 @@ Object.assign(RU, {
      panel   the open task it belongs to: a way out of it waits
      send()  the request; what it answers goes to took(). false: not sent, the person stays. An error with .unsent: nothing left
      look()  after a lost answer: what is on file when it holds what was sent, else nothing
-     took(answer), failed(error): what is drawn and said. After a lock neither is called. */
+     took(answer), failed(error): what is drawn and said. After a lock neither is called.
+   An answer waits while a word or a list is open in the open task (calm, redraw.js). Refused because the task is not there for this
+   person any more: the open task is closed to them (panelGone, task.js) and nothing else is said. Refused for that, or because the task
+   is archived, the lists are old: they are asked for again. */
 let saveNow = null;                // the save on its way, the last one pressed: a promise that ends when it is answered
 let saveFails = 0;                 // how many were not taken: a way out that waited looks whether it has grown
 const mayBeSaved = (e) => !e.unsent && (!e.status || e.status >= 500);
+const NOT_THERE = "That task was not found.", ARCHIVED = "This task is archived. Restore it to change it.";
+const notThere = (e) => e.status === 409 && e.message === NOT_THERE;
 function saveRun(o) {
   const before = saveNow, token = S.token, p = o.panel || null, over = () => S.locked || S.token !== token;
   if (p) p.running++;
@@ -42,10 +47,15 @@ function saveRun(o) {
         }
       }
     }
+    if (!over()) await calm();
     if (p) p.running--;
     if (over()) return;
-    if (err) { saveFails++; o.failed(err); }
-    else if (r === false) saveFails++;
+    if (err) {
+      saveFails++;
+      if (notThere(err) || err.message === ARCHIVED) loadTasks(true);
+      if (p && notThere(err)) { await panelAgain(p); if (p.gone || over()) return; }
+      o.failed(err);
+    } else if (r === false) saveFails++;
     else o.took(r);
   })().catch((e) => { saveFails++; console.error(e); });
   saveNow = run;
@@ -53,7 +63,7 @@ function saveRun(o) {
   return run;
 }
 // Why something was not saved, in the page's language when it is drawn.
-const whyNot = (e) => () => e.say() + (e.unsure ? " " + tr("It may have been saved. Press again: the page looks first, so nothing is saved twice.") : "");
+const whyNot = (e) => Object.assign(() => e.say() + (e.unsure ? " " + tr("It may have been saved. Press again: the page looks first, so nothing is saved twice.") : ""), { en: e.message });
 const said = (w) => (typeof w === "function" ? w() : w || "");
 // look, for what one task shows: ask for it, and say whether it stands there
 const lookAt = (id, stands) => async () => { const t = await api("task", { task_id: id }); return stands(t) ? t : null; };
@@ -65,7 +75,9 @@ function saveQuick(t, change, stands, done) {
 }
 
 /* ------------------------------------------------- somebody else's changes
-   Three forms are compared: base (as the task was opened), mine (as it stands in the form) and now (as it is on file). */
+   Three forms are compared: base (as the task was opened), mine (as it stands in the form) and now (as it is on file). A fourth
+   thing comes in after a lost answer: what was sent then (sent). Where the task on file holds it by now it was my own save, not
+   somebody else's: the comparison goes on from there. sent: { a field: its value, clients: [ids], steps: [the new ones] }. */
 const FIELDS = [["title", "Title"], ["scope_id", "Scope"], ["owner", "Owner"], ["helper", "With"], ["due_on", "Due"], ["priority", "Priority"], ["status", "Status"],
   ["notes", "Notes"], ["piece_ref", "Piece"], ["sensitive", "Sensitive"]];
 const LOGGED = { scope_id: "scope", due_on: "due", piece_ref: "piece" };          // how the task's history names a field, where that is another word
@@ -74,59 +86,74 @@ let stepKey = 0;                   // a step that is not saved yet is known by a
 const newStep = (body) => ({ item_id: null, k: ++stepKey, body, done: false });
 const copyForm = (f) => Object.assign({}, f, { clients: f.clients.map((c) => Object.assign({}, c)), checklist: f.checklist.map((c) => Object.assign({}, c)) });
 const newSteps = (f) => (f ? f.checklist.filter((c) => !c.item_id) : []);
+// What the service makes of a text: the ends go, and what is too long is cut (tsk_save).
+const LONGEST = { title: 200, helper: 80, notes: 8000, piece_ref: 80, step: 300 };
+const filed = (k, v) => (LONGEST[k] ? plain(v).slice(0, LONGEST[k]).trim() : plain(v));
 // The steps on file with my own changes on them: what I took away goes, what I added comes last, the rest is theirs. sent: my new
-// steps that were sent once already; they are found again by their words. ticks: what is ticked here and not answered yet.
+// steps that were sent once already; they are found again by their words (got: its number here → its id). ticks: what is ticked here
+// and not answered yet. late: [id, done] of a step of mine that was ticked after it was sent: that tick is still to be sent.
 function mergeSteps(base, mine, now, sent, ticks) {
-  const had = new Set(base.map((c) => c.item_id)), got = new Map(), free = now.filter((c) => !had.has(c.item_id));
-  for (const c of sent || []) { const i = free.findIndex((x) => x.body === c.body.trim().slice(0, 300)); if (i >= 0) got.set(c.k, free.splice(i, 1)[0].item_id); }
-  const has = new Set(mine.map((c) => c.item_id || got.get(c.k)));
-  const kept = now.filter((c) => has.has(c.item_id) || !(had.has(c.item_id) || [...got.values()].includes(c.item_id)))
-    .map((c) => ({ item_id: c.item_id, body: c.body, done: ticks && ticks.has(c.item_id) ? ticks.get(c.item_id) : c.done }));
+  const had = new Set(base.map((c) => c.item_id)), got = new Map(), was = new Map(), late = [], free = now.filter((c) => !had.has(c.item_id));
+  for (const c of sent || []) { const i = free.findIndex((x) => x.body === filed("step", c.body)); if (i >= 0) { const id = free.splice(i, 1)[0].item_id; got.set(c.k, id); was.set(id, c); } }
+  const has = new Map(mine.map((c) => [c.item_id || got.get(c.k), c]));
+  const kept = now.filter((c) => has.has(c.item_id) || !(had.has(c.item_id) || was.has(c.item_id))).map((c) => {
+    const w = was.get(c.item_id), m = has.get(c.item_id);
+    if (w && m && m.done !== w.done && m.done !== c.done) late.push([c.item_id, m.done]);
+    return { item_id: c.item_id, body: c.body, done: w && m && m.done !== w.done ? m.done : ticks && ticks.has(c.item_id) ? ticks.get(c.item_id) : c.done };
+  });
   const added = mine.filter((c) => !c.item_id && !got.has(c.k)).map((c) => Object.assign({}, c));
-  return { list: kept.concat(added), changed: kept.length !== now.length || added.length > 0 };
+  return { list: kept.concat(added), changed: kept.length !== now.length || added.length > 0, got, late };
 }
 // The same for the clients. Without the CRM right they have no names and no numbers here, and stay as they are on file.
-function mergeClients(base, mine, now) {
+function mergeClients(base, mine, now, sent) {
   if (now.concat(base).some((c) => !c.client_id)) return { list: now, changed: false };
-  const had = new Set(base.map((c) => c.client_id)), has = new Set(mine.map((c) => c.client_id)), there = new Set(now.map((c) => c.client_id));
+  const ids = (list) => new Set(list.map((c) => c.client_id)), had = ids(base), has = ids(mine), there = ids(now);
+  if (sent) for (const id of new Set([...had, ...sent])) if (there.has(id) === sent.includes(id)) { if (there.has(id)) had.add(id); else had.delete(id); }
   const kept = now.filter((c) => has.has(c.client_id) || !had.has(c.client_id)), added = mine.filter((c) => !had.has(c.client_id) && !there.has(c.client_id));
   return { list: kept.concat(added), changed: kept.length !== now.length || added.length > 0 };
 }
-// What a save has to send, and the fields both have changed. sent: a form of mine whose answer never came (what it holds is mine,
-// not somebody else's); answer: "mine" or "theirs", once the question was asked.
-function meet(base, mine, now, sent, answer) {
+/* The task on file has moved while the form is open: what was not touched here follows it, what was typed stays, and a field that
+   both have changed keeps the base it had, so that Save asks about it.
+   → { base, form, left: what of sent is not on file (yet), late (mergeSteps) } */
+function rebase(base, mine, now, sent, ticks) {
+  const b = Object.assign({}, now), f = Object.assign({}, now), left = Object.assign({}, sent);
+  for (const [k] of FIELDS) {
+    const landed = k in left && plain(now[k]) === filed(k, left[k]) && plain(now[k]) !== plain(base[k]), was = landed ? left[k] : base[k];
+    if (landed) delete left[k];
+    if (mine[k] === was) continue;
+    f[k] = mine[k];
+    if (!landed && plain(mine[k]) !== plain(now[k])) b[k] = base[k];
+  }
+  const steps = mergeSteps(base.checklist, mine.checklist, now.checklist, left.steps, ticks);
+  f.clients = mergeClients(base.clients, mine.clients, now.clients, left.clients).list;
+  f.checklist = steps.list;
+  if (left.steps) left.steps = left.steps.filter((c) => !steps.got.has(c.k));
+  return { base: copyForm(b), form: copyForm(f), left, late: steps.late };
+}
+// What a save has to send, and the fields both have changed. picked: how the question about a field was answered, and for which
+// value of theirs: a field → { theirs, mine: true or false }. When theirs has changed again it is asked again.
+function meet(base, mine, now, picked) {
   const out = {}, clash = [];
   for (const [k] of FIELDS) {
-    const m = plain(mine[k]), n = plain(now[k]);
+    const m = plain(mine[k]), n = plain(now[k]), said = picked.get(k), answered = !!said && said.theirs === n;
     if (m === plain(base[k]) || m === n) continue;
-    if (n === plain(base[k]) || (sent && n === plain(sent[k])) || answer === "mine") out[k] = mine[k];
-    else if (!answer) clash.push(k);
+    if (n === plain(base[k]) || (answered && said.mine)) out[k] = mine[k];
+    else if (!answered) clash.push(k);
   }
-  const clients = mergeClients(base.clients, mine.clients, now.clients), steps = mergeSteps(base.checklist, mine.checklist, now.checklist, newSteps(sent));
+  const clients = mergeClients(base.clients, mine.clients, now.clients), steps = mergeSteps(base.checklist, mine.checklist, now.checklist);
   if (clients.changed) out.clients = clients.list.map((c) => c.client_id);
   if (steps.changed) out.checklist = steps.list.map((c) => ({ item_id: c.item_id, body: c.body, done: c.done }));
   return { out, clash };
 }
-// The task on file has moved while the form is open: what was not touched here follows it, what was typed stays, and a field that
-// both have changed keeps the base it had, so that Save asks about it.
-function rebase(base, mine, now, sent, ticks) {
-  const b = Object.assign({}, now), f = Object.assign({}, now);
-  for (const [k] of FIELDS) {
-    if (plain(mine[k]) === plain(base[k])) continue;
-    f[k] = mine[k];
-    if (plain(mine[k]) !== plain(now[k])) b[k] = base[k];
-  }
-  f.clients = mergeClients(base.clients, mine.clients, now.clients).list;
-  f.checklist = mergeSteps(base.checklist, mine.checklist, now.checklist, newSteps(sent), ticks).list;
-  return { base: copyForm(b), form: copyForm(f) };
+// Does the task hold what was sent? The steps and the clients by what they are, not by their order. but: what the task's history says
+// was changed since, by its names there: that need not be as it was sent.
+function stands(t, out, but) {
+  const now = formOf(t), line = (list) => list.slice().sort().join("\n"), free = (name) => !!but && but.has(name);
+  return FIELDS.every(([k]) => !(k in out) || free(LOGGED[k] || k) || plain(now[k]) === filed(k, out[k]))
+    && (!out.clients || free("clients") || line(now.clients.map((c) => c.client_id)) === line(out.clients))
+    && (!out.checklist || free("checklist") || line(now.checklist.map((c) => c.body)) === line(out.checklist.map((c) => filed("step", c.body))));
 }
-// Does the task hold what was sent? The steps and the clients by what they are, not by their order.
-function stands(t, out) {
-  const now = formOf(t), line = (list) => list.slice().sort().join("\n");
-  return FIELDS.every(([k]) => !(k in out) || plain(now[k]) === (k === "title" ? plain(out[k]).slice(0, 200) : plain(out[k])))
-    && (!out.clients || line(now.clients.map((c) => c.client_id)) === line(out.clients))
-    && (!out.checklist || line(now.checklist.map((c) => c.body)) === line(out.checklist.map((c) => c.body.trim().slice(0, 300))));
-}
+const changedSince = (t) => new Set((t.history || []).filter((h) => h.action === "changed" && h.what && Array.isArray(h.what.changed)).flatMap((h) => h.what.changed.map((c) => String(c).split(":")[0])));
 const fieldWords = (k, v) => (k === "scope_id" ? scopeName(v) : k === "owner" ? v || tr("Nobody") : k === "due_on" ? (v ? fmtDate(v) : tr("(empty)")) : k === "priority" ? tr(v === "high" ? "High" : "Normal")
   : k === "status" ? statusName(v) : k === "sensitive" ? tr(v ? "Sensitive" : "Not sensitive") : String(v || "").trim() || tr("(empty)"));
 // The question about the fields both have changed. → "mine", "theirs", or null: back to the task, nothing sent
@@ -140,11 +167,18 @@ function askClash(keys, mine, t) {
   return new Promise((done) => {
     let answer = null;
     const opened = performance.now(), take = (v) => () => { if (performance.now() - opened < 300) return false; answer = v; };      // a double tap on Save answers nothing
-    const d = kitDialog({ title: tr("Somebody else changed this too"), body, lang: LANG, focus: "cancel", onClose: () => done(answer),
+    askWindow({ title: tr("Somebody else changed this too"), body, focus: "cancel", onClose: () => done(answer),
       actions: [{ label: tr("Back"), cancel: true }, { label: tr("Take theirs"), onClick: take("theirs") }, { label: tr("Keep mine"), primary: true, onClick: take("mine") }] });
-    d.el.querySelector(".kit-dlg").classList.add("kit-confirm");         // the kit's look of a question's buttons
   });
 }
+// A window of this tool's own, with the kit's look of a question. It may hold the text of a task: on a lock, and when the task goes, it
+// closes as "Back" does (the kit closes its own by itself).
+let askOpen = null;
+function askWindow(o) {
+  const d = askOpen = kitDialog(Object.assign({ lang: LANG }, o, { onClose: () => { if (askOpen === d) askOpen = null; o.onClose(); } }));
+  d.el.querySelector(".kit-dlg").classList.add("kit-confirm");
+}
+function askClose() { if (askOpen) askOpen.close(false); }
 
 /* ------------------------------------------------------------ the ways out */
 // Text in the comment box or the "Add a step" field: not sent, not added.
@@ -158,7 +192,8 @@ const panelDirty = () => typed().some(Boolean);
 function typed() {
   const p = S.panel;
   if (S.locked || !p) return ["", "", ""];
-  return [formDirty(p) && !(p.busy && formKey(p.form) === p.sentKey) ? formKey(p.form) : "", pendingComment(p) && p.comment !== p.sending ? p.comment : "", pendingStep(p) ? p.step : ""];
+  if (p.gone) return [p.gone.length ? JSON.stringify(p.gone) : "", "", ""];
+  return [formDirty(p) && !(p.busy && p.saving && formKey(p.form) === formKey(p.saving.form)) ? formKey(p.form) : "", pendingComment(p) && p.comment !== p.sending ? p.comment : "", pendingStep(p) ? p.step : ""];
 }
 // Is there more than a person has agreed to drop? (A comment that was on its way has left the box by then.)
 const typedMore = (agreed) => typed().some((x, i) => x && !(agreed && (i === 1 ? agreed[i].includes(x) : agreed[i] === x)));
