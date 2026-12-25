@@ -98,6 +98,14 @@ const FILTER_V2_ENABLED = Deno.env.get("CATALOGUE_FILTER_V2_ENABLED") === "true"
 // the sisters: `fold_buyers`, or `fold_buyers_count` for people who may not see clients. `offered: true` leaves sold-out
 // references out of the filtered list (client view). Not asked, every answer is as before. Needs 20270106_cat_fold_02_page.sql.
 //
+// v25 — 25 Dec 2026. Reserved and Marketing. A request with `piece_states: true` (the page's staff view; the reference says
+// capabilities.piece_states) gets, on a model page, each colour's pieces one by one with what they are (`piece_states`:
+// in stock, reserved, booked out = "Marketing", damaged; until when, for whom, the note) and `can_reserve`; in the filter
+// it may choose "damaged", "reserved" and "marketing", which find every design with such a piece. The client's name goes
+// only to people who may see clients, the others get the client's reference. `set_piece_state` reserves a piece, lends it
+// to marketing or puts it back in stock; who may is the database's to say (cat_set_piece_state), and its refusal comes
+// back as 409 with its own words. Not asked, every answer is as before. Needs 20270120_cat_state_01_labels.sql.
+//
 // The source lives in the repository at catalogue/src/api/index.ts and is kept
 // identical to the deployed function.
 
@@ -193,6 +201,19 @@ const patch = async (path: string, row: unknown) =>
   (await db(path, { method: "PATCH", body: JSON.stringify(row) }, { Prefer: "return=representation" })).body;
 const rpc = async (fn: string, args: Record<string, unknown>) =>
   (await db(`rpc/${fn}`, { method: "POST", body: JSON.stringify(args) })).body;
+// For the functions that refuse with a sentence meant for the person (a plain `raise exception`, SQLSTATE P0001): it goes
+// to the page as 409, word for word. Not 403, which the page takes for a lost session. Any other fault stays a 500.
+async function rpcSays(fn: string, args: Record<string, unknown>) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: "POST", headers: { ...DB_HEADERS, "Content-Type": "application/json" }, body: JSON.stringify(args),
+  });
+  const text = await res.text();
+  if (res.ok) return text ? JSON.parse(text) : null;
+  let err: { code?: string; message?: string } = {};
+  try { err = JSON.parse(text); } catch { /* not JSON */ }
+  if (err.code === "P0001" && err.message) throw new HttpErr(409, err.message);
+  throw new HttpErr(500, `database rejected the request (${res.status}): ${text}`);
+}
 
 // ------------------------------------------------------------- sanitisation
 function str(v: unknown, max: number): string | null {
@@ -318,17 +339,18 @@ async function putObject(path: string, bytes: Uint8Array) {
 }
 
 // --------------------------------------------------------------- session mgmt
-interface Session { name: string; canManage: boolean; canSeeClients: boolean }
+interface Session { name: string; canManage: boolean; canSeeClients: boolean; canReserve: boolean }
 
 async function requireSession(token: unknown): Promise<Session> {
   const s = await sessionOf(token, "catalogue");
   const name = s.name;
   const users = await select(
-    `board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=can_view_catalogue,can_manage_catalogue,can_view_crm`,
+    `board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=can_view_catalogue,can_manage_catalogue,can_view_crm,can_reserve_pieces,can_manage_stock`,
   );
   const user = users?.[0];
   if (!user || !user.can_view_catalogue) throw new HttpErr(403, "This account does not have access to the catalogue.");
-  return { name, canManage: !!user.can_manage_catalogue, canSeeClients: !!user.can_view_crm };
+  return { name, canManage: !!user.can_manage_catalogue, canSeeClients: !!user.can_view_crm,
+    canReserve: !!(user.can_reserve_pieces || user.can_manage_stock) };   // what the page shows; the database decides (ops_has_right)
 }
 
 async function requireManager(token: unknown): Promise<Session> {
@@ -348,6 +370,27 @@ function heldOut(row: Row, reasons: boolean): Row {
   return { ...rest, held, ...(reasons ? { qty_damaged: n[0], qty_reserved: n[1], qty_booked_out: n[2] } : {}) };
 }
 const asksReasons = (body: Row) => body.held_reasons === true;
+
+// --------------------------------------------------------------- the pieces and their labels
+// Every piece in the house of these colours, for staff's page: what it is and, when reserved or lent, until when, for whom
+// and why. The note of a damaged piece stays in Inventory, where it is written.
+const isDay = (t: string) => /^\d{4}-\d{2}-\d{2}$/.test(t) && !isNaN(Date.parse(t + "T00:00:00Z")) && new Date(t + "T00:00:00Z").toISOString().slice(0, 10) === t;
+const PIECE_STATES = ["in_stock", "reserved", "booked_out", "damaged"];
+async function pieceStatesOf(vids: string[], names: boolean): Promise<Record<string, Row[]>> {
+  if (!vids.length) return {};
+  const rows: Row[] = await select(`ops_pieces?variant_id=in.${inList(vids)}&state=in.${inList(PIECE_STATES)}` +
+    `&select=piece_id,variant_id,serial,size,state,hold_until,hold_client_id,state_note&order=size.asc.nullslast,serial,piece_id`);
+  const ids = names ? [...new Set(rows.map((p) => p.hold_client_id).filter(Boolean))] as string[] : [];
+  const who = ids.length ? await select(`crm_queue?client_id=in.${inList(ids)}&select=client_id,display_name`) : [];
+  const name = new Map(who.map((c: { client_id: string; display_name: string }) => [c.client_id, c.display_name]));
+  const by: Record<string, Row[]> = {};
+  for (const p of rows) {
+    const lent = p.state === "reserved" || p.state === "booked_out", client = p.hold_client_id as string | null;
+    (by[p.variant_id as string] ??= []).push({ piece_id: p.piece_id, serial: p.serial, size: p.size, state: p.state,
+      ...(lent ? { until: p.hold_until, client, note: p.state_note, ...(client && name.has(client) ? { client_name: name.get(client) } : {}) } : {}) });
+  }
+  return by;
+}
 
 // --------------------------------------------------------------- folds
 // The sisters of these references, for a page that asks: {model_id: {fold_id, design_no, versions}}.
@@ -465,7 +508,7 @@ if (body.filter_version === 2 || action === "facets") {
       openReports = Number((headers.get("content-range") ?? "/0").split("/")[1]) || 0;
     }
     const { folds: _on, ...rest } = ref ?? {};
-    return { ...rest, capabilities: { filter_version: FILTER_V2_ENABLED ? 2 : 1, held_reasons: true, folds: ref?.folds === true }, can_manage: s.canManage, open_reports: openReports,
+    return { ...rest, capabilities: { filter_version: FILTER_V2_ENABLED ? 2 : 1, held_reasons: true, piece_states: true, folds: ref?.folds === true }, can_manage: s.canManage, open_reports: openReports,
       photo_base: `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/` };
   }
 
@@ -499,13 +542,13 @@ if (body.filter_version === 2 || action === "facets") {
   if (action === "model") {
     const s = await requireSession(body.token);
     const id = modelId(body.model_id);
-    const reasons = asksReasons(body);
+    const reasons = asksReasons(body), asksPieces = body.piece_states === true;
     const models = await select(`cat_models?model_id=eq.${encodeURIComponent(id)}&hidden=is.false&select=${LIST_COLUMNS},arrival_years,brand_raw,updated_at`);
     const model = models?.[0];
     if (!model) throw new HttpErr(404, "That model is not in the catalogue.");   // also a hidden design
     const variants = await select(`cat_variants?model_id=eq.${encodeURIComponent(id)}&select=${VARIANT_COLUMNS}&order=sort_order`);
     const vids = variants.map((v: { variant_id: string }) => v.variant_id);
-    const [pieces, attrs, expected, links, photos, incoming, bought] = await Promise.all([
+    const [pieces, attrs, expected, links, photos, incoming, bought, labelled] = await Promise.all([
       vids.length ? select(`cat_live_pieces?variant_id=in.${inList(vids)}&select=variant_id,serial,size,price_uzs&order=size.asc.nullslast,serial`) : [],
       vids.length ? select(`cat_attributes?variant_id=in.${inList(vids)}&select=variant_id,key,value,value_num,flag`) : [],
       select(`cat_expected_keys?category=eq.${model.category}&select=key,section,crucial&order=sort_order`),
@@ -514,6 +557,7 @@ if (body.filter_version === 2 || action === "facets") {
       vids.length ? select(`cat_live_incoming?variant_id=in.${inList(vids)}&select=variant_id,serial,size,shipment,shipped_on&order=size.asc.nullslast,serial`) : [],
       // Who bought it: every recorded client purchase of the design and of its sisters, newest first.
       rpc("cat_model_buyers", { p_model: id }),
+      asksPieces ? pieceStatesOf(vids, s.canSeeClients) : {},
     ]);
     const folds = await foldsOf([id, ...links.map((l: { linked_model_id: string }) => l.linked_model_id)], body);
     const sisters = (folds[id]?.versions ?? []).filter((v) => v.model_id !== id);
@@ -543,6 +587,7 @@ if (body.filter_version === 2 || action === "facets") {
         .map(({ variant_id: _v, ...p }: Record<string, unknown>) => p),
       transit: incoming.filter((p: { variant_id: string; serial: string }) => p.variant_id === v.variant_id && !inStockSerials.has(p.serial))
         .map(({ variant_id: _v, ...p }: Record<string, unknown>) => p),
+      ...(asksPieces ? { piece_states: labelled[v.variant_id] ?? [] } : {}),
       attributes: Object.fromEntries(attrs.filter((a: { variant_id: string }) => a.variant_id === v.variant_id)
         .map((a: { key: string; value: string; value_num: number | null; flag: string }) => [a.key, attr(a)])),
     }));
@@ -564,7 +609,7 @@ if (body.filter_version === 2 || action === "facets") {
     const sold = s.canSeeClients ? { buyers, ...(sisters.length ? { fold_buyers: all } : {}) } : { buyers_count: piecesSold(buyers), ...(sisters.length ? { fold_buyers_count: piecesSold(all) } : {}) };
     const borrow: Record<string, unknown> = {};
     for (const a of lent) if (a.value && !borrow[a.key]) borrow[a.key] = attr(a);
-    return { model: { ...heldOut(model, reasons), ...(folds[id] ? { fold: folds[id] } : {}) }, variants: out, ...(sisters.length ? { borrow } : {}), expected, linked, reports, photos, ...sold,
+    return { model: { ...heldOut(model, reasons), ...(folds[id] ? { fold: folds[id] } : {}) }, variants: out, ...(asksPieces ? { can_reserve: s.canReserve } : {}), ...(sisters.length ? { borrow } : {}), expected, linked, reports, photos, ...sold,
       photo_base: `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/` };
   }
 
@@ -587,6 +632,22 @@ if (body.filter_version === 2 || action === "facets") {
       message, reported_by: s.name,
     });
     return { ok: true, id: rows?.[0]?.id };
+  }
+
+  // Reserved, Marketing (the database's "booked_out") or back in stock. `from` is what the person saw: when the piece has
+  // changed since, the database refuses.
+  if (action === "set_piece_state") {
+    const s = await requireSession(body.token);
+    const piece = str(body.piece_id, 40);
+    if (!piece || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(piece)) throw new HttpErr(400, "Say which piece.");
+    const from = enumOrNull(body.from, ["in_stock", "reserved", "booked_out"], "state"), state = enumOrNull(body.state, ["in_stock", "reserved", "booked_out"], "state");
+    if (!from || !state) throw new HttpErr(400, "Unknown state.");
+    const until = str(body.until, 40);
+    // a day that is not one (31 June) would otherwise be the database's fault, not the person's
+    if (until && !isDay(until)) throw new HttpErr(400, "That is not a date.");
+    await rpcSays("cat_set_piece_state", { p_piece: piece, p_from: from, p_state: state, p_actor: s.name,
+      p_note: str(body.note, 2000), p_client: str(body.client, 40), p_until: until });
+    return { ok: true };
   }
 
   // The catalogue owner takes the "new design" mark off once the model is filled in.

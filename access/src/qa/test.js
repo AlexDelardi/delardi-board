@@ -196,7 +196,7 @@ async function shot(page, name, full) {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
     check("people: the active people, in order, each a card", JSON.stringify(await names(page, "#people-on")) === JSON.stringify(["Zz Tessa Boss", "Zz Lena Lead", "Zz Rita Rep", "Zz Nina New", "Zz Peter Peek"]));
     const lena = await page.textContent('.person:has(.person-name:text-is("Zz Lena Lead"))');
-    check("people: a card says the role, the rep name, the last sign-in and how many rights", /Head of Sales/.test(lena) && /Sales rep: Zz Lena L\./.test(lena) && /Last sign-in 2 Mar 2031/.test(lena) && /9 of 25 rights/.test(lena), lena);
+    check("people: a card says the role, the rep name, the last sign-in and how many rights", /Head of Sales/.test(lena) && /Sales rep: Zz Lena L\./.test(lena) && /Last sign-in 2 Mar 2031/.test(lena) && /9 of 26 rights/.test(lena), lena);
     check("people: it says whether the passcode can be looked up", /Passcode set earlier/.test(lena) && /Passcode can be looked up/.test(await page.textContent('.person:has(.person-name:text-is("Zz Rita Rep"))')));
     check("people: my own card is marked", /This is you\./.test(await page.textContent('.person:has(.person-name:text-is("Zz Tessa Boss"))')) && !/This is you/.test(lena));
     check("people: no sign-in is said, not left blank", /No sign-in on record/.test(await page.textContent('.person:has(.person-name:text-is("Zz Nina New"))')));
@@ -215,7 +215,7 @@ async function shot(page, name, full) {
     const sent = callsOf("save_person").slice(-1)[0].person;
     check("panel: only the role, the rep name and Sells are sent", JSON.stringify(Object.keys(sent).sort()) === JSON.stringify(["person_id", "rep", "role", "sells"]) && sent.role === "Senior Sales Rep" && sent.sells === false);
     check("panel: saved, and the card behind follows", person("Zz Nina New").rep === "Zz Nina N." && /Senior Sales Rep/.test(await page.textContent('.person:has(.person-name:text-is("Zz Nina New"))')) && await page.isDisabled("#panel-save"));
-    check("panel: a link goes to this person's rights", /2 of 25 rights/.test(await page.textContent("#panel-rights")));
+    check("panel: a link goes to this person's rights", /2 of 26 rights/.test(await page.textContent("#panel-rights")));
     // a refusal is shown in the panel
     mock.failNext = "save_person";
     await page.fill("#p-role", "Other"); await page.click("#panel-save");
@@ -280,7 +280,7 @@ async function shot(page, name, full) {
     await page.waitForSelector("#code-dialog");
     const code = await page.textContent("#code-out");
     check("add: the passcode is shown once, to hand over", /^[a-z]+\d{4}$/.test(code) && mock.codes[person("Zz Omar Fresh").person_id] === code && /Passcode for Zz Omar Fresh/.test(await page.textContent("#code-dialog")), code);
-    check("add: the person is in the list with the copied rights", (await names(page, "#people-on")).includes("Zz Omar Fresh") && /4 of 25 rights/.test(await page.textContent('.person:has(.person-name:text-is("Zz Omar Fresh"))')) && person("Zz Omar Fresh").rights.can_edit_crm && !person("Zz Omar Fresh").rights.can_manage_access);
+    check("add: the person is in the list with the copied rights", (await names(page, "#people-on")).includes("Zz Omar Fresh") && /4 of 26 rights/.test(await page.textContent('.person:has(.person-name:text-is("Zz Omar Fresh"))')) && person("Zz Omar Fresh").rights.can_edit_crm && !person("Zz Omar Fresh").rights.can_manage_access);
     check("add: the panel is closed behind the passcode", !(await page.$("#person-panel")));
     await page.click("#code-ok");
     check("add: closed, the passcode is nowhere on the page", !(await page.$("#code-dialog")) && !(await page.content()).includes(code) && !(await page.evaluate((c) => JSON.stringify(S).includes(c), code)));
@@ -630,7 +630,7 @@ async function shot(page, name, full) {
     const { ctx, page, errors } = await setup(browser, { width: 1440, height: 900 });
     await go(page, "#/rights"); await page.waitForSelector("#matrix");
     check("rights: a column per active person, a row per right, grouped by tool", JSON.stringify(await page.$$eval("#matrix thead th.r-person", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Zz Tessa Boss", "Zz Lena Lead", "Zz Rita Rep", "Zz Nina New", "Zz Peter Peek"])
-      && (await page.$$("#matrix tbody tr[data-right]")).length === 25 && JSON.stringify(await page.$$eval("#matrix tr.r-group", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["CRM", "Catalogue", "Cash Registry", "Inventory Management", "Performance Dashboard", "Task Manager", "Access Management"]));
+      && (await page.$$("#matrix tbody tr[data-right]")).length === 26 && JSON.stringify(await page.$$eval("#matrix tr.r-group", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["CRM", "Catalogue", "Cash Registry", "Inventory Management", "Performance Dashboard", "Task Manager", "Access Management"]));
     check("rights: each row says what the right allows", /Open the CRM: client list, client cards, phone numbers\./.test(await page.textContent('#matrix tr[data-right="can_view_crm"] th')));
     const cell = (n, k) => `.cell[data-person="${person(n).person_id}"][data-right="${k}"]`;
     check("rights: the cells show what each person has", (await page.getAttribute(cell("Zz Lena Lead", "can_manage_stock"), "aria-pressed")) === "true" && (await page.getAttribute(cell("Zz Rita Rep", "can_view_stock"), "aria-pressed")) === "false"
@@ -639,7 +639,7 @@ async function shot(page, name, full) {
     check("rights: Suggestions inbox (the Tasks inbox is gone) has no row though the snapshot still sends the key and people still hold it; it is not counted",
       mock.RIGHTS.includes("can_view_email_suggestions") && person("Zz Tessa Boss").rights.can_view_email_suggestions === true && !(await page.$('[data-right="can_view_email_suggestions"]'))
       && !/Suggestions inbox|Task suggestions drafted/.test(await page.textContent("#rights-host")), await page.textContent("#rights-host"));
-    check("rights: every cell is a 44 px target", await page.$$eval("#matrix .cell", (cs) => cs.length === 125 && cs.every((c) => { const r = c.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })));
+    check("rights: every cell is a 44 px target", await page.$$eval("#matrix .cell", (cs) => cs.length === 130 && cs.every((c) => { const r = c.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })));
     check("rights: the Stock group has the Edit stock records row, after Manage stock", /Editor mode on the piece sheet/.test(await page.textContent('#matrix tr[data-right="can_edit_stock"] th')) && JSON.stringify(await page.$$eval('#matrix tbody tr[data-right]', (rs) => rs.map((r) => r.dataset.right).filter((k) => /_stock$/.test(k)))) === JSON.stringify(["can_view_stock", "can_manage_stock", "can_edit_stock"]) && /Edit stock records/.test(await page.getAttribute(cell("Zz Rita Rep", "can_edit_stock"), "aria-label")));
     check("rights: Edit stock records is disabled while Manage stock is off, with the hint", await page.isDisabled(cell("Zz Rita Rep", "can_edit_stock")) && (await page.getAttribute(cell("Zz Rita Rep", "can_edit_stock"), "title")) === 'Needs "Manage stock".' && await page.isEnabled(cell("Zz Lena Lead", "can_edit_stock")));
     const editCalls = callsOf("set_right").length;
@@ -691,7 +691,7 @@ async function shot(page, name, full) {
     await go(page, "#/rights"); await page.waitForSelector("#who");
     check("rights (phone): one person at a time, chosen from a list", !(await page.$("#matrix")) && JSON.stringify(await page.$$eval("#who option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["Zz Tessa Boss · Retail Director", "Zz Lena Lead · Head of Sales", "Zz Rita Rep · Sales Rep", "Zz Nina New · Sales Rep", "Zz Peter Peek · Managing Partner"]));
     await page.selectOption("#who", { label: "Zz Rita Rep · Sales Rep" });
-    check("rights (phone): every right is a row with its words and On or Off", (await page.$$("#rights-host .cell.row")).length === 25 && /See clients/.test(await page.textContent('.cell.row[data-right="can_view_crm"]')) && /On$/.test((await page.textContent('.cell.row[data-right="can_view_crm"]')).trim()) && /Off$/.test((await page.textContent('.cell.row[data-right="can_view_stock"]')).trim()));
+    check("rights (phone): every right is a row with its words and On or Off", (await page.$$("#rights-host .cell.row")).length === 26 && /See clients/.test(await page.textContent('.cell.row[data-right="can_view_crm"]')) && /On$/.test((await page.textContent('.cell.row[data-right="can_view_crm"]')).trim()) && /Off$/.test((await page.textContent('.cell.row[data-right="can_view_stock"]')).trim()));
     await page.click('.cell.row[data-right="can_view_stock"]');
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Zz Rita Rep: See stock is on.");
     check("rights (phone): a tap switches it, and the person stays chosen", person("Zz Rita Rep").rights.can_view_stock && (await page.$eval("#who", (s) => s.options[s.selectedIndex].textContent)) === "Zz Rita Rep · Sales Rep" && /On$/.test((await page.textContent('.cell.row[data-right="can_view_stock"]')).trim()));

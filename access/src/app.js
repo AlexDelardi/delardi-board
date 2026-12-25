@@ -23,7 +23,8 @@ const GROUPS = [
     ["can_import_crm", "Colibri import", "Load the Colibri client and purchase files."]]],
   ["catalogue", [
     ["can_view_catalogue", "See the Catalogue", "Browse pieces and prices, build a selection."],
-    ["can_manage_catalogue", "Manage the Catalogue", "Completeness sort, to-be-confirmed filter, error reports."]]],
+    ["can_manage_catalogue", "Manage the Catalogue", "Completeness sort, to-be-confirmed filter, error reports."],
+    ["can_reserve_pieces", "Reserve and lend pieces", "Mark a piece Reserved or Marketing in the Catalogue, and put it back in stock."]]],
   ["registry", [
     ["can_view_sales", "See tickets", "Open the till and look up past tickets."],
     ["can_post_sales", "Sell", "Post a sale, suspend and resume."],
@@ -31,7 +32,7 @@ const GROUPS = [
     ["can_manage_till", "Manage the till", "Switch Training and Live, clear test sales."]]],
   ["inventory", [
     ["can_view_stock", "See stock", "Pieces list, piece card, review queue."],
-    ["can_manage_stock", "Manage stock", "Reserve, book out, corrections, reviews, import."],
+    ["can_manage_stock", "Manage stock", "Reserve, lend to marketing, corrections, reviews, import."],
     ["can_edit_stock", "Edit stock records", "Editor mode on the piece sheet: status by hand, field corrections, photos."],
     ["can_view_cost", "See cost and margin", "Invoice price, landed cost, margin. Never for the floor."]]],
   ["performance", [
@@ -146,7 +147,7 @@ const RU = {
   // rights and tools
   "Clients": "Клиенты", "Catalogue": "Каталог", "Sales": "Продажи", "Stock": "Склад", "Performance": "Показатели", "Tasks": "Задачи", "Old Weekly Board": "Старая доска", "Other": "Другое",
   "See clients": "Видеть клиентов", "Edit clients": "Изменять клиентов", "See every rep's cockpit": "Видеть кабинеты всех продавцов", "Export to Excel": "Выгрузка в Excel", "Colibri import": "Импорт из Colibri",
-  "See the Catalogue": "Видеть каталог", "Manage the Catalogue": "Управлять каталогом", "See tickets": "Видеть чеки", "Sell": "Продавать", "Void a sale": "Отменять продажу",
+  "See the Catalogue": "Видеть каталог", "Manage the Catalogue": "Управлять каталогом", "Reserve and lend pieces": "Резервировать и выдавать изделия", "See tickets": "Видеть чеки", "Sell": "Продавать", "Void a sale": "Отменять продажу",
   "Edit Performance": "Редактировать показатели", "Manage the till": "Управлять кассой", "See stock": "Видеть склад", "Manage stock": "Управлять складом", "Edit stock records": "Редактировать записи склада", 'Needs "Manage stock".': "Нужно право «Управлять складом».",
   '"Edit stock records" needs "Manage stock".': "Для права «Редактировать записи склада» нужно право «Управлять складом».", "See cost and margin": "Видеть себестоимость и маржу",
   "See Performance": "Видеть показатели", "Shop floor tasks": "Задачи бутика", "Backoffice tasks": "Задачи бэк-офиса", "Assign and archive": "Назначать и архивировать",
@@ -158,6 +159,7 @@ const RU = {
   "Load the Colibri client and purchase files.": "Загружать файлы клиентов и покупок из Colibri.",
   "Browse pieces and prices, build a selection.": "Смотреть изделия и цены, собирать подборку.",
   "Completeness sort, to-be-confirmed filter, error reports.": "Сортировка по полноте, фильтр «уточняется», сообщения об ошибках.",
+  "Mark a piece Reserved or Marketing in the Catalogue, and put it back in stock.": "Ставить изделию в каталоге «В резерве» или «Маркетинг» и возвращать в наличие.",
   "Open the till and look up past tickets.": "Открывать кассу и искать прошлые чеки.",
   "Post a sale, suspend and resume.": "Проводить продажу, откладывать и возобновлять.",
   "Cancel a posted ticket.": "Отменять проведённый чек.",
@@ -166,7 +168,7 @@ const RU = {
   "My performance": "Мои результаты", "See own target, sales and programmes.": "Видеть свой план, продажи и программы.",
   "Switch Training and Live, clear test sales.": "Переключать обучение и боевой режим, очищать тестовые продажи.",
   "Pieces list, piece card, review queue.": "Список изделий, карточка изделия, очередь проверок.",
-  "Reserve, book out, corrections, reviews, import.": "Резерв, выдача, исправления, проверки, импорт.",
+  "Reserve, lend to marketing, corrections, reviews, import.": "Резерв, выдача в маркетинг, исправления, проверки, импорт.",
   "Editor mode on the piece sheet: status by hand, field corrections, photos.": "Режим редактора на карточке изделия: статус вручную, исправление полей, фото.",
   "Invoice price, landed cost, margin. Never for the floor.": "Цена по инвойсу, себестоимость, маржа. Не для торгового зала.",
   "Monthly figures, plan, incentive estimate.": "Месячные цифры, план, оценка мотивации.",
