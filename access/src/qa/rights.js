@@ -280,4 +280,95 @@ module.exports = async (run, browser) => {
       await ctx.close();
     }
   });
+
+  await run("who has this right", async () => {
+    mock.reset();
+    for (const n of ["Zz Rita Rep", "Zz Gone Gary"]) person(n).rights.can_export_crm = true;
+    for (const p of mock.people) p.rights.can_import_crm = false;
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/rights", keep: true });
+    const has = async (key) => { await page.selectOption("#who-right", key); await page.waitForTimeout(40); };
+    const said = () => page.textContent("#who-has-n");
+    check("who has it: one choice above the list: Everybody, then the 25 rights by group", await page.evaluate(() => { const s = document.querySelector("#who-right"); return s.options[0].textContent === "Everybody" && s.value === "" && s.options.length === 26 && s.querySelectorAll("optgroup").length === 7
+      && s.getBoundingClientRect().bottom < document.querySelector(".who-frame").getBoundingClientRect().top; }) && !(await page.$("#who-has-n")));
+    await has("can_export_crm");
+    check("who has it: only who has it, the switched-off in a group of their own, with the count", (await names(page, "#people-on")).join() === "Zz Tessa Boss,Zz Rita Rep" && (await names(page, "#people-off")).join() === "Zz Gone Gary" && !(await page.$("#people-test")) && (await said()) === "3 people have it, 1 of them switched off", await said());
+    await choose(page, "Zz Rita Rep"); await page.waitForSelector("#rights-host"); await choose(page, "Zz Tessa Boss");
+    check("who has it: the choice stays from person to person", (await page.inputValue("#who-right")) === "can_export_crm" && (await names(page, "#who-list")).length === 3);
+    await page.fill("#who-q", "rita");
+    check("who has it: the search looks among them", (await names(page, "#who-list")).join() === "Zz Rita Rep"); await page.fill("#who-q", "");
+    check("who has it: not in storage, not in the address", await page.evaluate(() => !/can_export/.test(JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + location.href)));
+    // taken away: out of the list, the rights stay on show
+    const sel = await cell(page, "Zz Rita Rep", "can_export_crm"); await page.click(sel); await yes(page); await page.waitForSelector(sel + '[aria-pressed="false"]');
+    check("who has it: taken away, the person leaves the list and their rights stay on show", (await names(page, "#who-list")).join() === "Zz Tessa Boss,Zz Gone Gary" && (await page.textContent("#rights-of")) === "Rights of Zz Rita Rep" && (await said()) === "2 people have it, 1 of them switched off", await said());
+    // an answer that is lost: neither has it nor has it not
+    const g = await cell(page, "Zz Gone Gary", "can_export_crm"); mock.lost.set_right = mock.lost.snapshot = "drop";
+    await page.click(g); await yes(page); await page.waitForSelector(g + " .again");
+    check("who has it: one that is not known stays in the list and is counted apart", (await names(page, "#people-off")).join() === "Zz Gone Gary" && (await said()) === "1 person has it, not known: 1", await said());
+    await page.click(g + " .again"); await page.waitForSelector(g + "[aria-pressed]");
+    await has("can_import_crm");
+    check("who has it: nobody is said in words", /Nobody has this right\./.test(await page.textContent("#who-groups")) && !(await page.$("#who-list .person")));
+    await has("");
+    check("who has it: Everybody brings the list back", (await names(page, "#who-list")).length === 7 && !(await page.$("#who-has-n")));
+    await has("can_export_crm"); await page.evaluate(() => lockDown()); await page.waitForTimeout(50);
+    check("who has it: a lock takes the choice along", await page.evaluate(() => !S.snap.has && !S.snap.hist));
+    check("who has it: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    const ph = await setup(browser, { width: 390, height: 844 }, { hash: "#/rights", touch: true }), opts = () => ph.page.$$eval("#who option", (os) => os.map((o) => (o.selected ? "*" : "") + o.textContent));
+    await ph.page.selectOption("#who-right", "can_view_performance"); await ph.page.waitForTimeout(40);
+    check("who has it (phone): the choice stands over the picker, and the picker follows", (await opts()).join("|") === "*Choose a person|Zz Tessa Boss · Retail Director|Zz Peter Peek · Managing Partner" && await ph.page.evaluate(() => document.querySelector("#who-right").getBoundingClientRect().bottom < document.querySelector("#who").getBoundingClientRect().top), await opts());
+    await go(ph.page, "#/rights/" + person("Zz Lena Lead").person_id); await ph.page.waitForSelector("#rights-host");
+    check("who has it (phone): somebody without it stays named in the picker, never another one", (await opts())[0] === "*Zz Lena Lead · does not have it", await opts());
+    await ph.page.selectOption("#who-right", "can_view_logins"); for (const p of mock.people) p.rights.can_import_crm = false;
+    await ph.page.click("#refresh"); await ph.page.waitForFunction(() => !S.snap.busy); await ph.page.selectOption("#who-right", "can_import_crm");
+    check("who has it (phone): nobody is said under the choice", (await ph.page.isVisible("#who-has-n")) && (await ph.page.textContent("#who-has-n")) === "Nobody has this right.");
+    await ph.ctx.close();
+  });
+
+  await run("rights look", async () => {
+    const S1 = require("./states_rights"), T = require("../../../qa/lib/v4tools.cjs");
+    mock.reset();
+    const boss = person("Zz Tessa Boss"), lena = person("Zz Lena Lead"), gary = person("Zz Gone Gary");
+    lena.rights.can_view_sales = false; lena.rights.can_post_sales = true; gary.rights.can_view_crm = true;
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/rights/" + boss.person_id, keep: true });
+    await page.waitForSelector("#rights-host");
+    const own = '.cell[data-right="can_manage_access"]', text = (k) => page.textContent(`#rights-host .cell[data-right="${k}"]`);
+    check("look: a lock stands on the seven that ask first and nowhere else, with its key", (await page.$$eval("#rights-host .cell", (cs) => cs.filter((c) => c.querySelector(".r-lock")).map((c) => c.dataset.right).sort().join())) === ["can_manage_access", "can_view_cost", "can_export_crm", "can_void_sales", "can_edit_performance", "can_view_manager_kpis", "can_view_my_performance"].sort().join() && (await page.textContent("#rights-lock")) === "asks before it changes"
+      && await page.$$eval("#rights-host .cell", (cs) => cs.every((c) => c.getAttribute("aria-describedby").split(" ").every((id) => document.getElementById(id)) && /rights-lock/.test(c.getAttribute("aria-describedby")) === !!c.querySelector(".r-lock"))));
+    check("look: one's own access has a tick in a dashed box and says why", (await box(page, own)) === "tick dashed" && /You cannot remove your own access to this tool\./.test(await page.textContent(own)));
+    check("look: two columns", (await page.$$eval(".r-col", (cs) => cs.map((c) => Math.round(c.getBoundingClientRect().top)))).every((t, i, a) => t === a[0]));
+    await choose(page, "Zz Lena Lead"); await page.waitForFunction(() => /Lena/.test(document.querySelector("#rights-of").textContent));
+    check("look: what needs another right is told apart from off and says what it needs", (await box(page, '.cell[data-right="can_edit_performance"]')) === "empty dashed" && (await box(page, '.cell[data-right="can_view_performance"]')) === "empty" && /Needs "See Performance"\./.test(await text("can_edit_performance")));
+    check("look: the sentence under a right says what goes with it", /"Edit stock records" goes off with it\./.test(await text("can_manage_stock")) && /Needs "Manage stock" and goes off with it\./.test(await text("can_edit_stock")) && /"Edit Performance" and "Managers' KPIs" go off with it\./.test(await text("can_view_performance")));
+    check("look: Sell without See tickets says so, quietly, and stays free to press", /"See tickets" is off: this person can sell, but cannot look up past tickets\./.test(await text("can_post_sales")) && await page.isEnabled('.cell[data-right="can_post_sales"]'));
+    await page.click('.cell[data-right="can_view_sales"]'); await page.waitForFunction(() => /See tickets is on/.test(document.querySelector("#toast").textContent));
+    check("look: with See tickets the line is gone", !/"See tickets" is off/.test(await text("can_post_sales")));
+    await choose(page, "Zz Gone Gary"); await page.waitForSelector("#rights-off");
+    await page.click('.cell[data-right="can_view_catalogue"]'); await page.waitForFunction(() => /See the Catalogue is on/.test(document.querySelector("#toast").textContent));
+    check("look: rights of somebody switched off are the real ones and can be changed", (await box(page, '.cell[data-right="can_view_crm"]')) === "tick" && gary.rights.can_view_catalogue && !gary.active && (await page.textContent("#rights-n")) === "2 of 25 rights");
+    // paper: one sheet for the rights, the history after it
+    await choose(page, "Zz Lena Lead"); await page.emulateMedia({ media: "print" }); await page.setViewportSize({ width: 718, height: 1032 });
+    const paper = await page.evaluate(() => ({ h: Math.round(document.querySelector("#rights-host").getBoundingClientRect().bottom), date: document.querySelector("#rights-date").textContent, shown: !!document.querySelector("#rights-date").getClientRects().length, next: getComputedStyle(document.querySelector("#rights-history")).breakBefore, list: !!document.querySelector("#who-list").getClientRects().length }));
+    check("paper: one person's rights end on the first sheet of A4, with the role and the date; the history starts on the next", paper.h <= 1020 && paper.shown && /^Head of Sales · As of \d{1,2} \w{3} \d{4}, \d\d:\d\d$/.test(paper.date) && paper.next === "page" && !paper.list, paper);
+    check("look: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    // as it is printed: one sheet for the rights and one for a short history, also for the longest texts
+    const sheets = {};
+    for (const lang of ["en", "ru"]) {
+      const o = await T.open(browser, { tool: "access", state: S1.state("rights-paper"), lang, w: 1280, h: 800 });
+      sheets[lang] = ((await o.page.pdf({ preferCSSPageSize: true })).toString("latin1").match(/\/Type\s*\/Page\b/g) || []).length;
+      await o.close();
+    }
+    check("paper: printed, a long name and role, switched off, with every reason: two sheets, the rights whole on the first", sheets.en === 2 && sheets.ru === 2, sheets);
+    // every width, both languages, 60 people, long names and roles
+    for (const [name, lang, w] of [["rights-rich", "ru", 360], ["rights-rich", "ru", 720], ["rights-rich", "ru", 1099], ["rights-rich", "ru", 1100], ["rights-rich", "en", 1850], ["rights-unsure", "ru", 360], ["rights-unsure", "ru", 1100], ["rights-who", "ru", 390], ["rights-off", "ru", 390]]) {
+      const o = await T.open(browser, { tool: "access", state: S1.state(name), lang, w, h: 900 });
+      const r = await o.page.evaluate(() => { const vis = (n) => n.getClientRects().length > 0, W = innerWidth;
+        return { wide: document.documentElement.scrollWidth - W, out: [...document.querySelectorAll("main *")].filter((n) => vis(n) && n.getBoundingClientRect().right > W + 1).length, boxes: [...document.querySelectorAll("main *")].filter((n) => vis(n) && !n.closest("select,.sr-only") && getComputedStyle(n).overflowX !== "visible" && n.scrollWidth > n.clientWidth + 1).length,
+          small: [...document.querySelectorAll("main button, main select, main input, main a")].filter((n) => vis(n) && (n.getBoundingClientRect().height < 43.5 || n.getBoundingClientRect().width < 43.5)).map((n) => n.id || n.className),
+          tiny: [...document.querySelectorAll("main *")].filter((n) => vis(n) && n.childNodes.length && [...n.childNodes].some((c) => c.nodeType === 3 && c.data.trim()) && parseFloat(getComputedStyle(n).fontSize) < 11).length,
+          cols: new Set([...document.querySelectorAll(".r-col")].map((c) => Math.round(c.getBoundingClientRect().left))).size, left: document.documentElement.lang === "ru" ? [...document.querySelectorAll("#rights-host .small:not(#rights-date), #rights-host .row-name, #rights-host .tag, #who-has .lbl, #who-has-n, #rights-history .h2, #rights-history .btn, .h-head span, .h-what")].map((n) => n.textContent).filter((t) => /[A-Za-z]{4,}/.test(t.replace(/Zz[^:]*|Colibri|Excel|Training|Live|refund sales/g, ""))) : [] }; });
+      check(`${name} ${lang} ${w}: nothing scrolls sideways, all to tap is 44 px, no tiny text, ${w >= 1100 ? "two columns" : "one column"}, no English left`, r.wide <= 0 && !r.out && !r.boxes && !r.small.length && !r.tiny && (r.cols === (w >= 1100 ? 2 : 1)) && !r.left.length && !o.errors.length, [r, o.errors]);
+      await o.close();
+    }
+  });
 };

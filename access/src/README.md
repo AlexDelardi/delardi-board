@@ -7,7 +7,7 @@ Five screens:
 | Screen | What |
 |---|---|
 | People | the list of people and beside it one person: role, sales rep name, Sells, switch off or on, show or issue a passcode; "+ Add a person" |
-| Rights | the same list and beside it the 25 rights of one person, in groups; a tap switches one at once (the seven sensitive ones, `can_manage_access`, `can_view_cost`, `can_export_crm`, `can_void_sales`, `can_edit_performance`, `can_view_manager_kpis`, `can_view_my_performance`, ask first; so does switching See Performance off for a person who has Edit Performance or Managers' KPIs, which go with it); the change history under it. Somebody switched off stands here with the rights they will have again |
+| Rights | the same list, above it "Who has this right?", and beside it the 25 rights of one person, in groups; a tap switches one at once (the seven sensitive ones, `can_manage_access`, `can_view_cost`, `can_export_crm`, `can_void_sales`, `can_edit_performance`, `can_view_manager_kpis`, `can_view_my_performance`, carry a lock and ask first; see "Rights that go together"); the change history under it. Somebody switched off stands here with the rights they will have again, and they can be changed |
 | Devices | the browsers remembered from earlier sign-ins: its number (#12, the one the pause notices name) and name (edited in the row), what the browser says, who first signed in on it, who used it, first seen, last used; Forget (asks first) |
 | Notices | security notices, newest first, unread marked, a filter by kind (a pause of one device and a pause of one person's new devices are separate kinds), "Mark these as read"; opening a notice marks it read |
 | Logins | who signed in to what (needs `can_view_logins`) |
@@ -31,6 +31,21 @@ Rules worth knowing:
 People and Rights share one list (`people.js`): search by name, role or sales rep name, and the groups "Active", "Switched off" and "Test logins" with their counts (a test login that is switched on says so). From 720 px it stands beside the person (320 px, 240 px below 900), below that a picker stands over the person. The layout follows the width alone.
 
 `#/people`, `#/people/<id>`, `#/people/new`, `#/rights`, `#/rights/<id>`, `#/devices`, `#/notices`, `#/logins` (`address.js`). Choosing a person is a step in the history, so Back goes to the one before; closing the card puts the list's address in the place of its own. Without an id, and with an id nobody has, the page says "Choose a person". It never shows somebody else instead.
+
+## Rights that go together (`rights.js`)
+
+`can_edit_performance` and `can_view_manager_kpis` need `can_view_performance`, `can_edit_stock` needs `can_manage_stock`: the database gives none of them without the other and takes them away with it (`GOES_WITH`, the same as in `acc_set_right`).
+
+- Switching off the one asks first and names what goes too. The words under each right say it as well.
+- Without the right it needs, a right cannot be pressed: a dashed box and "Needs …", so that it is not taken for "off". The same box stands on one's own `can_manage_access`.
+- While one of them is on its way the others wait ("Waits for …"). When its answer is lost and the reading fails, it is "Not known" together with what needs it, and no count claims a number ("? of 25 rights").
+- "Sell" without "See tickets" gets a quiet line. Nothing is held for it.
+
+**"Who has this right?"** filters the shared list (`whoList(id, { over, only, none })` in `people.js`): who has it, who may have it (not known, counted apart), the switched-off in their own group. The choice lives in the tab's memory (`S.snap.has`), not in storage or the address, and goes with a lock. Somebody without the right who is on show stays named in the picker.
+
+**History** (`history.js`): the snapshot brings the latest 200 lines; "Show older" asks for 100 more (action `history`), for one person or for everybody. Under Rights stands the history of the person on show, "Everybody" is a switch. The service from before wave 6 has no `log_total`: then there is no "Show older" and no total. `historyBox(personId)` is the same for the card: ten lines, "Show all"; `historyFollow()` brings an open one up to date after a reading. Older lines stand beside the snapshot (`S.snap.hist`) and go with a lock; if the snapshot no longer reaches them, they are let go rather than leaving a gap.
+
+On paper one person's rights are one sheet of A4 with the role and the date; the history starts on the next.
 
 ## The saving rule (`saving.js`)
 
@@ -120,7 +135,7 @@ One's own new passcode (slice 6.0, U1-4): issuing it ends the reader's own sessi
 | `people.js` | the shared list and picker, the screen People |
 | `card.js` | one person: the card, Add, switching on and off, the hand-over |
 | `codes.js` | passcodes on screen, looking one up, a new one |
-| `history.js` | the lines of the history: under Rights, and in a person's card |
+| `history.js` | the lines of the history, older ones on request: under Rights, and in a person's card |
 | `rights.js`, `devices.js`, `notices.js`, `logins.js` | the other screens |
 | `address.js` | the addresses, Back |
 | `css/` | the tool's own styles on top of the kit (`ui/kit.css`): `base.css`, a file per screen, `print.css` (paper: no bar, tabs, buttons, passcodes or cards) |
@@ -128,6 +143,7 @@ One's own new passcode (slice 6.0, U1-4): issuing it ends the reader's own sessi
 | `build.py` | builds `../index.html`: `python3 build.py`; it stops when a script or a style in the folder is not in its lists |
 | `api/index.ts` | `access-api`, the only route to the data; a session gives a name, the database decides |
 | `qa/mock.js`, `qa/test.js`, `qa/lib.js` | a stand-in for the API and the page's checks, a file per part: `node qa/test.js` for all, `node qa/test.js people rights` for some (`ONLY=`, `SHOTS=`); parts can run side by side |
+| `qa/states_rights.js` | the states of Rights and its history on invented data, for the checks and for pictures: `node qa/states_rights.js <folder> [states] [widths] [languages]` |
 | `qa/api.test.cjs` | `access-api` itself, compiled and run in Node against a stand-in database: `node qa/api.test.cjs` |
 
 The rules live in the database: `db/migrations/archive/20261125_acc_1_access.sql`, `20261125_acc_2_session.sql` and, for the hand-over of open tasks, `20261218_tsk_w3_2_archive_handover.sql`, checked by `db/tests/acc_t1_access.sql` (`db/dev/run_sql_tests.sh acc_`).

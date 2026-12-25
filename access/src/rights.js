@@ -76,9 +76,9 @@ function rightRow(p, key) {
   const goes = GOES_WITH[key] ? goesSaid(GOES_WITH[key]) : NEEDS[key] && !why ? tr('Needs "{right}" and goes off with it.', { right: rightName(NEEDS[key]) }) : null;
   const alone = key === "can_post_sales" && on && !unsure && !p.rights.can_view_sales && !S.saves[rightKey(p, "can_view_sales")];       // a hint only, nothing is held
   const words = el("span", { class: "row-l" }, el("span", { class: "row-name" }, rightName(key), GUARDED.has(key) ? lockMark() : null),
-    el("span", { class: "small row-what", id: "what-" + key }, tr(RIGHT_HINT[key]), goes ? " " + goes : null, GUARDED.has(key) ? el("span", { class: "sr-only", text: " (" + tr("asks before it changes") + ")" }) : null,
+    el("span", { class: "small row-what", id: "what-" + key }, tr(RIGHT_HINT[key]), goes ? el("span", { class: "row-goes", text: " " + goes }) : null,
       why ? el("span", { class: "row-why", text: why }) : null, alone ? el("span", { class: "row-why row-alone", text: tr('"See tickets" is off: this person can sell, but cannot look up past tickets.') }) : null));
-  const same = { "aria-label": label + (unsure ? ": " + tr("Not known") : ""), "aria-describedby": "what-" + key, "data-person": p.person_id, "data-right": key };
+  const same = { "aria-label": label + (unsure ? ": " + tr("Not known") : ""), "aria-describedby": "what-" + key + (GUARDED.has(key) ? " rights-lock" : ""), "data-person": p.person_id, "data-right": key };
   // neither on nor off: the answer was lost and the reading after it did not come
   if (unsure) return el("div", { class: "cell row unsure", role: "group", ...same }, words, el("span", { class: "row-end" }, el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), unsureAt(id) ? againBtn("snap") : null));
   return el("button", { type: "button", class: "cell row" + (own || needs ? " locked" : wait || S.saves[id] ? " held" : ""), "aria-pressed": on ? "true" : "false", ...same, title: why || label,

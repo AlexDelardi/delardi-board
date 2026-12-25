@@ -45,7 +45,7 @@ function passcodeNote(kind, u, p) {
   note(kind, kind === "passcode_shown" ? "Passcode looked up: " + p.name + ", by " + u.name + "." : "New passcode for an administrator: " + p.name + ", issued by " + u.name + ".",
     { at: new Date().toISOString(), person: u.name, data: { who: u.name, whose: p.name }, read: kind === "passcode_shown" && !others });
 }
-const log = (actor, p, action, field, o, n) => history.unshift({ log_id: ++hseq, at: new Date(Date.UTC(2031, 2, 3, 8, 0, hseq)).toISOString(), actor, person_id: p.person_id, person: p.name, action, field: field || null, old_value: o === undefined ? null : o, new_value: n === undefined ? null : n });
+const log = (actor, p, action, field, o, n) => history.unshift({ log_id: hseq = Math.max(hseq, ...history.slice(0, 1).map((h) => h.log_id)) + 1, at: new Date(Date.UTC(2031, 2, 3, 8, 0, hseq)).toISOString(), actor, person_id: p.person_id, person: p.name, action, field: field || null, old_value: o === undefined ? null : o, new_value: n === undefined ? null : n });
 function reset() {
   old = false; adminCodes.clear();
   people = []; history = []; sessions = new Map(); calls = []; failNext = null; seq = 0; hseq = 0; keyReady = true; codes = {}; codeSeq = 0;
