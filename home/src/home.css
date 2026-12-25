@@ -102,7 +102,7 @@ html.season-christmas body.hub main#main.out :is(.title, .lede) { padding-right:
   .tool-art { aspect-ratio: 4 / 1; }
   .tool-head { padding-top: 6px; }
   .tool-desc { padding-top: 0; padding-bottom: 8px; }
-  .beside .by-soon { align-self: start; }
+  .beside .by-soon { align-self: start; }      /* not as tall as a Labels of three lines (Russian): its foot would be out of sight at 1024 × 700 */
   html.season-christmas body.hub main#main::after { top: 8px; }
 }
 @media (min-width: 900px) { .signed { display: none; } }   /* the bar has the name */
