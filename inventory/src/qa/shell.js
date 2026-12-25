@@ -124,13 +124,13 @@ module.exports = async (run, browser) => {
     check("RU: dates in Russian months", /^\d{1,2} (янв|фев|мар|апр|мая|июн|июл|авг|сен|окт|ноя|дек) 202\d$/.test((await colText(page, 4))[0]), (await colText(page, 4))[0]);
     check("RU: the pager", /^Страница 1 из 1$/.test(norm(await page.textContent("#pager .pg-n"))) &&
       norm(await page.textContent("#pg-prev")) === "Назад" && norm(await page.textContent("#pg-next")) === "Далее");
-    check("RU: the filter labels", lbls[1].join() === "Статус,Бренд,Категория,Цена от,Цена до,Сортировка", lbls[1].join());
+    check("RU: the filter labels", lbls[1].join("|") === "Статус|Бренд|Категория|Цена от, сум|Цена до, сум|Сортировка", lbls[1].join("|"));
     check("RU: the title", await page.evaluate(() => document.title === "Delardi Склад"));
     check("RU: fmtDate and money", await page.evaluate(() => fmtDate("2026-11-16T09:05:00Z") === "16 ноя 2026" &&
-      fmtDate("2026-11-16T20:30:00Z") === "17 ноя 2026" && fmtMoney(31500000) === "31 500 000 сум"));
+      fmtDate("2026-11-16T20:30:00Z") === "17 ноя 2026" && fmtMoney(31500000) === "31\u00a0500\u00a0000\u00a0сум"));
     await chooseLang(page, "en");
     await settled(page);
-    check("EN: fmtDate and money", await page.evaluate(() => fmtDate("2026-11-16T09:05:00Z") === "16 Nov 2026" && fmtMoney(31500000) === "31 500 000 so'm"));
+    check("EN: fmtDate and money", await page.evaluate(() => fmtDate("2026-11-16T09:05:00Z") === "16 Nov 2026" && fmtMoney(31500000) === "31\u00a0500\u00a0000\u00a0so'm"));
     check("lang: kept for the next visit (shared key)", await page.evaluate(() => localStorage.getItem("delardi_lang") === "en"));
     check("RU: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -696,11 +696,33 @@ module.exports = async (run, browser) => {
     check("toast: its close button is a full target with a name", x.w >= 44 && x.h >= 44 && x.name === "Close" && x.hit, JSON.stringify(x));
     await page.focus("#f-q"); await page.focus("#toast .toast-x"); await page.keyboard.press("Enter");
     check("toast: closed with the keyboard, the focus goes back to where it was", !(await shown()) && (await page.evaluate(() => document.activeElement.id)) === "f-q" && !(await page.$("#toast button")));
-    // a notice after an error takes its place, and its own time
+    // a notice while an error waits to be read stands above it, for its own 3 seconds; the error is still there after it
     await page.evaluate(() => { toast("Zz failed.", true); toast("Zz saved."); });
-    check("toast: the next notice takes the place of the error", (await text()) === "Zz saved." && !(await page.$("#toast .toast-x")) && !(await page.$eval("#toast", (t) => t.classList.contains("err"))));
+    const both = () => page.evaluate(() => { const box = (s) => { const n = document.querySelector(s); if (!n || !n.classList.contains("show")) return null; const r = n.getBoundingClientRect(); return { t: n.textContent.trim(), top: Math.round(r.top), bottom: Math.round(r.bottom), x: !!n.querySelector(".toast-x") }; };
+      return { err: box("#toast"), over: box("#toast-over") }; });
+    const b1 = await both();
+    check("toast: a notice does not take an unread error away, and stands above it", !!b1.err && b1.err.t === "Zz failed." && b1.err.x && !!b1.over && b1.over.t === "Zz saved." && b1.over.bottom <= b1.err.top && b1.over.top > 0, JSON.stringify(b1));
+    await page.evaluate(() => toast("Zz saved again."));
+    check("toast: the next notice takes the place of the notice, not of the error", (await both()).over.t === "Zz saved again." && (await both()).err.t === "Zz failed.");
+    await page.clock.fastForward(3100);
+    const b2 = await both();
+    check("toast: the notice goes by itself, the error stays", !b2.over && !!b2.err && b2.err.t === "Zz failed.", JSON.stringify(b2));
+    await page.evaluate(() => toast("Zz failed again.", true));
+    check("toast: the next error takes the place of the error", (await both()).err.t === "Zz failed again.");
+    await page.click("#toast .toast-x"); await page.evaluate(() => toast("Zz saved."));
+    const b3 = await both();
+    check("toast: the error closed, a notice stands in its usual place", !b3.over && !!b3.err && b3.err.t === "Zz saved." && !b3.err.x, JSON.stringify(b3));
     await page.clock.fastForward(3100);
     check("toast: and goes by itself", !(await shown()));
+    // on a phone with a question open both are at the top, one under the other
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.evaluate(() => { kitConfirm({ title: "Zz?", ok: "Zz it", lang: "en" }); toast("Zz failed.", true); toast("Zz saved."); });
+    await page.waitForSelector(".kit-dlg");
+    const b4 = await both();
+    check("toast: a phone with a question open: neither lies over the other nor over the question's buttons", !!b4.err && !!b4.over && b4.over.top >= b4.err.bottom && b4.over.bottom < 400, JSON.stringify(b4));
+    await page.keyboard.press("Escape"); await page.waitForFunction(() => !document.querySelector(".kit-dlg"));
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.click("#toast .toast-x"); await page.clock.fastForward(3100);
     await page.evaluate(() => { toast("Zz saved."); }); await page.clock.fastForward(2000);
     await page.evaluate(() => { toast("Zz failed.", true); }); await page.clock.fastForward(5000);
     check("toast: the time of the notice before it does not take the error away", await shown());
@@ -720,8 +742,9 @@ module.exports = async (run, browser) => {
     await page.click("#train-toggle"); await page.waitForFunction(() => S.training);
     check("toast: the Training switch takes an error of the other mode away", (await text()) !== "Zz failed." || !(await shown()));
     await settled(page);
-    await page.evaluate(() => { toast("Zz failed.", true); lockDown(); });
+    await page.evaluate(() => { toast("Zz failed.", true); toast("Zz saved."); lockDown(); });
     check("toast: the lock takes an open error off the page", !(await text()).includes("Zz failed.") && !(await page.$("#toast .toast-x")), await text());
+    check("toast: and the notice over it", await page.evaluate(() => { const o = document.querySelector("#toast-over"); return !!o && !o.classList.contains("show") && !o.textContent; }));
     check("toast: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -776,6 +799,20 @@ module.exports = async (run, browser) => {
       const out = { role: p.getAttribute("role"), line: c.borderLeftWidth + c.borderLeftColor + c.borderTopWidth, bg: c.backgroundColor, h: h.fontFamily.split(",")[0] + h.fontWeight, tap: b.getBoundingClientRect().height, label: b.textContent, again: window.__again }; p.remove(); return out; });
     check("error panel: white, a 2 px alert line at the left, a Palatino title that is not bold, Try again", look.role === "alert" && look.line === "2pxrgb(140, 47, 47)0px" && look.bg === "rgb(255, 255, 255)" && /Palatino/.test(look.h) && /400$/.test(look.h) && look.tap >= 44 && look.label === "Try again" && look.again === 1, JSON.stringify(look));
     check("error panel: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // A sum: a space that does not break between its thousands and before its unit, and a true minus
+  await run("sums", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const s = await page.evaluate(() => [fmtUZS(31500000), fmtUZS(-1234567), fmtUZS(0), fmtUZS(null), fmtMoney(-500), fmtMoney(1000), fmtAmount(12345.5), fmtAmount(-12345), fmtAmount(7)].join("|"));
+    check("sums: thousands, minus, unit", s === "31\u00a0500\u00a0000|\u22121\u00a0234\u00a0567|0|\u2014|\u2212500\u00a0so'm|1\u00a0000\u00a0so'm|12\u00a0345.50|\u221212\u00a0345|7", JSON.stringify(s));
+    const m = await page.evaluate(() => originBody({ receipt: {} }, { match_quality: "exact", vat_pct: 12, invoice_price: 12500, currency: "EUR", margin_uzs: -1000000, margin_pct: -5.2 }).map((n) => n.textContent).join(" "));
+    check("sums: a loss on the cost tab, the share too", m.includes("\u22121\u00a0000\u00a0000\u00a0so'm \u00b7 \u22125.2%") && m.includes("12\u00a0500\u00a0EUR"), m);
+    const cell = await page.$eval("#rows td.c-price", (n) => n.textContent);
+    check("sums: in the list too, the unit with its number", /^[\d\u00a0]+\u00a0so'm$/.test(cell), JSON.stringify(cell));
+    check("sums: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 

@@ -464,17 +464,28 @@ function openForm(state) {
 }
 // A labelled form control, and the client and until-date fields of a hold (f.v.client, f.v.until). The Reserve and
 // Marketing form and the editor's Status block both use them; `pre` is the id prefix (pf-…, pe-…).
-const pfField = (id, label, control, optional) => el("label", { class: "pf-field", for: id },
-  el("span", { class: "lbl", text: tr(label) + (optional ? " · " + tr("Optional") : "") }), control);
+// under: a line under the control, beside the label and not in it, so that it is no part of the control's name.
+const pfField = (id, label, control, optional, under) => {
+  const l = el("label", { class: under ? null : "pf-field", for: id }, el("span", { class: "lbl", text: tr(label) + (optional ? " · " + tr("Optional") : "") }), control);
+  return under ? el("div", { class: "pf-field" }, l, under) : l;
+};
+// A date, and under its box the same date in words: the browser writes it in the box its own way (11/20/2026 on an American
+// device). keep: what the box holds goes there; bad: it was half typed.
+function dateField(id, label, value, keep, bad, optional) {
+  const words = el("p", { class: "small date-words", id: id + "-words", text: dayWords(value) });
+  const on = (ev) => { keep(ev); words.textContent = dayWords(ev.target.value); };
+  return pfField(id, label, el("input", { type: "date", id, value, "aria-invalid": bad ? "true" : null, "aria-describedby": id + "-words", oninput: on, onchange: on }), optional, words);
+}
+// The same room under the field that shares a row with a date, so that the two boxes stand level.
+const dateRoom = () => el("p", { class: "small date-words", "aria-hidden": "true" });
 function holdFields(f, pre, st, withClient) {
   const keep = (key) => (ev) => { f.v[key] = ev.target.value; };
   return [
     withClient ? pfField(pre + "-client", "Client reference",
-      el("input", { type: "text", id: pre + "-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: f.v.client, oninput: keep("client") }), true) : null,
+      el("input", { type: "text", id: pre + "-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: f.v.client, oninput: keep("client") }), true,
+      f.bad ? null : dateRoom()) : null,           // in the editor's Status block the client stands beside the status, not beside the date
     // the editor's Status block (f.bad) refuses a half-typed date instead of sending none (keepDate, editor.js)
-    pfField(pre + "-until", st === "booked_out" ? "Return date" : "Hold until",
-      el("input", { type: "date", id: pre + "-until", value: f.v.until, "aria-invalid": f.bad && f.bad.until ? "true" : null,
-        oninput: f.bad ? keepDate(f, "until") : keep("until"), onchange: f.bad ? keepDate(f, "until") : keep("until") }), true)];
+    dateField(pre + "-until", st === "booked_out" ? "Return date" : "Hold until", f.v.until, f.bad ? keepDate(f, "until") : keep("until"), f.bad && f.bad.until, true)];
 }
 function formBlock(pc, p) {
   const f = pc.form, st = f.state;

@@ -10,6 +10,7 @@ module.exports = async (run, browser) => {
     await settled(page);
     await page.click("#tab-import");
     await page.waitForSelector("#imp-guide");
+    check("import: its title is in navy-deep, as every title", (await page.$eval("#screen-import h1", (n) => getComputedStyle(n).color)) === "rgb(0, 26, 74)", await page.$eval("#screen-import h1", (n) => getComputedStyle(n).color));
     check("guide: closed on arrival, its line a 44 px target", await page.$eval("#imp-guide", (d) => d.open === false && d.querySelector("summary").getBoundingClientRect().height >= 44));
     await page.click("#imp-guide > summary");
     check("guide: opens on a click", await page.$eval("#imp-guide", (d) => d.open === true));
@@ -444,9 +445,9 @@ module.exports = async (run, browser) => {
     const rs = await page.$$eval("#imp-rows tbody tr", (ns) => ns.map((n) => ({ cls: n.className, tag: n.querySelector(".tag").textContent.trim(), msgs: [...n.querySelectorAll(".imp-msg")].map((m) => m.textContent.replace(/\s+/g, " ").trim()) })));
     const shelf = await page.evaluate(() => fmtMoney(Math.round(2124.5 * 12500)));
     check("new: the row of a new serial says the piece will be added, with its price at the shelf rate", rs[2].tag === "New piece" && rs[2].cls === "imp-create"
-      && rs[2].msgs[0] === "Will be added to Stock." && rs[2].msgs[1] === "Retail price " + shelf + ".", JSON.stringify(rs[2]));
+      && rs[2].msgs[0] === "Will be added to Stock." && rs[2].msgs[1] === "Retail price " + norm(shelf) + ".", JSON.stringify(rs[2]));
     const was = await page.evaluate((n) => fmtUZS(n), old0), now = await page.evaluate(() => fmtMoney(8000 * 12500));
-    check("new: a held piece with another price shows old → new first", rs[0].tag === "Will update" && rs[0].msgs[0] === "Retail price " + was + " → " + now + ".", JSON.stringify(rs[0].msgs));
+    check("new: a held piece with another price shows old → new first", rs[0].tag === "Will update" && rs[0].msgs[0] === "Retail price " + norm(was) + " → " + norm(now) + ".", JSON.stringify(rs[0].msgs));
     check("new: a row with no price says nothing about price", !rs[1].msgs.some((m) => /Retail price/.test(m)));
     check("new: the button counts the new piece", (await page.textContent("#imp-apply")).trim() === "Load 3 rows");
     await page.click("#imp-apply");

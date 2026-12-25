@@ -93,6 +93,8 @@ const RU = {
   "Marketing": "Маркетинг",
   "Design": "Модель",
   "Import": "Импорт",
+  // the day of a date in words
+  "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
 };
 // Counted nouns: English one/many; Russian one/few/many.
 const PL = {
@@ -174,6 +176,7 @@ const S = {
   filters: { q: "", state: "", brand: "", category: "", store: "", price_min: null, price_max: null },
   page: 1,
   list: null, listBusy: false, listError: null,
+  listTry: null,                     // the list is asked for again after a failure (list.js): "Loading…" stands in place of the rows
   priceTimers: {},                   // pending price-input debounces, cleared by lockDown
   pc: null,                          // the piece on its page (piece.js)
   pieceFrom: null,                   // where the piece on its page was opened from: { id, hash, y } (showPiece), for Back
@@ -206,16 +209,16 @@ function el(tag, attrs, ...kids) {
   return n;
 }
 function blank(v) { return v === null || v === undefined || String(v).trim() === ""; }
-// Whole so'm, grouped by thousands with a plain space.
+// Whole so'm, grouped by thousands with a space that does not break, a true minus. (What is typed has plain spaces: figureText.)
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
   const x = Math.round(Number(n));
-  return (x < 0 ? "-" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return (x < 0 ? "\u2212" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
 }
 // "31 500 000 so'm" / "31 500 000 сум"
 function fmtMoney(n) {
   const s = fmtUZS(n);
-  return s === "—" ? s : s + " " + tr("so'm");
+  return s === "—" ? s : s + "\u00a0" + tr("so'm");
 }
 // Typed text → whole so'm. Grouping by spaces, dots or commas is fine; a trailing
 // decimal part is dropped; a minus sign or letters make it invalid.
@@ -227,6 +230,36 @@ function readAmount(s) {
   const d = t.replace(/[.,]\d{1,2}$/, "").replace(/\D/g, "").replace(/^0+(?=\d)/, "");
   if (!d || d.length > 15) return { value: null, invalid: true };
   return { value: Number(d), invalid: false };
+}
+// A box for a sum: its thousands stand apart, on file and while it is typed, and the cursor stays behind the digit it was
+// behind. Only a text of digits and spaces is touched; anything else stays as typed, so what is read from it is the same as
+// without the spaces. put(text): what the box holds now, after every change.
+const figureText = (t) => (/^[\d\s]*$/.test(t) ? t.replace(/\s/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, " ") : t);
+const figureBare = (t) => (/^[\d\s]*$/.test(t) ? t.replace(/\s/g, "") : t);
+function figureBox(attrs, value, put) {
+  let was = figureText(value);
+  const n = el("input", Object.assign({ type: "text", inputmode: "numeric", autocomplete: "off", value: was }, attrs));
+  const typed = (how) => { figureSpaces(n, was, how); was = n.value; put(was); };
+  n.addEventListener("input", (e) => { if (e.isComposing) put(n.value); else typed(e.inputType); });
+  n.addEventListener("compositionend", () => typed());
+  return n;
+}
+function figureSpaces(n, was, how) {
+  const text = n.value;
+  if (!/^[\d\s]*$/.test(text)) return;
+  let d = figureBare(text), at = figureBare(text.slice(0, n.selectionStart)).length;
+  // only a space was deleted: the digit beyond it goes, or the key would do nothing
+  if (text.length < was.length && d === figureBare(was)) {
+    if (how === "deleteContentBackward" && at) { d = d.slice(0, at - 1) + d.slice(at); at--; }
+    if (how === "deleteContentForward") d = d.slice(0, at) + d.slice(at + 1);
+  }
+  const out = figureText(d);
+  if (out === text) return;
+  n.value = out;
+  if (document.activeElement !== n) return;        // Safari would bring the focus along with the cursor
+  let k = 0;
+  for (let left = at; left > 0; k++) if (out[k] !== " ") left--;
+  n.setSelectionRange(k, k);
 }
 function markInvalid(input, bad) {
   if (!input) return;
@@ -252,6 +285,12 @@ function fmtDate(iso) {
   if (!t) return "—";
   return t.d + " " + MONTHS[LANG === "ru" ? "ru" : "en"][t.m - 1] + " " + t.y;
 }
+// "Friday, 20 Nov 2026" for what a date box holds ("2026-11-20"); nothing for an empty or half-typed one
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+function dayWords(s) {
+  const d = /^[1-9]\d{3}-\d{2}-\d{2}$/.test(s) ? new Date(s + "T00:00:00Z") : null;
+  return d && !isNaN(d.getTime()) ? tr(DAY_NAMES[d.getUTCDay()]) + ", " + fmtDate(s) : "";
+}
 function fmtDateNum(iso) {
   const t = blank(iso) ? null : tashkentDay(iso);
   if (!t) return "—";
@@ -263,17 +302,30 @@ function fmtTime(iso) {
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
-// A notice goes by itself after 3 seconds. An error stays until it is closed (its button), until the next notice takes its
-// place, or until the page is locked.
+// A notice goes by itself after 3 seconds. An error stays until it is closed (its button), until the next error takes its
+// place, or until the page is locked. A notice that comes while an error waits to be read stands over it (#toast-over).
 const TOAST_MS = 3000;
+const errorUp = () => $("#toast").matches(".err.show");
 function toast(msg, isErr) {
   const t = $("#toast");
+  if (!isErr && errorUp()) { toastOver(msg); return; }
+  hideOver();
   t.replaceChildren(el("span", { class: "toast-text", text: msg }), ...(isErr ? [toastClose()] : []));
   t.classList.toggle("err", !!isErr);
   t.classList.add("show");
   clearTimeout(toast._t);
   if (!isErr) toast._t = setTimeout(hideToast, TOAST_MS);
 }
+function toastOver(msg) {
+  const o = $("#toast-over"), r = $("#toast").getBoundingClientRect();
+  o.textContent = msg;
+  o.style.bottom = Math.round(window.innerHeight - r.top + 8) + "px";
+  o.style.setProperty("--under", Math.round(r.bottom + 8) + "px");      // a phone with a question open has both at the top (css/base.css)
+  o.classList.add("show");
+  clearTimeout(toastOver._t);
+  toastOver._t = setTimeout(hideOver, TOAST_MS);
+}
+function hideOver() { clearTimeout(toastOver._t); $("#toast-over").classList.remove("show"); }
 function toastClose() {
   let from = null;                                 // what had the focus before the button: it gets it back
   return el("button", { type: "button", class: "toast-x", "aria-label": tr("Close"), onfocus: (e) => { from = e.relatedTarget; },
@@ -293,6 +345,10 @@ function errorPanel(title, text, retry, more) {
     el("p", { class: "err-h", text: title }), blank(text) ? null : el("p", { class: "err-t", text }),
     retry ? el("button", { type: "button", class: "btn", id: m.retryId, onclick: () => retry(), text: tr("Try again") }) : null);
 }
+// Try again makes way for "Loading…" while it asks. tryHeld: the keyboard was on it; tryBack: it failed again, so the keyboard
+// goes back to it, unless the person has moved on.
+const tryHeld = (host) => { const a = document.activeElement; return !!a && !!host && host.contains(a) && !!a.closest(".err-panel"); };
+function tryBack(host) { const b = host && host.querySelector(".err-panel .btn"); if (b && document.activeElement === document.body) b.focus({ preventScroll: true }); }
 function sstore(key, val) {
   try {
     if (val === undefined) return sessionStorage.getItem(key);
@@ -520,7 +576,7 @@ async function setTraining(on) {
   const seq = ++modeSeq;
   if (typeof closePiece === "function") closePiece();
   closePanels();
-  hideToast();                                     // an error of the other mode
+  hideToast(); hideOver();                         // an error of the other mode
   clearTimeout(S.qTimer);
   for (const k of Object.keys(S.priceTimers)) clearTimeout(S.priceTimers[k]);
   S.priceTimers = {};
@@ -595,7 +651,7 @@ function lockDown() {
   // address stays, for the way back after signing in). So no detail of a piece stays on screen, nor in an error left open.
   closePanels();
   if (typeof closePiece === "function") closePiece();          // piece.js
-  hideToast(); $("#toast").textContent = "";
+  hideToast(); hideOver(); $("#toast").textContent = $("#toast-over").textContent = "";
   renderGate();
 }
 // The person pressed Lock: the hand-over to the home page carries no place (the idle lock and a 401 keep it).

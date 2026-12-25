@@ -14,7 +14,7 @@
    ========================================================================= */
 Object.assign(RU, {
   "Editor mode": "Режим редактора",
-  "Editor mode — changes are recorded under your name": "Режим редактора — изменения записываются на ваше имя",
+  "Editor mode. Changes are recorded under your name.": "Режим редактора. Изменения записываются на ваше имя.",
   "Status": "Статус",
   "New status": "Новый статус",
   "Change status": "Изменить статус",
@@ -62,7 +62,7 @@ Object.assign(RU, {
 });
 
 // the editable fields, in the order of the form
-const ED_FIELD = { serial: "Serial number", barcode: "Barcode", size: "Size", price_uzs: "Price", shipment: "Shipment",
+const ED_FIELD = { serial: "Serial number", barcode: "Barcode", size: "Size", price_uzs: "Price, so'm", shipment: "Shipment",
   shipped_on: "Shipped on", arrived_on: "Arrival date" };
 // ops_piece_changes.field → words
 const ED_CHANGE = { serial: "Serial", barcode: "Barcode", size: "Size", price: "Price", shipment: "Shipment",
@@ -102,7 +102,7 @@ function editorDirty() {
   return Object.keys(fx.v).some((k) => fx.v[k] !== fx.base[k] || fx.bad[k]) || !!fx.design || fx.colour !== fx.colour0;
 }
 function editorBand() {
-  return el("p", { class: "ed-band", id: "pc-editor-band", role: "status", text: tr("Editor mode — changes are recorded under your name") });
+  return el("p", { class: "ed-band", id: "pc-editor-band", role: "status", text: tr("Editor mode. Changes are recorded under your name.") });
 }
 
 /* ------------------------------------------------------------- the state */
@@ -277,11 +277,13 @@ async function submitEditState() {
 function fieldsBlock(pc, ed, p) {
   const fx = ed.fx, o = ed.opts;
   const sold = p.state === "sold";
-  const text = (k, extra) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
+  const text = (k, extra, under) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
     el("input", Object.assign({ type: "text", id: "pe-" + EDITOR_ID[k], maxlength: "200", autocomplete: "off", spellcheck: "false", value: fx.v[k],
-      oninput: (ev) => { fx.v[k] = ev.target.value; } }, extra)));
-  const date = (k) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
-    el("input", { type: "date", id: "pe-" + EDITOR_ID[k], value: fx.v[k], "aria-invalid": fx.bad[k] ? "true" : null, oninput: keepDate(fx, k), onchange: keepDate(fx, k) }));
+      oninput: (ev) => { fx.v[k] = ev.target.value; } }, extra)), false, under);
+  const date = (k) => dateField("pe-" + EDITOR_ID[k], ED_FIELD[k], fx.v[k], keepDate(fx, k), fx.bad[k]);
+  const arrival = !sold && !p.arrival_doc;                   // else the arrival date is the arrival document's
+  // what is kept, compared and sent is the figure without its spaces
+  const price = pfField("pe-price", ED_FIELD.price_uzs, figureBox({ id: "pe-price", maxlength: "200" }, fx.v.price_uzs, (t) => { fx.v.price_uzs = figureBare(t); }));
   // the colours of the chosen design once they are here, else those of the piece's own design
   const wait = (!o && !ed.optsErr) || (fx.design && !(ed.dcols && ed.dcols.model === fx.design));
   const colours = fx.design ? (ed.dcols ? ed.dcols.list : []) : (o && o.colours) || [];
@@ -300,16 +302,16 @@ function fieldsBlock(pc, ed, p) {
     el("h2", { class: "h2", text: tr("Correct details") }),
     sold ? null : text("serial", { placeholder: p.serial_pending && !blank(p.serial) ? p.serial : null }),
     text("barcode"), text("size"),
-    sold ? null : [text("price_uzs", { inputmode: "numeric" }), text("shipment"), date("shipped_on"), p.arrival_doc ? null : date("arrived_on")],
-    pfField("pe-colour", "Colour", colour),
+    sold ? null : [price, text("shipment", null, dateRoom()), date("shipped_on"), arrival ? date("arrived_on") : null],
+    pfField("pe-colour", "Colour", colour, false, arrival ? dateRoom() : null),
     ed.optsErr ? el("div", { class: "pc-opts-err" }, el("p", { class: "form-err", role: "alert", text: ed.optsErr }),
       el("button", { type: "button", class: "btn", id: "pe-opts-retry", onclick: () => { ed.optsErr = null; ed.opts = null; renderPiece(); }, text: tr("Try again") })) : null,
     sold ? null : el("div", { class: "pc-design" },
       el("span", { class: "lbl", text: tr("Move to another design") }),
       el("div", { class: "pc-design-find" },
-        el("input", { type: "search", id: "pe-design-q", maxlength: "80", autocomplete: "off", spellcheck: "false", value: ed.q, "aria-label": tr("Find a design"), placeholder: tr("Find a design"),
+        el("div", { class: "ctl-q" }, listIcon("search"), el("input", { type: "search", id: "pe-design-q", maxlength: "80", autocomplete: "off", spellcheck: "false", value: ed.q, "aria-label": tr("Find a design"), placeholder: tr("Find a design"),
           oninput: (ev) => { ed.q = ev.target.value; },
-          onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); searchDesigns(pc); } } }),
+          onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); searchDesigns(pc); } } })),
         el("button", { type: "button", class: "btn", id: "pe-design-go", disabled: ed.designsBusy ? true : null, onclick: () => searchDesigns(pc), text: tr("Search") })),
       ed.designs ? (designs.length
         ? el("select", { id: "pe-design", "aria-label": tr("Move to another design"), onchange: (ev) => chooseDesign(pc, ev.target.value) },

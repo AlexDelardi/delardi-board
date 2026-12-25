@@ -117,7 +117,7 @@ module.exports = async (run, browser) => {
     check("cost: invoice price with its currency, the landed-cost parts and landed cost", f["Invoice price"] === "743.11 EUR" && f["Invoice value"] === "6 500 000 so'm"
       && f["VAT paid at customs"] === "130 000 so'm" && f["Landed cost"] === "6 665 000 so'm", JSON.stringify(f));
     check("cost: shelf price, price without VAT and the estimated margin", f["Shelf price"] === money(full.price_uzs) + " so'm" && f["Price without VAT (12%)"] === money(net) + " so'm"
-      && f["Estimated margin"].startsWith(money(net - 6665000) + " so'm") && /%/.test(f["Estimated margin"]), JSON.stringify(f));
+      && f["Estimated margin"].startsWith(money(net - 6665000).replace("-", "\u2212") + " so'm") && /%/.test(f["Estimated margin"]), JSON.stringify(f));
     check("cost: says the cost is estimated", (await page.$eval("#pc-cost-quality", (n) => n.textContent.trim())) === "Estimated");
     check("tabs: each block is asked for once", calls("origin") === 1 && calls("cost") === 1, calls("origin") + "/" + calls("cost"));
     await page.click("#pc-tab-overview");
@@ -1110,7 +1110,7 @@ module.exports = async (run, browser) => {
     const want = ["3px", NAVY, "1px", SKY, "1px", SKY, "1px", SKY, "rgb(255, 255, 255)"].join("|");
     const good = (f) => f.alike && f.look.startsWith(want) && f.out === 0 && f.page;
     // how many fields stand in each row of a form, and whether those of one row start level
-    const perRow = (sel) => page.evaluate((sel) => { const f = document.querySelector(sel), rows = {}; for (const n of f.querySelectorAll(":scope > .pf-field")) { const t = Math.round(n.lastElementChild.getBoundingClientRect().top); rows[t] = (rows[t] || 0) + 1; } 
+    const perRow = (sel) => page.evaluate((sel) => { const f = document.querySelector(sel), rows = {}; for (const n of f.querySelectorAll(":scope > .pf-field")) { const t = Math.round(n.querySelector("input, select, textarea").getBoundingClientRect().top); rows[t] = (rows[t] || 0) + 1; } 
       const note = f.querySelector(":scope > .pf-field textarea"), foot = f.querySelector(".pc-form-foot").getBoundingClientRect().width;
       return Object.values(rows).join() + (note && Math.abs(note.getBoundingClientRect().width - foot) > 1 ? " narrow note" : ""); }, sel);
     const sizes = [[360, 740], [390, 844], [599, 900], [600, 900], [768, 1024], [1023, 768], [1024, 768], [1280, 900], [1850, 1000]];
