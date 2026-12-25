@@ -1,0 +1,143 @@
+/* ===========================================================================
+   Performance's own styles on top of the kit (ui/kit.css, put in whole before them by build.py): what several screens share.
+   Colours, buttons, fields, frames, tables, tabs, the bar and the menu are the kit's; only its variables are used here. The
+   files after this one hold one screen each (charts.css the charts) and may overrule it, not the other way round. What
+   parts.js builds is dressed here. The layout follows the width alone, never the kind of pointer.
+   ========================================================================= */
+html { -webkit-tap-highlight-color: transparent; }
+body { -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+main { padding: 24px 24px 64px; }
+.num { font-variant-numeric: tabular-nums; }
+.nb { white-space: nowrap; }   /* a figure in a line (figures, parts.js) */
+.note { margin: 8px 0 0; color: var(--slate); font: 13px/1.45 var(--sans); }
+.screen > * { min-width: 0; }
+.screen > :is(.frame, .pair, .heads, .notice, .empty) { margin: 0 0 24px; }
+@media (max-width: 899px) { main { padding: 16px 16px 48px; } .screen > :is(.frame, .pair, .heads, .notice, .empty) { margin-bottom: 16px; } }
+
+/* ---- the top of a screen (pageTop): the title with its line, the period at the right; under each other when there is no room */
+.page-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin: 0 0 20px; }
+.page-name { display: flex; flex: 1 1 260px; flex-wrap: wrap; align-items: baseline; gap: 0 16px; min-width: 0; }   /* the line goes under the title before the period goes under both */
+.page-name .title { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.page-name .meta { margin: 0; color: var(--slate); font: 13px/1.45 var(--sans); }
+.page-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.fresh { display: flex; align-items: center; gap: 4px; color: var(--slate); }
+.fresh .btn { justify-content: flex-end; margin-left: auto; min-width: 100px; padding: 0 0 0 8px; }   /* "Refresh" and "Refreshing…" stand in the same place */
+/* ‹ the period ›: one piece */
+.month-picker { display: inline-flex; }
+.month-picker .btn { position: relative; width: var(--tap); padding: 0; font: 400 20px/1 var(--sans); }
+.month-picker .btn:disabled { border-color: var(--slate); }
+.month-picker select { width: auto; min-width: 176px; margin: 0 -1px; padding: 8px 4px 8px 12px; text-overflow: ellipsis; }
+.month-picker.one select { margin: 0; }
+.month-picker :focus-visible { z-index: 1; }
+/* one of a few, side by side: Month | Year */
+.seg { display: inline-flex; }
+.seg .btn { min-width: 76px; font-weight: 400; }
+.seg .btn + .btn { margin-left: -1px; }
+.seg .btn[aria-pressed="true"] { background: var(--navy); color: var(--white); font-weight: 700; }
+.seg .btn:focus-visible { z-index: 1; }
+/* the seasonal mark ends the title's line; decoration only */
+.season-mark { display: inline-flex; align-self: center; align-items: flex-start; gap: 4px; pointer-events: none; user-select: none; }
+.season-mark img { display: block; }
+.season-mark img[data-k="mini"] { margin-top: 12px; }
+@media (max-width: 599px) {
+  .page-top { gap: 12px; margin-bottom: 16px; }
+  .page-name .title { font-size: 24px; }
+  .page-name .meta { flex: 1 0 100%; order: 1; }
+  .page-tools, .fresh { width: 100%; }
+  .month-picker, .seg { flex: 1 1 100%; }
+  .month-picker select { flex: 1 1 0; min-width: 0; }
+  .seg .btn { flex: 1 1 0; }
+  .fresh { justify-content: space-between; }
+}
+
+/* ---- the headline cards (headCards, headCard): side by side from 721 px; below, the figure stands at the right of its name */
+.heads { display: grid; gap: 16px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.heads.wide-first { grid-template-columns: minmax(0, 1.5fr); }
+.head-card { --big: clamp(24px, 3vw, 32px); display: flex; flex-direction: column; min-width: 0; padding: 16px 20px; background: var(--card); container-type: inline-size; }
+.head-card .lbl { color: var(--navy); }
+.head-card .keynum { color: var(--navy-deep); font-size: min(var(--big), calc((100cqi - var(--beside, 0px)) / var(--w, .01))); font-weight: 400; overflow-wrap: anywhere; }   /* as large as fits on one line (figureWide, parts.js) */
+.head-lines { display: flex; flex-direction: column; margin-top: 8px; }
+.head-lines a { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); }
+.meter { height: 4px; margin-top: 12px; background: var(--white); }
+.meter-fill { height: 100%; background: var(--navy); }
+@media (max-width: 720px) {
+  .heads, .heads.wide-first { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .head-card { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, auto); grid-template-rows: auto 1fr; align-items: start; gap: 0 12px; padding: 12px 16px; --beside: 112px; }
+  .head-card .keynum { grid-column: 2; grid-row: 1 / 3; align-self: center; line-height: 1.2; text-align: right; }
+  .head-lines { grid-column: 1; margin-top: 0; }
+  .head-card .meter { grid-column: 1 / -1; }
+}
+
+/* ---- a frame's head: the title at the left, a word, a legend or a button at the right; frames in pairs */
+.phead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.phead .aside { color: var(--slate); font: 13px/1.45 var(--sans); }
+.phead .note { margin: 0; }
+.pair { display: grid; gap: 24px; align-items: start; }
+@media (min-width: 1024px) { .pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .pair.wide-first { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); } }
+@media (max-width: 899px) { .pair { gap: 16px; } }
+
+/* ---- figures with their names (facts, fact) */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 0 0 16px; }
+.fact { display: flex; flex-direction: column; min-width: 0; padding: 12px 16px; background: var(--card); }
+.fact .num { color: var(--navy-deep); font: 400 20px/1.3 var(--serif); overflow-wrap: anywhere; }
+
+/* ---- tables (kitTable): a figure and the head over it stay on one line, unless the table says otherwise */
+.tbl :is(td, th).r, .tbl .num { white-space: nowrap; }
+
+/* ---- a block closed until asked for (folded) */
+.fold > summary { display: flex; align-items: center; gap: 8px; width: max-content; max-width: 100%; min-height: var(--tap); color: var(--navy); cursor: pointer; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin: -4px 4px 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.fold[open] > summary::after { margin-top: 4px; transform: rotate(225deg); }
+.fold > summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- nothing here, on its way, not loaded */
+.empty { padding: 40px 20px; background: var(--card); border: 1px solid var(--mist); color: var(--slate); text-align: center; }
+.empty p { margin: 0 0 12px; }
+.empty > :last-child { margin-bottom: 0; }
+.loading { margin: 0; padding: 40px 20px; background: var(--card); border: 1px solid var(--mist); color: var(--slate); text-align: center; }
+.err-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
+.err-box p { margin: 0; }
+
+/* ---- fields with their names; what is wrong with a form */
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.field .lbl { margin: 0; }
+.field :is(input, select) { min-width: 0; }
+.form-err { margin: 8px 0; color: var(--alert); }
+/* a form whose boxes are all off while it is saved: the fieldset adds nothing to the look */
+fieldset.whole { min-width: 0; margin: 0; padding: 0; border: 0; }
+/* holds an iPad's keyboard for the moment of a redraw (redraw.js) */
+.place-hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; }
+
+/* ---- buttons: the kit's; .subtle is the quiet one under its older name */
+.btn.subtle { background: transparent; border-color: transparent; font-weight: 400; }
+.btn.subtle:hover { background: var(--card); }
+
+/* ---- a box over the page (sheet): its head and its buttons stay, what is between them scrolls; from the bottom to 720 px */
+.modal { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.modal:focus { outline: none; }
+.modal-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 24px; border-bottom: 1px solid var(--mist); }
+.modal-head .h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.modal-head .close { flex: none; width: var(--tap); padding: 0; font-size: 22px; line-height: 1; }
+.modal-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 12px; min-height: 0; padding: 16px 24px; overflow-y: auto; }
+.modal-body p { margin: 0; }
+.modal-foot { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--mist); }
+@media (max-width: 720px) {
+  .modal-wrap { align-items: flex-end; padding: 0; }
+  .modal { width: 100%; max-height: 92%; border-right: 0; border-bottom: 0; border-left: 0; }
+  .modal-head { padding-left: 16px; }
+  .modal-body, .modal-foot { padding-left: 16px; padding-right: 16px; }
+  .modal-foot { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .modal-foot .btn { flex: 1 1 0; }
+}
+
+/* ---- messages: the passing one (3 s) and the lines that stay until they are closed (saving.js toast and toastStay) */
+.toast { width: max-content; opacity: 0; transition: opacity .18s; pointer-events: none; }
+.toast.show { opacity: 1; }
+#toast-stay { max-height: 50vh; padding: 0 0 0 16px; overflow-y: auto; pointer-events: auto; }
+#toast-stay > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#toast-stay > div + div { border-top: 1px solid var(--mist); }
+#toast-stay p { margin: 10px 0; }
+#toast-stay button { flex: none; width: var(--tap); height: var(--tap); padding: 0; border: 0; background: none; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }

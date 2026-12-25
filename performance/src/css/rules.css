@@ -1,0 +1,24 @@
+/* "Whose sale it is": the rules as sentences, one to a line, with Remove beside each; four frames, two and two from 1024 px (pair, base.css) */
+.ws-back { margin: 0 0 12px; }
+.ws-intro { max-width: 760px; margin: 0 0 20px; }
+#screen-rules .pair { align-items: stretch; }
+.ws-list { list-style: none; margin: -12px 0 0; padding: 0; }
+.ws-list li { display: flex; align-items: center; justify-content: space-between; gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--mist); }
+.ws-list li:last-child { padding-bottom: 0; border-bottom: 0; }
+.ws-text { min-width: 0; overflow-wrap: anywhere; }
+.ws-text p, .ws-none, #ws-marks { margin: 0; }
+.ws-none { color: var(--slate); }
+.ws-what { color: var(--navy); }
+.ws-list .btn { flex: 0 0 auto; justify-content: flex-end; min-width: var(--tap); padding: 0; }
+.ws-month { margin: 16px 0 0; }
+.ws-fields { display: grid; gap: 16px; margin: 0 0 16px; }
+.ws-kind-full { display: none; }   /* a list does not wrap: where the choice is wider than its box it stands under it in full */
+@container kit-frame (max-width: 480px) { .ws-kind-full { display: block; } }
+/* the way in, at the foot of Inputs and under "Left out" on Month */
+.ws-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 32px 0 0; padding-top: 16px; border-top: 1px solid var(--mist); }
+@media (max-width: 599px) {
+  .ws-list li { flex-wrap: wrap; }
+  .ws-list .btn, .ws-form .btn, .ws-month .btn, .ws-foot .btn { flex: 1 1 100%; }
+  .ws-list .btn { justify-content: flex-start; }
+  .ws-form .btn, .ws-month .btn { width: 100%; }
+}

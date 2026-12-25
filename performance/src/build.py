@@ -17,13 +17,17 @@ KIT = HERE.parent.parent / 'ui'
 assert (KIT / 'kit.css').exists() and (KIT / 'xlsx.js').exists(), 'ui/kit.css and ui/xlsx.js must exist'
 assert t.count('/*__KIT_CSS__*/') == 1, 'the kit marker must appear exactly once in template.html'
 t = t.replace('/*__KIT_CSS__*/', (KIT / 'kit.css').read_text(encoding='utf-8'))
-# In this order, before the init marker. piece.js (Task 4), review.js (Task 5)
-# and export.js (Task 6) arrive later; whatever is not there yet is skipped.
-# ui/xlsx.js (the kit's workbook writer) goes in just before export.js.
+# The page's own styles: css/, a file per screen, joined in this order at the marker. The list and the folder must agree,
+# as MODULES and the folder must: a file nobody lists would be a style that never reaches the page.
+STYLES = ['base.css', 'charts.css', 'month.css', 'tickets.css', 'year.css', 'brands.css', 'incentive.css', 'inputs.css', 'managers.css', 'my.css', 'rules.css', 'print.css']
+assert sorted(f.name for f in (HERE / 'css').glob('*.css')) == sorted(STYLES), 'STYLES in build.py and the files in css/ differ'
+assert t.count('/*__TOOL_CSS__*/') == 1, 'the styles marker must appear exactly once in template.html'
+t = t.replace('/*__TOOL_CSS__*/', '\n'.join((HERE / 'css' / f).read_text(encoding='utf-8').removesuffix('\n') for f in STYLES))
+# In this order, before the init marker: the kit, what every screen stands on (dates to charts), the screens.
 # the tool list (ui/registry.json) goes in as ui/registry.js, after hub.js
 sys.path.insert(0, str(KIT))
 from inline_registry import registry_js
-MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/layer.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/season.js', 'charts.js', 'month.js', 'year.js', 'brands.js', 'incentive.js', 'inputs.js', 'my.js', 'managers.js', 'rules.js']
+MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/layer.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/fold.js', '../../ui/season.js', 'dates.js', 'redraw.js', 'docs.js', 'saving.js', 'address.js', 'parts.js', 'charts.js', 'month.js', 'tickets.js', 'year.js', 'brands.js', 'incentive.js', 'inputs.js', 'my.js', 'managers.js', 'rules.js']
 parts = []
 for m in MODULES:
     if m == '../../ui/registry.js':
@@ -32,8 +36,6 @@ for m in MODULES:
     f = (HERE / m).resolve()
     if not f.exists():
         raise SystemExit(m + ' is required')
-        print('note: skipped', m, '(not there yet)')
-        continue
     parts.append(f.read_text(encoding='utf-8'))
 MARK = '/* -------------------------------------------------------------------- init */'
 assert js.count(MARK) == 1, 'init marker must appear exactly once in app.js'

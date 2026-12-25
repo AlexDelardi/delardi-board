@@ -1,0 +1,49 @@
+/* On paper (A4): the kit leaves out the bar, the tabs, the buttons and whatever lies over the page; here what is only for
+   choosing goes too. What is folded is opened by parts.js. A sheet is as narrow as a phone's page, so the headline cards are
+   put side by side again; the colours of the charts are part of what they say, so they are printed. */
+@page { size: A4; margin: 12mm 10mm; }
+@media print {
+  main { padding: 0; }
+  .page-tools, .season-mark, .chart-tip, .frame:has(> .mgr-add) { display: none !important; }
+  .fold > summary::after { content: none; }
+  .fold > summary { break-after: avoid; }
+  .chart-plot, .bridge, .head-card, .ly-row, .page-top, .phead { break-inside: avoid; }
+  .phead, .chart-plot:has(~ :not([hidden])) { break-after: avoid; }      /* a chart holds on to what is under it in its frame, not to the next frame */
+  .chart-plot { height: auto !important; }
+  .chart-plot svg { width: 100%; height: auto; }
+  .heads, .heads.wide-first { grid-auto-flow: column; grid-template-columns: none; gap: 8px; }
+  .heads .head-card { --big: 20px; --beside: 0px; }
+  .head-card { display: flex; padding: 8px 12px; }
+  .head-card .keynum { align-self: auto; text-align: left; }
+  /* the tables that are blocks on a page this narrow, and fit a sheet as tables: small, close cells (parts.js kitTable, paper) */
+  .frame { padding: 12px; }
+  .frame:has(> .tbl.paper, > .fold > .tbl.paper) { padding: 12px 0; }                    /* as wide as the frame; the words over and under keep their margin */
+  .frame:has(> .tbl.paper, > .fold > .tbl.paper) > :is(.phead, .note, .mgr-foot), .fold:has(> .tbl.paper) > summary { margin-left: 12px; margin-right: 12px; }
+  .tbl tfoot { display: table-row-group; }                                              /* the total once, at the end, not at the foot of every sheet */
+  .tbl:not(.fields) tbody tr { height: auto; }
+  .tbl:not(.fields) :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th) { padding-top: 6px; padding-bottom: 6px; }      /* a row is read here, not pressed */
+  .tbl.paper { font-size: 12px; line-height: 1.35; }
+  .tbl.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"]) { padding: 5px 4px; font-size: inherit; }
+  .tbl.paper thead th { padding: 5px 4px; font-size: 11px; letter-spacing: 0; text-transform: none; white-space: normal; }
+  .tbl.paper :is(.small, .so-far) { font-size: 11px; line-height: 1.3; }
+  .tbl:is(.in-split-text, .every).paper :is(td, tbody th[scope="row"], thead th) { padding-left: 8px; padding-right: 8px; }
+  .tbl.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):first-child { padding-left: 12px; }
+  .tbl.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):last-child { padding-right: 12px; }
+  .tbl:is(.yr-months, .br-table, .inc-sellers, .tickets).paper { font-size: 11px; }
+  /* ten and eleven columns: the figures of a whole year stand in every one of them, so nothing here is bold */
+  .tbl:is(.yr-months, .br-table, .inc-sellers).paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th) { padding-left: 3px; padding-right: 3px; font-weight: 400; }
+  .tbl:is(.yr-months, .br-table, .inc-sellers).paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):first-child { padding-left: 6px; }
+  .tbl:is(.yr-months, .br-table, .inc-sellers).paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):last-child { padding-right: 6px; }
+  .tbl:is(.yr-months, .br-table).paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):not(:first-child) { padding-left: 2px; }
+  .tbl:is(.yr-months, .br-table).paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):not(:last-child) { padding-right: 2px; }
+  .tbl.br-table.paper thead th:first-child { min-width: 0; }
+  .tbl.inc-sellers.paper td.r { white-space: nowrap; }
+  .tbl.inc-sellers.paper td.words { white-space: normal; }
+  .tbl.yr-months.paper tfoot td { white-space: normal; }      /* a total of eleven digits goes on in a second line, not over the edge */
+  .tbl.yr-months th a { display: inline; }
+  .tbl.paper .tag { padding: 1px 4px; letter-spacing: 0; }
+  .tbl.tickets :is(th, td):last-child:is(.act, :has(.sr-only)) { display: none; }          /* the column of Correct is empty on paper */
+  .arr-values tbody th { white-space: nowrap; }
+  .mgr-lines .tag.act { border-width: 2px; background: var(--white); color: var(--navy); }   /* in a narrow column of two or three lines: words, not a dark block */
+  .key, .ly-bar, .br-bar, .br-fill, .meter, .meter-fill, .head-card, .fact { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

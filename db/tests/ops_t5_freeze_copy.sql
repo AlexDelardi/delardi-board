@@ -40,6 +40,9 @@
 \set fold2_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270106_cat_fold_02_page.sql db/migrations/archive/20270106_cat_fold_02_page.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 \set fold3_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/cat_fold_03_arrivals_rollback.sql`
 \set fold3_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270107_cat_fold_03_arrivals.sql db/migrations/archive/20270107_cat_fold_03_arrivals.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+-- and the figures' step of Performance (20270108_perf_w6_01_figures), undone before all of these
+\set perf_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/perf_w6_01_figures_rollback.sql`
+\set perf_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270108_perf_w6_01_figures.sql db/migrations/archive/20270108_perf_w6_01_figures.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 \ir fixtures/frozen_history.sql
 select set_config('zz.drift_q', :'drift_q', true) as a, set_config('zz.drift_before', :'drift_before', true) as b \gset zz_
@@ -552,6 +555,8 @@ begin
 end $$;
 
 -- ---- the rollback file (here inside the transaction, its own begin and commit left out), the later steps undone first
+:perf_rollback
+;
 :fold3_rollback
 ;
 :fold2_rollback
@@ -623,6 +628,8 @@ set local check_function_bodies = off;
 :fold2_body
 ;
 :fold3_body
+;
+:perf_body
 ;
 set local check_function_bodies = on;
 do $$

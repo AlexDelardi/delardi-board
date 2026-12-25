@@ -443,10 +443,12 @@ function handle(body) {
       needEdit(s);
       const ym = monthIn(body.month), row = ((inputs[ym] || {}).sellers || []).find((x) => x.seller === String(body.seller || "").trim());
       if (!String(body.seller || "").trim()) fail(400, "Say whose payout it is.");
+      // a part that is not sent is left as it is on file (api/index.ts save_payout, perf_save_payout); null clears "Paid"
       const paid = count(body.paid_uzs, "paid_uzs", 1e15), counts = {};
       for (const [k, v] of Object.entries(body.programme_counts || {})) { if (v === null || v === undefined || v === "") continue; counts[k] = count(v, "A programme count", 9999); }
       if (!row) fail(409, "That person is not in this month's target split. Add them on the Inputs screen first.");
-      row.programme_counts = counts; row.paid_uzs = paid;
+      if (body.programme_counts !== undefined) row.programme_counts = counts;
+      if (body.paid_uzs !== undefined) row.paid_uzs = paid;
       return [200, monthDoc(ym)];
     }
     if (action === "mark_ticket") {

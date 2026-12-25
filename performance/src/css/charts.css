@@ -1,0 +1,73 @@
+/* The charts (charts.js): navy is the main series, sky the second beside it, mist the plan behind it, an outline what is
+   still running. The plot is one control; a finger moving across it picks, up and down it scrolls the page. */
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; color: var(--slate); font: 13px/1.45 var(--sans); }
+.legend > span { display: inline-flex; align-items: baseline; gap: 6px; }
+.key { flex: none; align-self: center; width: 12px; height: 12px; background: var(--navy); }
+.key.k-open { background: var(--white); border: 1.5px solid var(--navy); }
+.key.k-second { background: var(--sky); }
+.key.k-plan { background: var(--mist); }
+.key.k-line { width: 16px; height: 0; background: none; border-top: 2px solid var(--navy); }
+.key.k-line.second { border-top-color: var(--sky); }
+.key.k-line.plan { border-top: 2px dashed var(--slate); }
+.chart-plot { position: relative; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.chart-plot:focus-visible { outline-offset: 4px; }
+.chart-plot svg { display: block; max-width: 100%; }
+.chart-plot text { fill: var(--slate); font: 11px var(--sans); font-variant-numeric: tabular-nums; }
+.chart-plot .axis line { stroke: var(--mist); }
+.chart-plot .axis.zero line { stroke: var(--sky); }
+.chart-plot .hit { fill: transparent; }
+.chart-plot .picked .hit { fill: var(--sky); fill-opacity: .22; }
+.chart-plot rect.main { fill: var(--navy); }
+.chart-plot rect.main.open { fill: var(--white); stroke: var(--navy); stroke-width: 1.5; }
+.chart-plot rect.second { fill: var(--sky); }
+.chart-plot rect.plan { fill: var(--mist); }
+.chart-plot .line { fill: none; stroke: var(--navy); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart-plot .line.second { stroke: var(--sky); }
+.chart-plot .line.plan { stroke: var(--slate); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.chart-plot .dot { fill: var(--navy); visibility: hidden; }
+.chart-plot .dot.second { fill: var(--sky); }
+.chart-plot .dot.plan { fill: var(--slate); }
+.chart-plot .dot.end, .chart-plot .picked .dot { visibility: visible; }
+.chart-plot .hair { stroke: var(--sky); visibility: hidden; }
+.chart-plot .picked .hair { visibility: visible; }
+/* the values of the picked mark */
+.chart-tip { position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 2px; width: max-content; max-width: min(260px, 100%); padding: 8px 12px; background: var(--white); border: 1px solid var(--navy); color: var(--navy-deep); font: 13px/1.45 var(--sans); pointer-events: none; }
+.chart-tip[hidden] { display: none; }
+.chart-tip > span { display: flex; align-items: center; gap: 6px; }
+.chart-tip .tip-w { flex: 1 1 auto; margin-right: 8px; color: var(--slate); }
+.chart-tip .num { white-space: nowrap; }
+.pair .chart .legend { flex: 1 0 100%; }   /* two beside each other keep their plots in line */
+.chart .fold { margin: 12px 0 -8px; border-top: 1px solid var(--mist); }
+.chart .fold > summary { margin-top: 4px; }
+
+/* pairs lying down: the name, the bars, both values */
+.ly-row { display: grid; grid-template-columns: minmax(0, 148px) minmax(0, 1fr) var(--vals); align-items: center; gap: 0 16px; min-height: 46px; padding: 6px 0; border-bottom: 1px solid var(--mist); }
+.ly-row.picked { background: var(--card); }
+.ly-name { overflow-wrap: anywhere; font: 13px/1.35 var(--sans); }
+.ly-bars { position: relative; height: 21px; }
+.ly-bars.signed { background: linear-gradient(var(--sky), var(--sky)) var(--zero) 0 / 1px 100% no-repeat; }
+.ly-bar { position: absolute; top: 0; height: 10px; background: var(--navy); }
+.ly-bar.second { top: 11px; background: var(--sky); }
+.ly-bar.nil { min-width: 2px; }
+.ly-vals { display: flex; flex-direction: column; align-items: flex-end; font: 13px/1.3 var(--sans); white-space: nowrap; }
+.ly-vals .small { line-height: 1.3; }
+@container kit-frame (max-width: 480px) {
+  .ly-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 8px 0; }
+  .ly-bars { grid-column: 1 / -1; grid-row: 2; }
+  .ly-vals { flex-direction: row; align-items: baseline; gap: 12px; }
+}
+
+/* from one sum to another (bridgeChart): the parts as bars from a shared zero line, more filled, less an outline */
+.br-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(48px, 1fr) auto; align-items: center; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--mist); }
+.br-row.end { color: var(--navy-deep); font-weight: 700; }
+.br-row:last-child { border-bottom: 0; }
+.br-bar { position: relative; height: 14px; background: linear-gradient(var(--sky), var(--sky)) 50% 0 / 1px 100% no-repeat; }
+.br-row.end .br-bar { background: none; }
+.br-fill { position: absolute; top: 0; bottom: 0; min-width: 2px; background: var(--navy); }
+.br-fill.neg { background: var(--white); border: 1.5px solid var(--navy); }
+.br-v { text-align: right; white-space: nowrap; }
+@container kit-frame (max-width: 420px) {
+  .br-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 8px 0; }
+  .br-row.end .br-bar { display: none; }
+  .br-row .br-bar { grid-column: 1 / -1; grid-row: 2; }
+}

@@ -1,9 +1,10 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. None waits; `20270105_cat_fold_01_level.sql` and
-`20270106_cat_fold_02_page.sql` ("Catalogue: one card per design", steps 1 and 2, the last two sections) are live and leave
-with the next refresh. The sections before them describe migrations that are live and in `archive/`.
+and the ones gone live since the baseline was last refreshed. `20270105_cat_fold_01_level.sql` and
+`20270106_cat_fold_02_page.sql` ("Catalogue: one card per design", steps 1 and 2) are live and leave with the next refresh.
+Step 3 (`20270107_cat_fold_03_arrivals.sql`) and `20270108_perf_w6_01_figures.sql` (the last section) are not named in
+`qa/applied-migrations.txt` yet. The sections before these describe migrations that are live and in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
@@ -532,3 +533,38 @@ Test: `db/tests/cat_t10_fold_page.sql`.
 Order: this migration, the merge, the `stock-api` service. The old page ignores the new fields; the new page leaves the
 section out while the service is the old one. Undo: `db/rollback/cat_fold_03_arrivals_rollback.sql`, after the older service.
 Test: `db/tests/cat_t11_fold_arrivals.sql`.
+
+## Performance: the figures' step (slice 6.5b)
+
+`20270108_perf_w6_01_figures.sql`. Functions only: seven changed, one new (`perf_periods`). No table, no data, no right.
+
+- **One new client, one bonus** (the owner, 24 Dec 2026), from January 2027 on: the programme with the lifecycle `new` counts
+  a client's first receipt only, for the seller of that receipt. A second receipt on that day earns neither a second "new
+  client" nor a "repeat client" bonus. Earlier months, and the Month screen's receipts by lifecycle, stay. A sale has a day and
+  no hour, so the first of two is: at the till the one posted earlier (`ops_tickets.loaded_at`), from Colibri the lower number.
+- **The same for a client who is back** after more than 250 days (the owner, 25 Dec 2026): the programme with the lifecycle
+  `recaptured` counts the first receipt of the day of return only, and the second is no "new" and no "repeat" one either. The
+  programme `returning` counts receipts, as before.
+- Managers counts each new client, and each client who is back, once, as before. From January 2027 the sellers' lines add up to
+  that count, but for three cases: a first receipt with no seller (it is in no seller's line until the ticket is corrected), a
+  card over two stores (it counts the clients of both, the sellers' lines are those of one store) and a line of a card with
+  its own dates (it counts those days only, the sellers' lines the whole month).
+- **`perf_my` shows dollars at 12 000**, as the other tabs do. The line of a large ticket keeps the month's rate (`perf_fx`).
+- **`perf_my` cuts the store's share of its target** to two decimals of a percent and no longer rounds it up: 84.996% was sent
+  as 85%, the step of the factor beside it. The page has only the share, not the store's sums, so it cannot do this itself.
+  `perf_manager_card_json` cuts the same way; `perf_incentive` stays, and so does the person's own share, which the page works
+  out from the two sums.
+- **`perf_year.complete`** is true only when the year's last day has passed in Tashkent. From then on the year is compared whole,
+  also when its last months have no ticket: `through`, `in_period`, `ly`, `plan.to_date`, `attainment` and the bridge then stand
+  for all twelve months, as the page's words "The whole year" say. Before, they ended with the last month that had a ticket. A
+  year that is not over still does (whole months).
+- **`perf_brands` follows the same rule**: a period that is over is set against the whole of the same period last year, so Brands of
+  a finished year has the same last year as Year (`total.ly_net` = `ly_full.net`), and a brand sold only in last year's last months
+  has its line. A month, a running year and a year with a ticket in December answer as before.
+- **Speed.** `perf_tickets` looked up each ticket's previous purchase over all tickets, and a screen asked for it 20 to 70
+  times. It is one pass now, and `perf_periods` gives all the periods of a screen from one reading (`perf_period` is that
+  function for one period). The answers are the same to the last figure, but for the points above:
+  `db/tests/perf_t9_same_answers.sql` puts the old functions beside the new ones. Times: `db/dev/bench_perf.sql`.
+
+Order: this migration, the drift check and its record, then the merge. The page and the service from before work with it.
+Undo: `db/rollback/perf_w6_01_figures_rollback.sql`. Test: `db/tests/perf_t8_figures.sql`.
