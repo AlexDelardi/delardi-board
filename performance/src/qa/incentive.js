@@ -266,7 +266,7 @@ module.exports = async (run, browser) => {
     check("payout: an emptied count goes back to the tickets, and the question says so", q.rows.join(" / ") === "Counted: New client: 2 (typed in) → 0 (from tickets) / Paid: 1 000 000 so'm → —", JSON.stringify(q.rows));
     check("payout: nothing paid: the estimate alone, without a difference", q.after.join(" / ") === "Incentive estimate: 1 100 000 so'm", JSON.stringify(q.after));
     await confirmOk(page);
-    await page.waitForFunction(() => !document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-save').disabled && document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-prog tfoot').textContent.includes("before the cap 1 340 000"));
+    await page.waitForFunction(() => !document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-save').disabled && document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-prog tfoot').textContent.replace(/\s/g, " ").includes("before the cap 1 340 000"));
     check("payout: sent with no count and no Paid", JSON.stringify(callsOf("save_payout")[1].programme_counts) === "{}" && callsOf("save_payout")[1].paid_uzs === null && mock.inputs["2031-10"].sellers[1].paid_uzs === null);
     // the server's refusal is shown beside the person, and the typing stays
     await page.fill(BEE + ".inc-paid", "5");

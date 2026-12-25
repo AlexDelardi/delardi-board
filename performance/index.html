@@ -487,7 +487,7 @@ fieldset.whole { min-width: 0; margin: 0; padding: 0; border: 0; }
   .tbl.months .so-far { display: block; }
 }
 @container kit-frame (max-width: 420px) { .tbl:is(.months, .life, .left-out) td, .tbl:is(.months, .life, .left-out) :is(thead, tbody, tfoot) th { padding-right: 6px; padding-left: 6px; } }
-.tbl.tickets tr.off > * { color: var(--slate); }
+.tbl.tickets tr.off :is(td, th, .item) { color: var(--slate); }
 .tbl.tickets :is(td.r, th[scope="row"]) { white-space: nowrap; }
 .tbl.tickets .tag.info { background: var(--mist); border-color: var(--mist); }
 .tbl.tickets .tk-no .tag { display: flex; width: max-content; margin-top: 4px; }
@@ -670,6 +670,9 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
 @container kit-frame (max-width: 540px) { .mgr-grid > .mgr-kind { grid-column: 1 / -1; } }
 @container kit-frame (min-width: 760px) { .mgr-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .mgr-grid .mgr-wide { grid-column: 1 / -1; }
+.mgr-under > * { display: block; }
+.mgr-day { color: var(--navy-deep); }
+.mgr-day:empty { display: none; }
 .mgr-num { text-align: right; font-variant-numeric: tabular-nums; }
 .mgr-how { margin-bottom: 0; }
 .mgr-band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; align-items: end; margin-top: 12px; }
@@ -763,6 +766,7 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
   .tbl.paper { font-size: 12px; line-height: 1.35; }
   .tbl.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"]) { padding: 5px 4px; font-size: inherit; }
   .tbl.paper thead th { padding: 5px 4px; font-size: 11px; letter-spacing: 0; text-transform: none; white-space: normal; }
+  .tbl.paper .item { font-size: 13px; line-height: 1.25; }
   .tbl.paper :is(.small, .so-far) { font-size: 11px; line-height: 1.3; }
   .tbl:is(.in-split-text, .every).paper :is(td, tbody th[scope="row"], thead th) { padding-left: 8px; padding-right: 8px; }
   .tbl.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):first-child { padding-left: 12px; }
@@ -776,7 +780,8 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
   .tbl.br-table.paper thead th:first-child { min-width: 0; }
   .tbl.inc-sellers.paper td.r { white-space: nowrap; }
   .tbl.inc-sellers.paper td.words { white-space: normal; }
-  .tbl.yr-months.paper tfoot td { white-space: normal; }
+  .tbl.yr-months.paper :is(td, tfoot th[scope="row"], thead th):not(:first-child) { padding-left: 1px; }
+  .tbl.yr-months.paper :is(td, tfoot th[scope="row"], thead th):not(:last-child) { padding-right: 1px; }
   .tbl.yr-months th a { display: inline; }
   .tbl.paper .tag { padding: 1px 4px; letter-spacing: 0; }
   .tbl.tickets :is(th, td):last-child:is(.act, :has(.sr-only)) { display: none; }
@@ -818,10 +823,11 @@ const RU = {
   "Yes": "Да", "Cancel": "Отмена", "Close": "Закрыть",
   "Month": "Месяц", "Incentive": "Мотивация", "Inputs": "Вводные", "My performance": "Мои результаты",
   "Previous month": "Предыдущий месяц", "Next month": "Следующий месяц", "Previous year": "Предыдущий год", "Next year": "Следующий год",
-  "Loading the month…": "Загружаю месяц…",
-  "Try again": "Повторить", "Loading…": "Загрузка…",
+  "Loading the month…": "Загружаем месяц…",
+  "Try again": "Повторить", "Loading…": "Загружаем…",
+  "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
   "There are no sales on file yet.": "Продаж в базе пока нет.",
-  "Figures at {t}": "Данные на {t}", "Refresh": "Обновить", "Refreshing…": "Обновляю…",
+  "Figures at {t}": "Данные на {t}", "Refresh": "Обновить", "Refreshing…": "Обновляем…",
   "The figures below are from {t}.": "Цифры ниже получены в {t}.",
   "Still saving…": "Ещё сохраняю…",
 };
@@ -913,12 +919,15 @@ function el(tag, attrs, ...kids) {
   kids.forEach(add);
   return n;
 }
+const NBSP = "\u00a0";
 function blank(v) { return v === null || v === undefined || String(v).trim() === ""; }
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
   const x = Math.round(Number(n));
-  return (x < 0 ? "−" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return (x < 0 ? "−" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
 }
+const soms = (n) => (num(n) === null ? "—" : fmtUZS(n) + NBSP + tr("so'm"));
+const boxUZS = (n) => (num(n) === null ? "" : fmtUZS(n).replace(/\u00a0/g, " "));
 const wholeOf = (x) => (x < 0 ? -Math.round(-x) || 0 : Math.round(x));
 function inCur(n) { return wholeOf(CUR === "usd" ? Number(n) / USD_RATE : Number(n)); }
 function fmtAmt(n) {
@@ -929,11 +938,11 @@ const curUnit = () => (CUR === "usd" ? "$" : tr("so'm"));
 function fmtMoney(n) {
   const s = fmtAmt(n);
   if (s === "—") return s;
-  return CUR === "usd" ? (s.startsWith("−") ? "−$" + s.slice(1) : "$" + s) : s + " " + tr("so'm");
+  return CUR === "usd" ? (s.startsWith("−") ? "−$" + s.slice(1) : "$" + s) : s + NBSP + tr("so'm");
 }
 function fmtOther(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
-  return CUR === "usd" ? fmtUZS(n) + " " + tr("so'm") : fmtUSD(n);
+  return CUR === "usd" ? soms(n) : fmtUSD(n);
 }
 function readAmount(s) {
   const t = String(s === null || s === undefined ? "" : s).trim();
@@ -969,6 +978,11 @@ function fmtTime(iso) {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
+const fmtWhen = (iso) => fmtDate(iso) + ", " + fmtTime(iso);
+function dayWords(s) {
+  if (!/^20\d\d-\d\d-\d\d$/.test(s || "")) return "";
+  return tr(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(s + "T00:00:00Z").getUTCDay()]) + ", " + fmtDate(s);
 }
 function sstore(key, val) {
   try {
@@ -1083,7 +1097,7 @@ function fmtChange(cur, ref) {
 }
 const signedRaw = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + fmtUZS(Math.abs(n));
 const signed = (n) => signedRaw(inCur(n));
-const signedMoney = (n) => { const x = inCur(n); return CUR === "usd" ? (x > 0 ? "+$" : x < 0 ? "−$" : "$") + fmtUZS(Math.abs(x)) : signedRaw(x) + " " + tr("so'm"); };
+const signedMoney = (n) => { const x = inCur(n); return CUR === "usd" ? (x > 0 ? "+$" : x < 0 ? "−$" : "$") + fmtUZS(Math.abs(x)) : signedRaw(x) + NBSP + tr("so'm"); };
 
 const MONEY_TABS = ["month", "year", "brands", "incentive"];
 const curButtons = () => [["uzs", tr("so'm"), "so'm"], ["usd", "$", "US dollars"]].map(([c, text, name]) =>
@@ -3043,7 +3057,7 @@ function monthPending(sec) {
 }
 
 Object.assign(RU, {
-  "Checking…": "Проверяю…", "Nothing was saved.": "Ничего не сохранено.",
+  "Checking…": "Проверяем…", "Nothing was saved.": "Ничего не сохранено.",
   "This is already on file. Nothing was sent.": "Это уже сохранено. Ничего не отправлено.",
   "This month was saved meanwhile by {who}, {when}.": "Пока форма была открыта, этот месяц уже сохранили: {who}, {when}.", "Other figures were saved here meanwhile.": "Пока форма была открыта, здесь уже сохранили другие значения.",
   "Another value was saved for this. If you save, yours replaces it:": "Для этой строки сохранили другое значение. Если сохранить, ваше его заменит:",
@@ -3157,7 +3171,7 @@ function keptMark(kept, key, mine, was, now, held) {
   else if (now !== was && !kept.has(key)) kept.set(key, { held, by: was });
   if (kept.has(key) && kept.get(key).by === now) kept.delete(key);
 }
-const savedBy = (i) => (i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Other figures were saved here meanwhile."));
+const savedBy = (i) => (i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtWhen(i.updated_at) }) : tr("Other figures were saved here meanwhile."));
 const sinceLine = (text) => el("p", { class: "kit-calm" }, figures(text));
 function sinceBox(rows, i, more) {
   const parts = [rows.length ? [tr(rows.length > 1 ? "Other values were saved for these. If you save, yours replace them:" : "Another value was saved for this. If you save, yours replaces it:"), rows] : null, more ? [more.text, more.rows] : null].filter(Boolean);
@@ -3387,8 +3401,8 @@ function roundedNote(sums) {
   const off = Math.max(0, ...sums.filter(([parts, total]) => parts.concat(total).every((v) => num(v) !== null)).map(([parts, total]) => Math.abs(parts.reduce((a, v) => a + inCur(v), 0) - inCur(total))));
   return off ? el("p", { class: "note rounded", text: tr("Rounded, so sums can differ by {n}.", { n: off }) }) : null;
 }
-const figures = (text) => String(text).split(/([+−]?\$?\d[\d ]*\d(?: (?:so'm|сум)(?![a-zа-яё]))?)/).map((t, i) => (t === "" ? null : i % 2 ? el("span", { class: "nb", text: t }) : t));
-const figureWide = (text) => (/\d/.test(text) ? "--w:" + (text.replace(/[^\d+−$×%]/g, "").length * .52 + (text.match(/ /g) || []).length * .25 + (/ (so'm|сум)$/.test(text) ? 2.1 : 0)).toFixed(2) : null);
+const figures = (text) => String(text).split(/([+−]?\$?\d[\d \u00a0]*\d(?:[ \u00a0](?:so'm|сум)(?![a-zа-яё]))?)/).map((t, i) => (t === "" ? null : i % 2 ? el("span", { class: "nb", text: t }) : t));
+const figureWide = (text) => (/\d/.test(text) ? "--w:" + (text.replace(/[^\d+−$×%]/g, "").length * .52 + (text.match(/[ \u00a0]/g) || []).length * .25 + (/[ \u00a0](so'm|сум)$/.test(text) ? 2.1 : 0)).toFixed(2) : null);
 const headCards = (cards) => el("div", { class: "heads" + (cards[0].classList.contains("wide") ? " wide-first" : "") }, cards);
 const headCard = (id, label, big, lines, o) => el("div", { class: "head-card" + (o && o.wide ? " wide" : ""), id }, el("span", { class: "lbl", text: tr(label) }), el("strong", { class: "keynum", style: figureWide(big) }, figures(big)),
   el("div", { class: "head-lines" }, [].concat(lines || []).filter(Boolean).map((t) => (typeof t === "string" ? el("span", { class: "small" }, figures(t)) : t))),
@@ -3692,7 +3706,7 @@ Object.assign(RU, {
   "Average ticket": "Средний чек", "Average ticket (NSPT)": "Средний чек (NSPT)", "Average item": "Средняя цена изделия", "Tickets with 2+ items": "Чеки с 2+ изделиями",
   "Large tickets": "Крупные чеки", "Large tickets, value": "Крупные чеки, сумма", "Base book, tickets": "Базовые чеки", "Base book, average": "Базовые чеки, средний",
   "Clients": "Клиенты", "Visits": "Визиты", "of which by appointment": "из них по записи", "Conversion": "Конверсия",
-  "A large ticket is {v} or more (USD 10 000 at {fx}).": "Крупный чек: от {v} (10 000 USD по курсу {fx}).",
+  "A large ticket is {v} or more ({usd} at {fx}).": "Крупный чек: от {v} ({usd} по курсу {fx}).",
   "Clients by lifecycle": "Клиенты по статусу",
   "New": "Новые", "Returning": "Постоянные", "Recaptured": "Возвращённые", "No record": "Без карточки", "Refunds": "Возвраты", "Other receipts": "Прочие чеки",
   "Value": "Сумма", "Share": "Доля", "Total": "Итого",
@@ -3793,7 +3807,7 @@ function renderMonth(main) {
   const ytd = [moKpi("kpi-ytd", d.ytd, d.ytd_ly, wasThere, ["This year", "Last year"], ytdNone), roundedNote(moKpiSums(d.ytd, d.ytd_ly, wasThere, ytdNone))], later = (id, title, kids, own) => frame(null, null, folded(id, el("span", { class: "h2", text: tr(title) }), kids), "later", own);
   sec.append(pair(
     frame(tr("Key figures"), asLastYear, [moKpi("kpi", c, ly, wasThere, ["This month", "Last year"], none, d.funnel), roundedNote(moKpiSums(c, ly, wasThere, none)),
-      el("p", { class: "note" }, figures(tr("A large ticket is {v} or more (USD 10 000 at {fx}).", { v: fmtUZS(d.large_from_uzs) + " " + tr("so'm"), fx: fmtUZS(d.fx) })
+      el("p", { class: "note" }, figures(tr("A large ticket is {v} or more ({usd} at {fx}).", { v: soms(d.large_from_uzs), usd: "$" + fmtUZS(10000), fx: fmtUZS(d.fx) })
         + (visits !== null ? " " + tr("Visits") + ": " + tr("of which by appointment") + " " + visits + "." : "")))], null, "mo-kpi"),
     frame(tr("Month by month"), tr("Net sales") + " · " + unitWords(), moMonths(back), null, "mo-months"), true),
   isPhone() ? later("mo-ytd-all", "Year to date", [el("p", { class: "note", text: ytdWords }), ...ytd], "mo-ytd") : frame(tr("Year to date"), ytdWords, ytd, null, "mo-ytd"),
@@ -3854,7 +3868,7 @@ function ticketsFrame(d) {
     return { attrs: { "data-id": t.ticket_id, class: t.basis === "retail" ? null : "off" }, cells: [
       fmtDate(t.sold_at),
       { cls: "tk-no", kids: [t.ticket_no, " ", t.large ? chip(tr("large"), "info") : null, num(t.net) < 0 ? chip(tr("refund"), "line") : null] },
-      { cls: "tk-client", text: blank(t.client) ? (blank(t.client_id) ? "—" : t.client_id) : t.client },
+      { cls: "tk-client", kids: blank(t.client) ? (blank(t.client_id) ? "—" : t.client_id) : el("span", { class: "item", text: t.client }) },
       { cls: "tk-seller", text: blank(t.seller) ? "—" : t.seller },
       { cls: "tk-basis", kids: [chip(basisWord(t.basis), t.basis === "retail" ? "act" : "done"), " ", why ? el("span", { class: "small mark-note", text: why }) : null] },
       { cls: "tk-life" + (t.lifecycle ? "" : " none"), kids: t.lifecycle ? [lifeOne(t.lifecycle), " ", num(t.days_since) !== null ? el("span", { class: "small tk-since", text: tr("after {d}", { d: pl(num(t.days_since), "day") }) }) : null] : "—" },
@@ -4146,7 +4160,7 @@ function figureBox(attrs, value, put, left) {
     put(n.value);
   });
   n.addEventListener("blur", () => {
-    const r = readAmount(n.value), t = r.value === null ? n.value : fmtUZS(r.value);
+    const r = readAmount(n.value), t = r.value === null ? n.value : boxUZS(r.value);
     if (t !== n.value) { n.value = was = t; put(t); }
     if (left) left();
   });
@@ -4172,7 +4186,7 @@ function figureSpaces(n, was, how) {
 function payOf(s) {
   const counts = {};
   s.programmes.forEach((p) => { counts[p.key] = p.overridden ? String(p.count) : ""; });
-  return { counts, paid: num(s.paid) === null ? "" : fmtUZS(s.paid), busy: false, err: null, both: new Set(), kept: new Map() };
+  return { counts, paid: boxUZS(s.paid), busy: false, err: null, both: new Set(), kept: new Map() };
 }
 function payRow(s) {
   if (!S.pay || S.pay.month !== S.month) S.pay = { month: S.month, rows: {} };
@@ -4317,7 +4331,7 @@ function incSellers(inc) {
   return frame(tr("Sellers"), null, [t, notes], "inc-all");
 }
 const incTwo = (cls, level) => "@container kit-frame (max-width: 440px) { :where(.v4) .tbl." + cls + " tr { grid-template-columns: repeat(2, minmax(0, 1fr));" + (level ? " align-items: end;" : "") + " } }";
-const INC_FOLD = "@container kit-frame (min-width: 640px) {\n:where(.v4) .tbl.inc-sellers tr { grid-template-columns: repeat(5, minmax(0, 1fr)); }\n:where(.v4) .tbl.inc-sellers tr:not(#inc-nobody) td:empty { display: flex; visibility: hidden; }\n}\n" + incTwo("inc-sellers");
+const INC_FOLD = "@container kit-frame (min-width: 696px) {\n:where(.v4) .tbl.inc-sellers tr { grid-template-columns: repeat(5, minmax(0, 1fr)); }\n:where(.v4) .tbl.inc-sellers tr:not(#inc-nobody) td:empty { display: flex; visibility: hidden; }\n}\n" + incTwo("inc-sellers");
 function incPerson(s) {
   const inSplit = s.in_split !== false, eligible = s.eligible !== false, edit = S.canEdit && inSplit, r = edit ? payRow(s) : null, ru = LANG === "ru";
   if (!s.programmes.length && !edit) return null;
@@ -4390,7 +4404,7 @@ Object.assign(RU, {
   "Nothing typed in for this month yet": "За этот месяц пока ничего не введено",
   "Changed targets are listed before they are saved.": "Перед сохранением появится список изменений в планах.",
   "The rate is how many so'm one dollar costs: from 1 000 to 100 000.": "Курс: сколько сум стоит один доллар, от 1 000 до 100 000.",
-  "Saving…": "Сохраняю…", "No": "Нет",
+  "Saving…": "Сохраняем…", "No": "Нет",
   "A figure cannot be below zero.": "Значение не может быть меньше нуля.",
   "The rate must be above zero.": "Курс должен быть больше нуля.",
   "Planned large tickets cannot be more than planned tickets.": "Крупных чеков в плане не может быть больше, чем чеков всего.",
@@ -4494,10 +4508,10 @@ function personName(row) {
 }
 
 function inputsForm(doc) {
-  const d = doc || S.inDoc.doc, i = d.inputs, txt = (v) => (num(v) === null ? "" : fmtUZS(num(v)));
+  const d = doc || S.inDoc.doc, i = d.inputs, txt = boxUZS;
   const legacy = i.sellers.length > 0 && i.sellers.some((s) => s.share_derived);
   const rowOf = (s) => ({ person_id: s.person_id || "", name: s.name || s.seller, share: shareText(num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100)),
-    target: num(s.plan_uzs) === null ? "" : fmtUZS(num(s.plan_uzs)), commission: s.commission !== false, eligible: s.eligible !== false });
+    target: boxUZS(s.plan_uzs), commission: s.commission !== false, eligible: s.eligible !== false });
   return {
     month: S.inMonth, busy: false, err: null, both: new Set(), kept: new Map(),
     v: { plan_uzs: txt(planOf(i.plan_uzs)), plan_tickets: txt(i.plan_tickets), plan_large_tickets: txt(i.plan_large_tickets), plan_large_uzs: txt(i.plan_large_uzs),
@@ -4606,7 +4620,7 @@ function schemeBlock(d) {
     kitTable({ cls: "in-programmes", id: "in-programmes", caption: tr("Motivation programmes"), fold: 560, more: ":where(.v4) .tbl.in-programmes td.c-cond { grid-column: 1 / -1; }\n" + incTwo("in-programmes", true),
       cols: [{ label: tr("Programme") }, { label: tr("Pays, so'm"), r: 1 }, { label: tr("Cap per month"), r: 1 }, { label: tr("Condition"), cls: "c-cond" }],
       rows: progs.map((p) => ({ attrs: { "data-key": p.key }, cells: [(ru && p.label_ru) || p.label || p.key, fmtUZS(p.pays), fmtNum(p.max), progCondition(p)] })) }),
-    el("p", { class: "note", id: "in-person-cap" }, figures(tr("Most one person can earn on programmes in a month: {v}.", { v: fmtUZS(cap === null ? progMost(rules) : cap) + " " + tr("so'm")
+    el("p", { class: "note", id: "in-person-cap" }, figures(tr("Most one person can earn on programmes in a month: {v}.", { v: soms(cap === null ? progMost(rules) : cap)
       + (cap === null ? " (" + progs.map((p) => fmtNum(p.max) + " × " + fmtUZS(p.pays)).join(" + ") + ")" : "") }))),
   ] : el("p", { class: "note", text: tr("This scheme has no programmes.") }))];
   const bands = (rules.bands || []).slice().sort((a, b) => num(a.from) - num(b.from)), from = (v) => tr("from {p}", { p: fmtPct(v, 0) }), two = [];
@@ -4643,7 +4657,7 @@ function refreshSplit(skip) {
     const row = trs[k]; if (!row) return;
     const sh = row.querySelector(".in-p-share"), tg = row.querySelector(".in-p-target");
     if (sh !== document.activeElement && sh.value !== x.r.share) sh.value = x.r.share;
-    if (tg !== skip) { x.r.target = x.target === null ? "" : fmtUZS(x.target); if (tg.value !== x.r.target) tg.value = x.r.target; }
+    if (tg !== skip) { x.r.target = boxUZS(x.target); if (tg.value !== x.r.target) tg.value = x.r.target; }
   });
   const sum = $("#in-sum"); if (sum) sum.replaceWith(sumLine(c));
   const pv = $("#in-preview"), d = S.inDoc.doc;
@@ -4711,7 +4725,7 @@ function renderInputs(main) {
   const st = S.inMonth ? need("inDoc", S.inMonth) : null, i = st && st.doc ? st.doc.inputs : null;
   const sec = el("section", { class: "screen", id: "screen-inputs" }, pageTop({ title: S.inMonth ? tr("Inputs for {m}", { m: incMonth(S.inMonth) }) : tr("Inputs"),
     meta: S.inMonth ? [periodWords(S.inMonth), el("span", { id: "inputs-cur", text: tr("Inputs are always typed in so'm") }),
-      i ? el("span", { id: "inputs-saved", text: i.updated_by ? tr("Last saved by {who}, {when}", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Nothing typed in for this month yet") }) : null] : null,
+      i ? el("span", { id: "inputs-saved", text: i.updated_by ? tr("Last saved by {who}, {when}", { who: i.updated_by, when: fmtWhen(i.updated_at) }) : tr("Nothing typed in for this month yet") }) : null] : null,
     tools: inMonthPicker() }));
   main.append(sec);
   if (!S.inMonth) { if (S.span) pending(sec, S.inDoc || {}, "Loading the month…"); else monthPending(sec); return; }
@@ -4720,7 +4734,7 @@ function renderInputs(main) {
   if (!S.form || S.form.month !== S.inMonth) { S.form = inputsForm(); S.form.orig = inputsKey(S.form); }
   const f = S.form, d = st.doc, sp = f.split, prev = d.inputs.prev_sellers || [], rules = d.incentive ? d.incentive.scheme.rules : null;
   const c = splitCalc(f);
-  c.rows.forEach((x) => { x.r.target = x.target === null ? "" : fmtUZS(x.target); });
+  c.rows.forEach((x) => { x.r.target = boxUZS(x.target); });
   const why = splitBlock(f, c), button = (id, run, words, off) => el("button", { type: "button", class: "btn", id, disabled: off || null, onclick: run, text: tr(words) });
   const copy = prev.length ? button("in-copy", () => copyLastMonth(prev), "Copy last month") : null;
   const form = el("form", { id: "inputs-form", class: "in-body", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); saveInputs(); } }, el("fieldset", { class: "whole", disabled: f.busy ? true : null }, el("div", {},
@@ -4831,7 +4845,6 @@ function showSaved(month, words) {
   if (month) savedTimer = setTimeout(() => showSaved(null), 4000);
 }
 
-const soms = (v) => (num(v) === null ? "—" : (fmtUZS(v) + " " + tr("so'm")).replace(/ /g, "\u00a0"));
 const shareSum = (v100, uzs) => (v100 === null ? "—" : sharePct(v100) + (num(uzs) === null ? "" : ", " + soms(uzs)));
 const savedShare = (s) => (num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100));
 const personOf = (s) => s.person_id || (inPeople().find((p) => p.seller === s.seller) || {}).person_id || s.seller;
@@ -5034,7 +5047,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && !S.locked && S.ready && S.screen === "my" && S.my && S.my.doc && !S.my.busy && Date.now() - S.my.at >= DOC_AGE) myLoad();
 });
 
-const myMoney = (n) => fmtUZS(n) + " " + tr("so'm");
+const myMoney = soms;
 const myPct = (v) => fmtPct(v, Math.round(Number(v) * 1000) % 10 ? 1 : 0);
 const oneStop = (text) => text.replace(/\.\.$/, ".");
 
@@ -5114,7 +5127,7 @@ Object.assign(RU, {
   "Target": "Цель",
   "Managers": "Руководители",
   "This account does not have access to the managers' KPIs.": "У этой учётной записи нет доступа к KPI руководителей.",
-  "Loading the cards…": "Загружаю карточки…",
+  "Loading the cards…": "Загружаем карточки…",
   "No cards for this month yet.": "На этот месяц карточек пока нет.",
   "This month is still running. The figures are so far.": "Месяц ещё идёт. Цифры на сегодня.",
   "This month has not begun yet.": "Месяц ещё не начался.", "Not begun yet": "Ещё не начался",
@@ -5269,7 +5282,11 @@ function mgrSay(m) {
   const line = /^Line (\d+): (.+)$/.exec(m), sum = /^(The weights must add up to 100%\. Now they add up to )([\d.]+)%\.$/.exec(m);
   return line ? tr("Line {n}: {why}", { n: line[1], why: tr(line[2]) }) : sum ? tr(sum[1] + "{p}%.", { p: mgrDec(sum[2]) }) : tr(m);
 }
-const mgrMoney = (n, cur) => (num(n) === null ? "—" : cur + " " + fmtUZS(n));
+function mgrMoney(n, cur, plus) {
+  if (num(n) === null) return "—";
+  const s = plus ? signedRaw(num(n)) : fmtUZS(n);
+  return /^(usd|\$)$/i.test(cur) ? s.replace(/^([+−]?)/, "$1$$") : cur + NBSP + s;
+}
 const mgrPct = (p) => (num(p) === null ? "—" : mgrDec(Math.round(Number(p) * 100) / 100) + "%");
 const MGR_RULES = [["store_target", "Store target completion"], ["discount", "Discount ratio"], ["recaptured", "Recaptured clients"], ["new_clients", "New buying clients"], ["manual", "Manual KPI"]];
 const MGR_RULE = Object.fromEntries(MGR_RULES);
@@ -5304,7 +5321,7 @@ function mgrSpread(lines) {
 function mgrWeightSum(f) {
   return f.lines.reduce((a, l) => { const r = mgrReadNum(l.weight, 2, 100); return a + (r.value === null ? 0 : Math.round(r.value * 100)); }, 0);
 }
-const mgrGroup = (s) => { const a = readAmount(s); return a.value === null ? mgrText(s) : fmtUZS(a.value); };
+const mgrGroup = (s) => { const a = readAmount(s); return a.value === null ? mgrText(s) : boxUZS(a.value); };
 const MGR_PARTS = ["currency", "bonus", "start", "end", "stores", "note", "paid", "lines"];
 const mgrVal = (s) => { const r = mgrReadNum(s, 2, 1e13); return r.value === null ? mgrText(s) : r.value; };
 const mgrLineVal = (l) => Object.assign({}, l, { weight: mgrVal(l.weight), max_pct: mgrVal(l.max_pct), target: mgrVal(l.target), actual: mgrVal(l.actual), steps: l.steps.map((b) => [mgrVal(b.from), mgrVal(b.pays)]) });
@@ -5312,7 +5329,7 @@ const mgrPart = (f, k) => JSON.stringify(k === "lines" ? f.lines.map(mgrLineVal)
 const mgrKey = (f) => MGR_PARTS.map((k) => mgrPart(f, k)).join();
 function mgrFormOf(card, person) {
   const st = mgrState(), one = st.doc && st.doc.stores && st.doc.stores.length ? [st.doc.stores[0].store_id] : [1];
-  const whole = (v) => (num(v) === null ? "" : fmtUZS(num(v)));
+  const whole = boxUZS;
   const f = card
     ? { card_id: card.card_id, person_id: card.person_id, name: card.name, currency: card.currency || "USD", bonus: whole(card.bonus), start: mgrText(card.start_date), end: mgrText(card.end_date),
         stores: (card.stores || one).slice(), note: mgrText(card.note), paid: whole(card.paid), lines: (card.lines || []).map(mgrLineForm) }
@@ -5402,7 +5419,7 @@ async function mgrCopyPrev() {
     const { currency, bonus, paid, start, end, stores: ticks, lines, hand } = f, before = { currency, bonus, paid, start, end, stores: ticks, lines, hand };
     const held = mgrKey(Object.assign({}, f, { note: "" })) !== mgrFormOf(null, f).was;
     f.currency = card.currency || f.currency;
-    if (num(card.bonus) !== null) f.bonus = fmtUZS(num(card.bonus));
+    if (num(card.bonus) !== null) f.bonus = boxUZS(card.bonus);
     const known = (st.doc.stores || []).map((s) => s.store_id), stores = (card.stores || []).filter((s) => known.includes(s));
     if (stores.length) f.stores = stores;
     f.lines = (card.lines || []).map((l) => { const x = mgrLineForm(l); x.from = ""; x.to = ""; x.actual = ""; return x; });
@@ -5594,7 +5611,7 @@ async function mgrDelete(shown) {
   const card = (d.cards || []).find((c) => c.card_id === shown.card_id);
   if (!card) { mgrFocus("mgr-add-person"); toast(tr("This card was already deleted.")); return; }
   const yes = await kitConfirm({ title: tr("Delete the card of {name} for {month}?", { name: card.name, month: mgrMonth(month) }), body: num(card.paid) ? el("p", { class: "kit-calm" },
-      figures(tr("The card and its lines are removed, with the record that {v} was paid.", { v: mgrMoney(card.paid, card.currency).replace(/ /g, "\u00a0") }) + " " + tr("Only the record goes: the payment itself is not reversed."))) : tr("The card and its lines are removed."),
+      figures(tr("The card and its lines are removed, with the record that {v} was paid.", { v: mgrMoney(card.paid, card.currency) }) + " " + tr("Only the record goes: the payment itself is not reversed."))) : tr("The card and its lines are removed."),
     ok: tr("Delete card"), danger: true, lang: LANG });
   if (!yes || S.locked || !S.tabs.managers || S.mgr !== st || st.month !== month || st.busy || st.form) return;
   const gone = (d) => { mgrTake(st, d); renderAll(); mgrFocus("mgr-add-person"); };
@@ -5622,10 +5639,14 @@ async function mgrDelete(shown) {
 
 function mgrFormEl(st) {
   const f = st.form, off = f.busy ? true : null, first = st.month + "-01", lastDay = st.month + "-" + String(new Date(Date.UTC(Number(st.month.slice(0, 4)), Number(st.month.slice(5, 7)), 0)).getUTCDate()).padStart(2, "0");
-  const box = (id, label, obj, key, attrs, hintText, cls, after) => el("label", { class: "field" + (cls ? " " + cls : ""), for: id }, el("span", { class: "lbl", text: tr(label) }),
-    boxFor(el("input", Object.assign({ type: "text", id, autocomplete: "off", value: obj[key], disabled: off, "aria-describedby": hintText ? id + "-hint" : null,
-      oninput: (e) => { obj[key] = e.target.value; if (after) after(); } }, attrs || {})), obj, key),
-    hintText ? el("span", { class: "small mgr-hint", id: id + "-hint", text: tr(hintText) }) : null);
+  const box = (id, label, obj, key, attrs, hintText, cls, after) => {
+    const day = attrs && attrs.type === "date" ? el("span", { class: "small mgr-day", id: id + "-words", text: dayWords(obj[key]) }) : null;
+    const hint = hintText ? el("span", { class: "small mgr-hint", id: id + "-hint", text: tr(hintText) }) : null;
+    return el("label", { class: "field" + (cls ? " " + cls : ""), for: id }, el("span", { class: "lbl", text: tr(label) }),
+      boxFor(el("input", Object.assign({ type: "text", id, autocomplete: "off", value: obj[key], disabled: off, "aria-describedby": [day && id + "-words", hint && id + "-hint"].filter(Boolean).join(" ") || null,
+        oninput: (e) => { obj[key] = e.target.value; if (day) day.textContent = dayWords(obj[key]); if (after) after(); } }, attrs || {})), obj, key),
+      day ? el("span", { class: "mgr-under" }, day, hint) : hint);
+  };
   const pct = { inputmode: "decimal", class: "mgr-num", maxlength: "7" }, whole = { inputmode: "numeric", class: "mgr-num", maxlength: "7" };
   const amount = (key) => ({ inputmode: "numeric", class: "mgr-num", maxlength: "19", onchange: (e) => { f[key] = e.target.value = mgrGroup(e.target.value); } });
   const date = { type: "date", min: first, max: lastDay };
@@ -5726,7 +5747,7 @@ function mgrCardEl(c, st) {
   const row = (l) => {
     let what = tr(MGR_WHAT[l.kind] || ""), actual, target, result;
     if (l.kind === "store_target") {
-      actual = l.result === "no_target" ? two(fmtUZS(l.actual) + " " + tr("so'm")) : two(tr("{p} of plan", { p: fmtReached(l.actual, l.target, l.attainment) }), tr("{a} of {b}", { a: fmtUZS(l.actual), b: fmtUZS(l.target) + " " + tr("so'm") }));
+      actual = l.result === "no_target" ? two(soms(l.actual)) : two(tr("{p} of plan", { p: fmtReached(l.actual, l.target, l.attainment) }), tr("{a} of {b}", { a: fmtUZS(l.actual), b: soms(l.target) }));
       target = ((l.config || {}).steps || []).map((b) => el("span", { class: "mgr-bandline num", text: tr("from {p}: pays {q}", { p: mgrPct(b.from_pct), q: mgrPct(b.pays_pct) }) }));
       result = l.result === "step" ? tr("Reached {p}: pays {q}", { p: mgrPct(l.step && l.step.from_pct), q: mgrPct(l.step && l.step.pays_pct) }).replace(/ (?=\d)/g, "\u00a0")
         : l.result === "not" ? tr("Under the first bracket") : tr("No store target set");
@@ -5759,7 +5780,7 @@ function mgrCardEl(c, st) {
         line("main mgr-total", tr(over ? "Total" : "Estimate so far"), sum(c.total)),
         line("mgr-max", tr("If every line is met"), mgrMoney(c.max_total, cur)),
         line("mgr-paid", tr("Paid"), mgrMoney(c.paid, cur)),
-        line("mgr-diff", tr("Difference"), num(c.difference) === null ? "—" : cur + " " + signedRaw(Number(c.difference)))))]);
+        line("mgr-diff", tr("Difference"), mgrMoney(c.difference, cur, true))))]);
 }
 const MGR_BLOCKS = [" tr { gap: 10px 12px; }", " td { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; justify-items: start; }", " td::before { align-self: end; }", " td .mgr-cell { align-items: flex-start; text-align: left; }", " .tag { align-self: flex-start; }", " .mgr-cell :is(.num, .small) { white-space: normal; }"].map((x) => ":where(.v4) .tbl.mgr-lines" + x).join("\n")
   + "\n@container kit-frame (min-width: 640px) { :where(.v4) .tbl.mgr-lines tr { grid-template-columns: 6fr 6fr 6fr 5fr 4fr; gap: 0 12px; } :where(.v4) .tbl.mgr-lines td::before { display: flex; align-items: flex-end; min-height: 2.6em; } }";
@@ -5797,7 +5818,7 @@ Object.assign(RU, {
   "The rule is not removed.": "Правило не удалено.",
   "Whose sale it is": "Чья это продажа",
   "Back to Inputs": "Назад во «Вводные»",
-  "Loading the rules…": "Загружаю правила…",
+  "Loading the rules…": "Загружаем правила…",
   "These rules decide how a ticket is counted: whether it is a retail sale, and who sold it. A rule works on every ticket at once, old and new.":
     "Эти правила определяют, как учитывается чек: розничная ли это продажа и кто её сделал. Правило сразу действует на все чеки, старые и новые.",
   "You can look at the rules. Changing them needs the right to edit Performance. Ask the administrator.":
@@ -5842,7 +5863,7 @@ Object.assign(RU, {
   "How many tickets it changes is said once it is added.": "Сколько чеков оно меняет, будет сказано после добавления.",
   "Where a payout is already marked as paid the figures change as well; the amounts paid stay as typed.": "Где выплата уже отмечена, цифры тоже изменятся; выплаченные суммы останутся как введены.",
   "It is not certain that the rule is removed.": "Неизвестно, удалено ли правило.",
-  "Adding…": "Добавляю…",
+  "Adding…": "Добавляем…",
   "Choose what the rule does.": "Выберите, что делает правило.",
   "Type the client's reference.": "Введите код клиента.",
   "The words must be at least 3 characters long.": "Слов должно быть не меньше 3 знаков.",

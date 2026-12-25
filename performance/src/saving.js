@@ -12,7 +12,7 @@
    there. It gives what to send, null when there is nothing to send any more, or false: not sent, the person stays at the form.
    What is wrong with a form is held in it, both parts: form.err the reason, form.bad the boxes it is about (setWhy, whyIn below). */
 Object.assign(RU, {
-  "Checking…": "Проверяю…", "Nothing was saved.": "Ничего не сохранено.",
+  "Checking…": "Проверяем…", "Nothing was saved.": "Ничего не сохранено.",
   "This is already on file. Nothing was sent.": "Это уже сохранено. Ничего не отправлено.",
   "This month was saved meanwhile by {who}, {when}.": "Пока форма была открыта, этот месяц уже сохранили: {who}, {when}.", "Other figures were saved here meanwhile.": "Пока форма была открыта, здесь уже сохранили другие значения.",
   "Another value was saved for this. If you save, yours replaces it:": "Для этой строки сохранили другое значение. Если сохранить, ваше его заменит:",
@@ -140,7 +140,7 @@ function keptMark(kept, key, mine, was, now, held) {
 }
 // For the question of Save, under who saved last and when, where the service says so. "Somebody else" may be the same person on another
 // screen, so nobody is called a colleague.
-const savedBy = (i) => (i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Other figures were saved here meanwhile."));
+const savedBy = (i) => (i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtWhen(i.updated_at) }) : tr("Other figures were saved here meanwhile."));
 const sinceLine = (text) => el("p", { class: "kit-calm" }, figures(text));
 // First what somebody else has changed too, theirs → mine. more: { text, rows }, what else their save means for this one, said after it.
 function sinceBox(rows, i, more) {

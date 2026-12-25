@@ -25,7 +25,7 @@ Object.assign(RU, {
   "Nothing typed in for this month yet": "За этот месяц пока ничего не введено",
   "Changed targets are listed before they are saved.": "Перед сохранением появится список изменений в планах.",
   "The rate is how many so'm one dollar costs: from 1 000 to 100 000.": "Курс: сколько сум стоит один доллар, от 1 000 до 100 000.",
-  "Saving…": "Сохраняю…", "No": "Нет",
+  "Saving…": "Сохраняем…", "No": "Нет",
   "A figure cannot be below zero.": "Значение не может быть меньше нуля.",
   "The rate must be above zero.": "Курс должен быть больше нуля.",
   "Planned large tickets cannot be more than planned tickets.": "Крупных чеков в плане не может быть больше, чем чеков всего.",
@@ -146,11 +146,11 @@ function personName(row) {
 
 // The form is built once per month from the document and then lives in S.form, so a redraw (language) keeps what was typed.
 function inputsForm(doc) {
-  const d = doc || S.inDoc.doc, i = d.inputs, txt = (v) => (num(v) === null ? "" : fmtUZS(num(v)));
+  const d = doc || S.inDoc.doc, i = d.inputs, txt = boxUZS;
   // a month saved before the split by share holds typed targets: shown as they are until "Change the split"
   const legacy = i.sellers.length > 0 && i.sellers.some((s) => s.share_derived);
   const rowOf = (s) => ({ person_id: s.person_id || "", name: s.name || s.seller, share: shareText(num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100)),
-    target: num(s.plan_uzs) === null ? "" : fmtUZS(num(s.plan_uzs)), commission: s.commission !== false, eligible: s.eligible !== false });
+    target: boxUZS(s.plan_uzs), commission: s.commission !== false, eligible: s.eligible !== false });
   return {
     month: S.inMonth, busy: false, err: null, both: new Set(), kept: new Map(),
     v: { plan_uzs: txt(planOf(i.plan_uzs)), plan_tickets: txt(i.plan_tickets), plan_large_tickets: txt(i.plan_large_tickets), plan_large_uzs: txt(i.plan_large_uzs),
@@ -278,7 +278,7 @@ function schemeBlock(d) {
     kitTable({ cls: "in-programmes", id: "in-programmes", caption: tr("Motivation programmes"), fold: 560, more: ":where(.v4) .tbl.in-programmes td.c-cond { grid-column: 1 / -1; }\n" + incTwo("in-programmes", true),
       cols: [{ label: tr("Programme") }, { label: tr("Pays, so'm"), r: 1 }, { label: tr("Cap per month"), r: 1 }, { label: tr("Condition"), cls: "c-cond" }],
       rows: progs.map((p) => ({ attrs: { "data-key": p.key }, cells: [(ru && p.label_ru) || p.label || p.key, fmtUZS(p.pays), fmtNum(p.max), progCondition(p)] })) }),
-    el("p", { class: "note", id: "in-person-cap" }, figures(tr("Most one person can earn on programmes in a month: {v}.", { v: fmtUZS(cap === null ? progMost(rules) : cap) + " " + tr("so'm")
+    el("p", { class: "note", id: "in-person-cap" }, figures(tr("Most one person can earn on programmes in a month: {v}.", { v: soms(cap === null ? progMost(rules) : cap)
       + (cap === null ? " (" + progs.map((p) => fmtNum(p.max) + " × " + fmtUZS(p.pays)).join(" + ") + ")" : "") }))),
   ] : el("p", { class: "note", text: tr("This scheme has no programmes.") }))];
   const bands = (rules.bands || []).slice().sort((a, b) => num(a.from) - num(b.from)), from = (v) => tr("from {p}", { p: fmtPct(v, 0) }), two = [];
@@ -320,7 +320,7 @@ function refreshSplit(skip) {
     const row = trs[k]; if (!row) return;
     const sh = row.querySelector(".in-p-share"), tg = row.querySelector(".in-p-target");
     if (sh !== document.activeElement && sh.value !== x.r.share) sh.value = x.r.share;
-    if (tg !== skip) { x.r.target = x.target === null ? "" : fmtUZS(x.target); if (tg.value !== x.r.target) tg.value = x.r.target; }
+    if (tg !== skip) { x.r.target = boxUZS(x.target); if (tg.value !== x.r.target) tg.value = x.r.target; }
   });
   const sum = $("#in-sum"); if (sum) sum.replaceWith(sumLine(c));
   const pv = $("#in-preview"), d = S.inDoc.doc;
@@ -400,7 +400,7 @@ function renderInputs(main) {
   const st = S.inMonth ? need("inDoc", S.inMonth) : null, i = st && st.doc ? st.doc.inputs : null;
   const sec = el("section", { class: "screen", id: "screen-inputs" }, pageTop({ title: S.inMonth ? tr("Inputs for {m}", { m: incMonth(S.inMonth) }) : tr("Inputs"),
     meta: S.inMonth ? [periodWords(S.inMonth), el("span", { id: "inputs-cur", text: tr("Inputs are always typed in so'm") }),
-      i ? el("span", { id: "inputs-saved", text: i.updated_by ? tr("Last saved by {who}, {when}", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Nothing typed in for this month yet") }) : null] : null,
+      i ? el("span", { id: "inputs-saved", text: i.updated_by ? tr("Last saved by {who}, {when}", { who: i.updated_by, when: fmtWhen(i.updated_at) }) : tr("Nothing typed in for this month yet") }) : null] : null,
     tools: inMonthPicker() }));
   main.append(sec);
   if (!S.inMonth) { if (S.span) pending(sec, S.inDoc || {}, "Loading the month…"); else monthPending(sec); return; }
@@ -411,7 +411,7 @@ function renderInputs(main) {
   const f = S.form, d = st.doc, sp = f.split, prev = d.inputs.prev_sellers || [], rules = d.incentive ? d.incentive.scheme.rules : null;
   // the personal targets as the shares give them now (a redraw starts from the shares, never from a half-typed target)
   const c = splitCalc(f);
-  c.rows.forEach((x) => { x.r.target = x.target === null ? "" : fmtUZS(x.target); });
+  c.rows.forEach((x) => { x.r.target = boxUZS(x.target); });
   const why = splitBlock(f, c), button = (id, run, words, off) => el("button", { type: "button", class: "btn", id, disabled: off || null, onclick: run, text: tr(words) });
   const copy = prev.length ? button("in-copy", () => copyLastMonth(prev), "Copy last month") : null;
   // the div inside the fieldset is needed: Chrome empties frames (container queries) that stand straight in a fieldset when two of them change at once
@@ -537,8 +537,7 @@ function showSaved(month, words) {
   if (month) savedTimer = setTimeout(() => showSaved(null), 4000);
 }
 
-// A sum in the question, and a share with the sum it stands for: "70%, 210 000 000 so'm". A sum is never broken over two lines.
-const soms = (v) => (num(v) === null ? "—" : (fmtUZS(v) + " " + tr("so'm")).replace(/ /g, "\u00a0"));
+// A share with the sum it stands for: "70%, 210 000 000 so'm".
 const shareSum = (v100, uzs) => (v100 === null ? "—" : sharePct(v100) + (num(uzs) === null ? "" : ", " + soms(uzs)));
 const savedShare = (s) => (num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100));
 // a row saved before the split had people in it is known by its name in the reports

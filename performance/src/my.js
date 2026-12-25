@@ -77,7 +77,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && !S.locked && S.ready && S.screen === "my" && S.my && S.my.doc && !S.my.busy && Date.now() - S.my.at >= DOC_AGE) myLoad();
 });
 
-const myMoney = (n) => fmtUZS(n) + " " + tr("so'm");
+const myMoney = soms;
 // A step of the commission: "85%", "112.5%".
 const myPct = (v) => fmtPct(v, Math.round(Number(v) * 1000) % 10 ? 1 : 0);
 // A sentence that ends with a name ("Zz Dilnoza A.") ends with one full stop. managers.js and rules.js use it too.

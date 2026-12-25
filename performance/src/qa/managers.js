@@ -46,12 +46,12 @@ module.exports = async (run, browser) => {
     check("managers: the picker runs from the first month with tickets to one month ahead", (await page.$$eval("#mgr-month-select option", (os) => os[0].value + ".." + os[os.length - 1].value)) === "2031-11..2030-10");
     check("managers: one card per manager, by name", (await page.$$eval(".mgr-card .phead h2", (hs) => hs.map((h) => h.textContent).join())) === "Zz Manager Dee,Boss Zz");
     check("card: per line the rule, target, actual, result, the line's share of the bonus and the estimate", JSON.stringify(await mgrRows(page, 31)) === JSON.stringify([
-      "Store target completion Net retail sales against the store plan, whole month | from 80%: pays 50% from 100%: pays 100% | 105.0% of plan 210 000 000 of 200 000 000 so'm | Reached 100%: pays 100% | USD 400 40% of the bonus | USD 400",
-      "Discount ratio The month's retail discount, whole month | up to 6.5% | 5.25% | Met | USD 250 25% of the bonus | USD 250",
-      "Zz clients back Clients back after more than 250 days · 12 Oct 2031 – 31 Oct 2031 | 2 | 1 | Not met | USD 200 20% of the bonus | USD 0",
-      "Zz visits Typed by hand | 3 | — | Not typed yet | USD 150 15% of the bonus | USD 0"]), JSON.stringify(await mgrRows(page, 31)));
-    check("card: subtotal, the days counted, the estimate so far, the full bonus prorated, paid and difference, in the card's currency", JSON.stringify(await mgrSums(page, 31)) === JSON.stringify(["Subtotal: USD 650", "Counted from 12 Oct 2031: 20 of 31 days",
-      "Estimate so far: USD 419", "If every line is met: USD 645", "Paid: USD 300", "Difference: USD −119"]), JSON.stringify(await mgrSums(page, 31)));
+      "Store target completion Net retail sales against the store plan, whole month | from 80%: pays 50% from 100%: pays 100% | 105.0% of plan 210 000 000 of 200 000 000 so'm | Reached 100%: pays 100% | $400 40% of the bonus | $400",
+      "Discount ratio The month's retail discount, whole month | up to 6.5% | 5.25% | Met | $250 25% of the bonus | $250",
+      "Zz clients back Clients back after more than 250 days · 12 Oct 2031 – 31 Oct 2031 | 2 | 1 | Not met | $200 20% of the bonus | $0",
+      "Zz visits Typed by hand | 3 | — | Not typed yet | $150 15% of the bonus | $0"]), JSON.stringify(await mgrRows(page, 31)));
+    check("card: subtotal, the days counted, the estimate so far, the full bonus prorated, paid and difference, in the card's currency", JSON.stringify(await mgrSums(page, 31)) === JSON.stringify(["Subtotal: $650", "Counted from 12 Oct 2031: 20 of 31 days",
+      "Estimate so far: $419", "If every line is met: $645", "Paid: $300", "Difference: −$119"]), JSON.stringify(await mgrSums(page, 31)));
     check("card: a result that pays is marked, one that does not is plain", (await page.$$eval("#mgr-card-31 .mgr-lines .tag", (ts) => ts.map((t) => t.classList.contains("act")).join())) === "true,true,false,false");
     check("placeholder: a card with no lines says so, with Edit and no table", (await myText(page, "#mgr-card-32 .mgr-none")) === "KPIs not yet confirmed." && !(await page.$("#mgr-card-32 table")) && !(await page.$("#mgr-card-32 .mgr-sum")) && !!(await page.$("#mgr-edit-32")));
     check("managers: Add a card offers only people without a card", (await page.$$eval("#mgr-add-person option", (os) => os.map((o) => o.textContent).join())) === "Choose a person,Zz Manager Eff");
@@ -68,6 +68,14 @@ module.exports = async (run, browser) => {
       + "l3-kind=manual l3-weight=15 l3-label=Zz visits l3-label-ru= l3-target=3 l3-actual=", await formVals());
     check("edit: the rule list is the fixed one", (await page.$$eval("#mgr-l0-kind option", (os) => os.map((o) => o.value + "=" + o.textContent).join())) === "store_target=Store target completion,discount=Discount ratio,recaptured=Recaptured clients,new_clients=New buying clients,manual=Manual KPI");
     check("edit: the weights add up to 100%, Save is on", (await myText(page, "#mgr-wsum")) === "Weights add up to 100%." && !(await page.$eval("#mgr-wsum", (n) => n.classList.contains("off"))) && !(await page.$eval("#mgr-save", (b) => b.disabled)) && (await page.$eval("#mgr-save-why", (n) => n.hidden)));
+    // the browser writes a day in its own order (05/11 can be read two ways): under each day stands which one it is
+    const inDays = (id) => page.$eval("#" + id + "-words", (n) => (n.getClientRects().length ? n.textContent : "")).catch(() => "none");
+    check("edit: under a day that is typed stands the day in words, under an empty one nothing", (await inDays("mgr-f-start")) === "Sunday, 12 Oct 2031" && (await inDays("mgr-f-end")) === "" && (await inDays("mgr-l2-from")) === "Sunday, 12 Oct 2031",
+      [await inDays("mgr-f-start"), await inDays("mgr-f-end"), await inDays("mgr-l2-from")].join(" | "));
+    await page.fill("#mgr-f-end", "2031-10-30"); const typed = await inDays("mgr-f-end"); await page.fill("#mgr-f-end", "");
+    check("edit: the words follow the day that is typed and go with it; they are read out with the box", typed === "Thursday, 30 Oct 2031" && (await inDays("mgr-f-end")) === "" && (await page.getAttribute("#mgr-f-end", "aria-describedby")).split(" ").includes("mgr-f-end-words"), typed);
+    await page.evaluate(() => setLang("ru")); const ru = await inDays("mgr-f-start"); await page.evaluate(() => setLang("en"));
+    check("edit, RU: the day in words", ru === "Воскресенье, 12 окт 2031", ru);
     check("edit: the day boxes are held to the month; one store, so no store ticks", (await page.$eval("#mgr-f-start", (n) => n.type + n.min + n.max)) === "date2031-10-012031-10-31" && !(await page.$("#mgr-f-stores")));
     check("edit: every box has its label, and a hint is tied to its box", await page.evaluate(() => [...document.querySelectorAll("#mgr-form input, #mgr-form select")].every((n) => n.labels && n.labels.length === 1)
       && document.getElementById(document.getElementById("mgr-l1-max").getAttribute("aria-describedby")).textContent === "Pays this line in full at this discount or under it. Nothing above."
@@ -121,12 +129,12 @@ module.exports = async (run, browser) => {
     await page.click("#mgr-save");
     let q = await confirmInfo(page);
     check("save: the confirm names the person, carries the verb and lists what changes", q.title === "Save the card of Zz Manager Dee?" && q.ok === "Save card" && q.body === "The payout is worked out again at once."
-      && JSON.stringify(q.rows) === JSON.stringify(["Bonus: USD 1 000 → USD 1 200", "First day counted: 12 Oct 2031 → 19 Oct 2031",
+      && JSON.stringify(q.rows) === JSON.stringify(["Bonus: $1 000 → $1 200", "First day counted: 12 Oct 2031 → 19 Oct 2031",
         "Line 1: Store target completion · 40% of the bonus: from 80%: pays 50%; from 100%: pays 100% → Store target completion · 40% of the bonus: from 80%: pays 50%; from 100%: pays 80%; from 112.5%: pays 100%",
         "Line 2: Discount ratio · 25% of the bonus: pays at 6.5% or under → Discount ratio · 25% of the bonus: pays at 5% or under",
         "Line 3: Zz clients back / Зз клиенты вернулись · 20% of the bonus: target 2 · 12 Oct 2031 – end of the month → Zz clients back / Зз клиенты вернулись · 20% of the bonus: target 1 · 12 Oct 2031 – 28 Oct 2031",
         "Line 4: Zz visits · 15% of the bonus: target 3 → Zz visits · 15% of the bonus: target 3 · result typed: 4",
-        "Paid: USD 300 → USD 265", "Note: — → Zz agreed"]), JSON.stringify(q));
+        "Paid: $300 → $265", "Note: — → Zz agreed"]), JSON.stringify(q));
     await confirmCancel(page);
     check("save: Cancel sends nothing and keeps the form", callsOf("save_manager_card").length === 0 && (await page.inputValue("#mgr-l1-max")) === "5");
     await page.click("#mgr-save"); await confirmOk(page);
@@ -138,10 +146,10 @@ module.exports = async (run, browser) => {
         { kind: "discount", label: null, label_ru: null, weight_pct: 25, config: { max_pct: 5 } },
         { kind: "recaptured", label: "Zz clients back", label_ru: "Зз клиенты вернулись", weight_pct: 20, config: { target: 1, from: "2031-10-12", to: "2031-10-28" } },
         { kind: "manual", label: "Zz visits", label_ru: null, weight_pct: 15, config: { target: 3, actual_manual: 4 } }], card_id: 31 }), JSON.stringify(sent.card));
-    check("save: the cards are drawn from the answer; the focus is back on the card", JSON.stringify(await mgrSums(page, 31)) === JSON.stringify(["Subtotal: USD 804", "Counted from 19 Oct 2031: 13 of 31 days",
-        "Estimate so far: USD 337", "If every line is met: USD 503", "Paid: USD 265", "Difference: USD −72"])
-      && (await mgrRows(page, 31))[0].endsWith("| Reached 100%: pays 80% | USD 480 40% of the bonus | USD 384")
-      && (await mgrRows(page, 31))[3] === "Zz visits Typed by hand | 3 | 4 | Met | USD 180 15% of the bonus | USD 180" && (await page.evaluate(() => document.activeElement.id)) === "mgr-edit-31" && (await unloadPrevented()) === false
+    check("save: the cards are drawn from the answer; the focus is back on the card", JSON.stringify(await mgrSums(page, 31)) === JSON.stringify(["Subtotal: $804", "Counted from 19 Oct 2031: 13 of 31 days",
+        "Estimate so far: $337", "If every line is met: $503", "Paid: $265", "Difference: −$72"])
+      && (await mgrRows(page, 31))[0].endsWith("| Reached 100%: pays 80% | $480 40% of the bonus | $384")
+      && (await mgrRows(page, 31))[3] === "Zz visits Typed by hand | 3 | 4 | Met | $180 15% of the bonus | $180" && (await page.evaluate(() => document.activeElement.id)) === "mgr-edit-31" && (await unloadPrevented()) === false
       && (await myText(page, "#mgr-card-31 .mgr-note")) === "Note: Zz agreed", JSON.stringify([await mgrSums(page, 31), await mgrRows(page, 31)]));
     // a refusal (the card changed behind the page) is shown in the form; the typing stays, now on the card that is there
     await page.click("#mgr-edit-31"); await page.waitForSelector("#mgr-form");
@@ -219,9 +227,9 @@ module.exports = async (run, browser) => {
     const boss = mock.mgrCards.find((c) => c.month === "2031-10" && c.person_id !== EFF), bossId = boss.card_id, paidWas = boss.paid;
     boss.paid = 1300;                              // written down by somebody else since this page was read
     await page.click("#mgr-delete-" + bossId); q = await confirmInfo(page); const said = () => page.$$eval(".kit-confirm .kit-calm", (n) => n.map((x) => x.textContent.replace(/\s+/g, " ").trim()).join(" "));
-    check("delete: what was paid is named, and that only the record of it goes", (await said()) === "The card and its lines are removed, with the record that USD 1 300 was paid. Only the record goes: the payment itself is not reversed.", await said());
+    check("delete: what was paid is named, and that only the record of it goes", (await said()) === "The card and its lines are removed, with the record that $1 300 was paid. Only the record goes: the payment itself is not reversed.", await said());
     await confirmCancel(page); await page.evaluate(() => setLang("ru")); await page.click("#mgr-delete-" + bossId); await page.waitForSelector(".kit-confirm");
-    check("delete, RU: the same", (await said()) === "Карточка и её строки будут удалены вместе с записью о выплате: USD 1 300. Удаляется только запись, сама выплата не отменяется.", await said());
+    check("delete, RU: the same", (await said()) === "Карточка и её строки будут удалены вместе с записью о выплате: $1 300. Удаляется только запись, сама выплата не отменяется.", await said());
     await confirmCancel(page); await page.evaluate(() => setLang("en")); boss.paid = paidWas;
     await page.click("#mgr-delete-" + effId); await confirmOk(page);
     await page.waitForSelector("#mgr-card-" + effId, { state: "detached" });
@@ -389,7 +397,7 @@ module.exports = async (run, browser) => {
       && (await page.inputValue("#mgr-f-note")) === "Zz mine" && /^Edit card: Zz Manager Eff/.test(await myText(page, "#mgr-title")), await myText(page, "#mgr-err"));
     await page.click("#mgr-save");
     const q = await confirmInfo(page);
-    check("Save then lists what the typing changes on it", q.title === "Save the card of Zz Manager Eff?" && JSON.stringify(q.rows) === JSON.stringify(["Bonus: USD 900 → —", "Note: Zz theirs → Zz mine"]), JSON.stringify(q));
+    check("Save then lists what the typing changes on it", q.title === "Save the card of Zz Manager Eff?" && JSON.stringify(q.rows) === JSON.stringify(["Bonus: $900 → —", "Note: Zz theirs → Zz mine"]), JSON.stringify(q));
     await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" });
     check("and is saved on that card", callsOf("save_manager_card").pop().card.card_id === 77 && (await myText(page, "#mgr-card-77 .mgr-note")) === "Note: Zz mine");
     // deleted meanwhile
@@ -514,7 +522,7 @@ module.exports = async (run, browser) => {
     let { ctx, page, errors } = await openAt({ patch: { managers: near, save_manager_card: near } });
     check("1 000 so'm short of the plan is not 100% of it", /\| 99\.9% of plan 199 999 000 of 200 000 000 so'm \|/.test((await mgrRows(page, 31))[0]), (await mgrRows(page, 31))[0]);
     await page.click("#mgr-edit-32"); await page.fill("#mgr-f-paid", "250"); await page.click("#mgr-save"); await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" });
-    check("a card without lines shows what was paid", (await myText(page, "#mgr-card-32 .mgr-paid")) === "Paid: USD 250", await myText(page, "#mgr-card-32"));
+    check("a card without lines shows what was paid", (await myText(page, "#mgr-card-32 .mgr-paid")) === "Paid: $250", await myText(page, "#mgr-card-32"));
     // P30: Escape closes the form from wherever the focus is; with the menu open it closes the menu only
     await page.click("#mgr-edit-31"); await page.waitForSelector("#mgr-form"); await page.evaluate(() => document.activeElement.blur());
     await openMenu(page); await page.keyboard.press("Escape"); await page.waitForSelector("#kit-menu", { state: "detached" });
@@ -535,7 +543,7 @@ module.exports = async (run, browser) => {
       return { bold: w("#mgr-card-31 .sums .main dd") + w("#mgr-card-31 .sums .main dt"), others: [...document.querySelectorAll("#mgr-card-31 .sums > div:not(.main) dd")].map((n) => getComputedStyle(n).fontWeight).join(), order: a.top < b.top && c > b.top && c < b.bottom && r("#mgr-add-form").left > b.right,
         boxes: [...document.querySelectorAll("#screen-managers :is(table, dl, form)")].every((n) => n.closest(".frame")), bonus: document.querySelector("#mgr-card-31 .phead .aside").textContent }; });
     check("the estimate stands in bold in the sums box, the other sums do not", look.bold === "700700" && /^(400,)+400$/.test(look.others), JSON.stringify(look));
-    check("the card with lines first, the one without beside Add a card; everything in a frame, the bonus in the head", look.order && look.boxes && /^Bonus USD 1[\s ]000$/.test(look.bonus), JSON.stringify(look));
+    check("the card with lines first, the one without beside Add a card; everything in a frame, the bonus in the head", look.order && look.boxes && /^Bonus \$1[\s ]000$/.test(look.bonus), JSON.stringify(look));
     check("what the cards say: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
 
@@ -546,7 +554,7 @@ module.exports = async (run, browser) => {
     await page.click("#mgr-month-next"); await mgrLoaded(page);
     const rows = await mgrRows(page, 31), sums = await mgrSums(page, 31);
     check("a month that has not begun says so", (await myText(page, "#mgr-running")) === "This month has not begun yet.", await myText(page, "#mgr-running"));
-    check("and no line in it is judged", rows.slice(0, 3).every((r) => /\| — \| Not begun yet \|/.test(r) && / \| —$/.test(r)) && sums.includes("Subtotal: —") && sums.includes("Estimate so far: —") && sums.includes("If every line is met: USD 645"), JSON.stringify([rows, sums]));
+    check("and no line in it is judged", rows.slice(0, 3).every((r) => /\| — \| Not begun yet \|/.test(r) && / \| —$/.test(r)) && sums.includes("Subtotal: —") && sums.includes("Estimate so far: —") && sums.includes("If every line is met: $645"), JSON.stringify([rows, sums]));
     // Russian: the month in small letters inside a title, one full stop after a name
     await chooseLang(page, "ru"); await mgrLoaded(page);
     check("Russian: the month in small letters after the title's name", (await myText(page, "#mgr-title")) === "Руководители · ноябрь 2031" && (await myText(page, "#mgr-running")) === "Месяц ещё не начался.", await myText(page, "#mgr-title"));

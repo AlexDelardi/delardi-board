@@ -9,7 +9,7 @@ Object.assign(RU, {
   "The rule is not removed.": "Правило не удалено.",
   "Whose sale it is": "Чья это продажа",
   "Back to Inputs": "Назад во «Вводные»",
-  "Loading the rules…": "Загружаю правила…",
+  "Loading the rules…": "Загружаем правила…",
   "These rules decide how a ticket is counted: whether it is a retail sale, and who sold it. A rule works on every ticket at once, old and new.":
     "Эти правила определяют, как учитывается чек: розничная ли это продажа и кто её сделал. Правило сразу действует на все чеки, старые и новые.",
   "You can look at the rules. Changing them needs the right to edit Performance. Ask the administrator.":
@@ -54,7 +54,7 @@ Object.assign(RU, {
   "How many tickets it changes is said once it is added.": "Сколько чеков оно меняет, будет сказано после добавления.",
   "Where a payout is already marked as paid the figures change as well; the amounts paid stay as typed.": "Где выплата уже отмечена, цифры тоже изменятся; выплаченные суммы останутся как введены.",
   "It is not certain that the rule is removed.": "Неизвестно, удалено ли правило.",
-  "Adding…": "Добавляю…",
+  "Adding…": "Добавляем…",
   "Choose what the rule does.": "Выберите, что делает правило.",
   "Type the client's reference.": "Введите код клиента.",
   "The words must be at least 3 characters long.": "Слов должно быть не меньше 3 знаков.",

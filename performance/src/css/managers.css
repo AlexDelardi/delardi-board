@@ -42,6 +42,9 @@
 @container kit-frame (max-width: 540px) { .mgr-grid > .mgr-kind { grid-column: 1 / -1; } }      /* the Russian names of the rules need the whole line */
 @container kit-frame (min-width: 760px) { .mgr-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .mgr-grid .mgr-wide { grid-column: 1 / -1; }
+.mgr-under > * { display: block; }
+.mgr-day { color: var(--navy-deep); }
+.mgr-day:empty { display: none; }
 .mgr-num { text-align: right; font-variant-numeric: tabular-nums; }
 .mgr-how { margin-bottom: 0; }
 .mgr-band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; align-items: end; margin-top: 12px; }

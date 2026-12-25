@@ -25,6 +25,7 @@
   .tbl.paper { font-size: 12px; line-height: 1.35; }
   .tbl.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"]) { padding: 5px 4px; font-size: inherit; }
   .tbl.paper thead th { padding: 5px 4px; font-size: 11px; letter-spacing: 0; text-transform: none; white-space: normal; }
+  .tbl.paper .item { font-size: 13px; line-height: 1.25; }
   .tbl.paper :is(.small, .so-far) { font-size: 11px; line-height: 1.3; }
   .tbl:is(.in-split-text, .every).paper :is(td, tbody th[scope="row"], thead th) { padding-left: 8px; padding-right: 8px; }
   .tbl.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):first-child { padding-left: 12px; }
@@ -39,7 +40,8 @@
   .tbl.br-table.paper thead th:first-child { min-width: 0; }
   .tbl.inc-sellers.paper td.r { white-space: nowrap; }
   .tbl.inc-sellers.paper td.words { white-space: normal; }
-  .tbl.yr-months.paper tfoot td { white-space: normal; }      /* a total of eleven digits goes on in a second line, not over the edge */
+  .tbl.yr-months.paper :is(td, tfoot th[scope="row"], thead th):not(:first-child) { padding-left: 1px; }      /* a year of eleven digits: its sums stay on one line and inside the sheet */
+  .tbl.yr-months.paper :is(td, tfoot th[scope="row"], thead th):not(:last-child) { padding-right: 1px; }
   .tbl.yr-months th a { display: inline; }
   .tbl.paper .tag { padding: 1px 4px; letter-spacing: 0; }
   .tbl.tickets :is(th, td):last-child:is(.act, :has(.sr-only)) { display: none; }          /* the column of Correct is empty on paper */
