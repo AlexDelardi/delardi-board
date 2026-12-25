@@ -517,6 +517,7 @@ function renderModel() {
       switcher,
       price ? el("div", { class: "mp-price" + (v.in_stock || toOrder ? "" : " out"), text: price }) : null,
       stock,
+      piecesBlock(M.data, v),
       facts,
       el("div", { class: "mp-actions" }, [pick, report]),
     ]),

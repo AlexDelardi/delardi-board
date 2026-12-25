@@ -20,7 +20,7 @@ module.exports=async function run(){
       filtersFromV2:p=>({q:p.get('q')||''}),v2Req:o=>o,
       v2List:()=>{const d=deferred();pending.push(d);return d.promise.then(x=>({rows:x.rows,ids:x.rows,total:x.total,pref:{}}));},
       parseHash:()=>({view:location.hash.split('?')[0].split('/')[1],arg:location.hash.split('?')[0].split('/')[2],params:new URLSearchParams(location.hash.split('?')[1]||'')}),
-      emptyV2:()=>({q:''}),isOldAddress:()=>false,keepAddress:()=>{},   // the address as client view shows it: catalogue/src/qa/areas/client.js
+      emptyV2:()=>({q:''}),isOldAddress:()=>false,keepAddress:()=>{},pieceUnask:()=>{},   // the address as client view shows it: catalogue/src/qa/areas/client.js
       render:()=>{renders.push(location.hash);},rememberModel:id=>remembered.push(id),
       window:{scrollY:0,scrollTo:(...args)=>scrolls.push(args)},
       call:()=>{const d=deferred();pending.push(d);return d.promise;}

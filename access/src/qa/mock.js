@@ -4,7 +4,7 @@
 // copied by copy_from, active: false taken, any passcode shown, no data in a notice, no older notices, no log_total, no history, no
 // this_device, no devices_kept and devices_gone. reset() puts the new one back. The rules themselves are the database's
 // (db/tests/acc_t7 to acc_t9); what the service adds is in api.test.cjs.
-const RIGHTS = ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_export_crm", "can_import_crm", "can_view_catalogue", "can_manage_catalogue",
+const RIGHTS = ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_export_crm", "can_import_crm", "can_view_catalogue", "can_manage_catalogue", "can_reserve_pieces",
   "can_view_sales", "can_post_sales", "can_void_sales", "can_manage_till", "can_view_stock", "can_manage_stock", "can_edit_stock", "can_view_cost", "can_view_performance", "can_edit_performance", "can_view_manager_kpis", "can_view_my_performance",
   "can_use_floor_tasks", "can_use_backoffice_tasks", "can_manage_tasks", "can_view_sensitive", "can_view_email_suggestions", "can_manage_access", "can_view_logins"];
 const PASSCODES = { demo: "Zz Tessa Boss", nolog: "Zz Peter Peek", rep: "Zz Rita Rep" };

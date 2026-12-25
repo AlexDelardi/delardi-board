@@ -5,6 +5,9 @@
 // database's (db/tests/cat_t7_held.sql), the words are the page's (catalogue/src/qa/test.js).
 // And one card per design (folds, 24 Dec 2026): asked and not asked, what a sister lends, and who may see its buyers.
 //
+// And Reserved and Marketing (25 Dec 2026): the pieces one by one for staff's page only, a client's name only for people who may
+// see clients, and the label's change with the database's refusal passed on as 409. The rules are cat_t12_piece_states.sql's.
+//
 // Run from the repository root:  NODE_PATH=/opt/npm-tools/node_modules node qa/catalogue-held.cjs
 const esbuild = require("esbuild");
 const fs = require("fs"), path = require("path"), vm = require("vm");
@@ -32,7 +35,12 @@ const T = {
 const FOLD = { fold_id: 5, design_no: "ZZ-5", versions: ["DMG", "STK", "RSV"].map((id) => { const m = T.cat_models.find((x) => x.model_id === id);
   return { model_id: id, article: id, variant_id: id + "-A", gold: "WG", carat: 1, in_stock: m.in_stock, qty_transit: m.qty_transit, to_order: m.to_order, qty_damaged: m.qty_damaged, qty_reserved: m.qty_reserved, qty_booked_out: m.qty_booked_out }; }) };
 T.cat_attributes = [["DMG-A", "metal", "gold"], ["STK-A", "setting", "pave"], ["RSV-A", "setting", "prong"], ["STK-A", "total_stone_carat", "2"], ["RSV-A", "collection", "Zz line"]].map(([variant_id, key, value]) => ({ variant_id, key, value, value_num: null, flag: "confirmed" }));
-let folded = true, seesClients = true;
+const PID = (n) => "00000000-0000-4000-8000-00000000000" + n;
+const pieceRow = (n, variant_id, state, over) => ({ piece_id: PID(n), variant_id, serial: "Zz" + n, size: "5" + n, state, state_since: "2026-12-25T10:00:00.123456+00:00", hold_until: null, hold_client_id: null, state_note: null, ...over });
+T.ops_pieces = [pieceRow(1, "STK-A", "in_stock"), pieceRow(2, "STK-A", "reserved", { hold_until: "2026-12-28", hold_client_id: "DLD-0001", state_note: "Zz note" }), pieceRow(3, "STK-A", "booked_out", { state_note: "Zz shoot" }),
+  pieceRow(4, "STK-B", "damaged", { state_note: "Zz scratch" }), pieceRow(5, "STK-A", "sold", { state_note: "Zz sold" }), pieceRow(6, "STK-A", "in_transit")];
+T.crm_queue = [{ client_id: "DLD-0001", display_name: "Zz Client" }];
+let folded = true, seesClients = true, reserves = {}, refusal = null;
 let handler, reqs = [];
 const ctx = vm.createContext({
   Request, Response, Headers, TextEncoder, TextDecoder, URL, URLSearchParams, AbortSignal, crypto, setTimeout, clearTimeout, console: { error: (...a) => reqs.push(["error", a.join(" ")]), log() {} },
@@ -46,10 +54,11 @@ const ctx = vm.createContext({
     if (name === "rpc/cat_fold_versions") return json(Object.fromEntries(JSON.parse(init.body).p_models.filter((id) => folded && ["DMG", "STK", "RSV"].includes(id)).map((id) => [id, FOLD])));
     if (name === "rpc/cat_model_buyers") return json([{ id: 1, client_name: "Zz Own Buyer", qty: 1 }]);
     if (name === "rpc/cat_buyers_of") return json([{ id: 2, client_name: "Zz Sister Buyer", qty: 2, variant_id: "STK-A" }, { id: 3, client_name: "Zz Sister Buyer", qty: -2, refund: true, variant_id: "STK-A" }]);
+    if (name === "rpc/cat_set_piece_state") return refusal ? new Response(JSON.stringify(refusal), { status: 400 }) : new Response(null, { status: 204 });
     if (name.startsWith("rpc/")) return json(name === "rpc/cat_filter_v2" ? { total: 0, facets: [], rows: [] } : []);
-    if (name === "board_users") return json([{ name: "Zz", active: true, can_view_catalogue: true, can_manage_catalogue: true, can_view_crm: seesClients }]);
+    if (name === "board_users") return json([{ name: "Zz", active: true, can_view_catalogue: true, can_manage_catalogue: true, can_view_crm: seesClients, ...reserves }]);
     const p = u.searchParams, list = (k) => { const m = (p.get(k) || "").match(/^in\.\((.*)\)$/); return m ? m[1].split(",").map((x) => decodeURIComponent(x.replace(/"/g, ""))) : null; };
-    let rows = (T[name] || []).filter((r) => ["model_id", "variant_id", "key"].every((k) => {
+    let rows = (T[name] || []).filter((r) => ["model_id", "variant_id", "key", "state", "client_id"].every((k) => {
       const eq = (p.get(k) || "").match(/^eq\.(.*)$/), inn = list(k); return (!eq || r[k] === eq[1]) && (!inn || inn.includes(r[k])); }));
     const cols = (p.get("select") || "").split(",");
     rows = rows.map((r) => Object.fromEntries(cols.map((c) => [c, r[c] === undefined ? null : r[c]])));
@@ -126,6 +135,33 @@ const WHY = /qty_damaged|qty_reserved|qty_booked_out|damaged|reserved|booked/i;
   r = await f({}); check("facets, not asked: the database is told no folds", sent(r).folds === false && sent(r).offered === false, sent(r));
   r = await f({ folds: true, offered: true }); check("facets, asked: folds and offered reach the database", sent(r).folds === true && sent(r).offered === true, sent(r));
   for (const k of ["folds", "offered"]) { r = await f({ [k]: "true" }); check("facets: " + k + " that is not yes or no is refused", r.status === 400 && !sent(r)); }
+
+  // ---- Reserved and Marketing
+  r = await ask({ action: "reference" }); check("reference: the service knows the pieces' labels", r.d.capabilities.piece_states === true);
+  r = await ask({ action: "model", model_id: "STK", held_reasons: true });
+  check("model, pieces not asked: as before", r.status === 200 && !/piece_states|can_reserve|Zz note|DLD-0001/.test(r.text) && !r.reqs.some(([n]) => n.startsWith("ops_pieces")), r.text.slice(0, 300));
+  for (const v of ["true", 1, null]) { r = await ask({ action: "model", model_id: "STK", piece_states: v }); check("model: piece_states " + JSON.stringify(v) + " is not a yes", !/piece_states|can_reserve/.test(r.text)); }
+  const pieces = (x, v) => x.d.variants.find((c) => c.variant_id === v).piece_states;
+  r = await ask({ action: "model", model_id: "STK", piece_states: true });
+  check("model, asked: in stock, reserved and lent, never sold or on its way", pieces(r, "STK-A").map((p) => p.serial + ":" + p.state).join() === "Zz1:in_stock,Zz2:reserved,Zz3:booked_out" && pieces(r, "STK-B").length === 1, pieces(r, "STK-A"));
+  check("model, asked: a reserved piece says until when, for whom and why", JSON.stringify(pieces(r, "STK-A")[1]) === JSON.stringify({ piece_id: PID(2), serial: "Zz2", size: "52", state: "reserved", since: "2026-12-25T10:00:00.123456+00:00", until: "2026-12-28", client: "DLD-0001", note: "Zz note", client_name: "Zz Client" }), pieces(r, "STK-A")[1]);
+  check("model, asked: the note of a damaged piece stays in Inventory", !/Zz scratch/.test(r.text) && JSON.stringify(Object.keys(pieces(r, "STK-B")[0])) === '["piece_id","serial","size","state","since"]', pieces(r, "STK-B"));
+  seesClients = false; r = await ask({ action: "model", model_id: "STK", piece_states: true }); seesClients = true;
+  check("model, a login without client access: the reference and no name, not even asked for", pieces(r, "STK-A")[1].client === "DLD-0001" && !/Zz Client|client_name/.test(r.text) && !r.reqs.some(([n]) => n.startsWith("crm_queue")));
+  for (const [who, want] of [[{}, false], [{ can_reserve_pieces: true }, true], [{ can_manage_stock: true }, true], [{ can_reserve_pieces: false, can_manage_stock: false }, false]]) {
+    reserves = who; r = await ask({ action: "model", model_id: "STK", piece_states: true }); check("model: can_reserve for " + JSON.stringify(who), r.d.can_reserve === want, r.d.can_reserve); }
+  for (const k of ["damaged", "reserved", "marketing"]) {
+    r = await f({ piece_states: true }, { availability: k }); check("filter: " + k + " is a choice for staff's page", r.status === 200 && sent(r).filters.availability === k && sent(r).piece_states === true, r.d);
+    r = await f({}, { availability: k }); check("filter: " + k + " is refused to a page that did not ask", r.status === 400 && !sent(r), r.d); }
+  r = await f({}); check("filter, not asked: the database is told no labels", sent(r).piece_states === false);
+  r = await f({ piece_states: "true" }); check("filter: piece_states that is not yes or no is refused", r.status === 400);
+  const set = (over) => ask({ action: "set_piece_state", piece_id: PID(1), from: "in_stock", since: "2026-12-25T10:00:00.123456+00:00", state: "reserved", until: "2026-12-28", client: " DLD-0001 ", note: " Zz ", ...over });
+  r = await set({}); check("set: what reaches the database, in the signed-in person's name", r.status === 200 && r.d.ok && JSON.stringify(asked(r, "cat_set_piece_state")[0]) === JSON.stringify({ p_piece: PID(1), p_from: "in_stock", p_state: "reserved", p_actor: "Zz", p_note: "Zz", p_client: "DLD-0001", p_until: "2026-12-28", p_since: "2026-12-25T10:00:00.123456+00:00" }), asked(r, "cat_set_piece_state"));
+  r = await set({ until: "", client: "", note: "", actor: "Zz Other", p_actor: "Zz Other" }); check("set: nothing typed is nothing, and nobody signs for another", asked(r, "cat_set_piece_state")[0].p_until === null && asked(r, "cat_set_piece_state")[0].p_client === null && asked(r, "cat_set_piece_state")[0].p_note === null && asked(r, "cat_set_piece_state")[0].p_actor === "Zz");
+  for (const over of [{ piece_id: "x" }, { piece_id: null }, { state: "damaged" }, { state: "sold" }, { state: undefined }, { from: "damaged" }, { from: undefined }, { until: "2026-06-31" }, { until: "2026-13-45" }, { until: "tomorrow" }, { since: "x" }]) {
+    r = await set(over); check("set: refused before the database: " + JSON.stringify(over), r.status === 400 && !asked(r, "cat_set_piece_state").length, [r.status, r.d]); }
+  refusal = { code: "P0001", message: "Your account cannot reserve or lend pieces." }; r = await set({}); check("set: the database's refusal, word for word, as 409 and never 403", r.status === 409 && r.d.error === refusal.message, [r.status, r.d]);
+  refusal = { code: "23505", message: "Zz inner detail" }; r = await set({}); check("set: a fault is a 500 without its detail", r.status === 500 && !/Zz inner/.test(r.text), r.d); refusal = null;
 
   console.log(`${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

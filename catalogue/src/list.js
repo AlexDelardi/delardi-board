@@ -214,10 +214,19 @@ function renderCollections(brandSel) {
 }
 
 /* -------------------------------------------------------------------- list */
+// In a list of the reserved, lent or damaged a card says that word, though another piece of the design is in stock; it falls
+// silent when the label has just been taken off its last piece.
+function labelAsked(m) {
+  const want = !S.client && parseHash().view === "list" && S.list && S.list.f && LABELS.includes(S.list.f.availability) ? S.list.f.availability : null;
+  if (!want) return null;
+  const [count, state] = HELD_COUNTS.find(([, st]) => st === (want === "marketing" ? "booked" : want));
+  return [m, ...((m.fold && m.fold.versions) || [])].some((x) => x[count] > 0) ? state : null;
+}
 function card(m) {
   // v8 (26 Oct 2026): a model shipped by the brand but not in Colibri yet is "in transit", not sold out.
   const avail = stateShown(m);
   const out = avail === "out";
+  const asked = labelAsked(m);
   const vs = versionsOf(m), golds = vs ? GOLD_ORDER.filter((g) => vs.some((v) => v.gold === g)) : [];
   const dots = golds.length > 1 ? el("div", { class: "dots", "aria-label": tr("Colours") }, golds.map((g) => el("span", { class: "dot " + g, title: goldName(g) })))
     : (m.colours && m.colours.length > 1) ? el("div", { class: "dots", "aria-label": tr("Colours") }, m.colours.map((c, i) => {
@@ -228,7 +237,9 @@ function card(m) {
   const tbc = !S.client && m.missing_crucial && m.missing_crucial.length;
   // brand, reference, what is still to complete: staff only. The word for stock only where it is not simply in stock.
   // for a client a button, not a link: a link's address carries the reference
-  const hash = "#/model/" + encodeURIComponent(m.model_id), cls = "card" + (out ? " out" : "");
+  // found by its label: it opens on the colour that has the piece (the filter's own answer)
+  const at = asked && S.list.pref && S.list.pref[m.model_id];
+  const hash = "#/model/" + encodeURIComponent(m.model_id) + (at ? "?v=" + encodeURIComponent(at) : ""), cls = "card" + (out ? " out" : "");
   const link = el(S.client ? "button" : "a", S.client ? { class: cls, type: "button", onclick: () => go(hash) } : { class: cls, href: hash }, [
     photoBox(m),
     el("div", { class: "b" }, [
@@ -242,7 +253,7 @@ function card(m) {
         avail === "order"
           ? el("span", { class: "price", "data-order-price": "1", text: cardPrice(m) })
           : cardPrice(m) ? el("span", { class: "price", text: cardPrice(m) }) : null,
-        avail === "in" ? null : stockWord(avail),
+        asked || avail !== "in" ? stockWord(asked || avail) : null,
       ]),
     ]),
   ]);
@@ -447,6 +458,7 @@ function listTitleV2(o) {
   if (o.availability === "boutique") return tr("Everything in stock");
   if (o.availability === "transit") return tr("In transit");
   if (o.availability === "order") return tr("To order");
+  if (LABELS.includes(o.availability)) return availName(o.availability);
   if (o.availability === "held") return tr(S.client ? "On request" : "Held");
   return tr("Catalogue");
 }

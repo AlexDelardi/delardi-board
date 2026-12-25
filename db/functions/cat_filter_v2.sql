@@ -10,6 +10,8 @@ AS $function$
 -- folds true: one row per design. The references of a fold (cat_fold_members) are counted, paged and sorted as one, and the
 -- row is the reference that can best be had among those that match (matched_models: all of them). Without it a reference
 -- is a row, as ever. gid is what is counted. offered true: what is sold out is left out (client view).
+-- A reserved, lent or damaged piece has rows of its own (origin 'label', the tag of its state and not "all"): they match only
+-- when that state is the choice, so the size and the price asked for are then that piece's, and they change no other list.
 with folded as materialized (
   select f.model_id,f.fold_id,bool_or(not c.c->'availability' ? 'out') over(partition by f.fold_id) alive
   from public.cat_fold_members f join public.cat_filter_candidates_v2 c using(model_id)
@@ -49,7 +51,7 @@ checks as materialized (select facts.*,array_remove(array[case when ((f->'catego
 case when ((f->'types' is null or f->'types'='null'::jsonb or f->'types'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'types')='array' then f->'types' else jsonb_build_array(f->'types') end) x where (c->'types') @> jsonb_build_array(x.value)))) is not true then 'types'::text end,
 case when ((f->'brands' is null or f->'brands'='null'::jsonb or f->'brands'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'brands')='array' then f->'brands' else jsonb_build_array(f->'brands') end) x where (c->'brands') @> jsonb_build_array(x.value)))) is not true then 'brands'::text end,
 case when ((f->'collections' is null or f->'collections'='null'::jsonb or f->'collections'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'collections')='array' then f->'collections' else jsonb_build_array(f->'collections') end) x where (c->'collections') @> jsonb_build_array(x.value)))) is not true then 'collections'::text end,
-case when ((f->'availability' is null or f->'availability'='null'::jsonb or f->'availability'='[]'::jsonb or f->'availability'='"all"'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'availability')='array' then f->'availability' else jsonb_build_array(f->'availability') end) x where (c->'availability') @> jsonb_build_array(x.value)))) is not true then 'availability'::text end,
+case when (((f->'availability' is null or f->'availability'='null'::jsonb or f->'availability'='[]'::jsonb or f->'availability'='"all"'::jsonb) and c->'availability' ? 'all' or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'availability')='array' then f->'availability' else jsonb_build_array(f->'availability') end) x where (c->'availability') @> jsonb_build_array(x.value)))) is not true then 'availability'::text end,
 case when ((f->'materials' is null or f->'materials'='null'::jsonb or f->'materials'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'materials')='array' then f->'materials' else jsonb_build_array(f->'materials') end) x where (c->'materials') @> jsonb_build_array(x.value)))) is not true then 'materials'::text end,
 case when ((f->'stone_types' is null or f->'stone_types'='null'::jsonb or f->'stone_types'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'stone_types')='array' then f->'stone_types' else jsonb_build_array(f->'stone_types') end) x where (c->'stone_types') @> jsonb_build_array(x.value)))) is not true then 'stone_types'::text end,
 case when ((f->'stone_presence' is null or f->'stone_presence'='null'::jsonb or f->'stone_presence'='[]'::jsonb or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(f->'stone_presence')='array' then f->'stone_presence' else jsonb_build_array(f->'stone_presence') end) x where (c->'stone_presence') @> jsonb_build_array(x.value)))) is not true then 'stone_presence'::text end,
@@ -117,7 +119,8 @@ facet_rows as (
   select g.key,g.mode,
     case when g.key in ('movements','case_diameters_mm') then (r.f->>'category' is null or r.f->>'category'='watch') and (jsonb_array_length(r.f->'types')=0 or r.f->'types' @> '["watch"]'::jsonb)
       when g.key='sizes' then r.f->>'category' is null or r.f->>'category'='jewellery' else true end applicable,
-    -- "held" is offered only to a caller that asks for it (held_reasons: the staff's page), or when it is the choice made
+    -- why a piece is not offered is told only to a caller that asks, or when it is the choice made: the three states to
+    -- piece_states (the staff's page), the one word "held" to held_reasons alone (the staff's page of before)
     coalesce((select jsonb_agg(jsonb_build_object('value',ct.value,'count',ct.n,
       'selected',coalesce(case when ct.key='case_diameters_mm' and ct.value='"unspecified"'::jsonb then (r.f->>'case_unspecified')::boolean
         when jsonb_typeof(r.f->ct.key)='array' then r.f->ct.key @> jsonb_build_array(ct.value) else r.f->ct.key=ct.value end,false),
@@ -125,17 +128,23 @@ facet_rows as (
         when jsonb_typeof(r.f->ct.key)='array' then r.f->ct.key @> jsonb_build_array(ct.value) else r.f->ct.key=ct.value end,false),
       'metadata',case when ct.key='sizes' then (select sc.size_meta || jsonb_build_object('provenance',(select jsonb_agg(distinct n.origin) from normalised n where n.size_key=sc.size_key)) from size_catalog sc where to_jsonb(sc.size_key)=ct.value limit 1) end) order by ct.value)
       from counts ct where ct.key=g.key
-        and (ct.key<>'availability' or ct.value<>'"held"'::jsonb or r.f->'availability'='"held"'::jsonb or coalesce(p_request->>'held_reasons','')='true')),'[]'::jsonb) options
+        and (ct.key<>'availability' or r.f->'availability'=ct.value or case
+          when ct.value='"held"'::jsonb then coalesce(p_request->>'held_reasons','')='true' and coalesce(p_request->>'piece_states','')<>'true'
+          when ct.value in ('"damaged"'::jsonb,'"reserved"'::jsonb,'"marketing"'::jsonb) then coalesce(p_request->>'piece_states','')='true'
+          else true end)),'[]'::jsonb) options
   from groups g cross join request r
 ),
 revision as (select md5(coalesce((select max(id)::text from public.cat_import_runs),'0')||':'||counter::text) id from public.cat_facet_revision where singleton)
 select case when p_request->>'action'='facets' and r.f='{"category":null,"types":[],"brands":[],"collections":[],"availability":"all","materials":[],"stone_types":[],"stone_presence":null,"movements":[],"case_diameters_mm":[],"case_unspecified":false,"sizes":[],"genders":[],"price_min_uzs":null,"price_max_uzs":null,"q":"","incomplete":false}'::jsonb and (select unfiltered_facets is not null from public.cat_facet_revision where singleton) 
   and coalesce(p_request->>'folds','')<>'true' and coalesce(p_request->>'offered','')<>'true'   -- the ready answer counts references
   then jsonb_build_object('filter_version',2,'normalised_filters',r.f,'adjustments',r.adjustments,'revision',revision.id,
-  'total',(select total_models from public.cat_facet_revision where singleton),'facets',(select case when coalesce(p_request->>'held_reasons','')='true' then fr.unfiltered_facets else (
+  'total',(select total_models from public.cat_facet_revision where singleton),'facets',(select (
     select jsonb_agg(case when g.x->>'key'='availability' then jsonb_set(g.x,'{options}',
-        (select coalesce(jsonb_agg(o.x order by o.n),'[]'::jsonb) from jsonb_array_elements(g.x->'options') with ordinality o(x,n) where o.x->'value'<>'"held"'::jsonb))
-      else g.x end order by g.n) from jsonb_array_elements(fr.unfiltered_facets) with ordinality g(x,n)) end
+        (select coalesce(jsonb_agg(o.x order by o.n),'[]'::jsonb) from jsonb_array_elements(g.x->'options') with ordinality o(x,n) where case
+          when o.x->'value'='"held"'::jsonb then coalesce(p_request->>'held_reasons','')='true' and coalesce(p_request->>'piece_states','')<>'true'
+          when o.x->'value' in ('"damaged"'::jsonb,'"reserved"'::jsonb,'"marketing"'::jsonb) then coalesce(p_request->>'piece_states','')='true'
+          else true end))
+      else g.x end order by g.n) from jsonb_array_elements(fr.unfiltered_facets) with ordinality g(x,n))
     from public.cat_facet_revision fr where fr.singleton)) else jsonb_build_object('filter_version',2,'normalised_filters',r.f,'adjustments',r.adjustments,'revision',revision.id,'total',(select count(distinct gid) from matched)) ||
 case when p_request->>'action'='facets' then jsonb_build_object('facets',(select jsonb_agg(to_jsonb(facet_rows) order by key) from facet_rows))
 else jsonb_build_object('limit',(p_request->>'limit')::int,'offset',(p_request->>'offset')::int,'rows',coalesce((

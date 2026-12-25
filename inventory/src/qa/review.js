@@ -9,8 +9,8 @@ module.exports = async (run, browser) => {
     overdue_in_transit: "Overdue in transit", dropped_from_incoming: "Dropped from incoming" };
   const KIND_RU = { missing_from_export: "Нет в выгрузке остатков", serial_reused: "Повторное использование серийного номера", ticket_conflict: "Продажа противоречит остаткам",
     overdue_in_transit: "Задерживается в пути", dropped_from_incoming: "Выпало из поступлений" };
-  const ANS_EN = { sold: "Sold", damaged: "Damaged", booked_out: "Booked out", still_in_stock: "Still in stock", still_in_transit: "Still in transit", not_delivered: "Not delivered" };
-  const ANS_RU = { sold: "Продано", damaged: "Повреждено", booked_out: "Выдано", still_in_stock: "Есть в наличии", still_in_transit: "Всё ещё в пути", not_delivered: "Не поставлено" };
+  const ANS_EN = { sold: "Sold", damaged: "Damaged", booked_out: "Marketing", still_in_stock: "Still in stock", still_in_transit: "Still in transit", not_delivered: "Not delivered" };
+  const ANS_RU = { sold: "Продано", damaged: "Повреждено", booked_out: "Маркетинг", still_in_stock: "Есть в наличии", still_in_transit: "Всё ещё в пути", not_delivered: "Не поставлено" };
   const KIND_ANS = { missing_from_export: ["sold", "damaged", "booked_out", "still_in_stock"], serial_reused: ["sold", "damaged", "booked_out", "still_in_stock"],
     ticket_conflict: ["sold", "damaged", "booked_out", "still_in_stock"], overdue_in_transit: ["still_in_transit", "not_delivered"], dropped_from_incoming: ["still_in_transit", "not_delivered"] };
   const resolveCalls = () => mock.calls.filter((c) => c.action === "resolve");

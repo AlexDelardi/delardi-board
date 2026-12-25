@@ -616,3 +616,20 @@ the database after it, except that they can no longer copy rights or show anothe
 Undo: `db/rollback/acc_w6_01_access_rollback.sql`, after the older page and service. Tests: `db/tests/acc_t7_save_passcode.sql`,
 `acc_t8_devices_notices.sql`, `acc_t9_history_logins_tools.sql`, `acc_t10_w6_way_back.sql`. `ops_t5_freeze_copy.sql`, `crm_t2_...` and
 `crm_t3_...` undo this step first and run it again last.
+
+## Catalogue: Reserved and Marketing
+
+`20270120_cat_state_01_labels.sql` (Alex, 25 Dec 2026). Staff reserve a piece or lend it to marketing in the Catalogue, without
+Inventory's rights.
+
+- **A right of its own**, `board_users.can_reserve_pieces` ("Reserve and lend pieces" in Access), false for everybody at first.
+  `ops_has_right(…, 'reserve_pieces')`: that right or `can_manage_stock`, and in both cases `can_view_catalogue`.
+- **`cat_set_piece_state`** does four changes only: in stock to reserved or booked out, and back. It writes through
+  `ops_move_state`, as Inventory's buttons do. The caller says what it saw (`p_from`, and `p_since`, the
+  piece's `state_since`); if the piece has changed since, or is reserved anew for somebody else, it refuses.
+- **"Marketing" is the word for `booked_out`.** The state keeps its name in the database.
+- **Three filters**, `reserved`, `marketing`, `damaged`, find every design with such a piece, whatever else of it is in stock;
+  a size or a price asked for with them is that piece's own (candidates of origin `label`, which no other list sees). `cat_filter_v2` offers them to a request with `piece_states: true`; without it every answer is as before (`held` too).
+
+Order: this migration, the merge, then catalogue-api v25. The page and the service from before work with it.
+Undo: `db/rollback/cat_state_01_labels_rollback.sql`. Test: `db/tests/cat_t12_piece_states.sql`.

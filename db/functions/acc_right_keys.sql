@@ -9,7 +9,7 @@ CREATE OR REPLACE FUNCTION public.acc_right_keys()
 AS $function$
   select array[
     'can_view_crm', 'can_edit_crm', 'can_view_all_cockpits', 'can_export_crm', 'can_import_crm',
-    'can_view_catalogue', 'can_manage_catalogue',
+    'can_view_catalogue', 'can_manage_catalogue', 'can_reserve_pieces',
     'can_view_sales', 'can_post_sales', 'can_void_sales', 'can_manage_till',
     'can_view_stock', 'can_manage_stock', 'can_edit_stock', 'can_view_cost',
     'can_view_performance', 'can_edit_performance', 'can_view_manager_kpis', 'can_view_my_performance',

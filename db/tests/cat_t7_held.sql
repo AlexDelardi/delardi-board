@@ -12,10 +12,10 @@ set local client_min_messages = warning;
 -- the three counts of a design or a colour, as "damaged/reserved/booked out"
 create function pg_temp.zz_m(p text) returns text language sql as $$ select qty_damaged || '/' || qty_reserved || '/' || qty_booked_out from public.cat_models where model_id = p $$;
 create function pg_temp.zz_v(p text) returns text language sql as $$ select qty_damaged || '/' || qty_reserved || '/' || qty_booked_out from public.cat_variants where variant_id = p $$;
--- the availability tags of a design, each once, without "all"
+-- the availability tags of a design, each once, without "all" and the three states of cat_t12
 create function pg_temp.zz_tags(p text) returns text language sql as $$
   select coalesce(string_agg(distinct t.v, ',' order by t.v), '') from public.cat_filter_candidates_v2 c, jsonb_array_elements_text(c.c->'availability') t(v)
-   where c.model_id = p and t.v <> 'all' $$;
+   where c.model_id = p and t.v not in ('all', 'damaged', 'reserved', 'marketing') $$;
 create function pg_temp.zz_req(p_action text, p_f jsonb, p_more jsonb default '{}') returns jsonb language sql as $$
   select public.cat_filter_v2(jsonb_build_object('action', p_action, 'filters', '{"category":null,"types":[],"brands":[],"collections":[],"availability":"all","materials":[],"stone_types":[],"stone_presence":null,"movements":[],"case_diameters_mm":[],"case_unspecified":false,"sizes":[],"genders":[],"price_min_uzs":null,"price_max_uzs":null,"q":"","incomplete":false}'::jsonb || p_f,
     'sort', 'brand', 'limit', 60, 'offset', 0) || p_more) $$;
@@ -106,7 +106,7 @@ begin
   assert pg_temp.zz_avail(pg_temp.zz_req('facets', b, '{"held_reasons":false}')) = pg_temp.zz_avail(pg_temp.zz_req('facets', b)), 'false is no';
   assert (pg_temp.zz_avail(pg_temp.zz_req('facets', b || '{"availability":"held"}'))->>'held')::int = 6, 'the choice made is always listed';
   res := pg_temp.zz_req('facets', '{}', '{"held_reasons":true}');
-  assert res->'facets' = (select unfiltered_facets from cat_facet_revision where singleton) and (pg_temp.zz_avail(res)->>'held')::int >= 6, 'cached, staff: the cache as it is';
+  assert (select jsonb_agg(g) from jsonb_array_elements(res->'facets') g where g->>'key' <> 'availability') = (select jsonb_agg(g) from cat_facet_revision, jsonb_array_elements(unfiltered_facets) g where singleton and g->>'key' <> 'availability') and (pg_temp.zz_avail(res)->>'held')::int >= 6, 'cached, staff: the cache as it is';
   r := pg_temp.zz_req('facets', '{}');
   assert not pg_temp.zz_avail(r) ? 'held' and pg_temp.zz_avail(r) = pg_temp.zz_avail(res) - 'held' and r->'total' = res->'total', 'cached, not asked: the same without "held"';
   assert (select jsonb_agg(g->'key') from jsonb_array_elements(r->'facets') g) = (select jsonb_agg(g->'key') from jsonb_array_elements(res->'facets') g)

@@ -144,7 +144,7 @@ module.exports = async (run, browser) => {
     check("hooks: STATE_WORDS has the seven states and training's In transfer", tags.length === 8 && tags[7] === "in_transfer:state:In transfer", tags.join());
     tags.pop();
     check("hooks: stateTag gives the words of guideline v4", tags.join() === [
-      "in_stock:state:In stock", "reserved:state held:Reserved", "booked_out:state:Booked out", "in_transit:state held:In transit",
+      "in_stock:state:In stock", "reserved:state held:Reserved", "booked_out:state:Marketing", "in_transit:state held:In transit",
       "damaged:state bad:Damaged", "not_received:state bad:Not received", "sold:state:Sold"].join(), tags.join());
     check("hooks: openPiece, renderList, S are globals", await page.evaluate(() => typeof openPiece === "function" &&
       typeof renderList === "function" && typeof S === "object" && typeof api === "function" && typeof kitConfirm === "function"));
@@ -635,9 +635,9 @@ module.exports = async (run, browser) => {
     check("state words: never a box", ws.length === 8 && ws.every((w) => w.box === "0pxrgba(0, 0, 0, 0)0pxnone"), JSON.stringify(ws.map((w) => w.box)));
     check("state words: Damaged and Not received in the alert colour, the held ones navy, the others slate", ws.every((w) => w.color === (colour[w.s] || SLATE)), JSON.stringify(ws.map((w) => [w.s, w.color])));
     check("state words: a 20 px icon only before Reserved and In transit, hidden from screen readers", ws.every((w) => w.icon === (["reserved", "in_transit"].includes(w.s) ? "20,20,6,true,true" : "")), JSON.stringify(ws.map((w) => [w.s, w.icon])));
-    check("state words: EN", ws.map((w) => w.text).join() === "In stock,Reserved,Booked out,In transit,Damaged,Not received,Sold,In transfer", ws.map((w) => w.text).join());
+    check("state words: EN", ws.map((w) => w.text).join() === "In stock,Reserved,Marketing,In transit,Damaged,Not received,Sold,In transfer", ws.map((w) => w.text).join());
     await chooseLang(page, "ru"); ws = await words();
-    check("state words: RU, Reserved is В резерве", ws.map((w) => w.text).join() === "В наличии,В резерве,Выдано,В пути,Повреждено,Не получено,Продано,В перемещении", ws.map((w) => w.text).join());
+    check("state words: RU, Reserved is В резерве", ws.map((w) => w.text).join() === "В наличии,В резерве,Маркетинг,В пути,Повреждено,Не получено,Продано,В перемещении", ws.map((w) => w.text).join());
     check("state words: the State filter says the same", (await page.textContent("#totals [data-state=reserved]")).endsWith("в резерве"));
     await chooseLang(page, "en");
 

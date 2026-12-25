@@ -7,7 +7,7 @@ Five screens:
 | Screen | What |
 |---|---|
 | People | the list of people and beside it one person: role, sales rep name, Sells, switch off or on, show or issue a passcode; "+ Add a person" |
-| Rights | the same list, above it "Who has this right?", and beside it the 25 rights of one person, in groups; a tap switches one at once (the seven sensitive ones, `can_manage_access`, `can_view_cost`, `can_export_crm`, `can_void_sales`, `can_edit_performance`, `can_view_manager_kpis`, `can_view_my_performance`, carry a lock and ask first; see "Rights that go together"); the change history under it. Somebody switched off stands here with the rights they will have again, and they can be changed |
+| Rights | the same list, above it "Who has this right?", and beside it the 26 rights of one person, in groups; a tap switches one at once (the seven sensitive ones, `can_manage_access`, `can_view_cost`, `can_export_crm`, `can_void_sales`, `can_edit_performance`, `can_view_manager_kpis`, `can_view_my_performance`, carry a lock and ask first; see "Rights that go together"); the change history under it. Somebody switched off stands here with the rights they will have again, and they can be changed |
 | Devices | the browsers remembered from earlier sign-ins: its number (#12, the one the notices name) and name (Edit opens a field with Save and Cancel; leaving the field does neither, and a way out asks first), "This device" on the row of the browser that asks, what the browser says, who first signed in on it, who used it, first seen, last used; Forget (asks first). A block for each from 1000 px of frame down |
 | Notices | security notices, newest first, unread marked, each in the page's language from its `data`, a filter by kind (a pause of one device and a pause of one person's new devices are separate kinds), "Mark these as read"; opening a notice marks it read; "Show older" goes on 100 at a time to the first one |
 | Logins | who signed in to what in the chosen period: a matrix (hatched: no right to the tool; a dash: the right, but no sign-in) and the latest sign-ins (needs `can_view_logins`) |
@@ -44,7 +44,7 @@ The head of the card and of the rights stays under the tabs while one scrolls (w
 
 - Switching off the one asks first and names what goes too. The words under each right say it as well.
 - Without the right it needs, a right cannot be pressed: a dashed box and "Needs …", so that it is not taken for "off". The same box stands on one's own `can_manage_access`.
-- While one of them is on its way the others wait ("Waits for …"). When its answer is lost and the reading fails, it is "Not known" together with what needs it, and no count claims a number ("? of 25 rights").
+- While one of them is on its way the others wait ("Waits for …"). When its answer is lost and the reading fails, it is "Not known" together with what needs it, and no count claims a number ("? of 26 rights").
 - "Sell" without "See tickets" gets a quiet line. Nothing is held for it.
 
 **"Who has this right?"** filters the shared list (`whoList(id, { over, only, none })` in `people.js`): who has it, who may have it (not known, counted apart), the switched-off in their own group. The choice lives in the tab's memory (`S.snap.has`), not in storage or the address, and goes with a lock. Somebody without the right who is on show stays named in the picker.
