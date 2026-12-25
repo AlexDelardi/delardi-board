@@ -16,7 +16,7 @@
 //                     node qa/v4-shell.cjs --update-known  writes qa/v4-known.json from a full run (read the difference!)
 // Options: TOOLS=tasks,crm some tools; ONLY=check,check some checks; V4_JOBS=n pages at once (default 6); V4_FRESH=1
 // opens every size afresh instead of resizing the page; V4_VERBOSE=1 prints every finding; V4_STEP=V2 as if that step
-// were on; V4_PROOF=0 leaves the proof out.
+// were on; V4_PROOF=0 leaves the proof out, V4_PROOF=only runs nothing else (with TOOLS: the changed copies of those tools).
 'use strict';
 const fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
@@ -93,11 +93,11 @@ const swap = (from, to) => (html) => { const n = html.split(from).length - 1; if
 const css = (text) => (html) => { const i = html.lastIndexOf('</head>'); if (i < 0) throw new Error('no </head>'); return html.slice(0, i) + '<style>' + text + '</style>' + html.slice(i); };
 const tool = (id) => `#kit-menu [data-kit-key="tool:${id}"]`;
 const PROOF = [
-  { fault: 'a panel that goes away when the window is resized', tool: 'tasks', state: 'task', sizes: [[1280, 800], [768, 1024], [360, 740]], fails: ['state'], from: 1,
+  { fault: 'a panel that goes away when the window is resized', tool: 'tasks', state: 'task', sizes: [[1280, 800], [768, 1024], [360, 740]], fails: ['state', 'mixedFrame', 'contrast', 'toolSet'], from: 1,
     after: (page) => page.evaluate(() => addEventListener('resize', () => document.querySelectorAll('#task-panel, .panel, #task-form').forEach(x => x.remove()))) },
-  { fault: 'main emptied', tool: 'tasks', state: 'my', sizes: [[360, 740]], fails: ['state'], after: (page) => page.evaluate(() => { document.querySelector('main').replaceChildren(); }) },
+  { fault: 'main emptied', tool: 'tasks', state: 'my', sizes: [[360, 740]], fails: ['state', 'mixedFrame', 'contrast'], after: (page) => page.evaluate(() => { document.querySelector('main').replaceChildren(); }) },
   { fault: 'main emptied behind the open menu', tool: 'registry', state: 'menu', sizes: [[1280, 800]], fails: ['state'], after: (page) => page.evaluate(() => { document.querySelector('main').replaceChildren(); }) },
-  { fault: 'an error in place of the screen', tool: 'tasks', state: 'my', sizes: [[360, 740]], fails: ['state'],
+  { fault: 'an error in place of the screen', tool: 'tasks', state: 'my', sizes: [[360, 740]], fails: ['state', 'mixedFrame', 'contrast'],
     after: (page) => page.evaluate(() => { const p = document.createElement('p'); p.textContent = 'Something went wrong'; document.querySelector('main').replaceChildren(p); }) },
   { fault: 'a tool missing in the menu', tool: 'registry', state: 'menu', sizes: [[1280, 800]], fails: ['menu'], after: (page) => page.evaluate((s) => document.querySelector(s).parentElement.remove(), tool('tasks')) },
   { fault: 'a tool in the menu under another name', tool: 'registry', state: 'menu', sizes: [[1280, 800]], fails: ['menu'], after: (page) => page.evaluate((s) => { document.querySelector(s).textContent = 'Zz'; }, tool('tasks')) },
@@ -170,6 +170,14 @@ const PROOF = [
   { fault: 'every sum of a manager in Bold', tool: 'performance', state: 'managers-past', sizes: [[1280, 800]], fails: ['toolSet'], transform: css('.mgr-sum>div{font-weight:700!important}') },
   { fault: 'the sums of a manager white on white', tool: 'performance', state: 'managers', sizes: [[1280, 800]], fails: ['toolSet'], transform: css('.mgr-sum{background:#fff!important}') },
   { fault: 'a chart shrunk as a picture, its words with it', tool: 'performance', state: 'month-viewer', sizes: [[390, 844], [1280, 800]], fails: ['textSize'], transform: css('.chart-plot svg{width:70%!important;height:auto!important}') },
+  // Tasks (tasks in qa/lib/v4checks.cjs): how wide the open task is, over the page or beside its list, and its facts
+  { fault: 'the open task 560 px wide already at 1100 px', tool: 'tasks', state: 'task', sizes: [[901, 800], [1100, 800]], fails: ['toolSet'], transform: css('@media (min-width:901px){.layout.with-task{grid-template-columns:minmax(0,1fr) 560px!important}}') },
+  { fault: 'the open task 480 px wide still at 1101 px', tool: 'tasks', state: 'task-edit', sizes: [[1101, 800], [1280, 800]], fails: ['toolSet'], transform: css('@media (min-width:1101px){.layout.with-task{grid-template-columns:minmax(0,1fr) 480px!important}}') },
+  { fault: 'the open task over the whole window still at 901 px', tool: 'tasks', state: 'task', sizes: [[901, 800]], fails: ['toolSet'], transform: css('@media (min-width:901px){#task-panel{position:fixed!important;inset:0!important;z-index:100;margin:0!important;max-height:none!important}}') },
+  { fault: 'the bar in sight over the open task of a phone', tool: 'tasks', state: 'task', sizes: [[390, 844], [900, 800]], fails: ['toolSet'], transform: css('@media (max-width:900px){#task-panel{top:56px!important}}') },
+  { fault: 'the four facts of a task beside each other at 1100 px', tool: 'tasks', state: 'task', sizes: [[1100, 800]], fails: ['toolSet'], transform: css('@media (min-width:1100px){#t-facts{grid-template-columns:repeat(4,minmax(0,1fr))!important}}') },
+  { fault: 'the facts of a task two beside each other at 1101 px', tool: 'tasks', state: 'task-full', sizes: [[1101, 800], [1280, 800]], fails: ['toolSet'], transform: css('#t-facts{grid-template-columns:repeat(2,minmax(0,1fr))!important}') },
+  { fault: 'a list without its frame beside the framed task', tool: 'tasks', state: 'my-beside', sizes: [[1024, 768]], fails: ['mixedFrame', 'contrast'], transform: css('#list>.screen{border-color:transparent!important;border-width:0!important}') },
   { fault: 'control: the tab row as it is (nothing pending)', tool: 'tasks', state: 'my', sizes: [[360, 740], [1024, 768]], fails: [], nothingPending: true },
   { fault: 'a tab row that swipes sideways (nothing pending)', tool: 'tasks', state: 'my', sizes: [[360, 740], [1024, 768]], fails: ['tabs'], nothingPending: true,
     transform: css('.kit-tabs{flex-wrap:nowrap!important;overflow-x:auto!important}') },
@@ -186,15 +194,15 @@ const PROOF = [
   { fault: 'a page whose script does not start', tool: 'tasks', state: 'my', sizes: [[1280, 800]], fails: ['pageErrors'], transform: swap('const TOOL_ID = "tasks"', 'const TOOL_ID = = "tasks"'), quick: true },
   { fault: 'a page that asks another site for something', tool: 'home', state: 'tiles', sizes: [[1280, 800]], fails: ['pageErrors'], after: (page) => page.evaluate(() => { new Image().src = 'https://tools.test/elsewhere.png'; return new Promise(r => setTimeout(r, 200)); }) }
 ];
-async function proof(browser, ctx) {
+async function proof(browser, ctx, copies) {
   let pass = 0, fail = 0;
   const say = (ok, what, more) => { (ok ? pass++ : fail++); console.log((ok ? 'PASS ' : 'FAIL ') + 'proof: ' + what + (more ? ' — ' + more : '')); };
   const state = (p) => L.TOOLS[p.tool].states.find(s => s.name === p.state);
-  const jobs = PROOF.map(p => ({ tool: p.tool, state: state(p), lang: 'ru', sizes: p.sizes, transform: p.transform, after: p.after, proof: p }));
+  const jobs = copies.map(p => ({ tool: p.tool, state: state(p), lang: 'ru', sizes: p.sizes, transform: p.transform, after: p.after, proof: p }));
   // one more, unchanged: a page with findings on the known list, for the verdict's own proofs
   const plain = { tool: 'access', state: L.TOOLS.access.states.find(s => s.name === 'devices'), lang: 'en', sizes: [[360, 740], [1280, 800]] };
   const views = await L.runJobs(browser, jobs.concat([plain]), Object.assign({}, ctx, { only: [], fresh: false }));
-  for (const p of PROOF) {
+  for (const p of copies) {
     const mine = views.filter(v => v.job.proof === p), r = L.judge(mine, ctx, { pending: p.nothingPending ? [] : undefined });
     const failing = Object.entries(r.stats[p.tool]).filter(([, s]) => s.failed).map(([c]) => c);
     const everywhere = mine.length === p.sizes.length && p.fails.every(c => mine.slice(p.from || 0).every(v => (v.checks[c] || []).length))
@@ -217,19 +225,19 @@ async function proof(browser, ctx) {
   const gone = judged(ids, { full: true, pending: [{ tool: 'access', check: 'bar', match: /never/, why: 'x', task: '6.x' }] });
   say(gone.lapsed.length === 1, 'a pending fault that no longer occurs', 'fails until its entry is taken out');
   // the pending and found entries cover what was seen and no more: the same words at another size, language or box fail.
-  // The lists are empty today, so two entries are made up for it, on tools that wait for their step.
+  // The lists are empty today, so two entries are made up for it, on Access, which waits for its step.
   const waiting = [
-    { tool: 'tasks', check: 'keyboard', match: /Tab order 0,,1,2,3,4;/, sizes: (w) => w === 600, at: 'my S/ru', full: true, task: 'V5', why: 'zz one stop too many' },
+    { tool: 'access', check: 'keyboard', match: /Tab order 0,,1,2,3,4;/, sizes: (w) => w === 600, at: 'people S/ru', full: true, task: 'V5', why: 'zz one stop too many' },
     { tool: 'access', check: 'pageScroll', match: /page is (\d+) px wide/, max: 725, sizes: (w) => w >= 600 && w <= 721, at: 'people S', full: true, task: 'V5', why: 'zz a wide table' }];
   const alone = (tool, st, w, lang, check, selector, detail) => L.judge([{ tool, state: st, lang, w, h: 800, checks: { [check]: [{ check, selector, detail }] } }], ctx, { pending: waiting }).stats[tool][check].failed;
   const stop = 'Tab order 0,,1,2,3,4; expected 0,1,2,3,4,5', wide = (px) => 'page is ' + px + ' px wide in a 600 px window';
-  say(!alone('tasks', 'my', 600, 'ru', 'keyboard', 'bar', stop) && [['my', 1280, 'ru', stop], ['my', 600, 'en', stop], ['done', 600, 'ru', stop], ['my', 600, 'ru', 'Tab order 1,0,2; expected 0,1,2']].every(([st, w, l, d]) => alone('tasks', st, w, l, 'keyboard', 'bar', d)),
+  say(!alone('access', 'people', 600, 'ru', 'keyboard', 'bar', stop) && [['people', 1280, 'ru', stop], ['people', 600, 'en', stop], ['notices', 600, 'ru', stop], ['people', 600, 'ru', 'Tab order 1,0,2; expected 0,1,2']].every(([st, w, l, d]) => alone('access', st, w, l, 'keyboard', 'bar', d)),
     'a found fault at another size, in the other language, in another state, or another fault of the same check', 'fails keyboard');
   say(!alone('access', 'people', 600, 'ru', 'pageScroll', 'html', wide(725)) && alone('access', 'people', 600, 'ru', 'pageScroll', 'html', wide(726)), 'a page wider than the widest seen', 'fails pageScroll');
   // an entry ends with its tool's step, and a tool on v4 has every assertion of its set run by some state
-  const over = L.judge([{ tool: 'tasks', state: 'my', lang: 'ru', w: 600, h: 800, checks: { keyboard: [{ check: 'keyboard', selector: 'bar', detail: stop }] } }], Object.assign({}, ctx, { step: 'V5' }), { pending: waiting });
-  say(over.stats.tasks.keyboard.failed === 1 && over.lapsed.length === 0, 'a found fault still there once the step of its tool is on', 'fails');
-  say(L.unrun('tasks', Object.assign({}, ctx, { step: 'V5' })).length > 0 && !L.unrun('tasks', ctx).length && !['catalogue', 'inventory', 'registry', 'crm', 'performance'].flatMap(t => L.unrun(t, ctx)).length, 'a tool on v4 whose own assertions no state runs', 'fails; the Catalogue, Inventory, the till, the CRM and Performance run all of theirs');
+  const over = L.judge([{ tool: 'access', state: 'people', lang: 'ru', w: 600, h: 800, checks: { keyboard: [{ check: 'keyboard', selector: 'bar', detail: stop }] } }], Object.assign({}, ctx, { step: 'V5' }), { pending: waiting });
+  say(over.stats.access.keyboard.failed === 1 && over.lapsed.length === 0, 'a found fault still there once the step of its tool is on', 'fails');
+  say(L.unrun('access', Object.assign({}, ctx, { step: 'V5' })).length > 0 && !L.unrun('access', ctx).length && !['catalogue', 'inventory', 'registry', 'crm', 'performance', 'tasks', 'home'].flatMap(t => L.unrun(t, ctx)).length, 'a tool on v4 whose own assertions no state runs', 'fails; the Catalogue, Inventory, the till, the CRM, Performance, Tasks and Home run all of theirs');
   // a signed-out tool that does not hand over: it stays open on its old session, or nothing covers it on the way out
   for (const [fault, transform, says] of [
     ['a signed-out tool that opens with its old session', swap('if (!h) { kitHubCover(); kitHubHome(kitHubNext(tool)); return false; }', 'if (!h) return false;'), /does not go to the home page/],
@@ -247,9 +255,9 @@ async function main() {
   if (bad.length) stop('unknown name(s) in TOOLS or ONLY: ' + bad.join(', '));
   if (UPDATE && (FAST || TOOLS.length || ONLY.length || step !== 'V1')) stop('--update-known needs a full run: no --fast, TOOLS, ONLY or V4_STEP');
   const ctx = { known, step, only: ONLY, jobs: Math.max(1, Number(process.env.V4_JOBS) || 6), fresh: process.env.V4_FRESH === '1' };
-  const sizes = S.sizes(FAST), browser = await chromium.launch();
-  const views = await L.runJobs(browser, L.allJobs(sizes, TOOLS), ctx);
-  if (!ONLY.length || ONLY.includes('signedOut')) views.push(...await L.runSignedOut(browser, ctx, { tools: TOOLS }));
+  const alone = process.env.V4_PROOF === 'only', sizes = S.sizes(FAST), browser = await chromium.launch();
+  const views = alone ? [] : await L.runJobs(browser, L.allJobs(sizes, TOOLS), ctx);
+  if (!alone && (!ONLY.length || ONLY.includes('signedOut'))) views.push(...await L.runSignedOut(browser, ctx, { tools: TOOLS }));
   if (UPDATE) {
     const un = views.filter(v => v.unopened || Object.values(v.checks).flat().some(f => f.broken));
     if (un.length) { un.slice(0, 10).forEach(v => console.log('       ' + [v.tool, v.state, v.lang, v.w + 'x' + v.h].join(' ') + ': ' + Object.values(v.checks).flat().map(f => f.detail)[0])); stop('the known list is not written: ' + un.length + ' views did not open or a check did not end'); }
@@ -257,9 +265,9 @@ async function main() {
     ctx.known = readKnown();
     console.log('v4-shell: qa/v4-known.json written. Read the difference before it is committed: a new entry is a new fault.');
   }
-  const r = L.judge(views, ctx, { full: !FAST && !ONLY.length, fast: FAST && !ONLY.length });
+  const r = L.judge(views, ctx, { full: !alone && !FAST && !ONLY.length, fast: !alone && FAST && !ONLY.length });
   report(views, ctx, r);
-  const p = process.env.V4_PROOF === '0' || ONLY.length || TOOLS.length ? { pass: 0, fail: 0, views: 0 } : await proof(browser, ctx);
+  const p = !alone && (process.env.V4_PROOF === '0' || ONLY.length || TOOLS.length) ? { pass: 0, fail: 0, views: 0 } : await proof(browser, ctx, PROOF.filter(x => !TOOLS.length || TOOLS.includes(x.tool)));
   await browser.close();
   console.log('v4-shell' + (FAST ? ' (fast)' : '') + ': ' + Object.keys(r.stats).length + ' pages, ' + sizes.length + ' sizes × 2 languages, ' + views.length + ' views and ' + p.views + ' of the proof in ' + Math.round((Date.now() - t0) / 1000) + ' s');
   console.log((r.passes + p.pass) + ' passed, ' + (r.fails + p.fail) + ' failed, ' + r.known + ' known');

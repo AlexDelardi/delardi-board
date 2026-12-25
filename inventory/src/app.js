@@ -326,7 +326,7 @@ async function api(action, body, opts) {
     try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; /* empty body */ }
   } catch (e) {
     const err = new Error(ctl.signal.aborted ? tr("The server did not answer. Try again.") : tr("No connection. Check the Wi-Fi and try again."));
-    err.status = 0;
+    err.status = 0; err.slow = ctl.signal.aborted;
     throw err;
   } finally {
     clearTimeout(timer);
@@ -483,24 +483,24 @@ function setTabCount(name, label, n) {
   if (t) t.replaceChildren(...tabText(tr(label), n).filter(Boolean));
 }
 function renderHeader() {
-  const r = route().name, phone = isPhone();
-  const tabs = [["pieces", "Pieces", 0, true], ["review", "Review", S.reviewCount, !S.training],
+  const r = route().name, phone = isPhone(), closed = startPage();   // nothing of the tool beside a start that failed: no tabs, no Training
+  const tabs = closed ? [] : [["pieces", "Pieces", 0, true], ["review", "Review", S.reviewCount, !S.training],
     ["colibri", "Colibri", S.diffCount, S.rights.manage && !S.training], ["import", "Import", 0, S.rights.manage && !S.training]]
     .filter((t) => t[3]).map(([name, label, n]) => ({ name, href: "#/" + name, label: tr(label), count: n, current: r === name }));
   // Training: a band under the tabs. On a phone the switch has a row of its own under the tabs: off, it scrolls away with
   // the page; on, it is pinned with the tabs, so that what stays on screen says it is training. The tabs are one row then
   // (only Pieces is left), so the two take at most 90 px. The band comes after it and scrolls away.
-  const band = S.training ? el("div", { class: "band training-band", id: "train-band", role: "note" },
+  const band = S.training && !closed ? el("div", { class: "band training-band", id: "train-band", role: "note" },
     el("span", { class: "lbl", text: tr("TRAINING") }),
     el("span", { class: "tb-text", text: tr("made-up pieces in two made-up stores: nothing here touches real stock") }),
     S.rights.manage ? el("button", { type: "button", class: "btn", id: "train-reset", onclick: resetTraining, text: tr("Reset training data") }) : null) : null;
   // not tr(): "Training" is also a ticket source word
-  const toggle = S.token ? el("button", { class: "btn train-toggle", type: "button", id: "train-toggle", "aria-pressed": S.training ? "true" : "false",
+  const toggle = S.token && !closed ? el("button", { class: "btn train-toggle", type: "button", id: "train-toggle", "aria-pressed": S.training ? "true" : "false",
     onclick: () => setTraining(!S.training), text: LANG === "ru" ? "Обучение" : "Training" }) : null;
   const top = el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),   // without the counts, which review.js and diffs.js keep up to date on the tabs only
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
-    el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
+    closed ? null : el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
       tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo }, tabText(t.label, t.count))),
       toggle && !phone ? el("span", { class: "kit-tabs-side" }, toggle) : null),
     phone ? null : band);
@@ -561,7 +561,7 @@ function closePanels() {
 
 /* -------------------------------------------------------------------- gate */
 function renderGate() {
-  if (!S.locked) return;
+  if (!S.locked || startPage()) return;
   if (kitHubGate(TOOL_ID)) return;                // signing in is the home page's job (ui/hub.js); the tool has no passcode of its own
   // Without the home page's hand-over (tests only) the page is still not usable while locked.
   const app = $("#app");
@@ -571,10 +571,12 @@ function renderGate() {
 }
 // Drop the token and hand over to the home page's sign-in.
 function lockDown() {
+  if (!S.facets) $("#app").innerHTML = "";         // never opened, or not opened yet (startPage): nothing behind the gate
   S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true;
+  S.startErr = null; S.startBusy = false;
   S.editor = false;                                // the next login starts with Editor mode off
   clearTimeout(S.qTimer);
   for (const k of Object.keys(S.priceTimers)) clearTimeout(S.priceTimers[k]);
@@ -631,19 +633,61 @@ async function loadFacets() {
   } catch (e) { if (e.status === 401) throw e; S.facets = { brands: [], categories: [], stores: [] }; toast(e.message, true); }
 }
 
+/* --------------------------------------------------------------- the start
+   Who is signed in and their rights (`ping`), the filters' choices, then the screen the address names. Refused (401; 403: no
+   right to Inventory): the home page takes over. Anything else (no line, an error of the service, no answer in 20 seconds,
+   an answer that is not one) says nothing about the person: they stay signed in, and the page says why and offers Try
+   again under the bar, with the menu and Lock in reach (startPage). */
+const startPage = () => S.locked && (!!S.startErr || S.startBusy);
+// The reason, in the language on screen: the service's own sentence, else what happened.
+const startWords = (e) => (e.raw ? tr(e.raw) : e.status ? tr("Request failed ({n})", { n: e.status })
+  : tr(e.slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
+let starting = false;
+async function start() {
+  if (starting) return;                            // Try again pressed twice asks once
+  starting = true;
+  const again = !!S.startErr, token = S.token, gone = () => S.token !== token || kitHubLeaving;   // locked, or on the way to the home page
+  if (again) { S.startErr = null; S.startBusy = true; renderAll(); }          // at the very first the page is empty until it knows who is there
+  try {
+    const p = await api("ping");
+    if (!p || !p.rights) throw { status: 0, slow: true };
+    if (gone()) return;
+    S.name = p.name; S.rights = p.rights; S.startBusy = false; S.locked = false; activeNow();
+  } catch (e) {
+    if (gone()) return;                            // a 401 too: api() has handed over
+    if (e.status === 403) { lockDown(); return; }
+    S.startErr = e; S.startBusy = false;
+    renderAll();
+    if (again && document.activeElement === document.body) $("#start-again").focus();
+    return;
+  } finally { starting = false; }
+  try { await loadFacets(); } catch (e) { return; }   // 401: the gate is up
+  if (gone()) return;
+  loadReviews(); loadSame();
+  loadDiffs();
+  renderAll();
+}
+function renderStart(main) {
+  main.append(el("section", { class: "screen", id: "screen-start" }, el("h1", { class: "title", text: toolName(true) }),
+    S.startErr ? el("div", { class: "notice start-err", role: "alert", id: "start-err" }, el("p", { text: startWords(S.startErr) }),
+      el("button", { type: "button", class: "btn", id: "start-again", onclick: start, text: tr("Try again") }))
+      : el("p", { class: "loading", role: "status", "aria-busy": "true", text: tr("Loading…") })));
+}
+
 /* -------------------------------------------------------------------- init */
 function renderAll() {
-  const app = $("#app");
+  const app = $("#app"), closed = startPage();
   document.documentElement.lang = LANG;
   document.title = "Delardi " + toolName(true);
-  if (S.locked && !S.facets) return;               // nothing behind the gate before a passcode
+  if (S.locked && !S.facets && !closed) return;    // nothing behind the gate before a passcode
   const r = route();
   app.innerHTML = "";
   // under an open panel or dialog the page stays shut as the kit left it: a redraw does not pull it from under what is typed there
-  if (!S.locked && !kitLayerOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
+  if ((!S.locked || closed) && !kitLayerOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   if (r.name !== "piece" && S.pc) closePiece();              // the piece page was left
   const main = el("main", { id: "main" });
   app.append(...renderHeader(), main);
+  if (closed) { renderStart(main); return; }
   S.routeName = r.name;
   ROUTES[r.name](main, r.arg);
 }
@@ -662,7 +706,7 @@ function restoreSession() {
   } catch (e) { return false; }
 }
 
-(async function boot() {
+(function boot() {
   kitBackHere();   // ui/back.js: opened from another tool's page? Read before anything changes the address or the history
   document.documentElement.lang = LANG;
   kitUnsaved(editorDirty);
@@ -673,19 +717,8 @@ function restoreSession() {
   { const m = /^#\/([a-z]+)/.exec(location.hash); if (location.hash && !(m && Object.prototype.hasOwnProperty.call(ROUTES, m[1]))) history.replaceState(null, "", "#/pieces"); }
   // a refresh starts afresh: the screen a piece was opened from is not kept (its filters are gone), so Back goes to the list
   if (history.state && history.state.pcFrom) history.replaceState(null, "", location.href);
-  if (restoreSession()) {
-    try {
-      const p = await api("ping");
-      S.name = p.name; S.rights = p.rights; S.locked = false; activeNow();
-      await loadFacets();
-      loadReviews(); loadSame();
-      loadDiffs();
-    } catch (e) {
-      S.locked = true;
-      if (e.status !== 401) { S.token = null; sstore(SESSION_KEY, null); }
-    }
-  }
-  if (S.locked) $("#app").innerHTML = "";          // nothing behind the gate
+  if (restoreSession()) { start(); return; }
+  $("#app").innerHTML = "";                        // nothing behind the gate
   renderAll();
   renderGate();
 })();

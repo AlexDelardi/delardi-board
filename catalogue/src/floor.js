@@ -42,9 +42,6 @@ Object.assign(RU, {
   "closed by {who}": "закрыл(а): {who}",
   "Only the catalogue owner can see the reports.": "Замечания видит только владелец каталога.",
   "Locked after {n} minutes without use.": "Заблокировано после {n} минут бездействия.",
-  "No connection": "Нет связи",
-  "The catalogue needs the internet to show pieces. Your session is kept — it opens again as soon as the connection is back.":
-    "Каталогу нужен интернет. Сеанс сохранён — каталог откроется, как только связь появится.",
   "Model page": "Страница модели",
 });
 const IDLE_MIN = 15;
@@ -112,9 +109,9 @@ async function heldReasons() {
 }
 // A step of the history is client view's own when it was made in it.
 // n: how many steps it is from the first; clientMark(1) is the next one.
-const clientMark = (step) => (S.client && !S.locked ? { catClient: 1, n: ((history.state && history.state.n) || 0) + (step || 0) } : null);
+const clientMark = (step) => (S.client && (!S.locked || startPage()) ? { catClient: 1, n: ((history.state && history.state.n) || 0) + (step || 0) } : null);
 function clientHold() {
-  if (!S.client || S.locked || (history.state && history.state.catClient)) return;
+  if (!S.client || (S.locked && !startPage()) || (history.state && history.state.catClient)) return;
   try { history.pushState({ catClient: 1, guard: 1 }, "", addrHere()); } catch (e) { /* ignore */ }
 }
 
@@ -348,16 +345,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 setInterval(checkIdle, 20000);
 
 /* ---------------------------------------------------------- no connection */
-function renderOffline() {
-  const p = errorPanel(tr("No connection"), tr("The catalogue needs the internet to show pieces. Your session is kept — it opens again as soon as the connection is back."), retryBoot);
-  p.classList.add("offline");
-  return [p];
-}
-async function retryBoot() {
-  if (!S.offlineBoot) return;
-  try { await loadRef(); S.offlineBoot = false; S.locked = false; activeNow(); route(); }
-  catch (e) { if (e.status) { S.offlineBoot = false; render(); } else toast(e.message, true); }
-}
-window.addEventListener("online", () => { if (S.offlineBoot) retryBoot(); });
+// The page could not open without a line: it opens by itself when the line is back (app.js start).
+window.addEventListener("online", () => { if (S.startErr && S.offline) start(); });
 // A list or a design page that did not load: what the service said, and the same thing asked again.
 const loadFailed = (text) => errorPanel(tr("Could not load this page."), text, () => { S.list = null; S.model = null; route(); });

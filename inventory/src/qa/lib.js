@@ -88,7 +88,7 @@ async function setup(browser, viewport, opts = {}) {
   if (opts.login !== false) await page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); sessionStorage.setItem(k, v); } } catch (e) { /* ignore */ } }, [SESSION_KEY, sessionFor(opts.pass || "demo")]);
   if (opts.clock) await page.clock.install();
   await page.goto(PAGE_URL + (opts.hash || ""));
-  return { ctx, page, errors, foreign, pics };
+  return { ctx, page, errors, foreign, pics, mine: (q) => routed.add(q) };   // mine: a call that a check answers with a route of its own
 }
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 // A session for this passcode's person, as the home page would have handed it over: put in the tab once, so a reload

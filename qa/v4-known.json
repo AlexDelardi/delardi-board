@@ -23,7 +23,7 @@
   },
   "tasks": {
    "step": "V5",
-   "done": false,
+   "done": true,
    "known": {}
   },
   "performance": {
@@ -47,7 +47,7 @@
   },
   "home": {
    "step": "V5",
-   "done": false,
+   "done": true,
    "known": {}
   }
  }

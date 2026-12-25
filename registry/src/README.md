@@ -17,7 +17,7 @@ python3 build.py        # writes ../index.html
 
 | File | What is in it | Its styles | Its checks |
 |---|---|---|---|
-| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`), `el()`, `toast()`, `modal()`, `frame()`, `screenBox()`, `errorPanel()`, routes and `go()`, the hand-over to the home page's sign-in, the idle lock, the header and the Training band, and the init block at the end | `css/base.css` | `qa/shell.js` |
+| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`), `el()`, `toast()`, `modal()`, `frame()`, `screenBox()`, `errorPanel()`, routes and `go()`, the hand-over to the home page's sign-in, the idle lock, the header and the Training band, the start (`start()`, `startPage()`), and the init block at the end | `css/base.css` | `qa/shell.js`, `qa/start.js` |
 | `sale.js` | the sale screen: search and scan, the lines, discounts, sellers, Set total, the total | `css/sale.css` | `qa/sale.js` |
 | `drafts.js` | the suspended sales: Suspend, the "Suspended (n)" list, Resume, Cancel | `css/panels.css` | `qa/clients.js` |
 | `pay.js` | the payment screen, the review before Post (`#/review`), posting, and the receipt | `css/pay.css`, `css/receipt.css` (paper too) | `qa/pay.js` |
@@ -54,6 +54,12 @@ The brand marks (`brand/`) are substituted as data URIs.
 
 - **Sign-in** is the home page's (`ui/hub.js`); the token is kept in `sessionStorage`, so it is gone
   when the tab closes. A 401 on any call sends the page to the home page's sign-in.
+  At the start a 403 (no right to the till) does too. A start that fails in any other way (no line, 429, 5xx, no answer in
+  20 seconds, an answer that is not one) keeps the person signed in: the bar, the menu and Lock, one framed line with the
+  reason, and "Try again" (`start()`, `renderStart()`). Until `reference` has answered, nothing the tab keeps of a sale is
+  taken or written, so Try again gives back exactly what a reload does. When the tab keeps one (sent and not known, come
+  back, or set aside), the page says so in a second line and closing the tab gets the browser's question (`tabHolds()` in
+  `outcome.js`, which only looks). Another account's refused sale stays unseen, as on the open till.
 - **Idle lock:** on a touch device, 15 minutes without a touch sends the
   page to the home page's sign-in. The sale on screen is kept in the tab; the token is dropped.
 - **Training** shows on every screen while the till is in training: a band under the tabs.
@@ -326,7 +332,7 @@ The brand marks (`brand/`) are substituted as data URIs.
 ```
 cd registry/src
 python3 build.py && node qa/test.js
-node qa/test.js pay outcome            # one screen or several: shell, sale, pay, outcome, attempt, tickets, admin, clients
+node qa/test.js pay outcome            # one screen or several: shell, start, sale, pay, outcome, attempt, tickets, admin, clients
 SEED=7 POSTS=600 ONLY="at random" node qa/test.js attempt   # the random run: lost, late and doubled requests, reloads, other people
 ONLY="set total" node qa/test.js       # only the groups whose name holds these words
 SHOTS=/some/folder node qa/test.js     # also saves screenshots there

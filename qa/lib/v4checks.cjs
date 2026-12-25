@@ -1707,10 +1707,150 @@ async function managersEstimate(page, exp) {
   return out.map(([s, d]) => f(s, d));
 }
 
+// Home's tiles (section 2, Home): one tile for every tool of the registry in its order, then the tools still to come under a
+// heading of their own; two columns to 599 px, three to 1099, four from 1100. In each tile the picture whole at the ratio of
+// the width, the name on at most two lines, the description whole; the sky line on all four sides. A tile that opens is a
+// link; one that does not is no link, is marked disabled and has the reason written by its name.
+// exp.home: { tools: [{ id, name: { en, ru }, href, open }], planned: how many are still to come, words: { no, soon } }, each in both languages
+const HOME_COLUMNS = [[0, 2], [600, 3], [1100, 4]], HOME_RATIO = [[0, '5:2'], [900, '4:1'], [1100, '5:2']], HOME_NAME_LINES = 2, HOME_NAME = [[0, 18], [600, 22]];
+async function homeTiles(page, exp) {
+  const c = Object.assign({ list: '#tools', tile: '#tools .tool', tools: [], planned: 0, words: {} }, (exp && exp.home) || {}), f = mk('homeTiles');
+  await ensure(page);
+  const { w } = await widths(page), cols = byWidth(HOME_COLUMNS, w), want = byWidth(HOME_RATIO, w), size = byWidth(HOME_NAME, w), [a, b] = want.split(':').map(Number);
+  if (!c.tools.length) return [f(c.list, 'missing configuration: the tools this person should see')];
+  const out = await page.evaluate(([c, cols, want, ratio, size, lines, C]) => {
+    const V = window.__v4, o = [], list = document.querySelector(c.list), words = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : '');
+    if (!list || !V.drawn(list)) return [[c.list, 'the tiles are not drawn']];
+    const all = Array.from(document.querySelectorAll(c.tile)).filter(V.drawn), n = c.tools.length + c.planned, lang = document.documentElement.lang === 'ru' ? 'ru' : 'en', no = c.words.no[lang], soon = c.words.soon[lang];
+    if (all.length !== n) o.push([c.tile, all.length + ' tiles drawn; expected ' + n + ' (' + c.tools.length + ' tools and ' + c.planned + ' still to come)']);
+    const names = all.map(t => words(t.querySelector('.tool-name'))), wanted = c.tools.map(t => t.name[lang]);
+    if (names.slice(0, wanted.length).join('|') !== wanted.join('|')) o.push([c.tile, 'the tiles are ' + names.join(', ') + '; expected first ' + wanted.join(', ')]);
+    if (!all.length) return o;
+    const rows = []; for (const t of all) { const r = t.getBoundingClientRect(), row = rows.find(x => Math.abs(x.top - r.top) < 4); if (row) row.lefts.push(Math.round(r.left)); else rows.push({ top: r.top, lefts: [Math.round(r.left)] }); }
+    const most = Math.max(...rows.map(r => new Set(r.lefts).size));
+    if (rows[0].lefts.length !== cols || most !== cols) o.push([c.list, rows[0].lefts.length + ' tiles in the first row, ' + most + ' at most, at ' + innerWidth + ' px; expected ' + cols]);
+    all.forEach((t, i) => {
+      const at = V.desc(t), it = c.tools[i], pic = t.querySelector('img'), name = t.querySelector('.tool-name'), desc = t.querySelector('.tool-desc'), why = t.querySelector('.status'), cs = getComputedStyle(t);
+      if (!pic || !V.drawn(pic) || !pic.naturalWidth) o.push([at, 'no picture']);
+      else {
+        const r = pic.getBoundingClientRect(), p = getComputedStyle(pic), got = r.width / r.height, own = pic.naturalWidth / pic.naturalHeight;
+        if (Math.abs(got - ratio) > 0.05) o.push([at, 'the picture is ' + got.toFixed(2) + ':1 at ' + innerWidth + ' px; expected ' + want]);
+        if (Math.abs(own - got) > 0.05 && p.objectFit !== 'contain' && p.objectFit !== 'scale-down') o.push([at, 'the picture is cut or stretched (object-fit ' + p.objectFit + ')']);
+      }
+      if (!name || !V.drawn(name) || !words(name)) o.push([at, 'no name']);
+      else {
+        const ns = getComputedStyle(name), range = document.createRange(); range.selectNodeContents(name);
+        const tops = new Set(Array.from(range.getClientRects()).filter(r => r.width > 0).map(r => Math.round(r.top)));
+        if (tops.size > lines) o.push([at, 'the name takes ' + tops.size + ' lines; expected at most ' + lines]);
+        if (ns.fontSize !== size + 'px') o.push([at, 'the name is ' + ns.fontSize + ' at ' + innerWidth + ' px; expected ' + size]);
+        if (name.scrollWidth > name.clientWidth + 1 || ns.textOverflow === 'ellipsis') o.push([at, 'the name is cut']);
+      }
+      if (!desc || !V.drawn(desc) || !words(desc)) o.push([at, 'no description']);
+      else { const ds = getComputedStyle(desc); if (desc.scrollHeight > desc.clientHeight + 1 || desc.scrollWidth > desc.clientWidth + 1 || ds.webkitLineClamp !== 'none' || ds.textOverflow === 'ellipsis') o.push([at, 'the description is cut']); }
+      const sides = ['Top', 'Right', 'Bottom', 'Left'].map(k => [cs['border' + k + 'Width'], cs['border' + k + 'Style'], cs['border' + k + 'Color']].join(' '));
+      if (sides.some(x => x !== '1px solid ' + C.sky)) o.push([at, 'framed by ' + Array.from(new Set(sides)).join(' and ') + '; expected the sky line on all four sides']);
+      const open = !!(it && it.open), href = t.getAttribute('href'), off = t.getAttribute('aria-disabled') === 'true', box = why && why.getBoundingClientRect(), seen = !!box && box.width > 2 && box.height > 2;
+      if (open) { if (t.tagName !== 'A' || href !== it.href || off) o.push([at, 'should open ' + it.href + ': ' + t.tagName.toLowerCase() + ', ' + href + (off ? ', marked disabled' : '')]); if (seen) o.push([at, 'opens, and "' + words(why) + '" is written by its name']); }
+      else {
+        const say = it ? no : soon, nr = name && name.getBoundingClientRect();
+        if (t.tagName === 'A' || href !== null || !off) o.push([at, 'does not open, and is ' + t.tagName.toLowerCase() + ', ' + (href === null ? 'no address' : href) + ', ' + (off ? 'marked disabled' : 'not marked disabled')]);
+        if (!seen || words(why) !== say) o.push([at, 'does not open, and by its name stands "' + (seen ? words(why) : '') + '"; expected "' + say + '"']);
+        else if (nr && (box.bottom < nr.top || box.top > nr.bottom + 8)) o.push([at, '"' + say + '" does not stand by the name']);
+        if (cs.backgroundColor === C.white) o.push([at, 'does not open, and is as white as one that does']);
+      }
+    });
+    if (c.planned) {
+      const late = all.slice(c.tools.length), h = Array.from(list.querySelectorAll('h2')).filter(V.drawn), top = Math.min(...late.map(t => t.getBoundingClientRect().top));
+      if (h.length !== 1 || words(h[0]) !== soon) o.push([c.list, h.length + ' headings in the tiles' + (h.length ? ' ("' + h.map(words).join('", "') + '")' : '') + '; expected "' + soon + '" alone']);
+      else if (h[0].getBoundingClientRect().bottom > top + 1 || late.some(t => !h[0].parentElement.contains(t)) || all.slice(0, c.tools.length).some(t => h[0].parentElement.contains(t))) o.push([V.desc(h[0]), 'does not stand over the tools still to come alone']);
+    }
+    return o;
+  }, [c, cols, want, a / b, size, HOME_NAME_LINES, COLORS]);
+  return out.map(([s, d]) => f(s, d));
+}
+
+// Home's badge (section 2, Home): how many notices wait in Access, on the Access tile alone and only for a person who may
+// open Access, whatever the service answers; nothing when none wait; "99+" over 99. It lies on the tile, white on navy, and
+// a screen reader hears the number in words. exp.home: { unread, mayAccess }
+async function homeAccessBadge(page, exp) {
+  const c = Object.assign({ list: '#tools', tile: '#tools .tool[data-tool="access"]', badge: '#tools .badge' }, (exp && exp.home) || {}), f = mk('homeAccessBadge');
+  await ensure(page);
+  if (typeof c.unread !== 'number' || typeof c.mayAccess !== 'boolean') return [f(c.badge, 'missing configuration: how many notices wait, and whether this person may open Access')];
+  const out = await page.evaluate(([c, C]) => {
+    const V = window.__v4, o = [], tile = document.querySelector(c.tile), drawn = Array.from(document.querySelectorAll(c.badge)).filter(V.drawn), words = (n) => n.textContent.replace(/\s+/g, ' ').trim();
+    if (!tile || !V.drawn(tile)) return [[c.tile, 'the Access tile is not drawn']];
+    const want = c.mayAccess && c.unread > 0 ? (c.unread > 99 ? '99+' : String(c.unread)) : null;
+    if (want === null) return drawn.map(n => [V.desc(n), 'a badge "' + words(n) + '" is drawn' + (c.mayAccess ? ' and no notice waits' : ' for a person who may not open Access')]);
+    if (drawn.length !== 1) return [[c.badge, drawn.length + ' badges drawn; expected one, on Access']];
+    const n = drawn[0], r = n.getBoundingClientRect(), t = tile.getBoundingClientRect(), cs = getComputedStyle(n), say = n.getAttribute('aria-label') || '';
+    if (!tile.contains(n) || r.left < t.left || r.right > t.right || r.top < t.top || r.bottom > t.bottom) o.push([V.desc(n), 'does not lie on the Access tile']);
+    if (words(n) !== want) o.push([V.desc(n), 'says "' + words(n) + '"; expected "' + want + '"']);
+    if (cs.backgroundColor !== C.navy || cs.color !== C.white) o.push([V.desc(n), cs.color + ' on ' + cs.backgroundColor + '; expected white on navy']);
+    if (!say.includes(want.replace('+', '')) || !/[A-Za-zА-Яа-я]{4}/.test(say)) o.push([V.desc(n), 'a screen reader hears "' + say + '"; expected the number of notices in words']);
+    return o;
+  }, [c, COLORS]);
+  return out.map(([s, d]) => f(s, d));
+}
+
+// Tasks, the open task (section 4, "Tasks detail"; section 2, Detail panel). To 900 px a view of its own: it covers the whole window, the
+// bar and the list behind it. From 901 px a column beside its list, 480 px wide, 560 from 1101: the list whole at its left, the first
+// frames of both level at the top of the page, and the same margin at both sides of the page.
+// exp.tasks: { panel, list, facts, fact }
+const TASK_WIDTH = [[0, 'full'], [901, 480], [1101, 560]], TASK_FACTS = [[0, 2], [1101, 4]];
+const tasksOf = (exp) => Object.assign({ panel: '#task-panel', list: '#list', facts: '#t-facts', fact: '.fact' }, (exp && exp.tasks) || {});
+async function tasksPanelWidths(page, exp) {
+  const c = tasksOf(exp), f = mk('panelWidths');
+  await ensure(page);
+  const { w } = await widths(page), want = byWidth(TASK_WIDTH, w);
+  const out = await page.evaluate(([c, want, SLACK]) => {
+    const V = window.__v4, p = document.querySelector(c.panel), l = document.querySelector(c.list), o = [], n1 = (x) => Math.round(x * 10) / 10;
+    if (!p || !V.drawn(p)) return [[c.panel, 'the open task is not drawn']];
+    window.scrollTo(0, 0);
+    const r = p.getBoundingClientRect(), W = document.documentElement.clientWidth;
+    if (want === 'full') {
+      if (r.left > 0.5 || r.top > 0.5 || r.right < W - 0.5 || r.bottom < innerHeight - 0.5) o.push([c.panel, 'covers ' + [r.left, r.top, r.right, r.bottom].map(n1).join(', ') + ' of a window of ' + W + ' × ' + innerHeight + '; expected all of it']);
+      const over = [[W / 2, 4], [4, innerHeight / 2], [W - 4, innerHeight / 2]].map(([x, y]) => document.elementFromPoint(x, y)).filter(n => n && !p.contains(n));
+      if (over.length) o.push([V.desc(over[0]), 'lies over the open task']);
+      return o;
+    }
+    if (Math.abs(r.width - want) > 0.5) o.push([c.panel, 'is ' + n1(r.width) + ' px wide at ' + innerWidth + ' px; expected ' + want]);
+    if (!l || !V.drawn(l)) return o.concat([[c.list, 'the list beside the open task is not drawn']]);
+    const s = l.getBoundingClientRect(), top = (b) => { const k = Array.from(b.querySelectorAll('.frame')).find(V.drawn); return k ? k.getBoundingClientRect().top : NaN; };
+    if (s.right > r.left + 0.5) o.push([c.panel, 'lies over its list (' + n1(r.left) + ' and ' + n1(s.right) + ')']);
+    if (!(Math.abs(top(l) - top(p) - p.scrollTop) <= SLACK)) o.push([c.panel, 'its first frame starts at ' + n1(top(p) + p.scrollTop) + ', the list at ' + n1(top(l)) + '; expected level']);
+    if (Math.abs(s.left - (W - r.right)) > SLACK) o.push([c.panel, 'the margin of the page is ' + n1(s.left) + ' at the left and ' + n1(W - r.right) + ' at the right']);
+    return o;
+  }, [c, want, SLACK]);
+  return out.map(([s, d]) => f(s, d));
+}
+// Its facts (owner, due, priority, status): two beside each other to 1100 px, in the view of its own too, all four from 1101; each its
+// name over its value.
+async function tasksFactsColumns(page, exp) {
+  const c = tasksOf(exp), f = mk('factsColumns');
+  await ensure(page);
+  const { w } = await widths(page), want = byWidth(TASK_FACTS, w);
+  const out = await page.evaluate(([c, want]) => {
+    const V = window.__v4, box = document.querySelector(c.panel + ' ' + c.facts), o = [], words = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : '');
+    if (!box || !V.drawn(box)) return [[c.facts, 'the facts are not drawn']];
+    const all = Array.from(box.querySelectorAll(c.fact)).filter(V.drawn), rows = [];
+    if (all.length !== 4) o.push([c.facts, all.length + ' facts drawn; expected 4 (owner, due, priority, status)']);
+    for (const n of all) { const r = n.getBoundingClientRect(), row = rows.find(x => Math.abs(x.top - r.top) < 4); if (row) row.lefts.push(Math.round(r.left)); else rows.push({ top: r.top, lefts: [Math.round(r.left)] }); }
+    const got = rows.map(r => new Set(r.lefts).size);
+    if (!got.length || got.some(n => n !== want)) o.push([c.facts, (got.join(' and ') || 'none') + ' beside each other at ' + innerWidth + ' px; expected ' + want]);
+    for (const n of all) {
+      const dt = n.querySelector('dt'), dd = n.querySelector('dd');
+      if (!words(dt) || !words(dd)) o.push([V.desc(n), 'a fact without its name or its value']);
+      else if (dt.getBoundingClientRect().bottom > dd.getBoundingClientRect().top + 1) o.push([V.desc(n), 'the name does not stand over the value']);
+    }
+    return o;
+  }, [c, want]);
+  return out.map(([s, d]) => f(s, d));
+}
+
 const TOOL_SETS = {
   home: { title: 'Home', step: 'V5', screens: ['home'], assertions: [
-    { id: 'tiles', text: 'Home tile counts and picture ratios', status: NOT_PROVED, data: { ratio: [[0, '5:2'], [900, '4:1'], [1100, '5:2']], namesWrapTo: 2 } },
-    { id: 'accessBadge', text: 'Access badge (unread notices) only with the right to open Access', status: NOT_PROVED }] },
+    { id: 'tiles', text: 'Home tile counts and picture ratios', status: 'proved', data: { columns: HOME_COLUMNS, ratio: HOME_RATIO, namesWrapTo: HOME_NAME_LINES, name: HOME_NAME }, run: homeTiles },
+    { id: 'accessBadge', text: 'Access badge (unread notices) only with the right to open Access', status: 'proved', run: homeAccessBadge }] },
   catalogue: { title: 'Catalogue', step: 'V2', screens: ['catalogue', 'catalogue-design'], assertions: [
     { id: 'columns', text: 'Catalogue column counts: 2 below 1000; 3 from 1000; 4 from 1100; 5 from 1500; 6 from 1850', status: 'proved', data: { columns: CATALOGUE_COLUMNS }, run: catalogueColumns },
     { id: 'scopeRow', text: 'Scope row under the bar in staff and client view (count, filters; Client view action for staff only)', status: 'proved', run: catalogueScopeRow },
@@ -1728,8 +1868,8 @@ const TOOL_SETS = {
     { id: 'chartTableParity', text: 'Chart/table parity: every chart value in the table at its width, named omissions only, drawn as long as the figure', status: 'proved', data: { tables: CHART_TABLES }, run: chartTableParity },
     { id: 'managersEstimate', text: 'Managers: the estimate alone in Bold in the sums box', status: 'proved', data: { words: ESTIMATE }, run: managersEstimate }] },
   tasks: { title: 'Tasks', step: 'V5', screens: ['tasks'], assertions: [
-    { id: 'panelWidths', text: 'Panel widths: full-width view to 900; 480 px from 901; 560 px from 1101', status: NOT_PROVED, data: { width: [[0, 'full'], [901, 480], [1101, 560]] } },
-    { id: 'factsColumns', text: 'Facts columns: two at 1100 and under, four from 1101', status: NOT_PROVED, data: { columns: [[0, 2], [1101, 4]] } }] },
+    { id: 'panelWidths', text: 'The open task: a view over the whole window to 900; beside its list 480 px from 901, 560 px from 1101', status: 'proved', data: { width: TASK_WIDTH }, run: tasksPanelWidths },
+    { id: 'factsColumns', text: 'Facts columns: two at 1100 and under, four from 1101', status: 'proved', data: { columns: TASK_FACTS }, run: tasksFactsColumns }] },
   accessPeople: { title: 'Access People and Rights', step: 'V5', screens: ['access'], assertions: [
     { id: 'picker', text: 'Picker below 720, list + one person from 720', status: 'proved', data: { listFrom: PEOPLE_LIST_FROM }, run: accessPeoplePicker }] },
   accessDevices: { title: 'Access Devices', step: 'V5', screens: ['access-devices'], assertions: [

@@ -46,6 +46,8 @@ const RU = {
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код ещё раз.",
   "That model is not in the catalogue.": "Такой модели нет в каталоге.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
+  "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
+  "Something went wrong on the server.": "Ошибка на сервере.",
   "No connection — the catalogue will catch up when it is back.": "Нет связи — каталог обновится, когда она появится.",
   "Request failed ({n})": "Запрос не выполнен ({n})",
   "Brands": "Бренды",
@@ -93,6 +95,7 @@ const RU = {
   "Colours": "Цвета",
   "Try again": "Повторить",
   "Could not load this page.": "Не удалось загрузить страницу.",
+  "Loading…": "Загрузка…",
   "With a client": "С клиентом",
   "Colour {n}": "Цвет {n}",
 };
@@ -308,7 +311,9 @@ async function call(action, payload = {}) {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch (e) {
     setOffline(true);
-    throw new Error(tr("No connection. Check the Wi-Fi and try again."));
+    const err = new Error(tr("No connection. Check the Wi-Fi and try again."));
+    err.status = 0;
+    throw err;
   }
   setOffline(false);
   let data = {};
@@ -317,6 +322,7 @@ async function call(action, payload = {}) {
     if (res.status === 401 || res.status === 403) lockDown();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
+    err.raw = data.error;                          // the sentence as the service sent it (startWords)
     throw err;
   }
   // the view changed while the answer was on its way: client view takes no reason; staff's page asks again for it
@@ -329,7 +335,7 @@ function setOffline(v) {
   S.offline = v;
   const host = $("#net");
   host.innerHTML = "";
-  if (v) host.appendChild(el("div", { class: "netbar", role: "status", text: tr("No connection — the catalogue will catch up when it is back.") }));
+  if (v && !S.locked) host.appendChild(el("div", { class: "netbar", role: "status", text: tr("No connection — the catalogue will catch up when it is back.") }));
 }
 window.addEventListener("online", () => { if (S.offline && !S.locked) route(); });
 
@@ -607,13 +613,14 @@ function render() {
   document.title = "Delardi " + toolName(true);
   const app = $("#app"), refocus = listFocus();
   app.innerHTML = "";
-  app.className = S.locked ? "gated" : "";
-  if (S.locked || !kitLayerOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");   // an open panel or kit dialog keeps it hidden
+  const closed = startPage(), gated = S.locked && !closed;
+  app.className = gated ? "gated" : "";
+  if (gated || !kitLayerOpen()) app.setAttribute("aria-hidden", gated ? "true" : "false");   // an open panel or kit dialog keeps it hidden
   app.appendChild(el("div", { class: "top" }, [renderHeader()]));   // the kit's bar, pinned
-  document.documentElement.classList.toggle("client", !!S.client && !S.locked);
+  document.documentElement.classList.toggle("client", !!S.client && !gated);
   const main = el("main", { id: "main" });
   app.appendChild(main);
-  if (S.offlineBoot) { app.className = ""; main.append(...renderOffline()); return; }
+  if (closed) { main.append(renderStartFailed()); syncSticky(); return; }
   if (S.locked) { main.appendChild(renderStartShell()); renderGate(); return; }
   const r = parseHash();
   const add = main.append.bind(main);
@@ -640,15 +647,16 @@ function render() {
 // The kit's top bar and menu (ui/shell.js kitHeader). The bar holds nothing of the tool's own (guideline v4, G15): the
 // selection, client view and hide amounts are in the menu, at every size. Client view is also one tap away above the grid
 // (renderList). Client view has the kit's client bar: language and the way out only.
-// Locked (or no connection at start): language only.
+// Locked: language only. A start that failed (startPage): the same bars, with nothing of the tool's own in the menu.
 function renderHeader() {
+  const closed = startPage();
   return kitHeader({
     tool: TOOL_ID, lang: LANG,
-    mode: S.locked ? "signedout" : S.client ? "client" : "normal",
-    person: S.session && !S.locked ? S.session.name : null,
-    titleHref: "#/",
+    mode: S.locked && !closed ? "signedout" : S.client ? "client" : "normal",
+    person: S.session && (closed || !S.locked) ? S.session.name : null,
+    titleHref: closed ? null : "#/",
     sections: S.locked ? [] : catSections(),
-    menuSwitches: () => [{ label: tr("With a client"), nodes: [selectionMenuLink(), clientMenuButton(), amountsButton()] }],
+    menuSwitches: () => (closed ? [] : [{ label: tr("With a client"), nodes: [selectionMenuLink(), clientMenuButton(), amountsButton()] }]),
     onLang: (l) => { if (l !== LANG) setLang(l); },
     onLock: lockNow,
     onLeaveClient: () => setClient(false),
@@ -695,7 +703,7 @@ function photoUrl(path) {
 function renderGate() { kitHubGate(TOOL_ID); }
 function lockDown() {
   S.session = null; store(SESSION_KEY, null);
-  S.locked = true; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
+  S.locked = true; S.startErr = null; S.startBusy = false; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
   printClear();   // a sheet made and not yet closed must not print from the lock screen
   hideToast();                                            // an error that was waiting to be closed
@@ -709,6 +717,49 @@ function lockDown() {
 // The person pressed Lock: the hand-over to the home page carries no place (the idle lock and a 401 keep it).
 function lockNow() { kitHubNoPlace(); lockDown(); toast(tr("Locked.")); }
 async function loadRef() { S.ref = await call("reference"); }
+
+/* --------------------------------------------------------------- the start
+   The brands, the counts and the rights (`reference`), then the page the address names. Refused (401, or 403: no right to the
+   Catalogue): call() has locked, and the home page takes over. Anything else (no line, an error of the service, no answer
+   in 20 seconds, an answer that is not one) says nothing about the person: they stay signed in, and the page says why and
+   offers Try again under the bar, with the menu and Lock in reach (startPage). Client view stays on: the client's bar, a
+   plain sentence, the address and Back as in the open page. Without a line it opens by itself when the line is back. */
+const startPage = () => S.locked && !!S.session && (!!S.startErr || !!S.startBusy);
+const START_SLOW = { status: 0, slow: true };
+// 20 s; window.__API_TIMEOUT_MS is a test-only override that can only shorten it. An answer after that is not taken.
+function startInTime(asked) {
+  const ms = Number(window.__API_TIMEOUT_MS);
+  let t = 0;
+  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), ms > 0 && ms < 20000 ? ms : 20000); })]).finally(() => clearTimeout(t));
+}
+// The reason, in the language on screen: the service's own sentence (staff's page only), else what happened.
+const startWords = (e) => (S.client && e.status ? tr("Could not load this page.") : e.raw ? tr(e.raw) : e.status ? tr("Request failed ({n})", { n: e.status })
+  : tr(e.slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
+let starting = false;
+async function start() {
+  if (starting) return;                            // Try again pressed twice asks once
+  starting = true;
+  const again = !!S.startErr, session = S.session, gone = () => S.session !== session || kitHubLeaving;   // locked, or on the way to the home page
+  if (again) { S.startErr = null; S.startBusy = true; render(); }             // at the very first the page is empty until it knows who is there
+  try {
+    const ref = await startInTime(call("reference"));
+    if (!ref || !Array.isArray(ref.brands)) throw START_SLOW;
+    if (gone()) return;
+    S.ref = ref; S.startBusy = false; S.locked = false;
+  } catch (e) {
+    if (gone()) return;                            // refused: call() has handed over
+    S.startErr = e; S.startBusy = false;
+    clientHold(); keepAddress();                   // the client's address and Back, as in the open page
+    render();
+    if (again && document.activeElement === document.body) $("#start-again").focus();
+    return;
+  } finally { starting = false; }
+  activeNow(); clientHold(); route();
+}
+const renderStartFailed = () => el("section", { id: "screen-start" }, [el("h1", { class: "page", text: toolName(true) }),
+  S.startErr ? el("div", { class: "notice start-err", role: "alert", id: "start-err" }, [el("p", { text: startWords(S.startErr) }),
+    el("button", { class: "btn", type: "button", id: "start-again", onclick: start, text: tr("Try again") })])
+    : el("p", { class: "loading", role: "status", "aria-busy": "true", text: tr("Loading…") })]);
 
 /* ------------------------------------------------------------------- theme */
 // One look in every tool: the catalogue is light, whatever the device or an old choice says.
@@ -864,7 +915,7 @@ async function v2List(o, offset, limit) {
   return { rows: disp, ids, total: d.total || 0, pref, soldGone };
 }
 /* -------------------------------------------------------------------- init */
-(async function boot() {
+(function boot() {
   kitBackHere();   // ui/back.js: opened from another tool's page? Read before anything changes the address or the history
   applyTheme();
   document.documentElement.lang = LANG;
@@ -880,12 +931,5 @@ async function v2List(o, offset, limit) {
   if (S.session && idleExpired()) {
     S.session = null; store(SESSION_KEY, null); store(IDLE_KEY, null); store(CLIENT_KEY, null); S.client = false;
   }
-  if (S.session) {
-    try { await loadRef(); S.locked = false; }
-    catch (e) {
-      // Refused: the home page's sign-in again. No answer at all: keep the session and wait for the connection.
-      if (e.status) { S.session = null; store(SESSION_KEY, null); } else S.offlineBoot = true;
-    }
-  }
-  if (S.locked) render(); else { activeNow(); clientHold(); route(); }
+  if (S.session) start(); else render();
 })();

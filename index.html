@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" translate="no">
+<html lang="en" class="v4" translate="no">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -271,71 +271,112 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 html, body { margin: 0; padding: 0; background: #FFFFFF; }
 body { min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; }
 .top { flex: none; }
+.top.in .kit-rule { display: none; }
+.top.in .kit-tool { display: contents; }
+.top.in .kit-tool > span { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 main { flex: 1 0 auto; width: 100%; max-width: calc(1280px + 64px); margin: 0 auto; padding: 24px 32px 32px; }
-.intro { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: 0 0 16px; }
-.lede { margin: 0; color: #5B6478; font: 15px/1.5 var(--sans); }
-.signed { margin: 0; color: #001A4A; font: 15px/1.5 var(--sans); overflow-wrap: anywhere; }
-.intro .notice { flex: none; width: 100%; margin: 0; }
-.intro .notice:focus { outline: none; }
-.intro .notice:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
+.intro { margin: 0 0 16px; }
+.intro .title { margin: 0; }
+.lede { margin: 2px 0 0; color: var(--slate); font: 15px/1.5 var(--sans); }
+.signed { margin: 2px 0 0; color: var(--navy-deep); font: 15px/1.5 var(--sans); overflow-wrap: anywhere; }
+
+.notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 12px 0 0; padding: 9px 16px; }
+.notice p { flex: 1 1 200px; min-width: 0; margin: 0; padding: 8px 0; overflow-wrap: anywhere; }
+.x { flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+.notice .x { margin: -4px -11px -4px 0; }
+.notice .x:hover { background: var(--card); }
+#say .toast { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: max-content; padding: 0 0 0 16px; }
+#say p { min-width: 0; margin: 10px 0; overflow-wrap: anywhere; }
+#say :focus-visible { outline-color: var(--sky); outline-offset: -4px; }
 
 main.out .intro, main.out .signin { max-width: 400px; margin-left: auto; margin-right: auto; }
 main.out { padding-top: 48px; }
 
-.signin { background: #FFFFFF; border: 1px solid #D3DCE9; }
-.lock-mast { display: flex; align-items: center; justify-content: center; height: 72px; background: #001A4A; }
+.signin { background: var(--white); border: 1px solid var(--sky); }
+.lock-mast { display: flex; align-items: center; justify-content: center; height: 72px; margin: -1px -1px 0; background: var(--navy-deep); }
 .lock-mast img { display: block; height: 22px; width: auto; }
 .lock-body { padding: 24px; }
 .lock-body .lbl { margin-bottom: 8px; }
 .lock-body input { font-size: 16px; }
-:where(.lock-body) input { border-color: #8FA8CC; }
-.signin-err { margin: 8px 0 0; color: #8C2F2F; font: 13px/1.45 var(--sans); }
+.lock-body input:focus-visible { outline-offset: -1px; }
+.lock-body input:not([aria-invalid]):focus-visible { border-color: var(--navy); }
+.lock-body input[aria-invalid]:focus-visible { outline-color: var(--alert); }
+.signin-err { margin: 8px 0 0; color: var(--alert); font: 13px/1.45 var(--sans); }
 .lock-body .btn { width: 100%; margin-top: 16px; }
-.signin-foot { margin: 16px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
+.signin-foot { margin: 16px 0 0; color: var(--slate); font: 13px/1.45 var(--sans); }
 
-.tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.tool { position: relative; display: flex; flex-direction: column; min-width: 0; background: #FFFFFF; border: 1px solid #D3DCE9; color: #001A4A; text-decoration: none; }
-a.tool:not(.off):hover { border-color: #082966; background: #EEF1F7; }
-.tool-art { display: block; width: 100%; height: auto; aspect-ratio: 5 / 2; object-fit: cover; background: #EEF1F7; }
-.tool-name { display: block; margin: 10px 12px 0; font: normal 17px/1.35 var(--serif); color: #001A4A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tool-desc { display: -webkit-box; margin: 2px 12px 12px; color: #5B6478; font: 13px/1.45 var(--sans); overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.tools { --cols: 4; --gap: 16px; }
+.tools, .coming { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--gap); }
+.tool { position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--white); border: 1px solid var(--sky); color: var(--navy-deep); text-decoration: none; }
+a.tool:hover { border-color: var(--navy); background: var(--card); }
+.tool-art { display: block; width: 100%; height: auto; aspect-ratio: 5 / 2; object-fit: contain; background: var(--card); }
+.tool-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; padding: 12px 16px 0; }
+.tool-name { min-width: 0; font: normal 22px/1.2 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
+.tool-desc { padding: 4px 16px 14px; color: var(--slate); font: 13px/1.45 var(--sans); overflow-wrap: anywhere; }
 .tool .status { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.tool.off { cursor: not-allowed; }
+.tool.off { background: var(--card); cursor: not-allowed; }
 .tool.off .tool-art { filter: grayscale(1); opacity: .45; }
-.tool.off .tool-name, .tool.off .tool-desc { color: #5B6478; }
-.tool.off .status { top: 8px; left: 8px; width: auto; height: auto; margin: 0; padding: 0 8px; overflow: visible; clip: auto; display: inline-flex; align-items: center; min-height: 24px; background: #FFFFFF; border: 1px solid #5B6478; color: #5B6478; font: 700 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; }
-.tool.soon .status { text-transform: none; letter-spacing: normal; }
-.tool .badge { position: absolute; top: 8px; right: 8px; z-index: 1; min-width: 28px; height: 28px; padding: 0 8px; background: #082966; color: #FFFFFF; border: 2px solid #FFFFFF; font: 700 13px/24px var(--sans); text-align: center; }
+.tool.off .tool-name { color: var(--slate); }
+.tool.off .status { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; color: var(--slate); font: 13px/1.45 var(--sans); }
+.tool .badge { position: absolute; top: 8px; right: 8px; z-index: 1; min-width: 28px; height: 28px; padding: 0 8px; background: var(--navy); color: var(--white); border: 2px solid var(--white); font: 700 13px/24px var(--sans); text-align: center; }
+.coming { grid-column: 1 / -1; row-gap: 0; }
+.coming > .lbl { grid-column: 1 / -1; height: 24px; margin: 0; padding-top: 4px; line-height: 16px; }
+@media (max-width: 599px), (min-width: 1100px) { .coming > .lbl { height: 36px; padding-top: 8px; } }
 
-footer { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; color: #5B6478; font: 13px/1.45 var(--sans); }
+footer { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; color: var(--slate); font: 13px/1.45 var(--sans); }
 footer img { display: block; height: 22px; width: auto; }
 
 html.season-christmas body.hub main#main { position: relative; }
-html.season-christmas body.hub main#main::after { top: 20px; right: 32px; width: 30px; height: 40px; }
-html.season-christmas body.hub main#main .intro { min-height: 40px; padding-right: 40px; }
+html.season-christmas body.hub main#main::after { top: 24px; right: 32px; width: 39px; height: 52px; }
+html.season-christmas body.hub main#main .title, html.season-christmas body.hub main#main .lede, html.season-christmas body.hub main#main .signed { padding-right: 56px; }
 html.season-christmas body.hub main#main.out::after { display: none; }
-html.season-christmas body.hub main#main.out .intro { min-height: 0; padding-right: 0; }
+html.season-christmas body.hub main#main.out :is(.title, .lede) { padding-right: 0; }
 
 @media (max-width: 1099px) {
-  main { padding: 16px 24px 24px; }
-  .tools { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .tool-art { aspect-ratio: 4 / 1; }
+  main { padding: 12px 24px 24px; }
+  .intro { margin-bottom: 12px; }
+  .lede, .signed { margin-top: 0; }
+  .tools { --cols: 3; --gap: 12px; }
+  .tool-head { padding: 8px 12px 0; }
+  .tool-desc { padding: 2px 12px 10px; }
   html.season-christmas body.hub main#main::after { top: 12px; right: 24px; }
 }
-@media (max-width: 899px) {
-  main { padding: 16px; }
-  .tool-art { aspect-ratio: 5 / 2; }
-  .intro { flex-direction: column; gap: 0; }
-  html.season-christmas body.hub main#main::after { right: 16px; }
+@media (min-width: 600px) and (max-width: 1099px) {
+  .beside .coming { grid-column: span var(--soon); grid-template-columns: repeat(var(--soon), minmax(0, 1fr)); }
+  .beside .by-soon { margin-top: 24px; }
+}
+@media (min-width: 900px) and (max-width: 1099px) {
+  main { padding-top: 8px; }
+  .intro { margin-bottom: 8px; }
+  .tools { row-gap: 8px; }
+  .tool-art { aspect-ratio: 4 / 1; }
+  .tool-head { padding-top: 6px; }
+  .tool-desc { padding-top: 0; padding-bottom: 8px; }
+  .beside .by-soon { align-self: start; }
+  html.season-christmas body.hub main#main::after { top: 8px; }
 }
 @media (min-width: 900px) { .signed { display: none; } }
+@media (max-width: 899px) {
+  main { padding: 16px; }
+  html.season-christmas body.hub main#main::after { top: 16px; right: 16px; }
+}
 @media (max-width: 599px) {
+  .intro .title { font-size: 24px; }
   main.out { padding-top: 24px; }
-  .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .tool-name { margin: 8px 8px 0; }
-  .tool-desc { margin: 2px 8px 8px; }
+  .tools { --cols: 2; }
+  .tool-head { padding: 8px 8px 0; }
+  .tool-name { flex: 0 1 100%; font-size: 18px; }
+  .tool-desc { padding: 2px 8px 10px; }
   .lock-body { padding: 16px; }
+}
+@media (max-width: 389px) { .top:not(.in) .kit-tool { font-size: 16px; } }
+@page { size: A4; margin: 12mm 10mm; }
+@media print {
+  main { padding: 0; }
+  .x, footer { display: none; }
+  .tool { break-inside: avoid; }
+  .tool-art, .tool .badge { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
 </style>
@@ -344,11 +385,15 @@ html.season-christmas body.hub main#main.out .intro { min-height: 0; padding-rig
 <div class="top" id="top"></div>
 
 <main id="main" class="out">
-  <h1 class="sr-only" data-i18n="title">Internal tools</h1>
   <div class="intro">
+    <h1 class="title" data-i18n="title">Internal tools</h1>
     <p class="lede" id="lede">For the Delardi team. Sign in to open your tools.</p>
     <p class="signed" id="signed" hidden></p>
-    <p class="notice" id="notice" role="status" tabindex="-1" hidden></p>
+    <div class="notice frame" id="notice-box" hidden>
+      <p id="notice" role="status" hidden></p>
+      <button type="button" class="btn" id="again" hidden>Try again</button>
+      <button type="button" class="x" id="notice-x" aria-label="Close" hidden>&times;</button>
+    </div>
   </div>
 
   <form class="signin" id="signin" novalidate hidden>
@@ -364,6 +409,8 @@ html.season-christmas body.hub main#main.out .intro { min-height: 0; padding-rig
 
   <nav class="tools" id="tools" aria-label="Tools" data-i18n-label="tools" hidden></nav>
 </main>
+
+<div id="say" role="status"></div>
 
 <footer>
   <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKwAAADICAYAAAB1VAqUAAApXklEQVR42u2de3ydVZX3v2vv56T3llubJr1wL2NRHEUQQSwj9JZykdEMjuMLjg4XR18Y8R3HedFPrDoooqgzjjp4QWX0HQkyCDQJBS+FQRigiohl1IJQ2iQttAV6ocl5nr3eP/Y+Jye95pzznOQkfdaH0OY0eW779/z2b6299lqQWWaZZXYQmtC8+ARAankSkz3nzFKxw0+fjJqrmb5gUgbYzOrY2jyGxk09DuTtRFNmD/o8A2xm9WVrggQwZxNNOBzcwsGfp607MsusWvwsWGD5/cQHsONOJel7mOZNb2b16jj8jGYMm1mdWKsBlKcmnYOYN+D6HSIn0z3ztJJ/zyRBZvVi8z17Jvq3iDWoxpjIIu79nlnna9pnzCRBZlU4W8sdTUvPQMzPQKMw/QtIPyRvorvrV8Wfyxg2szpwtgzwMcTmQJ3/Xh1ix6FckzldmdWLdrXQntC05EJMdBuaOBBT4mQpiGL0XNZ3dBV/PgNsZiMUGRAaFx6Byf0CY45BEy0BLIFlDc79nv7oDWy+Y3taEYNMEmRWSWTAYXP/hImO3Y1dC5g2aJJgonk05D/rgbrApnF2mw1AZkO3BRF0JMxaeikStaFxArIPDIkBl2DsG5ly7Dq23ftL//vPVuWAZZIgszLAuipmVssbUfkZMD7M8PvBkKqfxPUlnC6kt/PR4nEySZBZzcHavHQeKj9EZAI4PTDhiYBTxByCmNtoWvQnHqwLogywmdWYWc85HpW7EHPk3nXrPkEb9KyZg0R30rx0XjWgzQCb2X7kYqv1zNryp2hDB8YeH3RrmbgRi8YJYo8D08msJSeVgFbKvKiCtY1x8C5nt9CKZpjcl7UZWO7jqbOWteL4OkYOQ5P9OFlDMU2QyKJuE8rF9Ky422OwTYa6GiYHN4O0iV+x2SQwI6x9h4E6eFnVhCC/oXnpNWDaAAvOlc+sewWtQ4xByaPuWno6Pwm4sLjgDvTspahTZk78U8Q5yO3E5cdGuEtEMRKT1wRrYiKJIf8K61duObBUag3P5sAPcYwBFWYtOQlnv4Ax56CJB1kqYC0BLWKQCIjvAfl7Nqz4tf+3/QPXr1rMb82xZccHEH0/Yo4H3YGqGSNDoSAOcKgmILsQ7QF5AaUX0W5UejD8htg+g9GN9Ny1c+8DOqYYuGSGCUBtXDgDk/sgcCUmmobmC3q1FjOxerbNWTS/DeXLuPhf2HjPpgHg7vm8B1/I7GWzcO6bSG4JGo9NxSBScl8y8FeXgOoWYDPCE8CDYH6J8mt67nphT8/5LJdmFtKIsSnAjPMaiZKLQT+A5I70rOqq1Ktl6FqMRSxo/AzwVfLczPMdvQM/M8C6stuHCbNPm0By2J0Ye3ZlHmFFb9owyGzd5zfF8AsiHtBmYOZS9xzCb1BdiTU/Yf2KJ/Yy+KNTNsxachpO3g5yESaaA47gWJlhZqvAttaCARc/B/ofGPkRGzoe3jfDFkG7bBZOH0HMTNRpbcJf6kqAUg34KjHnV2H2RrtaMgWJQYyE1RrQpA94BGUFVu4aDN7iFObql1lRZi6Zj5HLQc4GORExYShcwqC3dUQsjIux/p1xoPpb0J/g5Ov0djy5G+WvUVgQ8fI9LzHl2FcQu8yvaIikDlaJPBhU+xDtB80Xv1RjKHyRAHHJV+K/1A38PWhUcAiFv2vxs+KXAkYQI0hkMNaAMYiIn20KYBUJ06H48yQuPIccYudi7Dkk7r1MPX4Bk4+dwNQjn2HbXTtglfqQ0Fni/153gBUmvWoyhmaUaaAzEJngwVF4T2UEdaD6Zy/GazVNekF+jchDKE+y/Q8vyT7n4KZzJyDuccQcizqX6psnFjRZheObqDxGQ/IK6gauRXMScB0+C38O+twJkTXFf9eCvLHh705Qa0reEcFIA+omI+YQ4EhU5yM0AfNAji5i1E+NAfSDpkcdAHWBBQCN16HmFiT5gc+yL8Qyoa51bvMFcyB/HvAexJziQRKXzHzDBlR/TolMUAePgH4Xp7fQ2/X8EARikAbNLV/CRFfh8mkJcIcIqC6ne+NnYHW+Lgbu0HOmMW78PEz8BjBvBT0VieaWgDcJHprZQ3f5F9CDN4lfAX6M8C90d/yiToFbGvEI13RyjlnTL8CZD2PsaUH+DJ/TJdaCgEsexLgbmDblDta09w88vzWyF6drD8A6mpYtQugKrCJVv0WSM2j/l+nu+jt/7rOs97aH0wr75QuLBXtxmJrOPQLcGcD5iLYg0czwbAPD7sE+JdrLBpbS28F9nu67HxxKfHGELMSbCxGDk3M0NV6McA0SHY3GmrLnu6cjIpGg8TMon6Znx3cHMrn2/rz2cSFh41jzBXOg/7dgplQJWkWM4JINqL6O3jdurj/WKcQkd3OcprfMJCctqF6KMacdYNoMrCsWicLPyQ9IuI6NBQctve0iNQt1Hdkyk36uxZi/DreU/sKBGO9sO3cTueQa1t3dM5QXW/brUdJmaHrkIYw9JTz8Ci9aE0zOkuS/SE/n1XU6aAeYNlstTdvOR8yViDkr3Na+QkC7A3c7ql+gT29gS9fLg9bq6xm4M5ddjOGfEZmWnkQI+QTObUb0/9Dd8Z1yZiC7/4tfpUyZtxAxJ1a3lhzCRk4/xfa1T8GJ4iMS9WxrNHj6UnzBtq/9H7b94WamHv8Eqidico3eAVS3m3dd0LvqIwxmPCY6i0gvYPIxT7H9W2sHBqnensOagXvefvtjTDj25whnYqLpIfRlqgNrzqLuSRJ3Lr2dK8MzANYMabbdz8lD1Q5xPQFvlT5Y/wBc0o9G66hRgYXaBrXbkwHg4tiw4lZM/BZc/DkgQawZiCvv/tKLBVU0nyBmPibqYlbL1zjmnGn+uK2W+ltSDPe8IGJT10M0cBaa3I/krF+ZqgKsLvkFUXw2mzp/41cM25NyZpr9AHZTeIiyI5WZRqQfa14O2pVRaDogY1ot61duobvjH8BdiLpnQkgm2c8DsGjiUFUkuoJd435B85KzB45Zj+mdq2JotTzb0cuOHeej8arKQFtg1vh+bP48r1dDrm35XuJwKqS+MZL1VMK43V13kiR/hrpHDjyYQe+6wLaYDpqWfsLPZstDil093mur5aVVL2LiP0fjR5DI7mNG2YeDFVk0/iVq/txnylXuw2Q7DtKYNjfe/QwuWYaLHxwaA4kNkYYGTK6N5u0/YuaS6SUSoT5Bu37lFmJ5J5psBGMGL2/vC6zWoMk6kuTtPomoOoc7A2xa02Zv1/OouwDNrw4MdCDQeqdM8wkmdwHGrmLWktPqHrSbVjwN+jdAPiyJ675faAHVPE6vYOPdz6QRHcoAm+Zg9nY9D8mFaPI/QwNt0LYunyDyKpztoKnlgiJz1+V9Lojo7rwL1c+G2cTtl12JP0lvZ2eJg0UG2HoCbffK53D8OS7Z7IPjQ9F6Yv3OUg5F5BZmLb24yNz1N6Mk0GZw+evQ/KN717NBt7rkIZpeuM47lKtSibtngK0J03Y8iXFXoGFaHFLYRmxIMmoA8x2al7y/TuWBwhph4z07ULkadfFuUTmfceWSXai7ktWr82E5XDPA1jNoN3TdirqP7ydGuw9d69SnK0RfpWnpVfUJ2nbPsj0r7ge9ZXBITx0mEtDv0dv1SNqrmhlgawnans5r0fi28mKXUkihdJjoSzS1XFmfmjYkERn5DBrvpJhxbQwufhkbXe81+vysx8EoAa1f4RO9Cs0/C7aM2GVIttbEYcyXmdlyebUlfmrGsutXPIHqj3zWlcaIFVS/z/o71w7ElzPAjgZz0GrY0LUelau8zBuqni2AVgV1Ditfo2nJX9WfIxZYVuzX0KQfkQhN+hC5kRotN2eAHRZp0PFjNLkxaL0ypkiR4h5Nsd9m1uJl9aVpw4pf910Poe4BTIOg+gDdpzxe8u8ZYEelNHD6MTT/LGLDNoYhg9Y7YiINOPtdZi99TX2BNrQ+Em7xe+X038Myc9YJcVRLg96u5xHz90XWLMsKFQDt4ThzE8ctmRpyR6VOXkhweh/xrueIop8P+jwD7KhkWQdthg133YrGXUjOlJ/xVKwAeDI75Bt+h0SrqQPQ+tkimvJHRH+AG9876PMMsKPSCnUOFMfHfRjIVBBMF4vGMSb3FzQ/XFhYqI8xXN/+Cjb/z6xv31XL02SAHTYL6YO9nY+C+3Z5CwqDzOfVYq6j+dw3FcNL9WDP3dtNjbf9ZIAdEQfMfB4Xb/EpeuULWnAgZhLqvk7TuRNDQnw97Fqo+TVkgB0RB6zjWcR900cMKmFZMWicYKKTIP5k8bh1I30ywI4hmx82+Y37Ci7eXCHLFkDrEHslzS2n15U0yAA75rSsofvHzyH6PUylLIuESko5lC8zu3VCHUmDDLBjkmVN8lVcvL1Klk0w0RtIdlxaR9IgA+zYY9k2Yf3KtaB3VsGyFFfC4KPMOK+xfhYUMsCOMVsTMrK4qby+V3uRBpo4TNREFH/IM/XYZdkMsCNmITFk3s6f4fSXlUcMCtIgUZDLaVx8VGBZkwE2s5RtgWXVqhj038tMPdyLA+YckjsEawosOyZlQZSBZiRtlWdU1/Bj6P8ExhyCVlolUgwaKyqX0Hjel9jY/kyxCmXVpFZL8JfXmScD7MiYDOjMQ3NsvPEZmpd2gv1LyLsKqwSKb/eemwb59wMfgTVpzKAO2jOGPbisUEW6qF1L6nTh/1Tzc0T/sjoPXwRNFOESjmy5gWfbNwbZ5yq75uWOpmWLEVoQ159qjVinDmMm4gBJvulL7R94RsgAW3OQtu/Zz2t6y0wMr8LqCcCrgHngTgo1o6sBhQGXILkZ5ON3A58P9V4rjWIAeh7R+A/g8qQWLVMgiiDZ9VvQazHuWX/w5QeUBRlgU3diCyXYS0DauPBobMNrwJ0N8nqUYzDSPPjxu8qDBHtKA0DfQ+PCr7GxfQfFAtUVoWsnLp/g4oT91xMeqiVI1IDbdRPdOy4rt4JhBthU9Wh7UmSz5sUn4KTFN+hzpyNyKOQ8bsThnau8AwklOMWUAKIaWWBQp4g5EcmdCXTt0fmw3OMVNXW1FbjVIVEDGv+M7p2XDewEHjpoM8BWDdT2pKSp8GycuRD0fOB0bG5iyViFatzgi0OrhMZ1Je2TkpI5s2pgWCT/Lg/YuiggrWAETV7E6QcHdgC3Zww77EBtWrIIzEUoyzBRY7HFgeaTAZYq/rod6FmXgEv+gLgnQB8AfofyaYx9bXWrX2J8dXcW0njhDDYu31SdLEgFr6FObP7f6O1aU2lFmAywlQJ1dusEku0XIlwB5szQLG83kIqliF5jQ2FfcMmvEVbg3Er6+RVbOl8unqW55WTEvNavXFWlYx0SzcT0LwS+X50sSIVdLRpvR8y3qKIiTAbYIVmBDdoTjrzgEPr7L8HteB8mek2YyhXNu8F6z3dnCw1/LS5+EU1ux/A9Dpn0wEDjtGJEIQISdOdPcfHHB8BeRaspLz3e5gE7f+TZ1cUP073iKf9ZZQsaGWAP6PWXVNpunnwp/fmrMNEJfhziQntPO9ghUd8iSHIWF/cg7mZEv0V3x+8B2FB4CaAk7JUHlNyyJ8jrRoxtri5qIAZNBNE307iwIAsqjMmmNkf91J+/PEdr9wHJbO/Tv6XQZLmxZRlNk1ch5qsYcwIaJwN9ywZ5zlrsQwV9uPhfMe5Uujv+ge7O33smLXSNKWpgLfG0hHUrtiLycHhXXHX3EGRBFJ0ZZooRyi8QE/pTh4owMypm+4xh97DCakt7QuN5R2PcZxH5C1//Ii70nLV7nfYwBhNZkvinGHcN3V0PDUiKobSmX+A7qzgexfK2dLSjgMqbgR+NnH5F0CSPM6E/2fwMsOlp1eWJbxbc+EHU/SNip/ukEtV9xyGDVlXtw8WfomfHdSVhGzd0Zycwj7hHPCNVvRQaqszomZx8WY7VN8YjAlgxgnO99PV3B/1aMWAzSTBIArQnNC8+gaYZd0N0AzA9eP2yb/AUWlGyAZJldHf8UwlYy2qaVmSenF2LS7aGWrFVOEsiQVWcQO+Goyi0Yy372VRLsAC6han5vjScikwCFByrpqV/A/a/MLk/80DdH6uWgFWTx1G3kO6un4QarlJZCCkwT0OyAWRTwGsa4a3JqL7Of7SmXACOqz56GxoLHrE9a8qRggRwzF12KM3L/g0TfQORIzxY5QAtNQvMmjyI7V9Kb8eTJd5vdW1O13b1gT4XhqfqZS+vv/WUsRK2OUgttOGZdc7x5LULYy/zrTWdHnjNvAjWhxhvL/QleiprRbmXlyj0+JUn0lORCj4rLITRMsCOQmZdFdO05M24cT/B2FNxceyfhxxgyiwsMSZPYFwrf7xzY9qNJ/xp5Nn0QkoKIicyfcFkqluMyAA7cs7VsksQ04GROSFcNYSIiTok8q0oSd7Bhq71NQGrP9fGoAaqB5cqKI1EU2YH3Z4BdpSA1a+nNy/9MPAdkCkhycQObdSNoO4lxF1E992/qx1YASMvpUeGCsJ4YG6FjlcG2JEDa8vHEPt5D0CnQ4x1KuAQEVzyQTZ0PZRWK8o9LYS24v51qMsXe9JWde+aIFYQbfIfbcoAO0rA2obYT4WOgxxYr5ZKgZxF3Zfp7fr39Bys/V11bhvozpQOpgH387IoQf07WB6sM1uuQewnvAQIfbCGBtYQa83fzyGTPuLjtrX0tEMsNk76UXam4x5p6Eajs/z3MzQDbF1amLZnLr0aaz9dPlhR39kveZGYD5SkBNZ+wMdrH/BKlQU2BosakWn+m9Eb2hrDgA3T9qwl78aY6ysAa5ACRhC9mk2dvykuNAyH7TQxQn9K70chp+AwBnYeSAbYugJre0Lz4jeh9l+R0FWwbLDmLC5eQXfnTQOJLMNk46IYlXy6uJLJzG/NZRq27u6pPWHOkmOR6IeITA2rV+WMvIIBTbaQM1eWeO/Dp/0OnRAjmk/vgAowka2vRBlg6yoiAH6/lXwfzBw0ScpP01NFrEHd51m34ulhlQIFW7PJbwFP8bGgOo54gskAW1cRARzJjusxuTf6Faxy99KrQ6zB5X9Lf+4rtY8K7MtmKKppnzci2ZYBtr50a8t7MPYDuHxSVQK08FE237EtrAqNQBioFhJEhMNGvd4bC9Y2oFvheq9Zy40IgI+55gwuuZfuzhXF446Irang+ocgdbZkgK0P3QpCLF9HoiPAVVKEQkP1vwS1n/bfj+Sa+yZBsCk/qRhp0AywI65blzual7wfE51TknxdLl5DJpa7m967VhWjDSNlRx4VoWntuQsYVemnwSUZYEdWCjiaF81BzScrCF+V0k9o8W6uDy/CyAbWt2/NITSkJ2MFYCeHTogzwI6sKWqux0SHeylQyT2FbCZ197FhxX0jzq4A43Y0oIwfrHqqxaxuZ017PgPsiEUFQoVoY1sHCltU+hwUkC/jm7ONJLv6c9tJ40DGp5TEXahPsJWBZVnNADusg9qunHxZDpLlvpNgpc0s1CFWcMkTNM/uCMceweSQNv9HvzQgTEpXEbB1QPdnDDvMjhaO7udawwKBq6LYrobH8ANW35gPxx559rF9hwKT0rkU8Qwr+tJo13+jEbCeAY9cMB7ko1WCy5eBdPmtGL3Zf9Q+wmAthNLsHF/5UFNoxakSds4+mQF2ZNhVyU++CBO9Bo21cu2qDmNB6PIbCke4ul+pOZ2a4jtufO1a88cMsCPFruo+FJoCV3M4wTlF5Yf+2HXUPVC0OaXk7bAgortQXec/mp/tOBhedp14ASYKVaorjgw4xBhI1tEf/dQPbB1l4guz0juWgOhG8tF6/8HyDLDDxq60GZAPVn84Dc6W3OmTXFptXThbBfZTOSad46kLaRVr/H2O3pDWKANsYNdZjywAOa3Klu3hBXCKc5319VIud8xvbUD02NQKaYiAFhyu1iy9cJiZ552Ijaqs6udzXjV5hn7+K0QHXH0AFnjxpUbg8FAjVqo+pmqoOQujuSbBaAKsT3CZ3jIT3Nt8P6tq2DXIAeW/2NL18kDJzRGfRSQ49bNAjqjunSw4XMagyQ40esx/dFZWDG7YBjInFyLRjJAzIFWxjl+hDHKgXkr3BPZz9iQkMqHTnFT1YvpacL/n0AlPM8R+rhlgq7aCs+XOTyHUU2Cdl1F+EY5fJ4NYKBmvr0npgGGFi9BmqU5W8cY2YMN0PevRY1EWpCAHnGcdfYLeSesHBrZeXkwAPSmlSwozCfczRmwUADZM106XYqIJ1cuBQp0p/tunENZLOCuEm45Y3IRyYliRrWZ8FKzBxRuJ7ar6mknGNGAD64guSmnlxy9TCv9dZzrdj0XOvBoxh1G1x6UOMYrwAJvu3BhmKpcBtvbXp8w4rxHl5OrlAOoB62IMa/xH9bJMWQg3yZmYSIAqHa5Q7Ub4cX05lmMasCE6EOVPxdiZIXcgBa9ZnyEfP+0/qxeveVVhh8PpXg6oVPdiGoPGm+iXlYP1cQbY4ZB3p4dLrfaha2hj8AQb79lB/SxT+plk7uIm0NdXr1/VIVZB7uX5jt76iTOPecC2BwdLzkjteftlyqcG6cb6mEmEvD0LEx1a/UwiBpzg5PtjSQ7UO2Al6NcZqDs+BPqrv15VUH18sG6sC1OEZX53QFUziS8Rqsn/kEy8byzJgToHbGA/m38tYhtLqrlUIQfE+u00GloKzaiTcFZ7wuxFh6EsACdVyoHQ6Ui/w/Pt2+sobDfWAVtgP3MCYqXKVuwlpM02EtbXT4QgvJhxdBbGzi4pvFypRhdc/gX645vrKwoy5gFbXKY8Pr0pNxSTGOe21k+EIADK8Pbq48xhB7ByM5vv7fbO1nKXAXZY7BbPNConpjOjBUWhuonGzdvqR6cvdyHOvLjKOHMhlLUdm3yVUdztcDQCVkCUxoUTEY5JtZiEyNOsXp2nEEqqC52enBsq11SxWFBgV72V9SvX+m6HY4td6xiwAUdWDgOdHGpkpMUYL/g/2urgPttDaSW9tMp3R8PO2JdJzKcYw1angP0Lf13ONqJMTZkIA2BHOjbZ6gt/NLYsQOQN1W2oVIdEgibfYNMIlbjPNCxg7DSMaSDNNj2qLw6OQoyos6UYvQSJqimY4YrLsDn9AoUyThnDDqcFMGl+BljSCWkV5fErI39/bQaWK42LjwKpcsuPagj7fY51d/cUyzhlgB2RyzvKS1dJkTFcn/9zJBcNQt8Ea67ARNMqd7bUIZHF5X+N2q+NXAORDLCBDKWhBgfdPvLs2u58ogt/XYV29VEPXILKlfTctXOwx5oBdiSsIU30g/MVUEbUArvm5f1IrooNlcUS91+lt+O+sbhIMIoAG6ZrZVzokZqGgxS22hCP7PNud8w5vxkxl/msrErYNUgBzT9JX+4af9zlykFgdS4JSLnNpILYEWShVs+ucf5DSNRYYd6Agijq+nByhS8/1DbmpcBokQRjaBBCz6/Z5x2HyOVVaNfEh8GSa70UGLsx19EHWCXlxhgCmozQPYeFiiT+DBJNqUy7aoKJIjS+nabnPzPsHcbrwOq7s7NIHCrvpce0VkdgwaDQVnTZ+Yi8A81XUMhOPbO6+DdE8l6fD7F6zGx9GeUMGxYOxKXoIKnzy/Z2xrArcdodsxcdBvoFiuGocthVHWIs6l7C6XtZt2JrWNo9qNh1FEgCSb+nlOq0YWZXz4LOtiHRcV67lvXcna+gTYy699Db+WiRsQ9Ci+r8+nbWgO8aBrH4cEiBmS1LQD4Qut2Uc96QxG4E7b+MnpW3w4II2mMOUqvvOKzIH31qYZq6UyYM37Nt9yVCDf+CiC0zr9cnx4g1OHcV3Stv8i/AqoMWrKMhSvBiCtVe9iEJap1LEGKuOb0hSIGkjPsoAWv8D/R0/PPBLANGAWAL1bbzW1HtI9WCF3LEoHPUNCqw9MNI9JdldhjfDaydnzsYw1ejDLBhmTFyPQgvpbw9KQB2eY3BuuQ8MJ8trxdDSKMUYyD/od3Aqhlc610SjIs2o7zo/RRNYcAUROfWrpJfAOsR5xwP9ka/tDxU3aqJB6o4XHIpG7q+lIF19ABWoc2wtqsP+E24zOqbyPlDzOLIx6YWYwapWVh6nXNOM7mG2xAzE3VDZFdNEGtRtiPJO+np/GaIBiQZWEcNw4alTOGxtMIDvkwRE+nLB8erTdID63K/OJA0/AgTvRqNh+JkqQdrzqL6NC45lw1dt3qwHtzRgNEpCTzOHg+zdwrgUhCZgkmxy2Ah+eSYc6aRRD9CotOG5mQFvWpyFs13YfvOpLdrVRa6GrWADV5xXh9Gk42IrXbdXMLe/QiYPYjFq9Wssxcdxq5xd2Cis9A4HgJYk+L9JPnrOeTZC3ju3u4sdFVfgBXUlbvKY3i+oxeVR0LdiyodJfENOUROqv52gsacu7gJl7sDsW/xzLq/1UN1gPOsqs8gnE9P50dYs6a/qIEzqxSwhcC6Tk7JjYrQhklB8w2VwQoAX5mOk6RexzoX6nVVuh06TNtN5/4JsV2J2DMOwKxaZFUxBhd/D/JvYUPHipDEIgdTTmuNABumZJWm6pdH1a/hGzetvKk4BPet/hwXvxKcmCplgQPkVcxvbSB8U97v45mwaenbEP0ZYl+9f2bVBEQwOYtzT+Hcu+juuITulc+VSIAsElAlYKUYWoIjq6xt5Y8lRnDaVN6vLveAWt/5BPCgL4NejSwQCeHcebz48tEVRAp8seGmpR9B5FaEmSEaYPcOVAgRgFdw+c8iDW+kp+P/heeaSYD0ABsGsfmxWYi+KhQlqYZhfS4q5nUewOVkSoX0PKN3BPBX21lFETMOohPKYHt/3rmLm2huuQ0TXYfvRuN2A6sGoCqSs57Q4x8i7gy6O/+R7ts3l2xpySRAeoBd4wfI5U9EzOSwylStfgR00cD012rD+Q/05a9zV74dF2+GaqMF6jAWVN/gvx/KyxNemlgWYMZd6PUqlMRZtdgX1gNVcPFduOQsejreSXfXrwa0asaqtYoSKEZbPIFU7Z1bNFFETqFp6bt8nLE9CSxzgK/wc5vv7QZuDTK2uuvxv366v/9VZQBI1EuAwsurrqhRJWeBGI1vR/St9HSc5+OqbaYkApBp1Sot2vv01+5oXDgJOLd6OTDILMg3aW45Bk06SKIXkfjA4HNiiaI86n5XfbqhGNSB6Ek0LjyCjfdsYsjZYFKYaWLAIpF4lRE/jyb/SSLfYuOKhweeY6uB5Rmj1hawC3zIxuTeh9ijQ5Z8GvFaCStNExD7KaCNyO0Co0OBuS86obkUwltBx9rpWE4F7vLAGspU7QwyzgANaJzgkkeAH2DlNtav2BD0v/GSqj3Jpv+aA7bVQntM07lzEXdNqEyS8ilVw67RCEx5MV5JKy1WHRiLuiUesEM0Z/qh/7fg7iQx/8nGiasHQNlmSiIbmdUesCEmOH3BZHDfReyMkgSOlLWXhPS+cse2KE2qfYsC2+tZHLdkHGvbD5AkHkCp+bsx2zpZ/9Aruz03lwF12J2u9oSZLUcSTfqxXxNPAOM93tp8GTBlfhV+N4VUQ00UzAnssKeWRAL2bxvv2eHB2moDo0rmTI0Ewx63ZBw77N+BXoGRo9D8TlRM3Y6DyPgqQ20SClNESH4xcP/Qf6+EcTMbIcCuneto7r4Pl/wUsa9AYuuyaY5GgtEEp5ci9n+H+lTVgBaUCzluyacOLAtCqC+zetCwN+bp5sFRc9Vzl7URJ61gGkNQtYIoRkEWyAlsM28CVg09WpBZHThdbaOkFT2Gdcu30tTyA4y9OkQcKpcFpsGi+YuAn2dwGFWAHS1ebpsHm7Nfgfx7ETOtcj0r4tsL6PnMXfZ/Wde+lVS3lGdWwyjBaLHlDloNG+/8I6JfDB1UtPL7Txwm10zsLhpytCCzDLDl2XzPqMZ9Bc2vq7Lbt4b//trnyLZX0007swyw+2HZ9Su3gH4WTBXTuFg0Vow9la3bF/jjZCybATZ1a3fQZpjIt9H40ZJugpVYyNeVy0sYPLMMsKmaB5UvtnEV6vJhJq8AbGLQWBE5l6bFr/cM3paxbAbYmkgDS3fHL1D3DSQyFbJsYQv4OMRcncEiA2yNHbA2g+oncPmnEVuhNAgsi3k7sxa91heka7UZRDLA1oBl1wi9Xc9j5G9Q7Q+J1uVKgwLLjsdFHyWLxWaAraEDlkCrZUPHz8DdULkDVtSy72DW0rcWj5tZBtjaRA1aLRP1E7j4pwG05eYFFHbVRqh+Ek7OFWO+mWWATT9qMF9Z29WHjS/HJT2V6VkxaOyQ3Bk0z3h3MeabWQbYmkUN1q9ci8jFqO4KdWEr0KOqwCeYdsEh2epXBtga69kFEd0r7sW5yxEjIGVWsRaDJg7JzWVC3+fIVr8ywNbWVsWwIKK383sk8bVez5bbtzZIA2PfR9OSRZkDlgG21qD1AOvt+hgu/20kivD1BMpxwEDEIObfmHNOc3E5OLMMsLVxwkIFxuZNV+Dyt2DKBa0YNEmQ6Cjihhv8MddUW98rswyw+wMtsHp1noadl+Dyt5XPtGLRfIKxFzGz5UNBI2fSIANsLUHbZnh21S4m6rt8NcFcVKwyOGSmdQ4j19K4+CyvkTM9mwG2Zrbcb1Rc29VHz+z/5TVtzlLoOjgkPev89nJrv03j4qM802Z6NgNs7Sw4TDfm6el4H5q/bqA4x1AWFwp61h6Nsbcwe9FhWRpiBtjhYFqBNkN350cheS/Q5zu6DGUZVywaJ5joFFx0M0cuGF9k78wywNZO04bUwe7Om3D5t6HaW5J7oENywiRqoX/iTZx8cm6AvTPLAFsz0IYVsd6VXTh9K5r8POjaIUiEQuQg9066Z3zbb14My8KZZYCtnQVvv7fjSbrdElz+i4AbmkQogvbdbN3RTvPbDi++BFmcNgNs7azg7Xf10dN5NY5lqD49EEXYH9sWQBudD/0/obnlT0PbTR3oaTDq56KGdI6jOV6YbDPApuqMtVp6O7owvAVNvuV7F0Rm/9q2oGnta4H7aG65BlobBspwFpuPjLYX2b+oQlN1xwk78EWmsX1artqryjTXIFvjAfby7S+x7Q93MGXeA4iehETNCAIuCdUSd2NOMeAcmPFI9Fam7GphynEvs23a7+DewLhtBmaEcvJ1v/3GX+Ps1glo/uMIh/lLrqJSpDKecfH3eHntVv8sVmkG2NRAG0Jf277xFOObv4/Yl4BXYxqmoirFzjGDgFsotJw4JJqFmHcwZdJSpsybyoR5G9nxjS3h2Fpkc040sKYOn0GrhTUwZe7JIB/2XTCl0hwK/1yMyZG4FWxf+1R4cTPApuyQebbd2dHH9rUPMG3ef5C4BNHXIrnxfhD3AK4MsC2K2FkYswjcu5ly3MlMOWEcU49+kW1PveQHrDhopQAead1rYLqBZx2Tj/snTO51kFTZmEUdEhmc/ortf3gIplt4tqKiJ5k3O6RnVFI3dvbS1+DMVcA7MHZaaNUVenftzkIaEseNLTZMdPEWhMdR7kfMKvrza3jh7p69n7dN9gTwphqN2YxCdpt/iZqW/BVibw47L6rU4JogOYuL76Cn44JwvAywwwrcWcuOR917UbkYEzWXdO0ssK4Z5GuHhmdgzEC3TweabETlEdDHgPsw+iQbutaP2F02L5oD9m/BfAhoqLLPcMn9i6C6maj/JJ67tycc02WArbnt1t5o5pLpWHkXKu8E3oiJxLOucwN1a2Vv4A3Omghiw/AlgL4MrAV9FvQFnOxAiBESEIcWWFs0HF9LZLQOPs8gcyX/H/xvRg0q04ATgNMx0WHh5Utxx3BgWeKr2dDxxZJO5hlghw+4a0p7xwpNS85AzMWg5yD26OLM5zGWlDhnpdKhFMB2AN9S8uPDZFqYJVwy+CJSMeerTCbPEUensun1z8NyymXZDLBpSwWAucsOJeZMcOejcibCPCSimM04CMBFZ00GI6eUBWWYwmAqNQDqbs5XzqD5m+nuvNiz7Hwtp/p7BthUgVtwkkrA27hwElHu1ThdgMjZqJ4I0oiNokHYHMBoQHQBpDqGxkjCvdkcmnyUns7PZZKgrlgX9tBpzWcfjssdgzGnoMxH9FiUeQgzQcZ7p8zsJgV076p01D6doIhc320Ycx3rJz4G7fmh3GEG2OFl3r3XR5h92gT6ps7C5A7DMhPc4ajOADMHmIBoA0oUks3HyJiJgk7G8ALoDWzoetz7BfuXBxlgR4x9N8kesc/MDmj/H87Hzth8m/kOAAAAAElFTkSuQmCC" alt="" height="22">
@@ -556,6 +603,8 @@ function kitHubIn(tools, id) {
   const keys = [id].concat(t && Array.isArray(t.aliases) ? t.aliases : []);
   return keys.some(function (k) { return tools[k] === true; });
 }
+const KIT_HUB_WAIT_MS = 20000;
+let kitHubAsking = false;
 function kitHubGate(tool, why) {
   if (!kitHubOn()) return false;
   if (!kitHubTool) kitHubTool = tool;
@@ -564,15 +613,24 @@ function kitHubGate(tool, why) {
   if (kitHubLeaving) return true;
   const h = kitHubRead();
   if (!h) { kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
+  if (kitHubNoPlaceOn) { kitHubCall('lock', { token: h.token }); kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
+  if (kitHubAsking) return true;
+  kitHubAsking = true;
+  let late = function () { kitHubHome(''); };
+  setTimeout(function () { late(); }, KIT_HUB_WAIT_MS);
   kitHubCall('me', { token: h.token }).then(function (r) {
-    if (r.status === 0) { kitHubHome(''); return; }
-    if (r.status === 200 && r.data.tools && !kitHubIn(r.data.tools, id)) {
-      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools, registry: r.data.registry });
+    if (kitHubLeaving) return;
+    const now = kitHubRead();
+    if (!now || now.token !== h.token) { kitHubHome(now ? '' : kitHubNext(tool, why)); return; }
+    const tools = r.status === 200 && r.data ? r.data.tools : null;
+    if (r.status !== 401 && (!tools || typeof tools !== 'object')) { kitHubHome(''); return; }
+    if (tools && !kitHubIn(tools, id)) {
+      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: tools, registry: r.data.registry });
       kitHubHome('denied=' + id);
       return;
     }
-    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, r.status === 401 ? 'ended' : why)); };
-    if (r.status === 200) kitHubCall('lock', { token: h.token }).then(done); else done();
+    const done = function () { if (kitHubLeaving) return; kitHubClear(); kitHubHome(kitHubNext(tool, tools ? why : 'ended')); };
+    if (tools) { late = done; kitHubCall('lock', { token: h.token }).then(done); } else done();
   });
   return true;
 }
@@ -2021,22 +2079,24 @@ function seasonMarkEl(kind) {
       new_passcode: "Sign in with your new passcode.",
       offline: "No connection. Check the Wi-Fi and try again.",
       failed: "Something went wrong. Try again.",
+      unanswered: "The server did not answer.", slow: "The server did not answer. Try again.", again: "Try again",
       no_access: "You do not have access to this tool. Ask the administrator.",
       idle: "Locked after 15 minutes without use.",
       idle30: "Locked after 30 minutes without use.",
       ended: "Your session has ended. Sign in again.",
+      lock_unheard: "You are signed out here. The server did not hear it and ends the session within 30 minutes.",
       can_open: "You have access", cannot_open: "No access",
       soon: "This tool is coming soon.", soon_badge: "Coming soon",
       unread_one: "1 unread notice", unread_n: "{n} unread notices", unread_more: "More than 99 unread notices",
       tools: "Tools",
-      news_title: "What's new", news_ok: "Got it",
+      news_title: "What's new", news_ok: "Got it", close: "Close",
       footer: "Watches & Jewellery"
     },
     ru: {
       doc: "Delardi · Внутренние инструменты",
       title: "Внутренние инструменты",
       lede_out: "Для команды Delardi. Войдите, чтобы открыть свои инструменты.",
-      lede_in: "Ваши инструменты. Серая карточка — инструмент, к которому у вас нет доступа, или тот, что скоро появится.",
+      lede_in: "Ваши инструменты. Серым показаны те, к которым у вас нет доступа, и те, что скоро появятся.",
       passcode: "Код доступа", sign_in: "Войти", checking: "Проверяю…",
       one_code: "Один код открывает все инструменты, к которым у вас есть доступ.",
       enter: "Введите код доступа.",
@@ -2046,15 +2106,17 @@ function seasonMarkEl(kind) {
       new_passcode: "Войдите с новым кодом доступа.",
       offline: "Нет соединения. Проверьте Wi-Fi и попробуйте ещё раз.",
       failed: "Что-то пошло не так. Попробуйте ещё раз.",
+      unanswered: "Сервер не ответил.", slow: "Сервер не ответил. Попробуйте ещё раз.", again: "Повторить",
       no_access: "У вас нет доступа к этому инструменту. Обратитесь к администратору.",
       idle: "Заблокировано: 15 минут без действий.",
       idle30: "Заблокировано: 30 минут без действий.",
       ended: "Сеанс завершён. Войдите снова.",
+      lock_unheard: "Здесь вы вышли. Сервер об этом не узнал и завершит сеанс в течение 30 минут.",
       can_open: "Доступ есть", cannot_open: "Нет доступа",
       soon: "Этот инструмент скоро появится.", soon_badge: "Скоро",
       unread_one: "Непрочитанных уведомлений: 1", unread_n: "Непрочитанных уведомлений: {n}", unread_more: "Непрочитанных уведомлений: больше 99",
       tools: "Инструменты",
-      news_title: "Что нового", news_ok: "Понятно",
+      news_title: "Что нового", news_ok: "Понятно", close: "Закрыть",
       footer: "Часы и ювелирные украшения"
     }
   };
@@ -2070,7 +2132,9 @@ function seasonMarkEl(kind) {
 
   var me = null;
   var notice = null;
+  var trouble = null;
   var signErr = null;
+  var LINE_ERR = ["offline", "slow", "failed"];
   var busy = false;
   var unread = 0;
   function param(name) {
@@ -2103,6 +2167,21 @@ function seasonMarkEl(kind) {
       return r;
     });
   }
+  var SLOW = -1, WAIT_MS = 20000;
+  function inTime(call, late) {
+    return new Promise(function (done) {
+      var over = false, clock = setTimeout(function () { over = true; done({ status: SLOW, data: {} }); }, WAIT_MS);
+      call.then(function (r) {
+        if (over) { if (late) late(r); return; }
+        clearTimeout(clock);
+        done(r);
+      });
+    });
+  }
+  function usable(r) {
+    var d = r.status === 200 ? r.data : null;
+    return !!d && !!d.tools && typeof d.tools === "object" && !isNaN(Date.parse(d.expires_at));
+  }
   function unreadOf(data) {
     var n = data ? data.notices_unread : 0;
     return typeof n === "number" && isFinite(n) && n >= 1 && Math.floor(n) === n ? n : 0;
@@ -2122,7 +2201,7 @@ function seasonMarkEl(kind) {
   var PLANNED = [
     { id: "labels", art: "labels.webp",
       short: { en: "Labels", ru: "Бирки" }, name: { en: "Label Printing", ru: "Печать бирок" },
-      desc: { en: "Print the barcode tag for any piece, one by one or a whole delivery.", ru: "Напечатать бирку со штрихкодом для любого изделия — по одной или на всю поставку." } },
+      desc: { en: "Print the barcode tag for any piece, one by one or a whole delivery.", ru: "Напечатать бирку со штрихкодом для любого изделия: по одной или на всю поставку." } },
     { id: "website", art: "website.webp",
       short: { en: "Website", ru: "Сайт" }, name: { en: "Website Manager", ru: "Управление сайтом" },
       desc: { en: "What delardi.uz shows: pieces, prices, photos and stock.", ru: "Что показывает delardi.uz: изделия, цены, фото и наличие." } }
@@ -2132,52 +2211,58 @@ function seasonMarkEl(kind) {
     return null;
   }
   function el(tag, cls) { var n = document.createElement(tag); if (cls) n.className = cls; return n; }
+  function tile(art, href) {
+    var n = el(href ? "a" : "div", href ? "tool" : "tool off");
+    if (href) n.setAttribute("href", href);
+    else { n.setAttribute("role", "button"); n.setAttribute("aria-disabled", "true"); n.setAttribute("tabindex", "0"); }
+    var img = el("img", "tool-art");
+    img.setAttribute("src", "ui/cards/" + art); img.setAttribute("alt", "");
+    img.setAttribute("width", "900"); img.setAttribute("height", "360"); img.setAttribute("decoding", "async");
+    n.appendChild(img);
+    var head = el("span", "tool-head"), st = el("span", "status");
+    st.appendChild(el("span", "status-text"));
+    head.appendChild(el("span", "tool-name"));
+    head.appendChild(st);
+    n.appendChild(head);
+    n.appendChild(el("span", "tool-desc"));
+    return n;
+  }
+  function tileSel(n) {
+    var k = n.hasAttribute("data-planned") ? "data-planned" : "data-tool";
+    return ".tool[" + k + '="' + n.getAttribute(k) + '"]';
+  }
   function drawTiles(tools) {
     var list = [];
     kitTools().forEach(function (t) {
-      var href = kitToolHref(t.id, "", "");
+      var href = kitToolHref(t.id, "", ""), open = mayOpen(tools, t);
       if (!href || typeof t.art !== "string" || !/^[a-z0-9-]{1,40}\.(webp|svg)$/.test(t.art)) return;
-      if (t.no_right === "hide" && !mayOpen(tools, t)) return;
-      list.push({ t: t, href: href });
+      list.push({ t: t, href: href, open: open });
     });
-    var key = list.map(function (x) { return x.t.id + "|" + x.t.art; }).concat(PLANNED.map(function (p) { return "planned:" + p.id + "|" + p.art; })).join(",");
+    var key = list.map(function (x) { return x.t.id + "|" + x.t.art + "|" + x.open; }).concat(PLANNED.map(function (p) { return "planned:" + p.id + "|" + p.art; })).join(",");
     if (key === tilesKey) return;
     tilesKey = key;
-    var nav = $("tools");
+    var nav = $("tools"), on = document.activeElement, had = nav.contains(on) && on.classList.contains("tool") ? tileSel(on) : null;
     nav.textContent = "";
     list.forEach(function (x) {
-      var a = el("a", "tool");
-      a.setAttribute("href", x.href);
-      a.setAttribute("data-tool", x.t.id);
-      if (x.t.id === "access") { var b = el("span", "badge"); b.id = "unread"; b.setAttribute("role", "img"); b.hidden = true; a.appendChild(b); }
-      var img = el("img", "tool-art");
-      img.setAttribute("src", "ui/cards/" + x.t.art); img.setAttribute("alt", "");
-      img.setAttribute("width", "900"); img.setAttribute("height", "360"); img.setAttribute("decoding", "async");
-      a.appendChild(img);
-      a.appendChild(el("span", "tool-name"));
-      a.appendChild(el("span", "tool-desc"));
-      var st = el("span", "status");
-      st.appendChild(el("span", "status-text"));
-      a.appendChild(st);
-      nav.appendChild(a);
+      var n = tile(x.t.art, x.open ? x.href : null);
+      n.setAttribute("data-tool", x.t.id);
+      if (x.t.id === "access") { var b = el("span", "badge"); b.id = "unread"; b.setAttribute("role", "img"); b.hidden = true; n.insertBefore(b, n.firstChild); }
+      nav.appendChild(n);
     });
+    var soon = el("section", "coming"), h = el("h2", "lbl"), rest = list.length % 3, beside = rest > 0 && PLANNED.length === 3 - rest;
+    h.id = "soon-h"; h.setAttribute("data-i18n", "soon_badge");
+    soon.setAttribute("aria-labelledby", h.id);
+    soon.appendChild(h);
+    nav.style.setProperty("--soon", String(PLANNED.length));
+    nav.classList.toggle("beside", beside);
+    if (beside) for (var i = nav.children.length - rest; i < nav.children.length; i++) nav.children[i].classList.add("by-soon");
+    nav.appendChild(soon);
     PLANNED.forEach(function (p) {
-      var d = el("div", "tool off soon");
+      var d = tile(p.art, null);
       d.setAttribute("data-planned", p.id);
-      d.setAttribute("role", "button");
-      d.setAttribute("aria-disabled", "true");
-      d.setAttribute("tabindex", "0");
-      var img = el("img", "tool-art");
-      img.setAttribute("src", "ui/cards/" + p.art); img.setAttribute("alt", "");
-      img.setAttribute("width", "900"); img.setAttribute("height", "360"); img.setAttribute("decoding", "async");
-      d.appendChild(img);
-      d.appendChild(el("span", "tool-name"));
-      d.appendChild(el("span", "tool-desc"));
-      var st = el("span", "status");
-      st.appendChild(el("span", "status-text"));
-      d.appendChild(st);
-      nav.appendChild(d);
+      soon.appendChild(d);
     });
+    if (had) { var again = nav.querySelector(had); if (again) { try { again.focus({ preventScroll: true }); } catch (e) { } } }
   }
 
   var barKey = null;
@@ -2218,27 +2303,34 @@ function seasonMarkEl(kind) {
       n.setAttribute("aria-label", t[n.getAttribute("data-i18n-label")]);
     });
     $("main").classList.toggle("out", !signed);
+    $("top").classList.toggle("in", signed);
     $("lede").textContent = signed ? t.lede_in : t.lede_out;
     $("signin").hidden = signed;
+    if (signed) dropPass();
     $("tools").hidden = !signed;
     $("signed").hidden = !signed;
     $("signed").textContent = signed ? String(me.name || "").slice(0, 40) : "";
-    $("notice").hidden = !notice;
-    $("notice").textContent = notice ? t[notice] : "";
+    var says = trouble || notice;
+    $("notice-box").hidden = !says;
+    $("notice").hidden = !says;
+    $("notice").textContent = says ? t[says] : "";
+    $("again").hidden = !trouble;
+    $("again").textContent = asking ? t.checking : t.again;
+    if (asking) $("again").setAttribute("aria-disabled", "true"); else $("again").removeAttribute("aria-disabled");
+    $("notice-x").hidden = !signed || !!trouble;
+    $("notice-x").setAttribute("aria-label", t.close);
+    if (told) { $("say").querySelector("p").textContent = t[told.key]; $("say").querySelector("button").setAttribute("aria-label", t.close); }
     $("signin-err").hidden = !signErr;
     $("signin-err").textContent = signErr ? t[signErr] : "";
-    if (signErr) $("pass").setAttribute("aria-invalid", "true"); else $("pass").removeAttribute("aria-invalid");
+    if (signErr && LINE_ERR.indexOf(signErr) < 0) $("pass").setAttribute("aria-invalid", "true"); else $("pass").removeAttribute("aria-invalid");
     $("signin-btn").disabled = busy;
     $("signin-btn").textContent = busy ? t.checking : t.sign_in;
     var accessOk = false;
     Array.prototype.forEach.call(document.querySelectorAll(".tool[data-tool]"), function (a) {
       var id = a.getAttribute("data-tool"), tool = kitTool(id), ok = !!tool && mayOpen(tools, tool);
-      a.classList.toggle("off", !ok);
-      if (ok) a.removeAttribute("aria-disabled"); else a.setAttribute("aria-disabled", "true");
       if (id === "access") accessOk = ok;
       a.querySelector(".tool-name").textContent = kitToolName(id, lang);
       a.querySelector(".tool-desc").textContent = tool ? pickText(tool.desc, lang) : "";
-      a.querySelector(".status").classList.toggle("open", ok);
       a.querySelector(".status-text").textContent = ok ? t.can_open : t.cannot_open;
     });
     Array.prototype.forEach.call(document.querySelectorAll(".tool[data-planned]"), function (d) {
@@ -2256,7 +2348,27 @@ function seasonMarkEl(kind) {
       } else { bd.textContent = ""; bd.removeAttribute("aria-label"); }
     }
   }
-  function say(key) { notice = key; render(); var n = $("notice"); if (key) { n.focus(); if (n.scrollIntoView) n.scrollIntoView({ block: "nearest" }); } }
+  var told = null;
+  function say(key, tile) {
+    var box = el("div", "toast"), x = el("button", "x");
+    x.type = "button"; x.textContent = "\u00D7";
+    x.addEventListener("click", hush);
+    box.appendChild(el("p")); box.appendChild(x);
+    told = { key: key, tile: tile };
+    $("say").replaceChildren(box);
+    render();
+  }
+  function hush() {
+    if (!told) return;
+    var back = $("say").contains(document.activeElement) ? document.querySelector(told.tile) : null;
+    told = null;
+    $("say").replaceChildren();
+    if (back) { try { back.focus({ preventScroll: true }); } catch (e) { } }
+  }
+  function sayTile(a) { say(a.hasAttribute("data-planned") ? "soon" : "no_access", tileSel(a)); }
+  document.addEventListener("pointerdown", function (ev) { if (!$("say").contains(ev.target)) hush(); }, true);
+  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") hush(); });
+  $("notice-x").addEventListener("click", function () { notice = null; render(); toTiles(); });
 
   var dlg = null;
   function newsOf(s) {
@@ -2302,9 +2414,15 @@ function seasonMarkEl(kind) {
     dlg = d;
   }
 
+  function toTiles() {
+    var first = document.querySelector("#tools .tool") || $("tools");
+    if (first === $("tools")) first.tabIndex = -1;
+    try { first.focus({ preventScroll: true }); } catch (e) { }
+  }
   function signedIn(s) {
     me = { token: s.token, name: s.name, expires_at: s.expires_at, tools: s.tools || {}, registry: s.registry };
     unread = unreadOf(s);
+    askedAt = Date.now();
     kitHubWrite(me);
     kitHubTouched();
     if (!get(KIT_HUB_ACTIVE)) set(KIT_HUB_ACTIVE, String(Date.now()));
@@ -2320,60 +2438,94 @@ function seasonMarkEl(kind) {
     if (items.length) showNews(items, function () {
       if (!me || me.token !== s.token) return;
       if (target) { location.replace(target); return; }
-      var first = document.querySelector("#tools .tool") || $("tools");
-      if (first) { if (first === $("tools")) first.tabIndex = -1; try { first.focus({ preventScroll: true }); } catch (e) { } }
+      toTiles();
     });
   }
   function signedOut(why) {
     closeNews(false);
     kitMenuClose();
-    me = null; unread = 0; busy = false; signErr = null; notice = why || null;
+    hush();
+    me = null; unread = 0; busy = false; signErr = null; notice = why || null; trouble = null; missed = false;
     render();
-    var p = $("pass"); p.value = "";
-    try { p.focus({ preventScroll: true }); } catch (e) { }
+    dropPass();
+    try { $("pass").focus({ preventScroll: true }); } catch (e) { }
   }
+  var PASS_MS = 60000, passClock = 0, passAt = 0, passWaits = false;
+  function keepPass() { clearTimeout(passClock); passAt = Date.now(); passClock = setTimeout(dropPass, PASS_MS); }
+  function dropPass() { clearTimeout(passClock); passAt = 0; passWaits = false; $("pass").value = ""; }
+  function pickPass() { if (passWaits) $("pass").select(); }
+  $("pass").addEventListener("input", function () { passWaits = false; keepPass(); });
+  $("pass").addEventListener("focus", pickPass);
+  $("pass").addEventListener("click", pickPass);
+  document.addEventListener("visibilitychange", function () { if (document.hidden) dropPass(); });
+  window.addEventListener("pagehide", dropPass);
   function lockNow() {
-    if (me) kitHubCall("lock", { token: me.token });
+    next = null; at = "";
+    if (me) inTime(kitHubCall("lock", { token: me.token })).then(function (r) {
+      if ((r.status === 200 && r.data && r.data.ok === true) || r.status === 401 || me || notice || busy) return;
+      notice = "lock_unheard"; render();
+    });
     kitHubClear();
     signedOut(null);
+  }
+  function heldToken() { try { return (JSON.parse(get(KIT_HUB_KEY) || "null") || {}).token || null; } catch (e) { return null; } }
+  var asking = false, askNo = 0, askedAt = 0, missed = false;
+  function ask(quiet) {
+    if (!me) return;
+    var token = me.token, no = ++askNo;
+    asking = true; askedAt = Date.now(); render();
+    inTime(kitHubCall("me", { token: token })).then(function (r) {
+      if (no !== askNo) return;
+      asking = false;
+      if (!me || me.token !== token) return;
+      if (heldToken() !== token) { trouble = null; notice = null; check(); return; }
+      var d = r.data;
+      if (usable(r)) {
+        var here = document.activeElement === $("again");
+        trouble = null; missed = false;
+        signedIn({ token: token, name: d.name, expires_at: d.expires_at, tools: d.tools, notices_unread: d.notices_unread, registry: d.registry });
+        if (here && !dlg) toTiles();
+      } else if (r.status === 401) { kitHubClear(); signedOut("ended"); }
+      else { missed = true; if (!quiet) trouble = r.status === 0 ? "offline" : "unanswered"; render(); }
+    });
   }
   function start() {
     var idle = kitHubIdle(), had = !!get(KIT_HUB_KEY), s = kitHubRead();
     if (!s) { if (had) kitHubClear(); signedOut(had ? (idle ? "idle" : "ended") : notice); return; }
-    me = s; render();
-    kitHubCall("me", { token: s.token }).then(function (r) {
-      if (!me || me.token !== s.token) return;
-      if (r.status === 200) signedIn({ token: s.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools, notices_unread: r.data.notices_unread, registry: r.data.registry });
-      else if (r.status === 0) say("offline");
-      else { kitHubClear(); signedOut("ended"); }
-    });
+    me = s;
+    ask(false);
   }
+  $("again").addEventListener("click", function () { if (!asking) ask(false); });
   $("signin").addEventListener("submit", function (ev) {
     ev.preventDefault();
     if (busy) return;
     var p = $("pass");
+    if (passAt && Date.now() - passAt >= PASS_MS) dropPass();
     if (!p.value.trim()) { signErr = "enter"; render(); p.focus(); return; }
     busy = true; signErr = null; render();
-    unlockWith(p.value).then(function (r) {
+    clearTimeout(passClock);
+    inTime(unlockWith(p.value), function (r) { if (r.status === 200 && r.data && r.data.token) kitHubCall("lock", { token: r.data.token }); }).then(function (r) {
       busy = false;
-      if (r.status === 200 && r.data.token) {
-        p.value = ""; notice = null;
+      if (usable(r) && r.data.token) {
+        dropPass(); notice = null;
         kitHubSet(KIT_HUB_ACTIVE, String(Date.now()));
         signedIn(r.data);
         return;
       }
-      signErr = r.status === 0 ? "offline" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
+      signErr = r.status === 0 ? "offline" : r.status === SLOW || r.status === 200 ? "slow" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
       render();
-      p.value = ""; p.focus();
+      if (r.status === 401 || r.status === 429) dropPass();
+      else { passWaits = true; keepPass(); }
+      p.focus(); pickPass();
     });
   });
   $("tools").addEventListener("click", function (ev) {
     var a = ev.target.closest ? ev.target.closest(".tool") : null;
-    if (a && a.classList.contains("off")) { ev.preventDefault(); say(a.hasAttribute("data-planned") ? "soon" : "no_access"); }
+    if (a && a.classList.contains("off")) { ev.preventDefault(); sayTile(a); }
   });
   $("tools").addEventListener("keydown", function (ev) {
-    var a = ev.target.closest ? ev.target.closest(".tool[data-planned]") : null;
-    if (a && (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar")) { ev.preventDefault(); say("soon"); }
+    var a = ev.target.closest ? ev.target.closest(".tool.off") : null;
+    if (a && (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar")) { ev.preventDefault(); sayTile(a); }
   });
   function check() {
     if (!me) return;
@@ -2383,11 +2535,16 @@ function seasonMarkEl(kind) {
       closeNews(false);
       next = null; at = "";
       if (!s) kitHubClear();
-      if (s) { me = s; render(); } else signedOut(idle ? "idle" : "ended");
+      if (s) { me = s; unread = 0; askedAt = 0; render(); } else signedOut(idle ? "idle" : "ended");
     }
   }
   setInterval(check, 30000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
+
+  window.addEventListener("online", function () {
+    if (me && missed) ask(!trouble);
+    else if (!me && signErr === "offline") { signErr = null; render(); }
+  });
 
   window.addEventListener("pageshow", function (e) { if (e.persisted) start(); });
   window.addEventListener("storage", function (e) {
@@ -2395,13 +2552,16 @@ function seasonMarkEl(kind) {
       next = null; at = "";
       var s = kitHubRead();
       if (dlg && (!s || !me || me.token !== s.token)) closeNews(false);
-      if (s) { if (!me || me.token !== s.token) unread = 0; me = s; notice = null; render(); } else if (me) signedOut(null);
+      if (s) { if (!me || me.token !== s.token) { unread = 0; askedAt = 0; } me = s; notice = null; trouble = null; render(); } else if (me) signedOut(null);
     }
     else render();
   });
 
   start();
   kitHubHomePage({ ended: function (why) { signedOut(why === "idle" && !kitHubTouch() ? "idle30" : why); } });
+  function comeBack() { if (me && !asking && !document.hidden && Math.abs(Date.now() - askedAt) >= 60000) ask(!trouble); }
+  document.addEventListener("visibilitychange", comeBack);
+  window.addEventListener("focus", comeBack);
 })();
 
 </script>

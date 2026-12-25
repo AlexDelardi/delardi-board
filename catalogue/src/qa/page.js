@@ -57,7 +57,7 @@ async function unlock(page, pass = "1234") {
   const s = signIn(pass);
   await page.evaluate((v) => localStorage.setItem("cat_session", v), JSON.stringify(s));
   await page.reload();
-  await page.waitForFunction(() => typeof S !== "undefined" && (!S.locked || S.offlineBoot || (window.__gates || []).length > 0));
+  await page.waitForFunction(() => typeof S !== "undefined" && (!S.locked || S.startErr || (window.__gates || []).length > 0));
 }
 const gates = (page) => page.evaluate(() => [...new Set(window.__gates || [])]);   // each tool name once: a locked page may ask twice
 const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).length > 0);

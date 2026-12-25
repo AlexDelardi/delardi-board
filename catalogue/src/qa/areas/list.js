@@ -3,6 +3,8 @@
 const path = require("path");
 const { ok, open, unlock, count, said, settle, openFilters, pickChip, lastF, barTitle, setLangUI, PAGE, API, ROOT, total, inStock, transitN, orderN, orderOnlyN, MODELS, setV2, setGone, quiet, menuSwitch } = require("../page");
 
+// The list with this title is drawn, with its cards. Cards alone say nothing: the start page and the list before have them too.
+const listed = async (page, title) => { await page.waitForSelector(`h1.page:text-is("${title}")`); await page.waitForSelector(".cards .card"); };
 const sorts = (page) => page.$$eval(".sheet [data-sort]", (ns) => ns.map((n) => n.dataset.sort));
 
 module.exports = async (browser) => {
@@ -23,11 +25,11 @@ module.exports = async (browser) => {
       const makers = MODELS.filter((m) => m.to_order), names = [...new Set(makers.map((m) => m.brand))];
       const says = await page.$eval(".entry-order", (n) => [n.querySelector(".n").textContent, n.querySelector(".c").textContent]);
       ok(says[0] === `${makers.length} models` && names.slice(0, 4).some((b) => says[1].includes(b)), "the To order card counts the designs and names the brands", says);
-      await page.click(".entry-order"); await page.waitForSelector(".cards .card");
+      await page.click(".entry-order"); await listed(page, "To order");
       ok(lastF(log).availability === "order" && !lastF(log).brands && (await page.textContent("h1")).trim() === "To order", "the To order card opens the list of every brand's designs to order", lastF(log));
-      await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
+      await page.goto(PAGE + "#/list?brand=Aurelle"); await listed(page, "Aurelle");
       ok(lastF(log).availability === "boutique", "the next list is on In stock again", lastF(log));
-      await page.goto(PAGE + "#/"); await page.waitForSelector(".cards .card");
+      await page.goto(PAGE + "#/"); await page.waitForSelector(".entry-order"); await page.waitForSelector(".cards .card");
       await page.evaluate(() => { S.ref.brands.forEach((b) => { b.was = b.to_order; b.to_order = 0; }); render(); });
       ok(await count(page, ".entry a") === 4 && await count(page, ".entry-order") === 0, "nothing to order: no card");
       await page.evaluate(() => { S.ref.brands.forEach((b) => { b.to_order = b.was; }); render(); });
@@ -146,11 +148,11 @@ module.exports = async (browser) => {
   {
     const { ctx, page, log, errors } = await open(browser);
     await unlock(page);
-    await page.goto(PAGE + "#/list?avail=transit"); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list?avail=transit"); await listed(page, "In transit");
     ok(lastF(log).availability === "transit" && await count(page, ".cards .card") === transitN, "the In transit filter lists only them", lastF(log));
 
     // v19: To order
-    await page.goto(PAGE + "#/list?avail=order"); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list?avail=order"); await listed(page, "To order");
     ok(lastF(log).availability === "order" && await count(page, ".cards .card") === orderN && orderN === 5, "the To order filter lists the marked designs", [lastF(log), await count(page, ".cards .card")]);
     ok((await page.textContent("h1.page")) === "To order", "the To order list is titled To order", await page.textContent("h1.page"));
     await openFilters(page);
