@@ -846,6 +846,7 @@ function kitHubIn(tools, id) {
   const keys = [id].concat(t && Array.isArray(t.aliases) ? t.aliases : []);
   return keys.some(function (k) { return tools[k] === true; });
 }
+const KIT_HUB_WAIT_MS = 20000;
 let kitHubAsking = false;
 function kitHubGate(tool, why) {
   if (!kitHubOn()) return false;
@@ -858,6 +859,8 @@ function kitHubGate(tool, why) {
   if (kitHubNoPlaceOn) { kitHubCall('lock', { token: h.token }); kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
   if (kitHubAsking) return true;
   kitHubAsking = true;
+  let late = function () { kitHubHome(''); };
+  setTimeout(function () { late(); }, KIT_HUB_WAIT_MS);
   kitHubCall('me', { token: h.token }).then(function (r) {
     if (kitHubLeaving) return;
     const now = kitHubRead();
@@ -870,7 +873,7 @@ function kitHubGate(tool, why) {
       return;
     }
     const done = function () { if (kitHubLeaving) return; kitHubClear(); kitHubHome(kitHubNext(tool, tools ? why : 'ended')); };
-    if (tools) kitHubCall('lock', { token: h.token }).then(done); else done();
+    if (tools) { late = done; kitHubCall('lock', { token: h.token }).then(done); } else done();
   });
   return true;
 }

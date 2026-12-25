@@ -1852,6 +1852,40 @@ const dir = (id) => DIR[id] || id;
     check("gate, no line: the home page says so, the session stays", (await saysSoon(page, EN_LINE)) && (await stored(page)) === sd.delardi_session && did(w, "lock") === 0);
     await ctx.close();
   });
+  // A server that takes the question and never answers: 20 seconds, then the home page opens as without a line.
+  await run("gate waits 20 seconds", async () => {
+    const sameOne = async (page, sd) => (JSON.parse((await stored(page)) || "{}").token || "-") === JSON.parse(sd.delardi_session).token;
+    const pressed = (w, page) => page.waitForFunction(() => typeof kitHubAsking !== "undefined" && kitHubAsking && !!document.getElementById("hub-cover")).then(() => page.waitForTimeout(150));
+    {
+      const w = world(), sd = seed(w, "boss"); w.net = { me: ["hang"] };
+      const { ctx, page, navs, errors } = await gateAt(w, sd, GATE, { clock: true }); await pressed(w, page);
+      await page.clock.fastForward(19000); await page.waitForTimeout(250);
+      check("gate, no answer: after 19 seconds it still waits, the page covered", navs.length === 0 && did(w, "me") === 1 && !!(await page.$("#hub-cover")), navs);
+      await page.clock.fastForward(1500); await atHome(page).catch(() => {}); await page.waitForSelector("#tools:not([hidden])", { timeout: 2500 }).catch(() => {});
+      check("gate, no answer: after 20 seconds the home page opens, the session of all tools kept, here and on the server", navs.join() === "/" && (await sameOne(page, sd)) && did(w, "lock") === 0 && Object.keys(w.sessions).length === 1 && (await vis(page, "#tools")), { navs, locks: did(w, "lock") });
+      check("gate, no answer: no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    {
+      // the answer comes after the page has gone on: it changes nothing (a 401 then: the home page asks for itself)
+      const w = world(), sd = seed(w, "boss"); w.net = { me: ["hold"] };
+      const { ctx, page, navs } = await gateAt(w, sd, GATE, { clock: true }); await pressed(w, page);
+      await page.route(BASE, async (r) => { await new Promise((ok) => setTimeout(ok, 600)); return r.fallback(); });   // the way there takes a moment
+      await page.clock.fastForward(20500); (w.held || []).forEach((go) => go());
+      await atHome(page).catch(() => {}); await page.waitForTimeout(400);
+      check("gate, the answer comes just after the 20 seconds: one way to the home page, nothing locked, the session stays", navs.join() === "/" && did(w, "lock") === 0 && (await sameOne(page, sd)), { navs, locks: did(w, "lock") });
+      await ctx.close();
+    }
+    {
+      // the server knows the session, the tool's own service refused it: it ends, also when the server never answers the lock
+      const w = world(), sd = seed(w, "boss"); w.net = { lock: ["hang"] };
+      const { ctx, page, navs } = await gateAt(w, sd, GATE, { clock: true });
+      await page.waitForFunction(() => !!document.getElementById("hub-cover")); await page.waitForTimeout(300);
+      await page.clock.fastForward(20500); await atHome(page).catch(() => {});
+      check("gate, refused by the tool and the lock is never answered: signed out here after 20 seconds, the place kept", navs[0] === "/?next=inventory#at=%23%2Fpiece%2Fzz1" && (await page.waitForSelector("#signin:not([hidden])", { timeout: 2500 }).then(() => true, () => false)), navs);
+      await ctx.close();
+    }
+  });
   await run("gate no circle", async () => {
     // the tool's own service refuses the session and the home page's service fails now and then: at most one hop, whatever the order
     const F = 500, Y = null, turns = [["fails always", Array(30).fill(F)], ["fails, answers, fails, …", Array(30).fill(0).map((_, i) => (i % 2 ? Y : F))], ["answers, fails, answers, …", Array(30).fill(0).map((_, i) => (i % 2 ? F : Y))]];
