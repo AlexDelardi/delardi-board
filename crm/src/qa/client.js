@@ -326,6 +326,9 @@ async function actionSuite(browser) {
   check(P + "contact: the verb removes it", calls.some((c) => c.action === "contact_remove" && c.contact === 501));
   // Telegram (the Details tab)
   await cardTab(page, "cleanup");
+  const link = () => page.$eval('#drawer [data-act="tg-link"]', (b) => b.textContent), says = [await link()];
+  await page.evaluate(() => setLang("ru")); says.push(await link()); await page.evaluate(() => setLang("en"));
+  check(P + "Telegram: the button says what it does", says.join(" | ") === "Same client: link them | Это тот же клиент: связать", says.join(" | "));
   await page.click('#drawer [data-act="tg-link"]');
   q = await cf(page);
   check(P + "Telegram: link asks with the kit's confirm, primary verb", q.n === 1 && q.title === "Link this chat to DLD-0003?" && q.ok === "Link chat" && q.focus && !q.danger && /Zz Chat Person/.test(q.body), JSON.stringify(q));

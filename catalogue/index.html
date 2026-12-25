@@ -973,12 +973,15 @@ function hideToast() {
   t.replaceChildren();
 }
 const staffToast = (msg, isErr) => { if (!S.client) toast(msg, isErr); };
+const NO_ANSWER = "The server did not answer. Try again.";
+const failure = (said, more) => Object.assign(new Error(tr(...said)), { said }, more);
+const saidOf = (e) => e.said || [NO_ANSWER], whyText = (e) => tr(...saidOf(e));
 function errorPanel(title, text, retry) {
   return el("div", { class: "err-panel", role: "alert" }, [el("p", { class: "err-h", text: title }), text && text !== title ? el("p", { class: "err-t", text }) : null,
     retry ? el("button", { class: "btn", type: "button", onclick: retry, text: tr("Try again") }) : null]);
 }
-const saveFailed = (e, title, lost) => (e.slow ? { title: lost[0], text: lost[1] } : { title, text: e.message });
-const failedWords = (f) => tr(f.title) + " " + tr(f.text);
+const saveFailed = (e, title, lost) => (e.slow ? { title: lost[0], text: [lost[1]] } : { title, text: saidOf(e) });
+const failedWords = (f) => tr(f.title) + " " + tr(...f.text);
 const cap = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : s);
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "") return null;
@@ -1037,34 +1040,31 @@ function apiLimit() {
   const ms = Number(window.__API_TIMEOUT_MS);
   return ms > 0 && ms < 20000 ? ms : 20000;
 }
-async function call(action, payload = {}) {
-  const body = { action, ...payload };
-  if (S.session) body.token = S.session.token;
+const SAVES = ["report_create", "report_close", "set_piece_state", "clear_new"];
+async function call(action, payload = {}, times = 1) {
+  const body = { action, ...payload }, session = S.session;
+  if (session) body.token = session.token;
   const hasReasons = heldOn() && (action === "model" || action === "facets" || (action === "list" && !payload.filter_version));
   if (hasReasons && !S.client) body.held_reasons = true;
   const byPiece = piecesOn() && (action === "model" || action === "facets" || (action === "list" && LABELS.includes((payload.filters || {}).availability)));
   if (byPiece && !S.client) body.piece_states = true;
   if (foldsOn() && (action === "model" || (action === "list" && !payload.filter_version))) body.folds = true;
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit());
-  let res, data = {};
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit() * times);
+  let res, data = {}, whole = true;
   try {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal });
-    try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; }
+    try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; whole = false; }
   } catch (e) {
     const slow = ctl.signal.aborted;
     if (!slow) setOffline(true);
-    const err = new Error(tr(slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
-    err.status = 0; err.slow = slow;
-    throw err;
+    throw failure([slow ? NO_ANSWER : "No connection. Check the Wi-Fi and try again."], { status: 0, slow });
   } finally { clearTimeout(timer); }
   setOffline(false);
   if (!res.ok) {
-    if (res.status === 401 || res.status === 403) lockDown();
-    const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
-    err.status = res.status;
-    err.raw = data.error;
-    throw err;
+    if ((res.status === 401 || res.status === 403) && S.session === session) lockDown();
+    throw failure(data.error ? [data.error] : ["Request failed ({n})", { n: res.status }], { status: res.status, raw: data.error });
   }
+  if (!whole && !SAVES.includes(action)) throw failure([NO_ANSWER], { status: 0, slow: true });
   if (S.client) return dropReasons(data);
   if (hasReasons && !body.held_reasons && !S.locked) return call(action, payload);
   return data;
@@ -1244,7 +1244,7 @@ async function route() {
           const d = await v2List(o, 0, PAGE);
           if (!live() || S.list !== mine) return;
           mine.rows = d.rows; mine.ids = d.ids; mine.total = d.total; mine.pref = d.pref; mine.soldGone = d.soldGone;
-        } catch (e) { if (live() && S.list === mine) mine.error = e.message; }
+        } catch (e) { if (live() && S.list === mine) mine.error = e; }
         if (!live() || S.list !== mine) return;
         mine.loading = false;
         if (!stillHere()) return;
@@ -1257,7 +1257,7 @@ async function route() {
       let d = null, err = null;
       try { d = await call("model", { model_id: r.arg }); } catch (e) { err = e; }
       if (!live() || S.model !== mine) return;
-      if (err) { mine.error = err.message; mine.gone = err.status === 404; } else { mine.data = d; rememberModel(r.arg); }
+      if (err) { mine.error = err; mine.gone = err.status === 404; } else { mine.data = d; rememberModel(r.arg); }
       if (!stillHere()) return;
     }
   } else if (r.view === "start") {
@@ -1284,7 +1284,7 @@ function rememberModel(id) {
   S.recent = null;
 }
 async function loadStart() {
-  const failed = (key, mine) => (e) => { if (S[key] !== mine) return; mine.error = e.message; if (parseHash().view === "start") render(); };
+  const failed = (key, mine) => (e) => { if (S[key] !== mine) return; mine.error = e; if (parseHash().view === "start") render(); };
   for (const key of ["recent", "arrivals"]) if (S[key] && S[key].error) S[key] = null;
   const ids = recentIds();
   if (ids.length && !S.recent) {
@@ -1411,7 +1411,7 @@ function startInTime(asked) {
   return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), apiLimit()); })]).finally(() => clearTimeout(t));
 }
 const startWords = (e) => (S.client && e.status ? tr("Could not load this page.") : e.raw ? tr(e.raw) : e.status ? tr("Request failed ({n})", { n: e.status })
-  : tr(e.slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
+  : tr(e.slow ? NO_ANSWER : "No connection. Check the Wi-Fi and try again."));
 let starting = false;
 async function start() {
   if (starting) return;
@@ -3254,7 +3254,7 @@ function orderEntry(brands) {
     el("div", { class: "n", text: trN("{n} models", some.reduce((a, b) => a + b.to_order, 0)) }),
     el("div", { class: "c", text: some.slice(0, 4).map((b) => b.brand).join(" · ") + (some.length > 4 ? " …" : "") })]);
 }
-const startFailed = (title, box) => errorPanel(tr(title), S.client ? null : box.error, () => { dropFailed(); route(); });
+const startFailed = (title, box) => errorPanel(tr(title), S.client ? null : whyText(box.error), () => { dropFailed(); route(); });
 function renderStart() {
   const ref = S.ref || {};
   const brands = ref.brands || [];
@@ -3464,7 +3464,7 @@ async function fillForClient(L, want) {
       if (c.shown >= Math.min(want, c.total)) break;
       await loadMore(L, limit);
     }
-  } catch (e) { if (want > PAGE) { if (here()) toast(e.message, true); } else L.fillError = e.message; }
+  } catch (e) { if (want > PAGE) { if (here()) toast(e.message, true); } else L.fillError = e; }
   L.filling = false;
   if (here() && parseHash().view === "list") redrawList();
 }
@@ -3554,7 +3554,7 @@ function renderList() {
   if (L.rows && hidesSold(L) && !fillError && (c.total === null || c.shown < Math.min(PAGE, c.total))) setTimeout(() => { if (S.list === L && hidesSold(L)) fillForClient(L, PAGE); }, 0);
   out.push(el("div", { class: "count-line" }, [el("span", { text: c.total === null ? "…" : trN("{n} models", c.total) }),
     f.sort === "newest" ? null : el("span", { class: "sorted", text: tr(SORTS.find(([k]) => k === f.sort)[1]).replace(": ", ", ") }), pills]));
-  if (fillError) out.push(errorPanel(tr("Could not load this page."), fillError, () => { L.fillError = null; render(); }));
+  if (fillError) out.push(errorPanel(tr("Could not load this page."), whyText(fillError), () => { L.fillError = null; render(); }));
   if (!L.rows || (!c.shown && c.total !== 0 && !fillError)) { out.push(el("div", { class: "cards" }, Array.from({ length: 8 }, () => el("div", { class: "skel" })))); return out; }
   if (!c.shown && fillError) return out;
   if (!c.shown) {
@@ -3619,7 +3619,7 @@ function pillsForV2(o, set) {
 
 Object.assign(RU, {
   "Show {n}": "Показать: {n}",
-  "Updating…": "Обновление…",
+  "Updating…": "Обновляем…",
   "Could not count. Retry": "Не удалось посчитать. Повторить",
   "Price, so'm": "Цена, сум",
   "from": "от",
@@ -4055,7 +4055,7 @@ Object.assign(RU, {
   "Same collection": "Из той же коллекции",
   "Not yet confirmed": "Ещё не подтверждено",
   "Check": "Проверить",
-  "The brand's page and Colibri differ. Check the piece": "Данные бренда и Colibri расходятся. Проверьте изделие",
+  "The brand's page and Colibri differ. Check the piece.": "Данные бренда и Colibri расходятся. Проверьте изделие.",
   "Taken from another colour of this model": "Взято из другого цвета этой модели",
   "{a} of {b} details on file": "Заполнено: {a} из {b}",
   "Data and sources": "Данные и источники",
@@ -4179,7 +4179,7 @@ function attrsFor(variants, v, model) {
 function mark(a) {
   if (!a || S.client || !["conflict", "unconfirmed"].includes(a.flag)) return null;
   const conflict = a.flag === "conflict";
-  const word = tr(conflict ? "Check" : "TBC"), why = tr(conflict ? "The brand's page and Colibri differ. Check the piece" : "Not yet confirmed");
+  const word = tr(conflict ? "Check" : "TBC"), why = tr(conflict ? "The brand's page and Colibri differ. Check the piece." : "Not yet confirmed");
   return el("button", { type: "button", class: "unv" + (conflict ? " conflict" : ""), title: why, "aria-label": word + ": " + why, onclick: () => toast(why), text: word });
 }
 function valueNode(key, a) {
@@ -4272,7 +4272,7 @@ function backLink(fallbackHash) {
 function renderModel() {
   const M = S.model;
   if (!M || (!M.data && !M.error)) return [el("div", { class: "mp-skel" }, [el("div", { class: "skel" }), el("div", { class: "skel" })])];
-  if (M.error) return [backLink("#/"), M.gone ? el("div", { class: "empty" }, [el("div", { class: "serif", text: M.error })]) : loadFailed(M.error)];
+  if (M.error) return [backLink("#/"), M.gone ? el("div", { class: "empty" }, [el("div", { class: "serif", text: whyText(M.error) })]) : loadFailed(M.error)];
   const { model: m, variants, expected, linked, reports } = M.data;
   if (!variants.length) return [backLink("#/"), el("div", { class: "empty", text: S.client ? tr("On request") : tr("TBC") })];
   const v = colourShown(variants, parseHash().params.get("v"));
@@ -4813,7 +4813,7 @@ function syncPiece(P) {
     if (bad) n.setAttribute("aria-invalid", "true"); else n.removeAttribute("aria-invalid");
     if (line.textContent !== text) line.textContent = text;
   }
-  if (P.said !== P.error) { P.said = P.error; fail.replaceChildren(...(P.error ? [errorPanel(tr(P.error.title), tr(P.error.text))] : [])); if (P.error) fail.scrollIntoView({ block: "nearest" }); }
+  if (P.said !== P.error) { P.said = P.error; fail.replaceChildren(...(P.error ? [errorPanel(tr(P.error.title), tr(...P.error.text))] : [])); if (P.error) fail.scrollIntoView({ block: "nearest" }); }
   send.textContent = tr(P.sending ? "Saving…" : P.state === "reserved" ? "Reserve" : "Save");
   if (P.sending) send.setAttribute("aria-disabled", "true"); else send.removeAttribute("aria-disabled");
 }
@@ -4835,6 +4835,7 @@ Object.assign(RU, {
   "Thank you. The report is in.": "Спасибо. Замечание отправлено.",
   "Say what is wrong.": "Опишите, что не так.",
   "The report was not sent.": "Замечание не отправлено.",
+  "Not saved yet: the earlier save has not answered. Try again in a moment.": "Ещё не сохранено: предыдущее сохранение пока без ответа. Попробуйте ещё раз чуть позже.",
   "No answer came: the report may or may not be in.": "Ответа нет: замечание, возможно, отправлено, возможно, нет.",
   "You can send it again.": "Можно отправить ещё раз.",
   "Cancel": "Отмена",
@@ -5027,7 +5028,7 @@ function syncReport(R) {
   if (R.blank) text.setAttribute("aria-invalid", "true"); else text.removeAttribute("aria-invalid");
   const line = R.blank ? tr("Say what is wrong.") : "";
   if (err.textContent !== line) err.textContent = line;
-  if (R.said !== R.error) { R.said = R.error; fail.replaceChildren(...(R.error ? [errorPanel(tr(R.error.title), tr(R.error.text))] : [])); if (R.error) fail.scrollIntoView({ block: "nearest" }); }
+  if (R.said !== R.error) { R.said = R.error; fail.replaceChildren(...(R.error ? [errorPanel(tr(R.error.title), tr(...R.error.text))] : [])); if (R.error) fail.scrollIntoView({ block: "nearest" }); }
   send.textContent = tr(R.sending ? "Sending…" : "Send");
   if (R.sending) send.setAttribute("aria-disabled", "true"); else send.removeAttribute("aria-disabled");
 }
@@ -5038,10 +5039,54 @@ async function loadReports(status) {
   S.reports = { status, rows: null };
   render();
   try { const d = await call("reports_list", { status }); if (S.reports && S.reports.status === status) S.reports.rows = d.rows; }
-  catch (e) { if (S.reports) S.reports.error = e.message; }
+  catch (e) { if (S.reports) S.reports.error = e; }
   render();
 }
 const closing = new Set();
+const CLOSE_TIMES = 6, closeSent = new Map();
+let closeSaid = {};
+const waitFor = (p, ms) => Promise.race([p, new Promise((done) => setTimeout(done, ms))]);
+async function answerReport(id, status, from) {
+  const key = String(id), sess = S.session, gone = () => S.locked || S.session !== sess;
+  if (closing.has(key)) return;
+  closing.add(key); markClosing();
+  const before = closeSent.get(key);
+  const counted = (was) => { if (S.ref && was !== status) S.ref.open_reports = Math.max(0, (S.ref.open_reports || 0) + (status === "open" ? 1 : was === "open" ? -1 : 0)); };
+  const send = () => new Promise((ok, no) => {
+    const w = { status };
+    const timer = setTimeout(() => { w.cut = true; no(failure([NO_ANSWER], { status: 0, slow: true })); }, apiLimit());
+    const ended = (e) => {
+      Object.assign(w, { over: true, saved: !e }); clearTimeout(timer);
+      if (closeSent.get(key) === w) closeSent.delete(key);
+      if (!w.cut) { if (e) no(e); else ok(); return; }
+      if (gone() || (e && (!e.status || e.status >= 500))) return;
+      if (closeSaid.key === key && $("#toast").textContent === closeSaid.text) hideToast();
+      if (e) { staffToast(e.message, true); return; }
+      counted(from);
+      if (!closing.has(key)) reportsAgain();
+    };
+    w.end = call("report_close", { id, status }, CLOSE_TIMES).then(() => ended(null), ended);
+    closeSent.set(key, w);
+  });
+  let failed = null;
+  try {
+    if (before) {
+      await waitFor(before.end, apiLimit() * 0.75);
+      if (gone()) return;
+      if (!before.over) throw failure(["Not saved yet: the earlier save has not answered. Try again in a moment."]);
+      if (before.saved) from = before.status;
+    }
+    if (from !== status) { await send(); if (!gone()) counted(from); }
+  } catch (e) { failed = e; } finally { closing.delete(key); }
+  if (gone()) return;
+  if (!failed || (before && before.saved)) reportsAgain(); else markClosing();
+  if (failed) { closeSaid = { key, text: failed.message }; staffToast(failed.message, true); }
+}
+function reportsAgain() {
+  if (S.reports && parseHash().view === "reports") { loadReports(S.reports.status); return; }
+  S.reports = null;
+  if (parseHash().view === "start" && !S.client) render();
+}
 function markClosing() {
   for (const b of document.querySelectorAll(".rep-actions .btn")) { if (closing.has(b.closest(".rep").dataset.id)) b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled"); }
 }
@@ -5050,19 +5095,9 @@ function renderReports() {
   const tabs = el("div", { class: "seg", role: "group", "aria-label": tr("Error reports") }, [["open", "Open"], ["fixed", "Fixed"], ["rejected", "Rejected"]].map(([k, l]) =>
     el("a", { class: "segbtn", href: "#/reports?status=" + k, "aria-pressed": R.status === k ? "true" : "false", text: tr(l) })));
   const out = [...pageHead(tr("Error reports"), null), tabs];
-  if (R.error) { out.push(errorPanel(tr("Could not load this page."), R.error, () => loadReports(R.status))); return out; }
+  if (R.error) { out.push(errorPanel(tr("Could not load this page."), whyText(R.error), () => loadReports(R.status))); return out; }
   if (!R.rows) { out.push(el("div", { class: "skel", style: "height:160px;margin-top:16px" })); return out; }
   if (!R.rows.length) { out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("No reports here.") })])); return out; }
-  const act = async (id, status) => {
-    if (closing.has(String(id))) return;
-    closing.add(String(id)); markClosing();
-    try {
-      await call("report_close", { id, status });
-      if (S.ref) S.ref.open_reports = Math.max(0, (S.ref.open_reports || 0) + (status === "open" ? 1 : -1));
-      closing.delete(String(id));
-      loadReports(R.status);
-    } catch (e) { closing.delete(String(id)); markClosing(); staffToast(e.message, true); }
-  };
   out.push(el("div", { class: "reports" }, R.rows.map((r) => {
     const m = r.model || {};
     const field = r.field_key ? (ATTR[r.field_key] && ATTR[r.field_key].l ? tr(ATTR[r.field_key].l) : { price: tr("The price"), stock: tr("Stock or sizes"), photo: tr("The photo") }[r.field_key] || r.field_key) : tr("Something else");
@@ -5077,9 +5112,9 @@ function renderReports() {
       el("div", { class: "rep-f" }, [
         el("span", { class: "rep-by", text: tr("by {who}, {when}", { who: r.reported_by, when }) + (r.closed_by ? " · " + tr("closed by {who}", { who: r.closed_by }) : "") }),
         R.status === "open"
-          ? el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => act(r.id, "rejected"), text: tr("Not an error") }),
-              el("button", { class: "btn primary", type: "button", onclick: () => act(r.id, "fixed"), text: tr("Fixed") })])
-          : el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => act(r.id, "open"), text: tr("Reopen") })]),
+          ? el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => answerReport(r.id, "rejected", "open"), text: tr("Not an error") }),
+              el("button", { class: "btn primary", type: "button", onclick: () => answerReport(r.id, "fixed", "open"), text: tr("Fixed") })])
+          : el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => answerReport(r.id, "open", R.status), text: tr("Reopen") })]),
       ]),
     ]);
   })));
@@ -5113,10 +5148,9 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 setInterval(checkIdle, 20000);
 
 window.addEventListener("online", () => { if (S.startErr && S.offline) start(); });
-const loadFailed = (text) => errorPanel(tr("Could not load this page."), text, () => { S.list = null; S.model = null; route(); });
+const loadFailed = (e) => errorPanel(tr("Could not load this page."), whyText(e), () => { S.list = null; S.model = null; route(); });
 
 Object.assign(RU, {
-  "Could not load this piece.": "Не удалось загрузить это изделие.",
   "Selection": "Подборка",
   "Your selection": "Ваша подборка",
   "{n} pieces": "Изделий: {n}",
@@ -5276,7 +5310,7 @@ async function loadSelection(items) {
   for (const id of need) S.cartData[id] = { loading: true };
   await Promise.all(need.map(async (id) => {
     try { S.cartData[id] = { data: await call("model", { model_id: id }) }; }
-    catch (e) { S.cartData[id] = e.status === 404 ? { error: tr("This piece is no longer in the catalogue.") } : { error: e.message || tr("Could not load this piece."), again: true }; }
+    catch (e) { S.cartData[id] = e.status === 404 ? { error: { said: ["This piece is no longer in the catalogue."] } } : { error: e, again: true }; }
   }));
   if (parseHash().view === "selection") render();
 }
@@ -5288,7 +5322,7 @@ window.addEventListener("online", selRetry);
 function selLine(it) {
   const D = S.cartData[it.m];
   if (!D || D.loading) return { it, loading: true };
-  if (D.error || !D.data || !D.data.variants || !D.data.variants.length) return { it, error: (D && D.error) || tr("This piece is no longer in the catalogue."), again: !!D.again };
+  if (D.error || !D.data || !D.data.variants || !D.data.variants.length) return { it, error: D && D.error ? whyText(D.error) : tr("This piece is no longer in the catalogue."), again: !!D.again };
   const { model: m, variants, photos } = D.data;
   const v = colourShown(variants, it.v);
   const A = attrsFor(variants, v, m);

@@ -21,6 +21,7 @@ Object.assign(RU, {
   "No notes yet.": "Заметок пока нет.",
   "A prospect: filled in the questionnaire, no purchase in Colibri yet.": "Потенциальный клиент: заполнил анкету, покупок в Colibri пока нет.",
   "Merge…": "Объединить…",
+  "This page could not be read again. It may be out of date.": "Страницу не удалось обновить. Данные могут быть устаревшими.",
   "Back": "Назад",
   "{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.":
     "{drop} будет закрыта, а её покупки перейдут в {keep}. Здесь это отменить нельзя.",
@@ -743,6 +744,13 @@ function noteForm(e) {
 }
 
 /* --------------------------------------------------------- drawing the page */
+// The client could not be read again (S.cardOld, app.js): what stands here is from before. While there is no line the band
+// says it, and this is hidden (list.css).
+function cardOldLine() {
+  if (!S.cardOld) return null;
+  return el("div", { class: "figures-old card-old" }, [el("span", { role: "status", text: tr("This page could not be read again. It may be out of date.") }), " ",
+    el("button", { type: "button", class: "btn sm", onclick: (e) => { const b = e.currentTarget; if (b.getAttribute("aria-disabled")) return; b.setAttribute("aria-disabled", "true"); b.textContent = tr("Loading…"); refreshCard(); }, text: tr("Try again") })]);
+}
 function renderDrawer() {
   const d = $("#drawer");
   if (!S.cardId) return;
@@ -775,7 +783,7 @@ function renderDrawer() {
   else if (!data) body.append(frame(null, null, [stateBox("loading", tr("Loading the record…"))]));
   else {
     const t = S.cardTab, band = dncBand(c);
-    if (band) body.append(band);                    // on every tab, whatever else the record is
+    body.append(...[cardOldLine(), band].filter(Boolean));      // on every tab, whatever else the record is
     if (t === "overview") body.append(...sectionOverview(data));        // overview.js
     else if (t === "purchases") body.append(...sectionPurchasesFloor(data), ...[sectionMissed(data)].filter(Boolean));
     else if (t === "cleanup") {

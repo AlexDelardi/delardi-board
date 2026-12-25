@@ -78,7 +78,7 @@ Object.assign(RU, {
   "A similar name in Telegram.": "Похожее имя в Telegram.",
   "Till: {n} items, last {d}": "Касса: изделий {n}, последняя покупка {d}",
   "{n} would move to this record.": "В эту запись перейдут: {n}.",
-  "Same client, link": "Тот же клиент, связать",
+  "Same client: link them": "Это тот же клиент: связать",
   "Not this client": "Не этот клиент",
   "Link this chat to {id}?": "Связать этот чат с {id}?",
   "Link chat": "Связать чат",
@@ -246,7 +246,7 @@ function sectionTgSuggest(data) {
       !editable(c) ? null
         : el("div", { class: "actions" }, [
             el("button", { class: "btn", type: "button", disabled: S.busy ? true : null, "data-act": "tg-link",
-              onclick: () => tgLinkAsk(c, s), text: tr("Same client, link") }),
+              onclick: () => tgLinkAsk(c, s), text: tr("Same client: link them") }),
             el("button", { class: "btn quiet", type: "button", disabled: S.busy ? true : null, "data-act": "tg-reject",
               onclick: () => act("telegram_reject", { chat: s.ref }, tr("Marked as not this client.")), text: tr("Not this client") }),
           ]),

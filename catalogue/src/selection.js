@@ -17,7 +17,6 @@
    for" line on the sheet is typed at the moment of printing and kept nowhere.
    ========================================================================= */
 Object.assign(RU, {
-  "Could not load this piece.": "Не удалось загрузить это изделие.",
   "Selection": "Подборка",
   "Your selection": "Ваша подборка",
   "{n} pieces": "Изделий: {n}",
@@ -196,7 +195,7 @@ async function loadSelection(items) {
   await Promise.all(need.map(async (id) => {
     try { S.cartData[id] = { data: await call("model", { model_id: id }) }; }
     // a piece that is gone stays gone; anything else (no Wi-Fi, a server hiccup) may be tried again
-    catch (e) { S.cartData[id] = e.status === 404 ? { error: tr("This piece is no longer in the catalogue.") } : { error: e.message || tr("Could not load this piece."), again: true }; }
+    catch (e) { S.cartData[id] = e.status === 404 ? { error: { said: ["This piece is no longer in the catalogue."] } } : { error: e, again: true }; }
   }));
   if (parseHash().view === "selection") render();
 }
@@ -209,7 +208,7 @@ window.addEventListener("online", selRetry);
 function selLine(it) {
   const D = S.cartData[it.m];
   if (!D || D.loading) return { it, loading: true };
-  if (D.error || !D.data || !D.data.variants || !D.data.variants.length) return { it, error: (D && D.error) || tr("This piece is no longer in the catalogue."), again: !!D.again };
+  if (D.error || !D.data || !D.data.variants || !D.data.variants.length) return { it, error: D && D.error ? whyText(D.error) : tr("This piece is no longer in the catalogue."), again: !!D.again };
   const { model: m, variants, photos } = D.data;
   const v = colourShown(variants, it.v);
   const A = attrsFor(variants, v, m);

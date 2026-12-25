@@ -1,7 +1,8 @@
 // The CRM's checks, every wait has an end (25 Dec 2026, slice 6.7): a request without an answer is cut after 20 seconds, the
 // workbook after 60, and a save that was cut counts as one without an answer; figures that could not be read again are said
 // to be old; Try again shows that it asks. And of the same slice: days in Tashkent, one way out of an empty list, a client who is
-// not to be contacted in the Cockpit, no long dash between sentences, a client merged elsewhere while a note is written.
+// not to be contacted in the Cockpit, no long dash between sentences, a client merged elsewhere while a note is written (also
+// into a record that was merged itself), an open client who could not be read again.
 // Run by qa/test.js: node qa/test.js ends
 "use strict";
 const { mock, check, setup, settled, drawerIdle } = require("./lib");
@@ -250,6 +251,64 @@ module.exports = async (run, browser) => {
     await page.click("#drawer form.editor [type=submit]"); await until(page, () => !S.busy && !!document.querySelector(".form-err")); await page.waitForTimeout(150);
     const d = await form(page);
     check("the note is refused and the client cannot be read: the refusal in Russian, the words stay", !!d && d.err === SAYS.ru && d.typed === "Zz typed words" && !d.save, JSON.stringify(d));
+    await ctx.close();
+  });
+
+  // the service names the record that is kept at the end of a chain, the record itself only the next one
+  await run("ends 12: merged into a record that was merged as well", async () => {
+    const END = { en: SAYS.en.replace("0001", "0005"), ru: SAYS.ru.replace("0001", "0005") };
+    for (const lang of ["en", "ru"]) for (const late of [false, true]) await merged(async (merge) => {
+      const { ctx, page, st, errors, limit } = await open(browser), N = `a chain of merges, ${late ? "refused after the limit" : "refused"}, ${lang}: `;
+      await page.evaluate((l) => { if (LANG !== l) setLang(l); }, lang); await go(page, A); await page.click("#drawer .add-note"); await page.waitForTimeout(150); await page.fill("#note-text", "Zz typed words");
+      merge(); st.refuse = { add_note: [409, { error: END.en }] };
+      if (late) { await limit(400); st.on = (b) => (b.action === "add_note" ? "slow" : null); }
+      await page.click("#drawer form.editor [type=submit]"); await until(page, () => !S.busy && !!document.querySelector(".form-under a")); await page.waitForTimeout(200);
+      const right = (d) => !!d && d.typed === "Zz typed words" && d.says.startsWith(END[lang]) && d.to === "#DLD-0005" && d.err === "" && d.save;
+      let d = await form(page); check(N + "the form names the record that the service named, and leads there", right(d), JSON.stringify(d));
+      await page.evaluate(() => quietRefresh()); await page.waitForTimeout(200);
+      d = await form(page); check(N + "read again it still does", right(d), JSON.stringify(d));
+      check(N + "no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  });
+
+  // ------------------------------------------------------------ an open client who could not be read again
+  await run("ends 13: an open client is read again without an answer", async () => {
+    const OLD = { en: ["This page could not be read again. It may be out of date.", "Try again", "Loading…"], ru: ["Страницу не удалось обновить. Данные могут быть устаревшими.", "Повторить", "Загружаем…"] };
+    const line = (p) => p.evaluate(() => { const n = document.querySelector("#drawer .card-old"); if (!n || !n.getClientRects().length) return null; const b = n.querySelector("button").getBoundingClientRect(), r = n.getBoundingClientRect();
+      return { says: n.querySelector("[role=status]").textContent, button: n.querySelector("button").textContent, high: b.height, small: parseFloat(getComputedStyle(n).fontSize), under: r.top >= document.querySelector("#drawer .card-tabs").getBoundingClientRect().bottom - 1,
+        in: r.left >= 0 && r.right <= innerWidth && b.right <= innerWidth, wide: document.documentElement.scrollWidth <= innerWidth + 1, n: document.querySelectorAll("#drawer .card-old").length }; });
+    for (const [w, lang, how] of [[1280, "en", "cut"], [768, "ru", "failed"], [360, "ru", "cut"], [360, "en", "failed"]]) {
+      const { ctx, page, st, errors, limit } = await open(browser, w < 1000 ? { touch: true } : {}, { width: w, height: 800 }), N = `an open client, the reading is ${how}, ${w} ${lang}: `;
+      await page.evaluate((l) => { if (LANG !== l) setLang(l); }, lang); await go(page, A); await limit(300);
+      check(N + "nothing is said before", (await line(page)) === null);
+      const off = () => { if (how === "cut") st.on = (b) => (b.action === "client" ? "never" : null); else st.refuse = { client: [500, { error: "Something went wrong" }] }; }, on = () => { st.on = null; st.refuse = null; };
+      off(); await page.evaluate(() => quietRefresh()); await page.waitForTimeout(100);
+      let d = await line(page);
+      check(N + "one line says that the page may be behind, with Try again", !!d && d.says === OLD[lang][0] && d.button === OLD[lang][1] && d.n === 1, JSON.stringify(d));
+      check(N + "it is under the tabs, 44 px, and fits", !!d && d.high >= 43.5 && d.small >= 11 && d.under && d.in && d.wide, JSON.stringify(d));
+      check(N + "nothing else is said and the client is there", (await page.evaluate(() => !S.cardError && !!document.querySelector("#drawer-title").textContent && !document.querySelector("#toast-stay"))));
+      const seen = []; for (const t of ["purchases", "cleanup", "history", "overview"]) { await page.click(`#drawer .card-tab[data-tab=${t}]`); seen.push(!!(await line(page))); }
+      check(N + "on every tab", seen.every(Boolean), seen.join());
+      on(); st.on = (b) => (b.action === "client" ? "slow" : null); await limit(3000); await page.click("#drawer .card-old button"); await page.waitForTimeout(100);
+      d = await line(page); check(N + "Try again says that it asks", !!d && d.button === OLD[lang][2], JSON.stringify(d));
+      check(N + "answered, the line goes", await until(page, () => !document.querySelector("#drawer .card-old")));
+      // typing in a form beside it stays, and the line goes with the next save too
+      on(); await limit(300); await page.click("#drawer .add-note"); await page.waitForTimeout(150); await page.fill("#note-text", "Zz typed words"); off(); await page.evaluate(() => quietRefresh()); await page.waitForTimeout(100);
+      check(N + "a form that is open keeps its words and the cursor", !!(await line(page)) && ((await form(page)) || {}).typed === "Zz typed words" && ((await form(page)) || {}).focus);
+      on(); await limit(0); await page.click("#drawer form.editor [type=submit]"); await until(page, () => !S.busy && !S.edit);
+      check(N + "a save brings the client new: the line goes", (await line(page)) === null);
+      off(); await limit(300); await page.evaluate(() => quietRefresh()); await page.waitForTimeout(100); const was = !!(await line(page)); on(); await limit(0); await go(page, "DLD-0002");
+      check(N + "another client starts without it; no script errors", was && (await line(page)) === null && errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // no line: the band says it already, and once it is gone the page says it itself
+    const { ctx, page, st } = await open(browser); await go(page, A);
+    st.on = (b) => (b.action === "client" ? "lost" : null); await page.evaluate(async () => { await refreshCard(); });
+    const band = await page.evaluate(() => !document.querySelector("#net").hidden), beside = await line(page);
+    await page.evaluate(() => netUp(true)); await page.waitForTimeout(300); await page.evaluate(() => call("stats")); await page.waitForTimeout(100);
+    const gone = await page.evaluate(() => document.querySelector("#net").hidden), then = await line(page);
+    check("an open client, no connection: the band alone says it, then the page's line", band && beside === null && gone && !!then && then.says === OLD.en[0], JSON.stringify([band, beside, gone, then]));
     await ctx.close();
   });
 };

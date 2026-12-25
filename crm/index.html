@@ -353,7 +353,7 @@ button.stat[aria-pressed="true"] { border-color: var(--navy); border-top-width: 
 }
 #app > main > .scoreboard { margin-bottom: 8px; }
 .figures-old { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; font-size: 13px; line-height: 1.45; color: var(--slate); }
-:is(.figures-old, .clear-all)[hidden] { display: none; }
+:is(.figures-old, .clear-all)[hidden], body.offline .card-old { display: none; }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 -24px; padding: 8px 24px; background: var(--white); }
 .toolbar .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -1182,9 +1182,13 @@ button.hbar:hover { background: var(--card); }
   "Your earlier version was saved too.": "Ваш прежний вариант тоже сохранён.",
   "The same note is there already. Save yours too?": "Такая заметка уже есть. Сохранить и вашу?",
   "The same contact is there already. Save yours too?": "Такой контакт уже отмечен. Сохранить и ваш?",
+  "The same date is there already. Save yours too?": "Такая дата уже есть. Сохранить и вашу?",
   "Save both": "Сохранить оба", "Keep one": "Оставить один", "Nothing was added.": "Ничего не добавлено.",
   "Not saved yet: the record has changed meanwhile. Check it and save again.": "Ещё не сохранено: запись тем временем изменилась. Проверьте и сохраните ещё раз.",
   "Not saved yet: the earlier save has not answered. Your text is still here, save again in a moment.": "Ещё не сохранено: предыдущее сохранение пока без ответа. Текст на месте, сохраните ещё раз чуть позже.",
+  "Not saved yet: the earlier save has not answered. Try again in a moment.": "Ещё не сохранено: предыдущее сохранение пока без ответа. Попробуйте ещё раз чуть позже.",
+  "the earlier save has not answered yet. Try again in a moment.": "предыдущее сохранение пока без ответа. Попробуйте ещё раз чуть позже.",
+  "Earlier changes saved. Save again for the latest edits.": "Предыдущие изменения сохранены. Сохраните новые правки ещё раз.",
   "{what}: changed meanwhile, now “{value}”.": "{what}: тем временем изменено, сейчас «{value}».",
   "Yours replaces it when you save.": "При сохранении останется ваше.",
   "No answer for {id}: it may or may not be saved. Check the client's page.": "Нет ответа по {id}: возможно, сохранено, возможно, нет. Проверьте страницу клиента.",
@@ -1481,11 +1485,12 @@ function apiLimit(base = 20000) {
   const ms = Number(window.__API_TIMEOUT_MS);
   return ms > 0 && ms < base ? ms : base;
 }
-async function call(action, payload = {}, limit) {
-  const body = { action, ...payload };
-  if (S.session) body.token = S.session.token;
+const noAnswer = () => Object.assign(new Error(tr("The server did not answer. Try again.")), { status: 0, slow: true });
+async function call(action, payload = {}, limit, times = 1) {
+  const body = { action, ...payload }, session = S.session;
+  if (session) body.token = session.token;
   const asked = S.locked ? startSeq : 0, late = () => asked !== 0 && asked !== startSeq;
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit(limit));
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit(limit) * times);
   let res, data = {};
   try {
     res = await fetch(action === "cockpit" ? API_COCKPIT : API, {
@@ -1493,17 +1498,15 @@ async function call(action, payload = {}, limit) {
     });
     try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; }
   } catch (e) {
-    const slow = ctl.signal.aborted;
-    if (!slow && !late()) netDown();
-    const err = new Error(tr(slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi or mobile data and try again."));
-    err.status = 0; err.slow = slow;
-    throw err;
+    if (ctl.signal.aborted) throw noAnswer();
+    if (!late()) netDown();
+    throw Object.assign(new Error(tr("No connection. Check the Wi-Fi or mobile data and try again.")), { status: 0, slow: false });
   } finally { clearTimeout(timer); }
   if (!late()) netUp();
   if (!res.ok && !data) data = {};
   if (!res.ok) {
     const sessionGone = res.status === 401 || (res.status === 403 && READ_ACTIONS.includes(action));
-    if (sessionGone) lockDown();
+    if (sessionGone && S.session === session) lockDown();
     const err = new Error(data.error ? serverWords(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error;
@@ -1578,21 +1581,29 @@ window.addEventListener("resize", () => {
 });
 
 
-Object.assign(S, { visit: 0, cardSeq: 0, cardStale: false, unsure: {} });
-function newVisit() { S.busy = false; S.cardStale = false; S.unsure = {}; return ++S.visit; }
+Object.assign(S, { visit: 0, cardSeq: 0, cardStale: false, cardOld: false, unsure: {} });
+function newVisit() { S.busy = false; S.cardStale = false; S.cardOld = false; S.unsure = { ...adding.get(S.cardId) }; return ++S.visit; }
 let cardAsk = 0;
 async function readCard() {
   const id = S.cardId, visit = S.visit, n = ++cardAsk;
   const data = whole(await call("client", { id }));
   if (S.locked || S.visit !== visit || S.cardId !== id || n < S.cardSeq) return false;
   if (S.busy && !(S.edit && S.edit.waits)) { S.cardStale = true; return false; }
-  S.cardSeq = n; S.card = data; S.cardError = null;
-  if (!S.edit) for (const [k, u] of Object.entries(S.unsure)) if (n > u.seq && u.sent.some((p) => blank(p.note))) delete S.unsure[k];
+  S.cardSeq = n; S.card = data; S.cardError = null; S.cardOld = false;
+  if (!S.edit && !underWay.has(id)) for (const [k, u] of Object.entries(S.unsure)) {
+    if (n > Math.max(u.seq, outrunOf(id)) && u.sent.some((p) => !SAVED_ALREADY[k].words(p))) delete S.unsure[k];
+  }
   return takeFresh(data);
 }
 async function refreshCard() {
   if (S.busy) { S.cardStale = true; return; }
-  try { const seq = S.cardSeq, moved = await readCard(); if (moved || (!S.edit && S.cardSeq > seq)) renderDrawer(); } catch (e) { }
+  const visit = S.visit, seq = S.cardSeq, old = S.cardOld;
+  try { const moved = await readCard(); if (moved || (!S.edit && S.cardSeq > seq) || old !== S.cardOld) renderDrawer(); }
+  catch (e) {
+    if (S.locked || S.visit !== visit || !S.card || S.cardSeq > seq) return;
+    S.cardOld = true;
+    if (!S.busy) renderDrawer();
+  }
 }
 const readFirst = async (id) => whole(await inTime(call("client", { id }), 15000));
 function whole(data, part = "client") {
@@ -1603,17 +1614,27 @@ function whole(data, part = "client") {
 const FORMLESS = ["contact_remove", "date_remove", "missed_status", "telegram_reject", "telegram_link"];
 const lostAnswer = (e) => !e.status || e.status >= 500;
 const notSaved = (id, e) => (lostAnswer(e) && !e.unsent ? tr("No answer for {id}: it may or may not be saved. Check the client's page.", { id })
-  : tr("Not saved for {id}: {why}", { id, why: e.message }));
-const unsent = (msg) => Object.assign(new Error(msg), { unsent: true });
-const underWay = new Map(), outrun = new Map();
-function sendWrite(id, action, payload) {
-  const done = call(action, { id, ...payload }).then((data) => { outrun.set(id, cardAsk); return whole(data); })
+  : tr("Not saved for {id}: {why}", { id, why: e.why || e.message }));
+const unsent = (msg, why) => Object.assign(new Error(msg), { unsent: true, why });
+const underWay = new Map(), outrun = new Map(), adding = new Map();
+const outrunOf = (id) => (outrun.has(id) ? outrun.get(id) : -1);
+const WRITE_TIMES = 6;
+function sendWrite(id, action, payload, late) {
+  const done = call(action, id ? { id, ...payload } : payload, undefined, WRITE_TIMES).then((data) => { outrun.set(id, cardAsk); return whole(data); })
     .catch((e) => { if (lostAnswer(e)) outrun.set(id, cardAsk); throw e; });
   const all = Promise.allSettled([underWay.get(id), done]).then(() => { if (underWay.get(id) === all) underWay.delete(id); });
   underWay.set(id, all);
-  return done;
+  return new Promise((ok, no) => {
+    let cut = false;
+    const timer = setTimeout(() => { cut = true; no(Object.assign(noAnswer(), { cut: true })); }, apiLimit());
+    done.then((data) => { clearTimeout(timer); if (cut) late(data, null); else ok(data); }, (e) => { clearTimeout(timer); if (cut) late(null, e); else no(e); });
+  });
 }
 const inTime = (p, ms) => Promise.race([p, new Promise((done) => setTimeout(done, ms))]);
+const earlierEnds = (id) => inTime(underWay.get(id), apiLimit() * 0.75);
+const notYet = (form) => unsent(tr(form ? "Not saved yet: the earlier save has not answered. Your text is still here, save again in a moment."
+  : "Not saved yet: the earlier save has not answered. Try again in a moment."), tr("the earlier save has not answered yet. Try again in a moment."));
+const formHolds = (e) => (EDIT_KEY[e.kind] ? EDIT_KEY[e.kind](e) : JSON.stringify([e.note, e.reason, e.text, e.channel, e.by, e.keep].map(typedText)));
 async function act(action, payload, okMsg) {
   if (S.busy || !S.cardId) return;
   const id = S.cardId, visit = S.visit, session = S.session;
@@ -1623,7 +1644,8 @@ async function act(action, payload, okMsg) {
   const left = () => unsent(tr(S.visit === visit ? "the form was closed first." : "the client's page was closed first."));
   const twice = SAVED_ALREADY[action], again = twice && S.unsure[action];
   const had = again || (twice && { ids: new Set(twice.list(S.card).map((x) => x.id)), sure: !!edit && S.cardSeq > edit.asked, sent: [] });
-  let data = null, err = null, msg = okMsg || tr("Saved."), sent = false, earlier = false;
+  const w = { id, visit, action, payload, edit, open, gone, okMsg: okMsg || tr("Saved.") };
+  let data = null, err = null, msg = w.okMsg, sent = false, earlier = false;
   S.busy = true;
   if (edit) { edit.saving = true; edit.caret = caretNow(); }
   if (edit || !S.edit) S.formError = null;
@@ -1631,10 +1653,20 @@ async function act(action, payload, okMsg) {
   renderDrawer();
   if (beside) putCaret(beside);
   try {
+    const ends = underWay.has(id) ? earlierEnds(id) : null;
     if (again) {
-      const now = await readFirst(id);
+      let now = await readFirst(id);
       if (gone()) return;
-      const hit = savedAlready(action, now, payload, had);
+      let hit = savedAlready(action, now, payload, had);
+      if (!(hit && hit.sure) && ends) {
+        await ends;
+        if (gone()) return;
+        if (!open()) throw left();
+        if (underWay.has(id)) throw notYet(true);
+        now = await readFirst(id);
+        if (gone()) return;
+        hit = savedAlready(action, now, payload, had);
+      }
       if (hit && hit.sure) { data = now; msg = tr("It was already saved."); }
       else {
         if (!open()) throw left();
@@ -1648,88 +1680,149 @@ async function act(action, payload, okMsg) {
       }
     } else if (edit && edit.opened) {
       Object.assign(edit, { waits: true, clash: false });
-      await Promise.all([inTime(edit.reading, 5000), inTime(underWay.get(id), 15000)]);
+      const read = async () => { const n = ++cardAsk, now = await readFirst(id); if (!gone() && open()) { Object.assign(S, { card: now, cardSeq: n, cardOld: false }); takeFresh(now); } return now; };
+      await inTime(edit.reading, 5000);
+      const landed = edit.lost && underWay.has(id) && !gone() && open() && isLanded(edit, await read());
+      if (landed) { if (edit.cut) edit.cut.over = true; } else await ends;
       edit.waits = false;
       if (gone()) return;
       if (!open()) throw left();
-      if (!edit.clash && underWay.has(id)) throw unsent(tr("Not saved yet: the earlier save has not answered. Your text is still here, save again in a moment."));
-      if (!edit.clash && S.cardSeq <= (outrun.has(id) ? outrun.get(id) : -1)) {
-        const n = ++cardAsk, now = await readFirst(id);
+      if (!edit.clash && !landed && underWay.has(id)) throw notYet(true);
+      if (!edit.clash && S.cardSeq <= outrunOf(id)) {
+        await read();
         if (gone()) return;
         if (!open()) throw left();
-        S.card = now; S.cardSeq = n; takeFresh(now);
       }
       if (!edit.clash && edit.lost && isStored(edit)) { data = S.card; msg = tr("It was already saved."); }
       if (edit.clash) throw unsent(tr("Not saved yet: the record has changed meanwhile. Check it and save again."));
+    } else if (ends) {
+      await ends;
+      if (gone()) return;
+      if (edit ? !open() : S.visit !== visit) throw left();
+      if (underWay.has(id)) throw notYet(!!edit);
     }
     if (!data) {
-      if (edit && edit.opened) edit.sent = Object.fromEntries(Object.keys(edit.opened).map((k) => [k, copyOf(held(edit, k))]));
-      sent = true;
-      data = await sendWrite(id, action, payload);
+      if (edit) { edit.sentKey = formHolds(edit); edit.cut = w; }
+      if (edit && edit.opened) Object.assign(edit, { before: { ...edit.opened }, sent: Object.fromEntries(Object.keys(edit.opened).map((k) => [k, copyOf(held(edit, k))])) });
+      if (twice) {
+        w.unsure = { ...had, sent: had.sent.concat(payload), seq: cardAsk, save: w };
+        adding.set(id, { ...adding.get(id), [action]: w.unsure });
+      }
+      sent = true; w.seq = cardAsk;
+      data = await sendWrite(id, action, payload, (d, e) => lateAnswer(w, d, e));
     }
   } catch (e) { err = e; }
+  const lost = !!err && lostAnswer(err) && !err.unsent;
+  if (sent && !(err && err.cut)) forgetAdding(w);
   if (edit) edit.saving = false;
   if (edit && sent) edit.lost = !!err && lostAnswer(err);
   if (gone()) return;
-  const lost = !!err && lostAnswer(err) && !err.unsent;
   const early = earlier && !err ? tr("Your earlier version was saved too.") : "";
   if (S.visit !== visit) {
-    if (err) toastStay(notSaved(id, err));
-    else { toast(action === "merge" ? msg : tr("Saved: {id}.", { id })); refreshBehind(); }
+    saidElsewhere(w, err, msg);
     if (early) toastStay(id + ": " + early);
-    if (S.cardId && [id, payload.keep, payload.drop].includes(S.cardId)) refreshCard();
     return;
   }
   S.busy = false;
   const asking = edit && S.edit === edit ? kitUnsavedAsking() : null;
   if (err) {
-    if (twice && lost && sent) S.unsure[action] = { ...had, sent: had.sent.concat(payload), seq: cardAsk };
+    if (twice && lost && sent) S.unsure[action] = Object.assign(w.unsure, { seq: cardAsk });
     if (open() || (action === "set_state" && !S.edit && S.cardTab === "cleanup")) Object.assign(S, { formError: err.message, formAt: refusedAt(edit, err), formNew: true, formStill: null });
-    else toastStay(notSaved(id, err));
+    else w.line = toastStay(notSaved(id, err));
   } else {
-    S.card = data; S.cardSeq = ++cardAsk;
-    if (twice) delete S.unsure[action];
-    const newId = data.client.client_id !== id ? data.client.client_id : null;
-    if (newId) S.cardId = newId;
-    const fixUrl = () => { if (newId) { try { history.replaceState(history.state, "", baseUrl() + "#" + newId); } catch (e) { } } };
-    if (open()) { if (asking) kitConfirmCancel(); popOverlay("edit", fixUrl); S.edit = null; } else { fixUrl(); takeFresh(data); }
-    toast(msg);
+    if (again && again.save) { again.save.over = true; forgetAdding(again.save); }
+    savedHere(w, data, msg);
     if (early) toastStay(early);
-    refreshBehind();
   }
   renderDrawer();
   if (err && open()) {
-    if (asking || !$("#drawer form.editor")) S.formLine = { edit, line: toastStay(notSaved(id, err)) };
+    alsoInLine(w, err);
     if (asking) asking.then((go) => {
       if (go || !open() || !$("#drawer form.editor")) return;
       if (!S.formAt) edit.caret = null;
       renderDrawer();
     });
   }
-  if (err && mergedNote(err.raw)) S.cardStale = true;
+  if (err && isMerged(edit, err)) S.cardStale = true;
   if (S.cardStale) { S.cardStale = false; const reading = refreshCard(); if (S.edit) S.edit.reading = reading; }
+}
+function isMerged(e, err) { const m = mergedNote(err.raw); if (m && e) e.end = m[1]; return !!m; }
+function alsoInLine(w, err) { if (kitUnsavedAsking() || !$("#drawer form.editor")) S.formLine = { edit: w.edit, line: toastStay(notSaved(w.id, err)) }; }
+function savedHere(w, data, msg) {
+  Object.assign(S, { card: data, cardSeq: ++cardAsk, cardOld: false });
+  delete S.unsure[w.action];
+  const newId = data.client.client_id !== w.id ? data.client.client_id : null;
+  if (newId) S.cardId = newId;
+  const fixUrl = () => { if (newId) { try { history.replaceState(history.state, "", baseUrl() + "#" + newId); } catch (e) { } } };
+  if (w.open()) { if (kitUnsavedAsking()) kitConfirmCancel(); popOverlay("edit", fixUrl); S.edit = null; } else { fixUrl(); takeFresh(data); }
+  toast(msg);
+  refreshBehind();
+}
+function saidElsewhere(w, err, msg) {
+  if (err) w.line = toastStay(notSaved(w.id, err));
+  else { toast(w.action === "merge" ? msg : tr("Saved: {id}.", { id: w.id })); refreshBehind(); }
+  if (S.cardId && [w.id, w.payload.keep, w.payload.drop].includes(S.cardId)) refreshCard();
+}
+function forgetAdding(w) {
+  const all = adding.get(w.id);
+  if (w.unsure && all && all[w.action] === w.unsure) delete all[w.action];
+}
+function lateAnswer(w, data, err) {
+  forgetAdding(w);
+  if (w.gone() || w.over || (err && lostAnswer(err))) return;
+  if (w.line) toastStayOff(w.line);
+  if (!err && w.unsure) w.unsure.sure = true;
+  if (S.visit !== w.visit) { saidElsewhere(w, err, w.okMsg); return; }
+  const here = w.open(), kept = S.unsure[w.action] === w.unsure && w.unsure;
+  if (err && kept) delete S.unsure[w.action];
+  if (S.busy) { if (!here) { S.cardStale = true; if (err) toastStay(notSaved(w.id, err)); } return; }
+  if (S.formLine && here) { toastStayOff(S.formLine.line); S.formLine = null; }
+  if (here || !S.edit) S.formError = null;
+  if (err) {
+    if (here) {
+      w.edit.lost = false; w.edit.caret = caretNow();
+      Object.assign(S, { formError: err.message, formAt: refusedAt(w.edit, err), formNew: !w.edit.caret, formStill: null });
+      renderDrawer(); alsoInLine(w, err);
+    } else { toastStay(notSaved(w.id, err)); renderDrawer(); }
+    if (isMerged(w.edit, err)) refreshCard();
+    return;
+  }
+  const newest = cardAsk === w.seq;
+  if (here && formHolds(w.edit) === w.edit.sentKey) savedHere(w, data, w.okMsg);
+  else {
+    if (newest) savedHere({ ...w, open: () => false }, data, w.okMsg); else { toast(w.okMsg); refreshBehind(); }
+    if (kept && S.edit) S.unsure[w.action] = kept; else delete S.unsure[w.action];
+    if (here) toast(tr("Earlier changes saved. Save again for the latest edits."));
+  }
+  renderDrawer();
+  if (!newest) refreshCard();
 }
 const savedText = (v, max) => String(v || "").trim().slice(0, max);
 const isMe = (name) => !blank(name) && [S.session && S.session.name, S.ref && S.ref.my_rep].includes(name);
 const isColleague = (name) => !isMe(name) && ((S.ref && S.ref.sales_reps) || []).some((r) => r.label === name && r.active);
 const SAVED_ALREADY = {
-  add_note: { list: (d) => ((d && d.events) || []).filter((e) => e.action === "note"), by: (x) => x.actor,
+  add_note: { list: (d) => ((d && d.events) || []).filter((e) => e.action === "note"), by: (x) => x.actor, words: (p) => !blank(p.note),
     same: (x, p) => savedText(x.note) === savedText(p.note, 1000) },
-  contact_add: { list: (d) => (d && d.contacts) || [], by: (x) => x.logged_by,
+  contact_add: { list: (d) => (d && d.contacts) || [], by: (x) => x.logged_by, words: (p) => !blank(p.note),
     same: (x, p) => String(x.contacted_on).slice(0, 10) === p.on && x.channel === p.channel
       && (p.by === "me" ? isMe(x.by) || x.by === x.logged_by : x.by === p.by) && savedText(x.note) === savedText(p.note, 500) },
+  date_add: { list: (d) => (d && d.important_dates) || [], by: () => "", words: () => true,
+    same: (x, p) => x.kind === p.kind && x.day === p.day && x.month === p.month && (x.year || null) === (p.year || null) && savedText(x.label) === savedText(p.label, 80) },
+};
+const ASK_BOTH = {
+  add_note: ["The same note is there already. Save yours too?", (x) => tr("{by}, {d}", { by: who(x.actor) || "—", d: fmtDateTime(x.at) })],
+  contact_add: ["The same contact is there already. Save yours too?", (x) => tr("{d} · {how} · {by}", { d: fmtDate(x.contacted_on), how: channelLabel(x.channel), by: who(x.logged_by) || "—" })],
+  date_add: ["The same date is there already. Save yours too?", (x) => [dateWhat(x), dateText(x), who(x.added_by)].filter(Boolean).join(" · ")],
 };
 function savedAlready(action, d, p, u) {
   const how = SAVED_ALREADY[action];
   const found = how.list(d).filter((x) => !u.ids.has(x.id) && how.same(x, p) && !isColleague(how.by(x)));
-  const mine = found.find((x) => u.sure && (!blank(p.note) || isMe(how.by(x))));
+  const mine = found.find((x) => u.sure && (how.words(p) || isMe(how.by(x))));
   return mine ? { sure: true, entry: mine } : found.length ? { sure: false, entry: found[0] } : null;
 }
 async function askBoth(edit, action, x) {
   edit.asks = true;
-  const yes = await kitConfirm({ title: tr(action === "add_note" ? "The same note is there already. Save yours too?" : "The same contact is there already. Save yours too?"),
-    body: action === "add_note" ? tr("{by}, {d}", { by: who(x.actor) || "—", d: fmtDateTime(x.at) })
-      : tr("{d} · {how} · {by}", { d: fmtDate(x.contacted_on), how: channelLabel(x.channel), by: who(x.logged_by) || "—" }),
+  const yes = await kitConfirm({ title: tr(ASK_BOTH[action][0]), body: ASK_BOTH[action][1](x),
     ok: tr("Save both"), cancel: tr("Keep one"), lang: LANG });
   edit.asks = false;
   return yes;
@@ -1749,11 +1842,13 @@ const sameValue = (k, a, b) => {
 };
 const isStored = (e) => (e.kind === "field" ? EDIT_KEY.field(e) === e.orig
   : Object.keys(e.sent).every((k) => sameValue(k, held(e, k), e.sent[k]) && sameValue(k, held(e, k), e.opened[k])));
+const isLanded = (e, d) => { const now = LOADED[e.kind](e, d), keys = Object.keys(e.sent || {}); return keys.some((k) => !sameValue(k, e.before[k], e.sent[k])) && keys.every((k) => sameValue(k, now[k], e.sent[k])); };
 const copyOf = (v) => (Array.isArray(v) ? v.slice() : v);
 function takeFresh(d) {
   const e = S.edit;
   if (e && recordClosed(d.client) && ["park", "delete", "lookup", "merge"].includes(e.kind) && S.ov[S.ov.length - 1] === "edit") { kitConfirmCancel(); cancelEdit(); return false; }
-  if (e && e.kind === "note" && mergedInto(d.client) !== (e.merged || null)) { e.merged = mergedInto(d.client); if (e.merged) S.formError = null; return true; }
+  const into = mergedInto(d.client) && ((e && e.end) || mergedInto(d.client));
+  if (e && e.kind === "note" && into !== (e.merged || null)) { e.merged = into; if (into) S.formError = null; return true; }
   if (!e || !e.opened) return false;
   const now = LOADED[e.kind](e, d), moved = Object.keys(now).filter((k) => !sameValue(k, e.opened[k], now[k]));
   if (!moved.length) return false;
@@ -1923,6 +2018,7 @@ function renderGate() { if (S.locked && !startPage()) kitHubGate(TOOL_ID); }
 function lockDown() {
   ++listSeq; S.loading = false; S.figuresOld = 0;
   ++insSeq; S.insLoading = false;
+  adding.clear();
   const stay = $("#toast-stay");
   if (stay) { stay.remove(); toastPlace(); }
   if (S.add) closeAddClient(true);
@@ -4121,6 +4217,7 @@ Object.assign(RU, {
   "No notes yet.": "Заметок пока нет.",
   "A prospect: filled in the questionnaire, no purchase in Colibri yet.": "Потенциальный клиент: заполнил анкету, покупок в Colibri пока нет.",
   "Merge…": "Объединить…",
+  "This page could not be read again. It may be out of date.": "Страницу не удалось обновить. Данные могут быть устаревшими.",
   "Back": "Назад",
   "{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.":
     "{drop} будет закрыта, а её покупки перейдут в {keep}. Здесь это отменить нельзя.",
@@ -4781,6 +4878,11 @@ function noteForm(e) {
   ]);
 }
 
+function cardOldLine() {
+  if (!S.cardOld) return null;
+  return el("div", { class: "figures-old card-old" }, [el("span", { role: "status", text: tr("This page could not be read again. It may be out of date.") }), " ",
+    el("button", { type: "button", class: "btn sm", onclick: (e) => { const b = e.currentTarget; if (b.getAttribute("aria-disabled")) return; b.setAttribute("aria-disabled", "true"); b.textContent = tr("Loading…"); refreshCard(); }, text: tr("Try again") })]);
+}
 function renderDrawer() {
   const d = $("#drawer");
   if (!S.cardId) return;
@@ -4810,7 +4912,7 @@ function renderDrawer() {
   else if (!data) body.append(frame(null, null, [stateBox("loading", tr("Loading the record…"))]));
   else {
     const t = S.cardTab, band = dncBand(c);
-    if (band) body.append(band);
+    body.append(...[cardOldLine(), band].filter(Boolean));
     if (t === "overview") body.append(...sectionOverview(data));
     else if (t === "purchases") body.append(...sectionPurchasesFloor(data), ...[sectionMissed(data)].filter(Boolean));
     else if (t === "cleanup") {
@@ -6341,7 +6443,7 @@ Object.assign(RU, {
   "A similar name in Telegram.": "Похожее имя в Telegram.",
   "Till: {n} items, last {d}": "Касса: изделий {n}, последняя покупка {d}",
   "{n} would move to this record.": "В эту запись перейдут: {n}.",
-  "Same client, link": "Тот же клиент, связать",
+  "Same client: link them": "Это тот же клиент: связать",
   "Not this client": "Не этот клиент",
   "Link this chat to {id}?": "Связать этот чат с {id}?",
   "Link chat": "Связать чат",
@@ -6500,7 +6602,7 @@ function sectionTgSuggest(data) {
       !editable(c) ? null
         : el("div", { class: "actions" }, [
             el("button", { class: "btn", type: "button", disabled: S.busy ? true : null, "data-act": "tg-link",
-              onclick: () => tgLinkAsk(c, s), text: tr("Same client, link") }),
+              onclick: () => tgLinkAsk(c, s), text: tr("Same client: link them") }),
             el("button", { class: "btn quiet", type: "button", disabled: S.busy ? true : null, "data-act": "tg-reject",
               onclick: () => act("telegram_reject", { chat: s.ref }, tr("Marked as not this client.")), text: tr("Not this client") }),
           ]),
@@ -8154,6 +8256,44 @@ closeAddClient = function (fromHistory, then) {
   dropAddClient(fromHistory, then);
   if (host) toastPlace();
 };
+
+const NEW = "";
+let addSent = null;
+const addHolds = (e) => e && JSON.stringify([e.name, e.phone, e.gender, e.dobText, e.owner, e.how, e.note].map(typedText));
+const callPlain = call;
+call = (action, payload, limit, times) => (action === "client_add" && !times ? sendNew(payload) : callPlain(action, payload, limit, times));
+async function sendNew(payload) {
+  const e = S.add, session = S.session, holds = addHolds(e);
+  if (underWay.has(NEW)) {
+    await earlierEnds(NEW);
+    if (S.locked || S.session !== session || S.add !== e) throw unsent(tr("the form was closed first."));
+    if (underWay.has(NEW)) throw notYet(true);
+  }
+  const was = addSent && addSent.form === e ? addSent : null;
+  if (was && was.holds === holds && was.err) { addSent = null; throw was.err; }
+  if (was && was.id && !payload.force) {
+    if (was.holds === holds) return was.data;
+    throw Object.assign(new Error(tr("Already on file") + ": " + was.id), { status: 409 });
+  }
+  const now = addSent = { form: e, session, holds };
+  try { return await sendWrite(NEW, "client_add", payload, (data, err) => lateNew(now, data, err)); }
+  catch (x) { throw x.status === undefined ? new Error(tr(NO_ANSWER)) : x; }
+}
+function lateNew(w, data, err) {
+  if (S.locked || S.session !== w.session || (err && lostAnswer(err))) return;
+  Object.assign(w, { data, err, id: data && data.client.client_id });
+  if (!S.add || S.add !== w.form) {
+    for (const n of document.querySelectorAll("#toast-stay > div")) if ([NO_ANSWER, RU[NO_ANSWER]].includes(n.firstChild.textContent)) toastStayOff(n);
+    if (err) toastStay(tr("Add a client") + ": " + err.message);
+    else { toast(tr("Saved: {id}.", { id: w.id })); refreshBehind(); }
+    return;
+  }
+  if (S.addBusy) return;
+  if (addHolds(w.form) === w.holds) { addSubmit(false); return; }
+  S.addErr = err ? null : tr("Already on file") + ": " + w.id;
+  S.add.onFile = err ? null : [w.id];
+  renderAddClient();
+}
 
 Object.assign(RU, {
   "Download .xlsx": "Скачать .xlsx",

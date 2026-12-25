@@ -555,11 +555,13 @@ function handle(body) {
     if (a === "telegram_link") { const l = SUGGESTED[body.id] || []; SUGGESTED[body.id] = l.filter((x) => x.ref !== body.chat); }
     return [200, card(body.id)];
   }
-  // the page's own writes, enough for the redesign's checks: a note, a logged contact, a personal group
-  if (a === "add_note" || a === "contact_add" || a === "personal_set") {
+  // the page's own writes, enough for the redesign's checks: a note, a logged contact, an important date, a personal group, a missed request
+  if (a === "add_note" || a === "contact_add" || a === "personal_set" || a === "date_add" || a === "missed_status") {
     if (!editor) return [403, { error: "Your account can view client records but not change them." }];
     if (a === "add_note") (EVENTS[body.id] ??= []).unshift({ id: 5000 + Math.floor(Math.random() * 1e6), client_id: body.id, at: new Date().toISOString(), actor, action: "note", field: null, old_value: null, new_value: null, note: body.note });
     if (a === "contact_add") CONTACTS.push({ id: 5000 + CONTACTS.length, client_id: body.id, contacted_on: body.on, by: actor, channel: body.channel, note: body.note || null, logged_by: actor, can_remove: true });
+    if (a === "date_add") DATES.push({ id: 6000 + DATES.length, client_id: body.id, kind: body.kind, label: String(body.label || "").trim().slice(0, 80) || null, month: body.month, day: body.day, year: body.year || null, added_by: actor });
+    if (a === "missed_status") { const m = (MISSED[body.id] || []).find((x) => x.id === body.missed); if (m) Object.assign(m, { status: body.status, status_by: actor, status_at: new Date().toISOString() }); }
     if (a === "personal_set") {
       const v = body.values || {}, g = body.group, p = (PERSONAL[body.id] ??= {});
       if (g === "sizes") Object.assign(p, { ring_sizes: v.ring_sizes || [], wrist_cm: v.wrist_cm ?? null, necklace_cm: v.necklace_cm ?? null, sizes_note: v.note || null });

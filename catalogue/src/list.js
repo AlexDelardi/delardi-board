@@ -69,7 +69,7 @@ function orderEntry(brands) {
     el("div", { class: "c", text: some.slice(0, 4).map((b) => b.brand).join(" · ") + (some.length > 4 ? " …" : "") })]);
 }
 // A list of the start page that failed; Try again asks for both, where both did. To a client the reason, which may be the service's own words, is not said.
-const startFailed = (title, box) => errorPanel(tr(title), S.client ? null : box.error, () => { dropFailed(); route(); });
+const startFailed = (title, box) => errorPanel(tr(title), S.client ? null : whyText(box.error), () => { dropFailed(); route(); });
 function renderStart() {
   const ref = S.ref || {};
   const brands = ref.brands || [];
@@ -320,7 +320,7 @@ async function fillForClient(L, want) {
       if (c.shown >= Math.min(want, c.total)) break;
       await loadMore(L, limit);
     }
-  } catch (e) { if (want > PAGE) { if (here()) toast(e.message, true); } else L.fillError = e.message; }
+  } catch (e) { if (want > PAGE) { if (here()) toast(e.message, true); } else L.fillError = e; }
   L.filling = false;
   if (here() && parseHash().view === "list") redrawList();
 }
@@ -427,7 +427,7 @@ function renderList() {
   out.push(el("div", { class: "count-line" }, [el("span", { text: c.total === null ? "…" : trN("{n} models", c.total) }),
     // the order the list is in, when it is not the usual one
     f.sort === "newest" ? null : el("span", { class: "sorted", text: tr(SORTS.find(([k]) => k === f.sort)[1]).replace(": ", ", ") }), pills]));
-  if (fillError) out.push(errorPanel(tr("Could not load this page."), fillError, () => { L.fillError = null; render(); }));
+  if (fillError) out.push(errorPanel(tr("Could not load this page."), whyText(fillError), () => { L.fillError = null; render(); }));
   if (!L.rows || (!c.shown && c.total !== 0 && !fillError)) { out.push(el("div", { class: "cards" }, Array.from({ length: 8 }, () => el("div", { class: "skel" })))); return out; }
   if (!c.shown && fillError) return out;
   if (!c.shown) {

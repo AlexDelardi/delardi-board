@@ -191,14 +191,16 @@ function apiLimit(base = 20000) {
   const ms = Number(window.__API_TIMEOUT_MS);
   return ms > 0 && ms < base ? ms : base;
 }
-// limit: this call's own time limit. A request that hangs is cut then: no answer (status 0), as when the line is lost, and
-// a save may have arrived all the same (lostAnswer). It says nothing about the line (slow): the "no connection" band stays off.
-async function call(action, payload = {}, limit) {
-  const body = { action, ...payload };
-  if (S.session) body.token = S.session.token;
+// limit: this call's own time limit, times: how often that is waited for (a write: sendWrite). A request that hangs is cut
+// then: no answer (status 0), as when the line is lost, and a save may have arrived all the same (lostAnswer). It says nothing
+// about the line (slow): the "no connection" band stays off.
+const noAnswer = () => Object.assign(new Error(tr("The server did not answer. Try again.")), { status: 0, slow: true });
+async function call(action, payload = {}, limit, times = 1) {
+  const body = { action, ...payload }, session = S.session;
+  if (session) body.token = session.token;
   // asked by a start that has failed since: whether this one is answered says nothing about the line any more (start)
   const asked = S.locked ? startSeq : 0, late = () => asked !== 0 && asked !== startSeq;
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit(limit));
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit(limit) * times);
   let res, data = {};
   try {
     res = await fetch(action === "cockpit" ? API_COCKPIT : API, {
@@ -208,19 +210,17 @@ async function call(action, payload = {}, limit) {
     try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; /* empty body */ }
   } catch (e) {
     // No answer at all: the connection, not the request. Said once, on the banner.
-    const slow = ctl.signal.aborted;
-    if (!slow && !late()) netDown();
-    const err = new Error(tr(slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi or mobile data and try again."));
-    err.status = 0; err.slow = slow;
-    throw err;
+    if (ctl.signal.aborted) throw noAnswer();
+    if (!late()) netDown();
+    throw Object.assign(new Error(tr("No connection. Check the Wi-Fi or mobile data and try again.")), { status: 0, slow: false });
   } finally { clearTimeout(timer); }
   if (!late()) netUp();
   if (!res.ok && !data) data = {};
   if (!res.ok) {
     // A failed session locks the page. A refused write does not: the person
-    // is still signed in and can keep reading.
+    // is still signed in and can keep reading. Nor does an answer to a session that has left since.
     const sessionGone = res.status === 401 || (res.status === 403 && READ_ACTIONS.includes(action));
-    if (sessionGone) lockDown();
+    if (sessionGone && S.session === session) lockDown();
     const err = new Error(data.error ? serverWords(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error;                          // the sentence as the service sent it (addclient.js)
@@ -317,28 +317,37 @@ window.addEventListener("resize", () => {
 /* -------------------------------------------------- the client's page, read */
 // Each opening of a client's page has its number (S.visit): an answer that belongs to an earlier one is never drawn,
 // and a save still under way for the client that was left switches nothing off on the next page.
-Object.assign(S, { visit: 0, cardSeq: 0, cardStale: false, unsure: {} });
-function newVisit() { S.busy = false; S.cardStale = false; S.unsure = {}; return ++S.visit; }
+Object.assign(S, { visit: 0, cardSeq: 0, cardStale: false, cardOld: false, unsure: {} });
+// An entry whose save is still under way is not forgotten with the page (adding): typed again it is the same one.
+function newVisit() { S.busy = false; S.cardStale = false; S.cardOld = false; S.unsure = { ...adding.get(S.cardId) }; return ++S.visit; }
 // The open client, read again. Reads are numbered as they are asked, and S.cardSeq is the number of what is on screen (a
 // save's answer takes the next one): a read asked before that is older, and is dropped, as is one that lands during a
 // save, unless that save still waits and has sent nothing (edit.waits). True: it brought something to the open form
-// (takeFresh). A save without an answer (S.unsure) is settled by a read asked after it only when it had no words: a second
-// call the same day is a second call, the same words typed again are the same note.
+// (takeFresh). A save without an answer (S.unsure) is settled by a read asked after its end only when it had no words: a
+// second call the same day is a second call, the same words typed again are the same note.
 let cardAsk = 0;
 async function readCard() {
   const id = S.cardId, visit = S.visit, n = ++cardAsk;
   const data = whole(await call("client", { id }));
   if (S.locked || S.visit !== visit || S.cardId !== id || n < S.cardSeq) return false;
   if (S.busy && !(S.edit && S.edit.waits)) { S.cardStale = true; return false; }      // asked again after the save (act)
-  S.cardSeq = n; S.card = data; S.cardError = null;
-  if (!S.edit) for (const [k, u] of Object.entries(S.unsure)) if (n > u.seq && u.sent.some((p) => blank(p.note))) delete S.unsure[k];
+  S.cardSeq = n; S.card = data; S.cardError = null; S.cardOld = false;
+  if (!S.edit && !underWay.has(id)) for (const [k, u] of Object.entries(S.unsure)) {
+    if (n > Math.max(u.seq, outrunOf(id)) && u.sent.some((p) => !SAVED_ALREADY[k].words(p))) delete S.unsure[k];
+  }
   return takeFresh(data);
 }
 // The same behind the page as it stands: drawn at once, or, with a form open, when the form closes or holds something
 // newer now. During a save it waits.
 async function refreshCard() {
   if (S.busy) { S.cardStale = true; return; }
-  try { const seq = S.cardSeq, moved = await readCard(); if (moved || (!S.edit && S.cardSeq > seq)) renderDrawer(); } catch (e) { /* the banner says why */ }
+  const visit = S.visit, seq = S.cardSeq, old = S.cardOld;
+  try { const moved = await readCard(); if (moved || (!S.edit && S.cardSeq > seq) || old !== S.cardOld) renderDrawer(); }
+  catch (e) {                                        // the page stays as it was read before, and says so (cardOldLine, record.js)
+    if (S.locked || S.visit !== visit || !S.card || S.cardSeq > seq) return;
+    S.cardOld = true;
+    if (!S.busy) renderDrawer();
+  }
 }
 // The client read before a write: 15 seconds, then it counts as not answered.
 const readFirst = async (id) => whole(await inTime(call("client", { id }), 15000));
@@ -354,19 +363,35 @@ const FORMLESS = ["contact_remove", "date_remove", "missed_status", "telegram_re
 // No answer, or the server failed on the way: it may have been saved all the same.
 const lostAnswer = (e) => !e.status || e.status >= 500;
 const notSaved = (id, e) => (lostAnswer(e) && !e.unsent ? tr("No answer for {id}: it may or may not be saved. Check the client's page.", { id })
-  : tr("Not saved for {id}: {why}", { id, why: e.message }));
-const unsent = (msg) => Object.assign(new Error(msg), { unsent: true });
-// The writes under way, by client, and the number of the newest read each may have outrun: what was read up to then may
-// lack what they saved. References and numbers only.
-const underWay = new Map(), outrun = new Map();
-function sendWrite(id, action, payload) {
-  const done = call(action, { id, ...payload }).then((data) => { outrun.set(id, cardAsk); return whole(data); })
+  : tr("Not saved for {id}: {why}", { id, why: e.why || e.message }));
+const unsent = (msg, why) => Object.assign(new Error(msg), { unsent: true, why });
+/* A write is not cut as a read is: the service may store it long after. At the limit (apiLimit, 20 seconds) its form is free
+   again, with the words of any request without an answer, and the request stays under way for six times as long (2 minutes). Until it
+   ends the next save on that client waits for it (earlierEnds), 15 seconds and no longer: so a late one never lands on newer
+   words, nor beside the same entry sent again. An answer that comes in that time is told (lateAnswer).
+   underWay: the writes on their way, by client; outrun: the number of the newest read each may have outrun: what was read up to
+   then may lack what they saved. adding: the entries among them (S.unsure), by client and action. */
+const underWay = new Map(), outrun = new Map(), adding = new Map();
+const outrunOf = (id) => (outrun.has(id) ? outrun.get(id) : -1);
+const WRITE_TIMES = 6;
+// late(data, err): the answer that came after the limit
+function sendWrite(id, action, payload, late) {
+  const done = call(action, id ? { id, ...payload } : payload, undefined, WRITE_TIMES).then((data) => { outrun.set(id, cardAsk); return whole(data); })
     .catch((e) => { if (lostAnswer(e)) outrun.set(id, cardAsk); throw e; });
   const all = Promise.allSettled([underWay.get(id), done]).then(() => { if (underWay.get(id) === all) underWay.delete(id); });
   underWay.set(id, all);
-  return done;
+  return new Promise((ok, no) => {
+    let cut = false;
+    const timer = setTimeout(() => { cut = true; no(Object.assign(noAnswer(), { cut: true })); }, apiLimit());
+    done.then((data) => { clearTimeout(timer); if (cut) late(data, null); else ok(data); }, (e) => { clearTimeout(timer); if (cut) late(null, e); else no(e); });
+  });
 }
 const inTime = (p, ms) => Promise.race([p, new Promise((done) => setTimeout(done, ms))]);
+const earlierEnds = (id) => inTime(underWay.get(id), apiLimit() * 0.75);
+const notYet = (form) => unsent(tr(form ? "Not saved yet: the earlier save has not answered. Your text is still here, save again in a moment."
+  : "Not saved yet: the earlier save has not answered. Try again in a moment."), tr("the earlier save has not answered yet. Try again in a moment."));
+// What stands in a form, as a text: whether it is still what was sent (lateAnswer).
+const formHolds = (e) => (EDIT_KEY[e.kind] ? EDIT_KEY[e.kind](e) : JSON.stringify([e.note, e.reason, e.text, e.channel, e.by, e.keep].map(typedText)));
 // payload: what the person had on screen when they pressed Save. A form that opened with what is on record (edit.opened)
 // first waits for its own reading of the client and for an earlier save; when that brings something new, Save stops.
 async function act(action, payload, okMsg) {
@@ -379,7 +404,9 @@ async function act(action, payload, okMsg) {
   // the same save before this one had no answer (S.unsure), or what the page knew before this first try
   const twice = SAVED_ALREADY[action], again = twice && S.unsure[action];
   const had = again || (twice && { ids: new Set(twice.list(S.card).map((x) => x.id)), sure: !!edit && S.cardSeq > edit.asked, sent: [] });
-  let data = null, err = null, msg = okMsg || tr("Saved."), sent = false, earlier = false;
+  // w: this save, for an answer that comes after the limit (lateAnswer)
+  const w = { id, visit, action, payload, edit, open, gone, okMsg: okMsg || tr("Saved.") };
+  let data = null, err = null, msg = w.okMsg, sent = false, earlier = false;
   S.busy = true;
   if (edit) { edit.saving = true; edit.caret = caretNow(); }
   if (edit || !S.edit) S.formError = null;           // the message of a form open beside it stays too
@@ -387,10 +414,20 @@ async function act(action, payload, okMsg) {
   renderDrawer();
   if (beside) putCaret(beside);
   try {
+    const ends = underWay.has(id) ? earlierEnds(id) : null;      // 15 seconds from now, whatever is read meanwhile
     if (again) {                                     // look first whether it is there after all
-      const now = await readFirst(id);
+      let now = await readFirst(id);
       if (gone()) return;
-      const hit = savedAlready(action, now, payload, had);
+      let hit = savedAlready(action, now, payload, had);
+      if (!(hit && hit.sure) && ends) {              // not there yet, and it may still come
+        await ends;
+        if (gone()) return;
+        if (!open()) throw left();
+        if (underWay.has(id)) throw notYet(true);
+        now = await readFirst(id);
+        if (gone()) return;
+        hit = savedAlready(action, now, payload, had);
+      }
       if (hit && hit.sure) { data = now; msg = tr("It was already saved."); }
       else {
         if (!open()) throw left();
@@ -404,99 +441,169 @@ async function act(action, payload, okMsg) {
       }
     } else if (edit && edit.opened) {
       Object.assign(edit, { waits: true, clash: false });
-      await Promise.all([inTime(edit.reading, 5000), inTime(underWay.get(id), 15000)]);
+      const read = async () => { const n = ++cardAsk, now = await readFirst(id); if (!gone() && open()) { Object.assign(S, { card: now, cardSeq: n, cardOld: false }); takeFresh(now); } return now; };
+      await inTime(edit.reading, 5000);
+      // the form's own earlier save, still under way: is it on record by now? Then nothing can land on this one
+      const landed = edit.lost && underWay.has(id) && !gone() && open() && isLanded(edit, await read());
+      if (landed) { if (edit.cut) edit.cut.over = true; } else await ends;
       edit.waits = false;
       if (gone()) return;
       if (!open()) throw left();
-      if (!edit.clash && underWay.has(id)) throw unsent(tr("Not saved yet: the earlier save has not answered. Your text is still here, save again in a moment."));
-      if (!edit.clash && S.cardSeq <= (outrun.has(id) ? outrun.get(id) : -1)) {
-        const n = ++cardAsk, now = await readFirst(id);
+      if (!edit.clash && !landed && underWay.has(id)) throw notYet(true);
+      if (!edit.clash && S.cardSeq <= outrunOf(id)) {
+        await read();
         if (gone()) return;
         if (!open()) throw left();
-        S.card = now; S.cardSeq = n; takeFresh(now);
       }
       if (!edit.clash && edit.lost && isStored(edit)) { data = S.card; msg = tr("It was already saved."); }
       if (edit.clash) throw unsent(tr("Not saved yet: the record has changed meanwhile. Check it and save again."));
+    } else if (ends) {
+      await ends;
+      if (gone()) return;
+      if (edit ? !open() : S.visit !== visit) throw left();
+      if (underWay.has(id)) throw notYet(!!edit);
     }
     if (!data) {
-      if (edit && edit.opened) edit.sent = Object.fromEntries(Object.keys(edit.opened).map((k) => [k, copyOf(held(edit, k))]));
-      sent = true;
-      data = await sendWrite(id, action, payload);
+      if (edit) { edit.sentKey = formHolds(edit); edit.cut = w; }
+      if (edit && edit.opened) Object.assign(edit, { before: { ...edit.opened }, sent: Object.fromEntries(Object.keys(edit.opened).map((k) => [k, copyOf(held(edit, k))])) });
+      if (twice) {                                   // kept while it is under way, whatever page is open (newVisit)
+        w.unsure = { ...had, sent: had.sent.concat(payload), seq: cardAsk, save: w };
+        adding.set(id, { ...adding.get(id), [action]: w.unsure });
+      }
+      sent = true; w.seq = cardAsk;
+      data = await sendWrite(id, action, payload, (d, e) => lateAnswer(w, d, e));
     }
   } catch (e) { err = e; }
+  const lost = !!err && lostAnswer(err) && !err.unsent;
+  if (sent && !(err && err.cut)) forgetAdding(w);    // it has ended: what the client's page says is all there is to know
   if (edit) edit.saving = false;
   if (edit && sent) edit.lost = !!err && lostAnswer(err);
   if (gone()) return;                                // locked meanwhile: nothing of the client comes back
-  const lost = !!err && lostAnswer(err) && !err.unsent;
   const early = earlier && !err ? tr("Your earlier version was saved too.") : "";
-  // The client was left meanwhile: the page the person is on stays as it is, and a line says what became of the save.
   if (S.visit !== visit) {
-    if (err) toastStay(notSaved(id, err));
-    else { toast(action === "merge" ? msg : tr("Saved: {id}.", { id })); refreshBehind(); }
+    saidElsewhere(w, err, msg);
     if (early) toastStay(id + ": " + early);
-    if (S.cardId && [id, payload.keep, payload.drop].includes(S.cardId)) refreshCard();    // its page is open again
     return;
   }
   S.busy = false;
   const asking = edit && S.edit === edit ? kitUnsavedAsking() : null;      // "Leave without saving?" is open over the form
   if (err) {
-    if (twice && lost && sent) S.unsure[action] = { ...had, sent: had.sent.concat(payload), seq: cardAsk };
+    if (twice && lost && sent) S.unsure[action] = Object.assign(w.unsure, { seq: cardAsk });
     // in its form; Restore on Details, beside its button; anything else in a line that stays
     if (open() || (action === "set_state" && !S.edit && S.cardTab === "cleanup")) Object.assign(S, { formError: err.message, formAt: refusedAt(edit, err), formNew: true, formStill: null });
-    else toastStay(notSaved(id, err));
+    else w.line = toastStay(notSaved(id, err));
   } else {
-    S.card = data; S.cardSeq = ++cardAsk;
-    if (twice) delete S.unsure[action];
-    // After a merge the card is the kept record: its address changes once the
-    // form's history step is gone.
-    const newId = data.client.client_id !== id ? data.client.client_id : null;
-    if (newId) S.cardId = newId;
-    const fixUrl = () => { if (newId) { try { history.replaceState(history.state, "", baseUrl() + "#" + newId); } catch (e) { /* ignore */ } } };
-    if (open()) { if (asking) kitConfirmCancel(); popOverlay("edit", fixUrl); S.edit = null; } else { fixUrl(); takeFresh(data); }
-    toast(msg);
+    if (again && again.save) { again.save.over = true; forgetAdding(again.save); }      // what became of the earlier one is known: its answer has nothing to add
+    savedHere(w, data, msg);
     if (early) toastStay(early);
-    refreshBehind();
   }
   renderDrawer();
   if (err && open()) {
-    // its form is not on the tab that is shown, or a question covers it: said in a line as well
-    if (asking || !$("#drawer form.editor")) S.formLine = { edit, line: toastStay(notSaved(id, err)) };
+    alsoInLine(w, err);
     if (asking) asking.then((go) => {                 // Stay: the message is in sight, the cursor goes to what is wrong
       if (go || !open() || !$("#drawer form.editor")) return;
       if (!S.formAt) edit.caret = null;
       renderDrawer();
     });
   }
-  if (err && mergedNote(err.raw)) S.cardStale = true;      // the page does not know yet that the record was merged
+  if (err && isMerged(edit, err)) S.cardStale = true;      // the page does not know yet that the record was merged
   if (S.cardStale) { S.cardStale = false; const reading = refreshCard(); if (S.edit) S.edit.reading = reading; }
+}
+// Refused: the record was merged. The refusal names the record that is kept at the end of a chain of merges, the page only
+// knows the next one: the form keeps the refusal's (edit.end, takeFresh).
+function isMerged(e, err) { const m = mergedNote(err.raw); if (m && e) e.end = m[1]; return !!m; }
+// What is wrong in a form that is not on the tab that is shown, or that a question covers: said in a line as well.
+function alsoInLine(w, err) { if (kitUnsavedAsking() || !$("#drawer form.editor")) S.formLine = { edit: w.edit, line: toastStay(notSaved(w.id, err)) }; }
+// Saved, and the client's page is still the one it was pressed on: the page shows the answer, the save's form closes.
+function savedHere(w, data, msg) {
+  Object.assign(S, { card: data, cardSeq: ++cardAsk, cardOld: false });
+  delete S.unsure[w.action];
+  // After a merge the card is the kept record: its address changes once the
+  // form's history step is gone.
+  const newId = data.client.client_id !== w.id ? data.client.client_id : null;
+  if (newId) S.cardId = newId;
+  const fixUrl = () => { if (newId) { try { history.replaceState(history.state, "", baseUrl() + "#" + newId); } catch (e) { /* ignore */ } } };
+  if (w.open()) { if (kitUnsavedAsking()) kitConfirmCancel(); popOverlay("edit", fixUrl); S.edit = null; } else { fixUrl(); takeFresh(data); }
+  toast(msg);
+  refreshBehind();
+}
+// The client was left meanwhile: the page the person is on stays as it is, and a line says what became of the save.
+function saidElsewhere(w, err, msg) {
+  if (err) w.line = toastStay(notSaved(w.id, err));
+  else { toast(w.action === "merge" ? msg : tr("Saved: {id}.", { id: w.id })); refreshBehind(); }
+  if (S.cardId && [w.id, w.payload.keep, w.payload.drop].includes(S.cardId)) refreshCard();    // its page is open again
+}
+function forgetAdding(w) {
+  const all = adding.get(w.id);
+  if (w.unsure && all && all[w.action] === w.unsure) delete all[w.action];
+}
+/* The answer to a save (w, act) that came after the limit, when its form was free again and the page had said that it is not
+   known. Still not known (given up, or the line was lost): that stays true. Refused: the form says why, else a line. Saved: its
+   form closes as after any save when it still holds what was sent; typed on since, it stays, and it is said that the earlier
+   version is in. While another save waits for this one, that one looks for itself (act). */
+function lateAnswer(w, data, err) {
+  forgetAdding(w);
+  if (w.gone() || w.over || (err && lostAnswer(err))) return;
+  if (w.line) toastStayOff(w.line);
+  if (!err && w.unsure) w.unsure.sure = true;        // it is there: the same words again are this one
+  if (S.visit !== w.visit) { saidElsewhere(w, err, w.okMsg); return; }
+  const here = w.open(), kept = S.unsure[w.action] === w.unsure && w.unsure;
+  if (err && kept) delete S.unsure[w.action];
+  if (S.busy) { if (!here) { S.cardStale = true; if (err) toastStay(notSaved(w.id, err)); } return; }
+  if (S.formLine && here) { toastStayOff(S.formLine.line); S.formLine = null; }
+  if (here || !S.edit) S.formError = null;           // "The server did not answer."
+  if (err) {
+    if (here) {
+      w.edit.lost = false; w.edit.caret = caretNow();
+      Object.assign(S, { formError: err.message, formAt: refusedAt(w.edit, err), formNew: !w.edit.caret, formStill: null });
+      renderDrawer(); alsoInLine(w, err);
+    } else { toastStay(notSaved(w.id, err)); renderDrawer(); }
+    if (isMerged(w.edit, err)) refreshCard();
+    return;
+  }
+  const newest = cardAsk === w.seq;                  // nothing was asked or saved since: this answer is the newest there is
+  if (here && formHolds(w.edit) === w.edit.sentKey) savedHere(w, data, w.okMsg);
+  else {
+    if (newest) savedHere({ ...w, open: () => false }, data, w.okMsg); else { toast(w.okMsg); refreshBehind(); }
+    if (kept && S.edit) S.unsure[w.action] = kept; else delete S.unsure[w.action];
+    if (here) toast(tr("Earlier changes saved. Save again for the latest edits."));
+  }
+  renderDrawer();
+  if (!newest) refreshCard();
 }
 // Is it on the record after all? Only what is new since the first try (u.ids: what the page knew before it), with the same
 // words; a contact also of the same day, kind and hand. An older identical one is never taken for it, nor an active
 // colleague's. It is surely this one when what the page knew was read after the form was opened (u.sure: by the server's
 // own order, no clock) and it has words or is known to be the person's. Else the person is asked (entry): a login that is
-// switched off as a seller goes by a name the page cannot know.
+// switched off as a seller goes by a name the page cannot know. An important date stands there once, whoever added it.
 const savedText = (v, max) => String(v || "").trim().slice(0, max);
 const isMe = (name) => !blank(name) && [S.session && S.session.name, S.ref && S.ref.my_rep].includes(name);
 const isColleague = (name) => !isMe(name) && ((S.ref && S.ref.sales_reps) || []).some((r) => r.label === name && r.active);
 const SAVED_ALREADY = {
-  add_note: { list: (d) => ((d && d.events) || []).filter((e) => e.action === "note"), by: (x) => x.actor,
+  add_note: { list: (d) => ((d && d.events) || []).filter((e) => e.action === "note"), by: (x) => x.actor, words: (p) => !blank(p.note),
     same: (x, p) => savedText(x.note) === savedText(p.note, 1000) },
-  contact_add: { list: (d) => (d && d.contacts) || [], by: (x) => x.logged_by,
+  contact_add: { list: (d) => (d && d.contacts) || [], by: (x) => x.logged_by, words: (p) => !blank(p.note),
     same: (x, p) => String(x.contacted_on).slice(0, 10) === p.on && x.channel === p.channel
       && (p.by === "me" ? isMe(x.by) || x.by === x.logged_by : x.by === p.by) && savedText(x.note) === savedText(p.note, 500) },
+  date_add: { list: (d) => (d && d.important_dates) || [], by: () => "", words: () => true,
+    same: (x, p) => x.kind === p.kind && x.day === p.day && x.month === p.month && (x.year || null) === (p.year || null) && savedText(x.label) === savedText(p.label, 80) },
+};
+// The question when the page cannot tell whether the entry is this one: its title, and the entry in a line.
+const ASK_BOTH = {
+  add_note: ["The same note is there already. Save yours too?", (x) => tr("{by}, {d}", { by: who(x.actor) || "—", d: fmtDateTime(x.at) })],
+  contact_add: ["The same contact is there already. Save yours too?", (x) => tr("{d} · {how} · {by}", { d: fmtDate(x.contacted_on), how: channelLabel(x.channel), by: who(x.logged_by) || "—" })],
+  date_add: ["The same date is there already. Save yours too?", (x) => [dateWhat(x), dateText(x), who(x.added_by)].filter(Boolean).join(" · ")],
 };
 function savedAlready(action, d, p, u) {
   const how = SAVED_ALREADY[action];
   const found = how.list(d).filter((x) => !u.ids.has(x.id) && how.same(x, p) && !isColleague(how.by(x)));
-  const mine = found.find((x) => u.sure && (!blank(p.note) || isMe(how.by(x))));
+  const mine = found.find((x) => u.sure && (how.words(p) || isMe(how.by(x))));
   return mine ? { sure: true, entry: mine } : found.length ? { sure: false, entry: found[0] } : null;
 }
 // true: save this one as well; false: the one on the record is enough.
 async function askBoth(edit, action, x) {
   edit.asks = true;                                  // Back waits for the answer (typing.js, holdBack)
-  const yes = await kitConfirm({ title: tr(action === "add_note" ? "The same note is there already. Save yours too?" : "The same contact is there already. Save yours too?"),
-    body: action === "add_note" ? tr("{by}, {d}", { by: who(x.actor) || "—", d: fmtDateTime(x.at) })
-      : tr("{d} · {how} · {by}", { d: fmtDate(x.contacted_on), how: channelLabel(x.channel), by: who(x.logged_by) || "—" }),
+  const yes = await kitConfirm({ title: tr(ASK_BOTH[action][0]), body: ASK_BOTH[action][1](x),
     ok: tr("Save both"), cancel: tr("Keep one"), lang: LANG });
   edit.asks = false;
   return yes;
@@ -523,6 +630,8 @@ const sameValue = (k, a, b) => {
 // the Details: how its value is known does not show in the value.
 const isStored = (e) => (e.kind === "field" ? EDIT_KEY.field(e) === e.orig
   : Object.keys(e.sent).every((k) => sameValue(k, held(e, k), e.sent[k]) && sameValue(k, held(e, k), e.opened[k])));
+// Its own earlier save is on record: it changed something, and what it sent stands there.
+const isLanded = (e, d) => { const now = LOADED[e.kind](e, d), keys = Object.keys(e.sent || {}); return keys.some((k) => !sameValue(k, e.before[k], e.sent[k])) && keys.every((k) => sameValue(k, now[k], e.sent[k])); };
 const copyOf = (v) => (Array.isArray(v) ? v.slice() : v);
 // Newer data came under the open form: a field nobody touched takes the new value, one that was changed keeps what was
 // typed, and the form names each with what is on the record now (underNote; edit.clash stops a Save under way, act),
@@ -534,7 +643,8 @@ function takeFresh(d) {
   const e = S.edit;
   if (e && recordClosed(d.client) && ["park", "delete", "lookup", "merge"].includes(e.kind) && S.ov[S.ov.length - 1] === "edit") { kitConfirmCancel(); cancelEdit(); return false; }
   // a note: the page behind and the form say that the record was merged meanwhile (noteForm)
-  if (e && e.kind === "note" && mergedInto(d.client) !== (e.merged || null)) { e.merged = mergedInto(d.client); if (e.merged) S.formError = null; return true; }
+  const into = mergedInto(d.client) && ((e && e.end) || mergedInto(d.client));
+  if (e && e.kind === "note" && into !== (e.merged || null)) { e.merged = into; if (into) S.formError = null; return true; }
   if (!e || !e.opened) return false;
   const now = LOADED[e.kind](e, d), moved = Object.keys(now).filter((k) => !sameValue(k, e.opened[k], now[k]));
   if (!moved.length) return false;
@@ -732,6 +842,7 @@ function renderGate() { if (S.locked && !startPage()) kitHubGate(TOOL_ID); }
 function lockDown() {
   ++listSeq; S.loading = false; S.figuresOld = 0; // invalidate reads issued before this lock
   ++insSeq; S.insLoading = false;
+  adding.clear();
   const stay = $("#toast-stay");
   if (stay) { stay.remove(); toastPlace(); }
   if (S.add) closeAddClient(true);
