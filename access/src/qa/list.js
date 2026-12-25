@@ -57,7 +57,7 @@ module.exports = async (run, browser) => {
       await page.click("#add-person"); await page.waitForSelector("#p-name", { timeout: 2000 }).catch(() => 0);
       await page.fill("#p-name", n); await page.click("#panel-save"); await page.waitForSelector("#code-dialog"); await page.click("#code-ok");
     }
-    check("one person after the other can be added", !!person("Zz Vera Fresh") && (await at(page)) === "#/people");
+    check("one person after the other can be added", !!person("Zz Vera Fresh") && (await at(page)) === "#/people/" + idOf("Zz Vera Fresh"));
     check("addresses again: no script errors", errors.length === 0, errors);
     await ctx.close();
   });

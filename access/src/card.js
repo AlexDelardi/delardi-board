@@ -268,10 +268,9 @@ function addPerson() {
       // nobody has seen the passcode: said here, and in their card until a new one is issued
       if (!code) S.unseen[p.person_id] = true;
       if (S.panel === P) { P.orig = JSON.stringify(P.form); if (route().name === "people") putAddr(addr("people", p.person_id)); else S.panel = null; }
-      if (code) toast(tr("{name} is added.", { name: p.name }));
-      else toast(tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }), true);
+      if (!code) toast(tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }), true);
       renderAll();
-      if (code) showCode(tr("Passcode for {name}", { name: p.name }), code, false, p.person_id);
+      if (code) showCode(tr("Passcode for {name}", { name: p.name }), code, false, p);      // it says that they are added: a message would lie over its buttons
       if (r) load("snap", true);
     },
     failed: (e, why) => panelFail(P, mayBeSaved(e) ? taken(why) : why),

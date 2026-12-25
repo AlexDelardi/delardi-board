@@ -1,6 +1,6 @@
 // Checks for the Access page against qa/mock.js, a stand-in for access-api. Run from access/src after a build:
 //   python3 build.py && node qa/test.js            everything, with one count at the end
-//   node qa/test.js people rights                  one part or several: base, people, list, codes, rights, devices, notices, logins, unsaved, handover, saving
+//   node qa/test.js people rights                  one part or several: base, people, list, codes, rights, devices, notices, logins, unsaved, handover, saving, looks
 //   ONLY="late passcode" node qa/test.js           only the groups whose name holds these words
 //   SHOTS=<folder> node qa/test.js                 pictures on the way
 // Each part's checks are in their own file, qa/<part>.js; what they share is in qa/lib.js. No part needs another, so
@@ -8,7 +8,7 @@
 const { chromium } = require("playwright");
 const { check, counts, results } = require("./lib");
 
-const PARTS = ["base", "people", "list", "codes", "rights", "devices", "notices", "logins", "unsaved", "handover", "saving"];
+const PARTS = ["base", "people", "list", "codes", "rights", "devices", "notices", "logins", "unsaved", "handover", "saving", "looks"];
 const asked = process.argv.slice(2);
 const unknown = asked.filter((s) => !PARTS.includes(s));
 if (unknown.length) { console.error("no such part: " + unknown.join(", ") + " (there are: " + PARTS.join(", ") + ")"); process.exit(2); }

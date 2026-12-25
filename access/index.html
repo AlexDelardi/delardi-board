@@ -373,6 +373,7 @@ main { padding: 16px 24px 96px; }
 .person.is-chosen .person-name { font-weight: 700; }
 .person.is-off .person-name { color: var(--slate); }
 .person-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; max-width: 45%; text-align: right; }
+.person .tag { padding-block: 4px; line-height: 1.3; white-space: normal; }
 .person-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .person:is(:hover, .is-chosen) .tag.info { background: var(--white); border-color: var(--mist); }
 .one > .phead { flex-wrap: nowrap; align-items: flex-start; }
@@ -3133,10 +3134,9 @@ function addPerson() {
       panelFree(P);
       if (!code) S.unseen[p.person_id] = true;
       if (S.panel === P) { P.orig = JSON.stringify(P.form); if (route().name === "people") putAddr(addr("people", p.person_id)); else S.panel = null; }
-      if (code) toast(tr("{name} is added.", { name: p.name }));
-      else toast(tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }), true);
+      if (!code) toast(tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }), true);
       renderAll();
-      if (code) showCode(tr("Passcode for {name}", { name: p.name }), code, false, p.person_id);
+      if (code) showCode(tr("Passcode for {name}", { name: p.name }), code, false, p);
       if (r) load("snap", true);
     },
     failed: (e, why) => panelFail(P, mayBeSaved(e) ? taken(why) : why),
@@ -3313,8 +3313,8 @@ function showCode(title, code, own, next) {
     : "Give it to them now. You can look it up again on their card.";
   const ok = el("button", { type: "button", class: "btn primary", id: "code-ok", onclick: () => { const h = $("#code-dialog"); if (h) h.remove(); }, text: tr(own ? "I have noted it. Back to sign-in" : "Close") });
   if (own) kitMenuClose();
-  const { host } = modal("code-dialog", title, [codeBox(code, "code-out"), el("p", { class: "small", id: "code-note", text: tr(note) }), next ? el("p", { class: "small", id: "code-next", text: tr("They have no right yet. Give rights next.") }) : null],
-    [ok, next ? el("a", { class: "btn", id: "code-rights", href: addr("rights", next), onclick: (e) => { const h = $("#code-dialog"); if (h) h.remove(); linkGo(e); }, text: tr("Give rights") }) : null], "confirm", own);
+  const { host } = modal("code-dialog", title, [codeBox(code, "code-out"), el("p", { class: "small", id: "code-note", text: tr(note) }), next ? el("p", { class: "small", id: "code-next", text: tr("{name} is added.", { name: next.name }) + " " + tr("They have no right yet. Give rights next.") }) : null],
+    [ok, next ? el("a", { class: "btn", id: "code-rights", href: addr("rights", next.person_id), onclick: (e) => { const h = $("#code-dialog"); if (h) h.remove(); linkGo(e); }, text: tr("Give rights") }) : null], "confirm", own);
   host.addEventListener("keydown", (e) => {
     if (e.key !== "Tab") return;
     const f = [...host.querySelectorAll("button:not([disabled]), a[href]")], i = f.indexOf(document.activeElement);
