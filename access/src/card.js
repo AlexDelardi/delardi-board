@@ -7,6 +7,7 @@ Object.assign(RU, {
   "It is not known whether {name} was added.": "Неизвестно, добавлен ли человек: {name}.",
   "What you typed in the card is not saved and will be dropped.": "То, что вы ввели в карточке, не сохранено и пропадёт.",
   "Nothing was switched: what you saved just before did not go through, or it is not known. Look at the card first.": "Ничего не переключено: предыдущее сохранение не прошло, или о нём ничего не известно. Сначала проверьте карточку.",
+  "Switching on {name}": "Включение: {name}", "Switching off {name}": "Отключение: {name}", "Open tasks of {name}": "Открытые задачи: {name}", "Details of {name}": "Данные: {name}",
   "Details": "Данные", "Rights: {n} of {m}": "Права: {n} из {m}", "Give rights": "Выдать права", "No right yet: every tool is closed to them.": "Прав пока нет: все инструменты закрыты.",
   "They are signed out at once and cannot sign in. Their rights are kept, nothing is deleted.": "Человек сразу выйдет из системы и не сможет войти. Права сохраняются, ничего не удаляется.",
   "Issue a passcode first: without one they cannot sign in.": "Сначала выдайте код: без него войти нельзя.",
@@ -135,6 +136,7 @@ function renderPanel() {
   if (place && place.hold) place.hold.remove();
   if (place && P) { if (back && focusGive(one, back)) panelWants = null; else { panelWants = back; focusCard(); } }
   drawing = wasDrawing;
+  rowSight();                                      // people.js
 }
 // a group of the card: its name on a tinted line, and what it holds
 const part = (cls, id, name, ...kids) => el("section", { class: "part " + cls, id, "aria-labelledby": id + "-h" }, el("h3", { class: "part-head", id: id + "-h", text: name }), el("div", { class: "part-body" }, kids));
@@ -209,7 +211,7 @@ function panelBox(P) {
   }
   return el("section", { id: "person-panel", class: "frame one", "aria-labelledby": "panel-title" },
     el("div", { class: "phead" },
-      el("h2", { class: "h2", id: "panel-title", tabindex: "-1", text: adding ? tr("Add a person") : p.name }),
+      el("h2", { class: "h2", id: "panel-title", tabindex: "-1", text: adding ? tr("Add a person") : p.name }), adding ? null : rowBack(),
       el("button", { class: "btn quiet close", type: "button", id: "panel-close", "aria-label": tr("Close"), onclick: leavePanel, text: "×" })),
     body);
 }
@@ -218,7 +220,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel 
 const sameText = (a, b) => String(a || "").trim() === String(b || "").trim();
 const CHANGED = "Somebody else has changed this person. Look at it again.";      // the service's sentence, as sent
 const panelFree = (P) => { P.busy = P.saving = false; };
-function panelFail(P, why) { panelFree(P); if (S.panel !== P) { toast(why, true); return; } P.err = why; if (P.person) followFile(P); renderPanel(); }
+function panelFail(P, why) { panelFree(P); if (S.panel !== P) { toast(refused(P.person ? tr("Details of {name}", { name: P.person.name }) : P.form.name.trim(), why), true); return; } P.err = why; if (P.person) followFile(P); renderPanel(); }
 function savePerson() {
   const P = S.panel;
   if (!P || !P.person || P.busy || !panelDirty() || clashOf(P).length) return;
@@ -301,7 +303,7 @@ async function switchOn(P, p) {
     send: () => api("save_person", { person: { person_id: p.person_id, active: true } }),
     stands: () => { const x = personById(p.person_id); return !!x && x.active; },
     took: (r) => switchSaid(P, r, tr("{name} is switched on.", { name: p.name })),
-    failed: (e, why) => switchFail(why), unsure: () => { if (S.panel === P) renderPanel(); } });
+    failed: (e, why) => switchFail(tr("Switching on {name}", { name: p.name }), why), unsure: () => { if (S.panel === P) renderPanel(); } });
 }
 // A person was switched on or off, or their tasks were handed over: said, and the card is closed.
 function switchSaid(P, r, text) {
@@ -322,10 +324,10 @@ async function cardFree(P, was) {
   if (S.saves[key]) await queue;
   if (S.panel !== P || S.locked) return false;
   if (!S.saves[key] && (!was.held || saveFails === was.fails)) return true;
-  toast(tr("Nothing was switched: what you saved just before did not go through, or it is not known. Look at the card first."), true);
+  toast(refused(P.person.name, tr("Nothing was switched: what you saved just before did not go through, or it is not known. Look at the card first.")), true);
   return false;
 }
-function switchFail(why) { toast(why, true); renderPanel(); renderAll(); }
+function switchFail(what, why) { toast(refused(what, why), true); renderPanel(); renderAll(); }
 // Switch a person off, or (already: they are off) hand over what is still in their name. First the counts of their open
 // tasks. None: the plain question. Tasks they own: the question also asks who takes them (a required pick; "Leave
 // unassigned" is one of the answers), and says what the taker cannot see. Tasks they only help on need no taker: the
@@ -356,10 +358,10 @@ Object.assign(PL, {
 });
 const browsersSaid = (t) => [[t.devices_kept, "kept"], [t.devices_gone, "forgotten"]].filter(([n]) => Number(n) > 0).map(([n, key]) => pl(Number(n), key));
 async function switchOffFlow(P, already) {
-  const p = P.person;
+  const p = P.person, what = tr(already ? "Open tasks of {name}" : "Switching off {name}", { name: p.name });
   let t;
   try { t = await api("tasks_of", { person_id: p.person_id }); }
-  catch (e) { toast(e.message, true); return; }
+  catch (e) { toast(refused(what, e.message), true); return; }
   if (S.panel !== P || S.locked) return;
   const owns = Number(t.owns) || 0, helps = Number(t.helps) || 0;
   if (already && !owns && !helps) {                // handed over meanwhile: nothing to ask
@@ -410,7 +412,7 @@ async function switchOffFlow(P, already) {
       return !Number(t.owns) && !Number(t.helps);
     },
     took: (r) => switchSaid(P, r, handOverSaid(p, already, take ? nameOf(take) : "", r || {})),
-    failed: (e, why) => switchFail(why), unsure: () => { if (S.panel === P) renderPanel(); } });
+    failed: (e, why) => switchFail(what, why), unsure: () => { if (S.panel === P) renderPanel(); } });
 }
 // "{name} is switched off. 3 tasks moved to {taker}, 2 left unassigned." With no taker: "… 5 tasks left unassigned."
 // For a person who was already off the first sentence is left out. A count of 0 is never said ("0 tasks moved to"):

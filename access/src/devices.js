@@ -109,7 +109,7 @@ async function forgetDevice(d) {
       toast(savedSay(r, tr("{name} is forgotten.", { name: t }))); renderAll();
       after = (next || S.devices.data[S.devices.data.length - 1] || {}).id;
       if (r) load("devices", true); },
-    failed: (e, why) => { toast(why, true); renderAll(); load("devices", true); },
+    failed: (e, why) => { toast(refused(t, why), true); renderAll(); load("devices", true); },
     unsure: renderAll });
   renderAll();
   await done;

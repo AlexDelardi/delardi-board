@@ -2,7 +2,7 @@
    The list of people that People and Rights share, and the screen People: the list and beside it one person (card.js).
    From 720 px the list with search and groups; below, a picker above the person. One layout by width only (css/people.css). */
 Object.assign(RU, {
-  "Find a person": "Найти человека", "Nobody by that name.": "Никого с таким именем нет.", "Choose a person": "Выберите человека", "Test logins": "Тестовые входы", "does not have it": "этого права нет",
+  "Find a person": "Найти человека", "Nobody by that name.": "Никого с таким именем нет.", "Choose a person": "Выберите человека", "Test logins": "Тестовые входы", "does not have it": "этого права нет", "Show in the list": "Показать в списке",
   "switched off, test login": "отключён, тестовый вход", "switched on, test login": "включён, тестовый вход",
 });
 const groupLabel = (label) => (label === "Active people" ? (LANG === "ru" ? "Активные" : "Active") : tr(label));      // "Active" alone is said of one person
@@ -40,7 +40,7 @@ function whoGroups(id, { only, none } = {}) {
 function whoList(id, more = {}) {
   const box = el("div", { id: "who-groups" }, whoGroups(id, more)), one = personById(id), only = more.only || (() => true);
   const search = el("input", { type: "search", id: "who-q", value: whoQ, autocomplete: "off", placeholder: tr("Find a person"), "aria-label": tr("Find a person"),
-    oninput: (e) => { whoQ = e.target.value; box.replaceChildren(...whoGroups(id, more)); } });
+    oninput: (e) => { whoQ = e.target.value; box.replaceChildren(...whoGroups(id, more)); rowSight(); } });
   const known = !!one;
   const pick = el("select", { id: "who", onchange: (e) => { const v = e.target.value; e.target.value = known ? id : ""; if (v) goWho(v); } },
     known ? null : el("option", { value: "", selected: true, text: tr("Choose a person") }),
@@ -57,6 +57,18 @@ function oneInSight() {
   const top = one.getBoundingClientRect().top, edge = pinned ? Math.max(0, pinned.getBoundingClientRect().bottom) : 0;
   if (top < edge) window.scrollBy({ top: top - edge - 12, behavior: "instant" });
 }
+/* The other way round: somebody chosen far down a long list has their card in sight and their row far below. The way back to the row
+   stands in the head of what is theirs for as long as the row is out of sight; its place is kept, so that nothing moves. */
+const chosenRow = () => $("#who-list .is-chosen .person-open");
+const rowBack = () => el("button", { type: "button", class: "btn quiet to-row", text: tr("Show in the list"), onclick: () => {
+  const row = chosenRow();
+  if (row) { row.scrollIntoView({ block: "center", behavior: "instant" }); row.focus({ preventScroll: true }); }
+} });
+function rowSight() {
+  const btn = $(".to-row"), row = btn && chosenRow(), r = row && row.getBoundingClientRect(), pinned = document.querySelector(".kit-top");
+  if (btn) btn.classList.toggle("is-needed", !!r && r.height > 0 && (r.top >= window.innerHeight || r.bottom <= (pinned ? pinned.getBoundingClientRect().bottom : 0)));
+}
+["scroll", "resize"].forEach((ev) => window.addEventListener(ev, rowSight, { passive: true }));
 
 function renderPeople() {
   const sec = screenBox("people", tr("People"), "snap", S.doc ? el("button", { type: "button", class: "btn primary", id: "add-person", onclick: (e) => goWho("new", null, e.detail === 0), text: tr("+ Add a person") }) : null);

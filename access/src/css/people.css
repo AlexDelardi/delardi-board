@@ -29,4 +29,15 @@
 .person .tag { padding-block: 4px; line-height: 1.3; white-space: normal; }
 .person-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .person:is(:hover, .is-chosen) .tag.info { background: var(--white); border-color: var(--mist); }
+/* whose rights these are, whose card this is: the name stays under the bar and the tabs while one scrolls (not in a low window) */
+.to-row { display: none; }
+@media (min-width: 720px) {
+  .to-row { display: inline-flex; visibility: hidden; margin: -10px auto -10px 0; white-space: nowrap; }
+  .to-row.is-needed { visibility: visible; }
+}
+@media (min-height: 480px) {
+  :is(#rights-host, .one) > .phead { position: sticky; z-index: 5; top: calc(var(--kit-pin-h, 8px) - 8px); margin-top: -12px; padding-top: 12px; background: var(--white); }
+  :is(#rights-host, .one) :is(a, button, input, [tabindex], [role="alert"]) { scroll-margin-top: calc(var(--kit-pin-h, 8px) + 72px); }
+}
+@media print { :is(#rights-host, .one) > .phead { position: static; } .to-row { display: none; } }
 .person-open { scroll-margin: 120px 0 24px; }          /* the bar and the tabs are pinned above it */

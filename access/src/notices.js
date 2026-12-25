@@ -76,7 +76,7 @@ async function showOlder() {
   await load("notices");
   const next = S.notices === st && !st.err && route().name === "notices" && focusLost() && document.querySelectorAll("#notices .ntc-open")[n];
   if (next && !$("#notices-older")) next.focus({ preventScroll: true });          // the last ones: the keyboard goes on at the first of them
-  if (S.notices === st && st.err) { st.limit = Math.max(NOTICE_PAGE, st.limit - NOTICE_PAGE); toast(st.err, true); }
+  if (S.notices === st && st.err) { st.limit = Math.max(NOTICE_PAGE, st.limit - NOTICE_PAGE); toast(refused(tr("Notices"), st.err), true); }
 }
 /* ---------------------------------------------------------------- read
    Notices on their way to be marked read are shown read; when neither the answer nor the reading after it came, they are not known. */
@@ -99,7 +99,7 @@ function readNotices(key, ids) {
     stands: async () => (await noticesOnFile(ids, kind)).every((n) => n.read),
     took: (r) => { const d = S.notices.data; if (d) { d.rows.forEach((n) => { if (ids.includes(n.id)) n.read = true; }); if (r) d.unread = Math.max(0, (d.unread || 0) - r.changed); }
       if (!r) toast(savedSay(null, "")); renderAll(); if (r) load("notices", true); },
-    failed: (e, why) => { toast(why, true); renderAll(); load("notices", true); },
+    failed: (e, why) => { toast(refused(tr("Notices"), why), true); renderAll(); load("notices", true); },
     unsure: renderAll });
   renderAll();
   return done;

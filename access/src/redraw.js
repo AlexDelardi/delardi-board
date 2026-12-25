@@ -93,4 +93,5 @@ function renderAll() {
     if (place && place.hold) place.hold.remove();
     drawing = false;
   }
+  rowSight();          // people.js
 }

@@ -13,9 +13,9 @@ module.exports = async (run, browser) => {
     mock.failNext = "set_right"; await page.click(stock); await wait(page, 200);
     check("the same again: one line", (await n()) === 1);
     mock.failNext = "set_right"; await page.click(await cell(page, "Zz Rita Rep", "can_view_catalogue")); await wait(page, 200);
-    check("another right: a line under it, or one line when the words are the same", (await n()) === 1);
+    check("another right: a line of its own, with its name", (await n()) === 2);
     await page.click('.cell[data-right="can_view_catalogue"]'); await wait(page, 300);
-    check("it went through now: the line goes", !(await page.$("#toast-stay")) && person("Zz Rita Rep").rights.can_view_catalogue !== undefined);
+    check("it went through now: its line goes, the other stays", (await n()) === 1 && /See stock/.test(await stayText(page)) && person("Zz Rita Rep").rights.can_view_catalogue !== undefined);
     mock.failNext = "set_right"; await page.click(stock); await page.waitForSelector("#toast-stay"); await page.focus("#toast-stay button"); await page.keyboard.press("Enter");
     check("closed by hand: gone, and the keyboard is on the page", !(await page.$("#toast-stay")) && !["body", "main"].includes(await at(page)), await at(page));
     mock.failNext = "set_right"; await page.click(stock); await page.waitForSelector("#toast-stay"); await page.evaluate(() => lockDown());

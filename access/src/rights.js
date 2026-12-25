@@ -4,6 +4,7 @@
    one whose answer was lost is shown as not known. Somebody switched off stands here with the rights they will have again. */
 Object.assign(RU, {
   "Rights of {name}": "Права: {name}", "Tap a right to switch it on or off. It takes effect at once.": "Нажмите на право, чтобы включить или выключить его. Изменение действует сразу.",
+  '{name}, "{right}"': "{name}, «{right}»",
   "asks before it changes": "спрашивает, прежде чем изменить",
   'Needs "{right}".': "Нужно право «{right}».", 'Waits for "{right}".': "Ждёт ответа по праву «{right}».", 'It goes with "{right}", and that is not known.': "Зависит от права «{right}», а о нём ничего не известно.",
   '"{also}" goes off with it.': "Вместе с ним выключается «{also}».", '"{also}" and "{also2}" go off with it.': "Вместе с ним выключаются «{also}» и «{also2}».",
@@ -57,7 +58,7 @@ async function setRight(id, key, on) {
     send: () => api("set_right", { person_id: id, right: key, on }),
     stands: () => { const x = personById(id); return !!x && !!x.rights[key] === on; },
     took: (r) => { if (r) putPerson(r); toast(savedSay(r, said)); renderAll(); if (r) load("snap", true); },
-    failed: (e, why) => { toast(why, true); renderAll(); load("snap", true); },
+    failed: (e, why) => { toast(refused(tr('{name}, "{right}"', vars), why), true); renderAll(); load("snap", true); },
     unsure: renderAll });
   renderAll();
   await done;
@@ -96,7 +97,7 @@ function rightsBox(p) {
     return mine.length ? el("section", { class: "r-group", "data-group": g }, el("h3", { class: "group-head", text: groupName(g) }), el("div", { class: "rows" }, mine.map(([k]) => rightRow(p, k)))) : null;
   };
   return el("div", { class: "frame", id: "rights-host" },
-    el("div", { class: "phead" }, el("h2", { class: "h2", id: "rights-of", text: tr("Rights of {name}", { name: p.name }) }), el("span", { class: "small", id: "rights-n", text: tr("{n} of {m} rights", { n: rightsOn(p), m: keys.length }) })),
+    el("div", { class: "phead" }, el("h2", { class: "h2", id: "rights-of", text: tr("Rights of {name}", { name: p.name }) }), rowBack(), el("span", { class: "small", id: "rights-n", text: tr("{n} of {m} rights", { n: rightsOn(p), m: keys.length }) })),
     el("p", { class: "small", id: "rights-date", text: [p.role, tr("As of {t}", { t: when(S.snap.at) })].filter(Boolean).join(" · ") }),          // on paper only
     p.active ? null : el("p", { class: "notice", id: "rights-off", text: tr("{name} is switched off. These rights come back when the person is switched on.", { name: p.name }) }),
     el("p", { class: "small r-key" }, el("span", { id: "rights-hint", text: tr("Tap a right to switch it on or off. It takes effect at once.") }), el("span", { id: "rights-lock" }, lockMark(), tr("asks before it changes"))),

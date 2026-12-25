@@ -9,6 +9,7 @@
    waits two seconds at most and then locks (lockSoon). */
 Object.assign(RU, {
   "It was saved.": "Это сохранено.", "It was not saved. Try again.": "Это не сохранено. Попробуйте ещё раз.", "Still saving…": "Ещё сохраняю…",
+  "{what}: {why}": "{what}. {why}",
   "Not known": "Неизвестно", "Check again": "Проверить ещё раз", "No answer came. It is not known whether this was saved.": "Ответа не было. Неизвестно, сохранилось ли это.",
 });
 let queue = Promise.resolve();     // the changes on their way, one behind the other; never fails
@@ -17,6 +18,8 @@ let saveFails = 0;                 // how many were not taken: a way out that wa
 let changes = 0;                   // how many were answered: a list asked for before the last of them is asked for again (data.js)
 const mayBeSaved = (e) => !e.status || e.status >= 500;
 const NOT_SAVED = "It was not saved. Try again.";
+// A refusal stays while one goes on to somebody else: it says what was refused, and whose it is.
+const refused = (what, why) => tr("{what}: {why}", { what, why });
 function inTurn(work) {
   const run = queue.then(work);
   queue = run.then(() => {}, (e) => { if (e.status === undefined) console.error(e); });
@@ -86,8 +89,9 @@ const unsureOf = (key, about) => unsureAt(key) && S.saves[key].o.about === about
 const savedSay = (r, text) => (r ? text : tr("It was saved.") + (text ? " " + text : ""));
 const againBtn = (kind) => el("button", { type: "button", class: "btn again", disabled: S[kind].busy ? true : null, onclick: () => load(kind), text: tr("Check again") });
 const unsureBox = (kind, id) => el("div", { class: "unsure-box", role: "alert", id: id || null }, el("p", { text: tr("No answer came. It is not known whether this was saved.") }), againBtn(kind));
-// the browser's own warning while an answer is on its way or one's own new passcode is on show (what is typed and not sent has the kit's)
-window.addEventListener("beforeunload", (e) => { if ((saveNow || ownNew) && !S.locked && !(typeof kitHubLeaving !== "undefined" && kitHubLeaving)) { e.preventDefault(); e.returnValue = ""; } });
+// the browser's own warning while an answer is on its way or a passcode is on show that nobody can look up again: one's own new one,
+// another administrator's (what is typed and not sent has the kit's)
+window.addEventListener("beforeunload", (e) => { if ((saveNow || ownNew || $("#code-dialog[data-once]")) && !S.locked && !(typeof kitHubLeaving !== "undefined" && kitHubLeaving)) { e.preventDefault(); e.returnValue = ""; } });
 
 /* ------------------------------------------------------------ the ways out
    Typed and not saved (ui/unsaved.js asks before every way out while it is): the person form differs from what was

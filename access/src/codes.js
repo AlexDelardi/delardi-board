@@ -71,7 +71,8 @@ function codeBack(box) {
 // and stays in the box. The button ("I have noted it. Back to sign-in") hands over to the home page's sign-in. The idle
 // lock, a lock in another tab and the shared idle check (dropAll) still take the box away, and the code with it.
 // next: somebody just added; the box also leads on to their rights, for they start without any.
-// once: an administrator's, which nobody else can look up later.
+// once: another administrator's, which nobody else can look up later: no × and no tap beside it either, its button says that it was
+// noted, and the browser asks before the page goes (saving.js).
 // Tab and Shift+Tab go round the box's own buttons
 function tabRound(host) {
   host.addEventListener("keydown", (e) => {
@@ -85,12 +86,13 @@ function showCode(title, code, own, next, once) {
   if (S.locked || locking) return;                 // Lock was pressed and waits for a save (saving.js): nothing comes on screen any more
   const note = own ? "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again."
     : once ? "Give it to them now. It cannot be looked up later: an administrator's passcode is shown to nobody else." : "Give it to them now. You can look it up again on their card.";
-  const ok = el("button", { type: "button", class: "btn primary", id: "code-ok", onclick: () => { const h = $("#code-dialog"); if (h) h.remove(); }, text: tr(own ? "I have noted it. Back to sign-in" : "Close") });
+  const ok = el("button", { type: "button", class: "btn primary", id: "code-ok", onclick: () => { const h = $("#code-dialog"); if (h) h.remove(); }, text: tr(own ? "I have noted it. Back to sign-in" : once ? "I have noted it" : "Close") });
   // whatever of the kit is open (Help, the menu, a question) goes: this box must be read and closed now. It goes before the
   // box is put in, so that the kit frees the page first and the page is shut again below, not freed under the box.
   if (own) kitMenuClose();
   const { host } = modal("code-dialog", title, [codeBox(code, "code-out"), el("p", { class: "small", id: "code-note", text: tr(note) }), next ? el("p", { class: "small", id: "code-next", text: tr("{name} is added.", { name: next.name }) + " " + tr("They have no right yet. Give rights next.") }) : null],
-    [ok, next ? el("a", { class: "btn", id: "code-rights", href: addr("rights", next.person_id), onclick: (e) => { const h = $("#code-dialog"); if (h) h.remove(); linkGo(e); }, text: tr("Give rights") }) : null], "confirm", own);
+    [ok, next ? el("a", { class: "btn", id: "code-rights", href: addr("rights", next.person_id), onclick: (e) => { const h = $("#code-dialog"); if (h) h.remove(); linkGo(e); }, text: tr("Give rights") }) : null], "confirm", own || once);
+  if (once) host.dataset.once = "1";
   tabRound(host);
   if (!own) {
     kitDlgAfter(() => { if (ok.isConnected) ok.focus(); });      // under an open dialog of the kit it takes the focus when that closes
@@ -149,7 +151,7 @@ async function showPasscode() {
     }
     load("snap", true);
   } catch (e) {
-    toastStay(e.message, passKey(P.person.person_id));
+    toastStay(refused(tr("Passcode for {name}", { name: P.person.name }), e.message), passKey(P.person.person_id));
     if (e.raw === ADMIN_CODE && S.panel === P) { S.noLook[P.person.person_id] = codeStamp(P.person); renderPanel(); }
   }
   const b = $("#pass-show"); if (b) b.disabled = false;
@@ -196,7 +198,7 @@ async function issueCode(p, own, free, onSent) {
     if (own ? !(e.status >= 400 && e.status < 500) : mayBeSaved(e)) return passUnsure(p, own, seen, e);
     if (own) ownNewEnd();
     saveFails++;
-    toastStay(e.message, passKey(id));
+    toastStay(refused(tr("New passcode for {name}", { name: p.name }), e.message), passKey(id));
     return;
   }
   if (!sent) return free();
@@ -219,7 +221,7 @@ async function issueCode(p, own, free, onSent) {
 const lastLine = () => Math.max(0, ...S.doc.history.map((h) => Number(h.log_id) || 0));
 async function passUnsure(p, own, seen, e) {
   if (!own) {
-    const id = p.person_id, tok = S.token, say = (text) => toastStay(text, passKey(id));
+    const id = p.person_id, tok = S.token, say = (text) => toastStay(refused(tr("New passcode for {name}", { name: p.name }), text), passKey(id));
     const maybe = () => say((e ? e.message + " " : "") + tr("The change may have gone through. Look at their card before you issue another."));
     changes++; saveFails++;
     // a reading that somebody asked for meanwhile takes the place of this one: then it is asked again
@@ -231,7 +233,7 @@ async function passUnsure(p, own, seen, e) {
     else if (line.actor !== me().name) maybe();
     else {
       unseenIs(now, "new");
-      if (S.panel && S.panel.person && S.panel.person.person_id === id) renderPanel(); else say(p.name + ": " + unseenSay(now));
+      if (S.panel && S.panel.person && S.panel.person.person_id === id) renderPanel(); else say(unseenSay(now));
     }
     renderAll();
     return;

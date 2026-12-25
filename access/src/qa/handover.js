@@ -108,13 +108,13 @@ module.exports = async (run, browser) => {
     mock.failNext = "tasks_of";
     await page.click("#panel-switch");
     await page.waitForFunction(() => document.querySelector("#toast-stay"));
-    check("hand-over: when the counts cannot be read the error is shown and nothing is asked or switched", !(await page.$(CF)) && (await toastText(page)) === "Something went wrong on the server." && callsOf("switch_off").length === 0 && person("Zz Rita Rep").active && !!(await page.$("#person-panel")));
+    check("hand-over: when the counts cannot be read the error is shown and nothing is asked or switched", !(await page.$(CF)) && (await toastText(page)) === "Switching off Zz Rita Rep: Something went wrong on the server." && callsOf("switch_off").length === 0 && person("Zz Rita Rep").active && !!(await page.$("#person-panel")));
     await page.click("#panel-switch"); await cfInfo(page);
     await choose(id("Zz Lena Lead"));
     person("Zz Lena Lead").active = false;            // switched off by someone else meanwhile
     await yes(page);
     await page.waitForFunction(() => /cannot take tasks/.test((document.querySelector("#toast-stay") || {}).textContent));
-    check("hand-over: a refusal is shown as said, and the person stays on, panel open", (await toastText(page)) === "That person is switched off and cannot take tasks. Choose someone else." && person("Zz Rita Rep").active
+    check("hand-over: a refusal is shown as said, and the person stays on, panel open", (await toastText(page)) === "Switching off Zz Rita Rep: That person is switched off and cannot take tasks. Choose someone else." && person("Zz Rita Rep").active
       && mock.tasks.filter((t) => t.owner === "Zz Rita Rep").length === 7 && !!(await page.$("#person-panel")) && (await page.textContent("#panel-switch")) === "Switch off");
     person("Zz Lena Lead").active = true;
     await page.click("#panel-switch"); await cfInfo(page);

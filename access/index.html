@@ -383,6 +383,16 @@ main { padding: 16px 24px 96px; }
 .person .tag { padding-block: 4px; line-height: 1.3; white-space: normal; }
 .person-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .person:is(:hover, .is-chosen) .tag.info { background: var(--white); border-color: var(--mist); }
+.to-row { display: none; }
+@media (min-width: 720px) {
+  .to-row { display: inline-flex; visibility: hidden; margin: -10px auto -10px 0; white-space: nowrap; }
+  .to-row.is-needed { visibility: visible; }
+}
+@media (min-height: 480px) {
+  :is(#rights-host, .one) > .phead { position: sticky; z-index: 5; top: calc(var(--kit-pin-h, 8px) - 8px); margin-top: -12px; padding-top: 12px; background: var(--white); }
+  :is(#rights-host, .one) :is(a, button, input, [tabindex], [role="alert"]) { scroll-margin-top: calc(var(--kit-pin-h, 8px) + 72px); }
+}
+@media print { :is(#rights-host, .one) > .phead { position: static; } .to-row { display: none; } }
 .person-open { scroll-margin: 120px 0 24px; }
 .one > .phead { flex-wrap: nowrap; align-items: flex-start; }
 .one > .phead .h2 { align-self: center; min-width: 0; overflow-wrap: anywhere; }
@@ -2430,10 +2440,10 @@ const GROUPS = [
     ["can_view_manager_kpis", "Managers' KPIs", "See and edit the managers' scorecards."],
     ["can_view_my_performance", "My performance", "See own target, sales and programmes."]]],
   ["tasks", [
-    ["can_use_floor_tasks", "Shop floor tasks", "See and work the Shop floor ribbon."],
-    ["can_use_backoffice_tasks", "Backoffice tasks", "See and work the Backoffice ribbon."],
+    ["can_use_floor_tasks", "Shop floor tasks", "View and work on Shop floor tasks."],
+    ["can_use_backoffice_tasks", "Backoffice tasks", "View and work on Backoffice tasks."],
     ["can_manage_tasks", "Assign and archive", "Give a task to someone else, archive tasks."],
-    ["can_view_sensitive", "See sensitive topics", "Backoffice tasks marked sensitive."]]],
+    ["can_view_sensitive", "See sensitive tasks", "Backoffice tasks marked sensitive."]]],
   ["access", [
     ["can_manage_access", "Manage access", "This tool: people, rights and passcodes."],
     ["can_view_logins", "See the login log", "Who signed in to what, in this tool."]]],
@@ -2498,7 +2508,7 @@ const RU = {
   "A new passcode for {name}?": "Новый код для: {name}?", "The current passcode stops working at once and they are signed out everywhere.": "Текущий код сразу перестанет работать, человек выйдет из системы везде.",
   "Issue it": "Выдать",
   "Your current passcode stops working at once and you are signed out everywhere. Note the new one before you close the next box.": "Ваш текущий код сразу перестанет работать, и вы выйдете из системы везде. Запишите новый код, прежде чем закрыть следующее окно.",
-  "I have noted it. Back to sign-in": "Код записан. Вернуться ко входу",
+  "I have noted it. Back to sign-in": "Код записан. Вернуться ко входу", "I have noted it": "Код записан",
   "The change may have gone through. Your old passcode may no longer work. If you cannot sign in, use the administrator recovery steps.": "Код мог уже смениться. Ваш прежний код может больше не работать. Если не получается войти, воспользуйтесь шагами восстановления администратора.",
   "The change may have gone through. Look at their card before you issue another.": "Код мог уже смениться. Проверьте карточку, прежде чем выдавать новый код.", "Passcode for {name}": "Код доступа: {name}", "New passcode for {name}": "Новый код доступа: {name}",
   "Give it to them now. You can look it up again on their card.": "Передайте его сейчас. Позже код можно посмотреть в карточке человека.",
@@ -2527,7 +2537,7 @@ const RU = {
   "Edit Performance": "Редактировать показатели", "Manage the till": "Управлять кассой", "See stock": "Видеть склад", "Manage stock": "Управлять складом", "Edit stock records": "Редактировать записи склада", 'Needs "Manage stock".': "Нужно право «Управлять складом».",
   '"Edit stock records" needs "Manage stock".': "Для права «Редактировать записи склада» нужно право «Управлять складом».", "See cost and margin": "Видеть себестоимость и маржу",
   "See Performance": "Видеть показатели", "Shop floor tasks": "Задачи бутика", "Backoffice tasks": "Задачи бэк-офиса", "Assign and archive": "Назначать и архивировать",
-  "See sensitive topics": "Видеть закрытые темы", "Suggestions inbox": "Входящие предложения", "Manage access": "Управлять доступом", "See the login log": "Видеть журнал входов",
+  "See sensitive tasks": "Видеть конфиденциальные задачи", "Suggestions inbox": "Входящие предложения", "Manage access": "Управлять доступом", "See the login log": "Видеть журнал входов",
   "Open the CRM: client list, client cards, phone numbers.": "CRM: список клиентов, карточки, телефоны.",
   "Add and change clients, notes, contact log, owners.": "Добавлять и изменять клиентов, заметки, контакты, ответственных.",
   "Choose whose cockpit to look at. Without it a person sees only their own.": "Выбирать, чей кабинет смотреть. Без этого права виден только свой.",
@@ -2547,10 +2557,10 @@ const RU = {
   "Editor mode on the piece sheet: status by hand, field corrections, photos.": "Режим редактора на карточке изделия: статус вручную, исправление полей, фото.",
   "Invoice price, landed cost, margin. Never for the floor.": "Цена по инвойсу, себестоимость, маржа. Не для торгового зала.",
   "Monthly figures, plan, incentive estimate.": "Месячные цифры, план, оценка мотивации.",
-  "See and work the Shop floor ribbon.": "Видеть и вести задачи бутика.",
-  "See and work the Backoffice ribbon.": "Видеть и вести задачи бэк-офиса.",
+  "View and work on Shop floor tasks.": "Видеть и вести задачи бутика.",
+  "View and work on Backoffice tasks.": "Видеть и вести задачи бэк-офиса.",
   "Give a task to someone else, archive tasks.": "Передавать задачу другому, убирать в архив.",
-  "Backoffice tasks marked sensitive.": "Задачи бэк-офиса с отметкой «закрытая».",
+  "Backoffice tasks marked sensitive.": "Задачи бэк-офиса с отметкой «Конфиденциально».",
   "This tool: people, rights and passcodes.": "Этот инструмент: люди, права и коды.",
   "Who signed in to what, in this tool.": "Кто и куда входил, в этом инструменте.",
   'Give {name} the right "{right}"?': "Дать право «{right}»: {name}?", 'Take the right "{right}" from {name}?': "Забрать право «{right}»: {name}?",
@@ -2753,6 +2763,7 @@ const gone = (tok) => S.locked || S.token !== tok;
 
 Object.assign(RU, {
   "It was saved.": "Это сохранено.", "It was not saved. Try again.": "Это не сохранено. Попробуйте ещё раз.", "Still saving…": "Ещё сохраняю…",
+  "{what}: {why}": "{what}. {why}",
   "Not known": "Неизвестно", "Check again": "Проверить ещё раз", "No answer came. It is not known whether this was saved.": "Ответа не было. Неизвестно, сохранилось ли это.",
 });
 let queue = Promise.resolve();
@@ -2761,6 +2772,7 @@ let saveFails = 0;
 let changes = 0;
 const mayBeSaved = (e) => !e.status || e.status >= 500;
 const NOT_SAVED = "It was not saved. Try again.";
+const refused = (what, why) => tr("{what}: {why}", { what, why });
 function inTurn(work) {
   const run = queue.then(work);
   queue = run.then(() => {}, (e) => { if (e.status === undefined) console.error(e); });
@@ -2817,7 +2829,7 @@ const unsureOf = (key, about) => unsureAt(key) && S.saves[key].o.about === about
 const savedSay = (r, text) => (r ? text : tr("It was saved.") + (text ? " " + text : ""));
 const againBtn = (kind) => el("button", { type: "button", class: "btn again", disabled: S[kind].busy ? true : null, onclick: () => load(kind), text: tr("Check again") });
 const unsureBox = (kind, id) => el("div", { class: "unsure-box", role: "alert", id: id || null }, el("p", { text: tr("No answer came. It is not known whether this was saved.") }), againBtn(kind));
-window.addEventListener("beforeunload", (e) => { if ((saveNow || ownNew) && !S.locked && !(typeof kitHubLeaving !== "undefined" && kitHubLeaving)) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", (e) => { if ((saveNow || ownNew || $("#code-dialog[data-once]")) && !S.locked && !(typeof kitHubLeaving !== "undefined" && kitHubLeaving)) { e.preventDefault(); e.returnValue = ""; } });
 
 function panelDirty() {
   const P = S.panel;
@@ -3000,6 +3012,7 @@ function renderAll() {
     if (place && place.hold) place.hold.remove();
     drawing = false;
   }
+  rowSight();
 }
 
 function modal(id, title, body, foot, cls, fixed) {
@@ -3046,7 +3059,7 @@ function pending(sec, kind, ids) {
 const oldNote = (kind) => (isOld(kind) ? el("p", { class: "old-note", role: "status", "aria-busy": "true", text: tr("Loading… What stands below is still the choice before.") }) : null);
 
 Object.assign(RU, {
-  "Find a person": "Найти человека", "Nobody by that name.": "Никого с таким именем нет.", "Choose a person": "Выберите человека", "Test logins": "Тестовые входы", "does not have it": "этого права нет",
+  "Find a person": "Найти человека", "Nobody by that name.": "Никого с таким именем нет.", "Choose a person": "Выберите человека", "Test logins": "Тестовые входы", "does not have it": "этого права нет", "Show in the list": "Показать в списке",
   "switched off, test login": "отключён, тестовый вход", "switched on, test login": "включён, тестовый вход",
 });
 const groupLabel = (label) => (label === "Active people" ? (LANG === "ru" ? "Активные" : "Active") : tr(label));
@@ -3077,7 +3090,7 @@ function whoGroups(id, { only, none } = {}) {
 function whoList(id, more = {}) {
   const box = el("div", { id: "who-groups" }, whoGroups(id, more)), one = personById(id), only = more.only || (() => true);
   const search = el("input", { type: "search", id: "who-q", value: whoQ, autocomplete: "off", placeholder: tr("Find a person"), "aria-label": tr("Find a person"),
-    oninput: (e) => { whoQ = e.target.value; box.replaceChildren(...whoGroups(id, more)); } });
+    oninput: (e) => { whoQ = e.target.value; box.replaceChildren(...whoGroups(id, more)); rowSight(); } });
   const known = !!one;
   const pick = el("select", { id: "who", onchange: (e) => { const v = e.target.value; e.target.value = known ? id : ""; if (v) goWho(v); } },
     known ? null : el("option", { value: "", selected: true, text: tr("Choose a person") }),
@@ -3092,6 +3105,16 @@ function oneInSight() {
   const top = one.getBoundingClientRect().top, edge = pinned ? Math.max(0, pinned.getBoundingClientRect().bottom) : 0;
   if (top < edge) window.scrollBy({ top: top - edge - 12, behavior: "instant" });
 }
+const chosenRow = () => $("#who-list .is-chosen .person-open");
+const rowBack = () => el("button", { type: "button", class: "btn quiet to-row", text: tr("Show in the list"), onclick: () => {
+  const row = chosenRow();
+  if (row) { row.scrollIntoView({ block: "center", behavior: "instant" }); row.focus({ preventScroll: true }); }
+} });
+function rowSight() {
+  const btn = $(".to-row"), row = btn && chosenRow(), r = row && row.getBoundingClientRect(), pinned = document.querySelector(".kit-top");
+  if (btn) btn.classList.toggle("is-needed", !!r && r.height > 0 && (r.top >= window.innerHeight || r.bottom <= (pinned ? pinned.getBoundingClientRect().bottom : 0)));
+}
+["scroll", "resize"].forEach((ev) => window.addEventListener(ev, rowSight, { passive: true }));
 
 function renderPeople() {
   const sec = screenBox("people", tr("People"), "snap", S.doc ? el("button", { type: "button", class: "btn primary", id: "add-person", onclick: (e) => goWho("new", null, e.detail === 0), text: tr("+ Add a person") }) : null);
@@ -3104,6 +3127,7 @@ Object.assign(RU, {
   "It is not known whether {name} was added.": "Неизвестно, добавлен ли человек: {name}.",
   "What you typed in the card is not saved and will be dropped.": "То, что вы ввели в карточке, не сохранено и пропадёт.",
   "Nothing was switched: what you saved just before did not go through, or it is not known. Look at the card first.": "Ничего не переключено: предыдущее сохранение не прошло, или о нём ничего не известно. Сначала проверьте карточку.",
+  "Switching on {name}": "Включение: {name}", "Switching off {name}": "Отключение: {name}", "Open tasks of {name}": "Открытые задачи: {name}", "Details of {name}": "Данные: {name}",
   "Details": "Данные", "Rights: {n} of {m}": "Права: {n} из {m}", "Give rights": "Выдать права", "No right yet: every tool is closed to them.": "Прав пока нет: все инструменты закрыты.",
   "They are signed out at once and cannot sign in. Their rights are kept, nothing is deleted.": "Человек сразу выйдет из системы и не сможет войти. Права сохраняются, ничего не удаляется.",
   "Issue a passcode first: without one they cannot sign in.": "Сначала выдайте код: без него войти нельзя.",
@@ -3216,6 +3240,7 @@ function renderPanel() {
   if (place && place.hold) place.hold.remove();
   if (place && P) { if (back && focusGive(one, back)) panelWants = null; else { panelWants = back; focusCard(); } }
   drawing = wasDrawing;
+  rowSight();
 }
 const part = (cls, id, name, ...kids) => el("section", { class: "part " + cls, id, "aria-labelledby": id + "-h" }, el("h3", { class: "part-head", id: id + "-h", text: name }), el("div", { class: "part-body" }, kids));
 function panelBox(P) {
@@ -3285,7 +3310,7 @@ function panelBox(P) {
   }
   return el("section", { id: "person-panel", class: "frame one", "aria-labelledby": "panel-title" },
     el("div", { class: "phead" },
-      el("h2", { class: "h2", id: "panel-title", tabindex: "-1", text: adding ? tr("Add a person") : p.name }),
+      el("h2", { class: "h2", id: "panel-title", tabindex: "-1", text: adding ? tr("Add a person") : p.name }), adding ? null : rowBack(),
       el("button", { class: "btn quiet close", type: "button", id: "panel-close", "aria-label": tr("Close"), onclick: leavePanel, text: "×" })),
     body);
 }
@@ -3293,7 +3318,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel 
 const sameText = (a, b) => String(a || "").trim() === String(b || "").trim();
 const CHANGED = "Somebody else has changed this person. Look at it again.";
 const panelFree = (P) => { P.busy = P.saving = false; };
-function panelFail(P, why) { panelFree(P); if (S.panel !== P) { toast(why, true); return; } P.err = why; if (P.person) followFile(P); renderPanel(); }
+function panelFail(P, why) { panelFree(P); if (S.panel !== P) { toast(refused(P.person ? tr("Details of {name}", { name: P.person.name }) : P.form.name.trim(), why), true); return; } P.err = why; if (P.person) followFile(P); renderPanel(); }
 function savePerson() {
   const P = S.panel;
   if (!P || !P.person || P.busy || !panelDirty() || clashOf(P).length) return;
@@ -3371,7 +3396,7 @@ async function switchOn(P, p) {
     send: () => api("save_person", { person: { person_id: p.person_id, active: true } }),
     stands: () => { const x = personById(p.person_id); return !!x && x.active; },
     took: (r) => switchSaid(P, r, tr("{name} is switched on.", { name: p.name })),
-    failed: (e, why) => switchFail(why), unsure: () => { if (S.panel === P) renderPanel(); } });
+    failed: (e, why) => switchFail(tr("Switching on {name}", { name: p.name }), why), unsure: () => { if (S.panel === P) renderPanel(); } });
 }
 function switchSaid(P, r, text) {
   if (r) putPerson(r.person);
@@ -3388,10 +3413,10 @@ async function cardFree(P, was) {
   if (S.saves[key]) await queue;
   if (S.panel !== P || S.locked) return false;
   if (!S.saves[key] && (!was.held || saveFails === was.fails)) return true;
-  toast(tr("Nothing was switched: what you saved just before did not go through, or it is not known. Look at the card first."), true);
+  toast(refused(P.person.name, tr("Nothing was switched: what you saved just before did not go through, or it is not known. Look at the card first.")), true);
   return false;
 }
-function switchFail(why) { toast(why, true); renderPanel(); renderAll(); }
+function switchFail(what, why) { toast(refused(what, why), true); renderPanel(); renderAll(); }
 const NO_TAKER = "none";
 function flowLock(P, on, id) {
   P.asking = on;
@@ -3413,10 +3438,10 @@ Object.assign(PL, {
 });
 const browsersSaid = (t) => [[t.devices_kept, "kept"], [t.devices_gone, "forgotten"]].filter(([n]) => Number(n) > 0).map(([n, key]) => pl(Number(n), key));
 async function switchOffFlow(P, already) {
-  const p = P.person;
+  const p = P.person, what = tr(already ? "Open tasks of {name}" : "Switching off {name}", { name: p.name });
   let t;
   try { t = await api("tasks_of", { person_id: p.person_id }); }
-  catch (e) { toast(e.message, true); return; }
+  catch (e) { toast(refused(what, e.message), true); return; }
   if (S.panel !== P || S.locked) return;
   const owns = Number(t.owns) || 0, helps = Number(t.helps) || 0;
   if (already && !owns && !helps) {
@@ -3465,7 +3490,7 @@ async function switchOffFlow(P, already) {
       return !Number(t.owns) && !Number(t.helps);
     },
     took: (r) => switchSaid(P, r, handOverSaid(p, already, take ? nameOf(take) : "", r || {})),
-    failed: (e, why) => switchFail(why), unsure: () => { if (S.panel === P) renderPanel(); } });
+    failed: (e, why) => switchFail(what, why), unsure: () => { if (S.panel === P) renderPanel(); } });
 }
 function handOverSaid(p, already, taker, r) {
   const moved = Number(r.moved) || 0, left = Number(r.unassigned) || 0, cleared = Number(r.helper_cleared) || 0;
@@ -3545,10 +3570,11 @@ function showCode(title, code, own, next, once) {
   if (S.locked || locking) return;
   const note = own ? "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again."
     : once ? "Give it to them now. It cannot be looked up later: an administrator's passcode is shown to nobody else." : "Give it to them now. You can look it up again on their card.";
-  const ok = el("button", { type: "button", class: "btn primary", id: "code-ok", onclick: () => { const h = $("#code-dialog"); if (h) h.remove(); }, text: tr(own ? "I have noted it. Back to sign-in" : "Close") });
+  const ok = el("button", { type: "button", class: "btn primary", id: "code-ok", onclick: () => { const h = $("#code-dialog"); if (h) h.remove(); }, text: tr(own ? "I have noted it. Back to sign-in" : once ? "I have noted it" : "Close") });
   if (own) kitMenuClose();
   const { host } = modal("code-dialog", title, [codeBox(code, "code-out"), el("p", { class: "small", id: "code-note", text: tr(note) }), next ? el("p", { class: "small", id: "code-next", text: tr("{name} is added.", { name: next.name }) + " " + tr("They have no right yet. Give rights next.") }) : null],
-    [ok, next ? el("a", { class: "btn", id: "code-rights", href: addr("rights", next.person_id), onclick: (e) => { const h = $("#code-dialog"); if (h) h.remove(); linkGo(e); }, text: tr("Give rights") }) : null], "confirm", own);
+    [ok, next ? el("a", { class: "btn", id: "code-rights", href: addr("rights", next.person_id), onclick: (e) => { const h = $("#code-dialog"); if (h) h.remove(); linkGo(e); }, text: tr("Give rights") }) : null], "confirm", own || once);
+  if (once) host.dataset.once = "1";
   tabRound(host);
   if (!own) {
     kitDlgAfter(() => { if (ok.isConnected) ok.focus(); });
@@ -3599,7 +3625,7 @@ async function showPasscode() {
     }
     load("snap", true);
   } catch (e) {
-    toastStay(e.message, passKey(P.person.person_id));
+    toastStay(refused(tr("Passcode for {name}", { name: P.person.name }), e.message), passKey(P.person.person_id));
     if (e.raw === ADMIN_CODE && S.panel === P) { S.noLook[P.person.person_id] = codeStamp(P.person); renderPanel(); }
   }
   const b = $("#pass-show"); if (b) b.disabled = false;
@@ -3639,7 +3665,7 @@ async function issueCode(p, own, free, onSent) {
     if (own ? !(e.status >= 400 && e.status < 500) : mayBeSaved(e)) return passUnsure(p, own, seen, e);
     if (own) ownNewEnd();
     saveFails++;
-    toastStay(e.message, passKey(id));
+    toastStay(refused(tr("New passcode for {name}", { name: p.name }), e.message), passKey(id));
     return;
   }
   if (!sent) return free();
@@ -3658,7 +3684,7 @@ async function issueCode(p, own, free, onSent) {
 const lastLine = () => Math.max(0, ...S.doc.history.map((h) => Number(h.log_id) || 0));
 async function passUnsure(p, own, seen, e) {
   if (!own) {
-    const id = p.person_id, tok = S.token, say = (text) => toastStay(text, passKey(id));
+    const id = p.person_id, tok = S.token, say = (text) => toastStay(refused(tr("New passcode for {name}", { name: p.name }), text), passKey(id));
     const maybe = () => say((e ? e.message + " " : "") + tr("The change may have gone through. Look at their card before you issue another."));
     changes++; saveFails++;
     try { while (!(await readNow("snap"))) if (gone(tok)) return; } catch (x) { if (!gone(tok)) maybe(); return; }
@@ -3669,7 +3695,7 @@ async function passUnsure(p, own, seen, e) {
     else if (line.actor !== me().name) maybe();
     else {
       unseenIs(now, "new");
-      if (S.panel && S.panel.person && S.panel.person.person_id === id) renderPanel(); else say(p.name + ": " + unseenSay(now));
+      if (S.panel && S.panel.person && S.panel.person.person_id === id) renderPanel(); else say(unseenSay(now));
     }
     renderAll();
     return;
@@ -3790,6 +3816,7 @@ function historyBox(personId) {
 
 Object.assign(RU, {
   "Rights of {name}": "Права: {name}", "Tap a right to switch it on or off. It takes effect at once.": "Нажмите на право, чтобы включить или выключить его. Изменение действует сразу.",
+  '{name}, "{right}"': "{name}, «{right}»",
   "asks before it changes": "спрашивает, прежде чем изменить",
   'Needs "{right}".': "Нужно право «{right}».", 'Waits for "{right}".': "Ждёт ответа по праву «{right}».", 'It goes with "{right}", and that is not known.': "Зависит от права «{right}», а о нём ничего не известно.",
   '"{also}" goes off with it.': "Вместе с ним выключается «{also}».", '"{also}" and "{also2}" go off with it.': "Вместе с ним выключаются «{also}» и «{also2}».",
@@ -3834,7 +3861,7 @@ async function setRight(id, key, on) {
     send: () => api("set_right", { person_id: id, right: key, on }),
     stands: () => { const x = personById(id); return !!x && !!x.rights[key] === on; },
     took: (r) => { if (r) putPerson(r); toast(savedSay(r, said)); renderAll(); if (r) load("snap", true); },
-    failed: (e, why) => { toast(why, true); renderAll(); load("snap", true); },
+    failed: (e, why) => { toast(refused(tr('{name}, "{right}"', vars), why), true); renderAll(); load("snap", true); },
     unsure: renderAll });
   renderAll();
   await done;
@@ -3867,7 +3894,7 @@ function rightsBox(p) {
     return mine.length ? el("section", { class: "r-group", "data-group": g }, el("h3", { class: "group-head", text: groupName(g) }), el("div", { class: "rows" }, mine.map(([k]) => rightRow(p, k)))) : null;
   };
   return el("div", { class: "frame", id: "rights-host" },
-    el("div", { class: "phead" }, el("h2", { class: "h2", id: "rights-of", text: tr("Rights of {name}", { name: p.name }) }), el("span", { class: "small", id: "rights-n", text: tr("{n} of {m} rights", { n: rightsOn(p), m: keys.length }) })),
+    el("div", { class: "phead" }, el("h2", { class: "h2", id: "rights-of", text: tr("Rights of {name}", { name: p.name }) }), rowBack(), el("span", { class: "small", id: "rights-n", text: tr("{n} of {m} rights", { n: rightsOn(p), m: keys.length }) })),
     el("p", { class: "small", id: "rights-date", text: [p.role, tr("As of {t}", { t: when(S.snap.at) })].filter(Boolean).join(" · ") }),
     p.active ? null : el("p", { class: "notice", id: "rights-off", text: tr("{name} is switched off. These rights come back when the person is switched on.", { name: p.name }) }),
     el("p", { class: "small r-key" }, el("span", { id: "rights-hint", text: tr("Tap a right to switch it on or off. It takes effect at once.") }), el("span", { id: "rights-lock" }, lockMark(), tr("asks before it changes"))),
@@ -3987,7 +4014,7 @@ async function forgetDevice(d) {
       toast(savedSay(r, tr("{name} is forgotten.", { name: t }))); renderAll();
       after = (next || S.devices.data[S.devices.data.length - 1] || {}).id;
       if (r) load("devices", true); },
-    failed: (e, why) => { toast(why, true); renderAll(); load("devices", true); },
+    failed: (e, why) => { toast(refused(t, why), true); renderAll(); load("devices", true); },
     unsure: renderAll });
   renderAll();
   await done;
@@ -4098,7 +4125,7 @@ async function showOlder() {
   await load("notices");
   const next = S.notices === st && !st.err && route().name === "notices" && focusLost() && document.querySelectorAll("#notices .ntc-open")[n];
   if (next && !$("#notices-older")) next.focus({ preventScroll: true });
-  if (S.notices === st && st.err) { st.limit = Math.max(NOTICE_PAGE, st.limit - NOTICE_PAGE); toast(st.err, true); }
+  if (S.notices === st && st.err) { st.limit = Math.max(NOTICE_PAGE, st.limit - NOTICE_PAGE); toast(refused(tr("Notices"), st.err), true); }
 }
 const readSaves = () => Object.entries(S.saves).filter(([k]) => k.startsWith("read|")).map(([, save]) => save);
 const readSave = (n) => readSaves().find((save) => save.o.ids.includes(n.id)) || null;
@@ -4117,7 +4144,7 @@ function readNotices(key, ids) {
     stands: async () => (await noticesOnFile(ids, kind)).every((n) => n.read),
     took: (r) => { const d = S.notices.data; if (d) { d.rows.forEach((n) => { if (ids.includes(n.id)) n.read = true; }); if (r) d.unread = Math.max(0, (d.unread || 0) - r.changed); }
       if (!r) toast(savedSay(null, "")); renderAll(); if (r) load("notices", true); },
-    failed: (e, why) => { toast(why, true); renderAll(); load("notices", true); },
+    failed: (e, why) => { toast(refused(tr("Notices"), why), true); renderAll(); load("notices", true); },
     unsure: renderAll });
   renderAll();
   return done;
