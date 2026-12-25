@@ -19,6 +19,17 @@ function manyDevices(m) {
   m.devices.push({ id: 1014, name: "ZzAAAAAAAAAABBBBBBBBBBCCCCCCCCCCDDDDDDDD", label: "Firefox on Android", people: EIGHT.slice(0, 2), created_by: "Zz Lena Lead", first_seen_at: "2031-02-11T08:00:00Z", last_used_at: "2031-03-01T05:10:00Z" });
   m.devices.push({ id: 1015, name: null, label: null, people: [], created_by: null, first_seen_at: "2031-02-11T08:00:00Z", last_used_at: null });
 }
+// every kind, read and unread, with its values; one of them long; and enough for "Show older"
+function manyNotices(m) {
+  m.notices.length = 0;
+  const at = (i) => new Date(Date.UTC(2031, 2, 1) + i * 3600e3).toISOString(), boss = "Zz Tessa Boss";
+  for (let i = 0; i < 120; i++) m.note("new_device", "Signed in on a new device: Chrome on Android.", { at: at(-200 + i), read: true, person: "Zz Rita Rep", ip: "203.0.113.41" });
+  [["new_device", { device: 33, label: "Chrome on Android" }, "Zz Rita Rep"], ["device_forgotten", { device: 12, name: "Old till iPad", label: "Safari on iPad" }, boss], ["signin_pause_address", { count: 5 }], ["signin_pause_outside", { count: 20 }],
+    ["signin_pause_device", { device: 12, count: 5 }], ["signin_pause_person", { count: 40 }, "Zz Lena Lead"], ["crm_export", { who: "Zz Lena Lead", list: "list", rows: 312, phones: true }, "Zz Lena Lead"], ["passcode_shown", { who: boss, whose: "Zz Rita Rep" }, boss],
+    ["device_dropped", { device: 9, name: null, label: "Safari on iPhone" }, "Zz Очень Длинное Имя Двойная-Фамилия"], ["device_full", { count: 8, label: "Safari on Mac" }, "Zz Rita Rep"], ["passcode_replaced", { who: boss, whose: "Zz Peter Peek" }, boss]]
+    .forEach(([kind, data, person], i) => m.note(kind, "x", { at: at(i), data, person, ip: person === boss ? null : "2001:db8:85a3:8d3:1319:8a2e:370:7348", read: i < 5 }));
+  m.note("discount", "Discount above 10% by Zz Rita Rep on ticket 1042: highest 12%. Reason: Zz regular client. Lines: 1.", { at: at(20), person: "Zz Rita Rep" });
+}
 
 const st = (name, here, more) => { const at = "#/" + name.split("-")[0]; return { name, hash: at, tab: at, here: [].concat(here), kind: "page", ...more }; };
 const STATES = [
@@ -30,6 +41,12 @@ const STATES = [
   st("devices-empty", "#devices-empty", { prep: (m) => { m.devices.length = 0; } }),
   st("devices-loading", "#devices-loading", { prep: (m) => { m.delay.devices = 60000; } }),
   st("devices-error", "#devices-err", { errs: true, prep: (m) => { m.failNext = "devices"; } }),
+  st("notices", "#notices .is-unread"),
+  st("notices-many", "#notices-older", { prep: manyNotices }),
+  st("notices-kind", "#notices", { prep: manyNotices, act: steps(wait("#notices"), (page) => page.selectOption("#n-kind", "device_full"), (page) => page.waitForFunction(() => document.querySelectorAll("#notices > li").length === 1)) }),
+  st("notices-empty", "#notices-empty", { prep: (m) => { m.notices.length = 0; } }),
+  st("notices-loading", "#notices-loading", { prep: (m) => { m.delay.notices = 60000; } }),
+  st("notices-error", "#notices-err", { errs: true, prep: (m) => { m.failNext = "notices"; } }),
 ];
 const state = (name) => STATES.find((s) => s.name === name);
 module.exports = { STATES, state };

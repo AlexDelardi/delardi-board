@@ -93,7 +93,7 @@ module.exports = async (run, browser) => {
     const body = await page.textContent('#notices > li[data-id="901"]');
     const num = (body.match(/\(#(\d+)\)/) || [])[1];
     check("numbers: the pause notice carries a device number", num === "12", body);
-    check("kinds: the across-devices pause has its own words", /Sign-in paused \(one person's new devices\)/.test(await page.textContent('#notices > li[data-id="902"] .tag.line')) && /Sign-in paused \(one device\)/.test(await page.textContent('#notices > li[data-id="901"] .tag.line')));
+    check("kinds: the across-devices pause has its own words", /Sign-in paused \(one person's new devices\)/.test(await page.textContent('#notices > li[data-id="902"] .ntc-kind')) && /Sign-in paused \(one device\)/.test(await page.textContent('#notices > li[data-id="901"] .ntc-kind')));
     await page.selectOption("#n-kind", "signin_pause_person");
     await page.waitForFunction(() => document.querySelectorAll("#notices > li").length === 1);
     check("kinds: the filter asks for the across-devices kind on its own", callsOf("notices").slice(-1)[0].kind === "signin_pause_person" && !!(await page.$('#notices > li[data-id="902"]')));
@@ -114,7 +114,7 @@ module.exports = async (run, browser) => {
     check("numbers (Russian): the Forget question names the number", (await ru.page.textContent(".kit-confirm .kit-dlg-title")) === "Забыть: Chrome on Windows (#12)?", await ru.page.textContent(".kit-confirm .kit-dlg-title"));
     await no(ru.page);
     await go(ru.page, "#/notices"); await ru.page.waitForSelector("#notices");
-    check("kinds (Russian): the across-devices pause in Russian", /Вход приостановлен \(новые устройства одного человека\)/.test(await ru.page.textContent('#notices > li[data-id="902"] .tag.line')));
+    check("kinds (Russian): the across-devices pause in Russian", /Вход приостановлен \(новые устройства одного человека\)/.test(await ru.page.textContent('#notices > li[data-id="902"] .ntc-kind')));
     await ru.ctx.close();
   });
 
