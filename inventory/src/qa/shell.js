@@ -124,13 +124,13 @@ module.exports = async (run, browser) => {
     check("RU: dates in Russian months", /^\d{1,2} (янв|фев|мар|апр|мая|июн|июл|авг|сен|окт|ноя|дек) 202\d$/.test((await colText(page, 4))[0]), (await colText(page, 4))[0]);
     check("RU: the pager", /^Страница 1 из 1$/.test(norm(await page.textContent("#pager .pg-n"))) &&
       norm(await page.textContent("#pg-prev")) === "Назад" && norm(await page.textContent("#pg-next")) === "Далее");
-    check("RU: the filter labels", lbls[1].join() === "Статус,Бренд,Категория,Цена от,Цена до,Сортировка", lbls[1].join());
+    check("RU: the filter labels", lbls[1].join("|") === "Статус|Бренд|Категория|Цена от, сум|Цена до, сум|Сортировка", lbls[1].join("|"));
     check("RU: the title", await page.evaluate(() => document.title === "Delardi Склад"));
     check("RU: fmtDate and money", await page.evaluate(() => fmtDate("2026-11-16T09:05:00Z") === "16 ноя 2026" &&
-      fmtDate("2026-11-16T20:30:00Z") === "17 ноя 2026" && fmtMoney(31500000) === "31 500 000 сум"));
+      fmtDate("2026-11-16T20:30:00Z") === "17 ноя 2026" && fmtMoney(31500000) === "31\u00a0500\u00a0000\u00a0сум"));
     await chooseLang(page, "en");
     await settled(page);
-    check("EN: fmtDate and money", await page.evaluate(() => fmtDate("2026-11-16T09:05:00Z") === "16 Nov 2026" && fmtMoney(31500000) === "31 500 000 so'm"));
+    check("EN: fmtDate and money", await page.evaluate(() => fmtDate("2026-11-16T09:05:00Z") === "16 Nov 2026" && fmtMoney(31500000) === "31\u00a0500\u00a0000\u00a0so'm"));
     check("lang: kept for the next visit (shared key)", await page.evaluate(() => localStorage.getItem("delardi_lang") === "en"));
     check("RU: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
