@@ -10,9 +10,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 a { color: inherit; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .btn { min-width: var(--tap); }
-/* the quiet button under its older name */
-.btn.subtle { background: transparent; border-color: transparent; font-weight: 400; }
-.btn.subtle:hover { background: var(--card); }
 
 /* ---- the page: from the left edge, every block in a frame */
 main { padding: 16px 24px 96px; }

@@ -110,10 +110,6 @@ fieldset.whole { min-width: 0; margin: 0; padding: 0; border: 0; }
 /* holds an iPad's keyboard for the moment of a redraw (redraw.js) */
 .place-hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; }
 
-/* ---- buttons: the kit's; .subtle is the quiet one under its older name */
-.btn.subtle { background: transparent; border-color: transparent; font-weight: 400; }
-.btn.subtle:hover { background: var(--card); }
-
 /* ---- a box over the page (sheet): its head and its buttons stay, what is between them scrolls; from the bottom to 720 px */
 .modal { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .modal:focus { outline: none; }

@@ -23,12 +23,9 @@ main { padding: 16px 24px 64px; }
 .kit-tabs .season-mark img { display: block; }
 .kit-tabs .season-mark img[data-k="mini"] { margin-top: 12px; }
 
-/* ---- buttons: the kit's .btn, .primary, .quiet, .danger; .sm closer at the sides, as high as the others; .subtle is .quiet under its older name */
+/* ---- buttons: the kit's .btn, .primary, .quiet, .danger; .sm closer at the sides, as high as the others */
 .btn { white-space: nowrap; }
 .btn.sm { padding: 0 12px; font-size: 13px; }
-.btn.subtle { background: transparent; border-color: transparent; font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
-.btn.subtle:hover { background: var(--card); }
-.btn.subtle:disabled { color: var(--slate); border-color: transparent; background: transparent; }
 .icon-btn { min-width: var(--tap); padding: 0 8px; text-decoration: none; }
 /* a button that reads as a link */
 .linkish { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); padding: 0 4px; margin: 0; background: none; border: 0; font: inherit; color: var(--navy); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

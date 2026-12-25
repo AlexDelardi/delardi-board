@@ -19,8 +19,6 @@ a { color: inherit; }
 
 /* ----------------------------------------------------------------- buttons */
 .btn { min-width: var(--tap); white-space: nowrap; }
-.btn.subtle { background: transparent; color: var(--slate); border-color: transparent; font-weight: 400; }
-.btn.subtle:hover { background: var(--card); color: var(--navy); }
 
 /* ------------------------------------------------------------------ screens */
 main { padding: 24px 24px 96px; }

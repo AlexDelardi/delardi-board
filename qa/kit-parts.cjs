@@ -8,6 +8,10 @@
 //  3. kitFold: by the frame, a limit per table, only under the class.
 //  4. kitHeader's menuSwitches: in the menu at every size under its heading, never in the bar.
 //  5. Every plain field of the five tools has a border of at least 3:1 on white; Home's stays as it was until its step.
+//  6. On the styles of every built page: a button that is switched off, by disabled or aria-disabled, keeps its colours
+//     under the pointer, whatever its kind; the small quiet button (.btn.subtle) is one and the same everywhere; a button
+//     with no font of its own (a close sign) takes the font of the page, not the browser's. And the name of a folded total
+//     row is not in bold.
 // Invented data only. Run from anywhere:  node qa/kit-parts.cjs
 'use strict';
 const { chromium } = require('playwright');
@@ -176,6 +180,37 @@ draw();
   const h = await T.open(browser, { tool: 'home', state: 'signed-out', lang: 'en', w: 1280, h: 800 });
   const hf = await h.page.evaluate(FIELDS); await h.close();
   check('home: the border of the passcode field is at least 3:1 on white', hf.length === 1 && hf[0].ratio >= 3, hf);
+
+  // 6. the buttons, on the styles of each built page: one after the other, the pointer away and then on it
+  const bp = await browser.newPage(), KINDS = ['', 'primary', 'quiet', 'subtle', 'danger', 'primary big', 'subtle close'], OFF = [['disabled', 'disabled'], ['aria-disabled', 'aria-disabled="true"']];
+  const offs = (c, where) => OFF.map(([n, a]) => `<p><button type="button" class="btn ${c}" ${a} data-n="${where}${c || 'second'}, ${n}">Zz</button></p>`).join('');
+  const colours = (n) => { const c = getComputedStyle(n); return [c.backgroundColor, c.color, c.borderTopColor, c.textDecorationLine].join(' / '); };
+  await bp.setViewportSize({ width: 1280, height: 1600 });
+  for (const id of Object.keys(T.TOOLS)) {
+    const css = [...read((id === 'home' ? '' : id + '/') + 'index.html').matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n');
+    await bp.setContent(page0(css, 'v4', `<main style="padding:20px">${KINDS.map(c => offs(c, '')).join('')}
+      <div class="kit-confirm"><div class="kit-dlg-actions">${['', 'primary', 'danger'].map(c => offs(c, 'in a question: ')).join('')}</div></div>
+      <button type="button" class="btn subtle" id="sub">Zz</button><button type="button" class="btn subtle close" id="sign">×</button><button type="button" id="bare">×</button></main>`));
+    const moved = [];
+    for (const h of await bp.$$('[data-n]')) {
+      await bp.mouse.move(1270, 5); const a = await h.evaluate(colours), b = await h.boundingBox();
+      await bp.mouse.move(b.x + b.width / 2, b.y + b.height / 2); const c = await h.evaluate(colours);
+      if (a !== c) moved.push(await h.getAttribute('data-n') + ': ' + a + ' → ' + c);
+    }
+    check(id + ': a button that is switched off looks the same under the pointer (' + KINDS.length + ' kinds and the three of a question, both ways)', !moved.length, moved);
+    await bp.mouse.move(1270, 5);
+    const rest = await bp.$eval('#sub', colours), weight = await bp.$eval('#sub', n => getComputedStyle(n).fontWeight);
+    await bp.hover('#sub'); const over = await bp.$eval('#sub', colours);
+    check(id + ': the small quiet button is text alone in navy, underlined under the pointer', rest === 'rgba(0, 0, 0, 0) / rgb(8, 41, 102) / rgba(0, 0, 0, 0) / none' && weight === '400' && over === 'rgb(238, 241, 247) / rgb(8, 41, 102) / rgba(0, 0, 0, 0) / underline', [rest, weight, over]);
+    await bp.hover('#sign'); const sign = await bp.$eval('#sign', colours);
+    check(id + ': as a close sign it is navy, with no line under it', sign === 'rgb(238, 241, 247) / rgb(8, 41, 102) / rgba(0, 0, 0, 0) / none', sign);
+    const fonts = await bp.evaluate(() => ['#bare', 'body'].map(q => getComputedStyle(document.querySelector(q)).fontFamily));
+    check(id + ': a button without a font of its own has the font of the page', fonts[0] === fonts[1] && /Evolventa/.test(fonts[0]), fonts);
+  }
+  await bp.setViewportSize({ width: 390, height: 800 }); await bp.setContent(page0(CSS + kitFoldCss('aa', 5000), 'v4', BODY));
+  const total = await bp.evaluate(() => ['tfoot th', 'tbody th', 'tfoot td'].map(q => { const c = getComputedStyle(document.querySelector(q)); return c.fontWeight + ' ' + c.fontFamily.split(',')[0]; }));
+  check('a folded total row: its name as the names of the other blocks, Palatino and not bold; its figures bold', total[0] === total[1] && /^400 .*Palatino/.test(total[0]) && /^700/.test(total[2]), total);
+  await bp.close();
 
   await browser.close();
   console.log(pass + ' passed, ' + fail + ' failed');

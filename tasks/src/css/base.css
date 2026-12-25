@@ -44,9 +44,6 @@ main { padding: 16px 24px 96px; }
 .seg .btn[aria-pressed="true"] { position: relative; background: var(--navy); color: var(--white); font-weight: 700; }
 .seg .btn:focus-visible { z-index: 1; }
 @media (max-width: 599px) { .seg .btn { padding: 0 10px; } }
-/* the quiet button under its older name */
-.btn.subtle { background: transparent; border-color: transparent; font-weight: 400; }
-.btn.subtle:hover { background: var(--card); }
 /* how many: plain, after a name */
 .count { color: var(--slate); font: 13px/1 var(--sans); letter-spacing: 0; }
 .kit-tab .count { margin-left: 6px; }
