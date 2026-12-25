@@ -144,12 +144,14 @@ normalised as materialized (
   delete from public.cat_filter_candidates_v2 where true;
   with variant_facts as materialized (
   select v.variant_id,v.model_id,v.sort_order,case when v.to_order then v.order_price_uzs else v.price_uzs end price_uzs,f.materials,f.stone_types,f.stone_presence,f.case_mm,f.movement,f.spec_size_key,f.spec_size_meta,v.to_order,
-    v.qty_damaged+v.qty_reserved+v.qty_booked_out>0 has_held
+    v.qty_damaged+v.qty_reserved+v.qty_booked_out>0 has_held,
+    case when v.qty_damaged>0 then '["damaged"]'::jsonb else '[]'::jsonb end || case when v.qty_reserved>0 then '["reserved"]'::jsonb else '[]'::jsonb end
+      || case when v.qty_booked_out>0 then '["marketing"]'::jsonb else '[]'::jsonb end states
   from public.cat_variants v left join public.cat_variant_facets f using(variant_id)
   union all
   select null,m.model_id,null,null,
     array(select jsonb_array_elements_text(o.materials)),array(select jsonb_array_elements_text(o.stones)),
-    o.stone_presence_v2,o.case_mm_v2,o.movement_v2,o.size_key,o.size_meta,false,false
+    o.stone_presence_v2,o.case_mm_v2,o.movement_v2,o.size_key,o.size_meta,false,false,'[]'::jsonb
   from public.cat_models m join pg_temp._cat_facet_stage_v2 o using(model_id)
   where o.variant_id is null and not exists(select 1 from public.cat_variants v where v.model_id=m.model_id)
 ),
@@ -168,7 +170,7 @@ pieces as materialized (
     and not exists(select 1 from public.cat_live_incoming i where i.variant_id=v.variant_id and not exists(select 1 from public.cat_live_pieces p where p.serial=i.serial))
 ),
 normalised as materialized (
-  select v.model_id,v.variant_id,v.sort_order,p.origin,p.serial,p.price,p.size_key,p.size_meta,coalesce(v.to_order,false) to_order,coalesce(v.has_held,false) has_held,
+  select v.model_id,v.variant_id,v.sort_order,p.origin,p.serial,p.price,p.size_key,p.size_meta,coalesce(v.to_order,false) to_order,coalesce(v.has_held,false) has_held,v.states,
     to_jsonb(coalesce(v.materials,'{}'::text[])) materials,to_jsonb(coalesce(v.stone_types,'{}'::text[])) stones,
     coalesce(v.stone_presence,'unspecified') stone_presence_v2,v.case_mm case_mm_v2,v.movement movement_v2
   from variant_facts v join pieces p on p.model_id=v.model_id and p.variant_id is not distinct from v.variant_id
@@ -185,7 +187,9 @@ facts as materialized (
         case when m.to_order or m.model_id in(select pp.model_id from pieces pp where pp.origin<>'historical') then '[]'::jsonb
           when n.has_held then '["held"]'::jsonb
           when m.model_id in(select vh.model_id from variant_facts vh where vh.has_held) then '[]'::jsonb
-          else '["out"]'::jsonb end,
+          else '["out"]'::jsonb end ||
+        -- and each state a piece of this colour is in (booked out reads "Marketing"), whatever else of the design can be had
+        n.states,
       'materials',n.materials,'stone_types',n.stones,
       'stone_presence',jsonb_build_array(n.stone_presence_v2),
       'movements',case when n.movement_v2 is null then '[]'::jsonb else jsonb_build_array(n.movement_v2) end,

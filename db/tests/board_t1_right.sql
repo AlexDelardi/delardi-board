@@ -11,8 +11,8 @@ begin
   insert into board_users(name, signin_hash, active, can_view_board) values ('Zz Old', 'zz-hash-b1-2', true, true) returning id into v_old;
   delete from acc_log;
 
-  -- the list the tool manages: 26 keys (two more since wave 4.1), none of them the Board's
-  assert cardinality(acc_right_keys()) = 26 and not 'can_view_board' = any (acc_right_keys()), 'keys: ' || array_to_string(acc_right_keys(), ',');
+  -- the list the tool manages: 27 keys (two more since wave 4.1, one since cat_state_01), none of them the Board's
+  assert cardinality(acc_right_keys()) = 27 and not 'can_view_board' = any (acc_right_keys()), 'keys: ' || array_to_string(acc_right_keys(), ',');
 
   -- switching it is refused with the same sentence as the unused refund right, and nothing changes
   begin perform acc_set_right('Zz Boss', v_old, 'can_view_board', false); e := null; exception when others then e := sqlerrm; st := sqlstate; end;
@@ -28,9 +28,9 @@ begin
 
   -- the snapshot lists the holder without error, and shows no Board right
   d := acc_snapshot('Zz Boss');
-  assert jsonb_array_length(d->'rights') = 26 and not d->'rights' ? 'can_view_board', 'snapshot rights: ' || (d->'rights')::text;
+  assert jsonb_array_length(d->'rights') = 27 and not d->'rights' ? 'can_view_board', 'snapshot rights: ' || (d->'rights')::text;
   select z into p from jsonb_array_elements(d->'people') z where z->>'name' = 'Zz Old';
-  assert p is not null and not p->'rights' ? 'can_view_board' and (select count(*) from jsonb_object_keys(p->'rights')) = 26, 'the holder is listed: ' || coalesce(p::text, 'missing');
+  assert p is not null and not p->'rights' ? 'can_view_board' and (select count(*) from jsonb_object_keys(p->'rights')) = 27, 'the holder is listed: ' || coalesce(p::text, 'missing');
 
   -- the old login log: rows filed under the Board (and any tool name nobody knows) are kept and listed without error
   insert into usage_logins(at, who, tool) values (now() - interval '1 hour', 'Zz Old', 'board'), (now() - interval '2 hours', 'Zz Old', 'zz-gone');

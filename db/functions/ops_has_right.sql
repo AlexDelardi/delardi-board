@@ -14,6 +14,8 @@ AS $function$
                         when 'view_cost' then u.can_view_cost
                         when 'view_performance' then u.can_view_performance
                         when 'manage_catalogue' then u.can_view_catalogue and u.can_manage_catalogue
+                        -- Reserved and Marketing, set in the Catalogue: a right of its own, or "Manage stock"
+                        when 'reserve_pieces' then u.can_view_catalogue and (u.can_reserve_pieces or u.can_manage_stock)
                         when 'manage_till' then u.can_manage_till   -- wave 4.2a: "Manage the till" (above 40% discount)
                         else false end
       from board_users u
