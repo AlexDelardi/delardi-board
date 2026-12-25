@@ -234,7 +234,7 @@ async function loadAll(live) {
   if (!isList(rows)) throw START_SLOW;
   S.rows = rows.rows; S.total = rows.total || 0; S.error = null;
 }
-// After a write: the counts and the list move, quietly, behind the open card.
+// After a write: the counts and the list move, quietly, behind the open card. Done when every answer is in.
 async function refreshBehind() {
   const session = S.session;
   if (S.locked) return;
@@ -245,9 +245,10 @@ async function refreshBehind() {
     renderScoreboard();
   } catch (e) { /* the list reload below reports trouble */ }
   if (S.locked || S.session !== session) return;
-  if (S.view === "insights") loadInsights(); else S.ins = null;
-  if (S.view === "cockpit") loadCockpit(); else S.ck = null;
-  loadList();
+  const view = S.view === "insights" ? loadInsights() : S.view === "cockpit" ? loadCockpit() : null;
+  if (S.view !== "insights") S.ins = null;
+  if (S.view !== "cockpit") S.ck = null;
+  await Promise.all([view, loadList()]);
 }
 
 /* ------------------------------------------------------------------ header */

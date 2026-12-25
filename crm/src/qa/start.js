@@ -147,6 +147,37 @@ module.exports = async (run, browser) => {
       }
   });
 
+  // the same with the tool open: an answer after a call that got none says "Connection is back." and the screen is read again,
+  // once. What that reading itself brings (one of its calls has no answer, the next has) is not the line coming back again
+  await run("the line is back, the tool is open: the screen is read again once", async () => {
+    for (const [name, view, card, who] of [["the list", "", "", "stats"], ["the list", "", "", "reference"], ["Insights", "insights", "", "insights"], ["the Cockpit", "cockpit", "", "clients"], ["a client", "", "DLD-0001", "client"]]) {
+      const N = `the line, ${name}, no answer to ${who}: `, { ctx, page, errors } = await setup(browser, IPAD, { view });
+      if (card) { await page.evaluate((c) => openCard(c), card); await page.waitForSelector("#drawer .card-tabs"); }
+      await page.waitForTimeout(200);
+      const n = {}, st = { who };
+      await page.route("https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/**", async (r) => {
+        let b = {};
+        try { b = JSON.parse(r.request().postData() || "{}"); } catch (e) { /* the preflight */ }
+        if (!b.action) return r.fallback();
+        n[b.action] = (n[b.action] || 0) + 1;
+        if (b.action === st.who) return r.abort("failed");
+        await new Promise((go) => setTimeout(go, 40)); return r.fallback();
+      });
+      const most = () => Math.max(...Object.values(n)), toasted = () => page.evaluate(() => document.querySelector("#toast").textContent);
+      await page.evaluate(() => { netDown(); call("ping").catch(() => {}); });
+      await page.waitForFunction(() => document.querySelector("#toast").textContent === "Connection is back.", null, { timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(900);
+      const first = most();
+      check(N + "said, and read again once", (await toasted()) === "Connection is back." && first >= 1 && first <= 2, JSON.stringify(n));
+      await page.waitForTimeout(500);
+      check(N + "then the page rests", most() === first, JSON.stringify(n));
+      // the browser says it itself: read again, now that everything answers
+      st.who = ""; await page.evaluate(() => { netDown(); window.dispatchEvent(new Event("online")); }); await page.waitForTimeout(600);
+      check(N + "the browser's own word reads it again", most() > first && most() <= first + 2 && await page.evaluate(() => !S.offline && document.querySelector("#net").hidden) && errors.length === 0, JSON.stringify(n) + errors.join(" | "));
+      await ctx.close();
+    }
+  });
+
   await run("start fails: the words follow the language, the parts fit", async () => {
     for (const w of [360, 390, 768, 1280]) {
       const { ctx, page, errors } = await failing([FAULT], { vp: { width: w, height: 800 }, setup: w < 1000 ? { touch: true } : {} });

@@ -57,8 +57,7 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
 // form: takeFresh in app.js).
 async function quietRefresh() {
   if (S.locked || !S.session) return;
-  refreshBehind();
-  if (S.cardId && !S.busy) refreshCard();          // app.js: an answer older than a save is dropped there
+  await Promise.all([refreshBehind(), S.cardId && !S.busy ? refreshCard() : null]);          // app.js: an answer older than a save is dropped there
 }
 // No connection: the page says so, rather than passing old figures off as
 // current. Nothing is cached for offline use; when the connection is back the
@@ -75,15 +74,18 @@ function renderNet() {
   document.body.classList.toggle("offline", on);
 }
 function netDown() { if (!S.offline) { S.offline = true; renderNet(); } }
-// An answer came. Of a start that has failed it never is one (call, app.js): what still comes in after it changes nothing.
-function netUp() {
+// An answer came (of a start that has failed it never is one: call, app.js), or the browser says that the line is back
+// (said). The screen is read again, once: while it is, one of its calls without an answer and the next with one is not the
+// line coming back again.
+let reading = null;
+function netUp(said) {
   if (!S.offline) return;
   S.offline = false; renderNet();
-  if (S.locked) return;                            // an answer to the start itself: it says how it went
+  if (S.locked || (reading && !said)) return;      // locked: an answer to the start itself, which says how it went
   toast(tr("Connection is back."));
-  quietRefresh();
+  const now = reading = quietRefresh().finally(() => { if (reading === now) reading = null; });
 }
 window.addEventListener("offline", netDown);
 // The browser says that the line is back. The one thing that starts a tool again that could not open: once each time it is said.
-window.addEventListener("online", () => { if (startPage() && S.startErr && S.offline) start(); else netUp(); });
+window.addEventListener("online", () => { if (startPage() && S.startErr && S.offline) start(); else netUp(true); });
 if (navigator.onLine === false) S.offline = true;

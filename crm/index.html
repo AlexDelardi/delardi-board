@@ -1539,9 +1539,10 @@ async function refreshBehind() {
     renderScoreboard();
   } catch (e) { }
   if (S.locked || S.session !== session) return;
-  if (S.view === "insights") loadInsights(); else S.ins = null;
-  if (S.view === "cockpit") loadCockpit(); else S.ck = null;
-  loadList();
+  const view = S.view === "insights" ? loadInsights() : S.view === "cockpit" ? loadCockpit() : null;
+  if (S.view !== "insights") S.ins = null;
+  if (S.view !== "cockpit") S.ck = null;
+  await Promise.all([view, loadList()]);
 }
 
 const TOOL_ID = "crm";
@@ -6254,8 +6255,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
 async function quietRefresh() {
   if (S.locked || !S.session) return;
-  refreshBehind();
-  if (S.cardId && !S.busy) refreshCard();
+  await Promise.all([refreshBehind(), S.cardId && !S.busy ? refreshCard() : null]);
 }
 Object.assign(S, { offline: false });
 function renderNet() {
@@ -6269,15 +6269,16 @@ function renderNet() {
   document.body.classList.toggle("offline", on);
 }
 function netDown() { if (!S.offline) { S.offline = true; renderNet(); } }
-function netUp() {
+let reading = null;
+function netUp(said) {
   if (!S.offline) return;
   S.offline = false; renderNet();
-  if (S.locked) return;
+  if (S.locked || (reading && !said)) return;
   toast(tr("Connection is back."));
-  quietRefresh();
+  const now = reading = quietRefresh().finally(() => { if (reading === now) reading = null; });
 }
 window.addEventListener("offline", netDown);
-window.addEventListener("online", () => { if (startPage() && S.startErr && S.offline) start(); else netUp(); });
+window.addEventListener("online", () => { if (startPage() && S.startErr && S.offline) start(); else netUp(true); });
 if (navigator.onLine === false) S.offline = true;
 
 Object.assign(RU, {
