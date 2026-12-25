@@ -1,20 +1,13 @@
 // The Task tracker's checks: saving beside somebody else, a way out while a save runs, an answer that never came. (node qa/test.js saves)
-const { mock, yes, no, cfInfo, check, setup, callsOf, toastText, go, other, taskOf, stayed, undoText, reading, edit } = require("./lib");
+const { mock, yes, no, cfInfo, check, setup, callsOf, toastText, go, other, taskOf, stayed, undoText, reading, edit, readTitle, openTitle, clash, answer } = require("./lib");
 
 const RING = "Call back about the ring size", STOCK = "Count the showcase stock";
-// opened to be read, then Edit; after Save the task is read again, with its new values
-const openTitle = async (page, title) => { await readTitle(page, title); await edit(page); };
-const readTitle = async (page, title) => { await page.evaluate((t) => { openTask(S.doc.tasks.find((x) => x.title === t).task_id); }, title); await reading(page, title); };
+// after Save the task is read again, with its new values
 const saved = (page) => reading(page);
 const closed = (page) => page.waitForSelector("#task-panel", { state: "detached" });
 const sent = () => callsOf("save").map((c) => c.task);
 const row = (page, title) => page.evaluate((t) => { const x = S.doc.tasks.find((y) => y.title === t); return x && { owner: x.owner, status: x.status, due: x.due_on, notes: x.notes, steps: x.checklist.map((c) => c.body) }; }, title);
-// The question when two people changed the same field: its title, what it says, and each field with theirs and mine
 const CLASH = "#clash";
-const clash = async (page) => { await page.waitForSelector(CLASH); return page.evaluate(() => { const t = (n) => (n ? n.textContent : "").replace(/\s+/g, " ").trim(), d = document.querySelector("#clash").closest(".kit-dlg");
-  return { title: t(d.querySelector(".kit-dlg-title")), says: t(d.querySelector(".kit-calm")), rows: [...d.querySelectorAll("#clash > div")].map((r) => [t(r.querySelector("dt")), t(r.querySelector(".theirs")), t(r.querySelector(".mine"))]),
-    buttons: [...d.querySelectorAll(".kit-dlg-actions button")].map(t) }; }); };
-const answer = async (page, label) => { await page.waitForTimeout(350); await page.click(`.kit-dlg-actions button:text-is("${label}")`); await page.waitForSelector(CLASH, { state: "detached" }); };
 const quiet = (page, ms = 250) => page.waitForTimeout(ms);
 const noQuestion = (page) => page.evaluate(() => !document.querySelector(".kit-dlg"));
 const wide = { width: 1280, height: 800 };

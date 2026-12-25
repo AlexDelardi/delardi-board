@@ -163,6 +163,15 @@ async function doubleTap(page, sel, gap) {
 // An open task is there to be read (title: which one); Edit, in its head, brings the form.
 const reading = (page, title) => page.waitForFunction((t) => S.panel && S.panel.task && !S.panel.busy && (!t || S.panel.task.title === t) && document.querySelector("#task-read"), title || null);
 const edit = async (page) => { await page.click("#panel-edit"); await page.waitForSelector("#task-form"); };
+// The same by the task's title, wherever its row stands: opened to be read, or with its form.
+const readTitle = async (page, title) => { await page.evaluate((t) => { openTask(S.doc.tasks.find((x) => x.title === t).task_id); }, title); await reading(page, title); };
+const openTitle = async (page, title) => { await readTitle(page, title); await edit(page); };
+// The question when two people changed the same field: its title, what it says, and each field with theirs and mine
+const clash = async (page) => { await page.waitForSelector("#clash"); return page.evaluate(() => { const t = (n) => (n ? n.textContent : "").replace(/\s+/g, " ").trim(), d = document.querySelector("#clash").closest(".kit-dlg");
+  return { title: t(d.querySelector(".kit-dlg-title")), says: t(d.querySelector(".kit-calm")), rows: [...d.querySelectorAll("#clash > div")].map((r) => [t(r.querySelector("dt")), t(r.querySelector(".theirs")), t(r.querySelector(".mine"))]),
+    buttons: [...d.querySelectorAll(".kit-dlg-actions button")].map(t) }; }); };
+// Its answer: the button is pressed, and that question is gone (another one may stand there by then).
+const answer = async (page, label) => { await page.waitForTimeout(350); const d = await page.$("#clash"); await page.click(`.kit-dlg-actions button:text-is("${label}")`); await page.waitForFunction((n) => !n.isConnected, d); };
 // The archive: its rows, once it is there; and whether the focus is on this one.
 const archRows = (page) => page.$$eval("#archive-list .task", (ns) => ns.map((n) => n.querySelector(".task-title").textContent));
 const archList = (page) => page.waitForFunction(() => document.querySelector("#archive-list, #archive-empty, #archive-err"));
@@ -173,5 +182,5 @@ module.exports = {
   fs, path, mock, HTML_FILE, PAGE_URL, API, SHOTS, BUILT, CF, yes, no, cfInfo, rowsAre, results, check, recordGates,
   setup, SESSION_KEY, sessionFor, login, gates, handedOver, loaded, noHScroll, titles, callsOf, toastText, go,
   barParts, barTitle, openMenu, closeMenu, chooseLang, shot, archRows, archList, focusIs, counts,
-  other, taskOf, stayed, toastOn, undoText, doubleTap, reading, edit,
+  other, taskOf, stayed, toastOn, undoText, doubleTap, reading, edit, readTitle, openTitle, clash, answer,
 };
