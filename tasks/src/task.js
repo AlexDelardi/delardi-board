@@ -181,6 +181,7 @@ function renderPanel() {
   const place = same && side.wanted && document.activeElement === side ? side.wanted : focusTake(side);
   try {
     side.replaceChildren(...drawPanel(p, full));
+    growAll();
     side.shows = p; side.full = full; side.wanted = null;
     side.setAttribute("aria-label", !p.task && !p.id ? tr("New task") : p.task ? p.task.title : tr("Tasks"));
     if (full) { side.setAttribute("role", "dialog"); side.setAttribute("aria-modal", "true"); } else { side.removeAttribute("role"); side.removeAttribute("aria-modal"); }
@@ -344,8 +345,9 @@ function fieldRight(p, id) { if (p.wrong[id]) { delete p.wrong[id]; fieldSay($("
 const cannotSee = (name) => ((S.doc && S.doc.people) || []).some((x) => x.name === name && x.sensitive === false);
 const REFUSED_SENSITIVE = "That person cannot see sensitive tasks. Choose another person.";
 function wrongPerson(who, back) {
-  kitDialog({ title: tr("Not the right person"), body: el("p", { class: "kit-calm", id: "wrong-person", text: tr("{who} cannot see sensitive tasks. Choose another person.", { who }) }), lang: LANG,
+  const d = kitDialog({ title: tr("Not the right person"), body: el("p", { class: "kit-calm", id: "wrong-person", text: tr("{who} cannot see sensitive tasks. Choose another person.", { who }) }), lang: LANG,
     actions: [{ label: tr("OK"), primary: true }], onClose: back });
+  d.el.querySelector(".kit-dlg").classList.add("kit-confirm");           // the kit's look of a question's buttons
 }
 // The service refused it: the one of the two that this person has changed goes back to what it was.
 function refusedPerson(p, sent) {

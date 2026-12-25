@@ -22,10 +22,11 @@
 .task-read > * { margin: 0; }
 .task-read .title { font-size: 26px; overflow-wrap: anywhere; }
 .task-read .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; }
-/* the owner's name in capitals over it is the widest word of the four in Russian */
-@media (min-width: 1101px) { #t-facts { grid-template-columns: minmax(max-content, 1.2fr) repeat(3, minmax(0, 1fr)); } }
+/* the heading of the first is the longest word of the four in Russian */
+@media (min-width: 1101px) { #t-facts { grid-template-columns: minmax(132px, 1.2fr) repeat(3, minmax(0, 1fr)); } }
 .status-now { display: flex; }
 .status-now .btn { flex: 1 1 auto; }
+@container kit-frame (max-width: 400px) { #t-status { display: grid; grid-template-columns: 1fr 1fr; } }      /* two and two, not three and one; in the form too */
 /* a link to a client or a piece: a tag with an area of 44 px around it */
 .tag-links { display: flex; flex-wrap: wrap; gap: 0 8px; }
 .tag-link { display: inline-flex; align-items: center; min-width: var(--tap); min-height: var(--tap); max-width: 100%; text-decoration: none; }
@@ -55,6 +56,8 @@
 .add-row { display: flex; gap: 8px; margin-top: 6px; }
 .add-row.top { align-items: flex-start; }
 .add-row :is(input, textarea) { flex: 1 1 auto; min-width: 0; }
+.add-row .btn { flex: none; }
+@container kit-frame (max-width: 480px) { .add-row.top { flex-direction: column; align-items: stretch; } }      /* the comment needs the width: Send under it */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 2px; min-height: var(--tap); padding-left: 12px; background: var(--card); }
 .chip a { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); color: var(--navy); overflow-wrap: anywhere; }
@@ -71,6 +74,7 @@
 
 /* ---- the comments, and under them the history, who added it, Archive */
 .comment { padding: 12px 0; border-bottom: 1px solid var(--mist); }
+.comment:first-child { padding-top: 0; }
 .comment .small { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
 .comment .small b { color: var(--navy-deep); }
 .comment p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
