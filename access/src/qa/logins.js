@@ -24,7 +24,7 @@ module.exports = async (run, browser) => {
     mock.failNext = "logins";
     await page.selectOption("#l-days", "7"); await page.waitForSelector("#logins-err");
     check("logins: a failure is said, with a way to try again", /Something went wrong/.test(await page.textContent("#logins-err")));
-    await page.click("#logins-err button"); await page.waitForSelector("#usage");
+    await page.click("#logins-err button"); await page.waitForFunction(() => S.logins && !S.logins.busy);   // the old table stands meanwhile
     check("logins: trying again works", callsOf("logins").slice(-1)[0].days === 7 && (await page.textContent("#logins-period")) === "From 25 Feb 2031 to 3 Mar 2031: the last 7 days.");
     check("logins: no script errors", errors.length === 0, errors);
     await shot(page, "a05-logins");
