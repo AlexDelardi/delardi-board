@@ -84,6 +84,14 @@ begin
     t.piece_ref := left(nullif(btrim(coalesce(p_task->>'piece_ref', '')), ''), 80); v_changed := array_append(v_changed, 'piece'::text);
   end if;
 
+  -- a sensitive task is not given to somebody who cannot see it (the owner, 25 Dec 2026; wave 6, slice 6.6). Asked when this save
+  -- changes the owner or the mark, of the row as it is under the lock; the rule is the one of tsk_me. Nobody as owner is fine, and
+  -- a task that stood that way before can still be changed in its other fields.
+  if t.sensitive and t.owner is not null and v_changed && array['owner', 'sensitive']
+     and not exists (select 1 from board_users u where u.id = t.owner_id and u.active and u.can_view_sensitive and u.can_use_backoffice_tasks) then
+    raise exception 'That person cannot see sensitive tasks. Choose another person.';
+  end if;
+
   update tsk_tasks set scope_id = t.scope_id, title = t.title, notes = t.notes, owner = t.owner, owner_id = t.owner_id, helper = t.helper, due_on = t.due_on, priority = t.priority,
          status = t.status, done_at = t.done_at, sensitive = t.sensitive, piece_ref = t.piece_ref, updated_at = now() where task_id = t.task_id;
 
