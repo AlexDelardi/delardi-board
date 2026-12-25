@@ -174,7 +174,7 @@ draw();
   }
   const h = await T.open(browser, { tool: 'home', state: 'signed-out', lang: 'en', w: 1280, h: 800 });
   const hf = await h.page.evaluate(FIELDS); await h.close();
-  check('home: the passcode field keeps its sky line until its own step', hf.length === 1 && hf[0].colour === 'rgb(143, 168, 204)', hf);
+  check('home: the border of the passcode field is at least 3:1 on white', hf.length === 1 && hf[0].ratio >= 3, hf);
 
   await browser.close();
   console.log(pass + ' passed, ' + fail + ' failed');
