@@ -181,10 +181,19 @@ module.exports = async (run, browser) => {
     for (const lang of ["en", "ru"]) {
       await page.evaluate((l) => setLang(l), lang); await page.emulateMedia({ media: "print" }); await page.waitForTimeout(60);
       const r = await page.evaluate(() => { const t = document.querySelector("#yr-months"), end = t.closest(".frame").getBoundingClientRect().right, total = t.tFoot.rows[0].cells[1], g = document.createRange(); g.selectNodeContents(total);
-        return { over: Math.round(t.getBoundingClientRect().right - end), lines: Math.round(g.getBoundingClientRect().height / parseFloat(getComputedStyle(total).lineHeight)), sum: total.textContent }; });
+        // the least room between what stands in two cells beside each other, and the space inside a figure, that of its thousands
+        const at = (n, a, b) => { const x = document.createRange(); if (b) { x.setStart(n, a); x.setEnd(n, b); } else x.selectNodeContents(n); return [...x.getClientRects()].filter((q) => q.width); };
+        let least = 99, pair = ""; for (const row of t.rows) [...row.cells].forEach((c, i, all) => { if (!i) return; const x = Math.min(...at(c).map((q) => q.left)) - Math.max(...at(all[i - 1]).map((q) => q.right)); if (x < least) { least = x; pair = all[i - 1].textContent + " | " + c.textContent; } });
+        const sum = total.firstChild, gap = sum.data.lastIndexOf("\u00a0"), inner = at(sum, gap, gap + 1)[0].width, line = [...t.rows].every((row) => [...row.cells].slice(1).every((c) => getComputedStyle(c).borderLeftStyle === "solid"));
+        return { over: Math.round(t.getBoundingClientRect().right - end), lines: Math.round(g.getBoundingClientRect().height / parseFloat(getComputedStyle(total).lineHeight)), sum: total.textContent, least: Math.round(least * 10) / 10, pair, inner: Math.round(inner * 10) / 10, line }; });
       check("paper, year, " + lang + ", sums of eleven digits: inside the frame, a total on one line", r.over <= 0 && r.lines === 1 && r.sum.length > 12, JSON.stringify(r));
+      check("paper, year, " + lang + ": two figures beside each other stand apart: a line between them, and twice the room there is inside a figure", r.line && r.least >= 4.9 && r.least >= 2 * r.inner, JSON.stringify(r));
       await page.emulateMedia({ media: null });
     }
+    // a long name is parted on paper only (year.js PARTED)
+    await page.setViewportSize({ width: 1112, height: 800 }); await page.waitForTimeout(80);
+    const whole = await page.$$eval("#yr-months thead th", (ns) => ns.filter((n) => n.textContent.includes("\u00ad")).map((n) => { const g = document.createRange(); g.selectNodeContents(n); return new Set([...g.getClientRects()].map((q) => Math.round(q.top))).size; }));
+    check("year 1112, on the screen: the same names are not parted", whole.join() === "1,1", whole.join());
     check("paper, ten times the sums: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close(); mock.handle = own;
   });

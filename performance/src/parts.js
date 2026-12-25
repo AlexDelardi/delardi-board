@@ -91,7 +91,7 @@ const loadingBox = (id, text) => el("p", { class: "loading", role: "status", "ar
    frame is `fold` px wide or narrower inside (ui/fold.js; more: extra rules for that state). Draw it in a frame.
    level: in a block the figures side by side stand on one line, whether their names take one line or two.
    paper: it fits a sheet of A4 upright as a table (css/print.css), so what is said of the blocks is for a screen only.
-   cols: [{ label, r, cls, sr }]: r a figure (right), sr a heading only read out. rows and foot: { cells, attrs } or a plain
+   cols: [{ label, r, cls, sr, head }]: r a figure (right), sr a heading only read out, head the label as the head writes it. rows and foot: { cells, attrs } or a plain
    list of cells; the first cell is the row's name. A cell: words, a node, a list of them, or { text, kids, cls, title }; empty ("" or
    null) it is left out of a block. */
 const foldKnown = {};
@@ -107,7 +107,7 @@ function kitTable(o) {
   const row = (r) => { const cells = Array.isArray(r) ? r : r.cells; return el("tr", (!Array.isArray(r) && r.attrs) || {}, cells.map(cell)); };
   return el("table", { class: "tbl " + o.cls + (o.paper ? " paper" : ""), id: o.id || null },
     o.caption ? el("caption", { class: "sr-only", text: o.caption }) : null,
-    el("thead", {}, el("tr", {}, o.cols.map((c) => el("th", { scope: "col", class: [c.r ? "r" : "", c.cls || ""].filter(Boolean).join(" ") || null }, c.sr ? el("span", { class: "sr-only", text: c.label }) : c.label)))),
+    el("thead", {}, el("tr", {}, o.cols.map((c) => el("th", { scope: "col", class: [c.r ? "r" : "", c.cls || ""].filter(Boolean).join(" ") || null }, c.sr ? el("span", { class: "sr-only", text: c.label }) : c.head || c.label)))),
     el("tbody", {}, o.rows.map(row)), o.foot ? el("tfoot", {}, row(o.foot)) : null);
 }
 

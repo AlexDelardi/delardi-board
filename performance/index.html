@@ -493,7 +493,7 @@ fieldset.whole { min-width: 0; margin: 0; padding: 0; border: 0; }
 @media print, (min-width: 721px) and (max-width: 1060px) { #screen-year .head-card .lbl { display: flex; align-items: flex-end; min-height: 2.8em; } }
 .tbl.yr-months { font-size: 14px; }
 .tbl.yr-months :is(th, td), .tbl.yr-months tbody th[scope="row"] { padding-left: 8px; padding-right: 8px; }
-.tbl.yr-months thead th { white-space: normal; letter-spacing: .04em; }
+.tbl.yr-months thead th { white-space: normal; letter-spacing: .04em; -webkit-hyphens: none; hyphens: none; }
 @container kit-frame (max-width: 1110px) { .tbl.yr-months { font-size: 13px; } .tbl.yr-months :is(th, td), .tbl.yr-months tbody th[scope="row"] { padding-left: 6px; padding-right: 6px; } .tbl.yr-months thead th { letter-spacing: .01em; } }
 .tbl.yr-months td { white-space: nowrap; }
 .tbl.yr-months tr.off :is(th, td) { color: var(--slate); }
@@ -770,8 +770,13 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
   .tbl.br-table.paper thead th:first-child { min-width: 0; }
   .tbl.inc-sellers.paper td.r { white-space: nowrap; }
   .tbl.inc-sellers.paper td.words { white-space: normal; }
-  .tbl.yr-months.paper :is(td, tfoot th[scope="row"], thead th):not(:first-child) { padding-left: 1px; }
-  .tbl.yr-months.paper :is(td, tfoot th[scope="row"], thead th):not(:last-child) { padding-right: 1px; }
+  .tbl:is(.yr-months, .br-table, .inc-sellers).paper td.r { word-spacing: -.06em; }
+  .tbl:is(.yr-months, .br-table).paper :is(td, thead th):not(:first-child) { border-left: 1px solid var(--mist); }
+  .tbl:is(.yr-months, .br-table).paper thead th:not(:first-child) { border-left-color: var(--sky); }
+  .tbl.yr-months.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):first-child { padding-left: 4px; }
+  .tbl.yr-months.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):last-child { padding-right: 4px; }
+  .tbl.yr-months.paper thead th { -webkit-hyphens: manual; hyphens: manual; }
+  .tbl.yr-months.paper thead th:is(:first-child, :nth-child(10)) { width: 1px; }
   .tbl.yr-months th a { display: inline; }
   .tbl.paper .tag { padding: 1px 4px; letter-spacing: 0; }
   .tbl.tickets :is(th, td):last-child:is(.act, :has(.sr-only)) { display: none; }
@@ -3418,7 +3423,7 @@ function kitTable(o) {
   const row = (r) => { const cells = Array.isArray(r) ? r : r.cells; return el("tr", (!Array.isArray(r) && r.attrs) || {}, cells.map(cell)); };
   return el("table", { class: "tbl " + o.cls + (o.paper ? " paper" : ""), id: o.id || null },
     o.caption ? el("caption", { class: "sr-only", text: o.caption }) : null,
-    el("thead", {}, el("tr", {}, o.cols.map((c) => el("th", { scope: "col", class: [c.r ? "r" : "", c.cls || ""].filter(Boolean).join(" ") || null }, c.sr ? el("span", { class: "sr-only", text: c.label }) : c.label)))),
+    el("thead", {}, el("tr", {}, o.cols.map((c) => el("th", { scope: "col", class: [c.r ? "r" : "", c.cls || ""].filter(Boolean).join(" ") || null }, c.sr ? el("span", { class: "sr-only", text: c.label }) : c.head || c.label)))),
     el("tbody", {}, o.rows.map(row)), o.foot ? el("tfoot", {}, row(o.foot)) : null);
 }
 
@@ -3930,6 +3935,7 @@ function monthsWords(list) {
   list.forEach((m) => { const r = runs[runs.length - 1]; if (r && addMonths(r[1], 1) === m) r[1] = m; else runs.push([m, m]); });
   return runs.map(([a, b]) => (a === b ? monthLow(a) : tr("{a} to {b}", { a: monthLow(a), b: monthLow(b) }))).join(", ");
 }
+const PARTED = { "Conversion": "Conver\u00adsion", "Конверсия": "Конвер\u00adсия", "Изменение": "Изме\u00adнение" };
 const noPlanWords = (list) => tr(list.length > 1 ? "{m} have no plan" : "{m} has no plan", { m: monthsWords(list) });
 function valuesUnder(chart, id, table) { chart.append(folded(id + "-values", tr("Show the values"), table)); return chart; }
 
@@ -3987,7 +3993,7 @@ function renderYear(main) {
   const opens = (k) => monthIn(k, S.span.first, lastMonth()), fell = (m) => m.inside && m.lyNet && m.net !== null && !f.none && !(m.state === "running" && !m.net && !m.tickets);
   const head = [["Month"], ["Net sales", 1], ["Last year", 1], ["Change", 1], ["Plan", 1], ["Tickets", 1], ["NSPT", 1], ["UPT", 1], ["Discount", 1], ["Large tickets, value", 1], ["Conversion", 1]];
   sec.append(frame(tr("Month by month"), f.over ? "" : tr("Total: {p}", { p: LANG === "ru" ? period.toLowerCase() : period }), [kitTable({ cls: "yr-months", id: "yr-months", fold: 1000, level: true, paper: true, more: ".tbl.yr-months { font-size: 15px; }\n.tbl.yr-months th a { margin: -4px 0; }\n.tbl.yr-months :is(tbody, tfoot) th[scope=\"row\"], .tbl.yr-months td { padding: 0; }\n.tbl.yr-months tr.off td.none { display: none; }", caption: tr("Month by month"),
-    cols: head.map(([label, r]) => ({ label: tr(label), r })),
+    cols: head.map(([label, r]) => ({ label: tr(label), r, head: PARTED[tr(label)] })),
     rows: ms.map((m) => ({ attrs: { class: m.begun ? null : "off", "data-month": m.key }, cells: [[opens(m.key) ? el("a", { href: "#/month/" + m.key, text: monthName(m.key, true) }) : monthName(m.key, true), m.state === "running" ? [" ", el("span", { class: "small so-far", text: tr("so far") })] : null],
       own(fmtAmt(m.net), m), fmtAmt(m.lyNet), own(fell(m) ? fmtChange(m.net, m.lyNet) : "—", m), fmtAmt(m.plan)]
       .concat([fmtNum(m.tickets), fmtAmt(m.atv), fmtNum(m.upt, 2), fmtPct(m.discount), fmtAmt(m.large), fmtPct(m.conversion, 0)].map((t) => own(t, m))) })),

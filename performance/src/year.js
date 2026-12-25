@@ -29,6 +29,8 @@ function monthsWords(list) {
   list.forEach((m) => { const r = runs[runs.length - 1]; if (r && addMonths(r[1], 1) === m) r[1] = m; else runs.push([m, m]); });
   return runs.map(([a, b]) => (a === b ? monthLow(a) : tr("{a} to {b}", { a: monthLow(a), b: monthLow(b) }))).join(", ");
 }
+// On paper three long names over short figures may be parted, or the sums of a year of eleven digits have no room (css/print.css)
+const PARTED = { "Conversion": "Conver\u00adsion", "Конверсия": "Конвер\u00adсия", "Изменение": "Изме\u00adнение" };
 const noPlanWords = (list) => tr(list.length > 1 ? "{m} have no plan" : "{m} has no plan", { m: monthsWords(list) });
 // "Show the values" under a chart, with a table of the screen's own (charts.js makes the plain ones).
 function valuesUnder(chart, id, table) { chart.append(folded(id + "-values", tr("Show the values"), table)); return chart; }
@@ -96,7 +98,7 @@ function renderYear(main) {
   const opens = (k) => monthIn(k, S.span.first, lastMonth()), fell = (m) => m.inside && m.lyNet && m.net !== null && !f.none && !(m.state === "running" && !m.net && !m.tickets);      // begun and nothing sold yet is no fall
   const head = [["Month"], ["Net sales", 1], ["Last year", 1], ["Change", 1], ["Plan", 1], ["Tickets", 1], ["NSPT", 1], ["UPT", 1], ["Discount", 1], ["Large tickets, value", 1], ["Conversion", 1]];
   sec.append(frame(tr("Month by month"), f.over ? "" : tr("Total: {p}", { p: LANG === "ru" ? period.toLowerCase() : period }), [kitTable({ cls: "yr-months", id: "yr-months", fold: 1000, level: true, paper: true, more: ".tbl.yr-months { font-size: 15px; }\n.tbl.yr-months th a { margin: -4px 0; }\n.tbl.yr-months :is(tbody, tfoot) th[scope=\"row\"], .tbl.yr-months td { padding: 0; }\n.tbl.yr-months tr.off td.none { display: none; }", caption: tr("Month by month"),
-    cols: head.map(([label, r]) => ({ label: tr(label), r })),
+    cols: head.map(([label, r]) => ({ label: tr(label), r, head: PARTED[tr(label)] })),
     rows: ms.map((m) => ({ attrs: { class: m.begun ? null : "off", "data-month": m.key }, cells: [[opens(m.key) ? el("a", { href: "#/month/" + m.key, text: monthName(m.key, true) }) : monthName(m.key, true), m.state === "running" ? [" ", el("span", { class: "small so-far", text: tr("so far") })] : null],
       own(fmtAmt(m.net), m), fmtAmt(m.lyNet), own(fell(m) ? fmtChange(m.net, m.lyNet) : "—", m), fmtAmt(m.plan)]
       .concat([fmtNum(m.tickets), fmtAmt(m.atv), fmtNum(m.upt, 2), fmtPct(m.discount), fmtAmt(m.large), fmtPct(m.conversion, 0)].map((t) => own(t, m))) })),
