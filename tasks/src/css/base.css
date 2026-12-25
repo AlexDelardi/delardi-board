@@ -1,0 +1,71 @@
+/* ===========================================================================
+   The Task tracker's own styles on top of the kit (ui/kit.css, put in whole before them by build.py): what several screens
+   share. Colours, buttons, fields, tags, tabs, the bar, the menu and the dialogs are the kit's; only its variables are used
+   here. The files after this one hold one part each (lists.css, team.css, task.css) and may overrule it, not the other way
+   round; print.css comes last. The layout follows the width alone, never the kind of pointer.
+   ========================================================================= */
+body { overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+html { -webkit-tap-highlight-color: transparent; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: inherit; }
+
+/* ----------------------------------------------------------------- buttons */
+.btn { min-width: var(--tap); white-space: nowrap; }
+.btn.subtle { background: transparent; color: var(--slate); border-color: transparent; font-weight: 400; }
+.btn.subtle:hover { background: var(--card); color: var(--navy); }
+.link { color: var(--navy); text-decoration: underline; text-underline-offset: 3px; }
+/* two or more buttons side by side, the one in use filled */
+.seg { display: inline-flex; flex-wrap: wrap; }
+.seg .btn { min-height: var(--tap); padding: 0 14px; font-size: 13px; font-weight: 700; }
+.seg .btn + .btn { margin-left: -1px; }
+.seg .btn[aria-pressed="true"] { position: relative; background: var(--navy); border-color: var(--navy); color: #fff; }
+
+/* ------------------------------------------------------------------ screens */
+/* The page is tinted and each task is a white card on it, so a task reads as one thing and the lists do not melt into the page. */
+body { background: var(--card); }
+main { padding: 24px 24px 96px; }
+.screen { max-width: 1200px; margin: 0 auto; }
+.screen.wide { max-width: 1500px; }
+.screen-head { display: flex; align-items: flex-end; justify-content: flex-end; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 8px; }
+.screen-head .title { margin: 0; flex: 1 1 auto; color: var(--navy); }
+.screen-head .aside { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.screen h1.title:focus { outline: none; }   /* focused by script only, after a restore */
+.screen .notice { background: var(--white); }
+.count { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 6px; border: 1px solid var(--mist); color: var(--slate); font: 700 12px/1 var(--sans); }
+.kit-tab .count { margin-left: 8px; border-color: currentColor; color: inherit; }
+/* the ribbon switch: beside the tabs; on a phone in a row of its own under them */
+.ribbon-switch { padding: 4px 0; }
+.ribbon-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 16px; border-bottom: 1px solid var(--mist); background: var(--white); }
+input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(--alert); }
+
+/* ------------------------------------------------------------------- toast */
+.toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
+.toast.show { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+
+/* ---------------------------------------------------------------- seasonal mark
+   One decoration in the top right corner of a screen, on the title's line and never over it: the head's button stops
+   short of it. */
+.screen.in-season { position: relative; }
+.screen.in-season > .screen-head { padding-right: 150px; min-height: 48px; }
+.season-mark { position: absolute; top: -6px; right: 0; display: inline-flex; align-items: flex-start; gap: 4px; pointer-events: none; user-select: none; }
+.season-mark img { display: block; pointer-events: none; }
+.season-mark img[data-k="mini"] { margin-top: 12px; }
+
+/* ---------------------------------------------------- narrower: portrait iPad */
+@media (max-width: 900px) { main { padding: 16px 16px 96px; } }
+/* ------------------------------------------------------------ phone (up to 599 px) */
+@media (max-width: 599px) {
+  main { padding: 12px 16px 96px; }
+  main, .screen, .screen > * { min-width: 0; }
+  .screen { max-width: 100%; }
+  .title { font-size: 24px; }
+  .screen-head { align-items: stretch; flex-direction: column; gap: 8px; }
+  .screen-head .aside .btn { flex: 1 1 auto; }
+  .screen.in-season > .screen-head { padding-right: 0; }
+  .screen.in-season > .screen-head .title { padding-right: 56px; }
+  .season-mark { top: 0; }
+  .seg .btn { padding: 0 10px; }
+  #ribbon-bar .ribbon-switch { display: flex; width: 100%; }
+  #ribbon-bar .ribbon-switch .btn { flex: 1 1 0; }
+}

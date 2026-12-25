@@ -1,0 +1,23 @@
+/* The rows of a task and the lists they stand in: My tasks, Done, the Archive (lists.js). Team's columns take the same rows. */
+/* A card's left edge says what matters most about it: late, high priority, or neither. */
+.sec-title { display: flex; align-items: center; gap: 10px; margin: 28px 0 8px; color: var(--navy); font: 400 21px/1.3 var(--serif); }
+.sec-title.late { color: var(--alert); }
+.sec-title .count { background: var(--white); }
+.tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.task { display: flex; align-items: stretch; gap: 8px; padding: 0 12px 0 14px; background: var(--white); border: 1px solid var(--mist); border-left: 4px solid var(--sky); }
+.task.is-high { border-left-color: var(--navy); }
+.task.is-late { border-left-color: var(--alert); }
+.task.is-done { border-left-color: var(--mist); background: transparent; }
+.task-open { flex: 1 1 auto; min-width: 0; min-height: var(--tap); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 8px 12px 0; background: none; border: 0; text-align: left; }
+.task-open:hover .task-title, .task-open:focus-visible .task-title { text-decoration: underline; text-underline-offset: 3px; }
+.task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.meta-bit { color: var(--slate); font: 13px/1.4 var(--sans); }
+.meta-bit.late { color: var(--alert); font-weight: 700; }
+.task.is-done .task-title { color: var(--slate); text-decoration: line-through; }
+.task .quick { flex: 0 0 auto; align-self: center; min-height: var(--tap); padding: 0 14px; font-size: 13px; }
+.client-tag { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 13px; }
+/* the archive: a task there has the plain edge, and Restore where the other lists have Mark done */
+.task.is-archived { border-left-color: var(--mist); }
+.task.is-archived .arch .when { white-space: nowrap; }
+#archive-cap { margin: 0 0 12px; }
+@media (max-width: 599px) { .task .quick { padding: 0 10px; } }

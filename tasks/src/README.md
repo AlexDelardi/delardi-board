@@ -15,11 +15,17 @@ Two ribbons, each with its scopes:
 
 | File | What |
 |---|---|
-| `app.js` | the page: language, lists (My tasks, Team, Done, and for managers the Archive), the task panel, header, gate |
-| `template.html` | the stylesheet around the shared kit (`ui/kit.css`) |
+| `app.js` | the start: the state, the session and the lock, the header, the routes |
+| `words.js` | the Russian for every English sentence of the page |
+| `dates.js` | the boutique's day, dates as they are written, the groups by due date |
+| `data.js` | the requests to `tasks-api` and the one snapshot the lists are drawn from |
+| `lists.js`, `team.js`, `task.js` | My tasks, Done and the Archive · Team · one task: the form, the comment, Save |
+| `css/` | the styles around the shared kit (`ui/kit.css`), a file per part; `build.py` holds their order (STYLES) |
+| `template.html` | the shell the build fills |
 | `build.py` | builds `../index.html`: `python3 build.py` |
 | `api/index.ts` | `tasks-api`, the only route to the data; thin: a session gives a name, the database decides |
-| `qa/mock.js`, `qa/test.js` | a stand-in for the API and the page's checks: `node qa/test.js` (`ONLY=`, `SHOTS=`) |
+| `qa/mock.js`, `qa/lib.js`, `qa/test.js` | a stand-in for the API, what the checks share, and their runner: `node qa/test.js [parts]` (`ONLY=`, `SHOTS=`); a part is a file, and parts can run side by side |
+| `qa/states.js`, `qa/shots.js` | every screen with the steps that lead to it, on fuller data, and pictures of them: `node qa/shots.js <folder> [states] [widths] [languages]` |
 
 The rules live in the database: `db/migrations/archive/20261124_tsk_1_tasks.sql` and `20261218_tsk_w3_2_archive_handover.sql`, checked by the `db/tests/tsk_t*` files (`db/dev/run_sql_tests.sh tsk_`).
 

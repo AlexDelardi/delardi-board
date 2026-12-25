@@ -1,0 +1,24 @@
+/* Team (team.js): the filters, one column per scope from 1100 px, one list under another below that. */
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 0 0 16px; padding: 12px 14px; background: var(--white); border: 1px solid var(--mist); }
+.filter { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+.filter.grow { flex: 1 1 220px; }
+#drag-hint { margin: 12px 0 0; }
+.cols { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 20px; align-items: start; }
+.col { min-width: 0; min-height: 120px; margin: 0 -6px; padding: 0 6px 12px; border-radius: 4px; }
+.col-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 10px 0; border-bottom: 2px solid var(--navy); color: var(--navy); font: 700 13px/1.2 var(--sans); letter-spacing: .08em; text-transform: uppercase; }
+.col-title .count { background: var(--white); }
+.col .tasks { margin-top: 10px; }
+.col .task { flex-direction: column; gap: 0; padding-bottom: 12px; }
+.col .task .quick { align-self: flex-start; }
+.col .empty { padding: 12px 0; }
+.col.is-over { background: var(--mist); outline: 2px dashed var(--navy); outline-offset: 2px; }
+.col .task[draggable="true"] { cursor: grab; }
+.col .task.is-dragging { opacity: .45; }
+@media (max-width: 1099px) {                      /* iPad and below: the scopes stack, each a plain list */
+  .cols { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .col { min-height: 0; }
+  #drag-hint { display: none; }
+  .col .task { flex-direction: row; gap: 8px; padding-bottom: 0; }
+  .col .task .quick { align-self: center; }
+}
+@media (max-width: 599px) { .filter { flex: 1 1 140px; min-width: 0; } }
