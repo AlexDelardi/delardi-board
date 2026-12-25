@@ -3,7 +3,7 @@
 -- in "body" (the kinds passcode_shown, passcode_replaced, device_full and device_dropped stay in the list by their kind name).
 -- A browser that went over to a colleague when its first user was switched off stays with the colleague.
 -- Order: first the access-api service and the page from before, then this file. (The new service asks for functions that are
--- gone after it: History beyond the first lines and "this device" would answer with a fault, and so would the Notices list.)
+-- gone after it: older lines of History, older notices and "this device" would answer with a fault. The rest works.)
 -- With this file rights can be copied to a new person again, and an administrator's passcode can be looked up by another one.
 -- Safe to run twice.
 begin;
