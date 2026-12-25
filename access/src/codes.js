@@ -11,7 +11,7 @@ Object.assign(RU, {
   "Your new passcode is on its way. Wait for it.": "Ваш новый код доступа уже создаётся. Дождитесь его.",
   "A new passcode was issued, but the answer was lost, so nobody has seen it.": "Новый код выдан, но ответ потерялся, и его никто не видел.",
   "You can look it up here.": "Его можно посмотреть здесь.", "Issue a new one.": "Выдайте новый.",
-  "Passcode set": "Код задан", "They have no right yet. Give rights next.": "Прав у человека пока нет. Следующий шаг: выдать права.",
+  "Passcode set": "Код задан", "They have no right yet. Give rights next.": "Прав у сотрудника пока нет. Следующий шаг: выдать права.",
 });
 function codeBox(code, id) {
   const out = el("output", { class: "code", id, text: code });

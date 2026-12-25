@@ -61,7 +61,7 @@ function figureBox(attrs, value, put, left) {
     put(n.value);
   });
   n.addEventListener("blur", () => {
-    const r = readAmount(n.value), t = r.value === null ? n.value : fmtUZS(r.value);
+    const r = readAmount(n.value), t = r.value === null ? n.value : boxUZS(r.value);
     if (t !== n.value) { n.value = was = t; put(t); }
     if (left) left();
   });
@@ -93,7 +93,7 @@ function figureSpaces(n, was, how) {
 function payOf(s) {
   const counts = {};
   s.programmes.forEach((p) => { counts[p.key] = p.overridden ? String(p.count) : ""; });
-  return { counts, paid: num(s.paid) === null ? "" : fmtUZS(s.paid), busy: false, err: null, both: new Set(), kept: new Map() };
+  return { counts, paid: boxUZS(s.paid), busy: false, err: null, both: new Set(), kept: new Map() };
 }
 function payRow(s) {
   if (!S.pay || S.pay.month !== S.month) S.pay = { month: S.month, rows: {} };
@@ -260,7 +260,7 @@ function incSellers(inc) {
 // Folded on an iPad: nine figures in two lines of five, and the totals stand under their own columns. On a phone two
 // figures side by side, on the narrowest too.
 const incTwo = (cls, level) => "@container kit-frame (max-width: 440px) { :where(.v4) .tbl." + cls + " tr { grid-template-columns: repeat(2, minmax(0, 1fr));" + (level ? " align-items: end;" : "") + " } }";
-const INC_FOLD = "@container kit-frame (min-width: 640px) {\n:where(.v4) .tbl.inc-sellers tr { grid-template-columns: repeat(5, minmax(0, 1fr)); }\n:where(.v4) .tbl.inc-sellers tr:not(#inc-nobody) td:empty { display: flex; visibility: hidden; }\n}\n" + incTwo("inc-sellers");
+const INC_FOLD = "@container kit-frame (min-width: 696px) {\n:where(.v4) .tbl.inc-sellers tr { grid-template-columns: repeat(5, minmax(0, 1fr)); }\n:where(.v4) .tbl.inc-sellers tr:not(#inc-nobody) td:empty { display: flex; visibility: hidden; }\n}\n" + incTwo("inc-sellers");
 // One person: the programmes with what is counted, and "Paid". Counts and "Paid" are typed for a person in the month's split;
 // a person not eligible has nothing to count, but a count typed earlier keeps its box so it can be emptied (the split
 // refuses to drop a person with typed counts).
@@ -312,7 +312,7 @@ function renderIncentive(main) {
   if (!inc) { sec.append(emptyBox(tr("No incentive scheme is on file for this month."), null, null, "inc-none")); return; }
   sec.append(el("p", { class: "note inc-scheme", id: "inc-scheme", text: tr("Scheme") + ": " + inc.scheme.name + ", " + tr("in force from {m}", { m: incMonthFrom(inc.scheme.valid_from) }) + ". "
     + tr("An estimate from the tickets. Check each programme count before paying.") }));
-  const store = headCards([headCard("inc-net", "Store", fmtMoney(inc.store.net)), headCard("inc-plan", "Plan", num(inc.store.plan) === null ? "—" : fmtMoney(inc.store.plan)),
+  const store = headCards([headCard("inc-net", "Store", fmtMoney(inc.store.net)), headCard("inc-plan", "Plan", planOf(inc.store.plan) === null ? "—" : fmtMoney(inc.store.plan)),
     headCard("inc-att", "Attainment", fmtReached(inc.store.net, inc.store.plan, inc.store.attainment)), headCard("inc-guard", "Guardrail factor", "×" + fmtNum(inc.store.guardrail, 2))]);
   store.id = "inc-store"; store.classList.add("inc-heads");
   sec.append(store, incSellers(inc));

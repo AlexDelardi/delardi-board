@@ -9,7 +9,7 @@
    meet(): somebody else may have changed the task since it was opened. A save sends only what this person changed; a field both
    have changed is asked about once. */
 Object.assign(RU, {
-  "Still saving…": "Ещё сохраняю…",
+  "Still saving…": "Ещё сохраняем…",
   "It may have been saved. Press again: the page looks first, so nothing is saved twice.": "Возможно, всё сохранилось. Нажмите ещё раз: страница сначала проверит, и дубля не будет.",
   "Nothing to save. The task stays as it is.": "Сохранять нечего. Задача остаётся как есть.",
   "Somebody else changed this too": "Это изменили и вы, и кто-то ещё",

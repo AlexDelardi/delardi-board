@@ -9,11 +9,11 @@ Object.assign(RU, {
   'Needs "{right}".': "Нужно право «{right}».", 'Waits for "{right}".': "Ждёт ответа по праву «{right}».", 'It goes with "{right}", and that is not known.': "Зависит от права «{right}», а о нём ничего не известно.",
   '"{also}" goes off with it.': "Вместе с ним выключается «{also}».", '"{also}" and "{also2}" go off with it.': "Вместе с ним выключаются «{also}» и «{also2}».",
   'Needs "{right}" and goes off with it.': "Требует права «{right}» и выключается вместе с ним.",
-  '"See tickets" is off: this person can sell, but cannot look up past tickets.': "Право «Видеть чеки» выключено: человек может продавать, но не может искать прошлые чеки.",
-  "{name} is switched off. These rights come back when the person is switched on.": "{name}: отключён. Эти права вернутся, когда человека включат.",
+  '"See tickets" is off: this person can sell, but cannot look up past tickets.': "Право «Видеть чеки» выключено: сотрудник может продавать, но не может искать прошлые чеки.",
+  "{name} is switched off. These rights come back when the person is switched on.": "{name}: отключён. Эти права вернутся, когда сотрудника включат.",
   "Who has this right?": "У кого есть это право?", "Everybody": "Все", "Nobody has this right.": "Этого права нет ни у кого.", "{n} of them switched off": "из них отключено: {n}", "not known: {n}": "неизвестно: {n}",
 });
-PL.haveIt = { en: ["person has it", "people have it"], ru: ["человек с этим правом", "человека с этим правом", "человек с этим правом"] };
+PL.haveIt = { en: ["person has it", "people have it"], ru: ["сотрудник с этим правом", "сотрудника с этим правом", "сотрудников с этим правом"] };
 const rightKey = (p, key) => "right|" + p.person_id + "|" + key;
 /* Rights that go with another one: switched off with it, and not to be had without it (acc_set_right in the database).
    What is on its way, or not known, of one of them holds the others: the question before "off" names what goes too, and that can

@@ -40,10 +40,11 @@ const RU = {
   "Yes": "Да", "Cancel": "Отмена", "Close": "Закрыть",
   "Month": "Месяц", "Incentive": "Мотивация", "Inputs": "Вводные", "My performance": "Мои результаты",
   "Previous month": "Предыдущий месяц", "Next month": "Следующий месяц", "Previous year": "Предыдущий год", "Next year": "Следующий год",
-  "Loading the month…": "Загружаю месяц…",
-  "Try again": "Повторить", "Loading…": "Загрузка…",
+  "Loading the month…": "Загружаем месяц…",
+  "Try again": "Повторить", "Loading…": "Загружаем…",
+  "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
   "There are no sales on file yet.": "Продаж в базе пока нет.",
-  "Figures at {t}": "Данные на {t}", "Refresh": "Обновить", "Refreshing…": "Обновляю…",
+  "Figures at {t}": "Данные на {t}", "Refresh": "Обновить", "Refreshing…": "Обновляем…",
   "The figures below are from {t}.": "Цифры ниже получены в {t}.",
   "Still saving…": "Ещё сохраняю…",
 };
@@ -138,13 +139,17 @@ function el(tag, attrs, ...kids) {
   kids.forEach(add);
   return n;
 }
+const NBSP = "\u00a0";
 function blank(v) { return v === null || v === undefined || String(v).trim() === ""; }
-// Whole so'm, grouped by thousands with a plain space.
+// Whole so'm, grouped by thousands with the space that does not break: a sum stands on one line.
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
   const x = Math.round(Number(n));
-  return (x < 0 ? "−" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return (x < 0 ? "−" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
 }
+// The same with its unit, "31 500 000 so'm"; and as it stands in a box, where figures are typed and copied: with a plain space.
+const soms = (n) => (num(n) === null ? "—" : fmtUZS(n) + NBSP + tr("so'm"));
+const boxUZS = (n) => (num(n) === null ? "" : fmtUZS(n).replace(/\u00a0/g, " "));
 // An amount held in so'm, as a whole number in the currency on screen: rounded once, a half away from zero, so that a sum taken
 // back is the same figure as the sum. A difference is the difference in so'm, rounded once too, never of two rounded figures.
 const wholeOf = (x) => (x < 0 ? -Math.round(-x) || 0 : Math.round(x));
@@ -159,12 +164,12 @@ const curUnit = () => (CUR === "usd" ? "$" : tr("so'm"));
 function fmtMoney(n) {
   const s = fmtAmt(n);
   if (s === "—") return s;
-  return CUR === "usd" ? (s.startsWith("−") ? "−$" + s.slice(1) : "$" + s) : s + " " + tr("so'm");
+  return CUR === "usd" ? (s.startsWith("−") ? "−$" + s.slice(1) : "$" + s) : s + NBSP + tr("so'm");
 }
 // The same amount in the other currency, for the small line under a headline.
 function fmtOther(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
-  return CUR === "usd" ? fmtUZS(n) + " " + tr("so'm") : fmtUSD(n);
+  return CUR === "usd" ? soms(n) : fmtUSD(n);
 }
 // Typed text → whole so'm. Grouping by spaces, dots or commas is fine; a trailing
 // decimal part is dropped; a minus sign or letters make it invalid.
@@ -206,6 +211,13 @@ function fmtTime(iso) {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
+// "17 Oct 2031, 14:05"
+const fmtWhen = (iso) => fmtDate(iso) + ", " + fmtTime(iso);
+// A day as it stands in its box ("2031-10-12") in words: "Sunday, 12 Oct 2031". Empty for none, and while the year is still being typed.
+function dayWords(s) {
+  if (!/^20\d\d-\d\d-\d\d$/.test(s || "")) return "";
+  return tr(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(s + "T00:00:00Z").getUTCDay()]) + ", " + fmtDate(s);
 }
 function sstore(key, val) {
   try {
@@ -307,6 +319,7 @@ function addMonths(m, n) {
   return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0");
 }
 const num = (v) => (v === null || v === undefined || v === "" || isNaN(Number(v)) ? null : Number(v));
+const planOf = (v) => num(v) || null;        // a store plan typed as 0 is no plan
 // "5.6%" from 0.0555; "—" when there is nothing to show
 // "4.6", "−1.2", "4,6": so many decimals, the house's minus, the page's own point
 const fixed = (n, digits) => n.toFixed(digits).replace(/^-(?=[0.]*$)/, "").replace("-", "−").replace(".", LANG === "ru" ? "," : ".");
@@ -344,7 +357,7 @@ function fmtChange(cur, ref) {
 const signedRaw = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + fmtUZS(Math.abs(n));
 const signed = (n) => signedRaw(inCur(n));
 // The same with its unit: "+10 000 000 so'm", "−$833".
-const signedMoney = (n) => { const x = inCur(n); return CUR === "usd" ? (x > 0 ? "+$" : x < 0 ? "−$" : "$") + fmtUZS(Math.abs(x)) : signedRaw(x) + " " + tr("so'm"); };
+const signedMoney = (n) => { const x = inCur(n); return CUR === "usd" ? (x > 0 ? "+$" : x < 0 ? "−$" : "$") + fmtUZS(Math.abs(x)) : signedRaw(x) + NBSP + tr("so'm"); };
 
 /* ------------------------------------------------------------------ header */
 // so'm or dollars, in the menu (guideline v4), on the tabs whose sums follow it: the inputs are always in so'm, "My performance"

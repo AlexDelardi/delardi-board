@@ -13,6 +13,24 @@ const framed = (page, sec) => page.evaluate((sec) => { const s = document.queryS
 const asTable = (page, id) => page.$eval(id + " thead", (n) => n.getClientRects().length > 0);
 
 module.exports = Object.assign(async (run, browser) => {
+  await run("year: a plan of 0 is no plan", async () => {
+    // September sold 50 million and has a plan typed as 0 (sent as 0, and counted by perf_year.sql among the months with a plan)
+    const sept = (d) => { const s = d.months.find((m) => m.month === "2031-09-01"); s.net = 50000000; s.tickets = 2; s.atv = 25000000; d.cur.net += 50000000; if (s.plan !== null) d.plan.net_planned_months += 50000000;
+      d.plan.attainment = Math.round(d.plan.net_planned_months / d.plan.to_date * 10000) / 10000; return d; };
+    mock.reset(); mock.inputs["2031-09"] = Object.assign(JSON.parse(JSON.stringify(mock.inputs["2031-10"])), { plan_uzs: 0, sellers: [] });
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/year/2031", keepMock: true, patch: { year: sept }, wait: (p) => p.waitForSelector("#yr-plan") });
+    const card = norm(await page.textContent("#yr-plan"));
+    check("plan of 0: the year is measured on the months with a plan, and September is named among those without", card === "Against plan, planned months105.0%plan to date 200 000 000 so'msales of those months 210 000 000 so'mOctober counts with its whole planJanuary to September have no plan", card);
+    check("plan of 0: a dash in the table", (await cells(page, '#yr-months tr[data-month="2031-09"]'))[0][4] === "—", (await cells(page, '#yr-months tr[data-month="2031-09"]'))[0].join("|"));
+    await page.hover('#yr-chart-net g.bar[data-key="2031-09"]');
+    check("plan of 0: the values of its bar have no plan", !/Plan/.test(await page.textContent("#yr-chart-net .chart-tip")), await page.textContent("#yr-chart-net .chart-tip"));
+    await ctx.close();
+    // the only plan of the year is a 0: a year without a plan
+    mock.reset(); Object.assign(mock.inputs["2031-10"], { plan_uzs: 0, sellers: [] });
+    const none = await setup(browser, { width: 1280, height: 900 }, { hash: "#/year/2031", keepMock: true, wait: (p) => p.waitForSelector("#yr-plan") });
+    check("only a plan of 0: the year has no plan", /No plan typed in for this year\./.test(await none.page.textContent("#yr-plan")) && !/%/.test(await none.page.textContent("#yr-plan")) && errors.length + none.errors.length === 0, await none.page.textContent("#yr-plan"));
+    await none.ctx.close();
+  });
   await run("year", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/year" });
     await page.waitForSelector("#yr-net");
@@ -178,7 +196,7 @@ module.exports = Object.assign(async (run, browser) => {
     const plans = (list) => (d) => { let td = 0, sold = 0; d.months.forEach((m, i) => { m.plan = list.includes(i + 1) ? 100000000 : null; if (m.plan && i < 10) { td += m.plan; sold += m.net; } }); d.plan = { to_date: td || null, full: list.length ? list.length * 1e8 : null, net_planned_months: td ? sold : null, attainment: td ? sold / td : null }; return d; };
     const at = async (list, lang) => { const o = await setup(browser, { width: 1280, height: 800 }, { hash: "#/year", patch: { year: plans(list) } }); await o.page.waitForSelector("#yr-chart-cum"); if (lang) await chooseLang(o.page, lang);
       const r = await o.page.evaluate(() => { const p = document.querySelector("#yr-chart-cum polyline.plan"); const c = document.querySelector("#yr-chart-cum"), at = (k) => c.querySelector("polyline." + k).getAttribute("points").split(" ").length;
-      return { main: at("main"), values: document.querySelectorAll('#yr-chart-cum-values tr[data-key="2031-08"] td').length ? [...document.querySelectorAll('#yr-chart-cum-values tbody tr')].map((r) => r.lastElementChild.textContent) : [], n: p ? p.getAttribute("points").split(" ").length : 0, head: document.querySelector("#yr-chart-cum-frame .phead").textContent, card: document.querySelector("#yr-plan").textContent, legend: document.querySelector("#yr-chart-cum-frame .legend").textContent }; });
+      return { main: at("main"), values: document.querySelectorAll('#yr-chart-cum-values tr[data-key="2031-08"] td').length ? [...document.querySelectorAll('#yr-chart-cum-values tbody tr')].map((r) => r.lastElementChild.textContent.replace(/\s/g, " ")) : [], n: p ? p.getAttribute("points").split(" ").length : 0, head: document.querySelector("#yr-chart-cum-frame .phead").textContent, card: document.querySelector("#yr-plan").textContent, legend: document.querySelector("#yr-chart-cum-frame .legend").textContent }; });
       await o.ctx.close(); return r; };
     const all = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
     const sep = await at(all.filter((m) => m !== 9));

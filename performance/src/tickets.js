@@ -35,7 +35,7 @@ function ticketsFrame(d) {
     return { attrs: { "data-id": t.ticket_id, class: t.basis === "retail" ? null : "off" }, cells: [
       fmtDate(t.sold_at),
       { cls: "tk-no", kids: [t.ticket_no, " ", t.large ? chip(tr("large"), "info") : null, num(t.net) < 0 ? chip(tr("refund"), "line") : null] },
-      { cls: "tk-client", text: blank(t.client) ? (blank(t.client_id) ? "—" : t.client_id) : t.client },
+      { cls: "tk-client", kids: blank(t.client) ? (blank(t.client_id) ? "—" : t.client_id) : el("span", { class: "item", text: t.client }) },
       { cls: "tk-seller", text: blank(t.seller) ? "—" : t.seller },
       { cls: "tk-basis", kids: [chip(basisWord(t.basis), t.basis === "retail" ? "act" : "done"), " ", why ? el("span", { class: "small mark-note", text: why }) : null] },
       { cls: "tk-life" + (t.lifecycle ? "" : " none"), kids: t.lifecycle ? [lifeOne(t.lifecycle), " ", num(t.days_since) !== null ? el("span", { class: "small tk-since", text: tr("after {d}", { d: pl(num(t.days_since), "day") }) }) : null] : "—" },

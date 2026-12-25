@@ -1,7 +1,7 @@
 // The Task tracker's checks: the Archive of a manager. (node qa/test.js archive)
 const {
   mock, CF, yes, no, check, setup, loaded, noHScroll, titles, callsOf, toastText, stayed, go, openMenu, closeMenu,
-  chooseLang, shot, archRows, archList, focusIs,
+  chooseLang, shot, archRows, archList, focusIs, openTitle, taskOf, other,
 } = require("./lib");
 
 // A press right after the list has moved counts as the second tap of a double tap and does nothing: one that is meant comes later.
@@ -318,12 +318,53 @@ module.exports = async (run, browser) => {
     await apart(page); await page.click("#archive-list .task .restore"); await page.waitForFunction(() => document.querySelectorAll("#archive-list .task").length === 1);
     await apart(page); await page.click("#archive-list .task .restore"); await page.waitForSelector("#archive-empty");
     check("archive (RU): the empty state", (await page.textContent("#archive-empty")) === "В архиве пусто.");
-    check("archive (RU): the words for the load, the cap line and the service's refusal", await page.evaluate(() => tr("Loading the archive…") === "Загружаю архив…" && tr("Showing the latest {n} of {total}.", { n: 200, total: 203 }) === "Показаны последние 200 из 203."
+    check("archive (RU): the words for the load, the cap line and the service's refusal", await page.evaluate(() => tr("Loading the archive…") === "Загружаем архив…" && tr("Showing the latest {n} of {total}.", { n: 200, total: 203 }) === "Показаны последние 200 из 203."
       && tr("Only a manager can see the archive.") === "Архив виден только руководителю."));
     await go(page, "#/team");
     await page.click(".task:has-text('Check the strap order') .task-open"); await page.waitForSelector("#panel-archive");
     check("archive (RU): the button that archives is still В архив", (await page.textContent("#panel-archive")) === "В архив");
     check("archive russian: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // The form is open with something typed, and somebody else archives the task: it can be read and copied, nothing can be changed.
+  await run("archived while the form is open", async () => {
+    const RING = "Call back about the ring size", BRACELET = "Send the bracelet photos";
+    // what can still be pressed or typed in, in the form and under it
+    const live = (page) => page.evaluate(() => [...document.querySelectorAll("#task-panel :is(input, select, textarea, button)")].filter((n) => n.getClientRects().length && !n.disabled && !n.readOnly).map((n) => n.id || n.className));
+    for (const [pass, w] of [["rep", 1280], ["demo", 1280], ["demo", 390]]) {
+      const { ctx, page, errors } = await setup(browser, { width: w, height: 900 }, { pass }), t = taskOf(RING), who = pass + " " + w, had = t.checklist.length;
+      t.clients = ["ZZC-0003"];
+      await openTitle(page, RING);
+      check(who + ": before it the form is open for work", (await live(page)).includes("t-notes") && (await page.$$("#task-form .step-x")).length === had && had > 0, await live(page));
+      await page.fill("#t-notes", "Zz typed before"); await page.fill("#t-step", "Zz half a step"); await page.focus("#t-notes");
+      other("demo", "archive", { task_id: t.task_id, on: true });
+      await page.evaluate(() => loadTasks(true)); await page.waitForSelector("#panel-archived");
+      const left = (await live(page)).filter((x) => !/^(panel-close|panel-cancel|panel-restore)$/.test(x) && !/btn subtle close/.test(x));
+      check(who + ": archived: no field, choice, tick or button of the form can change anything, only Cancel" + (pass === "rep" ? "" : " and Restore"), left.length === 0 && !(await page.isDisabled("#panel-cancel")) && !!(await page.$("#panel-restore")) === (pass !== "rep"), left);
+      const lines = await page.$$eval("#task-form :is(input:not([type=checkbox]), select, textarea)", (ns) => [...new Set(ns.filter((n) => n.getClientRects().length).map((n) => getComputedStyle(n).borderTopColor + " on " + getComputedStyle(n).backgroundColor))]);
+      check(who + ": its fields all look alike: tinted, their line still slate, so it is seen", lines.join() === "rgb(91, 100, 120) on rgb(238, 241, 247)", lines.join());
+      check(who + ": no step and no client can be taken away", !(await page.$(".step-x, .chip-x")) && (await page.$$("#task-form .step")).length === had);
+      check(who + ": what was typed is still there, to be copied, with the caret in it", (await page.inputValue("#t-notes")) === "Zz typed before" && (await page.inputValue("#t-step")) === "Zz half a step" && await focusIs(page, "#t-notes") && (await page.evaluate(() => { const n = document.querySelector("#t-notes"); n.select(); return String(getSelection()) || n.value.slice(n.selectionStart, n.selectionEnd); })) === "Zz typed before");
+      await page.keyboard.type("x"); await page.focus("#t-title"); await page.keyboard.press("Enter"); await page.focus("#t-step"); await page.keyboard.press("Enter"); await page.waitForTimeout(100);
+      check(who + ": typing and Enter do nothing, nothing is sent", (await page.inputValue("#t-notes")) === "Zz typed before" && (await page.$$("#task-form .step")).length === had && callsOf("save").length === 0 && callsOf("tick").length === 0);
+      if (pass === "demo") {
+        await page.click("#panel-restore"); await page.waitForFunction(() => !document.querySelector("#panel-archived"));
+        check(who + ": Restore: everything is open again", (await live(page)).includes("t-notes") && (await page.$$("#task-form .step-x")).length === had && (await page.$$("#task-form .chip-x")).length === 1 && !(await page.isDisabled("#panel-save")), await live(page));
+        await page.click("#panel-save"); await page.waitForFunction(() => !document.querySelector("#task-form"));
+        check(who + ": and Save sends the note, no step is lost", t.notes === "Zz typed before" && t.checklist.length === had && !t.archived, [t.notes, t.checklist.length]);
+      } else {
+        await page.click("#panel-cancel");
+        check(who + ": Cancel leads back to reading, still archived", !(await page.$("#task-form")) && !!(await page.$("#panel-archived")));
+      }
+      check(who + ": archived while the form is open: no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+    // a client is being looked for at that moment: those found are not offered any more
+    const { ctx, page } = await setup(browser, { width: 1280, height: 900 }, { pass: "demo", net: { client_search: 700 } }), t = taskOf(RING);
+    await openTitle(page, RING); await page.fill("#t-notes", "Zz typed before"); await page.fill("#t-client-q", "Vale"); await page.waitForTimeout(350);
+    other("demo", "archive", { task_id: t.task_id, on: true }); await page.evaluate(() => loadTasks(true)); await page.waitForSelector("#panel-archived"); await page.waitForTimeout(900);
+    check("a client found after it was archived cannot be added", callsOf("client_search").length === 1 && !(await page.$("#t-found .found-pick:not(:disabled)")));
     await ctx.close();
   });
 

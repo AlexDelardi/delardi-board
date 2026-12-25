@@ -3,6 +3,27 @@
 const { mock, check, BUILT, norm, setup, login, gates, handedOver, loaded, noHScroll, cells, callsOf, barParts, barTitle, openMenu, closeMenu, chooseLang, setCurrency, shot } = require("./lib");
 
 module.exports = async (run, browser) => {
+  await run("the house's words, sums and dates", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { pass: "boss" });
+    const first = await page.evaluate(() => Object.entries(RU).filter(([, v]) => /(Загружаю|Обновляю|Сохраняю|Добавляю|Проверяю|Отправляю|Удаляю|Загрузка)(?!м)/.test([].concat(v).join(" "))).map(([k, v]) => k + ": " + v));
+    check("words: what is under way is said as the other tools say it (Загружаем…, Сохраняем…)", first.length === 0, first.join(" | "));
+    // a sum never breaks over two lines: the space in it does not break, and the so'm keeps to it
+    const sums = await page.evaluate(() => [fmtUZS(1234567), fmtMoney(1234567), fmtOther(1234567), signedMoney(-1234567), myMoney(1234567), soms(1234567)]);
+    check("sums: the space that does not break", sums.join("|") === "1_234_567|1_234_567_so'm|$103|−1_234_567_so'm|1_234_567_so'm|1_234_567_so'm".replace(/_/g, "\u00a0"), JSON.stringify(sums));
+    for (const [hash, there] of [["month/2031-10", "#hl-net"], ["year/2031", "#yr-net"], ["brands/2031-10", "#br-table"], ["incentive/2031-10", "#inc-net"], ["managers", ".mgr-card"], ["inputs/2031-10", "#in-split"]]) {
+      await page.evaluate((h) => { location.hash = "#/" + h; }, hash); await page.waitForSelector(there);
+      const loose = await page.evaluate(() => { const w = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT), out = []; for (let n = w.nextNode(); n; n = w.nextNode()) if (/\d \d{3}(?!\d)|\d so'm/.test(n.data)) out.push(n.data.trim()); return out; });
+      check("sums on " + hash + ": none can break", loose.length === 0, [...new Set(loose)].slice(0, 5).join(" | "));
+      const usd = await page.evaluate(() => { const w = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT), out = []; for (let n = w.nextNode(); n; n = w.nextNode()) if (/USD\s?[−\d]|\d\s?USD/.test(n.data)) out.push(n.data.trim()); return out; });
+      check("dollars on " + hash + ": $ stands before the figure", usd.length === 0, usd.slice(0, 5).join(" | "));
+    }
+    const box = await page.inputValue("#in-plan");
+    check("sums: a box where a figure is typed keeps the plain space", box === "200 000 000", JSON.stringify(box));
+    check("dates: a comma between the day and the time", norm(await page.textContent("#inputs-saved")) === "Last saved by Demo Director, 1 Nov 2031, 11:00" && await page.evaluate(() => savedBy({ updated_by: "Zz", updated_at: "2031-11-01T06:00:00Z" })) === "This month was saved meanwhile by Zz, 1 Nov 2031, 11:00.",
+      norm(await page.textContent("#inputs-saved")));
+    check("words and sums: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
   await run("lock carries no place", async () => {
     // a deliberate Lock hands over to the home page without the place; the idle lock and a 401 (lockDown) keep it
     let { ctx, page } = await setup(browser, { width: 1280, height: 800 });
@@ -138,7 +159,7 @@ module.exports = async (run, browser) => {
     const pressed = async () => { await openMenu(page); const p = await page.$$eval("#kit-menu [data-cur]", (bs) => bs.map((b) => b.textContent.trim() + ":" + b.getAttribute("aria-pressed")).join("|")); await closeMenu(page); return p; };
     check("currency: the switch starts on so'm", (await pressed()) === "so'm:true|$:false", await pressed());
     await setCurrency(page, "usd");
-    await page.waitForFunction(() => /\$17 500/.test(document.querySelector("#hl-net").textContent));
+    await page.waitForFunction(() => /\$17\s500/.test(document.querySelector("#hl-net").textContent));
     check("currency: USD pressed", (await pressed()) === "so'm:false|$:true");
     check("currency: headline in dollars at 12 000, so'm underneath", norm(await page.textContent("#hl-net")) === "Net sales against plan$17 500gap +$833105.0% of plan $16 667210 000 000 so'm", norm(await page.textContent("#hl-net")));
     check("currency: plan and gap in dollars", norm(await page.textContent("#hl-plan")) === "gap +$833105.0% of plan $16 667", norm(await page.textContent("#hl-plan")));
@@ -151,7 +172,7 @@ module.exports = async (run, browser) => {
     check("currency: each line of the bridge is its own sum in dollars; one off, it says so", br.join("|") === "15 833|+15 833|−9 167|−5 000|17 500" && norm(await page.textContent("#bridge-ly .rounded")) === "Rounded, so sums can differ by 1.", br.join("|"));
     check("currency: the chart says its unit", norm(await page.textContent("#trend-chart-frame .h2")) === "Net sales by month · thousand $" && norm(await page.getAttribute("#trend-chart", "aria-label")) === "Net sales by month · thousand $", await page.textContent("#trend-chart-frame .h2"));
     await page.hover('#trend-chart g.bar[data-key="2031-10"]');
-    check("currency: the tooltip is in dollars", /Net sales\$17 500/.test(await page.textContent(".chart-tip")), await page.textContent(".chart-tip"));
+    check("currency: the tooltip is in dollars", /Net sales\$17 500/.test(norm(await page.textContent(".chart-tip"))), await page.textContent(".chart-tip"));
     await page.mouse.move(5, 5);
     await page.click("#tab-incentive"); await page.waitForSelector("#inc-sellers");
     check("currency: incentive in dollars", (await cells(page, "#inc-sellers tbody tr"))[0].join("|") === "Zz Ann|13 333|12 500|106.6%|0.70%|93|18|112|117|+5", (await cells(page, "#inc-sellers tbody tr"))[0].join("|"));
@@ -166,7 +187,7 @@ module.exports = async (run, browser) => {
     check("currency: the choice survives a reload", (await pressed()) === "so'm:false|$:true");
     await chooseLang(page, "ru"); await page.click("#tab-month"); await page.waitForSelector("#hl-net");
     await setCurrency(page, "uzs");
-    await page.waitForFunction(() => /210 000 000 сум/.test(document.querySelector("#hl-net").textContent));
+    await page.waitForFunction(() => /210\s000\s000\sсум/.test(document.querySelector("#hl-net").textContent));
     check("currency: back to so'm, dollars underneath", norm(await page.textContent("#hl-net")).startsWith("Чистые продажи к плану210 000 000 сум") && /\$17 500$/.test(norm(await page.textContent("#hl-net"))) && (await noHScroll(page)), norm(await page.textContent("#hl-net")));
     check("currency: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();

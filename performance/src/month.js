@@ -28,7 +28,7 @@ Object.assign(RU, {
   "Average ticket": "Средний чек", "Average ticket (NSPT)": "Средний чек (NSPT)", "Average item": "Средняя цена изделия", "Tickets with 2+ items": "Чеки с 2+ изделиями",
   "Large tickets": "Крупные чеки", "Large tickets, value": "Крупные чеки, сумма", "Base book, tickets": "Базовые чеки", "Base book, average": "Базовые чеки, средний",
   "Clients": "Клиенты", "Visits": "Визиты", "of which by appointment": "из них по записи", "Conversion": "Конверсия",
-  "A large ticket is {v} or more (USD 10 000 at {fx}).": "Крупный чек: от {v} (10 000 USD по курсу {fx}).",
+  "A large ticket is {v} or more ({usd} at {fx}).": "Крупный чек: от {v} ({usd} по курсу {fx}).",
   "Clients by lifecycle": "Клиенты по статусу",
   "New": "Новые", "Returning": "Постоянные", "Recaptured": "Возвращённые", "No record": "Без карточки", "Refunds": "Возвраты", "Other receipts": "Прочие чеки",
   "Value": "Сумма", "Share": "Доля", "Total": "Итого",
@@ -129,7 +129,7 @@ function renderMonth(main) {
   /* thirteen months: the plan's column behind each, the running month an outline. Before the first sale on file there is no
      month: nothing is drawn, a dash in the tables; a month without sales is a zero. */
   const trend = d.trend.map((t) => { const key = String(t.month).slice(0, 7), on = key >= S.span.first || !!num(t.net) || !!num(t.tickets);
-    return Object.assign({}, t, { key, label: monthName(key, true), running: monthState(key) === "running" }, on ? null : { net: null, tickets: null, atv: null, upt: null, discount_pct: null, conversion: null }); });
+    return Object.assign({}, t, { key, label: monthName(key, true), running: monthState(key) === "running", plan: planOf(t.plan) }, on ? null : { net: null, tickets: null, atv: null, upt: null, discount_pct: null, conversion: null }); });
   sec.append(barChart({ id: "trend-chart", title: tr("Net sales by month"), sub: (a, b) => monthName(a.key, true) + " – " + monthName(b.key, true), money: true,
     main: tr("Net sales"), plan: trend.some((t) => num(t.plan) !== null) ? tr("Plan") : null, open: trend.some((t) => t.running) ? tr("{m} so far", { m: monthName(thisMonth()).split(" ")[0] }) : null,
     most: 12, left: (n, all) => tr("Showing the last {n} of {all} months. Every month is in the table below.", { n, all }),
@@ -142,7 +142,7 @@ function renderMonth(main) {
   const ytd = [moKpi("kpi-ytd", d.ytd, d.ytd_ly, wasThere, ["This year", "Last year"], ytdNone), roundedNote(moKpiSums(d.ytd, d.ytd_ly, wasThere, ytdNone))], later = (id, title, kids, own) => frame(null, null, folded(id, el("span", { class: "h2", text: tr(title) }), kids), "later", own);
   sec.append(pair(
     frame(tr("Key figures"), asLastYear, [moKpi("kpi", c, ly, wasThere, ["This month", "Last year"], none, d.funnel), roundedNote(moKpiSums(c, ly, wasThere, none)),
-      el("p", { class: "note" }, figures(tr("A large ticket is {v} or more (USD 10 000 at {fx}).", { v: fmtUZS(d.large_from_uzs) + " " + tr("so'm"), fx: fmtUZS(d.fx) })
+      el("p", { class: "note" }, figures(tr("A large ticket is {v} or more ({usd} at {fx}).", { v: soms(d.large_from_uzs), usd: "$" + fmtUZS(10000), fx: fmtUZS(d.fx) })
         + (visits !== null ? " " + tr("Visits") + ": " + tr("of which by appointment") + " " + visits + "." : "")))], null, "mo-kpi"),
     frame(tr("Month by month"), tr("Net sales") + " · " + unitWords(), moMonths(back), null, "mo-months"), true),
   isPhone() ? later("mo-ytd-all", "Year to date", [el("p", { class: "note", text: ytdWords }), ...ytd], "mo-ytd") : frame(tr("Year to date"), ytdWords, ytd, null, "mo-ytd"),

@@ -87,6 +87,12 @@ main { padding: 16px 24px 96px; }
 .loading { margin: 0; padding: 32px 12px; color: var(--slate); text-align: center; }
 .err-box { margin: 12px 0 0; }      /* the kit's error panel */
 
+/* ---- a search box with its magnifier (findBox) */
+.find { display: block; position: relative; }
+.find input { width: 100%; padding-left: 40px; }
+.find span { position: absolute; top: calc(50% - 10px); left: 12px; height: 20px; color: var(--slate); pointer-events: none; }
+.find svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; }
+
 /* a box of no size that keeps an iPad's keyboard up while the page is drawn again (redraw.js) */
 .place-hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; }
 /* what a box holds, for paper only (parts.js) */

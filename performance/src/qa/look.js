@@ -109,7 +109,7 @@ module.exports = async (run, browser) => {
                 const tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT), chars = [];
                 while (tw.nextNode()) for (let i = 0; i < tw.currentNode.data.length; i++) chars.push([tw.currentNode, i]);
                 const all = chars.map(([t, i]) => t.data[i]).join(""), foot = ([t, i]) => { const g = document.createRange(); g.setStart(t, i); g.setEnd(t, i + 1); return g.getBoundingClientRect().bottom; };
-                for (const m of all.matchAll(/\d (so'm|сум)/g)) { n++; if (Math.abs(foot(chars[m.index]) - foot(chars[m.index + 2])) > 6) out.push(c.id + " " + all.slice(Math.max(0, m.index - 12), m.index + 7)); }
+                for (const m of all.matchAll(/\d\s(so'm|сум)/g)) { n++; if (Math.abs(foot(chars[m.index]) - foot(chars[m.index + 2])) > 6) out.push(c.id + " " + all.slice(Math.max(0, m.index - 12), m.index + 7)); }
                 if (c.scrollWidth > c.clientWidth + 1) out.push(c.id + " is wider than its card");
                 if (parseFloat(getComputedStyle(c.querySelector(".keynum")).fontSize) < 16) out.push(c.id + " too small");
               }
@@ -172,6 +172,21 @@ module.exports = async (run, browser) => {
     check("box: a lock takes it away", !(await page.$("#tk-dialog")));
     check("box: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
+  });
+
+  // the sums of a year of eleven digits, each on one line: eleven columns still end inside the sheet
+  await run("look: on paper, ten times the sums", async () => {
+    mock.reset(); const own = mock.handle; rich(mock, { scale: 10 });
+    const { ctx, page, errors } = await setup(browser, { width: 718, height: 1000 }, { keepMock: true, hash: "#/year/2031", wait: (p) => p.waitForSelector("#yr-months") });
+    for (const lang of ["en", "ru"]) {
+      await page.evaluate((l) => setLang(l), lang); await page.emulateMedia({ media: "print" }); await page.waitForTimeout(60);
+      const r = await page.evaluate(() => { const t = document.querySelector("#yr-months"), end = t.closest(".frame").getBoundingClientRect().right, total = t.tFoot.rows[0].cells[1], g = document.createRange(); g.selectNodeContents(total);
+        return { over: Math.round(t.getBoundingClientRect().right - end), lines: Math.round(g.getBoundingClientRect().height / parseFloat(getComputedStyle(total).lineHeight)), sum: total.textContent }; });
+      check("paper, year, " + lang + ", sums of eleven digits: inside the frame, a total on one line", r.over <= 0 && r.lines === 1 && r.sum.length > 12, JSON.stringify(r));
+      await page.emulateMedia({ media: null });
+    }
+    check("paper, ten times the sums: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close(); mock.handle = own;
   });
 
   // A sheet of A4 upright is as wide as a phone's page or an iPad's, and is neither: the cards stand side by side, laid out as

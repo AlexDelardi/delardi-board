@@ -292,7 +292,7 @@ module.exports = async (run, browser) => {
       await openCard(page, "Zz Tessa Boss");
       await page.click("#pass-new");
       let i = await cfInfo(page);
-      check(lang + " own confirm: it says you are signed out and must note the new one", i.text.includes(OWN_CF[lang]) && !i.text.includes(ru ? "человек выйдет" : "they are signed out"), i.text);
+      check(lang + " own confirm: it says you are signed out and must note the new one", i.text.includes(OWN_CF[lang]) && !i.text.includes(ru ? "сотрудник выйдет" : "they are signed out"), i.text);
       await no(page);
       check(lang + " own confirm: Cancel changes nothing and frees the button", callsOf("new_passcode").length === 0 && await page.isEnabled("#pass-new"));
       await page.click("#panel-close");
@@ -300,7 +300,7 @@ module.exports = async (run, browser) => {
       await openCard(page, "Zz Lena Lead");
       await page.click("#pass-new");
       i = await cfInfo(page);
-      check(lang + " other's confirm: unchanged", i.text.includes(ru ? "Текущий код сразу перестанет работать, человек выйдет из системы везде." : "The current passcode stops working at once and they are signed out everywhere.") && !i.text.includes(OWN_CF[lang]), i.text);
+      check(lang + " other's confirm: unchanged", i.text.includes(ru ? "Текущий код сразу перестанет работать, сотрудник выйдет из системы везде." : "The current passcode stops working at once and they are signed out everywhere.") && !i.text.includes(OWN_CF[lang]), i.text);
       await no(page);
       await page.click("#panel-close");
       // the own box

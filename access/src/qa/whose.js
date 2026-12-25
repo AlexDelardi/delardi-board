@@ -60,6 +60,23 @@ module.exports = async (run, browser) => {
     check("a phone has the picker: no way back to a row", !(await page.isVisible(".to-row")));
     await ctx.close();
   });
+  for (const lang of ["en", "ru"]) await run("a long name beside the way back to its row (" + lang + ")", async () => {
+    mock.reset(); crowd(); const long = person("Zz Row 35"); long.name = "Zz Aleksandra Konstantinova-Ostrovskaya";
+    const { page, ctx, errors } = await setup(browser, { width: 768, height: 700 }, { keep: true, lang, hash: "#/people/" + long.person_id }), bad = [], words = lang === "ru" ? "Показать в списке" : "Show in the list";
+    await page.waitForSelector("#panel-title");
+    for (const w of [720, 768, 820, 899, 900, 959, 960, 1024]) {
+      await page.setViewportSize({ width: w, height: 700 }); await page.evaluate(() => scrollTo(0, 0)); await wait(page, 100);
+      const g = await page.evaluate(() => { const n = document.querySelector("#panel-title"), b = document.querySelector(".one .to-row"), r = b.getBoundingClientRect(); return { lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)), w: Math.round(r.width), h: Math.round(r.height), text: b.innerText.trim(), says: b.getAttribute("aria-label"), title: b.title }; });
+      if (!(await seen(page, ".one .to-row"))) bad.push(w + ": no way back");
+      if (g.lines > 2) bad.push(w + ": the name in " + g.lines + " lines");
+      if (g.says !== words || g.title !== words || g.text !== (w < 960 ? "↑" : words) || g.w < 44 || g.h < 44) bad.push([w, JSON.stringify(g)].join(" "));
+    }
+    check(lang + ": a name of 39 letters takes two lines at most, the button is a sign with its words below 960 px", bad.length === 0, bad);
+    await page.setViewportSize({ width: 768, height: 700 }); await page.click(".one .to-row"); await wait(page, 80);
+    check(lang + ": the sign brings the row back", await page.evaluate(() => document.activeElement.matches(".is-chosen .person-open")));
+    check(lang + ", a long name: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
   for (const lang of ["en", "ru"]) await run("a passcode nobody can look up again (" + lang + ")", async () => {
     const { page, ctx, errors } = await setup(browser, PHONE, { lang, touch: true });
     await openCard(page, PETER); await page.click("#pass-new"); await yes(page); await page.waitForSelector("#code-dialog");

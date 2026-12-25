@@ -17,7 +17,7 @@ Object.assign(RU, {
   "Target": "Цель",
   "Managers": "Руководители",
   "This account does not have access to the managers' KPIs.": "У этой учётной записи нет доступа к KPI руководителей.",
-  "Loading the cards…": "Загружаю карточки…",
+  "Loading the cards…": "Загружаем карточки…",
   "No cards for this month yet.": "На этот месяц карточек пока нет.",
   "This month is still running. The figures are so far.": "Месяц ещё идёт. Цифры на сегодня.",
   "This month has not begun yet.": "Месяц ещё не начался.", "Not begun yet": "Ещё не начался",
@@ -188,8 +188,12 @@ function mgrSay(m) {
   const line = /^Line (\d+): (.+)$/.exec(m), sum = /^(The weights must add up to 100%\. Now they add up to )([\d.]+)%\.$/.exec(m);
   return line ? tr("Line {n}: {why}", { n: line[1], why: tr(line[2]) }) : sum ? tr(sum[1] + "{p}%.", { p: mgrDec(sum[2]) }) : tr(m);
 }
-// An amount in the card's own currency: "USD 410".
-const mgrMoney = (n, cur) => (num(n) === null ? "—" : cur + " " + fmtUZS(n));
+// An amount in the card's own currency: "$410", "−$119", and any other by its letters, "EUR 600". plus: a difference, "+$20".
+function mgrMoney(n, cur, plus) {
+  if (num(n) === null) return "—";
+  const s = plus ? signedRaw(num(n)) : fmtUZS(n);
+  return /^(usd|\$)$/i.test(cur) ? s.replace(/^([+−]?)/, "$1$$") : cur + NBSP + s;
+}
 // A percentage held as a number of per cent (4.76), and one held as a ratio (0.85), as typed: no padding zeros.
 const mgrPct = (p) => (num(p) === null ? "—" : mgrDec(Math.round(Number(p) * 100) / 100) + "%");
 // The fixed list of rules, in the order of the dropdown.
@@ -237,7 +241,7 @@ function mgrWeightSum(f) {
 }
 // A sum as it stands in its box, "12 500 000": grouped when the form opens and each time the box is left. The same sum
 // typed another way is no change. What cannot be read stays as typed.
-const mgrGroup = (s) => { const a = readAmount(s); return a.value === null ? mgrText(s) : fmtUZS(a.value); };
+const mgrGroup = (s) => { const a = readAmount(s); return a.value === null ? mgrText(s) : boxUZS(a.value); };
 // The parts of the form by their values: a weight or a count written another way ("6,5" for "6.5", "40.0" for "40") is no change either.
 const MGR_PARTS = ["currency", "bonus", "start", "end", "stores", "note", "paid", "lines"];
 const mgrVal = (s) => { const r = mgrReadNum(s, 2, 1e13); return r.value === null ? mgrText(s) : r.value; };
@@ -246,7 +250,7 @@ const mgrPart = (f, k) => JSON.stringify(k === "lines" ? f.lines.map(mgrLineVal)
 const mgrKey = (f) => MGR_PARTS.map((k) => mgrPart(f, k)).join();
 function mgrFormOf(card, person) {
   const st = mgrState(), one = st.doc && st.doc.stores && st.doc.stores.length ? [st.doc.stores[0].store_id] : [1];
-  const whole = (v) => (num(v) === null ? "" : fmtUZS(num(v)));
+  const whole = boxUZS;
   const f = card
     ? { card_id: card.card_id, person_id: card.person_id, name: card.name, currency: card.currency || "USD", bonus: whole(card.bonus), start: mgrText(card.start_date), end: mgrText(card.end_date),
         stores: (card.stores || one).slice(), note: mgrText(card.note), paid: whole(card.paid), lines: (card.lines || []).map(mgrLineForm) }
@@ -348,7 +352,7 @@ async function mgrCopyPrev() {
     const { currency, bonus, paid, start, end, stores: ticks, lines, hand } = f, before = { currency, bonus, paid, start, end, stores: ticks, lines, hand };
     const held = mgrKey(Object.assign({}, f, { note: "" })) !== mgrFormOf(null, f).was;
     f.currency = card.currency || f.currency;
-    if (num(card.bonus) !== null) f.bonus = fmtUZS(num(card.bonus));
+    if (num(card.bonus) !== null) f.bonus = boxUZS(card.bonus);
     const known = (st.doc.stores || []).map((s) => s.store_id), stores = (card.stores || []).filter((s) => known.includes(s));
     if (stores.length) f.stores = stores;
     f.lines = (card.lines || []).map((l) => { const x = mgrLineForm(l); x.from = ""; x.to = ""; x.actual = ""; return x; });
@@ -556,7 +560,7 @@ async function mgrDelete(shown) {
   const card = (d.cards || []).find((c) => c.card_id === shown.card_id);
   if (!card) { mgrFocus("mgr-add-person"); toast(tr("This card was already deleted.")); return; }
   const yes = await kitConfirm({ title: tr("Delete the card of {name} for {month}?", { name: card.name, month: mgrMonth(month) }), body: num(card.paid) ? el("p", { class: "kit-calm" },
-      figures(tr("The card and its lines are removed, with the record that {v} was paid.", { v: mgrMoney(card.paid, card.currency).replace(/ /g, "\u00a0") }) + " " + tr("Only the record goes: the payment itself is not reversed."))) : tr("The card and its lines are removed."),
+      figures(tr("The card and its lines are removed, with the record that {v} was paid.", { v: mgrMoney(card.paid, card.currency) }) + " " + tr("Only the record goes: the payment itself is not reversed."))) : tr("The card and its lines are removed."),
     ok: tr("Delete card"), danger: true, lang: LANG });
   if (!yes || S.locked || !S.tabs.managers || S.mgr !== st || st.month !== month || st.busy || st.form) return;
   const gone = (d) => { mgrTake(st, d); renderAll(); mgrFocus("mgr-add-person"); };
@@ -585,11 +589,16 @@ async function mgrDelete(shown) {
 
 function mgrFormEl(st) {
   const f = st.form, off = f.busy ? true : null, first = st.month + "-01", lastDay = st.month + "-" + String(new Date(Date.UTC(Number(st.month.slice(0, 4)), Number(st.month.slice(5, 7)), 0)).getUTCDate()).padStart(2, "0");
-  // one labelled box: what is typed goes straight into the form's state; a hint, when there is one, is read with the box
-  const box = (id, label, obj, key, attrs, hintText, cls, after) => el("label", { class: "field" + (cls ? " " + cls : ""), for: id }, el("span", { class: "lbl", text: tr(label) }),
-    boxFor(el("input", Object.assign({ type: "text", id, autocomplete: "off", value: obj[key], disabled: off, "aria-describedby": hintText ? id + "-hint" : null,
-      oninput: (e) => { obj[key] = e.target.value; if (after) after(); } }, attrs || {})), obj, key),
-    hintText ? el("span", { class: "small mgr-hint", id: id + "-hint", text: tr(hintText) }) : null);
+  // one labelled box: what is typed goes straight into the form's state; a hint, when there is one, is read with the box. A day has
+  // the day in words before its hint: the browser writes it in its own order, and 05/11 can be read two ways
+  const box = (id, label, obj, key, attrs, hintText, cls, after) => {
+    const day = attrs && attrs.type === "date" ? el("span", { class: "small mgr-day", id: id + "-words", text: dayWords(obj[key]) }) : null;
+    const hint = hintText ? el("span", { class: "small mgr-hint", id: id + "-hint", text: tr(hintText) }) : null;
+    return el("label", { class: "field" + (cls ? " " + cls : ""), for: id }, el("span", { class: "lbl", text: tr(label) }),
+      boxFor(el("input", Object.assign({ type: "text", id, autocomplete: "off", value: obj[key], disabled: off, "aria-describedby": [day && id + "-words", hint && id + "-hint"].filter(Boolean).join(" ") || null,
+        oninput: (e) => { obj[key] = e.target.value; if (day) day.textContent = dayWords(obj[key]); if (after) after(); } }, attrs || {})), obj, key),
+      day ? el("span", { class: "mgr-under" }, day, hint) : hint);
+  };
   const pct = { inputmode: "decimal", class: "mgr-num", maxlength: "7" }, whole = { inputmode: "numeric", class: "mgr-num", maxlength: "7" };
   const amount = (key) => ({ inputmode: "numeric", class: "mgr-num", maxlength: "19", onchange: (e) => { f[key] = e.target.value = mgrGroup(e.target.value); } });
   const date = { type: "date", min: first, max: lastDay };
@@ -695,7 +704,7 @@ function mgrCardEl(c, st) {
   const row = (l) => {
     let what = tr(MGR_WHAT[l.kind] || ""), actual, target, result;
     if (l.kind === "store_target") {
-      actual = l.result === "no_target" ? two(fmtUZS(l.actual) + " " + tr("so'm")) : two(tr("{p} of plan", { p: fmtReached(l.actual, l.target, l.attainment) }), tr("{a} of {b}", { a: fmtUZS(l.actual), b: fmtUZS(l.target) + " " + tr("so'm") }));
+      actual = l.result === "no_target" ? two(soms(l.actual)) : two(tr("{p} of plan", { p: fmtReached(l.actual, l.target, l.attainment) }), tr("{a} of {b}", { a: fmtUZS(l.actual), b: soms(l.target) }));
       target = ((l.config || {}).steps || []).map((b) => el("span", { class: "mgr-bandline num", text: tr("from {p}: pays {q}", { p: mgrPct(b.from_pct), q: mgrPct(b.pays_pct) }) }));
       result = l.result === "step" ? tr("Reached {p}: pays {q}", { p: mgrPct(l.step && l.step.from_pct), q: mgrPct(l.step && l.step.pays_pct) }).replace(/ (?=\d)/g, "\u00a0")      // two lines at most: a figure stays with its word
         : l.result === "not" ? tr("Under the first bracket") : tr("No store target set");
@@ -728,7 +737,7 @@ function mgrCardEl(c, st) {
         line("main mgr-total", tr(over ? "Total" : "Estimate so far"), sum(c.total)),
         line("mgr-max", tr("If every line is met"), mgrMoney(c.max_total, cur)),
         line("mgr-paid", tr("Paid"), mgrMoney(c.paid, cur)),
-        line("mgr-diff", tr("Difference"), num(c.difference) === null ? "—" : cur + " " + signedRaw(Number(c.difference)))))]);
+        line("mgr-diff", tr("Difference"), mgrMoney(c.difference, cur, true))))]);
 }
 // A line as a block: each figure at the left under its name, two beside each other on every phone, all five where there is room.
 // The names of one line of figures end at one height, and so the figures begin at one, whatever name takes two lines (subgrid).
