@@ -1930,6 +1930,17 @@ const dir = (id) => DIR[id] || id;
     check(id + ", its service answers " + how + " at the start: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
+  for (const id of ["sales", "stock", "crm", "catalogue"]) await run("start idle in " + id, async () => {
+    // the page of a failed start is somebody's open session: an iPad left there locks after 15 minutes like any other page
+    const w = world(), sd = seed(w, "boss"); w.toolStatus = 503;
+    const { ctx, page } = await open(browser, w, dir(id) + "/", { seed: sd, touch: true, clock: true });
+    await page.waitForSelector("#start-err"); const at = page.url();
+    await page.clock.fastForward("14:00"); await wait(page);
+    check(id + ", its start failed: 14 minutes on, still there, signed in", page.url() === at && !!(await page.$("#start-err")) && (await stored(page)) === sd.delardi_session, page.url());
+    await page.clock.fastForward("02:00"); await atHome(page).catch(() => {});
+    check(id + ", its start failed: after 15 minutes without a touch it is locked, everywhere", new URL(page.url()).pathname === "/delardi-board/" && (await stored(page)) === null && did(w, "lock") === 1, { at: page.url(), locks: did(w, "lock") });
+    await ctx.close();
+  });
   await run("gate and Lock", async () => {
     for (const how of [500, 403, "abort", "hang", "page", null]) {
       const w = world(), sd = seed(w, "boss"); w.net = { me: how, lock: how };
