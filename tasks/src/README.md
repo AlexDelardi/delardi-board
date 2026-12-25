@@ -62,7 +62,7 @@ Save reads the task first and sends only the fields this person changed, so what
 
 ### Late, lost, changed meanwhile
 
-Checked in `qa/late.js` and `qa/saves.js`.
+Checked in `qa/late.js` and `qa/saves.js`; Done, Undo and Reopen also in `qa/lists.js`, a dragged card in `qa/fresh.js`.
 
 | Request | Late answer, or something pressed meanwhile | Lost answer | Somebody else changed the task meanwhile |
 |---|---|---|---|

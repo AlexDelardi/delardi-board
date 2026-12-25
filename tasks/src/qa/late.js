@@ -404,7 +404,6 @@ module.exports = async (run, browser) => {
     if (t.status !== "done") { await page.click("#t-status [data-v=done]"); await undoText(page); }
     other("lead", "save", { task: { task_id: t.task_id, status: "waiting" } }); await page.click(".kit-undo-btn"); await still(page);
     check("done in the open task: Undo leaves alone what somebody has done since", t.status === "waiting" && await page.$eval("#t-status [aria-pressed=true]", (n) => n.getAttribute("data-v")) === "waiting", t.status);
-    // Undo without a line: said, and tried again from Done
     // a tick on a step that somebody has taken away
     const r = taskOf(RING); await readTitle(page, RING); other("lead", "save", { task: { task_id: r.task_id, checklist: r.checklist.slice(0, 1) } });
     await page.click(".step:has-text('Call') input"); await still(page); await quiet(page, 300);
@@ -412,8 +411,42 @@ module.exports = async (run, browser) => {
     // an archived task in an old list
     other("lead", "archive", { task_id: taskOf("Check the strap order").task_id, on: true }); await page.click(".task:has-text('Check the strap') .quick"); await still(page); await quiet(page, 400);
     check("'Mark done' on a task archived meanwhile: said, and the row goes", (await stayed(page)).pop() === "Check the strap order: This task is archived. Restore it to change it." && !(await page.$(".task:has-text('Check the strap')")), await stayed(page));
-    // the first press got no answer and the page could not look: Send is refused by then: not "it may have been saved"
     check("the rest: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // A tick, a status, a dropped card, Archive and Restore reach the service and their answer does not come back
+  await run("the small requests without an answer", async () => {
+    const { ctx, page, errors, net } = await setup(browser, wide, { pass: "lead" }), t = taskOf(WINDOW), MAY = "It may have been saved.";
+    const board = (slug) => page.locator(`.col[data-scope="${slug}"]`), drop = async (slug) => { await page.locator("#cols .task:has-text('Polish the window')").dragTo(board(slug)); await still(page); await quiet(page, 100); };
+    const none = async () => (await stayed(page)).length === 0, may = async () => (await stayed(page)).pop() || "";
+    await go(page, "#/team"); net.save = ["lost"]; const n0 = sent().length; await drop("brand");
+    check("card moved, no answer: looked for and found: it is there, sent once", (await toastText(page)) === "Moved to Brand." && await board("brand").locator(".task:has-text('Polish the window')").count() === 1 && sent().length === n0 + 1 && await none(), await toastText(page));
+    net.save = ["lost"]; net.task = ["abort"]; await drop("sales");
+    check("card moved, nor could it be looked for: 'It may have been saved' is said", (await may()).includes(MAY), await may());
+    await drop("sales"); check("card moved: dropped once more it stands", t.scope_id === 5 && await board("sales").locator(".task:has-text('Polish the window')").count() === 1, t.scope_id);
+    const r = taskOf(RING); await page.evaluate((id) => openTask(id), r.task_id); await page.waitForSelector("#task-read");
+    const box = ".step:has-text('Call') input", done = () => r.checklist.find((c) => c.body === "Call").done, v = (x) => page.$eval(`#t-status [data-v=${x}]`, (n) => n.getAttribute("aria-pressed") === "true");
+    net.tick = ["lost"]; await page.click(box); await still(page);
+    check("tick, no answer: looked for and found", done() && await page.isChecked(box) && callsOf("tick").length === 1);
+    net.tick = ["lost"]; net.task = ["abort"]; const s0 = (await stayed(page)).length; await page.click(box); await still(page);
+    check("tick, nor could it be looked for: said", (await visible(page)).includes(MAY) && !done(), await stayed(page));
+    if (await page.isChecked(box)) await page.click(box); await still(page); check("tick: pressed once more it stands", !done() && !(await page.isChecked(box)));
+    net.save = ["lost"]; await page.click("#t-status [data-v=waiting]"); await still(page);
+    check("status, no answer: looked for and found", r.status === "waiting" && await v("waiting"));
+    net.save = ["lost"]; net.task = ["abort"]; await page.click("#t-status [data-v=in_progress]"); await still(page);
+    check("status, nor could it be looked for: said", (await visible(page)).includes(MAY));
+    await page.click("#t-status [data-v=in_progress]"); await still(page); check("status: pressed once more it stands", r.status === "in_progress" && await v("in_progress"));
+    net.archive = ["lost"]; net.task = ["abort"]; await page.click("#panel-archive"); await yes(page); await still(page);
+    check("Archive, nor could it be looked for: said, and the task stays open", (await visible(page)).includes(MAY) && !!(await page.$("#task-panel")));
+    if (await page.$("#panel-archive")) { net.archive = ["lost"]; await page.click("#panel-archive"); await yes(page); } await closed(page).catch(() => {}); await still(page);
+    check("Archive, no answer: looked for and found, and the task closes", r.archived && !(await page.$("#task-panel")) && (await toastText(page)) === "Archived.", await toastText(page));
+    await go(page, "#/archive"); const back = "#archive-list .task:has-text('Call back about') .restore"; await page.waitForSelector(back);
+    net.archive = ["lost"]; net.task = ["abort"]; await page.click(back); await still(page);
+    check("Restore, nor could it be looked for: said, and the row stays", (await may()).includes(MAY) && !!(await page.$(back)), await may());
+    net.archive = ["lost"]; await page.click(back); await still(page); await quiet(page);
+    check("Restore, no answer: looked for and found, and the row goes", !r.archived && !(await page.$(back)));
+    check("small requests: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
 
