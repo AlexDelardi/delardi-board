@@ -1,0 +1,189 @@
+// The start of Clients when crm-api does not answer as it should: the person stays signed in, the page says why and offers
+// "Try again" (bar, menu and Lock in reach). Only a refusal of the session (401) or of the right (403) hands over to the home
+// page, as before. (With the real sign-in and the home page's service: qa/hub.cjs, "start in crm".)
+// Run by qa/test.js: node qa/test.js start
+const { mock, check, setup, gates, handedOver, settled, noHScroll, barParts, openMenu, closeMenu } = require("./lib");
+
+const SAYS = {
+  en: { line: "No connection. Check the Wi-Fi or mobile data and try again.", slow: "The server did not answer. Try again.", fault: "Something went wrong on the server.", n: "Request failed (503)", again: "Try again" },
+  ru: { line: "Нет связи. Проверьте Wi-Fi или мобильный интернет и попробуйте ещё раз.", slow: "Сервер не ответил. Попробуйте ещё раз.", fault: "Ошибка на сервере.", n: "Ошибка запроса (503)", again: "Повторить" },
+};
+const CORS = { "Access-Control-Allow-Origin": "*" }, FAULT = { status: 500, body: { error: SAYS.en.fault } };
+const FIRST = ["reference", "stats", "clients"];             // what the start asks, all at once
+// How each start goes, one after another; none left: the stand-in answers. "abort": no line; "hang": no answer ever; "hold":
+// answered when the test calls what is in net.held; "page": a 200 that is not the service's answer. A function is asked for
+// each call (action, how many of it before), so that one of the three can fail alone.
+async function wire(page) {
+  const net = { next: [], n: {}, held: [], get asked() { return this.n.reference || 0; } };
+  await page.route("https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-api", async (r) => {
+    let b = {};
+    try { b = JSON.parse(r.request().postData() || "{}"); } catch (e) { /* the preflight */ }
+    if (!FIRST.includes(b.action)) return r.fallback();
+    const i = net.n[b.action] = (net.n[b.action] || 0) + 1, given = net.next[Math.min(i, net.asked || 1) - 1];
+    const how = typeof given === "function" ? given(b.action, i - 1) : given;
+    const say = (status, body) => r.fulfill({ status, contentType: "application/json", headers: CORS, body: typeof body === "string" ? body : JSON.stringify(body) }).catch(() => {});
+    if (!how) return r.fallback();
+    if (how === "abort") return r.abort("failed");
+    if (how === "hang") return;
+    if (how === "hold") { await new Promise((go) => net.held.push(go)); const [s, d] = mock.handle(b); return say(s, d); }
+    if (how === "page") return say(200, "<!DOCTYPE html><title>Zz gateway</title>");
+    return say(how.status, how.body);
+  });
+  return net;
+}
+const failed = (page) => page.waitForSelector("#start-err", { timeout: 5000 }).then(() => true, () => false);
+const opened = (page) => page.waitForFunction(() => !S.locked, null, { timeout: 5000 }).then(() => true, () => false);
+const seen = (page) => page.evaluate(() => {
+  const box = document.querySelector("#start-err"), cs = box && getComputedStyle(box), app = document.querySelector("#app"), net = document.querySelector("#net");
+  return { words: box ? box.querySelector("p").textContent : null, again: box ? box.querySelector("button").textContent : null, role: box && box.getAttribute("role"),
+    frame: !!cs && ["Top", "Right", "Bottom", "Left"].every((s) => parseFloat(cs["border" + s + "Width"]) >= 1), title: document.querySelectorAll("main h1").length,
+    drawn: document.querySelectorAll(".kit-tab, #toolbar, #scoreboard, #list-host, #quick-host, #ins-host, #cockpit-host, .discreet, table").length,
+    shut: app.classList.contains("gated") || app.inert || app.getAttribute("aria-hidden") === "true", band: !!net && !net.hidden,
+    data: !!(S.ref || S.stats), kept: !!JSON.parse(localStorage.getItem("crm_session") || "null"), token: !!S.session };
+});
+const empty = (page) => page.evaluate(() => S.locked && S.session === null && !localStorage.getItem("crm_session") && !S.ref && !S.stats && S.rows.every((r) => !/\d/.test(r.client_id))
+  && !document.querySelector("#start-err, #screen-start") && document.querySelector("#app").classList.contains("gated"));      // the blurred made-up rows behind the gate, as at every lock
+
+module.exports = async (run, browser) => {
+  const IPAD = { width: 1024, height: 768 };
+  const failing = async (next, o = {}) => {
+    const s = await setup(browser, o.vp || IPAD, o.setup || {});
+    await s.page.evaluate((o) => {
+      if (o.lang) localStorage.setItem("delardi_lang", o.lang);
+      if (o.discreet) localStorage.setItem("crm_discreet", "1");
+      if (o.fresh) sessionStorage.removeItem("crm_mine_default");
+      if (o.hash) history.replaceState(null, "", location.pathname + location.search + o.hash);
+    }, o);
+    if (o.limit) await s.ctx.addInitScript((ms) => { window.__API_TIMEOUT_MS = ms; }, o.limit);
+    s.net = await wire(s.page); s.net.next = next.slice();
+    await s.page.reload();
+    return s;
+  };
+
+  for (const [name, how, key] of [["500", FAULT, "fault"], ["503 without words", { status: 503, body: {} }, "n"], ["429", { status: 429, body: { error: SAYS.en.fault } }, "fault"], ["no line", "abort", "line"], ["no answer", "hang", "slow"], ["an answer that is not one", "page", "slow"]])
+    for (const lang of ["en", "ru"]) await run(`start fails: ${name} ${lang}`, async () => {
+      const N = `start fails, ${name} ${lang}: `, W = SAYS[lang];
+      const { ctx, page, net, errors } = await failing([how], { lang, limit: how === "hang" ? 300 : 0, setup: { view: "insights" } });
+      const up = await failed(page), d = await seen(page).catch(() => ({}));
+      check(N + "one framed line with the reason and Try again", up && d.words === W[key] && d.again === W.again && d.role === "alert" && d.frame && d.title === 1 && !d.band, JSON.stringify(d));
+      check(N + "the person stays signed in: the gate is not asked", up && d.token && d.kept && (await gates(page)).length === 0, (await gates(page)).join());
+      check(N + "nothing of the tool is drawn or kept, and the page is not shut", d.drawn === 0 && d.data === false && d.shut === false, JSON.stringify(d));
+      check(N + "the bar, with Lock and the menu", (await barParts(page)) === "brand,rule,title,person,lock,burger", await barParts(page));
+      await openMenu(page);
+      const m = await page.evaluate(() => ({ tools: document.querySelectorAll("#kit-menu [data-part=tools] a").length, own: document.querySelectorAll("#kit-menu .discreet, #kit-menu a[href*='view=']").length }));
+      check(N + "the menu opens, with the other tools and nothing of this one", m.tools > 0 && m.own === 0, JSON.stringify(m));
+      await closeMenu(page);
+      if (up) await page.click("#start-again");
+      const on = await opened(page);
+      check(N + "Try again opens the view of the address", on && !(await page.$("#start-err")) && (await page.$$(".kit-tab")).length >= 3 && !!(await page.$("#ins-host")) && net.asked === 2 && !(await seen(page)).shut, String(net.asked));
+      check(N + "no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+
+  await run("start fails: one of the three calls alone", async () => {
+    for (const [name, how] of [["the counts", (a) => (a === "stats" ? FAULT : null)], ["the list", (a) => (a === "clients" ? { status: 502, body: {} } : null)], ["the list is not one", (a) => (a === "clients" ? { status: 200, body: {} } : null)]]) {
+      const { ctx, page, errors } = await failing([how]);
+      const up = await failed(page), d = await seen(page).catch(() => ({}));
+      check(`start fails, ${name} alone: the reason and nothing half drawn`, up && d.drawn === 0 && d.data === false && d.token && (await gates(page)).length === 0, JSON.stringify(d));
+      if (up) { await page.click("#start-again"); await settled(page); }
+      check(`start fails, ${name} alone: Try again opens the list`, up && await page.locator("#list-host tbody tr").count() > 0 && errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // a sales rep's page asks the list twice, the second time for their own clients: that call fails
+    const { ctx, page, errors } = await failing([(a, n) => (a === "clients" && n === 1 ? FAULT : null)], { fresh: true, setup: { pass: "rep" } });
+    const net2 = await page.evaluate(() => S.f.quick);
+    const up = await failed(page), d = await seen(page).catch(() => ({}));
+    check("start fails, a rep's own clients: the reason and nothing half drawn", up && d.drawn === 0 && d.data === false && (await gates(page)).length === 0, JSON.stringify(d) + net2);
+    if (up) { await page.click("#start-again"); await settled(page); }
+    check("start fails, a rep's own clients: Try again opens on them", up && await page.evaluate(() => S.f.quick === "mine" && S.rows.length > 0 && S.rows.every((r) => r.client_owner === "Zz Rep A.")) && errors.length === 0,
+      await page.evaluate(() => S.f.quick + " " + S.rows.map((r) => r.client_owner).join()) + errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("start fails: the words follow the language, the parts fit", async () => {
+    for (const w of [360, 390, 768, 1280]) {
+      const { ctx, page, errors } = await failing([FAULT], { vp: { width: w, height: 800 }, setup: w < 1000 ? { touch: true } : {} });
+      const shot = async (l) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/crm-start-fails-${w}-${l}.png` }); };
+      await failed(page); await shot("en");
+      await page.evaluate(() => setLang("ru")); await shot("ru");
+      const d = await seen(page);
+      check(`start fails ${w}: in the other language at once`, d.words === SAYS.ru.fault && d.again === SAYS.ru.again, JSON.stringify(d));
+      const low = await page.$$eval("button, a.btn", (ns) => ns.filter((n) => n.getClientRects().length).filter((n) => { const r = n.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).length);
+      check(`start fails ${w}: no sideways scroll, 44 px`, await noHScroll(page) && low === 0, String(low));
+      check(`start fails ${w}: no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+  });
+
+  await run("start fails: Try again fails, pressed twice, by keyboard", async () => {
+    const { ctx, page, net, errors } = await failing([FAULT, "abort", "hold"]);
+    await failed(page); await page.focus("#start-again"); await page.keyboard.press("Enter");
+    await page.waitForFunction((t) => { const p = document.querySelector("#start-err p"); return p && p.textContent === t; }, SAYS.en.line);
+    check("start fails again: the new reason, the keyboard on Try again", await page.evaluate(() => document.activeElement && document.activeElement.id) === "start-again");
+    await page.evaluate(() => { const b = document.querySelector("#start-again"); b.click(); b.click(); }); await page.waitForTimeout(80);
+    check("start fails: while it asks the page says so, and nothing else", await page.evaluate(() => /Loading/.test(document.querySelector("main").textContent) && !!document.querySelector("main [aria-busy=true]") && !document.querySelector("#start-err")) && !(await seen(page)).band);
+    net.held.forEach((go) => go()); await settled(page);
+    check("start fails: pressed twice, it asks once", net.asked === 3, String(net.asked));
+    check("start fails: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // as before this page was there: when the line is back the tool opens by itself, on the client of the address
+  await run("start fails: no line, and the line is back", async () => {
+    const { ctx, page, net, errors } = await failing(["abort"], { hash: "#DLD-0001" });
+    await failed(page);
+    check("start fails: the address keeps the client", await page.evaluate(() => location.hash) === "#DLD-0001");
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.waitForSelector("#drawer .card-tabs", { timeout: 5000 }).catch(() => {});
+    check("start fails: the line is back, the client of the address is open", await page.evaluate(() => S.cardId === "DLD-0001" && location.hash === "#DLD-0001" && !S.locked) && net.asked === 2, String(net.asked));
+    await page.goBack(); await page.waitForFunction(() => !S.cardId);
+    check("start fails: Back leads to the list, not out of the page", await page.evaluate(() => !S.locked && location.hash === "") && errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("start fails: Try again opens the client of the address", async () => {
+    const { ctx, page, errors } = await failing([FAULT], { hash: "#DLD-0001" });
+    await failed(page); await page.click("#start-again"); await page.waitForSelector("#drawer .card-tabs");
+    check("start fails: Try again opens the client of the address, once", await page.evaluate(() => S.cardId === "DLD-0001" && S.ov.length === 1) && errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("start fails: hidden amounts stay hidden", async () => {
+    const { ctx, page } = await failing([FAULT], { discreet: true });
+    await failed(page);
+    check("start fails with the amounts hidden: no figure on the page", !/\d{3}/.test(await page.evaluate(() => document.querySelector("#app").innerText)));
+    await page.click("#start-again"); await settled(page);
+    const d = await page.evaluate(() => ({ on: S.discreet, kept: localStorage.getItem("crm_discreet"), dots: (document.querySelector("#list-host").innerText.match(/•••/g) || []).length, rows: document.querySelectorAll("#list-host tbody tr").length, money: /\d[\d\s,.]*\s*(UZS|M\b)/.test(document.querySelector("#list-host").innerText) }));
+    check("start fails with the amounts hidden: hidden after Try again", d.on === true && d.kept === "1" && d.dots >= d.rows && d.rows > 0 && !d.money, JSON.stringify(d));
+    await ctx.close();
+  });
+
+  await run("start fails: Lock, and Lock while it asks again", async () => {
+    const a = await failing([FAULT], { hash: "#DLD-0001" }); await failed(a.page);
+    await a.page.click(".kit-head [data-part=lock]"); await handedOver(a.page);
+    check("start fails: Lock hands over, nothing stays on the page or in the address", await empty(a.page) && await a.page.evaluate(() => location.hash) === "");
+    await a.page.evaluate(() => { S.offline = true; window.dispatchEvent(new Event("online")); }); await a.page.waitForTimeout(150);
+    check("start fails: after Lock the line that is back asks for nothing", a.net.asked === 1, String(a.net.asked));
+    await a.ctx.close();
+    const b = await failing([FAULT, "hold"]); await failed(b.page);
+    await b.page.click("#start-again"); await b.page.waitForTimeout(80); await b.page.click(".kit-head [data-part=lock]"); await handedOver(b.page);
+    b.net.held.forEach((go) => go()); await b.page.waitForTimeout(250);
+    check("start fails: an answer that comes after Lock opens nothing", await empty(b.page) && await b.page.evaluate(() => S.locked && !S.stats) && b.errors.length === 0, b.errors.join(" | "));
+    await b.ctx.close();
+  });
+  await run("start fails: an answer that comes too late", async () => {
+    const { ctx, page, net } = await failing(["hold"], { limit: 200 });
+    await failed(page); net.held.forEach((go) => go()); await page.waitForTimeout(200);
+    const d = await seen(page);
+    check("start fails: an answer after the time limit is not taken", d.words === SAYS.en.slow && d.data === false && d.drawn === 0, JSON.stringify(d));
+    await ctx.close();
+  });
+
+  await run("start refused: 401 and 403 as before", async () => {
+    for (const status of [401, 403]) {
+      const { ctx, page } = await failing([{ status, body: { error: status === 401 ? "That session is not valid. Enter your passcode again." : "This account does not have access to the CRM." } }]);
+      await handedOver(page);
+      check(`start ${status}: handed over to the home page, the session gone`, (await gates(page)).join() === "crm" && await page.evaluate(() => S.session === null && !localStorage.getItem("crm_session") && !S.ref && !document.querySelector("#start-err")));
+      await ctx.close();
+    }
+  });
+};
