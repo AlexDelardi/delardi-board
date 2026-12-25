@@ -467,8 +467,8 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 14px 12px; }
 #t-notes { max-height: 50vh; field-sizing: content; }
 .line-box { min-height: var(--tap); overflow: hidden; resize: none; }
-.task-form :is(input, textarea)[readonly] { background: var(--card); border-color: var(--mist); }
-.task-form select:disabled { opacity: 1; }
+.task-form :is(input, textarea)[readonly] { background: var(--card); }
+.task-form select:disabled { border-color: var(--slate); opacity: 1; }
 .due-words { margin: 0; }
 .due-words:empty { display: none; }
 .steps, .chips, .found, .comment-list, .history ul { list-style: none; margin: 0; padding: 0; }
