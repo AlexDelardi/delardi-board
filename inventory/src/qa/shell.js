@@ -696,11 +696,33 @@ module.exports = async (run, browser) => {
     check("toast: its close button is a full target with a name", x.w >= 44 && x.h >= 44 && x.name === "Close" && x.hit, JSON.stringify(x));
     await page.focus("#f-q"); await page.focus("#toast .toast-x"); await page.keyboard.press("Enter");
     check("toast: closed with the keyboard, the focus goes back to where it was", !(await shown()) && (await page.evaluate(() => document.activeElement.id)) === "f-q" && !(await page.$("#toast button")));
-    // a notice after an error takes its place, and its own time
+    // a notice while an error waits to be read stands above it, for its own 3 seconds; the error is still there after it
     await page.evaluate(() => { toast("Zz failed.", true); toast("Zz saved."); });
-    check("toast: the next notice takes the place of the error", (await text()) === "Zz saved." && !(await page.$("#toast .toast-x")) && !(await page.$eval("#toast", (t) => t.classList.contains("err"))));
+    const both = () => page.evaluate(() => { const box = (s) => { const n = document.querySelector(s); if (!n || !n.classList.contains("show")) return null; const r = n.getBoundingClientRect(); return { t: n.textContent.trim(), top: Math.round(r.top), bottom: Math.round(r.bottom), x: !!n.querySelector(".toast-x") }; };
+      return { err: box("#toast"), over: box("#toast-over") }; });
+    const b1 = await both();
+    check("toast: a notice does not take an unread error away, and stands above it", !!b1.err && b1.err.t === "Zz failed." && b1.err.x && !!b1.over && b1.over.t === "Zz saved." && b1.over.bottom <= b1.err.top && b1.over.top > 0, JSON.stringify(b1));
+    await page.evaluate(() => toast("Zz saved again."));
+    check("toast: the next notice takes the place of the notice, not of the error", (await both()).over.t === "Zz saved again." && (await both()).err.t === "Zz failed.");
+    await page.clock.fastForward(3100);
+    const b2 = await both();
+    check("toast: the notice goes by itself, the error stays", !b2.over && !!b2.err && b2.err.t === "Zz failed.", JSON.stringify(b2));
+    await page.evaluate(() => toast("Zz failed again.", true));
+    check("toast: the next error takes the place of the error", (await both()).err.t === "Zz failed again.");
+    await page.click("#toast .toast-x"); await page.evaluate(() => toast("Zz saved."));
+    const b3 = await both();
+    check("toast: the error closed, a notice stands in its usual place", !b3.over && !!b3.err && b3.err.t === "Zz saved." && !b3.err.x, JSON.stringify(b3));
     await page.clock.fastForward(3100);
     check("toast: and goes by itself", !(await shown()));
+    // on a phone with a question open both are at the top, one under the other
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.evaluate(() => { kitConfirm({ title: "Zz?", ok: "Zz it", lang: "en" }); toast("Zz failed.", true); toast("Zz saved."); });
+    await page.waitForSelector(".kit-dlg");
+    const b4 = await both();
+    check("toast: a phone with a question open: neither lies over the other nor over the question's buttons", !!b4.err && !!b4.over && b4.over.top >= b4.err.bottom && b4.over.bottom < 400, JSON.stringify(b4));
+    await page.keyboard.press("Escape"); await page.waitForFunction(() => !document.querySelector(".kit-dlg"));
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.click("#toast .toast-x"); await page.clock.fastForward(3100);
     await page.evaluate(() => { toast("Zz saved."); }); await page.clock.fastForward(2000);
     await page.evaluate(() => { toast("Zz failed.", true); }); await page.clock.fastForward(5000);
     check("toast: the time of the notice before it does not take the error away", await shown());
@@ -720,8 +742,9 @@ module.exports = async (run, browser) => {
     await page.click("#train-toggle"); await page.waitForFunction(() => S.training);
     check("toast: the Training switch takes an error of the other mode away", (await text()) !== "Zz failed." || !(await shown()));
     await settled(page);
-    await page.evaluate(() => { toast("Zz failed.", true); lockDown(); });
+    await page.evaluate(() => { toast("Zz failed.", true); toast("Zz saved."); lockDown(); });
     check("toast: the lock takes an open error off the page", !(await text()).includes("Zz failed.") && !(await page.$("#toast .toast-x")), await text());
+    check("toast: and the notice over it", await page.evaluate(() => { const o = document.querySelector("#toast-over"); return !!o && !o.classList.contains("show") && !o.textContent; }));
     check("toast: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });

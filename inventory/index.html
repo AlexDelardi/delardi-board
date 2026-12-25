@@ -331,6 +331,8 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
 .toast-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap); height: var(--tap); margin-left: auto; padding: 0; background: transparent; border: 0; color: var(--alert); }
 .toast-x:hover { background: var(--card); }
 body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
+#toast-over { width: max-content; }
+@media (max-width: 720px) { .kit-dlg-on #toast-over { top: var(--under, 12px) !important; } }
 .toast-x svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
 @media (max-width: 900px) {
@@ -809,6 +811,7 @@ button.imp-piece:hover .item { text-decoration-color: var(--navy); }
 <body>
 <div id="app"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="toast" id="toast-over" role="status" aria-live="polite"></div>
 <script>const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/stock-api";
 const SESSION_KEY = "stock_session";
 const ACTIVE_KEY = "stock_last_active";
@@ -1064,14 +1067,27 @@ function fmtTime(iso) {
   return d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 const TOAST_MS = 3000;
+const errorUp = () => $("#toast").matches(".err.show");
 function toast(msg, isErr) {
   const t = $("#toast");
+  if (!isErr && errorUp()) { toastOver(msg); return; }
+  hideOver();
   t.replaceChildren(el("span", { class: "toast-text", text: msg }), ...(isErr ? [toastClose()] : []));
   t.classList.toggle("err", !!isErr);
   t.classList.add("show");
   clearTimeout(toast._t);
   if (!isErr) toast._t = setTimeout(hideToast, TOAST_MS);
 }
+function toastOver(msg) {
+  const o = $("#toast-over"), r = $("#toast").getBoundingClientRect();
+  o.textContent = msg;
+  o.style.bottom = Math.round(window.innerHeight - r.top + 8) + "px";
+  o.style.setProperty("--under", Math.round(r.bottom + 8) + "px");
+  o.classList.add("show");
+  clearTimeout(toastOver._t);
+  toastOver._t = setTimeout(hideOver, TOAST_MS);
+}
+function hideOver() { clearTimeout(toastOver._t); $("#toast-over").classList.remove("show"); }
 function toastClose() {
   let from = null;
   return el("button", { type: "button", class: "toast-x", "aria-label": tr("Close"), onfocus: (e) => { from = e.relatedTarget; },
@@ -1275,7 +1291,7 @@ async function setTraining(on) {
   const seq = ++modeSeq;
   if (typeof closePiece === "function") closePiece();
   closePanels();
-  hideToast();
+  hideToast(); hideOver();
   clearTimeout(S.qTimer);
   for (const k of Object.keys(S.priceTimers)) clearTimeout(S.priceTimers[k]);
   S.priceTimers = {};
@@ -1341,7 +1357,7 @@ function lockDown() {
   { const h = $("#screen-pieces"); if (h) h.innerHTML = ""; }
   closePanels();
   if (typeof closePiece === "function") closePiece();
-  hideToast(); $("#toast").textContent = "";
+  hideToast(); hideOver(); $("#toast").textContent = $("#toast-over").textContent = "";
   renderGate();
 }
 function lockNow() { kitHubNoPlace(); lockDown(); toast(tr("Locked.")); }

@@ -86,6 +86,8 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
 .toast-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap); height: var(--tap); margin-left: auto; padding: 0; background: transparent; border: 0; color: var(--alert); }
 .toast-x:hover { background: var(--card); }
 body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }   /* a question is open: only its own buttons answer */
+#toast-over { width: max-content; }   /* a notice over an error that is not read yet; its place is set in app.js toastOver */
+@media (max-width: 720px) { .kit-dlg-on #toast-over { top: var(--under, 12px) !important; } }
 .toast-x svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
 /* ---------------------------------------------------- narrower: portrait iPad */

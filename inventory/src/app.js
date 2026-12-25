@@ -301,17 +301,30 @@ function fmtTime(iso) {
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
-// A notice goes by itself after 3 seconds. An error stays until it is closed (its button), until the next notice takes its
-// place, or until the page is locked.
+// A notice goes by itself after 3 seconds. An error stays until it is closed (its button), until the next error takes its
+// place, or until the page is locked. A notice that comes while an error waits to be read stands over it (#toast-over).
 const TOAST_MS = 3000;
+const errorUp = () => $("#toast").matches(".err.show");
 function toast(msg, isErr) {
   const t = $("#toast");
+  if (!isErr && errorUp()) { toastOver(msg); return; }
+  hideOver();
   t.replaceChildren(el("span", { class: "toast-text", text: msg }), ...(isErr ? [toastClose()] : []));
   t.classList.toggle("err", !!isErr);
   t.classList.add("show");
   clearTimeout(toast._t);
   if (!isErr) toast._t = setTimeout(hideToast, TOAST_MS);
 }
+function toastOver(msg) {
+  const o = $("#toast-over"), r = $("#toast").getBoundingClientRect();
+  o.textContent = msg;
+  o.style.bottom = Math.round(window.innerHeight - r.top + 8) + "px";
+  o.style.setProperty("--under", Math.round(r.bottom + 8) + "px");      // a phone with a question open has both at the top (css/base.css)
+  o.classList.add("show");
+  clearTimeout(toastOver._t);
+  toastOver._t = setTimeout(hideOver, TOAST_MS);
+}
+function hideOver() { clearTimeout(toastOver._t); $("#toast-over").classList.remove("show"); }
 function toastClose() {
   let from = null;                                 // what had the focus before the button: it gets it back
   return el("button", { type: "button", class: "toast-x", "aria-label": tr("Close"), onfocus: (e) => { from = e.relatedTarget; },
@@ -558,7 +571,7 @@ async function setTraining(on) {
   const seq = ++modeSeq;
   if (typeof closePiece === "function") closePiece();
   closePanels();
-  hideToast();                                     // an error of the other mode
+  hideToast(); hideOver();                         // an error of the other mode
   clearTimeout(S.qTimer);
   for (const k of Object.keys(S.priceTimers)) clearTimeout(S.priceTimers[k]);
   S.priceTimers = {};
@@ -633,7 +646,7 @@ function lockDown() {
   // address stays, for the way back after signing in). So no detail of a piece stays on screen, nor in an error left open.
   closePanels();
   if (typeof closePiece === "function") closePiece();          // piece.js
-  hideToast(); $("#toast").textContent = "";
+  hideToast(); hideOver(); $("#toast").textContent = $("#toast-over").textContent = "";
   renderGate();
 }
 // The person pressed Lock: the hand-over to the home page carries no place (the idle lock and a 401 keep it).
