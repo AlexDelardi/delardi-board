@@ -413,7 +413,7 @@ module.exports = async (run, browser) => {
   // What Save says while something typed is still not saved, and the word for it in the pinned head: on a phone and beside the list
   await run("saved, and typed on", async () => {
     const W = { en: ["Earlier changes saved. Save again for the latest edits.", "Not saved yet", "Task saved. The comment is not sent.", "Task saved. The step is not added.", "Task saved. The comment is not sent, the step is not added.", "Saved."],
-      ru: ["Предыдущие изменения сохранены. Сохраните новые правки ещё раз.", "Ещё не сохранено", "Задача сохранена. Комментарий не отправлен.", "Задача сохранена. Пункт не добавлен.", "Задача сохранена. Комментарий не отправлен, пункт не добавлен.", "Сохранено."] };
+      ru: ["Предыдущие изменения сохранены. Сохраните новые правки ещё раз.", "Ещё не сохранено", "Задача сохранена. Комментарий не отправлен.", "Задача сохранена. Шаг не добавлен.", "Задача сохранена. Комментарий не отправлен, шаг не добавлен.", "Сохранено."] };
     for (const [w, h, lang] of [[390, 844, "en"], [360, 740, "ru"], [768, 1024, "ru"], [1280, 800, "en"], [1024, 768, "ru"]]) {
       const { ctx, page, errors, net } = await setup(browser, { width: w, height: h }, { pass: "lead", lang }), T = W[lang], at = "typed on " + w + " " + lang + ": ";
       const t = mock.tasks.find((x) => x.title === "Count the showcase stock"), openIt = async () => { await page.evaluate((i) => openTask(i), t.task_id); await reading(page); };

@@ -18,8 +18,8 @@ Object.assign(RU, {
   "Theirs": "Их вариант", "Yours": "Ваш вариант", "Keep mine": "Оставить моё", "Take theirs": "Взять их вариант", "Back": "Назад",
   "(empty)": "(пусто)", "Not sensitive": "Не конфиденциально",
   "Earlier changes saved. Save again for the latest edits.": "Предыдущие изменения сохранены. Сохраните новые правки ещё раз.",
-  "Task saved. The comment is not sent.": "Задача сохранена. Комментарий не отправлен.", "Task saved. The step is not added.": "Задача сохранена. Пункт не добавлен.",
-  "Task saved. The comment is not sent, the step is not added.": "Задача сохранена. Комментарий не отправлен, пункт не добавлен.",
+  "Task saved. The comment is not sent.": "Задача сохранена. Комментарий не отправлен.", "Task saved. The step is not added.": "Задача сохранена. Шаг не добавлен.",
+  "Task saved. The comment is not sent, the step is not added.": "Задача сохранена. Комментарий не отправлен, шаг не добавлен.",
 });
 
 /* ------------------------------------------------------ one save at a time
