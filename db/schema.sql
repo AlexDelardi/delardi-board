@@ -2,7 +2,7 @@
 -- indexes, and who may use what. Written by db/dev/refresh_baseline.sh from the local test database. What was
 -- checked when it was written: the fingerprint line of that database (qa/drift.sh) equalled
 -- db/checks/drift.expected, and that line equalled the row production gave to db/checks/drift.sql when it was
--- last read, on 2026-12-23 (db/checks/drift.production). Production itself was not read by the script.
+-- last read, on 2026-12-25 (db/checks/drift.production). Production itself was not read by the script.
 -- Do not edit by hand: a change is a migration in db/migrations/, and a function's text is changed in its file
 -- in db/functions/ (db/README.md).
 -- The schema "extensions" with pg_trgm, and the roles named here, must exist before this file is loaded
@@ -1031,6 +1031,50 @@ $$;
 
 
 --
+-- Name: cat_buyers_of(text[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cat_buyers_of(p_models text[]) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  -- Who bought these references (one, or all of a fold): the sales as the screens read them (crm_lines_next: the tickets, and the lines of history
+  -- that have no ticket). A voided or a training ticket is not in that reading; the client is the record the sale
+  -- belongs to now (a merged record's sales are its survivor's); the seller is the ticket line's: since wave 5, slice
+  -- 5.3b the label of its person (the line's own seller's when the line names one, else the ticket's; for a line of
+  -- history, the person its name reads as), 'Shared (store)' for the store, else the name as stored.
+  select coalesce(jsonb_agg(r order by r->>'sold_at' desc, (r->>'id')::bigint desc), '[]'::jsonb)
+  from (
+    select jsonb_build_object(
+      'id', t.id,
+      'sold_at', t.sold_at,
+      'client_id', t.client_id,
+      'client_name', q.display_name,
+      'related_party', coalesce(c.related_party, false),
+      'seller', coalesce(acc_seller_label(case when l.line_id is null then acc_person_of(t.advisor, 'seller')
+                                               when nullif(btrim(l.extra->>'seller'), '') is not null then l.seller_id
+                                               else k.seller_id end),
+                         case when lower(btrim(t.advisor)) in ('unassigned', 'shared (store)') then 'Shared (store)' end, t.advisor),
+      'model_id', t.cat_model_id,
+      'variant_id', t.cat_variant_id,
+      'size', l.size,
+      'serial', l.serial_raw,
+      'qty', t.qty,
+      'net_uzs', t.net_uzs,
+      'ticket_id', t.ticket_id,
+      'ticket_no', coalesce(k.display_no, k.ticket_no),
+      'refund', coalesce(l.kind = 'refund', false) or coalesce(t.qty, 0) < 0) r
+    from crm_lines_next t
+    left join crm_clients c on c.client_id = t.client_id
+    left join crm_queue q on q.client_id = t.client_id
+    left join ops_ticket_lines l on l.line_id = t.ticket_line_id
+    left join ops_tickets k on k.ticket_id = l.ticket_id
+    where t.cat_model_id = any(p_models)
+  ) x
+$$;
+
+
+--
 -- Name: cat_clear_new(text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1078,7 +1122,21 @@ CREATE FUNCTION public.cat_filter_v2(p_request jsonb) RETURNS jsonb
     LANGUAGE sql STABLE
     SET search_path TO ''
     AS $$
-with normalised as materialized (select * from public.cat_filter_candidates_v2),
+-- folds true: one row per design. The references of a fold (cat_fold_members) are counted, paged and sorted as one, and the
+-- row is the reference that can best be had among those that match (matched_models: all of them). Without it a reference
+-- is a row, as ever. gid is what is counted. offered true: what is sold out is left out (client view).
+with folded as materialized (
+  select f.model_id,f.fold_id,bool_or(not c.c->'availability' ? 'out') over(partition by f.fold_id) alive
+  from public.cat_fold_members f join public.cat_filter_candidates_v2 c using(model_id)
+  where f.fold_id is not null and p_request->>'folds'='true' and (select r.folded from public.cat_facet_revision r where r.singleton)   -- switched off, an open page that still asks gets references
+),
+normalised as materialized (
+  select n.*,coalesce('fold '||fd.fold_id,n.model_id) gid,
+    -- a fold is sold out only when nothing of it can be had
+    case when fd.alive and n.c->'availability' ? 'out' then jsonb_set(n.c,'{availability}',(n.c->'availability')-'out') else n.c end cc,n.c->'availability' ? 'out' gone
+  from public.cat_filter_candidates_v2 n left join (select distinct model_id,fold_id,alive from folded) fd using(model_id)
+  where not (coalesce(p_request->>'offered','')='true' and n.c->'availability' ? 'out')
+),
 size_catalog as materialized (select size_key,size_meta from public.cat_size_options),
 input as (
   select p_request->'filters' f
@@ -1097,8 +1155,8 @@ request as (
   from input
 ),
 facts as materialized (
-  select n.model_id,n.variant_id,n.sort_order,n.origin,n.price,n.size_meta,n.size_key,
-    n.c || jsonb_build_object('known_serials',(select coalesce(jsonb_agg(distinct p.serial),'[]'::jsonb) from public.cat_filter_candidates_v2 p
+  select n.model_id,n.gid,n.gone,n.variant_id,n.sort_order,n.origin,n.price,n.size_meta,n.size_key,
+    n.cc || jsonb_build_object('known_serials',(select coalesce(jsonb_agg(distinct p.serial),'[]'::jsonb) from public.cat_filter_candidates_v2 p
       where p.serial in (select regexp_split_to_table(lower((select f->>'q' from request)),'\s+')))) c
   from normalised n
 ),
@@ -1119,12 +1177,26 @@ case when ((not coalesce((f->>'incomplete')::boolean,false) or (c->>'incomplete'
 case when (not exists(select 1 from regexp_split_to_table(lower(coalesce(f->>'q','')), '\s+') w where w<>'' and case when (c->'known_serials') ? w then coalesce(c->>'serial','')<>w else position(w in c->>'search')=0 end)) is not true then 'q'::text end],null) failed_groups from facts cross join request),
 matched as materialized (select * from checks where cardinality(failed_groups)=0),
 models as materialized (
-  select m.model_id,m.brand,m.collection,m.model_name,m.latest_arrival_year,m.latest_arrival_date,m.completeness,m.to_order,m.avail_rank,
+  select m.model_id,t.gid,m.image_key is null no_image,m.avail_rank+bool_and(t.gone)::int standing,   -- held stands before sold out
+    m.brand,m.collection,m.model_name,m.latest_arrival_year,m.latest_arrival_date,m.completeness,m.to_order,m.avail_rank,
     bool_or(t.origin='boutique') has_boutique,bool_or(t.origin='transit') has_transit,min(t.price) eligible_min,max(t.price) eligible_max,
-    coalesce(array_agg(distinct t.variant_id order by t.variant_id) filter(where t.variant_id is not null),'{}'::text[]) matched_variant_ids,
     (array_agg(t.variant_id order by (t.origin='boutique') desc,(t.origin='transit') desc,coalesce((t.c->'availability') ? 'order',false) desc,t.sort_order nulls last,t.variant_id))[1] preferred_variant_id
   from matched t join public.cat_models m using(model_id)
-  group by m.model_id,m.brand,m.collection,m.model_name,m.latest_arrival_year,m.latest_arrival_date,m.completeness,m.to_order,m.avail_rank
+  group by m.model_id,t.gid,m.image_key,m.brand,m.collection,m.model_name,m.latest_arrival_year,m.latest_arrival_date,m.completeness,m.to_order,m.avail_rank
+),
+-- the references of one gid as one row: what can best be had stands for the rest, with its own kind's prices
+ranked as (
+  select x.*,min(standing) over(partition by gid) best,
+    row_number() over(partition by gid order by standing,no_image,eligible_min nulls last,latest_arrival_date desc nulls last,latest_arrival_year desc nulls last,model_id) pos   -- the lowest price, which the card says
+  from models x
+),
+designs as materialized (
+  select gid,max(model_id) filter(where pos=1) model_id,max(brand) filter(where pos=1) brand,max(collection) filter(where pos=1) collection,max(model_name) filter(where pos=1) model_name,
+    max(latest_arrival_year) latest_arrival_year,max(latest_arrival_date) latest_arrival_date,min(completeness) completeness,bool_or(to_order) to_order,min(avail_rank) avail_rank,
+    bool_or(has_boutique) has_boutique,bool_or(has_transit) has_transit,
+    min(eligible_min) filter(where standing=best) eligible_min,max(eligible_max) filter(where standing=best) eligible_max,
+    array_agg(model_id order by pos) matched_models,max(preferred_variant_id) filter(where pos=1) preferred_variant_id
+  from ranked group by gid
 ),
 ordered as (
   select x.*,row_number() over(order by
@@ -1137,7 +1209,7 @@ ordered as (
     case when p_request->>'sort'='brand' then x.model_name end asc nulls last,
     case when p_request->>'sort'='price_asc' then x.eligible_min end asc nulls last,
     case when p_request->>'sort'='price_desc' then x.eligible_max end desc nulls last,
-    case when p_request->>'sort'='completeness' then x.completeness end asc nulls last,x.model_id) rn from models x
+    case when p_request->>'sort'='completeness' then x.completeness end asc nulls last,x.model_id) rn from designs x
 ),
 groups(key,mode) as (values ('category','single'),('types','multi'),('brands','multi'),('collections','multi'),('availability','single'),('materials','multi'),('stone_types','multi'),('stone_presence','single'),('movements','multi'),('case_diameters_mm','multi'),('sizes','multi'),('genders','multi')),
 universe as materialized (
@@ -1147,11 +1219,11 @@ universe as materialized (
     when jsonb_typeof(r.f->g.key)='array' then r.f->g.key when r.f->g.key <> 'null'::jsonb then jsonb_build_array(r.f->g.key) else '[]'::jsonb end) e
 ),
 group_matches as (
-  select g.key,t.model_id,t.c from groups g cross join checks t where t.failed_groups <@ array[g.key]
+  select g.key,t.gid,t.c from groups g cross join checks t where t.failed_groups <@ array[g.key]
 ),
 counts as materialized (
   select u.key,u.value,coalesce(z.n,0) n from universe u left join (
-    select key,value,count(*) n from (select distinct t.key,v.value,t.model_id from group_matches t
+    select key,value,count(*) n from (select distinct t.key,v.value,t.gid from group_matches t
       cross join lateral jsonb_array_elements(case when t.key='case_diameters_mm' and t.c->t.key='[]'::jsonb then '["unspecified"]'::jsonb else t.c->t.key end) v
      ) distinct_models group by key,value
   ) z on z.key=u.key and z.value=u.value
@@ -1172,23 +1244,605 @@ facet_rows as (
   from groups g cross join request r
 ),
 revision as (select md5(coalesce((select max(id)::text from public.cat_import_runs),'0')||':'||counter::text) id from public.cat_facet_revision where singleton)
-select case when p_request->>'action'='facets' and r.f='{"category":null,"types":[],"brands":[],"collections":[],"availability":"all","materials":[],"stone_types":[],"stone_presence":null,"movements":[],"case_diameters_mm":[],"case_unspecified":false,"sizes":[],"genders":[],"price_min_uzs":null,"price_max_uzs":null,"q":"","incomplete":false}'::jsonb and (select unfiltered_facets is not null from public.cat_facet_revision where singleton) then jsonb_build_object('filter_version',2,'normalised_filters',r.f,'adjustments',r.adjustments,'revision',revision.id,
+select case when p_request->>'action'='facets' and r.f='{"category":null,"types":[],"brands":[],"collections":[],"availability":"all","materials":[],"stone_types":[],"stone_presence":null,"movements":[],"case_diameters_mm":[],"case_unspecified":false,"sizes":[],"genders":[],"price_min_uzs":null,"price_max_uzs":null,"q":"","incomplete":false}'::jsonb and (select unfiltered_facets is not null from public.cat_facet_revision where singleton) 
+  and coalesce(p_request->>'folds','')<>'true' and coalesce(p_request->>'offered','')<>'true'   -- the ready answer counts references
+  then jsonb_build_object('filter_version',2,'normalised_filters',r.f,'adjustments',r.adjustments,'revision',revision.id,
   'total',(select total_models from public.cat_facet_revision where singleton),'facets',(select case when coalesce(p_request->>'held_reasons','')='true' then fr.unfiltered_facets else (
     select jsonb_agg(case when g.x->>'key'='availability' then jsonb_set(g.x,'{options}',
         (select coalesce(jsonb_agg(o.x order by o.n),'[]'::jsonb) from jsonb_array_elements(g.x->'options') with ordinality o(x,n) where o.x->'value'<>'"held"'::jsonb))
       else g.x end order by g.n) from jsonb_array_elements(fr.unfiltered_facets) with ordinality g(x,n)) end
-    from public.cat_facet_revision fr where fr.singleton)) else jsonb_build_object('filter_version',2,'normalised_filters',r.f,'adjustments',r.adjustments,'revision',revision.id,'total',(select count(distinct model_id) from matched)) ||
+    from public.cat_facet_revision fr where fr.singleton)) else jsonb_build_object('filter_version',2,'normalised_filters',r.f,'adjustments',r.adjustments,'revision',revision.id,'total',(select count(distinct gid) from matched)) ||
 case when p_request->>'action'='facets' then jsonb_build_object('facets',(select jsonb_agg(to_jsonb(facet_rows) order by key) from facet_rows))
 else jsonb_build_object('limit',(p_request->>'limit')::int,'offset',(p_request->>'offset')::int,'rows',coalesce((
   select jsonb_agg(
     (select jsonb_object_agg(e.key,e.value) from jsonb_each(to_jsonb(m)) e where e.key = any(array['model_id','article','brand','category','retail_category','subcategory','collection','model_name','gender','material','name_en','name_ru','in_stock','qty_stock','qty_transit','price_min_uzs','price_max_uzs','latest_arrival_year','variant_count','completeness','missing_crucial','has_unconfirmed','image_key','metal_keys','stone_keys','movement','case_mm','to_order','order_price_min_uzs','order_price_max_uzs'])) ||
-    jsonb_build_object('matched_variant_ids',x.matched_variant_ids,'preferred_variant_id',x.preferred_variant_id,
+    case when p_request->>'folds'='true' then jsonb_build_object('matched_models',x.matched_models) else '{}'::jsonb end ||
+    jsonb_build_object('matched_variant_ids',(select coalesce(array_agg(distinct t.variant_id order by t.variant_id) filter(where t.variant_id is not null),'{}'::text[]) from matched t where t.gid=x.gid),'preferred_variant_id',x.preferred_variant_id,
       'price_min_uzs',x.eligible_min,'price_max_uzs',x.eligible_max,
       'eligible_availability',jsonb_build_object('boutique',x.has_boutique,'transit',x.has_transit,'order',x.to_order),
       'eligible_attributes',(select jsonb_build_object('materials',t.c->'materials','stone_types',t.c->'stone_types','stone_presence',t.c->'stone_presence','movements',t.c->'movements','case_diameters_mm',t.c->'case_diameters_mm') from matched t where t.variant_id=x.preferred_variant_id limit 1),
       'colours',(select jsonb_agg(jsonb_build_object('variant_id',v.variant_id,'colour_code',v.colour_code,'in_stock',v.in_stock,'qty_transit',v.qty_transit,'to_order',v.to_order) order by v.sort_order,v.variant_id) from public.cat_variants v where v.model_id=m.model_id)) order by x.rn)
   from ordered x join public.cat_models m using(model_id) where x.rn>(p_request->>'offset')::int and x.rn<=(p_request->>'offset')::int+(p_request->>'limit')::int
 ),'[]'::jsonb)) end end from request r cross join revision
+$$;
+
+
+--
+-- Name: cat_fold_assign(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cat_fold_assign(p_model text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- Records what the rule says about one reference and answers its state; null when the rule has nothing to say.
+-- A person's answer, and a reference that is on a card already, stay as they are.
+declare r jsonb; s jsonb; v_state text; v_fold bigint; v_asked boolean; f record;
+begin
+  perform pg_advisory_xact_lock(hashtext('cat_fold'));
+  perform cat_fold_fresh(p_model);
+  select * into f from cat_fold_members where model_id = p_model;
+  if found and (f.decided_by is not null or f.state = 'joined') then return f.state; end if;
+  r := cat_fold_row(p_model);
+  if r is null then return null; end if;
+  s := cat_fold_suggest(r);
+  if not s ? 'key' then
+    delete from cat_fold_members where model_id = p_model;
+    return null;
+  end if;
+  -- it stood here first: the question is about the other one, or a person has answered it already, or the other one is sold out
+  if f.state = 'alone' and f.reasons = '{}' and (s->'reasons' ?| array['asked_before', 'in_question'] or s->>'result' = 'check' and (s->>'waiting')::boolean) then return 'alone'; end if;
+  v_state := case s->>'result' when 'joins' then 'joined' when 'check' then 'check' else 'alone' end;
+  -- nobody is asked about a reference that cannot be sold: it stands alone and keeps its reasons, until it can be
+  if v_state = 'check' then
+    select m.in_stock or m.to_order or coalesce(m.qty_transit, 0) + coalesce(m.qty_damaged, 0) + coalesce(m.qty_reserved, 0) + coalesce(m.qty_booked_out, 0) > 0
+      into v_asked from cat_models m where m.model_id = p_model;
+    if not v_asked then v_state := 'alone'; end if;
+  end if;
+  if v_state = 'joined' then
+    v_fold := (s->>'fold_id')::bigint;
+    if v_fold is null then
+      insert into cat_folds(brand_key, retail_category, design_no)
+        values (ops_brand_key(r->>'brand'), r->>'retail_category', s->>'design_no') returning fold_id into v_fold;
+    end if;
+    update cat_fold_members x set fold_id = v_fold, state = 'joined', suggested = '{}', reasons = '{}', decided_at = now()
+     where x.model_id in (select jsonb_array_elements_text(s->'with')) and x.fold_id is null;
+  end if;
+  insert into cat_fold_members(model_id, brand_key, rule_key, read_as, fold_id, state, suggested, reasons)
+    values (p_model, ops_brand_key(r->>'brand'), s->>'key', r->>'read_as', v_fold, v_state,
+            case when s->>'result' = 'check' then array(select jsonb_array_elements_text(s->'with')) else '{}' end,
+            case when s->>'result' = 'check' then array(select jsonb_array_elements_text(s->'reasons')) else '{}' end)
+  on conflict (model_id) do update set brand_key = excluded.brand_key, rule_key = excluded.rule_key, read_as = excluded.read_as, fold_id = excluded.fold_id, state = excluded.state,
+    suggested = excluded.suggested, reasons = excluded.reasons, decided_at = now();
+  return v_state;
+end $$;
+
+
+--
+-- Name: cat_fold_carry(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cat_fold_carry() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- When two sizes of one reference become one (cat_merge_sizes), a person's answer about the one that goes moves to the
+-- one that stays, unless that one has an answer of its own. The merge has written the alias before it deletes.
+-- It is written in the log as an answer about the one that stays, so it can be undone there.
+declare v_to text; v_row jsonb; v cat_fold_members;
+begin
+  if old.decided_by is null then return null; end if;
+  perform pg_advisory_xact_lock(hashtext('cat_fold'));
+  select a.model_id into v_to from cat_article_alias a where a.article = old.model_id and a.model_id <> old.model_id;
+  v_row := cat_fold_row(v_to);
+  if v_row is null then return null; end if;
+  insert into cat_fold_members(model_id, brand_key, rule_key, read_as, state)
+    values (v_to, ops_brand_key(v_row->>'brand'), cat_fold_row_key(v_row), v_row->>'read_as', 'alone') on conflict (model_id) do nothing;
+  select * into v from cat_fold_members f where f.model_id = v_to;
+  if v.decided_by is not null or old.state not in ('joined', 'apart') then return null; end if;
+  insert into cat_fold_log(actor, model_id, answer, was) values (old.decided_by, v_to, case old.state when 'apart' then 'apart' else 'join' end,
+    jsonb_build_object('rows', (select jsonb_agg(to_jsonb(f)) from cat_fold_members f where f.model_id = v_to or f.fold_id = v.fold_id), 'folds', coalesce((select jsonb_agg(to_jsonb(d)) from cat_folds d where d.fold_id = v.fold_id), '[]'::jsonb), 'carried_from', old.model_id));
+  update cat_fold_members f set fold_id = old.fold_id, state = old.state, suggested = '{}', reasons = '{}', decided_by = old.decided_by, decided_at = old.decided_at
+   where f.model_id = v_to;
+  return null;
+end
+$$;
+
+
+--
+-- Name: cat_fold_decide(text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cat_fold_decide(p_model text, p_with text, p_answer text, p_actor text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- A person's answer about one reference. join: it goes on the card p_with is on (and both cards become one, when it
+-- has one of its own). apart: it stands alone. undo: the last answer about it is taken back.
+declare v_ids text[]; v_since text[]; v_was jsonb; v_a cat_fold_members; v_b cat_fold_members; v_fold bigint; v_log cat_fold_log; r jsonb; k jsonb; x text; v_now timestamptz := clock_timestamp();
+begin
+  if not ops_has_right(p_actor, 'manage_stock') then raise exception 'Your account cannot change stock.'; end if;
+  if p_answer is null or p_answer not in ('join', 'apart', 'undo') then raise exception 'Choose an answer.'; end if;
+  perform pg_advisory_xact_lock(hashtext('cat_fold'));
+
+  if p_answer = 'undo' then
+    select * into v_log from cat_fold_log l where l.model_id = p_model and l.answer <> 'undo'
+       and not exists (select 1 from cat_fold_log u where u.answer = 'undo' and (u.was->>'undoes')::bigint = l.id) order by l.id desc limit 1;
+    if not found then raise exception 'There is nothing to undo.'; end if;
+    if not exists (select 1 from cat_models m where m.model_id = p_model) then raise exception 'That model is not in the catalogue.'; end if;
+    select array_agg(e->>'model_id') into v_ids from jsonb_array_elements(v_log.was->'rows') e;
+    -- a later answer about any of the same references stands on this one
+    if exists (select 1 from cat_fold_log l where l.id > v_log.id and l.answer <> 'undo'
+                 and exists (select 1 from jsonb_array_elements(l.was->'rows') e where e->>'model_id' = any(v_ids))
+                 and not exists (select 1 from cat_fold_log u where u.answer = 'undo' and (u.was->>'undoes')::bigint = l.id)) then
+      raise exception 'A later answer depends on this one. Undo that first.';
+    end if;
+    -- what the rule put on their cards since came for the card as it was then: it is judged again below
+    select array_agg(f.model_id order by f.model_id) into v_since from cat_fold_members f
+     where f.model_id <> all(v_ids) and f.decided_by is null and f.fold_id is not null
+       and (f.fold_id in (select x.fold_id from cat_fold_members x where x.model_id = any(v_ids))
+            or f.fold_id in (select (e->>'fold_id')::bigint from jsonb_array_elements(v_log.was->'folds') e));
+    update cat_fold_members f set fold_id = null, state = 'alone', decided_at = now() where f.model_id = any(v_since);
+    -- the folds of before that are gone get a new number
+    for r in select e from jsonb_array_elements(v_log.was->'folds') e loop
+      if exists (select 1 from cat_folds d where d.fold_id = (r->>'fold_id')::bigint) then continue; end if;
+      insert into cat_folds(brand_key, retail_category, design_no) values (r->>'brand_key', r->>'retail_category', r->>'design_no') returning fold_id into v_fold;
+      select jsonb_agg(case when e->'fold_id' = r->'fold_id' then e || jsonb_build_object('fold_id', v_fold) else e end) into v_was
+        from jsonb_array_elements(v_log.was->'rows') e;
+      v_log.was := jsonb_set(v_log.was, '{rows}', v_was);
+    end loop;
+    update cat_fold_members f set brand_key = o.brand_key, rule_key = o.rule_key, read_as = o.read_as, fold_id = o.fold_id, state = o.state, suggested = o.suggested, reasons = o.reasons, decided_by = o.decided_by, decided_at = o.decided_at
+      from jsonb_populate_recordset(null::cat_fold_members, v_log.was->'rows') o where f.model_id = o.model_id;
+    insert into cat_fold_log(actor, model_id, answer, was) values (p_actor, p_model, 'undo', jsonb_build_object('undoes', v_log.id));
+    perform cat_fold_tidy();
+    -- one that was corrected in between is not what it was: it is judged anew as well
+    foreach x in array v_ids loop perform cat_fold_fresh(x); end loop;
+    for x in select u from unnest(v_since || v_ids) u where u = any(v_since) or not exists (select 1 from cat_fold_members f where f.model_id = u) order by u loop
+      perform cat_fold_assign(x);
+    end loop;
+    return (select to_jsonb(f) from cat_fold_members f where f.model_id = p_model);
+  end if;
+
+  -- a reference the rule never read gets its row first
+  foreach x in array array_remove(array[p_model, case when p_answer = 'join' then p_with end], null) loop
+    r := cat_fold_row(x);
+    if r is null then raise exception 'That model is not in the catalogue.'; end if;
+    perform cat_fold_fresh(x);
+    k := cat_fold_suggest(r);
+    insert into cat_fold_members(model_id, brand_key, rule_key, read_as, state) values (x, ops_brand_key(r->>'brand'), k->>'key', r->>'read_as', 'alone') on conflict (model_id) do nothing;
+  end loop;
+  select * into v_a from cat_fold_members where model_id = p_model;
+  if p_answer = 'join' then
+    if p_with is null or p_with = p_model then raise exception 'Choose the design it belongs to.'; end if;
+    select * into v_b from cat_fold_members where model_id = p_with;
+    if v_a.brand_key <> v_b.brand_key
+       or (select count(distinct m.retail_category) from cat_models m where m.model_id in (p_model, p_with)) <> 1 then
+      raise exception 'Only pieces of one brand and one type can share a card.';
+    end if;
+  end if;
+
+  -- everything the answer can touch, as it is now
+  select array_agg(f.model_id) into v_ids from cat_fold_members f
+   where f.model_id = p_model or (p_answer = 'join' and f.model_id = p_with) or f.fold_id = v_a.fold_id or f.fold_id = v_b.fold_id;
+  insert into cat_fold_log(actor, model_id, answer, was) values (p_actor, p_model, p_answer, jsonb_build_object(
+    'rows', (select jsonb_agg(to_jsonb(f)) from cat_fold_members f where f.model_id = any(v_ids)),
+    'folds', coalesce((select jsonb_agg(to_jsonb(d)) from cat_folds d where d.fold_id in (v_a.fold_id, v_b.fold_id)), '[]'::jsonb)));
+
+  if p_answer = 'apart' then
+    update cat_fold_members set fold_id = null, state = 'apart', suggested = '{}', reasons = '{}', decided_by = p_actor, decided_at = v_now where model_id = p_model;
+    -- a card that people had made of two designs, and that nobody's answer holds together any more, is the rule's again
+    if not exists (select 1 from cat_fold_members f where f.fold_id = v_a.fold_id and f.decided_by is not null)
+       and (select count(distinct f.rule_key) from cat_fold_members f where f.fold_id = v_a.fold_id) > 1 then
+      select array_agg(f.model_id order by f.model_id) into v_since from cat_fold_members f where f.fold_id = v_a.fold_id;
+      update cat_fold_members f set fold_id = null, state = 'alone' where f.model_id = any(v_since);
+      perform cat_fold_tidy();
+      foreach x in array v_since loop perform cat_fold_assign(x); end loop;
+    end if;
+  else
+    v_fold := coalesce(v_b.fold_id, v_a.fold_id);
+    if v_fold is null then
+      insert into cat_folds(brand_key, retail_category, design_no)
+        select v_b.brand_key, m.retail_category, coalesce(k->>'design_no', m.article) from cat_models m where m.model_id = p_with returning fold_id into v_fold;
+    end if;
+    update cat_fold_members set fold_id = v_fold, state = 'joined', suggested = '{}', reasons = '{}', decided_at = v_now,
+           decided_by = case when model_id in (p_model, p_with) then p_actor else decided_by end
+     where model_id in (p_model, p_with) or fold_id = v_a.fold_id;
+  end if;
+  perform cat_fold_tidy();
+  return (select to_jsonb(f) from cat_fold_members f where f.model_id = p_model);
+end $$;
+
+
+--
+-- Name: cat_fold_fill(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cat_fold_fill(p_brand text DEFAULT NULL::text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- The rule over every reference the Catalogue shows (of one brand, or all): the first fill, and safe to run again.
+-- What can be sold goes first, so a sold-out reference never speaks before one in stock. Answers how many of each state.
+declare m record;
+begin
+  perform pg_advisory_xact_lock(hashtext('cat_fold'));
+  perform cat_fold_fresh();
+  -- an open question is asked anew: what it was about may have been answered or corrected
+  delete from cat_fold_members f where f.state = 'check' and f.decided_by is null and (p_brand is null or f.brand_key = ops_brand_key(p_brand));
+  for m in select x.model_id from cat_models x
+            where not x.hidden and not exists (select 1 from cat_fold_members f where f.model_id = x.model_id and (f.state = 'joined' or f.decided_by is not null)) and (p_brand is null or ops_brand_key(x.brand) = ops_brand_key(p_brand))
+            order by (x.in_stock or x.to_order or coalesce(x.qty_transit, 0) > 0) desc, x.model_id loop
+    perform cat_fold_assign(m.model_id);
+  end loop;
+  perform cat_fold_tidy();
+  return (select coalesce(jsonb_object_agg(z.state, z.n), '{}'::jsonb) || jsonb_build_object('folds', (select count(*) from cat_folds))
+            from (select f.state, count(*) n from cat_fold_members f group by f.state) z);
+end $$;
+
+
+--
+-- Name: cat_fold_fresh(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cat_fold_fresh(p_model text DEFAULT NULL::text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- A reference corrected since it was read (type, name, stones, gold), one or all: what the rule said about it is
+-- forgotten, so that it is judged anew. A person's answer stays; only what was read is brought up to date.
+declare f record; v_any boolean := false;
+begin
+  for f in select x.model_id, x.decided_by, r.r from cat_fold_members x, cat_fold_row(x.model_id) r(r)
+            where (p_model is null or x.model_id = p_model) and x.read_as is distinct from r.r->>'read_as' loop
+    if f.decided_by is null then delete from cat_fold_members x where x.model_id = f.model_id;
+    else update cat_fold_members x set brand_key = ops_brand_key(f.r->>'brand'), rule_key = cat_fold_row_key(f.r), read_as = f.r->>'read_as' where x.model_id = f.model_id;
+    end if;
+    v_any := true;
+  end loop;
+  if v_any then perform cat_fold_tidy(); end if;
+end
+$$;
+
+
+--
+-- Name: cat_fold_key(text, text, text, text, text[], text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cat_fold_key(p_brand text, p_article text, p_retail text, p_name text, p_stones text[], p_colour text) RETURNS jsonb
+    LANGUAGE plpgsql IMMUTABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+-- What a brand's reference says about the design: {key, design_no, carat, sure}, or null when nothing of it may fold
+-- (a watch, a brand without a rule, a reference the rule cannot read). Two references of one brand and type with one
+-- key look like versions of one design. carat: the versions differ in carat, so price and carat say nothing against
+-- a fold. sure false: the number alone never settles it.
+declare
+  b text := ops_brand_key(p_brand); a text := upper(regexp_replace(coalesce(p_article, ''), '\s', '', 'g')); m text[];
+  k text; no text; v_carat boolean := false; v_sure boolean := true; v_set text; v_rest text;
+begin
+  if a = '' or p_retail is null or p_retail = 'watch' then return null; end if;
+  v_set := case when p_stones is null then '?' when cardinality(p_stones) = 0 then 'plain' else 'set' end;
+  case b
+  when 'fabiocollection' then                       -- ZZ901#.25.3OBLU: design # carat, quality, gold, ring size
+    m := regexp_match(a, '^([A-Z]+[0-9]+)#(.+)$');
+    if m is null then return null; end if;
+    v_carat := true; no := m[1]; v_rest := m[2]; k := no;
+    m := regexp_match(v_rest, '^(CUO|GOC|NAV|OVA)');       -- heart, pear, marquise, oval stones
+    if m is not null then no := no || '#' || m[1]; k := no;
+    elsif v_rest ~ 'NO[BRG](RN|LU)' then no := no || ' black'; k := no;           -- black diamonds
+    elsif v_rest ~ 'MO[BRG](RN|LU)' then no := no || ' champagne'; k := no;       -- champagne diamonds
+    end if;
+  when 'stephenwebster' then                        -- WZ9001-WG-WD: design, gold, stones, size
+    m := regexp_match(a, '^([A-Z]+[0-9]+)-(.+)$');
+    if m is null then return null; end if;
+    no := m[1];
+    select string_agg(t, '-' order by o) into v_rest from unnest(string_to_array(m[2], '-')) with ordinality u(t, o)
+     where t not in ('WG', 'YG', 'RG', 'XX', 'XXX', 'GM');
+    no := no || coalesce('-' || v_rest, '');
+    k := no || case when (select count(distinct t) from unnest(string_to_array(m[2], '-')) t where t in ('WG', 'YG', 'RG')) > 1 then '|two golds' else '' end;
+  when 'palmiero' then                              -- AZ9001R: design, gold (B, R, G; GB, RB and BR two golds), size M, /1 other stones
+    m := regexp_match(a, '^([A-Z]*[0-9]+)(GB|RB|BR|B|R|G)M?(/[0-9])?$');
+    if m is null then return null; end if;
+    no := m[1] || coalesce(m[3], ''); k := no;
+  when 'leopizzo' then                              -- 99001D1: design, gold (B, C, D; BG two golds), rows; BZ* sapphires
+    m := regexp_match(a, '^([0-9]+)(BZ\*|BG|B|C|D)(M|[0-9])?$');
+    if m is null then return null; end if;
+    no := m[1] || coalesce('/' || m[3], '') || case when m[2] = 'BZ*' then ' sapphire' else '' end;
+    k := no || case when m[2] = 'BG' then '|two golds' else '' end;
+  when 'chimento' then                              -- 1B99001B12170: design, stones (B1, BB, ZZ plain…), gold, length; the brand's own lists leave the length out
+    m := regexp_match(a, '^(1[A-Z][A-Z0-9]{5})(..).(...)?$');
+    if m is null then return null; end if;
+    no := m[1] || m[2]; k := no;
+  when 'dinhvan' then                               -- the number does not tell the design: the name does, and never alone
+    if p_name is null then return null; end if;
+    no := a; v_sure := false;
+    select string_agg(w, ' ' order by w) into v_rest
+      from regexp_split_to_table(btrim(regexp_replace(replace(replace(lower(p_name), 'œ', 'oe'), 'dinh van', ''), '[^a-z0-9à-ÿ]+', ' ', 'g')), ' ') w;
+    k := v_rest || '|' || v_set || '|' || case when upper(p_colour) in ('WG', 'YG', 'PG', 'RG') then 'gold' else coalesce(upper(p_colour), '?') end;
+  when 'hublot' then                                -- straps only: BR999.100.80…
+    if p_retail <> 'strap' or position('.' in a) < 2 then return null; end if;
+    no := split_part(a, '.', 1); k := no;
+  when 'geraldcharles' then                         -- the rubber straps: STR_RUB-91_STD
+    if p_retail <> 'strap' or a !~ '^STR_RUB-' then return null; end if;
+    no := 'STR_RUB'; k := no;
+  when 'messika' then                               -- its golds are colours of one reference already; straps and buckles
+    if p_retail not in ('strap', 'clasp') or position('-' in a) < 2 then return null; end if;
+    no := split_part(a, '-', 1); k := no; v_sure := p_retail = 'strap';
+  else return null;
+  end case;
+  return jsonb_build_object('key', p_retail || '|' || k, 'design_no', no, 'carat', v_carat, 'sure', v_sure);
+end $_$;
+
+
+--
+-- Name: cat_fold_label(text, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cat_fold_label(p_brand text, p_article text, p_retail text, p_colour text, p_carat text, p_strap text) RETURNS jsonb
+    LANGUAGE plpgsql IMMUTABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+-- What tells a version from its sisters on a Catalogue card: {gold, by_carat, carat, grade, size, strap}, only what applies.
+-- by_carat: the brand's versions differ in carat, whether or not the carat is on file.
+declare
+  b text := ops_brand_key(p_brand); a text := upper(regexp_replace(coalesce(p_article, ''), '\s', '', 'g'));
+  c text := replace(upper(btrim(coalesce(p_colour, ''))), 'RG', 'PG'); m text[]; ct numeric; r jsonb := '{}'::jsonb;
+begin
+  if p_retail in ('strap', 'clasp') then
+    -- Messika writes a strap's size (SM, L) or a buckle's letters where the gold stands
+    if b = 'messika' then return jsonb_strip_nulls(jsonb_build_object('size', nullif(c, ''))); end if;
+    return jsonb_strip_nulls(jsonb_build_object('strap', nullif(btrim(p_strap), '')));
+  end if;
+  if c in ('WG', 'YG', 'PG') then r := jsonb_build_object('gold', c); end if;
+  if b <> 'fabiocollection' then return r; end if;
+  if p_carat ~ '^\s*[0-9]+([.,][0-9]+)?\s*$' then ct := replace(p_carat, ',', '.')::numeric; end if;
+  -- the halo designs: our field holds the side stones, the reference the centre stone (#.50. half a carat, #100. one); a pair of earrings holds two
+  m := regexp_match(a, '^(AC088|AS008|CI079|OR082)#([0-9]{3}|[.][0-9]{1,2})[.]');
+  if m is not null then
+    ct := case when m[2] like '.%' then ('0' || m[2])::numeric else m[2]::numeric / 100 end * case when m[1] = 'OR082' then 2 else 1 end;
+  end if;
+  -- .2 before the gold: the better of the brand's two grades. Digits after the finish: the ring size or the length
+  return jsonb_strip_nulls(r || jsonb_build_object('by_carat', true, 'carat', trim_scale(nullif(ct, 0)), 'grade', case when a ~ '[.]2(O|MO|NO)[BRG]' then 'VS' end,
+                                                   'size', (regexp_match(a, '(?:LU|RN)([0-9]{2})$'))[1]));
+end $_$;
+
+
+--
+-- Name: cat_fold_row(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cat_fold_row(p_model text) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+-- (plpgsql, so that its plan is kept: a load asks it thousands of times)
+begin
+  return (
+  -- One reference of the Catalogue in the form cat_fold_suggest reads (an upload builds the same from a file's row).
+  -- read_as: everything the rule reads but the price and the carat; when it changes, the reference is judged anew.
+  select r || jsonb_build_object('read_as', concat_ws('|', ops_brand_key(r->>'brand'), r->>'article', r->>'retail_category', lower(btrim(r->>'name')), r->>'stone_keys', r->>'colours', r->>'strap')) from (
+  select jsonb_build_object('model_id', m.model_id, 'brand', m.brand, 'article', m.article, 'retail_category', m.retail_category,
+      'name', m.model_name, -- no stones on file next to a stone weight: the stones are not known
+      'stone_keys', case when m.stone_keys = '{}' and exists (select 1 from cat_variants v join cat_attributes a using (variant_id)
+                                 where v.model_id = m.model_id and a.key = 'total_stone_carat' and a.value ~ '[1-9]') then null else to_jsonb(m.stone_keys) end,
+      'colours', coalesce((select jsonb_agg(distinct replace(upper(btrim(v.colour_code)), 'RG', 'PG'))   -- rose gold has two codes
+                             from cat_variants v
+                            where v.model_id = m.model_id and nullif(btrim(v.colour_code), '') is not null), '[]'::jsonb),
+      'strap', (select min(lower(btrim(a.value))) from cat_variants v join cat_attributes a using (variant_id)
+                 where v.model_id = m.model_id and a.key = 'strap_material_colour'),
+      'carat', (select max(replace(a.value, ',', '.')::numeric) from cat_variants v join cat_attributes a using (variant_id)
+                 where v.model_id = m.model_id and a.key = 'total_stone_carat' and a.value ~ '^\s*[0-9]+([.,][0-9]+)?\s*$'),
+      'price', coalesce((select max(coalesce(v.price_uzs, v.order_price_uzs)) from cat_variants v where v.model_id = m.model_id), 
+        -- an upload's price is on its pieces only: those we have or expect, else the last price known
+        (select max(o.price_uzs) from cat_variants v join ops_pieces o using (variant_id) where v.model_id = m.model_id and o.state not in ('sold', 'not_received')), m.price_max_uzs)) r
+    from cat_models m where m.model_id = p_model) z);
+end
+$_$;
+
+
+--
+-- Name: cat_fold_row_key(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cat_fold_row_key(p_row jsonb) RETURNS text
+    LANGUAGE sql IMMUTABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  -- The key of a reference in the form cat_fold_row gives.
+  select cat_fold_key(p_row->>'brand', p_row->>'article', p_row->>'retail_category', p_row->>'name',
+                      case when jsonb_typeof(p_row->'stone_keys') = 'array' then array(select jsonb_array_elements_text(p_row->'stone_keys')) end,
+                      p_row->'colours'->>0)->>'key'
+$$;
+
+
+--
+-- Name: cat_fold_suggest(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cat_fold_suggest(p_row jsonb) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+-- Where a reference belongs: {result: joins | check | new, fold_id, with, reasons, key, design_no, waiting}. Reads only.
+-- waiting: only sold-out references with a question of their own are like it.
+-- p_row: {model_id (when it is in the Catalogue), brand, article, retail_category, name, stone_keys, colours, strap,
+-- carat, price}. Any doubt is a check, never a join: what is compared is every reference the card would then hold.
+declare
+  b text := ops_brand_key(p_row->>'brand'); v_me text := p_row->>'model_id'; v_type text := p_row->>'retail_category'; v_stones text[]; v_colours jsonb := '[]'::jsonb;
+  k jsonb; v_five text; v_with text[]; v_folds bigint[]; v_apart text[]; v_why text[] := '{}'; v_lo numeric; v_hi numeric; v_rows jsonb; v_row jsonb;
+  v_num jsonb := '{}'::jsonb; v_waiting boolean; x text; t text;
+begin
+  -- a file's cells as they come: codes in small letters, numbers with spaces or a comma
+  if jsonb_typeof(p_row->'stone_keys') = 'array' then
+    v_stones := array(select jsonb_array_elements_text(p_row->'stone_keys') order by 1);
+  end if;
+  if jsonb_typeof(p_row->'colours') = 'array' then
+    select coalesce(jsonb_agg(distinct replace(upper(btrim(c)), 'RG', 'PG')), '[]'::jsonb) into v_colours
+      from jsonb_array_elements_text(p_row->'colours') c where nullif(btrim(c), '') is not null;
+  end if;
+  foreach x in array array['price', 'carat'] loop
+    t := replace(regexp_replace(coalesce(p_row->>x, ''), '[\s' || chr(160) || chr(8239) || ']', '', 'g'), ',', '.');
+    if t ~ '^[0-9]+([.][0-9]+)?$' then v_num := v_num || jsonb_build_object(x, t::numeric);
+    elsif t <> '' then v_why := array['not_readable']; end if;
+  end loop;
+  k := cat_fold_key(p_row->>'brand', p_row->>'article', v_type, p_row->>'name', v_stones, v_colours->>0);
+  if k is null then return '{"result":"new","with":[],"reasons":[]}'::jsonb; end if;
+  v_row := jsonb_build_object('fold', null, 'colours', v_colours, 'stones', to_jsonb(v_stones), 'strap', nullif(lower(btrim(p_row->>'strap')), ''),
+                              'name', nullif(lower(btrim(p_row->>'name')), '')) || v_num;
+
+  -- the references with this key, read as they are now. The ones a person set apart and the ones in question do not speak
+  -- for the design; nor does a sold-out one with a question of its own, while another one does
+  with same as materialized (
+    select f.*, m.hidden from cat_fold_members f join cat_models m using (model_id)
+     where f.brand_key = b and f.rule_key = k->>'key' and f.model_id is distinct from v_me and m.retail_category = v_type and not (m.hidden and f.fold_id is null)),
+  z as (select * from same where cat_fold_row_key(cat_fold_row(model_id)) = k->>'key')
+  select coalesce(array_agg(z.model_id) filter (where z.state = 'joined' or z.state = 'alone' and z.reasons = '{}'), array_agg(z.model_id) filter (where z.state = 'alone')),
+         array_agg(z.model_id order by z.model_id) filter (where z.state in ('apart', 'check')),
+         coalesce(bool_and(z.reasons <> '{}') filter (where z.state in ('alone', 'joined')), false)
+    into v_with, v_apart, v_waiting from z;
+  if b = 'dinhvan' then
+    -- the first five digits and the name must agree; one of the two is a question
+    v_five := left(regexp_replace(upper(p_row->>'article'), '\s', '', 'g'), 5);
+    if v_with is not null and exists (select 1 from cat_models m where m.model_id = any(v_with) and left(m.article, 5) <> v_five) then
+      v_why := v_why || 'name_or_number'::text;
+    elsif v_with is null then
+      select array_agg(f.model_id) into v_with
+        from cat_fold_members f join cat_models m using (model_id)
+       where f.brand_key = b and f.model_id is distinct from v_me and f.state in ('alone', 'joined') and left(m.article, 5) = v_five
+         and m.retail_category = v_type and not (m.hidden and f.fold_id is null);
+      if v_with is not null then v_why := v_why || 'name_or_number'::text; end if;
+    end if;
+  elsif not (k->>'sure')::boolean and v_with is not null then
+    v_why := v_why || 'not_readable'::text;
+  end if;
+  if v_with is null and v_apart is not null then
+    v_with := v_apart;
+    v_why := v_why || case when exists (select 1 from cat_fold_members f where f.model_id = any(v_apart) and f.state = 'apart') then 'asked_before' else 'in_question' end;
+  end if;
+  if v_with is null then
+    return jsonb_build_object('result', 'new', 'with', '[]'::jsonb, 'reasons', '[]'::jsonb, 'key', k->>'key', 'design_no', k->>'design_no');
+  end if;
+  -- with everything else on their cards
+  select array_agg(distinct f.fold_id) into v_folds from cat_fold_members f where f.model_id = any(v_with) and f.fold_id is not null;
+  select array_agg(f.model_id order by f.model_id) into v_with from cat_fold_members f
+   where f.model_id is distinct from v_me and (f.model_id = any(v_with) or f.fold_id = any(v_folds));
+  if cardinality(v_folds) > 1 then v_why := v_why || 'two_folds'::text; end if;
+
+  select v_row || jsonb_agg(jsonb_build_object('fold', f.fold_id, 'colours', r->'colours', 'strap', r->'strap', 'name', nullif(lower(btrim(r->>'name')), ''),
+                    'price', r->'price', 'carat', r->'carat',
+                    'stones', case when jsonb_typeof(r->'stone_keys') = 'array' then (select coalesce(jsonb_agg(s order by s), '[]'::jsonb) from jsonb_array_elements_text(r->'stone_keys') s) end))
+    into v_rows from cat_fold_members f, cat_fold_row(f.model_id) r where f.model_id = any(v_with);
+
+  if v_type not in ('strap', 'clasp') then
+    if exists (select 1 from jsonb_array_elements(v_rows) r where jsonb_typeof(r->'stones') is distinct from 'array') then v_why := v_why || 'not_readable'::text; end if;
+    -- our stones say "sapphire", not its colour, so coloured stones are always a question; so are plain next to set
+    if exists (select 1 from jsonb_array_elements(v_rows) r, jsonb_array_elements_text(case jsonb_typeof(r->'stones') when 'array' then r->'stones' else '[]' end) s
+                where s not in ('diamond', 'lab_diamond')) then v_why := v_why || 'coloured_stones'::text; end if;
+    if (select count(distinct r->'stones') from jsonb_array_elements(v_rows) r where jsonb_typeof(r->'stones') = 'array') > 1 then v_why := v_why || 'stones_differ'::text; end if;
+  end if;
+  if not (k->>'carat')::boolean then
+    select min(p), max(p) into v_lo, v_hi from (select (r->>'price')::numeric p from jsonb_array_elements(v_rows) r) z where p > 0;
+    if v_hi > v_lo * 1.25 then v_why := v_why || 'price_gap'::text; end if;
+    select min(c), max(c) into v_lo, v_hi from (select (r->>'carat')::numeric c from jsonb_array_elements(v_rows) r) z where c > 0;
+    if v_hi > v_lo * 1.15 and v_hi - v_lo > 0.015 then v_why := v_why || 'carat_differs'::text; end if;
+    -- two versions need two different buttons: the gold, or a strap's colour. Two on one card already are settled
+    if b || v_type <> 'messikastrap' and exists (
+         select 1 from jsonb_array_elements(v_rows) with ordinality p(r, i) join jsonb_array_elements(v_rows) with ordinality q(r, i) on p.i < q.i
+          where not coalesce(p.r->>'fold' = q.r->>'fold', false)
+            and case when v_type = 'strap' then coalesce(p.r->>'strap' = q.r->>'strap', true)
+                     else p.r->'colours' = '[]' or q.r->'colours' = '[]' or exists (select 1 from jsonb_array_elements_text(p.r->'colours') c where q.r->'colours' ? c) end) then
+      v_why := v_why || 'same_button'::text;
+    end if;
+    -- one design has one name; a missing name says nothing
+    if b <> 'dinhvan' and v_type <> 'strap' and exists (
+         select 1 from jsonb_array_elements(v_rows) with ordinality p(r, i) join jsonb_array_elements(v_rows) with ordinality q(r, i) on p.i < q.i
+          where not coalesce(p.r->>'fold' = q.r->>'fold', false) and p.r->>'name' <> q.r->>'name') then
+      v_why := v_why || 'name_differs'::text;
+    end if;
+  end if;
+  v_why := array(select distinct u from unnest(v_why) u order by u);
+  return jsonb_build_object('result', case when cardinality(v_why) = 0 then 'joins' else 'check' end, 'fold_id', case when cardinality(v_folds) = 1 then v_folds[1] end,
+                            'with', to_jsonb(v_with), 'reasons', to_jsonb(v_why), 'key', k->>'key', 'design_no', k->>'design_no', 'waiting', v_waiting);
+end $_$;
+
+
+--
+-- Name: cat_fold_take(text[], numeric); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cat_fold_take(p_models text[], p_seconds numeric DEFAULT 20) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- The rule over the references a file brought: each finds its card, what can be sold first. Answers how each stands at
+-- the end, so two new references of one file name each other: {model_id: {result: joins, check or new, with, reasons}}.
+-- A reference no rule reads (a watch, a brand without a rule) is not in the answer.
+-- Not done in p_seconds: it stops with an exception, which both callers catch (nothing of it stays).
+declare x text; v_end timestamptz := clock_timestamp() + make_interval(secs => p_seconds);
+begin
+  for x in select m.model_id from cat_models m where m.model_id = any(p_models)
+            order by (m.in_stock or m.to_order or coalesce(m.qty_transit, 0) > 0) desc, m.model_id loop
+    if clock_timestamp() > v_end then raise exception 'cat_fold_take: not done in % s', p_seconds; end if;
+    perform cat_fold_assign(x);
+  end loop;
+  return (select coalesce(jsonb_object_agg(f.model_id, jsonb_build_object(
+             'result', case f.state when 'joined' then 'joins' when 'check' then 'check' else 'new' end,
+             'with', case f.state when 'joined' then (select coalesce(jsonb_agg(o.model_id order by m.in_stock desc, o.model_id), '[]'::jsonb)
+                                                       from cat_fold_members o join cat_models m using (model_id) where o.fold_id = f.fold_id and o.model_id <> f.model_id)
+                          when 'check' then to_jsonb(f.suggested) else '[]'::jsonb end,
+             'reasons', case f.state when 'check' then to_jsonb(f.reasons) else '[]'::jsonb end)), '{}'::jsonb)
+            from cat_fold_members f where f.model_id = any(p_models));
+end $$;
+
+
+--
+-- Name: cat_fold_tidy(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cat_fold_tidy() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- A fold with fewer than two references is no fold: its last reference stands alone again, and the empty fold goes.
+begin
+  update cat_fold_members f set fold_id = null, state = 'alone', suggested = '{}', reasons = '{}', decided_by = null
+   where f.fold_id in (select x.fold_id from cat_fold_members x where x.fold_id is not null group by x.fold_id having count(*) < 2);
+  delete from cat_folds d where not exists (select 1 from cat_fold_members f where f.fold_id = d.fold_id);
+end $$;
+
+
+--
+-- Name: cat_fold_versions(text[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cat_fold_versions(p_models text[]) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  -- The folds these references stand on: {model_id: {fold_id, design_no, versions}}; a reference without a fold, or whose
+  -- sisters have all left the Catalogue, is not in the answer. A version is a colour of a reference, with its label
+  -- (cat_fold_label), its stock as the cards read it and the price it is listed by. Sold-out versions are in it. Nothing while
+  -- the switch (cat_facet_revision.folded) is off.
+  with asked as (select f.model_id, f.fold_id from cat_fold_members f where f.model_id = any(p_models) and f.fold_id is not null
+    and (select r.folded from cat_facet_revision r where r.singleton)),
+  a as materialized (
+    select v.variant_id, max(a.value) filter (where a.key = 'total_stone_carat') carat, max(a.value) filter (where a.key = 'strap_material_colour') strap
+      from cat_fold_members f join cat_variants v using (model_id) left join cat_attributes a on a.variant_id = v.variant_id and a.key in ('total_stone_carat', 'strap_material_colour')
+     where f.fold_id in (select fold_id from asked) group by v.variant_id),
+  z as (
+    select f.fold_id, count(distinct m.model_id) refs, jsonb_agg(
+        jsonb_build_object('model_id', m.model_id, 'article', m.article, 'variant_id', v.variant_id, 'colour_code', v.colour_code,
+          'in_stock', v.in_stock, 'qty_transit', v.qty_transit, 'to_order', v.to_order, 'price_min_uzs', m.list_price_min_uzs, 'price_max_uzs', m.list_price_max_uzs,
+          'qty_damaged', v.qty_damaged, 'qty_reserved', v.qty_reserved, 'qty_booked_out', v.qty_booked_out)
+        || cat_fold_label(m.brand, m.article, m.retail_category, v.colour_code, a.carat, a.strap)
+        || case when a.strap is not null and t.ru is not null then jsonb_build_object('strap_ru', t.ru) else '{}'::jsonb end
+        order by m.model_id, v.sort_order, v.variant_id) versions
+      from cat_fold_members f join cat_models m using (model_id) join cat_variants v using (model_id) join a using (variant_id)
+      left join cat_text_ru t on t.en = a.strap
+     where f.fold_id in (select fold_id from asked) and not m.hidden
+     group by f.fold_id)
+  select coalesce(jsonb_object_agg(q.model_id, jsonb_build_object('fold_id', d.fold_id, 'design_no', d.design_no, 'versions', z.versions)), '{}'::jsonb)
+    from asked q join cat_folds d using (fold_id) join z using (fold_id) where z.refs > 1
 $$;
 
 
@@ -1355,6 +2009,10 @@ begin
   perform cat_rebuild_search();
   perform cat_rebuild_facets();
   perform cat_rebuild_facets_v2_safe();   -- keep the v2 filter cache in step with this load
+  -- the references this load brought find their cards (a person's answer stays). Never a reason for a load to fail
+  begin perform cat_fold_fill();
+  exception when others then raise warning 'cat_fold_fill failed; new references stand alone until the next load: %', sqlerrm;
+  end;
   update cat_facet_revision set dirty = false where singleton;
   -- 'models' and 'variants' count what is in the Catalogue as the load leaves it, as they always did: a gone design
   -- and its colours used to be deleted before the count, now they are left out of it. 'models_gone' is how many
@@ -1446,7 +2104,7 @@ begin
               order_sizes = case when s.to_order then s.order_sizes else t.order_sizes end,
               to_order_since = case when s.to_order then s.to_order_since else t.to_order_since end,
               to_order_by = case when s.to_order then s.to_order_by else t.to_order_by end,
-              arrival_years = (select array_agg(distinct y order by y) from unnest(coalesce(t.arrival_years,'{}') || coalesce(s.arrival_years,'{}')) y)
+              arrival_years = coalesce((select array_agg(distinct y order by y) from unnest(coalesce(t.arrival_years,'{}') || coalesce(s.arrival_years,'{}')) y), '{}')   -- two sizes without a year have none
             from cat_variants s where t.variant_id = tv and s.variant_id = cv;
             insert into cat_attributes(variant_id, key, value, value_num, flag, import_run)
               select tv, a.key, a.value, a.value_num, a.flag, a.import_run from cat_attributes a
@@ -1485,38 +2143,8 @@ CREATE FUNCTION public.cat_model_buyers(p_model text) RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-  -- Who bought a design: the sales as the screens read them (crm_lines_next: the tickets, and the lines of history
-  -- that have no ticket). A voided or a training ticket is not in that reading; the client is the record the sale
-  -- belongs to now (a merged record's sales are its survivor's); the seller is the ticket line's: since wave 5, slice
-  -- 5.3b the label of its person (the line's own seller's when the line names one, else the ticket's; for a line of
-  -- history, the person its name reads as), 'Shared (store)' for the store, else the name as stored.
-  select coalesce(jsonb_agg(r order by r->>'sold_at' desc, (r->>'id')::bigint desc), '[]'::jsonb)
-  from (
-    select jsonb_build_object(
-      'id', t.id,
-      'sold_at', t.sold_at,
-      'client_id', t.client_id,
-      'client_name', q.display_name,
-      'related_party', coalesce(c.related_party, false),
-      'seller', coalesce(acc_seller_label(case when l.line_id is null then acc_person_of(t.advisor, 'seller')
-                                               when nullif(btrim(l.extra->>'seller'), '') is not null then l.seller_id
-                                               else k.seller_id end),
-                         case when lower(btrim(t.advisor)) in ('unassigned', 'shared (store)') then 'Shared (store)' end, t.advisor),
-      'variant_id', t.cat_variant_id,
-      'size', l.size,
-      'serial', l.serial_raw,
-      'qty', t.qty,
-      'net_uzs', t.net_uzs,
-      'ticket_id', t.ticket_id,
-      'ticket_no', coalesce(k.display_no, k.ticket_no),
-      'refund', coalesce(l.kind = 'refund', false) or coalesce(t.qty, 0) < 0) r
-    from crm_lines_next t
-    left join crm_clients c on c.client_id = t.client_id
-    left join crm_queue q on q.client_id = t.client_id
-    left join ops_ticket_lines l on l.line_id = t.ticket_line_id
-    left join ops_tickets k on k.ticket_id = l.ticket_id
-    where t.cat_model_id = p_model
-  ) x
+  -- Who bought a reference: cat_buyers_of.
+  select cat_buyers_of(array[p_model])
 $$;
 
 
@@ -2126,24 +2754,32 @@ CREATE FUNCTION public.cat_reference() RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
+  -- Counts are of designs: with the switch on (cat_facet_revision.folded) the references of one fold are one design, as in the
+  -- list a tile opens (cat_filter_v2, folds). `folds` tells the service so.
+  with switch as (select coalesce((select folded from cat_facet_revision where singleton), false) folded),
+  shown as materialized (
+    select m.*, coalesce('fold ' || f.fold_id, m.model_id) gid
+      from cat_models m left join cat_fold_members f on f.model_id = m.model_id and (select folded from switch)
+     where not m.hidden)
   select jsonb_build_object(
+    'folds', (select folded from switch),
     'brands', (select jsonb_agg(jsonb_build_object('brand', brand, 'models', n, 'in_stock', s, 'in_transit', t, 'to_order', o) order by brand)
-               from (select brand, count(*) n, count(*) filter (where in_stock) s, count(*) filter (where qty_transit > 0) t,
-                            count(*) filter (where to_order) o
-                       from (select * from cat_models where not hidden) cat_models group by brand) b),
+               from (select brand, count(distinct gid) n, count(distinct gid) filter (where in_stock) s, count(distinct gid) filter (where qty_transit > 0) t,
+                            count(distinct gid) filter (where to_order) o
+                       from shown group by brand) b),
     'categories', (select jsonb_agg(jsonb_build_object('category', category, 'retail_category', retail_category, 'models', n, 'in_stock', s) order by category, retail_category)
-               from (select category, retail_category, count(*) n, count(*) filter (where in_stock) s from (select * from cat_models where not hidden) cat_models group by 1,2) c),
+               from (select category, retail_category, count(distinct gid) n, count(distinct gid) filter (where in_stock) s from shown group by 1,2) c),
     'collections', (select jsonb_agg(jsonb_build_object('brand', brand, 'collection', collection, 'models', n, 'in_stock', s) order by brand, collection)
-               from (select brand, collection, count(*) n, count(*) filter (where in_stock) s from (select * from cat_models where not hidden) cat_models where collection is not null group by 1,2) k),
+               from (select brand, collection, count(distinct gid) n, count(distinct gid) filter (where in_stock) s from shown where collection is not null group by 1,2) k),
     'metals', (select jsonb_agg(jsonb_build_object('key', k, 'models', n, 'in_stock', s) order by s desc)
-               from (select unnest(metal_keys) k, count(*) n, count(*) filter (where in_stock) s from (select * from cat_models where not hidden) cat_models group by 1) x),
+               from (select unnest(metal_keys) k, count(distinct gid) n, count(distinct gid) filter (where in_stock) s from shown group by 1) x),
     'stones', (select jsonb_agg(jsonb_build_object('key', k, 'models', n, 'in_stock', s) order by s desc)
-               from (select unnest(stone_keys) k, count(*) n, count(*) filter (where in_stock) s from (select * from cat_models where not hidden) cat_models group by 1) x),
+               from (select unnest(stone_keys) k, count(distinct gid) n, count(distinct gid) filter (where in_stock) s from shown group by 1) x),
     'movements', (select jsonb_agg(jsonb_build_object('key', movement, 'models', n, 'in_stock', s) order by s desc)
-               from (select movement, count(*) n, count(*) filter (where in_stock) s from (select * from cat_models where not hidden) cat_models where movement is not null group by 1) x),
+               from (select movement, count(distinct gid) n, count(distinct gid) filter (where in_stock) s from shown where movement is not null group by 1) x),
     'sizes', (select jsonb_agg(jsonb_build_object('cat', retail_category, 'size', sz, 'models', n, 'in_stock', s) order by retail_category, sz)
-               from (select retail_category, unnest(size_keys) sz, count(*) n, count(*) filter (where in_stock) s from (select * from cat_models where not hidden) cat_models group by 1,2) x),
-    'case_mm', (select jsonb_build_object('min', min(case_mm), 'max', max(case_mm), 'models', count(*)) from (select * from cat_models where not hidden) cat_models where case_mm is not null),
+               from (select retail_category, unnest(size_keys) sz, count(distinct gid) n, count(distinct gid) filter (where in_stock) s from shown group by 1,2) x),
+    'case_mm', (select jsonb_build_object('min', min(case_mm), 'max', max(case_mm), 'models', count(distinct gid)) from shown where case_mm is not null),
     'expected', (select jsonb_agg(jsonb_build_object('category', category, 'key', key, 'section', section, 'crucial', crucial) order by category, sort_order) from cat_expected_keys),
     'run', (select jsonb_build_object('id', id, 'run_at', run_at, 'source_built', source_built, 'counts', counts) from cat_import_runs order by id desc limit 1)
   );
@@ -7150,8 +7786,13 @@ CREATE FUNCTION public.perf_brands(p_from date, p_to date, p_store smallint DEFA
   with per as (
     -- the day after the last month of the period that has a ticket: last year is compared over the same months,
     -- as perf_year does. A period with no ticket at all is compared whole.
-    select coalesce((select least(p_to, (date_trunc('month', max(sold_at)) + interval '1 month')::date) from ops_tickets
-                      where store_id = p_store and status = 'posted' and source <> 'training' and sold_at >= p_from and sold_at < p_to), p_to) cmp_to
+    -- wave 6, slice 6.5b: so is a period that is over (Tashkent), also a year whose last months had no sale
+    select case when (now() at time zone 'Asia/Tashkent')::date >= p_to then p_to else
+           coalesce((select least(p_to, (date_trunc('month', max(sold_at)) + interval '1 month')::date) from ops_tickets
+                      where store_id = p_store and status = 'posted' and source <> 'training' and sold_at >= p_from and sold_at < p_to), p_to) end cmp_to
+  ), tk as materialized (
+    -- wave 6, slice 6.5b: the period and the year before it from one reading of the tickets
+    select * from perf_tickets((p_from - interval '1 year')::date, p_to, p_store) where basis = 'retail'
   ), ln as (
     -- every line of a retail ticket in the period (cur) or in the same period a year before (ly)
     -- the brand is the catalogue's when the line has a model (older tickets spell some brands differently), else as sold
@@ -7159,10 +7800,9 @@ CREATE FUNCTION public.perf_brands(p_from date, p_to date, p_store smallint DEFA
            coalesce(nullif(btrim(cm.brand), ''), nullif(btrim(l.brand_raw), ''), '—') brand, t.ticket_id,
            (case l.kind when 'refund' then -1 else 1 end) sgn, l.net, coalesce(l.price_current, l.price_list, l.net) * coalesce(l.qty, 1) gross, coalesce(l.qty, 1) qty, l.kind
       from per cross join lateral (values ('cur', p_from, p_to), ('ly', (p_from - interval '1 year')::date, (per.cmp_to - interval '1 year')::date)) w(which, f, t2)
-      cross join lateral perf_tickets(w.f, w.t2, p_store) t
+      join tk t on t.sold_at >= w.f and t.sold_at < w.t2
       join ops_ticket_lines l on l.ticket_id = t.ticket_id
       left join cat_models cm on cm.model_id = l.model_id
-     where t.basis = 'retail'
   ), s as (
     select k, max(brand) filter (where which = 'cur') brand_cur, max(brand) brand_any,
            coalesce(sum(sgn * net) filter (where which = 'cur'), 0) net, coalesce(sum(sgn * gross) filter (where which = 'cur'), 0) gross,
@@ -7311,18 +7951,72 @@ declare
   v_sellers jsonb := '[]'::jsonb; s record; pr jsonb; v_auto int; v_cnt int; v_prog jsonb; v_prog_sum numeric; v_cap numeric;
   v_att numeric; v_rate numeric; v_comm numeric; v_total_comm numeric := 0; v_total_prog numeric := 0;
   v_paid_cnt int;                                                                                    -- wave 4.1
+  v_t jsonb; v_map jsonb; v_auto_by jsonb := '[]'::jsonb; v_ord int;                                 -- wave 6.5b
 begin
   select * into sc from perf_schemes where valid_from <= v_month order by valid_from desc limit 1;
   if not found then return null; end if;
   v_rules := sc.rules;
   v_cap := nullif(v_rules->>'person_cap', '')::numeric;
-  select coalesce(sum(net), 0) into v_store_net from perf_tickets(v_month, v_to, p_store) where basis = 'retail';
+  -- wave 6, slice 6.5b: the month's retail tickets, read once. k is the line they belong to: the person, else the name.
+  -- is_first: the first receipt of a new client, or of a client who is back after a long time (recaptured). Such a client is
+  -- one bonus (the owner, 24 and 25 Dec 2026): a second receipt on that day keeps its place in the month's figures and
+  -- earns no bonus of its own, whoever wrote it. A client is new, or back, on one day of a month at most.
+  -- The first of two receipts on one day: a sale has a day and no hour, so for the till it is the one posted earlier
+  -- (loaded_at is the moment of posting), for Colibri the lower receipt number. If a day ever has both, Colibri's first.
+  select coalesce(sum(t.net), 0),
+         coalesce(jsonb_agg(jsonb_build_object('ticket_id', t.ticket_id, 'k', coalesce(t.seller_id::text, t.seller), 'pid', t.seller_id, 'name', t.seller,
+           'net', t.net, 'has_sale', t.has_sale, 'units', t.units, 'lifecycle', t.lifecycle,
+           'is_first', t.nth = 1)), '[]'::jsonb)
+    into v_store_net, v_t
+    from (select x.*, row_number() over (partition by x.client_id, x.lifecycle
+                        order by x.sold_at, (o.source = 'delardi'), case when o.source = 'delardi' then o.loaded_at end,
+                                 length(o.ticket_no), o.ticket_no collate "C", x.ticket_id) nth
+            from perf_tickets(v_month, v_to, p_store) x join ops_tickets o on o.ticket_id = x.ticket_id
+           where x.basis = 'retail') t;
   select plan_uzs into v_store_plan from perf_months where store_id = p_store and month = v_month;
   v_store_att := case when v_store_plan > 0 then v_store_net / v_store_plan end;
   if jsonb_typeof(v_rules->'guardrail') = 'array' and v_store_att is not null then
     select coalesce((select (g->>'factor')::numeric from jsonb_array_elements(v_rules->'guardrail') g
                       where v_store_att >= (g->>'from')::numeric order by (g->>'from')::numeric desc limit 1), 1) into v_guard;
   end if;
+
+  -- wave 6, slice 6.5b: what every programme counts from the tickets, once per programme: the line -> the count
+  -- piece-based programmes count pieces sold less pieces returned in the month, as the sales figures do
+  for pr in select * from jsonb_array_elements(coalesce(v_rules->'programmes', '[]'::jsonb)) loop
+    v_map := '{}'::jsonb;
+    case pr->'rule'->>'kind'
+      when 'multi_item' then
+        select coalesce(jsonb_object_agg(c.k, c.n), '{}'::jsonb) into v_map
+          from (select t.k, count(*) n from jsonb_to_recordset(v_t) t(k text, has_sale boolean, units int)
+                 where t.k is not null and t.has_sale and t.units >= 2 group by t.k) c;
+      when 'lifecycle' then
+        select coalesce(jsonb_object_agg(c.k, c.n), '{}'::jsonb) into v_map
+          from (select t.k, count(*) n from jsonb_to_recordset(v_t) t(k text, lifecycle text, is_first boolean)
+                 where t.k is not null and t.lifecycle = pr->'rule'->>'value'
+                   and (t.lifecycle not in ('new', 'recaptured') or v_month < date '2027-01-01' or t.is_first)  -- the months before stay as they were
+                 group by t.k) c;
+      when 'brand' then
+        select coalesce(jsonb_object_agg(c.k, c.n), '{}'::jsonb) into v_map
+          from (select t.k, greatest(coalesce(sum(coalesce(l.qty, 1) * case l.kind when 'refund' then -1 else 1 end), 0), 0) n
+                  from jsonb_to_recordset(v_t) t(ticket_id uuid, k text)
+                  join ops_ticket_lines l on l.ticket_id = t.ticket_id and l.kind in ('sale', 'refund')
+                 where t.k is not null
+                   and lower(btrim(l.brand_raw)) in (select lower(btrim(b)) from jsonb_array_elements_text(pr->'rule'->'brands') b)
+                 group by t.k) c;
+      when 'category' then
+        select coalesce(jsonb_object_agg(c.k, c.n), '{}'::jsonb) into v_map
+          from (select t.k, greatest(coalesce(sum(coalesce(l.qty, 1) * case l.kind when 'refund' then -1 else 1 end), 0), 0) n
+                  from jsonb_to_recordset(v_t) t(ticket_id uuid, k text)
+                  join ops_ticket_lines l on l.ticket_id = t.ticket_id and l.kind in ('sale', 'refund')
+                  join cat_models m on m.model_id = l.model_id
+                 where t.k is not null and m.category = pr->'rule'->>'category'
+                   and lower(btrim(coalesce(l.brand_raw, ''))) not in
+                       (select lower(btrim(b)) from jsonb_array_elements_text(coalesce(pr->'rule'->'exclude_brands', '[]'::jsonb)) b)
+                 group by t.k) c;
+      else null;
+    end case;
+    v_auto_by := v_auto_by || jsonb_build_array(v_map);
+  end loop;
 
   -- wave 5, slice 5.3b: one line per person (the link: perf_tickets.seller_id, perf_seller_months.person_id), whatever
   -- spelling their tickets carry; a name with no person is a line of its own. seller is the person's label.
@@ -7331,13 +8025,13 @@ begin
            coalesce(m.commission, true) commission, coalesce(m.programme_counts, '{}'::jsonb) overrides, m.paid_uzs,
            coalesce(m.eligible, true) eligible, m.seller is not null in_split, coalesce(m.person_id, x.pid) person_id, m.share_pct     -- wave 4.1
       from (select u.k, (min(u.pid::text))::uuid pid, min(u.name) name
-              from (select coalesce(seller_id::text, seller) k, seller_id pid, seller name from perf_tickets(v_month, v_to, p_store)
-                     where basis = 'retail' and seller is not null
+              from (select t.k, t.pid, t.name from jsonb_to_recordset(v_t) t(k text, pid uuid, name text)
+                     where t.name is not null
                     union all
                     select coalesce(person_id::text, seller), person_id, seller from perf_seller_months where store_id = p_store and month = v_month) u
              group by u.k) x
-      left join (select coalesce(seller_id::text, seller) k, sum(net) net, count(*) filter (where has_sale) tickets
-                   from perf_tickets(v_month, v_to, p_store) where basis = 'retail' group by 1) t on t.k = x.k
+      left join (select t.k, sum(t.net) net, count(*) filter (where t.has_sale) tickets
+                   from jsonb_to_recordset(v_t) t(k text, net numeric, has_sale boolean) group by 1) t on t.k = x.k
       left join perf_seller_months m on m.store_id = p_store and m.month = v_month and coalesce(m.person_id::text, m.seller) = x.k
      order by coalesce(t.net, 0) desc, 1
   loop
@@ -7348,25 +8042,10 @@ begin
                         where v_att >= (b->>'from')::numeric order by (b->>'from')::numeric desc limit 1), 0) into v_rate;
     end if;
     v_comm := round(greatest(s.net, 0) * v_rate * v_guard);
-    v_prog := '[]'::jsonb; v_prog_sum := 0;
+    v_prog := '[]'::jsonb; v_prog_sum := 0; v_ord := 0;
     for pr in select * from jsonb_array_elements(coalesce(v_rules->'programmes', '[]'::jsonb)) loop
-      -- piece-based programmes count pieces sold less pieces returned in the month, as the sales figures do
-      select case pr->'rule'->>'kind'
-        when 'multi_item' then (select count(*) from perf_tickets(v_month, v_to, p_store) t
-                                 where t.basis = 'retail' and coalesce(t.seller_id::text, t.seller) = s.k and t.has_sale and t.units >= 2)
-        when 'lifecycle' then (select count(*) from perf_tickets(v_month, v_to, p_store) t
-                                where t.basis = 'retail' and coalesce(t.seller_id::text, t.seller) = s.k and t.lifecycle = pr->'rule'->>'value')
-        when 'brand' then (select greatest(coalesce(sum(coalesce(l.qty, 1) * case l.kind when 'refund' then -1 else 1 end), 0), 0) from perf_tickets(v_month, v_to, p_store) t
-                             join ops_ticket_lines l on l.ticket_id = t.ticket_id and l.kind in ('sale', 'refund')
-                            where t.basis = 'retail' and coalesce(t.seller_id::text, t.seller) = s.k
-                              and lower(btrim(l.brand_raw)) in (select lower(btrim(b)) from jsonb_array_elements_text(pr->'rule'->'brands') b))
-        when 'category' then (select greatest(coalesce(sum(coalesce(l.qty, 1) * case l.kind when 'refund' then -1 else 1 end), 0), 0) from perf_tickets(v_month, v_to, p_store) t
-                                join ops_ticket_lines l on l.ticket_id = t.ticket_id and l.kind in ('sale', 'refund')
-                                join cat_models m on m.model_id = l.model_id
-                               where t.basis = 'retail' and coalesce(t.seller_id::text, t.seller) = s.k and m.category = pr->'rule'->>'category'
-                                 and lower(btrim(coalesce(l.brand_raw, ''))) not in
-                                     (select lower(btrim(b)) from jsonb_array_elements_text(coalesce(pr->'rule'->'exclude_brands', '[]'::jsonb)) b))
-        else 0 end into v_auto;
+      v_auto := coalesce((v_auto_by->v_ord->>s.k)::int, 0);
+      v_ord := v_ord + 1;
       v_cnt := coalesce((s.overrides->>(pr->>'key'))::int, v_auto);
       v_paid_cnt := case when s.eligible then least(v_cnt, (pr->>'max')::int) else 0 end;               -- wave 4.1: not eligible, nothing paid
       v_prog := v_prog || jsonb_build_array(jsonb_build_object('key', pr->>'key', 'label', pr->>'label', 'label_ru', pr->>'label_ru',
@@ -7690,24 +8369,41 @@ CREATE FUNCTION public.perf_month(p_month date, p_store smallint DEFAULT 1) RETU
 declare
   v_month date := date_trunc('month', p_month)::date;
   v_to    date := (date_trunc('month', p_month) + interval '1 month')::date;
-  v_ly    date := (v_month - interval '1 year')::date;
   v_year  date := date_trunc('year', v_month)::date;
   inp perf_months%rowtype; cur jsonb; ly jsonb; v_fx numeric; v_trend jsonb;
+  v_p jsonb[]; v_tickets jsonb; v_excluded jsonb;                                                            -- wave 6.5b
   v_prev date := (v_month - interval '1 month')::date; v_prev_plan numeric; v_people jsonb := perf_sellers();   -- wave 4.1
 begin
   select * into inp from perf_months where store_id = p_store and month = v_month;
   select plan_uzs into v_prev_plan from perf_months where store_id = p_store and month = v_prev;                -- wave 4.1
   v_fx := perf_fx(p_store, v_month);
-  cur := perf_period(v_month, v_to, p_store);
-  ly  := perf_period(v_ly, (v_ly + interval '1 month')::date, p_store);
-  select jsonb_agg(jsonb_build_object('month', g.m, 'net', (k.p->>'net')::numeric, 'net_usd', (k.p->>'net_usd')::numeric,
-           'tickets', (k.p->>'tickets')::int, 'atv', (k.p->>'atv')::numeric, 'upt', (k.p->>'upt')::numeric, 'discount_pct', (k.p->>'discount_pct')::numeric,
+  -- wave 6, slice 6.5b: every period of the screen from one reading of the tickets: 1 to 13 the trend (13 is the month
+  -- itself, 1 the same month last year), 14 the year to date, 15 the same months last year
+  select array_agg(k.doc order by k.n) into v_p
+    from perf_periods(array(select (v_month - make_interval(months => 12 - i))::date from generate_series(0, 12) i order by i) || v_year || (v_year - interval '1 year')::date,
+                      array(select (v_month - make_interval(months => 11 - i))::date from generate_series(0, 12) i order by i) || v_to || (v_to - interval '1 year')::date,
+                      p_store) k;
+  cur := v_p[13];
+  ly  := v_p[1];
+  select jsonb_agg(jsonb_build_object('month', g.m, 'net', (g.p->>'net')::numeric, 'net_usd', (g.p->>'net_usd')::numeric,
+           'tickets', (g.p->>'tickets')::int, 'atv', (g.p->>'atv')::numeric, 'upt', (g.p->>'upt')::numeric, 'discount_pct', (g.p->>'discount_pct')::numeric,
            'plan', pm.plan_uzs, 'visits', pm.visits,
-           'conversion', case when pm.visits > 0 then round((k.p->>'tickets')::numeric / pm.visits, 4) end) order by g.m)
+           'conversion', case when pm.visits > 0 then round((g.p->>'tickets')::numeric / pm.visits, 4) end) order by g.m)
     into v_trend
-    from (select (v_month - make_interval(months => i))::date m from generate_series(0, 12) i) g
-    cross join lateral (select perf_period(g.m, (g.m + interval '1 month')::date, p_store) p) k
+    from (select (v_month - make_interval(months => 12 - i))::date m, v_p[i + 1] p from generate_series(0, 12) i) g
     left join perf_months pm on pm.store_id = p_store and pm.month = g.m;
+  -- the month's tickets once, for the list and for what is left out
+  with t as materialized (select * from perf_tickets(v_month, v_to, p_store))
+  select (select jsonb_agg(jsonb_build_object('basis', x.basis, 'tickets', x.n, 'net', x.net) order by x.basis)
+            from (select basis, count(*) n, sum(net) net from t where basis <> 'retail' group by basis) x),
+         (select jsonb_agg(jsonb_build_object('ticket_id', t.ticket_id, 'ticket_no', t.ticket_no, 'sold_at', t.sold_at, 'source', t.source,
+                   'seller', t.seller, 'client_id', t.client_id, 'client', t.client_raw, 'note', t.note, 'basis', t.basis, 'basis_by', t.basis_by,
+                   'net', t.net, 'units', t.units, 'large', t.large, 'lifecycle', t.lifecycle, 'days_since', t.days_since,
+                   'marked', k.ticket_id is not null,
+                   'mark', case when k.ticket_id is not null then jsonb_build_object('basis', k.basis, 'seller', coalesce(acc_seller_label(k.person_id), k.seller),
+                                  'client_id', k.client_id, 'note', k.note) end) order by t.sold_at, t.ticket_no)
+            from t left join perf_ticket_marks k on k.ticket_id = t.ticket_id)
+    into v_excluded, v_tickets;
   return jsonb_build_object(
     'month', v_month, 'store_id', p_store, 'fx', v_fx, 'large_from_uzs', 10000 * v_fx,
     'inputs', jsonb_build_object('plan_uzs', inp.plan_uzs, 'plan_tickets', inp.plan_tickets, 'plan_large_tickets', inp.plan_large_tickets,
@@ -7733,8 +8429,8 @@ begin
                                        from perf_seller_months m
                                       where m.store_id = p_store and m.month = v_prev), '[]'::jsonb)),
     'cur', cur, 'ly', ly,
-    'ytd', perf_period(v_year, v_to, p_store),
-    'ytd_ly', perf_period((v_year - interval '1 year')::date, (v_to - interval '1 year')::date, p_store),
+    'ytd', v_p[14],
+    'ytd_ly', v_p[15],
     'plan', case when inp.plan_uzs > 0 then jsonb_build_object('plan', inp.plan_uzs, 'attainment', round((cur->>'net')::numeric / inp.plan_uzs, 4),
                     'gap', (cur->>'net')::numeric - inp.plan_uzs) end,
     'funnel', jsonb_build_object('visits', inp.visits, 'visits_appointment', inp.visits_appointment,
@@ -7746,15 +8442,8 @@ begin
       'plan', case when inp.plan_uzs > 0 and inp.plan_tickets > 0 then
                 perf_bridge(inp.plan_tickets, coalesce(inp.plan_large_tickets, 0), inp.plan_uzs, coalesce(inp.plan_large_uzs, 0),
                             (cur->>'tickets')::numeric, (cur->'large'->>'tickets')::numeric, (cur->>'net')::numeric, (cur->'large'->>'net')::numeric) end),
-    'excluded', coalesce((select jsonb_agg(jsonb_build_object('basis', x.basis, 'tickets', x.n, 'net', x.net) order by x.basis)
-                            from (select basis, count(*) n, sum(net) net from perf_tickets(v_month, v_to, p_store) where basis <> 'retail' group by basis) x), '[]'::jsonb),
-    'tickets', coalesce((select jsonb_agg(jsonb_build_object('ticket_id', t.ticket_id, 'ticket_no', t.ticket_no, 'sold_at', t.sold_at, 'source', t.source,
-                           'seller', t.seller, 'client_id', t.client_id, 'client', t.client_raw, 'note', t.note, 'basis', t.basis, 'basis_by', t.basis_by,
-                           'net', t.net, 'units', t.units, 'large', t.large, 'lifecycle', t.lifecycle, 'days_since', t.days_since,
-                           'marked', exists (select 1 from perf_ticket_marks k where k.ticket_id = t.ticket_id),
-                           'mark', (select jsonb_build_object('basis', k.basis, 'seller', coalesce(acc_seller_label(k.person_id), k.seller), 'client_id', k.client_id, 'note', k.note)
-                                      from perf_ticket_marks k where k.ticket_id = t.ticket_id)) order by t.sold_at, t.ticket_no)
-                           from perf_tickets(v_month, v_to, p_store) t), '[]'::jsonb),
+    'excluded', coalesce(v_excluded, '[]'::jsonb),
+    'tickets', coalesce(v_tickets, '[]'::jsonb),
     'incentive', perf_incentive(v_month, p_store));
 end $$;
 
@@ -7819,7 +8508,7 @@ begin
   if r is null or v_plan is null or v_plan <= 0 then return doc; end if;
 
   v_net := (r->>'net')::numeric;
-  v_fx := perf_fx(p_store, v_month);
+  v_fx := 12000;     -- wave 6, slice 6.5b: the internal rate, as on the other tabs (USD_RATE of the page), whatever rate the month has typed
   v_rules := inc->'scheme'->'rules';
   if (r->>'commission_applies')::boolean then
     -- the next step of the scheme above where they stand now
@@ -7834,7 +8523,9 @@ begin
     'target_uzs', v_plan, 'sold_uzs', v_net, 'to_go_uzs', greatest(v_plan - v_net, 0), 'attainment', round(v_net / v_plan, 4),
     'fx', v_fx, 'target_usd', round(v_plan / v_fx), 'sold_usd', round(v_net / v_fx), 'to_go_usd', round(greatest(v_plan - v_net, 0) / v_fx),
     'commission_applies', (r->>'commission_applies')::boolean, 'commission', v_comm,
-    'store', jsonb_build_object('attainment', inc->'store'->'attainment', 'guardrail', inc->'store'->'guardrail'),
+    -- the store's share is cut, never rounded up (wave 6, slice 6.5b): only the share is sent, so the page cannot do it itself
+    'store', jsonb_build_object('attainment', case when (inc->'store'->>'plan')::numeric > 0 then trunc((inc->'store'->>'net')::numeric / (inc->'store'->>'plan')::numeric, 4) end,
+               'guardrail', inc->'store'->'guardrail'),
     'eligible', (r->>'eligible')::boolean,
     'programmes', case when (r->>'eligible')::boolean then
         coalesce((select jsonb_agg(jsonb_build_object('key', p->'key', 'label', p->'label', 'label_ru', p->'label_ru', 'count', p->'count',
@@ -7854,16 +8545,54 @@ CREATE FUNCTION public.perf_period(p_from date, p_to date, p_store smallint DEFA
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-  with t as (select * from perf_tickets(p_from, p_to, p_store)),
-       r as (select * from t where basis = 'retail'),
-       a as (
-         select coalesce(sum(net), 0) net, coalesce(sum(gross), 0) gross, count(*) filter (where has_sale) tickets, coalesce(sum(units), 0) units,
-                coalesce(sum(net / perf_fx(p_store, month)), 0) net_usd,
-                count(*) filter (where has_sale and units >= 2) multi,
-                count(*) filter (where large) large_tickets, coalesce(sum(net) filter (where large), 0) large_net,
-                count(distinct client_id) filter (where has_sale and client_id is not null) clients
-           from r)
-  select jsonb_build_object(
+  -- one period of perf_periods (wave 6, slice 6.5b), which holds the figures' one definition
+  select k.doc from perf_periods(array[p_from], array[p_to], p_store) k;
+$$;
+
+
+--
+-- Name: perf_periods(date[], date[], smallint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.perf_periods(p_from date[], p_to date[], p_store smallint DEFAULT 1) RETURNS TABLE(n integer, doc jsonb)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  -- wave 6, slice 6.5b: the figures of several periods from one reading of the tickets. Period n is from p_from[n] to the
+  -- day before p_to[n]; doc is its document. perf_period is this function for one period, so there is one definition.
+  -- The tickets are read for the span that holds every period: a ticket's figures and its client's history do not depend
+  -- on the span asked for.
+  with pp as (
+    select x.n::int as n, x.f, x.t from unnest(p_from, p_to) with ordinality x(f, t, n)
+  ), t as materialized (
+    select k.* from (select min(pp.f) as f, max(pp.t) as t from pp) w cross join lateral perf_tickets(w.f, w.t, p_store) k
+  ), fx as materialized (
+    select d.month, perf_fx(p_store, d.month) as fx from (select distinct t.month from t) d
+  ), r as (
+    select pp.n, t.*, t.basis = 'retail' as retail, case when t.basis = 'retail' then t.net / (select fx.fx from fx where fx.month = t.month) end as net_usd
+      from pp join t on t.sold_at >= pp.f and t.sold_at < pp.t
+  ), g as (
+    select r.n, sum(r.net) filter (where r.retail) net, sum(r.gross) filter (where r.retail) gross,
+           count(*) filter (where r.retail and r.has_sale) tickets, sum(r.units) filter (where r.retail) units, sum(r.net_usd) net_usd,
+           count(*) filter (where r.retail and r.has_sale and r.units >= 2) multi,
+           count(*) filter (where r.retail and r.large) large_tickets, sum(r.net) filter (where r.retail and r.large) large_net,
+           count(distinct r.client_id) filter (where r.retail and r.has_sale and r.client_id is not null) clients,
+           count(*) filter (where not r.retail) out_tickets, sum(r.net) filter (where not r.retail) out_net
+      from r group by r.n
+  ), a as (
+    select pp.n, coalesce(g.net, 0) net, coalesce(g.gross, 0) gross, coalesce(g.tickets, 0) tickets, coalesce(g.units, 0) units,
+           coalesce(g.net_usd, 0) net_usd, coalesce(g.multi, 0) multi, coalesce(g.large_tickets, 0) large_tickets, coalesce(g.large_net, 0) large_net,
+           coalesce(g.clients, 0) clients, coalesce(g.out_tickets, 0) out_tickets, coalesce(g.out_net, 0) out_net
+      from pp left join g on g.n = pp.n
+  ), life as (
+    select pp.n, k.k, count(r.n) tickets, coalesce(sum(r.net), 0) net
+      from pp cross join unnest(array['new', 'returning', 'recaptured', 'no_record']) k(k)
+      left join r on r.n = pp.n and r.lifecycle = k.k
+     group by pp.n, k.k
+  ), lc as (
+    select life.n, jsonb_object_agg(life.k, jsonb_build_object('tickets', life.tickets, 'net', life.net)) doc from life group by life.n
+  )
+  select a.n, jsonb_build_object(
     'net', a.net, 'gross', a.gross, 'net_usd', round(a.net_usd, 2),
     'discount_pct', case when a.gross > 0 then round((a.gross - a.net) / a.gross, 4) end,
     'tickets', a.tickets, 'units', a.units,
@@ -7875,11 +8604,9 @@ CREATE FUNCTION public.perf_period(p_from date, p_to date, p_store smallint DEFA
     'base', jsonb_build_object('tickets', a.tickets - a.large_tickets, 'net', a.net - a.large_net,
               'avg', case when a.tickets - a.large_tickets > 0 then round((a.net - a.large_net) / (a.tickets - a.large_tickets)) end),
     'clients', a.clients,
-    'lifecycle', (select jsonb_object_agg(k, jsonb_build_object('tickets', (select count(*) from r where r.lifecycle = k),
-                           'net', (select coalesce(sum(r.net), 0) from r where r.lifecycle = k)))
-                    from unnest(array['new', 'returning', 'recaptured', 'no_record']) k),
-    'excluded', jsonb_build_object('tickets', (select count(*) from t where basis <> 'retail'), 'net', (select coalesce(sum(net), 0) from t where basis <> 'retail')))
-    from a;
+    'lifecycle', lc.doc,
+    'excluded', jsonb_build_object('tickets', a.out_tickets, 'net', a.out_net))
+    from a join lc on lc.n = a.n;
 $$;
 
 
@@ -8400,62 +9127,67 @@ CREATE FUNCTION public.perf_tickets(p_from date, p_to date, p_store smallint DEF
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-  -- wave 5, slice 5.3b: whose sale it is goes by the person link: the correction's (perf_ticket_marks.person_id), else
-  -- the seller rule's (perf_seller_rules.person_id), else the ticket's (ops_tickets.seller_id). seller is that person's
-  -- label (the sales rep name, else the name); a name with no person (the store, a name that is no one) as stored.
-  with t0 as (
-    select o.ticket_id, coalesce(o.display_no, o.ticket_no) ticket_no, o.sold_at, date_trunc('month', o.sold_at)::date as month, o.source,
+  -- wave 6, slice 6.5b: one pass. Every counted ticket up to the end of the period is read once (the client's history
+  -- needs the earlier ones); the client's last purchase before the day comes from a window over the client's tickets, not
+  -- from a look-up per ticket. What only the answer needs (seller, names, the large-ticket line) is read for the period.
+  with a as (
+    select o.ticket_id, coalesce(o.display_no, o.ticket_no) as ticket_no, o.sold_at, date_trunc('month', o.sold_at)::date as month, o.source,
            o.seller as o_seller, o.seller_id as o_seller_id, nullif(btrim(k.seller), '') as k_seller, k.person_id as k_person_id,
-           case when nullif(btrim(k.seller), '') is null then
-             (select r.rule_id from perf_seller_rules r where o.note ilike '%' || r.pattern || '%' order by r.rule_id limit 1) end as s_rule,
-           coalesce(nullif(btrim(k.client_id), ''), o.client_id) as client_id,
-           -- a corrected client is shown under its own name, not the name the ticket came with
-           case when nullif(btrim(k.client_id), '') is null then o.client_raw
-                else (select coalesce(nullif(btrim(c.name_confirmed), ''), nullif(btrim(c.name_colibri), ''), nullif(btrim(c.name_marketing), ''))
-                        from crm_clients c where c.client_id = btrim(k.client_id)) end as client_raw, o.note,
+           nullif(btrim(k.client_id), '') as k_client_id, coalesce(nullif(btrim(k.client_id), ''), o.client_id) as client_id, o.client_raw, o.note,
            coalesce(k.basis,
                     (select r.basis from perf_basis_rules r
                       where (r.kind = 'client' and r.pattern = coalesce(nullif(btrim(k.client_id), ''), o.client_id))
                          or (r.kind = 'note' and o.note ilike '%' || r.pattern || '%')
                       order by (r.kind = 'client') desc, r.rule_id limit 1),
                     'retail') as basis,
-           case when k.basis is not null then 'mark' else 'rule' end as basis_by
+           case when k.basis is not null then 'mark' else 'rule' end as basis_by,
+           coalesce(l.has_sale, false) as has_sale, coalesce(l.net, 0) as net, coalesce(l.gross, 0) as gross, coalesce(l.units, 0)::int as units
       from ops_tickets o
       left join perf_ticket_marks k on k.ticket_id = o.ticket_id
-     where o.store_id = p_store and o.status = 'posted' and o.source <> 'training'
-  ), t1 as (
-    select t0.*,
-           case when t0.k_seller is not null then t0.k_person_id when sr.rule_id is not null then sr.person_id else t0.o_seller_id end as seller_id,
-           case when t0.k_seller is not null then t0.k_seller when sr.rule_id is not null then sr.seller else t0.o_seller end as seller_name
-      from t0 left join perf_seller_rules sr on sr.rule_id = t0.s_rule
-  ), t as (
-    select t1.*, coalesce(nullif(btrim(u.crm_rep_label), ''), u.name, t1.seller_name) as seller
-      from t1 left join board_users u on u.id = t1.seller_id
-  ), s as (
-    select t.*, coalesce(l.has_sale, false) as has_sale, coalesce(l.net, 0) as net, coalesce(l.gross, 0) as gross, coalesce(l.units, 0)::int as units
-      from t
       left join lateral (
         select bool_or(x.kind = 'sale') as has_sale,
                sum(case when x.kind = 'refund' then -x.net else x.net end) as net,
                sum((case when x.kind = 'refund' then -1 else 1 end) * coalesce(x.price_current, x.price_list, x.net) * coalesce(x.qty, 1)) as gross,
                sum((case when x.kind = 'refund' then -1 else 1 end) * coalesce(x.qty, 1)) as units
-          from ops_ticket_lines x where x.ticket_id = t.ticket_id) l on true
+          from ops_ticket_lines x where x.ticket_id = o.ticket_id) l on true
+     where o.store_id = p_store and o.status = 'posted' and o.source <> 'training' and o.sold_at < p_to
   ), h as (
-    -- the client's previous retail purchase on an earlier day, over all time
-    select s.*, (select max(p.sold_at) from s p where p.client_id = s.client_id and p.basis = 'retail' and p.has_sale and p.sold_at < s.sold_at) as prev_at
-      from s
+    -- the client's previous retail purchase on an earlier day, over all time: the days before this one (groups: a day
+    -- with two receipts is one step). A ticket with no client has none.
+    select a.*, case when a.client_id is not null then
+             max(a.sold_at) filter (where a.basis = 'retail' and a.has_sale)
+               over (partition by a.client_id order by a.sold_at groups between unbounded preceding and 1 preceding) end as prev_at
+      from a
+  ), p as (
+    select h.*, case when h.k_seller is null then
+             (select r.rule_id from perf_seller_rules r where h.note ilike '%' || r.pattern || '%' order by r.rule_id limit 1) end as s_rule
+      from h where h.sold_at >= p_from and h.sold_at < p_to
+  ), s as (
+    -- wave 5, slice 5.3b: whose sale it is goes by the person link: the correction's (perf_ticket_marks.person_id), else
+    -- the seller rule's (perf_seller_rules.person_id), else the ticket's (ops_tickets.seller_id). seller is that person's
+    -- label (the sales rep name, else the name); a name with no person (the store, a name that is no one) as stored.
+    select p.*, case when p.k_seller is not null then p.k_person_id when sr.rule_id is not null then sr.person_id else p.o_seller_id end as seller_id,
+           case when p.k_seller is not null then p.k_seller when sr.rule_id is not null then sr.seller else p.o_seller end as seller_name
+      from p left join perf_seller_rules sr on sr.rule_id = p.s_rule
+  ), fx as materialized (
+    -- the month's rate, asked once per month and not once per ticket
+    select d.month, perf_fx(p_store, d.month) as fx from (select distinct s.month from s) d
   )
-  select h.ticket_id, h.ticket_no, h.sold_at, h.month, h.source, h.seller, h.seller_id, h.client_id, h.client_raw, h.note, h.basis, h.basis_by, h.has_sale,
-         h.net, h.gross, h.units,
-         h.has_sale and h.net >= 10000 * perf_fx(p_store, h.month) as large,
-         case when h.basis <> 'retail' or not h.has_sale then null
-              when h.client_id is null then 'no_record'
-              when h.prev_at is null then 'new'
-              when h.sold_at - h.prev_at <= 250 then 'returning'
+  select s.ticket_id, s.ticket_no, s.sold_at, s.month, s.source, coalesce(nullif(btrim(u.crm_rep_label), ''), u.name, s.seller_name), s.seller_id,
+         s.client_id,
+         -- a corrected client is shown under its own name, not the name the ticket came with
+         case when s.k_client_id is null then s.client_raw
+              else (select coalesce(nullif(btrim(c.name_confirmed), ''), nullif(btrim(c.name_colibri), ''), nullif(btrim(c.name_marketing), ''))
+                      from crm_clients c where c.client_id = s.k_client_id) end,
+         s.note, s.basis, s.basis_by, s.has_sale, s.net, s.gross, s.units,
+         s.has_sale and s.net >= 10000 * (select fx.fx from fx where fx.month = s.month) as large,
+         case when s.basis <> 'retail' or not s.has_sale then null
+              when s.client_id is null then 'no_record'
+              when s.prev_at is null then 'new'
+              when s.sold_at - s.prev_at <= 250 then 'returning'
               else 'recaptured' end as lifecycle,
-         (h.sold_at - h.prev_at)::int as days_since
-    from h
-   where h.sold_at >= p_from and h.sold_at < p_to;
+         (s.sold_at - s.prev_at)::int as days_since
+    from s left join board_users u on u.id = s.seller_id;
 $$;
 
 
@@ -8549,30 +9281,41 @@ declare
   v_last date;      -- the last month of the year that has a ticket
   v_to   date;      -- the day after the period compared
   cur jsonb; ly jsonb; v_months jsonb; v_plan_td numeric; v_plan_full numeric;
+  v_p jsonb[];                                                                     -- wave 6, slice 6.5b
+  v_over boolean := (now() at time zone 'Asia/Tashkent')::date >= make_date(p_year + 1, 1, 1);   -- the year's last day has passed
 begin
   select date_trunc('month', max(sold_at))::date into v_last from ops_tickets
    where store_id = p_store and status = 'posted' and source <> 'training' and sold_at >= v_from and sold_at < v_from + interval '1 year';
-  v_to := coalesce((v_last + interval '1 month')::date, (v_from + interval '1 year')::date);
-  cur := perf_period(v_from, v_to, p_store);
-  ly  := perf_period((v_from - interval '1 year')::date, (v_to - interval '1 year')::date, p_store);
+  -- a year that is over is compared whole, also when its last months had no sale; one that is not, over the months up to its last ticket
+  v_to := case when v_over then (v_from + interval '1 year')::date else coalesce((v_last + interval '1 month')::date, (v_from + interval '1 year')::date) end;
+  -- wave 6, slice 6.5b: every period of the screen from one reading of the tickets: 1 to 12 the months of last year,
+  -- 13 to 24 the months of the year, 25 the period compared, 26 the same months last year, 27 all of last year
+  select array_agg(k.doc order by k.n) into v_p
+    from perf_periods(array(select (v_from - interval '1 year' + make_interval(months => i))::date from generate_series(0, 23) i order by i)
+                        || v_from || (v_from - interval '1 year')::date || (v_from - interval '1 year')::date,
+                      array(select (v_from - interval '1 year' + make_interval(months => i + 1))::date from generate_series(0, 23) i order by i)
+                        || v_to || (v_to - interval '1 year')::date || v_from,
+                      p_store) k;
+  cur := v_p[25];
+  ly  := v_p[26];
   select jsonb_agg(jsonb_build_object('month', g.m, 'in_period', g.m < v_to,
-           'net', (k.p->>'net')::numeric, 'tickets', (k.p->>'tickets')::int, 'units', (k.p->>'units')::int, 'atv', (k.p->>'atv')::numeric,
-           'upt', (k.p->>'upt')::numeric, 'discount_pct', (k.p->>'discount_pct')::numeric,
-           'large_net', (k.p->'large'->>'net')::numeric, 'large_tickets', (k.p->'large'->>'tickets')::int, 'base_net', (k.p->'base'->>'net')::numeric,
-           'ly_net', (l.p->>'net')::numeric, 'ly_tickets', (l.p->>'tickets')::int, 'ly_atv', (l.p->>'atv')::numeric,
+           'net', (g.p->>'net')::numeric, 'tickets', (g.p->>'tickets')::int, 'units', (g.p->>'units')::int, 'atv', (g.p->>'atv')::numeric,
+           'upt', (g.p->>'upt')::numeric, 'discount_pct', (g.p->>'discount_pct')::numeric,
+           'large_net', (g.p->'large'->>'net')::numeric, 'large_tickets', (g.p->'large'->>'tickets')::int, 'base_net', (g.p->'base'->>'net')::numeric,
+           'ly_net', (g.l->>'net')::numeric, 'ly_tickets', (g.l->>'tickets')::int, 'ly_atv', (g.l->>'atv')::numeric,
            'plan', pm.plan_uzs, 'visits', pm.visits,
-           'conversion', case when pm.visits > 0 then round((k.p->>'tickets')::numeric / pm.visits, 4) end) order by g.m)
+           'conversion', case when pm.visits > 0 then round((g.p->>'tickets')::numeric / pm.visits, 4) end) order by g.m)
     into v_months
-    from (select (v_from + make_interval(months => i))::date m from generate_series(0, 11) i) g
-    cross join lateral (select perf_period(g.m, (g.m + interval '1 month')::date, p_store) p) k
-    cross join lateral (select perf_period((g.m - interval '1 year')::date, (g.m - interval '11 months')::date, p_store) p) l
+    from (select (v_from + make_interval(months => i))::date m, v_p[i + 13] p, v_p[i + 1] l from generate_series(0, 11) i) g
     left join perf_months pm on pm.store_id = p_store and pm.month = g.m;
   select sum(plan_uzs) filter (where month < v_to), sum(plan_uzs) into v_plan_td, v_plan_full
     from perf_months where store_id = p_store and month >= v_from and month < v_from + interval '1 year';
   return jsonb_build_object(
-    'year', p_year, 'store_id', p_store, 'through', (v_to - interval '1 month')::date, 'complete', v_to = (v_from + interval '1 year')::date,
+    'year', p_year, 'store_id', p_store, 'through', (v_to - interval '1 month')::date,
+    -- a running year is never complete, also when its last month has a ticket (Tashkent time)
+    'complete', v_over and v_to = (v_from + interval '1 year')::date,
     'months', v_months, 'cur', cur, 'ly', ly,
-    'ly_full', perf_period((v_from - interval '1 year')::date, v_from, p_store),
+    'ly_full', v_p[27],
     'plan', jsonb_build_object('to_date', v_plan_td, 'full', v_plan_full,
               -- attainment only over the months that have a plan, so a year with two planned months is not judged on twelve
               'net_planned_months', (select sum((m->>'net')::numeric) from jsonb_array_elements(v_months) m where (m->>'plan') is not null and (m->>'in_period')::boolean),
@@ -10450,6 +11193,80 @@ end $$;
 
 
 --
+-- Name: stk_design_decide(text, text, text, bigint, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.stk_design_decide(p_model text, p_with text, p_answer text, p_log bigint, p_actor text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- An answer from Inventory's Review: only to a question that is still open, with a card it offered; an undo only of the
+-- answer the page showed (p_log), while it is the last one about that reference.
+declare v cat_fold_members;
+begin
+  if not ops_has_right(p_actor, 'manage_stock') then raise exception 'Your account cannot change stock.'; end if;
+  -- an open Catalogue page asks its list again. First, as a load has this row before it takes the lock below
+  update cat_facet_revision set counter = counter + 1 where singleton;
+  perform pg_advisory_xact_lock(hashtext('cat_fold'));
+  if p_answer = 'undo' then
+    if p_log is distinct from (select max(l.id) from cat_fold_log l where l.model_id = p_model and l.answer <> 'undo'
+         and not exists (select 1 from cat_fold_log u where u.answer = 'undo' and (u.was->>'undoes')::bigint = l.id)) then
+      raise exception 'That answer was changed meanwhile.';
+    end if;
+  elsif p_answer in ('join', 'apart') then
+    select * into v from cat_fold_members f where f.model_id = p_model;
+    if not found or v.state <> 'check' or v.decided_by is not null then raise exception 'This question is closed already.'; end if;
+    if p_answer = 'join' and not coalesce(p_with = any(v.suggested), false) then raise exception 'This question has changed. Look at it again.'; end if;
+  end if;
+  perform cat_fold_decide(p_model, p_with, p_answer, p_actor);
+  if p_answer = 'join' then   -- which card was chosen, for the list of the latest answers
+    update cat_fold_log set was = was || jsonb_build_object('with', p_with) where id = (select max(l.id) from cat_fold_log l where l.model_id = p_model and l.answer = 'join');
+  end if;
+end $$;
+
+
+--
+-- Name: stk_design_list(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.stk_design_list() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  -- Inventory's Review, "Same design?": the references the rule is not sure of, each with the cards it may belong to, and
+  -- the last ten answers. A card is named by the reference of it that shows best: in stock, with a picture.
+  with face as (
+    select m.model_id, jsonb_build_object('model_id', m.model_id, 'article', m.article, 'brand', m.brand, 'model_name', m.model_name, 'retail_category', m.retail_category,
+             'thumb', m.image_key, 'in_stock', m.in_stock, 'price_uzs', (r.r->>'price')::numeric, 'colours', r.r->'colours') f,
+           m.in_stock, m.image_key is not null pic
+      from cat_models m cross join lateral cat_fold_row(m.model_id) r(r)
+     where m.model_id in (select f.model_id from cat_fold_members f where f.state = 'check' and f.decided_by is null
+                          union select unnest(f.suggested) from cat_fold_members f where f.state = 'check' and f.decided_by is null)),
+  open as (
+    select f.model_id, f.decided_at, f.reasons, a.f me,
+           (select jsonb_agg(z.card order by z.o) from (
+              select min(s.o) o, (array_agg(b.f order by b.in_stock desc, b.pic desc, s.o))[1] || jsonb_build_object('count', (select greatest(count(*), 1) from cat_fold_members n where n.fold_id = max(g.fold_id))) card
+                from unnest(f.suggested) with ordinality s(id, o) join face b on b.model_id = s.id join cat_fold_members g on g.model_id = s.id
+               group by coalesce(g.fold_id::text, 'alone ' || g.model_id)) z) cards
+      from cat_fold_members f join face a on a.model_id = f.model_id join cat_models m on m.model_id = f.model_id where f.state = 'check' and f.decided_by is null
+       and (m.in_stock or m.to_order or coalesce(m.qty_transit, 0) + coalesce(m.qty_damaged, 0) + coalesce(m.qty_reserved, 0) + coalesce(m.qty_booked_out, 0) > 0)),   -- sold out: nobody is asked
+  undone as (select (u.was->>'undoes')::bigint id from cat_fold_log u where u.answer = 'undo'),
+  lately as (
+    select l.*, (select e from jsonb_array_elements(l.was->'rows') e where e->>'model_id' = l.model_id limit 1) was_row
+      from cat_fold_log l join cat_models m on m.model_id = l.model_id
+     where l.answer <> 'undo' and l.id not in (select id from undone where id is not null) order by l.id desc limit 10)
+  select jsonb_build_object(
+    'open', coalesce((select jsonb_agg(o.me || jsonb_build_object('reasons', to_jsonb(o.reasons), 'cards', o.cards) order by o.decided_at, o.model_id) from open o where o.cards is not null), '[]'::jsonb),
+    'lately', coalesce((select jsonb_agg(jsonb_build_object('log_id', l.id, 'model_id', l.model_id, 'article', m.article, 'brand', m.brand, 'answer', l.answer, 'actor', l.actor, 'at', l.at,
+                 'with_article', (select x.article from cat_models x where x.model_id = coalesce(l.was->>'with', case when l.answer = 'apart' then l.was_row->'suggested'->>0 end,
+                                    (select o.model_id from cat_fold_members me join cat_fold_members o on o.fold_id = me.fold_id and o.model_id <> me.model_id where me.model_id = l.model_id order by o.model_id limit 1))),
+                 'can_undo', not exists (select 1 from cat_fold_log n where n.id > l.id and n.answer <> 'undo' and n.id not in (select id from undone where id is not null)
+                    and exists (select 1 from jsonb_array_elements(n.was->'rows') e, jsonb_array_elements(l.was->'rows') h where e->>'model_id' = h->>'model_id'))) order by l.id desc)
+                 from lately l join cat_models m on m.model_id = l.model_id), '[]'::jsonb))
+$$;
+
+
+--
 -- Name: stk_diff_decide(jsonb, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10719,6 +11536,74 @@ end $_$;
 
 
 --
+-- Name: stk_fold_preview(jsonb, text[], text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.stk_fold_preview(p_rows jsonb, p_plan text[], p_actor text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    SET lock_timeout TO '500ms'
+    AS $$
+-- What cat_fold_take will say of this file's new designs. They are made, their cards filled and the rule run as the load
+-- does it, and then all of it is undone: the block below always ends in an exception. Only new rows of the Catalogue are
+-- written, never one that is there: a sale or a load does not wait for a preview. So a new design is compared with the
+-- others as they are now, not as this same file may reprice them. Null when it cannot be told (a load is running, a
+-- fault, more than 10 seconds): the preview is shown without it.
+declare r jsonb; i int; v jsonb; v_take jsonb; v_ids text[] := '{}'; v_ord boolean; v_price bigint;
+begin
+  begin
+    perform set_config('client_min_messages', 'error', true), set_config('cat.skip_v2', 'on', true);
+    for r, i in select e.value, e.ord from jsonb_array_elements(p_rows) with ordinality e(value, ord) loop
+      continue when p_plan[i] is null or p_plan[i] not in ('new', 'order_new');
+      v_ord := p_plan[i] = 'order_new'; v_price := stk_row_price(r);
+      v := stk_new_design(stk_cell(r->'colibri'->>'Бренд'), stk_cell(r->'colibri'->>'Артикул'), r, p_actor, true);
+      continue when not coalesce(v ? 'variant_id', false);
+      -- what the refresh at the end of a load would leave: the mark, and the highest price of its pieces
+      if v_ord then update cat_variants set to_order = true, order_price_uzs = v_price where variant_id = v->>'variant_id'; end if;
+      update cat_models set to_order = to_order or v_ord, in_stock = in_stock or not v_ord,
+             price_max_uzs = case when v_ord then price_max_uzs else greatest(price_max_uzs, v_price) end where model_id = v->>'model_id';
+      perform stk_fill_card(v->>'variant_id', r);
+      v_ids := v_ids || (v->>'model_id');
+    end loop;
+    if cardinality(v_ids) > 0 then
+      v_ids := array(select distinct u from unnest(v_ids) u);
+      drop table if exists pg_temp._ov_new;
+      perform cat_apply_overlay(v_ids);
+      perform cat_rebuild_facets(v_ids);
+      v_take := cat_fold_take(v_ids, 10);
+    else v_take := '{}'; end if;
+    raise exception using errcode = 'ZZF01';
+  exception
+    when sqlstate 'ZZF01' then return v_take;
+    when others then return null;
+  end;
+end $$;
+
+
+--
+-- Name: stk_fold_rows(jsonb[], jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.stk_fold_rows(p_rows jsonb[], p_take jsonb, p_before jsonb) RETURNS jsonb[]
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  -- The upload's answer rows with what cat_fold_take said (p_take): `design` on a row of a new design, and on a row of a
+  -- known one that found a card or became a question by this file (p_before: each one's state before it).
+  -- The names in `with` come from the Catalogue, or, for another new design of the file, from its own row.
+  select coalesce(array_agg(case when d.t is not null and ((r.r->>'new_design')::boolean or d.t->>'result' <> 'new' and d.was is distinct from d.t->>'result')
+             then r.r || jsonb_build_object('design', d.t || jsonb_build_object('with', (
+                    select coalesce(jsonb_agg(jsonb_build_object('model_id', w.id, 'article', coalesce(m.article, (select q->>'article' from unnest(p_rows) q where q->>'model_id' = w.id limit 1)),
+                                                                 'model_name', m.model_name) order by w.o), '[]'::jsonb)
+                      from jsonb_array_elements_text(d.t->'with') with ordinality w(id, o) left join cat_models m on m.model_id = w.id)))
+             else r.r end order by r.o), '{}')
+    from unnest(p_rows) with ordinality r(r, o)
+    cross join lateral (select case when r.r->>'status' in ('create', 'order') then p_take->(r.r->>'model_id') end t,
+                               case p_before->>(r.r->>'model_id') when 'joined' then 'joins' when 'check' then 'check' else 'new' end was) d
+$$;
+
+
+--
 -- Name: stk_fold_word(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10772,6 +11657,8 @@ declare
   -- colours to mark and the designs whose card the rows filled (applied once, after pass 2)
   v_rowsa jsonb[] := '{}'; v_stat text[] := '{}'; v_rkeys text[] := '{}'; v_mark_var text[] := '{}'; v_mark_price bigint[] := '{}';
   v_mark_size text[] := '{}'; v_fill_models text[] := '{}'; v_f int;
+  -- folding: what the rule says about the file's designs, their states before, the designs the load gave something
+  v_take jsonb; v_before jsonb; v_fold_models text[] := '{}'; v_fold_failed boolean := false;
 begin
   if not ops_has_right(p_actor, 'manage_stock') then raise exception 'Your account cannot change stock.'; end if;
   if jsonb_typeof(p->'rows') is distinct from 'array' or jsonb_array_length(p->'rows') = 0 then raise exception 'The file has no rows.'; end if;
@@ -10843,12 +11730,12 @@ begin
     -- (or the reason it cannot be is the error)
     v_des := null; v_nd := null; v_nc := null;
     if v_serial is null and v_status = 'in_transit' and v_shipment is not null and v_brand is not null and v_article is not null then
-      v_des := stk_row_design(v_brand, v_article, r);
+      v_des := stk_row_design(v_brand, v_article, r); v_size := coalesce(v_size, v_des->>'size');
       if v_des->>'reason' = 'no_design' then
         v_nd := stk_new_design(v_brand, v_article, r, p_actor, false);
         if v_nd ? 'errors' then v_err := v_err || (v_nd->'errors'); v_nd := null; else v_des := v_nd; end if;
       elsif v_des->>'reason' = 'new_colour' then
-        v_nc := stk_new_colour(v_des->>'model_id', r, false);
+        v_nc := stk_new_colour(v_des->>'model_id', r, false) || jsonb_strip_nulls(jsonb_build_object('size', v_des->'size'));
         if v_nc ? 'errors' then v_err := v_err || (v_nc->'errors'); v_nc := null; else v_des := v_nc; end if;
       elsif not v_des ? 'variant_id' then v_err := v_err || jsonb_build_array(jsonb_build_object('code', v_des->>'reason'));
       end if;
@@ -10862,7 +11749,7 @@ begin
           v_nd := stk_new_design(v_brand, v_article, r, p_actor, false);
           if v_nd ? 'errors' then v_err := v_err || (v_nd->'errors'); v_nd := null; else v_des := v_nd; end if;
         elsif v_des->>'reason' = 'new_colour' then
-          v_nc := stk_new_colour(v_des->>'model_id', r, false);
+          v_nc := stk_new_colour(v_des->>'model_id', r, false) || jsonb_strip_nulls(jsonb_build_object('size', v_des->'size'));
           if v_nc ? 'errors' then v_err := v_err || (v_nc->'errors'); v_nc := null; else v_des := v_nc; end if;
         elsif not v_des ? 'variant_id' then v_err := v_err || jsonb_build_array(jsonb_build_object('code', v_des->>'reason'));
         end if;
@@ -10920,7 +11807,7 @@ begin
     -- still in transit without its serial is this one. It takes the serial and arrives (the oldest first; one piece
     -- per row of the file); with no such piece left, the row creates a piece as before.
     if jsonb_array_length(v_err) = 0 and v_serial is not null and v_piece is null and v_status = 'in_stock' and v_shipment is not null then
-      v_des := stk_row_design(v_brand, v_article, r);
+      v_des := stk_row_design(v_brand, v_article, r); v_size := coalesce(v_size, v_des->>'size');
       if v_des ? 'variant_id' then
         v_key := concat_ws('|', ops_brand_key(v_brand), v_shipf, v_des->>'variant_id', v_size);
         v_idx := coalesce((v_claims->>v_key)::int, 0) + 1;
@@ -11020,7 +11907,7 @@ begin
         else v_des := v_nd;
         end if;
       elsif v_des->>'reason' = 'new_colour' then
-        v_nc := stk_new_colour(v_des->>'model_id', r, false);
+        v_nc := stk_new_colour(v_des->>'model_id', r, false) || jsonb_strip_nulls(jsonb_build_object('size', v_des->'size'));
         if v_nc ? 'errors' then v_des := jsonb_build_object('reason', v_nc->'errors'->0->>'code'); v_nc := null; else v_des := v_nc; end if;
       end if;
       if v_des ? 'variant_id' then
@@ -11145,12 +12032,13 @@ begin
         insert into ops_pieces(store_id, brand, serial, serial_pending, temp_serial, from_upload, article, model_id, variant_id, size, state, barcode,
                                price_uzs, shipment, shipped_on)
         select 1, m.brand, coalesce(v_serial, v_tmp), v_serial is null, v_tmp, true,
-               m.article, m.model_id, v_des->>'variant_id', stk_cell(r->'colibri'->>'Размер'), v_status,
+               m.article, m.model_id, v_des->>'variant_id', coalesce(stk_cell(r->'colibri'->>'Размер'), v_pdes[v_i]->>'size'), v_status,
                stk_cell(r->'colibri'->>'Штрих Код'), v_price, stk_cell(x->>'shipment'), stk_cell(x->>'shipped_on')::date
           from cat_models m where m.model_id = v_des->>'model_id'
         returning piece_id into v_piece;
         insert into ops_piece_events(piece_id, from_state, to_state, reason, ref_kind, ref_id, actor)
           values (v_piece, null, v_status, case when v_status = 'in_transit' then 'shipped' else 'arrived' end, 'manual', v_file, p_actor);
+        v_fold_models := v_fold_models || (v_des->>'model_id');
         if v_price is not null then
           insert into ops_piece_changes(piece_id, field, old_value, new_value, source, actor) values (v_piece, 'price', null, v_price::text, 'upload', p_actor);
         end if;
@@ -11212,7 +12100,20 @@ begin
       perform cat_rebuild_facets_v2_safe();
       perform set_config('client_min_messages', k, true);
     end if;
+    -- the designs of this file find their cards. Never a reason for a load to fail: what is left is taken by the next one
+    v_fold_models := array(select distinct unnest(v_fold_models || v_order_models || v_new_models));
+    if cardinality(v_fold_models) > 0 then
+      begin
+        select jsonb_object_agg(f.model_id, f.state) into v_before from cat_fold_members f where f.model_id = any(v_fold_models);
+        v_take := cat_fold_take(v_fold_models);
+      exception when others then v_fold_failed := true;
+      end;
+    end if;
+  elsif cardinality(v_new_models) > 0 then
+    v_take := stk_fold_preview(p->'rows', v_plan, p_actor);
+    v_fold_failed := v_take is null;
   end if;
+  if v_take is not null then v_rowsa := stk_fold_rows(v_rowsa, v_take, v_before); end if;
 
   if not p_apply then drop table pg_temp._stk_pass1_memo; end if;
   return jsonb_build_object('applied', v_applied, 'file_name', v_file, 'rows', to_jsonb(v_rowsa),
@@ -11228,7 +12129,13 @@ begin
                  || case when cardinality(v_new_brands) > 0
                          then jsonb_build_object('new_brands', (select count(distinct b) from unnest(v_new_brands) b)) else '{}'::jsonb end
                  || case when cardinality(v_new_colours) > 0
-                         then jsonb_build_object('new_colours', (select count(distinct c) from unnest(v_new_colours) c)) else '{}'::jsonb end,
+                         then jsonb_build_object('new_colours', (select count(distinct c) from unnest(v_new_colours) c)) else '{}'::jsonb end
+                 -- designs that found a card, and those a person is asked about
+                 || (select case when count(distinct z->>'model_id') filter (where z->'design'->>'result' = 'joins') > 0
+                                 then jsonb_build_object('joins', count(distinct z->>'model_id') filter (where z->'design'->>'result' = 'joins')) else '{}'::jsonb end
+                            || case when count(distinct z->>'model_id') filter (where z->'design'->>'result' = 'check') > 0
+                                 then jsonb_build_object('to_check', count(distinct z->>'model_id') filter (where z->'design'->>'result' = 'check')) else '{}'::jsonb end
+                            || case when v_fold_failed then '{"design_failed":true}'::jsonb else '{}'::jsonb end from unnest(v_rowsa) z),
     'waiting', (select count(*) from ops_upload_pending));
 end $_$;
 
@@ -11867,12 +12774,20 @@ $$;
 CREATE FUNCTION public.stk_row_design(p_brand text, p_article text, r jsonb) RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
-    AS $$
+    AS $_$
 declare v_models text[]; v_model text; v_vars text[]; v_code text := stk_cell(r->'colibri'->>'Код цвета'); v_name text := stk_cell(r->'colibri'->>'Наименование цвета');
-  norm constant text := '[^0-9A-ZА-Я]'; v_alias text[]; v_bkey text; v_akey text;
+  norm constant text := '[^0-9A-ZА-Я]'; v_alias text[]; v_bkey text; v_akey text; v_short jsonb;
 begin
   if p_brand is null or p_article is null then return jsonb_build_object('reason', 'no_design'); end if;
   v_bkey := ops_brand_key(p_brand); v_akey := regexp_replace(upper(p_article), norm, '', 'g');
+  -- Fabio writes a ring's size at the end of some references (ZZ901#NAVOBLU13). When we have the reference without it,
+  -- the piece is of that one and the size is the piece's, also when the long one came into the Catalogue later (from
+  -- Colibri): the same file must mean the same pieces every time. A to-order row is not a piece: it stays as written.
+  if v_bkey = 'fabiocollection' and p_article ~ '#.*[A-Za-z]\s*[0-9]{2}\s*$'
+     and coalesce(lower(stk_cell(r->'extra'->>'status')), '') !~ 'заказ|order' then
+    v_short := stk_row_design(p_brand, regexp_replace(p_article, '\s*[0-9]{2}\s*$', ''), r);
+    if v_short ? 'model_id' then return v_short || jsonb_build_object('size', substring(p_article from '([0-9]{2})\s*$')); end if;
+  end if;
   -- the designs Colibri still sends, if any has this reference; else the gone ones (a gone twin of a live design is
   -- never the match, and never makes the match unclear)
   select coalesce(array_agg(distinct x.model_id) filter (where x.gone_since is null), array_agg(distinct x.model_id)) into v_models from (
@@ -11907,7 +12822,7 @@ begin
   end if;
   if coalesce(array_length(v_vars, 1), 0) <> 1 then return jsonb_build_object('reason', 'colour_unclear', 'model_id', v_model); end if;
   return jsonb_build_object('model_id', v_model, 'variant_id', v_vars[1]);
-end $$;
+end $_$;
 
 
 --
@@ -13289,8 +14204,16 @@ CREATE TABLE public.cat_facet_revision (
     unfiltered_facets jsonb,
     total_models bigint,
     dirty boolean DEFAULT false NOT NULL,
+    folded boolean DEFAULT false NOT NULL,
     CONSTRAINT cat_facet_revision_singleton_check CHECK (singleton)
 );
+
+
+--
+-- Name: COLUMN cat_facet_revision.folded; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.cat_facet_revision.folded IS 'The Catalogue shows one card per design (cat_folds). Read by cat_reference; the service and the page follow it.';
 
 
 --
@@ -13318,6 +14241,104 @@ CREATE TABLE public.cat_filter_candidates_v2 (
 CREATE TABLE public.cat_filter_options_v2 (
     group_key text NOT NULL,
     value jsonb NOT NULL
+);
+
+
+--
+-- Name: cat_fold_log; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cat_fold_log (
+    id bigint NOT NULL,
+    at timestamp with time zone DEFAULT now() NOT NULL,
+    actor text NOT NULL,
+    actor_id uuid,
+    model_id text NOT NULL,
+    answer text NOT NULL,
+    was jsonb NOT NULL,
+    CONSTRAINT cat_fold_log_answer_check CHECK ((answer = ANY (ARRAY['join'::text, 'apart'::text, 'undo'::text])))
+);
+
+
+--
+-- Name: TABLE cat_fold_log; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.cat_fold_log IS 'Every answer a person gave about folding, with the rows as they were before, so the last one can be undone.';
+
+
+--
+-- Name: cat_fold_log_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.cat_fold_log ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.cat_fold_log_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: cat_fold_members; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cat_fold_members (
+    model_id text NOT NULL,
+    brand_key text NOT NULL,
+    rule_key text,
+    read_as text,
+    fold_id bigint,
+    state text NOT NULL,
+    suggested text[] DEFAULT '{}'::text[] NOT NULL,
+    reasons text[] DEFAULT '{}'::text[] NOT NULL,
+    decided_by text,
+    decided_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT cat_fold_members_joined_has_fold CHECK (((state = 'joined'::text) = (fold_id IS NOT NULL))),
+    CONSTRAINT cat_fold_members_state_check CHECK ((state = ANY (ARRAY['alone'::text, 'joined'::text, 'check'::text, 'apart'::text])))
+);
+
+
+--
+-- Name: TABLE cat_fold_members; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.cat_fold_members IS 'What is known about folding one reference. alone: nothing like it. joined: on the card of its fold. check: a person is asked. apart: a person said it stands alone. Written by the cat_fold_* functions only.';
+
+
+--
+-- Name: cat_folds; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cat_folds (
+    fold_id bigint NOT NULL,
+    brand_key text NOT NULL,
+    retail_category text NOT NULL,
+    design_no text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: TABLE cat_folds; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.cat_folds IS 'One row per folded design: two or more references that stand on one Catalogue card. Written by the cat_fold_* functions only.';
+
+
+--
+-- Name: cat_folds_fold_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.cat_folds ALTER COLUMN fold_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.cat_folds_fold_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
 );
 
 
@@ -17142,6 +18163,30 @@ ALTER TABLE ONLY public.cat_filter_options_v2
 
 
 --
+-- Name: cat_fold_log cat_fold_log_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cat_fold_log
+    ADD CONSTRAINT cat_fold_log_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: cat_fold_members cat_fold_members_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cat_fold_members
+    ADD CONSTRAINT cat_fold_members_pkey PRIMARY KEY (model_id);
+
+
+--
+-- Name: cat_folds cat_folds_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cat_folds
+    ADD CONSTRAINT cat_folds_pkey PRIMARY KEY (fold_id);
+
+
+--
 -- Name: cat_import_runs cat_import_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18154,6 +19199,34 @@ CREATE INDEX cat_filter_candidates_variant_idx ON public.cat_filter_candidates_v
 
 
 --
+-- Name: cat_fold_log_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX cat_fold_log_actor_id_idx ON public.cat_fold_log USING btree (actor_id) WHERE (actor_id IS NOT NULL);
+
+
+--
+-- Name: cat_fold_log_model_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX cat_fold_log_model_id_idx ON public.cat_fold_log USING btree (model_id);
+
+
+--
+-- Name: cat_fold_members_fold_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX cat_fold_members_fold_id_idx ON public.cat_fold_members USING btree (fold_id) WHERE (fold_id IS NOT NULL);
+
+
+--
+-- Name: cat_fold_members_rule_key_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX cat_fold_members_rule_key_idx ON public.cat_fold_members USING btree (brand_key, rule_key);
+
+
+--
 -- Name: cat_models_brand; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18896,6 +19969,20 @@ CREATE TRIGGER board_users_seller_list_links AFTER INSERT OR DELETE OR UPDATE OF
 
 
 --
+-- Name: cat_fold_log cat_fold_log_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER cat_fold_log_actor_links BEFORE INSERT OR UPDATE OF actor ON public.cat_fold_log FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('actor', 'actor_id');
+
+
+--
+-- Name: cat_fold_members cat_fold_members_carry; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER cat_fold_members_carry AFTER DELETE ON public.cat_fold_members FOR EACH ROW EXECUTE FUNCTION public.cat_fold_carry();
+
+
+--
 -- Name: cat_import_runs cat_import_runs_arrival; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -19276,6 +20363,30 @@ ALTER TABLE ONLY public.cat_filter_candidates_v2
 
 ALTER TABLE ONLY public.cat_filter_candidates_v2
     ADD CONSTRAINT cat_filter_candidates_v2_variant_id_fkey FOREIGN KEY (variant_id) REFERENCES public.cat_variants(variant_id) ON DELETE CASCADE;
+
+
+--
+-- Name: cat_fold_log cat_fold_log_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cat_fold_log
+    ADD CONSTRAINT cat_fold_log_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: cat_fold_members cat_fold_members_fold_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cat_fold_members
+    ADD CONSTRAINT cat_fold_members_fold_id_fkey FOREIGN KEY (fold_id) REFERENCES public.cat_folds(fold_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cat_fold_members cat_fold_members_model_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cat_fold_members
+    ADD CONSTRAINT cat_fold_members_model_id_fkey FOREIGN KEY (model_id) REFERENCES public.cat_models(model_id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 
 --
@@ -20159,6 +21270,24 @@ ALTER TABLE public.cat_filter_candidates_v2 ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cat_filter_options_v2 ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: cat_fold_log; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.cat_fold_log ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: cat_fold_members; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.cat_fold_members ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: cat_folds; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.cat_folds ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: cat_import_runs; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -20931,6 +22060,14 @@ GRANT ALL ON FUNCTION public.cat_avail_rank(p_in_stock boolean, p_qty_transit in
 
 
 --
+-- Name: FUNCTION cat_buyers_of(p_models text[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cat_buyers_of(p_models text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cat_buyers_of(p_models text[]) TO service_role;
+
+
+--
 -- Name: FUNCTION cat_clear_new(p_model text, p_actor text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -20952,6 +22089,110 @@ GRANT ALL ON FUNCTION public.cat_filter_match_v2(c jsonb, f jsonb, skip text) TO
 
 REVOKE ALL ON FUNCTION public.cat_filter_v2(p_request jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cat_filter_v2(p_request jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION cat_fold_assign(p_model text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cat_fold_assign(p_model text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cat_fold_assign(p_model text) TO service_role;
+
+
+--
+-- Name: FUNCTION cat_fold_carry(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cat_fold_carry() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cat_fold_carry() TO service_role;
+
+
+--
+-- Name: FUNCTION cat_fold_decide(p_model text, p_with text, p_answer text, p_actor text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cat_fold_decide(p_model text, p_with text, p_answer text, p_actor text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cat_fold_decide(p_model text, p_with text, p_answer text, p_actor text) TO service_role;
+
+
+--
+-- Name: FUNCTION cat_fold_fill(p_brand text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cat_fold_fill(p_brand text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cat_fold_fill(p_brand text) TO service_role;
+
+
+--
+-- Name: FUNCTION cat_fold_fresh(p_model text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cat_fold_fresh(p_model text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cat_fold_fresh(p_model text) TO service_role;
+
+
+--
+-- Name: FUNCTION cat_fold_key(p_brand text, p_article text, p_retail text, p_name text, p_stones text[], p_colour text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cat_fold_key(p_brand text, p_article text, p_retail text, p_name text, p_stones text[], p_colour text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cat_fold_key(p_brand text, p_article text, p_retail text, p_name text, p_stones text[], p_colour text) TO service_role;
+
+
+--
+-- Name: FUNCTION cat_fold_label(p_brand text, p_article text, p_retail text, p_colour text, p_carat text, p_strap text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cat_fold_label(p_brand text, p_article text, p_retail text, p_colour text, p_carat text, p_strap text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cat_fold_label(p_brand text, p_article text, p_retail text, p_colour text, p_carat text, p_strap text) TO service_role;
+
+
+--
+-- Name: FUNCTION cat_fold_row(p_model text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cat_fold_row(p_model text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cat_fold_row(p_model text) TO service_role;
+
+
+--
+-- Name: FUNCTION cat_fold_row_key(p_row jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cat_fold_row_key(p_row jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cat_fold_row_key(p_row jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION cat_fold_suggest(p_row jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cat_fold_suggest(p_row jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cat_fold_suggest(p_row jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION cat_fold_take(p_models text[], p_seconds numeric); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cat_fold_take(p_models text[], p_seconds numeric) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cat_fold_take(p_models text[], p_seconds numeric) TO service_role;
+
+
+--
+-- Name: FUNCTION cat_fold_tidy(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cat_fold_tidy() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cat_fold_tidy() TO service_role;
+
+
+--
+-- Name: FUNCTION cat_fold_versions(p_models text[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cat_fold_versions(p_models text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cat_fold_versions(p_models text[]) TO service_role;
 
 
 --
@@ -22136,6 +23377,14 @@ GRANT ALL ON FUNCTION public.perf_period(p_from date, p_to date, p_store smallin
 
 
 --
+-- Name: FUNCTION perf_periods(p_from date[], p_to date[], p_store smallint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.perf_periods(p_from date[], p_to date[], p_store smallint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.perf_periods(p_from date[], p_to date[], p_store smallint) TO service_role;
+
+
+--
 -- Name: FUNCTION perf_rule_add(p jsonb, p_actor text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -22608,6 +23857,22 @@ GRANT ALL ON FUNCTION public.stk_collection_in_catalogue(p_bkey text, p_coll tex
 
 
 --
+-- Name: FUNCTION stk_design_decide(p_model text, p_with text, p_answer text, p_log bigint, p_actor text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.stk_design_decide(p_model text, p_with text, p_answer text, p_log bigint, p_actor text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.stk_design_decide(p_model text, p_with text, p_answer text, p_log bigint, p_actor text) TO service_role;
+
+
+--
+-- Name: FUNCTION stk_design_list(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.stk_design_list() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.stk_design_list() TO service_role;
+
+
+--
 -- Name: FUNCTION stk_diff_decide(p jsonb, p_actor text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -22661,6 +23926,22 @@ GRANT ALL ON FUNCTION public.stk_facets() TO service_role;
 
 REVOKE ALL ON FUNCTION public.stk_fill_card(p_variant text, r jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.stk_fill_card(p_variant text, r jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION stk_fold_preview(p_rows jsonb, p_plan text[], p_actor text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.stk_fold_preview(p_rows jsonb, p_plan text[], p_actor text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.stk_fold_preview(p_rows jsonb, p_plan text[], p_actor text) TO service_role;
+
+
+--
+-- Name: FUNCTION stk_fold_rows(p_rows jsonb[], p_take jsonb, p_before jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.stk_fold_rows(p_rows jsonb[], p_take jsonb, p_before jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.stk_fold_rows(p_rows jsonb[], p_take jsonb, p_before jsonb) TO service_role;
 
 
 --
@@ -23233,6 +24514,41 @@ GRANT ALL ON TABLE public.cat_filter_candidates_v2 TO service_role;
 --
 
 GRANT ALL ON TABLE public.cat_filter_options_v2 TO service_role;
+
+
+--
+-- Name: TABLE cat_fold_log; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.cat_fold_log TO service_role;
+
+
+--
+-- Name: SEQUENCE cat_fold_log_id_seq; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON SEQUENCE public.cat_fold_log_id_seq TO service_role;
+
+
+--
+-- Name: TABLE cat_fold_members; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.cat_fold_members TO service_role;
+
+
+--
+-- Name: TABLE cat_folds; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.cat_folds TO service_role;
+
+
+--
+-- Name: SEQUENCE cat_folds_fold_id_seq; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON SEQUENCE public.cat_folds_fold_id_seq TO service_role;
 
 
 --
