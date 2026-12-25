@@ -152,6 +152,9 @@ function other(pass, action, body) {
 const taskOf = (title) => mock.tasks.find((t) => t.title === title);
 const stayed = (page) => page.$$eval("#toast-stay p", (n) => n.map((x) => x.textContent));      // the messages that stay until they are closed
 const toastOn = (page) => page.evaluate(() => { const t = document.querySelector("#toast"); return t.classList.contains("show") ? t.textContent : ""; });      // the passing word that is up
+// An open task is there to be read (title: which one); Edit, in its head, brings the form.
+const reading = (page, title) => page.waitForFunction((t) => S.panel && S.panel.task && !S.panel.busy && (!t || S.panel.task.title === t) && document.querySelector("#task-read"), title || null);
+const edit = async (page) => { await page.click("#panel-edit"); await page.waitForSelector("#task-form"); };
 // The archive: its rows, once it is there; and whether the focus is on this one.
 const archRows = (page) => page.$$eval("#archive-list .task", (ns) => ns.map((n) => n.querySelector(".task-title").textContent));
 const archList = (page) => page.waitForFunction(() => document.querySelector("#archive-list, #archive-empty, #archive-err"));
@@ -162,5 +165,5 @@ module.exports = {
   fs, path, mock, HTML_FILE, PAGE_URL, API, SHOTS, BUILT, CF, yes, no, cfInfo, rowsAre, results, check, recordGates,
   setup, SESSION_KEY, sessionFor, login, gates, handedOver, loaded, noHScroll, titles, callsOf, toastText, go,
   barParts, barTitle, openMenu, closeMenu, chooseLang, shot, archRows, archList, focusIs, counts,
-  other, taskOf, stayed, toastOn,
+  other, taskOf, stayed, toastOn, reading, edit,
 };

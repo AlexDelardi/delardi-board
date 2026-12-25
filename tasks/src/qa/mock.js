@@ -1,6 +1,7 @@
 // A stand-in for tasks-api, for the page's checks. It keeps the same rules as the database functions
-// (db/migrations/archive/20261124_tsk_1_tasks.sql, 20261218_tsk_w3_2_archive_handover.sql) closely enough for the page: ribbons,
-// the manage right, sensitive, client names with the CRM right only, the archive for managers. Everything here is invented.
+// (db/functions/tsk_*.sql) closely enough for the page: ribbons, the manage right, sensitive, client names with the CRM right
+// only, the archive for managers. mock.before = true: the service as it was before slice 6.6 (it tells nobody who may see sensitive
+// tasks, and gives one to anybody). Everything here is invented.
 class Fail extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const fail = (s, m) => { throw new Fail(s, m); };
 const NO_ACCESS = "This account does not have access to the task tracker.";
@@ -30,7 +31,7 @@ const ribbonOf = (scope) => (SCOPES.find((s) => s.scope_id === scope) || {}).rib
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
 const day = (n) => { const d = new Date(today() + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
-let tasks, comments, logs, sessions, calls, failNext, expired, seq, steps;
+let tasks, comments, logs, sessions, calls, failNext, expired, seq, steps, before = false;
 let lastComment = 1;
 const delay = {};
 function mk(o) {
@@ -44,7 +45,7 @@ function mk(o) {
   return t;
 }
 function reset() {
-  tasks = []; comments = {}; logs = {}; sessions = new Map(); calls = []; failNext = null; expired = false; seq = 0; steps = 900000;
+  tasks = []; comments = {}; logs = {}; sessions = new Map(); calls = []; failNext = null; expired = false; seq = 0; steps = 900000; before = false;
   for (const k of Object.keys(delay)) delete delay[k];
   mk({ scope_id: 2, title: "Call back about the ring size", owner: "Zz Rita Rep", due_on: day(-2), priority: "high", clients: ["ZZC-0001"], checklist: [{ body: "Find the size", done: true }, { body: "Call" }] });
   mk({ scope_id: 1, title: "Polish the window display", owner: "Zz Rita Rep", due_on: day(0) });
@@ -69,6 +70,7 @@ function session(token) {
   if (!u || !(u.floor || u.backoffice)) fail(403, NO_ACCESS);
   return u;
 }
+const seesSensitive = (u) => !!(u && u.sensitive && u.backoffice);          // the rule of tsk_me
 const canSee = (u, t) => !!u[ribbonOf(t.scope_id)] && (!t.sensitive || u.sensitive);
 function out(u, t) {
   return Object.assign({}, t, { ribbon: ribbonOf(t.scope_id),
@@ -121,6 +123,8 @@ function saveIt(u, p) {
     t.status = p.status; t.done_at = p.status === "done" ? new Date().toISOString() : null; changed.push("status:" + p.status);
   }
   if ("sensitive" in p && !!p.sensitive !== t.sensitive) { if (ribbon !== "backoffice" || !u.sensitive) fail(409, "This account cannot mark a task sensitive."); t.sensitive = !!p.sensitive; changed.push("sensitive"); }
+  // as tsk_save: asked when this save changes the owner or the mark
+  if (!before && t.sensitive && t.owner && (changed.includes("owner") || changed.includes("sensitive")) && !seesSensitive(userOf(t.owner))) fail(409, "That person cannot see sensitive tasks. Choose another person.");
   if ("clients" in p) {
     if (!u.crm) fail(409, "Tagging a client needs CRM access.");
     for (const id of p.clients) if (!CLIENTS.some((c) => c.client_id === id)) fail(409, "That client was not found.");
@@ -155,7 +159,8 @@ function handle(body) {
     if (action === "snapshot") {
       return [200, { me: { name: u.name, floor: u.floor, backoffice: u.backoffice, manage: !!u.manage, sensitive: !!u.sensitive, crm: !!u.crm, inbox: false },   // the database still sends both inbox keys, always false and 0; the page reads neither
         scopes: SCOPES.filter((s) => u[s.ribbon]),
-        people: Object.values(PASSCODES).filter((p) => p.floor || p.backoffice).map((p) => ({ name: p.name, floor: !!p.floor, backoffice: !!p.backoffice })).sort((a, b) => a.name.localeCompare(b.name)),
+        people: Object.values(PASSCODES).filter((p) => p.floor || p.backoffice)
+          .map((p) => Object.assign({ name: p.name, floor: !!p.floor, backoffice: !!p.backoffice }, !before && seesSensitive(u) ? { sensitive: seesSensitive(p) } : null)).sort((a, b) => a.name.localeCompare(b.name)),
         tasks: tasks.filter((t) => !t.archived && canSee(u, t) && (t.status !== "done" || Date.parse(t.done_at) > Date.now() - 60 * 86400000)).map((t) => out(u, t)),
         inbox: 0 }];
     }
@@ -204,6 +209,11 @@ function handle(body) {
     throw e;
   }
 }
+// For the checks: a line of a task's history as the service has written it at some time.
+function logged(title, action, actor, what, at) {
+  const t = tasks.find((x) => x.title === title);
+  (logs[t.task_id] = logs[t.task_id] || []).push({ action, actor, at: at || new Date().toISOString(), what: what || null });
+}
 // For the checks: put a task in the archive as if "by" archived it at "at" (no "by": archived with no line in its history).
 function archive(title, by, at) {
   const t = tasks.find((x) => x.title === title);
@@ -212,5 +222,5 @@ function archive(title, by, at) {
   return t;
 }
 reset();
-module.exports = { handle, mk, archive, signIn, reset, delay, day, PASSCODES, get calls() { return calls; }, get tasks() { return tasks; }, get failNext() { return failNext; }, set failNext(v) { failNext = v; },
+module.exports = { handle, mk, archive, logged, get before() { return before; }, set before(v) { before = v; }, signIn, reset, delay, day, PASSCODES, get calls() { return calls; }, get tasks() { return tasks; }, get failNext() { return failNext; }, set failNext(v) { failNext = v; },
   expire() { expired = true; }, revoke(pass) { PASSCODES[pass].floor = false; PASSCODES[pass].backoffice = false; }, restore(pass, floor, backoffice) { PASSCODES[pass].floor = floor; PASSCODES[pass].backoffice = backoffice; } };
