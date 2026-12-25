@@ -417,6 +417,35 @@ const dir = (id) => DIR[id] || id;
     }
   });
 
+  await run("home greyed tile", async () => {
+    // a tile without the right is no link: nothing to open in a new tab, copy or drag. The keyboard still reaches it, and it says why
+    const w = world(), sd = seed(w, "rep");
+    const { ctx, page, errors } = await open(browser, w, "", { seed: sd, clock: true });
+    await page.waitForSelector("#tools:not([hidden])"); await page.waitForTimeout(200);
+    const T = (id) => '.tool[data-tool="' + id + '"]';
+    const as = (id) => page.$eval(T(id), (n) => ({ tag: n.tagName, href: n.getAttribute("href"), links: n.querySelectorAll("a, [href]").length, role: n.getAttribute("role"), off: n.classList.contains("off"), dis: n.getAttribute("aria-disabled"), tab: n.tabIndex }));
+    for (const id of ["inventory", "performance"]) { const x = await as(id); check("greyed tile (" + id + "): no link, said to be off, reached by the keyboard", x.tag !== "A" && x.href === null && x.links === 0 && x.off && x.dis === "true" && x.role === "button" && x.tab === 0, x); }
+    const open1 = await as("crm");
+    check("an open tile is a link to its tool", open1.tag === "A" && open1.href === "crm/" && open1.role === null && open1.dis === null && !open1.off, open1);
+    const like = await page.evaluate(() => { const f = (n) => { const c = getComputedStyle(n), i = getComputedStyle(n.querySelector(".tool-art")); return [n.tagName, c.cursor, c.backgroundColor, c.borderTopColor, i.filter, i.opacity, getComputedStyle(n.querySelector(".tool-name")).color].join(); };
+      return [document.querySelector('.tool[data-tool="inventory"]'), document.querySelector(".tool[data-planned]")].map(f); });
+    check("greyed tile: drawn as the coming tiles are", like[0] === like[1], like);
+    const tabs = []; ctx.on("page", (x) => tabs.push(x));
+    for (const o of [{ button: "middle" }, { modifiers: ["Control"] }, { modifiers: ["Shift"] }, {}]) await page.click(T("performance"), Object.assign({ force: true }, o));
+    await page.waitForTimeout(300);
+    check("greyed tile: a middle click, Ctrl or Shift with a click open nothing", tabs.length === 0 && new URL(page.url()).pathname === "/delardi-board/", tabs.length);
+    // the right is given while the page is open: the tile becomes a link, and the keyboard stays on it; and back again
+    for (const [on, tag] of [[true, "A"], [false, "DIV"]]) {
+      await page.focus(T("inventory"));
+      w.tools["Zz Rita Rep"].inventory = on;
+      await page.clock.fastForward(61000); await comeBack(page); await page.waitForTimeout(300);
+      const x = await as("inventory");
+      check("the right is " + (on ? "given" : "taken") + " while the page is open: the tile is " + (on ? "a link" : "no link") + ", the keyboard stays on it", x.tag === tag && x.off === !on && (await page.evaluate(() => document.activeElement.getAttribute("data-tool"))) === "inventory", x);
+    }
+    check("greyed tile: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   await run("home next", async () => {
     const w = world();
     let { ctx, page } = await open(browser, w, "?next=sales");

@@ -171,54 +171,51 @@
     return null;
   }
   function el(tag, cls) { var n = document.createElement(tag); if (cls) n.className = cls; return n; }
+  // One tile: a link to its tool; without href (no right, or a tool still to come) the same card greyed and no link. That one
+  // can take the focus, so a keyboard reaches it, and a tap, Enter or Space says why it does not open.
+  function tile(art, href) {
+    var n = el(href ? "a" : "div", href ? "tool" : "tool off");
+    if (href) n.setAttribute("href", href);
+    else { n.setAttribute("role", "button"); n.setAttribute("aria-disabled", "true"); n.setAttribute("tabindex", "0"); }
+    var img = el("img", "tool-art");
+    img.setAttribute("src", "ui/cards/" + art); img.setAttribute("alt", "");
+    img.setAttribute("width", "900"); img.setAttribute("height", "360"); img.setAttribute("decoding", "async");
+    n.appendChild(img);
+    n.appendChild(el("span", "tool-name"));
+    n.appendChild(el("span", "tool-desc"));
+    var st = el("span", "status");
+    st.appendChild(el("span", "status-text"));
+    n.appendChild(st);
+    return n;
+  }
   function drawTiles(tools) {
     var list = [];
     kitTools().forEach(function (t) {
-      var href = kitToolHref(t.id, "", "");
+      var href = kitToolHref(t.id, "", ""), open = mayOpen(tools, t);
       if (!href || typeof t.art !== "string" || !/^[a-z0-9-]{1,40}\.(webp|svg)$/.test(t.art)) return;
-      if (t.no_right === "hide" && !mayOpen(tools, t)) return;
-      list.push({ t: t, href: href });
+      if (t.no_right === "hide" && !open) return;
+      list.push({ t: t, href: href, open: open });
     });
-    var key = list.map(function (x) { return x.t.id + "|" + x.t.art; }).concat(PLANNED.map(function (p) { return "planned:" + p.id + "|" + p.art; })).join(",");
+    var key = list.map(function (x) { return x.t.id + "|" + x.t.art + "|" + x.open; }).concat(PLANNED.map(function (p) { return "planned:" + p.id + "|" + p.art; })).join(",");
     if (key === tilesKey) return;
     tilesKey = key;
-    var nav = $("tools");
+    var nav = $("tools"), had = nav.contains(document.activeElement) ? document.activeElement.getAttribute("data-tool") : null;
     nav.textContent = "";
     list.forEach(function (x) {
-      var a = el("a", "tool");
-      a.setAttribute("href", x.href);
-      a.setAttribute("data-tool", x.t.id);
-      if (x.t.id === "access") { var b = el("span", "badge"); b.id = "unread"; b.setAttribute("role", "img"); b.hidden = true; a.appendChild(b); }
-      var img = el("img", "tool-art");
-      img.setAttribute("src", "ui/cards/" + x.t.art); img.setAttribute("alt", "");
-      img.setAttribute("width", "900"); img.setAttribute("height", "360"); img.setAttribute("decoding", "async");
-      a.appendChild(img);
-      a.appendChild(el("span", "tool-name"));
-      a.appendChild(el("span", "tool-desc"));
-      var st = el("span", "status");
-      st.appendChild(el("span", "status-text"));
-      a.appendChild(st);
-      nav.appendChild(a);
+      var n = tile(x.t.art, x.open ? x.href : null);
+      n.setAttribute("data-tool", x.t.id);
+      if (x.t.id === "access") { var b = el("span", "badge"); b.id = "unread"; b.setAttribute("role", "img"); b.hidden = true; n.insertBefore(b, n.firstChild); }
+      nav.appendChild(n);
     });
-    // the tools still to come, after the real ones: the same card, but not a link; it can take focus so a keyboard
-    // reaches it, and a tap, Enter or Space says it is coming soon
+    // the tools still to come, after the real ones
     PLANNED.forEach(function (p) {
-      var d = el("div", "tool off soon");
+      var d = tile(p.art, null);
+      d.classList.add("soon");
       d.setAttribute("data-planned", p.id);
-      d.setAttribute("role", "button");
-      d.setAttribute("aria-disabled", "true");
-      d.setAttribute("tabindex", "0");
-      var img = el("img", "tool-art");
-      img.setAttribute("src", "ui/cards/" + p.art); img.setAttribute("alt", "");
-      img.setAttribute("width", "900"); img.setAttribute("height", "360"); img.setAttribute("decoding", "async");
-      d.appendChild(img);
-      d.appendChild(el("span", "tool-name"));
-      d.appendChild(el("span", "tool-desc"));
-      var st = el("span", "status");
-      st.appendChild(el("span", "status-text"));
-      d.appendChild(st);
       nav.appendChild(d);
     });
+    // a right given or taken while the page is open: the keyboard stays on its tile
+    if (had) { var again = nav.querySelector('.tool[data-tool="' + had + '"]'); if (again) { try { again.focus({ preventScroll: true }); } catch (e) { /* ignore */ } } }
   }
 
   // The kit's bar: signed out, the wordmark, the title and the language; signed in, the person, Lock and the menu.
@@ -282,8 +279,6 @@
     // the real tiles only: a tool still to come has no rights and stays greyed
     Array.prototype.forEach.call(document.querySelectorAll(".tool[data-tool]"), function (a) {
       var id = a.getAttribute("data-tool"), tool = kitTool(id), ok = !!tool && mayOpen(tools, tool);
-      a.classList.toggle("off", !ok);
-      if (ok) a.removeAttribute("aria-disabled"); else a.setAttribute("aria-disabled", "true");
       if (id === "access") accessOk = ok;
       a.querySelector(".tool-name").textContent = kitToolName(id, lang);
       a.querySelector(".tool-desc").textContent = tool ? pickText(tool.desc, lang) : "";
@@ -458,10 +453,10 @@
     var a = ev.target.closest ? ev.target.closest(".tool") : null;
     if (a && a.classList.contains("off")) { ev.preventDefault(); say(a.hasAttribute("data-planned") ? "soon" : "no_access"); }
   });
-  // A tool still to come is not a link, so Enter and Space are its own: they say the same as a tap.
+  // A greyed tile is not a link, so Enter and Space are its own: they say the same as a tap.
   $("tools").addEventListener("keydown", function (ev) {
-    var a = ev.target.closest ? ev.target.closest(".tool[data-planned]") : null;
-    if (a && (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar")) { ev.preventDefault(); say("soon"); }
+    var a = ev.target.closest ? ev.target.closest(".tool.off") : null;
+    if (a && (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar")) { ev.preventDefault(); say(a.hasAttribute("data-planned") ? "soon" : "no_access"); }
   });
   // Left idle on a touch device, or the 8 hours are up: back to the sign-in card without a reload.
   function check() {
