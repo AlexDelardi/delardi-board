@@ -10,8 +10,10 @@ AS $function$
   with per as (
     -- the day after the last month of the period that has a ticket: last year is compared over the same months,
     -- as perf_year does. A period with no ticket at all is compared whole.
-    select coalesce((select least(p_to, (date_trunc('month', max(sold_at)) + interval '1 month')::date) from ops_tickets
-                      where store_id = p_store and status = 'posted' and source <> 'training' and sold_at >= p_from and sold_at < p_to), p_to) cmp_to
+    -- wave 6, slice 6.5b: so is a period that is over (Tashkent), also a year whose last months had no sale
+    select case when (now() at time zone 'Asia/Tashkent')::date >= p_to then p_to else
+           coalesce((select least(p_to, (date_trunc('month', max(sold_at)) + interval '1 month')::date) from ops_tickets
+                      where store_id = p_store and status = 'posted' and source <> 'training' and sold_at >= p_from and sold_at < p_to), p_to) end cmp_to
   ), tk as materialized (
     -- wave 6, slice 6.5b: the period and the year before it from one reading of the tickets
     select * from perf_tickets((p_from - interval '1 year')::date, p_to, p_store) where basis = 'retail'

@@ -5,7 +5,7 @@ do $$
 declare
   d jsonb; c jsonb; x jsonb; b jsonb; i jsonb; s jsonb; f text;
   a1 uuid; a2 uuid; a3 uuid; a4 uuid; a5 uuid; a6 uuid; a7 uuid; t uuid;
-  y int; pa uuid; pb uuid; sj text; head text := '{"month":"2031-10-01","plan_uzs":200000000,"plan_tickets":5,"plan_large_tickets":1,"plan_large_uzs":100000000,"visits":16,"visits_appointment":4';
+  y int; v_end date; pa uuid; pb uuid; sj text; head text := '{"month":"2031-10-01","plan_uzs":200000000,"plan_tickets":5,"plan_large_tickets":1,"plan_large_uzs":100000000,"visits":16,"visits_appointment":4';
   function_list text[] := array['perf_fx(smallint,date)', 'perf_tickets(date,date,smallint)', 'perf_period(date,date,smallint)',
     'perf_bridge(numeric,numeric,numeric,numeric,numeric,numeric,numeric,numeric)', 'perf_incentive(date,smallint)', 'perf_month(date,smallint)',
     'perf_span(smallint)', 'perf_save_month(jsonb,text)', 'perf_mark_ticket(uuid,jsonb,text)', 'perf_year(integer,smallint)', 'perf_brands(date,date,smallint)',
@@ -202,19 +202,20 @@ begin
   raise notice 'perf_t1 ok';
 
   -- ---- the year
+  -- (wave 6.5b: a year is compared up to its last ticket, here in October, until it is over, and then whole; so this test does not break in 2031 and 2032)
+  y := extract(year from now() at time zone 'Asia/Tashkent')::int; v_end := case when y > 2031 then '2032-01-01' else '2031-11-01' end;
   d := perf_year(2031);
-  assert jsonb_array_length(d->'months') = 12 and d->>'through' = '2031-10-01' and not (d->>'complete')::boolean, 'twelve months, to date through October: ' || (d - 'months')::text;
-  assert (d->'cur'->>'net')::numeric = (perf_period('2031-01-01', '2031-11-01')->>'net')::numeric
-     and (d->'ly'->>'net')::numeric = (perf_period('2030-01-01', '2030-11-01')->>'net')::numeric, 'year to date and the same months last year';
+  assert jsonb_array_length(d->'months') = 12 and (d->>'through')::date = v_end - interval '1 month' and (d->>'complete')::boolean = (y > 2031), 'twelve months, to date through October: ' || (d - 'months')::text;
+  assert (d->'cur'->>'net')::numeric = (perf_period('2031-01-01', v_end)->>'net')::numeric
+     and (d->'ly'->>'net')::numeric = (perf_period('2030-01-01', (v_end - interval '1 year')::date)->>'net')::numeric, 'year to date and the same months last year';
   assert (d->'months'->9->>'net')::numeric = (perf_period('2031-10-01', '2031-11-01')->>'net')::numeric and (d->'months'->9->>'ly_net')::numeric = 190000000
-     and (d->'months'->9->>'in_period')::boolean and not (d->'months'->10->>'in_period')::boolean and (d->'months'->5->>'net')::numeric = 20000000, 'months carry their own figures and last year''s: ' || (d->'months'->9)::text;
-  assert (d->'plan'->>'to_date')::numeric = (select sum(plan_uzs) from perf_months where month >= '2031-01-01' and month < '2031-11-01')
-     and (d->'plan'->>'net_planned_months')::numeric = (select sum((perf_period(month, (month + interval '1 month')::date)->>'net')::numeric) from perf_months where plan_uzs is not null and month >= '2031-01-01' and month < '2031-11-01'),
+     and (d->'months'->9->>'in_period')::boolean and (d->'months'->10->>'in_period')::boolean = (y > 2031) and (d->'months'->5->>'net')::numeric = 20000000, 'months carry their own figures and last year''s: ' || (d->'months'->9)::text;
+  assert (d->'plan'->>'to_date')::numeric = (select sum(plan_uzs) from perf_months where month >= '2031-01-01' and month < v_end)
+     and (d->'plan'->>'net_planned_months')::numeric = (select sum((perf_period(month, (month + interval '1 month')::date)->>'net')::numeric) from perf_months where plan_uzs is not null and month >= '2031-01-01' and month < v_end),
      'plan to date, and sales of the planned months only: ' || (d->'plan')::text;
   assert ((d->'bridge'->'ly'->>'tickets')::numeric + (d->'bridge'->'ly'->>'mix')::numeric + (d->'bridge'->'ly'->>'size')::numeric) = (d->'cur'->>'net')::numeric - (d->'ly'->>'net')::numeric, 'the year bridge adds up';
   -- (wave 6.5b: whole only when it is over, so the two empty years go by today: one 30 years on, one 30 years back. perf_t8_figures has the running year)
-  y := extract(year from now() at time zone 'Asia/Tashkent')::int;
-  assert (perf_year(2030)->>'through') = '2030-10-01' and (perf_year(y + 30)->'cur'->>'net')::numeric = 0 and not (perf_year(y + 30)->>'complete')::boolean
+  assert (perf_year(2030)->>'through') = case when y > 2030 then '2030-12-01' else '2030-10-01' end and (perf_year(y + 30)->'cur'->>'net')::numeric = 0 and not (perf_year(y + 30)->>'complete')::boolean
      and (perf_year(y - 30)->'cur'->>'net')::numeric = 0 and (perf_year(y - 30)->>'complete')::boolean, 'a year with no tickets is empty, and whole once it is over';
 
   -- ---- brands
@@ -238,12 +239,12 @@ begin
   assert (select (x2->>'arr_units')::int from jsonb_array_elements(perf_brands('2031-01-01', '2032-01-01')->'brands') x2 where x2->>'brand' = 'Zz Focus') = 7, 'the year takes every month of it';
   assert (b->'on_hand_by_arrival'->>'unknown') is not null and jsonb_typeof(b->'on_hand_by_arrival'->'years') = 'array', 'what is on hand, by arrival year';
 
-  -- last year beside this year covers the same months: 2031 has sales to October, so December 2030 stays out
+  -- last year beside this year covers the same months: 2031 has sales to October, so December 2030 stays out (until 2031 is over)
   insert into ops_tickets(store_id, source, ticket_no, sold_at, status, seller) values (1, 'colibri', 'PF-L3', '2030-12-12', 'posted', 'Zz Ann') returning ticket_id into t;
   insert into ops_ticket_lines(ticket_id, line_no, kind, item_name, qty, price_current, net, brand_raw) values (t, 1, 'sale', 'Zz', 1, 70000000, 70000000, 'Zz Brand');
   b := perf_brands('2031-01-01', '2032-01-01');
-  assert b->>'through' = '2031-10-01' and (b->'total'->>'ly_net')::numeric = 200000000
-     and (select (x2->>'ly_net')::numeric from jsonb_array_elements(b->'brands') x2 where x2->>'brand' = 'Zz Brand') = 200000000, 'a year to date is set against the same months of last year: ' || (b->'total')::text;
+  assert (b->>'through')::date = v_end - interval '1 month' and (b->'total'->>'ly_net')::numeric = case when y > 2031 then 270000000 else 200000000 end
+     and (select x2->'ly_net' from jsonb_array_elements(b->'brands') x2 where x2->>'brand' = 'Zz Brand') = b->'total'->'ly_net', 'a year to date is set against the same months of last year: ' || (b->'total')::text;
   b := perf_brands('2030-01-01', '2031-01-01');
   assert b->>'through' = '2030-12-01' and (b->'total'->>'net')::numeric = 270000000, 'a whole year keeps every month: ' || (b->'total')::text;
   b := perf_brands('2031-12-01', '2032-01-01');

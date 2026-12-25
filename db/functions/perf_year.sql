@@ -17,7 +17,8 @@ declare
 begin
   select date_trunc('month', max(sold_at))::date into v_last from ops_tickets
    where store_id = p_store and status = 'posted' and source <> 'training' and sold_at >= v_from and sold_at < v_from + interval '1 year';
-  v_to := coalesce((v_last + interval '1 month')::date, (v_from + interval '1 year')::date);
+  -- a year that is over is compared whole, also when its last months had no sale; one that is not, over the months up to its last ticket
+  v_to := case when v_over then (v_from + interval '1 year')::date else coalesce((v_last + interval '1 month')::date, (v_from + interval '1 year')::date) end;
   -- wave 6, slice 6.5b: every period of the screen from one reading of the tickets: 1 to 12 the months of last year,
   -- 13 to 24 the months of the year, 25 the period compared, 26 the same months last year, 27 all of last year
   select array_agg(k.doc order by k.n) into v_p

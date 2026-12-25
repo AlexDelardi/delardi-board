@@ -554,11 +554,17 @@ Test: `db/tests/cat_t11_fold_arrivals.sql`.
   as 85%, the step of the factor beside it. The page has only the share, not the store's sums, so it cannot do this itself.
   `perf_manager_card_json` cuts the same way; `perf_incentive` stays, and so does the person's own share, which the page works
   out from the two sums.
-- **`perf_year.complete`** is true only when the year's last day has passed in Tashkent. The period compared stays by months.
+- **`perf_year.complete`** is true only when the year's last day has passed in Tashkent. From then on the year is compared whole,
+  also when its last months have no ticket: `through`, `in_period`, `ly`, `plan.to_date`, `attainment` and the bridge then stand
+  for all twelve months, as the page's words "The whole year" say. Before, they ended with the last month that had a ticket. A
+  year that is not over still does (whole months).
+- **`perf_brands` follows the same rule**: a period that is over is set against the whole of the same period last year, so Brands of
+  a finished year has the same last year as Year (`total.ly_net` = `ly_full.net`), and a brand sold only in last year's last months
+  has its line. A month, a running year and a year with a ticket in December answer as before.
 - **Speed.** `perf_tickets` looked up each ticket's previous purchase over all tickets, and a screen asked for it 20 to 70
   times. It is one pass now, and `perf_periods` gives all the periods of a screen from one reading (`perf_period` is that
-  function for one period). The answers are the same to the last figure: `db/tests/perf_t9_same_answers.sql` puts the old
-  functions beside the new ones. Times: `db/dev/bench_perf.sql`.
+  function for one period). The answers are the same to the last figure, but for the points above:
+  `db/tests/perf_t9_same_answers.sql` puts the old functions beside the new ones. Times: `db/dev/bench_perf.sql`.
 
 Order: this migration, the drift check and its record, then the merge. The page and the service from before work with it.
 Undo: `db/rollback/perf_w6_01_figures_rollback.sql`. Test: `db/tests/perf_t8_figures.sql`.
