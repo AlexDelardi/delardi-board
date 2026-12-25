@@ -1490,20 +1490,22 @@ const API_COCKPIT = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-c
 async function call(action, payload = {}) {
   const body = { action, ...payload };
   if (S.session) body.token = S.session.token;
+  const asked = S.locked ? startSeq : 0, late = () => asked !== 0 && asked !== startSeq;
   let res;
   try {
     res = await fetch(action === "cockpit" ? API_COCKPIT : API, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
   } catch (e) {
-    netDown();
+    if (!late()) netDown();
     const err = new Error(tr("No connection. Check the Wi-Fi or mobile data and try again."));
     err.status = 0;
     throw err;
   }
-  netUp();
+  if (!late()) netUp();
   let data = {};
   try { data = await res.json(); } catch (e) { }
+  if (!res.ok && !data) data = {};
   if (!res.ok) {
     const sessionGone = res.status === 401 || (res.status === 403 && READ_ACTIONS.includes(action));
     if (sessionGone) lockDown();
@@ -1514,15 +1516,17 @@ async function call(action, payload = {}) {
   }
   return data;
 }
+const isList = (d) => !!d && Array.isArray(d.rows);
 async function loadAll(live) {
   const [ref, stats, list] = await Promise.all([
     call("reference"), call("stats"), call("clients", listParams()),
   ]);
   if (!live()) return;
+  if (!ref || !Array.isArray(ref.sales_reps) || !stats || typeof stats.clients !== "number" || !isList(list)) throw START_SLOW;
   S.ref = ref; S.stats = stats;
   const rows = myClientsDefault() || S.f.quick === "mine" ? await call("clients", listParams()) : list;
   if (!live()) return;
-  if (!Array.isArray(rows.rows)) throw START_SLOW;
+  if (!isList(rows)) throw START_SLOW;
   S.rows = rows.rows; S.total = rows.total || 0; S.error = null;
 }
 async function refreshBehind() {
@@ -1535,9 +1539,10 @@ async function refreshBehind() {
     renderScoreboard();
   } catch (e) { }
   if (S.locked || S.session !== session) return;
-  if (S.view === "insights") loadInsights(); else S.ins = null;
-  if (S.view === "cockpit") loadCockpit(); else S.ck = null;
-  loadList();
+  const view = S.view === "insights" ? loadInsights() : S.view === "cockpit" ? loadCockpit() : null;
+  if (S.view !== "insights") S.ins = null;
+  if (S.view !== "cockpit") S.ck = null;
+  await Promise.all([view, loadList()]);
 }
 
 const TOOL_ID = "crm";
@@ -6250,8 +6255,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
 async function quietRefresh() {
   if (S.locked || !S.session) return;
-  refreshBehind();
-  if (S.cardId && !S.busy) refreshCard();
+  await Promise.all([refreshBehind(), S.cardId && !S.busy ? refreshCard() : null]);
 }
 Object.assign(S, { offline: false });
 function renderNet() {
@@ -6265,16 +6269,16 @@ function renderNet() {
   document.body.classList.toggle("offline", on);
 }
 function netDown() { if (!S.offline) { S.offline = true; renderNet(); } }
-function netUp() {
+let reading = null;
+function netUp(said) {
   if (!S.offline) return;
   S.offline = false; renderNet();
-  if (S.locked && starting) return;
+  if (S.locked || (reading && !said)) return;
   toast(tr("Connection is back."));
-  if (S.locked) { if (S.session) start(); return; }
-  quietRefresh();
+  const now = reading = quietRefresh().finally(() => { if (reading === now) reading = null; });
 }
 window.addEventListener("offline", netDown);
-window.addEventListener("online", netUp);
+window.addEventListener("online", () => { if (startPage() && S.startErr && S.offline) start(); else netUp(true); });
 if (navigator.onLine === false) S.offline = true;
 
 Object.assign(RU, {

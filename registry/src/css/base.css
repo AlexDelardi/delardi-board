@@ -50,6 +50,7 @@ main { padding: 24px 24px 120px; }
 /* the till did not open (app.js renderStart): one framed line, the reason and Try again */
 .start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
 .start-err p { margin: 0; overflow-wrap: anywhere; }
+.start-err #start-sale { margin-top: 8px; color: var(--navy); }
 select { padding-right: 28px; }
 select.unset { color: var(--slate); }
 

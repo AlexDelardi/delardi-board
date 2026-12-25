@@ -324,6 +324,17 @@ function outcomeBoot(takeKept) {
   askPosted();                                // by whoever is signed in now (attempt.js); a sale without a reference: nothing
   return 0;
 }
+// For the page of a start that failed (app.js renderStart): what the tab keeps, only looked at, in the order of outcomeBoot.
+// "sent": a sale was sent and it is not known whether it was posted; "kept": a sale not posted (sent and come back, refused
+// when the session ended, or set aside for the sign-in). "": nothing, or only what was refused to another account, which
+// stays unseen here as on the open till.
+function tabHolds() {
+  const a = readJSON(ATTEMPT_KEY), b = readBack();
+  if (validAttempt(a) && !(b && b.id === a.id) && !seenAlready(a)) return "sent";
+  const mine = readRefused().filter((k) => sameName(k.account, S.name)), k = readJSON(KEPT_KEY);
+  if (!b && mine.some((x) => hasRef(x) && !x.waiting)) return "sent";
+  return b || mine.length || (k && k.sale && Array.isArray(k.sale.lines)) ? "kept" : "";
+}
 // A page brought back from the browser's history keeps its memory: the tab's copy follows it, and one that was sending
 // has lost its answer.
 window.addEventListener("pageshow", (e) => {
@@ -352,8 +363,9 @@ function ocLeaveConfirmed() {
   clearTimeout(ocLeavingTimer);
   ocLeavingTimer = setTimeout(() => { ocLeaving = false; }, 3000);
 }
+// The page of a start that failed asks as well: what the tab keeps is not on screen there, and goes with the tab.
 window.addEventListener("beforeunload", (e) => {
-  if (!S.attempt || S.locked || ocLeaving || (typeof kitHubLeaving !== "undefined" && kitHubLeaving)) return;
+  if (!(S.locked ? startPage() && tabHolds() : S.attempt) || ocLeaving || (typeof kitHubLeaving !== "undefined" && kitHubLeaving)) return;
   e.preventDefault();
   e.returnValue = "";
 });

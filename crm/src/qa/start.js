@@ -11,7 +11,7 @@ const SAYS = {
 const CORS = { "Access-Control-Allow-Origin": "*" }, FAULT = { status: 500, body: { error: SAYS.en.fault } };
 const FIRST = ["reference", "stats", "clients"];             // what the start asks, all at once
 // How each start goes, one after another; none left: the stand-in answers. "abort": no line; "hang": no answer ever; "hold":
-// answered when the test calls what is in net.held; "page": a 200 that is not the service's answer. A function is asked for
+// answered when the test calls what is in net.held; "late": answered after 150 ms; "page": a 200 that is not the service's answer. A function is asked for
 // each call (action, how many of it before), so that one of the three can fail alone.
 async function wire(page) {
   const net = { next: [], n: {}, held: [], get asked() { return this.n.reference || 0; } };
@@ -25,6 +25,7 @@ async function wire(page) {
     if (!how) return r.fallback();
     if (how === "abort") return r.abort("failed");
     if (how === "hang") return;
+    if (how === "late") { await new Promise((go) => setTimeout(go, 150)); return r.fallback(); }
     if (how === "hold") { await new Promise((go) => net.held.push(go)); const [s, d] = mock.handle(b); return say(s, d); }
     if (how === "page") return say(200, "<!DOCTYPE html><title>Zz gateway</title>");
     return say(how.status, how.body);
@@ -98,6 +99,83 @@ module.exports = async (run, browser) => {
     check("start fails, a rep's own clients: Try again opens on them", up && await page.evaluate(() => S.f.quick === "mine" && S.rows.length > 0 && S.rows.every((r) => r.client_owner === "Zz Rep A.")) && errors.length === 0,
       await page.evaluate(() => S.f.quick + " " + S.rows.map((r) => r.client_owner).join()) + errors.join(" | "));
     await ctx.close();
+  });
+
+  // the others answer after the one that failed: that is not the line coming back, so nothing starts again and nothing is said
+  await run("start fails: one call without an answer, the others answer after it", async () => {
+    const said = (page) => page.evaluate(() => { const t = document.querySelector("#toast"); return t.classList.contains("show") || t.textContent ? t.textContent : ""; });
+    const asks = (net) => FIRST.map((a) => net.n[a] || 0).join();
+    for (const who of FIRST) {
+      const N = `start fails, no answer to ${who} alone: `, alone = (a) => (a === who ? "abort" : "late");
+      const { ctx, page, net, errors } = await failing([alone, alone, alone]);
+      const up = await failed(page); await page.waitForTimeout(700);
+      let d = await seen(page);
+      check(N + "asked once, the reason stays", up && asks(net) === "1,1,1" && d.words === SAYS.en.line && d.drawn === 0 && d.data === false && (await gates(page)).length === 0, asks(net) + " " + JSON.stringify(d));
+      check(N + "nothing says that the line is back", (await said(page)) === "" && !d.band, await said(page));
+      await page.focus("#start-again"); await page.evaluate(() => { window.__box = document.querySelector("#start-err"); }); await page.waitForTimeout(400);
+      check(N + "the line and its button stay as they are", await page.evaluate(() => document.querySelector("#start-err") === window.__box && document.activeElement.id === "start-again"));
+      // the browser says that the line is back: once more by itself, and no more than that
+      await page.evaluate(() => window.dispatchEvent(new Event("online"))); await page.waitForTimeout(700);
+      d = await seen(page);
+      check(N + "the line is back: asked once more, not again and again", asks(net) === "2,2,2" && d.words === SAYS.en.line && (await said(page)) === "", asks(net) + " " + await said(page));
+      await page.click("#start-again"); await page.waitForTimeout(700);
+      check(N + "Try again asks once", asks(net) === "3,3,3" && (await seen(page)).words === SAYS.en.line && (await said(page)) === "", asks(net));
+      await page.evaluate(() => window.dispatchEvent(new Event("online"))); await opened(page); await settled(page);
+      check(N + "the line is back for good: it opens, with nothing about the line", await page.locator("#list-host tbody tr").count() > 0 && !(await seen(page)).band && (await said(page)) === "" && errors.length === 0, await said(page) + errors.join(" | "));
+      await ctx.close();
+    }
+    // what a failed start still had on its way comes while the next one asks, and after it opened
+    const { ctx, page, net, errors } = await failing([(a) => (a === "stats" ? "abort" : "hold"), "hold"]);
+    await failed(page); await page.click("#start-again"); await page.waitForTimeout(80);
+    const old = net.held.splice(0, 2), now = net.held.splice(0);
+    old[0](); await page.waitForTimeout(80);
+    check("start fails, an answer of the first start while the second asks: it still asks, once", asks(net) === "2,2,2" && await page.evaluate(() => S.startBusy && S.locked) && (await said(page)) === "", asks(net));
+    now.forEach((go) => go()); await settled(page); old[1](); await page.waitForTimeout(150);
+    check("start fails, an answer of the first start after the second opened: nothing changes", asks(net) === "2,2,2" && (await said(page)) === "" && !(await seen(page)).band && errors.length === 0, asks(net) + (await said(page)) + errors.join(" | "));
+    await ctx.close();
+  });
+  // a 200 that is not the service's answer, to all three calls or to one of them: the server did not answer, the line is there
+  await run("start fails: a 200 that is not an answer", async () => {
+    for (const [what, how] of [["null", { status: 200, body: "null" }], ["{}", { status: 200, body: "{}" }], ["a list", { status: 200, body: "[]" }], ["a page", "page"]])
+      for (const who of ["all three", ...FIRST]) {
+        const { ctx, page, errors } = await failing([(a) => (who === "all three" || a === who ? how : null)]);
+        const up = await failed(page), d = await seen(page).catch(() => ({}));
+        check(`start fails, ${what} for ${who}: the server did not answer`, up && d.words === SAYS.en.slow && d.drawn === 0 && d.data === false && !d.band && (await gates(page)).length === 0, JSON.stringify(d));
+        if (up) { await page.click("#start-again"); await settled(page); }
+        check(`start fails, ${what} for ${who}: Try again opens the list`, up && await page.locator("#list-host tbody tr").count() > 0 && errors.length === 0, errors.join(" | "));
+        await ctx.close();
+      }
+  });
+
+  // the same with the tool open: an answer after a call that got none says "Connection is back." and the screen is read again,
+  // once. What that reading itself brings (one of its calls has no answer, the next has) is not the line coming back again
+  await run("the line is back, the tool is open: the screen is read again once", async () => {
+    for (const [name, view, card, who] of [["the list", "", "", "stats"], ["the list", "", "", "reference"], ["Insights", "insights", "", "insights"], ["the Cockpit", "cockpit", "", "clients"], ["a client", "", "DLD-0001", "client"]]) {
+      const N = `the line, ${name}, no answer to ${who}: `, { ctx, page, errors } = await setup(browser, IPAD, { view });
+      if (card) { await page.evaluate((c) => openCard(c), card); await page.waitForSelector("#drawer .card-tabs"); }
+      await page.waitForTimeout(200);
+      const n = {}, st = { who };
+      await page.route("https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/**", async (r) => {
+        let b = {};
+        try { b = JSON.parse(r.request().postData() || "{}"); } catch (e) { /* the preflight */ }
+        if (!b.action) return r.fallback();
+        n[b.action] = (n[b.action] || 0) + 1;
+        if (b.action === st.who) return r.abort("failed");
+        await new Promise((go) => setTimeout(go, 40)); return r.fallback();
+      });
+      const most = () => Math.max(...Object.values(n)), toasted = () => page.evaluate(() => document.querySelector("#toast").textContent);
+      await page.evaluate(() => { netDown(); call("ping").catch(() => {}); });
+      await page.waitForFunction(() => document.querySelector("#toast").textContent === "Connection is back.", null, { timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(900);
+      const first = most();
+      check(N + "said, and read again once", (await toasted()) === "Connection is back." && first >= 1 && first <= 2, JSON.stringify(n));
+      await page.waitForTimeout(500);
+      check(N + "then the page rests", most() === first, JSON.stringify(n));
+      // the browser says it itself: read again, now that everything answers
+      st.who = ""; await page.evaluate(() => { netDown(); window.dispatchEvent(new Event("online")); }); await page.waitForTimeout(600);
+      check(N + "the browser's own word reads it again", most() > first && most() <= first + 2 && await page.evaluate(() => !S.offline && document.querySelector("#net").hidden) && errors.length === 0, JSON.stringify(n) + errors.join(" | "));
+      await ctx.close();
+    }
   });
 
   await run("start fails: the words follow the language, the parts fit", async () => {

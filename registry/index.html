@@ -302,6 +302,7 @@ main { padding: 24px 24px 120px; }
 .err-panel .err-t { color: var(--alert); }
 .start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
 .start-err p { margin: 0; overflow-wrap: anywhere; }
+.start-err #start-sale { margin-top: 8px; color: var(--navy); }
 select { padding-right: 28px; }
 select.unset { color: var(--slate); }
 
@@ -1016,6 +1017,10 @@ const RU = {
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
   "Try again": "Повторить",
+  "A sale was sent, and it is not known yet whether it was posted. Keep this page open and press Try again: the till then checks it.":
+    "Продажа отправлена, но пока неизвестно, проведена ли она. Не закрывайте эту страницу и нажмите «Повторить»: касса это проверит.",
+  "A sale that was not posted is kept in this tab. Keep this page open and press Try again.":
+    "В этой вкладке сохранена непроведённая продажа. Не закрывайте эту страницу и нажмите «Повторить».",
   "Request failed ({n})": "Ошибка запроса ({n})",
   "Client": "Клиент",
   "Cancel": "Отмена",
@@ -1547,8 +1552,11 @@ async function start() {
   if (said.length) toast(said.join(" "), waits || !!backWarning());
 }
 function renderStart(main) {
+  const holds = tabHolds();
   main.append(screenBox("screen-start", false, el("div", { class: "screen-head" }, el("h1", { class: "title", text: toolName(true) })),
-    S.startErr ? el("div", { class: "notice start-err", role: "alert", id: "start-err" }, el("p", { text: startWords(S.startErr) }),
+    S.startErr ? el("div", { class: "notice start-err", role: "alert", id: "start-err" }, el("div", {}, el("p", { text: startWords(S.startErr) }),
+      holds ? el("p", { id: "start-sale", text: tr(holds === "sent" ? "A sale was sent, and it is not known yet whether it was posted. Keep this page open and press Try again: the till then checks it."
+        : "A sale that was not posted is kept in this tab. Keep this page open and press Try again.") }) : null),
       el("button", { type: "button", class: "btn", id: "start-again", onclick: start, text: tr("Try again") }))
       : el("p", { class: "loading", role: "status", "aria-busy": "true", text: tr("Loading…") })));
 }
@@ -4606,6 +4614,13 @@ function outcomeBoot(takeKept) {
   askPosted();
   return 0;
 }
+function tabHolds() {
+  const a = readJSON(ATTEMPT_KEY), b = readBack();
+  if (validAttempt(a) && !(b && b.id === a.id) && !seenAlready(a)) return "sent";
+  const mine = readRefused().filter((k) => sameName(k.account, S.name)), k = readJSON(KEPT_KEY);
+  if (!b && mine.some((x) => hasRef(x) && !x.waiting)) return "sent";
+  return b || mine.length || (k && k.sale && Array.isArray(k.sale.lines)) ? "kept" : "";
+}
 window.addEventListener("pageshow", (e) => {
   ocLeaving = false;
   if (!e.persisted) return;
@@ -4628,7 +4643,7 @@ function ocLeaveConfirmed() {
   ocLeavingTimer = setTimeout(() => { ocLeaving = false; }, 3000);
 }
 window.addEventListener("beforeunload", (e) => {
-  if (!S.attempt || S.locked || ocLeaving || (typeof kitHubLeaving !== "undefined" && kitHubLeaving)) return;
+  if (!(S.locked ? startPage() && tabHolds() : S.attempt) || ocLeaving || (typeof kitHubLeaving !== "undefined" && kitHubLeaving)) return;
   e.preventDefault();
   e.returnValue = "";
 });

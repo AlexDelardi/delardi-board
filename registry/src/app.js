@@ -54,6 +54,10 @@ const RU = {
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
   "Try again": "Повторить",
+  "A sale was sent, and it is not known yet whether it was posted. Keep this page open and press Try again: the till then checks it.":
+    "Продажа отправлена, но пока неизвестно, проведена ли она. Не закрывайте эту страницу и нажмите «Повторить»: касса это проверит.",
+  "A sale that was not posted is kept in this tab. Keep this page open and press Try again.":
+    "В этой вкладке сохранена непроведённая продажа. Не закрывайте эту страницу и нажмите «Повторить».",
   "Request failed ({n})": "Ошибка запроса ({n})",
   // client slot (client.js)
   "Client": "Клиент",
@@ -667,7 +671,8 @@ function takeReference(r) {
    Refused (401; 403: no right to the till): the home page takes over. Anything else (no line, an error of the service, no
    answer in 20 seconds, an answer that is not one) says nothing about the person: they stay signed in, and the page says
    why and offers Try again under the bar, with the menu and Lock in reach (startPage). Until the answer is here nothing the
-   tab keeps is read, taken or written, so Try again gives back exactly what a reload does. */
+   tab keeps of a sale is taken or written, so Try again gives back exactly what a reload does; the page only says that there
+   is one, and closing the tab asks (tabHolds, outcome.js). */
 const startPage = () => S.locked && (!!S.startErr || S.startBusy);
 const START_SLOW = { status: 0, slow: true };
 // 20 s; window.__API_TIMEOUT_MS is a test-only override that can only shorten it. An answer after that is not taken.
@@ -710,8 +715,11 @@ async function start() {
   if (said.length) toast(said.join(" "), waits || !!backWarning());   // a sale that is not on screen: said until it is closed
 }
 function renderStart(main) {
+  const holds = tabHolds();                        // a sale the tab keeps, which this page does not show (outcome.js)
   main.append(screenBox("screen-start", false, el("div", { class: "screen-head" }, el("h1", { class: "title", text: toolName(true) })),
-    S.startErr ? el("div", { class: "notice start-err", role: "alert", id: "start-err" }, el("p", { text: startWords(S.startErr) }),
+    S.startErr ? el("div", { class: "notice start-err", role: "alert", id: "start-err" }, el("div", {}, el("p", { text: startWords(S.startErr) }),
+      holds ? el("p", { id: "start-sale", text: tr(holds === "sent" ? "A sale was sent, and it is not known yet whether it was posted. Keep this page open and press Try again: the till then checks it."
+        : "A sale that was not posted is kept in this tab. Keep this page open and press Try again.") }) : null),
       el("button", { type: "button", class: "btn", id: "start-again", onclick: start, text: tr("Try again") }))
       : el("p", { class: "loading", role: "status", "aria-busy": "true", text: tr("Loading…") })));
 }
