@@ -411,20 +411,50 @@ button.cell.row:hover { background: var(--card); }
   .h-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .h-what { grid-column: 1 / -1; }
 }
-.dev-first { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
-.dev-namebox { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 0 1 auto; }
-.dev-namebox.unsure { flex-wrap: wrap; align-items: center; }
-.dev-num { color: var(--slate); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dev-name, .dev-edit { min-height: 0; padding: 2px 6px; font-size: 15px; line-height: 1.2; }
-.dev-name { font-weight: 700; color: var(--navy-deep); text-align: left; overflow-wrap: anywhere; white-space: normal; min-width: 0; }
-.dev-edit { flex: none; }
-.dev-name, .dev-edit { position: relative; }
-.dev-name::after, .dev-edit::after { content: ""; position: absolute; inset: -12px 0; }
-.dev-input { flex: 1 1 100%; width: 100%; min-width: 0; }
-#devices td { overflow-wrap: anywhere; }
-.table-wrap #devices :is(th, td):first-child { min-width: 200px; }
-#devices td:nth-child(n + 3) { min-width: 96px; }
-@media (max-width: 599px) { .table-wrap #devices :is(th, td):first-child { max-width: 220px; } }
+.dev-first { display: flex; align-items: center; gap: 8px 12px; min-width: 0; }
+.dev-names { flex: 1 1 auto; min-width: 0; }
+.dev-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dev-num { flex: none; color: var(--slate); font: 13px/1.4 var(--sans); font-variant-numeric: tabular-nums; }
+.dev-name { display: flex; align-items: center; min-width: 44px; min-height: var(--tap); overflow-wrap: anywhere; cursor: pointer; }
+.dev-name.none { color: var(--slate); font-style: italic; }
+.dev-here { display: block; margin: 0 0 4px; }
+.dev-here .tag { border-color: var(--sky); }
+.dev-first .btn { flex: none; padding: 0 12px; }
+.dev-first.is-open { flex-wrap: wrap; }
+.dev-input { flex: 1 1 180px; width: 180px; min-width: 0; }
+.dev-first.is-open .dev-input { max-width: calc(100% - 60px); }
+.dev-do { display: flex; flex: none; gap: 8px; }
+.dev-first.is-open .dev-here { flex: 1 0 100%; }
+.tbl.devices :is(th, td) { padding-left: 8px; padding-right: 8px; }
+.tbl.devices td { overflow-wrap: anywhere; }
+.tbl.devices :is(thead, tbody) th { overflow-wrap: normal; }
+.tbl.devices tr > :where(:first-child) { width: 32%; min-width: 260px; }
+.tbl.devices td:where(:nth-child(-n + 4)) { min-width: 96px; }
+.tbl.devices .act { width: 1%; text-align: right; overflow-wrap: normal; }
+
+@media screen {
+  @container kit-frame (max-width: 1000px) {
+    .tbl.devices thead { display: none; }
+    .tbl.devices, .tbl.devices tbody { display: block; }
+    .tbl.devices tbody tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px 16px; height: auto; padding: 12px; border-bottom: 1px solid var(--mist); }
+    .tbl.devices tbody tr:hover { background: none; }
+    .tbl.devices tbody tr:nth-child(even):hover { background: var(--card); }
+    .tbl.devices tbody tr > * { display: flex; flex-direction: column; width: auto; min-width: 0; padding: 0; border: 0; text-align: left; }
+    .tbl.devices tbody tr > :is(th, .act) { grid-column: 1 / -1; }
+    .tbl.devices td:not(.act)::before { content: attr(data-label); color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+    .tbl.devices td.act { flex-direction: row; }
+    .dev-forget { min-width: 120px; }
+    .dev-name { font: normal 17px/1.35 var(--serif); }
+    .dev-names { flex: 0 1 auto; }
+    .dev-input { flex: 1 1 200px; max-width: 420px; }
+  }
+}
+@media print {
+  .tbl.devices .act { display: none; }
+  .tbl.devices tr > :where(:first-child) { width: 28%; min-width: 0; }
+  .tbl.devices td:where(:nth-child(n)) { min-width: 0; }
+  .dev-name { min-height: 0; }
+}
 #notices .person-open { flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; padding: 12px; }
 #notices .person.is-unread { border-left-color: var(--navy); }
 #notices .person-name { font: 16px/1.4 var(--sans); }
@@ -3329,23 +3359,76 @@ function renderRights() {
       hist.length ? el("ul", { class: "history", id: "history" }, hist.map(historyLine)) : el("p", { class: "small", id: "history-empty", text: tr("No changes yet.") })));
 }
 
-const deviceTitle = (d) => (blank(d.name) ? d.label : d.name) || tr("this device");
+Object.assign(RU, {
+  "This device": "Это устройство", "the device": "устройство",
+  "You are using it now. Its next sign-in will count as a new device.": "Вы сейчас работаете с него. Следующий вход с него будет считаться новым устройством.",
+});
+const deviceTitle = (d) => (blank(d.name) ? d.label : d.name) || tr("the device");
+const deviceNamed = (d) => deviceTitle(d) + " (#" + d.id + ")";
 const deviceKey = (d) => "device|" + d.id;
 const deviceById = (id) => (S.devices.data || []).find((x) => x.id === id) || null;
 const deviceName = (v) => String(v || "").replace(/\s+/g, " ").trim().slice(0, 40).trim();
+const isMine = (d) => !!S.devices.mine && S.devices.mine === d.id;
+async function askMine() {
+  const st = S.devices, token = S.token, marker = kitHubGet("delardi_device") || "";
+  if (st.mine !== undefined || st.mineBusy || st.mineAt === st.at || !/^[0-9a-f]{64}$/i.test(marker)) return;
+  st.mineBusy = true; st.mineAt = st.at;
+  let id;
+  try { id = Number((await api("this_device", { marker })).id) || null; } catch (e) { if (e.status === 400) id = null; }
+  if (gone(token) || S.devices !== st) return;
+  st.mineBusy = false; st.mine = id;
+  if (id && route().name === "devices") renderAll();
+}
+async function nameMayGo() {
+  if (!deviceDirty()) return true;
+  if (!(await kitUnsavedAsk(LANG)) || S.locked) return false;
+  dropTyping();
+  return true;
+}
+function toEdit(id) {
+  const a = document.activeElement, b = $('#devices tr[data-id="' + id + '"] .dev-edit');
+  if (b && !b.disabled && (!a || a === document.body)) b.focus({ preventScroll: true });
+}
+async function editName(d) {
+  const st = S.devices;
+  if (S.saves[deviceKey(d)] || st.editing === d.id) return;
+  if (deviceDirty() && !(await nameMayGo())) return;
+  const x = deviceById(d.id);
+  if (!x || S.saves[deviceKey(d)]) return;
+  st.editing = d.id; st.typed = x.name || "";
+  renderAll();
+  const i = $("#dev-input");
+  if (i) { i.focus(); i.select(); }
+}
+function dropName(d) {
+  if (S.devices.editing !== d.id) return;
+  S.devices.editing = null;
+  renderAll(); toEdit(d.id);
+}
+function saveName(d) {
+  const st = S.devices, x = deviceById(d.id) || d;
+  if (st.editing !== d.id) return;
+  if (deviceName(st.typed) === (x.name || "")) { dropName(d); return; }
+  st.editing = null;
+  renameDevice(x, st.typed);
+  renderAll();
+}
 function renameDevice(d, name) {
-  const want = deviceName(name);
-  return saveRun({ key: deviceKey(d), kind: "devices", name: want,
+  const want = deviceName(name), done = () => { renderAll(); toEdit(d.id); load("devices", true); };
+  return saveRun({ key: deviceKey(d), kind: "devices", typed: name,
     send: () => api("device_rename", { id: d.id, name }),
     stands: () => { const x = deviceById(d.id); return !!x && (x.name || "") === want; },
-    took: (r) => { const x = deviceById(d.id); if (x) x.name = want || null; toast(savedSay(r, tr("Device renamed."))); renderAll(); if (r) load("devices", true); },
-    failed: (e, why) => { toast(why, true); renderAll(); load("devices", true); },
+    took: (r) => { const x = deviceById(d.id); if (x) x.name = want || null; toast(savedSay(r, tr("Device renamed."))); if (r) done(); else { renderAll(); toEdit(d.id); } },
+    failed: (e, why) => { toast(why, true); done(); },
     unsure: renderAll });
 }
 async function forgetDevice(d) {
+  if (!(await nameMayGo())) return;
   const t = deviceTitle(d);
-  const yes = await kitConfirm({ title: tr("Forget {name}?", { name: t + " (#" + d.id + ")" }), body: tr("Its next sign-in will count as a new device."), ok: tr("Forget"), danger: true, lang: LANG });
+  const yes = await kitConfirm({ title: tr("Forget {name}?", { name: deviceNamed(d) }), body: tr(isMine(d) ? "You are using it now. Its next sign-in will count as a new device." : "Its next sign-in will count as a new device."),
+    ok: tr("Forget"), danger: true, lang: LANG });
   if (!yes || S.locked) return;
+  if (S.devices.editing === d.id) S.devices.editing = null;
   const done = saveRun({ key: deviceKey(d), kind: "devices",
     send: () => api("device_forget", { id: d.id }),
     stands: () => !deviceById(d.id),
@@ -3356,43 +3439,41 @@ async function forgetDevice(d) {
   await done;
 }
 function nameCell(d) {
-  const st = S.devices, save = S.saves[deviceKey(d)], off = save ? true : null;
-  if (st.editing === d.id) {
-    const finish = (keep) => {
-      if (st.editing !== d.id) return;
-      const v = st.typed;
-      st.editing = null;
-      if (keep && v.trim() !== (d.name || "")) renameDevice(d, v);
-      renderAll();
-    };
-    return el("input", { type: "text", class: "dev-input", id: "dev-input", maxlength: "40", value: st.typed, autocomplete: "off", "aria-label": tr("Name this device"),
-      oninput: (e) => { st.typed = e.target.value; },
-      onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } },
-      onblur: () => { if (!document.querySelector(".kit-dlg-wrap")) finish(true); } });
+  const st = S.devices, save = S.saves[deviceKey(d)], held = !!save && !save.unsure && save.o.typed !== undefined, open = st.editing === d.id;
+  const num = el("span", { class: "dev-num", title: tr("The number the notices use"), text: "#" + d.id });
+  const here = isMine(d) ? el("span", { class: "dev-here" }, el("span", { class: "tag info", text: tr("This device") })) : null;
+  if (open || held) {
+    return el("div", { class: "dev-first is-open", onkeydown: (e) => { if (open && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); dropName(d); } } },
+      num, el("input", { type: "text", class: "dev-input", id: open ? "dev-input" : null, maxlength: "40", value: open ? st.typed : save.o.typed, disabled: held ? true : null, autocomplete: "off", "aria-label": tr("Name this device"),
+        oninput: (e) => { st.typed = e.target.value; },
+        onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveName(d); } } }),
+      el("span", { class: "dev-do" },
+        el("button", { type: "button", class: "btn primary dev-save", disabled: held ? true : null, onclick: () => saveName(d), text: tr(held ? "Saving…" : "Save") }),
+        el("button", { type: "button", class: "btn dev-cancel", disabled: held ? true : null, onclick: () => dropName(d), text: tr("Cancel") })), here);
   }
-  if (save && save.unsure) return el("span", { class: "dev-namebox unsure" }, el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), againBtn("devices"));
-  const start = () => { st.editing = d.id; st.typed = d.name || ""; renderAll(); const i = $("#dev-input"); if (i) { i.focus(); i.select(); } };
-  const name = save && save.o.name !== undefined ? save.o.name : d.name;
-  return el("span", { class: "dev-namebox" },
-    el("button", { type: "button", class: "btn subtle dev-name", disabled: off, onclick: start, text: blank(name) ? tr("Not named") : name }),
-    el("button", { type: "button", class: "btn subtle dev-edit", disabled: off, onclick: start, "aria-label": tr("Edit") + ": " + deviceTitle(d), text: tr("Edit") }));
+  if (save && save.unsure) return el("div", { class: "dev-first" }, num, el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), againBtn("devices"));
+  return el("div", { class: "dev-first" },
+    el("div", { class: "dev-names" }, el("div", { class: "dev-line" }, num,
+      el("span", { class: "dev-name" + (blank(d.name) ? " none" : ""), onclick: () => editName(d), text: blank(d.name) ? tr("Not named") : d.name })), here),
+    el("button", { type: "button", class: "btn dev-edit", disabled: save ? true : null, onclick: () => editName(d), "aria-label": tr("Edit") + ": " + deviceNamed(d), text: tr("Edit") }));
 }
+const whenCell = (iso) => (blank(iso) ? "—" : [el("span", { class: "num", text: fmtDate(iso) + "," }), " ", el("span", { class: "num", text: fmtTime(iso) })]);
 function renderDevices() {
   const st = S.devices, sec = screenBox("devices", tr("Devices"), "devices");
+  sec.addEventListener("click", (e) => { if (e.target.id === "refresh" && deviceDirty()) { e.stopPropagation(); nameMayGo().then((ok) => { if (ok) askAgain(); }); } }, true);
+  if (S.doc) queueMicrotask(askMine);
   if (pending(sec, S.doc ? "devices" : "snap", S.doc ? "devices" : "doc")) return sec;
   sec.append(el("p", { class: "small", text: tr("The browsers that signed in here are remembered for 90 days. Give one a name you will recognise.") }));
   if (!st.data.length) return put(sec, el("p", { class: "frame", id: "devices-empty", text: tr("No remembered devices yet. A device appears here after its next sign-in.") }));
-  const dash = (v) => (blank(v) ? "—" : v);
-  return put(sec, el("div", { class: "frame" }, el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "devices" },
-    el("thead", {}, el("tr", {}, ["Name", "What the browser says", "First signed in by", "People", "First seen", "Last used"].map((h) => el("th", { scope: "col", text: tr(h) })), el("th", { scope: "col", "aria-label": tr("Forget") }))),
+  const cols = ["Name", "What the browser says", "First signed in by", "People", "First seen", "Last used"].map((h) => tr(h)), dash = (v) => (blank(v) ? "—" : v);
+  const cell = (i, ...kids) => el("td", { "data-label": cols[i] }, kids);
+  return put(sec, el("div", { class: "frame" }, el("table", { class: "tbl devices", id: "devices" },
+    el("thead", {}, el("tr", {}, cols.map((h) => el("th", { scope: "col", text: h })), el("th", { scope: "col", class: "act" }, el("span", { class: "sr-only", text: tr("Forget") })))),
     el("tbody", {}, st.data.map((d) => el("tr", { "data-id": String(d.id) },
-      el("td", {}, el("span", { class: "dev-first" }, el("span", { class: "dev-num", title: tr("The number the notices use"), text: "#" + d.id }), nameCell(d))),
-      el("td", { text: dash(d.label) }),
-      el("td", { text: dash(d.created_by) }),
-      el("td", { text: (d.people || []).length ? d.people.join(", ") : "—" }),
-      el("td", { class: "num", text: when(d.first_seen_at) }),
-      el("td", { class: "num", text: when(d.last_used_at) }),
-      el("td", {}, el("button", { type: "button", class: "btn dev-forget", disabled: S.saves[deviceKey(d)] ? true : null, "aria-label": tr("Forget") + ": " + deviceTitle(d), onclick: () => forgetDevice(d), text: tr("Forget") })))))))));
+      el("th", { scope: "row" }, nameCell(d)),
+      cell(1, dash(d.label)), cell(2, dash(d.created_by)), cell(3, (d.people || []).length ? d.people.join(", ") : "—"),
+      cell(4, whenCell(d.first_seen_at)), cell(5, whenCell(d.last_used_at)),
+      el("td", { class: "act" }, el("button", { type: "button", class: "btn dev-forget", disabled: S.saves[deviceKey(d)] ? true : null, "aria-label": tr("Forget") + ": " + deviceNamed(d), onclick: () => forgetDevice(d), text: tr("Forget") }))))))));
 }
 
 const NOTICE_KINDS = ["signin_pause_address", "signin_pause_outside", "signin_pause_device", "signin_pause_person", "new_device", "device_forgotten", "admin_recovery", "signin_pause_cleared", "crm_export", "discount"];
