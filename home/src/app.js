@@ -22,7 +22,7 @@
       new_passcode: "Sign in with your new passcode.",
       offline: "No connection. Check the Wi-Fi and try again.",
       failed: "Something went wrong. Try again.",
-      unanswered: "The server did not answer.", again: "Try again",
+      unanswered: "The server did not answer.", slow: "The server did not answer. Try again.", again: "Try again",
       no_access: "You do not have access to this tool. Ask the administrator.",
       idle: "Locked after 15 minutes without use.",
       idle30: "Locked after 30 minutes without use.",
@@ -48,7 +48,7 @@
       new_passcode: "Войдите с новым кодом доступа.",
       offline: "Нет соединения. Проверьте Wi-Fi и попробуйте ещё раз.",
       failed: "Что-то пошло не так. Попробуйте ещё раз.",
-      unanswered: "Сервер не ответил.", again: "Повторить",
+      unanswered: "Сервер не ответил.", slow: "Сервер не ответил. Попробуйте ещё раз.", again: "Повторить",
       no_access: "У вас нет доступа к этому инструменту. Обратитесь к администратору.",
       idle: "Заблокировано: 15 минут без действий.",
       idle30: "Заблокировано: 30 минут без действий.",
@@ -119,6 +119,18 @@
     return kitHubCall("unlock", body).then(function (r) {
       if (r.status === 200 && r.data && typeof r.data.device === "string" && DEVICE_RE.test(r.data.device)) set(DEVICE_KEY, r.data.device);
       return r;
+    });
+  }
+  // The answer of a call, or { status: SLOW } when none has come in 20 seconds. What comes after that goes to late().
+  var SLOW = -1, WAIT_MS = 20000;
+  function inTime(call, late) {
+    return new Promise(function (done) {
+      var over = false, clock = setTimeout(function () { over = true; done({ status: SLOW, data: {} }); }, WAIT_MS);
+      call.then(function (r) {
+        if (over) { if (late) late(r); return; }
+        clearTimeout(clock);
+        done(r);
+      });
     });
   }
   // The unread-notices count of an unlock or me answer: a whole number from 1 up, else 0 (no badge).
@@ -396,7 +408,7 @@
     if (!me) return;
     var token = me.token, no = ++askNo;
     asking = true; render();
-    kitHubCall("me", { token: token }).then(function (r) {
+    inTime(kitHubCall("me", { token: token })).then(function (r) {
       if (no !== askNo) return;                                  // asked again meanwhile: that answer counts
       asking = false;
       if (!me || me.token !== token) return;                     // locked or signed in afresh meanwhile
@@ -424,7 +436,8 @@
     var p = $("pass");
     if (!p.value.trim()) { signErr = "enter"; render(); p.focus(); return; }
     busy = true; signErr = null; render();
-    unlockWith(p.value).then(function (r) {
+    // A yes that comes too late is not followed. The session it opened is ended, so that nobody is left half signed in.
+    inTime(unlockWith(p.value), function (r) { if (r.status === 200 && r.data.token) kitHubCall("lock", { token: r.data.token }); }).then(function (r) {
       busy = false;
       if (r.status === 200 && r.data.token) {
         p.value = ""; notice = null;
@@ -432,7 +445,7 @@
         signedIn(r.data);
         return;
       }
-      signErr = r.status === 0 ? "offline" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
+      signErr = r.status === 0 ? "offline" : r.status === SLOW ? "slow" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
       render();
       p.value = ""; p.focus();
     });

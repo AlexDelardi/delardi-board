@@ -16,6 +16,7 @@ async function open(browser, w, url, opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 800 }, locale: opts.locale || "en-GB", hasTouch: !!opts.touch, isMobile: !!opts.touch });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
+  if (opts.clock) await page.clock.install();            // the page's clock runs as usual and can be moved on (page.clock.fastForward)
   const errors = [];
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   await ctx.route("**/*", async (r) => {
@@ -222,6 +223,85 @@ const dir = (id) => DIR[id] || id;
       const w2 = world(), s2 = seed(w2, "rep"); w2.net = { me: [401] };
       ({ ctx, page } = await open(browser, w2, "", { seed: s2 }));
       check("a 401 ends the session everywhere", (await saysSoon(page, EN_ENDED)) && (await stored(page)) === null && (await vis(page, "#signin")) && !(await vis(page, "#again")), await said(page));
+      await ctx.close();
+    }
+  });
+
+  const SLOW = "The server did not answer. Try again.", err = (page) => page.evaluate(() => { const n = document.getElementById("signin-err"); return n.hidden ? "" : n.textContent; });
+  const free = (page) => page.evaluate(() => { const b = document.getElementById("signin-btn"); return !b.disabled && b.textContent === "Sign in"; });
+  const locked = (w) => w.calls.filter((c) => c.action === "lock").map((c) => c.token);
+  const wait = (page) => page.waitForTimeout(150);
+  await run("home no answer", async () => {
+    // sign-in: 20 seconds, then a plain sentence and the button again
+    {
+      const w = world(); w.net = { unlock: ["hang"] };
+      const { ctx, page, errors } = await open(browser, w, "", { clock: true });
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "rep"); await wait(page);
+      await page.clock.fastForward(18000); await wait(page);
+      check("no answer to the passcode: after 18 seconds it is still asking", !(await free(page)) && (await err(page)) === "");
+      await page.clock.fastForward(3000); await wait(page);
+      check("no answer to the passcode: after 20 seconds it says so and the button can be pressed again", (await err(page)) === SLOW && (await free(page)), await err(page));
+      check("no answer to the passcode: the keyboard is in the field", await page.evaluate(() => document.activeElement.id === "pass"));
+      await signIn(page, "rep"); await page.waitForSelector("#tools:not([hidden])", { timeout: 2000 }).catch(() => {});
+      check("no answer to the passcode: the next try signs in, and the sentence is gone", (await vis(page, "#tools")) && (await err(page)) === "" && locked(w).length === 0, locked(w));
+      check("no answer to the passcode: no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+  });
+  await run("home late yes", async () => {
+    // a yes that comes later is dropped, and the session it opened is ended on the server; the browser's marker is kept as from any yes
+    {
+      const w = world(); w.net = { unlock: ["hold"] }; w.deviceBack = "ab".repeat(32);
+      const { ctx, page } = await open(browser, w, "?next=crm", { clock: true, lang: "ru" });
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "rep"); await wait(page);
+      await page.clock.fastForward(21000); await wait(page);
+      check("RU no answer to the passcode: «Сервер не ответил. Попробуйте ещё раз.»", (await err(page)) === "Сервер не ответил. Попробуйте ещё раз.", await err(page));
+      const open1 = Object.keys(w.sessions), went = [];
+      page.on("framenavigated", (f) => { if (f === page.mainFrame()) went.push(f.url()); });
+      (w.held || []).forEach((go) => go()); await page.waitForTimeout(300);
+      check("a late yes: the person stays at the sign-in, nothing is stored and nothing is followed", (await vis(page, "#signin")) && !(await vis(page, "#tools")) && (await stored(page)) === null && went.length === 0 && page.url() === BASE, went);
+      check("a late yes: the session it opened is ended on the server", open1.length === 1 && locked(w).join() === open1.join() && Object.keys(w.sessions).length === 0, { open1, locked: locked(w) });
+      check("a late yes: the browser's marker is kept, as from any yes", (await page.evaluate(() => localStorage.getItem("delardi_device"))) === "ab".repeat(32));
+      await ctx.close();
+    }
+    // it comes when the second try has signed the person in: that session stays as it is
+    {
+      const w = world(); w.net = { unlock: ["hold"] };
+      const { ctx, page } = await open(browser, w, "", { clock: true });
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "boss"); await wait(page);
+      await page.clock.fastForward(21000); await wait(page);
+      const [first] = Object.keys(w.sessions);
+      await signIn(page, "rep"); await page.waitForSelector("#tools:not([hidden])", { timeout: 2000 }).catch(() => {});
+      const before = await stored(page);
+      (w.held || []).forEach((go) => go()); await page.waitForTimeout(300);
+      check("a late yes after another sign-in: that session stays, the late one is ended", before !== null && (await stored(page)) === before && JSON.parse(before).name === "Zz Rita Rep" && locked(w).join() === first && Object.keys(w.sessions).length === 1, { locked: locked(w), first });
+      await ctx.close();
+    }
+  });
+  await run("home late no", async () => {
+    // a late no is dropped too: it does not speak over the second try
+    {
+      const w = world(); w.net = { unlock: ["hold"] };
+      const { ctx, page } = await open(browser, w, "", { clock: true });
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "nope"); await wait(page);
+      await page.clock.fastForward(21000); await wait(page);
+      (w.held || []).forEach((go) => go()); await page.waitForTimeout(300);
+      check("a late no: the sentence stays the one about the server", (await err(page)) === SLOW, await err(page));
+      await ctx.close();
+    }
+  });
+  await run("home no answer while opening", async () => {
+    // opening signed in: the question who this is has the same limit
+    {
+      const w = world(), sd = seed(w, "rep"); w.net = { me: ["hang"] };
+      const { ctx, page } = await open(browser, w, "", { seed: sd, clock: true });
+      await page.waitForSelector("#tools:not([hidden])"); await wait(page);
+      await page.clock.fastForward(21000); await wait(page);
+      check("no answer while the page opens: after 20 seconds it says so and offers Try again, the tiles stay", (await said(page)) === EN_SERVER && (await vis(page, "#again")) && (await vis(page, "#tools")) && (await stored(page)) === sd.delardi_session, await said(page));
       await ctx.close();
     }
   });
