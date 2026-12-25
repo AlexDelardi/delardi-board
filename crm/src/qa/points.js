@@ -360,10 +360,10 @@ module.exports = async (run, browser) => {
     for (const r of rows) {
       await q.evaluate((x) => { openCard(x); }, r.id); await q.waitForFunction((x) => S.cardId === x, r.id); await drawerIdle(q);
       const got = await q.evaluate(() => ({ name: document.querySelector("#drawer-title").textContent, dnc: !!document.querySelector("#drawer .dnc-banner"), ways: document.querySelectorAll('#drawer a[href^="tel:"], #drawer a[href*="t.me/"], #drawer a[href*="wa.me/"]').length }));
-      if (got.name !== r.name || (r.k === "dates" && got.dnc !== !!r.dnc) || (got.dnc && got.ways) || (r.k === "to_contact" && got.dnc)) off.push([r.k, r.id, r.name, got]);
+      if (got.name !== r.name || ((r.k === "dates" || r.k === "missed") && got.dnc !== !!r.dnc) || (got.dnc && got.ways) || ((r.k === "to_contact" || r.k === "follow_ups") && got.dnc)) off.push([r.k, r.id, r.name, got]);
       await q.evaluate(() => closeCard()); await q.waitForFunction(() => !S.popping && !S.cardId);
     }
-    check("Cockpit: every row opens the same person, a marked one with do not contact and no way to contact, and none of those is under Who to contact", rows.some((r) => r.dnc) && !off.length, JSON.stringify(off));
+    check("Cockpit: every row opens the same person, a marked one with do not contact and no way to contact, and none of those is under Who to contact or Purchases to follow up", ["dates", "missed"].every((k) => rows.some((r) => r.k === k && r.dnc)) && !off.length, JSON.stringify(off));
     check("Cockpit: no console errors", !t.errors.length, t.errors.join(" | "));
     await t.close();
 

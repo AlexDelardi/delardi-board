@@ -64,7 +64,8 @@ The filter bar, the pills and the filter panel live in `list.js` and `listx.js`;
   of lines while the amounts are hidden), the latest five lines · Notes and contacts as one line of time) with Personal
   data as a band under them; two columns from 721 px (Client and Personal data · Purchases and the notes); one on a
   phone. A client marked do-not-contact has no Call / Telegram / WhatsApp on the page (`mayReachOut` in `overview.js`); a band
-  under the tabs says so on all four, also on a set-aside, merged or deleted record (`dncBand`).
+  under the tabs says so on all four, also on a set-aside, merged or deleted record (`dncBand`). The Cockpit marks such a client
+  in the dates and in what clients asked for; its lists of whom to contact leave the client out (`crm_cockpit`).
   Personal groups that are empty are one row of "+" buttons, never a section each. The commercial figures, the contact
   preferences, the questionnaire and the Telegram summary in full are behind "Full record" (the last block), closed until asked for. A note typed from the Overview opens there; from another tab, on History. The same
   record is now about 1.3 screens.

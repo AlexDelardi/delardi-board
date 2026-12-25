@@ -74,6 +74,8 @@ function ckTable(id, px, title, heads, rows, cells, right) {
   return t;
 }
 const ckWho = (r, extra) => whoCell(ckName(r), r.client_id, extra);
+// Said beside the client in the dates and the requests; the database leaves such a client out of the lists that ask for a contact.
+const ckDnc = (r) => (r.do_not_contact ? " · " + tr("do not contact") : null);
 const ckDay = (iso) => el("span", { class: "day", text: fmtDate(iso) });
 const ckCount = (n, unit) => pl(n, unit).replace(" ", "\u00a0");   // «716 дней» stays on one line
 const ckNone = (id, text) => el("p", { class: "empty-line", id, text });
@@ -86,7 +88,7 @@ function ckDates(d) {
   const rows = d.dates || [];
   return card(tr("Dates coming up"), tr("From a week back to 30 days ahead. A client whose date has just passed can still be congratulated. Do not contact those marked so."), [
     rows.length ? ckTable("ck-dates", 420, tr("Dates coming up"), [tr("When"), tr("What")], rows, (r) => [
-      ckWho(r, [r.do_not_contact ? " · " + tr("do not contact") : null, r.confirmed === false ? " · " + tr("date to confirm") : null]),
+      ckWho(r, [ckDnc(r), r.confirmed === false ? " · " + tr("date to confirm") : null]),
       nearCell(fmtNear(r.on), ckRel(r.in_days), r.in_days <= 7), what(r)], 9)
       : ckNone("ck-dates", tr("No dates in the next 30 days.")),
   ], "ck-card");
@@ -116,7 +118,7 @@ function ckMissed(d) {
   if (!rows.length) return null;
   return card(tr("What clients asked for"), tr("Open requests from the chats: asked for something that was not there."), [
     ckTable("ck-missed", 520, tr("What clients asked for"), [tr("Asked"), tr("Request")], rows, (r) => [
-      ckWho(r), ckDay(r.asked_at), el("div", {}, [blank(r.brand) ? null : el("div", { text: r.brand }), el("div", { class: blank(r.brand) ? null : "small", text: blank(r.excerpt) ? "—" : r.excerpt })])], 9),
+      ckWho(r, [ckDnc(r)]), ckDay(r.asked_at), el("div", {}, [blank(r.brand) ? null : el("div", { text: r.brand }), el("div", { class: blank(r.brand) ? null : "small", text: blank(r.excerpt) ? "—" : r.excerpt })])], 9),
   ], "ck-card");
 }
 function ckClients(d, own) {

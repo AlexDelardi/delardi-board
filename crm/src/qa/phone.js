@@ -86,6 +86,15 @@ module.exports = async (run, browser) => {
     check("cockpit follow-ups: thank-you after two days, next idea after two months", frows.length === 2 && /Thank-you/.test(frows[0]) && /3 days ago/.test(frows[0])
       && /Next idea/.test(frows[1]), frows.join(" || "));
     check("cockpit requests: what the client asked for", /Asked for the bracelet in size 17\./.test(await txt("#ck-missed")) && /Zz Brand/.test(await txt("#ck-missed")));
+    // that client does not want to be contacted: said beside the name, as in the dates; the request stays; nothing in the row calls or writes
+    // (that its page has no way either: points.js, which opens every row)
+    const mrow = await page.$eval("#ck-missed tbody tr", (r) => ({ who: r.querySelector("td, th").textContent.replace(/\s+/g, " ").trim(), ways: r.querySelectorAll('a, [href^="tel:"], [href*="t.me/"], [href*="wa.me/"]').length, presses: [...r.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") || b.textContent) }));
+    check("cockpit requests: a client who is not to be contacted is marked, as in the dates", / · do not contact$/.test(mrow.who) && / · do not contact/.test(drows[2]), mrow.who);
+    check("cockpit requests: nothing in that row calls or writes", mrow.ways === 0 && mrow.presses.every((x) => /^Open /.test(x)), JSON.stringify(mrow));
+    await page.evaluate(() => setLang("ru")); await page.waitForSelector("#ck-missed"); check("cockpit requests (RU): marked", / · не беспокоить$/.test((await txt("#ck-missed tbody tr td, #ck-missed tbody tr th"))), await txt("#ck-missed tbody tr td, #ck-missed tbody tr th"));
+    // the database from before slice 6.7 sends no word of it: no mark, no fault
+    await page.evaluate(() => { setLang("en"); for (const r of S.ck.doc.missed) delete r.do_not_contact; renderCockpit(); });
+    check("cockpit requests: not told, no mark and no fault", !/contact|undefined/.test(await txt("#ck-missed tbody")) && (await page.$$("#ck-missed tbody tr")).length === 1 && errors.length === 0, await txt("#ck-missed tbody"));
     check("cockpit: the rep's clients, highest spend first, with a way to the full list", (await page.$$("#ck-clients tbody tr")).length > 0
       && calls.some((c) => c.action === "clients" && c.client_owner === "Zz Rep A." && c.record_type === "client" && !c.type && c.limit === 25) && /Open all \d+ in the list/.test(await txt("#ck-clients-all")));
     // a row opens the client card
