@@ -471,6 +471,7 @@ const S = {
   get doc() { return this.snap && this.snap.data; },
   panel: null,
   saves: {},
+  noLook: {},
   unseen: {},
   passBusyFor: {},
 };
@@ -529,11 +530,15 @@ function lockDown(why) {
   renderGate(why);
 }
 function dropAll() {
-  S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
+  clearPage();
+}
+function clearPage() {
+  S.token = null;
   S.locked = true;
-  Object.assign(S, emptySlots(), { panel: null, saves: {}, unseen: {}, passBusyFor: {} });
+  codesAway();
+  Object.assign(S, emptySlots(), { panel: null, saves: {}, noLook: {}, unseen: {}, passBusyFor: {} });
   whoQ = ""; saveNow = null; locking = false; drawnScreen = enteredAt = "";
   kitMenuClose();
   document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
@@ -559,7 +564,9 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { if (!S.locked) sstore(ACTIVE_KEY, lastActive); return; }
   idleCheck();
 });
-window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
+let wentAway = false;
+window.addEventListener("pagehide", () => { wentAway = true; clearPage(); });
+window.addEventListener("pageshow", () => { if (wentAway && !(typeof kitHubLeaving !== "undefined" && kitHubLeaving)) location.reload(); });
 
 const KIT_HUB_API = 'https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api';
 const KIT_HUB_KEY = 'delardi_session';
@@ -2637,6 +2644,7 @@ async function mayLeave(agreed) {
   }
 }
 async function kitLeave(to) {
+  codesAway();
   if (to === undefined) return lockSoon();
   if (!(await mayLeave(typedKey()))) return false;
   dropTyping();
@@ -2646,7 +2654,6 @@ const LOCK_WAIT_MS = 2000;
 let locking = false;
 async function lockSoon() {
   locking = true;
-  codesAway();
   if (saveNow && !S.locked) {
     toast(tr("Still saving…"));
     await Promise.race([saveNow.catch(() => {}), new Promise((done) => setTimeout(done, LOCK_WAIT_MS))]);
@@ -2656,6 +2663,7 @@ async function lockSoon() {
 let wayOut = 0;
 function leaveThen(go) {
   const mine = ++wayOut;
+  codesAway();
   if (!typingDirty() && !saveNow) { go(); return; }
   mayLeave().then((ok) => { if (ok && mine === wayOut && !S.locked) { dropTyping(); go(); } });
 }
@@ -2809,7 +2817,7 @@ Object.assign(RU, {
 const groupLabel = (label) => (label === "Active people" ? (LANG === "ru" ? "Активные" : "Active") : tr(label));
 const noKeyNote = () => (S.doc && S.doc.passcode_key === false
   ? el("p", { class: "notice", id: "no-key", role: "note", text: tr("Passcodes cannot be issued or shown yet: the passcode key is not set up.") }) : null);
-const passcodeTag = (p) => (p.passcode === "viewable" ? "Passcode can be looked up" : p.passcode === "none" ? "No passcode" : "Passcode set earlier");
+const passcodeTag = (p) => (p.passcode === "viewable" ? (mayLook(p) ? "Passcode can be looked up" : "Passcode set") : p.passcode === "none" ? "No passcode" : "Passcode set earlier");
 const WHO_GROUPS = [["on", "Active people", (p) => p.active && !p.test], ["off", "Switched off", (p) => !p.active && !p.test], ["test", "Test logins", (p) => p.test]];
 const whoState = (p) => (unsureOf("person|" + p.person_id, "active") ? tr("Not known") : p.test ? tr(p.active ? "switched on, test login" : "switched off, test login") : p.active ? "" : tr("switched off"));
 
@@ -2943,6 +2951,14 @@ function closePanel() {
   const back = id ? $('#who-list li[data-id="' + CSS.escape(id) + '"] .person-open') : $("#add-person");
   if (back && back.getClientRects().length && (!document.activeElement || document.activeElement === document.body)) back.focus({ preventScroll: true });
 }
+const focusLost = () => { const a = document.activeElement; return !a || a === document.body || a.localName === "main"; };
+function focusCard(sel) {
+  if (S.locked || !focusLost()) return;
+  for (const s of [sel, "#panel-title", "#who-list [aria-current] ", "#add-person"]) {
+    const n = s && $(s);
+    if (n && !n.disabled && n.getClientRects().length) { n.focus({ preventScroll: true }); return; }
+  }
+}
 function renderPanel() {
   const one = route().name === "people" ? $("#one") : null, P = S.panel;
   if (!one || S.locked) return;
@@ -2983,12 +2999,10 @@ function panelBox(P) {
     const pass = el("div", { class: "pass-box", id: "pass-box" },
       el("span", { class: "lbl", text: tr("Passcode") }),
       S.unseen[p.person_id] ? el("p", { class: "notice", role: "alert", id: "pass-unseen", text: tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }) }) : null,
-      el("p", { class: "small", id: "pass-state", text: p.passcode === "viewable" ? tr("Set {d}. It can be looked up here; each look is recorded.", { d: fmtDate(p.passcode_set_at) })
-        : p.passcode === "none" ? tr("This person has no passcode. Issue one before switching them on.")
-        : tr("This passcode was set before this tool and cannot be shown. A new one can be issued.") }),
+      el("p", { class: "small", id: "pass-state", text: passSay(p) }),
       el("div", { id: "pass-shown" }),
       el("div", { class: "pass-act" },
-        p.passcode === "viewable" ? el("button", { type: "button", class: "btn", id: "pass-show", onclick: showPasscode, text: tr("Show passcode") }) : null,
+        mayLook(p) ? el("button", { type: "button", class: "btn", id: "pass-show", onclick: showPasscode, text: tr("Show passcode") }) : null,
         el("button", { type: "button", class: "btn", id: "pass-new", onclick: newPasscode, disabled: S.passBusyFor[p.person_id] ? true : null, text: tr("New passcode") })));
     body = [
       el("div", { class: "person-meta panel-tags" },
@@ -3015,7 +3029,7 @@ function panelBox(P) {
   }
   return el("section", { id: "person-panel", class: "frame one", "aria-labelledby": "panel-title" },
     el("div", { class: "phead" },
-      el("h2", { class: "h2", id: "panel-title", text: adding ? tr("Add a person") : p.name }),
+      el("h2", { class: "h2", id: "panel-title", tabindex: "-1", text: adding ? tr("Add a person") : p.name }),
       el("button", { class: "btn quiet close", type: "button", id: "panel-close", "aria-label": tr("Close"), onclick: leavePanel, text: "×" })),
     body);
 }
@@ -3190,6 +3204,12 @@ function handOverSaid(p, already, taker, r) {
   return said.join(" ");
 }
 
+Object.assign(RU, {
+  "Hides in 60 seconds.": "Скроется через 60 секунд.",
+  "Set {d}. It can be looked up here; each look is recorded and leaves a notice.": "Задан {d}. Его можно посмотреть здесь; каждый просмотр записывается и оставляет уведомление.",
+  "Set {d}. An administrator's passcode is shown to nobody else; a new one can be issued.": "Задан {d}. Код администратора видит только он сам; можно выдать новый.",
+  "Passcode set": "Код задан",
+});
 function codeBox(code, id) {
   const out = el("output", { class: "code", id, text: code });
   return el("div", { class: "code-row" }, out,
@@ -3198,13 +3218,31 @@ function codeBox(code, id) {
       catch (e) { const r = document.createRange(); r.selectNodeContents(out); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
     } }));
 }
-let codeOf = null;
+const CODE_SHOWN_MS = 60000;
+let codeOf = null, codeClock = null;
 function codesAway() {
-  const box = $("#pass-shown"), btn = $("#pass-show");
-  codeOf = null;
+  const box = $("#pass-shown"), btn = $("#pass-show"), had = box && box.contains(document.activeElement);
+  codeOf = null; clearInterval(codeClock); codeClock = null;
   if (box) box.replaceChildren();
-  if (btn) btn.textContent = tr("Show passcode");
+  if (btn) { btn.textContent = tr("Show passcode"); if (had) btn.focus({ preventScroll: true }); }
 }
+function codeShow(P, code) {
+  codesAway();
+  codeOf = codeStamp(P.person);
+  $("#pass-shown").append(codeBox(code, "pass-out"), el("p", { class: "small", id: "pass-hides", text: tr("Hides in 60 seconds.") }));
+  $("#pass-show").textContent = tr("Hide");
+  const since = Date.now(); let n = 0;
+  codeClock = setInterval(() => { if (++n * 1000 >= CODE_SHOWN_MS || Date.now() - since >= CODE_SHOWN_MS) codesAway(); }, 1000);
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") codesAway(); });
+window.addEventListener("popstate", codesAway);
+document.addEventListener("click", (e) => { if (e.target instanceof Element && e.target.closest(".kit-top, #kit-menu")) codesAway(); }, true);
+const ADMIN_CODE = "An administrator's passcode cannot be shown. Issue a new one.";
+const adminCode = (p) => !isMe(p) && (p.rights.can_manage_access === true || S.noLook[p.person_id] === codeStamp(p));
+const mayLook = (p) => p.passcode === "viewable" && !adminCode(p);
+const passSay = (p) => (p.passcode === "none" ? tr("This person has no passcode. Issue one before switching them on.")
+  : p.passcode !== "viewable" ? tr("This passcode was set before this tool and cannot be shown. A new one can be issued.")
+  : tr(adminCode(p) ? "Set {d}. An administrator's passcode is shown to nobody else; a new one can be issued." : "Set {d}. It can be looked up here; each look is recorded and leaves a notice.", { d: fmtDate(p.passcode_set_at) }));
 const codeStamp = (p) => p.person_id + "|" + p.passcode_set_at;
 function codeKept(P) {
   const box = $("#pass-shown");
@@ -3225,7 +3263,18 @@ function showCode(title, code, own) {
   const ok = el("button", { type: "button", class: "btn primary", id: "code-ok", onclick: () => { const h = $("#code-dialog"); if (h) h.remove(); }, text: tr(own ? "I have noted it. Back to sign-in" : "Close") });
   if (own) kitMenuClose();
   const { host } = modal("code-dialog", title, [codeBox(code, "code-out"), el("p", { class: "small", id: "code-note", text: tr(note) })], [ok], "confirm", own);
-  if (!own) return;
+  host.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const f = [...host.querySelectorAll("button:not([disabled]), a[href]")], i = f.indexOf(document.activeElement);
+    e.preventDefault();
+    f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+  });
+  if (!own) {
+    kitDlgAfter(() => { if (ok.isConnected) ok.focus(); });
+    const shut = new MutationObserver(() => { if (host.isConnected) return; shut.disconnect(); focusCard("#pass-new"); });
+    shut.observe(document.body, { childList: true });
+    return;
+  }
   host.dataset.own = "1";
   const app = $("#app"), changed = [];
   for (const n of [...document.body.children]) {
@@ -3234,15 +3283,7 @@ function showCode(title, code, own) {
     n.inert = true; n.setAttribute("aria-hidden", "true");
   }
   app.inert = true; app.setAttribute("aria-hidden", "true");
-  host.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return; }
-    if (e.key !== "Tab") return;
-    const f = [...host.querySelectorAll("button:not([disabled])")];
-    if (!f.length) return;
-    const i = f.indexOf(document.activeElement);
-    e.preventDefault();
-    f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
-  });
+  host.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); } });
   const keepIn = (e) => { if (host.isConnected && !host.contains(e.target)) ok.focus(); };
   document.addEventListener("focusin", keepIn);
   ok.focus();
@@ -3268,12 +3309,13 @@ async function showPasscode() {
   try {
     const tok = S.token;
     const r = await api("show_passcode", { person_id: P.person.person_id });
-    if (gone(tok) || S.panel !== P || !$("#pass-shown")) return;
-    codesAway(); codeOf = codeStamp(P.person);
-    $("#pass-shown").append(codeBox(r.passcode, "pass-out"));
-    $("#pass-show").textContent = tr("Hide");
+    if (gone(tok)) return;
+    if (S.panel === P && $("#pass-shown") && $("#pass-show") && document.visibilityState !== "hidden" && !locking && !kitUnsavedAsking()) codeShow(P, r.passcode);
     load("snap", true);
-  } catch (e) { toast(e.message, true); }
+  } catch (e) {
+    toast(e.message, true);
+    if (e.raw === ADMIN_CODE && S.panel === P) { S.noLook[P.person.person_id] = codeStamp(P.person); renderPanel(); }
+  }
   const b = $("#pass-show"); if (b) b.disabled = false;
 }
 function passBusy(id, mark) {

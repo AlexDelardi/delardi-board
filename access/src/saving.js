@@ -120,6 +120,7 @@ async function mayLeave(agreed) {
 }
 // The ways out of the kit's bar and menu (ui/shell.js), which has asked about the typing by then. to: the address, none for Lock.
 async function kitLeave(to) {
+  codesAway();
   if (to === undefined) return lockSoon();
   if (!(await mayLeave(typedKey()))) return false;
   dropTyping();
@@ -131,7 +132,6 @@ const LOCK_WAIT_MS = 2000;
 let locking = false;
 async function lockSoon() {
   locking = true;
-  codesAway();                                     // codes.js
   if (saveNow && !S.locked) {
     toast(tr("Still saving…"));
     await Promise.race([saveNow.catch(() => {}), new Promise((done) => setTimeout(done, LOCK_WAIT_MS))]);
@@ -142,6 +142,7 @@ async function lockSoon() {
 let wayOut = 0;
 function leaveThen(go) {
   const mine = ++wayOut;
+  codesAway();                                     // codes.js: gone at once, also while the question stands
   if (!typingDirty() && !saveNow) { go(); return; }
   mayLeave().then((ok) => { if (ok && mine === wayOut && !S.locked) { dropTyping(); go(); } });
 }

@@ -10,7 +10,7 @@ const noKeyNote = () => (S.doc && S.doc.passcode_key === false
   ? el("p", { class: "notice", id: "no-key", role: "note", text: tr("Passcodes cannot be issued or shown yet: the passcode key is not set up.") }) : null);
 // What is said of the passcode: one that can be looked up, one set before this tool, or none at all (a person
 // made without one, such as a former seller: a passcode is issued before they can be switched on).
-const passcodeTag = (p) => (p.passcode === "viewable" ? "Passcode can be looked up" : p.passcode === "none" ? "No passcode" : "Passcode set earlier");
+const passcodeTag = (p) => (p.passcode === "viewable" ? (mayLook(p) ? "Passcode can be looked up" : "Passcode set") : p.passcode === "none" ? "No passcode" : "Passcode set earlier");
 // Test logins are a group of their own, switched on or not: one that is on says so.
 const WHO_GROUPS = [["on", "Active people", (p) => p.active && !p.test], ["off", "Switched off", (p) => !p.active && !p.test], ["test", "Test logins", (p) => p.test]];
 // Where a person stands, in the same words in the list and in the picker; nothing for the ordinary case.

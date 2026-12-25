@@ -1,5 +1,14 @@
 /* Delardi Access — codes.js
-   Passcodes: a code on screen, looking one up, issuing a new one. A code lives in the box that shows it and nowhere else. */
+   Passcodes: a code on screen, looking one up, issuing a new one. A code lives in the box that shows it and nowhere else.
+   One that was looked up goes by itself after a minute, and at once when the tab or the window is left, the card is closed, or
+   another person, another screen, Back or Lock is chosen (codesAway). A new one stays until it is closed by hand, for it may not
+   have been written down; Lock and the page going away take it (clearPage in app.js). */
+Object.assign(RU, {
+  "Hides in 60 seconds.": "Скроется через 60 секунд.",
+  "Set {d}. It can be looked up here; each look is recorded and leaves a notice.": "Задан {d}. Его можно посмотреть здесь; каждый просмотр записывается и оставляет уведомление.",
+  "Set {d}. An administrator's passcode is shown to nobody else; a new one can be issued.": "Задан {d}. Код администратора видит только он сам; можно выдать новый.",
+  "Passcode set": "Код задан",
+});
 function codeBox(code, id) {
   const out = el("output", { class: "code", id, text: code });
   return el("div", { class: "code-row" }, out,
@@ -10,14 +19,35 @@ function codeBox(code, id) {
 }
 /* A looked-up passcode stands in the card (#pass-shown) and nowhere else. codeOf: whose it is and from when, never the code itself;
    a card that is drawn again takes the box over as it is, unless another passcode has been issued meanwhile. */
-let codeOf = null;
+const CODE_SHOWN_MS = 60000;
+let codeOf = null, codeClock = null;
 // it leaves the card at once, wherever this is called from
 function codesAway() {
-  const box = $("#pass-shown"), btn = $("#pass-show");
-  codeOf = null;
+  const box = $("#pass-shown"), btn = $("#pass-show"), had = box && box.contains(document.activeElement);
+  codeOf = null; clearInterval(codeClock); codeClock = null;
   if (box) box.replaceChildren();
-  if (btn) btn.textContent = tr("Show passcode");
+  if (btn) { btn.textContent = tr("Show passcode"); if (had) btn.focus({ preventScroll: true }); }
 }
+// for a minute; by the clock too, for a computer that slept
+function codeShow(P, code) {
+  codesAway();
+  codeOf = codeStamp(P.person);
+  $("#pass-shown").append(codeBox(code, "pass-out"), el("p", { class: "small", id: "pass-hides", text: tr("Hides in 60 seconds.") }));
+  $("#pass-show").textContent = tr("Hide");
+  const since = Date.now(); let n = 0;
+  codeClock = setInterval(() => { if (++n * 1000 >= CODE_SHOWN_MS || Date.now() - since >= CODE_SHOWN_MS) codesAway(); }, 1000);
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") codesAway(); });
+window.addEventListener("popstate", codesAway);    // Back, also while the question about what is typed holds it
+document.addEventListener("click", (e) => { if (e.target instanceof Element && e.target.closest(".kit-top, #kit-menu")) codesAway(); }, true);      // Lock, a tab, a tool: before the kit asks
+/* Whose passcode may be looked up: somebody who holds "manage access" sees only their own; the service refuses it for the others, and
+   for somebody whose passcode is from their time as an administrator, which it alone knows (S.noLook: said once, kept while it is that one). */
+const ADMIN_CODE = "An administrator's passcode cannot be shown. Issue a new one.";
+const adminCode = (p) => !isMe(p) && (p.rights.can_manage_access === true || S.noLook[p.person_id] === codeStamp(p));
+const mayLook = (p) => p.passcode === "viewable" && !adminCode(p);
+const passSay = (p) => (p.passcode === "none" ? tr("This person has no passcode. Issue one before switching them on.")
+  : p.passcode !== "viewable" ? tr("This passcode was set before this tool and cannot be shown. A new one can be issued.")
+  : tr(adminCode(p) ? "Set {d}. An administrator's passcode is shown to nobody else; a new one can be issued." : "Set {d}. It can be looked up here; each look is recorded and leaves a notice.", { d: fmtDate(p.passcode_set_at) }));
 const codeStamp = (p) => p.person_id + "|" + p.passcode_set_at;
 function codeKept(P) {
   const box = $("#pass-shown");
@@ -45,7 +75,19 @@ function showCode(title, code, own) {
   // box is put in, so that the kit frees the page first and the page is shut again below, not freed under the box.
   if (own) kitMenuClose();
   const { host } = modal("code-dialog", title, [codeBox(code, "code-out"), el("p", { class: "small", id: "code-note", text: tr(note) })], [ok], "confirm", own);
-  if (!own) return;
+  // Tab and Shift+Tab go round the box's own buttons
+  host.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const f = [...host.querySelectorAll("button:not([disabled]), a[href]")], i = f.indexOf(document.activeElement);
+    e.preventDefault();
+    f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+  });
+  if (!own) {
+    kitDlgAfter(() => { if (ok.isConnected) ok.focus(); });      // under an open dialog of the kit it takes the focus when that closes
+    const shut = new MutationObserver(() => { if (host.isConnected) return; shut.disconnect(); focusCard("#pass-new"); });      // card.js
+    shut.observe(document.body, { childList: true });
+    return;
+  }
   host.dataset.own = "1";
   // everything else on the page is out of reach (as ui/dialog.js does): inert and hidden from screen readers; what was
   // already so is left as it was. #app is always taken, and given back only if no kit dialog is open and the page is not locked.
@@ -56,16 +98,8 @@ function showCode(title, code, own) {
     n.inert = true; n.setAttribute("aria-hidden", "true");
   }
   app.inert = true; app.setAttribute("aria-hidden", "true");
-  // Tab and Shift+Tab go round the box's own buttons; Escape is swallowed here, before the page's own Escape handlers
-  host.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return; }
-    if (e.key !== "Tab") return;
-    const f = [...host.querySelectorAll("button:not([disabled])")];
-    if (!f.length) return;
-    const i = f.indexOf(document.activeElement);
-    e.preventDefault();
-    f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
-  });
+  // Escape is swallowed here, before the page's own Escape handlers
+  host.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); } });
   const keepIn = (e) => { if (host.isConnected && !host.contains(e.target)) ok.focus(); };
   document.addEventListener("focusin", keepIn);
   ok.focus();
@@ -94,12 +128,14 @@ async function showPasscode() {
   try {
     const tok = S.token;
     const r = await api("show_passcode", { person_id: P.person.person_id });
-    if (gone(tok) || S.panel !== P || !$("#pass-shown")) return;
-    codesAway(); codeOf = codeStamp(P.person);
-    $("#pass-shown").append(codeBox(r.passcode, "pass-out"));
-    $("#pass-show").textContent = tr("Hide");
+    if (gone(tok)) return;
+    // shown only while somebody looks at this card and nothing leads away from it
+    if (S.panel === P && $("#pass-shown") && $("#pass-show") && document.visibilityState !== "hidden" && !locking && !kitUnsavedAsking()) codeShow(P, r.passcode);
     load("snap", true);
-  } catch (e) { toast(e.message, true); }
+  } catch (e) {
+    toast(e.message, true);
+    if (e.raw === ADMIN_CODE && S.panel === P) { S.noLook[P.person.person_id] = codeStamp(P.person); renderPanel(); }
+  }
   const b = $("#pass-show"); if (b) b.disabled = false;
 }
 // New passcode is off from the press until the whole flow has ended (the question, the call), for that person on the

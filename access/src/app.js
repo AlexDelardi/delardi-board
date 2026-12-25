@@ -24,6 +24,7 @@ const S = {
   get doc() { return this.snap && this.snap.data; },           // the snapshot: me, rights, people, history, passcode_key
   panel: null,                       // the card (card.js): { person (null: adding), form, orig, busy, held, err }
   saves: {},                         // the changes on their way, or not known: by what they change (saving.js)
+  noLook: {},                        // person_id → which passcode of theirs the service would not show (codes.js)
   unseen: {},                        // person_id → true: added, but the answer with the passcode was lost
   passBusyFor: {},                   // person_id → a mark while a new passcode for them is being asked or issued (page-wide: a
                                      // card closed and opened again still has New passcode off)
@@ -92,11 +93,16 @@ function lockDown(why) {
 // The page lets go of everything: the token, the data, every open box (a passcode on show with it). lockDown hands over
 // after it; the single sign-in calls it on its own (leaving) before it sends the page to the home page itself.
 function dropAll() {
-  S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
+  clearPage();
+}
+// Nothing of anybody stays in the page: not the data, not the card, no box, no passcode. What comes in after this is not looked at (gone).
+function clearPage() {
+  S.token = null;
   S.locked = true;
-  Object.assign(S, emptySlots(), { panel: null, saves: {}, unseen: {}, passBusyFor: {} });
+  codesAway();
+  Object.assign(S, emptySlots(), { panel: null, saves: {}, noLook: {}, unseen: {}, passBusyFor: {} });
   whoQ = ""; saveNow = null; locking = false; drawnScreen = enteredAt = "";
   kitMenuClose();
   document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
@@ -126,7 +132,11 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { if (!S.locked) sstore(ACTIVE_KEY, lastActive); return; }
   idleCheck();
 });
-window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
+/* The browser may keep the page as it stands when it is left, and draw it again on Back, also after a Lock in another tool. So it is
+   emptied when it goes; when it comes back it starts anew: the sign-in is asked first (restoreSession, then the service), then drawn. */
+let wentAway = false;
+window.addEventListener("pagehide", () => { wentAway = true; clearPage(); });
+window.addEventListener("pageshow", () => { if (wentAway && !(typeof kitHubLeaving !== "undefined" && kitHubLeaving)) location.reload(); });
 
 /* -------------------------------------------------------------------- init */
 function restoreSession() {

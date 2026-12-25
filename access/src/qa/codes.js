@@ -1,5 +1,5 @@
 // Passcodes: looked up, issued, lost on the way, one's own. (Run by qa/test.js.)
-const { mock, CF, yes, no, cfInfo, check, setup, answer, HOME, setupHub, gates, handedOver, loaded, callsOf, toastText, shot, person, openCard } = require("./lib");
+const { mock, CF, yes, no, cfInfo, check, setup, answer, HOME, setupHub, gates, handedOver, loaded, callsOf, go, toastText, shot, person, openCard } = require("./lib");
 
 module.exports = async (run, browser) => {
   await run("passcode", async () => {
@@ -103,6 +103,123 @@ module.exports = async (run, browser) => {
     other({ action: "new_passcode" }); await refresh();
     check("another passcode issued meanwhile: the old one goes", !(await page.$("#pass-out")) && (await page.textContent("#pass-show")) === "Show passcode" && !(await page.content()).includes("opal4821"));
     check("code on show: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // How long a passcode stands (A12): one that was looked up a minute at most, and never while nobody is looking.
+  await run("code hides", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+    const rita = person("Zz Rita Rep"), hash = "#/people/" + rita.person_id;
+    const gone = async () => !(await page.$("#pass-out")) && !(await page.content()).includes("opal4821") && !(await page.evaluate(() => JSON.stringify(S).includes("opal4821")));
+    const vis = (v) => page.evaluate((v) => { Object.defineProperty(document, "visibilityState", { get: () => v, configurable: true }); document.dispatchEvent(new Event("visibilitychange")); }, v);
+    const show = async () => { await page.click("#pass-show"); await page.waitForSelector("#pass-out"); };
+    await go(page, "#/people"); await openCard(page, "Zz Lena Lead"); await openCard(page, "Zz Rita Rep");
+    check("before the look: nothing asks, the line says that each look is recorded and leaves a notice", /each look is recorded and leaves a notice/.test(await page.textContent("#pass-state")));
+    await show();
+    check("looked up: no question, and it says that it hides", !(await page.$(CF)) && (await page.textContent("#pass-hides")) === "Hides in 60 seconds.");
+    await vis("hidden");
+    check("the window or the tab is left: gone at once", await gone() && (await page.textContent("#pass-show")) === "Show passcode");
+    await vis("visible"); check("coming back does not bring it back", await gone());
+    await show(); await page.click("#panel-close"); check("the card closed: gone", await gone());
+    await openCard(page, "Zz Rita Rep"); await show(); await openCard(page, "Zz Lena Lead"); check("another person: gone", await gone());
+    await page.goBack(); await page.waitForFunction((h) => location.hash === h, hash); check("and Back to the card does not bring it back", await gone());
+    await show(); await page.click("#tab-devices"); await page.waitForSelector("#devices"); check("another screen: gone", await gone());
+    await page.goBack(); await page.waitForFunction((h) => location.hash === h, hash); check("Back to the card from another screen: still gone", await gone());
+    // something typed: the way out asks first, and the code is gone while it asks
+    for (const [name, how] of [["Back", () => page.goBack().catch(() => {})], ["a tab", () => page.click("#tab-rights")], ["Lock", () => page.click("header.kit-head [data-part=lock]")], ["Close", () => page.click("#panel-close")]]) {
+      await page.fill("#p-role", "Zz typed"); await show(); await how(); await page.waitForSelector(CF);
+      check("something typed, " + name + ": gone while the question stands", await gone()); await no(page);
+    }
+    await page.fill("#p-role", "Sales Rep");
+    // the answer comes when the window is left already
+    mock.delay.show_passcode = 300; await page.click("#pass-show"); await page.waitForTimeout(60); await vis("hidden"); await page.waitForTimeout(500);
+    check("an answer that comes when nobody looks is not shown", await gone()); await vis("visible"); check("nor later", await gone()); delete mock.delay.show_passcode;
+    // a minute
+    await page.clock.install(); await show(); await page.clock.runFor(50000);
+    check("after 50 seconds it still stands", (await page.textContent("#pass-out")) === "opal4821");
+    await page.clock.runFor(11000); check("after a minute it has gone by itself", await gone() && (await page.textContent("#pass-show")) === "Show passcode");
+    await show(); await page.clock.runFor(30000); await page.click("#pass-show"); await show(); await page.clock.runFor(45000);
+    check("hidden and shown again: a minute of its own", (await page.textContent("#pass-out")) === "opal4821"); await page.clock.runFor(16000); check("and gone after it", await gone());
+    check("code hides: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // A new passcode of somebody else stays until it is closed by hand, but for Lock and the page going away.
+  await run("new code stays", async () => {
+    const issue = async (page) => { await openCard(page, "Zz Rita Rep"); await openCard(page, "Zz Lena Lead"); await page.click("#pass-new"); await yes(page); await page.waitForSelector("#code-dialog"); return page.textContent("#code-out"); };
+    let { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+    let code = await issue(page);
+    check("a new passcode: the focus is on its button, Tab stays in the box", (await page.evaluate(() => document.activeElement.id)) === "code-ok" && await (async () => { for (let i = 0; i < 4; i++) { await page.keyboard.press("Tab"); if (!(await page.evaluate(() => !!document.activeElement.closest("#code-dialog")))) return false; } return true; })());
+    await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { get: () => "hidden", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
+    await page.clock.install(); await page.clock.runFor(130000);
+    check("a new passcode: it stays when the window is left and after two minutes", (await page.textContent("#code-out")) === code);
+    await page.goBack().catch(() => {}); await page.waitForTimeout(80).catch(() => {});
+    check("a new passcode: Back does not take it", (await page.textContent("#code-out")) === code);
+    await page.click("#code-ok"); check("a new passcode: closed by hand, gone", !(await page.content()).includes(code));
+    check("a new passcode: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }));
+    code = await issue(page); await page.evaluate(() => lockNow());
+    check("a new passcode: Lock takes it", !(await page.$("#code-dialog")) && !(await page.content()).includes(code));
+    await ctx.close();
+  });
+
+  // The page the browser keeps for Back (A13): nothing of people or codes in it; the sign-in is asked again before anything is drawn.
+  await run("kept page", async () => {
+    for (const [name, prep] of [["a passcode looked up", async (page) => { await openCard(page, "Zz Rita Rep"); await page.click("#pass-show"); await page.waitForSelector("#pass-out"); return "opal4821"; }],
+      ["a new passcode", async (page) => { await openCard(page, "Zz Lena Lead"); await page.click("#pass-new"); await yes(page); await page.waitForSelector("#code-dialog"); return page.textContent("#code-out"); }],
+      ["one's own new passcode", async (page) => { await openCard(page, "Zz Tessa Boss"); await page.click("#pass-new"); await yes(page); await page.waitForSelector("#code-dialog"); return page.textContent("#code-out"); }]]) {
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }), code = await prep(page);
+      const left = await page.evaluate((c) => { window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+        const html = document.documentElement.outerHTML, s = JSON.stringify(S); return { people: /Zz (Rita|Lena|Tessa)/.test(document.body.innerText) || /Zz (Rita|Lena)/.test(s), code: html.includes(c) || s.includes(c), app: document.querySelector("#app").children.length }; }, code);
+      check("the page is left, " + name + ": no person, no card and no code stays in it", !left.people && !left.code && left.app === 0, left);
+      // locked meanwhile in another tool: Back shows nothing and hands over
+      mock.expire();
+      await page.addInitScript(() => { window.__drew = false; new MutationObserver(() => { if (document.querySelector(".person, #person-panel")) window.__drew = true; }).observe(document, { childList: true, subtree: true }); });
+      await page.evaluate(() => { window.__old = 1; window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); }).catch(() => {});
+      await page.waitForFunction(() => !window.__old && (window.__gates || []).length > 0);
+      check("Back after a lock elsewhere, " + name + ": the sign-in is asked first, nobody was drawn", !(await page.evaluate(() => window.__drew)) && !(await page.content()).includes(code));
+      check("kept page, " + name + ": no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+    // still signed in: the page is read anew
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }); await openCard(page, "Zz Rita Rep");
+    await page.evaluate(() => { window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })); window.__old = 1; window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); }).catch(() => {});
+    await page.waitForFunction(() => !window.__old && document.querySelector("#panel-title"));
+    check("Back while still signed in: the same card, read again", (await page.textContent("#panel-title")) === "Zz Rita Rep");
+    check("kept page, signed in: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // Another administrator's passcode: not offered, only replaced. One's own can be looked up.
+  await run("an administrator's code", async () => {
+    for (const lang of ["en", "ru"]) {
+      mock.reset(); for (const n of ["Zz Peter Peek", "Zz Tessa Boss"]) { person(n).passcode = "viewable"; person(n).passcode_set_at = "2031-03-02T09:00:00Z"; mock.codes[person(n).person_id] = "zinc0" + (n.length + 100); }
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { keep: true, lang });
+      await openCard(page, "Zz Peter Peek");
+      const st = await page.textContent("#pass-state");
+      check(lang + " another administrator: no Show passcode, New passcode is there, one line says why", !(await page.$("#pass-show")) && !!(await page.$("#pass-new")) && (lang === "ru" ? /Код администратора видит только он сам/ : /An administrator's passcode is shown to nobody else/).test(st), st);
+      check(lang + " another administrator: nothing on the card says it can be looked up", !/can be looked up|можно посмотреть/i.test(await page.textContent("#person-panel")));
+      await openCard(page, "Zz Tessa Boss");
+      check(lang + " one's own can be looked up", !!(await page.$("#pass-show")));
+      // the right was taken away and no new passcode issued: only the service knows; its refusal stands on the card
+      person("Zz Peter Peek").rights.can_manage_access = true;
+      mock.handle({ action: "set_right", token: mock.signIn("demo").token, person_id: person("Zz Peter Peek").person_id, right: "can_manage_access", on: false });
+      await page.click("#refresh"); await page.waitForFunction(() => !S.snap.busy); await openCard(page, "Zz Peter Peek");
+      await page.click("#pass-show"); await page.waitForFunction(() => document.querySelector("#toast.show.err"));
+      check(lang + " once an administrator: the service refuses, and the card says it from then on", !(await page.$("#pass-out")) && !(await page.$("#pass-show")) && !!(await page.$("#pass-new")));
+      check(lang + " an administrator's code: no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+  });
+
+  await run("no code on paper", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 900 }), seen = (sel) => page.$$eval(sel, (ns) => ns.filter((n) => n.getClientRects().length).length);
+    await openCard(page, "Zz Rita Rep"); await page.click("#pass-show"); await page.waitForSelector("#pass-out");
+    await page.emulateMedia({ media: "print" });
+    check("on paper: no card, no passcode", (await seen(".code")) === 0 && (await seen("#person-panel")) === 0 && (await seen("#pass-hides")) === 0);
+    await page.emulateMedia({ media: "screen" }); await page.click("#pass-new"); await yes(page); await page.waitForSelector("#code-dialog"); await page.emulateMedia({ media: "print" });
+    check("on paper: nor the box with a new one", (await seen(".code")) === 0 && (await seen("#code-dialog")) === 0);
     await ctx.close();
   });
 

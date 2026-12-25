@@ -103,6 +103,15 @@ function closePanel() {
   const back = id ? $('#who-list li[data-id="' + CSS.escape(id) + '"] .person-open') : $("#add-person");
   if (back && back.getClientRects().length && (!document.activeElement || document.activeElement === document.body)) back.focus({ preventScroll: true });
 }
+// The focus is never left on nothing: after a change it goes to the control named here, else to the card's heading, the chosen row, Add.
+const focusLost = () => { const a = document.activeElement; return !a || a === document.body || a.localName === "main"; };
+function focusCard(sel) {
+  if (S.locked || !focusLost()) return;
+  for (const s of [sel, "#panel-title", "#who-list [aria-current] ", "#add-person"]) {
+    const n = s && $(s);
+    if (n && !n.disabled && n.getClientRects().length) { n.focus({ preventScroll: true }); return; }
+  }
+}
 // The card of the person the address names, in its place beside the list. The box in use keeps the focus and the caret.
 function renderPanel() {
   const one = route().name === "people" ? $("#one") : null, P = S.panel;
@@ -147,12 +156,10 @@ function panelBox(P) {
     const pass = el("div", { class: "pass-box", id: "pass-box" },
       el("span", { class: "lbl", text: tr("Passcode") }),
       S.unseen[p.person_id] ? el("p", { class: "notice", role: "alert", id: "pass-unseen", text: tr("{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.", { name: p.name }) }) : null,
-      el("p", { class: "small", id: "pass-state", text: p.passcode === "viewable" ? tr("Set {d}. It can be looked up here; each look is recorded.", { d: fmtDate(p.passcode_set_at) })
-        : p.passcode === "none" ? tr("This person has no passcode. Issue one before switching them on.")
-        : tr("This passcode was set before this tool and cannot be shown. A new one can be issued.") }),
+      el("p", { class: "small", id: "pass-state", text: passSay(p) }),
       el("div", { id: "pass-shown" }),
       el("div", { class: "pass-act" },
-        p.passcode === "viewable" ? el("button", { type: "button", class: "btn", id: "pass-show", onclick: showPasscode, text: tr("Show passcode") }) : null,
+        mayLook(p) ? el("button", { type: "button", class: "btn", id: "pass-show", onclick: showPasscode, text: tr("Show passcode") }) : null,
         el("button", { type: "button", class: "btn", id: "pass-new", onclick: newPasscode, disabled: S.passBusyFor[p.person_id] ? true : null, text: tr("New passcode") })));
     body = [
       el("div", { class: "person-meta panel-tags" },
@@ -179,7 +186,7 @@ function panelBox(P) {
   }
   return el("section", { id: "person-panel", class: "frame one", "aria-labelledby": "panel-title" },
     el("div", { class: "phead" },
-      el("h2", { class: "h2", id: "panel-title", text: adding ? tr("Add a person") : p.name }),
+      el("h2", { class: "h2", id: "panel-title", tabindex: "-1", text: adding ? tr("Add a person") : p.name }),
       el("button", { class: "btn quiet close", type: "button", id: "panel-close", "aria-label": tr("Close"), onclick: leavePanel, text: "×" })),
     body);
 }
