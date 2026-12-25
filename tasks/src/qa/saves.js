@@ -1,8 +1,11 @@
 // The Task tracker's checks: saving beside somebody else, a way out while a save runs, an answer that never came. (node qa/test.js saves)
-const { mock, yes, no, cfInfo, check, setup, callsOf, toastText, go, other, taskOf, stayed } = require("./lib");
+const { mock, yes, no, cfInfo, check, setup, callsOf, toastText, go, other, taskOf, stayed, reading, edit } = require("./lib");
 
 const RING = "Call back about the ring size", STOCK = "Count the showcase stock";
-const openTitle = async (page, title) => { await page.evaluate((t) => { openTask(S.doc.tasks.find((x) => x.title === t).task_id); }, title); await page.waitForSelector("#task-form"); };
+// opened to be read, then Edit; after Save the task is read again, with its new values
+const openTitle = async (page, title) => { await readTitle(page, title); await edit(page); };
+const readTitle = async (page, title) => { await page.evaluate((t) => { openTask(S.doc.tasks.find((x) => x.title === t).task_id); }, title); await reading(page, title); };
+const saved = (page) => reading(page);
 const closed = (page) => page.waitForSelector("#task-panel", { state: "detached" });
 const sent = () => callsOf("save").map((c) => c.task);
 const row = (page, title) => page.evaluate((t) => { const x = S.doc.tasks.find((y) => y.title === t); return x && { owner: x.owner, status: x.status, due: x.due_on, notes: x.notes, steps: x.checklist.map((c) => c.body) }; }, title);
@@ -24,7 +27,7 @@ module.exports = async (run, browser) => {
     await openTitle(page, RING);
     other("demo", "save", { task: { task_id: id, due_on: mock.day(6), status: "in_progress", notes: "Zz she is abroad", owner: "Zz Nina New", checklist: t.checklist.concat({ item_id: null, body: "Ask for the size card" }) } });
     await page.fill("#t-title", "Call back about the ring");
-    await page.click("#panel-save"); await closed(page);
+    await page.click("#panel-save"); await saved(page);
     check("beside: only the field that was typed in is sent", JSON.stringify(sent()) === JSON.stringify([{ task_id: id, title: "Call back about the ring" }]), sent());
     check("beside: what somebody else changed meanwhile stands", t.due_on === mock.day(6) && t.status === "in_progress" && t.notes === "Zz she is abroad" && t.owner === "Zz Nina New" && t.checklist.length === 3 && t.title === "Call back about the ring", t);
     check("beside: the list has both: the new title and their status", JSON.stringify(await row(page, "Call back about the ring")) === JSON.stringify({ owner: "Zz Nina New", status: "in_progress", due: mock.day(6), notes: "Zz she is abroad", steps: ["Find the size", "Call", "Ask for the size card"] }), await row(page, "Call back about the ring"));
@@ -33,7 +36,7 @@ module.exports = async (run, browser) => {
     await openTitle(page, STOCK);
     other("lead", "save", { task: { task_id: taskOf(STOCK).task_id, owner: "Zz Nina New" } });
     await page.fill("#t-notes", "Zz second drawer too");
-    await page.click("#panel-save"); await closed(page);
+    await page.click("#panel-save"); await saved(page);
     check("beside: a note on a task given to another person meanwhile is saved, the owner stays theirs", taskOf(STOCK).notes === "Zz second drawer too" && taskOf(STOCK).owner === "Zz Nina New");
     // the steps: one added here, one added and one ticked there; one taken away here
     const s = taskOf("Polish the window display");
@@ -44,7 +47,7 @@ module.exports = async (run, browser) => {
     other("lead", "tick", { item_id: s.checklist[1].item_id, done: true });
     await page.click(".step:has-text('Zz one') .step-x");
     await page.fill("#t-step", "Zz mine"); await page.click("#t-step-add");
-    await page.click("#panel-save"); await closed(page);
+    await page.click("#panel-save"); await saved(page);
     check("beside: steps: mine added, mine taken away, theirs stays, what they took away stays away", s.checklist.map((c) => c.body).join() === "Zz two,Zz theirs,Zz mine", s.checklist.map((c) => c.body));
     check("beside: steps: their tick stands", s.checklist[0].done === true);
     check("beside: steps: nothing else was sent with them", Object.keys(sent().slice(-1)[0]).join() === "task_id,checklist", sent().slice(-1)[0]);
@@ -53,11 +56,11 @@ module.exports = async (run, browser) => {
     await openTitle(page, w.title);
     other("lead", "save", { task: { task_id: w.task_id, clients: ["ZZC-0001"] } });
     await page.fill("#t-client-q", "Vale"); await page.click("#t-found .found-pick");
-    await page.click("#panel-save"); await closed(page);
+    await page.click("#panel-save"); await saved(page);
     check("beside: clients: both stay", w.clients.join() === "ZZC-0001,ZZC-0003", w.clients);
     // nothing on file changed: a save still sends only its field, and never "checklist" (History said so on every save)
     await openTitle(page, w.title);
-    await page.click("#t-priority [data-v=high]"); await page.click("#panel-save"); await closed(page);
+    await page.click("#t-priority [data-v=high]"); await page.click("#panel-save"); await saved(page);
     check("beside: a button changed: only that field", Object.keys(sent().slice(-1)[0]).join() === "task_id,priority");
     // archived meanwhile: refused as the service says it, the typing stays
     await openTitle(page, w.title);
@@ -73,7 +76,7 @@ module.exports = async (run, browser) => {
     await page.fill("#t-notes", "Zz no line"); await page.click("#panel-save");
     await page.waitForSelector("#panel-err:not([hidden])");
     check("beside: the task could not be read first: nothing is sent, the reason and the typing are there", sent().length === n && (await page.textContent("#panel-err")).startsWith("No connection.") && (await page.inputValue("#t-notes")) === "Zz no line");
-    await page.click("#panel-save"); await closed(page);
+    await page.click("#panel-save"); await saved(page);
     check("beside: pressed again: saved", taskOf(STOCK).notes === "Zz no line" && sent().length === n + 1);
     check("beside: no script errors", errors.length === 0, errors);
     await ctx.close();
@@ -94,7 +97,7 @@ module.exports = async (run, browser) => {
     await page.keyboard.press("Escape"); await page.waitForSelector(CLASH, { state: "detached" });
     check("two: Escape goes back to the form with everything typed", sent().length === 0 && (await page.inputValue("#t-due")) === "2031-12-28" && (await page.inputValue("#t-notes")) === "Zz my note" && !(await page.isDisabled("#panel-save")));
     await page.click("#panel-save"); await clash(page);
-    await answer(page, "Take theirs"); await closed(page);
+    await answer(page, "Take theirs"); await saved(page);
     check("two: 'Take theirs': their date stands, my note is saved", t.due_on === "2031-12-26" && t.notes === "Zz my note" && Object.keys(sent()[0]).join() === "task_id,notes", sent());
     // keep mine; two fields at once
     await openTitle(page, RING);
@@ -106,13 +109,13 @@ module.exports = async (run, browser) => {
     const q2 = await clash(page);
     check("two: two fields stand in one question", JSON.stringify(q2.rows) === JSON.stringify([["Title", "Zz their title", "Zz my title"], ["Status", "To do", "In progress"]]), q2.rows);
     check("two: the last one who saved is named", q2.says.includes("Zz Lena Lead"), q2.says);
-    await answer(page, "Keep mine"); await closed(page);
+    await answer(page, "Keep mine"); await saved(page);
     check("two: 'Keep mine': mine is saved, what I left alone stays theirs", t.title === "Zz my title" && t.status === "in_progress" && t.priority === "normal" && Object.keys(sent().slice(-1)[0]).join() === "task_id,title,status", sent().slice(-1)[0]);
     // the same value from both: no question
     await openTitle(page, "Zz my title");
     const n = sent().length;
     other("demo", "save", { task: { task_id: id, piece_ref: "ZZ-REF-5" } });
-    await page.fill("#t-piece", "ZZ-REF-5 "); await page.click("#panel-save"); await closed(page);
+    await page.fill("#t-piece", "ZZ-REF-5 "); await page.click("#panel-save"); await saved(page);
     check("two: the same value from both: no question, nothing to send, 'Saved.'", await noQuestion(page) && sent().length === n && t.piece_ref === "ZZ-REF-5" && (await toastText(page)) === "Saved.");
     // take theirs with nothing else typed
     await openTitle(page, "Zz my title");
@@ -120,7 +123,7 @@ module.exports = async (run, browser) => {
     await page.fill("#t-notes", "Zz my note, longer"); await page.click("#panel-save");
     const q3 = await clash(page);
     check("two: an empty field reads as empty", JSON.stringify(q3.rows) === JSON.stringify([["Notes", "(empty)", "Zz my note, longer"]]), q3.rows);
-    await answer(page, "Take theirs"); await closed(page);
+    await answer(page, "Take theirs"); await saved(page);
     check("two: 'Take theirs' with nothing else typed: nothing is sent, and the page says what stands", sent().length === n && !t.notes && (await toastText(page)) === "Nothing to save. The task stays as it is.", await toastText(page));
     // in Russian, given to two people
     await page.evaluate(() => setLang("ru"));
@@ -130,7 +133,7 @@ module.exports = async (run, browser) => {
     const q4 = await clash(page);
     check("two: in Russian", q4.title === "Это изменили и вы, и кто-то ещё" && JSON.stringify(q4.rows) === JSON.stringify([["Ответственный", "Никто", "Zz Rita Rep"]]) && q4.buttons.join() === "Назад,Взять их вариант,Оставить моё" && !/[A-Za-z]{3,}/.test(q4.says.replace("Zz Lena Lead", "")), q4);
     check("two: no sideways scroll in the question", await page.evaluate(() => { const d = document.querySelector(".kit-dlg"); return d.scrollWidth <= d.clientWidth; }));
-    await answer(page, "Оставить моё"); await closed(page);
+    await answer(page, "Оставить моё"); await saved(page);
     check("two: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
@@ -172,7 +175,7 @@ module.exports = async (run, browser) => {
     check("way out: typed while it waits: the unsaved question, after the save has landed", q.title === "Leave without saving?" && taskOf("Zz never saved").notes === "Zz first", q);
     await no(page);
     check("way out: Stay keeps the newer text and the place", (await page.inputValue("#t-notes")) === "Zz first and second" && (await hash()).startsWith("#/team"));
-    await page.click("#panel-save"); await closed(page);
+    await page.click("#panel-save"); await saved(page);
     // a comment on its way: the same
     await openTitle(page, "Zz never saved");
     net.comment = 400;
@@ -232,7 +235,7 @@ module.exports = async (run, browser) => {
     const add = async (title) => { await page.click("#new-task"); await page.waitForSelector("#task-form"); await page.fill("#t-title", title); await page.fill("#t-step", "Zz a step"); await page.click("#t-step-add"); await page.click("#panel-save"); };
     // stored, the answer lost: the page looks and finds it
     net.save = ["lost"];
-    await add("Zz lost answer"); await closed(page);
+    await add("Zz lost answer"); await saved(page);
     check("lost: a new task stored without an answer is found: 'Task added.', once", all("Zz lost answer").length === 1 && callsOf("save").length === 1 && (await toastText(page)) === "Task added.");
     check("lost: it is in the list with its steps", JSON.stringify((await row(page, "Zz lost answer")).steps) === '["Zz a step"]');
     // the look does not get through either: said, and the second press looks before it sends
@@ -240,29 +243,29 @@ module.exports = async (run, browser) => {
     await add("Zz lost twice"); await page.waitForSelector("#panel-err:not([hidden])");
     const why = await page.textContent("#panel-err");
     check("lost: the look fails too: said, with what a second press does", why.startsWith("No connection.") && why.endsWith("It may have been saved. Press again: the page looks first, so nothing is saved twice."), why);
-    await page.click("#panel-save"); await closed(page);
+    await page.click("#panel-save"); await saved(page);
     check("lost: the second press finds it and sends nothing", all("Zz lost twice").length === 1 && callsOf("save").length === 2 && (await toastText(page)) === "Task added.", [all("Zz lost twice").length, callsOf("save").length, await toastText(page)]);
     // it never got there: the second press sends it
     net.save = ["abort"];
     await add("Zz never got there"); await page.waitForSelector("#panel-err:not([hidden])");
     const s0 = snaps();
-    await page.click("#panel-save"); await closed(page);
+    await page.click("#panel-save"); await saved(page);
     check("lost: what never got there is sent by the second press, after a look", all("Zz never got there").length === 1 && snaps() > s0);
     // the same title on purpose, with every answer there: two tasks
-    await add("Zz never got there"); await closed(page);
+    await add("Zz never got there"); await saved(page);
     check("lost: the same title again on purpose is a second task", all("Zz never got there").length === 2);
     // a change of a task: stored, the answer lost
     await openTitle(page, RING);
     net.save = ["lost"];
     await page.fill("#t-notes", "Zz stored all the same"); await page.fill("#t-step", "Zz new step"); await page.click("#t-step-add");
-    await page.click("#panel-save"); await closed(page);
+    await page.click("#panel-save"); await saved(page);
     check("lost: a change stored without an answer is found: 'Saved.'", taskOf(RING).notes === "Zz stored all the same" && taskOf(RING).checklist.filter((c) => c.body === "Zz new step").length === 1 && (await toastText(page)) === "Saved.");
     // and with the look lost too: the second press does not add the step again
     await openTitle(page, RING);
     net.save = ["lost"]; net.task = [undefined, "abort"];
     await page.fill("#t-step", "Zz newer step"); await page.click("#t-step-add");
     await page.click("#panel-save"); await page.waitForSelector("#panel-err:not([hidden])");
-    await page.click("#panel-save"); await closed(page);
+    await page.click("#panel-save"); await saved(page);
     check("lost: the second press does not add the step a second time", taskOf(RING).checklist.filter((c) => c.body === "Zz newer step").length === 1, taskOf(RING).checklist);
     // a comment: stored, the answer lost
     await openTitle(page, RING);
