@@ -291,6 +291,7 @@ function handle(body) {
       return [200, { unread: notices.filter((n) => !n.read).length, rows }];
     }
     if (action === "notices_read") {
+      if (Array.isArray(body.ids) && body.ids.length > 500) fail(400, "ids must be a short list of notice numbers.");
       let n = 0;
       for (const x of notices) if (!x.read && (!Array.isArray(body.ids) || body.ids.includes(x.id))) { x.read = true; n++; }
       return [200, { changed: n }];

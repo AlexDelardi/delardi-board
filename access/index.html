@@ -4137,10 +4137,17 @@ async function noticesOnFile(ids, kind) {
   if (among(found.rows).length < ids.length) throw new Error("not found");
   return among(found.rows);
 }
+const READ_MAX = 500;
+async function sendRead(ids) {
+  const token = S.token;
+  let changed = 0;
+  for (let i = 0; i < ids.length && !gone(token); i += READ_MAX) changed += (await api("notices_read", { ids: ids.slice(i, i + READ_MAX) })).changed;
+  return { changed };
+}
 function readNotices(key, ids) {
   const kind = S.notices.data && S.notices.of ? JSON.parse(S.notices.of).kind : null;
   const done = saveRun({ key: "read|" + key, kind: "notices", ids,
-    send: () => api("notices_read", { ids }),
+    send: () => sendRead(ids),
     stands: async () => (await noticesOnFile(ids, kind)).every((n) => n.read),
     took: (r) => { const d = S.notices.data; if (d) { d.rows.forEach((n) => { if (ids.includes(n.id)) n.read = true; }); if (r) d.unread = Math.max(0, (d.unread || 0) - r.changed); }
       if (!r) toast(savedSay(null, "")); renderAll(); if (r) load("notices", true); },

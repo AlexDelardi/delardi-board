@@ -1,5 +1,5 @@
 // Notices: the kinds, their words in both languages, read and unread, the older ones, failures, the layout. (Run by qa/test.js.)
-const { mock, no, check, setup, callsOf, toastText, go, shot, person } = require("./lib");
+const { mock, no, check, setup, callsOf, toastText, stayText, go, shot, person } = require("./lib");
 
 module.exports = async (run, browser) => {
   await run("notices", async () => {
@@ -199,6 +199,26 @@ module.exports = async (run, browser) => {
     mock.failNext = "notices"; await page.click("#notices-older"); await page.waitForFunction(() => document.querySelector("#toast-stay"));
     check("older: one that cannot be read is said, and what stands there stays", (await ids()).length === 100 && await page.isEnabled("#notices-older"));
     check("older: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  await run("more than five hundred marked read", async () => {
+    mock.reset(); for (let i = 0; i < 620; i++) mock.note("new_device", "Many " + i, { person: "Zz Rita Rep" });
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { keep: true, hash: "#/notices" }), unread = () => mock.notices.filter((n) => !n.read).length;
+    await page.waitForSelector("#notices"); await page.evaluate(() => { S.notices.limit = 600; return load("notices"); }); await page.waitForFunction(() => S.notices.data.rows.length === 600);
+    const was = unread(), quiet = () => page.waitForFunction(() => !Object.keys(S.saves).length && !S.notices.busy);
+    await page.click("#notices-all"); await quiet();
+    const sent = callsOf("notices_read").map((c) => c.ids.length);
+    check("six hundred on the screen: all of them are marked, five hundred at a time, and no others", sent.join() === "500,100" && unread() === was - 600 && !(await page.$("#toast-stay")), [sent, was, unread(), await stayText(page)]);
+    check("and the number that is left is right", new RegExp("\\b" + unread() + "$").test(await page.textContent("#notices-unread")), await page.textContent("#notices-unread"));
+    // the second half does not come through: what was not marked can be marked again
+    for (const n of mock.notices) n.read = false;
+    await page.evaluate(() => load("notices")); await quiet(); await page.evaluate(() => { const real = api; let k = 0; api = (a, b) => (a === "notices_read" && ++k === 2 ? Promise.reject(Object.assign(new Error("Too many requests."), { status: 429 })) : real(a, b)); window.__back = () => { api = real; }; });
+    await page.click("#notices-all"); await page.waitForSelector("#toast-stay"); await quiet();
+    check("the second half is refused: said, the first stays read, the rest unread", unread() === mock.notices.length - 500 && (await page.$$eval("#notices > li.is-unread", (l) => l.length)) === 100, [unread(), mock.notices.length]);
+    await page.evaluate(() => window.__back()); await page.click("#notices-all"); await quiet();
+    check("pressed again: the rest", callsOf("notices_read").pop().ids.length === 100 && !(await page.$("#notices > li.is-unread")));
+    check("more than five hundred: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
 
