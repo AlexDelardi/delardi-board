@@ -423,6 +423,13 @@ module.exports = async (run, browser) => {
     net.managers = [300]; await page.click("#mgr-delete-31"); await page.waitForTimeout(60); const offs = await page.isDisabled("#mgr-delete-31"); await page.click("#mgr-month-prev").catch(() => {}); await page.waitForTimeout(500); if (await page.$(".kit-confirm")) await confirmCancel(page); await mgrLoaded(page);
     check("delete: while the month is read the button is off, and the page is in use again after it", offs && !(await page.evaluate(() => S.mgr.busy)), String(offs));
     if (await page.evaluate(() => S.mgr.month !== "2031-10")) { await page.click("#mgr-month-next"); await mgrLoaded(page); }
+    // gone to another screen while it is read: no question over it, nothing is sent, and it is said
+    net.managers = [400]; await page.click("#mgr-delete-31"); await page.click("#tab-inputs"); await page.waitForSelector("#in-visits"); await page.click("#in-visits"); await page.keyboard.type("12"); await page.waitForTimeout(600); await page.keyboard.type("34");
+    check("delete: gone to another screen meanwhile: no question there, the typing goes on, and it is said", !(await page.$(".kit-confirm")) && (await page.inputValue("#in-visits")).replace(/\s/g, "").endsWith("1234") && (await page.$eval("#toast", (n) => n.textContent)) === "The card of Zz Manager Dee is not deleted.", (await page.inputValue("#in-visits")) + " " + (await page.$eval("#toast", (n) => n.textContent)));
+    await page.evaluate(() => dropTyping()); await page.click("#tab-managers"); await mgrLoaded(page);
+    // a failed refresh before: the reading for the question brings fresh figures, so its sentence goes
+    net.managers = ["abort"]; await page.evaluate(() => mgrLoad()); await page.waitForSelector("#mgr-retry"); await page.click("#mgr-delete-31"); await page.waitForSelector(".kit-confirm"); await confirmCancel(page);
+    check("delete: fresh figures: nothing is said of an earlier failed reading", !(await page.$("#mgr-retry")));
     // deleted by somebody else before the button is pressed: no question; while the question stands there: said after it
     const dee = mock.mgrCards.find((c) => c.card_id === 31), gone31 = () => mock.mgrCards.splice(mock.mgrCards.findIndex((c) => c.card_id === 31), 1), no = callsOf("delete_manager_card").length;
     gone31(); await page.click("#mgr-delete-31"); await page.waitForSelector("#mgr-card-31", { state: "detached" });

@@ -547,10 +547,12 @@ async function mgrDelete(shown) {
   try { d = await api("managers", { month }); } catch (e) { no = e; }
   if (S.locked || S.mgr !== st || seq !== mgrSeq) return;                  // another month chosen meanwhile is loading: it is left alone
   st.busy = false;
-  if (d) { st.doc = d; st.at = Date.now(); }
-  renderAll();
+  if (d) { st.doc = d; st.at = Date.now(); st.err = null; }
+  redrawFor(["managers"]);
+  const not = oneStop(tr("The card of {name} is not deleted.", { name: shown.name }));
+  if (no) { mgrFocus("mgr-delete-" + shown.card_id); toastStay(not + " " + tr(no.raw || no.message)); return; }
+  if (S.screen !== "managers") { toast(not); return; }        // gone to another screen meanwhile: no question over what is done there
   mgrFocus("mgr-delete-" + shown.card_id);
-  if (no) { toastStay(oneStop(tr("The card of {name} is not deleted.", { name: shown.name })) + " " + tr(no.raw || no.message)); return; }
   const card = (d.cards || []).find((c) => c.card_id === shown.card_id);
   if (!card) { mgrFocus("mgr-add-person"); toast(tr("This card was already deleted.")); return; }
   const yes = await kitConfirm({ title: tr("Delete the card of {name} for {month}?", { name: card.name, month: mgrMonth(month) }), body: num(card.paid) ? el("p", { class: "kit-calm" },

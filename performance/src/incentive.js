@@ -27,7 +27,7 @@ Object.assign(RU, {
   "Save the payout": "Сохранить выплату", "Save the payout for {name}?": "Сохранить выплату для {name}?",
   "The amounts above are as last saved.": "Суммы выше взяты из последнего сохранения.",
   "With the counts typed: programmes {a}, whole estimate {b}.": "С введённым количеством: программы {a}, вся оценка {b}.",
-  "After saving:": "После сохранения:", "Paid minus the estimate": "Выплачено минус оценка",
+  "The tickets have changed since:": "С тех пор изменились чеки:", "After saving:": "После сохранения:", "Paid minus the estimate": "Выплачено минус оценка",
   "Nothing has changed.": "Ничего не изменилось.",
   "Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.": "Нет в распределении плана за этот месяц, поэтому количество и выплату ввести нельзя. Сначала добавьте сотрудника на экране «Вводные».",
   "That person is not in this month's target split. Add them on the Inputs screen first.": "Этого сотрудника нет в распределении плана за этот месяц. Сначала добавьте его на экране «Вводные».",
@@ -161,15 +161,19 @@ function payChanges(s, r) {
   if (!paid.invalid && num(s.paid) !== paid.value) { part.paid_uzs = paid.value; changes.push({ key: "paid", label: tr("Paid"), was: soms(num(s.paid)), becomes: soms(paid.value) }); }
   return { bad, uncounted: unread > 0 && !paid.invalid, changes, part };
 }
-// What only somebody else has typed and this save keeps, for the question: there and now.
+// For the question, there and now: what only somebody else has typed and this save keeps, and the counts the tickets have changed.
 function payKept(s, r) {
-  return [...r.kept].map(([k, { held }]) => {
+  return [...r.kept].filter(([k]) => !k.startsWith("auto:")).map(([k, { held }]) => {
     if (k === "paid") return { label: tr("Paid"), was: soms(held), becomes: soms(s.paid) };
     if (k === "eligible") return { label: tr("Eligible for programmes: {name}", { name: s.seller }), was: tr(held ? "yes" : "no"), becomes: tr(held ? "no" : "yes") };
-    const auto = k.startsWith("auto:"), p = s.programmes.find((x) => x.key === (auto ? k.slice(5) : k));
-    if (auto) return p && s.eligible !== false && !p.overridden && !r.kept.has(p.key) && String(r.counts[p.key]).trim() === "" ? { label: countLabel(p), was: countWords(null, held), becomes: countWords(null, p.auto) } : null;
+    const p = s.programmes.find((x) => x.key === k);
     return p && held ? { label: countLabel(p), was: countWords(countTyped(held), held.auto), becomes: countWords(countTyped(p), p.auto) } : null;
   }).filter(Boolean);
+}
+function payTickets(s, r) {
+  const rows = s.programmes.filter((p) => r.kept.has("auto:" + p.key) && !r.kept.has(p.key) && s.eligible !== false && !p.overridden && String(r.counts[p.key]).trim() === "")
+    .map((p) => ({ label: countLabel(p), was: fmtNum(r.kept.get("auto:" + p.key).held), becomes: fmtNum(p.auto) }));
+  return rows.length ? el("div", { class: "since kept" }, sinceLine(tr("The tickets have changed since:")), kitChanges(rows)) : null;
 }
 // What comes out of the save: the estimate, as it stood on the screen (was: the person's figures then) and with the counts typed, the
 // commission in it when that is another one by now, and what is paid over or under it.
@@ -212,7 +216,7 @@ async function savePayout(seller) {
     part = now.part;
     // money: the kit's confirm lists what changes before anything is sent
     const theirs = now.changes.filter((c) => r.both.has(c.key)), rest = now.changes.filter((c) => !theirs.includes(c)), since = sinceBox(theirs);
-    const yes = await kitConfirm({ title: tr("Save the payout for {name}?", { name: seller }), body: [since, rest.length ? ownLine(since, theirs) : null, rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null, payAfter(d.incentive, on, r, s), keptBox(payKept(on, r), null, since)],
+    const yes = await kitConfirm({ title: tr("Save the payout for {name}?", { name: seller }), body: [since, rest.length ? ownLine(since, theirs) : null, rest.length ? el("div", { class: "in-changes" }, kitChanges(rest)) : null, payAfter(d.incentive, on, r, s), keptBox(payKept(on, r), null, since), payTickets(on, r)],
       ok: tr("Save"), lang: LANG });
     return yes && mine() ? Object.assign({ month, seller }, part) : false;
   },

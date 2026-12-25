@@ -190,7 +190,8 @@ function inMeet(f, d) {
   }
   const rows = (x) => (x.split.edit ? x.split.rows.filter((r) => r.person_id || !blank(r.share)) : []), row = (x, id) => rows(x).find((r) => id && r.person_id === id);
   const share = (r) => (r ? readShare(r.share).value : null), shares = (x) => x.split.edit && JSON.stringify(rows(x).map((r) => [r.person_id, share(r)])), TICKS = ["commission", "eligible"];
-  for (const n of rows(now)) { const r = row(f, n.person_id), w = row(was, n.person_id); if (r && w) TICKS.forEach((k) => keptMark(f.kept, k + ":" + n.person_id, r[k], w[k], n[k], w[k])); }
+  // a person they have added has both ticks on, unless it is said
+  for (const n of rows(now)) { const r = row(f, n.person_id), w = row(was, n.person_id); if (r ? w : !w) TICKS.forEach((k) => (w ? keptMark(f.kept, k + ":" + n.person_id, r[k], w[k], n[k], w[k]) : keptMark(f.kept, k + ":" + n.person_id, true, true, n[k], null))); }
   const everybody = new Set([was, now, f].flatMap(rows).map((r) => r.person_id).filter(Boolean));
   const ticked = rows(f).flatMap((r) => { const w = row(was, r.person_id); return w ? TICKS.filter((k) => r[k] !== w[k]).map((k) => [r, k]) : []; });
   if (shares(f) === shares(was) && ticked.every(([r]) => row(now, r.person_id))) {
@@ -590,7 +591,7 @@ function inputsKept(f, now, shown, moved) {
   return [...f.kept].map(([key, { held }]) => {
     const [tick, id] = key.split(":"), of = (x) => id && x.split.rows.find((r) => r.person_id === id), r = of(now);
     if (tick === "share") return moved && moved.shares ? null : { label: tr("Target split: {name}", { name: held.name }), was: held.s100 === null ? "" : sharePct(held.s100), becomes: r ? sharePct(readShare(r.share).value) : tr("removed from the split") };
-    if (id) return r && of(f) ? { label: tr(tick === "commission" ? "Commission applies: {name}" : "Eligible for programmes: {name}", { name: personName(r) }), was: yn(held), becomes: yn(r[tick]) } : null;
+    if (id) return r && of(f) ? { label: tr(tick === "commission" ? "Commission applies: {name}" : "Eligible for programmes: {name}", { name: personName(r) }), was: held === null ? "" : yn(held), becomes: yn(r[tick]) } : null;
     if (key === "plan_uzs") return moved && moved.store ? null : { label: tr("Store target"), was: sum(held), becomes: sum(now.v.plan_uzs) };
     return { label: tr(IN_NAMES[key]), was: shown({ v: { [key]: held } }, key), becomes: shown(now, key) };
   }).filter(Boolean);
