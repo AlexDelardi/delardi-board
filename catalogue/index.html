@@ -832,7 +832,7 @@ const RU = {
   "Least complete first": "Сначала неполные",
   "Could not read every filter of the old link. Open it again in a moment.": "Не все фильтры старой ссылки удалось прочитать. Откройте её ещё раз чуть позже.",
   "Not carried over from the old link: {x}": "Не перенесено из старой ссылки: {x}",
-  "Clear all": "Сбросить всё",
+  "Clear filters": "Сбросить фильтры",
   "Gender": "Пол",
   "Ref.": "Арт.",
   "from {p}": "от {p}",
@@ -3559,7 +3559,7 @@ function renderList() {
   if (!c.shown && fillError) return out;
   if (!c.shown) {
     out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing matches.") }), el("div", { text: tr("Try fewer words, or take a filter off.") }),
-      n || f.q ? el("p", {}, [el("a", { class: "btn", href: listHash({ availability: f.availability, availSet: f.availSet }), text: tr("Clear all") })]) : null]));
+      n || f.q ? el("p", {}, [el("a", { class: "btn", href: listHash({ availability: f.availability, availSet: f.availSet }), text: tr("Clear filters") })]) : null]));
     return out;
   }
   out.push(el("div", { class: "cards" }, forView(L.rows).map(card)));
@@ -3776,7 +3776,7 @@ function renderSheetV2() {
   const scroll = el("div", { class: "scroll" }, groups);
   S.sheetBox.setAttribute("aria-label", tr("Filters"));
   S.sheetBox.replaceChildren(panelHead(tr("Filters")), scroll,
-    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: clearAll, text: tr("Clear all") }), goBtn, said]));
+    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: clearAll, text: tr("Clear filters") }), goBtn, said]));
   S.sheetEls = { sortRow, facetHost, tick, goBtn, said, scroll };
   syncSheetV2();
 }

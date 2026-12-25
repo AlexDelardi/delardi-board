@@ -255,4 +255,53 @@ module.exports = async (go1, browser) => {
       await ctx.close();
     }
   });
+
+  // locked while a note, a contact or a date is on its way: the page forgets what was typed, and the person who comes back types it again
+  for (const [name, F] of Object.entries(ADDS)) await run("late 9: " + name + ", locked, typed again", async () => {
+    const { ctx, page, st, errors } = await open(browser), N = `locked, ${name} typed again: `, had = F.n("Zz same");
+    const write = async (t) => { await F.open(page); await calm(page); await page.fill(F.box, t); await page.click(SAVE); };
+    await go(page, A); const g = first(st, F.action); await write("Zz same"); await free(page);
+    await page.evaluate(() => { window.__s = JSON.stringify(S.session); lockNow(); }); await calm(page);
+    await page.evaluate(() => { S.session = { ...JSON.parse(window.__s) }; start(); }); await until(page, () => !S.locked); await calm(page);
+    await go(page, A); await write("Zz same"); await page.waitForTimeout(80);
+    g.open(); await until(page, () => !!document.querySelector(".kit-confirm") || (!S.busy && !S.edit)); await calm(page);
+    check(N + "it is there once, or the page asks", F.n("Zz same") === had + 1 && (!!(await page.$(".kit-confirm")) || (await said(page)) === "It was already saved."), F.n("Zz same") - had + " " + await said(page));
+    check(N + "no script errors", !errors.length, errors);
+    await ctx.close();
+  });
+  await run("late 10: the line breaks after the limit", async () => {
+    const { ctx, page, errors } = await open(browser), g = gate(); let k = 0;
+    await go(page, A);
+    await page.route("https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/**", async (r) => { const b = JSON.parse(r.request().postData() || "{}"); if (b.action === "add_note" && !k++) { await g.p; return r.abort("timedout"); } return r.fallback(); });
+    await ADDS["a note"].open(page); await page.fill("#note-text", "Zz line"); await page.click(SAVE); await free(page);
+    g.open(); await calm(page);
+    check("the line breaks after the limit: that request alone does not bring the band of a lost connection", await page.evaluate(() => document.querySelector("#net").hidden));
+    check("the line breaks after the limit: no script errors", !errors.length, errors);
+    await ctx.close();
+  });
+  await run("late 11: said to be saved, then another note", async () => {
+    const { ctx, page, st, errors } = await open(browser), F = ADDS["a note"], N = "saved while the page was left: ";
+    await page.evaluate(() => { window.__API_TIMEOUT_MS = 3000; });
+    await go(page, A); const g = first(st, F.action); await F.open(page); await page.fill(F.box, "Zz one"); await page.click(SAVE); await page.waitForTimeout(60); await shut(page);
+    await go(page, A); g.open(); await calm(page);
+    check(N + "a line says so", (await said(page)) === "Saved: " + A + ".", await said(page));
+    await F.open(page); await calm(page); await page.fill(F.box, "Zz two"); await page.click(SAVE); await idle(page); await calm(page);
+    check(N + "another note is saved without a word about the first", F.n("Zz one") === 1 && F.n("Zz two") === 1 && (await said(page)) === "Saved." && (await tray(page)) === "", await said(page) + " / " + await tray(page));
+    check(N + "no script errors", !errors.length, errors);
+    await ctx.close();
+  });
+  await run("late 12: another new client does not wait", async () => {
+    const { ctx, page, st, errors } = await open(browser), g = gate(); let k = 0;
+    const people = (name) => mock.handle({ action: "clients", q: name, status: "all", limit: 9, token: token() })[1].total;
+    const add = async (name) => { await page.evaluate(() => openAddClient()); await page.fill("#add-name", name); await page.click("#add-ok"); };
+    st.on = (b) => (b.action === "client_add" && !k++ ? { late: g.p } : null);
+    await add("Zz Newcomer Aa"); await until(page, () => !S.addBusy && !!document.querySelector("#add-err"));
+    await page.click("#add-cancel"); await page.waitForFunction(() => !S.add && !S.popping);
+    await add("Zz Another Bb"); await until(page, () => !S.add && !!S.card);
+    check("two new clients: the second is saved while the first has no answer yet", people("Zz Another Bb") === 1 && people("Zz Newcomer Aa") === 0, people("Zz Another Bb") + " " + people("Zz Newcomer Aa"));
+    g.open(); await calm(page); await calm(page);
+    check("two new clients: each is there once, and the page of the second stays", people("Zz Newcomer Aa") === 1 && people("Zz Another Bb") === 1 && /Another Bb/.test(await text(page, "#drawer-title")), await text(page, "#drawer-title"));
+    check("two new clients: no script errors", !errors.length, errors);
+    await ctx.close();
+  });
 };

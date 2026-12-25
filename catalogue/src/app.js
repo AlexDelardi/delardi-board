@@ -81,7 +81,7 @@ const RU = {
   "Least complete first": "Сначала неполные",
   "Could not read every filter of the old link. Open it again in a moment.": "Не все фильтры старой ссылки удалось прочитать. Откройте её ещё раз чуть позже.",
   "Not carried over from the old link: {x}": "Не перенесено из старой ссылки: {x}",
-  "Clear all": "Сбросить всё",
+  "Clear filters": "Сбросить фильтры",
   "Gender": "Пол",
   "Ref.": "Арт.",
   "from {p}": "от {p}",

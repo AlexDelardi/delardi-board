@@ -283,7 +283,7 @@ module.exports = async (browser) => {
     ok(errors.length === 0, "F10, by hand: no script errors", errors);
     await ctx.close();
   }
-  // F10, through addresses and the sheet's Clear all
+  // F10, through addresses and the sheet's Clear filters
   {
     const { ctx, page, log, errors } = await open(browser);
     await unlock(page);
@@ -307,11 +307,11 @@ module.exports = async (browser) => {
     await page.evaluate(() => sessionStorage.removeItem("cat_avail"));
     await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
     await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet .grp:has-text('Brands') .chip");
-    await page.click(".sheet footer .btn:has-text('Clear all')"); await page.waitForTimeout(450);
+    await page.click(".sheet footer .btn:has-text('Clear filters')"); await page.waitForTimeout(450);
     ok(await page.getAttribute(".sheet .grp:has-text('Stock') .chip:has-text('In stock')", "aria-pressed") === "true"
-       && log.filter((r) => r.action === "facets").at(-1).filters.availability === "boutique", "F10 v2: Clear all counts what the list will open on (in the boutique)", log.filter((r) => r.action === "facets").at(-1));
+       && log.filter((r) => r.action === "facets").at(-1).filters.availability === "boutique", "F10 v2: Clear filters counts what the list will open on (in the boutique)", log.filter((r) => r.action === "facets").at(-1));
     await page.click(".sheet footer .btn.primary"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(300);
-    ok(v2l().filters.availability === "boutique" && !(v2l().filters.brands || []).length, "F10 v2: after Clear all the list is the default one", v2l());
+    ok(v2l().filters.availability === "boutique" && !(v2l().filters.brands || []).length, "F10 v2: after Clear filters the list is the default one", v2l());
     ok(errors.length === 0, "F10 v2: no script errors", errors);
     await ctx.close();
   }

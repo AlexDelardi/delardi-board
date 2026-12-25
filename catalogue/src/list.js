@@ -432,7 +432,7 @@ function renderList() {
   if (!c.shown && fillError) return out;
   if (!c.shown) {
     out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing matches.") }), el("div", { text: tr("Try fewer words, or take a filter off.") }),
-      n || f.q ? el("p", {}, [el("a", { class: "btn", href: listHash({ availability: f.availability, availSet: f.availSet }), text: tr("Clear all") })]) : null]));
+      n || f.q ? el("p", {}, [el("a", { class: "btn", href: listHash({ availability: f.availability, availSet: f.availSet }), text: tr("Clear filters") })]) : null]));
     return out;
   }
   out.push(el("div", { class: "cards" }, forView(L.rows).map(card)));

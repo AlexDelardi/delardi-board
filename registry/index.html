@@ -3867,7 +3867,7 @@ async function suspendSale() {
     else if (notKnown(e)) {
       toast(notKnownText(e, tr("It is not known whether the sale was suspended. Look in Suspended before you do it again.")), true, s);
       loadDrafts();
-    } else if (e.status !== 401) { toast(e.message, true, s); numberGone(s, e, S.mode); }
+    } else if (e.status !== 401) { toast(e.message, true, s); numberGone(s, e); }
   } finally { suspending = false; }
 }
 function draftClient(d) {
@@ -3896,7 +3896,7 @@ function draftSummary(d) {
 }
 function draftToSale(d) {
   const s = newSale();
-  Object.assign(s, { draft_id: d.draft_id, client_id: d.client_id || null, client_name: d.client_name || null, walk_in: !!d.walk_in,
+  Object.assign(s, { draft_id: d.draft_id, draft_mode: d.mode, client_id: d.client_id || null, client_name: d.client_name || null, walk_in: !!d.walk_in,
     seller: d.seller || "", discount_reason: d.discount_reason || "" });
   if (!s.client_id && !s.walk_in && (d.has_new_client || d.new_client) && !(mayHoldNew() && d.new_client && d.new_client.name)) {
     s.held_new = { name: (d.new_client && d.new_client.name) || null };
@@ -3931,7 +3931,7 @@ async function resumeDraft(d, ask) {
   }
 }
 function letDraftGo(s, mode) {
-  s.draft_id = null; s.cancel_asked = undefined;
+  s.draft_id = null; s.draft_mode = undefined; s.cancel_asked = undefined;
   s.made_in = s.made_in || mode;
   s.held_new = null;
   document.querySelectorAll("#screen-sale .resumed, #held-new-client").forEach((n) => n.remove());
@@ -3945,10 +3945,10 @@ function draftGone(list, mode) {
   toast([tr("Suspended sale #{n} is no longer in the list. The till cannot tell whether it was cancelled or posted in the meantime. What is on screen is a new sale now: look in Tickets before you post it.", { n }),
     backWarning()].filter(Boolean).join(" "), true);
 }
-function numberGone(s, e, mode) {
+function numberGone(s, e) {
   const m = /^suspended sale (\d+) (not found|no longer exists)$/.exec(e.raw || "");
-  if (!m || Number(m[1]) !== Number(s.draft_id)) return;
-  s.cancel_asked = mode; saveBack(); loadDrafts();
+  if (!m || Number(m[1]) !== Number(s.draft_id) || !s.draft_mode) return;
+  s.cancel_asked = s.draft_mode; saveBack(); loadDrafts();
 }
 async function cancelDraft(d) {
   if (draftHeld(d.draft_id)) { toast(tr("Part of a sale with unknown status: check Tickets first."), true); return false; }
@@ -4512,7 +4512,7 @@ function attemptRefused(a, e) {
   }
   givenBack(a, { text: refusalText(e) });
   backOnReview();
-  numberGone(S.sale, e, a.mode);
+  numberGone(S.sale, e);
   if (elsewhere()) return;
   const refs = /^Already on file: /.test(e.raw || "") ? (e.raw.match(/\b(?:DLD|PRS)-\d{3,}\b/g) || []) : [];
   if (refs.length && S.sale.new_client) openOnFile(refs);

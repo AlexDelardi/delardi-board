@@ -200,7 +200,7 @@ async function call(action, payload = {}, limit, times = 1) {
   if (session) body.token = session.token;
   // asked by a start that has failed since: whether this one is answered says nothing about the line any more (start)
   const asked = S.locked ? startSeq : 0, late = () => asked !== 0 && asked !== startSeq;
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit(limit) * times);
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit(limit) * times), began = performance.now();
   let res, data = {};
   try {
     res = await fetch(action === "cockpit" ? API_COCKPIT : API, {
@@ -211,7 +211,8 @@ async function call(action, payload = {}, limit, times = 1) {
   } catch (e) {
     // No answer at all: the connection, not the request. Said once, on the banner.
     if (ctl.signal.aborted) throw noAnswer();
-    if (!late()) netDown();
+    // A save that has waited past the limit is long said to be without an answer: its end says nothing about the line now.
+    if (!late() && performance.now() - began <= apiLimit(limit)) netDown();
     throw Object.assign(new Error(tr("No connection. Check the Wi-Fi or mobile data and try again.")), { status: 0, slow: false });
   } finally { clearTimeout(timer); }
   if (!late()) netUp();
@@ -413,6 +414,16 @@ async function act(action, payload, okMsg) {
   const beside = edit ? null : caretNow() || caretNow(kitUnsavedState.field);     // where the person was typing in it
   renderDrawer();
   if (beside) putCaret(beside);
+  // hit: such an entry is on record (now: what was read). It is this one, or the person says whether theirs is another.
+  const settle = async (hit, now) => {
+    if (hit && hit.sure) { data = now; msg = tr("It was already saved."); return; }
+    if (!open()) throw left();
+    if (!hit) return;
+    const both = await askBoth(edit, action, hit.entry);
+    if (gone()) return;
+    if (!open()) throw left();
+    if (both) had.ids.add(hit.entry.id); else { data = now; msg = tr("Nothing was added."); }
+  };
   try {
     const ends = underWay.has(id) ? earlierEnds(id) : null;      // 15 seconds from now, whatever is read meanwhile
     if (again) {                                     // look first whether it is there after all
@@ -428,17 +439,9 @@ async function act(action, payload, okMsg) {
         if (gone()) return;
         hit = savedAlready(action, now, payload, had);
       }
-      if (hit && hit.sure) { data = now; msg = tr("It was already saved."); }
-      else {
-        if (!open()) throw left();
-        if (hit) {
-          const both = await askBoth(edit, action, hit.entry);
-          if (gone()) return;
-          if (!open()) throw left();
-          if (both) had.ids.add(hit.entry.id); else { data = now; msg = tr("Nothing was added."); }
-        }
-        earlier = !data && had.sent.some((p) => { const x = savedAlready(action, now, p, had); return x && x.sure; });
-      }
+      await settle(hit, now);
+      if (gone()) return;
+      earlier = !data && !had.said && had.sent.some((p) => { const x = savedAlready(action, now, p, had); return x && x.sure; });
     } else if (edit && edit.opened) {
       Object.assign(edit, { waits: true, clash: false });
       const read = async () => { const n = ++cardAsk, now = await readFirst(id); if (!gone() && open()) { Object.assign(S, { card: now, cardSeq: n, cardOld: false }); takeFresh(now); } return now; };
@@ -462,12 +465,18 @@ async function act(action, payload, okMsg) {
       if (gone()) return;
       if (edit ? !open() : S.visit !== visit) throw left();
       if (underWay.has(id)) throw notYet(!!edit);
+      if (twice && edit) {                           // it may have been this very entry, sent before the page was locked
+        const now = await readFirst(id);
+        if (gone()) return;
+        await settle(savedAlready(action, now, payload, had), now);
+        if (gone()) return;
+      }
     }
     if (!data) {
       if (edit) { edit.sentKey = formHolds(edit); edit.cut = w; }
       if (edit && edit.opened) Object.assign(edit, { before: { ...edit.opened }, sent: Object.fromEntries(Object.keys(edit.opened).map((k) => [k, copyOf(held(edit, k))])) });
       if (twice) {                                   // kept while it is under way, whatever page is open (newVisit)
-        w.unsure = { ...had, sent: had.sent.concat(payload), seq: cardAsk, save: w };
+        w.unsure = { ...had, sent: had.sent.concat(payload), seq: cardAsk, save: w, said: false };
         adding.set(id, { ...adding.get(id), [action]: w.unsure });
       }
       sent = true; w.seq = cardAsk;
@@ -530,7 +539,7 @@ function savedHere(w, data, msg) {
 // The client was left meanwhile: the page the person is on stays as it is, and a line says what became of the save.
 function saidElsewhere(w, err, msg) {
   if (err) w.line = toastStay(notSaved(w.id, err));
-  else { toast(w.action === "merge" ? msg : tr("Saved: {id}.", { id: w.id })); refreshBehind(); }
+  else { toast(w.action === "merge" ? msg : tr("Saved: {id}.", { id: w.id })); if (w.unsure) w.unsure.said = true; refreshBehind(); }
   if (S.cardId && [w.id, w.payload.keep, w.payload.drop].includes(S.cardId)) refreshCard();    // its page is open again
 }
 function forgetAdding(w) {

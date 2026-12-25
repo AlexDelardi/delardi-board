@@ -834,6 +834,20 @@ module.exports = async (run, browser) => {
     check(N + "no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
+  // The till was switched to Live since: "not found" then only says that the number belongs to the other mode
+  await run("resumed in Training, the till switched to Live", async () => {
+    const { ctx, page, errors } = await resumed7(), N = "resumed in Training, now Live: ", had = mock.state.tickets.length;
+    mock.switchModeBehind("live");
+    await page.click("#suspend"); await said(page, /switched to live/i); await page.waitForFunction(() => S.mode === "live");
+    await page.click("#suspend"); await said(page, /#7 not found/);
+    await page.waitForTimeout(300);
+    check(N + "the sale keeps its number, and nothing is said about the list", (await onScreen(page)) === "7,1,true" && !/no longer in the list/.test(await toastText(page)) && mock.state.drafts.length === 1, await onScreen(page) + " " + await toastText(page));
+    await toPay(page, { walkIn: false }); await addPay(page, "cash", "245 000 000"); await toReview(page);
+    await page.click("#post"); await page.waitForTimeout(500);
+    check(N + "Post makes no real ticket of it", mock.state.tickets.length === had, String(mock.state.tickets.length - had));
+    check(N + "no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
   await run("suspended, and the list does not come", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await addLine(page, "2000000000031");

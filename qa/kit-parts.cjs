@@ -217,9 +217,9 @@ draw();
   // 8. one Russian word for one meaning, read from the word lists in the built pages (Home keeps its own under names, so it has the second check only)
   const SAID = { 'Your session has expired. Enter your passcode again.': 'Сеанс истёк. Введите код доступа ещё раз.', 'That session is not valid. Enter your passcode again.': 'Сеанс недействителен. Введите код доступа ещё раз.',
     'Something went wrong on the server.': 'Ошибка на сервере.', 'Request failed ({n})': 'Запрос не выполнен ({n})', 'Loading…': 'Загружаем…', 'Saving…': 'Сохраняем…', 'Sending…': 'Отправляем…', 'Updating…': 'Обновляем…', 'Refreshing…': 'Обновляем…', 'Client reference': 'Номер клиента',
-    'Reopen': 'Открыть снова', 'Restore': 'Вернуть', 'Arrived': 'Поступило', 'Note': 'Заметка', 'Training': 'Обучение', 'Telegram lead': 'Обращение из Telegram' };
+    'Reopen': 'Открыть снова', 'Clear filters': 'Сбросить фильтры', 'Restore': 'Вернуть', 'Arrived': 'Поступило', 'Note': 'Заметка', 'Training': 'Обучение', 'Telegram lead': 'Обращение из Telegram' };
   // «Обновляют» and the like are plain words, not what a page says while it works
-  const GONE = /Сесси[яию]|Нет соединения|Ошибка запроса|код\S* клиента|(загружаю|проверяю|сохраняю|отправляю|обновляю|добавляю|удаляю)(?![мт])|(загрузка|отправка|проверка|обновление|сохранение)…|Лиды? из Telegram|примечани|верн(уть|ули|ено) в работу/gi;
+  const GONE = /Сесси[яию]|Нет соединения|Ошибка запроса|код\S* клиента|(загружаю|проверяю|сохраняю|отправляю|обновляю|добавляю|удаляю)(?![мт])|(загрузка|отправка|проверка|обновление|сохранение)…|Лиды? из Telegram|сбросить всё|примечани|верн(уть|ули|ено) в работу/gi;
   const STAYS = { inventory: /"Примечание", "Страна"/g };      // the name of a column in Colibri's file
   for (const id of ['registry', 'inventory', 'crm', 'catalogue', 'access', 'tasks', 'performance', 'home']) {
     const html = read((id === 'home' ? '' : id + '/') + 'index.html'), other = [], gone = (STAYS[id] ? html.replace(STAYS[id], '') : html).match(GONE); let n = 0;

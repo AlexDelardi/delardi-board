@@ -55,7 +55,7 @@ function evaluate(read) {
       ok(r >= least, file + ' ' + what + ' in ' + ink + ' on ' + ground + ': ' + said + ':1, need ' + least + ':1', id, said, file + ': ' + what + ' in ' + ink + ' on ' + ground + ', ' + said + ':1, need ' + least + ':1');
     }
     // words in no other colour: what a rule gives as its text colour is one of these, by name or by its value
-    const names = Object.keys(COLOURS).concat('ink'), values = Object.values(COLOURS);
+    const names = Object.keys(COLOURS), values = Object.values(COLOURS);
     const other = [...new Set([...css.matchAll(/[{;\s]color:\s*([^;}]+)/g)].map(m => m[1].replace(/!important/, '').trim()).filter(c => {
       const v = /^var\(--([a-z0-9-]+)\)$/.exec(c), h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c), full = h && (h[1].length === 3 ? h[1].replace(/./g, '$&$&') : h[1]).toUpperCase();
       return v ? !names.includes(v[1]) : h ? !values.includes(full) : !/^(inherit|transparent|currentcolor)$/i.test(c); }))];

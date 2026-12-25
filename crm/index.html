@@ -1490,7 +1490,7 @@ async function call(action, payload = {}, limit, times = 1) {
   const body = { action, ...payload }, session = S.session;
   if (session) body.token = session.token;
   const asked = S.locked ? startSeq : 0, late = () => asked !== 0 && asked !== startSeq;
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit(limit) * times);
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit(limit) * times), began = performance.now();
   let res, data = {};
   try {
     res = await fetch(action === "cockpit" ? API_COCKPIT : API, {
@@ -1499,7 +1499,7 @@ async function call(action, payload = {}, limit, times = 1) {
     try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; }
   } catch (e) {
     if (ctl.signal.aborted) throw noAnswer();
-    if (!late()) netDown();
+    if (!late() && performance.now() - began <= apiLimit(limit)) netDown();
     throw Object.assign(new Error(tr("No connection. Check the Wi-Fi or mobile data and try again.")), { status: 0, slow: false });
   } finally { clearTimeout(timer); }
   if (!late()) netUp();
@@ -1652,6 +1652,15 @@ async function act(action, payload, okMsg) {
   const beside = edit ? null : caretNow() || caretNow(kitUnsavedState.field);
   renderDrawer();
   if (beside) putCaret(beside);
+  const settle = async (hit, now) => {
+    if (hit && hit.sure) { data = now; msg = tr("It was already saved."); return; }
+    if (!open()) throw left();
+    if (!hit) return;
+    const both = await askBoth(edit, action, hit.entry);
+    if (gone()) return;
+    if (!open()) throw left();
+    if (both) had.ids.add(hit.entry.id); else { data = now; msg = tr("Nothing was added."); }
+  };
   try {
     const ends = underWay.has(id) ? earlierEnds(id) : null;
     if (again) {
@@ -1667,17 +1676,9 @@ async function act(action, payload, okMsg) {
         if (gone()) return;
         hit = savedAlready(action, now, payload, had);
       }
-      if (hit && hit.sure) { data = now; msg = tr("It was already saved."); }
-      else {
-        if (!open()) throw left();
-        if (hit) {
-          const both = await askBoth(edit, action, hit.entry);
-          if (gone()) return;
-          if (!open()) throw left();
-          if (both) had.ids.add(hit.entry.id); else { data = now; msg = tr("Nothing was added."); }
-        }
-        earlier = !data && had.sent.some((p) => { const x = savedAlready(action, now, p, had); return x && x.sure; });
-      }
+      await settle(hit, now);
+      if (gone()) return;
+      earlier = !data && !had.said && had.sent.some((p) => { const x = savedAlready(action, now, p, had); return x && x.sure; });
     } else if (edit && edit.opened) {
       Object.assign(edit, { waits: true, clash: false });
       const read = async () => { const n = ++cardAsk, now = await readFirst(id); if (!gone() && open()) { Object.assign(S, { card: now, cardSeq: n, cardOld: false }); takeFresh(now); } return now; };
@@ -1700,12 +1701,18 @@ async function act(action, payload, okMsg) {
       if (gone()) return;
       if (edit ? !open() : S.visit !== visit) throw left();
       if (underWay.has(id)) throw notYet(!!edit);
+      if (twice && edit) {
+        const now = await readFirst(id);
+        if (gone()) return;
+        await settle(savedAlready(action, now, payload, had), now);
+        if (gone()) return;
+      }
     }
     if (!data) {
       if (edit) { edit.sentKey = formHolds(edit); edit.cut = w; }
       if (edit && edit.opened) Object.assign(edit, { before: { ...edit.opened }, sent: Object.fromEntries(Object.keys(edit.opened).map((k) => [k, copyOf(held(edit, k))])) });
       if (twice) {
-        w.unsure = { ...had, sent: had.sent.concat(payload), seq: cardAsk, save: w };
+        w.unsure = { ...had, sent: had.sent.concat(payload), seq: cardAsk, save: w, said: false };
         adding.set(id, { ...adding.get(id), [action]: w.unsure });
       }
       sent = true; w.seq = cardAsk;
@@ -1760,7 +1767,7 @@ function savedHere(w, data, msg) {
 }
 function saidElsewhere(w, err, msg) {
   if (err) w.line = toastStay(notSaved(w.id, err));
-  else { toast(w.action === "merge" ? msg : tr("Saved: {id}.", { id: w.id })); refreshBehind(); }
+  else { toast(w.action === "merge" ? msg : tr("Saved: {id}.", { id: w.id })); if (w.unsure) w.unsure.said = true; refreshBehind(); }
   if (S.cardId && [w.id, w.payload.keep, w.payload.drop].includes(S.cardId)) refreshCard();
 }
 function forgetAdding(w) {
@@ -8264,12 +8271,12 @@ const callPlain = call;
 call = (action, payload, limit, times) => (action === "client_add" && !times ? sendNew(payload) : callPlain(action, payload, limit, times));
 async function sendNew(payload) {
   const e = S.add, session = S.session, holds = addHolds(e);
-  if (underWay.has(NEW)) {
+  const was = addSent && addSent.form === e ? addSent : null;
+  if (was && underWay.has(NEW)) {
     await earlierEnds(NEW);
     if (S.locked || S.session !== session || S.add !== e) throw unsent(tr("the form was closed first."));
     if (underWay.has(NEW)) throw notYet(true);
   }
-  const was = addSent && addSent.form === e ? addSent : null;
   if (was && was.holds === holds && was.err) { addSent = null; throw was.err; }
   if (was && was.id && !payload.force) {
     if (was.holds === holds) return was.data;

@@ -1,6 +1,6 @@
 # One file per database function
 
-This folder holds the current text of every function in schema `public`: one file per function, 307 today. To
+This folder holds the current text of every function in schema `public`: one file per function, 322 today. To
 read what a function does now, open its file; there is no need to replay the migrations that built it.
 
 ## The rule

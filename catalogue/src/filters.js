@@ -1,6 +1,6 @@
 /* ===========================================================================
    The filter panel of the list: the sort, the groups with their live counts, the
-   price range, "Clear all" and "Show N". It stands on openPanel (floor.js). The filters themselves
+   price range, "Clear filters" and "Show N". It stands on openPanel (floor.js). The filters themselves
    (their address and what is asked of the service) are app.js.
    ========================================================================= */
 Object.assign(RU, {
@@ -70,7 +70,7 @@ function v2Toggle(o, key, value) {
   o[key] = arr.includes(value) ? arr.filter((x) => x !== value) : [...arr, value];
 }
 
-// The filter sheet (U1-3, slice 6.0). Every edit (a chip, a price keystroke, the tick, Clear all, opening the sheet)
+// The filter sheet (U1-3, slice 6.0). Every edit (a chip, a price keystroke, the tick, Clear filters, opening the sheet)
 // raises the request token at once, so an answer on its way is ignored whether it succeeded or failed; the counts are
 // asked again after one pause, the same for every edit. An answer updates the counts, the chips and the button in place:
 // the price fields, the focus, the caret and the sheet's scroll are never rebuilt. The button is off ("Updating…") from
@@ -181,7 +181,7 @@ function renderSheetV2() {
   const scroll = el("div", { class: "scroll" }, groups);
   S.sheetBox.setAttribute("aria-label", tr("Filters"));
   S.sheetBox.replaceChildren(panelHead(tr("Filters")), scroll,
-    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: clearAll, text: tr("Clear all") }), goBtn, said]));
+    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: clearAll, text: tr("Clear filters") }), goBtn, said]));
   S.sheetEls = { sortRow, facetHost, tick, goBtn, said, scroll };
   syncSheetV2();
 }

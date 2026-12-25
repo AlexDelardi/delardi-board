@@ -266,15 +266,15 @@ module.exports = async (browser) => {
     await page.waitForFunction(() => location.hash.includes("pmin=30000000"));
     ok((lastF(log).materials || []).includes("white_gold") && lastF(log).price_min_uzs === 30_000_000, T("and Apply applies both"), lastF(log));
 
-    // Clear all during a request
+    // Clear filters during a request
     await fresh(); await openHeld(); releaseFacets(0); await goState("ready");
     await page.fill(pmax, "70000000");
     await page.click(".sheet .grp:has-text('Brands') .chip:has-text('Aurelle')"); await waitHeld(1);
-    await page.click(".sheet footer .btn:has-text('Clear all')");
+    await page.click(".sheet footer .btn:has-text('Clear filters')");
     g = await go();
-    ok(g.off && g.text === "Updating…" && await page.inputValue(pmax) === "", T("Clear all during a request: off at once, the price fields empty"), g);
+    ok(g.off && g.text === "Updating…" && await page.inputValue(pmax) === "", T("Clear filters during a request: off at once, the price fields empty"), g);
     releaseFacets(0, "ok", setTotal(7)); await page.waitForTimeout(150);
-    ok((await go()).state === "busy", T("the answer from before Clear all is ignored"), await go());
+    ok((await go()).state === "busy", T("the answer from before Clear filters is ignored"), await go());
     await waitHeld(1); releaseFacets(0); await goState("ready");
     ok((await go()).text === "Show " + inStock && await page.getAttribute(".sheet .grp:has-text('Brands') .chip:has-text('Aurelle')", "aria-pressed") === "false", T("then the count of the cleared filters (In stock, the default)"), await go());
 

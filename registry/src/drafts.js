@@ -118,7 +118,7 @@ async function suspendSale() {
     else if (notKnown(e)) {
       toast(notKnownText(e, tr("It is not known whether the sale was suspended. Look in Suspended before you do it again.")), true, s);
       loadDrafts();                                // the number on the button, as it is now
-    } else if (e.status !== 401) { toast(e.message, true, s); numberGone(s, e, S.mode); }
+    } else if (e.status !== 401) { toast(e.message, true, s); numberGone(s, e); }
   } finally { suspending = false; }
 }
 // The client of a suspended sale in words: the name (with the Clients right), the reference, the new client or Walk-in.
@@ -148,7 +148,7 @@ function draftSummary(d) {
 }
 function draftToSale(d) {
   const s = newSale();
-  Object.assign(s, { draft_id: d.draft_id, client_id: d.client_id || null, client_name: d.client_name || null, walk_in: !!d.walk_in,
+  Object.assign(s, { draft_id: d.draft_id, draft_mode: d.mode, client_id: d.client_id || null, client_name: d.client_name || null, walk_in: !!d.walk_in,
     seller: d.seller || "", discount_reason: d.discount_reason || "" });
   // wave 4.2b: the new client held with it, as a form only with the Clients edit right; without it the page only says a
   // new client is held (s.held_new) and never sends the form, so suspending again keeps it
@@ -188,15 +188,15 @@ async function resumeDraft(d, ask) {
    suspended in (pay.js otherModeOk), and a new client that only the suspended sale held is gone with it. The page is not
    drawn again: something may be half typed there. */
 function letDraftGo(s, mode) {
-  s.draft_id = null; s.cancel_asked = undefined;
+  s.draft_id = null; s.draft_mode = undefined; s.cancel_asked = undefined;
   s.made_in = s.made_in || mode;
   s.held_new = null;
   document.querySelectorAll("#screen-sale .resumed, #held-new-client").forEach((n) => n.remove());
   saveBack();
 }
 /* Cancel was asked for the suspended sale on screen and never answered with a yes (s.cancel_asked: the mode it is suspended
-   in), or the server refused a Suspend or a Post because the number is not there (numberGone). list: the suspended sales of that mode, really read now. A number in it: nothing is known yet, the request may still
-   arrive. A number not in it never comes back (pos_cancel_draft, pos_post_sale and pos_clear_training delete it, nothing
+   in), or the server refused a Suspend or a Post because the number is not there (numberGone). list: the suspended sales
+   of that mode, really read now. A number in it: nothing is known yet, the request may still arrive. A number not in it never comes back (pos_cancel_draft, pos_post_sale and pos_clear_training delete it, nothing
    else does), and the server refuses every Suspend and Post that names it. Which of them it was, the list does not say:
    so the words do not either. Without the number the pieces guard the sale: one that a colleague posted is sold, and the
    database refuses to sell it again (in Training no piece is sold, and nothing is real).
@@ -209,11 +209,14 @@ function draftGone(list, mode) {
   toast([tr("Suspended sale #{n} is no longer in the list. The till cannot tell whether it was cancelled or posted in the meantime. What is on screen is a new sale now: look in Tickets before you post it.", { n }),
     backWarning()].filter(Boolean).join(" "), true);
 }
-// Refused because the suspended sale is not there (a colleague cancelled or posted it): the list is read, and draftGone says it.
-function numberGone(s, e, mode) {
+// Refused because the suspended sale is not there (a colleague cancelled or posted it): the list is read, and draftGone says
+// it. The server says "not found" as well when the number belongs to the other mode, so only the list of the mode the sale
+// was suspended in counts (s.draft_mode): a practice sale resumed before the switch to Live keeps its number, and with it
+// the refusal to become a real one.
+function numberGone(s, e) {
   const m = /^suspended sale (\d+) (not found|no longer exists)$/.exec(e.raw || "");
-  if (!m || Number(m[1]) !== Number(s.draft_id)) return;
-  s.cancel_asked = mode; saveBack(); loadDrafts();
+  if (!m || Number(m[1]) !== Number(s.draft_id) || !s.draft_mode) return;
+  s.cancel_asked = s.draft_mode; saveBack(); loadDrafts();
 }
 async function cancelDraft(d) {
   if (draftHeld(d.draft_id)) { toast(tr("Part of a sale with unknown status: check Tickets first."), true); return false; }   // kept with the case

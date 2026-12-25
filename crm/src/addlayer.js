@@ -3,7 +3,8 @@
    what this file does here): on the kit's controller, so that the focus goes into the form, stays in it and goes back to
    the button, and the page behind is shut. Escape and a press beside it ask first when something is typed (typing.js).
    Its save is a write as any other (sendWrite, app.js): after 20 seconds the form is free, the request stays under way, the next
-   press waits for it and takes its late answer, so nobody is added twice.
+   press in that form waits for it and takes its late answer, so nobody is added twice. A form opened since is another client and
+   does not wait: the service itself refuses a number or a name that is on file.
    ========================================================================= */
 let addLayer = null;
 const drawAddClient = renderAddClient, dropAddClient = closeAddClient;
@@ -35,12 +36,12 @@ const callPlain = call;
 call = (action, payload, limit, times) => (action === "client_add" && !times ? sendNew(payload) : callPlain(action, payload, limit, times));
 async function sendNew(payload) {
   const e = S.add, session = S.session, holds = addHolds(e);
-  if (underWay.has(NEW)) {
+  const was = addSent && addSent.form === e ? addSent : null;
+  if (was && underWay.has(NEW)) {
     await earlierEnds(NEW);
     if (S.locked || S.session !== session || S.add !== e) throw unsent(tr("the form was closed first."));
     if (underWay.has(NEW)) throw notYet(true);
   }
-  const was = addSent && addSent.form === e ? addSent : null;
   if (was && was.holds === holds && was.err) { addSent = null; throw was.err; }
   if (was && was.id && !payload.force) {             // the earlier one is on file: this is it, or the person says that it is another
     if (was.holds === holds) return was.data;
