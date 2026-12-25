@@ -1,10 +1,8 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. `20270105_cat_fold_01_level.sql` and
-`20270106_cat_fold_02_page.sql` ("Catalogue: one card per design", steps 1 and 2) are live and leave with the next refresh.
-Step 3 (`20270107_cat_fold_03_arrivals.sql`) and `20270108_perf_w6_01_figures.sql` (the last section) are not named in
-`qa/applied-migrations.txt` yet. The sections before these describe migrations that are live and in `archive/`.
+and the ones gone live since the baseline was last refreshed. `20270109_tsk_w6_01_sensitive_owner.sql` (the last section)
+waits for its go-live. The sections before it describe migrations that are live and in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
@@ -568,3 +566,23 @@ Test: `db/tests/cat_t11_fold_arrivals.sql`.
 
 Order: this migration, the drift check and its record, then the merge. The page and the service from before work with it.
 Undo: `db/rollback/perf_w6_01_figures_rollback.sql`. Test: `db/tests/perf_t8_figures.sql`.
+
+## Tasks: a sensitive task and who may see it (slice 6.6)
+
+`20270109_tsk_w6_01_sensitive_owner.sql`. Functions only: `tsk_snapshot` and `tsk_save`. No table, no data, no right.
+
+- **A sensitive task is not given to somebody who cannot see sensitive tasks** (the owner, 25 Dec 2026). `tsk_save` refuses it
+  with "That person cannot see sensitive tasks. Choose another person." It asks when the save changes the owner or the mark, of
+  the row as it is under the lock: giving, marking, both at once, a new task. Before, the task was saved and left that person's
+  list, and nobody was told.
+- Who may see them is the rule of `tsk_me`: switched on, with the sensitive right and with Backoffice. So a task whose owner is
+  switched off, or is a name from the old Board, cannot be marked sensitive either. A task with no owner can.
+- A task that stands that way already (its owner lost the right since) can still be changed in every other field.
+- `tsk_snapshot`: each person in `people` has the key `sensitive`, so that the page can say it before saving. Only a person who may
+  see sensitive tasks themselves gets the key; for everybody else it is absent.
+
+Order: this migration, the drift check and its record, then the merge. The page and the service from before work with it, and the
+service needs no deploy: it passes both answers on as they are.
+Undo: `db/rollback/tsk_w6_01_sensitive_owner_rollback.sql`. Tests: `db/tests/tsk_t5_sensitive_owner.sql`,
+`db/tests/tsk_t6_same_answers.sql` (the functions of before beside today's); `tsk_t2_archive.sql` undoes this step first and applies it
+again.
