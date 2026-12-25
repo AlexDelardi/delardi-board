@@ -27,7 +27,15 @@ module.exports = async (run, browser) => {
     await page.click(await cell(page, "Zz Lena Lead", "can_edit_stock"));
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Zz Lena Lead: Edit stock records is on.");
     check("rights: toggling Edit stock records sends can_edit_stock", callsOf("set_right").slice(-1)[0].right === "can_edit_stock" && person("Zz Lena Lead").rights.can_edit_stock === true);
+    // it takes "Edit stock records" with it: asked first, both named, as in Performance
+    const offCalls = callsOf("set_right").length;
     await page.click(await cell(page, "Zz Lena Lead", "can_manage_stock"));
+    const ms = await cfInfo(page);
+    check("rights: Manage stock off with Edit stock records on asks first and names both", ms.title === 'Take "Manage stock" from Zz Lena Lead? "Edit stock records" goes too.' && /"Edit stock records" needs "Manage stock"\./.test(ms.text) && ms.ok === "Take both away" && ms.danger && ms.focus
+      && rowsAre(ms, [["Manage stock", "On", "Off"], ["Edit stock records", "On", "Off"]]) && callsOf("set_right").length === offCalls, ms);
+    await no(page);
+    check("rights: Cancel sends nothing, both stay on", callsOf("set_right").length === offCalls && person("Zz Lena Lead").rights.can_manage_stock && person("Zz Lena Lead").rights.can_edit_stock && (await page.getAttribute(await cell(page, "Zz Lena Lead", "can_edit_stock"), "aria-pressed")) === "true");
+    await page.click(await cell(page, "Zz Lena Lead", "can_manage_stock")); await yes(page);
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Zz Lena Lead: Manage stock is off.");
     check("rights: Manage stock off shows both boxes off, from the server's answer, and the edit box is disabled", (await page.getAttribute(await cell(page, "Zz Lena Lead", "can_manage_stock"), "aria-pressed")) === "false" && (await page.getAttribute(await cell(page, "Zz Lena Lead", "can_edit_stock"), "aria-pressed")) === "false" && await page.isDisabled(await cell(page, "Zz Lena Lead", "can_edit_stock")) && !person("Zz Lena Lead").rights.can_edit_stock);
     await page.waitForFunction(() => /Edit stock records: off/.test(document.querySelector("#history").textContent));
@@ -129,10 +137,27 @@ module.exports = async (run, browser) => {
       await no(page);
     }
     check("guarded: all seven sensitive rights ask first, the two new Performance rights among them", asked.length === 7 && asked.every(Boolean), asked);
-    // a database refusal: edit performance without view
-    await page.click(await cell(page, "Zz Lena Lead", "can_edit_performance")); await yes(page);
-    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
-    check("guarded: a refusal from the database is shown as it is said, and the switch is back as it was", (await toastText(page)) === "Give the right to see Performance first." && (await page.getAttribute(await cell(page, "Zz Lena Lead", "can_edit_performance"), "aria-pressed")) === "false" && !person("Zz Lena Lead").rights.can_edit_performance && await page.isEnabled(await cell(page, "Zz Lena Lead", "can_edit_performance")));
+    // without See Performance the two that need it cannot be pressed, and say why
+    const c1 = callsOf("set_right").length;
+    for (const k of ["can_edit_performance", "can_view_manager_kpis"]) {
+      const sel = await cell(page, "Zz Lena Lead", k);
+      await page.click(sel, { force: true, timeout: 1500 }).catch(() => {});
+      check("guarded: " + k + " without See Performance cannot be pressed, and says what it needs", await page.isDisabled(sel) && /Needs "See Performance"\./.test(await page.textContent(sel)) && !(await page.$(CF)) && callsOf("set_right").length === c1);
+    }
+    // a database refusal: See Performance was taken away meanwhile, and the page does not know it yet
+    const refused = async (k) => {
+      const see = await cell(page, "Zz Peter Peek", "can_view_performance"), sel = await cell(page, "Zz Peter Peek", k);
+      person("Zz Peter Peek").rights.can_view_performance = false;
+      await page.click(sel); await yes(page);
+      await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+      const said = await toastText(page);
+      await page.waitForSelector(see + '[aria-pressed="false"]');
+      return said === "Give the right to see Performance first." && (await page.getAttribute(sel, "aria-pressed")) === "false" && !person("Zz Peter Peek").rights[k];
+    };
+    const wasRefused = await refused("can_edit_performance");
+    person("Zz Peter Peek").rights.can_view_performance = true;
+    await page.click("#refresh"); await page.waitForSelector((await cell(page, "Zz Peter Peek", "can_view_performance")) + '[aria-pressed="true"]');
+    check("guarded: a refusal from the database is shown as it is said, and the switch is back as it was", wasRefused && await page.isEnabled(await cell(page, "Zz Peter Peek", "can_edit_performance")));
     // my own access: still not tappable
     check("guarded: my own access to this tool is still not tappable", await page.isDisabled(await cell(page, "Zz Tessa Boss", "can_manage_access")));
     // switching See Performance off for someone who has Edit Performance asks first, naming both; Cancel changes nothing
@@ -161,9 +186,9 @@ module.exports = async (run, browser) => {
     // the two new Performance rights: their words; "Managers' KPIs" needs See Performance and goes off with it; "My performance" stands alone
     check("rights: Managers' KPIs and My performance follow, each with its hint", /Managers' KPIs/.test(await page.textContent('#rights-host .cell[data-right="can_view_manager_kpis"]')) && /See and edit the managers' scorecards\./.test(await page.textContent('#rights-host .cell[data-right="can_view_manager_kpis"]'))
       && /My performance/.test(await page.textContent('#rights-host .cell[data-right="can_view_my_performance"]')) && /See own target, sales and programmes\./.test(await page.textContent('#rights-host .cell[data-right="can_view_my_performance"]')));
-    await page.click(await cell(page, "Zz Peter Peek", "can_view_manager_kpis")); await yes(page);
-    await page.waitForFunction(() => /Give the right to see Performance first\./.test(document.querySelector("#toast").textContent));
-    check("managers: refused without See Performance, in the database's words, and the switch stays off", !person("Zz Peter Peek").rights.can_view_manager_kpis && (await page.getAttribute(await cell(page, "Zz Peter Peek", "can_view_manager_kpis"), "aria-pressed")) === "false");
+    await page.click(await cell(page, "Zz Peter Peek", "can_view_performance"));
+    await page.waitForFunction(() => /Zz Peter Peek: See Performance is on/.test(document.querySelector("#toast").textContent));
+    check("managers: refused without See Performance, in the database's words, and the switch stays off", await refused("can_view_manager_kpis"));
     await page.click(await cell(page, "Zz Peter Peek", "can_view_my_performance")); await yes(page);
     await page.waitForFunction(() => /Zz Peter Peek: My performance is on/.test(document.querySelector("#toast").textContent));
     check("my performance: given without See Performance", person("Zz Peter Peek").rights.can_view_my_performance && !person("Zz Peter Peek").rights.can_view_performance);
@@ -202,5 +227,52 @@ module.exports = async (run, browser) => {
     await ph.page.waitForSelector(CF);
     check("guarded (phone): the list asks too, and Cancel sends nothing", /^Give Zz Rita Rep the right "Void a sale"\?$/.test(await ph.page.textContent(".kit-confirm .kit-dlg-title")) && (await no(ph.page), callsOf("set_right").length === m0) && /Off$/.test((await ph.page.textContent('.cell.row[data-right="can_void_sales"]')).trim()));
     await ph.ctx.close();
+  });
+
+  // A right that goes with another one: what is not known, or on its way, of one of them holds the others too.
+  await run("linked rights, not known", async () => {
+    const drop = (...actions) => actions.forEach((a) => { mock.lost[a] = "drop"; });
+    const settled = (page) => page.waitForFunction(() => !saveNow && !Object.keys(S.saves).length && !S.snap.busy);
+    const PERF = ["can_view_performance", "can_edit_performance", "can_view_manager_kpis"], STOCK = ["can_manage_stock", "can_edit_stock"];
+    // what stands on the screen of these rights: "on", "off", or "?" for not known; with "!" when it can be pressed
+    const seen = (page, keys) => page.evaluate((keys) => keys.map((k) => { const n = document.querySelector(`#rights-host [data-right="${k}"]`), p = n.getAttribute("aria-pressed");
+      return (p === null ? (/Not known/.test(n.textContent) ? "?" : "nothing") : p === "true" ? "on" : "off") + (n.localName === "button" && !n.disabled ? "!" : ""); }).join(" "), keys);
+    // the counts: beside the name, and in the list
+    const numbers = (page) => page.evaluate(() => [document.querySelector("#rights-n").textContent, document.querySelector(".person.is-chosen .person-end .num").textContent, document.querySelector(".person.is-chosen .person-end .num").getAttribute("aria-label")]);
+    for (const [who, keys] of [["Zz Peter Peek", PERF], ["Zz Lena Lead", STOCK]]) {
+      mock.reset();
+      for (const k of keys) person(who).rights[k] = true;
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/rights", keep: true }), had = mock.RIGHTS.filter((k) => person(who).rights[k]).length;
+      const first = await cell(page, who, keys[0]), name = keys[0];
+      check(name + " and what goes with it: on, and the count is a number", (await seen(page, keys)) === keys.map(() => "on!").join(" ") && (await numbers(page)).join("|") === `${had} of 25 rights|${had} / 25|${had} of 25 rights`, await numbers(page));
+      // off, and neither the answer nor the reading comes
+      drop("set_right", "snapshot"); await page.click(first); await yes(page); await page.waitForSelector(first + " .again");
+      check(name + " off, the answer lost: every right that goes with it is not known, and none can be pressed", (await seen(page, keys)) === keys.map(() => "?").join(" "), await seen(page, keys));
+      check(name + " off, the answer lost: no count claims a number", (await numbers(page)).every((t) => !/\d+ (of|\/)/.test(t) && /\?/.test(t)), await numbers(page));
+      check(name + " off, the answer lost: the other rights stand and work", (await seen(page, ["can_view_crm"])) === "on!");
+      await page.click(first + " .again"); await settled(page);
+      check(name + " off, read again: all are off, the ones that need it cannot be pressed, the count is a number again", (await seen(page, keys)) === ["off!"].concat(keys.slice(1).map(() => "off")).join(" ") && (await numbers(page))[0] === `${had - keys.length} of 25 rights`, [await seen(page, keys), await numbers(page)]);
+      // on again, lost the same way
+      drop("set_right", "snapshot"); await page.click(first); await page.waitForSelector(first + " .again");
+      check(name + " on, the answer lost: what needs it is not known either, and cannot be pressed", (await seen(page, keys)) === keys.map(() => "?").join(" "), await seen(page, keys));
+      check(name + " on, the answer lost: no count claims a number", (await numbers(page)).every((t) => !/\d+ (of|\/)/.test(t)), await numbers(page));
+      await page.click(first + " .again"); await settled(page);
+      check(name + " on, read again: on, and what needs it can be pressed", (await seen(page, keys)) === ["on!"].concat(keys.slice(1).map(() => "off!")).join(" "), await seen(page, keys));
+      // on its way: what needs it waits, and says for what
+      await page.click(first); await settled(page);
+      mock.delay.set_right = 600; await page.click(first); await page.waitForTimeout(80);
+      check(name + " on its way: what needs it cannot be pressed, and says why", (await seen(page, keys)) === keys.map(() => "off").join(" ") && await page.$$eval("#rights-host .cell", (ns, keys) => ns.filter((n) => keys.includes(n.dataset.right)).every((n) => /Waits for "(See Performance|Manage stock)"\./.test(n.textContent)), keys.slice(1)), await seen(page, keys));
+      await settled(page);
+      // the other way round: while one that needs it is on its way or not known, it stays, or it could go off without the question that names both
+      await page.click(await cell(page, who, keys[1])); if (keys === PERF) await yes(page);
+      await page.waitForTimeout(80);
+      check(keys[1] + " on its way: " + name + " waits for it", !/!/.test((await seen(page, keys)).split(" ").slice(0, 2).join()), await seen(page, keys));
+      await settled(page); delete mock.delay.set_right;
+      check(keys[1] + " answered: both are on and can be pressed", (await seen(page, keys.slice(0, 2))) === "on! on!", await seen(page, keys));
+      drop("set_right", "snapshot"); await page.click(await cell(page, who, keys[1])); if (keys === PERF) await yes(page); await page.waitForSelector((await cell(page, who, keys[1])) + " .again");
+      check(keys[1] + " not known: " + name + " stands as on and waits", (await seen(page, keys.slice(0, 2))) === "on ?" && (await numbers(page)).every((t) => !/\d+ (of|\/)/.test(t)), [await seen(page, keys), await numbers(page)]);
+      check(name + ": no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
   });
 };

@@ -2537,7 +2537,7 @@ const rightKeys = () => GROUPS.flatMap(([, rs]) => rs.map(([k]) => k)).filter((k
 const isMe = (p) => p && p.person_id === me().person_id;
 const usesTasks = (p) => !!(p.rights && (p.rights.can_use_floor_tasks || p.rights.can_use_backoffice_tasks));
 const takersFor = (p) => activePeople().filter((x) => x.person_id !== p.person_id && usesTasks(x));
-const rightsOn = (p) => rightKeys().filter((k) => p.rights[k]).length;
+const rightsOn = (p) => (rightKeys().some((k) => rightUnsure(p, k)) ? "?" : rightKeys().filter((k) => p.rights[k]).length);
 function putPerson(p) {
   if (!S.doc || !p) return;
   const i = S.doc.people.findIndex((x) => x.person_id === p.person_id);
@@ -3265,32 +3265,44 @@ function historyBox(personId) { return null; }
 
 Object.assign(RU, {
   "Rights of {name}": "Права: {name}", "Tap a right to switch it on or off. It takes effect at once.": "Нажмите на право, чтобы включить или выключить его. Изменение действует сразу.",
+  'Needs "{right}".': "Нужно право «{right}».", 'Waits for "{right}".': "Ждёт ответа по праву «{right}».", 'It goes with "{right}", and that is not known.': "Зависит от права «{right}», а о нём ничего не известно.",
+  '"{right}"': "«{right}»", "and": "и",
   "{name} is switched off. These rights come back when the person is switched on.": "{name}: отключён. Эти права вернутся, когда человека включат.",
 });
 const rightKey = (p, key) => "right|" + p.person_id + "|" + key;
-async function setRight(p, key, on) {
-  const id = rightKey(p, key);
-  if (S.saves[id]) return;
-  const also = key === "can_view_performance" && !on ? NEEDS_PERF.filter((k) => p.rights[k]) : [];
+const GOES_WITH = { can_view_performance: NEEDS_PERF, can_manage_stock: ["can_edit_stock"] };
+const NEEDS = Object.fromEntries(Object.entries(GOES_WITH).flatMap(([k, ks]) => ks.map((x) => [x, k])));
+const goesWith = (p, key) => (GOES_WITH[key] || []).filter((k) => p.rights[k]);
+const rightUnsure = (p, key) => unsureAt(rightKey(p, key)) || (!!NEEDS[key] && unsureAt(rightKey(p, NEEDS[key])));
+const waitsFor = (p, key) => [NEEDS[key]].concat(GOES_WITH[key] || []).find((k) => k && S.saves[rightKey(p, k)]) || null;
+const rightName = (key) => tr(RIGHT_LABEL[key]);
+const named = (keys) => keys.map((k) => tr('"{right}"', { right: rightName(k) })).join(" " + tr("and") + " ");
+async function setRight(id, key, on) {
+  const p = personById(id), held = () => S.locked || !personById(id) || S.saves[rightKey(p, key)] || waitsFor(p, key);
+  if (!p || held()) return;
+  const also = on ? [] : goesWith(p, key), vars = { name: p.name, right: rightName(key) };
   if (also.length) {
-    const vars = { name: p.name, right: tr(RIGHT_LABEL.can_view_performance), also: tr(RIGHT_LABEL[also[0]]), also2: also[1] ? tr(RIGHT_LABEL[also[1]]) : "" };
+    Object.assign(vars, { also: rightName(also[0]), also2: also[1] ? rightName(also[1]) : "" });
     const two = also.length > 1;
     const yes = await kitConfirm({ title: tr(two ? 'Take "{right}" from {name}? "{also}" and "{also2}" go too.' : 'Take "{right}" from {name}? "{also}" goes too.', vars),
       body: tr(two ? '"{also}" and "{also2}" need "{right}".' : '"{also}" needs "{right}".', vars),
-      changes: [{ label: vars.right, was: tr("On"), becomes: tr("Off") }].concat(also.map((k) => ({ label: tr(RIGHT_LABEL[k]), was: tr("On"), becomes: tr("Off") }))),
+      changes: [key].concat(also).map((k) => ({ label: rightName(k), was: tr("On"), becomes: tr("Off") })),
       ok: tr(two ? "Take all three away" : "Take both away"), danger: true, lang: LANG });
-    if (!yes || S.locked || S.saves[id]) return;
+    if (!yes) return;
   } else if (GUARDED.has(key)) {
-    const vars = { name: p.name, right: tr(RIGHT_LABEL[key]) };
     const yes = await kitConfirm({ title: on ? tr('Give {name} the right "{right}"?', vars) : tr('Take the right "{right}" from {name}?', vars),
       body: tr(RIGHT_HINT[key]), changes: [{ label: vars.right, was: tr(on ? "Off" : "On"), becomes: tr(on ? "On" : "Off") }],
       ok: tr(on ? "Give the right" : "Take the right away"), danger: !on, lang: LANG });
-    if (!yes || S.locked || S.saves[id]) return;
+    if (!yes) return;
   }
-  const said = tr(on ? "{name}: {right} is on." : "{name}: {right} is off.", { name: p.name, right: tr(RIGHT_LABEL[key]) });
-  const done = saveRun({ key: id, kind: "snap",
-    send: () => api("set_right", { person_id: p.person_id, right: key, on }),
-    stands: () => { const x = personById(p.person_id); return !!x && !!x.rights[key] === on; },
+  if (held()) return;
+  const now = personById(id);
+  if (!!now.rights[key] === on) return;
+  if (!on && goesWith(now, key).join() !== also.join()) return setRight(id, key, on);
+  const said = tr(on ? "{name}: {right} is on." : "{name}: {right} is off.", vars);
+  const done = saveRun({ key: rightKey(p, key), kind: "snap",
+    send: () => api("set_right", { person_id: id, right: key, on }),
+    stands: () => { const x = personById(id); return !!x && !!x.rights[key] === on; },
     took: (r) => { if (r) putPerson(r); toast(savedSay(r, said)); renderAll(); if (r) load("snap", true); },
     failed: (e, why) => { toast(why, true); renderAll(); load("snap", true); },
     unsure: renderAll });
@@ -3298,16 +3310,19 @@ async function setRight(p, key, on) {
   await done;
 }
 function rightRow(p, key) {
-  const on = !!p.rights[key], lockedOn = key === "can_manage_access" && isMe(p) && on, id = rightKey(p, key);
-  const needsManage = key === "can_edit_stock" && !p.rights.can_manage_stock;
-  const label = p.name + ": " + tr(RIGHT_LABEL[key]);
-  const words = (what) => el("span", { class: "row-l" }, el("span", { class: "row-name", text: tr(RIGHT_LABEL[key]) }), el("span", { class: "small row-what", text: what }));
-  if (unsureAt(id)) return el("div", { class: "cell row unsure", role: "group", "aria-label": label + ": " + tr("Not known"), "data-person": p.person_id, "data-right": key },
-    words(tr("No answer came. It is not known whether this was saved.")), el("span", { class: "row-end" }, el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), againBtn("snap")));
-  return el("button", { type: "button", class: "cell row", "aria-pressed": on ? "true" : "false", "aria-label": label, "data-person": p.person_id, "data-right": key,
-    title: lockedOn ? tr("You cannot remove your own access to this tool.") : needsManage ? tr('Needs "Manage stock".') : label,
-    disabled: lockedOn || needsManage || S.saves[id] ? true : null, onclick: () => setRight(p, key, !on) },
-    words(needsManage ? tr('Needs "Manage stock".') : tr(RIGHT_HINT[key])), el("span", { class: "tag " + (on ? "act" : "line"), text: tr(on ? "On" : "Off") }));
+  const on = !!p.rights[key], own = key === "can_manage_access" && isMe(p) && on, wait = waitsFor(p, key), needs = !on && NEEDS[key] && !p.rights[NEEDS[key]] ? NEEDS[key] : null;
+  const label = p.name + ": " + rightName(key);
+  const words = (why) => el("span", { class: "row-l" }, el("span", { class: "row-name", text: rightName(key) }), el("span", { class: "small row-what", text: tr(RIGHT_HINT[key]) }), why ? el("span", { class: "small row-what row-why", text: why }) : null);
+  if (rightUnsure(p, key)) {
+    const mine = unsureAt(rightKey(p, key));
+    return el("div", { class: "cell row unsure", role: "group", "aria-label": label + ": " + tr("Not known"), "data-person": p.person_id, "data-right": key },
+      words(mine ? tr("No answer came. It is not known whether this was saved.") : tr('It goes with "{right}", and that is not known.', { right: rightName(NEEDS[key]) })),
+      el("span", { class: "row-end" }, el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), mine ? againBtn("snap") : null));
+  }
+  const why = own ? tr("You cannot remove your own access to this tool.") : wait ? tr('Waits for "{right}".', { right: rightName(wait) }) : needs ? tr('Needs "{right}".', { right: rightName(needs) }) : null;
+  return el("button", { type: "button", class: "cell row", "aria-pressed": on ? "true" : "false", "aria-label": label, "data-person": p.person_id, "data-right": key, title: why || label,
+    disabled: why || S.saves[rightKey(p, key)] ? true : null, onclick: () => setRight(p.person_id, key, !on) },
+    words(why), el("span", { class: "tag " + (on ? "act" : "line"), text: tr(on ? "On" : "Off") }));
 }
 function rightsBox(p) {
   const keys = rightKeys();

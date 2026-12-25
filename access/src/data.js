@@ -115,7 +115,8 @@ const isMe = (p) => p && p.person_id === me().person_id;
 // the order of the People list (the database checks the same; test logins are not offered).
 const usesTasks = (p) => !!(p.rights && (p.rights.can_use_floor_tasks || p.rights.can_use_backoffice_tasks));
 const takersFor = (p) => activePeople().filter((x) => x.person_id !== p.person_id && usesTasks(x));
-const rightsOn = (p) => rightKeys().filter((k) => p.rights[k]).length;
+// How many rights; "?" while one of them is not known (rights.js): no number is claimed then.
+const rightsOn = (p) => (rightKeys().some((k) => rightUnsure(p, k)) ? "?" : rightKeys().filter((k) => p.rights[k]).length);
 function putPerson(p) {
   if (!S.doc || !p) return;
   const i = S.doc.people.findIndex((x) => x.person_id === p.person_id);
