@@ -36,6 +36,7 @@ Object.assign(RU, {
   "Show all {n}": "Показать все {n}",
   "to order": "под заказ",
   "Sizes to order: {s}": "Размеры под заказ: {s}",
+  "Chosen when ordering": "Выбирается при заказе",
   "Can also be ordered": "Также можно заказать",
   "sizes {s}": "размеры {s}",
   "Shipped {date}": "Отправлено {date}",
@@ -165,6 +166,9 @@ const SPEC_ONLY_FOR = {
   chain_or_bracelet_length_cm: ["necklace", "bracelet"], adjustable_length: ["necklace", "bracelet"],
   earring_fastening: ["earrings"], clasp_type: ["necklace", "bracelet"],
 };
+// 25 Dec 2026: facts that exist only once a piece is made. A colour shown as "to order" leaves their empty rows out;
+// a value on file (the brand's standard) is shown.
+const ONCE_MADE = new Set(["certificate", "ring_size", "total_weight_g", "centre_stone_colour_clarity"]);
 // Short enumerated values read in Russian; free text stays as written (the RU pass comes later).
 const VALUE_RU = {
   yes: "да", no: "нет", women: "женское", men: "мужское", unisex: "унисекс", automatic: "автоматический", quartz: "кварцевый",
@@ -420,9 +424,10 @@ function renderModel() {
   // v13: a piece with no stones (the app's convention is an empty stone_keys —
   // the same as the "no stones" filter) reads one "No stones" line instead of a
   // column of empty stone rows. Watches and accessories have no stones block.
-  const noStones = m.category === "jewellery" && (m.stone_keys || []).length === 0;
+  const noStones = m.category === "jewellery" && (m.stone_keys || []).length === 0 && !(A.stones && A.stones.value);   // a stone the filters do not know (tourmaline) is still a stone
+  const orderedOnly = availOf(v) === "order";
   const sizeFact = (() => {
-    if (m.retail_category === "ring") return sizes.length ? { value: sizes.join(", "), flag: "colibri_only" } : A.ring_size;
+    if (m.retail_category === "ring") return sizes.length ? { value: sizes.join(", "), flag: "colibri_only" } : A.ring_size || (orderedOnly ? { value: tr("Chosen when ordering") } : null);
     if (m.category === "watch") return A.case_diameter_mm ? { ...A.case_diameter_mm, value: withUnit("case_diameter_mm", A.case_diameter_mm.value) } : null;
     if (A.chain_or_bracelet_length_cm) return { ...A.chain_or_bracelet_length_cm, value: withUnit("chain_or_bracelet_length_cm", A.chain_or_bracelet_length_cm.value) };
     return A.dimensions || null;
@@ -532,7 +537,8 @@ function renderModel() {
   const extraKeys = Object.keys(A).filter((k) => ATTR[k] && ATTR[k].l && !SPEC_SKIP.has(k) && !exp.some((e) => e.key === k));
   // v13: a row for a spec that doesn't apply to this kind of piece is dropped
   // when empty (kept when it has a value).
-  const rcOK = (k) => !SPEC_ONLY_FOR[k] || SPEC_ONLY_FOR[k].includes(m.retail_category);
+  const filled = (k) => !!(A[k] && A[k].value);
+  const rcOK = (k) => (!SPEC_ONLY_FOR[k] || SPEC_ONLY_FOR[k].includes(m.retail_category)) && !(orderedOnly && ONCE_MADE.has(k) && !filled(k));
   const specSections = SECTIONS.map(([sec, label]) => {
     // v13: a stoneless piece shows one "No stones" line in place of the block.
     if (sec === "stones" && noStones) {
@@ -554,7 +560,7 @@ function renderModel() {
   // The counter reflects what the page actually shows: applicable keys only, and
   // "No stones" counts as one filled detail.
   const applExp = exp.filter((e) => rcOK(e.key) && !(noStones && e.section === "stones"));
-  const have = applExp.filter((e) => A[e.key] && A[e.key].value).length + (noStones ? 1 : 0);
+  const have = applExp.filter((e) => filled(e.key)).length + (noStones ? 1 : 0);
   const total = applExp.length + (noStones ? 1 : 0);
   const specs = !specSections.length ? null : el("section", { class: "frame specs" }, [
     el("div", { class: "phead" }, [el("h2", { class: "h2", text: tr("Specifications") }), S.client ? null : el("span", { class: "muted", text: tr("{a} of {b} details on file", { a: have, b: total }) })]),
