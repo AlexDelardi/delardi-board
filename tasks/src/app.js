@@ -107,7 +107,7 @@ function lockDown() {
   sstore(ACTIVE_KEY, null);
   S.locked = true;
   loadSeq++;
-  S.doc = null; S.err = S.staleErr = null; S.loading = false; S.panel = null; S.archive = null; restored.clear();
+  S.doc = null; S.err = S.staleErr = null; S.loading = false; S.panel = null; S.archive = null; restored.clear(); leftNew = [];
   S.filters = noFilters(); sstore(FILTERS_KEY, null);
   kitMenuClose();                                  // the menu, and the open task where it lies over the page
   askClose(); holdOff();                           // a question with the text of a task in it; a word half put together

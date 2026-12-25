@@ -83,6 +83,48 @@ module.exports = async (run, browser) => {
     check("midnight: after midnight in Tashkent: overdue and today, with nobody touching anything", (await group("Polish the window")) === "overdue" && (await group("Send the watch")) === "today", [await group("Polish the window"), await group("Send the watch")]);
     check("midnight: no script errors", m.errors.length === 0 && errors.length === 0, m.errors);
     await m.ctx.close();
+    // the open task: its Due follows the day, by the clock and also when the page comes back into sight after midnight
+    for (const how of ["by the clock", "coming back"]) {
+      mock.reset();
+      const o = await setup(browser, wide, { pass: "rep", clock: "2031-10-14T18:58:00Z", keep: true, hash: "#/my" }), t = taskOf("Polish the window display");
+      other("demo", "save", { task: { task_id: t.task_id, due_on: "2031-10-14" } }); await o.page.click("#refresh"); await quiet(o.page);
+      await o.page.evaluate((id) => openTask(id), t.task_id); await reading(o.page);
+      const due = () => o.page.$eval("#t-facts .fact:nth-child(2) dd", (n) => [n.textContent, n.classList.contains("strong")].join()); const before = await due();
+      await o.page.fill("#t-comment", "Zz half a comment"); await o.page.evaluate(() => document.querySelector("#t-comment").setSelectionRange(3, 7));
+      if (how === "coming back") await o.page.evaluate(() => { window.__clocked = byTheClock; byTheClock = () => {}; });
+      await o.page.clock.fastForward("02:31"); if (how === "coming back") await back(o.page); await quiet(o.page);
+      check(`midnight, the open task (${how}): 14 Oct is overdue, in bold and in words, as in its row`, before === "14 Oct 2031,false" && (await due()) === "14 Oct 2031, Overdue,true" && (await o.page.$eval(`.task[data-id="${t.task_id}"]`, (n) => n.classList.contains("is-late"))), [before, await due()]);
+      check(`midnight, the open task (${how}): what is being typed stays, with the caret`, JSON.stringify(await o.page.evaluate(() => { const a = document.activeElement; return [a.id, a.value, a.selectionStart, a.selectionEnd]; })) === '["t-comment","Zz half a comment",3,7]' && o.errors.length === 0, o.errors);
+      await o.ctx.close();
+    }
+  });
+
+  // The right to see clients' names is taken away while a task is open: with the next refresh its names go, too
+  await run("the right to clients' names goes", async () => {
+    const RING = "Call back about the ring size", BRACELET = "Collect the repaired bracelet", u = mock.PASSCODES.rep;
+    const refresh = async (page) => { await page.click("#refresh"); await page.waitForFunction(() => !S.loading && !saveNow); await quiet(page); };
+    const NAMES = /Amira|Clara|Boris Stone|ZZC-/, seen = (page) => page.evaluate(() => { const p = S.panel, keep = [p.task, p.form, p.base, p.found, p.find]; return document.querySelector("#task-panel").innerText + [...document.querySelectorAll("#task-panel a, #task-panel input, #task-panel [aria-label]")].map((n) => [n.href, n.value, n.getAttribute("aria-label")].join(" ")).join(" ") + JSON.stringify(keep); });
+    try {
+      let { ctx, page, errors, net } = await setup(browser, wide, { pass: "rep" }); const t = taskOf(RING), open = (title) => page.evaluate((x) => { openTask(S.doc.tasks.find((y) => y.title === x).task_id); }, title);
+      // read
+      await open(RING); await reading(page, RING); const before = NAMES.test(await seen(page)); u.crm = false; net.task = "abort"; await refresh(page); net.task = undefined;
+      check("names, read: they go from the open task, on the screen and in memory, also when it cannot be read again", before && !NAMES.test(await seen(page)) && /Client attached/.test(await page.textContent("#t-clients")) && !(await page.$("#t-links")), await page.textContent("#task-panel"));
+      check("names, read: and the page does not take it for something typed", !(await page.evaluate(() => panelDirty())));
+      await page.click("#panel-close");
+      // in the form, with another field changed and a client being looked for
+      u.crm = true; await refresh(page); await open(BRACELET); await reading(page, BRACELET); await edit(page); await page.fill("#t-notes", "Zz note"); await page.fill("#t-client-q", "Amira"); await page.waitForSelector("#t-found .found-pick");
+      u.crm = false; await refresh(page); const b = taskOf(BRACELET);
+      check("names, in the form: they go, the search too; what is typed stays", !NAMES.test(await seen(page)) && !(await page.$("#t-client-q")) && /2 clients attached/.test(await page.textContent("#t-clients")) && (await page.inputValue("#t-notes")) === "Zz note", await page.textContent("#task-panel"));
+      await page.click("#panel-save"); await reading(page, BRACELET);
+      check("names, in the form: Save sends the note alone, the clients stay on file", b.notes === "Zz note" && b.clients.length === 2 && Object.keys(callsOf("save").pop().task).sort().join() === "notes,task_id", callsOf("save").pop());
+      await page.click("#panel-close");
+      // a new task with a client chosen
+      u.crm = true; await refresh(page); await page.click("#new-task"); await page.waitForSelector("#task-form"); await page.fill("#t-title", "Zz new"); await page.fill("#t-client-q", "Vale"); await page.click("#t-found .found-pick"); u.crm = false; await refresh(page);
+      check("names, a new task: they go, the title stays", !NAMES.test(await seen(page)) && (await page.inputValue("#t-title")) === "Zz new", await page.textContent("#task-panel"));
+      await page.click("#panel-save"); await reading(page, "Zz new"); check("names, a new task: it is added without a client", taskOf("Zz new").clients.length === 0);
+      check("names: no script errors", errors.length === 0, errors);
+      await ctx.close();
+    } finally { u.crm = true; }
   });
 
   await run("a redraw takes nothing", async () => {

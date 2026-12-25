@@ -294,4 +294,58 @@ module.exports = async (run, browser) => {
     check("lost: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
+
+  // The person goes while nobody knows whether the last save is on file: the lists are read again, so that they show what is
+  await run("left without an answer", async () => {
+    const MAYBE = "The new task may have been saved. Look for it in the list before you add it again.", added = (title) => mock.tasks.filter((t) => t.title === title).length;
+    let { ctx, page, errors, net } = await setup(browser, wide, { pass: "rep" });
+    const listed = (title) => page.$$eval("#list .task-title", (n, t) => n.filter((x) => x.textContent === t).length, title), said = () => page.$$eval("#toast-stay p", (n) => n.map((x) => x.textContent));
+    const settled = async () => { await quiet(page, 80); await page.waitForFunction(() => !saveNow && !S.loading); await quiet(page); };
+    // a new task: how: "lost" (stored) or "abort" (never got there); the look after it does not get through either
+    const fresh = async (title, how) => { await page.click("#new-task"); await page.waitForSelector("#task-form"); await page.fill("#t-title", title); net.save = [how]; net.snapshot = ["abort"]; await page.click("#panel-save"); await page.waitForSelector("#panel-err:not([hidden])"); };
+    const leave = async () => { await page.click("#panel-close"); await yes(page); await closed(page); };
+    await fresh("Zz stored, Cancel", "lost"); await page.click("#panel-cancel"); await closed(page); await settled();
+    check("left: a new task that is stored, Cancel: it stands in the list, and that is said", added("Zz stored, Cancel") === 1 && (await listed("Zz stored, Cancel")) === 1 && (await toastText(page)) === "Task added." && !(await said()).length, [await listed("Zz stored, Cancel"), await toastText(page), await said()]);
+    await fresh("Zz stored, left", "lost"); await leave(); await settled();
+    check("left: the same with × and Leave", (await listed("Zz stored, left")) === 1 && !(await said()).length, await said());
+    await fresh("Zz never there", "abort"); await page.click("#panel-cancel"); await closed(page); await settled();
+    check("left: one that never got there: not in the list, and nothing is said", added("Zz never there") === 0 && (await listed("Zz never there")) === 0 && !(await said()).length, await said());
+    // to another screen: only the answer that counts is looked at
+    await fresh("Zz stored, a tab", "lost"); net.snapshot.push(300); await page.click("#tab-team"); await yes(page); await page.waitForSelector("#screen-team"); await settled(); await quiet(page, 300);
+    check("left: a tab and Leave: it stands in the list there", (await listed("Zz stored, a tab")) === 1 && !(await said()).length, [await listed("Zz stored, a tab"), await said()]);
+    // to another task of the list
+    await fresh("Zz stored, a row", "lost"); await page.click("#list .task:has-text('Count the showcase') .task-open"); await yes(page); await reading(page, STOCK); await settled();
+    check("left: another task and Leave: it stands in the list beside that one", (await listed("Zz stored, a row")) === 1 && !!(await page.$("#task-read")), await listed("Zz stored, a row"));
+    // the line is still away: said once, in one sentence, until it is closed; and the next Refresh shows it
+    await page.click("#panel-close"); await closed(page); await fresh("Zz no line", "lost"); net.snapshot = ["abort"]; await page.click("#panel-cancel"); await closed(page); await settled();
+    check("left: the lists do not come either: one plain sentence", JSON.stringify(await said()) === JSON.stringify([MAYBE]) && (await listed("Zz no line")) === 0, await said());
+    await page.click("#refresh"); await settled();
+    check("left: Refresh shows it", (await listed("Zz no line")) === 1 && (await said()).length === 1);
+    await page.click("#toast-stay button");
+    // a task that is on file
+    const t = taskOf(RING);
+    await openTitle(page, RING); net.save = ["lost"]; net.task = [undefined, "abort"]; await page.fill("#t-title", "Zz ring, new name"); await page.click("#panel-save"); await page.waitForSelector("#panel-err:not([hidden])"); await leave(); await settled();
+    check("left: a change that is stored, × and Leave: its row shows it", t.title === "Zz ring, new name" && (await listed("Zz ring, new name")) === 1, await listed("Zz ring, new name"));
+    // Cancel reads the task again; × before that answer is there
+    await openTitle(page, "Zz ring, new name"); net.save = ["lost"]; net.task = [undefined, "abort", 400]; await page.fill("#t-title", "Zz ring, newer name"); await page.click("#panel-save"); await page.waitForSelector("#panel-err:not([hidden])"); await page.click("#panel-cancel"); await page.click("#panel-close"); await closed(page); await settled(); await quiet(page, 300);
+    check("left: Cancel, then × at once: its row shows it all the same", (await listed("Zz ring, newer name")) === 1, await listed("Zz ring, newer name"));
+    // a step added in reading
+    await readTitle(page, "Zz ring, newer name"); net.save = ["lost"]; net.task = [undefined, "abort"]; await page.fill("#t-step", "Zz one more"); await page.click("#t-step-add"); await page.waitForSelector("#panel-err"); await leave(); await settled();
+    check("left: a step that is stored, × and Leave: its row counts it", /Steps: 1 of 3/.test(await page.textContent("#list .task:has-text('Zz ring, newer name')")), await page.textContent("#list .task:has-text('Zz ring, newer name')"));
+    // a comment
+    await readTitle(page, "Zz ring, newer name"); net.comment = ["lost"]; net.task = ["abort"]; await page.fill("#t-comment", "Zz words"); await page.click("#t-comment-send"); await page.waitForSelector("#t-comment-err"); await leave(); await settled();
+    check("left: a comment that is stored, × and Leave: its row counts it", /2 comments/.test(await page.textContent("#list .task:has-text('Zz ring, newer name')")), await page.textContent("#list .task:has-text('Zz ring, newer name')"));
+    // nothing in doubt: nothing more is asked
+    const n = callsOf("snapshot").length; await openTitle(page, "Zz ring, newer name"); await page.fill("#t-notes", "Zz dropped"); await leave(); await settled();
+    check("left: with nothing in doubt the lists are not asked again", callsOf("snapshot").length === n);
+    check("left: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    // Russian; and a lock in between: nothing is kept, nothing is said
+    ({ ctx, page, net } = await setup(browser, wide, { pass: "rep", lang: "ru" }));
+    await fresh("Zz no line", "lost"); net.snapshot = ["abort"]; await page.click("#panel-cancel"); await closed(page); await settled();
+    check("left, in Russian", (await said()).join() === "Новая задача, возможно, сохранилась. Поищите её в списке, прежде чем добавлять снова.", await said());
+    await page.click("#toast-stay button"); await fresh("Zz locked", "lost"); net.snapshot = [{ ms: 300, then: "abort" }]; await page.click("#panel-cancel"); await closed(page); await page.evaluate(() => lockDown()); await quiet(page, 500);
+    check("left, then locked: nothing is said and nothing is kept", !(await said()).length && await page.evaluate(() => leftNew.length === 0));
+    await ctx.close();
+  });
 };

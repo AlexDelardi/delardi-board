@@ -73,7 +73,7 @@ function renderAll() {
   document.title = "Delardi " + toolName(true);
   if (S.locked) { holds = null; later = { page: false, task: false }; return; }        // nothing behind the gate
   if (holds && drawnScreen === screen) { later.page = true; return; }
-  const same = drawnScreen === screen, was = placeWanted && placeWanted.screen === screen ? placeWanted : null;
+  const turned = !!drawnDay && drawnDay !== todayStr(), same = drawnScreen === screen, was = placeWanted && placeWanted.screen === screen ? placeWanted : null;
   const x = window.scrollX, y = same ? (was && was.y > window.scrollY ? was.y : window.scrollY) : 0;
   drawing = true;
   const a = document.activeElement, task = $("#task-panel");
@@ -94,4 +94,5 @@ function renderAll() {
     drawnScreen = screen; drawnDay = todayStr();
     drawing = false;
   }
+  if (turned) renderPanel();       // another day in Tashkent: the Due of the open task follows it as the lists do
 }

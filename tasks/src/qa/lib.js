@@ -43,7 +43,8 @@ function recordGates(html) {
 //   and goes on; page.clock.fastForward moves it, with the timers), touch, lang, login: false, keep (the
 //   stand-in's data stays), net[action]: how the next call goes: "abort" (never reaches the service), "lost" (done, but the
 //     answer is lost), "refused" (an error 500, nothing done), "401", a number (ms late), { ms, then: "abort" | "lost" |
-//     "refused" } (the same, ms late), { say: [status, sentence] }, { first: fn } (called just before the service works, for
+//     "refused" } (the same, ms late), { say: [status, sentence] }, { foreign: text, status } (an answer that is not the
+//     service's, which hears nothing: the sign-in page of a public Wi-Fi), { first: fn } (called just before the service works, for
 //     what somebody else does at that moment); an array is used up one call after the other, anything else goes for every
 //     call. It is given back as net, so a test can change it on the way.
 async function setup(browser, viewport, opts = {}) {
@@ -81,6 +82,7 @@ async function setup(browser, viewport, opts = {}) {
     if (then === "refused") { await late(ms); return answer(500, { error: "Something went wrong on the server." }); }
     if (then === "401") { await late(ms); return answer(401, { error: "Your session has expired. Enter your passcode again." }); }
     if (how && how.say) { await late(ms); return answer(how.say[0], { error: how.say[1] }); }
+    if (how && how.foreign !== undefined) { await late(ms); return r.fulfill({ status: how.status || 200, contentType: "text/html", headers: { "Access-Control-Allow-Origin": "*" }, body: how.foreign }).catch(() => { /* the page is gone */ }); }
     if (how && how.first) how.first();
     // The server answers at once and the answer is slow on its way: what it says is the task as it stood when the
     // request arrived, so an answer that lands late may be older than one that landed before it.

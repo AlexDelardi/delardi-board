@@ -327,6 +327,46 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // A step added in reading that was not taken: Edit and Cancel leave it where it stood, with the reason and Try again
+  await run("a step not added yet, Edit and Cancel", async () => {
+    const { ctx, page, errors, net } = await setup(browser, WIDE, { pass: "rep" }), t = taskOf(FIRST), bodies = () => t.checklist.map((c) => c.body).join(), ON = "Find the size,Call";
+    const add = async (s) => { await page.fill("#t-step", s); await page.press("#t-step", "Enter"); }, waits = () => page.$$eval(".step", (n) => n.filter((x) => x.querySelector(".step-waits")).map((x) => x.querySelector(".step-l").textContent + ": " + x.querySelector(".step-waits").textContent).join());
+    const why = () => page.$eval("#panel-err", (n) => (n.hidden ? null : n.textContent)).catch(() => null), cancel = async () => { await page.click("#panel-cancel"); await page.waitForSelector("#task-read"); };
+    await open(page, FIRST);
+    // refused
+    net.save = ["refused"]; await add("Zz one"); await still(page); const reason = await why();
+    await edit(page); await page.fill("#t-notes", "Zz dropped"); await add("Zz typed in the form"); await cancel(); await still(page);
+    check("a step not added: Edit, Cancel: it stands there as before, with the reason; what was typed in the form is dropped", (await waits()) === "Zz one: Not added yet" && !!reason && (await why()) === reason && (await steps(page)).join() === "Find the size +,Call,Zz one" && !(await page.$("#t-notes-read")), [await waits(), reason, await why()]);
+    await edit(page); await page.click(".step:has-text('Zz one') .step-x"); await cancel();
+    check("a step not added: taken away in the form, then Cancel: it is back", (await waits()) === "Zz one: Not added yet" && (await why()) === reason, await steps(page));
+    await page.click("#panel-close"); check("a step not added: closing still asks", (await cfInfo(page)).title === "Leave without saving?"); await no(page);
+    await page.click("#panel-err button"); await still(page);
+    check("a step not added: Try again adds it, once", bodies() === ON + ",Zz one" && !(await waits()) && !(await why()), bodies());
+    await edit(page); await cancel(); check("a step that was added since: Edit and Cancel add no other", (await steps(page)).length === 3 && !(await waits()) && callsOf("save").length === 1);
+    // it is on file, and nobody knows: Cancel looks
+    net.save = ["lost"]; net.task = [undefined, "abort"]; await add("Zz two"); await still(page); await edit(page); await cancel(); await still(page); await page.waitForTimeout(150);
+    check("a step in doubt: Edit, Cancel: found on file, it stands there once", bodies() === ON + ",Zz one,Zz two" && (await steps(page)).join() === "Find the size +,Call,Zz one,Zz two" && !(await waits()) && !(await why()), [bodies(), await steps(page), await why()]);
+    // nor can it be looked for after Cancel
+    net.save = ["lost"]; net.task = [undefined, "abort", "abort"]; await add("Zz three"); await still(page); await edit(page); await cancel(); await still(page); await page.waitForTimeout(150);
+    check("a step in doubt, and no line after Cancel: not added yet, with the reason", (await waits()) === "Zz three: Not added yet" && ((await why()) || "").includes("It may have been saved."), [await waits(), await why()]);
+    await page.click("#panel-err button"); await still(page);
+    check("a step in doubt: Try again adds no second one", bodies().split(",").filter((x) => x === "Zz three").length === 1 && (await steps(page)).filter((x) => x === "Zz three").length === 1 && !(await why()), bodies());
+    // the form's own Save is lost with the step in it; Cancel
+    net.save = ["refused"]; await add("Zz four"); await still(page); await edit(page); await page.fill("#t-notes", "Zz note"); net.save = ["lost"]; net.task = [undefined, "abort"]; await page.click("#panel-save"); await still(page); await cancel(); await still(page); await page.waitForTimeout(150);
+    check("Save in the form is in doubt, Cancel: read again as it is on file, with the step once", t.notes === "Zz note" && (await text(page, "#t-notes-read p")) === "Zz note" && (await steps(page)).filter((x) => x === "Zz four").length === 1 && !(await waits()) && !(await why()), [await steps(page), await why()]);
+    // on its way when Edit is pressed: refused, then Cancel; and a second one that had not gone yet
+    net.save = [{ ms: 250, then: "refused" }]; await add("Zz five"); await edit(page); await still(page); await cancel(); await still(page);
+    check("a step on its way when Edit is pressed, not taken: it stands there after Cancel, with the reason", (await waits()) === "Zz five: Not added yet" && !!(await why()), [await waits(), await why()]);
+    await page.click("#panel-err button"); await still(page);
+    net.save = [250]; await add("Zz six"); await add("Zz seven"); await edit(page); await still(page); await cancel(); await still(page); await page.waitForTimeout(100); await still(page);
+    check("two steps quickly, then Edit and Cancel: both are on file, once", bodies().endsWith(",Zz five,Zz six,Zz seven") && !(await waits()) && !(await why()), [bodies(), await steps(page), await why()]);
+    // Save in the form: what was taken away there stays away
+    net.save = ["refused"]; await add("Zz eight"); await still(page); await edit(page); await page.click(".step:has-text('Zz eight') .step-x"); await page.fill("#t-notes", "Zz other note"); await page.click("#panel-save"); await page.waitForSelector("#task-read"); await still(page);
+    await edit(page); await cancel(); check("taken away in the form and saved: it does not come back", !/eight/.test((await steps(page)).join() + bodies()) && t.notes === "Zz other note" && !(await why()), await steps(page));
+    check("a step not added: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
   await run("the date", async () => {
     mock.reset(); taskOf("Polish the window display").due_on = "2019-05-01";
     const { ctx, page, errors } = await setup(browser, WIDE, { pass: "demo", hash: "#/team", keep: true });

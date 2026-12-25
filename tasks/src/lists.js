@@ -3,13 +3,15 @@
 Object.assign(RU, {
   "Done: {t}": "Готово: {t}", "Undone.": "Отменено.", "Steps: {done} of {all}": "Шаги: {done} из {all}",
   "Show more": "Показать ещё", "{n} of {all}": "{n} из {all}",
+  "The task is not done any more. Nothing was changed.": "Задача уже не «Готово». Ничего не изменено.",
 });
 /* --------------------------------------------------------------- done, and back
    A press on the box of a row marks its task done, and a bar offers Undo for 15 seconds (ui/undo.js): the status it had comes back.
    The row is held in its place, ticked, until the bar is gone, so nothing moves under a finger and a double tap finishes one task.
-   A second task takes the bar over; the first stays done. Reopen (Done) puts back the status the task's history names, asks nothing
+   A second task takes the bar over; the first stays done. The bar and the tick say what is so: when the task has become something else
+   (another status, archived) they go. Reopen (Done) puts back the status the task's history names, asks nothing
    and has no Undo (the day it was finished would not come back); its row is held for as long as the page says so. */
-const held = new Map();            // task id → { t: the task as it stood when it was pressed, busy, at: when, until: shown at least so long }
+const held = new Map();            // task id → { t: the task as it stood when it was pressed, busy, at: when, until: shown at least so long, off: another status was pressed since }
 let heldIn = "";                   // the list they stand in (its screen and what chooses its rows): another list holds nothing
 let rowsWere = null, movedAt = -1e6;           // the rows of that list, and when others came to stand in their places
 let holdClock = null, barFor = null, barKeys = false, barHigh = 0;          // the bar: whose task it is about, is the keyboard on it, its height
@@ -24,13 +26,36 @@ function standing(list) {
   return list;
 }
 const justMoved = () => performance.now() - movedAt < TAP_MS;       // the second tap was meant for the row that has gone
-const openOf = (list) => list.filter((t) => !held.has(t.task_id)).length;
+const heldOn = (id) => { const h = held.get(id); return !!h && !h.off; };          // the row shows what its own button has done
+const openOf = (list) => list.filter((t) => !heldOn(t.task_id)).length;
 const rowNode = (id) => $('#list li[data-id="' + CSS.escape(id) + '"]');
 function hold(t) {
   held.set(t.task_id, { t: Object.assign({}, t), busy: true, at: performance.now(), until: 0 });
   renderAll();
   clearInterval(holdClock);
   holdClock = setInterval(holdLook, 200);
+}
+/* Several statuses pressed for one task before the first is answered: they go one after the other, and the last one stands. The ones
+   before it have nothing to say any more: no bar, no tick. The open task shows the last one at once (setting), and a held row stays in
+   its place and shows what was pressed last, until that is answered.
+   → last(): is it still the last one? last.over(): it is answered; keep: the row stays held */
+let presses = 0;
+const pressed = new Map();         // task id → the number of the status pressed last
+function press(id, status) {
+  const n = ++presses, h = held.get(id), p = S.panel && S.panel.task && S.panel.id === id ? S.panel : null, last = () => pressed.get(id) === n;
+  pressed.set(id, n);
+  if (h) { h.off = (status === "done") === (h.t.status === "done"); h.busy = true; }
+  if (p) { p.setting = status; renderPanel(); }
+  last.over = (keep) => { if (!last()) return; if (p) p.setting = null; if (!keep) held.delete(id); };
+  return last;
+}
+// The form is saved with another status: it goes by itself (saveTask), and what was pressed before it says no more.
+function pressOver(p) { pressed.set(p.id, ++presses); held.delete(p.id); p.setting = null; }
+// The bar and the held rows speak of a task as their button has left it. It has moved on, is archived, or is not in the lists any more: they go.
+function heldStill() {
+  const now = (id) => S.doc.tasks.find((t) => t.task_id === id), bar = barFor && now(barFor);
+  for (const [id, h] of held) { const t = now(id); if (!h.busy && (!t || (t.status === "done") === (h.t.status === "done"))) held.delete(id); }
+  if (barFor && !(bar && bar.status === "done") && !$(".kit-undo-btn:disabled")) { kitUndoClear(); barFor = null; }          // off: Undo is on its way, and says itself how it went
 }
 // Is the bar still up, or something on its way? Else the held rows go.
 function holdLook() {
@@ -48,41 +73,47 @@ function holdLook() {
   renderAll();
   if (lost) { const n = (next && rowNode(next.getAttribute("data-id")) || document).querySelector(next ? ".quick" : "#list h1.title"); if (n) n.focus({ preventScroll: true }); }
 }
-const notTaken = (t) => (e) => { held.delete(t.task_id); toastStay(t.title + ": " + said(whyNot(e))); renderAll(); };
+const notTaken = (t, last) => (e) => { last.over(); tellStay(t.task_id, t.title, e); renderAll(); renderPanel(); };
 const settled = (t, r, ms) => { const h = held.get(t.task_id); if (h) { h.busy = false; h.until = Date.now() + ms; } putTask(r); };
-// One way for both: a press on the box of its row, and "Done" in the open task (p; answered: the press there has its answer).
-function markDone(t, p, answered) {
-  const id = t.task_id, h = held.get(id);
-  if (h && !p) { if (!h.busy && performance.now() - h.at > TAP_MS) takeBack(h.t).then((ok) => { if (ok) toast(tr("Undone.")); }); return; }
-  if (!p && justMoved()) return;
-  if (!p || (rowNode(id) && route().name !== "done")) hold(t);        // its row stands in the list beside the open task
+// One way for both: a press on the box of its row, and "Done" in the open task (p).
+function markDone(t, p) {
+  const id = t.task_id, h = held.get(id), was = h ? h.t : t;          // as it stood before the first of several presses
+  if (heldOn(id) && !p) { if (!h.busy && performance.now() - h.at > TAP_MS) takeBack(was).then(() => toast(tr("Undone.")), (e) => { if (e) toast(e.message); }); return; }
+  if (!p && !h && justMoved()) return;
+  const last = press(id, "done");
+  if (!p || (rowNode(id) && route().name !== "done")) hold(was);      // its row stands in the list beside the open task
   saveRun({ panel: p, send: () => api("save", { task: { task_id: id, status: "done" } }), look: lookAt(id, (x) => x.status === "done"),
-    failed: (e) => { if (p) { answered(); renderPanel(); } notTaken(t)(e); },
+    failed: notTaken(t, last),
     took: (r) => {
-      if (p) answered();
-      settled(t, r, 0); barFor = id;
+      const stands = last();
+      last.over(true);
+      if (!stands) { putTask(r); renderAll(); return; }
+      settled(was, r, 0); barFor = id;
       const name = r.title.length > 44 ? r.title.slice(0, 43).trimEnd() + "…" : r.title;
-      kitUndo({ text: tr("Done: {t}", { t: name }), lang: LANG, undo: () => takeBack(t) });
+      kitUndo({ text: tr("Done: {t}", { t: name }), lang: LANG, undo: () => takeBack(was) });
       renderAll();
       if (p && p.hist) panelAgain(p);
     } });
 }
 // The task gets back the status it had before "done", as its history names it: the list the press was made in may have been old. Not
-// done any more: somebody has moved it on since, and it stays as it is.
-const undone = (id, before) => async () => { const x = await readFirst(api("task", { task_id: id })); return x.status !== "done" ? x : api("save", { task: { task_id: id, status: statusBefore(x, before) } }); };
-// Undo. → a promise: did it? (After a lock nobody hears of it.)
+// done any more: somebody has moved it on since, and it stays as it is (moved: called then).
+const undone = (id, before, moved) => async () => { const x = await readFirst(api("task", { task_id: id })); if (x.status === "done") return api("save", { task: { task_id: id, status: statusBefore(x, before) } }); if (moved) moved(); return x; };
+// Undo. → a promise: kept when it was taken back; broken with the sentence to say when there was nothing to take back, and with nothing
+// when it failed (that is told here). After a lock nobody hears of it.
 function takeBack(t) {
   const id = t.task_id, h = held.get(id), keys = barKeys || ($(".kit-undo") || document.head).contains(document.activeElement);
-  if (h) { h.busy = true; h.at = performance.now(); }
-  return new Promise((over) => saveRun({ send: undone(id, t.status), look: lookAt(id, (x) => x.status !== "done"),
+  let nothing = false;
+  const last = press(id, t.status === "done" ? "todo" : t.status);
+  if (h) h.at = performance.now();
+  return new Promise((over, not) => saveRun({ send: undone(id, t.status, () => { nothing = true; }), look: lookAt(id, (x) => x.status !== "done"),
     took: (r) => {
-      held.delete(id); putTask(r); renderAll();
+      last.over(); putTask(r); renderAll();
       const box = rowNode(id) && rowNode(id).querySelector(".quick");
       if (keys && box) box.focus({ preventScroll: true });
-      over(true);
-      if (barFor === id && !$(".kit-undo-btn:disabled")) kitUndoClear();            // taken back by the box: the bar has nothing left to offer
+      if (barFor === id) barFor = null;                                             // what the bar says now is no longer about a task that is done
+      if (nothing) not(new Error(tr("The task is not done any more. Nothing was changed."))); else over();
     },
-    failed: (e) => { if (h) h.busy = false; kitUndoClear(); toastStay(t.title + ": " + said(whyNot(e))); over(false); } }));
+    failed: (e) => { last.over(); kitUndoClear(); tellStay(id, t.title, e); renderAll(); renderPanel(); not(); } }));
 }
 // The status a finished task had before: the last one its history names before "done". None named (never moved, or it came from the
 // Board): the one the page knows, else To do.
@@ -92,14 +123,15 @@ function statusBefore(t, known) {
     const s = String(c).startsWith("status:") ? String(c).slice(7) : null;
     if (s === "done") done = true; else if (s && done) return s;
   }
-  return known || "todo";
+  return known && known !== "done" ? known : "todo";
 }
 function reopen(t) {
   const id = t.task_id;
-  if (held.has(id) || justMoved()) return;
+  if (heldOn(id) || justMoved()) return;
+  const last = press(id, "todo");
   hold(t);
-  saveRun({ look: lookAt(id, (x) => x.status !== "done"), failed: notTaken(t), send: undone(id),
-    took: (r) => { settled(t, r, 3000); toast(tr("Reopened.")); renderAll(); } });
+  saveRun({ look: lookAt(id, (x) => x.status !== "done"), failed: notTaken(t, last), send: undone(id),
+    took: (r) => { const stands = last(); last.over(true); if (stands) settled(t, r, 3000); else putTask(r); toast(tr("Reopened.")); renderAll(); } });
 }
 
 /* --------------------------------------------------------------- task rows */
@@ -111,7 +143,7 @@ function clientWords(t) {
   return cs.map((c) => c.name || c.client_id);
 }
 function taskRow(t, opts) {
-  const o = opts || {}, id = t.task_id, h = held.get(id), done = t.status === "done", struck = done !== !!h;
+  const o = opts || {}, id = t.task_id, h = heldOn(id), done = t.status === "done", struck = done !== h;
   const g = done ? null : dueGroup(t.due_on), steps = t.checklist || [];
   const meta = [
     subLine([o.scope === false ? null : scopeName(t.scope_id), o.owner === false ? null : el("span", { class: "who", text: (t.owner || tr("Nobody")) + (t.helper ? " + " + t.helper : "") }), clientWords(t), t.piece_ref]),
@@ -219,7 +251,7 @@ function restoreTask(id, btn, title) {
   saveRun({ send: () => api("archive", { task_id: id, on: false }), look: lookAt(id, (t) => !t.archived), took: (r) => { restoring.delete(id); restoreTook(id, r); },
     failed: (e) => {
       restoring.delete(id);
-      toastStay(title + ": " + said(whyNot(e)));
+      tellStay(id, title, e);
       if (btn && btn.isConnected) { btn.disabled = false; btn.focus(); }
       else if (route().name === "archive") renderAll();
       if (S.panel && S.panel.id === id) renderPanel();

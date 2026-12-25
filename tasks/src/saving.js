@@ -53,7 +53,7 @@ function saveRun(o) {
     if (err) {
       saveFails++;
       if (notThere(err) || err.message === ARCHIVED) loadTasks(true);
-      if (p && S.panel === p && notThere(err)) { await panelAgain(p); if (p.gone || over()) return; }
+      if (p && S.panel === p && notThere(err)) { await panelAgain(p); if (p.gone || p.going || over()) return; }
       o.failed(err);
     } else if (r === false) saveFails++;
     else o.took(r);
@@ -71,7 +71,7 @@ const lookAt = (id, stands) => async () => { const t = await api("task", { task_
 function saveQuick(t, change, stands, done) {
   return saveRun({ send: () => api("save", { task: Object.assign({ task_id: t.task_id }, change) }), look: lookAt(t.task_id, stands),
     took: (r) => { putTask(r); toast(done()); renderAll(); },
-    failed: (e) => { toastStay(t.title + ": " + said(whyNot(e))); renderAll(); } });
+    failed: (e) => { tellStay(t.task_id, t.title, e); renderAll(); } });
 }
 
 /* ------------------------------------------------- somebody else's changes
@@ -244,7 +244,8 @@ window.addEventListener("beforeunload", (e) => { if (saveNow && !S.locked && !(t
 
 /* ---------------------------------------------------------------- messages
    toast(): a passing word. toastStay(): what was refused or failed where no form is there to say it; it stays until it is closed
-   or the page locks, each with its own ×, the same line once. */
+   or the page locks, each with its own ×, the same line once. id: the task it names (its title, a step): when this person may not see
+   that task any more, the line goes as well (forget, task.js). */
 function toast(msg, ms) {
   const t = $("#toast");
   t.textContent = msg;
@@ -255,15 +256,29 @@ function toast(msg, ms) {
   toast._t = setTimeout(() => t.classList.remove("show"), typeof ms === "number" ? ms : 3000);
 }
 const toastOff = (en) => { const t = $("#toast"); if (t.textContent === tr(en)) t.classList.remove("show"); };
-function toastStay(msg) {
+function toastStay(msg, id) {
   let host = $("#toast-stay");
   if (!host) { host = el("div", { id: "toast-stay", class: "toast err show", role: "alert" }); document.body.appendChild(host); }
   const old = [...host.children].find((n) => n.firstChild.textContent === msg);
   if (old) old.remove();                           // said again: read out again, still one line
-  host.appendChild(el("div", {}, el("p", { text: msg }), el("button", { type: "button", "aria-label": tr("Close"), text: "×",
-    onclick: (e) => { e.currentTarget.parentElement.remove(); if (!host.children.length) host.remove(); toastPlace(); } })));
+  host.appendChild(el("div", { "data-task": id || null }, el("p", { text: msg }), el("button", { type: "button", "aria-label": tr("Close"), text: "×", onclick: (e) => lineOff(e.currentTarget.parentElement) })));
   host.scrollTop = host.scrollHeight;
   toastPlace();
+}
+function lineOff(n) { const host = n.parentElement; n.remove(); if (!host.children.length) host.remove(); toastPlace(); }
+// Why a change of a task was not taken, with the task's name (or the words of its step). Refused because this person may not see the
+// task: said without its name, and nothing of it stays.
+function tellStay(id, name, e) {
+  if (!notThere(e)) { toastStay(name + ": " + said(whyNot(e)), id); return; }
+  forget(id); renderAll();
+  toastStay(tr("You can no longer see this task."));
+}
+// The lists have come again: a line about a task they do not hold. Archived, or not to be seen any more: only the service can tell.
+async function linesStill() {
+  for (const id of new Set([...document.querySelectorAll("#toast-stay [data-task]")].map((n) => n.getAttribute("data-task")))) {
+    if (S.locked) return;
+    if (!S.doc.tasks.some((t) => t.task_id === id)) try { await api("task", { task_id: id }); } catch (e) { if (notThere(e)) forget(id); }
+  }
 }
 // the passing word stands above the lines that stay
 function toastPlace() { const host = $("#toast-stay"); $("#toast").style.bottom = host ? Math.round(window.innerHeight - host.getBoundingClientRect().top + 8) + "px" : ""; }

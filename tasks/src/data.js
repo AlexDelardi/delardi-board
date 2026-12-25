@@ -9,6 +9,12 @@ function apiLimit() {
 
 // What a request can fail with: status (0: no answer), message in English, say() in the page's language as it is by then.
 const fault = (status, en, vars) => Object.assign(new Error(en), { status, say: () => tr(en, vars) });
+const NO_ANSWER = "The server did not answer. Try again.";
+// A yes that is the service's own: the lists, the archive, the clients found; everything else answers with a task. Any other 200 (the
+// sign-in page of a public Wi-Fi, an empty body) counts as no answer.
+const lists = (d, ...keys) => keys.every((k) => Array.isArray(d[k]));
+const ITS_OWN = { snapshot: (d) => !!d.me && typeof d.me === "object" && lists(d, "scopes", "people", "tasks"), archived: (d) => lists(d, "tasks"), client_search: (d) => lists(d, "clients") };
+const itsOwn = (action, d) => (ITS_OWN[action] || ((x) => typeof x.task_id === "string"))(d);
 async function api(action, body) {
   const payload = Object.assign({ action }, body || {});
   if (S.token) payload.token = S.token;
@@ -20,9 +26,9 @@ async function api(action, body) {
   try {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: ctl.signal });
     // the timer stays on while the body is read
-    try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; /* empty body */ }
+    try { data = (await res.json()) || {}; } catch (e) { if (ctl.signal.aborted) throw e; /* empty body, or no JSON */ }
   } catch (e) {
-    throw fault(0, ctl.signal.aborted ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again.");
+    throw fault(0, ctl.signal.aborted ? NO_ANSWER : "No connection. Check the Wi-Fi and try again.");
   } finally {
     clearTimeout(timer);
   }
@@ -33,6 +39,7 @@ async function api(action, body) {
     const what = /^Unknown action: (.*)$/.exec(data.error || "");
     throw what ? fault(res.status, "Unknown action: {a}", { a: what[1] }) : data.error ? fault(res.status, data.error) : fault(res.status, "Request failed ({n})", { n: res.status });
   }
+  if (!itsOwn(action, data)) throw fault(0, NO_ANSWER);
   return data;
 }
 
@@ -74,4 +81,5 @@ function putRow(t) {
     if (outOfLists(t)) { if (i >= 0) list.splice(i, 1); }
     else if (i >= 0) list[i] = lean; else list.push(lean);
   }
+  heldStill();
 }

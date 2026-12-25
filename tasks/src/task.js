@@ -13,6 +13,7 @@ Object.assign(RU, {
   "What you typed is not saved:": "Введённое не сохранено:",
   "{who} has this task now.": "Теперь задачу ведёт {who}.", "Nobody has this task now.": "Теперь у задачи нет ответственного.",
   "This step is no longer in the checklist.": "Этого шага больше нет в чек-листе.",
+  "The new task may have been saved. Look for it in the list before you add it again.": "Новая задача, возможно, сохранилась. Поищите её в списке, прежде чем добавлять снова.",
   // the history (histWords)
   "title": "название", "scope": "направление", "owner": "ответственный", "who helps": "помощник", "due date": "срок", "priority": "приоритет", "status": "статус", "notes": "заметки",
   "piece": "изделие", "sensitive mark": "отметка «Конфиденциально»", "clients": "клиенты", "checklist": "чек-лист",
@@ -41,23 +42,26 @@ function formKey(f) {
      saving (from the press on Save until it is answered: { form, base }, both as they stood at the press and moved on together when
        another answer moves the task (follow); and what it finds out on its way: read, sent, id, see sendChange)
      unsure (a save whose answer never came: { sent: what it held (saving.js), look; for a new task also form, out, known: the tasks known before it })
+     waits (from Edit on: { steps, err }: the steps added in reading that were not added yet, and why; Cancel gives them back)
+     stale (Cancel after such a save, and the task has not been read again yet: what the page knows of it may be old)
      err (why it was not loaded or saved), again (loading it once more may help)
      comment, step (typed, not sent, not added), sending, sentAt (the comment on its way and its place in the box),
      cerr (why it was not sent), lost ({ body, known }: a comment whose answer never came, and the comments known before it)
      setting (the status pressed in reading and not answered yet), ticks (steps ticked here and not answered yet)
      wrong (what is wrong with a field: { "t-title": fn, "t-due": fn }), find, found (the client looked for, those found), hist (the history is unfolded), histErr
      told, said (what is pending after a Save, and whether it was read out), bare (drawn while the lists were not there)
-     away (it was this person's and somebody has given it to another), gone (not to be seen by this person any more: only what they had
+     away (it was this person's and somebody has given it to another), going (found not to be seen any more, and something of it is still on its way), gone (not to be seen by this person any more: only what they had
        typed, [[label, text]]; nothing of the task is kept) */
 function newPanel(o) {
-  return Object.assign({ id: null, task: null, ribbon: S.ribbon, edit: false, form: null, base: null, orig: "", busy: false, saving: null, running: 0, err: null, again: false, unsure: null,
-    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), wrong: {}, find: "", found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false, away: false, gone: null }, o);
+  return Object.assign({ id: null, task: null, ribbon: S.ribbon, edit: false, form: null, base: null, orig: "", busy: false, saving: null, running: 0, err: null, again: false, unsure: null, waits: null, stale: false,
+    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), wrong: {}, find: "", found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false, away: false, going: false, gone: null }, o);
 }
 // The task as it was read becomes what the form is compared with.
 function panelBase(p, t) {
   p.task = t; p.id = t.task_id; p.ribbon = t.ribbon;
   p.base = formOf(t); p.form = formOf(t); p.orig = formKey(p.base);
 }
+const sameStep = (list, c) => (list || []).some((x) => x.k === c.k);           // a step that is not saved yet, among others (newStep)
 // The task on file has moved: what is typed stays, the rest follows. A Save that waits for its turn follows as well, or it would take
 // what somebody else has changed for a change of this person, and put the old values back.
 function follow(p, t) {
@@ -66,6 +70,7 @@ function follow(p, t) {
   if (s) { const x = rebase(s.base, s.form, now, sent, p.ticks); s.base = x.base; s.form = x.form; }
   p.base = at.base; p.form = at.form; p.orig = formKey(p.base);
   if (sent) p.unsure.sent = at.left;
+  if (sent && p.waits) p.waits.steps = p.waits.steps.filter((c) => !sameStep(sent.steps, c) || sameStep(at.left.steps, c));          // on file by now
   if (S.panel === p && !p.task.archived) for (const [id, done] of at.late) tickStep(p, id, done);
 }
 // It has moved by a tick, a comment, a button of the list, or by somebody else: said where it changes what this person can do.
@@ -73,7 +78,7 @@ function panelTake(t) {
   const p = S.panel, mine = (x) => x.owner === S.name || x.helper === S.name;
   if (!p || !p.task || p.task.task_id !== t.task_id || olderThan(t, p.task)) return false;
   const was = p.task, lost = p.unsure;
-  follow(p, t);
+  follow(p, t); p.stale = false;
   if (lost && !formDirty(p)) {                     // the save without an answer is on file, or there is nothing left of it
     p.unsure = null;
     if (p.err === lost.why) p.err = null;
@@ -92,11 +97,19 @@ function panelTake(t) {
    screen or in memory; what they had typed does, as text to copy, until they close it (which asks). */
 function panelGone(p) {
   const kept = keptOf(p), id = p.id;
-  if (barFor === id) kitUndoClear();
-  if (S.doc) S.doc.tasks = S.doc.tasks.filter((t) => t.task_id !== id);
+  forget(id);
   Object.assign(p, newPanel({ id, ribbon: p.ribbon }), { gone: kept });
   renderAll(); renderPanel();
   if ($("#task-panel")) $("#task-panel").scrollTop = 0;
+}
+// Nothing of a task that this person may not see any more stays on the page: its row, the bar with Undo, the lines that name it.
+function forget(id) {
+  const others = (list) => list.filter((t) => t.task_id !== id), a = S.archive;
+  held.delete(id);
+  if (barFor === id) { kitUndoClear(); barFor = null; }
+  document.querySelectorAll("#toast-stay [data-task]").forEach((n) => { if (n.getAttribute("data-task") === id) lineOff(n); });
+  if (S.doc) S.doc.tasks = others(S.doc.tasks);
+  if (a && a.list) { a.total -= a.list.length; a.list = others(a.list); a.total += a.list.length; }
 }
 // What this person has typed and not saved: of a text that was there before, only the words they changed.
 function keptOf(p) {
@@ -105,12 +118,32 @@ function keptOf(p) {
   return [["Title", text("title")], ["With", text("helper")], ["Notes", text("notes")], ["Piece", text("piece_ref")]].concat(newSteps(p.form).map((c) => ["Checklist", c.body]), [["Checklist", p.step], ["Comments", p.comment]])
     .map(([k, v]) => [k, v.trim()]).filter(([, v]) => v);
 }
+/* The open task goes while nobody knows whether its last save, or a comment, is on file (Cancel of a new task, ×, any way out with
+   Leave): the lists are read again, so that they show what is. A new task is looked for in them (leftLook, when they have come or
+   have not: fresh.js). There: that is said. Not there: it was not stored, and the person has dropped it. They have not come: nobody
+   knows, and that is said. */
+let leftNew = [];                  // the new tasks that were left like that (p.unsure)
+function leftUnsure(p) {
+  if (!p || S.locked || !(p.unsure || p.lost || p.stale)) return;
+  if (!p.task && p.unsure) leftNew.push(p.unsure);
+  loadTasks(true);
+}
+async function leftLook(came) {
+  const all = leftNew; leftNew = [];
+  for (const u of all) {
+    let t = null, known = came;
+    if (came) try { t = await findNew(u, S.doc.tasks); } catch (e) { known = false; }
+    if (S.locked) return;
+    if (t) toast(tr("Task added.")); else if (!known) toastStay(tr("The new task may have been saved. Look for it in the list before you add it again."));
+  }
+}
 // A link from a task's panel to another tool's page (the client's page in the CRM, the Catalogue): the page it opens
 // offers "Back to task" (ui/back.js), and Back opens this task again (boot: kitBackReturned). Typing in the panel asks first.
 const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "task", lang: () => LANG, before: () => mayLeave(true, typed()).then((ok) => moving.then(() => ok)), keep: () => (S.panel && S.panel.id ? { task: String(S.panel.id) } : null) });
 // Opened (address.js: openTask, or an address that names it). id: the task's, or null for a new one
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 async function panelOpen(id) {
+  leftUnsure(S.panel);
   if (!id) {
     const p = S.panel = newPanel({ edit: true });
     if (scopesOf(S.ribbon).length) { p.base = blankForm(); p.form = copyForm(p.base); p.orig = formKey(p.base); }        // without the lists there is nothing to choose a scope from
@@ -136,9 +169,23 @@ function panelBare() {
   if (!p || !p.bare) return;
   if (!p.form && !p.id && scopesOf(S.ribbon).length) panelOpen(null); else renderPanel();
 }
+// This person's rights have changed: the open task shows what they may see and do now. Without the right to clients' names those go from
+// it at once, on the screen and in memory; on file the clients stay as they are (mergeClients), and one chosen here cannot be sent any more.
+function panelRights() {
+  const p = S.panel;
+  if (!p) return;
+  if (!me().crm) {
+    for (const x of [p.task, p.base, p.saving && p.saving.base, p.unsure && p.unsure.form]) if (x) x.clients = (x.clients || []).map(() => ({ client_id: null, name: null }));
+    for (const x of [p, p.saving]) if (x && x.base) x.form.clients = copyForm(x.base).clients;
+    if (p.base) p.orig = formKey(p.base);
+    p.find = ""; p.found = null;
+  }
+  renderPanel();
+}
 // From reading to the form and back. The keyboard goes with it: into the title (a touch screen would put its own keyboard over the
 // form, so there it waits in the area), and back on Edit.
 function panelMode(p, on) {
+  p.waits = on ? { steps: copyForm(p.form).checklist.filter((c) => !c.item_id), err: p.busy ? null : p.err } : null;
   p.edit = on; p.wrong = {}; p.find = ""; p.found = null;
   renderPanel();
   const side = $("#task-panel"), n = on ? (touchDevice() ? side : $("#t-title")) : $("#panel-edit") || side;
@@ -147,17 +194,20 @@ function panelMode(p, on) {
   if (n) { n.focus({ preventScroll: true }); if (on && n !== side) n.setSelectionRange(n.value.length, n.value.length); }
 }
 // Cancel asks nothing (guideline, "Unsaved typing"): a new task closes; else what was typed in the form is dropped and the task is read
-// again as it is on file. A comment and a step being written stay in their boxes. A save without an answer may have landed: only the
+// again as it is on file. A comment and a step being written stay in their boxes, and a step added in reading that was not taken stays
+// where it stood, with the reason (p.waits); one that has not been sent goes now. A save without an answer may have landed: only the
 // service can tell what stands now.
 function cancelEdit() {
   const p = S.panel;
   if (!p || p.busy) return;
   if (!p.task) { closePanel(true); return; }
-  const unsure = p.unsure;
-  panelBase(p, p.task); p.err = null; p.unsure = null;
+  const unsure = p.unsure, steps = p.waits ? p.waits.steps : [], doubt = steps.filter((c) => unsure && sameStep(unsure.sent.steps, c)), why = doubt.length ? p.err : steps.length ? p.waits.err : null;
+  panelBase(p, p.task); p.form.checklist.push(...steps);
+  p.err = why; p.unsure = doubt.length ? { sent: { steps: doubt }, out: {}, why } : null;
   for (const c of p.form.checklist) if (p.ticks.has(c.item_id)) c.done = p.ticks.get(c.item_id);
   panelMode(p, false);
-  if (unsure) panelAgain(p);
+  if (unsure) { p.stale = true; panelAgain(p); }
+  if (steps.length && !why) saveTask();
 }
 // The open task as it is on file now. → true when it was read. Not there for this person any more: panelGone, after what is on its way.
 async function panelAgain(p) {
@@ -166,9 +216,8 @@ async function panelAgain(p) {
   await calm();
   if (S.panel !== p || !p.task) return false;
   if (gone) {
-    const shut = () => { if (S.panel === p && p.task && !p.running) panelGone(p); };
-    askClose();
-    if (p.running) saveNow.then(shut); else shut();
+    const shut = () => { if (S.panel !== p || !p.task) return; if (p.running) saveNow.then(shut); else panelGone(p); };
+    p.going = true; askClose(); shut();
   }
   if (t && !p.busy) { putTask(t); renderAll(); }
   return !!t;
@@ -342,17 +391,18 @@ function drawRead(p, say) {
       stepList(p), ro && !pendingStep(p) ? null : stepAdd(p, say),
       p.err && !p.busy ? errorBox("panel-err", said(p.err), formDirty(p) || p.unsure ? () => saveTask() : null) : null));
 }
-/* A status pressed in reading goes at once, alone. Until it is answered it stands as it was pressed. "Done" is the list's (markDone,
-   lists.js): its row is held, ticked, and the bar offers Undo. */
+/* A status pressed in reading goes at once, alone. Until it is answered it stands as it was pressed (press, lists.js). "Done" is the
+   list's (markDone): its row is held, ticked, and the bar offers Undo. */
 function setStatus(p, v) {
-  const t = p.task, id = t.task_id, over = () => { if (p.setting === v) p.setting = null; };
+  const t = p.task, id = t.task_id;
   if (v === (p.setting || t.status)) return;
   kitUndoClear();                                  // another action: the one before stands
-  p.setting = v; renderPanel();
-  if (v === "done") { markDone(t, p, over); return; }
+  if (v === "done") { markDone(t, p); return; }
+  const last = press(id, v);
+  if (held.has(id)) renderAll();
   saveRun({ panel: p, send: () => api("save", { task: { task_id: id, status: v } }), look: lookAt(id, (x) => x.status === v),
-    took: (r) => { over(); putTask(r); renderPanel(); renderAll(); if (p.hist) panelAgain(p); toast(tr("Saved.")); },
-    failed: (e) => { over(); if (S.panel === p) renderPanel(); toastStay(t.title + ": " + said(whyNot(e))); } });
+    took: (r) => { last.over(); putTask(r); renderPanel(); renderAll(); if (p.hist) panelAgain(p); toast(tr("Saved.")); },
+    failed: (e) => { last.over(); renderAll(); if (S.panel === p) renderPanel(); tellStay(id, t.title, e); } });
 }
 
 /* ---------------------------------------------------------------- the form
@@ -598,7 +648,7 @@ function sendComment(p) {
     failed: (e) => {
       over();
       if (!mayBeSaved(e) && !e.unsent) p.lost = null;                    // refused: it is not there
-      if (S.panel !== p) { toastStay(t.title + ": " + said(whyNot(e))); return; }
+      if (S.panel !== p) { tellStay(t.task_id, t.title, e); return; }
       p.cerr = whyNot(e);
       renderPanel();
     },
@@ -636,8 +686,10 @@ function tickStep(p, id, done) {
       over();
       const c = p.form.checklist.find((x) => x.item_id === id); if (c && !p.ticks.has(id)) c.done = !done;
       if (S.panel === p) renderPanel();
-      // the task is there and the step is not: somebody has taken it away
-      toastStay((c || step(t) || { body: t.title }).body + ": " + (notThere(e) && !step(p.task) ? tr("This step is no longer in the checklist.") : said(whyNot(e))));
+      const what = (c || step(t) || { body: t.title }).body;
+      if (!notThere(e)) tellStay(t.task_id, what, e);
+      else if (!step(p.task)) toastStay(what + ": " + tr("This step is no longer in the checklist."), t.task_id);          // the task is there and the step is not: somebody has taken it away
+      else toastStay(tr(NOT_THERE));               // the step, or the whole task, and it could not be read again: no words of either
     } });
 }
 /* Save saves the task, never a comment. A new task goes whole. For one that is on file it is read again first, and only what
@@ -656,6 +708,7 @@ function saveTask() {
     const first = $("#" + Object.keys(p.wrong)[0]);
     if (first) { first.focus(); return; }
     kitUndoClear();                                // another action: the one before stands
+    if (p.task && p.form.status !== p.base.status) pressOver(p);
   }
   const isNew = !p.task;
   p.saving = { base: copyForm(p.base), form: copyForm(p.form) };
@@ -669,13 +722,14 @@ function saveTask() {
       readIn(p);
       if (s.sent) p.unsure = mayBeSaved(e) && !e.unsent ? s.sent : null;          // refused: nothing was stored
       p.saving = null;
-      const gone = () => toastStay(title + ": " + said(whyNot(e)));
+      const gone = () => tellStay(p.id, title, e);
       if (S.panel !== p) { gone(); return; }
       if (p.task) addrNamed(p);
       // a question may be open over the task by now: the window waits for its answer
       if (e.message === REFUSED_SENSITIVE) { renderPanel(); kitDlgAfter(() => { if (S.panel === p) refusedPerson(p, s.form); else if (!S.locked) gone(); }); return; }
       p.err = whyNot(e);
       if (p.unsure) p.unsure.why = p.err;
+      if (quiet && p.waits) p.waits.err = p.err;
       renderPanel();
     } });
 }
@@ -697,9 +751,9 @@ async function sendNew(p) {
   return api("save", { task: out });
 }
 /* The new task whose answer never came: added by this person, not there before, and with everything it was sent with, but for what its
-   history says was changed since (by a colleague, or by this person in the list). */
-async function findNew(u) {
-  const mine = (await api("snapshot")).tasks.filter((t) => !u.known.has(t.task_id) && t.created_by === S.name);
+   history says was changed since (by a colleague, or by this person in the list). tasks: the lists as they have just been read */
+async function findNew(u, tasks) {
+  const mine = (tasks || (await api("snapshot")).tasks).filter((t) => !u.known.has(t.task_id) && t.created_by === S.name);
   for (const t of mine) if (stands(t, u.out)) return t;
   for (const t of mine) { const x = await api("task", { task_id: t.task_id }); if (stands(x, u.out, changedSince(x))) return x; }
   return null;
@@ -751,6 +805,7 @@ function saveTook(p, r, isNew, quiet) {
     if (!quiet) { p.told = { comment: pendingComment(p), step: pendingStep(p), form: more }; p.said = false; }
   }
   putRow(r);
+  if (!quiet && p.waits) p.waits.steps = [];       // what was taken away in the form is taken away for good
   if (!quiet || !here) toast(tr(isNew ? "Task added." : nothing ? "Nothing to save. The task stays as it is." : "Saved."));
   renderAll();
   if (!here) return;
@@ -782,5 +837,5 @@ async function archiveTask() {
       if (S.panel === p) { if (typedMore(agreed)) { p.told = { comment: pendingComment(p), step: pendingStep(p), form: false }; p.said = false; } else dropPanel(); }
       putTask(r); toast(tr("Archived.")); renderAll();
     },
-    failed: (e) => { if (S.panel !== p) { toastStay(t.title + ": " + said(whyNot(e))); return; } p.err = whyNot(e); renderPanel(); } });
+    failed: (e) => { if (S.panel !== p) { tellStay(id, t.title, e); return; } p.err = whyNot(e); renderPanel(); } });
 }
