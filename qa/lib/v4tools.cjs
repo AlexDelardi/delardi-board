@@ -269,7 +269,8 @@ const TOOLS = {
       ...acc('add-done code-new code-own ask-code ask-off ask-on ask-leave'),
       // Rights: the frame over the list, one person's rights, the history under both
       ...acc('rights-lead', { few: false, ...PICKER }), ...acc('rights-nobody rights-own rights-off rights-rich rights-paper rights-unsure rights-who history-all history-one', PICKER),
-      ...acc('rights-who-none', { ...PICKER, here: '#who-has-n, #people-none' }),       // said under the picker, or in the list where it stands
+      ...acc('rights-who-none', { ...PICKER, here: '#who-has-n, #people-none',       // said under the picker, or in the list where it stands
+        act: async (page) => { await page.selectOption('#who-right', 'can_import_crm'); await page.waitForSelector('#who-has-n', { state: 'attached' }); } }),
       ...acc('rights-ask', ASK),
       // Devices
       ...acc('devices', { few: false, ...DEVICES }), ...acc('devices-many', DEVICES), ...acc('devices-saving', DEVICES),
