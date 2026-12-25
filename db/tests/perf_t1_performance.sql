@@ -239,12 +239,12 @@ begin
   assert (select (x2->>'arr_units')::int from jsonb_array_elements(perf_brands('2031-01-01', '2032-01-01')->'brands') x2 where x2->>'brand' = 'Zz Focus') = 7, 'the year takes every month of it';
   assert (b->'on_hand_by_arrival'->>'unknown') is not null and jsonb_typeof(b->'on_hand_by_arrival'->'years') = 'array', 'what is on hand, by arrival year';
 
-  -- last year beside this year covers the same months: 2031 has sales to October, so December 2030 stays out
+  -- last year beside this year covers the same months: 2031 has sales to October, so December 2030 stays out (until 2031 is over)
   insert into ops_tickets(store_id, source, ticket_no, sold_at, status, seller) values (1, 'colibri', 'PF-L3', '2030-12-12', 'posted', 'Zz Ann') returning ticket_id into t;
   insert into ops_ticket_lines(ticket_id, line_no, kind, item_name, qty, price_current, net, brand_raw) values (t, 1, 'sale', 'Zz', 1, 70000000, 70000000, 'Zz Brand');
   b := perf_brands('2031-01-01', '2032-01-01');
-  assert b->>'through' = '2031-10-01' and (b->'total'->>'ly_net')::numeric = 200000000
-     and (select (x2->>'ly_net')::numeric from jsonb_array_elements(b->'brands') x2 where x2->>'brand' = 'Zz Brand') = 200000000, 'a year to date is set against the same months of last year: ' || (b->'total')::text;
+  assert (b->>'through')::date = v_end - interval '1 month' and (b->'total'->>'ly_net')::numeric = case when y > 2031 then 270000000 else 200000000 end
+     and (select x2->'ly_net' from jsonb_array_elements(b->'brands') x2 where x2->>'brand' = 'Zz Brand') = b->'total'->'ly_net', 'a year to date is set against the same months of last year: ' || (b->'total')::text;
   b := perf_brands('2030-01-01', '2031-01-01');
   assert b->>'through' = '2030-12-01' and (b->'total'->>'net')::numeric = 270000000, 'a whole year keeps every month: ' || (b->'total')::text;
   b := perf_brands('2031-12-01', '2032-01-01');

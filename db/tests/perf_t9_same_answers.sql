@@ -4,7 +4,9 @@
 --   * the programmes "new client" and "recaptured" (a client back) from January 2027 on;
 --   * "complete" of a year that is not over;
 --   * a year that is over and has no ticket in its last months: compared whole, no longer up to its last ticket (only such a
---     year; its new answer is put together from the parts of the old one, and nothing else in it may differ);
+--     year; its new answer is put together from the parts of the old one, and nothing else in it may differ). The same for
+--     perf_brands of such a year: last year's sales and pieces are those of the whole last year, "through" is December (and
+--     for a span no screen asks for, when it is over and its last months have no ticket);
 --   * dollars in perf_my, and the store's share of its target there, which is cut and no longer rounded up.
 -- From January 2027 the sellers' lines are also set beside Managers' count of these clients.
 -- Invented figures only (db/tests/fixtures/perf_many.sql). Everything is rolled back.
@@ -44,6 +46,19 @@ begin
   end if;
   insert into z9_n values (p_what, 1) on conflict (what) do update set n = z9_n.n + 1;
 end $$;
+-- the old answer of Brands for a period that is over and ends early, as it should be now: last year's sales and pieces are those
+-- of the old answer for the whole period a year before (p_ly), and a brand sold only in the part left out before is a line more,
+-- with nothing else in it. All the rest is the old answer.
+create function pg_temp.brands_whole(p_old jsonb, p_ly jsonb, p_through date) returns jsonb language sql as $$
+  with pr as (select lower(x->>'brand') k, x from jsonb_array_elements(p_ly->'brands') x where (x->>'tickets')::int > 0 or (x->>'units')::int <> 0 or (x->>'net')::numeric <> 0),
+       ob as (select lower(x->>'brand') k, x from jsonb_array_elements(p_old->'brands') x),
+       al as (select coalesce(ob.k, pr.k) k,
+                     coalesce(ob.x, jsonb_build_object('brand', pr.x->>'brand', 'net', 0, 'share', case when (p_old->'total'->>'net')::numeric > 0 then 0.0000 end, 'discount_pct', null, 'units', 0, 'tickets', 0, 'asp', null,
+                       'stock_units', 0, 'stock_value', null, 'incoming_units', 0, 'arr_units', null, 'arr_rrp_usd', null, 'arr_sold_units', null, 'arr_left_units', null))
+                     || jsonb_build_object('ly_net', coalesce((pr.x->>'net')::numeric, 0), 'ly_units', coalesce((pr.x->>'units')::int, 0)) x
+                from ob full join pr on pr.k = ob.k)
+  select p_old || jsonb_build_object('through', p_through, 'total', p_old->'total' || jsonb_build_object('ly_net', p_ly->'total'->'net'),
+    'brands', (select coalesce(jsonb_agg(al.x order by (al.x->>'net')::numeric desc, (al.x->>'ly_net')::numeric desc, (al.x->>'stock_units')::int desc, al.k), '[]'::jsonb) from al)) $$;
 create temp view z9_months as select x::date m, (extract(month from x)::int + extract(year from x)::int) % current_setting('zz9.step')::int = 0 as fourth
   from generate_series(date '2023-12-01', date '2028-01-01', interval '1 month') x
  where (extract(month from x)::int + extract(year from x)::int) % current_setting('zz9.step')::int = 0 or x >= '2026-12-01';
@@ -54,7 +69,7 @@ declare
   m date; st smallint; y int; o jsonb; w jsonb; r record; so jsonb; sn jsonb; po jsonb; pw jsonb; i int; j int; v_cnt int; v_paid int; v_before numeric; v_tot numeric;
   v_kind text; v_typed int; v_less jsonb := '{"new":0,"recaptured":0}'; v_same jsonb := '{"new":0,"recaptured":0}'; v_cards int := 0;
   v_today date := (now() at time zone 'Asia/Tashkent')::date; v_rules jsonb; v_from date := '2027-01-01'; a text; b text; e record;
-  v_net numeric; v_plan numeric; v_cut int := 0; v_even int := 0; v_whole int := 0;
+  v_net numeric; v_plan numeric; v_cut int := 0; v_even int := 0; v_whole int := 0; v_wbr int := 0; v_late int := 0; v_early boolean;
 begin
   -- the fixtures hold the cases this is about
   assert (select count(*) from (select client_id, sold_at from perf_tickets('2024-01-01', '2028-01-01') where lifecycle = 'new' group by 1, 2 having count(*) > 1 and min(sold_at) < v_from) x) > 1
@@ -73,7 +88,13 @@ begin
     perform pg_temp.same('perf_tickets', concat_ws(' ', r.f, r.t, r.st), a, b);
     perform pg_temp.same('perf_period', concat_ws(' ', r.f, r.t, r.st), perf_old.perf_period(r.f, r.t, r.st)::text, perf_period(r.f, r.t, r.st)::text);
     if r.f is not null and r.t is not null then
-      perform pg_temp.same('perf_brands', concat_ws(' ', r.f, r.t, r.st), perf_old.perf_brands(r.f, r.t, r.st)::text, perf_brands(r.f, r.t, r.st)::text);
+      o := perf_old.perf_brands(r.f, r.t, r.st); w := perf_brands(r.f, r.t, r.st);
+      if v_today >= r.t and (o->>'through')::date < (r.t - interval '1 month')::date then     -- no screen asks for such a span; it follows the same rule as a year
+        o := pg_temp.brands_whole(o, perf_old.perf_brands((r.f - interval '1 year')::date, (r.t - interval '1 year')::date, r.st), (r.t - interval '1 month')::date);
+        perform pg_temp.same('perf_brands of an odd span that is over and ends early, now whole', concat_ws(' ', r.f, r.t, r.st), o::text, w::text);
+      else
+        perform pg_temp.same('perf_brands', concat_ws(' ', r.f, r.t, r.st), o::text, w::text);
+      end if;
     end if;
   end loop;
 
@@ -83,7 +104,8 @@ begin
     for y in 2022..2029 loop
       continue when st <> 1 and y % 3 <> 0 and current_setting('zz9.step') <> '1';
       o := perf_old.perf_year(y, st); w := perf_year(y, st);
-      if v_today > make_date(y, 12, 31) and (o->>'through')::date < make_date(y, 12, 1) then
+      v_early := v_today > make_date(y, 12, 31) and (o->>'through')::date < make_date(y, 12, 1);
+      if v_early then
         if o->'ly' <> o->'ly_full' and o->'bridge'->'ly' <> 'null'::jsonb then v_whole := v_whole + 1; end if;
         -- the old answer with its own whole last year, whole target and all twelve months in the place of those up to the last ticket
         o := o || jsonb_build_object('through', make_date(y, 12, 1), 'complete', true, 'ly', o->'ly_full',
@@ -98,7 +120,18 @@ begin
         perform pg_temp.same('perf_year', y || ' ' || st, (o - 'complete')::text, (w - 'complete')::text);
         assert (w->>'complete')::boolean = ((o->>'complete')::boolean and v_today > make_date(y, 12, 31)), 'complete ' || y || ' ' || st;
       end if;
-      perform pg_temp.same('perf_brands', y || ' ' || st, perf_old.perf_brands(make_date(y, 1, 1), make_date(y + 1, 1, 1), st)::text, perf_brands(make_date(y, 1, 1), make_date(y + 1, 1, 1), st)::text);
+      o := perf_old.perf_brands(make_date(y, 1, 1), make_date(y + 1, 1, 1), st); w := perf_brands(make_date(y, 1, 1), make_date(y + 1, 1, 1), st);
+      if v_early then
+        assert o->>'through' < make_date(y, 12, 1)::text, 'Brands ended early as well ' || y || ' ' || st;
+        po := perf_old.perf_brands(make_date(y - 1, 1, 1), make_date(y, 1, 1), st);
+        if o->'total'->'ly_net' <> po->'total'->'net' then v_wbr := v_wbr + 1; end if;
+        pw := pg_temp.brands_whole(o, po, make_date(y, 12, 1));
+        v_late := v_late + jsonb_array_length(pw->'brands') - jsonb_array_length(o->'brands');
+        o := pw;
+        perform pg_temp.same('perf_brands of a year that is over and ends early, now whole', y || ' ' || st, o::text, w::text);
+      else
+        perform pg_temp.same('perf_brands', y || ' ' || st, o::text, w::text);
+      end if;
     end loop;
 
     for m in select z9_months.m from z9_months where st = 1 or z9_months.fourth order by 1 loop
@@ -165,6 +198,7 @@ begin
   end loop;
   assert (v_less->>'new')::int > 0 and (v_same->>'new')::int > 0 and (v_less->>'recaptured')::int > 0 and (v_same->>'recaptured')::int > 0, format('from 2027 some counts went down (%s), others did not (%s)', v_less, v_same);
   assert v_whole > 0, 'a year that is over and ends early, after one that sold in its last months';
+  assert v_wbr > 0 and v_late > 0, format('the same on Brands: %s such years, %s brands of last year''s last months only', v_wbr, v_late);
   assert v_cards = 12, 'Managers and the sellers were compared in six months: ' || v_cards;
   insert into z9_n values ('Managers beside the sellers', v_cards), ('counts of new clients that went down', (v_less->>'new')::int), ('counts of clients back that went down', (v_less->>'recaptured')::int);
 

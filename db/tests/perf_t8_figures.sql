@@ -3,7 +3,8 @@
 --      and the same for a client who is back after a long time (recaptured): the first receipt of the day of return;
 --   2. My performance shows dollars at 12 000, whatever rate the month has typed;
 --   3. a year is complete only when it is over (Tashkent), and a year that is over is compared whole, also when its last
---      months had no sale: the bridge, the plan and last year's figure start from the same sums as "the whole year";
+--      months had no sale: the bridge, the plan and last year's figure start from the same sums as "the whole year", and
+--      Brands sets such a year against the same whole last year as the Year screen;
 --   4. My performance cuts the store's share of its target to two decimals of a percent and never rounds it up: 84.996% is
 --      not 85%, the step of the factor beside it (Managers cuts the same way; the estimate itself stays as it was).
 -- Then perf_periods, the rights, the undo file and the step twice. That everything else is as it was: perf_t9_same_answers.
@@ -189,7 +190,7 @@ end $$;
 
 -- ================================================================ 2. dollars at 12 000, 3. the year
 do $$
-declare d jsonb; y int := extract(year from now() at time zone 'Asia/Tashkent')::int; i int; z int;
+declare d jsonb; b jsonb; y int := extract(year from now() at time zone 'Asia/Tashkent')::int; i int; z int;
 begin
   d := perf_my('Zz8 Ann', '2027-01-01');
   assert (d->>'fx')::numeric = 12000 and (d->>'target_usd')::numeric = 10000 and (d->>'sold_usd')::numeric = round(97000000 / 12000.0) and (d->>'to_go_usd')::numeric = round(23000000 / 12000.0), 'dollars at 12 000 in a month with 13 000 typed: ' || d::text;
@@ -201,6 +202,8 @@ begin
   d := perf_year(y);
   assert not (d->>'complete')::boolean and d->>'through' = make_date(y, 12, 1)::text and d->'ly' = d->'ly_full', 'the running year: ' || (d - 'months')::text;
   assert (perf_year(y - 1)->>'complete')::boolean, 'last year is over';
+  b := perf_brands(make_date(y, 1, 1), make_date(y + 1, 1, 1));
+  assert b->>'through' = make_date(y, 12, 1)::text and b->'total'->'ly_net' = d->'ly_full'->'net', 'Brands of the running year with a sale in December: ' || (b->'total')::text;
   assert (perf_year(y - 40)->>'complete')::boolean and not (perf_year(y + 5)->>'complete')::boolean, 'a year without a sale: whole when it is past, not when it is to come';
 
   -- ---- a year that is over and has no sale after October; the year before it sold in December. Every month has a target.
@@ -214,6 +217,17 @@ begin
   assert d->>'through' = make_date(z, 12, 1)::text and (d->>'complete')::boolean, 'through December, and complete: ' || (d - 'months')::text;
   assert (select count(*) from jsonb_array_elements(d->'months') m where (m->>'in_period')::boolean) = 12, 'all twelve months count';
   assert d->'plan' @> '{"to_date":240000000,"full":240000000,"net_planned_months":120000000,"attainment":0.5}', 'the target of all twelve months: ' || (d->'plan')::text;
+  -- Brands: the same whole last year, also a brand that sold in its last months only
+  update ops_ticket_lines l set brand_raw = 'Zz8 Late' from ops_tickets t where t.ticket_id = l.ticket_id and t.ticket_no = 'Z8-Z5';
+  b := perf_brands(make_date(z, 1, 1), make_date(z + 1, 1, 1));
+  assert b->>'through' = make_date(z, 12, 1)::text and (b->'total'->>'ly_net')::numeric = 130000000 and (b->'total'->>'net')::numeric = 120000000, 'Brands sets a year that is over against the whole of last year, as Year does: ' || (b->>'through') || ' ' || (b->'total')::text;
+  assert (select string_agg(concat_ws(' ', x->>'brand', x->>'net', x->>'ly_net', x->>'ly_units'), ', ' order by x->>'brand') from jsonb_array_elements(b->'brands') x where (x->>'net')::numeric <> 0 or (x->>'ly_net')::numeric <> 0)
+         = 'Zz8 Brand 120000000 60000000 2, Zz8 Late 0 70000000 1', 'brand by brand, December too: ' || (b->'brands')::text;
+  -- its months are what they were: each against the same month
+  b := perf_brands(make_date(z, 10, 1), make_date(z, 11, 1));
+  assert b->>'through' = make_date(z, 10, 1)::text and (b->'total'->>'ly_net')::numeric = 20000000, 'October against October: ' || (b->'total')::text;
+  b := perf_brands(make_date(z, 12, 1), make_date(z + 1, 1, 1));
+  assert b->>'through' = make_date(z, 12, 1)::text and (b->'total'->>'ly_net')::numeric = 70000000 and (b->'total'->>'net')::numeric = 0, 'December, without a sale, against December: ' || (b->'total')::text;
   -- with targets only up to October it is judged on those ten
   update perf_months set plan_uzs = null where store_id = 1 and month in (make_date(z, 11, 1), make_date(z, 12, 1));
   assert perf_year(z)->'plan' @> '{"to_date":200000000,"full":200000000,"net_planned_months":120000000,"attainment":0.6}', 'only the months with a target: ' || (perf_year(z)->'plan')::text;
@@ -227,9 +241,12 @@ begin
   assert d->>'through' = make_date(y, 1, 1)::text and not (d->>'complete')::boolean and (d->'ly'->>'net')::numeric = 40000000 and (d->'ly_full'->>'net')::numeric = 90000000 and (d->'bridge'->'ly'->>'from')::numeric = 40000000
      and d->'plan' @> '{"to_date":20000000,"full":240000000,"net_planned_months":30000000,"attainment":1.5}' and (select count(*) from jsonb_array_elements(d->'months') m where (m->>'in_period')::boolean) = 1,
     'the running year is compared over the months it has, as before: ' || (d - 'months')::text;
+  b := perf_brands(make_date(y, 1, 1), make_date(y + 1, 1, 1), 908::smallint);
+  assert b->>'through' = make_date(y, 1, 1)::text and (b->'total'->>'ly_net')::numeric = 40000000 and (b->'total'->>'net')::numeric = 30000000, 'Brands of the running year too: ' || (b->'total')::text;
   assert (perf_year(y - 1, 908::smallint)->>'complete')::boolean, 'its last year had a sale in December';
   perform pg_temp.tk('Z8-W1', make_date(y + 20, 10, 5), 'Zz8 Ann', null, 1000000);
-  assert perf_year(y + 20)->>'through' = make_date(y + 20, 10, 1)::text and not (perf_year(y + 20)->>'complete')::boolean, 'a year to come too';
+  assert perf_year(y + 20)->>'through' = make_date(y + 20, 10, 1)::text and not (perf_year(y + 20)->>'complete')::boolean
+     and perf_brands(make_date(y + 20, 1, 1), make_date(y + 21, 1, 1))->>'through' = make_date(y + 20, 10, 1)::text, 'a year to come too';
 
   -- ---- several periods in one reading are the periods one by one
   for i in 1..5 loop
